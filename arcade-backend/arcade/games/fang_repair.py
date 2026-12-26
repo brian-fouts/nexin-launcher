@@ -64,7 +64,7 @@ class Repairs:
         self._mend_last = -1e9
         self._mend_said: dict = {}  # (pid, day) -> codes said
         self._stands: dict = {}  # bid -> (the key it was found at, (x, y, light) or None: no room to stand)
-        self._stand_key = None  # (nav version, the lights): a stand point holds until one changes
+        self._stand_key = None  # (nav version, the lights' `Field.state`): a stand point holds until one changes
         self._stand_dirty = True  # the list or a hand-picked target changed
         self._stand_todo: list = []
         self._rest = False  # this tick: `_bot_rest`
@@ -283,7 +283,7 @@ class Repairs:
         """RP-R9: found when a building is listed and again when a light or the ground changes, STANDS_TICK a tick; the
         ones being mended first."""
         if self._stand_dirty or self.tick_no % 5 == 0:
-            key = (self.nav.nav_version, tuple(map(tuple, self.lights)))
+            key = (self.nav.nav_version, self.light_real().state)
             if self._stand_dirty or self._stand_key != key:
                 self._stand_dirty, self._stand_key = False, key
                 known = self._stands = {bid: st for bid, st in self._stands.items() if bid in self.hrows}

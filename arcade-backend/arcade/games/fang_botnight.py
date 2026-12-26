@@ -27,7 +27,7 @@ fang_visit; it comes before 2-4, and the feints stop once a bot has gone in."""
 import math
 from collections import Counter
 
-from . import fang_maps, fang_sun, fang_village
+from . import fang_light, fang_maps, fang_sun, fang_village
 from .perception import SECTORS, sector
 
 FEINT_AFTER_S = 60.0  # x f: no contact this long into the night (or since the last one) -> a feint
@@ -120,9 +120,6 @@ class BotNight:
         """The lit pools the vampire side remembers (the vampire static: the lights of buildings it saw, live)."""
         return [lt for lt in self._side_static(self.VAMPIRES_SIDE)[1]["lights"] if lt[3]]
 
-    def _known_light(self, lights, x, y):
-        return max((fang_sun.pool(math.hypot(lx - x, ly - y), r) for lx, ly, r, _ in lights), default=0.0)
-
     def bn_targets(self, u):
         """FV1 leak test: what the bot's night plan used (lights, walls, archer uids), and its visit's prey, building
         and entry point (VB-R1)."""
@@ -176,7 +173,7 @@ class BotNight:
         for c in cs:
             c.siege = bid
         if st["wait"] is None and self.t >= st["wait_next"]:
-            st["wait"] = self._siege_wait(u, bid, lights)
+            st["wait"] = self._siege_wait(u, bid)
             if st["wait"] is None:
                 st["wait_next"] = self.t + SIEGE_RETRY_S * self._f()
         if st["wait"] is None:
@@ -210,7 +207,7 @@ class BotNight:
             st["archers"].update(near)
             d = math.hypot(cx - vx, cy - vy) or 1.0
             fx, fy = cx + (cx - vx) / d, cy + (cy - vy) / d  # 1 m out from the wall's middle
-            dark = self._known_light(lights, fx, fy) < self.T_DETECT
+            dark = self.light_known().at(fx, fy) < self.T_DETECT
             score = (not dark, len(near), math.hypot(cx - u.x, cy - u.y), bid)
             if best is None or score < best[0]:
                 best = (score, bid)
@@ -228,7 +225,7 @@ class BotNight:
             return None
         return (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
 
-    def _siege_wait(self, u, bid, lights):
+    def _siege_wait(self, u, bid):
         """A dark (known light < T_DETECT), walkable spot within SIEGE_WAIT_R of the segment, outside the village,
         with a dark way from where it stands; the nearest to it."""
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
@@ -241,7 +238,7 @@ class BotNight:
                 x, y = self._walkable(bx + r * math.cos(a), by + r * math.sin(a))
                 if math.hypot(x - bx, y - by) > SIEGE_WAIT_R or math.hypot(x - vx, y - vy) <= math.hypot(bx - vx, by - vy):
                     continue
-                if self._known_light(lights, x, y) >= self.T_DETECT:
+                if self.light_known().at(x, y) >= self.T_DETECT:
                     continue  # the lights it knows (K1), never the real ones
                 if not self._dark_way(u.x, u.y, x, y):
                     continue
@@ -360,6 +357,7 @@ class BotNight:
         nearest to it with a dark way to the stand."""
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         k = math.sqrt((1.0 - FEINT_LIGHT) / fang_sun.POOL_EDGE)  # pool(d, r) = FEINT_LIGHT at d = k r
+        light_at = self.light_known().at
         eyes = self.sight_range(self.HUMANS_SIDE, lit=True)  # a human sees a lit vampire this far (public rule)
         best = None
         for lx, ly, r, _ in lights:
@@ -372,8 +370,8 @@ class BotNight:
                     continue  # the pool's outer half only: it comes from the dark outside
                 px, py = lx + din * math.cos(a), ly + din * math.sin(a)
                 sx, sy = lx + (r + FEINT_OUT_M) * math.cos(a), ly + (r + FEINT_OUT_M) * math.sin(a)
-                lp = self._known_light(lights, px, py)
-                if not self.T_DETECT <= lp <= 0.5 or self._known_light(lights, sx, sy) >= self.T_DETECT:
+                lp = light_at(px, py)
+                if not self.T_DETECT <= lp <= 0.5 or light_at(sx, sy) >= self.T_DETECT:
                     continue
                 if not (self._free_nav(px, py, u.side) and self._free_nav(sx, sy, u.side)):
                     continue
@@ -456,17 +454,14 @@ class BotNight:
         """Step 11: a bot's bear / boar following its vampire at night keeps to the dark the coven knows (the
         vampire side's remembered lights, never the real ones): lit, it steps straight out of the brightest pool;
         dark, it waits rather than take a step into a pool (archers shoot what stands in the light)."""
-        lights = self.bn_lights()
-        if not lights:
-            return
-        here = self._known_light(lights, c.x, c.y)
+        field = self.light_known()
+        here = field.at(c.x, c.y)
         if here >= fang_sun.T_DETECT:
-            lx, ly, _, _ = max(lights, key=lambda L: fang_sun.pool(math.hypot(L[0] - c.x, L[1] - c.y), L[2]))
+            lx, ly, _, _ = fang_light.strongest(field.near(c.x, c.y), c.x, c.y)
             dx, dy = c.x - lx, c.y - ly
             d = math.hypot(dx, dy)
             c.mx, c.my = (dx / d, dy / d) if d > 1e-6 else (1.0, 0.0)
-        elif (c.mx or c.my) and self._known_light(lights, c.x + c.mx * FOLLOW_STEP_M, c.y + c.my * FOLLOW_STEP_M) \
-                >= fang_sun.T_DETECT:
+        elif (c.mx or c.my) and field.at(c.x + c.mx * FOLLOW_STEP_M, c.y + c.my * FOLLOW_STEP_M) >= fang_sun.T_DETECT:
             c.mx = c.my = 0.0
 
     def feint_hurt(self, u, dmg):

@@ -12,7 +12,7 @@ The static map never goes in a snapshot (cto N2): only a static carries its `map
 import math
 import time
 
-from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_skills, fang_sun, fang_town, fang_vampire, fang_village
+from . import fang_bots, fang_creatures, fang_dev, fang_light, fang_maps, fang_shade, fang_skills, fang_sun, fang_town, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
 from .fang_botday import BotDay
 from .fang_botnight import BotNight
@@ -83,7 +83,6 @@ DEEP_LIGHT = fang_sun.DEEP_LIGHT
 MOON_LIGHT = fang_sun.MOON_LIGHT
 T_DETECT = CONCEAL_LIGHT = fang_sun.T_DETECT
 GRID = max(r for side in SIGHT.values() for ph in side.values() for r in ph.values()) / 2  # T2: one uniform grid, cell = the largest sight radius / 2
-LCELL = 5.0  # step 5: the light lookup's cell (m): a pool is listed in every cell its disc's box touches
 TORCH_SPACING = 18.0  # N4/N13: plan ceil(P / 18) torches for a ring of perimeter P (full cover of the wall face)
 
 
@@ -289,6 +288,8 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         self.by_pid: dict = {}  # player id -> their unit's uid
         self.uid = 0
         self.lights: list = []  # [x, y, r, lit] torches and braziers (lit from dusk to dawn when paid: fang_village)
+        tables = fang_light.Tables()
+        self._light_real, self._light_known = fang_light.Field(tables), fang_light.Field(tables)  # `light_real`, `light_known`
         self.buildings: dict = {}  # bid -> fang_village.Building
         self.starved = 0
         self.s0 = 0
@@ -888,15 +889,14 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         r = SIGHT[side]["night" if self.night() else "day"]
         return r["lit"] if lit and self.lights_on() else r["see"]
 
+    def light_real(self):
+        """The lights as they are now (LS-R6: the one place that answers how light a spot is, `fang_light.light`)."""
+        self._light_real.set(self.lights, ())
+        return self._light_real
+
     def torch_light(self, x, y) -> float:
         """The brightest lit pool at x, y (N13: 1 - 0.6 (d / R)^2 inside R), from dusk to dawn."""
-        if not self.lights_on():
-            return 0.0
-        best = 0.0
-        for lx, ly, r, lit in self.lights:
-            if lit:
-                best = max(best, fang_sun.pool(math.hypot(lx - x, ly - y), r))
-        return best
+        return self.light_real().at(x, y) if self.lights_on() else 0.0
 
     def light_level(self, x, y, torch=None, exact=True, who=None) -> float:
         """CL1: 0..1 light at x, y now: sun / shade / deep shade by day (the exact query, `exact`), the moon by night,
@@ -930,14 +930,7 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         its largest radius, so a lone unit with nothing near costs 0 pair checks."""
         grid: dict = {}
         on = self.lights_on()
-        lgrid: dict = {}
-        if on:  # step 5: each pool listed in every LCELL cell its disc's box touches, so a unit reads one cell
-            for lx, ly, lr, lit in self.lights:
-                if lit:
-                    e = (lx, ly, lr * lr)
-                    for i in range(int((lx - lr) // LCELL), int((lx + lr) // LCELL) + 1):
-                        for j in range(int((ly - lr) // LCELL), int((ly + lr) // LCELL) + 1):
-                            lgrid.setdefault((i, j), []).append(e)
+        light_at = self.light_real().at  # step 5: a unit asks only the lights of its own square
         # per viewing side: (x, y, u) of the units it could see, out of every pool / in one (the pair filter below;
         # the step 5 play area is under 2 GRID cells across, so one list per side beats any cell walk)
         dark = {HUMANS: [], VAMPIRES: []}
@@ -948,12 +941,7 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
             ux, uy = u.x, u.y
             cx, cy = int(ux // GRID), int(uy // GRID)
             grid.setdefault((cx, cy), []).append(u)
-            torch = 0.0
-            if on:
-                for lx, ly, r2 in lgrid.get((int(ux // LCELL), int(uy // LCELL)), ()):
-                    d2 = (lx - ux) ** 2 + (ly - uy) ** 2
-                    if d2 <= r2:
-                        torch = max(torch, 1.0 - fang_sun.POOL_EDGE * d2 / r2)
+            torch = light_at(ux, uy) if on else 0.0
             u.lit = torch >= T_DETECT  # inside a drawn pool (its edge is exactly T_DETECT)
             if u.kind == VAMPIRE:  # shade rays for vampires only (SH7)
                 depth = 0 if self.night() else self.shade_depth(u.x, u.y, u.uid)

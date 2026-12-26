@@ -22,7 +22,7 @@ NEST_R, NEST_PICK_R, LEASH_R, bot go-home margin."""
 import copy
 import math
 
-from . import fang_creatures, fang_maps, fang_sun, fang_village
+from . import fang_creatures, fang_light, fang_maps, fang_village
 from .base import Sightings, num
 
 # --- N6 blood, levels, sun ----------------------------------------------------------------------------------------
@@ -1703,18 +1703,18 @@ class VampireCore:
         # cto T1 (6b round 3): only the lit pools that reach the segment can light a sample (a pool is 0 past its R),
         # so the same samples are tested against those few with the same formula; the far end (the prey) first
         bx0, bx1, by0, by1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
-        near = [(lx, ly, r) for lx, ly, r in self.known_pools()
+        near = [(lx, ly, r, e) for (lx, ly, r), e in zip(self.known_pools(), self.light_known().entries)
                 if bx0 - r <= lx <= bx1 + r and by0 - r <= ly <= by1 + r
                 and (fang_maps._seg_dist(lx, ly, x0, y0, x1, y1) if (x0, y0) != (x1, y1) else math.hypot(lx - x0, ly - y0)) <= r + 1e-6]
         if not near:
             return True
         n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 2))
-        pool, t = fang_sun.pool, self.T_DETECT
+        light, entries, t = fang_light.light, [p[3] for p in near], self.T_DETECT
         # only the samples a near pool can reach (|a + (b - a) i/n - light| <= r, solved for i, one sample of slack)
         ex, ey = (x1 - x0) / n, (y1 - y0) / n
         aa = ex * ex + ey * ey
         idx = set(range(n + 1)) if aa == 0 else set()
-        for lx, ly, r in (near if aa else ()):
+        for lx, ly, r, _ in (near if aa else ()):
             fx, fy = x0 - lx, y0 - ly
             bb, cc = 2 * (fx * ex + fy * ey), fx * fx + fy * fy - r * r
             disc = bb * bb - 4 * aa * cc
@@ -1725,17 +1725,14 @@ class VampireCore:
             idx.update(range(max(0, math.floor(lo) - 1), min(n, math.ceil(hi) + 1) + 1))
         for i in sorted(idx, reverse=True):
             x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
-            best = 0.0
-            for lx, ly, r in near:
-                best = max(best, pool(math.hypot(lx - x, ly - y), r))
-            if best >= t:
+            if light(entries, x, y) >= t:
                 return False
         return True
 
     def village_lit_r(self):
         """The village's lit radius now: the farthest edge of a lit pool within LIT_R_MAX + its radius of the village
-        centre (LIT_R_MAX when nothing is lit), once a tick."""
-        key = (self.t, len(self.lights))
+        centre (LIT_R_MAX when nothing is lit), worked out when a light changes."""
+        key = self.light_real().state
         if getattr(self, "_vlit_key", None) != key:
             vx, vy = self.m["village"]["x"], self.m["village"]["y"]
             far = [math.hypot(lx - vx, ly - vy) + r for lx, ly, r, lit in self.lights if lit]
@@ -1749,14 +1746,18 @@ class VampireCore:
         if getattr(self, "_kpool_key", None) is not known:
             self._kpool_key, self._klit_r = known, None
             self._kpools = [(lx, ly, r) for lx, ly, r, lit in known["lights"] if lit]
+            self._light_known.set(known["lights"], ())
         return self._kpools
+
+    def light_known(self):
+        """The lights as the vampire side remembers them: `light_real`'s twin for its bots (VB-R1)."""
+        self.known_pools()
+        return self._light_known
 
     def bot_light(self, x, y) -> float:
         """The torch light at x, y as the vampire side knows it (dusk to dawn): what a bot goes by for any place but its
         own (its own light is what it stands in: `u.lit`)."""
-        if not self.lights_on():
-            return 0.0
-        return max((fang_sun.pool(math.hypot(lx - x, ly - y), r) for lx, ly, r in self.known_pools()), default=0.0)
+        return self.light_known().at(x, y) if self.lights_on() else 0.0
 
     def known_lit_r(self):
         """`village_lit_r` by the lights the vampire side remembers: every bot's idea of how far the village's light

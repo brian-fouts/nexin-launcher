@@ -10,7 +10,7 @@ step 32): a person sets a number once and the village keeps it.
 import math
 from types import SimpleNamespace
 
-from . import fang_maps, fang_sun
+from . import fang_light, fang_maps
 from .fang_night import LIT_SPOT
 from .fang_repair import LISTED, MEND_NIGHT
 from .fang_skills import CARPENTER, MASTER, RANK_STEP, WEAPON_SKILL
@@ -360,12 +360,12 @@ class Targets:
             return False
         if p.night_door is None:
             town = self.wall_inside()
-            pools = [(lt[0], lt[1], lt[2]) for row, lt in self.hrows.values() if lt is not None and lt[3] and row[7] == 3 and not row[12]]
+            pools = [(lt[0], lt[1], lt[2] * lt[2], None) for row, lt in self.hrows.values() if lt is not None and lt[3] and row[7] == 3 and not row[12]]
             p.night_door = (town, self.nav.cell_of(*p.door), pools)
         town, door, pools = p.night_door
 
         def lit(x, y):
-            return any(fang_sun.pool(math.hypot(lx - x, ly - y), r) >= LIT_SPOT for lx, ly, r in pools)
+            return fang_light.light(pools, x, y) >= LIT_SPOT
         return town is not None and door in town.cells and self.nav.cell_of(v.x, v.y) in town.cells or \
             lit(*p.door) and lit(v.x, v.y)
 

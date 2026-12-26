@@ -26,7 +26,7 @@ import functools
 import math
 from types import SimpleNamespace
 
-from . import fang_maps, fang_sun
+from . import fang_light, fang_maps
 
 LIT_SPOT = 0.55  # brief item 1 (FN1): a spot counts as lit at this light or more
 SPOT_SLACK_M = 1.0  # a walker halts within 1 m of its spot (`_arrive`): the spot must be lit that far out too
@@ -102,7 +102,8 @@ class DuskReturn:
 
     # ------------------------------------------------------------------------------------------- lit spots (FN1)
     def lit_spots(self):
-        key = tuple(tuple(lt) for lt in self.lights)
+        field = self.light_real()
+        key = field.state
         if self._lit_spots is not None and self._lit_spots.key == key:
             return self._lit_spots
         self.lit_recomputes += 1
@@ -113,40 +114,10 @@ class DuskReturn:
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         R = fang_maps.enclosure_r(self.s0) + fang_maps.LIT_PAD_M
         posts = {nav.cell_of(x, y) for x, y in self.posts.values()}
-        # cto FN-T: pool-major, each pool over the cells it lights enough only (LIT_SPOT, SPOT_SLACK_M past the
-        # cell's middle); the same first-strictly-brightest pick as a cell-major scan
-        w, n = nav.w, nav.w * nav.h
-        light, by, brazier = [0.0] * n, [-1] * n, bytearray(n)  # per cell: the most light (from LIT_SPOT up), whose, a brazier's
-        edge, c = fang_sun.POOL_EDGE, nav.cell
-        ox, oy = nav.x0 + c / 2, nav.y0 + c / 2  # cell (i, j) centre = (ox + i c, oy + j c)
-        sqrt = math.sqrt
-        far = sqrt((1.0 - LIT_SPOT) / edge)  # of a pool's radius: past it the pool gives less than LIT_SPOT
-        for i, lx, ly, b in out.pools:
-            r = self.lights[i][2]
-            reach = min(r, r * far + 1e-6) - SPOT_SLACK_M
-            if reach <= 0:
-                continue
-            x0, x1 = max(lx - reach, vx - R), min(lx + reach + 1e-9, vx + R)
-            y0, y1 = max(ly - reach, vy - R), min(ly + reach + 1e-9, vy + R)
-            i0, i1 = max(0, math.ceil((x0 - nav.x0) / c - 0.5)), min(w, math.ceil((x1 - nav.x0) / c - 0.5))
-            j0, j1 = max(0, math.ceil((y0 - nav.y0) / c - 0.5)), min(nav.h, math.ceil((y1 - nav.y0) / c - 0.5))
-            r2, k2 = reach * reach, edge / (r * r)
-            cols = [(ii, dx * dx) for ii in range(i0, i1) for dx in (ox + ii * c - lx,)]
-            for jj in range(j0, j1):
-                dy = oy + jj * c - ly
-                dy2 = dy * dy
-                row = jj * w
-                for ii, dx2 in cols:
-                    q = dx2 + dy2
-                    if q > r2:
-                        continue
-                    t = sqrt(q) + SPOT_SLACK_M
-                    v = 1.0 - k2 * t * t
-                    k = row + ii
-                    if v > light[k]:
-                        light[k], by[k] = v, i
-                    if b and v >= LIT_SPOT:
-                        brazier[k] = 1
+        # cto FN-T: light by light, each over the cells it lights enough only (LIT_SPOT, SPOT_SLACK_M past the cell's middle)
+        w, c = nav.w, nav.cell
+        light, by, brazier = fang_light.fill(field.entries, {n for n, p in enumerate(out.pools) if p[3]},
+                                             (nav.x0, nav.y0, c, w, nav.h), (vx - R, vy - R, vx + R, vy + R), LIT_SPOT, SPOT_SLACK_M)
         walk, gate = nav.walk, nav.gate
         found = []  # (sort key, spot): braziers first, then the brighter, then the cell number
         for k, v in enumerate(light):
@@ -155,7 +126,7 @@ class DuskReturn:
             x, y = nav.x0 + (k % w + 0.5) * c, nav.y0 + (k // w + 0.5) * c  # nav.center
             if math.hypot(x - vx, y - vy) > R:
                 continue
-            found.append((not brazier[k], -round(v, 1), k, (k, x, y, v, by[k], brazier[k] == 1)))
+            found.append((not brazier[k], -round(v, 1), k, (k, x, y, v, out.pools[by[k]][0], brazier[k] == 1)))
         found.sort()  # no two cells are the same, so it never compares the spots
         out.spots = [f[3] for f in found]
         out.at = {s[0]: s for s in out.spots}
@@ -260,7 +231,7 @@ class DuskReturn:
 
     def spot_light(self, x, y):
         """The light the burning pools give at x, y whatever the hour (the lit-spot test, FN1)."""
-        return max((fang_sun.pool(math.hypot(lt[0] - x, lt[1] - y), lt[2]) for lt in self.lights if lt[3]), default=0.0)
+        return self.light_real().at(x, y)
 
     # ------------------------------------------------------------------------------------------- who and when
     def _dusk_candidate(self, u, opens):

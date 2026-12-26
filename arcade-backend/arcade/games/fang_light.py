@@ -2,7 +2,8 @@
 brief's "Numbers (LS)"). One rule for whoever asks: sight, bots and, through its twin, the picture
 (arcade-frontend/src/games/fangLight.ts, tied to this by fangLight.fixture.json).
 
-Pure: no Game, no clock, no randomness. Nothing calls it yet (step 37 moves the callers over).
+Pure: no Game, no clock, no randomness. Who asks (step 37a): `Game.light_real` (the truth) and `light_known` (what the
+vampires remember), for now both without buildings, so every light is clear; 37b gives them the buildings.
 
 - A light's pool is p = 1 - 0.6 (d / R)^2 inside R. At a spot a lit light is *clear* or *cut* (a storehouse, a forge or
   a tower stands between). C = the strongest clear one, X = the strongest cut one: the light is C if C >= X or
@@ -26,6 +27,7 @@ FAR = 99.0  # `near` and `exit` of a ray that meets nothing
 LIGHT_BLOCKERS = frozenset(("storehouse", "forge", "tower"))
 PER_TICK = 4  # tables built a tick, over every point of view
 KEPT = 128  # tables kept
+CELL = 5.0  # m: a light is listed in every square its disc's box touches, so a spot asks the few of its own square
 
 STEP = 2 * math.pi / BINS
 _NEVER = 1e18
@@ -105,6 +107,54 @@ def light(entries, x, y):
     return best if best >= cut or best >= CLOSE else 0.0
 
 
+def strongest(entries, x, y):
+    """The entry that gives (x, y) the most light (the first of equals), None where none reaches it."""
+    out, best = None, 0.0
+    for e in entries:
+        p = light((e,), x, y)
+        if p > best:
+            out, best = e, p
+    return out
+
+
+def fill(entries, marked, grid, area, least, slack):
+    """`light` for the middles of a whole grid's cells, light by light (fast: each light over the cells it may matter to
+    only). `grid` = (x0, y0, cell, w, h); only middles inside `area` (x0, y0, x1, y1), and only what a light still
+    gives `slack` metres further out, from `least` up. ([light a cell], [the entry it comes from, the first of equals,
+    or -1], [1 where an entry whose number is in `marked` gives that much]). Without tables only (37a)."""
+    gx, gy, c, w, h = grid
+    light_at, by, mark = [0.0] * (w * h), [-1] * (w * h), bytearray(w * h)
+    ox, oy, sqrt = gx + c / 2, gy + c / 2, math.sqrt  # cell (i, j)'s middle = (ox + i c, oy + j c)
+    far = sqrt((1.0 - least) / POOL_EDGE)  # of a light's radius: past it it gives less than `least`
+    for n, (lx, ly, r2, _tab) in enumerate(entries):
+        r = sqrt(r2)
+        reach = min(r, r * far + 1e-6) - slack
+        if reach <= 0:
+            continue
+        x0, x1 = max(lx - reach, area[0]), min(lx + reach + 1e-9, area[2])
+        y0, y1 = max(ly - reach, area[1]), min(ly + reach + 1e-9, area[3])
+        i0, i1 = max(0, math.ceil((x0 - gx) / c - 0.5)), min(w, math.ceil((x1 - gx) / c - 0.5))
+        j0, j1 = max(0, math.ceil((y0 - gy) / c - 0.5)), min(h, math.ceil((y1 - gy) / c - 0.5))
+        q2, k2, m = reach * reach, POOL_EDGE / r2, n in marked
+        cols = [(i, dx * dx) for i in range(i0, i1) for dx in (ox + i * c - lx,)]
+        for j in range(j0, j1):
+            dy = oy + j * c - ly
+            dy2 = dy * dy
+            row = j * w
+            for i, dx2 in cols:
+                q = dx2 + dy2
+                if q > q2:
+                    continue
+                t = sqrt(q) + slack
+                v = 1.0 - k2 * t * t
+                k = row + i
+                if v > light_at[k]:
+                    light_at[k], by[k] = v, n
+                if m and v >= least:
+                    mark[k] = 1
+    return light_at, by, mark
+
+
 class Tables:
     """The tables by content, (x, y, the boxes in reach), shared by every point of view."""
 
@@ -132,19 +182,25 @@ class Tables:
 
 class Field:
     """One point of view: its lights and the buildings in their way. `block_ver` moves with the tables wanted,
-    `light_ver` with every answer that may change."""
+    `light_ver` with every answer that may change. `state` says the same by content, for a cache to keep and compare
+    (at once while nothing changes): a light that goes out and burns again before anybody looks is no change."""
 
     def __init__(self, tables):
         self.tables = tables
         self.block_ver = self.light_ver = 0
         self.entries = []  # the lit ones, for `light`
-        self._bxs = self._lights = None
+        self.state = None
+        self._cells = None  # (i, j) -> the entries of that square, made when first asked for
+        self._raw = self._bxs = self._lights = None
         self._want = {}  # (x, y, R) -> the key of its table, None when nothing is in its way
         self._have = {}  # (x, y, R) -> its table now; the one before while the new one waits
         self._todo = []  # wanted and not built: lights without any table first
 
     def set(self, lights, bxs):
         """What this side knows now: `lights` as the static's ([x, y, R, lit]), `bxs` from `boxes`. Cheap when nothing moved."""
+        if lights == self._raw and bxs == self._bxs:
+            return
+        self._raw = [list(lt) for lt in lights]  # a copy: the game changes its rows in place
         lights = tuple((x, y, r, bool(lit)) for x, y, r, lit in lights)
         if lights == self._lights and bxs == self._bxs:
             return
@@ -179,6 +235,20 @@ class Field:
             self.light_ver += 1
         self._todo = left
         self.entries = [(x, y, r * r, self._have[(x, y, r)]) for x, y, r, lit in self._lights if lit]
+        self.state = (self._lights, tuple(self._have[at[:3]] for at in self._lights))
+        self._cells = None
+
+    def near(self, x, y):
+        """The entries that can reach (x, y), in their order."""
+        cells = self._cells
+        if cells is None:
+            cells = self._cells = {}
+            for e in self.entries:
+                lx, ly, r = e[0], e[1], math.sqrt(e[2])
+                for i in range(int((lx - r) // CELL), int((lx + r) // CELL) + 1):
+                    for j in range(int((ly - r) // CELL), int((ly + r) // CELL) + 1):
+                        cells.setdefault((i, j), []).append(e)
+        return cells.get((int(x // CELL), int(y // CELL)), ())
 
     def at(self, x, y):
-        return light(self.entries, x, y)
+        return light(self.near(x, y), x, y)
