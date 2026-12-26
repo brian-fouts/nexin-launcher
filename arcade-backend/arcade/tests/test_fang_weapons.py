@@ -450,7 +450,7 @@ def test_20_rapid_arm_rearm_release_cycles_keep_the_stock_in_bounds():  # WS1
         run(g, rng.uniform(0.2, 3.0))
         held = {}
         for k in ("wood", "stone"):
-            held[k] = sum(fv.WEAPONS[w]["cost"].get(k, 0) for w, _p, _t in g._arming.values())
+            held[k] = sum(fv.WEAPONS[w]["cost"].get(k, 0) for w, *_ in g._arming.values())
         assert g.res["wood"] <= w0 + kit and g.res["stone"] <= s0 + 30
         assert g.res["wood"] >= 0 and g.res["stone"] >= 0
         g.t += 1.1
@@ -466,7 +466,7 @@ def test_stock_plus_weapons_held_is_conserved_by_arming():  # WS1 (the ruling's 
         v.job = ("hold", v.x, v.y)  # nobody gathers: the stock moves only by arming
 
     def total():
-        held = [v.w for v in villagers(g, fang.SOLDIER)] + [w for w, _p, _t in g._arming.values()]
+        held = [v.w for v in villagers(g, fang.SOLDIER)] + [w for w, *_ in g._arming.values()]
         return (g.res["wood"] + sum(fv.WEAPONS[w]["cost"].get("wood", 0) for w in held),
                 g.res["stone"] + sum(fv.WEAPONS[w]["cost"].get("stone", 0) for w in held))
     s = take(g, soldier(g, "sword"))
@@ -591,7 +591,7 @@ def test_normal_rearms_a_sword_then_a_worker_with_a_bow_and_keeps_spare_and_dusk
     g.left = 200.0 * g._f()
     g.t += 1.1
     g.bot_arm(h)
-    (uid, (w, pid, then)), = g._arming.items()
+    (uid, (w, pid, then, src)), = g._arming.items()
     assert g.units[uid].kind == fang.SOLDIER and w == "bow" and pid is None and then == ("hold", *b.door)
     assert g.res["wood"] == 80
 
@@ -607,7 +607,7 @@ def test_normal_arms_a_worker_with_a_bow_when_no_soldier_is_free():
     g.res["wood"] = 100
     g.t += 1.1
     g.bot_arm(h)
-    (uid, (w, _p, then)), = g._arming.items()
+    (uid, (w, _p, then, _s)), = g._arming.items()
     v = g.units[uid]
     assert v.kind == fang.VILLAGER and w == "bow" and then == ("hold", *b.door)
     assert until_armed(g, v, "bow") and v.kind == fang.SOLDIER
@@ -620,10 +620,10 @@ def test_hard_makes_two_axes_from_workers_before_a_raid():  # Done means 6
     g.res["wood"], g.res["stone"] = 200, 50
     free = [s for s in villagers(g, fang.SOLDIER)]
     assert g.raid_axes(h, free) is True
-    axes = [uid for uid, (w, _p, _t) in g._arming.items() if w == "axe"]
+    axes = [uid for uid, (w, *_) in g._arming.items() if w == "axe"]
     assert len(axes) == 2 and all(g.units[u].kind == fang.VILLAGER for u in axes)
     assert g.raid_axes(h, free) is True  # waits while they arm
-    assert run(g, 90, until=lambda: not any(w == "axe" for w, _p, _t in g._arming.values()))
+    assert run(g, 90, until=lambda: not any(w == "axe" for w, *_ in g._arming.values()))
     free = [s for s in villagers(g, fang.SOLDIER) if s.leader is None]
     assert sum(1 for s in free if s.w == "axe") == 2 and g.raid_axes(h, free) is False
 
@@ -634,15 +634,15 @@ def test_hard_makes_two_pikes_after_a_creature_blow_on_a_wall():  # Done means 6
     g.res["wood"] = 200
     g.t += 1.1
     g.bot_arm(h)
-    assert not any(w == "pike" for w, _p, _t in g._arming.values())
+    assert not any(w == "pike" for w, *_ in g._arming.values())
     g.on_beast_blow(None)
     g.t += 1.1
     g.bot_arm(h)
-    pikes = [uid for uid, (w, _p, _t) in g._arming.items() if w == "pike"]
+    pikes = [uid for uid, (w, *_) in g._arming.items() if w == "pike"]
     assert len(pikes) == 2 and set(pikes) <= g.closers
     g.t += 1.1
     g.bot_arm(h)
-    assert len([1 for w, _p, _t in g._arming.values() if w == "pike"]) == 2  # once
+    assert len([1 for w, *_ in g._arming.values() if w == "pike"]) == 2  # once
 
 
 def test_normal_never_makes_pikes():
@@ -652,7 +652,7 @@ def test_normal_never_makes_pikes():
     g.on_beast_blow(None)
     g.t += 1.1
     g.bot_arm(h)
-    assert not any(w == "pike" for w, _p, _t in g._arming.values())
+    assert not any(w == "pike" for w, *_ in g._arming.values())
 
 
 def test_storm_rule_per_weapon():

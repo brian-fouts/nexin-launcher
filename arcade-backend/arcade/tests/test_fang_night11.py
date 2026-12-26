@@ -185,8 +185,8 @@ def test_fn_t_the_clipped_scan_keeps_the_same_spots_and_the_field_its_walk_metre
 def test_step_11_adds_no_verb_no_tile_and_no_building_target():
     assert fang.Game.ACTS == ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed",
                               "hide", "nest", "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow",
-                              "cmd", "sabotage")  # RP step 11: a gate's bar or a brazier; still no Snuff, no Relight
-    assert fv.KINDS == ("wall", "gate", "tower", "torch", "brazier", "bell", "storehouse")
+                              "cmd", "sabotage", "forge")  # RP step 11: a gate's bar or a brazier; no Snuff, no Relight. VS: what the smith makes
+    assert fv.KINDS == ("wall", "gate", "tower", "torch", "brazier", "bell", "storehouse", "forge")
     g = players()
     noon_ = g.static()["day_s"] / 2
     g.t = noon_

@@ -19,7 +19,7 @@ import { TexCache, addPools, flameMaterial, foliageMaterial, photoMaterial, trip
 import { limb } from './fangTrees'
 import { rand, rockGeometry, torchParts } from './fangLand'
 
-export type FangBuild = 'wall' | 'gate' | 'watchtower' | 'storehouse' | 'torch' | 'brazier' | 'bell'
+export type FangBuild = 'wall' | 'gate' | 'watchtower' | 'storehouse' | 'torch' | 'brazier' | 'bell' | 'forge'
 export const FANG_BUILDS: FangBuild[] = ['wall', 'gate', 'watchtower', 'storehouse', 'torch', 'brazier', 'bell']
 export type FangTier = 'wood' | 'stone'
 /** site1/site2 = a site being built (footing, half height), built, battered (90-50% HP), damaged = wrecked (< 50%),
@@ -28,7 +28,7 @@ export type FangState = 'site1' | 'site2' | 'built' | 'battered' | 'damaged' | '
 export const FANG_STATES: FangState[] = ['site1', 'site2', 'built', 'battered', 'damaged', 'rubble']
 /** The server's building kind codes (arcade-backend fang_village KINDS: wall, gate, tower, torch, brazier, bell,
  *  storehouse) as kit kinds: SERVER_KINDS[code]. */
-export const SERVER_KINDS: FangBuild[] = ['wall', 'gate', 'watchtower', 'torch', 'brazier', 'bell', 'storehouse']
+export const SERVER_KINDS: FangBuild[] = ['wall', 'gate', 'watchtower', 'torch', 'brazier', 'bell', 'storehouse', 'forge']
 /** A building row's look: its build stage (0..3, 3 = built: footing, half height, full) and HP in percent. */
 export function buildState(stage: number, hpPct: number): FangState {
   if (stage >= 3 && hpPct <= 0) return 'rubble'
@@ -49,23 +49,23 @@ export function buildLook(kind: FangBuild, stage: number, hpPct: number, sabotag
   return { state: done && s === 'built' && hpPct <= BATTERED_HP ? 'battered' : s, sabotaged: done && sabotaged && SABOTAGE_KINDS.includes(kind) }
 }
 /** Which kinds have a stone tier (N4 upgrades; the watchtower's stone plinth is the brief's 5.3 look). */
-export const STONE_TIER: Record<FangBuild, boolean> = { wall: true, gate: true, watchtower: true, storehouse: false, torch: false, brazier: false, bell: false }
+export const STONE_TIER: Record<FangBuild, boolean> = { wall: true, gate: true, watchtower: true, storehouse: false, torch: false, brazier: false, bell: false, forge: false }
 
 /** The server shade box per kind (brief 5.3: w along x, d along z, h; standing on the ground at its centre), or null
  *  for the small lights and the bell, which are not casters (SH8: their real shadow is cosmetic). */
 export const FANG_BOXES: Record<FangBuild, { w: number; d: number; h: number } | null> = {
   wall: { w: 4.0, d: 0.6, h: 2.8 }, gate: { w: 4.0, d: 0.6, h: 2.8 }, watchtower: { w: 3.0, d: 3.0, h: 8.2 },
-  storehouse: { w: 6.0, d: 4.0, h: 3.5 }, torch: null, brazier: null, bell: null,
+  storehouse: { w: 6.0, d: 4.0, h: 3.5 }, torch: null, brazier: null, bell: null, forge: { w: 3.5, d: 3.5, h: 2.5 },
 }
 /** How the shadow is cast: the model itself (it fits its box), a hidden box proxy (the model's own shadow off), or
  *  the model's cosmetic shadow (no server box). Rubble never casts tall (its box is gone): its model shadow is fine. */
 export const SHADOW_MODE: Record<FangBuild, 'model' | 'proxy' | 'cosmetic'> = {
-  wall: 'model', gate: 'proxy', watchtower: 'proxy', storehouse: 'model', torch: 'cosmetic', brazier: 'cosmetic', bell: 'cosmetic',
+  wall: 'model', gate: 'proxy', watchtower: 'proxy', storehouse: 'model', torch: 'cosmetic', brazier: 'cosmetic', bell: 'cosmetic', forge: 'proxy',
 }
 /** The box tolerance (brief 5.3: inside box + 0.3 m, filling it to within 0.3 m). */
 export const BOX_SLACK = 0.3
 /** Triangle budgets (cto R2, brief section 2). */
-export const BUILD_BUDGET: Record<FangBuild, number> = { wall: 300, gate: 2500, watchtower: 2500, storehouse: 2500, torch: 200, brazier: 2500, bell: 2500 }
+export const BUILD_BUDGET: Record<FangBuild, number> = { wall: 300, gate: 2500, watchtower: 2500, storehouse: 2500, torch: 200, brazier: 2500, bell: 2500, forge: 2500 }
 /** Gate leaves open/close time (brief 5.3: 0.8-1.2 s, eased) and the bell's swing (±25 deg, 2-3 decaying swings). */
 export const GATE_SECONDS = 1.0
 export const BELL = { amplitude: 25, period: 1.5, decay: 1.7, seconds: 5.5, clapperLag: 0.14, clapperMax: 16 }

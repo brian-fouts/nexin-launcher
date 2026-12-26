@@ -6710,6 +6710,11 @@ Each ships alone; where a design needs a later one, it ships without that part a
     - *Tests:* R22's 18 list; make -> rack -> arm; the smith-replacement tests of item 7; **300 random acts, fixed seed: total value never rises except by a gathered load** (R19);
       four facings x each blocker; no-forge arming unchanged; rack only in human views; `assert_human_blind` with a forge broken unseen; bots
       build and staff one only from spare stock.
+    - **Built (2026-12-26, branch work/fang-vs, `fang_forge.py`):** as items 7 and 8. A claw, a repair and the damage looks treat it as any building. Where the plan was open:
+      (1) a third refusal, `no_forge` "There is no finished forge", for an order on anything else and a choice before the first forge; (2) the stand cell of one forge is
+      also refused to another; (3) with several forges the view shows the first that has a smith; (4) a bots' smith goes back to its old job when a player is in the
+      village, as their repairers do; (5) bots' vampires still strike only walls, gates, towers and the storehouse at the edge, never a forge.
+      **Measured at max load:** the forge 0.005 ms a tick; human view 1480 B a second more with skills and forge (limit 1536), 4.0 KB with every list in one message.
 19. **VS5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
     only.
     - **Before or with this step:** `CAST_MAX` 16 -> 12 (game-dev, R25, R27d), shown by one `&hurt=1` run per side at <= 82 draw calls.

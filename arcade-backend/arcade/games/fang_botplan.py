@@ -47,6 +47,7 @@ def _ang(a, b):
     return abs((a - b + 180.0) % 360.0 - 180.0)
 
 
+FORGE_AT = (8.0, 9.5, 11.0, 6.5)  # metres from the village centre a bot looks for a forge's place
 ASIDE_RINGS = (2.0, 3.0, 4.5, 6.0)  # metres a worker waiting on a planned site looks for a spot off it
 
 
@@ -239,7 +240,30 @@ class BotPlans:
         if self.bot_skill == "easy":
             return ("bell", "tower1")
         out = ("bell", "ring", "towers", "brazier", "torches")
-        return out + ("stone",) if self.bot_skill == "hard" else out
+        return out + ("stone", "forge") if self.bot_skill == "hard" else out + ("forge",)
+
+    def _plan_forge(self, u):
+        """VS item 8: last of all, once: a village only bots run, 24 starting villagers or more, from day 2, with nothing
+        of the plan left or waiting for its spot, and 20 wood beyond what a bot keeps back."""
+        from .fang_bots import SPARE
+        from .fang_forge import BOT_S0, BOT_SPARE_WOOD
+        from .fang_village import COST
+        if self.day < 2 or self.s0 < BOT_S0 or self._has("forge") or not self.bot_village():
+            return None
+        if any(self.res[k] - n < SPARE[k] + (BOT_SPARE_WOOD if k == "wood" else 0) for k, n in COST["forge"].items()):
+            return None
+        if any(t > self.t for t in self.plan_wait.values()):
+            return None
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        for r in FORGE_AT:
+            for k in range(16):
+                a = math.radians(135.0 + 22.5 * k)
+                x, y = vx + r * math.cos(a), vy + r * math.sin(a)
+                for f in range(4):  # the smith's side may be blocked: any facing will do
+                    if self.can_place("forge", x, y, f=f) is None:
+                        return ("place", "forge", x, y, f % 2 == 0, f)
+        self.plan_wait["forge"] = self.t + RETRY_S * self._f()
+        return None
 
     def _waiting(self, key):
         return self.plan_wait.get(key, -1.0) > self.t
@@ -384,14 +408,15 @@ class BotPlans:
                 self.plan_wait[it] = self.t + RETRY_S * f
                 return False
             return True
-        _, kind, x, y, ax = it
-        why = self.can_place(kind, x, y, along_x=ax, hero=u, owner=u.pid)
+        _, kind, x, y, ax, *turn = it
+        f_ = turn[0] if turn else None
+        why = self.can_place(kind, x, y, along_x=ax, hero=u, owner=u.pid, f=f_)
         if why == "Someone is standing there":
             self._clear_spot(kind, x, y, ax)  # a villager holding on the line steps inside
         if why is not None:
             self.plan_wait[it] = self.t + (BUSY_S if why == "Someone is standing there" else RETRY_S) * f
             return False
-        b = self.place_building(kind, x, y, along_x=ax, pay=True, hero=u, owner=u.pid)
+        b = self.place_building(kind, x, y, along_x=ax, pay=True, hero=u, owner=u.pid, f=f_)
         if b is None:
             self.plan_wait[it] = self.t + RETRY_S * f
             return False

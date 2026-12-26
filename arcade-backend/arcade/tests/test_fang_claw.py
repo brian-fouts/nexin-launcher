@@ -33,7 +33,7 @@ def off(b, u):
     return (0 if b.x0 <= u.x <= b.x1 else 1 if u.x > b.x1 else -1), (0 if b.y0 <= u.y <= b.y1 else 1 if u.y > b.y1 else -1)
 
 
-@pytest.mark.parametrize("kind", ["wall", "gate", "tower", "torch", "brazier", "bell", "storehouse"])
+@pytest.mark.parametrize("kind", ["wall", "gate", "tower", "torch", "brazier", "bell", "storehouse", "forge"])
 def test_x_claws_the_building_it_stands_at_for_a_quarter(kind):
     g, b, u = night_with(kind)
     press(g)

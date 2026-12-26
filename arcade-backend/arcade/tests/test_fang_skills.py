@@ -13,7 +13,7 @@ from arcade.games import fang, fang_maps
 from arcade.games import fang_skills as sk
 from arcade.games import fang_village as fv
 from arcade.tests.fang_leaks import WATCHER, assert_human_blind, assert_vampire_blind
-from arcade.tests.test_fang_repair import (DT, FALL, H, V, alone, at_work, build, clock, game, mend_time, order, said, step,
+from arcade.tests.test_fang_repair import (DT, FALL, H, V, alone, at_work, build, clock, game, mend_time, order, said, see, step,
                                            workers)
 from arcade.tests.timing import perf_scale
 
@@ -945,7 +945,8 @@ def test_no_code_of_the_vampires_side_reads_a_skill_or_a_mark():
     for name in ("fang_vampire", "fang_visit", "fang_botnight", "fang_botday", "fang_creatures", "fang_sabotage",
                  "fang_sunrules", "fang_shade", "perception"):
         text = (games / f"{name}.py").read_text()
-        assert not re.search(r"\.sk\b|\.sk_\w+|by_hand|carpenter|load_skill|carry_mult|walk_mult|\bbot_may\b|\.title\b|\.volley\b|\.look_t\b", text), name
+        assert not re.search(r"\.sk\b|\.sk_\w+|by_hand|carpenter|load_skill|carry_mult|walk_mult|\bbot_may\b|\.title\b|\.volley\b|\.look_t\b|"
+                             r"\.rack\b|\.rack_\w+|smithies|\.forge\b|forge_make|\.begun\b", text), name
 
 
 @pytest.mark.parametrize("t", [100.0, FALL + 60])
@@ -994,13 +995,20 @@ def skilled_load():
             v.by_hand = True
             for i in WORK:
                 train(g, v, i, 0.2 + 0.15 * i)
+    v = vs[-1]  # step 18: one is the smith, a bow begun, some weapons ready
+    b = next(b for b in g.buildings.values() if b.kind == "forge")
+    see(g, b)
+    if g._smith(g.smithies[b.bid]) is None:
+        g.order_forge("h0", [v], b.bid)
+    g.smithies[b.bid].begun = ["pike", 7.0]
+    g.rack.update(bow=4, sword=12, axe=1, pike=2)
     return g, vs
 
 
 def test_the_human_view_stays_within_6_kb_at_max_load():
     g, _ = skilled_load()
     pid = next(p for p, uid in g.by_pid.items() if g.units[uid].side == H)
-    g.title_changed = g.hand_changed = -1e9
+    g.title_changed = g.hand_changed = g.forge_changed = -1e9
     sizes = {}
     for g.tick_no in range(240, 320, g.SEND_EVERY):
         v = g.view(pid)
@@ -1009,9 +1017,9 @@ def test_the_human_view_stays_within_6_kb_at_max_load():
             assert len(v["sk"]) == 60 * 7
     base = min(sizes.values())
     a_second = sum(sizes.values()) / 4 - 10 * base
-    g.tick_no, g.title_changed, g.hand_changed = 210, g.t, g.t  # a title and a mark change in the second of `sk`
+    g.tick_no, g.title_changed, g.hand_changed, g.forge_changed = 210, g.t, g.t, g.t  # a title and a mark change in the second of `sk`
     v = g.view(pid)
-    assert len(v["ti"]) == 60 * 2 and len(v["bh"]) == 60 and "sk" in v
+    assert len(v["ti"]) == 60 * 2 and len(v["bh"]) == 60 and "sk" in v and len(v["fo"]) == 9
     worst = len(json.dumps(v, separators=(",", ":")))
     print(f"\nhuman view at max load: {base} B, at most {max(sizes.values())} B, {worst} B with all lists at once, "
           f"{a_second:.0f} B a second more (with `mend`)")

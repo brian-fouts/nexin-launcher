@@ -134,19 +134,10 @@ class Repairs:
     def order_mend(self, pid, vs, bid=None):
         """These workers repair until told otherwise (`pid` None: a bot's order). Returns a notice (Why) or None."""
         for v in vs:
-            self.give_by_hand(pid, v)
-            day_job = self.dusk_jobs.get(v.uid)
-            if not v.mend:
-                if v.leader is not None:  # a follower goes back to the job F took it off
-                    job, v.prev = v.prev, None
-                    v.job = job if job and self._job_ok(job) else None
-                    v.path, v.preq, v.dest = [], None, None
-                v.mend_base = day_job or v.job
-            v.leader, v.errands, v.errand, v.fsteer = None, [], False, None
+            if v.forge is not None:
+                self._mend_off(v)  # one standing order at a time
+            self._standing_order(pid, v)
             v.mend, v.mend_by, v.mend_tgt = True, pid, bid
-            if v.carry and day_job is None and not (v.job and v.job[0] in ("gather", "hunt", "repair")):
-                v.carry = None  # as any order: only a gatherer's or a hunter's job brings a load home
-            v.ordered_by, v.ordered_t = pid, self.t
             if v.job and v.job[0] == "repair" and bid is not None and v.job[1] != bid:
                 self._mend_home(v)
             elif v.job is None:
@@ -161,16 +152,36 @@ class Repairs:
                 return why_("mend_dark")
         return None
 
+    def _standing_order(self, pid, v):
+        """v gets a standing order (Repair, or the forge: fang_forge): it leaves its hero and any queue. The job it has
+        now becomes `mend_base`, what it does while there is nothing to do for the order."""
+        self.give_by_hand(pid, v)
+        day_job = self.dusk_jobs.get(v.uid)
+        if not v.mend:
+            if v.leader is not None:  # a follower goes back to the job F took it off
+                job, v.prev = v.prev, None
+                v.job = job if job and self._job_ok(job) else None
+                v.path, v.preq, v.dest = [], None, None
+            v.mend_base = day_job or v.job
+        v.leader, v.errands, v.errand, v.fsteer = None, [], False, None
+        if v.carry and day_job is None and not (v.job and v.job[0] in ("gather", "hunt", "repair")):
+            v.carry = None  # as any order: only a gatherer's or a hunter's job brings a load home
+        v.ordered_by, v.ordered_t = pid, self.t
+
     def _mend_clear(self, v):
-        """Any other order, a hero taking it along, arming or death ends the standing order (its job is untouched)."""
+        """Any other order, a hero taking it along, arming or death ends the standing order, Repair or the forge (its job
+        is untouched)."""
+        if v.forge is not None:
+            self._unsmith(v)
+            v.mend_base = None
         if v.mend:
             v.mend, v.mend_by, v.mend_base, v.mend_tgt = False, None, None, None
             self.menders.discard(v.uid)
             self.mend_changed = self.t
 
     def _mend_off(self, v):
-        """As `_mend_clear`, and a repair it is on turns back into the job before it."""
-        if v.job and v.job[0] == "repair":
+        """As `_mend_clear`, and a repair or a weapon it is on turns back into the job before it."""
+        if v.job and v.job[0] in ("repair", "forge"):
             v.job = self._mend_base_job(v)
             v.path, v.preq, v.dest = [], None, None
         self._mend_clear(v)
@@ -381,11 +392,11 @@ class Repairs:
             return False
         return not (job and job[0] == "hunt" and len(job) > 3 and self.carcasses.get(job[3]) == v.uid)  # butchering
 
-    def _mend_send(self, v, bid):
+    def _mend_send(self, v, bid, work="repair"):
         saved = self.night_ordered(v)  # out of its lit spot: the day job is what it goes back to
         job = saved or v.job
         v.mend_base = job[:3] if job and job[0] == "hunt" else job
-        v.job = ("repair", bid)
+        v.job = (work, bid)
         v.path, v.preq, v.dest = [], None, None
 
     def _mend_tick(self):

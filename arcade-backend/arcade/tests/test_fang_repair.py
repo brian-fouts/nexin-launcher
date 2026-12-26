@@ -391,7 +391,7 @@ def test_nothing_to_mend_it_cuts_wood_a_wall_drops_it_mends_then_cuts_again():
 
 # ------------------------------------------------------------------------------------------------ item 1: the times
 @pytest.mark.parametrize("kind,secs", [("wall", 8), ("gate", 12), ("tower", 30), ("torch", 4), ("brazier", 6),
-                                       ("bell", 10), ("storehouse", 24)])
+                                       ("bell", 10), ("storehouse", 24), ("forge", 20)])
 def test_the_time_from_nothing_to_whole_by_day(kind, secs):
     g = unlearning(game())
     b = build(g, kind, hp=1e-6)
@@ -490,7 +490,7 @@ def test_a_bar_waits_10_s_after_a_vampire_was_last_seen_within_8_m():
 # ------------------------------------------------------------------------------------------------ item 2: the price
 TIERS = [(k, s) for k in fv.KINDS for s in ((False, True) if k in fv.UPGRADE else (False,))]
 MOST = {("wall", False): (5, 0), ("gate", False): (12, 0), ("tower", False): (15, 5), ("torch", False): (1, 0),
-        ("brazier", False): (4, 2), ("bell", False): (7, 2), ("storehouse", False): (10, 0), ("wall", True): (5, 7),
+        ("brazier", False): (4, 2), ("bell", False): (7, 2), ("storehouse", False): (10, 0), ("forge", False): (12, 5), ("wall", True): (5, 7),
         ("gate", True): (12, 15)}
 
 

@@ -19,6 +19,7 @@ from .fang_botnight import BotNight
 from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
+from .fang_forge import Forge
 from .fang_night import DuskReturn
 from .fang_repair import Repairs
 from .fang_sabotage import Sabotage
@@ -155,13 +156,14 @@ class Unit:
         # it was pointed at first
         self.mend = False
         self.mend_by = self.mend_base = self.mend_tgt = None
+        self.forge = None  # the other standing order: the forge it is the smith of (fang_forge; the job before: mend_base)
         self.errand = False
         self.fsteer = None
         # villager skills (fang_skills, VS-R1, R12), None for everybody else: base work and value per skill, progress not
         # credited yet, the skills as the human view sends them; a player gave it its job
         n = len(fang_skills.SKILLS) if kind in (VILLAGER, SOLDIER) else 0
         self.sk_w, self.sk = ([0.0] * n, [0.0] * n) if n else (None, None)
-        self.sk_due = 0.0
+        self.sk_due, self.sk_on = 0.0, fang_skills.CARPENTER  # ... and whose skill that is
         self.sk_out = None
         self.title = 0  # fang_skills title code
         self.volley = None  # archers: (foe uid, arrows at it, when the last went)
@@ -238,7 +240,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Repairs,
+class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
@@ -309,6 +311,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self._night_init()  # step 10: dusk return (fang_night)
         self._skills_init()  # step 17a: villager skills, "given by hand" (fang_skills)
         self._repair_init()  # the villagers' Repair job (fang_repair)
+        self._forge_init()  # step 18 (VS): the forge and the weapon rack (fang_forge)
         self._sabotage_init()  # step 11 (RP): a gate's bar, a brazier
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
@@ -503,7 +506,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
     ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest",
-            "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow", "cmd", "sabotage")
+            "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow", "cmd", "sabotage", "forge")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -1084,6 +1087,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             else:
                 self.hknown_ver += 1
                 self.mend_rebuild()  # RP-R1: the repair list follows the humans' memory
+                self.forge_check()
 
     # ------------------------------------------------------------ the end
     def _win(self):

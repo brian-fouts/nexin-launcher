@@ -1,0 +1,82 @@
+{
+ "kinds": [
+  "wall",
+  "gate",
+  "tower",
+  "torch",
+  "brazier",
+  "bell",
+  "storehouse",
+  "forge"
+ ],
+ "foot": [
+  2,
+  2
+ ],
+ "box": [
+  3.5,
+  3.5,
+  2.5
+ ],
+ "cost": {
+  "wood": 25,
+  "stone": 10
+ },
+ "stand": [
+  [
+   1.4,
+   -2.2,
+   132.0
+  ],
+  [
+   2.2,
+   1.4,
+   222.0
+  ],
+  [
+   -1.4,
+   2.2,
+   312.0
+  ],
+  [
+   -2.2,
+   -1.4,
+   42.0
+  ]
+ ],
+ "weapons": [
+  "bow",
+  "sword",
+  "axe",
+  "pike"
+ ],
+ "make": {
+  "bow": {
+   "wood": 8
+  },
+  "sword": {
+   "wood": 4,
+   "stone": 2
+  },
+  "axe": {
+   "wood": 4,
+   "stone": 2
+  },
+  "pike": {
+   "wood": 8
+  }
+ },
+ "make_s": 15.0,
+ "state": 25,
+ "skills": [
+  "lumberjack",
+  "mason",
+  "hunter",
+  "carpenter",
+  "blacksmith",
+  "bow",
+  "sword",
+  "axe",
+  "pike"
+ ]
+}

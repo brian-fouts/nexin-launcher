@@ -1309,7 +1309,7 @@ VS-R7 **Wire, humans only, all in `village_view`** (WB2). Nothing in `Unit.row`,
     - `ti`: flat `[uid, code, ...]`, titled villagers only, on change (0.5 s) and once every 4 s (17b: every 2 s put the average 8 B over the limit below);
     - `sk`: once a second, flat `[uid, mask, percent, ...]`: bit i of `mask` = skill i above 0, then their percents in that order; units with none are left out;
     - `bh`: the uids given by hand, on change and once every 2 s (the Free tile dims by it);
-    - `fo`: `[choice, bow, sword, axe, pike, cap, begun weapon or -1, begun percent in steps of 10, smith uid or 0]`, once a second and on change, only while a forge was ever finished.
+    - `fo`: `[choice, bow, sword, axe, pike, cap, begun weapon or -1, begun percent in steps of 10, smith uid or 0]`, once a second and on change (0.2 s; the percent alone is no change), only once a forge was ever finished. Several forges: the last three are of the first that has a smith.
     The client keeps the last one of each; a missing field changes nothing (WB5). Only uids whose row is in that same view: no list may tell of a death before the rows do.
     Size: human view <= 6 KB in the second that carries all of them at max load, <= 1.5 KB a second more on average.
 VS-R8 **A vampire must not get, in any form:** a skill, title or W, `by_hand`, the choice, the stock, a begun weapon, who the smith is, who is a Master. Also:
@@ -1348,7 +1348,7 @@ VS-R14 `KINDS` gets `forge` **last**. The client live today drops rows of a kind
 VS-R15 **The stand cell.** One function `forge_stand(x, y, f)` -> the point (the size note's table) and its nav cell; server and client share a fixture of all four facings.
     - `can_place` takes only `along_x` today. **It needs the facing** (`f`) for a forge; all callers pass it or default to 0, and a bot tries all four.
     - At placement: the cell is inside the play area, walkable, no gate, no water, and under no building, site (also a ghost site) or post. Else `forge_front`.
-    - Later: nothing may be placed on it: `can_place` refuses any footprint that covers the stand cell of a forge or forge site, posts included. Else `forge_yard`. The bots' plan, `_plan_spot` and town plans (TP) go through `can_place`, so they obey it. O(forges) a call.
+    - Later: nothing may be placed on it: `can_place` refuses any footprint that covers the stand cell of a forge or forge site, posts included. Else `forge_yard`. Another forge's smith may not get the same cell either (`forge_front`). The bots' plan, `_plan_spot` and town plans (TP) go through `can_place`, so they obey it. O(forges) a call.
     - Texts, at most 40 characters: `forge_front` "No room for the smith: turn the forge", `forge_yard` "The smith works here: build elsewhere". A blocked cell a vampire or an unseen beast stands in answers as free ground (CL3).
     - The stand is a fixed point, not `b.door`, not a slot: `_door` may fall back to another side. Reaching it is `_arrive(..., near=0.2)`. No way there (walled in): the smith goes back to its old job and tries again after 10 s; no work from anywhere else.
     Tests: four facings x blocked by a rock, wall, ghost site, torch, the map's edge; then each of these placed after the forge; a wall ring around it: the smith is at its old job, not standing.
@@ -1361,7 +1361,7 @@ VS-R17 **The job.** `cmd` with `c: "forge"`, `tgt: {id}`: a finished forge the h
     `job = ("forge", bid)` exists only while there is something to do: by day, stock for the next weapon above the lamp reserve (`_mend_stock`), fewer than the cap ready of the chosen kind, or a begun weapon. It is looked at once a second a forge, never per tick.
     No flapping: once sent home for stock or a full rack, not again for 10 s, and at least one whole weapon's material must be there.
 VS-R18 **Begun weapon:** on the building, `begun = [kind, worker-seconds]`. Material is paid in whole units at that moment, once. Kept through night, death and a change of choice or smith.
-    Choice act `{t: "forge", w}`: WB4 order; `w` a str in `WEAPONS`; any living player hero of the village; a forge ever finished; the same choice again changes nothing.
+    Choice act `{t: "forge", w}`: WB4 order; before the first forge, and for an order on anything but a finished forge: `no_forge` "There is no finished forge". The smith at the anvil is unit state 25; `w` a str in `WEAPONS`; any living player hero of the village; a forge ever finished; the same choice again changes nothing.
 
 **Arming: nothing out of nothing (18)**
 VS-R19 `_arming[uid]` gets a fourth value, the **source**: `"rack"` or `"paid"`. Everything given back goes by it, through **one** function `_arm_back(entry)`, called from exactly three places (replaced

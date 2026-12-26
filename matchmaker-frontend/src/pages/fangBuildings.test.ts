@@ -81,7 +81,7 @@ describe('Of Fire and Fang buildings', () => {
     expect(Math.max(...ranks)).toBeLessThan(1)
   })
   it('reads the server rows: kind codes in its order, stages 0..3 and HP to a look', () => {
-    expect(SERVER_KINDS).toEqual(['wall', 'gate', 'watchtower', 'torch', 'brazier', 'bell', 'storehouse'])
+    expect(SERVER_KINDS).toEqual(['wall', 'gate', 'watchtower', 'torch', 'brazier', 'bell', 'storehouse', 'forge'])
     expect([0, 1, 2, 3].map((st) => buildState(st, 100))).toEqual(['site1', 'site2', 'built', 'built'])
     expect(buildState(3, 49)).toBe('damaged')
     expect(buildState(3, 0)).toBe('rubble')

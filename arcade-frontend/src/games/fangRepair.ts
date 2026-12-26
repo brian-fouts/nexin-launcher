@@ -20,7 +20,7 @@ export function hurtAt(rows: readonly BuildingRow[], x: number, y: number): numb
   return null;
 }
 const mid = (r: Rect): Pt => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
-const NAME: Record<Kind, string> = { wall: "wall", gate: "gate", tower: "watchtower", torch: "torch", brazier: "brazier", bell: "alarm bell", storehouse: "storehouse" };
+const NAME: Record<Kind, string> = { wall: "wall", gate: "gate", tower: "watchtower", torch: "torch", brazier: "brazier", bell: "alarm bell", storehouse: "storehouse", forge: "forge" };
 /** "north gate" (walls and gates by their side of the village, as the server's lines), else the building's name. */
 export function placeName(r: BuildingRow, village: Pt): string {
   const c = mid(r);
@@ -192,6 +192,7 @@ const SOLID = {
   tower: [S(-1.32, -1.32, 0.12, 0.17), S(1.32, -1.32, 0.12, 0.17), S(1.32, 1.32, 0.12, 0.17), S(-1.32, 1.32, 0.12, 0.17)], towerStone: [S(0, 0, 1.45, 1.5)],
   torch: [S(0, 0, 0.06, 0.06)], brazier: [S(0, 0, 0.24, 0.24)], brazierDown: [S(0, 0, 0.22, 0.22)],
   bell: [S(-0.72, 0, 0.1, 0.1), S(0.72, 0, 0.1, 0.1)], storehouse: [S(-0.5, 0, 2.6, 1.8)],
+  forge: [S(-1.6, -0.05, 0.15, 1.65), S(1.6, -0.05, 0.15, 1.65), S(0, -1.15, 0.9, 0.55)], /* its side walls and hearth, from the size note: measured once the model is in (step 20) */
 } as const;
 function solidsOf(b: BuildingRow, tearing: boolean): readonly (readonly number[])[] {
   switch (b.kind) {

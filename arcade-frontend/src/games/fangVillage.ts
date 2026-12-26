@@ -7,11 +7,11 @@ import type { Resource } from "./hudLogic";
 import { KIND, WEAPONS, type Weapon } from "./fangLogic";
 
 /** The static's kind codes (fang_village.KINDS, same order). */
-export const KINDS = ["wall", "gate", "tower", "torch", "brazier", "bell", "storehouse"] as const;
+export const KINDS = ["wall", "gate", "tower", "torch", "brazier", "bell", "storehouse", "forge"] as const;
 export type Kind = typeof KINDS[number];
 export const LABEL: Record<string, string> = {
   wall: "Wall", gate: "Gate", tower: "Watchtower", torch: "Torch", brazier: "Brazier", bell: "Alarm bell",
-  storehouse: "Storehouse", settler: "Settler", upgrade: "Stone upgrade",
+  storehouse: "Storehouse", forge: "Forge", settler: "Settler", upgrade: "Stone upgrade",
   "arm-bow": "Bow", "arm-sword": "Sword", "arm-axe": "Axe", "arm-pike": "Pike",
 };
 const ABOUT: Record<string, string> = {
@@ -32,12 +32,19 @@ const ABOUT: Record<string, string> = {
 };
 /** Nav cells (2 m) a kind covers along x before turning (fang_village.FOOT). */
 export const FOOT: Record<Kind, [number, number]> = {
-  wall: [2, 1], gate: [2, 1], tower: [2, 2], torch: [1, 1], brazier: [1, 1], bell: [1, 1], storehouse: [3, 2],
+  wall: [2, 1], gate: [2, 1], tower: [2, 2], torch: [1, 1], brazier: [1, 1], bell: [1, 1], storehouse: [3, 2], forge: [2, 2],
 };
 /** The art spec's server boxes (w along x, d, h; art 5.3); null = not a shade caster. */
 export const BOX: Record<Kind, [number, number, number] | null> = {
-  wall: [4.0, 0.6, 2.8], gate: [4.0, 0.6, 2.8], tower: [3.0, 3.0, 8.2], storehouse: [6.0, 4.0, 3.5], torch: null, brazier: null, bell: null,
+  wall: [4.0, 0.6, 2.8], gate: [4.0, 0.6, 2.8], tower: [3.0, 3.0, 8.2], storehouse: [6.0, 4.0, 3.5], torch: null, brazier: null, bell: null, forge: [3.5, 3.5, 2.5],
 };
+/** Where a forge's smith stands from the footprint's centre, map metres (y north), and the way it looks in degrees, per
+ *  facing (fang_village.FORGE_STAND). That spot's nav cell must be free and stays free (VS-R15). */
+export const FORGE_STAND: readonly (readonly [number, number, number])[] = [[1.4, -2.2, 132], [2.2, 1.4, 222], [-1.4, 2.2, 312], [-2.2, -1.4, 42]];
+export function forgeStand(x: number, y: number, f: number): { x: number; y: number; a: number } {
+  const [dx, dy, a] = FORGE_STAND[f];
+  return { x: x + dx, y: y + dy, a };
+}
 
 /** The Build popover (B): buy only here, never in the command bar (owner: shop is a popover). Pick, then click the
  *  ground to place (the pick stays: one paid site per click); R or the wheel turns it, Esc drops it (step 6b). */

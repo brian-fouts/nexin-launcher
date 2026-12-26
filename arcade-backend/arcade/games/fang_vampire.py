@@ -1796,6 +1796,7 @@ class VampireCore:
             return
         self.bot_settle()  # SD-R6: day and night
         self.bot_mend()  # RP item 3: an all-bot village's repairers
+        self.bot_smith()  # VS item 8: ... and its smith
         if u.target is not None or u.act is not None:
             return
         for v in self.near(u.x, u.y, HERO_BOT_AGGRO):
@@ -1849,10 +1850,10 @@ class VampireCore:
             return
         hx, hy = self.huddle_spot()
         crew = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and
-                v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt", "repair")]
+                v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt", "repair", "forge")]
         spots = self._slots(hx, hy, len(crew), ring0=False) if crew else []
         for v, (x, y) in zip(crew, spots):
-            self.night_jobs[v.uid] = self._mend_base_job(v) if v.job[0] == "repair" else v.job  # RP-R10
+            self.night_jobs[v.uid] = self._mend_base_job(v) if v.job[0] in ("repair", "forge") else v.job  # RP-R10
             v.carry = None if v.carry and v.carry[0] == "meat" else v.carry
             v.job = ("hold", x, y)
             v.path = []

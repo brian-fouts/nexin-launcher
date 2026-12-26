@@ -27,7 +27,7 @@ CARRY = 12
 LOAD_S = 5.0  # seconds at the node per load (x the speed factor)
 CARRY_MULT = 0.7  # N1: carrying a load slows a walker to 2.1 m/s
 LOAD_SKILL = {"wood": 0, "stone": 1, "berries": 2, "meat": 2}  # a load's skill (fang_skills.SKILLS); water has none
-AT_WORK = ("build", "repair")  # the jobs that train the Carpenter second by second (fang_skills.worked)
+AT_WORK = ("build", "repair", "forge")  # the jobs that train a skill second by second (fang_skills.worked)
 HUNGRY_MULT = 0.75  # N3: unfed at dawn -> moves and gathers at x0.75
 UPKEEP = {"food": 2, "water": 2}  # per human (heroes included) at each dawn
 BERRY_BUSH = 5  # food per bush, refilled at dawn; ceil(1.5 S0 / 5) bushes are in fruit (N3)
@@ -60,19 +60,22 @@ def herd_regrowth(alive):
     return math.ceil(HERD_REGROW * alive) if alive > 0 else 0
 
 # --- N4 buildings -----------------------------------------------------------------------------------------------------
-KINDS = ("wall", "gate", "tower", "torch", "brazier", "bell", "storehouse")  # the static's kind codes
+KINDS = ("wall", "gate", "tower", "torch", "brazier", "bell", "storehouse", "forge")  # the static's kind codes
 COST = {"wall": {"wood": 10}, "gate": {"wood": 25}, "tower": {"wood": 30, "stone": 10}, "torch": {"wood": 3},
-        "brazier": {"wood": 8, "stone": 4}, "bell": {"wood": 15, "stone": 5}, "storehouse": {"wood": 20}}
-HP = {"wall": 300, "gate": 400, "tower": 500, "torch": 60, "brazier": 150, "bell": 200, "storehouse": 400}
+        "brazier": {"wood": 8, "stone": 4}, "bell": {"wood": 15, "stone": 5}, "storehouse": {"wood": 20},
+        "forge": {"wood": 25, "stone": 10}}
+HP = {"wall": 300, "gate": 400, "tower": 500, "torch": 60, "brazier": 150, "bell": 200, "storehouse": 400,
+      "forge": 400}
 UPGRADE = {"wall": (15, 900), "gate": (30, 1200)}  # stone, HP after the stone upgrade
 # Build time in worker-seconds (not in the step 1 table: game-designer check). Short next to the gathering it costs:
 # a 4 m wall is 10 wood = ~70 s of one worker's gathering, 4 s of building.
-BUILD_S = {"wall": 4.0, "gate": 6.0, "tower": 15.0, "torch": 2.0, "brazier": 3.0, "bell": 5.0, "storehouse": 12.0}
+BUILD_S = {"wall": 4.0, "gate": 6.0, "tower": 15.0, "torch": 2.0, "brazier": 3.0, "bell": 5.0, "storehouse": 12.0,
+           "forge": 10.0}
 FOOT = {"wall": (2, 1), "gate": (2, 1), "tower": (2, 2), "torch": (1, 1), "brazier": (1, 1), "bell": (1, 1),
-        "storehouse": (3, 2)}  # nav cells (2 m), along x before rotation
+        "storehouse": (3, 2), "forge": (2, 2)}  # nav cells (2 m), along x before rotation
 # shade boxes (w along x, d, h) from the art brief 5.3; None = not a shade caster
 BOX = {"wall": (4.0, 0.6, 2.8), "gate": (4.0, 0.6, 2.8), "tower": (3.0, 3.0, 8.2), "storehouse": (6.0, 4.0, 3.5),
-       "torch": None, "brazier": None, "bell": None}
+       "torch": None, "brazier": None, "bell": None, "forge": (3.5, 3.5, 2.5)}
 LIGHT_R = {"torch": 10.0, "brazier": 18.0}
 # step 5 "Dark >= 40% always" (owner OK 2026-12-19: "Yes, cap at 60%"): a light (finished or a site) that would make
 # the union of the lit pools cover more than LIT_CAP of the play area is refused ("lit_cap"), so the night stays.
@@ -82,6 +85,11 @@ LIT_CELL = 1.0  # m: the lit-share raster over the play area (90 x 90 cells on t
 NAV_FREE = ("torch",)
 TORCH_POST_R = 0.5  # a torch's post (0.15 m) + a body (0.35 m)
 BURN = {"torch": 2, "brazier": 4}  # wood each night, paid at dusk; unpaid = unlit tonight
+# the forge (VS items 7, size note 3): where its smith stands from the footprint's centre and which way it looks, per
+# facing; the one nav cell that spot lies in must be free when a forge is placed, and stays free (VS-R15)
+FORGE_STAND = ((1.4, -2.2, 132.0), (2.2, 1.4, 222.0), (-1.4, 2.2, 312.0), (-2.2, -1.4, 42.0))
+FORGE_S = 15.0  # worker-seconds a weapon
+FORGE_COST = {"bow": {"wood": 8}, "sword": {"wood": 4, "stone": 2}, "axe": {"wood": 4, "stone": 2}, "pike": {"wood": 8}}  # 40%
 COMMAND_R = fang_maps.RADII["command_r"]  # art 17 step A: 25 m (step 5; kept at the 18 m camera: its far corners sit ~30 m out); orders reach villagers this close to your hero; you build this close to your hero (S2)
 NEST_CLEAR = 4.0  # nobody builds on a nest spot
 # --- step 6b build mode (owner 2026-12-18; cto RO1-RO4, game-designer N4) -----------------------------------------------
@@ -98,8 +106,8 @@ FOLLOW_RATE = 4  # follow / hold acts per player per second (refused ones counte
 # and command them, Bling-style. Three acts, one per click for the whole selection: {t:"follow", v:[ids]},
 # {t:"unfollow", v:[ids]}, {t:"cmd", v:[ids], c, tgt}. A commanded villager leaves the followers and repeats the
 # command on that target until told otherwise. F / H / G / T / E stay as shortcuts.
-CMDS = ("gather", "hunt", "build", "guard", "teardown", "repair", "free")  # FC1 allowlist (teardown: step 12, FT1; repair:
-# RP-R5; free: VS-R12)
+CMDS = ("gather", "hunt", "build", "guard", "teardown", "repair", "free", "forge")  # FC1 allowlist (teardown: step 12, FT1;
+# repair: RP-R5; free: VS-R12; forge: VS-R17)
 TEAR_SHARE = 0.5  # step 12 (owner): taken down in half its build time, half its materials back (floored, FT1)
 MAX_PICK = 20  # FC1: ids per act
 FOLLOW_REPATH_M = 3.0  # FO4: the group's shared path is asked again only once the hero moved this far since the last ask
@@ -152,6 +160,9 @@ REFUSALS = {
     "not_yours": "Only what you placed comes down (or what a player who left placed)",
     "last_storehouse": "The village's last storehouse stays standing",
     "no_building": "Click one of your buildings to tear down",
+    "forge_front": "No room for the smith: turn the forge",
+    "forge_yard": "The smith works here: build elsewhere",
+    "no_forge": "There is no finished forge",
     "mend_none": "That building needs no repair",
     "mend_dark": "Too dark to repair until dawn.",
     "mend_short": "Repairs wait: not enough {what}",
@@ -269,6 +280,7 @@ CARRYING = 10  # + the LOADS index of the load: walking home with it
 WORKING = 20  # + the LOADS index: chopping, mining, filling, picking, butchering
 BUILDING, SHOOTING = 7, 8
 REPAIRING = 5  # at a damaged building (6: fang_vampire.TEARING)
+FORGING = 25  # the smith at the anvil
 
 
 
@@ -397,6 +409,13 @@ def settler_price(strength, s0):
     return {k: max(SETTLER_MIN[k], -(-n * strength // s0)) for k, n in SETTLER.items()}
 
 
+def forge_stand(x, y, f):
+    """(x, y, degrees): the smith's spot of a forge centred on x, y facing f, and the way it looks. The one place on
+    the server that knows it; the client's copy is checked against a shared fixture."""
+    dx, dy, a = FORGE_STAND[f]
+    return x + dx, y + dy, a
+
+
 class Village:
     """Mixin: everything here works on `fang.Game`'s units, nav and clock."""
 
@@ -432,7 +451,8 @@ class Village:
         self._follow_lay = {}  # (("follow", hero uid), group size) -> (x, y, slots) laid out around the hero there
         self._fpaths = {}  # hero uid -> the group's shared follow path (FO4): {"at", "req", "path", "tick", "t"}
         self._upgrading = {}  # bid -> uid of the follower walking there to upgrade it (paid at the click, FO2)
-        self._arming = {}  # N17: uid -> (weapon, paying pid, then-job or None): walking to a storehouse to arm (paid)
+        self._arming = {}  # N17: uid -> (weapon, paying pid, then-job or None, "rack" | "paid"): walking to a storehouse to arm
+        # (VS-R19: what it took, and gets back)
         self._fol_seq = 0  # N17: follow order (the Arm row arms the newest follower)
         self._bidx = {}  # cto WT1: (i, j) 4 m bucket -> buildings touching it (fang_vampire.reach_blocked)
         self.beast_alarm = False  # N17 Hard: a creature struck a wall or a bell rang for a bear / boar (event flag)
@@ -600,11 +620,14 @@ class Village:
         j0 = round((y - oy) / c - d / 2)
         return ox + i0 * c, oy + j0 * c, ox + (i0 + w) * c, oy + (j0 + d) * c
 
-    def can_place(self, kind, x, y, along_x=True, hero=None, owner=None):
+    def can_place(self, kind, x, y, along_x=True, hero=None, owner=None, f=None):
         """None when `kind` may stand there now, else the reason (the HUD hint slot shows it). Order (RO4 S2): the
-        spot, then the caps (MAX_SITES for `owner`, buildings, lights), then the stock."""
+        spot, then the caps (MAX_SITES for `owner`, buildings, lights), then the stock. `f` (0-3) the facing (default:
+        0 along x, 1 across): a forge needs room for its smith on that side."""
         if kind not in COST:
             return "unknown"
+        f = (0 if along_x else 1) if f is None else f
+        along_x = f % 2 == 0
         x0, y0, x1, y1 = self.footprint(kind, x, y, along_x)
         px0, py0, px1, py1 = self.play
         if not (px0 + 2 <= x0 and x1 <= px1 - 2 and py0 + 2 <= y0 and y1 <= py1 - 2):
@@ -622,6 +645,10 @@ class Village:
             for s in a["spots"]:
                 if x0 - NEST_CLEAR <= s["x"] <= x1 + NEST_CLEAR and y0 - NEST_CLEAR <= s["y"] <= y1 + NEST_CLEAR:
                     return why_("blocked")
+        if any(self._smith_cell(b.cx, b.cy, b.f) in cells for b in self.buildings.values() if b.kind == "forge"):
+            return why_("forge_yard")
+        if kind == "forge" and not self._smith_room(x0, y0, x1, y1, f):
+            return why_("forge_front")
         seen = self.seen[HUMANS]
         for u in self.units.values():  # CL3/S3: only your own side and what your side sees block a spot; a hidden
             # vampire or animal never does (the answer is the same as on empty ground), it is pushed out on placing
@@ -639,6 +666,23 @@ class Village:
         if not self._afford(COST[kind]):
             return self._short(" and ".join(k for k, n in COST[kind].items() if self.res[k] < n))
         return None
+
+    def _smith_cell(self, cx, cy, f):
+        """The nav cell a forge's smith stands in."""
+        return self.nav.cell_of(*forge_stand(cx, cy, f)[:2])
+
+    def _smith_room(self, x0, y0, x1, y1, f):
+        """VS-R15: the smith's cell of a forge on this footprint is open ground in the play area, with nothing on it: no
+        building, site or post, and no other smith's cell. Who stands there doesn't matter (CL3)."""
+        nav, c = self.nav, self.nav.cell / 2
+        k = self._smith_cell((x0 + x1) / 2, (y0 + y1) / 2, f)
+        if k < 0 or not nav.walk[k] or nav.gate[k] or nav.water[k]:
+            return False
+        x, y = nav.center(k)
+        px0, py0, px1, py1 = self.play
+        return px0 <= x - c and x + c <= px1 and py0 <= y - c and y + c <= py1 and not any(
+            b.x0 < x + c and x - c < b.x1 and b.y0 < y + c and y - c < b.y1 or
+            b.kind == "forge" and self._smith_cell(b.cx, b.cy, b.f) == k for b in self.buildings.values())
 
     def _lit_pools(self):
         """(x, y, r) of every light, built or a site (a site will burn once built: the cap counts it now)."""
@@ -721,7 +765,7 @@ class Village:
         facing (default: 0 along x, 1 across); a site is a ghost (no nav, no shade) until its first worker-second."""
         f = (0 if along_x else 1) if f is None else f
         along_x = f % 2 == 0
-        if (pay or hero is not None) and self.can_place(kind, x, y, along_x, hero, owner) is not None:
+        if (pay or hero is not None) and self.can_place(kind, x, y, along_x, hero, owner, f) is not None:
             return None
         if len(self.buildings) >= self.MAX_BUILDINGS or (kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS):
             return None
@@ -842,6 +886,8 @@ class Village:
         if b.kind in LIGHT_R:
             b.light = [round(b.cx, 1), round(b.cy, 1), LIGHT_R[b.kind], 1]
             self.lights.append(b.light)
+        if b.kind == "forge":
+            self.forge_built(b)
         self.static_version += 1
         if not quiet:
             self.emit("built", b=b.bid, kd=b.kind, side=HUMANS)
@@ -861,6 +907,8 @@ class Village:
             self.lights.remove(b.light)
         if b.post is not None and b.post in self.units:
             self.units[b.post].post = None
+        if b.kind == "forge":
+            self.forge_check()
         self.static_version += 1
 
     def upgrade(self, b):
@@ -942,7 +990,7 @@ class Village:
             x, y = num(msg.get("x"), math.nan, 0, 2000), num(msg.get("y"), math.nan, 0, 2000)
             if math.isnan(x) or math.isnan(y):
                 return
-            why = self.can_place(kind, x, y, along_x=f % 2 == 0, hero=u, owner=pid)
+            why = self.can_place(kind, x, y, hero=u, owner=pid, f=f)
             if why is not None:  # verifier 5-local #3: the reason goes to the HUD hint slot of whoever tried
                 self.refuse(pid, why, "refused")
                 return
@@ -974,6 +1022,10 @@ class Village:
                 self.refuse(pid, why)
         elif t == "arm":
             self.arm_act(pid, u, msg)
+        elif t == "forge":  # VS-R18, R20: the orders' limiter
+            why = self.forge_act(pid, msg) if self._follow_rate_ok(pid) else why_("too_fast")
+            if why:
+                self.refuse(pid, why)
         elif t == "ring":
             bell = min((b for b in self.buildings.values() if b.kind == "bell" and b.done),
                        key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y), default=None)
@@ -1003,18 +1055,37 @@ class Village:
         old = self._arming.get(v.uid)
         if old is not None and old[0] == w:
             return  # the same weapon again: nothing changes
-        back = WEAPONS[old[0]]["cost"] if old is not None else {}
+        back = WEAPONS[old[0]]["cost"] if old is not None and old[3] == "paid" else {}
         cost = WEAPONS[w]["cost"]
         short = {k: n - self.res[k] - back.get(k, 0) for k, n in cost.items() if self.res[k] + back.get(k, 0) < n}
-        if short:
+        if short and not self.rack[w]:
             self.refuse(pid, self._short(" and ".join(f"{k} ({n} more)" for k, n in short.items())), "armno")
             return
-        for k, n in back.items():
-            self.res[k] += n  # the replaced order's price, once
-        self._pay(cost)
+        if old is not None:
+            self._arm_back(self._arming.pop(v.uid))  # the replaced order's price or weapon, once
+        src = self._arm_take(w)
         self.give_by_hand(pid, v)
-        self._start_arm(v, w, pid)
-        self.emit("arm", side=HUMANS, to=pid, n=self.name_of(v.uid), w=w, s=0)
+        self._start_arm(v, w, pid, src, again=old is not None)
+        self.emit("arm", side=HUMANS, to=pid, n=self.name_of(v.uid), w=w, s=0, **({"r": 1} if src == "rack" else {}))
+
+    def _arm_take(self, w):
+        """VS-R19: weapon w for an arm order: off the rack for nothing, else its price now. "rack", "paid", or None when
+        neither is there."""
+        if self.rack_take(w):
+            return "rack"
+        if not self._afford(WEAPONS[w]["cost"]):
+            return None
+        self._pay(WEAPONS[w]["cost"])
+        return "paid"
+
+    def _arm_back(self, order):
+        """An arm order that ends before the weapon is taken up gives back what it took. Whoever calls it has removed the
+        order first: replaced, let go, fallen, and nobody else."""
+        if order[3] == "rack":
+            self.rack_put(order[0])
+            return
+        for k, n in WEAPONS[order[0]]["cost"].items():
+            self.res[k] += n
 
     def _arm_check(self, hero, w):
         """The follower an Arm click arms, or the hint's reason."""
@@ -1030,28 +1101,32 @@ class Village:
             return why_("no_storehouse")
         return v
 
-    def _start_arm(self, v, w, pid, then=None):
-        """v walks to the nearest storehouse door to take up w (paid). A building errand it was on waits in its queue."""
-        if v.uid not in self._arming and v.errand and v.job and v.job[0] in ("build", "upgrade"):
+    def _start_arm(self, v, w, pid, src, then=None, again=False):
+        """v walks to the nearest storehouse door to take up w, got from `src` (`_arm_take`). A building errand it was on
+        waits in its queue (`again`: it was on its way to arm already)."""
+        if not again and v.errand and v.job and v.job[0] in ("build", "upgrade"):
             v.errands.insert(0, v.job)
         self._mend_clear(v)
-        self._arming[v.uid] = (w, pid, then)
+        self._arming[v.uid] = (w, pid, then, src)
         sh = min(self.storehouses(), key=lambda b: (math.hypot(b.cx - v.x, b.cy - v.y), b.bid))
         v.errand, v.fsteer = True, None
         v.job = ("arm", w, sh.bid, None)
         v.path, v.preq, v.dest = [], None, None
 
     def arm_unit(self, v, w, pid, then=None):
-        """A bot village arms its own villager v (N12/N17 bot rules): paid now from the stock, as the act."""
-        if v.uid in self._arming or not self.storehouses() or not self._afford(WEAPONS[w]["cost"]):
+        """A bot village arms its own villager v (N12/N17 bot rules): from the rack or paid now, as the act."""
+        if v.uid in self._arming or not self.storehouses():
             return False
-        self._pay(WEAPONS[w]["cost"])
-        self._start_arm(v, w, pid, then)
+        src = self._arm_take(w)
+        if src is None:
+            return False
+        self._start_arm(v, w, pid, src, then)
         return True
 
     def _arm_step(self, v, think):
         """The arm errand: walk to the storehouse door, ARM_S there, then the weapon (a worker becomes a soldier,
-        max HP 30 -> 50 and hp + 20; a soldier's old weapon goes back to the rack: its full price returns)."""
+        max HP 30 -> 50 and hp + 20; a soldier's old weapon: its full price back, or once the village had a forge the
+        weapon itself onto the rack)."""
         _, w, sid, until = v.job
         b = self.buildings.get(sid)
         pend = self._arming.get(v.uid)
@@ -1076,6 +1151,8 @@ class Village:
         if v.kind == self.VILLAGER:
             v.kind, v.max, v.hp = self.SOLDIER, SOLDIER_HP, v.hp + (SOLDIER_HP - WORKER_HP)
             v.carry, v.prev = None, None
+        elif self.rack_on:
+            self.rack_put(v.w or "bow")
         else:
             for k, n in WEAPONS[v.w or "bow"]["cost"].items():
                 self.res[k] += n  # N17 ruling: the old weapon's full price back (start kits too)
@@ -1092,17 +1169,15 @@ class Village:
             self._next_errand(v)
 
     def _arm_refunds(self):
-        """A paid arm order whose walker fell or was let go before arming: the price comes back once (FO3: a fallen
-        one once the paying player learns it is gone)."""
-        for uid, (w, pid, _then) in list(self._arming.items()):
+        """An arm order whose walker fell or was let go before arming: what it took comes back once (FO3: a fallen
+        one's once the paying player learns it is gone; until then neither the stock nor the rack tells)."""
+        for uid, order in list(self._arming.items()):
             v = self.units.get(uid)
-            if v is not None and v.alive and v.job and v.job[0] == "arm" and v.job[1] == w:
-                continue
-            if (v is None or not v.alive) and not self._refund_known(uid):
-                continue
-            del self._arming[uid]
-            for k, n in WEAPONS[w]["cost"].items():
-                self.res[k] += n
+            if v is None or not v.alive:
+                if self._refund_known(uid):
+                    self._arm_back(self._arming.pop(uid))  # fallen
+            elif not (v.job and v.job[0] == "arm" and v.job[1] == order[0]):
+                self._arm_back(self._arming.pop(uid))  # let go
 
     def _crew(self, hero):
         """The step 5 crew rule (Shift+F): human workers and soldiers within COMMAND_R of the hero, nearest first."""
@@ -1254,9 +1329,12 @@ class Village:
     def _cmd_target(self, c, tgt):
         """FC1/FC2: the job a command's target names, or a refusal (Why). gather: {id} a node or {x, y} the node or
         grove there (step 7: a drawn tree names its grove); hunt: {id} a herd or {x, y}; build: {id} an unfinished
-        site; guard: {x, y} clamped to the play area; repair: {id} a damaged building first, or nothing (the order)."""
+        site; guard: {x, y} clamped to the play area; repair: {id} a damaged building first, or nothing (the order);
+        forge: {id} a finished forge."""
         if c == "repair":
             return self._mend_target(tgt)
+        if c == "forge":
+            return self._forge_target(tgt)
         if not isinstance(tgt, dict):
             return None
         tid = tgt.get("id")
@@ -1306,6 +1384,8 @@ class Village:
             return job
         if c == "repair":
             return self.order_mend(hero.pid, vs, job[1])
+        if c == "forge":
+            return self.order_forge(hero.pid, vs, job[1])
         if c == "teardown":
             b = self.buildings[job[1]]
             why = self.tear_refusal(hero.pid, b)
@@ -1639,6 +1719,7 @@ class Village:
         self.paths.run()
         self._dusk_tick()  # step 10: the recall window and the one lit-spot recompute (fang_night)
         self._mend_tick()  # who repairs what (fang_repair)
+        self._forge_tick()  # who has a weapon to make (fang_forge)
         f = fang_maps.time_factor(self.speed)
         self._groups, self._slot_cache = {}, {}  # verifier 5-local #2: formation slots, built once per tick
         for u in self.units.values():
@@ -1715,6 +1796,8 @@ class Village:
             self._tear_step(u, dt, f, think)
         elif kind == "repair":
             self._mend_step(u, dt, f, think)
+        elif kind == "forge":
+            self._forge_step(u, dt, f)
         elif kind == "hold":
             if u.carry and u.uid in self.dusk_jobs:
                 self._deliver(u, think)  # step 10: the load goes home first, never dropped
@@ -2390,4 +2473,5 @@ class Village:
         people = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS)
         return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people,
                                                                 price["food"], price["water"]],
-                "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"], **self.mend_view(), **self.skill_view()}
+                "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"], **self.mend_view(), **self.skill_view(),
+                **self.forge_view()}

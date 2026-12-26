@@ -12,7 +12,7 @@ export const FANG_MAP_HASH = "61189a72f1fd1c75";
 export const HUMANS = 0, VAMPIRES = 1;
 export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6, bear: 7, boar: 8, wolf: 9 } as const;
 export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4,
-  repairing: 5, tearing: 6 /* RP: a villager mending; a vampire breaking a gate's bar or a brazier */, building: 7, shooting: 8, attacking: 9,
+  repairing: 5, tearing: 6 /* RP: a villager mending; a vampire breaking a gate's bar or a brazier */, building: 7, shooting: 8, attacking: 9, forging: 25 /* VS: the smith at the anvil */,
   // step 6 (fang_vampire): a vampire feeding / dragging a body / covering it / asleep in its nest; a body drained, sinking
   feeding: 30, dragging: 31, covering: 32, sleeping: 33, drained: 35, sinking: 36, sinkingDrained: 37,
   ritual: 34 /* step 8: a vampire channelling the ritual */,

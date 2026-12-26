@@ -19,7 +19,7 @@ import { facingOf, type BuildingRow, type Kind } from "./fangVillage";
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** The game's building kinds (fang_village KINDS) as the kit's (the server's tower is the kit's watchtower). */
 export const KIT_KIND: Record<Kind, FangBuild> = {
-  wall: "wall", gate: "gate", tower: "watchtower", torch: "torch", brazier: "brazier", bell: "bell", storehouse: "storehouse",
+  wall: "wall", gate: "gate", tower: "watchtower", torch: "torch", brazier: "brazier", bell: "bell", storehouse: "storehouse", forge: "forge",
 };
 /** Build stages 0..3 (server Building.stage): the kit has the footing (site1) and half (site2) looks; stage 2 is the
  *  built look at STAGE_H[2] of its height, stage 3 done. */

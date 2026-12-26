@@ -440,6 +440,12 @@ def max_load(seed=7):
         a = rng.uniform(0, 2 * math.pi)
         g.add_light(vx + 25 * math.cos(a), vy + 25 * math.sin(a))
     p0, p1, p2, p3 = g.play
+    fx, fy, ff = next((x, y, f) for r in (6, 9, 12, 15) for k in range(16) for f in range(4)  # step 18: a forge and its smith
+                      for x, y in [(vx + r * math.cos(k * math.pi / 8), vy + r * math.sin(k * math.pi / 8))]
+                      if (g.res.update(wood=999, stone=999), True)[1] and g.can_place("forge", x, y, f=f) in (None, "Someone is standing there"))
+    smithy = g.place_building("forge", fx, fy, f=ff, done=True)
+    g._side_sees_buildings(fang.HUMANS, only=[smithy], force=True)
+    g.order_forge(None, [next(u for u in g.units.values() if u.kind == fang.VILLAGER)], smithy.bid)
     for i in range(fang.MAX_BUILDINGS - len(g.buildings)):  # a 3 m grid across the north of the play area
         bx, by = p0 + 3 + (i % 28) * 3, p3 - 24 + (i // 28) * 3
         g.add_building(bx, by, bx + 1, by + 1, 2)

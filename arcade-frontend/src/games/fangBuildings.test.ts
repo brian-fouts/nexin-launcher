@@ -151,7 +151,7 @@ describe("the artist's kit in the game (cto I1b): box fit and triangle caps", ()
     }
   });
   it("rows map to the kit's looks: tower = watchtower, stages 0-1 are sites, HP < 90% battered, < 50% damaged, 0 rubble, sabotaged a flag (RP)", () => {
-    expect(KINDS.map((k) => KIT_KIND[k])).toEqual(["wall", "gate", "watchtower", "torch", "brazier", "bell", "storehouse"]);
+    expect(KINDS.map((k) => KIT_KIND[k])).toEqual(["wall", "gate", "watchtower", "torch", "brazier", "bell", "storehouse", "forge"]);
     const r = row("tower", 300, 200, { stone: true });
     expect(lookOf({ ...r, stage: 0 })).toEqual({ kind: "watchtower", tier: "stone", state: "site1", sabotaged: false });
     expect(lookOf({ ...r, stage: 3, hp: 70 }).state).toBe("battered");

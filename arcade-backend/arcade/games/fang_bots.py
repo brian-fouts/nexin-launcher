@@ -173,7 +173,7 @@ class BotBrains:
         if self.bot_skill == "hard" and self.beast_alarm and not self.arm_plans.get("pikes"):
             self.arm_plans["pikes"] = True
             for v in self._arm_workers(u.x, u.y)[:ARM_PIKES]:
-                if self._spare_ok(WEAPONS_COST("pike")) and self.arm_unit(v, "pike", None):
+                if self._arm_ok("pike") and self.arm_unit(v, "pike", None):
                     self.closers.add(v.uid)
         self._bot_man_towers()
 
@@ -201,7 +201,7 @@ class BotBrains:
             v.job, v.path, v.preq, v.dest = ("hold", dx, dy), [], None, None
             self.tower_crew[b.bid] = v.uid
             return
-        if self.left <= ARM_DUSK_S * self._f() or not self._spare_ok(WEAPONS_COST("bow")):
+        if self.left <= ARM_DUSK_S * self._f() or not self._arm_ok("bow"):
             return
         swords = [v for v in mine if v.kind == self.SOLDIER and v.w == "sword" and v.uid not in self.guards]
         pick = min(swords, key=near) if swords else next(iter(self._arm_workers(dx, dy)), None)
@@ -219,7 +219,7 @@ class BotBrains:
         from .fang_botplan import RAID_SOLDIERS
         if sum(1 for v in free if v.w == "axe") >= RAID_SOLDIERS:
             return False
-        if any(w == "axe" and pid is None for w, pid, _t in self._arming.values()):
+        if any(w == "axe" and pid is None for w, pid, *_ in self._arming.values()):
             return True
         if self.arm_plans.get(("axes", u.pid)) == self.day:
             return False
@@ -227,7 +227,7 @@ class BotBrains:
         need = RAID_SOLDIERS - sum(1 for v in free if v.w == "axe")
         made = 0
         for v in self._arm_workers(u.x, u.y)[:need]:
-            if self._spare_ok(WEAPONS_COST("axe")) and self.arm_unit(v, "axe", None):
+            if self._arm_ok("axe") and self.arm_unit(v, "axe", None):
                 made += 1
         return made > 0
 
@@ -250,6 +250,10 @@ class BotBrains:
     def _plan_ready(self, u):
         it = self.plan_next(u)
         return it is not None and self._spare_ok(self.plan_cost(it))
+
+    def _arm_ok(self, w):
+        """One lies on the rack, or the stock can spare the price."""
+        return self.rack[w] > 0 or self._spare_ok(WEAPONS_COST(w))
 
     def _spare_ok(self, cost):
         return all(self.res[k] - n >= SPARE.get(k, 0) for k, n in cost.items())

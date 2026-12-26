@@ -3,7 +3,7 @@ R13; build plan steps 17a and 17b).
 
 - Nine values on every villager, each s = 1 - e^(-W / T) of the work W done in that skill. W only grows, so no skill
   ever falls. Skills change time and nothing else: the same loads, prices and HP at any skill.
-- Work is credited once a load, and once a second of building or mending (`credit`), never per tick for everyone.
+- Work is credited once a load, and once a second of building, mending or forging (`credit`), never per tick for everyone.
 - A soldier's skill at its weapon shortens the wait between blows, at most by a fifth. A bow's first five arrows at one
   foe keep 2.0 s, so nobody's 8 s to get out of the light grows shorter; only who stays meets faster arrows.
 - Titles ("Carpenter", "Master carpenter") change in `credit` alone. Notices about a villager carry its title.
@@ -17,6 +17,7 @@ from .fang_village import BOW_CD, CARRY_MULT, HUNGRY_MULT, LOAD_SKILL, WEAPONS, 
 SKILLS = ("lumberjack", "mason", "hunter", "carpenter", "blacksmith", "bow", "sword", "axe", "pike")  # VS-R1: the wire's order
 SKILL_T = (120.0, 90.0, 90.0, 80.0, 60.0, 40.0, 40.0, 40.0, 40.0)  # seconds of work for s = 0.63
 CARPENTER = SKILLS.index("carpenter")
+BLACKSMITH = SKILLS.index("blacksmith")
 WEAPON_SKILL = {w: SKILLS.index(w) for w in WEAPONS}
 SKILL_FASTER = 0.2  # item 3: a master's wait between blows is this share shorter
 PLAIN_ARROWS = 5  # ... a bow's only after this many arrows at one foe
@@ -83,15 +84,20 @@ class Skills:
             u.title = self.titles[u.uid] = code
             self.title_changed = self.t
 
-    def worked(self, u, w):
-        """`w` seconds of progress made on a site or a repair; credited once for each second of its own time."""
+    def worked(self, u, w, i=CARPENTER):
+        """`w` seconds of progress made on a site or a repair, or on a weapon (`i` its skill); credited once for each
+        second of its own time."""
+        if i != u.sk_on:
+            self._settle(u)
+            u.sk_on = i
         u.sk_due += w
-        if u.sk_due >= 1.0 + u.sk[CARPENTER]:
+        if u.sk_due >= 1.0 + u.sk[i]:
             self._settle(u)
 
     def _settle(self, u):
         w, u.sk_due = u.sk_due, 0.0
-        self.credit(u, CARPENTER, w)
+        if w:
+            self.credit(u, u.sk_on, w)
 
     # ------------------------------------------------------------------------------------------- speed (VS-R4)
     @staticmethod
@@ -156,9 +162,9 @@ class Skills:
 
     def bot_may(self, v):
         """May a bot give villager v something to do? The one question every bot pick asks. Never one a player gave a
-        job, leads or is arming, and no repairer at its work."""
+        job, leads or is arming, no repairer at its work, and no smith, also one with nothing to make."""
         return v.alive and v.side == self.HUMANS_SIDE and v.pid is None and v.leader is None and not v.errand and \
-            not v.by_hand and v.uid not in self._arming and not self.player_mender(v)
+            not v.by_hand and v.uid not in self._arming and v.forge is None and not self.player_mender(v)
 
     def carpenter_steps(self, v):
         """The Carpenter value as a bot ranks it: whole steps of RANK_STEP."""
@@ -192,8 +198,9 @@ class Skills:
             self.dusk_check(v)
 
     def _work_of(self, v):
-        """The kind of v's day job ("wood", "hunt", ...), also while it is in for the night or stands by to repair."""
-        job = self.dusk_jobs.get(v.uid) or self.night_jobs.get(v.uid) or (v.mend_base if v.mend else None) or v.job
+        """The kind of v's day job ("wood", "hunt", ...), also while it is in for the night or stands by to repair or forge."""
+        job = self.dusk_jobs.get(v.uid) or self.night_jobs.get(v.uid) or \
+            (v.mend_base if v.mend or v.job and v.job[0] == "forge" else None) or v.job
         if job and job[0] == "gather" and 0 <= job[1] < len(self.nodes):
             return self.nodes[job[1]]["kind"]
         return job[0] if job else None

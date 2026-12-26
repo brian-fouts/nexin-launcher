@@ -13,7 +13,7 @@ from arcade import catalog, room as room_mod
 
 from arcade.games import fang, fang_vampire
 
-from . import test_fang_repair as rp, test_fang_sabotage as sab, test_fang_skills as sk
+from . import test_fang_forge as fo, test_fang_repair as rp, test_fang_sabotage as sab, test_fang_skills as sk
 from .conftest import BOT, Clock, Sock, lineup, make_room, seat
 
 SLUGS = sorted(catalog.GAMES)
@@ -27,7 +27,8 @@ CHOICES = ("mx", "my", "ax", "ay", "tx", "ty", "goal", "route", "fire", "fire2",
 BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
 ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
                      r"pay|beam|play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat|order_mend|"
-                      r"start_sabotage|claw|free_act|give_by_hand|unhand)(_|$)")
+                      r"start_sabotage|claw|free_act|give_by_hand|unhand|order_forge|unsmith|forge_act|"
+                     r"choose)(_|$)")
 HELD = {  # what the one who drops out was holding or had ordered when the line went dead
     "bounty-hunters": [{"mx": 0, "my": 0, "gx": 800, "gy": 60, "ax": 800, "ay": 500}],
     "chonk-sticks": [{"mx": 0, "my": 0, "gx": 300, "gy": 80, "ax": 800, "ay": 300}],
@@ -403,6 +404,52 @@ def test_a_persons_sabotage_is_theirs_and_never_on_the_bots_count():
     assert b.broken and g.sab_log[0][1] == u.uid and g.sab_tonight()["done"] == 0  # a person's isn't on the bots' count
 
 
+# ------------------------------------------------------------ Of Fire and Fang: the forge (VS step 18)
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
+def test_nobody_builds_staffs_or_chooses_at_a_forge_for_a_person(night, here):
+    """A person's village with two bot teammates and a forge nobody works, on Hard after a beast alarm: for 60 s it gets no
+    smith, its choice stays, nothing is made, and no second one is built."""
+    g = rp.game(bots=2, vampires=3, skill="hard")
+    b = fo.forge(g)
+    fo.choose(g, "axe")
+    g.beast_alarm = True
+    g.res.update(wood=999, stone=999)
+    if night:
+        rp.clock(g, rp.FALL + 30)
+    else:
+        rp.clock(g, 540 + 60)
+    leave(g, "h0", here)
+    begun, _ = spy_on_actions(g, {"h0"})
+    g.vampire_bot = lambda u: None
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+    assert g.smithies[b.bid].smith == 0 and g.forge_make == "axe" and sum(g.rack.values()) == 0 and begun == []
+    assert not any(u.forge or u.job and u.job[0] == "forge" for u in rp.workers(g))
+    assert sum(o.kind == "forge" for o in g.buildings.values()) == 1
+
+
+def test_the_smith_a_person_named_stays_theirs_while_they_are_away():
+    """Also while it rests: it works on, no bot replaces it, moves it or takes it to build; when it falls nobody follows."""
+    g = rp.game(bots=2, vampires=3)
+    b = fo.forge(g)
+    v = fo.smith(g, b)
+    g.res.update(wood=999, stone=999)
+    g.set_connected("h0", False)
+    begun, _ = spy_on_actions(g, {"h0"})
+    g.vampire_bot = lambda u: None
+    rested = 0
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+        assert v.forge == b.bid and v.by_hand and g.smithies[b.bid].smith == v.uid
+        rested += v.job[0] != "forge"
+    assert g.rack["bow"] >= g.forge_cap() and rested and begun == []
+    g.kill(v.uid)
+    for _ in range(20 * g.TICK):
+        g.step(rp.DT)
+    assert g.smithies[b.bid].smith == 0
+
+
 # ------------------------------------------------- Of Fire and Fang: jobs given by hand and Free (VS step 17a)
 def shared_village(marked):
     """A person and three bot teammates, on Hard: plenty of stock, a plan to build, a tower to man, a wall to mend,
@@ -426,7 +473,8 @@ def spy_on_bot_orders(g, folk):
     moved, real = [], g.hero_bot
 
     def look(v):
-        return v.job, v.leader, v.errand, list(v.errands), v.mend, v.mend_by, v.by_hand, v.aside, v.post, v.uid in g._arming
+        return v.job, v.leader, v.errand, list(v.errands), v.mend, v.mend_by, v.by_hand, v.aside, v.post, v.uid in g._arming, \
+            v.forge
 
     def think(u, dt):
         was = {v.uid: look(v) for v in folk if v.alive}
