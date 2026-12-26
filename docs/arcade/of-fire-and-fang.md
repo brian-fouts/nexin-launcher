@@ -7737,15 +7737,20 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
       does nothing; nothing else in the HUD moves.
     **Done means:**
     - [ ] The art brief's shots (section 5) and Done means 1-11 (section 6) pass the art-director's review.
-    - [ ] "Done means (ST), popover" 1-6 pass in vitest.
-    - [ ] A fallen player opens it with U and with the button, and their edit is sent; a vampire or watcher never sees it.
-    - [ ] Without `tg`: no button, no popover, no error in the console; with `tg: []` all ten rows show as off.
-    - [ ] Opening it closes Build and the vote panel, and the other way round.
-    - [ ] One act per run of presses, 0.4 s after the last; closing sends what waits.
-    - [ ] Edit lines, reason lines and the tip land in the message column, names as plain text; nothing over the play view;
+    - [x] "Done means (ST), popover" 1-6 pass in vitest.
+    - [x] A fallen player opens it with U and with the button, and their edit is sent; a vampire or watcher never sees it.
+    - [x] Without `tg`: no button, no popover, no error in the console; with `tg: []` all ten rows show as off.
+    - [x] Opening it closes Build and the vote panel, and the other way round.
+    - [x] One act per run of presses, 0.4 s after the last; closing sends what waits.
+    - [x] Edit lines, reason lines and the tip land in the message column, names as plain text; nothing over the play view;
           HUD size unchanged.
-    - [ ] No key is used twice and none is W, A, S or D (test over every key of the game).
-    - [ ] Closed it costs nothing a frame; open <= 0.5 ms a view at 4x slowdown.
+    - [x] No key is used twice and none is W, A, S or D (test over every key of the game).
+    - [x] Closed it costs nothing a frame; open <= 0.5 ms a view at 4x slowdown.
+    - **As built (2026-12-26, `fangTargets.ts`, `fangTargetPanel.ts`):** Lights says "5 lit", as the page can't know the total. An own
+      number stands 1.5 s without an answer, not 1 s, since `tg` comes at most once a second. Acts of different rows leave 0.3 s apart, as
+      the server takes four a second. A vote that begins shuts the popover; opened during a vote it hides the vote until it is shut. From
+      700 to 799 px wide the status box has the upright phone's short lines, so nothing is cut above the button. Open with all ten rows
+      changing each view: 0.39 ms at 4x slowdown.
 34. **ST5 ship** - verifier, after game-designer, cto and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** any human player edits a target in the Village popover and teammates read who changed it; only free
     villagers are pulled; a shortfall shows instead of taking a hand-given worker; food and water never fall below the

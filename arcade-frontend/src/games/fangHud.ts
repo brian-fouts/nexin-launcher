@@ -154,6 +154,8 @@ export class FangHud {
   /** The top bar's one-row form on a phone held upright (fangTopBar.ts): the clock without its words, health without its
    *  most, stock up to three figures; the day goes to the status box's title. */
   upright = false;
+  /** A phone held sideways below 800 px with the Village button in its status box: the upright form's few lines, with their keys. */
+  tight = false;
   private day = 0;
   private hintKey: string | null = null;
   /** The Build atlas once loaded: the stock counters' icons (fang.ts loads it at start). */
@@ -250,7 +252,7 @@ export class FangHud {
     else s = { title: "Watching" };
     if (plan && me?.side === HUMANS && world === "ready") s = { ...s, lead: plan }; // TP: "Firelight 12 of 34" stays, whatever is picked
     if (this.narrow && this.day && me && world === "ready") s = { ...s, title: s.title.replace(/^(You: .+|Fallen)$/, `$1, day ${this.day}`).replace(/^You: /, "") }; // the top bar has no room for the day
-    if (this.narrow) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work, next: next && noKeys(next) });
+    if (this.narrow || this.tight) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work, next: next && this.narrow ? noKeys(next) : next });
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;
     this.statusKey = key;
@@ -260,7 +262,7 @@ export class FangHud {
 
 /** A hint without the keys: "Pick a villager, then Build the plan." (the tiles of the narrow layout show none). */
 const TILE_FOR_KEY: readonly [string, string][] = [["E by a bear or boar (a wolf from level 2) enchants it", "Enchant works by a bear or boar (a wolf from level 2)"], ["C steers", "Creatures steers"],
-  ["press C to", "tap Creatures to"], ["WASD moves it, X strikes", "you move it, Strike hits"], [". C: next", ". Creatures: the next one"], ["Q by the bell rings", "Ring bell, by the bell, rings"], ["(V): F drops", "(V): Feed drops"], ["Dragging: H cover, V drop", "Dragging: Hide covers it"]];
+  ["press C to", "tap Creatures to"], ["Free one with Z", "Pick one, then Free"], ["WASD moves it, X strikes", "you move it, Strike hits"], [". C: next", ". Creatures: the next one"], ["Q by the bell rings", "Ring bell, by the bell, rings"], ["(V): F drops", "(V): Feed drops"], ["Dragging: H cover, V drop", "Dragging: Hide covers it"]];
 export const noKeys = (t: string) => TILE_FOR_KEY.reduce((s, [k, tile]) => s.replace(k, tile), t).replace(/ \([A-Z](, \d)?\)/g, "").replace(/\([A-Z] (by |near )/g, "($1");
 
 /** The status box on a phone held upright (126 x 76 px of text): a title of one line and at most four whole lines under it, the
@@ -306,8 +308,8 @@ export const isRepairLine = (l: string) => /^\d+ to repair, /.test(l);
 /** A vampire action tile's icon (art 6.4): the artist's baked frame from the Build atlas (bone on forged iron) once
  *  it has loaded and holds the frame, else the bone SVG; never emoji. `box` = the icon's square, CSS px. */
 export const ACT_ICON_BOX = 46;
-/** TP: the two plan tiles' pictures (atlas frames ord-plan, ord-propose), small enough for a name of two lines under them. */
-export const PLAN_FRAME = { plan: "ord-plan", propose: "ord-propose" } as const;
+/** TP: the two plan tiles' pictures and the Village tile's (atlas frames ord-plan, ord-propose, ord-village), small enough for a name of two lines under them. */
+export const PLAN_FRAME = { plan: "ord-plan", propose: "ord-propose", village: "ord-village" } as const;
 export function planIcon(key: keyof typeof PLAN_FRAME, atlas: Atlas | null, box = 28): string {
   return frameSpan(PLAN_FRAME[key], atlas, box) ?? ORDER_ICON[key];
 }
