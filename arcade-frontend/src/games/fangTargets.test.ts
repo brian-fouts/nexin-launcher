@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 // @ts-ignore
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { noKeys } from "./fangHud";
+import { uprightTip } from "./fangTopBar";
 import { villageOf } from "./fangVillage";
 import { BUTTON_CROP, BUTTON_FRAME, EDGE_PX, FOOT_PX, HEAD_PX, REASONS, ROWS, ROW_PX, TargetLines, Targets, VILLAGE_TIP, editLine, nextOf, panelShape, tipDue, waitLine } from "./fangTargets";
 
@@ -34,8 +36,9 @@ describe("the ten rows", () => {
   });
   it("off: a dash and a live plus; set: there are and wanted, soldiers and lights from vc, the rest from r", () => {
     const o = known(), t = set([]), off = t.row(K.bow, o);
-    expect(t.none).toBe(true); ROWS.forEach((_, k) => expect(t.row(k, o)).toEqual(off));
-    expect(off).toEqual({ on: false, now: "", want: "–", why: "", calm: true, minus: false, plus: true });
+    expect(t.none).toBe(true); ROWS.forEach((_, k) => expect(t.row(k, o)).toMatchObject({ on: false, now: "", want: "–", minus: false, plus: true }));
+    expect(off).toEqual({ on: false, now: "", want: "–", why: "3 now", calm: true, minus: false, plus: true });
+    expect(ROWS.map((_, k) => t.row(k, o).why)).toEqual(["", "3 now", "0 now", "0 now", "2 now", ...[o.v!.stock.food, o.v!.stock.water, o.v!.stock.wood, o.v!.stock.stone, o.v!.alive + o.v!.settlers].map((n) => `${n} now`)]);
     const all = set(ROWS.flatMap((_, k) => [k, k === 0 ? 1 : 10, 0]));
     const says = (k: number) => { const r = all.row(k, o); return r.now + r.want; };
     expect(says(K.lights)).toBe("5 lit"); expect(says(K.bow)).toBe("3 of 10"); expect(says(K.pike)).toBe("2 of 10");
@@ -43,7 +46,7 @@ describe("the ten rows", () => {
     expect(set([K.food, 400, 0]).row(K.food, o)).toMatchObject({ minus: true, plus: false }); // at the most
   });
   it("a short row says why in the plan's words; a met one nothing; the calm ones are not brass", () => {
-    const plan = readFileSync("../docs/arcade/of-fire-and-fang.md", "utf8"), o = known();
+    const plan = readFileSync("../docs/arcade/of-fire-and-fang.md", "utf8"), o = known({ vc: [0, 3, 0, 0, 2, 5] });
     for (let c = 1; c < 12; c++) {
       expect(plan).toContain(`"${REASONS[c]}"`);
       const r = set([K.sword, 2, c]).row(K.sword, o);
@@ -103,7 +106,26 @@ describe("the lines", () => {
   it("say who changed what, and why one waits", () => {
     expect(editLine({ n: "Ana", i: K.bow, a: 4, b: 6 })).toBe("Ana set bows 4 → 6"); expect(editLine({ n: "Ana", i: K.bow, a: 0, b: 3 })).toBe("Ana set bows to 3");
     expect(editLine({ n: "Ana", i: K.bow, a: 3, b: 0 })).toBe("Ana stopped bows"); expect(editLine({ n: "Ana", i: K.lights, a: 0, b: 1 })).toBe("Ana set lights to on"); expect(editLine({ n: "Ana", i: 12, a: 0, b: 1 })).toBeNull();
-    expect(waitLine({ i: K.bow, a: 3, b: 4, c: 2 })).toBe("Bows 3 of 4: no free villager. Free one with Z."); expect(waitLine({ i: K.food, a: 40, b: 60, c: 10 })).toBe("Food 40 of 60: nothing left to gather"); expect(waitLine({ i: 1, a: 1, b: 2, c: 99 })).toBeNull();
+    expect(waitLine({ i: 1, a: 1, b: 2, c: 99 })).toBeNull();
+  });
+  it("say what to do about it, each reason its own, upright without a key's letter", () => {
+    const says = (c: number, free = 0, on: number[] = [], i: number = K.bow) => waitLine({ i, a: 3, b: 4, c }, free, (k) => on.includes(k));
+    const all: [string | null, string][] = [
+      [says(2), "Bows 3 of 4: no free villager. Pick one you gave a job, then Free (Z)."], [says(2, 5), "Bows 3 of 4: busy on other targets. Set Village size higher."],
+      [says(3), "Bows 3 of 4: no wood to spare. Set Wood to get more."], [says(3, 0, [K.wood]), "Bows 3 of 4: no wood to spare. Set Wood higher."],
+      [says(4), "Bows 3 of 4: no stone to spare. Set Stone to get more."], [says(4, 0, [K.stone]), "Bows 3 of 4: no stone to spare. Set Stone higher."],
+      [says(5), "Bows 3 of 4: food and water come first. Send more for food or water."], [says(5, 0, [], K.food), "Food 3 of 4: water comes first. Send more for water."], [says(5, 0, [], K.water), "Water 3 of 4: food comes first. Send more for food."],
+      [says(7), "Bows 3 of 4: too few gatherers left. Set Village size higher."], [says(9), "Bows 3 of 4: no storehouse. Build one (B)."],
+      [says(10, 0, [], K.food), "Food 3 of 4: nothing left to gather. The berries grow back at dawn."], [says(10, 0, [], K.stone), "Stone 3 of 4: nothing left to gather"],
+    ];
+    for (const [got, want] of all) { expect(got).toBe(want); expect(noKeys(got!)).not.toMatch(/\b[A-Z]\b|\(/); }
+    expect(noKeys(says(2)!)).toBe("Bows 3 of 4: no free villager. Pick one you gave a job, then Free."); expect(noKeys(uprightTip(VILLAGE_TIP))).toBe("Build, then Village: set a number, the village keeps it.");
+  });
+  it("the row's words by kind and by who is free; every one fits a row at 360 px", () => {
+    const why = (k: number, c: number, free: number) => { const vc = [free, 0, 0, 0, 0, 0]; return set([k, 400, c], vc).row(k, known({ vc })).why; };
+    expect([why(K.bow, 2, 0), why(K.bow, 2, 5)]).toEqual(["no free villager", "busy on other targets"]);
+    expect([K.food, K.water, K.wood, K.size].map((k) => why(k, 5, 0))).toEqual(["water comes first", "food comes first", "food and water come first", "food and water come first"]);
+    for (const t of [...REASONS, "busy on other targets"]) expect(t.length, t).toBeLessThanOrEqual(28); // 184 px of 12 px letters (measured in the shots)
   });
   it("come one after the other, the last of a player and kind only, and wait for other news", () => {
     const l = new TargetLines(); l.add("a", "1", 1800); l.add("b", "2", 1800); l.add("a", "3", 1800); l.add("x", null, 1800);

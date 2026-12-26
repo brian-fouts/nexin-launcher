@@ -6325,22 +6325,26 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 - At dawn a villager goes back to its job; a stock that is still short keeps the villagers it had.
 
 **6. What a player sees**
-- **Village popover**, from a HUD button at the bottom of the status box (art brief), key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, under the line "First at the top"; above them "Free villagers: 5" (workers
+- **Village popover**, from a HUD button at the bottom of the status box (art brief), key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, over the line "Filled from the top down" (one column); above them "Free villagers: 5" (workers
   without the hand mark, from `vc`). HUD size fixed, nothing over the play view, no badge or marker on the button.
-- A row: icon, name, now / target, stepper, and while short the reason in words. Holding a stepper repeats 8 a second. The client sends one number, 0.4 s after the last press.
+- A row: icon, name, now / target, stepper, and while short the reason in words. A row that is off has a dash and, dim under its name, "3 now" (not Lights): the count of
+  `vc` and `r`, what the village knows, so an unseen death doesn't show. After a plus on a soldiers' row the foot says "Each soldier is one worker less,
+  for good" until the popover shuts. Holding a stepper repeats 8 a second. The client sends one number, 0.4 s after the last press.
 
 | Code | Text | Code | Text |
 |---|---|---|---|
 | 0 | (met) | 6 | "waits for dawn" |
 | 1 | "on it" | 7 | "too few gatherers left" |
-| 2 | "no free villager" | 8 | "village is full" |
-| 3 | "not enough wood" | 9 | "no storehouse" |
-| 4 | "not enough stone" | 10 | "nothing left to gather" |
-| 5 | "food and water come first" | 11 | "the forge is making them" |
+| 2 | "no free villager"; while there are free ones "busy on other targets" | 8 | "village is full" |
+| 3 | "no wood to spare" | 9 | "no storehouse" |
+| 4 | "no stone to spare" | 10 | "nothing left to gather" |
+| 5 | "food and water come first"; on Food "water comes first", on Water "food comes first" | 11 | "the forge is making them" |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
-- **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no free villager". Once per target a day.
-  Code 2 adds "Free one with Z." If that player is gone, nobody gets a line; the popover shows it to all.
+- **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no wood to spare. Set Wood to get more." Once per target a day.
+  After the reason comes what to do: 2 "Pick one you gave a job, then Free (Z).", with free ones "Set Village size higher."; 3 / 4 "Set Wood / Stone to get
+  more.", "... higher." when that target is on; 5 "Send more for food or water." (Food: "for water", Water: "for food"); 7 "Set Village size higher."; 9 "Build
+  one (B)."; 10, Food only, "The berries grow back at dawn." If that player is gone, nobody gets a line; the popover shows it to all.
 - **First meeting:** the second time a player arms by hand or buys a settler, never before day 2; at the latest day 3, 60 s after dawn. Tier tip, once a match: "Village (U): set a number, the village keeps it." The first 10 minutes stay as they are.
 
 **7. Two people, one popover.** The number the server gets last wins, whole: no adding up of presses. All people on the team read "Ana set bows 4 -> 6" (from off: "Ana set bows to 3"; off: "Ana
@@ -7736,7 +7740,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - **Older server:** a freshly loaded page may meet one. Until a `tg` has arrived, button and popover are hidden and U
       does nothing; nothing else in the HUD moves.
     **Done means:**
-    - [ ] The art brief's shots (section 5) and Done means 1-11 (section 6) pass the art-director's review.
+    - [x] The art brief's shots (section 5) and Done means 1-11 (section 6) pass the art-director's review.
     - [x] "Done means (ST), popover" 1-6 pass in vitest.
     - [x] A fallen player opens it with U and with the button, and their edit is sent; a vampire or watcher never sees it.
     - [x] Without `tg`: no button, no popover, no error in the console; with `tg: []` all ten rows show as off.

@@ -254,6 +254,7 @@ export class FangHud {
     else s = { title: "Watching" };
     if (plan && me?.side === HUMANS && world === "ready") s = { ...s, lead: plan }; // TP: "Firelight 12 of 34" stays, whatever is picked
     if (this.narrow && this.day && me && world === "ready") s = { ...s, title: s.title.replace(/^(You: .+|Fallen)$/, `$1, day ${this.day}`).replace(/^You: /, "") }; // the top bar has no room for the day
+    if (this.tight) s = { ...s, title: s.title.replace(/^You: /, "") }; // the name alone fits
     if (this.narrow || this.tight) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work, next: next && this.narrow ? noKeys(next) : next });
     if (this.button && s.bars && s.lead && crew && (s.text === BY_HAND || s.text === NO_SKILL)) s = { ...s, text: crew.byHand ? "Keeps the job you gave" : "No skill yet" };
     const key = JSON.stringify(s);
@@ -265,7 +266,7 @@ export class FangHud {
 
 /** A hint without the keys: "Pick a villager, then Build the plan." (the tiles of the narrow layout show none). */
 const TILE_FOR_KEY: readonly [string, string][] = [["E by a bear or boar (a wolf from level 2) enchants it", "Enchant works by a bear or boar (a wolf from level 2)"], ["C steers", "Creatures steers"],
-  ["press C to", "tap Creatures to"], ["Free one with Z", "Pick one, then Free"], ["WASD moves it, X strikes", "you move it, Strike hits"], [". C: next", ". Creatures: the next one"], ["Q by the bell rings", "Ring bell, by the bell, rings"], ["(V): F drops", "(V): Feed drops"], ["Dragging: H cover, V drop", "Dragging: Hide covers it"]];
+  ["press C to", "tap Creatures to"], ["WASD moves it, X strikes", "you move it, Strike hits"], [". C: next", ". Creatures: the next one"], ["Q by the bell rings", "Ring bell, by the bell, rings"], ["(V): F drops", "(V): Feed drops"], ["Dragging: H cover, V drop", "Dragging: Hide covers it"]];
 export const noKeys = (t: string) => TILE_FOR_KEY.reduce((s, [k, tile]) => s.replace(k, tile), t).replace(/ \([A-Z](, \d)?\)/g, "").replace(/\([A-Z] (by |near )/g, "($1");
 
 /** The status box on a phone held upright (126 x 76 px of text): a title of one line and at most four whole lines under it, the

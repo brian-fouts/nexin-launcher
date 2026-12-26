@@ -68,7 +68,7 @@ describe("the way in", () => {
   });
   it("on a phone 740 px wide the status box has the short lines while the button is there", async () => {
     await start("player", 740, 126); (dom.hud.all("cmdbar")[0] as any).clientWidth = 740; tick({ vc: TG.vc }, base); dom.dispatch(dom.window, "resize"); tick();
-    expect(dom.hud.className).not.toContain("fang-tight"); tick(TG); tick(); expect(dom.hud.className).toContain("fang-tight"); tick(vampire); expect(dom.hud.className).not.toContain("fang-tight");
+    expect(dom.hud.className).not.toContain("fang-tight"); tick(TG); tick(); expect(dom.hud.className).toContain("fang-tight"); expect(dom.hud.all("cmdbar-status")[0].innerHTML).toContain(">Humans<"); tick(vampire); expect(dom.hud.className).not.toContain("fang-tight");
   });
   it("an older server sends no tg: no button, no popover, U does nothing; `tg: []` is ten rows off", async () => {
     await start(); for (let i = 0; i < 5; i++) tick({ vc: TG.vc }, i ? undefined : base); key("u");
@@ -116,13 +116,13 @@ describe("one at a time", () => {
 describe("the rows", () => {
   it("show there are, wanted and why; a row that is met says nothing; the head has the free villagers", async () => {
     await start(); key("u"); tick({ ...TG, tg: [0, 1, 1, 1, 4, 2, 4, 2, 0, 8, 100, 10] }, base); key("u"); tick();
-    expect([0, 1, 2, 4, 8].map(text)).toEqual(["Lights||5 lit|", "Bows|3 of |4|no free villager", "Swords||–|", "Pikes|2 of |2|", "Stone|20 of |100|nothing left to gather"].map((x, i) => (i ? x : "Lights||5 lit|on it")));
+    expect([0, 1, 2, 4, 8].map(text)).toEqual(["Lights||5 lit|", "Bows|3 of |4|busy on other targets", "Swords||–|0 now", "Pikes|2 of |2|", "Stone|20 of |100|nothing left to gather"].map((x, i) => (i ? x : "Lights||5 lit|on it")));
     expect(pop()!.all("free")[0].textContent).toBe("Free villagers: 5"); expect(rows()[1].all("why")[0].className).not.toContain("calm"); expect(rows()[0].all("why")[0].className).toContain("calm");
     expect(rows()[0].all("fv-switch")[0].attrs).toMatchObject({ role: "switch", "aria-checked": "true" }); expect(rows()[2].all("minus")[0].className).toContain("dead"); expect(rows()[1].all("minus")[0].attrs["aria-label"]).toBe("Bows: less");
     expect(pop()!.all("foot")[0].textContent).toBe("Lights first, then soldiers, stores, village size"); tick({ ...TG, tg: [] }); expect(pop()!.all("foot")[0].textContent).toBe("Set a number, the village keeps it");
   });
   it("one who comes back sees the targets with the first view that has them", async () => {
-    await start(); tick({ ...TG, tg: [1, 4, 2] }, base); key("u"); expect(text(1)).toBe("Bows|3 of |4|no free villager"); for (let i = 0; i < 9; i++) tick(); expect(text(1)).toContain("4");
+    await start(); tick({ ...TG, tg: [1, 4, 2] }, base); key("u"); expect(text(1)).toBe("Bows|3 of |4|busy on other targets"); for (let i = 0; i < 9; i++) tick(); expect(text(1)).toContain("4");
   });
   it("a click is one press; held it goes on 8 times a second; one act, 0.4 s after the last", async () => {
     await start(); tick(TG, base); key("u"); const plus = rows()[2].all("plus")[0];
@@ -131,6 +131,12 @@ describe("the rows", () => {
     expect(text(2)).toContain("|9|"); expect(targets()).toEqual([]); // 400 ms, then one each 125 ms: 8 in 1 s
     for (let i = 0; i < 50; i++) { now += 10; client.frame(now); } expect(targets()).toEqual([{ t: "target", k: 2, n: 9 }]);
     dom.dispatch(plus, "pointerdown"); dom.dispatch(plus, "pointercancel"); for (let i = 0; i < 80; i++) { now += 10; client.frame(now); } expect(targets()).toHaveLength(1); // a swipe that began on it
+  });
+  it("the foot says what a soldier costs once a plus of theirs was pressed, until it shuts", async () => {
+    await start(); tick(TG, base); key("u"); const foot = () => pop()!.all("foot")[0].textContent, cost = "Each soldier is one worker less, for good";
+    click(rows()[5].all("plus")[0]); expect(foot()).not.toBe(cost);
+    for (const k of [1, 2, 3, 4]) { click(rows()[k].all("plus")[0]); expect(foot()).toBe(cost); expect(pop()!.all("note")[0].textContent).toBe(cost); key("u"); key("u"); expect(foot()).not.toBe(cost); }
+    click(rows()[1].all("minus")[0]); expect(foot()).not.toBe(cost);
   });
   it("shutting it sends what waits", async () => {
     await start(); tick(TG, base); key("u"); click(rows()[5].all("plus")[0]); expect(targets()).toEqual([]); key("u"); expect(targets()).toHaveLength(1);
@@ -152,10 +158,10 @@ describe("the message column", () => {
   });
   it("several lines come one after the other; a fallen player reads them too", async () => {
     await start(); tick({ ...TG, ...fallen }, base, [{ k: "tgset", n: "Ann", i: 1, a: 0, b: 3 }, { k: "tgset", n: "Ben", i: 5, a: 60, b: 0 }, { k: "tgwait", i: 1, a: 1, b: 3, c: 2 }]);
-    expect(hint()).toBe("Ann set bows to 3"); for (let i = 0; i < 18; i++) tick(fallen); expect(hint()).toBe("Ben stopped food"); for (let i = 0; i < 18; i++) tick(fallen); expect(hint()).toBe("Bows 1 of 3: no free villager. Free one with Z.");
+    expect(hint()).toBe("Ann set bows to 3"); for (let i = 0; i < 18; i++) tick(fallen); expect(hint()).toBe("Ben stopped food"); for (let i = 0; i < 18; i++) tick(fallen); expect(hint()).toBe("Bows 1 of 3: busy on other targets. Set Village size higher.");
   });
   it("upright there are no keys: the line names the tile", async () => {
-    await start("player", 390); tick(TG, base, [{ k: "tgwait", i: 1, a: 1, b: 3, c: 2 }]); expect(hint()).toBe("Bows 1 of 3: no free villager. Pick one, then Free.");
+    await start("player", 390); tick({ ...TG, vc: [0, 3, 0, 0, 2, 5] }, base, [{ k: "tgwait", i: 1, a: 1, b: 3, c: 2 }]); expect(hint()).toBe("Bows 1 of 3: no free villager. Pick one you gave a job, then Free.");
   });
   it("the tip comes once from day 2, and not to one who has been there", async () => {
     const wait = async (first: () => void) => { await start(); tick(TG, base); first(); let n = 0, was = "";

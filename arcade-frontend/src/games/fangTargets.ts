@@ -22,11 +22,16 @@ export const ROWS = [
 ] as const;
 /** The button's picture, cut the same way. */
 export const BUTTON_FRAME = "ord-village", BUTTON_CROP = [6, 25, 148, 110] as const;
+export const isArm = (k: number) => k >= BOW && k <= PIKE;
 const LIGHTS = 0, BOW = 1, PIKE = 4, FOOD = 5, WATER = 6, WOOD = 7, STONE = 8, SIZE = 9;
 const GOODS = ["food", "water", "wood", "stone"] as const;
 /** Why a target isn't met, by the wire's code (0: it is). */
-export const REASONS = ["", "on it", "no free villager", "not enough wood", "not enough stone", "food and water come first", "waits for dawn", "too few gatherers left",
+export const REASONS = ["", "on it", "no free villager", "no wood to spare", "no stone to spare", "food and water come first", "waits for dawn", "too few gatherers left",
   "village is full", "no storehouse", "nothing left to gather", "the forge is making them"] as const;
+/** The reason in words, for kind `k` with `free` free villagers. Nobody to send while there are free ones: they are filling other
+ *  targets. Food waits for water, water for food; every other kind for both. */
+export const reasonOf = (k: number, code: number, free: number): string =>
+  code === NOBODY && free > 0 ? "busy on other targets" : code === 5 && k === FOOD ? "water comes first" : code === 5 && k === WATER ? "food comes first" : REASONS[code] ?? "";
 /** All is well, it only takes time; the others say that something is missing. */
 const CALM: ReadonlySet<number> = new Set([ON_IT, 6, 11]);
 
@@ -101,10 +106,10 @@ export class Targets {
   /** What row k shows. Lights: the server tells how many are lit, not of how many (fallen ones count too). */
   row(k: number, o: Known): RowView {
     const n = this.wanted(k), now = countOf(k, o);
-    if (!n) return { on: false, now: "", want: "–", why: "", calm: true, minus: false, plus: capOf(k, o) > 0 };
+    if (!n) return { on: false, now: "", want: "–", why: k === LIGHTS || now === null ? "" : `${now} now`, calm: true, minus: false, plus: capOf(k, o) > 0 };
     const code = this.tg?.get(k)?.[1] ?? ON_IT, short = k === LIGHTS || now === null || now < n;
     return { on: true, now: now === null || k === LIGHTS ? "" : `${now} of `, want: k !== LIGHTS ? `${n}` : now === null ? "on" : `${now} lit`,
-      why: short ? REASONS[code] ?? "" : "", calm: CALM.has(code), minus: true, plus: k === LIGHTS || n < capOf(k, o) };
+      why: short ? reasonOf(k, code, o.vc?.[0] ?? 0) : "", calm: CALM.has(code), minus: true, plus: k === LIGHTS || n < capOf(k, o) };
   }
 }
 
@@ -118,10 +123,26 @@ export function editLine(e: { n?: unknown; i?: unknown; a?: unknown; b?: unknown
   if (e.i === LIGHTS) return `${who} set lights to ${b ? "on" : "off"}`;
   return !b ? `${who} stopped ${what}` : a ? `${who} set ${what} ${a} → ${b}` : `${who} set ${what} to ${b}`;
 }
-/** fx "tgwait" {i, a: there are, b: wanted, c: why}, to the one who set it: "Bows 3 of 4: no free villager. Free one with Z." */
-export function waitLine(e: { i?: unknown; a?: unknown; b?: unknown; c?: unknown }): string | null {
-  const r = ROWS[e.i as number], why = REASONS[e.c as number];
-  return r && why ? `${r.label} ${Number(e.a) || 0} of ${Number(e.b) || 0}: ${why}${e.c === NOBODY ? ". Free one with Z." : ""}` : null;
+/** What to do about a reason; "" where nothing helps. `on`: whether a target is on. */
+function helpOf(k: number, code: number, free: number, on: (k: number) => boolean): string {
+  switch (code) {
+    case NOBODY: return free > 0 ? "Set Village size higher." : "Pick one you gave a job, then Free (Z).";
+    case 3: return on(WOOD) ? "Set Wood higher." : "Set Wood to get more.";
+    case 4: return on(STONE) ? "Set Stone higher." : "Set Stone to get more.";
+    case 5: return k === FOOD ? "Send more for water." : k === WATER ? "Send more for food." : "Send more for food or water.";
+    case 7: return "Set Village size higher.";
+    case 9: return "Build one (B).";
+    case 10: return k === FOOD ? "The berries grow back at dawn." : "";
+    default: return "";
+  }
+}
+/** fx "tgwait" {i, a: there are, b: wanted, c: why}, to the one who set it: "Bows 3 of 4: no wood to spare. Set Wood to get more."
+ *  `free`: the free villagers there are. */
+export function waitLine(e: { i?: unknown; a?: unknown; b?: unknown; c?: unknown }, free = 0, on: (k: number) => boolean = () => false): string | null {
+  const k = e.i as number, r = ROWS[k], why = reasonOf(k, e.c as number, free);
+  if (!r || !why) return null;
+  const help = helpOf(k, e.c as number, free, on);
+  return `${r.label} ${Number(e.a) || 0} of ${Number(e.b) || 0}: ${why}${help ? `. ${help}` : ""}`;
 }
 /** Both kinds of line, one after the other: up to two edits a second reach a column that shows one line. Each stands for its
  *  `read` ms while more wait; of one `key` (a player and a kind) only the last is kept. */

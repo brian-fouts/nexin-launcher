@@ -3,10 +3,12 @@
 // by itself; the forge popover's slab (.shop) over the play view. What it shows comes from fangTargets.ts; the DOM is written on
 // a change only, and never while it is shut.
 import { ClosedGuard, onRect, spriteCss, type Atlas } from "./shopLogic";
-import { BUTTON_CROP, BUTTON_FRAME, ROWS, panelShape, type RowView } from "./fangTargets";
+import { BUTTON_CROP, BUTTON_FRAME, ROWS, isArm, panelShape, type RowView } from "./fangTargets";
 
 export const FOOT_NONE = "Set a number, the village keeps it";
-export const FOOT_ORDER = { 1: "First at the top", 2: "Lights first, then soldiers, stores, village size" } as const;
+export const FOOT_ORDER = { 1: "Filled from the top down", 2: "Lights first, then soldiers, stores, village size" } as const;
+/** Once somebody asks for soldiers, until the popover shuts. */
+export const FOOT_ARMS = "Each soldier is one worker less, for good";
 /** A button held this long goes on by itself, this often (ms): 8 a second. */
 export const HOLD_MS = 400, REPEAT_MS = 125;
 
@@ -37,6 +39,7 @@ export class TargetPanel {
   private shape = "";
   private cols: 1 | 2 = 2;
   private note = "";
+  private arms = false; // a plus on a soldiers' row was pressed since it opened
   private held: { k: number; dir: number; next: number; ran: boolean } | null = null;
   /** DOM writes (tests). */
   writes = 0;
@@ -81,10 +84,14 @@ export class TargetPanel {
     b.onclick = () => {
       const ran = !!this.held?.ran; // held: its presses are done
       this.held = null;
-      if (!ran) this.onPress(k, dir);
+      if (!ran) this.press(k, dir);
     };
     b.oncontextmenu = (e) => e.preventDefault(); // a long touch
     return b;
+  }
+  private press(k: number, dir: number) {
+    if (dir > 0 && isArm(k)) this.arms = true;
+    this.onPress(k, dir);
   }
   setAtlas(a: Atlas) { this.atlas = a; this.pictures(); }
   private pictures() { this.rows.forEach((r, k) => picture(r.pic, this.atlas, ROWS[k].frame, ROWS[k].crop)); }
@@ -96,6 +103,7 @@ export class TargetPanel {
     this.guard.closed(this.el.getBoundingClientRect(), performance.now());
     this.el.hidden = true;
     this.held = null;
+    this.arms = false;
     this.onClose();
   }
   /** Does this click belong to it (it is open there, or was a moment ago)? The ground under it must not get it. */
@@ -117,13 +125,13 @@ export class TargetPanel {
       Object.assign(this.list.style, { height: s.list === null ? "" : `${s.list}px`, overflowY: s.list === null ? "" : "auto" });
     }
     const p = this.held;
-    if (p && now >= p.next) { p.ran = true; p.next = now + REPEAT_MS; this.onPress(p.k, p.dir); }
+    if (p && now >= p.next) { p.ran = true; p.next = now + REPEAT_MS; this.press(p.k, p.dir); }
   }
 
   /** The ten rows, the free villagers (null: not known yet), whether nothing is set. */
   show(rows: readonly RowView[], free: number | null, none: boolean) {
     if (!this.isOpen) return;
-    const f = free === null ? "" : `Free villagers: ${free}`, note = none ? FOOT_NONE : FOOT_ORDER[this.cols];
+    const f = free === null ? "" : `Free villagers: ${free}`, note = this.arms ? FOOT_ARMS : none ? FOOT_NONE : FOOT_ORDER[this.cols];
     if (this.free.textContent !== f) { this.free.textContent = f; this.writes++; }
     if (note !== this.note) { this.note = note; for (const n of this.notes) n.textContent = note; this.writes++; }
     rows.forEach((v, k) => {
