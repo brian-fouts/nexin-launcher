@@ -1382,9 +1382,6 @@ def test_a_storehouse_is_torn_down_after_a_follower_fell():
     assert g.tear_refusal("h0", b).code == "last_storehouse"
 
 
-SHARED = {"lit_since": "a person's vampire (fang_teach) and a bot's (fang_sabotage): two lists in one, the numbers never meet"}
-
-
 def test_no_two_modules_keep_different_things_under_one_name():
     """Every Fang module's `_..._init` sets its lists on the one match object: a name set by two is one list for two things
     (`lost`: buildings gone and followers fallen, which could end a match)."""
@@ -1399,5 +1396,4 @@ def test_no_two_modules_keep_different_things_under_one_name():
                         if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and getattr(n.value, "id", "") == "self":
                             by.setdefault(n.attr, set()).add(c.__module__)
     assert len(by) > 100 and len(set().union(*by.values())) >= 14
-    assert {k: sorted(v) for k, v in by.items() if len(v) > 1 and k not in SHARED} == {}
-    assert all(len(by[k]) > 1 for k in SHARED)
+    assert {k: sorted(v) for k, v in by.items() if len(v) > 1} == {}
