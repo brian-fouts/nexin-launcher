@@ -704,6 +704,132 @@ def test_a_fallen_followers_count_and_upgrade_refund_wait_for_the_notice():  # F
     assert g.view("h0")["me"]["fol"] == 0 and g.res["stone"] == paid + fv.UPGRADE["wall"][0]
 
 
+# ------------------------------------------------------------------------- UD0: a hidden body is still missed (CL6)
+def _due(g, w, left):
+    """The village last saw w at the storehouse; its notice is due in `left` seconds."""
+    g.name_of(w.uid)
+    g.vseen[w.uid], g.vseen_at[w.uid] = g.t - perception.NOTICE_S * g._f() + left, g._store()
+
+
+def _told(g, seconds, pid="h0"):
+    """What the player hears about the dead in this time."""
+    out = []
+    for _ in range(int(seconds * g.TICK)):
+        g.fx = []
+        g.step(1 / g.TICK)
+        out += [e for e in g.fx if e.get("k") in ("missing", "taken", "back") and e.get("to") == pid]
+    return out
+
+
+def _killed_unseen(humans=1, at_store=True, left=3.0, follower=False):
+    g = game(humans=humans, settings={"speed": "fast"})
+    night(g)
+    sx, sy = g._store()
+    if at_store:
+        put(unit(g, "h0"), sx + 2, sy)
+    w = _lost_one(g, follower)
+    _due(g, w, left)
+    g.kill(w.uid, by=unit(g, "v0").uid)
+    assert w.uid not in g.dead_known
+    return g, w
+
+
+@pytest.mark.parametrize("cover", ["never", "at once", "late", "after"])
+def test_a_hidden_body_gives_the_same_one_notice_as_a_body_left_lying(cover):
+    g, w = _killed_unseen()
+    if cover == "at once":
+        g._remove_body(w)
+    got = _told(g, 2.5)
+    assert got == [] and w.uid not in g.missing  # not before its time
+    if cover == "late":
+        g._remove_body(w)
+    got = _told(g, 1.5)
+    want = {"k": "missing", "to": "h0", "n": g.name_of(w.uid), "at": g.place_name(*g._store())}
+    assert got == [want]  # a name and where the village last saw it: nothing of a body
+    if cover == "after":
+        g._remove_body(w)
+    assert _told(g, perception.NOTICE_S * g._f() + 2) == []  # never two
+    assert not g.gone and [k for k in g.board if k[1] == w.uid] == [("missing", w.uid)]
+    assert (w.uid in g.units) == (cover == "never")
+
+
+def test_a_vampire_covering_the_body_does_not_stop_the_notice():
+    from arcade.games import fang_vampire as fvp
+    g, w = _killed_unseen(left=fvp.HIDE_COVER_S + 4)
+    v = unit(g, "v0")
+    put(v, w.x + 1, w.y)
+    v.act = ("cover", w.uid, g.t + 0.5)
+    got = _told(g, 1)
+    assert w.uid not in g.units and w.uid in g.gone and got == []
+    assert [e["k"] for e in _told(g, fvp.HIDE_COVER_S + 5)] == ["missing"]
+
+
+def test_a_body_cleared_by_the_cap_is_missed_too_and_an_animals_is_not():
+    g, w = _killed_unseen()
+    deer = g.spawn(fang.STAG, fang.WILD, *_away(g))
+    g.kill(deer.uid)
+    g.MAX_EVIDENCE = 0
+    other = g.spawn(fang.STAG, fang.WILD, *_away(g))
+    g.kill(other.uid)
+    assert not g.bodies and set(g.gone) == {w.uid}
+    assert [e["n"] for e in _told(g, 4)] == [g.name_of(w.uid)]
+
+
+def test_a_known_death_gives_no_notice_when_its_body_is_hidden():
+    g = game(settings={"speed": "fast"})
+    night(g)
+    w = villagers(g, fang.VILLAGER)[0]
+    put(unit(g, "h0"), w.x + 2, w.y)
+    g.kill(w.uid, by=unit(g, "v0").uid)
+    assert w.uid in g.dead_known
+    g._remove_body(w)
+    _due(g, w, 0.5)
+    assert not g.gone and [e["k"] for e in _told(g, 3)] == [] and w.uid not in g.missing
+
+
+def test_who_heard_the_scream_hears_no_notice_of_the_hidden_one():
+    g, w = _killed_unseen(humans=2)
+    g._taken(w, ["h1"])  # h1 was in earshot
+    put(unit(g, "h1"), *g._store())
+    g._remove_body(w)
+    got = {"h0": [], "h1": []}
+    for _ in range(4 * g.TICK):
+        g.fx = []
+        g.step(1 / g.TICK)
+        for e in g.fx:
+            if e.get("k") == "missing":
+                got[e["to"]].append(e["n"])
+    assert got == {"h0": [g.name_of(w.uid)], "h1": []}
+
+
+def test_a_hidden_followers_count_is_right_once_its_hero_is_told():  # FO3
+    g, w = _killed_unseen(at_store=False, follower=True)
+    g._remove_body(w)
+    assert g.view("h0")["me"]["fol"] == 1
+    _told(g, 2)
+    assert g.view("h0")["me"]["fol"] == 1  # not known yet
+    assert [e["k"] for e in _told(g, 2)] == ["missing"]  # its job giver notices it
+    assert g.view("h0")["me"]["fol"] == 0
+
+
+def test_a_hidden_bodys_notice_tells_a_vampire_and_a_watcher_nothing():
+    from arcade.tests.fang_leaks import assert_vampire_blind
+
+    def setup(kept):
+        def go(g):
+            night(g)
+            put(unit(g, "h0"), *g._store())
+            w = _lost_one(g)
+            _due(g, w, 0.5)
+            g.kill(w.uid)
+            g._remove_body(w)
+            if not kept:
+                g.gone.clear()  # as if nobody would ever miss it
+        return go
+    a, b = assert_vampire_blind(setup(True), setup(False), ticks=60)
+    assert a.missing and not b.missing
+
+
 # ------------------------------------------------------------------------------------------------ K5 cost
 def test_eyes_update_at_5_hz_and_los_answers_are_cached():
     g = game(humans=4)
