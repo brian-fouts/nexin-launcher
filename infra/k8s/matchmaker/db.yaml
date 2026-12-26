@@ -21,6 +21,19 @@ spec:
     requests:
       storage: 10Gi
 ---
+# Postgres 19 (moved 2026-12-26 by dump and restore). postgres-data above holds the Postgres 17 files as they were at
+# the move: nothing mounts it. Remove it only when the owner says so. How to move to a next major: docs/tech/postgres-upgrade.md
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-19
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path-retain
+  resources:
+    requests:
+      storage: 10Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -43,11 +56,11 @@ spec:
           effect: NoSchedule
       containers:
         - name: postgres
-          image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+          image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
           ports:
             - { containerPort: 5432, name: postgres }
           env:
-            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - { name: PGDATA, value: /var/lib/postgresql/19/docker }  # the image's own path: a folder per major version
           envFrom:
             - secretRef:
                 name: db-secret
@@ -65,12 +78,12 @@ spec:
             requests: { cpu: 100m, memory: 256Mi }
             limits: { memory: 1Gi }
           volumeMounts:
-            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: data, mountPath: /var/lib/postgresql }
             - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: postgres-data
+            claimName: postgres-19
         - name: init
           configMap:
             name: db-init

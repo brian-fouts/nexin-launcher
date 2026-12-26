@@ -517,5 +517,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   automatic security updates, Python 3.15, Django 6.1, Node 26, Vite 8, Vitest 5, Traefik 3.8.3, Grafana 13.4.1, build
   engine Docker 29. Public pods can no longer reach the home network, the nodes or the internet
   (infra/k8s/network-policies.yaml). The nightly backup now dumps every database (it only had the launcher's). Before the
-  change: /var/backups/k3s on the Orange Pi (cluster database, token, dump of all databases). Orange Pi's own OS updates and
-  Postgres 17 -> 19 wait for the owner. Weekly check: scheduled Claude task, report only.
+  change: /var/backups/k3s on the Orange Pi (cluster database, token, dump of all databases). Postgres 17 -> 19 the same day
+  (owner OK; docs/tech/postgres-upgrade.md; the 17 files stay in claim `postgres-data`), then the Orange Pi's OS updates and restart. Weekly check: scheduled Claude task, report only.

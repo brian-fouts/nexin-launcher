@@ -33,7 +33,7 @@ UPSTREAM = {
     "rancher/mirrored-coredns-coredns": "https://github.com/coredns/coredns",
     "rancher/mirrored-metrics-server": "https://github.com/kubernetes-sigs/metrics-server",
     "rancher/local-path-provisioner": "https://github.com/rancher/local-path-provisioner",
-    "alpine/k8s": "https://github.com/kubernetes/kubernetes",  # the deploy job's tools, tagged by kubectl version
+    "alpine": "https://github.com/alpinelinux/aports",  # the deploy job; its tools are installed fresh each time
     "k3s": "https://github.com/k3s-io/k3s",
     "amazon/aws-cli": "https://github.com/aws/aws-cli",
     "docker": "https://github.com/moby/moby",

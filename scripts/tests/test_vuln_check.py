@@ -43,7 +43,7 @@ class VulnCheck(unittest.TestCase):
 
     def test_the_build_pipelines_images_are_checked_too(self):
         plan = (vc.ROOT / "scripts/ci/plan.sh").read_text()
-        self.assertEqual({"docker", "alpine/k8s"}, {name for name, _ in vc.pipeline_images(plan)})
+        self.assertEqual({"docker", "alpine"}, {name for name, _ in vc.pipeline_images(plan)})
         self.assertEqual({("alpine/k8s", "1.31.4")}, vc.pipeline_images('D="${D:-alpine/k8s:1.31.4}"'))
 
     def test_version_spellings(self):

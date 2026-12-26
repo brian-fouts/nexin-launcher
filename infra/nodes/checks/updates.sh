@@ -14,7 +14,8 @@ main() {
   $apt dist-upgrade 2>&1 | grep -E '^[0-9]+ upgraded|^E:'
   echo "auto updates: $(systemctl is-enabled unattended-upgrades) waiting: $(apt list --upgradable 2> /dev/null | grep -c upgradable)"
   local new; new=$(ls -1t /lib/modules | grep -F "$(uname -r | sed 's/^[0-9.]*//')" | sort -V | tail -1)
-  [[ -e /var/run/reboot-required || "$new" != "$(uname -r)" ]] && echo "reboot needed: runs $(uname -r), newest $new"
+  # an Orange Pi kernel keeps its name between builds: only the package's own note tells (new is empty there)
+  [[ -e /var/run/reboot-required || ( -n "$new" && "$new" != "$(uname -r)" ) ]] && echo "reboot needed: runs $(uname -r), newest ${new:-the installed one}"
   return 0
 }
 main < /dev/null

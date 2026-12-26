@@ -13,7 +13,9 @@ DEPLOY_CLASS="${DEPLOY_CLASS:-brian-fouts/nexin-deploy}"
 RUNNER_CLASS="${RUNNER_CLASS:-$DEPLOY_CLASS}"
 BUILD_IMAGE="${BUILD_IMAGE:-docker:29.10.2-cli}"
 BUILD_TOOLS="bash git openssh-client python3 aws-cli jq nodejs coreutils findutils grep sed diffutils file perl-utils curl"
-DEPLOY_IMAGE="${DEPLOY_IMAGE:-alpine/k8s:1.37.4}"
+# plain Alpine, tools installed fresh (5 s): alpine/k8s 1.37.4 sits on an unreleased Alpine whose aws-cli is broken (2026-12-26)
+DEPLOY_IMAGE="${DEPLOY_IMAGE:-alpine:3.25.1}"
+DEPLOY_TOOLS="bash git openssh-client jq ruby perl curl coreutils aws-cli kubectl"
 # Two serial groups (one key per workflow; CircleCI skips an older pipeline's waiting job once a newer one joins, so
 # only the newest waiting pipeline builds next, and a pipeline's deploy starts as soon as its build is done)
 BUILD_GROUP="<< pipeline.project.slug >>/build"
@@ -142,14 +144,14 @@ version: 2.1
 jobs:
   noop:
     docker:
-      - image: alpine:3.25
+      - image: $DEPLOY_IMAGE
     resource_class: $RUNNER_CLASS
     steps:
       - run: echo "nothing to deploy in this push"
   builds-done:
     # the build group's last job: runs when every service build passed or failed, so the deploy ships what built
     docker:
-      - image: alpine:3.25
+      - image: $DEPLOY_IMAGE
     resource_class: $RUNNER_CLASS
     steps:
       - run: echo "service builds finished"
@@ -167,7 +169,7 @@ YAML
     steps:
       - run:
           name: tools
-          command: apk add --no-cache bash git openssh-client jq ruby perl curl coreutils aws-cli
+          command: apk add --no-cache $DEPLOY_TOOLS && aws --version && kubectl version --client
       - checkout
 $( (( ${#svcs[@]} )) && printf '      - attach_workspace:\n          at: /tmp/ws\n')
       - run:

@@ -58,8 +58,12 @@ TRIED="$BK_DIR/tried" PATH="$T/bkbin:$PATH" KEEP=7 sh -c "$(q "$BKP | .container
 check "db-backup: dumps every database, keeps 7 of each" "1 7" \
   "$(ls "$BK_DIR"/holdem-*.dump | wc -l | tr -d ' ') $(ls "$BK_DIR"/nexin-*.dump | wc -l | tr -d ' ')"
 check "db-backup: a database that refuses at first is waited for" "yes" "$([[ -e "$BK_DIR/tried" ]] && ls "$BK_DIR"/holdem-*.dump > /dev/null && echo yes)"
-check "Postgres volume keeps data when the claim goes" "Retain" \
-  "$(q '(.[] | select(.kind == "PersistentVolumeClaim" and .metadata.name == "postgres-data") | .spec.storageClassName) as $c | .[] | select(.kind == "StorageClass" and .metadata.name == $c) | .reclaimPolicy')"
+for claim in postgres-data postgres-19; do  # the old one is the way back from the Postgres 19 move
+check "Postgres volume $claim keeps data when the claim goes" "Retain" \
+  "$(q '(.[] | select(.kind == "PersistentVolumeClaim" and .metadata.name == "'"$claim"'") | .spec.storageClassName) as $c | .[] | select(.kind == "StorageClass" and .metadata.name == $c) | .reclaimPolicy')"
+done
+check "Postgres runs on its own version's volume, at the image's own path" "postgres-19 /var/lib/postgresql /var/lib/postgresql/19/docker 19" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "db") | .spec.template.spec | "\(.volumes[] | select(.name == "data") | .persistentVolumeClaim.claimName) \(.containers[0].volumeMounts[] | select(.name == "data") | .mountPath) \(.containers[0].env[] | select(.name == "PGDATA") | .value) \(.containers[0].image | capture("postgres:(?<v>[0-9]+)") | .v)"')"
 check "all other workloads on the Pis" "" \
   "$(q "$PODS | select(.name != \"db\" and .name != \"db-backup\") | select(.spec.nodeSelector[\"workload-type\"] != \"pi\") | .name")"
 check "app pods pull with ecr-registry" "" \

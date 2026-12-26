@@ -23,5 +23,7 @@ check "automatic updates switched on" 1 "$(grep -c 'Unattended-Upgrade "1"' "$TM
 check "never restarts by itself" 1 "$(grep -c 'Automatic-Reboot "false"' "$TMP/52nexin")"
 check "says a restart is needed for a newer kernel" 1 "$(grep -c 'reboot needed: runs 6.18.50.*newest 6.18.65' <<< "$out")"
 check "no reboot or shutdown command" 0 "$(grep -ciE '(^| )(reboot|shutdown)( |$)' "$LOG")"
+fake uname 'echo 6.1.172-vendor-rk35xx'; fake ls 'echo 6.1.172-vendor-rk35xx'
+check "Orange Pi, nothing new: no restart asked" 0 "$(PATH="$TMP/bin:$PATH" bash "$DIR/checks/updates.sh" | grep -c 'reboot needed')"
 UPDATE_RC=100 PATH="$TMP/bin:$PATH" bash "$DIR/checks/updates.sh" > /dev/null; check "a failed package list is a failure" 1 $?
 (( fails == 0 )) && echo "all passed" || { echo "$fails failed"; exit 1; }
