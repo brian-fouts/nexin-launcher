@@ -6717,7 +6717,7 @@ The choice this creates (owner): **spend on more light, or on more useful things
 huddle is a new shadow).
 
 ### Rules
-- **Real torch shadows (owner Q1):** walls and buildings block torch and brazier light; behind a building, away from
+- **Real torch shadows (owner Q1):** buildings (*not the town wall: Numbers (LS) item 1*) block torch and brazier light; behind a building, away from
   the light, is dark. One light model (CL1): `light(x, y, t)` on the server includes the occlusion, the renderer draws
   the same answer (pytest/vitest agreement pair), and bots and perception read it. Lighting the gap from another side
   closes it (each torch costs wood each night and counts toward the 60% light cap).
@@ -6741,8 +6741,139 @@ huddle is a new shadow).
 - Town plans: each plan's layout states its shadow/light trade (e.g. Firelight has few dark corners, Stone Ring's
   walls cast many).
 
+### Numbers (LS) (game-designer, 2026-12-26; math only)
+
+For cto (step 36), game-dev (37-39) and the art-director. Seconds x f. 1v1 / 3v3 / 6v6 = S0 8 / 24 / 48. Computed on today's map with the plans' real pieces; no match was run. Where the Rules above say something else, this wins.
+
+**1. What throws a shadow**
+
+| Blocks torch and brazier light | Lets it pass |
+|---|---|
+| **storehouse** 6 x 4 m, **forge** 3.5 x 3.5, **tower** 3 x 3, from 1 worker-second on (solid); later work buildings of 2.5 m or more | **walls and gates**, open, shut or broken, wood or stone; torch, brazier and bell posts; units; trees and rocks; ghosts |
+
+- The `BOX` rectangles as drawn. All three are taller than a flame, so height is a yes or no: **the shadow runs to the edge of the pool**, widening with distance. A roof or wall faded for the camera still blocks.
+- **Why not the town wall.** The lights stand inside the line. If it blocked, computed for the nine plan layouts: the wall's outer face goes from 0% dark to **72-100% dark**, lit land from 19-43% to 5-21%, and unlit attackers are seen at 8 m, not 30. Archers couldn't
+  see the bears at the wall, N8 and N13 would fall, and mending that takes 7-10 more torches outside, for every plan. Inside, where the owner wants lurking, the line adds no shadow. So the lights shine over it, as today.
+- **A spot is in shadow when its strongest light is cut off, unless another light reaches it with 0.7 or more.** 0.7 = a torch within **7 m**, a brazier within **12.7 m**, with a clear line. In shadow the light is the moon's (0.15). Everywhere else it is the
+  strongest light, unchanged.
+  - Why not "any other light will do": a town has 8-16 lights, and then only 1-16 m2 of the whole town stays dark. The feature would hardly exist. With 0.7 the rule is one sentence: **"a torch within 7 m closes a shadow."**
+- By day nothing changes (`shade` as built). The 60% cap keeps counting full discs: shadows never allow more lights. Prices, burn and radius unchanged.
+
+Shadow of one building with one light, m2, by the gap between them:
+
+| | Torch 3 / 5 / 8 m | Brazier 3 / 5 / 8 m |
+|---|---|---|
+| Tower | 33 / 13 / 0 | 137 / 78 / 39 |
+| Forge | 35 / 13 / 1 | 154 / 88 / 44 |
+| Storehouse, long side | 44 / 15 / 1 | 219 / 136 / 68 |
+
+So a brazier lights more and throws the longer shadows; a light right beside a building throws the worst one.
+
+**2. In the shadow**
+
+| The vampire | Who notices |
+|---|---|
+| stands, walks, feeds, drags or covers a body, all in shadow | **nobody, at any distance**, as in the dark outside. What it does doesn't matter, only where it is |
+| has its middle in the light | everyone within 30 m with a clear view, towers further, as built |
+| is within 1.5 m of someone | that one person, + 3 s (touch) |
+| strikes someone | that one person, 5 s. The others see their neighbour fall |
+| its victim | falls in light: seen from 30 m. In shadow: from 8 m. A hero in earshot (30 m, UD) hears it either way |
+
+- **What gives a lurker away before it strikes: only crossing the light on the way in.** No sound, no marker, no tip that a shadow is occupied (owner). Archers lose their target when it steps into shadow.
+- **Too late:** a worker who passes at 4 m has 0.9 s of run and two blows: **dead in about 3 s**. The first arrow lands after 1.9 s. So a lurk in a guarded town costs a life and about one volley; the way out costs the rest.
+- **People** in shadow are seen by vampires at 25 m, not 50. Recall, waiting spots and night repairs use the same light, so nobody is sent to stand in a shadow.
+
+**3. Light, or useful things**
+- What already pays: a **tower** covers people within 30 m; a **storehouse** on the wood side inside the line cuts the wood trip from 27.7 to 18.0 s (28 -> 16 m): **+54% for those woodcutters**. One at the trees pays more, but stands outside the wall.
+- A **forge** pays nothing for being near: weapons are taken up at the storehouse. **New: a forge within 12 m of the village centre works at x 1.25** (12 s a weapon, not 15). Prices the same; a forge elsewhere is as today. The plans' forge (11.0 m) gets it.
+  Build tooltip: "Within 12 m of the centre: weapons 25% faster." That is the whole incentive: only bonuses, nothing is cut.
+- **The price of closing a shadow:** one torch, 3 wood and 2 a night, under 5% of a woodcutter's day. In a finished town one well placed torch halves the shadow or better. The choice is attention and the 60% / 32 cap, not poverty.
+
+**4. The status slot (words as built, `vampireRows`)**
+
+| Word | Exact rule, from `me.hidden`, `me.light`, `me.seen_by` |
+|---|---|
+| **Hidden** (moss) | `hidden`: light < 0.4 with shadows counted, and nobody holds a reveal of you |
+| **In the light: not seen yet** (rust) | light >= 0.4, no human detects you now |
+| **Seen (in the light)** (rust) | light >= 0.4 and a human or manned tower detects you now |
+| **Visible: touched or struck** (rust) | a reveal holds, also in shadow: 3 s after a touch, 5 s after a blow |
+
+- No new word, field or sound. The slot always tells the truth, also where a building the vampire hasn't seen throws the shadow. It changes in the same view as the drawn edge is crossed (the middle of the body).
+- The vampire sees every shadow as a cool gap in the warm pool and everything inside it (Rules). Humans see it as dark as moonlit ground, never black, **and it is really empty to them: no hint of who is in it**.
+
+**5. The three plans** (inside the line, people-only town / town with a bot's brazier by the storehouse)
+
+| | 1v1 (576 m2) | 3v3 (888) | 6v6 (1424) |
+|---|---|---|---|
+| Stone Ring, Watchposts: in shadow | 8 / 6 m2, 1% | 26 / 48 m2, 3-5% | 42 / 95 m2, 3-7% |
+| Firelight | 5 / 5 m2, 1% | 22 / 22 m2, 3% | 85 / 74 m2, 5-6% |
+| Lit metres from the dark outside to a shadow, middle value: Stone Ring / Firelight | 10 / 19 | 11 / 20 | 15 / 18 |
+| Before the corner lights stand | 36 m2 | 59 m2 | 136 m2 |
+| Stone Ring with its worst light lost: today / with shadows | 26 / 34 m2 | 60 / 132 m2 | 177 / 230 m2 |
+
+- **Where:** behind the towers (3v3, 6v6: 6-8 m west and east of the centre, patches of 4-9 m2) and between forge and storehouse. A patch of 4 m2 hides one vampire.
+- **Firelight's strength is distance:** as many shadows, twice as far to run through light. Stone Ring's are near its line. That is the trade its text may state; "Stone Ring's walls cast many shadows" is dropped.
+- **No plan needs another light.** Storehouse door and gates keep their light in all nine layouts (0.59 or more). Spots for the night (light 0.55) fall by 1-7%: 564 or more, room for all. Every wall piece can still be mended from a lit spot (one at 6v6 can't today either). The
+  forge's smith spot lies in shadow; the smith doesn't work at night, as built.
+- **Losing a light is what opens town:** so a brazier pulled over, or no wood at dusk, is now the vampire's own way to make a hiding place. No rule change needed.
+
+**6. Bots**
+
+**Ramp: the "lurks" row** (joins `VISIT`; one new thing a night: sabotage comes first)
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Lurks from night | **4** | **3** | **3** |
+| Lurkers at once in a coven | 1 | 1 | 1; 2 from 4 vampires |
+| Entries of a night that may be lurks | 1 | 2 | all |
+
+- **Before its night a bot treats every town shadow as lit** for its entries, drags and exits, so Easy night 1 and the nights before are planned as today. A player's vampire may lurk from night 1.
+- **A lurk** is one more way to make a take, inside the same aim, claims, blood and threat rules. No extra kills. It:
+  1. picks a shadow it can work out from the buildings and lights **its side remembers**: 4 m2 or more, room of 0.5 m round it, a worker seen within 10 s passing or standing <= 6 m from it, no human it sees within 5 m;
+  2. runs in through at most **4 s** of light (18 m), when no human it sees is within 8 m of its way. That bars most of Firelight's middle, as it should;
+  3. waits at most 45 s, still. Waiting uses none of the row's light seconds;
+  4. strikes a worker who comes within 5 m if item 3 of VB1 passes, drags the body into the shadow and feeds if no human it sees is within 8 m; else drops it and leaves;
+  5. leaves at once when a light it remembers appears that closes the shadow, when touched, at its retreat line, and in time for the walk home.
+- **Contact** counts as built: a blow. A lurk without a blow doesn't delay the night's first contact (<= 120 s): no lurk starts before the bot's first contact of the night.
+- **Human bots** see only what a person sees: they never look at, avoid or shoot at a shadow because someone is in it. All-bot village only, by day, after a **known** death inside the line: one torch where it closes most of the largest shadow within 12 m of the
+  storehouse door, if that is 4 m2 or more; from spare stock, at most one a day, two in a match, inside the 60% and the plan's reserve. Beside a person a bot doesn't: where light goes is the person's choice.
+- **Balance:** the 44 matches run nights 1-3, so they show the changed light on all nights, the lurks of Normal and Hard night 3, and the faster forge. Usual limits: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%. If vampires die less than today, good; if people killed rise by more than 15%
+  (286 -> 329), bring me the numbers: first fewer lurks, then 0.7 -> 0.6. Never income.
+
+**7. Unseen deaths and earshot**
+- Every spot inside the line is at most 20 / 24 / 29 m from the village centre. **A hero at home hears every kill in town**; he just doesn't learn who did it or where it stands. A kill in town is silent only when all heroes are more than 30 m away: then the missing notice after 60 s, as UD.
+- Shadows change no row, count or notice. A body in a shadow is drawn when someone of the village comes within 8 m.
+- **The dawn line may name the shadow**, only for a death this player knows as "taken" or "found" and that happened in one: "Cora was killed in the shadow of the storehouse." Never for "missing", never at night, never the vampire. It is the coach: next day you know where the torch goes.
+- **Tips, once a match:** human, the morning after the first such line: "A torch within 7 m closes a shadow." Vampire player, the first time it stands in a town shadow: "Torch shadows hide you, inside the town too." Hint slot, tier tip. Nothing on the ground, no marker.
+
+**8. Done means**
+
+*Step 37, light (server)*
+1. 37a: identical to the old function at 2 000 points and in a seeded night.
+2. Behind a storehouse 5 m from a lone torch: 0.15 up to the pool's edge; beside it unchanged. A second torch at 6.9 m with a clear line: lit; at 7.2 m: shadow; a brazier at 12.6 / 12.9 m: the same pair.
+3. Walls and gates, open, shut, broken, stone: same light on both sides as today; the wall's outer face stays 0% dark in the nine layouts (Stone Ring at S0 36-44: the known 0.5 m).
+4. Table 5 within 10% with 1 m samples; storehouse doors and gates >= 0.55; no waiting or mending spot in a shadow.
+5. A vampire in shadow is in no human's `seen` at 2 m, feeding, dragging or still; at 1.4 m only in the touched one's view; one step into light: seen in the next sight pass. Arrows aimed at it miss, as today in the dark.
+6. The slot's four words from the four rules of item 4. A building appears, falls or a light goes out: right on the next tick, no stale answer; no rebuild for HP, stone, gates or units.
+7. Forge within 12 m: 12 s a weapon; at 12.1 m: 15 s. Prices equal.
+
+*Step 38, bots*
+1. No lurk before its night at any difficulty; before it, entries and drags are the same as with shadows counted as lit.
+2. A set-up town per plan at 3v3: a lurk enters with <= 4 s of light, waits <= 45 s, strikes, feeds in the shadow or drops; every end of item 6.5.
+3. A building or light its side hasn't seen changes nothing it does.
+4. Human bots act the same with and without a hidden lurker, until a blow, touch or step into light.
+5. Never more kills than the aim. First contact <= 120 s. The 44 matches inside every limit.
+6. The bot's torch only after a known death, by day, two a match, never beside a person.
+7. The dawn line only for a known death in a shadow; the vampire side gets none.
+
+*Step 39, picture*
+1. Drawn edge and server agree at 2 000 points x 3 layouts, the 0.7 rule included; the slot flips where the edge is drawn, to 0.25 m.
+2. Human: shadow as dark as moonlit ground. Vampire: a cool gap, all in it readable. A vampire standing in one is absent from the human view's data, not just dark.
+3. No shadow behind a wall, gate or post; one behind a faded building. Nothing flickers with the flame.
+4. Both tips and the dawn line in the message column at 94 px, once each; nothing over the play view.
+
 ### Steps (LS)
-LS1. **Brief** (game-designer; math only): how much a near-centre work building saves (trip seconds -> resources a
+LS1. **Brief** (done 2026-12-26, "Numbers (LS)" above; game-designer; math only): how much a near-centre work building saves (trip seconds -> resources a
      day), shadow sizes for each building vs torch spacing, wood per night to light them, lurk kill odds per night;
      the 60% cap; recheck night pacing and the nightly-visit ramp (VB); plans' shadow trade.
 LS2. **cto requirements:** occluded light per point: precomputed per light on light/building change (shadow raster
@@ -7468,7 +7599,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     next upkeep because of a target, soldiers included; Free makes a hand-given villager available again.
 
 #### LS: lurking in town shadows
-35. **LS1 brief** - game-designer; no deploy. Do LS1. Also: which buildings block light and from what height; the wall-face
+35. **LS1 brief** - *done 2026-12-26: "Numbers (LS)"* - game-designer; no deploy. Do LS1. Also: which buildings block light and from what height; the wall-face
     problem above (N8, N13, starter torches, `lit_spots`, siege picks); each town plan's shadows; whether the 60% cap
     keeps counting full discs (*default* yes, so shadows never allow more torches). No new way to detect a lurker.
     Decide whether light passes an open gate; *default*: a broken gate lets light through, a repaired one blocks it.
