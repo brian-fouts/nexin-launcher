@@ -4,9 +4,9 @@ Art-director, 2026-12-26. For game-dev, a small step of its own; arcade-frontend
 
 **What is wrong:** at 844 px wide the numbers are cut ("80/8", "4", "16"), since an often empty message box keeps 200 px. At 390 px the bar shows an empty box and the framerate, but no clock, health or stock.
 
-**What stays:** the bar is 40 px high at every size and in every state, with its stone, iron band and lettering. From 900 px up nothing changes by a pixel. Nothing goes over the play view.
+**What stays:** the bar is 40 px high at every size and in every state, with its stone, iron band and lettering. From 1100 px up nothing changes by a pixel. Nothing goes over the play view.
 
-## 1. Below 900 px: messages leave the top bar
+## 1. Below 1100 px: messages leave the top bar
 
 The box may only go once what it says has another place. It carries "Night: stay in the light", "Dawn: ...", "2 lights dark tonight ..." and "This page is out of date".
 
@@ -15,7 +15,7 @@ The box may only go once what it says has another place. It carries "Night: stay
 - The colours stay: rust for a warning, brass for good news. Each line is told once, in one place.
 - **Then the box is gone**, with no gap where it was. Any later message to it takes the same road; none is lost.
 
-## 2. Phone held sideways (700 to 899 px)
+## 2. Phone held sideways (700 to 1099 px)
 
 - Same plaques, icons (24 px) and text as on a desktop, but 6 px at the sides instead of 10, and 4 px between plaques.
 - The clock keeps its words: "Day 1 · Night 3:38".
@@ -49,7 +49,7 @@ Local build, real game page.
 2. The same four sizes for a vampire at night, a fallen human and a watcher.
 3. The bar cut out at 390 and 360, three times enlarged, in colour and in grey.
 4. 390 and 844: "Night: stay in the light" in the message column; the same during a vote; "This page is out of date".
-5. 1280 x 800 and 900 px wide, before and after, with the difference picture.
+5. 1280 x 800 and 1100 px wide, before and after, with the difference picture.
 6. Two shots at 390 with wood at 99 and at 100, laid over each other.
 
 ## 5. Done means
@@ -58,8 +58,8 @@ Local build, real game page.
 2. At 390 and 360 a player reads time, day or night, health and all four stocks without a tap.
 3. The six pictures are told apart at 16 px, in grey too: sun and moon, shield, berries, bucket, logs, stone.
 4. The bar is 40 px high everywhere. The bottom panel and the play view keep their size.
-5. From 900 px up not one pixel differs. The other games' bars are unchanged.
-6. Every line the box used to carry shows in the message column below 900 px, once, warnings also during a vote. Nothing over the play view.
+5. From 1100 px up not one pixel differs. The other games' bars are unchanged.
+6. Every line the box used to carry shows in the message column below 1100 px, once, warnings also during a vote. Nothing over the play view.
 7. No slot moves when a number changes.
 8. No empty box is left in the bar on a phone, except plain stone.
-9. A test holds the message road: below 900 px a message to the top bar reaches the column.
+9. A test holds the message road: below 1100 px a message to the top bar reaches the column.
