@@ -37,8 +37,10 @@ export function castOnLayer(scene: THREE.Scene, light: THREE.DirectionalLight, l
 /** cto FB3 / SH8: an actor casts only while it, or the shadow it throws, is inside the camera's view + CAST_MARGIN_M;
  *  at most CAST_MAX of them, nearest your hero first, rechecked CAST_HZ times a second. */
 export const CAST_MARGIN_M = 5;
-export const CAST_MAX = 16;
+export const CAST_MAX = 12;
 export const CAST_HZ = 5;
+/** Whoever casts already counts this much nearer (m): at the edge of the picked, a shadow doesn't blink as you walk. */
+export const CAST_KEEP_M = 0.6;
 /** The height of an actor's shadow test (a stag's antlers, a vampire's wings: 3 m covers every model). */
 export const CAST_H_M = 3;
 /** A low sun's shadow is tested this far at most (its tip is faint and the 80 m shadow box ends anyway). */
@@ -49,7 +51,7 @@ const PM = new THREE.Matrix4(), SPHERE = new THREE.Sphere();
 /** Picks the casting actors. Reuses its scratch arrays: nothing is allocated once it has seen the most actors. */
 export class CasterPick {
   readonly frustum = new THREE.Frustum();
-  private d2: number[] = [];
+  private near: number[] = [];
   private order: number[] = [];
   private next = 0;
 
@@ -76,19 +78,20 @@ export class CasterPick {
   }
 
   /** `cast[i]` = whether actor i (scene x, y, z in `pos` as x0, y0, z0, x1, ...) casts: seen (above) and among the
-   *  `max` nearest `focus`. `camera`'s matrices must be current. Returns how many cast. */
+   *  `max` nearest `focus`; what it holds coming in = who casts now (CAST_KEEP_M). `camera`'s matrices must be current. Returns how many cast. */
   pick(n: number, pos: ArrayLike<number>, camera: THREE.Camera, toSun: THREE.Vector3, focus: THREE.Vector3, cast: boolean[], max = CAST_MAX): number {
     this.frustum.setFromProjectionMatrix(PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const d2 = this.d2, order = this.order;
+    const near = this.near, order = this.order;
     order.length = 0;
     for (let i = 0; i < n; i++) {
       const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+      const had = cast[i];
       cast[i] = false;
       if (!this.seen(x, y, z, toSun)) continue;
-      d2[i] = (x - focus.x) ** 2 + (z - focus.z) ** 2;
+      near[i] = Math.hypot(x - focus.x, z - focus.z) - (had ? CAST_KEEP_M : 0);
       order.push(i);
     }
-    if (order.length > max) order.sort((a, b) => d2[a] - d2[b]);
+    if (order.length > max) order.sort((a, b) => near[a] - near[b]);
     const k = Math.min(max, order.length);
     for (let j = 0; j < k; j++) cast[order[j]] = true;
     return k;

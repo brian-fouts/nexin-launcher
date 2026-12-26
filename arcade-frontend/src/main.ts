@@ -1,3 +1,4 @@
+import { tabStored } from "./storage";
 import "./style.css";
 import { trackLoads, pendingLoads, LoadGate } from "./loadWatch";
 trackLoads(); // first: every download from here on counts toward "loaded" (loadWatch.ts)
@@ -54,8 +55,8 @@ const worded = launch.slug === "nexin-nebula"; // words in the HUD's type instea
 
 /** A game's end-of-game stats (owner, Castle Squabble: "the players on the winning team, the players on the losing
  *  team. how much damage they did, basic stats"): one table per team, winners first. */
-function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any>[] })[]; cols: [string, string][]; track_cols?: unknown; story?: unknown; dense?: unknown }) {
-  const key = JSON.stringify(sum);
+function summaryTable(result: string, sum: { teams: (SummaryTeam & { players: Record<string, any>[] })[]; cols: [string, string][]; track_cols?: unknown; story?: unknown; dense?: unknown }) {
+  const key = JSON.stringify([result, sum]);
   if (summaryCache?.key === key) return summaryCache.node; // built once per summary, not per state message (BL2)
   const wrap = el("div", { class: sum.track_cols || sum.dense ? "summary dense" : "summary" }); // dense: both blocks fit (BL3)
   const group = SHOPS[launch.slug]?.groups?.[0], atlas = sum.dense && group ? loadGroupAtlas(launch.slug, group) : null;
@@ -64,8 +65,8 @@ function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any
     const best = Object.fromEntries(sum.cols.map(([k]) => [k, Math.max(...sum.teams.flatMap((x) => x.players.map((p) => Number(p[k]) || 0)))]));
     const rows = t.players.map((p) => el("tr", { class: rowClass(p) }, el("td", {}, ...nameCell(p)),
       ...sum.cols.map(([k]) => k === "items" && atlas ? itemsCell(document, p.it, String(p.items ?? "-"), atlas) as HTMLElement : el("td", { class: worded && k === "d" ? "" : cellClass(k, p, best) }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
-    const h = teamHeading(t);
-    wrap.append(el("h2", { class: h.cls }, h.text),
+    const h = teamHeading(t, result);
+    wrap.append(h ? el("h2", { class: h.cls }, h.text) : "",
       el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
   }
   if (sum.track_cols) wrap.append(upgradesBlock(document, sum)); // Bling: each player's upgrade levels (0323910d)
@@ -234,7 +235,7 @@ function playPage(gi: GameInfo) {
   /** The server refused the ticket (used, expired, ended...): one hop to the launcher's rejoin page, else a notice in
    *  the status slot (R5). */
   function refused(message: string) {
-    const next = afterNoTicket(gi.slug, launch.sessionId, message, LAUNCHER, sessionStorage, Date.now());
+    const next = afterNoTicket(gi.slug, launch.sessionId, message, LAUNCHER, tabStored, Date.now());
     if (next.kind === "hop") location.replace(next.url);
     else statusNotice(status, next.kind === "notice" ? next.text : message, LAUNCHER);
   }
@@ -286,7 +287,7 @@ function playPage(gi: GameInfo) {
       el("h1", {}, "Game over"), el("p", { style: "font-size:20px" }, room.result || ""),
       room.summary?.fell?.[me.id] ? el("p", { style: "color:#ff8787" }, room.summary.fell[me.id]) : "", // Bling: who took your Garage
       typeof room.summary?.coach === "string" ? el("p", { class: "coach", style: "color:#f0c987" }, room.summary.coach) : "", // Of Fire and Fang: your coach line (the loser's own)
-      room.summary ? summaryTable(room.summary) : "",
+      room.summary ? summaryTable(room.result || "", room.summary) : "",
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
     dress?.(overlay);
     fitEnd();
@@ -370,7 +371,7 @@ if (launch.slug === "een" && new URLSearchParams(location.search).has("cards")) 
 } else if (info && launch.ticket) playPage(info);
 else if (info && launch.sessionId) {
   // a reload after hello (the ticket is gone from the URL): one hop to the launcher's /rejoin/<id> (R5)
-  const next = afterNoTicket(info.slug, launch.sessionId, "", LAUNCHER, sessionStorage, Date.now());
+  const next = afterNoTicket(info.slug, launch.sessionId, "", LAUNCHER, tabStored, Date.now());
   if (next.kind === "hop") location.replace(next.url);
   else landing(next.kind === "notice" ? next.text : "");
 } else landing();

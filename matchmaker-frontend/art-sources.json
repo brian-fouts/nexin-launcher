@@ -467,6 +467,9 @@
     "repair-in": {
       "chain": "keyed by hand 2026-12-25 (repairs brief 13) from idle frame 0 to repair frame 0: the hand reaches behind the right hip, the mallet is there at once and comes up as the front foot steps to the work; art-work fang/rp12/tools/clips_repair.py"
     },
+    "smith": {
+      "chain": "keyed by hand 2026-12-26 (skills brief 10, 11) on the repair clip's stance: a hammer of its own (prop_hammer, made in Blender on the villager's atlas) in the right hand, tongs' grips in the left fist, two blows on an anvil face 0.70 m high and 0.67 m ahead (contacts at 0.50 and 1.00 s), then a look and a turn of the bar; art-work fang/vs19/tools/clips_smith.py"
+    },
     "repair": {
       "chain": "keyed by hand 2026-12-25 (repairs brief 4): upright, left foot forward, build's mallet in the hammer grip, two blows at chest height (contacts at 0.50 and 1.233 s), hips and chest turning into each, left palm flat on the work; art-work fang/rp12/tools/clips_repair.py"
     },
@@ -572,6 +575,9 @@
     },
     "repair-in": {
       "chain": "keyed by hand 2026-12-25 (repairs brief 13) from idle frame 0 to repair frame 0: the hand reaches behind the right hip, the mallet is there at once and comes up as the front foot steps to the work; art-work fang/rp12/tools/clips_repair.py"
+    },
+    "smith": {
+      "chain": "keyed by hand 2026-12-26 (skills brief 10, 11) on the repair clip's stance: a hammer of its own (prop_hammer, made in Blender on the villager's atlas) in the right hand, tongs' grips in the left fist, two blows on an anvil face 0.70 m high and 0.67 m ahead (contacts at 0.50 and 1.00 s), then a look and a turn of the bar; art-work fang/vs19/tools/clips_smith.py"
     },
     "repair": {
       "chain": "keyed by hand 2026-12-25 (repairs brief 4): upright, left foot forward, build's mallet in the hammer grip, two blows at chest height (contacts at 0.50 and 1.233 s), hips and chest turning into each, left palm flat on the work; art-work fang/rp12/tools/clips_repair.py"

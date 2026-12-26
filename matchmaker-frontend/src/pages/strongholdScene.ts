@@ -299,6 +299,7 @@ export class StrongholdScene {
   setFangSabotaged(on: boolean) { this.fangView.sabotaged = on; this.yard?.setSabotaged(on) }
   setFangTime(t: FangTime) { this.fangView.time = t; this.yard?.setTime(t) }
   setFangCam(game: boolean) { this.fangView.gameCam = game; if (this.yard?.group.visible) this.frameYard() }
+  turnFang() { void this.yard?.turn() }
   setFangBoxes(on: boolean) { this.yard?.setBoxes(on) }
   toggleGate() { this.yard?.toggleGate() }
   ringBell() { this.yard?.ring() }

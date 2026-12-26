@@ -140,6 +140,7 @@ export default function Stronghold() {
               ))}
               {(b.yard === 'gate' || b.yard === 'run') && <button className="mng-btn" disabled={fang.sabotaged && b.yard === 'gate'} onClick={() => sceneRef.current?.toggleGate()}>Open / close gate</button>}
               {(b.yard === 'gate' || b.yard === 'brazier') && <button className={'mng-btn' + (fang.sabotaged ? ' on' : '')} disabled={!!loading || !STANDS.includes(fang.state)} onClick={() => fangSet({ sabotaged: !fang.sabotaged })}>{b.yard === 'gate' ? 'Break the bar' : 'Tear down'}</button>}
+              {b.yard === 'forge' && <button className="mng-btn" disabled={!!loading} onClick={() => sceneRef.current?.turnFang()}>Turn</button>}
               {b.yard === 'bell' && <button className="mng-btn" onClick={() => sceneRef.current?.ringBell()}>Ring</button>}
               {b.yard !== 'bush' && <button className={'mng-btn' + (boxes ? ' on' : '')} onClick={() => { setBoxes(!boxes); sceneRef.current?.setFangBoxes(!boxes) }}>Server shade box</button>}
             </>) : live ? (<>

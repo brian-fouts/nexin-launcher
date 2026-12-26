@@ -487,7 +487,8 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(v.labels).toMatchObject({ tear: 'Tear', 'tear-in': 'Tear: take hold', 'tear-end': 'Tear: it gives' })
     expect(v.review).toContain('Rips at a gate or brazier with both hands.')
     for (const id of ['fang-worker', 'fang-worker-girl']) {
-      expect(clipsFang(id), id).toEqual(expect.arrayContaining(['repair-in', 'repair', 'repair-end']))
+      expect(clipsFang(id), id).toEqual(expect.arrayContaining(['repair-in', 'repair', 'repair-end', 'smith']))
+      expect(clipsFang(id), id).not.toContain('smith-in') // made at load from the repair's (animGraph.ts smithWays)
       expect(CHARACTERS.find((c) => c.id === id), id).toMatchObject({ labels: { 'repair-in': 'Repair: steps up', repair: 'Repair', 'repair-end': 'Repair: steps back' } })
       expect(CHARACTERS.find((c) => c.id === id)!.review, id).toContain('Mends at chest height with a mallet.')
     }
@@ -515,7 +516,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     // F8-H (owner 2026-12-19): the girl's review note names what changed, in plain bullets
     // step 15 (feedback 2026-12-19-b): re-flagged only for the three re-made clips, in plain notes; the man gets the same notes
     const grips = ['butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down']
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual([...grips, 'earth tones: brown skirt and shawl, linen headband (art C2)', 'Mends at chest height with a mallet.', 'Steps up to the work.', 'Puts the mallet away.'])
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual([...grips, 'earth tones: brown skirt and shawl, linen headband (art C2)', 'Mends at chest height with a mallet.', 'Steps up to the work.', 'Puts the mallet away.', 'Hammers at an anvil.'])
     // art C2: both workers carry the earth-tone note until the owner OKs the new colours
     for (const id of ['fang-worker', 'fang-worker-girl']) expect(CHARACTERS.find((c) => c.id === id)!.review!.join(' '), id).toMatch(/earth tones/)
     expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review).toEqual(expect.arrayContaining(grips))

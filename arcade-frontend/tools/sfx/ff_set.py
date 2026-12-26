@@ -7,7 +7,7 @@ Run (needs ffmpeg + numpy + scipy; tools/sfx/run.sh runs it in Docker through sc
   python3 ff_set.py --sources        -> the Freesound ids/URLs to download into RAW_DIR
 
 Recipe per clip (CLIPS): (length s, loop?, layers, options). A layer is (source id, start s, duration s, at s,
-gain dB, {pitch semitones, hp Hz, lp Hz, onset: trim to the first transient}).
+gain dB, {pitch semitones, hp Hz, lp Hz, onset: trim to the first transient, fade: out over its last s}).
 One-shots: onset-aligned, 12 ms of zeros, a 40 ms (impacts 70 ms) raised-sine fade-in, faded out, 12 ms of silence at the end.
 Loops: rendered `length + XF` long, the last XF seconds cross-faded (equal power) into the start, so sample N wraps to
 sample 0 without a seam; no fades.
@@ -52,6 +52,8 @@ SOURCES = {
     706979: ("JesterWhoo", "Hitting a brick with a sledgehammer. OWI.wav"),
     109359: ("SoundCollectah", "wood breaking.aiff"),
     681416: ("ventousawins", "wooden log drop"),
+    585575: ("BennettFilmTeacher", "Metal Thud"),  # this and the next: checked 2026-12-26 (skills)
+    342888: ("oscaraudiogeek", "Metal Mallet hits cement ground, muffled ring"),
     640204: ("7of9Designs", "Heavy Metal Thud on Ground"),
     488660: ("Fission9", "Tumbling Rocks"),
     547209: ("MrFossy", "Voice_AdultMale_PainGrunts_09.wav"),
@@ -117,6 +119,12 @@ CLIPS = {
                                 lay(535629, 7.4, 0.3, 0.0, -3, onset=True, pitch=-6, lp=1800)], {"lp": 2400, "hp": 90, "atk": 0.07}),
     "ff_repair_stone": (0.4, False, [lay(669719, 5.7, 0.4, onset=True, hp=100, lp=1000),
                                      lay(706979, 4.9, 0.25, 0.0, 3, onset=True, hp=150, lp=2600)], {"lp": 2600, "hp": 90, "atk": 0.07}),
+    # villager skills (docs/art/of-fire-and-fang-skills.md 12): one low dead blow on iron on wood. "hit": it is played on the
+    # contact frame, so it starts at once (3 ms pad and fade-in; check_ff.py wants the hit inside 10 ms), and fades from 0.1 s
+    # The body is a metal mallet's dead blow, over the stump (wood); "Metal Thud" rings, so only its first 50 ms, under 700 Hz, stay
+    "ff_anvil": (0.36, False, [lay(342888, 16.7, 0.34, onset=True, pitch=-4, lp=2400),
+                               lay(585575, 0.0, 0.05, 0.0, -3, onset=True, lp=700, fade=0.03),
+                               lay(676730, 6.3, 0.34, 0.0, -9, onset=True, pitch=-4, lp=700)], {"lp": 2600, "hp": 80, "hit": True, "rel": 0.24, "lufs": -19.2}),
     # timed to the sabotage moments (fangBuildings sabotagePose): the bar cracks at once, its halves land at 0.30 s and
     # hop to 0.48; the bowl tips off the stones, lands at 0.45 s and the coals tumble out to 0.8
     "ff_bar_break": (1.1, False, [lay(109359, 0.9, 0.5, 0.0, 0, onset=True, lp=2600),
@@ -185,6 +193,9 @@ def render_layer(raw_dir, layer, total_n, cache={}):
         x = x[onset(x[: int((dur + 0.3) * SR)]):]
     semis = o.get("pitch", 0.0)
     x = resample(x, semis)[: int(dur * SR)]
+    if o.get("fade"):  # out over the layer's last `fade` seconds, so a cut one doesn't click
+        k = int(o["fade"] * SR)
+        x = np.concatenate([x[:-k], x[-k:] * np.cos(0.5 * np.pi * np.arange(k) / k) ** 2])
     if o.get("lp"):
         x = filt(x, "lowpass", o["lp"])
     out = np.zeros(total_n)
@@ -210,10 +221,11 @@ def render(raw_dir, name):
         mix = np.concatenate([head, mix[k:body]])
     else:
         t = np.arange(len(mix)) / SR
-        fade_in = np.sin(0.5 * np.pi * np.minimum(t / opts.get("atk", ATK), 1)) ** 2
-        rel = min(0.3 * length, 0.25)
-        fade_out = np.sin(0.5 * np.pi * np.clip((length - END_PAD - PAD_START - t) / rel, 0, 1)) ** 2
-        mix = np.concatenate([np.zeros(int(PAD_START * SR)), (mix * fade_in * fade_out)[: len(mix) - int(PAD_START * SR)]])
+        pad, atk = (0.003, 0.003) if opts.get("hit") else (PAD_START, opts.get("atk", ATK))
+        fade_in = np.sin(0.5 * np.pi * np.minimum(t / atk, 1)) ** 2
+        rel = opts.get("rel", min(0.3 * length, 0.25))
+        fade_out = np.sin(0.5 * np.pi * np.clip((length - END_PAD - pad - t) / rel, 0, 1)) ** 2
+        mix = np.concatenate([np.zeros(int(pad * SR)), (mix * fade_in * fade_out)[: len(mix) - int(pad * SR)]])
     mix = mix * 10 ** ((opts.get("lufs", MASTER_LUFS) - momentary_lufs(np.concatenate([mix, mix]) if loop else mix)) / 20)
     lim = 10 ** (PEAK_DB / 20)
     if np.abs(mix).max() > 0.7 * lim:  # soft knee: tanh above 70% of the ceiling

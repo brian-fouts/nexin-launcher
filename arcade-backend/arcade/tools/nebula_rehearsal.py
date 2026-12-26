@@ -5,13 +5,14 @@
     NEBULA_HULLS       the hulls that are on, e.g. "dreadnought"; "all"; empty = as released
     NEBULA_RICH        so many times the gold a second, so a script needn't wait ten minutes for a hull
     NEBULA_ENDS        a match to 20 kills is won after this many seconds, for rematches (others go on)
+    EEN_NO_PLAY        Een ends without a winner after this many seconds without a card
     NEBULA_PAY_TWICE   breaks it on purpose: coming back pays your gold again (the script must fail then)
 
 Nothing the live server loads imports this."""
 import json
 import os
 
-from arcade.games import nebula, nebula_data as D, nebula_math as M
+from arcade.games import een, nebula, nebula_data as D, nebula_math as M
 
 
 class Ledger:
@@ -109,6 +110,7 @@ def install(env=os.environ) -> None:
     if env.get("NEBULA_HULLS"):
         D.SWITCHES["hulls"] = hulls_from(env["NEBULA_HULLS"])
     D.INCOME *= float(env.get("NEBULA_RICH") or 1)
+    een.NO_PLAY_SECONDS = float(env.get("EEN_NO_PLAY") or een.NO_PLAY_SECONDS)
     ends = float(env.get("NEBULA_ENDS") or 0)
     path, init, back = env.get("NEBULA_LEDGER"), nebula.Game.__init__, nebula.Game._sit
 

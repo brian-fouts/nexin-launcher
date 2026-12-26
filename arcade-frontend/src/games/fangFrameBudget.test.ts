@@ -9,6 +9,7 @@ import { nestParts, rand } from "../art/fangLand";
 import { CAM, MAP, ground } from "./fangScene";
 import { KINDS, type Crown } from "./fangCrowns";
 import { toScene } from "./fangLogic";
+import { huddle, walkPos } from "./fangBenchPage";
 import { CASTER_LAYER, CAST_MAX, CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { mergeNest, nestCasts, nestSink } from "./fangNestModels";
 import type { NestModel } from "./fangNests";
@@ -115,12 +116,12 @@ describe("FB2: shadow-only meshes are drawn in the shadow pass only", () => {
   });
 });
 
-describe("FB3: an actor casts only while it or its shadow can be seen, at most 16, nearest first", () => {
+describe("FB3: an actor casts only while it or its shadow can be seen, at most 12, nearest first", () => {
   const { cam, look } = followCam(MAP.village.x, MAP.village.y);
   const noon = new THREE.Vector3(0.3, 0.9, 0.3).normalize();
-  const pick = (pts: THREE.Vector3[], sun = noon) => {
-    const pos = pts.flatMap((p) => [p.x, p.y, p.z]), cast: boolean[] = [];
-    const n = new CasterPick().pick(pts.length, pos, cam, sun, look, cast);
+  const pick = (pts: THREE.Vector3[], sun = noon, eye = cam, me = look, cast: boolean[] = []) => {
+    const pos = pts.flatMap((p) => [p.x, p.y, p.z]);
+    const n = new CasterPick().pick(pts.length, pos, eye, sun, me, cast);
     return { n, cast };
   };
 
@@ -150,6 +151,27 @@ describe("FB3: an actor casts only while it or its shadow can be seen, at most 1
     expect(n).toBe(CAST_MAX);
     const d = crowd.map((p) => p.distanceTo(look)), cut = [...d].sort((a, b) => a - b)[CAST_MAX - 1];
     crowd.forEach((_, i) => expect(cast[i]).toBe(d[i] <= cut));
+  });
+
+  it("in the night huddle the hero and the one standing alone beside him keep their shadow, and none flickers while he walks through (VS-R25)", () => {
+    expect(CAST_MAX).toBe(12);
+    const crowd = huddle(48).map(([x, y]) => look.clone().add(new THREE.Vector3(x, 0, -y)));
+    const still = pick([look.clone(), ...crowd]).cast;
+    expect(still[0]).toBe(true);
+    expect(still[49]).toBe(true);
+    // he walks 9 m west through them and back in 12.9 s, looked at 5 times a second: each shadow comes and goes with him, once a way
+    const turns = crowd.map(() => 0);
+    let was: boolean[] | null = null;
+    for (let s = 0; s <= 12.8; s += 0.2) {
+      const me = look.clone().add(new THREE.Vector3(-9 * walkPos(s, 9).f, 0, 0));
+      const eye = cam.clone(); eye.position.x += me.x - look.x; eye.updateMatrixWorld();
+      const before: boolean[] = [...(was ?? [])];
+      const { cast } = pick([me, ...crowd], noon, eye, me, was ?? []);
+      expect(cast[0]).toBe(true);
+      if (before.length) crowd.forEach((_, i) => { if (cast[i + 1] !== before[i + 1]) turns[i]++; });
+      was = cast;
+    }
+    expect(Math.max(...turns)).toBeLessThanOrEqual(4);
   });
 
   it("rechecks 5 times a second", () => {

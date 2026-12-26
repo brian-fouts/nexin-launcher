@@ -1,6 +1,7 @@
 // Nexin Nebula's options (docs/arcade/nexin-nebula.md "Options"): what each player sets for themselves, kept in this browser,
 // and the popover to set it: O or the button in the bottom panel's lowest row. The match goes on meanwhile. Nothing of it is in
 // the page while it is closed. One more option is one more entry in OPTIONS. The look: the shop's, and nebulaHud.css.
+import { stored } from "../storage";
 import { ClosedGuard } from "./shopLogic";
 
 export const OPTIONS = [
@@ -17,10 +18,10 @@ export const STORE_KEY = "nexin-nebula-options";
 /** What this browser remembers; anything missing, broken or unknown is the first choice. */
 export function loadSettings(): Settings {
   let kept: any = null;
-  try { kept = JSON.parse(window.localStorage.getItem(STORE_KEY) ?? "null"); } catch { /* blocked or broken */ }
+  try { kept = JSON.parse(stored.getItem(STORE_KEY) ?? "null"); } catch { /* broken */ }
   return Object.fromEntries(OPTIONS.map((o) => [o.key, (o.choices.find((c) => c.id === kept?.[o.key]) ?? o.choices[0]).id])) as Settings;
 }
-const save = (s: Settings) => { try { window.localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch { /* blocked or full: it holds until the page goes */ } };
+const save = (s: Settings) => { stored.setItem(STORE_KEY, JSON.stringify(s)); };
 
 /** The thrust on the map. `keys`: the held keys' direction (x: D, y: S; nebulaLogic thrustOf). On the screen's axes as it is,
  *  or turned with the ship's nose: W along `aim`, D to its right. */

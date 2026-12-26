@@ -15,6 +15,7 @@ import { LongGun, loadGun, type GunDetail, type GunTemplate } from './longGuns'
 import { DIRECTIONAL_GAITS, clipSpeed, gaitAxis, slip, type FootSample } from './menagerieGait'
 import { centaurClips, hideCentaurGear, isCentaurRig } from './centaurClips'
 import { withCutClips } from './fangBeastClips' // the deer's graze-up (AS5 T6), cut once per model at load
+import { smithWays } from './animGraph' // the villager's way in and out of the forge's work, made from the repair's
 import { floatsUpright, wraithFloat } from './wraithFloat'
 import { marchClip, stowSpareArrow, type MarchLook } from '../castle/marchClips'
 import { bakedWings, hasWings, vampireWings } from './vampireWings'
@@ -47,7 +48,7 @@ export const modelOf = (url: string) => (url.split('?')[0].split('/').pop() ?? '
 function loadGlb(url: string) {
   let p = cache.get(url)
   if (!p) {
-    p = new GLTFLoader().loadAsync(url).then((g) => ({ scene: undress(g.scene, g.parser?.json ?? {}), animations: withCutClips(modelOf(url), g.animations) }))
+    p = new GLTFLoader().loadAsync(url).then((g) => ({ scene: undress(g.scene, g.parser?.json ?? {}), animations: smithWays(withCutClips(modelOf(url), g.animations)) }))
     p.catch(() => cache.delete(url))
     cache.set(url, p)
   }

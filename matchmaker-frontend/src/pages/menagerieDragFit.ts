@@ -164,10 +164,14 @@ export function fitDragPose(root: THREE.Object3D, drag: THREE.BufferGeometry, in
   root.updateMatrixWorld(true)
   const sk = mesh.skeleton, skin = mesh.geometry.getAttribute('skinIndex'), wt = mesh.geometry.getAttribute('skinWeight')
   if (!skin || !wt) return null
-  const stride = Math.max(1, Math.ceil(skin.count / 3000))
+  // the smith's hammer (skills brief 11) is drawn at no size here: left out, so the sample, and with it the fit, is the body's own
+  const hammer = sk.bones.findIndex((b) => b.name === 'prop_hammer'), held = (i: number) => hammer >= 0 && skin.getX(i) === hammer && wt.getX(i) > 0.5
+  let body = 0; for (let i = 0; i < skin.count; i++) if (!held(i)) body++
+  const stride = Math.max(1, Math.ceil(body / 3000))
   const vb: number[] = [], vl: number[] = []
   const inv = bones.map((b) => new THREE.Matrix4().copy(b.matrixWorld).invert())
-  for (let i = 0; i < skin.count; i += stride) {
+  for (let i = 0, at = 0; i < skin.count; i++) {
+    if (held(i) || at++ % stride) continue
     let best = 0, bw = -1
     for (let k = 0; k < 4; k++) if (wt.getComponent(i, k) > bw) { bw = wt.getComponent(i, k); best = skin.getComponent(i, k) }
     const f = fitOf(sk.bones[best] ?? null)
