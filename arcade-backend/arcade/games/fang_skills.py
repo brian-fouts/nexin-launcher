@@ -174,15 +174,14 @@ class Skills:
 
     def free_act(self, hero, ids):
         """{t:"cmd", c:"free", v:[ids]}: the marked ones among them are nobody's again: their orders end (a paid one's
-        price comes back once) and they take the village's default work. An unmarked one: nothing."""
+        price comes back once) and they take the village's default work; so do a bot's. Any other unmarked one: nothing."""
         vs = self._pickable(hero, ids, arming=True)
-        if not vs:
-            return why_("none_ok")
+        why = self._order_answer(hero, ids, vs)
         for v in vs:
-            if v.by_hand:
+            if v.by_hand or v.leader not in (None, hero.uid) or v.uid in self._arming and not self._busy_arming(hero, v):
                 self._free_hand(v)
         self._arm_refunds()
-        return None
+        return why
 
     def _free_hand(self, v):
         self._unhand(v)
