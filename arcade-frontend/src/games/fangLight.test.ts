@@ -60,7 +60,10 @@ describe("the texture (LS-R5, R10, R11)", () => {
     s.set(lights, rows, true); s.bind(u); expect([u.gPoolCut.value, u.gPoolCell.value]).toEqual([s.texture, s.cellTexture]);
     expect(s.place(u, null, put)).toBe(32);
     const view: Box = [20, 20, 30, 25], n = s.place(u, view, put); expect(n).toBe(lights.filter((l) => discMeets(l, view)).length); expect(n).toBeLessThan(12); expect(u.gPoolPos.value.filter((p) => p.w > 0)).toHaveLength(n);
-    s.set(lights.map((l, i) => (i ? l : [...l.slice(0, 3), 0])), rows, true); expect(s.place(u, null, put)).toBe(31);
+    const built = s.built, rest = s.cells.map((v) => (v & ~1) >>> 0), out = lights.map((l, i) => (i ? l : [...l.slice(0, 3), 0]));
+    s.set(out, rows); expect(s.place(u, null, put)).toBe(31); expect(u.gPoolPos.value[0].w).toBe(0); expect(s.built).toBe(built); expect(s.cells).toEqual(rest); // the others keep slot, row and shadow
+    s.set(out.slice(1), rows); expect(s.built).toBe(built); s.place(u, null, (i, p) => p.set(i, 0, 0, 1)); expect(u.gPoolPos.value[5].x).toBe(4); // gone from the list: slot 5's light is number 4 now
+    s.set(lights, rows); expect(s.built).toBe(built + 1); expect(s.place(u, null, put)).toBe(32); s.set(out, rows);
     expect(s.cells.some((v) => (v & 1) === 1)).toBe(false);
   });
   it("the squares name every light that reaches a spot and every one that may be cut there, and most ground needs no look", () => {

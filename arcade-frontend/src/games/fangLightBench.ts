@@ -66,7 +66,7 @@ export async function lightBench() {
       cam.position.set(0, 10, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); const rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType }), buf = new Float32Array(N * N * 4), tone = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
       pools.gPointScale.value = 0; pools.gPoolScale.value = Math.PI; let far = 0, bad = 0, edge = 0, off = 0; const wrong: number[][] = [];
       for (const [s, q] of squares.entries()) {
-        const e = lightEntries(q.l, q.b); (own as any).lights = q.l; (own as any).boxes = q.b; (own as any).todo = q.l.map((_, i) => i); for (let i = 0; i < POOL_SLOTS; i++) (own as any).mark(i, undefined, null); own.step(POOL_SLOTS); own.bind(pools); torchShadows(mat, true);
+        const e = lightEntries(q.l, q.b); (own as any).lights = q.l; (own as any).from = q.l.map((_, i) => i); (own as any).boxes = q.b; (own as any).todo = q.l.map((_, i) => i); for (let i = 0; i < POOL_SLOTS; i++) (own as any).mark(i, undefined, null); own.step(POOL_SLOTS); own.bind(pools); torchShadows(mat, true);
         own.place(pools, null, (i, p, k) => { p.set(q.l[i][0], 0, -q.l[i][1], q.l[i][2]); k.set(1, 0); });
         r.setRenderTarget(rt); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, N, N, buf);
         const look = (x: number, y: number, want: number) => {

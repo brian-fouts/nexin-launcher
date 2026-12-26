@@ -100,7 +100,8 @@ export class LightShadows {
   readonly cells = new Uint32Array(2 * C * C);
   readonly cellTexture = new THREE.DataTexture(this.cells, C, C, THREE.RGIntegerFormat, THREE.UnsignedIntType);
   private rows: { key: string; spot: string; tab: Table }[] = Array.from({ length: POOL_SLOTS }, () => ({ key: "", spot: "", tab: new Float32Array(2 * N) }));
-  private lights: LightRow[] = [];
+  private lights: (LightRow | undefined)[] = []; // by slot
+  private from: number[] = []; // a slot's light in the list `set` was given
   private boxes: Box[] = [];
   private todo: number[] = [];
   /** Tables made so far (tests, the bench). */
@@ -110,9 +111,13 @@ export class LightShadows {
 
   /** What this side knows now: lights as the static's, buildings as rows. All that changed is made at once with `all`. */
   set(lights: readonly LightRow[], rows: readonly BuildingRow[], all = false) {
-    this.lights = lights.filter((l) => l[3] !== 0).slice(0, POOL_SLOTS); this.boxes = lightBoxes(rows); this.todo = [];
-    for (let i = 0; i < POOL_SLOTS; i++) { // a light that came, went or moved shines at once; its table follows
-      const l = this.lights[i], spot = l ? `${l[0]},${l[1]},${l[2]}` : "", row = this.rows[i];
+    const spotOf = (l: LightRow) => `${l[0]},${l[1]},${l[2]}`, held = new Map(this.rows.map((r, i) => [r.spot, i])), fresh: number[] = [];
+    this.boxes = lightBoxes(rows); this.todo = []; this.lights = new Array(POOL_SLOTS).fill(undefined); this.from = [];
+    const put = (i: number, n: number) => { this.lights[i] = lights[n]; this.from[i] = n; };
+    lights.forEach((l, n) => { if (l[3] === 0) return; const i = held.get(spotOf(l)); if (i === undefined || this.lights[i]) fresh.push(n); else put(i, n); }); // the others keep their rows when one goes out
+    for (let i = 0; i < POOL_SLOTS && fresh.length; i++) if (!this.lights[i]) put(i, fresh.shift()!);
+    for (let i = 0; i < POOL_SLOTS; i++) { // a light that came or went shows at once; its table follows
+      const l = this.lights[i], spot = l ? spotOf(l) : "", row = this.rows[i];
       if (spot !== row.spot) { row.spot = spot; row.key = ""; this.mark(i, l, null); }
       if (l && this.keyOf(l) !== row.key) this.todo.push(i);
     }
@@ -123,7 +128,7 @@ export class LightShadows {
   step(n = PER_FRAME) {
     if (!this.todo.length) return;
     for (const i of this.todo.splice(0, n)) {
-      const row = this.rows[i], l = this.lights[i], near = inReach(l[0], l[1], l[2], this.boxes), at = 4 * N * i;
+      const row = this.rows[i], l = this.lights[i]!, near = inReach(l[0], l[1], l[2], this.boxes), at = 4 * N * i;
       row.key = this.keyOf(l);
       if (near.length) { lightTable(l[0], l[1], near, row.tab); this.built++; }
       else row.tab.fill(LIGHT.far);
@@ -147,14 +152,14 @@ export class LightShadows {
   }
   /** Hands the shader what it needs; its materials are compiled with torchShadows. */
   bind(u: GroundPools) { u.gPoolCut.value = this.texture; u.gPoolCell.value = this.cellTexture; }
-  /** The pool slots: light i in slot i, off (R 0) when its disc doesn't meet the ground in the picture; what a slot holds is
-   *  the caller's (`put`: position, gain, phase). Returns how many are on. */
+  /** The pool slots, off (R 0) when the light's disc doesn't meet the ground in the picture; what a slot holds is the caller's
+   *  (`put`: position, gain, phase of light i of the list given to `set`). Returns how many are on. */
   place(u: GroundPools, view: Box | null, put: (i: number, pos: THREE.Vector4, k: THREE.Vector2) => void): number {
     let n = 0;
     for (let i = 0; i < POOL_SLOTS; i++) {
       const l = this.lights[i], p = u.gPoolPos.value[i];
       if (!l || (view && !discMeets(l, view))) { p.w = 0; continue; }
-      put(i, p, u.gPoolK.value[i]); n++;
+      put(this.from[i], p, u.gPoolK.value[i]); n++;
     }
     return n;
   }
