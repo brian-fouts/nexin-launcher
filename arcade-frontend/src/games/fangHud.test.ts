@@ -1,6 +1,7 @@
 // Play area stays clear (owner 2026-12-13): Of Fire and Fang's clock and health land in the top bar (.hud-top), its
 // night/dawn line in the top bar's message slot, its loading and hero-model wait in the bottom panel's status box;
 // nothing is added to the stage over the 3D view.
+// @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
@@ -442,7 +443,7 @@ describe("the status box on a phone held upright", () => {
     expect(noKeys("Day 1: chop wood (G by the trees), then build walls (B)")).toBe("Day 1: chop wood (by the trees), then build walls");
     expect(noKeys("An alarm bell (B, 6) calls everyone")).toBe("An alarm bell calls everyone");
     expect(noKeys(vampireHint(1, "night", 0)!)).toBe("Night: Enchant works by a bear or boar (a wolf from level 2): blood and 3 s standing still");
-    const tips = [vampireHint(1, "night", 0), vampireHint(1, "day", 1), dayTwoHint("vampires", 2, "day", []), controlLine(0), controlLine(2), enchantLine({ ok: 1, s: "bear" }).text, COVER_TIP,
+    const tips = [vampireHint(1, "night", 0), vampireHint(1, "day", 1), dayTwoHint("vampires", 2, "day", []), controlLine(7), controlLine(9), enchantLine({ ok: 1, s: "bear" }).text, COVER_TIP,
       dragStatus({ act: "drag" } as any), "Drop the body first (V): F drops it and feeds", "Night: Q by the bell rings the alarm"];
     for (const t of tips) { expect(t).toBeTruthy(); expect(noKeys(t!)).not.toMatch(/\b[B-Z]\b|WASD/); }
   });

@@ -124,7 +124,7 @@ describe("the forge", () => {
     expect(lampWood(rows, "day")).toBe(10); expect(lampWood(rows, "dusk")).toBe(0); expect(lampWood(rows, "night")).toBe(0); // paid at dusk
   });
   it("the Build popover's phone texts: the Arm heading in one line, where it is done in the tooltip; the forge saves stone too", () => {
-    expect(BUILD_SHOP.groups![0].title).toBe("Arm your newest follower"); expect(ABOUT.forge).not.toMatch(/less wood/); expect(ABOUT.forge).toMatch(/weapons for less\./);
+    expect(BUILD_SHOP.groups![0].title).toBe("Arm your newest follower"); expect(ABOUT.forge).not.toMatch(/less wood/); expect(ABOUT.forge).toMatch(/weapons for less,/);
     const arm = buildItems(st, villageOf([0, 0, 99, 99, 5, 20, 0, 0, 5])!).find((i) => i.key === "arm-axe")!; expect(tooltip(arm, 0).lines.at(-1)).toMatch(/follower.*storehouse/);
   });
   it("a click on a finished forge finds it, on a site or rubble not", () => {

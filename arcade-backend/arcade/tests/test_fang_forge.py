@@ -255,7 +255,7 @@ def test_nothing_is_built_where_the_smith_stands(kind, done):
 
 
 def test_the_two_texts_fit_the_phones_message_column():
-    assert all(len(fv.REFUSALS[c]) <= 40 for c in ("forge_front", "forge_yard", "no_forge"))
+    assert all(len(fv.REFUSALS[c]) <= 42 for c in ("forge_front", "forge_yard", "no_forge"))  # 42: 62 of 174 px at 844x390, 31 of 84 upright
     assert all(len(fv.REFUSALS[c].format(what="stone")) <= 45 for c in ("forge_short", "forge_lamps"))
 
 

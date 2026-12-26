@@ -88,7 +88,8 @@ describe('update data (for humans: a few words per bullet)', () => {
 
   it('ships the town plans with the joined, planned towns the bots build (Fang step 28)', () => {
     const u = UPDATES['Of Fire and Fang']
-    expect(u.new.find((e) => e.items.includes('Vote for your town plan'))?.items).toContain('Bots build joined, planned towns')
+    expect(u.new.find((e) => e.date === '2026-12-26')?.items).toContain('Vote for town plans; bots build too')
+    expect(u.new.some((e) => e.date === '2026-12-27')).toBe(false) // one list for the release (2026-12-26)
     expect(u.next.join()).not.toMatch(/Town plans/)
   })
 
