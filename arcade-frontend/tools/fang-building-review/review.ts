@@ -10,6 +10,10 @@ import { AnimationMixer, Euler, Vector3, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { FORGE_STAND, FangBuildingKit, SABOTAGE_KINDS, SABOTAGE_SECONDS, SHADOW_MODE, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from "../../src/art/fangBuildings";
 
+import { clone as cloneBody } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { FANG_ICON, ORDER_ICON, type FangIcon } from "../../src/games/fangIcons";
+import { TITLES, TITLE_ATLAS, TITLE_LOOK, drawTitleAtlas, pickTitles, titleBox, titleCell, titlePhone, type Titled } from "../../src/art/fangTitles";
+
 type Light = "noon" | "moon" | "nv";
 const W = 1280, H = 720;
 let CW = 400, CH = 340, north = 0; // the crop, and how far north of the piece the camera looks (tall ones fit)
@@ -129,6 +133,44 @@ Object.assign(window as any, {
     cam.zoom = zoom; cam.updateProjectionMatrix();
     return c.toDataURL("image/png");
   },
+  /** Skills brief 16: the skill glyphs beside the order tiles' own, at 18 px and 5 times as big, in colour and in grey. */
+  async icons(keys: FangIcon[]) {
+    const all = [...Object.values(ORDER_ICON), ...keys.map((k) => FANG_ICON[k])], c = document.createElement("canvas"); c.width = Math.max(all.length * 40, keys.length * 100); c.height = 230;
+    const g = c.getContext("2d")!; g.fillStyle = "#2a2825"; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = false; g.font = "12px sans-serif";
+    const small = document.createElement("canvas"); small.width = small.height = 18; const sg = small.getContext("2d")!;
+    const load = async (svg: string) => { const im = new Image(); im.src = "data:image/svg+xml," + encodeURIComponent(svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')); await im.decode(); return im; };
+    for (let i = 0; i < all.length; i++) { const im = await load(all[i]); g.filter = "none"; g.drawImage(im, 10 + i * 40, 10, 18, 18); g.filter = "grayscale(1)"; g.drawImage(im, 10 + i * 40, 46, 18, 18); }
+    g.filter = "none"; g.fillStyle = "#fff";
+    for (let i = 0; i < keys.length; i++) { sg.clearRect(0, 0, 18, 18); sg.drawImage(await load(FANG_ICON[keys[i]]), 0, 0, 18, 18); g.drawImage(small, i * 100 + 5, 90, 90, 90); g.fillText(keys[i], i * 100 + 5, 205); }
+    return c.toDataURL("image/png");
+  },
+  /** Skills brief 13, 14 and 15: `n` villagers with titles over them (n < 5: the shortest and the longest text), at the map
+   *  place `at`; `sel` is selected. The labels are the atlas's cells copied at the size and place the rule gives. */
+  async titles(n: number, light: Light, at: [number, number] = [vx, vy], torch = false, view: [number, number] = [1280, 720], dpr = 1, sel = -1) {
+    shown?.group.removeFromParent();
+    const gltf = await new GLTFLoader().loadAsync("/art/characters/fang-worker.glb"), src = gltf.scene, idle = gltf.animations.find((x) => x.name === "idle")!, bodies: Object3D[] = [], cam = (scene as any).camera, who = n < 5 ? [15, 1] : [];
+    scene.setLights(torch ? [[at[0] - 2, at[1] - 1, 12, 1]] : []);
+    for (let i = 0; i < n; i++) {
+      const b = cloneBody(src), r = n < 5 ? (i - (n - 1) / 2) * 2.4 : Math.sqrt(i) * 0.62, a = n < 5 ? 0 : i * 2.4, x = at[0] + Math.cos(a) * r, y = at[1] + Math.sin(a) * r;
+      b.position.set(x, ground(x, y), -y); b.rotation.y = i * 1.3; b.traverse((o) => { o.frustumCulled = false; if (/^prop_/.test(o.name)) o.scale.setScalar(0); }); scene.scene.add(b); bodies.push(b); const mx = new AnimationMixer(b); mx.clipAction(idle).play(); mx.setTime(i * 0.37);
+    }
+    const look = lookAt(light === "noon" ? 150 : NIGHT, "normal", 0);
+    now += 16; scene.follow(at[0], at[1], true); scene.resize(view[0], view[1], dpr); scene.renderer.shadowMap.needsUpdate = true; scene.draw(now, 0.016, [], look, { side: 0 });
+    const c = document.createElement("canvas"); c.width = view[0] * dpr; c.height = view[1] * dpr; const g = c.getContext("2d")!; g.imageSmoothingQuality = "high"; g.drawImage(scene.renderer.domElement, 0, 0, c.width, c.height);
+    const atlas = document.createElement("canvas"); atlas.width = TITLE_ATLAS.w; atlas.height = TITLE_ATLAS.h; const widths = drawTitleAtlas(atlas.getContext("2d")!), phone = titlePhone(view[0], view[1]);
+    const at2 = (p: Vector3) => { p.project(cam); return [(p.x + 1) / 2 * view[0], (1 - p.y) / 2 * view[1]]; };
+    const men: Titled[] = bodies.map((b, i) => { const [x, y] = at2(new Vector3(b.position.x, b.position.y + 1.74, b.position.z)), [, y2] = at2(new Vector3(b.position.x, b.position.y + 1.45, b.position.z)), t = who[i] ?? i % 18, h = (y2 - y) / 2;
+      return { id: i, selected: i === sel, d2: i, head: { x0: x - h, y0: y, x1: x + h, y1: y2 }, box: titleBox(x, y, widths[t], i === sel, phone) }; });
+    const got = pickTitles(men, new Set(), { w: view[0], h: view[1] }), k = titleBox(0, 0, TITLE_ATLAS.cellW, false, phone);
+    g.globalAlpha = light === "noon" ? TITLE_LOOK.day : TITLE_LOOK.night;
+    for (const id of got) { const cell = titleCell(who[id] ?? id % 18), b = men[id].box, m = (b.x0 + b.x1) / 2; g.drawImage(atlas, cell.x, cell.y, cell.w, cell.h, (m + k.x0) * dpr, b.y0 * dpr, (k.x1 - k.x0) * dpr, (b.y1 - b.y0) * dpr); }
+    g.globalAlpha = 1;
+    if (sel >= 0) { g.strokeStyle = "#c9a24a"; g.lineWidth = dpr; const h = men[sel].head; g.strokeRect(h.x0 * dpr, h.y0 * dpr, (h.x1 - h.x0) * dpr, (h.y1 - h.y0) * dpr); }
+    for (const b of bodies) b.removeFromParent();
+    scene.setLights([]); (window as any).__titles = { shown: got.length, widths, first: got[0] };
+    return c.toDataURL("image/png");
+  },
+  titlesInfo: () => (window as any).__titles,
   /** One crop with (a) and without (b) nothing changed but the look: mean luminance difference over the changed pixels. */
   contrast(kind: FangBuild, tier: FangTier, state: FangState, sab: boolean, light: Light, face: number) {
     const lum = (st: FangState, s: boolean) => {

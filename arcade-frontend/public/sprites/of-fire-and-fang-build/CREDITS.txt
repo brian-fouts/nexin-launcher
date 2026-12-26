@@ -1,7 +1,7 @@
 Of Fire and Fang Build popover and resource icons (shop.json + shop-*.png): renders of the game's own models from one
 rig, baked by arcade-frontend/tools/fang-icon-bake (Nexin). Buildings, berries, bucket, logs and stone block: made in
 code (src/art/fangBuildings.ts) with Poly Haven CC0 textures (pine_bark, weathered_planks, jolcham_oak_bark_01,
-stone_brick_wall_001, rusty_metal_02; see public/art-textures/fang/CREDITS.txt). Settler: the game's fang-worker,
+stone_brick_wall_001, rusty_metal_02; see public/art-textures/fang/CREDITS.txt). Forge tile (forge): the same rig and materials, the forge's model (bake.ts --add=forge, Nexin). Settler: the game's fang-worker,
 Adobe Mixamo "Peasant Man" (Mixamo terms: rendered output in games).
 Phase discs (phase-sun, phase-moon): forged iron discs made in code (bake.ts) with the rusty_metal_02 texture, gold and bone materials (Nexin).
 Arm row (arm-bow, arm-sword, arm-axe, arm-pike): the soldier's weapons made in code (bake.ts) with the planks and iron

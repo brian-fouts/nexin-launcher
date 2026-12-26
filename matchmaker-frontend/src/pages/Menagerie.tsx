@@ -11,6 +11,7 @@ import { parseFrameLink, pauseRow, type PausedFrame } from './menageriePause'
 import PauseToggle from './PauseToggle'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
+import { TITLES } from './fangTitles'
 import ArtFeedback from '../feedback/ArtFeedback'
 import ApproveButton from '../feedback/ApproveButton'
 
@@ -43,6 +44,8 @@ export default function Menagerie() {
   const [victimPick, setVictimPick] = useState<string | null>(() => new URLSearchParams(window.location.search).get('victim'))
   // Castle Squabble's units at L1/L4/L7/L10 side by side (menagerieLevels.ts); ?levels=1 opens with it on
   // the pause/play toggle (owner 2026-12-19): freeze a problem frame to screenshot it; the camera still orbits
+  const [title, setTitle] = useState<string>(() => { const t = new URLSearchParams(window.location.search).get('title'); return t && TITLES.includes(t) ? t : '' })
+  useEffect(() => { sceneRef.current?.setTitle(title || null) }, [title, loading])
   const [paused, setPaused] = useState(false)
   // "Report this frame" (owner 2026-12-19): the paused frame goes with the feedback, so it can be rebuilt exactly
   const reported = useRef<PausedFrame | null>(null)
@@ -219,6 +222,16 @@ export default function Menagerie() {
                 <button key={v.id} className={'mng-btn' + ((all.some((d) => d.id === victimPick) ? victimPick : all[0].id) === v.id ? ' on' : '')}
                   disabled={!!loading} onClick={() => { setVictimPick(v.id); void sceneRef.current?.setVictim(v.id) }}>{v.name}</button>
               ))}
+            </div>
+          )}
+          {creature.titles && (
+            <div className="mng-detail" data-testid="mng-titles">
+              <label>Title:{' '}
+                <select className="mng-btn" value={title} onChange={(e) => setTitle(e.target.value)}>
+                  <option value="">Off</option>
+                  {TITLES.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </label>
             </div>
           )}
           {gunChoices(creature).length > 0 && (

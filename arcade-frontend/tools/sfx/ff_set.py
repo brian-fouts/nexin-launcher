@@ -52,6 +52,8 @@ SOURCES = {
     706979: ("JesterWhoo", "Hitting a brick with a sledgehammer. OWI.wav"),
     109359: ("SoundCollectah", "wood breaking.aiff"),
     681416: ("ventousawins", "wooden log drop"),
+    585575: ("BennettFilmTeacher", "Metal Thud"),  # this and the next: checked 2026-12-26 (skills)
+    342888: ("oscaraudiogeek", "Metal Mallet hits cement ground, muffled ring"),
     640204: ("7of9Designs", "Heavy Metal Thud on Ground"),
     488660: ("Fission9", "Tumbling Rocks"),
     547209: ("MrFossy", "Voice_AdultMale_PainGrunts_09.wav"),
@@ -117,6 +119,10 @@ CLIPS = {
                                 lay(535629, 7.4, 0.3, 0.0, -3, onset=True, pitch=-6, lp=1800)], {"lp": 2400, "hp": 90, "atk": 0.07}),
     "ff_repair_stone": (0.4, False, [lay(669719, 5.7, 0.4, onset=True, hp=100, lp=1000),
                                      lay(706979, 4.9, 0.25, 0.0, 3, onset=True, hp=150, lp=2600)], {"lp": 2600, "hp": 90, "atk": 0.07}),
+    # villager skills (docs/art/of-fire-and-fang-skills.md 12): one low dead blow on iron on wood. "hit": it is played on the
+    # contact frame, so it starts at once (3 ms pad and fade-in; check_ff.py wants the hit inside 10 ms), and fades from 0.1 s
+    "ff_anvil": (0.36, False, [lay(585575, 0.0, 0.36, onset=True, lp=2400),
+                               lay(342888, 16.7, 0.12, 0.0, 0, onset=True, pitch=-4, lp=2400)], {"lp": 2600, "hp": 80, "hit": True, "rel": 0.24}),
     # timed to the sabotage moments (fangBuildings sabotagePose): the bar cracks at once, its halves land at 0.30 s and
     # hop to 0.48; the bowl tips off the stones, lands at 0.45 s and the coals tumble out to 0.8
     "ff_bar_break": (1.1, False, [lay(109359, 0.9, 0.5, 0.0, 0, onset=True, lp=2600),
@@ -210,10 +216,11 @@ def render(raw_dir, name):
         mix = np.concatenate([head, mix[k:body]])
     else:
         t = np.arange(len(mix)) / SR
-        fade_in = np.sin(0.5 * np.pi * np.minimum(t / opts.get("atk", ATK), 1)) ** 2
-        rel = min(0.3 * length, 0.25)
-        fade_out = np.sin(0.5 * np.pi * np.clip((length - END_PAD - PAD_START - t) / rel, 0, 1)) ** 2
-        mix = np.concatenate([np.zeros(int(PAD_START * SR)), (mix * fade_in * fade_out)[: len(mix) - int(PAD_START * SR)]])
+        pad, atk = (0.003, 0.003) if opts.get("hit") else (PAD_START, opts.get("atk", ATK))
+        fade_in = np.sin(0.5 * np.pi * np.minimum(t / atk, 1)) ** 2
+        rel = opts.get("rel", min(0.3 * length, 0.25))
+        fade_out = np.sin(0.5 * np.pi * np.clip((length - END_PAD - pad - t) / rel, 0, 1)) ** 2
+        mix = np.concatenate([np.zeros(int(pad * SR)), (mix * fade_in * fade_out)[: len(mix) - int(pad * SR)]])
     mix = mix * 10 ** ((opts.get("lufs", MASTER_LUFS) - momentary_lufs(np.concatenate([mix, mix]) if loop else mix)) / 20)
     lim = 10 ** (PEAK_DB / 20)
     if np.abs(mix).max() > 0.7 * lim:  # soft knee: tanh above 70% of the ceiling

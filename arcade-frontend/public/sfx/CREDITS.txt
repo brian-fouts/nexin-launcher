@@ -83,6 +83,8 @@ file: cut, 60 Hz high-pass, low-passed (1.8-3.6 kHz), mono 44.1 kHz, mastered to
   ff_repair_stone.mp3 (0.40 s): "heavy thumps on stone.wav" by vestibule-door, https://freesound.org/people/vestibule-door/sounds/669719/ (from 5.70 s); "Hitting a brick with a sledgehammer. OWI.wav" by JesterWhoo, https://freesound.org/people/JesterWhoo/sounds/706979/ (from 4.90 s, +3 dB)
   ff_bar_break.mp3 (1.10 s): "wood breaking.aiff" by SoundCollectah, https://freesound.org/people/SoundCollectah/sounds/109359/ (from 0.90 s); "wooden log drop" by ventousawins, https://freesound.org/people/ventousawins/sounds/681416/ (from 6.40 s, placed at 0.29 s, +8 dB); "wooden log drop" by ventousawins, https://freesound.org/people/ventousawins/sounds/681416/ (from 3.10 s, placed at 0.47 s, +9 dB)
   ff_brazier_fall.mp3 (1.20 s): "Tumbling Rocks" by Fission9, https://freesound.org/people/Fission9/sounds/488660/ (from 3.22 s, placed at 0.02 s, +9 dB); "Heavy Metal Thud on Ground" by 7of9Designs, https://freesound.org/people/7of9Designs/sounds/640204/ (from 0.10 s, placed at 0.44 s, -3 dB); "Tumbling Rocks" by Fission9, https://freesound.org/people/Fission9/sounds/488660/ (from 3.10 s, placed at 0.44 s, +15 dB)
+  Villager skills (docs/art/of-fire-and-fang-skills.md 12, 2026-12-26; not in a match yet):
+  ff_anvil.mp3 (0.36 s): "Metal Thud" by BennettFilmTeacher, https://freesound.org/people/BennettFilmTeacher/sounds/585575/ (from 0.00 s); "Metal Mallet hits cement ground, muffled ring" by oscaraudiogeek, https://freesound.org/people/oscaraudiogeek/sounds/342888/ (from 16.70 s, pitched -4 semitones)
 
 Sounds that replaced the bell, the clapper, the cork and the chimes, and the deeper anvil (docs/art/sounds-level-anvil.md,
 docs/art/sounds-game-start.md pass A, owner 2026-12-19: low and full). Cut, layered,
@@ -177,6 +179,7 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
   een_turn.mp3: Kenney "Casino Audio" chip-lay-1, CC0 (copy of Hold'em chat)
   ff_amb_day.mp3: "Forest Wind Birds Tree Mastered" by szegvari (Freesound), CC0
   ff_amb_night.mp3: "Forest At Night Ambience" by fribergmusic2024; "Forest Wind Birds Tree Mastered" by szegvari (Freesound), CC0
+  ff_anvil.mp3: "Metal Thud" by BennettFilmTeacher; "Metal Mallet hits cement ground, muffled ring" by oscaraudiogeek (Freesound), CC0
   ff_arrow_body.mp3: "body_hit.wav" by insanity54 (Freesound), CC0
   ff_arrow_ground.mp3: "Stick into soft dirt.wav" by worthahep88 (Freesound), CC0
   ff_arrow_wood.mp3: "ARROW_WOOD_IMPACT_SINGLE_ARCHERY_01" by JoeDinesSound (Freesound), CC0

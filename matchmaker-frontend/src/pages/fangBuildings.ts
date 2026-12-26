@@ -829,10 +829,10 @@ function forge(b: Builder, state: FangState) {
       if (z1 - z0 < 0.1) continue
       const m = (z0 + z1) / 2, l = z1 - z0
       b.box('stone', [x, (0.28 + h) / 2, m], [0.29, h - 0.28, l], st)
-      if (h > 1) { // uneven coping slabs, and stones that stand a little proud of both faces
+      if (h > 1) { // uneven coping slabs, and stones that stand a little proud of the outer face (on the inner one they read as bars)
         const n = Math.max(1, Math.round(l / 0.55)), w = l / n
         for (let i = 0; i < n; i++) { const t = 0.9 + 0.28 * noise2(i * 3.1 + x, 5, 24); b.box('stone', [x + (t - 1.04) * 0.12, h - 0.055 + (t - 1.04) * 0.12, z0 + (i + 0.5) * w], [0.35 + (t - 1) * 0.1, 0.13, w - 0.012], { ...st, tint: [t, t, t], rot: [0, (t - 1.04) * 0.25, 0] }) }
-        for (let i = 0; i < Math.round(l * 3); i++) { const q = noise2(i * 5.3, x, 25), z = z0 + 0.2 + (l - 0.4) * ((i * 0.618 + 0.3) % 1), c = 0.82 + q * 0.4; b.box('stone', [x + (i % 2 ? 0.135 : -0.135), 0.45 + ((i * 0.37) % 1) * (h - 0.75), z], [0.07, 0.17 + q * 0.08, 0.24 + q * 0.18], { ...st, rot: [(q - 0.5) * 0.16, 0, 0], tint: [c, c, c * 1.01] }) }
+        for (let i = 0; i < Math.round(l * 3); i++) { const q = noise2(i * 5.3, x, 25), z = z0 + 0.2 + (l - 0.4) * ((i * 0.618 + 0.3) % 1), c = 0.82 + q * 0.4; b.box('stone', [x + Math.sign(x) * 0.135, 0.45 + ((i * 0.37) % 1) * (h - 0.75), z], [0.07, 0.17 + q * 0.08, 0.24 + q * 0.18], { ...st, rot: [(q - 0.5) * 0.16, 0, 0], tint: [c, c, c * 1.01] }) }
       }
     }
     if (!gap) return

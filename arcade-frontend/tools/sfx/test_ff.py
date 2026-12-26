@@ -12,7 +12,7 @@ SR = fs.SR
 BRIEF = ("ff_bell ff_bow_loose ff_arrow_wood ff_arrow_body ff_arrow_ground ff_swing ff_hit_body ff_claw ff_hiss ff_feed "
          "ff_hurt ff_fall ff_burn ff_fire_catch ff_fire_loop ff_chop ff_stone ff_water ff_build ff_batter ff_wall_break "
          "ff_bear ff_boar ff_wolf ff_deer ff_amb_day ff_amb_night ff_dawn ff_dusk ff_torch "
-         "ff_repair ff_repair_stone ff_bar_break ff_brazier_fall").split()
+         "ff_repair ff_repair_stone ff_bar_break ff_brazier_fall ff_anvil").split()
 
 
 def test_every_brief_clip_has_a_recipe_and_nothing_else():
@@ -90,3 +90,31 @@ def test_repair_clips_keep_the_brief_lengths_and_land_with_the_picture():
     ats = {n: [layer[3] for layer in fs.CLIPS[n][2]] for n in ("ff_bar_break", "ff_brazier_fall")}
     assert ats["ff_bar_break"][0] == 0 and abs(ats["ff_bar_break"][1] - 0.3) < 0.03 and abs(ats["ff_bar_break"][2] - 0.48) < 0.03
     assert abs(ats["ff_brazier_fall"][1] - 0.45) < 0.03  # the bowl lands
+
+
+def test_the_anvil_is_one_short_low_dead_blow():
+    """Skills brief 12, measured on the shipped file: 0.25-0.45 s, the hit in the first 10 ms, down 20 dB within 0.15 s,
+    strongest frequency under 400 Hz, at most 5% above 2 kHz, and what is left after 0.15 s is far under the blow."""
+    x = fs.decode(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../public/sfx/ff_anvil.mp3"))
+    m = cf.measure(x, "ff_anvil")
+    assert cf.problems(m, "ff_anvil") == []
+    assert 0.25 <= m["len"] <= 0.45 and m["hit_ms"] <= 10 and m["freq"] < 400
+    n = int(0.01 * SR)
+    env = np.sqrt(np.convolve(x ** 2, np.ones(n) / n, mode="same"))
+    k = int(env.argmax())
+    assert env[k + int(0.15 * SR):].max() <= env[k] / 10
+    p = np.abs(np.fft.rfft(x)) ** 2
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    assert p[f > 2000].sum() <= 0.05 * p.sum()
+
+    def tone(a, b):  # the strongest single frequency in a window
+        y = x[int(a * SR):int(b * SR)]
+        return np.abs(np.fft.rfft(y * np.hanning(len(y)), 1 << 15)).max() / len(y)
+    assert tone(0.15, 0.25) <= 0.3 * tone(0, 0.1)  # no tone outlives the thud
+
+
+def test_a_blow_on_a_contact_frame_may_not_start_late():
+    m = {"len": 0.36, "lufs": -20.0, "peak": -4.0, "attack": 8.0, "hit_ms": 6.0, "first": 0.001, "tail": -90.0, "hf": 0.0,
+         "flat": 0.0, "cents": 0.0, "seam": True}
+    assert cf.problems(dict(m), "ff_anvil") == []
+    assert cf.problems(dict(m, hit_ms=30.0), "ff_anvil") == ["attack"]
