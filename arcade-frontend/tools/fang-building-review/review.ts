@@ -16,7 +16,7 @@ document.body.append(scene.renderer.domElement);
 const kit = new FangBuildingKit((scene as any).tex);
 const vx = MAP.village.x as number, vy = MAP.village.y as number;
 const NIGHT = DAY_S + Number(new URLSearchParams(location.search).get("night") ?? 240); // seconds into the night
-let now = 1000;
+let now = 1000, UNITS: any[] = []; // the bodies in the picture
 const frame = (light: Light) => {
   const side = light === "nv" ? 1 : 0, look = lookAt(light === "noon" ? 150 : NIGHT, "normal", side);
   now += 16;
@@ -24,7 +24,7 @@ const frame = (light: Light) => {
   scene.resize(W, H, 1);
   scene.renderer.shadowMap.needsUpdate = true;
   kit.mats.flame.uniforms.fOn.value = light === "noon" ? 0 : 1;
-  scene.draw(now, 0.016, [], look, side === 1 ? { side, hidden: true } : { side });
+  scene.draw(now, 0.016, UNITS, look, side === 1 ? { side, hidden: true } : { side });
 };
 let shown: FangBuildingObject | null = null;
 function put(kind: FangBuild, tier: FangTier, state: FangState, sab: boolean, face: number) {
@@ -69,6 +69,25 @@ Object.assign(window as any, {
       grab(kind, light, g, (i % 5) * CW, Math.floor(i / 5) * CH);
       label(g, `${t.toFixed(2)} s`, (i % 5) * CW, Math.floor(i / 5) * CH);
     }
+    return c.toDataURL("image/png");
+  },
+  /** Skills brief 14: a gate with its bar broken beside the same gate only damaged and held open, a villager in the
+   *  opening, through the game's own village (rows: tier x HP look, columns: facing x broken / damaged). */
+  async gates(light: Light, brazier = true) {
+    [CW, CH, north] = [320, 300, 0]; shown?.group.removeFromParent(); shown = null;
+    const { c, g } = board(8, 4), rows: [string, number, number][] = [["wood", 0, 100], ["wood", 0, 30], ["stone", 1, 100], ["stone", 1, 30]];
+    for (let r = 0; r < 4; r++) for (let f = 0; f < 4; f++) for (const sab of [1, 0]) {
+      const [tier, stone, hp] = rows[r], [w, d] = f % 2 ? [1, 2] : [2, 1], bx = vx + (f % 2 ? 1 : 4), by = vy + (f % 2 ? 4 : 1);
+      scene.setLights(brazier ? [[bx, by, 18, 1]] : []);
+      scene.setBuildings([[1, 1, vx - w, vy - d, vx + w, vy + d, stone, 3, sab ? hp : Math.min(hp, 60), f, 0, 1, sab], ...(brazier ? [[2, 4, bx - 1, by - 1, bx + 1, by + 1, 0, 3, 100, 0, 0, 0, 0]] : [])]);
+      UNITS = [{ uid: 41, kind: 2, x: vx + (f % 2 ? 0.3 : 0), y: vy, a: [270, 0, 90, 180][f], state: 0, hp: 100 } as any];
+      for (let i = 0; i < 90; i++) frame(light);
+      const x = (f * 2 + 1 - sab) * CW, y = r * CH;
+      grab("gate", light, g, x, y);
+      label(g, `${tier} ${hp === 100 ? (sab ? "whole" : "battered") : "wrecked"} ${sab ? "BROKEN" : "damaged only"} f${f}`, x, y);
+      if (f === 3 && !sab) await new Promise((ok) => setTimeout(ok, 0));
+    }
+    UNITS = []; scene.setLights([]); scene.setBuildings([]);
     return c.toDataURL("image/png");
   },
   /** One crop with (a) and without (b) nothing changed but the look: mean luminance difference over the changed pixels. */

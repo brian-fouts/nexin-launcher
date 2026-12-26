@@ -102,7 +102,7 @@ const DAMAGE = 'Damage now shows in two steps.'
 const R = [DAMAGE, 'sized right next to a person', 'wood and stone versions', 'build stages, damage and rubble', 'looks right by day and night']
 export const FANG_BUILDINGS: Building[] = ([
   ['wall', 'Wall', 'Pointed logs on a bark-stripped rail, or dry-laid stone with a squared coping; 4 m long, 2.8 m high.', R],
-  ['gate', 'Gate', 'Two plank leaves on iron strap hinges, barred inside; they swing inward in a second. Press Open/Close.', ['The bar is broken: the gate hangs open.', ...R, 'the gate swings open and shut']],
+  ['gate', 'Gate', 'Two plank leaves on iron strap hinges, barred inside; they swing inward in a second. Press Open/Close.', ['A broken bar now looks clearly broken.', ...R, 'the gate swings open and shut']],
   ['watchtower', 'Watchtower', 'Four posts with cross braces, a ladder, a plank platform at 5.8 m and a shingled roof; the stone tier stands on a 3 m plinth.', R],
   ['storehouse', 'Storehouse', 'A log store with a shingled roof and a lean-to over the log pile, barrels and sacks. Wood only.', R],
   ['torch', 'Torch', 'A 2 m pitch-headed post; it burns at dusk and night (one of the four pooled lights).', R],

@@ -323,6 +323,8 @@ function stonePile(b: Builder, x: number, z: number) {
 const GATE_DIMS: Record<FangTier, { pw: number; inner: number; barLen: number }> = { wood: { pw: 0.4, inner: 1.6, barLen: 2.7 }, stone: { pw: 0.8, inner: 1.2, barLen: 2.0 } }
 const BAR_AT = { x: -0.22, y: 1.42, z: 0.24 }, BAR_SPLINTER = 0.32
 
+/** Whether a point of a leaf (x from its hinge, y up) lies where the bar tore its boards out. */
+const inGap = (x: number, y: number, lw: number) => { const n = Math.round(lw / 0.27), g = LEAF_GAP[n - 1 - Math.floor(x / lw * n)]; return !!g && y > g[0] - 0.05 && y < g[1] + 0.05 }
 /** Gate: two posts (wood: squared 0.4 m timbers and a lintel log; stone: 0.8 m piers with capstones), two plank
  *  leaves with Z-braces and iron strap hinges swinging inward, and a swing bar pivoting on the left leaf. */
 function gate(b: Builder, tier: FangTier, state: FangState, sabotaged = false): Moving[] {
@@ -368,7 +370,15 @@ function gate(b: Builder, tier: FangTier, state: FangState, sabotaged = false): 
       const low = hurt && damaged && (k === 1 || k === 2) ? 0.75 - 0.2 * (k - 1) : 0
       const cap = damaged && !stone && k >= boards - 2 && !hurt ? 0.08 : 0 // under the sagging lintel
       const h = lh - high - low - cap
-      L.box('plank', [bx, y0 + low + h / 2, 0], [bw, h, lt], { grain: 'y', texM: 1.3, tint: [0.92 + 0.08 * ((k * 5) % 3) / 2, 0.92, 0.9] })
+      const tint: RGB = [0.92 + 0.08 * ((k * 5) % 3) / 2, 0.92, 0.9], gap = sabotaged && !hurt ? LEAF_GAP[boards - 1 - k] : undefined
+      if (gap) { // where the bar tore out: the board's foot and head, their torn ends toward each other
+        for (const [a, e, up] of [[y0, gap[0], 1], [gap[1], y0 + h, -1]]) {
+          L.box('plank', [bx, (a + e) / 2, 0], [bw, e - a, lt], { grain: 'y', texM: 1.3, tint })
+          L.torn(bx, up > 0 ? e : a, 0, bw, lt, 0.2, up)
+        }
+        continue
+      }
+      L.box('plank', [bx, y0 + low + h / 2, 0], [bw, h, lt], { grain: 'y', texM: 1.3, tint })
       if (high) L.torn(bx, y0 + low + h, 0, bw, lt, 0.26)
       if (low) L.torn(bx, y0 + low, 0, bw, lt, 0.22, -1)
     }
@@ -383,9 +393,9 @@ function gate(b: Builder, tier: FangTier, state: FangState, sabotaged = false): 
     // iron strap hinges on the outside face (-z), studs on the stone tier
     const strap = stone ? 0.14 : 0.09
     for (const y of [0.55, 2.2]) if (!(hurt && damaged && y < 1)) L.box('iron', [-side * lw * 0.36, y, -lt / 2 - 0.012], [lw * 0.72, strap, 0.022], { texM: 0.6 })
-    if (stone) for (const y of [1.0, 1.4, 1.8]) for (let k = 0; k < 3; k++) L.stud(-side * (0.3 + k * (lw - 0.5) / 2), y, -lt / 2 - 0.03)
+    if (stone) for (const y of [1.0, 1.4, 1.8]) for (let k = 0; k < 3; k++) if (!(sabotaged && !hurt && inGap(0.3 + k * (lw - 0.5) / 2, y, lw))) L.stud(-side * (0.3 + k * (lw - 0.5) / 2), y, -lt / 2 - 0.03)
     // drop-bar brackets on the inside
-    L.box('iron', [-side * (lw - 0.25), 1.4, lt / 2 + 0.1], [0.08, 0.2, 0.12], { texM: 0.3 })
+    if (!(sabotaged && !hurt)) L.box('iron', [-side * (lw - 0.25), 1.4, lt / 2 + 0.1], [0.08, 0.2, 0.12], { texM: 0.3 })
     return L.geo()
   }
   const { barLen } = GATE_DIMS[tier]
@@ -809,8 +819,12 @@ export function gatePose(open: number): { leaf: number; bar: number } {
 export const SABOTAGE_SECONDS: Partial<Record<FangBuild, number>> = { gate: 0.7, brazier: 0.8 }
 export const SABOTAGE_DARK_S = 0.3
 /** A broken gate's leaves: the left one short of open, the right one past it, torn off its top hinge (tilted about its
- *  foot so its free corner stands on the ground) and pulled clear of its post. Degrees, metres. */
-export const BROKEN_GATE = { left: 75, right: 105, over: 8, tilt: 4.2, lift: 0.037, inX: 0.1, inZ: 0.15 }
+ *  foot, lifted so its free corner stands on the ground) and pulled clear of its post by inX, inZ. Degrees, metres. */
+export const BROKEN_GATE = { left: 75, right: 105, over: 5, tilt: 9, lift: { wood: 0.171, stone: 0.109 }, inX: 0.1, inZ: { wood: 0.15, stone: 0.235 } }
+/** Bar broken: the gap torn in the left leaf at bar height, its free-edge board and the next one (from, to; metres up). */
+export const LEAF_GAP: [number, number][] = [[0.95, 1.9], [1.2, 1.7]]
+/** A leaf flung open turns about its hinges' pins on the braces' inside face, so no edge of it goes into its post. */
+const PIN_Z = 0.11
 /** Where the bar's halves come to rest (wood; the stone gate's are nearer by its leaf width): middle x, z and yaw. In
  *  the passage between the hanging leaves, where neither leaf sweeps over them; one reaches past the leaves' ends. */
 const HALVES: Record<'barL' | 'barR', { x: number; z: number; yaw: number }> = { barL: { x: -0.27, z: 1.34, yaw: 1.234 }, barR: { x: 0.74, z: 1.755, yaw: 2.498 } }
@@ -820,9 +834,10 @@ const AX = v3(1, 0, 0), AY = v3(0, 1, 0), AZ = v3(0, 0, 1)
 const D2R = Math.PI / 180
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
 /** One gate leaf's matrix: `yaw` radians open, `torn` 0..1 how far it hangs off its top hinge (the right leaf). */
-function leafMatrix(side: -1 | 1, inner: number, yaw: number, torn: number, out: THREE.Matrix4): THREE.Matrix4 {
-  const g = BROKEN_GATE
-  P3.set(side * (inner - g.inX * torn), g.lift * torn, g.inZ * torn)
+function leafMatrix(side: -1 | 1, tier: FangTier, yaw: number, torn: number, out: THREE.Matrix4): THREE.Matrix4 {
+  const g = BROKEN_GATE, end = g.right * D2R
+  const x = PIN_Z * (Math.sin(yaw) ** 2 - Math.sin(end) ** 2 * torn) + g.inX * torn, z = PIN_Z * (Math.cos(end) * torn - Math.cos(yaw) + 1 - torn) + g.inZ[tier] * torn
+  P3.set(side * (GATE_DIMS[tier].inner - x), g.lift[tier] * torn, z)
   Q3.setFromAxisAngle(AY, side * yaw).multiply(Q4.setFromAxisAngle(AZ, side * g.tilt * D2R * torn))
   return out.compose(P3, Q3, S3.set(1, 1, 1))
 }
@@ -848,8 +863,8 @@ const COALS_FAR = 0.77, BOWL_FAR = 0.6, BOWL_LEAN = 74 * D2R, BOWL_ROLL = 50 * D
  *  wrecked brazier, whose bowl falls clear of its two big stones. */
 export function sabotagePose(name: MovingName, tier: FangTier, facing: number, t: number, out: THREE.Matrix4, wreck = false): THREE.Matrix4 {
   const { inner, barLen } = GATE_DIMS[tier], k = inner / GATE_DIMS.wood.inner
-  if (name === 'leafL') return leafMatrix(-1, inner, flungOpen(t, BROKEN_GATE.left), 0, out)
-  if (name === 'leafR') return leafMatrix(1, inner, flungOpen(t, BROKEN_GATE.right), ease((t - 0.05) / 0.35), out)
+  if (name === 'leafL') return leafMatrix(-1, tier, flungOpen(t, BROKEN_GATE.left), 0, out)
+  if (name === 'leafR') return leafMatrix(1, tier, flungOpen(t, BROKEN_GATE.right), ease((t - 0.05) / 0.35), out)
   if (name === 'barL' || name === 'barR') {
     // each half's own frame: its middle at the origin, the splintered end toward +x (barR is turned round)
     const h = HALVES[name], s = name === 'barL' ? -1 : 1, x0 = BAR_AT.x + s * barLen / 4, y0 = s > 0 ? Math.PI : 0
@@ -1005,10 +1020,10 @@ export class FangBuildingObject {
    *  uneven leaves, which come level as they swing, and ends shut with the bar down. */
   setMending(open: number) {
     if (this.sabotaged) return
-    const g = gatePose(open), w = ease((open - 0.4) / 0.6), n = GATE_DIMS[this.tier].inner
+    const g = gatePose(open), w = ease((open - 0.4) / 0.6)
     for (const [name, side, end] of [['leafL', -1, BROKEN_GATE.left], ['leafR', 1, BROKEN_GATE.right]] as const) {
       const p = this.pivots.get(name)
-      if (p) leafMatrix(side, n, g.leaf * mix(1, end / 90, w), side > 0 ? w : 0, this.m4).decompose(p.position, p.quaternion, p.scale)
+      if (p) leafMatrix(side, this.tier, g.leaf * mix(1, end / 90, w), side > 0 ? w : 0, this.m4).decompose(p.position, p.quaternion, p.scale)
     }
     this.turn('bar', g.bar)
   }
