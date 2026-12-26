@@ -6470,6 +6470,12 @@ Each ships alone; where a design needs a later one, it ships without that part a
         run clip. At a torn-down brazier nobody stands within 62 degrees of the bowl; a standing one is struck on a circle that follows
         its tilt (0.33 / 0.06 m battered, 0.27 / 0.14 m wrecked: raised / low side), so the mallet meets it from every side.
       - *Limits (cto):* 320k triangles a frame and 125k in the shadow pass for a full match; the views above are inside both.
+      - **Fix round 2 (2026-12-26): X claws buildings.** The client's X never named a building and the server took one only by id, so a
+        person's vampire could not damage anything (bots could, and every test passed an id). Now X without a target takes the nearest
+        foe in reach, and with none the nearest solid building its side knows within 2 m (`claw_nearest`), at the usual x0.25. A foe that
+        walks up changes nothing until the next press, which takes it. Walking out of reach ends it until a new press; a press never
+        breaks off a feed, ritual or sabotage, and mashing X never restarts the wind-up (also for a steered bear or boar, which could
+        batter walls already). The Strike tile lights beside such a building. Tests: `test_fang_claw.py`, `fangStrike.test.ts`.
       - **Nobody plays for a person (2026-12-26, the owner's rule for every game).** Repairs and sabotage already kept it; now tests
         hold it (`test_no_takeover.py`). A person who is idle or disconnected keeps the seat, so with one in the village no bot orders a
         repair, by day or night: what is damaged stays so until a person says "Repair". An order they gave stands while they are away

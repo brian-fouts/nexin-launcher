@@ -233,7 +233,7 @@ class CreatureRules:
             tg, bid = msg.get("tg"), msg.get("b")
             if tg is None and bid is None and not self.engage(c):
                 b = self._wall_in_reach(c)
-                if b is not None:
+                if b is not None and c.target != ("b", b.bid):  # pressed again: the wind-up goes on
                     self.engage(c, bid=b.bid)
             else:
                 self.engage(c, tg, bid)
