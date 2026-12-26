@@ -11,7 +11,7 @@ SFX_USERS="arcade-frontend tower-defense-frontend holdem-frontend"             #
 DEPLOY_CLASS="${DEPLOY_CLASS:-brian-fouts/nexin-deploy}"
 # Build jobs run on the Pis too (owner 2026-12-19: free CircleCI tier, no cloud build minutes), same runner
 RUNNER_CLASS="${RUNNER_CLASS:-$DEPLOY_CLASS}"
-BUILD_IMAGE="${BUILD_IMAGE:-docker:27-cli}"
+BUILD_IMAGE="${BUILD_IMAGE:-docker:29.10.2-cli}"
 BUILD_TOOLS="bash git openssh-client python3 aws-cli jq nodejs coreutils findutils grep sed diffutils file perl-utils curl"
 DEPLOY_IMAGE="${DEPLOY_IMAGE:-alpine/k8s:1.31.4}"
 # Two serial groups (one key per workflow; CircleCI skips an older pipeline's waiting job once a newer one joins, so

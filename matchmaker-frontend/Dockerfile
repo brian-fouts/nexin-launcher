@@ -4,10 +4,10 @@
 
 # Private art (docs/art/README.md): scripts/build-push.sh replaces this stage with the image art.lock pins.
 # Without it (plain docker build, local dev) there is simply no /art.
-FROM node:22-alpine AS art
+FROM node:26-alpine AS art
 RUN mkdir /art
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json* ./

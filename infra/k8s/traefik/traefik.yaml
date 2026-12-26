@@ -8,7 +8,7 @@ metadata:
   name: traefik-crd
   namespace: kube-system
 spec:
-  chart: https://%{KUBERNETES_API}%/static/charts/traefik-crd-41.6.101+up41.6.1.tgz
+  chart: https://%{KUBERNETES_API}%/static/charts/traefik-crd-41.6.101+up42.4.1.tgz
 ---
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
@@ -16,7 +16,7 @@ metadata:
   name: traefik
   namespace: kube-system
 spec:
-  chart: https://%{KUBERNETES_API}%/static/charts/traefik-41.6.101+up41.6.1.tgz
+  chart: https://%{KUBERNETES_API}%/static/charts/traefik-42.4.101+up42.4.1.tgz
   targetNamespace: traefik
   createNamespace: true
   valuesContent: |-
@@ -25,7 +25,7 @@ spec:
     image:
       registry: docker.io
       repository: library/traefik
-      tag: v3.7.23
+      tag: v3.8.3
     deployment:
       kind: DaemonSet
     nodeSelector:
