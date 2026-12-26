@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { TITLE_ATLAS, TITLE_LOOK, drawTitleAtlas, pickTitles, titleBox, titlePhone, titleScale, TITLES, type Titled } from "../art/fangTitles";
 import { KIND, heightFor, isBody, modelName, toScene, type UnitRow } from "./fangLogic";
+import { MARK_TOP } from "./fangSelectMarks";
 import { titleIndex } from "./fangSkills";
 
 export const LABEL_MAX = 60, LABEL_PICK_MS = 200;
@@ -78,11 +79,11 @@ export class TitleLabels {
   /** May this unit wear a title: a living townsperson. */
   private wears(u: UnitRow) { return (u.kind === KIND.villager || u.kind === KIND.soldier) && !isBody(u.state); }
 
-  /** The top of u's drawn head, scene, into `v`. */
-  private top(u: UnitRow, L: LabelView) {
+  /** The top of u's drawn head, scene, into `v`; `marked`: of the selection's marker over it (it grows with the view, so must this). */
+  private top(u: UnitRow, L: LabelView, marked: boolean) {
     const o = L.drawn(u.uid), x = u.x + (o?.ox ?? 0), y = u.y + (o?.oy ?? 0);
     toScene(x, y, this.xz);
-    return this.v.set(this.xz[0], L.ground(x, y) + heightFor(u.kind, modelName(u.kind, u.uid, u.code)), this.xz[1]);
+    return this.v.set(this.xz[0], L.ground(x, y) + (marked ? MARK_TOP : heightFor(u.kind, modelName(u.kind, u.uid, u.code))), this.xz[1]);
   }
 
   /** Once a frame. `titles`: uid -> title code, null for anybody who may not see them. */
@@ -102,7 +103,7 @@ export class TitleLabels {
         const s = this.slots[k];
         if (s.uid !== u.uid || (!s.on && s.alpha <= 0)) continue;
         s.seen = true; s.sel = sel.has(u.uid);
-        this.top(u, L).toArray(this.head, k * 3);
+        this.top(u, L, s.sel).toArray(this.head, k * 3);
         break;
       }
     }
@@ -115,7 +116,7 @@ export class TitleLabels {
       if (s.alpha > 0) n = k + 1;
       const j = k * 4;
       this.look[j] = titleIndex(s.code); this.look[j + 1] = this.widths[titleIndex(s.code)] ?? 0;
-      this.look[j + 2] = s.alpha * full; this.look[j + 3] = s.sel ? TITLE_LOOK.aboveSelected : TITLE_LOOK.above;
+      this.look[j + 2] = s.alpha * full; this.look[j + 3] = s.sel ? TITLE_LOOK.aboveMark : TITLE_LOOK.above;
     }
     this.live = n;
     this.mesh.count = n; this.mesh.visible = n > 0;
@@ -133,11 +134,11 @@ export class TitleLabels {
     for (const u of units) {
       const code = titles.get(u.uid);
       if (!code || !this.wears(u)) continue;
-      const at = this.top(u, L), m = px / Math.max(1, at.distanceTo(L.camera.position));
+      const at = this.top(u, L, false), m = px / Math.max(1, at.distanceTo(L.camera.position));
       at.project(L.camera);
       const x = ((at.x + 1) / 2) * L.w, y = ((1 - at.y) / 2) * L.h, r = HEAD_R * m;
-      const picked = sel.has(u.uid);
-      all.push({ id: u.uid, box: titleBox(x, y, this.widths[titleIndex(code)] ?? 0, picked, phone), head: { x0: x - r, y0: y, x1: x + r, y1: y + HEAD_H * m },
+      const picked = sel.has(u.uid), over = picked ? this.top(u, L, true).project(L.camera) : null;
+      all.push({ id: u.uid, box: titleBox(x, over ? ((1 - over.y) / 2) * L.h : y, this.widths[titleIndex(code)] ?? 0, picked, phone), head: { x0: x - r, y0: y, x1: x + r, y1: y + HEAD_H * m },
         selected: picked, d2: hero ? (u.x - hero.x) ** 2 + (u.y - hero.y) ** 2 : 0 });
     }
     const pick = new Set(pickTitles(all, now, { w: L.w, h: L.h }));
