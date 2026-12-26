@@ -6858,6 +6858,12 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 - No new word, field or sound. The slot always tells the truth, also where a building the vampire hasn't seen throws the shadow. It changes in the same view as the drawn edge is crossed (the middle of the body).
 - The vampire sees every shadow as a cool gap in the warm pool and everything inside it (Rules). Humans see it as dark as moonlit ground, never black, **and it is really empty to them: no hint of who is in it**.
 
+- **The torch warning before the light** ("Torchlight ahead: 2 towers you saw cover it. In the light, archers see you.", `fang_teach`; step 37b) **follows the shadow: it comes only when the step in would really be lit.**
+  - Ask the real light at one spot: on the straight line from the vampire to the lamp, 0.5 m inside the pool's edge. 0.4 or more: warn. Less: silent. Text, the 5 m, the seen towers and once per pool per 30 s x f stay as built.
+  - **Silence doesn't use up the 30 s.** Walk on along the edge until the spot is lit, and the warning comes at the next check (0.25 s).
+  - **Inside the pool there is no warning, in its shadow neither.** Every spot of a town shadow is a few steps from light, so it would speak all the time and say the opposite of "Hidden". Coming out on the other side, the player has the drawn edge and the status word, which turns to "In the light: not seen yet" at that step. Vampires may go into the light; they get noticed there.
+  - Silence teaches nothing wrong: the way is dark, the word stays "Hidden", and in a town shadow the tip of item 7 says why. That the pools are where you are seen, the night-1 tip has said already.
+
 **5. The three plans** (inside the line, people-only town / town with a bot's brazier by the storehouse)
 
 | | 1v1 (576 m2) | 3v3 (888) | 6v6 (1424) |
@@ -6913,6 +6919,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 5. A vampire in shadow is in no human's `seen` at 2 m, feeding, dragging or still; at 1.4 m only in the touched one's view; one step into light: seen in the next sight pass. Arrows aimed at it miss, as today in the dark.
 6. The slot's four words from the four rules of item 4. A building appears or falls: right within 3 ticks. A light goes out: right on the next tick. No rebuild for HP, stone, gates or units.
 7. Forge within 12 m: 12 s a weapon; at 12.1 m: 15 s. Prices equal.
+8. The torch warning, pool covered by a seen tower, vampire 4 m outside the edge: straight ahead lit: one warning; straight ahead in a storehouse's shadow: none; then sideways to where the way is lit: one within 0.25 s, no 30 s wait. In the shadow inside the pool, and stepping out of it into the light: none, and the status word changes on the next sight pass.
 
 *Step 38, bots*
 1. No lurk before its night at any difficulty; before it, entries and drags are the same as with shadows counted as lit.
