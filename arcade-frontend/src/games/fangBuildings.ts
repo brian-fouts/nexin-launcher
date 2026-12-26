@@ -220,10 +220,10 @@ export const FALL_LATE_S = 1.5;
 const E0 = new THREE.Euler(), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), M0 = new THREE.Matrix4(), S0 = new THREE.Vector3(), B0 = new THREE.Box3(), J0 = new THREE.Matrix4();
 const smooth = (k: number) => { const t = Math.max(0, Math.min(1, k)); return t * t * (3 - 2 * t); };
 
-interface Placed { tier: FangTier; f: number; sab: boolean; moves: Part[]; sig: string; model: FangModel; m: THREE.Matrix4; done: boolean; kind: FangBuild; cx: number; cy: number; casts: boolean; proxy: boolean; cut: THREE.Vector4; state: FangState }
+interface Placed { tier: FangTier; f: number; sab: boolean; moves: Part[]; sig: string; model: FangModel; m: THREE.Matrix4; done: boolean; kind: FangBuild; cx: number; cy: number; casts: boolean; proxy: boolean; /** the fade in every instance, and how much of it is kept (1 whole) */ cut: THREE.Vector4; keep: number; state: FangState }
 
 /** A join as drawn: its row, its place, the batch it is in (never a casting one) and its box in the scene. */
-interface Joined extends Join { sig: string; m: THREE.Matrix4; into: { batch: string; geo: THREE.BufferGeometry }[] }
+interface Joined extends Join { sig: string; m: THREE.Matrix4; into: { batch: string; geo: THREE.BufferGeometry }[]; /** a step's own fade: as gone as the more faded of its two walls */ cut: THREE.Vector4 }
 
 type Ground = (x: number, y: number) => number;
 
@@ -236,6 +236,8 @@ export class VillageView {
   private placed = new Map<number, Placed>();
   /** Owning bid -> its joins by slot (TP-R4): the short pieces to the walls beside it. */
   private joins = new Map<number, Map<string, Joined>>();
+  /** Bid -> the steps at its ends, its own and its neighbours': either wall fading takes them along. */
+  private steps = new Map<number, Joined[]>();
   private gates = new Map<number, number>(); // bid -> opening 0..1
   private bells = new Map<number, number>(); // bid -> rung at (s)
   private ringing = new Set<number>();
@@ -312,13 +314,20 @@ export class VillageView {
     return this.boxes;
   }
 
-  /** Building `bid` keeps `keep` (1 whole .. 0 gone) of what is above scene height `y`: every part of it (VS-R29). */
+  /** Building `bid` keeps `keep` (1 whole .. 0 gone) of what is above scene height `y`: every part of it (VS-R29), and the
+   *  step pieces at its ends, whichever wall owns them: they come back only when both walls are whole. */
   setCut = (bid: number, keep: number, y: number) => {
     const p = this.placed.get(bid);
     if (!p) return;
-    p.cut.w = keep >= 1 ? 1 : batchCut(keep, y);
+    p.keep = Math.min(1, keep); p.cut.w = keep >= 1 ? 1 : batchCut(keep, y);
     for (const [bk, key] of this.slots(bid, p)) this.batches.get(bk)?.tint(key, p.cut);
+    for (const j of this.steps.get(bid) ?? []) this.cutStep(j);
   };
+  private cutStep(j: Joined) {
+    const keep = Math.min(this.placed.get(j.id)?.keep ?? 1, this.placed.get(j.to)?.keep ?? 1);
+    j.cut.w = keep >= 1 ? 1 : batchCut(keep, j.m.elements[13] + BUILD_KEEP_M);
+    for (const i of j.into) this.batches.get(i.batch)?.tint(`${j.id}|${j.slot}`, j.cut);
+  }
   /** Every instance's cut of a building (tests). */
   cutsOf(bid: number): number[] {
     const p = this.placed.get(bid);
@@ -336,19 +345,25 @@ export class VillageView {
       let of = this.joins.get(j.id);
       if (!of) this.joins.set(j.id, (of = new Map()));
       const was = of.get(j.slot);
-      if (was?.sig === sig) continue;
+      if (was?.sig === sig) { was.to = j.to; continue; }
       if (was) this.dropJoin(j.id, was);
       const m = joinMatrix(j, p.m.elements[13]);
       const into = (Object.entries(joinParts(j.look, j.key)) as [PartKey, THREE.BufferGeometry][]).map(([k, geo]) => {
         this.batch(`${k}:0`, this.kit.mats[k], false).set(`${j.id}|${j.slot}`, geo, m, p.cut); // as faded as its owner already is
         return { batch: `${k}:0`, geo };
       });
-      const at: Joined = { ...j, sig, m, into };
+      const at: Joined = { ...j, sig, m, into, cut: p.cut.clone() };
       of.set(j.slot, at);
     }
     for (const [bid, of] of this.joins) {
       for (const [slot, j] of of) if (!now.get(bid)?.has(slot)) { this.dropJoin(bid, j); of.delete(slot); }
       if (!of.size) this.joins.delete(bid);
+    }
+    this.steps.clear();
+    for (const of of this.joins.values()) for (const j of of.values()) {
+      if (j.look.form !== "step") continue;
+      for (const bid of [j.id, j.to]) { const at = this.steps.get(bid); if (at) at.push(j); else this.steps.set(bid, [j]); }
+      this.cutStep(j);
     }
   }
   private dropJoin(bid: number, j: Joined) { for (const i of j.into) this.batches.get(i.batch)?.remove(`${bid}|${j.slot}`); }
@@ -362,6 +377,10 @@ export class VillageView {
       out.push({ bid, x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z, y0: j.m.elements[13], top: b.max.y });
     }
     return out;
+  }
+  /** The joins by owner, neighbour and shape, and the fade in each (tests). */
+  joinCuts(): { id: number; to: number; form: string; cuts: number[] }[] {
+    return [...this.joins.values()].flatMap((of) => [...of.values()].map((j) => ({ id: j.id, to: j.to, form: j.look.form, cuts: j.into.map((i) => this.batches.get(i.batch)?.cutOf(`${j.id}|${j.slot}`) ?? 1) })));
   }
   /** How many joins stand (tests, the bench). */
   joinCount(): number { let n = 0; for (const of of this.joins.values()) n += of.size; return n; }
@@ -400,7 +419,7 @@ export class VillageView {
       const site = r.stage < 3 && lk.state !== "rubble";
       const proxy = solid && lk.state !== "rubble" && !!FANG_BOXES[lk.kind] && (SHADOW_MODE[lk.kind] === "proxy" || site);
       const p: Placed = { tier: lk.tier, f: facingOf(r), sab: lk.sabotaged, moves: [], sig, model: this.kit.model(lk.kind, lk.tier, lk.state, lk.sabotaged), m: this.matrix(r, STAGE_H[Math.max(0, Math.min(3, r.stage))]),
-        done: r.stage >= 3 && lk.state !== "rubble", kind: lk.kind, cx, cy, casts: solid && !proxy, proxy, cut: was?.cut ?? new THREE.Vector4(1, 1, 1, 1), state: lk.state }; // the same building keeps its fade
+        done: r.stage >= 3 && lk.state !== "rubble", kind: lk.kind, cx, cy, casts: solid && !proxy, proxy, cut: was?.cut ?? new THREE.Vector4(1, 1, 1, 1), keep: was?.keep ?? 1, state: lk.state }; // the same building keeps its fade
       if (was?.sab && !p.sab && p.done && lk.kind === "gate") { this.gates.set(r.bid, 1); this.mending.add(r.bid); } // mended: it swings shut
       this.place(r.bid, p);
       changed = true;

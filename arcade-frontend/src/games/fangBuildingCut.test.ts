@@ -172,6 +172,55 @@ describe("R28 with TP-R4: a wall and its joins fade as one", () => {
     for (const r of rows) if (r.bid !== bid) expect(new Set(v.cutsOf(r.bid))).toEqual(new Set([1]));
     v.setBuildings([own]); expect(v.joinCount()).toBe(0); expect(new Set(v.cutsOf(bid))).toEqual(new Set([want]));
   });
+  describe("a step's cross piece goes with either of its walls", () => {
+    const wall = (x: number, y: number, stone: boolean) => row("wall", x, y, { stone });
+    /** Walls in a staircase, each 2 m along and 2 m behind the last (cells share an edge): x 92-96 y 82-84, x 94-98 y 84-86, ... */
+    const stairs = (n: number, stone: boolean, back = false) => { const w = Array.from({ length: n }, (_, i) => wall(94 + 2 * i, 83 + 2 * i, stone)); if (back) { const ids = w.map((r) => r.bid).reverse(); w.forEach((r, i) => (r.bid = ids[i])); } return w; };
+    const kept = (v: VillageView) => v.joinCuts().map((j) => { expect(j.form).toBe("step"); expect(new Set(j.cuts).size).toBe(1); return { of: [j.id, j.to].sort((a, b) => a - b).join("-"), keep: readBatchCut(j.cuts[0]).keep, y: readBatchCut(j.cuts[0]).cutY }; });
+    const of = (v: VillageView, a: BuildingRow, b: BuildingRow) => kept(v).find((j) => j.of === [a.bid, b.bid].sort((x, y) => x - y).join("-"))!;
+    const parts = (r: BuildingRow) => town([r]).cutsOf(r.bid).length; // a wall's own parts, without joins
+    const own = (v: VillageView, r: BuildingRow) => v.cutsOf(r.bid).slice(0, parts(r));
+    for (const stone of [false, true]) for (const back of [false, true]) {
+      const name = `${stone ? "stone" : "wood"}, the ${back ? "back" : "front"} wall owns it`;
+      it(`${name}: back only, front only, both; whole again only when both are`, () => {
+        const [front, rear] = stairs(2, stone, back), v = town([front, rear]), s = () => of(v, front, rear);
+        expect(v.joinCuts()).toHaveLength(1); expect(v.joinCuts()[0].id).toBe(back ? rear.bid : front.bid);
+        const cut = (r: BuildingRow, k: number) => v.setCut(r.bid, k, BUILD_KEEP_M);
+        expect(s().keep).toBe(1);
+        for (const [one, other] of [[rear, front], [front, rear]]) {
+          cut(one, 0.5); expect(s().keep).toBeCloseTo(0.5, 2); cut(one, 0); expect(s().keep).toBe(0); expect(s().y).toBeCloseTo(BUILD_KEEP_M, 1);
+          expect(own(v, other).every((c) => c === 1)).toBe(true); // the other wall itself stands whole
+          cut(other, 0); expect(s().keep).toBe(0);
+          cut(one, 1); expect(s().keep).toBe(0); // the other is still gone
+          cut(other, 0.5); expect(s().keep).toBeCloseTo(0.5, 2); cut(other, 1); expect(s().keep).toBe(1);
+        }
+      });
+      it(`${name}: a row of three steps: the second wall takes the pieces at both its ends, nothing beyond them`, () => {
+        const w = stairs(4, stone, back), v = town(w); expect(kept(v)).toHaveLength(3);
+        const all = () => [of(v, w[0], w[1]).keep, of(v, w[1], w[2]).keep, of(v, w[2], w[3]).keep];
+        v.setCut(w[1].bid, 0, BUILD_KEEP_M); expect(all()).toEqual([0, 0, 1]);
+        for (const r of [w[0], w[2], w[3]]) expect(own(v, r).every((c) => c === 1)).toBe(true);
+        v.setBuildings(w.map((r, i) => (i === 2 ? { ...r, hp: 60 } : r))); expect(all()).toEqual([0, 0, 1]); // hit meanwhile: made anew, as faded as before
+        v.setCut(w[1].bid, 1, BUILD_KEEP_M); expect(all()).toEqual([1, 1, 1]);
+      });
+    }
+    it("as reported: stone walls at x 92-96, y 82-84 and x 94-98, y 84-86, the hero just behind the second: no pillar stays before him", () => {
+      const rows = stairs(2, true), v = town(rows), c = new BuildingCut(); let now = 0;
+      const run = (y: number, turn: boolean) => { const b = turn ? [...v.cutBoxes()].reverse() : v.cutBoxes(); for (let i = 0; i < 60; i++) c.update(b, turn ? 1 : 0, feetOf(95, y), camOf(95, y), (now += 1000 / 60), 1 / 60, () => false, v.setCut); };
+      for (const turn of [false, true]) for (const y of [86.6, 87]) { run(y, turn); expect(c.keep(rows[1].bid)).toBe(0); expect(kept(v)[0].keep).toBe(0); run(140, turn); expect(kept(v)[0].keep).toBe(1); }
+    });
+    it("a corner stays with its own wall", () => {
+      let n = 0;
+      for (const rows of pairs) { const v = town(rows); for (const j of v.joinCuts()) { if (j.form === "step") continue; n++; v.setCut(j.to, 0, BUILD_KEEP_M); expect(v.joinCuts().find((k) => k.id === j.id && k.to === j.to && k.form === j.form)!.cuts.every((x) => x === 1)).toBe(true); v.setCut(j.to, 1, BUILD_KEEP_M); } }
+      expect(n).toBeGreaterThan(0);
+    });
+    it("60 walls and 30 steps, every fade written: 0.1 ms a frame", () => {
+      const rows = Array.from({ length: 30 }, (_, i) => { const x = 262 + (i % 10) * 10, y = 190 + Math.floor(i / 10) * 8; return [wall(x, y + 1, false), wall(x + 2, y + 3, false)]; }).flat(), v = town(rows), c = new BuildingCut();
+      expect([rows.length, v.joinCount()]).toEqual([60, 30]);
+      let now = 0, writes = 0; const run = (n: number) => { for (let i = 0; i < n; i++) { now += 1000 / 60; const x = 300 + Math.sin(i / 9) * 20; c.update(v.cutBoxes(), v.version, feetOf(x, 201), camOf(x, 201), now, 1 / 60, () => false, (b, k, y) => { writes++; v.setCut(b, k, y); }); } };
+      run(120); const t0 = performance.now(); run(600); const ms = (performance.now() - t0) / 600; console.log(`cut with steps: ${ms.toFixed(4)} ms a frame, ${writes} writes`); expect(writes).toBeGreaterThan(100); expect(ms).toBeLessThan(0.1);
+    });
+  });
   it("60 buildings and 30 joins: 0.1 ms a frame", () => {
     const c = new BuildingCut(), box = (b: number, x: number, z: number): CutBox => ({ bid: b, x0: x - 2, x1: x + 2, z0: z - 0.3, z1: z + 0.3, y0: 0, top: 2.8, tower: false });
     const boxes = [...Array.from({ length: 60 }, (_, i) => box(i, 260 + (i % 20) * 4, -190 - Math.floor(i / 20) * 10)), ...Array.from({ length: 30 }, (_, i) => box(i, 262 + (i % 20) * 4, -190 - Math.floor(i / 20) * 10))];
