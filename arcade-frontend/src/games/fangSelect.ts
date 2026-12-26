@@ -147,6 +147,14 @@ export class FangSelection {
     return { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c, tgt };
   }
 
+  /** How many of them a worker's job is for (soldiers only guard and follow): the number the page's own line says. All
+   *  soldiers: their number, the server says why not. */
+  workers(units: readonly UnitRow[]): number {
+    let s = 0;
+    for (const u of units) if (this.ids.has(u.uid) && u.kind !== KIND.villager && own(u)) s++;
+    return this.ids.size - s || this.ids.size;
+  }
+
   /** "3 selected: 2 workers, 1 soldier" (the bottom panel's status row), from the rows in view. */
   line(units: readonly UnitRow[]): string | null {
     if (!this.ids.size) return null;

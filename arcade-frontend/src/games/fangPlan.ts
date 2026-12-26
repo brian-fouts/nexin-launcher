@@ -135,17 +135,31 @@ export class StandsLine {
 }
 
 // ------------------------------------------------------------------------------------------------ the lines
-export const PICK_FIRST = "Pick a villager, then Build the plan (P).";
+export const PICK_FIRST = "Pick a villager, then Build the plan (P).", NOW_BUILD = "Now Build the plan (P).";
+/** Item 11b: the next step stands in the status box by day until the first builder of the match has the order, whoever gave
+ *  it, and never comes back. `heard`: the server has said who builds, or the vote has just ended (one who joins later knows neither). */
+export class NextStep {
+  private heard = false;
+  private done = false;
+  /** The vote ended before this page. */
+  chosen() { this.heard = true; }
+  /** `pb`, the villagers who have the order. */
+  take(pb: readonly number[]) { this.heard = true; if (pb.length) this.done = true; }
+  /** `picked`: "worker" (one at least), "other" (soldiers only) or null. */
+  line(s: PlanState | null, day: boolean, picked: "worker" | "other" | null): string | null {
+    if (!s || s.k === s.n || !this.heard || this.done || !day || picked === "other") return null;
+    return picked ? NOW_BUILD : PICK_FIRST;
+  }
+}
 /** The event `plan` {p, h}: h 0 voted, 1 the default, 2 the plan stays, 3 switched at once. */
 export function planLine(e: { p?: number; h?: number }, builders: boolean): string | null {
   if (e.p === undefined || !PLANS[e.p]) return null;
   if (e.h === 2) return `The plan stays: ${planName(e.p)}.`;
   return `Plan: ${planName(e.p)}. ${builders ? "Your builders go on with it." : PICK_FIRST}`;
 }
-/** The day-1 tip of the plan in force (Numbers (TP) item 10): a builder first, then the plan's own first pieces, then the line. */
-export function planTip(s: PlanState | null, builders: number, dusk60 = false): string | null {
+/** The day-1 tip of the plan in force (Numbers (TP) item 10): the plan's own first pieces, then the line. (A builder first: NextStep.) */
+export function planTip(s: PlanState | null, dusk60 = false): string | null {
   if (!s || s.k === s.n) return null;
-  if (!builders) return PICK_FIRST;
   const [bk, bn] = s.kinds.brazier ?? [0, 0], [tk, tn] = s.kinds.tower ?? [0, 0];
   if (s.p === 1 && bk < bn) return `Light the corners: ${bk} of ${bn} braziers`;
   if (s.p === 2 && tk < tn) return `Raise the posts: ${tk} of ${tn}. Each needs a bowman`;

@@ -138,7 +138,7 @@ describe("the lines (hint slot only)", () => {
     expect(f).toContain('say(e.line, "news"');
     expect(f).toContain('say(t, "news", { tone: "danger" }, 12000)');
     expect(f.match(/tip: tips\.line \?\?/g)?.length).toBe(2);
-    expect(f).toContain("sel.line(seen), workLine(now), human() ? crewPanel(sel.ids, crew) : null, human() ? crew.forge : null, person() ? planRow(town) : null)");
+    expect(f).toContain("sel.line(seen), workLine(now), human() ? crewPanel(sel.ids, crew) : null, human() ? crew.forge : null, person() ? planRow(town) : null,");
     expect(f).toContain("scene.sabotaged(e.b, now)");
   });
 });

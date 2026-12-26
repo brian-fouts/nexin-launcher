@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { GHOST_TRIS, PlanGhosts } from "../art/fangGhosts";
-import { CHANGE_TILE, PICK_FIRST, PLANS, PLAN_KEY, PLAN_TILE, PROPOSE_R, StandsLine, VoteState, byStorehouse, countdown, offerRows, planLine, planOf, planRow, planState, planTip, voteOf } from "./fangPlan";
+import { CHANGE_TILE, NOW_BUILD, NextStep, PICK_FIRST, PLANS, PLAN_KEY, PLAN_TILE, PROPOSE_R, StandsLine, VoteState, byStorehouse, countdown, offerRows, planLine, planOf, planRow, planState, planTip, voteOf } from "./fangPlan";
 import { changeView, voteView } from "./fangVote";
 import { buildingRows, firstHint, KINDS, villageOf } from "./fangVillage";
 import { FangSelection, CMD_KEYS, orderLine } from "./fangSelect";
@@ -95,7 +95,7 @@ describe("what stands and what is marked on the ground", () => {
   });
   it("no plan (an older server, a vampire, a watcher): nothing at all", () => {
     for (const x of [{}, null, { plan: null }, { plan: [9, 1, []] }, { plan: [1, 1] }]) { expect(planOf(x)).toBeNull(); }
-    expect(planState(null, [])).toBeNull(); expect(planRow(null)).toBeNull(); expect(planTip(null, 3)).toBeNull();
+    expect(planState(null, [])).toBeNull(); expect(planRow(null)).toBeNull(); expect(planTip(null)).toBeNull();
   });
 });
 
@@ -114,15 +114,25 @@ describe("the lines", () => {
     expect(l.step(state(st(1, [], all)), 1)).toBe("Firelight stands."); expect(l.step(state(st(1, [], all)), 1)).toBeNull();
     expect(l.step(state(st(0, [], all)), 2)).toBeNull(); // a new plan on the same line: nothing went up
   });
-  it("the tips: a builder first, then each plan's own, then the ring until a minute before dusk", () => {
+  it("the tips: each plan's own first pieces, then the ring until a minute before dusk", () => {
     const br = [[K.brazier, 95, 65, 0], [K.brazier, 95, 75, 0]], tw = [[K.tower, 80, 60, 0]];
-    for (const s of [st(0), st(1, br), st(2, tw)]) expect(planTip(state(s), 0)).toBe(PICK_FIRST);
-    expect(planTip(state(st(0, [], [row(K.wall, 100, 60, true)])), 1)).toBe("Close the ring: 1 of 4 walls. Gaps let beasts in");
-    expect(planTip(state(st(1, br, [row(K.brazier, 95, 65, true)])), 1)).toBe("Light the corners: 1 of 2 braziers");
-    expect(planTip(state(st(2, tw)), 1)).toBe("Raise the posts: 0 of 1. Each needs a bowman");
-    expect(planTip(state(st(2, tw, [row(K.tower, 80, 60, true)])), 1)).toBe("Close the ring: 0 of 4 walls. Gaps let beasts in");
-    expect(planTip(state(st(0)), 1, true)).toBeNull();
-    expect(planTip(state(st(0, [], LINE.map(([k, x, y, f]) => row(k, x, y, f % 2 === 0)))), 0)).toBeNull(); // it stands
+    for (const s of [st(0), st(1, br), st(2, tw)]) expect(planTip(state(s))).not.toMatch(/Pick a villager/); // item 11b: in the status box
+    expect(planTip(state(st(0, [], [row(K.wall, 100, 60, true)])))).toBe("Close the ring: 1 of 4 walls. Gaps let beasts in");
+    expect(planTip(state(st(1, br, [row(K.brazier, 95, 65, true)])))).toBe("Light the corners: 1 of 2 braziers");
+    expect(planTip(state(st(2, tw)))).toBe("Raise the posts: 0 of 1. Each needs a bowman");
+    expect(planTip(state(st(2, tw, [row(K.tower, 80, 60, true)])))).toBe("Close the ring: 0 of 4 walls. Gaps let beasts in");
+    expect(planTip(state(st(0)), true)).toBeNull();
+    expect(planTip(state(st(0, [], LINE.map(([k, x, y, f]) => row(k, x, y, f % 2 === 0)))))).toBeNull(); // it stands
+  });
+  it("the next step stands until the first builder of the match has the order, by day only, and never comes back", () => {
+    const s = state(st(1)), n = new NextStep();
+    expect(n.line(s, true, null)).toBeNull(); // joined just now: the server hasn't said who builds
+    n.take([]); expect(n.line(s, true, null)).toBe(PICK_FIRST); expect(n.line(s, true, "worker")).toBe(NOW_BUILD);
+    expect(n.line(s, true, "other")).toBeNull(); // soldiers don't build
+    expect(n.line(s, false, null)).toBeNull(); expect(n.line(null, true, null)).toBeNull(); expect(n.line(s, true, null)).toBe(PICK_FIRST);
+    expect(n.line(state(st(0, [], LINE.map(([k, x, y, f]) => row(k, x, y, f % 2 === 0)))), true, null)).toBeNull(); // it stands
+    n.take([7]); n.take([]); expect(n.line(s, true, null)).toBeNull(); expect(n.line(s, true, "worker")).toBeNull();
+    const v = new NextStep(); v.chosen(); expect(v.line(s, true, null)).toBe(PICK_FIRST); // from the end of the vote
   });
   it("water, food and first wood come before them; the old wall, torch, tower and bell tips give way", () => {
     const v = (wood: number, water = 99) => ({ stock: { food: 99, water, wood, stone: 0 }, alive: 5, cap: 10, settlers: 0, hungry: 0, people: 6 });
