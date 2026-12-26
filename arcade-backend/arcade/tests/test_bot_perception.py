@@ -304,6 +304,32 @@ def test_fang_a_hero_bot_never_acts_on_a_missing_person_it_does_not_know_is_miss
     assert w.uid in g.bot_handled[hero.pid] and g.bot_search.get(hero.pid, (None,))[0] == w.uid  # it searches
 
 
+def test_fang_a_hero_bot_reacts_to_a_hidden_body_only_once_told_and_searches_the_named_place():
+    """UD0: a body was hidden: the bot does nothing until the notice reached it, then goes where the notice says."""
+    from arcade.games import fang, fang_village as fv, perception
+    g = _fang_bots(1, 1)
+    g.t = g.static()["day_s"] / 2
+    g.step(0.0)
+    hero = next(u for u in g._players() if u.pid in g.bots and u.side == fang.HUMANS)
+    w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(150.0, 500.0), fv.WORKER_HP, 3.0)
+    seen = g._walkable(200.0, 450.0)
+    g._village_sees = lambda u, store=True: u is not w
+    real, told = g._tell, []
+    g._tell = lambda pid, news: told.append(news)  # the notice is born, but reaches nobody yet
+    g.kill(w.uid)
+    g._remove_body(w)
+    g.vseen[w.uid], g.vseen_at[w.uid] = g.t - perception.NOTICE_DAY_S * g._f() + 0.5, seen
+    for _ in range(30):
+        g.step(1 / g.TICK)
+    assert w.uid in g.missing and w.uid not in g.gone
+    assert hero.pid not in g.bot_search and w.uid not in g.bot_handled.get(hero.pid, set())
+    g._tell = real
+    g._tell(hero.pid, {("missing", w.uid): g.t})
+    for _ in range(10):
+        g.step(1 / g.TICK)
+    assert g.bot_search[hero.pid][:3] == (w.uid, *seen)  # never where it fell
+
+
 # ------------------------------------------------------------------ Nexin Nebula: its own screen, and the station it last saw
 def test_nebula_bots_act_the_same_wherever_an_unseen_enemy_is():
     from arcade.games import nebula_bots

@@ -337,6 +337,9 @@ class VampireCore:
         self.carcasses.pop(b.uid, None)
         if b.pid is None:
             self.units.pop(b.uid, None)
+            if b.side == self.HUMANS_SIDE and b.kind in (self.VILLAGER, self.SOLDIER) and \
+                    b.uid not in self.dead_known and b.uid not in self.missing:
+                self.gone[b.uid] = b  # UD0: the village doesn't know yet: its missing notice still comes (_notices)
         if b.hrow:
             self.ghosts[b.uid] = b.hrow  # humans saw it lying there: it leaves their view once nobody sees the spot
 

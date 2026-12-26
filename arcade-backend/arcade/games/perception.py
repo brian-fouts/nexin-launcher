@@ -18,6 +18,7 @@ sighting replaces them or they expire (owner fog rule 2026-12-18: out-of-sight t
   expected home is "missing"; the notice holds a name only (never the cause, the killer or a position) and spreads
   like a report: a follower's own hero notices directly (its job giver), the rest go on the storehouse board, carried
   by townspeople who pass the storehouse, read by a hero who stands there, announced by a bell a carrier reaches.
+  Hiding the body delays its discovery, not the notice (`gone`, UD0), and the notice never says a body was hidden.
   A returning townsperson cancels it ("<name> is back"). A follower that fell out of every human's sight stays in its
   hero's count, and an upgrade it was paid for stays unrefunded, until the notice reaches that player (FO3)."""
 import math
@@ -99,6 +100,7 @@ class Perception:
         self.vseen_at: dict = {}  # townsperson uid -> where the village last saw it (the missing notice's place)
         self.tnames: dict = {}  # townsperson uid -> its name, unique in the match (nth_name, in the order first named)
         self.missing: dict = {}  # uid -> {"t", "x", "y"}: noticed missing (the cause is never stored)
+        self.gone: dict = {}  # uid -> a fallen townsperson whose body is hidden or cleared, until its missing notice (UD0)
         self.dead_known: set = set()  # townspeople whose death a human saw (no notice: they are known dead)
         self.lost: dict = {}  # fallen follower uid -> its hero's uid (FO3)
         self.board: dict = {}  # (kind, uid) -> t: the storehouse board's news
@@ -625,7 +627,10 @@ class Perception:
         f = self._f()
         home = self.phase != "day"
         delay = (NOTICE_S if home else NOTICE_DAY_S) * f
-        for u in self._townsfolk():
+        folk = self._townsfolk()
+        if self.gone:  # UD0: hiding a body delays its discovery, never the notice; by uid, so the order tells nothing
+            folk = sorted(folk + list(self.gone.values()), key=lambda u: u.uid)
+        for u in folk:
             self.name_of(u.uid)  # named in the order the village first counts them
             last = self.vseen.get(u.uid)
             if u.alive:
@@ -640,15 +645,18 @@ class Perception:
                 continue
             if u.uid in self.missing or u.uid in self.dead_known:
                 continue
-            if not u.alive and self._village_sees(u, store=False):  # its body found: known dead, not missing
+            if not u.alive and u.uid not in self.gone and self._village_sees(u, store=False):  # its body found: known dead, not missing
                 self.dead_known.add(u.uid)
                 self._taken(u, self._human_pids(), found=True)  # #1: every human player hears it was found
                 continue
             if self.t - last >= delay:
                 self._news(u, "missing")
-        for uid in [i for i in self.vseen if i not in self.units]:  # a body cleaned up: what was known stays known
+                self.gone.pop(u.uid, None)
+        # a body cleaned up: what was known stays known
+        for uid in [i for i in self.vseen if i not in self.units and i not in self.gone]:
             del self.vseen[uid]
-            self.vseen_at.pop(uid, None)
+            if uid not in self.missing:  # a hero bot told later still searches the place the notice names
+                self.vseen_at.pop(uid, None)
 
     def _news(self, u, kind):
         """A notice is born: a follower's hero notices it (its job giver), else the storehouse board holds it."""
