@@ -12,15 +12,30 @@ import {
   BELL, BERRY_STEPS, FANG_BOXES, GATE_SECONDS, SABOTAGE_SECONDS, SHADOW_MODE, bellPose, berryBush, buildLook, gatePose, sabotagePose,
   type FangBuild, type FangModel, type FangState, type FangTier, type MovingName, type PartKey,
 } from "../art/fangBuildings";
+import { batchCut } from "../art/fangCutaway";
+import { BUILD_KEEP_M, type CutBox } from "./fangBuildingCut";
 import { toScene } from "./fangLogic";
 import { shadowOnly } from "./fangShadowCast";
-import { facingOf, type BuildingRow, type Kind } from "./fangVillage";
+import { BOX, facingOf, type BuildingRow, type Kind } from "./fangVillage";
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** The game's building kinds (fang_village KINDS) as the kit's (the server's tower is the kit's watchtower). */
 export const KIT_KIND: Record<Kind, FangBuild> = {
   wall: "wall", gate: "gate", tower: "watchtower", torch: "torch", brazier: "brazier", bell: "bell", storehouse: "storehouse", forge: "forge",
 };
+const KIND_OF = Object.fromEntries(Object.entries(KIT_KIND).map(([k, v]) => [v, k])) as Record<FangBuild, Kind>;
+const TOPS = new WeakMap<FangModel, number>();
+/** How high a model is drawn (its still parts and its moving ones at rest). */
+function modelTop(m: FangModel): number {
+  let t = TOPS.get(m);
+  if (t !== undefined) return t;
+  t = 0;
+  const top = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!.max.y; };
+  for (const [k, g] of Object.entries(m.parts)) if (k !== "flame" && g) t = Math.max(t, top(g));
+  for (const mv of m.moving) if (!mv.parent) for (const [k, g] of Object.entries(mv.parts)) if (k !== "flame" && g) t = Math.max(t, mv.pivot[1] + top(g));
+  TOPS.set(m, t);
+  return t;
+}
 /** Build stages 0..3 (server Building.stage): the kit has the footing (site1) and half (site2) looks; stage 2 is the
  *  built look at STAGE_H[2] of its height, stage 3 done. */
 export const STAGE_H = [1, 1, 0.75, 1];
@@ -111,6 +126,8 @@ export function batchable(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return o;
 }
 
+/** The colour of an instance that is whole. */
+const UNCUT = new THREE.Vector4(1, 1, 1, 1);
 /** One BatchedMesh per material (and shadow mode): every look's part of that material, every building's instance,
  *  one draw call (WEBGL_multi_draw). Instances by key ("bid|pivot"), geometries added once per source; it grows. */
 export class Batch {
@@ -122,11 +139,22 @@ export class Batch {
   private vcap = 4096;
   private icap = 8192;
   private cap = CAP0;
-  constructor(mat: THREE.Material, casts: boolean, into: THREE.Object3D) {
+  /** `cuts`: its instances can fade (VS-R28): their colour texture is made here, so no program is compiled at the first cut. */
+  constructor(mat: THREE.Material, casts: boolean, into: THREE.Object3D, private readonly cuts = false) {
     this.mesh = new THREE.BatchedMesh(this.cap, this.vcap, this.icap, mat);
     this.mesh.castShadow = casts; this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false; // the batch culls per instance (perObjectFrustumCulled)
     into.add(this.mesh);
+    if (cuts) { // three makes the texture with the first colour: a point nobody sees sets it, its instance is free again
+      const dot = new THREE.BufferGeometry();
+      for (const [k, n] of [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]] as const) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n));
+      dot.setIndex([0, 1, 2]);
+      const i = this.mesh.addInstance(this.mesh.addGeometry(dot));
+      this.mesh.setColorAt(i, UNCUT);
+      this.mesh.deleteInstance(i);
+      this.verts = 3; this.idx = 3;
+      dot.dispose();
+    }
   }
   get size() { return this.inst.size; }
   private geometry(src: THREE.BufferGeometry): number {
@@ -143,16 +171,21 @@ export class Batch {
     this.geos.set(src, id);
     return id;
   }
-  set(key: string, src: THREE.BufferGeometry, m: THREE.Matrix4) {
+  /** `cut`: how a new instance starts (a slot used before keeps its old value otherwise, VS-R29). */
+  set(key: string, src: THREE.BufferGeometry, m: THREE.Matrix4, cut: THREE.Vector4 = UNCUT) {
     const gid = this.geometry(src);
     let i = this.inst.get(key);
     if (i === undefined) {
       if (this.inst.size >= this.cap) this.mesh.setInstanceCount((this.cap *= 2));
       i = this.mesh.addInstance(gid);
       this.inst.set(key, i);
+      if (this.cuts) this.mesh.setColorAt(i, cut);
     } else if (this.mesh.getGeometryIdAt(i) !== gid) this.mesh.setGeometryIdAt(i, gid);
     this.mesh.setMatrixAt(i, m);
   }
+  tint(key: string, cut: THREE.Vector4) { const i = this.inst.get(key); if (this.cuts && i !== undefined) this.mesh.setColorAt(i, cut); }
+  /** An instance's cut (tests). */
+  cutOf(key: string): number | null { const i = this.inst.get(key); return !this.cuts || i === undefined ? null : (this.mesh.getColorAt(i, new THREE.Vector4()) as THREE.Vector4).w; }
   matrix(key: string): THREE.Matrix4 | null {
     const i = this.inst.get(key);
     return i === undefined ? null : this.mesh.getMatrixAt(i, new THREE.Matrix4());
@@ -175,7 +208,7 @@ export const FALL_LATE_S = 1.5;
 const E0 = new THREE.Euler(), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), M0 = new THREE.Matrix4(), S0 = new THREE.Vector3();
 const smooth = (k: number) => { const t = Math.max(0, Math.min(1, k)); return t * t * (3 - 2 * t); };
 
-interface Placed { tier: FangTier; f: number; sab: boolean; moves: Part[]; sig: string; model: FangModel; m: THREE.Matrix4; done: boolean; kind: FangBuild; cx: number; cy: number; casts: boolean; proxy: boolean }
+interface Placed { tier: FangTier; f: number; sab: boolean; moves: Part[]; sig: string; model: FangModel; m: THREE.Matrix4; done: boolean; kind: FangBuild; cx: number; cy: number; casts: boolean; proxy: boolean; cut: THREE.Vector4; state: FangState }
 
 type Ground = (x: number, y: number) => number;
 
@@ -208,6 +241,9 @@ export class VillageView {
   private shakeM = new THREE.Matrix4(); // the wall shake's frame matrix (batch.set copies it)
   private q = new THREE.Quaternion();
   private time = 0; // seconds, the last update()
+  private boxes: CutBox[] | null = null;
+  /** Bumps when a building came, went or changed its look (the cutaway's boxes). */
+  version = 0;
   /** Bumps when something casting a shadow changed (the scene's ShadowGate). */
   casters = 0;
 
@@ -241,10 +277,39 @@ export class VillageView {
     return out;
   }
 
+  /** The buildings that can hide your hero (VS-R30), each its server box as wide and deep, as high as it is drawn: not rubble,
+   *  footings, or anything under BUILD_KEEP_M. */
+  cutBoxes(): readonly CutBox[] {
+    if (this.boxes) return this.boxes;
+    this.boxes = [];
+    for (const [bid, p] of this.placed) {
+      const b = BOX[KIND_OF[p.kind]];
+      if (!b || p.state === "rubble" || p.state === "site1") continue;
+      const top = modelTop(p.model) * p.m.elements[5]; // a rising one is squashed (STAGE_H)
+      if (top <= BUILD_KEEP_M) continue;
+      const turned = p.f % 2 === 1, hx = (turned ? b[1] : b[0]) / 2, hz = (turned ? b[0] : b[1]) / 2, [x, z] = toScene(p.cx, p.cy), y0 = p.m.elements[13];
+      this.boxes.push({ bid, x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y0, top: y0 + top, tower: p.kind === "watchtower" });
+    }
+    return this.boxes;
+  }
+
+  /** Building `bid` keeps `keep` (1 whole .. 0 gone) of what is above scene height `y`: every part of it (VS-R29). */
+  setCut = (bid: number, keep: number, y: number) => {
+    const p = this.placed.get(bid);
+    if (!p) return;
+    p.cut.w = keep >= 1 ? 1 : batchCut(keep, y);
+    for (const [bk, key] of this.slots(bid, p)) this.batches.get(bk)?.tint(key, p.cut);
+  };
+  /** Every instance's cut of a building (tests). */
+  cutsOf(bid: number): number[] {
+    const p = this.placed.get(bid);
+    return p ? this.slots(bid, p).map(([bk, key]) => this.batches.get(bk)?.cutOf(key) ?? null).filter((v): v is number => v !== null) : [];
+  }
+
   private batch(key: string, mat: THREE.Material, casts: boolean): Batch {
     let b = this.batches.get(key);
     if (!b) {
-      b = new Batch(mat, casts, this.built); this.batches.set(key, b);
+      b = new Batch(mat, casts, this.built, mat !== this.proxyMat); this.batches.set(key, b);
       if (mat === this.proxyMat) shadowOnly(b.mesh); // cto FB2: the hidden shadow boxes are drawn in the shadow pass only
     }
     return b;
@@ -275,19 +340,19 @@ export class VillageView {
       const site = r.stage < 3 && lk.state !== "rubble";
       const proxy = solid && lk.state !== "rubble" && !!FANG_BOXES[lk.kind] && (SHADOW_MODE[lk.kind] === "proxy" || site);
       const p: Placed = { tier: lk.tier, f: facingOf(r), sab: lk.sabotaged, moves: [], sig, model: this.kit.model(lk.kind, lk.tier, lk.state, lk.sabotaged), m: this.matrix(r, STAGE_H[Math.max(0, Math.min(3, r.stage))]),
-        done: r.stage >= 3 && lk.state !== "rubble", kind: lk.kind, cx, cy, casts: solid && !proxy, proxy };
+        done: r.stage >= 3 && lk.state !== "rubble", kind: lk.kind, cx, cy, casts: solid && !proxy, proxy, cut: was?.cut ?? new THREE.Vector4(1, 1, 1, 1), state: lk.state }; // the same building keeps its fade
       if (was?.sab && !p.sab && p.done && lk.kind === "gate") { this.gates.set(r.bid, 1); this.mending.add(r.bid); } // mended: it swings shut
       this.place(r.bid, p);
       changed = true;
     }
     for (const [bid, p] of this.placed) if (!seen.has(bid)) { this.unplace(bid, p, true); changed = true; }
-    if (changed) this.casters++;
+    if (changed) { this.casters++; this.version++; this.boxes = null; }
   }
 
   private place(bid: number, p: Placed) {
     for (const [k, g] of Object.entries(p.model.parts) as [PartKey, THREE.BufferGeometry][]) {
       if (k === "flame") continue; // flames burn only where the light is lit tonight (the scene's)
-      this.batch(`${k}:${p.casts ? 1 : 0}`, this.kit.mats[k], p.casts).set(`${bid}|`, g, p.m);
+      this.batch(`${k}:${p.casts ? 1 : 0}`, this.kit.mats[k], p.casts).set(`${bid}|`, g, p.m, p.cut);
     }
     if (p.proxy) {
       const px = this.proxy(p.kind);
@@ -348,7 +413,7 @@ export class VillageView {
         }
       }
       mv.w.multiplyMatrices(mv.parent ? mv.parent.w : p.m, M0);
-      for (let k = 0; k < mv.into.length; k++) mv.into[k].batch.set(mv.key, mv.into[k].geo, mv.w);
+      for (let k = 0; k < mv.into.length; k++) mv.into[k].batch.set(mv.key, mv.into[k].geo, mv.w, p.cut);
     }
   }
 

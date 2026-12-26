@@ -21,7 +21,7 @@ const V = (food = 50, water = 50, wood = 200, stone = 20, alive = 8, cap = 20, s
 
 describe("the Build popover (owner: buying lives in a popover, never the command bar)", () => {
   it("every building, a settler and the stone upgrade, in one grid that fits 1280 x 720 without scrolling", () => {
-    expect(BUILD_SHOP.items.map((i) => i.key)).toEqual([...KINDS.filter((k) => k !== "forge"), "settler", "upgrade"]); // the forge's tile: VS step 20
+    expect(BUILD_SHOP.items.map((i) => i.key)).toEqual([...KINDS.filter((k) => k !== "forge"), "settler", "upgrade", "forge"]);
     const { w, h } = playArea(1280, 720, HUD_BAR);
     expect(shopLayout(BUILD_SHOP.items.length, w, h).fits).toBe(true);
     expect(BUILD_SHOP.key).toBe("b");

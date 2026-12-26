@@ -1,3 +1,4 @@
+import { stored } from "../storage";
 import { catchTexts } from "./chonkCatchLogic";
 import { DENY_COLOR, denyMessage, denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
@@ -114,15 +115,13 @@ export default function chonk(c: GameCtx): GameClient {
     }
     return v;
   };
-  let hsStore: Storage | null = null;
-  try { hsStore = window.localStorage; } catch { /* no storage: once per page */ }
-  const hsTip = new HeadshotTip(hsStore); // step 7: "Hook the dragged enemy for a HEADSHOT", once per game
+  const hsTip = new HeadshotTip(stored); // step 7: "Hook the dragged enemy for a HEADSHOT", once per game
   const wards = new Wards(); // step 8: the spawn-shield ward bubbles (pre-baked, one drawImage per shielded orc)
   const radiusOf = new Map<string, number>(); // display name -> last seen radius (<= 10 chonks)
   let lastG: any = null; // the last full state: the server sends board and map only when they change (tech C3)
   const avail = new ShopAvailability();
   // inventory (plan step 8): six slots, each item on its own key (ITEM_HOT). The catalog (names, prices, text) comes from the server once per
-  // version (C36, cached in localStorage); `me.inv` is my slots. The client sends intent only (buy, use at the cursor,
+  // version (C36, cached in storage.ts); `me.inv` is my slots. The client sends intent only (buy, use at the cursor,
   // sell): range, side, cooldown, charges and the free slot are the server's checks (tech X2, C33).
   let catalog: ItemCatalog | null = null, catalogV: unknown = null;
   const catalogAsk = new CatalogAsk(); // asks again until the catalog arrives (a dropped ask left the shop "Loading")
@@ -265,11 +264,11 @@ export default function chonk(c: GameCtx): GameClient {
       if (st) stat = st;
       if (g.items) { // the catalog I asked for (C36): kept for this version, cached for the next visit
         catalog = g.items; catalogV = g.items_v; slotMemo.length = 0;
-        try { window.localStorage.setItem("chonk-items", JSON.stringify({ v: g.items_v, items: g.items })); } catch { /* no storage */ }
+        stored.setItem("chonk-items", JSON.stringify({ v: g.items_v, items: g.items }));
       }
       if (stat?.items_v !== undefined && catalogV !== stat.items_v && c.role === "player") {
         let cached: any = null;
-        try { cached = JSON.parse(window.localStorage.getItem("chonk-items") ?? "null"); } catch { /* none */ }
+        try { cached = JSON.parse(stored.getItem("chonk-items") ?? "null"); } catch { /* none */ }
         if (cached?.v === stat.items_v) { catalog = cached.items; catalogV = cached.v; slotMemo.length = 0; }
       }
       askCatalog(now);

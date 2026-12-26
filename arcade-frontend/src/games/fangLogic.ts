@@ -480,6 +480,7 @@ export function clipFor(kind: number, state: number): string {
   if (state === STATE.building) return "build";
   if (state === STATE.repairing) return "repair";
   if (state === STATE.tearing) return "tear";
+  if (state === STATE.forging) return "smith";
   if (state === STATE.shooting) return "shoot";
   if (state === STATE.attacking) return "attack";
   if (state >= WORKING && state < WORKING + 5) return (["chop", "mine", "fill", "pick", "butcher"] as const)[state - WORKING];
@@ -492,7 +493,7 @@ export const CLIP_FALLBACK: Record<string, string[]> = {
   graze: ["idle"], run: ["walk", "idle"], chop: ["strike", "attack", "idle"], mine: ["strike", "attack", "idle"],
   build: ["strike", "attack", "idle"], butcher: ["chop", "strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["strike", "attack", "idle"],
   attack: ["strike", "idle"], hit: ["idle"], guard: ["idle"],
-  repair: ["build", "idle"], tear: ["idle"], // RP: a body without the clip (never the claw strike)
+  repair: ["build", "idle"], smith: ["build", "idle"], tear: ["idle"], // RP: a body without the clip (never the claw strike)
   // step 6 vampire clips (art 6.1), wired by name: until the files land the existing fang-vampire clips stand in
   feed: ["idle"], "hide-drag": ["walk", "idle"], "hide-cover": ["idle"], sleep: ["idle"], burn: [],
   "hide-drag-hold": ["hide-drag", "idle"], "hide-release": ["idle"], // F6: until the art lands

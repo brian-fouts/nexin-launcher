@@ -7,6 +7,7 @@
 // in the bars (docs/tech/hud-messages.md): the top bar's message line (message/notice: every arcade notice, kill feed),
 // the goal plaque (goal), the bottom panel's status box (select), hint row (tips) and free cells (board). The bars
 // never resize (TOP_H, BAR_H) and each slot is written only when its key changes (writes.*).
+import { stored } from "../storage";
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import { ROW_H, type SplitBar, type TileGrid } from "./commandBarLogic";
@@ -174,9 +175,7 @@ export class Hud {
     });
     this.tipEl.onclick = () => { if (!this.tipShowing) return; clearTimeout(this.tipTimer); this.clearTip(); this.slot.expire(); };
     if (opts.onStop) this.setTiles([]);
-    let store: Storage | null = null;
-    try { store = window.localStorage; } catch { /* no storage: once per page */ }
-    this.tip = new AffordTip(opts.game, store);
+    this.tip = new AffordTip(opts.game, stored);
     window.addEventListener("keydown", this.kd);
     this.fit();
   }

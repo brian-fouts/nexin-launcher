@@ -18,6 +18,11 @@ const oval = (x: number, y: number, rx: number, ry: number, a = 0) => `<ellipse 
 
 const cut = (d: string) => `<path d="${d}" fill="${DARK}"/>`;
 
+const ring = (x: number, y: number, a: number, b: number, c: number, d: number) => // an oval band, its hole wound the other way
+  `M${x - a} ${y}A${a} ${b} 0 1 1 ${x + a} ${y}A${a} ${b} 0 1 1 ${x - a} ${y}ZM${x - c} ${y}A${c} ${d} 0 1 0 ${x + c} ${y}A${c} ${d} 0 1 0 ${x - c} ${y}Z`;
+/** The anvil under Work the forge's hammer. */
+const ANVIL_LOW = path("M5.4 8.6H17V11C14.8 11.2 13.4 11.9 13 13C13.2 14 13.8 14.6 15.2 14.9V17.2H5V14.9C6.4 14.6 7 14 7.2 13C4.2 12.6 1.8 11.2 0.6 9.2H5.4Z");
+
 /** The shapes (fill inherited from the group), 18 x 18. */
 const SHAPES = {
   // two footprints, left one lower: a sole and three toes each
@@ -93,6 +98,28 @@ const SHAPES = {
     + disc(15.8, 8.8, 1.3) + disc(12.7, 12.7, 1.3) + disc(16.4, 12.4, 1.15) + disc(14.6, 15.9, 1.35) + disc(10.9, 16, 1.1),
   // step 9: burn a nest, a flame
   burn: path("M9 0.8C10.6 4 14.6 6.4 14.6 11.2A5.6 5.6 0 0 1 3.4 11.2C3.4 8.6 4.8 7 6.2 5.6C6.2 8 7.2 9.4 8.4 9.8C8 6.6 8.4 3.4 9 0.8Z"),
+  // villager skills (art brief "skills" 15). Work the forge: the anvil with a hammer raised over it (the top right stays
+  // empty: the tile's count goes there)
+  forge: ANVIL_LOW + bar(9.6, 7.4, 4.6, 2.9, 1.5) + path("M7.4 0.6L1.9 6.7L0 5L5.5 -1.1Z"),
+  // Free: a bird taking off, both wings up
+  free: path("M0.6 11.2L5 9.4C6.4 8.8 7 9 7.6 9.4C5.4 6.8 5 3.6 5.8 0.6C8.4 2 10.2 4.6 10.8 7.6C11.6 5.2 13.4 3.2 16.2 2.2C16.6 5.4 15.6 8.4 13.4 10.4L17.4 11.6L13.8 13C12.4 15.4 9.4 16 6.8 14.6L1.2 16.6L3.4 13.2Z"),
+  // the nine skills, one weight and height (they stand in a column). Lumberjack: a lying log, its end rings, a wedge cut out
+  lumberjack: path("M4 4.8H9L11.6 10.2L14.2 4.8H17.6V14.8H4Z") + cut("M4 3.8A4.6 6 0 0 1 4 15.8Z") + path("M3.7 4.6A3.7 5.2 0 0 1 3.7 15A3.7 5.2 0 0 1 3.7 4.6Z") + cut(ring(3.7, 9.8, 2.5, 3.8, 1.3, 2.5)),
+  // Mason: a pick laid across a squared block
+  mason: path("M2.6 8.6H15.4V16.6H2.6Z") + cut("M2.4 16.2L13.2 3.6L15.6 5.6L6 16.8H2.4Z") + bar(4, 15.8, 13.2, 4.6, 1.8) + path("M6.6 1.4C11 0.6 15.8 4.4 16.6 9C14.8 6.4 9.6 2.2 6.6 1.4Z"),
+  // Hunter: a haunch of meat on its bone
+  hunter: path("M7.4 11.6C5 8.6 6.4 3.4 10.4 1.8C14 0.4 17.4 3 17 6.8C16.6 11 11.4 13.6 8.6 12.4Z") + bar(8.6, 10.8, 3.6, 14.6, 1.9) + disc(2.3, 13.7, 1.6) + disc(4.1, 16, 1.6),
+  // Carpenter: a handsaw, teeth down
+  carpenter: path("M6.6 5.2L17.6 8.8V10.8L16.6 12.2L15.6 10.8L14.6 12.2L13.6 10.8L12.6 12.2L11.6 10.8L10.6 12.2L9.6 10.8L8.6 12.2L7.6 10.8L6.6 12.2Z")
+    + '<path fill-rule="evenodd" d="M7.2 3.8L6.6 13.6L2.4 13.8C0.8 12.6 0.2 6 1.6 4.2ZM5 6.2L2.8 6.4C2.4 8 2.6 10 3.2 11.4L4.8 11.2Z"/>',
+  // Blacksmith: the anvil alone
+  blacksmith: path("M5.6 4H17.4V7.4C14.8 7.6 13.2 8.6 12.8 10.4C12.9 11.8 13.6 12.6 15.2 13V15.6H4.4V13C6 12.6 6.8 11.8 6.8 10.4C3.8 9.8 1.4 7.6 0.4 4.8H5.6Z"),
+  // Archer: a bow and its string, no arrow
+  archer: path("M3.4 0.4C12.4 0.8 17.4 5.6 17.6 14.6L15.4 14.8C15.2 11.2 14.2 8.6 12.2 6.6L11.4 5.8C9.4 3.8 6.8 2.8 3.2 2.6Z") + bar(3.4, 1.6, 16.4, 14.6, 1.2),
+  // Swordfighter, Axe fighter, Pike fighter: the arm row's weapons on its diagonal
+  swordfighter: path("M16.8 1.2L16 4.6L7.6 13L5 10.4L13.4 2Z") + bar(2.6, 9.4, 8.6, 15.4, 1.9) + bar(5.6, 12.4, 2.6, 15.4, 1.9) + disc(2.2, 15.8, 1.5),
+  axefighter: bar(1.6, 16.4, 12.6, 3, 1.9) + path("M9.6 4.4L12.6 1.4C14.8 2.6 16.6 3.4 17.6 3.4C17.8 7.6 15.8 11.4 12 13C11.8 11 11.4 9.2 9.4 7.4Z"),
+  pikefighter: bar(1.2, 16.8, 12, 6, 1.7) + path("M17.2 0.8C17 4 15.6 6.8 13 8.4L9.6 5C11.2 2.4 14 1 17.2 0.8Z") + bar(8.6, 6.4, 11.6, 9.4, 1.5),
 } as const;
 export type FangIcon = keyof typeof SHAPES;
 
@@ -109,6 +136,7 @@ export const ORDER_ICON: Readonly<Record<string, string>> = {
   build: FANG_ICON.build, follow: FANG_ICON.follow, gather: FANG_ICON.gather, hunt: FANG_ICON.hunt, hold: FANG_ICON.hold, ring: FANG_ICON.ring, burn: FANG_ICON.burn,
   guard: FANG_ICON.guard, // step 9: the shield the wing guard uses (bone on iron)
   teardown: FANG_ICON.teardown, // step 12
+  forge: FANG_ICON.forge, free: FANG_ICON.free, // VS step 20
   repair: FANG_ICON.repair, // RP: the glyph, as its neighbours' (the atlas frame ord-repair is the same picture)
 };
 // the "Build sites" order (key "build" in ORDERS) and the Build popover tile (key "build" too) share the hammer

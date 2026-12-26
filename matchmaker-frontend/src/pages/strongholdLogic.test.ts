@@ -41,6 +41,8 @@ describe('Of Fire and Fang (art brief 5.3)', () => {
     expect(GROUPS.map(([k]) => k)).toContain('fang')
     const yards = FANG_BUILDINGS.map((b) => b.yard)
     for (const k of FANG_BUILDS) expect(yards).toContain(k)
+    expect(FANG_BUILDINGS.find((b) => b.yard === 'forge')!.review).toEqual(['New building: the forge.'])
+    expect(FANG_BUILDINGS.find((b) => b.yard === 'gate')!.review).toContain('A broken bar now looks clearly broken.')
     expect(yards).toContain('run'); expect(yards).toContain('bush')
     for (const b of FANG_BUILDINGS) { expect(b.review).toBeTruthy(); expect(BUILDINGS).toContain(b) }
   })

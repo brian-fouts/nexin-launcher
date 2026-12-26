@@ -17,7 +17,7 @@ export const FF_CLIPS = ["ff_bell", "ff_bow_loose", "ff_arrow_wood", "ff_arrow_b
   "ff_claw", "ff_hiss", "ff_feed", "ff_hurt", "ff_fall", "ff_burn", "ff_fire_catch", "ff_fire_loop", "ff_chop", "ff_stone",
   "ff_water", "ff_build", "ff_batter", "ff_wall_break", "ff_bear", "ff_boar", "ff_wolf", "ff_deer", "ff_amb_day",
   "ff_amb_night", "ff_dawn", "ff_dusk", "ff_torch", "ff_loon",
-  "ff_repair", "ff_repair_stone", "ff_bar_break", "ff_brazier_fall"] as const;
+  "ff_repair", "ff_repair_stone", "ff_bar_break", "ff_brazier_fall", "ff_anvil"] as const;
 export type FfClip = typeof FF_CLIPS[number];
 
 /** One sound event: its clip, heard dB for your own / others' (brief "Heard levels", never above -22), the least time
@@ -45,6 +45,7 @@ export const SFX = {
   batter: { clip: "ff_batter", own: -32, other: -32, gap: 0.5 },
   repair: { clip: "ff_repair", own: -36, other: -36, gap: 0.3, per: true }, // RP: each mallet blow, on its contact frame (scene)
   repairStone: { clip: "ff_repair_stone", own: -36, other: -36, gap: 0.3, per: true },
+  anvil: { clip: "ff_anvil", own: -36, other: -36, gap: 0.3, per: true }, // VS: the smith's blow, on its contact frame
   barBreak: { clip: "ff_bar_break", own: -30, other: -30, gap: 0.5 }, // from the first frame of the fall
   brazierFall: { clip: "ff_brazier_fall", own: -30, other: -30, gap: 0.5 },
   wallBreak: { clip: "ff_wall_break", own: -30, other: -30, gap: 0.5 },
@@ -331,6 +332,8 @@ export class FangSound {
     }
   }
 
+  /** VS: the smith's hammer on the anvil, on its contact frame (FangScene.onAnvil). */
+  anvil(uid: number, x: number, y: number, now: number) { this.emit("anvil", x, y, now, uid === this.me, uid); }
   /** A mallet blow at (x, y) by unit `uid`, the frame its clip meets the work (FangScene.onBlow); `stone`: a stone wall
    *  or gate, or a brazier. */
   blow(uid: number, x: number, y: number, stone: boolean, now: number) { this.emit(stone ? "repairStone" : "repair", x, y, now, uid === this.me, uid); }

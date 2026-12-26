@@ -352,6 +352,6 @@ describe("F6 drag: no per-frame allocation (CA7, the A1 source check extended)",
     const frame = client.slice(client.indexOf("    frame(now) {"), client.indexOf("    busy: () =>"));
     expect(frame.length).toBeGreaterThan(200);
     expect(frame).not.toMatch(/\(window as any\)\.__fang\w+ = \(/); // harness hooks: set once at mount, not a closure a frame
-    expect(scene).toMatch(/if \(this\.drag\.holds\(u\.uid\)\) continue;/);
+    expect(scene).toMatch(/if \(this\.drag\.holds\(u\.uid\)\) \{[^\n]*rest\.on = false; h\.ox = h\.oy = 0;[^\n]*continue; \}/);
   });
 });

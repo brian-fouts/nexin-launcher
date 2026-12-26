@@ -1409,7 +1409,7 @@ Why: a vampire at the north side of a gate, or a human behind their own wall, is
 VS-R28 **Mechanism:** the cut is one value per building instance, in the alpha of the BatchedMesh colour texture. +0 calls, +0 triangles, shadow pass unchanged (R5).
     - `Batch` makes the texture in its constructor (not the proxy batch): no program is compiled at the first cut.
     - rgb stays 1. Alpha = keep + 4 k: keep 1 solid .. 0 gone; k = round((cut height in scene y + 20) x 50). Untouched alpha 1 = solid. Decoded in the vertex shader.
-    - `batchCutMaterial` in `art/fangCutaway.ts`, all under `#ifdef USE_BATCHING_COLOR`; height = `(modelMatrix * batchingMatrix * position).y`; same Bayer fade and discard as `cutawayMaterial`.
+    - `batchCutMaterial` in `art/fangCutaway.ts`, the vertex part under `#ifdef USE_BATCHING_COLOR` (found in play: three sets that define for the vertex shader only, so the fragment part goes by the varying); height = `(modelMatrix * batchingMatrix * position).y`; same Bayer fade and discard as `cutawayMaterial`.
       The game adds it to every kit material but the flame, after `roofMaterial` (which overwrites the shader hook and its key) and `buildingPools`.
     - Not `aCut` (per vertex, and all buildings of one look share the vertices) and not a uniform by building (materials are shared by two batches, with other instance ids in each).
     Tests: alpha round trip for heights -10..60 m (<= 2 cm) and keep 0, 0.5, 1; the texture is there before the first building; roof, triplanar and pool code still in the shader

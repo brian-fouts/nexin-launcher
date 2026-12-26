@@ -1,5 +1,5 @@
 {
- "image": "shop-0026d9e7.png",
+ "image": "shop-16dc811c.png",
  "width": 928,
  "height": 960,
  "frames": {
@@ -192,6 +192,12 @@
   "act-brazier": {
    "x": 768,
    "y": 320,
+   "w": 160,
+   "h": 160
+  },
+  "forge": {
+   "x": 480,
+   "y": 800,
    "w": 160,
    "h": 160
   }

@@ -39,6 +39,9 @@ export interface Selection { title: string; text?: string; rows?: SelRow[]; hint
   respawn?: string;
   /** A state line in brass (Flintlock: "You have the flag: bring it home!", "Protected 3"). */
   banner?: string;
+  /** Fang's villager skills: always five rows of a glyph (svg markup of the game's own), a name and a percent; a shorter
+   *  list leaves the rest blank, so nothing moves. `marks`: the percents marked on each bar. */
+  bars?: { list: { svg: string; label: string; pct: number }[]; rows: number; marks: number[] };
   /** Watching someone: the title shows dim (art brief). */
   watching?: boolean }
 
@@ -59,7 +62,10 @@ export function selectionHtml(s: Selection | null): string {
   const text = s.text ? `<div class="hud-sel-text">${esc(s.text)}</div>` : "";
   const respawn = s.respawn ? `<div class="hud-sel-respawn"><span>Respawn</span><b>${esc(s.respawn)}</b></div>` : "";
   const banner = s.banner ? `<div class="hud-sel-banner">${esc(s.banner)}</div>` : "";
-  return `<div class="hud-sel-title${s.watching ? " dim" : ""}">${esc(s.title)}</div>${respawn}${banner}${text}${rows}` +
+  const bars = s.bars ? Array.from({ length: s.bars.rows }, (_, i) => s.bars!.list[i]).map((b) => b
+    ? `<div class="hud-sel-bar"><i>${b.svg}</i><span>${esc(b.label)}</span><u><s style="width:${b.pct}%"></s>${s.bars!.marks.map((m) => `<em style="left:${m}%"></em>`).join("")}</u><b>${b.pct}</b></div>`
+    : `<div class="hud-sel-bar"></div>`).join("") : "";
+  return `<div class="hud-sel-title${s.watching ? " dim" : ""}">${esc(s.title)}</div>${respawn}${banner}${text}${bars}${rows}` +
     `${s.hint ? `<div class="hud-sel-hint">${esc(s.hint)}</div>` : ""}`;
 }
 

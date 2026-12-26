@@ -1,5 +1,6 @@
 // The Menagerie's 3D view: one animal from procedural-animals (MIT) on a meadow, walking a wide circle while the
 // camera follows; drag to orbit, scroll to zoom. Loaded only on the Menagerie page (three.js stays out of the rest).
+import { TitleTag } from './fangTitleTag'
 import * as THREE from 'three'
 import { ShotFrame } from './menagerieShotFrame'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -162,6 +163,7 @@ export class MenagerieScene {
   /** Builds and shows a creature (replacing the current one). Resolves once it's on screen. */
   async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | ReturnType<SkimmerStage['actor']> | null> {
     const token = ++this.token
+    this.titled = !!c.titles
     if (this.orbitFrozen) this.frozen = this.orbitFrozen = false // leaving a reported frame: the next pick plays
     if (c.vehicle === 'skimmer') return this.showSkimmer(token, c.skimmer ?? 'eye')
     this.closeSkimmer()
@@ -632,13 +634,19 @@ export class MenagerieScene {
 
   private emit() { this.onState(this.state) }
 
+  /** The villager's title over his head, at the game's size (Creature.titles; brief "skills" 13): null = off. */
+  private titleTag = new TitleTag(this.scene)
+  private titled = false
+  setTitle(text: string | null) { this.titleTag.text = text }
+  private titleOwner() { return this.titled && !this.dead && this.animal && isCharacter(this.animal) ? this.animal.object : null }
+
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop)
     const now = this.clock.ms()
     const dt = frameDt(now, this.last)
     this.last = now
     const a = this.animal
-    if (this.frozen) { if (this.orbitFrozen) this.controls.update(); this.renderer.render(this.scene, this.camera); return }
+    if (this.frozen) { if (this.orbitFrozen) this.controls.update(); this.titleTag.step(this.titleOwner(), this.camera, this.host.clientHeight); this.renderer.render(this.scene, this.camera); return }
     if (a && !this.clock.paused) { // paused: nothing moves but the orbiting camera
       this.graph?.step(now / 1000)
       if (this.speed > 0 && !this.dead) {
@@ -672,6 +680,7 @@ export class MenagerieScene {
     }
     if (!this.review) this.controls.update()
     else this.camera.lookAt(this.controls.target)
+    this.titleTag.step(this.titleOwner(), this.camera, this.host.clientHeight)
     this.renderer.render(this.scene, this.camera)
   }
 
@@ -732,6 +741,7 @@ export class MenagerieScene {
     this.dropActor()
     this.victim?.dispose(); this.victim = null
     this.row.forEach((r) => r.dispose())
+    this.titleTag.dispose()
     this.controls.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()

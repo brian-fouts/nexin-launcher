@@ -87,7 +87,7 @@ describe('graph per character kind (AS3)', () => {
     const has = (id: string, ...names: string[]) => expect(Object.keys(graphOf(byId(id)).ids)).toEqual(expect.arrayContaining(names))
     has('fang-vampire', 'idle', 'walk', 'run', 'lie-down', 'sleep', 'get-up', 'feed', 'idle~feed', 'feed~idle',
       'hide-drag', 'hide-drag-hold', 'hide-release', 'hide-cover', 'attack', 'hit', 'die', 'tear', 'idle~tear', 'walk~tear', 'run~tear', 'tear~idle')
-    has('fang-worker', ...['chop', 'mine', 'pick', 'build', 'repair', 'fill', 'butcher', 'carry_wood', 'carry_meat'])
+    has('fang-worker', ...['chop', 'mine', 'pick', 'build', 'repair', 'smith', 'fill', 'butcher', 'carry_wood', 'carry_meat'])
     has('fang-soldier-sword', 'guard', 'attack')
     has('red-deer', 'graze', 'graze~idle', 'gallop', 'run')
     has('fang-bear', 'stand', 'standup', 'standup~stand', 'lie~stand', 'sleep', 'sit', 'gallop', 'death')
@@ -107,17 +107,17 @@ describe('graph per character kind (AS3)', () => {
     expect(route(vg, 'tear', 'hide-drag')).toEqual(['tear', 'tear~idle', 'idle', 'hide-drag'])
     for (const end of ['hit', 'die']) expect(route(vg, 'tear', end)).toEqual(['tear', end])
     for (const [to, max] of [['walk', 0.2], ['run', 0.2], ['hit', 0.2], ['die', 0.2]] as const) expect(vg.fade[vg.ids.tear * vg.n + vg.ids[to]]).toBeLessThanOrEqual(max + 1e-6)
-    for (const id of ['fang-worker', 'fang-worker-girl']) { // a repair is stepped into, from standing or a gait; it ends by a step back, or walks straight off
+    for (const id of ['fang-worker', 'fang-worker-girl']) for (const work of ['repair', 'smith']) { // a repair or the smith's work is stepped into, from standing or a gait; it ends by a step back, or walks straight off
       const g = graphOf(byId(id))
-      for (const from of ['idle', 'walk', 'run']) expect(route(g, from, 'repair'), id).toEqual([from, `${from}~repair`, 'repair'])
-      expect(route(g, 'chop', 'repair'), id).toEqual(['chop', 'idle', 'idle~repair', 'repair'])
+      for (const from of ['idle', 'walk', 'run']) expect(route(g, from, work), id).toEqual([from, `${from}~${work}`, work])
+      expect(route(g, 'chop', work), id).toEqual(['chop', 'idle', `idle~${work}`, work])
       expect(route(g, 'walk', 'idle'), id).toEqual(['walk', 'idle'])
-      expect(route(g, 'idle~repair', 'die'), id).toEqual(['idle~repair', 'die'])
-      expect(route(g, 'repair', 'idle'), id).toEqual(['repair', 'repair~idle', 'idle'])
-      expect(route(g, 'repair', 'chop'), id).toEqual(['repair', 'repair~idle', 'idle', 'chop'])
-      for (const to of ['walk', 'run', 'hit', 'die']) expect(route(g, 'repair', to), id).toEqual(['repair', to])
+      expect(route(g, `idle~${work}`, 'die'), id).toEqual([`idle~${work}`, 'die'])
+      expect(route(g, work, 'idle'), id).toEqual([work, `${work}~idle`, 'idle'])
+      expect(route(g, work, 'chop'), id).toEqual([work, `${work}~idle`, 'idle', 'chop'])
+      for (const to of ['walk', 'run', 'hit', 'die']) expect(route(g, work, to), id).toEqual([work, to])
     }
-    // the via edges wait for AS5's clips: drop, getup, graze-up, feed-kneel, feed-rise; the tear's and the repair's ways in and out
+    // the via edges wait for AS5's clips: drop, getup, graze-up, feed-kneel, feed-rise; the tear's, the repair's and the smith's ways in and out
     const viaClips = new Set([...glbBodies, ...beastBodies].flatMap((b) => { const g = graphOf(b); return g.names.filter((x) => x.includes('~')).map((x) => g.clips[g.clip[g.ids[x]]]) }))
     expect([...viaClips].sort()).toEqual([...PENDING_VIA].sort())
   })

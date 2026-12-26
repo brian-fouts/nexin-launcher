@@ -8,7 +8,8 @@ import { ACT_FRAME, FANG_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } fr
 import { spriteCss } from "./shopLogic";
 import { STOCK_ICON, duskDarkLine, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
-import type { Resource, SelRow } from "./hudLogic";
+import type { Resource, SelRow, Selection } from "./hudLogic";
+import { BAR_ROWS, BY_HAND, MASTER_AT, NO_SKILL, TITLE_AT, forgeRow, type CrewPanel, type ForgeNow } from "./fangSkills";
 
 export interface FangMe {
   side: number; hp: number; max: number; alive: boolean; hidden?: boolean;
@@ -180,6 +181,7 @@ export class FangHud {
    *  line, where a long reason was cut off. */
   answer(e: { k: string; why?: string; c?: string }): string | null {
     if (!e.why || !REFUSAL_KINDS.includes(e.k)) return null;
+    if (e.c === "forge_front" || e.c === "forge_yard") return e.why; // VS: whole sentences, three lines on a phone
     return e.k === "refused" ? `Can't build there: ${e.why}` : e.why;
   }
 
@@ -210,19 +212,26 @@ export class FangHud {
     if (l) this.hud.message(l.text, l.kind, "phase");
   }
 
+  /** A picked villager's skills (one: always five bar rows; several: their titles counted), VS step 20. */
+  private crew(c: CrewPanel, work: string | null | undefined): Pick<Selection, "text" | "bars" | "hint"> {
+    if (!c.bars) return { text: work ?? c.count ?? SELECTED_TEXT, ...(!work && c.count ? { hint: SELECTED_TEXT } : {}) };
+    return { text: work ?? (c.byHand ? BY_HAND : c.bars.length ? "Esc clears." : NO_SKILL),
+      bars: { list: c.bars.map((b) => ({ svg: FANG_ICON[b.icon as keyof typeof FANG_ICON], label: b.label, pct: b.pct })), rows: BAR_ROWS, marks: [TITLE_AT, MASTER_AT] } };
+  }
+
   /** The bottom panel's status box: the world loading, then the hero model wait (the `fang-hero` hook), else you. */
   status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[], village?: Village | null, picking?: string | null, selected?: string | null,
-    work?: string | null) { // `work`: what goes on under your hand (a repair by the picked villagers, your own sabotage)
-    let s: { title: string; text?: string } | null;
+    work?: string | null, crew?: CrewPanel | null, forge?: ForgeNow | null) { // `work`: what goes on under your hand (a repair by the picked villagers, your own sabotage)
+    let s: Selection | null;
     if (world === "loading") s = { title: "Loading Fang Vale", text: "Trees, river and torches are on their way" };
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
     else if (picking) s = { title: `Placing: ${picking}`, text: "Click the ground near your hero. R turns it, Esc cancels." };
-    else if (selected && me?.side === HUMANS && me.alive) s = { title: `Selected: ${selected}`, text: work ?? SELECTED_TEXT,
-      ...(village ? { rows: villageRows(village, me.fol, me.fw) } : {}) }; // step 9: what you selected (52e4abcd)
+    else if (selected && me?.side === HUMANS && me.alive) s = { title: `Selected: ${crew?.title ?? selected}`, ...(crew ? this.crew(crew, work) : { text: work ?? SELECTED_TEXT }),
+      ...(village && !crew?.bars ? { rows: villageRows(village, me.fol, me.fw) } : {}) }; // step 9: what you selected (52e4abcd)
     else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
       text: (me.alive && (burnLine(me) ?? work ?? dragStatus(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
-      ...(village ? { rows: villageRows(village, me.fol, me.fw) } : {}) };
+      ...(village ? { rows: [...villageRows(village, me.fol, me.fw), ...(forge && me.side === HUMANS ? [forgeRow(forge)] : [])] } : {}) };
     else s = { title: "Watching" };
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;

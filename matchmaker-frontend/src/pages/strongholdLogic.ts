@@ -102,12 +102,13 @@ const DAMAGE = 'Damage now shows in two steps.'
 const R = [DAMAGE, 'sized right next to a person', 'wood and stone versions', 'build stages, damage and rubble', 'looks right by day and night']
 export const FANG_BUILDINGS: Building[] = ([
   ['wall', 'Wall', 'Pointed logs on a bark-stripped rail, or dry-laid stone with a squared coping; 4 m long, 2.8 m high.', R],
-  ['gate', 'Gate', 'Two plank leaves on iron strap hinges, barred inside; they swing inward in a second. Press Open/Close.', ['The bar is broken: the gate hangs open.', ...R, 'the gate swings open and shut']],
+  ['gate', 'Gate', 'Two plank leaves on iron strap hinges, barred inside; they swing inward in a second. Press Open/Close.', ['A broken bar now looks clearly broken.', ...R, 'the gate swings open and shut']],
   ['watchtower', 'Watchtower', 'Four posts with cross braces, a ladder, a plank platform at 5.8 m and a shingled roof; the stone tier stands on a 3 m plinth.', R],
   ['storehouse', 'Storehouse', 'A log store with a shingled roof and a lean-to over the log pile, barrels and sacks. Wood only.', R],
   ['torch', 'Torch', 'A 2 m pitch-headed post; it burns at dusk and night (one of the four pooled lights).', R],
   ['brazier', 'Brazier', 'An iron bowl on a dry-stone stand, burning bright at night; lights a wider circle than a torch.', ['The brazier is torn down.', ...R]],
   ['bell', 'Alarm bell', 'A bronze bell in a 3 m timber frame; press Ring: it swings, the clapper lags, it settles.', [...R, 'the bell swings and settles']],
+  ['forge', 'Forge', 'A stone hearth and chimney under half a roof, an anvil in the open yard, a rack with a bow, a sword, an axe and a pike. The fire is banked: it gives no light.', ['New building: the forge.']],
   ['run', 'Wall run', 'Wood and stone wall sections side by side with the gate, a watchtower and a torch, as a village grows.', ['wood and stone sections join neatly']],
   ['bush', 'Berry bush', 'Dark berries on a low shrub, full to picked (left to right); picking takes the berries one cluster at a time.', ['berries easy to see from the game camera', 'bush empties as berries are picked']],
 ] as [YardScene, string, string, string[]][]).map(([yard, name, blurb, review]) => ({ id: `fang-${yard}`, name, kind: 'fang' as const, yard, blurb, usedIn: 'Of Fire and Fang', review }))

@@ -14,7 +14,7 @@ export const LABEL: Record<string, string> = {
   storehouse: "Storehouse", forge: "Forge", settler: "Settler", upgrade: "Stone upgrade",
   "arm-bow": "Bow", "arm-sword": "Sword", "arm-axe": "Axe", "arm-pike": "Pike",
 };
-const ABOUT: Record<string, string> = {
+export const ABOUT: Record<string, string> = {
   wall: "A 4 m log wall. Blocks everyone.",
   gate: "Your side walks through, vampires don't.",
   tower: "A soldier holding next to it climbs up and shoots farther.",
@@ -22,6 +22,7 @@ const ABOUT: Record<string, string> = {
   brazier: "Light, radius 18 m. Burns 4 wood each night.",
   bell: "Rings when a vampire is seen near it: everyone hears.",
   storehouse: "Workers deliver here: a nearer one is a shorter trip.",
+  forge: "A smith works here: weapons for less wood. Turn it (R) so the front is clear.",
   settler: "A new worker arrives at the next dawn.",
   upgrade: "The nearest wall or gate turns to stone (more HP).",
   // N17 Arm row tooltips (game-designer's words)
@@ -54,6 +55,7 @@ export const BUILD_SHOP: ShopDef = {
     { key: "wall", hot: "1", placeholder: "▭" }, { key: "gate", hot: "2", placeholder: "⊓" }, { key: "tower", hot: "3", placeholder: "⊼" },
     { key: "torch", hot: "4", placeholder: "ı" }, { key: "brazier", hot: "5", placeholder: "ᐯ" }, { key: "bell", hot: "6", placeholder: "∩" },
     { key: "storehouse", hot: "7", placeholder: "⌂" }, { key: "settler", hot: "8", placeholder: "+" }, { key: "upgrade", hot: "9", placeholder: "▦" },
+    { key: "forge", hot: "0", placeholder: "╥" }, // VS step 20: last, so the nine keys before it stay
   ],
   // N17: the Arm row, click only (no hot key: 1-9 are the buildings', WASD moves): arms your newest follower. Its
   // pictures are frames arm-<weapon> in the Build atlas (shop.json); until the artist adds them, the glyphs.
@@ -70,8 +72,9 @@ export const armOf = (key: string): Weapon | null => (WEAPONS as readonly string
 export const article = (word: string) => ("aeiou".includes(word.charAt(0).toLowerCase()) && word ? "an" : "a");
 /** The info slot's arm lines (fx "arm", to you only): s 0 the order ("Ada walks to the storehouse for a pike (20 wood)"),
  *  s 1 done ("Ada: pike"). `prices`: the static's "arms". */
-export function armLine(e: { n?: string; w?: string; s?: number }, prices?: Record<string, Record<string, number>>): string | null {
+export function armLine(e: { n?: string; w?: string; s?: number; r?: number }, prices?: Record<string, Record<string, number>>): string | null {
   if (!e.n || !e.w) return null;
+  if (!e.s && e.r) return `${e.n} walks to the storehouse for ${article(e.w)} ${e.w} from the forge's rack`; // VS: made, so no price
   return e.s ? `${e.n}: ${e.w}` : `${e.n} walks to the storehouse for ${article(e.w)} ${e.w} (${costLine(prices?.[e.w])})`;
 }
 
@@ -87,6 +90,12 @@ export const ORDERS = [
   { key: "hold", hot: "H", label: "Unfollow", desc: "the selected followers leave you (none selected: all of them), back to their work or standing where they are" },
   { key: "ring", hot: "Q", label: "Ring bell", desc: "ring the alarm bell you stand by: every villager hears it" },
   { key: "burn", hot: "I", label: "Burn nest", desc: "by day at a nest's entrance: 20 wood and 20 s standing still; a vampire inside is in the sun" },
+] as const;
+/** VS step 20: while villagers are picked, Ring bell's and Burn nest's places on the bar hold these two (both keep their
+ *  keys); Work the forge only once a finished forge is known. Neither key moves anybody. */
+export const PICKED_ORDERS = [
+  { key: "free", hot: "Z", label: "Free", desc: "the picked villagers go back to the village's own work and keep their skills; the number: how many of them keep a job a player gave" },
+  { key: "forge", hot: "C", label: "Work the forge", desc: "one picked worker works the forge until told otherwise: it makes the village's weapons for less (or click the forge). Nobody picked: C chooses what it makes" },
 ] as const;
 export const ORDER_KEYS: Record<string, string> = Object.fromEntries(ORDERS.map((o) => [o.hot.toLowerCase(), o.key]));
 
@@ -123,16 +132,20 @@ export function armShortfall(cost: Record<string, number> | undefined, s: Stock,
 }
 
 /** A good's frame in the Build atlas (its tile price and the top bar's counters use the same icons). */
-const STOCK_FRAME: Record<string, string> = { food: "food", water: "water", wood: "fang-wood", stone: "fang-stone" };
+export const STOCK_FRAME: Record<string, string> = { food: "food", water: "water", wood: "fang-wood", stone: "fang-stone" };
 
-/** The Build popover's cells: each one's cost as text (shop.cost is a single number, so `unit` carries the rest). */
-export function buildItems(st: any, v: Village | null, pending?: string | null): ShopItem[] {
+/** `rack`: what lies ready in the village's forge (VS): an Arm click takes it first, for nothing.
+ *  The Build popover's cells: each one's cost as text (shop.cost is a single number, so `unit` carries the rest). */
+export function buildItems(st: any, v: Village | null, pending?: string | null, rack?: Partial<Record<string, number>> | null): ShopItem[] {
   const s = v?.stock ?? { food: 0, water: 0, wood: 0, stone: 0 };
   const cost = (k: string): Record<string, number> =>
     k === "settler" ? settlerCost(st, v) : k === "upgrade" ? { stone: st?.upgrade?.wall?.[0] ?? 15 } : st?.cost?.[k] ?? {};
   const arms = (BUILD_SHOP.groups ?? []).flatMap((g) => g.items).map((i) => {
     const c: Record<string, number> = st?.arms?.[armOf(i.key) ?? ""] ?? {};
     const short = armShortfall(c, s, pending ? st?.arms?.[pending] : null), poor = short.length > 0; // the pending order's refund counts
+    const ready = rack?.[armOf(i.key) ?? ""] ?? 0;
+    if (ready > 0) return { key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, mark: `${ready} ready`, price: `nothing, ${ready} ready on the forge's rack`, poor: false,
+      about: ABOUT[i.key] } as ShopItem; // VS: a made one is free
     return {
       key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, price: costLine(c), poor,
       parts: poor ? short.map(([k, n]) => ({ n: -n, key: STOCK_FRAME[k] ?? k })) : Object.entries(c).map(([k, n]) => ({ n, key: STOCK_FRAME[k] ?? k })),

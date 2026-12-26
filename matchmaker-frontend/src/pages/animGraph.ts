@@ -281,17 +281,37 @@ export class AnimFsm {
 // plays its stand-in (a beast: the library's posture fade; T3-T6: a 0.3 s fade) for VIA_FALLBACK_S seconds.
 
 /** The AS5 transition clips (T1-T6), the ways into and out of the tear and a repair: via names a body may not have. */
-export const PENDING_VIA: readonly string[] = ['drop', 'getup', 'graze-up', 'feed-kneel', 'feed-rise', 'tear-in', 'tear-end', 'repair-in', 'repair-end']
+export const PENDING_VIA: readonly string[] = ['drop', 'getup', 'graze-up', 'feed-kneel', 'feed-rise', 'tear-in', 'tear-end', 'repair-in', 'repair-end', 'smith-in', 'smith-end']
 /** A missing via clip's stand-in time (s): T1 drop and T2 getup hold the library's posture fade (the gait waits for
  *  it); T3-T6 are a plain fade into the next state. */
-export const VIA_FALLBACK_S: Readonly<Record<string, number>> = { drop: 0.9, getup: 1.4, 'graze-up': 0, 'feed-kneel': 0, 'feed-rise': 0, 'tear-in': 0, 'tear-end': 0, 'repair-in': 0, 'repair-end': 0 }
+export const VIA_FALLBACK_S: Readonly<Record<string, number>> = { drop: 0.9, getup: 1.4, 'graze-up': 0, 'feed-kneel': 0, 'feed-rise': 0, 'tear-in': 0, 'tear-end': 0, 'repair-in': 0, 'repair-end': 0, 'smith-in': 0, 'smith-end': 0 }
 
-/** Villager work loops (from and back to idle; repair is stepped into through repair-in, also from a gait, and steps back through repair-end, or walks straight off; fill / butcher leave at their rise, brief exit windows). */
-export const WORK_CLIPS: readonly string[] = ['chop', 'mine', 'pick', 'build', 'fill', 'butcher', 'repair']
+/** Villager work loops (from and back to idle; repair is stepped into through repair-in, also from a gait, and steps back through repair-end, or walks straight off, and so is smith; fill / butcher leave at their rise, brief exit windows). */
+export const WORK_CLIPS: readonly string[] = ['chop', 'mine', 'pick', 'build', 'fill', 'butcher', 'repair', 'smith']
 export const CARRY_CLIPS: readonly string[] = ['carry_wood', 'carry_stone', 'carry_water', 'carry_berries', 'carry_meat']
 const WORK_EXIT: Record<string, [number, number]> = { fill: [3.6, 3.9], butcher: [1.6, 1.83] }
 /** The procedural beasts' resting postures (held until left). */
 export const BEAST_POSTURES: readonly string[] = ['sit', 'lie', 'sleep', 'standup']
+
+interface TrackLike { name: string; values: ArrayLike<number> & { fill(v: number): unknown }; clone(): TrackLike }
+interface ClipLike { name: string; tracks: TrackLike[]; clone(): ClipLike }
+/** The smith's way in and out, made once at load (they are not in the files): the repair's own steps with the hammer
+ *  in the mallet's place, and the mallet hidden. Adds them to `clips` (three.js clips) where the body has a `smith`. */
+export function smithWays<C extends ClipLike>(clips: C[]): C[] {
+  const get = (n: string) => clips.find((c) => c.name === n)
+  if (!get('smith') || get('smith-in')) return clips
+  for (const way of ['in', 'end']) {
+    const src = get(`repair-${way}`)
+    if (!src) continue
+    const c = src.clone() as C
+    c.name = `smith-${way}`
+    const size = c.tracks.find((t) => t.name.endsWith('prop_mallet.scale'))
+    for (const t of c.tracks) t.name = t.name.replace('prop_mallet.', 'prop_hammer.')
+    if (size) { const away = size.clone(); away.name = away.name.replace('prop_hammer.', 'prop_mallet.'); away.values.fill(0); c.tracks.push(away) }
+    clips.push(c)
+  }
+  return clips
+}
 
 const two = (a: string, b: string, fade?: number): AnimEdgeDef[] => [{ from: a, to: b, fade }, { from: b, to: a, fade }]
 
@@ -303,10 +323,13 @@ function humanBase(): AnimGraphDef {
     ...WORK_CLIPS.map((w) => ({ name: w, exit: WORK_EXIT[w] })), ...CARRY_CLIPS.map((c) => ({ name: c })),
     { name: 'attack', mode: 'once' as const }, { name: 'shoot', mode: 'once' as const }, { name: 'guard' }, { name: 'hit', ret: true }, { name: 'die', mode: 'once' as const }]
   const edges: AnimEdgeDef[] = [...two('idle', 'walk'), ...two('walk', 'run'), ...two('idle', 'run'),
-    ...WORK_CLIPS.filter((w) => w !== 'repair').flatMap((w) => two('idle', w, w === 'butcher' ? 0.35 : undefined)),
+    ...WORK_CLIPS.filter((w) => w !== 'repair' && w !== 'smith').flatMap((w) => two('idle', w, w === 'butcher' ? 0.35 : undefined)),
     ...['idle', 'walk', 'run'].map((from) => ({ from, to: 'repair', via: 'repair-in', t: 0.3, fade: 0.15 })),
     // t under the clip's 0.47 s: the way to idle must stay shorter than repair -> walk -> idle
     { from: 'repair', to: 'idle', via: 'repair-end', t: 0.1, fade: 0.15 }, { from: 'repair', to: 'walk', fade: 0.2 }, { from: 'repair', to: 'run', fade: 0.2 },
+    // the smith's work: the same way in and out with the hammer in hand (smithWays below)
+    ...['idle', 'walk', 'run'].map((from) => ({ from, to: 'smith', via: 'smith-in', t: 0.3, fade: 0.2 })),
+    { from: 'smith', to: 'idle', via: 'smith-end', t: 0.1, fade: 0.15 }, { from: 'smith', to: 'walk', fade: 0.2 }, { from: 'smith', to: 'run', fade: 0.2 },
     ...CARRY_CLIPS.flatMap((c) => [...two('idle', c), ...two('walk', c)]),
     { from: 'idle', to: 'attack', fade: 0.3 }, { from: 'attack', to: 'idle' }, { from: 'idle', to: 'shoot', fade: 0.3 }, { from: 'shoot', to: 'idle' },
     ...two('idle', 'guard'), { from: 'guard', to: 'attack', fade: 0.15 },

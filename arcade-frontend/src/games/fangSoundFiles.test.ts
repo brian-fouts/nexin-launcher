@@ -12,7 +12,8 @@ const DIR = new URL("../../public/sfx/", import.meta.url);
 const CLIPS = ("ff_bell ff_bow_loose ff_arrow_wood ff_arrow_body ff_arrow_ground ff_swing ff_hit_body ff_claw ff_hiss ff_feed "
   + "ff_hurt ff_fall ff_burn ff_fire_catch ff_fire_loop ff_chop ff_stone ff_water ff_build ff_batter ff_wall_break "
   + "ff_bear ff_boar ff_wolf ff_deer ff_amb_day ff_amb_night ff_dawn ff_dusk ff_torch ff_loon "
-  + "ff_repair ff_repair_stone ff_bar_break ff_brazier_fall").split(" "); // the repairs (step 12)
+  + "ff_repair ff_repair_stone ff_bar_break ff_brazier_fall " // the repairs (step 12)
+  + "ff_anvil").split(" "); // villager skills (step 19)
 
 // + the Epidemic Sound files (pass B: ff_stone, ff_wall_break; ff_loon, the owner's pick): never in git, deploy.sh copies them in (the catalogue
 // check makes sure they are there); CREDITS.txt marks them "Epidemic Sound (subscription)".
@@ -43,6 +44,10 @@ describe("Fang sound files", () => {
     const neu = ["ff_repair", "ff_repair_stone", "ff_bar_break", "ff_brazier_fall"];
     expect(neu.reduce((s, c) => s + statSync(new URL(c + ".mp3", DIR)).size, 0)).toBeLessThanOrEqual(100 * 1024);
     for (const c of neu) expect(FF_CLIPS as readonly string[]).toContain(c);
+  });
+  it("the anvil is there, small, and a match loads it (skills step 20)", () => {
+    expect(statSync(new URL("ff_anvil.mp3", DIR)).size).toBeLessThanOrEqual(10 * 1024);
+    expect(FF_CLIPS as readonly string[]).toContain("ff_anvil");
   });
   it("is not fetched by every game (not in the global FILES)", () => {
     expect(filesList).toMatch(/"whoosh1"/);

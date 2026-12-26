@@ -26,16 +26,16 @@
 #   ff34c3d3ef618801cb26cd82412e87b045058c6f3069c97614c38e1afce1b27d  characters/bodies/fang-drag-stag.glb
 #   08e5c001ba89b5f5d58e87e5c9cb2153d30b0e0497ac49289dffee8d1462cb13  characters/bodies/fang-drag-worker.glb
 #   ef77322f48d1e7de6a143eb3a5001ce26ac8d152b0a23db0c19ca97e1419c801  characters/fang-soldier.glb
-#   d2d2e881cfeaf5e98f47a196a2a382abf12a062cbb4867b273f5e5307528e089  characters/fang-worker-girl.glb
-#   c4ccbbd29523fe7b2b46642b44329346522c3206634200d3e723c922db44f711  characters/fang-worker.glb
+#   f6cc418e63f20a777d0fb5e9f1747c6bd614218b85562bdd85fd35bf68147c04  characters/fang-worker-girl.glb
+#   b02c8022447c7cced941ae4aad6e408850360a0a898861750f81e524ce1b0675  characters/fang-worker.glb
 #   a9b09e9df7d90d82b195b7ae0dbb7a33f016d6562d1955502a9cd93983f17fcb  characters/game/archer.glb
 #   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
 #   be91697687e68b921c9c8ac8457a79e59b2ba3c36b7a3d66f5732ad9a1fd45a4  characters/game/fang-hero.glb
 #   867b6b9650ad316f85957fe2c98938d49e6de92dc08259d3d85ae9b5a625513b  characters/game/fang-soldier.glb
 #   5cce8a2b029603265d3291283bd13ebf0b35e9d44fc45559d1e2ce2c9860252a  characters/game/fang-vampire-s3.glb
 #   dc06192f8a7a4a2f81b6a89d7e2bda854326239fa8990b131cd638690ba5730c  characters/game/fang-vampire.glb
-#   d0cdd2385b89e6e6d60b3d32d454e667484c1835e2c6f2b0fe88251940bd83f8  characters/game/fang-worker-girl.glb
-#   48d6389eba19eb900aadf9f58f4388089cd8663684ced0e2a23d095727ba752c  characters/game/fang-worker.glb
+#   5a352021853d22a3da835c4c21ee66408499d1208cddd296091ef474b2f4015f  characters/game/fang-worker-girl.glb
+#   d87203e6f563e69b51ac693c706ccf9c720622ff0433ca58020cdeefcd1063d7  characters/game/fang-worker.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
 #   ddc71e8541d7a7d3690dcef4995a9b7a42df916087c8df7816428a7631671af4  characters/game/ganfaul.glb
@@ -67,4 +67,4 @@
 #   9f4356773eae3dcbffc19005172cf772fa2af7a26133340b17d28de057b3c369  textures/flintlock/quarry/rock_ground_diff_512.jpg
 #   d325af294129768aa6115fbaa706b51daadb52d54b57b7f0fa9f1e950b04413a  textures/flintlock/quarry/rocks_ground_01_diff.jpg
 #   2243ef1fda7b39c40358faffad1bd60ff6ed00c02c04de9b14f8d03772bfed62  textures/flintlock/quarry/rocks_ground_01_nor_gl.jpg
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:f25aac48acea04ba7c5317d93fe6f9567a559a1c8f99b04b8b4b3721a64f6e75
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:a24130874d8007a8d38e34b32feefe21696d8c33fa2f100fe8ddff42b10ab605

@@ -79,6 +79,11 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
     expect(afterNoTicket("bling-my-grunt", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT });
   });
 
+  it("a browser that keeps nothing never hops: nothing would end a loop", () => {
+    const none = { getItem: () => null, setItem: () => {} };
+    for (const refusal of ["", "Ticket expired."]) expect(afterNoTicket("chonk-sticks", SID, refusal, LAUNCHER, none, 1_000_000)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT });
+  });
+
   it("the guard is per session", () => {
     const s = new Store();
     afterNoTicket("chonk-sticks", SID, "", LAUNCHER, s, 5);

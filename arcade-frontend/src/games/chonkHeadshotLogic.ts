@@ -68,7 +68,7 @@ export function teammateDragsEnemy(chonks: { id: string; tm: number; x: number; 
 export class HeadshotTip {
   private done: boolean;
   private pending = false; // on screen now: marked seen only once it stayed its full time (live-verify fix)
-  constructor(private readonly store: Storage | null) {
+  constructor(private readonly store: Pick<Storage, "getItem" | "setItem"> | null) {
     this.done = !!store?.getItem(HeadshotTip.KEY);
   }
   static readonly KEY = "nexin.hud.headshot.chonk-sticks";

@@ -51,6 +51,8 @@ PY
 drag_py; check "fangDragMath.ts DRAG_SPEED / DRAG_TURN_DPS equal fang_vampire.py's" 0 $?
 # the animation state graphs (plan "Animation state graphs", cto AG5): the Menagerie's original, the games' copy
 cmp -s "$ROOT/matchmaker-frontend/src/pages/animGraph.ts" "$ROOT/arcade-frontend/src/art/animGraph.ts"; check "arcade-frontend/src/art/animGraph.ts is the shared copy" 0 $?
+# Of Fire and Fang's titles over the villagers: the Menagerie's choice and the game's labels
+cmp -s "$ROOT/matchmaker-frontend/src/pages/fangTitles.ts" "$ROOT/arcade-frontend/src/art/fangTitles.ts"; check "arcade-frontend/src/art/fangTitles.ts is the shared copy" 0 $?
 # the Effects-page arrow, stuck in Shroom World's ground (docs/art/shroom-world.md step 10)
 cmp -s "$ROOT/matchmaker-frontend/src/pages/arrowProp.ts" "$ROOT/arcade-frontend/src/art/arrowProp.ts"; check "arcade-frontend/src/art/arrowProp.ts is the shared copy" 0 $?
 diff -rq "$ROOT/matchmaker-frontend/public/art-textures/ice" "$ROOT/arcade-frontend/public/art-textures/ice" > /dev/null

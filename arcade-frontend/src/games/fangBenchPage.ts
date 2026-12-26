@@ -6,6 +6,7 @@ import fang from "./fang";
 import { unlock } from "../audio";
 import { DAY_S } from "./fangSun";
 import { MAP } from "./fangScene";
+import { forgeStand } from "./fangVillage";
 import { VAMPIRE_S3_CODE } from "./fangLogic";
 import { LIGHT_KEYS } from "../art/fangLogic";
 import { CROWN_FLOOR, SHADE_FLOOR } from "../art/fangMaterials";
@@ -16,6 +17,8 @@ export function benchPage(app: HTMLElement) {
   const side = Number(q.get("side") ?? 0);
   const hidden = q.get("hidden") === "1"; // &hidden=1: the own vampire's hidden look (art 1.4b)
   const villagers = Number(q.get("villagers") ?? 0); // &villagers=n: n villagers round you (art review shots)
+  // &huddle=n: n villagers standing at the village centre as at night, and one more alone 3.2 m east of you (CAST_MAX shots)
+  const crowd = huddle(Number(q.get("huddle") ?? 0));
   const vamps = Number(q.get("vamps") ?? 6);
   // &burn=n (step 11 tasks 4 and 8): the first n vampires stand in the sun on a 6 m ring round you, burning (s grows
   // from 0, so the column builds to full in BURN.fullS), the rest keep the 18 m ring
@@ -114,6 +117,7 @@ export function benchPage(app: HTMLElement) {
     }
     for (let i = n; i < 40; i++) { const x = vx - 12 + (i % 6) * 5, y = vy + 12; buildings.push([80 + i, 0, x - 2, y - 1, x + 2, y + 1, 0, 3, i % 2 ? 30 : 75, 0, 0, 1, 0]); }
     buildings.push([70, 1, g0[0] - 2, g0[1] - 1, g0[0] + 2, g0[1] + 1, 0, 3, 100, 0, 0, 1, 0]);
+    buildings.push([71, 7, g0[0] + 4, g0[1] - 2, g0[0] + 8, g0[1] + 2, 0, 3, 100, 0, 0, 1, 0]); // VS: a forge with its smith, and a title on every villager
     if (whole) for (const b of buildings) { b[8] = 100; if (b.length > 12) b[12] = 0; }
     (window as any).__fangHurt = { hurt: buildings.filter((b) => b[8] < 100).length, sab: buildings.filter((b) => b[12]).length };
   }
@@ -174,8 +178,12 @@ export function benchPage(app: HTMLElement) {
       u.push(31, 1, Math.round((lights[0][0] - 9.6) * 10), Math.round(lights[0][1] * 10), 90, 1, 100); // a vampire at 9.6 m
     }
     for (let i = 0; i < villagers; i++) { const a = i / villagers * 6.283 + k / 200; u.push(40 + i, 2, Math.round((mx + Math.cos(a) * 5) * 10), Math.round((my + Math.sin(a) * 5) * 10), (a * 57 + 90) % 360 | 0, k >= drainAt ? 35 : 1, 100); }
+    crowd.forEach(([x, y, d], i) => u.push(300 + i, 2, Math.round((vx + ox + x) * 10), Math.round((vy + oy + y) * 10), d, 0, 100));
     for (let i = 0; i < 30; i++) { const hx = MAP.herds[i % 3].x, hy = MAP.herds[i % 3].y; u.push(100 + i, 4 + (i % 2), Math.round((hx + (i % 5) * 2.5) * 10), Math.round((hy + Math.floor(i / 5) * 2) * 10), (i * 40) % 360, i % 3 === 0 ? 1 : 3, 100); }
     for (let i = 0; i < beasts; i++) { const a = i / beasts * 6.283 + k / 150, r = 8 + (i * 7) % 33; u.push(200 + i, 7 + (i % 3), Math.round((mx + Math.cos(a) * r) * 10), Math.round((my + Math.sin(a) * r) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
+    if (hurt) { const s = forgeStand(g0[0] + 6, g0[1], 0); u.push(700, 2, Math.round(s.x * 10), Math.round(s.y * 10), 48, 25, 100); }
+    const titled: number[] = [];
+    if (hurt) for (const id of [700, ...workers.map((_, i) => 500 + i), ...Array.from({ length: villagers }, (_, i) => 40 + i)]) titled.push(id, 1 + (id % 9) + (id % 2) * 10);
     const hurtFx: any[] = [], c = k % 120; let newStat = false;
     if (hurt) {
       workers.forEach(([x, y, cx, cy], i) => u.push(500 + i, 2, Math.round(x * 10), Math.round(y * 10), Math.round((Math.atan2(cy - y, cx - x) * 180) / Math.PI + 360) % 360, 5, 100));
@@ -189,7 +197,7 @@ export function benchPage(app: HTMLElement) {
     const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
     if (dragged) u.push(...dragged.u);
     const fx = sfx ? sfxRound(k, mx, my, u) : hurtFx;
-    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), ...(hurt && side === 0 ? { rep: 50, mend: workers.map((_, i) => 500 + i), r: [40, 40, 60, 20, 12, 20, 0, 0, 0] } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
+    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), ...(hurt && side === 0 ? { rep: 50, mend: workers.map((_, i) => 500 + i), ti: titled, fo: [2, 1, 0, 2, 0, 2, 2, 40, 700], r: [40, 40, 60, 20, 12, 20, 0, 0, 0] } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
     k++; t += 0.1;
   };
   if (feedUntil > 0) (window as any).__fangLogAnim?.(70);
@@ -217,6 +225,18 @@ export function sfxRound(k: number, mx: number, my: number, u: number[]): any[] 
   if (c === 60) fx.push({ k: "bell", b: 63 });
   if (k === 5) fx.push({ k: "bell", b: 63 }); // in the first 2 s: must not play
   return fx;
+}
+
+/** &huddle=n: [x, y, heading] of n villagers standing in a loose crowd west of your start (about 1.4 m apart, nobody
+ *  within 1.1 m of the line you walk) and, last, one alone in the open to the east. */
+export function huddle(n: number): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (let i = 0; out.length < n; i++) {
+    const r = 0.9 * Math.sqrt(i + 0.5), a = i * 2.39996, x = -4.5 + r * Math.cos(a), y = r * Math.sin(a);
+    if (Math.abs(y) > 0.6 && Math.hypot(x, y) > 1.1) out.push([x, y, (i * 137) % 360]);
+  }
+  if (n) out.push([3.2, 0.4, 200]);
+  return out;
 }
 
 /** The bench's &walk: at `sec` seconds, how far along the leg (0 .. 1) you are and which way you go (1 out, -1 back),

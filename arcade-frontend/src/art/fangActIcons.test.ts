@@ -3,7 +3,8 @@
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FANG_ICON, PHASE_FRAME, REPAIR_FRAME, VAMPIRE_FRAME } from "../games/fangIcons";
+import { BUILD_SHOP } from "../games/fangVillage";
+import { FANG_ICON, ORDER_ICON, PHASE_FRAME, REPAIR_FRAME, VAMPIRE_FRAME } from "../games/fangIcons";
 
 describe("the Build atlas carries the vampire's action icons (art 6.4)", () => {
   const atlas = JSON.parse(readFileSync(new URL("../../public/sprites/of-fire-and-fang-build/shop.json", import.meta.url), "utf8") as string);
@@ -45,6 +46,25 @@ describe("the Build atlas carries the vampire's action icons (art 6.4)", () => {
       for (const [o, g] of all) if (o !== k) expect(f.x < g.x + g.w && g.x < f.x + f.w && f.y < g.y + g.h && g.y < f.y + f.h, `${k} overlaps ${o}`).toBe(false);
       expect(credits).toContain(k);
     }
+  });
+  it("has the forge's Build tile: a full frame in a free cell, credited, on the Build popover (skills 15, step 20)", () => {
+    const all = Object.entries(atlas.frames) as [string, { x: number; y: number; w: number; h: number }][], f = atlas.frames.forge;
+    expect([f.w, f.h]).toEqual([160, 160]);
+    expect(f.x + f.w).toBeLessThanOrEqual(atlas.width); expect(f.y + f.h).toBeLessThanOrEqual(atlas.height);
+    for (const [o, g] of all) if (o !== "forge") expect(f.x < g.x + g.w && g.x < f.x + f.w && f.y < g.y + g.h && g.y < f.y + f.h, `forge overlaps ${o}`).toBe(false);
+    expect(readFileSync(new URL("../../public/sprites/of-fire-and-fang-build/CREDITS.txt", import.meta.url), "utf8")).toMatch(/Forge tile \(forge\)/);
+    expect(BUILD_SHOP.items.at(-1)!.key).toBe("forge");
+  });
+  it("has the skill release's eleven glyphs: filled shapes in bone over their dark copy, all different, no text or strokes", () => {
+    const keys = ["forge", "free", "lumberjack", "mason", "hunter", "carpenter", "blacksmith", "archer", "swordfighter", "axefighter", "pikefighter"] as const;
+    expect(new Set(keys.map((k) => FANG_ICON[k])).size).toBe(11);
+    for (const k of keys) {
+      const s = FANG_ICON[k];
+      expect(s, k).toMatch(/^<svg viewBox="0 0 18 18" width="18" height="18"/);
+      expect([...new Set(s.match(/#[0-9a-f]{3,6}/gi))].sort(), k).toEqual(["#0c0c0c", "#e4dac4"]);
+      expect(s, k).not.toMatch(/stroke|<text|NaN|undefined/);
+    }
+    expect([ORDER_ICON.forge, ORDER_ICON.free]).toEqual([FANG_ICON.forge, FANG_ICON.free]);
   });
   it("points at an image that exists (content-hashed name)", () => {
     expect(atlas.image).toMatch(/^shop-[0-9a-f]{8}\.png$/);

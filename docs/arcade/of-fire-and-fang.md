@@ -6976,6 +6976,15 @@ Each ships alone; where a design needs a later one, it ships without that part a
     Tests: vitest for the huddle label rule at 60 villagers, title thresholds, bars, shortfalls, the notice text, the Free tile,
     step 15's lines, the shared fixtures (skills, stand cell, refusals), heading constant after a body is let go, the cutaway tests of R28 to R35;
     none of it for a vampire viewer or a watcher, even when fed a human view's fields.
+    - **Built (2026-12-26, branch work/fang-vs; `fangSkills.ts`, `fangTitleLabels.ts`, `fangBuildingCut.ts`):** as above. Keys: 0 in the Build popover is the forge; C works the
+      forge with villagers picked, and opens the forge's own popover (the choice, how many lie ready) with nobody picked; a click on a finished forge does the same; Z is Free.
+      With villagers picked, Free and Work the forge take the places of Ring and Burn in the bar (their keys keep working). Where the plan was open:
+      (1) the first-title line doesn't name the villager ("A villager is a lumberjack now. The longer one job, the faster."): the view sends no names with ids, and it has no
+      room for them; (2) the ghost turns "can't place" and the message column says why when the smith has no room, from the buildings, rocks and trunks this side knows;
+      the server still judges the click; (3) at a tilted brazier the worker stands 13 cm further out on the low side but only 3 cm on the raised side: any further and the
+      mallet misses the rim by more than 3 cm; (4) the cut's in-the-way test is exact on the building's box, narrowing toward the camera.
+      **Measured (`&hurt=1`, night, 1280 x 800, now with a staffed forge and a title on every villager):** humans 75 calls / 242k triangles, vampires 75 / 242k (limit 83 / 320k);
+      shadow pass 28 / 112k (over the standard view's 110k, as in RP). The cut's own work 0.004 ms a frame at 60 buildings.
 21. **VS7 ship** - verifier, after game-designer (VS6), cto and art-director reviews; all three services; **DEPLOYS**.
     **By hand, before the deploy, never in CI:** the balance sims (WB7 and item 4's 20 matches: bot deaths <= 22, skips <= 18), and one `&hurt=1`
     draw run **per side** (humans, vampires) with labels on: <= 83 draw calls (82 + the labels' 1).
