@@ -1680,7 +1680,10 @@ ST-R10 **Nothing for vampires and watchers:** no `tg`, no edit line, no reason l
     The source test of the vampires' files gets the new names. What a vampire sees people do in its sight is accepted.
 
 **Wire and lines**
-ST-R11 **`tg`** (humans only), <= **110 B a second** with all ten rows changing every second, of ST's 150: flat `[k, n, code, now, ...]`, targets that are on, one view on a change (at most once a second) and one every 4 s. `[]` once when the last goes off, and every 4 s from then on.
+ST-R11 **`tg`** (humans only): flat `[k, n, code, now, ...]`, only the targets that are on; `[]` when none is.
+    - **Sent, also when empty:** in the first view of every human connection (each `set_connected(pid, True)`, a second tab and a rejoin included, and the start of the match), in one view on a change (at most once a second), and every 4 s for the whole match. The client hides the popover until one has arrived.
+    - **Size:** <= **150 B a second**, all of ST's share, with all ten rows changing every second. By count: ten full rows are 115 B a view, so 115 a second plus 29 for the 4 s repeat = 144. Nothing on: 2 B a second.
+    - Test: first view at the start, on a rejoin and for a second tab has `tg: []` with nothing set; so has a view every 4 s; the last target switched off sends `[]` in the next view; still none for a vampire or a watcher.
     `now` is new and sent only as a number for the four soldier rows and lights, 0 for the others: the client can't work out who counts as known. The client takes stock and village size from `r`. No static field, no version.
 ST-R12 **Lines.** Edit: event `tgset` `{n, k, a, b}`, side humans, one a player and target per 2 s, first old and last new value. **New cap for the whole team: 2 lines a second**, the rest wait merged in order and the last value always comes. 6 people x 10 targets could send 30 a second otherwise.
     Reason: event `tgwait` to the setter alone, once a target a day. Names go in by `textContent`.

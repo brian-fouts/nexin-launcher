@@ -6288,7 +6288,9 @@ the humans remember, never the truth.
 
 **7. Two people, one popover.** The number the server gets last wins, whole: no adding up of presses. All people on the team read "Ana set bows 4 -> 6" (from off: "Ana set bows to 3"; off: "Ana
 stopped bows"), one line per player and target per 2 s, first old value and last new one (ST-C2). An edit to the same number says nothing. An open popover shows the new number at once, except in a row
-whose own press isn't answered yet (at most 1 s). Whoever was overruled reads it in that line; there is no other warning. Fallen heroes' players may edit too.
+whose own press isn't answered yet (at most 1 s). Whoever was overruled reads it in that line; there is no other warning.
+The whole team gets at most 2 edit lines a second; the rest wait, merged, and the last value always comes (ST-R12).
+A player whose hero has fallen may still open the popover (U) and edit targets; no other act of theirs gets through (ST-R1, R14).
 
 **8. Bots**
 - **Beside a person:** a bot never sets or changes a target, whether the people are idle, disconnected or gone. A village that started with a person never becomes a bot village for this.
@@ -6296,7 +6298,8 @@ whose own press isn't answered yet (at most 1 s). Whoever was overruled reads it
   `bot_mend`. They are derived, not stored; the loop of items 2-4 doesn't run there, and the repair order stays as it is. So **no bot match changes**: the 44 matches must be equal row by row, not just inside their limits.
 - **Ramp changes for step 32: none.** No price, income or upkeep changes.
 
-**9. Wire (ST-C3).** At most 10 rows of `[kind, target, code]`, under 10 bytes a row: ~100 B/s if something changes every second, ~25 B/s otherwise. A soldier who fell unseen counts until the village knows, in the server's
+**9. Wire (ST-R11).** At most 10 rows of `[kind, target, code, now]`, <= 110 B/s with all ten changing every second. `now` is the server's count for the four soldier rows and lights, 0 for
+the others: the page takes stock and village size from what it already has. A soldier who fell unseen counts until the village knows, in the server's
 count too: else a new recruit would give the death away.
 
 **Done means (ST), server (step 32)**
@@ -6310,17 +6313,20 @@ count too: else a new recruit would give the death away.
 8. Settlers: at upkeep + price one is bought, one less of either good none; food target 60 keeps 60.
 9. Stock swinging by 10 around the target for 120 s: no villager moves more than once in 30 s.
 10. Night: no stock work from recall to dawn; arming only in light or inside the wall; a light in the dark waits.
-11. Two edits in one tick: the last one stands; lines as in item 7; six players pressing for 10 s give at most 5 lines a player and target.
+11. Two edits in one tick: the last one stands; lines as in item 7; six players pressing for 10 s give at most 5 lines a player and target and
+    2 a second for the team, and the last value of each is told. A fallen player's edit counts; their move, place and order don't.
 12. Bot seats beside a person send no edit, also after every person left; their picks skip a target's villager; an act from a bot is refused.
 13. The 44 bot matches: `run` before and after gives equal rows.
 14. Vampires and watchers get no `tg`, no edit line, no reason line (shared leak test); an unseen death doesn't change a count or start arming.
 
 **Done means (ST), popover (step 33)**
-1. vitest: ten rows in order, first press per kind and size, caps, off, now / target from unit rows and stock, every text of item 6, the free count.
+1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers and lights from `tg`, the rest from stock and head count), every text
+   of item 6, the free count.
 2. One act per run of presses; a teammate's number replaces the shown one, except for a press still waiting.
-3. U and the button open and close it; it never opens for a vampire; Build and Village are never open together; the HUD's size and the play view are unchanged at 844 x 390 and 1280 x 720.
+3. U and the button open and close it, also for a player whose hero has fallen; it never opens for a vampire or a watcher; Build and Village are never open together; the HUD's size and the play view are unchanged at 844 x 390 and 1280 x 720.
 4. The tip shows once, not on day 1; every line of items 6 and 7 fits the message column at 94 px (3 lines).
 5. Shortfall is readable without colour.
+6. With no `tg` from the server (an older one), button and popover are hidden, U does nothing, and the rest of the game plays as before.
 
 ### Steps (ST)
 ST1. **Brief** (done 2026-12-26, "Numbers (ST)" above; game-designer; math only): default targets per plan and team size, the order when several are short,
@@ -7345,23 +7351,53 @@ Each ships alone; where a design needs a later one, it ships without that part a
 30. **ST1 brief** - *done 2026-12-26: "Numbers (ST)"* - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
     Soldier targets leave enough gatherers for the next upkeep; all-bot village-size targets keep the SD1 limit.
 31. **ST2 requirements** - *done 2026-12-26: ST-R1 to R16 in the tech doc* - cto; no deploy. Do ST2.
-32. **ST3 server** - game-dev; arcade-backend; no deploy. Target store, check on change or once a second, through the
-    existing acts. Only villagers without the `by_hand` mark (step 17a) count as free. Change messages name the
-    player. All-bot villages store no targets and never run the fill loop: today's bot code fills what their plan asks for
-    ("Numbers (ST)" item 8), and the 44 matches come out equal row by row. Requirements: ST-R1 to R16 (tech doc).
-    Applies step 30's ramp changes.
-    Tests: each target kind; a hand-given job is never pulled, even with a shortfall; most skilled free villager first;
-    priority order; settlers only above the next upkeep; a soldier
-    target stops before gatherers fall short of the next upkeep; bot villages stay inside the SD1 limit; a freed villager
-    is picked up; gathering waits for dawn; two humans editing at once; bot seats
-    beside a human never edit; vampires receive nothing (shared leak test).
-33. **ST4 frontend** - game-dev (short art-director brief first, following
-    `docs/art/arcade-shop.md` and `docs/art/arcade-hud.md`);
-    arcade-frontend; no deploy. Village popover from a HUD button, separate from the Build
-    popover; steppers, current value and shortfall. Shortfalls are in text, not colour alone.
-    The popover shows how many villagers are free.
-    Button icon from step 25; rows reuse baked icons (`arm-*`, torch, brazier, resources, `portrait-worker`).
-    Tests: vitest for rows, the free count, shortfall text, step 30's tip, and change lines in the message column.
+32. **ST3 server** - game-dev; arcade-backend; no deploy. Read "Numbers (ST)" and ST-R1 to R16 (tech doc); where they
+    differ, ST-R wins. In this order:
+    - **32a partial static:** the server half of N1d. A static leaves out fixed data and `plan`, `offer`, `ring_n` when that
+      connection already has the same version; the first one of a connection is always complete.
+    - **32b the act and the store:** `{t: "target", k, n}`, people only. It is the one act a fallen player may still send.
+      The wire field `tg` = `[k, n, code, now, ...]`; `now` is the server's count for the four soldier rows and lights.
+      **`tg` is in the first view of every human connection and every 4 s, also when it is empty:** the client hides the
+      popover without it, so otherwise nobody could set the first target.
+    - **32c the fill pass:** one pass a second in its own tick (`tick_no % 20 == 13`), through the existing arm, settler,
+      gather, build and repair paths. Only villagers `bot_may` allows are free; a target marks nobody `by_hand`.
+    - **32d lines:** who set what, at most 2 a second for the whole team; the waiting reason, to the setter only.
+    All-bot villages store no targets and never run the pass (item 8). Step 30 asks for no ramp changes.
+    **Done means:**
+    - [ ] Full static plus partials equals the full static, per side; nothing human reaches a vampire or a watcher.
+    - [ ] "Done means (ST), server" 1-14 pass, each as a plain unit test where it needs no night.
+    - [ ] A fallen player's target edit counts; their move, place and order do nothing. A bot seat's act is refused, also with
+          every person idle, gone or fallen (`test_no_takeover.py`).
+    - [ ] A new match: the first human view has `tg: []`, and so has a rejoin with no target set.
+    - [ ] A villager with a hand-given job is never taken; any order from a person takes a target's villager at once.
+    - [ ] Six people changing all ten targets for 10 s: at most 2 edit lines a second, and every last value is told.
+    - [ ] A pass costs <= 0.5 ms at the ST-R5 load, 0.03 ms a tick on average, nothing but one test with no target set.
+    - [ ] `tg` <= 110 B/s; a person's total stays <= 21,000 B/s in the size test.
+    - [ ] A loss nobody saw changes no `tg`, line, stock or order (`assert_human_blind`); vampires and watchers get nothing
+          (`assert_vampire_blind`).
+    - [ ] The 44 bot matches give the same rows before and after (`diff` empty).
+33. **ST4 frontend** - game-dev, after a small art-director brief; arcade-frontend; no deploy. Needs step 28's client (merged
+    statics, popover host, message column) and origin/main merged first: the `ord-village` tile is there, not yet on
+    `work/fang-st`.
+    - **Art brief first** (art-director, small): the popover from existing parts, following `docs/art/arcade-shop.md` and
+      `docs/art/arcade-hud.md`. Button = `ord-village`; rows = baked icons (`arm-*`, torch, brazier, resources,
+      `portrait-worker`). No new art.
+    - **Popover:** HUD button beside Build and key U; ten rows with now / target, stepper and the reason in words; "Free
+      villagers: n" on top. For soldiers and lights `now` comes from `tg`; a row that is off isn't in `tg`, so there the
+      page counts from its own unit and building rows (it needs that for the first press).
+    - **Older server:** a freshly loaded page may meet one. Until a `tg` has arrived, button and popover are hidden and U
+      does nothing; nothing else in the HUD moves.
+    **Done means:**
+    - [ ] The art brief is in the docs and the popover follows it, with no placeholder graphics.
+    - [ ] "Done means (ST), popover" 1-6 pass in vitest.
+    - [ ] A fallen player opens it with U and with the button, and their edit is sent; a vampire or watcher never sees it.
+    - [ ] Without `tg`: no button, no popover, no error in the console; with `tg: []` all ten rows show as off.
+    - [ ] Opening it closes Build and the vote panel, and the other way round.
+    - [ ] One act per run of presses, 0.4 s after the last; closing sends what waits.
+    - [ ] Edit lines, reason lines and the tip land in the message column, names as plain text; nothing over the play view;
+          HUD size unchanged.
+    - [ ] No key is used twice and none is W, A, S or D (test over every key of the game).
+    - [ ] Closed it costs nothing a frame; open <= 0.5 ms a view at 4x slowdown.
 34. **ST5 ship** - verifier, after game-designer, cto and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** any human player edits a target in the Village popover and teammates read who changed it; only free
     villagers are pulled; a shortfall shows instead of taking a hand-given worker; food and water never fall below the
