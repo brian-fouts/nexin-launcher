@@ -7722,8 +7722,8 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - Edit line: fx `tgset {n: name, i: kind, a: before, b: now}` (0 = off). Reason: fx `tgwait {i, a: there are, b: wanted, c: code}`
       to the setter. The kind is `i` because `k` is the event's own name.
     - One player's waiting line moves behind a teammate's later one for the same target, so the last line is the number that stands.
-    - **For the game-designer:** U looks at tonight only. With water in stock for one dawn the last water carrier may take up
-      arms, and nobody goes back to the river by itself: only a water target, a settler or a person sends one.
+    - **Rule D (2026-12-26, `_day_short`):** as in item 3. Who builds the plan or works a forge doesn't count for a stock target's
+      own number of villagers either, else a short stock would wait for him.
 33. **ST4 frontend** - game-dev; arcade-frontend; no deploy. Needs what step 28 and UD1 brought (merged statics, popover host,
     message column, `vc`, `fl`; ST-R16) and the `ord-village` tile from origin/main.
     - **Look:** follow the art brief `docs/art/of-fire-and-fang-village.md` (done 2026-12-26): button at the bottom of the
