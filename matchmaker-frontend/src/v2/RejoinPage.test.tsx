@@ -97,6 +97,18 @@ describe('RejoinPage', () => {
     expect(screen.queryByTestId('you-are-in')).toBeNull()
   })
 
+  it('not your game, and later you join it in another tab: this page still never moves by itself', async () => {
+    sessionReply = { status: 200, body: match(false) }
+    renderPage()
+    await screen.findByRole('button', { name: /join/i })
+    sessionReply = { status: 200, body: match(true) }
+    act(() => { document.dispatchEvent(new Event('visibilitychange', { bubbles: true })) }) // you look at this tab again: the row is asked anew
+    await screen.findByRole('button', { name: /rejoin/i })
+    await pause(50)
+    expect(count('POST', '/tickets')).toBe(0)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('409 from the server (roster changed): shows the row, never joins', async () => {
     ticketReply = { status: 409, body: { error: "You're not in this game." } }
     renderPage()

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 /** For this long after someone opens or comes back to a page, a match of theirs that still says "Playing" is asked about
  *  sooner: the game tells the matchmaker who left every 5 s, so "Playing" is often just not true any more. */
 export const CAME_BACK_MS = 12_000
-/** That often (at most 40 a minute: under every limit on these requests, whatever someone does). */
+/** That often (at most 40 a minute, under the limits on these requests; each time someone comes back to the tab starts it again). */
 export const CAME_BACK_POLL_MS = 1500
 
 /** When this page was opened or last shown again (another tab, the back button). */

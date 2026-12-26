@@ -70,8 +70,9 @@ export default function RejoinPage() {
   }, [])
 
   useEffect(() => {
-    if (!mine || tried.current) return
-    tried.current = true
+    if (!live || tried.current) return
+    tried.current = true // only what the first answer says counts: a match you join later in another tab doesn't pull this page in
+    if (!mine) return
     if (!clicked && !hopAllowed(sessionId)) {
       setNote("Couldn't get you back in automatically. Try Rejoin.")
       return
@@ -106,7 +107,7 @@ export default function RejoinPage() {
       }
     }
     void go()
-  }, [mine, clicked, sessionId])
+  }, [live, mine, clicked, sessionId])
 
   const ticket = useMutation({
     mutationFn: (a: { kind: 'rejoin' | 'join' | 'watch' }) => pickTicket(sessionId, a.kind),
