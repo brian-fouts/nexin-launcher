@@ -879,13 +879,14 @@ class Village:
         self.bid_seq = getattr(self, "bid_seq", 0) + 1
         return self.bid_seq
 
-    def _door(self, b):
+    def _door(self, b, walk=None):
         """A walkable spot next to the footprint on its door / ladder side (RO1: DOOR_DIR[f], the model's +z face);
-        another side only when that one is blocked."""
+        another side only when that one is blocked. `walk`: another walk grid than the real one."""
+        walk = self.nav.walk if walk is None else walk
         dx, dy = DOOR_DIR[b.f]
         best = None
         for k in self.nav._cells_in_rect(b.x0 - 3, b.y0 - 3, b.x1 + 3, b.y1 + 3):
-            if not self.nav.walk[k]:
+            if not walk[k]:
                 continue
             cx, cy = self.nav.center(k)
             if b.x0 < cx < b.x1 and b.y0 < cy < b.y1:

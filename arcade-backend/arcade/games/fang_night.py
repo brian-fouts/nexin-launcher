@@ -15,12 +15,16 @@ The "Steps 10-11 brief: night" item 1 (docs/arcade/of-fire-and-fang.md), cto FN1
   (round-robin), bows on the outer side, facing out.
 - A light goes out: whoever stands on a cell it no longer lights gets the next lit spot in the same recompute.
 - Dawn: every recalled villager goes back to its saved job, re-validated (RO4).
+- Behind a finished wall (`TownInside`): the lit spots inside it first, and the walk is measured to those, round by the
+  gate. Whether it is closed goes by the buildings the humans remember, never by the real grid: a wall broken unseen
+  still counts until somebody sees the gap.
 Bot-run villages keep their own N12 huddle (fang_vampire `village_night`): Normal / Hard unchanged, Easy late.
 
 The recall window opens LEAVE_MAX before nightfall (25 s before dusk start at Normal). An order given after it opens
 counts as a night order: an order the player just gave is never undone by the recall a second later."""
 import functools
 import math
+from types import SimpleNamespace
 
 from . import fang_maps, fang_sun
 
@@ -45,6 +49,19 @@ class LitSpots:
         self.pools = []  # (index into Game.lights, x, y, brazier) of the burning lights
 
 
+class TownInside:
+    """The ground inside a closed wall, by the humans' memory."""
+    __slots__ = ("cells", "walk", "gates", "lit", "spots", "beyond", "field")
+
+    def __init__(self, cells, walk, gates):
+        self.cells = cells  # the cells reached from the storehouse door
+        self.walk = walk  # the walk grid as they remember it, its gates open
+        self.gates = gates
+        self.lit = None  # the LitSpots `spots`, `beyond` and `field` belong to
+        self.spots = self.beyond = ()
+        self.field = None  # path metres to the nearest of `spots`, worked out when first asked for
+
+
 class DuskReturn:
     """Mixin for `fang.Game` (needs fang_village.Village and fang_vampire.VampireCore)."""
 
@@ -54,6 +71,10 @@ class DuskReturn:
         self._face = {}  # uid -> facing (deg) once there: soldiers face out
         self._lit_spots = None
         self.lit_recomputes = 0  # FN1 test: one recompute per light change
+        self._inside = None  # `TownInside`, None: not closed
+        self._inside_key = None  # (hknown_ver, the remembered solid buildings) it was worked out from
+        self._inside_n = 0  # tests: how often
+        self._field_tick = -1  # the tick of the last costly step: the next one waits for another tick
         self._dusk = None  # this tick: (window open t, nightfall t) while the recall is on, else None
 
     # ------------------------------------------------------------------------------------------- the clock
@@ -139,15 +160,76 @@ class DuskReturn:
         out.spots.sort(key=lambda s: (not s[5], -round(s[3], 1), s[0]))
         out.at = {s[0]: s for s in out.spots}
         out.field = self._lit_field([s[0] for s in out.spots])
+        self._field_tick = self.tick_no
         return out
 
-    def _lit_field(self, sources):
+    # ------------------------------------------------------------------------------------------- behind the wall
+    def town_inside(self):
+        """`TownInside` with its spots for the lights as they are, or None while the wall isn't closed. Closed: from the
+        storehouse door, over ground that every finished building the humans remember shuts (gates too), nobody comes
+        to the edge of the play area. Worked out again only when those buildings or the lights change."""
+        if self._inside_key is None or self._inside_key[0] != self.hknown_ver:
+            from .fang_village import KINDS, NAV_FREE
+            solid = {(KINDS[r[1]], *r[2:6], r[9]) for r, _ in self.hrows.values() if r[7] >= 3 and KINDS[r[1]] not in NAV_FREE}
+            if self._inside_key is None or self._inside_key[1] != solid:
+                self._inside = self._flood_inside(solid)
+            self._inside_key = (self.hknown_ver, solid)
+        town = self._inside
+        if town is not None:
+            lit = self.lit_spots()
+            if town.lit is not lit:
+                town.lit, town.field = lit, None
+                town.spots = [s for s in lit.spots if s[0] in town.cells]
+                town.beyond = [s for s in lit.spots if s[0] not in town.cells and town.walk[s[0]] and s[0] not in town.gates]
+        return town
+
+    def _flood_inside(self, solid):
+        self._inside_n += 1
+        nav = self.nav
+        w, h = nav.w, nav.h
+        walk, gates, house = bytearray(nav.static_walk), set(), None
+        for kind, x0, y0, x1, y1, f in sorted(solid):
+            foot = nav._cells_in_rect(x0, y0, x1, y1)
+            if kind == "gate":
+                gates.update(foot)
+            for k in foot:
+                walk[k] = 0
+            if kind == "storehouse" and house is None:
+                house = SimpleNamespace(x0=x0, y0=y0, x1=x1, y1=y1, cx=(x0 + x1) / 2, cy=(y0 + y1) / 2, f=f)
+        if house is None:
+            return None
+        k = nav.cell_of(*self._door(house, walk))
+        if k < 0 or not walk[k]:
+            return None
+        seen, todo = {k}, [k]
+        while todo:
+            k = todo.pop()
+            i, j = k % w, k // w
+            if i in (0, w - 1) or j in (0, h - 1):
+                return None
+            for n in (k - 1, k + 1, k - w, k + w):  # a diagonal step needs both sides, so four ways reach the same cells
+                if walk[n] and n not in seen:
+                    seen.add(n)
+                    todo.append(n)
+        for k in gates:
+            walk[k] = 1
+        return TownInside(seen, walk, gates)
+
+    def _room_inside(self, town):
+        taken = set(self._spot_of.values())
+        return any(s[0] not in taken for s in town.spots)
+
+    def _free_inside(self, town):
+        taken = set(self._spot_of.values())
+        return [s for s in town.spots if s[0] not in taken]
+
+    def _lit_field(self, sources, walk=None):
         """Path metres from every walkable nav cell to the nearest lit spot (8 moves, a diagonal needs both sides).
         cto FN-T: integer costs 10 / 14 per cell side / diagonal (Dial's buckets), metres = cost x cell / 10.
         The neighbour table is the grid's alone (built once per map size); walkability is read as it is now, so a
-        placed or broken building costs nothing extra (cold = warm, CTO fix round 1)."""
+        placed or broken building costs nothing extra (cold = warm, CTO fix round 1). `walk`: another grid than the real one."""
         nav = self.nav
-        w, h, walk = nav.w, nav.h, nav.walk
+        w, h, walk = nav.w, nav.h, nav.walk if walk is None else walk
         n = w * h
         big = 1 << 30
         dist = [big] * n
@@ -202,10 +284,19 @@ class DuskReturn:
         lit = self.lit_spots()
         if not lit.spots:
             return None
+        spots, field = lit.spots, lit.field
+        town = self.town_inside()
+        if town is not None and self._room_inside(town):
+            if town.field is None:
+                if self._field_tick == self.tick_no:
+                    return None  # one costly step a tick: it is asked again on the next think tick
+                self._field_tick = self.tick_no
+                town.field = self._lit_field([s[0] for s in town.spots], town.walk)
+            spots, field = town.spots, town.field
         k = self.nav.cell_of(u.x, u.y)
-        m = lit.field[k] if k >= 0 else math.inf
+        m = field[k] if k >= 0 else math.inf
         if m == math.inf:  # standing on a blocked cell (a post, a rock edge): the straight line
-            m = min(math.hypot(s[1] - u.x, s[2] - u.y) for s in lit.spots)
+            m = min(math.hypot(s[1] - u.x, s[2] - u.y) for s in spots)
         v = fang_maps.unit_speed(fang_maps.WALK_SPEED, self.speed) * self.walk_mult(u)  # as of now
         return m / v
 
@@ -237,7 +328,8 @@ class DuskReturn:
     def _pick_spot(self, u):
         lit = self.lit_spots()
         taken = set(self._spot_of.values())
-        free = [s for s in lit.spots if s[0] not in taken]
+        town = self.town_inside()
+        free = town and self._free_inside(town) or [s for s in (town.beyond if town else lit.spots) if s[0] not in taken]
         if not free:
             return None
         if u.kind != self.SOLDIER:

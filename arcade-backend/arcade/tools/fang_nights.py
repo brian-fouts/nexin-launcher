@@ -38,6 +38,15 @@ def match(cell):
         dx, dy = max(x0 - u.x, u.x - x1), max(y0 - u.y, u.y - y1)
         return math.hypot(max(dx, 0), max(dy, 0)) if max(dx, dy) > 0 else max(dx, dy)
 
+    def cause(u):
+        """Its nest was burnt today, it was slain in a raid on its nest, the sun, or anything else."""
+        k = int(g.t // cyc) + 1
+        if u.nest and g.t % cyc < day and any(math.hypot(u.nest[0] - x, u.nest[1] - y) < 1.0 and until > g.t for (x, y), until in g.burnt.items()):
+            return "burnt nest"
+        if g.vdeaths.get(u.uid) == "burned":
+            return "sun"
+        return "nest raid" if g.t % cyc < day and getattr(u, "raided", None) == k else "other"
+
     up, wall, nights, dead = {u.uid for u in vs}, None, {}, []
     while g.t < 3 * cyc - 0.1 and not g.result:
         g.step(0.05)
@@ -49,7 +58,7 @@ def match(cell):
             if u.uid in up and not u.alive:
                 up.discard(u.uid)
                 dead.append({"n": k, "s": round(night_s), "contact": g.night_contacts.get((k, u.uid)) is not None,
-                             "gap": round(gap(u), 1), "cause": g.vdeaths.get(u.uid)})
+                             "gap": round(gap(u), 1), "when": "day" if night_s < 0 else "night", "cause": cause(u)})
         if wall is None and g.tick_no % 20 == 0 and all(
                 any(b.done and (b.x0, b.y0, b.x1, b.y1) == tuple(p) for b in g.buildings.values()) for p in feet):
             wall = round(g.t / cyc + 1, 2)
@@ -64,12 +73,13 @@ def line(name, rows):
     dead = [d for x in rows for d in x["dead"]]
     night = [d for d in dead if d["s"] >= 0]
     awake, contact = sum(r["awake"] for r in ns), [c for r in ns for c in r["contact"]]
+    why = Counter(f"{d['when']}, {d['cause']}" for d in dead)
     where = Counter("day" if d["s"] < 0 else "night, inside" if d["gap"] < 0 else f"night, {int(d['gap'] // 5) * 5}+ m out"
                     for d in dead)
     print(f"{name}: {len(rows)} matches, deaths {len(dead)} ({len(night)} at night, {sum(not d['contact'] for d in night)} before contact), "
           f"skips {sum(r['skips'] for r in ns)}, contact {len(contact)}/{awake} = {100 * len(contact) / max(1, awake):.0f}%"
           f" (median second {statistics.median(contact) if contact else '-'}), people killed {sum(r['kills'] for r in ns)}\n"
-          f"    where bots died: {dict(where.most_common())}")
+          f"    where bots died: {dict(where.most_common())}; why: {dict(why.most_common())}")
 
 
 def report(path):

@@ -668,9 +668,11 @@ def test_the_44_matches_and_their_summary(tmp_path, capsys):
     assert (len(fnt.MIXED), len(fnt.COMPARE), len(fnt.CELLS)) == (24, 20, 44) and len(set(fnt.MIXED) & set(fnt.COMPARE)) == 6
     night = {"awake": 3, "out": 14, "contact": [60, 70], "skips": 1, "kills": 2}
     row = {"cell": [3, "normal", 11], "plan": 1, "wall": 1.3, "end": 2.0, "nights": {"1": night},
-           "dead": [{"n": 1, "s": -9, "contact": False, "gap": 40.0, "cause": "slain"}, {"n": 1, "s": 50, "contact": False, "gap": 6.0, "cause": "slain"}]}
+           "dead": [{"n": 1, "s": -9, "contact": False, "gap": 40.0, "when": "day", "cause": "nest raid"},
+                    {"n": 1, "s": 50, "contact": False, "gap": 6.0, "when": "night", "cause": "other"}]}
     path = tmp_path / "x.jsonl"
     path.write_text(json.dumps(row) + "\n")
     fnt.main(["sum", str(path)])
     out = capsys.readouterr().out
     assert "all: 1 matches, deaths 2 (1 at night, 1 before contact), skips 1, contact 2/3 = 67%" in out and "'night, 5+ m out': 1" in out
+    assert "why: {'day, nest raid': 1, 'night, other': 1}" in out
