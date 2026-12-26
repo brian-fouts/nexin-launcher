@@ -922,7 +922,7 @@ class Village:
         if b is None:
             return
         if bid in self.hrows:
-            self.lost[bid] = b
+            self.lost_builds[bid] = b
         self.bucket_remove(b)
         if self.posts.pop(bid, None) is None and bid in self.nav.buildings:
             self.nav.remove_building(bid)
@@ -941,7 +941,7 @@ class Village:
     def lost_known(self, bid):
         """A building that is gone while the humans, who haven't seen it, still remember it; else None. An order on it
         goes as if it stood until one of them sees the gap."""
-        return self.lost.get(bid) if bid in self.hrows else None
+        return self.lost_builds.get(bid) if bid in self.hrows else None
 
     def upgrade(self, b):
         st, hp = UPGRADE[b.kind]
@@ -1449,7 +1449,7 @@ class Village:
             return why_("not_yours")
         if b.kind == "storehouse" and b.done and \
                 len(self.storehouses()) + sum(x.kind == "storehouse" and x.done and self.lost_known(k) is not None
-                                              for k, x in self.lost.items()) <= 1:  # as far as they know
+                                              for k, x in self.lost_builds.items()) <= 1:  # as far as they know
             return why_("last_storehouse")
         return None
 

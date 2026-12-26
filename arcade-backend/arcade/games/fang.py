@@ -300,7 +300,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self.vknown_ver = 0
         self.vrows: dict = {}  # vampires' memory (owner uid 0 in every row)
         self.hrows: dict = {}  # humans' memory
-        self.lost: dict = {}  # buildings gone that the humans may still remember: bid -> Building as it was (`lost_known`)
+        self.lost_builds: dict = {}  # buildings gone that the humans may still remember: bid -> Building as it was (`lost_known`)
         self.hknown_ver = 0
         self._mstatic = {}  # side -> ((static_version, memory version, light count), key, payload)
         self.sight_no = 0
@@ -1086,7 +1086,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 if eyes_near(cx, cy, reach):
                     del mem[bid]
                     if side == HUMANS:
-                        self.lost.pop(bid, None)
+                        self.lost_builds.pop(bid, None)
                     changed = True
         if changed:
             if side == VAMPIRES:

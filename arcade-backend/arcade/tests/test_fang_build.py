@@ -7,6 +7,7 @@ import re
 import statistics
 import subprocess
 import sys
+import textwrap
 import time
 
 import pytest
@@ -1236,7 +1237,7 @@ def test_a_mason_walks_to_a_wall_gone_unseen_as_if_it_stood():
         b.step(DT)
         if b.hit.bid not in b.hrows:
             break
-    assert b.hit.bid not in b.hrows and b.lost == {}
+    assert b.hit.bid not in b.hrows and b.lost_builds == {}
 
 
 @pytest.mark.parametrize("stone,second", [(15 + 15, True), (15 + 14, False)])
@@ -1302,7 +1303,7 @@ def test_an_order_on_a_building_gone_unseen_is_answered_as_if_it_stood(c, whose,
             b.step(DT)
             if v.job[0] != "teardown":
                 break
-        assert v.job[0] == "hold" and b.res["wood"] <= res["wood"] and b.lost == {}
+        assert v.job[0] == "hold" and b.res["wood"] <= res["wood"] and b.lost_builds == {}
 
 
 def test_an_order_on_a_building_known_to_be_gone_is_refused():
@@ -1312,3 +1313,91 @@ def test_an_order_on_a_building_known_to_be_gone_is_refused():
     g.fx, g._follow_t = [], {}
     g.command("h0", sent({"t": "cmd", "v": [workers(g)[0].uid], "c": "teardown", "tgt": {"id": g.hit.bid}}))
     assert said(g) == ["no_building"]
+
+
+# -------------------------------------------------------------------------- a building and a follower of one number (cto, 2026-12-26)
+def far_follower(g):
+    """A follower nobody sees, whose number no building has; the others stand still together, away from it."""
+    v = next(v for v in reversed(workers(g)) if v.uid not in g.buildings)
+    g._take(g.units[g.by_pid["h0"]], v)
+    for u in g.units.values():
+        if u.side == H:
+            u.x, u.y, u.job, u.carry, u.post = g.play[0] + 5, g.play[1] + 5, None, None, None
+    v.x, v.y = g.play[2] - 5, g.play[3] - 5
+    return v
+
+
+def same_number(g, v, kind="wall"):
+    """A finished building of h0's with v's number, seen once."""
+    at = {u.uid: (u.x, u.y) for u in g.units.values()}
+    g._new_bid = lambda: v.uid
+    b = build(g, kind)
+    del g._new_bid
+    b.owner = "h0"
+    for u in g.units.values():
+        u.x, u.y = at[u.uid]
+    assert b.bid == v.uid
+    return b
+
+
+@pytest.mark.parametrize("first", ["building", "follower"])
+@pytest.mark.parametrize("job", ["teardown", "plan"])
+def test_a_follower_falls_with_the_number_of_a_building_gone_unseen(first, job):
+    g = town(STONE)
+    g.res.update(RICH)
+    v = far_follower(g)
+    b = same_number(g, v)
+    w = next(u for u in workers(g) if u is not v)
+    hero = g.units[g.by_pid["h0"]]
+    if job == "teardown":
+        w.job = ("teardown", b.bid)
+    else:
+        g.order_plan("h0", [w])
+        g._plan_send(w, b.bid, True)
+    for do in ((lambda: g.destroy_building(b.bid), lambda: g.kill(v.uid)) if first == "building" else
+               (lambda: g.kill(v.uid), lambda: g.destroy_building(b.bid))):
+        do()
+        assert g.lost_count(hero) == (0 if v.alive else 1)
+    assert g.lost_known(b.bid) is b and g.lost == {v.uid: hero.uid} and v.uid not in g.dead_known
+    assert not g._refund_known(v.uid)  # its hero doesn't know yet
+    for _ in range(200):
+        g.step(DT)
+    assert w.alive and (g.lost_known(b.bid) is b or b.bid not in g.hrows) and g.lost == {v.uid: hero.uid}
+    assert g.lost_count(hero) == 1 and not g._refund_known(v.uid)
+    g._tell("h0", {("missing", v.uid): g.t})
+    assert g.lost_count(hero) == 0 and g._refund_known(v.uid)
+
+
+def test_a_storehouse_is_torn_down_after_a_follower_fell():
+    g = town(STONE)
+    v = far_follower(g)
+    g.kill(v.uid)
+    b = same_number(g, v, "storehouse")
+    assert g.tear_refusal("h0", b) is None  # the village has its own besides
+    own = next(x for x in g.storehouses() if x is not b)
+    see(g, own)
+    g.destroy_building(own.bid)  # unseen: as far as they know it stands
+    assert g.tear_refusal("h0", b) is None
+    del g.hrows[own.bid]
+    assert g.tear_refusal("h0", b).code == "last_storehouse"
+
+
+SHARED = {"lit_since": "a person's vampire (fang_teach) and a bot's (fang_sabotage): two lists in one, the numbers never meet"}
+
+
+def test_no_two_modules_keep_different_things_under_one_name():
+    """Every Fang module's `_..._init` sets its lists on the one match object: a name set by two is one list for two things
+    (`lost`: buildings gone and followers fallen, which could end a match)."""
+    import ast
+    import inspect
+    by = {}
+    for c in fang.Game.__mro__:
+        if c.__module__.split(".")[-1].startswith("fang") or c.__module__.endswith(".perception"):
+            for name, fn in vars(c).items():
+                if inspect.isfunction(fn) and name.endswith("_init") or name == "__init__":
+                    for n in ast.walk(ast.parse(textwrap.dedent(inspect.getsource(fn)))):
+                        if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and getattr(n.value, "id", "") == "self":
+                            by.setdefault(n.attr, set()).add(c.__module__)
+    assert len(by) > 100 and len(set().union(*by.values())) >= 14
+    assert {k: sorted(v) for k, v in by.items() if len(v) > 1 and k not in SHARED} == {}
+    assert all(len(by[k]) > 1 for k in SHARED)
