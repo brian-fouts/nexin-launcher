@@ -592,6 +592,8 @@ class Perception:
                     continue  # #1: this player already heard it was taken (no "missing" after "taken")
                 at = self.missing.get(uid, {}).get("at")
                 self.emit("missing", to=pid, n=self.name_of(uid), **({"at": at} if at else {}), **self._titled(uid))
+                if uid in self.fell and t < self.fell[uid].fell_t:
+                    continue  # an old notice, from when it lived: it would have come all the same
                 if self._any_up((pid,)):
                     self._village_learns(uid)
                 else:
@@ -729,6 +731,7 @@ class Perception:
                 return
         if was is not None and not self.result:
             self.fell[u.uid] = was
+            was.fell_t = self.t
             self.vseen.setdefault(u.uid, self.t)  # fallen before it was ever counted: it is missed as well
             self.vseen_at.setdefault(u.uid, self._store())
             self._fell_changed()
@@ -872,7 +875,10 @@ class Perception:
         if uid in self.dead_known:
             return True
         k = self.know.get(pid)
-        return k is not None and (("missing", uid) in k.news or ("taken", uid) in k.news)
+        if k is None:
+            return False
+        t, f = k.news.get(("missing", uid)), self.fell.get(uid)
+        return ("taken", uid) in k.news or t is not None and (f is None or t >= f.fell_t)
 
     def lost_count(self, hero):
         """FO3: fallen followers of this hero its player has not learned of yet (still counted)."""

@@ -155,6 +155,7 @@ class Unit:
         self.errands = []
         self.prev = None
         self.told = False  # a copy in Perception.fell: the village has learned that it fell
+        self.fell_t = None  # ... and when it fell: a notice from before that tells nothing of it
         # repairs (fang_repair, RP-R5): the standing order, who gave it (None: a bot), the job before it, the building
         # it was pointed at first
         self.mend = False
