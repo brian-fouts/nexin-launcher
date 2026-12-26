@@ -549,7 +549,7 @@ class Perception:
                 if ("taken", uid) in k.news:
                     continue  # #1: this player already heard it was taken (no "missing" after "taken")
                 at = self.missing.get(uid, {}).get("at")
-                self.emit("missing", to=pid, n=self.name_of(uid), **({"at": at} if at else {}))
+                self.emit("missing", to=pid, n=self.name_of(uid), **({"at": at} if at else {}), **self._titled(uid))
             else:  # back: only to someone who heard it was missing
                 k.news[(kind, uid)] = t
                 if ("missing", uid) in k.news:
@@ -693,7 +693,13 @@ class Perception:
             if ("taken", u.uid) in k.news:
                 continue
             k.news[("taken", u.uid)] = self.t
-            self.emit("taken", to=pid, n=self.name_of(u.uid), at=at, **({"f": 1} if found else {}))
+            self.emit("taken", to=pid, n=self.name_of(u.uid), at=at, **({"f": 1} if found else {}), **self._titled(u.uid))
+
+    def _titled(self, uid):
+        """VS-R11: `c`, the title code of the townsperson a notice names, if it has one. Every
+        human player was sent it (`ti`) while it lived."""
+        c = self.titles.get(uid)
+        return {"c": c} if c else {}
 
     def death_known_to(self, pid, uid) -> bool:
         """FO3: has this player learned that townsperson uid is gone (seen dead, or the missing notice reached them)?"""

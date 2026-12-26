@@ -1,19 +1,29 @@
 """Of Fire and Fang, villager skills (docs/arcade/of-fire-and-fang.md "Numbers (VS)" items 1, 2 and 8, docs/tech VS-R1 to
-R4, R7, R8, R12, R13; build plan step 17a).
+R13; build plan steps 17a and 17b).
 
 - Nine values on every villager, each s = 1 - e^(-W / T) of the work W done in that skill. W only grows, so no skill
   ever falls. Skills change time and nothing else: the same loads, prices and HP at any skill.
 - Work is credited once a load, and once a second of building or mending (`credit`), never per tick for everyone.
+- A soldier's skill at its weapon shortens the wait between blows, at most by a fifth. A bow's first five arrows at one
+  foe keep 2.0 s, so nobody's 8 s to get out of the light grows shorter; only who stays meets faster arrows.
+- Titles ("Carpenter", "Master carpenter") change in `credit` alone. Notices about a villager carry its title.
 - `Unit.by_hand`: a player gave this villager its job. Only "Free" or death ends the mark. No bot moves it:
   every bot pick asks `bot_may`.
 - Humans only: `skill_view` is part of `village_view`. The vampires' side reads none of this."""
 import math
 
-from .fang_village import CARRY_MULT, HUNGRY_MULT, LOAD_SKILL, carry_rate, stone_workers, why_
+from .fang_village import BOW_CD, CARRY_MULT, HUNGRY_MULT, LOAD_SKILL, WEAPONS, carry_rate, stone_workers, why_
 
 SKILLS = ("lumberjack", "mason", "hunter", "carpenter", "blacksmith", "bow", "sword", "axe", "pike")  # VS-R1: the wire's order
 SKILL_T = (120.0, 90.0, 90.0, 80.0, 60.0, 40.0, 40.0, 40.0, 40.0)  # seconds of work for s = 0.63
 CARPENTER = SKILLS.index("carpenter")
+WEAPON_SKILL = {w: SKILLS.index(w) for w in WEAPONS}
+SKILL_FASTER = 0.2  # item 3: a master's wait between blows is this share shorter
+PLAIN_ARROWS = 5  # ... a bow's only after this many arrows at one foe
+VOLLEY_S = 6.0  # x f: so long without an arrow at that foe and the count starts again
+TITLE_AT, MASTER_AT = 30, 80  # item 5: shown percent
+TITLE_LEAD = 0.05  # another skill takes the title over with this lead
+MASTER = 10  # title codes: 0 none, skill + 1, and MASTER more for a master (VS-R6)
 RANK_STEP = 0.1  # bots tell carpenters apart in steps of this
 
 
@@ -22,11 +32,28 @@ def skill_at(i, w):
     return 1.0 - math.exp(-w / SKILL_T[i])
 
 
+def shown(s):
+    """A value as whole percent, as the bars show it."""
+    return math.floor(100 * s + 1e-9)
+
+
+def blow_wait(w, s):
+    """Seconds (x f) between two blows of weapon w at skill s; a bow's from its sixth arrow at one foe on."""
+    return WEAPONS[w]["every"] * (1.0 - SKILL_FASTER * s)
+
+
+def arrow_wait(n, s):
+    """Seconds (x f) from the nth arrow at one foe to the next one at it, at skill s."""
+    return BOW_CD if n < PLAIN_ARROWS else blow_wait("bow", s)
+
+
 class Skills:
     """Mixin for `fang.Game` (needs fang_village.Village, fang_night.DuskReturn and fang_repair.Repairs)."""
 
     def _skills_init(self):
         self.hand_changed = -1e9  # when a mark last came or went (the view)
+        self.titles = {}  # uid -> its title code, also when its body is gone (the notices)
+        self.title_changed = -1e9
         self._skill_out = (-1, [])  # (tick, the `sk` list): one list a tick for every human player
 
     # ------------------------------------------------------------------------------------------- growth (VS-R1 to R3)
@@ -36,11 +63,25 @@ class Skills:
         u.sk[i] = skill_at(i, u.sk_w[i])
         mask, out = 0, []
         for k, s in enumerate(u.sk):
-            p = math.floor(100 * s + 1e-9)
+            p = shown(s)
             if p:
                 mask |= 1 << k
                 out.append(p)
         u.sk_out = [u.uid, mask, *out] if mask else None
+        self._retitle(u, i)
+
+    def _retitle(self, u, i):
+        """Skill i of u grew: the one place a title changes. It names the highest skill, the one it named before
+        until another leads by TITLE_LEAD."""
+        if shown(u.sk[i]) < TITLE_AT:
+            return
+        held = u.title % MASTER - 1 if u.title else i
+        if u.sk[i] - u.sk[held] >= TITLE_LEAD - 1e-9:
+            held = i
+        code = held + 1 + (MASTER if shown(u.sk[held]) >= MASTER_AT else 0)
+        if code != u.title:
+            u.title = self.titles[u.uid] = code
+            self.title_changed = self.t
 
     def worked(self, u, w):
         """`w` seconds of progress made on a site or a repair; credited once for each second of its own time."""
@@ -68,6 +109,37 @@ class Skills:
         """A villager's walking speed as of now: hunger and the load. The tick and the estimates of the way home."""
         m = HUNGRY_MULT if u.hungry else 1.0
         return m * self.carry_mult(u) if u.carry else m
+
+    # ------------------------------------------------------------------------------------------- weapons (VS-R4, R5)
+    def blow_every(self, u):
+        """Seconds (x f) between soldier u's blows."""
+        w = u.w or "bow"
+        return blow_wait(w, u.sk[WEAPON_SKILL[w]])
+
+    def fought(self, by, t):
+        """Soldier `by` landed a blow on t, or loosed an arrow at it: work for a vampire or a beast only (VS-R3), its
+        weapon's own interval at any skill."""
+        if by.kind == self.SOLDIER and t.kind in (self.VAMPIRE, self.CREATURE):
+            w = by.w or "bow"
+            self.credit(by, WEAPON_SKILL[w], WEAPONS[w]["every"])
+
+    def may_loose(self, u, foe, think):
+        """The short wait holds for the foe it was earned at. Anybody else: in a think slot, and not sooner than
+        BOW_CD after the last arrow."""
+        if u.volley is None or u.volley[0] == foe:
+            return True
+        return think and self.t >= u.volley[2] + BOW_CD * self._f()
+
+    def loosed(self, u, t):
+        """u looses an arrow at t now: count it, and set when the next may go."""
+        f = self._f()
+        self.fought(u, t)
+        v = u.volley
+        n = v[1] + 1 if v is not None and v[0] == t.uid and self.t - v[2] < VOLLEY_S * f else 1
+        u.volley = (t.uid, n, self.t)
+        u.cd = self.t + arrow_wait(n, u.sk[WEAPON_SKILL["bow"]]) * f - 1e-6  # (the clock's last digit made 2.0 s 2.25)
+        if n >= PLAIN_ARROWS:
+            u.look_t = u.cd  # looked at on that tick too: the think slots are 0.25 s apart
 
     # ------------------------------------------------------------------------------------------- by hand (VS-R12, R13)
     def give_by_hand(self, pid, v):
@@ -165,7 +237,8 @@ class Skills:
 
     def skill_view(self):
         """`sk`, once a second: [uid, mask, percent, ...] flat, bit i of mask = skill i shows 1% or more, its percents
-        in that order. `bh`, for half a second after a change and every 2 s: the uids given by hand. A client keeps the
+        in that order. `ti`, for half a second after a title changed and every 4 s: [uid, code, ...] flat, who has one.
+        `bh`, for half a second after a change and every 2 s: the uids given by hand. A client keeps the
         last of each. Living villagers only, whose rows are in the same view."""
         out = {}
         if 10 <= self.tick_no % 20 < 12:
@@ -176,6 +249,8 @@ class Skills:
                         sk += v.sk_out
                 self._skill_out = (self.tick_no, sk)
             out["sk"] = self._skill_out[1]
+        if self.t - self.title_changed <= 0.5 or 24 <= self.tick_no % 80 < 26:
+            out["ti"] = [x for v in self._townspeople() if v.title for x in (v.uid, v.title)]
         if self.t - self.hand_changed <= 0.5 or 4 <= self.tick_no % 40 < 6:
             out["bh"] = [v.uid for v in self._townspeople() if v.by_hand]
         return out

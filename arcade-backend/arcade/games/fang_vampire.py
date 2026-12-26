@@ -229,8 +229,8 @@ class VampireCore:
         return round((60 + 15 * level) * self.kv)
 
     def strike_every(self, u):
-        """Seconds between u's blows (x f): a soldier's weapon (N17), else STRIKE_S (cto WT2: one dict lookup)."""
-        return fang_village.WEAPONS[u.w or "bow"]["every"] if u.kind == self.SOLDIER else STRIKE_S
+        """Seconds between u's blows (x f): a soldier's weapon (N17) and its skill at it, else STRIKE_S."""
+        return self.blow_every(u) if u.kind == self.SOLDIER else STRIKE_S
 
     def strike_first(self, u):
         """Seconds from engaging to u's first blow (x f): an axe winds up 2 s (N17), the rest STRIKE_S."""
@@ -1141,6 +1141,8 @@ class VampireCore:
             self.huddle_hits += 1  # N17 summary: the swords held the huddle
         if t.kind == self.VAMPIRE and by is not None and by.kind in (self.SOLDIER, self.HERO):
             self.count_hit(t, ranged)
+        if by is not None and not ranged:
+            self.fought(by, t)  # VS-R2: a blow that landed (an arrow counted as it was loosed)
         if t.act is not None and t.act[0] == "burn":
             t.act = None  # step 9: a blow breaks a nest burn
         dmg = self.on_hurt(t, by, dmg)  # step 8: nest raids (x0.5, wake), a broken ritual, beasts answer a blow

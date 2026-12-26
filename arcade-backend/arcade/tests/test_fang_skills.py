@@ -139,10 +139,12 @@ def test_the_same_work_in_one_go_or_in_100_pieces_is_the_same_skill():
 
 
 def test_only_credit_writes_a_skill():
-    """One writer (VS-R1): so nothing makes one fall, and step 17b has one place for the titles."""
+    """One writer (VS-R1): so nothing makes one fall, and the titles change in one place."""
     games = pathlib.Path(sk.__file__).parent
     hits = [(p.name, m.group(0)) for p in games.glob("*.py") for m in re.finditer(r"\.sk(_w)?\[[^\]]*\] *[-+*]?=(?!=)", p.read_text())]
     assert sorted(hits) == [("fang_skills.py", ".sk[i] ="), ("fang_skills.py", ".sk_w[i] +=")]
+    text = "".join(p.read_text() for p in games.glob("fang*.py"))
+    assert len(re.findall(r"\.title = ", text)) == 2 and text.count("self.titles[") == 1  # (one is Unit's 0)
 
 
 # ------------------------------------------------------------------------------------------------ VS-R2 what counts
@@ -943,7 +945,7 @@ def test_no_code_of_the_vampires_side_reads_a_skill_or_a_mark():
     for name in ("fang_vampire", "fang_visit", "fang_botnight", "fang_botday", "fang_creatures", "fang_sabotage",
                  "fang_sunrules", "fang_shade", "perception"):
         text = (games / f"{name}.py").read_text()
-        assert not re.search(r"\.sk\b|\.sk_\w+|by_hand|carpenter|load_skill|carry_mult|walk_mult|\bbot_may\b", text), name
+        assert not re.search(r"\.sk\b|\.sk_\w+|by_hand|carpenter|load_skill|carry_mult|walk_mult|\bbot_may\b|\.title\b|\.volley\b|\.look_t\b", text), name
 
 
 @pytest.mark.parametrize("t", [100.0, FALL + 60])
@@ -955,12 +957,13 @@ def test_the_vampire_bots_think_without_looking(t):
         kept = [(v, v.sk, v.sk_w) for v in g.units.values() if v.sk is not None]
         for v, _, _ in kept:
             v.sk = v.sk_w = trap
+            v.volley = trap
         try:
             thought.append(u.uid)
             return real(u, *a)
         finally:
             for v, a_, b_ in kept:
-                v.sk, v.sk_w = a_, b_
+                v.sk, v.sk_w, v.volley = a_, b_, None
     g.vampire_bot = think
     for _ in range(200):
         g.step(DT)
@@ -997,16 +1000,22 @@ def skilled_load():
 def test_the_human_view_stays_within_6_kb_at_max_load():
     g, _ = skilled_load()
     pid = next(p for p, uid in g.by_pid.items() if g.units[uid].side == H)
+    g.title_changed = g.hand_changed = -1e9
     sizes = {}
-    for g.tick_no in range(200, 240, g.SEND_EVERY):
+    for g.tick_no in range(240, 320, g.SEND_EVERY):
         v = g.view(pid)
         sizes[g.tick_no] = len(json.dumps(v, separators=(",", ":")))
         if "sk" in v:
             assert len(v["sk"]) == 60 * 7
     base = min(sizes.values())
-    a_second = sum(sizes.values()) / 2 - 10 * base
-    print(f"\nhuman view at max load: {base} B, at most {max(sizes.values())} B, {a_second:.0f} B a second more (with `mend`)")
-    assert max(sizes.values()) <= 6144 and a_second <= 1536
+    a_second = sum(sizes.values()) / 4 - 10 * base
+    g.tick_no, g.title_changed, g.hand_changed = 210, g.t, g.t  # a title and a mark change in the second of `sk`
+    v = g.view(pid)
+    assert len(v["ti"]) == 60 * 2 and len(v["bh"]) == 60 and "sk" in v
+    worst = len(json.dumps(v, separators=(",", ":")))
+    print(f"\nhuman view at max load: {base} B, at most {max(sizes.values())} B, {worst} B with all lists at once, "
+          f"{a_second:.0f} B a second more (with `mend`)")
+    assert max(*sizes.values(), worst) <= 6144 and a_second <= 1536
 
 
 def test_the_skills_part_of_one_tick_is_within_its_share():

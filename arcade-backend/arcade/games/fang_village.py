@@ -1676,13 +1676,13 @@ class Village:
             b = self.buildings.get(u.post)
             if b is None or not b.done:
                 u.post = None
-            elif think:
-                self._shoot(u, TOWER_R)
+            elif think or self.t >= u.look_t:
+                self._shoot(u, TOWER_R, think)
             return
         if getattr(u, "target", None) is not None:
             return  # in melee (fang_vampire `_strike` closes in and strikes); the job waits
-        if u.kind == self.SOLDIER and think and (u.w or "bow") == "bow":
-            self._shoot(u, BOW_R)  # N17: only bows shoot (they never melee)
+        if u.kind == self.SOLDIER and (think or self.t >= u.look_t) and (u.w or "bow") == "bow":
+            self._shoot(u, BOW_R, think)  # N17: only bows shoot (they never melee)
         job = u.job
         kind = job[0] if job else None
         if kind == "follow":
@@ -2285,9 +2285,11 @@ class Village:
                 u.x, u.y = b.cx, b.cy
                 return
 
-    def _shoot(self, u, reach):
+    def _shoot(self, u, reach, think=True):
+        """`think`: its think slot; else the one look at the end of a skilled archer's shorter wait (VS-R5)."""
         if self.t < u.cd:
             return
+        u.look_t = math.inf
         seen = self.seen[HUMANS]
         best = None
         for uid in seen:
@@ -2302,8 +2304,10 @@ class Village:
         if best is None:
             return
         d, t = best
+        if not self.may_loose(u, t.uid, think):
+            return
         f = fang_maps.time_factor(self.speed)
-        u.cd = self.t + BOW_CD * f
+        self.loosed(u, t)
         moving = bool(t.mx or t.my)
         hit = self.rng.random() < (HIT_MOVING[self.bot_skill] if moving else HIT_STILL)
         fly = d / fang_maps.unit_speed(ARROW_SPEED, self.speed)

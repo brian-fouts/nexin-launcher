@@ -163,6 +163,9 @@ class Unit:
         self.sk_w, self.sk = ([0.0] * n, [0.0] * n) if n else (None, None)
         self.sk_due = 0.0
         self.sk_out = None
+        self.title = 0  # fang_skills title code
+        self.volley = None  # archers: (foe uid, arrows at it, when the last went)
+        self.look_t = math.inf  # ... one look outside the think slot, on the tick a short wait ends
         self.by_hand = False
         self.cd = 0.0
         self.shoot_end = 0.0
@@ -1141,6 +1144,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             return {"k": "bhit", "b": e["b"]}
         if e.get("k") == "sab":
             return {"k": "sab", "b": e["b"], "kd": e["kd"]}
+        if e.get("k") in ("missing", "taken") and "c" in e and pid not in self.by_pid:
+            return {k: x for k, x in e.items() if k != "c"}  # VS-R8: a watcher learns no title
         return e
 
     def bhit_seen(self, pid, e) -> bool:

@@ -11,8 +11,8 @@
   hide's whole window: the cells in every window bucket, then the exact shade every WAY_STEP m along the line its centre
   walks (nest, out, the hide, home) at each bucket start of the window, one time a tick after the pick (N12 round 3:
   one sun step is a sighting). While it hides, the way back must hold ROUTE_SLICES buckets ahead, else it goes home
-  along it at once. Stranded by moved shade, it crosses at most SAFE_HOP of sun to get home, else waits in shade. From
-  there it strikes only a human in shade within reach, and only under the N12 threat cap and prey rules. If the
+  along it at once. Stranded by moved shade, it crosses at most SAFE_HOP of sun on its whole way home, and no more
+  than half its blood pays for, else it waits in shade. From the hide it strikes only a human in shade within reach, and only under the N12 threat cap and prey rules. If the
   humans may know its nest area (it left a kill unhidden, or its nest was raided or burnt) it is back home by
   dusk - HOME_EARLY_S.
 Perception: humans it sees now (its K1 store's live set) and where it last saw them (its K1 entries), never more."""
@@ -27,7 +27,8 @@ HIDE_BLOOD = 0.5
 HIDE_SLICES = 6  # buckets (25 s at Normal)
 HIDE_CLEAR = 3.0  # m from humans it sees and from their recent trail (1.5 m touch + one 2 m cell)
 TRAIL_S = 60.0  # x f
-SAFE_HOP = 13.0  # the L3 safe sun hop (N13, SH10): the most sun it crosses to get home when the shade moved
+SAFE_HOP = 13.0  # the L3 safe sun hop (N13, SH10): the most sun it crosses to get home when the shade moved, all in all
+HOP_BLOOD = 0.5  # ... and the share of its blood that may cost (at L3 the full hop costs 24: 49 blood or more)
 HIDE_HOP = 0.0  # the most sun on a hide's way there and back. N12 round 3: none. A sun step costs ~2 blood, but any
 #                 human within 40 m sees it and a sighting <= 8 m from a nest spot names the nest (seed 1 6v6: both
 #                 Hollow vampires stormed on day 1 after one 0.44 s step); a hide is optional, so only a free one
@@ -146,7 +147,7 @@ class BotDay:
             u.hide_t = self.t + HIDE_EVERY * self._f()
             self._hide_tick = self.tick_no  # one bounded search a tick in the whole match
             cells = self.hop_home(u, nx, ny)
-            if cells:
+            if cells and self.sun_on_way(u, cells) <= self.hop_m(u):
                 u.retreat = [self.nav.center(c) for c in cells[1:]] or None
                 return
         # shade only: no way in shade = it waits in its shade (a plain-layer path walked it through the sun to its death)
@@ -187,6 +188,7 @@ class BotDay:
         if best is None:
             return False
         d, x = best
+        u.hide = u.hide_route = u.hide_plan = None  # off after it: the hide's way back no longer starts where it is
         if x.alive and d <= MELEE_R:
             self.engage(u, x.uid)
             self._halt(u)
@@ -403,14 +405,34 @@ class BotDay:
         return True
 
     def hop_home(self, u, nx, ny):
-        """Cells home to its nest with no sun run longer than SAFE_HOP (shade moved off the way it came); or None."""
+        """Cells home to its nest with no more sun on the whole way than it can take (`hop_m`; shade moved off the way it
+        came); or None."""
         goal = self.nav.cell_of(*self._walkable(nx, ny))
-        found = self.hop_search(u, lambda k: 0.0 if k == goal else None, stop=True)
+        found = self.hop_search(u, lambda k: 0.0 if k == goal else None, stop=True, hop=self.hop_m(u), total=True)
         return found[1] if found else None
 
-    def hop_search(self, u, score, stop=False, hop=SAFE_HOP, burnt=None):
+    def hop_m(self, u) -> float:
+        """The metres of sun u may cross now: SAFE_HOP, or less when that would cost over HOP_BLOOD of its blood (the
+        burn already on it counts)."""
+        from .fang_vampire import SUN_DOUBLE_S, SUN_K
+        f = self._f()
+        was = 2 ** (u.sun_t / (SUN_DOUBLE_S * f))  # sun_damage, solved for the seconds
+        more = HOP_BLOOD * max(0.0, u.hp) * max(1, u.level) * math.log(2) / (SUN_K * SUN_DOUBLE_S)
+        return min(SAFE_HOP, SUN_DOUBLE_S * f * math.log2(1.0 + more / was) * self.speed_of(u))
+
+    def sun_on_way(self, u, cells) -> float:
+        """The metres of sun along these cells at the time u gets to each: the shade moves on while it walks."""
+        nav, burnt, suns, out = self.nav, self._burnt_cells(), {}, 0.0
+        for n, k in enumerate(cells[1:], 1):
+            b = self.bucket_at(self.t + n * nav.cell / self.speed_of(u))
+            if b not in suns:
+                suns[b] = self._sunny(b, burnt)
+            out += nav.cell if suns[b](k) else 0.0
+        return out
+
+    def hop_search(self, u, score, stop=False, hop=SAFE_HOP, burnt=None, total=False):
         """Bounded breadth-first search from the vampire's cell over (cell, sun run so far) states, each visited once (a
-        tree: the path back never loops), never with a sun run longer than `hop`; a cell is a goal when it ends in
+        tree: the path back never loops), never with a sun run longer than `hop` (`total`: nor all its runs together); a cell is a goal when it ends in
         shade and `score` gives a number (lowest wins; `stop`: the first goal). (cell, path cells) or None.
         RV2: a state is one int (cell << bits | sun cells run), the bucket's arrays are read once (O(1) a cell)."""
         nav = self.nav
@@ -438,7 +460,7 @@ class BotDay:
             st = pop()
             k, run = st >> bits, st & mask
             n += 1
-            if run == 0 and k != start:
+            if k != start and (run == 0 or total and not (day and (not (sh_s[k] or sh_d[k]) or k in burnt))):
                 sc = score(k)
                 if sc is not None and (best is None or sc < best[0]):
                     best = (sc, st)
@@ -453,7 +475,7 @@ class BotDay:
                     if r > top:
                         continue
                 else:
-                    r = 0
+                    r = run if total else 0
                 if low[nk] <= r:
                     continue
                 low[nk] = r

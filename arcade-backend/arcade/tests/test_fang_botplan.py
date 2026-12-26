@@ -406,6 +406,94 @@ def test_a_hide_is_picked_from_the_nest_only_and_its_way_back_must_hold():
         assert g.route_ok(shade[:2] + sun[:2] + shade[2:4], [b], hop=bd.SAFE_HOP)  # stranded: home over <= 13 m
 
 
+def stranded(blood=52.0, t=762.8):
+    """A level 3 bot in shade 12 m from its nest, after a stag by day: the shade it came by has moved."""
+    g, v = day_vampire()
+    for u in [u for u in g.units.values() if u is not v and u.pid is None]:
+        g.units.pop(u.uid)
+    h = side(g, fang.HUMANS)[0]
+    h.x, h.y = g._walkable(g.play[2] - 4, g.play[1] + 4)
+    g.t = t
+    g.phase, g.left, g.day = fang.clock_at(t, g.speed)
+    g.step(0.0)
+    v.nest = (62.0, 96.0, "spot")
+    v.x, v.y, v.hp, v.hide, v.retreat, v.hide_t = 66.6, 107.4, blood, None, None, 0.0
+    g._sight()
+    assert g.phase == "day" and not g.sunlit(v)
+    return g, v
+
+
+@pytest.mark.parametrize("blood", [15.0, 30.0, 52.0, 80.0, 105.0])
+@pytest.mark.parametrize("t", [750.0, 757.0, 762.8, 775.0])
+def test_a_bot_away_from_its_nest_by_day_never_burns_on_the_way_home(blood, t):
+    """Step 17b, seed 4: its way home crossed the sun three times, each run under the safe hop. The second and third burnt
+    on from where the one before stopped."""
+    g, v = stranded(blood, t)
+    burnt, last = 0.0, v.hp
+    while g.phase == "day":
+        g.step(0.05)
+        assert v.alive, (t, blood, round(g.t, 1))
+        if v.sun_t > 0:
+            burnt += last - v.hp
+        last = v.hp
+    assert burnt <= max(0.65 * blood, 5.0), burnt  # half for the way, the rest for shade that moves off
+
+
+def test_the_way_home_counts_all_the_sun_on_it():
+    g, v = day_vampire()
+    nav, b = g.nav, g.bucket_at(g.t)
+    walk = g._open_cells()
+    k0 = next(k for k in range(nav.w * nav.h) if all(walk[k:k + 14]))
+    way = list(range(k0, k0 + 14))
+    v.x, v.y = nav.center(k0)
+    only = bytearray(len(walk))
+
+    def lay(sun):
+        shade = bytearray(b"\x01") * (nav.w * nav.h)
+        for i in sun:
+            shade[way[i]] = 0
+        g.shade.static.get = lambda _b: shade
+        g.shade.dyn.get = lambda _b: bytes(nav.w * nav.h)
+    for k in way:
+        only[k] = 1
+    g._open_cells = lambda: bytes(only)
+    home = nav.center(way[-1])
+    lay(range(3, 8))  # one run of 10 m
+    assert g.hop_home(v, *home) == way and g.sun_on_way(v, way) == 10.0
+    lay([*range(1, 6), *range(8, 13)])  # two, 4 m of shade between them
+    assert g.hop_home(v, *home) is None and g.sun_on_way(v, way) == 20.0
+    lay([2, 3, 6, 7])  # 8 m in two runs
+    assert g.hop_home(v, *home) == way
+    v.hp = 12.0
+    assert g.hop_home(v, *home) is None  # too little blood for 8 m
+
+
+def test_a_hop_costs_at_most_half_the_blood_and_a_burn_under_way_counts():
+    from arcade.games.fang_vampire import sun_damage
+    g, v = day_vampire()
+    assert g.hop_m(v) == bd.SAFE_HOP
+    v.hp = 50.0
+    assert g.hop_m(v) == bd.SAFE_HOP  # the full hop from about half its blood on
+    for hp, was in ((25.0, 0.0), (10.0, 0.0), (50.0, 1.5)):
+        v.hp, v.sun_t = hp, was
+        m = g.hop_m(v)
+        assert 0 < m < bd.SAFE_HOP
+        assert sun_damage(3, was, was + m / g.speed_of(v), g._f()) == pytest.approx(hp / 2)
+    v.hp = 0.0
+    assert g.hop_m(v) == 0
+
+
+def test_a_bot_that_goes_after_an_animal_by_day_gives_up_its_hide():
+    g, v = day_vampire(blood=0.5)
+    v.hide, v.hide_route = 5, [1, 5]
+    stag = next(u for u in g.units.values() if u.kind == fang.STAG)
+    stag.x, stag.y = v.x + 6, v.y
+    g.bot_live, g._bot_may_take_animal = lambda u: {stag.uid}, lambda *a: True
+    g.light_level, g._shaded_way = lambda x, y: 0.0, lambda *a: True
+    assert g.bot_day_feed(v, 0.5)
+    assert v.hide is None and v.hide_route is None
+
+
 def _times(g):
     return [g.t + j * g.bucket_len() for j in range(bd.HIDE_SLICES + 1)]
 

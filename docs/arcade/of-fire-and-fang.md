@@ -3101,7 +3101,8 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    15 s >= the known vampire's max blood (level from the feeds the hero knows of), else home. **Vampire bots by
    day** (`fang_botday.py`): day moves on the SH5 shade layer only (a plain-layer fallback walked the all-bot 1v1
    bot through the sun to its death); caught in the sun (a burnt nest) they run for window shade that is not a burnt
-   nest; stranded by moved shade they go home over at most 13 m of sun (SAFE_HOP), else wait in shade. L3+ with
+   nest; stranded by moved shade they go home over at most 13 m of sun (SAFE_HOP) on the whole way, not a run, and
+   only for half their blood at most (step 17b), else wait in shade. L3+ with
    blood >= 50%, by day only (not dusk), may wait in a safe hide near humans they know of: picked at the nest only,
    shaded for the next 6 buckets, >= 3 m from humans seen and from cells a human walked in the last 60 s it saw,
    never within enclosure r + 8 m of the village, and its way there and back crosses at most **2 m of sun** (one
@@ -6676,8 +6677,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
         (it stood idle): it now takes the same as one set free, the starting job with the fewest hands (the quarry first while under its share); a soldier set free
         holds by the storehouse; (4) a raid that ends no longer pulls back a soldier a player took along or gave a job meanwhile.
         **Measured:** no more than 0.01 ms a tick at max load; human view 2.4 KB, 3.6 KB in the message with the skills. Day-1 income +4.5% (531 -> 555 goods on Fast).
-        **Sims:** seed 4 of the 1v1 pacing runs now loses its vampire bot: a level 3 leaves its nest by day, goes for a villager and burns in the sun. The day
-        hunt of the bot is not touched here; it is a matter for the VB follow-up.
+        **Sims:** seed 4 of the 1v1 pacing runs lost its vampire bot, burnt by day. Cause and fix: step 17b below.
         Over seeds 1-96 (before -> now): bot vampires dead 0 -> 1, a siege on night 2 in 80 -> 82, so the average did not move.
     - **17b weapon skill, titles, missing notice** (R5, R6, R9-R11): strike and shot intervals; titles on change, skills once a second; the titled notices.
       Step 15 changes nothing in the vampire bot's ramp ("Numbers (VS)" item 4).

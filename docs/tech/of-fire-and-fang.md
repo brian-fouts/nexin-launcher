@@ -1300,13 +1300,13 @@ VS-R5 **Bow.** `WEAPONS["bow"]["every"]` and `BOW_CD` stay 2.0 (tests, sums and 
     looked at on the tick its wait ends; at most one extra target scan an arrow. A new target is still picked in the think slot only.
     Second trap: the draw is 1.43 s and `SHOOT_S` 2.07 s, so at 1.6 s the state never ends between arrows (it already doesn't at 2.0): nothing may wait for it to end.
     Test on the real tick, not on the formula: arrows loosed at 0, 2, 4, 6, 8, 9.6, 11.2 s (+-0.05) at Normal. At Fast and Slow the first five
-    arrows at one foe leave as they do today (at Fast the 0.25 s look makes 1.2 s into 1.25 s), the later ones 1.6 s x f (+-0.05) apart: only there the extra look on the tick the wait ends.
+    arrows at one foe leave as they do today (at Fast the 0.25 s look makes 1.2 s into 1.25 s; at Normal the clock's last digit sometimes made 2.0 s into 2.25 s, fixed in 17b), the later ones 1.6 s x f (+-0.05) apart: only there the extra look on the tick the wait ends.
 VS-R6 **Titles** are computed only in `credit`: the code changes there or not at all (0 none; 1-9 title, 11-19 Master). The 0.05 lead rule needs
     the title held now: one int on the unit. Shown percent = `floor(100 s + 1e-9)`, so 30 and 80 on the bar are exactly the thresholds.
 
 **Who gets to know (17a, 17b, 18, 20)**
 VS-R7 **Wire, humans only, all in `village_view`** (WB2). Nothing in `Unit.row`, `Building.row`, a static, `_static_all`, `map_hash` or a global fx.
-    - `ti`: flat `[uid, code, ...]`, titled villagers only, on change (0.5 s) and once every 2 s;
+    - `ti`: flat `[uid, code, ...]`, titled villagers only, on change (0.5 s) and once every 4 s (17b: every 2 s put the average 8 B over the limit below);
     - `sk`: once a second, flat `[uid, mask, percent, ...]`: bit i of `mask` = skill i above 0, then their percents in that order; units with none are left out;
     - `bh`: the uids given by hand, on change and once every 2 s (the Free tile dims by it);
     - `fo`: `[choice, bow, sword, axe, pike, cap, begun weapon or -1, begun percent in steps of 10, smith uid or 0]`, once a second and on change, only while a forge was ever finished.
