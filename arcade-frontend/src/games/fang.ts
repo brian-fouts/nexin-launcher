@@ -9,6 +9,7 @@
 import { stored } from "../storage";
 import { NightLosses, PLAQUE_MEANING, PlaqueFades, bellLine, drawPlaque, freshKnown, noticeLine, placePlaques, plaqueWants, reportKey, reportLine, takenLine, type InfoLine, type KnowRow } from "./fangKnow";
 import { HintSlot, type HintTier } from "./fangHintSlot";
+import { keepList, mapDiffers, mergeStatic } from "./fangWire";
 import type { HintLook } from "./hud";
 import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
@@ -114,6 +115,7 @@ export default function fang(c: GameCtx): GameClient {
   let known: KnowRow[] = []; // step 7: this player's last-known entries (the view's "k")
   let ctl: number | null = null; // step 8: the creature you steer by day (null: your vampire / hero)
   let en = new Set<number>(); // step 8: enchanted creatures this view may show as such (K2)
+  let ev: number[][] = []; // the evidence you found, as last sent
   let found: string[] = []; // step 8: the directions of the evidence you found (the day 2 hint)
   const fades = new PlaqueFades();
   const arrows = new EdgeArrows(); // step 14: home + ally edge arrows (human players)
@@ -486,7 +488,7 @@ export default function fang(c: GameCtx): GameClient {
   return {
     state(g, fx, stat, now) {
       if (stat) {
-        st = stat;
+        stat = st = mergeStatic(st, stat); // N1d: a partial one lies over the last
         if (stat.wings) scene.loadModels(true); // cto WC1: the S3 vampire only in a match with the wings on (once)
         speed = stat.speed ?? speed;
         lights = stat.lights ?? [];
@@ -498,11 +500,10 @@ export default function fang(c: GameCtx): GameClient {
         scene.setPlayers(stat.players ?? []);
         paintBuild();
       }
-      if (g.map_hash && g.map_hash !== FANG_MAP_HASH && !mismatch) { // N2: this build's map is not the server's
+      if (!mismatch && mapDiffers(st, FANG_MAP_HASH)) { // N2: this build's map is not the server's
         mismatch = true;
         shell.message("This page is out of date: reload to get the current map", "warn", "map");
       }
-      speed = g.speed ?? speed;
       clock.sync(g.clock ?? 0, now);
       me = g.me ?? null;
       known = g.k ?? [];
@@ -512,7 +513,8 @@ export default function fang(c: GameCtx): GameClient {
       const was = ctl;
       ctl = keepControl(ctl, me?.cr, phaseNow === "night"); // nightfall or its death hands control back
       if (was !== ctl) { sent = ""; }
-      found = evidenceRows(g.ev).map((r) => dirWord(r.dir));
+      ev = isPlayer && me?.side === HUMANS ? keepList(ev, g.ev) : []; // N1c: on a change and every 2 s
+      found = evidenceRows(ev).map((r) => dirWord(r.dir));
       village = villageOf(g.r);
       crew.take(g, isPlayer && me?.side === HUMANS); // VS: never for a vampire or a watcher, whatever the view holds
       paintForge();

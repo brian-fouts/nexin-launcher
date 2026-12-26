@@ -441,6 +441,7 @@ class Village:
         self.posts = {}  # bid -> (x, y): torches, a post to walk round, not a nav block (NAV_FREE)
         self.res = {"food": 0, "water": 0, "wood": 0, "stone": 0}
         self.paths = PathQueue(self.nav)
+        self.bush_out, self.bush_tick = None, 0  # what of `bush` last went out as changed, and in which tick (N1c)
         self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
         self.settlers = 0
         self.vseats = 0  # vampire seats at the start (SD1: the bot village's settler limit)
@@ -2508,6 +2509,13 @@ class Village:
         return hero is None or hero.pid is None or self.death_known_to(hero.pid, uid)
 
     # ------------------------------------------------------------------------------------------- the human view
+    def bush_view(self):
+        """`bush` (N1c): what is left on each berry bush, at once on a change and every 2 s. A client keeps the last."""
+        now = [n["amt"] for n in self.nodes if n["kind"] == "berries"]
+        if now != self.bush_out:
+            self.bush_out, self.bush_tick = now, self.tick_no
+        return {"bush": now} if self.tick_no - self.bush_tick < self.SEND_EVERY or 34 <= self.tick_no % 40 < 34 + self.SEND_EVERY else {}
+
     def village_view(self):
         alive = self.townsfolk()
         price = settler_price(alive + self.settlers, self.s0)  # SD-R4: r[9], r[10]; never in a static (WB2)
@@ -2515,5 +2523,5 @@ class Village:
         people = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS)
         return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people,
                                                                 price["food"], price["water"]],
-                "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"], **self.mend_view(), **self.skill_view(),
+                **self.bush_view(), **self.mend_view(), **self.skill_view(),
                 **self.forge_view(), **self.plan_view()}

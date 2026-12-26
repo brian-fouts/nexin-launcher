@@ -135,7 +135,7 @@ N2 The static map (heightfield, zones, shade, nest spots, trees) is never in a s
    - The view carries only `map_id` + `map_hash`.
    - A pytest + vitest pair checks the hashes match.
    - Gzipped JSON ≤ 150 KB (heightfield ≤ 256 × 256, 1 byte per height step).
-N3 Clock: the view carries `phase`, `t_phase_left` and `speed`. The client interpolates between views and never
+N3 Clock: the view carries `phase` and `clock`, the static `speed` (step 28; before, the view also had `t_phase_left` and `speed`). The client interpolates between views and never
    runs its own day/night timer (no drift; vitest: client clock follows server values).
 
 ### K: per-player knowledge (step 7; simple radius from step 4)
@@ -1504,6 +1504,9 @@ TP-R6 **A plan change must not touch `static_version`:** a watcher's `static_key
 N1a **View budget** (cto, 2026-12-26; replaces "1536 B/s more" in VS-R7 and TP-R7 from step 28 on). At max load the whole view, as compact JSON averaged over 4 s, is <= 21,000 B/s for any viewer; one message <= 6 KB.
     The test prints B/s by field and covers a human, and a vampire that sees the whole village. Measured at 27a: human 22,495 B/s. A step that adds a field names its share here first. The limit goes up only for a measured reason,
     never because it is full. Shares: ST 150 (humans). LS 50 (humans), 100 (vampire).
+    *Built (step 28a, `test_fang_view.py`):* a person with a vote open, 10 builders, 12 repairers and all evidence found: **19,991 B/s**, 4.5 KB with every list in one message. `t_phase_left` and `speed` left every view too: nobody read them.
+    **Open (cto):** a vampire with all 66 people in view gets **24,300 B/s** (20,740 of it unit rows); really standing in the village at night about 45 to 50 are in sight, up to 23,800. Its test holds 24,500 until this is decided. Possible, all changes of the wire:
+    `en` for vampires (-720) and the slow half of a vampire's `me` (-1,200) on a change and every 2 s, a living unit's full health as 0 (-1,800, people too).
 N1b **Compact JSON** (step 27b, built): `ArcadeConsumer.encode_json` in consumers.py uses `separators=(",", ":")`, for every arcade game. Test: a sent state message has no space after `,` or `:` outside strings.
 N1c **Slow fields (step 28):** `ev` and `bush` on a change (at once) and every 2 s; `map_id` and `map_hash` only in the static, where the client checks the hash. The client keeps the last `ev` and `bush`; an empty `ev` is sent as `[]`.
     Tests: evidence found or expired shows in the next view; a reconnected client has both within 2 s; no `ev` for a vampire or a watcher.

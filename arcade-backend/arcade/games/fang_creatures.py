@@ -540,6 +540,13 @@ class CreatureRules:
             del k.ev[eid]
         return [r[:5] for r in k.ev.values()]
 
+    def evidence_view(self, k):
+        """`ev` (N1c): at once when this player finds one or one expires, and every 2 s, [] too. A client keeps the last."""
+        rows = self.evidence_rows(k)
+        if rows != k.ev_out:
+            k.ev_out, k.ev_tick = rows, self.tick_no
+        return {"ev": rows} if self.tick_no - k.ev_tick < self.SEND_EVERY or 14 <= self.tick_no % 40 < 14 + self.SEND_EVERY else {}
+
     def enchanted_seen(self, pid, me, live):
         """K2: the enchanted look only for creatures a human eye sees up close (ENCHANT_SEE_R); a vampire knows its
         own side's."""

@@ -91,9 +91,10 @@ def test_view_carries_the_clock_and_never_the_map():  # N2, N3
     g = game(settings={"speed": "fast"})
     g.step(0.05)
     v = g.view("h0")
-    assert {"map_id", "map_hash", "phase", "t_phase_left", "speed", "clock"} <= set(v)
-    assert v["map_id"] == "fang-vale" and v["map_hash"] == fang_maps.map_hash(fang_maps.MAPS["fang-vale"])
-    assert v["speed"] == "fast" and v["phase"] == "dawn"
+    assert {"phase", "clock", "day"} <= set(v) and not {"map_id", "map_hash", "speed"} & set(v)  # N1c: the static has them
+    for pid in ("h0", "v0", None):
+        assert g.static(pid)["map_id"] == "fang-vale" and g.static(pid)["map_hash"] == fang_maps.map_hash(fang_maps.MAPS["fang-vale"])
+    assert g.static("h0")["speed"] == "fast" and v["phase"] == "dawn"
     for k in ("height", "trees", "canopy", "occluders"):
         assert k not in json.dumps(v)
     st = g.static()

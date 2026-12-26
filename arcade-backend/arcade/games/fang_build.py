@@ -410,7 +410,8 @@ class PlanBuild:
 
     # ------------------------------------------------------------------------------------------- what the humans get
     def plan_view(self):
-        """`pb` (TP-R7): the uids with the order, on a change and every 4 s. A client keeps the last one."""
-        if self.t - self.plan_changed <= CHANGE_S or self.planners and 48 <= self.tick_no % 80 < 50:
+        """`pb` (TP-R7): the uids with the order, on a change and every 4 s once a plan is in force, [] too.
+        A client keeps the last one."""
+        if self.t - self.plan_changed <= CHANGE_S or self.town_plan >= 0 and 48 <= self.tick_no % 80 < 50:
             return {"pb": [v.uid for v in self._plan_units()]}
         return {}

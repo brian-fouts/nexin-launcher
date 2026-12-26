@@ -1048,7 +1048,6 @@ def test_the_offer_is_worked_out_within_5_ms():
 def test_the_view_tells_who_has_the_order_on_a_change_and_every_4_seconds():
     g = town(humans=2)
     vs = workers(g)[:3]
-    seen = {}
 
     def look(n):
         out = []
@@ -1059,14 +1058,17 @@ def test_the_view_tells_who_has_the_order_on_a_change_and_every_4_seconds():
                 if v is not None:
                     out.append((g.tick_no, v))
         return out
-    assert look(100) == []  # nobody ever had it: nothing
+    g.town_plan, plan = -1, g.town_plan
+    assert look(100) == []  # no plan yet: nothing
+    g.town_plan = plan
+    assert [v for _, v in look(160)] == [[], []]  # nobody has it: every 4 s all the same, so a client never keeps an old list
     order(g, vs)
     first = look(8)
     assert first and all(v == sorted(u.uid for u in vs) for _, v in first)
     seen = look(160)
     assert len(seen) == 2 and seen[1][0] - seen[0][0] == 80
     order(g, vs, c="free")
-    assert look(8)[-1][1] == [] and look(160) == []
+    assert look(8)[-1][1] == [] and [v for _, v in look(160)] == [[], []]
 
 
 def calm(g):

@@ -197,7 +197,7 @@ export function benchPage(app: HTMLElement) {
     const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
     if (dragged) u.push(...dragged.u);
     const fx = sfx ? sfxRound(k, mx, my, u) : hurtFx;
-    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), ...(hurt && side === 0 ? { rep: 50, mend: workers.map((_, i) => 500 + i), ti: titled, fo: [2, 1, 0, 2, 0, 2, 2, 40, 700], r: [40, 40, 60, 20, 12, 20, 0, 0, 0] } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
+    client.state({ ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), ...(hurt && side === 0 ? { rep: 50, mend: workers.map((_, i) => 500 + i), ti: titled, fo: [2, 1, 0, 2, 0, 2, 2, 40, 700], r: [40, 40, 60, 20, 12, 20, 0, 0, 0] } : {}), phase, clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
     k++; t += 0.1;
   };
   if (feedUntil > 0) (window as any).__fangLogAnim?.(70);

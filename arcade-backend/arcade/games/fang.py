@@ -7,7 +7,7 @@ torches (lit from dusk to dawn), per-side sight by a simple radius (N11; full pe
 win check (a side with no units alive loses; vampire death is final in v1). The economy, combat, creatures and
 evidence come in steps 5-9; their caps are here already (cto: caps are module constants, an act past a cap is a no-op).
 
-The static map never goes in a snapshot (cto N2): views carry only `map_id` + `map_hash`; the client has its copy
+The static map never goes in a snapshot (cto N2): only a static carries its `map_id` + `map_hash`; the client has its copy
 (arcade-frontend/src/games/fangMap.json, written by scripts/fang-map-export.py). Units go as one flat int list (N1)."""
 import math
 import time
@@ -1202,8 +1202,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             if me.side == HUMANS and self.ghosts:
                 rows += self.ghost_rows()
 
-        out = {"map_id": self.map_id, "map_hash": self.map_hash, "phase": self.phase,
-               "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
+        # the map's id and hash and the speed: in the static (N1c)
+        out = {"phase": self.phase, "clock": round(self.t, 1), "day": self.day, "u": rows}
         dr = self.drag_rows(set(rows[0::7]), me.side if me is not None else None)
         if dr:
             out["dr"] = dr  # F6: [vampire uid, body uid, drag m/s x 10]; the body row is the grip point (fang_vampire)
@@ -1221,7 +1221,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 out["me"]["fw"] = sum(1 for v in fol if v.kind == VILLAGER)  # step 7 (5da1c411): the workers among them
                 # step 9 (18f97712): the Ready tiles: own followers in the order they joined, 1 = on a building errand
                 out["me"]["fl"] = [[v.uid, 1 if v.errand else 0] for v in sorted(fol, key=lambda v: v.fol_n)]
-                out["ev"] = self.evidence_rows(self.knowledge(pid))  # step 8 (K2): only the evidence this player found
+                out.update(self.evidence_view(self.knowledge(pid)))  # step 8 (K2): only the evidence this player found
                 # step 14 (FE2, owner-asked exception to K1): where the other human heroes are, for the edge arrows:
                 # ids + x, y only, to human players only (vampire views never carry it)
                 out["al"] = [[u.uid, round(u.x * 10), round(u.y * 10)] for uid in self.by_pid.values()
