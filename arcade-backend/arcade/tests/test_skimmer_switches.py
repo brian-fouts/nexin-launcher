@@ -288,9 +288,9 @@ def test_sightlines_against_the_half_view(name):
 
 
 def test_bots_take_guard_and_retake():
-    """Bots (brief): the nearest switch the team doesn't own; when the team holds all 3, one bot per switch guards it
-    (nearest first) and the rest hunt; when the enemy holds all 3, every bot goes to its nearest enemy switch."""
-    g = game(arena="Orbital Yards", mode="switches")
+    """Bots (owner 2026-12-26, no fixed roles): they go for the switches that aren't theirs, at most two to one; with
+    all 3 held one bot stays at each and the rest hunt; a lost one is retaken by the nearest."""
+    g = game(arena="Orbital Yards", mode="switches", bot_skill="hard")
     for t in (0, 1):
         for _ in range(4):
             g.add_bot(t)
@@ -299,22 +299,20 @@ def test_bots_take_guard_and_retake():
     obs = g.obelisks
     for k, s in enumerate(red):
         o = obs[k % 3]
-        s.x, s.y = o["x"] + 40 + k, o["y"]
-    # nothing owned: each goes to its nearest switch
-    for s in red:
-        gx, gy = g._bot_switch_goal(s, [])
-        assert (gx, gy) == min(((o["x"], o["y"]) for o in obs), key=lambda p: sk.dist(s.x, s.y, *p))
-    own_all(g, 1)  # the enemy holds all 3: all go to the nearest enemy switch
-    assert all(g._bot_switch_goal(s, []) in [(o["x"], o["y"]) for o in obs] for s in red)
-    own_all(g, 0)  # Red holds all: 3 guards, one per switch, nearest first; the 4th hunts
-    guards = g.switch_guards(0)
-    assert sorted(guards.values()) == [0, 1, 2] and len(guards) == 3
-    assert red[3].pid not in guards  # the farther of the two at switch 0
-    for s in red[:3]:
-        o = obs[guards[s.pid]]
-        assert g._bot_switch_goal(s, []) == (o["x"], o["y"])
-    obs[2]["own"] = 1  # one lost: the nearest bots go to retake it
-    assert g._bot_switch_goal(red[2], []) == (obs[2]["x"], obs[2]["y"])
+        s.alive, s.pen, s.x, s.y = True, False, o["x"] + 40 + k, o["y"]
+
+    def jobs():
+        for _ in range(4):
+            for s in red:
+                s.ai["job"] = g._bot_job(s, [])
+        return [s.ai["job"] for s in red]
+    assert jobs()[:3] == [("claim", 0), ("claim", 1), ("claim", 2)]
+    own_all(g, 1)
+    assert {j[0] for j in jobs()} == {"claim"}
+    own_all(g, 0)
+    assert jobs() == [("guard", 0), ("guard", 1), ("guard", 2), ("hunt", None)]
+    obs[2]["own"] = 1
+    assert jobs()[2] == ("claim", 2)
 
 
 def test_bots_play_switches_and_claim():

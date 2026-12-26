@@ -663,6 +663,7 @@ describe("specials strip (owner rules 18-21)", () => {
     expect(l.length).toBe(64);
     expect(l.slice(0, 4).map((v) => Math.round(v))).toEqual([10, 20, 110, 20]);
     expect(l.slice(16, 20).map((v) => Math.round(v))).toEqual([10, 20, 10, 120]);
+    expect(shrapnelLines(10, 20, 0, [0]).map((v) => Math.round(v))).toEqual([10, 20, 138, 20]); // 0: the full reach
   });
 });
 

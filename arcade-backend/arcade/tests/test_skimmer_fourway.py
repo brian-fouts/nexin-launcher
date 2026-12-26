@@ -203,9 +203,9 @@ def test_captures_gate_numbers_match_the_brief():
     assert SM.captures(20, 22, attackers=4) == pytest.approx(5.42, abs=0.01)
     assert SM.captures(21, 23) == pytest.approx(3.50, abs=0.01)
     assert SM.captures(22, 26.4) == pytest.approx(2.23, abs=0.01)
-    # A = the bot_roles runners at 6 seats (4 teams) and 8 seats (3 teams); defenders stay 2, so n_d is unchanged
-    assert M4.ATTACKERS == {4: sk.bot_roles(6).count("runner"), 3: sk.bot_roles(8).count("runner")} == {4: 3, 3: 4}
-    assert sk.bot_roles(6).count("defender") == sk.bot_roles(8).count("defender") == 2
+    # A = team_shape's attackers at 6 seats (4 teams) and 8 seats (3 teams); guards stay 2, so n_d is unchanged
+    assert M4.ATTACKERS == {4: sk.team_shape(6)[0], 3: sk.team_shape(8)[0]} == {4: 3, 3: 4}
+    assert sk.team_shape(6)[1] == sk.team_shape(8)[1] == 2
 
 
 def test_one_lane_gap_per_spine_arm():

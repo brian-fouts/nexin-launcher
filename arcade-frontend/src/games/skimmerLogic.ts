@@ -1236,13 +1236,15 @@ export function wispAt(w: number[], dt: number, speed: number, out: { x: number;
 }
 
 /** A grenade burst's 16 shrapnel streaks (owner rule 14): piece k leaves at the throw angle + k x 2pi/16 and reaches
- *  r[k] px (to the hull it hit or the wall that stopped it). Writes [x1, y1, x2, y2] per piece into `out`. */
+ *  r[k] px (to the hull it hit or the wall that stopped it; 0: its full reach, SHRAPNEL_REACH). Writes [x1, y1, x2, y2] per piece into `out`. */
+const SHRAPNEL_REACH = 128; // the server's GRENADE reach
 export function shrapnelLines(x: number, y: number, a: number, r: number[], out: number[] = []): number[] {
   out.length = 0;
   const n = r.length;
   for (let k = 0; k < n; k++) {
     const t = a + (2 * Math.PI * k) / n;
-    out.push(x, y, x + Math.cos(t) * r[k], y + Math.sin(t) * r[k]);
+    const l = r[k] || SHRAPNEL_REACH;
+    out.push(x, y, x + Math.cos(t) * l, y + Math.sin(t) * l);
   }
   return out;
 }

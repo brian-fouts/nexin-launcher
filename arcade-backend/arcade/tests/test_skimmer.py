@@ -835,7 +835,6 @@ def test_bot_perceives_only_its_screen_and_fires_only_along_a_clear_line():
     g.begin()
     s, h = g.skiffs[bot], g.skiffs["h"]
     s.shield = h.shield = 0
-    s.ai["role"] = "defender"
 
     def run(n, sx, sy, hx, hy):
         for _ in range(n):
@@ -860,7 +859,6 @@ def test_bot_reaction_time_before_the_first_shot():
     s, h = g.skiffs[bot], g.skiffs["h"]
     s.shield = h.shield = 0
     h.hp = 10 ** 6
-    s.ai["role"] = "defender"
     put(s, 9, 1)
     put(h, 15, 1)
     fired_at = None
@@ -945,7 +943,6 @@ def test_bots_reach_the_enemy_banner():
     bot = g.add_bot(0)
     g.begin()
     s = g.skiffs[bot]
-    s.ai["role"] = "runner"
     for _ in range(750):  # owner rule 25: ships at 0.4 x v2's speed take 2.5 x v2's 300 ticks
         g.step(DT)
         if s.carry is not None:
@@ -1754,6 +1751,7 @@ def test_grenade_flies_at_120_to_the_aimed_point_and_bursts_there():
     assert not g.flasks and f["x"] == pytest.approx(8 * TILE)
     ev = [e for _i, _t, e, _to in g.events if e["k"] == "burst"][-1]
     assert (ev["x"], ev["y"]) == (8 * TILE, 3 * TILE) and len(ev["r"]) == 16
+    assert 0 in ev["r"] and all(0 <= r < sk.GRENADE["reach"] for r in ev["r"])  # 0: the full reach (sent short)
     # owner rule 34 + feedback 2dfc95d4: anywhere on your screen (the view box plus VIEW_MARGIN); an aim point past
     # that is pulled in along the throw line
     hw = math.sqrt(sk.VIEW_AREA * a.aspect) / 2 + sk.VIEW_MARGIN
@@ -3230,7 +3228,6 @@ def test_unopposed_runner_takes_the_enemy_flag_in_time(name):
         f = ar.field(ar.tile(*ar.stand[1 - team]), False)
         for sp in ar.spawns[team]:
             g, s = _bot_alone(name, team)
-            s.ai["role"] = "runner"
             s.x, s.y = sp
             s.vx = s.vy = 0.0
             cx, cy = ar.tile(*sp)
@@ -3292,19 +3289,11 @@ MATCH_TICKS = 1500  # 50 s: owner rule 25's ships are 2.5 x slower than the 600 
 
 
 # Brief: "the 600-tick 6v6 T3b match (fixed seed) has >= 1 banner grab", with the bots' own 6v6 role split
-# (3 runners / 1 hunter / 2 defenders, `bot_roles`) and their order fixed (`Game.bot_order`), so the seed replays
+# (their jobs are their own choice, `Game._bot_job`) and their order fixed (`Game.bot_order`), so the seed replays
 # whatever PYTHONHASHSEED is.
-def test_bot_roles_follow_the_brief():
-    assert sk.bot_roles(6) == ["runner"] * 3 + ["hunter"] + ["defender"] * 2
-    assert sk.bot_roles(2) == ["runner", "defender"]
-    assert sk.bot_roles(1) == ["runner"]
-    for n in range(1, 7):
-        r = sk.bot_roles(n)
-        assert len(r) == n and r.count("runner") >= r.count("defender") >= r.count("hunter") - 1
-    g = full_room()
-    for t in (0, 1):
-        roles = sorted(s.ai["role"] for s in g.skiffs.values() if s.team == t)
-        assert roles == sorted(sk.bot_roles(6))
+def test_team_shape_follows_the_brief():
+    assert [sk.team_shape(n) for n in (1, 2, 6)] == [(1, 0), (1, 1), (3, 2)]
+    assert sk.team_shape(6, 4) == sk.team_shape(6, 3) == (4, 2)
 
 
 def six_a_side(settings, seed=1):
@@ -3318,12 +3307,12 @@ def six_a_side(settings, seed=1):
 
 @pytest.mark.parametrize("settings,need", [pytest.param(V2_ROOMS[0], 7, marks=ARENA_GAP), (V2_ROOMS[1], 7)],
                          ids=["orbital", "relay-neutral"])
-def test_v2_six_a_side_grabs_with_the_briefed_role_split(settings, need):
+def test_v2_six_a_side_grabs(settings, need):
     """Brief v2 gate 11: 6v6 matches have flag grabs. Over seeds 1-8 at MATCH_TICKS (owner rule 25: relay-neutral 3-5
     a seed; Orbital none: ARENA_GAP), at least `need` of the 8 have a grab. (Switches has no flags since open-work
     2026-12-14 step 7: its bots claim switches, test_skimmer_switches.py.)"""
     counts = [len(match_grabs(six_a_side(settings, seed), MATCH_TICKS)) for seed in range(1, 9)]
-    print(f"\n6v6 3/1/2 {settings}: grabs per seed 1-8 {counts}")
+    print(f"\n6v6 {settings}: grabs per seed 1-8 {counts}")
     assert sum(1 for c in counts if c) >= need
 
 
@@ -3824,7 +3813,8 @@ def test_better_bots_are_hit_less_in_a_close_duel():
         for i in range(4):
             g, s, b = _bot_duel(skill, 6)
             g.rng.seed(i)
-            s.ai["role"], s.hp = "hunter", 10 ** 6
+            s.hp = 10 ** 6
+            g._bot_goal = lambda s_, _f, b=b: (b.x, b.y)  # it goes for the player
             for _ in range(5 * 30):
                 g.tick += 1
                 g.t += DT
@@ -4096,10 +4086,9 @@ def make_bot(g, pid):
     s = g.skiffs[pid]
     g.bots.add(pid)
     g.bot_order.append(pid)
-    s.ai = {"role": "runner", "i": len(g.bots), "goal": None, "mem": sk.Sightings(sk.BOT_MEMORY), "first": {},
+    s.ai = {"job": None, "i": len(g.bots), "goal": None, "mem": sk.Sightings(sk.BOT_MEMORY), "first": {},
             "target": None}
     s.aspect = sk.BOT_ASPECT
-    g._assign_roles(s.team)
 
 
 def bot_duel(grid, bot_x, foe_x):
@@ -4278,3 +4267,176 @@ def test_the_muzzle_is_unchanged_in_the_open():
     a.x, a.y = x + w / 2, y - 40
     ox, oy = g._muzzle(a, math.pi / 2)
     assert (ox, oy) == pytest.approx((a.x, a.y + sk.R + 2))
+
+
+# ------------------------------------------------------------------------------- owner 2026-12-26: no fixed roles
+def jobs_room(n=3, skill="hard", foes=1, **kw):
+    """n bots a side's worth of Red on Orbital Yards, `foes` humans on Green, everyone out of the pen."""
+    g = game(arena="Orbital Yards", bot_skill=skill, respawn_wait=0, **kw)
+    red = [g.skiffs[g.add_bot(0)] for _ in range(n)]
+    green = []
+    for i in range(foes):
+        g.seat(f"h{i}", f"H{i}", 1)
+        green.append(g.skiffs[f"h{i}"])
+    g.begin()
+    for s in g.skiffs.values():
+        s.alive, s.pen, s.shield = True, False, 0.0
+    far = g.arena.stand[1]
+    for e in green:
+        e.x, e.y = far
+    return g, red, green
+
+
+def choose(g, s, *foes):
+    for e in foes:
+        s.ai["mem"].saw(e.pid, g.t, e.x, e.y, e.vx, e.vy)
+    s.ai["job"] = g._bot_job(s, list(foes))
+    return s.ai["job"]
+
+
+def test_no_bot_has_a_role():
+    g, red, _ = jobs_room()
+    assert all("role" not in s.ai for s in red) and not hasattr(sk, "BOT_ROLES")
+
+
+def test_a_guard_takes_the_enemy_flag_it_can_reach():
+    """Owner: "a defender refuses to pick up the enemy flag they can see because their role is not to capture"."""
+    g, red, _ = jobs_room()
+    s = red[0]
+    s.ai["job"] = ("guard", 0)
+    s.x, s.y = g.arena.stand[0]
+    g.flags[1].update(state="dropped", x=s.x + 5 * TILE, y=s.y, timer=20.0, wait=0.0)
+    assert choose(g, s) == ("take", 1)
+    red[1].x, red[1].y = s.x + 4 * TILE, s.y  # a mate is nearer and has it: this one needn't
+    red[1].ai["job"] = ("take", 1)
+    assert choose(g, s) != ("take", 1)
+
+
+def test_an_attacker_stays_for_an_intruder_in_its_base():
+    """Owner: "even if they see me in their base, they dont stick around to deal with me"."""
+    g, red, (e, *_r) = jobs_room(foes=1)
+    x, y = g.arena.stand[0]
+    s = red[0]
+    s.ai["job"] = ("grab", 1)
+    s.x, s.y, e.x, e.y = x + 6 * TILE, y, x + 2 * TILE, y
+    assert choose(g, s, e) == ("intruder", e.pid)
+    # it keeps after it when it slips off the screen, and lets go when it is dead or out of the base
+    assert g._job_spot(s, []) is not None
+    s.ai["mem"].saw(e.pid, g.t, *g.arena.stand[1])
+    assert g._job_spot(s, []) is None
+
+
+def test_two_bots_deal_with_one_intruder_not_the_whole_team():
+    g, red, (e, *_r) = jobs_room(n=6)
+    x, y = g.arena.stand[0]
+    e.x, e.y = x, y
+    for i, s in enumerate(red):
+        s.x, s.y = x + (3 + i) * TILE, y
+    for _ in range(3):
+        for s in red:
+            choose(g, s, e)
+    assert sum(s.ai["job"][0] == "intruder" for s in red) == 2
+
+
+def test_every_job_gets_done_and_an_empty_base_calls_someone_home():
+    g, red, _ = jobs_room(n=6)
+    for _ in range(3):
+        for s in red:
+            choose(g, s)
+    kinds = [s.ai["job"][0] for s in red]
+    assert kinds.count("grab") == 3 and kinds.count("guard") == 2
+    x, y = g.arena.stand[0]
+    for s in red:  # all of them on their way out, nobody guards: the nearest to home turns back, the others go on
+        s.x, s.y, s.ai["job"] = x + 12 * TILE, y, ("grab", 1)
+    red[4].x = x + 7 * TILE
+    assert choose(g, red[4]) == ("guard", 0)
+    for _ in range(3):
+        for s in red:
+            choose(g, s)
+    assert sum(s.ai["job"][0] == "grab" for s in red) == 3 and red[4].ai["job"] == ("guard", 0)
+
+
+def test_a_stolen_flag_and_our_carrier_pull_bots_off_their_jobs():
+    g, red, (e, *_r) = jobs_room(n=4)
+    x, y = g.arena.stand[0]
+    for s in red:
+        s.x, s.y, s.ai["job"] = x + 8 * TILE, y, ("grab", 1)
+    g.flags[0].update(state="carried", pid=e.pid, x=x + 5 * TILE, y=y)
+    assert choose(g, red[0]) == ("chase", 0)
+    g._home(g.flags[0])
+    red[1].carry = 1
+    g.flags[1].update(state="carried", pid=red[1].pid, x=red[1].x, y=red[1].y)
+    red[2].ai["job"] = ("guard", 0)
+    assert choose(g, red[0]) == ("escort", red[1].pid)
+
+
+def test_hurt_bots_start_fewer_fights_and_the_score_counts_late():
+    g, red, (e, *_r) = jobs_room(n=6)
+    mid = (g.arena.w / 2, g.arena.h / 2)
+    s = red[0]
+    s.x, s.y, e.x, e.y = *mid, mid[0] + 3 * TILE, mid[1]
+    s.charges = dict.fromkeys(sk.SPECIAL_IDS, 1)
+    assert choose(g, s, e) == ("fight", e.pid)
+    s.ai["job"], s.hp = None, 20
+    assert choose(g, s, e)[0] != "fight"
+
+    def split(score):
+        g.time_left, g.score = 60.0, score
+        for b in red:
+            b.x, b.y = g.arena.stand[0]
+            b.ai["job"], b.hp = None, 100
+        for _ in range(4):
+            for b in red:
+                choose(g, b)
+        kinds = [b.ai["job"][0] for b in red]
+        return kinds.count("grab"), kinds.count("guard")
+    assert split([0, 1]) == (4, 1) and split([1, 0]) == (2, 3)
+
+
+def test_bots_choose_jobs_by_what_they_could_know():
+    """An enemy in the base that isn't on its screen changes nothing."""
+    g, red, (e, *_r) = jobs_room()
+    s = red[0]
+    s.x, s.y = g.arena.w / 2, g.arena.h / 2
+    before = choose(g, s)
+    e.x, e.y = g.arena.stand[0]
+    s.ai["job"] = None
+    assert choose(g, s) == before
+
+
+def test_better_bots_judge_faster_and_better_and_nobody_dithers():
+    e, n, h = (sk.BOT_SKILL[k] for k in ("easy", "normal", "hard"))
+    assert e["think"] > n["think"] > h["think"] and e["slip"] > n["slip"] > h["slip"] == 0
+    for skill in sk.SKILLS:
+        g = six_a_side({"arena": "Orbital Yards", "bot_skill": skill}, 2)
+        kinds, changes, last, alive = set(), 0, {}, 0
+        for _ in range(30 * 30):
+            g.step(DT)
+            for s in g.skiffs.values():
+                if not s.alive:
+                    last.pop(s.pid, None)
+                    continue
+                alive += DT
+                j = s.ai["job"]
+                if j is None:
+                    continue
+                kinds.add(j[0])
+                changes += s.pid in last and last[s.pid] != j
+                last[s.pid] = j
+        print(f"\n{skill}: a new job every {alive / max(1, changes):.1f} s a bot, {sorted(kinds)}")
+        assert alive / max(1, changes) >= 2.0
+        assert {"grab", "guard"} <= kinds and len(kinds) >= 4
+
+
+def test_the_base_is_seldom_empty_in_a_match():
+    g = six_a_side({"arena": "Orbital Yards"}, 3)
+    empty = total = 0
+    for _ in range(90 * 30):
+        g.step(DT)
+        for t in (0, 1):
+            up = [s for s in g.skiffs.values() if s.team == t and s.alive]
+            if len(up) >= 4:
+                total += 1
+                empty += not any(math.dist((s.x, s.y), g.arena.stand[t]) <= 10 * TILE for s in up)
+    print(f"\nbase empty {empty / total:.0%} of the time")
+    assert empty / total <= 0.25

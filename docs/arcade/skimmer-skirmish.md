@@ -55,10 +55,31 @@ Owner, in chat. These override the text below where they differ.
 | holds fire behind an ally (`allies`) | no | yes | yes |
 | share of shots it sidesteps (`dodge`), after (`reflex`) | 35%, 0.4 s | 65%, 0.22 s | 95%, 0.15 s |
 | share of a duel spent strafing (`weave`) | 0 | 50% | 85% |
+| looks for a more useful job every (`think`), judging it wrong by (`slip`) | 1.5 s, 10 points | 0.6 s, 4 | 0.25 s, 0 |
 
   Measured with the tests: one aimed laser from 10 tiles is dodged 35% / 75% / 92% of the time; a player 6 tiles away who
   leads every shot perfectly hits 91% / 45% / 19%. Bots dodge only shots on their own screen and never into
   a wall, and don't weave while carrying a flag.
+
+### No fixed bot roles (owner 2026-12-26)
+
+Owner: "a defender refuses to pick up the enemy flag they can see because their role is not to capture. this is not how
+actual players behave"; "roles shouldn't be fixed per bot either. everything should be fluid and flexible". This replaces
+every fixed role split below (`bot_roles`, `team_bot_roles`, "runner / hunter / defender").
+
+- Each bot scores every job there is right now and takes the best (`JOBS`, `Game._bot_job`): take a flag within reach,
+  chase our stolen or loose flag, fight an intruder in our base, claim a switch, escort our carrier, go for a flag, guard,
+  fight, hunt. Carrying a flag always means going home.
+- Points: the job's worth, less the way there, less what mates already on it leave to do. Its own job counts 8 extra, so it
+  doesn't dither (measured: a new job every 11-15 s). An empty base is worth 15 more to guard. Two bots at most go for one
+  intruder, one for a flag within reach.
+- `team_shape` only says when a job has enough bots (6: 3 attack, 2 guard; at 3-4 teams 4 and 2). In the last 2 minutes a
+  team that is behind attacks with one more, one that is ahead guards with one more.
+- Badly hit bots (under 40) start fewer fights; ones with a special ready start more.
+- Packs (3-4 teams) are whoever is going for the flag at that moment. A waiting bot doesn't weave, and dodges only away
+  from the base it waits outside of. One already inside after a fight goes straight for the flag.
+- Fair: flags, switches and team-mates are on every HUD; an enemy counts only when seen or remembered.
+- Message size: a burst sends 0 for a shrapnel piece's full reach, and the board no longer carries `bot` (nothing read it).
 
 ## Owner feedback edfd9d5d (2026-12-26): shots reach the screen edge, no belts on the default map
 
