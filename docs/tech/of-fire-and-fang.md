@@ -276,9 +276,11 @@ R3 Textures:
 R4 Materials are compiled at the load gate (`renderer.compile`), so nightfall, the first torch, burn or blood causes
    no hitch. No `material.clone()` per actor; team/enchanted looks swap shared material references.
 R5 Full-match limits (cto, 2026-12-25, RP review). Scene: `fang-bench.mjs` with `&hurt=1` at night (40 damaged, 10
-   sabotaged, 10 repairers, 7 vampires), hero north, east, south and west of the village; the worst view counts.
-   - Frame (main + shadow): <= 85 draw calls, <= 320k triangles.
-   - Shadow pass: <= 35 draw calls, <= 125k triangles.
+   sabotaged, 10 repairers, 7 vampires). Spots: the 6 / 16 / 24 m rings plus the wall spots (0,28), (-18,-16), (8,14),
+   (-7,14), both sides. The worst spot counts. A spot found over the limit later joins the list. Always report main at the
+   same spots.
+   - Frame at 1280x800: <= 90 draw calls until step 28, then <= 88 with ghosts (<= 86 without); <= 320k triangles.
+     Shadow <= 35 calls / 125k. No release before step 28 adds calls at the worst spot (89).
    - These include everything still to come (forge, town plan ghosts, light shadows).
    - The standard bench view keeps FB's limits: 85 calls / 300k, shadow 35 / 110k. R2 (400k) and SH9 (60 calls / 150k)
      stay the hard limits.
@@ -301,9 +303,19 @@ R6 Cuts that make room (R5 has 10k triangles and 2 calls left; ghosts may take 1
      **Built 2026-12-26** (`treeShape`: 8 slices up the tree, each as wide as its widest part there). Near trees at the north
      corners on a phone (play view 844x156) 192 -> 131 and 193 -> 137; a run 0.2 ms for all 1129 trees. `&hurt=1`, worst of
      the measured spots, both sides: 844x390 396k -> 369k triangles (109 calls, as before); 1280x800 312k -> 283k, 90 -> 89 calls.
-     That spot is the village's north-east corner, which R5's four sides don't include: it was over 85 calls before this
-     change. Shadow pass unchanged: the trees never cast, all crown proxies always do. Where the trees cast themselves (the
+     That spot is the village's north-east corner (24,24), not one of R5's: it was over 85 calls before this change. Shadow pass unchanged: the trees never cast, all crown proxies always do. Where the trees cast themselves (the
      Terrain page) the view is padded by 12 m (`VIEW_PAD_CAST_M`), never less than before.
+   - One shadow batch for buildings (game-dev). In `fangBuildings.ts` every visible part goes in one non-casting batch per
+     material (`${k}:0`; no `${k}:1`). Every casting building's parts, moving parts and proxy boxes go in one `shadowOnly`
+     batch with one plain material. Joins, ghost sites and flames still cast nothing. Shadow side and any alpha cut-out stay
+     as they are now; a part that needs its own keeps its own batch. Tests: at most one visible batch per material; one
+     building shadow batch; the same casting triangles as before for every kind, tier and state; gate leaves and sabotaged
+     parts move in both batches; a faded building still casts in full. Done when: <= 86 calls at every R5 spot without
+     ghosts, shadow triangles no higher than before, and the art-director sees no change in one day and one night view.
+     **Built 2026-12-26** (`SHADOW_BATCH`): 11-13 calls fewer at every R5 spot, both sides, triangles as before. Worst R5 spot
+     1280x800: main 90 calls / 314k, with the tree test 89 / 290k, now 77 / 290k; (24,24) 90, 89, 79. 844x390: main 109 /
+     396k, tree test 109 / 369k, now 98 / 369k. Shadow pass 30 -> 23 calls, 118k as before. Frozen day and night views with a
+     half-open gate and a faded wall: 0 pixels differ.
    - The forge adds 0 draw calls where other proxied buildings use its materials; alone it adds up to 3 (its iron, roof and
      pitch parts, drawn without casting). Measured 2026-12-26 with joined walls, `&hurt=1`, both sides: 1280x800 85 calls /
      304k, shadow 30 / 115k; 844x390 109 / 396k. Of the calls: forge 3, the smith's body 2 (one in the shadow pass; the
@@ -1409,7 +1421,7 @@ VS-R22 **What each step brings** (unit tests on set-up states; none runs a match
 VS-R23 **Title labels:** one instanced mesh, **1 draw call**, <= 60 quads, one atlas <= 512 x 256 made once at load (18 texts, no names in it), no shadow, no DOM per villager. Billboard in the shader; per frame only positions of
     labels in view are written into a fixed array: no allocation, <= 0.2 ms at 4x throttle for 48. The huddle rule is a pure function run at <= 5 Hz. The label sits where the body is **drawn** (`drawnOffset`).
 VS-R24 **Panel:** five fixed bar rows and one text line in the bottom panel, written only when a value changes (once a second). No tooltip or bar over the play view.
-VS-R25 **Draw budget (R5, R6):** the forge adds **up to 3 calls** (its iron, roof and pitch parts, where no other proxied building shares them; existing materials and proxy boxes) and <= 2.5k triangles a look; labels add 1 call. Today's worst view is 83 of 85 calls, so **`CAST_MAX` 12 ships with or before step 19** and one `&hurt=1` run per side shows this release <= 85 calls / 320k, shadow 35 / 125k (R5). Before the ghosts ship: <= 84 without them.
+VS-R25 **Draw budget (R5, R6):** the forge adds **up to 3 calls** (its iron, roof and pitch parts, where no other proxied building shares them; existing materials and proxy boxes) and <= 2.5k triangles a look; labels add 1 call. Today's worst view is 83 of 85 calls, so **`CAST_MAX` 12 ships with or before step 19** and one `&hurt=1` run per side shows this release <= 85 calls / 320k, shadow 35 / 125k (R5). Before the ghosts ship: <= 86 at the worst R5 spot.
 VS-R26 **Clip room:** caps stay 680,000 B. Man 55,052 B free. Girl 10,104 B free: **first** drop her other ~308 still tracks (constant and within 0.001 of rest: about 35 KB) with the pose test of repairs brief 13.4, then add `smith`. A loop costs 15-20 KB.
     Other clips stay as they are. The smith's blow is on the clip's own time, no server contact frame.
 
@@ -1424,7 +1436,7 @@ VS-R27 In **step 17**: (a) the "from afar" test of `sabotage_no` also for a braz
 Why: a vampire at the north side of a gate, or a human behind their own wall, is hidden from their own player (live review of effeac57).
 
 VS-R28 **Mechanism:** the cut is one value per building instance, in the alpha of the BatchedMesh colour texture. +0 calls, +0 triangles, shadow pass unchanged (R5).
-    - `Batch` makes the texture in its constructor (not the proxy batch): no program is compiled at the first cut.
+    - `Batch` makes the texture in its constructor (not the shadow batch): no program is compiled at the first cut.
     - rgb stays 1. Alpha = keep + 4 k: keep 1 solid .. 0 gone; k = round((cut height in scene y + 20) x 50). Untouched alpha 1 = solid. Decoded in the vertex shader.
     - `batchCutMaterial` in `art/fangCutaway.ts`, the vertex part under `#ifdef USE_BATCHING_COLOR` (found in play: three sets that define for the vertex shader only, so the fragment part goes by the varying); height = `(modelMatrix * batchingMatrix * position).y`; same Bayer fade and discard as `cutawayMaterial`.
       The game adds it to every kit material but the flame, after `roofMaterial` (which overwrites the shader hook and its key) and `buildingPools`.
@@ -1453,7 +1465,7 @@ VS-R33 **Reveals nothing:** the inputs are the own hero's drawn spot, the camera
     remembered (a remembered building cuts exactly like a live one), and no enemy uid.
     Tests: the same row live and remembered gives the same cut; adding or removing an enemy behind a wall changes no value; a building not in the rows gets none.
 VS-R34 **Shadows whole:** no `customDepthMaterial`, no `alphaTest`, and a cut never bumps `casters`.
-    Test: `casters` unchanged through a full fade; no kit material has `alphaTest`; the proxy batch has no colour texture.
+    Test: `casters` unchanged through a full fade; no kit material has `alphaTest`; the shadow batch has no colour texture.
 VS-R35 **Others:** the placement ghost and step 25's plan ghosts use their own material and are never cut. The copies in `matchmaker-frontend/src/pages/` stay identical
     (`scripts/tests/test_shared_art.sh`); the Menagerie looks the same.
 VS-R36 **Cost:** cut update <= 0.1 ms a frame (Mac) at 60 buildings, no allocation at rest, colour texture uploaded only while a fade runs. On the `&hurt=1` view: same calls, triangles
