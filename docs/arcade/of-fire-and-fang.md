@@ -6274,13 +6274,29 @@ the humans remember, never the truth.
 | Wood and stone | a weapon is paid only if the stock keeps `plan_reserve()`: tonight's lamps, the repair share, the next weapon while somebody works a forge | repairs 10 + 2 / 20 + 4 / 40 + 8, plus lamps and weapon |
 | **K, gatherers** | arming leaves at least 2 + ceil(S0 / 12) workers who gather or hunt, hand-given ones counted | 3 / 4 / 6 |
 | **U, tonight's food and water** | by day nobody is taken off food or water unless, for that good, stock + 60 x (workers left on it) x (day left / 300) still covers `upkeep_need(people)`. Berries count at most what hangs on the bushes | need 18 / 54 / 108 of each |
-| Settlers | bought only if food and water after paying still cover the next upkeep, and also any food or water target | - |
+| **D, every day after** (2026-12-26, after step 32) | day and night, no target takes a villager off **water, food or wood** when those left there would bring less than a day needs, counted as below | left at least: water 1 / 1 / 2, food 1 / 2 / 3, wood 1 / 1 / 1 |
+| Settlers | bought only if food and water after paying still cover the next upkeep, and also any food or water target; **and only if D's day of food and water also feeds the newcomer** and those already bought | - |
+
+**D, how it is counted.** It closes a hole in U: with one dawn in stock the last water carrier could be armed, by night anybody at all, and nobody went back to the river.
+- **A day needs** 2 food + 2 water a person (heroes and settlers bought too), and the wood all standing lights burn in a night.
+- **A day brings:** water and wood 60 a worker; berries 60 a worker, at most what the bushes grow at a dawn (15 / 40 / 75); hunting 36 a hunter, at most 36 / 36 / 72 (36 x max(1, S0 // 24)), 0 with no herd above its floor.
+- **Wood: always at least one stays**, two when the lights burn over 60.
+- **Who counts as being there** (for K, U and D): not one who has "Build the plan" or works a forge. He may stand in the list as a water carrier, but he is building. Other hand-given ones count.
+- Already too few there, by a person's order or a loss: the target takes no more of them. It sends nobody back and takes others as before.
+- **When a stock is full** and its villager's leaving would break D, he stays at that work, but no target's any more.
+- **Lights are free of D**, as of K and U. A person's own click is never held back by any of them.
+- **What it leaves:** D asks for 3 / 4 / 6 workers at the start, exactly K, so a target can still arm 3 / 14 / 30. At the cap: water 1 / 2 / 3; at 3v3 the food can't cover 39 people (76 a day for 78), so there nobody leaves food for a target.
+- **Village size** stops by itself at 3v3 one short of the cap (35 of 36). Without herds the berries feed 7 / 20 / 37 people, and a target buys nobody beyond that. Before, the newest settler went hungry and starved, and the target bought the next one.
+- **The words:** food and water: code 5, "food and water come first"; wood: code 7, "too few gatherers left". No new text. When all others are kept for several reasons, the order stays as built (on it, 7, 5, dawn).
+
+**The rest of the pass, looked over for the same trap: nothing else to change.** Wood under lights and repairs: a weapon and a fallen light keep tonight's lamps, a weapon the repairs too. Stock targets spend nothing. Arming after the recall:
+only who is safe, and D now holds there too. A soldier target fills up again after every loss, each time with a worker for good: that is what "keep 4 bows" says, and K and D are its floor.
 
 - **60 a day a worker is careful:** water brings ~184, wood ~118, a berry load takes ~19 s. K is enough at full strength: water 1, food 1-2, wood 1, and at 6v6 one
   more hunter and a mason. Berries + spared herds give 51 / 76 / 147 food a day against 18 / 54 / 108.
 - At the cap (S0 + 12) people need 42 / 78 / 132 food. 3v3 is 2 a day short, so the settler rule stops buying before anyone goes hungry.
 - Soldiers a target can add at the start: 6 / 18 / 36 workers less K = **3 / 14 / 30**. A person can still arm more by hand.
-- Lights are free of K and U: a repair takes seconds and the villager goes back.
+- Lights are free of K, U and D: a repair takes seconds and the villager goes back.
 - **A stock target is a number to gather to, not a lock.** A person's click, the plan, repairs and forge work may spend below it, then it fills again. That makes "keep 100 wood" the plan's supply line.
   A lower target never spends a good a higher one is short of. A bot beside a person doesn't spend below a stock target either (on top of its own + 40 wood, + 10 stone).
 
@@ -6354,6 +6370,11 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 12. Bot seats beside a person send no edit, also after every person left; their picks skip a target's villager; an act from a bot is refused.
 13. The 44 bot matches: `run` before and after gives equal rows.
 14. Vampires and watchers get no `tg`, no edit line, no reason line (shared leak test); an unseen death doesn't change a count or start arming.
+15. **D:** S0 8 / 24 / 48, stock 400 of everything, all villagers free, soldier targets at the most, a day and a night: at least water 1 / 1 / 2, food that brings 18 / 54 / 108, wood 1 stay; 3 / 14 / 30 soldiers are added.
+16. The last water carrier: not taken by a soldier, stone or wood target, by day, after the recall or at night, with water for one dawn or 400 in stock; code 5. The last woodcutter: the same, code 7. A person's order takes either at once.
+17. Two on water, one of them with "Build the plan": the other counts as the last.
+18. A full water target at 6v6 with two carriers, both its own: both stay on water, held by nobody.
+19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
 
 **Done means (ST), popover (step 33)**
 1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers, lights and the free count from `vc`, the rest from `r`), every text
