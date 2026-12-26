@@ -5866,7 +5866,7 @@ above say *default* and this says a number, this wins.
 
 **10. Day-1 tips** (hint slot; water, food and first wood as today; "build a wall", torch, tower and bell tips give way to the plan's)
 
-| | Until a builder has the order | Then, one at a time |
+| | Until a builder has the order (since item 11b in the status box, not here) | Then, one at a time |
 |---|---|---|
 | Stone Ring | "Pick a villager, then Build the plan (P)." | "Close the ring: 7 of 24 walls. Gaps let beasts in" |
 | Firelight | same | "Light the corners: 1 of 4 braziers", then the ring line |
@@ -5874,6 +5874,40 @@ above say *default* and this says a number, this wins.
 
 - n = the plan's walls and gates; k = those the humans remember standing **on the line**, not every wall in town as today. A village that builds by hand on the line gets the same count.
 - **First meeting:** the vote at second 0 is the match's one new idea in the first minute, the order the second. First title (VS), damage (RP) and forge come later as they are. Only the lines above are new.
+
+**11. After the live check (2026-12-26): three decisions for one small step**
+
+*a. A person's order wins over a bot's.* Today `_pickable` skips every follower of another hero, a bot's too, for all orders alike (gather, hunt, build, guard, tear down, repair, forge, plan, free, Follow, F). The ones left out are
+dropped without a word, while the page says "Building the town plan: 3 villagers". When all are left out: "None of those can take that order".
+
+| The picked villager | A person's order |
+|---|---|
+| follows a **bot** hero, or walks to take up a weapon on a bot's order | **always wins**, for every order above; the weapon's price or the weapon comes back once, as when he is let go |
+| follows another **person** who is connected, also an idle one | refused, as today: that is the other person's decision |
+| follows a person who is **not connected** | wins |
+| free, or at work for anybody | wins, as today |
+
+- Reach stays as built: 25 m from your hero (your own followers: anywhere), in view. An order marks him by hand, so no bot takes him back. **Follow** marks nobody: he is yours while he follows.
+  F without a target and Shift+F take free villagers first, then the bots'. Unfollow stays for your own followers.
+- The bot looks for another builder for its site, or goes on without him; a raid does the same (both as built). A bot still never takes anyone from a person or from another bot, so all-bot matches don't change.
+- **The answer tells the truth.** Some take it: "{n} of {m} take it: the rest are too far off or another player's" (m = the picked ones that can do this work: soldiers don't count for a worker's job). It replaces the page's own line.
+  None: "Nobody can take that: too far from your hero, or another player's". One who fell unseen counts as taking it (UD1).
+
+*b. The next step stands in the status box until it is done.* With a plan in force that isn't finished, by day, and nobody given "Build the plan" yet in this match, the box's text line ("WASD to walk. Stay in the light at night.") reads
+**"Pick a villager, then Build the plan (P)."**, and with a worker picked **"Now Build the plan (P)."**. Same place, same size, nothing new on screen; no sighting can push it out.
+- It ends for good at the first builder, whoever gave the order; after that the lines of UD1 tell when nobody builds any more. A running work line ("Mending the east wall") goes first.
+- The message column keeps its 10 s line at the end of the vote, unchanged. The tip of item 10 with the same words goes, so the box and the column don't say it twice; the column is then free for the next tip.
+
+*c. Phone sideways, a long line over the "Change plan" rows: left as it is.* The line holds 4 to 8 s, the three names stay whole and can be tapped (27 px; never under 23), the lit "Change plan" tile says what is open. Cutting the line would lose the
+direction to the trees, which is its use.
+
+**Done means (item 11)**
+1. A bot hero leads a villager 10 m from a person's hero: each order of the table, Follow and F take him; 60 s later no bot has him back. The same for one on a bot's way to arm: price or weapon back once.
+2. A connected person's follower, active or idle: refused for a teammate. Not connected: taken. A bot's `follow_act` on another hero's follower: refused, as today.
+3. Three picked, one bot's, one a teammate's, one 30 m away: "1 of 3 take it: ..." and exactly one has the order. All free: the page's own line, no second one.
+4. The bot whose builder was taken gets another for its site; a raid that lost its soldiers goes home.
+5. Box text: from the vote's end with a sighting every second it shows; gone at the first builder and never back; not at night, not for a vampire, a watcher or a fallen hero; both lines fit at 1280 x 720, 844 x 390 and 390 x 844 without moving a row.
+6. The 44 all-bot matches: equal row by row.
 
 **Done means (TP)** - by formula or a set-up state, no sims in CI
 1. Seven line sizes, three plans, 11 values of S0: pieces as item 1 (+-2), all placeable in build order, straight runs, 4 corners; every prefix of the wall order is one connected line.
@@ -6910,8 +6944,8 @@ Revised 2026-12-25 after the cto plan review: requirements in
 `arcade-backend/arcade/games/`, `src/` = `arcade-frontend/src/`.
 
 ### Order: SD, VB, RP, VS, TP, ST, LS (as asked, no change)
-Two fixes of the live game joined on 2026-12-26: **UD0** ships at once, alone; **UD1** comes between TP and ST (after step 29,
-before step 32), because ST counts people with UD1's roster.
+Fixes of the live game joined on 2026-12-26: **UD0** ships at once, alone; **29b** (orders) follows step 29; **UD1** comes after
+29b and before step 32, because ST counts people with UD1's roster.
 
 Each ships alone; where a design needs a later one, it ships without that part and the later slice adds it:
 
@@ -7532,6 +7566,23 @@ Each ships alone; where a design needs a later one, it ships without that part a
     all four sides at 1v1, 3v3 and 6v6;
     ghosts read by day and by night and are never mistaken for a site or the placement ghost.
 
+29b. **A person's order beats a bot's, the next step in the status box** - game-dev, then cto and game-designer reviews, then
+    verifier; arcade-backend, arcade-frontend, matchmaker-frontend; **DEPLOYS** alone, before UD1. *Being built now* on
+    `work/fang-orders`. Read "Numbers (TP)" item 11.
+    - An order takes a bot hero's follower, or that of a person who isn't connected. A connected person's follower, also an
+      idle one's, is refused. The answer says how many take it.
+    - "Pick a villager, then Build the plan (P)." stands in the status box, not over the play view, until the first builder.
+    **Done means** (the six checks of item 11, in full there):
+    - [ ] 1. Each order, Follow and F take a bot's follower; no bot has him back 60 s later; on a bot's way to arm: price or
+          weapon back once.
+    - [ ] 2. A connected person's follower is refused, active or idle; not connected: taken; a bot's Follow on another hero's
+          follower is refused.
+    - [ ] 3. One of three can take it: "1 of 3 take it: ..." and exactly one has the order. All free: the page's own line only.
+    - [ ] 4. A bot whose builder was taken gets another; a raid that lost its soldiers goes home.
+    - [ ] 5. The box text holds through sightings, is gone for good at the first builder, never shows at night or to a vampire,
+          a watcher or a fallen hero, and fits at 1280 x 720, 844 x 390 and 390 x 844.
+    - [ ] 6. The 44 all-bot matches are equal row by row.
+
 #### UD: unseen deaths (two fixes of the live game)
 Today a player's page shows at once that a villager fell unseen, and a villager whose body was hidden is never reported
 missing. Both undo the owner's missing notice ("when someone realizes that they have gone missing"). Read "Unseen deaths"
@@ -7547,7 +7598,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - [ ] The 44 bot matches are inside their limits (not equal: bots now hear of more missing people).
 
 **UD1. The page shows what the village knows** - game-dev; arcade-backend, arcade-frontend, matchmaker-frontend (What's new).
-    After step 29 has shipped, before step 32. Five commits, one review, **one deploy** with server and client together:
+    After step 29b has shipped, before step 32. Five commits, one review, **one deploy** with server and client together:
     - **UD1a views, roster, answers:** no row for a townsperson out of earshot; `in_earshot` (30 m, or the widest view + 2 m,
       heights counted) decides both who hears a death and whose row is sent. One roster, the living plus `fell`, for every
       count, price and list; UD0's `gone` becomes part of it. Orders to one who fell unseen get the usual answer. The new
@@ -7687,13 +7738,12 @@ asked and may change it; LS-R18 says what walls would cost later.
     - Tests (LS-R4): pytest writes `fangLight.fixture.json` (nine plan layouts on a 1 m grid, 2 000 edge points in three);
       vitest: constants equal, lit / unlit equal more than 0.05 m from an edge and at 99.9% of all points, light within
       0.02; <= 16 samplers on every material (14 used); table time (LS-R5, R10); `test_shared_art.sh`.
-      A town packed with braziers (27 at 1v1, 24 at 6v6): the frame <= 10% longer at both sizes. If that fails, a build
-      limit of 10 lights reaching one square goes to the game-designer first.
+      GPU: <= 10% longer than without shadows in the bench's `heavy` scene at 1280x800 and 844x390, measured to +-1%.
     - Bench: three layouts, both views; the drawn edge within 0.25 m of the fixture.
-    - **Gate: the art-director judges the seams before 37 starts.** A shadow can end in a line across open ground, where
+    - **Gate: the art-director judges the seams. 37a and 37b may start once this step's code is in; 39 waits for the final PASS.** A shadow can end in a line across open ground, where
       another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
 37. **LS3a occluded light** - game-dev; arcade-backend, arcade-frontend; no deploy. **Starts after UD1 and the ST steps are merged**
-    and 36b has passed its gate. Three commits:
+    and once 36b's code is in (its final PASS isn't needed yet). Three commits:
     - **37a one light function, same results** (LS-R6, R8): move every caller to it: `torch_light`, `_sight`, `lit_spots`,
       `spot_light`, `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. Caches
       (`_lit_key`, `_vlit_key`, stand points, `lit_spots`) key on `light_ver`.
@@ -7710,10 +7760,11 @@ asked and may change it; LS-R18 says what walls would cost later.
     Tests: Done means 38.1 to 38.6; one lurk think <= 0.2 ms; leak test for buildings and lights its side hasn't seen; the
     VB contact and ramp tests still pass. The 44 matches: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%.
     **More than 329 people killed goes to the game-designer** for the verdict: first fewer lurks, then 0.7 -> 0.6, never income.
-39. **LS4 picture, tips and dawn line** - *built before 38* - game-dev (art-director brief before, review after);
+39. **LS4 picture, tips and dawn line** - *built before 38, after 36b's final PASS* - game-dev (art-director brief before, review after);
     arcade-backend, arcade-frontend; no deploy (ships with step 40).
     - Both textures (rays and squares) are filled from the page's **own static** (LS-R11, R14); `GROUND_POOLS` 32, limited
-      by the squares (LS-R10). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
+      by the squares (LS-R10). `place()` switches off lights outside the picture: its bottom side grows by 8 m, or a tower
+      roof at the lower edge loses its light (test). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
     - The dawn line (LS-R15) and both tips ("Numbers (LS)" item 7), in the HUD's message column and hint slot.
     - Brief and review check:
       - Human view: a shadow is as dark as moonlit ground (art 1.4 targets), never black.
@@ -7722,7 +7773,7 @@ asked and may change it; LS-R18 says what walls would cost later.
       - The own vampire's darkened "hidden" look (1.4b) and the status slot flip together at the drawn edge.
       - Judged in motion, in both views: a vampire walking in and out at several headings.
     Tests: Done means 39.1 to 39.4 and 38.7; all 32 lights drawn where their pool meets the visible ground; 0 extra draw
-    calls and triangles; the GPU frame <= 10% longer at the heaviest night scene, desktop and phone; `test_shared_art.sh`.
+    calls and triangles; the GPU limit of LS-R10 again, in the game's page; `test_shared_art.sh`.
     **Done means, also:** the frame rate timed once on a real phone. If no phone is at hand, the report says so; don't wait
     for the owner.
 40. **LS5 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
