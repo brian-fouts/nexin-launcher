@@ -6,7 +6,7 @@ import type { GhostKind, GhostPiece } from "../art/fangGhosts";
 import { KINDS, type BuildingRow, type Kind } from "./fangVillage";
 import { toScene } from "./fangLogic";
 
-/** The wire's plan numbers (fang_plans.PLAN_IDS, same order). `line`: what it is good at and what it asks for; `brief` the
+/** The wire's plan numbers (the server's PLAN_IDS, same order). `line`: what it is good at and what it asks for; `brief` the
  *  same on a phone; `gone`: why it is greyed when its resource is out of reach (offer code 1). */
 export const PLANS = [
   { id: "stone-ring", name: "Stone Ring", line: "Hardest to break. Slow, needs stone.", brief: "Hardest, needs stone", gone: "No stone in reach" },
@@ -62,7 +62,7 @@ export function planOf(st: any): Plan | null {
   return { p: a[0], ver: a[1], pieces: a[2].filter((r: any) => KINDS[r[0]]).map(([k, x, y, f]: number[]) => ({ kind: KINDS[k], x, y, f })) };
 }
 const inLine = (k: Kind) => k === "wall" || k === "gate";
-/** What makes two pieces the same (fang_plans.ident): the cells it covers and its kind, a gate for a wall and the other way
+/** What makes two pieces the same (the server's ident): the cells it covers and its kind, a gate for a wall and the other way
  *  round; a wall lies along one axis, everything else is square. */
 const ident = (k: Kind, x: number, y: number, alongX: boolean) => `${inLine(k) ? (alongX ? "x" : "y") : k}:${Math.round(x * 10)},${Math.round(y * 10)}`;
 const pieceId = (p: Piece) => ident(p.kind, p.x, p.y, p.f % 2 === 0);
