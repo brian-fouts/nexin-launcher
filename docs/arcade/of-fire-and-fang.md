@@ -7529,13 +7529,17 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
       count, price and list; UD0's `gone` becomes part of it. Orders to one who fell unseen get the usual answer. The new
       list `vc` (free workers, soldiers by weapon, lights) is sent from here on. Hero bots still hear by the plain 30 m.
       Check: the 44 matches are **equal row by row**.
-    - **Sites gone unseen** (two older leaks, from the cto; own commit after UD1a, so UD1a's equal matches stay a clean check).
-      Both use `lost_known`, which step 28 brings, as teardown does:
+    - **Three older leaks** (from the cto; own commit after UD1a, so UD1a's equal matches stay a clean check). The first two
+      are about sites gone unseen and use `lost_known`, which step 28 brings, as teardown does:
       1. A build order on a site gone unseen answers `no_site` today. `_cmd_target`, `_job_ok` and the build step look it up
          with `lost_known` too, so the order is taken and the builder walks there, until somebody sees that it is gone.
       2. Cancelling or tearing down an unfinished site gone unseen: `cancel_site` acts as if it stood. It pays the refund the
          site would have given and drops it from the humans' memory, so a second cancel pays nothing.
-      Tests, one for each: same answer and same view (stock included) with the site whole and with it gone unseen, until
+      3. A smith who falls unseen leaves `plan_reserve` (`fang_build.py`) at once: "{n} wood stay for lights and repairs" can
+         drop by the next weapon's price, and the forge line says "no smith". Both count him until the village knows.
+         Test: same number and same forge line with the smith alive at rest and fallen unseen, until it is known; then both
+         change.
+      Tests for 1 and 2, one for each: same answer and same view (stock included) with the site whole and with it gone unseen, until
       somebody sees it. The 44 matches are inside their limits.
       *Accepted, no work:* villagers walk through a gap nobody has seen. Hiding that needs a second walking map, and UD1
       hides far villagers anyway.
@@ -7551,6 +7555,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
           titled one and one on the way to arm; body covered or not; and the answers to every order too.
     - [ ] Building on, cancelling or tearing down an unfinished site gone unseen: answer, stock and view are the same as with
           the site whole, until somebody sees it; the refund is paid once.
+    - [ ] A smith fallen unseen: the reserve number and the forge line stay as if he lived, until the village knows.
     - [ ] Nobody freezes or vanishes on screen: two heroes walking the edge at Fast speed, 16:9 to 4.5 wide, hilltops too.
     - [ ] A villager whose row comes back starts where he is, without a glide.
     - [ ] A person's view <= 21,000 B/s, `vc` <= 35 B/s, views no slower to build, <= 0.01 ms a tick more on average.
