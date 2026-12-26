@@ -6,8 +6,9 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
-import { BOX_SLACK, BELL, SABOTAGE_SECONDS, sabotagePose, BERRY_STEPS, FANG_BOXES, buildingModel, modelBounds, type FangBuild, type FangState, type FangTier, type PartKey } from "../art/fangBuildings";
-import { Batch, KIT_KIND, MAX_ARROWS, SHAKE_M, SHAKE_S, STICK_S, shakeOffset, batchable, STAGE_H, VillageView, arrowAt, stuckIn, arrowGeometry, berryFill, gateStep, ghostGeometry, lookOf, placeOf, type Kit } from "./fangBuildings";
+import { BOX_SLACK, BELL, FangBuildingKit, SABOTAGE_SECONDS, SHADOW_MODE, sabotagePose, BERRY_STEPS, FANG_BOXES, buildingModel, modelBounds, type FangBuild, type FangState, type FangTier, type PartKey } from "../art/fangBuildings";
+import { Batch, KIT_KIND, MAX_ARROWS, SHADOW_BATCH, SHAKE_M, SHAKE_S, STICK_S, shakeOffset, batchable, STAGE_H, VillageView, arrowAt, stuckIn, arrowGeometry, berryFill, gateStep, ghostGeometry, lookOf, placeOf, type Kit } from "./fangBuildings";
+import { CASTER_LAYER } from "./fangShadowCast";
 import { BOX, BUILD_SHOP, KINDS, type BuildingRow, type Kind } from "./fangVillage";
 
 const PARTS: PartKey[] = ["bark", "plank", "stone", "roof", "iron", "bronze", "pitch", "flame"];
@@ -184,21 +185,75 @@ describe("the artist's kit in the game (cto I1b): box fit and triangle caps", ()
   });
   it("step 6b: a ghost site casts nothing; a solid site casts its full server box (proxy); built casts its model", () => {
     const v = new VillageView(testKit(), () => 0);
-    const casting = () => [...(v as any).batches.entries()].filter(([k, b]: [string, any]) => (k.endsWith(":1") || k === "proxy") && b.size).map(([k]: [string]) => k);
+    const casting = () => [...(v as any).batches.get(SHADOW_BATCH)?.inst.keys() ?? []].map((k: string) => k.split("|")[1]);
     const w = row("wall", 300, 215, { stage: 0, hp: 10, f: 0, owner: 3, solid: false });
     v.setBuildings([w]);
     expect(casting()).toEqual([]);
     v.setBuildings([{ ...w, solid: true }]);
-    expect(casting()).toEqual(["proxy"]);
+    expect(casting()).toEqual(["box"]);
     v.setBuildings([{ ...w, solid: true, stage: 3, hp: 100 }]);
     expect(casting().length).toBeGreaterThan(0);
-    expect(casting()).not.toContain("proxy");
+    expect(casting()).not.toContain("box");
     v.dispose();
   });
   it("no placeholder kit is left: the game's file has no geometry of its own but the arrow", () => {
     const src = readFileSync(new URL("./fangBuildings.ts", import.meta.url), "utf8") as string;
     expect(src).not.toMatch(/kitParts|rawParts|palisadeSegment|leafGeometry|bellGeometry/);
     expect(src.match(/new THREE\.\w+Geometry\(/g)!.every((m) => /Cylinder|Cone|Plane|Box|Buffer/.test(m))).toBe(true); // arrow + shadow proxy only
+  });
+});
+
+describe("one shadow batch for all buildings (cto 2026-12-26)", () => {
+  type B = { size: number; mesh: THREE.BatchedMesh; inst: Map<string, number>; matrix(k: string): THREE.Matrix4 | null };
+  const batches = (v: VillageView) => (v as unknown as { batches: Map<string, B> }).batches, shade = (v: VillageView) => batches(v).get(SHADOW_BATCH);
+  const castTris = (v: VillageView) => { const b = shade(v); let n = 0; if (b) for (const i of b.inst.values()) n += b.mesh.getGeometryRangeAt(b.mesh.getGeometryIdAt(i))!.indexCount / 3; return n; };
+  const tris = (p: Record<string, THREE.BufferGeometry>) => Object.entries(p).reduce((n, [k, g]) => n + (k === "flame" ? 0 : (g.index ? g.index.count : g.attributes.position.count) / 3), 0);
+  it("the village: one drawn batch a material, none of them casts; one more casts, in the shadow pass only, with corners alone", () => {
+    const v = new VillageView(testKit(), () => 0); v.setBuildings(b1Village());
+    const all = [...batches(v)], seen = all.filter(([k]) => k !== SHADOW_BATCH);
+    expect(all.length - seen.length).toBe(1); expect(new Set(seen.map(([, b]) => b.mesh.material)).size).toBe(seen.length);
+    for (const [, b] of seen) { expect(b.mesh.castShadow).toBe(false); expect(b.mesh.layers.mask).toBe(1); }
+    const s = shade(v)!; expect([s.mesh.castShadow, s.mesh.layers.mask]).toEqual([true, 1 << CASTER_LAYER]); expect(Object.keys(s.mesh.geometry.attributes).filter((k) => k !== "batchId")).toEqual(["position"]);
+    v.dispose();
+  });
+  it("every kind, tier, state and stage casts the same triangles as before: its box, its own parts, or nothing", () => {
+    const kit = testKit(); let boxes = 0, models = 0, none = 0;
+    for (const kind of Object.keys(KIT_KIND) as Kind[]) for (const stone of [false, true]) for (const stage of [0, 1, 2, 3]) for (const hp of [100, 70, 30, 0]) for (const sab of [false, true]) for (const solid of [true, false]) {
+      const r = row(kind, 300, 200, { stone, stage, hp, sab, solid }), v = new VillageView(kit, () => 0); v.setBuildings([r]);
+      const lk = lookOf(r), m = kit.model(lk.kind, lk.tier, lk.state, lk.sabotaged), rubble = lk.state === "rubble";
+      const box = solid && !rubble && !!FANG_BOXES[lk.kind] && (SHADOW_MODE[lk.kind] === "proxy" || stage < 3); // the rule before (step 6b, SH7)
+      const want = !solid ? 0 : box ? 12 : tris(m.parts as any) + m.moving.reduce((n, mv) => n + tris(mv.parts as any), 0);
+      expect(castTris(v), `${kind} ${JSON.stringify({ stone, stage, hp, sab, solid })}`).toBe(want);
+      if (!solid) none++; else if (box) boxes++; else models++;
+      v.setBuildings([]); expect(shade(v)?.size ?? 0).toBe(0); v.dispose();
+    }
+    expect(Math.min(boxes, models, none)).toBeGreaterThan(20);
+  });
+  it("moving parts move in both: a rung bell, a torn-down brazier's bowl; a gate's leaves swing while its box stands", () => {
+    const v = new VillageView(testKit(), () => 0), bell = row("bell", 300, 200), bowl = row("brazier", 310, 200, { sab: true }), gate = row("gate", 320, 200);
+    v.setBuildings([bell, bowl, gate]);
+    /** Each casting moving part beside the drawn one of the same name. */
+    const pairs = () => { const out: [string, number[], number[]][] = []; for (const key of shade(v)!.inst.keys()) { const [b, name, k] = key.split("|"); if (!name || name === "box") continue; out.push([key, shade(v)!.matrix(key)!.toArray(), batches(v).get(`${k}:0`)!.matrix(`${b}|${name}`)!.toArray()]); } return out; };
+    const same = () => { for (const [k, a, b] of pairs()) expect(a, k).toEqual(b); };
+    const box = () => shade(v)!.matrix(`${gate.bid}|box`)!.toArray(), rest = pairs(), box0 = box(), leaves = () => v.matrices(gate.bid).map((m) => m.toArray()), shut = leaves();
+    expect(rest.some(([k]) => k.startsWith(`${bell.bid}|`))).toBe(true); expect(rest.some(([k]) => k.startsWith(`${bowl.bid}|`))).toBe(true);
+    v.ring(bell.bid, 1000); v.sabotage(bowl.bid, 1000);
+    let moved = new Set<string>();
+    for (let t = 1000; t < 1600; t += 50) { v.update(t, 0.05, () => true); same(); pairs().forEach(([k, a], i) => { if (a.join() !== rest[i][1].join()) moved.add(k.split("|")[0]); }); }
+    expect([...moved].sort()).toEqual([String(bell.bid), String(bowl.bid)].sort());
+    expect(leaves()).not.toEqual(shut); expect(box()).toEqual(box0);
+    v.shake(bell.bid, 1600); v.update(1610, 0.01, () => true); same(); v.dispose();
+  });
+  it("a faded building still casts in full, and its shadow batch holds no fade", () => {
+    const v = new VillageView(testKit(), () => 0), rows = [row("wall", 300, 200), row("tower", 310, 200), row("storehouse", 320, 200)]; v.setBuildings(rows);
+    const n = castTris(v), keys = [...shade(v)!.inst.keys()], c = v.casters; expect(n).toBeGreaterThan(100);
+    for (const r of rows) v.setCut(r.bid, 0, 1.4);
+    expect(castTris(v)).toBe(n); expect([...shade(v)!.inst.keys()]).toEqual(keys); expect(v.casters).toBe(c); expect((shade(v)!.mesh as any)._colorsTexture).toBeNull();
+    expect(v.cutsOf(rows[0].bid).every((x) => x !== 1)).toBe(true); v.dispose();
+  });
+  it("the kit's materials cast by their back faces with nothing cut out, as the plain one does", () => {
+    const mats = new FangBuildingKit({ get: () => new THREE.Texture() } as any).mats;
+    for (const [k, m] of Object.entries(mats) as [string, THREE.MeshStandardMaterial][]) if (k !== "flame") expect([k, m.side, m.shadowSide, m.alphaTest, m.alphaMap ?? null, m.transparent]).toEqual([k, THREE.FrontSide, null, 0, null, false]);
   });
 });
 
@@ -310,7 +365,7 @@ describe("VillageView: instanced, incremental (cto R1, B1)", () => {
     expect(shakeOffset(SHAKE_S)).toBe(0);
   });
   it("Batch: one mesh holds every geometry and instance, grows past its start sizes, frees removed instances", () => {
-    const g = new THREE.Group(), b = new Batch(new THREE.MeshBasicMaterial(), true, g);
+    const g = new THREE.Group(), b = new Batch(new THREE.MeshBasicMaterial(), g);
     const at = (x: number) => new THREE.Matrix4().makeTranslation(x, 0, 0);
     const box = new THREE.BoxGeometry(), big = new THREE.SphereGeometry(1, 64, 48); // > the start vertex size
     for (let i = 0; i < 40; i++) b.set(`${i}|`, i % 2 ? box : big, at(i));

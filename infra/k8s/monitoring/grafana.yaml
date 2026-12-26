@@ -1,5 +1,7 @@
 # Grafana at https://grafana.loki-console.com. Login required (no anonymous access, no sign-up); the admin password
 # comes from the Secret grafana-admin, rendered by infra/k8s/apply.sh from infra/secrets/monitoring.env.
+# One exception: "Nexin stats" is shared publicly at /public-dashboards/<STATS_SHARE_TOKEN> (owner 2026-12-26: an iPad
+# that can't sign in again). The share-stats container keeps that share in place.
 # Datasource and dashboards are provisioned from git, so the pod keeps no state worth backing up (emptyDir).
 apiVersion: apps/v1
 kind: Deployment
@@ -15,10 +17,11 @@ spec:
       labels: { app: grafana }
     spec:
       nodeSelector: { workload-type: pi }
+      automountServiceAccountToken: false  # it never talks to the Kubernetes API
       securityContext: { runAsUser: 472, runAsGroup: 472, fsGroup: 472, runAsNonRoot: true }
       containers:
         - name: grafana
-          image: grafana/grafana:13.3.3
+          image: grafana/grafana:13.3.4
           ports: [{ name: http, containerPort: 3000 }]
           env:
             - { name: GF_SERVER_ROOT_URL, value: https://grafana.loki-console.com }
@@ -29,6 +32,7 @@ spec:
             - { name: GF_USERS_ALLOW_SIGN_UP, value: "false" }
             - { name: GF_SECURITY_COOKIE_SECURE, value: "true" }
             - { name: GF_SECURITY_DISABLE_GRAVATAR, value: "true" }
+            - { name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true" }  # extra plugins we don't use, from the internet it can't reach
             - { name: GF_ANALYTICS_REPORTING_ENABLED, value: "false" }
             - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false" }
             - { name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false" }
@@ -42,10 +46,40 @@ spec:
             - { name: provisioning, mountPath: /etc/grafana/provisioning/datasources/datasources.yaml, subPath: datasources.yaml }
             - { name: provisioning, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yaml, subPath: dashboards.yaml }
             - { name: dashboards, mountPath: /var/lib/grafana/dashboards }
+        - name: share-stats
+          image: grafana/grafana:13.3.4  # only for its curl
+          command: ["/bin/sh", "/share/share-stats.sh"]
+          env:
+            - { name: STATS_SHARE_TOKEN, value: 54a2dc34222c8475c0aaa27d4087d763 }  # part of the public address: changing it breaks the iPad's bookmark
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: grafana-admin, key: GF_SECURITY_ADMIN_PASSWORD } }
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: share, mountPath: /share }
       volumes:
         - { name: data, emptyDir: {} }
         - { name: provisioning, configMap: { name: grafana-provisioning } }
         - { name: dashboards, configMap: { name: grafana-dashboards } }
+        - { name: share, configMap: { name: grafana-share } }
+---
+# Grafana's page is open to the internet, so a hole in Grafana must not lead into the home network (owner 2026-12-26):
+# its pod may only look up names and ask Prometheus. Not the router, the nodes, other apps or the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana-egress
+spec:
+  podSelector: { matchLabels: { app: grafana } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to: [{ podSelector: { matchLabels: { app: prometheus } } }]
+      ports: [{ protocol: TCP, port: 9090 }]
 ---
 apiVersion: v1
 kind: Service

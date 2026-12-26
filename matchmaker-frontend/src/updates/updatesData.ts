@@ -82,9 +82,9 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Of Fire and Fang': {
-    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights, shadows, sounds; vampires lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights', 'Town plans, targets'],
+    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights, shadows, sounds; vampires lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights', 'Town plans, targets; unseen deaths stay secret'],
     new: [
-      { date: '2026-12-26', items: ['Buildings show damage; order villagers to repair', 'Vampires claw buildings (X), break gates, braziers', 'Walls join up; broken gates look broken', 'Villagers gain skills, titles; forge makes weapons', 'Free villagers from jobs; see behind walls'] },
+      { date: '2026-12-26', items: ['Buildings show damage; order villagers to repair', 'Vampires claw buildings (X), break gates, braziers', 'Joined walls, broken gates; see behind walls', 'Villagers gain skills, titles; forge makes weapons', 'Free villagers from jobs; hidden kills noticed'] },
       { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night', 'Wrecked-looking damaged buildings; new vampire feeding sound', 'Clear warning when the sun is coming'] },
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
@@ -147,7 +147,13 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: [
+      'Bots dodge, better at higher difficulty',
+      'Bot weapon habits scale with difficulty',
+      'Allied ships block allied shots',
+      'Leave the pen when you move',
+      'Fire your laser in the pen',
+    ],
     new: [
       { date: '2026-12-25', items: ['E also fires your special', 'Sounds for weapon picks', 'Armor critical warning below 25% hull', 'Bots never play for you'] },
       { date: '2026-12-20', items: ['Deeper laser pews and ship sounds'] },

@@ -1534,11 +1534,12 @@ def test_ricochet_leg_is_352_px_and_resets_at_each_bounce():
     g, a, b = boxed(open_)
     at(b, 9999, 9999)
     at(a, 4 * TILE, 20 * TILE)
+    a.pen = True  # nobody watching the shot: its range alone ends it (feedback edfd9d5d: else the screen does)
     p = ric(g, a, 0)  # 352 px of open floor ahead (the wall is at 39 tiles)
     fly_rics(g, 26)  # 346.7 px
     assert p in g.rics
     g._fly_rics(DT)
-    assert p not in g.rics and p["x"] == pytest.approx(4 * TILE + 14 + 352, abs=0.01)
+    assert p not in g.rics and 0 <= p["x"] - (4 * TILE + 14 + 352) <= 400 * DT
     # 10 tiles to a wall, then the leg starts again: 352 px more after the bounce
     g, a, b = boxed(open_)
     at(b, 9999, 9999)
@@ -1551,7 +1552,8 @@ def test_ricochet_leg_is_352_px_and_resets_at_each_bounce():
 
 
 def test_ricochet_lives_three_seconds():
-    """A shot never reaches 10 bounces in 3.0 s x 400 px/s = 1200 px here: the 3.0 s life ends it."""
+    """A shot never reaches 10 bounces in 3.0 s x 400 px/s = 1200 px here: after 3.0 s the next wall ends it, never
+    the open air on its shooter's screen (feedback edfd9d5d)."""
     lane = ["#" * 10] + ["#" + "." * 8 + "#" for _ in range(8)] + ["#" * 10]
     lane[4] = "#1s" + "." * 4 + "t2#"
     g, a, b = boxed(lane)
@@ -1560,8 +1562,83 @@ def test_ricochet_lives_three_seconds():
     p = ric(g, a, 0)  # 256 px wide: wall hits at 242 + 256 k px, the 4th at 1010, the 5th at 1266 > 1200
     fly_rics(g, 89)
     assert p in g.rics and p["n"] == 4
-    g._fly_rics(DT)
-    assert p not in g.rics
+    fly_rics(g, 4)  # 1240 px: past its 3.0 s, still in mid-air on the shooter's screen
+    assert p in g.rics and p["n"] == 4
+    for _ in range(20):
+        g._fly_rics(DT)
+    assert p not in g.rics and p["n"] == 5 and g.events[-1][2]["k"] == "puff"  # the 5th wall stops it
+
+
+def _open_field(n=42):
+    rows = ["#" * n] + ["#" + "." * (n - 2) + "#" for _ in range(n - 2)] + ["#" * n]
+    rows[1] = "#1s" + "." * (n - 6) + "t2#"
+    g, a, b = boxed(rows)
+    at(b, 9999, 9999)
+    return g, a
+
+
+@pytest.mark.parametrize("kind", ["bolts", "rics", "wisps"])
+@pytest.mark.parametrize("aspect", [sk.ASPECT_MIN, 16 / 9, sk.ASPECT_MAX])
+@pytest.mark.parametrize("deg", [0, 18, 45, 90, 225])
+@pytest.mark.parametrize("speed", [0, sk.SPEED, sk.SPEED + sk.CARRY])
+def test_a_shot_never_ends_in_mid_air_on_its_shooters_screen(kind, aspect, deg, speed):
+    """Feedback edfd9d5d (owner): "even while moving, the range of the weapons should reach the edge of the viewable
+    play area at least". In the open, a shot leaves the shooter's screen before it ends, also when they fly after it
+    at full speed (on a belt too), and it does end."""
+    g, a = _open_field()
+    a.aspect = aspect
+    d = math.radians(deg)
+    a.a = d
+    at(a, 21 * TILE - math.cos(d) * 580, 21 * TILE - math.sin(d) * 580)  # room to fly: the field is 42 tiles wide
+    if kind == "bolts":
+        g._fire(a)
+    else:
+        (g._launch_ric if kind == "rics" else g._launch_wisp)(a, d)
+    p = getattr(g, kind)[0]
+    fly = {"bolts": g._fly, "rics": g._fly_rics, "wisps": g._fly_wisps}[kind]
+    hw, hh = math.sqrt(sk.VIEW_AREA * aspect) / 2, math.sqrt(sk.VIEW_AREA / aspect) / 2
+    flown = 0
+    while getattr(g, kind):
+        a.x, a.y = a.x + math.cos(d) * speed * DT, a.y + math.sin(d) * speed * DT
+        fly(DT)
+        flown += 400 * DT
+        assert flown < 1200
+    assert abs(p["x"] - a.x) > hw or abs(p["y"] - a.y) > hh
+    assert flown >= 352 - 1e-6  # never shorter than its range
+
+
+def test_a_shot_nobody_watches_keeps_its_range():
+    """A shooter back in the pen (or gone) no longer stretches their shots: the 11-tile range ends them."""
+    for gone in (False, True):
+        g, a = _open_field()
+        a.a = 0.0
+        a.aspect = sk.ASPECT_MAX
+        at(a, 5 * TILE, 23 * TILE)
+        g._fire(a)
+        if gone:
+            del g.skiffs["a"]
+        else:
+            a.pen = True
+        for _ in range(28):
+            g._fly(DT)
+        assert not g.bolts
+
+
+def test_a_laser_between_two_bounce_walls_ends_at_a_wall():
+    """No shot bounces for ever: past SHOT_MAX s the next bounce wall stops it, with a puff at its face."""
+    lane = ["#" * 14] + ["#%" + "." * 10 + "%#" for _ in range(8)] + ["#" * 14]
+    lane[4] = "#%1s" + "." * 6 + "t2%#"
+    g, a, b = boxed(lane)
+    at(b, 9999, 9999)
+    a.a = 0.0
+    at(a, 4 * TILE, 2.5 * TILE)
+    g._fire(a)
+    n = 0
+    while g.bolts:
+        g._fly(DT)
+        n += 1
+        assert n < 30 * 5
+    assert n * DT > sk.SHOT_MAX and g.events[-1][2]["k"] == "puff"
 
 
 def test_ricochet_never_hits_its_shooter_or_a_teammate():
@@ -1601,10 +1678,10 @@ def test_missile_flies_straight_and_hits_for_half_a_hull():
     at(b, 9 * TILE, 4 * TILE)  # off the line by a tile: no homing, it flies past
     b.hp = 100
     w = wisp(g, a, 0)
-    for _ in range(28):
+    for _ in range(45):  # past its 11 tiles it flies on over the shooter's screen (feedback edfd9d5d)
         g._fly_wisps(DT)
     assert b.hp == 100 and w not in g.wisps
-    assert w["y"] == pytest.approx(3 * TILE) and w["x"] - 3 * TILE == pytest.approx(14 + 352, abs=0.01)
+    assert w["y"] == pytest.approx(3 * TILE) and w["x"] - 3 * TILE > 14 + 352
     assert not [e for _i, _t, e, _to in g.events if e["k"] == "blast"]  # a miss in the open: nothing
     at(b, 9 * TILE, 3 * TILE)
     wisp(g, a, 0)
@@ -3074,16 +3151,17 @@ def test_captures_formula_is_rules_v2():
 
 def test_v2_pieces_follow_the_teaching_table(v2_metrics):
     a1, a2 = (v2_metrics[n]["pieces"] for n in V2)
-    # arena 1: walls, low walls, conveyors, 1-2 bounce walls a side, pens, one-way walls; no teleporters, no neutral
-    assert a1["low_walls"] and a1["currents"] and 1 <= a1["wards_per_side"] <= 2
+    # arena 1: walls, low walls, 1-2 bounce walls a side, pens, one-way walls; no teleporters, no neutral, and no
+    # conveyors (owner, feedback edfd9d5d: "i don't think the default map needs belts")
+    assert a1["low_walls"] and not a1["currents"] and 1 <= a1["wards_per_side"] <= 2
     assert a1["portal_pairs"] == 0 and not a1["neutral"]
-    # arena 2 adds only teleporters (1-2 pairs) and the neutral stand
+    # arena 2 adds only conveyors, teleporters (1-2 pairs) and the neutral stand
     assert 1 <= a2["portal_pairs"] <= 2 and a2["neutral"] and 1 <= a2["wards_per_side"] <= 2
     g1, g2 = ("".join(sk.ARENAS[n]["grid"]) for n in V2)
     # + one-way walls (owner What's next, 2026-12-13), one piece in its four ways: the step 8 flag forts (rule 41) set
     # N / S slits into the yards' east-west wall runs, no new piece
-    assert set(g1) - set(MAPS.GATES) == set("~#.o><%12st[]*") and set(g1) & set(MAPS.GATES) == set("EWNS")
-    assert set(g2) - set(g1) <= set(sk.PORTALS) | {sk.NEUTRAL}
+    assert set(g1) - set(MAPS.GATES) == set("~#.o%12st[]*") and set(g1) & set(MAPS.GATES) == set("EWNS")
+    assert set(g2) - set(g1) <= set(sk.PORTALS) | {sk.NEUTRAL} | set(MAPS.CURRENTS)
     assert set(g1) <= set(g2)  # nothing taken away either
     # both: 3 switch spots, one on the mirror line and a mirrored pair, each >= 8 tiles from both stands
     for n in V2:
@@ -3097,17 +3175,16 @@ def test_v2_pieces_follow_the_teaching_table(v2_metrics):
             assert min(sk.dist(*o, *st) for st in ar.stand) >= 8 * TILE
 
 
-def test_orbital_belt_never_lengthens_the_way_home(v2_metrics):
-    """Owner rule 36: belts speed you one way and never block: a carrier's way home is no longer than the way out
-    (was: the strip sat across the route home on purpose)."""
+def test_orbital_way_home_is_the_way_out(v2_metrics):
+    """No belts or teleporters on the default arena: a carrier's way home is the way out."""
     m = v2_metrics["Orbital Yards"]
     assert m["carrier"] == pytest.approx(m["normal"], abs=1)
 
 
 def test_v2_blurbs_name_what_each_arena_teaches():
     b1, b2 = (sk.ARENAS[n]["blurb"].lower() for n in V2)
-    assert all(w in b1 for w in ("low wall", "conveyor", "bounce wall"))
-    assert all(w in b2 for w in ("teleporter", "neutral flag"))
+    assert all(w in b1 for w in ("low wall", "bounce wall"))
+    assert all(w in b2 for w in ("conveyor", "teleporter", "neutral flag"))
     assert all(len(b) <= 200 for b in (b1, b2))
 
 
@@ -3517,7 +3594,7 @@ def test_conveyors_are_continuous_belts(name):
     least 3 tiles, and longer than the number of runs lying side by side with it (a belt, not a wall of arrows)."""
     ar = sk.Arena(name)
     runs = _belts(ar)
-    assert runs
+    assert bool(runs) == (name != "Orbital Yards")  # the default arena has none (feedback edfd9d5d)
     for x, y, c, n in runs:
         assert n >= 3, (name, x, y, c, n)
         side = sum(1 for x2, y2, c2, n2 in runs if c2 == c and n2 == n and

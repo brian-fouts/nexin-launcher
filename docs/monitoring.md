@@ -4,7 +4,7 @@ Owner request 2026-12-19: see how the cluster is doing and prove (or rule out) t
 servers down.
 
 **Dashboard:** https://grafana.loki-console.com (user `admin`, password `GRAFANA_ADMIN_PASSWORD` in
-`infra/secrets/monitoring.env`, gitignored). Opens on "Nexin load". No anonymous access, no sign-up.
+`infra/secrets/monitoring.env`, gitignored). Opens on "Nexin load". No anonymous access, no sign-up. One dashboard is public: "Nexin stats", below.
 
 ## What runs (namespace `monitoring`, `infra/k8s/monitoring/`)
 
@@ -40,9 +40,41 @@ Apps can add their own metrics: annotate the pod `prometheus.io/scrape: "true"` 
 Proof that bots cause lag = loop lag rising while "bots thinking" dominates the arcade CPU stack (and the backend
 CPU panel nears 1.0), with temperature and clock normal.
 
+## The "Nexin stats" dashboard (public)
+
+Owner request 2026-12-26: sessions, minutes and feedback per game over the past day and week, plus DAU and MAU, on an iPad that can't
+sign in again. Address: `https://grafana.loki-console.com/public-dashboards/<STATS_SHARE_TOKEN>` (the token is in
+`infra/k8s/monitoring/grafana.yaml`; it is an address, not a secret). No login, never expires, refreshes every 5 minutes.
+
+- **How it's public:** Grafana's own dashboard sharing. Visitors get this dashboard's saved queries and nothing else.
+  Grafana's database goes with its pod, so the `share-stats` container puts the share back at the same address
+  (`grafana/share-stats.sh`). Changing the token breaks the iPad's bookmark.
+- **Where the numbers come from:** every game reports its live sessions to the matchmaker every 5 s.
+  `matchmaker-backend/api/playstats.py` adds them up in the table `api_play_hour` (one row per session and clock hour, no
+  player data); `api/metrics.py` serves the totals to Prometheus on :9102 (not routed publicly).
+- **What counts:** a session is in progress with a person connected; bots and watchers don't count. Minutes add up over
+  people (two people for ten minutes = twenty). Play windows move in whole clock hours.
+- **Our own tests don't count** (owner): whoever picks a name in headless Chrome, Claude's browser pane or a script gets an
+  identity id starting `alias-test-` (`api/v2/identity.py`) and is left out of every number, feedback too. So is a name
+  starting with "Test" or "Verif": use one when a test player's browser looks like a normal one (a phone-size viewport).
+- **DAU / MAU:** different people who played anything in the past 24 hours / 30 days (`api_active_player`, a keyed hash
+  and a time per person). Counted since 2026-12-26, so MAU is complete from 2027-01-25. The same person on two devices
+  without Discord sign-in counts twice.
+- **Feedback** counts everything sent, whatever its status. "Launcher and art" is feedback that isn't about one game.
+- **No scrolling** (owner: nobody touches the iPad): at most 11 rows; more games than that are added up as "Other games".
+- Play is counted from the release that added this on; there is no older history (Prometheus can't tell tests from people).
+
+## Keeping Grafana from being a way in
+
+Its pages are reachable from the internet, so (owner 2026-12-26):
+- NetworkPolicy `grafana-egress`: the pod can only reach DNS and Prometheus, not the router, nodes, other apps or internet.
+  No Kubernetes token in the pod. A new data source needs a rule there.
+- Update the image when https://grafana.com/security/security-advisories/ lists a fix for our version line (13.3.4 fixed
+  the critical CVE-2026-142621).
+
 ## Changing it
 
-- Dashboard: edit `infra/k8s/monitoring/grafana/make_dashboard.py`, run it, apply. Tests fail if the JSON is stale.
+- Dashboards: edit `infra/k8s/monitoring/grafana/make_dashboard.py` ("Nexin stats": `make_stats.py`), run it, apply. Tests fail if the JSON is stale.
 - Apply only monitoring: `kubectl apply -k infra/k8s/monitoring` (every `apply.sh` run applies it too, with the
   `grafana-admin` Secret).
 - Public host: `aws_route53_record.grafana` + the alias in `infra/terraform/proxy/cloudfront.tf`.

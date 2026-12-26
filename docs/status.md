@@ -491,3 +491,23 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   Also live (a9c23dd0, 20:08): Nebula's docks open together at the start, bots count their own crew (2 and 3 teams), a break-off hint.
   Open: whether a person's enchanted wolf (Fang) hunts by itself by day (asked the owner); Een's "Nobody won" results heading reads oddly;
   long Nebula death tips may be cut off at 1024 wide; test_fang_night11's seeded night-1 contact test (sim) fails, also before this change.
+- 2026-12-26: **Way back into a match live** (0214a51f, about 07:17): Een joins the games a reload goes back into, one click on "Go back to
+  your game" (also on "Connection lost."), the launcher offers Rejoin after about 6 s. Live check in Een passed; the other seven games were
+  checked locally only. The first build (d6fc7b61) failed in CI: a test read a file of another service, which the build container doesn't
+  have. Checks across services belong in `scripts/tests/` (see `test_rejoin_games.sh`).
+  Also live that night: Nebula counts a first key press made while loading; all arcade games start with browser storage blocked.
+  Follow-ups for another session, none urgent:
+  - Nexin Nebula: the list at the end of docs/arcade/nexin-nebula.md.
+  - Rejoin: after "Connection lost." and one click back, a reload within 30 s lands on the launcher and needs one more click on Rejoin;
+    an ended match's address opened within 30 s says "Couldn't get you back into your game." instead of "This game has ended."
+    (`arcade-frontend/src/rejoin.ts`, `matchmaker-frontend/src/v2/RejoinPage.tsx`).
+  - The launcher itself stays blank when its own browser storage is blocked (the arcade's answer is `arcade-frontend/src/storage.ts`).
+  - Chonk Sticks has no clock, so one idle person can keep a match open.
+  - Still waiting for the owner's answer: whether a person's enchanted wolf (Fang) hunts by itself by day (`_wolf_hunt` and `on_hurt` in
+    `fang_creatures.py`; if not, add creatures to `test_no_takeover.py`).
+- 2026-12-26: **Skimmer Skirmish feedback edfd9d5d**: lasers, missiles and bouncing lasers never end in mid-air on their shooter's screen, and
+  Orbital Yards (the default map) has no conveyors any more. Rules and numbers: docs/arcade/skimmer-skirmish.md, "Owner feedback edfd9d5d".
+- 2026-12-26: **Public "Nexin stats" dashboard** for the owner's iPad (docs/monitoring.md): sessions, minutes and feedback per game over the
+  past day and week, DAU and MAU. The matchmaker now records play per session and hour (`api_play_hour`); Grafana shares this one dashboard without a login.
+- 2026-12-26: **Nexin stats counts only real people** (owner): automated players on the live site are marked when they pick a name
+  (docs/monitoring.md). Grafana 13.3.4; its pod can reach only DNS and Prometheus (NetworkPolicy `grafana-egress`).

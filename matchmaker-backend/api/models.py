@@ -349,3 +349,30 @@ class ArtApproval(models.Model):
 
     def __str__(self):
         return f"approve {self.art_page}/{self.art_item}"
+
+
+class PlayHour(models.Model):
+    """One session's play in one clock hour (api/playstats.py), for the stats dashboard. Holds no player data."""
+
+    session_id = models.CharField(max_length=64)
+    game_name = models.CharField(max_length=255)  # the launcher name when it was played
+    hour = models.DateTimeField(db_index=True)  # start of the clock hour, UTC
+    person_seconds = models.FloatField(default=0)  # seconds x people connected
+
+    class Meta:
+        db_table = "api_play_hour"
+        constraints = [models.UniqueConstraint(fields=["session_id", "hour"], name="api_play_hour_one_per_session")]
+
+    def __str__(self):
+        return f"{self.game_name} {self.hour:%Y-%m-%d %H}h"
+
+
+class ActivePlayer(models.Model):
+    """When each person last played anything (api/playstats.py), to count daily and monthly players. The player is a
+    keyed hash of their identity id: it can be counted, not turned back into a person."""
+
+    player = models.CharField(max_length=64, primary_key=True)
+    last_played = models.DateTimeField(db_index=True)
+
+    class Meta:
+        db_table = "api_active_player"
