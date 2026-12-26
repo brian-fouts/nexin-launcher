@@ -196,7 +196,7 @@
   .cmdbar.news .hud-news.voting .hud-hint { height: 40px; white-space: normal; padding: 0 3px 0 5px; font: 11px/13px system-ui, sans-serif; }
   .cmdbar.news .hud-news.voting.line .fang-vote-head { visibility: hidden; }
   .cmdbar.news .hud-news.voting.line .fang-vote-head .left { visibility: visible; position: absolute; top: 0; right: 2px; } /* the time left stays */
-  .cmdbar.news .hud-news.voting.line .hud-hint { padding-right: 30px; }
+  .cmdbar.news .hud-news.voting.line .hud-hint::before { content: ""; float: right; width: 28px; height: 13px; } /* its place: the first line only */
 }
 .hud-hint.show { color: var(--hud-text); cursor: pointer; box-shadow: inset 2px 0 0 var(--hud-brass), inset 1px 1px 2px rgba(0,0,0,.75);
   animation: hud-hint-in .18s ease-out 1; }
