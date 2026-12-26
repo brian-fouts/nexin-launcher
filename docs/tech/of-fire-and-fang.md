@@ -1712,11 +1712,13 @@ UD-R2 **One function, `in_earshot(cx, cy, x, y)`** (changed 2026-12-26: replaces
       Ground heard, mean of the field: circle 25.2%, flat shape 25.7%, with heights 25.9%, 37 m 35.7%. Farthest corner from a hilltop: 52 m.
     - **Centre:** the hero; for a fallen one the last spot of its body **sent to that player** (`hrow` if masked, the last one if hidden), where its camera stands. Never the body's true place: rows coming and going would tell where a vampire drags it.
     - **Client: windows wider than 3.1.** The HUD is 234 px high at any size, so an ordinary 1366 x 768 laptop with a browser's own bars has a play view of about 1366 x 398 = 3.43, a short 1280 window 3.65, a 32:9 screen 4.5: villagers would vanish in the corners there.
-      In `resize`: vertical fov = 2 atan(tan(21 deg) min(1, 3.1 / aspect)). The view stays full, HUD unchanged, nothing beyond the 3.1 width shows; the picture is a little nearer (that laptop: a hero 38 px instead of 34). Up to 3.1 nothing changes.
-      Whatever reads `CAM.fov` for a projection reads the camera's instead. This also keeps the map's border promise, which is checked at 3.1 only.
+      In `resize`: vertical fov = 2 atan(tan(21 deg) min(1, 3.1 / aspect)), **never under 36 deg** (aspect 3.66). The view stays full, HUD unchanged, up to 3.66 nothing beyond the 3.1 width shows; the picture is a little nearer (that laptop: a hero 38 px instead of 34). Up to 3.1 nothing changes.
+      **Wider than 3.66** (corrected 2026-12-26: a phone's play view is 844 x 156 = 5.4, a 32:9 screen 4.5): without the floor a phone would see 6.5 m ahead instead of 13.9. There the far sides show ground without townspeople, living or fallen alike,
+      so it tells nothing; a figure whose row goes fades out in 0.2 s. The art-director looks at 844x390 too. The map's border stays checked at 3.1 only: a wider view may show the world's edge, as today.
+      Whatever reads `CAM.fov` for a projection reads the camera's instead.
     - **The 2 m are enough.** Views go out 10 times a second, not 4. Worst at Fast: hero and villager 5 m/s each, apart: 1.0 m in one view, camera lag 0.7 m at 30 frames a second (1.0 m at 20) = 1.7 to 2.0 m. Heads at the lower edge (0.7 m) don't add: that edge lies inside the circle. At 1280 x 720 the corner has 4.9 m to spare on top.
     - Tests: (server) projection from `CAM` with the map's heights: every spot on screen at 16:9, 2.63, 3.03 and 3.1, from the village, both tower hills, the river bed and all four corners of the field, is in earshot; 31 m south is not, (29 east, 13 north) on level ground is, (29 east, 13 south) is not.
-      (client) at 3.43, 3.65 and 4.54 the four corner rays stay inside the 3.1 view. Two-hero walk at Fast along the edge, 30 fps: no villager on screen without a row.
+      (client) at 3.43 and 3.65 the four corner rays stay inside the 3.1 view; at 4.54 and 5.41 the fov is 36 deg. Two-hero walk at Fast along the edge, 30 fps: no villager on screen without a row.
 UD-R3 **A fallen one's row** goes to a player only when it is in earshot and (that player heard it fall or was told it was found, or a human sees the spot now: `seen[HUMANS]`). `hrow` and `ghosts` as today. Never for "missing" alone. `dr` and `ghosts` follow the rows that are sent.
 UD-R4 **What the client loses with the far rows, and what replaces it**
     - Selection: `prune` keeps an id that has a row **or is in `fl`**. A free villager leaves the selection when out of earshot, living or fallen; orders reach only 25 m anyway. The line "3 villagers, 1 soldier" (`sel.line`) counts a follower without a row by its code from `fl`.
@@ -1763,7 +1765,7 @@ UD-R10
 UD1 (new step after 29, before 32; UD0 shipped before it)
 1. Three commits as in UD-R10.3, one deploy, UD-R1 to R9; Done means = the brief's twelve + UD-R7's cases (leader, teammate, fallen teammate, watcher; the list of trades; body covered or not).
 2. `in_earshot` with heights and the +2 m, one function for hearing and rows; the fallen hero's centre (UD-R2).
-3. The fov cap for play views wider than 3.1: same deploy, a look by the art-director at 1366 x 398.
+3. The fov cap for play views wider than 3.1: same deploy, a look by the art-director at 1366 x 398 and on a phone (844 x 156).
 4. Client: `fl` with the kind code, selection and tiles kept for followers without a row; an older server still read.
 5. Server sends `vc` from here on, so step 32 finds it.
 6. Measured: person's view <= 21,000 B/s (N1a, unchanged), views no slower, 44 matches equal after (a), inside the limits after (b).
