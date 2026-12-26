@@ -1251,3 +1251,15 @@ def test_the_stone_for_a_wall_gone_unseen_stays_promised(stone, second):
         g._plan_give([v])
         jobs.append(v.job[0] == "plan" and len(v.job) == 3)
     assert jobs == [second, second]
+
+
+def test_a_second_mason_gets_a_wall_of_its_own_within_a_second():
+    g = town(STONE)
+    stand_all(g)
+    a, b = workers(g)[:2]
+    order(g, [a])
+    step(g, 10)
+    assert a.job[0] == "plan" and len(a.job) == 3
+    order(g, [b])
+    step(g, 20)
+    assert a.job[0] == b.job[0] == "plan" and len(a.job) == len(b.job) == 3 and a.job[1] != b.job[1]

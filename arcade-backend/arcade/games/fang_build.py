@@ -175,8 +175,9 @@ class PlanBuild:
         if tries >= LOOK_MAX and not new:
             self._plan_shut.update((at, self.t + SHUT_S) for at in shut)
         if self.town_lays[self.town_plan]["stone"] and not new and not self.plan_dear:  # every piece that can stand does
+            taken = {v.job[1] for v in self.units.values() if v.alive and v.job and v.job[0] == "plan" and len(v.job) > 2}
             for row in line:
-                if row[0] in torn or row[0] in self._upgrading:
+                if row[0] in torn or row[0] in taken or row[0] in self._upgrading:  # one mason a wall
                     continue
                 if new >= want:
                     self._plan_more = True
