@@ -9,11 +9,11 @@ import { HintSlot, HINT_TIERS } from "./fangHintSlot";
 import { ACT_KEYS, CLIP_FALLBACK, KIND, STATE, clipFor, phaseLine } from "./fangLogic";
 import {
   BOWL_CLEAR, POSE, REST_TURN, newRest, workPose, Channel, OnceTips, REPAIR_BLOWS, REPAIR_FIRST, WAY_IN, sabDesc, standBy, SABOTAGE_S, TIP, TIP_SEEN_MS, WORK_CONTACT, WORK_DRAW_MAX, WORK_FACE, WORK_REACH, barDuskLine, blowIn, blowStep, LOW_REACH, mendClip, hurtAt, isHurt, mendingLine, placeName, repairTile, sabotageTarget,
-  sabotageTile, workBuilding, workStand,
+  sabotageTile, smithStand, workBuilding, workStand,
 } from "./fangRepair";
 import { CMD_KEYS, FangSelection, orderLine } from "./fangSelect";
 import { duskLine } from "./fangTeach";
-import { BOX, ORDERS, buildingRows, villagerAt, type BuildingRow, type Kind } from "./fangVillage";
+import { BOX, ORDERS, buildingRows, villagerAt, forgeStand, type BuildingRow, type Kind } from "./fangVillage";
 import { DAY_S } from "./fangSun";
 import refusals from "./fangRefusals.fixture.json";
 
@@ -207,6 +207,17 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
     expect(blowStep(w, "repair", 0.51)).toBe(true);
   });
 
+  it("VS: the smith's hammer meets the anvil twice a loop, and he stands exactly before it, whichever way the forge faces", () => {
+    const w = { clipT: 0 }, hits: number[] = [];
+    for (let i = 0; i <= 359; i++) if (blowStep(w, "smith", (i / 100) % 1.8)) hits.push(i / 100);
+    expect(hits).toEqual([0.5, 1, 2.31, 2.81]);
+    for (const f of [0, 1, 2, 3]) {
+      const b = row("forge", 300, 200, { f }), s = forgeStand(300, 200, f), out = { x: 0, y: 0, a: 0 };
+      expect(smithStand([b], s.x + 0.1, s.y - 0.1, out)).toBe(true);
+      expect([out.x, out.y, out.a]).toEqual([s.x, s.y, s.a]);
+      expect(smithStand([b], s.x + 3, s.y, out)).toBe(false); expect(smithStand([{ ...b, stage: 1 }], s.x, s.y, out)).toBe(false);
+    }
+  });
   it("a torn-down brazier is hammered low, with the build clip and its own blows; every other building with repair", () => {
     expect(mendClip(row("brazier", 0, 0, { sab: true }))).toBe("build");
     for (const b of [row("brazier", 0, 0, { hp: 40 }), row("gate", 0, 0, { sab: true }), row("wall", 0, 0, { hp: 40 }), null]) expect(mendClip(b)).toBe("repair");

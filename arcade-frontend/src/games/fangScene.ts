@@ -1267,7 +1267,7 @@ export class FangScene {
   }
 
   /** renderer.info of the last frame (B1: draw calls and triangles in the real frame, shadow pass included when it ran). */
-  info() { const r = this.renderer.info.render; return { calls: r.calls, triangles: r.triangles, programs: this.renderer.info.programs?.length ?? 0 }; }
+  info() { const r = this.renderer.info.render; return { calls: r.calls, triangles: r.triangles, programs: this.renderer.info.programs?.length ?? 0, cut: this.buildingCut.cut }; }
 
   /** SH7 harness (scripts/fang-shade-mask.mjs): what the drawn shadow says at the centre of every cell of a grid (1 =
    *  shaded), for the sun [az, el]. The real light, shadow map, bias and fitted frame (shadowFrame) per tile of `tile`

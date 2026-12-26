@@ -74,5 +74,7 @@ export class BuildingCut {
 
   /** How much of `bid` is kept now, 1 solid .. 0 gone (tests, harness). */
   keep(bid: number) { const f = this.at.get(bid); return f === undefined ? 1 : 1 - this.fades.cut[f]; }
+  /** How many are gone or on their way out (harness). */
+  get cut() { let n = 0; for (const f of this.at.values()) if (this.fades.hidden(f)) n++; return n; }
   get moving() { return this.fades.moving > 0; }
 }

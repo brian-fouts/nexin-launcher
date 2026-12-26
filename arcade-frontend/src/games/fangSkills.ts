@@ -157,13 +157,14 @@ export const FORGE_SHOP: ShopDef = {
   title: "The forge makes", key: "c", hint: "Click a weapon: the forge makes it from the next one on",
   items: WEAPONS.map((w) => ({ key: armKey(w), placeholder: { bow: ")", sword: "†", axe: "ᚠ", pike: "↑" }[w] })),
 };
-/** Its four tiles: how many lie ready of how many are kept, the price of making one, the choice marked. */
+/** Its four tiles: how many lie ready of how many are kept, the choice marked; the price of making one is in the
+ *  tooltip ("4 wood + 2 stone" is wider than a tile). */
 export function forgeItems(f: ForgeNow | null, v: Village | null): ShopItem[] {
   return FORGE_SHOP.items.map((i) => {
     const w = armOf(i.key)!, c: Record<string, number> = FORGE_COST[w], on = f?.make === w;
     const short = v ? shortfall(c, v.stock) : [];
-    return { key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: `${f?.rack[w] ?? 0} ready`, cost: 0, price: costLine(c), poor: false,
-      held: on, mark: on ? "making" : undefined, head: on ? `The forge makes this now: ${costLine(c)} each${short.length ? ", not enough in the stores" : ""}` : undefined,
+    return { key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: `${f?.rack[w] ?? 0} ready`, cost: 0, price: costLine(c), poor: short.length > 0 && on,
+      held: on, mark: on ? "making" : "", head: on ? `The forge makes this now: ${costLine(c)} each${short.length ? ", not enough in the stores" : ""}` : undefined,
       foot: `Click: the forge makes this next, ${f?.cap ?? 2} kept ready`, about: ABOUT[i.key] };
   });
 }

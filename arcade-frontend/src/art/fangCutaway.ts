@@ -140,24 +140,24 @@ export function batchCutMaterial<T extends THREE.Material>(m: T): T {
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
-    shader.vertexShader = '#ifdef USE_BATCHING_COLOR\nvarying float vBatchKeep;\nvarying float vBatchOver;\n#endif\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    shader.vertexShader = 'varying float vBatchKeep;\nvarying float vBatchOver;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
 #ifdef USE_BATCHING_COLOR
-  {
+  { // (this define is the vertex shader's alone: the fragment shader goes by the kept part)
     int fangAt = int(getIndirectIndex(gl_DrawID)), fangW = textureSize(batchingColorTexture, 0).x;
     float fangA = texelFetch(batchingColorTexture, ivec2(fangAt % fangW, fangAt / fangW), 0).a, fangK = floor(fangA / 4.0 + 0.0001);
     vBatchKeep = fangA - 4.0 * fangK;
     vBatchOver = (modelMatrix * batchingMatrix * vec4(transformed, 1.0)).y - (fangK / 50.0 - 20.0);
   }
+#else
+  vBatchKeep = 1.0; vBatchOver = 0.0;
 #endif`)
-    shader.fragmentShader = '#ifdef USE_BATCHING_COLOR\nvarying float vBatchKeep;\nvarying float vBatchOver;\n#endif\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-#ifdef USE_BATCHING_COLOR
+    shader.fragmentShader = 'varying float vBatchKeep;\nvarying float vBatchOver;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   if (vBatchKeep < 0.996 && vBatchOver > 0.0) {
     if (vBatchKeep < 0.004) discard;
     const float fangDoor[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
     int fangJ = int(mod(gl_FragCoord.x, 4.0)) + 4 * int(mod(gl_FragCoord.y, 4.0));
     if ((fangDoor[fangJ] + 0.5) / 16.0 >= vBatchKeep) discard;
-  }
-#endif`)
+  }`)
   }
   m.customProgramCacheKey = () => key() + '|fang-batch-cut'
   return m

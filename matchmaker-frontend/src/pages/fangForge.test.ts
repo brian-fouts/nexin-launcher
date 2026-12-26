@@ -60,5 +60,5 @@ describe('the forge', () => {
     const red = (st: FangState) => { const c = buildingModel('forge', 'wood', st).parts.pitch!.getAttribute('color'); return Array.from({ length: c.count }, (_, i) => c.getX(i) / c.getY(i)).filter((r) => r > 3).length }
     expect(red('built')).toBeGreaterThan(0); expect(red('battered')).toBe(red('built')); expect(red('damaged')).toBe(0)
   })
-  it('is the last of the game\'s buildings, as in the server\'s list (VS-R14)', () => expect(SERVER_KINDS.at(-1)).toBe('forge'))
+  it('is the last of the game\'s buildings, as in the server\'s list (VS-R14)', () => expect(SERVER_KINDS[SERVER_KINDS.length - 1]).toBe('forge'))
 })

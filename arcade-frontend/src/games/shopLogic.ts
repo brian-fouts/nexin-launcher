@@ -291,7 +291,7 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
   }
   if (i.badge !== undefined || i.held) {
     const title = i.badge ? `${i.label} · ${i.badge}` : i.label;
-    if (i.held) return { title, lines: [i.head ?? "In your hands", ...(i.about ? [i.about] : [])], can: false };
+    if (i.held) return { title, lines: [i.head ?? "In your hands", ...(i.about ? [i.about] : [])], can: !!i.head && !i.poor };
     const u = i.unit ?? "g";
     const rich = !isPoor(i, gold), can = rich && !i.full;
     if (i.price !== undefined) return { title, can, lines: [`Cost: ${i.price}`, ...(i.about ? [i.about] : []),

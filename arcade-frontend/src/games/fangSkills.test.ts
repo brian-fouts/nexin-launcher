@@ -90,7 +90,7 @@ describe("the forge", () => {
   it("its popover: four weapons, how many ready, the choice marked, no key of their own", () => {
     const c = new Crew(); c.take(full, true);
     const t = forgeItems(c.forge, villageOf([100, 100, 0, 0, 5, 20, 0, 0, 5]));
-    expect(t.map((i) => [i.key, i.badge, i.mark])).toEqual([["arm-bow", "1 ready", undefined], ["arm-sword", "0 ready", undefined], ["arm-axe", "2 ready", "making"], ["arm-pike", "0 ready", undefined]]);
+    expect(t.map((i) => [i.key, i.badge, i.mark])).toEqual([["arm-bow", "1 ready", ""], ["arm-sword", "0 ready", ""], ["arm-axe", "2 ready", "making"], ["arm-pike", "0 ready", ""]]);
     expect(FORGE_SHOP.items.some((i) => "hot" in i)).toBe(false);
     expect(forgeRow(c.forge!)).toEqual(["Forge: axe 40%", "ready: 1 bow, 2 axes"]);
   });

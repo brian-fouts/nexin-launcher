@@ -46,7 +46,8 @@ describe("R28: one number an instance", () => {
     const s = { vertexShader: "#include <project_vertex>", fragmentShader: "#include <clipping_planes_fragment>", uniforms: {} } as any;
     m.onBeforeCompile(s, null as any);
     expect(s.fragmentShader).toContain("/*roof*/"); expect(s.fragmentShader.match(/discard/g)).toHaveLength(2);
-    expect(s.vertexShader.match(/#ifdef USE_BATCHING_COLOR/g)).toHaveLength(2); expect(s.vertexShader).toContain("batchingMatrix");
+    expect(s.vertexShader.match(/#ifdef USE_BATCHING_COLOR/g)).toHaveLength(1); expect(s.fragmentShader).not.toContain("USE_BATCHING_COLOR"); // three defines it for the vertex shader only
+     expect(s.vertexShader).toContain("batchingMatrix");
     expect(m.customProgramCacheKey()).toBe("roof|fang-batch-cut"); expect(m.alphaTest).toBe(0);
     const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string;
     expect(src.indexOf("batchCutMaterial(m)")).toBeGreaterThan(src.indexOf("buildingPools(this.kit.mats")); expect(src).toContain('if (k !== "flame") batchCutMaterial(m)');
