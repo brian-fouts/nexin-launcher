@@ -549,6 +549,33 @@
   .een-hud .hud-msg { --hud-msg-w: 100%; }
 }
 
+/* ---- Of Fire and Fang's top bar on phones (docs/art/of-fire-and-fang-topbar.md; fangTopBar.ts sets the form's class by
+   the width): no message box, its lines go to the message column. No number is ever cut; the bar stays 40 px high. */
+.fang-hud:is(.fang-sideways, .fang-upright) .hud-box.msg { display: none; }
+.fang-hud:is(.fang-sideways, .fang-upright) .hud-box.res { flex: none; }
+.fang-hud:is(.fang-sideways, .fang-upright) .hud-res { gap: 4px; }
+.fang-hud:is(.fang-sideways, .fang-upright) .hud-res-slot { flex: none; }
+/* 700 to 899 px: the desktop's plaques, closer together, each as wide as its longest value (health 100/100, three figures) */
+.fang-hud.fang-sideways .hud-res-slot { padding: 3px 6px; }
+.fang-hud.fang-sideways .hud-res-slot b { min-width: 3.2ch; }
+.fang-hud.fang-sideways .hud-res-clock b { min-width: 138px; }
+.fang-hud.fang-sideways .hud-res-hp b { min-width: 7ch; }
+.fang-hud.fang-sideways .hud-box.fps { margin-left: auto; }
+/* under 840 px the message column had no room beside the 6 x 2 tiles: the status column gives it 90 px */
+.fang-hud.fang-sideways .cmdbar-left { width: min(260px, 100vw - 580px); }
+@media (max-width: 799px) { .fang-hud.fang-sideways .hud-top:has(.hud-res-fang-stone) .hud-box.fps { display: none; } }
+/* below 700 px: one row of small plaques, a fixed width each so nothing moves when a number changes; no rivets */
+.fang-hud.fang-upright .hud-box.fps { display: none; }
+.fang-hud.fang-upright .hud-top { padding: 0 8px 5px; background: var(--hud-iron-band) left 0 bottom 0 / 100% 6px no-repeat, var(--hud-stone); }
+.fang-hud.fang-upright .hud-res-slot { width: 51px; box-sizing: border-box; padding: 3px 4px; gap: 3px; font-size: 13px; text-overflow: clip; background: var(--hud-recess); }
+.fang-hud.fang-upright .hud-res-slot b { letter-spacing: 0; }
+.fang-hud.fang-upright .hud-res-slot.hud-res-clock { width: 57px; }
+.fang-hud.fang-upright .hud-res-slot.hud-res-level { width: auto; }
+.fang-hud.fang-upright .hud-res-slot .ic.sprite { zoom: .6667; }
+.fang-hud.fang-upright .hud-res-slot .ic.svg, .fang-hud.fang-upright .hud-res-slot .ic.svg svg { width: 16px; height: 16px; }
+.fang-hud.fang-upright .hud-res-slot.hud-res-level .ic.svg, .fang-hud.fang-upright .hud-res-slot.hud-res-level .ic.svg svg { width: auto; }
+.fang-hud.fang-upright .hud-res-hp-fallen b { color: var(--hud-dim); }
+
 /* narrow tiles (phones, no keyboard): no hotkey label, a smaller icon and name, the cost alone in the top corner */
 .cmdbar.narrow .cmdtile .hot { display: none; }
 .cmdbar.narrow .cmdtile .ic { font-size: 18px; }

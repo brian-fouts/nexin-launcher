@@ -41,6 +41,8 @@ export class CommandBar {
   private height = 0;
   /** The grid's narrow layout is on (a phone held upright). */
   narrow = false;
+  /** The window's width as last measured (fit). */
+  width = 0;
   /** The bottom-panel message log (hud.ts fills its rows; null in games without one). */
   readonly log: HTMLDivElement | null = null;
   /** With the log: a hovered tile's details cover the whole left column (log + status), only while hovered. */
@@ -134,7 +136,7 @@ export class CommandBar {
   fit(): number {
     if (!this.dirty) return this.height;
     this.dirty = false;
-    const width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
+    const width = this.width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
     const narrow = this.tileGrid ? narrowGrid(this.tileGrid, width) : null;
     const leftW = narrow ? narrow.left : leftWidth(!!this.log, width);
     this.el.classList.toggle("narrow", this.narrow = !!narrow);

@@ -164,7 +164,7 @@ describe("art 2026-12-20: the panel's right half holds the hint (no unused scree
     expect(css).toMatch(/\.hud-news \{[^}]*flex: 1 1 0/);
     expect(css).toMatch(/\.cmdbar\.news \.hud-news \.hud-hint \{[^}]*inset: 0/);
     const src = readFileSync(new URL("./fang.ts", import.meta.url), "utf8");
-    expect(src).toMatch(/new Hud\(c, \{ game: "of-fire-and-fang", grid: FANG_GRID, news: true \}\)/);
+    expect(src).toMatch(/new Hud\(c, \{ game: "of-fire-and-fang", grid: FANG_GRID, news: true, sink: /);
   });
 });
 
