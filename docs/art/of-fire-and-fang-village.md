@@ -7,14 +7,19 @@ Art-director, 2026-12-26. For game-dev, step ST4 (33). Rules and words: "Numbers
 
 ## 1. The button
 
-- The 6 x 2 command grid is full, and a phone held upright shows only its first column. So the button is not a 13th tile, and no tile shrinks or moves for it.
-- **Place:** the empty bottom of the status box (left column), its full inner width (240 px), drawn **38 px high** on the box's bottom edge. Its touch area is 44 px: the
+- The twelve command tiles are all taken (6 x 2; 4 x 3 on an upright phone). So the button is not a 13th tile, and no tile shrinks or moves for it.
+- **Place, from 700 px wide:** the empty bottom of the status box (left column), its full inner width (240 px), drawn **38 px high** on the box's bottom edge. Its touch area is 44 px: the
   other 6 px reach down into the panel's empty edge. The rows above keep their place: title, hint line and five rows (today's five skill bars) just fit over it.
   It stays there with villagers picked, and for a fallen player.
 - If a state ever needs a sixth row, two are merged. The button never moves and the box never grows.
 - **Look:** the command tiles' stone and iron rim, lying down: `ord-village` at 32 px on the left, "Village" beside it in the tiles' lettering, "U" top right as on a tile. Popover open: the tile's `on` look.
   No count, badge, dot or glow on it, ever, also when a target is stuck.
-- Hidden without `tg`, and for vampires and watchers: then the box looks as today.
+- **Upright phones (below 700 px, the 4 x 3 tiles):** the status box is only 84 px high there, so the button is not in it. Instead:
+  - **Living hero:** the **Build** popover's head carries a "Village" button between its title and the close button, in the style of the "Build" and "Arm" buttons it has on a phone held sideways, touch area 44 px high.
+    It shuts Build and opens Village in the same place. Two taps in all. Nothing leads back: the Build tile does that.
+  - **Fallen hero:** the Build popover is closed to them (they can't build), but targets stay open (ST-R1, R14). So the **Build tile becomes the Village tile** while they are fallen: same place, `ord-village` at 28 px, name "Village";
+    one tap opens and shuts the popover. No other tile changes. Back on their feet it is Build again; an open Village popover stays open. From 700 px up the Build tile never changes, since the button is in the status box.
+- Hidden without `tg`, and for vampires and watchers: then status box, Build popover and Build tile are as today.
 
 ## 2. A row
 
@@ -72,19 +77,19 @@ Art-director, 2026-12-26. For game-dev, step ST4 (33). Rules and words: "Numbers
   This is for windows too low for the normal place (fewer than 310 px between top bar and panel) and wide enough for two columns.
 - **Upright phones with less height** (browser bars, about 660): the list scrolls, head and foot stay. Cut it so that a half row shows at the lower edge. A swipe that begins on a button scrolls and doesn't press.
 - It never covers the site header or the top bar.
-- Opened by U or its button; closed by U, the button, the close button or Esc. Where it covers its own button, the close button does it: 44 x 44 px to the thumb there and on 390, whatever its drawn size.
+- Opened by U or its button (section 1); closed by U, the button, the close button or Esc. Where it covers its own button, the close button does it: 44 x 44 px to the thumb there and on 390, whatever its drawn size.
 
 ## 5. Shots for the review
 
 Local build, real game page. 1280 x 800, 844 x 390 and 390 x 844 each, unless said.
 
-1. Nothing set, the first look. The same with the popover closed: the button in the status box.
+1. Nothing set, the first look. The same with the popover closed: the button in the status box; at 390 the Build popover with its "Village" button.
 2. **Mixed:** lights on, bows 3 of 4 "no free villager", pikes met, food 60 short "on it", stone "nothing left to gather", five rows off.
 3. **Worst case:** all ten set and short, the longest reasons, three-figure numbers ("340 of 400", Village size "58 of 60").
 4. Every reason text once in a row, 390 wide.
 5. One row at its most, one just switched off, a button hovered and one held down (1280).
 6. 390 x 660: list at the top and scrolled to the end.
-7. The button with villagers picked (skill rows showing), with the plan's progress row, and for a fallen player.
+7. The button with villagers picked (skill rows showing), with the plan's progress row, and for a fallen player. At 390 for a fallen player: the tile, and the popover it opens.
 8. Shots 1 and 2 in grey.
 9. The game before and after opening, laid over each other: the HUD in the same pixels.
 
@@ -97,11 +102,12 @@ Local build, real game page. 1280 x 800, 844 x 390 and 390 x 844 each, unless sa
 5. Rows, plus and minus stand in the same place in shots 1, 2 and 3: nothing shifts when a row is set, met or stuck.
 6. Every button is at least 44 x 44 px, and all ten rows can be reached at every size; on 390 x 660 it shows that there is more below.
 7. Site header and top bar are free at every size; at 844 x 390 the message column too. Closed, nothing of it is over the view.
-8. The HUD keeps its size, and no command tile moved, shrank or lost its label. The Village button is whole at 390 wide and covers no row of the status box.
+8. The HUD keeps its size, and no command tile moved, shrank or lost its label. The Village button is whole at every size and covers no row of the status box.
+   At 390 a living player gets there from the Build popover in two taps, a fallen one from the Build tile's place in one.
 9. No red, bar, badge, glow, blinking or heading. At most three kinds of text in a row: name, number, reason.
 10. It looks like the forge popover's sister: same slab, rim, rivets, head and lettering.
 11. A vampire, a watcher and a page without `tg` see neither button nor popover, and no gap where the button would be.
 
 ## 7. Not in this step
 
-The Build and forge popovers still run over the site header at 844 x 390. The place in section 4 would cure that too, but this step leaves them alone.
+The Build and forge popovers got their own low shape at 844 x 390 in step 28. They keep it.
