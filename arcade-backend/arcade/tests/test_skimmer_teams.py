@@ -468,6 +468,9 @@ def test_q8_a_bot_grenades_a_defender_behind_a_firing_slit():
     g._bot_pick = lambda *_: False  # no other special in play: this test is about the nest grenade
     g._sight_at = -1  # fresh perception for the new positions (the screen box: fair, what a player would see)
     g._bot(s)
+    assert not s.fire2 and s.special == "grenade"  # changing to the grenade takes it `swap` s
+    g.t += sk.BOT_SKILL[g.skill]["swap"] + 0.01
+    g._bot(s)
     assert s.fire2 and s.special == "grenade"
     assert (s.ax, s.ay) == ((pair[1][0] + .5) * T, (pair[1][1] + .5) * T)
     assert not g._nest_grenade(s, s, 0.0)  # too close

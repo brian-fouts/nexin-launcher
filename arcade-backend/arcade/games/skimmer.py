@@ -180,11 +180,27 @@ WEAPONS = ["bolt"] + SPECIAL_IDS
 # ------------------------------------------------------------------------------------------------ bots
 # Bot skill (step 1): aim error = Gaussian s.d. of the angle per shot, lead = fraction of the true lead applied from
 # the target's last-seen velocity, reaction = from first sight to the first shot.
+# Owner 2026-12-26 ("good examples of what would be considered skill. lets scale that with bot difficulty"; "depending on
+# their difficulty rating, they will do more or less to avoid getting hit"):
+#   swap    s to change the selected special before it can fire (a player's wheel or Q)
+#   waste   s it keeps firing its laser after losing the clear line to its target (energy thrown at a wall)
+#   settle  s its laser pauses after a special (0: both at once)
+#   allies  holds fire while an allied ship is in the way (allies block shots)
+#   dodge   the share of incoming shots it sidesteps, each `reflex` s after it came on its screen
+#   weave   the share of a duel it spends strafing across its target's line of fire: close up a shot lands before anyone
+#           can react to it, so not flying straight is what makes it miss
 BOT_SKILL = {  # Rules v2 "Bot skill"
-    "easy": {"err": 7.0, "lead": 0.7, "react": 0.6},
-    "normal": {"err": 3.5, "lead": 0.9, "react": 0.35},
-    "hard": {"err": 2.0, "lead": 1.0, "react": 0.2},
+    "easy": {"err": 7.0, "lead": 0.7, "react": 0.6, "swap": 1.2, "waste": 1.0, "settle": 0.8, "allies": False,
+             "dodge": 0.35, "reflex": 0.4, "weave": 0.0},
+    "normal": {"err": 3.5, "lead": 0.9, "react": 0.35, "swap": 0.6, "waste": 0.3, "settle": 0.4, "allies": True,
+               "dodge": 0.65, "reflex": 0.22, "weave": 0.5},
+    "hard": {"err": 2.0, "lead": 1.0, "react": 0.2, "swap": 0.2, "waste": 0.0, "settle": 0.0, "allies": True,
+             "dodge": 0.95, "reflex": 0.15, "weave": 0.85},
 }
+DODGE_THINK = 3  # ticks between a bot's looks at the shots around it (0.1 s), staggered by bot index
+WEAVE_R, WEAVE_FREE = 8 * TILE, 3 * TILE  # it weaves with a target this near, never this near its goal (a flag, a switch)
+DODGE_AHEAD = 1.2  # s: it only minds shots that would reach it within this
+DODGE_CLEAR, DODGE_CLEAR_GRENADE = R + BOLT["r"] + 3, 48.0  # px it wants between its centre and the line of a shot / a grenade
 SKILLS = list(BOT_SKILL)
 BOT_ROLES = ["runner", "hunter", "defender"]
 
@@ -939,6 +955,13 @@ class Arena:
         return math.inf
 
 
+def nears(x1, y1, x2, y2, t, s) -> bool:
+    """Is a shot on (x1, y1)-(x2, y2) still heading for ship `s`'s centre at `t`? One that starts inside an allied hull
+    (stacked ships) and flies out of it isn't blocked by it."""
+    dx, dy = x2 - x1, y2 - y1
+    return (s.x - x1 - dx * t) * dx + (s.y - y1 - dy * t) * dy > 0
+
+
 # ------------------------------------------------------------------------------------------------ a skiff
 class Skiff:
     def __init__(self, pid, name, team):
@@ -1282,8 +1305,13 @@ class Game(BaseGame):
         if s.drop and (not s.alive or s.carry is None):
             s.drop = False  # FB5: an old F never fires later (dead, or not carrying)
         if not s.alive:
-            s.respawn -= dt
-            if s.respawn <= 0:  # only the timer takes you out of the pen, to a spawn (V5)
+            s.respawn = max(0.0, s.respawn - dt)
+            # owner 2026-12-26: "you do not spawn until you move. this prevents people from being camped while afk": the
+            # timer opens the pen, a player's own move takes them out (bots go at once)
+            out = s.respawn <= 0 and (s.ai is not None or bool(s.mx or s.my) or not self.arena.pens[s.team])
+            if s.respawn <= 0 and not out and not s.pen:
+                self._to_pen(s)  # a wait shorter than DOWN: nobody idle spawns, they wait in the pen
+            elif out:
                 self._spawn(s)
                 self._event("spawn", x=s.x, y=s.y, tm=s.side, pid=s.pid)
             elif s.down > 0:  # FB2: at the death spot; no move, fire, special or drop (inputs are only stored)
@@ -1291,10 +1319,13 @@ class Game(BaseGame):
                 if s.down <= 1e-9:
                     s.down = 0.0
                     self._to_pen(s)
-            elif s.pen:  # moving inside the pen only; never fires or casts (V5: server-side)
+            elif s.pen:  # moving inside the pen only; its laser is harmless (owner 2026-12-26), no specials
                 self.move(s, dt)
                 if s.mx or s.my:
                     s.hd = math.atan2(s.my, s.mx)
+                s.a = math.atan2(s.ay - s.y, s.ax - s.x)
+                if s.fire and s.cd <= 0 and s.mana >= BOLT["mana"] and self.projectiles() < MAX_PROJECTILES:
+                    self._fire(s)
             return
         if s.drop:  # FB5: F while carrying (alive, not down, not in the pen: only live ships get here)
             s.drop = False
@@ -1443,12 +1474,34 @@ class Game(BaseGame):
         ox, oy = self._muzzle(s, a)
         if self.bolts and self.projectiles() >= MAX_PROJECTILES:
             self.bolts.pop(0)  # T4: the room's live projectiles stay <= 200; the oldest bolt goes
+        s.shots += not s.pen  # the end board's accuracy: a harmless pen shot doesn't count
+        self._event("shot", pid=s.pid)  # N2: the client only plays a sound for it
+        if self._ally_at_muzzle(s, a, ox, oy):
+            self._event("puff", x=ox, y=oy, tm=s.side)
+            return
         self.pid_seq += 1
         # q: the seq of the input that fired it (V4: the shooter's client adopts it for its predicted bolt)
         self.bolts.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": ox, "y": oy, "q": s.seq,
-                           "vx": math.cos(a) * BOLT["speed"], "vy": math.sin(a) * BOLT["speed"], "life": BOLT_LIFE})
-        s.shots += 1
-        self._event("shot", pid=s.pid)  # N2: the client only plays a sound for it
+                           "vx": math.cos(a) * BOLT["speed"], "vy": math.sin(a) * BOLT["speed"], "life": BOLT_LIFE,
+                           **({"pn": 1} if s.pen else {})})  # pn: fired in the pen, touches no ship
+
+    def _ally_at_muzzle(self, s, a, x, y) -> bool:
+        """Allied ships block allied shots (owner 2026-12-26: "it just acts like a wall"). Is the muzzle (x, y) inside
+        an ally that is ahead of the shooter? Of ships stacked on one spot the front one fires (exactly level: the one
+        that joined first), so a stack never fires more than one ship's shots."""
+        if s.pen:
+            return False
+        ca, sa, first = math.cos(a), math.sin(a), True
+        for o in self.skiffs.values():
+            if o is s:
+                first = False
+                continue
+            if o.side != s.side or not o.alive or (o.x - x) ** 2 + (o.y - y) ** 2 >= HIT_R * HIT_R:
+                continue
+            along = (o.x - s.x) * ca + (o.y - s.y) * sa
+            if along > 1e-6 or (first and along >= -1e-6):
+                return True
+        return False
 
     def _buckets(self):
         """T4: the bolt-hit candidates (live skiffs) by HIT_CELL cell, built once a tick. A bolt's swept box only visits
@@ -1480,13 +1533,13 @@ class Game(BaseGame):
                     c = grid.get((gx, gy))
                     if c is not None:
                         ss += c
-            for s in ss:
-                if s.side == b["tm"] or not s.alive:
+            for s in () if b.get("pn") else ss:
+                if s.pid == b["o"] or not s.alive:
                     continue
                 if s.x < lx - HIT_R or s.x > hx + HIT_R or s.y < ly - HIT_R or s.y > hy + HIT_R:
                     continue
                 t = seg_circle_hit(x1, y1, x2, y2, s.x, s.y, HIT_R)
-                if t is not None and t < best:
+                if t is not None and t < best and (s.side != b["tm"] or nears(x1, y1, x2, y2, t, s)):
                     best, who = t, s
             if best <= 1.0 and who is None and b["life"] > BOLT_LIFE - SHOT_MAX and self._reflect(b, x1, y1, x2, y2):
                 b["life"] -= dt  # off a bounce wall: it flies on
@@ -1495,7 +1548,7 @@ class Game(BaseGame):
                 continue
             if best <= 1.0:
                 px, py = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
-                if who is None:
+                if who is None or who.side == b["tm"]:  # a wall, or an allied ship in the way
                     self._event("puff", x=px, y=py, tm=b["tm"])
                 elif who.shield > 0:
                     self._event("ward", x=px, y=py, tm=b["tm"], pid=who.pid)
@@ -1576,16 +1629,22 @@ class Game(BaseGame):
 
     def _enemy_hit(self, team, x1, y1, x2, y2, radius, best=2.0):
         """The first live enemy of `team` whose hull (+ radius) the segment crosses before `best`: (t, skiff) or
-        (best, None)."""
+        (best, None). Grenades and shrapnel: they pass allied ships."""
+        return self._hull_hit({"tm": team}, x1, y1, x2, y2, radius, best)
+
+    def _hull_hit(self, p, x1, y1, x2, y2, radius, best=2.0):
+        """The first live ship whose hull (+ radius) shot `p` crosses before `best`: (t, skiff) or (best, None). An
+        enemy, or, for a shot with a shooter `o`, an ally other than it (allied ships block allied shots)."""
+        team, by = p["tm"], p.get("o")
         who = None
         lx, hx = (x1, x2) if x1 < x2 else (x2, x1)
         ly, hy = (y1, y2) if y1 < y2 else (y2, y1)
         for e in self.skiffs.values():
-            if e.side == team or not e.alive or e.x < lx - radius or e.x > hx + radius or e.y < ly - radius \
+            if e.pid == by or (by is None and e.side == team) or not e.alive or e.x < lx - radius or e.x > hx + radius or e.y < ly - radius \
                     or e.y > hy + radius:
                 continue
             t = seg_circle_hit(x1, y1, x2, y2, e.x, e.y, radius)
-            if t is not None and t < best:
+            if t is not None and t < best and (e.side != team or nears(x1, y1, x2, y2, t, e)):
                 best, who = t, e
         return best, who
 
@@ -1613,10 +1672,13 @@ class Game(BaseGame):
         self.pid_seq += 1
         sp = RICOCHET["speed"]
         ox, oy = self._muzzle(s, a)
+        self._event("ric", pid=s.pid)  # N2: sound only
+        if self._ally_at_muzzle(s, a, ox, oy):
+            self._event("puff", x=ox, y=oy, tm=s.side)
+            return
         self.rics.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": ox,
                           "y": oy, "vx": math.cos(a) * sp, "vy": math.sin(a) * sp,
                           "leg": 0.0, "n": 0, "life": RICOCHET["life"]})
-        self._event("ric", pid=s.pid)  # N2: sound only
 
     def _fly_rics(self, dt):
         """Ricochet shots (owner rule 16): 400 px/s; every full wall (# and %, the shot mask) reflects them (angle of
@@ -1641,7 +1703,22 @@ class Game(BaseGame):
                     p["sl"] = 1  # rule 41: through a firing slit
                 w = ar.ray_n(x1, y1, x2, y2, True)
                 wt = w[0] if w is not None else 2.0
-                t, who = self._enemy_hit(p["tm"], x1, y1, x2, y2, hr, wt)
+                t, who = self._hull_hit(p, x1, y1, x2, y2, hr, wt)
+                if who is not None and who.side == p["tm"]:  # an ally: a wall, so it bounces off the hull
+                    px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+                    p["n"] += 1
+                    if p["n"] > RICOCHET["bounces"] or p["life"] <= 1e-9:
+                        self._event("puff", x=px, y=py, tm=p["tm"])
+                        alive = False
+                        break
+                    left -= run * t
+                    p["leg"] = 0.0
+                    d = dist(px, py, who.x, who.y) or 1.0
+                    nx, ny = (px - who.x) / d, (py - who.y) / d
+                    k = 2 * (p["vx"] * nx + p["vy"] * ny)
+                    p["vx"], p["vy"] = p["vx"] - k * nx, p["vy"] - k * ny
+                    p["x"], p["y"] = px + nx * 0.01, py + ny * 0.01
+                    continue
                 if who is not None:
                     px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
                     o = self.skiffs.get(p["o"])
@@ -1677,9 +1754,12 @@ class Game(BaseGame):
         self._cap(self.wisps, s, SEEKER["per_ship"])
         self.pid_seq += 1
         ox, oy = self._muzzle(s, a)
+        self._event("wisp", pid=s.pid)
+        if self._ally_at_muzzle(s, a, ox, oy):
+            self._blast(ox, oy, s.side, s)
+            return
         self.wisps.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": ox, "y": oy, "a": a,
                            "life": SEEKER_LIFE})
-        self._event("wisp", pid=s.pid)
 
     def _fly_wisps(self, dt):
         """Missiles (owner rule 15): straight at 400 px/s for 11 tiles (or to the edge of the shooter's screen); a direct hit 50; a bounce wall reflects them
@@ -1694,7 +1774,7 @@ class Game(BaseGame):
                 w["sl"] = 1  # rule 41: through a firing slit
             best = ar.ray(x1, y1, x2, y2, True)
             best = 2.0 if best is None else best
-            best, who = self._enemy_hit(w["tm"], x1, y1, x2, y2, R + SEEKER["r"], best)
+            best, who = self._hull_hit(w, x1, y1, x2, y2, R + SEEKER["r"], best)
             o = self.skiffs.get(w["o"])
             if best <= 1.0 and who is None and w["life"] > SEEKER_LIFE - SHOT_MAX \
                     and self._reflect(w, x1, y1, x2, y2, None, None):
@@ -1704,7 +1784,7 @@ class Game(BaseGame):
                 continue
             if best <= 1.0:
                 px, py = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
-                if who is None:
+                if who is None or who.side == w["tm"]:  # a wall, or an allied ship in the way
                     self._blast(px - math.cos(w["a"]) * 0.5, py - math.sin(w["a"]) * 0.5, w["tm"], o, bool(w.get("sl")))
                 else:
                     self._strike(who, px, py, w["tm"], SEEKER["dmg"], o, "seeker", bool(w.get("sl")))
@@ -2316,6 +2396,7 @@ class Game(BaseGame):
             s.fire = s.fire2 = False
             s.mx = s.my = 0.0
             ai["first"].clear()
+            ai["shots"], ai["dodge"], ai["picked"] = {}, None, None
             return
         tab = self._sight_tab if self._sight_at >= 0 else self._sight()
         seen_now = tab.get(s.pid, set())
@@ -2334,6 +2415,7 @@ class Game(BaseGame):
         if (self.tick + ai["i"]) % BOT_THINK == 0 or ai["goal"] is None:
             ai["goal"] = self._bot_goal(s, foes)
         s.mx, s.my = self._bot_steer(s, ai["goal"])
+        self._bot_dodge(s)
         # fight: the carrier first, else the nearest enemy in sight that the shield doesn't protect
         targets = [e for e in foes if e.shield <= 0]
         s.fire = s.fire2 = False
@@ -2347,13 +2429,126 @@ class Game(BaseGame):
         ai["target"] = e.pid
         s.ax, s.ay = self.bot_aim(s, e.x, e.y, e.vx, e.vy)
         d = dist(s.x, s.y, e.x, e.y)
-        if d <= BOLT["range"] * 0.95 and self.t - ai["first"].get(e.pid, self.t) >= BOT_SKILL[self.skill]["react"] \
-                and s.mana >= BOLT["mana"] and self.line_of_fire(s, e.x, e.y):
-            s.fire = True
-        if self.t - ai["first"].get(e.pid, self.t) >= BOT_SKILL[self.skill]["react"]:
-            s.fire2 = self._bot_pick(s, e, d)
-            if not s.fire2 and self.nteams > 2:
-                s.fire2 = self._nest_grenade(s, e, d)
+        sk = BOT_SKILL[self.skill]
+        if self.t - ai["first"].get(e.pid, self.t) < sk["react"]:
+            return
+        if d <= BOLT["range"] * 0.95 and self.line_of_fire(s, e.x, e.y) and not self._bot_ally_ahead(s, e.x, e.y):
+            ai["line"] = (e.pid, self.t)
+        pid, at = ai.get("line") or (None, 0.0)
+        s.fire = s.mana >= BOLT["mana"] and pid == e.pid and self.t - at <= sk["waste"] and self.t >= ai.get("calm", 0.0)
+        s.fire2 = self._bot_pick(s, e, d)
+        if not s.fire2 and self.nteams > 2:
+            s.fire2 = self._nest_grenade(s, e, d)
+        if s.fire2 and sk["settle"] > 0:
+            s.fire = False
+            ai["calm"] = self.t + sk["settle"]
+
+    def _bot_ally_ahead(self, s, x, y) -> bool:
+        """Would an allied ship block a shot from `s` at (x, y)? Bots that don't mind their allies (easy) never ask."""
+        if not BOT_SKILL[self.skill]["allies"]:
+            return False
+        d = dist(s.x, s.y, x, y)
+        if d < 1e-9:
+            return False
+        ux, uy = (x - s.x) / d, (y - s.y) / d
+        for o in self.skiffs.values():
+            if o is s or o.side != s.side or not o.alive:
+                continue
+            rx, ry = o.x - s.x, o.y - s.y
+            if 0 < rx * ux + ry * uy < d and abs(ux * ry - uy * rx) < HIT_R:
+                return True
+        return False
+
+    def _incoming(self) -> list:
+        """This tick's shots as the bots' dodging reads them, built once a tick for every bot:
+        (id, side, x, y, unit direction, speed, the clearance wanted)."""
+        memo = self.__dict__.get("_incoming_at")
+        if memo is not None and memo[0] == self.tick:
+            return memo[1]
+        out = []
+        for lst, clear in ((self.bolts, DODGE_CLEAR), (self.rics, DODGE_CLEAR), (self.wisps, DODGE_CLEAR),
+                           (self.flasks, DODGE_CLEAR_GRENADE)):
+            for p in lst:
+                if p.get("pn"):
+                    continue
+                vx, vy = (p["vx"], p["vy"]) if "vx" in p else \
+                    (math.cos(p["a"]) * SEEKER["speed"], math.sin(p["a"]) * SEEKER["speed"])
+                v = math.hypot(vx, vy)
+                if v > 1e-9:
+                    out.append((p["id"], p["tm"], p["x"], p["y"], vx / v, vy / v, v, clear))
+        self._incoming_at = (self.tick, out)
+        return out
+
+    def _bot_dodge(self, s):
+        """Sidestep incoming enemy shots (owner 2026-12-26). Fair: only shots on the bot's own screen, each `reflex` s
+        after it came into view, and only the share `dodge` of them (drawn once a shot). It steps off the soonest
+        shot's line to the nearer side, or the other when a wall is there; its aim and fire go on meanwhile."""
+        ai = s.ai
+        if (self.tick + ai["i"]) % DODGE_THINK == 0:
+            sk = BOT_SKILL[self.skill]
+            hw, hh = BOT_SCREEN
+            old, seen, soon = ai.get("shots") or {}, {}, []
+            for i, side, x, y, ux, uy, v, clear in self._incoming():
+                rx, ry = s.x - x, s.y - y
+                if side == s.side or abs(rx) > hw or abs(ry) > hh:
+                    continue
+                due = old[i] if i in old else (self.t + sk["reflex"] if self.rng.random() < sk["dodge"] else math.inf)
+                seen[i] = due
+                along, off = rx * ux + ry * uy, ux * ry - uy * rx
+                if self.t >= due and 0 < along < v * DODGE_AHEAD and abs(off) < clear:
+                    soon.append((along / v, i, x, y, ux, uy, off, clear))
+            ai["shots"], ai["dodge"] = seen, None
+            if s.shield <= 0:
+                for _tta, i, x, y, ux, uy, off, clear in sorted(soon):
+                    if self.arena.ray(x, y, s.x, s.y, True) is not None:
+                        continue  # a wall takes that one
+                    near = (1 if off > 0 else -1) if abs(off) > 1e-6 else (1 if i % 2 else -1)
+                    for k in (near, -near):
+                        need = clear - k * off + 1
+                        if self.arena.hull_line(s.x, s.y, s.x - uy * k * need, s.y + ux * k * need):
+                            ai["dodge"] = (self.t + need / self.speed_of(s), -uy * k, ux * k)
+                            break
+                    break
+        d = ai.get("dodge")
+        if d is not None and self.t < d[0]:
+            s.mx, s.my = d[1], d[2]
+        else:
+            self._bot_weave(s)
+
+    def _bot_weave(self, s):
+        """Strafe across a near target's line of fire on the way to the goal, a new side (or straight on) every 0.25 to
+        0.6 s. Not with the flag, near the goal, or into a wall."""
+        ai, share = s.ai, BOT_SKILL[self.skill]["weave"]
+        e = self.skiffs.get(ai.get("target"))
+        goal = ai["goal"]
+        if not share or e is None or not e.alive or s.carry is not None or goal is None or \
+                dist(s.x, s.y, *goal) < WEAVE_FREE and dist(e.x, e.y, *goal) > TILE:
+            return
+        d = dist(s.x, s.y, e.x, e.y)
+        if not 1 < d <= WEAVE_R:
+            return
+        w = ai.get("weave")
+        if w is None or self.t >= w[0]:
+            side = 0 if self.rng.random() >= share else 1 if self.rng.random() < 0.5 else -1
+            w = ai["weave"] = (self.t + self.rng.uniform(0.25, 0.6), side)
+        if not w[1]:
+            return
+        # sideways first, half of the way it was going
+        mx = -(e.y - s.y) / d * w[1] + 0.5 * s.mx
+        my = (e.x - s.x) / d * w[1] + 0.5 * s.my
+        m = math.hypot(mx, my)
+        if m > 1e-9 and self.arena.hull_line(s.x, s.y, s.x + mx / m * R, s.y + my / m * R):
+            s.mx, s.my = mx / m, my / m
+        else:
+            ai["weave"] = (w[0], -w[1])  # a wall there: the other side
+
+    def _bot_select(self, s, sp) -> bool:
+        """The bot changes its selected special the way a player does: it takes `swap` s. True once `sp` may fire."""
+        ai = s.ai
+        if s.special != sp:
+            s.special, ai["picked"] = sp, sp
+            ai["swap"] = self.t + BOT_SKILL[self.skill]["swap"]
+        return self.t >= ai.get("swap", 0.0)
 
     def _nest_grenade(self, s, e, d) -> bool:
         """Step 9 fix round 1 (3-4 teams): a seen enemy NEST_GRENADE tiles off with no laser line (a defender behind
@@ -2363,20 +2558,37 @@ class Game(BaseGame):
             return False
         if self.line_of_fire(s, e.x, e.y) or self.arena.ray(s.x, s.y, e.x, e.y, blast=True) is not None:
             return False  # a clear laser line, or a solid wall (not a slit) between them
+        if self.t < s.ai.get("swap", 0.0) and s.special != "grenade":
+            return False  # changing to another special
+        if not self._bot_select(s, "grenade"):
+            return False
         cx, cy = self.arena.tile(e.x, e.y)
-        s.special = "grenade"
         s.ax, s.ay = (cx + 0.5) * TILE, (cy + 0.5) * TILE
         return True
 
     def _bot_pick(self, s, e, d) -> bool:
         """Rules v2 "Bot use": the best charged special for the situation (most damage per charge first: grenade,
-        missile, ricochet), selected the way a player does; no hoarding (fire when charged). Refire gaps apply."""
-        for sp in ("grenade", "seeker", "ricochet"):
+        missile, ricochet), selected the way a player does (`swap` s to change it; it fires the one it changed to
+        before looking for a better one); no hoarding (fire when charged). Refire gaps apply."""
+        ai = s.ai
+        if self.t < ai.get("swap", 0.0):
+            return False
+        aim, held = (s.ax, s.ay), s.special
+        order = ("grenade", "seeker", "ricochet")
+        if ai.get("picked") == held:
+            order = (held, *(sp for sp in order if sp != held))
+        ai["picked"] = None
+        for sp in order:
             if s.charges[sp] <= 0 or s.gap[sp] > 0:
                 continue
             s.special = sp
-            if self._bot_special(s, e, d):
-                return True
+            ok = self._bot_special(s, e, d)
+            s.special = held
+            if ok:
+                if self._bot_select(s, sp):
+                    return True
+                s.ax, s.ay = aim  # still changing: the laser keeps its own aim
+                return False
         return False
 
     def _bot_special(self, s, e, d) -> bool:
@@ -2387,7 +2599,7 @@ class Game(BaseGame):
         if not self.line_of_fire(s, e.x, e.y):
             return False
         if sp in ("ricochet", "seeker"):
-            return d <= 6 * TILE
+            return d <= 6 * TILE and not self._bot_ally_ahead(s, e.x, e.y)
         if sp == "grenade" and 2 * TILE <= d <= 5 * TILE:
             s.ax, s.ay = self.bot_aim(s, e.x, e.y, e.vx, e.vy, GRENADE["speed"])
             return True

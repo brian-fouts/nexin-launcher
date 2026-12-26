@@ -406,7 +406,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const cmd = input.command(keys, aim.x, aim.y, shoot, special);
     pred.input(cmd.seq, cmd.mx, cmd.my, t); // predict with exactly what the server gets
     // V4: your laser leaves the drawn hull rim toward the mouse the moment you fire; the server's bolt (same seq) adopts it
-    if (shoot && drawnMe.on && lastMe?.alive && st &&
+    if (shoot && drawnMe.on && lastMe && !lastMe.dn && st && // in the pen too: a harmless laser (owner 2026-12-26)
         bolts.ready(t, (st.bolt_cd ?? 0.2) * 1000 + 5, lastMe.mana ?? 0, st.bolt_mana ?? 10)) {
       muzzle(drawnMe.x, drawnMe.y, aim.x, aim.y, mz);
       bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 400, lastMe.tm, t, drawnMe.x, drawnMe.y);
@@ -1155,7 +1155,7 @@ export default function skimmer(c: GameCtx): GameClient {
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
       const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
-      const touched = bolts.sync(g.b, since, performance.now(), shooterAt, grid, skiffs, wd.on ? wd.ship : null);
+      const touched = bolts.sync(g.b, since, performance.now(), shooterAt, grid, skiffs, wd.on ? wd.ship : null, meId);
       if (wd.due(now, now - snaps.delay, touched)) release(now);
       for (const bo of bolts.list) {
         if (bo.spent) continue; // your bolt reached an enemy hull (verify fix 2)
