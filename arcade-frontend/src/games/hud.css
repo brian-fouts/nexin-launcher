@@ -621,7 +621,8 @@
 .cmdbar.news.narrow .hud-sel-row { height: 14px; gap: 4px; white-space: nowrap; overflow: hidden; }
 .cmdbar.news.narrow .hud-sel-row span:empty { display: none; }
 .cmdbar.news.narrow .hud-sel-row b { overflow: hidden; text-overflow: ellipsis; }
-.cmdbar.news.narrow .hud-sel-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cmdbar.news.narrow .hud-sel-hint { color: var(--hud-text); line-height: 1.25; }
+.cmdbar.news.narrow .hud-sel-text, .cmdbar.news.narrow .hud-sel-hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cmdbar.news.narrow .hud-sel-bar { height: 14px; } .cmdbar.news.narrow .hud-sel-bar :is(i, i svg) { width: 12px; height: 12px; }
 .cmdbar.news.narrow .hud-sel-bar span { flex: 1 1 0; overflow: hidden; } .cmdbar.news.narrow .hud-sel-bar u { display: none; } /* a name and a number: no room for the bar */
 .cmdbar.news.narrow .cmdtile { padding: 2px 1px 2px; }

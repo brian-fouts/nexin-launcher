@@ -86,9 +86,9 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(items).toContain('Build: rotate, repeat; walk-in nests')
   })
 
-  it('ships the town plans with the joined, planned towns the bots build (Fang step 28)', () => {
+  it('ships the town plans with the next step in the status box, and orders that beat the bots (Fang step 28, item 11)', () => {
     const u = UPDATES['Of Fire and Fang']
-    expect(u.new.find((e) => e.date === '2026-12-26')?.items).toContain('Vote for town plans; bots build too')
+    expect(u.new.find((e) => e.date === '2026-12-26')?.items).toEqual(expect.arrayContaining(['Vote for town plans; next step shown', "Your orders beat bots'; phones: buttons, clock"]))
     expect(u.new.some((e) => e.date === '2026-12-27')).toBe(false) // one list for the release (2026-12-26)
     expect(u.next.join()).not.toMatch(/Town plans/)
   })

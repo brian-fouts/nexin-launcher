@@ -19,7 +19,7 @@ from arcade.games.fang_sabotage import SAB_NO
 from arcade.tests.test_fang_village import at, game, lead, open_spot, run, unit, villagers
 
 FIXTURE = Path(__file__).resolve().parents[3] / "arcade-frontend" / "src" / "games" / "fangRefusals.fixture.json"
-SAMPLE = {"what": "wood", "n": 4, "noun": "soldiers", "name": "Ada", "a": "a", "w": "sword", "place": "north-east of the village",
+SAMPLE = {"what": "wood", "n": 4, "m": 6, "noun": "soldiers", "name": "Ada", "a": "a", "w": "sword", "place": "north-east of the village",
           "s": 11}
 
 
@@ -50,7 +50,7 @@ def test_every_refusal_emit_goes_through_refuse_with_a_code():
         if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "emit" and node.args and \
                 isinstance(node.args[0], ast.Constant) and node.args[0].value in ("refused", "noorder", "armno"):
             raise AssertionError(f"line {node.lineno}: emit {node.args[0].value} outside refuse")
-    assert all(t and t[0].isupper() for t in fixture_rows().values())
+    assert all(t and (t[0].isupper() or t[0].isdigit()) for t in fixture_rows().values())
 
 
 def test_a_refused_placement_lands_with_its_code_to_that_player_only():

@@ -5892,6 +5892,8 @@ dropped without a word, while the page says "Building the town plan: 3 villagers
 - The bot looks for another builder for its site, or goes on without him; a raid does the same (both as built). A bot still never takes anyone from a person or from another bot, so all-bot matches don't change.
 - **The answer tells the truth.** Some take it: "{n} of {m} take it: the rest are too far off or another player's" (m = the picked ones that can do this work: soldiers don't count for a worker's job). It replaces the page's own line.
   None: "Nobody can take that: too far from your hero, or another player's". One who fell unseen counts as taking it (UD1).
+- **As built with UD1 (2026-12-26):** the count uses the village's copy of who fell unseen, also when the body is gone, so "{n} of {m}" gives no death away. A person who lost the connection keeps their
+  villagers for 10 s (`AWAY_S`: a page being reloaded). Your own villager on the way to a weapon goes on with that; picked alone the answer is "Fetching a weapon: takes orders once armed".
 
 *b. The next step stands in the status box until it is done.* With a plan in force that isn't finished, by day, and nobody given "Build the plan" yet in this match, the box's text line ("WASD to walk. Stay in the light at night.") reads
 **"Pick a villager, then Build the plan (P)."**, and with a worker picked **"Now Build the plan (P)."**. Same place, same size, nothing new on screen; no sighting can push it out.
