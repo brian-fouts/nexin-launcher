@@ -138,7 +138,7 @@ describe("the lines (hint slot only)", () => {
     expect(f).toContain('say(e.line, "news"');
     expect(f).toContain('say(t, "news", { tone: "danger" }, 12000)');
     expect(f.match(/tip: tips\.line \?\?/g)?.length).toBe(2);
-    expect(f).toContain("sel.line(seen), workLine(now), human() ? crewPanel(sel.ids, crew) : null, human() ? crew.forge : null, person() ? planRow(town) : null)");
+    expect(f).toContain("sel.line(seen, me?.fl), workLine(now), human() ? crewPanel(sel.ids, crew) : null, human() ? crew.forge : null, person() ? planRow(town) : null)");
     expect(f).toContain("scene.sabotaged(e.b, now)");
   });
 });
@@ -323,7 +323,7 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
     }
     it("fangScene.ts draws by it: the run clip only on the way in, and nothing walks a body back", () => {
       const t = src("./fangScene.ts");
-      expect(t).toContain("const posed = placeStep(a, a.work?.rest, u, work, WORK_OUT, chop ? CHOP_OUT : null, dt);");
+      expect(t).toContain("const posed = placeStep(a, a.work?.rest, u, work, WORK_OUT, chop ? CHOP_OUT : null, back ? 1e3 : dt);");
       expect(t.match(/chopEase|workPose\(/g)).toBeNull(); // one place moves a body, the one tested here
       expect(t).toContain("const step = posed && POSE.run, face = POSE.a;");
       expect(t).not.toContain("WORK_LINGER");

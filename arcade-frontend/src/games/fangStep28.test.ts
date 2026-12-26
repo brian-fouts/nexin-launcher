@@ -111,6 +111,14 @@ describe("the first vote", () => {
     expect(line("\\.fang-vote-row")).toContain("flex: 0 1 44px; height: auto; min-height: 23px;"); // 105 + 3 x 23 = 174, the column's height
     expect(css).toMatch(/@container \(max-height: 36px\) \{[^@]*\.brief \{ display: none; \}/);
   });
+  it("from 1100 to 1279 px a long line wraps, the heading stays and the rows keep at least 32 px; from 1280 px nothing changes", async () => {
+    await start();
+    const css = readFileSync("src/games/hud.css", "utf8"), from = css.indexOf("@media (min-width: 1100px) and (max-width: 1279px)"), mid = css.slice(from, css.indexOf(".hud-hint.show", from));
+    expect(from).toBeGreaterThan(0);
+    expect(mid).toMatch(/\.voting\.line \.hud-hint \{[^}]*height: auto; min-height: 22px; max-height: 54px;[^}]*white-space: normal;/);
+    expect(mid).toMatch(/\.fang-vote-row \{ flex: 0 1 44px; height: auto; min-height: 32px; \}/); // 54 + 20 + 3 x 33 = 173 of the column's 174
+    expect(mid).not.toContain("fang-vote-head");
+  });
   it("the phone's rows reach 1099 px: a name and two short lines fit a row of 44 (932 px wide cut the names)", async () => {
     await start();
     const css = readFileSync("src/games/hud.css", "utf8"), from = css.indexOf("@media (max-width: 1099px)"), phone = css.slice(from, css.indexOf(".hud-hint.show", from));

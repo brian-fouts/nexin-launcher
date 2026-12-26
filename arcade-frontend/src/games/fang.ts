@@ -108,6 +108,7 @@ export default function fang(c: GameCtx): GameClient {
   let tiles = "";
   let wingSaid = false; // N15: the L7 wings line is said once
   let seen: UnitRow[] = [];
+  const tileHp = new Map<number, number>(); // UD1: your followers' health as last seen (the Ready tiles)
   let sun: number[] | undefined; // the latest view's burning vampires [uid, s x 10, ...] (art 6.2)
   let dimmed = "";
   let why: Partial<Record<VampireTile, string | null>> = {}; // item 1: each greyed vampire tile's reason
@@ -592,9 +593,9 @@ export default function fang(c: GameCtx): GameClient {
       const ur = unitRows(g.u);
       snaps.push({ u: ur, me: g.me, dr: Array.isArray(g.dr) ? g.dr : [] }, now); // F6 dr: with the rows it names
       allies = Array.isArray(g.al) ? g.al : [];
-      sel.prune(ur); // step 9: fallen or out of view, per server view (never per frame)
+      sel.prune(ur, me?.fl); // step 9: fallen or out of view, per server view (never per frame)
       if (human()) { // step 9 (FC7): the Ready tiles, rewritten only when the followers, the selection or a health step change
-        const cells = readyCells(me?.fl, ur, sel.ids, ui.atlas);
+        const cells = readyCells(me?.fl, ur, sel.ids, ui.atlas, tileHp);
         const k = `${sel.version}|${JSON.stringify(me?.fl ?? [])}|${cells.map((x) => Math.round(x.hp * 10)).join(",")}|${ui.atlas ? 1 : 0}`;
         if (k !== readyKey) { readyKey = k; shell.units(cells.length ? cells : null, (id) => sel.only(id)); }
       } else if (readyKey) { readyKey = ""; shell.units(null); }
@@ -710,7 +711,7 @@ export default function fang(c: GameCtx): GameClient {
       const teams: string[] = st?.teams ?? ["Humans", "Vampires"];
       ui.top(t, speed, me, teams, village);
       if (bm.picked && !human()) drop(); // the hero died: nothing to place
-      ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen), workLine(now), human() ? crewPanel(sel.ids, crew) : null, human() ? crew.forge : null, person() ? planRow(town) : null);
+      ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen, me?.fl), workLine(now), human() ? crewPanel(sel.ids, crew) : null, human() ? crew.forge : null, person() ? planRow(town) : null);
       const [phase, left, day] = clockAt(t, speed);
       const open = person() ? vote.at(t) : null;
       if (open || changing && !(human() && plan && phaseNow === "day" && byStorehouse(rows, hero, PROPOSE_R + 2))) changing = false; // walked off, nightfall, or a vote began

@@ -43,9 +43,10 @@ export class ActorPool<A extends Pooled> {
     a.root.visible = true;
     return true;
   }
-  sweep(frame: number): boolean {
+  /** `leaving`: true while an unseen one is still on its way out (fangLeave): it is hidden once that is over. */
+  sweep(frame: number, leaving?: (uid: number, a: A) => boolean): boolean {
     let changed = false;
-    for (const a of this.all.values()) if (a.seen !== frame && a.root.visible) { a.root.visible = false; changed = true; }
+    for (const [uid, a] of this.all) if (a.seen !== frame && a.root.visible && !leaving?.(uid, a)) { a.root.visible = false; changed = true; }
     return changed;
   }
   /** Drops one actor for good (a hero whose seat colour changed: re-made next frame). */

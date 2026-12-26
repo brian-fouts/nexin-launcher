@@ -78,6 +78,12 @@ export function unitRows(flat: readonly number[] | undefined): UnitRow[] {
   return out;
 }
 
+/** A follower whose row isn't sent (UD1: out of earshot, or an older view of it): what the page knows of it by its kind code. */
+export function farUnit(uid: number, code: number | undefined): { uid: number; kind: number; w?: Weapon } {
+  const w = code === undefined ? null : weaponOf(code);
+  return { uid, kind: code === undefined ? KIND.villager : kindOf(code), ...(w ? { w } : {}) };
+}
+
 /** The vampire's act keys (art 6.4, never on WASD): X strikes (both sides), F feeds, H takes a body then covers it
  *  (N16), V drops it, N picks the nest here; step 8: E the ritual (night), C steers your creatures (day); N15 W4: Q the
  *  wing strike, G the wing sweep (L7+; a human's Q / G are Ring / Gather, handled first for a living human). */

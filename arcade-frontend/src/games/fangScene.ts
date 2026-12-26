@@ -17,6 +17,7 @@ import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees"
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, batchCutMaterial, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
 import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
+import { addLeave, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { ActorPool, DyeCache } from "./fangActors";
 import { CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { color } from "../util";
@@ -76,6 +77,11 @@ export const POOL_VIEW: Record<number, { gain: number; firm: number; white: numb
 /** Follow camera: metres up and back (south) of the player, field of view. 18 m away at a 48.6 degree pitch (art 17
  *  step A: a 1.8 m hero stands 43-46 px tall in the 1280 x 486 play view at 1280 x 720; was 22.7 m). */
 export const CAM = { up: 13.5, back: 11.9, fov: 42 };
+/** UD-R2: the server sends townspeople inside a play view of this aspect (fang_maps.PLAY_VIEW_ASPECT); a wider one narrows
+ *  its camera's angle to the same ground, down to MIN_FOV (aspect 3.66): past that the far sides show no townspeople. */
+export const VIEW_ASPECT = 3.1, MIN_FOV = 36;
+export const fovAt = (aspect: number): number =>
+  aspect <= VIEW_ASPECT ? CAM.fov : Math.max(MIN_FOV, (Math.atan(Math.tan((CAM.fov * Math.PI) / 360) * (VIEW_ASPECT / aspect)) * 360) / Math.PI);
 /** A brazier's flame height (its bowl at 1.1 m, art 5.3). */
 const BRAZIER_FLAME = 1.35;
 const RAY = new THREE.Raycaster();
@@ -210,6 +216,8 @@ interface Actor {
   burn?: { u: ScorchU; anchors: THREE.Object3D[]; pts: THREE.Vector3[]; layer: THREE.AnimationAction | null; on: boolean };
   /** F6: a vampire's hand-anchor bones (null: none; undefined: not looked up yet) */
   hands?: Hands | null;
+  /** UD1: on its way out: its row is gone (fangLeave) */
+  leave?: Leaving;
   /** F6 G6: a body let go from a drag lies where its dragged pose lay: turned dyaw and moved (ox, oy game metres)
    *  while its row stays at (x, y) */
   lie?: { dyaw: number; ox: number; oy: number; x: number; y: number };
@@ -798,6 +806,7 @@ export class FangScene {
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
       const pools = this.groundMat?.userData.pools as GroundPools | undefined;
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
+      if (u.kind === KIND.villager || u.kind === KIND.soldier) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach(addLeave); }); // UD1: before the drained copies are warmed
       const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, fsm: new AnimFsm(graphOf(u.kind)), gaps: viaGaps(graphOf(u.kind), (c) => m.clips.has(c)), gait: "walk", seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
       setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
       if (u.kind !== KIND.vampire) this.warmDrain(`${name}|${dye ? 1 : 0}|${pools ? 1 : 0}`, root); // AS6: before any drain
@@ -1070,6 +1079,7 @@ export class FangScene {
     if (c.width !== W || c.height !== H) {
       this.renderer.setSize(W, H, false);
       this.camera.aspect = W / H;
+      this.camera.fov = fovAt(W / H);
       this.camera.updateProjectionMatrix();
       this.burnFx.setViewport(H, this.camera.fov);
     }
@@ -1147,12 +1157,15 @@ export class FangScene {
       if (this.drag.holds(u.uid)) { const h = this.actors.all.get(u.uid); if (h?.work) { h.work.rest.on = false; h.ox = h.oy = 0; } continue; } // (VS-R27: the pose of its last work is over) F6: in a vampire's hands (drawn by DragView below), not lying
       const a = this.actor(u);
       if (!a) continue;
+      leaveEnd(a); // UD1: its row is back
+      const back = a.seen !== this.frameNo - 1; // no row a frame ago
       if (this.actors.show(a, this.frameNo)) this.casters++;
+      if (back) { a.ox = a.oy = 0; a.px = a.py = NaN; if (a.work) a.work.rest.on = false; } // it starts where it is: no glide from where it was last drawn
       // F4: a chopper is drawn at its stand by the nearest trunk, facing it, so the axe bit meets the bark (CA6)
       const chop = u.state === WORKING ? chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT, CHOP_CLAIMS) : CHOP_NONE;
       // RP: a body mending or tearing stands where its blow or grip meets the building; done, it stays there till it moves (workPose)
       const onWork = u.state === STATE.repairing || u.state === STATE.tearing || u.state === STATE.forging, work = onWork ? this.workAt(a, u, now) : WORK_NONE;
-      const posed = placeStep(a, a.work?.rest, u, work, WORK_OUT, chop ? CHOP_OUT : null, dt);
+      const posed = placeStep(a, a.work?.rest, u, work, WORK_OUT, chop ? CHOP_OUT : null, back ? 1e3 : dt);
       const step = posed && POSE.run, face = POSE.a; // on its last steps in
       if (a.lie && (Math.abs(u.x - a.lie.x) > 0.05 || Math.abs(u.y - a.lie.y) > 0.05)) a.lie = undefined; // moved again
       const ux = u.x + a.ox + (a.lie?.ox ?? 0), uy = u.y + a.oy + (a.lie?.oy ?? 0);
@@ -1191,7 +1204,8 @@ export class FangScene {
       if (gone) this.layWhereDragged(a, u, gone, clip);
     }
     if (this.drag.draw(units, dt, this.anchorOf)) this.casters++; // F6 G1: the held bodies, after every mixer ran
-    if (this.actors.sweep(this.frameNo)) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
+    const human = viewer.side === HUMANS;
+    if (this.actors.sweep(this.frameNo, (uid, a) => human && (a.kind === KIND.villager || a.kind === KIND.soldier) && !this.drag.holds(uid) && leaveStep(a, dt))) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
     this.pickCasters(now, look);
     this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
     this.burnFx.update(dt);

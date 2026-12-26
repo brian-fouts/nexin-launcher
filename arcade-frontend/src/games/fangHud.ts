@@ -26,7 +26,7 @@ export interface FangMe {
   // own hero only (step 6c, server value, own units only: FO3): how many villagers follow you
   fol?: number;
   fw?: number; // step 7: the worker followers among them (server value)
-  fl?: number[][]; // step 9: own followers in joining order, [uid, 1 = on a building errand] (the Ready tiles)
+  fl?: number[][]; // step 9: own followers in joining order, [uid, 1 = on a building errand, kind code (UD1; an older server sends none)] (the Ready tiles)
   // own vampire only (N16, server values): the body you drag / cover, [body uid, metres from where it fell x 10]
   drag?: [number, number];
   // own vampire only (N15 W4, wings on): seconds until the wing strike and sweep are ready, the guard up (1) or not

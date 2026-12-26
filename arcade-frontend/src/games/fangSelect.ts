@@ -4,7 +4,7 @@
 
 import type { Atlas } from "./shopLogic";
 import { spriteCss } from "./shopLogic";
-import { KIND, isSoldier, weaponOf, type UnitRow } from "./fangLogic";
+import { KIND, farUnit, isSoldier, weaponOf, type UnitRow } from "./fangLogic";
 import type { UnitCell } from "./hudLogic";
 
 /** The server's limit on ids per act (fang_village.MAX_PICK, FC1): a selection holds at most this many. */
@@ -87,14 +87,15 @@ export class FangSelection {
     this.version++;
   }
 
-  /** Drops the selected ones no longer in your view (fallen, gone): per server view, not per frame. */
-  prune(units: readonly UnitRow[]) {
+  /** Drops the selected ones no longer in your view (fallen, gone): per server view, not per frame. Your own followers
+   *  (`fl`) stay, also out of earshot, where they have no row (UD1). */
+  prune(units: readonly UnitRow[], fl?: readonly (readonly number[])[]) {
     if (!this.ids.size) return;
-    let n = 0;
-    for (const u of units) if (this.ids.has(u.uid) && own(u)) n++;
-    if (n === this.ids.size) return;
     const keep = new Set<number>();
     for (const u of units) if (this.ids.has(u.uid) && own(u)) keep.add(u.uid);
+    if (keep.size === this.ids.size) return;
+    if (fl) for (const f of fl) if (this.ids.has(f[0])) keep.add(f[0]);
+    if (keep.size === this.ids.size) return;
     this.ids.clear();
     for (const id of keep) this.ids.add(id);
     if (!this.ids.size) this.pending = null;
@@ -147,11 +148,14 @@ export class FangSelection {
     return { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c, tgt };
   }
 
-  /** "3 selected: 2 workers, 1 soldier" (the bottom panel's status row), from the rows in view. */
-  line(units: readonly UnitRow[]): string | null {
+  /** "3 selected: 2 workers, 1 soldier" (the bottom panel's status row), from the rows in view, and your followers without
+   *  a row by their kind code (UD1). */
+  line(units: readonly UnitRow[], fl?: readonly (readonly number[])[]): string | null {
     if (!this.ids.size) return null;
     let w = 0, s = 0;
-    for (const u of units) if (this.ids.has(u.uid)) { if (u.kind === KIND.villager) w++; else if (own(u)) s++; }
+    const count = (u: { kind: number }) => { if (u.kind === KIND.villager) w++; else if (own(u)) s++; };
+    for (const u of units) if (this.ids.has(u.uid)) count(u);
+    if (fl && w + s < this.ids.size) for (const f of fl) if (this.ids.has(f[0]) && !units.some((u) => u.uid === f[0])) count(farUnit(f[0], f[2]));
     const part = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
     return [w ? part(w, "worker") : "", s ? part(s, "soldier") : ""].filter(Boolean).join(", ") || `${this.ids.size}`;
   }
@@ -172,18 +176,21 @@ export function portraitFrame(u: { uid: number; kind: number; w?: string } | und
 export const TILE_ICON = 52; // art 14: the portrait fills the 52 px Ready tile
 
 /** The Ready tiles (owner 18f97712: "the villager pops into an icon at the bottom of the ui and says 'ready'"): one
- *  cell per own follower in joining order (me.fl: [uid, on a building errand]), its portrait, health and Ready /
- *  Building; a selected one is brass-edged. */
-export function readyCells(fl: readonly (readonly number[])[] | undefined, units: readonly UnitRow[], sel: ReadonlySet<number>, atlas: Atlas | null): UnitCell[] {
-  if (!fl?.length) return [];
+ *  cell per own follower in joining order (me.fl: [uid, on a building errand, kind code]), its portrait, health and Ready /
+ *  Building; a selected one is brass-edged. One without a row (UD1: out of earshot) keeps its tile: its kind from the code,
+ *  its health as last seen (`hp`: uid -> hp, kept up to date here), full if never. */
+export function readyCells(fl: readonly (readonly number[])[] | undefined, units: readonly UnitRow[], sel: ReadonlySet<number>, atlas: Atlas | null, hp = new Map<number, number>()): UnitCell[] {
+  if (!fl?.length) { hp.clear(); return []; }
   const at = new Map<number, UnitRow>();
   for (const u of units) at.set(u.uid, u);
-  return fl.map(([id, busy]) => {
+  for (const id of hp.keys()) if (!fl.some((f) => f[0] === id)) hp.delete(id);
+  return fl.map(([id, busy, code]) => {
     const u = at.get(id);
-    const f = portraitFrame(u ?? { uid: id, kind: KIND.villager }, atlas);
+    if (u) hp.set(id, u.hp);
+    const f = portraitFrame(u ?? farUnit(id, code), atlas);
     const c = f && atlas ? spriteCss(atlas, atlas.frames[f], TILE_ICON) : null;
     return {
-      id, icon: f ?? "", hp: u ? Math.max(0, Math.min(1, u.hp / 100)) : 1, gold: sel.has(id),
+      id, icon: f ?? "", hp: Math.max(0, Math.min(1, (hp.get(id) ?? 100) / 100)), gold: sel.has(id),
       label: busy ? "Building" : "Ready",
       ...(c && atlas ? { sprite: { image: atlas.image, size: c.size, pos: c.pos } } : {}),
     };
