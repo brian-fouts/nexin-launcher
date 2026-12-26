@@ -374,7 +374,8 @@ class VampireCore:
         if t == "attack":
             if dragging:
                 self.drop_body(u)  # N16: claws need the hands (X drops first)
-            self.engage(u, msg.get("tg"), msg.get("b"))
+            if not self.engage(u, msg.get("tg"), msg.get("b")) and msg.get("tg") is None and msg.get("b") is None:
+                self.claw_nearest(u)  # X names nothing: people first, then the building it stands at
             return
         if u.kind != self.VAMPIRE:
             return
@@ -457,6 +458,17 @@ class VampireCore:
             u.next_strike = self.t + self.strike_first(u) * f
         u.target, u.act = t.uid, None
         return True
+
+    def claw_nearest(self, u):
+        """A person's vampire pressed X with no foe to strike: it claws the nearest solid building its side knows within
+        reach. A press never breaks off a feed, a ritual or a sabotage for a wall, nor restarts the claws' wind-up."""
+        if u.kind != self.VAMPIRE or u.act is not None:
+            return
+        near = [(self._rect_dist(b, u.x, u.y), b.bid) for b in map(self.buildings.get, self.vknown)
+                if b is not None and b.solid]
+        d, bid = min(near, default=(math.inf, None))
+        if d <= MELEE_R and u.target != ("b", bid):
+            self.engage(u, None, bid)
 
     def _foes(self, u):
         """Living enemies u may strike: ones it sees (humans: by `detects`, so never a concealed vampire), plus herd
@@ -1041,6 +1053,8 @@ class VampireCore:
                 u.target = None
                 return
             if self._rect_dist(b, u.x, u.y) > MELEE_R:
+                if u.kind == self.VAMPIRE and u.pid is not None and u.pid not in self.bots:
+                    u.target = None  # a person walked off: the claws never start again without a new press
                 return
             if self.t >= u.next_strike:
                 if self.aim_stops_blow(u, None):  # VB1 item 1b

@@ -13,7 +13,7 @@ import {
   moveIntent, nvGrade, phaseLine, poolFalloff, poolGround, shadowFrame, snapTexel, unitRows, warmth, yawOf,
   FALLBACK, LOADS, MODELS, ONE_SHOT, SCREEN, SHOOT_CLIP_S, SOLDIER_LOOSE, VAMP_FLOOR, VILLAGER_DYE, clipOrFallback, dyeFor, heightFor, modelName, hideDarken, lightAt, onScreen, vampSeparation,
 } from "./fangLogic";
-import { DAY_4B, KIND as KIND_6, STATE as STATE_6, bearing, burning, vampireTiles } from "./fangLogic";
+import { DAY_4B, KIND as KIND_6, STATE as STATE_6, bearing, burning, canClaw, vampireTiles } from "./fangLogic";
 import { DAY_S, EL_MIN, NIGHT_S, SPEEDS, moonAt, sunAt, sunScene } from "./fangSun";
 
 const m = mapData as any;
@@ -492,6 +492,20 @@ describe("step 6: the vampire core's clips, bodies and tiles", () => {
     expect(vampireTiles(me, [v, { ...body, state: S.drained }], true, [])).toMatchObject({ feed: false, hide: true });
     expect(vampireTiles(me, [v, { ...body, state: 0, hp: 100 }], true, [])).toMatchObject({ strike: true });
     expect(vampireTiles(me, [], true, spots)).toEqual({ strike: false, feed: false, hide: false, nest: false });
+  });
+  it("X lights beside a building this side knows, by the server's reach; a beast's own rules; never during a channel", () => {
+    const v = { uid: 9, kind: KIND_6.vampire, x: 100, y: 100, a: 0, state: 0, hp: 100 };
+    const row = (kind: string, y0: number, more = {}) => ({ bid: 5, kind, x0: 98, x1: 102, y0, y1: y0 + 2, stone: false, stage: 3, hp: 100, solid: true, ...more }) as any;
+    const lit = (rows: any[], me = {}) => vampireTiles({ u: 9, ...me }, [v], true, [], rows).strike;
+    for (const k of ["wall", "gate", "tower", "torch", "brazier", "bell", "storehouse"]) expect(lit([row(k, 102)]), k).toBe(true);
+    expect(lit([row("gate", 102.1)])).toBe(false);
+    expect(lit([row("wall", 101, { solid: false, stage: 0 })])).toBe(false); // a site not begun can't be hit
+    expect(lit([])).toBe(false);
+    for (const act of ["feed", "ritual", "sabotage"]) expect(lit([row("gate", 101)], { act }), act).toBe(false);
+    expect(lit([row("gate", 101)], { act: "drag" })).toBe(true); // X drops the body first
+    const at = (kind: number) => ({ x: 100, y: 100, kind });
+    expect([KIND_6.bear, KIND_6.boar, KIND_6.wolf].map((k) => canClaw([row("wall", 101)], at(k)))).toEqual([true, true, false]);
+    expect(canClaw([row("tower", 101)], at(KIND_6.bear))).toBe(false);
   });
   it("the nest bearing and the burn list", () => {
     expect(bearing(0, 0, 0, 60)).toBe("60 m N");

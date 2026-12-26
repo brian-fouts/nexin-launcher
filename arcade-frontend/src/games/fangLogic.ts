@@ -2,6 +2,7 @@
 // unit rows, the client clock that follows the server (cto N3), the HUD clock text, WASD to a map-north move, the
 // per-side look by phase (owner 2026-12-17: vampires see at night "basically as good as day light", humans need
 // light), and the shadow camera's box around the player.
+import type { BuildingRow } from "./fangVillage";
 import { LIGHT_KEYS, type LightKey } from "../art/fangLogic";
 import { EDGE_S, EL_MIN, T_DETECT, clockAt, factor, moonAt, sunAt, sunScene, type Phase } from "./fangSun";
 
@@ -764,6 +765,17 @@ export function fangViewer(me: { side?: number; u?: number; hidden?: boolean } |
 /** Reaches (N5 melee timing: strike 2 m, feed / hide 2 m; fang_vampire NEST_PICK_R 4). */
 export const REACH = { strike: 2, body: 2, nest: 4 } as const;
 
+/** X with no foe in reach: a building this side knows stands within the claws' reach (fang_vampire.claw_nearest). A
+ *  steered bear or boar batters walls and gates only, a wolf nothing (fang_creatures.batters). */
+export function canClaw(rows: readonly BuildingRow[], by: { x: number; y: number; kind: number }): boolean {
+  if (by.kind === KIND.wolf) return false;
+  const beast = by.kind === KIND.bear || by.kind === KIND.boar;
+  return rows.some((r) => r.solid !== false && r.hp > 0 && (!beast || r.kind === "wall" || r.kind === "gate") &&
+    Math.hypot(Math.max(r.x0 - by.x, 0, by.x - r.x1), Math.max(r.y0 - by.y, 0, by.y - r.y1)) <= REACH.strike);
+}
+/** X as sent: the server picks the nearest foe, else the building. `ctl`: the creature you steer. */
+export const strikeMsg = (ctl: number | null) => (ctl === null ? { t: "attack" } : { t: "attack", u: ctl });
+
 /** Which vampire tiles can act now (art 6.4: a tile with nothing to do dims, never hides). The server decides; this
  *  only dims. `units` are the ones this view holds, `spots` the map's nest spots, `night` from the clock. */
 /** First 10 minutes item 1 (fang_vampire FULL_MARGIN): by day a feed is refused above max blood - this ("Not hungry"). */
@@ -775,15 +787,15 @@ export function dayFeedOk(me: { shade?: boolean | null; light?: number; hp?: num
 export const isAnimal = (kind: number) => kind === KIND.stag || kind === KIND.hind;
 export function vampireTiles(me: { u?: number; act?: string; drag?: [number, number]; shade?: boolean | null; light?: number; hp?: number; max?: number },
   units: readonly UnitRow[], night: boolean,
-  spots: readonly { x: number; y: number }[]): Record<"strike" | "feed" | "hide" | "nest", boolean> {
+  spots: readonly { x: number; y: number }[], rows: readonly BuildingRow[] = []): Record<"strike" | "feed" | "hide" | "nest", boolean> {
   const self = units.find((u) => u.uid === me.u);
   if (!self) return { strike: false, feed: false, hide: false, nest: false };
   if (me.act === "drag" || me.act === "cover") { // N16: H covers from 3 m off the fall spot; N waits for the drop
-    const foe = units.some((u) => u.kind !== KIND.vampire && !isBody(u.state) && Math.hypot(u.x - self.x, u.y - self.y) <= REACH.strike);
+    const foe = units.some((u) => u.kind !== KIND.vampire && !isBody(u.state) && Math.hypot(u.x - self.x, u.y - self.y) <= REACH.strike) || canClaw(rows, self);
     return { strike: foe, feed: false, hide: me.act === "drag" && night && (me.drag?.[1] ?? 0) >= 30, nest: false };
   }
   const d = (u: { x: number; y: number }) => Math.hypot(u.x - self.x, u.y - self.y);
-  const foe = units.some((u) => u.kind !== KIND.vampire && !isBody(u.state) && d(u) <= REACH.strike);
+  const foe = units.some((u) => u.kind !== KIND.vampire && !isBody(u.state) && d(u) <= REACH.strike) || (!me.act && canClaw(rows, self));
   const fresh = units.some((u) => u.state === STATE.dead && d(u) <= REACH.body);
   const body = units.some((u) => (u.state === STATE.dead || u.state === STATE.drained) && d(u) <= REACH.body);
   const dayFeed = !night && dayFeedOk(me) && units.some((u) => u.state === STATE.dead && isAnimal(u.kind) && d(u) <= REACH.body);
