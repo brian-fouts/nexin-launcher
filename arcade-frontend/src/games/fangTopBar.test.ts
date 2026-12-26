@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import { FANG_MAP_HASH, hudClock } from "./fangLogic";
 import { FangHud, narrowStatus } from "./fangHud";
-import { OLD_PAGE_SHORT, PhoneNotes, barForm, shortWarning, upright1k } from "./fangTopBar";
+import { duskLine, torchLine, VampireGoals } from "./fangTeach";
+import { DAY_S } from "./fangSun";
+import { firstHint } from "./fangVillage";
+import { dayTwoHint } from "./fangCreatures";
+import { PLAQUE_MEANING } from "./fangKnow";
+import { OLD_PAGE_SHORT, PhoneNotes, barForm, shortWarning, upright1k, uprightTip } from "./fangTopBar";
 import { FANG_GRID } from "./fangSelect";
 import { GAP, PAD } from "./commandBarLogic";
 import { TOP_H } from "./hud";
@@ -33,8 +38,8 @@ const TEAMS = ["Humans", "Vampires"];
 const line = (tier: HintTier, text = tier as string): SlotLine => ({ tier, text, look: null });
 
 describe("the bar's form and its short values", () => {
-  it("wide from 900 px, sideways from 700, upright below", () => {
-    expect([1280, 900, 899, 844, 700, 699, 390, 360].map(barForm)).toEqual(["wide", "wide", "sideways", "sideways", "sideways", "upright", "upright", "upright"]);
+  it("wide from 1100 px, sideways from 700, upright below", () => {
+    expect([1280, 1100, 1099, 956, 932, 915, 900, 844, 700, 699, 390, 360].map(barForm)).toEqual(["wide", "wide", ...Array(7).fill("sideways"), "upright", "upright", "upright"]);
   });
   it("stock takes at most three figures, then 1k", () => {
     expect([0, 20, 99.6, 999, 1000, 1999, 12500].map(upright1k)).toEqual(["0", "20", "99", "999", "1k", "1k", "12k"]);
@@ -73,6 +78,35 @@ describe("the bar's form and its short values", () => {
   });
 });
 
+describe("the longest tips on a phone held upright", () => {
+  const me = { u: 9, shade: true, hp: 90, max: 105 };
+  const v = { people: 30, stock: { food: 40, water: 60, wood: 0, stone: 0 } } as any;
+  const cases: [string | null, string][] = [
+    [duskLine(DAY_S - 60, "normal", 0, null), "Night in 60 s: workers head for the light at 45 s. Bring your hero in."],
+    [duskLine(DAY_S - 30, "normal", 0, null), "Night in 30 s: workers are heading for the light. Bring your hero in."],
+    [torchLine(2), "Torchlight ahead, 2 towers watch it: archers see you there."],
+    [torchLine(1), "Torchlight ahead, 1 tower watches it: archers see you there."],
+    [firstHint({ day: 1, phase: "day", v, built: {}, litTorches: 0 }), "Day 1: 40/60 food for dawn. Pick berries or hunt deer."],
+    [dayTwoHint("humans", 2, "day", ["west", "north-east"]), "The evidence points north-east: raid the nest by day, in pairs."],
+    [dayTwoHint("humans", 2, "day", []), "Day 2: bodies outside point the way to the vampire's nest."],
+    [dayTwoHint("vampires", 2, "day", []), "Day 2: hide your kills, or the humans find your nest."],
+    [PLAQUE_MEANING, "The iron plaque points to the vampire: filled = seen now, grey = seen last."],
+    [new VampireGoals().update(0, { day: 1, phase: "day", nightIn: 126, me, units: [], towers: [], dens: [], village: { x: 91, y: 72.5 }, litR: 19 } as any), "You are the vampire. Sun burns: stay in the shade. Night in 2:06."],
+  ];
+  it.each(cases)("%s", (long, short) => {
+    expect(uprightTip(long!)).toBe(short);
+    expect(short.length).toBeLessThanOrEqual(90);
+  });
+  it("the page's words: short upright, whole when wider; turned round, the same tip is drawn again without or with its keys", () => {
+    const said: string[] = [], hud = { hint: (t: string) => said.push(t), bar: { narrow: true } };
+    const ui = new FangHud(hud as any), tip = "Day 1: chop wood (G by the trees), then build walls (B)";
+    ui.hint(tip); ui.hint(tip); hud.bar.narrow = false; ui.hint(tip); hud.bar.narrow = true; ui.hint(tip);
+    expect(said).toEqual(["Day 1: chop wood (by the trees), then build walls", tip, "Day 1: chop wood (by the trees), then build walls"]);
+    ui.hint(torchLine(2)); hud.bar.narrow = false; ui.hint(torchLine(2));
+    expect(said.slice(3)).toEqual(["Torchlight ahead, 2 towers watch it: archers see you there.", torchLine(2)]);
+  });
+});
+
 describe("the look is this game's alone", () => {
   const block = css.slice(css.indexOf("/* ---- Of Fire and Fang's top bar on phones"), css.indexOf("/* narrow tiles (phones, no keyboard):"));
   it("every rule is under .fang-hud and a phone form; no other rule names them; the bar's height is untouched", () => {
@@ -93,11 +127,11 @@ describe("the look is this game's alone", () => {
   it("sideways the message column keeps about 100 px at every width from 700 px, whatever the tiles take", () => {
     const [, max, less] = block.match(/fang-sideways \.cmdbar-left \{ width: min\((\d+)px, 100vw - (\d+)px\)/)!.map(Number);
     const tiles = FANG_GRID.cols * FANG_GRID.tile + (FANG_GRID.cols - 1) * GAP;
-    for (const w of [700, 740, 799, 834, 844, 899]) expect(w - 2 * PAD - Math.min(max, w - less) - 2 * PAD - tiles, String(w)).toBeGreaterThanOrEqual(99);
+    for (const w of [700, 740, 799, 834, 844, 899, 932, 1099]) expect(w - 2 * PAD - Math.min(max, w - less) - 2 * PAD - tiles, String(w)).toBeGreaterThanOrEqual(99);
   });
 });
 
-describe("messages below 900 px (PhoneNotes)", () => {
+describe("messages below 1100 px (PhoneNotes)", () => {
   const run = (n: PhoneNotes, from: number, ms: number, l: SlotLine | null = null, voting = false) => { let out: SlotLine | null = null; for (let t = from; t <= from + ms; t += 50) out = n.pick(t, l, voting); return out; };
   it("a warning is a danger line, good news brass, each for its time and once", () => {
     const n = new PhoneNotes();
@@ -111,7 +145,7 @@ describe("messages below 900 px (PhoneNotes)", () => {
     const n = new PhoneNotes();
     n.post("Night: stay in the light", "warn");
     expect(run(n, 0, 9000, line("danger"))).toEqual(line("danger"));
-    expect(n.pick(9100, line("report"), false)?.text).toBe("Night: stay in the light");
+    expect(n.pick(9100, line("news"), false)?.text).toBe("Night: stay in the light");
   });
   it("during a vote warnings show and news waits, and waiting news never holds up a warning", () => {
     const n = new PhoneNotes();
@@ -131,6 +165,23 @@ describe("messages below 900 px (PhoneNotes)", () => {
     n.post("Hello", "normal");
     for (let t = 100; t < 9000; t += 50) n.pick(t, null, false, true);
     expect(n.pick(9000, null, false)?.text).toBe("Hello");
+  });
+  it("a warning never takes a sighting's place: it waits, unaged, then has its whole time", () => {
+    const n = new PhoneNotes(), seen = line("report", "Ada saw the vampire to the north");
+    n.post("Night: stay in the light", "warn", "phase"); n.post("2 lights dark tonight: little wood", "warn", "burn");
+    for (let t = 0; t <= 8000; t += 50) expect(n.pick(t, seen, false)).toEqual(seen);
+    for (const tier of ["command", "answer", "danger"] as const) expect(n.pick(8050, line(tier), false)).toEqual(line(tier));
+    expect(n.pick(8100, line("news"), false)?.text).toBe("Night: stay in the light");
+    expect(n.pick(9900, line("dusk"), false)?.text).toBe("Night: stay in the light");
+  });
+  it("the old page's line covers only tips and learned facts: sightings, news and the dusk warning come before it", () => {
+    const n = new PhoneNotes();
+    n.post("This page is out of date: reload to get the current map", "warn", "map");
+    for (const tier of ["command", "answer", "danger", "report", "news", "dusk"] as const) expect(n.pick(0, line(tier), false)).toEqual(line(tier));
+    for (const tier of ["tip", "knowledge"] as const) expect(n.pick(50, line(tier), false)?.text).toBe(OLD_PAGE_SHORT);
+    n.post("Dawn: all 8 fed", "good", "dawn");
+    expect(n.pick(100, line("tip"), false)?.text).toBe("Dawn: all 8 fed");
+    expect(run(n, 150, 9000, line("tip"))?.text).toBe(OLD_PAGE_SHORT);
   });
   it("the old page's line stays, gives way to what is more urgent and comes back", () => {
     const n = new PhoneNotes();
@@ -166,7 +217,7 @@ describe("the real page", () => {
   afterEach(() => { client?.destroy(); client = undefined; vi.unstubAllGlobals(); vi.resetModules(); });
   const NIGHT = [{ k: "phase", p: "night" }];
 
-  it.each([390, 844])("%i px: a message to the top bar reaches the message column in the bottom panel, never the bar or the view", async (w) => {
+  it.each([390, 844, 932, 1099])("%i px: a message to the top bar reaches the message column in the bottom panel, never the bar or the view", async (w) => {
     await start(w); tick(view(), [], stat()); tick(view(), NIGHT);
     expect(dom.hud.className).toContain(w === 390 ? "fang-upright" : "fang-sideways");
     expect(hint()).toContain("Night: stay in the light");
@@ -180,8 +231,8 @@ describe("the real page", () => {
     client.destroy(); await start(1280); tick(view(), [], stat()); tick(view(), [{ k: "burn", dark: 2 }]);
     expect(top()).toContain("2 lights dark tonight: not enough wood");
   });
-  it("from 900 px up it stays in the bar", async () => {
-    await start(900); tick(view(), [], stat()); tick(view(), NIGHT);
+  it("from 1100 px up it stays in the bar", async () => {
+    await start(1100); tick(view(), [], stat()); tick(view(), NIGHT);
     expect(top()).toContain("Night: stay in the light");
     expect(hint()).not.toContain("Night: stay");
     expect(dom.hud.className).not.toMatch(/sideways|upright/);
@@ -195,11 +246,25 @@ describe("the real page", () => {
     await start(390); tick(view({ map_hash: "other" }), [], stat({ map_hash: undefined })); client.frame(now += 100);
     expect(hint()).toContain("This page is out of date");
   });
+  it("the dark lights' line still waiting at dawn is dropped: the night it speaks of is over", async () => {
+    const dark = [...NIGHT, { k: "burn", dark: 2 }];
+    const said = async (then: any[]) => { // what the column says over the next 20 s
+      await start(390); tick(view(), [], stat()); tick(view(), dark); tick(view(), then);
+      const all = new Set<string>();
+      for (let i = 0; i < 200; i++) { client.frame(now += 100); all.add(hint()); }
+      client.destroy(); client = undefined;
+      return [...all].join("|");
+    };
+    expect(await said([])).toContain("2 lights dark tonight");
+    const dawn = await said([{ k: "phase", p: "dawn" }]);
+    expect(dawn).toContain("Dawn");
+    expect(dawn).not.toContain("lights dark");
+  });
   it("turning the phone loses no message, either way", async () => {
-    await start(1000); tick(view(), [], stat()); tick(view(), NIGHT);
+    await start(1200); tick(view(), [], stat()); tick(view(), NIGHT);
     turn(390);
     expect(hint()).toContain("Night: stay in the light");
-    turn(1000);
+    turn(1200);
     expect(top()).toContain("Night: stay in the light");
     expect(hint()).not.toContain("Night: stay");
   });

@@ -4,7 +4,7 @@
 import type { HintLook, Hud } from "./hud";
 import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
 import { capital } from "./fangRepair";
-import { shortWarning, upright1k } from "./fangTopBar";
+import { shortWarning, upright1k, uprightTip } from "./fangTopBar";
 import { ACT_FRAME, FANG_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
 import { ORDER_ICON } from "./fangIcons";
@@ -184,10 +184,10 @@ export class FangHud {
 
   /** The first-match hints and placement notes: the bottom panel's hint slot (never over the view), on change only. */
   hint(text: string | null, look: HintLook | null = null) {
-    const key = text === null ? null : `${text}|${look?.tone ?? ""}|${look?.svg ? 1 : 0}`;
+    const key = text === null ? null : `${text}|${look?.tone ?? ""}|${look?.svg ? 1 : 0}|${this.narrow ? "narrow" : ""}`; // the layout too: a phone turned round gets its own words
     if (key === this.hintKey) return;
     this.hintKey = key;
-    this.hud.hint(this.narrow ? noKeys(text ?? "") : text ?? "", look);
+    this.hud.hint(this.narrow ? noKeys(uprightTip(text ?? "")) : text ?? "", look);
   }
 
   /** The server's answer to you alone: why an act did nothing (step 7, owner b110cd7a "it cant just be no with no

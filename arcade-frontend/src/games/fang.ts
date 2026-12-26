@@ -67,7 +67,7 @@ export default function fang(c: GameCtx): GameClient {
   if (Array.isArray((window as any).__fangSfx)) sound.log = (window as any).__fangSfx; // the bench's harness log
   const bldAt = (bid: number): [number, number] | null => { const r = rows.find((b) => b.bid === bid); return r ? [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] : null; };
   const inWall = (x: number, y: number) => rows.some((r) => (r.kind === "wall" || r.kind === "gate") && x >= r.x0 - 0.3 && x <= r.x1 + 0.3 && y >= r.y0 - 0.3 && y <= r.y1 + 0.3);
-  let bar: BarForm = "wide"; // the top bar's form at this width; below 900 px its messages go to the message column
+  let bar: BarForm = "wide"; // the top bar's form at this width; below 1100 px its messages go to the message column
   const notes = new PhoneNotes();
   const shell = new Hud(c, { game: "of-fire-and-fang", grid: FANG_GRID, news: true, sink: () => (bar === "wide" ? null : notes) }); // art 2026-12-20: hints in the message column // step 9: a fixed 6 x 2 grid leaves the board room for the Ready tiles
   const ui = new FangHud(shell);
@@ -628,6 +628,7 @@ export default function fang(c: GameCtx): GameClient {
         if (e.k === "taken") { losses.add(e.n, e.at); sayLine(takenLine(e), "danger"); continue; } // audit #1 (to you only)
         if (e.k === "phase") {
           ui.phase(e.p, side);
+          if (e.p === "dawn") notes.clear("burn"); // "2 lights dark tonight" still waiting: the night is over
           if (e.p === "night") losses.clear(); // audit #1: the night's tally starts
           else if (side === HUMANS) { const l = losses.dawnLine(); dawnText = l?.text ?? null; if (l) say(l.text, "danger", l.look, 10000); losses.clear(); }
         }
