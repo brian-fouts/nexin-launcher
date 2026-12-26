@@ -1,6 +1,7 @@
 # Nightly pg_dump of every database (the launcher's nexin and each game's): player feedback is the first player-written data that must
 # survive (docs/tech/player-feedback.md F12). Runs next to Postgres on the control plane and writes to the
-# master's eMMC (/var/backups/nexin-db, the root filesystem on mmcblk0; no SD card in that machine). Keeps 7 dumps of each.
+# master's eMMC (/var/backups/nexin-db, the root filesystem on mmcblk0; no SD card in that machine). Keeps 7 dumps of each,
+# named <database>-<date>-<time>.dump.
 # A dump is checked with pg_restore --list before it replaces anything; older ones are removed only after that.
 # Restore: docs/feedback-workflow.md ("Backups").
 apiVersion: batch/v1

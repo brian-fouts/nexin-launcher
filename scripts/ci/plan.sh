@@ -13,7 +13,7 @@ DEPLOY_CLASS="${DEPLOY_CLASS:-brian-fouts/nexin-deploy}"
 RUNNER_CLASS="${RUNNER_CLASS:-$DEPLOY_CLASS}"
 BUILD_IMAGE="${BUILD_IMAGE:-docker:29.10.2-cli}"
 BUILD_TOOLS="bash git openssh-client python3 aws-cli jq nodejs coreutils findutils grep sed diffutils file perl-utils curl"
-DEPLOY_IMAGE="${DEPLOY_IMAGE:-alpine/k8s:1.31.4}"
+DEPLOY_IMAGE="${DEPLOY_IMAGE:-alpine/k8s:1.37.4}"
 # Two serial groups (one key per workflow; CircleCI skips an older pipeline's waiting job once a newer one joins, so
 # only the newest waiting pipeline builds next, and a pipeline's deploy starts as soon as its build is done)
 BUILD_GROUP="<< pipeline.project.slug >>/build"
@@ -142,14 +142,14 @@ version: 2.1
 jobs:
   noop:
     docker:
-      - image: alpine:3.21
+      - image: alpine:3.25
     resource_class: $RUNNER_CLASS
     steps:
       - run: echo "nothing to deploy in this push"
   builds-done:
     # the build group's last job: runs when every service build passed or failed, so the deploy ships what built
     docker:
-      - image: alpine:3.21
+      - image: alpine:3.25
     resource_class: $RUNNER_CLASS
     steps:
       - run: echo "service builds finished"
