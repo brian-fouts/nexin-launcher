@@ -7665,7 +7665,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
 30. **ST1 brief** - *done 2026-12-26: "Numbers (ST)"* - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
     Soldier targets leave enough gatherers for the next upkeep; all-bot village-size targets keep the SD1 limit.
 31. **ST2 requirements** - *done 2026-12-26: ST-R1 to R16 in the tech doc* - cto; no deploy. Do ST2.
-32. **ST3 server** - game-dev; arcade-backend; no deploy. Read "Numbers (ST)" and ST-R1 to R16 (tech doc); where they
+32. **ST3 server** - *built 2026-12-26 on work/fang-st32* - game-dev; arcade-backend; no deploy. Read "Numbers (ST)" and ST-R1 to R16 (tech doc); where they
     differ, ST-R wins. **After UD1 has shipped:** it uses UD1's roster for everyone it counts (ST-R9) and builds none of its
     own. In this order:
     - **32a partial static:** the server half of N1d. A static leaves out fixed data and `plan`, `offer`, `ring_n` when that
@@ -7692,6 +7692,17 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - [ ] A loss nobody saw changes no `tg`, `vc`, line, stock or order (`assert_human_blind`, UD-R7's harness and spots);
           vampires and watchers get nothing (`assert_vampire_blind`).
     - [ ] The 44 bot matches give the same rows before and after (`diff` empty).
+    **As built** (`fang_targets.py`; numbers in `test_fang_targets.py`):
+    - `Unit.aim` is what holds a villager (0-8, the act's `k`); `bot_may` = `may_aim` and no aim. `vc`'s free workers count
+      `may_aim`, so one a target holds is still "free"; its lights by day are those over 90% HP (off the repair list).
+    - The lights target's own villagers (two at most) are no repairers: not in `mend`, but their buildings count as taken.
+      Places of fallen lights are kept from the start of the match, so a target set later builds those too.
+    - One with a load, or placed in the last 30 s, makes the reason "on it", not "no free villager": it is free in a moment.
+    - Edit line: fx `tgset {n: name, i: kind, a: before, b: now}` (0 = off). Reason: fx `tgwait {i, a: there are, b: wanted, c: code}`
+      to the setter. The kind is `i` because `k` is the event's own name.
+    - One player's waiting line moves behind a teammate's later one for the same target, so the last line is the number that stands.
+    - **For the game-designer:** U looks at tonight only. With water in stock for one dawn the last water carrier may take up
+      arms, and nobody goes back to the river by itself: only a water target, a settler or a person sends one.
 33. **ST4 frontend** - game-dev; arcade-frontend; no deploy. Needs what step 28 and UD1 brought (merged statics, popover host,
     message column, `vc`, `fl`; ST-R16) and the `ord-village` tile from origin/main.
     - **Look:** follow the art brief `docs/art/of-fire-and-fang-village.md` (done 2026-12-26): button at the bottom of the
