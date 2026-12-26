@@ -151,8 +151,8 @@ export const UPDATES: Record<string, Updates> = {
       'Bots dodge, better at higher difficulty',
       'Bot weapon habits scale with difficulty',
       'Allied ships block allied shots',
-      'Leave the pen when you move',
-      'Fire your laser in the pen',
+      'Pen: move to leave, laser works inside',
+      'Bots switch jobs as the match changes',
     ],
     new: [
       { date: '2026-12-25', items: ['E also fires your special', 'Sounds for weapon picks', 'Armor critical warning below 25% hull', 'Bots never play for you'] },
