@@ -1,0 +1,1481 @@
+"""Of Fire and Fang step 32: standing targets (docs/arcade/of-fire-and-fang.md "Numbers (ST)", docs/tech ST-R1 to R16)."""
+import json
+import math
+import statistics
+import time
+
+import pytest
+
+from arcade.games import fang
+from arcade.games import fang_targets as ft
+from arcade.games import fang_village as fv
+from arcade.tests.fang_leaks import WATCHER, assert_vampire_blind
+from arcade.tests.test_fang_village import game, unit
+from arcade.tests.timing import perf_scale, tickwise_min
+
+H, V = fang.HUMANS, fang.VAMPIRES
+DT = 0.05
+
+
+def want(g, k, n, pid="h0"):
+    """The act, on a tick of its own second (the orders' limiter)."""
+    g._follow_t.pop(pid, None)
+    g.command(pid, {"t": "target", "k": k, "n": n})
+
+
+def fall(g, pid):
+    u = unit(g, pid)
+    g.kill(u.uid)
+    assert not u.alive
+    return u
+
+
+# ------------------------------------------------------------------------------------------- the act (ST-R1, R13)
+@pytest.mark.parametrize("humans,cap", [(1, 20), (3, 36), (6, 60)])
+def test_the_most_and_the_steps(humans, cap):
+    """Done means 1: clamped to the most, a number between two steps goes down, 0 and less is off."""
+    g = game(humans=humans, vampires=humans)
+    assert g.vcap == cap and g.targets == {} == g.target_by
+    most = {ft.LIGHTS: 1, **dict.fromkeys((ft.BOW, ft.SWORD, ft.AXE, ft.PIKE, ft.SIZE), cap),
+            **dict.fromkeys((ft.FOOD, ft.WATER, ft.WOOD), 400), ft.STONE: 200}
+    for k, n in most.items():
+        for ask, got in ((10 ** 9, n), (n + 1, n), (n, n), (-3, None), (1, 1 if ft.STEP[k] == 1 else None)):
+            want(g, k, ask)
+            assert g.targets.get(k) == got, (k, ask)
+    for ask, got in ((59, 40), (60, 60), (19, None)):
+        want(g, ft.WOOD, ask)
+        assert g.targets.get(ft.WOOD) == got
+    want(g, ft.STONE, 25)
+    assert g.targets[ft.STONE] == 20
+
+
+@pytest.mark.parametrize("k,n", [(True, 4), (1, True), (1, 4.0), ("1", 4), (1, "4"), (None, 4), (1, None), (10, 4), (-1, 4), ([1], 4)])
+def test_a_malformed_act_changes_nothing(k, n):
+    g = game()
+    g.fx = []
+    want(g, k, n)
+    assert g.targets == {} == g.target_by and g.fx == []
+
+
+def test_only_a_person_of_the_village_sets_one():
+    g = game(humans=1)
+    want(g, ft.WOOD, 100, "v0")
+    want(g, ft.WOOD, 100, WATCHER)
+    g.bots.add("h0")
+    want(g, ft.WOOD, 100)
+    assert g.targets == {}
+    g.bots.discard("h0")
+    want(g, ft.WOOD, 100)
+    assert g.targets == {ft.WOOD: 100} and g.target_by == {ft.WOOD: "h0"}
+
+
+def test_it_shares_the_limit_of_4_orders_a_second():
+    g = game()
+    for i in range(6):
+        g.command("h0", {"t": "target", "k": ft.WOOD, "n": 20 * (i + 1)})
+    assert g.targets == {ft.WOOD: 80}
+    g.t += 1.01
+    g.command("h0", {"t": "target", "k": ft.WOOD, "n": 200})
+    assert g.targets == {ft.WOOD: 200}
+
+
+def test_a_fallen_player_may_set_one_and_do_nothing_else():
+    g = game(humans=2)
+    fall(g, "h0")
+    want(g, ft.BOW, 5)
+    assert g.targets == {ft.BOW: 5}
+    was = (dict(g.res), set(g.buildings), {u.uid: (u.job, u.leader, u.by_hand) for u in g.units.values()})
+    me, w = unit(g, "h0"), next(u for u in g.units.values() if u.kind == fang.VILLAGER)
+    w.x, w.y = me.x + 2, me.y
+    for m in ({"t": "move", "dx": 1, "dy": 0}, {"t": "place", "k": "wall", "x": me.x + 6, "y": me.y, "f": 0}, {"t": "settler"},
+              {"t": "order", "o": "follow"}, {"t": "cmd", "v": [w.uid], "c": "plan"}, {"t": "follow", "v": [w.uid]}):
+        g._follow_t.clear()
+        g.command("h0", m)
+    assert was == (dict(g.res), set(g.buildings), {u.uid: (u.job, u.leader, u.by_hand) for u in g.units.values()})
+    assert (me.mx, me.my) == (0, 0)
+
+
+def test_the_last_number_the_server_gets_stands():
+    g = game(humans=2)
+    want(g, ft.SWORD, 9, "h0")
+    want(g, ft.SWORD, 7, "h1")
+    assert g.targets == {ft.SWORD: 7} and g.target_by == {ft.SWORD: "h1"}
+    want(g, ft.SWORD, 7, "h0")  # the same number again: not theirs now
+    assert g.target_by == {ft.SWORD: "h1"}
+    g.set_connected("h1", False)
+    g.step(DT)
+    assert g.targets == {ft.SWORD: 7}
+
+
+# ------------------------------------------------------------------------------------------- `tg` (ST-R11)
+def views(g, pid, ticks):
+    out = []
+    for _ in range(ticks):
+        g.step(DT)
+        if g.tick_no % g.SEND_EVERY == 0:
+            out.append((g.tick_no, g.view(pid)))
+    return out
+
+
+def test_the_first_view_of_every_connection_has_it_also_when_no_target_is_on():
+    g = game(humans=2)
+    assert g.view("h0")["tg"] == [] == g.view("h1")["tg"]
+    g.tick_no = 30
+    assert "tg" not in g.view("h0")
+    g.set_connected("h0", True)  # a rejoin, or a second tab
+    assert g.view("h0")["tg"] == [] and "tg" not in g.view("h0") and "tg" not in g.view("h1")
+
+
+def test_it_comes_every_4_seconds():
+    g = game(humans=1)
+    views(g, "h0", 4)
+    at = [t for t, v in views(g, "h0", 320) if "tg" in v]
+    assert len(at) == 4 and {b - a for a, b in zip(at, at[1:])} == {80}
+
+
+def test_a_change_is_in_the_next_view_and_at_most_once_a_second():
+    g = game(humans=1)
+    views(g, "h0", 90)
+    want(g, ft.WOOD, 200)
+    ((_, v),) = views(g, "h0", 2)
+    assert v["tg"][:2] == [ft.WOOD, 200]
+    seen = []
+    for i in range(40):  # a new number ten times a second for 2 s
+        want(g, ft.WOOD, 220 + 20 * (i % 3))
+        seen += [v["tg"] for _, v in views(g, "h0", 1) if "tg" in v]
+    assert len(seen) <= 4
+    want(g, ft.WOOD, 0)
+    assert [v["tg"] for _, v in views(g, "h0", 22) if "tg" in v][-1] == []
+
+
+def test_flat_and_in_the_order_of_the_kinds():
+    g = game()
+    for k, n in ((ft.SIZE, 12), (ft.LIGHTS, 1), (ft.STONE, 30)):
+        want(g, k, n)
+    g._tg_first.add("h0")
+    tg = g.view("h0")["tg"]
+    assert tg[0::3] == [ft.LIGHTS, ft.STONE, ft.SIZE] and tg[1::3] == [1, 30, 12] and all(type(c) is int for c in tg)
+
+
+# ------------------------------------------------------------------------------------------- nobody else's (ST-R10)
+def setting(*acts):
+    def go(g):
+        for k, n in acts:
+            want(g, k, n)
+    return go
+
+
+@pytest.mark.parametrize("a,b", [((), ((ft.WOOD, 100),)), (((ft.WOOD, 100),), ((ft.WOOD, 40),)),
+                                 (((ft.LIGHTS, 1),), ())], ids=["none", "another", "lights"])
+def test_no_vampire_or_watcher_gets_any_of_it(a, b):
+    def quiet(g, acts):  # what the village does for a target is on the map for whoever sees it: here it does nothing
+        g._targets_tick = lambda: None
+        setting(*acts)(g)
+    x, y = assert_vampire_blind(lambda g: quiet(g, a), lambda g: quiet(g, b), humans=2, ticks=100)
+    assert x.targets != y.targets
+
+
+def test_not_even_after_the_end_or_in_a_village_of_bots():
+    g = game(humans=1)
+    want(g, ft.WOOD, 100)
+    for end in (None, {"side": H}):
+        g.result = end
+        for pid in ("v0", WATCHER):
+            g._tg_first.add(pid)
+            for g.tick_no in range(80):
+                assert "tg" not in g.view(pid)
+            assert "tg" not in json.dumps(sorted(g.static(pid)))
+
+
+def test_the_vampires_side_reads_nothing_of_it():
+    import inspect
+    import re
+
+    from arcade.games import fang_botnight, fang_creatures, fang_maps, fang_night, fang_sabotage, fang_sunrules, fang_vampire, fang_visit
+    for m in (fang_vampire, fang_night, fang_visit, fang_sabotage, fang_sunrules, fang_creatures, fang_botnight, fang_maps):
+        assert not re.search(r"fang_targets|target_(act|by|code|view)|\.targets\b|\btg(set|wait)\b|\.aim\b", inspect.getsource(m)), m.__name__
+
+
+# ------------------------------------------------------------------------------------------- the pass (ST-R4 to R9)
+def folk(g, kind=None):
+    return [v for v in g._townspeople() if kind is None or v.kind == kind]
+
+
+def village(humans=1, **res):
+    """A quiet morning: a person's village, everybody at the starting work, `res` in stock (else plenty)."""
+    g = game(humans=humans, vampires=humans)
+    for c in [u for u in g.units.values() if u.side == fang.WILD and u.kind == fang.CREATURE]:
+        g.units.pop(c.uid)
+    g.t = 20.0
+    g.step(DT)
+    g.res.update({**dict(food=900, water=900, wood=900, stone=900), **res})
+    g.town_round = None
+    return g
+
+
+def one_pass(g, n=1):
+    """n passes a second apart, and nothing else of the village moves."""
+    for _ in range(n):
+        g.t += 1.0
+        g._targets_pass()
+
+
+def later(g, s):
+    g.t += s
+    return g
+
+
+def jobs(g):
+    return {v.uid: (v.job, v.kind, v.w, v.aim, v.by_hand) for v in folk(g)}
+
+
+def by_hand(g, *but):
+    for v in folk(g, fang.VILLAGER):
+        if v not in but:
+            g.give_by_hand("h0", v)
+
+
+def idle(g, n=1):
+    """n workers with nothing to do by the storehouse."""
+    out = folk(g, fang.VILLAGER)[:n]
+    for v in out:
+        v.job = g._by_storehouse(v)
+    return out
+
+
+def night(g, wall=False):
+    g.t = g.static()["day_s"] + 20.0
+    g.step(DT)
+    assert g.phase == "night" and g._dusk is not None
+
+
+def torch(g):
+    return next(b for b in g.buildings.values() if b.kind == "torch")
+
+
+def lose(g, b):
+    """Building b falls and the village sees the gap."""
+    g.destroy_building(b.bid)
+    del_row(g, b.bid)
+
+
+def del_row(g, bid):
+    row = g.hrows[bid][0]
+    g.light_gone(bid, row)
+    del g.hrows[bid]
+    g.lost_builds.pop(bid, None)
+    g.hknown_ver += 1
+    g.mend_rebuild()
+
+
+def test_with_no_target_nobody_moves_and_no_pass_runs():
+    g = village()
+    for _ in range(100):
+        g.step(DT)
+    assert g.tg_passes == 0 and not g._tg_on and all(v.aim is None for v in folk(g))
+
+
+def test_one_pass_a_second_at_its_own_tick_and_after_the_others():
+    g = village()
+    want(g, ft.WOOD, 100)
+    at = []
+    for _ in range(200):
+        n = g.tg_passes
+        g.step(DT)
+        if g.tg_passes > n:
+            at.append(g.tick_no)
+    assert len(at) == 10 and all(t % 20 == ft.PASS_AT for t in at)
+    for late, n in ((1, 1), (3, 3), (9, 3)):  # the repairs or the plan did theirs: later, three ticks at most
+        g.tick_no, was = 20 * 50 + ft.PASS_AT, g.tg_passes
+        for i in range(late + 1):
+            g.t += DT
+            if i < late:
+                g._mend_last = g.t
+            g._targets_tick()
+            assert g.tg_passes - was == (i >= n), (late, i)
+            g.tick_no += 1
+
+
+@pytest.mark.parametrize("humans,most", [(1, 3), (3, 14), (6, 30)])
+def test_soldiers_leave_the_gatherers(humans, most):
+    """Done means 6: K at S0 8 / 24 / 48."""
+    g = village(humans)
+    keep = 2 + math.ceil(g.s0 / 12)
+    assert (g.s0, keep) == ({1: 8, 3: 24, 6: 48}[humans], {1: 3, 3: 4, 6: 6}[humans])
+    n = len(folk(g, fang.VILLAGER))
+    assert n - keep == most
+    want(g, ft.PIKE, 60)
+    for _ in range(40):
+        one_pass(g)
+        for uid in list(g._arming):
+            v = g.units[uid]
+            g._arming.pop(uid)
+            v.kind, v.w, v.aim, v.errand, v.job = fang.SOLDIER, "pike", None, False, ("hold", v.x, v.y)
+    left = folk(g, fang.VILLAGER)
+    assert len(left) == keep and g.target_code[ft.PIKE] == ft.FEW_GATHER
+    g.give_by_hand("h0", left[0])  # one given by hand counts among them all the same
+    one_pass(g, 3)
+    assert len(folk(g, fang.VILLAGER)) == keep
+
+
+def test_at_most_four_go_in_a_pass_and_four_arm_at_once():
+    g = village(3)
+    want(g, ft.BOW, 30)
+    one_pass(g)
+    assert len(g._arming) == 4
+    one_pass(g, 3)
+    assert len(g._arming) == 4 and g.target_code[ft.BOW] == ft.ON_IT
+
+
+def test_the_armed_one_stands_by_the_storehouse_and_is_nobodys():
+    g = village()
+    want(g, ft.SWORD, 1)
+    was = dict(g.res)
+    one_pass(g)
+    (uid,) = g._arming
+    v = g.units[uid]
+    assert v.aim == ft.SWORD and v.job[0] == "arm" and not v.by_hand and g.res == {**was, "wood": 890, "stone": 895}
+    for _ in range(1200):
+        g.step(DT)
+        if v.kind == fang.SOLDIER:
+            break
+    assert v.w == "sword" and v.aim is None and not v.by_hand and g.bot_may(v) and v.job[0] == "hold"
+    assert g.target_code[ft.SWORD] == ft.MET and not [e for e in g.fx if e["k"] == "arm"]
+
+
+def work(g, v, k):
+    """v gathers k (or hunts), nobody's order."""
+    v.job = ("hunt", None, True) if k == "hunt" else ("gather", g._nearest_node(k, v.x, v.y)["i"])
+    v.by_hand, v.aim, v.aim_t = 0, None, -1e9
+
+
+def only(g, *kinds, rest="stone"):
+    """The first villagers free at these works, all others told to gather `rest`; the free ones."""
+    all_ = folk(g, fang.VILLAGER)
+    for v in all_[len(kinds):]:
+        work(g, v, rest)
+        g.give_by_hand("h0", v)
+    for v, k in zip(all_, kinds):
+        work(g, v, k)
+    return all_[:len(kinds)]
+
+
+@pytest.mark.parametrize("good,kinds", [("water", ("water", "water")), ("food", ("berries", "hunt"))])
+def test_nobody_leaves_tonights_food_and_water(good, kinds):
+    """Done means 6: U. By dusk nothing more comes in: a worker the day after can spare stays while the stock doesn't cover
+    the next upkeep, and may go when it does."""
+    g = village()
+    first, other = only(g, *kinds)
+    g.give_by_hand("h0", other)
+    g.t = g._night_times()[1] - 30.0
+    need = fv.upkeep_need(len(folk(g)) + 1)[good]
+    want(g, ft.PIKE, 3)
+    g.res[good] = need - 15
+    one_pass(g, 4)
+    assert not g._arming and g.target_code[ft.PIKE] == ft.FEED_FIRST
+    g.res[good] = need
+    one_pass(g)
+    assert list(g._arming) == [first.uid]
+
+
+# D, every day after: Numbers 3, Done means 15 to 19
+def brings(g):
+    """What those not armed, building or at a forge bring in a day: (water, food, wood)."""
+    n = {}
+    for v in folk(g, fang.VILLAGER):
+        if v.uid not in g._arming and not v.plan and v.forge is None:
+            n[g._work_of(v)] = n.get(g._work_of(v), 0) + 1
+    grown = 5 * math.ceil(1.5 * g.s0 / 5)
+    return 60 * n.get("water", 0), min(60 * n.get("berries", 0), grown) + min(36 * n.get("hunt", 0), 36 * max(1, g.s0 // 24)), 60 * n.get("wood", 0)
+
+
+def everybody(g):
+    return len(folk(g)) + sum(u.alive for u in g.units.values() if u.side == H and u.pid is not None)
+
+
+@pytest.mark.parametrize("dark", [False, True], ids=["day", "night"])
+@pytest.mark.parametrize("humans,most", [(1, 3), (3, 14), (6, 30)])
+def test_soldier_targets_leave_what_a_day_needs(humans, most, dark):
+    """Done means 15."""
+    g = village(humans, food=400, water=400, wood=400, stone=400)
+    n, need, burn = len(folk(g, fang.VILLAGER)), 2 * everybody(g), g.lights_burn()
+    assert need == {1: 18, 3: 54, 6: 108}[humans]
+    if dark:
+        night(g)
+        g._in_for_night = lambda p, v: True  # (who is safe there is another test's)
+    for k in ft.ARMS:
+        want(g, k, 60)
+    for _ in range(60):
+        g.res.update(food=400, water=400, wood=400, stone=400)
+        one_pass(g)
+        for uid in list(g._arming):
+            v = g.units[uid]
+            w = g._arming.pop(uid)[0]
+            v.kind, v.w, v.aim, v.errand, v.job = fang.SOLDIER, w, None, False, ("hold", v.x, v.y)
+            g.dusk_jobs.pop(uid, None)
+        water, food, wood = brings(g)
+        assert water >= need and food >= need and wood >= max(60, burn)
+    assert n - len(folk(g, fang.VILLAGER)) == most
+
+
+@pytest.mark.parametrize("stock", [18, 400], ids=["one dawn", "plenty"])
+@pytest.mark.parametrize("when", ["day", "recall", "night"])
+@pytest.mark.parametrize("last,code", [("water", ft.FEED_FIRST), ("wood", ft.FEW_GATHER)])
+def test_no_target_takes_the_last_one_at_the_water_or_the_wood(last, code, when, stock):
+    """Done means 16. A person's order does, at once."""
+    g = village(food=stock, water=stock)
+    (v,) = only(g, last)
+    if when == "recall":
+        g.t = g._night_times()[1] - 1.0
+        for _ in range(80):
+            g.step(DT)
+            if g._dusk is not None:
+                break
+    elif when == "night":
+        night(g)
+    assert (g._dusk is not None) == (when != "day")
+    g._in_for_night = lambda p, v: True
+    g.res.update(food=stock, water=stock, wood=900, stone=0)
+    want(g, ft.PIKE, 9)
+    want(g, ft.STONE, 100)
+    if last != "wood":
+        g.res["wood"] = 400
+        want(g, ft.WOOD, 400)
+    one_pass(g, 6)
+    assert v.aim is None and not g._arming and g._work_of(v) == last and g.target_code[ft.PIKE] == code
+    if when == "day":
+        assert g.target_code[ft.STONE] in (ft.ON_IT, ft.MET, code)
+    h = unit(g, "h0")
+    v.x, v.y = h.x + 1, h.y
+    g._follow_t.clear()
+    g.command("h0", {"t": "follow", "v": [v.uid]})
+    assert v.leader == h.uid
+
+
+@pytest.mark.parametrize("order", ["plan", "forge"])
+def test_who_builds_the_plan_or_works_a_forge_carries_no_water(order):
+    """Done means 17: the other one counts as the last."""
+    g = village()
+    a, b = only(g, "water", "water")
+    p = g._town_count()
+    assert g._keeps(p, a, True) is None
+    if order == "plan":
+        g.switch_plan(1)
+        g.order_plan("h0", [b])
+        assert b.plan
+    else:
+        b.forge, b.mend_base, b.job = 99, b.job, ("forge", 99)
+    assert g._work_of(b) == "water"
+    p = g._town_count()
+    assert g._keeps(p, a, True) == ft.FEED_FIRST and g._keeps(p, a, False) == ft.FEED_FIRST
+    want(g, ft.PIKE, 9)
+    one_pass(g, 4)
+    assert a.aim is None and not g._arming
+
+
+def test_a_full_stock_keeps_the_carriers_a_day_needs():
+    """Done means 18: they stay at the water, held by nobody."""
+    g = village(6)
+    only(g, *["stone"] * 4)
+    g.res["water"] = 300
+    want(g, ft.WATER, 360)
+    one_pass(g)
+    a, b = [v for v in folk(g) if v.aim == ft.WATER]
+    g.res["water"] = 384
+    one_pass(g)
+    assert a.aim is None and b.aim is None and g._work_of(a) == g._work_of(b) == "water" and not a.by_hand and not g._tg_fill
+    work(g, folk(g, fang.VILLAGER)[9], "water")  # a third one there: now the first is let go as before
+    a.aim, a.aim_t = ft.WATER, -1e9
+    one_pass(g)
+    assert a.aim is None and g._work_of(a) != "water" and g._work_of(b) == "water"
+
+
+def test_a_lights_target_may_take_the_last_carrier():
+    g = village()
+    (v,) = only(g, "water")
+    lose(g, torch(g))
+    want(g, ft.LIGHTS, 1)
+    one_pass(g)
+    assert v.aim == ft.LIGHTS
+
+
+def grow(g):
+    """A village that wants the most people, with 400 food and water every second."""
+    want(g, ft.SIZE, g.vcap)
+    for _ in range(60):
+        g.res.update(food=400, water=400)
+        one_pass(g)
+    return g.townsfolk() + g.settlers
+
+
+def test_an_animal_dead_unseen_changes_no_target_until_a_hunter_looks():
+    """cto on rule D: what the targets do and say must not tell of an animal nobody saw die."""
+    def world(killed):
+        g = village(3)
+        for v, k in zip(folk(g, fang.VILLAGER), ["water"] * 3 + ["berries"] * 2 + ["hunt"] * 2 + ["wood"] * 11):
+            work(g, v, k)
+        for i, floor in enumerate(g.herd_floor):  # one spare animal in all
+            for a in g.herds()[i][floor + (i == 0):]:
+                g.units.pop(a.uid)
+        g._herds = None
+        if killed:
+            g.units.pop(g.herds()[0][0].uid)
+            g._herds = None
+        assert g._spare_game() is not killed
+        g.res.update(food=400, water=400)
+        want(g, ft.SIZE, g.vcap)
+        return g
+
+    def told(g):
+        return g.targets, g.target_code, g.settlers, g.res, g._herds_left()
+    a, b = world(False), world(True)
+    for _ in range(12):
+        one_pass(a)
+        one_pass(b)
+        assert told(a) == told(b)
+    assert a.settlers and a._herds_left()
+    for g in (a, b):
+        hunter = next(v for v in folk(g, fang.VILLAGER) if g._work_of(v) == "hunt")
+        g._hunt(hunter, DT, 1.0, True)
+    assert a._herds_left() and not b._herds_left()
+    b.res.update(food=400, water=400)
+    n = b.settlers
+    one_pass(b, 6)
+    assert b.settlers == n and b.target_code[ft.SIZE] == ft.FEED_FIRST
+    b._dawn()
+    assert b._herds_left()
+
+
+def test_game_that_is_taken_or_by_a_nest_is_still_game():
+    g = village(3)
+    hunter = next(v for v in folk(g, fang.VILLAGER))
+    work(g, hunter, "hunt")
+    g._near_nest = lambda x, y: True
+    g._hunt(hunter, DT, 1.0, True)
+    assert len(hunter.job) == 3 and g._herds_left()
+
+
+def test_a_village_buys_only_whom_a_day_feeds():
+    """Done means 19."""
+    g = village(3)
+    for v, k in zip(folk(g, fang.VILLAGER), ["water"] * 3 + ["berries"] * 2 + ["hunt"] * 2 + ["wood"] * 11):
+        work(g, v, k)
+    assert g.vcap == 36 and grow(g) == 35 and g.target_code[ft.SIZE] == ft.FEED_FIRST
+    g = village(3)
+    for v, k in zip(folk(g, fang.VILLAGER), ["water"] * 3 + ["berries"] * 2 + ["hunt"] * 2 + ["wood"] * 11):
+        work(g, v, k)
+    g._no_game = True
+    assert everybody(g) == 27 and grow(g) == 24 and g.target_code[ft.SIZE] == ft.FEED_FIRST
+    for v in [v for v in folk(g) if g._work_of(v) not in ("water", "berries")][:12]:
+        g.units.pop(v.uid)
+    assert everybody(g) == 15 and grow(g) == 17  # 20 people: the bushes' 40
+
+
+def test_a_weapon_keeps_the_reserve_and_the_rack_goes_first():
+    """Done means 7."""
+    g = village()
+    wood, stone = g.plan_reserve()
+    want(g, ft.BOW, 3)
+    g.res["wood"] = wood + 19
+    one_pass(g, 4)
+    assert not g._arming and g.target_code[ft.BOW] == ft.NO_WOOD
+    g.res["wood"] = wood + 20
+    one_pass(g)
+    assert len(g._arming) == 1 and g.res["wood"] == wood
+    want(g, ft.SWORD, 1)
+    g.res["wood"], g.res["stone"] = 900, stone + 4
+    one_pass(g, 4)
+    assert g.target_code[ft.SWORD] == ft.NO_STONE and all(o[0] == "bow" for o in g._arming.values())
+    g.rack["sword"] = 1
+    was = dict(g.res)
+    one_pass(g)
+    assert g.rack["sword"] == 0 and g.res == was and [o[0] for o in g._arming.values()].count("sword") == 1
+
+
+def smithy(g, make="bow"):
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    b = next(b for r in range(8, 40, 2) for dx, dy in ((r, 0), (-r, 0), (0, r), (0, -r))
+             if (b := g.place_building("forge", vx + dx, vy + dy, done=True)) is not None)
+    g._side_sees_buildings(H, only=[b], force=True)
+    v = folk(g, fang.VILLAGER)[0]
+    g.order_forge("h0", [v], b.bid)
+    g._choose(make)
+    return v, g.smithies[b.bid]
+
+
+def test_a_working_forge_of_that_kind_is_waited_for():
+    """Done means 7, and the owner's rule: with nobody at the forge it pays the full price."""
+    g = village()
+    v, s = smithy(g, "bow")
+    want(g, ft.BOW, 3)
+    want(g, ft.PIKE, 1)
+    was = dict(g.res)
+    one_pass(g, 4)
+    assert g.target_code[ft.BOW] == ft.FORGING and [o[0] for o in g._arming.values()] == ["pike"]  # it makes no pikes
+    assert g.forge_make == "bow" and g.res["wood"] == was["wood"] - 20
+    g._mend_off(v)  # nobody works it now
+    one_pass(g)
+    assert sorted(o[0] for o in g._arming.values()) == ["bow", "pike"] and not v.aim
+
+
+@pytest.mark.parametrize("short,crew", [(20, 1), (60, 2), (100, 3)])
+def test_a_stock_gets_one_villager_for_36_and_fills_two_loads_over(short, crew):
+    """Done means 2: 100 wood short takes 3 and stops at 124, or up to one load a villager over."""
+    g = village()
+    for v in idle(g, 6):
+        v.x, v.y = g.storehouses()[0].door
+    g.res["wood"] = 0
+    want(g, ft.WOOD, short)
+    one_pass(g)
+    mine = [v for v in folk(g) if v.aim == ft.WOOD]
+    assert len(mine) == min(crew, 3) and all(g._work_of(v) == "wood" for v in mine)
+    top = 0
+    for _ in range(20 * 200):
+        g.step(DT)
+        top = max(top, g.res["wood"])
+        if not [v for v in folk(g) if v.aim == ft.WOOD]:
+            break
+    assert short + 24 <= g.res["wood"] <= short + 24 + 12 * crew and g.target_code[ft.WOOD] == ft.MET
+    assert all(v.job and v.job[0] in ("gather", "hunt") for v in mine)  # the village's default work
+
+
+def test_those_on_that_good_already_count():
+    g = village(wood=0)
+    on = [v for v in folk(g) if g._work_of(v) == "wood"]
+    want(g, ft.WOOD, 40)
+    assert len(on) == 2
+    one_pass(g)
+    assert all(v.aim is None for v in folk(g))
+
+
+def test_all_stocks_together_take_half_the_free_ones():
+    g = village(3)
+    free = idle(g, 7)
+    by_hand(g, *free)
+    g.res.update(wood=0, stone=0, food=0, water=0)
+    for k in (ft.FOOD, ft.WATER, ft.WOOD, ft.STONE):
+        want(g, k, 200)
+    for v in folk(g, fang.VILLAGER):
+        if v.by_hand:
+            v.job = ("hold", v.x, v.y)
+    one_pass(g, 5)
+    assert sum(v.aim in ft.STOCKS for v in free) == 4
+
+
+def test_food_is_berries_while_any_hang_then_the_hunt():
+    g = village(food=0)
+    (v,) = idle(g)
+    by_hand(g, v)
+    for o in folk(g, fang.VILLAGER):
+        if o is not v:
+            o.job = ("hold", o.x, o.y)
+    want(g, ft.FOOD, 60)
+    one_pass(g)
+    assert g._work_of(v) == "berries"
+    for n in g.nodes:
+        if n["kind"] == "berries":
+            n["amt"] = 0
+    one_pass(g)
+    assert v.job == ("hunt", None, True) and v.aim == ft.FOOD
+    g._no_game = True
+    g._stocks_free(g._town_count())
+    want(g, ft.FOOD, 0)
+    want(g, ft.FOOD, 60)
+    one_pass(g)
+    v.job = ("hold", v.x, v.y)
+    v.aim, v.aim_t = None, -1e9
+    one_pass(g, 4)
+    assert g.target_code[ft.FOOD] == ft.NOTHING
+
+
+def test_a_settler_a_second_while_the_next_dawn_is_covered():
+    """Done means 8."""
+    g = village()
+    want(g, ft.SIZE, 11)
+    need = fv.upkeep_need(len(folk(g)) + 1)
+    for k in ("food", "water"):
+        price = fv.settler_price(g.townsfolk() + g.settlers, g.s0)
+        g.res.update({x: need[x] + price[x] for x in need})
+        g.res[k] -= 1
+        was = g.settlers
+        one_pass(g, 4)
+        assert g.settlers == was and g.target_code[ft.SIZE] == ft.FEED_FIRST
+        g.res[k] += 1
+        one_pass(g)
+        assert g.settlers == was + 1 and {x: g.res[x] for x in need} == need
+    want(g, ft.FOOD, 60)
+    g.res.update(food=60 + fv.SETTLER["food"] - 1, water=900)
+    one_pass(g, 2)
+    assert g.settlers == 2
+    g.res["food"] += 1
+    one_pass(g, 4)
+    assert g.settlers == 3 and g.res["food"] == 60 and g.target_code[ft.SIZE] == ft.MET
+
+
+def test_a_full_village_says_so():
+    g = village()
+    g.settlers = g.vcap - g.townsfolk()
+    want(g, ft.SIZE, g.vcap)
+    one_pass(g, 4)
+    assert g.target_code[ft.SIZE] == ft.MET
+    g.vcap -= 1
+    one_pass(g, 4)
+    g.targets[ft.SIZE] = g.vcap + 2
+    one_pass(g, 4)
+    assert g.target_code[ft.SIZE] == ft.FULL
+
+
+# ------------------------------------------------------------------------------------------- who is picked (Done means 3 to 5)
+ALL = ((ft.LIGHTS, 1), (ft.BOW, 9), (ft.FOOD, 400), (ft.WATER, 400), (ft.WOOD, 400), (ft.STONE, 200), (ft.SIZE, 20))
+
+
+def test_a_villager_with_a_hand_given_job_is_never_taken():
+    g = village()
+    lose(g, torch(g))
+    by_hand(g)
+    was = jobs(g)
+    g.res.update(wood=300, stone=100, food=100, water=100)
+    for k, n in ALL:
+        want(g, k, n)
+        g.t += 0.3
+    one_pass(g, 5)
+    assert jobs(g) == was
+    for k in (ft.LIGHTS, ft.BOW, ft.FOOD, ft.WATER, ft.STONE):
+        assert g.target_code[k] in (ft.NOBODY, ft.ON_IT), k
+    assert g.target_code[ft.BOW] == ft.NOBODY
+    v = folk(g, fang.VILLAGER)[0]
+    g._free_hand(v)
+    one_pass(g)
+    assert v.aim is not None
+
+
+@pytest.mark.parametrize("k,skill", [(ft.BOW, "bow"), (ft.SWORD, "sword"), (ft.WOOD, "wood"), (ft.STONE, "stone")])
+def test_the_untitled_go_first_and_the_titled_one_when_nobody_else_is_free(k, skill):
+    """Done means 4. Any villager can take any job."""
+    g = village(stone=0, wood=900) if k != ft.WOOD else village(wood=0)
+    a, b = idle(g, 2)
+    g.credit(a, ft.CARPENTER, 5000.0)
+    assert a.title
+    a.x, a.y = g.storehouses()[0].door
+    for v in folk(g, fang.VILLAGER):
+        if v not in (a, b):
+            v.job = ("hunt", None, True)
+            g.give_by_hand("h0", v)
+    g.res["stone"] = 0 if k == ft.STONE else 900
+    want(g, k, ft.STEP[k] * 2 if k in ft.STOCKS else sum(v.w == ft.ARMS[k] or k == ft.BOW for v in folk(g, fang.SOLDIER)) + 1)
+    one_pass(g)
+    assert b.aim == k and a.aim is None
+    g.give_by_hand("h0", b)
+    b.job = ("hold", b.x, b.y)
+    g._arming.pop(b.uid, None)
+    assert b.aim is None
+    one_pass(g)
+    assert a.aim == k
+
+
+def test_the_better_one_goes_then_the_nearer_then_the_lower_id():
+    g = village()
+    a, b, c = idle(g, 3)
+    by_hand(g, a, b, c)
+    x, y = g.storehouses()[0].door
+    for v, d in ((a, 6), (b, 3), (c, 3)):
+        v.x, v.y = x + d, y
+    pick = lambda: g._pick(g._town_count(), ft.BOW, ft.WEAPON_SKILL["bow"], x, y)[0]
+    g.res.update(food=900, water=900)
+    assert pick() is b
+    a.sk[ft.WEAPON_SKILL["bow"]] = 0.09
+    assert pick() is b  # not a whole step better
+    a.sk[ft.WEAPON_SKILL["bow"]] = 0.1
+    assert pick() is a
+
+
+def test_one_free_villager_goes_down_the_owners_order():
+    """Done means 5: lights, soldiers, stocks; and what is stuck doesn't hold up the next one."""
+    g = village(wood=0, stone=900)
+    (v,) = idle(g)
+    by_hand(g, v)
+    for o in folk(g, fang.VILLAGER):
+        o.job = ("hold", o.x, o.y)
+    g._burn_paid_day = g.day  # no lamp wood to find first
+    lose(g, torch(g))
+    for k, n in ((ft.LIGHTS, 1), (ft.BOW, 9), (ft.WOOD, 100)):
+        want(g, k, n)
+    one_pass(g)
+    assert v.aim == ft.WOOD  # no wood for the light nor for a bow
+    g.res["wood"] = 99
+    g._free_hand(v)
+    v.aim, v.aim_t = None, -1e9
+    one_pass(g)
+    assert v.aim == ft.LIGHTS and v.job[0] == "build"
+    b = g.buildings[v.job[1]]
+    g._complete(b)
+    g._side_sees_buildings(H, only=[b], force=True)
+    g._villager(v, DT, 1.0, True)
+    assert v.aim is None and v.job[0] == "gather"  # its job before
+    v.job = ("hold", v.x, v.y)
+    g.res["wood"] = 99
+    later(g, 40)
+    one_pass(g)
+    assert v.aim == ft.BOW
+
+
+def test_a_lower_target_leaves_what_a_higher_one_is_short_of():
+    g = village(wood=0, stone=900)
+    g._burn_paid_day = g.day
+    wood = g.plan_reserve()[0]
+    g.res["wood"] = wood + 12  # enough for a sword, not for a pike
+    folk(g, fang.SOLDIER)[0].w = "sword"  # so the pikes come first
+    want(g, ft.PIKE, 9)
+    want(g, ft.SWORD, 9)
+    was = dict(g.res)
+    one_pass(g, 3)
+    assert not g._arming and g.res == was
+    want(g, ft.PIKE, 0)
+    one_pass(g)
+    assert [o[0] for o in g._arming.values()] == ["sword"]
+
+
+def test_nobody_is_moved_twice_in_30_seconds():
+    """Done means 9: the stock swings by 10 round the number for 120 s."""
+    g = village()
+    idle(g, 6)
+    want(g, ft.WOOD, 200)
+    want(g, ft.WATER, 100)
+    moved, was = {}, {v.uid: v.aim for v in folk(g)}
+    for i in range(120):
+        g.res["wood"] = 200 + (10 if i % 2 else -10) + (40 if i % 50 == 49 else 0)
+        g.res["water"] = 100 - (10 if i % 3 else -10) + (40 if i % 40 == 39 else 0)
+        one_pass(g)
+        for v in folk(g):
+            if v.aim != was[v.uid]:
+                if v.aim is not None:
+                    assert g.t - moved.get(v.uid, -1e9) >= 30.0 - 1e-6
+                moved[v.uid], was[v.uid] = g.t, v.aim
+    assert moved
+
+
+# ------------------------------------------------------------------------------------------- a person's order (ST-R6)
+def held(g, k):
+    """A villager target k holds, on its way."""
+    for v in folk(g, fang.VILLAGER):
+        v.job = g._by_storehouse(v)
+    if k == ft.LIGHTS:
+        b = torch(g)
+        b.hp = b.max * 0.5
+        g._side_sees_buildings(H, only=[b], force=True)
+        g._mend_stand(b.bid)
+    else:
+        g.res["wood"] = 0 if k == ft.WOOD else 900
+    want(g, k, 100)
+    one_pass(g)
+    return next(v for v in folk(g) if v.aim == k)
+
+
+ORDERS = {
+    "gather": {"t": "cmd", "c": "gather", "tgt": {"id": 0}},
+    "hunt": {"t": "cmd", "c": "hunt", "tgt": {"id": 0}},
+    "guard": {"t": "cmd", "c": "guard", "tgt": {"x": 300, "y": 300}},
+    "repair": {"t": "cmd", "c": "repair"},
+    "plan": {"t": "cmd", "c": "plan"},
+    "follow": {"t": "follow"},
+}
+
+
+@pytest.mark.parametrize("k", [ft.LIGHTS, ft.WOOD, ft.BOW])
+@pytest.mark.parametrize("act", ORDERS)
+def test_a_persons_order_takes_a_targets_villager_at_once(act, k):
+    g = village()
+    g.switch_plan(1)
+    v = held(g, k)
+    if k == ft.BOW and act != "follow":  # one on its way to a weapon takes no other order, as when a person armed it
+        return
+    h = unit(g, "h0")
+    v.x, v.y = h.x + 1, h.y
+    g._follow_t.clear()
+    m = dict(ORDERS[act])
+    if act == "guard":
+        m["tgt"] = {"x": 10 * h.x, "y": 10 * h.y}
+    g.command("h0", {**m, "v": [v.uid]})
+    if k == ft.BOW and v.aim is not None:
+        return  # (the same: `_pickable` refuses it)
+    assert v.aim is None
+    if act != "follow":
+        assert v.by_hand
+    assert not (v.job and v.job[0] == "repair" and k != ft.LIGHTS)
+    if act == "follow":
+        g.command("h0", {"t": "order", "o": "hold"})
+    else:
+        assert g._work_of(v) != "repair"
+        was = v.job
+        one_pass(g, 3)
+        assert v.job == was and v.aim is None
+
+
+def test_a_person_arming_a_follower_leaves_it_hand_given():
+    g = village()
+    v = held(g, ft.WOOD)
+    h = unit(g, "h0")
+    v.x, v.y = h.x + 1, h.y
+    g.command("h0", {"t": "follow", "v": [v.uid]})
+    assert v.leader == h.uid and v.aim is None
+    g.res["wood"] = 900
+    g.command("h0", {"t": "arm", "w": "axe"})
+    assert v.by_hand and v.aim is None and v.uid in g._arming
+
+
+def test_a_bot_leaves_a_targets_villager_alone():
+    """Done means 12: every bot pick asks `bot_may`."""
+    g = village()
+    v = held(g, ft.WOOD)
+    assert g.may_aim(v) and not g.bot_may(v)
+    want(g, ft.WOOD, 0)
+    one_pass(g)
+    assert v.aim is None and g.bot_may(v) and not g._tg_on
+
+
+def test_a_bot_beside_a_person_leaves_a_stock_target_in_the_stock():
+    g = village()
+    was = g.bot_keep()
+    want(g, ft.WOOD, 100)
+    want(g, ft.STONE, 30)
+    now = g.bot_keep()
+    assert (now["wood"], now["stone"]) == (was["wood"] + 100, was["stone"] + 30)
+
+
+# ------------------------------------------------------------------------------------------- lights (Numbers 4)
+def test_a_fallen_light_is_built_again_for_who_had_it():
+    g = village()
+    h = unit(g, "h0")
+    b = next(b for r in range(6, 30, 2) if (b := g.place_building("torch", h.x + r, h.y + 4, done=True, owner="h0")) is not None)
+    g._side_sees_buildings(H, only=[b], force=True)
+    n = g._lights_known()
+    want(g, ft.LIGHTS, 1)
+    one_pass(g, 3)
+    assert g.target_code[ft.LIGHTS] == ft.MET
+    lose(g, b)
+    wood = g.res["wood"]
+    one_pass(g)
+    (site,) = g.light_sites
+    new = g.buildings[site]
+    assert (new.kind, new.cx, new.cy, new.owner) == ("torch", b.cx, b.cy, "h0") and g.res["wood"] == wood - 3
+    (v,) = [v for v in folk(g) if v.aim == ft.LIGHTS]
+    job = v.mend_base
+    assert v.job == ("build", site) and not g.can_place("torch", h.x, h.y + 20, owner="h0", f=0) == "sites"
+    for _ in range(20 * 60):
+        g.step(DT)
+        if new.done and v.aim is None:
+            break
+    assert new.done and v.aim is None and v.job[:2] == job[:2] and not v.by_hand
+    for _ in range(40):
+        g.step(DT)
+    one_pass(g, 4)
+    assert g._lights_known() == n and not g.light_sites and not g._light_places and g.target_code[ft.LIGHTS] == ft.MET
+
+
+def test_a_starter_light_comes_back_as_nobodys():
+    g = village()
+    b = torch(g)
+    lose(g, b)
+    want(g, ft.LIGHTS, 1)
+    one_pass(g)
+    (site,) = g.light_sites
+    assert b.owner is None and g.buildings[site].owner is None
+
+
+def test_its_sites_are_not_among_the_owners_24():
+    g = village()
+    g.light_sites = {-i for i in range(1, 40)}
+    h = unit(g, "h0")
+    spots = [(h.x + dx, h.y + dy) for dx in range(-20, 21, 4) for dy in range(-20, 21, 4)]
+    made = []
+    for x, y in spots:
+        if len(made) < 24 and (b := g.place_building("wall", x, y, owner="h0")) is not None:
+            made.append(b)
+    assert len(made) == 24
+    x, y = next((x, y) for x, y in ((h.x + dx, h.y + dy) for dx in range(-30, 31, 2) for dy in range(-30, 31, 2))
+                if (w := g.can_place("wall", x, y, owner="h0", f=0)) is not None and w.code == "sites")
+    g.light_sites = {made[0].bid}
+    assert g.can_place("wall", x, y, owner="h0", f=0) is None
+
+
+@pytest.mark.parametrize("how", ["torn down", "a site cancelled", "something stands there", "taken out of the plan"])
+def test_a_place_a_person_cleared_or_used_is_left_alone(how):
+    g = village()
+    b = torch(g)
+    if how == "torn down":
+        g.plan_tears.add(b.bid)
+    if how == "a site cancelled":
+        h = unit(g, "h0")
+        b = next(b for r in range(6, 30, 2) if (b := g.place_building("torch", h.x + r, h.y + 4, owner="h0")) is not None)
+        g._side_sees_buildings(H, only=[b], force=True)
+        g.command("h0", {"t": "cancel", "b": b.bid})
+        assert b.bid not in g.buildings
+    else:
+        lose(g, b)
+    if how == "something stands there":
+        w = g.place_building("wall", b.cx, b.cy, done=True)
+        g._side_sees_buildings(H, only=[w], force=True)
+    if how == "taken out of the plan":
+        g.town_out.add(g._light_places[0][5])
+    want(g, ft.LIGHTS, 1)
+    one_pass(g, 4)
+    assert not g.light_sites and not g._light_places and g.target_code[ft.LIGHTS] == ft.MET
+
+
+def test_a_hurt_light_counts_at_night_and_not_by_day():
+    g = village()
+    b, n = torch(g), g._lights_known()
+    b.hp = b.max * 0.5
+    g._side_sees_buildings(H, only=[b], force=True)
+    assert g._lights_known() == n - 1  # it has to be mended before it counts as whole
+    night(g)
+    for lt in g.lights:
+        lt[3] = 1
+    g._side_sees_buildings(H, force=True)
+    assert g._lights_known() == n  # it burns
+
+
+def test_no_more_than_32_places_are_kept():
+    g = village()
+    row = g.hrows[torch(g).bid][0]
+    for i in range(50):
+        g.light_gone(1000 + i, row)
+    assert len(g._light_places) == 32
+
+
+def test_a_hurt_light_goes_before_a_gate_only_while_the_target_is_on():
+    """ST-R8."""
+    g = village()
+    b, h = torch(g), unit(g, "h0")
+    gate = next(x for r in range(8, 30, 2) if (x := g.place_building("gate", h.x + r, h.y + 6, done=True)) is not None)
+    b.hp, gate.broken = b.max * 0.5, True
+    g._side_sees_buildings(H, only=[b, gate], force=True)
+    first = lambda: [bid for _, _, bid in g.mend_list]
+    assert first() == [gate.bid, b.bid]
+    want(g, ft.LIGHTS, 1)
+    assert first() == [b.bid, gate.bid]
+    g.tick_no = 5
+    g._watch_bars()  # the gate is watched all the same
+    want(g, ft.LIGHTS, 0)
+    assert first() == [gate.bid, b.bid]
+
+
+def test_two_villagers_at_the_lights_at_most_and_never_two_at_one():
+    g = village(3)
+    for b in [b for b in g.buildings.values() if b.kind in fv.BURN][:5]:
+        b.hp = b.max * 0.4
+        g._side_sees_buildings(H, only=[b], force=True)
+    want(g, ft.LIGHTS, 1)
+    seen = set()
+    for _ in range(20 * 90):
+        g.step(DT)
+        crew = [v.job for v in folk(g) if v.aim == ft.LIGHTS]
+        assert len(crew) <= 2 and len(set(crew)) == len(crew)
+        seen |= set(crew)
+        if not g.mend_list:
+            break
+    assert len(seen) >= 3 and not g.mend_list
+
+
+def test_low_wood_for_tonights_lamps_is_gathered_first():
+    g = village(wood=0, water=0)
+    (v,) = idle(g)
+    by_hand(g, v)
+    for o in folk(g, fang.VILLAGER):
+        o.job = ("hold", o.x, o.y)
+    want(g, ft.WATER, 400)
+    want(g, ft.LIGHTS, 1)
+    assert g.lamp_wood() > 0
+    one_pass(g)
+    assert v.aim == ft.WOOD and ft.WOOD not in g.targets
+    g.res["wood"] = g.lamp_wood() + 24
+    one_pass(g)
+    assert v.aim is None
+
+
+# ------------------------------------------------------------------------------------------- the night (Done means 10)
+def test_from_the_recall_to_dawn_no_stock_work():
+    g = village()
+    night(g)
+    g.res.update(wood=0, water=0)
+    was = jobs(g)
+    want(g, ft.WOOD, 100)
+    want(g, ft.WATER, 100)
+    one_pass(g, 4)
+    assert jobs(g) == was and g.target_code == {ft.WOOD: ft.DAWN, ft.WATER: ft.DAWN}
+
+
+def test_a_stock_still_short_keeps_its_villagers_over_the_night():
+    g = village(wood=0)
+    v = held(g, ft.WOOD)
+    want(g, ft.WOOD, 400)
+    g.t = g._night_times()[1] - 1.0
+    for _ in range(60):
+        g.res["wood"] = 100  # (the lamps burn)
+        g.step(DT)
+    assert v.uid in g.dusk_jobs and v.aim == ft.WOOD and g._work_of(v) == "wood"
+    g.res["wood"] = 900
+    one_pass(g)
+    assert v.aim is None and v.uid in g.dusk_jobs and v.job[0] == "hold"  # full: other work at dawn, it stays in
+
+
+def test_at_night_only_who_is_in_and_in_the_light_takes_a_weapon():
+    g = village()
+    night(g)
+    v, *rest = folk(g, fang.VILLAGER)
+    door = g.storehouses()[0].door
+    for o in rest:
+        g.give_by_hand("h0", o)
+    want(g, ft.BOW, 9)
+    lamp = [round(door[0], 1), round(door[1], 1), 18.0, 1]
+    v.x, v.y = door
+    g.dusk_jobs[v.uid] = ("gather", 0)
+    row, light = next((r, l) for r, l in g.hrows.values() if l is not None)
+    far = {bid: (r, None) for bid, (r, l) in g.hrows.items()}
+    known = dict(g.hrows)
+    g.hrows = far
+    one_pass(g, 4)
+    assert not g._arming and g.target_code[ft.BOW] == ft.DAWN  # the door lies in the dark
+    g.hrows = {**far, row[0]: (row, lamp)}
+    v.x += 60
+    one_pass(g, 3)
+    assert not g._arming  # the door is lit, the villager isn't
+    v.x -= 60
+    del g.dusk_jobs[v.uid]
+    one_pass(g)
+    assert not g._arming  # still out at work
+    g.dusk_jobs[v.uid] = ("gather", 0)
+    one_pass(g)
+    assert list(g._arming) == [v.uid] and v.uid not in g.dusk_jobs
+    g.hrows = known
+
+
+def test_a_light_in_the_dark_waits_for_dawn():
+    g = village()
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    b = next(b for r in range(30, 60, 2) if (b := g.place_building("torch", vx + r, vy, done=True)) is not None)
+    b.hp = b.max * 0.5
+    g._side_sees_buildings(H, only=[b], force=True)
+    night(g)
+    want(g, ft.LIGHTS, 1)
+    b.light[3] = 0  # it is out: nothing lights the spot
+    g._mend_stand(b.bid)
+    one_pass(g, 4)
+    assert g.target_code[ft.LIGHTS] == ft.DAWN and not [v for v in folk(g) if v.aim == ft.LIGHTS]
+    b.light[3] = 1
+    g._mend_stand(b.bid)
+    one_pass(g)
+    assert [v.job for v in folk(g) if v.aim == ft.LIGHTS] == [("repair", b.bid)] and g.light_rate() == 0.5
+
+
+# ------------------------------------------------------------------------------------------- the reason
+def test_a_reason_shows_once_it_held_two_seconds():
+    g = village()
+    want(g, ft.WOOD, 100)
+    assert g.target_code == {ft.WOOD: ft.ON_IT}
+    for code, t, shown in ((2, 0, 1), (2, 1, 1), (3, 1, 1), (2, 1, 1), (2, 1, 1), (2, 1, 2), (None, 1, 2), (1, 1, 2), (1, 2, 1)):
+        g.t += t * g._f()
+        g._target_says(ft.WOOD, code)
+        assert g.target_code[ft.WOOD] == shown
+
+
+def test_no_storehouse():
+    g = village(wood=0)
+    for b in g.storehouses():
+        lose(g, b)
+    want(g, ft.WOOD, 100)
+    want(g, ft.BOW, 9)
+    one_pass(g, 4)
+    assert g.target_code == {ft.WOOD: ft.NO_HOUSE, ft.BOW: ft.NO_HOUSE} and g._tg_on
+
+
+# ------------------------------------------------------------------------------------------- what the village knows (ST-R9)
+@pytest.mark.parametrize("trade", ["idle", "bowman", "gatherer", "arming", "at a light"])
+def test_a_death_nobody_saw_changes_no_target(trade):
+    """Same `tg`, events, stock, forge and who was sent, for as long as the village doesn't know."""
+    from arcade.tests.test_fang_unseen import World
+    worlds = []
+    for fate in ("alive", "left"):
+        w = World("bowman" if trade == "bowman" else "idle", "alive", after=-60.0 if trade != "arming" else 5.0)
+        g, v = w.g, w.w
+        g.res.update(wood=0)
+        for u in folk(g):
+            if u is not v:
+                g.give_by_hand("h0", u)
+        if trade == "gatherer":
+            v.job, v.aim = ("gather", g._nearest_node("wood", v.x, v.y)["i"]), ft.WOOD
+        if trade == "arming":
+            g.res["wood"] = 900
+            v.aim = ft.BOW
+            g._start_arm(v, "bow", None, "paid", then=("hold", v.x, v.y))
+        if trade == "at a light":
+            v.mend_base, v.job, v.aim = v.job, ("repair", torch(g).bid), ft.LIGHTS
+        for k, n in ((ft.LIGHTS, 1), (ft.BOW, 4), (ft.WOOD, 100), (ft.SIZE, 20)):
+            g._set_target("h0", k, n)
+        g.fx = []
+        w.home[v.uid] = (v.x, v.y)
+        if fate == "left":
+            g.kill(v.uid, by=unit(g, "v0").uid)
+            assert g.away and not g.dead_known
+        worlds.append(w)
+    a, b = worlds
+    for tick in range(int(30 * a.g._f() * a.g.TICK)):
+        got = []
+        for w in worlds:
+            w.step()
+            if w.g.tick_no % 2 == 0:
+                w.g._tg_first.add("h0")
+                v = w.g.view("h0")
+                others = [(u.uid, u.aim, u.kind, (u.job or ("",))[0]) for u in folk(w.g) if u.uid != w.w.uid]
+                got.append((v["tg"], v["r"], dict(w.g.res), others, [e for e in w.g.fx if w.g.fx_visible("h0", e)]))
+            w.g.fx = []
+        if got:
+            assert got[0] == got[1], (trade, tick)
+    assert b.g.away
+
+
+@pytest.mark.parametrize("hurt", [False, True], ids=["fallen", "hurt"])
+def test_a_light_broken_unseen_changes_nothing_until_they_see_it(hurt):
+    from arcade.tests.test_fang_unseen import World
+    worlds = []
+    for broken in (False, True):
+        w = World("idle", "alive")
+        g = w.g
+        x0, y0, x1, y1 = (int(c) for c in g.play)
+        people = [u for u in g.units.values() if u.side == H]
+        b = next(b for x in range(x0 + 5, x1 - 4, 4) for y in range(y0 + 5, y1 - 4, 4)  # a burning light shows 30 m off
+                 if all(math.hypot(u.x - x, u.y - y) > 34 for u in people)
+                 and (b := g.place_building("torch", x, y, done=True)) is not None)
+        g._side_sees_buildings(H, only=[b], force=True)
+        for k, n in ((ft.LIGHTS, 1), (ft.WOOD, 100)):
+            g._set_target("h0", k, n)
+        for _ in range(2):
+            w.step()
+        g.fx = []
+        if broken and hurt:
+            b.hp = b.max * 0.3
+        elif broken:
+            g.destroy_building(b.bid)
+        worlds.append((w, b))
+    for tick in range(20 * 15):
+        got = []
+        for w, _ in worlds:
+            w.step()
+            g = w.g
+            g._tg_first.add("h0"), g._vc_first.add("h0")
+            v = g.view("h0")
+            got.append((v["tg"], v["vc"], v["r"], dict(g.res), [(u.uid, u.aim, u.job) for u in folk(g)],
+                        [e for e in g.fx if g.fx_visible("h0", e)]))
+            g.fx = []
+        assert got[0] == got[1], tick
+    w, b = worlds[1]
+    if hurt:
+        w.g._side_sees_buildings(H, only=[b], force=True)
+        assert w.g.mend_list and w.g.mend_list[0][2] == b.bid
+    else:
+        assert not w.g._light_places
+        w.home[w.h0.uid] = w.g._walkable(b.cx, b.cy + 4)
+        for _ in range(20):
+            w.step()
+        assert w.g._light_places or w.g.light_sites  # now they know
+
+
+# ------------------------------------------------------------------------------------------- what it costs (ST-R5)
+def busy_village():
+    """6v6 at the most, forty damaged buildings, ten builders, twelve repairers, all ten targets short."""
+    from arcade.tests.test_fang_build import busy
+    g, _ = busy()
+    g._town_choose = lambda *a, **k: None
+    g.res.update(wood=300, stone=100, food=150, water=150)
+    for k in range(10):
+        g._set_target("h0", k, g.target_cap(k))
+    return g
+
+
+def test_a_pass_is_within_half_a_millisecond_and_a_tick_within_its_share():
+    def run():
+        g = busy_village()
+        out = []
+        for _ in range(200):
+            g.t += DT
+            g.tick_no += 1
+            t0 = time.thread_time()
+            if g._tg_on:
+                g._targets_tick()
+            out.append(1000 * (time.thread_time() - t0))
+        assert g.tg_passes >= 9
+        return out
+    ticks = tickwise_min(run)
+    print(f"\nthe targets a tick: mean {statistics.mean(ticks):.4f} ms (share 0.03), a pass at most {max(ticks):.3f} ms (0.5)")
+    assert max(ticks) <= 0.5 * perf_scale() and statistics.mean(ticks) <= 0.03 * perf_scale()
+
+
+# ------------------------------------------------------------------------------------------- bots (ST-R2, R3)
+def test_a_village_stays_a_persons_when_they_all_went():
+    g = game(humans=2)
+    want(g, ft.WOOD, 100)
+    for pid in ("h0", "h1"):
+        g.set_connected(pid, False)
+    fall(g, "h0")
+    day = g.static()["day_s"]
+    for t in (day / 2, day + 20, day + g.static()["night_s"] + 5):
+        g.t = t
+        assert not g.bot_village()
+    assert g.targets == {ft.WOOD: 100}
+
+
+def test_a_village_of_bots_has_no_targets_and_no_pass():
+    from arcade.tests.test_fang_town import game as town
+    g = town(humans=0, vampires=0, bots=2)
+    assert g.bot_village()
+    want(g, ft.WOOD, 100)
+    lose(g, torch(g))
+    for _ in range(100):
+        g.step(DT)
+    assert g.targets == {} and g.tg_passes == 0 and not g._tg_on and g._light_places == []
+
+
+# ------------------------------------------------------------------------------------------- the lines (ST-R12)
+def lines(g, k="tgset"):
+    out = [e for e in g.fx if e["k"] == k]
+    g.fx = [e for e in g.fx if e["k"] != k]
+    return out
+
+
+def wait(g, s):
+    """s seconds of the lines' own clock; [(when, line), ...]."""
+    out = []
+    for _ in range(round(s / DT)):
+        g.t += DT
+        g._edits_told()
+        out += [(g.t, e) for e in lines(g)]
+    return out
+
+
+def test_an_edit_is_said_at_once_to_the_whole_team():
+    g = village(3)
+    want(g, ft.BOW, 4)
+    (e,) = lines(g)
+    assert {k: e[k] for k in "niab"} == {"n": "Hero 0", "i": ft.BOW, "a": 0, "b": 4}
+    assert [p for p in ("h0", "h1", "h2", "v0", WATCHER) if g.fx_visible(p, e)] == ["h0", "h1", "h2"]
+    want(g, ft.BOW, 4, "h1")
+    assert lines(g) == []  # the same number
+    wait(g, 2.1)
+    want(g, ft.BOW, 0, "h1")
+    (e,) = lines(g)
+    assert (e["n"], e["a"], e["b"]) == ("Hero 1", 4, 0)
+
+
+def test_one_line_a_player_and_target_in_two_seconds_first_old_last_new():
+    g = village()
+    want(g, ft.BOW, 4)
+    lines(g)
+    for n in (5, 6, 7):
+        want(g, ft.BOW, n)
+    assert lines(g) == []
+    ((t, e),) = wait(g, 3)
+    assert (e["a"], e["b"]) == (4, 7)
+    want(g, ft.BOW, 9)
+    want(g, ft.BOW, 7)
+    assert wait(g, 3) == []  # there and back: nothing to say
+
+
+def test_of_two_players_the_last_line_is_the_number_that_stands():
+    g = village(3)
+    want(g, ft.BOW, 4)
+    lines(g)
+    want(g, ft.BOW, 7)  # waits: h0 spoke just now
+    want(g, ft.BOW, 9, "h1")  # so this one waits behind it
+    assert lines(g) == []
+    want(g, ft.BOW, 5)
+    said = [(e["n"], e["a"], e["b"]) for _, e in wait(g, 5)]
+    assert said[-1] == ("Hero 0", 9, 5) and g.targets[ft.BOW] == 5 and len(said) == 2
+
+
+def test_six_people_at_all_ten_for_ten_seconds():
+    """Done means 11."""
+    g = village(6)
+    said = []
+    for i in range(200):
+        g.t += DT
+        for j in range(6):
+            g.command(f"h{j}", {"t": "target", "k": (i + 3 * j) % 10, "n": 10 * ((i * 7 + j) % 40)})
+        g._edits_told()
+        said += [(g.t, e) for e in lines(g)]
+    in_time = list(said)
+    said += wait(g, 40)
+    assert g._edit_wait == {} and in_time
+    for t, _ in said:
+        assert sum(0 <= u - t < 1.0 - 1e-6 for u, _ in said) <= 2
+    per = {}
+    for t, e in said:
+        per.setdefault((e["n"], e["i"]), []).append(t)
+    assert all(b - a >= 2.0 - 1e-6 for ts in per.values() for a, b in zip(ts, ts[1:]))
+    last = {e["i"]: e["b"] for _, e in said}
+    assert all(last[k] == g.targets.get(k, 0) for k in last) and set(g.targets) <= set(last)
+
+
+def test_two_edits_in_one_tick():
+    g = village(2)
+    g.command("h0", {"t": "target", "k": ft.AXE, "n": 3})
+    g.command("h1", {"t": "target", "k": ft.AXE, "n": 2})
+    assert g.targets == {ft.AXE: 2} and [(e["n"], e["a"], e["b"]) for e in lines(g)] == [("Hero 0", 0, 3), ("Hero 1", 3, 2)]
+
+
+def test_the_reason_goes_to_the_setter_once_a_target_a_day():
+    g = village(2)
+    by_hand(g)
+    has = g._town_count().have[ft.SWORD]
+    want(g, ft.SWORD, has + 3, "h1")
+    one_pass(g, 3)
+    assert g.target_code[ft.SWORD] == ft.NOBODY
+    one_pass(g, math.ceil(20 * g._f()) - 2)
+    assert lines(g, "tgwait") == []
+    one_pass(g, 3)
+    (e,) = lines(g, "tgwait")
+    assert {k: e[k] for k in ("to", "i", "a", "b", "c")} == {"to": "h1", "i": ft.SWORD, "a": has, "b": has + 3, "c": ft.NOBODY}
+    assert [p for p in ("h0", "h1", "v0", WATCHER) if g.fx_visible(p, e)] == ["h1"]
+    one_pass(g, 60)
+    assert lines(g, "tgwait") == []
+    g.day += 1
+    one_pass(g)
+    assert len(lines(g, "tgwait")) == 1
+
+
+def test_nobody_hears_the_reason_when_the_setter_is_gone():
+    g = village(2)
+    by_hand(g)
+    want(g, ft.SWORD, 3, "h1")
+    g.set_connected("h1", False)
+    one_pass(g, 60)
+    assert lines(g, "tgwait") == []
+    g.set_connected("h1", True)
+    one_pass(g)
+    assert len(lines(g, "tgwait")) == 1
+
+
+@pytest.mark.parametrize("code", range(12))
+def test_only_reasons_a_player_can_mend_are_said(code):
+    g = village()
+    want(g, ft.WOOD, 100)
+    g.target_code[ft.WOOD] = code
+    for _ in range(40):
+        g.t += 1.0
+        g._target_waits(g._town_count(), ft.WOOD)
+    assert bool(lines(g, "tgwait")) == (code in (2, 3, 4, 5, 7, 9, 10))
+
+
+@pytest.mark.parametrize("what", ["edit", "reason"])
+def test_no_line_reaches_a_vampire_or_a_watcher(what):
+    def talk(g):
+        g._targets_tick = lambda: None
+        want(g, ft.WOOD, 100)
+        if what == "reason":
+            g.target_code[ft.WOOD] = ft.NOBODY
+            g._tg_stuck[ft.WOOD] = -1e9
+            g._target_waits(g._town_count(), ft.WOOD)
+    x, _ = assert_vampire_blind(talk, lambda g: None, humans=2, ticks=60)
+    for end in (None, {"side": H}):
+        x.result = end
+        for e in ({"k": "tgset", "side": H, "n": "A", "i": 1, "a": 0, "b": 1}, {"k": "tgwait", "side": H, "to": "h0", "i": 1}):
+            assert not x.fx_visible("v0", e) and not x.fx_visible(WATCHER, e)

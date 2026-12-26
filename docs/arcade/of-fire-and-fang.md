@@ -6279,13 +6279,29 @@ the humans remember, never the truth.
 | Wood and stone | a weapon is paid only if the stock keeps `plan_reserve()`: tonight's lamps, the repair share, the next weapon while somebody works a forge | repairs 10 + 2 / 20 + 4 / 40 + 8, plus lamps and weapon |
 | **K, gatherers** | arming leaves at least 2 + ceil(S0 / 12) workers who gather or hunt, hand-given ones counted | 3 / 4 / 6 |
 | **U, tonight's food and water** | by day nobody is taken off food or water unless, for that good, stock + 60 x (workers left on it) x (day left / 300) still covers `upkeep_need(people)`. Berries count at most what hangs on the bushes | need 18 / 54 / 108 of each |
-| Settlers | bought only if food and water after paying still cover the next upkeep, and also any food or water target | - |
+| **D, every day after** (2026-12-26, after step 32) | day and night, no target takes a villager off **water, food or wood** when those left there would bring less than a day needs, counted as below | left at least: water 1 / 1 / 2, food 1 / 2 / 3, wood 1 / 1 / 1 |
+| Settlers | bought only if food and water after paying still cover the next upkeep, and also any food or water target; **and only if D's day of food and water also feeds the newcomer** and those already bought | - |
+
+**D, how it is counted.** It closes a hole in U: with one dawn in stock the last water carrier could be armed, by night anybody at all, and nobody went back to the river.
+- **A day needs** 2 food + 2 water a person (heroes and settlers bought too), and the wood all standing lights burn in a night.
+- **A day brings:** water and wood 60 a worker; berries 60 a worker, at most what the bushes grow at a dawn (15 / 40 / 75); hunting 36 a hunter, at most 36 / 36 / 72 (36 x max(1, S0 // 24)), 0 with no herd above its floor.
+- **Wood: always at least one stays**, two when the lights burn over 60.
+- **Who counts as being there** (for K, U and D): not one who has "Build the plan" or works a forge. He may stand in the list as a water carrier, but he is building. Other hand-given ones count.
+- Already too few there, by a person's order or a loss: the target takes no more of them. It sends nobody back and takes others as before.
+- **When a stock is full** and its villager's leaving would break D, he stays at that work, but no target's any more.
+- **Lights are free of D**, as of K and U. A person's own click is never held back by any of them.
+- **What it leaves:** D asks for 3 / 4 / 6 workers at the start, exactly K, so a target can still arm 3 / 14 / 30. At the cap: water 1 / 2 / 3; at 3v3 the food can't cover 39 people (76 a day for 78), so there nobody leaves food for a target.
+- **Village size** stops by itself at 3v3 one short of the cap (35 of 36). Without herds the berries feed 7 / 20 / 37 people, and a target buys nobody beyond that. Before, the newest settler went hungry and starved, and the target bought the next one.
+- **The words:** food and water: code 5, "food and water come first"; wood: code 7, "too few gatherers left". No new text. When all others are kept for several reasons, the order stays as built (on it, 7, 5, dawn).
+
+**The rest of the pass, looked over for the same trap: nothing else to change.** Wood under lights and repairs: a weapon and a fallen light keep tonight's lamps, a weapon the repairs too. Stock targets spend nothing. Arming after the recall:
+only who is safe, and D now holds there too. A soldier target fills up again after every loss, each time with a worker for good: that is what "keep 4 bows" says, and K and D are its floor.
 
 - **60 a day a worker is careful:** water brings ~184, wood ~118, a berry load takes ~19 s. K is enough at full strength: water 1, food 1-2, wood 1, and at 6v6 one
   more hunter and a mason. Berries + spared herds give 51 / 76 / 147 food a day against 18 / 54 / 108.
 - At the cap (S0 + 12) people need 42 / 78 / 132 food. 3v3 is 2 a day short, so the settler rule stops buying before anyone goes hungry.
 - Soldiers a target can add at the start: 6 / 18 / 36 workers less K = **3 / 14 / 30**. A person can still arm more by hand.
-- Lights are free of K and U: a repair takes seconds and the villager goes back.
+- Lights are free of K, U and D: a repair takes seconds and the villager goes back.
 - **A stock target is a number to gather to, not a lock.** A person's click, the plan, repairs and forge work may spend below it, then it fills again. That makes "keep 100 wood" the plan's supply line.
   A lower target never spends a good a higher one is short of. A bot beside a person doesn't spend below a stock target either (on top of its own + 40 wood, + 10 stone).
 
@@ -6309,22 +6325,26 @@ the humans remember, never the truth.
 - At dawn a villager goes back to its job; a stock that is still short keeps the villagers it had.
 
 **6. What a player sees**
-- **Village popover**, from a HUD button at the bottom of the status box (art brief), key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, under the line "First at the top"; above them "Free villagers: 5" (workers
+- **Village popover**, from a HUD button at the bottom of the status box (art brief), key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, over the line "Filled from the top down" (one column); above them "Free villagers: 5" (workers
   without the hand mark, from `vc`). HUD size fixed, nothing over the play view, no badge or marker on the button.
-- A row: icon, name, now / target, stepper, and while short the reason in words. Holding a stepper repeats 8 a second. The client sends one number, 0.4 s after the last press.
+- A row: icon, name, now / target, stepper, and while short the reason in words. A row that is off has a dash and, dim under its name, "3 now" (not Lights): the count of
+  `vc` and `r`, what the village knows, so an unseen death doesn't show. After a plus on a soldiers' row the foot says "Each soldier is one worker less,
+  for good" until the popover shuts. Holding a stepper repeats 8 a second. The client sends one number, 0.4 s after the last press.
 
 | Code | Text | Code | Text |
 |---|---|---|---|
 | 0 | (met) | 6 | "waits for dawn" |
 | 1 | "on it" | 7 | "too few gatherers left" |
-| 2 | "no free villager" | 8 | "village is full" |
-| 3 | "not enough wood" | 9 | "no storehouse" |
-| 4 | "not enough stone" | 10 | "nothing left to gather" |
-| 5 | "food and water come first" | 11 | "the forge is making them" |
+| 2 | "no free villager"; while there are free ones "busy on other targets" | 8 | "village is full" |
+| 3 | "no wood to spare" | 9 | "no storehouse" |
+| 4 | "no stone to spare" | 10 | "nothing left to gather" |
+| 5 | "food and water come first"; on Food "water comes first", on Water "food comes first" | 11 | "the forge is making them" |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
-- **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no free villager". Once per target a day.
-  Code 2 adds "Free one with Z." If that player is gone, nobody gets a line; the popover shows it to all.
+- **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no wood to spare. Set Wood to get more." Once per target a day.
+  After the reason comes what to do: 2 "Pick one you gave a job, then Free (Z).", with free ones "Set Village size higher."; 3 / 4 "Set Wood / Stone to get
+  more.", "... higher." when that target is on; 5 "Send more for food or water." (Food: "for water", Water: "for food"); 7 "Set Village size higher."; 9 "Build
+  one (B)."; 10, Food only, "The berries grow back at dawn." If that player is gone, nobody gets a line; the popover shows it to all.
 - **First meeting:** the second time a player arms by hand or buys a settler, never before day 2; at the latest day 3, 60 s after dawn. Tier tip, once a match: "Village (U): set a number, the village keeps it." The first 10 minutes stay as they are.
 
 **7. Two people, one popover.** The number the server gets last wins, whole: no adding up of presses. All people on the team read "Ana set bows 4 -> 6" (from off: "Ana set bows to 3"; off: "Ana
@@ -6359,6 +6379,11 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 12. Bot seats beside a person send no edit, also after every person left; their picks skip a target's villager; an act from a bot is refused.
 13. The 44 bot matches: `run` before and after gives equal rows.
 14. Vampires and watchers get no `tg`, no edit line, no reason line (shared leak test); an unseen death doesn't change a count or start arming.
+15. **D:** S0 8 / 24 / 48, stock 400 of everything, all villagers free, soldier targets at the most, a day and a night: at least water 1 / 1 / 2, food that brings 18 / 54 / 108, wood 1 stay; 3 / 14 / 30 soldiers are added.
+16. The last water carrier: not taken by a soldier, stone or wood target, by day, after the recall or at night, with water for one dawn or 400 in stock; code 5. The last woodcutter: the same, code 7. A person's order takes either at once.
+17. Two on water, one of them with "Build the plan": the other counts as the last.
+18. A full water target at 6v6 with two carriers, both its own: both stay on water, held by nobody.
+19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
 
 **Done means (ST), popover (step 33)**
 1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers, lights and the free count from `vc`, the rest from `r`), every text
@@ -6946,8 +6971,8 @@ Revised 2026-12-25 after the cto plan review: requirements in
 `arcade-backend/arcade/games/`, `src/` = `arcade-frontend/src/`.
 
 ### Order: SD, VB, RP, VS, TP, ST, LS (as asked, no change)
-Two fixes of the live game joined on 2026-12-26: **UD0** ships at once, alone; **UD1** comes between TP and ST (after step 29,
-before step 32), because ST counts people with UD1's roster.
+Fixes of the live game joined on 2026-12-26: **UD0** ships at once, alone; **29b** (orders) follows step 29; **UD1** comes after
+29b and before step 32, because ST counts people with UD1's roster.
 
 Each ships alone; where a design needs a later one, it ships without that part and the later slice adds it:
 
@@ -7568,6 +7593,23 @@ Each ships alone; where a design needs a later one, it ships without that part a
     all four sides at 1v1, 3v3 and 6v6;
     ghosts read by day and by night and are never mistaken for a site or the placement ghost.
 
+29b. **A person's order beats a bot's, the next step in the status box** - game-dev, then cto and game-designer reviews, then
+    verifier; arcade-backend, arcade-frontend, matchmaker-frontend; **DEPLOYS** alone, before UD1. *Being built now* on
+    `work/fang-orders`. Read "Numbers (TP)" item 11.
+    - An order takes a bot hero's follower, or that of a person who isn't connected. A connected person's follower, also an
+      idle one's, is refused. The answer says how many take it.
+    - "Pick a villager, then Build the plan (P)." stands in the status box, not over the play view, until the first builder.
+    **Done means** (the six checks of item 11, in full there):
+    - [ ] 1. Each order, Follow and F take a bot's follower; no bot has him back 60 s later; on a bot's way to arm: price or
+          weapon back once.
+    - [ ] 2. A connected person's follower is refused, active or idle; not connected: taken; a bot's Follow on another hero's
+          follower is refused.
+    - [ ] 3. One of three can take it: "1 of 3 take it: ..." and exactly one has the order. All free: the page's own line only.
+    - [ ] 4. A bot whose builder was taken gets another; a raid that lost its soldiers goes home.
+    - [ ] 5. The box text holds through sightings, is gone for good at the first builder, never shows at night or to a vampire,
+          a watcher or a fallen hero, and fits at 1280 x 720, 844 x 390 and 390 x 844.
+    - [ ] 6. The 44 all-bot matches are equal row by row.
+
 #### UD: unseen deaths (two fixes of the live game)
 Today a player's page shows at once that a villager fell unseen, and a villager whose body was hidden is never reported
 missing. Both undo the owner's missing notice ("when someone realizes that they have gone missing"). Read "Unseen deaths"
@@ -7583,7 +7625,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - [ ] The 44 bot matches are inside their limits (not equal: bots now hear of more missing people).
 
 **UD1. The page shows what the village knows** - game-dev; arcade-backend, arcade-frontend, matchmaker-frontend (What's new).
-    After step 29 has shipped, before step 32. Five commits, one review, **one deploy** with server and client together:
+    After step 29b has shipped, before step 32. Five commits, one review, **one deploy** with server and client together:
     - **UD1a views, roster, answers:** no row for a townsperson out of earshot; `in_earshot` (30 m, or the widest view + 2 m,
       heights counted) decides both who hears a death and whose row is sent. One roster, the living plus `fell`, for every
       count, price and list; UD0's `gone` becomes part of it. Orders to one who fell unseen get the usual answer. The new
@@ -7650,7 +7692,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
 30. **ST1 brief** - *done 2026-12-26: "Numbers (ST)"* - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
     Soldier targets leave enough gatherers for the next upkeep; all-bot village-size targets keep the SD1 limit.
 31. **ST2 requirements** - *done 2026-12-26: ST-R1 to R16 in the tech doc* - cto; no deploy. Do ST2.
-32. **ST3 server** - game-dev; arcade-backend; no deploy. Read "Numbers (ST)" and ST-R1 to R16 (tech doc); where they
+32. **ST3 server** - *built 2026-12-26 on work/fang-st32* - game-dev; arcade-backend; no deploy. Read "Numbers (ST)" and ST-R1 to R16 (tech doc); where they
     differ, ST-R wins. **After UD1 has shipped:** it uses UD1's roster for everyone it counts (ST-R9) and builds none of its
     own. In this order:
     - **32a partial static:** the server half of N1d. A static leaves out fixed data and `plan`, `offer`, `ring_n` when that
@@ -7665,18 +7707,29 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - **32d lines:** who set what, at most 2 a second for the whole team; the waiting reason, to the setter only.
     All-bot villages store no targets and never run the pass (item 8). Step 30 asks for no ramp changes.
     **Done means:**
-    - [ ] Full static plus partials equals the full static, per side; nothing human reaches a vampire or a watcher.
-    - [ ] "Done means (ST), server" 1-14 pass, each as a plain unit test where it needs no night.
-    - [ ] A fallen player's target edit counts; their move, place and order do nothing. A bot seat's act is refused, also with
+    - [x] Full static plus partials equals the full static, per side; nothing human reaches a vampire or a watcher.
+    - [x] "Done means (ST), server" 1-14 pass, each as a plain unit test where it needs no night.
+    - [x] A fallen player's target edit counts; their move, place and order do nothing. A bot seat's act is refused, also with
           every person idle, gone or fallen (`test_no_takeover.py`).
-    - [ ] With no target set, `tg: []` is in the first view of a new match, a rejoin and a second tab, and every 4 s.
-    - [ ] A villager with a hand-given job is never taken; any order from a person takes a target's villager at once.
-    - [ ] Six people changing all ten targets for 10 s: at most 2 edit lines a second, and every last value is told.
-    - [ ] A pass costs <= 0.5 ms at the ST-R5 load, 0.03 ms a tick on average, nothing but one test with no target set.
-    - [ ] `tg` and `vc` together <= 150 B/s with all ten rows changing every second; a person's total stays <= 21,000 B/s in the size test.
-    - [ ] A loss nobody saw changes no `tg`, `vc`, line, stock or order (`assert_human_blind`, UD-R7's harness and spots);
+    - [x] With no target set, `tg: []` is in the first view of a new match, a rejoin and a second tab, and every 4 s.
+    - [x] A villager with a hand-given job is never taken; any order from a person takes a target's villager at once.
+    - [x] Six people changing all ten targets for 10 s: at most 2 edit lines a second, and every last value is told.
+    - [x] A pass costs <= 0.5 ms at the ST-R5 load, 0.03 ms a tick on average, nothing but one test with no target set.
+    - [x] `tg` and `vc` together <= 150 B/s with all ten rows changing every second; a person's total stays <= 21,000 B/s in the size test.
+    - [x] A loss nobody saw changes no `tg`, `vc`, line, stock or order (`assert_human_blind`, UD-R7's harness and spots);
           vampires and watchers get nothing (`assert_vampire_blind`).
-    - [ ] The 44 bot matches give the same rows before and after (`diff` empty).
+    - [x] The 44 bot matches give the same rows before and after (`diff` empty).
+    **As built** (`fang_targets.py`; numbers in `test_fang_targets.py`):
+    - `Unit.aim` is what holds a villager (0-8, the act's `k`); `bot_may` = `may_aim` and no aim. `vc`'s free workers count
+      `may_aim`, so one a target holds is still "free"; its lights by day are those over 90% HP (off the repair list).
+    - The lights target's own villagers (two at most) are no repairers: not in `mend`, but their buildings count as taken.
+      Places of fallen lights are kept from the start of the match, so a target set later builds those too.
+    - One with a load, or placed in the last 30 s, makes the reason "on it", not "no free villager": it is free in a moment.
+    - Edit line: fx `tgset {n: name, i: kind, a: before, b: now}` (0 = off). Reason: fx `tgwait {i, a: there are, b: wanted, c: code}`
+      to the setter. The kind is `i` because `k` is the event's own name.
+    - One player's waiting line moves behind a teammate's later one for the same target, so the last line is the number that stands.
+    - **Rule D (2026-12-26, `_day_short`):** as in item 3. Who builds the plan or works a forge doesn't count for a stock target's
+      own number of villagers either, else a short stock would wait for him.
 33. **ST4 frontend** - game-dev; arcade-frontend; no deploy. Needs what step 28 and UD1 brought (merged statics, popover host,
     message column, `vc`, `fl`; ST-R16) and the `ord-village` tile from origin/main.
     - **Look:** follow the art brief `docs/art/of-fire-and-fang-village.md` (done 2026-12-26): button at the bottom of the
@@ -7687,16 +7740,21 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - **Older server:** a freshly loaded page may meet one. Until a `tg` has arrived, button and popover are hidden and U
       does nothing; nothing else in the HUD moves.
     **Done means:**
-    - [ ] The art brief's shots (section 5) and Done means 1-11 (section 6) pass the art-director's review.
-    - [ ] "Done means (ST), popover" 1-6 pass in vitest.
-    - [ ] A fallen player opens it with U and with the button, and their edit is sent; a vampire or watcher never sees it.
-    - [ ] Without `tg`: no button, no popover, no error in the console; with `tg: []` all ten rows show as off.
-    - [ ] Opening it closes Build and the vote panel, and the other way round.
-    - [ ] One act per run of presses, 0.4 s after the last; closing sends what waits.
-    - [ ] Edit lines, reason lines and the tip land in the message column, names as plain text; nothing over the play view;
+    - [x] The art brief's shots (section 5) and Done means 1-11 (section 6) pass the art-director's review.
+    - [x] "Done means (ST), popover" 1-6 pass in vitest.
+    - [x] A fallen player opens it with U and with the button, and their edit is sent; a vampire or watcher never sees it.
+    - [x] Without `tg`: no button, no popover, no error in the console; with `tg: []` all ten rows show as off.
+    - [x] Opening it closes Build and the vote panel, and the other way round.
+    - [x] One act per run of presses, 0.4 s after the last; closing sends what waits.
+    - [x] Edit lines, reason lines and the tip land in the message column, names as plain text; nothing over the play view;
           HUD size unchanged.
-    - [ ] No key is used twice and none is W, A, S or D (test over every key of the game).
-    - [ ] Closed it costs nothing a frame; open <= 0.5 ms a view at 4x slowdown.
+    - [x] No key is used twice and none is W, A, S or D (test over every key of the game).
+    - [x] Closed it costs nothing a frame; open <= 0.5 ms a view at 4x slowdown.
+    - **As built (2026-12-26, `fangTargets.ts`, `fangTargetPanel.ts`):** Lights says "5 lit", as the page can't know the total. An own
+      number stands 1.5 s without an answer, not 1 s, since `tg` comes at most once a second. Acts of different rows leave 0.3 s apart, as
+      the server takes four a second. A vote that begins shuts the popover; opened during a vote it hides the vote until it is shut. From
+      700 to 799 px wide the status box has the upright phone's short lines, so nothing is cut above the button. Open with all ten rows
+      changing each view: 0.39 ms at 4x slowdown.
 34. **ST5 ship** - verifier, after game-designer, cto and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** any human player edits a target in the Village popover and teammates read who changed it; only free
     villagers are pulled; a shortfall shows instead of taking a hand-given worker; food and water never fall below the
@@ -7723,13 +7781,12 @@ asked and may change it; LS-R18 says what walls would cost later.
     - Tests (LS-R4): pytest writes `fangLight.fixture.json` (nine plan layouts on a 1 m grid, 2 000 edge points in three);
       vitest: constants equal, lit / unlit equal more than 0.05 m from an edge and at 99.9% of all points, light within
       0.02; <= 16 samplers on every material (14 used); table time (LS-R5, R10); `test_shared_art.sh`.
-      A town packed with braziers (27 at 1v1, 24 at 6v6): the frame <= 10% longer at both sizes. If that fails, a build
-      limit of 10 lights reaching one square goes to the game-designer first.
+      GPU: <= 10% longer than without shadows in the bench's `heavy` scene at 1280x800 and 844x390, measured to +-1%.
     - Bench: three layouts, both views; the drawn edge within 0.25 m of the fixture.
-    - **Gate: the art-director judges the seams before 37 starts.** A shadow can end in a line across open ground, where
+    - **Gate: the art-director judges the seams. 37a and 37b may start once this step's code is in; 39 waits for the final PASS.** A shadow can end in a line across open ground, where
       another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
 37. **LS3a occluded light** - game-dev; arcade-backend, arcade-frontend; no deploy. **Starts after UD1 and the ST steps are merged**
-    and 36b has passed its gate. Three commits:
+    and once 36b's code is in (its final PASS isn't needed yet). Three commits:
     - **37a one light function, same results** (LS-R6, R8): move every caller to it: `torch_light`, `_sight`, `lit_spots`,
       `spot_light`, `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. Caches
       (`_lit_key`, `_vlit_key`, stand points, `lit_spots`) key on `light_ver`.
@@ -7746,10 +7803,11 @@ asked and may change it; LS-R18 says what walls would cost later.
     Tests: Done means 38.1 to 38.6; one lurk think <= 0.2 ms; leak test for buildings and lights its side hasn't seen; the
     VB contact and ramp tests still pass. The 44 matches: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%.
     **More than 329 people killed goes to the game-designer** for the verdict: first fewer lurks, then 0.7 -> 0.6, never income.
-39. **LS4 picture, tips and dawn line** - *built before 38* - game-dev (art-director brief before, review after);
+39. **LS4 picture, tips and dawn line** - *built before 38, after 36b's final PASS* - game-dev (art-director brief before, review after);
     arcade-backend, arcade-frontend; no deploy (ships with step 40).
     - Both textures (rays and squares) are filled from the page's **own static** (LS-R11, R14); `GROUND_POOLS` 32, limited
-      by the squares (LS-R10). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
+      by the squares (LS-R10). `place()` switches off lights outside the picture: its bottom side grows by 8 m, or a tower
+      roof at the lower edge loses its light (test). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
     - The dawn line (LS-R15) and both tips ("Numbers (LS)" item 7), in the HUD's message column and hint slot.
     - Brief and review check:
       - Human view: a shadow is as dark as moonlit ground (art 1.4 targets), never black.
@@ -7758,7 +7816,7 @@ asked and may change it; LS-R18 says what walls would cost later.
       - The own vampire's darkened "hidden" look (1.4b) and the status slot flip together at the drawn edge.
       - Judged in motion, in both views: a vampire walking in and out at several headings.
     Tests: Done means 39.1 to 39.4 and 38.7; all 32 lights drawn where their pool meets the visible ground; 0 extra draw
-    calls and triangles; the GPU frame <= 10% longer at the heaviest night scene, desktop and phone; `test_shared_art.sh`.
+    calls and triangles; the GPU limit of LS-R10 again, in the game's page; `test_shared_art.sh`.
     **Done means, also:** the frame rate timed once on a real phone. If no phone is at hand, the report says so; don't wait
     for the owner.
 40. **LS5 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,

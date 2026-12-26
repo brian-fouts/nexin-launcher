@@ -288,6 +288,19 @@ def test_a_dawn_tells_nothing(trade, feed):
         assert b.g.fell[uid].hungry == a.w.hungry == (feed != "all")
 
 
+def test_a_soldier_killed_unseen_leaves_the_popovers_counts():
+    """What a row that is off says ("3 now", step 33): soldiers from `vc`, stocks and the village's size from `r`."""
+    here, gone = World("bowman", "alive"), World("bowman", "left")
+    seen = 0
+    for _ in range(100):
+        here.step()
+        gone.step()
+        a, b = here.g.view("h0"), gone.g.view("h0")
+        assert a.get("vc") == b.get("vc") and a["r"] == b["r"]
+        seen += "vc" in b
+    assert seen and gone.g.away and gone.g._vc[1] == 1 + sum(1 for u in folk(gone.g) if u.kind == fang.SOLDIER and u.w == "bow")
+
+
 def test_who_starved_far_off_leaves_the_count_with_the_dawns_line():
     for fate in ("alive", "left"):
         w = World("hungry", fate)
@@ -435,7 +448,7 @@ def test_a_leader_who_falls_lets_its_fallen_followers_go_as_the_living():
         w.g.kill(w.h0.uid)
         w.g.fx = []
         w.step()
-    assert not a.g.followers(a.h0) and not b.g.followers(b.h0) and b.g.view("h0")["me"]["fol"] == 0
+    assert not a.g.followers(a.h0) and not b.g.followers(b.h0) and all(w.g.view("h0")["me"]["fol"] == 0 for w in (a, b))
     same(a, b, ("h0", "h1"), "after the leader fell")
 
 
