@@ -141,7 +141,7 @@ export const LIGHT = { bins: 512, face: 0.05, skin: 0.3, close: 0.7, fall: 0.6, 
  *  behind its box's lit face still lit; `store`, `forge`: dark this far before the far wall, so a door set back in it is as
  *  dark as the logs; `yard`: how far out the forge's walls begin, its open work area keeps the ground's rule; `lean`: where
  *  the storehouse's open end begins; that end and a watchtower's legs and ladder are dark `under` in; from `deck` up only
- *  what faces the light is lit, the floor (below `floor`) keeps the ground's rule. */
+ *  what faces the light is lit, the floor (below `floor`) keeps the ground's rule. A building never darkens its own roof. */
 export const OWN = { front: 0.35, store: 0.6, forge: 0.6, yard: 1.35, lean: 2.1, under: 1, deck: 5.65, floor: 5.9, eaves: 7.8, ridge: 3.6 } as const
 /** The kinds in a square's third number (fangLight.ts), with the sides of its box in tenths of a metre. */
 export const OWN_KIND = { storehouse: 1, forge: 2, tower: 3 } as const
@@ -261,6 +261,8 @@ vec2 fangDeep; // lit until x metres behind the lit face of its box, or y metres
 // how this spot of its building stands in the building's own shadow, once a pixel; dark metres in is .x, 99: never
 void fangStand() {
   fangFace = vec3(0.0, 0.0, 1.5); fangDeep = vec2(99.0);
+#ifdef FANG_ROOF
+#else
   vec3 at = vFangLocal;
   if (vFangKind == ${OWN_KIND.storehouse}) { // its barrels under the open end; the log along its ridge is roof
     if (at.y < ${f2(OWN.ridge)}) fangDeep = at.x > ${f2(OWN.lean)} ? vec2(${f2(OWN.under)}, 99.0) : vec2(${f2(OWN.front)}, ${f2(OWN.store)});
@@ -271,12 +273,17 @@ void fangStand() {
     fangDeep = vec2(${f2(LIGHT.face)}, ${f2(LIGHT.skin)});
     if (at.z > -0.2) fangFace = vec3(vFangOut, 0.5); // seen through the hatch: as dark as the planks round it
   } else if (at.y < ${f2(OWN.eaves)}) { fangDeep = vec2(${f2(OWN.front)}, 99.0); fangFace = vec3(fangUp.xz, 0.5); } // over that the boards round its roof
+#endif
 }
 // the share of a light that reaches this spot, d metres from it along dir, as far as its own building goes
 float fangOwn(vec2 dir, float d) {
+#ifdef FANG_ROOF
+  return 1.0;
+#else
   vec2 inv = 1.0 / (dir + vec2(equal(dir, vec2(0.0))) * 1e-6), a = (vFangFrom + vFangBox) * inv, b = (vFangFrom - vFangBox) * inv; // metres back to the box's sides
   float on = min(max(a.x, b.x), max(a.y, b.y)), off = max(min(a.x, b.x), min(a.y, b.y)); // how far behind the lit face, and the far one
   return clamp(fangFace.z - 4.0 * dot(fangFace.xy, dir), 0.0, 1.0) * clamp(max(fangDeep.x - on, -fangDeep.y - off) / ${f2(LIGHT.soft)} + 0.5, 0.0, 1.0);
+#endif
 }
 bool fangMine(vec2 at) { return all(lessThan(abs(at), vFangBox + 0.25)); }
 #endif
@@ -442,7 +449,7 @@ export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFad
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
     // a building's own surfaces (those with a height fade) know whose they are: LS draws a building's shadow on itself its own way
-    const own = fade ? '#define FANG_BUILDING\n' : ''
+    const own = fade ? '#define FANG_BUILDING\n' + (key().includes('fang-roof') ? '#define FANG_ROOF\n' : '') : ''
     shader.vertexShader = (own && OWN_VERTEX) + 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
   vec4 fangPw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
