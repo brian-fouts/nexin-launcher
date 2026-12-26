@@ -1025,6 +1025,52 @@ def test_a_death_nobody_saw_changes_no_target(trade):
     assert b.g.away
 
 
+@pytest.mark.parametrize("hurt", [False, True], ids=["fallen", "hurt"])
+def test_a_light_broken_unseen_changes_nothing_until_they_see_it(hurt):
+    from arcade.tests.test_fang_unseen import World
+    worlds = []
+    for broken in (False, True):
+        w = World("idle", "alive")
+        g = w.g
+        x0, y0, x1, y1 = (int(c) for c in g.play)
+        people = [u for u in g.units.values() if u.side == H]
+        b = next(b for x in range(x0 + 5, x1 - 4, 4) for y in range(y0 + 5, y1 - 4, 4)  # a burning light shows 30 m off
+                 if all(math.hypot(u.x - x, u.y - y) > 34 for u in people)
+                 and (b := g.place_building("torch", x, y, done=True)) is not None)
+        g._side_sees_buildings(H, only=[b], force=True)
+        for k, n in ((ft.LIGHTS, 1), (ft.WOOD, 100)):
+            g._set_target("h0", k, n)
+        for _ in range(2):
+            w.step()
+        g.fx = []
+        if broken and hurt:
+            b.hp = b.max * 0.3
+        elif broken:
+            g.destroy_building(b.bid)
+        worlds.append((w, b))
+    for tick in range(20 * 15):
+        got = []
+        for w, _ in worlds:
+            w.step()
+            g = w.g
+            g._tg_first.add("h0"), g._vc_first.add("h0")
+            v = g.view("h0")
+            got.append((v["tg"], v["vc"], v["r"], dict(g.res), [(u.uid, u.aim, u.job) for u in folk(g)],
+                        [e for e in g.fx if g.fx_visible("h0", e)]))
+            g.fx = []
+        assert got[0] == got[1], tick
+    w, b = worlds[1]
+    if hurt:
+        w.g._side_sees_buildings(H, only=[b], force=True)
+        assert w.g.mend_list and w.g.mend_list[0][2] == b.bid
+    else:
+        assert not w.g._light_places
+        w.home[w.h0.uid] = w.g._walkable(b.cx, b.cy + 4)
+        for _ in range(20):
+            w.step()
+        assert w.g._light_places or w.g.light_sites  # now they know
+
+
 # ------------------------------------------------------------------------------------------- what it costs (ST-R5)
 def busy_village():
     """6v6 at the most, forty damaged buildings, ten builders, twelve repairers, all ten targets short."""

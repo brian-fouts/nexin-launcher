@@ -736,7 +736,7 @@ def test_no_bot_moves_a_villager_a_person_gave_a_job(night, here):
     assert all(v.by_hand for v in folk if v.alive) and any(v.alive for v in folk)
 
 
-@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("here", [True, False, None], ids=["idle", "away", "fallen"])
 @pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
 def test_no_bot_sets_a_target_or_takes_its_villagers(night, here):
     """ST-R2: the numbers a person set stay as they are and go on being filled; no bot sends the act, sets one, or moves a
@@ -750,7 +750,10 @@ def test_no_bot_sets_a_target_or_takes_its_villagers(night, here):
         g.command("h0", {"t": "target", "k": k, "n": n})
     was = dict(g.targets), dict(g.target_by)
     assert was == ({0: 1, 1: g.vcap if g.vcap < 9 else 9, 6: 400, 8: 200}, dict.fromkeys((0, 1, 6, 8), "h0"))
-    leave(g, "h0", here)
+    if here is None:
+        g.kill(g.by_pid["h0"])
+    else:
+        leave(g, "h0", here)
     begun, _ = spy_on_actions(g, set(g.by_pid))
     moved, real, passes = [], g.hero_bot, g.tg_passes
 

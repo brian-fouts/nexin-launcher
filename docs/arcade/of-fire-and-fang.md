@@ -7680,18 +7680,18 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - **32d lines:** who set what, at most 2 a second for the whole team; the waiting reason, to the setter only.
     All-bot villages store no targets and never run the pass (item 8). Step 30 asks for no ramp changes.
     **Done means:**
-    - [ ] Full static plus partials equals the full static, per side; nothing human reaches a vampire or a watcher.
-    - [ ] "Done means (ST), server" 1-14 pass, each as a plain unit test where it needs no night.
-    - [ ] A fallen player's target edit counts; their move, place and order do nothing. A bot seat's act is refused, also with
+    - [x] Full static plus partials equals the full static, per side; nothing human reaches a vampire or a watcher.
+    - [x] "Done means (ST), server" 1-14 pass, each as a plain unit test where it needs no night.
+    - [x] A fallen player's target edit counts; their move, place and order do nothing. A bot seat's act is refused, also with
           every person idle, gone or fallen (`test_no_takeover.py`).
-    - [ ] With no target set, `tg: []` is in the first view of a new match, a rejoin and a second tab, and every 4 s.
-    - [ ] A villager with a hand-given job is never taken; any order from a person takes a target's villager at once.
-    - [ ] Six people changing all ten targets for 10 s: at most 2 edit lines a second, and every last value is told.
-    - [ ] A pass costs <= 0.5 ms at the ST-R5 load, 0.03 ms a tick on average, nothing but one test with no target set.
-    - [ ] `tg` and `vc` together <= 150 B/s with all ten rows changing every second; a person's total stays <= 21,000 B/s in the size test.
-    - [ ] A loss nobody saw changes no `tg`, `vc`, line, stock or order (`assert_human_blind`, UD-R7's harness and spots);
+    - [x] With no target set, `tg: []` is in the first view of a new match, a rejoin and a second tab, and every 4 s.
+    - [x] A villager with a hand-given job is never taken; any order from a person takes a target's villager at once.
+    - [x] Six people changing all ten targets for 10 s: at most 2 edit lines a second, and every last value is told.
+    - [x] A pass costs <= 0.5 ms at the ST-R5 load, 0.03 ms a tick on average, nothing but one test with no target set.
+    - [x] `tg` and `vc` together <= 150 B/s with all ten rows changing every second; a person's total stays <= 21,000 B/s in the size test.
+    - [x] A loss nobody saw changes no `tg`, `vc`, line, stock or order (`assert_human_blind`, UD-R7's harness and spots);
           vampires and watchers get nothing (`assert_vampire_blind`).
-    - [ ] The 44 bot matches give the same rows before and after (`diff` empty).
+    - [x] The 44 bot matches give the same rows before and after (`diff` empty).
     **As built** (`fang_targets.py`; numbers in `test_fang_targets.py`):
     - `Unit.aim` is what holds a villager (0-8, the act's `k`); `bot_may` = `may_aim` and no aim. `vc`'s free workers count
       `may_aim`, so one a target holds is still "free"; its lights by day are those over 90% HP (off the repair list).
