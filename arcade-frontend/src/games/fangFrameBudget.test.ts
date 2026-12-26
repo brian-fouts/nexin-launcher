@@ -99,13 +99,15 @@ describe("FB1: full trees only in view and near, far quads only in view", () => 
     const c = Math.cos(t.rot) * t.scale, s = Math.sin(t.rot) * t.scale, P = view.planes;
     return points[t.kind].some(([x, y, z]) => { const wx = t.x + x * c + z * s, wy = t.y + y * t.scale, wz = t.z - x * s + z * c; for (let i = 0; i < 6; i++) { const n = P[i].normal; if (n.x * wx + n.y * wy + n.z * wz + P[i].constant < 0) return false; } return true; });
   };
+  /** The fastest hero, m/s: a vampire (4.5) in a match at Fast (speeds x 1/0.6). */
+  const FASTEST = 4.5 / 0.6;
   const rnd = rand(5), W = Math.max(...(MAP.trees as number[][]).map((t) => t[0])), H = Math.max(...(MAP.trees as number[][]).map((t) => t[1]));
   const at200 = Array.from({ length: 200 }, () => [rnd() * W, rnd() * H, rnd() * 6.283]);
 
   for (const [size, aspect] of SIZES) it(`${size}: no tree with any part in the view is left out, at 200 spots, also after 200 ms of walking`, () => {
     let seen = 0, missed = 0;
     for (const [x, y, dir] of at200) {
-      const before = viewOf(followCam(x, y, aspect).cam, new THREE.Frustum())!, step = 0.2 * 4.5 + 0.1; // the fastest hero (a vampire, 4.5 m/s) and a frame more
+      const before = viewOf(followCam(x, y, aspect).cam, new THREE.Frustum())!, step = 0.2 * FASTEST + 0.1; // and a frame more
       for (const view of [before, viewOf(followCam(x + Math.cos(dir) * step, y + Math.sin(dir) * step, aspect).cam, new THREE.Frustum())!])
         for (const t of spots) if (drawnIn(view, t)) { seen++; if (!treeInView(before, shapes[t.kind], t)) missed++; }
     }
@@ -116,9 +118,9 @@ describe("FB1: full trees only in view and near, far quads only in view", () => 
     const ims = forest.group.children as THREE.InstancedMesh[], kinds = ["spruce", "oak", "birch"].filter((k) => spots.some((s) => s.kind === k)), m = new THREE.Matrix4();
     let now = 1000, seen = 0; const missed: string[] = [];
     const [vx, vy] = [MAP.village.x, MAP.village.y];
-    for (const [dx, dy] of [[1, 0], [0, 1], [-0.7, 0.7]]) for (let i = 0; i < 90; i++) { // 6 s, 27 m, past the forest's edge
+    for (const [dx, dy] of [[1, 0], [0, 1], [-0.7, 0.7]]) for (let i = 0; i < 90; i++) { // 6 s at the fastest hero's pace, 45 m, past the forest's edge
       now += 1000 / 15;
-      const { cam, look } = followCam(vx + dx * (15 + i * 0.3), vy + dy * (15 + i * 0.3), PHONE_ASPECT);
+      const { cam, look } = followCam(vx + dx * (15 + i * FASTEST / 15), vy + dy * (15 + i * FASTEST / 15), PHONE_ASPECT);
       forest.update(cam, look, false, now);
       const view = viewOf(cam, new THREE.Frustum())!, drawn = new Set<string>();
       kinds.forEach((_, k) => { for (const im of [ims[k * 3], ims[k * 3 + 2]]) for (let j = 0; j < im.count; j++) { im.getMatrixAt(j, m); drawn.add(`${m.elements[12].toFixed(1)},${m.elements[14].toFixed(1)}`); } });

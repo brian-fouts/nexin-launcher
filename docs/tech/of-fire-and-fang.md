@@ -277,20 +277,20 @@ R4 Materials are compiled at the load gate (`renderer.compile`), so nightfall, t
    no hitch. No `material.clone()` per actor; team/enchanted looks swap shared material references.
 R5 Full-match limits (cto, 2026-12-25, RP review). Scene: `fang-bench.mjs` with `&hurt=1` at night (40 damaged, 10
    sabotaged, 10 repairers, 7 vampires). Spots: the 6 / 16 / 24 m rings plus the wall spots (0,28), (-18,-16), (8,14),
-   (-7,14), both sides. The worst spot counts. A spot found over the limit later joins the list. Always report main at the
+   (-7,14), (24,24) (worst, 79 calls), both sides. The worst spot counts. A spot found over the limit later joins the list. Always report main at the
    same spots.
-   - Frame at 1280x800: <= 90 draw calls until step 28, then <= 88 with ghosts (<= 86 without); <= 320k triangles.
-     Shadow <= 35 calls / 125k. No release before step 28 adds calls at the worst spot (89).
+   - Frame at 1280x800: until step 28 <= 82 draw calls / 300k triangles; with ghosts <= 84 / 310k. Shadow pass <= 26 calls /
+     125k. The freed calls are kept for torch shadows: any other step that needs more asks first.
    - These include everything still to come (forge, town plan ghosts, light shadows).
    - The standard bench view keeps FB's limits: 85 calls / 300k, shadow 35 / 110k. R2 (400k) and SH9 (60 calls / 150k)
      stay the hard limits.
    - Measured at step 13: north 81-83 calls / 304-310k, shadow 118-122k; other sides 69-80 calls / 252-271k.
      Damage itself adds 0 calls and 3-4k triangles.
 R5a Phone limits (cto, 2026-12-26). 844x390, `&hurt=1` at night, both sides, the worst of the measured spots, with titles
-   and a staffed forge: <= 112 draw calls and <= 400k triangles; from the town plan ghosts (step 28) on <= 385k. Shadow
-   pass: SH9 (60 calls / 150k). Measured: main 106 / 389k, skills and forge 108 / 394k. Comparing a candidate with main
+   and a staffed forge: until step 28 <= 101 draw calls / 380k triangles; with ghosts <= 103 / 385k. Shadow pass: SH9 (60
+   calls / 150k). The freed calls are kept for torch shadows here too. Measured: main 106 / 389k, skills and forge 108 / 394k. Comparing a candidate with main
    uses the same crowd for both; a candidate's own crowd counts against the absolute limits.
-R6 Cuts that make room (R5 has 10k triangles and 2 calls left; ghosts may take 10k and 2 calls, the forge 2.5k):
+R6 Cuts that make room (ghosts may take 10k triangles and 2 calls, the forge 2.5k):
    - Before the forge or the town plan ghosts ship, whichever is first (game-dev): `CAST_MAX` 16 -> 12 in
      `fangShadowCast.ts`. Expected 14-18k triangles less in frame and shadow pass when all 16 slots are in use (north
      about 295k / 106k; an estimate, confirm with one R5 run per side). The art-director checks one night view.
@@ -303,17 +303,17 @@ R6 Cuts that make room (R5 has 10k triangles and 2 calls left; ghosts may take 1
      **Built 2026-12-26** (`treeShape`: 8 slices up the tree, each as wide as its widest part there). Near trees at the north
      corners on a phone (play view 844x156) 192 -> 131 and 193 -> 137; a run 0.2 ms for all 1129 trees. `&hurt=1`, worst of
      the measured spots, both sides: 844x390 396k -> 369k triangles (109 calls, as before); 1280x800 312k -> 283k, 90 -> 89 calls.
-     That spot is the village's north-east corner (24,24), not one of R5's: it was over 85 calls before this change. Shadow pass unchanged: the trees never cast, all crown proxies always do. Where the trees cast themselves (the
+     That spot is the village's north-east corner (24,24), since added to R5's spots: it was over 85 calls before this change. Shadow pass unchanged: the trees never cast, all crown proxies always do. Where the trees cast themselves (the
      Terrain page) the view is padded by 12 m (`VIEW_PAD_CAST_M`), never less than before.
    - One shadow batch for buildings (game-dev). In `fangBuildings.ts` every visible part goes in one non-casting batch per
      material (`${k}:0`; no `${k}:1`). Every casting building's parts, moving parts and proxy boxes go in one `shadowOnly`
      batch with one plain material. Joins, ghost sites and flames still cast nothing. Shadow side and any alpha cut-out stay
      as they are now; a part that needs its own keeps its own batch. Tests: at most one visible batch per material; one
      building shadow batch; the same casting triangles as before for every kind, tier and state; gate leaves and sabotaged
-     parts move in both batches; a faded building still casts in full. Done when: <= 86 calls at every R5 spot without
-     ghosts, shadow triangles no higher than before, and the art-director sees no change in one day and one night view.
-     **Built 2026-12-26** (`SHADOW_BATCH`): 11-13 calls fewer at every R5 spot, both sides, triangles as before. Worst R5 spot
-     1280x800: main 90 calls / 314k, with the tree test 89 / 290k, now 77 / 290k; (24,24) 90, 89, 79. 844x390: main 109 /
+     parts move in both batches; a faded building still casts in full. Done when: <= 86 calls (R5 now says 82) at every
+     R5 spot without ghosts, shadow triangles no higher than before, and the art-director sees no change in one day and one night view.
+     **Built 2026-12-26** (`SHADOW_BATCH`): 10-13 calls fewer at every R5 spot, both sides, triangles as before. Worst R5 spot
+     1280x800: main 90 calls / 314k, with the tree test 89 / 290k, now 79 / 290k. 844x390: main 109 /
      396k, tree test 109 / 369k, now 98 / 369k. Shadow pass 30 -> 23 calls, 118k as before. Frozen day and night views with a
      half-open gate and a faded wall: 0 pixels differ.
    - The forge adds 0 draw calls where other proxied buildings use its materials; alone it adds up to 3 (its iron, roof and
@@ -1421,7 +1421,7 @@ VS-R22 **What each step brings** (unit tests on set-up states; none runs a match
 VS-R23 **Title labels:** one instanced mesh, **1 draw call**, <= 60 quads, one atlas <= 512 x 256 made once at load (18 texts, no names in it), no shadow, no DOM per villager. Billboard in the shader; per frame only positions of
     labels in view are written into a fixed array: no allocation, <= 0.2 ms at 4x throttle for 48. The huddle rule is a pure function run at <= 5 Hz. The label sits where the body is **drawn** (`drawnOffset`).
 VS-R24 **Panel:** five fixed bar rows and one text line in the bottom panel, written only when a value changes (once a second). No tooltip or bar over the play view.
-VS-R25 **Draw budget (R5, R6):** the forge adds **up to 3 calls** (its iron, roof and pitch parts, where no other proxied building shares them; existing materials and proxy boxes) and <= 2.5k triangles a look; labels add 1 call. Today's worst view is 83 of 85 calls, so **`CAST_MAX` 12 ships with or before step 19** and one `&hurt=1` run per side shows this release <= 85 calls / 320k, shadow 35 / 125k (R5). Before the ghosts ship: <= 86 at the worst R5 spot.
+VS-R25 **Draw budget (R5, R6):** the forge adds **up to 3 calls** (its iron, roof and pitch parts, where no other proxied building shares them; existing materials and proxy boxes) and <= 2.5k triangles a look; labels add 1 call. Today's worst view is 83 of 85 calls, so **`CAST_MAX` 12 ships with or before step 19** and one `&hurt=1` run per side shows this release inside R5. Before the ghosts ship: <= 82 calls at the worst R5 spot.
 VS-R26 **Clip room:** caps stay 680,000 B. Man 55,052 B free. Girl 10,104 B free: **first** drop her other ~308 still tracks (constant and within 0.001 of rest: about 35 KB) with the pose test of repairs brief 13.4, then add `smith`. A loop costs 15-20 KB.
     Other clips stay as they are. The smith's blow is on the clip's own time, no server contact frame.
 
