@@ -1,0 +1,629 @@
+"""Of Fire and Fang UD1: the page shows what the village knows (docs/arcade/of-fire-and-fang.md "Unseen deaths", docs/tech
+UD-R1 to R10). The same match twice, a villager killed out of everybody's sight in one of them: until the village knows,
+nothing a person's page gets may differ."""
+import json
+import math
+import random
+
+import pytest
+
+from arcade.games import fang, fang_maps, perception
+from arcade.games import fang_village as fv
+from arcade.tests.fang_leaks import WATCHER, assert_vampire_blind
+from arcade.tests.test_fang_village import game, unit
+
+ROW = 7
+FOLK = (fang.VILLAGER, fang.SOLDIER)
+
+
+def put(u, x, y):
+    u.x, u.y, u.mx, u.my = float(x), float(y), 0.0, 0.0
+
+
+def ids(v):
+    return v["u"][::ROW]
+
+
+def folk(g):
+    return [u for u in g.units.values() if u.alive and u.kind in FOLK and u.side == fang.HUMANS]
+
+
+def night(g, after=5.0):
+    g.t = g.static()["day_s"] + after
+    for _ in range(2):
+        g.step(0.05)
+    assert g.phase == "night"
+
+
+class World:
+    """A quiet night: two people and the village in the south, one townsperson `w` alone 45 m and more north of them all.
+    Nobody moves: every unit is put back on its spot after each tick."""
+
+    def __init__(self, trade="idle", fate="alive", kill=True):
+        self.g = g = game(humans=2, settings={"speed": "fast"})
+        vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+        self.x, self.top = vx, vy
+        for c in [u for u in g.units.values() if u.side == fang.WILD]:
+            g.units.pop(c.uid)
+        g.res.update(food=900, water=900, wood=900, stone=900)
+        self.away = g._walkable(vx, g.play[3] - 4)
+        self.town = [g._walkable(vx + dx * 2, vy - 4 + dy * 2) for dy in range(4) for dx in range(-3, 4)]
+        self.h0, self.h1 = unit(g, "h0"), unit(g, "h1")
+        self.w = self.pick(g)
+        self.home = {self.h0.uid: self.town[0], self.h1.uid: self.town[6], self.w.uid: self.away}
+        spots = iter(self.town[7:])
+        for u in folk(g):
+            if u is not self.w:
+                self.home[u.uid] = next(spots)
+        for u in g.units.values():
+            if u.kind == fang.VAMPIRE:
+                self.home[u.uid] = g._walkable(g.play[0] + 3, g.play[1] + 3)
+        for u in folk(g):
+            u.job, u.path, u.preq, u.dest = ("hold", *self.home[u.uid]), [], None, None
+        night(g)
+        self.still()
+        self.trade = trade
+        getattr(self, "as_" + trade)()
+        self.still()
+        for _ in range(30):
+            self.step()
+        g.vseen[self.w.uid] = g.t
+        assert math.hypot(self.w.x - self.h0.x, self.w.y - self.h0.y) >= 45
+        g.fx = []
+        if fate != "alive":
+            g.kill(self.w.uid, by=unit(g, "v0").uid)
+            assert g.away and not g.dead_known
+        self.fate, self.t0 = fate, g.t
+
+    def pick(self, g):
+        return next(u for u in folk(g) if u.kind == fang.VILLAGER)
+
+    def still(self):
+        for uid, (x, y) in self.home.items():
+            u = self.g.units.get(uid)
+            if u is not None and u.alive and u.post is None:
+                put(u, x, y)
+
+    def step(self):
+        self.g.step(0.05)
+        self.still()
+        if getattr(self, "fate", None) == "covered" and self.g.t >= self.t0 + 10 and self.w.uid in self.g.units:
+            self.g._remove_body(self.w)
+
+    def sent(self, viewers):
+        """What each connection is sent in a tick, and the events, as room.py does."""
+        fx, self.g.fx = self.g.fx, []
+        return {(p, k): x for p in viewers for k, x in (
+            ("view", json.dumps(self.g.view(p))), ("static", json.dumps(self.g.static(p))), ("key", repr(self.g.static_key(p))),
+            ("fx", json.dumps([self.g.fx_strip(p, e) for e in fx if self.g.fx_visible(p, e)])))}
+
+    # the trades: what w does when it falls
+    def as_idle(self):
+        pass
+
+    def as_hungry(self):
+        self.w.hungry = 1
+
+    def as_follower(self):
+        self.g._take(self.h0, self.w)
+        self.g._take(self.h0, next(u for u in folk(self.g) if u is not self.w and u.leader is None))
+
+    def as_repairer(self):
+        self.g.order_mend("h0", [self.w])
+
+    def as_builder(self):
+        self.g.order_plan("h0", [self.w])
+
+    def as_smith(self):
+        g = self.g
+        b = g.place_building("forge", self.x - 12, self.top, done=True) or g.place_building("forge", self.x - 16, self.top + 4, done=True)
+        g._side_sees_buildings(fang.HUMANS, only=[b], force=True)
+        g.order_forge("h0", [self.w], b.bid)
+        g.smithies[b.bid].by = "h0"
+
+    def as_bowman(self):
+        g, w = self.g, self.w
+        b = g.place_building("tower", *self.away, done=True)
+        g._side_sees_buildings(fang.HUMANS, only=[b], force=True)
+        w.kind, w.w, b.post, w.post = fang.SOLDIER, "bow", w.uid, b.bid
+        put(w, b.cx, b.cy)
+
+    def as_titled(self):
+        self.g.credit(self.w, 2, 5000.0)
+        self.g.give_by_hand("h0", self.w)
+        assert self.w.title and self.w.sk_out
+
+    def as_arming(self):
+        self.as_follower()
+        g = self.g
+        self.w.fol_n = g._fol_seq = g._fol_seq + 1  # the newest: the Arm row takes it
+        g.command("h0", {"t": "arm", "w": "sword"})
+        assert self.w.uid in g._arming
+
+
+TRADES = [k[3:] for k in vars(World) if k.startswith("as_")]
+ACTS = {
+    "gather": {"t": "cmd", "c": "gather", "tgt": {"id": 0}},
+    "hunt": {"t": "cmd", "c": "hunt", "tgt": {"id": 0}},
+    "guard": {"t": "cmd", "c": "guard", "tgt": {"x": 300, "y": 300}},
+    "repair": {"t": "cmd", "c": "repair"},
+    "plan": {"t": "cmd", "c": "plan"},
+    "free": {"t": "cmd", "c": "free"},
+    "no site": {"t": "cmd", "c": "build", "tgt": {"id": 9999}},
+    "unfollow": {"t": "unfollow"},
+    "follow": {"t": "follow"},
+}
+ALONE = {
+    "hold": [{"t": "order", "o": "hold"}],
+    "arm": [{"t": "arm", "w": "axe"}, {"t": "arm", "w": "axe"}, {"t": "arm", "w": "bow"}],
+    "order gather": [{"t": "order", "o": "gather"}],
+    "order hunt": [{"t": "order", "o": "hunt"}],
+    "order build": [{"t": "order", "o": "build"}],
+    "one": [{"t": "order", "o": "follow"}],
+    "all": [{"t": "order", "o": "follow", "all": True}],
+    "settler": [{"t": "settler"}, {"t": "settler"}],
+}
+
+
+def same(a, b, viewers, what, moving=False):
+    """`moving`: one who was told to go somewhere takes its turn at the path finder, so the others may start a tick later:
+    whose rows there are counts, not where they stand."""
+    x, y = a.sent(viewers), b.sent(viewers)
+    if moving:
+        for z in (x, y):
+            for p in viewers:
+                v = json.loads(z[p, "view"])
+                z[p, "view"] = json.dumps({**v, "u": ids(v)})
+    for k in x:
+        assert x[k] == y[k], f"{what}: {k[0]}'s {k[1]} tells\n{x[k][-1500:]}\n{y[k][-1500:]}"
+
+
+@pytest.mark.parametrize("fallen_mate", [False, True])
+@pytest.mark.parametrize("trade", TRADES)
+def test_nothing_tells_for_59_seconds(trade, fallen_mate):
+    """UD-R7: leader, team-mate (living and fallen) and watcher; the body left lying and covered after 10 s."""
+    worlds = [World(trade, fate) for fate in ("alive", "left", "covered")]
+    if fallen_mate:
+        for w in worlds:
+            w.g.kill(w.h1.uid)
+            w.g.fx = []
+    viewers = ("h0", "h1", WATCHER)
+    base = worlds[0]
+    n = int(59 * base.g._f() * base.g.TICK) - 2
+    for tick in range(n):
+        shown = tick % 4 == 0 or tick < 4
+        for w in worlds:
+            w.step()
+        if not shown:
+            continue
+        want = base.sent(viewers)
+        for w in worlds[1:]:
+            got = w.sent(viewers)
+            for k in want:
+                assert want[k] == got[k], f"{trade}, {w.fate}, tick {tick}: {k[0]}'s {k[1]} tells\n{want[k][-1200:]}\n{got[k][-1200:]}"
+    assert worlds[2].w.uid not in worlds[2].g.units and all(w.w.uid in w.g.fell for w in worlds[1:])
+
+
+@pytest.mark.parametrize("act", [*ACTS, *ALONE])
+@pytest.mark.parametrize("trade", ["follower", "arming", "idle", "bowman"])
+def test_every_order_gets_the_same_answer(trade, act):
+    """UD-R6: refusals, events, prices, stock and limits, with the fallen one's id among the others and alone."""
+    a, b = World(trade, "alive"), World(trade, "left")
+    for alone in (False, True):
+        for w in (a, b):
+            g, uid = w.g, w.w.uid
+            mates = [] if alone else [v.uid for v in folk(g) if v.leader == w.h0.uid and v.uid != uid]
+            for m in ALONE.get(act) or [{**ACTS[act], "v": [uid, *mates]}]:
+                if m.get("o") in ("gather", "hunt"):
+                    n = g.nodes[0] if m["o"] == "gather" else g.m["herds"][0]
+                    m = {**m, "x": n["x"], "y": n["y"]}
+                g.command("h0", m)
+        for tick in range(40):
+            same(a, b, ("h0", "h1", WATCHER), f"{trade}, {act}, alone {alone}, tick {tick}", moving=True)
+            for w in (a, b):
+                w.step()
+                # who is told to go somewhere stays where it is: only the answers and the lists are compared
+                for v in folk(w.g):
+                    v.path, v.preq, v.dest = [], None, None
+
+
+def news(w, seconds, pid="h0"):
+    out = []
+    for _ in range(int(seconds * w.g.TICK)):
+        w.step()
+        fx, w.g.fx = w.g.fx, []
+        out += [e for e in fx if e.get("k") in ("missing", "taken") and e.get("to") == pid]
+    return out
+
+
+def test_the_news_changes_everything_in_one_view():
+    """At the notice: head count, price, lists and follower count together, on every page; the leader is told."""
+    w = World("follower", "left")
+    g, uid = w.g, w.w.uid
+    g.give_by_hand("h0", next(iter(g.away)))
+    g.credit(g.away[0], 2, 5000.0)
+    was = g.view("h0")
+    assert was["me"]["fol"] == 2 and [r[0] for r in was["me"]["fl"]][0] == uid
+    got = []
+    for _ in range(int(62 * g._f() * g.TICK)):
+        w.step()
+        v = g.view("h0"), g.view("h1")
+        got += [e for e in g.fx if e.get("k") == "missing" and e.get("to") == "h0"]
+        g.fx = []
+        if got:
+            break
+        assert v[0]["r"][4:9] == was["r"][4:9] and v[0]["me"]["fol"] == 2
+    assert got and got[0]["n"] == g.name_of(uid)
+    for x in v:
+        assert x["r"][4] == was["r"][4] - 1 and x["r"][8] == was["r"][8] - 1 and x["r"][9] <= was["r"][9]
+        assert uid not in x["bh"] and uid not in x["ti"][::2] and uid not in x["sk"]
+    assert v[0]["me"]["fol"] == 1 and uid not in [r[0] for r in v[0]["me"]["fl"]]
+    assert uid not in g.fell and not g.away
+
+
+def test_a_teammate_told_first_leaves_the_leaders_group_as_it_is():
+    """Two clocks: the village knows when one living hero is told; the leader's own followers change when he is."""
+    w = World("follower", "left")
+    g, uid = w.g, w.w.uid
+    before = g.view("h1")["r"]
+    g._taken(g.units[uid], ["h1"])
+    v0, v1 = g.view("h0"), g.view("h1")
+    assert v0["r"] == v1["r"] and v0["r"][4] == before[4] - 1
+    assert v0["me"]["fol"] == 2 and uid in [r[0] for r in v0["me"]["fl"]]
+    assert [e["k"] for e in news(w, 62 * g._f())] == ["missing"]
+    assert g.view("h0")["me"]["fol"] == 1 and uid not in g.fell
+
+
+def test_what_only_a_fallen_hero_hears_the_village_does_not_know():
+    w = World("idle", "alive")
+    g = w.g
+    g.kill(w.h1.uid)
+    before = g.view("h0")["r"]
+    x, y = w.h1.x, w.h1.y + 25
+    put(w.w, x, y)
+    # nobody living near: the others move off
+    for u in [w.h0, *folk(g)]:
+        if u is not w.w:
+            w.home[u.uid] = g._walkable(g.play[2] - 4, g.play[3] - 4)
+    w.home[w.w.uid] = (x, y)
+    w.step()
+    g.fx = []
+    g.kill(w.w.uid, by=unit(g, "v0").uid)
+    assert [(e["k"], e["to"]) for e in g.fx if e.get("k") == "taken"] == [("taken", "h1")]
+    assert w.w.uid in ids(g.view("h1")) and w.w.uid not in ids(g.view("h0"))
+    assert g.view("h0")["r"][4] == before[4] and len(g.away) == 1
+
+
+def test_an_arming_followers_price_comes_back_once_when_its_player_knows():
+    w = World("arming", "left")
+    g = w.g
+    cost = fv.WEAPONS["sword"]["cost"]
+    g._refill_berries = g._burn = lambda: None
+    stock = dict(g.res)
+    assert [e["k"] for e in news(w, 58 * g._f())] == [] and g.res == stock
+    assert [e["k"] for e in news(w, 4 * g._f())] == ["missing"]
+    w.step()
+    assert all(g.res[k] == stock[k] + cost.get(k, 0) for k in stock) and not g._arming
+    news(w, 3)
+    assert all(g.res[k] == stock[k] + cost.get(k, 0) for k in stock)
+
+
+def test_an_arming_one_let_go_gives_its_price_back_at_once_as_a_living_one():
+    for fate in ("alive", "left"):
+        w = World("arming", fate)
+        g = w.g
+        stock = dict(g.res)
+        g.command("h0", {"t": "order", "o": "hold"})
+        w.step()
+        assert all(g.res[k] == stock[k] + fv.WEAPONS["sword"]["cost"].get(k, 0) for k in stock), fate
+
+
+def test_the_twenty_followers_count_who_fell_unseen():
+    w = World("follower", "left")
+    g = w.g
+    x, y = w.town[3]
+    for i in range(30):
+        u = g._unit(fang.VILLAGER, fang.HUMANS, x, y, 30, 3.0)
+        u.job = ("hold", x, y)
+    g.fx = []
+    g.command("h0", {"t": "order", "o": "follow", "all": True})
+    assert g.view("h0")["me"]["fol"] == fv.MAX_FOLLOWERS == 20
+    g.command("h0", {"t": "order", "o": "follow"})
+    assert [e["c"] for e in g.fx if e.get("k") == "noorder"] == ["max_followers"]
+
+
+def test_a_leader_who_falls_lets_its_fallen_followers_go_as_the_living():
+    a, b = World("follower", "alive"), World("follower", "left")
+    for w in (a, b):
+        w.g.kill(w.h0.uid)
+        w.g.fx = []
+        w.step()
+    assert not a.g.followers(a.h0) and not b.g.followers(b.h0) and b.g.view("h0")["me"]["fol"] == 0
+    same(a, b, ("h0", "h1"), "after the leader fell")
+
+
+# --------------------------------------------------------------------------------------- earshot (UD-R2)
+def level(g):
+    """The heights a flat field would have."""
+    g._los_model()
+    g._hgrid = type(g._hgrid)("f", [3.0]) * len(g._hgrid)
+
+
+@pytest.mark.parametrize("dx,dy,heard", [(0, -29.9, True), (0, -30.1, False), (29, 13, True), (-29, 13, True), (29, -13, False),
+                                         (0, -31, False), (32, 13, True), (34.3, 13, False), (37, 0, False), (0, 31, False)])
+def test_who_hears_and_who_gets_the_row_is_one_shape(dx, dy, heard):
+    """On level ground: heard means the line, the body on that page and the village told, in that view; else nothing."""
+    w = World("idle", "alive")
+    g = w.g
+    level(g)
+    hero = w.h0
+    x, y = g.m["village"]["x"], (g.play[1] + g.play[3]) / 2
+    w.home[hero.uid] = (x, y)
+    spot = (x + dx, y + dy)
+    for u in [w.h1, *folk(g)]:
+        w.home[u.uid] = (x - 40 * (1 if dx >= 0 else -1), y + 40)
+    w.home[w.w.uid] = spot
+    w.still()
+    g.lights[:] = []
+    g._sight()
+    assert (w.w.uid in ids(g.view("h0"))) == heard  # living: its row
+    g.fx = []
+    g.kill(w.w.uid, by=unit(g, "v0").uid)
+    assert not g.dead_known
+    assert [e["k"] for e in g.fx if e.get("to") == "h0"] == (["taken"] if heard else [])
+    assert (w.w.uid in ids(g.view("h0"))) == heard and bool(g.away) != heard
+    assert w.w.uid not in ids(g.view("h1"))
+
+
+def corners(aspect, n=9):
+    """Rays of a play view of `aspect` with CAM: (direction east, up, north) from the camera."""
+    cam = fang_maps.CAM
+    d = math.hypot(cam["up"], cam["back"])
+    f, up = (0.0, -cam["up"] / d, cam["back"] / d), (0.0, cam["back"] / d, cam["up"] / d)
+    t = math.tan(math.radians(cam["fov"] / 2))
+    for i in range(n):
+        for j in range(n):
+            a, b = (2 * i / (n - 1) - 1) * t * aspect, (2 * j / (n - 1) - 1) * t
+            yield a, f[1] + b * up[1], f[2] + b * up[2]
+
+
+@pytest.mark.parametrize("aspect", [16 / 9, 2.63, 3.03, 3.1])
+def test_everything_on_screen_is_in_earshot(aspect):
+    """Done means 1: from the village, both tower hills, the river bed and the field's corners, with the map's heights."""
+    g = game()
+    x0, y0, x1, y1 = g.play
+    hg = g._los_model()[0]
+    walk = [k for k in range(len(hg)) if g.nav.walk[k]]
+    high = sorted(walk, key=lambda k: -hg[k])
+    first = g.nav.center(high[0])
+    second = next(g.nav.center(k) for k in high if math.dist(g.nav.center(k), first) > 20)
+    river = g.nav.center(min(walk, key=lambda k: hg[k]))
+    spots = [(g.m["village"]["x"], g.m["village"]["y"]), first, second, river, (x0, y0), (x1, y0), (x0, y1), (x1, y1)]
+    cam = fang_maps.CAM
+    for hx, hy in spots:
+        ground = g._hgrid_at(hx, hy)
+        for ex, ez, ny in corners(aspect):
+            p = None
+            for s in range(1, 600):  # walk the ray down to the ground
+                k = s * 0.1
+                px, py, pz = hx + ex * k, hy - cam["back"] + ny * k, ground + cam["up"] + ez * k
+                if pz <= g._hgrid_at(px, py):
+                    p = (px, py)
+                    break
+            if p is not None and x0 <= p[0] <= x1 and y0 <= p[1] <= y1:
+                assert g.in_earshot(hx, hy, *p), (hx, hy, p)
+
+
+def test_the_hero_walks_there_in_the_dark_and_finds_nothing():
+    w = World("idle", "left")
+    g = w.g
+    g.lights[:] = []
+    x, y = w.w.x, w.w.y
+    away = 12.0  # farther than anybody sees a body in the dark, well within earshot
+    assert away > g.sight_range(fang.HUMANS)
+    w.home[w.h0.uid] = g._walkable(x, y - away)
+    g.fx = []
+    for _ in range(60):
+        w.step()
+        v = g.view("h0")
+        assert w.w.uid not in ids(v) and v["r"][4] == g.townsfolk() + 1
+    assert not [e for e in g.fx if e.get("to") == "h0"]
+    w.home[w.h0.uid] = (x + 1, y)  # and now he sees it
+    for _ in range(12):
+        w.step()
+    v = g.view("h0")
+    assert w.w.uid in ids(v)
+    assert [e["k"] for e in g.fx if e.get("to") == "h0" and e["k"] != "evidence"] == ["taken"]
+    assert v["r"][4] == g.townsfolk()
+
+
+def test_missing_and_not_found_draws_no_body():
+    w = World("idle", "left")
+    g = w.g
+    news(w, 62 * g._f())
+    assert w.w.uid in g.missing and w.w.uid in g.units
+    w.home[w.h0.uid] = g._walkable(w.w.x, w.w.y - 12.0)
+    w.step()
+    assert w.w.uid not in ids(g.view("h0"))
+
+
+def test_a_fallen_heros_page_stays_where_its_body_was_last_seen():
+    """UD-R7, fourth: a vampire drags the hero's body 20 m, nobody sees it: the same rows as with the body left."""
+    a, b = World("idle", "alive"), World("idle", "alive")
+    out = []
+    for w in (a, b):
+        g, hero = w.g, w.h1
+        w.home[hero.uid] = (w.x - 20, w.top + 34)
+        w.home[w.w.uid] = (w.x - 20, w.top + 8)  # in earshot of the fallen one, 26 m off
+        for u in folk(g):
+            if u is not w.w:
+                w.home[u.uid] = g._walkable(g.play[2] - 4, g.play[3] - 4)
+        w.home[w.h0.uid] = g._walkable(g.play[2] - 6, g.play[3] - 4)
+        w.step()
+        g.kill(hero.uid, by=unit(g, "v0").uid)
+        g.fx = []
+        w.step()
+        if w is b:
+            v = unit(g, "v0")
+            g._mask(v, hero)
+            put(hero, hero.x - 14, hero.y + 14)
+        w.step()
+        out.append(json.dumps(g.view("h1")))
+        if w is b:
+            g._remove_body(hero)
+            assert g.ear_of(hero) == (round(w.x - 20, 1), round(w.top + 34, 1))
+    assert out[0] == out[1] and a.w.uid in ids(json.loads(out[0]))
+
+
+def test_a_bots_only_room_and_the_end_still_show_all():
+    g = fang.Game({"speed": "fast"}, random.Random(1))
+    for side in (fang.HUMANS, fang.VAMPIRES):
+        g.add_bot(side)
+    g.begin()
+    w = folk(g)[0]
+    put(w, g.play[0] + 2, g.play[1] + 2)
+    assert w.uid in ids(g.view(WATCHER))
+    w = World("idle", "left")
+    assert ids(w.g.view(WATCHER)) == []
+    w.g.result = "Draw"
+    assert w.w.uid in ids(w.g.view("h0"))
+
+
+def test_vampires_and_watchers_get_nothing_of_it():
+    def seat(g):
+        for u in list(g.units.values()):
+            if u.side == fang.WILD:
+                g.units.pop(u.uid)
+        x0, y0, x1, y1 = g.play
+        for k, p in enumerate(("v0", "v1")):
+            put(unit(g, p), *g._walkable(x0 + 3 + 3 * k, y1 - 3))
+        for u in folk(g):
+            u.job = ("hold", u.x, u.y)
+
+    def told(g):
+        seat(g)
+        w = folk(g)[0]
+        g.kill(w.uid)
+        g.fx = []
+
+    def untold(g):
+        seat(g)
+        w = folk(g)[0]
+        see, g.near = g.near, lambda *a: []  # nobody saw it
+        g.kill(w.uid)
+        g.near = see
+        g.fx = []
+        assert g.fell
+
+    assert_vampire_blind(told, untold, vampires=2, ticks=3)
+
+
+# --------------------------------------------------------------------------------------- the wire (UD-R8)
+def test_vc_counts_what_the_village_knows():
+    w = World("bowman", "left")
+    g = w.g
+    men = folk(g)
+    bows = sum(u.kind == fang.SOLDIER and u.w == "bow" for u in men) + 1  # and the one nobody misses yet
+    free = sum(u.kind == fang.VILLAGER and g.bot_may(u) for u in men)
+    lights = sum(b.kind in ("torch", "brazier") and b.done and b.light[3] for b in g.buildings.values())
+    g.set_connected("h0", True)
+    for _ in range(25):
+        w.step()
+        g.view("h1")
+    vc = g.view("h0")["vc"]
+    assert vc[0] == free and vc[1] == bows and vc[5] == lights and len(vc) == 6
+    g.view("h0")
+    g.give_by_hand("h1", next(u for u in men if u.kind == fang.VILLAGER))
+    got = []
+    for _ in range(40):
+        w.step()
+        got += [v["vc"] for v in [g.view("h0")] if "vc" in v]
+    assert got[0][0] == free - 1
+
+
+def test_vc_comes_at_once_on_a_change_and_every_4_seconds():
+    w = World("idle", "alive")
+    g = w.g
+    got = []
+    for _ in range(int(16 * g.TICK)):
+        w.step()
+        if g.tick_no % g.SEND_EVERY == 0 and "vc" in g.view("h0"):
+            got.append(g.tick_no)
+    assert len(got) in (4, 5) and all(b - a == 80 for a, b in zip(got[-3:], got[-2:]))
+    size = len(json.dumps({"vc": [60, 20, 20, 20, 20, 32]}, separators=(",", ":")))
+    assert size * (1 + 0.25) <= 35 * 1.3 and size <= 35  # a change a second and the 4 s beat
+    assert not any("vc" in g.view(p) for p in ("v0", WATCHER))
+    g.set_connected("h1", True)  # a second tab, a rejoin: the next view has it
+    assert "vc" in g.view("h1") and "vc" not in g.view("h1")
+
+
+def test_fl_carries_the_kind_code():
+    w = World("arming", "left")
+    v = w.g.view("h0")
+    assert [r[2] for r in v["me"]["fl"]] == [u.code() for u in w.g.followers(w.h0)]
+    assert len(v["me"]["fl"]) == 2 and v["me"]["fw"] >= 1
+    assert [r[0] for r in v["me"]["fl"] if r[0] not in ids(v)] == [w.w.uid]  # no row: the page needs the code
+
+
+def test_the_settlers_price_shown_is_the_price_paid():
+    for known in (False, True):
+        w = World("idle", "left")
+        g = w.g
+        if known:
+            g._taken(g.units[w.w.uid], ["h1"])
+        shown = g.view("h0")["r"][9:11]
+        food, water = g.res["food"], g.res["water"]
+        g.command("h0", {"t": "settler"})
+        assert [food - g.res["food"], water - g.res["water"]] == shown
+
+
+def test_the_dawn_counts_only_the_dead_this_player_knows_of():
+    w = World("idle", "alive")
+    g = w.g
+    w.w.ordered_by, w.w.ordered_t = "h0", g.t
+    g.kill(w.w.uid, by=unit(g, "v0").uid)
+    assert not any("killed" in ln for ln in g.night_summary_lines("h0"))
+    g._taken(g.units[w.w.uid], ["h0"])
+    assert [ln for ln in g.night_summary_lines("h0") if "killed" in ln]
+
+
+def test_a_tower_is_manned_until_the_village_knows():
+    """A second bowman sent there stands at its foot, as beside a living one."""
+    w = World("bowman", "left")
+    g = w.g
+    b = g.buildings[w.w.post]
+    other = next(u for u in folk(g) if u.kind == fang.SOLDIER)
+    other.w = "bow"
+    w.home.pop(other.uid)
+    put(other, *b.door)
+    other.job = ("hold", other.x, other.y)
+    g.near = lambda *a: []
+    for _ in range(10):
+        g.step(0.05)
+    assert other.post is None and b.post == w.w.uid
+
+
+def test_fell_stays_small_and_empties():
+    g = game(humans=2, settings={"speed": "fast"})
+    night(g)
+    g.near = lambda *a: []
+    for pid in ("h0", "h1"):
+        put(unit(g, pid), g.play[0] + 1, g.play[1] + 1)
+    far = (g.play[2] - 1, g.play[3] - 1)
+    for u in folk(g):
+        put(u, *far)
+        g.kill(u.uid)
+    assert len(g.fell) == len(g.away) == 12 or len(g.fell) <= 60
+    for uid in list(g.fell):
+        g._news(g.fell[uid], "missing")
+        g._tell("h0", {("missing", uid): g.t})
+        g._fell_drop(uid)
+    assert not g.fell and not g.away
+
+
+def test_the_notice_words_do_not_change():
+    w = World("titled", "left")
+    g = w.g
+    got = news(w, 62 * g._f())
+    assert [(e["k"], e["n"], e.get("c")) for e in got] == [("missing", g.name_of(w.w.uid), w.w.title)]
+    assert perception.NOTICE_S == 60.0

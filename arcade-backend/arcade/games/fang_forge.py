@@ -79,7 +79,7 @@ class Forge:
         """The humans' memory or the buildings changed: a forge that is gone, and known to be, is forgotten. Its smith
         goes back to the job before."""
         for bid in [k for k in self.smithies if k not in self.hrows and k not in self.buildings]:
-            v = self._smith(self.smithies[bid])
+            v = self._smith_known(self.smithies[bid])
             if v is not None:
                 self._mend_off(v)
             del self.smithies[bid]
@@ -95,6 +95,11 @@ class Forge:
         """The living smith of forge s, else None."""
         v = self.units.get(s.smith)
         return v if v is not None and v.alive and v.forge == s.bid else None
+
+    def _smith_known(self, s):
+        """The smith of forge s as the village knows it: the living one, or one who fell unseen until they learn of it."""
+        f = self.fell.get(s.smith)
+        return f if f is not None and not f.told and f.forge == s.bid else self._smith(s)
 
     def _unsmith(self, v):
         """v's forge order is over (its job is untouched)."""
@@ -116,7 +121,7 @@ class Forge:
         had goes back to its old job."""
         s = self.smithies[bid]
         v = min(vs, key=lambda v: (math.hypot(v.x - s.x, v.y - s.y), v.uid))
-        old = self._smith(s)
+        old = self._smith(s) if pid is None else self._smith_known(s)
         if old is v:
             self.give_by_hand(pid, v)
             s.by = pid
@@ -265,8 +270,8 @@ class Forge:
         three are of the first one that has a smith."""
         if not self.rack_on or not (self.t - self.forge_changed <= CHANGE_S or 14 <= self.tick_no % 20 < 16):
             return {}
-        s = min(self.smithies.values(), key=lambda s: (self._smith(s) is None, s.begun is None, s.bid), default=None)
-        v = self._smith(s) if s is not None else None
+        s = min(self.smithies.values(), key=lambda s: (self._smith_known(s) is None, s.begun is None, s.bid), default=None)
+        v = self._smith_known(s) if s is not None else None
         kind, pct = (ORDER.index(s.begun[0]), int(10 * s.begun[1] / FORGE_S + 1e-9) * 10) if s and s.begun else (-1, 0)
         return {"fo": [ORDER.index(self.forge_make), *(self.rack[w] for w in ORDER), self.forge_cap(), kind, pct,
                        v.uid if v is not None and not v.hidden else 0]}

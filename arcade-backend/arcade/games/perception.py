@@ -18,9 +18,14 @@ sighting replaces them or they expire (owner fog rule 2026-12-18: out-of-sight t
   expected home is "missing"; the notice holds a name only (never the cause, the killer or a position) and spreads
   like a report: a follower's own hero notices directly (its job giver), the rest go on the storehouse board, carried
   by townspeople who pass the storehouse, read by a hero who stands there, announced by a bell a carrier reaches.
-  Hiding the body delays its discovery, not the notice (`gone`, UD0), and the notice never says a body was hidden.
-  A returning townsperson cancels it ("<name> is back"). A follower that fell out of every human's sight stays in its
-  hero's count, and an upgrade it was paid for stays unrefunded, until the notice reaches that player (FO3)."""
+  Hiding the body delays its discovery, not the notice (UD0), and the notice never says a body was hidden.
+  A returning townsperson cancels it ("<name> is back").
+- Unseen deaths (UD-R1 to R8): the page shows what the village knows. A townsperson who fell unseen is kept in `fell`
+  as it was at that moment, and counts as out at work (`away`) in every number, price and list until the village knows:
+  its death was seen, its body found, or one living hero was told. For its own hero it stays a follower who takes orders
+  until that very player knows (`fallen_followers`). Nobody gets the row of a townsperson out of earshot, living or
+  fallen (`in_earshot`, the same shape that decides who hears a death)."""
+import copy
 import math
 from array import array
 
@@ -41,6 +46,8 @@ TOWN_EVERY = 1.0  # a townsperson re-checks a foe it already remembers at most o
 NOTICE_S = 60.0  # CL6: unseen this long while expected home (dusk / night) = missing (x the speed factor)
 NOTICE_DAY_S = fang_maps.RADII["notice_day_s"]  # step 5; by day: past a gather trip's time (x the speed factor)
 SCREAM_R = 30.0  # audit 2026-12-20 #1: a hero this close hears a townsperson taken (the command radius)
+EAR_PAD = 2.0  # UD-R2: metres added square to each side of the widest play view
+EAR_BOX = (53.0, -10.0, 53.0)  # nothing on screen lies beyond this many metres to the side, behind, ahead (hilltops too)
 STORE_R = 10.0  # standing this close to the storehouse counts as checking in with the village
 MARKERS = 12  # last-known entries in a view (the nearest; the client draws 6)
 SECTORS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
@@ -53,6 +60,33 @@ def sector(dx, dy) -> int:
     """0..7 clockwise from north (+y is north, the HUD's `bearing`)."""
     a = math.degrees(math.atan2(dx, dy)) % 360
     return int(round(a / 45)) % 8
+
+
+def _view_shape(cam=fang_maps.CAM, aspect=fang_maps.PLAY_VIEW_ASPECT):
+    """The ground a play view of `aspect` shows on level ground, seen from the hero (UD-R2), with EAR_PAD: (the camera's up
+    and back, behind, ahead,
+    half width at the hero, half width gained per metre ahead). Ahead is up the screen = map +y."""
+    up, back = cam["up"], cam["back"]
+    n, pitch, half = math.hypot(up, back), math.atan2(up, back), math.radians(cam["fov"] / 2)
+    side = math.tan(half) * aspect  # half width per metre of depth; depth = (ahead + back) cos + up sin
+    gain = side * back / n
+    wide = side * (back * back + up * up) / n
+    return (up, back, up / math.tan(pitch + half) - back - EAR_PAD, up / math.tan(pitch - half) - back + EAR_PAD,
+            wide + EAR_PAD * math.hypot(1.0, gain), gain)
+
+
+VIEW_SHAPE = _view_shape()
+
+
+def in_view_shape(dx, dy, h=0.0) -> bool:
+    """Is a spot dx to the right and dy up the screen of the hero, on ground h metres above the hero's, inside the widest
+    play view + EAR_PAD?"""
+    up, back, near, far, wide, gain = VIEW_SHAPE
+    if h >= up - 0.5:
+        return False
+    k = up / (up - h)
+    ahead = (dy + back) * k - back
+    return near <= ahead <= far and abs(dx * k) <= wide + gain * ahead
 
 
 def nth_name(i) -> str:
@@ -69,6 +103,7 @@ class Knowledge(Sightings):
         super().__init__(forget)
         self.live: set = set()
         self.news: dict = {}
+        self.ear = None  # UD-R2: a fallen hero whose body was hidden: where its player last had it
         self.bell = None  # (t, sector or None): the last bell heard
         self.ev_out, self.ev_tick = None, 0  # what of `ev` last went out as changed, and in which tick (N1c)
         self.ev: dict = {}  # step 8: evidence id -> [id, x10, y10, body 0 / carcass 1, degrees, until] this player found
@@ -100,9 +135,13 @@ class Perception:
         self.vseen_at: dict = {}  # townsperson uid -> where the village last saw it (the missing notice's place)
         self.tnames: dict = {}  # townsperson uid -> its name, unique in the match (nth_name, in the order first named)
         self.missing: dict = {}  # uid -> {"t", "x", "y"}: noticed missing (the cause is never stored)
-        self.gone: dict = {}  # uid -> a fallen townsperson whose body is hidden or cleared, until its missing notice (UD0)
         self.dead_known: set = set()  # townspeople whose death a human saw (no notice: they are known dead)
-        self.lost: dict = {}  # fallen follower uid -> its hero's uid (FO3)
+        # UD-R5: uid -> a copy of the townsperson as it was when it fell unseen. `alive` there: it is what the humans
+        # still believe, and orders to it change only this copy. It outlives the body, and goes when all who may ask know.
+        self.fell: dict = {}
+        self.away: tuple = ()  # those of `fell` the village doesn't know of yet, by uid
+        self._spots = (-1, {})  # (the sight pass, body and spot -> does somebody of the village see it)
+        self._fell_free = False  # a hero fell: its followers in `fell` are let go with the living ones
         self.board: dict = {}  # (kind, uid) -> t: the storehouse board's news
         self.news_carry: dict = {}  # townsperson uid -> {(kind, uid): t} news it carries
         self.know_forget = (fang_maps.DAY_S + fang_maps.NIGHT_S) * f
@@ -553,6 +592,10 @@ class Perception:
                     continue  # #1: this player already heard it was taken (no "missing" after "taken")
                 at = self.missing.get(uid, {}).get("at")
                 self.emit("missing", to=pid, n=self.name_of(uid), **({"at": at} if at else {}), **self._titled(uid))
+                if self._any_up((pid,)):
+                    self._village_learns(uid)
+                else:
+                    self._fell_drop(uid)
             else:  # back: only to someone who heard it was missing
                 k.news[(kind, uid)] = t
                 if ("missing", uid) in k.news:
@@ -627,13 +670,13 @@ class Perception:
         f = self._f()
         home = self.phase != "day"
         delay = (NOTICE_S if home else NOTICE_DAY_S) * f
-        folk = self._townsfolk()
-        if self.gone:  # UD0: hiding a body delays its discovery, never the notice; by uid, so the order tells nothing
-            folk = sorted(folk + list(self.gone.values()), key=lambda u: u.uid)
+        folk = [u for u in self._townsfolk() if u.alive]
+        if self.fell:  # UD0: hiding a body delays its discovery, never the notice; by uid, so the order tells nothing
+            folk = sorted(folk + list(self.fell.values()), key=lambda u: u.uid)
         for u in folk:
             self.name_of(u.uid)  # named in the order the village first counts them
             last = self.vseen.get(u.uid)
-            if u.alive:
+            if u.uid not in self.fell:
                 if last is None or self._village_sees(u):
                     self.vseen[u.uid] = self.t
                     # where the village saw it; a townsperson first counted out of sight counts from the storehouse
@@ -641,19 +684,19 @@ class Perception:
                     if u.uid in self.missing:
                         self._news(u, "back")
                     continue
-            elif last is None:
-                continue
             if u.uid in self.missing or u.uid in self.dead_known:
                 continue
-            if not u.alive and u.uid not in self.gone and self._village_sees(u, store=False):  # its body found: known dead, not missing
+            body = self.units.get(u.uid) if u.uid in self.fell else None
+            if body is not None and self._village_sees(body, store=False):  # its body found: known dead, not missing
                 self.dead_known.add(u.uid)
-                self._taken(u, self._human_pids(), found=True)  # #1: every human player hears it was found
+                self._taken(body, self._human_pids(), found=True)  # #1: every human player hears it was found
+                self._village_learns(u.uid)
                 continue
             if self.t - last >= delay:
                 self._news(u, "missing")
-                self.gone.pop(u.uid, None)
+                self._fell_drop(u.uid)
         # a body cleaned up: what was known stays known
-        for uid in [i for i in self.vseen if i not in self.units and i not in self.gone]:
+        for uid in [i for i in self.vseen if i not in self.units and (i not in self.fell or i in self.missing)]:
             del self.vseen[uid]
             if uid not in self.missing:  # a hero bot told later still searches the place the notice names
                 self.vseen_at.pop(uid, None)
@@ -669,26 +712,136 @@ class Perception:
             self.missing.pop(u.uid, None)
             self.board.pop(("missing", u.uid), None)
             self.news_carry.setdefault(u.uid, {})[key] = self.t  # it tells of its own return
-        hero = self.units.get(self.lost.get(u.uid, u.leader)) if (u.uid in self.lost or u.leader is not None) else None
+        hero = self.units.get(u.leader) if u.leader is not None else None
         if kind == "missing" and hero is not None and hero.pid is not None and hero.alive:
             self._tell(hero.pid, {key: self.t})
         self.board[key] = self.t
 
-    def on_town_death(self, u):
-        """kill() calls this for a townsperson: a death some other human sees is known at once (no notice)."""
+    def on_town_death(self, u, was=None):
+        """kill() calls this for a townsperson: a death some other human sees is known at once (no notice). `was`: u as it
+        was a moment before (UD-R5)."""
         if u.side != self.HUMANS_SIDE or u.pid is not None:
             return
-        if u.leader is not None:
-            self.lost[u.uid] = u.leader
         for o in self.near(u.x, u.y, max(self.sight_range(self.HUMANS_SIDE), self.sight_range(self.HUMANS_SIDE, True))):
             if o is not u and o.alive and o.side == self.HUMANS_SIDE and self.sees(o, u):
                 self.dead_known.add(u.uid)
                 self._taken(u, self._human_pids())  # seen: the village knows at once, every human player hears
                 return
+        if was is not None and not self.result:
+            self.fell[u.uid] = was
+            self.vseen.setdefault(u.uid, self.t)  # fallen before it was ever counted: it is missed as well
+            self.vseen_at.setdefault(u.uid, self._store())
+            self._fell_changed()
         # audit 2026-12-20 #1: nobody saw it, but a hero in earshot hears the scream (that player only, K1)
-        heard = [pid for pid in self._human_pids() if (h := self.units.get(self.by_pid[pid])) is not None and h.alive
-                 and math.hypot(h.x - u.x, h.y - u.y) <= SCREAM_R]
-        self._taken(u, heard)
+        self._taken(u, [pid for pid in self._human_pids() if self._hears(pid, u.x, u.y)])
+
+    # ------------------------------------------------------------ unseen deaths (UD-R1 to R6)
+    def in_earshot(self, cx, cy, x, y) -> bool:
+        """UD-R2: is x, y within SCREAM_R of a hero at cx, cy, or inside the widest play view + EAR_PAD there, ground heights
+        counted? The one answer to who hears a townsperson fall and whose row a player gets."""
+        dx, dy = x - cx, y - cy
+        if dx * dx + dy * dy <= SCREAM_R * SCREAM_R:
+            return True
+        side, behind, ahead = EAR_BOX
+        if not (-side <= dx <= side and behind <= dy <= ahead):
+            return False
+        hg, nav = self._hgrid or self._los_model()[0], self.nav
+        c, w, x0, y0 = nav.cell, nav.w, nav.x0, nav.y0
+        i, j = min(w - 1, max(0, int((x - x0) // c))), min(nav.h - 1, max(0, int((y - y0) // c)))
+        ci, cj = min(w - 1, max(0, int((cx - x0) // c))), min(nav.h - 1, max(0, int((cy - y0) // c)))
+        return in_view_shape(dx, dy, hg[j * w + i] - hg[cj * w + ci])
+
+    def ear_of(self, me):
+        """Where hero `me` hears from: itself; once fallen the last spot of its body its player was sent, where that
+        player's camera stands. Never the body's true place: a vampire may have dragged it since."""
+        if me.alive:
+            return me.x, me.y
+        if me.hidden:
+            return self.knowledge(me.pid).ear or (me.x, me.y)
+        return self._body_spot(me)
+
+    @staticmethod
+    def _body_spot(b):
+        """Where the humans have body b: where they last saw it while an unseen vampire works on it."""
+        return (b.hrow[2] / 10, b.hrow[3] / 10) if b.hrow else (round(b.x, 1), round(b.y, 1))
+
+    def _hears(self, pid, x, y) -> bool:
+        """Does this human player hear a townsperson taken at x, y? A hero bot by the plain SCREAM_R."""
+        h = self.units.get(self.by_pid.get(pid))
+        if h is None:
+            return False
+        if pid in self.bots:
+            return h.alive and math.hypot(h.x - x, h.y - y) <= SCREAM_R
+        return self.in_earshot(*self.ear_of(h), x, y)  # a fallen one too: for its page and line alone
+
+    def body_shown(self, pid, b) -> bool:
+        """UD-R3: may this player's page show the fallen townsperson b? It heard it fall or was told it was found, or
+        somebody of the village sees the spot now. Never for a missing notice."""
+        if b.hrow != [] and ("taken", b.uid) in self.knowledge(pid).news:
+            return True
+        if self._spots[0] != self.sight_no:  # one look a sight pass for all the players
+            self._spots = (self.sight_no, {})
+        at = b.uid, *self._body_spot(b)
+        seen = self._spots[1].get(at)
+        if seen is None:
+            seen = self._spots[1][at] = self._side_sees_spot(self.ugrid, self.HUMANS_SIDE, at[1], at[2])
+        return seen
+
+    def _fell_changed(self):
+        self.away = tuple(f for uid, f in sorted(self.fell.items())
+                          if uid not in self.dead_known and not f.told) if self.fell else ()
+
+    def _village_learns(self, uid):
+        """The village knows now that uid is gone: it leaves every count and list, and its orders end, on every page in the
+        same view (UD-R5)."""
+        f = self.fell.get(uid)
+        if f is not None and not f.told:
+            f.told = True
+            self._mend_clear(f)
+            self._lists_lose(f)
+            self._fell_changed()
+        self._fell_drop(uid)
+
+    def _fell_drop(self, uid):
+        """Forget the copy of uid once nobody can ask for it: found, or missed with the village and its own hero told."""
+        f = self.fell.get(uid)
+        if f is None:
+            return
+        if uid not in self.dead_known:
+            hero = self.units.get(f.leader) if f.leader is not None else None
+            if uid not in self.missing or not f.told or \
+                    hero is not None and hero.pid is not None and not self.death_known_to(hero.pid, uid):
+                return
+        del self.fell[uid]
+        self._fell_changed()
+
+    def fallen_followers(self, hero):
+        """The followers of `hero` who fell and whose player hasn't learned of it: to that player they follow still."""
+        if not self.fell or hero.pid is None:
+            return []
+        return [f for uid, f in sorted(self.fell.items()) if f.leader == hero.uid and not self.death_known_to(hero.pid, uid)]
+
+    def believed(self, uid):
+        """Townsperson uid as the player it follows believes it: the living one, the copy of a fallen one until that
+        player knows, else None."""
+        v = self.units.get(uid)
+        if v is not None and v.alive:
+            return v
+        f = self.fell.get(uid)
+        hero = self.units.get(f.leader) if f is not None and f.leader is not None else None
+        if hero is None or hero.pid is None or self.death_known_to(hero.pid, uid):
+            return None
+        return f
+
+    def _fell_heroless(self):
+        """A hero fell: who only follows it stands still from the next tick on, as the living ones do (`_villager`)."""
+        self._fell_free = False
+        for uid, f in list(self.fell.items()):
+            hero = self.units.get(f.leader) if f.leader is not None else None
+            if f.job and f.job[0] == "follow" and (hero is None or not hero.alive):
+                f.leader, f.errands, f.fsteer = None, [], None
+                f.job = ("hold", f.x, f.y)
+                self._fell_drop(uid)
 
     def _taken(self, u, pids, found=False):
         """Audit 2026-12-20 #1: tell these players that townsperson u is dead (fx "taken": its name, the place word of
@@ -703,6 +856,12 @@ class Perception:
                 continue
             k.news[("taken", u.uid)] = self.t
             self.emit("taken", to=pid, n=self.name_of(u.uid), at=at, **({"f": 1} if found else {}), **self._titled(u.uid))
+        if self._any_up(pids):
+            self._village_learns(u.uid)
+
+    def _any_up(self, pids):
+        """Is one of these players' heroes alive? What a fallen one alone hears, the village doesn't know."""
+        return any((h := self.units.get(self.by_pid.get(pid))) is not None and h.alive for pid in pids)
 
     def _titled(self, uid):
         """VS-R11: `c`, the title code of the townsperson a notice names, if it has one. Every
@@ -721,7 +880,7 @@ class Perception:
         """FO3: fallen followers of this hero its player has not learned of yet (still counted)."""
         if hero.pid is None:
             return 0
-        return sum(1 for uid, lead in self.lost.items() if lead == hero.uid and not self.death_known_to(hero.pid, uid))
+        return len(self.fallen_followers(hero))
 
     # ------------------------------------------------------------ the bell (K4: direction only)
     def bell_heard(self, b, foe=None):

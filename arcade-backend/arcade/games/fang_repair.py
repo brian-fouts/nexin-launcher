@@ -351,7 +351,7 @@ class Repairs:
             v = self.units.get(uid)
             if v is not None and v.alive and v.mend:
                 out.append(v)
-            else:
+            elif uid not in self.fell or self.fell[uid].told or not self.fell[uid].mend:  # (else: UD-R5, as `_plan_units`)
                 self.menders.discard(uid)
                 self.mend_changed = self.t
         return out if not self.planners else sorted(out, key=lambda v: v.uid)
@@ -652,12 +652,12 @@ class Repairs:
         half a second after a change and every 2 s (TP-R7), so a client keeps the last one it got."""
         out = {"rep": len(self.mend_list)}
         if self.t - self.mend_changed <= 0.5 or self.tick_no % 40 < 2:
-            out["mend"] = [v.uid for v in self._mend_units() if v.mend]
+            out["mend"] = sorted([v.uid for v in self._mend_units() if v.mend] + [f.uid for f in self.away if f.mend])
         return out
 
     def mend_dawn_line(self):
         """The last dawn line: damage they know of and nobody on it; else None."""
         n = len(self.mend_list)
-        if not n or self._mend_units():
+        if not n or self._mend_units() or any(f.mend or f.plan for f in self.away):
             return None
         return f"{n} to repair, nobody on it. Pick a villager, Repair (V)."

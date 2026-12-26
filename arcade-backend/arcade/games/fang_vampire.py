@@ -19,6 +19,7 @@ unseen by the humans, the body's row stays at its start spot (`body_row`).
 
 Numbers not in the N-table (flagged for the game-designer, see the plan's step 6 Built note): STRIKE_S, MELEE_R, FEED_R,
 NEST_R, NEST_PICK_R, LEASH_R, bot go-home margin."""
+import copy
 import math
 
 from . import fang_creatures, fang_maps, fang_sun, fang_village
@@ -288,18 +289,25 @@ class VampireCore:
             return
         if u.act is not None and u.act[0] in ("drag", "cover"):
             self.drop_body(u)  # N16: death drops the body
+        folk = u.side == self.HUMANS_SIDE and u.pid is None and u.kind in (self.VILLAGER, self.SOLDIER)
+        was = copy.copy(u) if folk else None  # UD-R5: what the village believes until it knows
+        if was is not None:
+            was.errands, was.act, was.target = list(u.errands), None, None
         u.alive, u.hp, u.mx, u.my, u.state = False, 0, 0.0, 0.0, 4
         u.target = None
         u.act = None
-        self._mend_clear(u)
-        self._unhand(u)
         self.log_death(u, self.units.get(by) if by is not None else None, cause)  # step 9: the results story
         self.note_death(u, self.units.get(by) if by is not None else None, cause, self._kill_ranged)  # the coach
         self.night_note_death(u, self.units.get(by) if by is not None else None)  # step 11: the night's lines
         if u.kind == self.VAMPIRE:
             self.vdeaths[u.uid] = cause
             return
-        self.on_town_death(u)  # step 7 (CL6, FO3): a death no other human sees is noticed later, as missing
+        if u.kind == self.HERO:
+            self._fell_free = True
+        self.on_town_death(u, was)  # step 7 (CL6, FO3): a death no other human sees is noticed later, as missing
+        if folk and u.uid not in self.fell:  # known to all at once; else its orders end when the village knows (_village_learns)
+            self._mend_clear(u)
+            self._unhand(u)
         if self.body_kind(u) is None:
             return
         u.body = (u.x, u.y)  # where it fell (a human view's body spot while an unseen vampire drags it)
@@ -337,9 +345,8 @@ class VampireCore:
         self.carcasses.pop(b.uid, None)
         if b.pid is None:
             self.units.pop(b.uid, None)
-            if b.side == self.HUMANS_SIDE and b.kind in (self.VILLAGER, self.SOLDIER) and \
-                    b.uid not in self.dead_known and b.uid not in self.missing:
-                self.gone[b.uid] = b  # UD0: the village doesn't know yet: its missing notice still comes (_notices)
+        elif b.side == self.HUMANS_SIDE:
+            self.knowledge(b.pid).ear = self._body_spot(b)  # UD-R2: its player's camera stays there
         if b.hrow:
             self.ghosts[b.uid] = b.hrow  # humans saw it lying there: it leaves their view once nobody sees the spot
 

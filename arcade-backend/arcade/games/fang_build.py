@@ -87,7 +87,7 @@ class PlanBuild:
         wood, stone = max(10, -(-5 * self.s0 // 6)), -(-self.s0 // 6)
         if self._burn_paid_day != self.day:
             wood += self.lamp_wood() + sum(BURN.get(KINDS[row[1]], 0) for row, _ in self.hrows.values() if row[7] < 3)
-        if weapon and any(s.smith for s in self.smithies.values()):
+        if weapon and any(self._smith(s) for s in self.smithies.values()):
             w = self.forge_make
             if self.rack[w] + sum(s.begun is not None and s.begun[0] == w for s in self.smithies.values()) < self.forge_cap():
                 wood += FORGE_COST[w].get("wood", 0)
@@ -279,12 +279,13 @@ class PlanBuild:
 
     # ------------------------------------------------------------------------------------------- the dispatcher
     def _plan_units(self):
+        """Who can build now: the living ones. One who fell unseen keeps the order until the village knows (UD-R5)."""
         out = []
         for uid in sorted(self.planners):
             v = self.units.get(uid)
             if v is not None and v.alive and v.plan:
                 out.append(v)
-            else:
+            elif uid not in self.fell or self.fell[uid].told or not self.fell[uid].plan:
                 self.planners.discard(uid)
                 self.plan_changed = self.t
         return out
@@ -536,5 +537,5 @@ class PlanBuild:
         """`pb` (TP-R7): the uids with the order, on a change and every 4 s once a plan is in force, [] too.
         A client keeps the last one."""
         if self.t - self.plan_changed <= CHANGE_S or self.town_plan >= 0 and 48 <= self.tick_no % 80 < 50:
-            return {"pb": [v.uid for v in self._plan_units()]}
+            return {"pb": sorted([v.uid for v in self._plan_units()] + [f.uid for f in self.away if f.plan])}
         return {}

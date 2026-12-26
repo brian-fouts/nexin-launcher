@@ -25,6 +25,7 @@ human, within the village lit radius + CONTACT_PAD_M. Every vampire's night keep
 VB1 item 5 replaces it: only a blow counts (being seen, or a feint, no longer does). The nightly visit itself is in
 fang_visit; it comes before 2-4, and the feints stop once a bot has gone in."""
 import math
+from collections import Counter
 
 from . import fang_maps, fang_sun, fang_village
 from .perception import SECTORS, sector
@@ -534,8 +535,7 @@ class BotNight:
             by = getattr(u, "ordered_by", None)
             if u.kind in (self.VILLAGER, self.SOLDIER) and by is not None and getattr(u, "ordered_t", -math.inf) >= opens:
                 to = self._sent_to(u)
-                d = self.nsum["sent"].setdefault(by, {})
-                d[to] = d.get(to, 0) + 1
+                self.nsum["sent"].setdefault(by, {})[u.uid] = to
             elif u.kind == self.HERO and u.pid is not None and killer is not None and \
                     (killer.kind == self.VAMPIRE or (killer.kind == self.CREATURE and killer.side == self.VAMPIRES_SIDE)) \
                     and self.torch_light(u.x, u.y) < self.T_DETECT and self.lone(u):
@@ -567,8 +567,9 @@ class BotNight:
             return []
         if u.side == self.VAMPIRES_SIDE:
             return list(self.nsum["lost"].get(pid, []))
+        sent = Counter(to for uid, to in self.nsum["sent"].get(pid, {}).items() if self.death_known_to(pid, uid))
         out = [f"{n} sent {to} at night {'was' if n == 1 else 'were'} killed"
-               for to, n in sorted(self.nsum["sent"].get(pid, {}).items(), key=lambda kv: (-kv[1], kv[0]))]
+               for to, n in sorted(sent.items(), key=lambda kv: (-kv[1], kv[0]))]
         n = len(self.nsum["hurt"] & {bid for _, _, bid in self.mend_list})
         hurt = [f"{n} wall{'s were' if n != 1 else ' was'} damaged"] if n else []
         return out + list(self.nsum["chase"]) + list(self.nsum["broke"]) + list(self.nsum["sab"]) + hurt
@@ -588,6 +589,7 @@ class BotNight:
     def sent_out_dark(self, pid):
         """Dusk start: this player's night-ordered villagers (not followers) standing outside every lit pool."""
         opens = self._night_times()[0]
-        return sum(1 for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and v.leader is None
+        believed = [f for uid, f in self.fell.items() if not self.death_known_to(pid, uid)]
+        return sum(1 for v in [*self.units.values(), *believed] if v.alive and v.side == self.HUMANS_SIDE and v.leader is None
                    and getattr(v, "ordered_by", None) == pid and getattr(v, "ordered_t", -math.inf) >= opens
                    and self.torch_light(v.x, v.y) < self.T_DETECT)

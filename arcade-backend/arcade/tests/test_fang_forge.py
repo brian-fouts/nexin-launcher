@@ -956,12 +956,13 @@ def test_what_an_order_took_comes_back_once(end, src):
         g._follow_t = {}
         g.command("h0", {"t": "cmd", "c": "free", "v": [v.uid]})
     else:
-        g._refund_known = lambda uid: False
+        g.near = lambda *a: []  # nobody sees it, nobody is in earshot
+        v.x, v.y = g.play[0] + 1, g.play[3] - 1
         g.kill(v.uid)
         for _ in range(20):
             g._arm_refunds()
         assert (stock(g), g.rack) != was  # nobody knows yet: neither the stock nor the rack tells
-        g._refund_known = lambda uid: True
+        g._taken(g.units[v.uid], ["h0"])
     for _ in range(5):
         g._arm_refunds()
     assert (stock(g), g.rack) == was and g._arming == {}
@@ -1071,8 +1072,13 @@ def test_300_random_acts_never_make_anything(seed):  # R19's invariant
             v = next((g.units[u] for u in g._arming if g.units[u].alive and g.units[u].job[0] == "arm"), None)
             return v is not None and (take_up(g, v), True)[1]
         elif what == "kill" and len(people()) > 4:
-            g._refund_known = lambda uid: rng.random() < 0.5
+            for uid in [uid for uid in g.fell if rng.random() < 0.5]:  # the news of the ones before
+                g._taken(g.units[uid], ["h0"])
+            unseen, near, hears = rng.random() < 0.5, g.near, g._hears
+            if unseen:
+                g.near, g._hears = lambda *a: [], lambda *a: False
             g.kill(rng.choice(people()).uid)
+            g.near, g._hears = near, hears
         elif what == "choose":
             g.command("h0", {"t": "forge", "w": rng.choice(KINDS4)})
         elif what == "place" and len(forges) < 2:

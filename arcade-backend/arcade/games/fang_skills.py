@@ -55,6 +55,7 @@ class Skills:
         self.hand_changed = -1e9  # when a mark last came or went (the view)
         self.titles = {}  # uid -> its title code, also when its body is gone (the notices)
         self.title_changed = -1e9
+        self.skill_changed = -1e9  # when the village last learned of a death: every list goes out
         self._skill_out = (-1, [])  # (tick, the `sk` list): one list a tick for every human player
 
     # ------------------------------------------------------------------------------------------- growth (VS-R1 to R3)
@@ -162,6 +163,13 @@ class Skills:
             v.by_hand = False
             self.hand_changed = self.t
 
+    def _lists_lose(self, v):
+        """The village learned that v is gone: every list goes out again, without it."""
+        self._unhand(v)
+        self.skill_changed = self.t
+        if v.title:
+            self.title_changed = self.t
+
     def bot_may(self, v):
         """May a bot give villager v something to do? The one question every bot pick asks. Never one a player gave a
         job, leads or is arming, no repairer at its work, no plan builder, and no smith, also one with nothing to make."""
@@ -240,17 +248,19 @@ class Skills:
 
     # ------------------------------------------------------------------------------------------- the human view (VS-R7)
     def _townspeople(self):
-        """Whose row every human view carries now: living villagers of the village."""
-        return [v for v in self.units.values()
-                if v.sk is not None and v.alive and not v.hidden and v.side == self.HUMANS_SIDE]
+        """The villagers of the village as far as it knows: the living, and who fell unseen (UD-R5), by uid."""
+        out = [v for v in self.units.values()
+               if v.sk is not None and v.alive and not v.hidden and v.side == self.HUMANS_SIDE]
+        return sorted(out + list(self.away), key=lambda v: v.uid) if self.away else out
 
     def skill_view(self):
         """`sk`, once a second: [uid, mask, percent, ...] flat, bit i of mask = skill i shows 1% or more, its percents
         in that order. `ti`, for half a second after a title changed and every 4 s: [uid, code, ...] flat, who has one.
         `bh`, for half a second after a change and every 2 s: the uids given by hand. A client keeps the
-        last of each. Living villagers only, whose rows are in the same view."""
+        last of each. The village's own as far as it knows (`_townspeople`); all three also when it learns of a death."""
         out = {}
-        if 10 <= self.tick_no % 20 < 12:
+        learned = self.t - self.skill_changed <= 0.2
+        if learned or 10 <= self.tick_no % 20 < 12:
             if self._skill_out[0] != self.tick_no:
                 sk = []
                 for v in self._townspeople():
@@ -258,8 +268,8 @@ class Skills:
                         sk += v.sk_out
                 self._skill_out = (self.tick_no, sk)
             out["sk"] = self._skill_out[1]
-        if self.t - self.title_changed <= 0.5 or 24 <= self.tick_no % 80 < 26:
+        if learned or self.t - self.title_changed <= 0.5 or 24 <= self.tick_no % 80 < 26:
             out["ti"] = [x for v in self._townspeople() if v.title for x in (v.uid, v.title)]
-        if self.t - self.hand_changed <= 0.5 or 4 <= self.tick_no % 40 < 6:
+        if learned or self.t - self.hand_changed <= 0.5 or 4 <= self.tick_no % 40 < 6:
             out["bh"] = [v.uid for v in self._townspeople() if v.by_hand]
         return out

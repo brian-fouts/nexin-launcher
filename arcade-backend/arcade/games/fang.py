@@ -31,7 +31,7 @@ from .fang_town import TownPlans
 from .fang_vampire import VampireCore
 from .fang_visit import BotVisit
 from .fang_village import Building, Village
-from .perception import Perception
+from .perception import SCREAM_R, Perception
 
 # --- sides, kinds, settings -------------------------------------------------------------------------------------------
 HUMANS, VAMPIRES, WILD = 0, 1, 2
@@ -154,6 +154,7 @@ class Unit:
         self.leader = None
         self.errands = []
         self.prev = None
+        self.told = False  # a copy in Perception.fell: the village has learned that it fell
         # repairs (fang_repair, RP-R5): the standing order, who gave it (None: a bot), the job before it, the building
         # it was pointed at first
         self.mend = False
@@ -485,6 +486,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         for u in self._players():
             if u.kind == VAMPIRE:
                 u.hp = u.max = hp
+        self._vc_first |= set(self.by_pid)
         self._village_begin(h, v)  # storehouse, starter torches, villagers, stock, berries (fang_village)
         self._vampire_begin(h, v)  # k_V, nests (fang_vampire)
         self.vknown = set(self.buildings)  # the starter village is known to everyone
@@ -1107,6 +1109,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         if humans and vamps:
             return
         self.result = "Draw" if not humans and not vamps else "Humans won" if humans else "Vampires won"
+        self.fell.clear()  # it is over: everybody gets everything (UD-R1)
+        self._fell_changed()
         self.emit("end", r=self.result)
 
     def summary(self):
@@ -1199,11 +1203,14 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             # as the side sees them (evidence, step 8)
             live = self.live_ids(pid)
             bodies = self.seen[me.side]
-            rows = [x for u in self.units.values() if not u.hidden and (u.side == me.side or (
-                    u.uid in live if u.alive else u.uid in bodies))
-                    for x in (self.body_row(u, me.side) if not u.alive else u.row())]
-            if me.side == HUMANS and self.ghosts:
-                rows += self.ghost_rows()
+            if me.side == HUMANS and not self.result:
+                rows = self._human_rows(pid, me, live, bodies)
+            else:
+                rows = [x for u in self.units.values() if not u.hidden and (u.side == me.side or (
+                        u.uid in live if u.alive else u.uid in bodies))
+                        for x in (self.body_row(u, me.side) if not u.alive else u.row())]
+                if me.side == HUMANS and self.ghosts:
+                    rows += self.ghost_rows()
 
         # the map's id and hash and the speed: in the static (N1c)
         out = {"phase": self.phase, "clock": round(self.t, 1), "day": self.day, "u": rows}
@@ -1218,12 +1225,14 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 out.update(self.village_view())  # stock, villagers, berry bushes (humans only)
                 out.update(self.town_view(pid))  # an open vote on the town plan
                 # 6c: the status slot's follower count (own units); step 7 FO3: one who fell out of every human's
-                # sight still counts until its missing notice reaches this player
+                # sight still counts until this player learns of it (`followers` has them)
                 fol = self.followers(me)
-                out["me"]["fol"] = len(fol) + self.lost_count(me)
+                out["me"]["fol"] = len(fol)
+                out.update(self.count_view(pid))
                 out["me"]["fw"] = sum(1 for v in fol if v.kind == VILLAGER)  # step 7 (5da1c411): the workers among them
-                # step 9 (18f97712): the Ready tiles: own followers in the order they joined, 1 = on a building errand
-                out["me"]["fl"] = [[v.uid, 1 if v.errand else 0] for v in sorted(fol, key=lambda v: v.fol_n)]
+                # step 9 (18f97712): the Ready tiles: own followers in the order they joined, 1 = on a building errand, and
+                # (UD-R4) the kind code, for one out of earshot who has no row
+                out["me"]["fl"] = [[v.uid, 1 if v.errand else 0, v.code()] for v in sorted(fol, key=lambda v: v.fol_n)]
                 out.update(self.evidence_view(self.knowledge(pid)))  # step 8 (K2): only the evidence this player found
                 # step 14 (FE2, owner-asked exception to K1): where the other human heroes are, for the edge arrows:
                 # ids + x, y only, to human players only (vampire views never carry it)
@@ -1243,10 +1252,37 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 if me.shade_end is not None:
                     out["me"]["shade_end"] = round(me.shade_end, 1)  # every vampire in shade, within the window
         if me is not None:
-            sun = self.sun_rows(live | {me.uid} | ({u.uid for u in self.units.values() if u.side == me.side}))
+            sun = self.sun_rows(live if me.side == HUMANS else  # (vampires alone burn)
+                                live | {me.uid} | {u.uid for u in self.units.values() if u.side == me.side})
             if sun:
                 out["sun"] = sun  # step 6: burning vampires in view, [uid, sun seconds x 10] (art 6.2 smoke)
         return out
+
+    def _human_rows(self, pid, me, live, bodies):
+        """The rows of a person of the village: heroes always, townspeople only in earshot (UD-R1), a fallen one only when
+        this player may see it (UD-R3), everybody else as its own eyes see them."""
+        cx, cy = self.ear_of(me)
+        near, r2 = self.in_earshot, SCREAM_R * SCREAM_R
+        rows = []
+        for uid, u in self.units.items():
+            if u.alive:
+                if u.side != HUMANS:
+                    if uid in live:
+                        rows += u.row()
+                elif (u.x - cx) ** 2 + (u.y - cy) ** 2 <= r2 or u.pid is not None or near(cx, cy, u.x, u.y):
+                    rows += u.row()
+            elif not u.hidden and (uid in bodies if u.side != HUMANS else u.pid is not None or
+                                   near(cx, cy, *self._body_spot(u)) and self.body_shown(pid, u)):
+                rows += self.body_row(u, HUMANS)
+        for r in self.ghosts.values():
+            if near(cx, cy, r[2] / 10, r[3] / 10):
+                rows += r
+        return rows
+
+    def set_connected(self, pid, connected):
+        super().set_connected(pid, connected)
+        if connected:
+            self._vc_first.add(pid)  # UD-R8: the next view of this player has `vc`, whichever tab it is for
 
     def _side_of(self, pid):
         uid = self.by_pid.get(pid)
