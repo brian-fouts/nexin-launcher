@@ -109,6 +109,13 @@ describe("the first vote", () => {
     expect(line("\\.fang-vote-row")).toContain("flex: 0 1 44px; height: auto; min-height: 23px;"); // 105 + 3 x 23 = 174, the column's height
     expect(css).toMatch(/@container \(max-height: 36px\) \{[^@]*\.brief \{ display: none; \}/);
   });
+  it("the phone's rows reach 1099 px: a name and two short lines fit a row of 44 (932 px wide cut the names)", async () => {
+    await start();
+    const css = readFileSync("src/games/hud.css", "utf8"), from = css.indexOf("@media (max-width: 1099px)"), phone = css.slice(from, css.indexOf(".hud-hint.show", from));
+    expect(from).toBeGreaterThan(0);
+    expect(phone).toMatch(/\.fang-vote-row \.line \{ display: none; \}/); expect(phone).toMatch(/\.brief \{ display: -webkit-box; -webkit-line-clamp: 2;[^}]*line-height: 12px;/);
+    expect(phone.match(/\.fang-vote-row \.nm \{ font: 700 \d+px\/13px/g)).toHaveLength(2); // 13 + 2 x 12 = 37 of 40
+  });
   it("the dawn line names one place while the panel is open, all of them once it shuts", async () => {
     await start(); tick({ pv: PV }, base);
     const lost = (n: string, at: string) => ({ k: "taken", n, at });
