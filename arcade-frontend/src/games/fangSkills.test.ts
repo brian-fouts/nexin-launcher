@@ -70,10 +70,12 @@ describe("titles and bars", () => {
 });
 
 describe("Free", () => {
-  it("counts only those given a job by hand; dim at none", () => {
+  it("counts who the server says it frees; dim at none", () => {
     expect(freeTile(new Set([1, 2, 3]), new Set([2, 3, 9]))).toEqual({ n: 2, cost: "2", dim: false });
     expect(freeTile(new Set([1]), new Set())).toEqual({ n: 0, cost: "", dim: true });
     expect(freeLine(1)).toContain("1 villager"); expect(freeLine(0)).toContain("Nobody");
+    const c = new Crew(); c.take({ me: { fr: [2, 3] } }, true); c.take({ bh: [1], me: {} }, true); expect([...c.frees]).toEqual([2, 3]); // kept between its beats
+    c.take({ me: { fr: [] } }, true); expect(c.frees.size).toBe(0); c.take({ me: { fr: [2] } }, true); c.take({ me: { fr: [2] } }, false); expect(c.frees.size).toBe(0);
     expect(BY_HAND).toContain("Free");
   });
 });

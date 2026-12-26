@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import { DAY_S } from "./fangSun";
 import T from "./fangTown.fixture.json";
+import refusals from "./fangRefusals.fixture.json";
 
 vi.mock("../audio", () => ({ play: () => {} }));
 const S = vi.hoisted(() => ({ added: [] as any[] }));
@@ -110,6 +111,14 @@ describe("the first vote", () => {
     expect(line("\\.hud-hint")).toContain("height: auto; max-height: 105px;"); // eight lines of 13 px: "Night in 60 s: ...", the longest line there is
     expect(line("\\.fang-vote-row")).toContain("flex: 0 1 44px; height: auto; min-height: 23px;"); // 105 + 3 x 23 = 174, the column's height
     expect(css).toMatch(/@container \(max-height: 36px\) \{[^@]*\.brief \{ display: none; \}/);
+  });
+  it("from 1100 to 1279 px a long line wraps, the heading stays and the rows keep at least 32 px; from 1280 px nothing changes", async () => {
+    await start();
+    const css = readFileSync("src/games/hud.css", "utf8"), from = css.indexOf("@media (min-width: 1100px) and (max-width: 1279px)"), mid = css.slice(from, css.indexOf(".hud-hint.show", from));
+    expect(from).toBeGreaterThan(0);
+    expect(mid).toMatch(/\.voting\.line \.hud-hint \{[^}]*height: auto; min-height: 22px; max-height: 54px;[^}]*white-space: normal;/);
+    expect(mid).toMatch(/\.fang-vote-row \{ flex: 0 1 44px; height: auto; min-height: 32px; \}/); // 54 + 20 + 3 x 33 = 173 of the column's 174
+    expect(mid).not.toContain("fang-vote-head");
   });
   it("the phone's rows reach 1099 px: a name and two short lines fit a row of 44 (932 px wide cut the names)", async () => {
     await start();
@@ -222,6 +231,74 @@ describe("a phone held upright", () => {
   it("tips name no key", async () => {
     await upright(); tick({ pv: PV }, base); tick({}, inForce, [{ k: "plan", p: 1, h: 1 }]);
     expect(hint()).toBe("Plan: Firelight. Pick a villager, then Build the plan.");
+  });
+});
+
+describe("item 11: the next step stands in the status box, and the page counts who takes an order", () => {
+  const alarm = [{ k: "taken", n: "Ada", at: "at the gate" }], night = { phase: "night" };
+  it("from the end of the vote, whatever is sighted, until the first builder has the order; then never again", async () => {
+    await start(); tick({ pv: PV }, base); expect(status()).toContain("WASD to walk");
+    tick({}, inForce, [{ k: "plan", p: 1, h: 1 }]);
+    for (let i = 0; i < 30; i++) { tick({}, undefined, alarm, 1); expect(status()).toContain("Pick a villager, then Build the plan (P)."); }
+    pickWorker(); tick(); expect(status()).toContain("Now Build the plan (P)."); expect(status()).not.toContain("Pick a villager");
+    key("Escape"); tick(); expect(status()).toContain("Pick a villager, then");
+    tick({ pb: [40] }); expect(status()).toContain("WASD to walk");
+    tick({ pb: [] }); expect(status()).toContain("WASD to walk"); pickWorker(); tick(); expect(status()).not.toContain("Now Build");
+  });
+  it("one who joins later sees it once the server has said that nobody builds; not at night, not for a fallen hero", async () => {
+    await start(); tick({}, inForce); expect(status()).toContain("WASD to walk");
+    tick({ pb: [] }); expect(status()).toContain("Pick a villager, then");
+    tick(night); expect(status()).toContain("WASD to walk"); tick(); expect(status()).toContain("Pick a villager, then");
+    tick({ me: { id: "h0", u: 1, side: 0, hp: 0, max: 80, alive: false } }); expect(status()).not.toContain("Build the plan");
+  });
+  it("the message column doesn't say it a second time as a tip", async () => {
+    await start(); tick({}, inForce, [{ k: "plan", p: 1, h: 1 }]);
+    for (let i = 0; i < 40; i++) tick({}, undefined, [], 0.5);
+    expect(status()).toContain("Pick a villager, then"); expect(hint()).not.toContain("Pick a villager"); expect(hint()).not.toBe("");
+  });
+  it("a death nobody knows of neither takes it away nor brings it back (UD1): a follower without a row counts, `pb` keeps the fallen", async () => {
+    const me = (fl: number[][]) => ({ id: "h0", u: 1, side: 0, hp: 80, max: 80, alive: true, fol: fl.length, fw: fl.length, fl }), far = { u: u(1, 0, 100, 70) };
+    await start(); tick({ pb: [], me: me([[40, 0, 2]]) }, inForce); pickWorker(); tick({ me: me([[40, 0, 2]]) }); expect(status()).toContain("Now Build the plan (P).");
+    for (let i = 0; i < 20; i++) { tick({ ...far, me: me([[40, 0, 2]]) }); expect(status()).toContain("Now Build the plan (P)."); } // out of earshot, living or fallen
+    key("p"); expect(sent.at(-1)).toEqual({ t: "cmd", v: [40], c: "plan" }); tick({ ...far, me: me([[40, 0, 2]]) }); expect(hint()).toBe("Building the town plan: 1 villager");
+    tick({ ...far, pb: [40] }); expect(status()).not.toContain("Build the plan");
+    tick({ ...far, pb: [] }, undefined, [{ k: "empty", w: "plan" }]); tick({ ...far, pb: [] }, undefined, [], 5); // known now: the column says it, the box stays as it is
+    expect(hint()).toBe("Nobody builds the plan now. Any villager can (P)."); expect(status()).not.toContain("Build the plan");
+  });
+  it("only soldiers without a row: no \"Now Build\", and the page's line counts them out", async () => {
+    const me = { id: "h0", u: 1, side: 0, hp: 80, max: 80, alive: true, fl: [[40, 0, 6]] };
+    await start(); tick({ pb: [], me, u: [...u(1, 0, 100, 70), ...u(40, 6, 101, 70)] }, inForce); pickWorker(); tick({ me, u: u(1, 0, 100, 70) });
+    expect(status()).toContain("1 soldier"); expect(status()).not.toContain("Now Build");
+  });
+  it("on a phone held upright: without the key, in at most four lines; the hungry go first", async () => {
+    await start(); (dom.stage as any).clientWidth = 390; dom.dispatch(dom.window, "resize");
+    tick({ pb: [] }, inForce); expect(status()).toContain("Pick a villager, then Build the plan."); expect(status()).not.toContain("(P)");
+    expect(status().indexOf("Pick a villager")).toBeGreaterThan(status().indexOf("5/12")); // under the rows: none moves
+    pickWorker(); tick(); expect(status()).toContain("Now Build the plan.");
+    key("Escape"); tick({ r: [90, 90, 200, 20, 5, 12, 0, 3, 6] }); expect(status()).toContain("3, feed them"); expect(status()).not.toContain("Build the plan");
+  });
+  it("the page's own line counts workers only for a worker's job, and the server's answer takes its place", async () => {
+    await start(); const u2 = { u: [...u(1, 0, 100, 70), ...u(40, 2, 101, 70), ...u(41, 6, 101, 71)] };
+    tick({ ...u2, pb: [] }, inForce);
+    dom.dispatch(dom.canvas, "pointerdown", { clientX: 40, clientY: 40, button: 0 }); dom.dispatch(dom.canvas, "pointermove", { clientX: 160, clientY: 160, button: 0 }); dom.dispatch(dom.canvas, "pointerup", { clientX: 160, clientY: 160, button: 0 });
+    tick(u2); key("p"); expect(sent.at(-1)).toEqual({ t: "cmd", v: [40, 41], c: "plan" });
+    tick(u2); expect(hint()).toBe("Building the town plan: 1 villager");
+    const why = refusals.some_ok; tick(u2, undefined, [{ k: "noorder", c: "some_ok", why }]);
+    expect(hint()).toBe(why);
+  });
+  it("a mixed order while the plan waits: who takes it first, then why it waits; two lines at most", async () => {
+    await start(); const wood = "The plan waits: 45 wood stay for lights and repairs. The nearest trees are north-east of the village", stone = "The plan waits: 9 stone stay for repairs";
+    const some = { k: "noorder", c: "some_ok", why: refusals.some_ok }, waits = [{ k: "noorder", c: "plan_wood", why: wood }];
+    tick({ pb: [] }, inForce); pickWorker(); key("p");
+    tick({}, undefined, [some, ...waits]); expect(hint()).toBe(refusals.some_ok);
+    tick({}, undefined, [], 3.5); expect(hint()).toBe(refusals.some_ok);
+    tick({}, undefined, [], 1); expect(hint()).toBe(wood); tick({}, undefined, [], 3); expect(hint()).toBe(wood);
+    tick({}, undefined, [], 1.5); expect([refusals.some_ok, wood]).not.toContain(hint());
+    key("p"); tick({}, undefined, [some]); tick({}, undefined, [...waits, { k: "noorder", c: "plan_stone", why: stone }]); expect(hint()).toBe(refusals.some_ok); // a view later, and two goods short
+    tick({}, undefined, [], 4.2); expect(hint()).toBe(stone); tick({}, undefined, [], 4.2); expect([refusals.some_ok, wood, stone]).not.toContain(hint());
+    key("p"); tick({}, undefined, [some, ...waits]); key("p"); tick({}, undefined, [], 0.1); expect(hint()).toBe("Building the town plan: 1 villager"); // the next order drops both
+    tick({}, undefined, [], 4.5); expect(hint()).not.toBe(wood);
+    key("p"); tick({}, undefined, waits); expect(hint()).toBe(wood); // everybody takes it: at once, as before
   });
 });
 

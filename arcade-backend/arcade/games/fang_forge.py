@@ -79,7 +79,7 @@ class Forge:
         """The humans' memory or the buildings changed: a forge that is gone, and known to be, is forgotten. Its smith
         goes back to the job before."""
         for bid in [k for k in self.smithies if k not in self.hrows and k not in self.buildings]:
-            v = self._smith(self.smithies[bid])
+            v = self._smith_known(self.smithies[bid])
             if v is not None:
                 self._mend_off(v)
             del self.smithies[bid]
@@ -95,6 +95,11 @@ class Forge:
         """The living smith of forge s, else None."""
         v = self.units.get(s.smith)
         return v if v is not None and v.alive and v.forge == s.bid else None
+
+    def _smith_known(self, s):
+        """Who works forge s as far as the village knows: the living one, or one who fell unseen until they learn of it."""
+        f = self.fell.get(s.smith)
+        return f if f is not None and not f.told and f.forge == s.bid else self._smith(s)
 
     def _unsmith(self, v):
         """v's forge order is over (its job is untouched)."""
@@ -116,7 +121,7 @@ class Forge:
         had goes back to its old job."""
         s = self.smithies[bid]
         v = min(vs, key=lambda v: (math.hypot(v.x - s.x, v.y - s.y), v.uid))
-        old = self._smith(s)
+        old = self._smith_known(s)
         if old is v:
             self.give_by_hand(pid, v)
             s.by = pid
@@ -237,7 +242,7 @@ class Forge:
     # ------------------------------------------------------------------------------------------- bots (item 8)
     def bot_smith(self):
         """In a hero bot's think slot, at most once a second, in a village only bots run (Normal, Hard): a forge without
-        a living smith gets the best free worker. They make bows; Hard also keeps pikes once a beast struck a wall."""
+        anybody at it, as far as the village knows, gets the best free worker. They make bows; Hard also keeps pikes once a beast struck a wall."""
         if not self.smithies or self.t < self._bot_smith_next:
             return
         self._bot_smith_next = self.t + LOOK_S
@@ -247,7 +252,7 @@ class Forge:
             self.rack["bow"] >= self.forge_cap()
         self._choose("pike" if pikes else "bow")
         for s in self.smithies.values():
-            if self.forge_known(s.bid) and self._smith(s) is None:
+            if self.forge_known(s.bid) and self._smith_known(s) is None:
                 free = [v for v in self.units.values() if v.kind == self.VILLAGER and self.bot_may(v) and not v.mend
                         and v.job and v.job[0] != "hold"]
                 if free:
@@ -265,8 +270,8 @@ class Forge:
         three are of the first one that has a smith."""
         if not self.rack_on or not (self.t - self.forge_changed <= CHANGE_S or 14 <= self.tick_no % 20 < 16):
             return {}
-        s = min(self.smithies.values(), key=lambda s: (self._smith(s) is None, s.begun is None, s.bid), default=None)
-        v = self._smith(s) if s is not None else None
+        s = min(self.smithies.values(), key=lambda s: (self._smith_known(s) is None, s.begun is None, s.bid), default=None)
+        v = self._smith_known(s) if s is not None else None
         kind, pct = (ORDER.index(s.begun[0]), int(10 * s.begun[1] / FORGE_S + 1e-9) * 10) if s and s.begun else (-1, 0)
         return {"fo": [ORDER.index(self.forge_make), *(self.rack[w] for w in ORDER), self.forge_cap(), kind, pct,
                        v.uid if v is not None and not v.hidden else 0]}

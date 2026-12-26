@@ -234,16 +234,17 @@ class BotBrains:
     def bot_settle(self):
         """SD-R6: a village only bots run buys back what it lost, in a hero bot's think slot, at most one a second and
         BOT_SETTLERS a vampire seat a match, never past its starting size, and only while the stock still covers the
-        next dawn's upkeep after paying (`_spare_ok` guards wood and stone only)."""
+        next dawn's upkeep after paying (`_spare_ok` guards wood and stone only). Who fell unseen counts until the
+        village knows, as for people (UD-R5)."""
         if self.t < self._settler_next or self.bot_settlers >= BOT_SETTLERS[self.bot_skill] * self.vseats:
             return
         self._settler_next = self.t + BOT_SETTLER_S
         if not self.bot_village():
             return
-        strength = self.townsfolk() + self.settlers
+        strength = self.townsfolk_known() + self.settlers
         if strength >= self.s0:
             return
-        people = sum(1 for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE)
+        people = sum(1 for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE) + len(self.away)
         if self.buy_settler(strength, keep=upkeep_need(people)) is None:
             self.bot_settlers += 1
 

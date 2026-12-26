@@ -321,7 +321,7 @@ def test_fang_a_hero_bot_reacts_to_a_hidden_body_only_once_told_and_searches_the
     g.vseen[w.uid], g.vseen_at[w.uid] = g.t - perception.NOTICE_DAY_S * g._f() + 0.5, seen
     for _ in range(30):
         g.step(1 / g.TICK)
-    assert w.uid in g.missing and w.uid not in g.gone
+    assert w.uid in g.missing and g.away[0].uid == w.uid
     assert hero.pid not in g.bot_search and w.uid not in g.bot_handled.get(hero.pid, set())
     g._tell = real
     g._tell(hero.pid, {("missing", w.uid): g.t})

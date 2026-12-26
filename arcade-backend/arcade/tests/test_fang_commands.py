@@ -242,5 +242,5 @@ def test_the_view_lists_own_followers_for_the_ready_tiles_in_join_order():
     w = near(g, fang.VILLAGER, hero, 2)
     act(g, {"t": "follow", "v": [w[1].uid]})
     act(g, {"t": "follow", "v": [w[0].uid]})
-    assert g.view("h0")["me"]["fl"] == [[w[1].uid, 0], [w[0].uid, 0]]
+    assert g.view("h0")["me"]["fl"] == [[w[1].uid, 0, w[1].code()], [w[0].uid, 0, w[0].code()]]
     assert g.view("h1")["me"].get("fl") == []  # FO3: own followers only

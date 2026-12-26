@@ -84,6 +84,11 @@ describe("the messages", () => {
     extra = FO; await start(); key("z"); expect(orders()).toEqual([]);
     click(VILLAGE.x + 2, VILLAGE.y); sent = []; key("z"); expect(orders()).toEqual([{ t: "cmd", c: "free", v: [WORKER] }]);
   });
+  it("Free counts who it frees: a bot's follower lights the tile and is in the line, with nobody marked by hand", async () => {
+    const free = (fr: number[]) => ({ me: { id: "me", u: HERO, side: 0, hp: 80, max: 80, alive: true, fl: [], fr } });
+    vi.spyOn(performance, "now").mockImplementation(() => now); extra = { ...FO, bh: [], ...free([WORKER]) }; await start(); click(VILLAGE.x + 2, VILLAGE.y); tick(); key("z"); tick(); expect(text()).toContain("back to the village's work: 1 villager");
+    extra = { ...FO, ...free([]) }; tick(); key("z"); tick(); expect(text()).toContain("Nobody picked has an order to end."); vi.restoreAllMocks();
+  });
   it("W, A, S, D only move", async () => {
     buildings = [forgeRow_()]; extra = FO; await start(); click(VILLAGE.x + 2, VILLAGE.y); sent = [];
     for (const k of ["w", "a", "s", "d"]) key(k); expect(orders().filter((m) => m.t === "cmd" || m.t === "forge" || m.t === "place")).toEqual([]);

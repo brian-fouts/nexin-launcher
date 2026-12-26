@@ -749,7 +749,7 @@ def test_a_hidden_body_gives_the_same_one_notice_as_a_body_left_lying(cover):
     if cover == "after":
         g._remove_body(w)
     assert _told(g, perception.NOTICE_S * g._f() + 2) == []  # never two
-    assert not g.gone and [k for k in g.board if k[1] == w.uid] == [("missing", w.uid)]
+    assert not g.fell and [k for k in g.board if k[1] == w.uid] == [("missing", w.uid)]
     assert (w.uid in g.units) == (cover == "never")
 
 
@@ -760,7 +760,7 @@ def test_a_vampire_covering_the_body_does_not_stop_the_notice():
     put(v, w.x + 1, w.y)
     v.act = ("cover", w.uid, g.t + 0.5)
     got = _told(g, 1)
-    assert w.uid not in g.units and w.uid in g.gone and got == []
+    assert w.uid not in g.units and w.uid in g.fell and got == []
     assert [e["k"] for e in _told(g, fvp.HIDE_COVER_S + 5)] == ["missing"]
 
 
@@ -771,7 +771,7 @@ def test_a_body_cleared_by_the_cap_is_missed_too_and_an_animals_is_not():
     g.MAX_EVIDENCE = 0
     other = g.spawn(fang.STAG, fang.WILD, *_away(g))
     g.kill(other.uid)
-    assert not g.bodies and set(g.gone) == {w.uid}
+    assert not g.bodies and set(g.fell) == {w.uid}
     assert [e["n"] for e in _told(g, 4)] == [g.name_of(w.uid)]
 
 
@@ -784,7 +784,7 @@ def test_a_known_death_gives_no_notice_when_its_body_is_hidden():
     assert w.uid in g.dead_known
     g._remove_body(w)
     _due(g, w, 0.5)
-    assert not g.gone and [e["k"] for e in _told(g, 3)] == [] and w.uid not in g.missing
+    assert not g.fell and [e["k"] for e in _told(g, 3)] == [] and w.uid not in g.missing
 
 
 def test_who_heard_the_scream_hears_no_notice_of_the_hidden_one():
@@ -824,7 +824,7 @@ def test_a_hidden_bodys_notice_tells_a_vampire_and_a_watcher_nothing():
             g.kill(w.uid)
             g._remove_body(w)
             if not kept:
-                g.gone.clear()  # as if nobody would ever miss it
+                g.fell.clear()  # as if nobody would ever miss it
         return go
     a, b = assert_vampire_blind(setup(True), setup(False), ticks=60)
     assert a.missing and not b.missing

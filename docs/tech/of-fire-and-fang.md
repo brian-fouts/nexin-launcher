@@ -1341,7 +1341,8 @@ VS-R6 **Titles** are computed only in `credit`: the code changes there or not at
 VS-R7 **Wire, humans only, all in `village_view`** (WB2). Nothing in `Unit.row`, `Building.row`, a static, `_static_all`, `map_hash` or a global fx.
     - `ti`: flat `[uid, code, ...]`, titled villagers only, on change (0.5 s) and once every 4 s (17b: every 2 s put the average 8 B over the limit below);
     - `sk`: once a second, flat `[uid, mask, percent, ...]`: bit i of `mask` = skill i above 0, then their percents in that order; units with none are left out;
-    - `bh`: the uids given by hand, on change and once every 2 s (the Free tile dims by it);
+    - `bh`: the uids given by hand, on change and once every 2 s;
+    - `me.fr`: who Free (Z) would set free for this player now, on change and twice a second (the Free tile's number, 2026-12-26: a bot's follower is freed too);
     - `fo`: `[choice, bow, sword, axe, pike, cap, begun weapon or -1, begun percent in steps of 10, smith uid or 0]`, once a second and on change (0.2 s; the percent alone is no change), only once a forge was ever finished. Several forges: the last three are of the first that has a smith.
     The client keeps the last one of each; a missing field changes nothing (WB5). Only uids whose row is in that same view: no list may tell of a death before the rows do.
     Size: human view <= 6 KB in the second that carries all of them at max load, <= 1.5 KB a second more on average.

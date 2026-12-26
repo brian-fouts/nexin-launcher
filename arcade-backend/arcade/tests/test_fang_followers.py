@@ -327,7 +327,8 @@ def test_h_sends_back_only_to_a_still_valid_job_else_holds():  # RO4
     at(g, "h0", v.x + 2, v.y)
     follow(g, v=v.uid)
     assert v.prev == ("build", site.bid)
-    g.destroy_building(site.bid)  # the site is gone
+    g.destroy_building(site.bid)  # the site is gone, and they know (UD1: else he walks back to it)
+    g.hrows.pop(site.bid, None)
     g.t += 1.1
     g.command("h0", {"t": "order", "o": "hold"})
     assert v.job[0] == "hold" and v.leader is None

@@ -55,6 +55,7 @@ class Skills:
         self.hand_changed = -1e9  # when a mark last came or went (the view)
         self.titles = {}  # uid -> its title code, also when its body is gone (the notices)
         self.title_changed = -1e9
+        self.skill_changed = -1e9  # when the village last learned of a death: every list goes out
         self._skill_out = (-1, [])  # (tick, the `sk` list): one list a tick for every human player
 
     # ------------------------------------------------------------------------------------------- growth (VS-R1 to R3)
@@ -162,6 +163,13 @@ class Skills:
             v.by_hand = False
             self.hand_changed = self.t
 
+    def _lists_lose(self, v):
+        """The village learned that v is gone: every list goes out again, without it."""
+        self._unhand(v)
+        self.skill_changed = self.t
+        if v.title:
+            self.title_changed = self.t
+
     def bot_may(self, v):
         """May a bot give villager v something to do? The one question every bot pick asks. Never one a player gave a
         job, leads or is arming, no repairer at its work, no plan builder, and no smith, also one with nothing to make."""
@@ -174,15 +182,31 @@ class Skills:
 
     def free_act(self, hero, ids):
         """{t:"cmd", c:"free", v:[ids]}: the marked ones among them are nobody's again: their orders end (a paid one's
-        price comes back once) and they take the village's default work. An unmarked one: nothing."""
+        price comes back once) and they take the village's default work; so do a bot's. Any other unmarked one: nothing."""
         vs = self._pickable(hero, ids, arming=True)
-        if not vs:
-            return why_("none_ok")
+        why = self._order_answer(hero, ids, vs)
         for v in vs:
-            if v.by_hand:
+            if self._frees(hero, v):
                 self._free_hand(v)
+                self.hand_changed = self.t  # a bot's had no mark: the counts change all the same
         self._arm_refunds()
-        return None
+        return why
+
+    def _frees(self, hero, v):
+        """Does this hero's Free change anything for v, who may be ordered?"""
+        return v.by_hand or v.leader not in (None, hero.uid) or v.uid in self._arming and not self._busy_arming(hero, v)
+
+    def free_view(self, hero):
+        """`me.fr`, twice a second and for half a second after a change: who Free (Z) would set free for this player now,
+        sorted: the tile's number. Followers as the player believes them (`followers`, UD-R6), everybody else living and in
+        reach, so with a row on the page: one who fell unseen is in neither, as a living one out of sight."""
+        if self.t - self.hand_changed > 0.5 and self.tick_no % 10 >= 2:
+            return {}
+        if not hero.alive:
+            return {"fr": []}
+        own = {v.uid: v for v in self.followers(hero)}
+        near = (v for v in self.units.values() if v.alive and v.uid not in own and self._may_order(hero, v, True))
+        return {"fr": sorted(v.uid for v in (*own.values(), *near) if self._frees(hero, v))}
 
     def _free_hand(self, v):
         self._unhand(v)
@@ -240,17 +264,19 @@ class Skills:
 
     # ------------------------------------------------------------------------------------------- the human view (VS-R7)
     def _townspeople(self):
-        """Whose row every human view carries now: living villagers of the village."""
-        return [v for v in self.units.values()
-                if v.sk is not None and v.alive and not v.hidden and v.side == self.HUMANS_SIDE]
+        """The villagers of the village as far as it knows: the living, and who fell unseen (UD-R5), by uid."""
+        out = [v for v in self.units.values()
+               if v.sk is not None and v.alive and not v.hidden and v.side == self.HUMANS_SIDE]
+        return sorted(out + list(self.away), key=lambda v: v.uid) if self.away else out
 
     def skill_view(self):
         """`sk`, once a second: [uid, mask, percent, ...] flat, bit i of mask = skill i shows 1% or more, its percents
         in that order. `ti`, for half a second after a title changed and every 4 s: [uid, code, ...] flat, who has one.
         `bh`, for half a second after a change and every 2 s: the uids given by hand. A client keeps the
-        last of each. Living villagers only, whose rows are in the same view."""
+        last of each. The village's own as far as it knows (`_townspeople`); all three also when it learns of a death."""
         out = {}
-        if 10 <= self.tick_no % 20 < 12:
+        learned = self.t - self.skill_changed <= 0.2
+        if learned or 10 <= self.tick_no % 20 < 12:
             if self._skill_out[0] != self.tick_no:
                 sk = []
                 for v in self._townspeople():
@@ -258,8 +284,8 @@ class Skills:
                         sk += v.sk_out
                 self._skill_out = (self.tick_no, sk)
             out["sk"] = self._skill_out[1]
-        if self.t - self.title_changed <= 0.5 or 24 <= self.tick_no % 80 < 26:
+        if learned or self.t - self.title_changed <= 0.5 or 24 <= self.tick_no % 80 < 26:
             out["ti"] = [x for v in self._townspeople() if v.title for x in (v.uid, v.title)]
-        if self.t - self.hand_changed <= 0.5 or 4 <= self.tick_no % 40 < 6:
+        if learned or self.t - self.hand_changed <= 0.5 or 4 <= self.tick_no % 40 < 6:
             out["bh"] = [v.uid for v in self._townspeople() if v.by_hand]
         return out

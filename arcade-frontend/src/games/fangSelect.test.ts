@@ -39,6 +39,41 @@ describe("step 9: the selection model (DOM-free)", () => {
     s.box(units, (x, y) => [x * 10, y * 10], 150, 0, 250, 200, false);
     expect([...s.ids]).toEqual([3]);
   });
+  it("UD1: your followers out of earshot (no row) stay selected, in the line and on their tiles; a free one goes", () => {
+    const s = new FangSelection(), row = (uid: number, kind: number, hp = 100): any => ({ uid, kind, x: 0, y: 0, a: 0, state: 0, hp });
+    const all = [row(1, KIND.villager, 40), row(2, KIND.soldier), row(3, KIND.villager)], fl = [[1, 0, KIND.villager], [2, 0, 12]];
+    for (const id of [1, 2, 3]) s.click(id, true);
+    s.prune(all, fl);
+    expect([...s.ids]).toEqual([1, 2, 3]);
+    const v = s.version;
+    s.prune([row(9, KIND.hero)], fl);
+    expect([...s.ids].sort()).toEqual([1, 2]); // the free one is out of reach, living or fallen alike
+    expect(s.version).toBe(v + 1);
+    s.prune([row(9, KIND.hero)], fl);
+    expect(s.version).toBe(v + 1);
+    expect(s.line([row(9, KIND.hero)], fl)).toBe("1 worker, 1 soldier");
+    expect(s.line([all[0]], fl)).toBe("1 worker, 1 soldier"); // one with a row, one without: each once
+    const hp = new Map<number, number>();
+    expect(readyCells(fl, [all[1]], s.ids, null, hp).map((c) => c.hp)).toEqual([1, 1]); // never seen: full
+    readyCells(fl, all, s.ids, null, hp);
+    expect(readyCells(fl, [], s.ids, null, hp).map((c) => [c.id, c.hp, c.gold])).toEqual([[1, 0.4, true], [2, 1, true]]); // as last seen
+    readyCells([[2, 0, 12]], [], s.ids, null, hp);
+    expect(hp.has(1)).toBe(false); // no longer yours: forgotten
+    s.prune([], [[2, 0, 12]]); // his fall is known: gone from the list, and from the selection
+    expect([...s.ids]).toEqual([2]);
+  });
+
+  it("UD1: an older server's list (two numbers) and rows still read", () => {
+    const s = new FangSelection(), row = (uid: number, kind: number): any => ({ uid, kind, x: 0, y: 0, a: 0, state: 0, hp: 70 });
+    s.click(1, true); s.click(2, true);
+    const units = [row(1, KIND.villager), row(2, KIND.soldier)], fl = [[1, 0], [2, 1]];
+    s.prune(units, fl);
+    expect(s.line(units, fl)).toBe("1 worker, 1 soldier");
+    expect(readyCells(fl, units, s.ids, null).map((c) => [c.hp, c.label])).toEqual([[0.7, "Ready"], [0.7, "Building"]]);
+    s.prune([units[0]]); // no list at all: as before
+    expect([...s.ids]).toEqual([1]);
+  });
+
   it(`holds at most ${MAX_PICK} (the server's ids per act) and prunes the fallen per view`, () => {
     const many = Array.from({ length: 30 }, (_, i) => row(100 + i, KIND.villager, i, 0));
     const s = new FangSelection();

@@ -157,6 +157,8 @@ class Repairs:
         now becomes `mend_base`, what it does while there is nothing to do for the order."""
         self.give_by_hand(pid, v)
         day_job = self.dusk_jobs.get(v.uid)
+        if v.job and v.job[0] == "arm":  # a bot's order to take up a weapon ends (`_arm_refunds` gives back what it took)
+            v.job, v.path, v.preq, v.dest = None, [], None, None
         if not v.mend:
             if v.leader is not None:  # a follower goes back to the job F took it off
                 job, v.prev = v.prev, None
@@ -180,6 +182,21 @@ class Repairs:
             v.mend, v.mend_by, v.mend_base, v.mend_tgt = False, None, None, None
             self.menders.discard(v.uid)
             self.mend_changed = self.t
+
+    def _place_empties(self, v):
+        """The village knows that v fell: its standing order and its tower are free, and when nobody is left at the forge
+        or on the plan, who gave that order hears that anybody can take the place (fx "empty"); the whole team does when
+        that player is away."""
+        s = self.smithies.get(v.forge)
+        at_forge = s is not None and s.smith == v.uid
+        news = [("forge", s.by)] if at_forge else [("plan", v.mend_by)] if v.plan else []
+        self._mend_clear(v)
+        self._post_free(v)
+        for place, by in news:
+            if by is None or by in self.bots or self.result or \
+                    place == "plan" and (self._plan_units() or any(f.plan for f in self.away)):
+                continue
+            self.emit("empty", side=self.HUMANS_SIDE, w=place, **({"to": by} if self._present(by) else {}))
 
     def _mend_off(self, v):
         """As `_mend_clear`, and a repair or a weapon it is on turns back into the job before it."""
@@ -351,7 +368,7 @@ class Repairs:
             v = self.units.get(uid)
             if v is not None and v.alive and v.mend:
                 out.append(v)
-            else:
+            elif uid not in self.fell or self.fell[uid].told or not self.fell[uid].mend:  # (else: UD-R5, as `_plan_units`)
                 self.menders.discard(uid)
                 self.mend_changed = self.t
         return out if not self.planners else sorted(out, key=lambda v: v.uid)
@@ -652,12 +669,12 @@ class Repairs:
         half a second after a change and every 2 s (TP-R7), so a client keeps the last one it got."""
         out = {"rep": len(self.mend_list)}
         if self.t - self.mend_changed <= 0.5 or self.tick_no % 40 < 2:
-            out["mend"] = [v.uid for v in self._mend_units() if v.mend]
+            out["mend"] = sorted([v.uid for v in self._mend_units() if v.mend] + [f.uid for f in self.away if f.mend])
         return out
 
     def mend_dawn_line(self):
         """The last dawn line: damage they know of and nobody on it; else None."""
         n = len(self.mend_list)
-        if not n or self._mend_units():
+        if not n or self._mend_units() or any(f.mend or f.plan for f in self.away):
             return None
         return f"{n} to repair, nobody on it. Pick a villager, Repair (V)."

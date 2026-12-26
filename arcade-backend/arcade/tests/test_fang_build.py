@@ -1493,14 +1493,14 @@ def test_a_follower_falls_with_the_number_of_a_building_gone_unseen(first, job):
                (lambda: g.kill(v.uid), lambda: g.destroy_building(b.bid))):
         do()
         assert g.lost_count(hero) == (0 if v.alive else 1)
-    assert g.lost_known(b.bid) is b and g.lost == {v.uid: hero.uid} and v.uid not in g.dead_known
-    assert not g._refund_known(v.uid)  # its hero doesn't know yet
+    assert g.lost_known(b.bid) is b and g.fallen_followers(hero)[0].uid == v.uid and v.uid not in g.dead_known
+    assert g.believed(v.uid) is not None  # its hero doesn't know yet
     for _ in range(200):
         g.step(DT)
-    assert w.alive and (g.lost_known(b.bid) is b or b.bid not in g.hrows) and g.lost == {v.uid: hero.uid}
-    assert g.lost_count(hero) == 1 and not g._refund_known(v.uid)
+    assert w.alive and (g.lost_known(b.bid) is b or b.bid not in g.hrows) and g.fallen_followers(hero)[0].uid == v.uid
+    assert g.lost_count(hero) == 1 and g.believed(v.uid) is not None
     g._tell("h0", {("missing", v.uid): g.t})
-    assert g.lost_count(hero) == 0 and g._refund_known(v.uid)
+    assert g.lost_count(hero) == 0 and g.believed(v.uid) is None
 
 
 def test_a_storehouse_is_torn_down_after_a_follower_fell():

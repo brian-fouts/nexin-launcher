@@ -114,6 +114,7 @@ FOLLOW_REPATH_M = 3.0  # FO4: the group's shared path is asked again only once t
 FOLLOW_DDA_CELLS = 30  # FO4: the straight-line check walks at most this many nav cells (longer = blocked: use the path)
 FOLLOW_RELAYOUT_M = 2.0  # FO4: the formation ring around a walking hero is laid out again each time it moved this far
 LOST_REPATH_S = 1.0  # a follower that sees no point of the shared path may ask again (still 1 a hero a think) this often
+AWAY_S = 10.0  # s: a person who lost the connection keeps their villagers this long
 NO_FOLLOWER = "No one is following you: F near a villager"
 NO_WORKER = "No worker follows you"
 # --- feedback 2026-12-19 step 7 (owner b110cd7a: "it cant just be no with no feedback"; cto FC5) ----------------------
@@ -154,7 +155,9 @@ REFUSALS = {
     "no_nest": "No nest near you to burn: stand at its entrance",
     "burnt": "That nest is burning already",
     "busy_hero": "Finish what you are doing first",
-    "none_ok": "None of those can take that order: pick your own villagers near you",  # FC2: one reply for every bad id
+    "none_ok": "Nobody can take that: too far from your hero, or another player's",  # FC2: one reply for every bad id
+    "some_ok": "{n} of {m} take it: the rest are too far off or another player's",  # TP item 11: in place of the page's own line
+    "arming": "Fetching a weapon: takes orders once armed",  # your own, on the way to a storehouse
     "workers_only": "Only workers gather, hunt and build: soldiers guard",
     "no_site": "That building site is finished or gone",
     "not_yours": "Only your own, a bot's, the plan's or a gone player's pieces come down",
@@ -441,6 +444,9 @@ class Village:
         self.posts = {}  # bid -> (x, y): torches, a post to walk round, not a nav block (NAV_FREE)
         self.res = {"food": 0, "water": 0, "wood": 0, "stone": 0}
         self.paths = PathQueue(self.nav)
+        self._vc, self._vc_t, self._vc_sent, self._vc_tick = None, -1e9, 0, -1  # `vc`: last out, when, in which tick, counted in
+        self._vc_first = set()  # players whose next view has it
+        self._vc_lights = (None, 0)
         self.bush_out, self.bush_tick = None, 0  # what of `bush` last went out as changed, and in which tick (N1c)
         self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
         self.settlers = 0
@@ -458,6 +464,7 @@ class Village:
         self._hunters = None  # dead animal uid -> the hunter butchering it
         self._place_t = {}  # pid -> the times of its place acts in the last second (PLACE_RATE)
         self._to_solid = []  # sites that reached their first worker-second this tick (one nav bump for all, RO4)
+        self._gone_t = {}  # pid -> when it last lost the connection (`_person`)
         self._follow_t = {}  # pid -> the times of its follow / hold acts in the last second (FOLLOW_RATE)
         self._follow_lay = {}  # (("follow", hero uid), group size) -> (x, y, slots) laid out around the hero there
         self._fpaths = {}  # hero uid -> the group's shared follow path (FO4): {"at", "req", "path", "tick", "t"}
@@ -753,8 +760,12 @@ class Village:
 
     def townsfolk(self):
         """Living workers + soldiers. With `self.settlers` it is the village's strength (SD-R2): the cap, the settler
-        price, the human view and the bot all count this."""
+        price and the bot count this; a person's price and view count `townsfolk_known`."""
         return sum(1 for v in self.units.values() if v.alive and v.kind in (self.VILLAGER, self.SOLDIER))
+
+    def townsfolk_known(self):
+        """`townsfolk` as far as the village knows (UD-R5): who fell unseen is one of them until it learns of it."""
+        return self.townsfolk() + len(self.away)
 
     def buy_settler(self, strength, keep=None):
         """Buys one settler at the price of this moment; None, or why not (nothing paid). `keep`: goods that must be
@@ -838,7 +849,7 @@ class Village:
         """N4: a player's own unbuilt site goes; 100% of its cost back before work starts, else floor((1 - progress)
         x cost) per good. A person may cancel a bot's and any plan piece too (TP-R17). Anything else (built, another
         player's, unknown) is a no-op (S2). True when cancelled."""
-        b = self.buildings.get(bid)
+        b = self.buildings.get(bid) or self.lost_known(bid)  # one gone unseen: as if it stood, refund and all
         if b is None or b.done or b.owner != pid and not self.may_undo(pid, b):
             return False
         if pid not in self.bots:
@@ -847,6 +858,10 @@ class Village:
         for k, n in COST[b.kind].items():
             self.res[k] += math.floor(left * n + 1e-9)
         self.destroy_building(bid)
+        if self.hrows.pop(bid, None) is not None:  # they took it away themselves: a second cancel finds nothing
+            self.lost_builds.pop(bid, None)
+            self.hknown_ver += 1
+            self.mend_rebuild()
         return True
 
     def _place_rate_ok(self, pid):
@@ -1049,7 +1064,7 @@ class Village:
             v = self._assign(u, ("upgrade", b.bid), b.cx, b.cy)
             self._upgrading[b.bid] = v.uid  # it walks there, then the upgrade happens
         elif t == "settler":
-            why = self.buy_settler(self.townsfolk() + self.settlers)  # SD-R3: whatever else the message says is ignored
+            why = self.buy_settler(self.townsfolk_known() + self.settlers)  # SD-R3: whatever else the message says is ignored
             if why:
                 self.refuse(pid, why)
         elif t == "arm":
@@ -1208,10 +1223,9 @@ class Village:
         """An arm order whose walker fell or was let go before arming: what it took comes back once (FO3: a fallen
         one's once the paying player learns it is gone; until then neither the stock nor the rack tells)."""
         for uid, order in list(self._arming.items()):
-            v = self.units.get(uid)
-            if v is None or not v.alive:
-                if self._refund_known(uid):
-                    self._arm_back(self._arming.pop(uid))  # fallen
+            v = self.believed(uid)
+            if v is None:
+                self._arm_back(self._arming.pop(uid))  # fallen
             elif not (v.job and v.job[0] == "arm" and v.job[1] == order[0]):
                 self._arm_back(self._arming.pop(uid))  # let go
 
@@ -1222,8 +1236,12 @@ class Village:
         return sorted(out, key=lambda v: (math.hypot(v.x - hero.x, v.y - hero.y), v.uid))
 
     def followers(self, hero):
-        """FO3: this hero's followers, own units only (alive, on the hero's side), building errands included."""
-        return [v for v in self.units.values() if v.alive and v.leader == hero.uid and v.side == hero.side]
+        """FO3: this hero's followers, own units only (alive, on the hero's side), building errands included. For a person
+        also who fell unseen, until that player knows (UD-R6): orders and limits answer as if they lived."""
+        out = [v for v in self.units.values() if v.alive and v.leader == hero.uid and v.side == hero.side]
+        if self.fell and hero.pid not in self.bots and (fallen := self.fallen_followers(hero)):
+            out = sorted(out + fallen, key=lambda v: v.uid)
+        return out
 
     def _in_view(self, hero, v):
         """FO1: in this player's current view (today own-side rows; from step 7 the K1 rule)."""
@@ -1256,13 +1274,13 @@ class Village:
 
     def follow(self, hero, msg):
         """F (FO1): the villager `v` (an id) follows you, or with none the nearest free one; Shift+F (`all`) the step 5
-        crew rule. Never another hero's follower (shared control default). Bad ids: the same silent no-op as an
-        unknown one (S3). Returns the message line's text, or None."""
+        crew rule. Never another player's follower (`_held_from`); a bot's only when nobody free is left, or named.
+        Bad ids: the same silent no-op as an unknown one (S3). Returns the message line's text, or None."""
         mine = len(self.followers(hero))
         if mine >= MAX_FOLLOWERS:
             return why_("max_followers", n=MAX_FOLLOWERS)
         if msg.get("all") is True:
-            free = [v for v in self._crew(hero) if v.leader is None]
+            free = self._free_crew(hero)
             if not free:
                 return why_("no_free")
             for v in free[:MAX_FOLLOWERS - mine]:
@@ -1272,12 +1290,12 @@ class Village:
         if vid is not None:
             v = self.units.get(vid) if type(vid) is int else None
             if v is None or not v.alive or v.side != HUMANS or v.kind not in (self.VILLAGER, self.SOLDIER) or \
-                    v.leader is not None or math.hypot(v.x - hero.x, v.y - hero.y) > COMMAND_R or \
+                    v.leader == hero.uid or self._held_from(hero, v) or math.hypot(v.x - hero.x, v.y - hero.y) > COMMAND_R or \
                     not self._in_view(hero, v):
                 return None
             self._take(hero, v)
             return None
-        free = [v for v in self._crew(hero) if v.leader is None]
+        free = self._free_crew(hero)
         if not free:
             return why_("no_free")
         self._take(hero, free[0])
@@ -1322,20 +1340,75 @@ class Village:
             return None
         return list(dict.fromkeys(v))
 
+    def _person(self, pid):
+        """Is pid a person who is here? An idle one is, and one who lost the connection less than AWAY_S ago (a page being
+        reloaded); one gone for longer is not, nor is a bot."""
+        return pid is not None and pid not in self.bots and \
+            (self.connected.get(pid, True) or self.t - self._gone_t.get(pid, -math.inf) < AWAY_S)
+
+    def set_connected(self, pid, connected):
+        if self.connected.get(pid, True) and not connected:
+            self._gone_t[pid] = self.t
+        super().set_connected(pid, connected)
+
+    def _held_from(self, hero, v):
+        """TP item 11: does somebody else's order keep v from this hero? A person who is here keeps the villagers that
+        follow them or fetch a weapon for them. A bot, or somebody gone, keeps nobody from a person; from a bot, anyone does."""
+        lead = self.units.get(v.leader) if v.leader is not None and v.leader != hero.uid else None
+        payer = self._arming[v.uid][1] if v.uid in self._arming else hero.pid
+        if hero.pid is None or hero.pid in self.bots:
+            return lead is not None or v.uid in self._arming
+        return lead is not None and self._person(lead.pid) or payer != hero.pid and self._person(payer)
+
+    def _free_crew(self, hero):
+        """Who F and Shift+F may take, nearest first: the free ones, then (for a person) the bots'."""
+        crew = self._crew(hero)
+        free = [v for v in crew if v.leader is None and v.uid not in self._arming]
+        return free + [v for v in crew if v not in free and v.leader != hero.uid and not self._held_from(hero, v)]
+
     def _pickable(self, hero, ids, arming=False):
         """FC2: the ids this player may command: a living human worker or soldier in their view that is their own
-        follower or a free villager within COMMAND_R of their hero, not being armed (unless `arming`). Every other id (unknown, dead,
-        another hero's follower, too far, a vampire) is skipped alike: one reply for all of them."""
-        out = []
+        follower, or one nobody holds from them (`_held_from`) within COMMAND_R of their hero, not being armed on their
+        own order (unless `arming`). Every other id (unknown, dead, another player's follower, too far, a vampire) is
+        skipped alike: one reply for all of them."""
+        fallen = {f.uid: f for f in self.fallen_followers(hero)}  # UD-R6: to this player they follow still
+        vs = [fallen.get(i) or self.units.get(i) for i in ids]
+        return [v for v in vs if v is not None and v.alive and self._may_order(hero, v, arming)]
+
+    def _may_order(self, hero, v, arming=False):
+        if v.side != HUMANS or hero.side != HUMANS or v.kind not in (self.VILLAGER, self.SOLDIER) or not self._in_view(hero, v):
+            return False
+        if self._busy_arming(hero, v) and not arming:
+            return False
+        return v.leader == hero.uid or \
+            not self._held_from(hero, v) and math.hypot(v.x - hero.x, v.y - hero.y) <= COMMAND_R
+
+    def _busy_arming(self, hero, v):
+        """v fetches a weapon on this hero's own order: it goes on with that."""
+        return v.uid in self._arming and (v.leader == hero.uid or self._arming[v.uid][1] == hero.pid)
+
+    def _order_answer(self, hero, ids, vs, worker=False):
+        """TP item 11, the answer tells the truth: `vs` of the picked `ids` take the order. None: all who can do this work
+        (`worker`: soldiers can't) take it, and the page's own line stands; else the Why that replaces it. One who fell
+        unseen is counted as he was (UD-R6), body or no body: only the village's own news says he is gone. Who fetches a
+        weapon for this player is no part of the count; if they are all who could, that is the answer."""
+        if hero.pid is None or hero.pid in self.bots:
+            return None if vs else why_("none_ok")
+        n, m, arming, took = len(vs), 0, False, {v.uid for v in vs}
         for i in ids:
-            v = self.units.get(i)
-            if v is None or not v.alive or v.side != HUMANS or hero.side != HUMANS or \
-                    v.kind not in (self.VILLAGER, self.SOLDIER) or (v.uid in self._arming and not arming) or \
-                    not self._in_view(hero, v):
-                continue
-            if v.leader == hero.uid or (v.leader is None and math.hypot(v.x - hero.x, v.y - hero.y) <= COMMAND_R):
-                out.append(v)
-        return out
+            fell = self.fell.get(i)
+            v = fell or self.units.get(i)
+            if v is not None and v.side == HUMANS:
+                if worker and v.kind == self.SOLDIER:
+                    continue
+                if v.alive and i not in took and self._busy_arming(hero, v):
+                    arming = True
+                    continue
+            m += 1
+            n += fell is not None and i not in took and not self.death_known_to(hero.pid, i) and self._may_order(hero, fell)
+        if arming and not m and not n:
+            return why_("arming")
+        return why_("none_ok") if not n else why_("some_ok", n=n, m=m) if n < m else None
 
     def follow_act(self, hero, msg):
         """{t:"follow", v:[ids]}: the free ones among them follow you (up to MAX_FOLLOWERS); a refusal's text or None."""
@@ -1343,13 +1416,12 @@ class Village:
         if ids is None:
             return None  # S2: malformed, silent
         vs = self._pickable(hero, ids)
-        free = [v for v in vs if v.leader is None]
-        if not vs:
-            return why_("none_ok")
+        free = [v for v in vs if v.leader != hero.uid]
         room = MAX_FOLLOWERS - len(self.followers(hero))
+        why = self._order_answer(hero, ids, vs)
         for v in free[:max(0, room)]:
             self._take(hero, v)
-        return why_("max_followers", n=MAX_FOLLOWERS) if len(free) > room else None
+        return why_("max_followers", n=MAX_FOLLOWERS) if len(free) > room else why
 
     def unfollow_act(self, hero, msg):
         """{t:"unfollow", v:[ids]}: those of your followers leave you, back to their last job or holding (8acc6e9c)."""
@@ -1358,7 +1430,7 @@ class Village:
             return None
         mine = [v for v in self._pickable(hero, ids) if v.leader == hero.uid]
         if not mine:
-            return why_("none_ok")
+            return self._order_answer(hero, ids, mine) or why_("none_ok")
         self._let_go(hero, mine)
         return None
 
@@ -1387,8 +1459,8 @@ class Village:
             herd = tid if tid is not None and 0 <= tid < len(self.m["herds"]) and self.herd_alive(tid) else \
                 self.herd_at(x, y) if at and tid is None else None
             return ("hunt", herd, False) if herd is not None else why_("no_herd")
-        if c == "build":
-            b = self.buildings.get(tid) if tid is not None else None
+        if c == "build":  # one that is gone unseen: as if it stood
+            b = (self.buildings.get(tid) or self.lost_known(tid)) if tid is not None else None
             return ("build", b.bid) if b is not None and not b.done else why_("no_site")
         if c == "teardown":  # one that is gone unseen: as if it stood
             b = (self.buildings.get(tid) or self.lost_known(tid)) if tid is not None else None
@@ -1411,34 +1483,41 @@ class Village:
         job = self._cmd_target(c, msg.get("tgt"))
         if job is None:
             return None  # S2: a malformed target, silent
-        vs = self._pickable(hero, ids)
-        if not vs:
-            return why_("none_ok")
-        if c != "guard":  # who first: soldiers told to gather hear why, not what the spot lacks
+        crew, worker = self._pickable(hero, ids, arming=True), c != "guard"
+        vs = [v for v in crew if not self._busy_arming(hero, v)]
+        if worker:  # who first: soldiers told to gather hear why, not what the spot lacks
             vs = [v for v in vs if v.kind == self.VILLAGER]
-            if not vs:
-                return why_("workers_only")
+        why = self._order_answer(hero, ids, vs, worker)
+        if not vs and why:
+            return why_("workers_only") if worker and crew and all(
+                (u := self.fell.get(i) or self.units.get(i)) is not None and u.kind == self.SOLDIER for i in ids) else why
         if isinstance(job, Why):
             return job
+        if not vs:
+            return None  # they all fell unseen
         if c == "repair":
-            return self.order_mend(hero.pid, vs, job[1])
+            return self.order_mend(hero.pid, vs, job[1]) or why
         if c == "forge":
-            return self.order_forge(hero.pid, vs, job[1])
+            return self.order_forge(hero.pid, vs, job[1])  # one of them is all it takes
         if c == "plan":
-            return self.order_plan(hero.pid, vs)
+            self.order_plan(hero.pid, vs)
+            return why
         if c == "teardown":
             b = self.buildings.get(job[1]) or self.lost_known(job[1])
-            why = self.tear_refusal(hero.pid, b)
-            if why:
-                return why
+            no = self.tear_refusal(hero.pid, b)
+            if no:
+                return no
             if not b.done:  # an unfinished site of yours: the N4 cancel, at once (its refund rule)
                 self.cancel_site(hero.pid, b.bid)
                 return None
             self.plan_tears.add(b.bid)
         for v in vs:
+            other = v.leader not in (None, hero.uid)
             self.give_by_hand(hero.pid, v)
             self._command(v, job)
-        return None
+            if other:
+                v.ordered_by = hero.pid
+        return why
 
     def tear_refusal(self, pid, b):
         """FT1: why player pid may not tear building b down, else None. Only what pid placed, what a player who has
@@ -1472,6 +1551,12 @@ class Village:
         v.ordered_t = self.t  # step 10 reads it: an order given after dusk is obeyed
         self.night_ordered(v)
 
+    def _post_free(self, v):
+        """v fell and they know: another bowman may man its tower."""
+        b = self.buildings.get(v.post)
+        if b is not None and b.post == v.uid:
+            b.post = None
+
     def _tower_near(self, v):
         x, y = (v.job[1], v.job[2]) if v.job and v.job[0] == "hold" else (v.x, v.y)
         return any(b.kind == "tower" and b.done and math.hypot(b.cx - x, b.cy - y) <= POST_R for b in self.buildings.values())
@@ -1484,7 +1569,7 @@ class Village:
             return any(self.herd_alive(i) for i in range(len(self.m["herds"]))) if job[1] is None else \
                 self.herd_alive(job[1]) > 0
         if job[0] == "build":
-            b = self.buildings.get(job[1])
+            b = self.buildings.get(job[1]) or self.lost_known(job[1])
             return b is not None and not b.done
         if job[0] == "teardown":
             return job[1] in self.buildings or self.lost_known(job[1]) is not None
@@ -1531,7 +1616,7 @@ class Village:
         meanwhile or the hero fallen: back to the remembered job / hold)."""
         while v.errands:
             e = v.errands.pop(0)
-            b = self.buildings.get(e[1])
+            b = self.buildings.get(e[1]) or e[0] == "build" and self.lost_known(e[1]) or None
             if b is not None and (not b.done if e[0] == "build" else self._upgrading.get(b.bid) == v.uid):
                 self._start_errand(v, e)
                 return
@@ -1580,7 +1665,8 @@ class Village:
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
             return None
         if o == "build":
-            sites = [b for b in self.buildings.values() if not b.done and math.hypot(b.cx - hero.x, b.cy - hero.y) <= COMMAND_R]
+            gone = [b for bid, b in self.lost_builds.items() if bid in self.hrows]  # unseen: as if they stood
+            sites = [b for b in [*self.buildings.values(), *gone] if not b.done and math.hypot(b.cx - hero.x, b.cy - hero.y) <= COMMAND_R]
             if not sites:
                 return why_("no_sites")
             why = self._no_worker(hero)
@@ -1725,8 +1811,9 @@ class Village:
 
     def _dawn(self):
         """N3 upkeep: 2 food + 2 water per human; unfed = Hungry (x0.75), unfed two dawns running = starved. Then the
-        berries refill and the settlers bought yesterday arrive."""
-        people = [u for u in self.units.values() if u.alive and u.side == HUMANS]
+        berries refill and the settlers bought yesterday arrive. The village feeds the people it believes in: who fell
+        unseen eats, goes hungry and starves as if it lived (UD-R5), so the dawn's line tells nothing."""
+        people = [u for u in (*self.units.values(), *self.away) if u.alive and u.side == HUMANS]
         people.sort(key=lambda u: (u.kind != self.HERO, u.kind != self.SOLDIER, u.uid))  # heroes, soldiers, workers
         fed = hungry = starved = 0
         for u in people:
@@ -1736,7 +1823,7 @@ class Village:
                 u.hungry = 0
                 fed += 1
             elif u.hungry:
-                self.kill(u.uid)
+                self.starve(u)
                 self.starved += 1
                 starved += 1
             else:
@@ -1765,11 +1852,16 @@ class Village:
         self._forge_tick()  # who has a weapon to make (fang_forge)
         self._plan_tick()  # who builds what of the town plan (fang_build)
         f = fang_maps.time_factor(self.speed)
+        if self._fell_free:
+            self._fell_heroless()
         self._groups, self._slot_cache = {}, {}  # verifier 5-local #2: formation slots, built once per tick
         for u in self.units.values():
             if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER) and u.job and u.post is None:
                 if u.job[0] in ("follow", "build", "gather", "plan"):
                     self._groups.setdefault(u.job[:2], []).append(u.uid)
+        for v in self.fell.values():  # UD: the others leave its place in a person's ring free until that player knows
+            if v.job and v.job[0] == "follow" and self.believed(v.uid) is v and self.units[v.leader].pid not in self.bots:
+                self._groups.setdefault(v.job[:2], []).append(v.uid)  # (`_slot` sorts them)
         for u in self.units.values():
             if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER):
                 think = (self.tick_no + u.uid) % 5 == 0  # cto I3: job choice at 4 Hz, spread over 5 ticks
@@ -1779,10 +1871,8 @@ class Village:
         self._solidify_batch()
         if self._upgrading:  # a paid upgrade whose follower fell or was let go of it: the stone comes back
             for bid, uid in list(self._upgrading.items()):
-                v, b = self.units.get(uid), self.buildings.get(bid)
-                if b is None or v is None or not v.alive or not (v.job == ("upgrade", bid) or ("upgrade", bid) in v.errands):
-                    if (v is None or not v.alive) and not self._refund_known(uid):
-                        continue  # FO3 (step 7): the stone comes back once the player learns the follower is gone
+                v, b = self.believed(uid), self.buildings.get(bid)  # FO3: a fallen one's stone comes back once its player knows
+                if b is None or v is None or not (v.job == ("upgrade", bid) or ("upgrade", bid) in v.errands):
                     del self._upgrading[bid]
                     if b is not None and not b.stone:
                         self.res["stone"] += UPGRADE[b.kind][0]
@@ -1859,6 +1949,11 @@ class Village:
             self._hunt(u, dt, f, think)
         elif kind == "build":
             b = self.buildings.get(job[1])
+            lost = self.lost_known(job[1]) if b is None else None
+            if lost is not None and not lost.done:  # gone, and nobody saw it: he walks there and stands till they know
+                if self._arrive(u, *self._slot(u, *lost.door, lost=lost), think, near=SLOT_NEAR):
+                    self._halt(u)
+                return
             if (b is None or b.done) and u.errand:  # a follower's errand: the next in click order, then follow
                 self._next_errand(u)
                 return
@@ -2519,11 +2614,6 @@ class Village:
         """A creature struck a wall or gate (the `bhit` event): N17 Hard bot villages make pikes."""
         self.beast_alarm = True
 
-    def _refund_known(self, uid):
-        """FO3: the paying player is the fallen follower's hero's; known once seen dead or its notice reached them."""
-        hero = self.units.get(self.lost.get(uid, -1))
-        return hero is None or hero.pid is None or self.death_known_to(hero.pid, uid)
-
     # ------------------------------------------------------------------------------------------- the human view
     def bush_view(self):
         """`bush` (N1c): what is left on each berry bush, at once on a change and every 2 s. A client keeps the last."""
@@ -2532,11 +2622,51 @@ class Village:
             self.bush_out, self.bush_tick = now, self.tick_no
         return {"bush": now} if self.tick_no - self.bush_tick < self.SEND_EVERY or 34 <= self.tick_no % 40 < 34 + self.SEND_EVERY else {}
 
+    def count_view(self, pid):
+        """`vc` (UD-R8): [free workers, bows, swords, axes, pikes, lights] as the village knows them, in the first view of a
+        connection, on a change (at most once a second) and every 4 s. A client keeps the last one. Free: a worker a
+        bot could be given (`bot_may`). Lights: those they know to stand whole by day, to burn at night."""
+        if self._vc_tick != self.tick_no:
+            self._vc_tick = self.tick_no
+            at = {w: k for k, w in enumerate(WEAPONS, 1)}
+            now = [0] * 6
+            for v in self._townspeople():
+                if v.kind == self.SOLDIER:
+                    now[at[v.w or "bow"]] += 1
+                elif self.bot_may(v):
+                    now[0] += 1
+            now[5] = self._lights_known()
+            if now != self._vc and self.t - self._vc_t >= 1.0:
+                self._vc, self._vc_t, self._vc_sent = now, self.t, self.tick_no
+        if pid in self._vc_first or self.tick_no - self._vc_sent < self.SEND_EVERY or 60 <= self.tick_no % 80 < 60 + self.SEND_EVERY:
+            self._vc_first.discard(pid)
+            return {"vc": self._vc}
+        return {}
+
+    def _lights_known(self):
+        night = self.night()
+        key = (self.static_version, self.hknown_ver, self.sab_ver, night)
+        if self._vc_lights[0] != key:
+            n = 0
+            for bid, (row, light) in self.hrows.items():
+                if row[7] == 3 and light is not None and not row[12]:
+                    b = self.buildings.get(bid)
+                    lt = self._seen_light(b, row) if b is not None and b.light is not None else light
+                    n += 1 if lt[3] or not night else 0
+            self._vc_lights = (key, n)
+        return self._vc_lights[1]
+
     def village_view(self):
-        alive = self.townsfolk()
+        """`r`: the stock, then what the village believes (UD-R5): who fell unseen counts until it knows."""
+        people = alive = hungry = 0
+        for v in [*self.units.values(), *self.away]:
+            if v.alive and v.side == HUMANS:
+                people += 1
+                if v.kind != self.HERO:
+                    alive += 1
+                if v.hungry:
+                    hungry += 1
         price = settler_price(alive + self.settlers, self.s0)  # SD-R4: r[9], r[10]; never in a static (WB2)
-        hungry = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS and v.hungry)
-        people = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS)
         return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people,
                                                                 price["food"], price["water"]],
                 **self.bush_view(), **self.mend_view(), **self.skill_view(),
