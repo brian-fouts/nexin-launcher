@@ -3,7 +3,7 @@
 // column each: built, battered, wrecked, and with the bar broken / the bowl down) in all four facings (rows);
 // window.strip(kind, tier, look, light, facing) the sabotage moment frame by frame. Both return a PNG data URL at the
 // game's own pixel size. window.look(...) returns one crop's pixels for the contrast measurements.
-import { FangScene, MAP, ground } from "../../src/games/fangScene";
+import { CAM, FangScene, MAP, ground } from "../../src/games/fangScene";
 import { DAY_S } from "../../src/games/fangSun";
 import { lookAt } from "../../src/games/fangLogic";
 import { AnimationMixer, Euler, Triangle, Vector3, type Object3D } from "three";
@@ -57,7 +57,28 @@ const board = (cols: number, rows: number) => {
 const label = (g: CanvasRenderingContext2D, s: string, x: number, y: number) => { g.fillStyle = "#000a"; g.fillRect(x, y, s.length * 8 + 8, 20); g.fillStyle = "#fff"; g.fillText(s, x + 4, y + 15); };
 const LOOKS: [FangState, string][] = [["built", "built"], ["battered", "battered"], ["damaged", "wrecked"]];
 
+/** window.joins(cells, cols, crop, k, light): the walls of each cell as the game draws them from server rows (kind, dx, dy,
+ *  facing, stone, stage, hp, bar broken; dx, dy whole metres from the green's middle), joins included; k: camera distance. */
+function joins(cells: { name: string; rows: number[][]; unit?: number[] }[], cols: number, crop: [number, number] = [400, 300], k = 1, light: Light = "noon"): string {
+  const up0 = CAM.up, back0 = CAM.back;
+  CAM.up *= k; CAM.back *= k; [CW, CH, north] = [crop[0], crop[1], 0];
+  const { c, g } = board(cols, Math.ceil(cells.length / cols));
+  cells.forEach((cell, i) => {
+    const x0 = Math.round(vx / 2) * 2, y0 = Math.round(vy / 2) * 2;
+    scene.setBuildings(cell.rows.map(([kind, dx, dy, f, stone = 0, stage = 3, hp = 100, sab = 0], n) => {
+      const w = f % 2 ? 1 : 2, d = f % 2 ? 2 : 1;
+      return [n + 1, kind, x0 + dx - w, y0 + dy - d, x0 + dx + w, y0 + dy + d, stone, stage, hp, f, 0, 1, sab];
+    }));
+    scene.village.update(now, 5, () => false);
+    grab("wall", light, g, (i % cols) * CW, Math.floor(i / cols) * CH);
+    label(g, cell.name, (i % cols) * CW + 4, Math.floor(i / cols) * CH + 4);
+  });
+  scene.setBuildings([]); CAM.up = up0; CAM.back = back0;
+  return c.toDataURL();
+}
+
 Object.assign(window as any, {
+  joins,
   sheet(kind: FangBuild, tier: FangTier, light: Light) {
     const sab = SABOTAGE_KINDS.includes(kind), cols = LOOKS.length * (sab ? 2 : 1); put(kind, tier, "built", false, 0); const { c, g } = board(cols, 4);
     for (let f = 0; f < 4; f++) for (let i = 0; i < cols; i++) {

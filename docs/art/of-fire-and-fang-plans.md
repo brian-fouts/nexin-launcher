@@ -48,9 +48,23 @@ There are two kinds of opening. The second is the one the owner described, and i
 
 **Gates**
 - Gate ends against a wall: from the gate post to the wall in the gate's own tier (logs or courses, not planks), to wall height. The lintel's end and the capstone stay visible.
-- Something ends against a **gate's** side, or steps onto one: its line hits the leaf 1 m in, not the post. The join then turns to the **nearer post** (slanting, or a short return) and stops there.
+- Something ends against a **gate's** side, or steps onto one: its line hits the leaf 1 m in, not the post. The join then goes to the **nearer post** and stops there. **No slanting join** (cto, 2026-12-26):
+  only a short return, which turns inside the wall's own cell and enters the gate's cell within 0.45 m of the gate's end. A step onto a gate stands at that end, straight.
   It never touches a leaf when shut. An opening leaf may pass through a wall somebody put in its way, as it does today; the plans never do that.
+- **Gate against gate, none:** humans walk from one gate's cell into the other's, so that opening stays open to see (`test_fang_joins.py`).
 - The bar, hinges and "broken bar" look stay readable and unchanged.
+
+**What the cto requires (TP-R4, 2026-12-26; decides over the text above):**
+
+**Walls join, as drawn: corners and steps.** A corner leaves 0.70 m between the server's boxes. A step (two parallel pieces one row apart, overlapping by exactly one cell; today's bot rings and hand-placed walls, never a plan) leaves 1.40 m.
+- **Looks only.** The server already stops walking, sight, arrows and blows there (whole 2 m cells). It gets no join box. Sun still falls through the gap, and the drawn shade shows that; looked at again in step 36.
+- **Where:** only between two walls or gates that are both `solid` in the viewer's static and share a cell edge. None to rubble, a footing, a piece not remembered, or one touching only at a cell's tip. Inside a gate's cells a join stays within 0.45 m of the gate's end and never touches a shut leaf.
+- **What it knows:** presence, tier and state come from the viewer's **own** static (as that side last saw both pieces), never the truth. No new field on the wire.
+- **Drawing:** in the not-casting batches (`:0`) under the owning building's id. No shadow, no new material. Shapes cached per look, at most 4 log orders. Worked out only when the rows change, through a cell map and not all pairs: <= 1 ms at 120 pieces, 0 a frame.
+- **Cutaway (VS-R28 to R36):** a join has its owner's cut value from its first frame, and its own box in the "in the way" test: the owner and its joins fade together when any of their boxes is in the way. Still <= 0.1 ms a frame.
+- **Budget:** corner <= 70 triangles, step <= 110, all joins <= 3k at 6v6. On `&hurt=1`: +0 calls, +0 in the shadow pass. In a small village at most 1 call more per material that has no `:0` batch yet. R5 holds.
+- Client tests, on generic fixtures: (a) largest gap <= 0.02 m for corner and step, wall-wall and wall-gate, wood and stone, four turns and mirrored, every state; (b) every join of the three bot rings lies in cells the server blocks, or within 0.45 m of a gate's end; (c) a neighbour destroyed unseen keeps the join, seen as rubble drops it, an unknown site gives none; (d) hero behind a join only: owner and join fade, and a join that appears on a cut wall is cut; (e) casters and shadow triangles are the same with and without joins.
+- Cutaway code (only on work/fang-vs when this was built; `VillageView.joinBoxes()` gives the boxes per owner bid and `slots()` lists the joins, the merge does the rest): `cutBoxes()` in fangBuildings.ts also returns one box per join with the owner's `bid`; `BuildingCut.update` in fangBuildingCut.ts fades a building when ANY of its boxes is in the way (today the last box would win); `slots()` lists the join parts so `setCut` reaches them.
 
 **Oaks:** section 2. **Cutaway:** a join is cut with its building at the same height; the hollow log tops accepted in step 20 are fine.
 

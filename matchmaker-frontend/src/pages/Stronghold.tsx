@@ -17,14 +17,14 @@ const STATE_NAMES: Record<FangState, string> = { site1: 'Site', site2: 'Half bui
 const STANDS: FangState[] = ['built', 'battered', 'damaged']
 const hasStone = (b: Building) => b.yard === 'run' || (!!b.yard && b.yard !== 'bush' && STONE_TIER[b.yard])
 
-/** An Of Fire and Fang piece's opening settings: ?tier=stone&state=damaged&light=night&cam=game&broken=1 (review shots). */
+/** An Of Fire and Fang piece's opening settings: ?tier=stone&state=damaged&light=night&cam=game&broken=1&corners=1 (review shots). */
 function fangStart(search: string): FangView {
   const q = new URLSearchParams(search)
   return {
     tier: q.get('tier') === 'stone' ? 'stone' : 'wood',
     state: FANG_STATES.find((st) => st === q.get('state')) ?? 'built',
     sabotaged: q.get('broken') === '1',
-    time: startTime(search), gameCam: q.get('cam') === 'game',
+    time: startTime(search), gameCam: q.get('cam') === 'game', corners: q.get('corners') === '1',
   }
 }
 
@@ -82,7 +82,7 @@ export default function Stronghold() {
     if (p.time) s?.setFangTime(p.time)
     if (p.gameCam !== undefined) s?.setFangCam(p.gameCam)
     if (p.sabotaged !== undefined) s?.setFangSabotaged(p.sabotaged)
-    if (p.tier || p.state) { setFill(-1); rebuild(b, level, f) }
+    if (p.tier || p.state || p.corners !== undefined) { setFill(-1); rebuild(b, level, f) }
   }
 
   /** (Re)builds `x` at level `l` (a Castle Squabble building's level adds its tier pieces). */
@@ -140,7 +140,8 @@ export default function Stronghold() {
               ))}
               {(b.yard === 'gate' || b.yard === 'run') && <button className="mng-btn" disabled={fang.sabotaged && b.yard === 'gate'} onClick={() => sceneRef.current?.toggleGate()}>Open / close gate</button>}
               {(b.yard === 'gate' || b.yard === 'brazier') && <button className={'mng-btn' + (fang.sabotaged ? ' on' : '')} disabled={!!loading || !STANDS.includes(fang.state)} onClick={() => fangSet({ sabotaged: !fang.sabotaged })}>{b.yard === 'gate' ? 'Break the bar' : 'Tear down'}</button>}
-              {b.yard === 'forge' && <button className="mng-btn" disabled={!!loading} onClick={() => sceneRef.current?.turnFang()}>Turn</button>}
+              {b.yard === 'run' && <button className={'mng-btn' + (fang.corners ? ' on' : '')} disabled={!!loading} onClick={() => fangSet({ corners: !fang.corners })}>Corners</button>}
+              {(b.yard === 'forge' || (b.yard === 'run' && fang.corners)) && <button className="mng-btn" disabled={!!loading} onClick={() => sceneRef.current?.turnFang()}>Turn</button>}
               {b.yard === 'bell' && <button className="mng-btn" onClick={() => sceneRef.current?.ringBell()}>Ring</button>}
               {b.yard !== 'bush' && <button className={'mng-btn' + (boxes ? ' on' : '')} onClick={() => { setBoxes(!boxes); sceneRef.current?.setFangBoxes(!boxes) }}>Server shade box</button>}
             </>) : live ? (<>
