@@ -513,3 +513,9 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   (docs/monitoring.md). Grafana 13.3.4; its pod can reach only DNS and Prometheus (NetworkPolicy `grafana-egress`).
 - 2026-12-26: **Skimmer Skirmish**: bot habits and dodging scale with difficulty, allied ships block allied shots (not grenades), nobody leaves the
   pen until they move, and the laser fires harmlessly in the pen. Bots have no fixed roles any more: each takes whatever job is most useful right now. Rules and numbers: docs/arcade/skimmer-skirmish.md, "Owner rules 2026-12-26".
+- 2026-12-26 Newest versions everywhere (owner rule; docs/vulnerabilities.md): k3s v1.37.4 on all nodes, Pis on kernel 6.18.65 with
+  automatic security updates, Python 3.15, Django 6.1, Node 26, Vite 8, Vitest 5, Traefik 3.8.3, Grafana 13.4.1, build
+  engine Docker 29. Public pods can no longer reach the home network, the nodes or the internet
+  (infra/k8s/network-policies.yaml). The nightly backup now dumps every database (it only had the launcher's). Before the
+  change: /var/backups/k3s on the Orange Pi (cluster database, token, dump of all databases). Orange Pi's own OS updates and
+  Postgres 17 -> 19 wait for the owner. Weekly check: scheduled Claude task, report only.

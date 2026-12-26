@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Typecheck, build and unit-test a frontend in Node 22 (the Mac's Node is too old for vitest).
+# Typecheck, build and unit-test a frontend in Node 26 (the Mac's Node is too old for vitest).
 # Usage: scripts/test-frontend.sh <game-frontend|matchmaker-frontend>
 # node_modules live in a Docker volume per frontend, so the host's node_modules are never touched.
 # NEXIN_NM_DIR: a host folder for node_modules instead (CI on the Pis: kept between builds).
@@ -18,5 +18,5 @@ build='npx vite build --outDir /tmp/dist > /dev/null && echo BUILD OK'
 [[ "${NEXIN_TEST_NO_BUILD:-0}" != 1 ]] || build='echo TESTS OK'
 # NEXIN_PERF_SCALE: CI on the Pis stretches the clock frame-budget tests read (src/perfScale.ts)
 # NEXIN_TESTS: fast (CI) skips the heavy tests in src/sim-tests.txt, sims runs only them (src/simTests.ts)
-docker run --rm -e NEXIN_PERF_SCALE="${NEXIN_PERF_SCALE:-1}" -e NEXIN_TESTS="${NEXIN_TESTS:-}" -v "$ROOT/$svc:/app" -v "$nm:/app/node_modules" -w /app node:22-alpine \
+docker run --rm -e NEXIN_PERF_SCALE="${NEXIN_PERF_SCALE:-1}" -e NEXIN_TESTS="${NEXIN_TESTS:-}" -v "$ROOT/$svc:/app" -v "$nm:/app/node_modules" -w /app node:26-alpine \
   sh -c "npm install --no-audit --no-fund --loglevel=error && npx tsc -b && npx vitest run && $build"

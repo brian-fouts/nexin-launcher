@@ -15,8 +15,8 @@ import { groupByGame, SOUND_HOSTS, SOUNDS, soundUrl, type Sound } from './sounds
 const src = (p: string): string => readFileSync(`${process.cwd()}/src/${p}`, 'utf8')
 
 let playResult: () => Promise<void> | undefined
-let play: ReturnType<typeof vi.fn>
-let pause: ReturnType<typeof vi.fn>
+let play: ReturnType<typeof vi.fn<() => unknown>>
+let pause: ReturnType<typeof vi.fn<() => void>>
 let fetchSpy: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -24,7 +24,7 @@ beforeEach(() => {
   play = vi.fn(() => playResult())
   pause = vi.fn()
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) { return play() as Promise<void> })
-  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => pause())
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => { pause() })
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
   fetchSpy = vi.fn(async () => new Response('{}', { status: 404 }))
   vi.stubGlobal('fetch', fetchSpy)

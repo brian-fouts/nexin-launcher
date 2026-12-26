@@ -844,7 +844,7 @@ describe("holding pen countdown (owner 2026-12-13)", () => {
 
 import { SFX, armorCritical, beltEntered, pickSfx, sfxOpts } from "./skimmerLogic";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 describe("space sounds (owner What's next, 2026-12-13)", () => {
   it("every event's clip is a loaded sk2_ file (or the owner's skimmer_ recording) that exists in public/sfx (step 18: soft harmonic set)", () => {
     for (const v of Object.values(SFX)) for (const n of v.split("|")) {

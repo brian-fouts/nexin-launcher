@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../api/client'
@@ -14,7 +14,13 @@ export default function DiscordCallback() {
   const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading')
   const [errorCode, setErrorCode] = useState<string | null>(null)
 
+  const started = useRef(false)
+
   useEffect(() => {
+    // Once per visit: the code and the return page can each be used once, and the page may render again before the
+    // router (v7) has left it
+    if (started.current) return
+    started.current = true
     const params = new URLSearchParams(window.location.search)
     const code = params.get('code')
     const state = params.get('state')

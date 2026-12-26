@@ -39,6 +39,10 @@ The path a game takes:
   firing, buying or choosing for a person who is idle, disconnected or gone. Never propose, plan or build it. If the owner ever
   seems to ask for it, say back exactly what would happen and get a clear yes first: they probably don't want that.
   A bot may fill a free seat only as its own player, with its own character, name and gold.
+- **Newest versions, checked weekly** (owner 2026-12-26): start with the newest version of any software or package, after
+  looking up its known holes and limiting what its pod can reach. `python3 scripts/vuln-check.py` runs once a week over
+  everything we use (Kubernetes, WireGuard, Python + packages, Postgres, Grafana, the AWS proxy); see
+  `docs/vulnerabilities.md`. A version already in the repo is no evidence that it is safe.
 - Never commit secrets. Keys, tokens, `.env`, `config.sh`, `*secret*.yaml` stay out of git (see Repo layout).
 - **What's next / What's new is mandatory for every change (owner 2026-12-13, hard rule, not optional).** The FIRST
   thing you do when you take on or queue work players would notice, before any plan, code or art, is add a <=7-word

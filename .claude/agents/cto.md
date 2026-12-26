@@ -30,6 +30,7 @@ you tell the implementer exactly what to change.
 
 ## Security
 
+- **Newest versions, checked weekly** (owner 2026-12-26): `docs/vulnerabilities.md`, `python3 scripts/vuln-check.py`.
 - **Updates:** node OS (`apt list --upgradable` via `infra/nodes/run.sh` or ssh; unattended-upgrades enabled),
   base images (python, node, nginx, postgres tags not stale or EOL), pinned pip/npm dependencies with known
   vulnerabilities (`pip-audit`, `npm audit --omit=dev` in the build images). Worker security updates may be

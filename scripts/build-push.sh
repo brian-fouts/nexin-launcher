@@ -52,8 +52,12 @@ image_tag() { # service dir(s) (relative to ROOT)
 
 run() { if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ $*"; else "$@"; fi; }
 
+base_images() { # Dockerfile -> the outside images it builds on (not its own stages)
+  awk 'toupper($1) == "FROM" { if (!($2 in stage) && $2 ~ /:/) print $2; if (toupper($3) == "AS") stage[$4] = 1 }' "$1" | sort -u
+}
+
 main() {
-  local push=1 services=() s repo tag art
+  local push=1 services=() s repo tag art base
   for a in "$@"; do [[ "$a" == --no-push ]] && push=0 || services+=("$a"); done
   (( ${#services[@]} )) || services=("${DEFAULT_SERVICES[@]}")
   for s in "${services[@]}"; do repo_for "$s" > /dev/null; [[ -f "$ROOT/$s/Dockerfile" ]] || { echo "no $s/Dockerfile" >&2; exit 1; }; done
@@ -65,6 +69,11 @@ main() {
     repo=$(repo_for "$s")
     if uses_sdk "$s"; then tag=$(image_tag "$s" sdk/python); else tag=$(image_tag "$s"); fi
     echo "== $s -> $REGISTRY/$repo:$tag"
+    # Newest patched base images every time: a floating tag such as python:3.15-slim otherwise stays at whatever this
+    # machine pulled first (docs/vulnerabilities.md). Docker Hub down: build on the copy we have.
+    for base in $(base_images "$ROOT/$s/Dockerfile"); do
+      run docker pull -q --platform "$PLATFORM" "$base" || echo "could not refresh $base: building on the local copy" >&2
+    done
     local ctx=()
     if uses_sdk "$s"; then ctx+=(--build-context "sdk=$ROOT/sdk/python"); fi
     if art=$(art_ref "$s"); then ctx+=(--build-context "art=docker-image://$art"); fi

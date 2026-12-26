@@ -22,7 +22,7 @@ spec:
         workload-type: pi
       containers:
         - name: dockerd
-          image: docker:27-dind
+          image: docker:29.10.2-dind
           command: [sh, -c]
           args:
             - >-
@@ -59,4 +59,4 @@ metadata:
 data:
   # The build cache stays under 20 GB per Pi (SD cards: 67-91 GB free in 2026-12); old images are pruned by each job.
   daemon.json: |
-    { "builder": { "gc": { "enabled": true, "defaultKeepStorage": "20GB" } } }
+    { "builder": { "gc": { "enabled": true, "defaultReservedSpace": "20GB" } } }

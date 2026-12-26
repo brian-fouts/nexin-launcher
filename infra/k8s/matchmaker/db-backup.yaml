@@ -1,6 +1,6 @@
-# Nightly pg_dump of the matchmaker database (nexin): player feedback is the first player-written data that must
+# Nightly pg_dump of every database (the launcher's nexin and each game's): player feedback is the first player-written data that must
 # survive (docs/tech/player-feedback.md F12). Runs next to Postgres on the control plane and writes to the
-# master's eMMC (/var/backups/nexin-db, the root filesystem on mmcblk0; no SD card in that machine). Keeps 7 dumps.
+# master's eMMC (/var/backups/nexin-db, the root filesystem on mmcblk0; no SD card in that machine). Keeps 7 dumps of each.
 # A dump is checked with pg_restore --list before it replaces anything; older ones are removed only after that.
 # Restore: docs/feedback-workflow.md ("Backups").
 apiVersion: batch/v1
@@ -33,7 +33,7 @@ spec:
               effect: NoSchedule
           containers:
             - name: pg-dump
-              image: postgres:17-alpine  # same as the server: pg_dump must not be older than it
+              image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325  # same as the server: pg_dump must not be older than it
               env:
                 - { name: KEEP, value: "7" }
                 - { name: PGHOST, value: db }
@@ -45,13 +45,18 @@ spec:
                 - |
                   set -eu
                   umask 077
-                  f="/backups/nexin-$(date +%Y%m%d-%H%M%S).dump"
-                  pg_dump -Fc -f "$f.part"
-                  pg_restore --list "$f.part" > /dev/null
-                  mv "$f.part" "$f"
-                  ls -1t /backups/nexin-*.dump | tail -n "+$((KEEP + 1))" | xargs -r rm -f --
+                  # every database on the server, so a new game's is included without a change here
+                  dbs=$(psql -Atc "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1")
+                  [ -n "$dbs" ]
                   rm -f /backups/*.part
-                  echo "backup ok: $f ($(wc -c < "$f") bytes), kept: $(ls /backups/nexin-*.dump | wc -l)"
+                  for db in $dbs; do
+                    f="/backups/$db-$(date +%Y%m%d-%H%M%S).dump"
+                    pg_dump -Fc -f "$f.part" "$db"
+                    pg_restore --list "$f.part" > /dev/null
+                    mv "$f.part" "$f"
+                    ls -1t /backups/"$db"-*.dump | tail -n "+$((KEEP + 1))" | xargs -r rm -f --
+                    echo "backup ok: $f ($(wc -c < "$f") bytes), kept: $(ls /backups/"$db"-*.dump | wc -l)"
+                  done
               resources:
                 requests: { cpu: 50m, memory: 64Mi }
                 limits: { memory: 256Mi }
