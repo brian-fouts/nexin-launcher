@@ -121,7 +121,7 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
   });
 });
 
-describe("leaving the page closes its line at once (Nexin Nebula: the seat frees up; Een: the launcher offers Rejoin)", () => {
+describe("leaving the page closes its line at once (Nexin Nebula: the seat frees up; the others: the launcher offers Rejoin)", () => {
   it("closes the socket on the way out, and loads anew when the back button shows the kept page again", () => {
     const on: Record<string, (e: any) => void> = {}, did: string[] = [];
     freeSeatOnLeave({ addEventListener: (k: string, f: any) => { on[k] = f; } } as any, () => did.push("close"), () => did.push("reload"));
@@ -133,10 +133,10 @@ describe("leaving the page closes its line at once (Nexin Nebula: the seat frees
     expect(did).toEqual(["close", "reload"]);
   });
 
-  it("only those games' pages do it, Een without giving the seat up, and the reload asks nothing", () => {
+  it("every game you can go back into does it, only Nebula gives the seat up, and the reload asks nothing", () => {
     const lines = read("./main.ts").split("\n").filter((l: string) => l.includes("freeSeatOnLeave("));
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/if \(gi\.slug === "nexin-nebula" \|\| gi\.slug === "een"\).*if \(leaving && gi\.slug === "nexin-nebula"\) sendRaw\(\{ type: "input", act: "leave" \}\); ws\.close\(\).*guard\.leave\(\); location\.reload\(\)/);
+    expect(lines[0]).toMatch(/if \(REJOINS\.has\(gi\.slug\)\).*if \(leaving && gi\.slug === "nexin-nebula"\) sendRaw\(\{ type: "input", act: "leave" \}\); ws\.close\(\).*guard\.leave\(\); location\.reload\(\)/);
   });
 });
 

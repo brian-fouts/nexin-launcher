@@ -37,7 +37,7 @@ import nebula from "./games/nebula";
 import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
-import { LOST_TEXT, afterNoTicket, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
+import { LOST_TEXT, REJOINS, afterNoTicket, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
 import { EarlyKeys } from "./earlyKeys";
 import { installNavGuard } from "./navGuard";
 
@@ -165,11 +165,12 @@ function playPage(gi: GameInfo) {
   bar.querySelector("a")?.addEventListener("click", () => guard.leave());
 
   const ws = new WebSocket(wsUrl(location, launch));
+  // Every game you can go back into closes its line as you leave, so the launcher offers Rejoin at once (not after a timeout).
   // Nexin Nebula: people come and go all match, so a leaver's seat frees soon. A closed line may be a reload, which gets
   // its ship back; the Launcher link says that you go (and if you then stay after all, that is forgotten)
   let leaving = false;
   bar.querySelector("a")?.addEventListener("click", () => { leaving = true; setTimeout(() => { leaving = false; }, 5000); });
-  if (gi.slug === "nexin-nebula" || gi.slug === "een") freeSeatOnLeave(window, () => { if (leaving && gi.slug === "nexin-nebula") sendRaw({ type: "input", act: "leave" }); ws.close(); }, () => { guard.leave(); location.reload(); });
+  if (REJOINS.has(gi.slug)) freeSeatOnLeave(window, () => { if (leaving && gi.slug === "nexin-nebula") sendRaw({ type: "input", act: "leave" }); ws.close(); }, () => { guard.leave(); location.reload(); });
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
   // ping every second (also keeps the seat alive); the server answers with a pong at once. The round trip shows next
   // to the framerate (fpsMeter.ts; owner 2026-12-13: "just put ping next to framerate on the hud", no lag messages)

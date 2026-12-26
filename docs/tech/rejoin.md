@@ -17,8 +17,8 @@ Facts checked (2026-12-15):
 - Scope: 10 roster-locked games (Castle Squabble, Chonk Sticks, Capture the Flag, Skimmer Skirmish, Bling My Grunt,
   Of Fire and Fang, Een, Checkers, Hold'em, Tower Defense). The arcade page's list (`rejoin.ts`) is checked against
   `catalog.py` by `scripts/tests/test_rejoin_games.sh`, run with both arcade test suites (Een was missing until 2026-12-26).
-  When the page may not go back by itself, its notice links to `/rejoin/<id>`: only a click follows it. Een's page closes its
-  line as it goes (`freeSeatOnLeave`), or Chrome keeps it open and no Rejoin is offered. Browser check:
+  When the page may not go back by itself, its notice links to `/rejoin/<id>`: only a click follows it. Every page you can go back into
+  closes its line as it goes (`freeSeatOnLeave`), or Chrome keeps it open and no Rejoin is offered. Browser check:
   `arcade-frontend/scripts/een-rejoin.mjs`. Bounty Hunters, Ice Shenanigans, Polar Pickup and Shroom World are not
   roster-locked and are out of scope.
 - Heartbeat load, live (60 s of logs): 252 `POST server/heartbeat`/min (21 game servers x 5 s), 9 app-token/min,
