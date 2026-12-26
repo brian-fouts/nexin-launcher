@@ -100,9 +100,16 @@ def test_someone_elses_building_is_refused_with_a_hud_reason_until_its_placer_le
     assert ws[0].job[0] != "teardown"
     e = [e for e in g.fx if e.get("k") == "noorder"][0]
     assert e["to"] == "h0" and g.fx_visible("h0", e) and not g.fx_visible("h1", e)
-    g.set_connected("h1", False)  # the placer left: the village may take it down (FT1)
+    g.set_connected("h1", False)
+    g.t += 9.0  # a page being reloaded: still its placer's
+    ws, said = tear(g, b)
+    assert said == [("not_yours", fv.REFUSALS["not_yours"])] and ws[0].job[0] != "teardown"
+    g.t += 2.0  # 11 s: the placer left, the village may take it down (FT1)
     _, said = tear(g, b)
     assert said == []
+    g.set_connected("h1", True)  # back: what stands is the placer's again
+    other = put(g, "wall", pid="h1")
+    assert tear(g, other)[1] == [("not_yours", fv.REFUSALS["not_yours"])]
 
 
 def test_map_buildings_and_the_last_storehouse_stay():
