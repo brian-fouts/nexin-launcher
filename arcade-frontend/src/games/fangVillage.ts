@@ -94,7 +94,7 @@ export const ORDERS = [
 /** VS step 20: while villagers are picked, Ring bell's and Burn nest's places on the bar hold these two (both keep their
  *  keys); Work the forge only once a finished forge is known. Neither key moves anybody. */
 export const PICKED_ORDERS = [
-  { key: "free", hot: "Z", label: "Free", desc: "the picked villagers go back to the village's own work and keep their skills; the number: how many of them keep a job a player gave" },
+  { key: "free", hot: "Z", label: "Free", desc: "the picked villagers go back to the village's own work and keep their skills; the number: how many of them it frees" },
   { key: "forge", hot: "C", label: "Work the forge", desc: "one picked worker works the forge until told otherwise: it makes the village's weapons for less (or click the forge). Nobody picked: C chooses what it makes" },
 ] as const;
 export const ORDER_KEYS: Record<string, string> = Object.fromEntries(ORDERS.map((o) => [o.hot.toLowerCase(), o.key]));

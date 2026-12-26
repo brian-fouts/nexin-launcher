@@ -226,7 +226,7 @@ export default function fang(c: GameCtx): GameClient {
     const m = sel.free();
     if (!m) { say("Select villagers first: click one or drag a box round them"); return; }
     c.send(m);
-    say(freeLine(freeTile(sel.ids, crew.byHand).n));
+    say(freeLine(freeTile(m.v, crew.frees).n));
   };
   /** The damaged building under the cursor, or null. */
   const hurtHere = () => {
@@ -405,7 +405,7 @@ export default function fang(c: GameCtx): GameClient {
     if (me.side === HUMANS) {
       const r = repairTile(village?.rep ?? 0, rows);
       shell.bar.update("repair", { cost: r.cost, dim: r.dim, on: r.alert });
-      if (sel.ids.size) { const f = freeTile(sel.ids, crew.byHand); shell.bar.update("free", { cost: f.cost, dim: f.dim }); } // VS
+      if (sel.ids.size) { const f = freeTile(sel.ids, crew.frees); shell.bar.update("free", { cost: f.cost, dim: f.dim }); } // VS
       shell.bar.update("plan", { cost: builders.length ? `${builders.length}` : "", on: sel.ids.size > 0 && [...sel.ids].every((id) => builders.includes(id)) });
       shell.bar.update("propose", { on: changing });
       return;

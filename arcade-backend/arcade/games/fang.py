@@ -1234,6 +1234,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 # step 9 (18f97712): the Ready tiles: own followers in the order they joined, 1 = on a building errand, and
                 # (UD-R4) the kind code, for one out of earshot who has no row
                 out["me"]["fl"] = [[v.uid, 1 if v.errand else 0, v.code()] for v in sorted(fol, key=lambda v: v.fol_n)]
+                out["me"].update(self.free_view(me))  # who the Free tile's number counts
                 out.update(self.evidence_view(self.knowledge(pid)))  # step 8 (K2): only the evidence this player found
                 # step 14 (FE2, owner-asked exception to K1): where the other human heroes are, for the edge arrows:
                 # ids + x, y only, to human players only (vampire views never carry it)

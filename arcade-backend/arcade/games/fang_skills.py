@@ -186,10 +186,27 @@ class Skills:
         vs = self._pickable(hero, ids, arming=True)
         why = self._order_answer(hero, ids, vs)
         for v in vs:
-            if v.by_hand or v.leader not in (None, hero.uid) or v.uid in self._arming and not self._busy_arming(hero, v):
+            if self._frees(hero, v):
                 self._free_hand(v)
+                self.hand_changed = self.t  # a bot's had no mark: the counts change all the same
         self._arm_refunds()
         return why
+
+    def _frees(self, hero, v):
+        """Does this hero's Free change anything for v, who may be ordered?"""
+        return v.by_hand or v.leader not in (None, hero.uid) or v.uid in self._arming and not self._busy_arming(hero, v)
+
+    def free_view(self, hero):
+        """`me.fr`, twice a second and for half a second after a change: who Free (Z) would set free for this player now,
+        sorted: the tile's number. Followers as the player believes them (`followers`, UD-R6), everybody else living and in
+        reach, so with a row on the page: one who fell unseen is in neither, as a living one out of sight."""
+        if self.t - self.hand_changed > 0.5 and self.tick_no % 10 >= 2:
+            return {}
+        if not hero.alive:
+            return {"fr": []}
+        own = {v.uid: v for v in self.followers(hero)}
+        near = (v for v in self.units.values() if v.alive and v.uid not in own and self._may_order(hero, v, True))
+        return {"fr": sorted(v.uid for v in (*own.values(), *near) if self._frees(hero, v))}
 
     def _free_hand(self, v):
         self._unhand(v)

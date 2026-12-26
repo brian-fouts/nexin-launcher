@@ -320,6 +320,48 @@ def test_n_of_m_gives_no_unseen_death_away(c, trade):
     assert any("take it" in str(x) for x in said[0]) or c == "unfollow"
 
 
+def fr(g, h):
+    g.tick_no -= g.tick_no % 10
+    return g.view(h.pid)["me"]["fr"]
+
+
+def test_the_free_tile_counts_who_the_order_frees():
+    """The verifier's finding: a bot's follower is freed too. For every villager the list and the order agree."""
+    g, a, v = ready("gather")
+    mine, bots, mates, idle, far = people(g)[:5]
+    for u in (mine, bots, mates, idle):
+        by(g, u, a)
+    by(g, far, a, 30.0)
+    g._take(bot(g), bots), g._take(bot(g), far), g._take(hero(g, "h1"), mates)
+    assert act(g, order(g, "gather", [mine], a)[0]) == []
+    want = fr(g, a)
+    assert mine.uid in want and bots.uid in want and not {mates.uid, idle.uid, far.uid} & set(want)
+    done, was = [], g._free_hand
+    g._free_hand = lambda u: (done.append(u.uid), was(u))
+    act(g, {"t": "cmd", "c": "free", "v": [u.uid for u in people(g)][:60]})
+    assert sorted(done) == want
+    g.tick_no += 5 - g.tick_no % 10
+    assert g.view(a.pid)["me"]["fr"] == []  # at once, not on the next beat
+    g.t += 1.0
+    assert "fr" not in g.view(a.pid)["me"]
+    g.kill(a.uid)
+    assert fr(g, a) == []
+
+
+@pytest.mark.parametrize("trade", ("idle", "follower", "bowman", "arming", "repairer", "builder", "forger"))
+def test_the_free_tiles_list_gives_no_unseen_death_away(trade):
+    said = []
+    for fate in ("alive", "left", "covered"):
+        w = World(trade, fate)
+        if fate == "covered":
+            w.g._remove_body(w.w)
+        out = [fr(w.g, h) for h in (w.h0, w.h1)]
+        w.g.command("h0", {"t": "cmd", "c": "free", "v": [w.w.uid]})
+        said.append(out + [fr(w.g, h) for h in (w.h0, w.h1)])
+    assert said[0] == said[1] == said[2]
+    assert trade != "arming" or w.w.uid in said[0][0] and w.w.uid not in said[0][2]
+
+
 def test_too_many_followers_still_says_the_cap():
     g, a, v = ready("follow")
     g._take(bot(g), v)

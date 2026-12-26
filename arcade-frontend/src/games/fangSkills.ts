@@ -38,15 +38,17 @@ export class Crew {
   readonly skills = new Map<number, number[]>(); // uid -> nine percents
   readonly titles = new Map<number, number>(); // uid -> title code
   readonly byHand = new Set<number>();
+  /** `me.fr`: who Free (Z) would set free for this player now. */
+  readonly frees = new Set<number>();
   forge: ForgeNow | null = null;
   /** Bumped when anything kept has changed. */
   version = 0;
 
   /** One view. `human`: this client plays on the humans' side; else nothing is kept, even from a view that has it. */
-  take(g: { sk?: unknown; ti?: unknown; bh?: unknown; fo?: unknown }, human: boolean) {
+  take(g: { sk?: unknown; ti?: unknown; bh?: unknown; fo?: unknown; me?: { fr?: unknown } | null }, human: boolean) {
     if (!human) {
-      if (this.skills.size || this.titles.size || this.byHand.size || this.forge) this.version++;
-      this.skills.clear(); this.titles.clear(); this.byHand.clear(); this.forge = null;
+      if (this.skills.size || this.titles.size || this.byHand.size || this.frees.size || this.forge) this.version++;
+      this.skills.clear(); this.titles.clear(); this.byHand.clear(); this.frees.clear(); this.forge = null;
       return;
     }
     const nums = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === "number");
@@ -65,6 +67,7 @@ export class Crew {
       this.version++;
     }
     if (nums(g.bh)) { this.byHand.clear(); for (const u of g.bh) this.byHand.add(u); this.version++; }
+    if (nums(g.me?.fr)) { this.frees.clear(); for (const u of g.me.fr) this.frees.add(u); }
     if (nums(g.fo) && g.fo.length >= 9) {
       const f = g.fo, w = (i: number) => FORGE_ORDER[i];
       this.forge = { make: w(f[0]) ?? "bow", rack: { bow: f[1], sword: f[2], axe: f[3], pike: f[4] }, cap: f[5], begun: w(f[6]) ?? null, pct: f[7], smith: f[8] };
@@ -101,13 +104,13 @@ export const NO_SKILL = "No skill yet: the longer one job, the faster.";
 export const BY_HAND = "Keeps the job you gave. Free (Z) ends it.";
 
 // --------------------------------------------------------------------------------------------------- Free (item 8)
-/** How many of the picked ones were given their job by a player: the Free tile's count, dim at 0. */
-export const freeTile = (ids: ReadonlySet<number>, byHand: ReadonlySet<number>) => {
+/** How many of the picked ones Free would set free (Crew.frees, the server's own rule): the tile's count, dim at 0. */
+export const freeTile = (ids: Iterable<number>, frees: ReadonlySet<number>) => {
   let n = 0;
-  for (const id of ids) if (byHand.has(id)) n++;
+  for (const id of ids) if (frees.has(id)) n++;
   return { n, cost: n ? `${n}` : "", dim: !n };
 };
-export const freeLine = (n: number) => (n ? `Free again, back to the village's work: ${n} villager${n === 1 ? "" : "s"}` : "Nobody picked has a job you gave.");
+export const freeLine = (n: number) => (n ? `Free again, back to the village's work: ${n} villager${n === 1 ? "" : "s"}` : "Nobody picked has an order to end.");
 
 // --------------------------------------------------------------------------------------------------- the forge (item 7)
 /** A finished forge as this side remembers it. */
