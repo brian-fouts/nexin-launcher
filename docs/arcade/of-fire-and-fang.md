@@ -6346,30 +6346,45 @@ Fault in the live game (cto, "Open" under ST-R16): a person's page learns of an 
 
 **The rule in one line: the page shows what the village knows. A villager who fell unseen counts as out at work until someone hears it, sees it, or misses him.**
 
-**1. Why nobody will see a frozen villager**
+**1. Earshot: one shape for hearing him fall and for having his row** (corrected 2026-12-26 after the cto's UD-R2)
 
-| Distance from your hero | |
-|---|---|
-| 28 m | the far corner of the widest screen (`cam_reach`); there is no minimap |
-| **30 m** | the scream (`SCREAM_R`): you hear every villager who falls this near, at once |
-| 25 m | your orders reach free villagers this far; only your own followers can be further |
+A spot is **in earshot** of a hero when it is within **30 m** (`SCREAM_R`, unchanged), **or inside the widest play view + 2 m**. The view is a fixed trapezoid on the ground, the same for every player whatever the screen,
+at the 3.1 aspect the map is checked for (the camera never turns; it follows from `CAM`; the 2 m cover the camera's lag, ~0.3 m, heads at the lower edge, 0.7 m, and slopes):
 
-- So a death on your screen is always known to you at once, and an unknown one is always off your screen. No figure has to be faked in view, and nothing looks like a bug.
-- **Living villagers stay as today:** drawn wherever they are on your screen, also in the dark.
-- **This link is now a rule: `SCREAM_R` >= `cam_reach` + 1 m**, with a test. Whoever moves the camera moves the scream.
+| From the hero | Reach | Half width there |
+|---|---|---|
+| ahead (up the screen) | 13.9 m | 32.4 m |
+| behind (down the screen) | 6.9 m | 16.0 m |
+| corner | 35.2 m; 30.8 m at 1280 x 720, 34.6 m at 2560 x 1080 | |
+
+- **Why not simply 37 m all round:** the screen is wide and low. Only its two upper corners pass 30 m; a circle of 37 m would add 7 m in every direction, also where nobody can see. Share of the play field where a kill is heard by one hero:
+
+| Hero stands | 30 m | **this shape** | 37 m |
+|---|---|---|---|
+| village centre | 34% | **35%** | 48% |
+| nearest wood | 27% | **27%** | 35% |
+| nearest quarry | 22% | **22%** | 30% |
+| mean of the field | 27% | **28%** | 38% |
+
+  At 37 m every hero hears about 40% more ground, and the extra is just the ring between town (walls at ~11-17 m) and the work places (28-54 m) where a vampire lurks and drags people into the dark. The owner wants that kill to be
+  possible: "detecting vampires in the shadows isn't really possible until its too late". One hero in the middle would hear half the map.
+- **Nobody sees a frozen or vanishing villager:** what can be on any supported screen is in earshot, so a death there is known to you at once.
+- Hero bots hear by the same shape. That is almost what they hear today, so it hardly moves the 44 matches.
+- **Living villagers in earshot stay as today:** drawn wherever they are on your screen, also in the dark. There is no minimap.
+- Rule for later: whoever moves the camera changes the shape with it; a test holds the two together.
 
 **2. The figure on the map**
 
 | When | What the page has |
 |---|---|
-| He falls within 30 m of your hero | as today: he falls where he stood, you read "Cora was taken east of the village". A body an unseen vampire then moves stays where you last saw it (`hrow`), as built |
-| He falls further away, unheard and unseen | his row stays as it was last sent: alive, same place, same job. It is off the screen |
-| Your hero then comes within 30 m of that row, still unknown | the row goes before it can enter the screen. **No figure, no body, no line.** Living ones are where they are; he simply isn't |
-| Someone of the village sees the body | the body is drawn, for all; "Cora was found dead ..." as built |
-| Missing notice, body not found | no figure and no body. Today the body is drawn on every human page, also in the dark and never found: that ends. A body needs a villager or hero who sees its spot (`_side_sees_spot`), as an enemy's does |
+| Any townsperson out of earshot, living or fallen, followers too | **no row at all** (UD-R1, with this shape for `ROW_R`). Nothing is faked, so nothing can be read out of the data |
+| He falls in earshot of your hero | as today: he falls where he stood, you read "Cora was taken east of the village". A body an unseen vampire then moves stays where you last saw it (`hrow`), as built |
+| He falls out of earshot, unseen | nothing changes on your page |
+| Your hero then comes near, still unknown | **no figure, no body, no line.** The living come into earshot and get their rows; he simply isn't there |
+| Someone of the village sees the body | the body is drawn on every page that has it in earshot; "Cora was found dead ..." as built |
+| Missing notice, body not found | no body. Today it is drawn on every human page, also in the dark and never found: that ends. A body needs a villager or hero who sees its spot (`_side_sees_spot`), as an enemy's does |
 
-- **Fallen heroes:** the camera stays at the body, so their player hears the scream within 30 m of it too. That is for their page and line only; it doesn't make the village know.
-- The frozen row differs from a living one in the data, never on the screen. If the cto wants that closed too: send no place and no state for **any** townsperson beyond 32 m, living or not. Same picture, fewer bytes.
+- **Fallen heroes:** the camera stays at the body, so their player hears by the same shape from there. That is for their page and line only; it doesn't make the village know.
 
 **3. When everything else changes.** Two clocks, both built already:
 - **The village knows** = `dead_known`, or one living hero of the village, a person's or a bot's, was told (taken or missing). ST-R9's roster is this list; use one roster for all of it.
@@ -6386,7 +6401,7 @@ Fault in the live game (cto, "Open" under ST-R16): a person's page learns of an 
 - **Never faked:** the real stock, buildings and upkeep. A dead villager eats nothing and carries nothing.
 
 **4. When it becomes known: today's rules stay, one fault to fix**
-- Heard (30 m), seen by anyone, body found, or missed: unseen for 60 s, day and night. By day that is over the longest trip (34 s). The notice then goes to his leader, or to the storehouse board, and from there to who passes. Right as it is:
+- Heard (item 1), seen by anyone, body found, or missed: unseen for 60 s, day and night. By day that is over the longest trip (34 s). The notice then goes to his leader, or to the storehouse board, and from there to who passes. Right as it is:
   a minute of not knowing is the vampire's reward for a clean kill, and short enough that the name still means something.
 - **Fault: a hidden body is never missed.** `_remove_body` takes the unit away and `_notices` walks over units only: no "missing", ever (checked: same kill, notice after 60 s with the body left, none with it covered). Today the head count tells;
   with item 3 the count would stay wrong for the whole match. The roster must keep him until the notice is born: same 60 s, name, title and last seen place. Hiding a body still wins what it should: no evidence and no "found dead".
@@ -6394,7 +6409,7 @@ Fault in the live game (cto, "Open" under ST-R16): a person's page learns of an 
 
 **5. The others**
 - **Taken away alive:** not in the game (capture is parked, only bodies are dragged). If it comes: the same rule, he is missing after 60 s, and "is back" if he returns.
-- **A follower** out of 30 m: items 2 and 3.
+- **A follower** out of earshot: items 2 and 3.
 - **A bowman in a tower:** the same rule; the tower reads as manned until the village knows. It stops shooting, and what only he saw is no longer live: you see its last-seen marks. That is true, and it is the clue.
 - **Other players' heroes:** no change. Everybody knows at once, the edge arrow goes. They are people at the same table; hiding it would be a riddle about the player, not the vampire.
 - **Vampires, watchers, end of the match:** no change.
@@ -6406,19 +6421,19 @@ Fault in the live game (cto, "Open" under ST-R16): a person's page learns of an 
 **7. Bots of the human side know what people know**, by the same roster: also a bot village's settlers (`bot_settle` counts the truth today) and any bot choice by head count. They may not react to the death itself, only to the news.
 
 **8. Balance**
-- Items 2, 3, 5 and 6 are views and answers for people: **the 44 bot matches stay equal row by row.** Build and check them as the first commit.
-- The notice for hidden bodies and `bot_settle` by the roster do change them: hero bots get more names, so they ring the bell or search 20 s more often. Second commit, judged by the 44 matches' usual limits, not by equality. I expect little: a settler comes at dawn anyway, and a search
+- Rows, counts and answers for people: **the 44 bot matches stay equal row by row.** Build and check them as the first commit.
+- The notice for hidden bodies (UD0, alone), the two corners of item 1 for bots, and `bot_settle` by the roster do change them: hero bots get more names, so they ring the bell or search 20 s more often. Each judged by the 44 matches' usual limits, not by equality. I expect little: a settler comes at dawn anyway, and a search
   is by day only. If a limit breaks, bring me the numbers; the fix is then in the bots' search, never in leaving the notice out.
 - In people's matches the settler discount starts up to a minute later. Price, income, upkeep: unchanged.
 
 **Done means**
-1. Test: `SCREAM_R` >= `cam_reach` + 1.
-2. A gatherer killed 40 m from every human, compared with the same game without the kill: for 59 s the same `r[4]`, `r[7]`, `r[8]`, `r[9]`, `r[10]`, `sk`, `ti`, `bh`, `me`, `tg` and events. Gather loads and stock may differ (item 6). His row is alive and at its last place.
-3. The hero walks there at night without seeing the body: at 30 m the row goes, no body, no event. A villager with a view of the spot: body drawn, "found dead" once.
-4. Killed at 29 m: falls on that page at once, with the line; a second person's page 60 m away keeps the row; `r` drops for both.
+1. Test: every ground point of the play view at aspects 16:9, 2.63, 3.03 and 3.1 is in earshot, from `CAM`; 31 m straight down the screen is not, 32 m toward an upper corner (29 across, 13 ahead) is. Hearing and rows use one function, at the same tick.
+2. A gatherer killed 45 m from every human, compared with the same game without the kill: for 59 s the same `r[4]`, `r[7]`, `r[8]`, `r[9]`, `r[10]`, `sk`, `ti`, `bh`, `me`, `tg` and events. Gather loads and stock may differ (item 6). Neither game has a row for him.
+3. The hero walks there at night without seeing the body: no row, no body, no event. A villager with a view of the spot: body drawn, "found dead" once.
+4. Killed at 29 m, or on screen in a corner at 32 m: falls on that page at once, with the line; a second person's page 60 m away never had the row; `r` drops for both.
 5. Body covered 10 s after an unseen kill: exactly one "missing", at 60 s, with name, title and last seen place, and no position of the body. Also with the 60-people cap and after the body cap of 40.
 6. After "missing", body not found: no body row in any human view until someone sees the spot.
-7. A follower killed 40 m away: `fol`, `fw`, `fl` and the selection keep him until his leader is told; an order to him gets the same answer as with him alive; a paid upgrade comes back once, then.
+7. A follower killed 45 m away: `fol`, `fw`, `fl` and the selection keep him until his leader is told; an order to him gets the same answer as with him alive; a paid upgrade comes back once, then.
 8. Settler: the price shown is the price paid, before and after the village knows.
 9. A bowman killed unseen: the tower reads manned until known. A teammate's hero: gone at once.
 10. The dawn line counts only the dead this player knows of.
