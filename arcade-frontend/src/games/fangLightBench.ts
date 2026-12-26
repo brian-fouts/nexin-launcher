@@ -24,7 +24,8 @@ export async function lightBench() {
   const u = S.groundMat.userData.pools as GroundPools, cuts = new LightShadows(), out = new Set<string>();
   let sc: LightScene = { lights: [], buildings: [], at: [MAP.village.x, MAP.village.y], side: HUMANS };
   const lights = () => sc.lights.filter((_, i) => !out.has(`l${i}`)), rows = () => sc.buildings.filter((r) => !out.has(`b${r[0]}`));
-  /** The ground the picture shows, as a map box. */
+  /** The ground the picture shows, as a map box, and 1 m round it. The match (step 39) needs 8 m more on the bottom side: `place` turns off
+   *  a light whose disc misses it, and a tower's roof at the picture's lower edge would lose the light it stands in. */
   const view = (): Box | null => {
     const c = S.renderer.domElement, p = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => S.pick(a * c.width, b * c.height, c.width, c.height)); if (p.some((q) => !q)) return null;
     return [Math.min(...p.map((q) => q[0])) - 1, Math.min(...p.map((q) => q[1])) - 1, Math.max(...p.map((q) => q[0])) + 1, Math.max(...p.map((q) => q[1])) + 1];
@@ -84,7 +85,7 @@ export async function lightBench() {
       cam.position.set(0, 10, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); const rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType }), buf = new Float32Array(N * N * 4), tone = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
       pools.gPointScale.value = 0; pools.gPoolScale.value = Math.PI; let far = 0, bad = 0, edge = 0, off = 0; const wrong: number[][] = [];
       for (const [s, q] of squares.entries()) {
-        const e = lightEntries(q.l, q.b); (own as any).lights = q.l; (own as any).from = q.l.map((_, i) => i); (own as any).boxes = q.b; (own as any).towers = ground ? q.b : []; (own as any).todo = q.l.map((_, i) => i); for (let i = 0; i < POOL_SLOTS; i++) (own as any).mark(i, undefined, null); own.step(POOL_SLOTS); own.bind(pools); torchShadows(mat, true);
+        const e = lightEntries(q.l, q.b); (own as any).lights = q.l; (own as any).from = q.l.map((_, i) => i); (own as any).boxes = q.b; (own as any).towers = ground ? q.b : []; (own as any).todo = q.l.map((_, i) => i); for (let i = 0; i < POOL_SLOTS; i++) (own as any).clear(i); (own as any).rows.forEach((r: any) => { r.made = false; }); (own as any).whole = true; own.step(POOL_SLOTS); own.bind(pools); torchShadows(mat, true);
         own.place(pools, null, (i, p, k) => { p.set(q.l[i][0], 0, -q.l[i][1], q.l[i][2]); k.set(1, 0); });
         r.setRenderTarget(rt); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, N, N, buf);
         const look = (x: number, y: number, want: number) => {

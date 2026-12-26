@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync, readdirSync } from "node:fs";
 import { CUT_FILL, LIGHT, OWN, OWN_KIND, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, poolFlicker, torchShadows } from "../art/fangMaterials";
-import { LIGHT_BLOCKERS, LightShadows, PER_FRAME, clearOf, discMeets, inReach, lightAt, lightBoxes, lightEntries, lightTable, type Box, type LightRow } from "./fangLight";
+import { CULL_PER_FRAME, LIGHT_BLOCKERS, LightShadows, PER_FRAME, clearOf, discMeets, inReach, lightAt, lightBoxes, lightEntries, lightTable, type Box, type LightRow } from "./fangLight";
 import fixture from "./fangLight.fixture.json";
 import { buildingRows, type BuildingRow, type Kind } from "./fangVillage";
 
@@ -53,7 +53,7 @@ const seen = (glsl: string, ...defs: string[]) => {
 
 describe("lights left out of a square (the cto's stress case)", () => {
   /** The tables' maker over made-up lights and boxes, its gains told as the scene tells them. */
-  const made = (l: LightRow[], b: Box[], gain: (i: number) => number) => { const s = new LightShadows() as any; s.lights = l; s.from = l.map((_, i) => i); s.boxes = b; s.todo = l.map((_, i) => i); s.step(POOL_SLOTS); s.place(makePools(), null, (i: number, p: THREE.Vector4, k: THREE.Vector2) => { p.set(l[i][0], 0, -l[i][1], l[i][2]); k.set(gain(i), 0); }); return s as LightShadows; };
+  const made = (l: LightRow[], b: Box[], gain: (i: number) => number) => { const s = new LightShadows() as any; s.lights = l; s.from = l.map((_, i) => i); s.boxes = b; s.todo = l.map((_, i) => i); s.whole = true; s.step(POOL_SLOTS); s.place(makePools(), null, (i: number, p: THREE.Vector4, k: THREE.Vector2) => { p.set(l[i][0], 0, -l[i][1], l[i][2]); k.set(gain(i), 0); }); return s as LightShadows; };
   const bits = (s: LightShadows, x: number, y: number) => s.cells[4 * ((Math.floor(y / LIGHT.cell) & (LIGHT.cells - 1)) * LIGHT.cells + (Math.floor(x / LIGHT.cell) & (LIGHT.cells - 1)))];
   const packed = Array.from({ length: 27 }, (_, i) => [-14 + (i % 9) * 3.5, [-6.5, 2, 6.5][Math.floor(i / 9)], 18, 1]), town: Box[] = [[-3, -4.5, 3, -0.5], [5.5, -4, 8.5, -1], [-8.75, -4.25, -5.25, -0.75], [-13.5, -4, -10.5, -1]];
   it("the light by the rule is the same with them and without them, in every town and in one packed with braziers", () => {
@@ -70,7 +70,28 @@ describe("lights left out of a square (the cto's stress case)", () => {
     expect(both(made(two, [], () => 1))).toBe(1); expect(both(made(two, [], (i) => [0.5, 1][i]))).toBe(3); expect(both(made(two, [], () => 0))).toBe(3);
     expect(both(made(two, [[-1.5, 1, 1.5, 4]], () => 1))).toBe(3); // the near one may be cut there
     const s = made(two, [], () => 1), put = (g: number) => (_: number, p: THREE.Vector4, k: THREE.Vector2) => { p.set(0, 0, 0, 1); k.set(g, 0); }, v = s.cellTexture.version, u = makePools();
-    s.place(u, null, put(1)); expect(s.cellTexture.version).toBe(v); s.set(two, []); s.place(u, null, put(1)); expect(both(s)).toBe(1); s.set([[0, 0, 18, 0], two[1]], []); expect(both(s)).toBe(2);
+    s.place(u, null, put(1)); expect(s.cellTexture.version).toBe(v); s.set(two, []); const frames = () => { for (let k = 0; k < 40; k++) { s.step(); s.place(u, null, put(1)); } }; s.place(u, null, put(1)); expect(both(s)).toBe(3); frames(); expect(both(s)).toBe(1); s.set([[0, 0, 18, 0], two[1]], []); expect(both(s)).toBe(2);
+  });
+  /** The stress case: 32 lights 5 to 6 m apart, most of them braziers, and 15 buildings. */
+  const LIT: LightRow[] = Array.from({ length: 32 }, (_, i) => [483 + (i % 8) * 5, 491.5 + Math.floor(i / 8) * 6, i % 5 < 3 ? 18 : 10, 1]), KIN = ["tower", "forge", "storehouse"] as const;
+  const TOWN = Array.from({ length: 15 }, (_, i) => row(KIN[i % 3], 484 + (i % 5) * 8, 494 + Math.floor(i / 5) * 6)), putLit = (i: number, p: THREE.Vector4, k: THREE.Vector2) => { p.set(LIT[i][0], 1, -LIT[i][1], LIT[i][2]); k.set(1, i); };
+  it("a frame looks at 96 squares at most, and half-way the light by the rule is the same", () => {
+    const s = new LightShadows(), u = makePools(), p = s as any; s.set(LIT.map((l) => [...l.slice(0, 3), 0]), TOWN, true); s.place(u, null, putLit); s.set(LIT, TOWN); let last = 0, frames = 0, off = 0, spots = 0, left = 0;
+    for (let k = 0; k < 16; k++) s.step(); s.step(); const e = lightEntries(LIT, lightBoxes(TOWN)); // every table made: what the shader reads is all there
+    for (; frames < 60 && (!frames || p.waits); frames++) {
+      const was = s.cells.slice(); s.place(u, null, putLit); if (frames) expect(last - p.waits).toBe(Math.min(CULL_PER_FRAME, last)); last = p.waits;
+      if (frames) { let n = 0; for (let q = 0; q < was.length; q += 4) if (was[q] !== s.cells[q] || was[q + 1] !== s.cells[q + 1] || was[q + 3] !== s.cells[q + 3]) n++; expect(n).toBeLessThanOrEqual(CULL_PER_FRAME); }
+      if (frames % 4 === 1) for (let x = 470.1; x < 532; x += 1.37) for (let y = 478.2; y < 522; y += 1.41) { const m = bits(s, x, y); spots++; if (m !== (p.near[2 * ((Math.floor(y) & 127) * 128 + (Math.floor(x) & 127))] | 0) >>> 0) left++; if (lightAt(e, x, y) !== lightAt(e.filter((_, i) => (m >>> p.lights.indexOf(LIT[i])) & 1), x, y)) off++; }
+    }
+    expect(CULL_PER_FRAME).toBe(96); expect(p.waits).toBe(0); expect(frames).toBeGreaterThan(10); expect(off).toBe(0); expect(left).toBeGreaterThan(0.2 * spots);
+  });
+  it("a frame costs <= 0.5 ms at dusk and when a building comes (the fastest of 40)", () => {
+    const u = makePools(), best: number[][] = [[], []], more = [...TOWN, row("tower", 500, 512)], took = (k: number, f: number, go: () => void) => { const t = performance.now(); go(); best[k][f] = Math.min(best[k][f] ?? Infinity, performance.now() - t); };
+    for (let run = 0; run < 40; run++) {
+      const s = new LightShadows(), frame = () => { s.step(); s.place(u, null, putLit); }; s.set(LIT.map((l) => [...l.slice(0, 3), 0]), TOWN, true); frame();
+      [TOWN, more].forEach((town, k) => { took(k, 0, () => { s.set(LIT, town); frame(); }); for (let f = 1; f < 50; f++) took(k, f, frame); });
+    }
+    console.log(`LS a frame: ${best.map((b, k) => `${["at dusk", "a building comes"][k]} ${b[0].toFixed(2)} ms, then at most ${Math.max(...b.slice(1)).toFixed(2)}`).join("; ")}`); expect(Math.max(...best.flat())).toBeLessThanOrEqual(0.5);
   });
 });
 
@@ -111,8 +132,8 @@ describe("the texture (LS-R5, R10, R11)", () => {
     s.set(lights, rows, true); const n = s.built, v = s.texture.version; expect(n).toBeGreaterThan(20);
     lights.forEach(([x, y, r], i) => { const near = inReach(x, y, r, lightBoxes(rows)), t = near.length ? lightTable(x, y, near) : null;
       if (t) for (const k of [0, 77, 300, 511]) { for (const c of [4 * (512 * i + k), 4 * (512 * i + ((k + 511) & 511)) + 2]) { const d = THREE.DataUtils.fromHalfFloat(s.data[c]); expect(Math.abs(d - t[2 * k])).toBeLessThanOrEqual(t[2 * k] > 50 ? 0.04 : 0.01); } } });
-    s.set(lights, rows.map((r) => ({ ...r, hp: 40, stone: true }))); s.set(lights, [...rows, row("wall", 40, 40), row("gate", 44, 40)]); s.step(); expect([s.built, s.texture.version]).toEqual([n, v]);
-    s.set(lights, rows.slice(1)); expect(s.built - n).toBeLessThanOrEqual(PER_FRAME); expect(s.texture.version).toBe(v + 1);
+    s.set(lights, rows.map((r) => ({ ...r, hp: 40, stone: true }))); s.set(lights, [...rows, row("wall", 40, 40), row("gate", 44, 40)]); s.step(); s.step(); expect([s.built, s.texture.version]).toEqual([n, v]);
+    s.set(lights, rows.slice(1)); s.step(); expect(s.built).toBe(n); s.step(); expect(s.built - n).toBeLessThanOrEqual(PER_FRAME); expect(s.texture.version).toBe(v + 1);
     for (let i = 0; i < 16; i++) s.step(); const f = new LightShadows(); f.set(lights, rows.slice(1), true); expect(s.data).toEqual(f.data); expect(s.cells).toEqual(f.cells);
   });
   it("a light out frees its slot, and only lights whose disc the picture meets are read", () => {
@@ -124,7 +145,7 @@ describe("the texture (LS-R5, R10, R11)", () => {
     const built = s.built, plain = () => s.cells.map((v, q) => (q % 4 === 3 ? 0 : v)), rest = plain().map((v, q) => (q % 4 < 2 ? v & ~1 : v) >>> 0), out = lights.map((l, i) => (i ? l : [...l.slice(0, 3), 0]));
     s.set(out, rows); expect(s.place(u, null, put)).toBe(31); expect(u.gPoolPos.value[0].w).toBe(0); expect(s.built).toBe(built); expect(plain()).toEqual(rest); // the others keep slot, row and shadow
     s.set(out.slice(1), rows); expect(s.built).toBe(built); s.place(u, null, (i, p) => p.set(i, 0, 0, 1)); expect(u.gPoolPos.value[5].x).toBe(4); // gone from the list: slot 5's light is number 4 now
-    s.set(lights, rows); expect(s.built).toBe(built + 1); expect(s.place(u, null, put)).toBe(32); s.set(out, rows);
+    s.set(lights, rows); s.step(); s.step(); expect(s.built).toBe(built + 1); expect(s.place(u, null, put)).toBe(32); s.set(out, rows);
     expect(s.cells.some((v, q) => (v & 1) === 1 && q % 4 < 2)).toBe(false);
   });
   it("the squares name every light that reaches a spot and every one that may be cut there, and most ground needs no look", () => {

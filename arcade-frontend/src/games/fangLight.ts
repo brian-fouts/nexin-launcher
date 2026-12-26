@@ -16,10 +16,14 @@ export type Table = Float32Array;
 export type LightRow = readonly number[];
 export interface Entry { x: number; y: number; r: number; tab: Table | null }
 
+/** Squares `cull` looks at in one frame. */
+export const CULL_PER_FRAME = 96;
 const N = LIGHT.bins, C = LIGHT.cells, STEP = (2 * Math.PI) / N, NEVER = 1e18;
 const INV_X = Float64Array.from({ length: N }, (_, k) => 1 / Math.cos(k * STEP) || NEVER);
 const INV_Y = Float64Array.from({ length: N }, (_, k) => (k ? 1 / Math.sin(k * STEP) : NEVER));
 
+const OPEN = 2, WAITS = 1;
+const LOW = new Float64Array(POOL_SLOTS), HIGH = new Float64Array(POOL_SLOTS), US = new Int32Array(POOL_SLOTS), VS = new Int32Array(POOL_SLOTS); // `cull`'s own
 const COS = Float64Array.from({ length: N }, (_, k) => Math.cos(k * STEP)), SIN = Float64Array.from({ length: N }, (_, k) => Math.sin(k * STEP));
 
 const blocks = (r: BuildingRow) => LIGHT_BLOCKERS.has(r.kind) && r.hp > 0 && r.solid !== false;
@@ -79,12 +83,15 @@ export function lightEntries(lights: readonly LightRow[], boxes: readonly Box[])
 }
 
 /** May the light of `tab` be cut, its soft edge counted, anywhere in the square x0..x1, y0..y1 about the light? */
-function cutIn(tab: Table, x0: number, y0: number, x1: number, y1: number): boolean {
+function cutIn(tab: Table, near: number, x0: number, y0: number, x1: number, y1: number): boolean {
   const far = Math.hypot(Math.max(-x0, x1), Math.max(-y0, y1)) + 0.05 - LIGHT.face + LIGHT.soft / 2;
+  if (near >= far) return false; // nothing stands as near to it as that
   let from = 0, to = N - 1; // the light's own square: every ray
-  if (x0 > 0 || x1 < 0 || y0 > 0 || y1 < 0) {
-    const mid = Math.atan2(y0 + y1, x0 + x1), t = [turnOf(Math.atan2(y0, x0) - mid), turnOf(Math.atan2(y0, x1) - mid), turnOf(Math.atan2(y1, x0) - mid), turnOf(Math.atan2(y1, x1) - mid)];
-    from = Math.floor((mid + Math.min(...t)) / STEP) - 1; to = Math.ceil((mid + Math.max(...t)) / STEP) + 1;
+  if (x0 > 0 || x1 < 0 || y0 > 0 || y1 < 0) { // between its two outer corners as the light sees them, anticlockwise
+    const right = x0 > 0, left = x1 < 0, up = y0 > 0, down = y1 < 0;
+    const a = Math.atan2(down || (right && !up) ? (right ? y0 : y1) : left ? y1 : y0, right ? (up ? x1 : x0) : down ? x0 : x1);
+    let b = Math.atan2(right ? y1 : down && !left ? y1 : y0, right ? (down ? x1 : x0) : left ? (up ? x0 : x1) : down ? x1 : x0); if (b < a) b += 2 * Math.PI;
+    from = Math.floor(a / STEP) - 1; to = Math.ceil(b / STEP) + 1;
   }
   for (let q = from; q <= to; q++) if (tab[2 * (q & (N - 1))] < far) return true;
   return false;
@@ -106,48 +113,56 @@ export class LightShadows {
   readonly cellTexture = new THREE.DataTexture(this.cells, C, C, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
   private near = new Uint32Array(2 * C * C); // every light that reaches a square, and may be cut there
   private gains = new Float32Array(POOL_SLOTS); // by slot, 0: not known yet
-  private stale = new Uint8Array(C * C); // squares `cull` must look at again
-  private dirty = false;
+  private stale = new Uint8Array(C * C); // a square's state: OPEN something changed in it, WAITS for `cull`, 0 done
+  private opened = false; // is a square OPEN
+  private waits = 0; // how many WAIT
+  private at = 0; // where `cull` goes on
+  private whole = false; // the next `place` may take the time to do them all (the load gate)
   private spans: (readonly [number, number, number, number] | null)[] = new Array(POOL_SLOTS).fill(null); // by slot: its disc's squares, u0, u1, v0, v1
   private towers: Box[] = [];
-  private rows: { key: string; spot: string; tab: Table }[] = Array.from({ length: POOL_SLOTS }, () => ({ key: "", spot: "", tab: new Float32Array(2 * N) }));
+  private rows: { made: boolean; due: boolean; spot: string; tab: Table }[] = Array.from({ length: POOL_SLOTS }, () => ({ made: false, due: false, spot: "", tab: new Float32Array(2 * N) }));
   private lights: (LightRow | undefined)[] = []; // by slot
   private from: number[] = []; // a slot's light in the list `set` was given
   private boxes: Box[] = [];
   private todo: number[] = [];
+  private busy = false; // `set` had this frame: its tables start with the next
   private owned = "";
   /** Tables made so far (tests, the bench). */
   built = 0;
   constructor() { this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter; this.texture.generateMipmaps = false;
     const c = this.cellTexture; c.internalFormat = "RGBA32UI"; c.minFilter = c.magFilter = THREE.NearestFilter; c.generateMipmaps = false; }
 
-  /** What this side knows now: lights as the static's, buildings as rows. All that changed is made at once with `all`. */
+  /** What this side knows now: lights as the static's, buildings as rows. A light shows at once, its table comes with `step`,
+   *  every frame's; all that changed is made at once with `all` (the load gate). */
   set(lights: readonly LightRow[], rows: readonly BuildingRow[], all = false) {
-    const spotOf = (l: LightRow) => `${l[0]},${l[1]},${l[2]}`, held = new Map(this.rows.map((r, i) => [r.spot, i])), fresh: number[] = [];
-    this.boxes = lightBoxes(rows); this.towers = lightBoxes(rows.filter((r) => r.kind === "tower")); this.own(rows); this.todo = []; this.lights = new Array(POOL_SLOTS).fill(undefined); this.from = [];
+    const spotOf = (l: LightRow) => `${l[0]},${l[1]},${l[2]}`, held = new Map(this.rows.map((r, i) => [r.spot, i])), fresh: number[] = [], had = this.boxes;
+    this.boxes = lightBoxes(rows); const same = (a: Box[], b: Box[]) => { const k = new Set(b.map(String)); return a.filter((q) => !k.has(String(q))); }, moved = [...same(had, this.boxes), ...same(this.boxes, had)]; // boxes that came or went
+    this.towers = lightBoxes(rows.filter((r) => r.kind === "tower")); this.own(rows); this.todo = []; this.lights = new Array(POOL_SLOTS).fill(undefined); this.from = [];
     const put = (i: number, n: number) => { this.lights[i] = lights[n]; this.from[i] = n; };
     lights.forEach((l, n) => { if (l[3] === 0) return; const i = held.get(spotOf(l)); if (i === undefined || this.lights[i]) fresh.push(n); else put(i, n); }); // the others keep their rows when one goes out
     for (let i = 0; i < POOL_SLOTS && fresh.length; i++) if (!this.lights[i]) put(i, fresh.shift()!);
     for (let i = 0; i < POOL_SLOTS; i++) { // a light that came or went shows at once; its table follows
       const l = this.lights[i], spot = l ? spotOf(l) : "", row = this.rows[i];
-      if (spot !== row.spot) { row.spot = spot; row.key = ""; this.gains[i] = 0; this.mark(i, l, null); }
-      if (l && this.keyOf(l) !== row.key) this.todo.push(i);
+      if (spot !== row.spot) { this.clear(i); row.spot = spot; row.made = false; row.due = !!l; this.gains[i] = 0; if (l) this.mark(i, l, null); }
+      else if (l && moved.length && inReach(l[0], l[1], l[2], moved).length) row.due = true;
+      if (row.due) this.todo.push(i);
     }
-    this.step(all ? POOL_SLOTS : PER_FRAME); this.cull();
+    if (all) { this.whole = true; this.step(POOL_SLOTS); } else this.busy = true;
+    this.open();
   }
-  private keyOf([x, y, r]: LightRow) { return `${x},${y},${r}|${inReach(x, y, r, this.boxes).join(";")}`; }
   /** The next tables (a frame's worth), and one upload for them. */
   step(n = PER_FRAME) {
+    if (this.busy) { this.busy = false; if (n === PER_FRAME) return; }
     if (!this.todo.length) return;
     for (const i of this.todo.splice(0, n)) {
       const row = this.rows[i], l = this.lights[i]!, near = inReach(l[0], l[1], l[2], this.boxes), at = 4 * N * i;
-      row.key = this.keyOf(l);
+      row.due = false;
       if (near.length) { lightTable(l[0], l[1], near, row.tab); this.built++; }
       else row.tab.fill(LIGHT.far);
-      this.mark(i, l, near.length ? row.tab : null);
+      this.mark(i, l, near.length ? row.tab : null, row.made); row.made = true;
       for (let k = 0; k < N; k++) for (let h = 0; h < 2; h++) { const v = THREE.DataUtils.toHalfFloat(h && this.inTower(l, row.tab, k) ? -row.tab[2 * k + 1] : row.tab[2 * k + h]); this.data[at + 4 * k + h] = v; this.data[at + 4 * ((k + N - 1) & (N - 1)) + 2 + h] = v; }
     }
-    this.texture.needsUpdate = true; this.cull();
+    this.texture.needsUpdate = true; this.open();
   }
   /** Is it a watchtower that ray k meets first? (The drawn ground under one: art/fangMaterials.ts fangClear.) */
   private inTower([x, y]: LightRow, tab: Table, k: number): boolean {
@@ -166,47 +181,66 @@ export class LightShadows {
       c[4 * (v * C + u) + 2] = k | (Math.round((x1 - x0) * 10) << 2) | (Math.round((y1 - y0) * 10) << 10);
     }
   }
-  /** Light i's bits in the squares: never one too few (LS-R10: what the shader need not look at). */
-  private mark(i: number, l: LightRow | undefined, tab: Table | null) {
-    const c = this.near, bit = 2 ** i, S = LIGHT.cell; this.touch(i);
-    const was = this.spans[i]; if (was) for (let v = was[2]; v <= was[3]; v++) for (let u = was[0]; u <= was[1]; u++) { const k = 2 * ((v & (C - 1)) * C + (u & (C - 1))); c[k] &= ~bit; c[k + 1] &= ~bit; }
-    this.spans[i] = null; if (!l) return;
-    const [x, y] = l, r = l[2] + 0.02, span = this.spans[i] = [Math.floor((x - r) / S), Math.floor((x + r) / S), Math.floor((y - r) / S), Math.floor((y + r) / S)] as const; this.touch(i);
-    for (let v = span[2]; v <= span[3]; v++) for (let u = span[0]; u <= span[1]; u++) {
-      const x0 = u * S - x, y0 = v * S - y, x1 = x0 + S, y1 = y0 + S, nx = Math.max(x0, 0, -x1), ny = Math.max(y0, 0, -y1);
-      if (nx * nx + ny * ny > r * r) continue;
-      const k = 2 * ((v & (C - 1)) * C + (u & (C - 1))); c[k] |= bit;
-      if (tab && cutIn(tab, x0, y0, x1, y1)) c[k + 1] |= bit;
+  /** Takes light i out of its squares. */
+  private clear(i: number) {
+    const s = this.spans[i], c = this.near, bit = 1 << i; if (!s) return;
+    this.touch(i); this.spans[i] = null;
+    for (let v = s[2]; v <= s[3]; v++) for (let u = s[0], w = (v & (C - 1)) * C; u <= s[1]; u++) { const k = 2 * (w + (u & (C - 1))); c[k] &= ~bit; c[k + 1] &= ~bit; }
+  }
+  /** Light i's bits in the squares: never one too few (LS-R10: what the shader need not look at). `had`: it had a table before,
+   *  so only squares where the answer changes are written again. */
+  private mark(i: number, [x, y, R]: LightRow, tab: Table | null, had = false) {
+    const c = this.near, st = this.stale, bit = 1 << i, S = LIGHT.cell, r = R + 0.02, v0 = Math.floor((y - r) / S), v1 = Math.floor((y + r) / S);
+    this.spans[i] = [Math.floor((x - r) / S), Math.floor((x + r) / S), v0, v1]; this.opened = true;
+    let near = Infinity; if (tab) for (let k = 0; k < 2 * N; k += 2) if (tab[k] < near) near = tab[k];
+    for (let v = v0; v <= v1; v++) {
+      const row = (v & (C - 1)) * C, b0 = v * S - y, b1 = b0 + S, ny = Math.max(b0, 0, -b1), w = Math.sqrt(Math.max(0, r * r - ny * ny));
+      for (let u = Math.ceil((x - w) / S) - 1, end = Math.floor((x + w) / S); u <= end; u++) {
+        const q = row + (u & (C - 1)), k = 2 * q, a0 = u * S - x, on = tab !== null && cutIn(tab, near, a0, b0, a0 + S, b1) ? bit : 0, was = c[k + 1] & bit;
+        c[k] |= bit; if (was !== on) c[k + 1] ^= bit;
+        if (!had || was !== on) st[q] = OPEN;
+      }
     }
   }
-  /** Light i's squares are to be looked at again. */
+  /** Something changed in light i's squares. */
   private touch(i: number) {
-    const s = this.spans[i]; this.dirty = true;
-    if (s) for (let v = s[2]; v <= s[3]; v++) for (let u = s[0]; u <= s[1]; u++) this.stale[(v & (C - 1)) * C + (u & (C - 1))] = 1;
+    const s = this.spans[i]; if (!s) return;
+    this.opened = true;
+    for (let v = s[2]; v <= s[3]; v++) for (let u = s[0], w = (v & (C - 1)) * C; u <= s[1]; u++) this.stale[w + (u & (C - 1))] = OPEN;
+  }
+  /** Writes the changed squares with every light that reaches them: always right, only slower to draw, until `cull` comes by. */
+  private open() {
+    if (!this.opened) return;
+    const c = this.cells, near = this.near, st = this.stale; let waits = 0;
+    for (let q = 0; q < C * C; q++) {
+      if (st[q] === OPEN) {
+        const reach = near[2 * q]; c[4 * q] = reach; c[4 * q + 1] = near[2 * q + 1]; c[4 * q + 3] = reach ? 31 - Math.clz32(reach & -reach) : 0;
+        st[q] = reach & (reach - 1) ? WAITS : 0;
+      }
+      waits += st[q];
+    }
+    this.opened = false; this.waits = waits; this.cellTexture.needsUpdate = true;
   }
   /** Leaves a light out of a square where another one is clear all over it, at its weakest there as strong as this one at its
-   *  strongest, and no dimmer: by the one rule a light weaker than a clear one never changes the answer. */
-  private cull() {
-    if (!this.dirty) return;
-    this.dirty = false; this.cellTexture.needsUpdate = true;
-    const S = LIGHT.cell, c = this.cells, low = new Float64Array(POOL_SLOTS), high = new Float64Array(POOL_SLOTS), us = new Int32Array(POOL_SLOTS), vs = new Int32Array(POOL_SLOTS), on: number[] = [];
-    for (let q = 0; q < C * C; q++) {
-      if (!this.stale[q]) continue;
-      this.stale[q] = 0;
-      const reach = this.near[2 * q], cut = this.near[2 * q + 1]; let keep = reach, first = 31 - Math.clz32(reach & -reach); on.length = 0;
-      if (reach & (reach - 1)) {
-        let top = -Infinity;
-        for (let i = 0; i < POOL_SLOTS; i++) if ((reach >>> i) & 1) {
-          const [x, y, r] = this.lights[i]!, [u0, , v0] = this.spans[i]!, u = u0 + (((q & (C - 1)) - u0) & (C - 1)), v = v0 + ((Math.floor(q / C) - v0) & (C - 1)); // the square itself, not one a wrap away
-          const x0 = u * S - x, y0 = v * S - y, x1 = x0 + S, y1 = y0 + S, a = Math.max(x0, 0, -x1), b = Math.max(y0, 0, -y1), d = Math.max(-x0, x1), e = Math.max(-y0, y1), far = d * d + e * e;
-          us[i] = u; vs[i] = v; high[i] = 1 - (LIGHT.fall * (a * a + b * b)) / (r * r);
-          low[i] = this.gains[i] > 0 && this.rows[i].key && !((cut >>> i) & 1) && far < r * r ? 1 - (LIGHT.fall * far) / (r * r) : -Infinity; // -Infinity: it leaves nobody out
-          on.push(i);
-          const mid = high[i] - (((cut >>> i) & 1) ? 1 : 0); if (mid > top) { top = mid; first = i; }
-        }
-        for (const i of on) for (const j of on) if (j !== i && low[j] >= high[i] && this.gains[i] > 0 && this.gains[j] >= this.gains[i] - 0.002 && us[j] === us[i] && vs[j] === vs[i]) { keep &= ~(1 << i); break; }
+   *  strongest, and no dimmer: by the one rule a light weaker than a clear one never changes the answer. At most `n` squares. */
+  private cull(n: number) {
+    if (!this.waits) return;
+    this.cellTexture.needsUpdate = true;
+    const S = LIGHT.cell, c = this.cells, low = LOW, high = HIGH, us = US, vs = VS, on: number[] = [];
+    for (; n > 0 && this.waits > 0; this.at = (this.at + 1) & (C * C - 1)) {
+      const q = this.at; if (this.stale[q] !== WAITS) continue;
+      this.stale[q] = 0; this.waits--; n--;
+      const reach = this.near[2 * q], cut = this.near[2 * q + 1]; let keep = reach, first = 0, top = -Infinity; on.length = 0;
+      for (let i = 0; i < POOL_SLOTS; i++) if ((reach >>> i) & 1) {
+        const [x, y, r] = this.lights[i]!, [u0, , v0] = this.spans[i]!, u = u0 + (((q & (C - 1)) - u0) & (C - 1)), v = v0 + ((Math.floor(q / C) - v0) & (C - 1)); // the square itself, not one a wrap away
+        const x0 = u * S - x, y0 = v * S - y, x1 = x0 + S, y1 = y0 + S, a = Math.max(x0, 0, -x1), b = Math.max(y0, 0, -y1), d = Math.max(-x0, x1), e = Math.max(-y0, y1), far = d * d + e * e;
+        us[i] = u; vs[i] = v; high[i] = 1 - (LIGHT.fall * (a * a + b * b)) / (r * r);
+        low[i] = this.gains[i] > 0 && this.rows[i].made && !((cut >>> i) & 1) && far < r * r ? 1 - (LIGHT.fall * far) / (r * r) : -Infinity; // -Infinity: it leaves nobody out
+        on.push(i);
+        const mid = high[i] - (((cut >>> i) & 1) ? 1 : 0); if (mid > top) { top = mid; first = i; }
       }
-      c[4 * q] = keep; c[4 * q + 1] = cut & keep; c[4 * q + 3] = Math.max(0, first);
+      for (const i of on) for (const j of on) if (j !== i && low[j] >= high[i] && this.gains[i] > 0 && this.gains[j] >= this.gains[i] - 0.002 && us[j] === us[i] && vs[j] === vs[i]) { keep &= ~(1 << i); break; }
+      c[4 * q] = keep; c[4 * q + 1] = cut & keep; c[4 * q + 3] = first;
     }
   }
   /** Hands the shader what it needs; its materials are compiled with torchShadows. */
@@ -222,7 +256,7 @@ export class LightShadows {
       p.y = k.x; k.y = poolFlickerOwn(u.gPoolTime.value, k.y); // what the shader needs of them: the gain (not the flame's height), and the flicker now (not its phase)
       if (Math.abs(this.gains[i] - k.x) > 0.001) { this.gains[i] = k.x; this.touch(i); }
     }
-    this.cull();
+    this.open(); this.cull(this.whole ? C * C : CULL_PER_FRAME); this.whole = false;
     return n;
   }
   dispose() { this.texture.dispose(); this.cellTexture.dispose(); }
