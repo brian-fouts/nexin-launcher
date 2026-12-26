@@ -5851,8 +5851,9 @@ above say *default* and this says a number, this wins.
 
 **Done means (TP)** - by formula or a set-up state, no sims in CI
 1. Seven line sizes, three plans, 11 values of S0: pieces as item 1 (+-2), all placeable in build order, straight runs, 4 corners; every prefix of the wall order is one connected line.
-2. Every piece of the line has >= 2 towers of the plan within 30 m in all 36 seat mixes (3 at k_V 2); a post's bowman reaches the line's nearest side.
-3. Item 2's table: lit share <= 47% even with all three plans' lights, <= 20 lights; wall face 0% dark 2.2 m out once the corner lights stand.
+2. Every piece of the line, **and an attacker 2.2 m outside it, along its whole length,** has >= 2 towers of the plan within 30 m in all 36 seat mixes (3 at k_V 2); a post's bowman reaches the line's nearest side.
+3. Item 2's table: lit share <= 47% even with all three plans' lights, <= 20 lights; wall face dark 2.2 m out for at most 0.5 m in a row once the corner lights stand
+   (less than a body is wide).
 4. Costs as item 4; N8, N10 and `VISIT` as before; stone >= 1.6 against two bears.
 5. No votes: the default; tie: first pick; 30.0 real seconds on Slow, Normal and Fast; a returned person's pick counts again; alone (only one connected, living): instant switch later; offers as item 5.
 6. The order never takes stock below item 6's reserve, and gives work back when short; removed pieces stay out; a wall broken unseen changes no ghost, count or next piece; the person can still
@@ -5881,6 +5882,15 @@ without a bot hero (only those start with a brazier). Nothing reads the plans ye
   -25, 15.5, because the wall there leaves no other free ground in the west without a trunk or a bush. That one is 9 m from a nest spot (the others 14 m and more).
 - **Dark wall face:** none, but for 0.5 m in the middle of one side at S0 36-44 in Stone Ring, 10.1 m from two torches that reach 10. The brief's corners have the same spot on the west side.
 - **A corner is one gap of 0.70 m,** not two: south and north run the full width, east and west end against them.
+
+**Review (game-designer, 2026-12-26; computed on the map):**
+- **To fix: two tower sets.** They reach the wall, not whoever attacks it 2.2 m outside. S0 28 with 4 towers (6v1): the first gate and the middle of the north side have 2 archers, not the 3 that
+  N8 needs (the third is 30.3-30.9 m away). S0 12-16 with 2 towers: 30.6 m at two corners. These pass the validator and the new Done means 2: S0 28-32: (-5, -2), (4, 2), (4, -5), (-5, 3), farthest 29.5 m;
+  S0 12-16: (1, -2), (-3, -2), 26.3 m. Others do too; `check_towers` should measure the attacker's spot.
+- **Accepted:** the third post at S0 48 (berry pickers already work 7.8 m from that nest area; its torch ends 1.4 m short of the nest, which has eight others to choose from), posts 1 and 2, the moved outline with
+  its oaks and bushes, 0.5 m of dark, towers nearer the middle at S0 36, the second gate at its turn in the wall.
+- **For step 25:** at the start the plans differ only by their ghosts, so a brazier, torch, tower, bell and gate must each be told apart by outline alone, and Stone Ring's wall ghosts should have the stone
+  wall's outline. The art-director looks at an oak in the wall line at S0 36-48.
 
 ### Steps (TP)
 TP1. **Brief** (done 2026-12-26, "Numbers (TP)" above; game-designer; math only): the three plans (pieces, costs, build order, finish day at 1v1 / 3v3 /
