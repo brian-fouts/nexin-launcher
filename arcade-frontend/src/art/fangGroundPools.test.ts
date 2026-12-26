@@ -70,10 +70,10 @@ describe("torch pools as firelight (human view)", () => {
     expect(hex(0.9)).toBe(POOL_COLORS.rim);
     expect(hex(1)).toBe(POOL_COLORS.rim);
   });
-  it("the colour is taken from the brightness: a lone torch keeps its own, and where two lights are as bright there is one colour", () => {
-    for (let x = 0; x <= 0.9; x += 0.01) { expect(poolHueAt(poolBrightness(x))).toBeCloseTo(x, 6); const a = poolColor(x), b = poolColor(poolHueAt(poolBrightness(x))); for (const k of ["r", "g", "b"] as const) expect(Math.abs(a[k] - b[k])).toBeLessThanOrEqual(0.05 * a[k]); }
-    expect([poolHueAt(0), poolHueAt(POOL_CAP)]).toEqual([1, 0]); expect([1, 0.5, 0.25, 0].map((v) => poolHueAt(v, true))).toEqual([0.5, 0.5, 0.7, 0.9]);
-    for (const m of [compiled().sh.fragmentShader as string]) { expect(m.match(/float bx/g)).toHaveLength(1); expect(m).not.toContain("bx = x"); expect(m).toContain("pow(min(best, 1.0), 0.45455)"); }
+  it("the colour is taken from the brightness: where two lights are as bright there is one colour, and none is paler than firelight", () => {
+    for (let x = 0; x <= 0.9; x += 0.01) { expect(poolHueAt(poolBrightness(x))).toBeCloseTo(Math.max(0.6, x), 6); const a = poolColor(Math.max(0.6, x)), b = poolColor(poolHueAt(poolBrightness(x))); for (const k of ["r", "g", "b"] as const) expect(Math.abs(a[k] - b[k])).toBeLessThanOrEqual(0.05 * a[k]); }
+    expect([poolHueAt(0), poolHueAt(POOL_CAP)]).toEqual([1, 0.6]); expect([1, 0.5, 0.25, 0].map((v) => poolHueAt(v, true))).toEqual([0.5, 0.5, 0.7, 0.9]);
+    for (const m of [compiled().sh.fragmentShader as string]) { expect(m.match(/float bx/g)).toHaveLength(1); expect(m).not.toContain("bx = x"); expect(m).toContain("max(0.6, min(1.0, sqrt(max(0.0, 1.0 - pow(min(best, 1.0), 0.45455)"); }
   });
   it("the ground shader runs that maths for every pool and multiplies the ground colour; point lights off the ground", () => {
     const { m, sh } = compiled();

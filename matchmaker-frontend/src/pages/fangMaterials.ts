@@ -194,10 +194,11 @@ export function poolColor(x: number, out = new THREE.Color()): THREE.Color {
   return x <= 0.5 ? out.copy(c0).lerp(c1, x / 0.5) : out.copy(c1).lerp(c2, Math.min(1, (x - 0.5) / 0.4))
 }
 /** Where on a pool a spot as bright as `best` lies, for its colour: two lights that are as bright there have one colour, so
- *  no line shows where one takes over from the other. Night vision's flat pools (`firm`): mid down to half, then the rim. */
+ *  no line shows where one takes over from the other. Never paler than 0.6: a brazier's
+ *  ground is brighter than any torch's, and firelight stays warm. Night vision's flat pools (`firm`): mid down to half, then the rim. */
 export function poolHueAt(best: number, firm = false): number {
   if (firm) return 0.5 + 0.4 * Math.min(1, Math.max(0, 1 - 2 * best))
-  return Math.min(1, Math.sqrt(Math.max(0, 1 - Math.min(best, 1) ** (1 / POOL_GAMMA)) / 0.6))
+  return Math.max(0.6, Math.min(1, Math.sqrt(Math.max(0, 1 - Math.min(best, 1) ** (1 / POOL_GAMMA)) / 0.6)))
 }
 /** The same hue at unit luminance (the shader's tint): the brightness is f's alone, the colour only tints. */
 export function poolTint(x: number, out = new THREE.Color()): THREE.Color {
@@ -393,7 +394,7 @@ vec3 fangPoolLight(vec3 wp) {
 #endif
   best = min(best, ${f2(POOL_CAP)});
   // the colour is the brightness's, not the light's own (poolHueAt)
-  float bx = mix(min(1.0, sqrt(max(0.0, 1.0 - pow(min(best, 1.0), ${f5(1 / POOL_GAMMA)})) / 0.6)), 0.5 + 0.4 * clamp(1.0 - 2.0 * best, 0.0, 1.0), gPoolFirm);
+  float bx = mix(max(0.6, min(1.0, sqrt(max(0.0, 1.0 - pow(min(best, 1.0), ${f5(1 / POOL_GAMMA)})) / 0.6))), 0.5 + 0.4 * clamp(1.0 - 2.0 * best, 0.0, 1.0), gPoolFirm);
   vec3 col = bx <= 0.5 ? mix(${glv(POOL_COLORS.centre)}, ${glv(POOL_COLORS.mid)}, bx / 0.5) : mix(${glv(POOL_COLORS.mid)}, ${glv(POOL_COLORS.rim)}, min(1.0, (bx - 0.5) / 0.4));
   col /= dot(col, vec3(0.2126, 0.7152, 0.0722)); // unit luminance: the tint never changes the brightness
   col = mix(col, vec3(1.0), gPoolWhite); // on green grass the amber alone reads past saturation 0.50
