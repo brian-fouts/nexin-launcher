@@ -31,7 +31,8 @@ if [[ -z "$image" ]]; then
   image=$(local_image)
 fi
 [[ -n "$image" ]] || { echo "no local image for $svc: run scripts/build-push.sh --no-push $svc" >&2; exit 1; }
-net=nexin-test-$$; db=nexin-test-db-$$
+id=$$-$RANDOM$RANDOM  # two CI jobs on one Pi are separate containers and can have the same $$ (2026-12-26)
+net=nexin-test-$id; db=nexin-test-db-$id
 cleanup() { docker rm -f -v "$db" > /dev/null 2>&1 || true; docker network rm "$net" > /dev/null 2>&1 || true; }
 trap cleanup EXIT
 docker network create "$net" > /dev/null

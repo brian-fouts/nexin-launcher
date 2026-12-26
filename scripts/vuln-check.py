@@ -33,6 +33,7 @@ UPSTREAM = {
     "rancher/mirrored-coredns-coredns": "https://github.com/coredns/coredns",
     "rancher/mirrored-metrics-server": "https://github.com/kubernetes-sigs/metrics-server",
     "rancher/local-path-provisioner": "https://github.com/rancher/local-path-provisioner",
+    "alpine/k8s": "https://github.com/kubernetes/kubernetes",  # the deploy job's tools, tagged by kubectl version
     "k3s": "https://github.com/k3s-io/k3s",
     "amazon/aws-cli": "https://github.com/aws/aws-cli",
     "docker": "https://github.com/moby/moby",
@@ -122,6 +123,11 @@ def parse_cluster(text: str) -> tuple:
         elif now is not None and len(p) == 3 and p[0] == "py":
             now.append(("PyPI", p[1], p[2]))
     return k3s, images, asked, reach
+
+
+def pipeline_images(plan: str) -> set:
+    """scripts/ci/plan.sh -> {(image, tag)}: they run only during a build or deploy, so the cluster rarely shows them."""
+    return {split_image(i) for i in re.findall(r":-([a-z][\w./-]*:\d[\w.-]*)\}", plan)}
 
 
 def version_key(tag: str):
@@ -275,6 +281,7 @@ def main() -> int:
             except Exception as e:
                 broken.append(f"node {name}: {e}")
         running = {("k3s", k3s)} | asked | {split_image(i) for i in images}
+        running |= pipeline_images((ROOT / "scripts/ci/plan.sh").read_text())
         for name, tag in sorted(running):
             name = name.removeprefix("library/") if name not in UPSTREAM else name
             major = re.match(r"v?(\d+)", tag)

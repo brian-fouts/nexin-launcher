@@ -50,11 +50,14 @@ BK_DIR=$(mktemp -d "$T/backups.XXXXXX"); mkdir -p "$T/bkbin"
 printf '#!/bin/sh\nprintf "holdem\\nnexin\\n"\n' > "$T/bkbin/psql"
 printf '#!/bin/sh\necho "$4" > "$3"\n' > "$T/bkbin/pg_dump"
 printf '#!/bin/sh\nexit 0\n' > "$T/bkbin/pg_restore"
+printf '#!/bin/sh\n[ -e "$TRIED" ] || { : > "$TRIED"; exit 2; }\n' > "$T/bkbin/pg_isready"  # refused once, then up
+printf '#!/bin/sh\nexit 0\n' > "$T/bkbin/sleep"
 chmod +x "$T/bkbin/"*
 for i in 1 2 3 4 5 6 7 8; do touch -t "20260101010$i" "$BK_DIR/nexin-2026010$i-000000.dump"; done
-PATH="$T/bkbin:$PATH" KEEP=7 sh -c "$(q "$BKP | .containers[0].args[0]" | sed "s#/backups#$BK_DIR#g")" > "$T/bk.out" 2>&1
+TRIED="$BK_DIR/tried" PATH="$T/bkbin:$PATH" KEEP=7 sh -c "$(q "$BKP | .containers[0].args[0]" | sed "s#/backups#$BK_DIR#g")" > "$T/bk.out" 2>&1
 check "db-backup: dumps every database, keeps 7 of each" "1 7" \
   "$(ls "$BK_DIR"/holdem-*.dump | wc -l | tr -d ' ') $(ls "$BK_DIR"/nexin-*.dump | wc -l | tr -d ' ')"
+check "db-backup: a database that refuses at first is waited for" "yes" "$([[ -e "$BK_DIR/tried" ]] && ls "$BK_DIR"/holdem-*.dump > /dev/null && echo yes)"
 check "Postgres volume keeps data when the claim goes" "Retain" \
   "$(q '(.[] | select(.kind == "PersistentVolumeClaim" and .metadata.name == "postgres-data") | .spec.storageClassName) as $c | .[] | select(.kind == "StorageClass" and .metadata.name == $c) | .reclaimPolicy')"
 check "all other workloads on the Pis" "" \

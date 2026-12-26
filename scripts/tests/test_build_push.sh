@@ -49,6 +49,8 @@ out=$(DRY_RUN=1 "$DIR/build-push.sh" --no-push matchmaker-frontend 2>&1)
 [[ "$out" != *"docker push"* ]]; check "--no-push skips the push" 0 $?
 out=$(DRY_RUN=1 "$DIR/build-push.sh" 2>&1)
 check "default: the four acceptance-test services" 4 "$(grep -c '^+ docker build' <<< "$out")"
+check "builds: OS packages refreshed at least weekly" 4 "$(grep -c "PKG_WEEK=$(date +%G-%V)" <<< "$out")"
+check "every website image takes the OS fixes" 5 "$(grep -l "apk upgrade --no-cache" "$DIR"/../*-frontend/Dockerfile | wc -l | tr -d " ")"
 out=$(DRY_RUN=1 "$DIR/build-push.sh" --no-push matchmaker-backend 2>&1)
 [[ "$out" != *"build-context"* ]]; check "matchmaker-backend builds without the SDK" 0 $?
 
