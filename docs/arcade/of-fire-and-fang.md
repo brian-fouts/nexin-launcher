@@ -5400,7 +5400,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
 | N8, 1v1: L3 wood / L8 wood / L8 stone | 4.02 / 1.39 / 4.09 | 4.34 / 1.58 / 4.66 | >= 1.2 |
 | V2 against a turtle (2 bears, 2 archers) | 1.86 | 1.62 | vampires still win, >= 1.2 |
 | Nest storm, hero + 1: axe / sword / pike / bow | 1.04 / 1.00 / 0.93 / 0.82 | 1.17 / 1.09 / 1.00 / <= 0.90 | < 1.2: still even |
-| Bear at a breach, lowest pick | 4.09 | 5.0 | humans win already |
+| Bear at a breach, lowest pick | 4.09 | 4.69 | humans win already |
 | 4 swords against L5 / L6 | W 7 s -2 / W 8 s -2 | W 5.8 s -1 / W 6.6 s -2 | - |
 | 4 of any one weapon against L7, L8 | all lose (best 85% / 78% dealt) | **all still lose** (85% / 78%) | nobody wins from L7 |
 | 4 swords against L7 / L8 with wings | 51% / 47% | 58% / 53% | under 60% |
@@ -6683,6 +6683,17 @@ Each ships alone; where a design needs a later one, it ships without that part a
       Step 15 changes nothing in the vampire bot's ramp ("Numbers (VS)" item 4).
       *Tests:* R22's 17b list; **the bow on the real tick**, not by formula: 0, 2, 4, 6, 8, 9.6, 11.2 s (+-0.05) at Normal, Fast and Slow as item 3; the
       escape window with master archers; `VISIT` unchanged; the leak tests; skills kept when a worker becomes a soldier; view size at max load.
+      - **Built (2026-12-26, branch work/fang-vs, `fang_skills.py`):** as items 3, 5 and 6. In the human view `ti` = [uid, code, ...] (0 none, 1-9 title, 11-19 Master). The notices
+        `missing` and `taken` carry the code as `c`, their last field; the client writes the text (step 20). Differences: (1) `ti` repeats every 4 s, not 2 s: with 2 s the
+        view passed its 1.5 KB a second by 8 B; a change still goes out at once; (2) beginners' arrows at Normal are now 2.0 s apart as written: the clock's last digit
+        sometimes made it 2.25 s; (3) item 4's bear at a breach is **4.69** at skill 1, not 5.0 (two swords need 9.6 s); humans win it as before.
+        **Measured at max load:** 60 master archers under 0.01 ms a tick; view 3.5 KB at most, 4.0 KB with every list in one message.
+      - **The bot burnt by day (seed 4), cause and fix:** hungry by day, a level 3 bot left its hide after a stag, and the shade it came by moved. Its way home was allowed any
+        number of sun runs under 13 m; it took three with under 2 s of shade between, so the burn went on where it had stopped. Now the 13 m hold for the whole way, reckoned with the
+        shade as it will be when it gets there, for half its blood at most; else it waits in the shade. A bot that goes after an animal by day also gives up its hide,
+        whose way back starts elsewhere. Day only: nothing changes at night. 1v1 Normal, seeds 1-96, before -> after: 1 -> 0 dead, siege on night 2 in 82 -> 83.
+      - **Sims:** `test_seeded_1v1_normal_nights_make_contact...[2-2]` fails since: seed 2's bot, which skipped night 2 for want of blood (the test excuses that), now makes
+        contact at 145 s, past the 120 s. It comes from difference (2). Over seeds 1-40 on night 2 nothing moved: 4 late or without contact before and after, median 99 s.
 18. **VS3b forge** - game-dev; arcade-backend; no deploy. "Numbers (VS)" items 7 and 8; VS-R7, R8, R14 to R22.
     - `forge` last in `KINDS`, with `COST`, `HP`, `BUILD_S`, `FOOT`, `BOX` (size note) and the client's parity data in one change (R14).
     - **`can_place` takes the facing for a forge** (R15): the smith's stand cell must be free at placement and stays free afterwards. Two refusals,

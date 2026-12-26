@@ -3,6 +3,7 @@ import pytest
 difficulty, their nest raids, and the vampire bots' day (shade moves, the day hide). Bounded runs only."""
 import math
 import random
+from types import SimpleNamespace
 
 from arcade.games import fang, fang_botday as bd, fang_botplan as bp, fang_bots as fb, fang_maps, fang_path
 from arcade.games import fang_village as fv
@@ -452,8 +453,8 @@ def test_the_way_home_counts_all_the_sun_on_it():
         shade = bytearray(b"\x01") * (nav.w * nav.h)
         for i in sun:
             shade[way[i]] = 0
-        g.shade.static.get = lambda _b: shade
-        g.shade.dyn.get = lambda _b: bytes(nav.w * nav.h)
+        g.shade.static = SimpleNamespace(get=lambda _b: shade)  # (the real one is shared by every match)
+        g.shade.dyn = SimpleNamespace(get=lambda _b: bytes(nav.w * nav.h))
     for k in way:
         only[k] = 1
     g._open_cells = lambda: bytes(only)
