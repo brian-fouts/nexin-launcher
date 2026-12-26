@@ -26,9 +26,10 @@ import functools
 import math
 from types import SimpleNamespace
 
-from . import fang_light, fang_maps
+from . import fang_maps
 
 LIT_SPOT = 0.55  # brief item 1 (FN1): a spot counts as lit at this light or more
+BRAZIER = 4  # fang_village.KINDS.index("brazier")
 SPOT_SLACK_M = 1.0  # a walker halts within 1 m of its spot (`_arrive`): the spot must be lit that far out too
 LEAVE_K, LEAVE_PAD, LEAVE_MIN, LEAVE_MAX = 1.2, 5.0, 20.0, 45.0  # leave = nightfall - clamp(K walk_s + PAD, MIN, MAX)
 
@@ -39,14 +40,26 @@ def leave_lead_s(walk_s, f=1.0):
 
 
 class LitSpots:
-    __slots__ = ("key", "spots", "at", "field", "pools")
+    __slots__ = ("key", "spots", "at", "_field", "_make", "pools")
 
-    def __init__(self, key):
+    def __init__(self, key, make):
         self.key = key
+        self._make = make
         self.spots = []  # (cell, x, y, light, pool index, brazier), the brazier spots first, then the brightest
         self.at = {}  # cell -> its spot
-        self.field = None  # per nav cell: path metres to the nearest lit spot (inf = none)
-        self.pools = []  # (index into Game.lights, x, y, brazier) of the burning lights
+        self._field = None
+        self.pools = []  # (index into the lights the humans know, x, y, brazier) of the burning ones
+
+    @property
+    def ready(self):
+        return self._field is not None
+
+    @property
+    def field(self):
+        """Per nav cell: path metres to the nearest lit spot (inf = none), worked out when first asked for."""
+        if self._field is None:
+            self._field = self._make([s[0] for s in self.spots])
+        return self._field
 
 
 class WallInside:
@@ -70,6 +83,7 @@ class DuskReturn:
         self._spot_of = {}  # uid -> the lit spot's cell it holds
         self._face = {}  # uid -> facing (deg) once there: soldiers face out
         self._lit_spots = None
+        self._lit_ticks = (-99, -99)  # the last two ticks it was worked out in
         self.lit_recomputes = 0  # FN1 test: one recompute per light change
         self._inside = None  # `WallInside`, None: not closed
         self._inside_key = None  # (hknown_ver, the remembered solid buildings) it was worked out from
@@ -102,35 +116,44 @@ class DuskReturn:
 
     # ------------------------------------------------------------------------------------------- lit spots (FN1)
     def lit_spots(self):
-        field = self.light_real()
+        """The spots to wait at, by the lights and buildings the humans remember; worked out at most twice a second (LS-R6)."""
+        field = self.light_home()
         key = field.state
         if self._lit_spots is not None and self._lit_spots.key == key:
             return self._lit_spots
+        if self._lit_spots is not None and 0 <= self.tick_no - self._lit_ticks[0] < 20:
+            return self._lit_spots
+        self._lit_ticks = (self._lit_ticks[1], self.tick_no)
         self.lit_recomputes += 1
-        out = self._lit_spots = LitSpots(key)
-        kind_of = {id(b.light): b.kind for b in self.buildings.values() if b.light is not None}
-        out.pools = [(i, lt[0], lt[1], kind_of.get(id(lt)) == "brazier") for i, lt in enumerate(self.lights) if lt[3]]
+        out = self._lit_spots = LitSpots(key, self._lit_field)
+        known = {(lt[0], lt[1]) for row, lt in self.hrows.values() if lt is not None and row[1] == BRAZIER}
+        out.pools = [(i, x, y, (x, y) in known) for i, (x, y, _r, lit) in enumerate(field.lights) if lit]
         nav = self.nav
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         R = fang_maps.enclosure_r(self.s0) + fang_maps.LIT_PAD_M
         posts = {nav.cell_of(x, y) for x, y in self.posts.values()}
         # cto FN-T: light by light, each over the cells it lights enough only (LIT_SPOT, SPOT_SLACK_M past the cell's middle)
         w, c = nav.w, nav.cell
-        light, by, brazier = fang_light.fill(field.entries, {n for n, p in enumerate(out.pools) if p[3]},
-                                             (nav.x0, nav.y0, c, w, nav.h), (vx - R, vy - R, vx + R, vy + R), LIT_SPOT, SPOT_SLACK_M)
+        braziers = {n for n, p in enumerate(out.pools) if p[3]}
+        light, by, brazier, doubt = field.fill(braziers, (vx - R, vy - R, vx + R, vy + R))
         walk, gate = nav.walk, nav.gate
         found = []  # (sort key, spot): braziers first, then the brighter, then the cell number
         for k, v in enumerate(light):
-            if v < LIT_SPOT or not walk[k] or gate[k] or k in posts:
+            if v < LIT_SPOT and k not in doubt or not walk[k] or gate[k] or k in posts:
                 continue
             x, y = nav.x0 + (k % w + 0.5) * c, nav.y0 + (k // w + 0.5) * c  # nav.center
             if math.hypot(x - vx, y - vy) > R:
                 continue
-            found.append((not brazier[k], -round(v, 1), k, (k, x, y, v, out.pools[by[k]][0], brazier[k] == 1)))
+            n, hot = by[k], brazier[k]
+            if k in doubt:
+                spot = field.clear_spot(x, y, (v, n, hot), doubt[k], braziers)
+                if spot is None:
+                    continue  # in a shadow, or beside one
+                v, n, hot = spot
+            found.append((not hot, -round(v, 1), k, (k, x, y, v, out.pools[n][0], hot == 1)))
         found.sort()  # no two cells are the same, so it never compares the spots
         out.spots = [f[3] for f in found]
         out.at = {s[0]: s for s in out.spots}
-        out.field = self._lit_field([s[0] for s in out.spots])
         self._field_tick = self.tick_no
         return out
 
@@ -230,8 +253,8 @@ class DuskReturn:
         return [inf if v == big else v * m for v in dist]
 
     def spot_light(self, x, y):
-        """The light the burning pools give at x, y whatever the hour (the lit-spot test, FN1)."""
-        return self.light_real().at(x, y)
+        """The light at x, y whatever the hour (the lit-spot test, FN1), by what the humans remember (LS-R7)."""
+        return self.light_home().at(x, y)
 
     # ------------------------------------------------------------------------------------------- who and when
     def _dusk_candidate(self, u, opens):
@@ -257,7 +280,6 @@ class DuskReturn:
         lit = self.lit_spots()
         if not lit.spots:
             return None
-        spots, field = lit.spots, lit.field
         town = self.wall_inside()
         if town is not None and self._room_inside(town):
             if town.field is None:
@@ -266,6 +288,12 @@ class DuskReturn:
                 self._field_tick = self.tick_no
                 town.field = self._lit_field([s[0] for s in town.spots], town.walk)
             spots, field = town.spots, town.field
+        else:
+            if not lit.ready:
+                if self._field_tick == self.tick_no:
+                    return None  # as above
+                self._field_tick = self.tick_no
+            spots, field = lit.spots, lit.field
         k = self.nav.cell_of(u.x, u.y)
         m = field[k] if k >= 0 else math.inf
         if m == math.inf:  # standing on a blocked cell (a post, a rock edge): the straight line

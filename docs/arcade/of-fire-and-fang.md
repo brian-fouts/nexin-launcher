@@ -6870,7 +6870,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 - The vampire sees every shadow as a cool gap in the warm pool and everything inside it (Rules). Humans see it as dark as moonlit ground, never black, **and it is really empty to them: no hint of who is in it**.
 
 - **The torch warning before the light** ("Torchlight ahead: 2 towers you saw cover it. In the light, archers see you.", `fang_teach`; step 37b) **follows the shadow: it comes only when the step in would really be lit.**
-  - Ask the real light at one spot: on the straight line from the vampire to the lamp, 0.5 m inside the pool's edge. 0.4 or more: warn. Less: silent. Text, the 5 m, the seen towers and once per pool per 30 s x f stay as built.
+  - Ask the light at one spot (*as built: by the buildings and lights the vampire side remembers, LS-R6; with the real light the silence would give away a building nobody there has seen*): on the straight line from the vampire to the lamp, 0.5 m inside the pool's edge. 0.4 or more: warn. Less: silent. Text, the 5 m, the seen towers and once per pool per 30 s x f stay as built.
   - **Silence doesn't use up the 30 s.** Walk on along the edge until the spot is lit, and the warning comes at the next check (0.25 s).
   - **Inside the pool there is no warning, in its shadow neither.** Every spot of a town shadow is a few steps from light, so it would speak all the time and say the opposite of "Hidden". Coming out on the other side, the player has the drawn edge and the status word, which turns to "In the light: not seen yet" at that step. Vampires may go into the light; they get noticed there.
   - Silence teaches nothing wrong: the way is dark, the word stays "Hidden", and in a town shadow the tip of item 7 says why. That the pools are where you are seen, the night-1 tip has said already.
@@ -7795,11 +7795,11 @@ asked and may change it; LS-R18 says what walls would cost later.
       another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
 37. **LS3a occluded light** - game-dev; arcade-backend, arcade-frontend; no deploy. **Starts after UD1 and the ST steps are merged**
     and once 36b's code is in (its final PASS isn't needed yet). Three commits:
-    - **37a one light function, same results** - *built 2026-12-26 on `work/fang-ls37`, waits for the cto* - (LS-R6, R8; callers as built: LS-R8): move every caller to it: `torch_light`, `_sight`, `lit_spots`,
+    - **37a one light function, same results** - *done 2026-12-26 (08f039ad), cto passed* - (LS-R6, R8; callers as built: LS-R8): move every caller to it: `torch_light`, `_sight`, `lit_spots`,
       `spot_light`, `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. Caches
-      (`_lit_key`, `_vlit_key`, stand points, `lit_spots`) key on `light_ver`.
+      (`_lit_key`, `_vlit_key`, stand points, `lit_spots`) compare the lights and tables by content (`Field.state`, LS-R6), not a counter.
       Tests: 2 000 points, a seeded night and the 44 matches equal row by row.
-    - **37b blocking** (LS-R5 to R7, R14, R20): tables from the real buildings for sight, slot and arrows; from the humans'
+    - **37b blocking** - *built 2026-12-27 on `work/fang-ls37`, waits for the cto; as built: LS-R7* - (LS-R5 to R7, R14, R20): tables from the real buildings for sight, slot and arrows; from the humans'
       memory for recall, waiting spots and repair stands, lights included; from the vampire side's memory for its bots.
       Tests: "Numbers (LS)" Done means 37.2 to 37.6; walls and gates in every state let light through and none of their
       changes touches `block_ver` (LS-R20); touch and strike reveals unchanged; `assert_human_blind` and

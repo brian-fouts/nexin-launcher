@@ -207,7 +207,7 @@ class BotNight:
             st["archers"].update(near)
             d = math.hypot(cx - vx, cy - vy) or 1.0
             fx, fy = cx + (cx - vx) / d, cy + (cy - vy) / d  # 1 m out from the wall's middle
-            dark = self.light_known().at(fx, fy) < self.T_DETECT
+            dark = self.light_known().pool(fx, fy) < self.T_DETECT
             score = (not dark, len(near), math.hypot(cx - u.x, cy - u.y), bid)
             if best is None or score < best[0]:
                 best = (score, bid)
@@ -238,7 +238,7 @@ class BotNight:
                 x, y = self._walkable(bx + r * math.cos(a), by + r * math.sin(a))
                 if math.hypot(x - bx, y - by) > SIEGE_WAIT_R or math.hypot(x - vx, y - vy) <= math.hypot(bx - vx, by - vy):
                     continue
-                if self.light_known().at(x, y) >= self.T_DETECT:
+                if self.light_known().pool(x, y) >= self.T_DETECT:
                     continue  # the lights it knows (K1), never the real ones
                 if not self._dark_way(u.x, u.y, x, y):
                     continue
@@ -357,7 +357,7 @@ class BotNight:
         nearest to it with a dark way to the stand."""
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         k = math.sqrt((1.0 - FEINT_LIGHT) / fang_sun.POOL_EDGE)  # pool(d, r) = FEINT_LIGHT at d = k r
-        light_at = self.light_known().at
+        light_at = self.light_known().pool
         eyes = self.sight_range(self.HUMANS_SIDE, lit=True)  # a human sees a lit vampire this far (public rule)
         best = None
         for lx, ly, r, _ in lights:
@@ -420,7 +420,7 @@ class BotNight:
         if not self.night() or u.act is not None or u.target is not None:
             self._feint_end(u, st, done=False)
             return False
-        lit = self.torch_light(u.x, u.y) >= self.T_DETECT  # its own light: own-unit truth (the Seen row)
+        lit = self.pool_light(u.x, u.y) >= self.T_DETECT  # its own light: own-unit truth (the Seen row)
         if lit and fe["lit"] is None:
             fe["lit"] = self.t
         if fe["stage"] == "in":
@@ -455,13 +455,13 @@ class BotNight:
         vampire side's remembered lights, never the real ones): lit, it steps straight out of the brightest pool;
         dark, it waits rather than take a step into a pool (archers shoot what stands in the light)."""
         field = self.light_known()
-        here = field.at(c.x, c.y)
+        here, lamp = fang_light.pool(field.near(c.x, c.y), c.x, c.y)
         if here >= fang_sun.T_DETECT:
-            lx, ly, _, _ = fang_light.strongest(field.near(c.x, c.y), c.x, c.y)
+            lx, ly = lamp[:2]
             dx, dy = c.x - lx, c.y - ly
             d = math.hypot(dx, dy)
             c.mx, c.my = (dx / d, dy / d) if d > 1e-6 else (1.0, 0.0)
-        elif (c.mx or c.my) and field.at(c.x + c.mx * FOLLOW_STEP_M, c.y + c.my * FOLLOW_STEP_M) >= fang_sun.T_DETECT:
+        elif (c.mx or c.my) and field.pool(c.x + c.mx * FOLLOW_STEP_M, c.y + c.my * FOLLOW_STEP_M) >= fang_sun.T_DETECT:
             c.mx = c.my = 0.0
 
     def feint_hurt(self, u, dmg):
@@ -533,7 +533,7 @@ class BotNight:
                 self.nsum["sent"].setdefault(by, {})[u.uid] = to
             elif u.kind == self.HERO and u.pid is not None and killer is not None and \
                     (killer.kind == self.VAMPIRE or (killer.kind == self.CREATURE and killer.side == self.VAMPIRES_SIDE)) \
-                    and self.torch_light(u.x, u.y) < self.T_DETECT and self.lone(u):
+                    and self.pool_light(u.x, u.y) < self.T_DETECT and self.lone(u):
                 self.nsum["chase"].append(f"{self.names.get(u.pid, 'A hero')} was killed chasing the vampire alone")
         elif u.kind == self.CREATURE and u.side == self.VAMPIRES_SIDE and u.pid is not None:
             wall = min((b for b in self.buildings.values() if b.kind in ("wall", "gate") and b.bid in self.vknown),
@@ -587,4 +587,4 @@ class BotNight:
         believed = [f for uid, f in self.fell.items() if not self.death_known_to(pid, uid)]
         return sum(1 for v in [*self.units.values(), *believed] if v.alive and v.side == self.HUMANS_SIDE and v.leader is None
                    and getattr(v, "ordered_by", None) == pid and getattr(v, "ordered_t", -math.inf) >= opens
-                   and self.torch_light(v.x, v.y) < self.T_DETECT)
+                   and self.light_home().pool(v.x, v.y) < self.T_DETECT)

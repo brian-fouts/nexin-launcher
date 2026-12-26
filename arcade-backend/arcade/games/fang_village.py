@@ -1796,7 +1796,7 @@ class Village:
             hero = self.units.get(uid)
             if hero is None or not hero.alive or hero.side != HUMANS or pid in self.bots:
                 continue
-            n = sum(1 for v in self.followers(hero) if self.torch_light(v.x, v.y) < self.T_DETECT)
+            n = sum(1 for v in self.followers(hero) if self.light_home().pool(v.x, v.y) < self.T_DETECT)
             o = self.sent_out_dark(pid)  # step 11 item 7: villagers this player sent out at night, in the dark
             if n or o:
                 self.emit("dark", side=HUMANS, to=pid, n=n, o=o)

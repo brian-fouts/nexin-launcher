@@ -21,7 +21,7 @@ from .fang_bots import BotBrains
 from .fang_build import PlanBuild
 from .fang_creatures import CreatureRules
 from .fang_forge import Forge
-from .fang_night import DuskReturn
+from .fang_night import LIT_SPOT, SPOT_SLACK_M, DuskReturn
 from .fang_repair import Repairs
 from .fang_sabotage import Sabotage
 from .fang_skills import Skills
@@ -129,7 +129,8 @@ class Unit:
         self.goal = None
         self.wait = 0.0
         self.base = base  # speed at Normal, m/s
-        self.lit = False  # inside a torch's lit pool (set by the sight pass)
+        self.lit = False  # torchlight reaches it (set by the sight pass)
+        self.in_pool = False  # as `lit`, shadows counted as lit: how the vampire bots plan until they lurk (step 38)
         self.light = 1.0  # light_level at its feet (set by the sight pass)
         self.level = START_LEVEL if kind == VAMPIRE else 0  # vampires: levels 1-2 follow the shade rules (SH5)
         self.in_shade = True  # vampires: out of the sun now (exact, set by the sight pass)
@@ -289,7 +290,11 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         self.uid = 0
         self.lights: list = []  # [x, y, r, lit] torches and braziers (lit from dusk to dawn when paid: fang_village)
         tables = fang_light.Tables()
-        self._light_real, self._light_known = fang_light.Field(tables), fang_light.Field(tables)  # `light_real`, `light_known`
+        self._light_tables, self._light_boxes = tables, (None, ())  # (the version of the buildings, those in the light's way)
+        self._light_real, self._light_known = fang_light.Field(tables), fang_light.Field(tables)
+        nav = self.nav
+        self._light_home = fang_light.Field(tables, ((nav.x0, nav.y0, nav.cell, nav.w, nav.h), LIT_SPOT, SPOT_SLACK_M))
+        self._home_key = None  # what `light_home` was made from
         self.buildings: dict = {}  # bid -> fang_village.Building
         self.starved = 0
         self.s0 = 0
@@ -601,6 +606,7 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         was = self.phase
         self.phase, self.left, self.day = clock_at(self.t, self.speed)
         self.sun = fang_sun.sun_at(self.t, self.speed)
+        self._light_tick()
         t0 = time.perf_counter()
         self._advance_layers()  # SH4: live buckets, the coming one time-sliced
         shade_s = time.perf_counter() - t0
@@ -890,13 +896,38 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         return r["lit"] if lit and self.lights_on() else r["see"]
 
     def light_real(self):
-        """The lights as they are now (LS-R6: the one place that answers how light a spot is, `fang_light.light`)."""
-        self._light_real.set(self.lights, ())
+        """The lights and buildings as they are now (LS-R6: the one place that answers how light a spot is,
+        `fang_light.light`). For what is seen and hit, never for a side's choices: `light_home`, `light_known`."""
+        ver = (self.static_version, len(self.buildings))
+        if self._light_boxes[0] != ver:
+            self._light_boxes = (ver, fang_light.boxes([b.row() for b in self.buildings.values()]))
+        self._light_real.set(self.lights, self._light_boxes[1])
         return self._light_real
+
+    def light_home(self):
+        """The lights and buildings as the humans remember them (LS-R7): the recall, waiting spots, repairs, targets."""
+        real = self.light_real()
+        key = (self.static_version, self.sab_ver, self.hknown_ver, real.lights)
+        if self._home_key != key:
+            self._home_key = key
+            self._light_home.set(self._lights_seen(self.hrows), fang_light.boxes([row for row, _ in self.hrows.values()]))
+        return self._light_home
+
+    def _light_tick(self):
+        """LS-R5: the tables still to be made, a few a tick over all three views; by day too, so dusk has them."""
+        self._light_tables.tick()
+        self.light_home()
+        for field in (self._light_real, self._light_home, self._light_known):
+            field.step()
 
     def torch_light(self, x, y) -> float:
         """The brightest lit pool at x, y (N13: 1 - 0.6 (d / R)^2 inside R), from dusk to dawn."""
         return self.light_real().at(x, y) if self.lights_on() else 0.0
+
+    def pool_light(self, x, y) -> float:
+        """`torch_light` with every shadow counted as lit: what the losses are told by ("outside the light": a shadow in
+        town would give a building away) and how the vampire bots plan until they lurk (step 38)."""
+        return self.light_real().pool(x, y) if self.lights_on() else 0.0
 
     def light_level(self, x, y, torch=None, exact=True, who=None) -> float:
         """CL1: 0..1 light at x, y now: sun / shade / deep shade by day (the exact query, `exact`), the moon by night,
@@ -930,7 +961,8 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         its largest radius, so a lone unit with nothing near costs 0 pair checks."""
         grid: dict = {}
         on = self.lights_on()
-        light_at = self.light_real().at  # step 5: a unit asks only the lights of its own square
+        field = self.light_real()  # step 5: a unit asks only the lights of its own square
+        light_at, pool_at = field.at, field.pool
         # per viewing side: (x, y, u) of the units it could see, out of every pool / in one (the pair filter below;
         # the step 5 play area is under 2 GRID cells across, so one list per side beats any cell walk)
         dark = {HUMANS: [], VAMPIRES: []}
@@ -942,7 +974,8 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
             cx, cy = int(ux // GRID), int(uy // GRID)
             grid.setdefault((cx, cy), []).append(u)
             torch = light_at(ux, uy) if on else 0.0
-            u.lit = torch >= T_DETECT  # inside a drawn pool (its edge is exactly T_DETECT)
+            u.lit = torch >= T_DETECT  # inside a drawn pool (its edge is exactly T_DETECT) and in no shadow
+            u.in_pool = u.lit or on and pool_at(ux, uy) >= T_DETECT
             if u.kind == VAMPIRE:  # shade rays for vampires only (SH7)
                 depth = 0 if self.night() else self.shade_depth(u.x, u.y, u.uid)
                 u.in_shade = depth > 0
@@ -1309,6 +1342,18 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
     def _vampire_static(self):
         return self._side_static(VAMPIRES)
 
+    def _lights_seen(self, mem):
+        """The lights by the memory `mem` (`vrows`, `hrows`)."""
+        out = []
+        for bid, (row, light) in mem.items():  # in the memory's order: one that falls unseen keeps its place
+            b = self.buildings.get(bid)
+            if b is None and light is not None:
+                out.append(list(light))
+            elif b is not None and b.light is not None:
+                out.append(self._seen_light(b, row))
+        owned = {id(b.light) for b in self.buildings.values() if b.light is not None}
+        return out + [list(lt) for lt in self.lights if id(lt) not in owned]
+
     def _side_static(self, side):
         """A side's buildings as it last saw them (memory snapshots, gone ones included until seen) and their lights:
         a remembered building still standing shows its light live (it is the map's lit pool, cto ruling), a gone one
@@ -1318,13 +1363,7 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
                self.town_ver if side == HUMANS else 0)
         hit = self._mstatic.get(side)
         if hit is None or hit[0] != ver:
-            owned = {id(b.light) for b in self.buildings.values() if b.light is not None}
-            mine = {id(b.light): (b, row) for bid, (row, _) in mem.items()
-                    if (b := self.buildings.get(bid)) is not None and b.light is not None}
-            lights = [self._seen_light(*mine[id(lt)]) if id(lt) in mine else list(lt)
-                      for lt in self.lights if id(lt) not in owned or id(lt) in mine]
-            lights += [list(light) for bid, (_, light) in mem.items() if bid not in self.buildings and light is not None]
-            payload = {"buildings": [list(row) for row, _ in mem.values()], "lights": lights, **(self.town_static() if side == HUMANS else {})}
+            payload = {"buildings": [list(row) for row, _ in mem.values()], "lights": self._lights_seen(mem), **(self.town_static() if side == HUMANS else {})}
             hit = (ver, ("v" if side == VAMPIRES else "h", hash(repr(payload))), payload)
             self._mstatic[side] = hit
         return hit[1], hit[2]

@@ -66,6 +66,7 @@ def test_a_worker_leaves_at_its_own_time_from_its_walk_home():
     w = next(u for u in crew(g) if u.kind == fang.VILLAGER)
     w.job, w.carry = ("gather", 0), None
     lit = g.lit_spots()
+    g._field_tick = -1  # (another tick than the one that read the lights)
     far = max((k for k, d in enumerate(lit.field) if d != math.inf and d < 60), key=lambda k: lit.field[k])
     w.x, w.y = g.nav.center(far)
     walk = g.walk_home_s(w)
@@ -187,7 +188,8 @@ def test_a_light_going_out_moves_its_huddlers_to_the_next_lit_spot_in_one_recomp
     on_it = [uid for uid, k in g._spot_of.items() if lit.at[k][4] == i]
     n0 = g.lit_recomputes
     g.destroy_building(torch.bid)
-    g.step(0.05)
+    for _ in range(6):  # they see it within 5 sight passes: the recall goes by what the village knows (LS-R7)
+        g.step(0.05)
     assert g.lit_recomputes == n0 + 1
     new = g.lit_spots()
     for uid in on_it:
@@ -460,6 +462,8 @@ def test_a_wall_broken_unseen_changes_no_spot_no_time_and_nothing_a_human_gets(p
 def test_when_the_spots_inside_run_out_the_rest_go_to_lit_ones_outside():
     g, _ = walled(6, 1)
     to_window(g)
+    while g.light_home()._todo:
+        g._light_tick()  # the shadows of a town put up at once
     town = g.wall_inside()
     town.spots = town.spots[:10]
     us, out = recalled(g, 0.0)

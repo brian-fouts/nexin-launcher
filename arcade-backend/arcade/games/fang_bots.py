@@ -429,7 +429,7 @@ class BotBrains:
             if cause == "burned":
                 self.log_event("caught", f"{name} was caught in the sun {self.place_name(u.x, u.y)}")
             return
-        if self.night() and self.torch_light(u.x, u.y) < self.T_DETECT:
+        if self.night() and self.pool_light(u.x, u.y) < self.T_DETECT:
             self.log_event("caught", f"{name} was caught outside at night {self.place_name(u.x, u.y)}")
 
     def log_broken(self, b, by):

@@ -1847,7 +1847,8 @@ LS-R6 **Queries:** one function for every caller of 37a. The sight pass keeps it
     - 37b: a table still waiting to be built keeps the old one in `state`; the new one changes `state`, so every cache follows by itself. Test: a storehouse finished between a brazier and a lit spot, `lit_spots` and the stand points are right within 1 s.
     - `village_lit_r` follows a light at once. It is a measure for the test matches only; no bot reads it.
     - **`dark_rays` (37b: shadows don't count).** It then takes for lit what a shadow darkens, never the other way round, so a bot stays careful and no way out leads into a light it knows. Bots learn to use shadows in 38, from the list of LS-R9.
-    - **The torch warning (`fang_teach`):** whether it is silent where a shadow covers the way is the game-designer's. If it is to follow the shadow: ask `light_real` at the vampire's nearest point inside the pool, no more than that. Until decided it stays as it is.
+    - **The torch warning (`fang_teach`):** the rule is "Numbers (LS)" item 4: one spot, 0.5 m inside the pool's edge on the straight way to the lamp, warns from 0.4 up; asked before `_warned` is set, so a silence starts no 30 s.
+      It asks `light_known().at`, over the pools its side remembers, **not `light_real`**: a silence for a building nobody of its side has seen would tell that one stands there, and a warning at a pool it hasn't seen would tell of a lamp. Its page draws the same.
     `lit_spots`: at most twice a second and <= 1.3x today's time; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
 LS-R7 **Whose knowledge**
     | Who | Buildings and lights |
@@ -1856,15 +1857,22 @@ LS-R7 **Whose knowledge**
     | recall, waiting spots, repair stands, person or bot villagers | **the humans' memory** (`hrows`), lights included. Today they read the real lights: a light gone unseen moves people at once |
     | vampire bots | the vampire side's memory (`_side_static`) |
     | a page's picture | that page's own static |
+    **As built (37b, 2026-12-27):** three `Field`s over one `Tables`: `light_real()`, `light_home()` (`hrows`: `spot_light`, `lit_spots`, stand points, targets, the "dark" counts of dusk), `light_known()` (`vrows`).
+    - `Field.at` counts shadows, `Field.pool` takes them for lit. Until step 38 every choice of a vampire bot goes by `pool` (`bot_light`, `pool_light`, `u.in_pool`): "Numbers (LS)" item 6. Step 38 moves lurks to `light_known().at`.
+    - Losses ("outside the light", "unlit") go by `pool_light`: item 7, a shadow changes no count or notice.
+    - A light that goes out moves people when somebody of the village sees it, not at once.
+    - `lit_spots`: `Field.fill` adds the lamps up as if nothing stood in the way, except the cells a building may shade from a lamp (`doubtful`, kept per lamp and boxes, made with its table); only those ask the rule at five points. Its way field is worked out in the tick that first asks for it, never the same tick as the town's own.
+    - Which cells can be stood on (`nav.walk`) is the real ground still, as before.
+    - Tests: `test_fang_shadow.py`; without buildings `test_fang_onelight.py`.
 LS-R8 **37a changes nothing** (2 000 points, a seeded night, 44 matches equal row by row), except that it leaves the real lights where LS-R7 says memory: that change goes into 37b.
     **As built (37a, 2026-12-26):** `fang_light.light` answers everybody, through two views: `Game.light_real()` (the truth: `torch_light`, `spot_light`, `_sight`, `lit_spots`, stand points, `village_lit_r`, light targets) and
     `light_known()` (the vampire side's memory: `bot_light`, `_dark_way`, siege, feint, `night_follow_dark`; `_known_light` is gone). `_in_for_night` (ST) asks the function with the lights of the humans' memory. `lit_spots`' scan is `fang_light.fill`.
-    - Both views get no buildings yet (`set(lights, ())`); 37b gives them `boxes(...)`, adds the humans' memory as a third, and calls `Tables.tick` and `Field.step` once a tick. `fill` doesn't look at tables yet.
+    - Both views got no buildings yet (`set(lights, ())`); 37b gives them `boxes(...)`, adds the humans' memory as a third, and calls `Tables.tick` and `Field.step` once a tick. `fill` doesn't look at tables yet.
     - The 5 m grid of the sight pass now belongs to `Field`, made only when a light changes: every caller uses it.
     - **Caches key on `Field.state`, not `light_ver`:** the lights and tables by content, the same object while nothing changes. A light out and lit again between two looks moves `light_ver`; `lit_spots` would then be worked out again over other ground, and that changes a match.
     - `village_lit_r` follows a change at once (it was once a tick). Values may differ in the last bit (d * d / R^2 for all; it was (d / R)^2 for some).
     - Measured on the Mac: 44 matches 0 rows different, and 18 with a person in the village (recall, targets) the same in every unit every 10th tick. 6v6 night with 32 lights: a tick 3.70 -> 3.56 ms, its sight pass 1.00 -> 0.77; a point against 32 lights 9.6 -> 2.9 us.
-    - **Not asked about light, so not moved:** `dark_rays` and the telegraph in `fang_teach` measure the way to a pool's edge, `known_lit_r` and `village_lit_r` a radius, `lit_share` an area, `fang_plans.dark_face` a layout. 37b decides for the first two whether a shadow counts.
+    - **Not asked about light, so not moved:** `dark_rays` and the telegraph in `fang_teach` measure the way to a pool's edge, `known_lit_r` and `village_lit_r` a radius, `lit_share` an area, `fang_plans.dark_face` a layout. 37b: `dark_rays` doesn't count shadows, the telegraph does (LS-R6).
 LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memory version, <= 200 points a tick, and kept; a lurk is chosen from that list. (A 1 m raster of the town at once would be about 10 ms.) The human bot's torch likewise, by day.
     One lurk think <= 0.2 ms. VB-R1's leak test covers buildings and lights unseen by its side.
 

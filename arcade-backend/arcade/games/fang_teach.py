@@ -5,7 +5,8 @@ unit does, and bots get no tips (they never read these). Every line reads the pl
 its side remembers (vrows), its own hits.
 
 Item 2's telegraph: a player vampire within TELEGRAPH_M of a lit pool's edge (outside it) whose cells lie within TOWER_R
-of a tower its side has seen gets fx "torchwarn" (n = those towers), once per pool per TELEGRAPH_EVERY x f.
+of a tower its side has seen gets fx "torchwarn" (n = those towers), once per pool per TELEGRAPH_EVERY x f. Pools and shadows
+as its side remembers them, as its page draws them; where a shadow covers the straight way in, it stays silent.
 Item 3: each death worth a line is noted as it happens (cause, place, numbers); `coach(pid)` gives the loser's player
 their one line, and fx "coach" puts a vampire's own line in its hint slot the moment it dies."""
 import math
@@ -15,6 +16,7 @@ from .perception import SECTORS, sector
 
 DUSK_WARN_S = 60.0  # item 4: "Night in 60 s" (x f) before nightfall, every night (the client says it, fangTeach.ts)
 TELEGRAPH_M = 5.0  # m from the pool's edge (1.1 s at 4.5 m/s)
+TELEGRAPH_IN = 0.5  # m inside the edge on the straight way to the lamp: only if that spot is lit (LS, item 4)
 TELEGRAPH_EVERY = 30.0  # s x f between two warnings for one pool
 TEACH_EVERY = 5  # ticks between two telegraph checks (4 a second at 20 Hz)
 TOWER_KIND = 2  # fang_village.KINDS.index("tower")
@@ -30,7 +32,7 @@ class Teach:
     """Mixin on fang.Game."""
 
     def _teach_init(self):
-        self._warned: dict = {}  # (vampire uid, pool index) -> t of the last torchlight warning
+        self._warned: dict = {}  # (vampire uid, the pool's x, y) -> t of the last torchlight warning
         self.lit_since: dict = {}  # player vampire uid -> t its light rose to T_DETECT (this exposure)
         self.shooters: dict = {}  # player vampire uid -> shooter uids that hit it this exposure
         self.ends: dict = {}  # pid -> (cause, line) of a player vampire's death
@@ -62,16 +64,16 @@ class Teach:
         if not towers:
             return
         every = TELEGRAPH_EVERY * self._f()
+        field = self.light_known()  # never the real lights: a silence would tell of a building it hasn't seen
         for u in vs:
-            for i, (lx, ly, r, lit) in enumerate(self.lights):
-                if not lit:
-                    continue
+            for lx, ly, r in self.known_pools():
                 d = math.hypot(lx - u.x, ly - u.y)
                 if d <= r or d - r > TELEGRAPH_M:
                     continue  # inside the pool already (the Seen row says so) or not near it
                 k = sum(1 for tx, ty in towers if math.hypot(tx - lx, ty - ly) - r <= TOWER_R)
-                key = (u.uid, i)
-                if k and self.t - self._warned.get(key, -math.inf) >= every:
+                key, on = (u.uid, lx, ly), (r - TELEGRAPH_IN) / d
+                if k and self.t - self._warned.get(key, -math.inf) >= every and \
+                        field.at(lx + (u.x - lx) * on, ly + (u.y - ly) * on) >= self.T_DETECT:  # a shadow there: silent, and no 30 s
                     self._warned[key] = self.t
                     self.emit("torchwarn", side=self.VAMPIRES_SIDE, to=u.pid, n=k)
 
@@ -121,7 +123,7 @@ class Teach:
             self.ends[u.pid] = line
             self.emit("coach", side=self.VAMPIRES_SIDE, to=u.pid, line=line)
             return
-        if u.side == self.HUMANS_SIDE and self.night() and self.torch_light(u.x, u.y) < self.T_DETECT:
+        if u.side == self.HUMANS_SIDE and self.night() and self.pool_light(u.x, u.y) < self.T_DETECT:
             self.hloss["night"].append(place)
 
     def _vampire_line(self, u, killer, cause, ranged, place):
@@ -149,7 +151,7 @@ class Teach:
         if b.kind not in ("wall", "gate"):
             return
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        words = [w for w, on in (("unlit", self.torch_light(b.cx, b.cy) < self.T_DETECT), ("wood", not b.stone)) if on]
+        words = [w for w, on in (("unlit", self.pool_light(b.cx, b.cy) < self.T_DETECT), ("wood", not b.stone)) if on]
         self.hloss["breach"].append((SECTORS[sector(b.cx - vx, b.cy - vy)], self.t, words))
 
     def human_line(self) -> str | None:

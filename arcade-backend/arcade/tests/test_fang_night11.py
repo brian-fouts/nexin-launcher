@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from arcade.games import fang, fang_botnight as bn, fang_maps, fang_sun, fang_visit as fvi
+from arcade.games import fang, fang_botnight as bn, fang_light, fang_maps, fang_sun, fang_visit as fvi
 from arcade.games import fang_village as fv
 from arcade.games.fang_creatures import SPECIES
 from arcade.games.fang_vampire import DPS, THREAT_S, THREAT_SHARE, THREAT_W, vampire_damage
@@ -88,7 +88,12 @@ def test_fn_t_one_lit_spots_recompute_at_6v6_with_32_lights_is_cheap():
     def once():
         g._lit_spots = None  # a light changed: one full recompute (spots + field)
         g._adj_cache = None  # CTO fix round 1: no per-nav cache may hide a cold recompute (none is kept now)
+        g._lit_ticks = (-99, -99)  # (and the last one long ago)
         g.lit_spots()
+
+    def field():  # its way field comes in another tick (`_field_tick`): each step has the whole budget
+        g.lit_spots()._field = None
+        assert g.lit_spots().field
 
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
 
@@ -100,8 +105,8 @@ def test_fn_t_one_lit_spots_recompute_at_6v6_with_32_lights_is_cheap():
         once()
 
     budget = 5.0 * perf_scale()
-    ms, ms_cold = best_of(once, n=5), best_of(cold, n=6)
-    print(f"\nFN-T: one lit_spots recompute at 6v6, 32 lights: {ms:.2f} ms, after a nav change {ms_cold:.2f} ms "
+    ms, ms_cold = (max(best_of(step, n), best_of(field, n)) for step, n in ((once, 5), (cold, 6)))
+    print(f"\nFN-T: the costlier step of one lit_spots recompute at 6v6, 32 lights: {ms:.2f} ms, after a nav change {ms_cold:.2f} ms "
           f"(budget {budget:.1f}, cold goal 3.0)")
     assert ms <= budget
     assert ms_cold <= 3.0 * perf_scale()
@@ -115,6 +120,7 @@ def brute_lit_spots(g):
     R = fang_maps.enclosure_r(g.s0) + fang_maps.LIT_PAD_M
     posts = {nav.cell_of(x, y) for x, y in g.posts.values()}
     pools = g.lit_spots().pools
+    home, entry = g.light_home().lights, {e[:2]: e for e in g.light_home().entries}
     spots = []
     for k in nav._cells_in_rect(vx - R, vy - R, vx + R, vy + R):
         if not nav.walk[k] or nav.gate[k] or k in posts:
@@ -123,8 +129,13 @@ def brute_lit_spots(g):
         if math.hypot(x - vx, y - vy) > R:
             continue
         best, bi, braz = 0.0, -1, False
+        around = ((x, y), (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))  # LS-R6: no shadow within SPOT_SLACK_M
+        if any(g.spot_light(*p) < fn.LIT_SPOT for p in around):
+            continue
         for i, lx, ly, b in pools:
-            v = fang_sun.pool(math.hypot(lx - x, ly - y) + fn.SPOT_SLACK_M, g.lights[i][2])
+            v = fang_sun.pool(math.hypot(lx - x, ly - y) + fn.SPOT_SLACK_M, home[i][2])
+            if v >= fn.LIT_SPOT and not fang_light.light([entry[(lx, ly)]], x, y):
+                continue  # behind a building
             if v > best:
                 best, bi = v, i
             braz = braz or (b and v >= fn.LIT_SPOT)

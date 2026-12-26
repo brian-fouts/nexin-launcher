@@ -1,5 +1,6 @@
 """Of Fire and Fang step 37a: every question "how light is it there" goes to one function (fang_light.light, LS-R6), and
-nothing in a match changes by it (LS-R8). The functions it took over stand here as they were, as the measure."""
+without buildings in the way it answers as before (LS-R8). The functions it took over stand here as they were, as the
+measure. What the buildings change (step 37b): test_fang_shadow.py."""
 import math
 import random
 import re
@@ -14,6 +15,11 @@ from arcade.games.fang_village import LIGHT_R
 from arcade.tests.test_fang_night11 import nightfall
 
 SAME = 1e-12  # (d / r) ** 2 and d * d / (r * r) may differ in the last bit (so did the old functions among themselves)
+
+
+@pytest.fixture(autouse=True)
+def nothing_in_the_way(monkeypatch):
+    monkeypatch.setattr(fang_light, "LIGHT_BLOCKERS", frozenset())
 
 
 def match(humans, vampires, person=True, seed=1, skill="hard"):
@@ -49,13 +55,17 @@ def old_dark_way(lights, x0, y0, x1, y1, t=fang_sun.T_DETECT):
     return all(old_light(lights, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) < t for i in range(n + 1))
 
 
+def home(g):
+    return g._lights_seen(g.hrows)
+
+
 def old_spots(g):
     """`lit_spots`' cells: every cell against every light, the light 1 m past its middle."""
     nav, (vx, vy) = g.nav, (g.m["village"]["x"], g.m["village"]["y"])
     R = fang_maps.enclosure_r(g.s0) + fang_maps.LIT_PAD_M
     posts = {nav.cell_of(x, y) for x, y in g.posts.values()}
-    braziers = {id(b.light) for b in g.buildings.values() if b.light is not None and b.kind == "brazier"}
-    lit = [(i, *lt[:3], id(lt) in braziers) for i, lt in enumerate(g.lights) if lt[3]]
+    braziers = {(b.light[0], b.light[1]) for b in g.buildings.values() if b.light is not None and b.kind == "brazier"}
+    lit = [(i, *lt[:3], tuple(lt[:2]) in braziers) for i, lt in enumerate(home(g)) if lt[3]]
     out = []
     for k in nav._cells_in_rect(vx - R, vy - R, vx + R, vy + R):
         x, y = nav.x0 + (k % nav.w + 0.5) * nav.cell, nav.y0 + (k // nav.w + 0.5) * nav.cell
@@ -92,7 +102,7 @@ def test_2000_points_answer_as_before(seed):
             a, d = rnd.uniform(0, 2 * math.pi), r + rnd.choice((-1e-6, 1e-6, -0.01, 0.01))
             x, y = lx + d * math.cos(a), ly + d * math.sin(a)
         was = old_light(g.lights, x, y)
-        assert same(g.torch_light(x, y), was) and same(g.spot_light(x, y), was) and same(g.bot_light(x, y), old_light(known, x, y))
+        assert same(g.torch_light(x, y), was) and same(g.pool_light(x, y), was) and same(g.spot_light(x, y), old_light(home(g), x, y)) and same(g.bot_light(x, y), old_light(known, x, y))
         assert same(g.torch_light(x, y), old_sight_light(g.lights, x, y))
         x1, y1 = x + rnd.uniform(-30, 30), y + rnd.uniform(-30, 30)
         assert g._dark_way(x, y, x1, y1) == old_dark_way(known, x, y, x1, y1)
@@ -133,7 +143,7 @@ def test_a_seeded_night_answers_as_before(humans, person, seed):
                 assert u.lit == (was >= fang_sun.T_DETECT) and (u.kind == fang.VAMPIRE or same(u.light, fang_sun.light(g.night(), 0, (was,))))
 
     g.torch_light = checked("torch", torch, lambda x, y: old_light(g.lights, x, y) if g.lights_on() else 0.0)
-    g.spot_light = checked("spot", spot, lambda x, y: old_light(g.lights, x, y))
+    g.spot_light = checked("spot", spot, lambda x, y: old_light(home(g), x, y))
     g.bot_light = checked("bot", bot, lambda x, y: old_light(known(), x, y) if g.lights_on() else 0.0)
     g._dark_way = checked("way", way, lambda *seg: not g.lights_on() or old_dark_way(known(), *seg), eq=lambda a, b: a == b)
     g.lit_spots, g._sight = check_spots, check_sight
@@ -155,11 +165,11 @@ def test_a_seeded_night_answers_as_before(humans, person, seed):
 
 # ---------------------------------------------------------------------------------------------------- the one place
 def test_only_fang_light_works_out_a_lights_pool():
-    """No other file of the game has the formula: a new caller asks `light_real` or `light_known`. fang_botnight's feint
+    """No other file of the game has the formula: a new caller asks one of the three views. fang_botnight's feint
     turns it round (at which distance is a light this strong) and asks for the light there."""
     games = Path(fang_light.__file__).parent
     own = {"fang_light.py", "fang_sun.py"}
-    found = {p.name for p in games.glob("fang*.py") if p.name not in own and re.search(r"POOL_EDGE|\bpool\(|import .*\bpool\b", p.read_text())}
+    found = {p.name for p in games.glob("fang*.py") if p.name not in own and re.search(r"POOL_EDGE|fang_sun\.pool|import .*\bpool\b", p.read_text())}
     assert found == {"fang_botnight.py"}
     assert (games / "fang_botnight.py").read_text().count("POOL_EDGE") == 1
 
@@ -181,9 +191,9 @@ def test_a_light_changed_in_place_counts_at_once_and_out_and_on_again_is_no_chan
     assert g.spot_light(lt[0] + 30.0, lt[1]) == 1.0 and g.lit_spots() is not lit
 
 
-def test_the_strongest_light_is_the_first_of_equals_and_none_where_none_reaches():
+def test_the_strongest_lamp_is_the_first_of_equals_and_none_where_none_reaches():
     f = fang_light.Field(fang_light.Tables())
     f.set([[0, 0, 10, 1], [8, 0, 10, 1], [4, 0, 10, 0], [20, 0, 18, 1]], ())
-    assert fang_light.strongest(f.near(4, 0), 4, 0)[:2] == (0, 0)
-    assert fang_light.strongest(f.near(7, 0), 7, 0)[:2] == (8, 0)
-    assert fang_light.strongest(f.entries, -10.5, 0) is None
+    assert fang_light.pool(f.near(4, 0), 4, 0)[1][:2] == (0, 0)
+    assert fang_light.pool(f.near(7, 0), 7, 0)[1][:2] == (8, 0)
+    assert fang_light.pool(f.entries, -10.5, 0) == (0.0, None)

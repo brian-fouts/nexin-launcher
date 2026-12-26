@@ -1127,16 +1127,17 @@ def test_at_night_only_who_is_in_and_in_the_light_takes_a_weapon():
     for o in rest:
         g.give_by_hand("h0", o)
     want(g, ft.BOW, 9)
-    lamp = [round(door[0], 1), round(door[1], 1), 18.0, 1]
     v.x, v.y = door
     g.dusk_jobs[v.uid] = ("gather", 0)
     row, light = next((r, l) for r, l in g.hrows.values() if l is not None)
+    g.buildings[row[0]].light[:3] = round(door[0], 1), round(door[1], 1), 18.0  # this one hangs over the door
+    g.lights[:] = [g.buildings[row[0]].light]
     far = {bid: (r, None) for bid, (r, l) in g.hrows.items()}
     known = dict(g.hrows)
-    g.hrows = far
+    g.hrows, g.hknown_ver = {bid: e for bid, e in far.items() if bid != row[0]}, g.hknown_ver + 1
     one_pass(g, 4)
     assert not g._arming and g.target_code[ft.BOW] == ft.DAWN  # the door lies in the dark
-    g.hrows = {**far, row[0]: (row, lamp)}
+    g.hrows, g.hknown_ver = {**far, row[0]: (row, light)}, g.hknown_ver + 1
     v.x += 60
     one_pass(g, 3)
     assert not g._arming  # the door is lit, the villager isn't

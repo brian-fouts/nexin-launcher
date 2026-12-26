@@ -10,7 +10,7 @@ step 32): a person sets a number once and the village keeps it.
 import math
 from types import SimpleNamespace
 
-from . import fang_light, fang_maps
+from . import fang_maps
 from .fang_night import LIT_SPOT
 from .fang_repair import LISTED, MEND_NIGHT
 from .fang_skills import CARPENTER, MASTER, RANK_STEP, WEAPON_SKILL
@@ -360,14 +360,10 @@ class Targets:
             return False
         if p.night_door is None:
             town = self.wall_inside()
-            pools = [(lt[0], lt[1], lt[2] * lt[2], None) for row, lt in self.hrows.values() if lt is not None and lt[3] and row[7] == 3 and not row[12]]
-            p.night_door = (town, self.nav.cell_of(*p.door), pools)
-        town, door, pools = p.night_door
-
-        def lit(x, y):
-            return fang_light.light(pools, x, y) >= LIT_SPOT
+            p.night_door = (town, self.nav.cell_of(*p.door), self.spot_light(*p.door) >= LIT_SPOT)
+        town, door, door_lit = p.night_door
         return town is not None and door in town.cells and self.nav.cell_of(v.x, v.y) in town.cells or \
-            lit(*p.door) and lit(v.x, v.y)
+            door_lit and self.spot_light(v.x, v.y) >= LIT_SPOT
 
     def _stocks_free(self, p):
         """Stocks that are full, or no target any more, give their villagers the village's default work; the lights

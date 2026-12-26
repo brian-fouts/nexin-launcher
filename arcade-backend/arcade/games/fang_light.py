@@ -2,8 +2,8 @@
 brief's "Numbers (LS)"). One rule for whoever asks: sight, bots and, through its twin, the picture
 (arcade-frontend/src/games/fangLight.ts, tied to this by fangLight.fixture.json).
 
-Pure: no Game, no clock, no randomness. Who asks (step 37a): `Game.light_real` (the truth) and `light_known` (what the
-vampires remember), for now both without buildings, so every light is clear; 37b gives them the buildings.
+Pure: no Game, no clock, no randomness. Who asks (step 37): `Game.light_real` (the truth), `light_home` (what the
+humans remember) and `light_known` (what the vampires do), each with the lights and buildings of its own side.
 
 - A light's pool is p = 1 - 0.6 (d / R)^2 inside R. At a spot a lit light is *clear* or *cut* (a storehouse, a forge or
   a tower stands between). C = the strongest clear one, X = the strongest cut one: the light is C if C >= X or
@@ -107,52 +107,42 @@ def light(entries, x, y):
     return best if best >= cut or best >= CLOSE else 0.0
 
 
-def strongest(entries, x, y):
-    """The entry that gives (x, y) the most light (the first of equals), None where none reaches it."""
-    out, best = None, 0.0
+def pool(entries, x, y):
+    """The strongest light at (x, y) as if no building stood in the way, and its entry (the first of equals)."""
+    best, out = 0.0, None
     for e in entries:
-        p = light((e,), x, y)
-        if p > best:
-            out, best = e, p
-    return out
+        dx, dy = x - e[0], y - e[1]
+        d2 = dx * dx + dy * dy
+        if d2 <= e[2]:
+            p = 1.0 - POOL_EDGE * d2 / e[2]
+            if p > best:
+                best, out = p, e
+    return best, out
 
 
-def fill(entries, marked, grid, area, least, slack):
-    """`light` for the middles of a whole grid's cells, light by light (fast: each light over the cells it may matter to
-    only). `grid` = (x0, y0, cell, w, h); only middles inside `area` (x0, y0, x1, y1), and only what a light still
-    gives `slack` metres further out, from `least` up. ([light a cell], [the entry it comes from, the first of equals,
-    or -1], [1 where an entry whose number is in `marked` gives that much]). Without tables only (37a)."""
+def doubtful(x, y, bxs, grid, slack, reach):
+    """The cells of `grid` (x0, y0, cell, w, h) within `reach` of a light at (x, y) whose middle has a spot within
+    `slack` metres that one of `bxs` shades: between the rays past the box's outer corners, give or take a bin."""
     gx, gy, c, w, h = grid
-    light_at, by, mark = [0.0] * (w * h), [-1] * (w * h), bytearray(w * h)
-    ox, oy, sqrt = gx + c / 2, gy + c / 2, math.sqrt  # cell (i, j)'s middle = (ox + i c, oy + j c)
-    far = sqrt((1.0 - least) / POOL_EDGE)  # of a light's radius: past it it gives less than `least`
-    for n, (lx, ly, r2, _tab) in enumerate(entries):
-        r = sqrt(r2)
-        reach = min(r, r * far + 1e-6) - slack
-        if reach <= 0:
-            continue
-        x0, x1 = max(lx - reach, area[0]), min(lx + reach + 1e-9, area[2])
-        y0, y1 = max(ly - reach, area[1]), min(ly + reach + 1e-9, area[3])
-        i0, i1 = max(0, math.ceil((x0 - gx) / c - 0.5)), min(w, math.ceil((x1 - gx) / c - 0.5))
-        j0, j1 = max(0, math.ceil((y0 - gy) / c - 0.5)), min(h, math.ceil((y1 - gy) / c - 0.5))
-        q2, k2, m = reach * reach, POOL_EDGE / r2, n in marked
-        cols = [(i, dx * dx) for i in range(i0, i1) for dx in (ox + i * c - lx,)]
+    ox, oy, out = gx + c / 2 - x, gy + c / 2 - y, set()
+    i0, i1 = max(0, math.ceil((x - reach - gx) / c - 0.5)), min(w, math.ceil((x + reach - gx) / c - 0.5))
+    j0, j1 = max(0, math.ceil((y - reach - gy) / c - 0.5)), min(h, math.ceil((y + reach - gy) / c - 0.5))
+    for x0, y0, x1, y1 in bxs:
+        x0, y0, x1, y1 = x0 - x, y0 - y, x1 - x, y1 - y
+        mid = math.atan2(y0 + y1, x0 + x1)
+        turn = [math.remainder(math.atan2(b, a) - mid, 2 * math.pi) for a, b in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))]
+        ax, ay, bx, by = math.cos(mid + min(turn)), math.sin(mid + min(turn)), math.cos(mid + max(turn)), math.sin(mid + max(turn))
+        near = max(math.hypot(max(x0, 0.0, -x1), max(y0, 0.0, -y1)) - slack, 0.0) ** 2
         for j in range(j0, j1):
-            dy = oy + j * c - ly
-            dy2 = dy * dy
-            row = j * w
-            for i, dx2 in cols:
-                q = dx2 + dy2
-                if q > q2:
-                    continue
-                t = sqrt(q) + slack
-                v = 1.0 - k2 * t * t
-                k = row + i
-                if v > light_at[k]:
-                    light_at[k], by[k] = v, n
-                if m and v >= least:
-                    mark[k] = 1
-    return light_at, by, mark
+            dy = oy + j * c
+            for i in range(i0, i1):
+                dx = ox + i * c
+                d2 = dx * dx + dy * dy
+                if near <= d2 <= reach * reach:
+                    side = -slack - STEP * math.sqrt(d2)
+                    if ax * dy - ay * dx >= side and dx * by - dy * bx >= side:
+                        out.add(j * w + i)
+    return out
 
 
 class Tables:
@@ -160,6 +150,7 @@ class Tables:
 
     def __init__(self):
         self.kept = OrderedDict()
+        self.cells = OrderedDict()  # `doubtful` by what it was asked for, kept as long
         self.left = PER_TICK
         self.built = 0  # how many so far (tests, the bench)
 
@@ -180,18 +171,31 @@ class Tables:
         return tab
 
 
+    def doubtful(self, *key):
+        out = self.cells.get(key)
+        if out is None:
+            out = self.cells[key] = doubtful(*key)
+            if len(self.cells) > KEPT:
+                self.cells.popitem(last=False)
+        else:
+            self.cells.move_to_end(key)
+        return out
+
+
 class Field:
     """One point of view: its lights and the buildings in their way. `block_ver` moves with the tables wanted,
     `light_ver` with every answer that may change. `state` says the same by content, for a cache to keep and compare
     (at once while nothing changes): a light that goes out and burns again before anybody looks is no change."""
 
-    def __init__(self, tables):
+    def __init__(self, tables, fills=None):
         self.tables = tables
+        self.fills = fills  # (grid, least, slack) of its `fill`, None: never asked. What it needs is made with each table
         self.block_ver = self.light_ver = 0
         self.entries = []  # the lit ones, for `light`
         self.state = None
         self._cells = None  # (i, j) -> the entries of that square, made when first asked for
-        self._raw = self._bxs = self._lights = None
+        self._raw = self._bxs = self.lights = None
+        self._old = ()  # the boxes of tables that still serve while newer ones wait
         self._want = {}  # (x, y, R) -> the key of its table, None when nothing is in its way
         self._have = {}  # (x, y, R) -> its table now; the one before while the new one waits
         self._todo = []  # wanted and not built: lights without any table first
@@ -202,7 +206,7 @@ class Field:
             return
         self._raw = [list(lt) for lt in lights]  # a copy: the game changes its rows in place
         lights = tuple((x, y, r, bool(lit)) for x, y, r, lit in lights)
-        if lights == self._lights and bxs == self._bxs:
+        if lights == self.lights and bxs == self._bxs:
             return
         want = {}
         for x, y, r, _lit in lights:
@@ -213,8 +217,9 @@ class Field:
             self._have = {at: self._have.get(at) if key else None for at, key in want.items()}
             was = set(self._todo)
             todo = [at for at, key in want.items() if key and (key != self._want.get(at) or at in was)]
+            self._old = tuple({b for key in self._want.values() if key for b in key[2]} | set(self._old)) if todo else ()
             self._todo = sorted(todo, key=lambda at: self._have[at] is not None)
-        self._lights, self._bxs, self._want = lights, bxs, want
+        self.lights, self._bxs, self._want = lights, bxs, want
         self.light_ver += 1
         self._build()
 
@@ -231,11 +236,13 @@ class Field:
                 left.append(at)
             else:
                 self._have[at] = tab
+                if self.fills:
+                    self._doubtful(at, self._want[at][2])
         if len(left) < len(self._todo):
             self.light_ver += 1
         self._todo = left
-        self.entries = [(x, y, r * r, self._have[(x, y, r)]) for x, y, r, lit in self._lights if lit]
-        self.state = (self._lights, tuple(self._have[at[:3]] for at in self._lights))
+        self.entries = [(x, y, r * r, self._have[(x, y, r)]) for x, y, r, lit in self.lights if lit]
+        self.state = (self.lights, tuple(self._have[at[:3]] for at in self.lights))
         self._cells = None
 
     def near(self, x, y):
@@ -252,3 +259,80 @@ class Field:
 
     def at(self, x, y):
         return light(self.near(x, y), x, y)
+
+    def pool(self, x, y):
+        """The light at (x, y) with every shadow counted as lit."""
+        return pool(self.near(x, y), x, y)[0]
+
+    def _doubtful(self, at, bxs):
+        grid, least, slack = self.fills
+        return self.tables.doubtful(*at[:2], bxs, grid, slack, at[2] * math.sqrt((1.0 - least) / POOL_EDGE) + slack)
+
+    def fill(self, marked, area):
+        """`pool` for the middles of a whole grid's cells, light by light (fast: each over the cells it may matter to
+        only), without the lamps a building may cut off there; `clear_spot` looks at those. Only middles inside
+        `area` (x0, y0, x1, y1), and only what a light still gives `slack` metres further out, from `least` up. ([light a
+        cell], [the number in `entries` of the lamp it comes from, the first of equals, or -1], [1 where a lamp whose
+        number is in `marked` gives that much], {cell: the numbers of its lamps in doubt})."""
+        (gx, gy, c, w, h), least, slack = self.fills
+        light_at, by, mark = [0.0] * (w * h), [-1] * (w * h), bytearray(w * h)
+        ox, oy, sqrt = gx + c / 2, gy + c / 2, math.sqrt  # cell (i, j)'s middle = (ox + i c, oy + j c)
+        far = sqrt((1.0 - least) / POOL_EDGE)  # of a light's radius: past it it gives less than `least`
+        doubt = {}
+        for n, (lx, ly, r2, tab) in enumerate(self.entries):
+            r = sqrt(r2)
+            cells = ()
+            if tab is not None:
+                bxs = self._bxs if (lx, ly, r) not in self._todo else tuple({*self._bxs, *self._old})  # its table may be the one before
+                cells = self._doubtful((lx, ly, r), in_reach(lx, ly, r, bxs))
+                for k in cells:
+                    doubt.setdefault(k, []).append(n)
+            reach = min(r, r * far + 1e-6) - slack
+            if reach <= 0:
+                continue
+            x0, x1 = max(lx - reach, area[0]), min(lx + reach + 1e-9, area[2])
+            y0, y1 = max(ly - reach, area[1]), min(ly + reach + 1e-9, area[3])
+            i0, i1 = max(0, math.ceil((x0 - gx) / c - 0.5)), min(w, math.ceil((x1 - gx) / c - 0.5))
+            j0, j1 = max(0, math.ceil((y0 - gy) / c - 0.5)), min(h, math.ceil((y1 - gy) / c - 0.5))
+            q2, k2, m = reach * reach, POOL_EDGE / r2, n in marked
+            cols = [(i, dx * dx) for i in range(i0, i1) for dx in (ox + i * c - lx,)]
+            for j in range(j0, j1):
+                dy = oy + j * c - ly
+                dy2 = dy * dy
+                row = j * w
+                for i, dx2 in cols:
+                    q = dx2 + dy2
+                    if q > q2:
+                        continue
+                    t = sqrt(q) + slack
+                    v = 1.0 - k2 * t * t
+                    k = row + i
+                    if cells and k in cells:
+                        continue
+                    if v > light_at[k]:
+                        light_at[k], by[k] = v, n
+                    if m and v >= least:
+                        mark[k] = 1
+        return light_at, by, mark, doubt
+
+    def clear_spot(self, x, y, spot, lamps, marked):
+        """`fill`'s (light, lamp, mark) at (x, y) with its `lamps` in doubt looked at; None unless the middle and the four
+        points `slack` metres from it are each as bright as `least`."""
+        _grid, least, slack = self.fills
+        v, n, mark = spot
+        cut, clear_ones = 0.0, []
+        for m in lamps:
+            e = self.entries[m]
+            d, k = math.hypot(x - e[0], y - e[1]), POOL_EDGE / e[2]
+            cut = max(cut, 1.0 - k * max(d - slack, 0.0) ** 2)
+            low = 1.0 - k * (d + slack) * (d + slack)
+            if low >= least and light((e,), x, y):
+                clear_ones.append((low, m))
+        if v < CLOSE and v < cut and any(self.at(px, py) < least for px, py in (
+                (x, y), (x + slack, y), (x - slack, y), (x, y + slack), (x, y - slack))):
+            return None
+        for low, m in clear_ones:
+            if low > v or low == v and m < n:
+                v, n = low, m
+            mark = mark or m in marked
+        return (v, n, int(mark)) if v >= least else None

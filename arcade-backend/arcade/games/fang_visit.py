@@ -726,7 +726,7 @@ class BotVisit:
         v = self._visit_now(u)
         if v is None or not self.on_visit(u):
             return False
-        if u.lit:
+        if u.in_pool:
             v["lit"] += dt
             if v["lit_t"] is None:
                 v["lit_t"] = self.t
@@ -748,7 +748,7 @@ class BotVisit:
             v["exit"], v["exit2"] = v["exit2"], None  # through the broken gate, and on
             self._steer(u, *v["exit"])
         elif stage == "out" and v["exit"] is not None:
-            if not u.lit and math.hypot(v["exit"][0] - u.x, v["exit"][1] - u.y) <= 0.8 or \
+            if not u.in_pool and math.hypot(v["exit"][0] - u.x, v["exit"][1] - u.y) <= 0.8 or \
                     self.t - v["t"] > (v["depth"] / VISIT_SPEED + CONTACT_S) * self._f():
                 v["exit"], v["exit2"], v["point_t"] = None, None, -math.inf  # in the dark (or the way is blocked): walk on from here
                 self._halt(u)
@@ -843,7 +843,7 @@ class BotVisit:
     def _visit_grip(self, u, v, b):
         """The prey is dead at its feet: grip at once, unless it already lies in the dark with nobody near."""
         humans = self._seen_humans(self.bot_live(u))
-        if self.torch_light(b.x, b.y) < self.T_DETECT and self._feed_clear(b, humans):
+        if self.pool_light(b.x, b.y) < self.T_DETECT and self._feed_clear(b, humans):
             return self._visit_feed(u, v, b)
         spot = self._drag_spot(u, b, humans, self._light_left(v) / self._f())
         if spot is None or not self.start_grip(u, b):  # to a dark spot to feed at, not a hide (N16)
@@ -861,7 +861,7 @@ class BotVisit:
         b = self.units.get(u.act[1]) if u.act is not None and u.act[0] == "drag" else None
         if b is None:
             return self._visit_out(u, v, "dropped")
-        dark = self.torch_light(b.x, b.y) < self.T_DETECT  # the body in its own hands
+        dark = self.pool_light(b.x, b.y) < self.T_DETECT  # the body in its own hands
         there = math.hypot(v["spot"][0] - u.x, v["spot"][1] - u.y) <= 0.3
         if dark and (there or self.thinks(u)):
             if self._feed_clear(b, self._seen_humans(self.bot_live(u))):
@@ -1165,7 +1165,7 @@ class BotVisit:
         if not clean and v["kind"] is not None:
             v["gave"].append((round((self.night_t() or 0.0) / self._f()), v["kind"], why))
         v.update(claim=False, clean=clean, reason=why, exit=None, exit2=None, point_t=-math.inf, open=False)
-        if u.lit:
+        if u.in_pool:
             v["exit"] = v["stand"]
             if v["via"] is not None and v["thru"]:  # back the way it came, unless the dark is straight ahead
                 v["exit"], v["exit2"] = v["via"], v["stand"]
@@ -1182,7 +1182,7 @@ class BotVisit:
         if v["exit"] is not None:
             return True  # `visit_tick` walks it straight out
         f = self._f()
-        clear = not u.lit and all(math.hypot(h.x - u.x, h.y - u.y) >= OUT_CLEAR_M for h in humans)
+        clear = not u.in_pool and all(math.hypot(h.x - u.x, h.y - u.y) >= OUT_CLEAR_M for h in humans)
         if clear or self.t - v["t"] >= OUT_MAX_S * f:
             self._visit_over(u, v, blood)
             return False

@@ -1467,7 +1467,7 @@ class VampireCore:
         for uid in seen:
             x = self.units.get(uid)
             if x is not None and x.alive and (x.side == self.HUMANS_SIDE or x.kind in (self.STAG, self.HIND)):
-                mem.saw(uid, self.t, x.x, x.y, lit=x.lit, c=x.code())  # N17: the weapon it sees him carry
+                mem.saw(uid, self.t, x.x, x.y, lit=x.in_pool, c=x.code())  # N17: the weapon it sees him carry
         for uid in list(mem.seen):  # VB-R1: a body it can see takes somebody off its mind, an unseen death doesn't
             x = self.units.get(uid)
             if x is not None and not x.alive and self.sees(u, x) and self.unit_los(u, x):
@@ -1488,7 +1488,7 @@ class VampireCore:
             u.hits_taken = u.blows_taken = 0
         if not hunting:
             u.engage_blood = blood
-        elif u.hits_taken >= BREAK_HITS or blood < BREAK_BLOOD <= u.engage_blood or (u.lit and self.lights_on()):
+        elif u.hits_taken >= BREAK_HITS or blood < BREAK_BLOOD <= u.engage_blood or (u.in_pool and self.lights_on()):
             self._break_off(u, humans)  # hurt, bled under half since the hunt began, or caught in a lit pool
         if not hunting and u.hits_taken and self.night() and u.act is None:
             # step 5: shot at while prowling (an archer it can't see): straight out past the prowl ring, then on
@@ -1709,7 +1709,7 @@ class VampireCore:
         if not near:
             return True
         n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 2))
-        light, entries, t = fang_light.light, [p[3] for p in near], self.T_DETECT
+        pool, entries, t = fang_light.pool, [p[3] for p in near], self.T_DETECT
         # only the samples a near pool can reach (|a + (b - a) i/n - light| <= r, solved for i, one sample of slack)
         ex, ey = (x1 - x0) / n, (y1 - y0) / n
         aa = ex * ex + ey * ey
@@ -1725,7 +1725,7 @@ class VampireCore:
             idx.update(range(max(0, math.floor(lo) - 1), min(n, math.ceil(hi) + 1) + 1))
         for i in sorted(idx, reverse=True):
             x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
-            if light(entries, x, y) >= t:
+            if pool(entries, x, y)[0] >= t:
                 return False
         return True
 
@@ -1746,18 +1746,19 @@ class VampireCore:
         if getattr(self, "_kpool_key", None) is not known:
             self._kpool_key, self._klit_r = known, None
             self._kpools = [(lx, ly, r) for lx, ly, r, lit in known["lights"] if lit]
-            self._light_known.set(known["lights"], ())
+            self._light_known.set(known["lights"], fang_light.boxes(known["buildings"]))
         return self._kpools
 
     def light_known(self):
-        """The lights as the vampire side remembers them: `light_real`'s twin for its bots (VB-R1)."""
+        """The lights and buildings as the vampire side remembers them (VB-R1, LS-R7). Its bots ask `pool`, shadows counted
+        as lit, until they learn to lurk (step 38: "Numbers (LS)" item 6); `at` counts them."""
         self.known_pools()
         return self._light_known
 
     def bot_light(self, x, y) -> float:
         """The torch light at x, y as the vampire side knows it (dusk to dawn): what a bot goes by for any place but its
         own (its own light is what it stands in: `u.lit`)."""
-        return self.light_known().at(x, y) if self.lights_on() else 0.0
+        return self.light_known().pool(x, y) if self.lights_on() else 0.0
 
     def known_lit_r(self):
         """`village_lit_r` by the lights the vampire side remembers: every bot's idea of how far the village's light
