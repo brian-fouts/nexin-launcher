@@ -1062,7 +1062,7 @@ def test_the_view_gives_humans_the_count_and_now_and_then_the_repairers():
     assert g.view("h0")["rep"] == 1 and g.view("h0")["mend"] == [v.uid]
     sent = 0
     g.mend_changed = -1e9
-    for g.tick_no in range(40, 80, g.SEND_EVERY):  # one second in two: once each
+    for g.tick_no in range(40, 120, g.SEND_EVERY):  # every 2 s (TP-R7)
         sent += "mend" in g.view("h0")
     assert sent == 2
     g._command(v, ("hold", v.x, v.y))

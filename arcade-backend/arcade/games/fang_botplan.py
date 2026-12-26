@@ -266,7 +266,7 @@ class BotPlans:
         return None
 
     def _waiting(self, key):
-        return self.plan_wait.get(key, -1.0) > self.t
+        return self.plan_wait.get(key, -1.0) > self.t or self.bot_leaves_out(key)
 
     def plan_next(self, u):
         """The next village plan item for this hero: ("place", kind, x, y, along_x) or ("upgrade", bid); None when
@@ -423,11 +423,14 @@ class BotPlans:
         self._assign(u, ("build", b.bid), b.cx, b.cy)
         return True
 
-    def _clear_spot(self, kind, x, y, ax):
+    def _clear_spot(self, kind, x, y, ax, may=None, pads=None):
+        """Who only waits on that spot steps off it: those `may` allows (a bot asks: `bot_may`). `pads`:
+        where they don't wait either (else the ring's unbuilt pieces)."""
+        may = may or self.bot_may
         x0, y0, x1, y1 = self.footprint(kind, x, y, ax)
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         for v in self.units.values():
-            if not self.bot_may(v):
+            if not may(v):
                 continue  # one a player posted there stays: the plan takes another spot or waits
             if v.job and v.job[0] == "hold" and x0 - 1.0 <= v.job[1] <= x1 + 1.0 and \
                     y0 - 1.0 <= v.job[2] <= y1 + 1.0:
@@ -439,11 +442,11 @@ class BotPlans:
                     x0 - 0.5 <= v.x <= x1 + 0.5 and y0 - 0.5 <= v.y <= y1 + 0.5:
                 # a worker waiting on the site (bushes picked bare: it waits where it stood) steps off it and waits
                 # there; never onto another site the plan still needs (siege pacing fix: the ring closed on 23 of 24)
-                v.aside = self._aside_spot(v, (x0, y0, x1, y1))
+                v.aside = self._aside_spot(v, (x0, y0, x1, y1), pads)
 
-    def _aside_spot(self, v, fp):
-        """The nearest walkable spot >= 1 m off the footprint fp and off every unbuilt ring piece's, near v."""
-        pads = [fp] + [it["fp"] for it in self.bot_ring()["items"] if not self.ring_built(it)]
+    def _aside_spot(self, v, fp, pads=None):
+        """The nearest walkable spot >= 1 m off the footprint fp and off every one of `pads` (else every unbuilt ring piece's), near v."""
+        pads = [fp] + (pads if pads is not None else [it["fp"] for it in self.bot_ring()["items"] if not self.ring_built(it)])
 
         def clear(x, y):
             return all(not (a - 1.0 <= x <= c + 1.0 and b - 1.0 <= y <= d + 1.0) for a, b, c, d in pads)

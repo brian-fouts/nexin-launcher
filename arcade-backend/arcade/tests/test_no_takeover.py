@@ -489,6 +489,59 @@ def test_no_bot_changes_a_persons_town_plan(night, here):
     assert not [a for a in acts if a[0].lstrip("_").startswith(("plan_act", "vote", "propose"))]
 
 
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
+def test_nobody_orders_the_plan_built_for_a_person(night, here):
+    """TP-R19, 3 and 4: a plan in force, a hurt wall and stock for everything, a person and three Hard bots: for 60 s nobody
+    gets the "Build the plan" order, and nobody mends, makes stone, builds a forge, tears down or cancels anything."""
+    g = rp.game(bots=3, vampires=3, skill="hard")
+    tn.decide(g, tn.T.STONE_RING)
+    wall = rp.build(g, hp=0.4)
+    rp.clock(g, rp.FALL + 30 if night else 60)
+    g.day = 4  # stone is on the bots' list from day 3
+    g.res.update(wood=9999, stone=9999)
+    leave(g, "h0", here)
+    acts, _ = spy_on_actions(g, set(g.by_pid))
+    orders = []
+    for name in ("order_plan", "order_mend", "order_forge", "cancel_site", "_tear_step"):
+        real = getattr(g, name)
+        setattr(g, name, lambda *a, _n=name, _r=real, **k: (orders.append(_n), _r(*a, **k))[1])
+    g.vampire_bot = lambda u: None
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+        g._side_sees_buildings(rp.H, only=[b for b in (wall,) if b.bid in g.buildings], force=True)
+    assert g.town_plan == tn.T.STONE_RING and not g.bot_village() and not [a for a in acts if a[1] == "h0"]
+    assert orders == [] and not g.planners and not g.plan_sites and g.plan_calcs == 0
+    assert not any(u.plan or u.job and u.job[0] in ("plan", "repair", "forge", "teardown") for u in rp.workers(g))
+    assert not any(b.kind == "forge" for b in g.buildings.values()) and wall.hp <= 0.4 * wall.max
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+def test_the_plan_order_a_person_gave_goes_on_with_exactly_those_villagers(here):
+    """TP-R19, 3 and 7: they build on, nobody joins or is taken off, and what the person took down stays down."""
+    g = rp.game(bots=3, vampires=3, skill="hard")
+    tn.decide(g, tn.T.STONE_RING)
+    rp.clock(g, 60)
+    g.res.update(wood=9999, stone=9999)
+    first = tn.P.ident(g.town_lays[0]["pieces"][0])
+    g.town_out.add(first)
+    g.town_ver += 1
+    vs = rp.workers(g)[:2]
+    hero = g.units[g.by_pid["h0"]]
+    hero.x, hero.y = vs[0].x, vs[0].y
+    g.command("h0", {"t": "cmd", "c": "plan", "v": [v.uid for v in vs]})
+    leave(g, "h0", here)
+    begun, _ = spy_on_actions(g, {"h0"})
+    g.vampire_bot = lambda u: None
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+        assert g.planners <= {v.uid for v in vs}
+    assert all(v.plan and v.mend_by == "h0" and v.by_hand for v in vs if v.alive) and begun == []
+    up = {tn.P.ident(p) for p in g.town_lays[0]["pieces"]} & {g._plan_ident(b.row()) for b in g.buildings.values()
+                                                             if b.owner == "h0"}
+    assert len(up) >= 3 and first not in {g._plan_ident(b.row()) for b in g.buildings.values()}
+
+
 def test_a_bots_seat_can_neither_vote_nor_propose_beside_a_person():
     g = rp.game(bots=2)
     bot = next(p for p in g.bots if g._side_of(p) == fang.HUMANS)
@@ -526,7 +579,7 @@ def spy_on_bot_orders(g, folk):
 
     def look(v):
         return v.job, v.leader, v.errand, list(v.errands), v.mend, v.mend_by, v.by_hand, v.aside, v.post, v.uid in g._arming, \
-            v.forge
+            v.forge, v.plan
 
     def think(u, dt):
         was = {v.uid: look(v) for v in folk if v.alive}

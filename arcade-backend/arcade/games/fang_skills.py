@@ -162,9 +162,9 @@ class Skills:
 
     def bot_may(self, v):
         """May a bot give villager v something to do? The one question every bot pick asks. Never one a player gave a
-        job, leads or is arming, no repairer at its work, and no smith, also one with nothing to make."""
+        job, leads or is arming, no repairer at its work, no plan builder, and no smith, also one with nothing to make."""
         return v.alive and v.side == self.HUMANS_SIDE and v.pid is None and v.leader is None and not v.errand and \
-            not v.by_hand and v.uid not in self._arming and v.forge is None and not self.player_mender(v)
+            not v.by_hand and v.uid not in self._arming and v.forge is None and not v.plan and not self.player_mender(v)
 
     def carpenter_steps(self, v):
         """The Carpenter value as a bot ranks it: whole steps of RANK_STEP."""
@@ -200,7 +200,7 @@ class Skills:
     def _work_of(self, v):
         """The kind of v's day job ("wood", "hunt", ...), also while it is in for the night or stands by to repair or forge."""
         job = self.dusk_jobs.get(v.uid) or self.night_jobs.get(v.uid) or \
-            (v.mend_base if v.mend or v.job and v.job[0] == "forge" else None) or v.job
+            (v.mend_base if v.mend or v.job and v.job[0] in ("forge", "plan", "repair") else None) or v.job
         if job and job[0] == "gather" and 0 <= job[1] < len(self.nodes):
             return self.nodes[job[1]]["kind"]
         return job[0] if job else None

@@ -7056,6 +7056,17 @@ Each ships alone; where a design needs a later one, it ships without that part a
       Tests: order; tonight's light wood is never spent; two builders never take one piece; 10 builders and no change = 0 recomputes in 100 ticks; waits and
       names what is missing; resumes at dawn; free placement still works; `ring_n` reads the plan;
       a plan wall broken unseen: same view, next piece and count as a standing one (`assert_human_blind`); ten builders at work and the person still places 24 sites.
+      - **Built (2026-12-26, branch work/fang-tp, `fang_build.py`):** as items 4, 6 and 8. Where the plan was open:
+        (1) a piece is paid when its builder sets out for it, so two builders never count on the same stock. Its site is finished whatever comes: a night, a switch, the builder's death;
+        (2) too dear or blocked is skipped for the next piece that can be paid. The builder goes back to its job only when nothing can be paid, and the person hears once a day per good what is missing and where it is;
+        (3) **Stone Ring's line in stone** is part of the job, last: only when every piece stands, is out or is blocked. The gate first, 15 / 30 stone above the reserve, paid at the wall;
+        (4) repairs follow the Repair job's rules, so they may use the share kept for repairs, never the lamp wood;
+        (5) a light must also leave its own wood for tonight;
+        (6) an idle villager standing on a spot steps aside; one a person posted there, or a hero, doesn't: the piece waits;
+        (7) taking down and cancelling by any person (TP-R17) is in already; until 27b bots also leave out what a person took down (for towers, bells and lights: that kind);
+        (8) the walking distances of the offer are worked out when the server starts, so no match pays the 20 ms.
+        **Measured (Mac):** 0.02 ms a tick at max load with ten builders (share 0.03, vote included), the next pieces 0.05 to 0.12 ms in a half-built 6v6 town, 0.5 ms with 200 buildings in the way. Human view 1535 B a second more
+        (limit 1536) with the repairers' list every 2 s. **Nothing more fits the view.** One builder at 1v1 finishes a plan within day 1, ten at 3v3 in about 80 s with ample stock.
     - **27b bots on plans:** bot heroes build the team's plan instead of the `bot_ring` stages. Each difficulty builds the share of
       "Numbers (TP)" item 7; `VISIT` doesn't change. **Beside a person** (idle or gone too) a bot hero puts up only wood-tier pieces of the people's plan, as its own
       sites, after the vote, with a villager `bot_may` allows, and leaves 40 wood + 10 stone more in stock. It never gives the "Build the plan" order, upgrades to

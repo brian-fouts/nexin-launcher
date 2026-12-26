@@ -1850,10 +1850,10 @@ class VampireCore:
             return
         hx, hy = self.huddle_spot()
         crew = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and
-                v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt", "repair", "forge")]
+                v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt", "repair", "forge", "plan")]
         spots = self._slots(hx, hy, len(crew), ring0=False) if crew else []
         for v, (x, y) in zip(crew, spots):
-            self.night_jobs[v.uid] = self._mend_base_job(v) if v.job[0] in ("repair", "forge") else v.job  # RP-R10
+            self.night_jobs[v.uid] = self._mend_base_job(v) if v.job[0] in ("repair", "forge", "plan") else v.job  # RP-R10
             v.carry = None if v.carry and v.carry[0] == "meat" else v.carry
             v.job = ("hold", x, y)
             v.path = []

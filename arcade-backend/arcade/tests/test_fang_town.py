@@ -99,7 +99,7 @@ def test_what_the_land_offers(land, want):
 def test_todays_map_offers_all_three_at_each_size():
     g = game()
     assert g.town_offer == [(0, 0), (1, 0), (2, 0)]
-    w = T.walks(g)
+    w = T.walks(g.m, g.map_hash)
     assert w["quarry"] <= 60 and min(w["trees"]) <= 40 and all(25 <= d <= 60 for d in w["herds"])
     sx, sy = g.m["village"]["storehouse"]
     q = g.quarry_node()
@@ -107,13 +107,12 @@ def test_todays_map_offers_all_three_at_each_size():
 
 
 def test_buildings_dont_change_the_offer():
-    T._WALKS.clear()
-    a = T.walks(game())
-    T._WALKS.clear()
     g = game()
+    a = T.walks(g.m, g.map_hash)
+    T._WALKS.clear()
     for i in range(6):
         build(g, i=i)
-    assert T.walks(g) == a
+    assert T.walks(g.m, g.map_hash) == a
 
 
 def test_300_seeds_default_evenly_and_draw_nothing_from_the_match():

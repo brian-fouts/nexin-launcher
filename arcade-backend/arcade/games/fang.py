@@ -12,12 +12,13 @@ The static map never goes in a snapshot (cto N2): views carry only `map_id` + `m
 import math
 import time
 
-from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_skills, fang_sun, fang_vampire, fang_village
+from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_skills, fang_sun, fang_town, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
 from .fang_botday import BotDay
 from .fang_botnight import BotNight
 from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
+from .fang_build import PlanBuild
 from .fang_creatures import CreatureRules
 from .fang_forge import Forge
 from .fang_night import DuskReturn
@@ -158,6 +159,7 @@ class Unit:
         self.mend = False
         self.mend_by = self.mend_base = self.mend_tgt = None
         self.forge = None  # the other standing order: the forge it is the smith of (fang_forge; the job before: mend_base)
+        self.plan = False  # the third: it builds the town plan (fang_build; who gave it: mend_by)
         self.errand = False
         self.fsteer = None
         # villager skills (fang_skills, VS-R1, R12), None for everybody else: base work and value per skill, progress not
@@ -241,7 +243,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, TownPlans, Repairs,
+class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
@@ -314,6 +316,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self._repair_init()  # the villagers' Repair job (fang_repair)
         self._forge_init()  # step 18 (VS): the forge and the weapon rack (fang_forge)
         self._town_init()  # step 26 (TP): the town plan, its offer and votes (fang_town)
+        self._build_init()  # step 27a: who builds it (fang_build)
         self._sabotage_init()  # step 11 (RP): a gate's bar, a brazier
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
@@ -1312,3 +1315,4 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
 
 
 MAP_HASH = fang_maps.map_hash(fang_maps.MAPS[fang_maps.DEFAULT_MAP])
+fang_town.walks(fang_maps.MAPS[fang_maps.DEFAULT_MAP], MAP_HASH)  # 20 ms: when the server starts, not in a match

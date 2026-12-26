@@ -33,21 +33,22 @@ VOTED, DEFAULT, KEPT, AT_ONCE = range(4)  # how a round ended (fx `plan`)
 _WALKS = {}  # map hash -> {(x, y): walking metres}: the land alone, so it is the same in every match
 
 
-def walks(g):
+def walks(m, key):
     """Walking metres from the village's storehouse to the quarry, each wood and each herd, over the open land.
-    Buildings don't count: a wall that fell unseen must not change the offer."""
-    hit = _WALKS.get(g.map_hash)
+    Buildings don't count: a wall that fell unseen must not change the offer. `key`: map m's hash. Worked out once a
+    process, for the map in use as the server starts (fang.py)."""
+    hit = _WALKS.get(key)
     if hit is None:
-        nav = fang_maps.build_nav(g.m)
-        far = _spread(nav, *g.m["village"]["storehouse"])
+        nav = fang_maps.build_nav(m)
+        far = _spread(nav, *m["village"]["storehouse"])
 
         def to(x, y):
             return min((far[k] for k in nav.cells_near(x, y, 4.0) if k in far), default=math.inf)
-        quarry = g.quarry_node()
-        hit = _WALKS[g.map_hash] = {
+        quarry = next((r for r in m["resources"] if r["kind"] == "stone" and not r.get("face")), None)
+        hit = _WALKS[key] = {
             "quarry": to(quarry["x"], quarry["y"]) if quarry is not None else math.inf,
-            "trees": [to(r["x"], r["y"]) for r in g.m["resources"] if r["kind"] == "wood"],
-            "herds": [to(h["x"], h["y"]) for h in g.m["herds"]]}
+            "trees": [to(r["x"], r["y"]) for r in m["resources"] if r["kind"] == "wood"],
+            "herds": [to(h["x"], h["y"]) for h in m["herds"]]}
     return hit
 
 
@@ -134,7 +135,7 @@ class TownPlans:
     # ------------------------------------------------------------------------------------------- the offer
     def _town_check(self):
         """What is on offer now, and what of it can't be picked. The plan in force always can (item 5: scarce)."""
-        far, out = walks(self), []
+        far, out = walks(self.m, self.map_hash), []
         for p in fits(far):
             why = OK
             if p == WATCHPOSTS and places(far, self.town_gone)[WATCH_N - 1] > places(far)[WATCH_N - 1]:
