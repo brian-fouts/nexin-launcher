@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync, readdirSync } from "node:fs";
-import { LIGHT, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, torchShadows } from "../art/fangMaterials";
+import { LIGHT, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, poolFlicker, torchShadows } from "../art/fangMaterials";
 import { LIGHT_BLOCKERS, LightShadows, PER_FRAME, clearOf, discMeets, inReach, lightAt, lightBoxes, lightEntries, lightTable, type Box, type LightRow } from "./fangLight";
 import fixture from "./fangLight.fixture.json";
 import { buildingRows, type BuildingRow, type Kind } from "./fangVillage";
@@ -43,6 +43,37 @@ describe("the server's light rule on the page (LS-R4)", () => {
   });
 });
 
+/** The GLSL a compiler sees with these switches. */
+const seen = (glsl: string, ...defs: string[]) => {
+  const on = [true], out: string[] = [];
+  for (const l of glsl.split("\n")) { const m = /^\s*#ifdef (\w+)/.exec(l);
+    if (m) on.push(on[on.length - 1] && defs.includes(m[1])); else if (/^\s*#else/.test(l)) on[on.length - 1] = on[on.length - 2] && !on[on.length - 1]; else if (/^\s*#endif/.test(l)) on.pop(); else if (on[on.length - 1]) out.push(l); }
+  expect(on).toEqual([true]); return out.join("\n");
+};
+
+describe("lights left out of a square (the cto's stress case)", () => {
+  /** The tables' maker over made-up lights and boxes, its gains told as the scene tells them. */
+  const made = (l: LightRow[], b: Box[], gain: (i: number) => number) => { const s = new LightShadows() as any; s.lights = l; s.from = l.map((_, i) => i); s.boxes = b; s.todo = l.map((_, i) => i); s.step(POOL_SLOTS); s.place(makePools(), null, (i: number, p: THREE.Vector4, k: THREE.Vector2) => { p.set(l[i][0], 0, -l[i][1], l[i][2]); k.set(gain(i), 0); }); return s as LightShadows; };
+  const bits = (s: LightShadows, x: number, y: number) => s.cells[4 * ((Math.floor(y / LIGHT.cell) & (LIGHT.cells - 1)) * LIGHT.cells + (Math.floor(x / LIGHT.cell) & (LIGHT.cells - 1)))];
+  const packed = Array.from({ length: 27 }, (_, i) => [-14 + (i % 9) * 3.5, [-6.5, 2, 6.5][Math.floor(i / 9)], 18, 1]), town: Box[] = [[-3, -4.5, 3, -0.5], [5.5, -4, 8.5, -1], [-8.75, -4.25, -5.25, -0.75], [-13.5, -4, -10.5, -1]];
+  it("the light by the rule is the same with them and without them, in every town and in one packed with braziers", () => {
+    let spots = 0, off = 0, left = 0, all = 0;
+    for (const q of [...squares.map((s) => ({ l: s.l, b: s.b, w: H })), { l: packed, b: town, w: 24 }]) {
+      const e = lightEntries(q.l, q.b), s = made(q.l, q.b, () => 1);
+      for (let x = 0.13 - q.w; x < q.w; x += 0.37) for (let y = 0.11 - q.w; y < q.w; y += 0.41) { const m = bits(s, x, y); spots++; if (lightAt(e, x, y) !== lightAt(e.filter((_, i) => (m >>> i) & 1), x, y)) off++;
+        q.l.forEach((l, i) => { if (Math.hypot(x - l[0], y - l[1]) < l[2]) { all++; if (!((m >>> i) & 1)) left++; } }); }
+    }
+    console.log(`LS squares: ${(100 * left / all).toFixed(0)} % of the lights left out over ${spots} spots`); expect(off).toBe(0); expect(left).toBeGreaterThan(0.2 * all);
+  });
+  it("a dimmer light or one not known yet leaves no other out, and one that comes, goes or dims is counted again", () => {
+    const two = [[0, 0, 18, 1], [9, 0, 18, 1]], both = (s: LightShadows) => bits(s, 1, 1);
+    expect(both(made(two, [], () => 1))).toBe(1); expect(both(made(two, [], (i) => [0.5, 1][i]))).toBe(3); expect(both(made(two, [], () => 0))).toBe(3);
+    expect(both(made(two, [[-1.5, 1, 1.5, 4]], () => 1))).toBe(3); // the near one may be cut there
+    const s = made(two, [], () => 1), put = (g: number) => (_: number, p: THREE.Vector4, k: THREE.Vector2) => { p.set(0, 0, 0, 1); k.set(g, 0); }, v = s.cellTexture.version, u = makePools();
+    s.place(u, null, put(1)); expect(s.cellTexture.version).toBe(v); s.set(two, []); s.place(u, null, put(1)); expect(both(s)).toBe(1); s.set([[0, 0, 18, 0], two[1]], []); expect(both(s)).toBe(2);
+  });
+});
+
 describe("the texture (LS-R5, R10, R11)", () => {
   const lights = Array.from({ length: 32 }, (_, i) => [20 + (i % 8) * 8, 20 + Math.floor(i / 8) * 9, i % 8 ? 10 : 18, 1]);
   const rows = Array.from({ length: 15 }, (_, i) => row((["tower", "forge", "storehouse"] as Kind[])[i % 3], 25 + (i % 5) * 11, 24 + Math.floor(i / 5) * 12));
@@ -59,18 +90,19 @@ describe("the texture (LS-R5, R10, R11)", () => {
     const s = new LightShadows(), u = makePools(), put = (i: number, p: THREE.Vector4) => p.set(lights[i][0], 1, -lights[i][1], lights[i][2]);
     s.set(lights, rows, true); s.bind(u); expect([u.gPoolCut.value, u.gPoolCell.value]).toEqual([s.texture, s.cellTexture]);
     expect(s.place(u, null, put)).toBe(32);
+    const w = makePools(), o = new LightShadows(); o.set(lights, rows, true); w.gPoolTime.value = 3.21; o.place(w, null, (i, p, k) => { put(i, p); k.set(0.8, i); }); expect([w.gPoolPos.value[5].y, 1 + 0.03 * Math.sin(2 * Math.PI * 0.7 * 3.21) + w.gPoolK.value[5].y]).toEqual([0.8, poolFlicker(3.21, 5)]); // the live pools' own flicker
     const view: Box = [20, 20, 30, 25], n = s.place(u, view, put); expect(n).toBe(lights.filter((l) => discMeets(l, view)).length); expect(n).toBeLessThan(12); expect(u.gPoolPos.value.filter((p) => p.w > 0)).toHaveLength(n);
-    const built = s.built, rest = s.cells.map((v) => (v & ~1) >>> 0), out = lights.map((l, i) => (i ? l : [...l.slice(0, 3), 0]));
-    s.set(out, rows); expect(s.place(u, null, put)).toBe(31); expect(u.gPoolPos.value[0].w).toBe(0); expect(s.built).toBe(built); expect(s.cells).toEqual(rest); // the others keep slot, row and shadow
+    const built = s.built, plain = () => s.cells.map((v, q) => (q % 4 === 3 ? 0 : v)), rest = plain().map((v, q) => (q % 4 < 2 ? v & ~1 : v) >>> 0), out = lights.map((l, i) => (i ? l : [...l.slice(0, 3), 0]));
+    s.set(out, rows); expect(s.place(u, null, put)).toBe(31); expect(u.gPoolPos.value[0].w).toBe(0); expect(s.built).toBe(built); expect(plain()).toEqual(rest); // the others keep slot, row and shadow
     s.set(out.slice(1), rows); expect(s.built).toBe(built); s.place(u, null, (i, p) => p.set(i, 0, 0, 1)); expect(u.gPoolPos.value[5].x).toBe(4); // gone from the list: slot 5's light is number 4 now
     s.set(lights, rows); expect(s.built).toBe(built + 1); expect(s.place(u, null, put)).toBe(32); s.set(out, rows);
-    expect(s.cells.some((v) => (v & 1) === 1)).toBe(false);
+    expect(s.cells.some((v, q) => (v & 1) === 1 && q % 4 < 2)).toBe(false);
   });
   it("the squares name every light that reaches a spot and every one that may be cut there, and most ground needs no look", () => {
     const s = new LightShadows(), far = lights.map(([x, y, r, on]) => [x + 90, y - 40, r, on]), there = rows.map((r) => ({ ...r, x0: r.x0 + 90, x1: r.x1 + 90, y0: r.y0 - 40, y1: r.y1 - 40 })); s.set(far, there, true); // over the wrap, y below 0
     const boxes = lightBoxes(there), S = LIGHT.cell, C = LIGHT.cells; let missed = 0, uncut = 0, reach = 0, look = 0, extra = 0;
     far.forEach(([x, y, r], i) => { const near = inReach(x, y, r, boxes), tab = near.length ? lightTable(x, y, near) : null;
-      for (let n = 0; n < 900; n++) { const a = n * 2.399963, d = 1.3 * r * Math.sqrt((n + 0.5) / 900), dx = d * Math.cos(a), dy = d * Math.sin(a), k = 2 * ((Math.floor((y + dy) / S) & (C - 1)) * C + (Math.floor((x + dx) / S) & (C - 1))), on = (s.cells[k] >>> i) & 1, cut = (s.cells[k + 1] >>> i) & 1;
+      for (let n = 0; n < 900; n++) { const a = n * 2.399963, d = 1.3 * r * Math.sqrt((n + 0.5) / 900), dx = d * Math.cos(a), dy = d * Math.sin(a), k = 4 * ((Math.floor((y + dy) / S) & (C - 1)) * C + (Math.floor((x + dx) / S) & (C - 1))), on = (s.cells[k] >>> i) & 1, cut = (s.cells[k + 1] >>> i) & 1;
         if (d > r) { extra += on; continue; } reach++; look += cut; if (!on) missed++; if (tab && !clearOf(tab, dx, dy, d + LIGHT.soft / 2) && !cut) uncut++; } });
     expect([missed, uncut]).toEqual([0, 0]); console.log(`LS squares: a look for ${(100 * look / reach).toFixed(0)} % of the lights' ground`); expect(look / reach).toBeLessThan(0.75); expect(extra).toBeLessThan(0.3 * reach);
   });
@@ -87,11 +119,11 @@ describe("the one pool shader (LS-R10, R12)", () => {
   const compiled = (m: THREE.Material) => { const lib = THREE.ShaderLib.physical, sh = { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any; m.onBeforeCompile(sh, undefined as any); return sh; };
   it("reads the server's constants, one look a square and one a pool that something may cut, and no light that isn't near", () => {
     for (const s of ["max(cell.x + 0.050, cell.y - 0.300)", "c.x - 0.700", `gPoolPos[${POOL_SLOTS}]`, "if (here.x == 0u) break;", "1.0 - 0.600 * d2 / r2", "& 511"]) expect(POOL_GLSL).toContain(s);
-    expect(POOL_GLSL.match(/texelFetch\(/g)).toHaveLength(2); expect(POOL_GLSL).toContain((512 / (2 * Math.PI)).toFixed(5));
+    expect(seen(POOL_GLSL, "FANG_LS").match(/texelFetch\(/g)).toHaveLength(2); expect(POOL_GLSL).toContain((512 / (2 * Math.PI)).toFixed(5));
   });
   it("a match's shader has none of it: only a material switched on compiles it, and off again it is as before", () => {
-    const parts = POOL_GLSL.split(/^#(?:ifdef FANG_LS|else|endif)$/m), live = parts[0] + parts[2] + parts[3] + parts[5] + parts[7] + parts[8]; expect(parts).toHaveLength(9);
-    expect(live).not.toMatch(/gPoolCell|gPoolCut|fangPass|fangRule|fangMost/); expect(live).toContain("uniform vec4 gPoolPos[24]"); expect(live).toContain("i < 24;"); expect(live.match(/vec3 fangPoolLight/g)).toHaveLength(1);
+    const live = seen(POOL_GLSL, "FANG_BUILDING", "FANG_GROUND");
+    expect(live).not.toMatch(/gPoolCell|gPoolCut|fangPass|fangRule|fangOwn|fangCut|vFangBox/); expect(live).toContain("uniform vec4 gPoolPos[24]"); expect(live).toContain("i < 24;"); expect(live.match(/vec3 fangPoolLight/g)).toHaveLength(1);
     const g = groundMaterial({ get: () => new THREE.Texture() } as any), b = addPools(new THREE.MeshStandardMaterial(), makePools()) as THREE.MeshStandardMaterial, none = new THREE.MeshStandardMaterial();
     for (const m of [g, b, none] as THREE.MeshStandardMaterial[]) { const was = { ...m.defines }, v = m.version; expect(was).not.toHaveProperty("FANG_LS"); torchShadows(m, true); torchShadows(m, true); expect("FANG_LS" in m.defines!).toBe(m !== none); expect(m.version - v).toBe(m === none ? 0 : 1); torchShadows(m, false); expect(m.defines).toEqual(was); }
     const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") + readFileSync(new URL("./fang.ts", import.meta.url), "utf8");

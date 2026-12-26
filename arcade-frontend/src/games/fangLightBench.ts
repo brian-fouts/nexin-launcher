@@ -46,7 +46,25 @@ export async function lightBench() {
     shadows(on: boolean) { sc.shadows = on; frame(2); },
     side(side: number) { sc.side = side; frame(30); },
     shot: (n = 2) => { frame(n); return S.renderer.domElement.toDataURL("image/png") as string; },
+    /** A frame of a film, `ms` into it: the camera on `at`, these units, the lights numbered in `dark` out; the flames flicker as in a match. */
+    film(ms: number, at: [number, number], units: number[], dark: number[] = []): string {
+      const was = [...out].join(); sc.at = at; sc.units = units; for (const k of [...out]) if (k[0] === "l") out.delete(k); for (const i of dark) out.add(`l${i}`);
+      if ([...out].join() !== was) { setLights.call(S, lights()); cuts.set(lights(), buildingRows(rows())); }
+      S.follow(at[0], at[1], true); draw.call(S, 5000 + ms, 1 / 30, unitRows(units), lookAt(DAY_S + 60, "normal", sc.side), { side: sc.side, uid: undefined }); return S.renderer.domElement.toDataURL("image/jpeg", 0.92);
+    },
     info: () => { frame(1); S.renderer.info.reset(); S.renderer.shadowMap.needsUpdate = true; S.renderer.render(S.scene, S.camera); const r = S.renderer.info.render; return { calls: r.calls, triangles: r.triangles, slots: u.gPoolPos.value.filter((p) => p.w > 0).length, built: cuts.built }; },
+    /** Mean luma of a patch of a building: a square of `n` x `n` spots between two corners in its own frame (x, height, z), seen from
+     *  the camera as it is: a spot something hides is left out. [mean, spots seen]. */
+    wall(bid: number, from: [number, number, number], to: [number, number, number], n = 12): [number, number] {
+      frame(1); const b = sc.buildings.find((r) => r[0] === bid)!, m = new THREE.Matrix4().makeRotationY((-b[6] * Math.PI) / 2).setPosition((b[2] + b[4]) / 2, ground((b[2] + b[4]) / 2, (b[3] + b[5]) / 2), -(b[3] + b[5]) / 2);
+      const d = S.renderer.domElement, c = document.createElement("canvas"); c.width = d.width; c.height = d.height; const g = c.getContext("2d")!; g.drawImage(d, 0, 0); const all = g.getImageData(0, 0, d.width, d.height).data;
+      const v = new THREE.Vector3(), ray = new THREE.Raycaster(), hit: THREE.Object3D[] = []; S.scene.traverseVisible((o: any) => { if (o.isBatchedMesh && o.material.colorWrite !== false && o.material.visible) hit.push(o); });
+      let sum = 0, seen = 0; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const u = (i + 0.5) / n, w = (j + 0.5) / n, flat = from[1] === to[1]; v.set(from[0] + (to[0] - from[0]) * u, flat ? from[1] : from[1] + (to[1] - from[1]) * w, from[2] + (to[2] - from[2]) * (from[0] === to[0] || flat ? (flat ? w : u) : u)).applyMatrix4(m);
+        const p = v.clone().project(S.camera), x = Math.floor(((p.x + 1) / 2) * d.width), y = Math.floor(((1 - p.y) / 2) * d.height); if (x < 1 || y < 1 || x >= d.width - 1 || y >= d.height - 1) continue;
+        ray.setFromCamera(new THREE.Vector2(p.x, p.y), S.camera); const first = ray.intersectObjects(hit, false)[0]; if (first && first.distance < ray.ray.origin.distanceTo(v) - 0.3) continue;
+        const o = 4 * (y * d.width + x); sum += (0.2126 * all[o] + 0.7152 * all[o + 1] + 0.0722 * all[o + 2]) / 255; seen++;
+      } return [sum / Math.max(1, seen), seen]; },
     /** Luma (0..1, as on the screen) of the picture at map points. */
     luma(points: [number, number][]) { frame(1); const c = document.createElement("canvas"), d = S.renderer.domElement; c.width = d.width; c.height = d.height; const g = c.getContext("2d")!; g.drawImage(d, 0, 0);
       return points.map(([x, y]) => { const [px, py] = S.screenOf(x, y, d.width, d.height), q = g.getImageData(Math.round(px) - 4, Math.round(py) - 4, 9, 9).data; let s = 0; for (let i = 0; i < q.length; i += 4) s += 0.2126 * q[i] + 0.7152 * q[i + 1] + 0.0722 * q[i + 2]; return s / (q.length / 4) / 255; }); },
@@ -60,16 +78,17 @@ export async function lightBench() {
     },
     /** LS-R4's GPU check: the pool shader on flat ground, square by square, against the fixture's spots. A spot more than `near` m
      *  from an edge (of a shadow, a pool, or where one light takes over from a stronger one) must be as bright as the server's light says; the others are only counted. */
-    check(squares: Square[], near = 0.25) {
+    check(squares: Square[], ground = false, near = 0.25) {
       const r = S.renderer as THREE.WebGLRenderer, pools = makePools(), H = 4, N = 256, scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-H, H, H, -H, 0, 20), own = new LightShadows();
-      const mat = addPools(new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1 }), pools), plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * H, 2 * H).rotateX(-Math.PI / 2), mat); scene.add(plane);
+      const mat = addPools(new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1 }), pools), plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * H, 2 * H).rotateX(-Math.PI / 2), mat); scene.add(plane); if (ground) mat.defines = { ...mat.defines, FANG_GROUND: "" }; // the map's own ground, every box a watchtower: what stands inside one is skipped, nothing outside changes
       cam.position.set(0, 10, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); const rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType }), buf = new Float32Array(N * N * 4), tone = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
       pools.gPointScale.value = 0; pools.gPoolScale.value = Math.PI; let far = 0, bad = 0, edge = 0, off = 0; const wrong: number[][] = [];
       for (const [s, q] of squares.entries()) {
-        const e = lightEntries(q.l, q.b); (own as any).lights = q.l; (own as any).from = q.l.map((_, i) => i); (own as any).boxes = q.b; (own as any).todo = q.l.map((_, i) => i); for (let i = 0; i < POOL_SLOTS; i++) (own as any).mark(i, undefined, null); own.step(POOL_SLOTS); own.bind(pools); torchShadows(mat, true);
+        const e = lightEntries(q.l, q.b); (own as any).lights = q.l; (own as any).from = q.l.map((_, i) => i); (own as any).boxes = q.b; (own as any).towers = ground ? q.b : []; (own as any).todo = q.l.map((_, i) => i); for (let i = 0; i < POOL_SLOTS; i++) (own as any).mark(i, undefined, null); own.step(POOL_SLOTS); own.bind(pools); torchShadows(mat, true);
         own.place(pools, null, (i, p, k) => { p.set(q.l[i][0], 0, -q.l[i][1], q.l[i][2]); k.set(1, 0); });
         r.setRenderTarget(rt); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, N, N, buf);
         const look = (x: number, y: number, want: number) => {
+          if (ground && q.b.some((b) => x > b[0] && x < b[2] && y > b[1] && y < b[3])) return;
           const px = Math.min(N - 1, Math.floor(((x + H) / (2 * H)) * N)), py = Math.min(N - 1, Math.floor(((y + H) / (2 * H)) * N)), o = 4 * (py * N + px), got = 0.2126 * buf[o] + 0.7152 * buf[o + 1] + 0.0722 * buf[o + 2];
           let close = false; for (let a = 0; a < 16 && !close; a++) for (const d of [near / 2, near]) if (Math.abs(lightAt(e, x + d * Math.cos((a * Math.PI) / 8), y + d * Math.sin((a * Math.PI) / 8)) - want) > 0.05) close = true; // dark, or another light's
           if (close) { edge++; return; } far++;

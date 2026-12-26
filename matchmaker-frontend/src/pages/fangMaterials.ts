@@ -136,7 +136,7 @@ export const POOL_SLOTS = 32
  *  (+ `face`) and not before the far wall (- `skin`: a building's own inside) is cut off from that light. It is lit when its
  *  strongest clear light is as strong as the strongest cut one, or at least `close`. `soft`: metres an edge takes.
  *  `cells` x `cells` squares of `cell` m lie over the map again and again: which lights reach a square, and which are cut in it. */
-export const LIGHT = { bins: 512, face: 0.05, skin: 0.3, close: 0.7, fall: 0.6, far: 99, soft: 0.25, cells: 64, cell: 2 } as const
+export const LIGHT = { bins: 512, face: 0.05, skin: 0.3, close: 0.7, fall: 0.6, far: 99, soft: 0.25, cells: 128, cell: 1 } as const
 export const POOL_FADE = 0.92
 export const POOL_GAMMA = 2.2
 /** f is the brightness the eye sees (the art-director's targets are screen luma); the light added is poolLight(f),
@@ -166,13 +166,15 @@ export function poolBrightnessFirm(x: number): number {
 /** The flicker factor at time t (s) for a torch of phase phi: brightness only (1 +- 6.5%). */
 export function poolFlicker(t: number, phi: number): number {
   const w = 2 * Math.PI
-  return 1 + 0.03 * Math.sin(w * 0.7 * t) + 0.02 * Math.sin(w * 7.3 * t + phi) + 0.015 * Math.sin(w * 11.1 * t + 2 * phi)
+  return 1 + 0.03 * Math.sin(w * 0.7 * t) + poolFlickerOwn(t, phi)
 }
 /** The flicker as applied at x: full inside 0.8 R, eased out by 0.9 R (the rim is steady). */
 export function poolFlickerAt(x: number, t: number, phi: number): number {
   const f = poolFlicker(t, phi)
   return f + (1 - f) * smooth(0.8, 0.9, x)
 }
+/** The flame's own part of it, without the slow breath all share. */
+export const poolFlickerOwn = (t: number, phi: number) => 0.02 * Math.sin(2 * Math.PI * 7.3 * t + phi) + 0.015 * Math.sin(2 * Math.PI * 11.1 * t + 2 * phi)
 /** A torch's flicker phase (spread by the golden angle so neighbours never pulse together). */
 export const poolPhase = (k: number) => (k * 2.39996) % (2 * Math.PI)
 /** The light's colour at x (linear RGB): centre -> mid by 0.5 R -> rim by 0.9 R. */
@@ -196,7 +198,7 @@ export interface GroundPools {
   gPointScale: { value: number }
   gPoolFirm: { value: number } // 0 the human view's soft pool, 1 the night vision's firm edge (poolBrightnessFirm)
   gPoolWhite: { value: number } // share of white in the tint (keeps the lit meadow's saturation <= 0.50)
-  gPoolCell: { value: THREE.Texture | null } // RG32UI, LIGHT.cells squared: bit i = light i reaches the square; and something may cut it there
+  gPoolCell: { value: THREE.Texture | null } // RGBA32UI, LIGHT.cells squared: bit i = light i reaches the square; something may cut it there; free; the light to begin with
   gPoolCut: { value: THREE.Texture | null } // RGBA16F, LIGHT.bins x POOL_SLOTS: metres to the first box and out of it, for the ray and the one after
   /** The nest lift (cave roofs, art 16): xz the nest's centre (scene), z the radius, w the strength 0..1 (0 off) */
   gLift: { value: THREE.Vector4 }
@@ -256,42 +258,40 @@ float fangRule(vec3 c, vec3 x) {
   float near = (c.x - ${f2(LIGHT.close)}) / max(1e-4, length(c.yz) * ${f2(LIGHT.soft)}) + 0.5;
   return clamp(max(over, near), 0.0, 1.0);
 }
-// one pool's brightness at x = d / R, its flicker in it
-float fangPool(int i, float x, float slow) {
-  float f = gPoolFirm >= 1.0 ? 1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x) : mix(pow(max(0.0, 1.0 - 0.6 * x * x), ${f2(POOL_GAMMA)}) * (1.0 - smoothstep(${f2(POOL_FADE)}, 1.0, x)),
-    1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x), gPoolFirm);
-  float ph = gPoolK[i].y;
-  float fl = 1.0 + slow + 0.02 * sin(6.28319 * 7.3 * gPoolTime + ph) + 0.015 * sin(6.28319 * 11.1 * gPoolTime + 2.0 * ph);
-  return gPoolK[i].x * f * mix(fl, 1.0, smoothstep(0.8, 0.9, x));
+// one pool's brightness at x = d / R, its flicker in it (gPoolK[i].y: the flame's own part of it now, from LightShadows.place)
+float fangPool(int i, float x, float p, float slow) {
+  vec2 k = gPoolK[i];
+  // night vision's pools are flat: a flame's own flicker stays by its post, or the line where another light takes over would show
+  if (gPoolFirm >= 1.0) return k.x * (1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x)) * mix(1.0 + slow + smoothstep(0.93, 0.98, p) * k.y, 1.0, smoothstep(0.8, 0.9, x));
+  float f = pow(p, ${f2(POOL_GAMMA)}) * (1.0 - smoothstep(${f2(POOL_FADE)}, 1.0, x));
+  return k.x * mix(f, 1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x), gPoolFirm) * mix(1.0 + slow + k.y, 1.0, smoothstep(0.8, 0.9, x));
 }
-// never less than fangPool, and cheap: a pool under the best one so far needs no more (p^2.2 <= p^2; the flicker adds at most 0.065)
-float fangMost(int i, float p) { return gPoolK[i].x * 1.066 * mix(p * p, 1.0, gPoolFirm); }
 #endif
 vec3 fangPoolLight(vec3 wp) {
 #ifdef FANG_LS
-  float best = 0.0, bx = 0.0, cutV = 0.0, cutX = 0.0, share = 0.0;
+  float best = 0.0, bx = 0.0, cutV = 0.0, cutX = 0.0, share = 0.0, gain = 0.0, near = 0.04 * (1.0 - gPoolFirm); // near: in the people's view the flicker may still tell between two
   vec3 c = vec3(0.0), cut = vec3(0.0); // LS: the strongest clear light by the rule, and the strongest one a building cuts
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
   // only the lights that reach this square of the map, and a look at the table only where one may be cut
-  uvec2 here = texelFetch(gPoolCell, ivec2(floor(vec2(wp.x, -wp.z) * ${f5(1 / LIGHT.cell)})) & ${LIGHT.cells - 1}, 0).xy;
-  for (int n = 0; n < ${POOL_SLOTS}; n++) {
+  uvec4 here = texelFetch(gPoolCell, ivec2(floor(vec2(wp.x, -wp.z) * ${f5(1 / LIGHT.cell)})) & ${LIGHT.cells - 1}, 0);
+  for (int n = 0; n < ${POOL_SLOTS}; n++) { // a loop of a known length: one without costs half as much again
     if (here.x == 0u) break;
-    int i = int(floatBitsToUint(float(here.x & (~here.x + 1u))) >> 23) - 127; // the lowest bit left (its power of two)
-    here.x &= here.x - 1u;
+    int i = n == 0 ? int(here.w) : int(floatBitsToUint(float(here.x & (~here.x + 1u))) >> 23) - 127; // the square's likely strongest first, then the lowest bit left (its power of two)
+    here.x &= ~(1u << uint(i));
     vec4 pp = gPoolPos[i];
     vec2 off = wp.xz - pp.xz;
     float d2 = dot(off, off), r2 = pp.w * pp.w;
     if (d2 >= r2) continue; // R 0: an empty slot
     float p = 1.0 - ${f2(LIGHT.fall)} * d2 / r2, pass = 1.0;
-    if (p <= c.x && fangMost(i, p) <= best) continue;
-    float x = sqrt(d2) / pp.w, v = fangPool(i, x, slow);
-    if (p <= c.x && v <= best) continue; // weaker than a clear one there is: clear or cut, it changes nothing
+    if (pp.y <= gain && p <= c.x - near) continue; // weaker than a clear one and no brighter
     if (p < min(cut.x, ${f2(LIGHT.close)}) - 0.03) continue; // under a cut one and not strong enough to close its shadow
+    float x = sqrt(d2) / pp.w, v = fangPool(i, x, p, slow);
+    if (p <= c.x && v <= best) continue; // weaker than a clear one there is: clear or cut, it changes nothing
     if (((here.y >> uint(i)) & 1u) == 1u) pass = fangPass(i, off, x * pp.w);
     if (pass < 1.0 && p <= cut.x) { if (pass < 0.5) continue; pass = 1.0; } // only the strongest cut one needs its soft edge
     if (pass >= 1.0) {
       if (v > best) { best = v; bx = x; }
-      if (p > c.x) c = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2));
+      if (p > c.x) gain = pp.y + 0.002, c = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2));
     } else { cut = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2)); cutV = v; cutX = x; share = pass; }
   }
   if (cut.x > 0.0) { // the one rule; on the soft edge of the strongest cut one, its share of the ground as if it were clear
