@@ -5873,7 +5873,7 @@ without a bot hero (only those start with a brazier). Nothing reads the plans ye
 - **Gates:** the first is the south piece nearest the water that has open ground behind it (3 m west to 5 m east of the middle): brazier and starter torches stand behind the middle one. The
   second is in the middle of the east side.
 - **The second gate is built at its turn in the wall,** not before it: alone it would stand apart from the line, which must be one line at every moment.
-- **Towers:** a free cell between tower and wall, spread evenly; the first is the one nearest the first gate. At least 2 in reach of the far corner of every piece, 3 at S0 20, 24 and 28 with 4 towers.
+- **Towers:** a free cell between tower and wall, spread evenly; the first is the one nearest the first gate. At least 2 in reach of the far corner of every piece and of an attacker 2.2 m outside it, 3 at S0 20, 24 and 28 with 4 towers.
   S0 36 with 3 towers (6v3): they stand nearer the middle, on the sides one would miss.
 - **Corner lights:** torch in the very corner, brazier one cell in, so both can stand. At S0 8 the north-west one is a starter torch: it counts as built (one light and 3 wood less). At S0 36
   the south-east torch stands one cell up, beside the oak.
@@ -5884,9 +5884,10 @@ without a bot hero (only those start with a brazier). Nothing reads the plans ye
 - **A corner is one gap of 0.70 m,** not two: south and north run the full width, east and west end against them.
 
 **Review (game-designer, 2026-12-26; computed on the map):**
-- **To fix: two tower sets.** They reach the wall, not whoever attacks it 2.2 m outside. S0 28 with 4 towers (6v1): the first gate and the middle of the north side have 2 archers, not the 3 that
+- **Fixed (round 1): two tower sets.** They reached the wall, not whoever attacks it 2.2 m outside. S0 28 with 4 towers (6v1): the first gate and the middle of the north side have 2 archers, not the 3 that
   N8 needs (the third is 30.3-30.9 m away). S0 12-16 with 2 towers: 30.6 m at two corners. These pass the validator and the new Done means 2: S0 28-32: (-5, -2), (4, 2), (4, -5), (-5, 3), farthest 29.5 m;
   S0 12-16: (1, -2), (-3, -2), 26.3 m. Others do too; `check_towers` should measure the attacker's spot.
+  *Done 2026-12-26:* these spots are in (at S0 28-32 the tower at (4, -5) goes up first: it is the nearest to the first gate), and `check_towers` measures to the attacker.
 - **Accepted:** the third post at S0 48 (berry pickers already work 7.8 m from that nest area; its torch ends 1.4 m short of the nest, which has eight others to choose from), posts 1 and 2, the moved outline with
   its oaks and bushes, 0.5 m of dark, towers nearer the middle at S0 36, the second gate at its turn in the wall.
 - **For step 25:** at the start the plans differ only by their ghosts, so a brazier, torch, tower, bell and gate must each be told apart by outline alone, and Stone Ring's wall ghosts should have the stone

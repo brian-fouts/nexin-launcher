@@ -245,6 +245,33 @@ def test_validator_rule_towers_in_reach():
     assert says(P.check_towers(bad(P.WATCHPOSTS, posts=[("tower", 30, -1, 3)])), "post")
 
 
+@pytest.mark.parametrize("s0,need,old", [
+    (28, 3, ((-6, -6), (4, 4), (4, -6), (-6, 4))),  # 6v1: 2 archers at the first gate and the middle of the north
+    (12, 2, ((3, 1), (-5, -3))), (16, 2, ((3, 1), (-5, -3)))])  # two corners 30.6 m from the second archer
+def test_validator_rule_towers_reach_the_attacker_not_just_the_wall(s0, need, old):
+    """Game-designer review of step 24: the first round's spots reached the wall but not who strikes it from 2.2 m out."""
+    lay = bad(s0=s0, t=len(old))
+    assert P.check_towers(lay, need) == []
+    lay["inner"] = [P._tower(at) for at in old]
+    assert says(P.check_towers(lay, need), "towers")
+
+
+@pytest.mark.parametrize("plan", P.PLAN_IDS)
+def test_in_every_seat_mix_enough_archers_reach_an_attacker_anywhere_along_the_wall(plan):
+    """The same measured apart from the validator: a point every half metre, 2.2 m outside the wall's middle line."""
+    for (s0, t), need in CASES.items():
+        lay = P.layout(plan, s0, t)
+        assert P.check_towers(lay, need) == [], (s0, t)
+        mids = [(i + 1) * 2 for _k, i, _j, _f in lay["inner"]], [(j + 1) * 2 for _k, _i, j, _f in lay["inner"]]
+        for p in lay["line"]:
+            x0, y0, x1, y1 = P.drawn(p)
+            dx, dy = fv.DOOR_DIR[p[3]]
+            for k in range(9):
+                x = (x0 + x1) / 2 - dx * 2.2 + (0 if dx else (k - 4) / 2)
+                y = (y0 + y1) / 2 - dy * 2.2 + (0 if dy else (k - 4) / 2)
+                assert sum(math.hypot(x - a, y - b) <= fv.TOWER_R for a, b in zip(*mids)) >= need, (s0, t, p)
+
+
 def test_validator_rule_posts():
     lay = bad(P.WATCHPOSTS)
     assert P.check_posts(lay) == []

@@ -37,17 +37,17 @@ SIZES = {
 SIZE_OF = {s0: size for size, d in SIZES.items() for s0 in d["s0"]}
 
 # size -> tower_count() -> the towers' cells, in build order: the first stands nearest the first gate, then each time the
-# one farthest from those before it. All line pieces have 2 in reach, 3 where one vampire faces 4 to 6 people (T 4 at S0
-# 20, 24, 28). A cell is left free between a tower and the wall, so masons and menders get to every piece.
+# one farthest from those before it. Whoever strikes the line anywhere has 2 in reach, 3 where one vampire faces 4 to 6
+# people (T 4 at S0 20, 24, 28). A cell is left free between a tower and the wall, so masons and menders get to every piece.
 TOWERS = {
     8: {2: ((-3, -5), (3, 1))},
-    12: {2: ((3, 1), (-5, -3)),
+    12: {2: ((1, -2), (-3, -2)),
          3: ((3, -5), (-1, 4), (-5, -2)),
          4: ((3, -5), (-5, 3), (3, 3), (-5, -5))},
     24: {3: ((-6, -4), (4, -3), (-1, 4)),
          4: ((-6, -5), (4, 3), (4, -5), (-6, 3))},
     28: {3: ((-6, -6), (-1, 5), (4, -4)),
-         4: ((-6, -6), (4, 4), (4, -6), (-6, 4)),
+         4: ((4, -5), (-5, 3), (4, 2), (-5, -2)),
          5: ((-4, -7), (4, 3), (-4, 5), (4, -5), (-6, -1))},
     36: {3: ((3, -5), (-6, -1), (3, 3)),
          4: ((3, -7), (-3, 5), (6, 2), (-6, -4)),
@@ -287,25 +287,33 @@ def _mid(line, k):
     return (min(cells(p)[k] for p in line) + max(cells(p)[k + 2] for p in line)) / 2
 
 
-def check_towers(lay, need=MIN_TOWERS):
-    """Every piece of the line, its farthest corner too, within bow reach of `need` towers inside; each post's bowman
-    reaches at least half of the nearest side."""
-    err = []
+def reach_m(tower, piece):
+    """Metres from a tower's middle to the farthest thing its bowman must hit at a piece of the line: the piece's own far
+    corner, or an attacker FACE_OUT m outside it, anywhere along it."""
+    a, b = cells(tower), cells(piece)
+    x, y = a[0] + a[2], a[1] + a[3]  # the middle in metres (2 m cells)
+    x0, y0, x1, y1 = drawn(piece)
+    dx, dy = DOOR_DIR[piece[3]]
+    ends = ((x0, (y0 + y1) / 2), (x1, (y0 + y1) / 2)) if piece[3] % 2 == 0 else (((x0 + x1) / 2, y0), ((x0 + x1) / 2, y1))
+    spots = [(2 * i, 2 * j) for i in (b[0], b[2]) for j in (b[1], b[3])]
+    spots += [(px - dx * FACE_OUT, py - dy * FACE_OUT) for px, py in ends]  # the farthest point of a stretch is an end
+    return max(math.hypot(px - x, py - y) for px, py in spots)
 
-    def far(t, p):
-        a, b = cells(t), cells(p)
-        x, y = a[0] + a[2], a[1] + a[3]  # the middle in metres (2 m cells)
-        return max(math.hypot(2 * i - x, 2 * j - y) for i in (b[0], b[2]) for j in (b[1], b[3]))
+
+def check_towers(lay, need=MIN_TOWERS):
+    """Every piece of the line, and whoever strikes it from outside, within bow reach of `need` towers inside; each post's
+    bowman covers at least half of the nearest side."""
+    err = []
     if len(lay["inner"]) != lay["towers"]:
         err.append(f"towers: {len(lay['inner'])} inside, not {lay['towers']}")
     for p in lay["line"]:
-        n = sum(far(t, p) <= TOWER_R for t in lay["inner"])
+        n = sum(reach_m(t, p) <= TOWER_R for t in lay["inner"])
         if n < need:
             err.append(f"towers: {_name(p)} has {n} in reach, not {need}")
     for t in lay["posts"]:
         near = min(lay["line"], key=lambda p: gap([2 * v for v in cells(t)], drawn(p)))
         side = [p for p in lay["line"] if p[3] == near[3]]
-        if 2 * sum(far(t, p) <= TOWER_R for p in side) < len(side):
+        if 2 * sum(reach_m(t, p) <= TOWER_R for p in side) < len(side):
             err.append(f"post: {_name(t)} can't cover the wall nearest to it")
     return err
 
