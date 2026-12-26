@@ -296,6 +296,7 @@ Real game camera (18 m, 49 degrees down, 1280 x 720), real scale, unless a line 
   rubble 435. Farthest 2.046 m from the centre, 2.80 m high, rubble 0.58. Coals are darker than the hearth's stone in every light. `FORGE_STAND` holds the smith's stand, his turn and the anvil's face.
 - **`smith`:** 1.8 s, blows at **0.50 and 1.00 s** of the clip. Contact point, both bodies: 0.670 ahead, 0.061 right, 0.712 up (the bar on the face). The left fist holds the tongs at 0.20 left, 0.47 ahead,
   0.80 up. Into the clip the head also leans, up to 20 cm (man) and 13 (girl): the anvil can't be reached upright; the feet stay. Files: man 646,128 bytes, girl 652,252 (limit 680,000).
+  With the forge at facing 0 or 3 the smith stands between the camera and the anvil: his back hides the hammer at the blow (it shows in the lift); the anvil shows at all four.
 - **`ff_anvil`:** 0.36 s, half its peak at 6 ms, 20 dB down in 0.13 s, strongest at 157 Hz, 1.9% above 2 kHz, -20.9 LUFS, peak -3.9 dBFS. Two CC0 recordings. Play it on the contact frame, no lead.
 - **Titles:** `fangTitles.ts` (both copies): `drawTitleAtlas` (gives each text's width), `titleBox`, `pickTitles` (the huddle rule).
 - **Icons:** atlas frame `forge`; glyphs `forge`, `free`, `lumberjack`, `mason`, `hunter`, `carpenter`, `blacksmith`, `archer`, `swordfighter`, `axefighter`, `pikefighter` in `fangIcons.ts`.
