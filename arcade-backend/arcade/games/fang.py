@@ -26,6 +26,7 @@ from .fang_repair import Repairs
 from .fang_sabotage import Sabotage
 from .fang_skills import Skills
 from .fang_sunrules import REVEAL_RANGE, SunRules
+from .fang_targets import Targets
 from .fang_teach import Teach
 from .fang_town import TownPlans
 from .fang_vampire import VampireCore
@@ -244,7 +245,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
+class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
@@ -319,6 +320,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self._forge_init()  # step 18 (VS): the forge and the weapon rack (fang_forge)
         self._town_init()  # step 26 (TP): the town plan, its offer and votes (fang_town)
         self._build_init()  # step 27a: who builds it (fang_build)
+        self._targets_init()  # step 32 (ST): the village's standing targets (fang_targets)
         self._sabotage_init()  # step 11 (RP): a gate's bar, a brazier
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
@@ -487,6 +489,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             if u.kind == VAMPIRE:
                 u.hp = u.max = hp
         self._vc_first |= set(self.by_pid)
+        self._tg_first |= set(self.by_pid)
         self._village_begin(h, v)  # storehouse, starter torches, villagers, stock, berries (fang_village)
         self._vampire_begin(h, v)  # k_V, nests (fang_vampire)
         self.vknown = set(self.buildings)  # the starter village is known to everyone
@@ -513,7 +516,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
     ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest",
-            "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow", "cmd", "sabotage", "forge", "plan")
+            "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow", "cmd", "sabotage", "forge", "plan", "target")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -523,7 +526,12 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             return
         uid = self.by_pid.get(pid)
         u = self.units.get(uid) if uid is not None else None
-        if u is None or not u.alive or pid in self.bots:
+        if u is None or pid in self.bots:
+            return
+        if t == "target":  # ST-R1: the one act a fallen player still has
+            self.target_act(pid, u, msg)
+            return
+        if not u.alive:
             return
         if "u" in msg and msg.get("u") != u.uid:
             # S2: move only your own hero / vampire, or (step 8) your own enchanted creature by day
@@ -1229,6 +1237,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 fol = self.followers(me)
                 out["me"]["fol"] = len(fol)
                 out.update(self.count_view(pid))
+                out.update(self.target_view(pid))
                 out["me"]["fw"] = sum(1 for v in fol if v.kind == VILLAGER)  # step 7 (5da1c411): the workers among them
                 # step 9 (18f97712): the Ready tiles: own followers in the order they joined, 1 = on a building errand, and
                 # (UD-R4) the kind code, for one out of earshot who has no row
@@ -1283,6 +1292,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         super().set_connected(pid, connected)
         if connected:
             self._vc_first.add(pid)  # UD-R8: the next view of this player has `vc`, whichever tab it is for
+            self._tg_first.add(pid)  # ST-R11: ... and `tg`
 
     def _side_of(self, pid):
         uid = self.by_pid.get(pid)

@@ -5,6 +5,7 @@ import json
 import pytest
 
 from arcade.games import fang
+from arcade.games import fang_targets as ft
 from arcade.tests.test_fang_creatures import FAR, at, noon, unit
 from arcade.tests.test_fang_skills import H, V, skilled_load
 from arcade.tests.test_fang_village import game
@@ -66,6 +67,33 @@ def test_n1a_a_persons_view_at_max_load():
     assert "ev" in v and "bush" in v
     print(f"all lists at once {size(v)} B")
     assert sum(fields.values()) <= LIMIT and max(most, size(v)) <= MESSAGE
+
+
+def test_all_ten_targets_changing_every_second():
+    """ST-R11: `tg` and `vc` together, every row and count another one each second; and the whole view with them."""
+    g, pid = crowded()
+    every = {ft.LIGHTS: 1, **dict.fromkeys((ft.BOW, ft.SWORD, ft.AXE, ft.PIKE, ft.SIZE), 60),
+             **dict.fromkeys((ft.FOOD, ft.WATER, ft.WOOD), 400), ft.STONE: 200}
+    for k, n in every.items():
+        g._set_target(pid, k, n)
+    rest, _ = four_seconds(g, pid)
+    fields, most, folk = {}, 0, [u for u in g.units.values() if u.kind == fang.SOLDIER]
+    for g.tick_no in range(240, 320, g.SEND_EVERY):
+        g.t += g.SEND_EVERY / g.TICK
+        if g.tick_no % 20 == 0:
+            for k in every:
+                g.target_code[k] = 10 + (g.target_code[k] + 1) % 2
+            for u in folk[:g.tick_no // 20 % 2 * 4 + 4]:
+                u.w = "bow" if u.w == "axe" else "axe"
+        v = g.view(pid)
+        most = max(most, size(v))
+        for k in ("tg", "vc"):
+            if k in v:
+                fields[k] = fields.get(k, 0) + size({k: v[k]}) - 1
+    got = {k: n / 4 for k, n in fields.items()}
+    print(f"\ntg and vc, all changing every second: {got} B a second")
+    assert sum(got.values()) <= 150
+    assert sum(n for k, n in rest.items() if k not in got) + sum(got.values()) <= LIMIT and most <= MESSAGE
 
 
 def test_n1a_a_vampires_view_of_the_whole_village():

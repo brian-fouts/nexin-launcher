@@ -28,7 +28,7 @@ BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
 ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
                      r"pay|beam|play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat|order_mend|"
                       r"start_sabotage|claw|free_act|give_by_hand|unhand|order_forge|unsmith|forge_act|"
-                     r"choose|plan_act|order_plan|vote|propose|switch_plan)(_|$)")
+                     r"choose|plan_act|order_plan|vote|propose|switch_plan|target_act|set_target)(_|$)")
 HELD = {  # what the one who drops out was holding or had ordered when the line went dead
     "bounty-hunters": [{"mx": 0, "my": 0, "gx": 800, "gy": 60, "ax": 800, "ay": 500}],
     "chonk-sticks": [{"mx": 0, "my": 0, "gx": 300, "gy": 80, "ax": 800, "ay": 300}],
