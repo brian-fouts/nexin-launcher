@@ -6368,11 +6368,11 @@ at the 3.1 aspect the map is checked for (the camera never turns; it follows fro
 
   At 37 m every hero hears about 40% more ground, and the extra is just the ring between town (walls at ~11-17 m) and the work places (28-54 m) where a vampire lurks and drags people into the dark. The owner wants that kill to be
   possible: "detecting vampires in the shadows isn't really possible until its too late". One hero in the middle would hear half the map.
-- **Nobody sees a frozen or vanishing villager:** what can be on any supported screen is in earshot, so a death there is known to you at once.
+- **Nobody sees a frozen or vanishing villager:** every townsperson the page draws is in earshot, so a death there is known to you at once.
 - **Heights count** (cto, UD-R2). From a hilltop the camera sees up to 8 m past the flat shape, so the test corrects for the ground's height at the spot and at the hero. The table is for level ground; the farthest corner from a
   hilltop is 52 m. It adds about 0.2% of the field.
 - **Windows wider than 3.1** (a 1366 x 768 laptop with browser bars has a play view of 3.43): the client narrows the camera's angle, so nothing beyond the 3.1 width shows. The view still fills the window, the HUD keeps its size, and the picture is a
-  little nearer. Up to 3.1 nothing changes.
+  little nearer. Up to 3.1 nothing changes. It stops at a field of view of 36 degrees (3.66): on wider views, a phone (844 x 156 = 5.4) or a 32:9 screen, townspeople at the far sides aren't drawn, living or fallen alike, so it tells nothing.
 - **Centre:** the hero. For a fallen one, the last spot of its body that was sent to that player, never where a vampire has dragged it since: rows coming and going would tell.
 - Hero bots hear by the same shape. That is almost what they hear today, so it hardly moves the 44 matches.
 - **Living villagers in earshot stay as today:** drawn wherever they are on your screen, also in the dark. There is no minimap.
@@ -6434,7 +6434,7 @@ at the 3.1 aspect the map is checked for (the camera never turns; it follows fro
 **Done means**
 1. Test: every ground point of the play view at aspects 16:9, 2.63, 3.03 and 3.1 is in earshot, from `CAM`, with the map's heights: from the village, both hilltops, the river bed and the field's four corners. On level ground
    31 m straight down the screen is not, 32 m toward an upper corner (29 across, 13 ahead) is. Hearing and rows use one function, at the same tick.
-   Client: at 3.43, 3.65 and 4.54 the view's four corners stay inside the 3.1 view. A fallen hero whose body is dragged 20 m unseen gets the same rows as with the body left.
+   Client: at 3.43 and 3.65 the view's four corners stay inside the 3.1 view; the field of view is 36 degrees at 4.54 and 5.41. A fallen hero whose body is dragged 20 m unseen gets the same rows as with the body left.
 2. A gatherer killed 45 m from every human, compared with the same game without the kill: for 59 s the same `r[4]`, `r[7]`, `r[8]`, `r[9]`, `r[10]`, `sk`, `ti`, `bh`, `me`, `vc`, `tg` (from step 32) and events. Gather loads and stock may differ (item 6). Neither game has a row for him.
 3. The hero walks there at night without seeing the body: no row, no body, no event. A villager with a view of the spot: body drawn, "found dead" once.
 4. Killed at 29 m, or on screen in a corner at 32 m: falls on that page at once, with the line; a second person's page 60 m away never had the row; `r` drops for both.
@@ -7400,7 +7400,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
       Check: the 44 matches are **inside their limits**. If one breaks, the game-designer gets the numbers.
     - **UD1c client:** followers without a row keep their tile and selection (`fl` carries their kind); views wider than 3.1
       are narrowed; an older server's views still work.
-    Then: cto review; one look by the art-director at a 1366 x 398 play view; verifier local; **DEPLOYS**; verifier live.
+    Then: cto review; one look by the art-director at a 1366 x 398 play view and at 844 x 390 (a phone, play view 844 x 156); verifier local; **DEPLOYS**; verifier live.
     **Done means:**
     - [ ] "Unseen deaths", Done means 1-12.
     - [ ] UD-R7's comparison: for 59 s view, static, key and events are byte-equal with and without the unseen kill, for its
