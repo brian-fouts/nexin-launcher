@@ -82,6 +82,11 @@ HP_LEVELS = 4  # others' hulls go out as a 0-4 level (hp * 4 // HP), never exact
 # its v2 speed (laser, ricochet, missile 400 px/s; grenade 200) over the same range, and nothing kills in one hit.
 BOLT = {"dmg": 12, "cd": 0.2, "speed": 400.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
 BOLT_LIFE = BOLT["range"] / BOLT["speed"]  # 0.88 s
+# Feedback edfd9d5d (owner: "the range of the weapons should reach the edge of the viewable play area at least"): a
+# laser, missile or ricochet past its range flies on while it is on its shooter's screen (Game._on_screen), so nobody
+# sees their own shot vanish in mid-air, also while flying after it. Shots older than SHOT_MAX s stop at the next wall
+# they meet instead of bouncing, so none bounces for ever.
+SHOT_MAX = 3.0
 Q_AGE = 0.25  # s: a new bolt of yours carries its firing seq this long (the first view or two; the client adopts it then)
 MANA_MAX, MANA_REGEN = 100.0, 25.0
 FLAG_TOUCH = R + 12  # a skiff touches a banner this close (centre to banner)
@@ -1483,9 +1488,9 @@ class Game(BaseGame):
                 t = seg_circle_hit(x1, y1, x2, y2, s.x, s.y, HIT_R)
                 if t is not None and t < best:
                     best, who = t, s
-            if best <= 1.0 and who is None and self._reflect(b, x1, y1, x2, y2):
-                b["life"] -= dt  # off a bounce wall: it flies on (within its range)
-                if b["life"] > 0:
+            if best <= 1.0 and who is None and b["life"] > BOLT_LIFE - SHOT_MAX and self._reflect(b, x1, y1, x2, y2):
+                b["life"] -= dt  # off a bounce wall: it flies on
+                if b["life"] > 0 or self._on_screen(b):
                     live.append(b)
                 continue
             if best <= 1.0:
@@ -1503,9 +1508,18 @@ class Game(BaseGame):
                 continue
             b["x"], b["y"] = x2, y2
             b["life"] -= dt
-            if b["life"] > 0:
+            if b["life"] > 0 or self._on_screen(b):
                 live.append(b)
         self.bolts = live
+
+    def _on_screen(self, p) -> bool:
+        """Is shot `p` inside its shooter's full-data box (their screen + VIEW_MARGIN, view_boxes)? A shot past its
+        range ends only outside it. A shooter in the pen or gone no longer watches it."""
+        s = self.skiffs.get(p["o"])
+        if s is None or s.pen:
+            return False
+        cx, cy, fw, fh = self.view_boxes(s)[:4]
+        return abs(p["x"] - cx) <= fw and abs(p["y"] - cy) <= fh
 
     def _through_slit(self, x1, y1, x2, y2) -> bool:
         """Does this step of a shot cross a firing slit's (one-way wall's) bar going its way (rule 41: shots pass a slit
@@ -1607,19 +1621,20 @@ class Game(BaseGame):
     def _fly_rics(self, dt):
         """Ricochet shots (owner rule 16): 400 px/s; every full wall (# and %, the shot mask) reflects them (angle of
         reflection, both components at a corner: T5); low walls and space are flown over. A leg may run 352 px (reset
-        at each bounce); the 11th wall hit, a leg past 352 px or 3.0 s in all ends it. Never the shooter's team."""
+        at each bounce) and the shot 3.0 s in all, both longer while it is on the shooter's screen; the 11th wall hit,
+        or any wall after 3.0 s, ends it. Never the shooter's team."""
         ar = self.arena
         hr = R + RICOCHET["r"]
         live = []
         for p in self.rics:
-            left = RICOCHET["speed"] * min(dt, p["life"])
+            left = RICOCHET["speed"] * dt
             alive = True
             for _ in range(4):  # a tick's path may meet a few walls in a corner
                 if left <= 1e-6:
                     break
                 sp = math.hypot(p["vx"], p["vy"])
                 ux, uy = p["vx"] / sp, p["vy"] / sp
-                run = min(left, RICOCHET["leg"] - p["leg"])
+                run = left
                 x1, y1 = p["x"], p["y"]
                 x2, y2 = x1 + ux * run, y1 + uy * run
                 if ar.gate and not p.get("sl") and self._through_slit(x1, y1, x2, y2):
@@ -1637,13 +1652,11 @@ class Game(BaseGame):
                     p["x"], p["y"] = x2, y2
                     p["leg"] += run
                     left -= run
-                    if p["leg"] >= RICOCHET["leg"] - 1e-6:
-                        alive = False  # a leg ran its 11 tiles without meeting a wall
                     break
                 _t, nx, ny = w
                 px, py = x1 + (x2 - x1) * wt, y1 + (y2 - y1) * wt
                 p["n"] += 1
-                if p["n"] > RICOCHET["bounces"]:  # the 11th wall hit ends it
+                if p["n"] > RICOCHET["bounces"] or p["life"] <= 1e-9:  # the 11th wall hit, or its time is up
                     self._event("puff", x=px, y=py, tm=p["tm"])
                     alive = False
                     break
@@ -1655,7 +1668,8 @@ class Game(BaseGame):
                     p["vy"] = -p["vy"]
                 p["x"], p["y"] = px + nx * 0.01, py + ny * 0.01
             p["life"] -= dt
-            if alive and p["life"] > 1e-9:
+            spent = p["life"] <= 1e-9 or p["leg"] >= RICOCHET["leg"] - 1e-6
+            if alive and (not spent or self._on_screen(p)):
                 live.append(p)
         self.rics = live
 
@@ -1668,13 +1682,13 @@ class Game(BaseGame):
         self._event("wisp", pid=s.pid)
 
     def _fly_wisps(self, dt):
-        """Missiles (owner rule 15): straight at 400 px/s for 11 tiles; a direct hit 50; a bounce wall reflects them
+        """Missiles (owner rule 15): straight at 400 px/s for 11 tiles (or to the edge of the shooter's screen); a direct hit 50; a bounce wall reflects them
         (no blast); a plain wall: the small blast; out of range in the open: nothing."""
         ar = self.arena
         live = []
         for w in self.wisps:
             x1, y1 = w["x"], w["y"]
-            sp = SEEKER["speed"] * min(dt, w["life"])  # the last step stops at the 11-tile range
+            sp = SEEKER["speed"] * dt
             x2, y2 = x1 + math.cos(w["a"]) * sp, y1 + math.sin(w["a"]) * sp
             if ar.gate and not w.get("sl") and self._through_slit(x1, y1, x2, y2):
                 w["sl"] = 1  # rule 41: through a firing slit
@@ -1682,9 +1696,10 @@ class Game(BaseGame):
             best = 2.0 if best is None else best
             best, who = self._enemy_hit(w["tm"], x1, y1, x2, y2, R + SEEKER["r"], best)
             o = self.skiffs.get(w["o"])
-            if best <= 1.0 and who is None and self._reflect(w, x1, y1, x2, y2, None, None):
+            if best <= 1.0 and who is None and w["life"] > SEEKER_LIFE - SHOT_MAX \
+                    and self._reflect(w, x1, y1, x2, y2, None, None):
                 w["life"] -= dt
-                if w["life"] > 0:
+                if w["life"] > 0 or self._on_screen(w):
                     live.append(w)
                 continue
             if best <= 1.0:
@@ -1696,7 +1711,7 @@ class Game(BaseGame):
                 continue
             w["x"], w["y"] = x2, y2
             w["life"] -= dt
-            if w["life"] > 1e-9:
+            if w["life"] > 1e-9 or self._on_screen(w):
                 live.append(w)
         self.wisps = live
 

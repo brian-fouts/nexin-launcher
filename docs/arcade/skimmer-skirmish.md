@@ -32,6 +32,19 @@ Code (planned):
 - `arcade-frontend/src/games/skimmer.ts` (drawing, input) + `skimmerLogic.ts` (DOM-free, tested).
 - Tests: `arcade/tests/test_skimmer.py`, `skimmerLogic.test.ts` (+ per-step files below).
 
+## Owner feedback edfd9d5d (2026-12-26): shots reach the screen edge, no belts on the default map
+
+Owner: "even while moving, the range of the weapons should reach the edge of the viewable play area at least. the only
+time you should see your weapons disappear in mid air is on a conveyor belt" and "i don't think the default map needs
+belts". Overrides the range and belt text below.
+- **Range:** laser, missile and bouncing laser keep their 11 tiles, and past that fly on for as long as they are on
+  their shooter's screen (`Game._on_screen`: the server's view box + VIEW_MARGIN, so it also holds while flying after
+  the shot, on a belt too). Off screen nothing reaches farther than before. Once a shooter is in the pen or gone, 11 tiles.
+- **Bounces:** after 3.0 s (`SHOT_MAX`, ricochet `life`) a shot stops at the next wall it meets, never in the open.
+- **Fairness:** bots still open fire within 0.95 x 11 tiles. A longer bank shot can reach some floor near a base on Orbital
+  Yards (8 tile pairs at aspect 3.0, 14 at 16:9), none a spawn or a stand.
+- **Orbital Yards** (default) has no conveyors. Relay Station keeps its belts and is now where they are taught.
+
 ## What makes it fun (v2, game-designer 2026-12-13; follows the owner's corrections)
 
 - **Stop-start dodging is the skill.** No momentum: you move only while a key is held and stop the instant you let
@@ -690,11 +703,11 @@ Nothing falls: an edge is a wall for ships.
 
 | Arena | Pieces | What it teaches |
 |---|---|---|
-| 1 | `#` walls, `o` low walls, conveyors, 1-2 bounce walls `%` per side, pens | Low walls: you can't drive over but can shoot over (a mid-field low-wall block that the route goes round while fire crosses it). Conveyors: a lane that carries attackers out fast and that a carrier can't climb, so the way home is longer. Bounce walls: a laser bank shot round a corner. |
-| 2 | adds 1-2 teleporter pairs + the neutral flag stand `n` | The fast way out (teleporter) is not the way home; the neutral flag is a mid-field fight that never goes home on its own. |
+| 1 | `#` walls, `o` low walls, 1-2 bounce walls `%` per side, pens | Low walls: you can't drive over but can shoot over (a mid-field low-wall block that the route goes round while fire crosses it). Bounce walls: a laser bank shot round a corner. |
+| 2 | adds conveyors (feedback edfd9d5d: none on arena 1), 1-2 teleporter pairs + the neutral flag stand `n` | The fast way out (teleporter) is not the way home; the neutral flag is a mid-field fight that never goes home on its own. |
 | both | 3 switch spots `*` (Switches mode only), one pen per team | |
 
-Arena 1 has no teleporters and no `n`; arena 2 adds nothing beyond those two.
+Arena 1 has no conveyors, no teleporters and no `n`; arena 2 adds nothing beyond those three.
 
 ### Gates (each arena; `normal` = normal field cost stand to enemy stand, `carrier` = carrier field cost home)
 

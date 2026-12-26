@@ -138,19 +138,16 @@ ARENAS["Ley Crossing"] = {
 # Both keep the v1 bastion: the flag stand behind a 3-tile parapet in a walled yard, the spawns in two roofed alcoves
 # at the back that look only into the yard, two gates (north and south of the parapet).
 #
-# Arena 1 teaches low walls, conveyors and bounce walls. A 6 x 5 low-wall block sits on the mirror line: the route
-# goes round it, fire crosses it. A one-tile conveyor strip (arrows pointing away from your base) crosses the north
-# and south mid lanes at the mirror line, and a conveyor lane runs east along the far north: attackers ride out
-# fast; a carrier coming home can't climb its own strip, so it goes round by the openings in the far north or south
-# (the way home is longer than the way out). A bounce wall a side on the south lane gives a bank shot round the
-# corner of the mid wall.
+# Arena 1 (the default) teaches low walls and bounce walls. A 6 x 5 low-wall block sits on the mirror line: the route
+# goes round it, fire crosses it. A bounce wall a side on the south lane gives a bank shot round the corner of the mid
+# wall. No conveyors (owner, feedback edfd9d5d: "no one uses them ... i don't think the default map needs belts").
 ORBITAL_LEFT = [
     "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
     "~~~~~~~~~~~~...~~~~.........~~~~",
     "~~~~~~~~~~~~...~~~~.........~~~~",
     "~~~~~~~~~~~~....................",
-    "~~~~~~~~.........~~.>>>>>>>.....",
-    "~~~~~~~~.........~~.>>>>>>>.....",
+    "~~~~~~~~.........~~.............",
+    "~~~~~~~~.........~~.............",
     "~~~~~~~~......................##",
     "~~~~~~~~........................",
     "~~~~~~~~.......................*",
@@ -182,7 +179,7 @@ ORBITAL_LEFT = [
     "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
 ]
 
-# Arena 2 adds teleporters and the neutral flag stand. Two teleporter pairs (north, south) jump from just outside your
+# Arena 2 adds conveyors, teleporters and the neutral flag stand. Two teleporter pairs (north, south) jump from just outside your
 # gate to just outside the enemy's: the fast way out, but a carrier can't use them, so the way home is the long way.
 # Conveyor strips (3 wide, pointing out) run the length of the ground in front of each gate: they carry attackers out
 # and push enemy attackers back, and a carrier must go round its own team's strip to get in. The neutral flag stand
@@ -250,13 +247,12 @@ FORTS = {"Orbital Yards": FORT, "Relay Station": FORT}  # team 0's fort slits pe
 ARENAS_V2 = {
     "Orbital Yards": {
         "grid": mirrored(forted(ORBITAL_LEFT, FORT)),
-        "blurb": "Shoot over the low walls you can't cross, ride the conveyor belt out of your base and bank shots "
-                 "off the bounce walls.",
+        "blurb": "Shoot over the low walls you can't cross and bank shots off the bounce walls.",
     },
     "Relay Station": {
         "grid": mirrored(forted(RELAY_LEFT, FORT)),
-        "blurb": "Teleporters are the fast way out but never the way home (a flag carrier can't use them); fight "
-                 "over the neutral flag mid-field, which never goes home on its own.",
+        "blurb": "Conveyors and teleporters are the fast way out but never the way home (a flag carrier can't use "
+                 "teleporters); fight over the neutral flag mid-field.",
     },
 }
 DEV_ARENAS = list(ARENAS)  # the step 3 / step 9 dev arenas: tests only, not in the launcher

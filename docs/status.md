@@ -505,3 +505,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   - Chonk Sticks has no clock, so one idle person can keep a match open.
   - Still waiting for the owner's answer: whether a person's enchanted wolf (Fang) hunts by itself by day (`_wolf_hunt` and `on_hurt` in
     `fang_creatures.py`; if not, add creatures to `test_no_takeover.py`).
+- 2026-12-26: **Skimmer Skirmish feedback edfd9d5d**: lasers, missiles and bouncing lasers never end in mid-air on their shooter's screen, and
+  Orbital Yards (the default map) has no conveyors any more. Rules and numbers: docs/arcade/skimmer-skirmish.md, "Owner feedback edfd9d5d".
