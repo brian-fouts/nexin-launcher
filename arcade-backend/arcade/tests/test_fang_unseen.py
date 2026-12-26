@@ -235,6 +235,31 @@ def test_an_old_notice_tells_nothing_of_the_death(trade, past):
     assert uid in b.g.fell and b.g.away and b.g.view("h0")["me"]["fol"] == fol
 
 
+@pytest.mark.parametrize("covered", [False, True])
+@pytest.mark.parametrize("trade", ["bowman", "forger", "builder", "repairer", "follower", "idle"])
+def test_who_was_missed_alive_is_missed_again_and_its_place_is_free(trade, covered):
+    """The old notice is not of this death: the same words come again one delay after it, once, and then it leaves the count,
+    the tower, the forge and the plan for good."""
+    w = World(trade, "covered" if covered else "left", past="missing")
+    g, uid = w.g, w.w.uid
+    f, before = g.fell[uid], g.view("h0")["r"][4]
+    smith, post, plan = [s for s in g.smithies.values() if s.smith == uid], f.post, f.plan
+    assert {"bowman": post, "forger": smith, "builder": plan}.get(trade, True)
+    g._tell("h1", {("missing", uid): g.t - 800})  # it was in the board's old news too
+    g.fx = []
+    assert news(w, 58 * g._f()) == [] and g.view("h0")["r"][4] == before
+    for h in (w.h0, w.h1):  # at the storehouse's board
+        w.home[h.uid] = g._walkable(*g._store())
+    told = news(w, 6 * g._f())
+    assert [(e["k"], e["n"]) for e in told] == [("missing", g.name_of(uid))]
+    news(w, 30 * g._f())
+    w.step()
+    assert uid not in g.fell and not g.away and (uid not in g.vseen or not covered)
+    assert g.view("h0")["r"][4] == g.townsfolk() == before - 1
+    assert not any(b.post == uid for b in g.buildings.values()) and not any(s.smith == uid for s in g.smithies.values())
+    assert uid not in g._plan_units() and uid not in g._mend_units()
+
+
 @pytest.mark.parametrize("act", [*ACTS, *ALONE])
 @pytest.mark.parametrize("trade", ["follower", "arming", "idle", "bowman"])
 def test_every_order_gets_the_same_answer(trade, act):

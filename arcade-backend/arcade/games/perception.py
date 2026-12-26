@@ -686,8 +686,10 @@ class Perception:
                     if u.uid in self.missing:
                         self._news(u, "back")
                     continue
-            if u.uid in self.missing or u.uid in self.dead_known:
+            if self._missed(u.uid) or u.uid in self.dead_known:
                 continue
+            if u.uid in self.missing:  # it was missed while it lived and fell since: that is news again, in its time
+                last = max(last, u.fell_t)
             body = self.units.get(u.uid) if u.uid in self.fell else None
             if body is not None and self._village_sees(body, store=False):  # its body found: known dead, not missing
                 self.dead_known.add(u.uid)
@@ -698,10 +700,15 @@ class Perception:
                 self._news(u, "missing")
                 self._fell_drop(u.uid)
         # a body cleaned up: what was known stays known
-        for uid in [i for i in self.vseen if i not in self.units and (i not in self.fell or i in self.missing)]:
+        for uid in [i for i in self.vseen if i not in self.units and (i not in self.fell or self._missed(i))]:
             del self.vseen[uid]
             if uid not in self.missing:  # a hero bot told later still searches the place the notice names
                 self.vseen_at.pop(uid, None)
+
+    def _missed(self, uid) -> bool:
+        """Is there a missing notice of uid that still counts: for who fell unseen since, one from then or later?"""
+        m, f = self.missing.get(uid), self.fell.get(uid)
+        return m is not None and (f is None or m["t"] >= f.fell_t)
 
     def _news(self, u, kind):
         """A notice is born: a follower's hero notices it (its job giver), else the storehouse board holds it."""
@@ -810,7 +817,7 @@ class Perception:
             return
         if uid not in self.dead_known:
             hero = self.units.get(f.leader) if f.leader is not None else None
-            if uid not in self.missing or not f.told or \
+            if not self._missed(uid) or not f.told or \
                     hero is not None and hero.pid is not None and not self.death_known_to(hero.pid, uid):
                 return
         del self.fell[uid]
