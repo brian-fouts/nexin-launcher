@@ -6268,8 +6268,8 @@ the humans remember, never the truth.
 - At dawn a villager goes back to its job; a stock that is still short keeps the villagers it had.
 
 **6. What a player sees**
-- **Village popover**, from a HUD button beside Build, key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, under the line "First at the top"; above them "Free villagers: 5" (workers
-  without the hand mark). HUD size fixed, nothing over the play view, no badge or marker on the button.
+- **Village popover**, from a HUD button at the bottom of the status box (art brief), key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, under the line "First at the top"; above them "Free villagers: 5" (workers
+  without the hand mark, from `vc`). HUD size fixed, nothing over the play view, no badge or marker on the button.
 - A row: icon, name, now / target, stepper, and while short the reason in words. Holding a stepper repeats 8 a second. The client sends one number, 0.4 s after the last press.
 
 | Code | Text | Code | Text |
@@ -6298,9 +6298,9 @@ A player whose hero has fallen may still open the popover (U) and edit targets; 
   `bot_mend`. They are derived, not stored; the loop of items 2-4 doesn't run there, and the repair order stays as it is. So **no bot match changes**: the 44 matches must be equal row by row, not just inside their limits.
 - **Ramp changes for step 32: none.** No price, income or upkeep changes.
 
-**9. Wire (ST-R11).** At most 10 rows of `[kind, target, code, now]`, <= 110 B/s with all ten changing every second. `now` is the server's count for the four soldier rows and lights, 0 for
-the others: the page takes stock and village size from what it already has. A soldier who fell unseen counts until the village knows, in the server's
-count too: else a new recruit would give the death away.
+**9. Wire (ST-R11, UD-R8).** `tg` = `[kind, target, code, ...]`, only the targets that are on, also sent when empty. The counts are not in it: soldiers by weapon, lights and free workers come from the small list `vc` (sent since UD1),
+stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all ten rows changing every second. A soldier who fell unseen counts until the village knows, in the server's count too
+(ST-R9, UD1's roster): else a new recruit would give the death away.
 
 **Done means (ST), server (step 32)**
 1. Item 1's steps and caps: a number outside is clamped, one between steps rounds down; a new match has no targets and moves nobody.
@@ -6320,7 +6320,7 @@ count too: else a new recruit would give the death away.
 14. Vampires and watchers get no `tg`, no edit line, no reason line (shared leak test); an unseen death doesn't change a count or start arming.
 
 **Done means (ST), popover (step 33)**
-1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers and lights from `tg`, the rest from stock and head count), every text
+1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers, lights and the free count from `vc`, the rest from `r`), every text
    of item 6, the free count.
 2. One act per run of presses; a teammate's number replaces the shown one, except for a press still waiting.
 3. U and the button open and close it, also for a player whose hero has fallen; it never opens for a vampire or a watcher; Build and Village are never open together; the HUD's size and the play view are unchanged at 844 x 390 and 1280 x 720.
@@ -6348,7 +6348,7 @@ Fault in the live game (cto, "Open" under ST-R16): a person's page learns of an 
 
 **1. Earshot: one shape for hearing him fall and for having his row** (corrected 2026-12-26 after the cto's UD-R2)
 
-A spot is **in earshot** of a hero when it is within **30 m** (`SCREAM_R`, unchanged), **or inside the widest play view + 2 m**. The view is a fixed trapezoid on the ground, the same for every player whatever the screen,
+A spot is **in earshot** of a hero when it is within **30 m** (`SCREAM_R`, unchanged), **or inside the widest play view + 2 m**. On level ground the view is a fixed trapezoid, the same for every player whatever the screen,
 at the 3.1 aspect the map is checked for (the camera never turns; it follows from `CAM`; the 2 m cover the camera's lag, ~0.3 m, heads at the lower edge, 0.7 m, and slopes):
 
 | From the hero | Reach | Half width there |
@@ -6369,6 +6369,11 @@ at the 3.1 aspect the map is checked for (the camera never turns; it follows fro
   At 37 m every hero hears about 40% more ground, and the extra is just the ring between town (walls at ~11-17 m) and the work places (28-54 m) where a vampire lurks and drags people into the dark. The owner wants that kill to be
   possible: "detecting vampires in the shadows isn't really possible until its too late". One hero in the middle would hear half the map.
 - **Nobody sees a frozen or vanishing villager:** what can be on any supported screen is in earshot, so a death there is known to you at once.
+- **Heights count** (cto, UD-R2). From a hilltop the camera sees up to 8 m past the flat shape, so the test corrects for the ground's height at the spot and at the hero. The table is for level ground; the farthest corner from a
+  hilltop is 52 m. It adds about 0.2% of the field.
+- **Windows wider than 3.1** (a 1366 x 768 laptop with browser bars has a play view of 3.43): the client narrows the camera's angle, so nothing beyond the 3.1 width shows. The view still fills the window, the HUD keeps its size, and the picture is a
+  little nearer. Up to 3.1 nothing changes.
+- **Centre:** the hero. For a fallen one, the last spot of its body that was sent to that player, never where a vampire has dragged it since: rows coming and going would tell.
 - Hero bots hear by the same shape. That is almost what they hear today, so it hardly moves the 44 matches.
 - **Living villagers in earshot stay as today:** drawn wherever they are on your screen, also in the dark. There is no minimap.
 - Rule for later: whoever moves the camera changes the shape with it; a test holds the two together.
@@ -6384,7 +6389,7 @@ at the 3.1 aspect the map is checked for (the camera never turns; it follows fro
 | Someone of the village sees the body | the body is drawn on every page that has it in earshot; "Cora was found dead ..." as built |
 | Missing notice, body not found | no body. Today it is drawn on every human page, also in the dark and never found: that ends. A body needs a villager or hero who sees its spot (`_side_sees_spot`), as an enemy's does |
 
-- **Fallen heroes:** the camera stays at the body, so their player hears by the same shape from there. That is for their page and line only; it doesn't make the village know.
+- **Fallen heroes:** the camera stays at the last body spot sent to that player, so they hear by the same shape from there (item 1). That is for their page and line only; it doesn't make the village know.
 
 **3. When everything else changes.** Two clocks, both built already:
 - **The village knows** = `dead_known`, or one living hero of the village, a person's or a bot's, was told (taken or missing). ST-R9's roster is this list; use one roster for all of it.
@@ -6427,8 +6432,10 @@ at the 3.1 aspect the map is checked for (the camera never turns; it follows fro
 - In people's matches the settler discount starts up to a minute later. Price, income, upkeep: unchanged.
 
 **Done means**
-1. Test: every ground point of the play view at aspects 16:9, 2.63, 3.03 and 3.1 is in earshot, from `CAM`; 31 m straight down the screen is not, 32 m toward an upper corner (29 across, 13 ahead) is. Hearing and rows use one function, at the same tick.
-2. A gatherer killed 45 m from every human, compared with the same game without the kill: for 59 s the same `r[4]`, `r[7]`, `r[8]`, `r[9]`, `r[10]`, `sk`, `ti`, `bh`, `me`, `tg` and events. Gather loads and stock may differ (item 6). Neither game has a row for him.
+1. Test: every ground point of the play view at aspects 16:9, 2.63, 3.03 and 3.1 is in earshot, from `CAM`, with the map's heights: from the village, both hilltops, the river bed and the field's four corners. On level ground
+   31 m straight down the screen is not, 32 m toward an upper corner (29 across, 13 ahead) is. Hearing and rows use one function, at the same tick.
+   Client: at 3.43, 3.65 and 4.54 the view's four corners stay inside the 3.1 view. A fallen hero whose body is dragged 20 m unseen gets the same rows as with the body left.
+2. A gatherer killed 45 m from every human, compared with the same game without the kill: for 59 s the same `r[4]`, `r[7]`, `r[8]`, `r[9]`, `r[10]`, `sk`, `ti`, `bh`, `me`, `vc`, `tg` (from step 32) and events. Gather loads and stock may differ (item 6). Neither game has a row for him.
 3. The hero walks there at night without seeing the body: no row, no body, no event. A villager with a view of the spot: body drawn, "found dead" once.
 4. Killed at 29 m, or on screen in a corner at 32 m: falls on that page at once, with the line; a second person's page 60 m away never had the row; `r` drops for both.
 5. Body covered 10 s after an unseen kill: exactly one "missing", at 60 s, with name, title and last seen place, and no position of the body. Also with the 60-people cap and after the body cap of 40.
@@ -6751,6 +6758,9 @@ LS5. **cto review** + **verify and ship** (verifier local -> push to main / Circ
 
 ## Workshop build plan (planned 2026-12-25)
 
+**Where to read (2026-12-26):** until they ship, everything for standing targets (ST, steps 30-34) and unseen deaths (UD0, UD1) is on branch **`work/fang-unseen`**: this plan, "Numbers (ST)", "Unseen deaths", ST-R1 to R16 and UD-R1 to
+R10 in the tech doc, and the popover's art brief. `work/fang-st` is merged into it; don't edit these docs there any more.
+
 Owner 2026-12-25: "build it". **Goal:** build the seven 2026-12-21 workshop designs, one at a time, so a village runs
 on a few choices (plan, skills, targets, light) while the vampire is a real threat every night.
 The rules, the owner's words and the draft steps (SD, VB, RP, VS, TP, ST, LS) are in the sections above; this section
@@ -6761,6 +6771,9 @@ Revised 2026-12-25 after the cto plan review: requirements in
 `arcade-backend/arcade/games/`, `src/` = `arcade-frontend/src/`.
 
 ### Order: SD, VB, RP, VS, TP, ST, LS (as asked, no change)
+Two fixes of the live game joined on 2026-12-26: **UD0** ships at once, alone; **UD1** comes between TP and ST (after step 29,
+before step 32), because ST counts people with UD1's roster.
+
 Each ships alone; where a design needs a later one, it ships without that part and the later slice adds it:
 
 | Slice | Ships without | Added by |
@@ -6769,7 +6782,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
 | RP | Carpenter speed (factor 1), "plan builders repair first" | VS step 17a, TP steps 27a and 27b |
 | VS | nothing (instant paid arming stays when there is no forge) | - |
 | TP | bot plan targets; plans' torch-shadow trade | ST step 32, LS step 35 |
-| ST | nothing (uses the VS forge stock, the RP repair queue, the SD price) | - |
+| ST | nothing (uses the VS forge stock, the RP repair queue, the SD price, UD1's roster and counts) | - |
 | LS | nothing (retunes the light the VB bot reads, so it is last) | - |
 
 ### Corrections to the drafts (found in the code)
@@ -7362,18 +7375,56 @@ Each ships alone; where a design needs a later one, it ships without that part a
     all four sides at 1v1, 3v3 and 6v6;
     ghosts read by day and by night and are never mistaken for a site or the placement ghost.
 
+#### UD: unseen deaths (two fixes of the live game)
+Today a player's page shows at once that a villager fell unseen, and a villager whose body was hidden is never reported
+missing. Both undo the owner's missing notice ("when someone realizes that they have gone missing"). Read "Unseen deaths"
+(rules, Done means 1-12) and UD-R1 to R10 (tech doc).
+
+**UD0. A hidden body is missed too** - game-dev, then verifier; arcade-backend, matchmaker-frontend (What's new); **DEPLOYS**
+    alone. *Being built now* on `work/fang-hidden-body`; from origin/main, doesn't wait for step 29 (UD-R10.1).
+    `_remove_body` keeps a townsperson nobody has missed yet, and `_notices` ages him like the others.
+    **Done means:**
+    - [ ] Body covered 10 s after an unseen kill: exactly one "missing", after 60 s, with name, title and last seen place, and
+          never the body's place. The same with 60 people and past the cap of 40 bodies.
+    - [ ] After the notice the follower count is right again.
+    - [ ] The 44 bot matches are inside their limits (not equal: bots now hear of more missing people).
+
+**UD1. The page shows what the village knows** - game-dev; arcade-backend, arcade-frontend, matchmaker-frontend (What's new).
+    After step 29 has shipped, before step 32. Three commits, one review, **one deploy** with server and client together:
+    - **UD1a views, roster, answers:** no row for a townsperson out of earshot; `in_earshot` (30 m, or the widest view + 2 m,
+      heights counted) decides both who hears a death and whose row is sent. One roster, the living plus `fell`, for every
+      count, price and list; UD0's `gone` becomes part of it. Orders to one who fell unseen get the usual answer. The new
+      list `vc` (free workers, soldiers by weapon, lights) is sent from here on. Hero bots still hear by the plain 30 m.
+      Check: the 44 matches are **equal row by row**.
+    - **UD1b bots:** hero bots hear by `in_earshot`, and `bot_settle` counts by the roster.
+      Check: the 44 matches are **inside their limits**. If one breaks, the game-designer gets the numbers.
+    - **UD1c client:** followers without a row keep their tile and selection (`fl` carries their kind); views wider than 3.1
+      are narrowed; an older server's views still work.
+    Then: cto review; one look by the art-director at a 1366 x 398 play view; verifier local; **DEPLOYS**; verifier live.
+    **Done means:**
+    - [ ] "Unseen deaths", Done means 1-12.
+    - [ ] UD-R7's comparison: for 59 s view, static, key and events are byte-equal with and without the unseen kill, for its
+          leader, a teammate, a fallen teammate and a watcher; for a follower, repairer, plan builder, smith, tower bowman, a
+          titled one and one on the way to arm; body covered or not; and the answers to every order too.
+    - [ ] Nobody freezes or vanishes on screen: two heroes walking the edge at Fast speed, 16:9 to 4.5 wide, hilltops too.
+    - [ ] A villager whose row comes back starts where he is, without a glide.
+    - [ ] A person's view <= 21,000 B/s, `vc` <= 35 B/s, views no slower to build, <= 0.01 ms a tick more on average.
+    - [ ] At 1366 x 398 the view fills the window and the HUD has its size.
+
 #### ST: standing targets
 30. **ST1 brief** - *done 2026-12-26: "Numbers (ST)"* - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
     Soldier targets leave enough gatherers for the next upkeep; all-bot village-size targets keep the SD1 limit.
 31. **ST2 requirements** - *done 2026-12-26: ST-R1 to R16 in the tech doc* - cto; no deploy. Do ST2.
 32. **ST3 server** - game-dev; arcade-backend; no deploy. Read "Numbers (ST)" and ST-R1 to R16 (tech doc); where they
-    differ, ST-R wins. In this order:
+    differ, ST-R wins. **After UD1 has shipped:** it uses UD1's roster for everyone it counts (ST-R9) and builds none of its
+    own. In this order:
     - **32a partial static:** the server half of N1d. A static leaves out fixed data and `plan`, `offer`, `ring_n` when that
       connection already has the same version; the first one of a connection is always complete.
     - **32b the act and the store:** `{t: "target", k, n}`, people only. It is the one act a fallen player may still send.
-      The wire field `tg` = `[k, n, code, now, ...]`; `now` is the server's count for the four soldier rows and lights.
-      **`tg` is in the first view of every human connection and every 4 s, also when it is empty:** the client hides the
-      popover without it, so otherwise nobody could set the first target.
+      The wire field `tg` = `[k, n, code, ...]`, only the targets that are on. No counts in it: those are in UD1's `vc` and
+      in `r` (ST-R11).
+      **`tg` is sent also when it is empty:** in the first view of every human connection (start, rejoin, second tab) and
+      every 4 s. The client hides the popover without it, so otherwise nobody could set the first target.
     - **32c the fill pass:** one pass a second in its own tick (`tick_no % 20 == 13`), through the existing arm, settler,
       gather, build and repair paths. Only villagers `bot_may` allows are free; a target marks nobody `by_hand`.
     - **32d lines:** who set what, at most 2 a second for the whole team; the waiting reason, to the setter only.
@@ -7383,27 +7434,25 @@ Each ships alone; where a design needs a later one, it ships without that part a
     - [ ] "Done means (ST), server" 1-14 pass, each as a plain unit test where it needs no night.
     - [ ] A fallen player's target edit counts; their move, place and order do nothing. A bot seat's act is refused, also with
           every person idle, gone or fallen (`test_no_takeover.py`).
-    - [ ] A new match: the first human view has `tg: []`, and so has a rejoin with no target set.
+    - [ ] With no target set, `tg: []` is in the first view of a new match, a rejoin and a second tab, and every 4 s.
     - [ ] A villager with a hand-given job is never taken; any order from a person takes a target's villager at once.
     - [ ] Six people changing all ten targets for 10 s: at most 2 edit lines a second, and every last value is told.
     - [ ] A pass costs <= 0.5 ms at the ST-R5 load, 0.03 ms a tick on average, nothing but one test with no target set.
-    - [ ] `tg` <= 110 B/s; a person's total stays <= 21,000 B/s in the size test.
-    - [ ] A loss nobody saw changes no `tg`, line, stock or order (`assert_human_blind`); vampires and watchers get nothing
-          (`assert_vampire_blind`).
+    - [ ] `tg` and `vc` together <= 150 B/s with all ten rows changing every second; a person's total stays <= 21,000 B/s in the size test.
+    - [ ] A loss nobody saw changes no `tg`, `vc`, line, stock or order (`assert_human_blind`, UD-R7's harness and spots);
+          vampires and watchers get nothing (`assert_vampire_blind`).
     - [ ] The 44 bot matches give the same rows before and after (`diff` empty).
-33. **ST4 frontend** - game-dev, after a small art-director brief; arcade-frontend; no deploy. Needs step 28's client (merged
-    statics, popover host, message column) and origin/main merged first: the `ord-village` tile is there, not yet on
-    `work/fang-st`.
-    - **Art brief first** (art-director, small): the popover from existing parts, following `docs/art/arcade-shop.md` and
-      `docs/art/arcade-hud.md`. Button = `ord-village`; rows = baked icons (`arm-*`, torch, brazier, resources,
-      `portrait-worker`). No new art.
-    - **Popover:** HUD button beside Build and key U; ten rows with now / target, stepper and the reason in words; "Free
-      villagers: n" on top. For soldiers and lights `now` comes from `tg`; a row that is off isn't in `tg`, so there the
-      page counts from its own unit and building rows (it needs that for the first press).
+33. **ST4 frontend** - game-dev; arcade-frontend; no deploy. Needs what step 28 and UD1 brought (merged statics, popover host,
+    message column, `vc`, `fl`; ST-R16) and the `ord-village` tile from origin/main.
+    - **Look:** follow the art brief `docs/art/of-fire-and-fang-village.md` (done 2026-12-26): button at the bottom of the
+      status box, ten rows, three window sizes, no new art.
+    - **Popover:** that button and key U; ten rows with now / target, stepper and the reason in words; "Free villagers: n" on
+      top. Soldiers, lights and the free count come from `vc`, stock and village size from `r`, whether a row is on or off,
+      so the first press has its number too. Never counted from unit rows: far villagers have none.
     - **Older server:** a freshly loaded page may meet one. Until a `tg` has arrived, button and popover are hidden and U
       does nothing; nothing else in the HUD moves.
     **Done means:**
-    - [ ] The art brief is in the docs and the popover follows it, with no placeholder graphics.
+    - [ ] The art brief's shots (section 5) and Done means 1-11 (section 6) pass the art-director's review.
     - [ ] "Done means (ST), popover" 1-6 pass in vitest.
     - [ ] A fallen player opens it with U and with the button, and their edit is sent; a vampire or watcher never sees it.
     - [ ] Without `tg`: no button, no popover, no error in the console; with `tg: []` all ten rows show as off.
