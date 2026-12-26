@@ -140,9 +140,9 @@ export const LIGHT = { bins: 512, face: 0.05, skin: 0.3, close: 0.7, fall: 0.6, 
 /** How a building stands in its own shadow (drawing only: the ground and the people keep the server's rule). `front`: metres
  *  behind its box's lit face still lit; `store`, `forge`: dark this far before the far wall, so a door set back in it is as
  *  dark as the logs; `yard`: how far out the forge's walls begin, its open work area keeps the ground's rule; `lean`: where
- *  the storehouse's open end begins; that end and a watchtower's legs and ladder are dark `under` in; from `deck` up only
+ *  the storehouse's open end begins, its end wall's logs with it, dark `leanIn` in; a watchtower's legs and ladder are dark `under` in; from `deck` up only
  *  what faces the light is lit, the floor (below `floor`) keeps the ground's rule. A building never darkens its own roof. */
-export const OWN = { front: 0.35, store: 0.6, forge: 0.6, yard: 1.35, lean: 2.1, under: 1, deck: 5.65, floor: 5.9, eaves: 7.8, ridge: 3.6 } as const
+export const OWN = { front: 0.35, store: 0.6, forge: 0.6, yard: 1.35, lean: 1.8, leanIn: 1.6, under: 1, deck: 5.65, floor: 5.9, eaves: 7.8, ridge: 3.6 } as const
 /** The neutral light a building keeps where one is cut off, people's view and night vision: how bright it must at least
  *  look there. It gives a dark wall what it lacks and a pale one next to nothing; its grain and its round logs still show. */
 export const CUT_FILL = [0.0095, 0.03] as const
@@ -283,7 +283,7 @@ void fangStand() {
 #else
   vec3 at = vFangLocal;
   if (vFangKind == ${OWN_KIND.storehouse}) { // its barrels under the open end; the log along its ridge is roof
-    if (at.y < ${f2(OWN.ridge)}) fangDeep = at.x > ${f2(OWN.lean)} ? vec2(${f2(OWN.under)}, 99.0) : vec2(${f2(OWN.front)}, ${f2(OWN.store)});
+    if (at.y < ${f2(OWN.ridge)}) fangDeep = at.x > ${f2(OWN.lean)} ? vec2(${f2(OWN.leanIn)}, 99.0) : vec2(${f2(OWN.front)}, ${f2(OWN.store)});
   } else if (vFangKind == ${OWN_KIND.forge}) {
     fangDeep = abs(at.x) > ${f2(OWN.yard)} || at.z < -${f2(OWN.yard)} ? vec2(${f2(OWN.front)}, ${f2(OWN.forge)}) : vec2(${f2(LIGHT.face)}, ${f2(LIGHT.skin)});
   } else if (at.y < ${f2(OWN.deck)}) fangDeep = vec2(${f2(OWN.under)}, 99.0);

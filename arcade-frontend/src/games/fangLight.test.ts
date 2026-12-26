@@ -98,6 +98,7 @@ describe("a building in its own shadow, and the ground under a watchtower (drawi
     expect(b.vertexShader).toContain("vFangLocal = transformed"); for (const q of [g, who]) { expect(q.vertexShader).not.toContain("vFangLocal"); expect(q.fragmentShader).not.toContain("directDiffuse += fangCut"); }
     const plain = seen(POOL_GLSL, "FANG_LS"), ground = seen(POOL_GLSL, "FANG_LS", "FANG_GROUND"), house = seen(POOL_GLSL, "FANG_LS", "FANG_BUILDING"), roof = seen(POOL_GLSL, "FANG_LS", "FANG_BUILDING", "FANG_ROOF");
     expect(ground).toContain("min(cell.x + 1.000, inside)"); for (const q of [plain, house]) expect(q).not.toContain("min(cell.x + 1.000"); expect(plain).not.toMatch(/fangOwn|fangCut/); expect(house).toContain("fangCut = smoothstep("); expect(roof).toMatch(/float fangOwn\([^)]*\) \{\n  return 1\.0;\n\}/);
+    expect(house).toContain("at.x > 1.800 ? vec2(1.600, 99.0)"); expect(OWN.lean).toBeLessThan(1.85); // the logs of its end wall lie at 1.85 to 2.15: one rule for all of them, or they come out striped
     expect(CUT_FILL[1]).toBeLessThanOrEqual(0.05);
   });
 });
