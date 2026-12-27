@@ -735,6 +735,26 @@ def test_the_dusk_line_counts_the_villagers_sent_out_at_night_in_the_dark():
     assert dark and dark[0]["to"] == "h0" and dark[0]["o"] == 1 and dark[0]["side"] == fang.HUMANS
 
 
+def test_the_match_log_tells_day_from_night_after_a_visit_was_logged(monkeypatch):
+    """A clock without a game: a visit of night 1 is logged, then a bot dies in the morning of day 2 and one in night 2."""
+    from arcade.tools import fang_nights as fnt
+
+    def step(g, dt):
+        st = g.static()
+        day, cyc = st["day_s"], st["day_s"] + st["night_s"]
+        g.t += 1.0
+        a, b, c = vampires(g)
+        if g.t > day + 5 and not g.visit_log:
+            g.visit_of(a)
+            g.visit_log.append((1, a.uid, "done", None, None))
+        a.alive, b.alive = g.t < cyc + 0.3 * day, g.t < cyc + day + 5
+    monkeypatch.setattr(fang.Game, "step", step)
+    row = fnt.match((3, "normal", 11))
+    assert [(d["n"], d["when"], d["s"] >= 0) for d in row["dead"]] == [(2, "day", False), (2, "night", True)]
+    assert {k: r["awake"] for k, r in row["nights"].items()} == {1: 3, 2: 2, 3: 1}
+    assert [b["reason"] for b in row["nights"][1]["bots"].values()] == ["", "", ""]
+
+
 def test_the_44_matches_and_their_summary(tmp_path, capsys):
     """arcade.tools.fang_nights: the matches the game-designer judges by, six of the twenty among the 24."""
     from arcade.tools import fang_nights as fnt

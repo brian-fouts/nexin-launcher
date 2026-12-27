@@ -58,10 +58,10 @@ def match(cell):
                                                       ("hold", "follow", "sit") for u in g.units.values())}
             bots[k] = {u.uid: {"dusk": round(u.hp / u.max, 2), "stage": "", "reason": "", "last": None}
                        for u in vs if u.uid in up}
-        for day, uid, stage, reason, _ in g.visit_log[ends:]:
+        for n0, uid, stage, reason, _ in g.visit_log[ends:]:
             u = g.units[uid]
-            if uid in bots.get(day, {}):
-                bots[day][uid].update(stage=stage, reason=reason, last=round(u.hp / u.max, 2), gave=list(g.visit_of(u)["gave"]))
+            if uid in bots.get(n0, {}):
+                bots[n0][uid].update(stage=stage, reason=reason or "", last=round(u.hp / u.max, 2), gave=list(g.visit_of(u)["gave"]))
         ends = len(g.visit_log)
         for u in vs:
             if u.uid in up and not u.alive:
