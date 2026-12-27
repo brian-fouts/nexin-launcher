@@ -7092,6 +7092,7 @@ Against a ring people closed themselves these are only ceilings: it can't get in
     With 3 bows: 74 of 210 with the dark up to 8 m away, 87 beyond. It was 105 (half), for a blow that reckoned with 1 arrow a bow.
     **One blow, not 3 s of claws,** and at the piece where the dark is nearest: 4.6 s of light instead of 6.5, about 40 blood instead of 58. Nobody dies of the claws, they only show that it is there.
     **Once a night:** after that blow, no other step into the light at a closed ring, unless a gap, a broken bar or a person within the sums opens one. Last-resort rules of the wounded ("Numbers (LS)") stay as they are below this line.
+    **Sabotage stays as built** (a gate's bar, a brazier: it always comes after the contact; owner: "claws plus sabotage"). Only feints and the extra lunge that shows itself to the town stop after the blow.
 11. **Eats while it can** (same matches): when the night's work is done it feeds up to **0.8** from any blood below that, no longer only once it fell under 0.6. By day as built.
 
 | The same bot with these rules (3 bows, 3 deer a night) | Blood |
@@ -7102,6 +7103,8 @@ Against a ring people closed themselves these are only ceilings: it can't get in
 
   A failed call costs up to 30 more. *Time on night 2:* deer 12 s, the way to a den at most 30 s, call 3 s, gathering 30 s: at the wall by about second 100. Both in one night: about 100 s of ways and meals, so just inside the 150.
   *Not solved here:* sun and arrows at dawn of day 2 cost 64 to 125 in two of five matches. That is the known follow-up "vampire bots die by day"; the log should say where it stood and what it was doing.
+  *Built (2026-12-27):* `fang_nightgame.py`. Two old faults stood in the way and are put right **in matches with a person only** (follow-ups in the tech doc): on the walk home a bot stood at the map's edge until dawn and then went straight through the village; a roaming animal stood at a rock for a whole match, one boar in a Firelight's light.
+  Left open by the text and settled in the build: no wolf before second 150 while a bear or boar is missing (its blood is the second beast's); contact every night goes before a beast, so with too little night left for the walk home the blow comes earlier; both dens looked at in vain, it no longer waits.
 
 **Estimate, not proof:** a pair there by night 2 on Hard 0.75, by night 3 on Normal 0.85; x gets in 0.9 x somebody within reach 0.8 = **Hard night 2 0.54, Normal night 3 0.6** (0.3 over its two nights, just under its goal). Hard night 3: 0.4 to 0.5.
 **So first a cheap look, before the 60 seeds:** the same six matches. A pair held by second 150 of night 2 in at least 4 of the 5 on Hard, by night 3 on Normal, no night skipped for blood unless it was under the line of point 10 with no deer left, and at most 60 blood lost to arrows on night 1 on average. If not, the blood log comes to the game-designer and the 60 wait.

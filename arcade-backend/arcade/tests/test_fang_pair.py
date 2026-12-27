@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from arcade.games import fang, fang_bots as fb, fang_light, fang_maps, fang_pair as fp, fang_visit as fvi
+from arcade.games import fang, fang_bots as fb, fang_light, fang_maps, fang_nightgame as ng, fang_pair as fp, fang_visit as fvi
 from arcade.games.fang_creatures import SPECIES
 from arcade.tests import test_fang_repair as rp
 from arcade.tests.test_no_takeover import close_line
@@ -165,7 +165,7 @@ def called(g, v, live):
     return got[0] if got else min(live, key=lambda c: math.dist((c.x, c.y), v.dest)).uid
 
 
-def test_with_one_held_the_other_beast_comes_before_a_nearer_wolf_and_neither_after_120_s():
+def test_with_one_held_the_other_beast_comes_before_a_nearer_wolf_and_neither_after_150_s():
     g, v, (boar,) = village(held=("boar",), at=60.0)
     g.night_contacts[(g.day, v.uid)] = 50.0
     v.level = 3
@@ -175,32 +175,22 @@ def test_with_one_held_the_other_beast_comes_before_a_nearer_wolf_and_neither_af
     v.hp = SPECIES["bear"]["cost"] + (fb.FIGHT_BACK_BLOOD - 0.02) * v.max
     assert called(g, v, [bear]) is None  # not the blood for it
     v.hp = v.max
-    rp.clock(g, g.t + 65 * g._f())
-    assert g.night_t() > fb.BEAST_RITUAL_BY_S * g._f() and called(g, v, [bear]) is None
+    rp.clock(g, g.t + 85 * g._f())
+    assert called(g, v, [bear]) == bear.uid
+    rp.clock(g, g.t + 10 * g._f())
+    assert g.night_t() > ng.BEAST_BY_S * g._f() and called(g, v, [bear]) is None
 
 
 @pytest.mark.parametrize("held, cap, room", [((), 2, False), ((), 3, True), (("bear",), 2, False), (("bear",), 3, True),
                                              (("bear", "boar"), 3, True), (("bear", "boar"), 2, False)])
-def test_a_wolf_only_takes_a_slot_that_is_left_over(held, cap, room):
-    g, v, cs = village(held=held, at=60.0)
-    v.level = 3
-    g.creature_cap = lambda u: cap
-    g.visit_of(v)["contact"] = True
-    assert (called(g, v, [wild(g, v, "wolf", 3.0)]) is not None) is room
-
-
-def test_the_hunger_line_and_the_den_walk_hold_for_the_second_as_for_the_first():
-    g, v, (boar,) = village(held=("boar",), at=60.0)
-    assert g.wants_batterer(v) and g.bot_hunger(v) > 0.6
-    g.night_contacts[(g.day, v.uid)] = 50.0
-    g._dark_way = lambda *a: True
-    dens = {(float(d["x"]), float(d["y"])): d["kind"] for d in g.m["dens"]}
-    g.bn(v).update(den=(0.0, 0.0), den_n=0)  # the walk for the first is done
-    if g.bot_den_goal(v) is not None:
-        assert dens[g.bn(v)["den"]] == "bear"
-        assert g.bot_den_goal(v) is None
-    hold(g, v, "bear")
-    assert not g.wants_batterer(v) and g.bot_den_goal(v) is None
+def test_a_wolf_only_takes_a_slot_that_is_left_over_and_never_the_blood_for_the_second_beast(held, cap, room):
+    for at in (60.0, 155.0):  # a bear or boar is called until second 150: before that no wolf while one is missing
+        g, v, cs = village(held=held, at=at)
+        v.level = 3
+        g.creature_cap = lambda u: cap
+        g.visit_of(v)["contact"] = True
+        got = called(g, v, [wild(g, v, "wolf", 3.0)]) is not None
+        assert got is (room and (at > 150 or len(held) == 2))
 
 
 # ------------------------------------------------------------------------------------------- 3. at the wall

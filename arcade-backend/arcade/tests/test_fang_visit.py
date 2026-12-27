@@ -163,6 +163,7 @@ def stage(depth=4.0, skill="normal", coven=1, at=45.0, night=1, people=1, seed=3
     g.begin()
     for u in [u for u in g.units.values() if u.kind not in (fang.VAMPIRE, fang.HERO)]:
         g.units.pop(u.uid)
+    g.wants_batterer = lambda u: False  # beasts come before its blow (VB4): test_fang_nightgame
     x0, y0, x1, y1 = g.play
     hero = g.units[g.by_pid["h0"]]
     hero.x, hero.y = g._walkable(x1 - 3.0, y1 - 3.0)
@@ -406,6 +407,7 @@ def test_the_walk_home_beats_every_stage(stage_):  # Done means 5, VB-R2
     else:
         on_way(g, v, stage_)
     g.home_need_s = lambda u: 1e9
+    g.blow_home_s = lambda u, v, need: need
     assert go(g, 0.5, lambda: g.visit_of(v)["stage"] == "done")
     assert not g.on_visit(v) and v.act is None and v.target is None
     assert g.visit_log and g.visit_log[-1][:3] == (1, v.uid, "done")
@@ -415,6 +417,7 @@ def test_no_entry_starts_with_too_little_night_left():
     g, (v,), (w,) = stage(4.0)
     left = g.home_need_s(v) + fvi.LAST_ENTRY_S - 1.0
     g.home_need_s = lambda u: g.left - fvi.LAST_ENTRY_S + 1.0  # one second short of the last entry
+    g.blow_home_s = lambda u, v, need: need
     assert left > 0
     go(g, 5, lambda: False)
     assert g.visit_of(v)["entries"] == 0 and w.alive and g.visit_of(v)["stage"] == "done"
@@ -506,7 +509,7 @@ def test_nobody_in_reach_and_the_bot_claws_a_wall_or_gate_instead():  # Done mea
     struck = [g.buildings[k].kind for k, h in hp.items() if k in g.buildings and g.buildings[k].hp < h]
     assert struck and set(struck) <= set(fvi.LUNGE_KINDS)
     assert go(g, 5, lambda: g.visit_of(v)["stage"] != "contact")
-    assert sum(h - g.buildings[k].hp for k, h in hp.items() if k in g.buildings) < 60  # <= 3 s of claws
+    assert sum(h - g.buildings[k].hp for k, h in hp.items() if k in g.buildings) < 20  # one blow (VB4 item 10)
     go(g, 60, lambda: False)
     assert w.alive and g.night_kills == {}
 
@@ -539,7 +542,7 @@ def test_low_blood_at_dusk_feeds_on_an_animal_first_and_only_then_visits():  # D
 def test_low_blood_and_no_animal_is_skipped_for_blood_and_nothing_else_is():  # Done means 8
     g, (v,), (w,) = stage(4.0, at=10.0)
     v.hp = 0.3 * v.max  # under what its last blow takes: the last living vampire needs 0.35
-    go(g, 170, lambda: g.visit_of(v)["stage"] in ("done", "skipped"))
+    go(g, 225, lambda: g.visit_of(v)["stage"] in ("done", "skipped"))
     assert (g.visit_of(v)["stage"], g.visit_of(v)["reason"]) == ("skipped", "blood")
     assert g.visit_log == [(1, v.uid, "skipped", "blood", None)] and w.alive
 
@@ -891,9 +894,12 @@ def test_under_60_it_feeds_up_to_80_by_day_and_once_its_visits_are_over(skill):
 
     vis["stage"] = "approach"
     assert at(0.3) == 0.0  # still visiting: `visit_hunger`'s matter
-    for stage_ in ("done", "skipped"):
-        vis["stage"] = stage_
-        assert [at(b) for b in (0.79, 0.61, 0.59, 0.61, 0.79, 0.8, 0.79)] == [0, 0, 0.8, 0.8, 0.8, 0, 0]
+    for person, stage_ in ((False, "done"), (False, "skipped"), (True, "done"), (True, "skipped"), (True, "approach")):
+        g.beside_person = lambda: person
+        vis.update(stage=stage_, contact=stage_ == "approach")
+        assert [at(b) for b in (0.79, 0.61, 0.59, 0.61, 0.79, 0.8, 0.79)] == (
+            [0.8, 0.8, 0.8, 0.8, 0.8, 0, 0.8] if person else [0, 0, 0.8, 0.8, 0.8, 0, 0])  # VB4 item 11: from any blood below
+        v.recovers = False
     g.night = lambda: False
     assert [at(b) for b in (0.79, 0.59, 0.79, 0.8, 0.79)] == [0, 0.8, 0.8, 0, 0]
     herd = [g.spawn(fang.HIND, fang.WILD, *g._walkable(v.x + 3 + i, v.y)) for i in range(2)]
@@ -1351,6 +1357,7 @@ def coven(blood=(0.45, 0.40, 0.30), bows=2, skill="normal", depth=3.0):
     g.t += g.left - need - fvi.SENT_LEFT_S + 1.0  # the clock stands a second past the moment one is sent
     g.phase, g.left, g.day = fang.clock_at(g.t, g.speed)
     g.recover_hunger = g.visit_hunger = lambda u: 0.0  # no animals here
+    g.beside_person = g.pairs = lambda: False  # (beside a person a lunge takes less blood, VB4 item 10: test_fang_nightgame)
     return g, vs, wall
 
 

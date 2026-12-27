@@ -201,7 +201,8 @@ class BotVisit:
                 "deep": False, "open": False, "low": False, "gave": [], "hungry": False, "dropped": set(),
                 "lurks": 0, "lurk_off": False, "run": 0.0, "log": None,  # lurks so far; the last pick for one came to nothing; its way in, m
                 "slow": False,  # called off once for time: the shortest walk next
-                "sent": False, "blow_next": -math.inf, "spots": None, "nowhere": False}  # its last blow, the search for it so far, a search in vain
+                "sent": False, "blow_next": -math.inf, "spots": None, "nowhere": False,
+                "edge": None, "home": 0.0, "home_t": -math.inf}  # its last blow, the search for it so far, a search in vain
         return v
 
     def _visit_now(self, u):
@@ -695,7 +696,7 @@ class BotVisit:
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
 
         def weak(o):
-            return o.hp < lunge_blood(self.bows_near(o, vx, vy), o.max) * o.max
+            return o.hp < self.blow_need(o, self.bows_near(o, vx, vy)) * o.max
         if left > SENT_LEFT_S * f or u.uid in out or self.t < self.visit_of(u)["blow_next"] or not weak(u):
             return False
         late = left <= SENT_WAIT_S * f
@@ -807,9 +808,12 @@ class BotVisit:
         the built 60% goes on feeding on animals until 80%. The blood share it feeds below, or 0."""
         from .fang_vampire import ANIMAL_BLOOD
         v = self._visit_now(u)
-        if u.pid not in self.bots or not u.max or self.night() and (v is None or v["stage"] not in ("done", "skipped")):
+        if u.pid not in self.bots or not u.max or self.night() and (
+                v is None or v["stage"] not in ("done", "skipped") and not (v["contact"] and self.beside_person())):
             return 0.0
         blood = u.hp / u.max
+        if self.beside_person() and self.night():
+            return RECOVER_BLOOD if blood < RECOVER_BLOOD else 0.0  # VB4 item 11: from any blood below that
         u.recovers = blood < ANIMAL_BLOOD or blood < RECOVER_BLOOD and getattr(u, "recovers", False)
         return RECOVER_BLOOD if u.recovers else 0.0
 
@@ -932,7 +936,7 @@ class BotVisit:
     def _contact_building(self, u, v, f):
         b = self.buildings.get(v["bid"])
         if v["engaged"] is not None:
-            claw = b is not None and b.kind in ("wall", "gate")
+            claw = b is not None and b.kind in ("wall", "gate") and not self.beside_person()  # VB4 item 10: one blow
             if u.target is None or v["blows"] and (not claw or self.t - v["engaged"] >= LUNGE_CLAW_S * f):
                 self._visit_out(u, v, "lunge", clean=v["blows"] > 0)
             return
@@ -1019,7 +1023,7 @@ class BotVisit:
             return False
         self.lurk_passers(u)
         f = self._f()
-        need = self.home_need_s(u)
+        need = self.blow_home_s(u, v, self.home_need_s(u))
         if self.left <= need:  # the walk home beats every stage
             self._visit_end(u, v, blood)
             return False
@@ -1056,6 +1060,9 @@ class BotVisit:
             bows = self.bows_near(u, *v["at"])
             if not v["blows"] and blood < sent_blood(bows, u.max, v["depth"]) - (ARROW_COST * bows + BLOW_COST) / u.max:
                 why = "blood"
+        elif v["bid"] is not None and v["kind"] == "lunge" and self.beside_person():
+            if blood < self.blow_line(u, v):
+                why = "blood"
         elif blood < (LINE_MIN if v["kind"] == "deep" else (lunge_line if v["kind"] == "lunge" else visit_line)(
                 self.bows_near(u, u.x, u.y), v["depth"] if v["kind"] == "lunge" else v["sum"], u.max)):
             why = "blood"
@@ -1081,9 +1088,12 @@ class BotVisit:
         v["look"] = self.t + LOOK_S
         if v["since"] is None:
             v["since"] = self.t
+        if self.pair_holds(u):
+            return False  # VB4 item 8: its beasts are at the wall, it waits in the dark
         room = self.aim_room(u)
         first = not v["contact"]
-        v["last"] = v["last"] and first
+        wait = first and self.lunge_waits(u)  # VB4 item 8: beasts before the blow
+        v["last"] = v["last"] and first and not wait
         full = self.night_kills.get(self.day, 0) >= self.aim_tonight()
         show = not first and not v["shown"] and (full or left <= SHOW_LEFT_S * f)
         if not room and not first and not show:
@@ -1093,7 +1103,7 @@ class BotVisit:
         v["open"] = opens = self._opens(u)
         if opens and first:
             v["last"] = False  # item 1c: no lunge before second 92 (from then on one without its contact never opens)
-        lunge = show or first and not opens and (not room or v["tries"] >= 2 or self.night_t() >=
+        lunge = show or first and not opens and not wait and (not room or v["tries"] >= 2 or self.night_t() >=
                                                  (LUNGE_AGAIN_S if v["tries"] else LUNGE_BY_S) * f)
         pick, kind, wound = None, "take", False
         v["sent"] = False
@@ -1128,10 +1138,22 @@ class BotVisit:
             # contact every night is the owner's rule, so the last resort: the night's whole light for one blow and
             # out again, that only wounds or has room in the aim
             kind, v["last"] = "lunge", False
-            pick = self._visit_prey(u, humans, lunge=True, wound=True) or \
-                self._visit_building(u, humans, v, False, self.deep_reach())
+            pick = self._visit_prey(u, humans, lunge=True, wound=True)
+            if pick is None and not self.beside_person():  # (VB4 item 10: `edge_blow` looked that deep already)
+                pick = self._visit_building(u, humans, v, False, self.deep_reach())
             wound = pick is not None
-        elif pick is None and (lunge or first and not opens and self.t - v["since"] >= NO_PREY_S * f):
+        elif pick is None and (lunge or first and not opens and not wait and self.t - v["since"] >= NO_PREY_S * f) and self.beside_person():
+            kind = "lunge"  # VB4 item 10: somebody at the edge, else one blow where the dark is nearest
+            if v["edge"] is None and room and not show:
+                pick = self._visit_prey(u, humans, lunge=True)
+            if pick is None:
+                over, pick = self.edge_blow(u, humans, v, show)
+                if not over:
+                    v["look"] = self.t  # one side of a building a think
+                    return False
+                wound = pick is not None and pick["depth"] > LUNGE_MAX_M
+            v["last"] = pick is None and first
+        elif pick is None and not self.beside_person() and (lunge or first and not opens and self.t - v["since"] >= NO_PREY_S * f):
             kind = "lunge"
             failed = first and v["tries"] >= 1  # people it couldn't get at once already: now what doesn't walk away
             if failed:
@@ -1170,7 +1192,7 @@ class BotVisit:
 
     def _visit_approach(self, u, v, humans, blood):
         f = self._f()
-        late = not v["contact"] and v["kind"] == "take" and self.night_t() > (LUNGE_BY_S + 20.0) * f
+        late = not v["contact"] and v["kind"] == "take" and self.night_t() > (LUNGE_BY_S + 20.0) * f and not self.lunge_waits(u)
         limit = max(APPROACH_S, min(APPROACH_MAX_S, v["walk"] * 1.3 + 6.0))
         if self.t - v["t"] > limit * f or late:
             self._visit_give_up(u, v, "late" if late else "walk")
@@ -1208,7 +1230,7 @@ class BotVisit:
                     self._visit_give_up(u, v, "threat or blood")
                     return False
             elif v["bid"] is not None and v["kind"] == "lunge" and (
-                    blood < lunge_blood(self.bows_near(u, *v["at"]), u.max, v["depth"]) or
+                    blood < self.blow_need(u, self.bows_near(u, *v["at"]), v["depth"]) or
                     v["wound"] and not self.wound_affords(u, None, *v["at"], humans, v["depth"])):
                 self._visit_give_up(u, v, "threat or blood")
                 return False
@@ -1240,15 +1262,23 @@ class BotVisit:
     def _dark_route(self, u, x, y):
         """The way to its entry at x, y in the dark it knows: straight, else out to the ring round the lit village and
         round it (as the walk home), a list of points kept for the whole walk. No dark way round: the shorter one."""
-        from .fang_vampire import HOME_OUT_M, HOME_STEP
         if self._dark_way(u.x, u.y, x, y):
             return [(x, y)]
+        ways = []
+        for pts in self._ways_round(u, x, y):
+            if all(self._dark_way(*a, *b) for a, b in zip(pts, pts[1:])):
+                return pts
+            ways.append(pts)
+        return ways[0]
+
+    def _ways_round(self, u, x, y):
+        """The two ways round the lit village to x, y, the shorter one first."""
+        from .fang_vampire import HOME_OUT_M, HOME_STEP
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         r = self.known_lit_r() + HOME_OUT_M
         x0, y0, x1, y1 = self.m["play"]
         a0 = math.atan2(u.y - vy, u.x - vx)
         turn = math.remainder(math.atan2(y - vy, x - vx) - a0, 2 * math.pi)
-        ways = []
         for way in sorted((turn, turn - math.copysign(2 * math.pi, turn)), key=abs):
             n = max(1, math.ceil(abs(way) / HOME_STEP))
             pts = []
@@ -1257,10 +1287,7 @@ class BotVisit:
                 pts.append(self._walkable(min(max(vx + r * math.cos(a), x0 + 2), x1 - 2),
                                           min(max(vy + r * math.sin(a), y0 + 2), y1 - 2)))
             pts.append((x, y))
-            if all(self._dark_way(*a, *b) for a, b in zip(pts, pts[1:])):
-                return pts
-            ways.append(pts)
-        return ways[0]
+            yield pts
 
     def _visit_follow(self, u, v):
         """The prey moved: its entry moves with it. False when it lost it, or no entry is left."""
@@ -1292,7 +1319,7 @@ class BotVisit:
             ok = v["wound"] or self.visit_affords(u, threat)
         if not v["wound"] and not (ok and self.aim_room(u)):
             # more of them round it than it saw from afar: before tonight's first contact it still strikes once
-            if v["contact"] or v["open"] and self.night_t() < OPEN_LUNGE_S * self._f() or not self._may_strike(u, x):
+            if v["contact"] or v["open"] and self.night_t() < OPEN_LUNGE_S * self._f() or not self._may_strike(u, x) or self.lunge_waits(u):
                 return False
             v.update(kind="lunge", wound=True, claim=not self._only_wounds(u, x))
         if v["wound"] and not self.wound_affords(u, x, x.x, x.y, humans, v["depth"]):

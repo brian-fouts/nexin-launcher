@@ -52,6 +52,7 @@ SIEGE_ARCHER_R = 30.0
 SIEGE_ARCHER_S = 60.0  # x f: archers it saw this recently count
 SIEGE_WAIT_R = 15.0
 SIEGE_RINGS = (6.0, 9.0, 12.0, SIEGE_WAIT_R - 1.0)
+SHOT_M = 8.0  # shot at where it waits: the next spot is this far from there
 SIEGE_RETRY_S = FEINT_GAP_S / 4  # x f: no dark wait spot now: look again this much later (cto, as the feint's next)
 SIEGE_SPECIES = ("bear", "boar")
 FOLLOW_STEP_M = 1.5  # a bot's creature following at night looks this far ahead for the light it knows
@@ -84,7 +85,8 @@ class BotNight:
         if st is None or st["day"] != self.day:
             st = u.bnight = {"day": self.day, "last": None, "feints": [], "next": -math.inf, "feint": None,
                              "pts": [], "rims": set(), "siege": None, "wait": None, "lights": set(), "walls": set(),
-                             "archers": set(), "wait_next": -math.inf, "den": None, "den_n": 0, "call": None, "ring": 0}
+                             "archers": set(), "wait_next": -math.inf, "den": None, "call": None, "ring": 0,
+                             "seek": None, "seeks": [], "seek_t": -math.inf, "dens": set(), "shot": []}
         return st
 
     # ------------------------------------------------------------------------------------------- contact
@@ -152,7 +154,7 @@ class BotNight:
         elif prowled and first is not None and self.day >= first and self.bot_siege(u, st, lights):
             return True
         quiet = self.t - st["last"] if st["last"] is not None else nt
-        if quiet >= FEINT_AFTER_S * f and not self.dim(u) and not self.visit_entered(u) and \
+        if quiet >= FEINT_AFTER_S * f and self.may_feint(u) and not self.dim(u) and not self.visit_entered(u) and \
                 len(st["feints"]) < FEINT_MAX and self.t >= st["next"] and \
                 self.left > self.home_need_s(u) + FEINT_HOME_S * f:  # fix round 1: none it can't walk home from
             return self._feint_start(u, st, lights, humans)
@@ -243,13 +245,15 @@ class BotNight:
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         bx, by = self._known_segment(bid)
         out = math.atan2(by - vy, bx - vx)
-        best = None
+        best, shot = None, self.bn(u)["shot"] if u.kind == self.VAMPIRE else ()
         for r in rings:
             for i in range(-4, 5):
                 a = out + i * math.pi / 12
                 x, y = self._walkable(bx + r * math.cos(a), by + r * math.sin(a))
                 if math.hypot(x - bx, y - by) > SIEGE_WAIT_R or math.hypot(x - vx, y - vy) <= math.hypot(bx - vx, by - vy):
                     continue
+                if any(math.hypot(px - x, py - y) < SHOT_M for px, py in shot):
+                    continue  # VB4: an arrow found it there tonight
                 if self.light_known().pool(x, y) >= self.T_DETECT:
                     continue  # the lights it knows (K1), never the real ones
                 if way and not self._dark_way(u.x, u.y, x, y):
@@ -296,13 +300,13 @@ class BotNight:
     def bot_hunger(self, u):
         """Fix 2 (feed first, then try): the blood share below which a bot feeds on animals (and walks to a herd). As
         built ANIMAL_BLOOD (60%); a bot that wants a batterer raises it to the ritual gate (FIGHT_BACK_BLOOD after the
-        cheapest batterer it may try: 93 of 105 at L3) for the first BEAST_RITUAL_BY_S x f of a night, the ritual's
+        cheapest batterer it may try: 93 of 105 at L3) for the first `beast_by_s` x f of a night, the ritual's
         own cutoff. A gate over 100% (no level has one) is never raised to."""
-        from .fang_bots import BEAST_RITUAL_BY_S, FIGHT_BACK_BLOOD
+        from .fang_bots import FIGHT_BACK_BLOOD
         from .fang_creatures import SPECIES
         from .fang_vampire import ANIMAL_BLOOD
         nt = self.night_t()
-        if nt is None or nt > BEAST_RITUAL_BY_S * self._f() or not u.max or not self.wants_batterer(u):
+        if nt is None or nt > self.beast_by_s() * self._f() or not u.max or not self.wants_batterer(u):
             return ANIMAL_BLOOD
         costs = [SPECIES[s]["cost"] for s in SIEGE_SPECIES if SPECIES[s]["tier"] <= u.level]
         if not costs:
@@ -316,15 +320,14 @@ class BotNight:
         dark way there, as its next prowl goal. The den is where to look, not a sighting: `bot_enchant` still tries
         only a creature its side sees. None when it doesn't apply (the visit is spent only when one is taken)."""
         st = self.bn(u)
-        held = {c.sub for c in self.batterers(u.pid)}
-        if st["den"] is not None and len(held) <= st["den_n"] or (self.day, u.uid) not in self.night_contacts or not self.wants_batterer(u):
+        if st["den"] is not None or (self.day, u.uid) not in self.night_contacts or not self.wants_batterer(u):
             return None
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         from .fang_vampire import PROWL_OUT_M
         ring = self.known_lit_r() + PROWL_OUT_M
         best = None
         for d in self.m.get("dens", ()):
-            if d["kind"] not in SIEGE_SPECIES or d["kind"] in held or math.hypot(d["x"] - vx, d["y"] - vy) - ring > DEN_RING_M:
+            if d["kind"] not in SIEGE_SPECIES or math.hypot(d["x"] - vx, d["y"] - vy) - ring > DEN_RING_M:
                 continue
             x, y = self._walkable(float(d["x"]), float(d["y"]))
             dist = math.hypot(x - u.x, y - u.y)
@@ -332,7 +335,7 @@ class BotNight:
                 best = (dist, (x, y), (float(d["x"]), float(d["y"])))
         if best is None:
             return None
-        st["den"], st["den_n"] = best[2], len(held)  # the map den it went to (the leak test); VB4: one more walk for the other
+        st["den"] = best[2]  # the map den it went to (the leak test)
         return best[1]
 
     def rest_lone_batterer(self, c, owner):

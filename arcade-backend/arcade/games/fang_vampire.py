@@ -1509,6 +1509,7 @@ class VampireCore:
             u.flee = self._walkable(min(max(vx + d * math.cos(a), x0 + 3), x1 - 3),
                                     min(max(vy + d * math.sin(a), y0 + 3), y1 - 3))
             u.hits_taken, u.goal = 0, None
+            self.shot_waiting(u)
         if u.act is not None and u.act[0] in ("drag", "cover"):
             self.bot_drag(u, humans)
             return
@@ -1590,11 +1591,17 @@ class VampireCore:
                     self.engage(u, x.uid)
                 self._halt(u)
             else:
-                self.bot_walk(u, e["x"], e["y"])
+                if e.get("way"):
+                    self.round_go(u, e["way"])  # VB4 item 7: a deer behind the light
+                else:
+                    self.bot_walk(u, e["x"], e["y"])
             return
         u.prey = None
         if self.bot_night_plan(u, humans, blood):
             return  # step 11 (fang_botnight): siege with its bears / boars, or a feint at the rim
+        seeks = self.beside_person() and not dim
+        if seeks and self.bot_seek(u, blood, hunger):
+            return  # VB4 items 7 to 9 (fang_nightgame): to a herd or a den, round the light
         # nothing to hunt: prowl the dark ring round the lit village (step 4b; step 5 review, game-designer: from the
         # lit radius out to lit radius + 16 m, all the way round, so it reaches the humans left out in the dark, not
         # only the side toward its nest); each goal walks on round the ring (one way per bot), never into a lit pool
@@ -1623,7 +1630,7 @@ class VampireCore:
                 g = self._walkable(min(max(vx + d * math.cos(a0), x0 + 3), x1 - 3),
                                    min(max(vy + d * math.sin(a0), y0 + 3), y1 - 3))
             herd = None
-            if blood < hunger:  # step 5: hungry, it walks to a herd's grazing ground (the map's, public) it
+            if blood < hunger and not seeks:  # step 5: hungry, it walks to a herd's grazing ground (the map's, public) it
                 # hasn't looked over for a while, the nearest with a dark way there, instead of the next ring point
                 been = getattr(u, "herds_seen", None)
                 if been is None:
@@ -1636,7 +1643,7 @@ class VampireCore:
                         been[i] = self.t
                         break
             if herd is None:  # siege pacing fix 3: fed, after first contact: a bear / boar den, once a night
-                g = not dim and self.bot_den_goal(u) or g
+                g = not dim and not seeks and self.bot_den_goal(u) or g
             u.goal = u.prowl_goal = g
         if math.hypot(u.goal[0] - u.x, u.goal[1] - u.y) < 1.5:
             u.goal = None
@@ -1676,6 +1683,8 @@ class VampireCore:
                                  min(max(vy + r * math.sin(a0), y0 + 2), y1 - 2))
             if self._dark_way(out[0], out[1], nx, ny):
                 return out[0], out[1], math.hypot(out[0] - u.x, out[1] - u.y) + math.hypot(nx - out[0], ny - out[1])
+            if math.hypot(out[0] - u.x, out[1] - u.y) <= 2.0 and self.beside_person():
+                out = None  # there, on the play's edge: on round (VB4; it stood there till dawn. All-bot matches stay equal)
         for way in sorted((turn, turn - math.copysign(2 * math.pi, turn)), key=abs):
             n = max(1, math.ceil(abs(way) / HOME_STEP))
             px, py, total, first, ok = u.x, u.y, 0.0, None, True
@@ -1793,6 +1802,7 @@ class VampireCore:
         live = self.bot_live(u)  # step 9 (K1)
         best = None
         people = self.pick_ok(u)  # VB1 item 1b
+        rounds, behind = self.beside_person(), None  # VB4 item 7: the nearest animal behind the light
         dim = self.dim(u)
         for key, e in mem.fresh(self.t):
             x = self.units.get(key)
@@ -1807,9 +1817,14 @@ class VampireCore:
                 continue
             if not self.bot_affords(u, self.bot_threat(x, px, py, humans, bot=u)):
                 continue
-            if self._claimed(u, x.uid, px, py) or not dim and not self._dark_way(u.x, u.y, px, py):
+            if self._claimed(u, x.uid, px, py):
                 continue
             human = x.side == self.HUMANS_SIDE
+            if not dim and not self._dark_way(u.x, u.y, px, py):
+                d = math.hypot(px - u.x, py - u.y)
+                if rounds and not human and (behind is None or d < behind[0]) and self._bot_may_take_animal(x, blood, live, hunger):
+                    behind = (d, x, px, py)
+                continue
             if not human and not self._bot_may_take_animal(x, blood, live, hunger):
                 continue
             crowded = any(math.hypot(h.x - px, h.y - py) <= CROWD_R for h in others)
@@ -1817,6 +1832,11 @@ class VampireCore:
             if (best is None or score < best[0]) and (not dim or (self.dim_way(u, px, py) is not None if human else
                                                                   self.dim_food(u, px, py))):
                 best = (score, x, {"x": px, "y": py})
+        if best is None and behind is not None:
+            d, x, px, py = behind
+            way = self.deer_way(u, x.uid, px, py)
+            if way:
+                return (0, 0, d), x, {"x": px, "y": py, "way": way}
         return best
 
     def hero_bot(self, u, dt):

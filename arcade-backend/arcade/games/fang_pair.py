@@ -31,7 +31,7 @@ PAIR_AGAIN_S = 30.0  # x f: ... and tried again no sooner
 WALL_BY_S = 20.0  # x f out of the dark: not at the piece by then, it gives up
 LOOK_IN_S = 2.0  # x f: this long without seeing anybody inside: back
 CLOSE_M = 3.0  # it closes in for the blow from here; until then it walks a path round the houses
-PICK_BIDS = 16  # of the buildings its side remembers, a think
+PICK_BIDS = 8  # of the buildings its side remembers, a think
 STAND_M = 1.0  # in front of the piece, and this far apart
 
 
@@ -327,6 +327,9 @@ class BotPair:
         """Beast c struck a wall or gate."""
         if self.pair_of(c) is not None:
             self.pair["blow"] = self.pair["blow"] or self.t
+            v = self._visit_now(self.creature_owner(c))
+            if v is not None:
+                v["shown"] = True  # item 8: that was tonight's contact, no lunge after it
             saw = self.pair["saw"]
             saw[c.uid] = saw.get(c.uid, False) or c.uid in self.seen.get(self.HUMANS_SIDE, ())
 

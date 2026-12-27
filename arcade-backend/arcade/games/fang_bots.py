@@ -89,14 +89,14 @@ class BotBrains:
             return False
         from .fang_creatures import RITUAL_R, SPECIES
         nt = self.night_t()
-        late = nt is not None and nt > BEAST_RITUAL_BY_S * fang_maps.time_factor(self.speed)
+        late = nt is not None and nt > self.beast_by_s() * fang_maps.time_factor(self.speed)
         # R2b batterer first (Normal / Hard): with no bear / boar of its own, one it sees (and may try) beats any wolf;
         # a wolf only once it holds a batterer or sees none it may try. Fair: only what its side sees (`live`)
         # (VB4: where the pair's rules hold, until it holds two)
         first = self.bot_skill in ("normal", "hard") and self.missing_batterers(u) > 0
         # siege pacing S1 (game-designer review): while a batterer is still possible tonight (before the cutoff, none
         # held, a free slot) a wolf takes only the second slot; after the cutoff or with a batterer, any slot
-        wolf_wait = not self.wolf_room(u) if self.pairs() else first and not late and not self.my_creatures(u.pid)
+        wolf_wait = (first and not late or not self.wolf_room(u)) if self.pairs() else first and not late and not self.my_creatures(u.pid)
         best = None
         for uid in live:
             c = self.units.get(uid)
@@ -109,8 +109,8 @@ class BotBrains:
                 continue
             if c.sub in FIGHTS_BACK and (u.hp - sp["cost"] < FIGHT_BACK_BLOOD * u.max or late):
                 continue  # step 5: a failed bear / boar ritual is a fight it can't strike back in: only with blood to spare
-            if self.visit_first(u, u.hp - sp["cost"]):
-                continue  # VB1 item 9: the visit comes first, the ritual's blood would keep it out tonight
+            if not (first and c.sub in FIGHTS_BACK and self.pairs()) and self.visit_first(u, u.hp - sp["cost"]):
+                continue  # VB1 item 9: the visit comes first, the ritual's blood would keep it out tonight (VB4 item 8: not before a bear or boar)
             d = math.hypot(c.x - u.x, c.y - u.y)
             rank = (not (first and c.sub in FIGHTS_BACK), d)
             if d <= ENCHANT_LOOK and (best is None or rank < best[0]) and self._dark_way(u.x, u.y, c.x, c.y):

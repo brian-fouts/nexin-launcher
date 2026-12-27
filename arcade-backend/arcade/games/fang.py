@@ -23,6 +23,7 @@ from .fang_build import PlanBuild
 from .fang_creatures import CreatureRules
 from .fang_forge import Forge
 from .fang_pair import BotPair
+from .fang_nightgame import NightGame
 from .fang_night import LIT_SPOT, SPOT_SLACK_M, DuskReturn
 from .fang_repair import Repairs
 from .fang_sabotage import Sabotage
@@ -256,7 +257,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit, BotPair, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
+class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit, BotPair, NightGame, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
@@ -735,6 +736,8 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
             self.town_dawn()
             self.creatures_dawn()  # step 8 review: after the herds' regrowth (fang_village._dawn), dens refill
         self.village_night(now)
+        if now == "night":
+            self.night_game()  # VB4 item 6 (fang_nightgame)
         self.night_summary_phase(was, now)  # step 11: the night's lines at dawn (own side only)
 
     def _round_posts(self, x, y, nx, ny):
@@ -829,6 +832,10 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
         if d < 0.6:
             u.goal = None
             u.wait = self.rng.uniform(3, 9) * fang_maps.time_factor(self.speed)
+            u.mx = u.my = 0.0
+            return
+        if self.wander_stuck(u, d):
+            u.goal = None  # a rock in its way: another spot (fang_nightgame)
             u.mx = u.my = 0.0
             return
         u.state = 1
