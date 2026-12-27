@@ -438,7 +438,9 @@ class BotBrains:
             return
         u.act = None
         until = self.t + max(0.0, self.left) if self.phase == "day" else self.t
-        self.burnt[spot], self.fire_no[spot] = until, end
+        if self.burnt.get(spot, -1) <= self.t:  # (a second hero's fire at a nest already burnt is the same fire)
+            self.fire_no[spot] = end
+        self.burnt[spot] = until
         self.emit("nestburn", side=self.HUMANS_SIDE)  # the humans' own news (K2: no place in it)
         who = self.names.get(u.pid, "A hero")
         for v in self.units.values():

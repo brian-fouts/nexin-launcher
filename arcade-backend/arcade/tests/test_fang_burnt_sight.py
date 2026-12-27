@@ -340,6 +340,24 @@ def test_it_learns_of_a_fire_it_saw_burn_but_not_of_another_there_later():
     assert (x, y) in g.known_fires(v)
 
 
+def test_a_second_heros_fire_at_the_same_nest_is_the_same_fire():
+    g, h, v, (x, y) = bot_day(burnt=False)
+    h2 = type(h)(h.uid + 900, h.kind, h.side, 0, 0, h.hp, h.base)
+    g.units[h2.uid] = h2
+    g.res["wood"] = 100
+    for i, u in enumerate((h, h2)):
+        at(g, u, *g._walkable(x, y - 6.4))
+        g.t += 5.0 * i
+        assert g.start_burn(u)
+    g.t = h.act[2]
+    g.burn_tick(h)
+    knows(g, v)  # it saw this one; from here on nothing more
+    assert h2.act is not None and g.nest_burnt(v, known=True)
+    g.t = h2.act[2]
+    g.burn_tick(h2)
+    assert h2.act is None and g.nest_burnt(v) and g.nest_burnt(v, known=True)
+
+
 @pytest.mark.parametrize("way", ["stands in it", "sleep broken", "refused", "kept out"])
 def test_it_learns_without_a_look(way):
     g, h, v, (x, y) = bot_day(burnt=way != "sleep broken")

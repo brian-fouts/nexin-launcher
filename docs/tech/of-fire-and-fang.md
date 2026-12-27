@@ -1985,6 +1985,7 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 
 ## Follow-ups for another session
 - **Bots by day and at dawn** (cto's review of step 38): at dawn `_home_way` picks another way at each think; by day `bot_day_feed` and the walk to the nest take turns. Both make a bot turn to and fro: keep a choice until it fails.
+- **Path layers of the young vampires** (cto, 2026-12-27): six of them with six different sets of known nest fires, all asking in the tick the shade moves on, cost 7.2 ms on the Mac. If it ever shows in the tick times: allow one new layer a tick (`young_layer`).
 
 **Leaves beside a torch burn out to white in the vampire's view** (found 2026-12-27, step 39): the crown of a tree a few metres from a post, under its 4 point lights. The same with torch shadows on and off, so it is older than step 39.
 
