@@ -69,6 +69,8 @@ class BotPlans:
         self.plan_wait: dict = {}  # item key -> not before
         self._walls_init()  # item 12 (fang_walls)
         fang_search.ways(self.m)  # read here, never in a play tick
+        self._nest_spots = [(i, (float(s["x"]), float(s["y"]))) for i, a in enumerate(self.m["nest_areas"]) for s in a["spots"]]
+        self._cones: dict = {}  # (a trace's place, direction) -> `_trace_cone`
         self.bot_raids: dict = {}  # hero bot pid -> raid state
         self.bot_raided: set = set()  # (spot, day) raided or given up
         self.raids_out = (0, 0)  # beside people (item 10g): (day, how many set out)
@@ -296,8 +298,7 @@ class BotPlans:
         Beside people a trace also wears out (`_trace_spots`)."""
         from .fang_creatures import NEST_HOLD_R
         k = self.knowledge(u.pid)
-        spots = [(a_i, (float(s["x"]), float(s["y"]))) for a_i, a in enumerate(self.m["nest_areas"]) for s in a["spots"]]
-        spots = [(a, s) for a, s in spots if self.burnt.get(s, -1) <= self.t and (s, self.day) not in self.bot_raided]
+        spots = [(a, s) for a, s in self._nest_spots if self.burnt.get(s, -1) <= self.t and (s, self.day) not in self.bot_raided]
         if not spots:
             return None
         worn = not self.bot_village()
@@ -306,21 +307,16 @@ class BotPlans:
             if e.get("kind") != self.VAMPIRE:
                 continue
             for _, s in spots:
-                if worn and self._worn((e["t"], clock_day(e["t"], self.speed)), s):
-                    continue
                 d = math.hypot(e["x"] - s[0], e["y"] - s[1])
-                if d <= NEST_HOLD_R and (best is None or d < best[0]):
+                if d <= NEST_HOLD_R and (best is None or d < best[0]) and not (
+                        worn and self._worn((e["t"], clock_day(e["t"], self.speed)), s)):
                     best = (d, s)
         if best is not None:
             return best[1], 2
         count, miss = {}, {}
+        open_ = {s for _, s in spots}
         for r in k.ev.values():
-            ex, ey, deg = r[1] / 10, r[2] / 10, r[4]
-            fit = []
-            for a, s in self._trace_spots(r, spots) if worn else spots:
-                diff = _ang(math.degrees(math.atan2(s[1] - ey, s[0] - ex)), deg)
-                if diff <= EV_CONE:
-                    fit.append((diff, a, s))
+            fit = [(diff, a, s) for diff, s, a in (self._trace_spots(r) if worn else self._trace_cone(r)) if s in open_]
             if not fit:
                 continue
             _, area, _ = min(fit)
@@ -344,14 +340,21 @@ class BotPlans:
         the day before), or the bots saw since that nobody is there?"""
         return self.day > found[1] + 1 or self.day == found[1] + 1 and self.night() or self.nest_empty.get(s, -1.0) >= found[0]
 
-    def _trace_spots(self, r, spots):
-        """Of `spots` those trace r (a row of `Knowledge.ev`) still pays for: of the TRACE_SPOTS it points at best."""
+    def _trace_cone(self, r):
+        """The nest spots trace r (a row of `Knowledge.ev`) points at, best first: [(degrees off, spot, area)]. Only its
+        place and direction and the map decide that, so it is worked out once (every bot asks at every think)."""
+        key = (r[1], r[2], r[4])
+        hit = self._cones.get(key)
+        if hit is None:
+            ex, ey = r[1] / 10, r[2] / 10
+            hit = self._cones[key] = sorted((d, s, a) for a, s in self._nest_spots if (
+                d := _ang(math.degrees(math.atan2(s[1] - ey, s[0] - ex)), r[4])) <= EV_CONE)
+        return hit
+
+    def _trace_spots(self, r):
+        """Of those the ones it still pays for: of the TRACE_SPOTS it points at best."""
         found = self.trace_found.setdefault(r[0], (self.t, self.day))
-        ex, ey = r[1] / 10, r[2] / 10
-        fit = sorted((d, s) for a in self.m["nest_areas"] for p in a["spots"]
-                     if (d := _ang(math.degrees(math.atan2((s := (float(p["x"]), float(p["y"])))[1] - ey, s[0] - ex)), r[4])) <= EV_CONE)
-        mine = {s for _, s in fit[:TRACE_SPOTS] if not self._worn(found, s)}
-        return [(a, s) for a, s in spots if s in mine]
+        return [c for c in self._trace_cone(r)[:TRACE_SPOTS] if not self._worn(found, c[1])]
 
     def known_vampire_blood(self, u):
         """The max blood of the vampire as this hero can know it: level from the feeds it knows of (bodies it found,

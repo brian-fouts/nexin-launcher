@@ -1231,6 +1231,85 @@ def test_the_party_only_knows_who_it_sees_at_the_spot():
     assert r["met"]
 
 
+def plain_nest_known(g, u):
+    """What `nest_known` answers, worked out from scratch each time (as first built); touches nothing."""
+    from arcade.games.fang_botplan import EV_CONE, _ang, clock_day
+    k = g.knowledge(u.pid)
+    everywhere = [(i, (float(s["x"]), float(s["y"]))) for i, a in enumerate(g.m["nest_areas"]) for s in a["spots"]]
+    spots = [(a, s) for a, s in everywhere if g.burnt.get(s, -1) <= g.t and (s, g.day) not in g.bot_raided]
+    beside = not g.bot_village()
+    seen = [(math.hypot(e["x"] - s[0], e["y"] - s[1]), s) for e in k.seen.values() if e.get("kind") == fang.VAMPIRE for _, s in spots
+            if not (beside and g._worn((e["t"], clock_day(e["t"], g.speed)), s))]
+    seen = [x for x in seen if x[0] <= 8.0]
+    if seen:
+        return min(seen, key=lambda x: x[0])[1], 2
+    count, miss = {}, {}
+    for r in k.ev.values():
+        def off(s):
+            return _ang(math.degrees(math.atan2(s[1] - r[2] / 10, s[0] - r[1] / 10)), r[4])
+        mine = {s for _, s in everywhere}
+        if beside:
+            found = g.trace_found.get(r[0], (g.t, g.day))
+            mine = {s for _, s in sorted((off(s), s) for _, s in everywhere if off(s) <= EV_CONE)[:2] if not g._worn(found, s)}
+        fit = [(off(s), a, s) for a, s in spots if s in mine and off(s) <= EV_CONE]
+        if fit:
+            area = min(fit)[1]
+            count[area] = count.get(area, 0) + 1
+            for d, a, s in fit:
+                if a == area:
+                    miss[s] = miss.get(s, 0.0) + d
+    if not count:
+        return None
+    area = max(count, key=lambda a: (count[a], -a))
+    return min((s for a, s in spots if a == area and s in miss), key=lambda s: miss[s]), count[area]
+
+
+@pytest.mark.parametrize("beside", [True, False])
+def test_the_kept_cones_answer_as_if_worked_out_each_time(beside):
+    """Every bot, every tick of a stretch of play with traces coming and going, fires, searched spots, a vampire seen, a
+    fallen hero and the days going by."""
+    from .test_fang_botplan import evidence_toward
+    g, bs, spots = raiders()
+    if not beside:
+        g.bots.add("h0")
+    del g.hero_bot
+    rng, answers = random.Random(7), set()
+    for n in range(600):
+        b = rng.choice(bs)
+        ev = g.knowledge(b.pid).ev
+        if n % 15 == 0:
+            i = 1000 + n
+            ev[i] = [i, rng.randrange(400, 1500), rng.randrange(500, 1400), n % 2, rng.uniform(-180, 180), g.t + rng.uniform(5, 200)]
+        if n % 40 == 0:
+            evidence_toward(g, b.pid, *rng.choice(spots), rng.randrange(1, 4))  # the same ids at another place
+        if n % 70 == 35:
+            g.burnt[rng.choice(spots)] = g.t + 20
+        if n % 110 == 50:
+            g.nest_empty[rng.choice(spots)] = g.t
+        if n % 130 == 60:
+            x, y = rng.choice(spots)
+            g.knowledge(b.pid).seen["v"] = {"t": g.t, "x": x + 3, "y": y, "kind": fang.VAMPIRE}
+        if n % 130 == 90:
+            for o in bs:
+                g.knowledge(o.pid).seen.pop("v", None)
+        if n % 90 == 80:
+            ev.pop(next(iter(ev), None), None)
+        if n == 250:
+            for o in bs:
+                g.knowledge(o.pid).ev.clear()
+        if n == 300:
+            g.kill(bs[2].uid)
+        if n in (400, 500):
+            rp.clock(g, g.t + (200 if n == 400 else 330) * g._f())
+        g.step(0.05)
+        assert not g.result
+        for o in bs:
+            was = plain_nest_known(g, o)
+            assert g.nest_known(o) == was, n
+            answers.add(was)
+    assert len(answers) > 8 and None in answers
+
+
 def test_a_persons_own_fire_wears_no_trace_out():
     g, bs, _ = raiders()
     spot = g.nest_known(bs[0])[0]
