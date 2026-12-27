@@ -401,3 +401,4 @@ arcade/tests/test_nebula_people.py::test_no_bot_ever_touches_a_person_or_their_t
 arcade/tests/test_nebula_people.py::test_no_bot_ever_touches_a_person_or_their_things[2]
 arcade/tests/test_nebula_people.py::test_no_bot_ever_touches_a_person_or_their_things[3]
 arcade/tests/test_nebula_bots.py::test_a_bot_never_spends_a_persons_gold_however_long_they_are_gone
+arcade/tests/test_fang_walls.py::test_only_peoples_buildings_can_be_in_a_pieces_place
