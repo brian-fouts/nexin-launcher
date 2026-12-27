@@ -3,6 +3,8 @@
 // Menagerie never asks for one, so nothing changes there.
 import * as THREE from 'three'
 
+// Every mesh with this coat in the scene needs one: three.js uploads the lights once per shader program, so one without would
+// keep the values of the animal drawn before it.
 /** Seconds a light takes to go out or come back on an animal that crosses a shadow's edge. */
 export const OWN_LIGHT_S = 0.15
 type LightValue = { color: THREE.Color; position: THREE.Vector3; distance: number; decay: number }

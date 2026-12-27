@@ -25,6 +25,8 @@ export const SAME_ORDER_MS = 1000;
 export const REPOST_MS = 30000;
 
 export interface SlotLine { tier: HintTier; text: string; look: HintLook | null }
+/** A standing line: its text, in the slot's dim colour, or with a look of its own. */
+export type Standing = string | { text: string; look: HintLook };
 interface Posted extends SlotLine { at: number; until: number; key?: string }
 
 export class HintSlot {
@@ -86,9 +88,9 @@ export class HintSlot {
 
   /** The line to show now: the highest tier holding a live posted line or a standing line (`standing`, this frame's
    *  waiting command / tip / ...). A standing line beats a posted one on the same tier. */
-  pick(now: number, standing: Partial<Record<HintTier, string | null | undefined>> = {}): SlotLine | null {
+  pick(now: number, standing: Partial<Record<HintTier, Standing | null | undefined>> = {}): SlotLine | null {
     this.turn(now);
-    const cmd = standing.command || null;
+    const cmd = (typeof standing.command === "object" ? standing.command?.text : standing.command) || null;
     if (cmd !== this.command) { this.command = cmd; this.commandSince = now; }
     // a reply (a refusal: "Can't build there: Blocked") holds its full time; only a command prompt newer than it
     // takes the slot back (the prompt it answers waits under it, then returns)
@@ -96,7 +98,7 @@ export class HintSlot {
     if (cmd && reply && now < reply.until && reply.at >= this.commandSince) return { tier: "answer", text: reply.text, look: reply.look };
     for (const tier of HINT_TIERS) {
       const s = standing[tier];
-      if (s) return { tier, text: s, look: null };
+      if (s) return typeof s === "string" ? { tier, text: s, look: null } : { tier, ...s };
       const p = this.posted.get(tier);
       if (p) {
         if (now < p.until) return { tier, text: p.text, look: p.look };

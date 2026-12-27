@@ -6854,6 +6854,8 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 **3. Light, or useful things**
 - What already pays: a **tower** covers people within 30 m; a **storehouse** on the wood side inside the line cuts the wood trip from 27.7 to 18.0 s (28 -> 16 m): **+54% for those woodcutters**. One at the trees pays more, but stands outside the wall.
 - A **forge** pays nothing for being near: weapons are taken up at the storehouse. **New: a forge within 12 m of the village centre works at x 1.25** (12 s a weapon, not 15). Prices the same; a forge elsewhere is as today. The plans' forge (11.0 m) gets it.
+  *As measured (2026-12-27):* the 44 all-bot matches hardly judge this. Easy bots and 1v1 villages build no forge; Normal and Hard ones from 3v3 up build the plan's from day 2, with the bonus, and take 2 to 7 weapons off it by the end of night 3
+  (six matches looked at: the same number with and without the bonus). Of the 44, one match went differently (3v3 Hard, seed 15) and every total stayed the same. That a weapon takes 12 s and not 15 is held by `test_fang_forge.py`, by a player's order.
   **Experience goes by the weapon, not by the clock:** each weapon teaches its whole 15 s of base work, near the centre too, as every skill credits the work done ("Numbers (VS)" item 1). So titles stay at 2 and 7 weapons, and whoever works there gets there in 4/5 of the time.
   The bonus multiplies with experience and hunger: 12 s for a beginner, 6 s at full skill.
   Build tooltip: "Within 12 m of the centre: weapons 25% faster." That is the whole incentive: only bonuses, nothing is cut.
