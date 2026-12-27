@@ -10,6 +10,7 @@ from arcade.games.fang_vampire import SLEEPING
 from arcade.tests.test_fang_pair import H, V, run, village
 
 STAND_S, STAND_M = 10.0, 1.0
+HOME_M = 5.0  # from its nest when dawn begins: it is as good as there
 
 
 def why_it_stands(g, u):
@@ -29,6 +30,10 @@ def why_it_stands(g, u):
     if math.hypot(nx - u.x, ny - u.y) <= 1.5 and (u.state == SLEEPING or g.left <= g.home_need_s(u) or g.night_t() < STAND_S):
         return "home in its nest"
     return None
+
+
+def home_m(u):
+    return math.dist((u.nest or u.home)[:2], (u.x, u.y))
 
 
 def north_gap(g):
@@ -56,7 +61,7 @@ def stands(n, seed, skill, plan=None, gap=False, nights=3):
     if plan is not None:
         g.town_round = None
         g.switch_plan(plan)
-    st, at, bad = g.static(), {}, []
+    st, at, bad, was = g.static(), {}, [], g.phase
 
     def ends(uid):
         x, y, t0, night, t1, whys = at.pop(uid)
@@ -70,6 +75,10 @@ def stands(n, seed, skill, plan=None, gap=False, nights=3):
         if gap and g.phase == "day" and g.left < 5:
             north_gap(g)
         g.step(0.05)
+        if g.phase == "dawn" != was:  # dawn begins: they are home
+            bad += [(g.day - 1, u.uid, "not home", round(home_m(u), 1)) for u in g.units.values()
+                    if u.kind == fang.VAMPIRE and u.alive and home_m(u) > HOME_M]
+        was = g.phase
         if g.tick_no % 10:
             continue
         for u in [u for u in g.units.values() if u.kind == fang.VAMPIRE]:
@@ -90,7 +99,8 @@ def stands(n, seed, skill, plan=None, gap=False, nights=3):
     (3, 2, "hard", None, False, 3), (3, 5, "hard", None, False, 3), (3, 43, "hard", None, False, 3), (3, 4, "hard", None, False, 3),
     (3, 15, "hard", 0, False, 3), (2, 23, "hard", 2, False, 3), (3, 25, "normal", 1, False, 3), (3, 20, "hard", None, False, 3),
     (3, 40, "hard", None, False, 2), (3, 3, "hard", None, True, 1), (3, 12, "hard", None, True, 1), (3, 14, "hard", None, True, 3)])
-def test_no_vampire_bot_stands_longer_than_10_s_at_night_without_a_reason(n, seed, skill, plan, gap, nights):
+def test_no_vampire_bot_stands_10_s_at_night_without_a_reason_and_dawn_finds_it_home(n, seed, skill, plan, gap, nights):
+    # (seed 2, night 2: it turned back 12 m from its nest, three times, and was still out at dawn)
     assert stands(n, seed, skill, plan, gap, nights) == []
 
 
@@ -219,6 +229,8 @@ def test_a_kept_way_home_that_bends_into_the_light_is_worked_out_anew():
     v.homing = {"day": g.day, "way": [nest[:2]], "lights": g.known_pools(), "at": (v.x, v.y), "since": g.t}
     assert not g._dark_way(v.x, v.y, *nest[:2])
     g.round_way = lambda *a: None
+    assert g.home_kept(v) is not None and v.homing is not None  # no way is dark: it goes on, it doesn't turn back
+    g.round_way = lambda *a: [nest[:2]]
     new = 0
     for _ in range(100):  # 10 s: a few times, then it goes on whatever it is (it went to and fro till dawn)
         if g.home_kept(v) is None:

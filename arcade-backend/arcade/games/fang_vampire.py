@@ -1773,10 +1773,12 @@ class VampireCore:
             if not way:
                 u.homing = None
                 return None
-        # the path to its next point bends round rocks: where the straight way there is dark no more, it looks again. Only
+        # the path to its next point bends round rocks: where the straight way there is dark no more, it takes another,
+        # if one is dark all along: without, it turned back a few steps from its nest and dawn found it outside. Only
         # HOME_NEW times a night, 1 s apart: every think, it went to and fro between two ways till dawn
         _day, n, last = getattr(u, "home_new", (self.day, 0, -math.inf))
-        bends = n < HOME_NEW and self.t - last >= 1.0 and not self._dark_way(u.x, u.y, *way[0])
+        bends = n < HOME_NEW and self.t - last >= 1.0 and not self._dark_way(u.x, u.y, *way[0]) and \
+            self.round_way(u, nx, ny) is not None
         if bends:
             u.home_new = self.day, n + 1, self.t
         if bends or h["day"] != self.day or h["lights"] != self.known_pools() or way[-1] != (nx, ny) and \
