@@ -401,3 +401,12 @@ def test_vampires_who_know_the_same_fires_share_one_layer_and_the_others_keep_th
     g.shade.version += 1  # the shade moved on: the old ones go
     g.young_layer(v)
     assert [k for k in g.paths.masks if k[0] == "y"] == [g.young_layer(v)]
+
+
+def test_nobody_who_stood_in_the_fires_sun_all_day_is_told_of_sun_after_dusk():
+    g, h, v, (x, y) = scene(0, burnt=False)
+    assert g.shade_ends_in(v) != 0.0 and v.sunmemo is not None
+    burn(g, x, y)
+    assert g.shade_ends_in(v) == 0.0 and v.sunmemo is None
+    g.burnt.clear()  # dusk
+    assert g.shade_ends_in(v) != 0.0

@@ -116,6 +116,7 @@ class SunRules:
     def shade_ends_in(self, u):
         """Seconds until the sun reaches the young vampire's spot within the window (0 = in sun now), or None."""
         if self.in_burnt(u):
+            u.sunmemo = None  # (nor after dusk, for one that never moved)
             return 0.0  # the fire took its shade, wherever the sun stands: what it looked ahead before doesn't count
         f = fang_maps.time_factor(self.speed)
         horizon, step = W_BUCKETS * self.bucket_len(), SAMPLE_S * f
