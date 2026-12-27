@@ -197,6 +197,8 @@ export class Shop {
   }
   toggle() { if (this.isOpen) this.close(); else this.open(); }
 
+  /** The popover's width in px as last laid out (0 before its first `fit`). */
+  get width() { return this.wide; }
   /** Fits the grid into the play area (`w` x `h` px, between the HUD bars); cheap when nothing changed. */
   fit(w: number, h: number, bottom: number) {
     const L = shopDefLayout(this.def, w, h);

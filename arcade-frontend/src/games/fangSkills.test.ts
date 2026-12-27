@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import forgeFix from "./fangForge.fixture.json";
 import refusals from "./fangRefusals.fixture.json";
 import { takenLine, noticeLine } from "./fangKnow";
-import { ABOUT, BUILD_SHOP, KINDS, PICKED_ORDERS, armLine, briefly, buildItems, forgeStand, villageOf, type BuildingRow } from "./fangVillage";
-import { tooltip } from "./shopLogic";
+import { ABOUT, BUILD_SHOP, KINDS, PICKED_ORDERS, armLine, briefly, tightShop, buildItems, forgeStand, villageOf, type BuildingRow } from "./fangVillage";
+import { shopDefLayout, tooltip } from "./shopLogic";
 import { BY_HAND, Crew, FORGE_COST, FORGE_FRONT, FORGE_HINT, FORGE_ORDER, FORGE_SHOP, FORGE_YARD, FirstMeetings, SKILLS, SMITH_FIRST, LAMP_BURN, choiceLine, crewPanel, firstTitle, firstTitleLine, forgeAt, forgeItems,
   forgeRow, freeLine, freeTile, lampWood, smithLine, smithTrouble, titleCount, titleIndex, titleText, type FirstTitle } from "./fangSkills";
 
@@ -85,12 +85,15 @@ describe("the forge", () => {
   it("is the last Build tile (0), with its price; short of stone it says so", () => {
     expect(BUILD_SHOP.items.at(-1)).toMatchObject({ key: "forge", hot: "0" });
     const poor = buildItems(st, villageOf([100, 4, 0, 0, 5, 20, 0, 0, 5])!).find((i) => i.key === "forge")!;
-    expect(poor.about).toBe("Pick a villager to work here: weapons for less, faster with practice. Within 12 m of the centre: weapons 25% faster. Turn it (R) so the front is clear.");
+    expect(poor.about).toBe("Pick a villager: weapons for less, faster with practice. Within 12 m of the centre: weapons 25% faster. Keep the front clear (R turns it).");
     expect(poor.about).toContain(`Within ${forgeFix.near[0]} m of the centre: weapons ${(forgeFix.near[1] - 1) * 100}% faster.`); // LS-R16: the server's numbers
     const phone = briefly([poor])[0]; expect(phone).toEqual({ ...poor, about: "Weapons cost less; 25% faster near the centre." });
     expect(phone.about).toContain(`${(forgeFix.near[1] - 1) * 100}% faster near the centre`); // the server's number, before it is placed
     const px = [...phone.about!].reduce((w, c) => w + 12 * (/[ijlt.,;:' f]/.test(c) ? 0.28 : /[mwMW%]/.test(c) ? 0.95 : /[A-Z]/.test(c) ? 0.72 : 0.56), 0); // 12 px sans, no letter narrower than Arial's
     expect(px * 1.05).toBeLessThanOrEqual(360 - 68); // one whole line at 360 wide: the popover's frame and the tooltip's own padding take 68
+    expect(ABOUT.forge.length).toBeLessThanOrEqual(142); // cut on the page at 1280 x 800 from the 144th letter (step 39's shots)
+    const full = shopDefLayout(BUILD_SHOP, 1280, 550).width, side = shopDefLayout(BUILD_SHOP, 844, 230).width; // the play view at 1280 x 800, and a phone's sideways
+    expect([tightShop(0), tightShop(full), tightShop(side)]).toEqual([false, false, true]);
     expect(poor.poor).toBe(true); expect(poor.price).toMatch(/25.*10/);
     expect(JSON.stringify(poor)).toMatch(/6 stone|stone/);
   });

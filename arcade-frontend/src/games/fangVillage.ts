@@ -22,7 +22,7 @@ export const ABOUT: Record<string, string> = {
   brazier: "Light, radius 18 m. Burns 4 wood each night.",
   bell: "Rings when a vampire is seen near it: everyone hears.",
   storehouse: "Workers deliver here: a nearer one is a shorter trip.",
-  forge: "Pick a villager to work here: weapons for less, faster with practice. Within 12 m of the centre: weapons 25% faster. Turn it (R) so the front is clear.",
+  forge: "Pick a villager: weapons for less, faster with practice. Within 12 m of the centre: weapons 25% faster. Keep the front clear (R turns it).",
   settler: "A new worker arrives at the next dawn.",
   upgrade: "The nearest wall or gate turns to stone (more HP).",
   // N17 Arm row tooltips (game-designer's words)
@@ -131,10 +131,12 @@ export function armShortfall(cost: Record<string, number> | undefined, s: Stock,
   return Object.entries(cost ?? {}).filter(([k, n]) => have(k) < n).map(([k, n]) => [k, n - have(k)]);
 }
 
-/** The same on a phone held upright: one whole line of the tooltip at 360 px (292 px of text). What a forge gives by where it
- *  stands is there before it is placed. */
+/** The same where the tooltip is too narrow for ABOUT's line (it is one line, never wrapped): phones, held upright (292 px of
+ *  text at 360) or sideways (570). What a forge gives by where it stands is there before it is placed. */
 export const ABOUT_BRIEF: Record<string, string> = { forge: "Weapons cost less; 25% faster near the centre." };
 export const briefly = (items: ShopItem[]) => items.map((i) => (ABOUT_BRIEF[i.key] ? { ...i, about: ABOUT_BRIEF[i.key] } : i));
+/** Is a Build popover of `width` px (0: not laid out yet) too narrow for the longest ABOUT, 753 px of text and 46 of frame? */
+export const tightShop = (width: number) => width > 0 && width < 820;
 
 /** An Arm tile's last tooltip line: who takes the weapon, and where. */
 const ARM_FOOT = "Click: that follower takes it at a storehouse";
