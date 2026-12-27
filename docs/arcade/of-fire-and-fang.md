@@ -7019,7 +7019,7 @@ test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the vi
 
 **2. Was the goal right? Not for this set-up.** I set it, not the owner, and I take it back for 4 against 1 after missing it, not before.
 - One vampire against four heroes, three of them good, **should** mostly be held off. A wall piece is under 3 bows there. What it must do is come every night, be seen, and now and then break in. That is reached.
-- At even sides the same attack should be far stronger: 2 bows at a piece instead of 3, fewer heroes behind it, two or three vampires. By formula the beasts have 22 to 25 s inside instead of 11.
+- At even sides the same attack should be far stronger: 2 bows at a piece instead of 3, fewer heroes behind it, two or three vampires. By formula the beasts have about 20 to 25 s inside; at 4 against 1 they had 8.8 s, measured.
 - **But that isn't shown yet.** The 6 dead a match in the all-bot matches prove nothing here: there three quarters of the workers stay outside at night, while beside a person everybody is called inside. So we don't know yet whether only 4 against 1 is too safe.
 - **The count that tells us:** Hard, one idle person and bots, 2 against 2 and 3 against 3, seeds 40 to 49 each, to dawn of day 4. *Goal:* somebody killed on at least 20 of the 40 nights 2 and 3. Reached: VB4 is done and 4 against 1 stays as it is. Missed: the question under 3 goes to the owner.
 
