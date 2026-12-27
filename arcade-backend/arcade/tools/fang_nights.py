@@ -4,7 +4,8 @@
 44 matches: 24 mixed ones, the 20 comparison ones (3v3 Normal and Hard, seeds 11 to 20; six of them are among the 24) and
 6v6 with seeds 11 and 12. Contact = vampire bots awake at nightfall that struck or took somebody or something that night.
 Each night keeps a row for every bot awake at nightfall (step 38): blood at dusk, how its visits ended (stage, reason), its
-blood at that last look, when it struck, and what it gave up on the way. `sum` lists the nights without contact."""
+blood at that last look, when it struck, whether it was sent for its last blow, and what it gave up on the way. `sum` lists
+the nights without contact, contact above and below half blood at dusk, and every lurk (tuning round 1)."""
 import json
 import math
 import multiprocessing as mp
@@ -67,7 +68,8 @@ def match(cell):
             if u.uid in up and not u.alive:
                 up.discard(u.uid)
                 dead.append({"n": k, "s": round(night_s), "contact": g.night_contacts.get((k, u.uid)) is not None,
-                             "u": u.uid, "gap": round(gap(u), 1), "when": "day" if night_s < 0 else "night", "cause": cause(u)})
+                             "u": u.uid, "gap": round(gap(u), 1), "when": "day" if night_s < 0 else "night", "cause": cause(u),
+                             "blow": u.uid in g.sent_out.get(k, ()) and bool(g.visit_of(u)["sent"])})
         if wall is None and g.tick_no % 20 == 0 and all(
                 any(b.done and (b.x0, b.y0, b.x1, b.y1) == tuple(p) for b in g.buildings.values()) for p in feet):
             wall = round(g.t / cyc + 1, 2)
@@ -77,12 +79,14 @@ def match(cell):
             if b is not None:
                 at = g.night_contacts.get((k, u.uid))
                 b["contact"] = None if at is None else round(at / f)
+                b["sent"] = u.uid in g.sent_out.get(k, ())
                 if any(d["n"] == k and d["u"] == u.uid and d["s"] >= 0 and not d["contact"] for d in dead):
                     b["stage"] = "killed"
         r["bots"] = bots[k]
         r.update(contact=[round(g.night_contacts[k, u.uid] / f) for u in vs if (k, u.uid) in g.night_contacts],
                  skips=sum(e[0] == k and e[2] == "skipped" for e in g.visit_log), kills=g.night_kills.get(k, 0))
-    return {"cell": cell, "plan": g.town_plan, "wall": wall, "end": round(g.t / cyc + 1, 2), "nights": nights, "dead": dead}
+    return {"cell": cell, "plan": g.town_plan, "wall": wall, "end": round(g.t / cyc + 1, 2), "nights": nights, "dead": dead,
+            "lurks": [dict(e) for e in g.lurk_log]}
 
 
 def line(name, rows):
@@ -110,10 +114,33 @@ def missed(rows):
               f"{' '.join(why)}, blood at dusk {b['dusk']}, last look {b['last']}, gave up {b.get('gave', [])}")
 
 
+def by_blood(rows):
+    """Contact of the bots at half blood or more at dusk, and of those under it; the last blows."""
+    bots = [b for x in rows for r in x["nights"].values() for b in r.get("bots", {}).values()]
+    for name, some in ((">= 0.5", [b for b in bots if b["dusk"] >= 0.5]), ("< 0.5", [b for b in bots if b["dusk"] < 0.5])):
+        n = sum(b["contact"] is not None for b in some)
+        print(f"blood at dusk {name}: contact {n}/{len(some)} = {100 * n / max(1, len(some)):.0f}%")
+    sent = [b for b in bots if b.get("sent")]
+    print(f"last blows: {len(sent)} sent, {sum(b['contact'] is not None for b in sent)} struck, "
+          f"{sum(bool(d.get('blow')) for x in rows for d in x['dead'])} died of it")
+
+
+def lurks(rows):
+    out = [(x, e) for x in rows for e in x.get("lurks", ())]
+    print(f"lurks: {len(out)} begun in {len({str(x['cell']) for x, _ in out})} matches, {sum(e['kill'] for _, e in out)} kills; "
+          f"ends {dict(Counter(str(e['end']) for _, e in out).most_common())}")
+    for x, e in out:
+        print(f"    {x['cell'][0]}v{x['cell'][0]} {x['cell'][1]} seed {x['cell'][2]} night {e['night']} second {e['s']} (match {e['t']}) bot "
+              f"{e['bot']}, {PLANS[x['plan']]}: {'inside' if e['inside'] else 'outside'}, {e['m']} m of light"
+              f"{', through an opening' if e['via'] else ''}: {e['end']} after {e.get('waited')} s{', kill' if e['kill'] else ''}")
+
+
 def report(path):
     rows = [json.loads(ln) for ln in open(path)]
     print(f"== {path}")
     line("all", rows)
+    by_blood(rows)
+    lurks(rows)
     missed(rows)
     line("the 20", [x for x in rows if tuple(x["cell"]) in COMPARE])
     for p, name in enumerate(PLANS):

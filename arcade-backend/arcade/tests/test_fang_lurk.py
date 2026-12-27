@@ -18,10 +18,10 @@ H, V, T = fang.HUMANS, fang.VAMPIRES, fang.T_DETECT
 STONE, FIRE, WATCH = 0, 1, 2
 
 
-def town(plan=WATCH, n=3, skill="hard", night=3, at=60.0, humans="player"):
+def town(plan=WATCH, n=3, skill="hard", night=3, at=60.0, humans="player", shut=False):
     """The whole plan of an n v n town standing, seen by the vampires, on night `night`; nobody in it but the heroes, far
     off. A closed line lets no vampire in, so Stone Ring misses a wall piece in the east; Firelight's
-    east gate is broken and the brazier south of it out (with all its lights no shadow has 4 s of light to it or less)."""
+    east gate is broken and the brazier south of it out (with all its lights no shadow has 4 s of light to it or less). `shut`: the line as planned."""
     g = fang.Game({"speed": "normal", "bot_skill": skill}, random.Random(3))
     for i in range(n):
         g.seat(f"h{i}", f"H{i}", H) if humans == "player" else g.add_bot(H)
@@ -32,7 +32,9 @@ def town(plan=WATCH, n=3, skill="hard", night=3, at=60.0, humans="player"):
         x, y = P.spot(g, p)
         g.place_building(p[0], x, y, f=p[3], done=True)
     east = next((b for b in g.buildings.values() if b.kind in ("wall", "gate") and (b.cx, b.cy) == (105.0, 72.0)), None)
-    if plan == STONE:
+    if shut:
+        pass
+    elif plan == STONE:
         g.destroy_building(east.bid)
     elif plan == FIRE:
         assert east.kind == "gate"
@@ -65,7 +67,7 @@ def see_through(g):
 
 
 def survey(g):
-    for _ in range(100):
+    for _ in range(3000):
         g.lurk_tick()
         if g.vshadows.ready:
             return g.vshadows.spots
@@ -84,8 +86,8 @@ def lurk(plan=WATCH, far=5.6, **kw):
     vis.update(stage="approach", contact=True, shown=True, deep=True, since=g.t)
     spots = survey(g)
     assert spots, plan
-    x, y, ways = min(spots, key=lambda s: s[2][0][0])
-    d, (sx, sy), via = ways[0]
+    x, y, ways, _by = min(spots, key=lambda s: s[2][0][0])
+    _d, (sx, sy), _via, _run = ways[0]
     out = math.atan2(sy - y, sx - x)
     v.x, v.y = g._walkable(sx + 3.0 * math.cos(out), sy + 3.0 * math.sin(out))
     w = None
@@ -103,6 +105,7 @@ def lurk(plan=WATCH, far=5.6, **kw):
     g._visit_prey = g._visit_deep = g._visit_sabotage = lambda *a, **k: None  # nobody for the other entries
     g._sight()
     g.knowledge(v.pid).seen[w.uid] = {"kind": fang.VILLAGER, "t": g.t, "x": w.x, "y": w.y}  # it passed there a moment ago
+    g.bn(v).update(passes={(x, y): g.t}, pass_of=g.vshadows.spots)
     return g, v, w
 
 
@@ -161,15 +164,15 @@ def test_the_shadows_are_worked_out_200_points_a_tick_and_kept(plan):
     g = town(plan)
     survey(g)
     field = g.light_known()
-    for x, y, ways in g.vshadows.spots:
+    for x, y, ways, _by in g.vshadows.spots:
         assert field.at(x, y) < T <= field.pool(x, y)
-        assert all(d <= fl.LURK_RUN_M and field.pool(*stand) < T for d, stand, _via in ways)
+        assert all(d <= fl.LURK_RUN_M and d <= run + 1e-6 and field.pool(*stand) < T for d, stand, _via, run in ways)
     g.vshadows.key, g.vshadows.ready = None, False  # again, from the start
     most = ticks = 0
     while not g.vshadows.ready:
         g.lurk_tick()
         most, ticks = max(most, g.vshadows.points), ticks + 1
-    assert 0 < most <= 200 and ticks < 100
+    assert 0 < most <= 200 and ticks < 1200
     was = g.vshadows.spots
     for _ in range(20):
         g.lurk_tick()
@@ -299,7 +302,7 @@ def test_a_lurk_needs_a_clear_spot_a_clear_way_and_a_worker_seen_near():
     g, v, w = lurk()
     vis = g.visit_of(v)
     pick = g._lurk_pick(v, [w], vis)
-    assert pick and pick["depth"] <= fl.LURK_RUN_M
+    assert pick and pick["depth"] <= fl.LURK_LEG_M and pick["sum"] <= fl.LURK_RUN_M
     (x, y), (sx, sy) = pick["at"], pick["stand"]
 
     class Man:
@@ -310,8 +313,170 @@ def test_a_lurk_needs_a_clear_spot_a_clear_way_and_a_worker_seen_near():
     for man in (near, way):
         got = g._lurk_pick(v, [man], vis)
         assert got is None or got["at"] != (x, y) or got["stand"] != (sx, sy)
-    g.knowledge(v.pid).seen.pop(w.uid)
+    g.vshadows.spots = [(*s[:3], False) for s in g.vshadows.spots]  # none by a door or a broken gate
+    assert g._lurk_pick(v, [], vis)["at"] == (x, y)
+    g.bn(v)["passes"].clear()
     assert g._lurk_pick(v, [], vis) is None
+
+
+# ------------------------------------------------------------------------- where people pass, and the ways in (tuning round 1)
+def seen_fall(g, bid, seen=True):
+    """A piece of the line is gone; the vampires saw it, or not."""
+    g.destroy_building(bid)
+    if seen:
+        g.vrows.pop(bid)
+        g.vknown.discard(bid)
+        g.vknown_ver += 1
+        g._vgate_dirty = True
+    settle(g)
+
+
+def seen_break(g, b, seen=True):
+    b.broken = True
+    g.nav.set_barred(b.bid, False)
+    g.sab_ver += 1
+    if seen:
+        saw(g, V)
+    settle(g)
+
+
+def resurvey(g):
+    g.visit_of(vampires(g)[0])
+    g.lurk_tick()
+    return survey(g)
+
+
+@pytest.mark.parametrize("ago,kind", [(50.0, "lurk"), (61.0, "take")])
+def test_a_lurk_comes_before_a_take_where_a_worker_passed_in_the_last_minute(ago, kind):  # round 1, test 1
+    g, v, w = lurk()
+    at = next(iter(g.bn(v)["passes"]))
+    spot = next(s for s in g.vshadows.spots if s[:2] == at)
+    assert spot[2][0][2] is None and not spot[3]  # outside the line: straight in
+    g.bn(v)["passes"] = {at: g.t - ago}
+    vis = g.visit_of(v)
+    (x, y), (sx, sy) = at, spot[2][0][1]
+    g._visit_prey = lambda u, humans, **k: {"uid": w.uid, "at": (w.x, w.y), "depth": 3.0, "stand": (sx, sy)}
+    vis["deep"] = False
+    g.units.pop(w.uid)  # gone home since
+    g._goto = lambda u, *a, **k: None  # where it stands it decides
+    assert go(g, 1.5, lambda: vis["kind"] is not None)
+    assert vis["kind"] == kind and (kind == "take" or vis["at"] == at)
+
+
+def test_after_a_lurk_that_came_to_nothing_a_take_comes_next():
+    g, v, w = lurk()
+    vis = g.visit_of(v)
+    assert g.lurk_room(v, vis)
+    vis["kind"] = "lurk"
+    g._visit_give_up(v, vis, "walk")
+    assert not g.lurk_room(v, vis)
+
+
+def test_only_a_worker_it_sees_itself_within_6_m_of_a_spot_passed():
+    g, v, w = lurk()
+    st, (x, y) = g.bn(v), next(iter(g.bn(v)["passes"]))
+    for d, live, kind, counts in ((6.0, True, fang.VILLAGER, True), (6.1, True, fang.VILLAGER, False),
+                                  (6.0, False, fang.VILLAGER, False), (6.0, True, fang.SOLDIER, False)):
+        st["passes"].clear()
+        st["pass_t"], w.kind, w.x, w.y = -math.inf, kind, x + d - 1e-6, y
+        g.knowledge(v.pid).live = {w.uid} if live else set()
+        g.lurk_passers(v)
+        assert ((x, y) in st["passes"]) is counts, (d, live, kind)
+    # another bot of its side saw him: no use to this one
+    o = vampires(g)[1]
+    w.kind = fang.VILLAGER
+    g.knowledge(o.pid).live = {w.uid}
+    g.bn(o)["pass_t"] = -math.inf
+    g.lurk_passers(o)
+    assert (x, y) in g.bn(o)["passes"] and not st["passes"]
+
+
+def test_who_passed_before_the_shadows_were_worked_out_counts_too():
+    g, v, w = lurk()
+    x, y = next(iter(g.bn(v)["passes"]))
+    old = g.t - 20.0
+    g.bn(v).update(passes={}, pass_of=None, pass_t=-math.inf, trail=[(old - 5.0, x + 5.9, y), (old, x, y - 5.9), (old + 9.0, x, y - 6.1)])
+    g.knowledge(v.pid).live = set()
+    g.lurk_passers(v)
+    assert g.bn(v)["passes"][x, y] == old
+
+
+@pytest.mark.parametrize("way", ["gate", "wall"])
+def test_through_an_opening_it_saw_to_a_shadow_by_the_storehouse_door(way, monkeypatch):  # round 1, test 2
+    def opened(seen):
+        g = town(FIRE, n=6, shut=True)
+        if way == "gate":
+            seen_break(g, next(b for b in g.buildings.values() if b.kind == "gate" and b.cx > 100.0), seen)
+        else:
+            seen_fall(g, next(b.bid for b in g.buildings.values() if b.kind == "wall" and (b.cx, b.cy) == WALL), seen)
+        v = vampires(g)[0]
+        vis = g.visit_of(v)
+        vis.update(stage="approach", contact=True, shown=True)
+        resurvey(g)
+        return g, v, vis
+    walls = town(FIRE, n=6, shut=True)
+    WALL = min(((b.cx, b.cy) for b in walls.buildings.values() if b.kind == "wall" and b.cx > 108.0), key=lambda p: abs(p[1] - 66.0))
+    g, v, vis = opened(False)
+    assert not any(via for s in g.vshadows.spots for _d, _s, via, _r in s[2]) and g._lurk_pick(v, [], vis) is None
+    g, v, vis = opened(True)
+    v.hp = 0.8 * v.max
+    pick = g._lurk_pick(v, [], vis)
+    assert pick["via"] and 13.0 < pick["sum"] <= fl.LURK_RUN_M == 27.0 and pick["sum"] <= pick["depth"] + 1e-6
+    x, y = pick["at"]
+    assert any(math.hypot(x - a, y - b) <= 8.0 for a, b in g._by_ways())
+    light = g._lit_m(x, y, *pick["via"]) + g._lit_m(*pick["via"], *pick["stand"])
+    assert abs(light - pick["sum"]) < 3.0  # what the blood pays for is what it walks through
+    monkeypatch.setattr(fl, "LURK_RUN_M", min(w[0] for s in g.vshadows.spots if s[3] for w in s[2]) - 0.1)  # a metre too far
+    g.vshadows.key = None
+    resurvey(g)
+    assert g._lurk_pick(v, [], vis) is None
+
+
+def test_with_three_bows_near_it_does_not_go_in():
+    g = town(FIRE, n=6, shut=True)
+    seen_break(g, next(b for b in g.buildings.values() if b.kind == "gate" and b.cx > 100.0))
+    v = vampires(g)[0]
+    vis = g.visit_of(v)
+    resurvey(g)
+    v.hp = 0.8 * v.max
+    assert g._lurk_pick(v, [], vis)
+    g.bows_near = lambda u, x, y: 3
+    assert g._lurk_pick(v, [], vis) is None
+
+
+def test_it_breaks_first_the_gate_a_town_shadow_lies_near():  # round 1, test 3
+    g = town(FIRE, n=6, shut=True)
+    v = vampires(g)[0]
+    gates = {b.bid: b for b in g.buildings.values() if b.kind == "gate"}
+    resurvey(g)
+    (east,) = g.vshadows.gates
+    north = next(b for b in gates if b != east)
+    assert g.vshadows.gates[east] <= 27.0
+    v.x, v.y = g._walkable(gates[north].cx, gates[north].cy - 14.0)
+    g._sight()
+    vis = g.visit_of(v)
+    vis.update(stage="approach", contact=True, shown=True)
+    g.towers_ok = lambda *a, **k: True
+    g.sab_ok = lambda *a, **k: True
+    g.sab_room = lambda u, kind: kind == "gate"
+    g._visit_entry = lambda u, x, y, *a, **k: (4.0, (x, y - 5.0))
+    assert g._visit_sabotage(v, [], vis)["bid"] == east
+    g.lurk_row = lambda: 0  # before the lurks' night
+    assert g._visit_sabotage(v, [], vis)["bid"] == north
+    del g.lurk_row
+    g.sab_room = lambda u, kind: False  # tonight's limit is reached
+    assert g._visit_sabotage(v, [], vis) is None
+
+
+def test_every_lurk_is_logged_with_its_end():
+    g, v, w = lurk()
+    g.lurk_log.clear()
+    wait_there(g, v)
+    (row,) = g.lurk_log
+    assert row["bot"] == v.uid and row["night"] == 3 and row["inside"] is False and row["end"] is None
+    comes(g, v, w)
+    assert go(g, 30, lambda: row["end"] is not None)
+    assert row["kill"] is True and row["end"]
 
 
 # ---------------------------------------------------------------------------------------------------- who knows what (38.3, 38.4)
@@ -346,11 +511,40 @@ def test_a_light_or_building_its_side_never_saw_changes_nothing_it_does(kind):
     assert a == b
 
 
+@pytest.mark.parametrize("what", ["passer", "gate", "wall"])
+def test_what_nobody_of_its_side_saw_changes_nothing_and_what_it_saw_does(what):  # round 1, test 8
+    def run(happens, seen):
+        g = town(FIRE if what != "passer" else WATCH, n=6 if what != "passer" else 3, shut=True)
+        v = vampires(g)[0]
+        g.visit_of(v).update(stage="approach", contact=True, shown=True, since=g.t)
+        g.visit_hunger = g.recover_hunger = lambda u: 0.0
+        g.bot_enchant = lambda *a: False
+        g._visit_prey = g._visit_deep = g._visit_sabotage = lambda *a, **k: None
+        spots = resurvey(g)
+        if what == "passer":
+            x, y = spots[0][:2]
+            w = g._unit(fang.VILLAGER, H, *g._walkable(x + 5.5, y), fv.WORKER_HP, 3.0)
+            w.job, w.ordered_t = ("hold", w.x, w.y), 1e9
+            real = g.bot_live
+            g.bot_live = lambda u: real(u) - {w.uid} | ({w.uid} if happens and seen else set())
+            return [g.lurk_passers(v), dict(g.bn(v)["passes"]), g._lurk_pick(v, [], g.visit_of(v))]
+        if happens and what == "gate":
+            seen_break(g, next(b for b in g.buildings.values() if b.kind == "gate" and b.cx > 100.0), seen)
+        elif happens:
+            east = [b for b in g.buildings.values() if b.kind == "wall" and b.cx > 108.0]
+            seen_fall(g, min(east, key=lambda b: abs(b.cy - 66.0)).bid, seen)
+        spots = resurvey(g)
+        return [spots, g.vshadows.gates, g._lurk_pick(v, [], g.visit_of(v))]
+    plain = run(False, False)
+    assert run(True, False) == plain and plain[-1] is None
+    assert run(True, True) != plain
+
+
 def test_human_bots_do_the_same_with_and_without_somebody_in_the_shadow():
     def run(hidden):
         g = town(humans="bots", skill="normal")
         del g.hero_bot, g.hero_bot_day
-        x, y, _ways = survey(g)[0]
+        x, y, *_ = survey(g)[0]
         men = [put_human(g, k, x + dx, y + 5.0) for dx, k in ((-3.0, fang.SOLDIER), (0.0, fang.VILLAGER), (3.0, fang.VILLAGER))]
         men[0].w = "bow"
         for i, u in enumerate(u for u in g.units.values() if u.kind == fang.HERO):

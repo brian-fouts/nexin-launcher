@@ -30,6 +30,7 @@ from .fang_targets import Targets
 from .fang_teach import Teach
 from .fang_town import TownPlans
 from .fang_vampire import VampireCore
+from .fang_dim import BotDim
 from .fang_lurk import BotLurk
 from .fang_visit import BotVisit
 from .fang_village import Building, Village
@@ -140,6 +141,7 @@ class Unit:
         self.shade_end = None  # young vampires: seconds until the sun reaches its spot (None = not within the window)
         self.struck = {}  # who struck it lately {uid: match second}, and a vampire bot's answers by day (step 38)
         self.answer_t = self.run_t = self.run_next = -math.inf
+        self.dim_ways, self.lamp_day, self.lamp_next = {}, 0, -math.inf  # fang_dim: ways in the dark, the lamp it left at dusk
         self.retreat = None  # a vampire bot's way to shade (waypoints); always None for a person's vampire
         self.sunmemo = None  # young vampires: the look-ahead memo
         self.mult = 1.0  # speed multiplier (hungry x0.75, carrying x0.7 to x1: fang_skills.walk_mult)
@@ -251,7 +253,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, Targets, BotPlans, BotDay, BotLurk, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
+class Game(Teach, Targets, BotPlans, BotDay, BotDim, BotLurk, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
@@ -338,6 +340,7 @@ class Game(Teach, Targets, BotPlans, BotDay, BotLurk, BotVisit, BotNight, BotBra
         self._bots_init()  # step 9 (fang_bots)
         self._botnight_init()  # step 11 (fang_botnight)
         self._visit_init()  # VB: the vampire bot's nightly visit (fang_visit)
+        self._dim_init()  # step 38, round 1: the wounded and the light (fang_dim)
         self._lurk_init()  # step 38 (LS): bots in the torch shadows (fang_lurk)
         self._plans_init()  # step 9 round 1 (fang_botplan)
         self._teach_init()  # first 10 minutes brief (fang_teach): night-1 cues, the coach

@@ -1520,10 +1520,16 @@ class VampireCore:
             u.target, u.prey, u.flee = None, None, None
             self.feint_cancel(u)  # step 11 fix round 1: a feint still on its way to the rim is given up for home
             if home_d > 1.0:
-                self._goto(u, wx, wy, layer="o")
+                if self.dim(u) and self.dim_way(u, nx, ny) is not None:
+                    self.bot_walk(u, nx, ny)
+                else:
+                    self._goto(u, wx, wy, layer="o")  # (no dark way at all: the sun is worse)
             else:
                 self._halt(u)
             return
+        dim = self.dim(u)
+        if (dim or self.visit_of(u)["stage"] == "wait") and u.act is None and u.target is None and u.lit and self.leave_light(u):
+            return  # step 38 round 1: the lamps went on round it, or it is too weak to stand in the light
         if u.flee is not None:
             if math.hypot(u.flee[0] - u.x, u.flee[1] - u.y) > 1.5:
                 self._goto(u, *u.flee, layer="o", repath=2.0)
@@ -1566,11 +1572,12 @@ class VampireCore:
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
                         self.is_body(self.units[b]) and not self.units[b].drained and b not in left and
                         self.bot_light(self.units[b].x, self.units[b].y) < self.T_DETECT and  # never back into the light
-                        (blood < hunger or self.body_kind(self.units[b]) != "animal")]
+                        (blood < hunger or self.body_kind(self.units[b]) != "animal") and
+                        (not dim or self.dim_food(u, self.units[b].x, self.units[b].y))]
         if fresh_bodies:
             fb = min(fresh_bodies, key=lambda b: math.hypot(b.x - u.x, b.y - u.y))
             if prey is None or math.hypot(fb.x - u.x, fb.y - u.y) < prey[0][-1]:
-                self._goto(u, fb.x, fb.y, layer="o")
+                self.bot_walk(u, fb.x, fb.y)
                 return
         if prey is not None:
             _, x, e = prey
@@ -1579,7 +1586,7 @@ class VampireCore:
                     self.engage(u, x.uid)
                 self._halt(u)
             else:
-                self._goto(u, e["x"], e["y"], layer="o", repath=2.0)
+                self.bot_walk(u, e["x"], e["y"])
             return
         u.prey = None
         if self.bot_night_plan(u, humans, blood):
@@ -1589,7 +1596,7 @@ class VampireCore:
         # only the side toward its nest); each goal walks on round the ring (one way per bot), never into a lit pool
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         if u.goal is not None and getattr(u, "prowl_goal", None) == u.goal and self.lights_on() and \
-                not self._dark_way(u.x, u.y, *u.goal):
+                (self.dim_way(u, *u.goal) is None if dim else not self._dark_way(u.x, u.y, *u.goal)):
             u.goal = None  # step 11 fix round 1: picked before the lights came on (dusk), its way now crosses a pool
         if u.goal is None or getattr(u, "prowl_goal", None) != u.goal:  # a goal from something else: pick a ring one
             lo = self.known_lit_r()
@@ -1603,7 +1610,7 @@ class VampireCore:
                 d = self.rng.uniform(lo + 1, hi)
                 c = self._walkable(min(max(vx + d * math.cos(a), x0 + 3), x1 - 3),
                                    min(max(vy + d * math.sin(a), y0 + 3), y1 - 3))  # never a goal in a rock or trunk
-                if self._dark_way(u.x, u.y, *c):  # the way there stays out of every lit pool
+                if self._clear_leg(u.x, u.y, *c) if dim else self._dark_way(u.x, u.y, *c):  # the way there stays out of every lit pool
                     g = c
                     break
                 way = -way  # blocked one way round: try the other
@@ -1620,18 +1627,18 @@ class VampireCore:
                 herds = [(math.hypot(h["x"] - u.x, h["y"] - u.y), i, h) for i, h in enumerate(self.m["herds"])
                          if self.t - been.get(i, -1e9) > HERD_REVISIT_S * f]
                 for _d, i, h in sorted(herds, key=lambda e: e[0]):
-                    if self._dark_way(u.x, u.y, h["x"], h["y"]):
+                    if self.dim_food(u, h["x"], h["y"]) if dim else self._dark_way(u.x, u.y, h["x"], h["y"]):
                         g = herd = self._walkable(h["x"], h["y"])
                         been[i] = self.t
                         break
             if herd is None:  # siege pacing fix 3: fed, after first contact: a bear / boar den, once a night
-                g = self.bot_den_goal(u) or g
+                g = not dim and self.bot_den_goal(u) or g
             u.goal = u.prowl_goal = g
         if math.hypot(u.goal[0] - u.x, u.goal[1] - u.y) < 1.5:
             u.goal = None
             self._halt(u)
-        else:
-            self._goto(u, *u.goal, layer="o", repath=2.0)
+        elif not self.bot_walk(u, *u.goal):
+            u.goal = None  # under half blood, and no dark way there
 
     def home_need_s(self, u):
         """Seconds of night a bot keeps for the walk home: 1.3 x the longest way home (straight to the nest plus half
@@ -1782,6 +1789,7 @@ class VampireCore:
         live = self.bot_live(u)  # step 9 (K1)
         best = None
         people = self.pick_ok(u)  # VB1 item 1b
+        dim = self.dim(u)
         for key, e in mem.fresh(self.t):
             x = self.units.get(key)
             # VB-R1: one that died out of its view is still where it last saw it, as far as it knows
@@ -1795,14 +1803,15 @@ class VampireCore:
                 continue
             if not self.bot_affords(u, self.bot_threat(x, px, py, humans, bot=u)):
                 continue
-            if self._claimed(u, x.uid, px, py) or not self._dark_way(u.x, u.y, px, py):
+            if self._claimed(u, x.uid, px, py) or not dim and not self._dark_way(u.x, u.y, px, py):
                 continue
             human = x.side == self.HUMANS_SIDE
             if not human and not self._bot_may_take_animal(x, blood, live, hunger):
                 continue
             crowded = any(math.hypot(h.x - px, h.y - py) <= CROWD_R for h in others)
             score = (1 if human and blood < BREAK_BLOOD else 0, 1 if crowded else 0, math.hypot(px - u.x, py - u.y))
-            if best is None or score < best[0]:
+            if (best is None or score < best[0]) and (not dim or (self.dim_way(u, px, py) is not None if human else
+                                                                  self.dim_food(u, px, py))):
                 best = (score, x, {"x": px, "y": py})
         return best
 

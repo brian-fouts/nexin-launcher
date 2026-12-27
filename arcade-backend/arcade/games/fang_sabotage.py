@@ -371,14 +371,15 @@ class Sabotage:
         left, best = self.sab_tonight()["left"], None
         rows = [row for bid in self.vrows if bid not in left and (row := self._sab_row(bid)) is not None
                 and KINDS[row[1]] in room]
-        rows.sort(key=lambda r: (math.hypot((r[2] + r[4]) / 2 - u.x, (r[3] + r[5]) / 2 - u.y), r[0]))
+        dark = self.vshadows.gates if self.lurk_row() else {}  # step 38: first the gate a town shadow lies near
+        rows.sort(key=lambda r: (r[0] not in dark, math.hypot((r[2] + r[4]) / 2 - u.x, (r[3] + r[5]) / 2 - u.y), r[0]))
         for row in rows[:SAB_LOOK_N]:  # every side of it: the nearest dark may lie along the wall
             bid = row[0]
             for at in self._sab_sides(row):
                 if not self._known_free(*at) or not self.towers_ok(at) or not self.sab_ok(u, humans, at, 0.0, bid):
                     continue
                 ent = self._visit_entry(u, *at, reach, start=0.0)
-                if ent is not None and (best is None or ent[0] < best["depth"]):
+                if ent is not None and (best is None or (bid not in dark, ent[0]) < (best["bid"] not in dark, best["depth"])):
                     best = {"bid": bid, "at": at, "depth": ent[0], "stand": ent[1]}
         return best
 

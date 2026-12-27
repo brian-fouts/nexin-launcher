@@ -305,10 +305,13 @@ def watch_entries(log):
     return check
 
 
+WEAK = 0.67
+
+
 def first_blow_limit(entries):
     """VB1 item 2: the first blow by night second 120; by 155 only for a bot that went in before 120 and had to break
-    that entry off with its blood under WEAK_BLOOD (heavily damaged, it feeds first)."""
-    hurt = any(t < fvi.FIRST_BLOW_S and out is not None and b < fvi.WEAK_BLOOD for t, out, b in entries)
+    that entry off with its blood under WEAK (heavily damaged, it feeds first)."""
+    hurt = any(t < fvi.FIRST_BLOW_S and out is not None and b < WEAK for t, out, b in entries)
     return 155.0 if hurt else fvi.FIRST_BLOW_S
 
 
@@ -332,7 +335,7 @@ def assert_night_plan(g, n, blood, full, entries=None):
             if nt is None and visit["stage"] == "skipped":
                 assert visit["reason"] == "blood"
             elif nt is None and not full:
-                assert visit["stage"] != "done" and v.hp < fvi.WEAK_BLOOD * v.max, (n, v.uid, visit)
+                assert visit["stage"] != "done" and v.hp < WEAK * v.max, (n, v.uid, visit)
             else:
                 limit = first_blow_limit((entries or {}).get((n, v.uid), []))
                 assert nt is not None and nt <= limit * f, (n, v.uid, nt, limit, (entries or {}).get((n, v.uid)))
@@ -765,7 +768,9 @@ def test_the_44_matches_and_their_summary(tmp_path, capsys):
         "9": {"dusk": 0.7, "stage": "done", "reason": "threat", "last": 0.66, "gave": [[70, "take", "walk"]], "contact": None}}}
     row = {"cell": [3, "normal", 11], "plan": 1, "wall": 1.3, "end": 2.0, "nights": {"1": night},
            "dead": [{"n": 1, "s": -9, "contact": False, "gap": 40.0, "when": "day", "cause": "nest raid"},
-                    {"n": 1, "s": 50, "contact": False, "gap": 6.0, "when": "night", "cause": "other"}]}
+                    {"n": 1, "s": 50, "contact": False, "gap": 6.0, "when": "night", "cause": "other", "blow": True}],
+           "lurks": [{"night": 3, "s": 60, "t": 900.0, "bot": 7, "at": [1, 2], "inside": True, "m": 20.0, "via": [3, 4], "end": "home",
+                      "kill": True, "waited": 12}]}
     path = tmp_path / "x.jsonl"
     path.write_text(json.dumps(row) + "\n")
     fnt.main(["sum", str(path)])
@@ -774,4 +779,7 @@ def test_the_44_matches_and_their_summary(tmp_path, capsys):
     assert "nights without contact: 2; {'skipped blood': 1, 'done threat': 1}" in out
     assert "3v3 normal seed 11 night 1 bot 8, Firelight: skipped blood, blood at dusk 0.41, last look 0.33, gave up []" in out
     assert out.index("bot 8") < out.index("bot 9")  # those for blood first
+    assert "blood at dusk >= 0.5: contact 1/2 = 50%" in out and "blood at dusk < 0.5: contact 0/1 = 0%" in out
+    assert "last blows: 0 sent, 0 struck, 1 died of it" in out and "lurks: 1 begun in 1 matches, 1 kills" in out
+    assert "night 3 second 60 (match 900.0) bot 7, Firelight: inside, 20.0 m of light, through an opening: home after 12 s, kill" in out
     assert "why: {'day, nest raid': 1, 'night, other': 1}" in out

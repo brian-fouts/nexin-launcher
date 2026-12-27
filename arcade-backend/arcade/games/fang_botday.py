@@ -128,6 +128,8 @@ class BotDay:
                 if cells:
                     u.retreat = [self.nav.center(c) for c in cells[1:]] or None
             return
+        if u.retreat is None and u.target is None and u.act is None and self.lamp_leave(u):
+            return  # step 38 round 1: it doesn't stand by a lamp when dusk lights it
         if u.target is not None:
             tg = self.units.get(u.target) if isinstance(u.target, int) else None
             if tg is not None and tg.alive and self.shaded(tg.x, tg.y):
