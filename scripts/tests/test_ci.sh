@@ -180,7 +180,7 @@ check "live: unknown commit or option: usage error" "rc=2 rc=2" "$(live nosuch |
 
 check "build: CI runs backend tests without the simulations (scripts/test-sims.sh runs them before merge)" 1 \
   "$(grep -c 'test-backend.sh "\$svc" -q -m "not slow and not sim"' "$DIR/ci/build.sh")"
-check "test-sims.sh runs only the sim set" 1 "$(grep -c -- '-q -m sim' "$DIR/test-sims.sh")"
+check "test-sims.sh runs the sim set and the slow tests, which run nowhere else" 1 "$(grep -c -- '-q -m "sim or slow" "$@"' "$DIR/test-sims.sh")"
 
 check "build: frame budgets scaled for the Pis" 1 "$(grep -c '^export NEXIN_PERF_SCALE=4' "$DIR/ci/build.sh")"
 check "test-frontend passes NEXIN_PERF_SCALE into the test container" 1 "$(grep -c -- '-e NEXIN_PERF_SCALE=' "$DIR/test-frontend.sh")"
