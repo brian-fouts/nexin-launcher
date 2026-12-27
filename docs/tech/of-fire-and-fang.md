@@ -1937,3 +1937,10 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 - **When:** when the live average passes 4 ms or the slowest 1% passes 10 ms, before more matches share a worker, or before the next Python update. Otherwise leave it.
 
 **A villager coming back into earshot (art):** on sideways phones and 32:9 screens he appears in one frame inside the picture; the art-director suggests the same 0.2 s fade backwards.
+
+**Time-limit tests (not urgent; from the cto, 2026-12-27)**
+- Tests that time themselves with `cpu_ms` and then call `perf_scale()` are only probed afterwards, so if the Mac gets busy just then the limit can be up to 2.5x too wide. Seen in parts of `test_fang_sabotage`, `test_skimmer` and `test_nebula_tick`. Move them to `best_of` or `tickwise_min`.
+- Ten files have limits without `perf_scale()`: bling_orders, castle_bigmap, castle_pace, fang, fang_followers, fang_maps, fang_village, fang_weapons, fang_wings, shroom_levels. The Fang ones have about 2x room or are only printed.
+- CI keeps `NEXIN_PERF_SCALE=4` (Pis measured 2.36). Look again once about ten CI builds have printed their slowness.
+
+**The shadow of a figure that fades (art, after step 39):** when a figure fades in or out, its shadow still comes and goes in one frame; fading it needs a shadow material of its own. Look again after step 39 (torch shadows), which touches the same materials.
