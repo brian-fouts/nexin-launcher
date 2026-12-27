@@ -1520,16 +1520,13 @@ class VampireCore:
             u.target, u.prey, u.flee = None, None, None
             self.feint_cancel(u)  # step 11 fix round 1: a feint still on its way to the rim is given up for home
             if home_d > 1.0:
-                if self.dim(u) and self.dim_way(u, nx, ny) is not None:
-                    self.bot_walk(u, nx, ny)
-                else:
+                if not self.dim(u) or self.dim_way(u, nx, ny, entry=True) is None or not self.bot_walk(u, nx, ny, entry=True):
                     self._goto(u, wx, wy, layer="o")  # (no dark way at all: the sun is worse)
             else:
                 self._halt(u)
             return
         dim = self.dim(u)
         if (dim or self.visit_of(u)["stage"] == "wait") and u.act is None and u.target is None and u.lit and self.leave_light(u):
-            self.dim_wrong(u)
             return  # step 38 round 1: the lamps went on round it, or it is too weak to stand in the light
         if u.flee is not None:
             if math.hypot(u.flee[0] - u.x, u.flee[1] - u.y) > 1.5:
@@ -1611,7 +1608,7 @@ class VampireCore:
                 d = self.rng.uniform(lo + 1, hi)
                 c = self._walkable(min(max(vx + d * math.cos(a), x0 + 3), x1 - 3),
                                    min(max(vy + d * math.sin(a), y0 + 3), y1 - 3))  # never a goal in a rock or trunk
-                if self._clear_leg(u.x, u.y, *c) if dim else self._dark_way(u.x, u.y, *c):  # the way there stays out of every lit pool
+                if self.dim_way(u, *c) is not None if dim else self._dark_way(u.x, u.y, *c):  # the way there stays out of every lit pool
                     g = c
                     break
                 way = -way  # blocked one way round: try the other

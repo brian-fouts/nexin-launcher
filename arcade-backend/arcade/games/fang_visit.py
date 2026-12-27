@@ -386,7 +386,7 @@ class BotVisit:
         others = [v["stand"] for o, v in self._visits() if o is not u and v["stand"] is not None]
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         ring = self.known_lit_r() + 2.0
-        rays = self.dark_rays(x, y, n, reach)
+        rays, dim = self.dark_rays(x, y, n, reach), self.dim(u)
         if cost is not None:
             rays.sort(key=lambda e: cost(e[0], x + (e[0] + STAND_M) * e[1], y + (e[0] + STAND_M) * e[2]))
         for d, c, s in rays:
@@ -399,6 +399,8 @@ class BotVisit:
             if q < ring and not self._dark_way(vx + (sx - vx) * ring / q, vy + (sy - vy) * ring / q, sx, sy) and \
                     not self._dark_way(u.x, u.y, sx, sy):
                 continue  # a dark gap between pools it could only reach through the light
+            if dim and self.dim_way(u, sx, sy, entry=True) is None:
+                continue  # step 38 round 1: nor does a wounded one walk through light to get there
             return d, (sx, sy)
         return None
 
@@ -1220,14 +1222,20 @@ class BotVisit:
             self._halt(u)
             self._visit_stage(v, {"sabotage": "sabotage", "lurk": "sneak"}.get(v["kind"], "contact"))
             return True
+        if self.dim(u):  # step 38 round 1: under half blood it stays 2 m clear of the light, whatever stands in its way
+            v["way"] = None
+            if not self.bot_walk(u, sx, sy, entry=True):
+                self._visit_give_up(u, v, "dark")
+                return False
+            return True
         if v["way"] is None:
-            v["way"] = self.dim(u) and self.dim_route(u, sx, sy, entry=True) or self._dark_route(u, sx, sy)
+            v["way"] = self._dark_route(u, sx, sy)
         way = v["way"]
         while len(way) > 1 and math.hypot(way[0][0] - u.x, way[0][1] - u.y) <= 2.0:
             way.pop(0)
         if len(way) > 1 and self.t >= v["way_t"]:  # once a second: straight there as soon as that is dark
             v["way_t"] = self.t + LOOK_S
-            if self._clear_leg(u.x, u.y, sx, sy, entry=True) if self.dim(u) else self._dark_way(u.x, u.y, sx, sy):
+            if self._dark_way(u.x, u.y, sx, sy):
                 del way[:-1]
         self._goto(u, *way[0], layer="o", repath=1.0)
         return True

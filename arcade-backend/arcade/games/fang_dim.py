@@ -1,20 +1,16 @@
 """Of Fire and Fang step 38, tuning round 1: a vampire bot under half blood keeps out of the light, and no bot stands by a
 lamp when dusk lights it ("Numbers (LS)" item 6 c in docs/arcade/of-fire-and-fang.md).
 
-- Under DIM_BLOOD every walk of a bot at night goes by `dim_route`: legs DIM_CLEAR past the edge of every pool its side
-  remembers, straight or round the village on a ring of fixed points (worked out once per memory of the lights). An
-  animal or carcass counts only with such a way and no bow it saw lately in reach. No way: it waits where it is dark.
+- Under DIM_BLOOD every walk of a bot at night goes over a path layer of its own (`dim_layer`): the ground DIM_CLEAR past the
+  edge of every pool its side remembers, so what stands in the way can't bend it into the light. An animal or carcass
+  counts only with such a way and no bow it saw lately in reach. No way: it waits where it is dark.
 - From LAMP_EARLY_S before dusk an awake bot leaves the reach + LAMP_M of any lamp its side remembers, burning or not.
 Its side's memory and its own sightings, nothing else."""
 import math
 
-from . import fang_maps
-
 DIM_BLOOD = 0.5
 DIM_CLEAR = 2.0  # m past a pool's edge
-RING_N = 24  # points of the ring round the lit village
-DIM_S = 1.0  # x f: a way (or that there is none) is looked for once a second
-BAD_S, BAD_M = 20.0, 5.0  # x f and m: a walk that led into the light all the same (round a rock) isn't tried again there
+START_M, ENTRY_M, NEAR_M = 14.0, 4.0, 2.5  # m to the nearest dark ground from where it stands, from its stand, from an animal
 LAMP_M = 5.0  # m past a lamp's reach
 LAMP_EARLY_S = 30.0  # x f before dusk
 LAMP_EVERY = 1.0  # x f between two searches for shade
@@ -24,120 +20,94 @@ class BotDim:
     """Mixin on fang.Game (needs BotVisit, BotDay, VampireCore)."""
 
     def _dim_init(self):
-        self._dim_ring = (None, None, None)  # (the pools it is for, points, whether the leg from each to the next is clear)
+        self._dim_of, self._dim_key = None, ("d", 0)  # the pools the path layer is for (as `known_pools` keeps them), its key
 
     def dim(self, u):
         """A bot's vampire that is at night to feed, not to be seen."""
         return u.pid in self.bots and u.kind == self.VAMPIRE and self.night() and u.max and u.hp < DIM_BLOOD * u.max
 
-    def _clear_leg(self, ax, ay, bx, by, entry=False):
-        """The straight way from a to b stays DIM_CLEAR out of every pool it knows; from inside that margin it only leads
-        away, and into it only to an `entry` (its stand just outside a pool)."""
-        for lx, ly, r in self.known_pools():
-            need = r + DIM_CLEAR
-            d = fang_maps._seg_dist(lx, ly, ax, ay, bx, by) if (ax, ay) != (bx, by) else math.hypot(lx - ax, ly - ay)
-            if d >= need:
-                continue
-            end = math.hypot(lx - bx, ly - by)
-            if end < (r if entry else need) or d < min(math.hypot(lx - ax, ly - ay), end) - 0.1:
-                return False
-        return True
+    def dim_layer(self):
+        """The path layer (fang_path) of the ground DIM_CLEAR out of every pool its side knows; made once per memory of the
+        lights, when a wounded bot first asks."""
+        pools = self.known_pools() if self.lights_on() else ()
+        if self._dim_of is not pools and self._dim_of != pools or self._dim_key not in self.paths.masks:
+            self._dim_key = ("d", self._dim_key[1] + 1)
+            nav = self.nav
+            w, c, mask = nav.w, nav.cell, bytearray(b"\x01") * len(nav.walk)
+            for lx, ly, r in pools:
+                r += DIM_CLEAR
+                for row in range(max(0, int((ly - r - nav.y0) / c)), min(nav.h - 1, int((ly + r - nav.y0) / c)) + 1):
+                    dy = nav.y0 + (row + 0.5) * c - ly
+                    if abs(dy) >= r:
+                        continue
+                    half = math.sqrt(r * r - dy * dy)
+                    a = max(0, math.ceil((lx - half - nav.x0) / c - 0.5))
+                    b = min(w - 1, math.floor((lx + half - nav.x0) / c - 0.5))
+                    if a <= b:
+                        mask[row * w + a:row * w + b + 1] = bytes(b - a + 1)
+            self.paths.add_mask(self._dim_key, bytes(mask))
+        self._dim_of = pools
+        return self._dim_key
 
-    def _ring(self):
-        pools = self.known_pools()
-        if self._dim_ring[0] is not pools:
-            from .fang_vampire import HOME_OUT_M
-            (vx, vy), r = (self.m["village"]["x"], self.m["village"]["y"]), self.known_lit_r() + HOME_OUT_M
-            x0, y0, x1, y1 = self.m["play"]
-            pts = [self._walkable(min(max(vx + r * math.cos(a), x0 + 2), x1 - 2), min(max(vy + r * math.sin(a), y0 + 2), y1 - 2))
-                   for a in (2 * math.pi * k / RING_N for k in range(RING_N))]
-            self._dim_ring = pools, pts, [self._clear_leg(*p, *pts[(k + 1) % RING_N]) for k, p in enumerate(pts)]
-        return self._dim_ring[1:]
-
-    def dim_route(self, u, x, y, entry=False):
-        """The points of a way to x, y in the dark it knows, DIM_CLEAR out of every pool; None when there is none."""
-        if not self.lights_on() or self._clear_leg(u.x, u.y, x, y, entry):
-            return [(x, y)]
-        pts, ok = self._ring()
-        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-
-        def near(px, py):
-            k = round(math.atan2(py - vy, px - vx) / (2 * math.pi) * RING_N)
-            return [(k + s) % RING_N for s in (0, 1, -1)]
-        i = next((k for k in near(u.x, u.y) if self._clear_leg(u.x, u.y, *pts[k])), None)
-        j = next((k for k in near(x, y) if self._clear_leg(*pts[k], x, y, entry)), None) if i is not None else None
-        if j is None:
-            return None
-        best = None
-        for step in (1, -1):
-            way, k = [pts[i]], i
-            while k != j and ok[k if step == 1 else k - 1]:
-                k = (k + step) % RING_N
-                way.append(pts[k])
-            if k == j and (best is None or len(way) < len(best)):
-                best = way
-        if best is None:
-            return None
-        while len(best) > 1 and self._clear_leg(u.x, u.y, *best[1]):
-            best.pop(0)  # it is past the first point already: never back to it
-        return [*best, (x, y)]
+    def _dim_cell(self, x, y, reach):
+        """The nearest cell of that layer to x, y within `reach` m, or -1."""
+        layer, nav, ok = self.dim_layer(), self.nav, self.paths.ok
+        k = nav.cell_of(x, y)
+        if k >= 0 and ok(k, layer):
+            return k
+        best, to = reach ** 2, -1
+        for c in nav.cells_near(x, y, reach):
+            cx, cy = nav.center(c)
+            d = (cx - x) ** 2 + (cy - y) ** 2
+            if d < best and ok(c, layer):
+                best, to = d, c
+        return to
 
     def dim_way(self, u, x, y, entry=False):
-        """`dim_route`, kept for DIM_S while u walks it or asks about the same place again."""
-        kept = u.dim_ways
-        bad = u.dim_bad
-        if bad is not None and self.t < bad[2] and math.hypot(bad[0] - x, bad[1] - y) <= BAD_M:
+        """The point a walk in the dark it knows leads to for x, y (an `entry`: its stand just outside a pool), or None when no
+        such way leads there."""
+        if not entry and self.lights_on() and any((lx - x) ** 2 + (ly - y) ** 2 < (r + DIM_CLEAR) ** 2 for lx, ly, r in self.known_pools()):
             return None
-        key = (round(x), round(y), entry)
-        got = kept.get(key)
-        if got is None or self.t >= got[0] or got[1] is not self.known_pools():
-            if len(kept) > 12:
-                for k in [k for k, g in kept.items() if self.t >= g[0]]:
-                    del kept[k]
-            got = kept[key] = (self.t + DIM_S * self._f(), self.known_pools(), self.dim_route(u, x, y, entry))
-        return got[2]
+        a = self._dim_cell(u.x, u.y, START_M)
+        b = self._dim_cell(x, y, ENTRY_M if entry else NEAR_M) if a >= 0 else -1
+        if b < 0:
+            return None
+        ra = self.paths.region(a, self._dim_key)
+        if ra is None or ra != self.paths.region(b, self._dim_key):
+            return None
+        return (x, y) if b == self.nav.cell_of(x, y) else self.nav.center(b)
 
     def dim_food(self, u, x, y):
         """May a wounded bot go for the animal, carcass or herd at x, y? A dark way, and no bow it saw lately in reach."""
         return not self.bows_near(u, x, y) and self.dim_way(u, x, y) is not None
 
-    def bot_walk(self, u, x, y, repath=2.0):
-        """A bot's walk at night: straight as built, or under half blood in the dark only. False: it waits."""
+    def bot_walk(self, u, x, y, repath=2.0, entry=False):
+        """A bot's walk at night: straight as built, or under half blood in the dark only. False: no such way, it waits."""
         if not self.dim(u):
             self._goto(u, x, y, layer="o", repath=repath)
             return True
-        key, pools = (round(x), round(y)), self.known_pools()
-        walk = u.dim_walk
-        if walk is None or walk[0] != key or walk[1] is not pools or self.t - walk[3] > DIM_S * self._f():
-            way = self.dim_way(u, x, y)
-            if way is None:
-                u.dim_walk = None
-                self.leave_light(u)
-                return False
-            walk = u.dim_walk = [key, pools, list(way), self.t]
-        walk[3], way = self.t, walk[2]  # the way it is on, to its end: worked out again only for another place or light
-        while len(way) > 1 and math.hypot(way[0][0] - u.x, way[0][1] - u.y) <= 2.0:
-            way.pop(0)
-        self._goto(u, *(way[0] if len(way) > 1 else (x, y)), layer="o", repath=1.0)
+        to = self.dim_way(u, x, y, entry)
+        if to is None:
+            self.leave_light(u)
+            return False
+        k = self.nav.cell_of(u.x, u.y)
+        if math.hypot(x - u.x, y - u.y) <= math.hypot(x - to[0], y - to[1]) + NEAR_M:
+            self._goto(u, x, y, layer="o", repath=1.0)  # the last steps
+        elif k >= 0 and self.paths.ok(k, self._dim_key):
+            self._goto(u, *to, layer=self._dim_key, repath=1.0)
+        else:  # it stands in a pool or on its rim: out first
+            self._goto(u, *self.nav.center(self._dim_cell(u.x, u.y, START_M)), layer="o", repath=1.0)
         return True
 
-    def dim_wrong(self, u):
-        """It stands in the light on such a walk: what blocks the straight way bent its path. Not there again for BAD_S."""
-        if u.dim_walk is not None:
-            (x, y), u.dim_walk = u.dim_walk[2][-1], None
-            u.dim_bad = (x, y, self.t + BAD_S * self._f())
-            if u.goal is not None and math.hypot(u.goal[0] - x, u.goal[1] - y) <= BAD_M:
-                u.goal = None
-
     def leave_light(self, u):
-        """Out of the pools it knows by the shortest open way, DIM_CLEAR past their edge; in the dark already it stands
-        still. True while it goes."""
-        from .fang_visit import RAYS, STAND_M
-        if self.lights_on() and any(math.hypot(lx - u.x, ly - u.y) < r + STAND_M for lx, ly, r in self.known_pools()):
-            for d, c, s in self.dark_rays(u.x, u.y, RAYS, 30.0):
-                if self._open_line(u.x, u.y, c, s, min(1.0, d), d + DIM_CLEAR):
-                    self._goto(u, u.x + (d + DIM_CLEAR) * c, u.y + (d + DIM_CLEAR) * s, layer="o", repath=1.0)
-                    return True
+        """Out of the pools it knows, to the nearest ground DIM_CLEAR past them; there already it stands still. True while
+        it goes."""
+        if self.lights_on():
+            k = self._dim_cell(u.x, u.y, START_M)
+            k = k if k >= 0 else self._dim_cell(u.x, u.y, 2 * START_M)
+            if k >= 0 and k != self.nav.cell_of(u.x, u.y):
+                self._goto(u, *self.nav.center(k), layer="o", repath=1.0)
+                return True
         self._halt(u)
         return False
 

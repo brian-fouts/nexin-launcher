@@ -30,19 +30,36 @@ def clear(g, u):
     return min(math.hypot(lx - u.x, ly - u.y) - r for lx, ly, r in g.known_pools())
 
 
-def test_the_way_round_a_pool_stays_two_metres_clear_of_it():
+def test_its_ground_is_all_that_lies_two_metres_past_every_pool():
     g, v, herd = wounded()
     x, y = herd[0].x, herd[0].y
-    assert not g._clear_leg(v.x, v.y, x, y)  # the straight way leads through the village
-    way = g.dim_route(v, x, y)
-    assert len(way) > 2 and way[-1] == (x, y)
-    legs = list(zip([(v.x, v.y), *way], way))
-    for (ax, ay), (bx, by) in legs:
-        for k in range(51):
-            px, py = ax + (bx - ax) * k / 50, ay + (by - ay) * k / 50
-            assert all(math.hypot(lx - px, ly - py) >= r + fd.DIM_CLEAR - 0.05 for lx, ly, r in g.known_pools())
-    lx, ly, r = min(g.known_pools(), key=lambda p: math.hypot(p[0] - x, p[1] - y))
-    assert g.dim_route(v, lx + 0.5 * r, ly) is None  # something in the light: no such way
+    layer, pools = g.dim_layer(), g.known_pools()
+    for k in range(len(g.nav.walk)):
+        cx, cy = g.nav.center(k)
+        if g.nav.walk[k] and not g.nav.vgate[k]:
+            gap = min(math.hypot(lx - cx, ly - cy) - r for lx, ly, r in pools)
+            assert g.paths.ok(k, layer) == (gap >= fd.DIM_CLEAR) or abs(gap - fd.DIM_CLEAR) < 1e-6
+    assert g.dim_layer() == layer and g.dim_way(v, x, y) == (x, y)
+    lx, ly, r = min(pools, key=lambda p: math.hypot(p[0] - x, p[1] - y))
+    assert g.dim_way(v, lx + 0.5 * r, ly) is None  # something in the light: no such way
+    sx, sy = g._walkable(lx, ly - r - 1.2)  # an entry's stand lies nearer: up to there
+    if math.hypot(sx - lx, sy - ly) >= r:
+        assert g.dim_way(v, sx, sy, entry=True) is not None
+
+
+def test_what_stands_in_its_way_never_bends_it_into_the_light():
+    """A straight way 2 m clear of the light, but a rock on it: its path led round by the light side, and archers shot it."""
+    g, v, herd = wounded()
+    x, y = herd[0].x, herd[0].y
+    k = g.nav.cell_of(*g._walkable(v.x - 14.0, v.y - 9.0))
+    nav = g.nav
+    for c in nav.cells_near(*nav.center(k), 2.5):
+        nav.walk[c] = 0
+    nav.nav_version += 1
+    g.vampire_bot = lambda u, dt: g.bot_walk(u, x, y)
+    near = []
+    assert go(g, 60, lambda: near.append(clear(g, v)) or math.hypot(v.x - x, v.y - y) < 4.0)
+    assert min(near) >= fd.DIM_CLEAR - 0.8
 
 
 def test_a_wounded_bot_walks_round_the_light_to_the_herd_and_a_healthy_one_as_built():  # round 1, test 5
@@ -55,7 +72,7 @@ def test_a_wounded_bot_walks_round_the_light_to_the_herd_and_a_healthy_one_as_bu
         return math.hypot(v.x - x, v.y - y) < 4.0
     g.vampire_bot = lambda u, dt: g.bot_walk(u, x, y)
     assert go(g, 60, there)
-    assert min(near) >= fd.DIM_CLEAR - 0.6  # it cuts a corner of its ring by a step at most
+    assert min(near) >= fd.DIM_CLEAR - 0.8  # a leg cuts a cell's corner at most
     v.hp = 0.6 * v.max
     assert not g.dim(v)
 
@@ -76,6 +93,20 @@ def test_it_never_turns_back_on_its_way_round_even_in_a_fast_match():
     assert math.hypot(v.x - x, v.y - y) < 4.0 and walked < 110.0, walked
 
 
+def test_it_walks_right_up_to_a_stand_beside_a_pool_and_stays_there():
+    """The stand lies inside the 2 m: it stepped up to it and back out for the rest of its approach."""
+    g, v, herd = wounded(far=False)
+    lx, ly, r = min(g.known_pools(), key=lambda p: math.hypot(p[0] - v.x, p[1] - v.y))
+    d = math.hypot(v.x - lx, v.y - ly)
+    for gap in (1.2, 0.6):
+        x, y = lx + (r + gap) * (v.x - lx) / d, ly + (r + gap) * (v.y - ly) / d
+        g.vampire_bot = lambda u, dt: g.bot_walk(u, x, y, entry=True)
+        assert go(g, 20, lambda: math.hypot(v.x - x, v.y - y) < 0.6), gap
+        for _ in range(60):
+            g.step(0.05)
+            assert math.hypot(v.x - x, v.y - y) < 1.0
+
+
 def test_a_herd_near_a_bow_it_saw_does_not_count():
     g, v, herd = wounded(far=False)
     x, y = herd[0].x, herd[0].y
@@ -88,8 +119,7 @@ def test_a_herd_near_a_bow_it_saw_does_not_count():
 
 def test_with_no_way_in_the_dark_it_waits_where_it_is_dark():
     g, v, herd = wounded()
-    g.dim_route = lambda *a, **k: None
-    v.dim_ways.clear()
+    g.dim_way = lambda *a, **k: None
     at = v.x, v.y
     g._goto(v, v.x + 5.0, v.y)
     assert g.bot_walk(v, herd[0].x, herd[0].y) is False
@@ -104,7 +134,7 @@ def test_with_no_way_in_the_dark_it_waits_where_it_is_dark():
 
 def test_it_waits_out_no_sunrise_for_want_of_a_dark_way_home():
     g, v, _herd = wounded()
-    g.dim_route = lambda *a, **k: None
+    g.dim_way = lambda *a, **k: None
     went = []
     g.t += g.left - 12.0 * g._f()
     g.phase, g.left, g.day = fang.clock_at(g.t, g.speed)
@@ -116,19 +146,19 @@ def test_it_waits_out_no_sunrise_for_want_of_a_dark_way_home():
 
 def test_a_lamp_its_side_never_saw_changes_no_way():
     g, v, herd = wounded()
-    x, y = herd[0].x, herd[0].y
-    before = g.dim_route(v, x, y)
-    (ax, ay), (bx, by) = before[0], before[1]
-    pools, rows = g.known_pools(), dict(g.vrows)
-    b = next(b for d in range(0, 12) if (b := g.place_building("torch", (ax + bx) / 2 + d, (ay + by) / 2 + d, done=True)) is not None)
+    layer = g.dim_layer()
+    mask = g.paths.masks[layer]
+    x, y = v.x + 6.0, v.y + 4.0
+    rows = dict(g.vrows)
+    b = next(b for d in range(0, 12) if (b := g.place_building("torch", x + d, y, done=True)) is not None)
     g.vrows.clear()
     g.vrows.update(rows)
     g.vknown.discard(b.bid)
-    assert g.known_pools() == pools and g.dim_route(v, x, y) == before
+    assert g.dim_layer() == layer
     g.vrows[b.bid] = (g._vrow(b), g._light_of(b))
     g.vknown.add(b.bid)
     g.vknown_ver += 1
-    assert len(g.known_pools()) == len(pools) + 1
+    assert g.dim_layer() != layer and g.paths.masks[g.dim_layer()] != mask
 
 
 # ---------------------------------------------------------------------------------------------------- before the lamps go on
@@ -186,21 +216,10 @@ def test_a_lamp_it_never_saw_does_not_move_it():
 def test_looking_for_a_dark_way_is_cheap():
     g, v, herd = wounded()
     x, y = herd[0].x, herd[0].y
-    g.dim_route(v, x, y)
-    cost = best_of(lambda: g.dim_route(v, x, y))
-    print(f"a dark way: {cost:.3f} ms")
-    assert cost < 0.5 * perf_scale()
 
-
-def test_a_walk_that_still_led_into_the_light_is_not_tried_again_at_once():
-    """Something in the way bent its path into a pool: it stepped out and in again for the rest of the night."""
-    g, v, herd = wounded(far=False)
-    x, y = herd[0].x, herd[0].y
-    assert g.bot_walk(v, x, y) and v.dim_walk
-    v.goal = (x, y)
-    g.dim_wrong(v)
-    assert v.goal is None and v.dim_walk is None
-    assert g.dim_way(v, x, y) is None and not g.dim_food(v, x + 3.0, y)
-    assert g.dim_way(v, x + 12.0, y) is not None  # elsewhere it may
-    g.t += fd.BAD_S * g._f() + 0.1
-    assert g.dim_way(v, x, y) is not None
+    def afresh():
+        g._dim_of = None
+        g.dim_way(v, x, y)
+    new, kept = best_of(afresh), best_of(lambda: g.dim_way(v, x, y))
+    print(f"a dark way: {kept:.3f} ms, {new:.2f} ms when a lamp changed")
+    assert kept < 0.1 * perf_scale() and new < 5.0 * perf_scale()

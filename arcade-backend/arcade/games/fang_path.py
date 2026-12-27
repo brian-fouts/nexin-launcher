@@ -67,10 +67,11 @@ class PathQueue:
         return nav.walk[k] and (layer == "h" or not nav.vgate[k]) and (layer not in self.masks or self.masks[layer][k])
 
     def add_mask(self, layer, mask):
-        """Register an extra layer (SH5); older extra layers and their caches are dropped (one live at a time)."""
+        """Register an extra layer (SH5; the wounded bots' "d"); older ones of its kind (`layer[0]`) and their caches are
+        dropped: one of each lives at a time."""
         if layer in self.masks:
             return
-        for old in list(self.masks):
+        for old in [m for m in self.masks if m[0] == layer[0]]:
             self.masks.pop(old)
             self._pass.pop(old, None)
             self._regions.pop(old, None)

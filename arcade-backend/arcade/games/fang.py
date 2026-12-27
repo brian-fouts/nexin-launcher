@@ -141,8 +141,7 @@ class Unit:
         self.shade_end = None  # young vampires: seconds until the sun reaches its spot (None = not within the window)
         self.struck = {}  # who struck it lately {uid: match second}, and a vampire bot's answers by day (step 38)
         self.answer_t = self.run_t = self.run_next = -math.inf
-        self.dim_walk = self.dim_bad = None
-        self.dim_ways, self.lamp_day, self.lamp_next = {}, 0, -math.inf  # fang_dim: ways in the dark, the lamp it left at dusk
+        self.lamp_day, self.lamp_next = 0, -math.inf  # fang_dim: the lamp it left at dusk
         self.retreat = None  # a vampire bot's way to shade (waypoints); always None for a person's vampire
         self.sunmemo = None  # young vampires: the look-ahead memo
         self.mult = 1.0  # speed multiplier (hungry x0.75, carrying x0.7 to x1: fang_skills.walk_mult)
