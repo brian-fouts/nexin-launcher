@@ -5826,7 +5826,7 @@ above say *default* and this says a number, this wins.
 | A bot hero may, as a player of its own | Only a person |
 |---|---|
 | put up a piece of the plan the people have (or the default, if nobody voted) in the **wood tier**: walls, gates, towers, bells, torches, braziers, up to its difficulty's share. Wood tier = as first built; towers, bells and braziers cost some stone too | vote, propose, switch |
-| do it one at a time, as its own site, led by itself, with one villager that `bot_may` allows | give anybody the "Build the plan" order, or end it |
+| do it as its own site, led by itself, with one villager that `bot_may` allows; up to two sites at a time (item 12) | give anybody the "Build the plan" order, or end it |
 | only from stock beyond its reserve **+ 40 wood + 10 stone**, so a person can always buy a tower | stone upgrades, the forge and its smith, repairs |
 | man an empty tower with an unmarked bowman, as today | anything outside the plan; teardown |
 
@@ -5910,6 +5910,54 @@ direction to the trees, which is its use.
 4. The bot whose builder was taken gets another for its site; a raid that lost its soldiers goes home.
 5. Box text: from the vote's end with a sighting every second it shows; gone at the first builder and never back; not at night, not for a vampire, a watcher or a fallen hero; both lines fit at 1280 x 720, 844 x 390 and 390 x 844 without moving a row.
 6. The 44 all-bot matches: equal row by row.
+
+**12. Bots close the ring by the first dusk, beside people (2026-12-27; math and the builder's nine runs)**
+
+The owner wants one finished, unbroken wall. Wood and stone aren't short on day 1; walking eats the time. At 3v3, Fast, Normal, seeds 11 / 12 / 13, pieces of 30 at dusk: today 30 / 23 / 20; next piece near the last one 30 / 27 / 30;
+two sites a bot 30 / 29 / 30; **both 30 / 30 / 30** with 238-305 wood and 137-154 food left (dawn needs 54). So: both.
+
+*Where it holds:* `not bot_village()`, Normal and Hard, a person active, idle or gone, after the vote. Easy keeps its bell and tower, no wall. **All-bot villages stay exactly as they are until step 38 has passed its guard;** then
+the same rules go in there as a step of their own, with one run of the 44 + 32. 1v1 has no bot beside a person. Seconds x f.
+
+*a. The next wall piece.* A **hand** = one own site with its one worker. The missing pieces of the line, without those that have a site, in the order of `_line_queue` (open ends first, then what lies behind them). Of the **first 6** a hand takes the
+one nearest to the last line piece **that hand** put up; a hand without one takes the first piece at the end with fewer hands on it (equal: the plan's order). Other pieces keep the plan's order.
+- So the wall is one line that grows from the first gate at two ends, a hand staying at its end. No bot has a side of its own and nobody starts on "the most exposed side": both leave separate stretches, which is what the owner complained of.
+- A line piece whose wood is short is waited for. A piece that lacks only **stone** doesn't hold up the wall: the hand takes the next line piece it can pay.
+
+*b. When the wall goes first.* Until then the plan's own order, so Firelight still starts with light and Watchposts with its post. All hands go to the line, until it is closed, as soon as
+**missing line pieces x 8 s >= hands x (seconds to the building stop - 20 s)**, and from dawn of day 2 on whenever a piece is known to be missing. (8 s = 4.2 building, ~2 walking, ~2 handing over. At 3v3 with 4 hands about 1 min of 114 s Fast is left for the
+plan's first pieces; with 2 hands at 2v2 about 35 s.)
+
+*c. Two hands a bot, with a cap for the village.* Every bot may have its first hand, as today. It opens a second one only while all of this holds:
+- the hands of all bots + the villagers people gave "Build the plan" are fewer than **ceil(living workers / 5)**: 2v2 3, 3v3 4, 4v4 5, 6v6 8. Bots without a site come first;
+- food and water in stock each cover the next dawn (`upkeep_need` of everybody living);
+- the worker is one `bot_may` allows and **not the last one** on water, on wood, on stone or on food (berries and hunt together). `_builder_rank` picks, as today. Never a soldier.
+
+A hand with nothing it can build or pay goes back to its job at once, on its own: it doesn't wait for the bot's other hand.
+- *What it costs:* at most 1 more worker of 12 at 2v2, 2 of 18 at 3v3, 3 of 36 at 6v6, for at most 114 of the 145 s after the vote: 6-9% of the day's labour, and less in fact, since the same pieces are built with less walking. Soldiers,
+  arming and tower bowmen don't change, nor does what a bot leaves in stock (item 6's reserve + 40 wood + 10 stone). No income, price or build time changes.
+
+*d. Dusk.* No new site from 60 s before dusk, as today; with **6 or fewer** line pieces missing the hands go on with the line until **40 s** before dusk. A paid site is finished if its worker is there, else at dawn. Still open at dusk: one gap, on the side
+across from the first gate. The night is as today with an open wall (recall to the lit spots, no building), and the gap is the first thing at dawn (b).
+
+*e. People first.* A site of a person, or paid by a person's "Build the plan", is never a bot's piece; a piece taken down stays out; no second hand opens and no new piece is paid while a vote or proposal is open. A villager a person takes from
+a bot (item 11a) is his: the bot finds another for that site or leaves it. Item 7's table reads "up to two at a time, each with one villager".
+
+*Night 1 gets harder for vampires beside people only.* That is what the wall is for, and a ring that people close by hand does the same today. The ways in stay: whoever is still outside, the edge lunge, a bar broken, beasts. No vampire number changes here.
+
+**Done means (item 12)** - 1 to 7 set-up states in CI, 8 to 11 by hand, once, natively
+1. Two hands, line half built: after every piece paid, all pieces with a site or standing are one stretch but for at most 3 free places behind an end; in the first 20 pieces of one hand at 3v3 the mean step is <= 8 m (today 11.5-21.7).
+2. The wall-first moment by the formula, one second before and at it, for Firelight and Watchposts at 2v2, 3v3 and 6v6; on day 2 a known gap comes before a missing tower.
+3. Stone 0, wood 300, Firelight: at the wall-first moment the line goes on. Wood under the price: the hand waits and pays nothing below reserve + 40 / 10.
+4. Cap: 6v6 with 5 bots 8 hands; with 4 people's plan builders 5, one a bot, never fewer than one a bot; 2v2 one bot 2. Food one under the dawn's need: no second hand.
+5. The last worker on water, wood, stone and food is never the second hand; no soldier ever; a hand without work is back at its job within 2 s while the other builds.
+6. 6 missing at 50 s before dusk: goes on; 7 missing: no new site; at 39 s: none in both.
+7. `test_no_takeover.py`, person active, idle and gone, two hands: no hand-given villager, no person's site, nothing during a proposal. An all-bot match gives the same rows as before, tick by tick to dusk of day 1.
+8. **Ring closed at the first dusk** (every line piece finished), one idle person, Normal, Fast: 3v3 with two bots, seeds 11-20: **at least 9 of 10 for each plan**. 2v2 with one bot and 6v6 with five, seeds 11-15: at least 13 of 15 over the three plans, each.
+   A ring that isn't closed misses at most 3 pieces, all in one gap.
+9. In the same runs at dusk: food and water >= the next dawn's need, nobody hungry at dawn 2, wood never under the reserve through a bot; what was gathered on day 1 (all four goods) >= 85% of the same seeds before the change; every tower that stands is manned as before.
+10. The 3v3 runs go on to dawn 2: bot vampires that were awake at dusk have a contact in >= 80%. Under it nothing is loosened: the log comes to the game-designer.
+11. The 44 all-bot matches: equal row by row (one of them in CI is enough if 7 holds).
 
 **Done means (TP)** - by formula or a set-up state, no sims in CI
 1. Seven line sizes, three plans, 11 values of S0: pieces as item 1 (+-2), all placeable in build order, straight runs, 4 corners; every prefix of the wall order is one connected line.
@@ -6285,6 +6333,8 @@ the humans remember, never the truth.
 **D, how it is counted.** It closes a hole in U: with one dawn in stock the last water carrier could be armed, by night anybody at all, and nobody went back to the river.
 - **A day needs** 2 food + 2 water a person (heroes and settlers bought too), and the wood all standing lights burn in a night.
 - **A day brings:** water and wood 60 a worker; berries 60 a worker, at most what the bushes grow at a dawn (15 / 40 / 75); hunting 36 a hunter, at most 36 / 36 / 72 (36 x max(1, S0 // 24)), 0 with no herd above its floor.
+  **Changed 2026-12-27 (with D2): once hunters have found the herds at their floor, hunting counts what was brought home since dawn,** still at most that number, not 0. Seen in play and in one match: the herds' spare animals are taken by second 40 and the bushes bare by second 80. From then on D saw a
+  village that finds no food, although it had just brought in a whole day's, and stone and village size stood still till dusk "for want of food" while pickers and hunters waited at bare bushes. The herds bear again at dawn. A herd that is gone brings nothing home the next day, and then counts 0.
 - **Wood: always at least one stays**, two when the lights burn over 60.
 - **Who counts as being there** (for K, U and D): not one who has "Build the plan" or works a forge. He may stand in the list as a water carrier, but he is building. Other hand-given ones count.
 - Already too few there, by a person's order or a loss: the target takes no more of them. It sends nobody back and takes others as before.
@@ -6299,6 +6349,9 @@ the humans remember, never the truth.
   never comes back, the bushes bear again at every dawn.
 - Both goods must pass, each by D or by D2. All else stays: a settler's price leaves the next upkeep and any food or water target; K and U as built.
 - **The same for taking a villager off food or water,** reckoned without him, with one floor: **the last one on water and the last one on food (berries or hunting) never goes for a target,** however full the store. Wood stays under D alone.
+- **Village size looks after its own newcomers:** when D and D2 both say no and more hands would help (12 or 13, not 14), the target sends **one free villager** to that good, by item 2's pick, and waits 30 s before the next. He goes where the day's food grows most (berries or hunting); K, U and D hold for the work he leaves,
+  and he counts in the "half of the free workers". He stays there as in any default job, still free, and no target's. The row says "on it" while one is sent; 12 or 13 only when nobody can go. So one press on "Village size" is one thing to think of, not three.
+  **Only village size does this.** It alone adds mouths. Soldiers and stocks just take another villager or wait: sending a woodcutter for food so that a picker can cut wood helps nobody.
 - **Why ten days, not three:** a settler eats, and a soldier stays a soldier, for the rest of the match, and nobody is sent back. Three days would only move the hunger to day four. Villages fall in nights 4 to 7 or stand a little past 12, so ten days of the shortfall is the rest of the match.
   It is measured anew for every settler and villager: as the store shrinks, it stops by itself and leaves ten days to send people out.
 - **What it gives** (food needed in store, all bushes picked: one picker, two at 6v6; no herds; the price comes on top):
@@ -6324,7 +6377,12 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 - Soldiers a target can add at the start: 6 / 18 / 36 workers less K = **3 / 14 / 30**. A person can still arm more by hand.
 - Lights are free of K, U and D: a repair takes seconds and the villager goes back.
 - **A stock target is a number to gather to, not a lock.** A person's click, the plan, repairs and forge work may spend below it, then it fills again. That makes "keep 100 wood" the plan's supply line.
-  A lower target never spends a good a higher one is short of. A bot beside a person doesn't spend below a stock target either (on top of its own + 40 wood, + 10 stone).
+  A lower target never spends a good a higher one is short of. **The voted plan comes first, then the store fills** (2026-12-27, with D2; it replaces "a bot beside a person doesn't spend below a stock target either"): `bot_keep` no longer adds the stock target, for wood and stone, plan and raids alike. A bot leaves what
+  "Build the plan" leaves + 40 wood + 10 stone, as before targets existed.
+  - *Why:* both are the people's own words, the vote and the number, and the wall is what the first night asks for. Measured in one 3v3 match, wood target 380 set at second 32: bots kept 452 wood, so the first piece came after second 120 with 440 in store, and 31 of 43 pieces were open at dusk beside 629 wood nobody used.
+    The number isn't lost: its extra woodcutters pay for the plan, and when the plan stands bots spend nothing more and the store fills up. A person who saves for something has the 40 + 10 (a tower), and their click always goes before the bot's next piece.
+  - **What the row says:** Wood and Stone, short, with somebody on it: code **15 "the plan is built first"** instead of "on it", while a vote is decided, no vote is open, it is day, a bot plays beside them and the plan has a piece that bots may place. A calm reason: no line, no "stuck". It goes by what the village
+    remembers, as the plan's own count does.
 
 **4. How each kind fills**
 - **Lights.** Known damaged lights go to the front of the repair list, before gates, for all repairers. A fallen one is built again on its place at the normal price (torch 3 wood), for
@@ -6360,6 +6418,7 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 | 3 | "no wood to spare" | 9 | "no storehouse" |
 | 4 | "no stone to spare" | 10 | "nothing left to gather" |
 | 5 | "food and water come first"; on Food "water comes first", on Water "food comes first" | 11 | "the forge is making them" |
+| 15 | "the plan is built first" (item 3, wood and stone) | | |
 | 12 | "too little water comes in" (D2) | 13, 14 | "too little food comes in", "the land feeds no more" (D2) |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
@@ -6405,10 +6464,14 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 16. The last water carrier: not taken by a soldier, stone or wood target, by day, after the recall or at night, with water for one dawn or 400 in stock; code 5. The last woodcutter: the same, code 7. A person's order takes either at once.
 17. Two on water, one of them with "Build the plan": the other counts as the last.
 18. A full water target at 6v6 with two carriers, both its own: both stay on water, held by nobody.
-19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
+19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor, nothing brought home, and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
 20. **D2** (own step; it changes 19: with 400 food and the herds at their floor, 27 people do buy, with 200 they don't): 3v3, 23 people, one berry picker, two water carriers, no herds: with 128 food and the price it buys one, one food less none, code 14; no water carrier and 400 water: none, code 12.
     656 food, 2 000 water, one berry picker, no herds, size from 20: buys up to 33 and stops with code 14. The last one on water, and the last one on food: never taken, with 2 000 in store. A second berry picker at 3v3, 27 people, no herds: goes with 194 food, stays with 193.
     15 and 16 hold unchanged. Ten days on after the last purchase D2 allowed, with nobody ordered about and the herds gone: nobody hungry (reckoned day by day, no match). The 44 bot matches: equal row by row.
+21. **Plan before stock:** a person, two Normal bots, Firelight voted, wood target 380 and stone 60: a bot places the next piece as soon as its price + the reserve + 40 wood + 10 stone is there, the same pieces at the same stock as without targets; row code 15, and "on it" with no piece left, no bot beside, at a vote or on Easy after its
+    bell and first tower. Plan standing: the store fills to 380 and no bot spends below it but for a piece that fell.
+22. **A day's food already in:** 3v3, 23 people, bushes bare, herds at their floor at second 100, 36 meat brought home since dawn, 126 food: village size buys, a stone target gets a picker, one picker and one hunter stay. The same with nothing brought home and nobody hunting: 14 with the herds at their floor;
+    with game left one free woodcutter goes hunting ("on it"), nobody else moves for 30 s, then the settler is bought. All woodcutters hand-given: 13, nobody moves.
 
 **Done means (ST), popover (step 33)**
 1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers, lights and the free count from `vc`, the rest from `r`), every text
@@ -6951,7 +7014,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   3. deaths <= 63, skips <= 36, people killed <= 329. No more room is given: skips were 25 when the plans were done;
   4. killed before first contact <= 4. At 5 or 6 each one is traced, and it passes only if none of them died because of a shadow or a lurk; 7 fails;
   5. the 32 extra 3v3 matches: contact >= 87%, deaths <= 58.
-- **The last one out: a coven never just stays home** (step 38; owner: "the vampires will lose if they don't take risks"). Bots feed on animals first, as built. Then:
+- **The last one out: a coven never just stays home** (step 38; owner: "the vampires will lose if they don't take risks"). Bots feed on animals first, as built. *(Tuning round 1, below, sends each bot, not one a coven.)* Then:
   1. **When:** at `left` <= `home_need_s` + 75 s, a coven with two or more living bots, no vampire of it (a player's too) has had its contact tonight, no bot has an entry under way, and none has the blood for item 5's edge lunge.
   2. **Who:** the bot with the most HP. One a night; no second one goes when it fails.
   3. **What:** one blow at a wall, gate, tower or the storehouse, then out and home. Never a person, so it needs no claim. No soldier or hero it sees within 8 m of the spot.
@@ -6985,6 +7048,49 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
     Until step 38 is built the test asks for <= 1 alone; the second half comes with the rule.
   - *Tests:* seed 18's end set up (burnt nest, shade, 63 HP, hero with 42 HP at 1.4 m, nobody else): it strikes within 0.5 s and wins; the same with three soldiers within 8 m and shade 12 m off: it runs; no shade to run to: it strikes; a lone hero 1.3 m from a day hide: no strike, a worker: strike;
     a bot asleep in its unburnt nest: as built. Then the 30 seeds once, and the 44 matches of step 38 anyway: 26 of the 51 deaths there came by day after a burnt nest, so deaths should fall; if they rise, bring me the list.
+
+- **Step 38, tuning round 1** (game-designer, 2026-12-27, on c35d88d6). Where it differs from the lines above, this wins.
+
+  *Why no lurk came* (nine layouts worked out; ten matches watched, 1v1, 3v3 and 6v6, nights 2 and 3):
+  - Bots' towns are shut on nights 2 and 3: not one open gate or missing wall piece at any look. A shut line lets no vampire in, so its inner shadows are out of reach for good, whatever the numbers.
+  - **Watchposts throws shadows outward,** 1 to 4 m from the dark. 3v3 Normal seed 12, night 3: at 14 of 14 looks a worker had passed within 6 m of such a spot in the last minute and nobody stood there now; at 12 of 14 one came within 5 m in the next 45 s. The bot asked for a worker of the last **10 s**, and only when
+    it had found nobody to take: that one it takes from the dark anyway. So the choice was at fault, not the 6 m.
+  - Through a broken gate the nearest inner shadow is 13 to 27 m of light away at 3v3 (Stone Ring 20, Firelight 18, Watchposts 13), 14 and 13 at 6v6 (Stone Ring 36), 28 to 32 at 1v1. 18 m reached hardly any.
+
+  **a. Lurks**
+  1. **First, not last:** from its night on, a bot's next entry after its first contact looks for a lurk **before** a take, up to its row's number. No spot: the take as built, in the same look or the next.
+  2. **Where people pass:** a worker the bot itself saw within **6 m of the spot in the last 60 s** (was 10), nobody it sees within 5 m now. **Or** the spot lies within 8 m of the door of a storehouse its side remembers, or of a gate it saw broken: people come by there, and walls hide them from it. Of several spots: a passer seen first, then the
+     latest pass, then the shortest way.
+  3. **The way in: at most 27 m of light** (6 s; was 18), straight or with one bend at an opening: a gate it saw broken **or the gap of a wall piece it saw fallen or never saw standing**. Dark stretches cost nothing. The blood line of item 3.2 counts this depth, so with 2 bows near it needs ~0.8 and with 3 it doesn't go.
+  4. **It opens the town itself:** from the lurks' night on, a bot that may break a bar takes first the gate from which a town shadow lies within 27 m. Same nightly limits, blood and tower rules as built. The gate stays open until somebody mends it: that is the player's answer, next to the torch.
+  5. The nights (Easy 4, Normal 3, Hard 3), the numbers a night, 45 s, 5 m and all ends stay. **Fair:** its own sightings, buildings and lights its side remembers, nothing else.
+  6. **Goal, over the 44 + 32 matches: 8 lurks begun or more, in 6 matches or more** (0 now), **3 kills or more out of a lurk;** on Watchposts, Normal and Hard, one in every second match in which a bot had its contact on night 3 and still has the blood to go in. Stone Ring and Firelight have no number: a shut town is safe from lurkers, and that is
+     what the wall is for. There the test is a set-up town with a gate broken. The log keeps for each lurk: plan, night, inside or outside, how it ended.
+
+  **b. The last one out becomes "one last blow", for each bot.** It never went because some bot of the coven always had its contact. The owner's rule is about every vampire: a visit every night unless it is at risk of death.
+  1. At `left` <= `home_need_s` + 75 s (about night second 90 to 110), **every living bot without a contact of its own tonight** and without the blood for the edge lunge goes for its one blow by the sum and limits above (8 m, n x V <= 4, blood 0.25 to 0.42, no soldier or hero within 8 m). One at a time, the most HP first; each once a night.
+  2. **The last living vampire** of a side needs 0.1 more: its death ends the match. (Before: it never went.) Players' vampires: never sent.
+  3. Only who doesn't pass that sum is `skipped(blood)`. So **half blood no longer excuses a night, being near death does**. Down to there it feeds on animals first, as built.
+
+  **c. Wounded and out of the light.** Under half blood a bot is there to feed, not to be seen:
+  1. **Every walk of a bot under 0.5** (to an animal, a carcass, a prowl point, home) goes by `_dark_route`: never through a pool its side remembers, 2 m clear of it. An animal or carcass counts only if such a way leads there and none of the bows it has seen in the last 60 s is within 25 m (30 m from a tower) of it. No such way: it waits where it is dark.
+     Only the last blow of b and the edge lunge take it into light.
+  2. **Before the lamps go on:** from dusk - 30 s an awake bot, at any blood, isn't within the reach + 5 m of a lamp its side remembers, burning or not: it moves on to shade or, once it is dark, to the dark outside. (Two stood beside the town when the lamps went on round them.)
+  3. By day nothing new: it may already feed up to 0.8 on ways without sun. No free healing.
+
+  **d. The long way round.** The three lost nights: from the west side the north way is lit, so the bot walks 154 to 171 m round the south, 34 to 38 s and a slow start, and is called off at 40 s, a step from its entry. **Limit of the approach = max(40 s, 1.3 x its dark walk + 6 s), at most 60 s.** Which entries it may choose stays as built (walk x 1.1 < 40 s, first blow by
+     second 120). Called off once for time, it takes the entry with the shortest walk next.
+
+  **The guard stays as it is.** More living vampires do change the mix: under half blood at dusk were 102 of 362 bot-nights, and those miss 36%, the others 4%. Of all nights, dead bots counted, contact rose from 76 to 79%, so the day rule is right and stays. But a wounded vampire that stays home is what the owner doesn't want, so its night counts.
+  - **90% can be reached:** with 96% of the healthy and 75% of the wounded (today 64%) it is 90.1%. Contact >= 90%, skips <= 36, deaths <= 63, people killed <= 329, plans >= 80% (Watchposts 90%), other reasons <= 2 stay, and so do contact >= 87% and deaths <= 58 in the 32.
+  - **Killed before first contact stays <= 4** (5 or 6 traced, 7 fails). Nine is a fault, not a matter of numbers: seven of the nine went about with 3 to 33% of their blood, six of them through archers' light on their way. That is c.
+  - The log also prints contact for >= 0.5 and < 0.5 blood at dusk; no limit on either, they show where a miss comes from.
+  - If deaths rise over 50, name the last blows among them first. The next step would be 0.25 -> 0.3, never staying home again.
+
+  *Tests:* (1) Watchposts 3v3, a worker passed 6 m from an outer spot 50 s ago, others free to take: the bot lurks; 61 s ago: it takes. (2) A gate broken, inner shadow 20 m of light away by the storehouse door, nobody seen: it goes in at 0.8 blood with no bow; at 28 m: no; the gap of a fallen wall piece the same; one it hasn't seen fall: no.
+  (3) Two gates, one with a shadow in reach: that bar first; the nightly limit holds. (4) Three bots at 0.45 / 0.40 / 0.30, a fourth had its contact: the three strike one after the other; at 0.24: `skipped(blood)`; the last vampire goes at 0.36 and not at 0.34 where the sum is 0.25. (5) A bot at 0.3, a herd behind a pool:
+  round it, never through; a bow seen 20 m from the herd: not that herd. (6) Shade 3 m from an unlit lamp at dusk - 30 s: gone before the lamps burn. (7) A dark walk of 165 m: it arrives and strikes; blocked for good: off after 54 s. (8) Leak: a passer, a broken gate or a fallen wall nobody of its side saw changes nothing.
+  **One round:** the seven tests' code, then the 44 and the 32 once, and the 30 seeds. What still misses comes to me with the log.
 
   A limit of step 38 missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
 
@@ -7630,7 +7736,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
       - **Built (2026-12-26, branch work/fang-tp, `fang_botplan.py`):** `bot_ring` and its helpers are gone; bots read the chosen plan's list in its own order. Where the plan was open:
         (1) what stands is what the humans remember standing, so a wall broken unseen isn't put back until somebody saw it gone;
         (2) an all-bot town keeps tonight's lamps and the repairs, or `SPARE` if that is more. The forge comes when nothing of the plan is left, then Hard's stone (only where the plan has a stone line). Lost starter lights come back last, never beside a person;
-        (3) beside a person a bot leaves item 6's whole reserve + 40 wood + 10 stone, for weapons too;
+        (3) beside a person a bot leaves item 6's whole reserve + 40 wood + 10 stone, for weapons too (a stock target adds nothing: "Numbers (ST)" item 3);
         (4) a bot's site whose builder died gets a new one. Before, that bot never built again (one 1v1 town stood six walls short with 793 wood);
         (5) people who won't step off never stop the plan: a pass that finds only blocked spots leaves them alone for 3 s and looks at the pieces after them;
         (6) nobody mends a corner wall from its outer face any more (at 1v1 one spot there was nearer to the middle than the wall itself).
