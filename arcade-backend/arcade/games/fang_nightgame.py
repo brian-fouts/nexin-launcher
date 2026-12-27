@@ -31,6 +31,7 @@ DEER_AGAIN_S = 1.0
 WALL_BLOOD = 0.35  # point 10: one blow at a building from the edge of the dark
 EDGE_LOOK_S = 4.0  # x f: the search for that building takes about this long
 EDGE_BY_S = 155.0  # x f: that blow by then
+EDGE_TIES = 4  # sides no nearer to the dark than the best one so far, looked at for less threat or a shorter walk
 
 
 def edge_volleys(depth):
@@ -299,9 +300,51 @@ class NightGame:
         v = self._visit_now(u)
         return not self.beside_person() or not (v is not None and v["contact"] or self.lunge_waits(u))
 
-    def shot_waiting(self, u):
-        """An arrow came at it while it waited near its beasts' piece: another dark spot."""
+    def gap_waits(self, u, blood):
+        """A piece of the ring is down as far as its side knows, and it has the blood and the aim to go in there: no animal
+        and no den before that. It waits in the dark by the gap for somebody its visit may go for, until the gap is closed."""
+        from .fang_visit import ENTER_BLOOD
+        v = self._visit_now(u)
+        return blood >= ENTER_BLOOD and v is not None and v["stage"] == "approach" and bool(self.known_gaps()) and \
+            self.night() and self.aim_room(u)
+
+    def gap_stand(self, u):
+        """One think's walk to the dark spot by the nearest gap, or standing there. False: it knows none. As close to the gap
+        as the dark goes, for it looks in through 2 m of wall; where an arrow found it, further off."""
+        from .fang_botnight import SHOT_M, SIEGE_RETRY_S, SIEGE_RINGS, SIEGE_WAIT_R
         st = self.bn(u)
+        g = st["gap"]
+        if g is None or g["at"] not in self.vgaps.values():
+            at = min(self.vgaps.values(), key=lambda q: math.hypot(q[0] - u.x, q[1] - u.y))
+            g = st["gap"] = {"at": at, "spot": None, "ring": -1, "next": -math.inf}
+        if g["spot"] is not None and not self._dark_way(u.x, u.y, *g["spot"]):
+            g.update(spot=None, ring=-1)  # a light went on
+        if g["spot"] is None:
+            if self.t < g["next"]:
+                return False
+            if g["ring"] < 0:
+                ent = self._visit_entry(u, *g["at"], SIEGE_WAIT_R, start=0.0)
+                if ent is not None and not any(math.dist(q, ent[1]) < SHOT_M for q in st["shot"]):
+                    g["spot"] = ent[1]
+            else:
+                g["spot"] = self._siege_wait(u, None, rings=SIEGE_RINGS[g["ring"]:][:1], at=g["at"])
+            g["ring"] = (g["ring"] + 1) % len(SIEGE_RINGS)
+            if g["spot"] is None:
+                g["next"] = -math.inf if g["ring"] else self.t + SIEGE_RETRY_S * self._f()
+                return bool(g["ring"])
+        x, y = g["spot"]
+        if math.hypot(x - u.x, y - u.y) > 1.5:
+            self.bot_walk(u, x, y)
+        else:
+            self._halt(u)
+        return True
+
+    def shot_waiting(self, u):
+        """An arrow came at it while it waited near its beasts' piece or a gap: another dark spot."""
+        st = self.bn(u)
+        if self.pairs() and st["gap"] is not None and st["gap"]["spot"] is not None:
+            st["shot"].append(st["gap"]["spot"])
+            st["gap"].update(spot=None, ring=-1)
         if self.pairs() and st["wait"] is not None:
             st["shot"].append(st["wait"])
             st["wait"] = None
@@ -342,14 +385,18 @@ class NightGame:
         from .fang_visit import APPROACH_S, ENTRY_GAP_M, ENTRY_SHARE_M, FIRST_BLOW_S, LUNGE_KINDS, LUNGE_MAX_M, VISIT_SPEED, WALK_SLACK
         from .fang_vampire import THREAT_R
         if v["edge"] is None or self.t - v["edge"][2] > 1.0:  # (or broken off a while ago)
-            v["edge"] = [self._edge_sides(LUNGE_KINDS), None, self.t]
+            sides = self._edge_sides(LUNGE_KINDS)
+            sides.sort(key=lambda s: (round(s[0]), math.hypot(s[2] - u.x, s[3] - u.y)))
+            v["edge"] = [sides, None, self.t, EDGE_TIES]
             return False, None
-        sides, best, _t = v["edge"]
+        sides, best, _t, ties = v["edge"]
         v["edge"][2] = self.t
         nt = self.night_t() / self._f()
         by = FIRST_BLOW_S if nt + 30.0 <= FIRST_BLOW_S else EDGE_BY_S
         good = best is not None and not best[0][0] and (not best[0][1] or nt + 2.0 > by)  # (all of them too late: the nearest to the dark)
-        if sides and not (good and round(sides[0][0]) > best[0][2]):
+        if good and sides and round(sides[0][0]) == best[0][2]:
+            v["edge"][3] -= 1  # as near to the dark: a few of them, not the whole ring
+        if sides and not (good and (round(sides[0][0]) > best[0][2] or ties <= 0)):
             _d, bid, x, y = sides.pop(0)
             while sides and not self._known_free(x, y):
                 _d, bid, x, y = sides.pop(0)  # that side is built on

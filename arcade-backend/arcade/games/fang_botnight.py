@@ -86,7 +86,7 @@ class BotNight:
             st = u.bnight = {"day": self.day, "last": None, "feints": [], "next": -math.inf, "feint": None,
                              "pts": [], "rims": set(), "siege": None, "wait": None, "lights": set(), "walls": set(),
                              "archers": set(), "wait_next": -math.inf, "den": None, "call": None, "ring": 0,
-                             "seek": None, "seeks": [], "seek_t": -math.inf, "dens": set(), "shot": []}
+                             "seek": None, "seeks": [], "seek_t": -math.inf, "dens": set(), "shot": [], "gap": None}
         return st
 
     # ------------------------------------------------------------------------------------------- contact
@@ -239,11 +239,11 @@ class BotNight:
             return None
         return (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
 
-    def _siege_wait(self, u, bid, way=True, rings=SIEGE_RINGS):
-        """A dark (known light < T_DETECT), walkable spot within SIEGE_WAIT_R of the segment, outside the village,
+    def _siege_wait(self, u, bid, way=True, rings=SIEGE_RINGS, at=None):
+        """A dark (known light < T_DETECT), walkable spot within SIEGE_WAIT_R of the segment (or of `at`), outside the village,
         with a straight dark way from where it stands (`way`); the nearest to it."""
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        bx, by = self._known_segment(bid)
+        bx, by = at or self._known_segment(bid)
         out = math.atan2(by - vy, bx - vx)
         best, shot = None, self.bn(u)["shot"] if u.kind == self.VAMPIRE else ()
         for r in rings:

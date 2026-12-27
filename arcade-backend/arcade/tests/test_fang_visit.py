@@ -164,6 +164,7 @@ def stage(depth=4.0, skill="normal", coven=1, at=45.0, night=1, people=1, seed=3
     for u in [u for u in g.units.values() if u.kind not in (fang.VAMPIRE, fang.HERO)]:
         g.units.pop(u.uid)
     g.wants_batterer = lambda u: False  # beasts come before its blow (VB4): test_fang_nightgame
+    g.night_game = lambda: None  # no animals
     x0, y0, x1, y1 = g.play
     hero = g.units[g.by_pid["h0"]]
     hero.x, hero.y = g._walkable(x1 - 3.0, y1 - 3.0)

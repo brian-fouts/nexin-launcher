@@ -323,7 +323,7 @@ class BotVisit:
         vis = self._visit_now(v)
         if vis is None or v.pid not in self.bots:
             return
-        vis["shown"] = vis["shown"] or by.lit
+        vis["shown"] = vis["shown"] or by.lit or vis["bid"] is not None and self.beside_person()  # VB4 item 10: once a night
         if by is v:
             vis["blows"] += 1
 

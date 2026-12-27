@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from arcade.games import fang, fang_maps, fang_nightgame as ng, fang_visit as fvi
+from arcade.games import fang, fang_maps, fang_nightgame as ng, fang_village, fang_visit as fvi
 from arcade.games.fang_botnight import BOW_CODE
 from arcade.tests import test_fang_repair as rp
 from arcade.tests.test_fang_pair import H, V, run, village
@@ -63,7 +63,7 @@ def test_no_new_deer_where_a_person_sees_it_and_the_dens_keep_their_room():
     g.night_game()
     assert g.herd_alive(0) == 1
     g = dusk()
-    g.MAX_WILD = g.creature_n + 4 + 3  # what lives now and its young at dawn: 1 + 1, 3 + 1, less one
+    g.MAX_WILD = g.creature_n + sum(n + fang_village.herd_regrowth(n) for n in (1, 0, 3))  # what lives now and its young at dawn
     g.night_game()
     assert g.herd_alive(0) == 1
 
@@ -247,6 +247,50 @@ def test_at_70_none():
     entered = []
     run(g, 60, each=lambda: entered.append(1) if g.visit_of(v)["stage"] == "contact" else None)
     assert not entered
+
+
+# ------------------------------------------------------------------------------------------- the open gap goes first
+def after_the_fall(blood):
+    """Its beasts broke their piece and died of it; nobody it sees in the village: (game, bot, the gap)."""
+    g, v, cs = village("hard", 2)
+    assert run(g, 60, lambda: g.pair is not None and g.pair["down"] is not None)
+    gap = g.pair["gap"]
+    for c in cs:
+        g.kill(c.uid)
+    for u in g.units.values():
+        if u.side == H:
+            u.x, u.y = 5.0, 5.0
+            u.job = ("hold", u.x, u.y)
+    g.hero_bot = lambda u, dt: None
+    v.hp = blood * v.max
+    return g, v, gap
+
+
+@pytest.mark.parametrize("blood, waits", [(0.77, True), (0.66, True), (0.55, False)])
+def test_an_open_gap_goes_before_herds_and_dens(blood, waits):
+    g, v, gap = after_the_fall(blood)
+    assert g.wants_batterer(v) and g.bot_hunger(v) > 0.7  # as in Hard seed 4: 77% blood, both beasts dead
+    if waits:
+        run(g, 12)
+        s = g.bn(v)["seek"]
+        assert s is None and math.dist((v.x, v.y), gap) <= 16.0 and not v.lit
+        run(g, 15)
+        assert g.bn(v)["seek"] is None and math.dist((v.x, v.y), gap) <= 16.0
+        g.vgaps.clear()  # its side saw it closed again
+        run(g, 6)
+        assert g.gap_waits(v, 0.77) is False and (g.bn(v)["seek"] is not None or v.prey is not None)
+    else:
+        assert not g.gap_waits(v, blood)
+
+
+def test_it_goes_in_through_the_gap_for_somebody_it_sees_there():
+    g, v, gap = after_the_fall(1.0)
+    vx, vy = rp.centre(g)
+    d = math.dist(gap, (vx, vy))
+    w = g._unit(fang.VILLAGER, H, *g._walkable(gap[0] + 3 * (vx - gap[0]) / d, gap[1] + 3 * (vy - gap[1]) / d), 25, 3.0)
+    w.job = ("hold", w.x, w.y)
+    assert run(g, 45, lambda: not w.alive)
+    assert (2, v.uid) in g.night_contacts
 
 
 def test_all_bot_villages_keep_the_old_line_and_the_old_claws():

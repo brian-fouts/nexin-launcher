@@ -403,6 +403,8 @@ def test_inside_they_strike_people_in_a_group_the_nearest_first_and_each_kill_co
     g, v, cs, ws = inside(((5.0, 0.0), (6.5, 1.0), (7.0, -1.0)))
     got = set()
     for c in cs:
+        c.x, c.y = g.pair["gap"]
+    for c in cs:
         m, see = g.pair_of(c), [w for w in ws if g._pair_sees(c, w)]
         m["stage"] = "in"
         g._pair_look(c, m)

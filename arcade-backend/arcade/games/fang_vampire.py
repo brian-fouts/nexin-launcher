@@ -1544,7 +1544,8 @@ class VampireCore:
         # a body it sees in reach: feed, then (skill) hide
         # siege pacing fix 2: 60%, or the ritual gate while it wants a batterer; VB1 item 6: or what its visit needs
         # (VB1 item 6 again: its visits over, a bot that fell under 60% feeds on to 80%)
-        hunger = max(self.bot_hunger(u), self.visit_hunger(u), self.recover_hunger(u))
+        gap = self.gap_waits(u, blood)  # VB4: an open gap goes before herds and dens
+        hunger = 0.0 if gap else max(self.bot_hunger(u), self.visit_hunger(u), self.recover_hunger(u))
         left = self.visit_of(u)["dropped"]  # what it had to leave on a visit stays left
         b = self._body_in_reach(u)
         if b is not None and b.uid in left:
@@ -1599,6 +1600,8 @@ class VampireCore:
         u.prey = None
         if self.bot_night_plan(u, humans, blood):
             return  # step 11 (fang_botnight): siege with its bears / boars, or a feint at the rim
+        if gap and self.gap_stand(u):
+            return
         seeks = self.beside_person() and not dim
         if seeks and self.bot_seek(u, blood, hunger):
             return  # VB4 items 7 to 9 (fang_nightgame): to a herd or a den, round the light
