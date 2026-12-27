@@ -22,7 +22,7 @@ const N = LIGHT.bins, C = LIGHT.cells, STEP = (2 * Math.PI) / N, NEVER = 1e18;
 const INV_X = Float64Array.from({ length: N }, (_, k) => 1 / Math.cos(k * STEP) || NEVER);
 const INV_Y = Float64Array.from({ length: N }, (_, k) => (k ? 1 / Math.sin(k * STEP) : NEVER));
 
-const OPEN = 2, WAITS = 1;
+const OPEN = 2, WAITS = 1, FAR = THREE.DataUtils.toHalfFloat(LIGHT.far);
 const LOW = new Float64Array(POOL_SLOTS), HIGH = new Float64Array(POOL_SLOTS), US = new Int32Array(POOL_SLOTS), VS = new Int32Array(POOL_SLOTS); // `cull`'s own
 const COS = Float64Array.from({ length: N }, (_, k) => Math.cos(k * STEP)), SIN = Float64Array.from({ length: N }, (_, k) => Math.sin(k * STEP));
 
@@ -89,20 +89,16 @@ function atan(y: number, x: number): number {
   if (x < 0) r = Math.PI - r;
   return y < 0 ? -r : r;
 }
-/** May the light of `tab` be cut, its soft edge counted, anywhere in the square x0..x1, y0..y1 about the light? */
-function cutIn(tab: Table, near: number, x0: number, y0: number, x1: number, y1: number): boolean {
-  const far = Math.hypot(Math.max(-x0, x1), Math.max(-y0, y1)) + 0.05 - LIGHT.face + LIGHT.soft / 2;
-  if (near >= far) return false; // nothing stands as near to it as that
-  let from = 0, to = N - 1; // the light's own square: every ray
-  if (x0 > 0 || x1 < 0 || y0 > 0 || y1 < 0) { // between its two outer corners as the light sees them, anticlockwise
-    const right = x0 > 0, left = x1 < 0, up = y0 > 0, down = y1 < 0;
-    const a = atan(down || (right && !up) ? (right ? y0 : y1) : left ? y1 : y0, right ? (up ? x1 : x0) : down ? x0 : x1);
-    let b = atan(right ? y1 : down && !left ? y1 : y0, right ? (down ? x1 : x0) : left ? (up ? x0 : x1) : down ? x1 : x0); if (b < a) b += 2 * Math.PI;
-    from = Math.floor(a / STEP) - 1; to = Math.ceil(b / STEP) + 1;
+const LEAST = new Float64Array(N / 8); // the nearest box over eight rays each
+/** Does one of the rays from..to of `tab` meet a box nearer than `far`? */
+function anyNear(tab: Table, from: number, to: number, far: number): boolean {
+  for (let q = from; q <= to;) {
+    const k = q & (N - 1);
+    if (!(k & 7) && q + 7 <= to) { if (LEAST[k >> 3] < far) return true; q += 8; } else { if (tab[2 * k] < far) return true; q++; }
   }
-  for (let q = from; q <= to; q++) if (tab[2 * (q & (N - 1))] < far) return true;
   return false;
 }
+let LO: Float64Array = new Float64Array(2 * C + 2), HI: Float64Array = new Float64Array(2 * C + 2); // the rays of the corners along a row of squares' lower and upper side
 
 /** Does a light's disc meet the ground the picture shows (map x0, y0, x1, y1)? */
 export const discMeets = (l: LightRow, v: Box) => { const dx = Math.max(v[0] - l[0], 0, l[0] - v[2]), dy = Math.max(v[1] - l[1], 0, l[1] - v[3]); return dx * dx + dy * dy < l[2] * l[2]; };
@@ -127,6 +123,7 @@ export class LightShadows {
   private stale = new Uint8Array(C * C); // a square's state: OPEN something changed in it, WAITS for `cull`, 0 done
   private opened = false; // is a square OPEN
   private waits = 0; // how many WAIT
+  private unread = 0; // lights that came since `cull` last looked at a square: all of theirs still wait for it
   private at = 0; // where `cull` goes on
   private whole = false; // the next `place` may take the time to do them all (the load gate)
   private spans: (readonly [number, number, number, number] | null)[] = new Array(POOL_SLOTS).fill(null); // by slot: its disc's squares, u0, u1, v0, v1
@@ -157,7 +154,7 @@ export class LightShadows {
     for (let i = 0; i < POOL_SLOTS && fresh.length; i++) if (!this.lights[i]) put(i, fresh.shift()!);
     for (let i = 0; i < POOL_SLOTS; i++) { // a light that came or went shows at once; its table follows
       const l = this.lights[i], spot = l ? spotOf(l) : "", row = this.rows[i];
-      if (spot !== row.spot) { this.clear(i); row.spot = spot; row.made = false; row.due = !!l; this.gains[i] = 0; if (l) this.mark(i, l, null); }
+      if (spot !== row.spot) { this.clear(i); row.spot = spot; row.made = false; row.due = !!l; this.gains[i] = 0; if (l) { this.mark(i, l, null); this.unread |= 1 << i; } }
       else if (l && moved.length && inReach(l[0], l[1], l[2], moved).length) row.due = true;
       if (row.due) this.todo.push(i);
     }
@@ -175,7 +172,10 @@ export class LightShadows {
       if (near.length) { lightTable(l[0], l[1], near, row.tab); this.built++; }
       else row.tab.fill(LIGHT.far);
       this.mark(i, l, near.length ? row.tab : null, row.made); row.made = true;
-      for (let k = 0; k < N; k++) for (let h = 0; h < 2; h++) { const v = THREE.DataUtils.toHalfFloat(h && this.inTower(l, row.tab, k) ? -row.tab[2 * k + 1] : row.tab[2 * k + h]); this.data[at + 4 * k + h] = v; this.data[at + 4 * ((k + N - 1) & (N - 1)) + 2 + h] = v; }
+      for (let k = 0; k < N; k++) {
+        const t = row.tab, clear = t[2 * k] >= LIGHT.far, enter = clear ? FAR : THREE.DataUtils.toHalfFloat(t[2 * k]), leave = clear ? FAR : THREE.DataUtils.toHalfFloat(this.inTower(l, t, k) ? -t[2 * k + 1] : t[2 * k + 1]);
+        const own = at + 4 * k, last = at + 4 * ((k + N - 1) & (N - 1)) + 2, d = this.data; d[own] = d[last] = enter; d[own + 1] = d[last + 1] = leave;
+      }
     }
     this.texture.needsUpdate = this.tabled = true; this.open();
   }
@@ -205,14 +205,36 @@ export class LightShadows {
   /** Light i's bits in the squares: never one too few (LS-R10: what the shader need not look at). `had`: it had a table before,
    *  so only squares where the answer changes are written again. */
   private mark(i: number, [x, y, R]: LightRow, tab: Table | null, had = false) {
-    const c = this.near, st = this.stale, bit = 1 << i, S = LIGHT.cell, r = R + 0.02, v0 = Math.floor((y - r) / S), v1 = Math.floor((y + r) / S);
-    this.spans[i] = [Math.floor((x - r) / S), Math.floor((x + r) / S), v0, v1]; this.opened = true;
-    let near = Infinity; if (tab) for (let k = 0; k < 2 * N; k += 2) if (tab[k] < near) near = tab[k];
+    const c = this.near, st = this.stale, bit = 1 << i, S = LIGHT.cell, r = R + 0.02, v0 = Math.floor((y - r) / S), v1 = Math.floor((y + r) / S), uA = Math.floor((x - r) / S), uB = Math.floor((x + r) / S);
+    this.spans[i] = [uA, uB, v0, v1]; this.opened = true;
+    let near = Infinity;
+    const corners = (to: Float64Array, v: number) => { for (let u = uA - 1; u <= uB + 1; u++) to[u - uA + 1] = atan(v * S - y, u * S - x) / STEP; };
+    if (tab) {
+      for (let k = 0; k < N; k += 8) { let m = Infinity; for (let j = 0; j < 8; j++) if (tab[2 * (k + j)] < m) m = tab[2 * (k + j)]; LEAST[k >> 3] = m; if (m < near) near = m; }
+      corners(HI, v0);
+    }
     for (let v = v0; v <= v1; v++) {
-      const row = (v & (C - 1)) * C, b0 = v * S - y, b1 = b0 + S, ny = Math.max(b0, 0, -b1), w = Math.sqrt(Math.max(0, r * r - ny * ny));
-      for (let u = Math.ceil((x - w) / S) - 1, end = Math.floor((x + w) / S); u <= end; u++) {
-        const q = row + (u & (C - 1)), k = 2 * q, a0 = u * S - x, on = tab !== null && cutIn(tab, near, a0, b0, a0 + S, b1) ? bit : 0, was = c[k + 1] & bit;
-        c[k] |= bit; if (was !== on) c[k + 1] ^= bit;
+      const row = (v & (C - 1)) * C, b0 = v * S - y, b1 = b0 + S, ny = Math.max(b0, 0, -b1), w = Math.sqrt(Math.max(0, r * r - ny * ny)), u0 = Math.ceil((x - w) / S) - 1, end = Math.floor((x + w) / S);
+      if (!tab && !had) { // a light that shows, its table to come: a dusk marks all of them on one frame
+        for (let u = u0; u <= end; u++) { const q = row + (u & (C - 1)); c[2 * q] |= bit; c[2 * q + 1] &= ~bit; st[q] = OPEN; }
+        continue;
+      }
+      if (!tab) {
+        for (let u = u0; u <= end; u++) { const q = row + (u & (C - 1)), k = 2 * q, was = c[k + 1] & bit; c[k] |= bit; c[k + 1] &= ~bit; if (was) st[q] = OPEN; }
+        continue;
+      }
+      const lo = HI, hi = LO, up = b0 > 0, down = b1 < 0, ey = -b0 > b1 ? -b0 : b1; LO = lo; HI = hi; corners(hi, v + 1);
+      for (let u = u0; u <= end; u++) {
+        const q = row + (u & (C - 1)), k = 2 * q, a0 = u * S - x, a1 = a0 + S, ex = -a0 > a1 ? -a0 : a1, far = Math.sqrt(ex * ex + ey * ey) + 0.05 - LIGHT.face + LIGHT.soft / 2; let on = 0;
+        if (near < far) { // else nothing stands as near to it as that. May the light be cut, its soft edge counted, anywhere in the square?
+          const right = a0 > 0, left = a1 < 0, m = u - uA + 1; let a = 0, b: number = N;
+          if (up) { a = left ? hi[m + 1] : lo[m + 1]; b = right ? hi[m] : lo[m]; } // between its two outer corners as the light sees them, anticlockwise
+          else if (down) { a = left || !right ? hi[m] : lo[m]; b = left ? lo[m + 1] : hi[m + 1]; }
+          else if (right) { a = lo[m]; b = hi[m]; } else if (left) { a = hi[m + 1]; b = lo[m + 1]; }
+          if (b < a) b += N;
+          if (up || down || right || left ? anyNear(tab, Math.floor(a) - 1, Math.ceil(b) + 1, far) : true) on = bit; // its own square: every ray
+        }
+        const was = c[k + 1] & bit; c[k] |= bit; if (was !== on) c[k + 1] ^= bit;
         if (!had || was !== on) st[q] = OPEN;
       }
     }
@@ -222,6 +244,15 @@ export class LightShadows {
     const s = this.spans[i]; if (!s) return;
     this.opened = true;
     for (let v = s[2]; v <= s[3]; v++) for (let u = s[0], w = (v & (C - 1)) * C; u <= s[1]; u++) this.stale[w + (u & (C - 1))] = OPEN;
+  }
+  /** Light i got brighter or dimmer: `cull` looks again at the squares it is done with, but for those with one light. The others
+   *  still hold every light. */
+  private regain(i: number) {
+    const s = this.spans[i], st = this.stale, near = this.near; if (!s) return;
+    for (let v = s[2]; v <= s[3]; v++) for (let u = s[0], w = (v & (C - 1)) * C; u <= s[1]; u++) {
+      const q = w + (u & (C - 1)), reach = near[2 * q];
+      if (st[q] === 0 && reach & (reach - 1)) { st[q] = OPEN; this.opened = true; }
+    }
   }
   /** Writes the changed squares with every light that reaches them: always right, only slower to draw, until `cull` comes by. */
   private open() {
@@ -240,6 +271,7 @@ export class LightShadows {
    *  strongest, and no dimmer: by the one rule a light weaker than a clear one never changes the answer. At most `n` squares. */
   private cull(n: number) {
     if (!this.waits) return;
+    this.unread = 0;
     this.cellTexture.needsUpdate = true;
     const S = LIGHT.cell, c = this.cells, low = LOW, high = HIGH, us = US, vs = VS, on: number[] = [];
     for (; n > 0 && this.waits > 0; this.at = (this.at + 1) & (C * C - 1)) {
@@ -247,7 +279,7 @@ export class LightShadows {
       this.stale[q] = 0; this.waits--; n--;
       const reach = this.near[2 * q], cut = this.near[2 * q + 1]; let keep = reach, first = 0, top = -Infinity; on.length = 0;
       for (let i = 0; i < POOL_SLOTS; i++) if ((reach >>> i) & 1) {
-        const [x, y, r] = this.lights[i]!, [u0, , v0] = this.spans[i]!, u = u0 + (((q & (C - 1)) - u0) & (C - 1)), v = v0 + ((Math.floor(q / C) - v0) & (C - 1)); // the square itself, not one a wrap away
+        const l = this.lights[i]!, s = this.spans[i]!, x = l[0], y = l[1], r = l[2], u0 = s[0], v0 = s[2], u = u0 + (((q & (C - 1)) - u0) & (C - 1)), v = v0 + ((Math.floor(q / C) - v0) & (C - 1)); // the square itself, not one a wrap away
         const x0 = u * S - x, y0 = v * S - y, x1 = x0 + S, y1 = y0 + S, a = Math.max(x0, 0, -x1), b = Math.max(y0, 0, -y1), d = Math.max(-x0, x1), e = Math.max(-y0, y1), far = d * d + e * e;
         us[i] = u; vs[i] = v; high[i] = 1 - (LIGHT.fall * (a * a + b * b)) / (r * r);
         low[i] = this.gains[i] > 0 && this.rows[i].made && !((cut >>> i) & 1) && far < r * r ? 1 - (LIGHT.fall * far) / (r * r) : -Infinity; // -Infinity: it leaves nobody out
@@ -269,7 +301,7 @@ export class LightShadows {
       if (!l || (view && !discMeets(l, view))) { p.w = 0; continue; }
       const k = u.gPoolK.value[i]; put(this.from[i], p, k); n++;
       p.y = k.x; k.y = poolFlickerOwn(u.gPoolTime.value, k.y); // what the shader needs of them: the gain (not the flame's height), and the flicker now (not its phase)
-      if (Math.abs(this.gains[i] - k.x) > 0.001) { this.gains[i] = k.x; this.touch(i); }
+      if (Math.abs(this.gains[i] - k.x) > 0.001) { this.gains[i] = k.x; if (!((this.unread >>> i) & 1)) this.regain(i); }
     }
     this.open(); if (this.whole || !(this.tabled || this.todo.length)) this.cull(this.whole ? C * C : CULL_PER_FRAME); // not beside the tables: the next would open its squares again
     this.whole = this.tabled = false;

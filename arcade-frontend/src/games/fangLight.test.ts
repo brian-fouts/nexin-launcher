@@ -85,6 +85,18 @@ describe("lights left out of a square (the cto's stress case)", () => {
     }
     expect(CULL_PER_FRAME).toBe(96); expect(p.waits).toBe(0); expect(frames).toBeGreaterThan(10); expect(off).toBe(0); expect(left).toBeGreaterThan(0.2 * spots);
   });
+  it("a square's 'may be cut' is never one too few, wherever light and boxes stand; a light that comes doesn't send done squares back", () => {
+    let seed = 7, cut = 0, missed = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let t = 0; t < 40; t++) {
+      const l: LightRow = [t % 4 ? rnd() * 300 : Math.floor(rnd() * 300), t % 3 ? rnd() * 300 : Math.floor(rnd() * 300), t % 2 ? 18 : 10, 1], b: Box[] = Array.from({ length: 6 }, () => { const x = l[0] + (rnd() - 0.5) * 30, y = l[1] + (rnd() - 0.5) * 30; return [x, y, x + 3 + rnd() * 3, y + 3]; });
+      const s = made([l], b, () => 1), [e] = lightEntries([l], b);
+      for (let n = 0; n < 4000; n++) { const dx = (rnd() - 0.5) * 2 * l[2], dy = (rnd() - 0.5) * 2 * l[2], d = Math.hypot(dx, dy); if (d >= l[2] || !e.tab || clearOf(e.tab, dx, dy, d)) continue;
+        cut++; const q = 4 * ((Math.floor(l[1] + dy) & 127) * 128 + (Math.floor(l[0] + dx) & 127)); if (!(s.cells[q] & 1) || !(s.cells[q + 1] & 1)) missed++; }
+    }
+    expect(cut).toBeGreaterThan(5000); expect(missed).toBe(0);
+    const two = [[0, 0, 18, 1], [9, 0, 18, 1]], all = [...two, [23, 0, 10, 1]], s = made(two, [], () => 1) as any, u = makePools(), put = (i: number, p: THREE.Vector4, k: THREE.Vector2) => { p.set(all[i][0], 0, 0, all[i][2]); k.set(1, 0); };
+    s.rows[0].spot = "0,0,18"; s.rows[1].spot = "9,0,18"; expect(s.waits).toBe(0); s.set(all, []); const w = s.waits; expect(w).toBeGreaterThan(20); s.tabled = true; s.place(u, null, put); expect(s.waits).toBe(w); // its gain is news to no square: all of its own wait already
+  });
   it("a frame costs <= 0.5 ms at dusk and when a building comes (the fastest of 40, or of up to 400 on a busy machine)", () => {
     const u = makePools(), best: number[][] = [[], []], more = [...TOWN, row("tower", 500, 512)], took = (k: number, f: number, go: () => void) => { const t = performance.now(); go(); best[k][f] = Math.min(best[k][f] ?? Infinity, performance.now() - t); };
     for (let run = 0; run < 40 || (run < 400 && Math.max(...best.flat()) > 0.5); run++) {
