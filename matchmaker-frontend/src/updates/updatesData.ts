@@ -82,9 +82,9 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Of Fire and Fang': {
-    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights and sounds; vampire bots lurk', 'Natural motion; wolf, pike, vampire, bear moves'],
+    next: ['An easier first match for new players', 'Your hero wears a crimson cloak', 'Dogs that track down missing villagers', 'Trained refugees arrive; can you trust them?'],
     new: [
-      { date: '2026-12-28', items: ['Vampire bots come every night', 'Vampire bots no longer starve near home'] },
+      { date: '2026-12-28', items: ['Vampire bots come every night', 'Vampire bots no longer starve near home', 'Vampire bots get home before sunrise'] },
       { date: '2026-12-27', items: ['Torch shadows hide, burnt nests expose vampires', 'Unseen deaths stay secret; dawn names shadows', 'Village targets: say how many you want', 'Bots finish walls, even round your buildings', 'Build menu fits phones; crowded villages smoother'] },
       { date: '2026-12-26', items: ['Vote for town plans; next step shown', 'Buildings show damage; villagers repair; walls join', 'Vampires claw buildings (X); hidden kills noticed', 'Villagers gain skills, titles; forge makes weapons', "Your orders beat bots'; phones: buttons, clock"] },
       { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night', 'Wrecked-looking damaged buildings; new vampire feeding sound', 'Clear warning when the sun is coming'] },

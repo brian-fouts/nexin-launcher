@@ -258,6 +258,17 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   - Vampire view: > "a vampire should be able to see the shadows but not be visually obstructed by them. they should
     > also know whether they are hidden with a status indicator"
 
+## What comes next (Claude's proposal, 2026-12-27; the owner asked for it)
+
+In this order:
+1. **An easier first match.** Nobody has played yet, so what a new player sees in the first ten minutes counts most. Start with
+   a fresh audit like the one of 2026-12-20 ("First 10 minutes audit").
+2. **The crimson cloak.** You often can't find your own hero (audit item 3); art brief section 17, step C.
+3. **Dogs** (step 8a). The answer to unseen deaths; the owner put them after v1.
+4. **Refugees.** The owner, 2026-12-21: "i kind of like the refugees/nomads", and "Later".
+
+Dogs and refugees need the owner's workshop before anything is built: their numbers and rules aren't decided.
+
 ## Rules
 
 ### Decided so far
