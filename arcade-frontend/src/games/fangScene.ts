@@ -92,7 +92,7 @@ export const VIEW_ASPECT = 3.1, MIN_FOV = 36;
 export const fovAt = (aspect: number): number =>
   aspect <= VIEW_ASPECT ? CAM.fov : Math.max(MIN_FOV, (Math.atan(Math.tan((CAM.fov * Math.PI) / 360) * (VIEW_ASPECT / aspect)) * 360) / Math.PI);
 /** A brazier's flame height (its bowl at 1.1 m, art 5.3). */
-const BRAZIER_FLAME = 1.35;
+export const BRAZIER_FLAME = 1.35;
 const RAY = new THREE.Raycaster();
 /** The burn layer's weight over the playing clip: three blends same-bone channels by weight, so 10 : 1 = the layer's ~91%
  *  (its clip has upper-body channels only: the legs keep the walk or run). */
@@ -1379,7 +1379,7 @@ export class FangScene {
     this.cuts.place(u, this.groundView(), (i, p, k) => {
       const t = this.torches[i], fh = t.y - ground(t.x, -t.z);
       p.set(t.x, t.y, t.z, on ? this.torchR[i] : 0);
-      k.set((TORCH.flame * TORCH.flame) / Math.max(1, fh * fh), poolPhase(i)); // a brazier's higher flame: a dimmer foot. Never faded: its squares would be written again every frame
+      k.set((TORCH.flame * TORCH.flame) / Math.max(1, fh * fh), poolPhase(i)); // a brazier's flame is lower: its foot is 2.4 times as bright. Never faded: its squares would be written again every frame
     });
   }
 

@@ -137,6 +137,9 @@ export const POOL_SLOTS = 32
  *  strongest clear light is as strong as the strongest cut one, or at least `close`. `soft`: metres an edge takes.
  *  `cells` x `cells` squares of `cell` m lie over the map again and again: which lights reach a square, and which are cut in it. */
 export const LIGHT = { bins: 512, face: 0.05, skin: 0.3, close: 0.7, fall: 0.6, far: 99, soft: 0.25, cells: 128, cell: 1 } as const
+/** Drawing only: how far under a clear light a cut one still counts, for the border where the two are even is a soft line
+ *  too: half of LIGHT.soft at the steepest two slopes. */
+export const LIGHT_EVEN = 0.03
 /** How a building stands in its own shadow (drawing only: the ground and the people keep the server's rule). `front`: metres
  *  behind its box's lit face still lit; `store`, `forge`: dark this far before the far wall, so a door set back in it is as
  *  dark as the logs; `yard`: how far out the forge's walls begin, its open work area keeps the ground's rule; `lean`: where
@@ -341,7 +344,7 @@ float fangPool(int i, float x, float p, float slow) {
 #endif
 vec3 fangPoolLight(vec3 wp) {
 #ifdef FANG_LS
-  float best = 0.0, cutV = 0.0, share = 0.0, also = 0.0, alsoV = 0.0, gain = 0.0, near = 0.04 * (1.0 - gPoolFirm); // near: in the people's view the flicker may still tell between two
+  float best = 0.0, cutV = 0.0, share = 0.0, also = 0.0, alsoV = 0.0, gain = 0.0, less = 0.0, near = 0.04 * (1.0 - gPoolFirm); // near: in the people's view the flicker may still tell between two
   vec3 c = vec3(0.0), cut = vec3(0.0); // LS: the strongest clear light by the rule, and the strongest one a building cuts
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
   // only the lights that reach this square of the map, and a look at the table only where one may be cut
@@ -355,30 +358,29 @@ vec3 fangPoolLight(vec3 wp) {
     float d2 = dot(off, off), r2 = pp.w * pp.w;
     if (d2 >= r2) continue; // R 0: an empty slot
     float p = 1.0 - ${f2(LIGHT.fall)} * d2 / r2, pass = 1.0;
-    if (pp.y <= gain && p <= c.x - near) continue; // weaker than a clear one and no brighter
-    if (p < min(cut.x, ${f2(LIGHT.close)}) - 0.03) continue; // under a cut one and not strong enough to close its shadow
-    float x = sqrt(d2) / pp.w, v = fangPool(i, x, p, slow);
-    if (p <= c.x && v <= best) continue; // weaker than a clear one there is: clear or cut, it changes nothing
+    if (pp.y <= gain && p <= min(less, c.x - near)) continue; // weaker than a clear one and no brighter
+    float x = sqrt(d2) / pp.w, v = min(fangPool(i, x, p, slow), ${f2(POOL_CAP)}); // capped before its edge, or half of a bright one would still look whole
+    if (p <= less && v <= best) continue; // weaker than a clear one there is: clear or cut, it changes nothing
     if (((here.y >> uint(i)) & 1u) == 1u) pass = fangPass(i, off, x * pp.w);
     vec3 it = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2));
+    best = max(best, pass * v); // on its own shadow's edge a light fades, whether it decides the rule here or not
     if (pass >= 1.0) {
-      best = max(best, v);
-      if (p > c.x) gain = pp.y + 0.002, c = it;
+      if (p > c.x) gain = pp.y + 0.002, c = it, less = p < ${f2(LIGHT.close + LIGHT_EVEN)} ? p - ${f2(LIGHT_EVEN)} : p; // just under it a cut one still darkens: half of the border's soft line
     } else if (p <= cut.x) { // a weaker cut one: on its own edge it still closes the stronger one's shadow, as far as it passes
-      if (pass > 0.0) also = max(also, pass * fangRule(it, cut)), alsoV = max(alsoV, v);
+      if (pass > 0.0) { float w = pass * fangRule(it, cut); also = max(also, w); alsoV = max(alsoV, w * v); }
     } else {
-      if (share > 0.0) also = max(also, share * fangRule(cut, it)), alsoV = max(alsoV, cutV); // so does the one that was the strongest until now
+      if (share > 0.0) { float w = share * fangRule(cut, it); also = max(also, w); alsoV = max(alsoV, w * cutV); } // so does the one that was the strongest until now
       cut = it; cutV = v; share = pass;
     }
   }
   if (cut.x > 0.0) { // the one rule; on the soft edge of the strongest cut one, its share of the ground as if it were clear
-    float all = max(best, cutV);
+    float every = best; // all that shines here, were the ground seen
 #ifdef FANG_BUILDING
-    float whole = min(all, ${f2(POOL_CAP)});
+    float whole = max(best, cutV);
 #endif
     best *= fangRule(c, cut);
-    if (share > 0.0) best = mix(best, all, share);
-    if (also > 0.0) best = mix(best, max(best, alsoV), also); // where two lights' edges meet, neither ends in a step
+    if (also > 0.0) best = mix(best, max(every, alsoV / also), also); // where two lights' edges meet, neither ends in a step
+    if (share > 0.0) best = mix(best, max(every, cutV), share);
 #ifdef FANG_BUILDING
     fangCut = smoothstep(0.0, 0.3, whole - best);
 #endif

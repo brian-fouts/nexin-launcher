@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync, readdirSync } from "node:fs";
-import { CUT_FILL, LIGHT, OWN, OWN_KIND, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, poolFlicker, torchShadows } from "../art/fangMaterials";
+import { CUT_FILL, LIGHT, LIGHT_EVEN, OWN, OWN_KIND, POOL_CAP, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, poolFlicker, torchShadows } from "../art/fangMaterials";
 import { CULL_PER_FRAME, LIGHT_BLOCKERS, LightShadows, PER_FRAME, clearOf, discMeets, inReach, lightAt, lightBoxes, lightEntries, lightTable, lightsKey, type Box, type LightRow } from "./fangLight";
 import fixture from "./fangLight.fixture.json";
 import { buildingRows, type BuildingRow, type Kind } from "./fangVillage";
@@ -211,6 +211,14 @@ describe("the one pool shader (LS-R10, R12)", () => {
   it("reads the server's constants, one look a square and one a pool that something may cut, and no light that isn't near", () => {
     for (const s of ["max(cell.x + 0.050, inside)", "abs(cell.y) - 0.300", "c.x - 0.700", `gPoolPos[${POOL_SLOTS}]`, "if (here.x == 0u) break;", "1.0 - 0.600 * d2 / r2", "& 511"]) expect(POOL_GLSL).toContain(s);
     expect(seen(POOL_GLSL, "FANG_LS").match(/texelFetch\(/g)).toHaveLength(2); expect(POOL_GLSL).toContain((512 / (2 * Math.PI)).toFixed(5));
+  });
+  it("no light drops out where a stronger one is cut, and each fades on its own shadow's edge (the arc beside a tower; the picture: scripts/fang-light-bench.mjs --steps)", () => {
+    const f = seen(POOL_GLSL, "FANG_LS"), loop = f.slice(f.indexOf("for (int n = 0;"), f.indexOf("if (cut.x > 0.0) {"));
+    expect(loop.match(/continue;/g)).toHaveLength(3); expect(loop).not.toMatch(/p < min\(cut\.x/); // out of reach, or no brighter than a clear one that is stronger
+    expect(loop).toContain("best = max(best, pass * v);"); expect(loop).toContain(`fangPool(i, x, p, slow), ${POOL_CAP.toFixed(3)})`); // a brazier's foot is over the cap: capped before its edge
+    // `less`: a cut light this much under a clear one is still in the border's soft line, whatever the two are
+    let most = 0; for (const [a, b] of [[10, 10], [10, 18], [18, 18]]) { const slope = (r: number, p: number) => (2 * LIGHT.fall * Math.sqrt((1 - p) / LIGHT.fall)) / r; most = Math.max(most, ((slope(a, 0.4) + slope(b, 0.4)) * LIGHT.soft) / 2); }
+    expect(LIGHT_EVEN).toBeGreaterThanOrEqual(most); expect(LIGHT_EVEN).toBeLessThan(0.05);
   });
   it("a match has it from its first shader on, clones too; pools without it compile none of it", () => {
     const live = seen(POOL_GLSL, "FANG_BUILDING", "FANG_GROUND");
