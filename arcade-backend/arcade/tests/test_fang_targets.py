@@ -1760,6 +1760,44 @@ def test_a_pass_is_within_half_a_millisecond_and_a_tick_within_its_share():
 
 
 # ------------------------------------------------------------------------------------------- bots (ST-R2, R3)
+def test_a_pass_where_every_target_looks_for_somebody_is_within_half_a_millisecond():
+    """The same village four people under the most, nobody at the food and forty of them free, but placed a moment ago: every
+    target looks through them all and finds nobody, village size too."""
+    picks = []
+
+    def run():
+        g = busy_village()
+        g.res.update(wood=390, stone=190, food=150, water=150)
+        vs = [v for v in folk(g, fang.VILLAGER) if not v.plan]
+        for v in vs[-4:]:
+            g.units.pop(v.uid)
+        for i, v in enumerate(vs[:-4]):
+            g._mend_clear(v)
+            work(g, v, ("wood", "water", "stone")[i % 3])
+        pick = g._pick
+
+        def counted(p, k, *a):
+            picks.append((k, len(p.may)))
+            return pick(p, k, *a)
+        g._pick = counted
+        out = []
+        for _ in range(12):
+            g.t += 1.0
+            g._size_sent = -1e9
+            for v in folk(g, fang.VILLAGER):
+                v.aim_t = g.t
+            t0 = time.thread_time()
+            g._targets_pass()
+            out.append(1000 * (time.thread_time() - t0))
+        assert not g._arming and not g.settlers
+        return out
+    passes = tickwise_min(run)
+    assert picks.count((ft.SIZE, 40)) >= 12 and {k for k, _ in picks} >= {*ft.ARMS, ft.FOOD, ft.SIZE}
+    print(f"\nevery target looks through 40: mean {statistics.mean(passes):.3f} ms a pass, at most {max(passes):.3f} ms (0.5), "
+          f"{len(picks) // 36} looks")
+    assert max(passes) <= 0.5 * perf_scale()
+
+
 def test_a_village_stays_a_persons_when_they_all_went():
     g = game(humans=2)
     want(g, ft.WOOD, 100)

@@ -215,8 +215,8 @@ class Targets:
     def _town_count(self):
         """Everything the ten targets read, from one look at each of the townspeople: who fell unseen is among them until
         the village knows, in the counts alone."""
-        p = SimpleNamespace(town=self._townspeople(), have=[0] * 5, on={}, at={}, may=[], free=[], gone=None, held=0, crew=[], arming=0,
-                            left=MOVES, save=set(), wants={}, rest=self._dusk is not None)
+        p = SimpleNamespace(town=self._townspeople(), have=[0] * 5, on={}, at={}, work={}, may=[], free=[], gone=None,
+                            held=0, crew=[], arming=0, left=MOVES, save=set(), wants={}, rest=self._dusk is not None)
         at = {w: k for k, w in ARMS.items()}
         f = self._f()
         for v in p.town:
@@ -228,7 +228,7 @@ class Targets:
                 p.have[at[v.w or "bow"]] += 1
             if v.kind != self.VILLAGER:
                 continue
-            work = self._work_of(v)
+            work = p.work[v.uid] = self._work_of(v)
             p.on[work] = p.on.get(work, 0) + 1
             if v.forge is None and not v.plan:  # (one with such an order isn't at the job he had before)
                 p.at[work] = p.at.get(work, 0) + 1
@@ -308,7 +308,7 @@ class Targets:
     def _keeps(self, p, v, arm):
         """Why the village can't spare v from what it does, or None: K while arming, tonight's food and water by day, and
         by day and night what the days after need of food, water and wood (D, D2)."""
-        work = self._work_of(v)
+        work = p.work[v.uid]
         good = WORK_GOOD.get(work)
         if good is None:
             return None
@@ -325,27 +325,37 @@ class Targets:
                 return FEED_FIRST
         return self._leave_lacks(p, work)
 
+    def _held_at(self, p, v, k, goal):
+        """`_keeps`, or "" where a stock's or the size target's pick passes over v's work: that very good, or one that is
+        short itself."""
+        if goal:
+            good = WORK_GOOD.get(p.work[v.uid])
+            other = next((o for o in p.wants if STOCKS[o] == good), None)
+            if good == goal or other is not None and self._on_good(p, good) <= self._crew_for(p, other):
+                return ""
+        return self._keeps(p, v, k in ARMS)
+
     def _pick(self, p, k, skill, x, y, goal=None):
         """(villager, None) to send for target k, the best at `skill` near x, y; or (None, why nobody goes). No code (None)
         when only one who can't come any more would have gone: the village doesn't know, so the reason stays. `goal`: the
         good he is to gather, a stock target's or what the size target sends for."""
         goal = goal or STOCKS.get(k)
         best, why = None, set()
+        stops = {}  # work -> what holds everybody at it back: "" nothing to say of it, a code, or None
+        placed = self.t - REST_S * self._f() + 1e-9
         for v in p.may:
             if k != LIGHTS:
                 if v.aim is not None and (goal or v.aim == LIGHTS):
                     continue
-                if goal:
-                    good = WORK_GOOD.get(self._work_of(v))
-                    if good == goal:
-                        continue
-                    other = next((o for o in p.wants if STOCKS[o] == good), None)
-                    if other is not None and self._on_good(p, good) <= self._crew_for(p, other):
-                        continue  # that one is short too
-                stop = self._keeps(p, v, k in ARMS)
+                work = p.work[v.uid]
+                if work not in stops:
+                    stops[work] = self._held_at(p, v, k, goal)
+                stop = stops[work]
+                if stop == "":
+                    continue
                 if stop is None and p.rest and not self._in_for_night(p, v):
                     stop = DAWN
-                if stop is None and self.t < v.aim_t + REST_S * self._f() - 1e-9:
+                if stop is None and v.aim_t > placed:
                     stop = ON_IT
                 if stop is not None:
                     why.add(stop)
@@ -375,7 +385,7 @@ class Targets:
 
     def _sent(self, p, v, k):
         """v goes to work for target k now (its new job comes next)."""
-        self._moves(p, self._work_of(v), None)
+        self._moves(p, p.work[v.uid], None)
         if v.aim in STOCKS:
             p.held -= 1
         p.may.remove(v)
@@ -408,6 +418,9 @@ class Targets:
             if k == LIGHTS:
                 if LIGHTS not in self.targets:
                     self.aim_off(v)
+                    was, p.work[v.uid] = p.work[v.uid], self._work_of(v)
+                    if p.work[v.uid] != was:
+                        self._moves(p, was, p.work[v.uid])
             elif k in STOCKS:
                 if v.job and v.job[0] == "hunt" and len(v.job) > 3 and self.carcasses.get(v.job[3]) == v.uid:
                     continue  # it brings that one home first
@@ -433,7 +446,8 @@ class Targets:
                 else:
                     v.job = job
                     v.path, v.preq, v.dest = [], None, None
-                self._moves(p, work, self._work_of(v))
+                p.work[v.uid] = self._work_of(v)
+                self._moves(p, work, p.work[v.uid])
 
     # ------------------------------------------------------------------------------------------- each kind (Numbers 4)
     def _lacks(self, p, cost, have):
@@ -607,8 +621,8 @@ class Targets:
 
     def _bots_build(self):
         """Do bots beside the people spend on the voted plan now: a piece they may place is missing, as the village knows it?"""
-        return self.town_plan >= 0 and self.town_round is None and not self.night() and bool(self.bot_items()) and \
-            any(self._side_of(pid) == self.HUMANS_SIDE for pid in self.bots)
+        return self.town_plan >= 0 and self.town_round is None and not self.night() and \
+            any(self._side_of(pid) == self.HUMANS_SIDE for pid in self.bots) and bool(self.bot_items())
 
     def _fill_size(self, p):
         """One settler, while food and water still cover the next dawn and their own targets after paying, and a day of both,
@@ -641,6 +655,8 @@ class Targets:
             return ON_IT
         if p.door is None or p.held >= p.most:
             return NOBODY
+        if p.left <= 0:
+            return ON_IT
         work, node = good, None
         if good == "food":
             on = p.at.get("berries", 0)
@@ -663,8 +679,6 @@ class Targets:
             return ON_IT if why == ON_IT else NOBODY
         if rest:
             return DAWN  # nobody is sent out from the recall to dawn
-        if p.left <= 0:
-            return ON_IT
         self._sent(p, v, SIZE)
         v.aim = None
         v.job = ("gather", node["i"]) if node else ("hunt", None, True)
