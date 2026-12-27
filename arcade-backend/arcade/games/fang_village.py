@@ -1372,12 +1372,14 @@ class Village:
                 self._arm_refunds()
                 if v.errands:
                     self._next_errand(v)
+                    if v.job[0] == "hold":
+                        v.stand = v.job, hero.pid
                     continue
                 v.errand = False
             if not v.errand:
                 self._unfollow(v)
-                if v.kind == self.SOLDIER and v.job[0] == "hold":
-                    v.posted = v.job, hero.pid  # soldiers are led to where they are to stand
+                if v.job[0] == "hold":
+                    v.stand = v.job, hero.pid  # led there: that person chose the place
                 if v.kind == self.SOLDIER and (v.w or "bow") != "bow" and self._tower_near(v):
                     tower = True
         if tower and hero.pid is not None and hero.pid not in self.bots:
@@ -1569,7 +1571,7 @@ class Village:
             self.give_by_hand(hero.pid, v)
             self._command(v, job)
             if c == "guard":
-                v.posted = v.job, hero.pid
+                v.stand = v.job, hero.pid
             if other:
                 v.ordered_by = hero.pid
         return why
@@ -1682,6 +1684,8 @@ class Village:
             v.path, v.preq, v.dest = [], None, None
         else:
             self._unfollow(v)
+            if v.job[0] == "hold":
+                v.stand = v.job, None
 
     def order(self, hero, o, x, y):
         """G gather / T hunt / E build sites (6c): the nearest suitable follower does it (FO2), a worker for these
@@ -1969,6 +1973,7 @@ class Village:
             if hero is None or not hero.alive:
                 u.leader, u.errands, u.fsteer = None, [], None
                 u.job = ("hold", u.x, u.y)
+                u.stand = u.job, hero.pid if hero is not None else ""  # led there
                 return
             sx, sy = self._slot(u, hero.x, hero.y, ring0=False)
             near = SLOT_NEAR
@@ -2032,6 +2037,7 @@ class Village:
                     u.job = ("build", min(nxt, key=lambda s: math.hypot(s.cx - u.x, s.cy - u.y)).bid)
                 else:
                     u.job = ("hold", *self.off_the_line(u.x, u.y))
+                    u.stand = u.job, None
                 return
             if self._arrive(u, *self._slot(u, *b.door), think, near=SLOT_NEAR):
                 self._halt(u)
@@ -2065,6 +2071,7 @@ class Village:
         lost = self.lost_known(u.job[1]) if b is None else None
         if b is None and lost is None:
             u.job = ("hold", u.x, u.y)
+            u.stand = u.job, None
             return
         if self._arrive(u, *self._slot(u, *(b or lost).door, lost=lost), think, near=SLOT_NEAR):
             self._halt(u)
@@ -2072,6 +2079,7 @@ class Village:
                 return  # they see the gap at the next look
             if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:
                 u.job = ("hold", u.x, u.y)  # FT1: two storehouses torn at once never leave the village with none
+                u.stand = u.job, None
                 return
             u.state = BUILDING  # the build clip, unchanged
             u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
@@ -2084,6 +2092,7 @@ class Village:
                 self.destroy_building(b.bid)  # nav: the footprint cells only (Nav.remove_building)
                 self.emit("razed", b=b.bid, kd=b.kind, side=HUMANS)
                 u.job = ("hold", *self.off_the_line(u.x, u.y))
+                u.stand = u.job, None
 
     def _sites(self):
         """FC4: the unfinished sites, listed once per tick (<= 200 buildings) for every builder that needs a next one."""
@@ -2194,6 +2203,7 @@ class Village:
                     return
             elif herd is None or not self.herd_alive(herd):
                 u.job = ("hold", u.x, u.y)  # the herd is gone
+                u.stand = u.job, None
                 return
             pool = [a for a in herds[herd] if a.alive and not (spare and self._near_nest(a.x, a.y))]
             if not pool:

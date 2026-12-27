@@ -153,7 +153,8 @@ class Unit:
         # villagers (fang_village): order, load, path, work timer, hunger, watchtower post, bow cooldown
         self.job = None
         self.carry = None
-        self.posted = None  # (its hold job, pid): a person sent it to stand just there (fang_walls)
+        self.stand = None  # (its hold job, how it came to stand just there: the pid whose order it was, None: a job ended there) (fang_walls)
+        self.hand = None  # the pid whose order it got last
         self.aside = None  # a waiting worker asked off a planned building site waits here (fang_botplan)
         self.path = []
         self.preq = None
