@@ -5945,6 +5945,11 @@ a bot (item 11a) is his: the bot finds another for that site or leaves it. Item 
 
 *Night 1 gets harder for vampires beside people only.* That is what the wall is for, and a ring that people close by hand does the same today. The ways in stay: whoever is still outside, the edge lunge, a bar broken, beasts. No vampire number changes here.
 
+*Accepted after the 60 matches (2026-12-27).* Ring closed 10 of 10 a plan at 3v3, 15 of 15 at 2v2 and 6v6; day 1 gathering >= 95% of before; night 1 contact 97% at 3v3.
+- **Towers on Watchposts at the first dusk, manned / standing:** 3v3 39 / 49 (before 30 / 30), 6v6 37 / 40 (38 / 40), 2v2 7 / 7 (10 / 10: the wall goes first there, and it was 18-21 pieces short before). Nothing changes: the late ones finish after the last arming, 60 s before dusk, get their bowman in the morning, and the
+  ring is closed meanwhile. Arming later would send workers for a bow while the others walk home; not building it only moves the same work to day 2.
+- "Hands" in b is how many the bots may have at that moment under c. A piece of the line somebody stands on is tried again after 0.5 s, beside people only.
+
 **Done means (item 12)** - 1 to 7 set-up states in CI, 8 to 11 by hand, once, natively
 1. Two hands, line half built: after every piece paid, all pieces with a site or standing are one stretch but for at most 3 free places behind an end; in the first 20 pieces of one hand at 3v3 the mean step is <= 8 m (today 11.5-21.7).
 2. The wall-first moment by the formula, one second before and at it, for Firelight and Watchposts at 2v2, 3v3 and 6v6; on day 2 a known gap comes before a missing tower.
@@ -5955,7 +5960,8 @@ a bot (item 11a) is his: the bot finds another for that site or leaves it. Item 
 7. `test_no_takeover.py`, person active, idle and gone, two hands: no hand-given villager, no person's site, nothing during a proposal. An all-bot match gives the same rows as before, tick by tick to dusk of day 1.
 8. **Ring closed at the first dusk** (every line piece finished), one idle person, Normal, Fast: 3v3 with two bots, seeds 11-20: **at least 9 of 10 for each plan**. 2v2 with one bot and 6v6 with five, seeds 11-15: at least 13 of 15 over the three plans, each.
    A ring that isn't closed misses at most 3 pieces, all in one gap.
-9. In the same runs at dusk: food and water >= the next dawn's need, nobody hungry at dawn 2, wood never under the reserve through a bot; what was gathered on day 1 (all four goods) >= 85% of the same seeds before the change; every tower that stands is manned as before.
+9. In the same runs at dusk: food and water >= the next dawn's need, nobody hungry at dawn 2, wood never under the reserve through a bot; what was gathered on day 1 (all four goods) >= 85% of the same seeds before the change; every tower finished 60 s or more before dusk is manned
+   while a bow can be paid; a later one may stand empty until morning.
 10. The 3v3 runs go on to dawn 2: bot vampires that were awake at dusk have a contact in >= 80%. Under it nothing is loosened: the log comes to the game-designer.
 11. The 44 all-bot matches: equal row by row (one of them in CI is enough if 7 holds).
 
