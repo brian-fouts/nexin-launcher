@@ -929,3 +929,40 @@ def test_several_people_posted_on_the_line_are_noticed_together():
     said = words(g)
     run(g, 8)
     assert set(g.stuck) == {it[2:4], two[2:4]} and len(said) == 2
+
+
+@pytest.mark.parametrize("how", ["to its trees", "a walk order"])
+def test_whose_way_was_shut_is_placed_there_only_if_a_person_sent_it_walking(how):
+    g, it, u = standing("worker")
+    v = g.m["village"]
+    tgt = {"x": v["x"], "y": v["y"]} if how == "a walk order" else {"id": next(n["i"] for n in g.nodes if n["kind"] == "wood")}
+    g.give_by_hand("h0", u)
+    u.job = ("hold", tgt["x"], tgt["y"]) if how == "a walk order" else ("gather", tgt["id"])
+    u.stand = (u.job, "h0") if how == "a walk order" else None
+    u.dest, u.path = (v["x"], v["y"]), []
+    u.preq = type("Done", (), {"done": True, "path": None})()
+    g._goto(u, v["x"], v["y"])
+    assert u.job == ("hold", *it[2:4])
+    assert g.posted_by(u) == ("h0" if how == "a walk order" else None) and g.steps_aside(u) is (how != "a walk order")
+
+
+def test_who_only_walks_across_the_spot_keeps_the_place_it_goes_to_and_its_tower():
+    g, it, u = standing("worker")
+    u.kind, u.w, u.post = g.SOLDIER, "bow", 7
+    u.job = far = ("hold", it[2], it[3] + 20)
+    g._clear_spot("wall", it[2], it[3], it[4])
+    assert u.job is far and u.post == 7
+    u.job = ("hold", *it[2:4])
+    g._clear_spot("wall", it[2], it[3], it[4])
+    assert u.job[1:] != it[2:4] and u.post is None
+
+
+def test_with_nobody_to_tell_no_line_goes_out():
+    g, it, u = standing("worker")
+    u.by_hand, u.job = True, ("hold", *it[2:4])  # a mark, and nothing says whose
+    assert g.posted_by(u) == ""
+    sent, real = [], g.emit
+    g.emit = lambda k, **e: sent.append((k, e)) or real(k, **e)
+    run(g, 15)
+    assert it[2:4] in g.stuck and len(g._wall_plan()[0]) == 1
+    assert not [e for k, e in sent if k == "word"]

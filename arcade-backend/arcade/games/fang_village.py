@@ -2550,7 +2550,9 @@ class Village:
             cells = u.preq.path
             u.preq = None
             if cells is None:
+                pid = self.posted_by(u)  # on a walk order: still that person's choice; from any other work nobody chose the place
                 u.job = ("hold", u.x, u.y)  # walled off: stand and wait for orders
+                u.stand = u.job, pid
                 return
             u.path = (simplify(self.nav, cells) if len(cells) > 1 else []) + [(x, y)]  # simplify drops the start cell
             u.navv = self.nav.nav_version

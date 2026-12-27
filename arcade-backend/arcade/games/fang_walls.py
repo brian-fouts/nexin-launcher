@@ -214,7 +214,7 @@ class BotWalls:
         late = self._night_times()[1] - self.t <= GAP_WARN_S * self._f()
         for key, (pid, why, it) in found.items():
             told = self.gaps_told.get(key)
-            if (told is None or late and told < self.day) and self._present(pid):
+            if pid and (told is None or late and told < self.day) and self._present(pid):  # "": nobody to tell
                 self.gaps_told[key] = self.day if late else self.day - 1
                 _, _, x, y, along, _ = it
                 v = self.m["village"]
@@ -277,7 +277,7 @@ class BotWalls:
         x0, y0, x1, y1 = at
         here = x0 - 0.5 <= v.x <= x1 + 0.5 and y0 - 0.5 <= v.y <= y1 + 0.5
         if v.job and v.job[0] == "hold":
-            if here or x0 - 1.0 <= v.job[1] <= x1 + 1.0 and y0 - 1.0 <= v.job[2] <= y1 + 1.0:
+            if x0 - 1.0 <= v.job[1] <= x1 + 1.0 and y0 - 1.0 <= v.job[2] <= y1 + 1.0:
                 spot = self._spot_inside(v.job[1], v.job[2], at) or self._aside_spot(v, at, pads)
                 if spot is not None:
                     old, v.job = v.job, ("hold", *spot)
