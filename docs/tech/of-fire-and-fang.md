@@ -2043,7 +2043,7 @@ CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers
 
 ## Matches that ended with "the game crashed" (2026-12-27)
 - **Cause:** `kill` took the oldest body out of `units` as soon as more than 40 lay about, also when a hunter's kill came in the middle of `villagers_step`'s loop over `units`: "dictionary changed size during iteration". Long matches reached it, sooner with vampires that kill more.
-- **Fix:** bodies past the cap go once a tick, in `_trim_bodies`: after everything that kills, before the sight pass, so nobody sees, strikes or counts one that is gone.
+- **Fix:** bodies past the cap go once a tick, in `_trim_bodies`: after everything that kills, before the sight pass, so nobody sees, strikes or counts one that is gone. A body somebody feeds on, drags, hides or butchers stays, the next oldest goes. Whose body is gone all the same leaves that pose.
 - **Rule:** nothing takes a unit or a building out, or adds one, inside a loop over that table. `test_fang_bodies.py` plays with tables that fail at the change itself (`Watched`), also where the loop would happen to end there.
 
 ## Follow-ups for another session

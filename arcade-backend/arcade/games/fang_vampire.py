@@ -322,13 +322,17 @@ class VampireCore:
             self._evidence_for(u, killer)
 
     def _trim_bodies(self):
-        """Past the cap (40, like evidence) the oldest bodies go. Once a tick, after everything that kills and before anybody
+        """Past the cap (40, like evidence) the oldest bodies go that nobody is busy with. Once a tick, after everything that kills and before anybody
         looks, never in `kill`: that comes in the middle of loops over `units`, and a unit taken out there ended the match."""
-        while len(self.bodies) > self.MAX_EVIDENCE:
-            uid = self.bodies[0]
+        over = len(self.bodies) - self.MAX_EVIDENCE
+        if over <= 0:
+            return
+        busy = {v.act[1] for v in self.units.values() if v.alive and v.act is not None and v.act[0] in ("feed", "drag", "cover")}
+        busy |= {v.job[3] for h in self.carcasses.values() if (v := self.units.get(h)) is not None and v.alive and self.butchers(v)}
+        for uid in [uid for uid in self.bodies if uid not in busy][:over]:
             self._remove_body(self.units.get(uid))
-            if self.bodies and self.bodies[0] == uid:
-                del self.bodies[0]  # (its unit is gone already)
+            if uid in self.bodies:
+                self.bodies.remove(uid)  # (its unit is gone already)
 
     def _evidence_for(self, body, vampire):
         if any(e.get("b") == body.uid for e in self.evidence):
@@ -1033,7 +1037,7 @@ class VampireCore:
         kind, buid = u.act[0], u.act[1]
         b = self.units.get(buid)
         if b is None or b.hidden or b.alive:
-            u.act = None
+            u.act, u.state, u.drag_v = None, 0, 0.0  # no feeding or dragging pose without a body
             return
         if kind != "drag":
             u.mx = u.my = 0.0
