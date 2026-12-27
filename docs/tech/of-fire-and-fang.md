@@ -2040,6 +2040,11 @@ CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers
 - **The last pieces and the bows** (item 10e): a bot pays a wall only with its floor (reserve + 40) left, a soldier target stopped at the reserve + the missing pieces' price. With one to four pieces missing the target got there first, and the wall waited until all bows were bought (seen: two pieces, two nights). The target now leaves at least what a bot needs for one piece. Pieces that a person's building or somebody they posted keeps out hold back nothing: no bot can spend that wood.
 - Fang's event list is `story_log`: the room calls a game's `match_log()`, and the list by that name logged a warning at every match's end.
 
+## Matches that ended with "the game crashed" (2026-12-27)
+- **Cause:** `kill` took the oldest body out of `units` as soon as more than 40 lay about, also when a hunter's kill came in the middle of `villagers_step`'s loop over `units`: "dictionary changed size during iteration". Long matches reached it, sooner with vampires that kill more.
+- **Fix:** bodies past the cap go once a tick, in `_trim_bodies`: after everything that kills, before the sight pass, so nobody sees, strikes or counts one that is gone.
+- **Rule:** nothing takes a unit or a building out, or adds one, inside a loop over that table. `test_fang_bodies.py` plays with tables that fail at the change itself (`Watched`), also where the loop would happen to end there.
+
 ## Follow-ups for another session
 - **For the owner's game design:** should H (let go) mean more than "stay here until somebody needs you"? Today bots and the Village targets may take whoever was let go for work; only when a wall or another piece of the plan is to be built on the spot do they stay put.
 - **Bots by day and at dawn** (cto's review of step 38): at dawn `_home_way` picks another way at each think; by day `bot_day_feed` and the walk to the nest take turns. Both make a bot turn to and fro: keep a choice until it fails.

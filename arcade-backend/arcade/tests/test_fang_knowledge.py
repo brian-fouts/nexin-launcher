@@ -771,6 +771,7 @@ def test_a_body_cleared_by_the_cap_is_missed_too_and_an_animals_is_not():
     g.MAX_EVIDENCE = 0
     other = g.spawn(fang.STAG, fang.WILD, *_away(g))
     g.kill(other.uid)
+    g._trim_bodies()
     assert not g.bodies and set(g.fell) == {w.uid}
     assert [e["n"] for e in _told(g, 4)] == [g.name_of(w.uid)]
 
