@@ -125,10 +125,10 @@ function worldVaryings(shader: { vertexShader: string; fragmentShader: string })
  *  f(x) = (1 - 0.6 x^2)^2.2 at x = d / R, faded by a smoothstep over [POOL_FADE, 1] and nothing at or past R (the
  *  detection edge); it multiplies the ground's own colour (the texture shows through), tinted from POOL_COLORS.centre
  *  through .mid (0.5 R) to .rim (0.9-1 R); a brightness-only flicker inside 0.9 R (the rim and the radius never move);
- *  overlapping pools take the brighter, capped at POOL_CAP. Up to GROUND_POOLS lit lights. The actors standing in a
+ *  overlapping pools take the brighter, capped at POOL_CAP. Up to GROUND_POOLS lit lights; a match has torchShadows on and reads every one (POOL_SLOTS). The actors standing in a
  *  pool get the same light (addPools); the point lights then leave the ground and the actors alone (gPointScale 0). */
 export const GROUND_POOLS = 24
-/** Room for every light a town may have (LS-R10), read with torchShadows on; without it the scene's GROUND_POOLS. */
+/** Room for every light a town may have (LS-R10), read with torchShadows on, as in a match; without it GROUND_POOLS. */
 export const POOL_SLOTS = 32
 /** Buildings in torchlight (docs/tech/of-fire-and-fang.md LS-R1 to R4, R10): the server's constants (fang_light.py, tied by
  *  fangLight.fixture.json), used by the client's tables (games/fangLight.ts) and by the shader below. A light has a row of
@@ -409,20 +409,23 @@ export function liftDirShadow(chunk: string): string {
   return chunk.replace(/(directionalLightShadow = directionalLightShadows\[ i \];[\s\S]*?directLight\.color \*= \( directLight\.visible && receiveShadow \) \? )(getShadow\([\s\S]*?\))( : 1\.0;)/,
     '$1mix( $2, 1.0, fangLiftK )$3')
 }
-/** Compiles buildings in the way of torch light (LS) into a material that has the pools, or out of it; without it the
- *  shader is the one it always was. The tables and the lights come with games/fangLight.ts LightShadows. */
-export function torchShadows(mat: THREE.Material, on: boolean) {
-  const d = ((mat as THREE.MeshStandardMaterial).defines ??= {})
-  if ((!mat.userData.fangPools && !mat.userData.pools) || ('FANG_LS' in d) === on) return
-  if (on) d.FANG_LS = ''; else delete d.FANG_LS
-  mat.needsUpdate = true
+const SHADOWED = new WeakSet<GroundPools>()
+/** Compiles buildings in the way of torch light (LS) into every material that has these pools, its clones too, or leaves it
+ *  out: then the shader is the one it was before. The tables and the lights come with games/fangLight.ts LightShadows. Said
+ *  once, before the first of them compiles (a match does); one that has compiled needs `needsUpdate`. Returns: is it a change? */
+export function torchShadows(pools: GroundPools, on: boolean): boolean {
+  if (SHADOWED.has(pools) === on) return false
+  if (on) SHADOWED.add(pools); else SHADOWED.delete(pools)
+  return true
 }
+const lsDefine = (pools: GroundPools) => (SHADOWED.has(pools) ? '#define FANG_LS\n' : '')
+const lsKey = (pools: GroundPools) => (SHADOWED.has(pools) ? '|ls' : '')
 /** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light;
  *  the directional shadow lifted inside a cut nest (gLift); `scale` multiplies the pool light (a building's height fade). */
 function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string, scale = '1.0', own = '') {
   Object.assign(shader.uniforms, pools)
   const house = own.includes('FANG_BUILDING')
-  shader.fragmentShader = own + POOL_GLSL + shader.fragmentShader
+  shader.fragmentShader = own + lsDefine(pools) + POOL_GLSL + shader.fragmentShader
     .replace('#include <lights_fragment_begin>', `float fangLiftK = fangLiftAt(${wp});\n` + liftDirShadow(THREE.ShaderChunk.lights_fragment_begin).replace(
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
       'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color *= gPointScale;'))
@@ -480,12 +483,12 @@ export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFad
   const m = mat as THREE.MeshStandardMaterial
   if (m.userData.fangPools || !(m as any).isMeshStandardMaterial) return mat
   m.userData.fangPools = true
-  const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
+  const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m), roof = key().includes('fang-roof') // now: later the key is the text of this very function
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
     // a building's own surfaces (those with a height fade) know whose they are: LS draws a building's shadow on itself its own way
-    const own = fade ? '#define FANG_BUILDING\n' + (key().includes('fang-roof') ? '#define FANG_ROOF\n' : '') : ''
-    shader.vertexShader = (own && OWN_VERTEX) + 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    const own = fade ? '#define FANG_BUILDING\n' + (roof ? '#define FANG_ROOF\n' : '') : ''
+    shader.vertexShader = (own && lsDefine(pools) + OWN_VERTEX) + 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
   vec4 fangPw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     fangPw = instanceMatrix * fangPw;
@@ -498,7 +501,7 @@ export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFad
     shader.fragmentShader = 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.fragmentShader
     poolShader(shader as any, pools, 'vFangPw', fade ? `mix(1.0, ${fade[2].toFixed(3)}, smoothstep(${fade[0].toFixed(3)}, ${fade[1].toFixed(3)}, vFangPh))` : '1.0', own)
   }
-  m.customProgramCacheKey = () => key() + '|pools' + (fade ? fade.join(',') : '')
+  m.customProgramCacheKey = () => key() + '|pools' + (fade ? fade.join(',') : '') + lsKey(pools)
   m.needsUpdate = true
   return mat
 }
@@ -595,7 +598,7 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
   #include <aomap_fragment>`)
   }
   m.userData.shadeFloor = u.gShadeFloor
-  m.customProgramCacheKey = () => 'fang-ground'
+  m.customProgramCacheKey = () => 'fang-ground' + lsKey(pools)
   return m
 }
 

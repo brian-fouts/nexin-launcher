@@ -12,7 +12,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
 import { pairOrder, pairStats } from "./fangShadowProbe";
-import { GROUND_POOLS, TexCache, addNvFloor, setCrownFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
+import { TexCache, addNvFloor, setCrownFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, torchShadows, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, batchCutMaterial, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
@@ -36,6 +36,7 @@ import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScen
 import { groundLayers } from "../art/fangGroundLayers";
 import { FangBuildingKit, berryMaterials, buildingPools } from "../art/fangBuildings";
 import { buildingRows, type BuildingRow } from "./fangVillage";
+import { LightShadows, lightsKey, type Box } from "./fangLight";
 import { POSE, REPAIR_NIGHT, WORK_CONTACT, WORK_NONE, newRest, placeStep, smithStand, type Rest, blowStep, mendClip, workBuilding, workStand } from "./fangRepair";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
@@ -62,6 +63,14 @@ const at = (x: number, y: number, up = 0) => { const [sx, sz] = toScene(x, y); r
 export const MASK_LAYER = 5;
 /** onScreen's scratch (A1: no allocation a sound). */
 const SND = new THREE.Vector3();
+const CORNERS = [[0, 0], [1, 0], [0, 1], [1, 1]] as const;
+/** The map box round the picture's four corners on the ground: 1 m to spare, and VIEW_SOUTH_M at the lower edge (the camera
+ *  looks north). */
+export const VIEW_SOUTH_M = 9;
+export const viewBox = (p: readonly (readonly [number, number])[]): Box => {
+  const x = p.map((q) => q[0]), y = p.map((q) => q[1]);
+  return [Math.min(...x) - 1, Math.min(...y) - VIEW_SOUTH_M, Math.max(...x) + 1, Math.max(...y) + 1];
+};
 /** SH7 mask: pixels per grid cell in the readout, odd so a pixel centre sits on each cell centre (the server samples there). */
 export const MASK_PX = 5;
 /** Ground pool brightness vs the point light at its foot (human view): centre within the art brief's 0.40-0.65. */
@@ -319,6 +328,12 @@ export class FangScene {
   readonly ownU: OwnFloorU = { uOwnFloor: { value: 1 } };
   torches: THREE.Vector3[] = [];
   torchR: number[] = []; // each lit light's server radius R (torch 10, brazier 18): the ground pool ends there
+  private lit: number[][] = []; // the lit lights' own rows, map metres, in the order of `torches`
+  /** LS: buildings in the way of torchlight, from this page's own static. */
+  readonly cuts = new LightShadows();
+  private cutRows: BuildingRow[] = []; // the buildings it is made of
+  private cutKey: string | null = null; // null: none yet, so the first static's shadows come at once
+  private cutNews = false;
   private groundMat: THREE.MeshStandardMaterial | null = null;
   private models = new Map<string, Model | "loading" | "missing">();
   private chopAt: ChopTree[] = chopTrees(MAP.trees, (MAP.crowns as Crown[]).map((c) => KINDS[c[0]]), MAP.resources); // F4
@@ -436,6 +451,7 @@ export class FangScene {
     this.owned.push(layers.tex);
     const mat = groundMaterial(this.tex, layers);
     this.groundMat = mat;
+    torchShadows(mat.userData.pools, true); this.cuts.bind(mat.userData.pools); this.owned.push(this.cuts); // before anything with the pools compiles
     const n = HF.n, sp = WORLD / (n - 1);
     const river = (MAP.water as any[])[0];
     const nearRiver = (x: number, y: number) => {
@@ -677,6 +693,7 @@ export class FangScene {
     this.disposeGroup(this.torchGroup);
     const lit = list.filter((l) => l[3] !== 0);
     const up = (r: number) => (r > 12 ? BRAZIER_FLAME : TORCH.flame);
+    this.lit = lit.map(([x, y, r]) => [x, y, r ?? 10, 1]); this.cutNews = true;
     this.torches = lit.map(([x, y, r]) => at(x, y, up(r ?? 10)));
     this.torchR = lit.map((l) => l[2] ?? 10);
     if (!lit.length) return;
@@ -695,9 +712,11 @@ export class FangScene {
   }
 
   /** Buildings from the static rows ([bid, kind, x0, y0, x1, y1, stone, stage, hp%]): the artist's kit, instanced
-   *  and updated incrementally (VillageView), casting the server's box (art 5.3, SH7). */
-  setBuildings(list: number[][]) {
+   *  and updated incrementally (VillageView), casting the server's box (art 5.3, SH7). `inLight`: do they stand in the way of
+   *  torchlight too? An older server judges without that, and then nothing is drawn of it (LS-R19). */
+  setBuildings(list: number[][], inLight = true) {
     this.rows = buildingRows(list);
+    this.cutRows = inLight ? this.rows : []; this.cutNews = true;
     this.rowsV++;
     this.village.setBuildings(this.rows);
     this.casters++;
@@ -1143,11 +1162,11 @@ export class FangScene {
   draw(now: number, dt: number, units: UnitRow[], look: Look, viewer: Viewer = { side: HUMANS }) {
     this.frameNo++;
     this.renderer.info.reset();
+    this.camera.updateMatrixWorld(); // the pools' view and the beasts' frustum test (RV4) read this frame's camera
     aimPool(this.rig.pool, this.torches, look.torches, this.look, now, viewer.side);
     this.groundPools(look.torches, viewer.side, now);
     this.flame.uniforms.fTime.value = now / 1000;
     this.water.userData.time.value = now / 1000;
-    this.camera.updateMatrixWorld(); // the beasts' frustum test reads this frame's camera (RV4)
     this.beasts.update(units, dt, this.enchanted, this.camera, this.look); // step 8: the creatures (procedural-animals bakes)
     CHOP_CLAIMS.reset();
     this.drag.begin(units, this.drags, dt); // F6: drags from the view, let-goes timed
@@ -1244,7 +1263,8 @@ export class FangScene {
   }
 
   /** Both views (step 11 task 1): the torch pools drawn on the ground in the server's shape out to each light's R (the
-   *  detection edge), the nearest GROUND_POOLS lit ones, at the same places in the human view and in night vision; the
+   *  detection edge), every lit one that meets the ground in the picture, less what a building cuts off (LS: fangLight.ts,
+   *  its tables two a frame), at the same places in the human view and in night vision; the
    *  point lights then skip the ground and the actors (gPointScale 0). Human view: the soft firelight pool (verifier
    *  6a). Night vision: the firmer edge (art 1.4b, poolBrightnessFirm), brighter, the only saturated warm colour.
    *  Before, night vision drew only the POOLED_LIGHTS point lights nearest the camera's focus: pools the humans had
@@ -1264,21 +1284,27 @@ export class FangScene {
     const v = POOL_VIEW[side === VAMPIRES ? VAMPIRES : HUMANS];
     u.gPointScale.value = 0;
     u.gPoolFirm.value = v.firm; u.gPoolWhite.value = v.white;
-    const n = on ? Math.min(GROUND_POOLS, this.torches.length) : 0;
-    let order: number[] | null = null;
-    if (n && this.torches.length > GROUND_POOLS) {
-      const f = this.look;
-      order = this.torches.map((_, i) => i).sort((a, b) => this.torches[a].distanceToSquared(f) - this.torches[b].distanceToSquared(f));
-    }
-    for (let i = 0; i < GROUND_POOLS; i++) {
-      const p = u.gPoolPos.value[i], c = u.gPoolK.value[i];
-      if (i >= n) { p.w = 0; continue; }
-      const k = order ? order[i] : i, t = this.torches[k], fh = t.y - ground(t.x, -t.z);
-      p.set(t.x, t.y, t.z, this.torchR[k]);
-      c.set((TORCH.flame * TORCH.flame) / Math.max(1, fh * fh), poolPhase(k)); // a brazier's higher flame: a dimmer foot
-    }
     u.gPoolTime.value = now / 1000; // the flames' clock (same flicker, flameMaterial)
     u.gPoolScale.value = v.gain * (TORCH.intensity / (TORCH.flame * TORCH.flame)); // a torch's foot, brightness 1
+    if (this.cutNews) { // a new static: most change no light and nothing in light's way
+      const key = lightsKey(this.lit, this.cutRows);
+      if (key !== this.cutKey) this.cuts.set(this.lit, this.cutRows, this.cutKey === null);
+      this.cutKey = key; this.cutNews = false;
+    }
+    this.cuts.step();
+    this.cuts.place(u, this.groundView(), (i, p, k) => {
+      const t = this.torches[i], fh = t.y - ground(t.x, -t.z);
+      p.set(t.x, t.y, t.z, on ? this.torchR[i] : 0);
+      k.set((TORCH.flame * TORCH.flame) / Math.max(1, fh * fh), poolPhase(i)); // a brazier's higher flame: a dimmer foot. Never faded: its squares would be written again every frame
+    });
+  }
+
+  /** The ground the picture shows, as a map box with a margin, or null. Lights that don't meet it are left out: at the lower
+   *  edge the box reaches 8 m further, for what stands below the picture and rises into it (a watchtower's roof). */
+  private groundView(): Box | null {
+    const c = this.renderer.domElement, w = c.width, h = c.height, p: [number, number][] = [];
+    for (const [a, b] of CORNERS) { const q = this.pick(a * w, b * h, w, h); if (!q) return null; p.push(q); }
+    return viewBox(p);
   }
 
   /** renderer.info of the last frame (B1: draw calls and triangles in the real frame, shadow pass included when it ran). */

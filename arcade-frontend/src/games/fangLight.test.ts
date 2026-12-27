@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync, readdirSync } from "node:fs";
 import { CUT_FILL, LIGHT, OWN, OWN_KIND, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, poolFlicker, torchShadows } from "../art/fangMaterials";
-import { CULL_PER_FRAME, LIGHT_BLOCKERS, LightShadows, PER_FRAME, clearOf, discMeets, inReach, lightAt, lightBoxes, lightEntries, lightTable, type Box, type LightRow } from "./fangLight";
+import { CULL_PER_FRAME, LIGHT_BLOCKERS, LightShadows, PER_FRAME, clearOf, discMeets, inReach, lightAt, lightBoxes, lightEntries, lightTable, lightsKey, type Box, type LightRow } from "./fangLight";
 import fixture from "./fangLight.fixture.json";
 import { buildingRows, type BuildingRow, type Kind } from "./fangVillage";
 
@@ -113,9 +113,9 @@ describe("a building in its own shadow, and the ground under a watchtower (drawi
     expect(marked).toBeGreaterThan(20); expect(under).toBeGreaterThan(100);
   });
   it("the ground alone has the shorter line, a building its own drawing and fill, its roof no cut of its own; people have the rule", () => {
-    const sh = (m: THREE.Material) => { torchShadows(m, true); const lib = THREE.ShaderLib.physical, q = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any; m.onBeforeCompile(q, undefined as any); return q; };
-    const g = sh(groundMaterial({ get: () => new THREE.Texture() } as any)), who = sh(addPools(new THREE.MeshStandardMaterial(), makePools())), b = sh(addPools(new THREE.MeshStandardMaterial(), makePools(), [2.6, 3.78, 0.5]));
-    expect(g.fragmentShader).toMatch(/^#define FANG_GROUND\n/); expect(b.fragmentShader).toMatch(/^#define FANG_BUILDING\n/); expect(who.fragmentShader).not.toMatch(/#define FANG_/); for (const q of [g, who, b]) expect(q.vertexShader + q.fragmentShader).not.toMatch(/false\s*\n|undefined/);
+    const sh = (m: THREE.Material) => { const lib = THREE.ShaderLib.physical, q = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any; m.onBeforeCompile(q, undefined as any); return q; }, cast = () => { const u = makePools(); torchShadows(u, true); return u; };
+    const gm = groundMaterial({ get: () => new THREE.Texture() } as any); torchShadows(gm.userData.pools, true); const g = sh(gm), who = sh(addPools(new THREE.MeshStandardMaterial(), cast())), b = sh(addPools(new THREE.MeshStandardMaterial(), cast(), [2.6, 3.78, 0.5]));
+    expect(g.fragmentShader).toMatch(/^#define FANG_GROUND\n#define FANG_LS\n/); expect(b.fragmentShader).toMatch(/^#define FANG_BUILDING\n#define FANG_LS\n/); expect(who.fragmentShader).not.toMatch(/#define FANG_[^L]/); for (const q of [g, who, b]) expect(q.fragmentShader).toContain("#define FANG_LS\n"); expect(b.vertexShader).toMatch(/^#define FANG_LS\n/); for (const q of [g, who, b]) expect(q.vertexShader + q.fragmentShader).not.toMatch(/false\s*\n|undefined/);
     expect(b.vertexShader).toContain("vFangLocal = transformed"); for (const q of [g, who]) { expect(q.vertexShader).not.toContain("vFangLocal"); expect(q.fragmentShader).not.toContain("directDiffuse += fangCut"); }
     const plain = seen(POOL_GLSL, "FANG_LS"), ground = seen(POOL_GLSL, "FANG_LS", "FANG_GROUND"), house = seen(POOL_GLSL, "FANG_LS", "FANG_BUILDING"), roof = seen(POOL_GLSL, "FANG_LS", "FANG_BUILDING", "FANG_ROOF");
     expect(ground).toContain("min(cell.x + 1.000, inside)"); for (const q of [plain, house]) expect(q).not.toContain("min(cell.x + 1.000"); expect(plain).not.toMatch(/fangOwn|fangCut/); expect(house).toContain("fangCut = smoothstep("); expect(roof).toMatch(/float fangOwn\([^)]*\) \{\n  return 1\.0;\n\}/);
@@ -156,6 +156,18 @@ describe("the texture (LS-R5, R10, R11)", () => {
         if (d > r) { extra += on; continue; } reach++; look += cut; if (!on) missed++; if (tab && !clearOf(tab, dx, dy, d + LIGHT.soft / 2) && !cut) uncut++; } });
     expect([missed, uncut]).toEqual([0, 0]); console.log(`LS squares: a look for ${(100 * look / reach).toFixed(0)} % of the lights' ground`); expect(look / reach).toBeLessThan(0.75); expect(extra).toBeLessThan(0.3 * reach);
   });
+  it("told of a change every frame it still makes every table: 32 lights within 40 frames (cto, LS-R10)", () => {
+    const s = new LightShadows(), u = makePools(), f = new LightShadows(); f.set(lights, rows, true); s.set([], rows, true);
+    for (let k = 0; k < 40; k++) { s.set(lights, rows); s.step(); s.place(u, null, (i, p, q) => { p.set(lights[i][0], 1, -lights[i][1], lights[i][2]); q.set(1, i); }); }
+    expect(s.data).toEqual(f.data); expect(s.built).toBe(f.built);
+    const one = new LightShadows(); one.set(lights, rows); one.step(); expect(one.built).toBe(0); one.step(); expect(one.built).toBeGreaterThan(0); // alone, a change has its frame to itself
+  });
+  it("only a light that comes, goes or moves, and a building that stops light, is a change; both textures are there from the start", () => {
+    const key = lightsKey(lights, rows), hurt = rows.map((r) => ({ ...r, hp: 40, stone: true }));
+    expect(lightsKey(lights, hurt)).toBe(key); expect(lightsKey(lights, [...rows, row("wall", 40, 40), row("gate", 44, 40), row("tower", 90, 90, { hp: 0 }), row("forge", 80, 90, { solid: false })])).toBe(key); expect(lightsKey(lights, [...rows].reverse())).toBe(key);
+    for (const [l, r] of [[lights.slice(1), rows], [lights, rows.slice(1)], [lights, rows.map((q, i) => (i ? q : { ...q, hp: 0 }))], [lights, [...rows, row("forge", 80, 90)]]] as const) expect(lightsKey(l, r)).not.toBe(key);
+    const s = new LightShadows(); expect(s.texture.version).toBeGreaterThan(0); expect(s.cellTexture.version).toBeGreaterThan(0); // a whole-number texture that is missing stops the whole draw
+  });
   it("a table costs <= 0.1 ms (the fastest of 40), and a frame makes two", () => {
     const boxes = lightBoxes(rows), out = new Float32Array(1024); let best = Infinity, worst = 0;
     for (const [x, y, r] of lights) { const near = inReach(x, y, r, boxes); let b = Infinity; for (let k = 0; k < 40; k++) { const t = performance.now(); lightTable(x, y, near, out); b = Math.min(b, performance.now() - t); } best = Math.min(best, b); worst = Math.max(worst, b); }
@@ -171,13 +183,17 @@ describe("the one pool shader (LS-R10, R12)", () => {
     for (const s of ["max(cell.x + 0.050, inside)", "abs(cell.y) - 0.300", "c.x - 0.700", `gPoolPos[${POOL_SLOTS}]`, "if (here.x == 0u) break;", "1.0 - 0.600 * d2 / r2", "& 511"]) expect(POOL_GLSL).toContain(s);
     expect(seen(POOL_GLSL, "FANG_LS").match(/texelFetch\(/g)).toHaveLength(2); expect(POOL_GLSL).toContain((512 / (2 * Math.PI)).toFixed(5));
   });
-  it("a match's shader has none of it: only a material switched on compiles it, and off again it is as before", () => {
+  it("a match has it from its first shader on, clones too; pools without it compile none of it", () => {
     const live = seen(POOL_GLSL, "FANG_BUILDING", "FANG_GROUND");
     expect(live).not.toMatch(/gPoolCell|gPoolCut|fangPass|fangRule|fangOwn|fangCut|vFangBox/); expect(live).toContain("uniform vec4 gPoolPos[24]"); expect(live).toContain("i < 24;"); expect(live.match(/vec3 fangPoolLight/g)).toHaveLength(1);
-    const g = groundMaterial({ get: () => new THREE.Texture() } as any), b = addPools(new THREE.MeshStandardMaterial(), makePools()) as THREE.MeshStandardMaterial, none = new THREE.MeshStandardMaterial();
-    for (const m of [g, b, none] as THREE.MeshStandardMaterial[]) { const was = { ...m.defines }, v = m.version; expect(was).not.toHaveProperty("FANG_LS"); torchShadows(m, true); torchShadows(m, true); expect("FANG_LS" in m.defines!).toBe(m !== none); expect(m.version - v).toBe(m === none ? 0 : 1); torchShadows(m, false); expect(m.defines).toEqual(was); }
-    const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") + readFileSync(new URL("./fang.ts", import.meta.url), "utf8");
-    expect(src).not.toMatch(/gPoolCell|gPoolCut|torchShadows|fangLight"/); // step 39 turns it on
+    const ground = () => groundMaterial({ get: () => new THREE.Texture() } as any), g = ground(), off = compiled(g).fragmentShader as string, key = g.customProgramCacheKey();
+    expect(off).not.toContain("#define FANG_LS"); expect(torchShadows(g.userData.pools, true)).toBe(true); expect(torchShadows(g.userData.pools, true)).toBe(false); expect(compiled(g).fragmentShader).toContain("#define FANG_LS\n"); expect(g.customProgramCacheKey()).not.toBe(key);
+    const m = addPools(new THREE.MeshStandardMaterial(), g.userData.pools), c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; // as the scene copies them
+    expect(compiled(c).fragmentShader).toContain("#define FANG_LS\n"); expect(c.customProgramCacheKey()).toMatch(/\|ls$/); expect(compiled(ground()).fragmentShader).toBe(off); // another page's ground
+    torchShadows(g.userData.pools, false); expect(compiled(g).fragmentShader).toBe(off); expect(g.customProgramCacheKey()).toBe(key);
+    const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string, made = src.indexOf("torchShadows(mat.userData.pools, true)"); expect(made).toBeGreaterThan(0);
+    expect(src.indexOf("this.buildGround();")).toBeLessThan(src.indexOf("this.buildNests();")); expect(src.indexOf("this.buildGround();")).toBeLessThan(src.indexOf("buildingPools(this.kit.mats"));
+    expect(readFileSync(new URL("./fang.ts", import.meta.url), "utf8")).toContain("!!stat.torch_shadows"); // an older server: no building in the way (LS-R19)
   });
   it("only the pools' own light is cut: night vision's floor and the ground's come after it", () => {
     const f = compiled(groundMaterial({ get: () => new THREE.Texture() } as any)).fragmentShader as string;

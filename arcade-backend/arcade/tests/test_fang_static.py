@@ -8,7 +8,7 @@ from arcade.tests.conftest import Clock, Sock, lineup, make_room, seat
 from arcade.tests.test_fang_town import decide
 from arcade.tests.test_fang_village import game, unit
 
-FIXED = ("kinds", "cost", "nodes", "players", "map_hash", "upgrade", "arms", "quarry")
+FIXED = ("kinds", "cost", "nodes", "players", "map_hash", "upgrade", "arms", "quarry", "torch_shadows")
 TOWN = ("plan", "offer", "ring_n")
 
 

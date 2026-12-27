@@ -1,7 +1,7 @@
 // Of Fire and Fang, torch and brazier light with buildings in the way, on the page (docs/tech/of-fire-and-fang.md LS-R1 to
 // R4, R10, R11): the twin of the server's fang_light.py, tied to it by fangLight.fixture.json, and the small texture the one
 // pool shader reads (art/fangMaterials.ts fangPoolLight). It works from what this page's own side knows, its static; the
-// server sends no table and no shape. Map metres, y north. Not used by a match yet (step 39), only by the light bench.
+// server sends no table and no shape. Map metres, y north.
 import * as THREE from "three";
 import { LIGHT, OWN_KIND, POOL_SLOTS, poolFlickerOwn, type GroundPools } from "../art/fangMaterials";
 import { boxOn, type BuildingRow, type Kind } from "./fangVillage";
@@ -107,6 +107,10 @@ function cutIn(tab: Table, near: number, x0: number, y0: number, x1: number, y1:
 /** Does a light's disc meet the ground the picture shows (map x0, y0, x1, y1)? */
 export const discMeets = (l: LightRow, v: Box) => { const dx = Math.max(v[0] - l[0], 0, l[0] - v[2]), dy = Math.max(v[1] - l[1], 0, l[1] - v[3]); return dx * dx + dy * dy < l[2] * l[2]; };
 
+/** What the shadows of a static are made of, as a text: the lights in it and what stands in light's way. `set` is for a change of this
+ *  alone (LS-R10): a wall hit or a building's health is none. */
+export const lightsKey = (lights: readonly LightRow[], rows: readonly BuildingRow[]) => `${lights.map(String).join(";")}|${rows.filter(blocks).map((r) => `${r.kind} ${boxOn(r.kind, r)}`).sort().join(";")}`;
+
 /** The torch shadows of a page: a table a light, kept while the light and what stands in its way stay the same, and the
  *  texture. A light keeps its row and its pool slot; one whose disc the picture doesn't meet gets R 0 (`place`). */
 export class LightShadows {
@@ -134,11 +138,13 @@ export class LightShadows {
   private todo: number[] = [];
   private tabled = false; // this frame made tables: `cull` waits for the next
   private busy = false; // `set` had this frame: its tables start with the next
+  private skipped = false; // the last `step` left the tables to this one
   private owned = "";
   /** Tables made so far (tests, the bench). */
   built = 0;
   constructor() { this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter; this.texture.generateMipmaps = false;
-    const c = this.cellTexture; c.internalFormat = "RGBA32UI"; c.minFilter = c.magFilter = THREE.NearestFilter; c.generateMipmaps = false; }
+    const c = this.cellTexture; c.internalFormat = "RGBA32UI"; c.minFilter = c.magFilter = THREE.NearestFilter; c.generateMipmaps = false;
+    this.texture.needsUpdate = c.needsUpdate = true; } // there before the first light: a GPU draws nothing with a whole-number texture missing
 
   /** What this side knows now: lights as the static's, buildings as rows. A light shows at once, its table comes with `step`,
    *  every frame's; all that changed is made at once with `all` (the load gate). */
@@ -160,7 +166,8 @@ export class LightShadows {
   }
   /** The next tables (a frame's worth), and one upload for them. */
   step(n = PER_FRAME) {
-    if (this.busy) { this.busy = false; if (n === PER_FRAME) return; }
+    const wait = this.busy && !this.skipped && n === PER_FRAME; // one frame at most, or a `set` every frame would put them off for good
+    this.busy = false; this.skipped = wait; if (wait) return;
     if (!this.todo.length) return;
     for (const i of this.todo.splice(0, n)) {
       const row = this.rows[i], l = this.lights[i]!, near = inReach(l[0], l[1], l[2], this.boxes), at = 4 * N * i;
@@ -251,7 +258,7 @@ export class LightShadows {
       c[4 * q] = keep; c[4 * q + 1] = cut & keep; c[4 * q + 3] = first;
     }
   }
-  /** Hands the shader what it needs; its materials are compiled with torchShadows. */
+  /** Hands the shader what it needs; its materials compile with torchShadows. */
   bind(u: GroundPools) { u.gPoolCut.value = this.texture; u.gPoolCell.value = this.cellTexture; }
   /** The pool slots, off (R 0) when the light's disc doesn't meet the ground in the picture; what a slot holds is the caller's
    *  (`put`: position, gain, phase of light i of the list given to `set`). Returns how many are on. */

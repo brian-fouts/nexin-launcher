@@ -1,15 +1,13 @@
-// Of Fire and Fang's light bench (step 36b): torch shadows on the real scene, before any match has them. Nothing imports this:
+// Of Fire and Fang's light bench (step 36b): the torch shadows of a match on the real scene, in made-up towns. Nothing imports this:
 // scripts/fang-light-bench.mjs loads it from the dev server into the page of ?bench=1, so no build holds it. It takes the
 // drawing over: made-up lights and buildings (or rows handed in), each one switched by itself, both views, the shadows on or
 // off; it times the GPU, and holds the drawn ground against fangLight.fixture.json.
 import * as THREE from "three";
-import { LIGHT, addPools, makePools, poolBrightness, poolLight, poolPhase, torchShadows, POOL_SLOTS, type GroundPools } from "../art/fangMaterials";
-import { TORCH } from "../art/fangLogic";
+import { LIGHT, addPools, makePools, poolBrightness, poolLight, torchShadows, POOL_SLOTS, type GroundPools } from "../art/fangMaterials";
 import { LightShadows, lightAt, lightEntries, type Box } from "./fangLight";
 import { FangScene, MAP, ground } from "./fangScene";
 import { HUMANS, lookAt, unitRows } from "./fangLogic";
 import { DAY_S } from "./fangSun";
-import { buildingRows } from "./fangVillage";
 
 export interface LightScene { lights: number[][]; buildings: number[][]; units?: number[]; at: [number, number]; side: number; shadows?: boolean }
 type Square = { l: number[][]; b: Box[]; g: number[]; e: number[] };
@@ -21,23 +19,14 @@ export async function lightBench() {
   P.draw = function (this: any, ...a: Parameters<typeof draw>) { S = this; return draw.apply(this, a); };
   while (!S?.forest) await new Promise((ok) => setTimeout(ok, 50));
   P.draw = () => {}; P.setLights = () => {}; P.setBuildings = () => {}; // the page's own feed stops here
-  const u = S.groundMat.userData.pools as GroundPools, cuts = new LightShadows(), out = new Set<string>();
+  const u = S.groundMat.userData.pools as GroundPools, cuts = S.cuts as LightShadows, out = new Set<string>();
   let sc: LightScene = { lights: [], buildings: [], at: [MAP.village.x, MAP.village.y], side: HUMANS };
   const lights = () => sc.lights.filter((_, i) => !out.has(`l${i}`)), rows = () => sc.buildings.filter((r) => !out.has(`b${r[0]}`));
-  /** The ground the picture shows, as a map box, and 1 m round it. The match (step 39) needs 8 m more on the bottom side: `place` turns off
-   *  a light whose disc misses it, and a tower's roof at the picture's lower edge would lose the light it stands in. */
-  const view = (): Box | null => {
-    const c = S.renderer.domElement, p = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => S.pick(a * c.width, b * c.height, c.width, c.height)); if (p.some((q) => !q)) return null;
-    return [Math.min(...p.map((q) => q[0])) - 1, Math.min(...p.map((q) => q[1])) - 1, Math.max(...p.map((q) => q[0])) + 1, Math.max(...p.map((q) => q[1])) + 1];
-  };
   S.groundPools = function (on: boolean, side: number, now: number) {
-    P.groundPools.call(this, on, side, now); // scale, edge and tint of this view; then every light, not the nearest 24
-    cuts.step();
-    cuts.place(u, view(), (i, p, k) => { const t = S.torches[i], fh = t.y - ground(t.x, -t.z); p.set(t.x, t.y, t.z, on ? S.torchR[i] : 0); k.set((TORCH.flame * TORCH.flame) / Math.max(1, fh * fh), poolPhase(i)); });
-    const cut = on && sc.shadows !== false; cuts.bind(u); // off: the very shader a match has today
-    S.scene.traverse((o: any) => { for (const m of [o.material].flat()) if (m) torchShadows(m, cut); });
+    P.groundPools.call(this, on, side, now); // off: the shader without them, the 24 first lights only
+    if (torchShadows(u, on && sc.shadows !== false)) S.scene.traverse((o: any) => { for (const m of [o.material].flat()) if (m?.userData.fangPools || m?.userData.pools) m.needsUpdate = true; });
   };
-  const put = () => { setLights.call(S, lights()); setBuildings.call(S, rows()); cuts.set(lights(), buildingRows(rows()), true); };
+  const put = () => { setLights.call(S, lights()); setBuildings.call(S, rows()); S.cutKey = null; }; // null: all of it at once
   const frame = (n = 1) => { const look = lookAt(DAY_S + 60, "normal", sc.side); for (let i = 0; i < n; i++) { S.follow(sc.at[0], sc.at[1], true); draw.call(S, 5000, n > 1 ? 0.1 : 0, unitRows(sc.units), look, { side: sc.side, uid: undefined }); } };
   const api = {
     set(next: Partial<LightScene>) { sc = { ...sc, ...next }; out.clear(); put(); frame(30); },
@@ -50,7 +39,7 @@ export async function lightBench() {
     /** A frame of a film, `ms` into it: the camera on `at`, these units, the lights numbered in `dark` out; the flames flicker as in a match. */
     film(ms: number, at: [number, number], units: number[], dark: number[] = []): string {
       const was = [...out].join(); sc.at = at; sc.units = units; for (const k of [...out]) if (k[0] === "l") out.delete(k); for (const i of dark) out.add(`l${i}`);
-      if ([...out].join() !== was) { setLights.call(S, lights()); cuts.set(lights(), buildingRows(rows())); }
+      if ([...out].join() !== was) setLights.call(S, lights());
       S.follow(at[0], at[1], true); draw.call(S, 5000 + ms, 1 / 30, unitRows(units), lookAt(DAY_S + 60, "normal", sc.side), { side: sc.side, uid: undefined }); return S.renderer.domElement.toDataURL("image/jpeg", 0.92);
     },
     info: () => { frame(1); S.renderer.info.reset(); S.renderer.shadowMap.needsUpdate = true; S.renderer.render(S.scene, S.camera); const r = S.renderer.info.render; return { calls: r.calls, triangles: r.triangles, slots: u.gPoolPos.value.filter((p) => p.w > 0).length, built: cuts.built }; },
@@ -80,12 +69,12 @@ export async function lightBench() {
     /** LS-R4's GPU check: the pool shader on flat ground, square by square, against the fixture's spots. A spot more than `near` m
      *  from an edge (of a shadow, a pool, or where one light takes over from a stronger one) must be as bright as the server's light says; the others are only counted. */
     check(squares: Square[], ground = false, near = 0.25) {
-      const r = S.renderer as THREE.WebGLRenderer, pools = makePools(), H = 4, N = 256, scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-H, H, H, -H, 0, 20), own = new LightShadows();
+      const r = S.renderer as THREE.WebGLRenderer, pools = makePools(), H = 4, N = 256, scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-H, H, H, -H, 0, 20), own = new LightShadows(); torchShadows(pools, true);
       const mat = addPools(new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1 }), pools), plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * H, 2 * H).rotateX(-Math.PI / 2), mat); scene.add(plane); if (ground) mat.defines = { ...mat.defines, FANG_GROUND: "" }; // the map's own ground, every box a watchtower: what stands inside one is skipped, nothing outside changes
       cam.position.set(0, 10, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); const rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType }), buf = new Float32Array(N * N * 4), tone = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
       pools.gPointScale.value = 0; pools.gPoolScale.value = Math.PI; let far = 0, bad = 0, edge = 0, off = 0; const wrong: number[][] = [];
       for (const [s, q] of squares.entries()) {
-        const e = lightEntries(q.l, q.b); (own as any).lights = q.l; (own as any).from = q.l.map((_, i) => i); (own as any).boxes = q.b; (own as any).towers = ground ? q.b : []; (own as any).todo = q.l.map((_, i) => i); for (let i = 0; i < POOL_SLOTS; i++) (own as any).clear(i); (own as any).rows.forEach((r: any) => { r.made = false; }); (own as any).whole = true; own.step(POOL_SLOTS); own.bind(pools); torchShadows(mat, true);
+        const e = lightEntries(q.l, q.b); (own as any).lights = q.l; (own as any).from = q.l.map((_, i) => i); (own as any).boxes = q.b; (own as any).towers = ground ? q.b : []; (own as any).todo = q.l.map((_, i) => i); for (let i = 0; i < POOL_SLOTS; i++) (own as any).clear(i); (own as any).rows.forEach((r: any) => { r.made = false; }); (own as any).whole = true; own.step(POOL_SLOTS); own.bind(pools);
         own.place(pools, null, (i, p, k) => { p.set(q.l[i][0], 0, -q.l[i][1], q.l[i][2]); k.set(1, 0); });
         r.setRenderTarget(rt); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, N, N, buf);
         const look = (x: number, y: number, want: number) => {

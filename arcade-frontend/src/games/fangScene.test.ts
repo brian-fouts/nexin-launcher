@@ -3,8 +3,10 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { POOLED_LIGHTS } from "../art/fangLogic";
-import { CAM, FangScene, GRADE_FRAG, MAP, POOL_VIEW, aimPool, axeParts, chiselBlock, lightCounts, makeRig } from "./fangScene";
-import { GROUND_POOLS, makePools } from "../art/fangMaterials";
+import { CAM, FangScene, GRADE_FRAG, MAP, POOL_VIEW, VIEW_SOUTH_M, aimPool, axeParts, chiselBlock, lightCounts, makeRig, viewBox } from "./fangScene";
+import { makePools } from "../art/fangMaterials";
+import { LightShadows, discMeets } from "./fangLight";
+import { buildingRows } from "./fangVillage";
 import { HUMANS, NV, POOL, VAMPIRES } from "./fangLogic";
 import { TORCH } from "../art/fangLogic";
 
@@ -73,21 +75,22 @@ describe("night vision in the scene (art 1.4b)", () => {
   });
 });
 
-// Step 11 task 1 (art-director 2026-12-19): the human view lit 24 ground pools, night vision only the 4 point lights
+// Step 11 task 1 (art-director 2026-12-19): the human view lit 24 ground pools (all 32 since step 39), night vision only the 4 point lights
 // nearest the camera's focus, so the two views showed pools in different places. Both now draw the same ground pools.
 describe("torch pools: the same pools in both views", () => {
   const run = (side: number, n: number) => {
     const pools = makePools();
-    const self = { groundMat: { userData: { pools } }, torches: Array.from({ length: n }, (_, i) => new THREE.Vector3(i * 3, 2, 0)),
-      torchR: Array.from({ length: n }, (_, i) => (i % 2 ? 18 : 10)), look: new THREE.Vector3(0, 0, 0) };
+    const torchR = Array.from({ length: n }, (_, i) => (i % 2 ? 18 : 10));
+    const self = { groundMat: { userData: { pools } }, torches: Array.from({ length: n }, (_, i) => new THREE.Vector3(i * 3, 2, 0)), torchR,
+      lit: torchR.map((r, i) => [i * 3, 0, r, 1]), cuts: new LightShadows(), cutRows: [], cutKey: null, cutNews: true, groundView: () => null };
     (FangScene.prototype as any).groundPools.call(self, true, side, 0);
     return pools;
   };
-  it("every lit pool (up to GROUND_POOLS) at the same place and R in both views; point lights off the ground in both", () => {
+  it("every lit pool, all 32 of them, at the same place and R in both views; point lights off the ground in both", () => {
     for (const n of [1, 6, 32]) {
       const h = run(HUMANS, n), v = run(VAMPIRES, n);
       const lit = (p: ReturnType<typeof makePools>) => p.gPoolPos.value.filter((q) => q.w > 0).map((q) => [q.x, q.y, q.z, q.w]);
-      expect(lit(h)).toHaveLength(Math.min(n, GROUND_POOLS));
+      expect(lit(h)).toHaveLength(n);
       expect(lit(v)).toEqual(lit(h));
       expect(h.gPointScale.value).toBe(0);
       expect(v.gPointScale.value).toBe(0);
@@ -99,6 +102,27 @@ describe("torch pools: the same pools in both views", () => {
     expect(v.gPoolScale.value).toBeGreaterThan(h.gPoolScale.value);
     expect(h.gPoolWhite.value).toBe(POOL_VIEW[HUMANS].white);
     expect(v.gPoolWhite.value).toBeLessThan(h.gPoolWhite.value);
+  });
+});
+
+describe("torch shadows in a match (step 39)", () => {
+  it("the first static's come at once, a later one's only when a light or a building in light's way changed", () => {
+    const row = (bid: number, kind: number, x: number, hp = 100) => [bid, kind, x, 0, x + 4, 4, 0, 1, hp, 1, 0, 1, 0], calls: boolean[] = [], cuts = new LightShadows(), set = cuts.set.bind(cuts);
+    cuts.set = (l, r, all) => { calls.push(!!all); set(l, r, all); };
+    const self: any = { groundMat: { userData: { pools: makePools() } }, torches: [new THREE.Vector3(0, 2, 0)], torchR: [10], cuts, cutKey: null, cutNews: false, groundView: () => null, casters: 0, rowsV: 0, village: { setBuildings() {} }, lit: [[0, 0, 10, 1]] };
+    const P = FangScene.prototype as any, frame = () => P.groundPools.call(self, true, HUMANS, 0), stat = (rows: number[][], inLight?: boolean) => { P.setBuildings.call(self, rows, inLight); frame(); };
+    const TOWER = 2, WALL = 0; expect(buildingRows([row(1, TOWER, 6), row(2, WALL, 20)]).map((r) => r.kind)).toEqual(["tower", "wall"]);
+    frame(); expect(calls).toEqual([]); // no static yet
+    stat([row(1, TOWER, 6)]); expect(calls).toEqual([true]); expect(cuts.built).toBe(1);
+    stat([row(1, TOWER, 6, 40), row(2, WALL, 20)]); frame(); expect(calls).toHaveLength(1);
+    stat([row(2, WALL, 20)]); expect(calls).toEqual([true, false]);
+    stat([row(1, TOWER, 6)], false); expect(calls).toHaveLength(2); expect(cuts.cells.some((v, k) => k % 4 === 2 && v !== 0)).toBe(false); // an older server: nothing stands in light's way
+  });
+  it("a light under the picture's lower edge still lights a watchtower's roof there: 8 m more on that side", () => {
+    const v = viewBox([[40, 60], [70, 60], [45, 40], [65, 40]]); expect(v).toEqual([39, 40 - VIEW_SOUTH_M, 71, 61]); expect(VIEW_SOUTH_M).toBe(9);
+    expect(discMeets([55, 40 - 8 - 9, 10], v)).toBe(true); expect(discMeets([55, 40 - 8 - 12, 10], v)).toBe(false); expect(discMeets([55, 60 + 12, 10], v)).toBe(false);
+    // how far below the lower edge a roof 9.5 m up can stand and still be in the picture: the steepest ray's own way down to the ground
+    const down = Math.atan2(CAM.up, CAM.back) + (CAM.fov * Math.PI) / 360; expect(9.5 / Math.tan(down)).toBeLessThan(8);
   });
 });
 

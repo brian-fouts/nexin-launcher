@@ -1403,6 +1403,7 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
                 "arms": {k: w["cost"] for k, w in fang_village.WEAPONS.items()},  # N17: the Arm row's prices
                 "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
                 "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {}),  # N15: wing tiles shown
+                "torch_shadows": 1,  # LS-R19: buildings stand in the way of torchlight; a page draws them only with it
                 "quarry": self.quarry_place()}  # audit 10 / verifier 9: a greyed tile short of stone names the quarry
 
 

@@ -597,7 +597,7 @@ export default function fang(c: GameCtx): GameClient {
         rows = buildingRows(stat.buildings);
         sound.buildings(rows, now / 1000); // a wall seen falling to rubble breaks
         scene.setLights(lights);
-        scene.setBuildings(stat.buildings ?? []);
+        scene.setBuildings(stat.buildings ?? [], !!stat.torch_shadows);
         scene.setNodes(stat.nodes ?? []);
         scene.setPlayers(stat.players ?? []);
         paintBuild();
