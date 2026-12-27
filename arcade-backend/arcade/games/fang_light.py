@@ -307,11 +307,12 @@ class Field:
                     t = sqrt(q) + slack
                     v = 1.0 - k2 * t * t
                     k = row + i
-                    if cells and k in cells:
-                        continue
                     if v > light_at[k]:
-                        light_at[k], by[k] = v, n
-                    if m and v >= least:
+                        if k not in cells:
+                            light_at[k], by[k] = v, n
+                            if m and v >= least:
+                                mark[k] = 1
+                    elif m and v >= least and k not in cells:
                         mark[k] = 1
         return light_at, by, mark, doubt
 
@@ -323,10 +324,14 @@ class Field:
         cut, clear_ones = 0.0, []
         for m in lamps:
             e = self.entries[m]
-            d, k = math.hypot(x - e[0], y - e[1]), POOL_EDGE / e[2]
-            cut = max(cut, 1.0 - k * max(d - slack, 0.0) ** 2)
-            low = 1.0 - k * (d + slack) * (d + slack)
-            if low >= least and light((e,), x, y):
+            dx, dy, k = x - e[0], y - e[1], POOL_EDGE / e[2]
+            d = math.sqrt(dx * dx + dy * dy)
+            near, low = 1.0 - k * (d - slack) * (d - slack), 1.0 - k * (d + slack) * (d + slack)
+            if d < slack:
+                near = 1.0
+            if near > cut:
+                cut = near
+            if low >= least and (low > v or m in marked and not mark or low == v and m < n) and light((e,), x, y):
                 clear_ones.append((low, m))
         if v < CLOSE and v < cut and any(self.at(px, py) < least for px, py in (
                 (x, y), (x + slack, y), (x - slack, y), (x, y + slack), (x, y - slack))):
