@@ -586,6 +586,22 @@ def test_a_persons_forge_never_keeps_the_bots_from_closing_the_wall(plan, begun)
     assert said == [BEFORE]
 
 
+def test_an_owner_who_is_away_hears_of_the_forge_once_they_are_back():
+    g, it, b = gap_with_forge()
+    said = words(g)
+    g.connected["h0"] = False
+    run(g, 20)
+    assert g._wall_plan()[0] == [] and at_side(g, b) and said == []
+    g.connected["h0"] = True
+    run(g, 5)
+    assert said == [BEFORE]
+    g.connected["h0"] = False
+    run(g, 2)
+    g.connected["h0"] = True
+    run(g, 5)
+    assert said == [BEFORE]
+
+
 def test_the_live_case_closes_by_dusk_on_fast():
     """The line-up it was seen with: 3v3, two Normal bots, Fast, Firelight, a forge site at (84, 60) from second 36 on."""
     g = fang.Game({"bot_skill": "normal", "speed": "fast"}, random.Random(1))

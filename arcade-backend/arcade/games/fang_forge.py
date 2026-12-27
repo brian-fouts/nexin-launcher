@@ -62,7 +62,7 @@ class Forge:
         self.forge_make = ORDER[0]  # the village's one choice
         self.forge_changed = -1e9
         self._bot_smith_next = 0.0
-        self.forges_told = set()  # forges whose owner knows that work goes on at the side
+        self.forges_told: dict = {}  # forge worked from its side -> does its owner know
 
     # ------------------------------------------------------------------------------------------- the rack
     def rack_put(self, w):
@@ -88,13 +88,21 @@ class Forge:
         self.forge_changed = self.t
 
     def forge_moved(self, b):
-        """b is worked from another side now (`at`): whoever works there walks over and goes on. Its owner is told, once a forge."""
+        """b is worked from another side now (`at`): whoever works there walks over and goes on. Its owner is told."""
         s, b.door = self.smithies.get(b.bid), self._door(b, side=b.at)
         if s is not None:
             s.place(b)
-        if b.bid not in self.forges_told:
-            self.forges_told.add(b.bid)
-            if self._present(b.owner):
+        self.forges_told.setdefault(b.bid, False)
+        self.forges_tell()
+
+    def forges_tell(self):
+        """The owner of a forge worked from its side hears of it once: at once, or when they are back (once a second)."""
+        for bid in [k for k, told in self.forges_told.items() if not told]:
+            b = self.buildings.get(bid) or self.lost_known(bid)
+            if b is None:
+                del self.forges_told[bid]  # gone, and known to be
+            elif b.owner not in self.bots and self._present(b.owner):
+                self.forges_told[bid] = True
                 self.emit("word", side=self.HUMANS_SIDE, to=b.owner, line="The wall stands before your forge: work goes on at its side.")
 
     def forge_check(self):
