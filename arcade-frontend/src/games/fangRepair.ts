@@ -78,6 +78,14 @@ export class OnceTips {
     if (i >= 0) this.queue.splice(i, 1);
     if (i === 0) this.seen = 0;
   }
+  /** `key`'s line has lost its moment: gone, and unless it was read already it may be added again. */
+  drop(key: string, text: string) {
+    const i = this.queue.indexOf(text);
+    if (i < 0) return;
+    if (i > 0 || !this.seen) this.said.delete(key);
+    this.queue.splice(i, 1);
+    if (i === 0) this.seen = 0;
+  }
   get line(): string | null { return this.queue[0] ?? null; }
   /** Once a frame: `shown` = the text the hint slot shows now, `ms` since the last frame. */
   step(shown: string | null, ms: number) {

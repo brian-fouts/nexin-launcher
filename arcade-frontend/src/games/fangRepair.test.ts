@@ -114,6 +114,18 @@ describe("the lines (hint slot only)", () => {
     expect(t.add("bar", TIP.bar, true)).toBe(false); // the second bar: a notice, not the tip
     expect(TIP.sabotage(SABOTAGE_S)).toBe("Break the gate (B): stand still 3 s. A hit stops you.");
   });
+  it("a tip that lost its moment unread may come again; one that was read is done", () => {
+    const t = new OnceTips();
+    t.add("hurt", TIP.hurt); t.add("bar", TIP.bar);
+    t.drop("bar", TIP.bar);
+    expect(t.line).toBe(TIP.hurt);
+    expect(t.add("bar", TIP.bar)).toBe(true);
+    t.step(TIP.hurt, 3000); t.drop("hurt", TIP.hurt);
+    expect(t.line).toBe(TIP.bar);
+    expect(t.add("hurt", TIP.hurt)).toBe(false);
+    t.drop("none", "no such line");
+    expect(t.line).toBe(TIP.bar);
+  });
   it("the repair tip is dropped when the dawn line has said it", () => {
     const t = new OnceTips();
     t.add("hurt", TIP.hurt); t.step(TIP.hurt, 5000);

@@ -26,7 +26,8 @@ vi.mock("./fangScene", async () => {
     constructor() {
       const village = new Proxy({} as any, { get: () => noop });
       const base: Record<string, unknown> = { scene: { add: noop, remove: noop }, camera: new PerspectiveCamera(), status: "ready", renderer: { domElement: {} }, village,
-        pick: () => [100, 70], screenOf: () => [100, 100], onScreen: () => true, drawnOffset: () => null, heroModel: () => "ready", info: () => ({}), drags: new Map(), modelStates: () => ({}) };
+        pick: () => [100, 70], screenOf: () => [100, 100], onScreen: () => true, drawnOffset: () => null, heroModel: () => "ready", info: () => ({}), drags: new Map(), modelStates: () => ({}),
+        shadowAt: () => !!(globalThis as any).__shadow };
       return new Proxy(base, { get: (t, k) => (k in t ? t[k as string] : noop) }) as any;
     }
   }
@@ -267,5 +268,63 @@ describe("the real page", () => {
     turn(1200);
     expect(top()).toContain("Night: stay in the light");
     expect(hint()).not.toContain("Night: stay");
+  });
+
+  // LS step 39 (art brief "shadows" 3 and 4)
+  const CORA = "Cora was killed in the shadow of the storehouse.", SUM = "Bear broke the east wall at night";
+  const FELL = { k: "inshadow", n: "Cora", b: 6 }, NEXT = [{ k: "phase", p: "dawn" }, { k: "nightsum", lines: ["bear broke the east wall at night"] }, FELL];
+  const inBottom = (cls: string) => { for (let e: MiniEl | null = dom.hud.all(cls)[0]; e; e = e.parent) if (e.classList.contains("hud-bottom")) return true; return false; };
+  /** What the column says over `s` seconds, each line once, in order. */
+  const listen = (s: number, v: any) => { const all: string[] = []; for (let i = 0; i < s * 10; i++) { tick(v); const l = hint(); if (l && l !== all.at(-1)) all.push(l); } return all.join("|"); };
+  it.each([360, 740, 844, 1280])("%i px: the shadow's line comes after the night's summary, then the torch tip, each in the bottom panel; the next morning the line alone", async (w) => {
+    await start(w); const dawn = view({ phase: "dawn" });
+    tick(dawn, [], stat()); tick(dawn, NEXT);
+    expect(hint()).toContain(SUM);
+    const said = listen(60, dawn);
+    expect(said.indexOf(SUM)).toBeLessThan(said.indexOf(CORA));
+    expect(said.indexOf(CORA)).toBeLessThan(said.indexOf("A torch within 7 m closes a shadow."));
+    expect(inBottom("hud-hint")).toBe(true);
+    tick(dawn, NEXT);
+    const again = listen(60, dawn);
+    expect(again).toContain(CORA); expect(again).not.toContain("A torch within 7 m");
+  });
+  it("dropped at dusk, never at night; an unknown building says nothing; not to a vampire or a watcher", async () => {
+    await start(1280); tick(view({ phase: "dawn" }), [], stat()); tick(view({ phase: "dawn" }), NEXT);
+    expect(listen(5, view({ phase: "dusk" })) + listen(60, view({ phase: "night" })) + listen(60, view({ phase: "dawn" }))).not.toContain("Cora");
+    tick(view({ phase: "dawn" }), [{ ...FELL, b: 0 }]);
+    expect(listen(20, view({ phase: "dawn" }))).not.toContain("Cora");
+    client.destroy(); await start(1280, "watcher"); tick(view({ phase: "dawn", me: null }), [], stat()); tick(view({ phase: "dawn", me: null }), [FELL]);
+    expect(listen(20, view({ phase: "dawn", me: null }))).not.toContain("Cora");
+    client.destroy(); await start(1280); const v = view({ phase: "dawn", me: { u: 1, side: 1, hp: 80, max: 80, alive: true } });
+    tick(v, [], stat()); tick(v, [FELL]);
+    expect(listen(20, v)).not.toContain("Cora");
+  });
+  it("while a vote is open the line and the tip wait, then each has its whole time", async () => {
+    await start(844); const vote = view({ phase: "dawn", clock: 5, pv: [1, 300, 0, 0, -1, 1, [0, 0, 0], [1, 1, 0], [2, 0, 0]] }), done = view({ phase: "dawn", clock: 31, pv: null });
+    tick(vote, [], stat()); tick(vote, [FELL]);
+    let during = ""; for (let i = 0; i < 200; i++) { client.state({ ...vote, clock: 5 + i / 10 }, [], undefined, now += 100); client.frame(now); during += hint(); }
+    expect(during).not.toContain("Cora");
+    let shown = 0, tip = 0; for (let i = 0; i < 400; i++) { client.state({ ...done, clock: 31 + i / 10 }, [], undefined, now += 100); client.frame(now); if (hint().includes(CORA)) shown++; if (hint().includes("A torch within 7 m")) tip++; }
+    expect(shown).toBeGreaterThanOrEqual(78); expect(shown).toBeLessThanOrEqual(82);
+    expect(tip).toBeGreaterThanOrEqual(78); expect(tip).toBeLessThanOrEqual(82);
+  });
+  it("a vampire hidden in a shadow its own page draws reads once that shadows hide it; no shadow drawn, or seen there: no tip", async () => {
+    const TIP = "Torch shadows hide you, inside the town too.", me = { u: 1, side: 1, hp: 80, max: 80, alive: true, shade: null, hidden: true };
+    const v = view({ phase: "night", me });
+    await start(844); tick(v, [], stat());
+    expect(listen(10, v)).not.toContain(TIP);
+    (globalThis as any).__shadow = true;
+    try {
+      expect(listen(10, { ...v, me: { ...me, hidden: false } })).not.toContain(TIP);
+      expect(listen(30, v)).toContain(TIP);
+      expect(inBottom("hud-hint")).toBe(true);
+      expect(listen(30, v)).not.toContain(TIP);
+    } finally { delete (globalThis as any).__shadow; }
+  });
+  it.each([[360, "Lit and seen"], [740, "Lit and seen"], [844, "Seen (in the light)"], [1280, "Seen (in the light)"]] as const)("%i px: the vampire's plate stands in the status box and says %s", async (w, word) => {
+    await start(w); const v = view({ phase: "night", me: { u: 1, side: 1, hp: 80, max: 80, alive: true, shade: null, hidden: false, seen_by: "light" } });
+    tick(v, [], stat()); tick(v);
+    expect(inBottom("cmdbar-status")).toBe(true);
+    expect(dom.hud.all("cmdbar-status")[0].innerHTML).toContain(`<b>${word}</b>`);
   });
 });

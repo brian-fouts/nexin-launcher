@@ -5,6 +5,7 @@
 import { HUMANS, KIND, STATE, bearing, dayFeedOk, type UnitRow } from "./fangLogic";
 import { RITUAL } from "./fangCreatures";
 import { DAY_S, NIGHT_S, factor } from "./fangSun";
+import { KINDS, type Kind } from "./fangVillage";
 
 /** N1 (fang_maps RADII vampire_speed): the vampire walks 4.5 m/s at Normal. */
 export const VAMPIRE_SPEED = 4.5;
@@ -200,4 +201,30 @@ export function duskLine(t: number, speed: string, side: number, me: { hp: numbe
   if (side === HUMANS) return bar(n) ?? `Night in ${n} s: your workers ${s > 45 * f ? `head for the light at ${Math.round(45 * f)} s` : "are heading for the light"}. Bring your hero and anyone you sent out.`;
   const blood = me ? ` Blood ${Math.round(me.hp)}/${me.max}.` : "";
   return `Night in ${n} s.${blood} Pick tonight's target${me?.shade === false ? ". Get to shade" : ""}`;
+}
+
+// ---------------------------------------------------------------- torch shadows (LS step 39; art brief "shadows" 4)
+/** The two tips, each once a match: a person's after its first line below, a vampire's the first night it is hidden in a shadow its own page draws. */
+export const SHADOW_TIP = "A torch within 7 m closes a shadow.", SHADE_TIP = "Torch shadows hide you, inside the town too.";
+const SHADOW_OF: Partial<Record<Kind, string>> = { storehouse: "storehouse", forge: "forge", tower: "watchtower" };
+export const SHADOW_NEWS_MS = 8000;
+/** "Cora was killed in the shadow of the storehouse.": the server sends one a morning at most (fx "inshadow", LS-R15). It waits for the
+ *  night's summary, a vote and anything more urgent, counts only while it is on screen, and is dropped at dusk. */
+export class ShadowNews {
+  private text: string | null = null;
+  private seen = 0;
+  /** The event: the name alone, and the building as an index of KINDS. */
+  take(e: { n?: unknown; b?: unknown }) {
+    const what = SHADOW_OF[KINDS[e.b as number]];
+    if (typeof e.n !== "string" || !e.n || !what) return;
+    this.text = `${e.n} was killed in the shadow of the ${what}.`; this.seen = 0;
+  }
+  get line(): string | null { return this.text; }
+  /** Once a frame: `shown` = what the message column shows, `ms` since the last frame. True once: it has been read. */
+  step(shown: string | null, ms: number): boolean {
+    if (!this.text || shown !== this.text || (this.seen += ms) < SHADOW_NEWS_MS) return false;
+    this.text = null;
+    return true;
+  }
+  drop() { this.text = null; }
 }

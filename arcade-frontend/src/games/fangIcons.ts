@@ -131,6 +131,16 @@ function svg(k: FangIcon): string {
 export const FANG_ICON: Readonly<Record<FangIcon, string>> =
   Object.fromEntries((Object.keys(SHAPES) as FangIcon[]).map((k) => [k, svg(k)])) as Record<FangIcon, string>;
 
+/** The vampire's plate "am I hidden?" (art brief "shadows" 3): three eyes told apart by their shape alone, in lines of 2 px on a
+ *  24 px field with round ends, in the colour of the word beside them. */
+const eye = (d: string, more = "") => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/>${more}</svg>`;
+const EYE_OPEN = "M2 12C5 7.4 8.4 5.2 12 5.2C15.6 5.2 19 7.4 22 12C19 16.6 15.6 18.8 12 18.8C8.4 18.8 5 16.6 2 12Z";
+export const EYE_ICON = {
+  shut: eye("M2.5 9.5C5 13.2 8.2 15 12 15C15.8 15 19 13.2 21.5 9.5M12 15V18.6M6.4 13.3L4.6 16.4M17.6 13.3L19.4 16.4"), // a lid, three lashes
+  open: eye(EYE_OPEN),
+  seen: eye(EYE_OPEN, '<circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>'),
+} as const;
+
 /** The order tiles' icons (fang.ts command bar). */
 export const ORDER_ICON: Readonly<Record<string, string>> = {
   plan: FANG_ICON.build, propose: FANG_ICON.build, village: FANG_ICON.build, // TP: until the atlas is in (planIcon)

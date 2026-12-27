@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { FangHud, burnLine, dragHint, dragKey, dragStatus, narrowStatus, noKeys, ACT_ICON_BOX, vampireInfo, vampireRows } from "./fangHud";
+import { FangHud, burnLine, dragHint, dragKey, dragStatus, narrowStatus, noKeys, ACT_ICON_BOX, vampireInfo, plateOf, vampireRows } from "./fangHud";
 import { ACT_KEYS } from "./fangLogic";
 import { bellLine, noticeLine, reportLine } from "./fangKnow";
 import { selectionHtml } from "./hudLogic";
@@ -14,7 +14,7 @@ import { DAY_S } from "./fangSun";
 import { STOCK_ICON, STOCK_KEYS, villageOf } from "./fangVillage";
 import { controlLine, dayTwoHint, enchantLine, vampireHint } from "./fangCreatures";
 import { COVER_TIP } from "./fangTeach";
-import { ACT_FRAME, FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, compassGlyph, xpPips } from "./fangIcons";
+import { ACT_FRAME, EYE_ICON, FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, compassGlyph, xpPips } from "./fangIcons";
 
 describe("Of Fire and Fang's HUD slots", () => {
   let dom: MiniDom, hud: any, clock: number;
@@ -123,7 +123,7 @@ describe("Of Fire and Fang's HUD slots", () => {
     html = (hud.bar as any).statusHtml;
     expect(html).toContain("In the sun"); expect(html).toContain("In the light: not seen yet");
     ui.status("ready", "ready", { ...v, shade: null, hidden: false, light: 1, seen_by: "light" }, teams);
-    expect((hud.bar as any).statusHtml).toContain('<b data-tone="rust">Seen (in the light)</b>'); // first 10 minutes item 2
+    expect((hud.bar as any).statusHtml).toContain('<b>Seen (in the light)</b></div>'); // first 10 minutes item 2
     ui.status("ready", "ready", { ...v, shade: true, hidden: false, seen_by: "touch" }, teams);
     expect((hud.bar as any).statusHtml).toContain("touched or struck");
     // SH5: the countdown, whole seconds, written once a second (not every tick)
@@ -373,10 +373,38 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
   });
 
-  it("step 7: the Seen row is tinted moss when hidden, rust when visible (art 7.3)", () => {
-    expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: true } as any) })).toContain('<b data-tone="moss">Hidden</b>');
-    expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: false } as any) })).toContain('<b data-tone="rust">In the light: not seen yet</b>');
-    expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: false, seen_by: "light" } as any) })).toContain('<b data-tone="rust">Seen (in the light)</b>');
+  it("LS step 39: the vampire's plate, the server's four states to icon, wide and short word and tone; the old row is gone", () => {
+    const me = (o: object) => ({ side: 1, hp: 80, max: 80, alive: true, shade: null, ...o }) as any;
+    const states: [any, keyof typeof EYE_ICON, string, string, string][] = [
+      [me({ hidden: true }), "shut", "Hidden", "Hidden", "moss"],
+      [me({ hidden: false }), "open", "In the light: not seen yet", "Lit, not seen", "rust"],
+      [me({ hidden: false, seen_by: "light" }), "seen", "Seen (in the light)", "Lit and seen", "rust"],
+      [me({ hidden: false, seen_by: "touch" }), "seen", "Visible: touched or struck", "Visible", "rust"],
+    ];
+    for (const [m, icon, wide, short, tone] of states) {
+      expect(plateOf(m)).toEqual({ svg: EYE_ICON[icon], word: wide, tone });
+      expect(plateOf(m, true)).toEqual({ svg: EYE_ICON[icon], word: short, tone });
+      expect(vampireRows(m)).toEqual([["Sun", "Night: no sun"]]);
+      expect(selectionHtml({ title: "v", rows: vampireRows(m), plate: plateOf(m) })).toBe(`<div class="hud-sel-title">v</div><div class="hud-sel-plate" data-tone="${tone}">${EYE_ICON[icon]}<b>${wide}</b></div>`
+        + '<div class="hud-sel-row"><span>Sun</span><b>Night: no sun</b></div>');
+    }
+    expect(new Set(Object.values(EYE_ICON)).size).toBe(3);
+    for (const svg of Object.values(EYE_ICON)) { expect(svg).toMatch(/^<svg viewBox="0 0 24 24".*stroke="currentColor" stroke-width="2" stroke-linecap="round"/); expect(svg).not.toMatch(/#[0-9a-f]{3}|<text/); }
+  });
+  it("LS step 39: no plate for a person, a fallen vampire, a watcher, or from an older server", () => {
+    for (const me of [null, { side: 0, hp: 80, max: 80, alive: true, hidden: true }, { side: 1, hp: 0, max: 80, alive: false, hidden: true }, { side: 1, hp: 80, max: 80, alive: true }] as any[]) {
+      const ui = new FangHud(hud);
+      ui.status("ready", "ready", me, ["Humans", "Vampires"]);
+      expect((hud.bar as any).statusHtml).not.toContain("hud-sel-plate");
+    }
+  });
+  it("LS step 39: the plate's place and size are fixed: on the box's bottom edge, a phone held upright right under the title", async () => {
+    // @ts-ignore: a Node builtin
+    const css = (await import("node:fs")).readFileSync("src/games/hud.css", "utf8").replace(/\/\*[^]*?\*\//g, "") as string, rule = css.match(/\.hud-sel-plate \{[^}]*\}/)![0];
+    expect(rule).toMatch(/position: absolute; left: 0; right: 0; bottom: 0; height: 38px;/);
+    expect(rule).toMatch(/white-space: nowrap/);
+    expect(css.match(/\.cmdbar\.news\.narrow \.cmdbar-status > \.hud-sel-plate \{[^}]*\}/)![0]).toMatch(/position: static; height: 20px;/);
+    for (const r of css.match(/[^}]*hud-sel-plate[^{]*\{[^}]*\}/g)!) expect(r).not.toMatch(/transition|animation|:hover|cursor/);
   });
 });
 
@@ -451,9 +479,12 @@ describe("the status box on a phone held upright", () => {
     expect(one.bars!.rows).toBe(3); expect(one.text).toBeUndefined();
     expect(narrowStatus({ title: "Selected: Mason" }, { me, village: v, plan, crew: { title: "Mason", bars, count: null, byHand: true } }).bars!.rows).toBe(1);
   });
-  it("a vampire: warnings and what is seen of him", () => {
-    expect(narrowStatus({ title: "You: Vampires", text: "WASD to move.", rows: vampireRows({ hidden: false, seen_by: "light" } as any) }, { me: { ...me, side: 1 } }))
-      .toEqual({ title: "You: Vampires", rows: [["Seen", "In the light", "rust"]] });
+  it("a vampire: the plate, then the warning, else the sun by day and nothing at night", () => {
+    const at = (o: object) => { const m = { ...me, side: 1, hidden: false, seen_by: "light", ...o } as any; return narrowStatus({ title: "You: Vampires", text: "WASD to move.", rows: vampireRows(m), plate: plateOf(m, true) }, { me: m }); };
+    const plate = { svg: EYE_ICON.seen, word: "Lit and seen", tone: "rust" }, title = "You: Vampires";
+    expect(at({ shade: null })).toEqual({ title, plate });
+    expect(at({ shade: true })).toEqual({ title, plate, rows: [["Sun", "In shade"]] });
+    expect(at({ shade: true, shade_end: 7.4 })).toEqual({ title, plate, text: "The sun is coming: get to shade (8 s)" });
   });
   it("no key in a hint", () => {
     expect(noKeys("Pick a villager, then Build the plan (P).")).toBe("Pick a villager, then Build the plan.");

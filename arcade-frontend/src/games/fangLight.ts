@@ -275,5 +275,11 @@ export class LightShadows {
     this.whole = this.tabled = false;
     return n;
   }
+  /** Is (x, y) in a shadow this page draws: in reach of a light, and by the one rule lit by none? A light whose table isn't made yet cuts nothing. */
+  hides(x: number, y: number): boolean {
+    const near: Entry[] = [];
+    this.lights.forEach((l, i) => { if (l && Math.hypot(x - l[0], y - l[1]) <= l[2]) near.push({ x: l[0], y: l[1], r: l[2], tab: this.rows[i].made ? this.rows[i].tab : null }); });
+    return near.length > 0 && lightAt(near, x, y) === 0;
+  }
   dispose() { this.texture.dispose(); this.cellTexture.dispose(); }
 }

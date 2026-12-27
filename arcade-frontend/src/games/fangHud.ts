@@ -5,7 +5,7 @@ import type { HintLook, Hud } from "./hud";
 import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
 import { capital } from "./fangRepair";
 import { shortWarning, upright1k, uprightTip } from "./fangTopBar";
-import { ACT_FRAME, FANG_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
+import { ACT_FRAME, EYE_ICON, FANG_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
 import { ORDER_ICON } from "./fangIcons";
 import { STOCK_ICON, duskDarkLine, stockCounters, villageRows, type Village } from "./fangVillage";
@@ -121,15 +121,20 @@ export function wingInfo(level: number | undefined, wings: boolean, said: boolea
   return wings && !said && (level ?? 0) >= WING_LEVEL ? WING_LINE : null;
 }
 
-/** The own vampire's rows in the status box (step 6a, N13): shade / sun and hidden / visible, from the server. */
+/** The own vampire's row in the status box (step 6a, N13): shade or sun, from the server. */
 export function vampireRows(me: FangMe): SelRow[] {
-  const rows: SelRow[] = [];
-  if (me.shade !== undefined) rows.push(["Sun", me.shade === null ? "Night: no sun" : me.shade ? "In shade" : "In the sun"]);
-  // art 7.3: the value tinted from the server's value, Hidden in moss, Visible in rust
-  // first 10 minutes item 2: "light" = lit and a human sees you now; lit but unseen says so (still the danger colour)
-  if (me.hidden !== undefined) rows.push(["Seen", me.hidden ? "Hidden" : me.seen_by === "light" ? "Seen (in the light)"
-    : me.seen_by ? "Visible: touched or struck" : "In the light: not seen yet", me.hidden ? "moss" : "rust"]);
-  return rows;
+  return me.shade === undefined ? [] : [["Sun", me.shade === null ? "Night: no sun" : me.shade ? "In shade" : "In the sun"]];
+}
+
+/** The vampire's plate "am I hidden?" (LS step 39; art brief "shadows" 3): the server's four states, never worked out here. `short`: the words
+ *  below SHORT_WORDS px and on a phone held upright. None for a person, a fallen vampire or from an older server (no `hidden`). */
+export const SHORT_WORDS = 800;
+export function plateOf(me: FangMe | null | undefined, short = false): Selection["plate"] {
+  if (!me || me.side === HUMANS || !me.alive || me.hidden === undefined) return undefined;
+  if (me.hidden) return { svg: EYE_ICON.shut, word: "Hidden", tone: "moss" };
+  if (!me.seen_by) return { svg: EYE_ICON.open, word: short ? "Lit, not seen" : "In the light: not seen yet", tone: "rust" };
+  const lit = me.seen_by === "light"; // else a touch or a blow, also in a shadow
+  return { svg: EYE_ICON.seen, word: lit ? (short ? "Lit and seen" : "Seen (in the light)") : short ? "Visible" : "Visible: touched or struck", tone: "rust" };
 }
 
 /** The shade warning (SH5; every vampire since live 7, the burn's own centre-point test): the status box's text line, whole seconds so it changes once a second. */
@@ -156,6 +161,8 @@ export class FangHud {
   upright = false;
   /** A phone held sideways below 800 px with the Village button in its status box: the upright form's few lines, with their keys. */
   tight = false;
+  /** The page is under SHORT_WORDS px wide: the vampire's plate has its short words. */
+  short = false;
   /** The Village button takes the status box's last 40 px: under a plan's row a picked villager's line is a short one. */
   button = false;
   private day = 0;
@@ -248,7 +255,7 @@ export class FangHud {
     else if (selected && me?.side === HUMANS && me.alive) s = { title: `Selected: ${crew?.title ?? selected}`, ...(crew ? this.crew(crew, work, next) : { text: work ?? next ?? SELECTED_TEXT }),
       ...(village && !crew?.bars ? { rows: villageRows(village, me.fol, me.fw) } : {}) }; // step 9: what you selected (52e4abcd)
     else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
-      text: (me.alive && (burnLine(me) ?? work ?? dragStatus(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
+      text: (me.alive && (burnLine(me) ?? work ?? dragStatus(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me), plate: plateOf(me, this.short || this.narrow) } : {}) };
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: (me.alive && next) || "WASD to walk. Stay in the light at night.",
       ...(village ? { rows: [...villageRows(village, me.fol, me.fw), ...(forge && me.side === HUMANS ? [forgeRow(forge)] : [])] } : {}) };
     else s = { title: "Watching" };
@@ -278,9 +285,10 @@ export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Vi
   if (s.title.startsWith("Placing: ")) return { ...out, text: "Tap the ground near your hero" };
   if (s.title === "Your hero is on the way") return { title: "Hero on the way" }; // the whole title in one line
   if (!me || !me.alive || s.title === "Loading Fang Vale") return out;
-  if (me.side !== HUMANS) { // warnings only
+  if (me.side !== HUMANS) { // the plate, then a warning, else by day the sun (at night the top bar's moon says it)
     const warn = burnLine(me) ?? (o.work && shortWarning(o.work)) ?? dragStatus(me) ?? shadeLine(me);
-    return { ...out, ...(warn ? { text: noKeys(warn) } : {}), rows: (s.rows ?? []).map(([k, val, tone]): SelRow => [k, NARROW_SEEN[val] ?? val, tone as "moss"]) };
+    const rows = warn || me.shade === null ? [] : s.rows ?? [];
+    return { ...out, ...(s.plate ? { plate: s.plate } : {}), ...(warn ? { text: noKeys(warn) } : {}), ...(rows.length ? { rows } : {}) };
   }
   const rows: SelRow[] = [];
   let text = "";
@@ -304,7 +312,6 @@ export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Vi
 }
 /** More letters than this may wrap onto a second line there (11 px). */
 const NARROW_CHARS = 19;
-const NARROW_SEEN: Record<string, string> = { "Seen (in the light)": "In the light", "Visible: touched or struck": "Visible", "In the light: not seen yet": "Lit, not seen", "Night: no sun": "Night" };
 
 /** The server's dawn line for damage nobody is on (fang_repair.mend_dawn_line). */
 export const isRepairLine = (l: string) => /^\d+ to repair, /.test(l);

@@ -168,6 +168,16 @@ describe("the texture (LS-R5, R10, R11)", () => {
     for (const [l, r] of [[lights.slice(1), rows], [lights, rows.slice(1)], [lights, rows.map((q, i) => (i ? q : { ...q, hp: 0 }))], [lights, [...rows, row("forge", 80, 90)]]] as const) expect(lightsKey(l, r)).not.toBe(key);
     const s = new LightShadows(); expect(s.texture.version).toBeGreaterThan(0); expect(s.cellTexture.version).toBeGreaterThan(0); // a whole-number texture that is missing stops the whole draw
   });
+  it("`hides` is the drawn rule: in reach of a light, and lit by none; before a table is made it cuts nothing", () => {
+    const s = new LightShadows(), all = lightEntries(lights, lightBoxes(rows)); s.set(lights, rows, true); let dark = 0;
+    for (let x = -10; x < 40; x += 0.35) for (let y = -10; y < 40; y += 0.35) {
+      const near = lights.some((l) => l[3] !== 0 && Math.hypot(x - l[0], y - l[1]) <= l[2]), want = near && lightAt(all, x, y) === 0;
+      expect(s.hides(x, y)).toBe(want); if (want) dark++;
+    }
+    expect(dark).toBeGreaterThan(20);
+    const late = new LightShadows(), open = new LightShadows(); late.set(lights, rows); open.set(lights, [], true);
+    for (let x = -10; x < 40; x += 2.1) for (let y = -10; y < 40; y += 2.1) { expect(late.hides(x, y)).toBe(false); expect(open.hides(x, y)).toBe(false); }
+  });
   it("a table costs <= 0.1 ms (the fastest of 40), and a frame makes two", () => {
     const boxes = lightBoxes(rows), out = new Float32Array(1024); let best = Infinity, worst = 0;
     for (const [x, y, r] of lights) { const near = inReach(x, y, r, boxes); let b = Infinity; for (let k = 0; k < 40; k++) { const t = performance.now(); lightTable(x, y, near, out); b = Math.min(b, performance.now() - t); } best = Math.min(best, b); worst = Math.max(worst, b); }

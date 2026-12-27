@@ -39,6 +39,8 @@ export interface Selection { title: string; text?: string; rows?: SelRow[]; hint
   respawn?: string;
   /** A row right under the title, whatever else is cut (Fang: "Firelight 12 of 34"). */
   lead?: [string, string];
+  /** A fixed plate with a state (Fang's vampire: hidden or not): svg markup of the game's own, a word, its tone. */
+  plate?: { svg: string; word: string; tone: "moss" | "rust" };
   /** A state line in brass (Flintlock: "You have the flag: bring it home!", "Protected 3"). */
   banner?: string;
   /** Fang's villager skills: always five rows of a glyph (svg markup of the game's own), a name and a percent; a shorter
@@ -68,7 +70,8 @@ export function selectionHtml(s: Selection | null): string {
     ? `<div class="hud-sel-bar"><i>${b.svg}</i><span>${esc(b.label)}</span><u><s style="width:${b.pct}%"></s>${s.bars!.marks.map((m) => `<em style="left:${m}%"></em>`).join("")}</u><b>${b.pct}</b></div>`
     : `<div class="hud-sel-bar"></div>`).join("") : "";
   const lead = s.lead ? `<div class="hud-sel-row"><span>${esc(s.lead[0])}</span><b>${esc(s.lead[1])}</b></div>` : "";
-  return `<div class="hud-sel-title${s.watching ? " dim" : ""}">${esc(s.title)}</div>${lead}${respawn}${banner}${text}${bars}${rows}` +
+  const plate = s.plate ? `<div class="hud-sel-plate" data-tone="${s.plate.tone}">${s.plate.svg}<b>${esc(s.plate.word)}</b></div>` : "";
+  return `<div class="hud-sel-title${s.watching ? " dim" : ""}">${esc(s.title)}</div>${plate}${lead}${respawn}${banner}${text}${bars}${rows}` +
     `${s.hint ? `<div class="hud-sel-hint">${esc(s.hint)}</div>` : ""}`;
 }
 

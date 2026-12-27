@@ -237,6 +237,15 @@
 .hud-hint-glyph svg { display: block; }
 .hud-sel-row b[data-tone="moss"] { color: #6f8a4a; }
 .hud-sel-row b[data-tone="rust"] { color: var(--hud-danger-text); }
+/* Fang: the vampire's plate "am I hidden?" (docs/art/of-fire-and-fang-shadows.md 3): carved, no button, always on the status box's bottom
+   edge, whatever the text above it. No transition: the word changes in the view that brings it */
+.hud-sel-plate { position: absolute; left: 0; right: 0; bottom: 0; height: 38px; box-sizing: border-box; padding-left: 9px; display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap;
+  background: var(--hud-recess); border: 1px solid var(--hud-iron); border-radius: 2px; color: var(--hud-danger-text); font-size: 14px; }
+.hud-sel-plate[data-tone="moss"] { color: #8fae5f; }
+.hud-sel-plate svg { flex: none; display: block; width: 24px; height: 24px; }
+.hud-sel-plate b { font-family: var(--hud-serif); font-weight: 700; }
+@media (max-width: 799px) { .hud-sel-plate { padding-left: 5px; gap: 6px; font-size: 13px; } .hud-sel-plate svg { width: 20px; height: 20px; } }
+@media (max-width: 719px) { .hud-sel-plate { padding-left: 3px; gap: 4px; font-size: 12px; } .hud-sel-plate svg { width: 18px; height: 18px; } }
 @keyframes hud-hint-in { from { opacity: 0; } to { opacity: 1; } }
 .cmdbar-status:empty { display: none; }
 /* the bottom-panel message log (Hud opts.log; docs/art/arcade-hud.md "Bottom-panel message log", CTO G1): the left
@@ -689,6 +698,9 @@
 :is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-text, :is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 :is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-bar { height: 14px; } :is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-bar :is(i, i svg) { width: 12px; height: 12px; }
 :is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-bar span { flex: 1 1 0; overflow: hidden; } :is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-bar u { display: none; } /* a name and a number: no room for the bar */
+/* the vampire's plate there: right under the title, so the warning's two lines or the sun's one come after it (18 + 20 + 28 of 76 px) */
+.cmdbar.news.narrow .cmdbar-status > .hud-sel-plate { position: static; height: 20px; padding: 0; gap: 5px; border: 0; background: none; font-size: 13px; line-height: 20px; }
+.cmdbar.news.narrow .hud-sel-plate svg { width: 16px; height: 16px; }
 .cmdbar.news.narrow .cmdtile { padding: 2px 1px 2px; }
 /* the round pictures (fangHud.actIcon, drawn for the 70 px tile: 46 px) clear of the name under them: 28 px, over a name of two lines 22 px */
 .cmdbar.news.narrow .cmdtile .act-ic { zoom: .608; }

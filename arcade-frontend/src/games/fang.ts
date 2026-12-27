@@ -15,7 +15,7 @@ import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
-import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, isRepairLine, dragKey, parryLine, planIcon, vampireInfo, wingInfo, wingTiles, type FangMe } from "./fangHud";
+import { FangHud, PARRIED_HINT, SHORT_WORDS, WING_REACH, WING_TILES, actIcon, dragHint, isRepairLine, dragKey, parryLine, planIcon, vampireInfo, wingInfo, wingTiles, type FangMe } from "./fangHud";
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, REACH, STATE, blendUnits, canClaw, fangViewer, isBody, lookAt, moveIntent, strikeMsg, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { DAY_S, NIGHT_S, clockAt, factor } from "./fangSun";
 import { FangScene, MAP, ground } from "./fangScene";
@@ -43,7 +43,7 @@ import {
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
 import { BuildMode, NO_GROUND, TURN_HINT, ownSiteAt, tileAction, tileRefusal } from "./fangBuildMode";
-import { COVER_TIP, NIGHT1_TIP, NIGHT1_TIP_S, SeenWatch, VampireGoals, duskLine, litRadius, shotLine, tileReasons, toNightfall, torchLine, type VampireTile } from "./fangTeach";
+import { COVER_TIP, NIGHT1_TIP, NIGHT1_TIP_S, SHADE_TIP, SHADOW_TIP, SeenWatch, ShadowNews, VampireGoals, duskLine, litRadius, shotLine, tileReasons, toNightfall, torchLine, type VampireTile } from "./fangTeach";
 
 /** The first match's hints show until the player has lived through a whole first day and night (storage.ts). */
 const HINTS_DONE = "fang-hints-done";
@@ -76,6 +76,7 @@ export default function fang(c: GameCtx): GameClient {
   c.hud.classList.add("fang-hud"); // this game's top bar on phones (hud.css)
   const formBar = () => { // on a change of width only (a phone turned round); no message is lost on the way
     const now = barForm(shell.bar.width);
+    ui.short = shell.bar.width < SHORT_WORDS;
     if (now === bar) return;
     const was = bar;
     bar = now;
@@ -132,7 +133,7 @@ export default function fang(c: GameCtx): GameClient {
   let dawnFull = "", dawnShort = ""; // the same line, and what the open plan panel has room for
   // step 13 (RP): the once-a-match lines, who has the Repair order (sent on change and once a second: the last stays),
   // and the own vampire's channel and tile
-  const tips = new OnceTips();
+  const tips = new OnceTips(), shadowNews = new ShadowNews();
   let menders: number[] = [];
   const channel = new Channel();
   let sab = sabotageTile([], null, false);
@@ -169,6 +170,7 @@ export default function fang(c: GameCtx): GameClient {
   // step 28 (TP): the town plan, for a person among the humans alone. `plan`: what is in force, `town`: that against what this
   // side remembers standing (both from the same static), the open vote, who has "Build the plan"
   let plan: Plan | null = null, town: PlanState | null = null, builders: number[] = [], changing = false;
+  let shaded = false; // the vampire's tip about torch shadows has been given
   let voting = false; // a vote was open the last frame
   const vote = new VoteState(), standsLine = new StandsLine(), next = new NextStep();
   const ghosts = isPlayer ? new PlanGhosts((x, z) => ground(x, -z)) : null;
@@ -692,6 +694,7 @@ export default function fang(c: GameCtx): GameClient {
           dawnText = null;
           if (t) say(t, "news", { tone: "danger" }, 12000); // under a sighting (step 13)
         }
+        else if (e.k === "inshadow") { if (person()) shadowNews.take(e); } // LS-R15: which building's shadow somebody was killed in
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
         else if (e.k === "arrowmiss") scene.village.miss(e); // fix 1b: a dodged arrow sticks in the ground, not the body
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) sayLine(bellLine(e), "danger"); } // K4: a direction only
@@ -793,7 +796,10 @@ export default function fang(c: GameCtx): GameClient {
         if (!villageMet && targets.tg && targets.none && tipDue({ acts: handActs, day, phase, sinceDawn: dayT, f })) { villageMet = true; tips.add("village", VILLAGE_TIP); } // ST
         const met = meet.tick({ title: title1, day, phase, sinceDawn: dayT, f, forges: built.forge ?? 0,
           sites: rows.filter((r) => r.kind === "forge" && r.stage < 3).length, smith: !!crew.forge?.smith, wood: village.stock.wood, stone: village.stock.stone }, hintNow, tips.line ? 0 : dt * 1000);
-        const line = noted(inPanel(slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? stand ?? TURN_HINT : null, dusk, tip: tips.line ?? met ?? first })));
+        if (phaseNow !== "dawn" && phaseNow !== "day") { shadowNews.drop(); tips.drop("shadow", SHADOW_TIP); } // the next such morning
+        const fell = slot.line("danger", now) || slot.line("news", now) ? null : shadowNews.line; // after the night's summary
+        const line = noted(inPanel(slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? stand ?? TURN_HINT : null, news: fell, dusk, tip: tips.line ?? met ?? first })));
+        if (shadowNews.step(line?.text ?? null, dt * 1000)) tips.add("shadow", SHADOW_TIP);
         hintNow = line?.text ?? null;
         ui.hint(line?.text ?? null, line?.look ?? null);
         panel?.line(line && (shell.tipShowing ? `tip|${line.text}` : line.text));
@@ -809,6 +815,7 @@ export default function fang(c: GameCtx): GameClient {
         const tip = hintsOn ? goal ?? night1 ?? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
         const odds = ritualOddsLine(seen.find((u) => u.uid === me?.u), me.level, me.act, seen, en, phaseNow === "night", me.hp, me.max); // N7 odds + the failed fight
         if (day >= 2 && phase === "night" && hero && rows.some((r) => r.kind === "gate" && r.stage >= 3 && r.hp > 0 && !r.sab && rectDist(r, hero!.x, hero!.y) <= SABOTAGE_TIP_R)) tips.add("sabotage", TIP.sabotage(SABOTAGE_S * factor(speed)));
+        if (!shaded && phaseNow === "night" && me.alive && me.hidden && hero && scene.shadowAt(hero.x, hero.y)) { shaded = true; tips.add("shade", SHADE_TIP); }
         const line = noted(slot.pick(now, { command: dragHint(me) ?? odds ?? controlLine(steered), dusk, tip: tips.line ?? tip }));
         ui.hint(line?.text ?? null, line?.look ?? null);
         tips.step(line?.text ?? null, dt * 1000);

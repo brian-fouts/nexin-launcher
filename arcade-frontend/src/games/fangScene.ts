@@ -331,6 +331,8 @@ export class FangScene {
   private lit: number[][] = []; // the lit lights' own rows, map metres, in the order of `torches`
   /** LS: buildings in the way of torchlight, from this page's own static. */
   readonly cuts = new LightShadows();
+  /** Does this page draw a torch shadow at (x, y), map metres? */
+  shadowAt(x: number, y: number): boolean { return this.cuts.hides(x, y); }
   private cutRows: BuildingRow[] = []; // the buildings it is made of
   private cutKey: string | null = null; // null: none yet, so the first static's shadows come at once
   private cutNews = false;
