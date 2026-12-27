@@ -6296,14 +6296,14 @@ the humans remember, never the truth.
 - **The same for taking a villager off food or water,** reckoned without him, with one floor: **the last one on water and the last one on food (berries or hunting) never goes for a target,** however full the store. Wood stays under D alone.
 - **Why ten days, not three:** a settler eats, and a soldier stays a soldier, for the rest of the match, and nobody is sent back. Three days would only move the hunger to day four. Villages fall in nights 4 to 7 or stand a little past 12, so ten days of the shortfall is the rest of the match.
   It is measured anew for every settler and villager: as the store shrinks, it stops by itself and leaves ten days to send people out.
-- **What it gives** (food needed in store, one berry picker or more, no herds; the price comes on top):
+- **What it gives** (food needed in store, all bushes picked: one picker, two at 6v6; no herds; the price comes on top):
 
   | People, heroes too | 1v1 (bushes 15) | 3v3 (40) | 6v6 (75) |
   |---|---|---|---|
   | at the start 9 / 27 / 54 | 48 | 194 | 438 |
   | at the cap 21 / 39 / 66 | 312 | 458 | 702 |
 
-  The village seen in play (3v3, 24 people with the newcomer): 48 + 10 x 8 = 128 and the price: it buys. 3v3 can now reach 36 of 36, with 458 and the price in store.
+  The village seen in play (3v3, 24 people with the newcomer): 48 + 10 x 8 = 128 and the price: it buys. With 656 in store and no herds at all it would stop by itself at 33 of 36, with 402 food left. 3v3 can now reach 36 of 36, but only with 458 and the price in store.
 - **The words** now say which good, and that it is the gathering and not the store:
   - code **12 "too little water comes in"**, code **13 "too little food comes in"**: D and D2 both say no. Water first when both do.
   - code **14 "the land feeds no more"** instead of 13, when even with everybody at it the bushes and herds bring less than a day needs.
@@ -6397,8 +6397,8 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 17. Two on water, one of them with "Build the plan": the other counts as the last.
 18. A full water target at 6v6 with two carriers, both its own: both stay on water, held by nobody.
 19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
-20. **D2** (own step; it changes 19: with 400 food and the herds at their floor, 27 people do buy, with 200 they don't): 3v3, 23 people, one berry picker, two water carriers, no herds: with 128 food and the price it buys one, one food less none, code 13; no water carrier and 400 water: none, code 12.
-    656 food and water: size goes to 36 of 36. The last one on water, and the last one on food: never taken, with 2 000 in store. A second berry picker at 3v3, 27 people, no herds: goes with 194 food, stays with 193.
+20. **D2** (own step; it changes 19: with 400 food and the herds at their floor, 27 people do buy, with 200 they don't): 3v3, 23 people, one berry picker, two water carriers, no herds: with 128 food and the price it buys one, one food less none, code 14; no water carrier and 400 water: none, code 12.
+    656 food, 2 000 water, one berry picker, no herds, size from 20: buys up to 33 and stops with code 14. The last one on water, and the last one on food: never taken, with 2 000 in store. A second berry picker at 3v3, 27 people, no herds: goes with 194 food, stays with 193.
     15 and 16 hold unchanged. Ten days on after the last purchase D2 allowed, with nobody ordered about and the herds gone: nobody hungry (reckoned day by day, no match). The 44 bot matches: equal row by row.
 
 **Done means (ST), popover (step 33)**
