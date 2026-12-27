@@ -2,6 +2,7 @@
 ("Numbers (ST)" item 10g, the fault of its own; docs/arcade/of-fire-and-fang.md)."""
 import json
 import math
+import pathlib
 
 import pytest
 
@@ -43,10 +44,15 @@ def at(g, v, x, y):
     v.x, v.y, v.mx, v.my = x, y, 0.0, 0.0
 
 
+def cast(g, x, y, need=2):
+    """The shade by what stands there, a fire or not."""
+    return g.shade.depth(x, y, g.sun, need)
+
+
 def beside(g, x, y):
     """The nearest shade outside the burnt part, 1.5 m clear of its rim: the thicket's."""
     out = [(math.hypot(px - x, py - y), px, py) for k in range(g.nav.w * g.nav.h) if g.nav.walk[k] for px, py in (g.nav.center(k),)
-           if math.hypot(px - x, py - y) < 14.0 and g.cast_depth(px, py) > 0 and
+           if math.hypot(px - x, py - y) < 14.0 and cast(g, px, py) > 0 and
            not any(g.burnt_at(px + dx, py + dy) for dx, dy in ((0, 0), (1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5)))]
     return min(out)[1:]
 
@@ -81,7 +87,7 @@ def test_the_doorway_goes_with_the_spot_and_two_metres_are_the_limit():
         at(g, v, px, py)
         assert look(g, v)[0], (px - x, py - y)
     for px, py in ((x, y + 2.1), (x + 2.1, y + 0.5)):
-        assert not g.burnt_at(px, py) and g.shade_depth(px, py) == g.cast_depth(px, py, None, 2)
+        assert not g.burnt_at(px, py) and g.shade_depth(px, py) == cast(g, px, py)
 
 
 def test_every_question_about_shade_gives_the_same_answer_there():
@@ -93,8 +99,8 @@ def test_every_question_about_shade_gives_the_same_answer_there():
         if math.hypot(px - x, py - y) > 12.0:
             continue
         gone = g.burnt_at(px, py)
-        assert g.shade_depth(px, py) == (0 if gone else g.cast_depth(px, py, None, 2))
-        assert g.shaded(px, py) == g.shaded_at(px, py, g.t) == (not gone and g.cast_depth(px, py) > 0)
+        assert g.shade_depth(px, py) == (0 if gone else cast(g, px, py))
+        assert g.shaded(px, py) == g.shaded_at(px, py, g.t) == (not gone and cast(g, px, py) > 0)
         if gone:
             burnt += 1
             assert not mask[k] and not g._hide_safe(v, k, []) and g._sunny(g.bucket_at(g.t))(k)
@@ -163,13 +169,85 @@ def test_the_warning_doesnt_wait_and_the_burn_itself_is_as_it_was():
     assert v.hp < hp or v.burn > 0
 
 
-def test_a_raid_in_a_burnt_nest_goes_as_built():
-    """Its roof and mouth still stand: half damage in its own nest, and the spot can be picked again (dark from dusk)."""
+def clock(g, day, part):
+    """That day's time: 0..1 of the day, 1..2 of the night after it."""
+    st = g.static()
+    g.t = (day - 1) * (st["day_s"] + st["night_s"]) + (part * st["day_s"] if part <= 1 else st["day_s"] + (part - 1) * st["night_s"])
+    g.step(0.0)
+
+
+def blow(g, v, h):
+    return g.on_hurt(v, h, 10.0)
+
+
+@pytest.mark.parametrize("i", range(9))
+def test_a_burnt_nest_halves_no_damage_until_dusk(i):
+    g, h, v, (x, y) = scene(i, burnt=False)
+    near = beside(g, x, y)
+    burn(g, x, y)
+    g.burnt.clear()
+    spots_ = ((x, y),) + ((near,) if math.hypot(near[0] - x, near[1] - y) <= 8.0 else ())
+    for p in spots_:
+        at(g, v, *p)
+        assert blow(g, v, h) == 5.0
+    burn(g, x, y)
+    for p in spots_:
+        at(g, v, *p)
+        assert blow(g, v, h) == 10.0 and not g.in_own_nest(v) and not g.holds_nest(v, x + 20, y)
+    for day, part in ((1, 1.5), (2, 0.5)):  # that night, and the next day in its shade
+        clock(g, day, part)
+        for p in spots_:
+            at(g, v, *p)
+            assert blow(g, v, h) == 5.0, (day, part)
+
+
+def test_another_vampires_burnt_nest_changes_nothing_in_ones_own():
+    g, h, v, (x, y) = scene(0, burnt=False)
+    burn(g, *spots(g)[4][:2])
+    assert blow(g, v, h) == 5.0 and not g.nest_burnt(v)
+
+
+def test_a_burnt_spot_cant_be_picked_until_dusk_and_the_player_is_told_why():
     g, h, v, (x, y) = scene()
-    g._sight()
-    assert g.in_own_nest(v) and g.on_hurt(v, h, 10.0) == 5.0
-    v.nest = None
-    assert g.pick_nest(v) and v.nest[:2] == (x, y)
+    v.nest = old = (*spots(g)[4][:2], "other")
+    g.fx.clear()
+    g.command("v0", {"t": "nest"})
+    said = [e for e in g.fx if e["k"] == "feedno"]
+    assert v.nest == old and [(e["to"], e["why"]) for e in said] == [("v0", fv.NEST_BURNT)]
+    clock(g, 1, 1.5)
+    at(g, v, x, y)
+    g.command("v0", {"t": "nest"})
+    assert v.nest[:2] == (x, y)
+
+
+def test_the_words_are_the_pages_own():
+    page = pathlib.Path(__file__).parents[3] / "arcade-frontend" / "src" / "games" / "fangCreatures.ts"
+    if not page.exists():
+        pytest.skip("the frontend isn't in this image")
+    assert f'text: "{fv.NEST_BURNT}"' in page.read_text()
+
+
+def test_nobody_sleeps_in_a_burnt_nest_until_dusk():
+    g, h, v, (x, y) = scene(0, burnt=False)
+    h.x, h.y = g._walkable(g.play[2] - 4, g.play[1] + 4)
+    v.hp = v.max = 1e6
+    g.step(0.05)
+    assert v.state == fv.SLEEPING
+    at(g, h, *g._walkable(x, y - 6.4))
+    g.res["wood"] = 50
+    assert g.start_burn(h)
+    h.act = (*h.act[:2], g.t)
+    g.fx.clear()
+    g.step(0.05)
+    assert g.burnt_at(x, y) and any(e["k"] == "raid" and e.get("burn") and e["to"] == "v0" for e in g.fx)  # woken and told
+    for _ in range(40):
+        g.step(0.05)
+        assert v.state != fv.SLEEPING  # it stands still in it: awake, no sleep again
+    clock(g, 2, 0.5)
+    at(g, v, x, y)
+    v.waker = None
+    g.step(0.05)
+    assert v.state == fv.SLEEPING
 
 
 def test_a_young_vampire_in_the_thicket_doesnt_step_into_it_and_one_in_it_walks_out():

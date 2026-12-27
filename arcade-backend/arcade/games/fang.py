@@ -889,12 +889,6 @@ class Game(Teach, Targets, BotPlans, BotDay, BotDim, BotLurk, BotVisit, BotNight
             return need
         if self.burnt and self.burnt_at(x, y):
             return 0
-        return self.cast_depth(x, y, who, need)
-
-    def cast_depth(self, x, y, who=None, need=1) -> int:
-        """`shade_depth` by what stands there alone, a fire or not: whether a nest is one (its roof and mouth), never its light."""
-        if self.sun[1] <= 0:
-            return need
         if who is not None:
             return self.shade.gated(who, x, y, self.sun, need)
         return self.shade.depth(x, y, self.sun, need)

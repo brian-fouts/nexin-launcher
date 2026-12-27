@@ -123,7 +123,7 @@ class BotDim:
         from .fang_vampire import SLEEPING
         f = self._f()
         if self.phase == "day" and self.left > LAMP_EARLY_S * f or self.phase not in ("day", "dusk") or \
-                u.state == SLEEPING or self.in_own_nest(u) and not self.burnt_at(*u.nest[:2]):
+                u.state == SLEEPING or self.in_own_nest(u):
             return False
         if not self.lamp_near(u.x, u.y):
             if u.lamp_day != self.day:

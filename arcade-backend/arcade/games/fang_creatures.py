@@ -481,17 +481,17 @@ class CreatureRules:
         return False
 
     def in_own_nest(self, v):
-        """N9: inside its own nest = within NEST_HOLD_R of its spot and in its shade (by day; any time at night).
-        A burnt one still has its roof and its mouth (`cast_depth`): raids there go as built, it only burns and is seen."""
-        if not v.nest or math.hypot(v.nest[0] - v.x, v.nest[1] - v.y) > NEST_HOLD_R:
+        """N9: inside its own nest = within NEST_HOLD_R of its spot and in shade (by day; any time at night).
+        A burnt one is no nest until dusk, not in the thicket round it either."""
+        if not v.nest or math.hypot(v.nest[0] - v.x, v.nest[1] - v.y) > NEST_HOLD_R or self.nest_burnt(v):
             return False
-        return self.night() or self.cast_depth(v.x, v.y) > 0
+        return self.night() or self.shaded(v.x, v.y)
 
     def holds_nest(self, v, x, y):
         """N9: by day a vampire in its nest never follows a foe out of the nest's shade."""
         if self.night() or not v.nest or not self.in_own_nest(v):
             return False
-        return math.hypot(v.nest[0] - x, v.nest[1] - y) > NEST_HOLD_R or not self.cast_depth(x, y)
+        return math.hypot(v.nest[0] - x, v.nest[1] - y) > NEST_HOLD_R or not self.shaded(x, y)
 
     def creature_owner(self, c):
         """The vampire an enchanted creature serves (its kills leave evidence toward that vampire's nest)."""

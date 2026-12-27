@@ -389,6 +389,10 @@ class BotBrains:
         """Where a burnt nest's shade was (`burnt_at`)."""
         return bool(self.burnt) and self.burnt_at(u.x, u.y)
 
+    def nest_burnt(self, u) -> bool:
+        """Its own nest is burnt: until dusk no nest (whole damage, no sleep; "Numbers (ST)" item 10g)."""
+        return bool(self.burnt) and u.nest is not None and self.burnt_at(*u.nest[:2])
+
     # ------------------------------------------------------------------------------------------- the match log
     def log_event(self, kind, text):
         if len(self.match_log) < 200:

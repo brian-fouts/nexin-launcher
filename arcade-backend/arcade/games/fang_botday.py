@@ -103,7 +103,7 @@ class BotDay:
     def bot_exposed(self, u) -> bool:
         """What the vampire knows of its own exposure: a kill of its own still lies unhidden (evidence), or its nest
         was raided or burnt (it was there)."""
-        if u.nest and self.burnt_at(*u.nest[:2]):
+        if self.nest_burnt(u):
             return True
         if getattr(u, "raided", -1) == self.day:
             return True
@@ -142,7 +142,7 @@ class BotDay:
             return
         if self.bot_day_hide(u, humans, blood):
             return
-        if u.nest and self.burnt_at(*u.nest[:2]):
+        if self.nest_burnt(u):
             self._halt(u)  # its nest burns until dusk: it stays in the shade it reached
             return
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
@@ -527,7 +527,7 @@ class BotDay:
             return False
         for uid in [k for k, t in u.struck.items() if self.t - t > HIT_FORGET_S * self._f()]:
             del u.struck[uid]
-        if not u.struck or u.state == SLEEPING or self.in_own_nest(u) and not self.burnt_at(*u.nest[:2]):
+        if not u.struck or u.state == SLEEPING or self.in_own_nest(u):
             return False
         hit = max(u.struck.values())
         u.answer_t = self.t
