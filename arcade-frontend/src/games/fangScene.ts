@@ -28,7 +28,7 @@ import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/
 import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
-  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, modelsFor, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
+  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, modelsFor, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName, VAMPIRE_S3_MODEL,
   STATE, WORKING, CHOP_NONE, ChopClaims, chopStand, chopTrees, clipOrFallback, clipTf, CLIP_FROM, isBody, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
@@ -294,6 +294,12 @@ function hideMaterial(m: THREE.Material, u: HideU): THREE.Material {
   t.customProgramCacheKey = () => `fang-hide-${m.name}-${m.customProgramCacheKey?.() ?? ""}`;
   return t;
 }
+/** Puts `one(material)` on every mesh under `root`, once for each material; the new ones go into `made`. */
+function wear(root: THREE.Object3D, one: (m: THREE.Material) => THREE.Material, made: THREE.Material[]) {
+  const done = new Map<THREE.Material, THREE.Material>();
+  const put = (x: THREE.Material) => { let t = done.get(x); if (!t) { t = one(x); done.set(x, t); made.push(t); } return t; };
+  root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(put) : put(m.material); });
+}
 type Model = { model: THREE.Object3D; clips: Map<string, THREE.AnimationClip>; unit: number };
 
 export class FangScene {
@@ -366,7 +372,7 @@ export class FangScene {
   drags: readonly number[][] = [];
   /** F6: the dragged bodies (the victims' drag poses at the vampires' hands; G1-G6) */
   readonly drag = new DragView(ground, (url) => new GLTFLoader().loadAsync(url).then((g) => g.scene),
-    (o) => this.renderer.compileAsync(o, this.camera, this.scene), () => this.biteTex(), (m) => this.pooled(m));
+    (o) => this.prebuild(o), () => this.biteTex(), (m) => this.pooled(m));
 
   /** `m` with the pools' torchlight in place of the 4 point lights', which know no building's shadow (LS-R13: else it glows in one). */
   private pooled<M extends THREE.Material | THREE.Material[]>(m: M): M {
@@ -788,6 +794,7 @@ export class FangScene {
       const list = [...c.clips.values()]; // VS: the smith's way in and out, made of the repair's
       for (const k of smithWays(list)) c.clips.set(k.name, k);
       this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit });
+      if (name === MODEL[KIND.vampire] || name === VAMPIRE_S3_MODEL) this.vampires.push({ model: c.model, seen: false, own: false });
     }, () => { this.models.set(name, "missing"); if (FALLBACK[name]) this.loadModel(FALLBACK[name]); }); // not landed yet: its stand-in
   }
 
@@ -843,25 +850,73 @@ export class FangScene {
       setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
       if (u.kind !== KIND.vampire) this.warmDrain(`${name}|${dye ? 1 : 0}|${pools ? 1 : 0}`, root); // AS6: before any drain
       if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
-        const bu: ScorchU = { uScorch: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>(), anchors: THREE.Object3D[] = [];
-        const one = (x: THREE.Material) => {
-          let c = done.get(x);
-          if (!c) { // clone() drops the patches (pools, dye): carried over, then the scorch chained on
-            const k = x.clone(); k.onBeforeCompile = x.onBeforeCompile; k.customProgramCacheKey = x.customProgramCacheKey;
-            c = addNvFloor(addScorch(k, bu), this.nvLift); done.set(x, c); a.mats.push(c); // + night vision's albedo floor (step 11)
-          }
-          return c;
-        };
-        root.traverse((o) => {
-          const me = o as THREE.Mesh;
-          if (me.isMesh) me.material = Array.isArray(me.material) ? me.material.map(one) : one(me.material);
-          if (BURN_ANCHOR.test(o.name)) anchors.push(o);
-        });
+        const anchors: THREE.Object3D[] = [], bu = this.vampireLook(root, a.mats);
+        root.traverse((o) => { if (BURN_ANCHOR.test(o.name)) anchors.push(o); });
         const burn = m.clips.get("burn");
         a.burn = { u: bu, anchors, pts: anchors.map(() => new THREE.Vector3()), layer: burn ? a.mixer.clipAction(burn) : null, on: false };
       }
       return a;
     });
+  }
+
+  /** A vampire's own material copies: the sun's scorch and night vision's albedo floor (step 11) on what its model wears. */
+  private vampireLook(root: THREE.Object3D, made: THREE.Material[]): ScorchU {
+    const bu: ScorchU = { uScorch: { value: 0 } };
+    wear(root, (x) => { // clone() drops the patches (pools, dye): carried over, then the scorch chained on
+      const k = x.clone(); k.onBeforeCompile = x.onBeforeCompile; k.customProgramCacheKey = x.customProgramCacheKey;
+      return addNvFloor(addScorch(k, bu), this.nvLift);
+    }, made);
+    return bu;
+  }
+
+  /** The first vampire of a match compiles nothing on the frame: 9 programs and its textures cost 54 to 60 ms on a Mac (cto,
+   *  2026-12-27). Every page does this once per vampire model as soon as it is in, near a vampire or not. A vampire's page
+   *  also draws its own one (floor, hidden) and all of them into night vision's target, each with programs of its own. The
+   *  poses of dragged bodies (F6, 0.5 MB) load right after the trees, on every page too: they made the other 8 programs. */
+  private vampires: { model: THREE.Object3D; seen: boolean; own: boolean }[] = [];
+  private side = HUMANS;
+  private readonly warmDraws = new Set<THREE.Object3D>(); // vampires far under the ground, in the scene until one frame has drawn them
+  private warmVampires(side: number) {
+    this.side = side;
+    if (this.status === "ready") this.drag.start();
+    for (const o of this.warmDraws) if (o.userData.drawn) { this.scene.remove(o); this.warmDraws.delete(o); }
+    for (const v of this.vampires) {
+      if (!v.seen) { v.seen = true; this.warmVampire(v.model, false); }
+      if (side === VAMPIRES && !v.own) { v.own = true; this.warmVampire(v.model, true); }
+    }
+  }
+  private warmVampire(model: THREE.Object3D, own: boolean) {
+    const made: THREE.Material[] = [], probe = new THREE.Group(), base = SkeletonUtils.clone(model);
+    wear(base, (x) => this.pooled(x), []);
+    this.vampireLook(base, made);
+    probe.add(base);
+    if (own) {
+      const lit = SkeletonUtils.clone(base); applyOwnFloor(lit, this.ownU, made);
+      const hid = SkeletonUtils.clone(lit); wear(hid, (x) => hideMaterial(x, { uHide: { value: 0 }, uDark: { value: HIDE.lum }, uRim: { value: 0 } }), made);
+      probe.add(lit, hid);
+    } else for (const x of made) for (const t of Object.values(x)) if ((t as THREE.Texture | null)?.isTexture) this.renderer.initTexture(t as THREE.Texture);
+    this.warmProbes.push(probe); this.owned.push(...made); // kept: their programs stay
+    // Then drawn once, 50 m under the ground, in the picture and in the shadow pass: that one has a program of its own, which
+    // compileAsync never builds, and the graphics driver finishes its part at a first draw.
+    probe.traverse((o) => { o.frustumCulled = false; o.onAfterShadow = () => { probe.userData.drawn = true; }; });
+    probe.position.set(this.look.x, -50, this.look.z);
+    this.prebuild(probe).then(() => {
+      if (this.disposed) return;
+      this.scene.add(probe); this.warmDraws.add(probe);
+      this.casters++; // a shadow pass this frame
+    }).catch(() => {});
+  }
+  /** Builds o's programs off the frame, on a vampire's page also those for night vision's target: a program depends on where it draws. */
+  private nightRT: THREE.WebGLRenderTarget | null = null;
+  private prebuild(o: THREE.Object3D): Promise<unknown> {
+    const day = this.renderer.compileAsync(o, this.camera, this.scene);
+    if (this.side !== VAMPIRES) return day;
+    if (!this.nightRT) this.owned.push(this.nightRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+    const was = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.nightRT);
+    const night = this.renderer.compileAsync(o, this.camera, this.scene);
+    this.renderer.setRenderTarget(was);
+    return Promise.all([day, night]);
   }
 
   /** Player colours by seat (static.players: [uid, name, side, kind]): heroes wear their seat's colour. */
@@ -877,13 +932,8 @@ export class FangScene {
   private hideLook(a: Actor, hidden: boolean, dt: number, look: Look) {
     a.hide = hideStep(a.hide, hidden ? 1 : 0, dt);
     if (!a.uHide && a.hide > 0) {
-      const u: HideU = { uHide: { value: 0 }, uDark: { value: HIDE.lum }, uRim: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>();
-      a.root.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        const one = (x: THREE.Material) => { let t = done.get(x); if (!t) { t = hideMaterial(x, u); done.set(x, t); a.mats.push(t); } return t; };
-        m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material);
-      });
+      const u: HideU = { uHide: { value: 0 }, uDark: { value: HIDE.lum }, uRim: { value: 0 } };
+      wear(a.root, (x) => hideMaterial(x, u), a.mats);
       a.uHide = u;
     }
     if (a.uHide) {
@@ -1180,6 +1230,7 @@ export class FangScene {
     this.flame.uniforms.fTime.value = now / 1000;
     this.water.userData.time.value = now / 1000;
     this.beasts.update(units, dt, this.enchanted, this.camera, this.look, this.torchCut, this.rig.pool.length); // step 8: the creatures (procedural-animals bakes)
+    this.warmVampires(viewer.side);
     CHOP_CLAIMS.reset();
     this.drag.begin(units, this.drags, dt); // F6: drags from the view, let-goes timed
     const human = viewer.side === HUMANS; // the townspeople's way in and out: on a human's page only, never a vampire's figure
@@ -1188,7 +1239,6 @@ export class FangScene {
     for (const u of units) if (u.kind === KIND.vampire && u.state === STATE.feeding && nFeed < 32) { this.feeders[2 * nFeed] = u.x; this.feeders[2 * nFeed + 1] = u.y; nFeed++; }
     for (const u of units) {
       if (beastOf(u.kind)) continue;
-      if (u.kind === KIND.vampire) this.drag.start(); // F6: the drag poses load once a vampire is in view
       if (this.drag.holds(u.uid)) { const h = this.actors.all.get(u.uid); if (h) leaveEnd(h); if (h?.work) { h.work.rest.on = false; h.ox = h.oy = 0; } continue; } // (VS-R27: the pose of its last work is over) F6: in a vampire's hands (drawn by DragView below), not lying
       const a = this.actor(u);
       if (!a) continue;
