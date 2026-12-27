@@ -1863,6 +1863,10 @@ LS-R7 **Whose knowledge**
     - A light that goes out moves people when somebody of the village sees it, not at once.
     - `lit_spots`: `Field.fill` adds the lamps up as if nothing stood in the way, except the cells a building may shade from a lamp (`doubtful`, kept per lamp and boxes, made with its table); only those ask the rule at five points. Its way field is worked out in a later tick than the spots; until then the last one serves.
     - Which cells can be stood on (`nav.walk`) is the real ground still, as before.
+    - Measured on the Mac: spots and way field together 1.2-1.3x (32 lights, a finished plan), now in two ticks; a tick of a 6v6 night with 32 lights within the noise of before.
+    - 44 matches (today / 37b): deaths 48 / 51, skips 29 / 33, contact 91% (306 of 338) / **89% (302), limit 90%**, killed before first contact 4 / 5, people killed 286 / 277. The memory alone changes nothing; the shadows change the counts of 8 matches, 7 of them with Watchposts.
+      32 more at 3v3 (seeds 21-36): deaths 50 / 48, skips 27 / 29, contact 87 / 87%, people killed 245 / 247. The game-designer judges.
+    - Shadow inside the line, 0.5 m grid (table 5 in brackets), Stone Ring and Watchposts / Firelight: 1v1 8.5 (8) / 7 (5), 3v3 28 (26) / 25 (22), 6v6 48.5 (42) / 89 (85) m2. A 1 m grid moves these by a third with where it starts.
     - Tests: `test_fang_shadow.py`; without buildings `test_fang_onelight.py`.
 LS-R8 **37a changes nothing** (2 000 points, a seeded night, 44 matches equal row by row), except that it leaves the real lights where LS-R7 says memory: that change goes into 37b.
     **As built (37a, 2026-12-26):** `fang_light.light` answers everybody, through two views: `Game.light_real()` (the truth: `torch_light`, `spot_light`, `_sight`, `lit_spots`, stand points, `village_lit_r`, light targets) and
