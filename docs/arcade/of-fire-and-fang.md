@@ -7052,6 +7052,23 @@ test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the vi
 - **But that isn't shown yet.** The 6 dead a match in the all-bot matches prove nothing here: there three quarters of the workers stay outside at night, while beside a person everybody is called inside. So we don't know yet whether only 4 against 1 is too safe.
 - **The count that tells us:** Hard, one idle person and bots, 2 against 2 and 3 against 3, seeds 40 to 49 each, to dawn of day 4. *Goal:* somebody killed on at least 20 of the 40 nights 2 and 3. Reached: VB4 is done and 4 against 1 stays as it is. Missed: the question under 3 goes to the owner.
 
+**The last count (2026-12-27, cc5c8d86 beside a6c63e30, same seeds, once; all-bot rows in the tech doc).** Nights with somebody killed by the vampires' side, workers + heroes dead:
+
+| Hard, one idle person | a6c63e30 | Now | Limit | |
+|---|---|---|---|---|
+| 2 against 2, nights 2 and 3 | 0 of 20 | **9 of 20**, 6 + 6 | | |
+| 3 against 3, nights 2 and 3 | 0 of 20 | **7 of 20**, 14 + 6 | | |
+| Both together | 0 of 40 | **16 of 40** | 20 | missed |
+| Village lost before night 4 / a night over its aim | 0 / 0 | 0 / 0 | 0 / 0 | held |
+| 4 against 1, nights 1 and 2: with a blow | 37 of 40 | 40 of 40 | 37 | held |
+| the same, people killed at night | 3 (2 + 1) | 2 (0 + 2) | 3 | missed by one |
+| the same, nights left out / vampire dead | 3 / 0 | 0 / 0 | 0 / 4 of 20 | held |
+| Easy, 10 matches: killed on night 1 / 2 / 3 | 10 / 10 / 14 | 10 / 10 / 20 | one a match on night 1 | held |
+
+Food in stock at dawn (before the meal), day 2 / day 3: 4 against 1 126 / 143 before, 126 / 157 now; 2 against 2 96 / 118 and 96 / 144; 3 against 3 154 / 171 and 153 / 223 (one seed of ten had a worker killed on day 1). Easy 126 / 146 and 126 / 176.
+Vampires dead at even sides, 20 matches: night 0 before, 2 now; day 8 and 6.
+*Not asked for, but seen:* **more workers die by day**: people killed by day on days 1 to 3 (to dusk) 5 before and 17 now at 4 against 1, 19 and 22 at 2 against 2, **10 and 41** at 3 against 3, mostly on day 2, by vampires that are better fed and by the bears and boars they keep.
+
 **3. The one question for the owner, only if even sides miss, too.** It takes the place of "Inside the walls" in "Numbers (LS)" 6d. Nothing waits for it; until then C holds.
 
 > **Behind a finished wall hardly anybody dies at night. What should happen?**
