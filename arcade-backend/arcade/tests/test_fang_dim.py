@@ -119,7 +119,7 @@ def test_a_herd_near_a_bow_it_saw_does_not_count():
 
 def test_with_no_way_in_the_dark_it_waits_where_it_is_dark():
     g, v, herd = wounded()
-    g.dim_way = lambda *a, **k: None
+    g._dim_link = lambda *a, **k: None
     at = v.x, v.y
     g._goto(v, v.x + 5.0, v.y)
     assert g.bot_walk(v, herd[0].x, herd[0].y) is False
