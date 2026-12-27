@@ -48,8 +48,9 @@ describe("AS6: the drained look's programs are built ahead, on a skinned copy", 
 
   it("the first warm probe holds the neck stain, the bite strip and the ground pool, drawn (cto, 4b449e7b: the unlit pool's program compiled on its first frame)", () => {
     const compiled: THREE.Object3D[] = [], owned: { dispose(): void }[] = [];
-    const tex = new THREE.Texture();
+    const tex = new THREE.Texture(), pooled: THREE.Material[] = [];
     const self = {
+      pooled: (m: THREE.Material) => { pooled.push(m); return m; }, // LS-R13: the match's stains have the pools, so theirs is the program to build
       warmed: new Set<string>(), warmProbes: [] as THREE.Object3D[], owned,
       renderer: { compileAsync: (o: THREE.Object3D) => { compiled.push(o); return Promise.resolve(); } },
       camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(),
@@ -63,6 +64,7 @@ describe("AS6: the drained look's programs are built ahead, on a skinned copy", 
     const first = names(compiled[0]);
     expect(first).toContain("fang-bite-stain");
     expect(first).toContain("fang-bite-ground");
+    for (const n of ["fang-neck-stain", "fang-bite-stain"]) expect(pooled, n).toContain((compiled[0].children.find((c) => c.name === n) as THREE.Mesh).material);
     const gd = compiled[0].children.find((c) => c.name === "fang-bite-ground") as THREE.Mesh;
     expect(gd.visible).toBe(true); // drawn, so compiled
     expect(owned).toContain(gd.material); expect(owned).toContain(gd.geometry); // freed with the scene
