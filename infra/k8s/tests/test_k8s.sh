@@ -104,7 +104,7 @@ check "debug off in all backends" "5 false" \
   "$(q "(INDEX(.[] | select(.kind == \"ConfigMap\"); .metadata.name)) as \$cm | [.[] | select(.kind == \"Deployment\" and (.metadata.name | $BACKEND)) | .spec.template.spec.containers[0] | ((.env // []) | map(select(.name == \"DEBUG\") | .value) | first) // ([.envFrom[]? | .configMapRef.name // empty | \$cm[.].data.DEBUG] | first) // \"unset\"] as \$v | \"\([.[] | select(.kind == \"Deployment\" and (.metadata.name | $BACKEND)) | .metadata.labels.app // .metadata.name] | unique | length) \(\$v | unique | join(\",\"))\"")"
 check "ALLOWED_HOSTS has the in-cluster name game-backend uses" "yes" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("matchmaker-backend-config"))) | .data.ALLOWED_HOSTS | split(",") | if index("matchmaker-backend.matchmaker") then "yes" else "no" end')"
-check "ecr-refresh may only touch ecr-registry (besides create)" "ecr-registry|ecr-registry|ecr-registry|ecr-registry|ecr-registry" \
+check "ecr-refresh may only touch ecr-registry (besides create)" "ecr-registry|ecr-registry|ecr-registry|ecr-registry|ecr-registry|ecr-registry" \
   "$(q '[.[] | select(.kind == "Role" and .metadata.name == "ecr-refresh") | .rules[] | select(.verbs | index("update")) | .resourceNames | join(",")] | join("|")')"
 }
 manifest_checks
@@ -301,7 +301,7 @@ for f in arcade-backend.release.yaml backend.yaml; do
 done
 bd=$(q '.[] | select(.kind == "DaemonSet" and .metadata.name == "build-docker") | .spec.template.spec.containers[0].resources.limits.cpu')
 check "CI: build-docker CPU limit <= 2 (leaves the game loop 2 cores, D3b)" yes "$([[ -n $bd && $(cpu_m "$bd") -le 2000 ]] && echo yes)"
-check "arcade: the ECR refresher reaches its namespace" 1 "$(grep -c 'holdem arcade" }' "$K/ecr-refresh/refresher.yaml")"
+check "arcade: the ECR refresher reaches its namespace" 1 "$(grep -c 'holdem arcade venue" }' "$K/ecr-refresh/refresher.yaml")"
 bash -n "$K/apply.sh"; check "apply.sh syntax" 0 $?
 
 # --- release-based services (feedback 2026-12-08 step 16): render 4 deploys into a copy of the tree, as deploy.sh does
