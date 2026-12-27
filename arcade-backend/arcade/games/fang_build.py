@@ -132,13 +132,14 @@ class PlanBuild:
         n = len(ring)
         if len(todo) == n:
             return [(e, 0, None) for e in todo]
-        far = {}
-        for way in (ring * 2, (ring * 2)[::-1]):
-            d = last = None
+        first = next((k for k, at in enumerate(ring) if at in known), 0)
+        ring, far = ring[first:] + ring[:first], {}
+        for way in (ring, ring[:1] + ring[:0:-1]):  # once round each way, from a piece that stands
+            d = 0
             for at in way:
                 if at in known:
                     d, last = 0, at
-                elif d is not None:
+                else:
                     d += 1
                     if at not in far or d < far[at][0]:
                         far[at] = (d, last)

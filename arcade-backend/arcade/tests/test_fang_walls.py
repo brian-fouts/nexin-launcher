@@ -1,0 +1,402 @@
+"""Of Fire and Fang: beside people the bots close the plan's wall by the first dusk, up to two sites a bot (docs/arcade/
+of-fire-and-fang.md "Numbers (TP)" item 12, "Done means" 1 to 7). Set-up states, no matches; 8 to 11 were run by hand."""
+import math
+
+import pytest
+
+from arcade.games import fang, fang_bots, fang_plans as P, fang_town as T, fang_walls as W
+from arcade.games.fang_village import COST, upkeep_need
+from arcade.tests import test_fang_repair as rp
+from arcade.tests.test_fang_town import decide
+from arcade.tests.timing import cpu_ms, perf_scale, tickwise_min
+
+H, DT = rp.H, rp.DT
+PLENTY = dict(wood=9999, stone=9999, food=9999, water=9999)
+
+
+# ------------------------------------------------------------------------------------------------------- set-up
+def village(n=3, plan=T.STONE_RING, skill="normal", at=60.0, res=PLENTY, bots=None):
+    """n against n, one person (who does nothing) and bots, the plan in force, a morning's stock; no vampire stirs."""
+    g = rp.game(bots=n - 1 if bots is None else bots, vampires=n, skill=skill)
+    decide(g, plan)
+    rp.clock(g, at)
+    g.res.update(res)
+    g.vampire_bot = lambda u: None
+    return g
+
+
+def bots_of(g):
+    return [u for u in g._players() if u.pid in g.bots and u.side == H]
+
+
+def hands(g, u):
+    g._hands_see(u)
+    return g.bot_hands[u.pid]
+
+
+def is_open(h):
+    return h.bid is not None or h.uid is not None
+
+
+def put(g, item):
+    b = g.place_building(item[1], item[2], item[3], f=item[5], done=True)
+    assert b is not None, item
+    g.hknown_ver += 1
+    rp.see(g, b)
+    return b
+
+
+def line_up(g, left):
+    """The line stands but for its last `left` pieces, the ones across from the first gate."""
+    pieces = [e for e in g._plan_pieces() if e[1][0] == "line"]
+    for e in pieces[:len(pieces) - left]:
+        put(g, g._piece_item(e))
+    assert len(g._wall_plan()[0]) == left
+
+
+def run(g, s, each=None, stock=PLENTY):
+    for _ in range(round(s * g.TICK)):
+        if stock:
+            g.res.update(stock)
+        g.step(DT)
+        if each:
+            each()
+
+
+def spots(g):
+    return {b.bid: b for b in g.buildings.values() if b.owner in g.bots and b.kind in P.WALLS}
+
+
+# ------------------------------------------------------------------------------------------------- a. the next piece
+@pytest.mark.parametrize("plan", range(3))
+@pytest.mark.parametrize("stood", [0, 15])
+@pytest.mark.parametrize("n", [2, 4], ids=["two hands", "four hands"])
+def test_the_line_grows_as_one_stretch_and_a_hand_stays_at_its_end(n, stood, plan, monkeypatch):
+    """Done means 1. Four hands are two at an end, so each goes on every other piece (8 m)."""
+    g = village(3, plan)
+    monkeypatch.setattr(g, "_hand_cap", lambda: n)
+    if stood:
+        line_up(g, 30 - stood)
+    g.wall_first = lambda: True
+    g._wall_plan()
+    ring, seen, last, steps = list(g._plan_ring), set(), {}, []
+
+    def look():
+        new = [b for bid, b in spots(g).items() if bid not in seen]
+        for b in new:
+            seen.add(b.bid)
+            hand = next(h for u in bots_of(g) for h in g.bot_hands.get(u.pid, ()) if h.bid == b.bid)
+            if hand in last:
+                steps.append(math.dist(last[hand], (b.cx, b.cy)))
+            last[hand] = b.cx, b.cy
+        if new:
+            up = {g._plan_ident(b.row()) for b in g.buildings.values()}
+            runs, n = [], 0
+            start = next(i for i, at in enumerate(ring) if at in up)
+            for at in ring[start:] + ring[:start + 1]:
+                if at in up:
+                    runs += [n] if n else []
+                    n = 0
+                else:
+                    n += 1
+            assert sum(sorted(runs)[:-1]) <= 3, runs  # all but the way that is still open
+
+    until = g.t + (30 - stood) * 24 / n
+    while g.t < until and not (len(seen) == 30 - stood and all(g.buildings[b].done for b in seen)):
+        run(g, 1, look)
+    print([round(s, 1) for s in steps], len(last))
+    assert len(seen) == 30 - stood and all(g.buildings[b].done for b in seen) and len(last) == n
+    assert sum(steps) / len(steps) <= (8.0 if n == 2 else 12.0)
+
+
+def test_a_new_hand_starts_at_the_end_with_fewer_hands():
+    g = village(3)
+    line_up(g, 20)
+    queue = g._wall_plan()[0]
+    ends = [item[2:4] for item, far in queue if far == 1]
+    assert len(ends) == 2
+    a, b = (hands(g, u)[0] for u in bots_of(g))
+    b.uid, b.last = rp.workers(g)[0].uid, ends[0]
+    first = g._line_item(a, queue)
+    assert first[2:4] == ends[1]
+    b.last = ends[1]
+    assert g._line_item(a, queue)[2:4] == ends[0]
+    a.last = ends[0]  # and one with a piece of its own goes on beside it
+    b.last = ends[0]
+    assert g._line_item(a, queue)[2:4] == ends[0]
+
+
+# ------------------------------------------------------------------------------------------------- b. the wall first
+@pytest.mark.parametrize("n,hands_", [(2, 2), (3, 4), (6, 8)])
+@pytest.mark.parametrize("plan", [T.FIRELIGHT, T.WATCHPOSTS])
+def test_the_wall_goes_first_from_the_moment_it_needs_every_hand(plan, n, hands_):
+    """Done means 2: missing pieces x 8 s >= hands x (seconds to the building stop - 20 s)."""
+    g = village(n, plan)
+    left = len(g._wall_plan()[0])
+    hand = hands(g, bots_of(g)[0])[0]
+    moment = left * 8.0 / hands_ + 20.0 + 60.0
+    g.left = moment + 1.0
+    assert not g.wall_first() and g.hand_next(hand)[1] not in P.WALLS
+    g.left = moment
+    assert g.wall_first() and g.hand_next(hand)[1] in P.WALLS
+    g.left = moment + 30.0
+    assert g.wall_first()  # and stays so until it is closed
+
+
+def test_the_moment_counts_in_the_lobbys_speed():
+    from arcade.games import fang_maps
+    g = village(3, T.FIRELIGHT)
+    f = g._f = lambda: fang_maps.time_factor("fast")
+    left = len(g._wall_plan()[0])
+    g.left = (left * 8.0 / 4 + 80.0) * f() + 0.5
+    assert not g.wall_first()
+    g.left -= 0.5
+    assert g.wall_first()
+
+
+def test_from_day_2_a_known_gap_comes_before_a_missing_tower():
+    g = village(3, T.WATCHPOSTS)
+    line_up(g, 1)
+    hand = hands(g, bots_of(g)[0])[0]
+    g.left = 500.0
+    assert not g.wall_first() and g.hand_next(hand)[1] == "tower"
+    g.day = 2
+    assert g.hand_next(hand)[1] in P.WALLS
+    put(g, g.hand_next(hand))
+    assert not g.wall_first() and g.hand_next(hand)[1] == "tower"
+
+
+def test_without_stone_the_wall_goes_on_and_without_wood_it_waits():
+    """Done means 3."""
+    g = village(3, T.FIRELIGHT, res=dict(wood=300, stone=0, food=999, water=999))
+    hand = hands(g, bots_of(g)[0])[0]
+    assert g.hand_next(hand) is None or not COST[g.hand_next(hand)[1]].get("stone")
+    g.left = len(g._wall_plan()[0]) * 2.0 + 80.0
+    it = g.hand_next(hand)
+    assert it[1] in P.WALLS
+    keep = g.bot_keep()
+    assert keep["wood"] == max(25, g.plan_reserve()[0]) + 40 and keep["stone"] == max(5, g.plan_reserve()[1]) + 10
+    g.res["wood"] = keep["wood"] + COST[it[1]]["wood"]
+    assert g.hand_next(hand) == it
+    g.res["wood"] -= 1
+    assert g.hand_next(hand) is None
+    was = set(g.buildings)
+    g.bot_arm = lambda u: None
+    run(g, 5, stock=dict(g.res))
+    assert set(g.buildings) == was and not any(v.leader for v in rp.workers(g))
+
+
+# ------------------------------------------------------------------------------------------------- c. how many
+def most_hands(g, s=12):
+    """The most hands each bot had at once, and the village; every bot has something to build all the time."""
+    most, all_ = {}, [0]
+
+    def look():
+        n = {u.pid: sum(map(is_open, g.bot_hands.get(u.pid, ()))) for u in bots_of(g)}
+        for pid, k in n.items():
+            most[pid] = max(k, most.get(pid, 0))
+        all_[0] = max(all_[0], sum(n.values()))
+    run(g, s, look, stock=dict(g.res))
+    return most, all_[0]
+
+
+@pytest.mark.parametrize("n,all_", [(2, 2), (3, 4), (6, 8)])
+def test_a_second_hand_a_bot_as_long_as_the_village_has_room(n, all_):
+    """Done means 4: bots' hands and people's plan builders stay under ceil(workers / 5), and every bot keeps its first."""
+    most, together = most_hands(village(n))
+    assert together == all_ and min(most.values()) >= 1 and max(most.values()) == 2
+
+
+def test_peoples_plan_builders_count_and_every_bot_keeps_one():
+    g = village(6)
+    hero = g.units[g.by_pid["h0"]]
+    vs = rp.workers(g)[:4]
+    for v in vs:
+        v.x, v.y = g._walkable(hero.x, hero.y)
+    g.command("h0", {"t": "cmd", "c": "plan", "v": [v.uid for v in vs]})
+    assert g._people_hands() == 4 and g._hand_cap() == 8 and g._hands_max() == 5
+    most, together = most_hands(g)
+    assert together == 5 and set(most.values()) == {1}
+
+
+@pytest.mark.parametrize("good", ["food", "water"])
+def test_no_second_hand_while_the_next_dawn_is_not_covered(good):
+    g = village(3)
+    need = upkeep_need(sum(u.alive and u.side == H for u in g.units.values()))[good]
+    g.res[good] = need
+    assert g._dawn_covered() and g._hands_max() == 4
+    g.res[good] = need - 1
+    assert g._hands_max() == 2
+    most, together = most_hands(g)
+    assert together == 2 and set(most.values()) == {1}
+
+
+def one_each(g):
+    """Four workers left beside the bot, the only one on wood, water, stone and food each; the soldiers beside them."""
+    u = bots_of(g)[0]
+    ws = rp.workers(g)
+    works = [("gather", next(i for i, n in enumerate(g.nodes) if n["kind"] == k)) for k in ("wood", "water", "stone")]
+    for v, job in zip(ws, works + [("hunt", None, True)]):
+        v.job, v.x, v.y = job, u.x, u.y
+    for v in ws[4:]:
+        g.units.pop(v.uid)
+    for s in g.units.values():
+        if s.kind == fang.SOLDIER:
+            s.x, s.y = u.x, u.y
+    return u, ws[:4]
+
+
+def test_the_last_worker_on_a_good_and_a_soldier_are_never_the_second_hand():
+    """Done means 5."""
+    g = village(2)
+    u, ws = one_each(g)
+    a, b = hands(g, u)
+    a.bid = -1  # the first hand builds
+    assert [g._good_of(v) for v in ws] == ["wood", "water", "stone", "food"] and g._lone_goods() == {"wood", "water", "stone", "food"}
+    assert g._hand_worker(u, b) is None
+    extra = rp.workers(village(2))[5]
+    extra.uid, extra.x, extra.y, extra.job = 9001, u.x, u.y, ("gather", next(i for i, n in enumerate(g.nodes) if n["kind"] == "berries"))
+    g.units[extra.uid] = extra  # berries and hunting are one: now either may go
+    v = g._hand_worker(u, b)
+    assert v is not None and v.kind == fang.VILLAGER and v in (extra, ws[3]) and v.leader == u.uid
+    a.bid = None
+    g._let_go(u, [v])
+    b.uid = None
+    for v in (extra, *ws[1:]):
+        g.units.pop(v.uid)
+    assert g._hand_worker(u, a) is ws[0]  # the first hand is as before
+
+
+def test_a_hand_without_work_goes_back_while_the_other_builds():
+    g = village(2)
+    run(g, 6)
+    u = bots_of(g)[0]
+    a, b = hands(g, u)
+    assert is_open(a) and is_open(b)
+    until = g.t + 20
+    while not (a.bid in g.buildings and b.bid in g.buildings and b.uid is not None):
+        g.res.update(PLENTY)
+        g.step(DT)
+        assert g.t < until
+    v, job = g.units[b.uid], g.units[b.uid].prev
+    g.res.update(wood=0)
+    g.buildings[b.bid].work = 99.0
+    g.buildings[a.bid].work = -30.0
+    seen = []
+    run(g, 6, lambda: seen.append((g.t, v.leader, v.job[:2] if v.job else None, a.bid is not None)), stock=None)
+    done = next(t for t, _, _, _ in seen if t)
+    back = next((t for t, leader, j, other in seen if leader is None and j == job[:2] and other), None)
+    if back is None:  # it had still to walk there: from the moment the site stood
+        raise AssertionError(seen[-1])
+    assert v.leader is None and a.uid is not None and done
+
+
+# ------------------------------------------------------------------------------------------------- d. dusk
+@pytest.mark.parametrize("left,secs,goes", [(6, 61, True), (6, 50, True), (6, 39, False), (7, 61, True), (7, 50, False), (7, 39, False)])
+def test_the_last_six_pieces_go_on_until_40_s_before_dusk(left, secs, goes):
+    """Done means 6."""
+    g = village(3)
+    line_up(g, left)
+    g.left = float(secs)
+    hand = hands(g, bots_of(g)[0])[0]
+    it = g.hand_next(hand)
+    assert (it is not None) == goes and (it is None or it[1] in P.WALLS)
+
+
+def test_at_dusk_nobody_waits_beside_a_bot():
+    g = village(3)
+    rp.clock(g, rp.FALL - 100)
+    run(g, 41)
+    was = {b.bid for b in g.buildings.values() if b.owner in g.bots}
+    assert was
+    run(g, 8)
+    assert {b.bid for b in g.buildings.values() if b.owner in g.bots} == was
+    assert all(v.errand or v.leader is None for v in rp.workers(g))
+
+
+# ------------------------------------------------------------------------------------------------- e. people first
+def test_a_hand_never_builds_a_persons_site_or_what_they_took_out():
+    g = village(3)
+    first, second = [e for e in g._plan_pieces() if e[1][0] == "line"][:2]
+    mine = g.place_building(first[0][0], *first[2], f=first[0][3], owner="h0")
+    g.town_out.add(second[1])
+    g.town_ver += 1
+    run(g, 40)
+    assert mine.work == 0 and not mine.done
+    assert second[1] not in {g._plan_ident(b.row()) for b in g.buildings.values()} and len(spots(g)) > 6
+
+
+def test_a_vote_ends_both_hands_after_what_they_have_paid():
+    g = village(3)
+    run(g, 8)
+    was = set(spots(g))
+    g._town_open(1, 1)
+    run(g, 12)
+    assert g.town_round is not None and set(spots(g)) == was and all(b.done for b in spots(g).values())
+    assert not any(is_open(h) for u in bots_of(g) for h in g.bot_hands[u.pid])
+
+
+def test_a_villager_a_person_takes_is_theirs_and_the_bot_finds_another():
+    g = village(2)
+    run(g, 6)
+    u = bots_of(g)[0]
+    h = next(h for h in g.bot_hands[u.pid] if h.bid is not None and h.uid is not None)
+    site, v = g.buildings[h.bid], g.units[h.uid]
+    site.work = -40.0
+    hero = g.units[g.by_pid["h0"]]
+    hero.x, hero.y = v.x, v.y
+    g.command("h0", {"t": "follow", "v": [v.uid]})
+    assert v.leader == hero.uid
+    run(g, 4)
+    assert v.leader == hero.uid and h.uid not in (None, v.uid) and g.units[h.uid].job == ("build", site.bid)
+
+
+def test_a_seat_given_to_a_bot_keeps_what_it_had_begun():
+    """An own site no hand knows gets a hand."""
+    g = village(2)
+    u = bots_of(g)[0]
+    e = [e for e in g._plan_pieces() if e[1][0] == "line"][0]
+    b = g.place_building(e[0][0], *e[2], f=e[0][3], owner=u.pid)
+    run(g, 20)
+    assert b.done
+
+
+@pytest.mark.parametrize("how", ["easy", "all bots"])
+def test_easy_and_a_village_only_bots_run_never_ask_the_hands(how, monkeypatch):
+    """Done means 7: they build as they did; the 44 matches were compared by hand."""
+    for name in ("hands_free", "hands_build", "hand_next", "wall_first", "_hands_see"):
+        monkeypatch.setattr(fang.Game, name, lambda *a, **k: pytest.fail("asked"))
+    if how == "easy":
+        g = village(3, skill="easy")
+    else:
+        g = rp.game(humans=0, bots=3, vampires=3)
+        rp.clock(g, 60.0)
+        g.vampire_bot = lambda u: None
+        own = lambda: [b.owner for b in g.buildings.values() if b.owner in g.bots and not b.done]  # noqa: E731
+    run(g, 30, None if how == "easy" else lambda: len(own()) == len(set(own())) or pytest.fail("two sites"))
+    assert any(b.owner in g.bots for b in g.buildings.values()) and not g.bot_hands
+
+
+# ------------------------------------------------------------------------------------------------------- the cost
+def test_the_look_of_five_bots_with_two_hands_stays_within_their_budget():
+    """A bot's think at 6v6 has 0.3 ms (WB1), with both hands and the whole line in view. The hero's walk is not in it:
+    paths have a budget of their own, and it walked to its site before."""
+    def replay():
+        g, out, walk = village(6), [], []
+        real = g._goto
+        g._goto = lambda *a, **k: walk.append(cpu_ms(lambda: real(*a, **k)))
+        us = bots_of(g)
+        run(g, 3)
+        for k in range(40):
+            for u in us:
+                g.hknown_ver += k % 8 == 0  # somebody saw a new piece
+                walk.clear()
+                out.append(cpu_ms(lambda: (g.hands_free(u), g.hands_build(u))) - sum(walk))
+            g.res.update(PLENTY)
+            for _ in range(5):
+                g.step(DT)
+        return out
+    ms = sorted(tickwise_min(replay, 5))
+    print(f"\ntwo hands at 6v6: a bot's look mean {sum(ms) / len(ms):.3f} ms, median {ms[len(ms) // 2]:.3f}, at most {ms[-1]:.3f} (0.3)")
+    assert ms[-1] <= 0.3 * perf_scale()
+    assert W.HANDS == 2 and fang_bots.SLOTS == 5
