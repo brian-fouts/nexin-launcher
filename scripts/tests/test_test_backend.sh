@@ -107,6 +107,9 @@ check "2 flaky budget tests: pass on the rerun" 0 "$(rr 'arcade/tests/a.py::t_bu
 grep -q "pytest -p no:cacheprovider -q arcade/tests/a.py::t_budget\[deathmatch\] arcade/tests/b.py::t2$" "$T/log"
 check "rerun names just the failed tests" 0 $?
 grep -q "rerunning them alone once" "$T/err"; check "rerun says so" 0 $?
+ms() { rm -f "$T/ran"; : > "$T/log"; FAKE_LOG="$T/log" FAKE_RAN="$T/ran" FAKE_FAIL="a.py::t" FAKE_ONCE=1 PATH="$T:$PATH" "$DIR/test-backend.sh" arcade-backend "$@" > /dev/null 2>&1; grep pytest "$T/log" | tail -1 | sed 's/.*no:cacheprovider //'; }
+check "the rerun keeps the run's own -m (a slow test runs again)" "-q -m sim or slow a.py::t" "$(ms -q -m "sim or slow" --durations=6 b.py)"
+check "two -m: the last counts, as in pytest" "-q -m slow a.py::t" "$(ms -m sim -m slow)"
 check "a real failure fails the rerun too" 1 "$(rr 'arcade/tests/a.py::t' '')"
 check "real failure: pytest runs twice, no more" 2 "$(grep -c pytest "$T/log")"
 check "6 failures: never retried" 1 "$(rr 'a::1 a::2 a::3 a::4 a::5 a::6' 1)"

@@ -82,5 +82,8 @@ failed=$(sed -n 's/^FAILED \([^ ]*\).*/\1/p' "$out" | sort -u)
 n=$(grep -c . <<< "$failed" || true)
 if (( rc != 1 || n == 0 || n > ${TEST_RERUN_MAX:-5} )); then exit "$rc"; fi
 echo "== $n failed: rerunning them alone once (load-sensitive budget tests pass on a quieter run)" >&2
+# With the run's own -m (the last one counts, as in pytest): pytest.ini's `-m "not slow"` would leave a failed slow test out.
+marks=() prev=""
+for a in "$@"; do [[ "$prev" != -m ]] || marks=(-m "$a"); prev=$a; done
 # shellcheck disable=SC2086
-suite $failed
+suite ${marks[@]+"${marks[@]}"} $failed
