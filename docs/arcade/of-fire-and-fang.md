@@ -6479,7 +6479,15 @@ at stone or idle everybody. K doesn't count (it is about arming). It goes by wha
 - Anybody can still be given a job by hand, needed or not; that isn't what the number says. The title over the number: **"To spare: 0"** instead of "Free villagers: 0", so it isn't read as "nobody can be ordered".
 - **"Busy on other targets" goes.** Code 2 is always "no free villager", which then agrees with the number. The line after 20 s: with another target on "Set another target lower.", else "Pick one you gave a job, then Free (Z)." as now. "Set Village size higher" is no longer said for code 2: it sends the player to a row that waits itself. Code 7 keeps its advice.
 
-No price, income, upkeep or gather number changes; nothing of a, b, c runs in an all-bot village.
+*e. The wall's wood is set aside before a soldier target pays* (2026-12-27; 4v1 Fast, S0 20, bows 11 + pikes 1 at second 40: 13 / 16 / 13 of 28 wall pieces at dusk, without the bow target 28 / 28 / 28). Seven bows by second 50 cost 140 wood, 14 wall pieces, and half the workers: 390 wood came in that day instead of 720.
+- **By day, up to the recall, a soldier target pays for a weapon only if the stock after paying still holds `plan_reserve()` + the price of every piece of the plan's line that is missing and has no paid site** (wall 10, gate 25, as the village remembers it; pieces taken out don't count). So bows come one by one as the wall gets paid, and on later days a
+  fallen piece holds back 10 wood, not the target.
+- **Only while somebody builds that line:** a Normal or Hard bot beside the people, or a villager with "Build the plan". While a vote is open the same holds; before the first one is decided with all pieces of the size's line, which the three plans share.
+- **Never held back:** a bow while the village has fewer bows than finished towers; a weapon off the rack; a person's click on Arm; anything from the recall to dawn (then as item 5: only who is safe). The village starts with a bow for each tower the plan has inside, so night 1 is never without.
+- **The row says code 15, "the plan is built first"** (calm, no line), also where it would say 3 while the line's wood is set aside. No new text. Who wants the bows now arms by hand and spends the wood knowingly.
+- *Not changed:* the bots' floor (tonight's lamps, repairs and the 40 for a person's tower), the building stop, and stone's one cutter: the plan's braziers, towers and bell need 31 stone and more on day 1, and the village starts with 20.
+
+No price, income, upkeep or gather number changes; nothing of a, b, c, e runs in an all-bot village.
 
 **Done means (item 10)** - set-up states, no matches in CI
 1. S0 20, 4 people, 20 townsfolk + 3 bought, target 24, 300 water, bushes bare, herds at their floor with 36 meat home: 66 food: code 18, nobody moves for 60 s, no line; a person's own click buys at 66; 68 food: the target buys.
@@ -6494,6 +6502,9 @@ No price, income, upkeep or gather number changes; nothing of a, b, c runs in an
 10. The count: the live village 0; the start at S0 8 / 24 / 48 with no target on: each worker it counts can be taken by a soldier or stock target when K allows, and after that many have left food, water and wood nobody more can be; an unseen death doesn't change it. Its bytes as before.
 11. Page: the three texts, "To spare" and the new advice fit (28 characters; the line in 3 rows at 94 px); 16 to 18 calm; an older page shows no words for them.
 12. The 44 bot matches: equal row by row. By hand, once: the live set-up (4v1, S0 20, seeds 11-13): from second 60 to dusk stone always has a villager on it while it is short, village size never says 5 and stands at 24 by dusk of day 2.
+13. **e:** S0 20, line of 28 with 10 walls missing and no gate, a Normal bot beside, reserve R, bows 11: at R + 119 wood nobody is armed and the row says 15; at R + 120 exactly one. One of the ten gets a paid site: R + 110 is enough. The line closed, or an Easy bot and nobody on the plan: R + 20.
+    A finished tower more than bows: armed at R + 20. A bow on the rack: taken. A click on Arm at R + 20: works. After the recall: R + 20, for who is safe. During the first vote: held back by the whole line.
+14. By hand, once: the live set-up of e, seeds 11-13: ring closed at the first dusk in at least 2 of 3 and never fewer pieces than 17 / 19 / 16; bows at nightfall at least one more than at the start.
 
 **Done means (ST), server (step 32)**
 1. Item 1's steps and caps: a number outside is clamped, one between steps rounds down; a new match has no targets and moves nobody.
