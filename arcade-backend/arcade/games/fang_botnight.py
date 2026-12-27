@@ -604,14 +604,15 @@ class BotNight:
 
     def _send_shadow_death(self):
         """LS-R15: at dawn each person hears of the night's first death in a torch shadow that it may be told: one it knows
-        of, by a building its side remembers standing. Else nothing at all goes out: a line without the building would tell
-        that one stands there."""
+        of (taken or found; one that is only missing would be given away), by a building its side remembers standing.
+        Else nothing at all goes out: a line without the building would tell that one stands there."""
         for pid in self._human_pids():
             if pid in self.bots:
                 continue
             for uid, bid, kind in self.nsum["shadow"]:
                 row = self.hrows.get(bid)
-                if row is not None and fang_light.boxes([row[0]]) and self.death_known_to(pid, uid):
+                known = uid in self.dead_known or ("taken", uid) in self.knowledge(pid).news
+                if known and row is not None and fang_light.boxes([row[0]]):
                     self.emit("inshadow", side=self.HUMANS_SIDE, to=pid, n=self.name_of(uid), b=kind)
                     break
 
