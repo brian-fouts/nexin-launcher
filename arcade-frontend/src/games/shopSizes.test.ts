@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
 import { BUILD_SHOP as CASTLE_BUILD } from "./castleBar";
 import { UPGRADE_SHOP } from "./castleLevel";
-import { BUILD_SHOP as FANG_BUILD } from "./fangVillage";
+import { BUILD_SHOP as FANG_BUILD, edgeWidth } from "./fangVillage";
 import { FORGE_SHOP } from "./fangSkills";
 import full from "./nebulaFullRules.json";
 import live from "./nebulaGarageRules.json";
@@ -80,6 +80,7 @@ describe("Of Fire and Fang under the site's header on a phone held sideways: on 
       expect(L.rows, at).toBe(rows); expect(L.height, at).toBeLessThanOrEqual(h + BAR - 4); // its bottom 2 px up, its top under the top bar
       expect(EDGE_CHROME + rows * L.cell + (rows - 1 + sizes.length - 1) * CELL_GAP + (sizes.length - 1) * GROUP_H, at).toBe(L.height);
       expect(L.cols * L.cell + (L.cols - 1) * CELL_GAP + 2 * FRAME, at).toBeLessThanOrEqual(L.width);
+      expect(L.width, at).toBe(edgeWidth(w)); // the Village popover's width, however few tiles it has
       expect(6 + L.width, at).toBeLessThanOrEqual(w < 700 ? w - 6 : 10 + Math.min(260, w - 590) + 10 + 450 + 10);
     }
     for (const [w, H, header, edge] of [[844, 390, true, true], [740, 360, true, true], [740, 360, false, true], [844, 390, false, undefined]] as const) expect(shopDefLayout(FANG_BUILD, w, view(H, header), BAR).edge, `${w} x ${H}`).toBe(edge);
@@ -91,7 +92,7 @@ describe("Of Fire and Fang under the site's header on a phone held sideways: on 
   });
   it("the numbers are hud.css's", () => {
     const css = readFileSync(new URL("./hud.css", import.meta.url), "utf8");
-    expect(css).toContain(`.shop.edge { left: 6px; transform: none; padding: 0 ${FRAME - EDGE_RIM}px ${EDGE_PAD}px; }`); expect(css).toContain(`.shop.edge .shop-head { height: ${EDGE_HEAD}px; align-items: center; }`);
+    expect(css).toContain(`.shop.edge { left: 6px; transform: none; padding: 0 ${FRAME - EDGE_RIM}px ${EDGE_PAD}px; }`); expect(css).toContain(`.shop.edge .shop-head { height: ${EDGE_HEAD}px; align-items: center; }`); expect(css).toContain(".shop.edge .shop-grid { justify-content: start; }");
   });
 });
 

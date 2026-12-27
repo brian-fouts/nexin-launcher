@@ -211,15 +211,15 @@ export const BESIDE_GAP = 8;
 /** On the window's bottom edge (hud.css .shop.edge): a head of 44 px to tap, the grid, 8 px under it, the 2 px rim. */
 export const EDGE_HEAD = 44, EDGE_PAD = 8, EDGE_RIM = 2;
 export const EDGE_CHROME = EDGE_HEAD + EDGE_PAD + 2 * EDGE_RIM;
-/** At most `maxW` x `maxH` px: the fewest rows a section, then the largest tiles; where nothing fits the grid scrolls. */
+/** `maxW` px wide whatever its tiles need, so no cut tile of the bottom panel shows beside it, and at most `maxH` high: the fewest rows a section, then the largest tiles; where nothing fits the grid scrolls. */
 function edgeLayout(n: number, groups: number[], maxW: number, maxH: number): ShopLayout {
   const most = Math.max(1, n, ...groups);
   for (let per = 1; per <= most; per++) {
     const cols = Math.ceil(most / per), rows = [n, ...groups].reduce((t, g) => t + Math.ceil(g / cols), 0);
     for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
-      const width = Math.max(Math.min(MIN_W, maxW), cols * cell + (cols - 1) * CELL_GAP + 2 * FRAME);
+      const tiles = cols * cell + (cols - 1) * CELL_GAP + 2 * FRAME;
       const height = EDGE_CHROME + rows * cell + (rows - 1 + groups.length) * CELL_GAP + groups.length * GROUP_H;
-      if (width <= maxW && height <= maxH) return { cols, rows, cell, width, height, fits: true, edge: true };
+      if (tiles <= maxW && height <= maxH) return { cols, rows, cell, width: maxW, height, fits: true, edge: true };
     }
   }
   const cols = Math.max(1, Math.min(most, Math.floor((maxW - 2 * FRAME - SCROLL_W + CELL_GAP) / (CELL_MIN + CELL_GAP))));
