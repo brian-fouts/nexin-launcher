@@ -275,6 +275,14 @@ export class LightShadows {
     this.whole = this.tabled = false;
     return n;
   }
+  /** Does a building stand between the light at (lx, ly) and the spot (x, y), as this page draws it? No light there, or its table isn't made yet: no. */
+  cuts(lx: number, ly: number, x: number, y: number): boolean {
+    for (let i = 0; i < this.lights.length; i++) {
+      const l = this.lights[i], r = this.rows[i]; if (!l || !r.made || !r.tab || Math.abs(l[0] - lx) > 0.3 || Math.abs(l[1] - ly) > 0.3) continue;
+      return !clearOf(r.tab, x - l[0], y - l[1], Math.hypot(x - l[0], y - l[1]));
+    }
+    return false;
+  }
   /** Is (x, y) in a shadow this page draws: in reach of a light, and by the one rule lit by none? A light whose table isn't made yet cuts nothing. */
   hides(x: number, y: number): boolean {
     const near: Entry[] = [];

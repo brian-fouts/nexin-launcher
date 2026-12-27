@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { Beast, type BeastKind, type BeastLook } from "../art/fangBeasts";
 import { AnimFsm } from "../art/animGraph";
 import { GRAPHS, STEP, animStep, beastWant } from "./fangAnim";
+import { OwnLights } from "./fangOwnLights";
 import { STATE, isBody, isDrained, toScene, yawOf, type UnitRow } from "./fangLogic";
 
 const NO_GAPS = new Uint8Array(GRAPHS.beast.n);
@@ -37,8 +38,14 @@ export function animateNow(ndc: THREE.Vector3, far2: number, acc: number): "off"
   return far2 > FAR_M * FAR_M && acc < 1 / FAR_HZ - 1e-6 ? "wait" : "go";
 }
 
+/** Its own copy of the point lights (LS-R13): here, not in art/fangBeasts.ts, which the Menagerie shares. */
+function ownLights(b: Beast): OwnLights {
+  const base = b.animal.object.getObjectByName("base") as THREE.Mesh;
+  return new OwnLights(base, base.material as THREE.ShaderMaterial);
+}
+
 /** A creature's own vectors (made once with it, never per frame: cto RV4 / A1). */
-type One = { kind: BeastKind; beast: Beast | null; last: THREE.Vector3; at: THREE.Vector3; v: THREE.Vector3; acc: number; seen: boolean; dead: boolean; fsm: AnimFsm; n: number };
+type One = { kind: BeastKind; beast: Beast | null; own?: OwnLights; last: THREE.Vector3; at: THREE.Vector3; v: THREE.Vector3; acc: number; seen: boolean; dead: boolean; fsm: AnimFsm; n: number };
 const NDC = new THREE.Vector3();
 const ZERO = new THREE.Vector3();
 const SCENE_XZ: [number, number] = [0, 0];
@@ -51,8 +58,10 @@ export class FangBeastView {
   constructor(private ground: (x: number, y: number) => number) {}
 
   /** Every creature row this frame: made on first sight (async), moved, its look set; gone rows are dropped. With a
-   *  camera, only those in its frustum + 10% animate (the rest hide), at 15 Hz past 60 m from `focus` (RV4). */
-  update(units: readonly UnitRow[], dt: number, en: ReadonlySet<number>, camera?: THREE.Camera, focus?: THREE.Vector3) {
+   *  camera, only those in its frustum + 10% animate (the rest hide), at 15 Hz past 60 m from `focus` (RV4). `cut`: does a
+   *  building stand between point light i (of `lights`) and the map spot (x, y)? */
+  update(units: readonly UnitRow[], dt: number, en: ReadonlySet<number>, camera?: THREE.Camera, focus?: THREE.Vector3,
+    cut?: (i: number, x: number, y: number) => boolean, lights = 0) {
     for (const o of this.ones.values()) o.seen = false;
     for (const u of units) {
       const kind = beastOf(u.kind);
@@ -66,6 +75,10 @@ export class FangBeastView {
       const at = o.at.set(sp[0], this.ground(u.x, u.y), sp[1]);
       const look = beastLook(u, en);
       if (b.look !== look) b.set(look);
+      if (cut && lights) {
+        const first = !o.own;
+        (o.own ??= ownLights(b)).step(cut, u.x, u.y, lights, first ? 0 : dt);
+      }
       o.acc += dt;
       if (camera) {
         const when = animateNow(NDC.copy(at).project(camera), focus ? at.distanceToSquared(focus) : 0, o.acc);

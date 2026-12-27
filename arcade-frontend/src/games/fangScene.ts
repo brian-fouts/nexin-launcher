@@ -798,6 +798,8 @@ export class FangScene {
   enchanted: ReadonlySet<number> = new Set();
   /** Step 8: bear, boar and wolf (never .glb requests: their bakes are public/models/fang/fang-<kind>.animal). */
   readonly beasts = new FangBeastView(ground);
+  /** LS-R13: does a building stand between point light i, where it burns now, and the map spot (x, y)? */
+  private torchCut = (i: number, x: number, y: number) => { const l = this.rig.pool[i]; return l.intensity > 0 && this.cuts.cuts(l.position.x, -l.position.z, x, y); };
 
   private modelFor(kind: number, uid: number, code?: number): [string, Model | null] {
     let name = modelName(kind, uid, code);
@@ -1177,7 +1179,7 @@ export class FangScene {
     this.groundPools(look.torches, viewer.side, now);
     this.flame.uniforms.fTime.value = now / 1000;
     this.water.userData.time.value = now / 1000;
-    this.beasts.update(units, dt, this.enchanted, this.camera, this.look); // step 8: the creatures (procedural-animals bakes)
+    this.beasts.update(units, dt, this.enchanted, this.camera, this.look, this.torchCut, this.rig.pool.length); // step 8: the creatures (procedural-animals bakes)
     CHOP_CLAIMS.reset();
     this.drag.begin(units, this.drags, dt); // F6: drags from the view, let-goes timed
     const human = viewer.side === HUMANS; // the townspeople's way in and out: on a human's page only, never a vampire's figure

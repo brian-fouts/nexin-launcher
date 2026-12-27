@@ -178,6 +178,13 @@ describe("the texture (LS-R5, R10, R11)", () => {
     const late = new LightShadows(), open = new LightShadows(); late.set(lights, rows); open.set(lights, [], true);
     for (let x = -10; x < 40; x += 2.1) for (let y = -10; y < 40; y += 2.1) { expect(late.hides(x, y)).toBe(false); expect(open.hides(x, y)).toBe(false); }
   });
+  it("`cuts` is the light's own table: a building between it and the spot; a light it doesn't know cuts nothing", () => {
+    const s = new LightShadows(); s.set(lights, rows, true); let cut = 0;
+    for (const e of lightEntries(lights, lightBoxes(rows))) for (let x = -10; x < 40; x += 1.3) for (let y = -10; y < 40; y += 1.3) {
+      const want = !!e.tab && !clearOf(e.tab, x - e.x, y - e.y, Math.hypot(x - e.x, y - e.y)); expect(s.cuts(e.x, e.y, x, y)).toBe(want); if (want) cut++;
+    }
+    expect(cut).toBeGreaterThan(10); expect(s.cuts(500, 500, 501, 500)).toBe(false);
+  });
   it("a table costs <= 0.1 ms (the fastest of 40), and a frame makes two", () => {
     const boxes = lightBoxes(rows), out = new Float32Array(1024); let best = Infinity, worst = 0;
     for (const [x, y, r] of lights) { const near = inReach(x, y, r, boxes); let b = Infinity; for (let k = 0; k < 40; k++) { const t = performance.now(); lightTable(x, y, near, out); b = Math.min(b, performance.now() - t); } best = Math.min(best, b); worst = Math.max(worst, b); }

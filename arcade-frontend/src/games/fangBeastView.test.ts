@@ -117,4 +117,21 @@ describe("Of Fire and Fang creatures' frame cost (cto RV4)", () => {
     expect(fakes.get(3)!.animal.object.visible).toBe(false);
     expect(fakes.get(1)!.animal.object.visible).toBe(true);
   });
+
+  it("LS-R13: a creature behind a building loses that light alone, at once on first sight", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    const view = new FangBeastView(() => 0), units = [{ uid: 1, kind: KIND.wolf, x: 10, y: 20, a: 0, state: 0, hp: 50 }];
+    view.update(units, 0.016, new Set());
+    await new Promise((r) => setTimeout(r, 0));
+    const shared = [2, 3].map((r) => ({ color: new THREE.Color(r, r, r), position: new THREE.Vector3(), distance: 10, decay: 2 }));
+    const m = new THREE.ShaderMaterial({ uniforms: { pointLights: { value: shared } } }), base = new THREE.Mesh(new THREE.BufferGeometry(), m), object = new THREE.Object3D().add(base);
+    base.name = "base";
+    const fake = { animal: { object, follow() {}, update() {}, play() {}, state: { action: null } }, look: "plain", set() {}, update() {}, die() {} };
+    (view as unknown as { ones: Map<number, { beast: unknown }> }).ones.get(1)!.beast = fake;
+    const cut = vi.fn((i: number, x: number, y: number) => i === 1 && x === 10 && y === 20);
+    view.update(units, 0.016, new Set(), undefined, undefined, cut, 2);
+    (base.onBeforeRender as () => void)();
+    expect((m.uniforms.pointLights.value as typeof shared).map((l) => l.color.r)).toEqual([2, 0]);
+    expect(shared[1].color.r).toBe(3);
+  });
 });
