@@ -525,11 +525,11 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   at pod start, slow first tick gone; 12 games in 1.5 s on the Pi, 98 MiB idle).
   - Two-day check, due 2026-12-29 (docs/monitoring.md, "First rollout with games loaded at start"): `arcade_gc_seconds` generation 2 under
     20 ms (none had run yet), pod memory levels off (103 MiB idle before, 116 after three matches). First live 6v6 reading: tick mean 6.5 ms, p99 about 14.
-  - NOT live: the better vampire bot (VB4), work/fang-two-beasts 9fb7a083, release branch work/fang-release-vb4 56da38c6. Design and cto passed; the last
-    playthrough failed on the way home (not home at dawn on 29 of 442 nights, 2 of 365 before). Cause: `bends` in `home_kept` drops the way
-    though no dark way exists. Cure tried in a copy: `bends` also asks for `self.round_way(u, nx, ny) is not None` (2 of 439, light test green).
-    Waits for the owner's yes, since two fix rounds were used up. Then: that condition with a test, a dawn check in the guard, 32/44, suites, a playthrough.
+  - The better vampire bot (VB4) is live since 23:51 as 54420048, with the way-home cure (owner: "ship it"). Not run on that commit: the sim
+    suite, the 32/44 comparison and a playthrough (nobody plays yet).
+  - What comes next (proposal the owner asked for; docs/arcade/of-fire-and-fang.md, "What comes next"): an easier first match, the hero's
+    crimson cloak, then dogs and refugees, which need a design workshop with the owner first.
   - Open with the owner, nothing waits: danger at night behind a finished wall ("Numbers (VB4)": A climb where it's dark, B a reason to go
     out, C leave it; C holds); may soldiers lay down their weapon; does the town wall throw torch shadows too.
-  - After VB4: Easy's small version, all-bot matches' two old vampire faults (changes the 44). Known red sims, unchanged: seeded 6v6 Normal
+  - Later: Easy's small version, all-bot matches' two old vampire faults (changes the 44). Known red sims, unchanged: seeded 6v6 Normal
     night 1 contact, nights 1 to 3 [6-6-easy].
