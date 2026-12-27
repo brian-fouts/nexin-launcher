@@ -284,15 +284,15 @@ def test_master_archers_never_shorten_the_8_s_to_get_out_of_the_light():
 
 def test_the_vampire_bots_nights_are_as_before():
     """Item 4: skill changes nothing in the ramp. A frozen copy, cell for cell."""
-    def row(light, each, coven, *tools):
-        return {"each": each, "coven": coven, "light": light, "tools": tools}
+    def row(light, each, coven, *tools, lurk=0):  # lurk: step 38's own column
+        return {"each": each, "coven": coven, "light": light, "tools": tools, "lurk": lurk}
     assert fvi.VISIT == {
-        "easy": (row(10, None, 1), row(10.5, 0.5, None), row(11, 1.5, None, "sabotage"), row(11.5, 3, None, "sabotage"),
-                 row(12, 4, None, "sabotage"), row(13, 5, None, "sabotage")),
-        "normal": (row(10, 1, None), row(11, 2, None, "siege", "sabotage"), row(12, 3, None, "siege", "sabotage"),
-                   row(13, 4, None, "siege", "sabotage"), row(14, 5, None, "siege", "sabotage")),
-        "hard": (row(12, 2, None, "siege"), row(13, 3, None, "siege", "sabotage"), row(14, 4, None, "siege", "sabotage"),
-                 row(14, 5, None, "siege", "sabotage"))}
+        "easy": (row(10, None, 1), row(10.5, 0.5, None), row(11, 1.5, None, "sabotage"), row(11.5, 3, None, "sabotage", lurk=1),
+                 row(12, 4, None, "sabotage", lurk=1), row(13, 5, None, "sabotage", lurk=1)),
+        "normal": (row(10, 1, None), row(11, 2, None, "siege", "sabotage"), row(12, 3, None, "siege", "sabotage", lurk=2),
+                   row(13, 4, None, "siege", "sabotage", lurk=2), row(14, 5, None, "siege", "sabotage", lurk=2)),
+        "hard": (row(12, 2, None, "siege"), row(13, 3, None, "siege", "sabotage"), row(14, 4, None, "siege", "sabotage", lurk=fvi.ALL),
+                 row(14, 5, None, "siege", "sabotage", lurk=fvi.ALL))}
 
 
 # ------------------------------------------------------------------------------------------------ VS-R6 titles

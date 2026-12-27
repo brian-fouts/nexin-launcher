@@ -326,6 +326,24 @@ def test_a_hand_never_builds_a_persons_site_or_what_they_took_out():
     assert second[1] not in {g._plan_ident(b.row()) for b in g.buildings.values()} and len(spots(g)) > 6
 
 
+def test_a_death_in_town_puts_no_torch_of_the_bots_before_the_line():
+    """Step 38's torch against a shadow is a village's that only bots run: beside a person every site stays a piece of the plan."""
+    g = village(at=60.0)
+    lines = [e for e in g._plan_pieces() if e[1][0] == "line"]
+    store = g.storehouses()[0]
+    w = g._unit(fang.VILLAGER, H, *store.door, 25, 3.0)
+    g._taken(w, g._human_pids())
+    g.units.pop(w.uid)
+    plan, was = {it[1:4] for it in (g._piece_item(e) for e in g._plan_pieces())}, set(g.buildings)
+    g.day = 2
+    assert g._torch_due(bots_of(g)[0]) and g.shadow_torch(bots_of(g)[0]) is None
+    g.day = 1
+    run(g, 25)
+    new = [b for bid, b in g.buildings.items() if bid not in was]
+    assert len(new) >= 2 and all((b.kind, b.cx, b.cy) in plan for b in new) and not g.shadow_torches
+    assert len(g._wall_plan()[0]) < len(lines)
+
+
 def test_a_vote_ends_both_hands_after_what_they_have_paid():
     g = village(3)
     run(g, 8)

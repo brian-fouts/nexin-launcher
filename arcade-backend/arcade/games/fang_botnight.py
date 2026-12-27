@@ -148,7 +148,7 @@ class BotNight:
         if prowled and first is not None and self.day >= first and self.bot_siege(u, st, lights):
             return True
         quiet = self.t - st["last"] if st["last"] is not None else nt
-        if quiet >= FEINT_AFTER_S * f and not self.visit_entered(u) and \
+        if quiet >= FEINT_AFTER_S * f and not self.dim(u) and not self.visit_entered(u) and \
                 len(st["feints"]) < FEINT_MAX and self.t >= st["next"] and \
                 self.left > self.home_need_s(u) + FEINT_HOME_S * f:  # fix round 1: none it can't walk home from
             return self._feint_start(u, st, lights, humans)
@@ -180,7 +180,7 @@ class BotNight:
             return False
         wx, wy = st["wait"]
         if math.hypot(wx - u.x, wy - u.y) > 1.5:
-            self._goto(u, wx, wy, layer="o", repath=2.0)
+            self.bot_walk(u, wx, wy)
         else:
             self._halt(u)
         return True

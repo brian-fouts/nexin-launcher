@@ -305,10 +305,13 @@ def watch_entries(log):
     return check
 
 
+WEAK = 0.67
+
+
 def first_blow_limit(entries):
     """VB1 item 2: the first blow by night second 120; by 155 only for a bot that went in before 120 and had to break
-    that entry off with its blood under WEAK_BLOOD (heavily damaged, it feeds first)."""
-    hurt = any(t < fvi.FIRST_BLOW_S and out is not None and b < fvi.WEAK_BLOOD for t, out, b in entries)
+    that entry off with its blood under WEAK (heavily damaged, it feeds first)."""
+    hurt = any(t < fvi.FIRST_BLOW_S and out is not None and b < WEAK for t, out, b in entries)
     return 155.0 if hurt else fvi.FIRST_BLOW_S
 
 
@@ -332,7 +335,7 @@ def assert_night_plan(g, n, blood, full, entries=None):
             if nt is None and visit["stage"] == "skipped":
                 assert visit["reason"] == "blood"
             elif nt is None and not full:
-                assert visit["stage"] != "done" and v.hp < fvi.WEAK_BLOOD * v.max, (n, v.uid, visit)
+                assert visit["stage"] != "done" and v.hp < WEAK * v.max, (n, v.uid, visit)
             else:
                 limit = first_blow_limit((entries or {}).get((n, v.uid), []))
                 assert nt is not None and nt <= limit * f, (n, v.uid, nt, limit, (entries or {}).get((n, v.uid)))
@@ -735,17 +738,51 @@ def test_the_dusk_line_counts_the_villagers_sent_out_at_night_in_the_dark():
     assert dark and dark[0]["to"] == "h0" and dark[0]["o"] == 1 and dark[0]["side"] == fang.HUMANS
 
 
+def test_the_match_log_tells_day_from_night_after_a_visit_was_logged(monkeypatch):
+    """A clock without a game: a visit of night 1 is logged, then a bot dies in the morning of day 2 and one in night 2."""
+    from arcade.tools import fang_nights as fnt
+
+    def step(g, dt):
+        st = g.static()
+        day, cyc = st["day_s"], st["day_s"] + st["night_s"]
+        g.t += 1.0
+        a, b, c = vampires(g)
+        if g.t > day + 5 and not g.visit_log:
+            c.hp = 0.2 * c.max
+            for u, stage, why in ((a, "done", None), (b, "skipped", "blood"), (c, "skipped", "blood")):
+                g.visit_of(u)
+                g.visit_log.append((1, u.uid, stage, why, None))
+        a.alive, b.alive = g.t < cyc + 0.3 * day, g.t < cyc + day + 5
+    monkeypatch.setattr(fang.Game, "step", step)
+    row = fnt.match((3, "normal", 11))
+    assert [(d["n"], d["when"], d["s"] >= 0) for d in row["dead"]] == [(2, "day", False), (2, "night", True)]
+    assert {k: r["awake"] for k, r in row["nights"].items()} == {1: 3, 2: 2, 3: 1}
+    assert [b["reason"] for b in row["nights"][1]["bots"].values()] == ["", "no spot", "blood"]  # b had the blood
+
+
 def test_the_44_matches_and_their_summary(tmp_path, capsys):
     """arcade.tools.fang_nights: the matches the game-designer judges by, six of the twenty among the 24."""
     from arcade.tools import fang_nights as fnt
     assert (len(fnt.MIXED), len(fnt.COMPARE), len(fnt.CELLS)) == (24, 20, 44) and len(set(fnt.MIXED) & set(fnt.COMPARE)) == 6
-    night = {"awake": 3, "out": 14, "contact": [60, 70], "skips": 1, "kills": 2}
+    night = {"awake": 3, "out": 14, "contact": [60, 70], "skips": 1, "kills": 2, "bots": {
+        "7": {"dusk": 0.9, "stage": "done", "reason": "lunge", "last": 0.8, "gave": [], "contact": 60},
+        "8": {"dusk": 0.41, "stage": "skipped", "reason": "blood", "last": 0.33, "gave": [], "contact": None},
+        "9": {"dusk": 0.7, "stage": "done", "reason": "threat", "last": 0.66, "gave": [[70, "take", "walk"]], "contact": None},
+        "10": {"dusk": 0.45, "stage": "skipped", "reason": "no spot", "last": 0.42, "gave": [], "contact": None}}}
     row = {"cell": [3, "normal", 11], "plan": 1, "wall": 1.3, "end": 2.0, "nights": {"1": night},
            "dead": [{"n": 1, "s": -9, "contact": False, "gap": 40.0, "when": "day", "cause": "nest raid"},
-                    {"n": 1, "s": 50, "contact": False, "gap": 6.0, "when": "night", "cause": "other"}]}
+                    {"n": 1, "s": 50, "contact": False, "gap": 6.0, "when": "night", "cause": "other", "blow": True}],
+           "lurks": [{"night": 3, "s": 60, "t": 900.0, "bot": 7, "at": [1, 2], "inside": True, "m": 20.0, "via": [3, 4], "end": "home",
+                      "kill": True, "waited": 12}]}
     path = tmp_path / "x.jsonl"
     path.write_text(json.dumps(row) + "\n")
     fnt.main(["sum", str(path)])
     out = capsys.readouterr().out
     assert "all: 1 matches, deaths 2 (1 at night, 1 before contact), skips 1, contact 2/3 = 67%" in out and "'night, 5+ m out': 1" in out
+    assert "nights without contact: 3; {'skipped blood': 1, 'done threat': 1, 'skipped no spot': 1}" in out
+    assert "3v3 normal seed 11 night 1 bot 8, Firelight: skipped blood, blood at dusk 0.41, last look 0.33, gave up []" in out
+    assert max(out.index("bot 8"), out.index("bot 10,")) < out.index("bot 9")  # those for blood and for want of a spot first
+    assert "blood at dusk >= 0.5: contact 1/2 = 50%" in out and "blood at dusk < 0.5: contact 0/2 = 0%" in out
+    assert "last blows: 0 sent, 0 struck, 1 died of it" in out and "lurks: 1 begun in 1 matches, 1 kills" in out
+    assert "night 3 second 60 (match 900.0) bot 7, Firelight: inside, 20.0 m of light, through an opening: home after 12 s, kill" in out
     assert "why: {'day, nest raid': 1, 'night, other': 1}" in out

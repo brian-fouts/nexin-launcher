@@ -288,6 +288,10 @@ R5 Full-match limits (cto, 2026-12-25, RP review). Scene: `fang-bench.mjs` with 
      Damage itself adds 0 calls and 3-4k triangles.
    - Measured with the ghosts (2026-12-26, release candidate, `&hurt=1&vamps=7&plan=1&keep=1`, every spot, both sides): worst 80 calls at (24,24), 291k at (0,16), shadow 23 / 118k; 844x390: 99 calls at (0,28), 369k at (0,24). All inside
      84 / 310k, 26 / 125k and 103 / 385k. The ghosts: 1 call, 534 triangles for that plan; at most 4k for the largest (vitest).
+   - Measured with torch shadows on a finished Watchposts town with its closed line (2026-12-27; the server's own 1v1, 2v2 and 6v6 towns, all lights
+     lit, 40 damaged, 10 menders at the wall, 7 vampires, a forge; 25 to 30 spots, both sides): worst 69 calls / 307k, shadow 22 / 117k; 844x390: 82 calls / 361k, all at 6v6. Torch
+     shadows add 0 calls and 0 triangles. Not in that scene: a crowd. With 12 people and 6 vampires within 8 m of you it is 84 calls / 348k, 24 / 121k (phone 97 / 401k), and in the middle of a 6v6
+     village with all 48 people about 107 / 401k (phone 110 / 442k); the same without the torch shadows, about 100k of it the people.
 R5a Phone limits (cto, 2026-12-26). 844x390, `&hurt=1` at night, both sides, the worst of the measured spots, with titles
    and a staffed forge: until step 28 <= 101 draw calls / 380k triangles; with ghosts <= 103 / 385k. Shadow pass: SH9 (60
    calls / 150k). The freed calls are kept for torch shadows here too. Measured: main 106 / 389k, skills and forge 108 / 394k. Comparing a candidate with main
@@ -1903,6 +1907,14 @@ LS-R8 **37a changes nothing** (2 000 points, a seeded night, 44 matches equal ro
     - **Not asked about light, so not moved:** `dark_rays` and the telegraph in `fang_teach` measure the way to a pool's edge, `known_lit_r` and `village_lit_r` a radius, `lit_share` an area, `fang_plans.dark_face` a layout. 37b: `dark_rays` doesn't count shadows, the telegraph does (LS-R6).
 LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memory version, <= 200 points a tick, and kept; a lurk is chosen from that list. (A 1 m raster of the town at once would be about 10 ms.) The human bot's torch likewise, by day.
     One lurk think <= 0.2 ms. VB-R1's leak test covers buildings and lights unseen by its side.
+    **As built (step 38):** `fang_lurk.Survey`, one per side, over `light_known()` (vampires) and, for the human bots' torch, a field of the lamps they remember, all of them burning: <= 200 points a tick, a town in about 11 ticks (0.3 ms at most), kept until its memory changes. The vampires' starts only from the first night with lurks, the torch's only after a known death.
+    A lurk look 0.04 ms, a think in the shadow 0.01 ms. `u.lit` (did it stand in light) also runs a lurk's light clock; all else of a bot goes by `pool` as before. Tests: `test_fang_lurk.py`.
+    **Tuning round 1, as built:**
+    - *Lurks* (`fang_lurk.py`): `LURK_RUN_M` 27, `LURK_PASS_S` 60, `LURK_BY_M` 8, gaps of fallen or never built wall pieces 1.5 to 13 m wide (`GAP_M`). The passers come from each bot's own trail of its last 150 sightings (`LURK_TRAIL`). One look 0.01 ms.
+    - *Last blow* (`fang_visit.py`): a bot whose search found no spot looks again every 5 s (`SENT_EVERY`) while there is time. Its night ends `skipped(blood)` when no search found one or its blood is under the sum for 0 bows.
+    - *Under half blood* (`fang_dim.py`): the ways go through a layer of `PathQueue` with its own mask (known pools + 2 m), not through points round a pool: such points can lie across a rock, and the path round the rock then runs through the light. A way 0.005 ms; 0.2 to 0.3 ms when a known lamp changes.
+    - *The human bots' torch:* the box round the plan's line is worked out once per `town_plan` (`_line_box`); it is asked for every known death at every think.
+    - All of LS together about 0.03 ms a tick (6v6 Hard). Tests: `test_fang_dim.py`, `test_fang_visit.py`, `test_fang_lurk.py`, `test_fang_night11.py`.
 
 **Picture**
 LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight` reads two textures with `texelFetch`, NEAREST: RGBA16F 512 x 32 (`near`, `exit` of a ray and of the next one; 128 KB) and RGBA32UI 128 x 128, one texel a 1 m square (256 KB): the lights that can matter there, those that may be cut there, the building whose middle it is, the light to begin with. One look a square, and at most one for each light that may be cut. **LS's share: 0 draw calls, 0 triangles, 0 in the shadow pass**, at every size. Freed calls (82 / 84 and 101 / 103) stay free.
@@ -1967,6 +1979,7 @@ LS-R19
 LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
 
 ## Follow-ups for another session
+- **Bots by day and at dawn** (cto's review of step 38): at dawn `_home_way` picks another way at each think; by day `bot_day_feed` and the walk to the nest take turns. Both make a bot turn to and fro: keep a choice until it fails.
 
 **Leaves beside a torch burn out to white in the vampire's view** (found 2026-12-27, step 39): the crown of a tree a few metres from a post, under its 4 point lights. The same with torch shadows on and off, so it is older than step 39.
 

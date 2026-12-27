@@ -10,7 +10,7 @@ from arcade.games import fang, fang_maps
 from arcade.games import fang_village as fv
 from arcade.games import fang_vampire as fvp
 from arcade.games import fang_visit as fvi
-from arcade.games.fang_botnight import SIEGE_NIGHT
+from arcade.games.fang_botnight import BOW_CODE, SIEGE_NIGHT
 from arcade.tests.test_fang_night11 import bots, vampires
 from arcade.tests.timing import best_of, perf_scale
 
@@ -528,7 +528,7 @@ def test_only_dark_blows_so_far_and_one_lunge_shows_it_to_the_town():  # Done me
 def test_low_blood_at_dusk_feeds_on_an_animal_first_and_only_then_visits():  # Done means 8, item 6
     g, (v,), (w,) = stage(4.0, at=10.0)
     v.hp = 0.4 * v.max
-    x, y = g._walkable(v.x + 6.0, v.y)
+    x, y = g._walkable(v.x + 6.0, v.y + 4.0)  # 2 m clear of the light (step 38 round 1)
     hind = g.spawn(fang.HIND, fang.WILD, x, y)
     g.visit_of(v)
     assert g.visit_hunger(v) >= 0.6
@@ -538,7 +538,7 @@ def test_low_blood_at_dusk_feeds_on_an_animal_first_and_only_then_visits():  # D
 
 def test_low_blood_and_no_animal_is_skipped_for_blood_and_nothing_else_is():  # Done means 8
     g, (v,), (w,) = stage(4.0, at=10.0)
-    v.hp = 0.4 * v.max
+    v.hp = 0.3 * v.max  # under what its last blow takes: the last living vampire needs 0.35
     go(g, 170, lambda: g.visit_of(v)["stage"] in ("done", "skipped"))
     assert (g.visit_of(v)["stage"], g.visit_of(v)["reason"]) == ("skipped", "blood")
     assert g.visit_log == [(1, v.uid, "skipped", "blood", None)] and w.alive
@@ -911,7 +911,7 @@ def test_after_its_visits_it_hunts_animals_from_under_60_to_80():
     g.units.pop(w.uid)
     g.visit_of(v)["stage"] = "done"
     v.hp = 0.3 * v.max
-    herd = [g.spawn(fang.HIND, fang.WILD, *g._walkable(v.x + 5.0 + 2 * i, v.y)) for i in range(4)]
+    herd = [g.spawn(fang.HIND, fang.WILD, *g._walkable(v.x + 5.0 + 2 * i, v.y + 4.0)) for i in range(4)]
     for h in herd:
         h.herd = 1
     assert go(g, 90, lambda: v.hp >= 0.8 * v.max), v.hp / v.max
@@ -1326,3 +1326,165 @@ def test_sims_nights_1_to_3_have_contact_every_night_and_keep_to_the_aim(h, v, s
         if n == 1:
             assert sum(1 for u in g.units.values() if u.alive and u.side == fang.HUMANS) > (h + v) and not g.result
     print(f"first vampire death: {first_death}")
+
+
+# ------------------------------------------------------------------------------- step 38: the last one out ("Numbers (LS)" item 6)
+def coven(blood=(0.45, 0.40, 0.30), bows=2, skill="normal", depth=3.0):
+    """A coven late in the night with nobody in reach and one wall `depth` m from the dark, `bows` bowmen it knows of
+    near it. (game, bots, the wall)"""
+    g, vs, (w,) = stage(depth + 1.6, skill=skill, coven=len(blood), at=60.0)
+    x, y = w.x, w.y
+    g.units.pop(w.uid)
+    wall = g.place_building("wall", x, y, done=True)
+    for b in [b for b in g.buildings.values() if b.kind == "storehouse"]:  # the wall is the only thing to strike
+        g.buildings.pop(b.bid)
+        g.vrows.pop(b.bid, None)
+        g.vknown.discard(b.bid)
+    learn(g, wall)
+    for v, share in zip(vs, blood):
+        v.hp = share * v.max
+        g.visit_of(v).update(stage="approach", since=g.t, tries=0)
+        for i in range(bows):
+            g.knowledge(v.pid).seen[9000 + i] = {"kind": fang.SOLDIER, "c": BOW_CODE, "t": g.t + 1e6, "x": x, "y": y + 9.0}
+    need = max(g.home_need_s(v) for v in vs)
+    g.home_need_s = lambda u: need
+    g.t += g.left - need - fvi.SENT_LEFT_S + 1.0  # the clock stands a second past the moment one is sent
+    g.phase, g.left, g.day = fang.clock_at(g.t, g.speed)
+    g.recover_hunger = g.visit_hunger = lambda u: 0.0  # no animals here
+    return g, vs, wall
+
+
+def nights_end(g, vs):
+    """Play until every visit is over; [(uid, kind, blows, why)] of every entry left."""
+    outs = []
+    leave = g._visit_out
+
+    def left(u, vis, why, clean=False):
+        outs.append((u.uid, vis["kind"], vis["blows"], why))
+        return leave(u, vis, why, clean)
+    g._visit_out = left
+    assert go(g, 90, lambda: all(g.visit_of(v)["stage"] in ("done", "skipped") or not v.alive for v in vs))
+    return outs
+
+
+def test_each_bot_without_a_contact_of_its_own_goes_for_one_last_blow_one_after_the_other():  # step 38 round 1, test 4
+    g, vs, wall = coven(blood=(0.45, 0.40, 0.30, 0.9), bows=1)
+    g.visit_of(vs[3]).update(stage="done", contact=True)  # had its contact: that is no reason for the others to stay home
+    g.night_contacts[1, vs[3].uid] = 30.0
+    hp, going = wall.hp, []
+    out = g._visit_out
+
+    def left(u, vis, why, clean=False):
+        going.append([o.uid for o in vs if g.visit_of(o)["stage"] == "contact"])
+        return out(u, vis, why, clean)
+    g._visit_out = left
+    outs = nights_end(g, vs)
+    assert outs == [(v.uid, "lunge", 1, "lunge") for v in vs[:3]] and wall.hp < hp  # the most blood first
+    assert going == [[v.uid] for v in vs[:3]]  # never two in the light
+    assert g.sent_out == {1: [v.uid for v in vs[:3]]} and {u for _d, u in g.night_contacts} == {v.uid for v in vs}
+    assert {e[2] for e in g.visit_log} == {"done"}
+
+
+@pytest.mark.parametrize("case", ["all at 0.24", "a soldier 7 m from it", "too many bows"])
+def test_no_last_blow(case):
+    g, vs, wall = coven(**{"all at 0.24": {"blood": (0.24, 0.24, 0.24), "bows": 0}, "too many bows": {"bows": 5}}.get(case, {}))
+    if case == "a soldier 7 m from it":
+        s = put_human(g, fang.SOLDIER, wall.cx, wall.cy)
+        g._seen_humans = lambda seen=None: [s]
+    assert nights_end(g, vs) == []
+    for v in vs:  # nowhere passes: it really is at risk of death
+        assert (g.visit_of(v)["stage"], g.visit_of(v)["reason"]) == ("skipped", "blood")
+
+
+@pytest.mark.parametrize("blood,goes", [(0.36, True), (0.34, False)])
+def test_the_last_living_vampire_needs_a_tenth_more(blood, goes):
+    g, (v,), wall = coven(blood=(blood,), bows=0)
+    assert nights_end(g, [v]) == ([(v.uid, "lunge", 1, "lunge")] if goes else [])
+    assert (g.visit_of(v)["stage"], g.visit_of(v)["reason"] == "blood") == (("done", False) if goes else ("skipped", True))
+
+
+def test_a_players_vampire_is_never_sent():
+    g, vs, _wall = coven(blood=(0.40, 0.30))
+    g.bots.discard(vs[0].pid) if isinstance(g.bots, set) else g.bots.pop(vs[0].pid)
+    x, y = vs[0].x, vs[0].y
+    assert g._blow_due(vs[1], 70.0)  # nor waited for
+    nights_end(g, vs[1:])
+    assert (vs[0].x, vs[0].y) == (x, y) and vs[0].uid not in g.sent_out[1]
+
+
+def test_one_with_the_blood_to_lunge_is_not_sent():
+    g, vs, _wall = coven(blood=(0.6, 0.4, 0.3))
+    outs = nights_end(g, vs)
+    assert vs[0].uid not in g.sent_out.get(1, []) and (vs[0].uid, "lunge") in {o[:2] for o in outs}  # it lunges as built
+
+
+def test_the_last_blows_blood_equals_the_briefs_table():
+    table = {105: (0.25, 0.30, 0.36, 0.42), 135: (0.25, 0.25, 0.30, 0.35)}
+    for most, want in table.items():
+        assert [round(fvi.sent_blood(n, most, 3.0), 2) for n in (1, 2, 3, 4)] == list(want)
+        assert fvi.sent_blood(2, most, 8.0) == fvi.sent_blood(4, most, 3.5)
+    assert fvi.sent_blood(0, 105, 0.0) == fvi.SENT_BLOOD
+
+
+def long_way(night=1):
+    """A bot whose dark walk to its worker's way in takes about 36 s: round the lights. (game, bot, worker)"""
+    g, (v,), (w,) = stage(4.0, night=night, at=30.0)
+    g.visit_hunger = g.recover_hunger = lambda u: 0.0
+    ent = g._visit_entry(v, w.x, w.y)
+    route = g._dark_route
+    x, y, (sx, sy) = v.x, v.y, ent[1]
+    c, s, off = (x - sx) / math.hypot(x - sx, y - sy), (y - sy) / math.hypot(x - sx, y - sy), math.hypot(x - sx, y - sy)
+    m = (35.8 * fvi.VISIT_SPEED - off) / 8  # four times out into the dark and back, as long as the way round a large town
+    way = [(x + m * c, y + m * s), (x, y)] * 4
+
+    def detour(u, x, y):
+        while way and math.hypot(u.x - way[0][0], u.y - way[0][1]) <= 2.0:
+            way.pop(0)
+        return [*way, (x, y)] if way else route(u, x, y)
+    g._dark_route = detour
+    g._visit_prey = lambda u, humans, **k: None if "lunge" in k else {"uid": w.uid, "at": (w.x, w.y), "depth": ent[0], "stand": ent[1]}
+    g.visit_of(v).update(stage="approach", since=g.t)
+    return g, v, w
+
+
+def test_the_long_way_round_gets_the_time_its_walk_takes():  # step 38 round 1, test 7
+    g, v, w = long_way()
+    outs = watch_outs(g, lambda vis, why: why)
+    assert go(g, 4, lambda: g.visit_of(v)["kind"] == "take")
+    vis = g.visit_of(v)
+    assert 35.0 <= vis["walk"] <= 36.4 and vis["gave"] == []
+    assert go(g, 60, lambda: (1, v.uid) in g.night_contacts), (vis["gave"], outs)
+
+
+def test_a_walk_that_never_ends_is_called_off_and_the_shortest_one_comes_next():
+    g, v, w = long_way()
+    assert go(g, 4, lambda: g.visit_of(v)["kind"] == "take")
+    vis, t0 = g.visit_of(v), g.t
+    limit = vis["walk"] * 1.3 + 6.0
+    assert 52.0 < limit < 54.0
+    g._goto = lambda u, *a, **k: g._halt(u)
+    assert go(g, 70, lambda: vis["gave"])
+    assert vis["gave"][0][1:] == ("take", "walk") and abs(g.t - t0 - limit) < 0.6 and vis["slow"]
+    assert fvi.APPROACH_S == 40.0 and fvi.APPROACH_MAX_S == 60.0
+
+
+def test_called_off_for_time_it_takes_the_entry_with_the_shortest_walk():
+    g, (v,), (w,) = stage(4.0)
+    x, y = w.x, w.y
+    vis = g.visit_of(v)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    v.x, v.y = g._walkable(2 * vx - v.x, 2 * vy - v.y)  # the far side
+    g._seen_humans = lambda seen=None: [w]
+    w.x, w.y = vx, vy  # ways in all round
+    g._open_line = lambda *a, **k: True
+    first = g._visit_entry(v, vx, vy, 30.0)
+    vis["slow"] = True
+    near = g._visit_entry(v, vx, vy, 30.0, cost=lambda d, a, b: math.hypot(a - v.x, b - v.y))
+    assert math.hypot(near[1][0] - v.x, near[1][1] - v.y) <= math.hypot(first[1][0] - v.x, first[1][1] - v.y)
+    asked = []
+    entry = g._visit_entry
+    g._visit_entry = lambda *a, cost=None, **k: asked.append(cost) or entry(*a, cost=cost, **k)
+    w.x, w.y = x, y
+    g.knowledge(v.pid).seen[w.uid] = {"kind": fang.VILLAGER, "t": g.t, "x": x, "y": y, "c": 0, "up": False}
+    g._visit_prey(v, [w])
+    assert asked and all(c is not None for c in asked)

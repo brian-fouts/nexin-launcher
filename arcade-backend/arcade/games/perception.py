@@ -870,6 +870,7 @@ class Perception:
         if not pids:
             return
         at = self.place_name(u.x, u.y)
+        self.taken_at[u.uid] = (u.x, u.y, self.t)
         for pid in pids:
             k = self.knowledge(pid)
             if ("taken", u.uid) in k.news:

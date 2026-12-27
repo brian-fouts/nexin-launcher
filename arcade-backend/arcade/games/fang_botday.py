@@ -12,14 +12,16 @@
   walks (nest, out, the hide, home) at each bucket start of the window, one time a tick after the pick (N12 round 3:
   one sun step is a sighting). While it hides, the way back must hold ROUTE_SLICES buckets ahead, else it goes home
   along it at once. Stranded by moved shade, it crosses at most SAFE_HOP of sun on its whole way home, and no more
-  than half its blood pays for, else it waits in shade. From the hide it strikes only a human in shade within reach, and only under the N12 threat cap and prey rules. If the
+  than half its blood pays for, else it waits in shade. From the hide it strikes only a worker in shade within reach,
+  and only under the N12 threat cap. If the
   humans may know its nest area (it left a kill unhidden, or its nest was raided or burnt) it is back home by
   dusk - HOME_EARLY_S.
+- Struck by day (step 38, `day_answer`): it strikes back if it wins, else runs to shade, else strikes back anyway.
 Perception: humans it sees now (its K1 store's live set) and where it last saw them (its K1 entries), never more."""
 import math
 from collections import deque
 
-from . import fang_maps, fang_sun
+from . import fang_maps, fang_sun, fang_village
 from .fang_shade import COVER_R, DOOR_LIP
 
 HIDE_LEVEL = 3
@@ -40,7 +42,9 @@ HOME_EARLY_S = 30.0  # x f
 ROUTE_SLICES = 3  # buckets ahead the way home must hold while it hides (else it leaves now)
 HIDE_FROM_NEST = 3.0  # m: a hide search starts at the nest (so the hide's way back to it is the way it came)
 VILLAGE_CLEAR = 8.0  # m past the enclosure radius: no hide this close to the village
-STRIKE_REACH = 4.0  # a human this close, standing in shade, may be struck from the hide
+STRIKE_REACH = 4.0  # a worker this close, standing in shade, may be struck from the hide (step 38: whoever struck it too)
+DAY_WIN = 1.5  # step 38: struck by day it strikes back with this many times the blood that fight costs
+RUN_EVERY = 1.0  # s (x f) between searches for shade to run to that found none
 
 
 class BotDay:
@@ -124,6 +128,8 @@ class BotDay:
                 if cells:
                     u.retreat = [self.nav.center(c) for c in cells[1:]] or None
             return
+        if u.retreat is None and u.target is None and u.act is None and self.lamp_leave(u):
+            return  # step 38 round 1: it doesn't stand by a lamp when dusk lights it
         if u.target is not None:
             tg = self.units.get(u.target) if isinstance(u.target, int) else None
             if tg is not None and tg.alive and self.shaded(tg.x, tg.y):
@@ -218,7 +224,7 @@ class BotDay:
                 hx, hy = self.nav.center(u.hide)
                 if math.hypot(hx - u.x, hy - u.y) <= 1.0 and u.retreat is None:
                     self._halt(u)
-                    self._hide_strike(u, humans, blood)
+                    self._hide_strike(u, humans)
                 return True
             u.hide = None
         if math.hypot(u.nest[0] - u.x, u.nest[1] - u.y) > HIDE_FROM_NEST:
@@ -490,16 +496,13 @@ class BotDay:
             st = prev[st]
         return best[1] >> bits, path[::-1]
 
-    def _hide_strike(self, u, humans, blood):
-        """From the hide: a human it sees in shade within reach, under the N12 threat cap and prey rules."""
-        from .fang_vampire import BIG_PREY_BLOOD, THREAT_R
+    def _hide_strike(self, u, humans):
+        """From the hide: a worker it sees in shade within reach, under the N12 threat cap. Workers only (step 38): a hero
+        or a soldier outlasts the two blows it stays for, so that fight can only be lost, and it shows the way home."""
         best = None
         for h in humans:
             d = math.hypot(h.x - u.x, h.y - u.y)
-            if d > STRIKE_REACH or not self.shaded(h.x, h.y):
-                continue
-            others = [o for o in humans if o is not h and math.hypot(o.x - h.x, o.y - h.y) <= THREAT_R]
-            if h.kind in (self.SOLDIER, self.HERO) and (others or blood < BIG_PREY_BLOOD):
+            if h.kind != self.VILLAGER or d > STRIKE_REACH or not self.shaded(h.x, h.y):
                 continue
             if not self.bot_affords(u, self.bot_threat(h, humans=humans, bot=u)):
                 continue
@@ -507,3 +510,93 @@ class BotDay:
                 best = (d, h)
         if best is not None:
             self.engage(u, best[1].uid)
+
+    # --- struck by day, a bot acts (step 38, "Numbers (LS)" item 6)
+    def struck_on_way(self, u) -> bool:
+        """A bot's vampire struck by day since its last answer, at its think: it leaves the way it is on and answers."""
+        return bool(u.struck) and u.pid in self.bots and not self.night() and self.thinks(u) and \
+            max(u.struck.values()) > u.answer_t
+
+    def day_answer(self, u, humans) -> bool:
+        """A blow or an arrow in the last 10 s, by day, awake, not in its unburnt nest: the first that holds, asked again
+        every think: strike back if it wins that fight, run to shade, strike back anyway. False: the day goes on as built."""
+        from .fang_vampire import FLEE_CLEAR, HIT_FORGET_S, SLEEPING
+        if not u.struck:
+            return False
+        for uid in [k for k, t in u.struck.items() if self.t - t > HIT_FORGET_S * self._f()]:
+            del u.struck[uid]
+        if not u.struck or u.state == SLEEPING or self.in_own_nest(u) and not self.burnt_at(*u.nest[:2]):
+            return False
+        hit = max(u.struck.values())
+        u.answer_t = self.t
+        foes = sorted((math.hypot(h.x - u.x, h.y - u.y), h.uid, h) for h in humans if h.uid in u.struck)
+        foe = next((h for d, _, h in foes if d <= STRIKE_REACH and not self.reach_blocked(u, h)), None)
+        if foe is not None and self.shaded(u.x, u.y) and not self.burnt_at(u.x, u.y) and self.shaded(foe.x, foe.y) and \
+                self.wins_by_day(u, foe, humans):
+            return self._strike_back(u, foe)
+        near = any(math.hypot(h.x - u.x, h.y - u.y) < FLEE_CLEAR for h in humans)
+        if u.run_t >= hit and not near:
+            return False  # it ran since that blow and nobody it sees followed: there it waits as built
+        if self.t >= u.run_next:
+            if getattr(self, "_hide_tick", -1) == self.tick_no:
+                return False  # one bounded search a tick in the whole match: at its next think
+            self._hide_tick = self.tick_no
+            cells = self._run_to_shade(u, humans)
+            if cells:
+                self._drop_fight(u)
+                u.run_t, u.retreat = self.t, [self.nav.center(c) for c in cells[1:]]
+                return True
+            u.run_next = self.t + RUN_EVERY * self._f()
+        if foe is not None:
+            return self._strike_back(u, foe)
+        if self.sunlit(u):
+            return False  # as built: out of the sun
+        self._drop_fight(u)
+        self._halt(u)
+        return True
+
+    def wins_by_day(self, u, foe, humans) -> bool:
+        """Its blood is DAY_WIN x what every armed person it sees round it does to it until foe is dead (his health as its
+        own view shows it)."""
+        from .fang_vampire import THREAT_R
+        known = self._mem(u).seen
+        threat = sum(self._dps_of(h, known) for h in humans if (h is foe or h.kind in (self.SOLDIER, self.HERO)) and
+                     math.hypot(h.x - u.x, h.y - u.y) <= THREAT_R)
+        guard = fang_village.WEAPONS[foe.w or "bow"]["guard"] if foe.kind == self.SOLDIER else 1.0
+        left = round(100 * foe.hp / foe.max) / 100 * foe.max
+        blows = max(1, math.ceil(left / (self.blow_dmg(u, foe) * guard) - 1e-9))
+        return u.hp >= DAY_WIN * threat * blows * self.strike_every(u)
+
+    def _strike_back(self, u, foe) -> bool:
+        if u.act is not None:
+            self.cancel_act(u)
+        u.hide = u.hide_plan = u.retreat = u.prey = u.flee = None
+        u.engage_blood = u.hp / u.max if u.max else 0.0
+        if u.target != foe.uid:
+            self.engage(u, foe.uid)
+            self._halt(u)
+        return True
+
+    def _drop_fight(self, u):
+        from .fang_vampire import ATTACKING
+        if u.act is not None:
+            self.cancel_act(u)
+        u.target = u.prey = u.hide = u.hide_plan = u.flee = None
+        if u.state == ATTACKING:
+            u.state = 0
+
+    def _run_to_shade(self, u, humans):
+        """Cells to the nearest shade FLEE_CLEAR from every human it sees (nobody seen: from where it was struck), shaded
+        for two slices, not a burnt nest, over no more sun than `hop_m`; or None."""
+        from .fang_vampire import FLEE_CLEAR
+        away = [(h.x, h.y) for h in humans] or [(u.x, u.y)]
+        nav, burnt = self.nav, self._burnt_cells()
+        suns = [self._sunny(b, burnt) for b in self._window(2) if self.shade.dyn.ready(b)]
+
+        def score(k):
+            x, y = nav.center(k)
+            if any((x - ax) ** 2 + (y - ay) ** 2 < FLEE_CLEAR ** 2 for ax, ay in away) or any(sun(k) for sun in suns):
+                return None
+            return 0.0
+        found = self.hop_search(u, score, stop=True, hop=self.hop_m(u), burnt=burnt, total=True)
+        return found[1] if found and self.sun_on_way(u, found[1]) <= self.hop_m(u) else None

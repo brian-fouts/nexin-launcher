@@ -6431,8 +6431,8 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 | 3 | "no wood to spare" | 9 | "no storehouse" |
 | 4 | "no stone to spare" | 10 | "nothing left to gather" |
 | 5 | "food and water come first"; on Food "water comes first", on Water "food comes first" | 11 | "the forge is making them" |
-| 15 | "the plan is built first" (item 3, wood and stone) | | |
 | 12 | "too little water comes in" (D2) | 13, 14 | "too little food comes in", "the land feeds no more" (D2) |
+| 15 | "the plan is built first" (item 3, wood and stone) | | |
 | 16, 17 | "saving food for a settler", "saving water for a settler" (item 10) | 18 | "keeping food for dawn" (item 10) |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
@@ -7093,7 +7093,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   5. leaves at once when a light it remembers appears that closes the shadow, when touched, at its retreat line, and in time for the walk home.
 - **Contact** counts as built: a blow. A lurk without a blow doesn't delay the night's first contact (<= 120 s): no lurk starts before the bot's first contact of the night.
 - **Human bots** see only what a person sees: they never look at, avoid or shoot at a shadow because someone is in it. All-bot village only, by day, after a **known** death inside the line: one torch where it closes most of the largest shadow within 12 m of the
-  storehouse door, if that is 4 m2 or more; from spare stock, at most one a day, two in a match, inside the 60% and the plan's reserve. Beside a person a bot doesn't: where light goes is the person's choice.
+  storehouse door, if that is 4 m2 or more; from spare stock, at most one a day, two in a match, inside the 60% and the plan's reserve. Beside a person a bot doesn't: where light goes is the person's choice. Never on day 1 (2026-12-27, with the walls): until the first dusk the wood is the wall's; that death counts the next morning.
 - **Balance:** the 44 matches run nights 1-3, so they show the changed light on all nights, the lurks of Normal and Hard night 3, and the faster forge. Usual limits: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%. If vampires die less than today, good; if people killed rise by more than 15%
   (286 -> 329), bring me the numbers: first fewer lurks, then 0.7 -> 0.6. Never income.
 - **37b accepted (game-designer, 2026-12-27; 44 matches, before -> after):** deaths 48 -> 51, skips 29 -> 33, contact 306 -> 302 of 338 (89.3%), killed before first contact 4 -> 5. The four lost contacts match the four more skips for blood, so the bots
@@ -7182,6 +7182,24 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   (3) Two gates, one with a shadow in reach: that bar first; the nightly limit holds. (4) Three bots at 0.45 / 0.40 / 0.30, a fourth had its contact: the three strike one after the other; at 0.24: `skipped(blood)`; the last vampire goes at 0.36 and not at 0.34 where the sum is 0.25. (5) A bot at 0.3, a herd behind a pool:
   round it, never through; a bow seen 20 m from the herd: not that herd. (6) Shade 3 m from an unlit lamp at dusk - 30 s: gone before the lamps burn. (7) A dark walk of 165 m: it arrives and strikes; blocked for good: off after 54 s. (8) Leak: a passer, a broken gate or a fallen wall nobody of its side saw changes nothing.
   **One round:** the seven tests' code, then the 44 and the 32 once, and the 30 seeds. What still misses comes to me with the log.
+
+  **Round 1 as built and measured** (2026-12-27, code df5daac5, native; *before* = c35d88d6). Every limit of the guard holds, **the lurk goal is missed**: open, game-designer.
+
+  | | 44 before | 44 now | limit | 32 before | 32 now | limit |
+  |---|---|---|---|---|---|---|
+  | Contact | 87% | 339/359 = 94% | >= 90% | 89% | 235/255 = 92% | >= 87% |
+  | Contact, >= 0.5 / < 0.5 blood at dusk | 96 / 64% | 100 / 80% | - | - | 100 / 80% | - |
+  | Skipped for blood | 39 | 17 | <= 36 | 26 | 20 | - |
+  | Killed before contact | 9 | 4 | <= 4 | - | 0 | - |
+  | Deaths | 37 | 35 | <= 63 | 31 | 25 | <= 58 |
+  | People killed | 280 | 279 | <= 329 | 258 | 266 | - |
+  | Last blows, struck / died of it | - | 28 / 1 | - | - | 35 / 2 | - |
+
+  - Contact by plan (44): Stone Ring 96%, Firelight 90%, Watchposts 97%. In the 32 Firelight has 85%, the lowest. The 30 seeds: 0 of 180 dead on night 1.
+  - **Lurks over the 76: 1 begun, in 1 match, 1 kill** (goal 8 / 6 / 3): 6v6 Normal seed 12, night 3, second 106, Watchposts, outside; the kill came after 4 s. Why so few, from 611 looks of the build before (132628cc): 505 had no spot within reach (Stone Ring 370, Firelight 135: shut towns), 75 were on Watchposts where the bot itself had seen nobody pass, 26 lacked the blood, 5 found one.
+  - **Measured three times.** The first two runs were on faulty code, no number of the rules was changed between them: at 879415a6 wounded bots walked to and fro on one spot and never fed; at 132628cc (contact 91 / 88%, 9 and 17 killed before contact) their ways bent round rocks into light they knew. The same seeds were used each time, so fresh seeds would be a fairer proof.
+  - **A label:** item 6.7 ("nowhere passes") counts as `skipped(blood)` also when the blood was enough but no spot was. That is 0 nights in the 44 and 2 in the 32 (3v3 Normal seed 23 night 2 bot 4 with 0.42; 3v3 Hard seed 30 night 3 bot 5 with 0.30). Without it three seeded 1v1 nights fail their test; in the one traced (seed 2 night 1) the last vampire, at 0.47, finds no spot.
+  - Still red as before the round: the seeded 6v6 Normal night 1 and the 6v6 Easy sim (first blow at 81.6 s, limit 73).
 
   A limit of step 38 missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
 
@@ -8077,11 +8095,35 @@ asked and may change it; LS-R18 says what walls would cost later.
       `assert_vampire_blind` cases (LS-R14); time limits of LS-R5 and R6 with 32 lights at 6v6.
     - **Forge bonus, its own commit** - *built 2026-12-27 on `work/fang-ls37`, waits for the cto* - (LS-R16): within 12 m of the village centre 12 s a weapon, else 15 s. The time left
       comes from the server; the build tooltip says it. Tests: Done means 37.7.
-38. **LS3b bots in shadows** - *built after 39* - game-dev, then game-designer (numbers); arcade-backend; no deploy.
+38. **LS3b bots in shadows** - *built 2026-12-27 on `work/fang-ls38`, the numbers wait for the game-designer* - game-dev, then game-designer (numbers); arcade-backend; no deploy.
     The "lurks" ramp row, the lurk rules and the human bot's one torch: "Numbers (LS)" item 6; knowledge and cost: LS-R7, R9.
     Tests: Done means 38.1 to 38.6; one lurk think <= 0.2 ms; leak test for buildings and lights its side hasn't seen; the
     VB contact and ramp tests still pass. The 44 matches: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%.
     **More than 329 people killed goes to the game-designer** for the verdict: first fewer lurks, then 0.7 -> 0.6, never income.
+    **As built:** `fang_lurk.py` (lurks, the bot's torch), `fang_visit.py` (the last one out), `fang_botday.py` (struck by day), `tools/fang_nights.py` (the log). Choices the text left open:
+    - *Lurk:* the ways in are straight, from open dark or through a gate it saw broken. "Nobody within 8 m of its way" leaves out workers it is after (within 6 m of the spot). A body fed on in a shadow stays there. It lets a bot go for a worker only if a claw reaches him (no wall between).
+    - *Torch:* only after a "taken" death: a "missing" one has no place anybody knows.
+    - *Struck by day:* a worker's blow counts too, like a soldier's. *Last one out:* the most HP among those whose night isn't over.
+    **Measured** (44 matches / 32 extra 3v3; before -> after, limit in brackets):
+
+    | | 44 | 32 |
+    |---|---|---|
+    | deaths | 51 -> **37** (63) | 48 -> **31** (58) |
+    | skips for blood | 33 -> **39** (36) **missed** | 29 -> 26 |
+    | contact | 302 of 338, 89% -> 315 of 362, **87%** (90) **missed** | 87 -> **89%** (87) |
+    | contacts of all nights, dead bots counted | 76 -> 79% | 68 -> 76% |
+    | plans, Stone Ring / Firelight / Watchposts | 90 / 81 / 90% (80, Watchposts 90) | 90 / 84 / 95% |
+    | killed before first contact | 5 -> **9** (4) **missed** | 1 -> 4 |
+    | without contact, other than blood or killed | 3 (2) **missed** | 0 |
+    | people killed | 277 -> 280 (329) | 247 -> 258 |
+
+    - **Why:** 13 fewer bots die by day in the 44, and they reach dusk wounded. With half their blood or more at dusk 10 of 260 bot-nights miss contact; with less, 37 of 102. Night 1 is the same as before (131 of 135). The misses are the old deaths by day, a few hours later.
+    - **The nine killed, traced, none because of a shadow or a lurk:** seven had 3 to 33% of their blood at dusk or soon after; six of them walked into archers' light on their way (6v6 hard 1 twice, 6v6 hard 12, 3v3 normal 19, 3v3 hard 15, 1v1 hard 12), one met a worker (3v3 hard 20). One shot on its edge lunge (3v3 hard 16). One by three
+      workers in the dark, as before (6v6 normal 1). 6v6 hard 12 (and 3v3 normal 33 of the 32) stood in shade beside the town when the lamps went on round it.
+    - **The three others** are one match, 6v6 easy 1 (nights 1, 3, 3): healthy, each picked an edge lunge or take across the map and gave up after 40 s of walking, twice. That is the known red sim `test_sims_nights_1_to_3...[6-6-easy]`: still red, like the 6v6 normal night 1 one.
+    - **No lurk was played: one picked, none begun, in 76 matches; the last one out never went** (some bot of the coven always had its contact). In a closed line no town shadow is within 4 s of light of open dark (Stone Ring and Firelight at 3v3: none, even with a gate broken); a missing wall piece
+      or a dark brazier opens one. Watchposts has them, but nobody passes within 6 m. Of 230 lurk looks on Normal and Hard night 3: 189 no shadow in reach, 40 no worker within 6 m, 1 picked. So these numbers judge the day rule alone. For the game-designer: the 18 m, the 6 m, or lurks as something for torn towns.
+    - The bot's torch and the lurks are tested in set-up towns (`test_fang_lurk.py`), the 30 seeds of 6v6 night 1: 0 of 180 dead, 0 on day 1, none standing still.
 39. **LS4 picture, tips and dawn line** - *built before 38, after 36b's final PASS* - game-dev (art-director brief before, review after);
     arcade-backend, arcade-frontend; no deploy (ships with step 40).
     - Both textures (rays and squares) are filled from the page's **own static** (LS-R11, R14); `GROUND_POOLS` 32, limited

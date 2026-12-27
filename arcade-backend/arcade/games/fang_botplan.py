@@ -120,7 +120,7 @@ class BotPlans:
         alone = self.bot_village()
         if self.town_plan < 0 or not alone and self.town_round is not None:
             return None
-        it = next((it for it in self.bot_items() if not self._waiting(it)), None)
+        it = self.shadow_torch(u) or next((it for it in self.bot_items() if not self._waiting(it)), None)  # step 38
         if it is not None or not alone or self.bot_skill == "easy":
             return it
         return self._plan_brazier() or self._plan_torches() or self._plan_forge() or self._plan_stone()
@@ -229,6 +229,7 @@ class BotPlans:
             self._start_errand(v, ("build", b.bid))
         else:
             self._assign(u, ("build", b.bid), b.cx, b.cy)
+        self.shadow_torch_placed(it)
         return b
 
     def _clear_spot(self, kind, x, y, ax, may=None, pads=None):
