@@ -6996,6 +6996,42 @@ test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the vi
 
 ### Numbers (VB4): two beasts at one wall (game-designer, 2026-12-27; formula only)
 
+**Where this stands, in plain words (2026-12-27, after three rounds; the tuning has stopped)**
+
+*What we wanted:* behind a closed wall nobody dies at night, so the nights stop being dangerous. The aim was a death on every second night on Hard, with a person who does nothing, three bot heroes and one bot vampire. **We missed it:** 2 of 12 nights, and both dead were heroes who had run out after the beasts. No villager died.
+*Why:* the wall now falls as planned when the vampire and its two beasts strike together. But three heroes stand right behind it, hit the vampire three times at once and drive it off. That is good defending, not a fault. On 7 of 11 nights no attack came at all, because the beasts were hurt or there was only one.
+
+**1. What goes live, and what doesn't**
+
+| | Points | What a player notices |
+|---|---|---|
+| **Stays** | 6, 7, 10, 11, dens as in 7 and 9 | The vampire comes every night and no longer stays away because it is hungry. Some deer come out at night; it finds its way to them round the village's light. |
+| **Stays** | 5, the gap before food, both old faults put right | A hole in the wall is used the same night. No bot stands at the map's edge till dawn, no animal is stuck at a rock (beside a person; all-bot matches later, with a count of their own). |
+| **Stays, as a rare danger** | 1 to 4, 8, 12 to 15, exactly as in the last six matches | Now and then, from night 2 on Hard and night 3 on Normal, a bear, a boar and the vampire strike one piece together. A wooden piece can fall; stone holds. |
+| **Not built** | Means 2 (the cracked piece), Easy's small version from night 5 | - |
+
+*Limits for this release.* One run each, next to a6c63e30 with the same seeds; no tuning after it:
+- All-bot matches: the 44 and the 32 equal row by row.
+- 4 against 1, Hard, idle person, seeds 40 to 59, to dusk of day 3: a blow on at least 37 of the 40 nights (as now); **at least 3 people killed at night (as now)**; no night left out while there was a deer it could reach; the vampire dead in at most 4 of 20.
+- Even sides, Hard, the count under 2: no village lost before night 4, no night over its aim. **If that fails, the attack goes out and the rest goes live without it** (then lone beasts go to the wall as today, by day too).
+- Easy, 4 against 1, 10 matches: at most 1 person killed on night 1, no village lost before night 4.
+- Food in stock at dawn of days 2 and 3 on average not under today's.
+
+**2. Was the goal right? Not for this set-up.** I set it, not the owner, and I take it back for 4 against 1 after missing it, not before.
+- One vampire against four heroes, three of them good, **should** mostly be held off. A wall piece is under 3 bows there. What it must do is come every night, be seen, and now and then break in. That is reached.
+- At even sides the same attack should be far stronger: 2 bows at a piece instead of 3, fewer heroes behind it, two or three vampires. By formula the beasts have 22 to 25 s inside instead of 11.
+- **But that isn't shown yet.** The 6 dead a match in the all-bot matches prove nothing here: there three quarters of the workers stay outside at night, while beside a person everybody is called inside. So we don't know yet whether only 4 against 1 is too safe.
+- **The count that tells us:** Hard, one idle person and bots, 2 against 2 and 3 against 3, seeds 40 to 49 each, to dawn of day 4. *Goal:* somebody killed on at least 20 of the 40 nights 2 and 3. Reached: VB4 is done and 4 against 1 stays as it is. Missed: the question under 3 goes to the owner.
+
+**3. The one question for the owner, only if even sides miss, too.** It takes the place of "Inside the walls" in "Numbers (LS)" 6d. Nothing waits for it; until then C holds.
+
+> **Behind a finished wall hardly anybody dies at night. What should happen?**
+> **A. Vampires can climb the wall where it is dark.** It takes 3 seconds, and they are shot at as soon as light falls on them. In play: your lights guard you as much as your wall. A lamp that is out or missing is a way in; a wall lit all round stays safe.
+> **B. There is something worth going out for at night.** In play: a safe village stays safe, but who wants more sends people out with an escort and may lose them. What it is, you would decide.
+> **C. Leave it.** In play: a good wall means quiet nights. The danger is before it stands, in a hole, and now and then in an attack with beasts.
+
+*My advice: A.* It fits "claws plus sabotage" and gives a mistake a price that people can see and put right. It isn't a cure for everything: all three finished plans light their whole wall, so it matters only where a light is missing.
+
 *Fun test:* night 2, a bear and a boar at the same piece of wall. It holds if you gave it stone. If not, they are in, and the vampire that clawed beside them comes through with them.
 
 **Why a shut village is safe today.** Strength of a wooden piece 300; a village of 4 against 1 has at least 3 tower bows on every piece (10.8 damage a second; the beast is shot for 2 s before its first blow; one target at a time).
@@ -7136,7 +7172,7 @@ VB2. **Server** (game-dev; `fang_bots` / vampire bot): nightly visit goal, skip 
      when at risk).
 VB3. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short
      pass: play night 1 at Easy and see the visit); "What's next" -> "What's new".
-VB4. **Two beasts at one wall** ("Numbers (VB4)", means 1; the next vampire step, in place of 38b) - game-dev, then game-designer (Done means 7 to 9), cto, verify and ship. Means 2 only after the count.
+VB4. **Two beasts at one wall** ("Numbers (VB4)", means 1 as built in 005e86d0) - the limits under "Where this stands" (they replace Done means 8 and 9), cto, verify and ship. No more tuning; means 2 and Easy's version aren't built.
 
 ## Lurking in town shadows (designed with the owner 2026-12-21)
 
@@ -7428,7 +7464,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 3. Easy, 10 matches: 1 to 5 with a blow; Hard, 10: 5 or more. Nights 1 and 2 (Easy 1 to 3): none, by a unit test, not by matches;
 4. all-bot matches: the guard of step 38 once, with its numbers.
 
-**Inside the walls: one question for the owner; nothing waits for it.** What he described happens in the town, and for that a vampire needs a way in that a person can see and prevent. Proposal: **"Where the wall stands in the dark, a vampire can climb over it"** (3 s at the face, seen and shot at as soon as light falls on it). Finished plans with burning corner lights have no dark face (0%, item 5), so it opens only
+**Inside the walls: one question for the owner; nothing waits for it.** (2026-12-27: now part of the one question in "Numbers (VB4)", "Where this stands", 3.) What he described happens in the town, and for that a vampire needs a way in that a person can see and prevent. Proposal: **"Where the wall stands in the dark, a vampire can climb over it"** (3 s at the face, seen and shot at as soon as light falls on it). Finished plans with burning corner lights have no dark face (0%, item 5), so it opens only
 where a light is out, missing or not yet built, and the answer is the owner's own: more light, or more useful things. Then the town lurk above has its way in, and its shadows count. Until he says yes it isn't built: a new verb for all vampires is his to decide.
 
 **7. Unseen deaths and earshot**
