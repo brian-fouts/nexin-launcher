@@ -779,8 +779,7 @@ LOOKS = {"build": look_build, "towers": look_towers, "pikes": look_pikes, "axes"
                                        ("axes", "worker"), ("raid", "bow"), ("mend", "worker"),
                                        ("clear the spot", "worker"), ("clear the spot", "bow")])
 def test_no_bot_ever_moves_one_a_player_gave_a_job(look, kind, marked):
-    """100 looks of every bot pick with one villager as the only candidate; without the mark it is taken. Clearing a spot:
-    who a person sent to stand there stays; who waits there for its work steps off it and keeps job and mark."""
+    """100 looks of every bot pick with one villager as the only candidate; without the mark it is taken."""
     g, bot, v = one_left(kind)
     if look == "raid":
         g.bot_skill = "normal"
@@ -792,10 +791,8 @@ def test_no_bot_ever_moves_one_a_player_gave_a_job(look, kind, marked):
     v.w = "bow" if kind == "bow" else None
     v.carry = None
     v.by_hand = marked
-    if look == "clear the spot" and kind == "worker":  # waiting on the spot, not posted there
+    if look == "clear the spot" and kind == "worker" and not marked:  # waiting on the spot, not posted there
         v.job, v.mx, v.my, v.path = ("gather", node(g, "wood")["i"]), 0.0, 0.0, []
-    if look == "clear the spot" and kind == "bow" and marked:
-        v.posted = v.job, "h0"  # as Guard leaves it
 
     def state():
         return v.leader, v.errand, list(v.errands), v.post, v.aside, v.mend, v.uid in g._arming, v.x, v.y
@@ -804,12 +801,88 @@ def test_no_bot_ever_moves_one_a_player_gave_a_job(look, kind, marked):
         g.t += 1.01
         LOOKS[look](g, bot, v)
     if marked:
-        if look == "clear the spot" and kind == "worker":
-            assert v.aside is not None
-            v.aside = None  # and nothing else
         assert v.job is job and state() == was and v.by_hand
     else:
         assert v.job != job or state() != was  # the pick does work
+
+
+@pytest.mark.parametrize("kind", ["worker", "bow"])
+@pytest.mark.parametrize("how", ["Guard", "a walk order", "led there and let go with H", "led there by a hero that fell"])
+def test_whoever_a_person_placed_on_a_spot_stays_there(how, kind):
+    """No bot, nor a person's builders, asks them off it: the person chose the place, by whatever means, and is told."""
+    g, bot, v = one_left(kind)
+    v.job, v.path, v.carry = ("hold", v.x, v.y), [], None
+    if how == "Guard":
+        cmd(g, [v], "guard", {"x": v.x, "y": v.y})
+    elif how == "a walk order":
+        x, y = clear_ground(g, v)
+        cmd(g, [v], "guard", {"x": x, "y": y})
+        for _ in range(20 * g.TICK):
+            g.step(1 / g.TICK)
+        assert math.dist((v.x, v.y), (x, y)) < 1
+    else:
+        follow(g, v)
+        if how.endswith("H"):
+            g.command("h0", {"t": "order", "o": "hold"})
+        else:
+            g.kill(hero(g).uid)
+            g.step(1 / g.TICK)
+        assert v.leader is None and not v.by_hand
+    assert v.job[0] == "hold" and g.posted_by(v) == "h0"
+    job, at, mark = v.job, (v.x, v.y), v.by_hand
+    for _ in range(100):
+        g.t += 1.01
+        look_clear(g, bot, v)
+        g._clear_spot("wall", v.x, v.y, True, lambda u: u.plan or g.may_aim(u))  # as a person's builders ask
+        for look in (look_build, look_mend) if kind == "worker" else (look_towers,):
+            look(g, bot, v)  # nor does one take them along for its own work
+    assert v.job is job and v.aside is None and (v.x, v.y) == at and v.by_hand is mark and v.leader is None
+    if how != "led there by a hero that fell":
+        g._follow_t = {}
+        assert g._frees(hero(g), v)
+        g.command("h0", {"t": "cmd", "c": "free", "v": [v.uid]})
+        assert g.posted_by(v) is None and not v.by_hand  # the village's again
+    g.give_by_hand("h0", v)
+    v.job = ("gather", node(g, "wood")["i"])
+    assert g.posted_by(v) is None  # the next order ends it
+
+
+def clear_ground(g, v):
+    """Open ground 6 m or so from v."""
+    for i in range(16):
+        x, y = v.x + 6 * math.cos(i * math.pi / 8), v.y + 6 * math.sin(i * math.pi / 8)
+        k = g.nav.cell_of(x, y)
+        if k >= 0 and g.nav.walk[k] and all(math.dist((x, y), (b.cx, b.cy)) > 5 for b in g.buildings.values()):
+            return x, y
+    raise AssertionError("no open ground")
+
+
+@pytest.mark.parametrize("job", ["built", "tore down", "idle at a bare bush"])
+def test_a_worker_who_stands_there_since_its_job_ended_steps_a_few_metres_aside_and_nothing_else_changes(job):
+    g, bot, v = one_left()
+    cmd(g, [v], "guard", {"x": v.x, "y": v.y})  # marked, and posted here once: the later order counts
+    v.path = []
+    if job == "idle at a bare bush":
+        v.job = ("gather", node(g, "wood")["i"])
+    else:
+        b = g.place_building("torch", v.x + 1, v.y + 3, owner="h0", done=job != "built")
+        assert b is not None
+        cmd(g, [v], "build" if job == "built" else "teardown", {"id": b.bid})
+        for _ in range(60 * g.TICK):
+            g.step(1 / g.TICK)
+            if v.job[0] == "hold":
+                break
+        assert v.job[0] == "hold" and g.posted_by(v) is None and (b.done if job == "built" else b.bid not in g.buildings)
+    v.mx = v.my = 0.0
+
+    def rest():
+        return v.by_hand, v.hand, v.carry, dict(enumerate(v.sk)), v.w, v.leader, v.errand, v.mend, v.plan, v.forge, v.ordered_by, v.x, v.y
+    was, old = rest(), v.job
+    look_clear(g, bot, v)
+    x, y = v.aside or v.job[1:]
+    assert 1 < math.dist((x, y), (v.x, v.y)) < 9 and rest() == was and v.by_hand
+    assert v.job is old if v.aside else v.job[0] == "hold"
+    assert g.posted_by(v) is None  # and once more, should that place be needed too
 
 
 def test_a_raid_that_ends_leaves_who_a_player_took_or_gave_a_job_alone():

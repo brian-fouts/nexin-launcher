@@ -222,7 +222,7 @@ class BotWalls:
             elif u.leader is not None and (hero := self.units.get(u.leader)) is not None:
                 pid, why = hero.pid, "somebody who follows you stands in its place"
             elif self.is_posted(u):
-                pid, why = u.posted[1], "somebody you posted stands in its place"
+                pid, why = self.posted_by(u), "somebody you posted stands in its place"
             else:
                 continue
             on.add(u.uid)
@@ -236,13 +236,26 @@ class BotWalls:
         return out
 
     # ------------------------------------------------------------------------------------------- who came there through a job
+    def posted_by(self, v):
+        """Whose choice it is that v holds just there: who sent it (Guard) or led it there and let it go (H), and who gave it
+        its last order when nothing tells how it came there ("": not known). None: nobody's, a job ended there or the village sent it."""
+        if not v.job or v.job[0] != "hold":
+            return None
+        if v.stand is not None and v.stand[0] == v.job:
+            pid = v.stand[1]
+            if pid is not None and pid not in self.bots:
+                return pid
+            if pid is None and v.kind == self.VILLAGER:
+                return None
+        return (v.hand or "") if v.by_hand else None
+
     def is_posted(self, v) -> bool:
-        """Did a person send v to stand where it stands (Guard, or a soldier let go there)?"""
-        return v.posted is not None and v.job == v.posted[0] and v.posted[1] not in self.bots
+        return self.posted_by(v) is not None
 
     def steps_aside(self, v) -> bool:
-        """May v be asked off a piece of the line that is due? A villager or soldier nobody posted there: it built, mended or
-        carried and stayed. That it was given its job by hand doesn't matter: it goes on with it."""
+        """May v be asked off a piece of the line that is due? Only where no person chose its place: a worker that built,
+        mended or carried and now waits there, with a player's mark too, for it goes on with its job; and whom no person gave
+        an order. Everybody else stays, and that person is told (`_gap_tick`)."""
         return v.alive and v.side == self.HUMANS_SIDE and v.pid is None and v.leader is None and \
             v.kind in (self.VILLAGER, self.SOLDIER) and v.uid not in self._arming and not self.is_posted(v)
 
@@ -253,7 +266,10 @@ class BotWalls:
             if here or x0 - 1.0 <= v.job[1] <= x1 + 1.0 and y0 - 1.0 <= v.job[2] <= y1 + 1.0:
                 spot = self._spot_inside(v.job[1], v.job[2], at) or self._aside_spot(v, at, pads)
                 if spot is not None:
-                    v.job = ("hold", *spot)
+                    old, v.job = v.job, ("hold", *spot)
+                    v.stand = v.job, None
+                    if v.mend_base == old:  # what it comes back to between two repairs or weapons
+                        v.mend_base = v.job
                     if v.post is not None:
                         self._leave_post(v)
         elif here and v.kind == self.VILLAGER and not v.carry and not v.path and v.mx == 0.0 and v.my == 0.0:

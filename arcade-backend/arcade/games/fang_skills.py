@@ -153,7 +153,10 @@ class Skills:
     # ------------------------------------------------------------------------------------------- by hand (VS-R12, R13)
     def give_by_hand(self, pid, v):
         """v got an order of player `pid`; a bot's order (or None) marks nobody."""
-        if pid is None or pid in self.bots or v.by_hand:
+        if pid is None or pid in self.bots:
+            return
+        v.hand = pid
+        if v.by_hand:
             return
         self.aim_off(v)  # ST-R6: no target holds it any more
         v.by_hand = True
@@ -178,9 +181,11 @@ class Skills:
 
     def may_aim(self, v):
         """Is v free for the village's own use (a bot's order, a target)? Never one a player gave a
-        job, leads or is arming, no repairer at its work, no plan builder, and no smith, also one with nothing to make."""
+        job, leads or is arming, no repairer at its work, no plan builder, no smith, also one with nothing to make,
+        and nobody a person placed where it stands (`posted_by`: also led there and let go with H)."""
         return v.alive and v.side == self.HUMANS_SIDE and v.pid is None and v.leader is None and not v.errand and \
-            not v.by_hand and v.uid not in self._arming and v.forge is None and not v.plan and not self.player_mender(v)
+            not v.by_hand and v.uid not in self._arming and v.forge is None and not v.plan and not self.player_mender(v) and \
+            not self.is_posted(v)
 
     def carpenter_steps(self, v):
         """The Carpenter value as a bot ranks it: whole steps of RANK_STEP."""
@@ -200,7 +205,7 @@ class Skills:
 
     def _frees(self, hero, v):
         """Does this hero's Free change anything for v, who may be ordered?"""
-        return v.by_hand or v.leader not in (None, hero.uid) or v.uid in self._arming and not self._busy_arming(hero, v)
+        return v.by_hand or self.is_posted(v) or v.leader not in (None, hero.uid) or v.uid in self._arming and not self._busy_arming(hero, v)
 
     def free_view(self, hero):
         """`me.fr`, twice a second and for half a second after a change: who Free (Z) would set free for this player now,

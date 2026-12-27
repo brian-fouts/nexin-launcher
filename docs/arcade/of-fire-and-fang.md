@@ -6323,7 +6323,7 @@ the humans remember, never the truth.
 - A target belongs to the village. It stays when the player who set it leaves; the other people can change it, no bot can.
 
 **2. Who is free, and who is picked**
-- Free = a worker for whom `bot_may` is true: no `by_hand` mark, no leader, no errand, not arming, not working a forge, building the plan or repairing by a player's order. Targets also pass over one with a load on its back
+- Free = a worker for whom `bot_may` is true: no `by_hand` mark, not placed where it stands by a person (also led there and let go with H, 2026-12-27; Free ends it), no leader, no errand, not arming, not working a forge, building the plan or repairing by a player's order. Targets also pass over one with a load on its back
   (it is home within seconds) and one a bot has building or guarding. While a target holds a villager, the bots leave it alone too. **A person's order takes it at once**, and it is then hand-given.
 - **Pick, in this order:** no title in another craft; the higher skill for this job in steps of 0.1 (the weapon's, the good's, Carpenter for lights); nearest; lowest id. So a carpenter
   stays a carpenter while any untitled villager is free, and is used only when nobody else is.

@@ -830,6 +830,7 @@ def test_who_only_came_to_stand_there_steps_inside_and_goes_on(job):
     u.by_hand = True
     if job == "hold":
         u.job = ("hold", *it[2:4])
+        u.stand = u.job, None  # as a site or a teardown leaves it
     else:
         for node in g.nodes:
             if node["kind"] == "berries":
@@ -850,6 +851,7 @@ def test_the_live_spot_before_the_forge_whoever_built_it_or_works_it_with_a_full
     rp.see(g, b)
     v = rp.workers(g)[0]
     v.x, v.y, v.job, v.leader, v.by_hand, v.path, v.carry = 83.4, 57.0, ("hold", 83.4, 57.0), None, True, [], None
+    v.stand = v.job, None  # it built the forge
     if smith:
         g._forge_room = lambda: False
         g.order_forge("h0", [v], b.bid)
@@ -857,16 +859,25 @@ def test_the_live_spot_before_the_forge_whoever_built_it_or_works_it_with_a_full
     assert g._wall_plan()[0] == [] and v.by_hand and v.job[0] in ("hold", "forge") and g._inside_line(v.x, v.y)
 
 
-def test_soldiers_let_go_on_the_line_are_posted_there_a_worker_isnt():
-    for kind in ("worker", "soldier"):
-        g, it, u = standing("worker")
-        if kind == "soldier":
-            u.kind, u.w = g.SOLDIER, "pike"
-        u.leader, u.job = g.by_pid["h0"], ("follow", g.by_pid["h0"])
-        g.command("h0", {"t": "unfollow", "v": [u.uid]})
-        said = words(g)
-        run(g, 30)
-        assert (len(g._wall_plan()[0]) == 1) == (kind == "soldier") == (said == [GAP.format("somebody you posted")])
+@pytest.mark.parametrize("kind", ["worker", "soldier"])
+def test_who_a_person_leads_onto_the_line_and_lets_go_there_stays_and_the_person_is_told(kind):
+    g, it, u = standing("worker")
+    if kind == "soldier":
+        u.kind, u.w = g.SOLDIER, "pike"
+    u.leader, u.job = g.by_pid["h0"], ("follow", g.by_pid["h0"])
+    g.command("h0", {"t": "order", "o": "hold"})
+    said = words(g)
+    run(g, 30)
+    assert len(g._wall_plan()[0]) == 1 and said == [GAP.format("somebody you posted")] and math.dist((u.x, u.y), it[2:4]) < 1
+
+
+def test_when_nothing_tells_how_it_came_there_it_stays_and_who_ordered_it_last_is_told():
+    g, it, u = standing("worker")
+    g.give_by_hand("h0", u)
+    u.job = ("hold", *it[2:4])
+    said = words(g)
+    run(g, 30)
+    assert len(g._wall_plan()[0]) == 1 and said == [GAP.format("somebody you posted")] and math.dist((u.x, u.y), it[2:4]) < 1
 
 
 def test_a_village_only_bots_run_moves_nobody_the_new_way():
