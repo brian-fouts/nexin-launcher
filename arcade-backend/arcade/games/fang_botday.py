@@ -50,9 +50,11 @@ RUN_EVERY = 1.0  # s (x f) between searches for shade to run to that found none
 class BotDay:
     """Mixin on fang.Game (step 9 round 1)."""
 
-    def burnt_at(self, x, y) -> bool:
+    def burnt_at(self, x, y, t=None) -> bool:
+        """THE answer to where a burnt nest's shade is gone and for how long (N9): its spot's cover and its doorway, until dusk."""
+        t = self.t if t is None else t
         for (sx, sy), until in self.burnt.items():
-            if until > self.t and (math.hypot(x - sx, y - sy) <= COVER_R or
+            if until > t and (math.hypot(x - sx, y - sy) <= COVER_R or
                                    (abs(x - sx) <= 2.1 and sy - DOOR_LIP <= y <= sy)):
                 return True
         return False
@@ -101,7 +103,7 @@ class BotDay:
     def bot_exposed(self, u) -> bool:
         """What the vampire knows of its own exposure: a kill of its own still lies unhidden (evidence), or its nest
         was raided or burnt (it was there)."""
-        if u.nest and self.burnt_at(*u.nest[:2]):
+        if self.nest_burnt(u):
             return True
         if getattr(u, "raided", -1) == self.day:
             return True
@@ -124,7 +126,7 @@ class BotDay:
         if self.sunlit(u):
             u.hide = None
             if u.retreat is None:
-                cells = self._retreat_target(u, avoid=self.burnt_at)
+                cells = self._retreat_target(u)
                 if cells:
                     u.retreat = [self.nav.center(c) for c in cells[1:]] or None
             return
@@ -140,7 +142,7 @@ class BotDay:
             return
         if self.bot_day_hide(u, humans, blood):
             return
-        if u.nest and self.burnt_at(*u.nest[:2]):
+        if self.nest_burnt(u):
             self._halt(u)  # its nest burns until dusk: it stays in the shade it reached
             return
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
@@ -406,7 +408,7 @@ class BotDay:
                 continue  # night: all shade
             sun = (az, el)
             for x, y in samples:
-                if not self.shade.in_shade(x, y, sun):
+                if not self.shade.in_shade(x, y, sun) or self.burnt and self.burnt_at(x, y, t):
                     return False
         return True
 
@@ -525,13 +527,13 @@ class BotDay:
             return False
         for uid in [k for k, t in u.struck.items() if self.t - t > HIT_FORGET_S * self._f()]:
             del u.struck[uid]
-        if not u.struck or u.state == SLEEPING or self.in_own_nest(u) and not self.burnt_at(*u.nest[:2]):
+        if not u.struck or u.state == SLEEPING or self.in_own_nest(u):
             return False
         hit = max(u.struck.values())
         u.answer_t = self.t
         foes = sorted((math.hypot(h.x - u.x, h.y - u.y), h.uid, h) for h in humans if h.uid in u.struck)
         foe = next((h for d, _, h in foes if d <= STRIKE_REACH and not self.reach_blocked(u, h)), None)
-        if foe is not None and self.shaded(u.x, u.y) and not self.burnt_at(u.x, u.y) and self.shaded(foe.x, foe.y) and \
+        if foe is not None and self.shaded(u.x, u.y) and self.shaded(foe.x, foe.y) and \
                 self.wins_by_day(u, foe, humans):
             return self._strike_back(u, foe)
         near = any(math.hypot(h.x - u.x, h.y - u.y) < FLEE_CLEAR for h in humans)

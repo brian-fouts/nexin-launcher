@@ -88,6 +88,7 @@ HERD_MIN = 2  # ... from a herd it sees at least 2 of ...
 # First 10 minutes brief item 1 (game-designer 2026-12-20): by day a vampire may feed on an animal carcass when both it
 # and the carcass are out of the light (light < T_DETECT: shade, no lit pool), and not when nearly full
 FULL_MARGIN = 10.0  # refused ("Not hungry") above max blood - this
+NEST_BURNT = "A nest burns: its shade is gone until dusk"  # fangCreatures.nestBurnLine
 FEED_NO = {"sun": "In the sun: by day you feed only in shade", "human": "By day you feed only on an animal",
            "full": "Not hungry", "carcass": "The carcass lies in the light: drag it into shade first"}
 
@@ -736,6 +737,10 @@ class VampireCore:
         if best is None:
             return False
         _, s, name = best
+        if self.burnt_at(s["x"], s["y"]):  # no nest until dusk; the page's own words for it, as an answer it shows
+            if u.pid is not None:
+                self.emit("feedno", side=self.VAMPIRES_SIDE, to=u.pid, why=NEST_BURNT)
+            return False
         if not self.shaded(s["x"], s["y"]):
             return False
         for o in self.units.values():
@@ -1002,7 +1007,7 @@ class VampireCore:
         u.mult = STARVE_SPEED if u.hp <= 0 else 1.0
         # sleep by day at its nest, standing still with nothing to do
         if day and u.nest and not (u.mx or u.my) and u.act is None and u.target is None and u.retreat is None and \
-                math.hypot(u.nest[0] - u.x, u.nest[1] - u.y) <= NEST_R and not (u.waker is not None and self.raider_near(u)):
+                math.hypot(u.nest[0] - u.x, u.nest[1] - u.y) <= NEST_R and not self.nest_burnt(u) and not (u.waker is not None and self.raider_near(u)):
             u.state = SLEEPING
         elif u.state == SLEEPING:
             u.state = 0

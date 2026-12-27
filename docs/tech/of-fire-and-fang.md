@@ -472,6 +472,9 @@ SH3 Two server queries on the SH2 casters, nothing else decides shade:
      validator. 72 buckets per day (2.5° of azimuth; 4.2 s at Normal).
    - test: at 2 000 random (x, y, s) the layer equals `shaded()` at cell centres (100%), and `shaded()` on a single
      box gives a shadow pointing west at dawn, north at noon, east at dusk, length h · cot(E) ± 1 cell.
+   - **A burnt nest has no shade (2026-12-27):** `burnt_at(x, y, t)` alone says where (2 m round the spot and its doorway) and how long (until dusk). `shade_depth`, `shaded` and `shaded_at` answer 0 there,
+     so sight, the burn, the vampire's own `hidden` / `seen_by` / `shade`, its warning and the bots' feeding, fleeing and way checks agree; the cell searches and the young vampires' path layer leave the same cells out.
+     **Nor is it a nest until dusk** (`nest_burnt`): whole damage in it and in the 8 m round it, no sleep (whoever sleeps in it wakes and is told), and N there answers with `feedno` and the page's own words (`NEST_BURNT`). The page works out no shade itself. Tests: `test_fang_burnt_sight.py`.
 SH4 Layer cost on a Pi 5 (inside T1's 10 ms median):
    - static part (trees, occluders, terrain, covers) per bucket is precomputed offline by a script into
      `fang_shade_<map>.bin` (bit-packed, ≤ 400 KB raw for 72 × 40 000 cells), loaded once per process, shared by

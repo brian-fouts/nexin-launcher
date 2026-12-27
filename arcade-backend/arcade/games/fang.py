@@ -884,9 +884,12 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
         return self.shade_depth(x, y, who, 1) > 0
 
     def shade_depth(self, x, y, who=None, need=2) -> int:
-        """Casters between x, y and the sun now, up to `need` (CL1: 0 sun, 1 shade, 2 deep). Night: `need`."""
+        """Casters between x, y and the sun now, up to `need` (CL1: 0 sun, 1 shade, 2 deep). Night: `need`. In a burnt nest
+        0: its shade is gone until dusk (N9). Sight, the burn, a vampire's own status and the bots all ask here."""
         if self.sun[1] <= 0:
             return need
+        if self.burnt and self.burnt_at(x, y):
+            return 0
         if who is not None:
             return self.shade.gated(who, x, y, self.sun, need)
         return self.shade.depth(x, y, self.sun, need)

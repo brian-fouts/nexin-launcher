@@ -481,8 +481,9 @@ class CreatureRules:
         return False
 
     def in_own_nest(self, v):
-        """N9: inside its own nest = within NEST_HOLD_R of its spot and in shade (by day; any time at night)."""
-        if not v.nest or math.hypot(v.nest[0] - v.x, v.nest[1] - v.y) > NEST_HOLD_R:
+        """N9: inside its own nest = within NEST_HOLD_R of its spot and in shade (by day; any time at night).
+        A burnt one is no nest until dusk, not in the thicket round it either."""
+        if not v.nest or math.hypot(v.nest[0] - v.x, v.nest[1] - v.y) > NEST_HOLD_R or self.nest_burnt(v):
             return False
         return self.night() or self.shaded(v.x, v.y)
 
