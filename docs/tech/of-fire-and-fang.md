@@ -1933,7 +1933,7 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
     - GPU, the frame against the same one without shadows (cto, 2026-12-27; it was 10% at both sizes, then 10% / 16%, and 12% / 16% since no light drops out any more):
       - `heavy` (32 lights, 20 of them braziers, 5 to 6 m apart: more than normal play builds), both views: <= 12% longer at 1280x800, <= 16% at 844x390. Measured 10.5 to 11.3 and 13.7 to 15.9: the phone's size has no room left, so **the next addition to this shader saves something first**.
       - `full-town` and `village-centre`: not slower, at both sizes.
-      - `braziers-1v1` and `braziers-6v6`: over 12% at 1280x800 or 16% at 844x390 goes back to the cto.
+      - `braziers-1v1` and `braziers-6v6`: over 12% at 1280x800 or 16% at 844x390 goes back to the cto. Measured: 4 to 14% faster than without shadows, but for `braziers-6v6` at 844x390, 1 to 3% longer. Real plans with torches only (Stone Ring): 12 to 25% faster, the same as before the arc's fix.
       - The bench runs on the Mac at pixel ratio 1, a phone draws at up to 1.5: these shares don't give a phone's ms.
       - If a phone proves too slow: first the pixel ratio on small screens from 1.5 to 1.25, then the soft edge where two lights meet; never a cap on lights or a cheaper rule.
     - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
@@ -2015,6 +2015,8 @@ CR9 **Limits:** 125 calls / 370k, phone 135 / 400k, for this scene only; the nor
    - Drawing one frame, graphics card included (load 2.4 to 2.7, 41 far figures), before -> now: 1280x800 10.9 -> 9.9 ms, slowed 4x 14.5 -> 13.7; 844x390 7.4 -> 6.9, slowed 10.8 -> 10.4. 60 fps everywhere.
    - 844x390 on this Mac says nothing about a real phone's graphics card. If a real phone is too slow in a full village: first a lower `FULL_MAX` or `FAR_BODY`, or no people's shadows there; part B only after that.
 CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers, 16 soldiers with the four weapons round you, in the bench's own made-up town) holds the frame to the limits, with `--size 844x390` to the phone's. `fangCrowd.test.ts` and `fangShrink.test.ts` cover the choice, the lists and the worker.
+   - Its first run (load 2 to 4): 105 to 107 calls / 249k to 259k at 1280x800, 111 / 293k at 844x390, no page errors. Shadow pass 1.2 ms of processor time at 4x (limit 2.5); the normal view 0.7, as before. Wait for a load under 4: at 7 to 13 the same pass showed 5 ms.
+   - Loading a town is as long as before at both sizes: ready after about 0.8 s, 4 loads a side, the difference under 0.03 s (limit 0.1).
 
 ## The gap a forge site left in the wall (live check of 50d88759, 2026-12-27)
 - **Cause:** nothing may stand on the cell a forge's smith works in (`forge_yard`), a site's included. A person's unfinished forge just inside the line, front outwards, had that cell on the wall piece at (84, 57): refused at every try, all day and every day. Not the clock, the wood or a builder: 7 of 8 seeds with such a site left the gap, none without it.
