@@ -7163,6 +7163,38 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 
   A limit of step 38 missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
 
+**6d. Step 38 ships; lurking bots get a step of their own** (game-designer, 2026-12-27, after round 1: the whole guard holds at 92f6820f, 1 lurk in 76 matches)
+- **The lurk goal of round 1 is dropped.** It asked for something a shut town rules out. The town lurk stays in the code as built, for a town with a hole or a broken bar. Players' vampires lurk from night 1, as before. No public text says that bots lurk.
+- **Item 6.7 is meant as built:** a bot whose blood would do but that finds no spot under the sum counts as `skipped(blood)`: every blow in reach is then one that could kill it, and that is the owner's own exception. The log prints it apart ("no spot"); more than 3 of them in the 44 come back to the game-designer.
+- Killed before first contact is at its limit (4): the next change to vampire bots uses fresh seeds beside the old ones.
+
+**Why bots can't lurk in a finished town:** a vampire never passes a gate, walls take minutes to claw through, wings are shelved, and a bot breaks a bar only where no bow watches (item 6b of the repairs brief). Villages beside people have a closed ring and manned towers from the first dusk. So the one way left inside is nearly never open.
+
+**Step 38b, "the road home"** (existing rules only). *The moment:* the last 45 s of daylight. "Night in 14 s: your workers are heading for the light." The mason from the quarry comes last, alone, through the long shade beside the road, and doesn't arrive.
+- **What the bot does:** by day it takes a hide as built (`bot_day_hide`: shaded all through, reached without sun, 3 m off trails) that lies within **5 m of a way it has itself seen a worker walk today** and **more than 30 m from every tower its side remembers**. It stays there past the hour it goes home now. From 45 s before nightfall it strikes the first worker who passes within 5 m **in shade**, when it sees no
+  other human within 8 m of him and no hero or soldier within 15 m. Nobody comes: at nightfall its night starts as built.
+- **Then:** it stays with the body in the shade until nightfall, feeds, hides it or leaves it, as built. Seen or struck: it answers or runs as built by day (step 38). Two blows, about 3 s.
+- **Limits:** L3, blood >= 0.6, never a bot the village may have found the nest of. One lurker a coven and dusk (Hard, 4 or more vampires: 2). The victim counts in that night's aim, so no more people die than the row says; the blow doesn't count as the night's contact: the visit still comes.
+- **When:** the lurks row, at the dusk before that night, and not every time, so it stays a fright and no routine:
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | First at the dusk before night | 4 | 3 | 3 |
+  | Tried at such a dusk with a chance of | 1 in 3 | 1 in 2 | 2 in 3 |
+
+- **Fair:** what it sees and remembers, nothing else. A vampire in shade is hidden by day as built; the person's side gets no sign, only what is there today: the cry within 30 m, the empty place, the notice, and at dawn **the line that names the road**: "Cora was taken on the way home from the quarry." (known deaths only, one a morning, in the place words as built). The coach after the first: "Call them in earlier, or watch the road." Hint slot, once a match.
+- **What a person can do about it:** a tower by the work place (Watchposts' whole idea), a guard or the hero on the road, the bell for an early recall, light doesn't matter here. Each costs something. That makes it a choice, not a lottery.
+- **First, before any code (level-designer or game-dev, by formula):** at 45, 30 and 15 s before nightfall, for the 3 plans at 1v1, 3v3 and 6v6, the shaded cells that pass the rules above along the default ways home from trees, quarry, water and herds. At least 2 of the 4 ways must have one in each case, else it comes back here before anything is built.
+
+**Goal, in matches beside an idle person** (3v3 Normal, the person's side with two bots, 3 plans x 10 fresh seeds, to dawn after night 4, two such dusks each):
+1. a blow from such a hide in **12 to 22 of the 30 matches** (about one in two; a player who plays three evenings has met it); 2 of 3 blows end in a kill; never two at one dusk;
+2. at most 3 lurkers dead by the next dawn over the 30; night contact, people killed and vampire deaths within 10% of the same seeds without it;
+3. Easy, 10 matches: 1 to 5 with a blow; Hard, 10: 5 or more. Nights 1 and 2 (Easy 1 to 3): none, by a unit test, not by matches;
+4. all-bot matches: the guard of step 38 once, with its numbers.
+
+**Inside the walls: one question for the owner; nothing waits for it.** What he described happens in the town, and for that a vampire needs a way in that a person can see and prevent. Proposal: **"Where the wall stands in the dark, a vampire can climb over it"** (3 s at the face, seen and shot at as soon as light falls on it). Finished plans with burning corner lights have no dark face (0%, item 5), so it opens only
+where a light is out, missing or not yet built, and the answer is the owner's own: more light, or more useful things. Then the town lurk above has its way in, and its shadows count. Until he says yes it isn't built: a new verb for all vampires is his to decide.
+
 **7. Unseen deaths and earshot**
 - Every spot inside the line is at most 20 / 24 / 29 m from the village centre. **A hero at home hears every kill in town**; he just doesn't learn who did it or where it stands. A kill in town is silent only when all heroes are more than 30 m away: then the missing notice after 60 s, as UD.
 - Shadows change no row, count or notice. A body in a shadow is drawn when someone of the village comes within 8 m.
