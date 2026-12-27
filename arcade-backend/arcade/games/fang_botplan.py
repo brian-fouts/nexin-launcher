@@ -22,7 +22,7 @@ Beside people ("Numbers (ST)" item 10g): one raid at a time, RAIDS_A_DAY, the wa
 and the fire's wood is looked at before setting out (`_raid_may`, `_trace_spot`)."""
 import math
 
-from . import fang_maps, fang_plans
+from . import fang_maps, fang_plans, fang_search
 from .fang_build import PASS_S
 from .fang_shade import DOOR_LIP
 
@@ -37,8 +37,6 @@ RAID_EVIDENCE = {"easy": None, "normal": 2, "hard": 1}  # pieces naming one area
 RAID_SOLDIERS = 2
 RAIDS_A_DAY = {"normal": 1, "hard": 2}  # beside people (item 10g)
 TRACE_SPOTS = 2  # beside people a trace pays for so many spots, the one it points at best and the next best
-SEARCH_S = 16.0  # beside people: the most the two rounds on foot after the fire or in a storm take (x f; item 10g point 7)
-ROUNDS = ((1.2, 4), (3.5, 12))  # ... their radii round the spot and corners: they touch whoever is within 5 m
 HOME_PAD = 10.0  # beside people a raid sets out from within this of the ring, never straight from the last nest
 RAID_HOME_S = 30.0  # home by dusk - 30 s (x f)
 PATH_SLACK = 1.3  # path length vs the straight line
@@ -70,6 +68,7 @@ class BotPlans:
         self._bot_left = (None, [])  # (what it was worked out for, the items of the plan that don't stand)
         self.plan_wait: dict = {}  # item key -> not before
         self._walls_init()  # item 12 (fang_walls)
+        fang_search.ways(self.m)  # read here, never in a play tick
         self.bot_raids: dict = {}  # hero bot pid -> raid state
         self.bot_raided: set = set()  # (spot, day) raided or given up
         self.raids_out = (0, 0)  # beside people (item 10g): (day, how many set out)
@@ -379,7 +378,7 @@ class BotPlans:
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         need = PATH_SLACK * (math.hypot(spot[0] - u.x, spot[1] - u.y) + math.hypot(spot[0] - vx, spot[1] - vy)) / spd
         if not self.bot_village():
-            need += SEARCH_S * f
+            need += fang_search.SEARCH_S * f
         return need + BURN_S * f, self.left - RAID_HOME_S * f
 
     def speed_of(self, u):
@@ -473,78 +472,26 @@ class BotPlans:
                 return self.plan_cost(it).get("wood", 0)
         return 0
 
-    def _search_walk(self, u, spot):
-        """The two rounds round the spot as strokes: runs of points he can walk straight from one to the next (rock and
-        thick wood cut them), only what can be got to from the entrance. By the map alone, never by who is there."""
-        nav, (sx, sy) = self.nav, spot
-        here, todo = set(), [nav.cell_of(*self._walkable(sx, sy - DOOR_LIP - 1.0))]
-        while todo:  # the ground about the spot that is walked to from there
-            k = todo.pop()
-            if k < 0 or k in here or not nav.walk[k] or math.dist(nav.center(k), spot) > 10.0:
-                continue
-            here.add(k)
-            cx, cy = nav.center(k)
-            todo += [nav.cell_of(cx + dx * nav.cell, cy + dy * nav.cell) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
-
-        def stand(p):  # a corner in a rock or trunk: as near to it as he can stand, if he can touch it from there
-            if nav.cell_of(*p) in here and self._free(*p):
-                return p
-            q = min((nav.center(k) for k in here if self._free(*nav.center(k))), key=lambda c: math.dist(c, p), default=p)
-            return q if q != p and math.dist(q, p) <= 1.5 else None
-
-        def clear(a, b):
-            if a is None or b is None:
-                return False
-            n = max(1, math.ceil(math.dist(a, b) / (nav.cell / 4)))
-            way = [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)]
-            return all(nav.cell_of(*p) in here and self._free(*p) for p in way)
-        out, at = [], (u.x, u.y)
-        for r, n in ROUNDS:
-            ring = [stand(p) for p in [(sx + r * math.cos(2 * math.pi * i / n), sy + r * math.sin(2 * math.pi * i / n)) for i in range(n)]]
-            if not any(ring):
-                continue
-            cuts = [i for i in range(n) if not clear(ring[i - 1], ring[i])]
-            first = cuts[0] if cuts else min(range(n), key=lambda i: math.dist(ring[i], at))
-            strokes = []
-            for i in range(n):
-                p = ring[(first + i) % n]
-                if p is not None:
-                    if i and (first + i) % n not in cuts:
-                        strokes[-1].append(p)
-                    else:
-                        strokes.append([p])
-            if not cuts:
-                strokes[0].append(ring[first])  # all the way round
-            elif strokes and math.dist(strokes[-1][-1], at) < math.dist(strokes[0][0], at):
-                strokes = [s[::-1] for s in strokes[::-1]]
-            out += strokes
-            at = out[-1][-1] if out else at
-        return out
-
     def _search(self, u, r) -> bool:
-        """Beside people: his walk round the spot; True once both rounds are done."""
+        """Beside people: his walk round the mouth and the spot (fang_search); True once he has been to every place."""
         if "walk" not in r:
-            r["walk"], r["path"] = self._search_walk(u, r["spot"]), None
-            r["none"] = not r["walk"]
-        if r["none"]:  # nothing to walk is no search: the time runs out and the spot stays open
-            self._halt(u)
-            return False
+            way = fang_search.ways(self.m).get(r["spot"])
+            r["whole"] = way is not None and way.whole
+            r["walk"], r["path"] = [list(s) for s in way.strokes] if way is not None else [], None
         walk = r["walk"]
         if walk and r["path"] is not None and u.path is r["path"]:  # on a stroke
             walk[0] = list(u.path)
-        if walk and not walk[0]:
-            walk.pop(0)
+            if not walk[0]:
+                walk.pop(0)
         if not walk:
             self._halt(u)
-            return True
-        if walk and u.path and u.path is r["path"]:
+            return r["whole"]  # a place he can't touch, or no way known: the time runs out and the spot stays open
+        if u.path and u.path is r["path"]:
             self._goto(u, *u.dest, repath=math.inf)
         elif math.dist((u.x, u.y), walk[0][0]) > 1.0:
             r["path"] = None
             self._goto(u, *walk[0][0], repath=0.5)
         else:
-            if len(walk[0]) > 1:
-                walk[0].pop(0)  # by it: within his touch
             u.path, u.preq, u.dest = list(walk[0]), None, walk[0][-1]
             u.navv, u.stuck = self.nav.nav_version, (self.t, len(u.path), math.inf)
             r["path"] = u.path
@@ -574,7 +521,7 @@ class BotPlans:
             v.job = job if job and job[0] == "hold" else ("hold", v.x, v.y)
             if job and job[0] != "hold" and self._job_ok(job):
                 v.job = job
-        if r.get("met") is False and r.get("done"):  # both rounds walked to the end, and nobody was there
+        if r.get("met") is False and r.get("done"):  # every place about it touched, and nobody was there
             self.nest_empty[r["spot"]] = self.t
         self.bot_raided.add((r["spot"], self.day))
         self.bot_raids.pop(u.pid, None)
@@ -623,9 +570,9 @@ class BotPlans:
                 return True
             self._raid_end(u, r)
             return False
-        if mode == "search" or mode == "storm" and "met" in r:  # beside people: two rounds on foot (item 10g point 7)
+        if mode == "search" or mode == "storm" and "met" in r:  # beside people: the search on foot (item 10g point 7)
             done = r["done"] = self._search(u, r)
-            if not done and self.t - r["t"] < SEARCH_S * f:
+            if not done and self.t - r["t"] < fang_search.SEARCH_S * f:
                 return True
             if mode == "storm" and len(self.vdeaths) == r["vd"] and all((v.w or "bow") == "bow" for v in party):
                 self.log_event("storm", "storm failed: hero + bowman at the door (an axe or sword holds an L3)")
