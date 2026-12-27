@@ -573,8 +573,9 @@ def test_a_village_buys_only_whom_a_day_feeds():
 
 
 # D2, a full store counts: Numbers 3, Done means 20
-def small(people, *kinds, game=False, **res):
-    """A 3v3 village of `people`, the heroes too: these works, all others at the stone; no herds the village knows of."""
+def small(people, *kinds, game=False, free=False, **res):
+    """A 3v3 village of `people`, the heroes too: these works, all others at the stone, all hand-given unless `free`; no
+    herds the village knows of."""
     g = village(3, **res)
     extra = everybody(g) - people
     for v in folk(g, fang.VILLAGER)[-extra:] if extra else ():
@@ -583,6 +584,8 @@ def small(people, *kinds, game=False, **res):
     for v, k in zip(all_, kinds + ("stone",) * len(all_)):
         work(g, v, k)
     g._no_game = not game
+    if not free:
+        by_hand(g)
     assert everybody(g) == people
     return g
 
@@ -702,7 +705,7 @@ def test_the_wood_stays_under_the_day_alone():
 @pytest.mark.parametrize("food,goes", [(194, True), (193, False)])
 def test_a_second_picker_may_leave_a_full_store(food, goes):
     """27 people need 54, one picker brings 40: 54 + 10 x 14 = 194."""
-    g = small(27, "berries", "berries", *["water"] * 3, *["wood"] * 3, food=food)
+    g = small(27, "berries", "berries", *["water"] * 3, *["wood"] * 3, food=food, free=True)
     a, b = [v for v in folk(g) if g._work_of(v) == "berries"]
     for v in folk(g, fang.VILLAGER):
         if v not in (a, b):
@@ -740,9 +743,10 @@ def test_who_fell_unseen_eats_and_gathers_on_until_they_know(trade, told_code, s
         assert c.target_code[ft.SIZE] == told_code
 
 
+# D and what was brought home, and the size target's own help: Numbers 3, Done means 22
 def test_meat_brought_home_today_still_counts_when_the_herds_are_at_their_floor():
     """Bushes bare and herds down by second 100: a day's food came in all the same."""
-    g = small(23, "berries", "berries", "hunt", "water", "water", food=126)
+    g = small(23, "berries", "berries", "hunt", "water", "water", food=126, free=True)
     for n in g.nodes:
         if n["kind"] == "berries":
             n["amt"] = 0
@@ -769,6 +773,97 @@ def test_meat_brought_home_today_still_counts_when_the_herds_are_at_their_floor(
     assert (g._town_count().on["berries"], g._town_count().on["hunt"]) == (1, 1)
     g._dawn()
     assert g.meat_day == 0 and g._herds_left()
+
+
+def test_the_size_target_sends_one_for_food_then_buys():
+    g = small(23, "berries", "water", "water", *["wood"] * 5, food=126, game=True, free=True)
+    for v in folk(g):
+        if g._work_of(v) == "stone":
+            g.give_by_hand("h0", v)
+    for n in g.nodes:
+        if n["kind"] == "berries":
+            n["amt"] = 0
+    was = jobs(g)
+    size(g, 5)
+    one_pass(g)
+    (uid,) = [i for i, j in jobs(g).items() if j != was[i]]
+    v = g.units[uid]
+    assert v.job == ("hunt", None, True) and v.aim is None and not v.by_hand and g.settlers == 0 and g.target_code[ft.SIZE] == ft.ON_IT
+    now = jobs(g)
+    one_pass(g, 3)
+    assert jobs(g) == now and g.settlers == 3
+
+
+def test_the_next_one_goes_30_seconds_later():
+    g = small(27, "berries", "water", *["wood"] * 9, water=80, free=True)
+    work(g, next(v for v in folk(g) if g._work_of(v) == "water"), "wood")  # nobody at the river: 56 a day, one brings 60
+    g.settlers = 3  # and with these 62: two have to go
+    size(g)
+    one_pass(g)
+
+    def at():
+        return g._town_count().on.get("water", 0)
+    assert at() == 1 and g.settlers == 3
+    one_pass(g, int(30 * g._f()) - 1)
+    assert at() == 1 and g.settlers == 3 and g.target_code[ft.SIZE] == ft.ON_IT
+    one_pass(g, 2)
+    assert at() == 2
+
+
+def test_nobody_is_sent_when_nobody_is_free_or_it_would_not_help_or_it_is_late():
+    g = small(23, "berries", "water", "water", *["wood"] * 5, food=126, game=True)
+    was = jobs(g)
+    size(g)
+    one_pass(g, 6)
+    assert jobs(g) == was and g.settlers == 0 and g.target_code[ft.SIZE] == ft.NO_FOOD
+    g = small(23, "berries", "water", "water", *["wood"] * 5, food=126, free=True)  # the land has no more
+    was = jobs(g)
+    size(g)
+    one_pass(g, 6)
+    assert jobs(g) == was and g.settlers == 0 and g.target_code[ft.SIZE] == ft.BARREN
+    g = small(23, "berries", "water", "water", *["wood"] * 5, food=126, game=True, free=True)
+    night(g)
+    g.res["food"] = 126
+    was = jobs(g)
+    size(g)
+    one_pass(g, 6)
+    assert jobs(g) == was and g.settlers == 0 and g.target_code[ft.SIZE] == ft.DAWN
+
+
+def test_the_one_who_goes_leaves_a_work_that_can_spare_him():
+    """D: the last woodcutter stays, and a stock target's villager is its own."""
+    g = small(23, "berries", "water", "water", "wood", food=126, game=True)
+    v = next(v for v in folk(g) if g._work_of(v) == "wood")
+    v.by_hand = 0
+    size(g)
+    one_pass(g, 6)
+    assert g._work_of(v) == "wood" and g.target_code[ft.SIZE] == ft.NO_FOOD
+    v = next(v for v in folk(g) if g._work_of(v) == "stone")
+    v.by_hand, v.aim, v.aim_t = 0, ft.STONE, -1e9
+    g.res["stone"] = 0
+    want(g, ft.STONE, 100)
+    one_pass(g, 6)
+    assert g._work_of(v) == "stone" and v.aim == ft.STONE
+
+
+def test_the_one_who_should_go_and_fell_unseen_tells_nothing():
+    """ST-R9: he is sent as if he lived, and the settler is bought in both worlds."""
+    def world(dies):
+        g = small(23, "berries", "water", "water", "wood", "wood", food=126, game=True)
+        v = next(v for v in folk(g) if g._work_of(v) == "wood")
+        v.by_hand = 0
+        v.x, v.y = g._walkable(g.m["village"]["x"], g.play[3] - 4)
+        size(g, 3)
+        if dies:
+            g.kill(v.uid, by=unit(g, "v0").uid)
+            assert [f.uid for f in g.away] == [v.uid]
+        return g
+    a, b = world(False), world(True)
+    for _ in range(40):
+        for g in (a, b):
+            one_pass(g)
+        assert (a.settlers, a.target_code, a.res) == (b.settlers, b.target_code, b.res)
+    assert a.settlers == 3
 
 
 def test_a_weapon_keeps_the_reserve_and_the_rack_goes_first():

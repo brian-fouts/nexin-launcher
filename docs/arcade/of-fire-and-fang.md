@@ -6319,8 +6319,10 @@ the humans remember, never the truth.
   - code **14 "the land feeds no more"** instead of 13, when even with everybody at it the bushes and herds bring less than a day needs.
   - code 5 "food and water come first" stays for what really is a short store: U, a settler's price, the players' own food or water target. Food and Water rows keep "water comes first" / "food comes first" for it.
   - Order when several hold: on it, 7, 5, 12, 13, 14, dawn. All three count as stuck (item 6's line after 20 s): "Village size 20 of 22: too little food comes in. Send more for food."; with 12 "Send more for water."; with 14 nothing added.
-- **Built 2026-12-27** (branch `work/fang-full-store`; `_day_lacks` in `fang_targets.py`). One rule for everybody a target would take, and for whom a full stock lets go: he may leave the water or the food when the store
+- **Built 2026-12-27** (branch `work/fang-full-store`, with "the voted plan comes first", the meat brought home (`meat_day`) and village size's own help (`_send_for`); `_day_lacks` in `fang_targets.py`). One rule for everybody a target would take, and for whom a full stock lets go: he may leave the water or the food when the store
   carries it. The price is looked at first, so a store short of the next dawn still says code 5. A page without the new codes shows such a row without words and says no line.
+  Help goes out also while the store can't pay the next settler yet. From the recall to dawn nobody is sent, the row says "waits for dawn" when somebody would go. With the bushes bare he hunts while herds are left, else he waits at a bush for dawn. If the one who should go
+  fell unseen, the village counts him as sent, so nothing it does or says differs (ST-R9). Wood 380 at second 40, 3v3 seed 11: 37 of 39 pieces stand at dusk with and without the target (17 before).
 
 **The rest of the pass, looked over for the same trap: nothing else to change.** Wood under lights and repairs: a weapon and a fallen light keep tonight's lamps, a weapon the repairs too. Stock targets spend nothing. Arming after the recall:
 only who is safe, and D now holds there too. A soldier target fills up again after every loss, each time with a worker for good: that is what "keep 4 bows" says, and K and D are its floor.

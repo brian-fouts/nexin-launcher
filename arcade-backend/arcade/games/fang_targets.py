@@ -34,7 +34,7 @@ WAIT_TICKS = 3  # ... at most this much later when the repairs or the plan had t
 MOVES = 4  # villagers sent in one pass (ST-C1)
 ARMING = 4  # on their way to a weapon at once
 CREW = 2  # villagers at the lights at once
-REST_S = 30.0  # x f: who was placed or let go is left alone this long (lights may)
+REST_S = 30.0  # x f: who was placed or let go is left alone this long (lights may); the size target sends one this often
 CODE_S = 2.0  # x f: a reason shows once it held this long
 OVER = 24  # a stock fills this far past its number: two loads
 TRIP = 36  # units one villager is counted for: three loads
@@ -70,6 +70,7 @@ class Targets:
         self._edit_last = {}  # (player, k) -> when its last line went out
         self._edit_ts = []  # when the team's last lines went out
         self._tg_stuck = {}  # k -> since when it is stuck on a reason of STUCK
+        self._size_sent = -1e9  # when the size target last sent somebody for food or water
         self._tg_said = set()  # (k, day): the setter was told
         self._tg_first = set()  # players whose next view has it
         self.tg_passes = 0  # tests
@@ -214,7 +215,7 @@ class Targets:
     def _town_count(self):
         """Everything the ten targets read, from one look at each of the townspeople: who fell unseen is among them until
         the village knows, in the counts alone."""
-        p = SimpleNamespace(town=self._townspeople(), have=[0] * 5, on={}, at={}, may=[], free=[], held=0, crew=[], arming=0,
+        p = SimpleNamespace(town=self._townspeople(), have=[0] * 5, on={}, at={}, may=[], free=[], gone=None, held=0, crew=[], arming=0,
                             left=MOVES, save=set(), wants={}, rest=self._dusk is not None)
         at = {w: k for k, w in ARMS.items()}
         f = self._f()
@@ -321,17 +322,19 @@ class Targets:
                 return FEED_FIRST
         return self._leave_lacks(p, work)
 
-    def _pick(self, p, k, skill, x, y):
+    def _pick(self, p, k, skill, x, y, goal=None):
         """(villager, None) to send for target k, the best at `skill` near x, y; or (None, why nobody goes). No code (None)
-        when only one who can't come any more would have gone: the village doesn't know, so the reason stays."""
+        when only one who can't come any more would have gone: the village doesn't know, so the reason stays. `goal`: the
+        good he is to gather, a stock target's or what the size target sends for."""
+        goal = goal or STOCKS.get(k)
         best, why = None, set()
         for v in p.may:
             if k != LIGHTS:
-                if v.aim is not None and (k in STOCKS or v.aim == LIGHTS):
+                if v.aim is not None and (goal or v.aim == LIGHTS):
                     continue
-                if k in STOCKS:
+                if goal:
                     good = WORK_GOOD.get(self._work_of(v))
-                    if good == STOCKS[k]:
+                    if good == goal:
                         continue
                     other = next((o for o in p.wants if STOCKS[o] == good), None)
                     if other is not None and self._on_good(p, good) <= self._crew_for(p, other):
@@ -358,10 +361,11 @@ class Targets:
             v = best[1]
             if self.units.get(v.uid) is v:
                 return v, None
+            p.gone = v
             live = [w for w in p.may if self.units.get(w.uid) is w]
             if len(live) < len(p.may):  # the next best of the living
                 may, p.may = p.may, live
-                v, _ = self._pick(p, k, skill, x, y)
+                v, _ = self._pick(p, k, skill, x, y, goal)
                 p.may = may
                 return v, None
         return None, next((c for c in (ON_IT, FEW_GATHER, FEED_FIRST, NO_WATER, NO_FOOD, BARREN, DAWN) if c in why), NOBODY)
@@ -607,7 +611,8 @@ class Targets:
 
     def _fill_size(self, p):
         """One settler, while food and water still cover the next dawn and their own targets after paying, and a day of both,
-        or a full store, feeds everybody, the settlers bought and this one too (D, D2)."""
+        or a full store, feeds everybody, the settlers bought and this one too (D, D2). Where more hands would mend that, one
+        free villager goes for food or water first."""
         strength = self.townsfolk_known() + self.settlers
         if strength >= self.targets[SIZE]:
             return MET
@@ -615,14 +620,55 @@ class Targets:
             return FULL
         price = settler_price(strength, self.s0)
         keep = {g: max(n, self.stock_target(g)) for g, n in p.need.items()}
+        why = None
+        for good, n in sorted(upkeep_need(1).items(), reverse=True):  # water first
+            why = why or self._day_lacks(p, good, more=n, pays=price.get(good, 0))
+        code = self._send_for(p, "water" if why == NO_WATER else "food") if why in (NO_WATER, NO_FOOD) else why
+        if code == ON_IT:
+            return code
         if any(self.res[g] - n < keep.get(g, 0) for g, n in price.items()):
             return FEED_FIRST
-        for good, n in sorted(upkeep_need(1).items(), reverse=True):  # water first
-            why = self._day_lacks(p, good, more=n, pays=price.get(good, 0))
-            if why is not None:
-                return why
+        if why is not None:
+            return why if code == NOBODY else code
         self.buy_settler(strength, keep=keep)
         return ON_IT if strength + 1 < self.targets[SIZE] else MET
+
+    def _send_for(self, p, good):
+        """The size target sends one free villager for food or water, REST_S before the next. He stays there as in any default
+        job, no target's. ON_IT; NOBODY: none can go; DAWN: one will."""
+        if self.t < self._size_sent + REST_S * self._f() - 1e-9:
+            return ON_IT
+        if p.door is None or p.held >= p.most:
+            return NOBODY
+        work, node = good, None
+        if good == "food":
+            on = p.at.get("berries", 0)
+            grows = min(DAY_LOAD * (on + 1), p.grown) - min(DAY_LOAD * on, p.grown)
+            on = p.at.get("hunt", 0)
+            runs = min(HUNT_DAY * (on + 1), p.game) - min(HUNT_DAY * on, p.game) if self._herds_left() else 0
+            work = "hunt" if runs > (grows if p.berries else 0) else "berries"  # (bushes picked bare bear again at dawn)
+        if work != "hunt":
+            node = self._nearest_node(work, *p.door) or next((n for n in self.nodes if n["kind"] == work), None)
+            if node is None:
+                return NOBODY
+        rest, p.rest = p.rest, False
+        v, why = self._pick(p, SIZE, LOAD_SKILL.get("meat" if work == "hunt" else work), *((node["x"], node["y"]) if node else p.door), good)
+        p.rest = rest
+        if v is None and why is None:
+            v = p.gone  # as far as they know he goes: the place is filled, and a settler more comes just the same (ST-R9)
+        if v is None:
+            return ON_IT if why == ON_IT else NOBODY
+        if rest:
+            return DAWN  # nobody is sent out from the recall to dawn
+        if p.left <= 0:
+            return ON_IT
+        self._sent(p, v, SIZE)
+        v.aim = None
+        v.job = ("gather", node["i"]) if node else ("hunt", None, True)
+        v.path, v.preq, v.dest = [], None, None
+        self._moves(p, None, work)
+        self._size_sent = self.t
+        return ON_IT
 
     # ------------------------------------------------------------------------------------------- the reason (Numbers 6)
     def _target_says(self, k, code):
