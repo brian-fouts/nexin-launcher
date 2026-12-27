@@ -91,6 +91,7 @@ def test_wherever_the_building_stands_the_line_is_closed_or_the_gap_stays(n):
                     if any(o[1][0] != "line" and P.overlap(o[1][1:], foot) for o in g._plan_pieces()):
                         continue
                     g.hrows = {b: r for b, r in rows.items() if g._plan_ident(r[0]) not in run_}
+                    g.hknown_ver += 1
                     if any(P.overlap(g._plan_ident(r)[1:], foot) for r, _ in g.hrows.values()):
                         continue
                     runs = g._stretches(run_)
@@ -140,6 +141,7 @@ def test_the_towns_only_gate_is_never_replaced_a_second_one_can_be():
     assert g.bend_for((at,))
     other = next(b for b in g.buildings.values() if b.kind == "gate")
     g.hrows[other.bid][0][7] = 1  # the second one isn't up
+    g.hknown_ver += 1
     assert g.bend_for((at,)) is None
 
 
@@ -261,6 +263,7 @@ def ask(g, kind, x, y, f=0, pid="h0", wait=True):
     if wait:
         g.t += B.ASK_S
     g.command(pid, {"t": "plan", "a": "ask", "k": kind, "f": f, "x": x, "y": y})
+    g.asks_tick()
     g.emit = was
     return out
 
@@ -310,10 +313,164 @@ def test_an_ask_has_a_clock_of_its_own_and_nonsense_gets_no_answer():
         g.t += 1
         out, g.emit = [], lambda k, **e: out.append(k)
         g.command("h0", {"t": "plan", "a": "ask", "k": "tower", "f": 0, "x": x, "y": y, **bad})
+        g.asks_tick()
         assert out in ([], ["wallask"])  # a place off the map is cut to its edge
         del g.emit
     g.town_plan = -1
     assert not ask(g, "tower", x, y)
+
+
+def gap_more(g, n=1, kind="torch", owner="h0"):
+    """n standing walls of the line, each a few pieces from the next gap, make way for a person's `kind`: their buildings."""
+    out, ring = [], g._plan_ring
+    for _ in range(n):
+        known = {g._plan_ident(r) for r, _ in g.hrows.values()}
+        items = {e[1]: g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"}
+        gone = {k for k, at in enumerate(ring) if at not in known}
+        far = lambda k: min(min((k - o) % len(ring), (o - k) % len(ring)) for o in gone)  # noqa: E731
+        k = next(k for k, at in enumerate(ring) if at in known and items[at][1] == "wall" and far(k) >= 2)
+        at, it = ring[k], items[ring[k]]
+        g.destroy_building(next(b.bid for b in g.buildings.values() if g._plan_ident(b.row()) == at))
+        see_gone(g)
+        dx = 1.0 if it[4] else 0.0
+        b = g.place_building(kind, it[2] - dx, it[3] - (0.0 if it[4] else 1.0), f=0, owner=owner)
+        assert b is not None, it
+        rp.see(g, b)
+        g.hknown_ver += 1
+        out.append(b)
+    return out
+
+
+def test_a_gap_elsewhere_that_nothing_fits_changes_no_answer_here():
+    g, b = blocked("tower", bends=True)
+    x, y = b.cx, b.cy
+    g.destroy_building(b.bid)
+    see_gone(g)
+    gap_more(g)
+    real, seen = g.bend_for, []
+
+    def nowhere(run_, more=None):
+        seen.append(run_)
+        return None if any(at in run_ for at in other) else real(run_, more)
+    rows = [r for r, _ in g.hrows.values()]
+    items = {e[1]: g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"}
+    known = {g._plan_ident(r) for r in rows}
+    other = {at for at, it in items.items() if at not in known and g._in_its_place(it, rows) is not None}
+    assert other
+    g.bend_for = nowhere
+    assert answer(g, "tower", x, y) == B.AROUND and seen and not other & set(seen[0])
+
+
+def test_the_places_beside_it_that_buildings_keep_out_are_one_gap_with_it():
+    g, b = blocked("tower", bends=True)
+    ring, known = g._plan_ring, {g._plan_ident(r) for r, _ in g.hrows.values()}
+    k = next(k for k, at in enumerate(ring) if at not in known)
+    left = {e[1]: e for e in g._plan_pieces() if e[1] in (ring[k], ring[k - 1])}
+    g._in_its_place = lambda it, rows: b
+    assert g._widened((ring[k],), left, []) == (ring[k - 1], ring[k])
+    g._in_its_place = lambda it, rows: None
+    assert g._widened((ring[k],), left, []) == (ring[k],)
+
+
+def test_one_search_a_tick_for_everybody_and_only_the_latest_question_counts():
+    g, b = blocked("tower", bends=True)
+    x, y = b.cx, b.cy
+    g.destroy_building(b.bid)
+    see_gone(g)
+    out, searched, real = [], [], g.wall_leaves
+    g.emit = lambda k, **e: out.append((e["to"], e["kd"], e["r"]))
+    g.wall_leaves = lambda *a: searched.append(a) or real(*a)
+    for pid, kind in (("a", "tower"), ("b", "bell"), ("c", "tower"), ("a", "torch"), ("a", "forge")):
+        g.t += B.ASK_S
+        g.wall_ask(pid, {"k": kind, "f": 0, "x": x, "y": y})
+    g.asks_tick()
+    assert [o[:2] for o in out] == [("b", "bell")] and len(searched) == 1
+    g.asks_tick()
+    g.asks_tick()
+    assert [o[:2] for o in out] == [("b", "bell"), ("c", "tower"), ("a", "forge")] and len(searched) == 3
+    g.t += 1
+    g.wall_ask("d", {"k": "tower", "f": 0, "x": x, "y": y})
+    g.asks_tick()
+    assert len(searched) == 3 and out[-1][0] == "d"  # known already
+    g.hknown_ver += 1
+    g.t += 1
+    g.wall_ask("d", {"k": "tower", "f": 0, "x": x, "y": y})
+    g.asks_tick()
+    assert len(searched) == 4
+
+
+def test_a_look_searches_two_gaps_and_tells_nobody_about_the_others_yet():
+    g, b = blocked("tower", bends=True)
+    gap_more(g, 4)
+    missing = {i for i in g._plan_ring if i not in {g._plan_ident(r) for r, _ in g.hrows.values()}}
+    runs = g._stretches(missing)
+    assert len(runs) >= 5
+    seen = []
+    g.bend_for = lambda run_, more=None: seen.append(run_)  # nothing fits anywhere
+    of = {at: b for at in missing}
+    told = [set(g.bend_round(of)) for _ in range(4)]
+    assert [len(t) for t in told[:2]] == [sum(map(len, seen[:2])), sum(map(len, seen[:4]))]
+    assert told[-1] == missing and len(seen) == len(runs)
+    g.hknown_ver += 1  # a change: who waited longest comes first, nobody is left out for good
+    seen.clear()
+    for _ in range(len(runs)):
+        g.hknown_ver += 1
+        g.tick_no += g.TICK
+        g.bend_round(of)
+    assert set(seen) == set(runs)
+
+
+def test_somebody_who_stands_in_a_gap_begins_no_bend_and_a_building_beside_waits():
+    """One of each at once: a tower in one gap, a posted worker in another."""
+    g, b = blocked("tower", bends=True)
+    b.since = g.t - 100
+    ring, known = g._plan_ring, {g._plan_ident(r) for r, _ in g.hrows.values()}
+    hole = next(k for k, at in enumerate(ring) if at not in known)
+    at = ring[(hole + len(ring) // 2) % len(ring)]
+    it = next(g._piece_item(e) for e in g._plan_pieces() if e[1] == at)
+    g.destroy_building(next(o.bid for o in g.buildings.values() if g._plan_ident(o.row()) == at))
+    see_gone(g)
+    v = rp.workers(g)[0]
+    v.x, v.y, v.leader, v.carry, v.path, v.job = it[2], it[3], None, None, [], ("hold", it[2], it[3])
+    v.posted, v.by_hand = (v.job, "h0"), True
+    said, got, real = words(g), [], g.bend_round
+    g.bend_round = lambda blocked_, start=True: got.append((dict(blocked_), start)) or real(blocked_, start)
+    run(g, 12)
+    assert got and all(set(bl.values()) == {b} and at not in bl and not start for bl, start in got)
+    assert not g.town_bends and len(said) == 1 and "somebody you posted stands" in said[0]
+    v.x, v.y = g.m["village"]["x"], g.m["village"]["y"]
+    v.job, v.posted = ("hold", v.x, v.y), None
+    run(g, 60)
+    assert g.town_bends and g._wall_plan()[0] == [] and len(said) == 1
+
+
+def test_ten_gaps_and_six_people_asking_stay_cheap():
+    g, b = blocked("tower", bends=True)
+    gap_more(g, 9)
+    x, y = b.cx, b.cy
+    ps = [f"p{i}" for i in range(6)]
+    ticks = []
+
+    def asked():
+        g.hknown_ver += 1
+        g.t += 1
+        for i, pid in enumerate(ps):
+            g.wall_ask(pid, {"k": ("tower", "bell", "forge")[i % 3], "f": i % 4, "x": x + i % 2, "y": y})
+    for _ in range(5):
+        asked()
+        while g._asks:
+            t = best_of(g.asks_tick, 1)
+            ticks.append(t)
+    ticks.sort()
+    slow = ticks[-3]  # a pause of the machine isn't ours
+    g.tick_no += 11 - g.tick_no % g.TICK
+
+    def look():
+        g.hknown_ver += 1
+        g._gap_tick()
+    once = best_of(look)
+    print(f"ask {slow:.2f} ms a tick, look {once:.2f} ms")
+    assert slow < 8.0 * perf_scale() and once < 5.0 * perf_scale()
 
 
 # ------------------------------------------------------------------------------------------------- the vampires' side

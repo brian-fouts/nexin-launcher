@@ -3,7 +3,7 @@
 // pool shader reads (art/fangMaterials.ts fangPoolLight). It works from what this page's own side knows, its static; the
 // server sends no table and no shape. Map metres, y north.
 import * as THREE from "three";
-import { LIGHT, OWN_KIND, POOL_SLOTS, poolFlickerOwn, type GroundPools } from "../art/fangMaterials";
+import { LIGHT, LIGHT_EVEN, OWN_KIND, POOL_SLOTS, poolFlickerOwn, type GroundPools } from "../art/fangMaterials";
 import { boxOn, type BuildingRow, type Kind } from "./fangVillage";
 
 export const LIGHT_BLOCKERS: ReadonlySet<Kind> = new Set<Kind>(["storehouse", "forge", "tower"]);
@@ -268,7 +268,8 @@ export class LightShadows {
     this.opened = false; this.waits = waits; this.cellTexture.needsUpdate = true;
   }
   /** Leaves a light out of a square where another one is clear all over it, at its weakest there as strong as this one at its
-   *  strongest, and no dimmer: by the one rule a light weaker than a clear one never changes the answer. At most `n` squares. */
+   *  strongest, and no dimmer: by the one rule a light weaker than a clear one never changes the answer. A light that may be cut there goes only when it is
+   *  LIGHT_EVEN weaker: nearer than that it still draws half of the soft line. At most `n` squares. */
   private cull(n: number) {
     if (!this.waits) return;
     this.unread = 0;
@@ -277,16 +278,21 @@ export class LightShadows {
     for (; n > 0 && this.waits > 0; this.at = (this.at + 1) & (C * C - 1)) {
       const q = this.at; if (this.stale[q] !== WAITS) continue;
       this.stale[q] = 0; this.waits--; n--;
-      const reach = this.near[2 * q], cut = this.near[2 * q + 1]; let keep = reach, first = 0, top = -Infinity; on.length = 0;
+      const reach = this.near[2 * q], cut = this.near[2 * q + 1]; let keep = reach, first = 0, top = -Infinity, best = -Infinity; on.length = 0;
       for (let i = 0; i < POOL_SLOTS; i++) if ((reach >>> i) & 1) {
         const l = this.lights[i]!, s = this.spans[i]!, x = l[0], y = l[1], r = l[2], u0 = s[0], v0 = s[2], u = u0 + (((q & (C - 1)) - u0) & (C - 1)), v = v0 + ((Math.floor(q / C) - v0) & (C - 1)); // the square itself, not one a wrap away
         const x0 = u * S - x, y0 = v * S - y, x1 = x0 + S, y1 = y0 + S, a = Math.max(x0, 0, -x1), b = Math.max(y0, 0, -y1), d = Math.max(-x0, x1), e = Math.max(-y0, y1), far = d * d + e * e;
         us[i] = u; vs[i] = v; high[i] = 1 - (LIGHT.fall * (a * a + b * b)) / (r * r);
         low[i] = this.gains[i] > 0 && this.rows[i].made && !((cut >>> i) & 1) && far < r * r ? 1 - (LIGHT.fall * far) / (r * r) : -Infinity; // -Infinity: it leaves nobody out
+        if (low[i] > best) best = low[i];
         on.push(i);
         const mid = high[i] - (((cut >>> i) & 1) ? 1 : 0); if (mid > top) { top = mid; first = i; }
       }
-      for (const i of on) for (const j of on) if (j !== i && low[j] >= high[i] && this.gains[i] > 0 && this.gains[j] >= this.gains[i] - 0.002 && us[j] === us[i] && vs[j] === vs[i]) { keep &= ~(1 << i); break; }
+      for (const i of on) {
+        const need = high[i] + ((cut >>> i) & 1) * LIGHT_EVEN, gain = this.gains[i] - 0.002, u = us[i], v = vs[i];
+        if (need > best || this.gains[i] <= 0) continue; // not even the best of them does it: most lights, most squares
+        for (const j of on) if (low[j] >= need && j !== i && this.gains[j] >= gain && us[j] === u && vs[j] === v) { keep &= ~(1 << i); break; }
+      }
       c[4 * q] = keep; c[4 * q + 1] = cut & keep; c[4 * q + 3] = first;
     }
   }

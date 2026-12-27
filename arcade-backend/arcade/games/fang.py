@@ -151,6 +151,7 @@ class Unit:
         # villagers (fang_village): order, load, path, work timer, hunger, watchtower post, bow cooldown
         self.job = None
         self.carry = None
+        self.posted = None  # (its hold job, pid): a person sent it to stand just there (fang_walls)
         self.aside = None  # a waiting worker asked off a planned building site waits here (fang_botplan)
         self.path = []
         self.preq = None
@@ -629,6 +630,7 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
             self.villagers_step(dt)
             self._town_tick()
             self._gap_tick()
+            self.asks_tick()
         for u in self.units.values():
             if not u.alive:
                 continue
