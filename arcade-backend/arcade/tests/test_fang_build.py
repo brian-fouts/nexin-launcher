@@ -330,18 +330,22 @@ def test_a_blocked_spot_is_skipped_and_tried_again():
     assert g.plan_calcs >= 2
 
 
-def test_an_idle_villager_on_the_spot_steps_aside_one_posted_there_by_hand_stays():
-    for by_hand in (False, True):
-        g = town()
-        p = missing(g)[0]
-        s = next(u for u in g.units.values() if u.kind == fang.SOLDIER)
-        s.x, s.y = P.spot(g, p)
-        s.job, s.by_hand = ("hold", s.x, s.y), by_hand
-        v = workers(g)[0]
-        order(g, [v])
-        step(g, 400)
-        up = any(ident(g, b) == P.ident(p) for b in g.buildings.values())
-        assert up is not by_hand
+@pytest.mark.parametrize("who,by_hand,came,stays", [
+    ("soldier", False, None, False), ("soldier", True, None, True), ("soldier", True, "h0", True), ("worker", False, "h0", True),
+    ("worker", True, "a job", False), ("worker", True, None, True)])
+def test_an_idle_villager_on_the_spot_steps_aside_one_posted_there_by_hand_stays(who, by_hand, came, stays):
+    """`came`: whose order it was that it stands there; "a job" ended there; None: nothing tells, so who has a person's mark stays."""
+    g = town()
+    p = missing(g)[0]
+    s = next(u for u in g.units.values() if u.kind == fang.SOLDIER) if who == "soldier" else workers(g)[3]
+    s.x, s.y = P.spot(g, p)
+    s.job, s.by_hand = ("hold", s.x, s.y), by_hand
+    s.stand = (s.job, None if came == "a job" else came) if came else None
+    v = workers(g)[0]
+    order(g, [v])
+    step(g, 400)
+    assert any(ident(g, b) == P.ident(p) for b in g.buildings.values()) is not stays
+    assert s.by_hand is by_hand and (s.job == ("hold", *P.spot(g, p))) is stays
 
 
 def test_a_foreign_building_on_the_spot_is_known_from_memory_alone():

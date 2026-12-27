@@ -432,14 +432,14 @@ def test_somebody_who_stands_in_a_gap_begins_no_bend_and_a_building_beside_waits
     see_gone(g)
     v = rp.workers(g)[0]
     v.x, v.y, v.leader, v.carry, v.path, v.job = it[2], it[3], None, None, [], ("hold", it[2], it[3])
-    v.posted, v.by_hand = (v.job, "h0"), True
+    v.stand, v.by_hand = (v.job, "h0"), True
     said, got, real = words(g), [], g.bend_round
     g.bend_round = lambda blocked_, start=True: got.append((dict(blocked_), start)) or real(blocked_, start)
     run(g, 12)
     assert got and all(set(bl.values()) == {b} and at not in bl and not start for bl, start in got)
     assert not g.town_bends and len(said) == 1 and "somebody you posted stands" in said[0]
     v.x, v.y = g.m["village"]["x"], g.m["village"]["y"]
-    v.job, v.posted = ("hold", v.x, v.y), None
+    v.job, v.stand = ("hold", v.x, v.y), None
     run(g, 60)
     assert g.town_bends and g._wall_plan()[0] == [] and len(said) == 1
 

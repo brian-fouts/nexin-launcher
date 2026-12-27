@@ -153,7 +153,10 @@ class Skills:
     # ------------------------------------------------------------------------------------------- by hand (VS-R12, R13)
     def give_by_hand(self, pid, v):
         """v got an order of player `pid`; a bot's order (or None) marks nobody."""
-        if pid is None or pid in self.bots or v.by_hand:
+        if pid is None or pid in self.bots:
+            return
+        v.hand = pid
+        if v.by_hand:
             return
         self.aim_off(v)  # ST-R6: no target holds it any more
         v.by_hand = True

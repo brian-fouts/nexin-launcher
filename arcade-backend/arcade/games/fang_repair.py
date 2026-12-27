@@ -215,7 +215,10 @@ class Repairs:
         job = v.mend_base
         if job and (job[0] == "hold" or self._job_ok(job)):
             return job
-        return self._by_storehouse(v)
+        job = self._by_storehouse(v)
+        if not (v.job and v.job[0] == "hold"):
+            v.stand = job, None
+        return job
 
     def _mend_home(self, v):
         """Back to the job before; while the village goes in for the night, on to the light (fang_night)."""
