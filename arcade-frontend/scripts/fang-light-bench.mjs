@@ -73,6 +73,8 @@ if (flag("time")) for (const [name, sc] of arg("scene") ? Object.entries(JSON.pa
   // short calls, so that a busy machine doesn't cut one off; each round's own two times are compared, the middle of all rounds counts
   const runs = []; for (let k = 0; k < 10; k++) runs.push(...await call("L.time()"));
   const mid = (a, q = 0.5) => a.sort((x, y) => x - y)[Math.floor(a.length * q)], more = (q) => ((mid(runs.map(([a, b]) => b / a), q) - 1) * 100).toFixed(1);
+  const most = /^(full-town|village-centre)$/.test(name) ? 0 : /^(heavy|braziers)/.test(name) ? (H < 500 ? 16 : 12) : Infinity; // LS-R10
+  if (Number(more(0.5)) > most) { bad = 1; console.log(`FAIL over LS-R10's ${most}% at ${W}x${H}:`); }
   console.log(`${W}x${H} ${name} side ${side}: ${info.slots} lights in the picture, frame ms without ${mid(runs.map((r) => r[0])).toFixed(2)} / with ${mid(runs.map((r) => r[1])).toFixed(2)}, ${more(0.5)}% longer (${more(0.25)} to ${more(0.75)}); calls ${off.calls} / ${info.calls}, triangles ${off.triangles} / ${info.triangles}`);
 }
 if (flag("shots")) for (const [name, sc] of arg("scene") ? Object.entries(JSON.parse(readFileSync(arg("scene"), "utf8"))) : Object.entries(SCENES).filter(([n]) => arg("only") ? new RegExp(arg("only")).test(n) : flag("all") || (n !== "heavy" && n !== "full-town"))) for (const side of [0, 1]) for (const on of [false, true]) {

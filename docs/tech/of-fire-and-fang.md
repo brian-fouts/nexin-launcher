@@ -1923,10 +1923,10 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
     - **A building in shadow** keeps a minimum brightness (`CUT_FILL`). Drawing only, never on ground or people.
     - **Under a watchtower** the ground is drawn dark from 1.0 m in. Drawing only: nobody can stand there, and the server's answer is unchanged. Units keep the 0.3 m of LS-R2.
     - CPU: a table <= 0.1 ms, 2 a frame, 96 squares a frame, together <= 2 ms a frame at 4x throttle and only after a change; all at once at the load gate.
-    - GPU, the frame against the same one without shadows (cto, 2026-12-27; it was 10% at both sizes):
-      - `heavy` (32 lights, 20 of them braziers, 5 to 6 m apart: more than normal play builds), both views: <= 10% longer at 1280x800, <= 16% at 844x390.
+    - GPU, the frame against the same one without shadows (cto, 2026-12-27; it was 10% at both sizes, then 10% / 16%, and 12% / 16% since no light drops out any more):
+      - `heavy` (32 lights, 20 of them braziers, 5 to 6 m apart: more than normal play builds), both views: <= 12% longer at 1280x800, <= 16% at 844x390. Measured 10.5 to 11.3 and 13.7 to 15.9: the phone's size has no room left, so **the next addition to this shader saves something first**.
       - `full-town` and `village-centre`: not slower, at both sizes.
-      - `braziers-1v1` and `braziers-6v6`: over 10% at 1280x800 or 16% at 844x390 goes back to the cto.
+      - `braziers-1v1` and `braziers-6v6`: over 12% at 1280x800 or 16% at 844x390 goes back to the cto.
       - The bench runs on the Mac at pixel ratio 1, a phone draws at up to 1.5: these shares don't give a phone's ms.
       - If a phone proves too slow: first the pixel ratio on small screens from 1.5 to 1.25, then the soft edge where two lights meet; never a cap on lights or a cheaper rule.
     - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
