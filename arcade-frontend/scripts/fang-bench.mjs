@@ -11,6 +11,7 @@
 //        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png [--frames n --every ms [--half]]] [--json] [--day] (noon instead of night: SH9 by day)
 //        [--probe pairs|seq] [--pairs n] (SH9 shadow probe mode, see probeMode)
 //        [--size WxH] (the page, default 1280x800; phone landscape 844x390)
+//        [--crowd] (docs/tech CR: 48 people round you, held to CROWD_LIMITS as well)
 //        [--film dir] (the load at 15 fps until the textures are in) [--no-tex-wait]
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -26,7 +27,7 @@ if (!process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profil
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 const flag = (k) => process.argv.includes(`--${k}`);
-const url = arg("url", "http://localhost:5300/of-fire-and-fang?bench=1") + `&side=${arg("side", "0")}` + (flag("day") ? "&phase=day&t=150" : "");
+const url = arg("url", "http://localhost:5300/of-fire-and-fang?bench=1") + `&side=${arg("side", "0")}` + (flag("day") ? "&phase=day&t=150" : "") + (flag("crowd") ? "&crowd=48" : "");
 const secs = Number(arg("secs", 10)), warm = Number(arg("warm", 25)), throttle = Number(arg("throttle", 4));
 const dpr = Number(arg("dpr", 1)), shot = arg("shot", null), pools = flag("pools");
 // SH9 probe: "pairs" (default; alternating with/without frames, median difference + IQR, load-proof) or "seq" (the old
@@ -102,6 +103,8 @@ export const LIMITS = [
   ["FB", "shadow pass draw calls", (r) => r.split?.shadow.calls ?? Infinity, 35],
   ["FB", "shadow pass triangles", (r) => r.split?.shadow.triangles ?? Infinity, 110000],
 ];
+/** CR: the frame (main + shadow) with the whole village round you: [calls, triangles] on a wide page and on a phone. */
+export const CROWD_LIMITS = { wide: [105, 370000], phone: [108, 400000] };
 /** FB6: the day bench's shadow pass draws at least this many triangles (the shadow-only layer is in it). */
 export const SHADOW_FLOOR = 60000;
 /** FB5: the main / shadow split of a run from its shadow probe (null without one). */
@@ -196,7 +199,11 @@ async function main() {
     calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0, shadow, split: splitOf(shadow),
     models: await evalJs("window.__fangModels ? window.__fangModels() : null"), // WC3: which models loaded
     programsBySec: samples.map((x) => x.programs), maxFrame: Math.round(o.at(-1) ?? 0) }; // AS6: no compile at a drain
-  const checks = LIMITS.map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
+  const [cc, ct] = vh < 500 ? CROWD_LIMITS.phone : CROWD_LIMITS.wide;
+  const limits = !flag("crowd") ? LIMITS : [...LIMITS.filter(([p]) => p !== "FB"), // FB5's limits are the empty village's
+    ["CR", "crowd: frame draw calls (main + shadow)", (r) => r.split ? r.split.main.calls + r.split.shadow.calls : Infinity, cc],
+    ["CR", "crowd: frame triangles (main + shadow)", (r) => r.split ? r.split.main.triangles + r.split.shadow.triangles : Infinity, ct]];
+  const checks = limits.map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
   // FB6: a floor on the day bench's shadow pass: the shadow-only layer (fangShadowCast.castOnLayer) hooks three's render
   // order; a three change that drops those meshes from the shadow pass (proxies alone ~48k) fails here
   if (flag("day")) { const v = r.split?.shadow.triangles ?? 0; checks.push({ p: "FB6", label: "shadow pass triangles (day floor)", value: v, max: `>= ${SHADOW_FLOOR}`, ok: v >= SHADOW_FLOOR }); }

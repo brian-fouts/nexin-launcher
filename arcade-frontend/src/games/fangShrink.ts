@@ -1,4 +1,4 @@
-// A shorter triangle list for the same points (docs/tech R7): edges collapse onto one of their own ends, cheapest first by
+// A shorter triangle list for the same points (docs/tech CR): edges collapse onto one of their own ends, cheapest first by
 // the squared distance to the planes they give up (Garland and Heckbert). No point moves and none is made, so the skin, the
 // normals and the texture stay as they are, and both lists stand in the same pose. No WebGL here (fangShrink.test.ts).
 

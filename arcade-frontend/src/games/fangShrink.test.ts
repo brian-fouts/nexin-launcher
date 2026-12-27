@@ -1,4 +1,4 @@
-// R7: the shorter triangle list of a far body.
+// CR: the shorter triangle list of a far body.
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { shrink, type Points } from "./fangShrink";
@@ -19,7 +19,7 @@ function shape(idx: ArrayLike<number>, g: THREE.BufferGeometry) {
 const run = (g: THREE.BufferGeometry, target: number, more: Partial<Points> = {}) =>
   shrink(g.index!.array, { position: g.getAttribute("position").array, uv: g.getAttribute("uv").array, normal: g.getAttribute("normal").array, ...more }, target);
 
-describe("a shorter triangle list (R7)", () => {
+describe("a shorter triangle list (CR)", () => {
   it("a closed shape with a texture seam keeps its size and stays closed", () => {
     const g = new THREE.SphereGeometry(0.5, 40, 30), was = shape(g.index!.array, g), out = run(g, 500), is = shape(out, g);
     expect(out.length / 3).toBeLessThanOrEqual(500); expect(out.length / 3).toBeGreaterThan(400);

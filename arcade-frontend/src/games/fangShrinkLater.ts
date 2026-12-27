@@ -1,4 +1,4 @@
-// fangShrink in a worker (docs/tech R7): the full bodies are drawn until a model's shorter list is in, so neither loading
+// fangShrink in a worker (docs/tech CR): the full bodies are drawn until a model's shorter list is in, so neither loading
 // nor the first picture waits for it.
 import type { Points } from "./fangShrink";
 

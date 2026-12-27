@@ -198,7 +198,7 @@ const CHOP_CLAIMS = new ChopClaims(); // F4: this frame's chop stands (one chopp
 
 /** RP: workStand's scratch, and the via state after a tearing (tear-end: only once the bar has given way). */
 const WORK_OUT = { x: 0, y: 0, a: 0 };
-/** R7: who is drawn by fangCrowd's lists. */
+/** CR: who is drawn by fangCrowd's lists. */
 const CROWD_MODELS: ReadonlySet<string> = new Set([MODEL[KIND.hero], MODEL[KIND.villager], MODEL[KIND.soldier], "fang-worker-girl"]);
 const TEAR_END = graphOf(KIND.vampire).names.indexOf("tear~idle");
 
@@ -230,7 +230,7 @@ interface Actor {
   burn?: { u: ScorchU; anchors: THREE.Object3D[]; pts: THREE.Vector3[]; layer: THREE.AnimationAction | null; on: boolean };
   /** F6: a vampire's hand-anchor bones (null: none; undefined: not looked up yet) */
   hands?: Hands | null;
-  /** R7: which of its props are drawn (fangCrowd); absent: its whole mesh */
+  /** CR: which of its props are drawn (fangCrowd); absent: its whole mesh */
   dressed?: Dressed; lying?: boolean;
   /** UD1: on its way out: its row is gone (fangLeave) */
   leave?: Leaving;
@@ -1230,7 +1230,7 @@ export class FangScene {
 
   private readonly fullPick = new FullPick();
   private crowd: Actor[] = []; private crowdPos: number[] = []; private crowdFull: boolean[] = [];
-  /** R7: the 12 townspeople nearest to the point the camera follows wear their whole body, the others the far one. Your own
+  /** CR: the 12 townspeople nearest to the point the camera follows wear their whole body, the others the far one. Your own
    *  hero and every body lying (also in a vampire's hands or under one feeding) are whole always, on top of the 12. */
   private dressCrowd(now: number) {
     const list = this.crowd, pos = this.crowdPos, full = this.crowdFull;

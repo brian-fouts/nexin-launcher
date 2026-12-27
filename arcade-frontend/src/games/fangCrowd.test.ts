@@ -1,7 +1,9 @@
-// R7: a townsperson's hidden tools, loads and weapons aren't drawn, and nothing that shows is ever left out.
+// CR: a townsperson's hidden tools, loads and weapons aren't drawn, and nothing that shows is ever left out.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import { crowdRows } from "./fangBenchPage";
+import { WEAPONS, WEAPON_CODE } from "./fangLogic";
 import { shrink } from "./fangShrink";
 import { shrinkLater } from "./fangShrinkLater";
 import { BodyLists, FAR_BODY, FULL_KEEP_M, FULL_MAX, FullPick, PROP_GONE, dress, shadeFar, skinOf, type Dressed } from "./fangCrowd";
@@ -38,7 +40,7 @@ function seen(m: THREE.SkinnedMesh): string[] {
 }
 const worn = (mesh: THREE.SkinnedMesh, lists: BodyLists): Dressed => ({ lists, mesh, mask: -1 });
 
-describe("the props of a townsperson (R7)", () => {
+describe("the props of a townsperson (CR)", () => {
   it("draws exactly the triangles that have any size, for every mix of props and in the middle of a change", () => {
     const { mesh, bones } = rig(), full = mesh.geometry, d = worn(mesh, BodyLists.of(mesh)!);
     for (const bow of [0, 1e-4, 0.01, 0.4, 1]) for (const axe of [0, 1e-4, 0.01, 0.4, 1]) {
@@ -111,7 +113,7 @@ describe("the props of a townsperson (R7)", () => {
   });
 });
 
-describe("the shorter lists come from a worker (R7)", () => {
+describe("the shorter lists come from a worker (CR)", () => {
   class Fake { static made = 0; static ended = 0; static fail = false; onmessage: any; onerror: any;
     constructor() { Fake.made++; }
     postMessage(d: any) { queueMicrotask(() => (Fake.fail ? this.onerror() : this.onmessage({ data: { id: d.id, list: shrink(d.idx, d.pts, d.target) } }))); }
@@ -130,7 +132,16 @@ describe("the shorter lists come from a worker (R7)", () => {
   });
 });
 
-describe("who keeps the full body (R7)", () => {
+describe("the crowd bench (CR)", () => {
+  it("48 people, 16 of them with the four weapons, nobody on top of another or of you", () => {
+    const u = crowdRows(48, 10, 20), at = Array.from({ length: 48 }, (_, i) => [u[i * 7 + 2] / 10, u[i * 7 + 3] / 10]);
+    expect(u).toHaveLength(48 * 7); expect(new Set(at.map((_, i) => u[i * 7])).size).toBe(48);
+    for (const w of WEAPONS) expect(at.filter((_, i) => u[i * 7 + 1] === WEAPON_CODE[w])).toHaveLength(4);
+    at.forEach(([x, y], i) => { expect(Math.hypot(x - 10, y - 20)).toBeGreaterThan(1.1); at.slice(0, i).forEach(([a, b]) => expect(Math.hypot(x - a, y - b)).toBeGreaterThan(0.7)); });
+  });
+});
+
+describe("who keeps the full body (CR)", () => {
   const ring = (n: number) => Array.from({ length: n }, (_, i) => [1 + i, 0]).flat();
   it("the 12 nearest to the point the camera follows", () => {
     const p = new FullPick(), full: boolean[] = [];

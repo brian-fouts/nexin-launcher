@@ -1,4 +1,4 @@
-// Of Fire and Fang's crowd (docs/tech R7): what of a townsperson's one skinned mesh is drawn. Every tool, load and weapon
+// Of Fire and Fang's crowd (docs/tech CR): what of a townsperson's one skinned mesh is drawn. Every tool, load and weapon
 // is in that mesh, each on its own bone, and a clip or setWeapon hides one by its bone's scale 0. Drawn that way it still
 // costs all its triangles; here a hidden one isn't drawn at all: the same points, bones and texture under a shorter
 // triangle list. Who isn't among the nearest wears a shorter list for the body too (fangShrink), made once a
