@@ -536,7 +536,8 @@ class PlanBuild:
     # ------------------------------------------------------------------------------------------- what the humans get
     def plan_view(self):
         """`pb` (TP-R7): the uids with the order, on a change and every 4 s once a plan is in force, [] too.
-        A client keeps the last one."""
+        A client keeps the last one. `bb` 1 with it while bots beside the people build the plan: the page needn't tell them to."""
         if self.t - self.plan_changed <= CHANGE_S or self.town_plan >= 0 and 48 <= self.tick_no % 80 < 50:
-            return {"pb": sorted([v.uid for v in self._plan_units()] + [f.uid for f in self.away if f.plan])}
+            return {"pb": sorted([v.uid for v in self._plan_units()] + [f.uid for f in self.away if f.plan]),
+                    **({"bb": 1} if self.bots_at_plan() else {})}
         return {}

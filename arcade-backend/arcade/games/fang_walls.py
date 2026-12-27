@@ -21,6 +21,7 @@ LOOK = 6  # of so many missing pieces a hand takes the nearest
 PIECE_S = 8.0  # a piece of the line takes a hand so long, with the way there (x f)
 SPARE_S = 20.0  # the line is done so long before the building stop (x f)
 LAST_PIECES, LAST_STOP_S = 6, 40.0  # with so few missing the line goes on until so long before dusk (x f)
+IDLE_S = 60.0  # bots beside people wait up to 55 s for wood between two pieces (measured); longer: they have stopped (x f)
 FOOD = ("berries", "hunt")
 
 
@@ -42,6 +43,7 @@ class BotWalls:
         self._wall_left = (None, (), ())
         self._wall_items = (None, {})  # (plan, its pieces' identity -> item, in build order)
         self._wall_day = None  # (day, plan) the wall went first
+        self._bots_work = (None, 0.0)  # (the day, the plan and the bots' pieces as remembered, since when)
         self._hand_look = (None, 0, False)  # (a tick and its stock, `_hand_cap`, `_dawn_covered`)
 
     def hands_on(self) -> bool:
@@ -109,6 +111,18 @@ class BotWalls:
         if self.left > BUILD_STOP_S * f:
             return None
         return "line" if 0 < len(self._wall_plan()[0]) <= LAST_PIECES else "all"
+
+    def bots_at_plan(self) -> bool:
+        """Do bots beside the people build the plan now, as the people can tell? Normal and Hard, by day until the last new
+        site, while a piece they may place is missing and the bots' pieces, as remembered, changed within IDLE_S (or the
+        day or the plan is that young): one who fell unseen or lost its worker is told by the standstill, not by us."""
+        if not self.hands_on() or self._site_stop() == "all" or not self._bots_build():
+            return False
+        mine = {self.by_pid[p] for p in self.bots if p in self.by_pid}
+        now = (self.day, self.town_plan, [(r[0], r[7], r[8]) for r, _ in self.hrows.values() if r[10] in mine])
+        if self._bots_work[0] != now:
+            self._bots_work = (now, self.t)
+        return self.t - self._bots_work[1] <= IDLE_S * self._f()
 
     def hand_next(self, hand):
         """What this hand builds next: an item it can pay, or None."""

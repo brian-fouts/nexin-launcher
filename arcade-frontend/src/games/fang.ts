@@ -621,7 +621,7 @@ export default function fang(c: GameCtx): GameClient {
       const was = ctl;
       ctl = keepControl(ctl, me?.cr, phaseNow === "night"); // nightfall or its death hands control back
       if (was !== ctl) { sent = ""; }
-      if (person()) { vote.take(g.pv); if (Array.isArray(g.pb)) next.take(builders = g.pb); }
+      if (person()) { vote.take(g.pv); if (Array.isArray(g.pb)) next.take(builders = g.pb, !!g.bb); }
       if (!person() && plan) { plan = town = null; ghosts?.set(null); }
       ev = isPlayer && me?.side === HUMANS ? keepList(ev, g.ev) : []; // N1c: on a change and every 2 s
       found = evidenceRows(ev).map((r) => dirWord(r.dir));

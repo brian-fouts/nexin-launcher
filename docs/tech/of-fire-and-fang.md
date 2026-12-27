@@ -1661,6 +1661,7 @@ Humans only: a vampire or a watcher gets none of these fields, events or texts. 
 - `pv`, only while a vote is open, on a change and every 2 s: `[round, end on the clock x 10, plan that stands if nobody votes, proposer's uid or 0, plan proposed or -1, my pick or -1, [plan, votes, 0 / 1 / 2 as in offer], ...]`. The client counts down itself in real seconds;
   it closes at the end time or on the event `plan`.
 - `pb`: uids with the "Build the plan" order, on a change and every 4 s; `[]` once when the last one lost it; absent if nobody has it. Keep the last one.
+  `bb` 1 beside it while bots beside the people build the plan (`bots_at_plan`, from what the village remembers alone); left out: no.
 - `mend` (repairers) now every 2 s instead of every 1 s, a change at once. Keep the last one.
 - Unit states are the old ones: 7 building (also at a plan piece), 5 repairing. Between two pieces a builder stands (0) for up to half a second. Turning a wall to stone takes no time at the wall.
 

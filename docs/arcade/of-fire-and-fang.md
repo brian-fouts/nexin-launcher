@@ -5898,6 +5898,8 @@ dropped without a word, while the page says "Building the town plan: 3 villagers
 *b. The next step stands in the status box until it is done.* With a plan in force that isn't finished, by day, and nobody given "Build the plan" yet in this match, the box's text line ("WASD to walk. Stay in the light at night.") reads
 **"Pick a villager, then Build the plan (P)."**, and with a worker picked **"Now Build the plan (P)."**. Same place, same size, nothing new on screen; no sighting can push it out.
 - It ends for good at the first builder, whoever gave the order; after that the lines of UD1 tell when nobody builds any more. A running work line ("Mending the east wall") goes first.
+- *2026-12-27:* while bots beside the people build the plan (Normal, Hard) nobody is told to: the box has its usual line and the plan's progress. The step is back by day when they stop with pieces missing: all they may place stands,
+  no new site before dusk, or none of their pieces moved for 60 s x f (they wait up to 55 s for wood). On Easy, or with people only, it stays as above.
 - The message column keeps its 10 s line at the end of the vote, unchanged. The tip of item 10 with the same words goes, so the box and the column don't say it twice; the column is then free for the next tip.
 
 *c. Phone sideways, a long line over the "Change plan" rows: left as it is.* The line holds 4 to 8 s, the three names stay whole and can be tapped (27 px; never under 23), the lit "Change plan" tile says what is open. Cutting the line would lose the
