@@ -2006,6 +2006,8 @@ CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers
 
 **Leaves beside a torch burn out to white in the vampire's view** (found 2026-12-27, step 39): the crown of a tree a few metres from a post, under its 4 point lights. The same with torch shadows on and off, so it is older than step 39.
 
+**The shadow of a spear comes and goes by day** (art-director, 2026-12-27): the spearman stands still, only breathing. The shaft is about as thin as one dot of the sun's shadow map (80 m over 2048 = 3.9 cm), so part of it falls between two dots. Older than the crowd work: in 64 pictures of the same spearmen, 9e575c4e broke up 38 of 144 shadows and the crowd branch 47 of 144, which is within chance, and near people are drawn from the same triangles in both. If it is taken up: a thicker shaft in the shadow pass only, or a smaller box round the camera.
+
 
 **Why a Fang tick got slower between 67e3de66 and e28c6a63 (not urgent, noted 2026-12-26)**
 - **What:** live, the average tick went from 1.52 ms (one human bot fewer) to 2.23 ms; 2e0c3c33 has 2.09. The slowest 1% barely moved (4.8 to 5.0 ms). On the Mac an extra bot costs about 17% and Python 3.15 3-5%, which makes about 1.85 ms, so roughly 0.25-0.4 ms is unexplained. The town plans' own code measured 0.01-0.02 ms a tick there.
