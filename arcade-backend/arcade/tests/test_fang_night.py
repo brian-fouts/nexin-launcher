@@ -197,6 +197,24 @@ def test_a_light_going_out_moves_its_huddlers_to_the_next_lit_spot_in_one_recomp
     assert len(set(g._spot_of.values())) == len(g._spot_of)  # one villager a spot
 
 
+def test_everybody_moves_though_somebody_asks_for_the_lit_spots_between_two_ticks():
+    g = big(1, 1)
+    to_window(g)
+    run_to_nightfall(g, [])
+    lit = g.lit_spots()
+    at = [lit.at[k][4] for k in g._spot_of.values()]
+    torch = max((b for b in g.buildings.values() if b.kind == "torch" and b.light is not None), key=lambda b: at.count(g.lights.index(b.light)))
+    held = dict(g._spot_of)
+    g.destroy_building(torch.bid)
+    for _ in range(20):
+        g.step(0.05)
+        g.lit_spots()  # as an order does, through `dusk_check`
+    assert any(k not in g.lit_spots().at for k in held.values())
+    assert held.keys() <= g._spot_of.keys(), (held.keys() - g._spot_of.keys())
+    assert all(k in g.lit_spots().at for k in g._spot_of.values())
+    assert all(g.spot_light(u.job[1], u.job[2]) >= fn.LIT_SPOT for u in (g.units[uid] for uid in held))
+
+
 def test_a_laden_worker_delivers_before_going_in():
     g = big(1, 1, speed="normal")
     w = next(u for u in crew(g) if u.kind == fang.VILLAGER)

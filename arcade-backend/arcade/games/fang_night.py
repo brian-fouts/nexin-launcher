@@ -84,6 +84,7 @@ class DuskReturn:
         self._spot_of = {}  # uid -> the lit spot's cell it holds
         self._face = {}  # uid -> facing (deg) once there: soldiers face out
         self._lit_spots = None
+        self._spotted = None  # the `LitSpots` that `_respot` last ran for: anybody may ask for new ones between two ticks
         self._lit_ticks = (-99, -99)  # the last two ticks it was worked out in
         self.lit_recomputes = 0  # FN1 test: one recompute per light change
         self._inside = None  # `WallInside`, None: not closed
@@ -110,9 +111,9 @@ class DuskReturn:
         if not opens <= self.t < dawn:
             return
         self._dusk = (opens, fall)
-        before = self._lit_spots
         lit = self.lit_spots()
-        if before is not None and lit is not before and self._spot_of:
+        if lit is not self._spotted:
+            self._spotted = lit
             self._respot()
 
     # ------------------------------------------------------------------------------------------- lit spots (FN1)
