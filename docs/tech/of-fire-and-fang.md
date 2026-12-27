@@ -1947,6 +1947,10 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 - **Where to look:** if it's the code, profile `fang_build.py`, `fang_night.py`, `fang_botplan.py` and `fang_village.py`; if it's Python, compare the pinned packages and the image's build of Python.
 - **When:** when the live average passes 4 ms or the slowest 1% passes 10 ms, before more matches share a worker, or before the next Python update. Otherwise leave it.
 
+**When a bot leading a raid falls, his two soldiers stay where they stood (noted 2026-12-27, older than the raid rule)**
+- **What:** 21 and 23 m outside the walls in the cto's try; one was still outside at nightfall.
+- **Where to look:** `_raid_step` / `_raid_end` in `fang_botplan.py` only run on the leader's own turn. They should walk home by what they saw themselves, never at a death nobody saw (ST-R9).
+
 **A villager coming back into earshot (art):** on sideways phones and 32:9 screens he appears in one frame inside the picture; the art-director suggests the same 0.2 s fade backwards.
 
 **Time-limit tests (not urgent; from the cto, 2026-12-27)**

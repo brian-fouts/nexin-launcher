@@ -1075,6 +1075,27 @@ def test_one_raid_at_a_time_and_so_many_a_day(skill, most):
     assert set_out(g, bs) == []
 
 
+@pytest.mark.parametrize("seen", [True, False])
+def test_a_raid_whose_leader_fell_holds_the_others_only_that_day(seen):
+    """Nobody reacts the moment he falls (ST-R9); the next day another goes by a fresh trace."""
+    from .test_fang_botplan import evidence_toward
+    g, bs, spots = raiders()
+    (b,), = [set_out(g, bs)]
+    b.x, b.y = g._walkable(b.x + 40, b.y) if not seen else (b.x, b.y)
+    others = [o for o in bs if o is not b]
+    g.kill(b.uid)
+    if seen:
+        g._village_learns(b.uid)
+    assert not b.alive and set_out(g, others) == [] and b.pid in g.bot_raids
+    g.day += 1
+    for o in others:
+        g.knowledge(o.pid).ev.clear()
+        evidence_toward(g, o.pid, *spots[4], 1, kind=1)
+    g.trace_found.clear()
+    out = set_out(g, others)
+    assert len(out) == 1 and set(g.bot_raids) == {out[0].pid}
+
+
 def test_equal_health_the_nearest_goes_and_only_who_knows_a_trace():
     g, bs, spots = raiders()
     near = min(bs, key=lambda b: math.hypot(b.x - spots[0][0], b.y - spots[0][1]))

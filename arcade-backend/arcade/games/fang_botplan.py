@@ -417,7 +417,7 @@ class BotPlans:
         r = {"spot": spot, "soldiers": [v.uid for v in party], "jobs": {v.uid: v.job for v in party}, "mode": "go",
              "t": self.t}
         if beside:
-            r["fire"], r["met"] = fire, False
+            r["fire"], r["met"], r["day"] = fire, False, self.day
             self.raids_out = (self.day, (self.raids_out[1] if self.raids_out[0] == self.day else 0) + 1)
         self.follow_act(u, {"v": [v.uid for v in party]})  # FC8: the players' act and checks
         self.bot_raids[u.pid] = r
@@ -435,7 +435,11 @@ class BotPlans:
         """Beside people: may a raid set out at all, and is it this hero bot's? One at a time, RAIDS_A_DAY, no piece of the wall
         missing that the bots may place and the stock can pay; of the bots at home that know a nest themselves and have
         the time and two soldiers by them the one with the most HP, then the nearest to its spot. A bot alone beside people goes between two pieces."""
-        if self.bot_raids or self.raids_out[0] == self.day and self.raids_out[1] >= RAIDS_A_DAY[self.bot_skill]:
+        for pid, r in list(self.bot_raids.items()):
+            b = self.units.get(self.by_pid.get(pid))
+            if r["day"] != self.day and (b is None or not b.alive):
+                del self.bot_raids[pid]  # its leader never came home; known by the next day, not the moment he fell (ST-R9)
+        if any(r["day"] == self.day for r in self.bot_raids.values()) or self.raids_out[0] == self.day and self.raids_out[1] >= RAIDS_A_DAY[self.bot_skill]:
             return False
         if self.town_plan >= 0 and self.town_round is None and \
                 any(not self._waiting(it) and self.bot_pays(it) for it, _ in self._wall_plan()[0]):
