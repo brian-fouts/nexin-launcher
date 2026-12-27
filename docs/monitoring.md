@@ -46,6 +46,26 @@ Apps can add their own metrics: annotate the pod `prometheus.io/scrape: "true"` 
   100 ms per match (`arcade_tick_seconds`, `arcade_loop_lag_seconds`) against the two days before, most of all when the
   first room of a game opens; the pod's memory should level off as before.
 
+### First rollout with games loaded at start
+
+The cto's yes / no list (2026-12-27). Fewer than 12 games, a restart or an ended match is a fail at once; any other no is
+reported.
+
+| Look at | Yes | No |
+|---|---|---|
+| Log line "loaded 12 of 12 games" | 12 | fewer: fail at once |
+| Load time on the Pi (same line) | up to 15 s (15 to 30 s: report it) | over 30 s |
+| Pod | Ready, 0 restarts | a restart: fail at once |
+| `arcade_load_seconds` | 12 games | fewer: fail at once |
+| `arcade_gc_frozen_objects` | over 20,000 | less |
+| Memory, idle | up to 160 MiB | over 200 MiB |
+| Memory after a 6v6 Fang match | up to 250 MiB | over 300 MiB |
+| First Fang match of the pod | no tick over 0.1 s | one or more |
+| A first Fang room opens while another game runs | no `arcade_loop_lag_seconds` over 0.1 s | one or more |
+| An old release with a match running | stays up, the match goes on | the match ended: fail at once |
+
+Over two days: no generation 2 collection over 20 ms (an aim), and memory levels off.
+
 Proof that bots cause lag = loop lag rising while "bots thinking" dominates the arcade CPU stack (and the backend
 CPU panel nears 1.0), with temperature and clock normal.
 
