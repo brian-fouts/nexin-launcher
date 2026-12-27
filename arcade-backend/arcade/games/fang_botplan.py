@@ -478,18 +478,26 @@ class BotPlans:
             way = fang_search.ways(self.m).get(r["spot"])
             r["whole"] = way is not None and way.whole
             r["walk"], r["path"] = [list(s) for s in way.strokes] if way is not None else [], None
+            r["from"] = None
         walk = r["walk"]
-        if walk and r["path"] is not None and u.path is r["path"]:  # on a stroke
-            walk[0] = list(u.path)
-            if not walk[0]:
-                walk.pop(0)
+        if walk and r["path"] is not None:  # on a stroke
+            if u.path is r["path"]:
+                if len(u.path) < len(walk[0]):
+                    r["from"] = walk[0][len(walk[0]) - len(u.path) - 1]  # the last point he passed
+                walk[0] = list(u.path)
+                if not walk[0]:
+                    walk.pop(0)
+                    r["path"] = r["from"] = None
+            else:  # pulled off in the middle of a leg: he walks that leg again from its start
+                if r["from"] is not None:
+                    walk[0].insert(0, r["from"])
+                r["path"] = r["from"] = None
         if not walk:
             self._halt(u)
             return r["whole"]  # a place he can't touch, or no way known: the time runs out and the spot stays open
-        if u.path and u.path is r["path"]:
+        if r["path"] is not None:
             self._goto(u, *u.dest, repath=math.inf)
         elif math.dist((u.x, u.y), walk[0][0]) > 1.0:
-            r["path"] = None
             self._goto(u, *walk[0][0], repath=0.5)
         else:
             u.path, u.preq, u.dest = list(walk[0]), None, walk[0][-1]
