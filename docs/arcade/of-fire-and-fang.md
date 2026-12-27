@@ -6435,6 +6435,60 @@ A player whose hero has fallen may still open the popover (U) and edit targets; 
 stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all ten rows changing every second. A soldier who fell unseen counts until the village knows, in the server's count too
 (ST-R9, UD1's roster): else a new recruit would give the death away.
 
+**10. After the live match of 2026-12-27: small fixes, one step** (game-designer; code and the builder's traced matches read, 4v1 Fast, S0 20, seeds 11-13; they show the live match to the unit. Where this differs from items 3, 4 and 6, this wins)
+
+*What happened.* **Size:** 126 food bought three settlers at 20. Then 66 were left and the fourth needs 68: 20 + 48 for the 24 people at dawn. Every bush was bare and every herd at its floor, so nobody could bring the missing two that day. Waiting was right, the words weren't. **Stone:** wood (56 of 360) held 4 villagers, all that
+"half of the free" allows, and the bots spent the wood on the plan as fast as it came, so wood never let go and stone got nobody until dusk. That rule was wrong: the plan needs stone too. The other 3 "free" ones were the only one at the water, the berries and the hunt.
+
+*a. Village size, a store too small for the next settler.* For each good: **short** = price + what stays (the larger of the dawn's need and the players' own target) - stock. **Comes today** = as in U: water 60 x share of the day left x carriers; food 60 x share x pickers, at most what hangs, + 60 x share x hunters while game is left.
+1. One free villager is sent for that good, by the steps built (item 2's pick, 30 s to the next), only while **all** of this holds: short > comes today; there is something to gather today (water always; berries beyond what the pickers will take, else game above the floors); 45 s or more to the recall; the good's own target isn't being filled (it sends its
+   own); **fewer than 2 sent for this reason today** for that good. So it ends by itself: each one sent raises what comes, and once that covers the gap it is only a matter of waiting.
+2. Rows of village size, the first that holds: met; 8; "on it" (one was sent in the last 30 s, or a settler was bought and more are wanted); 12; 13; 14; then for a short store:
+
+   | Code | Text | When |
+   |---|---|---|
+   | **18** | "keeping food for dawn" | food is short, and nothing is left to gather today or it is after the recall |
+   | **17** | "saving water for a settler" | water is short |
+   | **16** | "saving food for a settler" | food is short and more comes in today |
+
+   All three are calm: no "stuck", no line. **Code 5 is no longer used by village size**; Bows to Stone keep it for U. If nobody gathers the good, nobody can be sent and it could be gathered: 12 / 13, with their line.
+3. **Nothing left to gather today is not code 14.** 14 means that even a whole day with everybody at it feeds no more. Here a day does, so it waits for dawn. Nobody is sent to a bare bush for a short store.
+4. **Two food short still stops it.** The settler comes at dawn, but dawn's meal is taken from the store before bushes and herds grow back: with 46 for 48 somebody of the 24 goes hungry, slowed for a day, perhaps a hero. A person may choose that, and can: Settler in the Build popover sells at 66 as today. A target never makes anybody hungry on its own.
+   What felt broken was the wrong reason and no end in sight; "keeping food for dawn" names both. The price doesn't change.
+5. The live village: 23 of 24, code 18. Dawn eats 48 of the 66, day 2 brings about 66: 84 against the 74 a settler then needs, so the 24th is bought on day 2.
+
+*b. Who builds for a bot still counts at his work.* A villager a **bot** leads, or who is at a bot's site, counts for K, U and D at the job he goes back to (`Unit.prev`). Today the picker, the hunter and the water carrier vanish from the count each time a bot borrows them; D then says 12 or 14 for some seconds and buys nothing (seed 13: at 21 of 24 with
+106 food). One led by a person doesn't count, as today.
+- 14 only when **the bushes' growth + the day's game** (`p.game`, at most the meat brought home once the herds are at their floor) is under the need, whoever is hunting now. Else 13, and for D the size target may send a hunter also after the herds are at their floor: he waits for dawn, and the settler can be bought today.
+
+*c. Stocks: every short one gets one villager before any gets two.*
+1. Every short stock that has nobody on it and something to gather gets its **first** villager, in the order of item 2, before any stock gets a second. Then the lowest share fills up as today.
+2. All stocks together hold at most **the larger of half the workers without a hand mark (as today) and the number of short stocks**.
+3. A short stock with nobody, when no villager can go or the stocks hold their most, takes one **from the stock target that holds the most** (at least 2; equal: the one with the higher share): of those with an empty back and 30 s at it, the best by item 2's pick. One a pass.
+4. **Village size may do the same** when it wants to send for food or water (a or D) and nobody else can go; the limit of 2. doesn't hold it back. People eat before a store fills.
+5. **Wood may keep the rest all day** while the bots spend it on the plan: those cutters are what builds the wall. It only owes stone its one. The live village: wood 3, stone 1: three loads, 25 to 61, before dusk.
+
+*d. "Free villagers" counts who can really be spared.* Today: every worker without a hand mark. From now on, of those: no target's, not led by a bot nor at its site, and **not needed where he is by U and D**. At one kind of work with n such workers it counts how many could leave one after the other, food as berries and hunt together, water, food and wood each by itself;
+at stone or idle everybody. K doesn't count (it is about arming). It goes by what the village remembers, in `vc` as now, worked out at most once a second, also with no target on, never for vampires or watchers. The live village: **0**, not 7.
+- Anybody can still be given a job by hand, needed or not; that isn't what the number says. The title over the number: **"To spare: 0"** instead of "Free villagers: 0", so it isn't read as "nobody can be ordered".
+- **"Busy on other targets" goes.** Code 2 is always "no free villager", which then agrees with the number. The line after 20 s: with another target on "Set another target lower.", else "Pick one you gave a job, then Free (Z)." as now. "Set Village size higher" is no longer said for code 2: it sends the player to a row that waits itself. Code 7 keeps its advice.
+
+No price, income, upkeep or gather number changes; nothing of a, b, c runs in an all-bot village.
+
+**Done means (item 10)** - set-up states, no matches in CI
+1. S0 20, 4 people, 20 townsfolk + 3 bought, target 24, 300 water, bushes bare, herds at their floor with 36 meat home: 66 food: code 18, nobody moves for 60 s, no line; a person's own click buys at 66; 68 food: the target buys.
+2. The same with 40 berries hanging, one picker, no game left, 60% of the day left: 40 food (short 28, 36 come): 16, nobody sent. 20 food (short 48): one sent, "on it"; he covers what hangs (40), so nobody after him: 16.
+3. Water 20 (short 38), one carrier, 30% of the day left (18 come): one sent; after 30 s a second if it is still short by more than comes; never a third that day: then 17. 44 s before the recall: nobody. With a water target being filled: nobody by size.
+4. After the recall: food short 18, water short 17. Village size never gives 5 in any state of this list.
+5. The picker, the hunter and the only carrier led by a bot or at its site: D, U and K as if at their work, no 12 or 14, the settler is bought. Led by a person: as today. The only hunter armed, 36 meat home, herds at their floor: 13 and one sent, not 14; nothing brought home: 14.
+6. Wood 360 and stone 60, both short, 7 without a hand mark, 4 of them on wood for 30 s, nobody on stone, one each at water, berries, hunt: the next pass one goes from wood to stone, then nobody moves for 30 s. Both set at once with 2 who can go: one each. The last mason armed by a bow target: the same.
+7. Four stocks short and three who can go, all idle: three get one each, the fourth says code 2; its line ends "Set another target lower."; a fourth idle one: none says 2.
+8. No carrier, 4 cutters held by the wood target and nobody else without a hand mark, size stopped by 12: one leaves wood for the water, "on it".
+9. Stock swinging by 10 around two targets for 120 s: nobody moves more than once in 30 s.
+10. The count: the live village 0; the start at S0 8 / 24 / 48 with no target on: each worker it counts can be taken by a soldier or stock target when K allows, and after that many have left food, water and wood nobody more can be; an unseen death doesn't change it. Its bytes as before.
+11. Page: the three texts, "To spare" and the new advice fit (28 characters; the line in 3 rows at 94 px); 16 to 18 calm; an older page shows no words for them.
+12. The 44 bot matches: equal row by row. By hand, once: the live set-up (4v1, S0 20, seeds 11-13): from second 60 to dusk stone always has a villager on it while it is short, village size never says 5 and stands at 24 by dusk of day 2.
+
 **Done means (ST), server (step 32)**
 1. Item 1's steps and caps: a number outside is clamped, one between steps rounds down; a new match has no targets and moves nobody.
 2. Each kind fills from short to met with the villagers of item 4; 100 wood short takes 3, and stops at 124 or up to one load a villager over.
