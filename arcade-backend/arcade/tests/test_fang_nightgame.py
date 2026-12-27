@@ -283,6 +283,21 @@ def test_an_open_gap_goes_before_herds_and_dens(blood, waits):
         assert not g.gap_waits(v, blood)
 
 
+def test_a_gap_early_and_late_in_the_night_is_used_too():
+    g, v, gap = after_the_fall(0.9)
+    vis = g.visit_of(v)
+    rp.clock(g, g.t - g.night_t() + 20.0)  # its visits wait until second 40 at a whole ring
+    vis["stage"] = "wait"
+    run(g, 1)
+    assert vis["stage"] == "approach"
+    need = g.home_need_s(v)
+    rp.clock(g, g.t + g.left - need)  # as Hard seed 1: by the longest way home its visits were over at second 128
+    vis.update(stage="approach", home_t=-math.inf)
+    assert g.blow_home_s(v, vis, need) < need - 5.0
+    g.vgaps.clear()
+    assert g.blow_home_s(v, vis, need) == need
+
+
 def test_it_goes_in_through_the_gap_for_somebody_it_sees_there():
     g, v, gap = after_the_fall(1.0)
     vx, vy = rp.centre(g)

@@ -266,10 +266,10 @@ class NightGame:
 
     def blow_home_s(self, u, v, need):
         """The night it keeps for the walk home (`home_need_s` reckons the longest there is) while its blow waited for the
-        beasts: the way it really has, once a second."""
+        beasts or a gap is open: the way it really has, once a second."""
         from .fang_vampire import BOT_HOME_MARGIN
         from .fang_visit import LAST_ENTRY_S
-        if not self.pairs() or v["contact"] or self.left > need + LAST_ENTRY_S * self._f():
+        if not self.pairs() or v["contact"] and not self.known_gaps() or self.left > need + LAST_ENTRY_S * self._f():
             return need
         if self.t >= v["home_t"]:
             nx, ny = (u.nest or u.home)[:2]

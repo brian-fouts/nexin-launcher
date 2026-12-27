@@ -1028,7 +1028,7 @@ class BotVisit:
             self._visit_end(u, v, blood)
             return False
         if v["stage"] == "wait":
-            if self.night_t() < WAIT_S * f:
+            if self.night_t() < WAIT_S * f and not self.known_gaps():  # VB4: an open gap is no wall to settle behind
                 return False
             self._visit_stage(v, "approach")
             bows = self.bows_near(u, self.m["village"]["x"], self.m["village"]["y"])
