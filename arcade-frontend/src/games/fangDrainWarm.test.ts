@@ -70,4 +70,57 @@ describe("AS6: the drained look's programs are built ahead, on a skinned copy", 
     expect(owned).toContain(gd.material); expect(owned).toContain(gd.geometry); // freed with the scene
     expect(names(compiled[1])).not.toContain("fang-bite-ground"); // once for every body
   });
+
+  /** A scene with a loaded vampire and nobody in view. */
+  const warmed = () => {
+    const calls: { night: boolean; keys: string[] }[] = [], proto = FangScene.prototype as any; let rt: unknown = null;
+    const self: any = Object.assign(Object.create(proto), {
+      pooled: (m: unknown) => m, nvLift: { uNvLift: { value: 0 } }, ownU: { uOwnFloor: { value: 1 } }, owned: [], warmProbes: [], warmDraws: new Set(), look: new THREE.Vector3(5, 0, 6),
+      vampires: [{ model: skinned().root, seen: false, own: false }], status: "loading", casters: 0, nightRT: null, disposed: false, drag: { started: 0, start() { this.started++; } }, camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(),
+      renderer: { initTexture() {}, getRenderTarget: () => rt, setRenderTarget: (t: unknown) => { rt = t; },
+        compileAsync: (o: THREE.Object3D) => { const keys: string[] = []; o.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh) { expect((m as THREE.SkinnedMesh).isSkinnedMesh).toBe(true); keys.push((m.material as THREE.Material).customProgramCacheKey()); } }); calls.push({ night: rt !== null, keys }); return Promise.resolve(); } },
+    });
+    return { self, calls };
+  };
+  it("a person's page builds the vampire's programs once, before anybody sees one, and draws it once far under the ground", async () => {
+    const { self, calls } = warmed();
+    self.warmVampires(0); self.warmVampires(0);
+    expect(calls).toHaveLength(1); expect(calls[0].night).toBe(false); expect(calls[0].keys[0]).toMatch(/fang-scorch.*fang-nvfloor/);
+    expect(self.scene.children).toHaveLength(0); // not before its programs are there
+    await new Promise((r) => setTimeout(r, 0));
+    const [o] = self.scene.children as THREE.Object3D[]; expect(o.position.y).toBe(-50); expect(self.casters).toBe(1);
+    self.warmVampires(0); expect(self.scene.children).toHaveLength(1); // no shadow pass has drawn it yet
+    (o.children[0] as any).onAfterShadow(); self.warmVampires(0); expect(self.scene.children).toHaveLength(0);
+    expect(self.drag.started).toBe(0); self.status = "ready"; self.warmVampires(0); expect(self.drag.started).toBe(1); // the drag poses after the load
+  });
+  it("a vampire's page also builds its own look and the hidden one, for night vision's target too", () => {
+    const { self, calls } = warmed(); self.warmVampires(1); self.warmVampires(1);
+    expect(calls.map((c) => [c.night, c.keys.length])).toEqual([[false, 1], [true, 1], [false, 3], [true, 3]]);
+    expect(new Set(calls[2].keys).size).toBe(3); expect(calls[2].keys.some((k) => k.startsWith("fang-hide"))).toBe(true);
+    expect(self.renderer.getRenderTarget()).toBeNull();
+  });
+  it("the nests' programs are built at the second frame, once per material, then all of them are drawn in one picture", async () => {
+    for (const side of [0, 1]) {
+      const { self, calls } = warmed(), mats = [1, 2].map((n) => { const m = new THREE.MeshStandardMaterial(); m.customProgramCacheKey = () => `nest${n}`; return m; });
+      const root = new THREE.Group(), geo = new THREE.BoxGeometry(); root.name = "nests"; self.scene.add(root); self.vampires = []; self.nestWarm = "no";
+      self.renderer.compileAsync = (o: THREE.Object3D) => { calls.push({ night: self.renderer.getRenderTarget() !== null, keys: o.children.map((c) => { expect(c.receiveShadow).toBe(true); return ((c as THREE.Mesh).material as THREE.Material).customProgramCacheKey(); }) }); return Promise.resolve(); };
+      const parts = [0, 1, 0, 1].map((i) => { const m = new THREE.Mesh(geo, mats[i]); m.receiveShadow = true; root.add(m); return m; });
+      const caster = new THREE.Mesh(geo, new THREE.MeshBasicMaterial()); caster.userData.caster = true; root.add(caster);
+      const frame = () => { self.warmVampires(side); self.warmNests(); return parts.map((m) => m.frustumCulled); }, near = [true, true, true, true];
+      self.tex = { pending: 1 }; self.frameNo = 1;
+      frame(); expect(calls).toHaveLength(0); self.frameNo = 2; // the first frame's lights are not the match's yet: programs built then are built again
+      expect(frame()).toEqual(near); frame();
+      expect(calls).toEqual((side ? [false, true] : [false]).map((night) => ({ night, keys: ["nest1", "nest2"] }))); // night vision's target on a vampire's page only
+      await new Promise((r) => setTimeout(r, 0));
+      expect(frame()).toEqual(near); self.status = "ready"; expect(frame()).toEqual(near); // not before the trees and the textures are in
+      self.tex.pending = 0; expect(frame()).toEqual([false, false, false, false]); expect(caster.frustumCulled).toBe(true);
+      expect(frame()).toEqual(near); expect(frame()).toEqual(near); // one picture, never again
+      expect(calls).toHaveLength(side ? 2 : 1); expect(root.children).toHaveLength(5);
+    }
+    expect(readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string).toMatch(/this\.warmVampires\(viewer\.side\);\s+this\.warmNests\(\);/);
+  });
+  it("the warmed look is the drawn one: both take vampireLook, and no sight of a vampire starts a load", () => {
+    const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string;
+    expect(src).toContain("bu = this.vampireLook(root, a.mats)"); expect(src).not.toContain("if (u.kind === KIND.vampire) this.drag.start()");
+  });
 });

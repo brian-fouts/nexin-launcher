@@ -69,7 +69,7 @@ tell which change could affect balance; the session that made it can. arcade-bac
 (bot nights, 6v6 matches, load and balance runs: every test that took 0.3 s or more) are tagged `sim` from
 `arcade-backend/arcade/tests/sim_tests.txt`. The CI build runs `-m "not slow and not sim"` (about 1 minute on the Mac;
 the full suite took 17 minutes on a Pi). Before merging a change to game logic, bots or balance, run
-`scripts/test-sims.sh arcade-backend`; art, sound, UI and launcher changes skip it. A slow test that plays no match
+`scripts/test-sims.sh arcade-backend` (it also runs the tests marked `slow`, which run nowhere else); art, sound, UI and launcher changes skip it. A slow test that plays no match
 (a validator, a parser) should be made fast, not listed: `test_fang_maps` is the main one today (222 s).
 
 Frontends (owner 2026-12-20, "make the frontend builds faster too") split the same way: every vitest test that took

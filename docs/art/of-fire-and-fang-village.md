@@ -75,6 +75,7 @@ Art-director, 2026-12-26. For game-dev, step ST4 (33). Rules and words: "Numbers
 - **844 x 390:** only 108 px of view lie between top bar and panel, too little for any list. While open, the popover stands on the window's **bottom edge**, 6 px up and flush left, over the status box and the command
   tiles. The site header, the top bar and the message column on the right stay in sight, so a danger line is still read. Nobody gives an order while setting numbers; closing brings the tiles back. The panel itself doesn't move or resize.
   This is for windows too low for the normal place (fewer than 310 px between top bar and panel) and wide enough for two columns.
+- **The Build and forge popovers do the same** where the play view has no room for them, even in one row (844 x 390 under the site's header, 740 x 360 with or without it): bottom edge, title, a close button to tap, every section at once, no tooltip strip (`shopLogic.edgeLayout`, `fangVillage.edgeWidth`). Before that their top went off the window. Upright phones, larger windows and other games' shops keep their place.
 - **Upright phones with less height** (browser bars, about 660): the list scrolls, head and foot stay. Cut it so that a half row shows at the lower edge. A swipe that begins on a button scrolls and doesn't press.
 - It never covers the site header or the top bar.
 - Opened by U or its button (section 1); closed by U, the button, the close button or Esc. Where it covers its own button, the close button does it: 44 x 44 px to the thumb there and on 390, whatever its drawn size.

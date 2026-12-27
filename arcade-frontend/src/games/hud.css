@@ -390,6 +390,11 @@
 .shop-tab.on { color: var(--hud-brass-hi); border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass); }
 .shop.pale .shop-cell:hover { border-color: rgba(228, 218, 196, .5); }  /* art-director: paler than the brass frame of "next" */
 .shop.pale .shop-cell.max:hover { border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass); }
+/* on the window's bottom edge (shopLogic.edgeLayout: EDGE_HEAD, EDGE_PAD, EDGE_RIM): Of Fire and Fang on a phone held sideways, where the play view has no room for it */
+.shop.edge { left: 6px; transform: none; padding: 0 12px 8px; }
+.shop.edge .shop-head { height: 44px; align-items: center; }
+.shop.edge .shop-close { position: relative; padding: 6px 10px; }
+.shop.edge .shop-close::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 .shop-sell { position: absolute; left: 2px; right: 2px; bottom: 2px; padding: 1px 0; font-size: 10px; font-weight: 700; text-align: center;
   color: var(--hud-text); background: rgba(20, 16, 10, .78); border: 1px solid var(--hud-brass); border-radius: 2px; cursor: pointer; }
 .shop-sell:hover { border-color: var(--hud-brass-hi); color: var(--hud-gold); }

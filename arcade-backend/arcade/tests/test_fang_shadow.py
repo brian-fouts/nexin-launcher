@@ -606,6 +606,19 @@ def test_a_dawn_without_a_night_before_it_says_nothing_and_breaks_nothing():
     assert g.nsum["shadow"] == [] and told(g) == {}
 
 
+def test_no_dawn_line_for_one_who_is_only_missing():
+    """"Ada is missing" is all they know: the line would say that she is dead, and where."""
+    g, x, y = field()
+    saw(g, H)
+    uid = lost(g, x + 9.5, y)
+    g.dead_known.discard(uid)
+    g.knowledge("h0").news.pop(("taken", uid), None)
+    g._tell("h0", {("missing", uid): g.t})
+    assert g.death_known_to("h0", uid) and told(g) == {}
+    g._tell("h0", {("taken", uid): g.t})
+    assert told(g) == {"h0": (g.name_of(uid), "tower")}
+
+
 def test_no_dawn_line_for_a_building_that_persons_side_does_not_remember():
     """Not even that it was in a shadow: that would tell that a building stands there."""
     g, x, y = field()

@@ -107,7 +107,7 @@ export class DragView {
     this.group.name = "fang-drag";
   }
 
-  /** Starts loading every pose once (the first vampire in view): a missing file leaves its kind on the old way. */
+  /** Starts loading every pose once (every page, once the trees are in): a missing file leaves its kind on the old way. */
   start() {
     if (this.started) return;
     this.started = true;
