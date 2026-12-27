@@ -7779,7 +7779,7 @@ asked and may change it; LS-R18 says what walls would cost later.
     - Tests (LS-R4): pytest writes `fangLight.fixture.json` (nine plan layouts on a 1 m grid, 2 000 edge points in three);
       vitest: constants equal, lit / unlit equal more than 0.05 m from an edge and at 99.9% of all points, light within
       0.02; <= 16 samplers on every material (14 used); table time (LS-R5, R10); `test_shared_art.sh`.
-      GPU: <= 10% longer than without shadows in the bench's `heavy` scene at 1280x800 and 844x390, measured to +-1%.
+      GPU: the bench's `heavy` scene within the limit LS-R10 (tech doc) sets for each screen size.
     - Bench: three layouts, both views; the drawn edge within 0.25 m of the fixture.
     - **Gate: the art-director judges the seams. 37a and 37b may start once this step's code is in; 39 waits for the final PASS.** A shadow can end in a line across open ground, where
       another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
