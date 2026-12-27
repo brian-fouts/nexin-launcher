@@ -375,6 +375,15 @@ class Perception:
         bz = self._hgrid_at(t.x, t.y) + EYE.get(t.kind, 1.6) / 2  # eye to the target's centre (H2)
         return self._los_cached(key, eye.x, eye.y, self.eye_z(eye), t.x, t.y, bz)
 
+    def spot_seen(self, eye, x, y) -> bool:
+        """The ground at x, y is in this unit's range and line of sight."""
+        r = self.creature_sight(eye) if eye.kind == self.CREATURE else self.sight_range(eye.side)
+        if (eye.x - x) ** 2 + (eye.y - y) ** 2 > r * r:
+            return False
+        self._los_model()
+        key = (self.nav.cell_of(eye.x, eye.y), ("spot", x, y), self.los_ver, eye.kind == self.VAMPIRE)
+        return self._los_cached(key, eye.x, eye.y, self.eye_z(eye), x, y, self._hgrid_at(x, y) + 0.8)
+
     def tower_los(self, b, t):
         self._los_model()
         key = (("tower", b.bid), self.nav.cell_of(t.x, t.y), self.los_ver)
@@ -432,6 +441,8 @@ class Perception:
                         live.add(t.uid)
                         k.note(self.t, t, "sight")
         k.live = live
+        if eyes and side == self.VAMPIRES_SIDE:
+            self._see_fires(eyes)
         if eyes and self.evidence:
             self.find_evidence(pid, k, eyes)  # step 8 (N11, K2)
 

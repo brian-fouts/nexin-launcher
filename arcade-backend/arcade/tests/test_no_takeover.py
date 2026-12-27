@@ -1441,6 +1441,54 @@ def test_a_vampire_beside_the_nest_is_touched_on_the_second_round_and_the_trace_
     assert not r["met"] and spot in g.nest_empty
 
 
+def burn_it(g, spot):
+    """The fire's end: its shade is gone, and it is the vampire's own nest, no place to sleep until dusk."""
+    sleeper = next(v for v in g._players() if v.side == rp.V)
+    g.burnt[spot], sleeper.nest = g.t + g.left, (*spot, 1.0)
+    assert g.burnt_at(*spot) and g.nest_burnt(sleeper)
+    return sleeper
+
+
+@pytest.mark.parametrize("i", range(9))
+def test_from_the_mouth_the_party_sees_who_lies_in_the_nest_it_burnt(i):
+    """The fire takes the shade where the hero stands and looks in: no search, no touch needed, and never `empty`."""
+    g, b, r, spot = searching(i, away=0.0, mode="burn")
+    del g.sees
+    sleeper = next(v for v in g._players() if v.side == rp.V)
+    sleeper.x, sleeper.y = g._walkable(*spot)
+    g._sight()
+    assert not g.sees(b, sleeper) and (g.raid_look(b), r["met"])[1] is False
+    burn_it(g, spot)
+    g._sight()
+    g.raid_look(b)
+    assert g.sees(b, sleeper) and r["met"] is True
+    r["done"] = True
+    g._raid_end(b, r)
+    assert g.nest_empty == {}
+
+
+@pytest.mark.parametrize("i", range(9))
+def test_the_search_goes_through_all_the_fire_laid_bare(i):
+    """`burnt_at` is the one answer to how far that goes, doorway and all: the way comes by each place of it."""
+    g, b, r, spot = searching(i)
+    burn_it(g, spot)
+    way = walk_it(g, b)
+    n = [k / 4 for k in range(-32, 33)]
+    bare = [p for p in ((spot[0] + x, spot[1] + y) for x in n for y in n) if g.burnt_at(*p) and g._free(*p)]
+    assert r["done"] and spot in g.nest_empty and any(p[1] < spot[1] - 5 for p in bare)
+    assert max(min(math.dist(p, q) for q in way) for p in bare) <= 1.5
+
+
+@pytest.mark.parametrize("away, empty", [(None, True), (3.5, False), (6.0, True)])
+def test_empty_or_open_goes_by_the_search_not_by_who_may_sleep_there(away, empty):
+    g, b, r, spot = searching(away=away)
+    burn_it(g, spot)
+    walk_it(g, b)
+    if not empty:
+        g._raid_end(b, r)
+    assert (spot in g.nest_empty) is empty and (spot, g.day) in g.bot_raided
+
+
 def test_a_search_broken_off_leaves_the_spot_open():
     g, b, r, spot = searching()
     walk_it(g, b, until=lambda r: "walk" in r and len(r["walk"][0]) < 9)  # well on his way

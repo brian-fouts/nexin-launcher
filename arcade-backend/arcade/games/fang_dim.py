@@ -123,7 +123,7 @@ class BotDim:
         from .fang_vampire import SLEEPING
         f = self._f()
         if self.phase == "day" and self.left > LAMP_EARLY_S * f or self.phase not in ("day", "dusk") or \
-                u.state == SLEEPING or self.in_own_nest(u) and not self.burnt_at(*u.nest[:2]):
+                u.state == SLEEPING or self.in_own_nest(u, known=True):
             return False
         if not self.lamp_near(u.x, u.y):
             if u.lamp_day != self.day:
@@ -134,7 +134,7 @@ class BotDim:
             return False
         self._hide_tick, u.lamp_next = self.tick_no, self.t + LAMP_EVERY * f
         lamps = [(lx, ly, (r + LAMP_M) ** 2) for lx, ly, r, *_ in self._side_static(self.VAMPIRES_SIDE)[1]["lights"]]
-        nav, burnt = self.nav, self._burnt_cells()
+        nav, burnt = self.nav, self._burnt_cells(u)
         suns = [self._sunny(b, burnt) for b in self._window(2) if self.shade.dyn.ready(b)]
 
         def score(k):

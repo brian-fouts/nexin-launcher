@@ -73,13 +73,16 @@ class SunRules:
     def window_shaded(self, k, t=None) -> bool:
         return all(self.shade.cell_shaded(b, k) for b in self.window_buckets(t))
 
-    def window_mask(self, t=None) -> bytes:
-        """1 = nav cell shaded for the whole window (the young vampire's path layer)."""
+    def window_mask(self, t=None, burnt=()) -> bytes:
+        """1 = nav cell shaded for the whole window (the young vampire's path layer), without the `burnt` cells it knows of."""
         n = self.nav.w * self.nav.h
         acc = (1 << (8 * n)) - 1
         for b in self.window_buckets(t):
             acc &= int.from_bytes(self.shade.layer(b), "big")
-        return acc.to_bytes(n, "big")
+        out = bytearray(acc.to_bytes(n, "big"))
+        for k in burnt:
+            out[k] = 0
+        return bytes(out)
 
     def _advance_layers(self):
         """Keep the current bucket and the window's coming ones live in the dynamic layer; slice the next one. RV2:
@@ -106,12 +109,15 @@ class SunRules:
         return fang_sun.day_progress(self.t if t is None else t, self.speed) is not None
 
     def shaded_at(self, x, y, t) -> bool:
-        """The exact shade at x, y at match time t (night = shade)."""
+        """The exact shade at x, y at match time t (night = shade; a burnt nest's is gone, as in `shade_depth`)."""
         az, el = fang_sun.sun_at(t, self.speed)
-        return el <= 0 or self.shade.in_shade(x, y, (az, el))
+        return el <= 0 or not (self.burnt and self.burnt_at(x, y, t)) and self.shade.in_shade(x, y, (az, el))
 
     def shade_ends_in(self, u):
         """Seconds until the sun reaches the young vampire's spot within the window (0 = in sun now), or None."""
+        if self.in_burnt(u):
+            u.sunmemo = None  # (nor after dusk, for one that never moved)
+            return 0.0  # the fire took its shade, wherever the sun stands: what it looked ahead before doesn't count
         f = fang_maps.time_factor(self.speed)
         horizon, step = W_BUCKETS * self.bucket_len(), SAMPLE_S * f
         m = u.sunmemo
@@ -153,29 +159,33 @@ class SunRules:
         self._looks = (self.tick_no, self._looks[1] + 1)
         return True
 
-    def young_layer(self):
-        """The young vampires' path layer now (SH5): its key carries the window's buckets and the shade version, so a
-        cached path never outlives the shade it was planned on."""
-        key = ("y", tuple(self.window_buckets()), self.shade.version)
+    def young_layer(self, u):
+        """The young vampires' path layer now (SH5): its key carries the window's buckets, the shade version and the burnt nests
+        u knows of, so a cached path never outlives the shade it was planned on. One for all who know the same fires."""
+        key = ("y", tuple(self.window_buckets()), self.shade.version, tuple(sorted(self.known_fires(u))))
         if key not in self.paths.masks:
-            self.paths.add_mask(key, self.window_mask())
+            self.paths.add_mask(key, self.window_mask(burnt=self._burnt_cells(u)), beside=3)
         return key
 
     def young_path(self, u, x, y):
         """A path request for a young vampire to x, y on cells shaded for the whole window (fang_path, time-sliced)."""
         s, g = self.nav.cell_of(u.x, u.y), self.nav.cell_of(x, y)
-        return self.paths.request(s, g, self.young_layer()) if s >= 0 and g >= 0 else None
+        return self.paths.request(s, g, self.young_layer(u)) if s >= 0 and g >= 0 else None
 
     def step_ok(self, u, nx, ny) -> bool:
         """SH5: a young vampire in shade never steps into the sun by day (refused like a wall)."""
         if not self.young(u) or not self._sun_up() or not u.in_shade:
             return True
-        return self.shaded_at(nx, ny, self.t)
+        if self.shaded_at(nx, ny, self.t):
+            return True
+        self.learn_fires(u, nx, ny)  # kept out by a fire, it knows of it
+        return False
 
-    def _retreat_target(self, u, avoid=None):
+    def _retreat_target(self, u):
         """Cells from the vampire's to the nearest cell shaded for the whole window, over walkable cells shaded now
-        (bounded search); falls back to any walkable cells when shade alone does not reach one. None if nothing."""
-        nav = self.nav
+        (bounded search); falls back to any walkable cells when shade alone does not reach one. None if nothing.
+        Never into a burnt nest it knows of; on the way out of one its cells count as walkable shade."""
+        nav, burnt = self.nav, self._burnt_cells(u)
         start = nav.cell_of(u.x, u.y)
         if start < 0:
             return None
@@ -196,8 +206,7 @@ class SunRules:
                 nxt = []
                 for k in frontier:
                     n += 1
-                    if k != start and all(self.shade.cell_shaded(b, k) for b in win) and \
-                            (avoid is None or not avoid(*nav.center(k))):  # step 9: never back into a burnt nest
+                    if k != start and all(self.shade.cell_shaded(b, k) for b in win) and k not in burnt:
                         path = []
                         while k is not None:
                             path.append(k)
@@ -249,6 +258,7 @@ class SunRules:
         for u in self.units.values():
             if not u.alive or u.kind != self.VAMPIRE:
                 continue
+            self.learn_fires(u, u.x, u.y)
             in_sun = self.sunlit(u)
             # the HUD warning for every vampire (live 7: an L3 burned with none): the same centre-point test as the burn
             u.shade_end = self.shade_ends_in(u) if soon else None
@@ -270,8 +280,9 @@ class SunRules:
 
     def sunlit(self, u) -> bool:
         """THE sun test for a vampire, one rule everywhere (burn, HUD Sun row, warning, bots): its centre point (no body
-        radius), by day, outside shade and roofed covers. u.in_shade is that point's exact depth from the sight pass."""
-        return self._sun_up() and (not u.in_shade or self.in_burnt(u))  # step 9: a burnt nest's shade is gone
+        radius), by day, outside shade and roofed covers (a burnt nest has none). u.in_shade is that point's exact depth from the
+        sight pass, so whoever burns is also lit."""
+        return self._sun_up() and not u.in_shade
 
     # --- reveals (CL2)
     def reveal(self, observer, vampire, secs):

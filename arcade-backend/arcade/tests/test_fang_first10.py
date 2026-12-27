@@ -3,6 +3,7 @@ teaching"): the day feed in shade (item 1), the night-1 cues (item 2), the game-
 warning's lead (item 4). Short runs only; the whole-match herd count is a sim test."""
 import math
 import random
+import types
 
 import pytest
 
@@ -164,7 +165,7 @@ def test_a_bot_feeds_by_day_only_under_60_percent_and_on_a_shaded_way():
     d.x, d.y = sx + 1.5, sy
     stand(g, v, sx, sy)
     assert g.sunlit(v) and g.day_feed_no(v, d) == "sun"
-    assert not g._shaded_way(sx, sy, x, y) or g.shaded(sx, sy)  # a sunny start is never a 0-sun way
+    assert not g._shaded_way(v, x, y) or g.shaded(sx, sy)  # a sunny start is never a 0-sun way
 
 
 def test_shaded_way_samples_the_exact_shade():
@@ -172,8 +173,9 @@ def test_shaded_way_samples_the_exact_shade():
     noon(g)
     (x, y), = spots(g, True)
     (sx, sy), = spots(g, False)
-    assert g._shaded_way(x, y, x, y)
-    assert not g._shaded_way(x, y, sx, sy)
+    v = types.SimpleNamespace(x=x, y=y, fires=None)
+    assert g._shaded_way(v, x, y)
+    assert not g._shaded_way(v, sx, sy)
 
 
 @pytest.mark.parametrize("n,seed", [(1, 1), (1, 2), (1, 3), (6, 1), (6, 2), (6, 3)])

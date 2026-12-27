@@ -472,6 +472,10 @@ SH3 Two server queries on the SH2 casters, nothing else decides shade:
      validator. 72 buckets per day (2.5° of azimuth; 4.2 s at Normal).
    - test: at 2 000 random (x, y, s) the layer equals `shaded()` at cell centres (100%), and `shaded()` on a single
      box gives a shadow pointing west at dawn, north at noon, east at dusk, length h · cot(E) ± 1 cell.
+   - **A burnt nest has no shade (2026-12-27):** `burnt_at(x, y, t)` alone says where (2 m round the spot and its doorway) and how long (until dusk). `shade_depth`, `shaded` and `shaded_at` answer 0 there,
+     so sight, the burn, the vampire's own `hidden` / `seen_by` / `shade`, its warning and the bots' feeding, fleeing and way checks agree; the cell searches and the young vampires' path layer leave the same cells out.
+     **Nor is it a nest until dusk** (`nest_burnt`): whole damage in it and in the 8 m round it, no sleep (whoever sleeps in it wakes and is told), and N there answers with `feedno` and the page's own words (`NEST_BURNT`). The page works out no shade itself. Tests: `test_fang_burnt_sight.py`.
+     **What the bots know of it** (cto, 2026-12-27; bots know only what a player could): each vampire keeps the nest fires it knows (`Unit.fires`, `known_fires`). It learns of one when it or a creature of its own has the spot or its doorway in range and line of sight while it burns or is burnt (`_see_fires`, with the K1 eyes), stands in it, is kept out of it as a young one, is refused there with N, or is woken there. Every choice goes by those alone (`_burnt_cells(u)`, `shaded_known`, `nest_burnt(u, known=True)`, `young_layer(u)`: one path layer for each set of known fires, 0.3 ms on the Mac to make); sight, burn, damage and sleep go by the truth. A bot that learns of one on its way drops a path that leads through it.
 SH4 Layer cost on a Pi 5 (inside T1's 10 ms median):
    - static part (trees, occluders, terrain, covers) per bucket is precomputed offline by a script into
      `fang_shade_<map>.bin` (bit-packed, ≤ 400 KB raw for 72 × 40 000 cells), loaded once per process, shared by
@@ -1981,6 +1985,7 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 
 ## Follow-ups for another session
 - **Bots by day and at dawn** (cto's review of step 38): at dawn `_home_way` picks another way at each think; by day `bot_day_feed` and the walk to the nest take turns. Both make a bot turn to and fro: keep a choice until it fails.
+- **Path layers of the young vampires** (cto, 2026-12-27): six of them with six different sets of known nest fires, all asking in the tick the shade moves on, cost 7.2 ms on the Mac. If it ever shows in the tick times: allow one new layer a tick (`young_layer`).
 
 **Leaves beside a torch burn out to white in the vampire's view** (found 2026-12-27, step 39): the crown of a tree a few metres from a post, under its 4 point lights. The same with torch shadows on and off, so it is older than step 39.
 
