@@ -61,6 +61,7 @@ class BotBrains:
         self.match_log: list = []  # (t, kind, text)
         self._found: set = set()  # (vampire uid, day) raids already told
         self.burnt: dict = {}  # nest spot (x, y) -> burnt until (dusk)
+        self.fire_no: dict = {}  # nest spot -> which fire burnt it last (the time it was to be done)
         self.bot_handled: dict = {}  # hero bot pid -> missing uids it already acted on
         self.bot_search: dict = {}  # hero bot pid -> (uid, x, y, give up at)
 
@@ -437,13 +438,14 @@ class BotBrains:
             return
         u.act = None
         until = self.t + max(0.0, self.left) if self.phase == "day" else self.t
-        self.burnt[spot] = until
+        self.burnt[spot], self.fire_no[spot] = until, end
         self.emit("nestburn", side=self.HUMANS_SIDE)  # the humans' own news (K2: no place in it)
         who = self.names.get(u.pid, "A hero")
         for v in self.units.values():
             if v.alive and v.kind == self.VAMPIRE and self.in_burnt(v):
                 v.state = 0  # woken: its nest is burning
                 v.raided = self.day
+                self.learn_fires(v, v.x, v.y)
                 if v.pid is not None:
                     self.emit("raid", side=self.VAMPIRES_SIDE, to=v.pid, burn=1)
         self.log_event("nest", f"{who} burned a nest {self.place_name(*spot)}")
@@ -452,9 +454,54 @@ class BotBrains:
         """Where a burnt nest's shade was (`burnt_at`)."""
         return bool(self.burnt) and self.burnt_at(u.x, u.y)
 
-    def nest_burnt(self, u) -> bool:
-        """Its own nest is burnt: until dusk no nest (whole damage, no sleep; "Numbers (ST)" item 10g)."""
-        return bool(self.burnt) and u.nest is not None and self.burnt_at(*u.nest[:2])
+    def nest_burnt(self, u, known=False) -> bool:
+        """Its own nest is burnt: until dusk no nest (whole damage, no sleep; "Numbers (ST)" item 10g). `known`: and it knows."""
+        fires = self.known_fires(u) if known else self.burnt
+        return bool(fires) and u.nest is not None and self.burnt_at(*u.nest[:2], fires=fires)
+
+    # What a vampire knows of nest fires (owner: bots know only what a player could). It learns of one by seeing the nest
+    # burn or burnt with its own eyes or its creatures' (`_see_fires`), by standing in it, by being kept out of it as a young
+    # one, by a refused nest pick, by its sleep broken there. Its choices go by these alone; sight, burn and damage by the truth.
+    def known_fires(self, u) -> dict:
+        """The burnt nests u knows of, as in `burnt`: spot -> until."""
+        if not self.burnt or not u.fires:
+            return {}
+        return {s: until for s, until in self.burnt.items() if until > self.t and (s, self.fire_no.get(s)) in u.fires}
+
+    def shaded_known(self, u, x, y) -> bool:
+        """`shaded` for a place u isn't at: a fire it knows nothing of doesn't count."""
+        return self.night() or self.shade.depth(x, y, self.sun, 1) > 0 and not self.burnt_at(x, y, fires=self.known_fires(u))
+
+    def learn_fires(self, u, x, y):
+        """u is at x, y, or was kept from it: a burnt nest there it knows of from now on."""
+        if self.burnt and u.kind == self.VAMPIRE:
+            for s, until in self.burnt.items():
+                if until > self.t and self.burnt_at(x, y, fires={s: until}):
+                    self._learn(u, s, self.fire_no.get(s))
+
+    def _learn(self, u, spot, no):
+        if u.fires is None:
+            u.fires = set()
+        if (spot, no) in u.fires:
+            return
+        u.fires.add((spot, no))
+        if u.pid not in self.bots or spot not in self.known_fires(u):
+            return
+        fire = {spot: self.burnt[spot]}  # a way it laid through it before it knew: it thinks again
+        if u.retreat and any(self.burnt_at(x, y, fires=fire) for x, y in u.retreat):
+            u.retreat = None
+        if u.dest is not None and any(self.burnt_at(x, y, fires=fire) for x, y in (u.dest, *u.path)):
+            u.path, u.preq, u.dest = [], None, None
+
+    def _see_fires(self, eyes):
+        """A vampire player's eyes: every nest in their range and line of sight (its spot or its doorway) that burns now, or
+        is burnt. `eyes[0]` is the vampire."""
+        me = eyes[0]
+        there = [(s, self.fire_no.get(s)) for s, until in self.burnt.items() if until > self.t]
+        there += [h.act[1:3] for h in self.units.values() if h.alive and h.act is not None and h.act[0] == "burn"]
+        for s, no in there:
+            if (s, no) not in (me.fires or ()) and any(self.spot_seen(e, x, y) for e in eyes for x, y in (s, (s[0], s[1] - DOOR_LIP))):
+                self._learn(me, s, no)
 
     # ------------------------------------------------------------------------------------------- the match log
     def log_event(self, kind, text):

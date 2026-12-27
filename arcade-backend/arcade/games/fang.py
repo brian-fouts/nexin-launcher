@@ -145,6 +145,7 @@ class Unit:
         self.lamp_day, self.lamp_next = 0, -math.inf  # fang_dim: the lamp it left at dusk
         self.retreat = None  # a vampire bot's way to shade (waypoints); always None for a person's vampire
         self.sunmemo = None  # young vampires: the look-ahead memo
+        self.fires = None  # vampires: the nest fires it knows of, {(spot, which fire)} (fang_bots.known_fires)
         self.mult = 1.0  # speed multiplier (hungry x0.75, carrying x0.7 to x1: fang_skills.walk_mult)
         # villagers (fang_village): order, load, path, work timer, hunger, watchtower post, bow cooldown
         self.job = None

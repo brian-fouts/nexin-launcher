@@ -50,28 +50,28 @@ RUN_EVERY = 1.0  # s (x f) between searches for shade to run to that found none
 class BotDay:
     """Mixin on fang.Game (step 9 round 1)."""
 
-    def burnt_at(self, x, y, t=None) -> bool:
-        """THE answer to where a burnt nest's shade is gone and for how long (N9): its spot's cover and its doorway, until dusk."""
+    def burnt_at(self, x, y, t=None, fires=None) -> bool:
+        """THE answer to where a burnt nest's shade is gone and for how long (N9): its spot's cover and its doorway, until dusk.
+        `fires`: only these of them (`known_fires`: what a vampire bot may choose by)."""
         t = self.t if t is None else t
-        for (sx, sy), until in self.burnt.items():
+        for (sx, sy), until in (self.burnt if fires is None else fires).items():
             if until > t and (math.hypot(x - sx, y - sy) <= COVER_R or
                                    (abs(x - sx) <= 2.1 and sy - DOOR_LIP <= y <= sy)):
                 return True
         return False
 
-    def _burnt_cells(self) -> set:
-        """RV2: the nav cells burnt_at covers now, once per search (a few dozen cells per burnt nest)."""
+    def _burnt_cells(self, u) -> set:
+        """RV2: the nav cells burnt_at covers now by the fires u knows of, once per search (a few dozen cells per nest)."""
         nav = self.nav
         out = set()
-        for (sx, sy), until in self.burnt.items():
-            if until <= self.t:
-                continue
+        fires = self.known_fires(u)
+        for sx, sy in fires:
             r = max(COVER_R, 2.1, DOOR_LIP) + nav.cell
             for j in range(int((sy - r - nav.y0) // nav.cell), int((sy + r - nav.y0) // nav.cell) + 1):
                 for i in range(int((sx - r - nav.x0) // nav.cell), int((sx + r - nav.x0) // nav.cell) + 1):
                     if 0 <= i < nav.w and 0 <= j < nav.h:
                         k = j * nav.w + i
-                        if self.burnt_at(*nav.center(k)):
+                        if self.burnt_at(*nav.center(k), fires=fires):
                             out.add(k)
         return out
 
@@ -92,9 +92,8 @@ class BotDay:
         ok = (walk & ~gate & self._open_inner).to_bytes(n, "big")
         return ok + bytes(nav.w)
 
-    def _sunny(self, b, burnt=None):
+    def _sunny(self, b, burnt=frozenset()):
         """RV2: an O(1) test 'nav cell k is in sun in bucket b, or burnt' (the bucket's arrays read once)."""
-        burnt = self._burnt_cells() if burnt is None else burnt
         if b is None or not 0 <= b < fang_sun.BUCKETS:
             return burnt.__contains__  # night: only a burnt nest counts as sun
         st, dy = self.shade.static.get(b), self.shade.dyn.get(b)
@@ -103,7 +102,7 @@ class BotDay:
     def bot_exposed(self, u) -> bool:
         """What the vampire knows of its own exposure: a kill of its own still lies unhidden (evidence), or its nest
         was raided or burnt (it was there)."""
-        if self.nest_burnt(u):
+        if self.nest_burnt(u, known=True):
             return True
         if getattr(u, "raided", -1) == self.day:
             return True
@@ -142,7 +141,7 @@ class BotDay:
             return
         if self.bot_day_hide(u, humans, blood):
             return
-        if self.nest_burnt(u):
+        if self.nest_burnt(u, known=True):
             self._halt(u)  # its nest burns until dusk: it stays in the shade it reached
             return
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
@@ -159,12 +158,13 @@ class BotDay:
                 u.retreat = [self.nav.center(c) for c in cells[1:]] or None
                 return
         # shade only: no way in shade = it waits in its shade (a plain-layer path walked it through the sun to its death)
-        self._goto(u, nx, ny, layer=self.young_layer(), repath=2.0)
+        self._goto(u, nx, ny, layer=self.young_layer(u), repath=2.0)
 
-    def _shaded_way(self, x0, y0, x1, y1) -> bool:
-        """The straight way from x0, y0 to x1, y1 crosses no sun now (the exact shade every WAY_STEP m): a 0-sun way."""
+    def _shaded_way(self, u, x1, y1) -> bool:
+        """The straight way from u to x1, y1 crosses no sun now, as far as it knows (the exact shade every WAY_STEP m): a 0-sun way."""
+        x0, y0 = u.x, u.y
         n = max(1, int(math.hypot(x1 - x0, y1 - y0) / WAY_STEP))
-        return all(self.shaded(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n + 1))
+        return all(self.shaded_known(u, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n + 1))
 
     def bot_day_feed(self, u, blood) -> bool:
         """First 10 minutes item 1: the night's animal rule by day (below 60% blood, then on to 80%, a herd it sees >= 2 of,
@@ -190,7 +190,7 @@ class BotDay:
             d = math.hypot(x.x - u.x, x.y - u.y)
             if best is not None and d >= best[0]:
                 continue
-            if self.light_level(x.x, x.y) >= self.T_DETECT or not self._shaded_way(u.x, u.y, x.x, x.y):
+            if self.light_level(x.x, x.y) >= self.T_DETECT or not self._shaded_way(u, x.x, x.y):
                 continue
             best = (d, x)
         if best is None:
@@ -201,7 +201,7 @@ class BotDay:
             self.engage(u, x.uid)
             self._halt(u)
         else:
-            self._goto(u, x.x, x.y, layer=self.young_layer(), repath=2.0)
+            self._goto(u, x.x, x.y, layer=self.young_layer(u), repath=2.0)
         return True
 
     def bot_day_hide(self, u, humans, blood) -> bool:
@@ -218,7 +218,7 @@ class BotDay:
             return False
         if u.hide is not None:
             route = u.hide_route
-            if route and not self.route_ok(route, self._window(ROUTE_SLICES)):
+            if route and not self.route_ok(route, self._window(ROUTE_SLICES), burnt=self._burnt_cells(u)):
                 u.hide = None  # the way home is about to break: home now, along it, while it still holds
                 u.retreat = [self.nav.center(c) for c in reversed(route)][1:] or None
                 return False
@@ -245,7 +245,7 @@ class BotDay:
                 u.hide_plan = (cell, path, times[1:])
                 return False
             u.hide_plan = None
-            if not self.route_ok(path, self._window(HIDE_SLICES)) or not self._hide_safe(u, cell, humans):
+            if not self.route_ok(path, self._window(HIDE_SLICES), burnt=self._burnt_cells(u)) or not self._hide_safe(u, cell, humans):
                 return False  # the shade or the humans moved while it checked
             u.hide = cell
             u.hide_route = path
@@ -262,7 +262,7 @@ class BotDay:
         if pick is None:
             return False
         cell, path = pick
-        if not self.route_ok(path, self._window(HIDE_SLICES)):
+        if not self.route_ok(path, self._window(HIDE_SLICES), burnt=self._burnt_cells(u)):
             return False  # its way back would not hold for the hide's window
         there = 1.3 * len(path) * self.nav.cell / self.speed_of(u)  # step 5: out and back home by dusk - 30 s
         if self.left <= 2 * there + HOME_EARLY_S * f:
@@ -314,7 +314,7 @@ class BotDay:
         for tk in (u.trail or {}):
             x, y = nav.center(tk)
             mark(x, y, HIDE_CLEAR + c / 2, centre_of=tk)
-        return out | self._burnt_cells()
+        return out | self._burnt_cells(u)
 
     def _hide_safe(self, u, k, humans, slices=HIDE_SLICES, window=None, blocked=None, suns=None):
         """Shaded for the window's buckets, not burnt, away from the village walls, HIDE_CLEAR from humans it sees
@@ -340,7 +340,7 @@ class BotDay:
             for b in window:  # RV2b: a missing bucket fills time-sliced; the search waits for it (a few ticks)
                 self.shade.dyn.want(b)
             return None
-        burnt = self._burnt_cells()
+        burnt = self._burnt_cells(u)
         suns = [self._sunny(b, burnt) for b in window]
         blocked = self._blocked(u, humans)
 
@@ -372,11 +372,10 @@ class BotDay:
             return d2
         return self.hop_search(u, score, hop=HIDE_HOP, burnt=burnt)
 
-    def route_ok(self, cells, buckets, hop=None) -> bool:
-        """No sun run longer than `hop` (HIDE_HOP) along these cells in any of these buckets (a burnt nest counts as sun)."""
+    def route_ok(self, cells, buckets, hop=None, burnt=frozenset()) -> bool:
+        """No sun run longer than `hop` (HIDE_HOP) along these cells in any of these buckets (`burnt` cells count as sun)."""
         nav = self.nav
         hop = HIDE_HOP if hop is None else hop
-        burnt = self._burnt_cells()
         for b in dict.fromkeys(buckets):
             sunny = self._sunny(b, burnt)
             run = 0.0
@@ -394,7 +393,7 @@ class BotDay:
         centres (the hide's the last) and back the same line, is in exact shade (shaded_at) every WAY_STEP m, at each
         of these match times. Only at hide planning, one time a tick (~0.6 ms Mac for an 11-cell way, ~1 ms for 50 m:
         the bot think slot's <= 4 ms Pi, cto T1 / RV2c)."""
-        nav = self.nav
+        nav, fires = self.nav, self.known_fires(u)
         pts = ([(float(u.nest[0]), float(u.nest[1]))] if u.nest else []) + [(u.x, u.y)] + \
             [nav.center(k) for k in path[1:]]
         samples = []
@@ -408,7 +407,7 @@ class BotDay:
                 continue  # night: all shade
             sun = (az, el)
             for x, y in samples:
-                if not self.shade.in_shade(x, y, sun) or self.burnt and self.burnt_at(x, y, t):
+                if not self.shade.in_shade(x, y, sun) or fires and self.burnt_at(x, y, t, fires):
                     return False
         return True
 
@@ -430,7 +429,7 @@ class BotDay:
 
     def sun_on_way(self, u, cells) -> float:
         """The metres of sun along these cells at the time u gets to each: the shade moves on while it walks."""
-        nav, burnt, suns, out = self.nav, self._burnt_cells(), {}, 0.0
+        nav, burnt, suns, out = self.nav, self._burnt_cells(u), {}, 0.0
         for n, k in enumerate(cells[1:], 1):
             b = self.bucket_at(self.t + n * nav.cell / self.speed_of(u))
             if b not in suns:
@@ -450,7 +449,7 @@ class BotDay:
         b0 = self.bucket_at(self.t)
         day = b0 is not None and 0 <= b0 < fang_sun.BUCKETS  # night: no sun runs at all
         sh_s, sh_d = (self.shade.static.get(b0), self.shade.dyn.get(b0)) if day else (None, None)
-        burnt = self._burnt_cells() if burnt is None else burnt
+        burnt = self._burnt_cells(u) if burnt is None else burnt
         w = nav.w
         ok = self._open_cells()
         top = int(hop // nav.cell + 1e-9)  # the longest sun run in cells
@@ -527,7 +526,7 @@ class BotDay:
             return False
         for uid in [k for k, t in u.struck.items() if self.t - t > HIT_FORGET_S * self._f()]:
             del u.struck[uid]
-        if not u.struck or u.state == SLEEPING or self.in_own_nest(u):
+        if not u.struck or u.state == SLEEPING or self.in_own_nest(u, known=True):
             return False
         hit = max(u.struck.values())
         u.answer_t = self.t
@@ -592,7 +591,7 @@ class BotDay:
         for two slices, not a burnt nest, over no more sun than `hop_m`; or None."""
         from .fang_vampire import FLEE_CLEAR
         away = [(h.x, h.y) for h in humans] or [(u.x, u.y)]
-        nav, burnt = self.nav, self._burnt_cells()
+        nav, burnt = self.nav, self._burnt_cells(u)
         suns = [self._sunny(b, burnt) for b in self._window(2) if self.shade.dyn.ready(b)]
 
         def score(k):

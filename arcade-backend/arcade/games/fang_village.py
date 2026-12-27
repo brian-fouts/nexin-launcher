@@ -2494,7 +2494,7 @@ class Village:
         """Walk u to x, y on a path; `layer` "h" (humans: gates open) or "o" (others: gates shut; a young vampire's
         shade window layer instead, SH5)."""
         if layer != "h" and self.young(u):
-            layer = self.young_layer()
+            layer = self.young_layer(u)
         if u.dest is None or math.hypot(u.dest[0] - x, u.dest[1] - y) > repath or (not u.path and u.preq is None):
             u.dest = (x, y)
             u.path = []

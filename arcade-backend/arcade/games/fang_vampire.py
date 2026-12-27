@@ -738,6 +738,7 @@ class VampireCore:
             return False
         _, s, name = best
         if self.burnt_at(s["x"], s["y"]):  # no nest until dusk; the page's own words for it, as an answer it shows
+            self.learn_fires(u, s["x"], s["y"])
             if u.pid is not None:
                 self.emit("feedno", side=self.VAMPIRES_SIDE, to=u.pid, why=NEST_BURNT)
             return False
@@ -1370,7 +1371,7 @@ class VampireCore:
             for i in range(12):
                 a = i * math.pi / 6
                 x, y = spot(u.x + r * math.cos(a), u.y + r * math.sin(a))
-                if self.bot_light(x, y) >= self.T_DETECT or (not self.night() and not self.shaded(x, y)):
+                if self.bot_light(x, y) >= self.T_DETECT or (not self.night() and not self.shaded_known(u, x, y)):
                     continue
                 if any(math.hypot(h.x - x, h.y - y) < FLEE_CLEAR for h in humans):
                     continue

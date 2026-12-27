@@ -338,7 +338,7 @@ class BotNight:
             for i in range(12):
                 a = i * math.pi / 6
                 x, y = self._walkable(nx + r * math.cos(a), ny + r * math.sin(a))
-                if math.hypot(x - nx, y - ny) > REST_R or not self.shaded(x, y):
+                if math.hypot(x - nx, y - ny) > REST_R or not self.shaded_known(owner, x, y):
                     continue
                 d = math.hypot(x - c.x, y - c.y)
                 if best is None or d < best[0]:
