@@ -289,6 +289,8 @@ class BotVisit:
         v = self._visit_now(owner) if owner is not None else None
         visit = not beast and v is not None and self.on_visit(by)
         if not visit:
+            if beast and self.pair_stops_blow(by):
+                return True
             if not self.aim_binds():
                 return False  # Normal, Hard: pick-offs and creatures go on
             if kills >= aim or not beast and not self.pick_ok(by):
@@ -408,10 +410,9 @@ class BotVisit:
         """RP item 6, a broken gate is a way in: (walked metres to the dark, (stand x, y), (gate x, y)) for a deep kill or
         the last-resort lunge at x, y through a gate its side saw broken, or None. The nearest one."""
         best = None
-        for row, _light in self.vrows.values():
-            if not row[12] or fang_village.KINDS[row[1]] != "gate":
-                continue
-            gx, gy = (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
+        ways = [((row[2] + row[4]) / 2, (row[3] + row[5]) / 2) for row, _light in self.vrows.values()
+                if row[12] and fang_village.KINDS[row[1]] == "gate"]
+        for gx, gy in (*ways, *self.known_gaps()):  # VB4: a fallen piece its side knows of, just so
             leg = math.hypot(gx - x, gy - y)
             if leg < 1.0 or leg >= (reach if best is None else best[0]) or \
                     not self._open_line(x, y, (gx - x) / leg, (gy - y) / leg, 1.0, leg):

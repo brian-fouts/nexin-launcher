@@ -22,6 +22,7 @@ from .fang_bots import BotBrains
 from .fang_build import PlanBuild
 from .fang_creatures import CreatureRules
 from .fang_forge import Forge
+from .fang_pair import BotPair
 from .fang_night import LIT_SPOT, SPOT_SLACK_M, DuskReturn
 from .fang_repair import Repairs
 from .fang_sabotage import Sabotage
@@ -255,7 +256,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
+class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit, BotPair, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
@@ -341,6 +342,7 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
         self._botnight_init()  # step 11 (fang_botnight)
+        self._pair_init()  # VB4 (fang_pair)
         self._visit_init()  # VB: the vampire bot's nightly visit (fang_visit)
         self._dim_init()  # step 38, round 1: the wounded and the light (fang_dim)
         self._lurk_init()  # step 38 (LS): bots in the torch shadows (fang_lurk)
@@ -626,6 +628,7 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
         if self.started:
             self.villagers_step(dt)
             self._town_tick()
+            self.pair_tick()  # VB4
         for u in self.units.values():
             if not u.alive:
                 continue
@@ -1135,6 +1138,8 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
                 if eyes_near(cx, cy, reach):
                     if side == HUMANS:
                         self.light_gone(bid, row)  # ST-R7: a light the lights target builds again
+                    else:
+                        self.gap_seen(row)  # VB4: a way in
                     del mem[bid]
                     if side == HUMANS:
                         self.lost_builds.pop(bid, None)

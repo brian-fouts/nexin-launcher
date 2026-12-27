@@ -1984,6 +1984,14 @@ LS-R19
     5. One deploy (step 40) for all: never server without picture, or a vampire would be hidden in ground drawn lit. A page newer than its server draws none: the static names `torch_shadows: 1`, a constant of the rules.
 LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
 
+## Two beasts at one wall ("Numbers (VB4)", 2026-12-27)
+`fang_pair.py` (`BotPair`), only where `pairs()` holds: a person among the humans and a first night for the skill in `PAIR_NIGHT` (Easy `None`; its small version later sets a number there).
+- **Keeping:** `missing_batterers` is 2 instead of 1 there; the ritual's order, the hunger line and the den walk (one more for the other species) go by it. A wolf only gets a slot beyond those (`wolf_room`). By day every held bear or boar rests (`rest_lone_batterer`). `bot_siege` and `DAY_BATTER_MIN` are for all-bot villages.
+- **One state for the coven,** `self.pair`, stages for each beast: gather -> wait -> wall -> in -> back. Until the bear leaves the dark a loss, no way or lateness calls it off (tried again after 30 s x f); after that whoever is left goes on. At the wall arrows and blows never turn a beast away. Every stage has a time limit or ends by a death; dawn ends all of it (`pair_over`).
+- **Inside:** nearest person within 15 m by the beast's own eyes (4 looks a second), on a path round the houses, straight for the last 3 m. `aim_stops_blow` holds back the blow that would go past the aim. It isn't called with the aim already met.
+- **Gaps:** when the vampires' side sees that a wall or gate of its memory is gone, `vgaps` keeps the middle; `_gate_entry` takes it like a broken gate until its side sees something built there.
+- **Cost** (Mac, Python 3.12): the call is spread over the thinks (16 buildings, one ring of spots or one way each), typically 0.03 to 0.13 ms each, single outliers up to 0.4; a beast's tick 0.003 ms on average, 0.2 at most where it plans a path. `pair_log` keeps every pair for tests and counts. Tests: `test_fang_pair.py`.
+
 ## Follow-ups for another session
 - **Bots by day and at dawn** (cto's review of step 38): at dawn `_home_way` picks another way at each think; by day `bot_day_feed` and the walk to the nest take turns. Both make a bot turn to and fro: keep a choice until it fails.
 - **Path layers of the young vampires** (cto, 2026-12-27): six of them with six different sets of known nest fires, all asking in the tick the shade moves on, cost 7.2 ms on the Mac. If it ever shows in the tick times: allow one new layer a tick (`young_layer`).

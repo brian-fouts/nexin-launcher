@@ -274,6 +274,8 @@ class CreatureRules:
         if u.held > self.t:
             u.mx = u.my = 0.0
             return
+        if self.pair is not None and self.pair_creature(u):
+            return  # VB4: one of the two at the wall
         anger = getattr(u, "anger", None)
         if anger is not None and (u.target != anger[0] or self.t >= anger[1]):
             u.anger = None
@@ -437,6 +439,7 @@ class CreatureRules:
         so the night's follow / the day's player input start clean."""
         if (was == "night") == (now == "night"):
             return
+        self.pair_over()
         for c in self.units.values():
             if c.kind == self.CREATURE and c.alive and c.side == self.VAMPIRES_SIDE:
                 c.mx = c.my = 0.0

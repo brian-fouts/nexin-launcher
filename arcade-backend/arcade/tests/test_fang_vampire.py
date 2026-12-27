@@ -1021,7 +1021,9 @@ def test_a_bot_feeds_on_animals_only_under_60_percent_and_never_takes_a_herds_la
     for u in (a, b):
         u.home = (u.x, u.y, 0.0)
     # siege pacing fix 2: a Normal bot that wants a batterer feeds up to the ritual gate; one holding a bear keeps 60%
+    # (VB4: beside a person one holding two)
     bear = g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(v.x - 3, v.y), owner=v.pid, sub="bear")
+    g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(v.x - 4, v.y), owner=v.pid, sub="boar")
     v.hp = 0.65 * v.max
     think(g)
     assert v.prey is None and v.target is None

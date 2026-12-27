@@ -92,10 +92,11 @@ class BotBrains:
         late = nt is not None and nt > BEAST_RITUAL_BY_S * fang_maps.time_factor(self.speed)
         # R2b batterer first (Normal / Hard): with no bear / boar of its own, one it sees (and may try) beats any wolf;
         # a wolf only once it holds a batterer or sees none it may try. Fair: only what its side sees (`live`)
-        first = self.bot_skill in ("normal", "hard") and not any(c.sub in FIGHTS_BACK for c in self.my_creatures(u.pid))
+        # (VB4: where the pair's rules hold, until it holds two)
+        first = self.bot_skill in ("normal", "hard") and self.missing_batterers(u) > 0
         # siege pacing S1 (game-designer review): while a batterer is still possible tonight (before the cutoff, none
         # held, a free slot) a wolf takes only the second slot; after the cutoff or with a batterer, any slot
-        wolf_wait = first and not late and not self.my_creatures(u.pid)
+        wolf_wait = not self.wolf_room(u) if self.pairs() else first and not late and not self.my_creatures(u.pid)
         best = None
         for uid in live:
             c = self.units.get(uid)

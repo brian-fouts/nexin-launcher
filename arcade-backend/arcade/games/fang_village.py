@@ -2658,6 +2658,7 @@ class Village:
     def on_beast_blow(self, u):
         """A creature struck a wall or gate (the `bhit` event): N17 Hard bot villages make pikes."""
         self.beast_alarm = True
+        self.pair_blow(u)
 
     # ------------------------------------------------------------------------------------------- the human view
     def bush_view(self):
