@@ -6473,7 +6473,7 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 
 *b. Who builds for a bot still counts at his work.* A villager a **bot** leads, or who is at a bot's site, counts for K, U and D at the job he goes back to (`Unit.prev`). Today the picker, the hunter and the water carrier vanish from the count each time a bot borrows them; D then says 12 or 14 for some seconds and buys nothing (seed 13: at 21 of 24 with
 106 food). One led by a person doesn't count, as today.
-- 14 only when **the bushes' growth + the day's game** (`p.game`, at most the meat brought home once the herds are at their floor) is under the need, whoever is hunting now. Else 13, and for D the size target may send a hunter also after the herds are at their floor: he waits for dawn, and the settler can be bought today.
+- 14 only when **the bushes' growth + the day's game** (`p.game`, at most the meat brought home or on its way once the herds are at their floor) is under the need, whoever is hunting now. Else 13, and for D the size target may send a hunter also after the herds are at their floor: he waits for dawn, and the settler can be bought today.
 
 *c. Stocks: every short one gets one villager before any gets two.*
 1. Every short stock that has nobody on it and something to gather gets its **first** villager, in the order of item 2, before any stock gets a second. Then the lowest share fills up as today.
