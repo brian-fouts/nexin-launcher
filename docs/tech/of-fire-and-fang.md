@@ -1887,7 +1887,12 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
     - **A building in shadow** keeps a minimum brightness (`CUT_FILL`). Drawing only, never on ground or people.
     - **Under a watchtower** the ground is drawn dark from 1.0 m in. Drawing only: nobody can stand there, and the server's answer is unchanged. Units keep the 0.3 m of LS-R2.
     - CPU: a table <= 0.1 ms, 2 a frame, 96 squares a frame, together <= 2 ms a frame at 4x throttle and only after a change; all at once at the load gate.
-    - GPU: <= 10% longer than without shadows in the bench's `heavy` scene (a brazier every 5 m, more than anybody builds) at 1280x800 and 844x390, measured to +-1%. `heavy` over +12% in the people's view goes back to the cto.
+    - GPU, the frame against the same one without shadows (cto, 2026-12-27; it was 10% at both sizes):
+      - `heavy` (32 lights, 20 of them braziers, 5 to 6 m apart: more than normal play builds), both views: <= 10% longer at 1280x800, <= 16% at 844x390.
+      - `full-town` and `village-centre`: not slower, at both sizes.
+      - `braziers-1v1` and `braziers-6v6`: over 10% at 1280x800 or 16% at 844x390 goes back to the cto.
+      - The bench runs on the Mac at pixel ratio 1, a phone draws at up to 1.5: these shares don't give a phone's ms.
+      - If a phone proves too slow: first the pixel ratio on small screens from 1.5 to 1.25, then the soft edge where two lights meet; never a cap on lights or a cheaper rule.
     - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
     - Softening <= 0.25 m across, from geometry, never from the flame. The **seams** need it too: where C passes X and where C passes 0.7 the ground goes from lit to dark in the open.
     - **Required in step 39** (cto, passing 36b at 92cb0525). Why: if `set()` in `fangLight.ts` is called every frame, no shadow table is ever made, because `busy` puts them off each time (tested over 400 frames; every second frame works).
@@ -1938,6 +1943,7 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 
 **Why a Fang tick got slower between 67e3de66 and e28c6a63 (not urgent, noted 2026-12-26)**
 - **What:** live, the average tick went from 1.52 ms (one human bot fewer) to 2.23 ms; 2e0c3c33 has 2.09. The slowest 1% barely moved (4.8 to 5.0 ms). On the Mac an extra bot costs about 17% and Python 3.15 3-5%, which makes about 1.85 ms, so roughly 0.25-0.4 ms is unexplained. The town plans' own code measured 0.01-0.02 ms a tick there.
+- **Measured later (2026-12-27):** 65c6c8eb 2.04 ms on average, 4.9 ms for the slowest 1%; 2e0c3c33 had 2.09 and 4.9.
 - **Why a Pi:** that range holds both the town plans (steps 24-28a) and the version update e19fc5f7 (Python 3.15 and packages); a Pi may take the new Python differently from the Mac.
 - **How:** both images on the same idle Pi worker, one after the other; same seed and line-up, 3 matches each, CPU time per tick; then the old game code on the new image, which separates code from Python. About half an hour. Not on a worker with live matches.
 - **Where to look:** if it's the code, profile `fang_build.py`, `fang_night.py`, `fang_botplan.py` and `fang_village.py`; if it's Python, compare the pinned packages and the image's build of Python.
@@ -1954,5 +1960,14 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 
 **The first tick of a match draws all sun shade at once (from the cto, 2026-12-27)**
 - **What:** 57 ms on the Mac in 6v6, then nothing above 6.4 ms in 9,000 ticks. Live, about 4 of 75,500 ticks took over 50 ms in two days, two of them 100-250 ms; the metric doesn't say which ticks, but this is the likely cause. It holds up the other rooms in that pod.
+- **Confirmed live on 2026-12-27 (65c6c8eb):** exactly one tick of 100 to 250 ms per match, 2 in 10,899 ticks over two matches, in the first seconds (before tick 73 in one of them). Every release of the last day has it. It holds up every other room in that pod at that moment, so it's worth doing before more people play at the same time.
 - **Fix:** spread the first shade over several ticks before play starts, or keep it per map in the process. Target: at most 10 ms a tick on the Mac.
 - **Where to look:** `_advance_layers` -> `Dyn._finish` -> `caster_cells` (`fang_sunrules.py`, `fang_shade.py`).
+
+**Backend images don't pick up newer packages weekly (from the cto, 2026-12-27)**
+- **What:** `build-push.sh` passes `PKG_WEEK`, but only the frontends use it; pip's layer stays cached while the base and `requirements.txt` are unchanged.
+- **Fix:** in all five backend Dockerfiles put `ARG PKG_WEEK=` before the pip line and `echo "packages of week $PKG_WEEK"` in the same `RUN`; in matchmaker-backend and game-backend before `apt-get` too. It rebuilds all five backends, so give it its own release.
+
+**The test Postgres can hang on the keychain (from the cto, 2026-12-27)**
+- **What:** `postgres:19-alpine` is started with the user's own Docker config; if the image is missing, its download can wait for a keychain prompt. Other `build-push.sh --no-push` runs on the Mac have the same risk.
+- **Fix:** when the image is missing, fetch it with the temporary config from `work/test-image`.

@@ -891,7 +891,7 @@ margin ≥ 1.2.
       2. Default suite, seeds 1-3, 6v6 Normal, one day + night: **0 vampires die before the first dusk**, the threat
          cap is never exceeded, and the vampires feed (total XP ≥ 1).
       3. Slow (`@pytest.mark.slow`), seeds 1-30, same run: vampire deaths ≤ 30 of 180 (1/6), seeds with ≥ 2 dead
-         ≤ 7 of 30 (26.3%), 0 day-1 deaths, threat cap never exceeded. Run it once for this change and give the numbers.
+         ≤ 7 of 30 (26.3%), 0 day-1 deaths (*since 2026-12-27: at most 1, and none that stood still: "Numbers (LS)" item 6, "Struck by day"*), threat cap never exceeded. Run it once for this change and give the numbers.
       4. The 1v1 3-night test still passes (seed 1, the vampire lives).
     - **Built (game-dev, 2026-12-19):** HIDE_HOP 0 (the search and the cell check cross no sun cell); after the pick,
       `way_shaded` samples the line the centre walks (nest -> its spot -> the path's cell centres, the hide last; home
@@ -6294,6 +6294,27 @@ the humans remember, never the truth.
 - **Village size** stops by itself at 3v3 one short of the cap (35 of 36). Without herds the berries feed 7 / 20 / 37 people, and a target buys nobody beyond that. Before, the newest settler went hungry and starved, and the target bought the next one.
 - **The words:** food and water: code 5, "food and water come first"; wood: code 7, "too few gatherers left". No new text. When all others are kept for several reasons, the order stays as built (on it, 7, 5, dawn).
 
+**D2, a full store counts** (game-designer, 2026-12-27; its own small step after step 40; seen in play: 656 food, village 20 of 22, "food and water come first"). D looks only at a day's gathering. Where D says no for **food or water**, the target may still act if the store carries what is missing for **ten more days**:
+- **stock of that good (after paying) >= need + 10 x max(0, need - what comes in for sure).** Need = 2 a person a day, heroes, settlers bought and the newcomer included. For sure = 60 a water carrier; 60 a berry picker, at most what the bushes grow. **Hunters count 0 here:** herds can be gone tomorrow and a dead herd
+  never comes back, the bushes bear again at every dawn.
+- Both goods must pass, each by D or by D2. All else stays: a settler's price leaves the next upkeep and any food or water target; K and U as built.
+- **The same for taking a villager off food or water,** reckoned without him, with one floor: **the last one on water and the last one on food (berries or hunting) never goes for a target,** however full the store. Wood stays under D alone.
+- **Why ten days, not three:** a settler eats, and a soldier stays a soldier, for the rest of the match, and nobody is sent back. Three days would only move the hunger to day four. Villages fall in nights 4 to 7 or stand a little past 12, so ten days of the shortfall is the rest of the match.
+  It is measured anew for every settler and villager: as the store shrinks, it stops by itself and leaves ten days to send people out.
+- **What it gives** (food needed in store, all bushes picked: one picker, two at 6v6; no herds; the price comes on top):
+
+  | People, heroes too | 1v1 (bushes 15) | 3v3 (40) | 6v6 (75) |
+  |---|---|---|---|
+  | at the start 9 / 27 / 54 | 48 | 194 | 438 |
+  | at the cap 21 / 39 / 66 | 312 | 458 | 702 |
+
+  The village seen in play (3v3, 24 people with the newcomer): 48 + 10 x 8 = 128 and the price: it buys. With 656 in store and no herds at all it would stop by itself at 33 of 36, with 402 food left. 3v3 can now reach 36 of 36, but only with 458 and the price in store.
+- **The words** now say which good, and that it is the gathering and not the store:
+  - code **12 "too little water comes in"**, code **13 "too little food comes in"**: D and D2 both say no. Water first when both do.
+  - code **14 "the land feeds no more"** instead of 13, when even with everybody at it the bushes and herds bring less than a day needs.
+  - code 5 "food and water come first" stays for what really is a short store: U, a settler's price, the players' own food or water target. Food and Water rows keep "water comes first" / "food comes first" for it.
+  - Order when several hold: on it, 7, 5, 12, 13, 14, dawn. All three count as stuck (item 6's line after 20 s): "Village size 20 of 22: too little food comes in. Send more for food."; with 12 "Send more for water."; with 14 nothing added.
+
 **The rest of the pass, looked over for the same trap: nothing else to change.** Wood under lights and repairs: a weapon and a fallen light keep tonight's lamps, a weapon the repairs too. Stock targets spend nothing. Arming after the recall:
 only who is safe, and D now holds there too. A soldier target fills up again after every loss, each time with a worker for good: that is what "keep 4 bows" says, and K and D are its floor.
 
@@ -6339,6 +6360,7 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 | 3 | "no wood to spare" | 9 | "no storehouse" |
 | 4 | "no stone to spare" | 10 | "nothing left to gather" |
 | 5 | "food and water come first"; on Food "water comes first", on Water "food comes first" | 11 | "the forge is making them" |
+| 12 | "too little water comes in" (D2) | 13, 14 | "too little food comes in", "the land feeds no more" (D2) |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
 - **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no wood to spare. Set Wood to get more." Once per target a day.
@@ -6384,6 +6406,9 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 17. Two on water, one of them with "Build the plan": the other counts as the last.
 18. A full water target at 6v6 with two carriers, both its own: both stay on water, held by nobody.
 19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
+20. **D2** (own step; it changes 19: with 400 food and the herds at their floor, 27 people do buy, with 200 they don't): 3v3, 23 people, one berry picker, two water carriers, no herds: with 128 food and the price it buys one, one food less none, code 14; no water carrier and 400 water: none, code 12.
+    656 food, 2 000 water, one berry picker, no herds, size from 20: buys up to 33 and stops with code 14. The last one on water, and the last one on food: never taken, with 2 000 in store. A second berry picker at 3v3, 27 people, no herds: goes with 194 food, stays with 193.
+    15 and 16 hold unchanged. Ten days on after the last purchase D2 allowed, with nobody ordered about and the herds gone: nobody hungry (reckoned day by day, no match). The 44 bot matches: equal row by row.
 
 **Done means (ST), popover (step 33)**
 1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers, lights and the free count from `vc`, the rest from `r`), every text
@@ -6945,6 +6970,21 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   - A bot alone may still skip, as built: its death would end the match. Players' vampires are never sent. All difficulties alike.
   - **Deaths:** one short entry, only on nights that today are skipped whole (one known in the 44 matches, 3v3 Normal seed 15 night 3). If that one died each time, 51 would become 52. The limit stays 63.
   - *Tests:* three bots at 0.45 / 0.40 / 0.30, a wall spot 3 m deep, 2 bows: the first goes, one blow, out, home; at 0.24 all three: nobody; a soldier 7 m from the only spot: nobody; a player's vampire struck earlier: nobody; coven of one: skips as built; one of them at lunge blood: that one lunges as built.
+
+- **Struck by day, a bot acts** (step 38, with the last one out). *Why:* `test_all_bot_6v6_night_1_loss_rate_over_30_seeds` finds one vampire bot dead on day 1. Seed 18, one run: from its hide (second 144) an L3 bot strikes a lone hero 1.3 m away. It is winning
+  (hero 80 -> 42, itself 101 -> 85), but breaks off after two blows and runs home, and the hero follows. At 179 its nest burns. It waits in the shade near the town; at 225 two arrows find it, the same hero comes, and **from 228 to 236 it stands still under eight blows**, 63 -> 0.
+  Three blows would have killed him. The code has no answer to a blow by day, and with a burnt nest it only says "stay where you are". So the nest's place isn't the fault, nor the plan's buildings: nests stay where they are.
+  1. **From a day hide a bot strikes workers only.** A hero takes an L3 five blows and a soldier three, but it breaks off after two, so that fight can only be lost, and it shows the way to the nest. At night nothing changes.
+  2. **A blow or an arrow in the last 10 s x f, by day, awake, not lying in an unburnt nest:** at its next think (0.25 s) it does the first that holds, and asks again each think:
+     - **strikes back** at the soldier or hero who struck it, within 4 m and in shade, if HP >= 1.5 x (threat of all armed people it sees within 8 m, him included) x (seconds to kill him: his health as its own view shows it, else full). The two-blow break-off doesn't count here, this sum does;
+     - **runs** to the nearest shade >= 10 m from every human it sees, not a burnt nest, over at most 13 m of sun that cost at most half its blood (`_flee_spot` with the limits of `SAFE_HOP`, `HOP_BLOOD`). It runs 4.5 m/s, they 3. There it waits as built;
+     - neither: **strikes back anyway**, in shade or not. An arrow with nobody within 4 m and nowhere to run: it stays.
+  3. Bots only, every difficulty. What it sees counts, nothing else. No new line, sound or mark for anybody. Hunting by night, visits and lurks stay as they are.
+  - **The limit:** day-1 deaths **<= 1 in the 30 seeds, and none of a bot that took three blows in a row without striking or moving**. The short test (seeds 1-3) stays at 0. *Why not 0 for good:* finding a vampire by day is what people get for scouting, so it must be able to
+    end badly now and then; one of six still leaves a match at 6v6. What may not happen is a death without a fight. A player's vampire decides for itself and has all three answers already.
+    Until step 38 is built the test asks for <= 1 alone; the second half comes with the rule.
+  - *Tests:* seed 18's end set up (burnt nest, shade, 63 HP, hero with 42 HP at 1.4 m, nobody else): it strikes within 0.5 s and wins; the same with three soldiers within 8 m and shade 12 m off: it runs; no shade to run to: it strikes; a lone hero 1.3 m from a day hide: no strike, a worker: strike;
+    a bot asleep in its unburnt nest: as built. Then the 30 seeds once, and the 44 matches of step 38 anyway: 26 of the 51 deaths there came by day after a burnt nest, so deaths should fall; if they rise, bring me the list.
 
   A limit of step 38 missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
 
@@ -7823,7 +7863,7 @@ asked and may change it; LS-R18 says what walls would cost later.
     - Tests (LS-R4): pytest writes `fangLight.fixture.json` (nine plan layouts on a 1 m grid, 2 000 edge points in three);
       vitest: constants equal, lit / unlit equal more than 0.05 m from an edge and at 99.9% of all points, light within
       0.02; <= 16 samplers on every material (14 used); table time (LS-R5, R10); `test_shared_art.sh`.
-      GPU: <= 10% longer than without shadows in the bench's `heavy` scene at 1280x800 and 844x390, measured to +-1%.
+      GPU: the bench's `heavy` scene within the limit LS-R10 (tech doc) sets for each screen size.
     - Bench: three layouts, both views; the drawn edge within 0.25 m of the fixture.
     - **Gate: the art-director judges the seams. 37a and 37b may start once this step's code is in; 39 waits for the final PASS.** A shadow can end in a line across open ground, where
       another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
