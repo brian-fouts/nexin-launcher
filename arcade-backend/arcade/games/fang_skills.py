@@ -233,6 +233,9 @@ class Skills:
         """The kind of v's day job ("wood", "hunt", ...), also while it is in for the night or stands by to repair or forge."""
         job = self.dusk_jobs.get(v.uid) or self.night_jobs.get(v.uid) or \
             (v.mend_base if v.mend or v.job and v.job[0] in ("forge", "plan", "repair") else None) or v.job
+        return self._job_work(job)
+
+    def _job_work(self, job):
         if job and job[0] == "gather" and 0 <= job[1] < len(self.nodes):
             return self.nodes[job[1]]["kind"]
         return job[0] if job else None

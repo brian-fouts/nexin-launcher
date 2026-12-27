@@ -2653,8 +2653,8 @@ class Village:
 
     def count_view(self, pid):
         """`vc` (UD-R8): [free workers, bows, swords, axes, pikes, lights] as the village knows them, in the first view of a
-        connection, on a change (at most once a second) and every 4 s. A client keeps the last one. Free: a worker a
-        target may use, also one it holds (`may_aim`). Lights: those they know to stand whole by day, to burn at night."""
+        connection, on a change (at most once a second) and every 4 s. A client keeps the last one. Free: those who
+        can be spared (`spare_count`). Lights: those they know to stand whole by day, to burn at night."""
         if self._vc_tick != self.tick_no:
             self._vc_tick = self.tick_no
             at = {w: k for k, w in enumerate(WEAPONS, 1)}
@@ -2662,8 +2662,7 @@ class Village:
             for v in self._townspeople():
                 if v.kind == self.SOLDIER:
                     now[at[v.w or "bow"]] += 1
-                elif self.may_aim(v):
-                    now[0] += 1
+            now[0] = self.spare_count()
             now[5] = self._lights_known()
             if now != self._vc and self.t - self._vc_t >= 1.0:
                 self._vc, self._vc_t, self._vc_sent = now, self.t, self.tick_no
