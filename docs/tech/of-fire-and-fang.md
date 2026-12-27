@@ -1600,20 +1600,23 @@ TP-R17 **A person can undo it.** Today only the one who placed a building, or an
 **Bots (27b)**
 TP-R18 **Does the owner's rule allow bots to build beside a person? Yes, as item 7 limits it.** They do so today, and main's guard passes with it. The guard forbids three things: an act in a person's name, taking a villager a person gave a job, giving an
     order that is the person's (repair, forge). A bot's own site, led by itself, with an unmarked villager, is none of them. Item 7 makes it **narrower** than now: today a Hard bot also turns a person's walls to stone, and the only stock left over is `SPARE`.
-    It stays allowed only with all of: after the vote and no vote open; wood tier, on a spot of the plan in force; stock left >= item 6's reserve + 40 wood + 10 stone; one own site at a time; TP-R17.
+    It stays allowed only with all of: after the vote and no vote open; wood tier, on a spot of the plan in force; stock left >= item 6's reserve + 40 wood + 10 stone; one own site at a time, on Normal and Hard up to two within the village's cap (item 12); TP-R17.
     A village whose persons have all left is **not** an all-bot village: the bots go on inside these limits, the plan can't change any more.
 TP-R19 **Guard cases in `test_no_takeover.py`,** each with the person idle and gone, by day and night, 60 s, Hard bots, ample stock unless said:
     1. vote open: no pick for the person, no pick or proposal by a bot; no site before the vote ends; without votes the default comes, not a bot's wish;
     2. later, plan greyed out at dawn: no proposal, no switch;
     3. nobody gets the "Build the plan" order; an order given before goes on with exactly those villagers;
     4. no stone upgrade (also of a bot's own wall), no forge, smith, repair, arming of a marked villager, teardown or cancel;
-    5. every new site is a piece of the plan in force, wood, owned by a bot, at most one unfinished a bot, never above the difficulty's share;
+    5. every new site is a piece of the plan in force, wood, owned by a bot, at most one unfinished a bot (Normal and Hard two, item 12), never above the difficulty's share;
     6. stock at reserve + 40 / 10 + the price - 1: nothing is built; at the price: one piece;
     7. a piece the person removed is not put back; the person's unfinished site isn't touched, finished or cancelled;
     8. counter-check: with ample stock and unmarked villagers the bots do build, so the cases look at something.
     `ACTIONS` gets `plan_act|order_plan|vote|propose|switch_plan`, so nothing of it can run in a person's name unseen.
     The all-bot village: takes the default at once, no vote round; changes only at a dawn when its plan is off the offer.
 TP-R20 **`bot_ring` goes in one change:** `_plan_ring`, `_plan_towers`, `_plan_torches`, `_plan_brazier`, `_plan_bell`, `_aside_spot`, `ring_n` and about 55 uses in 9 test files (`rp.build`, balance, forge) read the plan's line through one helper. N8, N10, `VISIT` tables unchanged.
+
+TP-R20a **Two hands a bot (item 12, 2026-12-27; `fang_walls.py`).** Only where `hands_on()`; an all-bot village and Easy never enter the file. A bot's look gives one order and either takes a worker or pays, never both; what is missing is worked out once a change of
+    `hrows` or the plan. A look at 6v6 with five bots, both hands: 0.03 ms on average, at most 0.22 (a bot's think has 0.3), without the hero's own walk.
 
 **Budgets**
 TP-R21 **Server:** <= **0.03 ms a tick** on average (Mac, `perf_scale`) at max load with 10 builders, 40 damaged buildings, a full plan. A recompute <= 0.3 ms typical, <= 1 ms at worst (at 2 a second 0.3 ms is the whole budget). Plan set-up <= 20 ms, only at match start,

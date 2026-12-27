@@ -5959,6 +5959,9 @@ a bot (item 11a) is his: the bot finds another for that site or leaves it. Item 
 10. The 3v3 runs go on to dawn 2: bot vampires that were awake at dusk have a contact in >= 80%. Under it nothing is loosened: the log comes to the game-designer.
 11. The 44 all-bot matches: equal row by row (one of them in CI is enough if 7 holds).
 
+*Built (2026-12-27):* `fang_walls.py`; checks 1 to 7 in `test_fang_walls.py` and `test_no_takeover.py`. Two things the text above leaves open: "hands" in (b) is how many the bots may have at that moment by (c), and a piece somebody
+stands on is tried again after 0.5 s, as the people's builders do (at 6v6 the water carriers walk through the first gate all day, and every 3 s it stayed open until dusk).
+
 **Done means (TP)** - by formula or a set-up state, no sims in CI
 1. Seven line sizes, three plans, 11 values of S0: pieces as item 1 (+-2), all placeable in build order, straight runs, 4 corners; every prefix of the wall order is one connected line.
 2. Every piece of the line, **and an attacker 2.2 m outside it, along its whole length,** has >= 2 towers of the plan within 30 m in all 36 seat mixes (3 at k_V 2); a post's bowman reaches the line's nearest side.

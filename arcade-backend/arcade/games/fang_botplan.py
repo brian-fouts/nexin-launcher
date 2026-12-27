@@ -2,7 +2,8 @@
 per difficulty and their nest raids.
 
 Village plan: the town plan in force (fang_town, fang_plans), its pieces in build order; "Numbers (TP)" item 7, docs/tech TP-R18
-to TP-R20 (build plan step 27b). Each hero bot works one own site at a time, paid from spare stock only (`bot_keep`).
+to TP-R20 (build plan step 27b). Each hero bot works its own site, paid from spare stock only (`bot_keep`);
+beside a person up to two, the wall in time for the first dusk (item 12, fang_walls).
 - Easy: the bell and the first tower; no wall at all.
 - Normal: everything but stone. Hard: the line in stone too, from day 3, where the plan has it (Stone Ring).
 - What stands comes from what the humans remember (`hrows`): a wall that broke unseen isn't missed.
@@ -20,6 +21,7 @@ else go home."""
 import math
 
 from . import fang_maps, fang_plans
+from .fang_build import PASS_S
 from .fang_shade import DOOR_LIP
 
 TOWER_P = 60.0  # towers: ceil(P / 60) + floor(V / 2)
@@ -54,6 +56,7 @@ class BotPlans:
     def _plans_init(self):
         self._bot_left = (None, [])  # (what it was worked out for, the items of the plan that don't stand)
         self.plan_wait: dict = {}  # item key -> not before
+        self._walls_init()  # item 12 (fang_walls)
         self.bot_raids: dict = {}  # hero bot pid -> raid state
         self.bot_raided: set = set()  # (spot, day) raided or given up
 
@@ -195,8 +198,10 @@ class BotPlans:
             return b.cx, b.cy
         return it[2], it[3]
 
-    def plan_do(self, u, it) -> bool:
-        """Place (or upgrade) the item now; a refused spot waits (BUSY_S when someone stands there, else RETRY_S)."""
+    def plan_do(self, u, it, v=None):
+        """Place (or upgrade) the item now, for follower `v` to build (None: the players' pick); a refused spot waits
+        (BUSY_S when someone stands there, for a hand of item 12 only the PASS_S of the people's builders: at a gate the water
+        carriers go through all day; else RETRY_S). What was placed, True, or False."""
         f = self._f()
         if it[0] == "upgrade":
             b = self.buildings.get(it[1])
@@ -213,14 +218,18 @@ class BotPlans:
         if why == "Someone is standing there":
             self._clear_spot(kind, x, y, ax)  # a villager holding on the line steps inside
         if why is not None:
-            self.plan_wait[it] = self.t + (BUSY_S if why == "Someone is standing there" else RETRY_S) * f
+            busy = BUSY_S * f if v is None else PASS_S
+            self.plan_wait[it] = self.t + (busy if why == "Someone is standing there" else RETRY_S * f)
             return False
         b = self.place_building(kind, x, y, along_x=ax, pay=True, hero=u, owner=u.pid, f=f_)
         if b is None:
             self.plan_wait[it] = self.t + RETRY_S * f
             return False
-        self._assign(u, ("build", b.bid), b.cx, b.cy)
-        return True
+        if v is not None:
+            self._start_errand(v, ("build", b.bid))
+        else:
+            self._assign(u, ("build", b.bid), b.cx, b.cy)
+        return b
 
     def _clear_spot(self, kind, x, y, ax, may=None, pads=None):
         """Who only waits on that spot steps off it: those `may` allows (a bot asks: `bot_may`). `pads`:
