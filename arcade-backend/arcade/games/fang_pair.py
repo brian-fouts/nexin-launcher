@@ -5,14 +5,15 @@ the humans, a Normal / Hard vampire bot keeps its beasts at the nest by day and 
 bots hold two, and then, from the skill's first night on (PAIR_NIGHT) and once a night, sends both at one piece. Easy,
 all-bot villages and a person's vampire and beasts have none of this (`pairs`).
 
-    gather -> wait -> wall -> in -> back
+    gather -> wait -> (near ->) wall -> in -> back
 
-- `gather`: each walks round in the dark it knows to a dark spot near the piece. One dies, is lost or doesn't get there:
-  off, the other goes back to its vampire (`_pair_off`), and the coven may try again tonight.
-- `wait`, `wall`: the bear goes first, the boar leaves the dark at its first blow. Now the pair is sent: one of them
-  dies, the other goes on.
-- `in`: the piece fell: each goes for the nearest person it sees within PAIR_REACH_M, a group too, then the next, until
-  it sees nobody or the coven has its aim for the night.
+- `gather`: each walks round in the dark it knows to a dark spot out of the towers' reach. One dies, is lost or doesn't get
+  there: off, the other goes back to its vampire (`_pair_off`), and the coven may try again tonight.
+- `wait`: until their vampire is there and fed (`fang_assault.pair_start`), or second 150.
+- `near`, `wall`: the bear goes first; the boar comes to the dark's edge and leaves it at the bear's first blow, its vampire
+  with it. Now the pair is sent: one of them dies, the other goes on.
+- `in`: the piece fell: each goes for the nearest person it sees, a group too, then the next; with nobody in sight to where
+  its vampire's bot last saw somebody, then to the middle; until it dies or the coven has its aim for the night.
 - `back`: out by the gap to that dark spot, and with its vampire again. Closed in, it breaks the nearest piece it knows from inside.
 
 Fair perception: the piece, the bows and the lights come from what the coven's side remembers and the sending bot saw
@@ -24,14 +25,14 @@ from .fang_botnight import SIEGE_RETRY_S, SIEGE_RINGS
 
 PAIR = 2
 PAIR_NIGHT = {"easy": None, "normal": 3, "hard": 2}  # the first night a pair is sent; None: the rules don't hold at all
-PAIR_REACH_M = 15.0  # the nearest person it sees this close, once inside
+PAIR_REACH_M = 60.0  # inside: whoever it sees (its sight is shorter)
 GATHER_R = 2.5  # this near to the dark spot it is there
 GATHER_SLACK, GATHER_MORE_S = 1.3, 10.0  # its walk there x 1.3 + 10 s x f, then the pair is off
 PAIR_AGAIN_S = 30.0  # x f: ... and tried again no sooner
 WALL_BY_S = 20.0  # x f out of the dark: not at the piece by then, it gives up
-LOOK_IN_S = 2.0  # x f: this long without seeing anybody inside: back
+LOOK_IN_S = 2.0  # x f: this long out of its sight: it goes for somebody else
 CLOSE_M = 3.0  # it closes in for the blow from here; until then it walks a path round the houses
-PICK_BIDS = 8  # of the buildings its side remembers, a think
+THERE_M = 1.5  # at the dark's edge
 STAND_M = 1.0  # in front of the piece, and this far apart
 
 
@@ -43,6 +44,7 @@ class BotPair:
         self.pair_day = 0  # the last night one was sent
         self.pair_next = -math.inf
         self.pair_log: list = []  # every pair called: for tests and counts, never sent
+        self.pair_hurt = None  # the night on which two hurt ones waited first (item 13)
         self.vgaps: dict = {}  # bid -> (x, y): the middle of a wall or gate the vampires' side saw gone
 
     def pairs(self) -> bool:
@@ -56,7 +58,10 @@ class BotPair:
     # ------------------------------------------------------------------------------------------- keeping them
     def missing_batterers(self, u):
         """How many bears / boars u still wants beside it."""
-        return max(0, (PAIR if self.pairs() else 1) - len(self.batterers(u.pid)))
+        if not self.pairs():
+            return max(0, 1 - len(self.batterers(u.pid)))
+        held = self.batterers(u.pid)
+        return max(0, PAIR - len(held)) or int(self.pair_hurt == self.day and len(held) == PAIR and not {c.sub for c in held} <= self.held_kinds(u))
 
     def wolf_room(self, u):
         """A wolf only takes a slot the pair leaves over."""
@@ -77,6 +82,8 @@ class BotPair:
             st["siege"] = st["wait"] = None
             return False
         st["siege"] = p["bid"]
+        if self._lead_waits(u):
+            return self.lead_wait(u, st)
         if st["wait"] is None and self.t >= st["wait_next"]:
             st["wait"], st["ring"] = self._siege_wait(u, p["bid"], rings=SIEGE_RINGS[st["ring"]:][:1]), (st["ring"] + 1) % len(SIEGE_RINGS)
             if st["wait"] is None and not st["ring"]:
@@ -84,8 +91,8 @@ class BotPair:
         return self._siege_stand(u, st)
 
     def _pair_beasts(self, u):
-        """The two to send, a bear before a boar, one of each if there are, the nearest to u: or None."""
-        held = sorted((c.sub != "bear", math.hypot(c.x - u.x, c.y - u.y), c.uid, c) for o in self.units.values()
+        """The two to send, a bear before a boar, one of each if there are, the strongest, then the nearest to u: or None."""
+        held = sorted((c.sub != "bear", -c.hp, math.hypot(c.x - u.x, c.y - u.y), c.uid, c) for o in self.units.values()
                       if o.kind == self.VAMPIRE and o.alive and o.pid in self.bots for c in self.batterers(o.pid))
         if len(held) < PAIR:
             return None
@@ -93,29 +100,30 @@ class BotPair:
         return held[0][-1], other[-1]
 
     def _pair_call(self, u, st, lights):
-        """Calls the pair: the piece, the dark spot, each one's way there, one step a think (the think slot's time)."""
+        """Calls the pair: the piece, the dark spot, each one's way there, the dark's edge, one step a think (its slot's time)."""
+        from .fang_assault import FAR_FROM_M, PIECE_TRIES
         two = self._pair_beasts(u)
-        if two is None or self.night_kills.get(self.day, 0) >= self.aim_tonight():
+        if two is None or self.night_kills.get(self.day, 0) >= self.aim_tonight() or not self._pair_whole(two):
             st["call"] = None
             return
         call = st["call"]
         if call is None or call["uids"] != [c.uid for c in two] or call["bid"] is not None and self._known_segment(call["bid"]) is None:
-            call = st["call"] = {"bid": None, "uids": [c.uid for c in two], "spot": None, "ways": [], "rings": SIEGE_RINGS,
-                                 "bids": sorted(self.vknown), "best": None}
-        if call["bid"] is None:  # the piece, as a siege picks it, PICK_BIDS of what it knows a think
-            call["best"] = self._siege_best(u, st, lights, call["bids"][:PICK_BIDS], call["best"])
-            del call["bids"][:PICK_BIDS]
-            if not call["bids"]:
-                st["call"] = None if call["best"] is None else call
-                call["bid"] = call["best"] and call["best"][1]
+            call = st["call"] = {"bid": None, "uids": [c.uid for c in two], "no": []}
+        if call["bid"] is None:  # the piece
+            call.update(bid=self._pair_piece(u, call["no"]), spot=None, ways=[], ring=FAR_FROM_M, far=None, towers=self._known_towers())
+            if call["bid"] is None:
+                st["call"] = None
             return
         if call["spot"] is None:  # one ring a think, the nearest first
-            rings, call["rings"] = call["rings"][:1], call["rings"][1:]
-            call["spot"] = self._siege_wait(u, call["bid"], way=False, rings=rings) if rings else self._pair_far_spot(call["bid"])
+            if not self._pair_far_ring(call):
+                self._pair_no(st, call, PIECE_TRIES)
             return
-        c = two[len(call["ways"])]
-        call["ways"].append(self._dark_route(c, *call["spot"]))
         if len(call["ways"]) < PAIR:
+            way = self.round_way(two[len(call["ways"])], *call["spot"])
+            if way is None:
+                self._pair_no(st, call, PIECE_TRIES)
+            else:
+                call["ways"].append(way)
             return
         st["call"], limit = None, 0.0
         for c, way in zip(two, call["ways"]):
@@ -124,23 +132,24 @@ class BotPair:
         bid = call["bid"]
         x0, y0, x1, y1 = self.vrows[bid][0][2:6]
         self.pair = {"day": self.day, "bid": bid, "spot": call["spot"], "gap": ((x0 + x1) / 2, (y0 + y1) / 2),
-                     "until": self.t + limit * self._f(), "pids": {c.pid for c in two}, "uids": call["uids"],
+                     "lead": u.uid, "edge": self._pair_edge(u, bid), "with": False,  # its vampire: the one that called
+                     "until": self.t + limit * self._f(), "pids": {c.pid for c in two} | {u.pid}, "uids": call["uids"],
                      "subs": [c.sub for c in two], "saw": {},  # saw: who struck, and whether a human saw it do so
                      "called": self.t, "sent": None, "blow": None, "down": None, "off": None,
                      "of": {c.uid: {"stage": "gather", "k": k, "way": way, "bid": bid, "t": self.t, "then": "in",
-                                    "prey": None, "seen": self.t, "last": None, "thru": False, "skip": set()}
+                                    "prey": None, "seen": self.t, "last": None, "thru": False, "skip": set(),
+                                    "hunt": {"goal": None, "been": [], "round": 0}}
                             for k, (c, way) in enumerate(zip(two, call["ways"]))}}
         self.pair_log.append(self.pair)
         for c in two:
             self._pair_stand(c)
 
-    def _pair_far_spot(self, bid):
-        """No dark spot within the siege's 15 m: past the light it knows, straight out from the piece."""
-        from .fang_vampire import HOME_OUT_M
-        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        cx, cy = self._known_segment(bid)
-        d, r = math.hypot(cx - vx, cy - vy) or 1.0, self.known_lit_r() + HOME_OUT_M
-        return self._walkable(vx + (cx - vx) * r / d, vy + (cy - vy) * r / d)
+    def _pair_no(self, st, call, tries):
+        """No dark spot or way for this piece: the next best, and after a few of them a while later again."""
+        call["no"].append(call["bid"])
+        call["bid"] = None
+        if len(call["no"]) >= tries:
+            st["call"], self.pair_next = None, self.t + PAIR_AGAIN_S * self._f()
 
     # ------------------------------------------------------------------------------------------- the beasts' side
     def _pair_stand(self, c):
@@ -186,13 +195,23 @@ class BotPair:
             return
         go = []
         if p["sent"] is None:
+            there = all(m["stage"] == "wait" for m in p["of"].values())
+            if there:
+                p["until"] = max(p["until"], self.t + GATHER_MORE_S * self._f())  # (a fight may take one off its spot again)
             if self.t >= p["until"]:
                 self._pair_off("not there in time")
-            elif all(m["stage"] == "wait" for m in p["of"].values()):
-                p["sent"], self.pair_day = self.t, self.day
+            elif there and not self._pair_whole([self.units[uid] for uid in p["of"]]):
+                self._pair_off("hurt")
+            elif there and self.pair_start():
+                p["sent"], self.pair_day, self.pair_hurt = self.t, self.day, None
                 go = [m for m in p["of"].values() if m["k"] == 0]
+                for m in p["of"].values():
+                    if m["k"] and p["edge"] is not None:
+                        m["stage"] = "near"
+                if p["with"]:
+                    self.claw_begin(self.units[p["lead"]])
         elif p["blow"] is not None or len(p["of"]) < PAIR or self.t - p["sent"] >= WALL_BY_S * self._f():
-            go = [m for m in p["of"].values() if m["stage"] == "wait"]
+            go = [m for m in p["of"].values() if m["stage"] in ("wait", "near")]
         for m in go:
             m["stage"], m["t"] = "wall", self.t
 
@@ -204,7 +223,7 @@ class BotPair:
         if m["stage"] in ("gather", "wait") and c.target is not None:
             return False  # struck in the dark: it answers as built
         c.mult, c.prey = 1.0, None
-        {"gather": self._pair_gather, "wait": self._pair_gather, "wall": self._pair_wall, "in": self._pair_in,
+        {"gather": self._pair_gather, "wait": self._pair_gather, "near": self._pair_near, "wall": self._pair_wall, "in": self._pair_in,
          "back": self._pair_back}[m["stage"]](c, m)
         return True
 
@@ -227,9 +246,16 @@ class BotPair:
         if not self._pair_goto(c, *way[0], repath=1.0) and self.pair["sent"] is None:
             self._pair_off("no way")
 
+    def _pair_near(self, c, m):
+        """To the dark's edge before the piece; it leaves it at the first blow."""
+        c.target = None
+        if math.dist(self.pair["edge"][1], (c.x, c.y)) <= THERE_M or not self._pair_goto(c, *self.pair["edge"][1], repath=1.0):
+            self._halt(c)
+
     def _pair_wall(self, c, m):
         bid = m["bid"]
-        if self._known_segment(bid) is None:  # its side sees that it fell, or that its bar is broken
+        if self._known_segment(bid) is None or bid not in self.buildings and math.dist(self._pair_front(c, m), (c.x, c.y)) <= THERE_M:
+            # its side sees that it fell or that its bar is broken, or it stands before it itself
             self.pair["down"] = self.pair["down"] or self.t
             m["stage"], m["seen"] = m["then"], self.t
             self._pair_stand(c)
@@ -270,14 +296,16 @@ class BotPair:
             self._pair_look(c, m)
         if m["prey"] is None:
             c.target = None
-            if not m["thru"]:  # into the gap, and a look round from there
+            if not m["thru"]:  # into the gap, and from there on into the village
                 if math.dist(self.pair["gap"], (c.x, c.y)) > 1.0 and self.t - m["seen"] < WALL_BY_S * self._f() and \
                         self._pair_goto(c, *self.pair["gap"], repath=1.0):
                     return
                 m["thru"], m["seen"] = True, self.t
-            self._halt(c)
-            if self.t - m["seen"] >= LOOK_IN_S * self._f():
-                m["stage"] = "back"
+            u = self.creature_owner(c)
+            if u is None:
+                self._halt(c)
+            else:
+                self._pair_goto(c, *self._inside_goal(c, u, m["hunt"]), repath=1.0)
             return
         m["thru"] = True
         v, (x, y) = self.units.get(m["prey"]), m["last"]
@@ -301,10 +329,10 @@ class BotPair:
         if self._pair_sees(c, v):
             m["seen"], m["last"] = self.t, (v.x, v.y)
             return
-        near = [(math.hypot(x.x - c.x, x.y - c.y), x.uid, x) for x in self.near(c.x, c.y, PAIR_REACH_M)
-                if x.uid not in m["skip"] and self._pair_sees(c, x)]
-        if near:
-            v = min(near)[-1]
+        near = sorted((math.hypot(x.x - c.x, x.y - c.y), x.uid, x) for x in self.near(c.x, c.y, PAIR_REACH_M)
+                      if x.side == self.HUMANS_SIDE and x.alive and x.post is None and x.uid not in m["skip"] and self.sees(c, x))
+        v = next((x for _d, _uid, x in near if self.unit_los(c, x)), None)
+        if v is not None:
             m.update(prey=v.uid, seen=self.t, last=(v.x, v.y))
         elif self.t - m["seen"] >= LOOK_IN_S * self._f():
             m["prey"] = None
@@ -339,7 +367,7 @@ class BotPair:
             return None
         a, b = self.pair["subs"]
         who = f"Two {a}s" if a == b else f"A {a} and a {b}"
-        return f"{who} broke the {where}." + ("" if stone else " Stone or a fourth bow holds it.")
+        return f"{who} broke the {where}." + ("" if stone else " Stone holds it.")
 
     def pair_stops_blow(self, c):
         """The coven has its aim: no more people by the pair, whatever blow is under way."""

@@ -1545,7 +1545,7 @@ class VampireCore:
         # siege pacing fix 2: 60%, or the ritual gate while it wants a batterer; VB1 item 6: or what its visit needs
         # (VB1 item 6 again: its visits over, a bot that fell under 60% feeds on to 80%)
         gap = self.gap_waits(u, blood)  # VB4: an open gap goes before herds and dens
-        hunger = 0.0 if gap else max(self.bot_hunger(u), self.visit_hunger(u), self.recover_hunger(u))
+        hunger = 0.0 if gap else max(self.bot_hunger(u), self.visit_hunger(u), self.recover_hunger(u), self.pair_hunger(u))
         left = self.visit_of(u)["dropped"]  # what it had to leave on a visit stays left
         b = self._body_in_reach(u)
         if b is not None and b.uid in left:

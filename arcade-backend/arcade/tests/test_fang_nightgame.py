@@ -289,7 +289,7 @@ def test_a_gap_early_and_late_in_the_night_is_used_too():
     rp.clock(g, g.t - g.night_t() + 20.0)  # its visits wait until second 40 at a whole ring
     vis["stage"] = "wait"
     run(g, 1)
-    assert vis["stage"] == "approach"
+    assert vis["stage"] != "wait"
     need = g.home_need_s(v)
     rp.clock(g, g.t + g.left - need)  # as Hard seed 1: by the longest way home its visits were over at second 128
     vis.update(stage="approach", home_t=-math.inf)

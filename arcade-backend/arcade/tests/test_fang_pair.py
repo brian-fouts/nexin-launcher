@@ -65,7 +65,7 @@ def know(g):
 
 def run(g, s, until=lambda: False, each=lambda: None):
     end = g.t + s * g._f()
-    while g.t < end and not until():
+    while g.t < end and g.result is None and not until():  # (a match that ended stands still)
         g.step(0.05)
         each()
     return until()
@@ -194,9 +194,13 @@ def test_a_wolf_only_takes_a_slot_that_is_left_over_and_never_the_blood_for_the_
 
 
 # ------------------------------------------------------------------------------------------- 3. at the wall
-def at_the_wall(subs, bows=3, stone=False):
+def at_the_wall(subs, bows=3, stone=False, vampire=False):
     """These beasts in the dark spot before a piece with `bows` tower archers in reach, sent by hand: (game, beasts, piece)."""
     g, v, cs = village(held=("bear", "boar"))
+    if not vampire:
+        g.pair_start = lambda: True  # the two alone, as at second 150
+        g.hero_bot = lambda u, dt: None
+        g.hurt = lambda *a, **k: None  # only the brief's bows
     p = sent(g)
     b = g.buildings[p["bid"]]
     if stone:
@@ -251,8 +255,8 @@ def test_the_bear_goes_first_and_the_boar_leaves_the_dark_at_its_first_blow():
     p = sent(g)
     dark = g.light_known().pool
     assert dark(*p["spot"]) < g.T_DETECT and dark(boar.x, boar.y) < g.T_DETECT
-    where = (boar.x, boar.y)
-    assert run(g, 20, lambda: p["blow"] is not None, lambda: p["blow"] is not None or (boar.x, boar.y) == where or pytest.fail("left early"))
+    assert run(g, 20, lambda: p["blow"] is not None, lambda: p["blow"] is not None or dark(boar.x, boar.y) < g.T_DETECT or pytest.fail("left early"))
+    assert math.dist((boar.x, boar.y), p["edge"][1]) <= 2.0  # it came to the dark's edge meanwhile
     assert bear.target == ("b", p["bid"])
     assert run(g, 10, lambda: boar.target == ("b", p["bid"]))
 
@@ -321,7 +325,7 @@ def test_dawn_ends_it_wherever_they_are():
         rp.clock(g, end - 0.05)
         g.phase = "night"
         g.step(0.1)
-        assert g.phase == "dawn" and g.pair is None and all(c.target is None and not c.path for c in cs)
+        assert g.phase == "dawn" and g.pair is None and all(not isinstance(c.target, tuple) for c in cs)  # (people beside them they still fight)
         run(g, 20)
         assert hits == []
 
@@ -337,7 +341,7 @@ def test_a_piece_that_fell_before_they_came_lets_them_in():
 def test_a_gate_whose_bar_is_broken_is_open_for_them():
     g, v, cs = village()
     gate = next(b for b in g.buildings.values() if b.kind == "gate")
-    g._siege_best = lambda *a: (0, gate.bid)
+    g._pair_piece = lambda u, but=(): gate.bid
     p = sent(g)
     assert p["bid"] == gate.bid
     gate.broken = True
@@ -369,6 +373,7 @@ def test_closed_in_by_a_new_piece_they_break_out_and_are_free():
             u.x, u.y = 5.0, 5.0
     for c in cs:
         c.x, c.y = g._walkable(vx, vy)
+    g.night_kills[g.day] = g.aim_tonight()  # enough for tonight: only then they turn back
     assert g.place_building(*row[:3], f=row[3], done=True) is not None
     know(g)
     assert run(g, 120, lambda: g.pair is None) and all(math.dist((c.x, c.y), (vx, vy)) > 14 for c in cs)
@@ -415,11 +420,28 @@ def test_inside_they_strike_people_in_a_group_the_nearest_first_and_each_kill_co
     assert g.night_kills[g.day] == g.aim_tonight() == 3
 
 
-def test_none_past_15_m_and_they_go_back_out_to_the_dark():
-    g, v, cs, ws = inside(((17.5, 0.0),))
-    p = g.pair
-    assert run(g, 40, lambda: g.pair is None) and ws[0].alive and ws[0].hp == 40
-    assert all(math.dist((c.x, c.y), p["spot"]) < 8 for c in cs)
+def test_nobody_in_sight_they_go_where_the_bot_last_saw_somebody_then_to_the_middle_and_strike_whom_they_find():  # item 15
+    g, v, cs, ws = inside(())
+    vx, vy = rp.centre(g)
+    gx, gy = g.pair["gap"]
+    d = math.hypot(vx - gx, vy - gy)
+    at = g._walkable(gx + 12 * (vx - gx) / d - 6 * (vy - gy) / d, gy + 12 * (vy - gy) / d + 6 * (vx - gx) / d)
+    seen = g.knowledge(v.pid).seen
+    seen.clear()
+    seen[9001] = {"kind": fang.VILLAGER, "t": g.t - 300.0, "x": at[0], "y": at[1], "c": 0}
+    beasts, near = [c for c in cs if c.alive], {}
+
+    def each():
+        for c in beasts:
+            for name, q in (("seen", at), ("middle", (vx, vy))):
+                if math.dist((c.x, c.y), q) <= 2.5:
+                    near.setdefault((c.uid, name), g.t)
+    assert run(g, 25, lambda: len(near) == 2 * len(beasts), each)
+    assert all(near[c.uid, "seen"] < near[c.uid, "middle"] for c in beasts)
+    assert g.pair is not None  # they don't turn back with the aim open
+    w = g._unit(fang.VILLAGER, H, *g._walkable(vx + 9.0, vy), 30, 3.0)
+    w.job = ("hold", w.x, w.y)
+    assert run(g, 30, lambda: not w.alive)
 
 
 def test_with_the_aim_met_nobody_new_and_never_one_too_many():
@@ -516,10 +538,19 @@ def test_the_pair_is_the_same_whatever_happens_out_of_the_covens_sight():
 
 
 def test_inside_a_beast_goes_only_for_somebody_it_sees():
-    g, v, cs, ws = inside(((6.0, 0.0),))
-    g.sees = lambda a, t: False
-    g.unit_los = lambda a, t: False
-    assert run(g, 40, lambda: g.pair is None) and ws[0].hp == 40
+    """A person nobody of its side ever saw changes nothing on its way until it sees him."""
+    def way(there):
+        g, v, cs, ws = inside(((9.0, 3.0),))
+        g.knowledge(v.pid).seen.clear()
+        if not there:
+            for w in ws:
+                g.units.pop(w.uid)
+        g.sees = lambda a, t: False
+        g._sight()
+        out = []
+        run(g, 6, each=lambda: out.append([(c.x, c.y, g.pair_of(c) and g.pair_of(c)["prey"]) for c in cs]))
+        return out
+    assert way(True) == way(False)
 
 
 def rows(g, s):
@@ -553,7 +584,7 @@ def test_a_seat_a_person_takes_over_ends_the_pair():
 
 # ------------------------------------------------------------------------------------------- the dawn line
 @pytest.mark.parametrize("saw, stone, line", [
-    ((True, True), False, "A bear and a boar broke the {} wall. Stone or a fourth bow holds it."),
+    ((True, True), False, "A bear and a boar broke the {} wall. Stone holds it."),
     ((True, True), True, "A bear and a boar broke the {} wall."), ((True, False), False, None), ((False, False), False, None)])
 def test_the_dawn_line_names_both_only_if_a_human_saw_both_at_it(saw, stone, line):
     g, v, cs = village()

@@ -142,7 +142,7 @@ class NightGame:
     def _dens_left(self, u):
         """The dens it hasn't been to tonight, of the species it lacks, within DEN_RING_M of its prowl ring: indices."""
         from .fang_vampire import PROWL_OUT_M
-        held, been = {c.sub for c in self.batterers(u.pid)}, self.bn(u)["dens"]
+        held, been = self.held_kinds(u), self.bn(u)["dens"]
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         far = self.known_lit_r() + PROWL_OUT_M + DEN_RING_M
         return [i for i, d in enumerate(self.m.get("dens", ())) if d["kind"] in SIEGE_SPECIES and d["kind"] not in held and
@@ -154,7 +154,7 @@ class NightGame:
         st = self.bn(u)
         s = st["seek"]
         if s is not None and not (blood < hunger if s["kind"] == "herd" else
-                                  self._wants_den(u, blood) and s["sub"] not in {c.sub for c in self.batterers(u.pid)}):
+                                  self._wants_den(u, blood) and s["sub"] not in self.held_kinds(u)):
             s = st["seek"] = None
         if s is None:
             v = self.visit_of(u)
@@ -269,7 +269,7 @@ class NightGame:
         beasts or a gap is open: the way it really has, once a second."""
         from .fang_vampire import BOT_HOME_MARGIN
         from .fang_visit import LAST_ENTRY_S
-        if not self.pairs() or v["contact"] and not self.known_gaps() or self.left > need + LAST_ENTRY_S * self._f():
+        if not self.pairs() or v["contact"] and v["stage"] != "claw" and not self.known_gaps() or self.left > need + LAST_ENTRY_S * self._f():
             return need
         if self.t >= v["home_t"]:
             nx, ny = (u.nest or u.home)[:2]
@@ -293,7 +293,7 @@ class NightGame:
         p = self.pair
         if p is None or u.pid not in p["pids"] or p["blow"] is None and self.night_t() >= BEAST_BY_S * self._f():
             return False
-        return any(m["stage"] in ("gather", "wait", "wall") for m in p["of"].values())
+        return any(m["stage"] in ("gather", "wait", "near", "wall") for m in p["of"].values())
 
     def may_feint(self, u):
         """Beside a person no step into the rim's light while its blow waits for the beasts, nor once it had its contact."""

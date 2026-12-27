@@ -84,7 +84,7 @@ SENT_DEPTH_M = 8.0
 SENT_COST = 4  # bows x volleys at most
 PREY_TRIES, DEEP_TRIES, BUILDING_TRIES, ROUTE_TRIES = 10, 5, 6, 3  # entry searches, and walks measured, a look (VB-R7)
 WALK_SLACK = 1.1  # a walk's real length over the straight legs of its way
-ENTERING = ("contact", "sabotage", "sneak", "lurk", "drag", "feed", "out")  # "sneak", "lurk": fang_lurk
+ENTERING = ("contact", "sabotage", "sneak", "lurk", "claw", "drag", "feed", "out")  # "sneak", "lurk": fang_lurk; "claw": fang_assault
 
 
 def _night(light, each=None, coven=None, siege=False, sabotage=False, lurk=0):
@@ -202,7 +202,7 @@ class BotVisit:
                 "lurks": 0, "lurk_off": False, "run": 0.0, "log": None,  # lurks so far; the last pick for one came to nothing; its way in, m
                 "slow": False,  # called off once for time: the shortest walk next
                 "sent": False, "blow_next": -math.inf, "spots": None, "nowhere": False,
-                "edge": None, "home": 0.0, "home_t": -math.inf}  # its last blow, the search for it so far, a search in vain
+                "edge": None, "home": 0.0, "home_t": -math.inf, "fell": None, "gap": None, "hunt": None}  # its last blow, the search for it so far, a search in vain
         return v
 
     def _visit_now(self, u):
@@ -484,8 +484,10 @@ class BotVisit:
         u's view, so its HP isn't read."""
         if x is not None and x.hp > DEEP_STAY_S * self.blow_dmg(u, x):
             return False
-        lost = self._melee_at(u, x, px, py, humans) * DEEP_STAY_S + BLOW_COST + \
-            ARROW_COST * self.bows_near(u, px, py) * deep_volleys(seconds)
+        bows, stay = self.bows_near(u, px, py), DEEP_STAY_S
+        if self.beasts_inside(u):  # VB4 item 15: they draw half the arrows, and one blow is enough for most
+            bows, stay = math.ceil(bows / 2), WOUND_STAY_S if x is None or x.hp <= self.blow_dmg(u, x) else DEEP_STAY_S
+        lost = self._melee_at(u, x, px, py, humans) * stay + BLOW_COST + ARROW_COST * bows * deep_volleys(seconds)
         return lost <= u.hp - DEEP_RESERVE * u.max
 
     def wound_affords(self, u, x, px, py, humans, depth):
@@ -849,6 +851,8 @@ class BotVisit:
             pass  # it stands still; `_lurk_think` ends it
         elif stage == "sabotage":
             self._sabotage_tick_bot(u, v)
+        elif stage == "claw":
+            self._claw_tick(u, v)
         elif stage == "drag":
             self._visit_drag_tick(u, v)
         elif stage == "feed":
@@ -1048,11 +1052,14 @@ class BotVisit:
     def _visit_hurt(self, u, v, humans, blood):
         """Item 4: breaks off after two melee blows, under the line (while it can still be shot), or with a soldier or
         hero on it as it drags; a feed ends when anybody it sees comes near."""
+        from .fang_assault import CLAW_BLOOD
         from .fang_vampire import BREAK_HITS
         b = self.units.get(v["prey"])
         why = None
         if u.blows_taken >= BREAK_HITS:
             why = "blows"
+        elif v["kind"] == "claw":
+            why = "blood" if blood < CLAW_BLOOD else None  # VB4 item 12
         elif v["stage"] == "feed":
             if b is not None and not self._feed_clear(b, humans):
                 why = "seen"

@@ -107,6 +107,8 @@ class BotBrains:
                 continue
             if c.sub not in FIGHTS_BACK and wolf_wait:
                 continue
+            if c.sub in FIGHTS_BACK and first and self.pairs() and self.pair_hurt == self.day and c.sub in self.held_kinds(u):
+                continue  # VB4 item 13: in place of a hurt one, of its kind
             if c.sub in FIGHTS_BACK and (u.hp - sp["cost"] < FIGHT_BACK_BLOOD * u.max or late):
                 continue  # step 5: a failed bear / boar ritual is a fight it can't strike back in: only with blood to spare
             if not (first and c.sub in FIGHTS_BACK and self.pairs()) and self.visit_first(u, u.hp - sp["cost"]):
