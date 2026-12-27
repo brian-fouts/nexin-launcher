@@ -89,14 +89,15 @@ describe('update data (for humans: a few words per bullet)', () => {
   it('ships the town plans with the next step in the status box, and orders that beat the bots (Fang step 28, item 11)', () => {
     const u = UPDATES['Of Fire and Fang']
     expect(u.new.find((e) => e.date === '2026-12-26')?.items).toEqual(expect.arrayContaining(['Vote for town plans; next step shown', "Your orders beat bots'; phones: buttons, clock"]))
-    expect(u.new.find((e) => e.date === '2026-12-27')?.items).toEqual(['Unseen deaths stay secret until discovered', 'Reloading the page keeps your villagers', 'Free (Z) counts everyone it frees', 'Village targets: say how many you want', 'Build menu fits phones held sideways'])
     expect(u.next.join()).not.toMatch(/targets/)
     expect(u.next.join()).not.toMatch(/Town plans/)
   })
 
-  it('ships the torch shadows on 2026-12-28; vampires that lurk are still to come (Fang light and shadow)', () => {
-    const u = UPDATES['Of Fire and Fang'], items = u.new.find((e) => e.date === '2026-12-28')?.items
-    expect(items).toEqual(expect.arrayContaining(['Buildings cast torch shadows that hide vampires', 'Dawn names the shadow somebody died in', 'Forges near the village centre work faster']))
+  it('has one entry for 2026-12-27, with the torch shadows; vampire bots that lurk are still to come (Fang light and shadow)', () => {
+    const u = UPDATES['Of Fire and Fang'], days = u.new.filter((e) => e.date >= '2026-12-27')
+    expect(days).toEqual([{ date: '2026-12-27', items: ['Buildings cast torch shadows that hide vampires', 'Unseen deaths stay secret; dawn names shadows',
+      'Village targets: say how many you want', 'Bots finish walls; central forges work faster', 'Build menu fits phones; reloading keeps villagers'] }])
+    expect(u.next).toContain('Night lights and sounds; vampire bots lurk')
     expect(u.next.join()).not.toMatch(/shadows/)
     expect(u.new.flatMap((e) => e.items).join()).not.toMatch(/lurk/)
   })
