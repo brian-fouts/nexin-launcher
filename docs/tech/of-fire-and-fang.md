@@ -1801,13 +1801,13 @@ LS-R6 **Queries:** one function for every caller of 37a. The sight pass keeps it
     - `village_lit_r` follows a light at once. It is a measure for the test matches only; no bot reads it.
     - **`dark_rays` (37b: shadows don't count).** It then takes for lit what a shadow darkens, never the other way round, so a bot stays careful and no way out leads into a light it knows. Bots learn to use shadows in 38, from the list of LS-R9.
     - **The torch warning (`fang_teach`):** whether it is silent where a shadow covers the way is the game-designer's. If it is to follow the shadow: ask `light_real` at the vampire's nearest point inside the pool, no more than that. Until decided it stays as it is.
-    `lit_spots`: at most twice a second and <= 1.3x today's time; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
+    `lit_spots` (spots, then the way field in a later tick): both steps together <= 1.5x of 37a, neither step above 37a's whole, at most twice a second; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
 LS-R7 **Whose knowledge**
     | Who | Buildings and lights |
     |---|---|
     | sight, `me.hidden`, `me.light`, `me.seen_by`, arrows | the truth |
     | recall, waiting spots, repair stands, person or bot villagers | **the humans' memory** (`hrows`), lights included. Today they read the real lights: a light gone unseen moves people at once |
-    | vampire bots | the vampire side's memory (`_side_static`) |
+    | vampire bots | the vampire side's memory (`_side_static`). Two values use the real light (`u.lit`), because they ask whether the bot itself stood in light: `light_clock` and `visit_blow`'s "shown" |
     | a page's picture | that page's own static |
 LS-R8 **37a changes nothing** (2 000 points, a seeded night, 44 matches equal row by row), except that it leaves the real lights where LS-R7 says memory: that change goes into 37b.
 LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memory version, <= 200 points a tick, and kept; a lurk is chosen from that list. (A 1 m raster of the town at once would be about 10 ms.) The human bot's torch likewise, by day.
@@ -1877,3 +1877,8 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 - CI keeps `NEXIN_PERF_SCALE=4` (Pis measured 2.36). Look again once about ten CI builds have printed their slowness.
 
 **The shadow of a figure that fades (art, after step 39):** when a figure fades in or out, its shadow still comes and goes in one frame; fading it needs a shadow material of its own. Look again after step 39 (torch shadows), which touches the same materials.
+
+**The first tick of a match draws all sun shade at once (from the cto, 2026-12-27)**
+- **What:** 57 ms on the Mac in 6v6, then nothing above 6.4 ms in 9,000 ticks. Live, about 4 of 75,500 ticks took over 50 ms in two days, two of them 100-250 ms; the metric doesn't say which ticks, but this is the likely cause. It holds up the other rooms in that pod.
+- **Fix:** spread the first shade over several ticks before play starts, or keep it per map in the process. Target: at most 10 ms a tick on the Mac.
+- **Where to look:** `_advance_layers` -> `Dyn._finish` -> `caster_cells` (`fang_sunrules.py`, `fang_shade.py`).
