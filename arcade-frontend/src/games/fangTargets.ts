@@ -28,13 +28,13 @@ const GOODS = ["food", "water", "wood", "stone"] as const;
 /** Why a target isn't met, by the wire's code (0: it is). */
 export const REASONS = ["", "on it", "no free villager", "no wood to spare", "no stone to spare", "food and water come first", "waits for dawn", "too few gatherers left",
   "village is full", "no storehouse", "nothing left to gather", "the forge is making them",
-  "too little water comes in", "too little food comes in", "the land feeds no more"] as const;
+  "too little water comes in", "too little food comes in", "the land feeds no more", "the plan is built first"] as const;
 /** The reason in words, for kind `k` with `free` free villagers. Nobody to send while there are free ones: they are filling other
  *  targets. Food waits for water, water for food; every other kind for both. */
 export const reasonOf = (k: number, code: number, free: number): string =>
   code === NOBODY && free > 0 ? "busy on other targets" : code === 5 && k === FOOD ? "water comes first" : code === 5 && k === WATER ? "food comes first" : REASONS[code] ?? "";
 /** All is well, it only takes time; the others say that something is missing. */
-const CALM: ReadonlySet<number> = new Set([ON_IT, 6, 11]);
+const CALM: ReadonlySet<number> = new Set([ON_IT, 6, 11, 15]);
 
 /** What this side knows of the village, for the numbers now: `vc` [free workers, bows, swords, axes, pikes, lights], `r`, and the
  *  finished watchtowers it remembers. */

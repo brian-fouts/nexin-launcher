@@ -77,14 +77,14 @@ class BotPlans:
     def bot_keep(self, kind=None):
         """{good: how much a bot leaves in stock after paying for a building}: SPARE, or tonight's lamps and a bad night's
         repairs where that is more; beside a person the whole reserve of "Build the plan" and BESIDE on top. A light
-        leaves its own wood for tonight too."""
+        leaves its own wood for tonight too. A stock target adds nothing: the voted plan comes first."""
         from .fang_bots import SPARE
         from .fang_village import BURN
         alone = self.bot_village()
         wood, stone = self.plan_reserve(weapon=not alone)
         if kind in BURN and self._burn_paid_day != self.day:
             wood += BURN[kind]
-        more = {} if alone else {k: n + self.stock_target(k) for k, n in BESIDE.items()}
+        more = {} if alone else BESIDE
         return {k: max(SPARE[k], n) + more.get(k, 0) for k, n in (("wood", wood), ("stone", stone))}
 
     def bot_pays(self, it):

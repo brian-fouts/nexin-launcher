@@ -48,10 +48,10 @@ describe("the ten rows", () => {
   it("a short row says why in the plan's words; a met one nothing; the calm ones are not brass", () => {
     const file = "../docs/arcade/of-fire-and-fang.md", plan = existsSync(file) ? readFileSync(file, "utf8") : null; // Docker mounts this folder only
     const o = known({ vc: [0, 3, 0, 0, 2, 5] });
-    for (let c = 1; c < 15; c++) {
+    for (let c = 1; c < 16; c++) {
       if (plan) expect(plan).toContain(`"${REASONS[c]}"`);
       const r = set([K.sword, 2, c]).row(K.sword, o);
-      expect(r.why).toBe(REASONS[c]); expect(r.calm).toBe([1, 6, 11].includes(c));
+      expect(r.why).toBe(REASONS[c]); expect(r.calm).toBe([1, 6, 11, 15].includes(c));
     }
     expect(set([K.pike, 2, 0]).row(K.pike, o).why).toBe(""); expect(set([K.pike, 2, 1]).row(K.pike, o).why).toBe(""); // there already: the code is a second late
     expect(set([K.lights, 1, 6]).row(K.lights, o).why).toBe("waits for dawn");
@@ -131,8 +131,8 @@ describe("the lines", () => {
     for (const t of [...REASONS, "busy on other targets"]) expect(t.length, t).toBeLessThanOrEqual(28); // 184 px of 12 px letters (measured in the shots)
   });
   it("a server without the words for a full store says none of them; a code nobody knows yet leaves the row wordless, and it plays on", () => {
-    const o = known({}), row = set([K.size, 400, 15]).row(K.size, o);
-    expect(row).toMatchObject({ on: true, why: "", minus: true }); expect(waitLine({ i: K.size, a: 3, b: 4, c: 15 })).toBeNull(); expect(REASONS).toHaveLength(15);
+    const o = known({}), row = set([K.size, 400, 16]).row(K.size, o);
+    expect(row).toMatchObject({ on: true, why: "", minus: true }); expect(waitLine({ i: K.size, a: 3, b: 4, c: 16 })).toBeNull(); expect(REASONS).toHaveLength(16);
   });
   it("come one after the other, the last of a player and kind only, and wait for other news", () => {
     const l = new TargetLines(); l.add("a", "1", 1800); l.add("b", "2", 1800); l.add("a", "3", 1800); l.add("x", null, 1800);

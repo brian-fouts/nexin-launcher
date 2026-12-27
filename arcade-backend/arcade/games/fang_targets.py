@@ -24,7 +24,7 @@ STOCK_CAP = {FOOD: 400, WATER: 400, WOOD: 400, STONE: 200}
 
 # why a target isn't met (the wire's codes; the page has the words)
 MET, ON_IT, NOBODY, NO_WOOD, NO_STONE, FEED_FIRST, DAWN, FEW_GATHER, FULL, NO_HOUSE, NOTHING, FORGING, NO_WATER, NO_FOOD, \
-    BARREN = range(15)
+    BARREN, PLAN_FIRST = range(16)
 SHORT_OF = {"wood": NO_WOOD, "stone": NO_STONE}
 
 SEND_S = 1.0  # `tg` at most this often on a change
@@ -106,7 +106,7 @@ class Targets:
             self.mend_rebuild()
 
     def stock_target(self, good):
-        """How much of `good` a person wants kept (a bot beside them doesn't build below it)."""
+        """How much of `good` a person wants kept (a settler's price leaves it)."""
         return next((self.targets.get(k, 0) for k, g in STOCKS.items() if g == good), 0)
 
     # ------------------------------------------------------------------------------------------- who works for one (ST-R6)
@@ -202,6 +202,8 @@ class Targets:
             codes[k] = self._fill_soldiers(p, k)
         for k in sorted(wants, key=lambda k: (not (k == WOOD and dark_soon), self.res[STOCKS[k]] / wants[k], k)):
             codes[k] = self._fill_stock(p, k, wants[k])
+            if codes[k] == ON_IT and k in (WOOD, STONE) and self._on_good(p, STOCKS[k]) and self._bots_build():
+                codes[k] = PLAN_FIRST
         if SIZE in self.targets:
             codes[SIZE] = self._fill_size(p)
         for k in self.targets:
@@ -595,6 +597,11 @@ class Targets:
             p.held += 1
             on += 1
         return ON_IT
+
+    def _bots_build(self):
+        """Do bots beside the people spend on the voted plan now: a piece they may place is missing, as the village knows it?"""
+        return self.town_plan >= 0 and self.town_round is None and not self.night() and bool(self.bot_items()) and \
+            any(self._side_of(pid) == self.HUMANS_SIDE for pid in self.bots)
 
     def _fill_size(self, p):
         """One settler, while food and water still cover the next dawn and their own targets after paying, and a day of both,

@@ -1,6 +1,7 @@
 """Of Fire and Fang step 32: standing targets (docs/arcade/of-fire-and-fang.md "Numbers (ST)", docs/tech ST-R1 to R16)."""
 import json
 import math
+import random
 import statistics
 import time
 
@@ -1101,13 +1102,90 @@ def test_a_bot_leaves_a_targets_villager_alone():
     assert v.aim is None and g.bot_may(v) and not g._tg_on
 
 
-def test_a_bot_beside_a_person_leaves_a_stock_target_in_the_stock():
-    g = village()
-    was = g.bot_keep()
-    want(g, ft.WOOD, 100)
-    want(g, ft.STONE, 30)
-    now = g.bot_keep()
-    assert (now["wood"], now["stone"]) == (was["wood"] + 100, was["stone"] + 30)
+def beside(plan=1, skill="normal"):
+    """A person and two bots, 3v3, the vote over."""
+    g = fang.Game({"bot_skill": skill, "speed": "fast"}, random.Random(11))
+    assert g.seat("h0", "Ana", H)
+    for side, n in ((H, 2), (1 - H, 3)):
+        for _ in range(n):
+            g.add_bot(side)
+    g.begin()
+    g._town_choose(plan, 0)
+    g.town_round = None
+    return g
+
+
+def test_the_voted_plan_comes_before_a_stock_target():
+    """Done means 21: a bot leaves the same in store with a wood and a stone target as without, and builds the same."""
+    a, b = beside(), beside()
+    want(b, ft.WOOD, 380)
+    want(b, ft.STONE, 60)
+    for kind in (None, "torch", "wall", "gate", "tower"):
+        assert a.bot_keep(kind) == b.bot_keep(kind)
+    bot = next(p for p in b.bots if b._side_of(p) == H)
+    it = b.plan_next(unit(b, bot))
+    keep, cost = b.bot_keep(it[1]), b.plan_cost(it)
+    b.res.update({k: keep.get(k, 0) + cost.get(k, 0) for k in ("wood", "stone")})
+    assert b.bot_pays(it)
+    b.res["wood"] -= 1
+    assert not b.bot_pays(it)
+
+
+def test_a_stock_that_waits_for_the_plan_says_so():
+    g = beside()
+    g.t = 20.0
+    g.step(DT)
+    g.res.update(wood=0, stone=0, food=900, water=900)
+    for k, n in ((ft.WOOD, 380), (ft.STONE, 60), (ft.FOOD, 400)):
+        want(g, k, n)
+    g.res["food"] = 0
+
+    def codes(n=4):
+        one_pass(g, n)
+        return [g.target_code[k] for k in (ft.WOOD, ft.STONE, ft.FOOD)]
+    assert codes() == [ft.PLAN_FIRST, ft.PLAN_FIRST, ft.ON_IT] and ft.PLAN_FIRST not in ft.STUCK
+    g._town_open(1, 1)  # a vote
+    assert codes() == [ft.ON_IT] * 3
+    g.town_round = None
+    assert codes()[0] == ft.PLAN_FIRST
+    bots, g.bots = g.bots, {p for p in g.bots if g._side_of(p) != H}  # nobody but people in the village
+    assert codes()[0] == ft.ON_IT
+    g.bots = bots
+    g._bot_left = (g._bot_left[0], [])  # nothing left to place
+    assert codes() == [ft.ON_IT] * 3
+    g._bot_left = (None, [])
+    assert codes()[0] == ft.PLAN_FIRST
+    g.res["wood"] = 380
+    assert codes()[0] == ft.MET
+
+
+def test_an_easy_towns_share_is_the_bell_and_the_first_tower():
+    g = beside(skill="easy")
+    assert g._bots_build() and len(g.bot_items()) <= 2
+    for it in g.bot_items():
+        b = g.place_building(it[1], it[2], it[3], along_x=it[4], f=it[5], done=True)
+        assert b is not None
+        g._side_sees_buildings(H, only=[b], force=True)
+    assert not g._bots_build()
+
+
+def test_a_piece_of_the_plan_that_fell_unseen_changes_no_word():
+    """ST-R9: whether bots still build goes by what the village remembers."""
+    g = beside()
+    for it in list(g.bot_items()):
+        b = g.place_building(it[1], it[2], it[3], along_x=it[4], f=it[5], done=True)
+        if b is not None:
+            g._side_sees_buildings(H, only=[b], force=True)
+    b = next(b for b in g.buildings.values() if b.kind == "tower")
+
+    def left():
+        g._bot_left = (None, [])  # worked out anew
+        return list(g.bot_items())
+    was = left()
+    g.destroy_building(b.bid)
+    assert left() == was
+    del_row(g, b.bid)
+    assert len(left()) == len(was) + 1
 
 
 # ------------------------------------------------------------------------------------------- lights (Numbers 4)
@@ -1622,7 +1700,7 @@ def test_nobody_hears_the_reason_when_the_setter_is_gone():
     assert len(lines(g, "tgwait")) == 1
 
 
-@pytest.mark.parametrize("code", range(15))
+@pytest.mark.parametrize("code", range(16))
 def test_only_reasons_a_player_can_mend_are_said(code):
     g = village()
     want(g, ft.WOOD, 100)
