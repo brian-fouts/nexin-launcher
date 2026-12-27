@@ -251,12 +251,17 @@ class BotPlans:
         return b
 
     def _clear_spot(self, kind, x, y, ax, may=None, pads=None):
-        """Who only waits on that spot steps off it: those `may` allows (a bot asks: `bot_may`). `pads`:
-        where they don't wait either (else the plan's unbuilt pieces)."""
+        """Who only waits on that spot steps off it: beside people everybody whom nobody posted there (`steps_aside`), else
+        those `may` allows (a bot asks: `bot_may`). `pads`: where they don't wait either (else the plan's unbuilt pieces)."""
         may = may or self.bot_may
         x0, y0, x1, y1 = self.footprint(kind, x, y, ax)
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        beside = not self.bot_village()
         for v in self.units.values():
+            if beside:
+                if self.steps_aside(v):
+                    self._step_aside(v, (x0, y0, x1, y1), pads)
+                continue
             if not may(v):
                 continue  # one a player posted there stays: the plan takes another spot or waits
             if v.job and v.job[0] == "hold" and x0 - 1.0 <= v.job[1] <= x1 + 1.0 and \

@@ -660,6 +660,8 @@ class Targets:
                     self._tg_line = (key, sum(COST[e[0][0]]["wood"] for e in self._plan_pieces()
                                               if e[1][0] == "line" and e[1] not in known and e[1] not in self.town_out))
                 p.line = self._tg_line[1]
+                if p.line and not self._people_hands():  # a bot pays a piece only with this much there: with a few missing it is more
+                    p.line = max(p.line, self.bot_keep()["wood"] + COST["wall"]["wood"] - self.plan_reserve()[0])
         return p.line
 
     def _forge_makes(self, w):

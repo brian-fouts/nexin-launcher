@@ -1376,6 +1376,8 @@ class Village:
                 v.errand = False
             if not v.errand:
                 self._unfollow(v)
+                if v.kind == self.SOLDIER and v.job[0] == "hold":
+                    v.posted = v.job, hero.pid  # soldiers are led to where they are to stand
                 if v.kind == self.SOLDIER and (v.w or "bow") != "bow" and self._tower_near(v):
                     tower = True
         if tower and hero.pid is not None and hero.pid not in self.bots:
@@ -1566,6 +1568,8 @@ class Village:
             other = v.leader not in (None, hero.uid)
             self.give_by_hand(hero.pid, v)
             self._command(v, job)
+            if c == "guard":
+                v.posted = v.job, hero.pid
             if other:
                 v.ordered_by = hero.pid
         return why
@@ -2027,7 +2031,7 @@ class Village:
                 if nxt:
                     u.job = ("build", min(nxt, key=lambda s: math.hypot(s.cx - u.x, s.cy - u.y)).bid)
                 else:
-                    u.job = ("hold", u.x, u.y)
+                    u.job = ("hold", *self.off_the_line(u.x, u.y))
                 return
             if self._arrive(u, *self._slot(u, *b.door), think, near=SLOT_NEAR):
                 self._halt(u)
@@ -2079,7 +2083,7 @@ class Village:
                     self._person_removed(b)
                 self.destroy_building(b.bid)  # nav: the footprint cells only (Nav.remove_building)
                 self.emit("razed", b=b.bid, kd=b.kind, side=HUMANS)
-                u.job = ("hold", u.x, u.y)
+                u.job = ("hold", *self.off_the_line(u.x, u.y))
 
     def _sites(self):
         """FC4: the unfinished sites, listed once per tick (<= 200 buildings) for every builder that needs a next one."""

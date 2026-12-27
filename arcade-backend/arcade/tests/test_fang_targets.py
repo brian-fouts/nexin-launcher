@@ -1382,6 +1382,15 @@ def test_what_the_walls_wood_never_holds_back():
     assert len(g._arming) == n + 1 and not g.rack["bow"]
 
 
+def test_the_last_pieces_keep_what_a_bot_needs_there_to_pay_one():
+    """A bot pays a wall only with 40 wood above the reserve left: with two missing the bows stopped at 20 and it never came."""
+    g, r = walled(2)
+    need = g.bot_keep()["wood"] + 10
+    assert need - r > 20
+    assert armed(g, need + 19) == 0 and says(g) == ft.PLAN_FIRST
+    assert armed(g, need + 20) == 1 and g.bot_pays(g._wall_plan()[0][0][0])
+
+
 def test_a_click_on_arm_pays_whatever_the_wall_needs():
     g, r = walled()
     hero = unit(g, "h0")
@@ -1433,8 +1442,9 @@ def test_a_piece_lost_unseen_sets_no_wood_aside_until_they_know():
     g.hrows.pop(wall.bid)
     g.lost_builds.pop(wall.bid)
     g.hknown_ver += 1
-    assert armed(g, r + 29) == 0 and says(g) == ft.PLAN_FIRST
-    assert armed(g, r + 30) == 1
+    need = g.bot_keep()["wood"] + 10 + 20  # what a bot needs there to pay the piece, and the bow
+    assert armed(g, need - 1) == 0 and says(g) == ft.PLAN_FIRST
+    assert armed(g, need) == 1
 
 
 @pytest.mark.parametrize("n", [1, 2])
