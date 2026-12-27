@@ -45,8 +45,8 @@ def load() -> dict:
 
 def freeze() -> int:
     """What is loaded stays for good: the garbage collector needn't look through it again (25 ms each time, for every room
-    of the pod; 3.6 ms with a match running after this). The collector stays on for what the matches make. Never while a room exists: its
-    match would never be freed. How many objects that is."""
+    of the pod; 3.6 ms with a match running after this). The collector stays on for what the matches make. Never while a
+    room exists: its match would never be freed. How many objects that is."""
     from .room import ROOMS
     if ROOMS:
         return 0
