@@ -99,6 +99,7 @@ def ready(c):
 
 def test_the_texts():
     assert len(fv.REFUSALS["arming"]) <= 60
+    assert str(fv.why_("some_arming", n=1, m=2)) == "1 of 2 take it: the rest fetch a weapon first"
     assert fv.REFUSALS["none_ok"] == NONE
     assert str(fv.why_("some_ok", n=1, m=3)) == "1 of 3 take it: the rest are too far off or another player's"
 
@@ -173,7 +174,11 @@ def test_one_who_fetches_a_weapon_for_a_person_goes_on_with_it():
         assert act(g, m) == busy and v.job[0] == "arm"  # as before: H lets go
     mate, far = people(g)[1:3]
     by(g, mate, a), by(g, far, a, 30.0)
-    assert act(g, {**msg, "v": [v.uid, mate.uid]}) == [] and mate.job[0] == "gather" and v.job[0] == "arm"
+    some = [("some_arming", "1 of 2 take it: the rest fetch a weapon first")]  # the page counts both: the answer says who doesn't
+    for m, job in ((msg, "gather"), ({"t": "cmd", "c": "guard", "tgt": {"x": a.x, "y": a.y}}, "hold")):
+        assert act(g, {**m, "v": [v.uid, mate.uid]}) == some and mate.job[0] == job and v.job[0] == "arm"
+    assert act(g, {**msg, "v": [v.uid, mate.uid, far.uid]}) == \
+        [("some_mixed", "1 of 3 take it: others are too far, another's or fetch a weapon")]
     assert act(g, {**msg, "v": [v.uid, far.uid]}) == [("none_ok", NONE)]  # that one is too far
     by(g, far, a, 45.0)
     b = hero(g, "h1")
@@ -319,6 +324,8 @@ def test_n_of_m_gives_no_unseen_death_away(c, trade):
         said.append(out)
     assert said[0] == said[1] == said[2]
     assert any("take it" in str(x) for x in said[0]) or c == "unfollow"
+    if trade == "arming" and c in ("gather", "guard"):  # one who takes it beside him: 1 of 2, and why, whether he lives or not
+        assert said[0][1] == [("some_arming", "1 of 2 take it: the rest fetch a weapon first")]
 
 
 def fr(g, h):

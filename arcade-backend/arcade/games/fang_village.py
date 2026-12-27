@@ -158,6 +158,8 @@ REFUSALS = {
     "busy_hero": "Finish what you are doing first",
     "none_ok": "Nobody can take that: too far from your hero, or another player's",  # FC2: one reply for every bad id
     "some_ok": "{n} of {m} take it: the rest are too far off or another player's",  # TP item 11: in place of the page's own line
+    "some_arming": "{n} of {m} take it: the rest fetch a weapon first",
+    "some_mixed": "{n} of {m} take it: others are too far, another's or fetch a weapon",
     "arming": "Fetching a weapon: takes orders once armed",  # your own, on the way to a storehouse
     "workers_only": "Only workers gather, hunt and build: soldiers guard",
     "no_site": "That building site is finished or gone",
@@ -172,8 +174,8 @@ REFUSALS = {
     "plan_far": "Stand by a storehouse to change the plan",
     "plan_night": "Plans change by day, not near nightfall",
     "plan_wait": "The next vote can start in {s} s",
-    "plan_wood": "The plan waits: {n} wood stay for lights and repairs. The nearest trees are {place}",
-    "plan_stone": "The plan waits: {n} stone stay for repairs. The quarry is {place}",
+    "plan_wood": "The plan waits: {n} wood stay for lights, repairs. Nearest trees: {side}",
+    "plan_stone": "The plan waits: {n} stone stay for repairs. Quarry: {side}",
     "plan_short": "The plan waits: not enough {what}",
     "forge_short": "The forge waits: not enough {what}",
     "forge_lamps": "The forge waits: wood kept for the lights",
@@ -1400,10 +1402,10 @@ class Village:
         """TP item 11, the answer tells the truth: `vs` of the picked `ids` take the order. None: all who can do this work
         (`worker`: soldiers can't) take it, and the page's own line stands; else the Why that replaces it. One who fell
         unseen is counted as he was (UD-R6), body or no body: only the village's own news says he is gone. Who fetches a
-        weapon for this player is no part of the count; if they are all who could, that is the answer."""
+        weapon for this player doesn't take it, and the answer says so: he comes later."""
         if hero.pid is None or hero.pid in self.bots:
             return None if vs else why_("none_ok")
-        n, m, arming, took = len(vs), 0, False, {v.uid for v in vs}
+        n, m, arming, took = len(vs), 0, 0, {v.uid for v in vs}
         for i in ids:
             fell = self.fell.get(i)
             v = fell or self.units.get(i)
@@ -1411,13 +1413,14 @@ class Village:
                 if worker and v.kind == self.SOLDIER:
                     continue
                 if v.alive and i not in took and self._busy_arming(hero, v):
-                    arming = True
+                    arming += 1
+                    m += 1
                     continue
             m += 1
             n += fell is not None and i not in took and not self.death_known_to(hero.pid, i) and self._may_order(hero, fell)
-        if arming and not m and not n:
-            return why_("arming")
-        return why_("none_ok") if not n else why_("some_ok", n=n, m=m) if n < m else None
+        if not n:
+            return why_("arming" if arming and arming == m else "none_ok")
+        return None if n == m else why_("some_ok" if not arming else "some_arming" if n + arming == m else "some_mixed", n=n, m=m)
 
     def follow_act(self, hero, msg):
         """{t:"follow", v:[ids]}: the free ones among them follow you (up to MAX_FOLLOWERS); a refusal's text or None."""

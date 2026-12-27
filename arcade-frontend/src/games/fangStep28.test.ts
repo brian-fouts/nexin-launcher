@@ -118,6 +118,9 @@ describe("the first vote", () => {
     expect(from).toBeGreaterThan(0);
     expect(mid).toMatch(/\.voting\.line \.hud-hint \{[^}]*height: auto; min-height: 22px; max-height: 54px;[^}]*white-space: normal;/);
     expect(mid).toMatch(/\.fang-vote-row \{ flex: 0 1 44px; height: auto; min-height: 32px; \}/); // 54 + 20 + 3 x 33 = 173 of the column's 174
+    // "if nobody votes" leaves its row about 150 px: the short words on one line (18 + 16 of a row of 38), with a message or without
+    expect(mid).toContain(".fang-vote-row:has(.stands:not([hidden])) .line { display: none; }");
+    expect(mid).toContain(".fang-vote-row:has(.stands:not([hidden])) .brief { display: block; white-space: nowrap; }");
     expect(mid).not.toContain("fang-vote-head");
   });
   it("the phone's rows reach 1099 px: a name and two short lines fit a row of 44 (932 px wide cut the names)", async () => {
@@ -206,9 +209,13 @@ describe("a plan in force", () => {
     await start(); tick({ pv: [2, 220, 1, 20, 0, -1, [0, 1, 0], [1, 0, 0], [2, 0, 0]] }, { ...inForce, players: [[1, "Ann", 0, 0], [20, "<b>Ben</b>", 0, 1]] });
     expect(panel().all("who")[0].textContent).toBe("<b>Ben</b>:"); expect(panel().all("what")[0].textContent).toBe("Stone Ring?"); expect(left()).toBe("0:22");
   });
+  it("why the plan waits fits a phone held upright: four lines of about 20 letters", async () => {
+    await start();
+    for (const c of ["plan_wood", "plan_stone", "some_ok", "some_arming", "some_mixed", "arming"] as const) expect(refusals[c].length + 2).toBeLessThanOrEqual(76); // + 2: "128" for "4"
+  });
   it("every refusal lands in the message column", async () => {
     await start(); tick({}, inForce);
-    for (const why of ["The plan waits: 14 wood stay for lights and repairs. The nearest trees are north-east of the village", "Stand by a storehouse to change the plan"]) { tick({}, undefined, [{ k: "noorder", c: "plan_wood", why }]); expect(hint()).toBe(why); }
+    for (const why of ["The plan waits: 14 wood stay for lights, repairs. Nearest trees: north-east", "Stand by a storehouse to change the plan"]) { tick({}, undefined, [{ k: "noorder", c: "plan_wood", why }]); expect(hint()).toBe(why); }
   });
   it("a right-click cancels a site of the plan, whoever put it up", async () => {
     await start(); tick({}, { ...inForce, plan: [1, 1, [[0, 100, 70, 0]]], buildings: [[9, 0, 98, 69, 102, 71, 0, 1, 100, 0, 0, 1, 0]] });
@@ -287,7 +294,7 @@ describe("item 11: the next step stands in the status box, and the page counts w
     expect(hint()).toBe(why);
   });
   it("a mixed order while the plan waits: who takes it first, then why it waits; two lines at most", async () => {
-    await start(); const wood = "The plan waits: 45 wood stay for lights and repairs. The nearest trees are north-east of the village", stone = "The plan waits: 9 stone stay for repairs";
+    await start(); const wood = "The plan waits: 45 wood stay for lights, repairs. Nearest trees: north-east", stone = "The plan waits: 9 stone stay for repairs";
     const some = { k: "noorder", c: "some_ok", why: refusals.some_ok }, waits = [{ k: "noorder", c: "plan_wood", why: wood }];
     tick({ pb: [] }, inForce); pickWorker(); key("p");
     tick({}, undefined, [some, ...waits]); expect(hint()).toBe(refusals.some_ok);
@@ -298,6 +305,10 @@ describe("item 11: the next step stands in the status box, and the page counts w
     tick({}, undefined, [], 4.2); expect(hint()).toBe(stone); tick({}, undefined, [], 4.2); expect([refusals.some_ok, wood, stone]).not.toContain(hint());
     key("p"); tick({}, undefined, [some, ...waits]); key("p"); tick({}, undefined, [], 0.1); expect(hint()).toBe("Building the town plan: 1 villager"); // the next order drops both
     tick({}, undefined, [], 4.5); expect(hint()).not.toBe(wood);
+    for (const c of ["some_arming", "some_mixed"] as const) { // the other reasons not all take it: read first as well
+      key("p"); tick({}, undefined, [{ k: "noorder", c, why: refusals[c] }, ...waits]); expect(hint()).toBe(refusals[c]);
+      tick({}, undefined, [], 4.2); expect(hint()).toBe(wood);
+    }
     key("p"); tick({}, undefined, waits); expect(hint()).toBe(wood); // everybody takes it: at once, as before
   });
 });
