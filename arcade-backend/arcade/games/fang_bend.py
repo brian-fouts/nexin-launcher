@@ -79,6 +79,12 @@ def chains(a, b, free, stands, mid, limit):
             heapq.heappush(heap, (*cost, n, nxt, (nxt, path, size + 1, box)))
 
 
+def beside(at, each):
+    """The cells along the four sides of a building on `at`."""
+    i0, j0, i1, j1 = at
+    return each((i0, j0 - 1, i1, j0)) + each((i0, j1, i1, j1 + 1)) + each((i0 - 1, j0, i0, j1)) + each((i1, j0, i1 + 1, j1))
+
+
 def gate_leads(at, reached):
     """Does one of the gate's cells lead from reached ground to reached ground?"""
     i0, j0, i1, j1 = at
@@ -302,7 +308,7 @@ class Bends:
         m.gates = [ident(p) for p in m.line if p[0] == "gate"]
         m.on_line = {(i, j): at for at in m.ring for i in range(at[1], at[3]) for j in range(at[2], at[4])}
         m.all_gates = [at for at in m.gates if at not in self.town_out]
-        m.up, m.forges, m.taken, m.stands = set(), [], set(), set()
+        m.up, m.forges, m.stores, m.taken, m.stands = set(), [], [], set(), set()
         i0, j0, i1, j1 = tuple(f(cells(p)[k] for p in base) for k, f in enumerate((min, min, max, max)))
         nav, c = self.nav, self.nav.cell
         ox, oy = fang_plans.origin(self)
@@ -328,8 +334,8 @@ class Bends:
         for row, _ in self.hrows.values():
             at, kind = self._plan_ident(row), KINDS[row[1]]
             take(at[1:])
-            if kind == "storehouse" and m.house is None:
-                m.house = at[1:]
+            if kind == "storehouse":
+                m.stores.append(at[1:])
             if kind == "wall" and at not in ring and at not in self.town_out:
                 m.stands.add((at[1], at[2], int(at[3] - at[1] == 1)))
             elif kind == "gate":
@@ -356,6 +362,7 @@ class Bends:
             if at not in m.gates:
                 shut(grid, at[1:])
         m.grid = bytes(grid)
+        m.house = min(m.stores, key=lambda at: math.hypot(at[0] + at[2] - i0 - i1, at[1] + at[3] - j0 - j1), default=None)  # the town's own
         px0, py0, px1, py1 = self.play
         nests = [(s["x"], s["y"]) for area in self.m["nest_areas"] for s in area["spots"]]
 
@@ -399,13 +406,16 @@ class Bends:
         if start is None:
             return False
         ground = bytes(walk)
-        walk[start], todo = 0, [start]  # what is reached is 0 in `walk`, still 1 in `ground`
-        while todo:
-            k = todo.pop()
-            for n in (k - 1, k + 1, k - w, k + w):
-                if walk[n]:
-                    walk[n] = 0
-                    todo.append(n)
+
+        def fill(walk):
+            walk[start], todo = 0, [start]  # what is reached is 0 in `walk`, still 1 in `ground`
+            while todo:
+                k = todo.pop()
+                for n in (k - 1, k + 1, k - w, k + w):
+                    if walk[n]:
+                        walk[n] = 0
+                        todo.append(n)
+        fill(walk)
 
         def reached(i, j):
             i, j = i - m.i0, j - m.j0
@@ -417,11 +427,22 @@ class Bends:
             if any(i - 3 <= p[1] <= i + 3 and j - 3 <= p[2] <= j + 3 for p in chain) and \
                     not any(reached(*self._bend_yard(i, j, f)) for f in range(FACINGS)):
                 return False
+        near = [at for at in m.stores + ([more[1]] if more and more[0] == "storehouse" else [])
+                if any(overlap((at[0] - 1, at[1] - 1, at[2] + 1, at[3] + 1), cells(p)) for p in chain)]
+        if near:  # goods go in and out of a storehouse without leaving the town
+            shut = bytearray(ground)
+            for at in m.all_gates:
+                for k in each(at[1:]):
+                    shut[k] = 0
+            inner = bytearray(shut)
+            fill(inner)
+            if not all(any(shut[k] and not inner[k] for k in beside(at, each)) for at in near):
+                return False
         if not all(at in run or gate_leads(at[1:], reached) for at in m.gates):
             return False
         for p in chain:
             u0, v0, u1, v1 = cells(p)
-            if any(walk[k] for k in each((u0, v0 - 1, u1, v0)) + each((u0, v1, u1, v1 + 1)) + each((u0 - 1, v0, u0, v1)) + each((u1, v0, u1 + 1, v1))):
+            if any(walk[k] for k in beside((u0, v0, u1, v1), each)):
                 return False
         return True
 

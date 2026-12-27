@@ -273,7 +273,7 @@ class Skills:
             return ("hold", v.x, v.y)
         x, y = min(homes, key=lambda b: (math.hypot(b.cx - v.x, b.cy - v.y), b.bid)).door
         spots = self._slots(x, y, 12, ring0=False)
-        return ("hold", *(spots[v.uid % len(spots)] if spots else (x, y)))
+        return ("hold", *self.off_the_line(*(spots[v.uid % len(spots)] if spots else (x, y))))
 
     # ------------------------------------------------------------------------------------------- the human view (VS-R7)
     def _townspeople(self):

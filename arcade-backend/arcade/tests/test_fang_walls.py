@@ -966,3 +966,143 @@ def test_with_nobody_to_tell_no_line_goes_out():
     run(g, 15)
     assert it[2:4] in g.stuck and len(g._wall_plan()[0]) == 1
     assert not [e for k, e in sent if k == "word"]
+
+
+# ------------------------------------------------------------------------------------- whoever waits, whatever the job
+def no_game(g):
+    for herd in g.herds():
+        for a in herd:
+            a.alive = False
+
+
+def no_berries(g):
+    for node in g.nodes:
+        if node["kind"] == "berries":
+            node["amt"] = 0
+
+
+@pytest.mark.parametrize("mark", [False, True])
+@pytest.mark.parametrize("job", ["hunt without game", "an ordered hunt without game", "gather without a bush", "a load and no storehouse", "nothing", "plan"])
+def test_whoever_waits_on_a_due_piece_steps_off_it_whatever_job_it_waits_in(job, mark):
+    g, it, u = standing("worker")
+    no_game(g)
+    no_berries(g)
+    if job == "a load and no storehouse":
+        g.storehouses = lambda: []
+        u.carry = "wood", 1
+    bush = next(n["i"] for n in g.nodes if n["kind"] == "berries")
+    u.job = {"hunt without game": ("hunt", 0, True), "an ordered hunt without game": ("hunt", 0, False), "gather without a bush": ("gather", bush),
+             "a load and no storehouse": ("gather", bush), "nothing": None, "plan": ("plan", 0)}[job]
+    if job == "plan":
+        g.order_plan("h0", [u])
+    elif mark:
+        g.give_by_hand("h0", u)
+    g.may_aim = lambda v, real=g.may_aim: v is not u and real(v)  # nobody takes it along for work
+    kind, load, hand, said = u.job and u.job[0], u.carry, u.by_hand, words(g)
+    run(g, 40)
+    assert g._wall_plan()[0] == [] and said == []
+    assert u.carry == load and u.by_hand is hand
+    assert (u.job and u.job[0]) == ("hold" if job.startswith("an ordered") else kind) or job == "plan"
+
+
+def test_who_works_at_a_forge_with_a_full_rack_steps_off_too():
+    from arcade.games.fang_village import why_
+    g, it, u = standing("worker")
+    no_game(g)
+    real = g.can_place
+    g.can_place = lambda kind, x, y, *a, **kw: why_("blocked") if (x, y) == it[2:4] else real(kind, x, y, *a, **kw)
+    v = g.m["village"]
+    b = next(g.place_building("forge", v["x"] + dx, v["y"] + dy, f=0, owner="h0", done=True) for dx in range(-9, 11, 2) for dy in range(3, 11, 2)
+             if real("forge", v["x"] + dx, v["y"] + dy, f=0) is None)
+    rp.see(g, b)
+    u.job = "hunt", 0, True
+    run(g, 1.1)  # the forge is known as finished
+    g.order_forge("h0", [u], b.bid)
+    run(g, 3)
+    assert u.job == ("forge", b.bid) and u.forge == b.bid
+    for kind in g.rack:
+        g.rack[kind] = g.forge_cap()
+    g._forge_home(u, g.smithies[b.bid])  # the rack is full: its old job, where it stands
+    u.x, u.y, u.path, u.preq = *it[2:4], [], None
+    g.can_place = real
+    assert u.job[0] != "forge" and len(g._wall_plan()[0]) == 1
+    run(g, 40)
+    assert g._wall_plan()[0] == [] and u.forge == b.bid and u.by_hand
+
+
+def test_who_stepped_off_goes_back_to_work_as_soon_as_there_is_some():
+    g, it, u = standing("worker")
+    no_berries(g)
+    bush = next(n for n in g.nodes if n["kind"] == "berries")
+    g.give_by_hand("h0", u)
+    u.job = ("gather", bush["i"])
+    g._step_aside(u, g.due_feet()[0], None)
+    assert u.aside is not None
+    run(g, 0.5)
+    assert u.aside is not None and u.job == ("gather", bush["i"])
+    bush["amt"] = 60
+    run(g, 0.5)
+    assert u.aside is None and u.job == ("gather", bush["i"]) and u.dest is not None
+
+
+def test_nobody_waits_on_a_due_piece_in_the_first_place():
+    """A hunter home for the night, a mender by the storehouse: their waiting spot is inside where the wall is to come."""
+    g, it, u = standing("worker")
+    house = g.storehouses()[0]
+    house.door = tuple(it[2:4])
+    g.doors_look = lambda: None
+    for spot in (g._by_storehouse(u)[1:], g.off_the_line(*it[2:4])):
+        assert g._on_due(*spot) is None
+    g._wall_plan = lambda: ([(it, 0)], [])  # nobody builds it meanwhile
+    g._due = None, ()
+    u.job, u.x, u.y = ("hunt", 0, True), *g._walkable(it[2] + 3, it[3] + 9)
+    g._hunt_home = lambda *a: True
+    g.may_aim = lambda v: False
+    run(g, 10)
+    assert g._on_due(u.x, u.y) is None and u.job[0] == "hunt" and math.dist((u.x, u.y), it[2:4]) < 9
+
+
+# ------------------------------------------------------------------------------------------- a gap that stays is told
+def held(who="occupied"):
+    """The line but for one piece, which `can_place` refuses for `who`: (game, piece, [on])."""
+    from arcade.games.fang_village import why_
+    g, it, u = standing("worker")
+    u.x, u.y = g.m["village"]["x"], g.m["village"]["y"]
+    on, real = [True], g.can_place
+
+    def can(kind, x, y, *a, **kw):
+        return why_(who) if on[0] and (x, y) == it[2:4] else real(kind, x, y, *a, **kw)
+    g.can_place = can
+    return g, it, on
+
+
+@pytest.mark.parametrize("who,line", [("occupied", "somebody keeps standing in its place"), ("blocked", "something keeps it from being built")])
+def test_a_gap_that_stays_for_any_reason_is_told_once_and_again_before_nightfall(who, line):
+    g, it, on = held(who)
+    said = words(g)
+    u, keep = rp.workers(g)[0], None
+    if who == "occupied":  # the same one all the time
+        def keep():
+            u.x, u.y = it[2:4]
+    run(g, 17, each=keep)
+    assert said == []
+    run(g, 20, each=keep)
+    assert said == [f"Gap in the south wall: {line}."]
+    rp.clock(g, g._night_times()[1] - 63)
+    run(g, 1.5, each=keep)
+    assert len(said) == 1
+    run(g, 22, each=keep)  # (the clock's jump counts as a break)
+    assert said == [f"Gap in the south wall: {line}."] * 2
+
+
+def test_nothing_is_told_while_the_wall_is_simply_being_built_or_the_wood_is_short():
+    g, it, on = held()
+    said = words(g)
+    for _ in range(6):  # people pass, 8 s at a time
+        on[0] = True
+        run(g, 8, stock=None)
+        on[0] = False
+        g.res["wood"] = 0
+        run(g, 3, stock=None)
+    run(g, 30, stock={"wood": 0})
+    assert said == [] and len(g._wall_plan()[0]) == 1

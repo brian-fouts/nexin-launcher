@@ -5988,6 +5988,7 @@ stands on is tried again after 0.5 s, as the people's builders do (at 6v6 the wa
 - The person's thing goes away later: the bend stays, the straight piece isn't built as well. The bend counts as the plan's line: fallen pieces are rebuilt in place. If the building goes before the bend is finished, the line that needs fewer pieces holds.
 - **The gate:** the town's only gate is never replaced by a bend; the gap stays with its message. With a second gate that stands and can be reached, the bend is walls only.
 - *Built (2026-12-27):* b and d, `fang_bend.py`; the hint also says when the wall goes round. Somebody who stands in a gap on a person's word begins no bend; that person is told, as in c.
+- **A storehouse on the line** is used from inside, whichever way its front looks: goods come and go on a side toward the town, never by way of the gate. Nobody waits on a piece that is still to come, and a piece that somebody or something keeps out for 20 s is told, in the message column.
 
 *Done means (item 13), set-up states:* (1) a forge front on the line, unfinished and finished, all three plans: ring closed, forge's place, front, owner and work the same as before, work goes on from the other side, the line comes once. (2) No free side: refused, the gap line comes. (3) Tower, forge, bell, torch on the line: none touched, the gap line names the right side and kind, once and before each nightfall. (4) An all-bot match: equal row by row.
 

@@ -934,10 +934,10 @@ class Village:
         self.bid_seq = getattr(self, "bid_seq", 0) + 1
         return self.bid_seq
 
-    def _door(self, b, walk=None, side=None):
+    def _door(self, b, walk=None, side=None, fits=None):
         """A walkable spot next to the footprint on its door / ladder side (RO1: DOOR_DIR[f], the model's +z face);
         another side only when that one is blocked. `walk`: another walk grid than the real one;
-        `side`: another side than its front."""
+        `side`: another side than its front. `fits(x, y)`: only spots it allows, None when there is none."""
         walk = self.nav.walk if walk is None else walk
         dx, dy = DOOR_DIR[b.f if side is None else side]
         best = None
@@ -947,12 +947,14 @@ class Village:
             cx, cy = self.nav.center(k)
             if b.x0 < cx < b.x1 and b.y0 < cy < b.y1:
                 continue
+            if fits is not None and not fits(cx, cy):
+                continue
             out = (cx - b.cx) * dx + (cy - b.cy) * dy  # how far out on the door side
             off = (b.x1 - b.x0) / 2 if dx else (b.y1 - b.y0) / 2
             d = math.hypot(cx - b.cx, cy - b.cy) + (0 if out > off else 100)
             if best is None or d < best[0]:
                 best = (d, cx, cy)
-        return (best[1], best[2]) if best else (b.cx, b.cy)
+        return (best[1], best[2]) if best else None if fits is not None else (b.cx, b.cy)
 
     def _complete(self, b, quiet=False):
         b.done = True
@@ -1925,6 +1927,7 @@ class Village:
         if self._fell_free:
             self._fell_heroless()
         self._groups, self._slot_cache = {}, {}  # verifier 5-local #2: formation slots, built once per tick
+        beside = not self.bot_village()
         for u in self.units.values():
             if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER) and u.job and u.post is None:
                 if u.job[0] in ("follow", "build", "gather", "plan"):
@@ -1937,7 +1940,10 @@ class Village:
                 think = (self.tick_no + u.uid) % 5 == 0  # cto I3: job choice at 4 Hz, spread over 5 ticks
                 if think and self._dusk is not None:
                     self.dusk_check(u)  # step 10: leave for the light at its own time
-                self._villager(u, dt, f, think)
+                if beside:
+                    self._villager_beside(u, dt, f, think)  # it waits on no piece of the wall that is due (fang_walls)
+                else:
+                    self._villager(u, dt, f, think)
         self._solidify_batch()
         if self._upgrading:  # a paid upgrade whose follower fell or was let go of it: the stone comes back
             for bid, uid in list(self._upgrading.items()):
@@ -2182,7 +2188,7 @@ class Village:
             homes = self.storehouses()
             if homes and think:
                 home = min(homes, key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y))
-                if self._arrive(u, *self._slot(u, *home.door), think, near=SLOT_NEAR):
+                if self._arrive(u, *self.off_the_line(*self._slot(u, *home.door)), think, near=SLOT_NEAR):
                     self._halt(u)
             return
         if spare and prey is not None and prey.alive and self._near_nest(prey.x, prey.y):

@@ -187,7 +187,11 @@ class DuskReturn:
         nav = self.nav
         w, h = nav.w, nav.h
         walk, gates, house = bytearray(nav.static_walk), set(), None
-        for kind, x0, y0, x1, y1, f in sorted(solid):
+        rows = sorted(solid)
+        if not self.bot_village():  # a person's storehouse on the line has its door outside: from the one in the middle
+            mx, my = self.m["village"]["x"], self.m["village"]["y"]
+            rows.sort(key=lambda r: math.hypot((r[1] + r[3]) / 2 - mx, (r[2] + r[4]) / 2 - my))
+        for kind, x0, y0, x1, y1, f in rows:
             foot = nav._cells_in_rect(x0, y0, x1, y1)
             if kind == "gate":
                 gates.update(foot)

@@ -11,13 +11,16 @@ keeps fang_bots' way, one site at a time.
   `bot_may`: all as for a bot's single site (fang_botplan)."""
 import math
 from collections import Counter
+from types import SimpleNamespace
 
-from .fang_plans import WALLS
-from .fang_village import COMMAND_R, KINDS, upkeep_need
+from .fang_plans import WALLS, ident, overlap
+from .fang_village import COMMAND_R, COST, KINDS, upkeep_need
 
 HANDS = 2  # a bot's sites at a time, at most
 CAP_WORKERS = 5  # bots' hands + people's plan builders: one for every so many workers, rounded up
 STAND_S = 5.0  # who stands on a missing piece so long isn't just passing (x f)
+HELD_S = 20.0  # a due piece kept out so long isn't just being built (x f)
+HELD_LOOK = 8  # with so few missing it is looked at why
 AWAY_S = 2.0  # away longer than this: the next time there is a new one
 SPOT_RINGS = (2.0, 3.0, 4.5, 6.0, 8.0)  # metres from a piece of the line to where who steps off it goes on standing
 LOOK = 6  # of so many missing pieces a hand takes the nearest
@@ -51,6 +54,9 @@ class BotWalls:
         self._hand_look = (None, 0, False)  # (a tick and its stock, `_hand_cap`, `_dawn_covered`)
         self._on_line: dict = {}  # (uid, the place of a missing piece it stands on) -> (since when, last seen there)
         self.stuck: dict = {}  # `_stand_look`
+        self._held: dict = {}  # the place of a missing piece something keeps out -> since when, last seen so, is it somebody
+        self._due = (None, ())  # (what it was worked out for, `due_feet`)
+        self._doors = None  # what `doors_look` was last done for
         self.gaps_told: dict = {}  # a person's building in the line's place -> the last day whose nightfall its owner was warned of
 
     def hands_on(self) -> bool:
@@ -185,18 +191,20 @@ class BotWalls:
             return
         self.forges_tell()
         if self.town_plan < 0 or self.night() or self.bot_village():
-            self.stuck = {}
+            self.stuck, self._held = {}, {}
             return
         if self.town_bends:
             self.bends_look()
         queue = self._wall_plan()[0]
         self._stand_look(queue)
+        self._held_look(queue)
+        self.doors_look()
         if not queue:
             return
         rows = [row for row, _ in self.hrows.values()]
-        if any(row[7] < 3 and self._plan_ident(row)[0] == "line" for row in rows):
-            return
-        found, blocked, open_ = {}, {}, False
+        found, blocked, held = {}, {}, {}
+        open_ = any(row[7] < 3 and self._plan_ident(row)[0] == "line" for row in rows)
+        late = self._night_times()[1] - self.t <= GAP_WARN_S * self._f()
         ids = {it: at for at, it in self._wall_items[1].items()}
         for it, _ in queue:
             b, who = self._in_its_place(it, rows), self.stuck.get(it[2:4])
@@ -204,14 +212,22 @@ class BotWalls:
                 blocked[ids[it]] = b
             elif who is not None:
                 found.setdefault((who[0], it[2:4]), (*who[1:], it))
+            elif self._held_long(it, late):
+                why = "somebody keeps standing in its place" if self._held[it[2:4]].person else "something keeps it from being built"
+                held.update({(pid, it[2:4]): (pid, why, it) for pid in self._gap_people(ids[it])})
             else:
                 open_ = True
-        if open_:
-            return  # one can still be built
+        if open_:  # one can still be built: only what stays open all the same is told, before the night
+            if late:
+                self._gaps_say(held, late)
+            return
+        found.update(held)
         for at in self.bend_round(blocked, not found):  # buildings only, and no bend while somebody stands in another gap
             b = blocked[at]
             found.setdefault(b.bid, (b.owner, f"your {b.kind} is in its place", self._wall_items[1][at]))
-        late = self._night_times()[1] - self.t <= GAP_WARN_S * self._f()
+        self._gaps_say(found, late)
+
+    def _gaps_say(self, found, late):
         for key, (pid, why, it) in found.items():
             told = self.gaps_told.get(key)
             if pid and (told is None or late and told < self.day) and self._present(pid):  # "": nobody to tell
@@ -220,6 +236,109 @@ class BotWalls:
                 v = self.m["village"]
                 wall = ("north" if y > v["y"] else "south") if along else ("east" if x > v["x"] else "west")
                 self.emit("word", side=self.HUMANS_SIDE, to=pid, line=f"Gap in the {wall} wall: {why}.")
+
+    def _held_look(self, queue):
+        """`_held`: which of the last missing pieces can't be put up now for another reason than the stock, and since when.
+        Asked as a bot asks before it builds (`can_place`), so nobody hears of what a bot couldn't know."""
+        now, bot = {}, next((u.pid for u in self._hand_bots()), None)
+        for it in (q[0] for q in queue) if len(queue) <= HELD_LOOK else ():
+            if it[2:4] in self.stuck or not self._afford(COST[it[1]]):
+                continue  # that person is told already; the wood is short: it waits for that
+            why = self.can_place(it[1], it[2], it[3], along_x=it[4], owner=bot, f=it[5])
+            if getattr(why, "code", "") not in ("occupied", "blocked", "torch", "forge_yard"):
+                continue
+            old = self._held.get(it[2:4])
+            if old is None or self.t - old.seen > AWAY_S:
+                old = SimpleNamespace(since=self.t, still=self.t, who=None)
+            old.seen, old.person = self.t, why.code == "occupied"
+            if old.person:  # one of them all the time, or people walking through one after the other (a gate)?
+                x0, y0, x1, y1 = self.footprint(it[1], it[2], it[3], it[4])
+                who = {u.uid for u in self.units.values() if u.alive and x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5}
+                old.who = who if old.who is None else old.who & who
+                if not old.who and who:
+                    old.who, old.still = who, self.t
+            now[it[2:4]] = old
+        self._held = {**{at: v for at, v in self._held.items() if self.t - v.seen <= AWAY_S}, **now}
+
+    def _held_long(self, it, late):
+        """Kept out for HELD_S by the same one or thing; before the night also by many who walk through."""
+        v = self._held.get(it[2:4])
+        return v is not None and v.seen == self.t and self.t - (v.since if late or not v.person else v.still) >= HELD_S * self._f()
+
+    def _gap_people(self, at):
+        """Who hears of a gap nobody chose: whose building the wall goes round there, else every person of the village."""
+        gone = next((gone for gone, new in self.town_bends.items() if any(ident(p) == at for p in new)), ())
+        by = {b.owner for b in self.buildings.values() for g in gone if overlap(self._plan_ident(b.row())[1:], g[1:])}
+        people = [u.pid for u in self._players() if u.side == self.HUMANS_SIDE and u.pid not in self.bots]
+        return [pid for pid in people if pid in by] or people
+
+    # ------------------------------------------------------------------------------------------- the door of a building on the line
+    def doors_look(self):
+        """A person's building that stands on the line is built, and a storehouse used, from inside: its door point moves to a
+        side toward the town when it is outside or on a piece of the line. The building itself, front and all, stays. (A
+        forge has `at`.)"""
+        key = self.hknown_ver, self.town_ver, self.town_plan, self.nav.nav_version, len(self.buildings)
+        if self._doors == key:
+            return
+        self._doors, line, town = key, None, None
+        for b in self.buildings.values():
+            if b.kind in WALLS or b.kind == "forge" or b.done and b.kind != "storehouse" or not self._inside_line(b.cx, b.cy):
+                continue
+            if line is None:
+                line, town = [self._plan_foot(p) for p in self.town_lay()["line"]], self.wall_inside()
+
+            def fits(x, y):
+                k = self.nav.cell_of(x, y)
+                return k >= 0 and bool(self.nav.walk[k]) and (k in town.cells if town is not None else self._inside_line(x, y)) and \
+                    not any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in line)
+            if b.door is None or not fits(*b.door):
+                b.door = self._door(b, fits=fits) or b.door
+
+    # ------------------------------------------------------------------------------------------- who waits
+    def due_feet(self):
+        """The footprints of the plan's line that are still to come, as the humans remember it."""
+        if self.town_plan < 0:
+            return ()
+        key = self.hknown_ver, self.town_ver, self.town_plan
+        if self._due[0] != key:
+            self._due = key, tuple(self.footprint(*it[1:5]) for it, _ in self._wall_plan()[0])
+        return self._due[1]
+
+    def _on_due(self, x, y):
+        return next((f for f in self.due_feet() if f[0] - 0.5 <= x <= f[2] + 0.5 and f[1] - 0.5 <= y <= f[3] + 0.5), None)
+
+    @staticmethod
+    def _idle(u):
+        return u.state == 0 and u.mx == 0.0 and u.my == 0.0 and not u.path and u.preq is None
+
+    def _villager_beside(self, u, dt, f, think):
+        """`_villager` in a village with people. Whoever was asked off a spot (`aside`) goes there whatever job it waits in, and
+        comes back to that job as soon as there is work: it looks 4 times a second, as always. By day nobody waits on a
+        piece of the wall that is still to come."""
+        at = u.aside
+        if at is not None and (math.hypot(at[0] - u.x, at[1] - u.y) <= 0.5 or not self.steps_aside(u) or u.job and u.job[0] == "hold"):
+            at = u.aside = None
+            self._halt(u)
+        if at is not None:
+            if think:
+                way = u.path, u.preq, u.dest, u.mx, u.my, u.state
+                u.aside = None
+                self._halt(u)
+                self._villager(u, dt, f, think)
+                if not self._idle(u) or u.job and u.job[0] == "hold":
+                    return  # there is work
+                u.aside = at
+                u.path, u.preq, u.dest, u.mx, u.my, u.state = way
+            job = u.job
+            self._goto(u, *at, repath=2.0)
+            if u.job != job:  # no way there
+                u.job, u.aside = job, None
+            return
+        self._villager(u, dt, f, think)
+        if think and self.phase == "day" and self._dusk is None and self._idle(u) and self.steps_aside(u):
+            due = self._on_due(u.x, u.y)
+            if due is not None:
+                self._step_aside(u, due, None)
 
     def _stand_look(self, queue):
         """Who keeps a missing piece of the line out by standing there on a person's word, for STAND_S already: `stuck`,
@@ -286,7 +405,7 @@ class BotWalls:
                         v.mend_base = v.job
                     if v.post is not None:
                         self._leave_post(v)
-        elif here and v.kind == self.VILLAGER and not v.carry and not v.path and v.mx == 0.0 and v.my == 0.0:
+        elif here and v.kind == self.VILLAGER and (not v.carry or not self.storehouses()) and not v.path and v.mx == 0.0 and v.my == 0.0:
             v.aside = self._spot_inside(v.x, v.y, at) or self._aside_spot(v, at, pads)
 
     def _spot_inside(self, x, y, at=None):
@@ -311,13 +430,9 @@ class BotWalls:
 
     def off_the_line(self, x, y):
         """Where a worker of a village with people stays when its work at x, y is done: there, or just inside where a piece of the plan's line is to come."""
-        if self.town_plan < 0 or self.bot_village():
+        if self.town_plan < 0 or self.bot_village() or self._on_due(x, y) is None:
             return x, y
-        known = {self._plan_ident(row) for row, _ in self.hrows.values()}
-        if any(e[1][0] == "line" and e[1] not in known and e[1] not in self.town_out and
-               e[3][0] - 0.5 <= x <= e[3][2] + 0.5 and e[3][1] - 0.5 <= y <= e[3][3] + 0.5 for e in self._plan_pieces()):
-            return self._spot_inside(x, y) or (x, y)
-        return x, y
+        return self._spot_inside(x, y) or (x, y)
 
     def _in_its_place(self, it, rows):
         """The person's building, as the humans remember it, that keeps this piece of the line out: it stands there, or is a
