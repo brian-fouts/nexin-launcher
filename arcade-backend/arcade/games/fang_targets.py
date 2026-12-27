@@ -657,7 +657,7 @@ class Targets:
                 key = (self.hknown_ver, self.town_ver, self.town_plan)
                 if self._tg_line[0] != key:
                     known = {self._plan_ident(row) for row, _ in self.hrows.values()}
-                    rows = [row for row, _ in self.hrows.values()]
+                    rows = self._people_rows()
                     left = [(tuple(e[2]), COST[e[0][0]]["wood"]) for e in self._plan_pieces()
                             if e[1][0] == "line" and e[1] not in known and e[1] not in self.town_out and
                             self._in_its_place(self._piece_item(e), rows) is None]  # no bot can build one a person's building is in

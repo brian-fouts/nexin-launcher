@@ -440,9 +440,17 @@ class BotWalls:
             return x, y
         return self._spot_inside(x, y) or (x, y)
 
+    def _people_rows(self):
+        """The rows `_in_its_place` can find something in, as the humans remember them: the buildings of people. For whoever asks
+        about many pieces at once: most of a village's buildings are its own wall."""
+        return [row for bid, (row, _) in self.hrows.items()
+                if (b := self.buildings.get(bid) or self.lost_known(bid)) is not None and b.owner is not None and b.owner not in self.bots]
+
     def _in_its_place(self, it, rows):
         """The person's building, as the humans remember it, that keeps this piece of the line out: it stands there, or is a
         forge that is worked from there and has no other side. None: nothing of the kind."""
+        if not rows:
+            return None
         _, kind, x, y, along, _ = it
         x0, y0, x1, y1 = self.footprint(kind, x, y, along)
         cells = self.nav._cells_in_rect(x0, y0, x1, y1)
