@@ -564,3 +564,66 @@ def test_a_finished_plan_is_one_town_whatever_order_its_lights_came_in():
     g._side_sees_buildings = lambda *a, **k: None
     g.destroy_building(b.bid)
     assert {s: g._side_static(s) for s in (H, V)} == was
+
+
+# ---------------------------------------------------------------------------------------------------- the dawn line (39, LS-R15)
+def lost(g, x, y, by="v0", kind=fang.VILLAGER):
+    """A townsperson killed at x, y; its number."""
+    w = g._unit(kind, H, x, y, 25, 3.0)
+    g.kill(w.uid, by=unit(g, by).uid if by else None)
+    return w.uid
+
+
+def told(g):
+    """What each player hears of shadows at dawn."""
+    g.fx.clear()
+    g.night_summary_phase("night", "dawn")
+    return {e["to"]: (e["n"], fv.KINDS[e["b"]]) for e in g.fx if e["k"] == "inshadow"}
+
+
+@pytest.mark.parametrize("block", ["storehouse", "forge", "tower"])
+def test_the_dawn_line_names_the_first_death_in_a_shadow_that_a_person_knows_of(block):
+    g, x, y = field(humans=2, block=block, lamp=18.0)
+    saw(g, H)
+    spots = [(x + 13, y), (x + 13.5, y)]
+    assert all(g.shadow_of(*p).kind == block for p in spots)
+    first, second = (lost(g, *p) for p in spots)
+    for uid in (first, second):
+        g.dead_known.discard(uid)
+        for pid in ("h0", "h1"):
+            g.knowledge(pid).news.pop(("taken", uid), None)
+    assert told(g) == {}  # nobody knows of either
+    g.knowledge("h1").news[("taken", second)] = g.t
+    assert told(g) == {"h1": (g.name_of(second), block)}
+    g.dead_known.add(first)
+    assert told(g) == {"h0": (g.name_of(first), block), "h1": (g.name_of(first), block)}  # one a morning, nobody else
+
+
+def test_no_dawn_line_for_a_building_that_persons_side_does_not_remember():
+    """Not even that it was in a shadow: that would tell that a building stands there."""
+    g, x, y = field()
+    uid = lost(g, x + 9.5, y)
+    g.dead_known.add(uid)
+    assert not g.hrows and told(g) == {}
+    saw(g, H)
+    assert told(g) == {"h0": (g.name_of(uid), "tower")}
+    b = next(iter(g.hrows))
+    row, lamp = g.hrows[b]
+    g.hrows[b] = ([*row[:11], 0, *row[12:]], lamp)  # they last saw it as a site nobody had begun
+    assert told(g) == {}
+
+
+def test_the_dawn_line_is_for_the_vampires_kills_in_a_shadow_only():
+    g, x, y = field()
+    saw(g, H)
+    out = [lost(g, x - 6, y), lost(g, x + 14, y), lost(g, x + 9.5, y, by=None)]  # in the light, outside every pool, nobody's kill
+    hero = unit(g, "h0")
+    put(hero, x + 9.5, y)
+    g.kill(hero.uid, by=unit(g, "v0").uid)
+    g.dead_known.update([*out, hero.uid])
+    assert g.nsum["shadow"] == [] and told(g) == {}
+    bare = field(block=None)[0]
+    assert bare.shadow_of(x + 9.5, y) is None
+    g.add_light(x + 9.5, y + 6, 10.0)  # a torch within 7 m closes the shadow
+    settle(g)
+    assert g.shadow_of(x + 9.5, y) is None

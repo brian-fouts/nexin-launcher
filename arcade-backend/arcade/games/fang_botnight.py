@@ -504,9 +504,10 @@ class BotNight:
     # ------------------------------------------------------------------------------------------- 7. the night's lines
     def night_summary_phase(self, was, now):
         if now == "night" and was != "night":
-            self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}, "sab": [], "hurt": set()}
+            self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}, "sab": [], "hurt": set(), "shadow": []}
         elif now == "dawn" and was == "night":
             self._send_night_summary()
+            self._send_shadow_death()
 
     def _sent_to(self, u):
         """Where a night order sent u, as the line words it: "to the quarry", "to hunt", "out east of the village"."""
@@ -526,6 +527,10 @@ class BotNight:
             return
         self.visit_death(u, killer)  # VB1 item 1: the coven's count toward tonight's aim
         if u.side == self.HUMANS_SIDE:
+            if killer is not None and killer.side == self.VAMPIRES_SIDE and u.kind in (self.VILLAGER, self.SOLDIER):
+                b = self.shadow_of(u.x, u.y)
+                if b is not None:
+                    self.nsum["shadow"].append((u.uid, b.bid, fang_village.KINDS.index(b.kind)))
             opens = self._night_times()[0]
             by = getattr(u, "ordered_by", None)
             if u.kind in (self.VILLAGER, self.SOLDIER) and by is not None and getattr(u, "ordered_t", -math.inf) >= opens:
@@ -580,6 +585,35 @@ class BotNight:
                 lines = lines[:3] + [last]  # RP item 7: never cut by the limit
             if lines:
                 self.emit("nightsum", side=u.side, to=pid, lines=lines)
+
+    def shadow_of(self, x, y):
+        """LS-R15: the building in whose torch shadow x, y lies, by the truth: the first one in the way of the strongest light
+        cut off there. None where a light reaches, or none would."""
+        if not self.lights_on():
+            return None
+        near = self.light_real().near(x, y)
+        if fang_light.light(near, x, y):
+            return None
+        lamp = fang_light.pool(near, x, y)[1]
+        if lamp is None:
+            return None
+        lx, ly = lamp[:2]
+        hit = [(math.hypot(b.cx - lx, b.cy - ly), b.bid) for b in self.buildings.values() for box in fang_light.boxes([b.row()])
+               if not fang_light.clear(fang_light.table(lx, ly, (box,)), x - lx, y - ly, math.hypot(x - lx, y - ly))]
+        return self.buildings[min(hit)[1]] if hit else None
+
+    def _send_shadow_death(self):
+        """LS-R15: at dawn each person hears of the night's first death in a torch shadow that it may be told: one it knows
+        of, by a building its side remembers standing. Else nothing at all goes out: a line without the building would tell
+        that one stands there."""
+        for pid in self._human_pids():
+            if pid in self.bots:
+                continue
+            for uid, bid, kind in self.nsum["shadow"]:
+                row = self.hrows.get(bid)
+                if row is not None and fang_light.boxes([row[0]]) and self.death_known_to(pid, uid):
+                    self.emit("inshadow", side=self.HUMANS_SIDE, to=pid, n=self.name_of(uid), b=kind)
+                    break
 
     def sent_out_dark(self, pid):
         """Dusk start: this player's night-ordered villagers (not followers) standing outside every lit pool."""
