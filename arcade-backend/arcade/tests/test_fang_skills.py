@@ -779,7 +779,8 @@ LOOKS = {"build": look_build, "towers": look_towers, "pikes": look_pikes, "axes"
                                        ("axes", "worker"), ("raid", "bow"), ("mend", "worker"),
                                        ("clear the spot", "worker"), ("clear the spot", "bow")])
 def test_no_bot_ever_moves_one_a_player_gave_a_job(look, kind, marked):
-    """100 looks of every bot pick with one villager as the only candidate; without the mark it is taken."""
+    """100 looks of every bot pick with one villager as the only candidate; without the mark it is taken. Clearing a spot:
+    who a person sent to stand there stays; who waits there for its work steps off it and keeps job and mark."""
     g, bot, v = one_left(kind)
     if look == "raid":
         g.bot_skill = "normal"
@@ -793,6 +794,8 @@ def test_no_bot_ever_moves_one_a_player_gave_a_job(look, kind, marked):
     v.by_hand = marked
     if look == "clear the spot" and kind == "worker":  # waiting on the spot, not posted there
         v.job, v.mx, v.my, v.path = ("gather", node(g, "wood")["i"]), 0.0, 0.0, []
+    if look == "clear the spot" and kind == "bow" and marked:
+        v.posted = v.job, "h0"  # as Guard leaves it
 
     def state():
         return v.leader, v.errand, list(v.errands), v.post, v.aside, v.mend, v.uid in g._arming, v.x, v.y
@@ -801,6 +804,9 @@ def test_no_bot_ever_moves_one_a_player_gave_a_job(look, kind, marked):
         g.t += 1.01
         LOOKS[look](g, bot, v)
     if marked:
+        if look == "clear the spot" and kind == "worker":
+            assert v.aside is not None
+            v.aside = None  # and nothing else
         assert v.job is job and state() == was and v.by_hand
     else:
         assert v.job != job or state() != was  # the pick does work

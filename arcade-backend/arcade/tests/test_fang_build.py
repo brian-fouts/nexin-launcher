@@ -331,17 +331,20 @@ def test_a_blocked_spot_is_skipped_and_tried_again():
 
 
 def test_an_idle_villager_on_the_spot_steps_aside_one_posted_there_by_hand_stays():
-    for by_hand in (False, True):
+    """`by_hand`: that a person gave it a job once doesn't matter, only whether they sent it to stand there (fang_walls)."""
+    for by_hand, posted in ((False, False), (True, False), (True, True)):
         g = town()
         p = missing(g)[0]
         s = next(u for u in g.units.values() if u.kind == fang.SOLDIER)
         s.x, s.y = P.spot(g, p)
         s.job, s.by_hand = ("hold", s.x, s.y), by_hand
+        s.posted = (s.job, "h0") if posted else None
         v = workers(g)[0]
         order(g, [v])
         step(g, 400)
         up = any(ident(g, b) == P.ident(p) for b in g.buildings.values())
-        assert up is not by_hand
+        assert up is not posted and s.by_hand is by_hand
+        assert (s.job == ("hold", *P.spot(g, p))) is posted
 
 
 def test_a_foreign_building_on_the_spot_is_known_from_memory_alone():
@@ -982,6 +985,7 @@ def test_someone_who_wont_step_off_never_stops_the_plan(who):
         u = workers(g)[3]
         u.job = ("hold", x, y)
         g.give_by_hand("h1", u)
+        u.posted = u.job, "h1"
     u.x, u.y = x, y
     v = workers(g)[0]
     order(g, [v])
