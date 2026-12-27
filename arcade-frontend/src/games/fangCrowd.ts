@@ -1,0 +1,95 @@
+// Of Fire and Fang's crowd (docs/tech R7): what of a townsperson's one skinned mesh is drawn. Every tool, load and weapon
+// is in that mesh, each on its own bone, and a clip or setWeapon hides one by its bone's scale 0. Drawn that way it still
+// costs all its triangles; here a hidden one isn't drawn at all: the same points, bones and texture under a shorter
+// triangle list. No WebGL here (fangCrowd.test.ts drives it).
+import * as THREE from "three";
+
+/** A prop bone at this scale or less is hidden: the models' clips use 0 and 0.0001 (a tenth of a millimetre). */
+export const PROP_GONE = 1e-3;
+const PROP = /^prop_/;
+
+/** One model's triangle lists: its body, and each prop by itself. Shared by every actor of that model. */
+export class BodyLists {
+  /** the skeleton's bone index of each prop, in the order of the mask's bits */
+  readonly props: number[] = [];
+  readonly body: Uint32Array;
+  private readonly held: Uint32Array[] = [];
+  private readonly made = new Map<number, THREE.BufferGeometry>();
+
+  /** Null unless `mesh` has an index, a skeleton and at least one prop bone (at most 30). */
+  static of(mesh: THREE.SkinnedMesh): BodyLists | null {
+    const n = mesh.skeleton?.bones.filter((b) => PROP.test(b.name)).length ?? 0;
+    return mesh.geometry.index && mesh.geometry.getAttribute("skinIndex") && n > 0 && n <= 30 ? new BodyLists(mesh) : null;
+  }
+
+  private constructor(mesh: THREE.SkinnedMesh) {
+    this.source = mesh.geometry;
+    const bones = mesh.skeleton.bones, bit = new Map<THREE.Object3D, number>();
+    bones.forEach((b, i) => { if (PROP.test(b.name)) { bit.set(b, this.props.length); this.props.push(i); } });
+    // a bone under a prop's (the bow's string and arrow) shrinks with it; a prop under a prop is its own
+    const of = bones.map((b) => { for (let o: THREE.Object3D | null = b; o; o = o.parent) if (bit.has(o)) return bit.get(o)!; return -1; });
+    const g = mesh.geometry, si = g.getAttribute("skinIndex"), sw = g.getAttribute("skinWeight"), idx = g.index!.array;
+    const vert = new Int8Array(si.count); // the prop a vertex hangs on with all its weight, else -1
+    for (let v = 0; v < si.count; v++) {
+      let p = -2;
+      for (let k = 0; k < 4; k++) if (sw.getComponent(v, k) > 0) { const q = of[si.getComponent(v, k)]; p = p === -2 || p === q ? q : -1; }
+      vert[v] = Math.max(-1, p);
+    }
+    const body: number[] = [], held: number[][] = this.props.map(() => []);
+    for (let i = 0; i < idx.length; i += 3) {
+      const p = vert[idx[i]];
+      (p >= 0 && vert[idx[i + 1]] === p && vert[idx[i + 2]] === p ? held[p] : body).push(idx[i], idx[i + 1], idx[i + 2]);
+    }
+    this.body = Uint32Array.from(body);
+    this.held = held.map((h) => Uint32Array.from(h));
+  }
+  private readonly source: THREE.BufferGeometry;
+
+  /** Which props `bones` (an actor's own, the model's order) show now, as bits. */
+  mask(bones: readonly THREE.Object3D[]): number {
+    let m = 0;
+    for (let i = 0; i < this.props.length; i++) {
+      const s = bones[this.props[i]].scale;
+      if (Math.max(Math.abs(s.x), Math.abs(s.y), Math.abs(s.z)) > PROP_GONE) m |= 1 << i;
+    }
+    return m;
+  }
+
+  /** The body with those props: made at its first use (a new index, the model's own vertex data), then kept. */
+  geometry(mask: number): THREE.BufferGeometry {
+    let g = this.made.get(mask);
+    if (!g) {
+      const lists = [this.body, ...this.held.filter((_, i) => mask & (1 << i))], n = lists.reduce((s, l) => s + l.length, 0);
+      const Arr = this.source.getAttribute("position").count > 65535 ? Uint32Array : Uint16Array, idx = new Arr(n);
+      let at = 0;
+      for (const l of lists) { idx.set(l, at); at += l.length; }
+      g = new THREE.BufferGeometry();
+      for (const [k, a] of Object.entries(this.source.attributes)) g.setAttribute(k, a);
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      g.boundingBox = this.source.boundingBox;
+      g.boundingSphere = this.source.boundingSphere;
+      this.made.set(mask, g);
+    }
+    return g;
+  }
+
+  dispose() { for (const g of this.made.values()) g.dispose(); this.made.clear(); }
+}
+
+/** What an actor of a model with lists wears. */
+export interface Dressed { lists: BodyLists; mesh: THREE.SkinnedMesh; mask: number }
+
+/** The one skinned mesh under `root`, or null when there are none or several. */
+export function skinOf(root: THREE.Object3D): THREE.SkinnedMesh | null {
+  const all: THREE.SkinnedMesh[] = [];
+  root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) all.push(o as THREE.SkinnedMesh); });
+  return all.length === 1 ? all[0] : null;
+}
+
+/** After the mixer and setWeapon: the list that fits what the bones show in this very frame. */
+export function dress(d: Dressed) {
+  const m = d.lists.mask(d.mesh.skeleton.bones);
+  if (m === d.mask) return;
+  d.mask = m;
+  d.mesh.geometry = d.lists.geometry(m);
+}

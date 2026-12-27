@@ -19,6 +19,7 @@ import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
 import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { Arrivals, addLeave, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { ActorPool, DyeCache } from "./fangActors";
+import { BodyLists, dress, skinOf, type Dressed } from "./fangCrowd";
 import { CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { color } from "../util";
 import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
@@ -196,6 +197,8 @@ const CHOP_CLAIMS = new ChopClaims(); // F4: this frame's chop stands (one chopp
 
 /** RP: workStand's scratch, and the via state after a tearing (tear-end: only once the bar has given way). */
 const WORK_OUT = { x: 0, y: 0, a: 0 };
+/** R7: whose props are left out of the draw while hidden. */
+const CROWD_MODELS: ReadonlySet<string> = new Set([MODEL[KIND.villager], MODEL[KIND.soldier], "fang-worker-girl"]);
 const TEAR_END = graphOf(KIND.vampire).names.indexOf("tear~idle");
 
 interface Actor {
@@ -226,6 +229,8 @@ interface Actor {
   burn?: { u: ScorchU; anchors: THREE.Object3D[]; pts: THREE.Vector3[]; layer: THREE.AnimationAction | null; on: boolean };
   /** F6: a vampire's hand-anchor bones (null: none; undefined: not looked up yet) */
   hands?: Hands | null;
+  /** R7: which of its props are drawn (fangCrowd); absent: its whole mesh */
+  dressed?: Dressed;
   /** UD1: on its way out: its row is gone (fangLeave) */
   leave?: Leaving;
   /** F6 G6: a body let go from a drag lies where its dragged pose lay: turned dyaw and moved (ox, oy game metres)
@@ -300,7 +305,7 @@ function wear(root: THREE.Object3D, one: (m: THREE.Material) => THREE.Material, 
   const put = (x: THREE.Material) => { let t = done.get(x); if (!t) { t = one(x); done.set(x, t); made.push(t); } return t; };
   root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(put) : put(m.material); });
 }
-type Model = { model: THREE.Object3D; clips: Map<string, THREE.AnimationClip>; unit: number };
+type Model = { model: THREE.Object3D; clips: Map<string, THREE.AnimationClip>; unit: number; lists: BodyLists | null };
 
 export class FangScene {
   readonly renderer: THREE.WebGLRenderer;
@@ -793,7 +798,8 @@ export class FangScene {
       c.model.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       const list = [...c.clips.values()]; // VS: the smith's way in and out, made of the repair's
       for (const k of smithWays(list)) c.clips.set(k.name, k);
-      this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit });
+      const skin = CROWD_MODELS.has(name) ? skinOf(c.model) : null;
+      this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit, lists: skin && BodyLists.of(skin) });
       if (name === MODEL[KIND.vampire] || name === VAMPIRE_S3_MODEL) this.vampires.push({ model: c.model, seen: false, own: false });
     }, () => { this.models.set(name, "missing"); if (FALLBACK[name]) this.loadModel(FALLBACK[name]); }); // not landed yet: its stand-in
   }
@@ -847,6 +853,8 @@ export class FangScene {
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
       if (isTownsfolk(u.kind)) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach(addLeave); }); // UD1: before the drained copies are warmed
       const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, fsm: new AnimFsm(graphOf(u.kind)), gaps: viaGaps(graphOf(u.kind), (c) => m.clips.has(c)), gait: "walk", seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
+      const skin = m.lists && skinOf(root);
+      if (skin) a.dressed = { lists: m.lists!, mesh: skin, mask: -1 };
       setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
       if (u.kind !== KIND.vampire) this.warmDrain(`${name}|${dye ? 1 : 0}|${pools ? 1 : 0}`, root); // AS6: before any drain
       if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
@@ -1313,6 +1321,7 @@ export class FangScene {
     }
     if (this.drag.draw(units, dt, this.anchorOf)) this.casters++; // F6 G1: the held bodies, after every mixer ran
     if (this.actors.sweep(this.frameNo, (uid, a) => human && isTownsfolk(a.kind) && !this.drag.holds(uid) && leaveStep(a, dt))) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
+    for (const a of this.actors.all.values()) if (a.dressed && a.root.visible) dress(a.dressed); // after every mixer and drag: the frame's own pose
     this.pickCasters(now, look);
     this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
     this.burnFx.update(dt);
@@ -1503,6 +1512,7 @@ export class FangScene {
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();
     for (const a of this.actors.all.values()) { a.mats.forEach((m) => m.dispose()); bodyGeometries(a.body).forEach((g) => g.dispose()); } // bodies still lying at the end: their own geometries (not in owned)
+    this.models.forEach((m) => typeof m !== "string" && m.lists?.dispose());
     this.dyeCache.dispose();
     this.trees.dispose();
     this.owned.forEach((o) => o.dispose());

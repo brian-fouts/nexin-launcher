@@ -1,0 +1,81 @@
+// R7: a townsperson's hidden tools, loads and weapons aren't drawn, and nothing that shows is ever left out.
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import { BodyLists, PROP_GONE, dress, skinOf, type Dressed } from "./fangCrowd";
+
+type V = { at: [number, number, number]; on: [number, number][] }; // a vertex and its [bone, weight]s
+/** A small rig: hips > hand > prop_bow > string, hand > prop_axe; a body triangle, one of each prop's, the string's, and two
+ *  that hang on a prop only in part. */
+function rig() {
+  const names = ["hips", "hand", "prop_bow", "string", "prop_axe"], parent = [-1, 0, 1, 2, 1];
+  const bones = names.map((n) => Object.assign(new THREE.Bone(), { name: n }));
+  parent.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); bones[i].position.set(0.1 * i, 0.2, 0); });
+  const tri = (b: number | [number, number][], y: number): V[] => [0, 1, 2].map((k) => ({ at: [k * 0.1, y + (k === 1 ? 0.1 : 0), 0.05 * k], on: typeof b === "number" ? [[b, 1]] : b }));
+  const mixed = tri(4, 5); mixed[1] = { ...mixed[1], on: [[1, 1]] }; // one corner in the hand
+  const tris = [tri(0, 0), tri(2, 1), tri(3, 2), tri(4, 3), tri([[1, 0.5], [2, 0.5]], 4), mixed];
+  const v = tris.flat(), g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(v.flatMap((q) => q.at), 3));
+  g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(v.flatMap((q) => [0, 1, 2, 3].map((k) => q.on[k]?.[0] ?? 2)), 4)); // unused slots name a prop: weight 0 counts for nothing
+  g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(v.flatMap((q) => [0, 1, 2, 3].map((k) => q.on[k]?.[1] ?? 0)), 4));
+  g.setIndex(v.map((_, i) => i));
+  const mesh = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial()), root = new THREE.Group();
+  mesh.add(bones[0]); root.add(mesh); root.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones));
+  return { root, mesh, bones };
+}
+/** The triangles of `m` that have any size as it stands now, as sorted corner keys. */
+function seen(m: THREE.SkinnedMesh): string[] {
+  m.updateMatrixWorld(true);
+  const i = m.geometry.index!.array, p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], out: string[] = [];
+  for (let t = 0; t < i.length; t += 3) {
+    p.forEach((v, k) => m.getVertexPosition(i[t + k], v));
+    if (new THREE.Triangle(...(p as [THREE.Vector3, THREE.Vector3, THREE.Vector3])).getArea() > 1e-9) out.push([i[t], i[t + 1], i[t + 2]].join());
+  }
+  return out.sort();
+}
+const worn = (mesh: THREE.SkinnedMesh, lists: BodyLists): Dressed => ({ lists, mesh, mask: -1 });
+
+describe("the props of a townsperson (R7)", () => {
+  it("draws exactly the triangles that have any size, for every mix of props and in the middle of a change", () => {
+    const { mesh, bones } = rig(), full = mesh.geometry, d = worn(mesh, BodyLists.of(mesh)!);
+    for (const bow of [0, 1e-4, 0.01, 0.4, 1]) for (const axe of [0, 1e-4, 0.01, 0.4, 1]) {
+      bones[2].scale.setScalar(bow); bones[4].scale.setScalar(axe);
+      mesh.geometry = full; const was = seen(mesh);
+      dress({ ...d, mask: -1 }); expect(seen(mesh), `${bow} ${axe}`).toEqual(was);
+    }
+  });
+
+  it("a hidden prop costs nothing; what hangs on it only in part always stays", () => {
+    const { mesh, bones } = rig(), d = worn(mesh, BodyLists.of(mesh)!);
+    const n = (bow: number, axe: number) => { bones[2].scale.setScalar(bow); bones[4].scale.setScalar(axe); dress(d); return mesh.geometry.index!.count / 3; };
+    expect(n(0, 0)).toBe(3); // the body and the two mixed ones
+    expect(n(1, 0)).toBe(5); // with the bow its string
+    expect(n(0, 1)).toBe(4);
+    expect(n(1, 1)).toBe(6);
+    expect(n(PROP_GONE, 0)).toBe(3);
+  });
+
+  it("actors of one model share the lists and the vertex data, each shows its own props", () => {
+    const { root, mesh, bones } = rig(), lists = BodyLists.of(mesh)!;
+    const [a, b] = [0, 1].map(() => skinOf(SkeletonUtils.clone(root))!);
+    const [da, db] = [worn(a, lists), worn(b, lists)];
+    a.skeleton.bones[2].scale.setScalar(0); b.skeleton.bones[4].scale.setScalar(0);
+    dress(da); dress(db);
+    expect(a.geometry).not.toBe(b.geometry);
+    expect(a.geometry.getAttribute("position")).toBe(mesh.geometry.getAttribute("position"));
+    expect(bones[2].scale.x).toBe(1); // the template's own stay
+    const first = a.geometry;
+    a.skeleton.bones[2].scale.setScalar(1); a.skeleton.bones[4].scale.setScalar(0); dress(da);
+    expect(a.geometry).toBe(b.geometry); // the same props: the same list
+    a.skeleton.bones[2].scale.setScalar(0); a.skeleton.bones[4].scale.setScalar(1); dress(da);
+    expect(a.geometry).toBe(first);
+  });
+
+  it("a model without props, or with no triangle list, keeps its whole mesh", () => {
+    const { mesh, bones } = rig();
+    mesh.geometry.setIndex(null); expect(BodyLists.of(mesh)).toBeNull();
+    const bare = rig(); bare.bones[2].name = "bow"; bare.bones[4].name = "axe"; expect(BodyLists.of(bare.mesh)).toBeNull();
+    expect(bones).toHaveLength(5);
+  });
+});
