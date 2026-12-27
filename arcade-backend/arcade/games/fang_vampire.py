@@ -320,8 +320,15 @@ class VampireCore:
             killer = self.creature_owner(killer)  # step 8: an enchanted creature's kill points to its vampire's nest
         if killer is not None and killer.kind == self.VAMPIRE:
             self._evidence_for(u, killer)
-        while len(self.bodies) > self.MAX_EVIDENCE:  # oldest bodies go first (cap 40, like evidence)
-            self._remove_body(self.units.get(self.bodies[0]))
+
+    def _trim_bodies(self):
+        """Past the cap (40, like evidence) the oldest bodies go. Once a tick, after everything that kills and before anybody
+        looks, never in `kill`: that comes in the middle of loops over `units`, and a unit taken out there ended the match."""
+        while len(self.bodies) > self.MAX_EVIDENCE:
+            uid = self.bodies[0]
+            self._remove_body(self.units.get(uid))
+            if self.bodies and self.bodies[0] == uid:
+                del self.bodies[0]  # (its unit is gone already)
 
     def _evidence_for(self, body, vampire):
         if any(e.get("b") == body.uid for e in self.evidence):
@@ -977,6 +984,7 @@ class VampireCore:
                 self._villager_melee(u)
             if u.target is not None:
                 self._strike(u, f)
+        self._trim_bodies()
         self._expire_evidence()
         if self.tick_no % 5 == 0:
             self.village_recall()
