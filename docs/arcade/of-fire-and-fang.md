@@ -5960,13 +5960,13 @@ a bot (item 11a) is his: the bot finds another for that site or leaves it. Item 
 10. The 3v3 runs go on to dawn 2: bot vampires that were awake at dusk have a contact in >= 80%. Under it nothing is loosened: the log comes to the game-designer.
 11. The 44 all-bot matches: equal row by row (one of them in CI is enough if 7 holds).
 
-**13. A person's building at the wall's line (2026-12-27; live: an unfinished forge at (84, 60), its smith's spot on the wall piece at (84, 57), 4 m open all night)**
+**13. A person's building at the wall's line (2026-12-27; live: an unfinished forge at (84, 60), its work spot (in front of it) on the wall piece at (84, 57), 4 m open all night)**
 
-*a. The smith's spot gives way, the forge doesn't* (this release; replaces the turned front of 99ed934c). A bot's wall or gate on the plan's line may take the spot in front of a person's forge, **unfinished or finished**.
-- The forge stays as the person put it: place, **front**, work done, owner. Only the smith works from another free side: left or right of the front first, the nearer to the village's middle of the two, then the back. A smith at work walks over and goes on; no work or material is lost.
+*a. The work spot gives way, the forge doesn't* (this release; replaces the turned front of 99ed934c). A bot's wall or gate on the plan's line may take the spot in front of a person's forge, **unfinished or finished**.
+- The forge stays as the person put it: place, **front**, work done, owner. Whoever works it does so from another free side: left or right of the front first, the nearer to the village's middle of the two, then the back. A villager at work there walks over and goes on; no work or material is lost.
 - No free side: the piece is refused as today, and c applies. A person's own wall there is refused as today, with the reason; a bot's own forge, too.
-- *Why not turn it:* the front is what the person chose with R, and a bot never changes a person's decision, also not a small one. Where the smith stands is nobody's decision.
-- *Told, once a forge, to the one who placed it,* in the message column: **"The wall stands before your forge: the smith works at its side."**
+- *Why not turn it:* the front is what the person chose with R, and a bot never changes a person's decision, also not a small one. Where the villager at the forge stands is nobody's decision.
+- *Told, once a forge, to the one who placed it,* in the message column: **"The wall stands before your forge: work goes on at its side."**
 
 *b. Before the click* (page only, may follow in the next release). With a building in hand whose footprint covers a missing piece of the plan's line, the hint slot says **"The wall goes here: this leaves a gap."** It isn't refused. A wall or gate in the line's own place gets no hint.
 
@@ -5977,7 +5977,7 @@ a bot (item 11a) is his: the bot finds another for that site or leaves it. Item 
 - A tower doesn't count as wall: a piece is 4 m, so beside a tower set off the grid of pieces 2 m stay open.
 - The person's thing goes away later: the bend stays, the straight piece isn't built as well.
 
-*Done means (item 13), set-up states:* (1) a forge front on the line, unfinished and finished, all three plans: ring closed, forge's place, front, owner and work the same as before, the smith forges from the other side, the line comes once. (2) No free side: refused, the gap line comes. (3) Tower, forge, bell, torch on the line: none touched, the gap line names the right side and kind, once and before each nightfall. (4) An all-bot match: equal row by row.
+*Done means (item 13), set-up states:* (1) a forge front on the line, unfinished and finished, all three plans: ring closed, forge's place, front, owner and work the same as before, work goes on from the other side, the line comes once. (2) No free side: refused, the gap line comes. (3) Tower, forge, bell, torch on the line: none touched, the gap line names the right side and kind, once and before each nightfall. (4) An all-bot match: equal row by row.
 
 **Done means (TP)** - by formula or a set-up state, no sims in CI
 1. Seven line sizes, three plans, 11 values of S0: pieces as item 1 (+-2), all placeable in build order, straight runs, 4 corners; every prefix of the wall order is one connected line.
