@@ -1106,3 +1106,37 @@ def test_nothing_is_told_while_the_wall_is_simply_being_built_or_the_wood_is_sho
         run(g, 3, stock=None)
     run(g, 30, stock={"wood": 0})
     assert said == [] and len(g._wall_plan()[0]) == 1
+
+
+@pytest.mark.parametrize("sees", [False, True])
+def test_a_hidden_vampire_is_never_the_somebody_who_keeps_standing_there(sees):
+    """People walk through one after the other; that a vampire stands there all the time is nothing the village knows."""
+    g, it, on = held()
+    vamp = next(u for u in g.units.values() if u.kind == fang.VAMPIRE)
+    folk, n = rp.workers(g)[:3], [0]
+    real = g._held_look
+
+    def look(queue):  # who is there when it is looked at: the vampire, and somebody else each second
+        n[0] += 1
+        for u in g.units.values():
+            if u.side == H:
+                u.x, u.y = it[2:4] if u is folk[n[0] % 3] else (g.m["village"]["x"], g.m["village"]["y"])
+        vamp.x, vamp.y, vamp.hp = *it[2:4], 1e6  # (the sun)
+        (g.seen[H].add if sees else g.seen[H].discard)(vamp.uid)
+        real(queue)
+    g._held_look = look
+    said = words(g)
+    run(g, 35)
+    assert vamp.alive and n[0] >= 30 and (vamp.uid in g._held[it[2:4]].who) is sees
+    assert said == (["Gap in the south wall: somebody keeps standing in its place."] if sees else [])
+
+
+def test_who_is_attacked_while_it_steps_aside_strikes_back_first():
+    g, it, u = standing("worker")
+    vamp = next(o for o in g.units.values() if o.kind == fang.VAMPIRE)
+    g._step_aside(u, g.due_feet()[0], None)
+    assert u.aside is not None
+    u.target, u.mx, u.my, u.path = vamp.uid, 0.0, 0.0, []
+    for think in (False, True):
+        g._villager_beside(u, DT, g._f(), think)
+        assert u.aside is None and (u.mx, u.my, u.path) == (0.0, 0.0, []) and u.target == vamp.uid

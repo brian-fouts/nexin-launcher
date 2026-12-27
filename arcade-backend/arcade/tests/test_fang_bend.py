@@ -7,6 +7,7 @@ import random
 import pytest
 
 from arcade.games import fang, fang_bend as B, fang_plans as P, fang_town as T
+from arcade.games.fang_plans import ident
 from arcade.games.fang_village import FOOT, KINDS, NAV_FREE
 from arcade.tests import test_fang_repair as rp
 from arcade.tests.fang_leaks import WATCHER, assert_vampire_blind
@@ -286,16 +287,14 @@ def test_the_ring_closes_by_the_first_dusk_round_a_storehouse_whichever_way_its_
     assert g.nav.cell_of(*b.door) in town.cells
 
 
-@pytest.mark.parametrize("night", [False, True])
-@pytest.mark.parametrize("when", ["before the bend", "after it closed"])
-@pytest.mark.parametrize("f", range(4))
-def test_goods_go_in_and_out_of_a_storehouse_on_the_line_from_inside(f, when, night):
+def bent_round_a_store(f, done):
+    """The line stands but for where a person's storehouse is, and the bots have closed it round that: (game, storehouse)."""
     g = village(plan=T.FIRELIGHT)
     g._wall_plan()
     v = g.m["village"]
     line = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"]
     it = next(i for i in line if i[1] == "wall" and i[4] and i[3] < v["y"] and abs(i[2] - v["x"]) < 9)
-    b = g.place_building("storehouse", it[2], it[3], f=f, owner="h0", done=when == "before the bend")
+    b = g.place_building("storehouse", it[2], it[3], f=f, owner="h0", done=done)
     for i in line:
         x0, y0, x1, y1 = g.footprint(i[1], i[2], i[3], i[4])
         if not (x0 < b.x1 and b.x0 < x1 and y0 < b.y1 and b.y0 < y1):
@@ -303,23 +302,81 @@ def test_goods_go_in_and_out_of_a_storehouse_on_the_line_from_inside(f, when, ni
     rp.see(g, b)
     b.since = g.t - 100
     run(g, 60)
+    assert g.town_bends and g._wall_plan()[0] == []
+    return g, b
+
+
+def brings(g, b):
+    """Somebody inside with a load for storehouse b."""
     town = g.wall_inside()
-    assert g.town_bends and g._wall_plan()[0] == [] and (town is not None or not b.done)
-    if not b.done:
-        g._complete(b)
-        rp.see(g, b)
-        run(g, 1.1)
-        town = g.wall_inside()
-    assert g.nav.cell_of(*b.door) in town.cells and b.f == f
+    assert g.nav.cell_of(*b.door) in town.cells
     u = rp.workers(g)[0]
     u.x, u.y = g.nav.center(min(town.cells, key=lambda k: math.dist(g.nav.center(k), (b.cx, b.cy + 8))))
     u.leader, u.job, u.carry, u.path, u.preq, u.dest, u.by_hand = None, ("hold", u.x, u.y), ("wood", 7), [], None, None, True
     g.dusk_jobs[u.uid] = u.job
+    return u
+
+
+@pytest.mark.parametrize("night", [False, True])
+@pytest.mark.parametrize("when", ["before the bend", "after it closed"])
+@pytest.mark.parametrize("f", range(4))
+def test_goods_go_in_and_out_of_a_storehouse_on_the_line_from_inside(f, when, night):
+    g, b = bent_round_a_store(f, when == "before the bend")
+    assert g.wall_inside() is not None or not b.done
+    if not b.done:
+        g._complete(b)
+        rp.see(g, b)
+        run(g, 1.1)
+    town, u = g.wall_inside(), brings(g, b)
+    assert b.f == f
     if night:
         rp.clock(g, g._night_times()[1] + 5)
     way = set()
     run(g, 15, each=lambda: way.add(g.nav.cell_of(u.x, u.y)))
     assert u.carry is None and way <= set(town.cells)  # nobody goes out by the gate for it
+
+
+@pytest.mark.parametrize("f", range(4))
+def test_a_wall_of_the_bend_that_falls_is_built_again_and_the_goods_still_come_from_inside(f):
+    g, b = bent_round_a_store(f, True)
+    (new,) = g.town_bends.values()
+    ids = {ident(p) for p in new}
+    town, u = set(g.wall_inside().cells), brings(g, b)
+    solid = {(b.kind, b.x0, b.y0, b.x1, b.y1, b.f) for b in g.buildings.values() if b.done and b.kind not in NAV_FREE}
+
+    def opens(w):
+        return g._flood_inside(solid - {(w.kind, w.x0, w.y0, w.x1, w.y1, w.f)}) is None
+    walls = [w for w in g.buildings.values() if g._plan_ident(w.row()) in ids]
+    wall = next(filter(opens, walls), walls[0])  # (the storehouse itself may keep the town closed)
+    hole = opens(wall)
+    at = g._plan_ident(wall.row())
+    g.destroy_building(wall.bid)
+    see_gone(g)
+    run(g, 1.1, stock={"wood": 0})
+    assert len(g._wall_plan()[0]) == 1 and (g.wall_inside() is None) is hole and (hole or f % 2)
+    assert g.nav.cell_of(*b.door) in town and g._on_due(*b.door) is None
+    way = set()
+    run(g, 60, each=lambda: way.add(g.nav.cell_of(u.x, u.y)))
+    assert u.carry is None and way <= town
+    assert g._wall_plan()[0] == [] and any(g._plan_ident(w.row()) == at and w.done for w in g.buildings.values())
+    assert g.wall_inside() is not None and {ident(p) for v in g.town_bends.values() for p in v} == ids
+
+
+def test_a_question_that_comes_too_early_waits_and_isnt_lost():
+    g, b = blocked("tower", bends=True)
+    x, y = b.cx, b.cy
+    g.destroy_building(b.bid)
+    see_gone(g)
+    assert answer(g, "tower", x, y) == B.AROUND
+    assert ask(g, "tower", x + 12, y + 12, wait=False) == []  # a page's clock runs on while the game's lags
+    out, was = [], g.emit
+    g.emit = lambda k, **e: out.append((round(g.t - t0, 2), k, e["r"]))
+    t0 = g.t
+    while not out and g.t < t0 + 1:
+        g.t += 1 / g.TICK
+        g.asks_tick()
+    g.emit = was
+    assert out == [(pytest.approx(B.ASK_S, abs=2 / g.TICK), "wallask", B.NOTHING)]
 
 
 def test_no_bend_leaves_a_storehouse_without_a_side_toward_the_town():

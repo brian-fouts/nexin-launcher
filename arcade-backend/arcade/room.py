@@ -303,6 +303,7 @@ class Room:
                 try:
                     self.game.command(me, msg)
                 except Exception:  # an error here would end the connection without its `disconnect`: only this message is lost
+                    metrics.DROPPED.labels(self.spec.slug).inc()
                     if consumer not in self.dropped:
                         self.dropped.add(consumer)
                         log.exception("dropped a message (%s)", self.spec.slug)

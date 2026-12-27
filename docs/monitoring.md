@@ -17,7 +17,7 @@ servers down.
 | Traefik metrics | HTTP request rate and latency per backend service |
 | Grafana | Dashboards, provisioned from git |
 
-| arcade-backend `/metrics` on port 9102 (arcade/metrics.py, not routed publicly) | Per game: tick time, bot thinking time, view-sending time, loop lag; live rooms, bots, humans |
+| arcade-backend `/metrics` on port 9102 (arcade/metrics.py, not routed publicly) | Per game: tick time, bot thinking time, view-sending time, loop lag; live rooms, bots, humans; `arcade_dropped_messages_total`: messages lost to an error, all of them (the log has the first of each connection) |
 
 Apps can add their own metrics: annotate the pod `prometheus.io/scrape: "true"` and `prometheus.io/port: "<port>"`.
 
