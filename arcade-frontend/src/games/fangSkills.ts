@@ -5,7 +5,7 @@
 import { TITLES } from "../art/fangTitles";
 import { WEAPONS, type Weapon } from "./fangLogic";
 import type { ShopDef, ShopItem } from "./shopLogic";
-import { ABOUT, LABEL, armKey, armOf, costLine, forgeStand, shortfall, type BuildingRow, type Kind, type Village } from "./fangVillage";
+import { ABOUT, LABEL, armKey, armOf, costLine, edgeWidth, forgeStand, shortfall, type BuildingRow, type Kind, type Village } from "./fangVillage";
 
 /** The skills in the wire's order (fang_skills.SKILLS; the shared fixture holds them equal), and what the panel calls them. */
 export const SKILLS = ["lumberjack", "mason", "hunter", "carpenter", "blacksmith", "bow", "sword", "axe", "pike"] as const;
@@ -157,7 +157,7 @@ export function smithTrouble(kind: Kind, r: Rect, f: number, rows: readonly Buil
 /** The forge's popover: what the village's forges make next. Opened by a click on a finished forge with nobody picked, or
  *  C; its pictures are the Arm row's. */
 export const FORGE_SHOP: ShopDef = {
-  title: "The forge makes", key: "c", compactWhenLow: true, paleHover: true, hint: "Click a weapon: the forge makes it from the next one on",
+  title: "The forge makes", key: "c", compactWhenLow: true, edgeWidth, paleHover: true, hint: "Click a weapon: the forge makes it from the next one on",
   items: WEAPONS.map((w) => ({ key: armKey(w), placeholder: { bow: ")", sword: "†", axe: "ᚠ", pike: "↑" }[w] })),
 };
 /** fang_village.BURN: the wood each light burns a night (the shared fixture holds them equal). */
