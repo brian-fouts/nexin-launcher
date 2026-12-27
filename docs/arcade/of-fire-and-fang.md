@@ -7185,6 +7185,40 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 - **Fair:** what it sees and remembers, nothing else. A vampire in shade is hidden by day as built; the person's side gets no sign, only what is there today: the cry within 30 m, the empty place, the notice, and at dawn **the line that names the road**: "Cora was taken on the way home from the quarry." (known deaths only, one a morning, in the place words as built). The coach after the first: "Call them in earlier, or watch the road." Hint slot, once a match.
 - **What a person can do about it:** a tower by the work place (Watchposts' whole idea), a guard or the hero on the road, the bell for an early recall, light doesn't matter here. Each costs something. That makes it a choice, not a lottery.
 - **First, before any code (level-designer or game-dev, by formula):** at 45, 30 and 15 s before nightfall, for the 3 plans at 1v1, 3v3 and 6v6, the shaded cells that pass the rules above along the default ways home from trees, quarry, water and herds. At least 2 of the 4 ways must have one in each case, else it comes back here before anything is built.
+- **The check: it fails in all nine cases** (level-designer, 2026-12-27, formula only: the game's own paths, shade layers and start jobs on the finished plans, no matches). **The best case has 1 of the 4 ways, five have none.**
+
+  Each cell: way to the gate / of it with shade within 5 m / of that more than 30 m from every tower / **with a hide that passes the rules**, in metres. Shade is the mean of 45, 30 and 15 s before nightfall. The hide lies 3 to 5 m from the way, in shade for all 45 s, outside the village's 8 m belt, and is reached from a nest without sun and
+  without coming within 30 m of a tower. Each way starts at the place where the start jobs send people (the nearest one; stone: the quarry).
+
+  | | Stone | Wood | Berries | Water | Ways |
+  |---|---|---|---|---|---|
+  | 1v1 Firelight | 27 / 27 / 7 / **5** | 15 / 14 / 0 / **0** | 20 / 20 / 0 / **0** | 8 / 8 / 0 / **0** | 1 |
+  | 1v1 Watchposts | 27 / 26 / 0 / **0** | 15 / 14 / 0 / **0** | 20 / 20 / 0 / **0** | 8 / 8 / 0 / **0** | 0 |
+  | 1v1 Stone Ring | 44 / 44 / 8 / **8** | 29 / 29 / 0 / **0** | 20 / 20 / 0 / **0** | 8 / 8 / 0 / **0** | 1 |
+  | 3v3 Firelight | 25 / 25 / 6 / **4** | 27 / 27 / 0 / **0** | 17 / 17 / 0 / **0** | 8 / 8 / 0 / **0** | 1 |
+  | 3v3 Watchposts | 25 / 25 / 0 / **0** | 27 / 27 / 0 / **0** | 17 / 17 / 0 / **0** | 8 / 8 / 0 / **0** | 0 |
+  | 3v3 Stone Ring | 42 / 42 / 6 / **5** | 27 / 27 / 0 / **0** | 17 / 17 / 0 / **0** | 8 / 8 / 0 / **0** | 1 |
+  | 6v6 Firelight | 21 / 21 / 0 / **0** | 9 / 9 / 0 / **0** | inside the ring | 3 / 3 / 0 / **0** | 0 |
+  | 6v6 Watchposts | 21 / 21 / 0 / **0** | 9 / 9 / 0 / **0** | inside the ring | 3 / 3 / 0 / **0** | 0 |
+  | 6v6 Stone Ring | 50 / 50 / 0 / **0** | 38 / 38 / 0 / **0** | inside the ring | 3 / 3 / 0 / **0** | 0 |
+
+  - **Shade isn't what is missing:** at that hour 94% or more of every way has some within 5 m. **The towers are.** The farthest any of these ways gets from the nearest tower: stone 32 / 31 / 26 m (1v1 / 3v3 / 6v6), with Watchposts 15 / 15 / 15; wood 22 / 18 / 19, with Watchposts 10 / 14 / 6; berries 23 / 15 / none, with Watchposts 20 / 15 / none; water 16 / 20 / 14.
+  - **Even the quarry's way is thin:** 4 cells at 1v1 and 2 at 3v3, all at its far end; by the exact shade, checked every half second, 3 and 1 stay dark for the 45 s. The code keeps a hide 4 m, not 3, from the cells it saw somebody walk in the last minute: then 1 cell is left at 1v1 and none at 3v3.
+  - **Getting there is no problem** at 1v1 and 3v3, from all three nest areas. At 6v6 the Hollow lies within 30 m of the towers: no way out of it by this rule.
+  - **Who walks there** (start jobs, 1v1 / 3v3 / 6v6): quarry 1 / 2 / 3, wood 2 / 5 / 9, berries 1 / 2 / 6, water 1 / 4 / 9, hunting 1 / 5 / 9 (left out: herds move). So the only way that works is the one with the fewest people. These are the jobs of the first morning, what players change later isn't in them.
+  - **One number changed, all else as it is:**
+
+    | Two ways or more | 1v1 | 3v3 | 6v6 |
+    |---|---|---|---|
+    | 30 m from towers, Firelight and Stone Ring | 17 | 19 | 17 |
+    | 30 m from towers, Watchposts | 14 | no value from 10 up | no value from 10 up |
+    | 5 m from the way, Firelight and Stone Ring | 9 | 14 | 27 |
+    | 5 m from the way, Watchposts | none up to 30 | none up to 30 | none up to 30 |
+
+    **30 -> 17 makes it work for Firelight and Stone Ring at every size** (second way: berries at 1v1, wood at 3v3 and 6v6), but then the blow falls inside the towers' reach. The 5 m can't do it: 14 to 27 m is no longer a lurk, a bot strikes at 4 to 5. **Neither number mends Watchposts:** its outer towers stand by the work places, which is what that plan is for.
+  - **Other places of the same kind would pass, but the start jobs send nobody there.** The small stone face has 18 to 24 m of such way in every plan and size (Watchposts 22 / 3 / 6), and of the 12 woods 8 / 9 / 4 pass at Firelight, 7 / 5 / 2 at Watchposts, 9 / 9 / 4 at Stone Ring. No bush passes at 3v3 or 6v6, and water never. So the step has its places only on
+    evenings when a player sends people far out.
+  - Back to the game-designer before anything is built.
 
 **Goal, in matches beside an idle person** (3v3 Normal, the person's side with two bots, 3 plans x 10 fresh seeds, to dawn after night 4, two such dusks each):
 1. a blow from such a hide in **12 to 22 of the 30 matches** (about one in two; a player who plays three evenings has met it); 2 of 3 blows end in a kill; never two at one dusk;
