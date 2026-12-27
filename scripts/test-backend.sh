@@ -22,9 +22,13 @@ test_image() { # service -> its test image's name now
   echo "nexin-test/$1:$key"
 }
 build_test_image() { # service, image: builds the service, names the result, drops that service's older test images
-  local tags built old
+  local tags built old creds failed=0
   tags=$(mktemp)
-  if ! TAGS_FILE="$tags" NEXIN_QUEUE_HELD=${NEXIN_QUEUE_HELD:-test-backend} "$ROOT/scripts/build-push.sh" --no-push "$1" >&2; then
+  # Without the user's login helper: it can wait for the macOS keychain forever, on a public base image too (2026-12-27).
+  creds=$(. "$ROOT/scripts/ecr-login.sh"; ecr_docker_config "${DOCKER_CONFIG:-$HOME/.docker}") || return 1
+  DOCKER_CONFIG="$creds" TAGS_FILE="$tags" NEXIN_QUEUE_HELD=${NEXIN_QUEUE_HELD:-test-backend} "$ROOT/scripts/build-push.sh" --no-push "$1" >&2 || failed=1
+  rm -rf "$creds"
+  if (( failed )); then
     rm -f "$tags"; echo "building the test image for $1 failed: no tests run (an older image is never used)" >&2; return 1
   fi
   built=$(awk -v s="$1" '$1 == s { print $2 }' "$tags" | tail -1); rm -f "$tags"

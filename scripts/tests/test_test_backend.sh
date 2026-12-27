@@ -37,7 +37,8 @@ case "$1" in
   images) grep -- "${4:-.}" "$FAKE_IMAGES"; exit 0 ;;
   tag) grep -qxF -- "$2" "$FAKE_IMAGES" && echo "$3" >> "$FAKE_IMAGES"; exit $? ;;
   rmi) grep -vxF -- "$2" "$FAKE_IMAGES" > "$FAKE_IMAGES.new"; mv "$FAKE_IMAGES.new" "$FAKE_IMAGES"; exit 0 ;;
-  build | buildx) [[ -z "$FAKE_BAD" ]] || exit 1
+  build | buildx) grep -qs credsStore "$DOCKER_CONFIG/config.json" && echo "login helper used" >> "$FAKE_LOG"
+    echo "$DOCKER_CONFIG" > "$FAKE_IMAGES.config"; [[ -z "$FAKE_BAD" ]] || exit 1
     while (( $# )); do [[ "$1" == -t ]] && echo "$2" >> "$FAKE_IMAGES"; shift; done; exit 0 ;;
   run) [[ "$*" == *" -d "* ]] && { echo id; exit 0; }
        [[ "$*" == *platform* ]] && echo "Python 3.15.0, Django 6.1"; exit 0 ;;
@@ -55,7 +56,8 @@ for s in arcade-backend matchmaker-backend; do echo "FROM python:3.15-slim" > "$
 git -C "$R" init -q; git -C "$R" add -A; git -C "$R" -c user.name=t -c user.email=t@t commit -qm t
 OLD=x/loadstone-gaming/arcade-backend:old OTHER=nexin-test/holdem-backend:k VENUE=y/venue-backend:v
 printf '%s\n' "$OLD" "$OTHER" "$VENUE" > "$T/images"
-tb() { : > "$T/log"; FAKE_LOG="$T/log" FAKE_IMAGES="$T/images" FAKE_BAD="${FAKE_BAD:-}" PATH="$T:$PATH" "$R/scripts/test-backend.sh" "$@" > "$T/out" 2> "$T/err"; echo $?; }
+mkdir "$T/cfg"; echo '{"credsStore":"desktop"}' > "$T/cfg/config.json"
+tb() { : > "$T/log"; DOCKER_CONFIG="$T/cfg" FAKE_LOG="$T/log" FAKE_IMAGES="$T/images" FAKE_BAD="${FAKE_BAD:-}" PATH="$T:$PATH" "$R/scripts/test-backend.sh" "$@" > "$T/out" 2> "$T/err"; echo $?; }
 builds() { grep -cE '^(build|buildx build) ' "$T/log"; }
 img() { grep "^nexin-test/$1:" "$T/images"; }
 ran() { grep pytest "$T/log" | grep -oE '(nexin-test|x)/[^ ]+' | sort -u; }
@@ -64,6 +66,8 @@ grep -q "failed: no tests run" "$T/err"; check "a failed build says so" 0 $?
 check "a failed build: no test ran, in no image" 0 "$(grep -c pytest "$T/log")"
 check "no test image: builds it and runs the suite" 0 "$(tb arcade-backend)"
 check "no test image: builds once" 1 "$(builds)"
+grep -q "login helper used" "$T/log"; check "the build never uses the user's login helper (it can wait for the keychain)" 1 $?
+check "the build's own Docker config is gone after it" "" "$(ls -d "$(cat "$T/images.config")" 2> /dev/null)"
 check "the suite runs in the new image, not the old one" "$(img arcade-backend)" "$(ran)"
 check "the run starts with the versions" "== arcade-backend in $(img arcade-backend): Python 3.15.0, Django 6.1" "$(head -1 "$T/out")"
 first=$(img arcade-backend)
