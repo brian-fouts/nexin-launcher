@@ -175,7 +175,10 @@ class BotWalls:
     def _gap_tick(self):
         """Once a second: the line stands but for places something of a person's is in. Bots don't touch that, so its owner
         is told of the gap: once, and again GAP_WARN_S before each nightfall while it is open ("Numbers (TP)" 13 c)."""
-        if self.tick_no % self.TICK != 11 or self.town_plan < 0 or self.night() or self.bot_village():
+        if self.tick_no % self.TICK != 11:
+            return
+        self.forges_tell()
+        if self.town_plan < 0 or self.night() or self.bot_village():
             return
         queue = self._wall_plan()[0]
         if not queue:
