@@ -1322,6 +1322,33 @@ def test_a_search_broken_off_leaves_the_spot_open():
     assert b.pid not in g.bot_raids and not r["done"] and g.nest_empty == {}
 
 
+def test_a_search_never_ends_without_a_step():
+    """From every side of every nest there is a walk; far from it the spot isn't called empty, nor when there is none."""
+    g, b, r, _ = searching()
+    for a in g.m["nest_areas"]:
+        for s in a["spots"]:
+            spot = (float(s["x"]), float(s["y"]))
+            b.x, b.y = g._walkable(spot[0], spot[1] - 6.4)
+            corners = {p for stroke in g._search_walk(b, spot) for p in stroke}
+            assert len(corners) >= 6  # (a cave: rock on three sides)
+            for i in range(12):
+                for d in (3.0, 6.4, 20.0):
+                    b.x, b.y = spot[0] + d * math.sin(i * math.pi / 6), spot[1] - d * math.cos(i * math.pi / 6)
+                    walk = g._search_walk(b, spot)
+                    assert {p for stroke in walk for p in stroke} == corners, (spot, i, d)
+                    assert g._search(b, {"spot": spot}) is False
+    g, b, r, spot = searching()
+    b.x, b.y = g._walkable(spot[0], spot[1] - 20)
+    g._goto = lambda *a, **k: None  # called away before his first step
+    walk_it(g, b)
+    assert not r["done"] and g.nest_empty == {}
+    g, b, r, spot = searching()
+    g._search_walk = lambda u, spot: []
+    t = g.t
+    walk_it(g, b)
+    assert not r["done"] and g.nest_empty == {} and g.t - t >= 16 * g._f()
+
+
 def test_the_search_goes_the_same_way_whoever_hides_there():
     """Nothing tells of the vampire until the touch."""
     ways = []

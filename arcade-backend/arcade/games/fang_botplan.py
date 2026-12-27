@@ -474,10 +474,10 @@ class BotPlans:
 
     def _search_walk(self, u, spot):
         """The two rounds round the spot as strokes: runs of points he can walk straight from one to the next (rock and
-        thick wood cut them), only what he can get to from where he stands. By the map alone, never by who is there."""
+        thick wood cut them), only what can be got to from the entrance. By the map alone, never by who is there."""
         nav, (sx, sy) = self.nav, spot
-        here, todo = set(), [nav.cell_of(u.x, u.y)]
-        while todo:  # the ground about the spot he can walk to
+        here, todo = set(), [nav.cell_of(*self._walkable(sx, sy - DOOR_LIP - 1.0))]
+        while todo:  # the ground about the spot that is walked to from there
             k = todo.pop()
             if k < 0 or k in here or not nav.walk[k] or math.dist(nav.center(k), spot) > 10.0:
                 continue
@@ -524,6 +524,10 @@ class BotPlans:
         """Beside people: his walk round the spot; True once both rounds are done."""
         if "walk" not in r:
             r["walk"], r["path"] = self._search_walk(u, r["spot"]), None
+            r["none"] = not r["walk"]
+        if r["none"]:  # nothing to walk is no search: the time runs out and the spot stays open
+            self._halt(u)
+            return False
         walk = r["walk"]
         if walk and r["path"] is not None and u.path is r["path"]:  # on a stroke
             walk[0] = list(u.path)
