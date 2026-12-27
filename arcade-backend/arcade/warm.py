@@ -4,6 +4,7 @@ A game's module used to load when its first room was made, on the event loop tha
 stood still for it (all twelve games 2.4 s on the Mac, Fang alone 1.0 s). Now it happens at pod start: every game of the
 catalog, then one throwaway match of Fang, whose first `begin()` works out things of the map. Only in the server
 (METRICS_PORT is set in the cluster only), never in tests or manage.py."""
+import gc
 import logging
 import os
 import random
@@ -42,6 +43,18 @@ def load() -> dict:
     return out
 
 
+def freeze() -> int:
+    """What is loaded stays for good: the garbage collector needn't look through it again (25 ms each time, for every room
+    of the pod; under 1 ms after this). The collector stays on for what the matches make. Never while a room exists: its
+    match would never be freed. How many objects that is."""
+    from .room import ROOMS
+    if ROOMS:
+        return 0
+    gc.collect()  # the throwaway match goes first
+    gc.freeze()
+    return gc.get_freeze_count()
+
+
 def start_if_configured() -> bool:
     """Once a process, before the pod registers with the matchmaker."""
     global _done
@@ -53,9 +66,10 @@ def start_if_configured() -> bool:
         from . import room  # noqa: F401  (what every room needs, whatever the game)
         took = load()
         metrics.LOAD_SECONDS.update(took)
+        frozen = freeze()
     except Exception:
         log.exception("loading at the start failed: games load with their first room")
         return False
-    log.info("loaded %d of %d games in %.1f s (%s)", len(took), len(catalog.GAMES), time.perf_counter() - t0,
-             ", ".join(f"{s} {v:.1f}" for s, v in sorted(took.items(), key=lambda e: -e[1])[:3]))
+    log.info("loaded %d of %d games in %.1f s (%s), %d objects frozen", len(took), len(catalog.GAMES), time.perf_counter() - t0,
+             ", ".join(f"{s} {v:.1f}" for s, v in sorted(took.items(), key=lambda e: -e[1])[:3]), frozen)
     return True

@@ -1,4 +1,5 @@
 """Everything loads at the pod's start (arcade/warm.py), before the matchmaker may send anybody."""
+import gc
 import json
 import os
 import subprocess
@@ -15,6 +16,7 @@ RELEASE = BACKEND.parent / "infra/k8s/arcade/arcade-backend.release.yaml"
 
 @pytest.fixture
 def pod(monkeypatch):
+    monkeypatch.setattr(warm, "freeze", lambda: 0)  # this process goes on with other tests
     monkeypatch.setattr(warm, "_done", False)
     monkeypatch.setattr(metrics, "LOAD_SECONDS", {})
     monkeypatch.setenv("METRICS_PORT", "9102")
@@ -77,6 +79,46 @@ print("OUT" + json.dumps([sorted(metrics.LOAD_SECONDS), sorted(catalog.GAMES), a
     loaded, games, modules, ground, dice = json.loads(line[3:])
     assert loaded == games and modules and ground == 1 and dice
     assert f"loaded {len(games)} of {len(games)} games" in r.stderr
+
+
+def test_a_match_after_the_freeze_is_freed_again_and_the_collector_stays_on():
+    code = """
+import gc, json, random, sys, weakref
+sys.argv = ["daphne"]
+was, real, left = gc.get_threshold(), gc.freeze, []
+def freeze():  # what of the throwaway match is there still?
+    left.append(sum(type(o).__module__ == "arcade.games.fang" and type(o).__name__ in ("Game", "Unit") for o in gc.get_objects()))
+    real()
+gc.freeze = freeze
+import django; django.setup()
+from arcade import catalog
+frozen = gc.get_freeze_count()
+g = catalog.GAMES["of-fire-and-fang"].game_class()({}, random.Random(1))
+g.begin()
+for _ in range(40):
+    g.step(0.05)
+g.result = "over"
+here = weakref.ref(g)
+gc.collect()
+alive = here() is not None
+del g
+gc.collect()
+print("OUT" + json.dumps([frozen, left, alive, here() is None, gc.isenabled(), was == gc.get_threshold(), gc.get_freeze_count()]))
+"""
+    env = {**os.environ, "METRICS_PORT": "0", "NEXIN_HEARTBEAT": "0", "DJANGO_SETTINGS_MODULE": "config.settings"}
+    r = subprocess.run([sys.executable, "-c", code], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=120)
+    line = next((x for x in r.stdout.splitlines() if x.startswith("OUT")), None)
+    assert line, r.stderr[-2000:]
+    frozen, left, alive, gone, on, same, after = json.loads(line[3:])
+    assert frozen > 20000 and left == [0]  # of the throwaway match nothing is left
+    assert alive and gone and on and same and after <= frozen
+
+
+def test_nothing_is_frozen_while_a_room_exists(monkeypatch):
+    from arcade import room
+    monkeypatch.setattr(room, "ROOMS", {"s1": object()})
+    monkeypatch.setattr(gc, "freeze", lambda: pytest.fail("frozen with a room"))
+    assert warm.freeze() == 0
 
 
 @pytest.mark.skipif(not RELEASE.exists(), reason="the image has no infra folder")
