@@ -13,7 +13,7 @@ docs/tech VS-R14 to VS-R22; build plan step 18).
 import math
 
 from .fang_skills import BLACKSMITH, RANK_STEP
-from .fang_village import FORGE_COST, FORGE_S, FORGING, HUNGRY_MULT, KINDS, WEAPONS, forge_stand, why_
+from .fang_village import FORGE_COST, FORGE_NEAR, FORGE_S, FORGING, HUNGRY_MULT, KINDS, WEAPONS, forge_stand, why_
 
 FORGE = KINDS.index("forge")
 ORDER = tuple(WEAPONS)  # the wire's weapon numbers: bow, sword, axe, pike
@@ -30,11 +30,13 @@ BOT_PIKES = 2  # Hard: pikes kept ready once a beast struck a wall
 
 class Smithy:
     """One finished forge, as the humans know it."""
-    __slots__ = ("bid", "x", "y", "a", "smith", "by", "begun", "look", "hold")
+    __slots__ = ("bid", "x", "y", "a", "pace", "smith", "by", "begun", "look", "hold")
 
-    def __init__(self, b):
+    def __init__(self, b, centre):
         self.bid = b.bid
         self.x, self.y, self.a = forge_stand(b.cx, b.cy, b.f)
+        near, faster = FORGE_NEAR
+        self.pace = faster if math.hypot(b.cx - centre["x"], b.cy - centre["y"]) <= near + 1e-6 else 1.0
         self.smith = 0  # uid; also while it is home for the night or has nothing to do
         self.by = None  # the player who ordered it (None: a bot)
         self.begun = None  # [weapon, seconds of work in it], paid when begun
@@ -71,7 +73,7 @@ class Forge:
 
     # ------------------------------------------------------------------------------------------- the building
     def forge_built(self, b):
-        self.smithies[b.bid] = Smithy(b)
+        self.smithies[b.bid] = Smithy(b, self.m["village"])
         self.rack_on = True
         self.forge_changed = self.t
 
@@ -232,7 +234,8 @@ class Forge:
             s.begun = [self.forge_make, 0.0]
             self.forge_changed = self.t
         u.state, u.a = FORGING, s.a
-        w = min(dt / f * (HUNGRY_MULT if u.hungry else 1.0) * (1.0 + u.sk[BLACKSMITH]), FORGE_S - s.begun[1])
+        # the work, not the clock, is what a weapon takes and teaches: near the centre too it is FORGE_S
+        w = min(dt / f * s.pace * (HUNGRY_MULT if u.hungry else 1.0) * (1.0 + u.sk[BLACKSMITH]), FORGE_S - s.begun[1])
         self.worked(u, w, BLACKSMITH)
         s.begun[1] += w
         if s.begun[1] >= FORGE_S - 1e-6:

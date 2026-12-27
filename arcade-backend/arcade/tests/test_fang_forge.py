@@ -47,9 +47,10 @@ def aside(g):
             u.job = ("hold", u.x, u.y) if u.kind == fang.SOLDIER else u.job
 
 
-def forge(g, f=0, look=True):
+def forge(g, f=0, look=True, far=False):
+    """Near the village centre, or `far`: more than 12 m from it, where it works at its plain pace (LS-R16)."""
     aside(g)
-    b = g.place_building("forge", *spot(g, f), f=f, done=True)
+    b = g.place_building("forge", *(spot(g, f, (14, 15, 16, 18)) if far else spot(g, f)), f=f, done=True)
     if look:
         see(g, b)
     return b
@@ -109,7 +110,7 @@ def test_the_forges_numbers():
     assert "forge" not in fv.LIGHT_R and "forge" not in fv.UPGRADE and "forge" not in fv.BURN
     from arcade.games.fang_sabotage import SABOTAGE_KINDS
     assert "forge" not in SABOTAGE_KINDS
-    assert fv.FORGE_S == 15.0
+    assert fv.FORGE_S == 15.0 and fv.FORGE_NEAR == (12.0, 1.25)
     for w, spec in fv.WEAPONS.items():
         assert fv.FORGE_COST[w] == {k: n * 0.4 for k, n in spec["cost"].items()}, w
 
@@ -117,7 +118,7 @@ def test_the_forges_numbers():
 def fixture():
     return {"kinds": list(fv.KINDS), "foot": list(fv.FOOT["forge"]), "box": list(fv.BOX["forge"]),
             "cost": fv.COST["forge"], "stand": [list(fv.forge_stand(0.0, 0.0, f)) for f in range(4)],
-            "weapons": KINDS4, "make": fv.FORGE_COST, "make_s": fv.FORGE_S, "state": fv.FORGING, "skills": list(sk.SKILLS),
+            "weapons": KINDS4, "make": fv.FORGE_COST, "make_s": fv.FORGE_S, "near": list(fv.FORGE_NEAR), "state": fv.FORGING, "skills": list(sk.SKILLS),
             "burn": fv.BURN}
 
 
@@ -306,9 +307,10 @@ def test_the_smith_walks_to_its_one_spot_and_works_facing_the_anvil(f):
 
 
 @pytest.mark.parametrize("w,cost", [("bow", (8, 0)), ("sword", (4, 2)), ("axe", (4, 2)), ("pike", (8, 0))])
-def test_a_weapon_takes_15_s_and_its_material_is_paid_when_begun(w, cost):
+@pytest.mark.parametrize("far,takes", [(True, 15.0), (False, 12.0)])
+def test_a_weapon_takes_15_s_near_the_centre_12_and_its_material_is_paid_when_begun(w, cost, far, takes):
     g = game()
-    b = forge(g)
+    b = forge(g, far=far)
     choose(g, w)
     g.res.update(wood=500, stone=500)
     v = smith(g, b)
@@ -317,25 +319,49 @@ def test_a_weapon_takes_15_s_and_its_material_is_paid_when_begun(w, cost):
     until(g, lambda: s.begun is not None, 3)
     assert s.begun[0] == w and (500 - g.res["wood"], 500 - g.res["stone"]) == cost
     secs = until(g, lambda: g.rack[w] == 1, 20)
-    assert secs == pytest.approx(15.0, abs=0.2)
+    assert secs == pytest.approx(takes, abs=0.2)
     assert (500 - g.res["wood"], 500 - g.res["stone"]) == cost and v.job == ("forge", b.bid)  # paid once; on to the next
 
 
 @pytest.mark.parametrize("s,hungry,secs", [(0.0, 0, 15.0), (0.3, 0, 11.5), (1.0, 0, 7.5), (0.0, 1, 20.0)])
-def test_a_better_smith_is_faster_a_hungry_one_slower(s, hungry, secs):
+@pytest.mark.parametrize("far", [True, False])
+def test_a_better_smith_is_faster_a_hungry_one_slower(s, hungry, secs, far):
     g = game()
-    b = forge(g)
+    b = forge(g, far=far)
     v = smith(g, b)
     train(g, v, SMITH, s)
     still(g)
     v.hungry = hungry
     until(g, lambda: g.smithies[b.bid].begun is not None, 3)
-    assert until(g, lambda: g.rack["bow"] == 1, 25) == pytest.approx(secs, abs=0.2)
+    assert until(g, lambda: g.rack["bow"] == 1, 25) == pytest.approx(secs if far else secs / 1.25, abs=0.2)  # near the centre at full skill: 6 s
 
 
-def test_forging_trains_the_blacksmith_by_the_progress_made_and_nothing_else():
+def test_the_bonus_reaches_to_12_m_from_the_centre_to_the_forges_middle():
+    centre = {"x": 80.0, "y": 70.0}
+
+    def pace(d, a=0.0):
+        x, y = centre["x"] + d * math.cos(a), centre["y"] + d * math.sin(a)
+        return fang_forge.Smithy(fv.Building(1, "forge", x - 2, y - 2, x + 2, y + 2), centre).pace
+    for a in (0.0, 1.0, 2.5, 4.0):
+        assert (pace(0.0, a), pace(11.0, a), pace(12.0, a), pace(12.1, a), pace(30.0, a)) == (1.25, 1.25, 1.25, 1.0, 1.0)
+
+
+@pytest.mark.parametrize("n", [1, 3, 6])
+def test_every_plans_forge_gets_the_bonus(n):
+    g = game(humans=n, vampires=n)
+    vs = g.m["village"]
+    for plan in P.PLAN_IDS:
+        for p in P.layout(plan, g.s0, g.tower_count())["pieces"]:
+            if p[0] == "forge":
+                x, y = P.spot(g, p)
+                assert math.hypot(x - vs["x"], y - vs["y"]) <= 12.0, plan
+
+
+@pytest.mark.parametrize("far", [True, False])
+def test_forging_trains_the_blacksmith_by_the_progress_made_and_nothing_else(far):
+    """Near the centre too a weapon teaches its whole 15 s ("Numbers (LS)" item 3): the same title after the same two."""
     g = game()
-    b = forge(g)
+    b = forge(g, far=far)
     v = smith(g, b)
     for u in workers(g):
         if u is not v:
@@ -348,7 +374,7 @@ def test_forging_trains_the_blacksmith_by_the_progress_made_and_nothing_else():
     assert {(uid, i) for uid, i, _ in calls} == {(v.uid, SMITH)}
     assert sum(w for *_, w in calls) == pytest.approx(30.0, abs=0.1)
     assert sk.shown(v.sk[SMITH]) >= 30 and v.title == SMITH + 1  # two weapons: a title
-    assert len(calls) <= 33  # once a second
+    assert sk.shown(v.sk[SMITH]) == 39 and len(calls) <= 33  # once a second
 
 
 def test_work_at_two_trades_is_credited_to_each():
@@ -536,7 +562,7 @@ def test_a_begun_weapon_waits_through_the_night_a_death_and_a_new_smith():
     n = workers(g)[0]
     smith(g, b, n)
     wood = g.res["wood"]
-    assert until(g, lambda: g.rack["bow"] == 1, 15) == pytest.approx(15 - done, abs=0.4)
+    assert until(g, lambda: g.rack["bow"] == 1, 15) == pytest.approx((15 - done) / 1.25, abs=0.4)
     assert g.res["wood"] >= wood - 8  # not paid again (the next one is, at once)
 
 

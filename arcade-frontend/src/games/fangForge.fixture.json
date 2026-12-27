@@ -67,6 +67,10 @@
   }
  },
  "make_s": 15.0,
+ "near": [
+  12.0,
+  1.25
+ ],
  "state": 25,
  "skills": [
   "lumberjack",

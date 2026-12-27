@@ -22,7 +22,7 @@ export const ABOUT: Record<string, string> = {
   brazier: "Light, radius 18 m. Burns 4 wood each night.",
   bell: "Rings when a vampire is seen near it: everyone hears.",
   storehouse: "Workers deliver here: a nearer one is a shorter trip.",
-  forge: "Pick a villager to work here: weapons for less, faster with practice. Turn it (R) so the front is clear.",
+  forge: "Pick a villager to work here: weapons for less, faster with practice. Within 12 m of the centre: weapons 25% faster. Turn it (R) so the front is clear.",
   settler: "A new worker arrives at the next dawn.",
   upgrade: "The nearest wall or gate turns to stone (more HP).",
   // N17 Arm row tooltips (game-designer's words)

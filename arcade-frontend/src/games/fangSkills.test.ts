@@ -85,7 +85,8 @@ describe("the forge", () => {
   it("is the last Build tile (0), with its price; short of stone it says so", () => {
     expect(BUILD_SHOP.items.at(-1)).toMatchObject({ key: "forge", hot: "0" });
     const poor = buildItems(st, villageOf([100, 4, 0, 0, 5, 20, 0, 0, 5])!).find((i) => i.key === "forge")!;
-    expect(poor.about).toBe("Pick a villager to work here: weapons for less, faster with practice. Turn it (R) so the front is clear.");
+    expect(poor.about).toBe("Pick a villager to work here: weapons for less, faster with practice. Within 12 m of the centre: weapons 25% faster. Turn it (R) so the front is clear.");
+    expect(poor.about).toContain(`Within ${forgeFix.near[0]} m of the centre: weapons ${(forgeFix.near[1] - 1) * 100}% faster.`); // LS-R16: the server's numbers
     const phone = briefly([poor])[0]; expect(phone).toEqual({ ...poor, about: "Pick a villager to work here: weapons for less." }); // one line of 322 px at 390 wide
     expect(poor.poor).toBe(true); expect(poor.price).toMatch(/25.*10/);
     expect(JSON.stringify(poor)).toMatch(/6 stone|stone/);

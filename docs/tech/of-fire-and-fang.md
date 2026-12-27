@@ -1908,6 +1908,8 @@ LS-R14 **No new wire field** (only the constant of LS-R19.5 in the static), no t
     - `assert_vampire_blind`: a tower or torch built or lost unseen: same static, same bot choices. `me.light` and `me.hidden` may differ only where the vampire itself stands.
 LS-R15 **Dawn line:** the shadow is judged at the moment of death by the truth, but sent only if this player's side remembers that building, and only for a death it knows (`death_known_to`, "taken" or "found"). Else nothing goes out, not even "in a shadow": that would tell that a building stands there. It rides on the dawn event of that person; none for vampires and watchers.
 LS-R16 **Forge near the centre:** own commit in 37, factor in the rules, measured to the forge's middle. The page's time left comes from the server.
+    **As built (2026-12-27):** `FORGE_NEAR` = (12 m, x 1.25), kept as `Smithy.pace`. It speeds up the work, not the credit: a weapon is still `FORGE_S` = 15 s of work and teaches that, near the centre too. The page shows a percent, which stays right.
+    Tooltip: "Within 12 m of the centre: weapons 25% faster." Not on a phone held upright, where the tooltip is one line. Tests: `test_fang_forge.py`, `fangSkills.test.ts` (the server's numbers by fixture).
 
 **Joined corners**
 LS-R17 Torchlight: no longer an issue, walls don't block it. Sunlight: a corner still lets sun through its 0.70 m gap, server and drawn shade alike (TP-R4), so nothing is unfair. **Leave it.** LS doesn't touch it.

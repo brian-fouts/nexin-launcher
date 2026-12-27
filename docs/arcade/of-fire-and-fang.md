@@ -7831,12 +7831,12 @@ asked and may change it; LS-R18 says what walls would cost later.
       `spot_light`, `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. Caches
       (`_lit_key`, `_vlit_key`, stand points, `lit_spots`) compare the lights and tables by content (`Field.state`, LS-R6), not a counter.
       Tests: 2 000 points, a seeded night and the 44 matches equal row by row.
-    - **37b blocking** - *built 2026-12-27 on `work/fang-ls37`, waits for the cto; as built: LS-R7* - (LS-R5 to R7, R14, R20): tables from the real buildings for sight, slot and arrows; from the humans'
+    - **37b blocking** - *done 2026-12-27 (5b28072e), cto passed; as built: LS-R7* - (LS-R5 to R7, R14, R20): tables from the real buildings for sight, slot and arrows; from the humans'
       memory for recall, waiting spots and repair stands, lights included; from the vampire side's memory for its bots.
       Tests: "Numbers (LS)" Done means 37.2 to 37.6; walls and gates in every state let light through and none of their
       changes touches `block_ver` (LS-R20); touch and strike reveals unchanged; `assert_human_blind` and
       `assert_vampire_blind` cases (LS-R14); time limits of LS-R5 and R6 with 32 lights at 6v6.
-    - **Forge bonus, its own commit** (LS-R16): within 12 m of the village centre 12 s a weapon, else 15 s. The time left
+    - **Forge bonus, its own commit** - *built 2026-12-27 on `work/fang-ls37`, waits for the cto* - (LS-R16): within 12 m of the village centre 12 s a weapon, else 15 s. The time left
       comes from the server; the build tooltip says it. Tests: Done means 37.7.
 38. **LS3b bots in shadows** - *built after 39* - game-dev, then game-designer (numbers); arcade-backend; no deploy.
     The "lurks" ramp row, the lurk rules and the human bot's one torch: "Numbers (LS)" item 6; knowledge and cost: LS-R7, R9.
