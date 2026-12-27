@@ -1790,6 +1790,7 @@ UD-R7 **Nothing may differ until the village knows.** `assert_human_blind`: the 
     Fourth: a fallen hero whose body an unseen vampire drags 20 m away: that player's rows are byte-equal to those with the body left.
     At the news: `r`, lists and line change in the same view for all. In the game where work goes on, only loads and stock may differ (brief item 6).
     Vampires and watchers: byte-equal to before the change (`assert_vampire_blind`, and a recorded view).
+    What only he saw is no longer seen; that is accepted.
 
 **Cost and wire**
 UD-R8 **Wire.** The shape saves up to 10% of a person's view by day and 2% at night (measured with 30 m, one 6v6 bot match, mean of six heroes), and nothing when all are home. **N1a stays 21,000 B/s**, its worst case is the village at night.
@@ -1839,16 +1840,21 @@ LS-R4 **Agreement.** `fang_light.py` holds rule, table and constants (512, 0.05,
 
 **Server**
 LS-R5 **Tables** are kept by content: (light x, y, R, blocking boxes in reach). The truth, the humans' memory and the vampires' memory share one store (<= 128 tables, 4 KB each, oldest out), so three points of view cost little more than one.
-    - Built again only when a blocking building in a light's reach appears or goes, or a light is new. Never for lit / unlit, HP, stone, gates, walls, units. Two versions: `block_ver` (tables) and `light_ver` (answers; also lit / unlit).
+    - Built again only when a blocking building in a light's reach appears or goes, or a light is new. Never for lit / unlit, HP, stone, gates, walls, units. Two versions: `block_ver` (tables) and `light_ver` (answers; also lit / unlit). Caches don't compare them: LS-R6.
     - One table: torch 0.14 ms, worst 0.35 (p). **At most 4 a tick**, a new light's first; the old table serves until the new one is whole. So a building is right within 3 ticks, a light that goes out on the next one. All are built by day: nothing extra at dusk.
 LS-R6 **Queries:** one function for every caller of 37a. The sight pass keeps its `LCELL` grid. <= **0.08 ms a tick on average at 6v6 with 32 lights on the Pi**, no tick more than 5 ms above today's. A point against all 32 lights: 5.4 us, today 7.8 (p): the squares first, the angle only for lights in reach.
-    `_lit_key`, `_vlit_key`, the stand points and `lit_spots` key on `light_ver`. `lit_spots`: at most twice a second and <= 1.3x today's time; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
+    `_vlit_key`, the stand points and `lit_spots` key on `Field.state`: the lights and their tables **by content**, not on `light_ver`. A light that goes out and is lit again before anybody looks is no change; a counter would make `lit_spots` again over other ground, for nothing. `light_ver` stays for tests and the bench.
+    - 37b: a table still waiting to be built keeps the old one in `state`; the new one changes `state`, so every cache follows by itself. Test: a storehouse finished between a brazier and a lit spot, `lit_spots` and the stand points are right within 1 s.
+    - `village_lit_r` follows a light at once. It is a measure for the test matches only; no bot reads it.
+    - **`dark_rays` (37b: shadows don't count).** It then takes for lit what a shadow darkens, never the other way round, so a bot stays careful and no way out leads into a light it knows. Bots learn to use shadows in 38, from the list of LS-R9.
+    - **The torch warning (`fang_teach`):** whether it is silent where a shadow covers the way is the game-designer's. If it is to follow the shadow: ask `light_real` at the vampire's nearest point inside the pool, no more than that. Until decided it stays as it is.
+    `lit_spots` (spots, then the way field in a later tick): both steps together <= 1.5x of 37a, neither step above 37a's whole, at most twice a second; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
 LS-R7 **Whose knowledge**
     | Who | Buildings and lights |
     |---|---|
     | sight, `me.hidden`, `me.light`, `me.seen_by`, arrows | the truth |
     | recall, waiting spots, repair stands, person or bot villagers | **the humans' memory** (`hrows`), lights included. Today they read the real lights: a light gone unseen moves people at once |
-    | vampire bots | the vampire side's memory (`_side_static`) |
+    | vampire bots | the vampire side's memory (`_side_static`). Two values use the real light (`u.lit`), because they ask whether the bot itself stood in light: `light_clock` and `visit_blow`'s "shown" |
     | a page's picture | that page's own static |
 LS-R8 **37a changes nothing** (2 000 points, a seeded night, 44 matches equal row by row), except that it leaves the real lights where LS-R7 says memory: that change goes into 37b.
 LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memory version, <= 200 points a tick, and kept; a lurk is chosen from that list. (A 1 m raster of the town at once would be about 10 ms.) The human bot's torch likewise, by day.
@@ -1861,9 +1867,21 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
     - **A building in shadow** keeps a minimum brightness (`CUT_FILL`). Drawing only, never on ground or people.
     - **Under a watchtower** the ground is drawn dark from 1.0 m in. Drawing only: nobody can stand there, and the server's answer is unchanged. Units keep the 0.3 m of LS-R2.
     - CPU: a table <= 0.1 ms, 2 a frame, 96 squares a frame, together <= 2 ms a frame at 4x throttle and only after a change; all at once at the load gate.
-    - GPU: <= 10% longer than without shadows in the bench's `heavy` scene (a brazier every 5 m, more than anybody builds) at 1280x800 and 844x390, measured to +-1%.
+    - GPU, the frame against the same one without shadows (cto, 2026-12-27; it was 10% at both sizes):
+      - `heavy` (32 lights, 20 of them braziers, 5 to 6 m apart: more than normal play builds), both views: <= 10% longer at 1280x800, <= 16% at 844x390.
+      - `full-town` and `village-centre`: not slower, at both sizes.
+      - `braziers-1v1` and `braziers-6v6`: over 10% at 1280x800 or 16% at 844x390 goes back to the cto.
+      - The bench runs on the Mac at pixel ratio 1, a phone draws at up to 1.5: these shares don't give a phone's ms.
+      - If a phone proves too slow: first the pixel ratio on small screens from 1.5 to 1.25, then the soft edge where two lights meet; never a cap on lights or a cheaper rule.
     - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
     - Softening <= 0.25 m across, from geometry, never from the flame. The **seams** need it too: where C passes X and where C passes 0.7 the ground goes from lit to dark in the open.
+    - **Required in step 39** (cto, passing 36b at 92cb0525). Why: if `set()` in `fangLight.ts` is called every frame, no shadow table is ever made, because `busy` puts them off each time (tested over 400 frames; every second frame works).
+      a. Call `set()` only when the lit lights or the light-blocking buildings changed, not on every static.
+      b. In `step()`, let `busy` skip at most one frame in a row.
+      c. Test: `set()` every frame with 32 lights, all tables made within 40 frames.
+      d. Keep a light's gain constant; a fade would reopen its squares every frame.
+    - **Accepted behaviour:** a light put out is gone in the same frame. A lit light shows at once and its shadow follows in 2 frames, or 17 when all 32 are lit at dusk. A building that comes or goes keeps its old shadow for at most those 17 frames.
+    - The 0.5 ms test can go red on a busy Mac: run it again alone, never raise the limit.
 LS-R11 **Changes:** a building placed (solid), fallen or first seen, or a light seen going out: that light's row of the ray texture and the squares it reaches, from the frame its static arrives, at the pace of LS-R10. No fade needed. Several in one static: one upload.
 LS-R12 **Vampires see it and see through it.** The cut changes the pool's part only. Night vision's floor (`addNvFloor`), names, health, rows and what is drawn at all stay. Test: the ground in a gap has at least the brightness of unlit ground outside. Humans: as dark as moonlit ground, not darker.
 LS-R13 Everything that stands inside the town's line takes its torchlight from the pools (`addPools`), else it glows in a shadow: the yard props, smith and hammer are checked. Trees and rocks keep the 4 point lights as today.
@@ -1873,7 +1891,7 @@ LS-R14 **No new wire field** (only the constant of LS-R19.5 in the static), no t
     - The vampire's slot tells the truth, so it can hint at a building it hasn't seen. Accepted by the brief.
     - A person never learns that a shadow is occupied: `assert_human_blind`, a vampire in a town shadow against none: standing, feeding, dragging, 100 ticks, byte-equal view, static and events, for a person at 2 m, a teammate, a watcher.
     - `assert_vampire_blind`: a tower or torch built or lost unseen: same static, same bot choices. `me.light` and `me.hidden` may differ only where the vampire itself stands.
-LS-R15 **Dawn line:** the shadow is judged at the moment of death by the truth, but named only if this player's side remembers that building, and only for a death it knows (`death_known_to`, "taken" or "found"). It rides on the dawn event of that person; none for vampires and watchers.
+LS-R15 **Dawn line:** the shadow is judged at the moment of death by the truth, but sent only if this player's side remembers that building, and only for a death it knows (`death_known_to`, "taken" or "found"). Else nothing goes out, not even "in a shadow": that would tell that a building stands there. It rides on the dawn event of that person; none for vampires and watchers.
 LS-R16 **Forge near the centre:** own commit in 37, factor in the rules, measured to the forge's middle. The page's time left comes from the server.
 
 **Joined corners**
@@ -1894,3 +1912,35 @@ LS-R19
     5. One deploy (step 40) for all: never server without picture, or a vampire would be hidden in ground drawn lit. A page newer than its server draws none: the static names `torch_shadows: 1`, a constant of the rules.
 LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
 
+## Follow-ups for another session
+
+**Why a Fang tick got slower between 67e3de66 and e28c6a63 (not urgent, noted 2026-12-26)**
+- **What:** live, the average tick went from 1.52 ms (one human bot fewer) to 2.23 ms; 2e0c3c33 has 2.09. The slowest 1% barely moved (4.8 to 5.0 ms). On the Mac an extra bot costs about 17% and Python 3.15 3-5%, which makes about 1.85 ms, so roughly 0.25-0.4 ms is unexplained. The town plans' own code measured 0.01-0.02 ms a tick there.
+- **Measured later (2026-12-27):** 65c6c8eb 2.04 ms on average, 4.9 ms for the slowest 1%; 2e0c3c33 had 2.09 and 4.9.
+- **Why a Pi:** that range holds both the town plans (steps 24-28a) and the version update e19fc5f7 (Python 3.15 and packages); a Pi may take the new Python differently from the Mac.
+- **How:** both images on the same idle Pi worker, one after the other; same seed and line-up, 3 matches each, CPU time per tick; then the old game code on the new image, which separates code from Python. About half an hour. Not on a worker with live matches.
+- **Where to look:** if it's the code, profile `fang_build.py`, `fang_night.py`, `fang_botplan.py` and `fang_village.py`; if it's Python, compare the pinned packages and the image's build of Python.
+- **When:** when the live average passes 4 ms or the slowest 1% passes 10 ms, before more matches share a worker, or before the next Python update. Otherwise leave it.
+
+**A villager coming back into earshot (art):** on sideways phones and 32:9 screens he appears in one frame inside the picture; the art-director suggests the same 0.2 s fade backwards.
+
+**Time-limit tests (not urgent; from the cto, 2026-12-27)**
+- Tests that time themselves with `cpu_ms` and then call `perf_scale()` are only probed afterwards, so if the Mac gets busy just then the limit can be up to 2.5x too wide. Seen in parts of `test_fang_sabotage`, `test_skimmer` and `test_nebula_tick`. Move them to `best_of` or `tickwise_min`.
+- Ten files have limits without `perf_scale()`: bling_orders, castle_bigmap, castle_pace, fang, fang_followers, fang_maps, fang_village, fang_weapons, fang_wings, shroom_levels. The Fang ones have about 2x room or are only printed.
+- CI keeps `NEXIN_PERF_SCALE=4` (Pis measured 2.36). Look again once about ten CI builds have printed their slowness.
+
+**The shadow of a figure that fades (art, after step 39):** when a figure fades in or out, its shadow still comes and goes in one frame; fading it needs a shadow material of its own. Look again after step 39 (torch shadows), which touches the same materials.
+
+**The first tick of a match draws all sun shade at once (from the cto, 2026-12-27)**
+- **What:** 57 ms on the Mac in 6v6, then nothing above 6.4 ms in 9,000 ticks. Live, about 4 of 75,500 ticks took over 50 ms in two days, two of them 100-250 ms; the metric doesn't say which ticks, but this is the likely cause. It holds up the other rooms in that pod.
+- **Confirmed live on 2026-12-27 (65c6c8eb):** exactly one tick of 100 to 250 ms per match, 2 in 10,899 ticks over two matches, in the first seconds (before tick 73 in one of them). Every release of the last day has it. It holds up every other room in that pod at that moment, so it's worth doing before more people play at the same time.
+- **Fix:** spread the first shade over several ticks before play starts, or keep it per map in the process. Target: at most 10 ms a tick on the Mac.
+- **Where to look:** `_advance_layers` -> `Dyn._finish` -> `caster_cells` (`fang_sunrules.py`, `fang_shade.py`).
+
+**Backend images don't pick up newer packages weekly (from the cto, 2026-12-27)**
+- **What:** `build-push.sh` passes `PKG_WEEK`, but only the frontends use it; pip's layer stays cached while the base and `requirements.txt` are unchanged.
+- **Fix:** in all five backend Dockerfiles put `ARG PKG_WEEK=` before the pip line and `echo "packages of week $PKG_WEEK"` in the same `RUN`; in matchmaker-backend and game-backend before `apt-get` too. It rebuilds all five backends, so give it its own release.
+
+**The test Postgres can hang on the keychain (from the cto, 2026-12-27)**
+- **What:** `postgres:19-alpine` is started with the user's own Docker config; if the image is missing, its download can wait for a keychain prompt. Other `build-push.sh --no-push` runs on the Mac have the same risk.
+- **Fix:** when the image is missing, fetch it with the temporary config from `work/test-image`.

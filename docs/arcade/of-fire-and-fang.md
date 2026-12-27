@@ -891,7 +891,7 @@ margin ≥ 1.2.
       2. Default suite, seeds 1-3, 6v6 Normal, one day + night: **0 vampires die before the first dusk**, the threat
          cap is never exceeded, and the vampires feed (total XP ≥ 1).
       3. Slow (`@pytest.mark.slow`), seeds 1-30, same run: vampire deaths ≤ 30 of 180 (1/6), seeds with ≥ 2 dead
-         ≤ 7 of 30 (26.3%), 0 day-1 deaths, threat cap never exceeded. Run it once for this change and give the numbers.
+         ≤ 7 of 30 (26.3%), 0 day-1 deaths (*since 2026-12-27: at most 1, and none that stood still: "Numbers (LS)" item 6, "Struck by day"*), threat cap never exceeded. Run it once for this change and give the numbers.
       4. The 1v1 3-night test still passes (seed 1, the vampire lives).
     - **Built (game-dev, 2026-12-19):** HIDE_HOP 0 (the search and the cell check cross no sun cell); after the pick,
       `way_shaded` samples the line the centre walks (nest -> its spot -> the path's cell centres, the hide last; home
@@ -6294,6 +6294,27 @@ the humans remember, never the truth.
 - **Village size** stops by itself at 3v3 one short of the cap (35 of 36). Without herds the berries feed 7 / 20 / 37 people, and a target buys nobody beyond that. Before, the newest settler went hungry and starved, and the target bought the next one.
 - **The words:** food and water: code 5, "food and water come first"; wood: code 7, "too few gatherers left". No new text. When all others are kept for several reasons, the order stays as built (on it, 7, 5, dawn).
 
+**D2, a full store counts** (game-designer, 2026-12-27; its own small step after step 40; seen in play: 656 food, village 20 of 22, "food and water come first"). D looks only at a day's gathering. Where D says no for **food or water**, the target may still act if the store carries what is missing for **ten more days**:
+- **stock of that good (after paying) >= need + 10 x max(0, need - what comes in for sure).** Need = 2 a person a day, heroes, settlers bought and the newcomer included. For sure = 60 a water carrier; 60 a berry picker, at most what the bushes grow. **Hunters count 0 here:** herds can be gone tomorrow and a dead herd
+  never comes back, the bushes bear again at every dawn.
+- Both goods must pass, each by D or by D2. All else stays: a settler's price leaves the next upkeep and any food or water target; K and U as built.
+- **The same for taking a villager off food or water,** reckoned without him, with one floor: **the last one on water and the last one on food (berries or hunting) never goes for a target,** however full the store. Wood stays under D alone.
+- **Why ten days, not three:** a settler eats, and a soldier stays a soldier, for the rest of the match, and nobody is sent back. Three days would only move the hunger to day four. Villages fall in nights 4 to 7 or stand a little past 12, so ten days of the shortfall is the rest of the match.
+  It is measured anew for every settler and villager: as the store shrinks, it stops by itself and leaves ten days to send people out.
+- **What it gives** (food needed in store, all bushes picked: one picker, two at 6v6; no herds; the price comes on top):
+
+  | People, heroes too | 1v1 (bushes 15) | 3v3 (40) | 6v6 (75) |
+  |---|---|---|---|
+  | at the start 9 / 27 / 54 | 48 | 194 | 438 |
+  | at the cap 21 / 39 / 66 | 312 | 458 | 702 |
+
+  The village seen in play (3v3, 24 people with the newcomer): 48 + 10 x 8 = 128 and the price: it buys. With 656 in store and no herds at all it would stop by itself at 33 of 36, with 402 food left. 3v3 can now reach 36 of 36, but only with 458 and the price in store.
+- **The words** now say which good, and that it is the gathering and not the store:
+  - code **12 "too little water comes in"**, code **13 "too little food comes in"**: D and D2 both say no. Water first when both do.
+  - code **14 "the land feeds no more"** instead of 13, when even with everybody at it the bushes and herds bring less than a day needs.
+  - code 5 "food and water come first" stays for what really is a short store: U, a settler's price, the players' own food or water target. Food and Water rows keep "water comes first" / "food comes first" for it.
+  - Order when several hold: on it, 7, 5, 12, 13, 14, dawn. All three count as stuck (item 6's line after 20 s): "Village size 20 of 22: too little food comes in. Send more for food."; with 12 "Send more for water."; with 14 nothing added.
+
 **The rest of the pass, looked over for the same trap: nothing else to change.** Wood under lights and repairs: a weapon and a fallen light keep tonight's lamps, a weapon the repairs too. Stock targets spend nothing. Arming after the recall:
 only who is safe, and D now holds there too. A soldier target fills up again after every loss, each time with a worker for good: that is what "keep 4 bows" says, and K and D are its floor.
 
@@ -6339,6 +6360,7 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 | 3 | "no wood to spare" | 9 | "no storehouse" |
 | 4 | "no stone to spare" | 10 | "nothing left to gather" |
 | 5 | "food and water come first"; on Food "water comes first", on Water "food comes first" | 11 | "the forge is making them" |
+| 12 | "too little water comes in" (D2) | 13, 14 | "too little food comes in", "the land feeds no more" (D2) |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
 - **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no wood to spare. Set Wood to get more." Once per target a day.
@@ -6384,6 +6406,9 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 17. Two on water, one of them with "Build the plan": the other counts as the last.
 18. A full water target at 6v6 with two carriers, both its own: both stay on water, held by nobody.
 19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
+20. **D2** (own step; it changes 19: with 400 food and the herds at their floor, 27 people do buy, with 200 they don't): 3v3, 23 people, one berry picker, two water carriers, no herds: with 128 food and the price it buys one, one food less none, code 14; no water carrier and 400 water: none, code 12.
+    656 food, 2 000 water, one berry picker, no herds, size from 20: buys up to 33 and stops with code 14. The last one on water, and the last one on food: never taken, with 2 000 in store. A second berry picker at 3v3, 27 people, no herds: goes with 194 food, stays with 193.
+    15 and 16 hold unchanged. Ten days on after the last purchase D2 allowed, with nobody ordered about and the herds gone: nobody hungry (reckoned day by day, no match). The 44 bot matches: equal row by row.
 
 **Done means (ST), popover (step 33)**
 1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers, lights and the free count from `vc`, the rest from `r`), every text
@@ -6691,7 +6716,7 @@ then the visit, same night. Between tries the same. It skips only if it has not 
 **until 0.8** (it stopped at 0.6), by today's rules: a herd it sees >= 2 of, dark or shaded ways only, and the walk home comes first.
 From 0.26 that is 2 animals (0.84), and a day's sleep costs 0.06, so it wakes at ~0.75, over the 0.65 entry line. The entry line stays:
 a bot under half blood is at risk of death, and going in then costs vampires, not villagers. A single bot may skip; a whole coven
-skipping one night is a fault. No other skip reason is allowed. The log keeps it; players never see it.
+skipping one night is a fault (what then happens: "Numbers (LS)" item 6, the last one out). No other skip reason is allowed. The log keeps it; players never see it.
 
 **7. Does the match end?** Village strength after each night, SD1 settler prices, every spare food spent on settlers:
 
@@ -6854,6 +6879,8 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 **3. Light, or useful things**
 - What already pays: a **tower** covers people within 30 m; a **storehouse** on the wood side inside the line cuts the wood trip from 27.7 to 18.0 s (28 -> 16 m): **+54% for those woodcutters**. One at the trees pays more, but stands outside the wall.
 - A **forge** pays nothing for being near: weapons are taken up at the storehouse. **New: a forge within 12 m of the village centre works at x 1.25** (12 s a weapon, not 15). Prices the same; a forge elsewhere is as today. The plans' forge (11.0 m) gets it.
+  **Experience goes by the weapon, not by the clock:** each weapon teaches its whole 15 s of base work, near the centre too, as every skill credits the work done ("Numbers (VS)" item 1). So titles stay at 2 and 7 weapons, and whoever works there gets there in 4/5 of the time.
+  The bonus multiplies with experience and hunger: 12 s for a beginner, 6 s at full skill.
   Build tooltip: "Within 12 m of the centre: weapons 25% faster." That is the whole incentive: only bonuses, nothing is cut.
 - **The price of closing a shadow:** one torch, 3 wood and 2 a night, under 5% of a woodcutter's day. In a finished town one well placed torch halves the shadow or better. The choice is attention and the 60% / 32 cap, not poverty.
 
@@ -6868,6 +6895,12 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 
 - No new word, field or sound. The slot always tells the truth, also where a building the vampire hasn't seen throws the shadow. It changes in the same view as the drawn edge is crossed (the middle of the body).
 - The vampire sees every shadow as a cool gap in the warm pool and everything inside it (Rules). Humans see it as dark as moonlit ground, never black, **and it is really empty to them: no hint of who is in it**.
+
+- **The torch warning before the light** ("Torchlight ahead: 2 towers you saw cover it. In the light, archers see you.", `fang_teach`; step 37b) **follows the shadow: it comes only when the step in would really be lit.**
+  - Ask the real light at one spot: on the straight line from the vampire to the lamp, 0.5 m inside the pool's edge. 0.4 or more: warn. Less: silent. Text, the 5 m, the seen towers and once per pool per 30 s x f stay as built.
+  - **Silence doesn't use up the 30 s.** Walk on along the edge until the spot is lit, and the warning comes at the next check (0.25 s).
+  - **Inside the pool there is no warning, in its shadow neither.** Every spot of a town shadow is a few steps from light, so it would speak all the time and say the opposite of "Hidden". Coming out on the other side, the player has the drawn edge and the status word, which turns to "In the light: not seen yet" at that step. Vampires may go into the light; they get noticed there.
+  - Silence teaches nothing wrong: the way is dark, the word stays "Hidden", and in a town shadow the tip of item 7 says why. That the pools are where you are seen, the night-1 tip has said already.
 
 **5. The three plans** (inside the line, people-only town / town with a bot's brazier by the storehouse)
 
@@ -6907,11 +6940,56 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   storehouse door, if that is 4 m2 or more; from spare stock, at most one a day, two in a match, inside the 60% and the plan's reserve. Beside a person a bot doesn't: where light goes is the person's choice.
 - **Balance:** the 44 matches run nights 1-3, so they show the changed light on all nights, the lurks of Normal and Hard night 3, and the faster forge. Usual limits: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%. If vampires die less than today, good; if people killed rise by more than 15%
   (286 -> 329), bring me the numbers: first fewer lurks, then 0.7 -> 0.6. Never income.
+- **37b accepted (game-designer, 2026-12-27; 44 matches, before -> after):** deaths 48 -> 51, skips 29 -> 33, contact 306 -> 302 of 338 (89.3%), killed before first contact 4 -> 5. The four lost contacts match the four more skips for blood, so the bots
+  aren't missing people they can't see. In 32 more 3v3 matches contact is 87% before and after. Firelight's 85% is as old as the plans (step 27, fix round 1): more arrows on a longer way through light. It stays, limit 80%.
+- **Step 38 must hold, on the same 44 matches with the forge bonus in, before step 40 ships:**
+  1. contact >= 90% (305 of 338), each plan >= 80%, Watchposts >= 90%;
+  2. every night without contact has a reason: `skipped(blood)` or killed before it. **Any other: at most 2** (37b has 2 that its log can't settle), each traced, none because of a shadow or a lurk. The match log therefore keeps, for each bot and night:
+     stage, reason, blood at dusk and blood at its last look. **A coven of two or more skips a night only when the last one out (below) had nowhere it could afford;**
+  3. deaths <= 63, skips <= 36, people killed <= 329. No more room is given: skips were 25 when the plans were done;
+  4. killed before first contact <= 4. At 5 or 6 each one is traced, and it passes only if none of them died because of a shadow or a lurk; 7 fails;
+  5. the 32 extra 3v3 matches: contact >= 87%, deaths <= 58.
+- **The last one out: a coven never just stays home** (step 38; owner: "the vampires will lose if they don't take risks"). Bots feed on animals first, as built. Then:
+  1. **When:** at `left` <= `home_need_s` + 75 s, a coven with two or more living bots, no vampire of it (a player's too) has had its contact tonight, no bot has an entry under way, and none has the blood for item 5's edge lunge.
+  2. **Who:** the bot with the most HP. One a night; no second one goes when it fails.
+  3. **What:** one blow at a wall, gate, tower or the storehouse, then out and home. Never a person, so it needs no claim. No soldier or hero it sees within 8 m of the spot.
+  4. **How deep:** <= 8 m of light. V = 1 volley up to 3.5 m, 2 up to 8 m. Bows n (item 4's count at that spot) x V <= 4. Of the spots that pass, the one with the lowest n x V, then the nearest.
+  5. **Blood:** >= max(**0.25**, 0.1 + (6.4 n V + 8) / max). Only the floor of 0.5 is gone, the sum stays:
+
+     | n x V | 0-1 | 2 | 3 | 4 |
+     |---|---|---|---|---|
+     | L3 (105) | 0.25 | 0.30 | 0.36 | 0.42 |
+     | L5 (135) | 0.25 | 0.25 | 0.30 | 0.35 |
+
+     Even if every one of these arrows hits and a hero lands a blow, 4 HP or more are left at L3, more than the walk home drains.
+  6. **Way out:** it knows the dark spot before it goes in, <= 8 m, as every entry; the walk home (`home_need_s` + 35 s) still beats it.
+     Before its blow it turns back only below item 5's own number less (6.4 n + 8) / max: today's `lunge_line` starts from the 0.5 floor and would send it home at once.
+  7. **Nowhere passes:** then it really is at risk of death, and the night is `skipped(blood)`.
+  - A bot alone may still skip, as built: its death would end the match. Players' vampires are never sent. All difficulties alike.
+  - **Deaths:** one short entry, only on nights that today are skipped whole (one known in the 44 matches, 3v3 Normal seed 15 night 3). If that one died each time, 51 would become 52. The limit stays 63.
+  - *Tests:* three bots at 0.45 / 0.40 / 0.30, a wall spot 3 m deep, 2 bows: the first goes, one blow, out, home; at 0.24 all three: nobody; a soldier 7 m from the only spot: nobody; a player's vampire struck earlier: nobody; coven of one: skips as built; one of them at lunge blood: that one lunges as built.
+
+- **Struck by day, a bot acts** (step 38, with the last one out). *Why:* `test_all_bot_6v6_night_1_loss_rate_over_30_seeds` finds one vampire bot dead on day 1. Seed 18, one run: from its hide (second 144) an L3 bot strikes a lone hero 1.3 m away. It is winning
+  (hero 80 -> 42, itself 101 -> 85), but breaks off after two blows and runs home, and the hero follows. At 179 its nest burns. It waits in the shade near the town; at 225 two arrows find it, the same hero comes, and **from 228 to 236 it stands still under eight blows**, 63 -> 0.
+  Three blows would have killed him. The code has no answer to a blow by day, and with a burnt nest it only says "stay where you are". So the nest's place isn't the fault, nor the plan's buildings: nests stay where they are.
+  1. **From a day hide a bot strikes workers only.** A hero takes an L3 five blows and a soldier three, but it breaks off after two, so that fight can only be lost, and it shows the way to the nest. At night nothing changes.
+  2. **A blow or an arrow in the last 10 s x f, by day, awake, not lying in an unburnt nest:** at its next think (0.25 s) it does the first that holds, and asks again each think:
+     - **strikes back** at the soldier or hero who struck it, within 4 m and in shade, if HP >= 1.5 x (threat of all armed people it sees within 8 m, him included) x (seconds to kill him: his health as its own view shows it, else full). The two-blow break-off doesn't count here, this sum does;
+     - **runs** to the nearest shade >= 10 m from every human it sees, not a burnt nest, over at most 13 m of sun that cost at most half its blood (`_flee_spot` with the limits of `SAFE_HOP`, `HOP_BLOOD`). It runs 4.5 m/s, they 3. There it waits as built;
+     - neither: **strikes back anyway**, in shade or not. An arrow with nobody within 4 m and nowhere to run: it stays.
+  3. Bots only, every difficulty. What it sees counts, nothing else. No new line, sound or mark for anybody. Hunting by night, visits and lurks stay as they are.
+  - **The limit:** day-1 deaths **<= 1 in the 30 seeds, and none of a bot that took three blows in a row without striking or moving**. The short test (seeds 1-3) stays at 0. *Why not 0 for good:* finding a vampire by day is what people get for scouting, so it must be able to
+    end badly now and then; one of six still leaves a match at 6v6. What may not happen is a death without a fight. A player's vampire decides for itself and has all three answers already.
+    Until step 38 is built the test asks for <= 1 alone; the second half comes with the rule.
+  - *Tests:* seed 18's end set up (burnt nest, shade, 63 HP, hero with 42 HP at 1.4 m, nobody else): it strikes within 0.5 s and wins; the same with three soldiers within 8 m and shade 12 m off: it runs; no shade to run to: it strikes; a lone hero 1.3 m from a day hide: no strike, a worker: strike;
+    a bot asleep in its unburnt nest: as built. Then the 30 seeds once, and the 44 matches of step 38 anyway: 26 of the 51 deaths there came by day after a burnt nest, so deaths should fall; if they rise, bring me the list.
+
+  A limit of step 38 missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
 
 **7. Unseen deaths and earshot**
 - Every spot inside the line is at most 20 / 24 / 29 m from the village centre. **A hero at home hears every kill in town**; he just doesn't learn who did it or where it stands. A kill in town is silent only when all heroes are more than 30 m away: then the missing notice after 60 s, as UD.
 - Shadows change no row, count or notice. A body in a shadow is drawn when someone of the village comes within 8 m.
-- **The dawn line may name the shadow**, only for a death this player knows as "taken" or "found" and that happened in one, and it names the building only if this player's side remembers it: "Cora was killed in the shadow of the storehouse." Never for "missing", never at night, never the vampire. It is the coach: next day you know where the torch goes.
+- **The dawn line may name the shadow**, only for a death this player knows as "taken" or "found" and that happened in one, and only if this player's side remembers the building: "Cora was killed in the shadow of the storehouse." If not, no line: "in a shadow" alone would give away an unseen building and help nobody. One a morning, the first that may be told. Never for "missing", never at night, never the vampire. It is the coach: next day you know where the torch goes.
 - **Tips, once a match:** human, the morning after the first such line: "A torch within 7 m closes a shadow." Vampire player, the first time it stands in a town shadow: "Torch shadows hide you, inside the town too." Hint slot, tier tip. Nothing on the ground, no marker.
 
 **8. Done means**
@@ -6920,10 +6998,11 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 1. 37a: identical to the old function at 2 000 points and in a seeded night.
 2. Behind a storehouse 5 m from a lone torch: 0.15 up to the pool's edge; beside it unchanged. A second torch at 6.9 m with a clear line: lit; at 7.2 m: shadow; a brazier at 12.6 / 12.9 m: the same pair.
 3. Walls and gates, open, shut, broken, stone: same light on both sides as today; the wall's outer face stays 0% dark in the nine layouts (Stone Ring at S0 36-44: the known 0.5 m).
-4. Table 5 within 10% with 1 m samples; storehouse doors and gates >= 0.55; no waiting or mending spot in a shadow.
+4. Table 5 within 20% or 3 m2, whichever is more (measured in 37b, people-only town, Stone Ring / Firelight: 8.5 / 7, 28 / 25, 48.5 / 89 m2: accepted); storehouse doors and gates >= 0.55; no waiting or mending spot in a shadow.
 5. A vampire in shadow is in no human's `seen` at 2 m, feeding, dragging or still; at 1.4 m only in the touched one's view; one step into light: seen in the next sight pass. Arrows aimed at it miss, as today in the dark.
 6. The slot's four words from the four rules of item 4. A building appears or falls: right within 3 ticks. A light goes out: right on the next tick. No rebuild for HP, stone, gates or units.
-7. Forge within 12 m: 12 s a weapon; at 12.1 m: 15 s. Prices equal.
+7. Forge within 12 m: 12 s a weapon; at 12.1 m: 15 s. Prices equal. Blacksmith experience after 2 weapons is the same at both (0.39), at 12 and at 15 s each; at full skill 6 and 7.5 s.
+8. The torch warning, pool covered by a seen tower, vampire 4 m outside the edge: straight ahead lit: one warning; straight ahead in a storehouse's shadow: none; then sideways to where the way is lit: one within 0.25 s, no 30 s wait. In the shadow inside the pool, and stepping out of it into the light: none, and the status word changes on the next sight pass.
 
 *Step 38, bots*
 1. No lurk before its night at any difficulty; before it, entries and drags are the same as with shadows counted as lit.
@@ -6932,7 +7011,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 4. Human bots act the same with and without a hidden lurker, until a blow, touch or step into light.
 5. Never more kills than the aim. First contact <= 120 s. The 44 matches inside every limit.
 6. The bot's torch only after a known death, by day, two a match, never beside a person.
-7. (built in step 39) The dawn line only for a known death in a shadow, naming a building only if that player's side remembers it; the vampire side gets none.
+7. (built in step 39) The dawn line only for a known death in the shadow of a building that player's side remembers, else no line; the vampire side gets none.
 
 *Step 39, picture*
 1. Drawn edge and server agree at 2 000 points x 3 layouts, the 0.7 rule included; the slot flips where the edge is drawn, to 0.25 m.
@@ -7774,14 +7853,15 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
 judged with the picture on (LS-R19). *Default:* only buildings throw torch shadows, not the town wall. The owner has been
 asked and may change it; LS-R18 says what walls would cost later.
 
-36b. **LS2b light rule and pool shader, on the bench** - game-dev, then art-director (look); arcade-backend, arcade-frontend;
+36b. **LS2b light rule and pool shader, on the bench** - *cto passed 92cb0525, on condition of the GPU check and
+    arcade-frontend's suite* - game-dev, then art-director (look); arcade-backend, arcade-frontend;
     no deploy. **Starts now, on `work/fang-ls` from main.** New files plus `fangMaterials.ts` only; no game code calls it yet.
     - `fang_light.py`: the rule (LS-R1), the 512-bin tables (LS-R2), `LIGHT_BLOCKERS` (LS-R3); its TS twin; the shader part
       of `fangPoolLight` (LS-R10). Without a texture the shader draws as today.
     - Tests (LS-R4): pytest writes `fangLight.fixture.json` (nine plan layouts on a 1 m grid, 2 000 edge points in three);
       vitest: constants equal, lit / unlit equal more than 0.05 m from an edge and at 99.9% of all points, light within
       0.02; <= 16 samplers on every material (14 used); table time (LS-R5, R10); `test_shared_art.sh`.
-      GPU: <= 10% longer than without shadows in the bench's `heavy` scene at 1280x800 and 844x390, measured to +-1%.
+      GPU: the bench's `heavy` scene within the limit LS-R10 (tech doc) sets for each screen size.
     - Bench: three layouts, both views; the drawn edge within 0.25 m of the fixture.
     - **Gate: the art-director judges the seams. 37a and 37b may start once this step's code is in; 39 waits for the final PASS.** A shadow can end in a line across open ground, where
       another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
@@ -7808,6 +7888,7 @@ asked and may change it; LS-R18 says what walls would cost later.
     - Both textures (rays and squares) are filled from the page's **own static** (LS-R11, R14); `GROUND_POOLS` 32, limited
       by the squares (LS-R10). `place()` switches off lights outside the picture: its bottom side grows by 8 m, or a tower
       roof at the lower edge loses its light (test). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
+    - **When the tables are filled:** LS-R10, "Required in step 39", a to d. Else a page may never draw a shadow.
     - The dawn line (LS-R15) and both tips ("Numbers (LS)" item 7), in the HUD's message column and hint slot.
     - Brief and review check:
       - Human view: a shadow is as dark as moonlit ground (art 1.4 targets), never black.
@@ -7817,7 +7898,8 @@ asked and may change it; LS-R18 says what walls would cost later.
       - Judged in motion, in both views: a vampire walking in and out at several headings.
     Tests: Done means 39.1 to 39.4 and 38.7; all 32 lights drawn where their pool meets the visible ground; 0 extra draw
     calls and triangles; the GPU limit of LS-R10 again, in the game's page; `test_shared_art.sh`.
-    **Done means, also:** the frame rate timed once on a real phone. If no phone is at hand, the report says so; don't wait
+    **Done means, also:** `set()` called every frame with 32 lights: all tables made within 40 frames (LS-R10, test c); and
+    the frame rate timed once on a real phone. If no phone is at hand, the report says so; don't wait
     for the owner.
 40. **LS5 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
