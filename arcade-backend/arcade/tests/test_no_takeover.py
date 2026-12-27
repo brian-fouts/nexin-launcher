@@ -3,6 +3,7 @@ a human's decisions." One guard over every game in the catalog: people who idle,
 no bot code runs it, not one of their choices changes, and their character does nothing: it deals no damage and takes no
 step of its own, also while it is being hit. Bots play only as players of their own."""
 import copy
+import json
 import math
 import random
 import re
@@ -1007,11 +1008,13 @@ def test_a_loss_nobody_saw_changes_nothing_the_bots_do_at_a_tower(gone):
 
 
 # ------------------------------------------------------------------------------- raids beside people (Numbers ST, item 10g)
-def raiders(skill="hard", bots=3, traces=((0, 1),), wood=900, close=True):
+def raiders(skill="hard", bots=3, traces=((0, 1),), wood=900, close=True, speed=None):
     """An idle person and `bots` hero bots at home early on day 2, the wall closed, no tower, two axes by each bot. Every bot
     knows the traces: (which nest spot of the map it points at, straight, from 40 m; how many). (game, bots, the spots)."""
     from .test_fang_botplan import evidence_toward
     g = rp.game(bots=bots, vampires=3, skill=skill)
+    if speed is not None:
+        g.speed = speed
     g.town_round = None
     g.switch_plan(0)
     f = g._f()
@@ -1251,9 +1254,9 @@ def test_a_village_only_bots_run_raids_as_before():
 
 
 # --------------------------------------------------------------- the search on foot after the fire (item 10g point 7, check 18)
-def searching(spot_i=6, away=None, mode="search"):
-    """A hero bot at the entrance of a nest it just burnt, a vampire `away` m from the spot, out of everybody's sight."""
-    g, bs, spots = raiders()
+def searching(spot_i=6, away=None, mode="search", speed="fast"):
+    """A hero bot at the entrance of a nest it just burnt, a vampire `away` from the spot (m east, or m east and north), out of everybody's sight."""
+    g, bs, spots = raiders(speed=speed)
     (b,), = [set_out(g, bs)]
     r, spot = g.bot_raids[b.pid], spots[spot_i]
     for v in g._players():
@@ -1263,7 +1266,8 @@ def searching(spot_i=6, away=None, mode="search"):
     g.sees = lambda a, c: False
     if away is not None:
         sleeper = next(v for v in g._players() if v.side == rp.V)
-        sleeper.x, sleeper.y = spot[0] + away, spot[1]
+        dx, dy = away if isinstance(away, tuple) else (away, 0.0)
+        sleeper.x, sleeper.y = spot[0] + dx, spot[1] + dy
     b.x, b.y = g._walkable(spot[0], spot[1] - 6.4)
     g._halt(b)
     b.hp = b.max = 1e9
@@ -1285,15 +1289,63 @@ def walk_it(g, b, until=lambda r: False):
     return way
 
 
+def test_the_ways_file_is_of_this_map_and_every_spot_is_whole():
+    """Stale: python -m arcade.tools.fang_ways. Of the map's spots at most 1 in 10 may never count as empty: none does."""
+    from arcade.games import fang_search as fs
+    for m in fang.fang_maps.MAPS.values():
+        assert json.loads(fs.file_of(m["id"]).read_text())["src"] == fs.source_hash(m)
+        spots = {(float(s["x"]), float(s["y"])) for a in m["nest_areas"] for s in a["spots"]}
+        assert set(fs.ways(m)) == spots and all(w.whole for w in fs.ways(m).values())
+    g, b, _, _ = searching()
+    assert g.speed_of(b) * g._f() == pytest.approx(fs.HERO_SPEED)
+
+
+@pytest.mark.parametrize("speed", ["fast", "normal"])
 @pytest.mark.parametrize("i", range(9))
-def test_the_two_rounds_come_by_every_place_near_a_burnt_nest_in_time(i):
-    """Whoever stands within 4.5 m, wherever the rock and the trees leave room, was within his touch."""
-    g, b, r, spot = searching(i)
+def test_the_search_touches_every_place_a_body_can_stand_in_time(i, speed):
+    """4 m about the mouth and 5 m about the spot, beside the boulders too, in cells the path grid leaves out."""
+    from arcade.games import fang_search as fs
+    g, b, r, spot = searching(i, speed=speed)
     t = g.t
     way = walk_it(g, b)
-    assert r["done"] and g.t - t <= 16 * g._f() + 0.3 and spot in g.nest_empty
-    cells = [g.nav.center(k) for k in range(len(g.nav.walk)) if g.nav.walk[k] and math.dist(g.nav.center(k), spot) <= 4.5]
-    assert all(min(math.dist(c, p) for p in way) <= 1.5 for c in cells if g._free(*c))
+    assert r["done"] and g.t - t <= 24 * g._f() and spot in g.nest_empty
+    mouth = fs.mouth_of(g.nav, spot)
+    n = [k / 2 for k in range(-22, 23)]
+    want = [p for p in ((spot[0] + x, spot[1] + y) for x in n for y in n)
+            if (math.dist(p, spot) <= 5 or math.dist(p, mouth) <= 4) and g._free(*p)]
+    assert len(want) > 200 and want == [p for p in want if min(math.dist(p, q) for q in way) <= 1.5]
+
+
+@pytest.mark.parametrize("spot_i,at", [(0, (1.5, -7.9)), (0, (2.5, 1.0)), (1, (2.5, 1.5)), (6, (3.0, -6.4))])
+def test_a_vampire_at_the_mouth_or_beside_a_boulder_is_found(spot_i, at):
+    """Seeds 23 and 18: in shade at the cave mouth, 7 m from the spot; in a boulder's cell 2.5 m from it."""
+    g, b, r, spot = searching(spot_i, away=at)
+    assert g._free(spot[0] + at[0], spot[1] + at[1])
+    walk_it(g, b, until=lambda r: r["met"])
+    assert r["met"]
+    g._raid_end(b, r)
+    assert g.nest_empty == {}
+
+
+def test_the_way_is_the_same_while_the_nest_burns():
+    """It is worked out from the bare map: no sun, no shade and no fire is asked, and the game only reads the file."""
+    from arcade.games import fang_search as fs
+    g, b, r, spot = searching(0)
+    cold = fs.plan(g.nav, spot)
+    g.burnt[spot] = g.t + 1e4
+    g.shade = None
+    burning = fs.plan(g.nav, spot)
+    assert cold.strokes == burning.strokes and cold.whole and burning.whole
+    assert [[(round(x, 2), round(y, 2)) for x, y in s] for s in burning.strokes] == fs.ways(g.m)[spot].strokes
+
+
+def test_a_spot_with_a_place_he_cannot_touch_is_never_empty(monkeypatch):
+    from arcade.games import fang_search as fs
+    g, b, r, spot = searching()
+    way = fs.ways(g.m)[spot]
+    monkeypatch.setattr(fs, "ways", lambda m: {spot: fs.Way(way.strokes, [(1.0, 1.0)], way.length)})
+    walk_it(g, b)
+    assert not r["done"] and g.nest_empty == {}
 
 
 @pytest.mark.parametrize("mode", ["search", "storm"])
@@ -1348,7 +1400,7 @@ def test_empty_or_open_goes_by_the_search_not_by_who_may_sleep_there(away, empty
 
 def test_a_search_broken_off_leaves_the_spot_open():
     g, b, r, spot = searching()
-    walk_it(g, b, until=lambda r: "walk" in r and len(r["walk"]) == 1)  # the first round done
+    walk_it(g, b, until=lambda r: "walk" in r and len(r["walk"][0]) < 9)  # well on his way
     g.left = 1.0  # dusk is near: home
     g._raid_step(b, r)
     assert b.pid not in g.bot_raids and g.nest_empty == {} and (spot, g.day) in g.bot_raided
@@ -1358,31 +1410,19 @@ def test_a_search_broken_off_leaves_the_spot_open():
     assert b.pid not in g.bot_raids and not r["done"] and g.nest_empty == {}
 
 
-def test_a_search_never_ends_without_a_step():
-    """From every side of every nest there is a walk; far from it the spot isn't called empty, nor when there is none."""
-    g, b, r, _ = searching()
-    for a in g.m["nest_areas"]:
-        for s in a["spots"]:
-            spot = (float(s["x"]), float(s["y"]))
-            b.x, b.y = g._walkable(spot[0], spot[1] - 6.4)
-            corners = {p for stroke in g._search_walk(b, spot) for p in stroke}
-            assert len(corners) >= 6  # (a cave: rock on three sides)
-            for i in range(12):
-                for d in (3.0, 6.4, 20.0):
-                    b.x, b.y = spot[0] + d * math.sin(i * math.pi / 6), spot[1] - d * math.cos(i * math.pi / 6)
-                    walk = g._search_walk(b, spot)
-                    assert {p for stroke in walk for p in stroke} == corners, (spot, i, d)
-                    assert g._search(b, {"spot": spot}) is False
+def test_a_search_never_ends_without_a_step(monkeypatch):
+    """Called away 20 m off before his first step, or no way known for the spot: it isn't called empty."""
+    from arcade.games import fang_search as fs
     g, b, r, spot = searching()
     b.x, b.y = g._walkable(spot[0], spot[1] - 20)
-    g._goto = lambda *a, **k: None  # called away before his first step
+    g._goto = lambda *a, **k: None
     walk_it(g, b)
     assert not r["done"] and g.nest_empty == {}
+    monkeypatch.setattr(fs, "ways", lambda m: {})
     g, b, r, spot = searching()
-    g._search_walk = lambda u, spot: []
     t = g.t
     walk_it(g, b)
-    assert not r["done"] and g.nest_empty == {} and g.t - t >= 16 * g._f()
+    assert not r["done"] and g.nest_empty == {} and g.t - t >= 24 * g._f()
 
 
 def test_the_search_goes_the_same_way_whoever_hides_there():
