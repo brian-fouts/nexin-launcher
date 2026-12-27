@@ -295,7 +295,8 @@ class Targets:
             return None
         if good == "water":
             return NO_WATER
-        return BARREN if p.grown + p.game < need else NO_FOOD
+        hunt = p.game if self._herds_left() else min(HUNT_DAY * (p.at.get("hunt", 0) - (less == "hunt")), p.game)
+        return BARREN if p.grown + hunt < need else NO_FOOD  # (no game left: one more hunter brings nothing more)
 
     def _leave_lacks(self, p, work):
         """`_day_lacks` were one at `work` to leave it; the last one at the water or the food never may."""
@@ -646,6 +647,8 @@ class Targets:
             grows = min(DAY_LOAD * (on + 1), p.grown) - min(DAY_LOAD * on, p.grown)
             on = p.at.get("hunt", 0)
             runs = min(HUNT_DAY * (on + 1), p.game) - min(HUNT_DAY * on, p.game) if self._herds_left() else 0
+            if not grows and not runs:
+                return NOBODY
             work = "hunt" if runs > (grows if p.berries else 0) else "berries"  # (bushes picked bare bear again at dawn)
         if work != "hunt":
             node = self._nearest_node(work, *p.door) or next((n for n in self.nodes if n["kind"] == work), None)

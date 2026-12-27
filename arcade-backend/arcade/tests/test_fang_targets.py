@@ -794,6 +794,25 @@ def test_the_size_target_sends_one_for_food_then_buys():
     assert jobs(g) == now and g.settlers == 3
 
 
+def test_nobody_is_sent_for_food_that_more_hands_do_not_bring():
+    """Herds at their floor, the meat home, the pickers bring all that grows, nobody hunts any more: nothing helps."""
+    g = small(23, "berries", "water", "water", *["wood"] * 5, food=126, free=True)
+    g.meat_day = 36
+    was = jobs(g)
+    size(g)
+    one_pass(g, 10 * int(30 * g._f()))
+    assert jobs(g) == was and g.settlers == 0 and g.target_code[ft.SIZE] == ft.BARREN
+
+
+def test_no_more_go_to_the_water_than_a_day_needs():
+    g = small(27, "berries", "berries", "hunt", *["wood"] * 9, food=2000, game=True, free=True)
+    size(g)
+    for _ in range(10 * int(30 * g._f())):
+        g.res.update(food=2000, water=60)  # short of a settler's price and the next dawn: none is bought
+        one_pass(g)
+    assert g._town_count().on["water"] == 1 and g.settlers == 0  # 56 a day
+
+
 def test_the_next_one_goes_30_seconds_later():
     g = small(27, "berries", "water", *["wood"] * 9, water=80, free=True)
     work(g, next(v for v in folk(g) if g._work_of(v) == "water"), "wood")  # nobody at the river: 56 a day, one brings 60
