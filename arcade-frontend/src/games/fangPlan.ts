@@ -202,7 +202,7 @@ export class WallAsk {
   private known = new Map<string, number>();
   private key = (kind: string, f: number, x: number, y: number) => `${kind}:${f}:${Math.round(x)}:${Math.round(y)}`;
   /** The line for the hint slot, or null; `send` puts the question. */
-  line(kind: Kind, r: Rect, f: number, now: number, send: (m: object) => void): string | null {
+  line(kind: Kind, r: Rect, f: number, now: number, send: (m: Record<string, unknown>) => void): string | null {
     const k = this.key(kind, f, r.x0, r.y0);
     if (now - this.at >= (k === this.asked ? WallAsk.AGAIN : WallAsk.WAIT)) {
       this.asked = k; this.at = now;

@@ -346,7 +346,7 @@ describe("nobody else", () => {
 describe("a building in hand over the plan's line (TP 13 b)", () => {
   const ON_LINE = [1, 1, [[0, 100, 70, 0], [1, 104, 70, 0]]]; // the pointer is at (100, 70)
   const pick = () => { key("b"); key("3"); };
-  it("the hint slot says what the server answered; on a phone too; placing goes on as ever", async () => {
+  it("the hint slot says what the server answered, in the HUD", async () => {
     await start();
     tick({}, { ...inForce, plan: ON_LINE });
     dom.dispatch(dom.canvas, "pointermove", { clientX: 100, clientY: 100 });
