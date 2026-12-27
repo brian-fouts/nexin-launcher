@@ -42,7 +42,7 @@ class BotWalls:
     def _walls_init(self):
         self.bot_hands: dict = {}  # hero bot pid -> its Hands
         self._wall_left = (None, (), ())
-        self._wall_items = (None, {})  # (plan, its pieces' identity -> item, in build order)
+        self._wall_items = (None, {})  # (`town_lay()`, its pieces' identity -> item, in build order)
         self._wall_day = None  # (day, plan) the wall went first
         self._bots_work = (None, 0.0)  # (the day, the plan and the bots' pieces as remembered, since when)
         self._hand_look = (None, 0, False)  # (a tick and its stock, `_hand_cap`, `_dawn_covered`)
@@ -57,8 +57,9 @@ class BotWalls:
         from here: an item, or None for the next piece of the line). Worked out once a change of either."""
         key = (self.hknown_ver, self.town_ver, self.town_plan)
         if self._wall_left[0] != key:
-            if self._wall_items[0] != self.town_plan:
-                self._wall_items = (self.town_plan, {e[1]: self._piece_item(e) for e in self._plan_pieces() if e[0][0] != "forge"})
+            pieces, lay = self._plan_pieces(), self.town_lay()
+            if self._wall_items[0] is not lay:
+                self._wall_items = (lay, {e[1]: self._piece_item(e) for e in pieces if e[0][0] != "forge"})
             items, known, out = self._wall_items[1], {self._plan_ident(row) for row, _ in self.hrows.values()}, self.town_out
             queue = [(items[e[1]], far) for e, far, _ in self._line_queue(known)]
             stood = sum(at not in out for at in self._plan_ring) - len(queue)
@@ -174,24 +175,29 @@ class BotWalls:
     # ------------------------------------------------------------------------------------------- what stands in its place
     def _gap_tick(self):
         """Once a second: the line stands but for places something of a person's is in. Bots don't touch that, so its owner
-        is told of the gap: once, and again GAP_WARN_S before each nightfall while it is open ("Numbers (TP)" 13 c)."""
+        is told of the gap when the wall can't go round it (fang_bend): once, and again GAP_WARN_S before each nightfall while it is open ("Numbers (TP)" 13 c)."""
         if self.tick_no % self.TICK != 11:
             return
         self.forges_tell()
         if self.town_plan < 0 or self.night() or self.bot_village():
             return
+        if self.town_bends:
+            self.bends_look()
         queue = self._wall_plan()[0]
         if not queue:
             return
         rows = [row for row, _ in self.hrows.values()]
         if any(row[7] < 3 and self._plan_ident(row)[0] == "line" for row in rows):
             return
-        found = {}
+        found, blocked = {}, {}
+        ids = {it: at for at, it in self._wall_items[1].items()}
         for it, _ in queue:
             b = self._in_its_place(it, rows)
             if b is None:
                 return  # this one can still be built
-            found.setdefault(b.bid, (b, it))
+            blocked[ids[it]] = b
+        for at in self.bend_round(blocked):
+            found.setdefault(blocked[at].bid, (blocked[at], self._wall_items[1][at]))
         late = self._night_times()[1] - self.t <= GAP_WARN_S * self._f()
         for bid, (b, it) in found.items():
             told = self.gaps_told.get(bid)

@@ -180,3 +180,42 @@ export const PLAN_WHO = "Pick a villager to build the plan, or stand by a storeh
  *  go on working. */
 export const PLAN_TILE = { key: "plan", hot: "P", label: "Build the plan", desc: "the picked workers put up the town plan's next piece, and the next, and keep it repaired, until told otherwise; the number: how many have this job" } as const;
 export const CHANGE_TILE = { key: "propose", hot: "P", label: "Change plan", desc: "propose another town plan: by day, at a storehouse; the others get 30 seconds to vote" } as const;
+
+// ------------------------------------------------------------------------------------------------ before the click (item 13 b)
+export const LEAVES_GAP = "The wall goes here: this leaves a gap.", GOES_ROUND = "The wall will go round this.";
+interface Rect { x0: number; y0: number; x1: number; y1: number }
+/** Would `kind` on this footprint take the place of a piece of the plan's line that isn't there yet? A wall or gate in the
+ *  piece's own place is that piece. */
+export function inLinesWay(plan: Plan | null, rows: readonly BuildingRow[], kind: Kind, r: Rect): boolean {
+  if (!plan) return false;
+  const own = inLine(kind) ? ident(kind, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.x1 - r.x0 >= r.y1 - r.y0) : "";
+  const hit = plan.pieces.filter((p) => inLine(p.kind) && covers(r as BuildingRow, p)).map(pieceId);
+  return hit.length > 0 && !hit.includes(own) && hit.some((id) => !rows.some((b) => rowId(b) === id));
+}
+/** What the wall does round the building in hand: only the server knows whether the bots find a way round, so the page asks
+ *  ({t: "plan", a: "ask"}) once a spot, and again after a while; the answer is the fx `wallask` {kd, f, x, y, r}. */
+export class WallAsk {
+  static readonly WAIT = 350; // ms between two asks (the server takes one every 0.3 s)
+  static readonly AGAIN = 2000; // ms: the town around it may have changed
+  private asked = "";
+  private at = -Infinity;
+  private known = new Map<string, number>();
+  private key = (kind: string, f: number, x: number, y: number) => `${kind}:${f}:${Math.round(x)}:${Math.round(y)}`;
+  /** The line for the hint slot, or null; `send` puts the question. */
+  line(kind: Kind, r: Rect, f: number, now: number, send: (m: object) => void): string | null {
+    const k = this.key(kind, f, r.x0, r.y0);
+    if (now - this.at >= (k === this.asked ? WallAsk.AGAIN : WallAsk.WAIT)) {
+      this.asked = k; this.at = now;
+      send({ t: "plan", a: "ask", k: kind, f, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
+    }
+    const a = this.known.get(k);
+    return a === 1 ? LEAVES_GAP : a === 2 ? GOES_ROUND : null;
+  }
+  take(e: { kd?: string; f?: number; x?: number; y?: number; r?: number }) {
+    if (typeof e.kd !== "string" || typeof e.r !== "number") return;
+    if (this.known.size > 200) this.known.clear();
+    this.known.set(this.key(e.kd, e.f ?? 0, e.x ?? 0, e.y ?? 0), e.r);
+  }
+  /** Another plan, or nothing in hand: what was said no longer holds. */
+  clear() { if (this.asked) { this.asked = ""; this.known.clear(); } }
+}

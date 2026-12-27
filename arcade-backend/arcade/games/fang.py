@@ -29,6 +29,7 @@ from .fang_skills import Skills
 from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_targets import Targets
 from .fang_teach import Teach
+from .fang_bend import Bends
 from .fang_town import TownPlans
 from .fang_vampire import VampireCore
 from .fang_dim import BotDim
@@ -255,7 +256,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
+class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, Bends, TownPlans, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
@@ -334,6 +335,7 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
         self._skills_init()  # step 17a: villager skills, "given by hand" (fang_skills)
         self._repair_init()  # the villagers' Repair job (fang_repair)
         self._forge_init()  # step 18 (VS): the forge and the weapon rack (fang_forge)
+        self._bends_init()
         self._town_init()  # step 26 (TP): the town plan, its offer and votes (fang_town)
         self._build_init()  # step 27a: who builds it (fang_build)
         self._targets_init()  # step 32 (ST): the village's standing targets (fang_targets)
@@ -1194,7 +1196,7 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
         me = self.units.get(uid) if uid is not None else None
         if k in ("plan", "title"):  # TP-R8, VS-R8: the humans' alone, and no watcher's, not even of a bots-only room or after the end
             return me is not None and me.side == HUMANS
-        if k in ("tgset", "tgwait", "word"):  # ST-R10: as those; the last two are for one player
+        if k in ("tgset", "tgwait", "word", "wallask"):  # ST-R10: as those; the others are for one player
             return me is not None and me.side == HUMANS and e.get("to", pid) == pid
         if me is None:
             return bool(self.result) or self.bots_only()

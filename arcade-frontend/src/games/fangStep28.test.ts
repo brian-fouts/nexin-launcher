@@ -342,3 +342,29 @@ describe("nobody else", () => {
     for (const t of [status(), hint(), dom.hud.all("cmdtile").map((x) => x.innerHTML).join()]) expect(t).not.toMatch(/Firelight|Stone Ring|Watchposts|plan/i);
   });
 });
+
+describe("a building in hand over the plan's line (TP 13 b)", () => {
+  const ON_LINE = [1, 1, [[0, 100, 70, 0], [1, 104, 70, 0]]]; // the pointer is at (100, 70)
+  const pick = () => { key("b"); key("3"); };
+  it("the hint slot says what the server answered; on a phone too; placing goes on as ever", async () => {
+    await start();
+    tick({}, { ...inForce, plan: ON_LINE });
+    dom.dispatch(dom.canvas, "pointermove", { clientX: 100, clientY: 100 });
+    pick(); tick();
+    const asked = sent.filter((m) => m.a === "ask");
+    expect(asked).toHaveLength(1);
+    const { k, f, x, y } = asked[0];
+    const w = k === "wall" || k === "gate" ? [2, 1] : k === "tower" || k === "forge" ? [2, 2] : [1, 1];
+    const e = { k: "wallask", kd: k, f, x: x - w[0], y: y - w[1] };
+    expect(hint()).toContain("turn");
+    tick({}, undefined, [{ ...e, r: 1 }]); expect(hint()).toBe("The wall goes here: this leaves a gap.");
+    tick({}, undefined, [{ ...e, r: 2 }]); expect(hint()).toBe("The wall will go round this.");
+    key("escape"); tick(); expect(hint()).not.toContain("wall will go");
+  });
+  it("a vampire's page never asks and never says it", async () => {
+    await start();
+    tick(vampire, { ...inForce, plan: ON_LINE });
+    pick(); tick(vampire, undefined, [{ k: "wallask", kd: "tower", f: 0, x: 98, y: 68, r: 1 }]);
+    expect(sent.filter((m) => m.a === "ask")).toEqual([]); expect(hint() ?? "").not.toContain("The wall");
+  });
+});

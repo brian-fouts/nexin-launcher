@@ -672,9 +672,12 @@ def test_only_a_bots_wall_takes_the_ground_before_a_persons_forge_and_only_with_
 
 
 # ------------------------------------------------------------------------------------------- a gap that stays is told (13 c)
-def blocked(kind, side="south"):
-    """The line stands but for one place, and this building of a person's is in it: (game, building)."""
-    g = village(plan=T.FIRELIGHT)
+def blocked(kind, side="south", bends=False, **kw):
+    """The line stands but for one place, and this building of a person's is in it: (game, building). Without `bends` no
+    wall fits round it (test_fang_bend has those that do)."""
+    g = village(**{"plan": T.FIRELIGHT, **kw})
+    if not bends:
+        g.bend_for = lambda *a: None
     g._wall_plan()
     v = g.m["village"]
     line = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"]
@@ -723,6 +726,7 @@ def test_no_gap_line_while_a_piece_can_still_be_built_or_for_a_bots_building():
 def test_a_forge_without_a_free_side_leaves_the_gap_and_says_so():
     g, it, b = gap_with_forge()
     g._smith_room = lambda *a: False
+    g.bend_for = lambda *a: None
     said = words(g)
     run(g, 20)
     assert said == ["Gap in the south wall: your forge is in its place."] and b.at == b.f and len(g._wall_plan()[0]) == 1
