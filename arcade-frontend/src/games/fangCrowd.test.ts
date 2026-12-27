@@ -1,11 +1,13 @@
 // CR: a townsperson's hidden tools, loads and weapons aren't drawn, and nothing that shows is ever left out.
+// @ts-ignore node types are not in the build
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { crowdRows } from "./fangBenchPage";
 import { WEAPONS, WEAPON_CODE } from "./fangLogic";
 import { shrink } from "./fangShrink";
-import { shrinkLater } from "./fangShrinkLater";
+import { Shrinker } from "./fangShrinkLater";
 import { BodyLists, Crowd, type Person, FAR_BODY, FULL_KEEP_M, FULL_MAX, FullPick, PROP_GONE, dress, shadeFar, skinOf, type Dressed } from "./fangCrowd";
 
 type V = { at: [number, number, number]; on: [number, number][] }; // a vertex and its [bone, weight]s
@@ -114,21 +116,43 @@ describe("the props of a townsperson (CR)", () => {
 });
 
 describe("the shorter lists come from a worker (CR)", () => {
-  class Fake { static made = 0; static ended = 0; static fail = false; onmessage: any; onerror: any;
+  class Fake { static made = 0; static ended = 0; static mode: "answers" | "fails" | "silent" | "refuses" = "answers"; onmessage: any; onerror: any;
     constructor() { Fake.made++; }
-    postMessage(d: any) { queueMicrotask(() => (Fake.fail ? this.onerror() : this.onmessage({ data: { id: d.id, list: shrink(d.idx, d.pts, d.target) } }))); }
+    postMessage(d: any) {
+      if (Fake.mode === "refuses") throw new Error("can't be sent");
+      if (Fake.mode !== "silent") queueMicrotask(() => (Fake.mode === "fails" ? this.onerror() : this.onmessage({ data: { id: d.id, list: shrink(d.idx, d.pts, d.target) } })));
+    }
     terminate() { Fake.ended++; } }
-  afterEach(() => vi.unstubAllGlobals());
+  const use = (mode: typeof Fake.mode) => { vi.stubGlobal("Worker", Fake); Fake.made = Fake.ended = 0; Fake.mode = mode; return new Shrinker(); };
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   const g = new THREE.SphereGeometry(1, 16, 12), idx = Uint32Array.from(g.index!.array), pts = { position: g.getAttribute("position").array };
+  const model = (setFar = vi.fn()) => ({ body: idx, points: () => pts, setFar });
+
   it("one worker for all models, ended after the last", async () => {
-    vi.stubGlobal("Worker", Fake);
-    const [a, b] = await Promise.all([shrinkLater(idx, pts, 100), shrinkLater(idx, pts, 60)]);
+    const s = use("answers"), [a, b] = await Promise.all([s.shrink(idx, pts, 100), s.shrink(idx, pts, 60)]);
     expect([a!.length / 3 <= 100, b!.length / 3 <= 60, Fake.made, Fake.ended]).toEqual([true, true, 1, 1]);
-    expect(await shrinkLater(idx, pts, 100)).toEqual(a);
+    const m = model(); await s.far(m, 100); expect(m.setFar.mock.calls).toEqual([[a]]);
   });
-  it("without one, or when it fails, everybody keeps the full body", async () => {
-    vi.stubGlobal("Worker", undefined); expect(await shrinkLater(idx, pts, 100)).toBeNull();
-    vi.stubGlobal("Worker", Fake); Fake.fail = true; expect(await Promise.all([shrinkLater(idx, pts, 100), shrinkLater(idx, pts, 90)])).toEqual([null, null]); Fake.fail = false;
+  it("without one, or when it fails or takes nothing, everybody keeps the full body", async () => {
+    for (const mode of ["fails", "refuses"] as const) {
+      const s = use(mode), a = model(), b = model(); await Promise.all([s.far(a, 100), s.far(b, 90)]);
+      expect([a.setFar.mock.calls.length, b.setFar.mock.calls.length, Fake.made - Fake.ended]).toEqual([0, 0, 0]);
+    }
+    const s = use("answers"), m = model(); vi.stubGlobal("Worker", undefined); await s.far(m, 100); expect(m.setFar).not.toHaveBeenCalled();
+  });
+  it("an error on the way is said, never thrown", async () => {
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await use("answers").far(model(vi.fn(() => { throw new Error("no"); })), 100);
+    await use("answers").far({ ...model(), points: () => { throw new Error("no"); } }, 100);
+    expect(said).toHaveBeenCalledTimes(2);
+  });
+  it("a worker that hasn't answered ends with the scene, and nothing comes after", async () => {
+    const s = use("silent"), m = model(), job = s.far(m, 100); expect([Fake.made, Fake.ended]).toEqual([1, 0]);
+    s.dispose(); await job; expect([m.setFar.mock.calls.length, Fake.ended]).toEqual([0, 1]);
+    await s.far(m, 100); expect(Fake.made).toBe(1);
+    const late = use("answers"), n = model(), j = late.far(n, 100); await Promise.resolve(); late.dispose(); await j; expect(n.setFar).not.toHaveBeenCalled();
+    const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string;
+    expect(src.slice(src.indexOf("  destroy() {"))).toMatch(/this\.shrinker\.dispose\(\);/); // the scene does end it
   });
 });
 

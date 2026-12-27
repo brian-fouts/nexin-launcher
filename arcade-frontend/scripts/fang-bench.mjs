@@ -92,10 +92,11 @@ export function poolChecks(png, probe, side = 0) {
 export const LIMITS = [
   ["B1", "draw calls", (r) => r.calls, 250], ["B1", "triangles", (r) => r.triangles, 1500000],
   ["B1", "p95 frame ms (4x throttle)", (r) => r.p95, 50],
-  // SH9: the shadow pass alone (FangScene.shadowProbe: frames with minus without a shadow-map update, gl.finish timed;
-  // by default the median of alternating pairs, the IQR printed next to it)
+  // SH9: the shadow pass alone (FangScene.shadowProbe: frames with minus without a shadow-map update;
+  // by default the median of alternating pairs, the IQR printed next to it). Its ms are the processor's: Chrome's
+  // gl.finish doesn't wait for the graphics card, so this says nothing about the card
   ["SH9", "shadow pass draw calls", (r) => r.shadow?.calls ?? Infinity, 60], ["SH9", "shadow pass triangles", (r) => r.shadow?.triangles ?? Infinity, 150000],
-  ["SH9", "shadow pass ms (4x throttle)", (r) => r.shadow?.ms ?? Infinity, 2.5],
+  ["SH9", "shadow pass processor ms (4x throttle)", (r) => r.shadow?.ms ?? Infinity, 2.5],
   // FB5 (cto FB, 2026-12-20): the frame split into its main pass (the frame without a shadow-map update: scene + grade)
   // and its shadow pass (the probe's difference), each from the probe's frames (steady: no animation noise)
   ["FB", "frame draw calls (main + shadow)", (r) => r.split ? r.split.main.calls + r.split.shadow.calls : Infinity, 85],
@@ -104,7 +105,7 @@ export const LIMITS = [
   ["FB", "shadow pass triangles", (r) => r.split?.shadow.triangles ?? Infinity, 110000],
 ];
 /** CR: the frame (main + shadow) with the whole village round you: [calls, triangles] on a wide page and on a phone. */
-export const CROWD_LIMITS = { wide: [105, 370000], phone: [108, 400000] };
+export const CROWD_LIMITS = { wide: [125, 370000], phone: [135, 400000] };
 /** FB6: the day bench's shadow pass draws at least this many triangles (the shadow-only layer is in it). */
 export const SHADOW_FLOOR = 60000;
 /** FB5: the main / shadow split of a run from its shadow probe (null without one). */

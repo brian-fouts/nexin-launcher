@@ -20,7 +20,7 @@ import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } fr
 import { Arrivals, addLeave, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { ActorPool, DyeCache } from "./fangActors";
 import { BodyLists, FAR_BODY, FAR_HERO, Crowd, shadeFar, skinOf, type Dressed } from "./fangCrowd";
-import { shrinkLater } from "./fangShrinkLater";
+import { Shrinker } from "./fangShrinkLater";
 import { CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { color } from "../util";
 import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
@@ -791,6 +791,7 @@ export class FangScene {
   }
 
   // -------------------------------------------------------------------------------------------------- characters
+  private shrinker = new Shrinker(); // ends with the scene (destroy)
   private loadModel(name: string) {
     if (this.models.has(name)) return;
     this.models.set(name, "loading");
@@ -801,7 +802,7 @@ export class FangScene {
       for (const k of smithWays(list)) c.clips.set(k.name, k);
       const skin = CROWD_MODELS.has(name) ? skinOf(c.model) : null, lists = skin && BodyLists.of(skin);
       this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit, lists });
-      if (lists) shrinkLater(lists.body, lists.points(), name === MODEL[KIND.hero] ? FAR_HERO : FAR_BODY).then((far) => { if (far && !this.disposed) lists.setFar(far); });
+      if (lists) void this.shrinker.far(lists, name === MODEL[KIND.hero] ? FAR_HERO : FAR_BODY); // never rejects
       if (name === MODEL[KIND.vampire] || name === VAMPIRE_S3_MODEL) this.vampires.push({ model: c.model, seen: false, own: false });
     }, () => { this.models.set(name, "missing"); if (FALLBACK[name]) this.loadModel(FALLBACK[name]); }); // not landed yet: its stand-in
   }
@@ -1468,8 +1469,9 @@ export class FangScene {
   }
 
   /** B1/SH9 (scripts/fang-bench.mjs): the shadow pass alone, from the last frame's light. Default "pairs": `n` pairs of
-   *  frames with and without a shadow-map update, alternating (fangShadowProbe.pairOrder), gl.finish around each so ms
-   *  include the GPU; ms = the median per-pair difference, with its IQR (load-proof on a busy Mac). "seq" (the old
+   *  frames with and without a shadow-map update, alternating (fangShadowProbe.pairOrder), gl.finish around each.
+   *  ms is the processor's part only: Chrome's gl.finish doesn't wait for the graphics card (2026-12-27; reading one
+   *  pixel back does). It is the median per-pair difference, with its IQR (load-proof on a busy Mac). "seq" (the old
    *  probe): `n` with, then `n` without, mean minus mean. */
   shadowProbe(n = 60, mode: "pairs" | "seq" = "pairs"): { calls: number; triangles: number; ms: number; iqr?: number; q1?: number; q3?: number; pairs?: number; mode: string; main: { calls: number; triangles: number } } {
     const r = this.renderer, gl = r.getContext(), info = r.info.render;
@@ -1517,6 +1519,7 @@ export class FangScene {
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();
     for (const a of this.actors.all.values()) { a.mats.forEach((m) => m.dispose()); bodyGeometries(a.body).forEach((g) => g.dispose()); } // bodies still lying at the end: their own geometries (not in owned)
+    this.shrinker.dispose();
     this.models.forEach((m) => typeof m !== "string" && m.lists?.dispose());
     this.dyeCache.dispose();
     this.trees.dispose();
