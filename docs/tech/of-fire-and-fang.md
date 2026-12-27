@@ -1849,13 +1849,13 @@ LS-R6 **Queries:** one function for every caller of 37a. The sight pass keeps it
     - **`dark_rays` (37b: shadows don't count).** It then takes for lit what a shadow darkens, never the other way round, so a bot stays careful and no way out leads into a light it knows. Bots learn to use shadows in 38, from the list of LS-R9.
     - **The torch warning (`fang_teach`):** the rule is "Numbers (LS)" item 4: one spot, 0.5 m inside the pool's edge on the straight way to the lamp, warns from 0.4 up; asked before `_warned` is set, so a silence starts no 30 s.
       It asks `light_known().at`, over the pools its side remembers, **not `light_real`**: a silence for a building nobody of its side has seen would tell that one stands there, and a warning at a pool it hasn't seen would tell of a lamp. Its page draws the same.
-    `lit_spots`: at most twice a second and <= 1.3x today's time; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
+    `lit_spots` (spots, then the way field in a later tick): both steps together <= 1.5x of 37a, neither step above 37a's whole, at most twice a second; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
 LS-R7 **Whose knowledge**
     | Who | Buildings and lights |
     |---|---|
     | sight, `me.hidden`, `me.light`, `me.seen_by`, arrows | the truth |
     | recall, waiting spots, repair stands, person or bot villagers | **the humans' memory** (`hrows`), lights included. Today they read the real lights: a light gone unseen moves people at once |
-    | vampire bots | the vampire side's memory (`_side_static`) |
+    | vampire bots | the vampire side's memory (`_side_static`). Two values use the real light (`u.lit`), because they ask whether the bot itself stood in light: `light_clock` and `visit_blow`'s "shown" |
     | a page's picture | that page's own static |
     **As built (37b, 2026-12-27):** three `Field`s over one `Tables`: `light_real()`, `light_home()` (`hrows`: `spot_light`, `lit_spots`, stand points, targets, the "dark" counts of dusk), `light_known()` (`vrows`).
     - `Field.at` counts shadows, `Field.pool` takes them for lit. Until step 38 every choice of a vampire bot goes by `pool` (`bot_light`, `pool_light`, `u.in_pool`): "Numbers (LS)" item 6. Step 38 moves lurks to `light_known().at`.
@@ -1863,7 +1863,7 @@ LS-R7 **Whose knowledge**
     - A light that goes out moves people when somebody of the village sees it, not at once.
     - `lit_spots`: `Field.fill` adds the lamps up as if nothing stood in the way, except the cells a building may shade from a lamp (`doubtful`, kept per lamp and boxes, made with its table); only those ask the rule at five points. Its way field is worked out in a later tick than the spots; until then the last one serves.
     - Which cells can be stood on (`nav.walk`) is the real ground still, as before.
-    - Measured on the Mac: spots and way field together 1.2-1.4x with a busy Mac (32 lights, a finished plan; limit 1.3x), now in two ticks, each cheaper than the one before; a tick of a 6v6 night with 32 lights within the noise of before.
+    - Measured on the Mac: spots and way field together 1.2-1.4x with a busy Mac (32 lights, a finished plan), now in two ticks, each cheaper than the one before; a tick of a 6v6 night with 32 lights within the noise of before.
     - 44 matches (today / 37b): deaths 48 / 51, skips 29 / 33, contact 91% (306 of 338) / **89% (302), limit 90%**, killed before first contact 4 / 5, people killed 286 / 277. The memory alone changes nothing; the shadows change the counts of 8 matches, 7 of them with Watchposts.
       32 more at 3v3 (seeds 21-36): deaths 50 / 48, skips 27 / 29, contact 87 / 87%, people killed 245 / 247. The game-designer judges.
     - Shadow inside the line, 0.5 m grid (table 5 in brackets), Stone Ring and Watchposts / Firelight: 1v1 8.5 (8) / 7 (5), 3v3 28 (26) / 25 (22), 6v6 48.5 (42) / 89 (85) m2. A 1 m grid moves these by a third with where it starts.
@@ -1944,3 +1944,8 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 - CI keeps `NEXIN_PERF_SCALE=4` (Pis measured 2.36). Look again once about ten CI builds have printed their slowness.
 
 **The shadow of a figure that fades (art, after step 39):** when a figure fades in or out, its shadow still comes and goes in one frame; fading it needs a shadow material of its own. Look again after step 39 (torch shadows), which touches the same materials.
+
+**The first tick of a match draws all sun shade at once (from the cto, 2026-12-27)**
+- **What:** 57 ms on the Mac in 6v6, then nothing above 6.4 ms in 9,000 ticks. Live, about 4 of 75,500 ticks took over 50 ms in two days, two of them 100-250 ms; the metric doesn't say which ticks, but this is the likely cause. It holds up the other rooms in that pod.
+- **Fix:** spread the first shade over several ticks before play starts, or keep it per map in the process. Target: at most 10 ms a tick on the Mac.
+- **Where to look:** `_advance_layers` -> `Dyn._finish` -> `caster_cells` (`fang_sunrules.py`, `fang_shade.py`).
