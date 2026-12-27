@@ -460,6 +460,7 @@ class Village:
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
+        self.meat_day = 0  # meat brought home since dawn (rule D of the targets)
         self._no_game = False  # a default hunter found every herd at its floor today: what the targets know of the game
         self.herd_floor = []  # per herd: what default hunters leave (spare_floor of its size at match start)
         self.carcasses = {}
@@ -1846,7 +1847,7 @@ class Village:
                 hungry += 1
         self._refill_berries()
         self.regrow_herds()
-        self._no_game = False
+        self._no_game, self.meat_day = False, 0
         came = 0
         sx, sy = self.storehouses()[0].door if self.storehouses() else self.m["village"]["storehouse"]
         while self.settlers > 0:
@@ -2098,6 +2099,8 @@ class Village:
         if self._arrive(u, *home.door, think, near=1.5):
             k, n = u.carry
             self.res[FOOD_OF[k]] += n
+            if k == "meat":
+                self.meat_day += n
             u.carry = None
             u.work = 0.0
             u.state = 1  # the load is down: it walks back to work empty (a carry state always has a load)

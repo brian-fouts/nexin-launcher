@@ -248,7 +248,9 @@ class Targets:
         bushes = [n["amt"] for n in self.nodes if n["kind"] == "berries"]
         p.berries = sum(bushes)
         p.grown = BERRY_BUSH * min(len(bushes), math.ceil(1.5 * self.s0 / BERRY_BUSH))  # what they bear at a dawn
-        p.game = HUNT_DAY * max(1, self.s0 // HUNT_S0) if self._herds_left() else 0
+        p.game = HUNT_DAY * max(1, self.s0 // HUNT_S0)
+        if not self._herds_left():
+            p.game = min(p.game, self.meat_day)  # what they brought home since dawn: a herd that is gone gives none tomorrow
         homes = [r for r, _ in self.hrows.values() if KINDS[r[1]] == "storehouse" and r[7] == 3]
         p.house = bool(homes)
         p.door = self.storehouses()[0].door if self.storehouses() else None

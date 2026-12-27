@@ -740,6 +740,37 @@ def test_who_fell_unseen_eats_and_gathers_on_until_they_know(trade, told_code, s
         assert c.target_code[ft.SIZE] == told_code
 
 
+def test_meat_brought_home_today_still_counts_when_the_herds_are_at_their_floor():
+    """Bushes bare and herds down by second 100: a day's food came in all the same."""
+    g = small(23, "berries", "berries", "hunt", "water", "water", food=126)
+    for n in g.nodes:
+        if n["kind"] == "berries":
+            n["amt"] = 0
+    hunter = next(v for v in folk(g) if g._work_of(v) == "hunt")
+    b = g.storehouses()[0]
+    hunter.carry, (hunter.x, hunter.y) = ("meat", 36), b.door
+    was = g.res["food"]
+    g._deliver(hunter, True)
+    assert g.res["food"] == was + 36 and g.meat_day == 36
+    g.res["food"] = 126
+    size(g)
+    one_pass(g)
+    assert g.settlers == 1  # 40 + 36 for 48
+    g.res["food"] = 126
+    want(g, ft.SIZE, 0)
+    for v in folk(g):
+        if g._work_of(v) == "stone":
+            work(g, v, "wood")
+        if g._work_of(v) not in ("berries", "hunt"):
+            g.give_by_hand("h0", v)
+    g.res["stone"] = 100
+    want(g, ft.STONE, 200)
+    one_pass(g, 40)
+    assert (g._town_count().on["berries"], g._town_count().on["hunt"]) == (1, 1)
+    g._dawn()
+    assert g.meat_day == 0 and g._herds_left()
+
+
 def test_a_weapon_keeps_the_reserve_and_the_rack_goes_first():
     """Done means 7."""
     g = village()
