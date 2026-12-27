@@ -1471,6 +1471,49 @@ def test_recruits_go_to_a_storehouse_lost_unseen_and_the_price_comes_back_when_t
     assert all(b.units[i].kind == fang.VILLAGER and b.units[i].aim is None and not b.units[i].errand and b.units[i].job[0] != "arm" for i in ids)
 
 
+@pytest.mark.parametrize("second", [False, True])
+def test_a_recruit_with_a_load_keeps_it_when_the_storehouse_is_lost_unseen(second):
+    """He carries it to the gap and on; it goes in once, where a storehouse stands, and the price comes back once."""
+    g = village(3)
+    old = g.storehouses()[0]
+    v = folk(g, fang.VILLAGER)[0]
+    for u in g.units.values():  # nobody else near enough to see it, or bringing anything
+        if u is not v and u.side == H:
+            u.x, u.y = g._walkable(old.door[0] + (u.uid % 7) * 2 - 6, g.play[3] - 4 - u.uid % 3)
+            u.job = ("hold", u.x, u.y) if u in folk(g) else u.job
+    v.x, v.y = g._walkable(old.door[0], g.play[3] - 12)
+    v.carry = ("stone", 9)
+    had = dict(g.res)
+    price = fv.WEAPONS["axe"]["cost"]
+    assert price["stone"] and g.arm_unit(v, "axe", None)
+    g.destroy_building(old.bid)
+    assert g.lost_known(old.bid) is not None and not g.storehouses()
+
+    def go(done, s=90):
+        for _ in range(s * g.TICK):
+            if done():
+                return
+            g.step(DT)
+        raise AssertionError("never")
+
+    def store():
+        return {k: g.res[k] for k in ("wood", "stone")}
+    paid = {k: had[k] - price[k] for k in ("wood", "stone")}
+    go(lambda: g.lost_known(old.bid) is None)
+    assert v.carry == ("stone", 9) and store() == paid and v.kind == fang.VILLAGER
+    if not second:  # let go with nowhere to arm: the price once, the load still his
+        v.job, v.errand = ("hold", v.x, v.y), False
+        for _ in range(3 * g.TICK):
+            g.step(DT)
+        assert not g._arming and v.carry == ("stone", 9) and store() == {k: had[k] for k in ("wood", "stone")}
+    new = next(b for r in range(6, 60, 3) if (b := g.place_building("storehouse", old.cx + r, old.cy + r, done=True)) is not None)
+    g._side_sees_buildings(H, only=[new], force=True)
+    if not second:
+        assert g.arm_unit(v, "axe", None)
+    go(lambda: v.kind == fang.SOLDIER)
+    assert v.carry is None and v.w == "axe" and store() == {"wood": paid["wood"], "stone": paid["stone"] + 9}
+
+
 def test_the_first_of_two_storehouses_lost_unseen_changes_nothing_at_night():
     """Who may take up a weapon at night goes by the door they know."""
     def world(lost):
