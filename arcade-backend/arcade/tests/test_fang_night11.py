@@ -748,14 +748,16 @@ def test_the_match_log_tells_day_from_night_after_a_visit_was_logged(monkeypatch
         g.t += 1.0
         a, b, c = vampires(g)
         if g.t > day + 5 and not g.visit_log:
-            g.visit_of(a)
-            g.visit_log.append((1, a.uid, "done", None, None))
+            c.hp = 0.2 * c.max
+            for u, stage, why in ((a, "done", None), (b, "skipped", "blood"), (c, "skipped", "blood")):
+                g.visit_of(u)
+                g.visit_log.append((1, u.uid, stage, why, None))
         a.alive, b.alive = g.t < cyc + 0.3 * day, g.t < cyc + day + 5
     monkeypatch.setattr(fang.Game, "step", step)
     row = fnt.match((3, "normal", 11))
     assert [(d["n"], d["when"], d["s"] >= 0) for d in row["dead"]] == [(2, "day", False), (2, "night", True)]
     assert {k: r["awake"] for k, r in row["nights"].items()} == {1: 3, 2: 2, 3: 1}
-    assert [b["reason"] for b in row["nights"][1]["bots"].values()] == ["", "", ""]
+    assert [b["reason"] for b in row["nights"][1]["bots"].values()] == ["", "no spot", "blood"]  # b had the blood
 
 
 def test_the_44_matches_and_their_summary(tmp_path, capsys):
@@ -765,7 +767,8 @@ def test_the_44_matches_and_their_summary(tmp_path, capsys):
     night = {"awake": 3, "out": 14, "contact": [60, 70], "skips": 1, "kills": 2, "bots": {
         "7": {"dusk": 0.9, "stage": "done", "reason": "lunge", "last": 0.8, "gave": [], "contact": 60},
         "8": {"dusk": 0.41, "stage": "skipped", "reason": "blood", "last": 0.33, "gave": [], "contact": None},
-        "9": {"dusk": 0.7, "stage": "done", "reason": "threat", "last": 0.66, "gave": [[70, "take", "walk"]], "contact": None}}}
+        "9": {"dusk": 0.7, "stage": "done", "reason": "threat", "last": 0.66, "gave": [[70, "take", "walk"]], "contact": None},
+        "10": {"dusk": 0.45, "stage": "skipped", "reason": "no spot", "last": 0.42, "gave": [], "contact": None}}}
     row = {"cell": [3, "normal", 11], "plan": 1, "wall": 1.3, "end": 2.0, "nights": {"1": night},
            "dead": [{"n": 1, "s": -9, "contact": False, "gap": 40.0, "when": "day", "cause": "nest raid"},
                     {"n": 1, "s": 50, "contact": False, "gap": 6.0, "when": "night", "cause": "other", "blow": True}],
@@ -776,10 +779,10 @@ def test_the_44_matches_and_their_summary(tmp_path, capsys):
     fnt.main(["sum", str(path)])
     out = capsys.readouterr().out
     assert "all: 1 matches, deaths 2 (1 at night, 1 before contact), skips 1, contact 2/3 = 67%" in out and "'night, 5+ m out': 1" in out
-    assert "nights without contact: 2; {'skipped blood': 1, 'done threat': 1}" in out
+    assert "nights without contact: 3; {'skipped blood': 1, 'done threat': 1, 'skipped no spot': 1}" in out
     assert "3v3 normal seed 11 night 1 bot 8, Firelight: skipped blood, blood at dusk 0.41, last look 0.33, gave up []" in out
-    assert out.index("bot 8") < out.index("bot 9")  # those for blood first
-    assert "blood at dusk >= 0.5: contact 1/2 = 50%" in out and "blood at dusk < 0.5: contact 0/1 = 0%" in out
+    assert max(out.index("bot 8"), out.index("bot 10,")) < out.index("bot 9")  # those for blood and for want of a spot first
+    assert "blood at dusk >= 0.5: contact 1/2 = 50%" in out and "blood at dusk < 0.5: contact 0/2 = 0%" in out
     assert "last blows: 0 sent, 0 struck, 1 died of it" in out and "lurks: 1 begun in 1 matches, 1 kills" in out
     assert "night 3 second 60 (match 900.0) bot 7, Firelight: inside, 20.0 m of light, through an opening: home after 12 s, kill" in out
     assert "why: {'day, nest raid': 1, 'night, other': 1}" in out

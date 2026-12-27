@@ -1885,6 +1885,7 @@ LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memor
     - *Lurks* (`fang_lurk.py`): `LURK_RUN_M` 27, `LURK_PASS_S` 60, `LURK_BY_M` 8, gaps of fallen or never built wall pieces 1.5 to 13 m wide (`GAP_M`). The passers come from each bot's own trail of its last 150 sightings (`LURK_TRAIL`). One look 0.01 ms.
     - *Last blow* (`fang_visit.py`): a bot whose search found no spot looks again every 5 s (`SENT_EVERY`) while there is time. Its night ends `skipped(blood)` when no search found one or its blood is under the sum for 0 bows.
     - *Under half blood* (`fang_dim.py`): the ways go through a layer of `PathQueue` with its own mask (known pools + 2 m), not through points round a pool: such points can lie across a rock, and the path round the rock then runs through the light. A way 0.005 ms; 0.2 to 0.3 ms when a known lamp changes.
+    - *The human bots' torch:* the box round the plan's line is worked out once per `town_plan` (`_line_box`); it is asked for every known death at every think.
     - All of LS together about 0.03 ms a tick (6v6 Hard). Tests: `test_fang_dim.py`, `test_fang_visit.py`, `test_fang_lurk.py`, `test_fang_night11.py`.
 
 **Picture**
@@ -1949,6 +1950,7 @@ LS-R19
 LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
 
 ## Follow-ups for another session
+- **Bots by day and at dawn** (cto's review of step 38): at dawn `_home_way` picks another way at each think; by day `bot_day_feed` and the walk to the nest take turns. Both make a bot turn to and fro: keep a choice until it fails.
 
 **Leaves beside a torch burn out to white in the vampire's view** (found 2026-12-27, step 39): the crown of a tree a few metres from a post, under its 4 point lights. The same with torch shadows on and off, so it is older than step 39.
 

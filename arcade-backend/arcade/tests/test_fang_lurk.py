@@ -657,7 +657,33 @@ def test_no_torch_otherwise(case):
             fl.LURK_M2 = fl_min
 
 
+def test_the_box_round_the_line_is_the_plans_and_changes_with_it():
+    g, *_ = by_day()
+    seen = set()
+    g.town_lays[0] = {**g.town_lays[0], "line": g.town_lays[0]["line"][:5]}  # the three plans' own boxes are the same
+    for plan in (FIRE, 0, 2, -1, FIRE):
+        g.town_plan = plan
+        feet = [g._plan_foot(p) for p in g.town_lays[plan]["line"]] if plan >= 0 else []
+        x0, y0, x1, y1 = (pick(f[k] for f in feet) for k, pick in enumerate((min, min, max, max))) if feet else (0, 0, 0, 0)
+        seen.add((x0, y0, x1, y1))
+        if not feet:
+            assert not g._inside_line(g.m["village"]["x"], g.m["village"]["y"])
+        for x, y, inside in ((x0, y0, True), (x1, y1, True), (x0 - 0.1, y0, False), (x1, y1 + 0.1, False)):
+            assert g._inside_line(x, y) == (inside and plan >= 0), plan
+    assert len(seen) >= 3  # none, and at least two boxes that differ
+
+
 # ---------------------------------------------------------------------------------------------------- cost (LS-R9)
+def test_a_look_for_the_torch_is_cheap_with_17_known_deaths_outside_the_line():
+    g, hero, _store = by_day()
+    for i in range(17):
+        fell(g, g.play[0] + 5.0 + i, g.play[1] + 5.0)
+    assert len(g.taken_at) == 17 and g.shadow_torch(hero) is None
+    ms = best_of(lambda: g.shadow_torch(hero), 30)
+    print(f"a look for the torch {ms:.4f} ms")
+    assert ms <= 0.05 * perf_scale()
+
+
 def test_one_lurk_think_is_cheap():
     g, v, w = lurk(n=6)
     for i in range(40):

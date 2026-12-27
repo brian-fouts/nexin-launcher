@@ -5,7 +5,8 @@
 6v6 with seeds 11 and 12. Contact = vampire bots awake at nightfall that struck or took somebody or something that night.
 Each night keeps a row for every bot awake at nightfall (step 38): blood at dusk, how its visits ended (stage, reason), its
 blood at that last look, when it struck, whether it was sent for its last blow, and what it gave up on the way. `sum` lists
-the nights without contact, contact above and below half blood at dusk, and every lurk (tuning round 1)."""
+the nights without contact ("no spot" apart: over 3 in the 44 go to the game-designer), contact above and below half blood at
+dusk, and every lurk (tuning round 1)."""
 import json
 import math
 import multiprocessing as mp
@@ -62,6 +63,8 @@ def match(cell):
         for n0, uid, stage, reason, _ in g.visit_log[ends:]:
             u = g.units[uid]
             if uid in bots.get(n0, {}):
+                if stage == "skipped" and u.hp >= g._sent_need(u, 0, 0.0) * u.max:
+                    reason = "no spot"  # its blood would do for a last blow, but no spot it could afford one at
                 bots[n0][uid].update(stage=stage, reason=reason or "", last=round(u.hp / u.max, 2), gave=list(g.visit_of(u)["gave"]))
         ends = len(g.visit_log)
         for u in vs:
@@ -107,7 +110,7 @@ def missed(rows):
     """The bots' nights without contact: a line each, those that weren't for blood nor killed first last."""
     out = [((b["stage"], b["reason"]), x, k, uid, b) for x in rows for k, r in x["nights"].items()
            for uid, b in r.get("bots", {}).items() if b["contact"] is None]
-    known = [("skipped", "blood")]
+    known = [("skipped", "blood"), ("skipped", "no spot")]
     print(f"nights without contact: {len(out)}; {dict(Counter(' '.join(m[0]).strip() or 'still at it' for m in out))}")
     for why, x, k, uid, b in sorted(out, key=lambda m: (m[0] not in known and m[0][0] != "killed", str(m[1]["cell"]), m[2])):
         print(f"    {x['cell'][0]}v{x['cell'][0]} {x['cell'][1]} seed {x['cell'][2]} night {k} bot {uid}, {PLANS[x['plan']]}: "

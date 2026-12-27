@@ -129,6 +129,7 @@ class BotLurk:
         self.lurk_log: list = []  # every lurk begun, for the match log, never sent
         self.taken_at: dict = {}  # townsperson uid -> where it fell, told only to those who heard it (`death_known_to`)
         self.shadow_torches: list = []  # (day, x, y) of the human bots' torches
+        self._line_box = (-1, None)  # (town plan, the box round its line)
         self._torch = None  # the next one: {"day", "spots": still to reckon, "best": [(cells closed, -metres to the door, x, y)]}
 
     # ------------------------------------------------------------------------------------------- the vampires' side
@@ -402,9 +403,11 @@ class BotLurk:
 
     # ------------------------------------------------------------------------------------------- the human bots' torch
     def _inside_line(self, x, y):
-        feet = [self._plan_foot(p) for p in self.town_lays[self.town_plan]["line"]] if self.town_plan >= 0 else []
-        return bool(feet) and min(f[0] for f in feet) <= x <= max(f[2] for f in feet) and \
-            min(f[1] for f in feet) <= y <= max(f[3] for f in feet)
+        if self._line_box[0] != self.town_plan:  # worked out once a plan: asked for every known death at every think
+            feet = [self._plan_foot(p) for p in self.town_lays[self.town_plan]["line"]] if self.town_plan >= 0 else []
+            self._line_box = (self.town_plan, tuple(pick(f[k] for f in feet) for k, pick in enumerate((min, min, max, max))) if feet else None)
+        box = self._line_box[1]
+        return box is not None and box[0] <= x <= box[2] and box[1] <= y <= box[3]
 
     def _torch_due(self, u):
         """A death inside the line since the last such torch, that this bot heard of with its place (never a "missing": that
