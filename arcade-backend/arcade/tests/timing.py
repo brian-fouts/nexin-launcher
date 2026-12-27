@@ -19,7 +19,7 @@ import os
 import time
 
 
-QUIET_MS = 4.33  # `probe` on a quiet Mac (Apple M2, in the test container with Python 3.12): the best of 1200
+QUIET_MS = 4.53  # `probe` on a quiet Mac (Apple M2, load 3, in the test container with Python 3.15.3): the best of 900
 PROBE_LOOPS = 36000
 SLOWEST = 2.5
 _probes = {"test": None, "best": math.inf}  # the running test and its best probe, ms
