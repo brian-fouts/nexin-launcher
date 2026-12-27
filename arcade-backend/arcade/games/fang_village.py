@@ -1209,6 +1209,8 @@ class Village:
         v.aim = None  # (a target's: it carries the weapon now)
         if v.kind == self.VILLAGER:
             v.kind, v.max, v.hp = self.SOLDIER, SOLDIER_HP, v.hp + (SOLDIER_HP - WORKER_HP)
+            if v.carry and not self.bot_village():  # it stands at the door: the load goes in first
+                self._put_down(v)
             v.carry, v.prev = None, None
         elif self.rack_on:
             self.rack_put(v.w or "bow")
@@ -1277,6 +1279,8 @@ class Village:
             v.prev = v.job[:2]
         elif v.job and v.job[0] == "hunt":
             v.prev = v.job[:3]
+            if self.butchers(v) and not self.bot_village():
+                v.prev = v.job  # back to the animal he killed, or its meat is lost
         v.leader, v.errands, v.errand = hero.uid, [], False
         self._fol_seq += 1
         v.fol_n = self._fol_seq
@@ -2089,6 +2093,14 @@ class Village:
                     node["amt"] -= n
                 u.carry = (node["kind"], n)
 
+    def _put_down(self, u):
+        """u's load goes into the store."""
+        k, n = u.carry
+        self.res[FOOD_OF[k]] += n
+        if k == "meat":
+            self.meat_day += n
+        u.carry = None
+
     def _deliver(self, u, think):
         """Walks the load home to the nearest storehouse (at `carry_mult`) and adds it to the stock."""
         homes = self.storehouses()
@@ -2097,11 +2109,7 @@ class Village:
             return
         home = min(homes, key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y))
         if self._arrive(u, *home.door, think, near=1.5):
-            k, n = u.carry
-            self.res[FOOD_OF[k]] += n
-            if k == "meat":
-                self.meat_day += n
-            u.carry = None
+            self._put_down(u)
             u.work = 0.0
             u.state = 1  # the load is down: it walks back to work empty (a carry state always has a load)
         else:

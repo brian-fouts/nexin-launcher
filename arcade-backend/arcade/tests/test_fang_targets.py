@@ -869,9 +869,9 @@ def test_two_food_short_keeps_the_settler_waiting_for_dawn_and_says_so():
 
 
 def test_the_size_target_sends_one_when_only_the_store_is_short():
-    """Done 2: 40 berries hang and no game is left, one picker, 60% of the day left: 36 come. 28 short: nobody goes; 48: one does,
-    and no second, because the two pick all that hangs."""
-    for food, sent in ((40, 0), (20, 1)):
+    """Done 2: 40 berries hang and no game is left, one picker, 60% of the day left: he has time for 26. 23 short: nobody goes; 28:
+    one does, and no second, because the two pick all that hangs."""
+    for food, sent in ((45, 0), (40, 1)):
         g = hearts("berries", "hunt", "water", *["wood"] * 4, food=food)
         day_left(g, 0.6)
         bare(g)
@@ -882,19 +882,20 @@ def test_the_size_target_sends_one_when_only_the_store_is_short():
         was = jobs(g)
         one_pass(g, 4)
         assert len(moved(g, was)) == sent and g.target_code[ft.SIZE] == (ft.ON_IT if sent else ft.SAVE_FOOD)
-        one_pass(g, int(31 * g._f()) + 3)
+        if sent:
+            one_pass(g, int(31 * g._f()) + 3)
         assert len(moved(g, was)) == sent and g.target_code[ft.SIZE] == ft.SAVE_FOOD and g.settlers == 3
         assert all(g._work_of(g.units[i]) == "berries" and g.units[i].aim is None for i in moved(g, was))
 
 
 def test_at_most_two_a_day_for_one_good_and_none_shortly_before_the_recall():
-    """Done 3: 38 water short, one carrier."""
+    """Done 3: one carrier, water so short that three more wouldn't do."""
     def dry(left, water=20):
         g = hearts("berries", "hunt", "water", *["wood"] * 4, food=400, water=water)
         g._size_sent = -1e9
         day_left(g, left)
         return g
-    g = dry(0.6, water=-90)  # (far too short for two more as well)
+    g = dry(0.6, water=-600)
     was = jobs(g)
     one_pass(g, 4)
     assert [g._work_of(g.units[i]) for i in moved(g, was)] == ["water"] and g.target_code[ft.SIZE] == ft.ON_IT
@@ -903,15 +904,103 @@ def test_at_most_two_a_day_for_one_good_and_none_shortly_before_the_recall():
     one_pass(g, int(35 * g._f()))
     assert len(moved(g, was)) == 2 and g.target_code[ft.SIZE] == ft.SAVE_WATER and g.settlers == 3
     for before, sent in ((44, 0), (46, 1)):
-        g = dry(0.5, water=-200)
+        g = dry(0.5, water=-600)
         was = jobs(g)
         g.t = g._night_times()[0] - before * g._f() - 1.0  # (a pass is a second on)
         one_pass(g)
         assert len(moved(g, was)) == sent, before
-    g = dry(0.6, water=-90)
+    g = dry(0.6, water=-600)
     want(g, ft.WATER, 60)  # that target sends its own
     one_pass(g, 6)
     assert g._store_sent == {} and g._size_sent < 0
+
+
+def test_what_comes_today_goes_by_the_walk_the_bushes_and_who_is_there():
+    """Item 10 a after the live matches: trips by the way from the storehouse until the recall, 5 a bush; loads on their way count,
+    who builds for a bot brings nothing while he does, and one who fell unseen as if he lived (ST-R9)."""
+    g = hearts("berries", "hunt", "water", *["wood"] * 4)
+    day_left(g, 0.6)
+    bushes(g, 0)
+    door, left = g._town_count().door, g._night_times()[0] - g.t
+    near = sorted((n for n in g.nodes if n["kind"] == "berries"), key=lambda n: math.hypot(n["x"] - door[0], n["y"] - door[1]))
+    trips = [fv.gather_trip_s(math.hypot(n["x"] - door[0], n["y"] - door[1])) for n in near]
+    whole = next(i for i in range(len(trips)) if sum(trips[:i + 1]) > left)
+    for n in near:
+        n["amt"] = 5
+    g._no_game, g.meat_day = True, 36
+    comes, work = g._comes_today(g._town_count(), "food")
+    assert 0 < whole and comes == pytest.approx(5 * (whole + (left - sum(trips[:whole])) / trips[whole])) and work == "berries"
+    g._no_game, g.meat_day = False, 24
+    with_hunt = g._comes_today(g._town_count(), "food")[0]
+    assert with_hunt == pytest.approx(comes + 12)  # a day's game is 36, 24 are home
+    g._no_game = True
+    picker = next(v for v in folk(g) if g._work_of(v) == "berries" and not v.by_hand)
+    picker.carry = ("berries", 5)
+    assert g._comes_today(g._town_count(), "food")[0] == pytest.approx(comes + 5)
+    g.bots.add("h1")
+    g._take(unit(g, "h1"), picker)
+    assert g._comes_today(g._town_count(), "food") == (5, "berries")
+    g._unfollow(picker)
+    picker.x, picker.y = g._walkable(g.m["village"]["x"], g.play[3] - 4)
+    g.kill(picker.uid, by=unit(g, "v0").uid)
+    assert g.away and g._comes_today(g._town_count(), "food")[0] == pytest.approx(comes + 5)
+
+
+@pytest.mark.parametrize("load,good,person", [(("meat", 12), "food", True), (("berries", 5), "food", True), (("wood", 12), "wood", True), (("meat", 12), "food", False)])
+def test_who_arms_with_a_load_puts_it_down_at_the_door_first(load, good, person, monkeypatch):
+    """A bot armed the hunter as he came home, and 12 food were gone (live, seeds 17 to 28). A village only bots run stays as it was."""
+    g = village()
+    if not person:
+        monkeypatch.setattr(g, "bot_village", lambda: True)
+    v = folk(g, fang.VILLAGER)[0]
+    v.x, v.y = g.storehouses()[0].door
+    v.carry = load
+    assert g.arm_unit(v, "bow", None)
+    had, meat = g.res[good], g.meat_day
+    for u in folk(g):
+        if u is not v:
+            u.job = ("hold", u.x, u.y)
+    for _ in range(int(12 * g._f() / 0.05)):
+        g.step(0.05)
+    assert v.kind == fang.SOLDIER and v.carry is None
+    assert g.res[good] == had + (load[1] if person else 0) and g.meat_day == meat + (12 if person and load[0] == "meat" else 0)
+
+
+@pytest.mark.parametrize("person", [True, False])
+def test_a_hunter_led_off_his_animal_goes_back_to_it(person, monkeypatch):
+    """Else its meat was lost, and a day's game with it. Meanwhile it counts as on its way."""
+    g = village()
+    if not person:
+        monkeypatch.setattr(g, "bot_village", lambda: True)
+    v = folk(g, fang.VILLAGER)[0]
+    prey = next(u for u in g.units.values() if u.herd is not None and u.alive)
+    prey.alive = False
+    g.carcasses[prey.uid] = v.uid
+    v.job = ("hunt", prey.herd, True, prey.uid)
+    v.x, v.y = prey.x, prey.y
+    assert g.butchers(v)
+    g._take(unit(g, "h0"), v)
+    g._no_game = True
+    assert g._town_count().game == (12 if person else 0)
+    g._unfollow(v)
+    assert v.job == ("hunt", prey.herd, True) + ((prey.uid,) if person else ())
+    if person:
+        for _ in range(200):
+            g._hunt(v, 0.05, g._f(), True)
+            if v.carry:
+                break
+        assert v.carry == ("meat", 12) and prey.uid not in g.carcasses
+
+
+def test_beside_a_person_a_bot_arms_one_over_his_animal_last(monkeypatch):
+    g = village()
+    v, *rest = g._arm_workers(0, 0)
+    prey = next(u for u in g.units.values() if u.herd is not None and u.alive)
+    v.job = ("hunt", prey.herd, True, prey.uid)
+    g.carcasses[prey.uid] = v.uid
+    assert g._arm_workers(0, 0) == [*rest, v]
+    monkeypatch.setattr(g, "bot_village", lambda: True)
+    assert g._arm_workers(0, 0) == [v, *rest]
 
 
 def test_after_the_recall_it_says_what_the_store_keeps():
