@@ -626,6 +626,7 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
         if self.started:
             self.villagers_step(dt)
             self._town_tick()
+            self._gap_tick()
         for u in self.units.values():
             if not u.alive:
                 continue
@@ -1193,7 +1194,7 @@ class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotDim, BotLurk, BotVisit
         me = self.units.get(uid) if uid is not None else None
         if k in ("plan", "title"):  # TP-R8, VS-R8: the humans' alone, and no watcher's, not even of a bots-only room or after the end
             return me is not None and me.side == HUMANS
-        if k in ("tgset", "tgwait"):  # ST-R10: as those; the second is for one player
+        if k in ("tgset", "tgwait", "word"):  # ST-R10: as those; the last two are for one player
             return me is not None and me.side == HUMANS and e.get("to", pid) == pid
         if me is None:
             return bool(self.result) or self.bots_only()

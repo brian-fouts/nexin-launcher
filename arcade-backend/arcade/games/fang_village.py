@@ -312,13 +312,13 @@ class _Shooter:
 class Building:
     __slots__ = ("bid", "kind", "x0", "y0", "x1", "y1", "cx", "cy", "along_x", "stone", "hp", "max", "work", "done",
                  "light", "bell_at", "post", "door", "box", "f", "owner", "owner_uid", "solid", "tear", "struck_t", "broken",
-                 "fix", "owe", "mend_paid", "risen", "unshown", "lit_if")
+                 "fix", "owe", "mend_paid", "risen", "unshown", "lit_if", "at")
 
     def __init__(self, bid, kind, x0, y0, x1, y1, f=0, owner=None, owner_uid=0):
         self.bid, self.kind = bid, kind
         self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
         self.cx, self.cy = (x0 + x1) / 2, (y0 + y1) / 2
-        self.f = f
+        self.f = self.at = f  # at: the side a forge is worked from: its front, until a bot's wall takes that ground
         self.along_x = f % 2 == 0  # RO1: the footprint, shade box and occluder come from the swapped (w, d)
         self.owner, self.owner_uid = owner, owner_uid  # the player who paid for it (cap, cancel)
         self.solid = False  # a ghost until its first worker-second (N4): no nav block, no shade, can't be hit
@@ -674,15 +674,16 @@ class Village:
             for s in a["spots"]:
                 if x0 - NEST_CLEAR <= s["x"] <= x1 + NEST_CLEAR and y0 - NEST_CLEAR <= s["y"] <= y1 + NEST_CLEAR:
                     return why_("blocked")
-        if any(self._yard_turn(b, cells, kind, owner) is None for b in self.buildings.values()
-               if b.kind == "forge" and self._smith_cell(b.cx, b.cy, b.f) in cells):
+        yards = self._yards(cells)
+        if any(self._yard_gives(b, cells, kind, owner) is None for b in yards):
             return why_("forge_yard")
+        walks = {self.smithies[b.bid].smith for b in yards if b.bid in self.smithies}  # at work there: it walks over to the side
         if kind == "forge" and not self._smith_room(x0, y0, x1, y1, f):
             return why_("forge_front")
         seen = self.seen[HUMANS]
         for u in self.units.values():  # CL3/S3: only your own side and what your side sees block a spot; a hidden
             # vampire or animal never does (the answer is the same as on empty ground), it is pushed out on placing
-            if u.alive and (u.side == HUMANS or u.uid in seen) and \
+            if u.alive and (u.side == HUMANS or u.uid in seen) and not (u.uid in walks and u.job and u.job[0] == "forge") and \
                     x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5:
                 return why_("occupied")
         if owner is not None and sum(1 for b in self.buildings.values() if b.owner == owner and not b.done and
@@ -702,24 +703,28 @@ class Village:
         """The nav cell a forge's smith stands in."""
         return self.nav.cell_of(*forge_stand(cx, cy, f)[:2])
 
-    def _yard_turn(self, forge, cells, kind, owner):
-        """The facing this forge gets when `kind` takes its smith's cell, or None: it stays, and the piece is refused. Only a
-        bot's wall or gate has that right, over a person's unfinished forge: the site stays where it is, its
-        smith on a free side, the nearest to the village's middle first."""
-        if kind not in ("wall", "gate") or owner not in self.bots or forge.done or forge.owner is None or \
-                forge.owner in self.bots:
+    def _yard_gives(self, forge, cells, kind, owner):
+        """The side (0-3) the work at this forge moves to when `kind` takes the ground before it, or None: it stays, and the
+        piece is refused. Only a bot's wall or gate has that right, over a person's forge ("Numbers (TP)" item 13): the
+        forge itself stays as it is, front and all. Left or right of the front, the nearer to the village's middle, then the
+        back; a front built over before is no side to go back to."""
+        if kind not in ("wall", "gate") or owner not in self.bots or forge.owner is None or forge.owner in self.bots:
             return None
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
 
-        def far(f):
+        def rank(f):
             x, y, _ = forge_stand(forge.cx, forge.cy, f)
-            return math.hypot(x - vx, y - vy)
-        return min((f for f in range(4) if self._smith_cell(forge.cx, forge.cy, f) not in cells and
-                    self._smith_room(forge.x0, forge.y0, forge.x1, forge.y1, f)), key=far, default=None)
+            return f == (forge.f + 2) % 4, math.hypot(x - vx, y - vy)
+        return min((f for f in range(4) if f != forge.f and self._smith_cell(forge.cx, forge.cy, f) not in cells and
+                    self._smith_room(forge.x0, forge.y0, forge.x1, forge.y1, f, forge)), key=rank, default=None)
 
-    def _smith_room(self, x0, y0, x1, y1, f):
+    def _yards(self, cells):
+        """The forges, sites too, whose work is done on one of these cells."""
+        return [b for b in self.buildings.values() if b.kind == "forge" and self._smith_cell(b.cx, b.cy, b.at) in cells]
+
+    def _smith_room(self, x0, y0, x1, y1, f, but=None):
         """VS-R15: the smith's cell of a forge on this footprint is open ground in the play area, with nothing on it: no
-        building, site or post, and no other smith's cell. Who stands there doesn't matter (CL3)."""
+        building, site or post, and no other smith's cell (`but`: that forge's own doesn't count). Who stands there doesn't matter (CL3)."""
         nav, c = self.nav, self.nav.cell / 2
         k = self._smith_cell((x0 + x1) / 2, (y0 + y1) / 2, f)
         if k < 0 or not nav.walk[k] or nav.gate[k] or nav.water[k]:
@@ -728,7 +733,7 @@ class Village:
         px0, py0, px1, py1 = self.play
         return px0 <= x - c and x + c <= px1 and py0 <= y - c and y + c <= py1 and not any(
             b.x0 < x + c and x - c < b.x1 and b.y0 < y + c and y - c < b.y1 or
-            b.kind == "forge" and self._smith_cell(b.cx, b.cy, b.f) == k for b in self.buildings.values())
+            b.kind == "forge" and b is not but and self._smith_cell(b.cx, b.cy, b.at) == k for b in self.buildings.values())
 
     def _lit_pools(self):
         """(x, y, r) of every light, built or a site (a site will burn once built: the cap counts it now)."""
@@ -825,11 +830,8 @@ class Village:
         if pay:
             self._pay(COST[kind])
         x0, y0, x1, y1 = self.footprint(kind, x, y, along_x)
-        turned, cells = [], self.nav._cells_in_rect(x0, y0, x1, y1)
-        for o in self.buildings.values():
-            if o.kind == "forge" and self._smith_cell(o.cx, o.cy, o.f) in cells and \
-                    (t := self._yard_turn(o, cells, kind, owner)) is not None:
-                turned.append((o, t))
+        cells = self.nav._cells_in_rect(x0, y0, x1, y1)
+        gives = [(o, at) for o in self._yards(cells) if (at := self._yard_gives(o, cells, kind, owner)) is not None]
         bid = self._new_bid()
         b = Building(bid, kind, x0, y0, x1, y1, f, owner, hero.uid if hero is not None else self.by_pid.get(owner, 0) if plan else 0)
         if plan:
@@ -840,18 +842,15 @@ class Village:
         self.bucket_add(b)
         b.hp = b.max * SITE_HP0
         b.door = self._door(b)
-        for o, t in turned:  # (its footprint is square: only the front changes)
-            o.f, o.along_x = t, t % 2 == 0
-            o.door = self._door(o)
+        for o, at in gives:
+            o.at = at
+            self.forge_moved(o)
         self.static_version += 1
         if done:
             self._complete(b, quiet=True)
         if self.started:
             self._side_sees_buildings(VAMPIRES, only=[b])
             self._side_sees_buildings(HUMANS, only=[b], force=hero is not None or plan or light)  # the placer sees its own site
-            for o, _ in turned:
-                self._side_sees_buildings(VAMPIRES, only=[o])
-                self._side_sees_buildings(HUMANS, only=[o], force=True)
         return b
 
     def _solidify(self, b, bump=True):
@@ -933,11 +932,12 @@ class Village:
         self.bid_seq = getattr(self, "bid_seq", 0) + 1
         return self.bid_seq
 
-    def _door(self, b, walk=None):
+    def _door(self, b, walk=None, side=None):
         """A walkable spot next to the footprint on its door / ladder side (RO1: DOOR_DIR[f], the model's +z face);
-        another side only when that one is blocked. `walk`: another walk grid than the real one."""
+        another side only when that one is blocked. `walk`: another walk grid than the real one;
+        `side`: another side than its front."""
         walk = self.nav.walk if walk is None else walk
-        dx, dy = DOOR_DIR[b.f]
+        dx, dy = DOOR_DIR[b.f if side is None else side]
         best = None
         for k in self.nav._cells_in_rect(b.x0 - 3, b.y0 - 3, b.x1 + 3, b.y1 + 3):
             if not walk[k]:
@@ -945,9 +945,9 @@ class Village:
             cx, cy = self.nav.center(k)
             if b.x0 < cx < b.x1 and b.y0 < cy < b.y1:
                 continue
-            side = (cx - b.cx) * dx + (cy - b.cy) * dy  # how far out on the door side
+            out = (cx - b.cx) * dx + (cy - b.cy) * dy  # how far out on the door side
             off = (b.x1 - b.x0) / 2 if dx else (b.y1 - b.y0) / 2
-            d = math.hypot(cx - b.cx, cy - b.cy) + (0 if side > off else 100)
+            d = math.hypot(cx - b.cx, cy - b.cy) + (0 if out > off else 100)
             if best is None or d < best[0]:
                 best = (d, cx, cy)
         return (best[1], best[2]) if best else (b.cx, b.cy)
