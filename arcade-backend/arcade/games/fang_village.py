@@ -674,7 +674,8 @@ class Village:
             for s in a["spots"]:
                 if x0 - NEST_CLEAR <= s["x"] <= x1 + NEST_CLEAR and y0 - NEST_CLEAR <= s["y"] <= y1 + NEST_CLEAR:
                     return why_("blocked")
-        if any(self._smith_cell(b.cx, b.cy, b.f) in cells for b in self.buildings.values() if b.kind == "forge"):
+        if any(self._yard_turn(b, cells, kind, owner) is None for b in self.buildings.values()
+               if b.kind == "forge" and self._smith_cell(b.cx, b.cy, b.f) in cells):
             return why_("forge_yard")
         if kind == "forge" and not self._smith_room(x0, y0, x1, y1, f):
             return why_("forge_front")
@@ -700,6 +701,21 @@ class Village:
     def _smith_cell(self, cx, cy, f):
         """The nav cell a forge's smith stands in."""
         return self.nav.cell_of(*forge_stand(cx, cy, f)[:2])
+
+    def _yard_turn(self, forge, cells, kind, owner):
+        """The facing this forge gets when `kind` takes its smith's cell, or None: it stays, and the piece is refused. Only a
+        bot's wall or gate has that right, over a person's unfinished forge: the site stays where it is, its
+        smith on a free side, the nearest to the village's middle first."""
+        if kind not in ("wall", "gate") or owner not in self.bots or forge.done or forge.owner is None or \
+                forge.owner in self.bots:
+            return None
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+
+        def far(f):
+            x, y, _ = forge_stand(forge.cx, forge.cy, f)
+            return math.hypot(x - vx, y - vy)
+        return min((f for f in range(4) if self._smith_cell(forge.cx, forge.cy, f) not in cells and
+                    self._smith_room(forge.x0, forge.y0, forge.x1, forge.y1, f)), key=far, default=None)
 
     def _smith_room(self, x0, y0, x1, y1, f):
         """VS-R15: the smith's cell of a forge on this footprint is open ground in the play area, with nothing on it: no
@@ -809,6 +825,11 @@ class Village:
         if pay:
             self._pay(COST[kind])
         x0, y0, x1, y1 = self.footprint(kind, x, y, along_x)
+        turned, cells = [], self.nav._cells_in_rect(x0, y0, x1, y1)
+        for o in self.buildings.values():
+            if o.kind == "forge" and self._smith_cell(o.cx, o.cy, o.f) in cells and \
+                    (t := self._yard_turn(o, cells, kind, owner)) is not None:
+                turned.append((o, t))
         bid = self._new_bid()
         b = Building(bid, kind, x0, y0, x1, y1, f, owner, hero.uid if hero is not None else self.by_pid.get(owner, 0) if plan else 0)
         if plan:
@@ -819,12 +840,18 @@ class Village:
         self.bucket_add(b)
         b.hp = b.max * SITE_HP0
         b.door = self._door(b)
+        for o, t in turned:  # (its footprint is square: only the front changes)
+            o.f, o.along_x = t, t % 2 == 0
+            o.door = self._door(o)
         self.static_version += 1
         if done:
             self._complete(b, quiet=True)
         if self.started:
             self._side_sees_buildings(VAMPIRES, only=[b])
             self._side_sees_buildings(HUMANS, only=[b], force=hero is not None or plan or light)  # the placer sees its own site
+            for o, _ in turned:
+                self._side_sees_buildings(VAMPIRES, only=[o])
+                self._side_sees_buildings(HUMANS, only=[o], force=True)
         return b
 
     def _solidify(self, b, bump=True):

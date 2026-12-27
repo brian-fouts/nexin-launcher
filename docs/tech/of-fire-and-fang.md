@@ -1391,7 +1391,7 @@ VS-R14 `KINDS` gets `forge` **last**. The client live today drops rows of a kind
 VS-R15 **The stand cell.** One function `forge_stand(x, y, f)` -> the point (the size note's table) and its nav cell; server and client share a fixture of all four facings.
     - `can_place` takes only `along_x` today. **It needs the facing** (`f`) for a forge; all callers pass it or default to 0, and a bot tries all four.
     - At placement: the cell is inside the play area, walkable, no gate, no water, and under no building, site (also a ghost site) or post. Else `forge_front`.
-    - Later: nothing may be placed on it: `can_place` refuses any footprint that covers the stand cell of a forge or forge site, posts included. Else `forge_yard`. Another forge's smith may not get the same cell either (`forge_front`). The bots' plan, `_plan_spot` and town plans (TP) go through `can_place`, so they obey it. O(forges) a call.
+    - Later (but see "The gap a forge site left in the wall": a bot's wall may turn a person's unfinished forge): nothing may be placed on it: `can_place` refuses any footprint that covers the stand cell of a forge or forge site, posts included. Else `forge_yard`. Another forge's smith may not get the same cell either (`forge_front`). The bots' plan, `_plan_spot` and town plans (TP) go through `can_place`, so they obey it. O(forges) a call.
     - Texts, at most 40 characters: `forge_front` "No room to work there: turn the forge", `forge_yard` "The forge needs this spot: build elsewhere". A blocked cell a vampire or an unseen beast stands in answers as free ground (CL3).
     - The stand is a fixed point, not `b.door`, not a slot: `_door` may fall back to another side. Reaching it is `_arrive(..., near=0.2)`. No way there (walled in): the smith goes back to its old job and tries again after 10 s; no work from anywhere else.
     Tests: four facings x blocked by a rock, wall, ghost site, torch, the map's edge; then each of these placed after the forge; a wall ring around it: the smith is at its old job, not standing.
@@ -1983,6 +1983,12 @@ LS-R19
     4. **38** (the largest): bots, ramp, 44 matches.
     5. One deploy (step 40) for all: never server without picture, or a vampire would be hidden in ground drawn lit. A page newer than its server draws none: the static names `torch_shadows: 1`, a constant of the rules.
 LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
+
+## The gap a forge site left in the wall (live check of 50d88759, 2026-12-27)
+- **Cause:** nothing may stand on the cell a forge's smith works in (`forge_yard`), a site's included. A person's unfinished forge just inside the line, front outwards, had that cell on the wall piece at (84, 57): refused at every try, all day and every day. Not the clock, the wood or a builder: 7 of 8 seeds with such a site left the gap, none without it.
+- **Fix** (`_yard_turn`): a bot's wall or gate may take that cell of a person's unfinished forge. The site stays, theirs, with all its work; its front turns to a free side, the one nearest the village's middle first. With no free side, for a finished forge, a bot's own forge or a wall a person places it stays refused.
+- **Open:** a person's site right on a place of the line still keeps that piece out (bots neither build nor cancel it), and so does a finished forge with its front on it.
+- Fang's event list is `story_log`: the room calls a game's `match_log()`, and the list by that name logged a warning at every match's end.
 
 ## Follow-ups for another session
 - **Bots by day and at dawn** (cto's review of step 38): at dawn `_home_way` picks another way at each think; by day `bot_day_feed` and the walk to the nest take turns. Both make a bot turn to and fro: keep a choice until it fails.

@@ -522,3 +522,54 @@ def test_only_people_hear_of_the_bots_building():
     v = next(u.pid for u in g._players() if u.side == g.VAMPIRES_SIDE)
     g.tick_no = 48
     assert g.view("h0").get("bb") == 1 and "bb" not in g.view(v)
+
+
+# ------------------------------------------------------------------------------------------- a person's forge site at the line
+def gap_with_forge(plan=T.FIRELIGHT, owner="h0"):
+    """The line stands but for one wall piece, and that is the smith's place of an unfinished forge: (game, piece, forge)."""
+    g = village(plan=plan)
+    g._wall_plan()
+    vy = g.m["village"]["y"]
+    line = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"]
+    it = next(i for i in line if i[1] == "wall" and i[4] and 4 < abs(i[2] - g.m["village"]["x"]) < 9 and i[3] < vy)
+    b = g.place_building("forge", it[2], it[3] + 3.0, f=0, owner=owner)
+    assert g._smith_cell(b.cx, b.cy, 0) in g.nav._cells_in_rect(*g.footprint("wall", it[2], it[3], True))
+    for i in line:
+        if i is not it:
+            put(g, i)
+    assert [q[0] for q in g._wall_plan()[0]] == [it]
+    return g, it, b
+
+
+@pytest.mark.parametrize("plan", range(3))
+@pytest.mark.parametrize("begun", [0.0, 4.0])
+def test_a_persons_unfinished_forge_never_keeps_the_bots_from_closing_the_wall(plan, begun):
+    """Live check of 50d88759: one piece short all night, for its spot was where the smith of a person's forge site would stand."""
+    g, it, b = gap_with_forge(plan)
+    b.work = begun
+    was = (b.owner, b.x0, b.y0, b.x1, b.y1, b.done, b.work)
+    run(g, 40)
+    assert g._wall_plan()[0] == []
+    assert g.buildings[b.bid] is b and (b.owner, b.x0, b.y0, b.x1, b.y1, b.done, b.work) == was  # theirs, where they put it
+    k = g._smith_cell(b.cx, b.cy, b.f)  # and its smith has room
+    assert b.f != 0 and g.nav.walk[k] and not any(k in g.nav._cells_in_rect(o.x0, o.y0, o.x1, o.y1) for o in g.buildings.values())
+    assert g.hrows[b.bid][0][9] == b.f  # the humans see how it stands now
+
+
+def test_only_a_bots_wall_turns_a_forge_and_only_an_unfinished_one_with_a_free_side():
+    g, it, b = gap_with_forge()
+    x, y, f = it[2], it[3], it[5]
+    for u in g.units.values():
+        if math.dist((u.x, u.y), (x, y)) < 4:
+            u.x, u.y = g.m["village"]["x"], g.m["village"]["y"]
+    no = "The forge needs this spot: build elsewhere"
+    bot = bots_of(g)[0].pid
+    assert g.can_place("wall", x, y, owner=bot, f=f) is None and b.f == 0  # asking turns nothing
+    assert g.can_place("wall", x, y, owner="h0", f=f) == g.can_place("torch", *g.nav.center(g._smith_cell(b.cx, b.cy, 0)), owner=bot) == no
+    room, g._smith_room = g._smith_room, lambda *a: False
+    assert g.can_place("wall", x, y, owner=bot, f=f) == no
+    g._smith_room = room
+    b.done = True
+    assert g.can_place("wall", x, y, owner=bot, f=f) == no
+    b.done, b.owner = False, bot
+    assert g.can_place("wall", x, y, owner=bot, f=f) == no  # a bot's own forge: as before

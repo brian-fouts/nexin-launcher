@@ -86,6 +86,18 @@ async def test_watch_bots_lineup_starts_when_its_watcher_comes_and_logs_zero_hum
 
 
 @pytest.mark.asyncio
+async def test_a_fang_match_ends_without_a_match_log_warning(caplog):
+    """`match_log` is the room's name for a function; Fang had a list by it, so every match ended with a warning."""
+    r = make_room("of-fire-and-fang", {}, lineup([BOT], [BOT]))
+    r.tick(1 / 20)
+    r.game.result = "Humans won"
+    r.game.log_event("nest", "A nest burnt")
+    r._log_match()
+    r._log_match("abandoned")
+    assert not [m for m in caplog.messages if "match log failed" in m]
+
+
+@pytest.mark.asyncio
 async def test_watch_bots_lineup_nobody_watching_is_a_no_show():
     """F3 still holds: a bot-only room nobody came to watch never plays and is abandoned at NO_SHOW_SECONDS."""
     clock = Clock()
