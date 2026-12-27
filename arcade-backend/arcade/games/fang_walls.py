@@ -13,7 +13,7 @@ import math
 from collections import Counter
 
 from .fang_plans import WALLS
-from .fang_village import COMMAND_R, upkeep_need
+from .fang_village import COMMAND_R, KINDS, upkeep_need
 
 HANDS = 2  # a bot's sites at a time, at most
 CAP_WORKERS = 5  # bots' hands + people's plan builders: one for every so many workers, rounded up
@@ -22,6 +22,7 @@ PIECE_S = 8.0  # a piece of the line takes a hand so long, with the way there (x
 SPARE_S = 20.0  # the line is done so long before the building stop (x f)
 LAST_PIECES, LAST_STOP_S = 6, 40.0  # with so few missing the line goes on until so long before dusk (x f)
 IDLE_S = 60.0  # bots beside people wait up to 55 s for wood between two pieces (measured); longer: they have stopped (x f)
+GAP_WARN_S = 60.0  # so long before nightfall a gap somebody's building leaves is told again (x f)
 FOOD = ("berries", "hunt")
 
 
@@ -45,6 +46,7 @@ class BotWalls:
         self._wall_day = None  # (day, plan) the wall went first
         self._bots_work = (None, 0.0)  # (the day, the plan and the bots' pieces as remembered, since when)
         self._hand_look = (None, 0, False)  # (a tick and its stock, `_hand_cap`, `_dawn_covered`)
+        self.gaps_told: dict = {}  # a person's building in the line's place -> the last day whose nightfall its owner was warned of
 
     def hands_on(self) -> bool:
         return self.bot_skill != "easy" and not self.bot_village()
@@ -168,6 +170,52 @@ class BotWalls:
                 at[min(range(len(ends)), key=lambda i: math.dist(spot(ends[i]), h.last))] += 1
         it = ends[at.index(min(at))][0]
         return None if lacks[it[1]] else it
+
+    # ------------------------------------------------------------------------------------------- what stands in its place
+    def _gap_tick(self):
+        """Once a second: the line stands but for places something of a person's is in. Bots don't touch that, so its owner
+        is told of the gap: once, and again GAP_WARN_S before each nightfall while it is open ("Numbers (TP)" 13 c)."""
+        if self.tick_no % self.TICK != 11 or self.town_plan < 0 or self.night() or self.bot_village():
+            return
+        queue = self._wall_plan()[0]
+        if not queue:
+            return
+        rows = [row for row, _ in self.hrows.values()]
+        if any(row[7] < 3 and self._plan_ident(row)[0] == "line" for row in rows):
+            return
+        found = {}
+        for it, _ in queue:
+            b = self._in_its_place(it, rows)
+            if b is None:
+                return  # this one can still be built
+            found.setdefault(b.bid, (b, it))
+        late = self._night_times()[1] - self.t <= GAP_WARN_S * self._f()
+        for bid, (b, it) in found.items():
+            told = self.gaps_told.get(bid)
+            if (told is None or late and told < self.day) and self._present(b.owner):
+                self.gaps_told[bid] = self.day if late else self.day - 1
+                _, _, x, y, along, _ = it
+                v = self.m["village"]
+                wall = ("north" if y > v["y"] else "south") if along else ("east" if x > v["x"] else "west")
+                self.emit("word", side=self.HUMANS_SIDE, to=b.owner, line=f"Gap in the {wall} wall: your {b.kind} is in its place.")
+
+    def _in_its_place(self, it, rows):
+        """The person's building, as the humans remember it, that keeps this piece of the line out: it stands there, or is a
+        forge that is worked from there and has no other side. None: nothing of the kind."""
+        _, kind, x, y, along, _ = it
+        x0, y0, x1, y1 = self.footprint(kind, x, y, along)
+        cells = self.nav._cells_in_rect(x0, y0, x1, y1)
+        bot = next((u.pid for u in self._hand_bots()), None)
+        for row in rows:
+            on = row[2] < x1 and x0 < row[4] and row[3] < y1 and y0 < row[5]
+            if not on and KINDS[row[1]] != "forge":
+                continue
+            b = self.buildings.get(row[0]) or self.lost_known(row[0])
+            if b is None or b.owner is None or b.owner in self.bots:
+                continue
+            if on or self._smith_cell(b.cx, b.cy, b.at) in cells and self._yard_gives(b, cells, kind, bot) is None:
+                return b
+        return None
 
     # ------------------------------------------------------------------------------------------- how many
     def _hand_bots(self):

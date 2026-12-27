@@ -1,10 +1,11 @@
 """Of Fire and Fang: beside people the bots close the plan's wall by the first dusk, up to two sites a bot (docs/arcade/
 of-fire-and-fang.md "Numbers (TP)" item 12, "Done means" 1 to 7). Set-up states, no matches; 8 to 11 were run by hand."""
 import math
+import random
 
 import pytest
 
-from arcade.games import fang, fang_bots, fang_plans as P, fang_town as T, fang_walls as W
+from arcade.games import fang, fang_bots, fang_plans as P, fang_town as T, fang_village as fv, fang_walls as W
 from arcade.games.fang_village import COST, upkeep_need
 from arcade.tests import test_fang_repair as rp
 from arcade.tests.test_fang_town import decide
@@ -522,3 +523,197 @@ def test_only_people_hear_of_the_bots_building():
     v = next(u.pid for u in g._players() if u.side == g.VAMPIRES_SIDE)
     g.tick_no = 48
     assert g.view("h0").get("bb") == 1 and "bb" not in g.view(v)
+
+
+# ------------------------------------------------------------------------------------------- a person's forge site at the line
+def gap_with_forge(plan=T.FIRELIGHT, owner="h0"):
+    """The line stands but for one wall piece, and that is the smith's place of an unfinished forge: (game, piece, forge)."""
+    g = village(plan=plan)
+    g._wall_plan()
+    vy = g.m["village"]["y"]
+    line = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"]
+    it = next(i for i in line if i[1] == "wall" and i[4] and 4 < abs(i[2] - g.m["village"]["x"]) < 9 and i[3] < vy)
+    b = g.place_building("forge", it[2], it[3] + 3.0, f=0, owner=owner)
+    assert g._smith_cell(b.cx, b.cy, 0) in g.nav._cells_in_rect(*g.footprint("wall", it[2], it[3], True))
+    for i in line:
+        if i is not it:
+            put(g, i)
+    assert [q[0] for q in g._wall_plan()[0]] == [it]
+    return g, it, b
+
+
+def words(g, pid="h0"):
+    """What `pid` alone is told from now on: [line]."""
+    out, was = [], g.emit
+
+    def emit(k, **e):
+        if k == "word":
+            assert e["to"] == pid and e["side"] == H
+            out.append(e["line"])
+        return was(k, **e)
+    g.emit = emit
+    return out
+
+
+def at_side(g, b):
+    """The work at forge b is done on open ground beside or behind it."""
+    k = g._smith_cell(b.cx, b.cy, b.at)
+    return b.at != b.f and bool(g.nav.walk[k]) and not any(
+        k in g.nav._cells_in_rect(o.x0, o.y0, o.x1, o.y1) for o in g.buildings.values())
+
+
+BEFORE = "The wall stands before your forge: work goes on at its side."
+
+
+@pytest.mark.parametrize("plan", range(3))
+@pytest.mark.parametrize("begun", [0.0, 4.0, None])
+def test_a_persons_forge_never_keeps_the_bots_from_closing_the_wall(plan, begun):
+    """Live check of 50d88759, "Numbers (TP)" 13 a: one piece short all night, for its spot was where the work at a person's
+    forge is done. The work gives way, the forge stays as it is: front, place, owner, work. `begun` None: a finished one."""
+    g, it, b = gap_with_forge(plan)
+    if begun is None:
+        g._complete(b, quiet=True)
+        rp.see(g, b)
+    else:
+        b.work = begun
+
+    def mine():
+        return b.owner, b.f, b.along_x, b.x0, b.y0, b.x1, b.y1, b.done, b.work, b.row()[9]
+    was, said = mine(), words(g)
+    run(g, 40)
+    assert g._wall_plan()[0] == [] and g.buildings[b.bid] is b and mine() == was
+    assert at_side(g, b) and b.at in ((b.f + 1) % 4, (b.f + 3) % 4)
+    assert said == [BEFORE]
+
+
+def test_the_live_case_closes_by_dusk_on_fast():
+    """The line-up it was seen with: 3v3, two Normal bots, Fast, Firelight, a forge site at (84, 60) from second 36 on."""
+    g = fang.Game({"bot_skill": "normal", "speed": "fast"}, random.Random(1))
+    g.seat("h0", "P", H)
+    for side in (H, H, 1, 1, 1):
+        g.add_bot(side)
+    g.begin()
+    g.town_round = None
+    g.switch_plan(T.FIRELIGHT)
+    b = None
+    while g.phase != "night":
+        g.step(DT)
+        if b is None and g.t >= 36:
+            b = g.place_building("forge", 84, 60, f=0, pay=True, owner="h0")
+            assert (b.cx, b.cy) == (84, 60)
+    assert g._wall_plan()[0] == [] and (b.f, b.owner, b.cx, b.cy, b.done) == (0, "h0", 84, 60, False) and at_side(g, b)
+
+
+def test_who_works_a_finished_forge_walks_to_its_side_and_goes_on_with_the_same_weapon():
+    g, it, b = gap_with_forge()
+    g._complete(b, quiet=True)
+    rp.see(g, b)
+    s = g.smithies[b.bid]
+    v = next(u for u in g.units.values() if u.kind == g.VILLAGER and u.alive)
+    v.x, v.y = g.nav.center(g._smith_cell(b.cx, b.cy, 1))
+    g.hero_bot = lambda u, dt: None
+    g.order_forge("h0", [v], b.bid)
+    run(g, 12)
+    front = (s.x, s.y)
+    assert v.state == fv.FORGING and math.dist((v.x, v.y), front) < 0.3 and s.begun[1] > 1
+    w, done = s.begun
+    wood = g.res["wood"]
+    for u in g.units.values():
+        if u is not v and math.dist((u.x, u.y), it[2:4]) < 4:
+            u.x, u.y = g.m["village"]["x"], g.m["village"]["y"]
+    assert g.can_place("wall", it[2], it[3], owner="h0", f=it[5]) is not None
+    bot = bots_of(g)[0]
+    assert g.can_place("wall", it[2], it[3], owner=bot.pid, f=it[5]) is None  # who works there is no obstacle: it walks over
+    wall = g.place_building("wall", it[2], it[3], f=it[5], owner=bot.pid)
+    assert wall is not None and (s.x, s.y) != front and s.begun == [w, done] and g.res["wood"] == wood
+    run(g, 3)
+    g._complete(wall, quiet=True)
+    run(g, 6)
+    assert v.state == fv.FORGING and math.dist((v.x, v.y), (s.x, s.y)) < 0.3 and s.begun[0] == w and s.begun[1] > done
+    ax, ay = b.cx + 0.95, b.cy - 1.7  # the anvil, by its front: it looks there
+    assert math.degrees(math.atan2(ay - s.y, ax - s.x)) % 360 == pytest.approx(s.a, abs=1.0) == pytest.approx(v.a, abs=1.0)
+
+
+def test_only_a_bots_wall_takes_the_ground_before_a_persons_forge_and_only_with_a_free_side():
+    g, it, b = gap_with_forge()
+    x, y, f = it[2], it[3], it[5]
+    for u in g.units.values():
+        if math.dist((u.x, u.y), (x, y)) < 12:
+            u.x, u.y = g.m["village"]["x"], g.m["village"]["y"]
+    no = "The forge needs this spot: build elsewhere"
+    bot = bots_of(g)[0].pid
+    assert g.can_place("wall", x, y, owner=bot, f=f) is None and b.at == b.f  # asking moves nothing
+    assert g.can_place("wall", x, y, owner="h0", f=f) == no
+    assert g.can_place("torch", *g.nav.center(g._smith_cell(b.cx, b.cy, 0)), owner=bot) == no
+    room, g._smith_room = g._smith_room, lambda *a: False
+    assert g.can_place("wall", x, y, owner=bot, f=f) == no
+    g._smith_room = room
+    b.owner = bot
+    assert g.can_place("wall", x, y, owner=bot, f=f) == no  # a bot's own forge: as before
+    b.owner = "h0"
+    assert g.place_building("wall", x, y, owner=bot, f=f) is not None
+    assert g.can_place("torch", *g.nav.center(g._smith_cell(b.cx, b.cy, b.at)), owner="h0") == no  # its side is kept free now
+
+
+# ------------------------------------------------------------------------------------------- a gap that stays is told (13 c)
+def blocked(kind, side="south"):
+    """The line stands but for one place, and this building of a person's is in it: (game, building)."""
+    g = village(plan=T.FIRELIGHT)
+    g._wall_plan()
+    v = g.m["village"]
+    line = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"]
+    it = next(i for i in line if i[1] == "wall" and i[4] == (side == "south") and (
+        i[3] < v["y"] and abs(i[2] - v["x"]) < 9 if side == "south" else i[2] < v["x"] and abs(i[3] - v["y"]) < 9))
+    b = g.place_building(kind, it[2], it[3], f=0, owner="h0")
+    for i in line:
+        if i is not it:
+            put(g, i)
+    rp.see(g, b)
+    return g, b
+
+
+@pytest.mark.parametrize("kind, side", [("tower", "south"), ("forge", "south"), ("bell", "west"), ("torch", "west")])
+def test_a_persons_building_in_the_lines_place_is_left_alone_and_told(kind, side):
+    g, b = blocked(kind, side)
+    said = words(g)
+    run(g, 40)
+    line = f"Gap in the {side} wall: your {kind} is in its place."
+    assert said == [line] and len(g._wall_plan()[0]) == 1
+    assert g.buildings[b.bid] is b and b.work == 0 and not b.done and b.owner == "h0"
+    fall = g._night_times()[1]
+    rp.clock(g, fall - 63)
+    run(g, 1.5)
+    assert said == [line]
+    run(g, 40)
+    assert said == [line] * 2  # once more, 60 s before nightfall
+
+
+def test_no_gap_line_while_a_piece_can_still_be_built_or_for_a_bots_building():
+    g, b = blocked("tower")
+    said = words(g)
+    b.owner = bots_of(g)[0].pid
+    run(g, 5)
+    assert said == []
+    g, b = blocked("tower")
+    said = words(g)
+    g.hero_bot = lambda u, dt: None
+    other = next(o for o in g.buildings.values() if o.kind == "wall" and o.cy > g.m["village"]["y"] + 9)
+    g.destroy_building(other.bid)
+    g._side_sees_buildings(H, force=True)
+    run(g, 5)
+    assert said == [] and len(g._wall_plan()[0]) == 2
+
+
+def test_a_forge_without_a_free_side_leaves_the_gap_and_says_so():
+    g, it, b = gap_with_forge()
+    g._smith_room = lambda *a: False
+    said = words(g)
+    run(g, 20)
+    assert said == ["Gap in the south wall: your forge is in its place."] and b.at == b.f and len(g._wall_plan()[0]) == 1
+
+
+def test_the_words_reach_the_owner_alone():
+    g, b = blocked("tower")
+    e = {"k": "word", "side": H, "to": "h0", "line": "x"}
+    assert [p for p in g.by_pid if g.fx_visible(p, e)] == ["h0"]
+    assert not g.fx_visible("nobody", e)  # a watcher

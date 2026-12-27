@@ -410,7 +410,7 @@ def test_a_bounded_hard_run_burns_a_known_nest_with_the_soldiers_at_the_exit():
         if burnt and near:
             break
     assert burnt and near
-    assert any("raid" in t for _, t, _ in [(a, b, c) for a, b, c in g.match_log])
+    assert any("raid" in t for _, t, _ in [(a, b, c) for a, b, c in g.story_log])
 
 
 def test_a_raid_without_wood_storms_only_when_the_formula_allows():

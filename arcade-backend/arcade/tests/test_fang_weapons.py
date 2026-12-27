@@ -706,7 +706,7 @@ def test_summary_names_the_bowman_beside_a_taken_worker():
     run(g, 0.05)
     w.x, w.y = s.x + 2, s.y
     g.kill(w.uid, by=v.uid)
-    assert any("taken beside a bowman: bows are weak up close" in t for _t, _k, t in g.match_log)
+    assert any("taken beside a bowman: bows are weak up close" in t for _t, _k, t in g.story_log)
 
 
 # ------------------------------------------------------------------------------------------------ the tick (WT3)
