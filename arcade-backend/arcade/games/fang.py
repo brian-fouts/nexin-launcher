@@ -30,6 +30,7 @@ from .fang_targets import Targets
 from .fang_teach import Teach
 from .fang_town import TownPlans
 from .fang_vampire import VampireCore
+from .fang_lurk import BotLurk
 from .fang_visit import BotVisit
 from .fang_village import Building, Village
 from .perception import SCREAM_R, Perception
@@ -130,7 +131,7 @@ class Unit:
         self.wait = 0.0
         self.base = base  # speed at Normal, m/s
         self.lit = False  # torchlight reaches it (set by the sight pass)
-        self.in_pool = False  # as `lit`, shadows counted as lit: how the vampire bots plan until they lurk (step 38)
+        self.in_pool = False  # as `lit`, shadows counted as lit: how the vampire bots plan everything but a lurk
         self.light = 1.0  # light_level at its feet (set by the sight pass)
         self.level = START_LEVEL if kind == VAMPIRE else 0  # vampires: levels 1-2 follow the shade rules (SH5)
         self.in_shade = True  # vampires: out of the sun now (exact, set by the sight pass)
@@ -250,7 +251,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
+class Game(Teach, Targets, BotPlans, BotDay, BotLurk, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
@@ -337,6 +338,7 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         self._bots_init()  # step 9 (fang_bots)
         self._botnight_init()  # step 11 (fang_botnight)
         self._visit_init()  # VB: the vampire bot's nightly visit (fang_visit)
+        self._lurk_init()  # step 38 (LS): bots in the torch shadows (fang_lurk)
         self._plans_init()  # step 9 round 1 (fang_botplan)
         self._teach_init()  # first 10 minutes brief (fang_teach): night-1 cues, the coach
 
@@ -921,6 +923,9 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         self.light_home()
         for field in (self._light_real, self._light_home, self._light_known):
             field.step()
+        if self.started:
+            self.lurk_tick()
+            self.torch_tick()
 
     def torch_light(self, x, y) -> float:
         """The brightest lit pool at x, y (N13: 1 - 0.6 (d / R)^2 inside R), from dusk to dawn."""
@@ -928,7 +933,7 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
 
     def pool_light(self, x, y) -> float:
         """`torch_light` with every shadow counted as lit: what the losses are told by ("outside the light": a shadow in
-        town would give a building away) and how the vampire bots plan until they lurk (step 38)."""
+        town would give a building away) and how the vampire bots plan everything but a lurk (step 38, fang_lurk)."""
         return self.light_real().pool(x, y) if self.lights_on() else 0.0
 
     def light_level(self, x, y, torch=None, exact=True, who=None) -> float:

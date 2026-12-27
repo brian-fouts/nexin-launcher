@@ -1115,15 +1115,15 @@ def test_a_take_or_a_deep_kill_comes_first_and_the_last_entry_time_holds():
     for name in ("_visit_prey", "_visit_deep"):
         real = getattr(g, name)
         setattr(g, name, lambda *a, **k: {"bid": b.bid, **got})
-        vis.update(stage="approach", kind=None, look=-math.inf, deep=name == "_visit_deep")
+        vis.update(stage="approach", kind=None, look=-math.inf, deep=name == "_visit_deep", lurk_look=True)
         g._visit_look(v, vis, [], 1.0, 0.0)
         assert vis["kind"] in ("take", "deep") and not asked
         setattr(g, name, real)
-    vis.update(stage="approach", kind=None, look=-math.inf, deep=True)
+    vis.update(stage="approach", kind=None, look=-math.inf, deep=True, lurk_look=True)
     g._visit_look(v, vis, [], 1.0, g.left - fvi.LAST_ENTRY_S + 1)
     assert not asked
     v.act = None
-    vis.update(stage="approach", kind=None, look=-math.inf, deep=True)
+    vis.update(stage="approach", kind=None, look=-math.inf, deep=True, lurk_look=True)
     g._visit_look(v, vis, [], 1.0, 0.0)
     assert asked and vis["kind"] == "sabotage" and not vis["claim"] and not vis["open"]
 

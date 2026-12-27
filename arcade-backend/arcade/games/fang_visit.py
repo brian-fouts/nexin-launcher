@@ -82,24 +82,27 @@ SENT_DEPTH_M = 8.0
 SENT_COST = 4  # bows x volleys at most
 PREY_TRIES, DEEP_TRIES, BUILDING_TRIES, ROUTE_TRIES = 10, 5, 6, 3  # entry searches, and walks measured, a look (VB-R7)
 WALK_SLACK = 1.1  # a walk's real length over the straight legs of its way
-ENTERING = ("contact", "sabotage", "drag", "feed", "out")
+ENTERING = ("contact", "sabotage", "sneak", "lurk", "drag", "feed", "out")  # "sneak", "lurk": fang_lurk
 
 
-def _night(light, each=None, coven=None, siege=False, sabotage=False):
-    """One cell of the ramp: `each` kills x vampire seats (rounded up) or `coven` in all; `light` = seconds x f."""
-    return {"each": each, "coven": coven, "light": float(light),
+def _night(light, each=None, coven=None, siege=False, sabotage=False, lurk=0):
+    """One cell of the ramp: `each` kills x vampire seats (rounded up) or `coven` in all; `light` = seconds x f; `lurk` =
+    how many of a bot's entries that night may be lurks (step 38; one new thing a night: sabotage comes first)."""
+    return {"each": each, "coven": coven, "light": float(light), "lurk": lurk,
             "tools": (("siege",) if siege else ()) + (("sabotage",) if sabotage else ())}
 
 
+ALL = 99  # every entry
 # VB1 item 1. Nights past the last row use the last row. "sabotage": how often is `fang_sabotage.SABOTAGE`.
 VISIT = {
     "easy": (_night(10, coven=1), _night(10.5, each=0.5), _night(11, each=1.5, sabotage=True),
-             _night(11.5, each=3, sabotage=True), _night(12, each=4, sabotage=True), _night(13, each=5, sabotage=True)),
+             _night(11.5, each=3, sabotage=True, lurk=1), _night(12, each=4, sabotage=True, lurk=1),
+             _night(13, each=5, sabotage=True, lurk=1)),
     "normal": (_night(10, each=1), _night(11, each=2, siege=True, sabotage=True),
-               _night(12, each=3, siege=True, sabotage=True), _night(13, each=4, siege=True, sabotage=True),
-               _night(14, each=5, siege=True, sabotage=True)),
+               _night(12, each=3, siege=True, sabotage=True, lurk=2), _night(13, each=4, siege=True, sabotage=True, lurk=2),
+               _night(14, each=5, siege=True, sabotage=True, lurk=2)),
     "hard": (_night(12, each=2, siege=True), _night(13, each=3, siege=True, sabotage=True),
-             _night(14, each=4, siege=True, sabotage=True), _night(14, each=5, siege=True, sabotage=True)),
+             _night(14, each=4, siege=True, sabotage=True, lurk=ALL), _night(14, each=5, siege=True, sabotage=True, lurk=ALL)),
 }
 
 
@@ -189,11 +192,12 @@ class BotVisit:
                 "stage": "wait", "t": self.t, "reason": None, "since": None, "next": -math.inf, "look": -math.inf,
                 # the entry it is on: a take or a lunge at somebody (`prey`) or a building (`bid`)
                 "kind": None, "prey": None, "bid": None, "claim": False, "wound": False, "at": None, "stand": None,
-                "depth": 0.0, "sum": 0.0, "via": None, "thru": False, "exit2": None, "sab": None, "walk": 0.0, "way": None, "way_t": -math.inf, "lit": 0.0, "lit_t": None, "blows": 0,
+                "depth": 0.0, "sum": 0.0, "via": None, "thru": False, "exit2": None, "exits": [], "sab": None, "walk": 0.0, "way": None, "way_t": -math.inf, "lit": 0.0, "lit_t": None, "blows": 0,
                 "engaged": None, "spot": None, "exit": None, "clean": False, "hide": False, "point_t": -math.inf,
                 # the whole night
                 "contact": False, "shown": False, "tries": 0, "entries": 0, "off": 0, "last": False, "weak": False,
                 "deep": False, "open": False, "low": False, "gave": [], "hungry": False, "dropped": set(),
+                "lurks": 0, "lurk_look": False,  # lurks so far, and whether the last look was for one
                 "sent": False, "spots": None}  # the coven's last one out, and its search so far
         return v
 
@@ -805,7 +809,7 @@ class BotVisit:
         v = self._visit_now(u)
         if v is None or not self.on_visit(u):
             return False
-        if u.in_pool:
+        if u.lit if v["kind"] == "lurk" else u.in_pool:  # a lurk alone knows shadows: waiting there costs no light
             v["lit"] += dt
             if v["lit_t"] is None:
                 v["lit_t"] = self.t
@@ -817,6 +821,10 @@ class BotVisit:
             return True
         if stage == "contact":
             self._contact_tick(u, v)
+        elif stage == "sneak":
+            self._sneak_tick(u, v, dt)
+        elif stage == "lurk":
+            pass  # it stands still; `_lurk_think` ends it
         elif stage == "sabotage":
             self._sabotage_tick_bot(u, v)
         elif stage == "drag":
@@ -824,7 +832,7 @@ class BotVisit:
         elif stage == "feed":
             self._visit_feed_tick(u, v)
         elif stage == "out" and v["exit2"] is not None and math.hypot(v["exit"][0] - u.x, v["exit"][1] - u.y) <= 0.8:
-            v["exit"], v["exit2"] = v["exit2"], None  # through the broken gate, and on
+            v["exit"], v["exit2"] = v["exit2"], v["exits"].pop(0) if v["exits"] else None  # through the broken gate, and on
             self._steer(u, *v["exit"])
         elif stage == "out" and v["exit"] is not None:
             if not u.in_pool and math.hypot(v["exit"][0] - u.x, v["exit"][1] - u.y) <= 0.8 or \
@@ -924,9 +932,10 @@ class BotVisit:
     def _visit_grip(self, u, v, b):
         """The prey is dead at its feet: grip at once, unless it already lies in the dark with nobody near."""
         humans = self._seen_humans(self.bot_live(u))
-        if self.pool_light(b.x, b.y) < self.T_DETECT and self._feed_clear(b, humans):
+        lurk = v["kind"] == "lurk"  # step 38: into the shadow it came from, dark by the light the body lies in
+        if (self.torch_light if lurk else self.pool_light)(b.x, b.y) < self.T_DETECT and self._feed_clear(b, humans):
             return self._visit_feed(u, v, b)
-        spot = self._drag_spot(u, b, humans, self._light_left(v) / self._f())
+        spot = self._lurk_drag_spot(v, b) if lurk else self._drag_spot(u, b, humans, self._light_left(v) / self._f())
         if spot is None or not self.start_grip(u, b):  # to a dark spot to feed at, not a hide (N16)
             v["dropped"].add(b.uid)
             return self._visit_out(u, v, "no spot")
@@ -942,7 +951,7 @@ class BotVisit:
         b = self.units.get(u.act[1]) if u.act is not None and u.act[0] == "drag" else None
         if b is None:
             return self._visit_out(u, v, "dropped")
-        dark = self.pool_light(b.x, b.y) < self.T_DETECT  # the body in its own hands
+        dark = (self.torch_light if v["kind"] == "lurk" else self.pool_light)(b.x, b.y) < self.T_DETECT  # the body in its own hands
         there = math.hypot(v["spot"][0] - u.x, v["spot"][1] - u.y) <= 0.3
         if dark and (there or self.thinks(u)):
             if self._feed_clear(b, self._seen_humans(self.bot_live(u))):
@@ -970,7 +979,9 @@ class BotVisit:
         if u.act is None or u.act[0] != "feed":
             fed = b is not None and b.drained
             self._visit_out(u, v, "fed" if fed else "feed", clean=fed)
-            if fed and b.uid not in u.left_bodies:  # N12: the one hide-or-leave choice a drained body gets, as built
+            if fed and v["kind"] == "lurk":
+                u.left_bodies.add(b.uid)  # it stays in the shadow: no drag through the town to hide it
+            elif fed and b.uid not in u.left_bodies:  # N12: the one hide-or-leave choice a drained body gets, as built
                 u.left_bodies.add(b.uid)
                 humans = self._seen_humans(self.bot_live(u))
                 if self._feed_clear(b, humans) and self.rng.random() < BOT_HIDE.get(self.bot_skill, 0.5) and \
@@ -1007,6 +1018,8 @@ class BotVisit:
             return True
         if v["stage"] == "out":
             return self._visit_out_think(u, v, humans, blood)
+        if v["stage"] == "lurk":
+            return self._lurk_think(u, v, humans)
         return True
 
     def _visit_hurt(self, u, v, humans, blood):
@@ -1071,14 +1084,18 @@ class BotVisit:
                 self.sent_out[self.day], v["sent"] = u.uid, pick is not None  # one a night, whatever comes of it
             kind = "lunge"
         elif room and not lunge and not v["last"]:
-            if v["deep"]:  # VB-R7: one search a look, so the deep kill's comes a look after the take's found nobody
+            v["lurk_look"] = v["deep"] and not v["lurk_look"] and self.lurk_room(u, v)
+            if v["lurk_look"]:  # step 38: nobody to take from outside; the deep kill's look comes after this one
+                pick = self._lurk_pick(u, humans, v)
+                kind = "lurk" if pick is not None else kind
+            elif v["deep"]:  # VB-R7: one search a look, so the deep kill's comes a look after the take's found nobody
                 pick = self._visit_deep(u, humans)
                 kind = "deep" if pick is not None else kind
                 if pick is None and (pick := self._visit_sabotage(u, humans, v)) is not None:
                     kind = "sabotage"  # RP item 6: nobody it may take or kill (this look and the one before)
             else:
                 pick = self._visit_prey(u, humans)
-            v["deep"] = pick is None and not v["deep"]
+            v["deep"] = pick is None and (v["lurk_look"] or not v["deep"])
         if kind == "lunge":
             pass
         elif pick is None and v["last"]:
@@ -1105,10 +1122,10 @@ class BotVisit:
         if u.prey is not None:
             u.prey = None
         v["walk"] = self._walk_s(u, *pick["stand"])
-        v["open"] = opens and kind not in ("lunge", "sabotage")
+        v["open"] = opens and kind not in ("lunge", "sabotage", "lurk")
         v.update(sum=pick.get("sum", pick["depth"]), via=pick.get("via"), thru=False, exit2=None, sab=None)
         v.update(kind=kind, prey=pick.get("uid"), bid=pick.get("bid"),
-                 claim="uid" in pick and not (wound and self._only_wounds(u, self.units[pick["uid"]])),
+                 claim=kind == "lurk" or "uid" in pick and not (wound and self._only_wounds(u, self.units[pick["uid"]])),
                  wound=wound, at=pick["at"], depth=pick["depth"], stand=pick["stand"], lit=0.0, lit_t=None,
                  blows=0, engaged=None, clean=False,
                  way=None, way_t=-math.inf, spot=None, hide=False)
@@ -1148,6 +1165,11 @@ class BotVisit:
                         not self.towers_ok(v["at"]) or not self.sab_ok(u, humans, v["at"], v["depth"], v["bid"]):
                     self._visit_give_up(u, v, "threat, blood or limit")
                     return False
+            if v["kind"] == "lurk":
+                if not self._lurk_ready(u, v, humans, blood):
+                    self._visit_give_up(u, v, "seen, lit, blood or aim")
+                    return False
+                v["lurks"] += 1
             if v["prey"] is not None and not self._visit_ready(u, v, humans, blood):
                 self._visit_give_up(u, v, "threat, blood or aim")
                 return False
@@ -1164,7 +1186,7 @@ class BotVisit:
             u.hits_taken = u.blows_taken = 0
             v["lit"], v["lit_t"], v["blows"] = 0.0, None, 0
             self._halt(u)
-            self._visit_stage(v, "sabotage" if v["kind"] == "sabotage" else "contact")
+            self._visit_stage(v, {"sabotage": "sabotage", "lurk": "sneak"}.get(v["kind"], "contact"))
             return True
         if v["way"] is None:
             v["way"] = self._dark_route(u, sx, sy)
@@ -1261,10 +1283,15 @@ class BotVisit:
             u.state = 0
         if not clean and v["kind"] is not None:
             v["gave"].append((round((self.night_t() or 0.0) / self._f()), v["kind"], why))
-        v.update(claim=False, clean=clean, reason=why, exit=None, exit2=None, point_t=-math.inf, open=False)
+        v.update(claim=False, clean=clean, reason=why, exit=None, exit2=None, exits=[], point_t=-math.inf, open=False)
+        if v["kind"] == "lurk":
+            v["depth"] = v["sum"] + math.hypot(v["at"][0] - u.x, v["at"][1] - u.y)
         if u.in_pool:
             v["exit"] = v["stand"]
-            if v["via"] is not None and v["thru"]:  # back the way it came, unless the dark is straight ahead
+            if v["kind"] == "lurk":
+                v["exit"], *rest = self._lurk_exits(u, v)
+                v["exit2"], v["exits"] = (*rest, None)[0], rest[1:]
+            elif v["via"] is not None and v["thru"]:  # back the way it came, unless the dark is straight ahead
                 v["exit"], v["exit2"] = v["via"], v["stand"]
             for d, c, s in self.dark_rays(u.x, u.y, RAYS, ENTRY_MAX_M + STAND_M):
                 if self._open_line(u.x, u.y, c, s, min(1.0, d), d + STAND_M):

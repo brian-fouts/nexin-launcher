@@ -1168,7 +1168,7 @@ class VampireCore:
             self.huddle_hits += 1  # N17 summary: the swords held the huddle
         if t.kind == self.VAMPIRE and by is not None and by.kind in (self.SOLDIER, self.HERO):
             self.count_hit(t, ranged)
-        if t.kind == self.VAMPIRE and by is not None and by.side == self.HUMANS_SIDE:
+        if t.kind == self.VAMPIRE and by is not None and by.kind in (self.VILLAGER, self.SOLDIER, self.HERO):
             t.struck[by.uid] = self.t  # step 38: by day its bot answers him (`day_answer`)
         if by is not None and not ranged:
             self.fought(by, t)  # VS-R2: a blow that landed (an arrow counted as it was loosed)
@@ -1755,7 +1755,7 @@ class VampireCore:
 
     def light_known(self):
         """The lights and buildings as the vampire side remembers them (VB-R1, LS-R7). Its bots ask `pool`, shadows counted
-        as lit, until they learn to lurk (step 38: "Numbers (LS)" item 6); `at` counts them."""
+        as lit, for everything but a lurk (step 38, fang_lurk); `at` counts them."""
         self.known_pools()
         return self._light_known
 
