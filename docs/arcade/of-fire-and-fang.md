@@ -6996,6 +6996,27 @@ test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the vi
 
 ### Numbers (VB4): two beasts at one wall (game-designer, 2026-12-27; formula only)
 
+**Closed: VB4 ships as counted on 42ec0bfb (game-designer, 2026-12-27)**
+
+The two corrections by day below are built and counted once, Hard, same seeds. Two limits are missed, both small; I let them pass and there is no further correction.
+
+| | a6c63e30 | Last count | **Now** | Limit | |
+|---|---|---|---|---|---|
+| Workers and soldiers killed by day, 3 against 3 | 9 | 34 | **20** | 20 | held, just |
+| the same, 2 against 2 / 4 against 1 | 19 / 4 | 20 / 14 | **10 / 7** | 19 / 16 | held |
+| of all these by bears and boars, 40 matches | 0 | 22 | **6** | 4 | **missed by 2** |
+| Day and night together, 3 against 3, a match | 0.9 | 4.8 | **3.9** | 4 | held, just |
+| Villages lost / nights over the aim | 0 / 0 | 0 / 0 | **0 / 0** | 0 / 0 | held |
+| Food at dawn of day 2, 3 against 3 | 154 | 152.8 | **152.8** | 154 | **missed by 1.2** |
+| Food, the other five | | | not under | | held |
+| Nights 2 and 3 with somebody killed, even sides | 0 of 40 | 16 | **18 of 40** | goal 20 | **missed by 2** |
+| 4 against 1, killed at night | 3 | 2 | **4** | 3 | held |
+
+- **The 6 by bears and boars: let pass.** The limit was there for workers who start a fight they can't win. That is over: in five of the six a soldier struck first, four times with an arrow. A soldier who shoots at a bear beside the village does his work, and that a bear then comes for people is a danger one can see. In the sixth a worker struck; whether the beast had a target isn't known. Forbidding soldiers to shoot would be the worse rule.
+- **The 1.2 food: let pass.** It is one worker, killed by a vampire on day 1 in one match of ten (seed 47, 142 instead of 154). a6c63e30 has the same at 2 against 2 (seed 41). At dawn of day 3 the village has 224 instead of 171.
+- **The 18 of 40** stays a miss of the goal. It is one run, so 16 and 18 are the same result: about 2 nights in 5.
+- *To look at in real matches, no step now:* 3 against 3 by day (20 is right at its limit), Easy's night 4.
+
 **After the last count (game-designer, 2026-12-27; numbers from its rows, no new matches)**
 
 *In short:* the nights may ship. The days may not yet: too many workers die there, by two causes nobody meant. Two small rules first, one count, then ship.
@@ -7060,7 +7081,7 @@ test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the vi
 
 **3. The one question for the owner, only if even sides miss, too.** It takes the place of "Inside the walls" in "Numbers (LS)" 6d. Nothing waits for it; until then C holds.
 
-> **Nights on Hard, for somebody who does nothing: at even sides one or more people now die on 2 of 5 nights (before: on none). With four people against one vampire it is 1 night in 20. Is that enough?**
+> **Nights on Hard, for somebody who does nothing: at even sides one or more people now die on 2 of 5 nights (before: on none). With four people against one vampire it is about 1 night in 13. Is that enough?**
 > **A. Vampires can climb the wall where it is dark.** It takes 3 seconds, and they are shot at as soon as light falls on them. In play: your lights guard you as much as your wall. A lamp that is out or missing is a way in; a wall lit all round stays safe.
 > **B. There is something worth going out for at night.** In play: a safe village stays safe, but who wants more sends people out with an escort and may lose them. What it is, you would decide.
 > **C. Leave it.** In play: a good wall means mostly quiet nights with four against one, and a real fight now and then at even sides. The danger is before it stands, in a hole, and in an attack with beasts.
@@ -7207,7 +7228,7 @@ VB2. **Server** (game-dev; `fang_bots` / vampire bot): nightly visit goal, skip 
      when at risk).
 VB3. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short
      pass: play night 1 at Easy and see the visit); "What's next" -> "What's new".
-VB4. **Two beasts at one wall** ("Numbers (VB4)", means 1 as built in 005e86d0) - first the two corrections by day under "After the last count" and their one count, then cto, verify and ship. No more tuning; means 2 and Easy's version aren't built.
+VB4. **Two beasts at one wall** ("Numbers (VB4)", means 1 as built in 005e86d0) - counted and closed ("Closed: VB4 ships"); cto, verify and ship. No more tuning; means 2 and Easy's version aren't built.
 
 ## Lurking in town shadows (designed with the owner 2026-12-21)
 
