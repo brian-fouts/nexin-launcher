@@ -556,6 +556,7 @@ SH13 (cto step 6a review 2026-12-17) Deferral rulings:
      validator finds a slope steeper than E_min over ≥ 10 m; the validator prints that slope from now on.
    - Not deferrable in 6a: the SH7 harness shadow-mask render (≥ 95%, mismatches within 1 cell of an edge, at the 6
      shares) and the SH9 shadow-pass numbers (draw calls ≤ 60, tris ≤ 150k, ms at 4x throttle) in the Built note.
+     The ms are a **processor** limit (2026-12-27): Chrome's `gl.finish` doesn't wait for the graphics card; reading one pixel back does.
 SH12 What lands when:
    - **4b (now):** `sun(s)` + `fangSun.ts` with the SH1 test pair; the directional light driven by it and `moon(s)` at night (the sun moves
      on screen; nothing in 4b depends on shade, so the static H4 bitmap is not contradicted); crown-proxy data in the
@@ -1984,11 +1985,38 @@ LS-R19
     5. One deploy (step 40) for all: never server without picture, or a vampire would be hidden in ground drawn lit. A page newer than its server draws none: the static names `torch_shadows: 1`, a constant of the rules.
 LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
 
+### CR: the crowd made cheaper, part A (2026-12-27, asked by the cto with the torch-shadows release; branch `work/fang-crowd`)
+**Why:** a full village (6 heroes, 48 people) at the finished Watchposts, 53 figures in view, went over the 400k triangles. Each figure is one draw call with the whole model, tools and all.
+
+Worst spot of three, main + shadow pass, counted in the browser (load on the Mac doesn't change these):
+
+| | 1280x800 | 844x390 | shadow pass |
+|---|---|---|---|
+| before (8bf0200d) | 119 calls, 454k | 130 calls, 499k | 24 calls, 120k |
+| CR1 alone | 119, 414k | 130, 459k | 24, 117k |
+| CR1 to CR6 | 119, **339k** | 130, **388k** | 24, 95k |
+| the same without people | 56, 249k | 69, 301k | 13, 80k |
+
+CR1 **What is hidden isn't drawn.** Every tool, load and weapon sits in the villager's or soldier's one mesh on its own `prop_` bone; a clip or `setWeapon` hides it by scale 0 (or 0.0001). It still cost its triangles: 658 a man, 1,154 a woman, up to 474 a soldier. `fangCrowd.BodyLists` splits the triangles by prop; `dress` reads the bones after the mixers each frame and picks the list. Only triangles hanging on a prop with all their weight go, so nothing with any size is lost. Checked over 3,160 picture pairs (every clip, weapon, cross-fade and rearm in mid-pose, near and at the game's distance): 3,152 equal, 8 with 2 to 4 colour values off by at most 9 of 255 (the drawing order of edges).
+CR2 **A far body** is a shorter triangle list over the same points: 900 triangles (the man has 2,839, the woman 1,264, the soldier 3,309), a hero 1,500 of 2,720 (his sash carries the player's colour). No point is moved or made, so pose, clothes, dye and light come from the same data and no shader program is added. What somebody holds stays whole.
+CR3 **`fangShrink`** makes the lists: edges collapse onto one of their own ends, cheapest first (quadric error). Texture seams and open sides move along themselves only; joints cost extra; a head counts 16 times (by area alone the hat's brim and the beard went first); no corner may end up lit from behind. 17 to 40 ms a model on the busy Mac, so a worker does it, once a model; it ends after the last one, or with the scene. Until a list is in, or where there is no worker, everybody keeps the full body: loading and the first picture don't wait.
+CR4 **The 12 nearest are full**, asked 5 times a second, at once for somebody new; whoever is full counts 0.6 m nearer, so nobody flips to and fro. Your own hero and everybody lying are full always, on top of the 12.
+CR5 **By distance alone** to the point the camera follows (your hero; for a watcher or a fallen player the middle of the view). Never by state, light or shadow: the shape tells nothing about a figure.
+CR6 **Shadows** are the far body's, also for the 12: a full body's index holds the far list behind the full one, and `onBeforeShadow` / `onAfterShadow` move the draw range.
+CR7 Vampires and creatures are left as they are.
+CR8 **Geometries of one model share their vertex data.** `dispose()` on one takes the others' data off the GPU with it, so they go only when the scene ends.
+CR9 **Limits:** 125 calls / 370k, phone 135 / 400k, for this scene only; the normal view keeps its own. **Part B (far people drawn together): not built, decided by the cto** (2026-12-27). With the processor slowed 4x, all 119 / 130 calls cost 4.8 / 4.5 ms and the far people's share is 1.2 / 0.9 ms, so B would win about 1 ms for a shader variant of its own.
+   - Drawing one frame, graphics card included (load 2.4 to 2.7, 41 far figures), before -> now: 1280x800 10.9 -> 9.9 ms, slowed 4x 14.5 -> 13.7; 844x390 7.4 -> 6.9, slowed 10.8 -> 10.4. 60 fps everywhere.
+   - 844x390 on this Mac says nothing about a real phone's graphics card. If a real phone is too slow in a full village: first a lower `FULL_MAX` or `FAR_BODY`, or no people's shadows there; part B only after that.
+CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers, 16 soldiers with the four weapons round you, in the bench's own made-up town) holds the frame to the limits, with `--size 844x390` to the phone's. `fangCrowd.test.ts` and `fangShrink.test.ts` cover the choice, the lists and the worker.
+
 ## Follow-ups for another session
 - **Bots by day and at dawn** (cto's review of step 38): at dawn `_home_way` picks another way at each think; by day `bot_day_feed` and the walk to the nest take turns. Both make a bot turn to and fro: keep a choice until it fails.
 - **Path layers of the young vampires** (cto, 2026-12-27): six of them with six different sets of known nest fires, all asking in the tick the shade moves on, cost 7.2 ms on the Mac. If it ever shows in the tick times: allow one new layer a tick (`young_layer`).
 
 **Leaves beside a torch burn out to white in the vampire's view** (found 2026-12-27, step 39): the crown of a tree a few metres from a post, under its 4 point lights. The same with torch shadows on and off, so it is older than step 39.
+
+**The shadow of a spear comes and goes by day** (art-director, 2026-12-27): the spearman stands still, only breathing. The shaft is about as thin as one dot of the sun's shadow map (80 m over 2048 = 3.9 cm), so part of it falls between two dots. Older than the crowd work: in 64 pictures of the same spearmen, 9e575c4e broke up 38 of 144 shadows and the crowd branch 47 of 144, which is within chance, and near people are drawn from the same triangles in both. If it is taken up: a thicker shaft in the shadow pass only, or a smaller box round the camera.
 
 
 **Why a Fang tick got slower between 67e3de66 and e28c6a63 (not urgent, noted 2026-12-26)**
