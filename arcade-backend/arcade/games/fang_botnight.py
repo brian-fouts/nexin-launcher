@@ -67,7 +67,7 @@ class BotNight:
     """Mixin on fang.Game (needs VampireCore, CreatureRules, BotBrains, Village, DuskReturn)."""
 
     def _botnight_init(self):
-        self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}, "sab": [], "hurt": set()}  # tonight's lines for the dawn summary
+        self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}, "sab": [], "hurt": set(), "shadow": []}  # tonight's lines for the dawn summary
         self.night_contacts: dict = {}  # (day, vampire uid) -> first contact, seconds into the night (tests)
 
     # ------------------------------------------------------------------------------------------- clock and state
