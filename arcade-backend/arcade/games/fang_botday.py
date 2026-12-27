@@ -35,6 +35,7 @@ HIDE_HOP = 0.0  # the most sun on a hide's way there and back. N12 round 3: none
 #                 human within 40 m sees it and a sighting <= 8 m from a nest spot names the nest (seed 1 6v6: both
 #                 Hollow vampires stormed on day 1 after one 0.44 s step); a hide is optional, so only a free one
 WAY_STEP = 0.5  # m between two exact shade samples along a hide's way (N12 round 3)
+HIDE_STRIKE_DAY = 4  # beside a person no strike from a day hide before this day
 DAY_PREY_TWO = 4  # vampire seats from which the coven takes two workers a day from its hides, not one
 HIDE_NEAR = fang_maps.RADII["vampire_day_see"]  # a hide is "near" a human it knows of: within its day sight from shade
 HIDE_EXPANSIONS = 1500  # the hide search's bound (cto I2 budget; one search a tick in the whole match)
@@ -506,6 +507,8 @@ class BotDay:
     def _hide_strike(self, u, humans):
         """From the hide: a worker it sees in shade within reach, under the N12 threat cap. Workers only (step 38): a hero
         or a soldier outlasts the two blows it stays for, so that fight can only be lost, and it shows the way home."""
+        if self.beside_person() and self.day < HIDE_STRIKE_DAY:
+            return
         if self.day_prey_full(held=True):
             return  # another one's strike is under way: its place isn't free
         best = None

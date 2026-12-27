@@ -7050,6 +7050,11 @@ The two corrections by day below are built and counted once, Hard, same seeds. T
 - **The 18 of 40** stays a miss of the goal. It is one run, so 16 and 18 are the same result: about 2 nights in 5.
 - *To look at in real matches, no step now:* 3 against 3 by day (20 is right at its limit), Easy's night 4.
 
+*Counted again (game-dev, 2026-12-27) after vampires stopped standing about at night* (the verifier's finding: they starved in a pocket of dark, or went to and fro on the way home until sunrise), with the wall that goes round a building, same 40 matches:
+- Workers and soldiers killed by day: 3 against 3 **25** (limit 20, **missed**; vampires 19, bears and boars 6), 2 against 2 16, 4 against 1 6. By bears and boars 7 in 40 matches (limit 4), first struck by a soldier's arrow in six and by a worker in one.
+- Day and night 3 against 3: 3.8 a match. No village lost, no night over its aim. Nights 2 and 3 with somebody killed, even sides: 18 of 40. 4 against 1, killed at night: 3. Food not under a6c63e30, but for the same 1.2 on day 2.
+- So the rule set for this case is in: **beside a person no strike from a day hide before day 4.** Built and tested, by the rule not counted again.
+
 **After the last count (game-designer, 2026-12-27; numbers from its rows, no new matches)**
 
 *In short:* the nights may ship. The days may not yet: too many workers die there, by two causes nobody meant. Two small rules first, one count, then ship.

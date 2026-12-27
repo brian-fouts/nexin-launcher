@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from arcade.games import fang
+from arcade.games import fang, fang_botday as bd
 from arcade.tests.test_fang_struck import struck, until
 
 
@@ -21,7 +21,7 @@ def hides(vampires=2, seats=None, beside=True):
         g.by_pid[o.pid] = o.uid
         vs.append(o)
     ws = [g._unit(fang.VILLAGER, fang.HUMANS, x, y, 25, 3.0) for _ in vs]
-    g.vseats = seats or vampires
+    g.vseats, g.day = seats or vampires, bd.HIDE_STRIKE_DAY
     g._sight()
     for o in vs:
         o.target = o.hide_prey = None
@@ -47,6 +47,14 @@ def test_the_coven_takes_one_worker_a_day_from_its_hides_two_from_four_vampires_
     g._hide_strike(last, [w])
     assert last.target is None
     assert not {g.day + 1} & set(g.day_prey)  # tomorrow is free again
+
+
+@pytest.mark.parametrize("beside, strikes", [(True, False), (False, True)])
+def test_no_strike_from_a_day_hide_before_day_4(beside, strikes):
+    g, (a, _), (w, _) = hides(beside=beside)
+    g.day = bd.HIDE_STRIKE_DAY - 1
+    g._hide_strike(a, [w])
+    assert (a.target is not None) is strikes
 
 
 def test_a_strike_that_came_to_nothing_gives_the_place_back():
