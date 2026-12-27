@@ -11,6 +11,7 @@ import pytest
 from arcade.games import fang, fang_maps, fang_shade, fang_sun, fang_sunrules
 from arcade.tests.test_fang import deep_wood, game, max_load, noon, place, sunny, uids, unit
 from arcade.tests.test_fang_shade import VX, VY, bare
+from arcade.tests.timing import best_of, perf_scale
 
 DAY = fang_maps.DAY_S
 CELL = 2.0
@@ -43,6 +44,42 @@ def test_light_is_the_brightest_of_sky_and_pools():
     assert fang_sun.light(True, 0) == 0.15 and fang_sun.light(True, 0, (fang_sun.pool(5, 10),)) == pytest.approx(0.85)
     # by night every value outside a pool is < T_DETECT: the moon layer would change the look only (SH6 deferred)
     assert max(fang_sun.MOON_LIGHT, fang_sun.MOON_SHADE_LIGHT, fang_sun.DEEP_LIGHT, fang_sun.SHADE_LIGHT) < fang_sun.T_DETECT
+
+
+# --- the ground under the shadows --------------------------------------------------------------------------------------
+def tiles_by_sample(m):
+    """What `ground_tiles` stands for, one height sample after the other."""
+    n, step, data = m["height"]["n"], m["height"]["step"], m["height"]["data"]
+    sp, tile = m["world"][0] / (n - 1), fang_shade.TILE
+    nt = math.ceil(m["world"][0] / tile) + 1
+    lo, hi = [math.inf] * (nt * nt), [-math.inf] * (nt * nt)
+    reach = [{int(max(0.0, (i - 1) * sp) // tile), int(min((i + 1) * sp, (n - 1) * sp) // tile)} for i in range(n)]
+    for j in range(n):
+        for i in range(n):
+            v = data[j * n + i] * step
+            for ti in reach[i]:
+                for tj in reach[j]:
+                    t = tj * nt + ti
+                    lo[t], hi[t] = min(lo[t], v), max(hi[t], v)
+    return nt, lo, hi
+
+
+@pytest.mark.parametrize("which", [*fang_maps.MAPS, "slope"])
+def test_the_ground_tiles_are_those_of_every_height_sample(which):
+    if which == "slope":  # not the same along x and y
+        n = 65
+        m = {"world": (100.0, 100.0), "height": {"n": n, "step": 0.1, "data": [i * 3 - j * j for j in range(n) for i in range(n)]}}
+    else:
+        m = fang_maps.MAPS[which]
+    assert fang_shade.ground_tiles(m) == tiles_by_sample(m)
+
+
+def test_the_ground_tiles_cost_little_in_the_first_tick_of_a_match():
+    """0.12 s before: every match began with a hitch for all rooms of its pod."""
+    m = fang_maps.MAPS[game().m["id"]]
+    ms = best_of(lambda: fang_shade.ground_tiles(m))
+    print(f"ground tiles {ms:.1f} ms")
+    assert ms < 15.0 * perf_scale()
 
 
 # --- 2. the single box (SH3) -----------------------------------------------------------------------------------------

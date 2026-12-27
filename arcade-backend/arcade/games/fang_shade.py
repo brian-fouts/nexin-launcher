@@ -98,6 +98,26 @@ def _hits(k, x, y, pz, ux, uy, rise, dx, dy, dz) -> bool:
     return _box_hits(*k[1:], x, y, pz, dx, dy, dz)
 
 
+def ground_tiles(m):
+    """(tiles a side, lowest, highest ground per TILE square). A height sample bounds the bilinear surface of the cells
+    touching it, so it counts for every tile they reach. Whole rows at a time: sample by sample it took 0.12 s, in the first
+    tick of every match."""
+    hf, world = m["height"], m["world"][0]
+    n, step, data = hf["n"], hf["step"], hf["data"]
+    sp, nt = world / (n - 1), int(math.ceil(world / TILE)) + 1
+    of = [[] for _ in range(nt)]  # tile -> the samples along one axis that count for it, all in a row
+    for i in range(n):
+        for t in {int(max(0.0, (i - 1) * sp) // TILE), int(min((i + 1) * sp, (n - 1) * sp) // TILE)}:
+            of[t].append(i)
+    spans = [(v[0], v[-1] + 1) if v else (0, 0) for v in of]
+    low, high = [], []  # per tile column: each row's
+    for a, b in spans:
+        low.append([min(data[k + a:k + b], default=math.inf) for k in range(0, n * n, n)])
+        high.append([max(data[k + a:k + b], default=-math.inf) for k in range(0, n * n, n)])
+    return (nt, [min(col[a:b], default=math.inf) * step for a, b in spans for col in low],
+            [max(col[a:b], default=-math.inf) * step for a, b in spans for col in high])
+
+
 def covers(m):
     """The roofed nest covers of a map: (x, y, r) per spot whose kind has a roof."""
     return [(s["x"], s["y"], COVER_R) for a in m.get("nest_areas", ()) for s in a["spots"] if s["kind"] in ROOFED]
@@ -149,7 +169,7 @@ class Shade:
         hf = m["height"]
         self.gmin = min(hf["data"]) * hf["step"]
         self.gmax = max(hf["data"]) * hf["step"]
-        self._tiles = None  # (min, max) ground per TILE square, built on first raster
+        self._tiles = ground_tiles(m)  # with the room, not in the first tick
         self._pz = array("d", [math.nan]) * (self.w * self.h)  # ground + LIFT at each cell centre, filled lazily
         self.covers = covers(m)
         self.cover_at: dict = {}
@@ -369,22 +389,6 @@ class Shade:
 
     def _ground_range(self, x0, y0, x1, y1):
         """(min, max) ground height over the rectangle (by TILE squares, conservative)."""
-        if self._tiles is None:
-            hf = self.m["height"]
-            n, step, data = hf["n"], hf["step"], hf["data"]
-            sp = self.m["world"][0] / (n - 1)
-            nt = int(math.ceil(self.m["world"][0] / TILE)) + 1
-            lo, hi = [math.inf] * (nt * nt), [-math.inf] * (nt * nt)
-            for j in range(n):
-                for i in range(n):
-                    v = data[j * n + i] * step
-                    # a height sample bounds the bilinear surface of the cells touching it: spread to its tiles
-                    for ti in {int(max(0.0, (i - 1) * sp) // TILE), int(min((i + 1) * sp, (n - 1) * sp) // TILE)}:
-                        for tj in {int(max(0.0, (j - 1) * sp) // TILE), int(min((j + 1) * sp, (n - 1) * sp) // TILE)}:
-                            t = tj * nt + ti
-                            lo[t] = min(lo[t], v)
-                            hi[t] = max(hi[t], v)
-            self._tiles = (nt, lo, hi)
         nt, lo, hi = self._tiles
         i0, i1 = max(0, int(x0 // TILE)), min(nt - 1, int(x1 // TILE))
         j0, j1 = max(0, int(y0 // TILE)), min(nt - 1, int(y1 // TILE))

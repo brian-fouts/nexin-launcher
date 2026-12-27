@@ -2071,11 +2071,12 @@ CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers
 
 **The shadow of a figure that fades (art, after step 39):** when a figure fades in or out, its shadow still comes and goes in one frame; fading it needs a shadow material of its own. Look again after step 39 (torch shadows), which touches the same materials.
 
-**The first tick of a match draws all sun shade at once (from the cto, 2026-12-27)**
-- **What:** 57 ms on the Mac in 6v6, then nothing above 6.4 ms in 9,000 ticks. Live, about 4 of 75,500 ticks took over 50 ms in two days, two of them 100-250 ms; the metric doesn't say which ticks, but this is the likely cause. It holds up the other rooms in that pod.
-- **Confirmed live on 2026-12-27 (65c6c8eb):** exactly one tick of 100 to 250 ms per match, 2 in 10,899 ticks over two matches, in the first seconds (before tick 73 in one of them). Every release of the last day has it. It holds up every other room in that pod at that moment, so it's worth doing before more people play at the same time.
-- **Fix:** spread the first shade over several ticks before play starts, or keep it per map in the process. Target: at most 10 ms a tick on the Mac.
-- **Where to look:** `_advance_layers` -> `Dyn._finish` -> `caster_cells` (`fang_sunrules.py`, `fang_shade.py`).
+**The slow first tick of a match (found and fixed 2026-12-27)**
+- **What:** one tick of 100 to 250 ms a match, live and on the Mac, and every other room of that pod waited for it. Always the very first tick, in 1v1 as in 6v6, with or without a person.
+- **Cause:** not the shade itself. The first shadow asked for the lowest and highest ground of each 16 m tile, and `_ground_range` worked that out sample by sample from the whole height field (about 0.12 s on the Mac), again for each match.
+- **Fix:** `ground_tiles` takes whole rows at a time (3 to 7 ms, the same numbers) and runs when the room is made. The first tick is left with 13 to 21 ms of CPU on a busy Mac: the first sight lines and the young vampires' first look at the sun.
+- **Still open, Python's garbage collection:** a full collection looks through everything the process holds, about 25 ms on the Mac with one match (seen once in 390 s of a 6v6, in the middle of the day), more on a Pi. 85% of that are modules and maps that never go away. `gc.freeze()` once after loading them takes it to under 1 ms. It concerns every arcade game, so it's a step of its own.
+- **Also open:** the first Fang match of a pod spends about 0.11 s in `begin()` while the players still load; other rooms of that pod feel it once per pod start.
 
 **Backend images don't pick up newer packages weekly (from the cto, 2026-12-27)**
 - **What:** `build-push.sh` passes `PKG_WEEK`, but only the frontends use it; pip's layer stays cached while the base and `requirements.txt` are unchanged.
