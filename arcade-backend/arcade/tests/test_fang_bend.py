@@ -1,6 +1,8 @@
 """Of Fire and Fang: the bots' wall goes round a person's building in the line's place, and the page can ask before the click
 (docs/arcade/of-fire-and-fang.md "Numbers (TP)" item 13 b and d). Set-up states, no matches."""
 import json
+import math
+import random
 
 import pytest
 
@@ -254,6 +256,94 @@ def test_a_village_only_bots_run_has_the_plans_own_line():
     assert g.town_lay() is g.town_lays[T.FIRELIGHT]
     g.bot_village = lambda: True
     assert not g.can_bend()
+
+
+# ------------------------------------------------------------------------------------------- a storehouse on the line
+def day_one(plan, f, done, seed):
+    """As seen: 3v3, Hard, Fast, a storehouse at (84, 57) early on day 1, the person elsewhere; to the first dusk."""
+    g = fang.Game({"bot_skill": "hard", "speed": "fast"}, random.Random(seed))
+    g.seat("h0", "P", H)
+    for side in (H, H, 1 - H, 1 - H, 1 - H):
+        g.add_bot(side)
+    g.begin()
+    g.town_round = None
+    g.switch_plan(plan)
+    said, b = words(g), None
+    while g.phase != "night":
+        g.step(1 / g.TICK)
+        if b is None and g.t > 5 and getattr(g.can_place("storehouse", 84, 57, f=f), "code", "") != "occupied":
+            b = g.place_building("storehouse", 84, 57, f=f, owner="h0", done=done)
+    return g, b, said
+
+
+@pytest.mark.parametrize("done", [True, False])
+@pytest.mark.parametrize("f", range(4))
+@pytest.mark.parametrize("plan", range(3))
+def test_the_ring_closes_by_the_first_dusk_round_a_storehouse_whichever_way_its_door_faces(plan, f, done):
+    g, b, said = day_one(plan, f, done, 10 * plan + f)
+    town = g.wall_inside()
+    assert b.f == f and g._wall_plan()[0] == [] and town is not None and said == []
+    assert g.nav.cell_of(*b.door) in town.cells
+
+
+@pytest.mark.parametrize("night", [False, True])
+@pytest.mark.parametrize("when", ["before the bend", "after it closed"])
+@pytest.mark.parametrize("f", range(4))
+def test_goods_go_in_and_out_of_a_storehouse_on_the_line_from_inside(f, when, night):
+    g = village(plan=T.FIRELIGHT)
+    g._wall_plan()
+    v = g.m["village"]
+    line = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"]
+    it = next(i for i in line if i[1] == "wall" and i[4] and i[3] < v["y"] and abs(i[2] - v["x"]) < 9)
+    b = g.place_building("storehouse", it[2], it[3], f=f, owner="h0", done=when == "before the bend")
+    for i in line:
+        x0, y0, x1, y1 = g.footprint(i[1], i[2], i[3], i[4])
+        if not (x0 < b.x1 and b.x0 < x1 and y0 < b.y1 and b.y0 < y1):
+            put(g, i)
+    rp.see(g, b)
+    b.since = g.t - 100
+    run(g, 60)
+    town = g.wall_inside()
+    assert g.town_bends and g._wall_plan()[0] == [] and (town is not None or not b.done)
+    if not b.done:
+        g._complete(b)
+        rp.see(g, b)
+        run(g, 1.1)
+        town = g.wall_inside()
+    assert g.nav.cell_of(*b.door) in town.cells and b.f == f
+    u = rp.workers(g)[0]
+    u.x, u.y = g.nav.center(min(town.cells, key=lambda k: math.dist(g.nav.center(k), (b.cx, b.cy + 8))))
+    u.leader, u.job, u.carry, u.path, u.preq, u.dest, u.by_hand = None, ("hold", u.x, u.y), ("wood", 7), [], None, None, True
+    g.dusk_jobs[u.uid] = u.job
+    if night:
+        rp.clock(g, g._night_times()[1] + 5)
+    way = set()
+    run(g, 15, each=lambda: way.add(g.nav.cell_of(u.x, u.y)))
+    assert u.carry is None and way <= set(town.cells)  # nobody goes out by the gate for it
+
+
+def test_no_bend_leaves_a_storehouse_without_a_side_toward_the_town():
+    g = village(plan=T.FIRELIGHT)
+    g._wall_plan()
+    v = g.m["village"]
+    line = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"]
+    it = next(i for i in line if i[1] == "wall" and i[4] and i[3] < v["y"] and abs(i[2] - v["x"]) < 9)
+    b = g.place_building("storehouse", it[2], it[3], f=0, owner="h0", done=True)
+    for i in line:
+        x0, y0, x1, y1 = g.footprint(i[1], i[2], i[3], i[4])
+        if not (x0 < b.x1 and b.x0 < x1 and y0 < b.y1 and b.y0 < y1):
+            put(g, i)
+    rp.see(g, b)
+    m = g._bend_ground()
+    at = g._plan_ident(b.row())[1:]
+    (run_,) = g._stretches({p for p in m.ring if p[1] < at[2] and at[0] < p[3] and p[2] < at[3] and at[1] < p[4]})
+    assert g.bend_for(run_) is not None
+    grid = bytearray(m.grid)  # the three sides it has inside are built up
+    for i in range(at[0] - 1, at[2] + 1):
+        for j in range(at[1], at[3] + 1):
+            grid[(j - m.j0) * m.w + i - m.i0] = 0
+    m.grid = bytes(grid)
+    assert g.bend_for(run_) is None
 
 
 # ------------------------------------------------------------------------------------------------------ before the click
