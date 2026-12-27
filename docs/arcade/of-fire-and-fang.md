@@ -6953,7 +6953,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   3. deaths <= 63, skips <= 36, people killed <= 329. No more room is given: skips were 25 when the plans were done;
   4. killed before first contact <= 4. At 5 or 6 each one is traced, and it passes only if none of them died because of a shadow or a lurk; 7 fails;
   5. the 32 extra 3v3 matches: contact >= 87%, deaths <= 58.
-- **The last one out: a coven never just stays home** (step 38; owner: "the vampires will lose if they don't take risks"). Bots feed on animals first, as built. Then:
+- **The last one out: a coven never just stays home** (step 38; owner: "the vampires will lose if they don't take risks"). Bots feed on animals first, as built. *(Tuning round 1, below, sends each bot, not one a coven.)* Then:
   1. **When:** at `left` <= `home_need_s` + 75 s, a coven with two or more living bots, no vampire of it (a player's too) has had its contact tonight, no bot has an entry under way, and none has the blood for item 5's edge lunge.
   2. **Who:** the bot with the most HP. One a night; no second one goes when it fails.
   3. **What:** one blow at a wall, gate, tower or the storehouse, then out and home. Never a person, so it needs no claim. No soldier or hero it sees within 8 m of the spot.
@@ -6987,6 +6987,49 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
     Until step 38 is built the test asks for <= 1 alone; the second half comes with the rule.
   - *Tests:* seed 18's end set up (burnt nest, shade, 63 HP, hero with 42 HP at 1.4 m, nobody else): it strikes within 0.5 s and wins; the same with three soldiers within 8 m and shade 12 m off: it runs; no shade to run to: it strikes; a lone hero 1.3 m from a day hide: no strike, a worker: strike;
     a bot asleep in its unburnt nest: as built. Then the 30 seeds once, and the 44 matches of step 38 anyway: 26 of the 51 deaths there came by day after a burnt nest, so deaths should fall; if they rise, bring me the list.
+
+- **Step 38, tuning round 1** (game-designer, 2026-12-27, on c35d88d6). Where it differs from the lines above, this wins.
+
+  *Why no lurk came* (nine layouts worked out; ten matches watched, 1v1, 3v3 and 6v6, nights 2 and 3):
+  - Bots' towns are shut on nights 2 and 3: not one open gate or missing wall piece at any look. A shut line lets no vampire in, so its inner shadows are out of reach for good, whatever the numbers.
+  - **Watchposts throws shadows outward,** 1 to 4 m from the dark. 3v3 Normal seed 12, night 3: at 14 of 14 looks a worker had passed within 6 m of such a spot in the last minute and nobody stood there now; at 12 of 14 one came within 5 m in the next 45 s. The bot asked for a worker of the last **10 s**, and only when
+    it had found nobody to take: that one it takes from the dark anyway. So the choice was at fault, not the 6 m.
+  - Through a broken gate the nearest inner shadow is 13 to 27 m of light away at 3v3 (Stone Ring 20, Firelight 18, Watchposts 13), 14 and 13 at 6v6 (Stone Ring 36), 28 to 32 at 1v1. 18 m reached hardly any.
+
+  **a. Lurks**
+  1. **First, not last:** from its night on, a bot's next entry after its first contact looks for a lurk **before** a take, up to its row's number. No spot: the take as built, in the same look or the next.
+  2. **Where people pass:** a worker the bot itself saw within **6 m of the spot in the last 60 s** (was 10), nobody it sees within 5 m now. **Or** the spot lies within 8 m of the door of a storehouse its side remembers, or of a gate it saw broken: people come by there, and walls hide them from it. Of several spots: a passer seen first, then the
+     latest pass, then the shortest way.
+  3. **The way in: at most 27 m of light** (6 s; was 18), straight or with one bend at an opening: a gate it saw broken **or the gap of a wall piece it saw fallen or never saw standing**. Dark stretches cost nothing. The blood line of item 3.2 counts this depth, so with 2 bows near it needs ~0.8 and with 3 it doesn't go.
+  4. **It opens the town itself:** from the lurks' night on, a bot that may break a bar takes first the gate from which a town shadow lies within 27 m. Same nightly limits, blood and tower rules as built. The gate stays open until somebody mends it: that is the player's answer, next to the torch.
+  5. The nights (Easy 4, Normal 3, Hard 3), the numbers a night, 45 s, 5 m and all ends stay. **Fair:** its own sightings, buildings and lights its side remembers, nothing else.
+  6. **Goal, over the 44 + 32 matches: 8 lurks begun or more, in 6 matches or more** (0 now), **3 kills or more out of a lurk;** on Watchposts, Normal and Hard, one in every second match in which a bot had its contact on night 3 and still has the blood to go in. Stone Ring and Firelight have no number: a shut town is safe from lurkers, and that is
+     what the wall is for. There the test is a set-up town with a gate broken. The log keeps for each lurk: plan, night, inside or outside, how it ended.
+
+  **b. The last one out becomes "one last blow", for each bot.** It never went because some bot of the coven always had its contact. The owner's rule is about every vampire: a visit every night unless it is at risk of death.
+  1. At `left` <= `home_need_s` + 75 s (about night second 90 to 110), **every living bot without a contact of its own tonight** and without the blood for the edge lunge goes for its one blow by the sum and limits above (8 m, n x V <= 4, blood 0.25 to 0.42, no soldier or hero within 8 m). One at a time, the most HP first; each once a night.
+  2. **The last living vampire** of a side needs 0.1 more: its death ends the match. (Before: it never went.) Players' vampires: never sent.
+  3. Only who doesn't pass that sum is `skipped(blood)`. So **half blood no longer excuses a night, being near death does**. Down to there it feeds on animals first, as built.
+
+  **c. Wounded and out of the light.** Under half blood a bot is there to feed, not to be seen:
+  1. **Every walk of a bot under 0.5** (to an animal, a carcass, a prowl point, home) goes by `_dark_route`: never through a pool its side remembers, 2 m clear of it. An animal or carcass counts only if such a way leads there and none of the bows it has seen in the last 60 s is within 25 m (30 m from a tower) of it. No such way: it waits where it is dark.
+     Only the last blow of b and the edge lunge take it into light.
+  2. **Before the lamps go on:** from dusk - 30 s an awake bot, at any blood, isn't within the reach + 5 m of a lamp its side remembers, burning or not: it moves on to shade or, once it is dark, to the dark outside. (Two stood beside the town when the lamps went on round them.)
+  3. By day nothing new: it may already feed up to 0.8 on ways without sun. No free healing.
+
+  **d. The long way round.** The three lost nights: from the west side the north way is lit, so the bot walks 154 to 171 m round the south, 34 to 38 s and a slow start, and is called off at 40 s, a step from its entry. **Limit of the approach = max(40 s, 1.3 x its dark walk + 6 s), at most 60 s.** Which entries it may choose stays as built (walk x 1.1 < 40 s, first blow by
+     second 120). Called off once for time, it takes the entry with the shortest walk next.
+
+  **The guard stays as it is.** More living vampires do change the mix: under half blood at dusk were 102 of 362 bot-nights, and those miss 36%, the others 4%. Of all nights, dead bots counted, contact rose from 76 to 79%, so the day rule is right and stays. But a wounded vampire that stays home is what the owner doesn't want, so its night counts.
+  - **90% can be reached:** with 96% of the healthy and 75% of the wounded (today 64%) it is 90.1%. Contact >= 90%, skips <= 36, deaths <= 63, people killed <= 329, plans >= 80% (Watchposts 90%), other reasons <= 2 stay, and so do contact >= 87% and deaths <= 58 in the 32.
+  - **Killed before first contact stays <= 4** (5 or 6 traced, 7 fails). Nine is a fault, not a matter of numbers: seven of the nine went about with 3 to 33% of their blood, six of them through archers' light on their way. That is c.
+  - The log also prints contact for >= 0.5 and < 0.5 blood at dusk; no limit on either, they show where a miss comes from.
+  - If deaths rise over 50, name the last blows among them first. The next step would be 0.25 -> 0.3, never staying home again.
+
+  *Tests:* (1) Watchposts 3v3, a worker passed 6 m from an outer spot 50 s ago, others free to take: the bot lurks; 61 s ago: it takes. (2) A gate broken, inner shadow 20 m of light away by the storehouse door, nobody seen: it goes in at 0.8 blood with no bow; at 28 m: no; the gap of a fallen wall piece the same; one it hasn't seen fall: no.
+  (3) Two gates, one with a shadow in reach: that bar first; the nightly limit holds. (4) Three bots at 0.45 / 0.40 / 0.30, a fourth had its contact: the three strike one after the other; at 0.24: `skipped(blood)`; the last vampire goes at 0.36 and not at 0.34 where the sum is 0.25. (5) A bot at 0.3, a herd behind a pool:
+  round it, never through; a bow seen 20 m from the herd: not that herd. (6) Shade 3 m from an unlit lamp at dusk - 30 s: gone before the lamps burn. (7) A dark walk of 165 m: it arrives and strikes; blocked for good: off after 54 s. (8) Leak: a passer, a broken gate or a fallen wall nobody of its side saw changes nothing.
+  **One round:** the seven tests' code, then the 44 and the 32 once, and the 30 seeds. What still misses comes to me with the log.
 
   A limit of step 38 missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
 
