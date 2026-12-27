@@ -1941,6 +1941,9 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 
 ## Follow-ups for another session
 
+**Leaves beside a torch burn out to white in the vampire's view** (found 2026-12-27, step 39): the crown of a tree a few metres from a post, under its 4 point lights. The same with torch shadows on and off, so it is older than step 39.
+
+
 **Why a Fang tick got slower between 67e3de66 and e28c6a63 (not urgent, noted 2026-12-26)**
 - **What:** live, the average tick went from 1.52 ms (one human bot fewer) to 2.23 ms; 2e0c3c33 has 2.09. The slowest 1% barely moved (4.8 to 5.0 ms). On the Mac an extra bot costs about 17% and Python 3.15 3-5%, which makes about 1.85 ms, so roughly 0.25-0.4 ms is unexplained. The town plans' own code measured 0.01-0.02 ms a tick there.
 - **Measured later (2026-12-27):** 65c6c8eb 2.04 ms on average, 4.9 ms for the slowest 1%; 2e0c3c33 had 2.09 and 4.9.
