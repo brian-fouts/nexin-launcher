@@ -1884,3 +1884,11 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 - **Confirmed live on 2026-12-27 (65c6c8eb):** exactly one tick of 100 to 250 ms per match, 2 in 10,899 ticks over two matches, in the first seconds (before tick 73 in one of them). Every release of the last day has it. It holds up every other room in that pod at that moment, so it's worth doing before more people play at the same time.
 - **Fix:** spread the first shade over several ticks before play starts, or keep it per map in the process. Target: at most 10 ms a tick on the Mac.
 - **Where to look:** `_advance_layers` -> `Dyn._finish` -> `caster_cells` (`fang_sunrules.py`, `fang_shade.py`).
+
+**Backend images don't pick up newer packages weekly (from the cto, 2026-12-27)**
+- **What:** `build-push.sh` passes `PKG_WEEK`, but only the frontends use it; pip's layer stays cached while the base and `requirements.txt` are unchanged.
+- **Fix:** in all five backend Dockerfiles put `ARG PKG_WEEK=` before the pip line and `echo "packages of week $PKG_WEEK"` in the same `RUN`; in matchmaker-backend and game-backend before `apt-get` too. It rebuilds all five backends, so give it its own release.
+
+**The test Postgres can hang on the keychain (from the cto, 2026-12-27)**
+- **What:** `postgres:19-alpine` is started with the user's own Docker config; if the image is missing, its download can wait for a keychain prompt. Other `build-push.sh --no-push` runs on the Mac have the same risk.
+- **Fix:** when the image is missing, fetch it with the temporary config from `work/test-image`.
