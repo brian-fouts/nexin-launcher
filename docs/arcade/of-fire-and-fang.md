@@ -7025,6 +7025,41 @@ test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the vi
 
 ### Numbers (VB4): two beasts at one wall (game-designer, 2026-12-27; formula only)
 
+**After the last count (game-designer, 2026-12-27; numbers from its rows, no new matches)**
+
+*In short:* the nights may ship. The days may not yet: too many workers die there, by two causes nobody meant. Two small rules first, one count, then ship.
+
+**1. The deaths by day: a fault, in two parts.** Workers and soldiers only, days 1 to 3 (heroes come back; twelve died by day at Hard, all to vampires):
+
+| Hard, one idle person | Before | Now | Now, by whom |
+|---|---|---|---|
+| 3 against 3, 10 matches | 9 | **34** | vampires 20, bears and boars 14 |
+| 2 against 2, 10 matches | 19 | 20 | vampires 14, bears and boars 6 |
+| 4 against 1, 20 matches, to dusk of day 3 | 4 | 14 | wolves 12, a bear, a boar |
+
+- **Vampires, from their hide by day.** The rule is old: with half its blood or more a bot waits in shade beside a path and strikes a worker who comes within 4 m. A hungry bot seldom could; a fed one can, and nothing stops it after the first. One match had four dead by vampires in one day.
+- **Bears and boars, 22 in all, 19 of them in the first 45 s of the morning.** They don't hunt. They walk home to rest, and **a worker who passes within 2 m strikes them**; the beast strikes back and he is dead in 4 s. Read in the code (`_villager_melee`, `on_hurt`); the rows don't say who struck first, so the count below has to show it.
+- **Wolves: all right.** They take only somebody alone, one a day each, and people can answer it: go in twos.
+- Not the cause: animals freed from rocks. Every one of these dead was killed by the vampires' side, none by a wild animal.
+
+*Why it can't stay:* by day people should build. A death there must come from a choice (somebody sent out alone, a path through a dark wood), not from walking past a bear at breakfast. At 3 against 3 a village loses 4.8 of 24 in three days; about 1.6 a day is all it can replace.
+
+**The two corrections, beside a person only** (all-bot matches stay as they are; `beside_person()`):
+- a. **One worker a day for the coven's bots from their day hides,** two from four vampires up. A strike under way holds the place, so two never take one each. Then they go home to the nest. Whoever is struck still answers as built. The ambush at dusk keeps its own count, a person's vampire and its kills don't count. It is the wolves' rule: one a day.
+- b. **By day a worker doesn't start a fight with a bear or boar,** just as with wild ones today: he strikes only one that has a target. Soldiers, towers and orders by a person stay as they are; at night nothing changes.
+
+*From the same rows:* a. leaves 13 of 20 at 3 against 3 and 10 of 14 at 2 against 2; b. should take away most of the 22.
+
+**Limits,** same seeds, one run (2v2, 3v3 and 4v1 Hard):
+- Workers and soldiers killed by day, days 1 to 3: 3 against 3 **at most 20** in 10 matches, 2 against 2 **at most 19**, 4 against 1 at most 16 in 20. By bears and boars at most 4 in all 40 matches.
+- Day and night together at most 4 a match at 3 against 3. No village lost before night 4, no night over its aim, food not under a6c63e30.
+- 3 against 3 or 2 against 2 over its limit by vampires: beside a person no strike from a day hide before day 4, then ship without another count. Bears and boars over: the log of who struck first comes to me.
+- *Tests:* two bots in hides, two workers pass: one dies, the second bot goes home; a bear on its way home, a worker 1 m off: neither strikes; the same bear with a target: he strikes; all-bot: both as before.
+
+**2. The nights ship, with both misses said openly.** The goal at even sides was 20 of 40 and it is **16 of 40**, from 0. That stays a miss; I don't move the goal, and there is no further tuning. The attack stays in: no village lost, no night over its aim. At 4 against 1 the limit was 3 killed and it is 2. I let that pass: it was there so that nights don't get safer, and one death in 40 nights can't show that either way; there is a blow on 40 of 40 nights now (37) and none left out (3).
+
+**3. Easy, night 3: fine.** 20 in 10 matches is its aim, 2 a night, for the first time reached; before, hunger kept it under. Nights 1, 2, 3 now take 1, 1, 2, "progressively harder each night even on easy mode". By day Easy loses no more than before (3, before 4). From night 4 its aim is 3; nobody has counted that night yet, so it is the first thing to look at in real matches.
+
 **Where this stands, in plain words (2026-12-27, after three rounds; the tuning has stopped)**
 
 *What we wanted:* behind a closed wall nobody dies at night, so the nights stop being dangerous. The aim was a death on every second night on Hard, with a person who does nothing, three bot heroes and one bot vampire. **We missed it:** 2 of 12 nights, and both dead were heroes who had run out after the beasts. No villager died.
@@ -7071,12 +7106,12 @@ Vampires dead at even sides, 20 matches: night 0 before, 2 now; day 8 and 6.
 
 **3. The one question for the owner, only if even sides miss, too.** It takes the place of "Inside the walls" in "Numbers (LS)" 6d. Nothing waits for it; until then C holds.
 
-> **Behind a finished wall hardly anybody dies at night. What should happen?**
+> **Nights on Hard, for somebody who does nothing: at even sides one or more people now die on 2 of 5 nights (before: on none). With four people against one vampire it is 1 night in 20. Is that enough?**
 > **A. Vampires can climb the wall where it is dark.** It takes 3 seconds, and they are shot at as soon as light falls on them. In play: your lights guard you as much as your wall. A lamp that is out or missing is a way in; a wall lit all round stays safe.
 > **B. There is something worth going out for at night.** In play: a safe village stays safe, but who wants more sends people out with an escort and may lose them. What it is, you would decide.
-> **C. Leave it.** In play: a good wall means quiet nights. The danger is before it stands, in a hole, and now and then in an attack with beasts.
+> **C. Leave it.** In play: a good wall means mostly quiet nights with four against one, and a real fight now and then at even sides. The danger is before it stands, in a hole, and in an attack with beasts.
 
-*My advice: A.* It fits "claws plus sabotage" and gives a mistake a price that people can see and put right. It isn't a cure for everything: all three finished plans light their whole wall, so it matters only where a light is missing.
+*My advice, changed after the count: C for now.* Even sides came close to the aim, and no real player has met these nights yet. If they still feel too quiet then, A: it fits "claws plus sabotage" and gives a mistake a price that people can see and put right. It would change little alone: all three finished plans light their whole wall, so it matters only where a light is missing.
 
 *Fun test:* night 2, a bear and a boar at the same piece of wall. It holds if you gave it stone. If not, they are in, and the vampire that clawed beside them comes through with them.
 
@@ -7237,7 +7272,7 @@ VB2. **Server** (game-dev; `fang_bots` / vampire bot): nightly visit goal, skip 
      when at risk).
 VB3. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short
      pass: play night 1 at Easy and see the visit); "What's next" -> "What's new".
-VB4. **Two beasts at one wall** ("Numbers (VB4)", means 1 as built in 005e86d0) - the limits under "Where this stands" (they replace Done means 8 and 9), cto, verify and ship. No more tuning; means 2 and Easy's version aren't built.
+VB4. **Two beasts at one wall** ("Numbers (VB4)", means 1 as built in 005e86d0) - first the two corrections by day under "After the last count" and their one count, then cto, verify and ship. No more tuning; means 2 and Easy's version aren't built.
 
 ## Lurking in town shadows (designed with the owner 2026-12-21)
 
