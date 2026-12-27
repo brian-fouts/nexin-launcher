@@ -8,10 +8,14 @@ import type { Points } from "./fangShrink";
 
 /** A prop bone at this scale or less is hidden: the models' clips use 0 and 0.0001 (a tenth of a millimetre). */
 export const PROP_GONE = 1e-3;
-const PROP = /^prop_/;
+const PROP = /^prop_/, HEAD = /Head$/;
+/** A head's shape counts this much more: by area alone the hat's brim and the beard went first, and they tell who it is. */
+const HEAD_CARE = 16;
 
 /** The triangles of a body that isn't among the nearest; what it holds comes on top, whole (252 at most: the bow with its quiver). */
-export const FAR_BODY = 750;
+export const FAR_BODY = 900;
+/** A hero's: the sash in the player's colour and the hat stay whole. */
+export const FAR_HERO = 1500;
 
 const FAR_BIT = 1 << 29;
 const numbers = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Float32Array => { // as the shader sees them
@@ -25,6 +29,7 @@ export class BodyLists {
   /** the skeleton's bone index of each prop, in the order of the mask's bits */
   readonly props: number[] = [];
   readonly body: Uint32Array;
+  private readonly care: Float32Array;
   /** null until setFar: until then a far body is the full one */
   private far: Uint32Array | null = null;
   /** goes up when far bodies come in: everybody dresses anew */
@@ -46,10 +51,13 @@ export class BodyLists {
     // a bone under a prop's (the bow's string and arrow) shrinks with it; a prop under a prop is its own
     const of = bones.map((b) => { for (let o: THREE.Object3D | null = b; o; o = o.parent) if (bit.has(o)) return bit.get(o)!; return -1; });
     const g = mesh.geometry, si = g.getAttribute("skinIndex"), sw = g.getAttribute("skinWeight"), idx = g.index!.array;
+    const head = bones.map((b) => HEAD.test(b.name));
+    this.care = new Float32Array(si.count);
     const vert = new Int8Array(si.count); // the prop a vertex hangs on with all its weight, else -1
     for (let v = 0; v < si.count; v++) {
-      let p = -2;
-      for (let k = 0; k < 4; k++) if (sw.getComponent(v, k) > 0) { const q = of[si.getComponent(v, k)]; p = p === -2 || p === q ? q : -1; }
+      let p = -2, h = 0;
+      for (let k = 0; k < 4; k++) if (sw.getComponent(v, k) > 0) { if (head[si.getComponent(v, k)]) h += sw.getComponent(v, k); const q = of[si.getComponent(v, k)]; p = p === -2 || p === q ? q : -1; }
+      this.care[v] = 1 + (HEAD_CARE - 1) * h;
       vert[v] = Math.max(-1, p);
     }
     const body: number[] = [], held: number[][] = this.props.map(() => []);
@@ -65,7 +73,7 @@ export class BodyLists {
   /** The model's points, for fangShrink. */
   points(): Points {
     const of = (k: string) => { const a = this.source.getAttribute(k); return a && numbers(a); };
-    return { position: of("position"), skinIndex: of("skinIndex"), skinWeight: of("skinWeight"), uv: of("uv"), normal: of("normal") };
+    return { position: of("position"), skinIndex: of("skinIndex"), skinWeight: of("skinWeight"), uv: of("uv"), normal: of("normal"), care: this.care };
   }
 
   setFar(list: Uint32Array) {

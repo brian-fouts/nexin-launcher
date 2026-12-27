@@ -44,6 +44,17 @@ describe("a shorter triangle list (CR)", () => {
     expect(n(-0.3, 0.3)).toBeGreaterThan(0); expect(n(-0.3, 0.3)).toBeGreaterThan(n(0.31, 0.91));
   });
 
+  it("what is cared for keeps more, and no corner is left lit from behind", () => {
+    const g = new THREE.SphereGeometry(0.5, 40, 30), p = g.getAttribute("position"), n = g.getAttribute("normal");
+    const north = (out: Uint32Array) => new Set([...out].filter((v) => p.getY(v) > 0.05).map((v) => [p.getX(v).toFixed(4), p.getY(v).toFixed(4), p.getZ(v).toFixed(4)].join())).size;
+    const care = Float32Array.from({ length: p.count }, (_, v) => (p.getY(v) > 0 ? 16 : 1)), out = run(g, 400, { care });
+    expect(north(out)).toBeGreaterThan(1.4 * north(run(g, 400)));
+    for (let i = 0; i < out.length; i += 3) {
+      V.forEach((v, k) => v.fromBufferAttribute(p, out[i + k])); const f = T.set(...V).getNormal(new THREE.Vector3());
+      for (let k = 0; k < 3; k++) expect(f.dot(new THREE.Vector3().fromBufferAttribute(n, out[i + k]))).toBeGreaterThan(0.19);
+    }
+  });
+
   it("only points of the list itself, short lists as they are, and the same list every time", () => {
     const g = new THREE.SphereGeometry(1, 16, 12), full = new Set(g.index!.array);
     expect([...run(g, 100)].every((v) => full.has(v))).toBe(true);

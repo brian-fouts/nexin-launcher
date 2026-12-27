@@ -19,7 +19,7 @@ import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
 import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { Arrivals, addLeave, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { ActorPool, DyeCache } from "./fangActors";
-import { BodyLists, FAR_BODY, FullPick, dress, shadeFar, skinOf, type Dressed } from "./fangCrowd";
+import { BodyLists, FAR_BODY, FAR_HERO, FullPick, dress, shadeFar, skinOf, type Dressed } from "./fangCrowd";
 import { shrinkLater } from "./fangShrinkLater";
 import { CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { color } from "../util";
@@ -801,7 +801,7 @@ export class FangScene {
       for (const k of smithWays(list)) c.clips.set(k.name, k);
       const skin = CROWD_MODELS.has(name) ? skinOf(c.model) : null, lists = skin && BodyLists.of(skin);
       this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit, lists });
-      if (lists) shrinkLater(lists.body, lists.points(), FAR_BODY).then((far) => { if (far && !this.disposed) lists.setFar(far); });
+      if (lists) shrinkLater(lists.body, lists.points(), name === MODEL[KIND.hero] ? FAR_HERO : FAR_BODY).then((far) => { if (far && !this.disposed) lists.setFar(far); });
       if (name === MODEL[KIND.vampire] || name === VAMPIRE_S3_MODEL) this.vampires.push({ model: c.model, seen: false, own: false });
     }, () => { this.models.set(name, "missing"); if (FALLBACK[name]) this.loadModel(FALLBACK[name]); }); // not landed yet: its stand-in
   }

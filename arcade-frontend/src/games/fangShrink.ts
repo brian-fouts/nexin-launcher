@@ -3,8 +3,9 @@
 // normals and the texture stay as they are, and both lists stand in the same pose. No WebGL here (fangShrink.test.ts).
 
 type Nums = ArrayLike<number>;
-/** The points: x, y, z each; where known, four bones and weights, the texture's u, v and the normal of each. */
-export interface Points { position: Nums; skinIndex?: Nums; skinWeight?: Nums; uv?: Nums; normal?: Nums }
+/** The points: x, y, z each; where known, four bones and weights, the texture's u, v and the normal of each;
+ *  `care`: how much more than 1 the shape round it counts (a head's hat and beard are small, but tell who it is). */
+export interface Points { position: Nums; skinIndex?: Nums; skinWeight?: Nums; uv?: Nums; normal?: Nums; care?: Nums }
 
 /** what a point costs that hangs on other bones than its neighbour, times their squared distance: elbows and knees keep theirs */
 const SKIN_COST = 0.012;
@@ -14,10 +15,12 @@ const EDGE_COST = 4;
 const TURN = 0.25;
 /** a corner of the texture may slip this far (of the whole texture) where a seam's points don't pair up */
 const UV_SLIP = 0.06;
+/** a changed triangle keeps its corners' normals on its own side (the cosine), or it would be lit from behind: a black patch */
+const LIT = 0.2;
 
 /** At most `target` of the triangles `idx`; more when nothing else can go. */
 export function shrink(idx: Nums, pts: Points, target: number): Uint32Array {
-  const { position: pos, skinIndex: si, skinWeight: sw, uv, normal: nor } = pts;
+  const { position: pos, skinIndex: si, skinWeight: sw, uv, normal: nor, care } = pts;
   const nv = pos.length / 3, tri = Uint32Array.from(idx), nt = tri.length / 3;
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const v of tri) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], pos[v * 3 + a]); hi[a] = Math.max(hi[a], pos[v * 3 + a]); }
@@ -75,15 +78,16 @@ export function shrink(idx: Nums, pts: Points, target: number): Uint32Array {
     if (gone[t]) continue;
     const c = [corner[tri[t * 3]], corner[tri[t * 3 + 1]], corner[tri[t * 3 + 2]]], area = face(c[0], c[1], c[2], n);
     if (area <= 0) continue;
+    const much = care ? (care[tri[t * 3]] + care[tri[t * 3 + 1]] + care[tri[t * 3 + 2]]) / 3 : 1;
     const [nx, ny, nz] = n, d = -(nx * P[c[0] * 3] + ny * P[c[0] * 3 + 1] + nz * P[c[0] * 3 + 2]);
-    for (const k of c) plane(k, nx, ny, nz, d, area);
+    for (const k of c) plane(k, nx, ny, nz, d, area * much);
     for (let k = 0; k < 3; k++) { // on a seam or an open side also the plane that stands on it
       const a = c[k], b = c[(k + 1) % 3];
       if (!kind(a, b)) continue;
       const ex = P[b * 3] - P[a * 3], ey = P[b * 3 + 1] - P[a * 3 + 1], ez = P[b * 3 + 2] - P[a * 3 + 2];
       let x = ey * nz - ez * ny, y = ez * nx - ex * nz, z = ex * ny - ey * nx;
       const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l;
-      const e = -(x * P[a * 3] + y * P[a * 3 + 1] + z * P[a * 3 + 2]), w = EDGE_COST * l * l;
+      const e = -(x * P[a * 3] + y * P[a * 3 + 1] + z * P[a * 3 + 2]), w = EDGE_COST * l * l * much;
       plane(a, x, y, z, e, w); plane(b, x, y, z, e, w);
     }
   }
@@ -118,6 +122,7 @@ export function shrink(idx: Nums, pts: Points, target: number): Uint32Array {
     }
     return top;
   };
+  const lit = (v: number, m: number[]) => (nor ? nor[v * 3] * m[0] + nor[v * 3 + 1] * m[1] + nor[v * 3 + 2] * m[2] : 1);
   const mark = new Int32Array(nc).fill(-1);
   let marks = 0;
   const ring = (a: number, out: number[]) => { // the corners round a
@@ -157,7 +162,9 @@ export function shrink(idx: Nums, pts: Points, target: number): Uint32Array {
         olds.push(va); news.push(v);
       }
       face(c0, c1, c2, m1);
+      const to = news[olds.indexOf(va)];
       if (face(c0 === a ? b : c0, c1 === a ? b : c1, c2 === a ? b : c2, m2) <= 1e-12 || m1[0] * m2[0] + m1[1] * m2[1] + m1[2] * m2[2] < TURN) return false;
+      for (let j = i; j < i + 3; j++) { const v = tri[j] === va ? to : tri[j]; if (lit(v, m2) < Math.min(LIT, lit(tri[j], m1))) return false; }
     }
     for (const t of round[a]) {
       const i = t * 3;
