@@ -3,7 +3,7 @@
 // pool shader reads (art/fangMaterials.ts fangPoolLight). It works from what this page's own side knows, its static; the
 // server sends no table and no shape. Map metres, y north.
 import * as THREE from "three";
-import { LIGHT, OWN_KIND, POOL_SLOTS, poolFlickerOwn, type GroundPools } from "../art/fangMaterials";
+import { LIGHT, LIGHT_EVEN, OWN_KIND, POOL_SLOTS, poolFlickerOwn, type GroundPools } from "../art/fangMaterials";
 import { boxOn, type BuildingRow, type Kind } from "./fangVillage";
 
 export const LIGHT_BLOCKERS: ReadonlySet<Kind> = new Set<Kind>(["storehouse", "forge", "tower"]);
@@ -268,7 +268,8 @@ export class LightShadows {
     this.opened = false; this.waits = waits; this.cellTexture.needsUpdate = true;
   }
   /** Leaves a light out of a square where another one is clear all over it, at its weakest there as strong as this one at its
-   *  strongest, and no dimmer: by the one rule a light weaker than a clear one never changes the answer. At most `n` squares. */
+   *  strongest, and no dimmer: by the one rule a light weaker than a clear one never changes the answer. A light that may be cut there goes only when it is
+   *  LIGHT_EVEN weaker: nearer than that it still draws half of the soft line. At most `n` squares. */
   private cull(n: number) {
     if (!this.waits) return;
     this.unread = 0;
@@ -286,7 +287,7 @@ export class LightShadows {
         on.push(i);
         const mid = high[i] - (((cut >>> i) & 1) ? 1 : 0); if (mid > top) { top = mid; first = i; }
       }
-      for (const i of on) for (const j of on) if (j !== i && low[j] >= high[i] && this.gains[i] > 0 && this.gains[j] >= this.gains[i] - 0.002 && us[j] === us[i] && vs[j] === vs[i]) { keep &= ~(1 << i); break; }
+      for (const i of on) for (const j of on) if (j !== i && low[j] >= high[i] + ((cut >>> i) & 1) * LIGHT_EVEN && this.gains[i] > 0 && this.gains[j] >= this.gains[i] - 0.002 && us[j] === us[i] && vs[j] === vs[i]) { keep &= ~(1 << i); break; }
       c[4 * q] = keep; c[4 * q + 1] = cut & keep; c[4 * q + 3] = first;
     }
   }

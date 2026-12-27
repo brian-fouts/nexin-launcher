@@ -5,11 +5,14 @@
 import * as THREE from "three";
 import { LIGHT, addPools, makePools, poolBrightness, poolLight, torchShadows, POOL_SLOTS, type GroundPools } from "../art/fangMaterials";
 import { LightShadows, lightAt, lightEntries, type Box } from "./fangLight";
-import { FangScene, MAP, ground } from "./fangScene";
+import { BRAZIER_FLAME, FangScene, MAP, ground } from "./fangScene";
+import { TORCH } from "../art/fangLogic";
 import { HUMANS, lookAt, unitRows } from "./fangLogic";
 import { DAY_S } from "./fangSun";
 
 export interface LightScene { lights: number[][]; buildings: number[][]; units?: number[]; at: [number, number]; side: number; shadows?: boolean }
+/** A brazier's foot beside a torch's (fangScene.groundPools: the flames' heights, squared). */
+const FOOT = (TORCH.flame * TORCH.flame) / (BRAZIER_FLAME * BRAZIER_FLAME);
 type Square = { l: number[][]; b: Box[]; g: number[]; e: number[] };
 
 /** Takes the running bench page's scene over (it must have loaded). */
@@ -65,6 +68,27 @@ export async function lightBench() {
         for (const w of k % 2 ? [1, 0] : [0, 1]) { sc.shadows = w === 1; frame(1); read(); const t = performance.now(); for (let q = 0; q < reps; q++) { S.renderer.shadowMap.needsUpdate = true; S.renderer.render(S.scene, S.camera); } read(); ms[w] = (performance.now() - t) / reps; }
         if (k >= 0) out.push(ms); }
       sc.shadows = true; return out;
+    },
+    /** The pool shader on flat ground, a window of `H` m either side of `at` in 256 x 256 spots, with a match's own gains (a brazier's low flame lights
+     *  its foot more than twice as much): the largest change from one spot to the next, as a share of a torch's foot, and where; with `line` also the brightness along
+     *  the window's middle, from low y to high. No shadow's edge is a step: every one takes some centimetres. */
+    steps(squares: { l: number[][]; b: Box[]; at: [number, number] }[], side = HUMANS, H = 1, line = false) {
+      const r = S.renderer as THREE.WebGLRenderer, pools = makePools(), N = 256, scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-H, H, H, -H, 0, 20); torchShadows(pools, true);
+      const mat = addPools(new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1 }), pools), plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * H, 2 * H).rotateX(-Math.PI / 2), mat); scene.add(plane);
+      cam.up.set(0, 0, -1); const rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType }), buf = new Float32Array(N * N * 4), tone = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
+      pools.gPointScale.value = 0; pools.gPoolScale.value = Math.PI; pools.gPoolFirm.value = side === HUMANS ? 0 : 1; const out: { step: number; x: number; y: number; line?: number[] }[] = [];
+      for (const q of squares) {
+        const own = new LightShadows(); own.set(q.l, q.b.map(([x0, y0, x1, y1]) => ({ kind: "tower", hp: 1, x0: (x0 + x1) / 2 - 2, y0: (y0 + y1) / 2 - 2, x1: (x0 + x1) / 2 + 2, y1: (y0 + y1) / 2 + 2 }) as any), true); own.bind(pools);
+        own.place(pools, null, (i, p, k) => { p.set(q.l[i][0], 0, -q.l[i][1], q.l[i][2]); k.set(q.l[i][2] > 12 ? FOOT : 1, 0); });
+        own.place(pools, null, (i, p, k) => { p.set(q.l[i][0], 0, -q.l[i][1], q.l[i][2]); k.set(q.l[i][2] > 12 ? FOOT : 1, 0); });
+        plane.position.set(q.at[0], 0, -q.at[1]); cam.position.set(q.at[0], 10, -q.at[1]); cam.lookAt(q.at[0], 0, -q.at[1]);
+        r.setRenderTarget(rt); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, N, N, buf);
+        const v = new Float32Array(N * N); for (let i = 0; i < N * N; i++) v[i] = 0.2126 * buf[4 * i] + 0.7152 * buf[4 * i + 1] + 0.0722 * buf[4 * i + 2];
+        const top = { step: 0, x: 0, y: 0 } as (typeof out)[0]; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) for (const k of [i + 1 < N ? 1 : 0, j + 1 < N ? N : 0]) { const d = Math.abs(v[j * N + i] - v[j * N + i + k]); if (d > top.step) { top.step = d; top.x = q.at[0] + ((i + 0.5) / N * 2 - 1) * H; top.y = q.at[1] + ((j + 0.5) / N * 2 - 1) * H; } }
+        if (line) top.line = Array.from({ length: N }, (_, j) => v[j * N + N / 2]);
+        out.push(top); own.dispose();
+      }
+      r.setRenderTarget(null); r.toneMapping = tone; rt.dispose(); mat.dispose(); plane.geometry.dispose(); return out;
     },
     /** LS-R4's GPU check: the pool shader on flat ground, square by square, against the fixture's spots. A spot more than `near` m
      *  from an edge (of a shadow, a pool, or where one light takes over from a stronger one) must be as bright as the server's light says; the others are only counted. */

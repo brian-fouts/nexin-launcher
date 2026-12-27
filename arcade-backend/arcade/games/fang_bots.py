@@ -58,7 +58,7 @@ class BotBrains:
 
     def _bots_init(self):
         self.slots: dict = {}
-        self.match_log: list = []  # (t, kind, text)
+        self.story_log: list = []  # (t, kind, text)
         self._found: set = set()  # (vampire uid, day) raids already told
         self.burnt: dict = {}  # nest spot (x, y) -> burnt until (dusk)
         self.fire_no: dict = {}  # nest spot -> which fire burnt it last (the time it was to be done)
@@ -513,19 +513,19 @@ class BotBrains:
 
     # ------------------------------------------------------------------------------------------- the match log
     def log_event(self, kind, text):
-        if len(self.match_log) < 200:
-            self.match_log.append((round(self.t, 1), kind, text))
+        if len(self.story_log) < 200:
+            self.story_log.append((round(self.t, 1), kind, text))
 
     def story(self):
         """The results screen's few lines: first of each kind, in match order, then counts."""
         out, seen = [], set()
-        for _, kind, text in self.match_log:
+        for _, kind, text in self.story_log:
             if kind in seen and kind != "nest":
                 continue
             seen.add(kind)
             out.append(text)
-        n_caught = sum(1 for _, k, _ in self.match_log if k == "caught")
-        n_broke = sum(1 for _, k, _ in self.match_log if k == "broke")
+        n_caught = sum(1 for _, k, _ in self.story_log if k == "caught")
+        n_broke = sum(1 for _, k, _ in self.story_log if k == "broke")
         if n_caught > 1:
             out.append(f"{n_caught} caught outside in all")
         if n_broke > 1:

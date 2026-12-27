@@ -2,7 +2,7 @@
 // Of Fire and Fang's torch shadows on the real scene (step 36b; src/games/fangLightBench.ts, which no build holds): the drawn
 // ground against the server's fixture, GPU times with and without, and pictures of made-up villages in both views.
 // Needs a dev server (vite) of this folder. Headless Chrome, muted, under scripts/harness.sh.
-// Usage: node scripts/fang-light-bench.mjs [--port 5300] [--out dir] [--size 1280x800] [--check] [--luma] [--time] [--only braziers] [--shots] [--walls] [--clips a,b] [--scene file.json]
+// Usage: node scripts/fang-light-bench.mjs [--port 5300] [--out dir] [--size 1280x800] [--check] [--steps] [--luma] [--time] [--only braziers] [--shots] [--walls] [--clips a,b] [--scene file.json]
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -18,7 +18,7 @@ await p.S("Page.navigate", { url: `http://127.0.0.1:${arg("port", "5300")}/of-fi
 for (let i = 0; i < 120; i++) { await sleep(500); if (await p.ev("(()=>{const t=window.__fangTex&&window.__fangTex();return !!t&&t.asked>0&&t.pending===0})()").catch(() => 0)) break; }
 await sleep(2000);
 if (!(await p.ev(`(async()=>{const m=await import("/src/games/fangLightBench.ts");await m.lightBench();return 1})()`))) { console.error("the light bench did not start", errors.slice(0, 5)); process.exit(2); }
-const call = (e) => p.ev(`(async()=>{const L=window.__fangLight;return ${e}})()`);
+const call = async (e) => { const r = await p.ev(`(async()=>{const L=window.__fangLight;try{return ${e}}catch(x){return {broken:String(x.stack)}}})()`); if (r?.broken) throw new Error(r.broken); return r; };
 const [vx, vy] = await p.ev(`(async()=>{const {MAP}=await import("/src/games/fangScene.ts");return [Math.round(MAP.village.x/2)*2,Math.round(MAP.village.y/2)*2]})()`);
 const KIND = { wall: 0, gate: 1, tower: 2, torch: 3, brazier: 4, storehouse: 6, forge: 7 }, SIZE = { tower: [4, 4], storehouse: [6, 4], forge: [4, 4], wall: [4, 2] };
 /** A made-up village: `lights` [dx, dy, R], `houses` [kind, dx, dy], `folk` [dx, dy, kind code, facing], all from its centre. */
@@ -50,6 +50,19 @@ if (flag("check")) for (const ground of [false, true]) {
   const r = await call(`L.check((await (await fetch("/src/games/fangLight.fixture.json")).json()).squares, ${ground})`);
   console.log(`check${ground ? ", the ground outside every box" : ""}: ${r.spots} spots in ${r.squares} squares, ${r.bad} drawn otherwise than the server says (largest ${r.off.toFixed(3)}); ${r.atEdge} within 0.25 m of an edge`); if (r.bad) { bad = 1; console.log(JSON.stringify(r.wrong)); }
 }
+if (flag("steps")) { // no edge on the ground is a step: `arc`, where a clear brazier passes 0.67 beside a stronger light's shadow that a torch closes, then towns by the dice
+  const arc = { l: [[-8, 3, 18, 1], [0, -6.5, 10, 1], [0, 13.3, 18, 1]], b: [[-5.5, 1.5, -2.5, 4.5]], at: [0, 0] };
+  let seed = 7; const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647, towns = Array.from({ length: Number(arg("towns", "300")) }, () => { // nothing within 3 m of a light: near its post an edge is a ray wide, less than two spots
+    const l = Array.from({ length: 6 }, () => { const a = 2 * Math.PI * dice(), R = dice() < 0.5 ? 18 : 10, d = 4 + dice() * (R - 5); return [d * Math.cos(a), d * Math.sin(a), R, 1]; });
+    const b = Array.from({ length: 40 }, () => { const a = 2 * Math.PI * dice(), d = 3.5 + 9 * dice(); return [d * Math.cos(a), d * Math.sin(a)]; }).filter(([x, y]) => l.every(([p, q]) => Math.max(Math.abs(p - x), Math.abs(q - y)) > 1.6)).slice(0, 5).map(([x, y]) => [x - 1.5, y - 1.5, x + 1.5, y + 1.5]);
+    return { l, b, at: [0, 0] }; });
+  for (const side of [0, 1]) {
+    const [a] = await call(`L.steps(${JSON.stringify([arc])},${side},1,true)`), all = await call(`L.steps(${JSON.stringify(towns)},${side},0.5)`), worst = all.map((r, i) => [r.step, i, r.x, r.y]).sort((x, y) => y[0] - x[0]);
+    console.log(`steps side ${side}: across the arc the largest change in 8 mm is ${a.step.toFixed(3)}, along it ${a.line.filter((_, i) => i % 16 === 0).map((v) => v.toFixed(2)).join(" ")}; ${towns.length} towns, in 4 mm: ${worst.slice(0, 6).map((w) => `${w[0].toFixed(3)} (${w[1]})`).join(", ")}, ${worst.filter((w) => w[0] > 0.1).length} over 0.1`);
+    if (a.step > 0.15 || worst[0][0] > 0.2) bad = 1; // a soft edge of a ray's width near a light is 0.16 at most here; where two edges cross, one town in 300 or fewer has a step a few cm long
+    if (arg("dump")) writeFileSync(arg("dump") + side, JSON.stringify(worst.slice(0, 40).map((w) => ({ ...towns[w[1]], step: w[0], at: [w[2], w[3]] }))));
+  }
+}
 if (flag("luma")) for (const side of [0, 1]) { // LS-R12: the ground in the gap is as bright as the same ground with no light at all; beside it the pool stands
   const at = [[3.5, 0], [4.5, 0.5], [4.5, -0.5]].map(([x, y]) => [vx + x, vy + y]), lit = [[vx - 4, vy - 3], [vx - 4, vy + 3]], sc = { ...SCENES["one-torch-behind-a-tower"], units: [], side, shadows: true };
   const mean = (a) => a.reduce((n, v) => n + v, 0) / a.length, [gap, pool] = (await call(`(L.set(${JSON.stringify(sc)}),[L.luma(${JSON.stringify(at)}),L.luma(${JSON.stringify(lit)})])`)).map(mean), none = mean(await call(`(L.light(0,false),L.luma(${JSON.stringify(at)}))`));
@@ -60,6 +73,8 @@ if (flag("time")) for (const [name, sc] of arg("scene") ? Object.entries(JSON.pa
   // short calls, so that a busy machine doesn't cut one off; each round's own two times are compared, the middle of all rounds counts
   const runs = []; for (let k = 0; k < 10; k++) runs.push(...await call("L.time()"));
   const mid = (a, q = 0.5) => a.sort((x, y) => x - y)[Math.floor(a.length * q)], more = (q) => ((mid(runs.map(([a, b]) => b / a), q) - 1) * 100).toFixed(1);
+  const most = /^(full-town|village-centre)$/.test(name) ? 0 : /^(heavy|braziers)/.test(name) ? (H < 500 ? 16 : 12) : Infinity; // LS-R10
+  if (Number(more(0.5)) > most) { bad = 1; console.log(`FAIL over LS-R10's ${most}% at ${W}x${H}:`); }
   console.log(`${W}x${H} ${name} side ${side}: ${info.slots} lights in the picture, frame ms without ${mid(runs.map((r) => r[0])).toFixed(2)} / with ${mid(runs.map((r) => r[1])).toFixed(2)}, ${more(0.5)}% longer (${more(0.25)} to ${more(0.75)}); calls ${off.calls} / ${info.calls}, triangles ${off.triangles} / ${info.triangles}`);
 }
 if (flag("shots")) for (const [name, sc] of arg("scene") ? Object.entries(JSON.parse(readFileSync(arg("scene"), "utf8"))) : Object.entries(SCENES).filter(([n]) => arg("only") ? new RegExp(arg("only")).test(n) : flag("all") || (n !== "heavy" && n !== "full-town"))) for (const side of [0, 1]) for (const on of [false, true]) {

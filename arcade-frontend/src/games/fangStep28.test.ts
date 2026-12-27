@@ -284,6 +284,14 @@ describe("item 11: the next step stands in the status box, and the page counts w
     tick({ ...far, pb: [] }, undefined, [{ k: "empty", w: "plan" }]); tick({ ...far, pb: [] }, undefined, [], 5); // known now: the column says it, the box stays as it is
     expect(hint()).toBe("Nobody builds the plan now. Any villager can (P)."); expect(status()).not.toContain("Build the plan");
   });
+  it("a wall before your forge, a gap at your building (TP 13): the message column says it, nothing over the view", async () => {
+    await start(); tick({}, base); const over = dom.hud.children.length;
+    for (const line of ["The wall stands before your forge: work goes on at its side.", "Gap in the south wall: your storehouse is in its place."]) {
+      tick({}, undefined, [{ k: "word", line }]); tick({}, undefined, [], 5);
+      expect(hint()).toBe(line); expect(dom.hud.children.length).toBe(over);
+      tick({}, undefined, [], 12000);
+    }
+  });
   it("only soldiers without a row: no \"Now Build\", and the page's line counts them out", async () => {
     const me = { id: "h0", u: 1, side: 0, hp: 80, max: 80, alive: true, fl: [[40, 0, 6]] };
     await start(); tick({ pb: [], me, u: [...u(1, 0, 100, 70), ...u(40, 6, 101, 70)] }, inForce); pickWorker(); tick({ me, u: u(1, 0, 100, 70) });

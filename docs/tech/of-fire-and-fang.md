@@ -556,6 +556,7 @@ SH13 (cto step 6a review 2026-12-17) Deferral rulings:
      validator finds a slope steeper than E_min over ≥ 10 m; the validator prints that slope from now on.
    - Not deferrable in 6a: the SH7 harness shadow-mask render (≥ 95%, mismatches within 1 cell of an edge, at the 6
      shares) and the SH9 shadow-pass numbers (draw calls ≤ 60, tris ≤ 150k, ms at 4x throttle) in the Built note.
+     The ms are a **processor** limit (2026-12-27): Chrome's `gl.finish` doesn't wait for the graphics card; reading one pixel back does.
 SH12 What lands when:
    - **4b (now):** `sun(s)` + `fangSun.ts` with the SH1 test pair; the directional light driven by it and `moon(s)` at night (the sun moves
      on screen; nothing in 4b depends on shade, so the static H4 bitmap is not contradicted); crown-proxy data in the
@@ -1391,7 +1392,7 @@ VS-R14 `KINDS` gets `forge` **last**. The client live today drops rows of a kind
 VS-R15 **The stand cell.** One function `forge_stand(x, y, f)` -> the point (the size note's table) and its nav cell; server and client share a fixture of all four facings.
     - `can_place` takes only `along_x` today. **It needs the facing** (`f`) for a forge; all callers pass it or default to 0, and a bot tries all four.
     - At placement: the cell is inside the play area, walkable, no gate, no water, and under no building, site (also a ghost site) or post. Else `forge_front`.
-    - Later: nothing may be placed on it: `can_place` refuses any footprint that covers the stand cell of a forge or forge site, posts included. Else `forge_yard`. Another forge's smith may not get the same cell either (`forge_front`). The bots' plan, `_plan_spot` and town plans (TP) go through `can_place`, so they obey it. O(forges) a call.
+    - Later (but see "The gap a forge site left in the wall": a bot's wall may take it from a person's forge): nothing may be placed on it: `can_place` refuses any footprint that covers the stand cell of a forge or forge site, posts included. Else `forge_yard`. Another forge's smith may not get the same cell either (`forge_front`). The bots' plan, `_plan_spot` and town plans (TP) go through `can_place`, so they obey it. O(forges) a call.
     - Texts, at most 40 characters: `forge_front` "No room to work there: turn the forge", `forge_yard` "The forge needs this spot: build elsewhere". A blocked cell a vampire or an unseen beast stands in answers as free ground (CL3).
     - The stand is a fixed point, not `b.door`, not a slot: `_door` may fall back to another side. Reaching it is `_arrive(..., near=0.2)`. No way there (walled in): the smith goes back to its old job and tries again after 10 s; no work from anywhere else.
     Tests: four facings x blocked by a rock, wall, ghost site, torch, the map's edge; then each of these placed after the forge; a wall ring around it: the smith is at its old job, not standing.
@@ -1929,10 +1930,10 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
     - **A building in shadow** keeps a minimum brightness (`CUT_FILL`). Drawing only, never on ground or people.
     - **Under a watchtower** the ground is drawn dark from 1.0 m in. Drawing only: nobody can stand there, and the server's answer is unchanged. Units keep the 0.3 m of LS-R2.
     - CPU: a table <= 0.1 ms, 2 a frame, 96 squares a frame, together <= 2 ms a frame at 4x throttle and only after a change; all at once at the load gate.
-    - GPU, the frame against the same one without shadows (cto, 2026-12-27; it was 10% at both sizes):
-      - `heavy` (32 lights, 20 of them braziers, 5 to 6 m apart: more than normal play builds), both views: <= 10% longer at 1280x800, <= 16% at 844x390.
+    - GPU, the frame against the same one without shadows (cto, 2026-12-27; it was 10% at both sizes, then 10% / 16%, and 12% / 16% since no light drops out any more):
+      - `heavy` (32 lights, 20 of them braziers, 5 to 6 m apart: more than normal play builds), both views: <= 12% longer at 1280x800, <= 16% at 844x390. Measured 10.5 to 11.3 and 13.7 to 15.9: the phone's size has no room left, so **the next addition to this shader saves something first**.
       - `full-town` and `village-centre`: not slower, at both sizes.
-      - `braziers-1v1` and `braziers-6v6`: over 10% at 1280x800 or 16% at 844x390 goes back to the cto.
+      - `braziers-1v1` and `braziers-6v6`: over 12% at 1280x800 or 16% at 844x390 goes back to the cto. Measured: 4 to 14% faster than without shadows, but for `braziers-6v6` at 844x390, 1 to 3% longer. Real plans with torches only (Stone Ring): 12 to 25% faster, the same as before the arc's fix.
       - The bench runs on the Mac at pixel ratio 1, a phone draws at up to 1.5: these shares don't give a phone's ms.
       - If a phone proves too slow: first the pixel ratio on small screens from 1.5 to 1.25, then the soft edge where two lights meet; never a cap on lights or a cheaper rule.
     - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
@@ -1951,6 +1952,12 @@ LS-R13 Everything that stands inside the town's line takes its torchlight from t
     - Built in step 39: also arrows, dragged bodies, the bite and neck stains.
     - The coats of bears, boars and wolves are a library's shader, shared with the Menagerie, that takes the 4 point lights as they are; close behind a building they shone in the vampire's view. In a match each animal now gets its own copy of the lights' values just before it is drawn, the ones `LightShadows.cuts` calls cut at its middle dark, eased over 0.15 s (`src/games/fangOwnLights.ts`). No extra draw call; the shared `fangBeasts.ts` is untouched, so the Menagerie looks as before.
     - A weaker cut light keeps its own soft edge (`also` in `fangPoolLight`): where the edges of two lights' shadows meet there is no hard step.
+    - **No step in the open either** (2026-12-27, a hard arc beside a tower on Firelight). The shader skipped every light under 0.67 beside a cut one, because it can't close that shadow, and lost its brightness with it: a brazier went out along a circle of 13.3 m. Drawing only; the ground was seen on both sides. Now:
+      - What a light adds and what it decides are two things: it adds `pass * v` wherever the rule says seen, and is skipped only if it is weaker *and* no brighter than a clear one.
+      - Each light is capped (`POOL_CAP`) before its edge. A brazier's foot is 2.4 times a torch's, so half of it still looked whole and its edge was thin.
+      - A cut light counts until it is `LIGHT_EVEN` (0.03) under the clear one, in the shader and in `cull`: before, half of the border where two lights are even was a step.
+      - Left: where two soft edges cross there can be a step a few cm long (10 of 2,000 random towns, in a window of 1 m). Taking those out too cost 13% of a frame in `heavy`.
+      - Check: `node scripts/fang-light-bench.mjs --steps` (the arc and 300 towns by the dice, both views); `--check` holds the server's rule as before.
     - **First sight of a vampire (2026-12-27, cto):** it built 9 programs on the frame and cost 40 to 60 ms on a Mac. Now every page builds them while it loads (`warmVampires` in `fangScene.ts`), near a vampire or not: its look (scorch and night floor are in it, so burning needs no other), on a vampire's page also its own floor and hidden look and the night-vision target, and the winged model where the wings are on. The first draw and the shadow pass happen once 50 m under the ground. The drag poses (0.5 MB) load right after the trees on every page. Measured on a Mac: 0 programs at first sight, longest frame 19 to 28 ms in nine tries (one over 25; the quiet page has 18 to 21).
     - **The tables' frame, cheaper (2026-12-27):** the 0.5 ms check stood at 0.50 to 0.58. Most of it was `mark` (which squares may a light be cut in): two angles and a `Math.hypot` a square, then every ray between them. Now the squares of a row share their corners' angles, eight rays are looked at as one, and a light that comes doesn't send its squares back a second time. Same tables, squares and textures over 150 made-up towns (18,000 frames); 0.27 ms at most in the test, on a busy Mac.
     - **First sight of a cave (2026-12-27):** the nests' rock, crypt and soil built 6 programs (4 at one nest, 2 at the crypt), 27 to 65 ms a frame on the way through town, on both pages, day and night. Now `warmNests` builds them through `prebuild` at the second frame (at the first the lights aren't set yet: programs built then are built again) and draws every nest in one picture while loading. Measured: 0 programs over a walk of 25 stops round town, both sides, night and day; longest frame 18 to 22 ms (was 37 to 65); load and draw calls as before.
@@ -1998,6 +2005,41 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 - **Two faults of the first version, put right here:** a beast that had stood 20 s at the wall turned back in the tick the piece fell, because its side only learns of the fall a moment later (`_pair_wall`); and the longest way home ended the vampire's visit in the middle of the clawing (`blow_home_s`).
 - **One blow:** `edge_blow` sorts the sides of the known walls, gates, towers and storehouses by how deep they lie in a known pool and searches one side a think, until no other can be nearer to the dark. `edge_blood` is the line of point 10. Tests: `test_fang_nightgame.py`.
 
+### CR: the crowd made cheaper, part A (2026-12-27, asked by the cto with the torch-shadows release; branch `work/fang-crowd`)
+**Why:** a full village (6 heroes, 48 people) at the finished Watchposts, 53 figures in view, went over the 400k triangles. Each figure is one draw call with the whole model, tools and all.
+
+Worst spot of three, main + shadow pass, counted in the browser (load on the Mac doesn't change these):
+
+| | 1280x800 | 844x390 | shadow pass |
+|---|---|---|---|
+| before (8bf0200d) | 119 calls, 454k | 130 calls, 499k | 24 calls, 120k |
+| CR1 alone | 119, 414k | 130, 459k | 24, 117k |
+| CR1 to CR6 | 119, **339k** | 130, **388k** | 24, 95k |
+| the same without people | 56, 249k | 69, 301k | 13, 80k |
+
+CR1 **What is hidden isn't drawn.** Every tool, load and weapon sits in the villager's or soldier's one mesh on its own `prop_` bone; a clip or `setWeapon` hides it by scale 0 (or 0.0001). It still cost its triangles: 658 a man, 1,154 a woman, up to 474 a soldier. `fangCrowd.BodyLists` splits the triangles by prop; `dress` reads the bones after the mixers each frame and picks the list. Only triangles hanging on a prop with all their weight go, so nothing with any size is lost. Checked over 3,160 picture pairs (every clip, weapon, cross-fade and rearm in mid-pose, near and at the game's distance): 3,152 equal, 8 with 2 to 4 colour values off by at most 9 of 255 (the drawing order of edges).
+CR2 **A far body** is a shorter triangle list over the same points: 900 triangles (the man has 2,839, the woman 1,264, the soldier 3,309), a hero 1,500 of 2,720 (his sash carries the player's colour). No point is moved or made, so pose, clothes, dye and light come from the same data and no shader program is added. What somebody holds stays whole.
+CR3 **`fangShrink`** makes the lists: edges collapse onto one of their own ends, cheapest first (quadric error). Texture seams and open sides move along themselves only; joints cost extra; a head counts 16 times (by area alone the hat's brim and the beard went first); no corner may end up lit from behind. 17 to 40 ms a model on the busy Mac, so a worker does it, once a model; it ends after the last one, or with the scene. Until a list is in, or where there is no worker, everybody keeps the full body: loading and the first picture don't wait.
+CR4 **The 12 nearest are full**, asked 5 times a second, at once for somebody new; whoever is full counts 0.6 m nearer, so nobody flips to and fro. Your own hero and everybody lying are full always, on top of the 12.
+CR5 **By distance alone** to the point the camera follows (your hero; for a watcher or a fallen player the middle of the view). Never by state, light or shadow: the shape tells nothing about a figure.
+CR6 **Shadows** are the far body's, also for the 12: a full body's index holds the far list behind the full one, and `onBeforeShadow` / `onAfterShadow` move the draw range.
+CR7 Vampires and creatures are left as they are.
+CR8 **Geometries of one model share their vertex data.** `dispose()` on one takes the others' data off the GPU with it, so they go only when the scene ends.
+CR9 **Limits:** 125 calls / 370k, phone 135 / 400k, for this scene only; the normal view keeps its own. **Part B (far people drawn together): not built, decided by the cto** (2026-12-27). With the processor slowed 4x, all 119 / 130 calls cost 4.8 / 4.5 ms and the far people's share is 1.2 / 0.9 ms, so B would win about 1 ms for a shader variant of its own.
+   - Drawing one frame, graphics card included (load 2.4 to 2.7, 41 far figures), before -> now: 1280x800 10.9 -> 9.9 ms, slowed 4x 14.5 -> 13.7; 844x390 7.4 -> 6.9, slowed 10.8 -> 10.4. 60 fps everywhere.
+   - 844x390 on this Mac says nothing about a real phone's graphics card. If a real phone is too slow in a full village: first a lower `FULL_MAX` or `FAR_BODY`, or no people's shadows there; part B only after that.
+CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers, 16 soldiers with the four weapons round you, in the bench's own made-up town) holds the frame to the limits, with `--size 844x390` to the phone's. `fangCrowd.test.ts` and `fangShrink.test.ts` cover the choice, the lists and the worker.
+   - Its first run (load 2 to 4): 105 to 107 calls / 249k to 259k at 1280x800, 111 / 293k at 844x390, no page errors. Shadow pass 1.2 ms of processor time at 4x (limit 2.5); the normal view 0.7, as before. Wait for a load under 4: at 7 to 13 the same pass showed 5 ms.
+   - Loading a town is as long as before at both sizes: ready after about 0.8 s, 4 loads a side, the difference under 0.03 s (limit 0.1).
+
+## The gap a forge site left in the wall (live check of 50d88759, 2026-12-27)
+- **Cause:** nothing may stand on the cell a forge's smith works in (`forge_yard`), a site's included. A person's unfinished forge just inside the line, front outwards, had that cell on the wall piece at (84, 57): refused at every try, all day and every day. Not the clock, the wood or a builder: 7 of 8 seeds with such a site left the gap, none without it.
+- **Fix** ("Numbers (TP)" item 13 a): a bot's wall or gate may take that ground before a person's forge, a site or finished (`_yard_gives`). The forge doesn't change: place, front, owner, work done. Only the side it is worked from does (`Building.at`, its front at first): left or right of the front, the nearer to the village's middle, then the back; it stays there also when that wall falls. Whoever works there walks over and goes on with the same weapon, and is no obstacle to the wall. The new side is kept free as the front was. With no free side, for a bot's own forge or a wall a person places, it stays refused.
+- **Told** in the message column, by the private fx `word` (`line`: the text), only to the owner: once a forge that work goes on at its side; for a building right in the line's place (13 c), or a forge with no free side, the gap: once all other pieces stand, and again 60 s x f before each nightfall (`_gap_tick`, from what the humans remember). Bots leave such a building alone.
+- **The page still needs:** the anvil is part of the forge's model, at its front, so who works from the side hammers there with no anvil under the hammer (looking toward the real one, 2.5 to 3.5 m off). An art step of its own (looked at 2026-12-27, not in this release): the anvil and its block are merged into the forge's one geometry. It takes a forge look without them, the anvil placed by the work's side (that side on the wire and in the last-seen row), its shadow, and `smithStand`, which knows only the front today.
+- **Later steps** (item 13): a hint before the click when a building in hand covers a missing piece of the line (b); the bots close the ring round a person's building with a bend (d).
+- Fang's event list is `story_log`: the room calls a game's `match_log()`, and the list by that name logged a warning at every match's end.
+
 ## Follow-ups for another session
 - **A bot stands at the map's edge until dawn, all-bot matches** (`_home_way`, switch `beside_person()`): where the ring round the light is cut by the play's edge it counts as "inside" for good and goes "out" to where it stands. Put right beside a person; taking the switch away changes the 44 and the 32, so a step of its own with a new count.
 - **A roaming animal stands at a rock for the whole match, all-bot matches** (`wander_stuck`, switch `beside_person()`): the same.
@@ -2005,6 +2047,8 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 - **Path layers of the young vampires** (cto, 2026-12-27): six of them with six different sets of known nest fires, all asking in the tick the shade moves on, cost 7.2 ms on the Mac. If it ever shows in the tick times: allow one new layer a tick (`young_layer`).
 
 **Leaves beside a torch burn out to white in the vampire's view** (found 2026-12-27, step 39): the crown of a tree a few metres from a post, under its 4 point lights. The same with torch shadows on and off, so it is older than step 39.
+
+**The shadow of a spear comes and goes by day** (art-director, 2026-12-27): the spearman stands still, only breathing. The shaft is about as thin as one dot of the sun's shadow map (80 m over 2048 = 3.9 cm), so part of it falls between two dots. Older than the crowd work: in 64 pictures of the same spearmen, 9e575c4e broke up 38 of 144 shadows and the crowd branch 47 of 144, which is within chance, and near people are drawn from the same triangles in both. If it is taken up: a thicker shaft in the shadow pass only, or a smaller box round the camera.
 
 
 **Why a Fang tick got slower between 67e3de66 and e28c6a63 (not urgent, noted 2026-12-26)**

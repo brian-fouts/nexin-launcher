@@ -29,7 +29,7 @@ def bows_of_the_brief(g, cs, v, b, bows):
     return each
 
 
-@pytest.mark.parametrize("bows, stone, falls", [(3, False, (9, 13.5)), (4, False, (9, 14.5)), (3, True, None)])
+@pytest.mark.parametrize("bows, stone, falls", [(3, False, (9, 13.5)), (4, False, (9, 14.5)), (5, False, (11, 16)), (3, True, None)])
 def test_the_three_break_a_wooden_piece_in_9_to_13_s_and_stone_holds(bows, stone, falls):  # Done means 3
     g, v, cs = village()
     g.hero_bot = lambda u, dt: None
@@ -49,7 +49,7 @@ def test_the_three_break_a_wooden_piece_in_9_to_13_s_and_stone_holds(bows, stone
         assert b.bid in g.buildings
     else:
         assert falls[0] <= (g.t - p["blow"]) / g._f() <= falls[1]
-        assert sum(c.alive for c in cs) == 2 if bows == 3 else any(c.alive for c in cs)
+        assert sum(c.alive for c in cs) == {3: 2, 4: 1, 5: 0}[bows]  # at five the vampire finishes it alone
 
 
 # ------------------------------------------------------------------------------------------- 12. the start

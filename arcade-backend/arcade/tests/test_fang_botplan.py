@@ -410,7 +410,7 @@ def test_a_bounded_hard_run_burns_a_known_nest_with_the_soldiers_at_the_exit():
         if burnt and near:
             break
     assert burnt and near
-    assert any("raid" in t for _, t, _ in [(a, b, c) for a, b, c in g.match_log])
+    assert any("raid" in t for _, t, _ in [(a, b, c) for a, b, c in g.story_log])
 
 
 def test_a_raid_without_wood_storms_only_when_the_formula_allows():
@@ -731,7 +731,7 @@ def test_day_moves_use_the_shade_layer_only():
             break
     assert not g.sunlit(v)
     g.vampire_bot_day(v, [], 1.0)
-    assert seen and all(layer == g.young_layer() for layer in seen)
+    assert seen and all(layer == g.young_layer(v) for layer in seen)
 
 
 def test_pick_hide_worst_case_over_the_nest_spots_at_max_load_is_within_1_5_ms():

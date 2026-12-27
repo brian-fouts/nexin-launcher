@@ -7152,7 +7152,7 @@ Against a ring people closed themselves these are only ceilings: it can't get in
 | Bear first, the others 2 s later; wooden piece, 300 | 3 bows | 4 bows | 5 bows |
 |---|---|---|---|
 | Bear, boar | falls after 17 s, 4.6 s inside (log: 15 to 19 s, 4 s) | holds, 62 left | holds, 132 |
-| **Bear, boar and vampire** | **falls after 11 s, both beasts alive, 10.7 s inside** | falls after 12 s, 3 s inside | holds, 43 |
+| **Bear, boar and vampire** | **falls after 11 s, both beasts alive, 10.7 s inside** | falls after 12 s, 3 s inside | falls after 13 s, both beasts dead (measured; reckoned: holds, 43) |
 | The same, bear wounded (140 of 200) | 12.6 s, 4 s inside | holds, 50 | holds, 133 |
 | The same, stone piece (900) | holds, 359 | holds, 536 | holds, 643 |
 
@@ -7171,7 +7171,7 @@ Against a ring people closed themselves these are only ceilings: it can't get in
 
 **The look at six again, before the 60** (same seeds): a person killed on **at least 5 of the 12** nights; every piece within 16 m of the middle of the village; the beasts at least 8 s inside on average at 3 bows; the bot vampire dead at night in at most 1 of 6; nobody killed on night 1 by a pair. 3 or 4 nights: means 2 is built, too, before the 60. 2 or fewer: back to the game-designer; then small means don't do it, and what is left is the way over a dark wall (the owner's question) or a night on which people have a reason to be outside.
 
-*Points 12 to 15 built (2026-12-27):* `fang_assault.py`. Measured in the set-up of Done means 3: 3 bows 10.5 s, both beasts alive; 4 bows 11.5 s, the boar alive; stone holds. **Five bows don't hold:** both beasts die with 6 of 300 left, and the vampire, still at 90%, finishes it after 13.4 s; "holds, 43" would need it to leave when both beasts are dead. No test stands for that row until it is decided.
+*Points 12 to 15 built (2026-12-27):* `fang_assault.py`. Measured in the set-up of Done means 3: 3 bows 10.5 s, both beasts alive; 4 bows 11.5 s, the boar alive; stone holds. **Five bows don't hold:** both beasts die with 6 of 300 left, and the vampire, still at 90%, finishes it after 13.4 s. The table above says so now, and Done means 3 too.
 **The six again: a person killed on 2 of the 12 nights, so back to the game-designer** (rule above; the 60 not started). Four pairs were sent:
 
 | Match | Beasts | Piece | Vampire | Result |
@@ -7195,7 +7195,7 @@ Against a ring people closed themselves these are only ceilings: it can't get in
    Night game: herds of 1 / 0 / 3 at nightfall, one vampire: 2 / 0 / 3; two vampires: 3 / 0 / 3; none in all-bot matches; none appears where a person sees it. A bot at 0.35 blood with a herd of 2 behind the village's light walks round, never lit, eats one and leaves one.
    A bot that wants a beast looks for a den at second 10 without a contact; the pair's blow counts as contact and no lunge follows; no blow by 150: it lunges by 155.
    The wall's line, 3 bows, the dark 8 m away, 210 at most: at 80 it strikes once and is out within 5 s of light; at 70 it doesn't, and with a deer to be had it eats first. After its blow no second step into the light at a closed ring. At 0.7 with the night's work done it feeds, at 0.8 it doesn't.
-3. 3 tower bows, whole wooden piece: bear and boar break it in 14 to 20 s, with the vampire in 9 to 13 s and both beasts alive. Stone piece: it holds, with the vampire too. Bear or boar alone, set by hand: it holds. Five bows and all three: it holds.
+3. 3 tower bows, whole wooden piece: bear and boar break it in 14 to 20 s, with the vampire in 9 to 13 s and both beasts alive. Stone piece: it holds, with the vampire too. Bear or boar alone, set by hand: it holds. Five bows and all three: both beasts die, the vampire finishes it after about 13 s (as measured; it was reckoned to hold).
    The vampire doesn't start under 0.8 before second 100 nor under 0.65 after it; breaks off at half blood and after two blows. 270 of 320 beast strength: no start.
    Two pieces, one 10 m from people seen 50 s ago, one dark and nearer to the vampire: the first. Nobody seen: the one nearest to the middle.
 4. Inside: the beast strikes a worker who stands in a group; nobody in sight: it goes where its side last saw somebody, then to the middle; with the aim met nobody new. Its kill counts one in the aim. A person nobody of its side ever saw changes nothing on its way until it sees him.

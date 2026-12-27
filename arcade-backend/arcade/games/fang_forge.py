@@ -21,6 +21,7 @@ READY_PER = 12  # so many starting villagers a ready weapon, READY_MIN at least
 READY_MIN = 2
 LOOK_S = 1.0  # is there work for the smith: looked at this often a forge
 AGAIN_S = 10.0  # x f: sent home for want of stock, room or a way there, it is not called again before this
+ANVIL_M = math.hypot(0.45, 0.5)  # from who works to the middle of the anvil (art/fangBuildings.ts FORGE_STAND)
 STAND_M = 0.2  # the smith stands this close to its spot
 CHANGE_S = 0.2  # a change goes out for so long, beside once a second
 BOT_S0 = 24  # bots: a forge pays in a village that started with this many
@@ -34,13 +35,21 @@ class Smithy:
 
     def __init__(self, b, centre):
         self.bid = b.bid
-        self.x, self.y, self.a = forge_stand(b.cx, b.cy, b.f)
+        self.place(b)
         near, faster = FORGE_NEAR
         self.pace = faster if math.hypot(b.cx - centre["x"], b.cy - centre["y"]) <= near + 1e-6 else 1.0
         self.smith = 0  # uid; also while it is home for the night or has nothing to do
         self.by = None  # the player who ordered it (None: a bot)
         self.begun = None  # [weapon, seconds of work in it], paid when begun
         self.look = self.hold = -1e9
+
+    def place(self, b):
+        """Where its worker stands: before the anvil, or at the side its front gave way to, turned to the anvil."""
+        self.x, self.y, self.a = forge_stand(b.cx, b.cy, b.at)
+        if b.at != b.f:
+            x, y, a = forge_stand(b.cx, b.cy, b.f)
+            a = math.radians(a)
+            self.a = math.degrees(math.atan2(y + ANVIL_M * math.sin(a) - self.y, x + ANVIL_M * math.cos(a) - self.x)) % 360
 
 
 class Forge:
@@ -53,6 +62,7 @@ class Forge:
         self.forge_make = ORDER[0]  # the village's one choice
         self.forge_changed = -1e9
         self._bot_smith_next = 0.0
+        self.forges_told: dict = {}  # forge worked from its side -> does its owner know
 
     # ------------------------------------------------------------------------------------------- the rack
     def rack_put(self, w):
@@ -76,6 +86,24 @@ class Forge:
         self.smithies[b.bid] = Smithy(b, self.m["village"])
         self.rack_on = True
         self.forge_changed = self.t
+
+    def forge_moved(self, b):
+        """b is worked from another side now (`at`): whoever works there walks over and goes on. Its owner is told."""
+        s, b.door = self.smithies.get(b.bid), self._door(b, side=b.at)
+        if s is not None:
+            s.place(b)
+        self.forges_told.setdefault(b.bid, False)
+        self.forges_tell()
+
+    def forges_tell(self):
+        """The owner of a forge worked from its side hears of it once: at once, or when they are back (once a second)."""
+        for bid in [k for k, told in self.forges_told.items() if not told]:
+            b = self.buildings.get(bid) or self.lost_known(bid)
+            if b is None:
+                del self.forges_told[bid]  # gone, and known to be
+            elif b.owner not in self.bots and self._present(b.owner):
+                self.forges_told[bid] = True
+                self.emit("word", side=self.HUMANS_SIDE, to=b.owner, line="The wall stands before your forge: work goes on at its side.")
 
     def forge_check(self):
         """The humans' memory or the buildings changed: a forge that is gone, and known to be, is forgotten. Its smith

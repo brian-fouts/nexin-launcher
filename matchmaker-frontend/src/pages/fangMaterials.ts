@@ -125,10 +125,10 @@ function worldVaryings(shader: { vertexShader: string; fragmentShader: string })
  *  f(x) = (1 - 0.6 x^2)^2.2 at x = d / R, faded by a smoothstep over [POOL_FADE, 1] and nothing at or past R (the
  *  detection edge); it multiplies the ground's own colour (the texture shows through), tinted from POOL_COLORS.centre
  *  through .mid (0.5 R) to .rim (0.9-1 R); a brightness-only flicker inside 0.9 R (the rim and the radius never move);
- *  overlapping pools take the brighter, capped at POOL_CAP. Up to GROUND_POOLS lit lights. The actors standing in a
+ *  overlapping pools take the brighter, capped at POOL_CAP. Up to GROUND_POOLS lit lights; a match has torchShadows on and reads every one (POOL_SLOTS). The actors standing in a
  *  pool get the same light (addPools); the point lights then leave the ground and the actors alone (gPointScale 0). */
 export const GROUND_POOLS = 24
-/** Room for every light a town may have (LS-R10), read with torchShadows on; without it the scene's GROUND_POOLS. */
+/** Room for every light a town may have (LS-R10), read with torchShadows on, as in a match; without it GROUND_POOLS. */
 export const POOL_SLOTS = 32
 /** Buildings in torchlight (docs/tech/of-fire-and-fang.md LS-R1 to R4, R10): the server's constants (fang_light.py, tied by
  *  fangLight.fixture.json), used by the client's tables (games/fangLight.ts) and by the shader below. A light has a row of
@@ -137,6 +137,9 @@ export const POOL_SLOTS = 32
  *  strongest clear light is as strong as the strongest cut one, or at least `close`. `soft`: metres an edge takes.
  *  `cells` x `cells` squares of `cell` m lie over the map again and again: which lights reach a square, and which are cut in it. */
 export const LIGHT = { bins: 512, face: 0.05, skin: 0.3, close: 0.7, fall: 0.6, far: 99, soft: 0.25, cells: 128, cell: 1 } as const
+/** Drawing only: how far under a clear light a cut one still counts, for the border where the two are even is a soft line
+ *  too: half of LIGHT.soft at the steepest two slopes. */
+export const LIGHT_EVEN = 0.03
 /** How a building stands in its own shadow (drawing only: the ground and the people keep the server's rule). `front`: metres
  *  behind its box's lit face still lit; `store`, `forge`: dark this far before the far wall, so a door set back in it is as
  *  dark as the logs; `yard`: how far out the forge's walls begin, its open work area keeps the ground's rule; `lean`: where
@@ -341,7 +344,7 @@ float fangPool(int i, float x, float p, float slow) {
 #endif
 vec3 fangPoolLight(vec3 wp) {
 #ifdef FANG_LS
-  float best = 0.0, cutV = 0.0, share = 0.0, gain = 0.0, near = 0.04 * (1.0 - gPoolFirm); // near: in the people's view the flicker may still tell between two
+  float best = 0.0, cutV = 0.0, share = 0.0, also = 0.0, alsoV = 0.0, gain = 0.0, less = 0.0, near = 0.04 * (1.0 - gPoolFirm); // near: in the people's view the flicker may still tell between two
   vec3 c = vec3(0.0), cut = vec3(0.0); // LS: the strongest clear light by the rule, and the strongest one a building cuts
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
   // only the lights that reach this square of the map, and a look at the table only where one may be cut
@@ -355,24 +358,29 @@ vec3 fangPoolLight(vec3 wp) {
     float d2 = dot(off, off), r2 = pp.w * pp.w;
     if (d2 >= r2) continue; // R 0: an empty slot
     float p = 1.0 - ${f2(LIGHT.fall)} * d2 / r2, pass = 1.0;
-    if (pp.y <= gain && p <= c.x - near) continue; // weaker than a clear one and no brighter
-    if (p < min(cut.x, ${f2(LIGHT.close)}) - 0.03) continue; // under a cut one and not strong enough to close its shadow
-    float x = sqrt(d2) / pp.w, v = fangPool(i, x, p, slow);
-    if (p <= c.x && v <= best) continue; // weaker than a clear one there is: clear or cut, it changes nothing
+    if (pp.y <= gain && p <= min(less, c.x - near)) continue; // weaker than a clear one and no brighter
+    float x = sqrt(d2) / pp.w, v = min(fangPool(i, x, p, slow), ${f2(POOL_CAP)}); // capped before its edge, or half of a bright one would still look whole
+    if (p <= less && v <= best) continue; // weaker than a clear one there is: clear or cut, it changes nothing
     if (((here.y >> uint(i)) & 1u) == 1u) pass = fangPass(i, off, x * pp.w);
-    if (pass < 1.0 && p <= cut.x) { if (pass < 0.5) continue; pass = 1.0; } // only the strongest cut one needs its soft edge
+    vec3 it = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2));
+    best = max(best, pass * v); // on its own shadow's edge a light fades, whether it decides the rule here or not
     if (pass >= 1.0) {
-      best = max(best, v);
-      if (p > c.x) gain = pp.y + 0.002, c = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2));
-    } else { cut = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2)); cutV = v; share = pass; }
+      if (p > c.x) gain = pp.y + 0.002, c = it, less = p < ${f2(LIGHT.close + LIGHT_EVEN)} ? p - ${f2(LIGHT_EVEN)} : p; // just under it a cut one still darkens: half of the border's soft line
+    } else if (p <= cut.x) { // a weaker cut one: on its own edge it still closes the stronger one's shadow, as far as it passes
+      if (pass > 0.0) { float w = pass * fangRule(it, cut); also = max(also, w); alsoV = max(alsoV, w * v); }
+    } else {
+      if (share > 0.0) { float w = share * fangRule(cut, it); also = max(also, w); alsoV = max(alsoV, w * cutV); } // so does the one that was the strongest until now
+      cut = it; cutV = v; share = pass;
+    }
   }
   if (cut.x > 0.0) { // the one rule; on the soft edge of the strongest cut one, its share of the ground as if it were clear
-    float all = max(best, cutV);
+    float every = best; // all that shines here, were the ground seen
 #ifdef FANG_BUILDING
-    float whole = min(all, ${f2(POOL_CAP)});
+    float whole = max(best, cutV);
 #endif
     best *= fangRule(c, cut);
-    if (share > 0.0) best = mix(best, all, share);
+    if (also > 0.0) best = mix(best, max(every, alsoV / also), also); // where two lights' edges meet, neither ends in a step
+    if (share > 0.0) best = mix(best, max(every, cutV), share);
 #ifdef FANG_BUILDING
     fangCut = smoothstep(0.0, 0.3, whole - best);
 #endif
@@ -409,20 +417,23 @@ export function liftDirShadow(chunk: string): string {
   return chunk.replace(/(directionalLightShadow = directionalLightShadows\[ i \];[\s\S]*?directLight\.color \*= \( directLight\.visible && receiveShadow \) \? )(getShadow\([\s\S]*?\))( : 1\.0;)/,
     '$1mix( $2, 1.0, fangLiftK )$3')
 }
-/** Compiles buildings in the way of torch light (LS) into a material that has the pools, or out of it; without it the
- *  shader is the one it always was. The tables and the lights come with games/fangLight.ts LightShadows. */
-export function torchShadows(mat: THREE.Material, on: boolean) {
-  const d = ((mat as THREE.MeshStandardMaterial).defines ??= {})
-  if ((!mat.userData.fangPools && !mat.userData.pools) || ('FANG_LS' in d) === on) return
-  if (on) d.FANG_LS = ''; else delete d.FANG_LS
-  mat.needsUpdate = true
+const SHADOWED = new WeakSet<GroundPools>()
+/** Compiles buildings in the way of torch light (LS) into every material that has these pools, its clones too, or leaves it
+ *  out: then the shader is the one it was before. The tables and the lights come with games/fangLight.ts LightShadows. Said
+ *  once, before the first of them compiles (a match does); one that has compiled needs `needsUpdate`. Returns: is it a change? */
+export function torchShadows(pools: GroundPools, on: boolean): boolean {
+  if (SHADOWED.has(pools) === on) return false
+  if (on) SHADOWED.add(pools); else SHADOWED.delete(pools)
+  return true
 }
+const lsDefine = (pools: GroundPools) => (SHADOWED.has(pools) ? '#define FANG_LS\n' : '')
+const lsKey = (pools: GroundPools) => (SHADOWED.has(pools) ? '|ls' : '')
 /** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light;
  *  the directional shadow lifted inside a cut nest (gLift); `scale` multiplies the pool light (a building's height fade). */
 function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string, scale = '1.0', own = '') {
   Object.assign(shader.uniforms, pools)
   const house = own.includes('FANG_BUILDING')
-  shader.fragmentShader = own + POOL_GLSL + shader.fragmentShader
+  shader.fragmentShader = own + lsDefine(pools) + POOL_GLSL + shader.fragmentShader
     .replace('#include <lights_fragment_begin>', `float fangLiftK = fangLiftAt(${wp});\n` + liftDirShadow(THREE.ShaderChunk.lights_fragment_begin).replace(
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
       'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color *= gPointScale;'))
@@ -480,12 +491,12 @@ export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFad
   const m = mat as THREE.MeshStandardMaterial
   if (m.userData.fangPools || !(m as any).isMeshStandardMaterial) return mat
   m.userData.fangPools = true
-  const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
+  const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m), roof = key().includes('fang-roof') // now: later the key is the text of this very function
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
     // a building's own surfaces (those with a height fade) know whose they are: LS draws a building's shadow on itself its own way
-    const own = fade ? '#define FANG_BUILDING\n' + (key().includes('fang-roof') ? '#define FANG_ROOF\n' : '') : ''
-    shader.vertexShader = (own && OWN_VERTEX) + 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    const own = fade ? '#define FANG_BUILDING\n' + (roof ? '#define FANG_ROOF\n' : '') : ''
+    shader.vertexShader = (own && lsDefine(pools) + OWN_VERTEX) + 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
   vec4 fangPw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     fangPw = instanceMatrix * fangPw;
@@ -498,7 +509,7 @@ export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFad
     shader.fragmentShader = 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.fragmentShader
     poolShader(shader as any, pools, 'vFangPw', fade ? `mix(1.0, ${fade[2].toFixed(3)}, smoothstep(${fade[0].toFixed(3)}, ${fade[1].toFixed(3)}, vFangPh))` : '1.0', own)
   }
-  m.customProgramCacheKey = () => key() + '|pools' + (fade ? fade.join(',') : '')
+  m.customProgramCacheKey = () => key() + '|pools' + (fade ? fade.join(',') : '') + lsKey(pools)
   m.needsUpdate = true
   return mat
 }
@@ -595,7 +606,7 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
   #include <aomap_fragment>`)
   }
   m.userData.shadeFloor = u.gShadeFloor
-  m.customProgramCacheKey = () => 'fang-ground'
+  m.customProgramCacheKey = () => 'fang-ground' + lsKey(pools)
   return m
 }
 

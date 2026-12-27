@@ -7,7 +7,7 @@ import { unlock } from "../audio";
 import { DAY_S } from "./fangSun";
 import { MAP } from "./fangScene";
 import { forgeStand } from "./fangVillage";
-import { VAMPIRE_S3_CODE } from "./fangLogic";
+import { STATE, VAMPIRE_S3_CODE, WEAPONS, WEAPON_CODE } from "./fangLogic";
 import { LIGHT_KEYS } from "../art/fangLogic";
 import { CROWN_FLOOR, SHADE_FLOOR } from "../art/fangMaterials";
 
@@ -19,6 +19,7 @@ export function benchPage(app: HTMLElement) {
   const villagers = Number(q.get("villagers") ?? 0); // &villagers=n: n villagers round you (art review shots)
   // &huddle=n: n villagers standing at the village centre as at night, and one more alone 3.2 m east of you (CAST_MAX shots)
   const crowd = huddle(Number(q.get("huddle") ?? 0));
+  const people = Number(q.get("crowd") ?? 0); // &crowd=48 (docs/tech CR, fang-bench.mjs --crowd): the whole village round you
   const vamps = Number(q.get("vamps") ?? 6);
   // &burn=n (step 11 tasks 4 and 8): the first n vampires stand in the sun on a 6 m ring round you, burning (s grows
   // from 0, so the column builds to full in BURN.fullS), the rest keep the 18 m ring
@@ -199,6 +200,7 @@ export function benchPage(app: HTMLElement) {
       u.push(31, 1, Math.round((lights[0][0] - 9.6) * 10), Math.round(lights[0][1] * 10), 90, 1, 100); // a vampire at 9.6 m
     }
     for (let i = 0; i < villagers; i++) { const a = i / villagers * 6.283 + k / 200; u.push(40 + i, 2, Math.round((mx + Math.cos(a) * 5) * 10), Math.round((my + Math.sin(a) * 5) * 10), (a * 57 + 90) % 360 | 0, k >= drainAt ? 35 : 1, 100); }
+    if (people) u.push(...crowdRows(people, mx, my));
     crowd.forEach(([x, y, d], i) => u.push(300 + i, 2, Math.round((vx + ox + x) * 10), Math.round((vy + oy + y) * 10), d, 0, 100));
     for (let i = 0; i < 30; i++) { const hx = MAP.herds[i % 3].x, hy = MAP.herds[i % 3].y; u.push(100 + i, 4 + (i % 2), Math.round((hx + (i % 5) * 2.5) * 10), Math.round((hy + Math.floor(i / 5) * 2) * 10), (i * 40) % 360, i % 3 === 0 ? 1 : 3, 100); }
     for (let i = 0; i < beasts; i++) { const a = i / beasts * 6.283 + k / 150, r = 8 + (i * 7) % 33; u.push(200 + i, 7 + (i % 3), Math.round((mx + Math.cos(a) * r) * 10), Math.round((my + Math.sin(a) * r) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
@@ -249,6 +251,18 @@ export function sfxRound(k: number, mx: number, my: number, u: number[]): any[] 
   if (c === 60) fx.push({ k: "bell", b: 63 });
   if (k === 5) fx.push({ k: "bell", b: 63 }); // in the first 2 s: must not play
   return fx;
+}
+
+/** &crowd=n: n people round (mx, my), nobody nearer than 1.5 m, the furthest 10.5 m out at 48: every third a soldier, the
+ *  four weapons in turn, the others villagers standing, walking and mending. */
+export function crowdRows(n: number, mx: number, my: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = 1.5 + 1.32 * Math.sqrt(i), a = i * 2.39996, armed = i % 3 === 2;
+    out.push(400 + i, armed ? WEAPON_CODE[WEAPONS[Math.floor(i / 3) % 4]] : 2, Math.round((mx + r * Math.cos(a)) * 10), Math.round((my + r * Math.sin(a) * 0.8) * 10), (i * 137) % 360,
+      armed ? STATE.idle : [STATE.idle, STATE.moving, STATE.repairing][i % 4 % 3], 100);
+  }
+  return out;
 }
 
 /** &huddle=n: [x, y, heading] of n villagers standing in a loose crowd west of your start (about 1.4 m apart, nobody
