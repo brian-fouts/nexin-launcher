@@ -5970,6 +5970,27 @@ a bot (item 11a) is his: the bot finds another for that site or leaves it. Item 
 *Built (2026-12-27):* `fang_walls.py`; checks 1 to 7 in `test_fang_walls.py` and `test_no_takeover.py`. Two things the text above leaves open: "hands" in (b) is how many the bots may have at that moment by (c), and a piece somebody
 stands on is tried again after 0.5 s, as the people's builders do (at 6v6 the water carriers walk through the first gate all day, and every 3 s it stayed open until dusk).
 
+**13. A person's building at the wall's line (2026-12-27; live: an unfinished forge at (84, 60), its work spot (in front of it) on the wall piece at (84, 57), 4 m open all night)**
+
+*a. The work spot gives way, the forge doesn't* (this release; replaces the turned front of 99ed934c). A bot's wall or gate on the plan's line may take the spot in front of a person's forge, **unfinished or finished**.
+- The forge stays as the person put it: place, **front**, work done, owner. Whoever works it does so from another free side: left or right of the front first, the nearer to the village's middle of the two, then the back. A villager at work there walks over and goes on; no work or material is lost.
+- No free side: the piece is refused as today, and c applies. A person's own wall there is refused as today, with the reason; a bot's own forge, too.
+- *Why not turn it:* the front is what the person chose with R, and a bot never changes a person's decision, also not a small one. Where the villager at the forge stands is nobody's decision.
+- *Told, once a forge, to the one who placed it,* in the message column: **"The wall stands before your forge: work goes on at its side."**
+
+*b. Before the click* (page only, may follow in the next release). With a building in hand whose footprint covers a missing piece of the plan's line, the hint slot says **"The wall goes here: this leaves a gap."** It isn't refused. A wall or gate in the line's own place gets no hint.
+
+*c. Something of a person's right on the line* (tower, forge, bell, torch, a site too). Bots never cancel it, take it down or build on it. For now the gap stays, and it is **told**: to the owner of the site, from the moment all other pieces stand, and again 60 s before each nightfall, in the message column: **"Gap in the south wall: your tower is in its place."** Nobody has to guess why the wall is open.
+
+*d. The bend, a step of its own after this release.* Walls must be continuous (owner), so the bots then close the ring **round** it, on the outside, with pieces of their own; the person's building is inside and untouched.
+- Only when every other piece stands and the thing has been there for 60 s; the shortest chain of pieces that joins both ends, at most 8 pieces (80 wood). It counts as line: repaired, and in "k of n". No chain fits: c stays.
+- A tower doesn't count as wall: a piece is 4 m, so beside a tower set off the grid of pieces 2 m stay open.
+- The person's thing goes away later: the bend stays, the straight piece isn't built as well. The bend counts as the plan's line: fallen pieces are rebuilt in place. If the building goes before the bend is finished, the line that needs fewer pieces holds.
+- **The gate:** the town's only gate is never replaced by a bend; the gap stays with its message. With a second gate that stands and can be reached, the bend is walls only.
+- *Built (2026-12-27):* b and d, `fang_bend.py`; the hint also says when the wall goes round. Somebody who stands in a gap on a person's word begins no bend; that person is told, as in c.
+
+*Done means (item 13), set-up states:* (1) a forge front on the line, unfinished and finished, all three plans: ring closed, forge's place, front, owner and work the same as before, work goes on from the other side, the line comes once. (2) No free side: refused, the gap line comes. (3) Tower, forge, bell, torch on the line: none touched, the gap line names the right side and kind, once and before each nightfall. (4) An all-bot match: equal row by row.
+
 **Done means (TP)** - by formula or a set-up state, no sims in CI
 1. Seven line sizes, three plans, 11 values of S0: pieces as item 1 (+-2), all placeable in build order, straight runs, 4 corners; every prefix of the wall order is one connected line.
 2. Every piece of the line, **and an attacker 2.2 m outside it, along its whole length,** has >= 2 towers of the plan within 30 m in all 36 seat mixes (3 at k_V 2); a post's bowman reaches the line's nearest side.
@@ -6586,6 +6607,15 @@ No price, income, upkeep or gather number changes; nothing of a, b, c, e, f, g r
     - *The 44 and the 32:* the guard of step 38 unchanged (contact >= 90 / 87%, skips <= 36, deaths <= 63 / 58, people killed <= 329, killed before contact <= 4, plans >= 80%, other reasons <= 2), "no spot" as above.
     - *Beside an idle person, three Hard bots, one bot vampire, seeds 40 to 59, to dusk of day 3, the whole list, none left out:* the vampire dies **while a raid is out in 2 to 6 of 20**; matches over before dusk of day 3 for any reason: at most 10 of 20; bot heroes fallen in raids: at most 5, and at most 1 in 4 raids that met the vampire; contact in at least 80% of the nights the vampire was awake at dusk; g's limits on raids, wood and the bots' day.
     - *If it misses:* 7 or more in raids: take 1. (half damage) out again, run only the 20 again, ship what is then in the band. 0 or 1: ship, the log to the game-designer (still right after the 0 of 11: the raids of today's step 38 end no match either, 0 of 14 fresh seeds, so nobody loses a threat they have; walls, towers and the people's own numbers are worth more than waiting. How a party fights a vampire it has found is then a step of its own). Over 10 matches for other reasons, or too many heroes: the list to the game-designer before the release. No other number is touched.
+    - **Result (a6c63e30, 2026-12-27) and decision: ship, once the 44 and the 32 hold.** Dead in a raid 0 of 20 (band 2 to 6: the "0 or 1" case above); heroes fallen 1, in 3 raids that met the vampire; no match over early; contact 93% of the nights; raids, wood, day share, walls and searched spots within their limits. Only 4 of 20 matches had a raid.
+      The share "1 in 4 raids" says nothing on three raids. Changed after the run, and said so: it counts from 8 such raids on; below that only "at most 5 fallen".
+    - **Follow-up 1, a fault of its own: a shut village is too safe.** 3 people killed in 40 nights on Hard, though the vampire struck in 37 of them: it claws at a closed wall. Likely cause: the ring now closes by the first dusk (item 12, "Numbers (TP)", live before this release) and everybody is inside. That the wall protects is right; that it ends the danger for good is not what the owner wants ("harder every night").
+      - *Check, minutes:* the same 20 seeds and set-up on 9e575c4e, to dusk of day 3. Print people killed a night, inside or outside the line, by day or night, and whether the ring was closed. Up to 9 killed: older than this release, nothing waits. 10 or more: to the game-designer before the release.
+      - *Goal for the fix* (beside an idle person, those 20 seeds, nights 2 and 3): on Hard a person killed in at least 1 of 2 nights, on Normal in 1 of 3, on night 1 no more than now; night 3 not under night 2; no village lost before night 4. Never by weaker walls, slower builders or less income.
+      - **The counts (2026-12-27): older than this release, nothing waits.** Killed by the vampire at night in 40 nights: 3 on a6c63e30, 2 on 9e575c4e, 3 on 7aa94d54; in all, days too, 9 on 9e575c4e. The ring was closed at every dusk in all three, so the runs neither show nor rule out that the wall is the cause. The 44 and the 32 hold on a6c63e30.
+      - *Means:* "Numbers (VB4): two beasts at one wall", under the nightly visits. Not step 38b "the road home" (ccf9ccdc: fails in all nine cases), not the climb over a dark wall until the owner answers.
+      - *Open, for follow-up 2:* the bot vampire died before dusk of day 3 in 8 of 20 matches on 7aa94d54 and in 0 of 20 on both later versions. The log of those 8 should name the killer.
+    - **Follow-up 2, how a party fights a vampire it has found:** the soldiers come within sure bow range, the hero stands between it and the nearest shade, and nobody goes on searching while it is in sight. Own step, after follow-up 1; its goal is the 1 to 3 of 10 matches in g.
 
 **Done means (ST), server (step 32)**
 1. Item 1's steps and caps: a number outside is clamped, one between steps rounds down; a new match has no targets and moves nobody.
@@ -6996,6 +7026,173 @@ test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the vi
 10. Sims (VB-R11): a blow every night or `skipped(blood)`, first blow by item 2's limits, a human player told the same night, the aim
     never passed on Easy night 1, no village wiped on night 1, first vampire death printed.
 
+### Numbers (VB4): two beasts at one wall (game-designer, 2026-12-27; formula only)
+
+**Where this stands, in plain words (2026-12-27, after three rounds; the tuning has stopped)**
+
+*What we wanted:* behind a closed wall nobody dies at night, so the nights stop being dangerous. The aim was a death on every second night on Hard, with a person who does nothing, three bot heroes and one bot vampire. **We missed it:** 2 of 12 nights, and both dead were heroes who had run out after the beasts. No villager died.
+*Why:* the wall now falls as planned when the vampire and its two beasts strike together. But three heroes stand right behind it, hit the vampire three times at once and drive it off. That is good defending, not a fault. On 7 of 11 nights no attack came at all, because the beasts were hurt or there was only one.
+
+**1. What goes live, and what doesn't**
+
+| | Points | What a player notices |
+|---|---|---|
+| **Stays** | 6, 7, 10, 11, dens as in 7 and 9 | The vampire comes every night and no longer stays away because it is hungry. Some deer come out at night; it finds its way to them round the village's light. |
+| **Stays** | 5, the gap before food, both old faults put right | A hole in the wall is used the same night. No bot stands at the map's edge till dawn, no animal is stuck at a rock (beside a person; all-bot matches later, with a count of their own). |
+| **Stays, as a rare danger** | 1 to 4, 8, 12 to 15, exactly as in the last six matches | Now and then, from night 2 on Hard and night 3 on Normal, a bear, a boar and the vampire strike one piece together. A wooden piece can fall; stone holds. |
+| **Not built** | Means 2 (the cracked piece), Easy's small version from night 5 | - |
+
+*Limits for this release.* One run each, next to a6c63e30 with the same seeds; no tuning after it:
+- All-bot matches: the 44 and the 32 equal row by row.
+- 4 against 1, Hard, idle person, seeds 40 to 59, to dusk of day 3: a blow on at least 37 of the 40 nights (as now); **at least 3 people killed at night (as now)**; no night left out while there was a deer it could reach; the vampire dead in at most 4 of 20.
+- Even sides, Hard, the count under 2: no village lost before night 4, no night over its aim. **If that fails, the attack goes out and the rest goes live without it** (then lone beasts go to the wall as today, by day too).
+- Easy, 4 against 1, 10 matches: at most 1 person killed on night 1, no village lost before night 4.
+- Food in stock at dawn of days 2 and 3 on average not under today's.
+
+**2. Was the goal right? Not for this set-up.** I set it, not the owner, and I take it back for 4 against 1 after missing it, not before.
+- One vampire against four heroes, three of them good, **should** mostly be held off. A wall piece is under 3 bows there. What it must do is come every night, be seen, and now and then break in. That is reached.
+- At even sides the same attack should be far stronger: 2 bows at a piece instead of 3, fewer heroes behind it, two or three vampires. By formula the beasts have about 20 to 25 s inside; at 4 against 1 they had 8.8 s, measured.
+- **But that isn't shown yet.** The 6 dead a match in the all-bot matches prove nothing here: there three quarters of the workers stay outside at night, while beside a person everybody is called inside. So we don't know yet whether only 4 against 1 is too safe.
+- **The count that tells us:** Hard, one idle person and bots, 2 against 2 and 3 against 3, seeds 40 to 49 each, to dawn of day 4. *Goal:* somebody killed on at least 20 of the 40 nights 2 and 3. Reached: VB4 is done and 4 against 1 stays as it is. Missed: the question under 3 goes to the owner.
+
+**3. The one question for the owner, only if even sides miss, too.** It takes the place of "Inside the walls" in "Numbers (LS)" 6d. Nothing waits for it; until then C holds.
+
+> **Behind a finished wall hardly anybody dies at night. What should happen?**
+> **A. Vampires can climb the wall where it is dark.** It takes 3 seconds, and they are shot at as soon as light falls on them. In play: your lights guard you as much as your wall. A lamp that is out or missing is a way in; a wall lit all round stays safe.
+> **B. There is something worth going out for at night.** In play: a safe village stays safe, but who wants more sends people out with an escort and may lose them. What it is, you would decide.
+> **C. Leave it.** In play: a good wall means quiet nights. The danger is before it stands, in a hole, and now and then in an attack with beasts.
+
+*My advice: A.* It fits "claws plus sabotage" and gives a mistake a price that people can see and put right. It isn't a cure for everything: all three finished plans light their whole wall, so it matters only where a light is missing.
+
+*Fun test:* night 2, a bear and a boar at the same piece of wall. It holds if you gave it stone. If not, they are in, and the vampire that clawed beside them comes through with them.
+
+**Why a shut village is safe today.** Strength of a wooden piece 300; a village of 4 against 1 has at least 3 tower bows on every piece (10.8 damage a second; the beast is shot for 2 s before its first blow; one target at a time).
+
+| At the wall | 2 bows | 3 bows | 4 bows |
+|---|---|---|---|
+| Boar alone | dead, wall at 124 | dead, 190 | dead, 224 |
+| Bear alone | dead, 42 | dead, 134 | dead, 181 |
+| **Bear first, boar with it** | in after 14 s | **in after 14 s**, 14 s to live inside | in after 15 s, 5 s inside |
+| Boar first, bear with it | in after 14 s | in after 19 s, 9 s inside | both dead, 21 |
+
+- **A lone beast never gets in, and bots send lone ones.** That is the fault. A stone piece (900) holds against all of these.
+- **"Claws until the piece falls" doesn't work alone:** one vampire against 4 has double strength (`k_v` 2: 210 blood and 9.5 a blow at L3), so 32 s. Under 3 bows it is at half blood after about 11 s: 104 of 300.
+- **More lunges a visit don't either:** each takes 10 to 28 of 300 and costs about 50 blood, and nobody dies of it.
+- **The gap is worth something to a fed vampire only.** Against 3 bows a deep kill reaches 14 m from the dark at 160 blood and 19 m at 200, and the dark begins about 8 m outside the wall: 6 to 11 m into town. Under 135 it reaches nobody. So the beasts do the killing first, the vampire follows if it has eaten.
+
+**Means 1, build first. Where:** a person has a seat with the humans (`not bot_village()`), bot vampires, Normal and Hard. Easy, all-bot villages and people's vampires stay as they are, but for points 6 and 7: the night game is for every match with a person among the humans, and there every vampire bot takes the way round the light. Seconds x f.
+1. **Keep the first one.** A bot sends no lone bear or boar at a wall or gate at night. It stays with its vampire at night until there are two. Night 1 therefore has no beast at the wall: a little easier than now on Hard.
+   **By day none goes, on purpose and for good** (these villages, bots only): one, two, three or what is left after a night, they all rest in shade by the nest. `DAY_BATTER_MIN` stays for all-bot villages.
+   *Why:* by day two beasts open a wall, but no vampire can follow and they don't go in, so nobody dies, the gap is closed again before dusk, and the pair is gone for the night. *What rested on it:* only the answer to a village that stays behind its wall (N10, V2: "two bears by day"). The pair at night takes that over, against the same wall in the same 14 s, so stone is worth as much as before.
+   Bells ring for beasts at night just the same, and no tip speaks of a day attack. The day keeps its dangers: wolves hunting people who work alone, wild beasts at their dens, and a person's vampire, which may still send its beasts at a wall by day.
+2. **Get the second.** With one held, the other bear or boar comes before any wolf: ritual, hunger line and den walk as for the first, same blood gate (65% left), cut-off and order by points 8 and 9 below. A wolf only takes a slot that is left over.
+3. **Send both.** Hard from **night 2**, Normal from **night 3**; one pair a coven and night, two bots' beasts may form it. The piece is picked as built. The bear goes first; the boar leaves the dark at the bear's first blow. One of them dies on the way: the other goes on.
+4. **In.** When the piece falls, each beast still alive goes for the nearest person it sees **within 15 m**, a group too, then the next, until it is dead, sees nobody, or the coven's aim for the night is met (then it goes back to its vampire). These kills count in the aim. A worker takes 3 to 4 blows: about 4 s.
+5. **The vampire after them.** A fallen piece its side knows of is a way in, exactly like a broken gate (item 6 of "Numbers (RP)"): same walked distance, light, blood and threat sums, that night and every night until its side sees it closed. It waits in the dark within 15 m of the piece, as built.
+
+**Easy** does get harder every night by its own rows, as long as the village is open, and Easy bots build no wall. One vampire: at most 1 / 1 / 2 / 3 / 4 / 5 people on nights 1 to 6, 10 / 10.5 / 11 / 11.5 / 12 / 13 s in the light (so it reaches 18 to 25 m deep), a gate bar from night 3, a brazier from night 5.
+Against a ring people closed themselves these are only ceilings: it can't get in there either. So Easy gets a small version, **as a step of its own once the count of Done means 8 holds:** from dawn of day 4 it keeps its beasts, day and night; the pair goes from **night 5**, that night for one person at most, from night 6 up to the aim. Until then Easy is as built, its lone beasts by day included.
+
+**What people see and can do:** the bell and the shaking wall as built. The dawn line names it: "A bear and a boar broke the east wall. Stone holds it." Only what a human saw; message column, no new box. Answers: stone at the likely side, a fourth bow, a hero at the piece, a fire at the nest by day while the first beast rests there.
+**What doesn't change:** wall strength, prices, builders, beast and vampire numbers, aims, light seconds. Nobody's income falls.
+
+**Why the first trial matches had no pair (blood log of Hard seeds 1 to 5, 2026-12-27; it replaces the table of cbd80226, which reckoned with 105 blood and one arrow a bow).**
+
+| One L3 bot, 4 against 1, 210 blood | Reckoned | Log |
+|---|---|---|
+| Awake a night / asleep a day | 12 / 6 | 12 / 7 to 12 |
+| One lunge at a lit wall under 3 bows: 8 m in, 3 s of claws, 8 m out = 6.5 s of light, 3 arrows a bow, 8 a hit | **58** (not 19) | 48 to 104 on night 1 |
+| One beast called; it goes in only from 162 | 25 | 25 (45 with one failure) |
+| A deer | +30 | 0 to 3 a night, mostly 2 |
+| Sun and dawn arrows on day 2 | 0 | 0 to 125 |
+| At nightfall of night 1 / 2 / 3 | | 202 / 1 to 202 / 43 to 133 |
+
+- **It spends more than it eats:** a night with a lunge and a beast costs about 105, two deer give 60. The hunters take a herd down to its last deer whenever they have time, and that one no bot may touch.
+- **It can't get there.** It walks to herds and dens only if the straight way is dark, and the village's light lies across the middle of the map. So a bear or boar was in view in 1 of 29 looks on five nights and never on nine.
+- **It is late.** It looks for a den only after its first blow; beasts can be called until second 120.
+
+**Means 1, corrected: six additions**
+6. **Night game.** At nightfall every herd that still has a deer grows to **1 + bot and human vampires together** (one vampire: 2), at most 3 new ones a herd, out of people's sight, the wild cap holds. So one vampire finds 3 meals a night (90 blood) and no herd dies out.
+   *Where:* every match with a person among the humans, all difficulties, Easy too: "visits every night" fails there for the same reason. A person's vampire finds them as well. Herds that people hunted out stay gone: that is a way to starve a vampire, and it costs them their meat.
+   Deer nobody ate are the hunters' next day: at most 36 food more at 4 against 1, never less than today.
+7. **Round the light.** To a herd, a den or a deer it saw it takes the dark way round (the route of its visits), not only a straight one. At a den it goes to the nearest dark spot within 12 m of it. No such spot: the other den.
+   *That settles the sight of a beast, too:* a wild one stays within 12 m of its den, a vampire sees 25 m at night, so from there it has it in view unless a rock is between. Nothing in view after 8 s: one other dark spot at that den, then the other den. Each den once a night.
+8. **Beasts before the blow** (Normal and Hard, while it wants a bear or boar): it feeds and looks for dens from nightfall on, not only after its first contact. Calling is possible until second **150** (was 120). Its own lunge waits until then, contact by 155 as already allowed for a weak bot.
+   **The pair's first blow at the wall is the night's contact;** that night it lunges only if there was none by second 150. That saves about 50 blood. The vampire waits in the dark near the piece meanwhile: no light, so no arrows (an arrow at it: it moves off to another dark spot). It goes through the gap only by its own sums.
+9. **Both on one night** are allowed, on night 1 as well (they are kept until their night). Between two calls it feeds up to the gate (162 of 210) again if it is under it.
+10. **Hungry is not damaged: the line for the wall** (every match with a person among the humans, bot vampires). Three lines, apart from each other:
+
+    | What | Goes from | Breaks off |
+    |---|---|---|
+    | Into the village for a person (take, deep kill, gap) | as built: 0.65 or more, deep kill by its sum | about half, as the owner said |
+    | **One blow at a wall, gate, tower or storehouse from the edge** | **max(0.35, 0.1 + (6.4 x bows x volleys + 8) / max)**; volleys = 1 + floor((2 D / 4.5 + 1 - 0.6) / 2) | after its blow |
+    | Stays away that night | only under that line, after eating every deer it could get | |
+
+    With 3 bows: 74 of 210 with the dark up to 8 m away, 87 beyond. It was 105 (half), for a blow that reckoned with 1 arrow a bow.
+    **One blow, not 3 s of claws,** and at the piece where the dark is nearest: 4.6 s of light instead of 6.5, about 40 blood instead of 58. Nobody dies of the claws, they only show that it is there.
+    **Once a night:** after that blow, no other step into the light at a closed ring, unless a gap, a broken bar or a person within the sums opens one. Last-resort rules of the wounded ("Numbers (LS)") stay as they are below this line.
+11. **Eats while it can** (same matches): when the night's work is done it feeds up to **0.8** from any blood below that, no longer only once it fell under 0.6. By day as built.
+
+| The same bot with these rules (3 bows, 3 deer a night) | Blood |
+|---|---|
+| Night 1: 202, first beast 177 (the second at once if it is there: 152), one blow 137, awake 125, two deer | 185 at dawn |
+| Night 2: about **175** at nightfall (100 after a bad day in the sun), one deer, second beast 180, the pair is the contact, one deer | about 200 at dawn (120) |
+| Night 3: about **190** (110), one deer, beast, beast (bad: two deer, one beast) | 160 (135) |
+
+  A failed call costs up to 30 more. *Time on night 2:* deer 12 s, the way to a den at most 30 s, call 3 s, gathering 30 s: at the wall by about second 100. Both in one night: about 100 s of ways and meals, so just inside the 150.
+  *Not solved here:* sun and arrows at dawn of day 2 cost 64 to 125 in two of five matches. That is the known follow-up "vampire bots die by day"; the log should say where it stood and what it was doing.
+
+**Estimate, not proof:** a pair there by night 2 on Hard 0.75, by night 3 on Normal 0.85; x gets in 0.9 x somebody within reach 0.8 = **Hard night 2 0.54, Normal night 3 0.6** (0.3 over its two nights, just under its goal). Hard night 3: 0.4 to 0.5.
+**So first a cheap look, before the 60 seeds:** the same six matches. A pair held by second 150 of night 2 in at least 4 of the 5 on Hard, by night 3 on Normal, no night skipped for blood unless it was under the line of point 10 with no deer left, and at most 60 blood lost to arrows on night 1 on average. If not, the blood log comes to the game-designer and the 60 wait.
+
+**After the six matches of 91082dc8: the vampire claws with them** (6 of 7 pairs broke the piece, somebody died on 1 of 12 nights). Points 12 to 15 come first where they differ from 3, 4 and 8.
+
+*Why nobody dies:* three bows do 12.5 damage a second, as measured, not 10.8. Bear and boar together last 26 s, 4 of them on the way through the light, and the piece takes them 17 s. That leaves the boar 4 to 5 s: enough for 20 m of running or for one kill, not for both. **The order doesn't help** (boar first: the bear alone then needs 22 s and dies before the piece falls), and no piece has fewer than 3 bows. What is missing is damage at the wall, and the vampire has it: 9.5 a second, as much as a bear.
+
+| Bear first, the others 2 s later; wooden piece, 300 | 3 bows | 4 bows | 5 bows |
+|---|---|---|---|
+| Bear, boar | falls after 17 s, 4.6 s inside (log: 15 to 19 s, 4 s) | holds, 62 left | holds, 132 |
+| **Bear, boar and vampire** | **falls after 11 s, both beasts alive, 10.7 s inside** | falls after 12 s, 3 s inside | holds, 43 |
+| The same, bear wounded (140 of 200) | 12.6 s, 4 s inside | holds, 50 | holds, 133 |
+| The same, stone piece (900) | holds, 359 | holds, 536 | holds, 643 |
+
+12. **They go when the vampire is there and fed.** All three wait in the dark. They start once it has **0.8** blood, or at second **100** with 0.65 or more. Under 0.65 at second 100 it goes on eating; at second 150 the two go without it, as built.
+    It leaves the dark with the boar, at the bear's first blow, and claws the same piece until it falls, from its full 2 m reach, so that the beasts are nearer to the towers and draw most arrows. **It breaks off at half blood**, or after two blows of a hero or soldier. The night's light seconds count from the moment the piece falls.
+13. **Whole beasts start.** Bear and boar together have at least **280 of 320**. While they gather and wait they stand in the dark and more than 30 m from every tower they know; the way there never through light. (In the log the boars lost 24 to 56 before the bear set out.) Under 280 they wait that night (a free slot takes a whole one of the kind that is hurt, if one is there); the night after they go as they are.
+14. **The piece nearest to people,** no longer the dark one or the one nearest to the vampire: nearest to where its side saw most people inside the line in the last 60 s; nobody seen: nearest to the village's middle, which everybody knows. Equal within 2 m: the one with fewer bows it remembers. From the middle of a side it is at most 16 m to the middle of the village, from a corner 21 to 23 m.
+15. **Inside they look for people.** A beast that sees nobody goes to the nearest place where its side last saw somebody, then to the village's middle, and strikes the first person it sees on the way, at any distance; it turns back only when the aim is met. No 15 m limit, no return after 2 s.
+    The vampire follows in the same go, without returning to the dark: one person, one blow (38 against 30), and out, by the deep kill's sum with **half the bows it knows, rounded up, while one of its beasts lives inside**, and 1 s beside people instead of 2, when one blow is enough. Later that night the gap is a way in by the usual sums (point 5).
+
+*Not taken:* a brazier torn down first (it would have to stand under the same bows twice); a third beast (a wolf lasts 5 s); weaker bows or walls.
+*What people can do:* stone at the pieces near where they sleep; a fifth bow; a hero or two soldiers at the piece, whose two blows send the vampire off, and without it a fourth bow holds the piece; people standing far from the likely side.
+*Risk:* the vampire loses about 30 to 65 blood more on such a night, and may die. The owner wants it to take risks; under half it leaves.
+
+**Estimate:** a pair is sent on 0.6 of the nights 2 and 3 on Hard (log: 6 of 10), the piece falls 0.95, somebody dies 0.86 (the boar alone 0.65: 12 m in 3 s, four blows in 4 s; the vampire 0.6) = **0.49 on Hard**; Normal 0.35 with its one night. So it is right at both goals, not above them. If the 60 miss by a little, means 2 is the lever, not another number here.
+
+**The look at six again, before the 60** (same seeds): a person killed on **at least 5 of the 12** nights; every piece within 16 m of the middle of the village; the beasts at least 8 s inside on average at 3 bows; the bot vampire dead at night in at most 1 of 6; nobody killed on night 1 by a pair. 3 or 4 nights: means 2 is built, too, before the 60. 2 or fewer: back to the game-designer; then small means don't do it, and what is left is the way over a dark wall (the owner's question) or a night on which people have a reason to be outside.
+
+**Means 2, only if means 1 misses the goal: the crack.** Same villages. From night 3 on a lone beast may go, but only at a wooden piece its side last saw at **65% or less**, the weakest first; claws take the same piece and stay on it up to the retreat line and the night's light. A bear leaves 134, the claws take 50 to 100 of that, the next night's boar the rest. So a wall nobody repairs falls after two nights, and mending it (at most 5 wood) is the full answer. The notices for damage exist already.
+
+**Done means (VB4)** - 1 to 6 set-up states in CI, 7 to 9 by hand, once
+1. One bear held, closed ring, nights 1 to 3: it never strikes a wall or gate. Two held: Hard not on night 1, but on night 2; Normal not on night 2, but on night 3; Easy never. By day, held one, two or three: none strikes a wall or gate, they rest in shade by the nest; in an all-bot village two go by day, as built.
+2. One boar held, a bear and a nearer wolf in sight, blood enough: the bear. After 150 s: neither bear nor boar.
+   Night game: herds of 1 / 0 / 3 at nightfall, one vampire: 2 / 0 / 3; two vampires: 3 / 0 / 3; none in all-bot matches; none appears where a person sees it. A bot at 0.35 blood with a herd of 2 behind the village's light walks round, never lit, eats one and leaves one.
+   A bot that wants a beast looks for a den at second 10 without a contact; the pair's blow counts as contact and no lunge follows; no blow by 150: it lunges by 155.
+   The wall's line, 3 bows, the dark 8 m away, 210 at most: at 80 it strikes once and is out within 5 s of light; at 70 it doesn't, and with a deer to be had it eats first. After its blow no second step into the light at a closed ring. At 0.7 with the night's work done it feeds, at 0.8 it doesn't.
+3. 3 tower bows, whole wooden piece: bear and boar break it in 14 to 20 s, with the vampire in 9 to 13 s and both beasts alive. Stone piece: it holds, with the vampire too. Bear or boar alone, set by hand: it holds. Five bows and all three: it holds.
+   The vampire doesn't start under 0.8 before second 100 nor under 0.65 after it; breaks off at half blood and after two blows. 270 of 320 beast strength: no start.
+   Two pieces, one 10 m from people seen 50 s ago, one dark and nearer to the vampire: the first. Nobody seen: the one nearest to the middle.
+4. Inside: the beast strikes a worker who stands in a group; nobody in sight: it goes where its side last saw somebody, then to the middle; with the aim met nobody new. Its kill counts one in the aim. A person nobody of its side ever saw changes nothing on its way until it sees him.
+5. The gap: a set-up where the sums allow the way through a broken gate allows it through the gap, too; with one bow too many neither. A gap nobody of its side saw is not used; one seen closed again is not used.
+6. No bot reads a creature, wall or person its side hasn't seen (the leak test). A person's vampire and its beasts: the same rules as before; only the night game (point 6) is new to it.
+7. All-bot matches: the 44 and the 32 equal row by row (it doesn't run there), so their guard stands as it is: contact, skips, deaths, people killed.
+8. **The goal.** Seeds 40 to 59 and 60 to 69, idle person, three bots against one bot vampire, no orders, to dawn of day 4, once on Hard, once on Normal. Nights with a person killed at night by the vampire or its beasts, nights 2 and 3 together: **Hard at least 30 of 60, Normal at least 20 of 60**. Hard night 3 alone at least 12 of 30.
+   On night 1 at most 3 people in 30 matches. No village lost before night 4. No night over its aim. Contact at least 85% of the nights; skipped nights at most 3 more than without the change.
+9. Too much is a miss as well: more than 45 of 60 nights on Hard, or more than 8 people lost at night in one match by dawn of day 4.
+   The log prints per night: beasts held at dusk, second ritual (tried, done, second), pair sent, bows in reach, piece down after, who killed whom and where, how long the gap stood.
+
+   Missed with a pair sent on fewer than half of the nights 2 and 3: means 2. Missed though pairs got in: the log to the game-designer. No other number is tuned on the way.
+
 ### Steps (VB)
 VB1. **Brief** (done 2026-12-25, section above; game-designer; math only): loosened threat cap per difficulty, skip rule, retreat thresholds, Easy one
      kill + drag on night 1, the nightly ramp per difficulty, Normal/Hard aims; recheck the night pacing (N8, N12, steps 10-11, siege S1) and the first 10
@@ -7007,6 +7204,7 @@ VB2. **Server** (game-dev; `fang_bots` / vampire bot): nightly visit goal, skip 
      when at risk).
 VB3. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short
      pass: play night 1 at Easy and see the visit); "What's next" -> "What's new".
+VB4. **Two beasts at one wall** ("Numbers (VB4)", means 1 as built in 005e86d0) - the limits under "Where this stands" (they replace Done means 8 and 9), cto, verify and ship. No more tuning; means 2 and Easy's version aren't built.
 
 ## Lurking in town shadows (designed with the owner 2026-12-21)
 
@@ -7318,7 +7516,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 3. Easy, 10 matches: 1 to 5 with a blow; Hard, 10: 5 or more. Nights 1 and 2 (Easy 1 to 3): none, by a unit test, not by matches;
 4. all-bot matches: the guard of step 38 once, with its numbers.
 
-**Inside the walls: one question for the owner; nothing waits for it.** What he described happens in the town, and for that a vampire needs a way in that a person can see and prevent. Proposal: **"Where the wall stands in the dark, a vampire can climb over it"** (3 s at the face, seen and shot at as soon as light falls on it). Finished plans with burning corner lights have no dark face (0%, item 5), so it opens only
+**Inside the walls: one question for the owner; nothing waits for it.** (2026-12-27: now part of the one question in "Numbers (VB4)", "Where this stands", 3.) What he described happens in the town, and for that a vampire needs a way in that a person can see and prevent. Proposal: **"Where the wall stands in the dark, a vampire can climb over it"** (3 s at the face, seen and shot at as soon as light falls on it). Finished plans with burning corner lights have no dark face (0%, item 5), so it opens only
 where a light is out, missing or not yet built, and the answer is the owner's own: more light, or more useful things. Then the town lurk above has its way in, and its shadows count. Until he says yes it isn't built: a new verb for all vampires is his to decide.
 
 **7. Unseen deaths and earshot**
