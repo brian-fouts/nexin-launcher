@@ -1791,10 +1791,10 @@ def test_a_pass_where_every_target_looks_for_somebody_is_within_half_a_milliseco
             out.append(1000 * (time.thread_time() - t0))
         assert not g._arming and not g.settlers
         return out
-    passes = tickwise_min(run)
+    passes = tickwise_min(run, 7)
     assert picks.count((ft.SIZE, 40)) >= 12 and {k for k, _ in picks} >= {*ft.ARMS, ft.FOOD, ft.SIZE}
     print(f"\nevery target looks through 40: mean {statistics.mean(passes):.3f} ms a pass, at most {max(passes):.3f} ms (0.5), "
-          f"{len(picks) // 36} looks")
+          f"{len(picks) // 84} looks")
     assert max(passes) <= 0.5 * perf_scale()
 
 

@@ -341,24 +341,26 @@ class Targets:
         good he is to gather, a stock target's or what the size target sends for."""
         goal = goal or STOCKS.get(k)
         best, why = None, set()
-        stops = {}  # work -> what holds everybody at it back: "" nothing to say of it, a code, or None
-        placed = self.t - REST_S * self._f() + 1e-9
+        held = {}  # work -> does something hold everybody at it back
+        works, placed, rest = p.work, self.t - REST_S * self._f() + 1e-9, p.rest
         for v in p.may:
             if k != LIGHTS:
                 if v.aim is not None and (goal or v.aim == LIGHTS):
                     continue
-                work = p.work[v.uid]
-                if work not in stops:
-                    stops[work] = self._held_at(p, v, k, goal)
-                stop = stops[work]
-                if stop == "":
+                work = works[v.uid]
+                stop = held.get(work)
+                if stop is None:
+                    stop = self._held_at(p, v, k, goal)
+                    if stop:
+                        why.add(stop)
+                    stop = held[work] = stop is not None
+                if stop:
                     continue
-                if stop is None and p.rest and not self._in_for_night(p, v):
-                    stop = DAWN
-                if stop is None and v.aim_t > placed:
-                    stop = ON_IT
-                if stop is not None:
-                    why.add(stop)
+                if rest and not self._in_for_night(p, v):
+                    why.add(DAWN)
+                    continue
+                if v.aim_t > placed:
+                    why.add(ON_IT)
                     continue
             elif v.aim == LIGHTS:
                 continue
