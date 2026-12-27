@@ -739,7 +739,10 @@ def test_the_44_matches_and_their_summary(tmp_path, capsys):
     """arcade.tools.fang_nights: the matches the game-designer judges by, six of the twenty among the 24."""
     from arcade.tools import fang_nights as fnt
     assert (len(fnt.MIXED), len(fnt.COMPARE), len(fnt.CELLS)) == (24, 20, 44) and len(set(fnt.MIXED) & set(fnt.COMPARE)) == 6
-    night = {"awake": 3, "out": 14, "contact": [60, 70], "skips": 1, "kills": 2}
+    night = {"awake": 3, "out": 14, "contact": [60, 70], "skips": 1, "kills": 2, "bots": {
+        "7": {"dusk": 0.9, "stage": "done", "reason": "lunge", "last": 0.8, "gave": [], "contact": 60},
+        "8": {"dusk": 0.41, "stage": "skipped", "reason": "blood", "last": 0.33, "gave": [], "contact": None},
+        "9": {"dusk": 0.7, "stage": "done", "reason": "threat", "last": 0.66, "gave": [[70, "take", "walk"]], "contact": None}}}
     row = {"cell": [3, "normal", 11], "plan": 1, "wall": 1.3, "end": 2.0, "nights": {"1": night},
            "dead": [{"n": 1, "s": -9, "contact": False, "gap": 40.0, "when": "day", "cause": "nest raid"},
                     {"n": 1, "s": 50, "contact": False, "gap": 6.0, "when": "night", "cause": "other"}]}
@@ -748,4 +751,7 @@ def test_the_44_matches_and_their_summary(tmp_path, capsys):
     fnt.main(["sum", str(path)])
     out = capsys.readouterr().out
     assert "all: 1 matches, deaths 2 (1 at night, 1 before contact), skips 1, contact 2/3 = 67%" in out and "'night, 5+ m out': 1" in out
+    assert "nights without contact: 2; {'skipped blood': 1, 'done threat': 1}" in out
+    assert "3v3 normal seed 11 night 1 bot 8, Firelight: skipped blood, blood at dusk 0.41, last look 0.33, gave up []" in out
+    assert out.index("bot 8") < out.index("bot 9")  # those for blood first
     assert "why: {'day, nest raid': 1, 'night, other': 1}" in out
