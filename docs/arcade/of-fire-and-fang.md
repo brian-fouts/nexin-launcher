@@ -4144,7 +4144,7 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
     - **Built (game-dev 2026-12-19).** Reproduced first: only an unfinished site could go (the N4 cancel); a built
       wall, tower or torch stood for good. Now select workers, K (Tear down, a command-row tile), click the building:
       `cmd teardown {id}`. FT1 in `tear_refusal`: only what you placed, or what a player who left placed
-      (disconnected); map buildings (no placer) and the last storehouse stay (checked again when
+      (disconnected; from 2026-12-27 for 10 s, so not a page being reloaded); map buildings (no placer) and the last storehouse stay (checked again when
       it comes down, so two torn at once leave one). Workers take it down in half its build time (`TEAR_SHARE`),
       together, with the build clip; floor(half) of what was paid (a stone upgrade's stone included) is paid when it
       comes down; called off, the progress stays and nothing is paid. An unfinished site of yours is cancelled at

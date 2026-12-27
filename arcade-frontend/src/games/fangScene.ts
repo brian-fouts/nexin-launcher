@@ -17,7 +17,7 @@ import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees"
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, batchCutMaterial, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
 import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
-import { addLeave, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
+import { Arrivals, addLeave, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { ActorPool, DyeCache } from "./fangActors";
 import { CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { color } from "../util";
@@ -182,6 +182,7 @@ export function axeParts(): { handle: THREE.BufferGeometry; head: THREE.BufferGe
 
 const SIZE = new THREE.Vector2();
 const CHOP_OUT = { x: 0, y: 0, a: 0 }; // F4: chopStand's scratch (no allocation a frame)
+const isTownsfolk = (kind: number) => kind === KIND.villager || kind === KIND.soldier;
 const CHOP_CLAIMS = new ChopClaims(); // F4: this frame's chop stands (one chopper per side of a trunk)
 
 /** RP: workStand's scratch, and the via state after a tearing (tear-end: only once the bar has given way). */
@@ -321,6 +322,7 @@ export class FangScene {
   private groundMat: THREE.MeshStandardMaterial | null = null;
   private models = new Map<string, Model | "loading" | "missing">();
   private chopAt: ChopTree[] = chopTrees(MAP.trees, (MAP.crowns as Crown[]).map((c) => KINDS[c[0]]), MAP.resources); // F4
+  private arrivals = new Arrivals(); // UD1: which townspeople fade in this frame
   private actors = new ActorPool<Actor>(); // R4: made once per unit, hidden out of sight, never re-cloned
   private dyeCache = new DyeCache(); // A1: one dyed material set per colour, shared
   private proxies: ReturnType<typeof buildProxies>;
@@ -806,7 +808,7 @@ export class FangScene {
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
       const pools = this.groundMat?.userData.pools as GroundPools | undefined;
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
-      if (u.kind === KIND.villager || u.kind === KIND.soldier) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach(addLeave); }); // UD1: before the drained copies are warmed
+      if (isTownsfolk(u.kind)) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach(addLeave); }); // UD1: before the drained copies are warmed
       const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, fsm: new AnimFsm(graphOf(u.kind)), gaps: viaGaps(graphOf(u.kind), (c) => m.clips.has(c)), gait: "walk", seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
       setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
       if (u.kind !== KIND.vampire) this.warmDrain(`${name}|${dye ? 1 : 0}|${pools ? 1 : 0}`, root); // AS6: before any drain
@@ -1149,15 +1151,17 @@ export class FangScene {
     this.beasts.update(units, dt, this.enchanted, this.camera, this.look); // step 8: the creatures (procedural-animals bakes)
     CHOP_CLAIMS.reset();
     this.drag.begin(units, this.drags, dt); // F6: drags from the view, let-goes timed
+    const human = viewer.side === HUMANS; // the townspeople's way in and out: on a human's page only, never a vampire's figure
+    if (human) this.arrivals.begin(units, isTownsfolk, now, this.look.x, this.look.z);
     let nFeed = 0; // 12.7: who feeds this frame (a body near one grows its bite)
     for (const u of units) if (u.kind === KIND.vampire && u.state === STATE.feeding && nFeed < 32) { this.feeders[2 * nFeed] = u.x; this.feeders[2 * nFeed + 1] = u.y; nFeed++; }
     for (const u of units) {
       if (beastOf(u.kind)) continue;
       if (u.kind === KIND.vampire) this.drag.start(); // F6: the drag poses load once a vampire is in view
-      if (this.drag.holds(u.uid)) { const h = this.actors.all.get(u.uid); if (h?.work) { h.work.rest.on = false; h.ox = h.oy = 0; } continue; } // (VS-R27: the pose of its last work is over) F6: in a vampire's hands (drawn by DragView below), not lying
+      if (this.drag.holds(u.uid)) { const h = this.actors.all.get(u.uid); if (h) leaveEnd(h); if (h?.work) { h.work.rest.on = false; h.ox = h.oy = 0; } continue; } // (VS-R27: the pose of its last work is over) F6: in a vampire's hands (drawn by DragView below), not lying
       const a = this.actor(u);
       if (!a) continue;
-      leaveEnd(a); // UD1: its row is back
+      enterStart(a, human && this.arrivals.has(u.uid)); // UD1: its row is back, or it comes into view
       const back = a.seen !== this.frameNo - 1; // no row a frame ago
       if (this.actors.show(a, this.frameNo)) this.casters++;
       if (back) { a.ox = a.oy = 0; a.px = a.py = NaN; if (a.work) a.work.rest.on = false; } // it starts where it is: no glide from where it was last drawn
@@ -1202,10 +1206,10 @@ export class FangScene {
       if ((u.state === STATE.repairing || u.state === STATE.forging) && a.work) this.blows(a, u.uid);
       const gone = this.drag.takeDone(u.uid);
       if (gone) this.layWhereDragged(a, u, gone, clip);
+      enterStep(a, dt); // after everything that gives it materials
     }
     if (this.drag.draw(units, dt, this.anchorOf)) this.casters++; // F6 G1: the held bodies, after every mixer ran
-    const human = viewer.side === HUMANS;
-    if (this.actors.sweep(this.frameNo, (uid, a) => human && (a.kind === KIND.villager || a.kind === KIND.soldier) && !this.drag.holds(uid) && leaveStep(a, dt))) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
+    if (this.actors.sweep(this.frameNo, (uid, a) => human && isTownsfolk(a.kind) && !this.drag.holds(uid) && leaveStep(a, dt))) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
     this.pickCasters(now, look);
     this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
     this.burnFx.update(dt);

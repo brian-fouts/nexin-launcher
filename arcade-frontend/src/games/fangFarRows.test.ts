@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { Snapshots } from "../util";
 import { ActorPool } from "./fangActors";
-import { LEAVE_S, addLeave, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
+import { Arrivals, CALM_MS, LEAVE_S, addLeave, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { blendUnits } from "./fangLogic";
 import { CAM, MAP, MIN_FOV, VIEW_ASPECT, fovAt } from "./fangScene";
 
@@ -142,5 +142,78 @@ describe("UD1: a figure whose row is gone goes within 0.2 s", () => {
     expect(x.uniforms.uLeave.value).toBe(0);
     expect(y.uniforms.uLeave.value).toBeCloseTo(0.25);
     expect(addLeave(shared)).toBe(shared); // once
+  });
+});
+
+describe("UD1: a townsperson who comes into view fades in within 0.2 s", () => {
+  const V = 1, HERO = 0, isV = (k: number) => k === V;
+  const actor = () => {
+    const root = new THREE.Group(), own = addLeave(new THREE.MeshStandardMaterial());
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(), own));
+    return { a: { root, seen: 0, mats: [] as THREE.Material[], leave: undefined as Leaving | undefined, enter: 0 }, own, mesh: root.children[0] as THREE.Mesh };
+  };
+  const rows = (...uids: number[]) => [{ uid: 1, kind: HERO }, ...uids.map((uid) => ({ uid, kind: V }))];
+  const range = (n: number, from = 10) => Array.from({ length: n }, (_, i) => from + i);
+  /** Plays frames of 16 ms: who is new in the last one. */
+  const run = (r: Arrivals, t: { now: number }, n: number, units: { uid: number; kind: number }[], x = 0) => { for (let i = 0; i < n; i++) r.begin(units, isV, (t.now += 16), x, 0); return units.filter((u) => r.has(u.uid)).map((u) => u.uid); };
+
+  /** A frame of the scene for a figure with a row; `during`: what looks at its materials meanwhile. */
+  const frame = (a: ReturnType<typeof actor>["a"], arrives: boolean, dt: number, during?: () => void) => { enterStart(a, arrives); during?.(); enterStep(a, dt); };
+  const door = (a: ReturnType<typeof actor>["a"]) => a.leave!.u.uLeave.value;
+
+  it("the door opens and nothing else changes: the same meshes, its own materials after", () => {
+    const { a, own, mesh } = actor(), n = a.root.children.length;
+    a.root.position.set(3, 0, 4);
+    frame(a, true, 1 / 60);
+    let frames = 1, last = 1;
+    while (a.leave!.on) { expect(mesh.material).not.toBe(own); expect(door(a)).toBeLessThan(last); last = door(a); frame(a, false, 1 / 60); frames++; }
+    expect(Math.abs(frames - LEAVE_S * 60)).toBeLessThanOrEqual(1);
+    expect(mesh.material).toBe(own); expect(a.root.children).toHaveLength(n); expect(a.root.position.toArray()).toEqual([3, 0, 4]);
+    frame(a, true, 1 / 60); expect(a.mats).toHaveLength(1); // the next time: the same copy
+  });
+  it("one who is just there never wears a copy", () => {
+    const { a, own, mesh } = actor();
+    frame(a, false, 1 / 60); expect(mesh.material).toBe(own); expect(a.mats).toHaveLength(0);
+  });
+  it("back halfway out it goes on from there, and off again halfway in as well", () => {
+    const { a } = actor();
+    leaveStep(a, LEAVE_S / 2); frame(a, true, LEAVE_S / 4); expect(door(a)).toBeCloseTo(0.25);
+    expect(leaveStep(a, LEAVE_S / 4)).toBe(true); expect(door(a)).toBeCloseTo(0.5);
+  });
+  it("a body's drained materials are made from its own ones, never from a half open copy", () => {
+    const { a, own, mesh } = actor(), drained = addLeave(new THREE.MeshStandardMaterial());
+    let from: unknown;
+    frame(a, true, LEAVE_S / 4, () => { from = mesh.material; }); expect(from).toBe(own);
+    frame(a, false, LEAVE_S / 4, () => { from = mesh.material; }); expect(from).toBe(own);
+    mesh.material = drained; // they come in between two frames
+    frame(a, false, LEAVE_S / 4); expect(mesh.material).not.toBe(drained); expect(door(a)).toBeCloseTo(0.25);
+    frame(a, false, LEAVE_S); expect(mesh.material).toBe(drained);
+  });
+  it("the first view, a reload: everybody is just there; one who comes later fades in", () => {
+    const r = new Arrivals(), t = { now: 5000 };
+    expect(run(r, t, 5, [])).toEqual([]);
+    expect(run(r, t, 1, rows(10, 11, 12))).toEqual([]);
+    expect(run(r, t, 5, rows(10, 11, 12, 13))).toEqual([]); // the views right after it
+    run(r, t, Math.ceil(CALM_MS / 16), rows(10, 11, 12, 13));
+    expect(run(r, t, 1, rows(10, 11, 12, 13, 14))).toEqual([14]);
+    expect(run(r, t, 1, rows(10, 11, 12, 13, 14))).toEqual([]); // once: a model that loads later is just there
+    run(r, t, 3, rows(10, 11, 12, 13)); expect(run(r, t, 1, rows(10, 11, 12, 13, 14))).toEqual([14]); // each time
+  });
+  it("a jump of the camera, a pause and a crowd at once: just there; a run at Fast isn't a jump", () => {
+    const r = new Arrivals(), t = { now: 0 }, calm = () => run(r, t, 30, rows(10));
+    calm(); expect(run(r, t, 1, rows(10, 11), 40)).toEqual([]);
+    run(r, t, 30, rows(10), 40); t.now += 3000; expect(run(r, t, 1, rows(10, 12), 40)).toEqual([]); // a tab in the background
+    run(r, t, 30, rows(10), 40); expect(run(r, t, 1, rows(10, ...range(7, 20)), 40)).toEqual([]); // a connection that comes back
+    run(r, t, 30, rows(10), 40); expect(run(r, t, 1, rows(10, 40, 41), 40.6)).toEqual([40, 41]);
+  });
+  it("townspeople alone, on a human's page alone: a vampire is there at once", () => {
+    const r = new Arrivals(), t = { now: 0 };
+    run(r, t, 30, rows(10)); expect(run(r, t, 1, [...rows(10), { uid: 50, kind: 3 }])).toEqual([]);
+    const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8");
+    expect(src).toContain("const isTownsfolk = (kind: number) => kind === KIND.villager || kind === KIND.soldier;");
+    expect(src).toContain("if (human) this.arrivals.begin(units, isTownsfolk, now, this.look.x, this.look.z);");
+    expect(src).toContain("enterStart(a, human && this.arrivals.has(u.uid));");
+    expect(src.indexOf("enterStart(a, human")).toBeLessThan(src.indexOf("this.bodyLook(a, u.state, dt, fed);"));
+    expect(src.indexOf("enterStep(a, dt);")).toBeGreaterThan(src.indexOf("this.bodyLook(a, u.state, dt, fed);"));
   });
 });
