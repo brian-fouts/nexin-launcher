@@ -6,6 +6,7 @@ class ArcadeConfig(AppConfig):
     name = "arcade"
 
     def ready(self):
-        from . import metrics, nexin
+        from . import metrics, nexin, warm
+        warm.start_if_configured()  # before anybody can be sent here
         nexin.start_if_configured()
         metrics.start_if_configured()

@@ -2056,11 +2056,12 @@ CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers
   - **The door** (`doors_look`): the point goods go to, and that a building on the line is built from, moves to a side toward the town while its own is outside or on a piece of the line. The building and its front stay. `wall_inside` starts from the storehouse nearest the village's middle, and a bend must leave each storehouse beside it one side toward the town with the gates shut.
   - **A gap that stays is always told** (`_held_look`): one of the last 8 pieces that `can_place` refuses for 20 s x f, because of the same somebody they can see (as in `can_place`: a hidden vampire doesn't count) or of a thing (never the stock), no longer counts as being built: "Gap in the south wall: somebody keeps standing in its place." or "... something keeps it from being built.", to the owner of the building the wall goes round there, else to every person of the village. In the last 60 s x f before nightfall it is told also while other pieces are still being built, and when many walk through one after the other.
 - **The last pieces and the bows** (item 10e): a bot pays a wall only with its floor (reserve + 40) left, a soldier target stopped at the reserve + the missing pieces' price. With one to four pieces missing the target got there first, and the wall waited until all bows were bought (seen: two pieces, two nights). The target now leaves at least what a bot needs for one piece. Pieces that a person's building or somebody they posted keeps out hold back nothing: no bot can spend that wood.
+  - Working that price out asks every missing piece whether a person's building is in its place. It asks with people's buildings only (`_people_rows`): with all of them, most of which are the wall itself, the pass after a building changed took 0.58 ms instead of 0.33 (2026-12-27).
 - Fang's event list is `story_log`: the room calls a game's `match_log()`, and the list by that name logged a warning at every match's end.
 
 ## Matches that ended with "the game crashed" (2026-12-27)
 - **Cause:** `kill` took the oldest body out of `units` as soon as more than 40 lay about, also when a hunter's kill came in the middle of `villagers_step`'s loop over `units`: "dictionary changed size during iteration". Long matches reached it, sooner with vampires that kill more.
-- **Fix:** bodies past the cap go once a tick, in `_trim_bodies`: after everything that kills, before the sight pass, so nobody sees, strikes or counts one that is gone.
+- **Fix:** bodies past the cap go once a tick, in `_trim_bodies`: after everything that kills, before the sight pass, so nobody sees, strikes or counts one that is gone. A body somebody feeds on, drags, hides or butchers stays, the next oldest goes. Whose body is gone all the same leaves that pose.
 - **Rule:** nothing takes a unit or a building out, or adds one, inside a loop over that table. `test_fang_bodies.py` plays with tables that fail at the change itself (`Watched`), also where the loop would happen to end there.
 
 ## Follow-ups for another session
@@ -2097,11 +2098,11 @@ CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers
 
 **The shadow of a figure that fades (art, after step 39):** when a figure fades in or out, its shadow still comes and goes in one frame; fading it needs a shadow material of its own. Look again after step 39 (torch shadows), which touches the same materials.
 
-**The first tick of a match draws all sun shade at once (from the cto, 2026-12-27)**
-- **What:** 57 ms on the Mac in 6v6, then nothing above 6.4 ms in 9,000 ticks. Live, about 4 of 75,500 ticks took over 50 ms in two days, two of them 100-250 ms; the metric doesn't say which ticks, but this is the likely cause. It holds up the other rooms in that pod.
-- **Confirmed live on 2026-12-27 (65c6c8eb):** exactly one tick of 100 to 250 ms per match, 2 in 10,899 ticks over two matches, in the first seconds (before tick 73 in one of them). Every release of the last day has it. It holds up every other room in that pod at that moment, so it's worth doing before more people play at the same time.
-- **Fix:** spread the first shade over several ticks before play starts, or keep it per map in the process. Target: at most 10 ms a tick on the Mac.
-- **Where to look:** `_advance_layers` -> `Dyn._finish` -> `caster_cells` (`fang_sunrules.py`, `fang_shade.py`).
+**The slow first tick of a match (found and fixed 2026-12-27)**
+- **What:** one tick of 100 to 250 ms a match, live and on the Mac, and every other room of that pod waited for it. Always the very first tick, in 1v1 as in 6v6, with or without a person.
+- **Cause:** not the shade itself. The first shadow asked for the lowest and highest ground of each 16 m tile, and `_ground_range` worked that out sample by sample from the whole height field (about 0.12 s on the Mac), again for each match.
+- **Fix:** `ground_tiles` takes whole rows at a time (3 to 7 ms, the same numbers) and runs when the room is made. The first tick is left with 13 to 21 ms of CPU on a busy Mac: the first sight lines and the young vampires' first look at the sun.
+- **Also done** (`arcade/warm.py`, docs/monitoring.md): every game and one throwaway Fang match load at the pod's start (they loaded on the event loop with their first room, Fang in 1.0 s), what is loaded is frozen (a full garbage collection took 25 ms on the Mac, now 3.6 ms with a match running), and a room is made in 17 ms (was 42 to 77): the real maps' hash and ground are kept.
 
 **Backend images don't pick up newer packages weekly (from the cto, 2026-12-27)**
 - **What:** `build-push.sh` passes `PKG_WEEK`, but only the frontends use it; pip's layer stays cached while the base and `requirements.txt` are unchanged.

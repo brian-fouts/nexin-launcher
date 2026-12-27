@@ -14,6 +14,8 @@ COPY . .
 # Game-server SDK from the repo (build context "sdk" = sdk/python; scripts/build-push.sh passes it).
 COPY --from=sdk nexin_game /opt/nexin-sdk/nexin_game
 ENV PYTHONPATH=/opt/nexin-sdk
+# Compiled here: the app user can't write into the image, so every pod start compiled all games again.
+RUN python -m compileall -q arcade config /opt/nexin-sdk
 RUN useradd --system --no-create-home --uid 10001 app
 USER 10001
 

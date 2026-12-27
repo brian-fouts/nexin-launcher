@@ -1,5 +1,6 @@
 """Of Fire and Fang: beside people the bots close the plan's wall by the first dusk, up to two sites a bot (docs/arcade/
 of-fire-and-fang.md "Numbers (TP)" item 12, "Done means" 1 to 7). Set-up states, no matches; 8 to 11 were run by hand."""
+import itertools
 import math
 import random
 
@@ -1140,3 +1141,49 @@ def test_who_is_attacked_while_it_steps_aside_strikes_back_first():
     for think in (False, True):
         g._villager_beside(u, DT, g._f(), think)
         assert u.aside is None and (u.mx, u.my, u.path) == (0.0, 0.0, []) and u.target == vamp.uid
+
+
+# ------------------------------------------------------------------------------------ which buildings a look at the line needs
+def test_only_peoples_buildings_can_be_in_a_pieces_place():
+    """A match beside a person, from the first morning past the first night: asked with people's buildings alone
+    (`_people_rows`, the wood pass of the targets), every piece of the line has the same building in its place as with all of
+    them, also when that building is gone and nobody has seen it yet."""
+    g = village(plan=T.FIRELIGHT, at=20.0)
+    g._wall_plan()
+    line = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"]
+    walls = [i for i in line if i[1] == "wall"]
+    v, seen, sizes = g.m["village"], set(), []
+    south = [i for i in walls if i[4] and i[3] < v["y"]]
+    mine = [g.place_building(kind, i[2] + dx, i[3] + dy, f=f, owner="h0", done=done) for kind, i, dx, dy, f, done in (
+        ("tower", south[1], 0, 0, 0, True), ("forge", south[-2], 0, 3, 2, False), ("torch", [i for i in walls if not i[4]][3], 0, 0, 0, True),
+        ("wall", next(i for i in walls if i[4] and i[3] > v["y"]), 1, 0, 0, True))]
+    mine = [b for b in mine if b is not None]
+    assert len(mine) >= 3
+
+    def look():
+        everything, people = [row for row, _ in g.hrows.values()], g._people_rows()
+        for it in line:
+            one, other = g._in_its_place(it, everything), g._in_its_place(it, people)
+            assert one is other, (g.t, it)
+            if one is not None:
+                seen.add((one.kind, one.bid in g.buildings))
+        sizes.append((len(people), len(everything)))
+
+    def fall(b):
+        g.destroy_building(b.bid)
+        look()  # remembered still: nobody has looked since
+
+    for b in mine:
+        rp.see(g, b)
+    left = [mine[0], mine[-1]]
+    ticks = itertools.count()
+    end = g._night_times()[1] + 30
+    while g.t < end and not g.result:
+        run(g, 0.05)
+        if next(ticks) % 20 == 0:
+            look()
+        if left and g.t > end - 60 * len(left):
+            fall(left.pop())
+    assert g.t >= end and len(g._wall_plan()[0]) < 6
+    assert {("tower", True), ("torch", True), ("tower", False)} <= seen
+    assert max(all_ for _, all_ in sizes) > 6 * max(people for people, _ in sizes)

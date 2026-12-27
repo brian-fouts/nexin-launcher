@@ -147,23 +147,87 @@ def test_ten_kills_in_one_tick_and_nobody_removed_is_seen_struck_or_counted():
         w.hp = 1
         for _ in range(2):  # the second arrow comes for one that is dead already
             g.arrows.append([g.t, w.uid, True, 25, fang.SOLDIER, s.uid, False, s.x, s.y, w.x, w.y])
-    vamp = unit(g, "v0")
-    vamp.act = ("feed", old[0], g.t + 0.1)  # its meal is taken away under it
     looked = []
     real = g._sight
     g._sight = lambda: looked.append((len(g.bodies), [u for u in old[:10] if u in g.units])) or real()
     g.step(0.05)
     assert not any(w.alive for w in stags) and looked == [(CAP, [])]  # gone before anybody looks
     assert g.bodies[-10:] == [w.uid for w in stags]
-    hp = vamp.hp
     for _ in range(20):
         g.step(0.05)
-    assert vamp.act is None and vamp.hp <= hp
     gone = set(old[:10])
     for side in (H, V):
         assert not gone & set(g.seen[side])
     for pid in ("h0", "v0"):
         assert not gone & {g.view(pid)["u"][i] for i in range(0, len(g.view(pid)["u"]), 7)}
+
+
+def at_work(g, how, body):
+    """Somebody busy with this body: (who, are they still?)."""
+    if how == "butchered":
+        u = rp.workers(g)[0]
+        body.herd = 0
+        u.job, u.leader, u.carry, u.by_hand, u.work = ("hunt", 0, False, body.uid), None, None, True, 0.0
+        g.carcasses[body.uid] = u.uid
+        u.x, u.y = body.x + 0.5, body.y
+        return u, lambda: u.job[3:] == (body.uid,)
+    u = unit(g, "v0")
+    u.x, u.y, u.hp = body.x + 1.0, body.y, u.max
+    if how == "dragged":
+        u.act = ("drag", body.uid)
+        body.drag = u.uid
+    else:
+        u.act = ("feed" if how == "fed on" else "cover", body.uid, g.t + 60)
+    return u, lambda: u.act is not None and u.act[1] == body.uid
+
+
+@pytest.mark.parametrize("how", ["dragged", "fed on", "hidden", "butchered"])
+def test_a_body_somebody_is_busy_with_stays_and_the_next_oldest_goes(how):
+    g = game(1, 2)
+    noon(g)
+    old = lying(g, CAP + 1)
+    watch(g)
+    u, still = at_work(g, how, g.units[old[0]])
+    for _ in range(3):
+        g.step(0.05)
+    assert still() and old[0] in g.units and old[1] not in g.units and g.bodies == [old[0], *old[2:]]
+    (u.job, u.act) = (None, None)  # it lets go: the next time its body is the oldest again
+    s = g.spawn(fang.STAG, fang.WILD, *g._walkable(g.m["village"]["x"], g.m["village"]["y"]))
+    g.kill(s.uid)
+    g.step(0.05)
+    assert old[0] not in g.units and g.bodies == [*old[2:], s.uid]
+
+
+@pytest.mark.parametrize("how", ["dragged", "fed on", "hidden"])
+def test_a_vampire_whose_body_is_gone_stands_up(how):
+    g = game(1, 2)
+    noon(g)
+    body = g.units[lying(g, 1)[0]]
+    u, still = at_work(g, how, body)
+    g.step(0.05)
+    assert still() and u.state == {"dragged": 31, "fed on": 30, "hidden": 32}[how]
+    u.drag_v = 1.2
+    g._remove_body(body)
+    u.mx = 1.0
+    g.step(0.05)
+    assert u.act is None and u.drag_v == 0.0 and u.state not in (30, 31, 32)
+    g.step(0.05)
+    assert u.state == 1  # and walks like anybody
+
+
+def test_a_carcass_whose_hunter_fell_or_left_isnt_kept():
+    for left in ("fell", "left"):
+        g = game(1, 2)
+        noon(g)
+        old = lying(g, CAP)
+        u, _ = at_work(g, "butchered", g.units[old[0]])
+        if left == "fell":
+            g.kill(u.uid)
+        else:
+            u.job = ("hold", u.x, u.y)
+            g.kill(g.spawn(fang.STAG, fang.WILD, u.x, u.y).uid)
+        g._trim_bodies()
+        assert old[0] not in g.units and len(g.bodies) == CAP
 
 
 @pytest.mark.parametrize("seed", [1, 2])
