@@ -252,9 +252,11 @@ class Targets:
         p.game = HUNT_DAY * max(1, self.s0 // HUNT_S0)
         if not self._herds_left():
             p.game = min(p.game, self.meat_day)  # what they brought home since dawn: a herd that is gone gives none tomorrow
-        homes = [r for r, _ in self.hrows.values() if KINDS[r[1]] == "storehouse" and r[7] == 3]
+        homes = [r[0] for r, _ in self.hrows.values() if KINDS[r[1]] == "storehouse" and r[7] == 3]
         p.house = bool(homes)
-        p.door = self.storehouses()[0].door if self.storehouses() else None
+        first = min(homes) if homes else None
+        p.door = (self.buildings.get(first) or self.lost_known(first)).door if homes else None  # also of one lost unseen (ST-R9)
+        p.stands = bool(self.storehouses())  # the truth, for nothing but the weapon nobody can take up there
         p.night_door = None  # is the door lit or walled in: worked out when first asked for
         return p
 
@@ -528,8 +530,6 @@ class Targets:
         while p.have[k] < n:
             if not p.house:
                 return NO_HOUSE
-            if p.door is None:
-                return None  # gone, and nobody saw it
             if p.left <= 0 or p.arming >= ARMING:
                 return ON_IT
             if not self.rack[w]:
@@ -543,6 +543,8 @@ class Targets:
             v, why = self._pick(p, k, WEAPON_SKILL[w], *p.door)
             if v is None:
                 return why
+            if not p.stands:
+                return ON_IT  # as far as they know: the storehouse is gone, and nobody saw it
             src = self._arm_take(w)
             self._sent(p, v, k)
             self.night_ordered(v)
@@ -583,8 +585,6 @@ class Targets:
             return DAWN
         if not p.house:
             return NO_HOUSE
-        if p.door is None:
-            return None
         job = self._stock_job(p, k)
         if job is None:
             return NOTHING

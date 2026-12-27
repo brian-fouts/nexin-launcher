@@ -865,6 +865,64 @@ def test_the_one_who_goes_leaves_a_work_that_can_spare_him():
     assert g._work_of(v) == "stone" and v.aim == ft.STONE
 
 
+@pytest.mark.parametrize("can_go", [True, False])
+def test_a_storehouse_lost_unseen_changes_no_word_and_no_settler(can_go):
+    """ST-R9: as if it stood, until they know."""
+    def world(lost):
+        g = small(23, "berries", "water", "water", "wood", "wood", food=126, game=True)
+        if can_go:
+            next(v for v in folk(g) if g._work_of(v) == "wood").by_hand = 0
+        size(g, 3)
+        want(g, ft.STONE, 200)
+        g.res["stone"] = 100
+        if not can_go:
+            want(g, ft.PIKE, 9)
+        if lost:
+            g.destroy_building(g.storehouses()[0].bid)
+            assert not g.storehouses() and g._town_count().house
+        return g
+    a, b = world(False), world(True)
+    for _ in range(40):
+        for g in (a, b):
+            one_pass(g)
+        assert (a.settlers, a.target_code, a.res) == (b.settlers, b.target_code, b.res)
+    assert a.settlers == (3 if can_go else 0) and a.target_code[ft.SIZE] == (ft.MET if can_go else ft.NO_FOOD)
+    if can_go:  # one would take up a weapon: the row says the same for as long as he is on his way
+        for g in (a, b):
+            want(g, ft.SIZE, 0)
+            for v in [v for v in folk(g) if g._work_of(v) == "stone"][:1]:
+                v.by_hand = 0
+            want(g, ft.PIKE, 9)
+            one_pass(g)
+        assert (a.targets, a.target_code) == (b.targets, b.target_code)
+        return
+    for bid in [i for i, (r, _) in b.hrows.items() if fv.KINDS[r[1]] == "storehouse"]:
+        del b.hrows[bid]
+    want(b, ft.SIZE, 36)
+    one_pass(b, 4)
+    assert b.target_code[ft.STONE] == ft.NO_HOUSE
+
+
+def test_the_first_of_two_storehouses_lost_unseen_changes_nothing_at_night():
+    """Who may take up a weapon at night goes by the door they know."""
+    def world(lost):
+        g = village(3)
+        first = g.storehouses()[0]
+        far = next(b for r in range(20, 60, 4) if (b := g.place_building("storehouse", first.cx + r, first.cy + r, done=True)) is not None)
+        g._side_sees_buildings(H, only=[far], force=True)
+        night(g)
+        want(g, ft.PIKE, 20)
+        if lost:
+            g.destroy_building(first.bid)
+        return g
+    a, b = world(False), world(True)
+    assert a._town_count().door == b._town_count().door and b._town_count().stands
+    for _ in range(6):
+        for g in (a, b):
+            one_pass(g)
+        assert a.target_code == b.target_code and len(a._arming) == len(b._arming)
+
+
 def test_the_one_who_should_go_and_fell_unseen_tells_nothing():
     """ST-R9: he is sent as if he lived, and the settler is bought in both worlds."""
     def world(dies):
