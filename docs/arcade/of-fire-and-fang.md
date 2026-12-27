@@ -7044,6 +7044,24 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   round it, never through; a bow seen 20 m from the herd: not that herd. (6) Shade 3 m from an unlit lamp at dusk - 30 s: gone before the lamps burn. (7) A dark walk of 165 m: it arrives and strikes; blocked for good: off after 54 s. (8) Leak: a passer, a broken gate or a fallen wall nobody of its side saw changes nothing.
   **One round:** the seven tests' code, then the 44 and the 32 once, and the 30 seeds. What still misses comes to me with the log.
 
+  **Round 1 as built and measured** (2026-12-27, code df5daac5, native; *before* = c35d88d6). Every limit of the guard holds, **the lurk goal is missed**: open, game-designer.
+
+  | | 44 before | 44 now | limit | 32 before | 32 now | limit |
+  |---|---|---|---|---|---|---|
+  | Contact | 87% | 339/359 = 94% | >= 90% | 89% | 235/255 = 92% | >= 87% |
+  | Contact, >= 0.5 / < 0.5 blood at dusk | 96 / 64% | 100 / 80% | - | - | 100 / 80% | - |
+  | Skipped for blood | 39 | 17 | <= 36 | 26 | 20 | - |
+  | Killed before contact | 9 | 4 | <= 4 | - | 0 | - |
+  | Deaths | 37 | 35 | <= 63 | 31 | 25 | <= 58 |
+  | People killed | 280 | 279 | <= 329 | 258 | 266 | - |
+  | Last blows, struck / died of it | - | 28 / 1 | - | - | 35 / 2 | - |
+
+  - Contact by plan (44): Stone Ring 96%, Firelight 90%, Watchposts 97%. In the 32 Firelight has 85%, the lowest. The 30 seeds: 0 of 180 dead on night 1.
+  - **Lurks over the 76: 1 begun, in 1 match, 1 kill** (goal 8 / 6 / 3): 6v6 Normal seed 12, night 3, second 106, Watchposts, outside; the kill came after 4 s. Why so few, from 611 looks of the build before (132628cc): 505 had no spot within reach (Stone Ring 370, Firelight 135: shut towns), 75 were on Watchposts where the bot itself had seen nobody pass, 26 lacked the blood, 5 found one.
+  - **Measured three times.** The first two runs were on faulty code, no number of the rules was changed between them: at 879415a6 wounded bots walked to and fro on one spot and never fed; at 132628cc (contact 91 / 88%, 9 and 17 killed before contact) their ways bent round rocks into light they knew. The same seeds were used each time, so fresh seeds would be a fairer proof.
+  - **A label:** item 6.7 ("nowhere passes") counts as `skipped(blood)` also when the blood was enough but no spot was. That is 0 nights in the 44 and 2 in the 32 (3v3 Normal seed 23 night 2 bot 4 with 0.42; 3v3 Hard seed 30 night 3 bot 5 with 0.30). Without it three seeded 1v1 nights fail their test: there the last vampire, at 0.47 to 0.48 near two bows, finds no spot.
+  - Still red as before the round: the seeded 6v6 Normal night 1 and the 6v6 Easy sim (first blow at 81.6 s, limit 73).
+
   A limit of step 38 missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
 
 **7. Unseen deaths and earshot**
