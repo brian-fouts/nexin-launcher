@@ -6,7 +6,7 @@ import { crowdRows } from "./fangBenchPage";
 import { WEAPONS, WEAPON_CODE } from "./fangLogic";
 import { shrink } from "./fangShrink";
 import { shrinkLater } from "./fangShrinkLater";
-import { BodyLists, FAR_BODY, FULL_KEEP_M, FULL_MAX, FullPick, PROP_GONE, dress, shadeFar, skinOf, type Dressed } from "./fangCrowd";
+import { BodyLists, Crowd, type Person, FAR_BODY, FULL_KEEP_M, FULL_MAX, FullPick, PROP_GONE, dress, shadeFar, skinOf, type Dressed } from "./fangCrowd";
 
 type V = { at: [number, number, number]; on: [number, number][] }; // a vertex and its [bone, weight]s
 /** A small rig: hips > hand > prop_bow > string, hand > prop_axe; a body triangle, one of each prop's, the string's, and two
@@ -159,5 +159,25 @@ describe("who keeps the full body (CR)", () => {
   it("five times a second, and at once for somebody new", () => {
     const p = new FullPick();
     expect([p.due(1000, false), p.due(1100, false), p.due(1100, true), p.due(1290, false), p.due(1301, false)]).toEqual([true, false, true, false, true]);
+  });
+  const person = (x: number, more: Partial<Person> = {}): Person => { const { mesh } = rig(); return { dressed: worn(mesh, BodyLists.of(mesh)!), x, z: 0, root: { visible: true }, ...more }; };
+  const whole = (ps: Person[]) => ps.map((p) => p.dressed!.full);
+  it("your own hero and everybody lying are full on top of the 12, however far", () => {
+    const crowd = new Crowd(), ps = Array.from({ length: 20 }, (_, i) => person(i + 1)), me = person(0, { own: true }), dead = person(40, { lying: true });
+    crowd.dress([me, dead, ...ps], 0, 0, 0);
+    expect(whole([me, dead])).toEqual([true, true]); expect(whole(ps)).toEqual(ps.map((_, i) => i < FULL_MAX));
+    ps[19].lying = true; crowd.dress([me, dead, ...ps], 10, 0, 0); expect(whole([ps[19]])).toEqual([true]); // at once
+  });
+  it("somebody new gets a body at once; the others wait for the next look; the hidden and the far away don't count", () => {
+    const crowd = new Crowd(), ps = Array.from({ length: 12 }, (_, i) => person(i + 1));
+    ps.push(person(0.5, { root: { visible: false } }), person(NaN));
+    crowd.dress(ps, 0, 0, 0); expect(whole(ps)).toEqual([...Array(12).fill(true), undefined, undefined]);
+    ps[0].x = 30; crowd.dress(ps, 50, 0, 0); expect(ps[0].dressed!.full).toBe(true); // 12 are 12
+    ps.push(person(2.5)); crowd.dress(ps, 60, 0, 0); expect([ps[0].dressed!.full, ps[14].dressed!.full]).toEqual([false, true]);
+    ps[0].x = 0.1; crowd.dress(ps, 100, 0, 0); expect(ps[0].dressed!.full).toBe(false); crowd.dress(ps, 261, 0, 0); expect(ps[0].dressed!.full).toBe(true);
+  });
+  it("what somebody is, does or stands in changes nothing", () => {
+    const ps = () => Array.from({ length: 20 }, (_, i) => person(i + 1)), a = ps(), b = ps().map((p, i) => Object.assign(p, { state: i, kind: i % 3, w: "axe", shade: 1, hp: 5 }));
+    new Crowd().dress(a, 0, 0, 0); new Crowd().dress(b, 0, 0, 0); expect(whole(b)).toEqual(whole(a));
   });
 });

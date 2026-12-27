@@ -19,7 +19,7 @@ import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
 import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { Arrivals, addLeave, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { ActorPool, DyeCache } from "./fangActors";
-import { BodyLists, FAR_BODY, FAR_HERO, FullPick, dress, shadeFar, skinOf, type Dressed } from "./fangCrowd";
+import { BodyLists, FAR_BODY, FAR_HERO, Crowd, shadeFar, skinOf, type Dressed } from "./fangCrowd";
 import { shrinkLater } from "./fangShrinkLater";
 import { CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { color } from "../util";
@@ -1228,27 +1228,7 @@ export class FangScene {
     }
   }
 
-  private readonly fullPick = new FullPick();
-  private crowd: Actor[] = []; private crowdPos: number[] = []; private crowdFull: boolean[] = [];
-  /** CR: the 12 townspeople nearest to the point the camera follows wear their whole body, the others the far one. Your own
-   *  hero and every body lying (also in a vampire's hands or under one feeding) are whole always, on top of the 12. */
-  private dressCrowd(now: number) {
-    const list = this.crowd, pos = this.crowdPos, full = this.crowdFull;
-    let isNew = false;
-    list.length = 0;
-    for (const a of this.actors.all.values()) {
-      const d = a.dressed;
-      if (!d || !a.root.visible || !Number.isFinite(a.x)) continue;
-      if (a.own || a.lying) { dress(d, true); continue; }
-      isNew ||= d.full === undefined;
-      list.push(a);
-    }
-    if (this.fullPick.due(now, isNew)) {
-      for (let i = 0; i < list.length; i++) { pos[i * 2] = list[i].x; pos[i * 2 + 1] = list[i].z; full[i] = list[i].dressed!.full === true; }
-      this.fullPick.pick(list.length, pos, this.look.x, this.look.z, full);
-      for (let i = 0; i < list.length; i++) dress(list[i].dressed!, full[i]);
-    } else for (const a of list) dress(a.dressed!);
-  }
+  private readonly crowd = new Crowd();
 
   /** The light for this frame (fangLogic.lookAt): the sun along the server's sun, its shadow box on the player. */
   private applyLook(look: Look) {
@@ -1346,7 +1326,7 @@ export class FangScene {
     }
     if (this.drag.draw(units, dt, this.anchorOf)) this.casters++; // F6 G1: the held bodies, after every mixer ran
     if (this.actors.sweep(this.frameNo, (uid, a) => human && isTownsfolk(a.kind) && !this.drag.holds(uid) && leaveStep(a, dt))) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
-    this.dressCrowd(now); // after every mixer and drag: the frame's own pose
+    this.crowd.dress(this.actors.all.values(), now, this.look.x, this.look.z); // after every mixer and drag: the frame's own pose
     this.pickCasters(now, look);
     this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
     this.burnFx.update(dt);

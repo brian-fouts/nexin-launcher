@@ -174,3 +174,31 @@ export class FullPick {
     for (let j = 0; j < Math.min(max, n); j++) full[order[j]] = true;
   }
 }
+
+/** What the choice sees of an actor: where it is, whose it is and whether it lies; nothing else about it. */
+export interface Person { dressed?: Dressed; own?: boolean; lying?: boolean; x: number; z: number; root: { visible: boolean } }
+
+/** The townspeople in view, each frame: the FULL_MAX nearest wear their whole body, the others the far one. Your own hero
+ *  and every body lying (also in a vampire's hands or under one feeding) are whole always, on top of them. */
+export class Crowd {
+  private readonly choice = new FullPick();
+  private list: Person[] = [];
+  private pos: number[] = [];
+  private full: boolean[] = [];
+
+  dress(people: Iterable<Person>, now: number, x: number, z: number) {
+    const { list, pos, full } = this;
+    let isNew = false;
+    list.length = 0;
+    for (const p of people) {
+      if (!p.dressed || !p.root.visible || !Number.isFinite(p.x)) continue;
+      if (p.own || p.lying) { dress(p.dressed, true); continue; }
+      isNew ||= p.dressed.full === undefined;
+      list.push(p);
+    }
+    if (!this.choice.due(now, isNew)) { for (const p of list) dress(p.dressed!); return; }
+    for (let i = 0; i < list.length; i++) { pos[i * 2] = list[i].x; pos[i * 2 + 1] = list[i].z; full[i] = list[i].dressed!.full === true; }
+    this.choice.pick(list.length, pos, x, z, full);
+    for (let i = 0; i < list.length; i++) dress(list[i].dressed!, full[i]);
+  }
+}

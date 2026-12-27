@@ -1978,6 +1978,29 @@ LS-R19
     5. One deploy (step 40) for all: never server without picture, or a vampire would be hidden in ground drawn lit. A page newer than its server draws none: the static names `torch_shadows: 1`, a constant of the rules.
 LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
 
+### CR: the crowd made cheaper, part A (2026-12-27, asked by the cto with the torch-shadows release; branch `work/fang-crowd`)
+**Why:** a full village (6 heroes, 48 people) at the finished Watchposts, 53 figures in view, went over the 400k triangles. Each figure is one draw call with the whole model, tools and all.
+
+Worst spot of three, main + shadow pass, counted in the browser (load on the Mac doesn't change these):
+
+| | 1280x800 | 844x390 | shadow pass |
+|---|---|---|---|
+| before (8bf0200d) | 119 calls, 454k | 130 calls, 499k | 24 calls, 120k |
+| CR1 alone | 119, 414k | 130, 459k | 24, 117k |
+| CR1 to CR6 | 119, **339k** | 130, **388k** | 24, 95k |
+| the same without people | 56, 249k | 69, 301k | 13, 80k |
+
+CR1 **What is hidden isn't drawn.** Every tool, load and weapon sits in the villager's or soldier's one mesh on its own `prop_` bone; a clip or `setWeapon` hides it by scale 0 (or 0.0001). It still cost its triangles: 658 a man, 1,154 a woman, up to 474 a soldier. `fangCrowd.BodyLists` splits the triangles by prop; `dress` reads the bones after the mixers each frame and picks the list. Only triangles hanging on a prop with all their weight go, so nothing with any size is lost. Checked over 3,160 picture pairs (every clip, weapon, cross-fade and rearm in mid-pose, near and at the game's distance): 3,152 equal, 8 with 2 to 4 colour values off by at most 9 of 255 (the drawing order of edges).
+CR2 **A far body** is a shorter triangle list over the same points: 900 triangles (the man has 2,839, the woman 1,264, the soldier 3,309), a hero 1,500 of 2,720 (his sash carries the player's colour). No point is moved or made, so pose, clothes, dye and light come from the same data and no shader program is added. What somebody holds stays whole.
+CR3 **`fangShrink`** makes the lists: edges collapse onto one of their own ends, cheapest first (quadric error). Texture seams and open sides move along themselves only; joints cost extra; a head counts 16 times (by area alone the hat's brim and the beard went first); no corner may end up lit from behind. 17 to 40 ms a model on the busy Mac, so a worker does it, once a model. Until a list is in, or where there is no worker, everybody keeps the full body: loading and the first picture don't wait.
+CR4 **The 12 nearest are full**, asked 5 times a second, at once for somebody new; whoever is full counts 0.6 m nearer, so nobody flips to and fro. Your own hero and everybody lying are full always, on top of the 12.
+CR5 **By distance alone** to the point the camera follows (your hero; for a watcher or a fallen player the middle of the view). Never by state, light or shadow: the shape tells nothing about a figure.
+CR6 **Shadows** are the far body's, also for the 12: a full body's index holds the far list behind the full one, and `onBeforeShadow` / `onAfterShadow` move the draw range.
+CR7 Vampires and creatures are left as they are.
+CR8 **Geometries of one model share their vertex data.** `dispose()` on one takes the others' data off the GPU with it, so they go only when the scene ends.
+CR9 **Limits:** 105 calls / 370k, phone 108 / 400k. The triangles hold; the calls don't, and only part B (far people drawn together, own shader variant) changes them. Not built: the cto decides on the numbers.
+CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers, 16 soldiers with the four weapons round you, in the bench's own made-up town) holds the frame to the limits, with `--size 844x390` to the phone's. It fails on the calls until part B. `fangCrowd.test.ts` and `fangShrink.test.ts` cover the choice, the lists and the worker.
+
 ## Follow-ups for another session
 - **Bots by day and at dawn** (cto's review of step 38): at dawn `_home_way` picks another way at each think; by day `bot_day_feed` and the walk to the nest take turns. Both make a bot turn to and fro: keep a choice until it fails.
 
