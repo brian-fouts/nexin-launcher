@@ -49,6 +49,7 @@ PROWL_OUT_M = 16.0  # step 5 review (game-designer): it prowls from the village'
 HERD_REVISIT_S = 60.0  # step 5: a hungry prowling bot looks a herd's ground over again after this (x f)
 HOME_OUT_M = 6.0  # step 5: the way home round the village keeps this far past its lit radius
 HOME_STUCK_M, HOME_STUCK_S = 1.0, 5.0  # on the way home it kept: no further in so long, it gives the point up
+HOME_NEW = 3  # ... so often a night it looks for a new one where the path of the old one bends into the light
 HOME_STEP = math.radians(40)  # ... one leg of bearing at a time
 DETOUR_S = 0.25  # step 5: a hero bot with a wall between it and its target walks round it, looking again this often (x f)
 REACH_BUCKET = 4.0  # cto WT1: buildings bucketed on a 4 m grid; a <= 3 m blow line touches <= 2 x 2 buckets
@@ -1737,6 +1738,8 @@ class VampireCore:
             while len(way) > 1 and self._dark_way(u.x, u.y, *way[1]):
                 way.pop(0)
             u.homing = {"day": self.day, "way": way, "lights": self.known_pools(), "at": (u.x, u.y), "since": self.t}
+            if getattr(u, "home_new", (None,))[0] != self.day:
+                u.home_new = self.day, 0, self.t
             return way[0]
         return wx, wy
 
@@ -1758,7 +1761,13 @@ class VampireCore:
             if not way:
                 u.homing = None
                 return None
-        if h["day"] != self.day or h["lights"] != self.known_pools() or way[-1] != (nx, ny) and \
+        # the path to its next point bends round rocks: where the straight way there is dark no more, it looks again. Only
+        # HOME_NEW times a night, 1 s apart: every think, it went to and fro between two ways till dawn
+        _day, n, last = getattr(u, "home_new", (self.day, 0, self.t))
+        bends = n < HOME_NEW and self.t - last >= 1.0 and not self._dark_way(u.x, u.y, *way[0])
+        if bends:
+            u.home_new = self.day, n + 1, self.t
+        if bends or h["day"] != self.day or h["lights"] != self.known_pools() or way[-1] != (nx, ny) and \
                 math.hypot(way[-1][0] - u.x, way[-1][1] - u.y) <= 2.0:
             u.homing = None
             return None

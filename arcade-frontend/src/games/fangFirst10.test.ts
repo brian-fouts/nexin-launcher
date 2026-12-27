@@ -63,7 +63,7 @@ describe("audit #4: the hint slot by priority", () => {
   it("fang.ts routes every hint through the slot: no line is drawn over the play view", () => {
     const src = readFileSync(new URL("./fang.ts", import.meta.url), "utf8");
     expect(src).toContain("slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending]");
-    expect(src).toMatch(/sayLine\(reportLine\(e\), "report", reportKey\(e\)\)/);
+    expect(src).toMatch(/sayLine\(reportLine\(sights\.keep\(e, now\)\), "report", reportKey\(e\)\)/);
     expect(src).toMatch(/sayLine\(takenLine\(e\), "danger"\)/);
     expect(src).not.toMatch(/buildHint\(note/);
   });

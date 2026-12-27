@@ -125,14 +125,19 @@ class BotDim:
             self.leave_light(u)
             return False
         to, a = link
-        k = self.nav.cell_of(u.x, u.y)
+        k, key, region = self.nav.cell_of(u.x, u.y), self._dim_key, self.paths.region
+        at = region(k, key) if k >= 0 and self.paths.ok(k, key) else None
         if math.hypot(x - u.x, y - u.y) <= math.hypot(x - to[0], y - to[1]) + NEAR_M:
             self._goto(u, x, y, layer="o", repath=1.0)  # the last steps
-        elif k >= 0 and self.paths.ok(k, self._dim_key) and (k == a or self.paths.region(k, self._dim_key) == self.paths.region(a, self._dim_key)):
-            self._goto(u, *to, layer=self._dim_key, repath=1.0)
-        else:  # it stands in a pool, on its rim or in a pocket: out first
-            self._goto(u, *self.nav.center(a), layer="o", repath=1.0)
-        return True
+        elif at is not None and at == region(self.nav.cell_of(*to), key):
+            self._goto(u, *to, layer=key, repath=1.0)
+        else:  # it stands in a pool, on its rim or in a pocket: out first (the first leg may end in the same pocket)
+            self._goto(u, *self.nav.center(a), layer=key if at is not None and at == region(a, key) else "o", repath=1.0)
+        return not (self.beside_person() and self.no_path(u))
+
+    def no_path(self, u):
+        """The walk it was just sent on has no path (`_goto` would leave it standing where it is)."""
+        return u.dest is not None and u.preq is None and not u.path and math.hypot(u.dest[0] - u.x, u.dest[1] - u.y) > 1.0
 
     def leave_light(self, u):
         """Out of the pools it knows, to the nearest ground DIM_CLEAR past them; there already it stands still. True while

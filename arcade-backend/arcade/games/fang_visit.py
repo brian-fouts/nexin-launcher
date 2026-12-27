@@ -30,6 +30,7 @@ from . import fang_maps, fang_village
 WAIT_S = 40.0  # x f: night second of the first approach
 APPROACH_S = 40.0  # x f: then another entry; the second time, the edge lunge
 APPROACH_MAX_S = 60.0  # ... or 1.3 x its dark walk + 6 s when that is more, up to this
+NO_WAY_S, NO_WAY_M = 30.0, 4.0  # x f, m: entries that near one it found no path to are left alone so long
 CONTACT_S = 2.0  # x f: no blow D / speed + this long after the light: out
 DRAG_S = 10.0  # x f
 FEED_S = 6.0  # x f
@@ -387,6 +388,8 @@ class BotVisit:
         outside, `gap` m from the other bots' entries. None when there is none within `reach` m. `cost`: the one
         with the least cost(depth, stand x, stand y) instead of the nearest."""
         others = [v["stand"] for o, v in self._visits() if o is not u and v["stand"] is not None]
+        own = self._visit_now(u)
+        shut = [q for q, until in own.get("no_way", ()) if until > self.t] if own is not None else ()
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         ring = self.known_lit_r() + 2.0
         rays, dim = self.dark_rays(x, y, n, reach), self.dim(u)
@@ -394,7 +397,7 @@ class BotVisit:
             rays.sort(key=lambda e: cost(e[0], x + (e[0] + STAND_M) * e[1], y + (e[0] + STAND_M) * e[2]))
         for d, c, s in rays:
             sx, sy = x + (d + STAND_M) * c, y + (d + STAND_M) * s
-            if any(math.hypot(ox - sx, oy - sy) < gap for ox, oy in others):
+            if any(math.hypot(ox - sx, oy - sy) < gap for ox, oy in others) or any(math.hypot(ox - sx, oy - sy) < NO_WAY_M for ox, oy in shut):
                 continue
             if not self._open_line(x, y, c, s, min(start, d + STAND_M), d + STAND_M):
                 continue
@@ -1251,8 +1254,7 @@ class BotVisit:
         if self.dim(u):  # step 38 round 1: under half blood it stays 2 m clear of the light, whatever stands in its way
             v["way"] = None
             if not self.bot_walk(u, sx, sy, entry=True):
-                self._visit_give_up(u, v, "dark")
-                return False
+                return self._visit_no_way(u, v, "dark")
             return True
         if v["way"] is None:
             v["way"] = self._dark_route(u, sx, sy)
@@ -1264,7 +1266,17 @@ class BotVisit:
             if self._dark_way(u.x, u.y, sx, sy):
                 del way[:-1]
         self._goto(u, *way[0], layer="o", repath=1.0)
+        if self.beside_person() and self.no_path(u):
+            return self._visit_no_way(u, v, "no way")
         return True
+
+    def _visit_no_way(self, u, v, why):
+        """No path leads to its entry: it gives that up at once, and beside a person leaves the entries about there alone
+        for NO_WAY_S (it stood till its limit ran out, then picked the same one again)."""
+        if self.beside_person():
+            v["no_way"] = [q for q in v.get("no_way", ()) if q[1] > self.t] + [(v["stand"], self.t + NO_WAY_S * self._f())]
+        self._visit_give_up(u, v, why)
+        return False
 
     def _dark_route(self, u, x, y):
         """The way to its entry at x, y in the dark it knows: straight, else out to the ring round the lit village and

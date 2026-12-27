@@ -4,7 +4,8 @@ import random
 
 import pytest
 
-from arcade.games import fang
+from arcade.games import fang, fang_plans, fang_vampire
+from arcade.games import fang_visit as fvi
 from arcade.games.fang_vampire import SLEEPING
 from arcade.tests.test_fang_pair import H, V, run, village
 
@@ -30,10 +31,22 @@ def why_it_stands(g, u):
     return None
 
 
-@pytest.mark.sim
-@pytest.mark.parametrize("n, seed, skill, plan", [(3, 2, "hard", None), (3, 5, "hard", None), (3, 43, "hard", None), (3, 4, "hard", None),
-                                                  (3, 15, "hard", 0), (2, 23, "hard", 2), (3, 25, "normal", 1), (3, 20, "hard", None)])
-def test_no_vampire_bot_stands_longer_than_10_s_at_night_without_a_reason(n, seed, skill, plan):
+def north_gap(g):
+    """The village leaves the piece of its ring in the middle of the north side open."""
+    for x in g.town_lay()["line"]:
+        at = fang_plans.spot(g, x)
+        if x[0] == "wall" and abs(at[0] - 92) < 0.6 and at[1] < 60:
+            out = ("line", x[1], x[2], x[1] + (1 if x[3] % 2 else 2), x[2] + (2 if x[3] % 2 else 1))
+            if out not in g.town_out:
+                g.town_out.add(out)
+                g.town_ver += 1
+            for b in list(g.buildings.values()):
+                if b.kind == "wall" and abs(b.cx - at[0]) < 0.6 and abs(b.cy - at[1]) < 0.6:
+                    g.destroy_building(b.bid)
+
+
+def stands(n, seed, skill, plan=None, gap=False, nights=3):
+    """[(night, vampire, seconds, x, y)] of the stands without a reason in a match beside an idle person."""
     g = fang.Game({"bot_skill": skill, "speed": "fast"}, random.Random(seed))
     g.seat("idle", "Idle", H)
     for side, k in ((H, n - 1), (V, n)):
@@ -53,7 +66,9 @@ def test_no_vampire_bot_stands_longer_than_10_s_at_night_without_a_reason(n, see
                   ", ".join(f"{w or 'NO REASON'} {s:.0f} s" for w, s in sorted(whys.items(), key=lambda e: -e[1])))
             if none > STAND_S / 2:
                 bad.append((night, uid, round(t1 - t0), round(x, 1), round(y, 1)))
-    while g.t < 3 * (st["day_s"] + st["night_s"]) and not g.result:
+    while g.t < nights * (st["day_s"] + st["night_s"]) and not g.result:
+        if gap and g.phase == "day" and g.left < 5:
+            north_gap(g)
         g.step(0.05)
         if g.tick_no % 10:
             continue
@@ -67,7 +82,21 @@ def test_no_vampire_bot_stands_longer_than_10_s_at_night_without_a_reason(n, see
                 e[4], e[5][w] = g.t, e[5].get(w, 0) + 0.5
     for uid in list(at):
         ends(uid)
-    assert bad == []
+    return bad
+
+
+@pytest.mark.sim
+@pytest.mark.parametrize("n, seed, skill, plan, gap, nights", [
+    (3, 2, "hard", None, False, 3), (3, 5, "hard", None, False, 3), (3, 43, "hard", None, False, 3), (3, 4, "hard", None, False, 3),
+    (3, 15, "hard", 0, False, 3), (2, 23, "hard", 2, False, 3), (3, 25, "normal", 1, False, 3), (3, 20, "hard", None, False, 3),
+    (3, 40, "hard", None, False, 2), (3, 3, "hard", None, True, 1), (3, 12, "hard", None, True, 1), (3, 14, "hard", None, True, 3)])
+def test_no_vampire_bot_stands_longer_than_10_s_at_night_without_a_reason(n, seed, skill, plan, gap, nights):
+    assert stands(n, seed, skill, plan, gap, nights) == []
+
+
+@pytest.mark.slow
+def test_nor_in_a_whole_hard_match_to_day_8():
+    assert stands(3, 1, "hard", nights=8) == []
 
 
 # ------------------------------------------------------------------------------------------- the causes, each by itself
@@ -143,3 +172,58 @@ def test_it_stops_where_it_goes_between_two_thinks():
         g.tick_no += 1
     g.vampire_bot(v, 0.05)
     assert g.thinks(v) or v.mx == 0.0
+
+
+def test_a_way_out_whose_first_leg_ends_in_the_same_pocket_is_walked():
+    # seeds 40, 3 and 12 (gap): it took that leg for the far side already, asked for a path there, got none and stood till dawn
+    g, v = alone(EARLY, 61.5, 95.6, 0.3, (62.0, 96.0, "Hollow"))
+    to, key = (55.0, 110.0), g.dim_layer()
+    mine = g.paths.region(g.nav.cell_of(v.x, v.y), key)
+    leg = max((c for c in g.nav.cells_near(v.x, v.y, 14.0) if g.paths.region(c, key) == mine), key=lambda c: math.dist(g.nav.center(c), (v.x, v.y)))
+    assert mine is not None and mine != g.paths.region(g.nav.cell_of(*to), key) and math.dist(g.nav.center(leg), (v.x, v.y)) > 2.0
+    g._dim_link = lambda *a: (to, leg)
+    g.vampire_bot = lambda u, dt: g.bot_walk(u, *to) if g.thinks(u) else u.path and g._goto(u, *u.dest, repath=math.inf, layer="o")
+    assert run(g, 10, lambda: math.dist(g.nav.center(leg), (v.x, v.y)) < 1.0)
+
+
+@pytest.mark.parametrize("blood", [0.3, 0.9])
+def test_an_approach_without_a_path_is_given_up_at_once_and_its_entry_left_alone(blood):
+    g, v = alone(LATE, 62.5, 126.0, blood, (62.5, 128.0, "Deep Wood"))
+    vis, stand = g.visit_of(v), (75.0, 121.0)
+    vis.update(stage="approach", kind="lunge", prey=None, bid=None, stand=stand, at=(75.0, 118.0), depth=3.0, way=None, t=g.t, walk=20.0)
+    ask = g.paths.request
+
+    def none(*a):
+        r = ask(*a)
+        r.done, r.path = True, None
+        return r
+    g.paths.request = none
+    assert g._visit_approach(v, vis, [], blood) is False
+    assert vis["kind"] is None and vis["gave"][-1][2] in ("dark", "no way")
+    near = lambda: g._visit_entry(v, 75.0, 120.0, 6.0, start=0.0, gap=0.0)  # noqa: E731
+    first = near()
+    assert first is None or math.dist(first[1], stand) >= fvi.NO_WAY_M
+    g.t += fvi.NO_WAY_S * g._f() + 0.1
+    again = near()
+    assert again is not None and math.dist(again[1], stand) < fvi.NO_WAY_M
+    vis.update(stage="approach", kind="lunge", stand=stand, way=None, t=g.t)
+    v.dest = v.preq = None
+    g.beside_person = lambda: False
+    assert g._visit_approach(v, vis, [], blood) is True  # all-bot matches: as built
+
+
+def test_a_kept_way_home_that_bends_into_the_light_is_worked_out_anew():
+    # 1v1 Normal seed 6: straight home was dark, but the path round the rocks led 5 s through the lit village
+    nest = (124.0, 102.0, "Crypt")
+    g, v = alone(LATE, 86.0, 97.0, 0.9, nest)
+    v.homing = {"day": g.day, "way": [nest[:2]], "lights": g.known_pools(), "at": (v.x, v.y), "since": g.t}
+    assert not g._dark_way(v.x, v.y, *nest[:2])
+    g.round_way = lambda *a: None
+    new = 0
+    for _ in range(100):  # 10 s: a few times, then it goes on whatever it is (it went to and fro till dawn)
+        if g.home_kept(v) is None:
+            new += 1
+            g.home_keep(v, *nest[:2], *nest[:2])
+        v.homing["since"] = g.t  # (it isn't stuck)
+        g.t += 0.1
+    assert new == fang_vampire.HOME_NEW and v.homing is not None
