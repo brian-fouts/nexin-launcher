@@ -95,8 +95,8 @@ describe('update data (for humans: a few words per bullet)', () => {
 
   it('has one entry for 2026-12-27, with the torch shadows; vampire bots that lurk are still to come (Fang light and shadow)', () => {
     const u = UPDATES['Of Fire and Fang'], days = u.new.filter((e) => e.date >= '2026-12-27')
-    expect(days).toEqual([{ date: '2026-12-27', items: ['Buildings cast torch shadows that hide vampires', 'Unseen deaths stay secret; dawn names shadows',
-      'Village targets: say how many you want', 'Bots finish walls; burnt nests expose vampires', 'Build menu fits phones; crowded villages smoother', 'Vampire bots come every night, better fed'] }])
+    expect(days).toEqual([{ date: '2026-12-27', items: ['Shadows hide vampires; burnt nests expose them', 'Unseen deaths stay secret; dawn names shadows',
+      'Village targets: say how many you want', 'Bots finish walls; vampire bots come nightly', 'Build menu fits phones; crowded villages smoother'] }])
     expect(u.next).toContain('Night lights and sounds; vampire bots lurk')
     expect(u.next.join()).not.toMatch(/shadows/)
     expect(u.new.flatMap((e) => e.items).join()).not.toMatch(/lurk/)
