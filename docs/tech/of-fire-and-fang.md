@@ -1820,7 +1820,12 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
     - **A building in shadow** keeps a minimum brightness (`CUT_FILL`). Drawing only, never on ground or people.
     - **Under a watchtower** the ground is drawn dark from 1.0 m in. Drawing only: nobody can stand there, and the server's answer is unchanged. Units keep the 0.3 m of LS-R2.
     - CPU: a table <= 0.1 ms, 2 a frame, 96 squares a frame, together <= 2 ms a frame at 4x throttle and only after a change; all at once at the load gate.
-    - GPU: <= 10% longer than without shadows in the bench's `heavy` scene (a brazier every 5 m, more than anybody builds) at 1280x800 and 844x390, measured to +-1%. `heavy` over +12% in the people's view goes back to the cto.
+    - GPU, the frame against the same one without shadows (cto, 2026-12-27; it was 10% at both sizes):
+      - `heavy` (32 lights, 20 of them braziers, 5 to 6 m apart: more than normal play builds), both views: <= 10% longer at 1280x800, <= 16% at 844x390.
+      - `full-town` and `village-centre`: not slower, at both sizes.
+      - `braziers-1v1` and `braziers-6v6`: over 10% at 1280x800 or 16% at 844x390 goes back to the cto.
+      - The bench runs on the Mac at pixel ratio 1, a phone draws at up to 1.5: these shares don't give a phone's ms.
+      - If a phone proves too slow: first the pixel ratio on small screens from 1.5 to 1.25, then the soft edge where two lights meet; never a cap on lights or a cheaper rule.
     - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
     - Softening <= 0.25 m across, from geometry, never from the flame. The **seams** need it too: where C passes X and where C passes 0.7 the ground goes from lit to dark in the open.
     - **Required in step 39** (cto, passing 36b at 92cb0525). Why: if `set()` in `fangLight.ts` is called every frame, no shadow table is ever made, because `busy` puts them off each time (tested over 400 frames; every second frame works).
