@@ -866,6 +866,8 @@ def test_who_a_person_leads_onto_the_line_and_lets_go_there_stays_and_the_person
         u.kind, u.w = g.SOLDIER, "pike"
     u.leader, u.job = g.by_pid["h0"], ("follow", g.by_pid["h0"])
     g.command("h0", {"t": "order", "o": "hold"})
+    real = g.may_aim
+    g.may_aim = lambda v: v is not u and real(v)  # nobody needs it for work just now
     said = words(g)
     run(g, 30)
     assert len(g._wall_plan()[0]) == 1 and said == [GAP.format("somebody you posted")] and math.dist((u.x, u.y), it[2:4]) < 1

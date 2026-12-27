@@ -809,7 +809,8 @@ def test_no_bot_ever_moves_one_a_player_gave_a_job(look, kind, marked):
 @pytest.mark.parametrize("kind", ["worker", "bow"])
 @pytest.mark.parametrize("how", ["Guard", "a walk order", "led there and let go with H", "led there by a hero that fell"])
 def test_whoever_a_person_placed_on_a_spot_stays_there(how, kind):
-    """No bot, nor a person's builders, asks them off it: the person chose the place, by whatever means, and is told."""
+    """No bot, nor a person's builders, asks them off it to build there: the person chose the place, by whatever means, and is
+    told. Work is another matter: who was let go without a mark can be taken along as before (`may_aim`)."""
     g, bot, v = one_left(kind)
     v.job, v.path, v.carry = ("hold", v.x, v.y), [], None
     if how == "Guard":
@@ -834,17 +835,41 @@ def test_whoever_a_person_placed_on_a_spot_stays_there(how, kind):
         g.t += 1.01
         look_clear(g, bot, v)
         g._clear_spot("wall", v.x, v.y, True, lambda u: u.plan or g.may_aim(u))  # as a person's builders ask
-        for look in (look_build, look_mend) if kind == "worker" else (look_towers,):
-            look(g, bot, v)  # nor does one take them along for its own work
     assert v.job is job and v.aside is None and (v.x, v.y) == at and v.by_hand is mark and v.leader is None
-    if how != "led there by a hero that fell":
-        g._follow_t = {}
-        assert g._frees(hero(g), v)
-        g.command("h0", {"t": "cmd", "c": "free", "v": [v.uid]})
-        assert g.posted_by(v) is None and not v.by_hand  # the village's again
     g.give_by_hand("h0", v)
     v.job = ("gather", node(g, "wood")["i"])
     assert g.posted_by(v) is None  # the next order ends it
+
+
+def test_who_is_let_go_can_be_taken_for_work_as_before():
+    """The rule for clearing a spot changes no pick: in a match beside a person with some let go on "hold", bots and targets may take
+    just whom they could before it (the question as it was on 1c7aceb0), let go soldiers for the towers included."""
+    def before(g, v):
+        return v.alive and v.side == g.HUMANS_SIDE and v.pid is None and v.leader is None and not v.errand and \
+            not v.by_hand and v.uid not in g._arming and v.forge is None and not v.plan and not g.player_mender(v)
+    g = game(humans=1, bots=2, vampires=2, skill="normal")
+    g.town_round = None
+    g.switch_plan(0)
+    let, real, asked = set(), g.may_aim, []
+
+    def ask(v):
+        out = real(v)
+        asked.append((v.uid in let and g.posted_by(v) is not None, out))
+        assert out == before(g, v)
+        return out
+    g.may_aim = ask
+    for n in range(90 * g.TICK):
+        g.step(1 / g.TICK)
+        if n in (100, 300, 900):
+            for v in [*workers(g)[:2], *(u for u in g.units.values() if u.kind == fang.SOLDIER and u.alive)][:4]:
+                if v.leader is None and real(v):
+                    v.job = ("hold", v.x, v.y)  # nothing it goes back to
+                    follow(g, v)
+                    let.add(v.uid)
+            g._follow_t = {}
+            g.command("h0", {"t": "order", "o": "hold"})
+            assert any(g.posted_by(g.units[i]) == "h0" for i in let)
+    assert (True, True) in asked  # one who was let go, still there, and free for them
 
 
 def clear_ground(g, v):
