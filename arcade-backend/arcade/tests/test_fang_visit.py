@@ -10,7 +10,7 @@ from arcade.games import fang, fang_maps
 from arcade.games import fang_village as fv
 from arcade.games import fang_vampire as fvp
 from arcade.games import fang_visit as fvi
-from arcade.games.fang_botnight import SIEGE_NIGHT
+from arcade.games.fang_botnight import BOW_CODE, SIEGE_NIGHT
 from arcade.tests.test_fang_night11 import bots, vampires
 from arcade.tests.timing import best_of, perf_scale
 
@@ -1326,3 +1326,79 @@ def test_sims_nights_1_to_3_have_contact_every_night_and_keep_to_the_aim(h, v, s
         if n == 1:
             assert sum(1 for u in g.units.values() if u.alive and u.side == fang.HUMANS) > (h + v) and not g.result
     print(f"first vampire death: {first_death}")
+
+
+# ------------------------------------------------------------------------------- step 38: the last one out ("Numbers (LS)" item 6)
+def coven(blood=(0.45, 0.40, 0.30), bows=2, skill="normal", depth=3.0):
+    """A coven late in the night with nobody in reach and one wall `depth` m from the dark, `bows` bowmen it knows of
+    near it. (game, bots, the wall)"""
+    g, vs, (w,) = stage(depth + 1.6, skill=skill, coven=len(blood), at=60.0)
+    x, y = w.x, w.y
+    g.units.pop(w.uid)
+    wall = g.place_building("wall", x, y, done=True)
+    for b in [b for b in g.buildings.values() if b.kind == "storehouse"]:  # the wall is the only thing to strike
+        g.buildings.pop(b.bid)
+        g.vrows.pop(b.bid, None)
+        g.vknown.discard(b.bid)
+    learn(g, wall)
+    for v, share in zip(vs, blood):
+        v.hp = share * v.max
+        g.visit_of(v).update(stage="approach", since=g.t, tries=0)
+        for i in range(bows):
+            g.knowledge(v.pid).seen[9000 + i] = {"kind": fang.SOLDIER, "c": BOW_CODE, "t": g.t + 1e6, "x": x, "y": y + 9.0}
+    need = max(g.home_need_s(v) for v in vs)
+    g.home_need_s = lambda u: need
+    g.t += g.left - need - fvi.SENT_LEFT_S + 1.0  # the clock stands a second past the moment one is sent
+    g.phase, g.left, g.day = fang.clock_at(g.t, g.speed)
+    g.recover_hunger = g.visit_hunger = lambda u: 0.0  # no animals here
+    return g, vs, wall
+
+
+def nights_end(g, vs):
+    """Play until every visit is over; [(uid, kind, blows, why)] of every entry left."""
+    outs = []
+    leave = g._visit_out
+
+    def left(u, vis, why, clean=False):
+        outs.append((u.uid, vis["kind"], vis["blows"], why))
+        return leave(u, vis, why, clean)
+    g._visit_out = left
+    assert go(g, 90, lambda: all(g.visit_of(v)["stage"] in ("done", "skipped") or not v.alive for v in vs))
+    return outs
+
+
+def test_a_coven_too_weak_for_any_entry_sends_its_healthiest_for_one_blow():
+    g, vs, wall = coven()
+    hp = wall.hp
+    outs = nights_end(g, vs)
+    assert outs == [(vs[0].uid, "lunge", 1, "lunge")] and wall.hp < hp
+    assert [(e[1], e[2]) for e in sorted(g.visit_log)] == [(vs[0].uid, "done"), (vs[1].uid, "skipped"), (vs[2].uid, "skipped")]
+    assert g.sent_out == {1: vs[0].uid} and [u for _d, u in g.night_contacts] == [vs[0].uid]
+
+
+@pytest.mark.parametrize("case", ["all at 0.24", "a soldier 7 m from it", "a player's vampire struck", "alone", "too many bows"])
+def test_the_last_one_out_stays_home(case):
+    g, vs, wall = coven(**{"all at 0.24": {"blood": (0.24, 0.24, 0.24), "bows": 0}, "alone": {"blood": (0.45,)},
+                           "too many bows": {"bows": 5}}.get(case, {}))
+    if case == "a soldier 7 m from it":
+        s = put_human(g, fang.SOLDIER, wall.cx, wall.cy)
+        g._seen_humans = lambda seen=None: [s]
+    elif case == "a player's vampire struck":
+        g.night_contacts[1, 4242] = 30.0
+    assert nights_end(g, vs) == []
+    assert all(g.visit_of(v)["stage"] == "skipped" and g.visit_of(v)["reason"] == "blood" for v in vs)
+
+
+def test_with_one_at_lunge_blood_nobody_is_sent():
+    g, vs, _wall = coven(blood=(0.6, 0.4, 0.3))
+    assert not any(g._sent_u(v, 70.0) for v in vs)
+    outs = nights_end(g, vs)
+    assert outs and {o[0] for o in outs} == {vs[0].uid} and g.sent_out == {}  # that one lunges as built
+
+
+def test_the_last_one_outs_blood_equals_the_briefs_table():
+    table = {105: (0.25, 0.30, 0.36, 0.42), 135: (0.25, 0.25, 0.30, 0.35)}
+    for most, want in table.items():
+        assert [round(fvi.sent_blood(n, most, 3.0), 2) for n in (1, 2, 3, 4)] == list(want)
+        assert fvi.sent_blood(2, most, 8.0) == fvi.sent_blood(4, most, 3.5)
+    assert fvi.sent_blood(0, 105, 0.0) == fvi.SENT_BLOOD
