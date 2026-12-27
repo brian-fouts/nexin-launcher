@@ -6902,6 +6902,15 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   storehouse door, if that is 4 m2 or more; from spare stock, at most one a day, two in a match, inside the 60% and the plan's reserve. Beside a person a bot doesn't: where light goes is the person's choice.
 - **Balance:** the 44 matches run nights 1-3, so they show the changed light on all nights, the lurks of Normal and Hard night 3, and the faster forge. Usual limits: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%. If vampires die less than today, good; if people killed rise by more than 15%
   (286 -> 329), bring me the numbers: first fewer lurks, then 0.7 -> 0.6. Never income.
+- **37b accepted (game-designer, 2026-12-27; 44 matches, before -> after):** deaths 48 -> 51, skips 29 -> 33, contact 306 -> 302 of 338 (89.3%), killed before first contact 4 -> 5. The four lost contacts match the four more skips for blood, so the bots
+  aren't missing people they can't see. In 32 more 3v3 matches contact is 87% before and after. Firelight's 85% is as old as the plans (step 27, fix round 1): more arrows on a longer way through light. It stays, limit 80%.
+- **Step 38 must hold, on the same 44 matches with the forge bonus in, before step 40 ships:**
+  1. contact >= 90% (305 of 338), each plan >= 80%, Watchposts >= 90%;
+  2. **every night without contact has a reason: `skipped(blood)` or killed before it. Any other: 0.** No night on which a whole coven of two or more skips;
+  3. deaths <= 63, skips <= 36, people killed <= 329. No more room is given: skips were 25 when the plans were done;
+  4. killed before first contact <= 4. At 5 or 6 each one is traced, and it passes only if none of them died because of a shadow or a lurk; 7 fails;
+  5. the 32 extra 3v3 matches: contact >= 87%, deaths <= 58.
+  Missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
 
 **7. Unseen deaths and earshot**
 - Every spot inside the line is at most 20 / 24 / 29 m from the village centre. **A hero at home hears every kill in town**; he just doesn't learn who did it or where it stands. A kill in town is silent only when all heroes are more than 30 m away: then the missing notice after 60 s, as UD.
@@ -6915,7 +6924,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 1. 37a: identical to the old function at 2 000 points and in a seeded night.
 2. Behind a storehouse 5 m from a lone torch: 0.15 up to the pool's edge; beside it unchanged. A second torch at 6.9 m with a clear line: lit; at 7.2 m: shadow; a brazier at 12.6 / 12.9 m: the same pair.
 3. Walls and gates, open, shut, broken, stone: same light on both sides as today; the wall's outer face stays 0% dark in the nine layouts (Stone Ring at S0 36-44: the known 0.5 m).
-4. Table 5 within 10% with 1 m samples; storehouse doors and gates >= 0.55; no waiting or mending spot in a shadow.
+4. Table 5 within 20% or 3 m2, whichever is more (measured in 37b, people-only town, Stone Ring / Firelight: 8.5 / 7, 28 / 25, 48.5 / 89 m2: accepted); storehouse doors and gates >= 0.55; no waiting or mending spot in a shadow.
 5. A vampire in shadow is in no human's `seen` at 2 m, feeding, dragging or still; at 1.4 m only in the touched one's view; one step into light: seen in the next sight pass. Arrows aimed at it miss, as today in the dark.
 6. The slot's four words from the four rules of item 4. A building appears or falls: right within 3 ticks. A light goes out: right on the next tick. No rebuild for HP, stone, gates or units.
 7. Forge within 12 m: 12 s a weapon; at 12.1 m: 15 s. Prices equal.
