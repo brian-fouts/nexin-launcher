@@ -2075,8 +2075,7 @@ CR10 **Bench:** `node scripts/fang-bench.mjs --crowd` (`&crowd=48`: 32 villagers
 - **What:** one tick of 100 to 250 ms a match, live and on the Mac, and every other room of that pod waited for it. Always the very first tick, in 1v1 as in 6v6, with or without a person.
 - **Cause:** not the shade itself. The first shadow asked for the lowest and highest ground of each 16 m tile, and `_ground_range` worked that out sample by sample from the whole height field (about 0.12 s on the Mac), again for each match.
 - **Fix:** `ground_tiles` takes whole rows at a time (3 to 7 ms, the same numbers) and runs when the room is made. The first tick is left with 13 to 21 ms of CPU on a busy Mac: the first sight lines and the young vampires' first look at the sun.
-- **Still open, Python's garbage collection:** a full collection looks through everything the process holds, about 25 ms on the Mac with one match (seen once in 390 s of a 6v6, in the middle of the day), more on a Pi. 85% of that are modules and maps that never go away. `gc.freeze()` once after loading them takes it to under 1 ms. It concerns every arcade game, so it's a step of its own.
-- **Also open:** the first Fang match of a pod spends about 0.11 s in `begin()` while the players still load; other rooms of that pod feel it once per pod start.
+- **Also done** (`arcade/warm.py`, docs/monitoring.md): every game and one throwaway Fang match load at the pod's start (they loaded on the event loop with their first room, Fang in 1.0 s), what is loaded is frozen (a full garbage collection took 25 ms on the Mac, now under 1 ms), and a room is made in 17 ms (was 42 to 77): the real maps' hash and ground are kept.
 
 **Backend images don't pick up newer packages weekly (from the cto, 2026-12-27)**
 - **What:** `build-push.sh` passes `PKG_WEEK`, but only the frontends use it; pip's layer stays cached while the base and `requirements.txt` are unchanged.

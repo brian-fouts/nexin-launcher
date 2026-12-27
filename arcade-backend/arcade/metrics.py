@@ -12,15 +12,19 @@ Per game (label `game` = catalog slug):
                              each connection: a count that goes on rising is a fault that goes on, maybe another one
   arcade_rooms / arcade_bots / arcade_humans_connected   live counts, read from room.ROOMS at scrape time
   arcade_load_seconds        how long each game took to load at the pod's start (warm.py)
+  arcade_gc_seconds          one garbage collection of Python's, by generation (2 = a full one); all rooms wait for it
+  arcade_gc_frozen_objects   what was loaded at the pod's start and is never looked through again (0: the freeze failed)
 
 Served on METRICS_PORT (set only in the cluster; no Ingress routes it, Prometheus scrapes the pod directly)."""
 import functools
+import gc
 import logging
 import os
 import time
+from bisect import bisect_left
 
 from prometheus_client import REGISTRY, Counter, Histogram, start_http_server
-from prometheus_client.core import GaugeMetricFamily
+from prometheus_client.core import GaugeMetricFamily, HistogramMetricFamily
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +96,38 @@ def observe_lives(slug: str, game) -> None:
 LOAD_SECONDS: dict = {}  # game -> how long it took to load at the pod's start (warm.py)
 
 
+class GcTimes:
+    """How long Python's garbage collections take, which hold up every room. The callback runs in the middle of any line of
+    any thread, so it only adds to plain numbers: a metric's lock may be held just then, and `observe()` would wait for
+    ever. `collect` passes them on at each scrape."""
+
+    def __init__(self):
+        self.t0 = 0.0
+        self.counts = [[0] * (len(BUCKETS) + 1) for _ in range(3)]  # generation -> collections per bucket, the last: longer
+        self.total = [0.0] * 3
+
+    def __call__(self, phase, info):
+        if phase == "start":
+            self.t0 = time.perf_counter()
+        else:
+            took, gen = time.perf_counter() - self.t0, info["generation"]
+            self.counts[gen][bisect_left(BUCKETS, took)] += 1
+            self.total[gen] += took
+
+    def collect(self):
+        out = HistogramMetricFamily("arcade_gc_seconds", "Wall time of one garbage collection: every room waits for it",
+                                    labels=["generation"])
+        for gen, counts in enumerate(self.counts):
+            n, rows = 0, []
+            for le, c in zip([*map(str, BUCKETS), "+Inf"], list(counts)):
+                n += c
+                rows.append((le, n))
+            out.add_metric([str(gen)], rows, self.total[gen])
+        yield out
+        yield GaugeMetricFamily("arcade_gc_frozen_objects", "Objects loaded at the pod's start that no collection looks at",
+                                value=gc.get_freeze_count())
+
+
 class LiveCollector:
     """Room, bot and human counts per game, read from the live rooms at scrape time (nothing to keep in sync)."""
 
@@ -132,6 +168,9 @@ def start_if_configured() -> bool:
     if _started or not port:
         return False
     REGISTRY.register(LiveCollector())
+    times = GcTimes()
+    REGISTRY.register(times)
+    gc.callbacks.append(times)
     start_http_server(int(port))
     _started = True
     log.info("metrics on :%s/metrics", port)

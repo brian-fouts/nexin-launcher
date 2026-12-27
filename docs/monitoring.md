@@ -37,6 +37,15 @@ Apps can add their own metrics: annotate the pod `prometheus.io/scrape: "true"` 
   bots thinking / rest of the simulation / sending views. Bot time is measured around each game's bot brain
   (`_bot`, Een `_brain`, Fang `creature_ai`).
 
+- **Hitches from loading and garbage collection** (2026-12-27): the arcade loads every game at the pod's start
+  (`arcade/warm.py`, one log line "loaded 12 of 12 games in ... s"; `arcade_load_seconds{game}`) and freezes what it loaded, so
+  Python's garbage collector no longer looks through it (`arcade_gc_frozen_objects`; 0 = it didn't work).
+  `arcade_gc_seconds{generation}` times each collection; generation 2 is a full one, and every room waits for it.
+  **Compare over the two days after the release:** full collections over 20 ms
+  (`arcade_gc_seconds_count{generation="2"}` minus the bucket `le="0.02"`) should be none; ticks over 100 ms and loop lag over
+  100 ms per match (`arcade_tick_seconds`, `arcade_loop_lag_seconds`) against the two days before, most of all when the
+  first room of a game opens; the pod's memory should level off as before.
+
 Proof that bots cause lag = loop lag rising while "bots thinking" dominates the arcade CPU stack (and the backend
 CPU panel nears 1.0), with temperature and clock normal.
 

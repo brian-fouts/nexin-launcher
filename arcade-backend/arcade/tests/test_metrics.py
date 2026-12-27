@@ -1,6 +1,7 @@
 """Game-loop timing metrics (arcade/metrics.py, docs/monitoring.md): tick, bot and broadcast time per game, loop lag,
 live counts; served only when METRICS_PORT is set."""
 import asyncio
+import gc
 import time
 
 import pytest
@@ -123,8 +124,50 @@ def test_metrics_are_served_only_when_metrics_port_is_set(monkeypatch):
     monkeypatch.setattr(metrics, "start_http_server", lambda port: started.append(port))
     monkeypatch.setattr(metrics, "_started", False)
     monkeypatch.setattr(metrics.REGISTRY, "register", lambda c: None)
+    monkeypatch.setattr(gc, "callbacks", [])
     monkeypatch.delenv("METRICS_PORT", raising=False)
     assert metrics.start_if_configured() is False and started == []
     monkeypatch.setenv("METRICS_PORT", "9102")
     assert metrics.start_if_configured() is True and started == [9102]
     assert metrics.start_if_configured() is False and started == [9102]  # once per process
+    assert [type(c) for c in gc.callbacks] == [metrics.GcTimes]
+
+
+def test_garbage_collections_are_timed_by_generation(monkeypatch):
+    times = metrics.GcTimes()
+    clock = [0.0]
+    monkeypatch.setattr(metrics.time, "perf_counter", lambda: clock[0])
+    for gen, took in ((0, 0.0001), (2, 0.03), (2, 0.05), (2, 9.0)):
+        times("start", {"generation": gen})
+        clock[0] += took
+        times("stop", {"generation": gen})
+    reg = CollectorRegistry()
+    reg.register(times)
+
+    def get(name, **labels):
+        return reg.get_sample_value(name, labels)
+    assert get("arcade_gc_seconds_count", generation="0") == 1 and get("arcade_gc_seconds_count", generation="2") == 3
+    assert get("arcade_gc_seconds_bucket", generation="2", le="0.02") == 0
+    assert get("arcade_gc_seconds_bucket", generation="2", le="0.033") == 1
+    assert get("arcade_gc_seconds_bucket", generation="2", le="2.5") == 2
+    assert get("arcade_gc_seconds_sum", generation="2") == pytest.approx(9.08)
+    assert get("arcade_gc_frozen_objects") == gc.get_freeze_count()
+    assert b'arcade_gc_seconds_bucket{generation="2",le="+Inf"} 3.0' in generate_latest(reg)
+
+
+def test_a_real_collection_reaches_the_timer_and_it_takes_no_lock(monkeypatch):
+    times = metrics.GcTimes()
+    monkeypatch.setattr(metrics.Histogram, "observe", lambda *a: pytest.fail("a metric's lock in a collection"))
+    gc.callbacks.append(times)
+    try:
+        gc.collect()
+    finally:
+        gc.callbacks.remove(times)
+    assert sum(times.counts[2]) >= 1 and times.total[2] > 0
+
+
+def test_the_load_times_are_served(monkeypatch):
+    monkeypatch.setattr(metrics, "LOAD_SECONDS", {"een": 0.5})
+    reg = CollectorRegistry()
+    reg.register(metrics.LiveCollector())
+    assert reg.get_sample_value("arcade_load_seconds", {"game": "een"}) == 0.5
