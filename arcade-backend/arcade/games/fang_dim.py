@@ -14,6 +14,7 @@ DIM_BLOOD = 0.5
 DIM_CLEAR = 2.0  # m past a pool's edge
 RING_N = 24  # points of the ring round the lit village
 DIM_S = 1.0  # x f: a way (or that there is none) is looked for once a second
+BAD_S, BAD_M = 20.0, 5.0  # x f and m: a walk that led into the light all the same (round a rock) isn't tried again there
 LAMP_M = 5.0  # m past a lamp's reach
 LAMP_EARLY_S = 30.0  # x f before dusk
 LAMP_EVERY = 1.0  # x f between two searches for shade
@@ -75,11 +76,18 @@ class BotDim:
                 way.append(pts[k])
             if k == j and (best is None or len(way) < len(best)):
                 best = way
-        return best and [*best, (x, y)]
+        if best is None:
+            return None
+        while len(best) > 1 and self._clear_leg(u.x, u.y, *best[1]):
+            best.pop(0)  # it is past the first point already: never back to it
+        return [*best, (x, y)]
 
     def dim_way(self, u, x, y, entry=False):
         """`dim_route`, kept for DIM_S while u walks it or asks about the same place again."""
         kept = u.dim_ways
+        bad = u.dim_bad
+        if bad is not None and self.t < bad[2] and math.hypot(bad[0] - x, bad[1] - y) <= BAD_M:
+            return None
         key = (round(x), round(y), entry)
         got = kept.get(key)
         if got is None or self.t >= got[0] or got[1] is not self.known_pools():
@@ -98,14 +106,28 @@ class BotDim:
         if not self.dim(u):
             self._goto(u, x, y, layer="o", repath=repath)
             return True
-        way = self.dim_way(u, x, y)
-        if way is None:
-            self.leave_light(u)
-            return False
+        key, pools = (round(x), round(y)), self.known_pools()
+        walk = u.dim_walk
+        if walk is None or walk[0] != key or walk[1] is not pools or self.t - walk[3] > DIM_S * self._f():
+            way = self.dim_way(u, x, y)
+            if way is None:
+                u.dim_walk = None
+                self.leave_light(u)
+                return False
+            walk = u.dim_walk = [key, pools, list(way), self.t]
+        walk[3], way = self.t, walk[2]  # the way it is on, to its end: worked out again only for another place or light
         while len(way) > 1 and math.hypot(way[0][0] - u.x, way[0][1] - u.y) <= 2.0:
             way.pop(0)
         self._goto(u, *(way[0] if len(way) > 1 else (x, y)), layer="o", repath=1.0)
         return True
+
+    def dim_wrong(self, u):
+        """It stands in the light on such a walk: what blocks the straight way bent its path. Not there again for BAD_S."""
+        if u.dim_walk is not None:
+            (x, y), u.dim_walk = u.dim_walk[2][-1], None
+            u.dim_bad = (x, y, self.t + BAD_S * self._f())
+            if u.goal is not None and math.hypot(u.goal[0] - x, u.goal[1] - y) <= BAD_M:
+                u.goal = None
 
     def leave_light(self, u):
         """Out of the pools it knows by the shortest open way, DIM_CLEAR past their edge; in the dark already it stands

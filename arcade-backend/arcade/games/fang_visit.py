@@ -1227,7 +1227,7 @@ class BotVisit:
             way.pop(0)
         if len(way) > 1 and self.t >= v["way_t"]:  # once a second: straight there as soon as that is dark
             v["way_t"] = self.t + LOOK_S
-            if self._dark_way(u.x, u.y, sx, sy):
+            if self._clear_leg(u.x, u.y, sx, sy, entry=True) if self.dim(u) else self._dark_way(u.x, u.y, sx, sy):
                 del way[:-1]
         self._goto(u, *way[0], layer="o", repath=1.0)
         return True

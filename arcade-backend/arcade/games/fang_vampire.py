@@ -1529,6 +1529,7 @@ class VampireCore:
             return
         dim = self.dim(u)
         if (dim or self.visit_of(u)["stage"] == "wait") and u.act is None and u.target is None and u.lit and self.leave_light(u):
+            self.dim_wrong(u)
             return  # step 38 round 1: the lamps went on round it, or it is too weak to stand in the light
         if u.flee is not None:
             if math.hypot(u.flee[0] - u.x, u.flee[1] - u.y) > 1.5:

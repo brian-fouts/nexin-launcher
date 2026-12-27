@@ -60,6 +60,22 @@ def test_a_wounded_bot_walks_round_the_light_to_the_herd_and_a_healthy_one_as_bu
     assert not g.dim(v)
 
 
+def test_it_never_turns_back_on_its_way_round_even_in_a_fast_match():
+    """Its way is worked out again after a second at most, wherever it is then: it walked to and fro between two points."""
+    g, v, herd = wounded()
+    g._f = lambda: 1.0 / 3.0
+    x, y = herd[0].x, herd[0].y
+    g.vampire_bot = lambda u, dt: g.bot_walk(u, x, y)
+    walked, at = 0.0, (v.x, v.y)
+    for _ in range(1200):
+        g.step(0.05)
+        walked, at = walked + math.hypot(v.x - at[0], v.y - at[1]), (v.x, v.y)
+        if math.hypot(v.x - x, v.y - y) < 4.0:
+            break
+        x, y = x + 0.01, y  # it moves a little, so the way is worked out over and over
+    assert math.hypot(v.x - x, v.y - y) < 4.0 and walked < 110.0, walked
+
+
 def test_a_herd_near_a_bow_it_saw_does_not_count():
     g, v, herd = wounded(far=False)
     x, y = herd[0].x, herd[0].y
@@ -174,3 +190,17 @@ def test_looking_for_a_dark_way_is_cheap():
     cost = best_of(lambda: g.dim_route(v, x, y))
     print(f"a dark way: {cost:.3f} ms")
     assert cost < 0.5 * perf_scale()
+
+
+def test_a_walk_that_still_led_into_the_light_is_not_tried_again_at_once():
+    """Something in the way bent its path into a pool: it stepped out and in again for the rest of the night."""
+    g, v, herd = wounded(far=False)
+    x, y = herd[0].x, herd[0].y
+    assert g.bot_walk(v, x, y) and v.dim_walk
+    v.goal = (x, y)
+    g.dim_wrong(v)
+    assert v.goal is None and v.dim_walk is None
+    assert g.dim_way(v, x, y) is None and not g.dim_food(v, x + 3.0, y)
+    assert g.dim_way(v, x + 12.0, y) is not None  # elsewhere it may
+    g.t += fd.BAD_S * g._f() + 0.1
+    assert g.dim_way(v, x, y) is not None
