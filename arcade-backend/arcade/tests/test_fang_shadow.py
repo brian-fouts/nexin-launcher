@@ -292,6 +292,23 @@ def test_the_lit_spots_are_worked_out_at_most_twice_a_second():
     assert 2 <= g.lit_recomputes - n <= 5
 
 
+def test_the_way_home_goes_by_the_last_field_in_the_tick_new_spots_were_worked_out():
+    g = players(1, 1)
+    settle(g)
+    u = next(u for u in g.units.values() if u.kind == fang.VILLAGER)
+    was = g.walk_home_s(u)
+    assert was > 0 and g.lit_spots().ready  # the first time both in one tick
+    g.lights[0][3] = 0
+    g.static_version += 1
+    g.hknown_ver += 1
+    g.tick_no += 30
+    g._sight()
+    lit = g.lit_spots()
+    assert not lit.ready and g.walk_home_s(u) == was and not lit.ready  # asked in the same tick: the one before
+    g.tick_no += 1
+    assert g.walk_home_s(u) > 0 and lit.ready
+
+
 def test_nobody_waits_or_mends_in_a_shadow():
     """Done means 37.4: a whole town, everybody called in at dusk; every spot to wait at and every lit stand has its light."""
     for plan in range(3):

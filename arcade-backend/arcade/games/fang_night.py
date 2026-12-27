@@ -40,11 +40,12 @@ def leave_lead_s(walk_s, f=1.0):
 
 
 class LitSpots:
-    __slots__ = ("key", "spots", "at", "_field", "_make", "pools")
+    __slots__ = ("key", "spots", "at", "_field", "_make", "last", "pools")
 
     def __init__(self, key, make):
         self.key = key
         self._make = make
+        self.last = None  # the field of the spots before these: serves in the tick these were worked out in
         self.spots = []  # (cell, x, y, light, pool index, brazier), the brazier spots first, then the brightest
         self.at = {}  # cell -> its spot
         self._field = None
@@ -125,7 +126,10 @@ class DuskReturn:
             return self._lit_spots
         self._lit_ticks = (self._lit_ticks[1], self.tick_no)
         self.lit_recomputes += 1
-        out = self._lit_spots = LitSpots(key, self._lit_field)
+        out, was = LitSpots(key, self._lit_field), self._lit_spots
+        if was is not None:
+            out.last = was.field if was.ready else was.last
+        self._lit_spots = out
         known = {(lt[0], lt[1]) for row, lt in self.hrows.values() if lt is not None and row[1] == BRAZIER}
         out.pools = [(i, x, y, (x, y) in known) for i, (x, y, _r, lit) in enumerate(field.lights) if lit]
         nav = self.nav
@@ -289,11 +293,11 @@ class DuskReturn:
                 town.field = self._lit_field([s[0] for s in town.spots], town.walk)
             spots, field = town.spots, town.field
         else:
-            if not lit.ready:
-                if self._field_tick == self.tick_no:
-                    return None  # as above
-                self._field_tick = self.tick_no
-            spots, field = lit.spots, lit.field
+            spots, field = lit.spots, lit.last
+            if lit.ready or field is None or self._field_tick != self.tick_no:
+                if not lit.ready:
+                    self._field_tick = self.tick_no
+                field = lit.field
         k = self.nav.cell_of(u.x, u.y)
         m = field[k] if k >= 0 else math.inf
         if m == math.inf:  # standing on a blocked cell (a post, a rock edge): the straight line

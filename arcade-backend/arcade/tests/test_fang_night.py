@@ -66,7 +66,6 @@ def test_a_worker_leaves_at_its_own_time_from_its_walk_home():
     w = next(u for u in crew(g) if u.kind == fang.VILLAGER)
     w.job, w.carry = ("gather", 0), None
     lit = g.lit_spots()
-    g._field_tick = -1  # (another tick than the one that read the lights)
     far = max((k for k, d in enumerate(lit.field) if d != math.inf and d < 60), key=lambda k: lit.field[k])
     w.x, w.y = g.nav.center(far)
     walk = g.walk_home_s(w)

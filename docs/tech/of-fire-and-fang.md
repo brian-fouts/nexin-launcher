@@ -1861,7 +1861,7 @@ LS-R7 **Whose knowledge**
     - `Field.at` counts shadows, `Field.pool` takes them for lit. Until step 38 every choice of a vampire bot goes by `pool` (`bot_light`, `pool_light`, `u.in_pool`): "Numbers (LS)" item 6. Step 38 moves lurks to `light_known().at`.
     - Losses ("outside the light", "unlit") go by `pool_light`: item 7, a shadow changes no count or notice.
     - A light that goes out moves people when somebody of the village sees it, not at once.
-    - `lit_spots`: `Field.fill` adds the lamps up as if nothing stood in the way, except the cells a building may shade from a lamp (`doubtful`, kept per lamp and boxes, made with its table); only those ask the rule at five points. Its way field is worked out in the tick that first asks for it, never the same tick as the town's own.
+    - `lit_spots`: `Field.fill` adds the lamps up as if nothing stood in the way, except the cells a building may shade from a lamp (`doubtful`, kept per lamp and boxes, made with its table); only those ask the rule at five points. Its way field is worked out in a later tick than the spots; until then the last one serves.
     - Which cells can be stood on (`nav.walk`) is the real ground still, as before.
     - Tests: `test_fang_shadow.py`; without buildings `test_fang_onelight.py`.
 LS-R8 **37a changes nothing** (2 000 points, a seeded night, 44 matches equal row by row), except that it leaves the real lights where LS-R7 says memory: that change goes into 37b.
