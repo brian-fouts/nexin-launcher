@@ -1771,7 +1771,7 @@ class VampireCore:
                 return None
         # the path to its next point bends round rocks: where the straight way there is dark no more, it looks again. Only
         # HOME_NEW times a night, 1 s apart: every think, it went to and fro between two ways till dawn
-        _day, n, last = getattr(u, "home_new", (self.day, 0, self.t))
+        _day, n, last = getattr(u, "home_new", (self.day, 0, -math.inf))
         bends = n < HOME_NEW and self.t - last >= 1.0 and not self._dark_way(u.x, u.y, *way[0])
         if bends:
             u.home_new = self.day, n + 1, self.t
