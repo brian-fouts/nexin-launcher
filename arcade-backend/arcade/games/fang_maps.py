@@ -1210,8 +1210,21 @@ def export_json(m) -> bytes:
     return json.dumps(m, separators=(",", ":"), sort_keys=True).encode()
 
 
+def is_real(m) -> bool:
+    """One of `MAPS` itself, which nobody ever changes; a test's own or changed copy is not."""
+    return MAPS.get(m.get("id")) is m
+
+
+_HASHES: dict = {}  # map id -> map_hash of a real map (15 ms: once a process, not once a room)
+
+
 def map_hash(m) -> str:
-    return hashlib.sha256(export_json(m)).hexdigest()[:16]
+    known = _HASHES.get(m["id"]) if is_real(m) else None
+    if known is None:
+        known = hashlib.sha256(export_json(m)).hexdigest()[:16]
+        if is_real(m):
+            _HASHES[m["id"]] = known
+    return known
 
 
 # --- validator (cto M1-M5) -------------------------------------------------------------------------------------------

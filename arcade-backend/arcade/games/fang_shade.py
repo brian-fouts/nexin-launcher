@@ -114,8 +114,22 @@ def ground_tiles(m):
     for a, b in spans:
         low.append([min(data[k + a:k + b], default=math.inf) for k in range(0, n * n, n)])
         high.append([max(data[k + a:k + b], default=-math.inf) for k in range(0, n * n, n)])
-    return (nt, [min(col[a:b], default=math.inf) * step for a, b in spans for col in low],
-            [max(col[a:b], default=-math.inf) * step for a, b in spans for col in high])
+    return (nt, tuple(min(col[a:b], default=math.inf) * step for a, b in spans for col in low),
+            tuple(max(col[a:b], default=-math.inf) * step for a, b in spans for col in high))
+
+
+_GROUND: dict = {}  # map id -> `ground_bounds` of a real map, shared by all its matches (tuples: nobody changes them)
+
+
+def ground_bounds(m):
+    """(lowest, highest ground of map m, its `ground_tiles`)."""
+    known = _GROUND.get(m.get("id")) if fang_maps.is_real(m) else None
+    if known is None:
+        hf = m["height"]
+        known = min(hf["data"]) * hf["step"], max(hf["data"]) * hf["step"], ground_tiles(m)
+        if fang_maps.is_real(m):
+            _GROUND[m["id"]] = known
+    return known
 
 
 def covers(m):
@@ -166,10 +180,7 @@ class Shade:
         self.c = float(m["cell"])
         self.gx0, self.gy0 = float(x0), float(y0)
         self.w, self.h = int(round((x1 - x0) / self.c)), int(round((y1 - y0) / self.c))
-        hf = m["height"]
-        self.gmin = min(hf["data"]) * hf["step"]
-        self.gmax = max(hf["data"]) * hf["step"]
-        self._tiles = ground_tiles(m)  # with the room, not in the first tick
+        self.gmin, self.gmax, self._tiles = ground_bounds(m)  # with the room, not in the first tick
         self._pz = array("d", [math.nan]) * (self.w * self.h)  # ground + LIFT at each cell centre, filled lazily
         self.covers = covers(m)
         self.cover_at: dict = {}
@@ -474,7 +485,7 @@ class StaticLayers:
         if hit is not None:
             return hit
         out = cls(shade, load_file(m, key))
-        if m.get("id") in fang_maps.MAPS and fang_maps.MAPS[m["id"]] is m:
+        if fang_maps.is_real(m):
             cls._cache[key] = out  # only the real maps are shared; a test's modified copy keeps its own
         return out
 

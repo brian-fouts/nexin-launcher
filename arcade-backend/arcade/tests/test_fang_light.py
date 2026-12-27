@@ -61,7 +61,7 @@ def tiles_by_sample(m):
                 for tj in reach[j]:
                     t = tj * nt + ti
                     lo[t], hi[t] = min(lo[t], v), max(hi[t], v)
-    return nt, lo, hi
+    return nt, tuple(lo), tuple(hi)
 
 
 @pytest.mark.parametrize("which", [*fang_maps.MAPS, "slope"])
@@ -72,6 +72,27 @@ def test_the_ground_tiles_are_those_of_every_height_sample(which):
     else:
         m = fang_maps.MAPS[which]
     assert fang_shade.ground_tiles(m) == tiles_by_sample(m)
+
+
+def test_only_the_real_maps_share_their_hash_and_ground():
+    real = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
+    a, b = fang_shade.Shade(real), fang_shade.Shade(real)
+    assert a._tiles is b._tiles and fang_maps._HASHES[real["id"]] == fang_maps.map_hash(real)
+    data = [v + 5 for v in real["height"]["data"]]
+    mine = {**real, "height": {**real["height"], "data": data}}  # the same id, another ground
+    c = fang_shade.Shade(mine)
+    assert c.gmin == pytest.approx(a.gmin + 5 * real["height"]["step"]) and c._tiles != a._tiles
+    assert fang_maps.map_hash(mine) != fang_maps.map_hash(real) and fang_shade.source_hash(mine) != fang_shade.source_hash(real)
+    d = fang_shade.Shade(real)
+    assert d._tiles is a._tiles and (d.gmin, d.gmax) == (a.gmin, a.gmax)
+
+
+def test_a_room_is_made_quickly():
+    """54 to 77 ms before: every other room of the pod waited for that."""
+    game()  # the first of a process works the map out
+    ms = best_of(lambda: fang.Game({"bot_skill": "hard", "speed": "fast"}, random.Random(41)))
+    print(f"a room {ms:.1f} ms")
+    assert ms < 25.0 * perf_scale()
 
 
 def test_the_ground_tiles_cost_little_in_the_first_tick_of_a_match():
