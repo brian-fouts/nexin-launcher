@@ -5823,7 +5823,7 @@ above say *default* and this says a number, this wins.
 | A bot hero may, as a player of its own | Only a person |
 |---|---|
 | put up a piece of the plan the people have (or the default, if nobody voted) in the **wood tier**: walls, gates, towers, bells, torches, braziers, up to its difficulty's share. Wood tier = as first built; towers, bells and braziers cost some stone too | vote, propose, switch |
-| do it one at a time, as its own site, led by itself, with one villager that `bot_may` allows | give anybody the "Build the plan" order, or end it |
+| do it as its own site, led by itself, with one villager that `bot_may` allows; up to two sites at a time (item 12) | give anybody the "Build the plan" order, or end it |
 | only from stock beyond its reserve **+ 40 wood + 10 stone**, so a person can always buy a tower | stone upgrades, the forge and its smith, repairs |
 | man an empty tower with an unmarked bowman, as today | anything outside the plan; teardown |
 
@@ -5905,6 +5905,54 @@ direction to the trees, which is its use.
 4. The bot whose builder was taken gets another for its site; a raid that lost its soldiers goes home.
 5. Box text: from the vote's end with a sighting every second it shows; gone at the first builder and never back; not at night, not for a vampire, a watcher or a fallen hero; both lines fit at 1280 x 720, 844 x 390 and 390 x 844 without moving a row.
 6. The 44 all-bot matches: equal row by row.
+
+**12. Bots close the ring by the first dusk, beside people (2026-12-27; math and the builder's nine runs)**
+
+The owner wants one finished, unbroken wall. Wood and stone aren't short on day 1; walking eats the time. At 3v3, Fast, Normal, seeds 11 / 12 / 13, pieces of 30 at dusk: today 30 / 23 / 20; next piece near the last one 30 / 27 / 30;
+two sites a bot 30 / 29 / 30; **both 30 / 30 / 30** with 238-305 wood and 137-154 food left (dawn needs 54). So: both.
+
+*Where it holds:* `not bot_village()`, Normal and Hard, a person active, idle or gone, after the vote. Easy keeps its bell and tower, no wall. **All-bot villages stay exactly as they are until step 38 has passed its guard;** then
+the same rules go in there as a step of their own, with one run of the 44 + 32. 1v1 has no bot beside a person. Seconds x f.
+
+*a. The next wall piece.* A **hand** = one own site with its one worker. The missing pieces of the line, without those that have a site, in the order of `_line_queue` (open ends first, then what lies behind them). Of the **first 6** a hand takes the
+one nearest to the last line piece **that hand** put up; a hand without one takes the first piece at the end with fewer hands on it (equal: the plan's order). Other pieces keep the plan's order.
+- So the wall is one line that grows from the first gate at two ends, a hand staying at its end. No bot has a side of its own and nobody starts on "the most exposed side": both leave separate stretches, which is what the owner complained of.
+- A line piece whose wood is short is waited for. A piece that lacks only **stone** doesn't hold up the wall: the hand takes the next line piece it can pay.
+
+*b. When the wall goes first.* Until then the plan's own order, so Firelight still starts with light and Watchposts with its post. All hands go to the line, until it is closed, as soon as
+**missing line pieces x 8 s >= hands x (seconds to the building stop - 20 s)**, and from dawn of day 2 on whenever a piece is known to be missing. (8 s = 4.2 building, ~2 walking, ~2 handing over. At 3v3 with 4 hands about 1 min of 114 s Fast is left for the
+plan's first pieces; with 2 hands at 2v2 about 35 s.)
+
+*c. Two hands a bot, with a cap for the village.* Every bot may have its first hand, as today. It opens a second one only while all of this holds:
+- the hands of all bots + the villagers people gave "Build the plan" are fewer than **ceil(living workers / 5)**: 2v2 3, 3v3 4, 4v4 5, 6v6 8. Bots without a site come first;
+- food and water in stock each cover the next dawn (`upkeep_need` of everybody living);
+- the worker is one `bot_may` allows and **not the last one** on water, on wood, on stone or on food (berries and hunt together). `_builder_rank` picks, as today. Never a soldier.
+
+A hand with nothing it can build or pay goes back to its job at once, on its own: it doesn't wait for the bot's other hand.
+- *What it costs:* at most 1 more worker of 12 at 2v2, 2 of 18 at 3v3, 3 of 36 at 6v6, for at most 114 of the 145 s after the vote: 6-9% of the day's labour, and less in fact, since the same pieces are built with less walking. Soldiers,
+  arming and tower bowmen don't change, nor does what a bot leaves in stock (item 6's reserve + 40 wood + 10 stone). No income, price or build time changes.
+
+*d. Dusk.* No new site from 60 s before dusk, as today; with **6 or fewer** line pieces missing the hands go on with the line until **40 s** before dusk. A paid site is finished if its worker is there, else at dawn. Still open at dusk: one gap, on the side
+across from the first gate. The night is as today with an open wall (recall to the lit spots, no building), and the gap is the first thing at dawn (b).
+
+*e. People first.* A site of a person, or paid by a person's "Build the plan", is never a bot's piece; a piece taken down stays out; no second hand opens and no new piece is paid while a vote or proposal is open. A villager a person takes from
+a bot (item 11a) is his: the bot finds another for that site or leaves it. Item 7's table reads "up to two at a time, each with one villager".
+
+*Night 1 gets harder for vampires beside people only.* That is what the wall is for, and a ring that people close by hand does the same today. The ways in stay: whoever is still outside, the edge lunge, a bar broken, beasts. No vampire number changes here.
+
+**Done means (item 12)** - 1 to 7 set-up states in CI, 8 to 11 by hand, once, natively
+1. Two hands, line half built: after every piece paid, all pieces with a site or standing are one stretch but for at most 3 free places behind an end; in the first 20 pieces of one hand at 3v3 the mean step is <= 8 m (today 11.5-21.7).
+2. The wall-first moment by the formula, one second before and at it, for Firelight and Watchposts at 2v2, 3v3 and 6v6; on day 2 a known gap comes before a missing tower.
+3. Stone 0, wood 300, Firelight: at the wall-first moment the line goes on. Wood under the price: the hand waits and pays nothing below reserve + 40 / 10.
+4. Cap: 6v6 with 5 bots 8 hands; with 4 people's plan builders 5, one a bot, never fewer than one a bot; 2v2 one bot 2. Food one under the dawn's need: no second hand.
+5. The last worker on water, wood, stone and food is never the second hand; no soldier ever; a hand without work is back at its job within 2 s while the other builds.
+6. 6 missing at 50 s before dusk: goes on; 7 missing: no new site; at 39 s: none in both.
+7. `test_no_takeover.py`, person active, idle and gone, two hands: no hand-given villager, no person's site, nothing during a proposal. An all-bot match gives the same rows as before, tick by tick to dusk of day 1.
+8. **Ring closed at the first dusk** (every line piece finished), one idle person, Normal, Fast: 3v3 with two bots, seeds 11-20: **at least 9 of 10 for each plan**. 2v2 with one bot and 6v6 with five, seeds 11-15: at least 13 of 15 over the three plans, each.
+   A ring that isn't closed misses at most 3 pieces, all in one gap.
+9. In the same runs at dusk: food and water >= the next dawn's need, nobody hungry at dawn 2, wood never under the reserve through a bot; what was gathered on day 1 (all four goods) >= 85% of the same seeds before the change; every tower that stands is manned as before.
+10. The 3v3 runs go on to dawn 2: bot vampires that were awake at dusk have a contact in >= 80%. Under it nothing is loosened: the log comes to the game-designer.
+11. The 44 all-bot matches: equal row by row (one of them in CI is enough if 7 holds).
 
 **Done means (TP)** - by formula or a set-up state, no sims in CI
 1. Seven line sizes, three plans, 11 values of S0: pieces as item 1 (+-2), all placeable in build order, straight runs, 4 corners; every prefix of the wall order is one connected line.
