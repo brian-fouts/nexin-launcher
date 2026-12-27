@@ -1248,3 +1248,95 @@ def test_a_village_only_bots_run_raids_as_before():
     assert len(spots) == 1 and g.nest_empty == {} and g.raids_out == (0, 0)
     g.day += 1
     assert g.nest_known(bs[0])[0] in spots
+
+
+# --------------------------------------------------------------- the search on foot after the fire (item 10g point 7, check 18)
+def searching(spot_i=6, away=None, mode="search"):
+    """A hero bot at the entrance of a nest it just burnt, a vampire `away` m from the spot, out of everybody's sight."""
+    g, bs, spots = raiders()
+    (b,), = [set_out(g, bs)]
+    r, spot = g.bot_raids[b.pid], spots[spot_i]
+    for v in g._players():
+        if v.side == rp.V:
+            v.x, v.y, v.hp, v.max = 3.0, 3.0, 1e9, 1e9
+    g.vampire_bot = lambda u, dt: None
+    g.sees = lambda a, c: False
+    if away is not None:
+        sleeper = next(v for v in g._players() if v.side == rp.V)
+        sleeper.x, sleeper.y = spot[0] + away, spot[1]
+    b.x, b.y = g._walkable(spot[0], spot[1] - 6.4)
+    g._halt(b)
+    b.hp = b.max = 1e9
+    r.update(spot=spot, mode=mode, t=g.t, vd=0)
+    for i in r["soldiers"]:
+        v = g.units[i]
+        v.x, v.y = g._walkable(b.x, b.y - 12)
+        if mode == "search":  # after the fire they wait out in the open
+            v.leader, v.job = None, ("hold", v.x, v.y)
+    del g.hero_bot
+    return g, b, r, spot
+
+
+def walk_it(g, b, until=lambda r: False):
+    way, end = [], g.t + 30 * g._f()
+    while b.pid in g.bot_raids and g.t < end and not until(g.bot_raids[b.pid]):
+        g.step(0.05)
+        way.append((round(b.x, 3), round(b.y, 3)))
+    return way
+
+
+@pytest.mark.parametrize("i", range(9))
+def test_the_two_rounds_come_by_every_place_near_a_burnt_nest_in_time(i):
+    """Whoever stands within 4.5 m, wherever the rock and the trees leave room, was within his touch."""
+    g, b, r, spot = searching(i)
+    t = g.t
+    way = walk_it(g, b)
+    assert r["done"] and g.t - t <= 16 * g._f() + 0.3 and spot in g.nest_empty
+    cells = [g.nav.center(k) for k in range(len(g.nav.walk)) if g.nav.walk[k] and math.dist(g.nav.center(k), spot) <= 4.5]
+    assert all(min(math.dist(c, p) for p in way) <= 1.5 for c in cells if g._free(*c))
+
+
+@pytest.mark.parametrize("mode", ["search", "storm"])
+def test_a_vampire_beside_the_nest_is_touched_on_the_second_round_and_the_trace_stays(mode):
+    g, b, r, spot = searching(away=3.5, mode=mode)
+    walk_it(g, b, until=lambda r: r["met"])
+    assert r["met"]
+    g._raid_end(b, r)
+    assert g.nest_empty == {} and (spot, g.day) in g.bot_raided  # not again today, but tomorrow
+    if mode == "storm":
+        return  # the soldiers walk along there and may touch one farther off
+    g, b, r, spot = searching(away=6.0)
+    walk_it(g, b)
+    assert not r["met"] and spot in g.nest_empty
+
+
+def test_a_search_broken_off_leaves_the_spot_open():
+    g, b, r, spot = searching()
+    walk_it(g, b, until=lambda r: "walk" in r and len(r["walk"]) == 1)  # the first round done
+    g.left = 1.0  # dusk is near: home
+    g._raid_step(b, r)
+    assert b.pid not in g.bot_raids and g.nest_empty == {} and (spot, g.day) in g.bot_raided
+    g, b, r, spot = searching()
+    g._goto = lambda *a, **k: None  # held up: the time runs out
+    walk_it(g, b)
+    assert b.pid not in g.bot_raids and not r["done"] and g.nest_empty == {}
+
+
+def test_the_search_goes_the_same_way_whoever_hides_there():
+    """Nothing tells of the vampire until the touch."""
+    ways = []
+    for away in (None, 3.5):
+        g, b, r, _ = searching(away=away)
+        ways.append(walk_it(g, b, until=lambda r: r["met"]))
+    n = len(ways[1])
+    assert n > 40 and ways[0][:n - 5] == ways[1][:n - 5]
+
+
+def test_a_village_only_bots_run_watches_the_fire_as_before():
+    g, bs, spots = raiders()
+    g.bots.add("h0")
+    set_out(g, bs)
+    b = bs[0]
+    r = g.bot_raids[b.pid]
+    r["mode"], g.burnt[r["spot"]] = "burn", g.t + 99
+    assert g._raid_step(b, r) and r["mode"] == "watch" and "walk" not in r
