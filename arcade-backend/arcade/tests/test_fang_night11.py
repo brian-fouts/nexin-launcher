@@ -707,6 +707,12 @@ def test_every_night_line_exists_and_goes_to_its_own_side_only():
     assert "1 sent to the quarry at night was killed" not in lines["h1"]
     assert "Hero 1 was killed chasing the vampire alone" in lines["h0"] + lines["h1"]
     assert any(ln.startswith("bear broke the east wall at night (wood)") for ln in lines["h1"])
+    g.nsum["chase"].clear()
+    g.night_note_death(h1, bear)  # a beast is named, if somebody saw it, and never called the vampire
+    g.seen[fang.HUMANS] = set()
+    g.night_note_death(h1, bear)
+    assert g.nsum["chase"] == ["Hero 1 was killed by a bear, alone in the dark", "Hero 1 was killed alone in the dark"]
+    g.seen[fang.HUMANS] = {bear.uid}
     assert lines["v1"] == ["bear lost at the east wall"]
     assert lines["v0"] == []
     for p in ("v0", "v1"):  # a human line never reaches the vampire side, nor the other way round

@@ -1479,6 +1479,8 @@ class VampireCore:
         if not self.thinks(u):  # cto I3: its own slot
             if u.path and u.dest is not None and (u.act is None or u.act[0] == "drag") and u.target is None:
                 self._goto(u, *u.dest, repath=math.inf, layer="o")  # steers every tick, never re-plans (no overshoot ping-pong)
+            elif u.dest is not None and u.preq is None and not u.path and u.act is None and u.target is None and self.beside_person():
+                u.mx = u.my = 0.0  # there: it doesn't run on until its next think (it went to and fro over a feint's stand)
             return  # cto I3: thinks at 4 Hz
         seen = self.bot_live(u)  # step 9 (K1): its own eyes and its creatures', not the whole coven's sight
         humans = self._seen_humans(seen)
@@ -1531,19 +1533,25 @@ class VampireCore:
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         speed = fang_maps.unit_speed(u.base, self.speed)
         far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.known_lit_r() + HOME_OUT_M)  # >= any way home
-        wx, wy, home_d = self._home_way(u, nx, ny) if self.left <= self.home_need_s(u) else \
-            (nx, ny, far)  # cto: the way round is only worked out once dawn is near
-        if self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
+        kept = self.home_kept(u)
+        wx, wy, home_d = kept or (self._home_way(u, nx, ny) if self.left <= self.home_need_s(u) else
+                                  (nx, ny, far))  # cto: the way round is only worked out once dawn is near
+        if kept or self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
             u.target, u.prey, u.flee = None, None, None
             self.feint_cancel(u)  # step 11 fix round 1: a feint still on its way to the rim is given up for home
             if home_d > 1.0:
                 if not self.dim(u) or self.dim_way(u, nx, ny, entry=True) is None or not self.bot_walk(u, nx, ny, entry=True):
+                    if kept is None:
+                        wx, wy = self.home_keep(u, nx, ny, wx, wy)
                     self._goto(u, wx, wy, layer="o")  # (no dark way at all: the sun is worse)
             else:
                 self._halt(u)
             return
         dim = self.dim(u)
-        if (dim or self.visit_of(u)["stage"] == "wait") and u.act is None and u.target is None and u.lit and self.leave_light(u):
+        if (dim or self.visit_of(u)["stage"] == "wait") and u.act is None and u.target is None and u.lit and \
+                (u.flee is None or not self.beside_person()) and self.leave_light(u):  # (on the run it runs on)
+            if self.beside_person():
+                self.bn(u)["seek"] = u.goal = None  # what it was on its way to leads through this light: not there again
             return  # step 38 round 1: the lamps went on round it, or it is too weak to stand in the light
         if u.flee is not None:
             if math.hypot(u.flee[0] - u.x, u.flee[1] - u.y) > 1.5:
@@ -1719,6 +1727,33 @@ class VampireCore:
                 best = (first or out or (nx, ny), r * abs(way))
         (fx, fy), arc = best  # no dark way round either side: the shorter way, as far as it is dark
         return fx, fy, max(d, arc)
+
+    def home_keep(self, u, nx, ny, wx, wy):
+        """It sets out for home: the way it takes now is the one it keeps (beside a person). Worked out anew from every spot,
+        the way round one side and then the other came out shorter, and it stood till dawn. Returns the first point."""
+        if self.beside_person():
+            way = self.round_way(u, nx, ny) or [(wx, wy)]
+            while len(way) > 1 and self._dark_way(u.x, u.y, *way[1]):
+                way.pop(0)
+            u.homing = {"day": self.day, "way": way, "lights": self.known_pools()}
+            return way[0]
+        return wx, wy
+
+    def home_kept(self, u):
+        """(x, y, metres) of the way home it is on, or None: none yet, its end reached, or its side knows other lights now."""
+        h = getattr(u, "homing", None)
+        if h is None:
+            return None
+        way = h["way"]
+        while len(way) > 1 and math.hypot(way[0][0] - u.x, way[0][1] - u.y) <= 2.0:
+            way.pop(0)
+        nx, ny = u.nest[:2] if u.nest else u.home[:2]
+        if h["day"] != self.day or h["lights"] != self.known_pools() or way[-1] != (nx, ny) and \
+                math.hypot(way[-1][0] - u.x, way[-1][1] - u.y) <= 2.0:
+            u.homing = None
+            return None
+        pts = [(u.x, u.y), *way]
+        return *way[0], sum(math.dist(a, b) for a, b in zip(pts, way))
 
     def _bot_may_take_animal(self, x, blood, seen=None, hunger=ANIMAL_BLOOD):
         """N12 round 3: below 60% blood (`hunger`: the ritual gate while a bot wants a batterer, siege pacing fix 2),

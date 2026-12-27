@@ -11,6 +11,7 @@ import math
 DIM_BLOOD = 0.5
 DIM_CLEAR = 2.0  # m past a pool's edge
 START_M, ENTRY_M, NEAR_M = 14.0, 4.0, 2.5  # m to the nearest dark ground from where it stands, from its stand, from an animal
+OUT_M, OUT_TRIES = (START_M,), 8  # the way out of a pocket: so far, and so many cells looked at
 LAMP_M = 5.0  # m past a lamp's reach
 LAMP_EARLY_S = 30.0  # x f before dusk
 LAMP_EVERY = 1.0  # x f between two searches for shade
@@ -66,16 +67,48 @@ class BotDim:
     def dim_way(self, u, x, y, entry=False):
         """The point a walk in the dark it knows leads to for x, y (an `entry`: its stand just outside a pool), or None when no
         such way leads there."""
+        link = self._dim_link(u, x, y, entry)
+        return link and link[0]
+
+    def _dim_link(self, u, x, y, entry):
+        """(that point, the cell of the layer its way begins at), or None."""
         if not entry and self.lights_on() and any((lx - x) ** 2 + (ly - y) ** 2 < (r + DIM_CLEAR) ** 2 for lx, ly, r in self.known_pools()):
             return None
         a = self._dim_cell(u.x, u.y, START_M)
-        b = self._dim_cell(x, y, ENTRY_M if entry else NEAR_M) if a >= 0 else -1
+        b = self._dim_cell(x, y, ENTRY_M if entry else NEAR_M) if a >= 0 or self.beside_person() else -1
         if b < 0:
             return None
-        ra = self.paths.region(a, self._dim_key)
-        if ra is None or ra != self.paths.region(b, self._dim_key):
-            return None
-        return (x, y) if b == self.nav.cell_of(x, y) else self.nav.center(b)
+        ra, rb = self.paths.region(a, self._dim_key) if a >= 0 else None, self.paths.region(b, self._dim_key)
+        if ra is None or ra != rb:
+            a = self._dim_out(u, rb, x, y) if rb is not None and self.beside_person() else -1
+            if a < 0:
+                return None
+        return (x, y) if b == self.nav.cell_of(x, y) else self.nav.center(b), a
+
+    def _dim_out(self, u, to, x, y):
+        """It stands in a pocket (its nest between rocks, the strip between the light and the map's edge): the cell to walk to
+        first, nearer to the light than DIM_CLEAR but not in it: the nearest of region `to` with a straight dark way there,
+        else the first leg of `round_way` to x, y. -1: none. Kept until it is there; looked for once a second at most."""
+        key, nav = (self._dim_key, self.nav.nav_version, to), self.nav
+        was = getattr(u, "dim_out", None)
+        if was is not None and was[0] == key and was[1]:
+            way = was[1]
+            while len(way) > 1 and math.dist(way[0], (u.x, u.y)) <= 2.0:
+                way.pop(0)
+            if self._dark_way(u.x, u.y, *way[0]) and math.dist(way[0], (u.x, u.y)) > 1.0:
+                return nav.cell_of(*way[0])
+        if was is not None and self.t < was[2]:
+            return -1
+        way = None
+        for reach in OUT_M:
+            at = sorted((math.dist(nav.center(c), (u.x, u.y)), c) for c in nav.cells_near(u.x, u.y, reach)
+                        if self.paths.region(c, self._dim_key) == to)
+            way = next(([nav.center(c)] for _d, c in at[:OUT_TRIES] if self._dark_way(u.x, u.y, *nav.center(c))), None)
+            if way:
+                break
+        way = way or self.round_way(u, x, y)
+        u.dim_out = key, way, self.t + 1.0
+        return nav.cell_of(*way[0]) if way else -1
 
     def dim_food(self, u, x, y):
         """May a wounded bot go for the animal, carcass or herd at x, y? A dark way, and no bow it saw lately in reach."""
@@ -86,17 +119,18 @@ class BotDim:
         if not self.dim(u):
             self._goto(u, x, y, layer="o", repath=repath)
             return True
-        to = self.dim_way(u, x, y, entry)
-        if to is None:
+        link = self._dim_link(u, x, y, entry)
+        if link is None:
             self.leave_light(u)
             return False
+        to, a = link
         k = self.nav.cell_of(u.x, u.y)
         if math.hypot(x - u.x, y - u.y) <= math.hypot(x - to[0], y - to[1]) + NEAR_M:
             self._goto(u, x, y, layer="o", repath=1.0)  # the last steps
-        elif k >= 0 and self.paths.ok(k, self._dim_key):
+        elif k >= 0 and self.paths.ok(k, self._dim_key) and (k == a or self.paths.region(k, self._dim_key) == self.paths.region(a, self._dim_key)):
             self._goto(u, *to, layer=self._dim_key, repath=1.0)
-        else:  # it stands in a pool or on its rim: out first
-            self._goto(u, *self.nav.center(self._dim_cell(u.x, u.y, START_M)), layer="o", repath=1.0)
+        else:  # it stands in a pool, on its rim or in a pocket: out first
+            self._goto(u, *self.nav.center(a), layer="o", repath=1.0)
         return True
 
     def leave_light(self, u):

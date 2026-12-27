@@ -7,7 +7,7 @@
 // (F follow, G gather, E build sites, H hold, Q ring the bell); food, water, wood and stone sit in the top bar; the
 // first match's hints in the bottom panel's hint slot. Nothing is drawn over the 3D view but the popover.
 import { stored } from "../storage";
-import { NightLosses, PLAQUE_MEANING, PlaqueFades, bellLine, drawPlaque, freshKnown, noticeLine, placePlaques, plaqueWants, reportKey, reportLine, takenLine, type InfoLine, type KnowRow } from "./fangKnow";
+import { NightLosses, PLAQUE_MEANING, PlaqueFades, bellLine, drawPlaque, freshKnown, noticeLine, placePlaques, plaqueWants, reportKey, reportLine, SightNames, takenLine, type InfoLine, type KnowRow } from "./fangKnow";
 import { HintSlot, type HintTier } from "./fangHintSlot";
 import { keepList, mapDiffers, mergeStatic } from "./fangWire";
 import type { HintLook } from "./hud";
@@ -128,6 +128,7 @@ export default function fang(c: GameCtx): GameClient {
   const say = (t: string, tier: HintTier = "answer", look: HintLook | null = null, hold?: number, key?: string) =>
     slot.post(tier, t, performance.now(), look, hold, key);
   const sayLine = (l: InfoLine, tier: HintTier, key?: string) => say(l.text, tier, l.look, undefined, key);
+  const sights = new SightNames(); // one name a sighting
   const losses = new NightLosses(); // audit #1: the night's losses you learned of, for the dawn line
   let dawnText: string | null = null; // step 11: the dawn losses line, joined by the night summary that follows it
   let dawnFull = "", dawnShort = ""; // the same line, and what the open plan panel has room for
@@ -711,7 +712,7 @@ export default function fang(c: GameCtx): GameClient {
           if (e.c !== "bar" || !tips.add("bar", TIP.bar, true)) say(e.line, "news", { tone: "danger" });
         }
         else if (e.k === "bhit") scene.village.shake(e.b, now); // step 8: a beast's blow shakes the wall (no debris, no text)
-        else if (e.k === "report") sayLine(reportLine(e), "report", reportKey(e)); // step 13: over any tip at once; audit #4: once per creature, refreshed in place, then it ages
+        else if (e.k === "report") sayLine(reportLine(sights.keep(e, now)), "report", reportKey(e)); // step 13: over any tip at once; audit #4: once per creature, refreshed in place, then it ages
         else if (e.k === "missing" || e.k === "back") {
           const l = noticeLine(e);
           if (e.k === "missing") losses.add(e.n, e.at); // audit #1: counted at dawn

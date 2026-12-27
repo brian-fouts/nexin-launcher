@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { HINT_TIERS, HOLD_MS, HintSlot, REPOST_MS } from "./fangHintSlot";
 import { MARKER_EMBLEM } from "./fangIcons";
 import {
-  AVOID_PAD, LAST_ON_SCREEN_S, LAST_STALE_S, NightLosses, PLAQUE_H, freshKnown, placePlaques, plaqueBox, plaqueWants, reportKey, reportLine, takenLine,
+  AVOID_PAD, LAST_ON_SCREEN_S, LAST_STALE_S, NightLosses, PLAQUE_H, freshKnown, placePlaques, plaqueBox, plaqueWants, reportKey, reportLine, SIGHT_MS, SightNames, takenLine,
   type KnowRow,
 } from "./fangKnow";
 import { KIND, STATE } from "./fangLogic";
@@ -218,6 +218,17 @@ describe("verifier 2026-12-20: sightings refresh in place; a refusal stays reada
     // only a new command prompt takes the slot from it
     s2.post("answer", "Can't build there: Blocked: pick open ground", 10000);
     expect(s2.pick(10100, { command: CMD_TARGET.gather })?.text).toBe(CMD_TARGET.gather);
+  });
+  it("two who watch the same creature: the line keeps the first name while the sight lasts", () => {
+    const s = new HintSlot(), names = new SightNames();
+    const tell = (n: string, now: number, u = 41) => {
+      const e = names.keep({ k: "report", n, kind: 3, u, ago: 0, at: "east of the village" }, now), l = reportLine(e);
+      s.post("report", l.text, now, l.look, undefined, reportKey(e));
+      return s.line("report", now)!.text;
+    };
+    for (let t = 0; t < 4000; t += 400) expect(tell(t % 800 ? "Tilde" : "Zola", t)).toBe("Zola saw a creature east of the village, just now");
+    expect(tell("Tilde", 4000, 42)).toContain("Tilde saw"); // another creature, another watcher
+    expect(names.keep({ n: "Tilde", u: 41 }, 3600 + SIGHT_MS + 1).n).toBe("Tilde"); // a new sight, whoever tells first
   });
   it("the same creature seen again updates the line in place: no re-post, no new timer, never '0 s ago'", () => {
     const s = new HintSlot();

@@ -554,7 +554,14 @@ class BotNight:
             elif u.kind == self.HERO and u.pid is not None and killer is not None and \
                     (killer.kind == self.VAMPIRE or (killer.kind == self.CREATURE and killer.side == self.VAMPIRES_SIDE)) \
                     and self.pool_light(u.x, u.y) < self.T_DETECT and self.lone(u):
-                self.nsum["chase"].append(f"{self.names.get(u.pid, 'A hero')} was killed chasing the vampire alone")
+                who = self.names.get(u.pid, "A hero")
+                if killer.kind == self.VAMPIRE:
+                    line = f"{who} was killed chasing the vampire alone"
+                elif killer.uid in self.seen.get(self.HUMANS_SIDE, ()):  # K1: the species only when a human saw the beast
+                    line = f"{who} was killed by a {killer.sub}, alone in the dark"
+                else:
+                    line = f"{who} was killed alone in the dark"
+                self.nsum["chase"].append(line)
         elif u.kind == self.CREATURE and u.side == self.VAMPIRES_SIDE and u.pid is not None:
             wall = min((b for b in self.buildings.values() if b.kind in ("wall", "gate") and b.bid in self.vknown),
                        key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y), default=None)

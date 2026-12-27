@@ -244,6 +244,20 @@ export function reportLine(e: { n?: string; kind?: number; ago?: number; at?: st
   return { text: `${e.n ?? "A villager"} saw ${what} ${e.at ?? "nearby"}, ${ago < 1 ? "just now" : `${ago} s ago`}`, look: { tone: "bone" } };
 }
 
+/** Who told of a creature: with several watchers the server names one and then another, so the line keeps the first name
+ *  while the sight lasts (the next report within SIGHT_MS of the last). */
+export const SIGHT_MS = 6000;
+export class SightNames {
+  private by = new Map<string, { n: string | undefined; at: number }>();
+  keep<T extends { n?: string; kind?: number; u?: number }>(e: T, now: number): T {
+    const key = reportKey(e), was = this.by.get(key);
+    const n = was && now - was.at <= SIGHT_MS ? was.n : e.n;
+    if (this.by.size > 200) for (const [k, s] of this.by) if (now - s.at > SIGHT_MS) this.by.delete(k);
+    this.by.set(key, { n, at: now });
+    return { ...e, n };
+  }
+}
+
 /** `c` (VS): the title code of who had one.
  *  fx "missing" / "back": a name, and for missing where the village last saw them (a place word, never a spot: K2). */
 export function noticeLine(e: { k: string; n?: string; at?: string; c?: number }): InfoLine | null {

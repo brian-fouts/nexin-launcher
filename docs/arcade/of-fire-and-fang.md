@@ -4616,7 +4616,7 @@ No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is
   village lit radius + 8 m.
 - **Lines** (hint slot, own side only): the dusk count joins "<o> sent out at night are outside the light"; at dawn
   the summary (fx `nightsum`, <= 4 lines) follows the losses line: "2 sent to the quarry at night were killed",
-  "<name> was killed chasing the vampire alone", "bear broke the east wall at night (wood)" (the species only if a
+  "<name> was killed chasing the vampire alone" (by a beast: "<name> was killed by a boar, alone in the dark", with nobody seeing it "<name> was killed alone in the dark"), "bear broke the east wall at night (wood)" (the species only if a
   human saw the beast at the break, else "the east wall was broken at night (wood)"); vampires: "bear lost at
   the south wall".
 - **FN-T**: one `lit_spots()` recompute at 6v6, 32 lights: ~6 ms -> ~2.3 ms on the Mac, also right after a building
