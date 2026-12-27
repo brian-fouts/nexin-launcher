@@ -885,6 +885,27 @@ export class FangScene {
       if (side === VAMPIRES && !v.own) { v.own = true; this.warmVampire(v.model, true); }
     }
   }
+  /** The nests' rock, crypt and soil: 6 programs that were built when the first cave came into the picture, 30 to 65 ms on
+   *  the way through town. Built at the second frame instead (the first one sets the side and which sky light casts, and
+   *  programs depend on both), and drawn in one picture once their textures are in, wherever they stand: that uploads
+   *  their geometry and textures too. */
+  private nestWarm: "no" | "building" | "built" | "drawing" | "done" = "no";
+  private warmNests() {
+    if (this.frameNo < 2 || this.nestWarm === "done" || this.nestWarm === "building") return;
+    const parts: THREE.Mesh[] = [];
+    this.scene.getObjectByName("nests")?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.userData.caster) parts.push(m); });
+    if (this.nestWarm === "no") {
+      this.nestWarm = "building";
+      const probe = new THREE.Group(), one = new Set<unknown>(); // one mesh per material: the clones share theirs
+      for (const m of parts) if (!one.has(m.material)) { one.add(m.material); const p = new THREE.Mesh(m.geometry, m.material); p.receiveShadow = m.receiveShadow; probe.add(p); }
+      const built = () => { this.nestWarm = "built"; };
+      this.prebuild(probe).then(built, built);
+    } else if (this.nestWarm === "built") {
+      if (this.status !== "ready" || this.tex.pending) return;
+      this.nestWarm = "drawing"; // this frame draws them all
+      for (const m of parts) m.frustumCulled = false;
+    } else { this.nestWarm = "done"; for (const m of parts) m.frustumCulled = true; }
+  }
   private warmVampire(model: THREE.Object3D, own: boolean) {
     const made: THREE.Material[] = [], probe = new THREE.Group(), base = SkeletonUtils.clone(model);
     wear(base, (x) => this.pooled(x), []);
@@ -1231,6 +1252,7 @@ export class FangScene {
     this.water.userData.time.value = now / 1000;
     this.beasts.update(units, dt, this.enchanted, this.camera, this.look, this.torchCut, this.rig.pool.length); // step 8: the creatures (procedural-animals bakes)
     this.warmVampires(viewer.side);
+    this.warmNests();
     CHOP_CLAIMS.reset();
     this.drag.begin(units, this.drags, dt); // F6: drags from the view, let-goes timed
     const human = viewer.side === HUMANS; // the townspeople's way in and out: on a human's page only, never a vampire's figure
