@@ -1168,6 +1168,8 @@ class VampireCore:
             self.huddle_hits += 1  # N17 summary: the swords held the huddle
         if t.kind == self.VAMPIRE and by is not None and by.kind in (self.SOLDIER, self.HERO):
             self.count_hit(t, ranged)
+        if t.kind == self.VAMPIRE and by is not None and by.side == self.HUMANS_SIDE:
+            t.struck[by.uid] = self.t  # step 38: by day its bot answers him (`day_answer`)
         if by is not None and not ranged:
             self.fought(by, t)  # VS-R2: a blow that landed (an arrow counted as it was loosed)
         if t.act is not None and t.act[0] == "burn":
@@ -1482,6 +1484,8 @@ class VampireCore:
         # break off: 2 strikes from soldiers / heroes (fresh ones), or blood under 50% in a fight with a human
         if isinstance(u.target, int) and u.target not in seen:
             u.target = None  # VB-R1: out of its view; `_bot_prey` goes on from where it last saw it
+        if not self.night() and self.day_answer(u, humans):
+            return  # step 38: struck by day it strikes back or runs (the break-off below doesn't count here)
         tg = self.units.get(u.target) if isinstance(u.target, int) else None
         hunting = u.prey is not None or u.target is not None or (u.act is not None and u.act[0] == "feed")
         if u.hits_taken and self.t - u.last_hit > HIT_FORGET_S * f:

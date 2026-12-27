@@ -137,6 +137,8 @@ class Unit:
         self.sun_since = None  # young vampires: when it found itself in sun (the grace)
         self.burn = 0.0  # vampires: burnable sun seconds (step 6 turns them into damage)
         self.shade_end = None  # young vampires: seconds until the sun reaches its spot (None = not within the window)
+        self.struck = {}  # who struck it lately {uid: match second}, and a vampire bot's answers by day (step 38)
+        self.answer_t = self.run_t = self.run_next = -math.inf
         self.retreat = None  # a vampire bot's way to shade (waypoints); always None for a person's vampire
         self.sunmemo = None  # young vampires: the look-ahead memo
         self.mult = 1.0  # speed multiplier (hungry x0.75, carrying x0.7 to x1: fang_skills.walk_mult)
@@ -620,7 +622,7 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
         for u in self.units.values():
             if not u.alive:
                 continue
-            if u.retreat is not None:
+            if u.retreat is not None and not self.struck_on_way(u):
                 self._steer_retreat(u)
             elif u.kind == CREATURE:
                 if self.started:

@@ -902,7 +902,9 @@ def _bot_match(n, nights, seed, skill="normal", watch=False):
             # step 5 FM5: trunks and props block sight, so the coven's sight and this bot's own eyes (step 9 K1) differ
             # more; the cap is on what the bot itself sees (bots perceive fairly), not on what its side sees
             threat = g.bot_threat(t, humans=g._seen_humans(g.bot_live(u)), bot=u)
-            if g.on_visit(u):  # VB1 item 3 (item 10): on a visit its rule; elsewhere, and by day, today's
+            if not g.night() and tg in u.struck:
+                ok = True  # step 38: struck by day it strikes back by a sum of its own (test_fang_struck)
+            elif g.on_visit(u):  # VB1 item 3 (item 10): on a visit its rule; elsewhere, and by day, today's
                 vis = g.visit_of(u)  # `wound`: the last-resort lunge, one blow and out, has its own rule
                 ok = g.wound_affords(u, t, t.x, t.y, g._seen_humans(g.bot_live(u)), vis["depth"]) if vis["wound"] \
                     else g.visit_affords(u, threat)
@@ -912,6 +914,18 @@ def _bot_match(n, nights, seed, skill="normal", watch=False):
                 over.append((g.t, u.uid, threat, u.hp))
         return engage(u, tg, bid)
     g.engage = checked
+    g.stood = 0  # step 38: the most blows in a row a bot took by day, awake, without striking or moving
+    row, hurt = {}, g.hurt
+
+    def blow(t, dmg, by, ranged=False):
+        if by is not None and by.kind == fang.VAMPIRE:
+            row.pop(by.uid, None)
+        elif by is not None and t.kind == fang.VAMPIRE and not ranged and not g.night() and t.state != fvp.SLEEPING:
+            x, y, n = row.get(t.uid, (t.x, t.y, 0))
+            row[t.uid] = (x, y, n + 1) if math.hypot(t.x - x, t.y - y) < 0.5 else (t.x, t.y, 1)
+            g.stood = max(g.stood, row[t.uid][2])
+        hurt(t, dmg, by, ranged)
+    g.hurt = blow
     st = g.static()
     end = nights * (st["day_s"] + st["night_s"])
     vs = [u for u in g._players() if u.side == fang.VAMPIRES]
@@ -951,8 +965,9 @@ def test_all_bot_6v6_day_1_loses_no_vampire_and_never_engages_over_the_threat_ca
 @pytest.mark.slow
 def test_all_bot_6v6_night_1_loss_rate_over_30_seeds():
     """N12 round 3 Done means 3: seeds 1-30, 6v6 Normal, one day + night: <= 30 of 180 vampires dead (1/6), <= 7 of
-    30 seeds with >= 2 dead (P = 26.3% at p = 1/6), 0 day-1 deaths, the threat cap never exceeded. ~4 min."""
-    dead, two, day1, overs = 0, 0, 0, 0
+    30 seeds with >= 2 dead (P = 26.3% at p = 1/6), the threat cap never exceeded. Day-1 deaths: <= 1 (game-designer,
+    step 38: found by day it may end badly now and then), and nobody takes three blows in a row by day standing still."""
+    dead, two, day1, overs, stood = 0, 0, 0, 0, 0
     for seed in range(1, 31):
         g, vs, over = _bot_match(6, 1, seed=seed)
         n = sum(not v.alive for v in vs)
@@ -960,8 +975,10 @@ def test_all_bot_6v6_night_1_loss_rate_over_30_seeds():
         two += n >= 2
         day1 += g.dead_at_dusk or 0
         overs += len(over)
-    print(f"6v6 night 1 over 30 seeds: {dead}/180 dead, {two}/30 seeds >= 2 dead, {day1} day-1 deaths, {overs} over cap")
-    assert dead <= 30 and two <= 7 and day1 == 0 and overs == 0
+        stood = max(stood, g.stood)
+        print(seed, n, g.dead_at_dusk, g.stood, flush=True)
+    print(f"6v6 night 1 over 30 seeds: {dead}/180 dead, {two}/30 seeds >= 2 dead, {day1} day-1 deaths, {overs} over cap, {stood} blows standing still")
+    assert dead <= 30 and two <= 7 and day1 <= 1 and overs == 0 and stood < 3
 
 
 def test_all_bot_1v1_three_nights_the_vampire_lives_and_never_engages_over_the_threat_cap():
