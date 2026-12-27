@@ -131,8 +131,9 @@ export function armShortfall(cost: Record<string, number> | undefined, s: Stock,
   return Object.entries(cost ?? {}).filter(([k, n]) => have(k) < n).map(([k, n]) => [k, n - have(k)]);
 }
 
-/** The same on a phone held upright, where a tooltip line holds some 50 letters. */
-export const ABOUT_BRIEF: Record<string, string> = { forge: "Pick a villager to work here: weapons for less." };
+/** The same on a phone held upright: one whole line of the tooltip at 360 px (292 px of text). What a forge gives by where it
+ *  stands is there before it is placed. */
+export const ABOUT_BRIEF: Record<string, string> = { forge: "Weapons cost less; 25% faster near the centre." };
 export const briefly = (items: ShopItem[]) => items.map((i) => (ABOUT_BRIEF[i.key] ? { ...i, about: ABOUT_BRIEF[i.key] } : i));
 
 /** An Arm tile's last tooltip line: who takes the weapon, and where. */
