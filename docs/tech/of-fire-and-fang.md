@@ -1936,6 +1936,7 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 
 **Why a Fang tick got slower between 67e3de66 and e28c6a63 (not urgent, noted 2026-12-26)**
 - **What:** live, the average tick went from 1.52 ms (one human bot fewer) to 2.23 ms; 2e0c3c33 has 2.09. The slowest 1% barely moved (4.8 to 5.0 ms). On the Mac an extra bot costs about 17% and Python 3.15 3-5%, which makes about 1.85 ms, so roughly 0.25-0.4 ms is unexplained. The town plans' own code measured 0.01-0.02 ms a tick there.
+- **Measured later (2026-12-27):** 65c6c8eb 2.04 ms on average, 4.9 ms for the slowest 1%; 2e0c3c33 had 2.09 and 4.9.
 - **Why a Pi:** that range holds both the town plans (steps 24-28a) and the version update e19fc5f7 (Python 3.15 and packages); a Pi may take the new Python differently from the Mac.
 - **How:** both images on the same idle Pi worker, one after the other; same seed and line-up, 3 matches each, CPU time per tick; then the old game code on the new image, which separates code from Python. About half an hour. Not on a worker with live matches.
 - **Where to look:** if it's the code, profile `fang_build.py`, `fang_night.py`, `fang_botplan.py` and `fang_village.py`; if it's Python, compare the pinned packages and the image's build of Python.
@@ -1952,5 +1953,6 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 
 **The first tick of a match draws all sun shade at once (from the cto, 2026-12-27)**
 - **What:** 57 ms on the Mac in 6v6, then nothing above 6.4 ms in 9,000 ticks. Live, about 4 of 75,500 ticks took over 50 ms in two days, two of them 100-250 ms; the metric doesn't say which ticks, but this is the likely cause. It holds up the other rooms in that pod.
+- **Confirmed live on 2026-12-27 (65c6c8eb):** exactly one tick of 100 to 250 ms per match, 2 in 10,899 ticks over two matches, in the first seconds (before tick 73 in one of them). Every release of the last day has it. It holds up every other room in that pod at that moment, so it's worth doing before more people play at the same time.
 - **Fix:** spread the first shade over several ticks before play starts, or keep it per map in the process. Target: at most 10 ms a tick on the Mac.
 - **Where to look:** `_advance_layers` -> `Dyn._finish` -> `caster_cells` (`fang_sunrules.py`, `fang_shade.py`).
