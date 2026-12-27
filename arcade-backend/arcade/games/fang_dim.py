@@ -12,6 +12,7 @@ DIM_BLOOD = 0.5
 DIM_CLEAR = 2.0  # m past a pool's edge
 START_M, ENTRY_M, NEAR_M = 14.0, 4.0, 2.5  # m to the nearest dark ground from where it stands, from its stand, from an animal
 OUT_M, OUT_TRIES = (START_M,), 8  # the way out of a pocket: so far, and so many cells looked at
+LIT_TIMES, LIT_S = 6, 5.0
 LAMP_M = 5.0  # m past a lamp's reach
 LAMP_EARLY_S = 30.0  # x f before dusk
 LAMP_EVERY = 1.0  # x f between two searches for shade
@@ -144,6 +145,12 @@ class BotDim:
                 return True
         self._halt(u)
         return False
+
+    def lit_again(self, u):
+        """Called when the light drove it out: True once that happened LIT_TIMES within LIT_S. Then it goes to and fro at a
+        light its way leads through; once or twice, it gets past."""
+        at = u.lit_at = [t for t in getattr(u, "lit_at", ()) if self.t - t < LIT_S] + [self.t]
+        return len(at) >= LIT_TIMES
 
     # --- before the lamps go on
     def lamp_near(self, x, y):

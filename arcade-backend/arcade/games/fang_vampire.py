@@ -1550,7 +1550,7 @@ class VampireCore:
         dim = self.dim(u)
         if (dim or self.visit_of(u)["stage"] == "wait") and u.act is None and u.target is None and u.lit and \
                 (u.flee is None or not self.beside_person()) and self.leave_light(u):  # (on the run it runs on)
-            if self.beside_person():
+            if self.beside_person() and self.lit_again(u):
                 self.bn(u)["seek"] = u.goal = None  # what it was on its way to leads through this light: not there again
             return  # step 38 round 1: the lamps went on round it, or it is too weak to stand in the light
         if u.flee is not None:
