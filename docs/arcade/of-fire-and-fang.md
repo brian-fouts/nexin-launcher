@@ -6289,6 +6289,27 @@ the humans remember, never the truth.
 - **Village size** stops by itself at 3v3 one short of the cap (35 of 36). Without herds the berries feed 7 / 20 / 37 people, and a target buys nobody beyond that. Before, the newest settler went hungry and starved, and the target bought the next one.
 - **The words:** food and water: code 5, "food and water come first"; wood: code 7, "too few gatherers left". No new text. When all others are kept for several reasons, the order stays as built (on it, 7, 5, dawn).
 
+**D2, a full store counts** (game-designer, 2026-12-27; its own small step after step 40; seen in play: 656 food, village 20 of 22, "food and water come first"). D looks only at a day's gathering. Where D says no for **food or water**, the target may still act if the store carries what is missing for **ten more days**:
+- **stock of that good (after paying) >= need + 10 x max(0, need - what comes in for sure).** Need = 2 a person a day, heroes, settlers bought and the newcomer included. For sure = 60 a water carrier; 60 a berry picker, at most what the bushes grow. **Hunters count 0 here:** herds can be gone tomorrow and a dead herd
+  never comes back, the bushes bear again at every dawn.
+- Both goods must pass, each by D or by D2. All else stays: a settler's price leaves the next upkeep and any food or water target; K and U as built.
+- **The same for taking a villager off food or water,** reckoned without him, with one floor: **the last one on water and the last one on food (berries or hunting) never goes for a target,** however full the store. Wood stays under D alone.
+- **Why ten days, not three:** a settler eats, and a soldier stays a soldier, for the rest of the match, and nobody is sent back. Three days would only move the hunger to day four. Villages fall in nights 4 to 7 or stand a little past 12, so ten days of the shortfall is the rest of the match.
+  It is measured anew for every settler and villager: as the store shrinks, it stops by itself and leaves ten days to send people out.
+- **What it gives** (food needed in store, one berry picker or more, no herds; the price comes on top):
+
+  | People, heroes too | 1v1 (bushes 15) | 3v3 (40) | 6v6 (75) |
+  |---|---|---|---|
+  | at the start 9 / 27 / 54 | 48 | 194 | 438 |
+  | at the cap 21 / 39 / 66 | 312 | 458 | 702 |
+
+  The village seen in play (3v3, 24 people with the newcomer): 48 + 10 x 8 = 128 and the price: it buys. 3v3 can now reach 36 of 36, with 458 and the price in store.
+- **The words** now say which good, and that it is the gathering and not the store:
+  - code **12 "too little water comes in"**, code **13 "too little food comes in"**: D and D2 both say no. Water first when both do.
+  - code **14 "the land feeds no more"** instead of 13, when even with everybody at it the bushes and herds bring less than a day needs.
+  - code 5 "food and water come first" stays for what really is a short store: U, a settler's price, the players' own food or water target. Food and Water rows keep "water comes first" / "food comes first" for it.
+  - Order when several hold: on it, 7, 5, 12, 13, 14, dawn. All three count as stuck (item 6's line after 20 s): "Village size 20 of 22: too little food comes in. Send more for food."; with 12 "Send more for water."; with 14 nothing added.
+
 **The rest of the pass, looked over for the same trap: nothing else to change.** Wood under lights and repairs: a weapon and a fallen light keep tonight's lamps, a weapon the repairs too. Stock targets spend nothing. Arming after the recall:
 only who is safe, and D now holds there too. A soldier target fills up again after every loss, each time with a worker for good: that is what "keep 4 bows" says, and K and D are its floor.
 
@@ -6332,6 +6353,7 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 | 3 | "not enough wood" | 9 | "no storehouse" |
 | 4 | "not enough stone" | 10 | "nothing left to gather" |
 | 5 | "food and water come first" | 11 | "the forge is making them" |
+| 12 | "too little water comes in" (D2) | 13, 14 | "too little food comes in", "the land feeds no more" (D2) |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
 - **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no free villager". Once per target a day.
@@ -6375,6 +6397,9 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 17. Two on water, one of them with "Build the plan": the other counts as the last.
 18. A full water target at 6v6 with two carriers, both its own: both stay on water, held by nobody.
 19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
+20. **D2** (own step; it changes 19: with 400 food and the herds at their floor, 27 people do buy, with 200 they don't): 3v3, 23 people, one berry picker, two water carriers, no herds: with 128 food and the price it buys one, one food less none, code 13; no water carrier and 400 water: none, code 12.
+    656 food and water: size goes to 36 of 36. The last one on water, and the last one on food: never taken, with 2 000 in store. A second berry picker at 3v3, 27 people, no herds: goes with 194 food, stays with 193.
+    15 and 16 hold unchanged. Ten days on after the last purchase D2 allowed, with nobody ordered about and the herds gone: nobody hungry (reckoned day by day, no match). The 44 bot matches: equal row by row.
 
 **Done means (ST), popover (step 33)**
 1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers, lights and the free count from `vc`, the rest from `r`), every text
