@@ -441,6 +441,8 @@ class BotBrains:
         if self.burnt.get(spot, -1) <= self.t:  # (a second hero's fire at a nest already burnt is the same fire)
             self.fire_no[spot] = end
         self.burnt[spot] = until
+        if u.pid in self.bots:
+            self.bot_fires.add((spot, self.fire_no[spot]))
         self.emit("nestburn", side=self.HUMANS_SIDE)  # the humans' own news (K2: no place in it)
         who = self.names.get(u.pid, "A hero")
         for v in self.units.values():
@@ -487,7 +489,7 @@ class BotBrains:
         if (spot, no) in u.fires:
             return
         u.fires.add((spot, no))
-        if u.pid not in self.bots or spot not in self.known_fires(u):
+        if u.kind != self.VAMPIRE or u.pid not in self.bots or spot not in self.known_fires(u):
             return
         fire = {spot: self.burnt[spot]}  # a way it laid through it before it knew: it thinks again
         if u.retreat and any(self.burnt_at(x, y, fires=fire) for x, y in u.retreat):
@@ -496,11 +498,12 @@ class BotBrains:
             u.path, u.preq, u.dest = [], None, None
 
     def _see_fires(self, eyes):
-        """A vampire player's eyes: every nest in their range and line of sight (its spot or its doorway) that burns now, or
-        is burnt. `eyes[0]` is the vampire."""
+        """A vampire player's eyes, or a hero bot's beside people: every nest in their range and line of sight (its spot or
+        its doorway) that burns now, or is burnt. `eyes[0]` is the vampire or hero. (The bots' own fires all of them know.)"""
         me = eyes[0]
         there = [(s, self.fire_no.get(s)) for s, until in self.burnt.items() if until > self.t]
-        there += [h.act[1:3] for h in self.units.values() if h.alive and h.act is not None and h.act[0] == "burn"]
+        there += [h.act[1:3] for h in self.units.values() if h.alive and h.act is not None and h.act[0] == "burn"
+                  and (me.kind == self.VAMPIRE or h.pid not in self.bots)]
         for s, no in there:
             if (s, no) not in (me.fires or ()) and any(self.spot_seen(e, x, y) for e in eyes for x, y in (s, (s[0], s[1] - DOOR_LIP))):
                 self._learn(me, s, no)

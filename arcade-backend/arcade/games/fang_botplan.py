@@ -75,6 +75,7 @@ class BotPlans:
         self.bot_raided: set = set()  # (spot, day) raided or given up
         self.raids_out = (0, 0)  # beside people (item 10g): (day, how many set out)
         self.trace_found: dict = {}  # trace -> (when a bot of the village found it first, that day)
+        self.bot_fires: set = set()  # (nest spot, which fire) the bots burnt themselves
         self.nest_empty: dict = {}  # nest spot -> when the bots burnt or searched it last and saw no vampire there
 
     def enclosure_r(self):
@@ -294,11 +295,11 @@ class BotPlans:
     def nest_known(self, u):
         """(spot, pieces) of the nest this hero knows best from its own K1 store: a vampire it saw within the nest
         hold radius of a spot (counts as 2: it saw where), else the nest area most evidence pieces it found point at
-        (within EV_CONE) and that area's spot the pieces point at best. Spots burnt or raided today are skipped.
+        (within EV_CONE) and that area's spot the pieces point at best. Spots it knows burnt (`fire_known`) or raided today are skipped.
         Beside people a trace also wears out (`_trace_spots`)."""
         from .fang_creatures import NEST_HOLD_R
         k = self.knowledge(u.pid)
-        spots = [(a, s) for a, s in self._nest_spots if self.burnt.get(s, -1) <= self.t and (s, self.day) not in self.bot_raided]
+        spots = [(a, s) for a, s in self._nest_spots if (s, self.day) not in self.bot_raided and not self.fire_known(u, s)]
         if not spots:
             return None
         worn = not self.bot_village()
@@ -339,6 +340,16 @@ class BotPlans:
         """Is nest spot s used up for a trace found then: its second nightfall is past (the night it was found in counts with
         the day before), or the bots saw since that nobody is there?"""
         return self.day > found[1] + 1 or self.day == found[1] + 1 and self.night() or self.nest_empty.get(s, -1.0) >= found[0]
+
+    def fire_known(self, u, s) -> bool:
+        """Does hero bot u know nest spot s to be on fire or burnt? By the bots' own raids, or a person's fire it saw
+        (`_see_fires`); one it saw burning it believes in until its time is through. The news of a fire names no place."""
+        own = u.fires or ()
+        if self.burnt.get(s, -1) > self.t:
+            fire = (s, self.fire_no.get(s))
+            if fire in self.bot_fires or fire in own:
+                return True
+        return any(at == s and end is not None and end > self.t for at, end in own)
 
     def _trace_cone(self, r):
         """The nest spots trace r (a row of `Knowledge.ev`) points at, best first: [(degrees off, spot, area)]. Only its
@@ -551,10 +562,17 @@ class BotPlans:
         lip = self._walkable(sx, sy - DOOR_LIP - 1.0)
         mode = r["mode"]
         if mode == "go":
+            if "fire" in r and self.fire_known(u, r["spot"]):
+                self._raid_end(u, r)  # a person was first, and it saw that: something else
+                return False
             if math.hypot(lip[0] - u.x, lip[1] - u.y) > BURN_R - 1.0:
                 self._goto(u, *lip, repath=2.0)
                 return True
             self._halt(u)
+            if "fire" in r and self.burnt.get(r["spot"], -1) > self.t:
+                self._learn(u, r["spot"], self.fire_no.get(r["spot"]))  # he stands at it, whatever hid it so far
+                self._raid_end(u, r)
+                return False
             if r["fire"] if "fire" in r else self.res["wood"] >= (SPARE if self.bot_village() else self.bot_keep())["wood"] + BURN_SPARE:
                 for i, v in enumerate(party):  # within bow range of the shade exit, out in the open
                     v.leader, v.errand, v.fsteer = None, False, None

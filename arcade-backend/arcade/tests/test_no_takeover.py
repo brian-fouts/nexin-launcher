@@ -1236,7 +1236,7 @@ def plain_nest_known(g, u):
     from arcade.games.fang_botplan import EV_CONE, _ang, clock_day
     k = g.knowledge(u.pid)
     everywhere = [(i, (float(s["x"]), float(s["y"]))) for i, a in enumerate(g.m["nest_areas"]) for s in a["spots"]]
-    spots = [(a, s) for a, s in everywhere if g.burnt.get(s, -1) <= g.t and (s, g.day) not in g.bot_raided]
+    spots = [(a, s) for a, s in everywhere if not g.fire_known(u, s) and (s, g.day) not in g.bot_raided]
     beside = not g.bot_village()
     seen = [(math.hypot(e["x"] - s[0], e["y"] - s[1]), s) for e in k.seen.values() if e.get("kind") == fang.VAMPIRE for _, s in spots
             if not (beside and g._worn((e["t"], clock_day(e["t"], g.speed)), s))]
@@ -1283,7 +1283,12 @@ def test_the_kept_cones_answer_as_if_worked_out_each_time(beside):
         if n % 40 == 0:
             evidence_toward(g, b.pid, *rng.choice(spots), rng.randrange(1, 4))  # the same ids at another place
         if n % 70 == 35:
-            g.burnt[rng.choice(spots)] = g.t + 20
+            s = rng.choice(spots)
+            g.burnt[s], g.fire_no[s] = g.t + 20, g.t
+            if n % 140 == 35:
+                g.bot_fires.add((s, g.t))
+            else:
+                b.fires = {*(b.fires or ()), (s, g.t)}
         if n % 110 == 50:
             g.nest_empty[rng.choice(spots)] = g.t
         if n % 130 == 60:
@@ -1319,6 +1324,105 @@ def test_a_persons_own_fire_wears_no_trace_out():
     g.t = hero.act[2]
     g.burn_tick(hero)
     assert g.burnt[spot] > g.t and g.nest_empty == {} and g.raids_out == (0, 0)
+
+
+def persons_fire(g, spot, done=True):
+    """The person stands at the nest and burns it, to the end or just begun."""
+    hero = g.units[g.by_pid["h0"]]
+    hero.x, hero.y = g._walkable(spot[0], spot[1] - 3)
+    hero.path = []
+    assert g.start_burn(hero)
+    if done:
+        g.t = hero.act[2]
+        g.burn_tick(hero)
+        assert g.burnt[spot] > g.t
+    g.look_now()
+    return hero
+
+
+@pytest.mark.parametrize("done", [True, False])
+def test_a_persons_fire_out_of_sight_changes_nothing_for_the_bots(done):
+    """The news says a nest burns, not which."""
+    plans = []
+    for burn in (True, False):
+        g, bs, spots = raiders(traces=((0, 2), (4, 2)))
+        if burn:
+            persons_fire(g, g.nest_known(bs[0])[0], done)
+        else:
+            g.look_now()
+        assert not any(g.fire_known(b, s) for b in bs for s in spots)
+        plans.append(([g.nest_known(b) for b in bs], [(b.pid, g.bot_raids[b.pid]["spot"]) for b in set_out(g, bs)]))
+    assert plans[0] == plans[1] and plans[0][1]
+
+
+@pytest.mark.parametrize("done", [True, False])
+def test_who_saw_a_persons_fire_skips_that_nest_the_others_dont(done):
+    g, bs, _ = raiders(traces=((0, 2), (4, 2)))
+    first = g.nest_known(bs[0])[0]
+    bs[0].x, bs[0].y = g._walkable(first[0], first[1] - 6)
+    hero = persons_fire(g, first, done)
+    assert g.nest_known(bs[0])[0] != first and all(g.nest_known(b)[0] == first for b in bs[1:])
+    bs[0].x, bs[0].y = g._walkable(*rp.centre(g))
+    g.look_now()
+    assert g.nest_known(bs[0])[0] != first  # he remembers
+    if not done:  # broken off out of his sight: he believes in it until its time is through
+        end, hero.act = hero.act[2], None
+        g.t = end + 0.1
+        assert g.nest_known(bs[0])[0] == first
+    else:
+        g.burnt[first] = g.t  # dusk
+        assert g.nest_known(bs[0])[0] == first
+
+
+def test_a_fire_of_the_bots_own_raid_is_known_to_all_of_them():
+    g, bs, _ = raiders()
+    spot = g.nest_known(bs[0])[0]
+    bs[0].x, bs[0].y = g._walkable(spot[0], spot[1] - 3)
+    assert g.start_burn(bs[0])
+    assert g.nest_known(bs[1])[0] == spot
+    g.t = bs[0].act[2]
+    g.burn_tick(bs[0])
+    assert all(g.fire_known(b, spot) for b in bs) and all((g.nest_known(b) or [None])[0] != spot for b in bs)
+
+
+@pytest.mark.parametrize("wood", [900, 0])
+@pytest.mark.parametrize("done", [True, False])
+def test_a_raid_that_finds_its_nest_burnt_by_a_person_turns_away_once(done, wood):
+    g, bs, _ = raiders(traces=((0, 2), (4, 2)))
+    (b,) = set_out(g, bs)
+    r, spot = g.bot_raids[b.pid], g.bot_raids[b.pid]["spot"]
+    persons_fire(g, spot, done)
+    g.res["wood"] = wood
+    ways, near = [], math.inf
+    for _ in range(3000):
+        if b.pid not in g.bot_raids:
+            break
+        g._raid_step(b, r)
+        ways.append(b.dest)
+        g.step(0.05)
+        near = min(near, math.dist((b.x, b.y), spot))
+    assert b.pid not in g.bot_raids and near < 60 and b.act is None
+    assert r["mode"] == "go" and g.fire_known(b, spot) and len(set(ways)) <= 2  # one way there, no search, no storm
+    assert spot not in g.nest_empty  # nobody looked for the vampire: the trace keeps its worth
+    assert all((g.nest_known(o) or [None])[0] != spot for o in bs)  # nobody walks there again today
+    b.x, b.y = g._walkable(*rp.centre(g))
+    for i in r["soldiers"]:
+        g.units[i].x, g.units[i].y = b.x + 1, b.y
+    again = set_out(g, bs)
+    assert all(g.bot_raids[o.pid]["spot"] != spot for o in again)
+    if wood:
+        assert len(again) == 1
+
+
+def test_at_the_door_a_fire_is_known_whatever_hid_it():
+    g, bs, _ = raiders()
+    (b,) = set_out(g, bs)
+    r, spot = g.bot_raids[b.pid], g.bot_raids[b.pid]["spot"]
+    persons_fire(g, spot)
+    b.fires = None
+    b.x, b.y = g._walkable(spot[0], spot[1] - fang.fang_bots.DOOR_LIP - 1.0)
+    assert g._raid_step(b, r) is False
+    assert b.pid not in g.bot_raids and g.fire_known(b, spot) and b.act is None
 
 
 def test_a_village_only_bots_run_raids_as_before():

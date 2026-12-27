@@ -441,7 +441,7 @@ class Perception:
                         live.add(t.uid)
                         k.note(self.t, t, "sight")
         k.live = live
-        if eyes and side == self.VAMPIRES_SIDE:
+        if eyes and (side == self.VAMPIRES_SIDE or pid in self.bots and not self.bot_village()):
             self._see_fires(eyes)
         if eyes and self.evidence:
             self.find_evidence(pid, k, eyes)  # step 8 (N11, K2)
