@@ -64,6 +64,7 @@ describe("the Build popover (owner: buying lives in a popover, never the command
     // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
     const { readFileSync } = await import("node:fs");
     const css: string = readFileSync(new URL("./hud.css", import.meta.url), "utf8");
+    expect(css).toContain(`.shop-cell .cost .ic[title="water"] { filter: brightness(1.6); }`); // the small bucket on every price
     expect(css).toMatch(/\.shop-cell \.cost \{[^}]*white-space: nowrap;[^}]*line-height: 12px;/);
     expect(css).toMatch(/\.shop-cell \.cost\.parts \{[^}]*bottom: 2px;/);
     expect(css).toMatch(new RegExp(`\\.shop\\.big \\.shop-cell \\.pic \\{[^}]*top: ${TILE.bigTop}px;`));
