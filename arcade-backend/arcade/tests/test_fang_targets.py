@@ -903,6 +903,40 @@ def test_a_storehouse_lost_unseen_changes_no_word_and_no_settler(can_go):
     assert b.target_code[ft.STONE] == ft.NO_HOUSE
 
 
+@pytest.mark.parametrize("n", [1, 2])
+def test_recruits_go_to_a_storehouse_lost_unseen_and_the_price_comes_back_when_they_know(n):
+    """ST-R9: paid, sent and said as if it stood; who gets there finds the gap."""
+    def world(lost):
+        g = small(23, *["wood"] * 6, free=True, food=900, water=900)
+        door = g.storehouses()[0].door
+        for u in g.units.values():  # nobody near enough to see it
+            if u.side == H:
+                u.x, u.y = g._walkable(door[0] + (u.uid % 7) * 2 - 6, g.play[3] - 4 - u.uid % 3)
+                u.path, u.preq, u.dest = [], None, None
+        want(g, ft.PIKE, sum(v.w == "pike" for v in folk(g, fang.SOLDIER)) + n)
+        if lost:
+            g.destroy_building(g.storehouses()[0].bid)
+            assert g.lost_builds and not g.storehouses()
+        return g
+    a, b = world(False), world(True)
+    before = dict(a.res)
+    for _ in range(3):
+        for g in (a, b):
+            one_pass(g)
+        assert (a.target_code, a.res, a._town_count().have, sorted(a._arming)) == (b.target_code, b.res, b._town_count().have, sorted(b._arming))
+    assert a.target_code[ft.PIKE] == ft.MET and len(b._arming) == n and b.res["wood"] == before["wood"] - 20 * n
+    ids = list(b._arming)
+    left = 60 * b.TICK
+    while b.lost_builds:
+        b.step(DT)
+        left -= 1
+        assert left, "nobody found the gap"
+    paid = dict(b.res)
+    one_pass(b, 4)
+    assert not b._arming and b.res["wood"] == paid["wood"] + 20 * n and b.target_code[ft.PIKE] == ft.NO_HOUSE
+    assert all(b.units[i].kind == fang.VILLAGER and b.units[i].aim is None and not b.units[i].errand and b.units[i].job[0] != "arm" for i in ids)
+
+
 def test_the_first_of_two_storehouses_lost_unseen_changes_nothing_at_night():
     """Who may take up a weapon at night goes by the door they know."""
     def world(lost):
@@ -916,7 +950,7 @@ def test_the_first_of_two_storehouses_lost_unseen_changes_nothing_at_night():
             g.destroy_building(first.bid)
         return g
     a, b = world(False), world(True)
-    assert a._town_count().door == b._town_count().door and b._town_count().stands
+    assert a._town_count().door == b._town_count().door
     for _ in range(6):
         for g in (a, b):
             one_pass(g)

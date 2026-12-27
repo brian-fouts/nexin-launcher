@@ -1166,7 +1166,8 @@ class Village:
             v.errands.insert(0, v.job)
         self._mend_clear(v)
         self._arming[v.uid] = (w, pid, then, src)
-        sh = min(self.storehouses(), key=lambda b: (math.hypot(b.cx - v.x, b.cy - v.y), b.bid))
+        homes = self.storehouses() or [b for k in self.hrows if (b := self.lost_known(k)) is not None and b.kind == "storehouse"]
+        sh = min(homes, key=lambda b: (math.hypot(b.cx - v.x, b.cy - v.y), b.bid))
         v.errand, v.fsteer = True, None
         v.job = ("arm", w, sh.bid, None)
         v.path, v.preq, v.dest = [], None, None
@@ -1192,6 +1193,11 @@ class Village:
             self._next_errand(v)
             return
         if b is None or not b.done:
+            lost = None if self.bot_village() else self.lost_known(sid)
+            if lost is not None:  # gone, and nobody saw it: he goes to look, and sees the gap
+                if self._arrive(v, *self._slot(v, *lost.door, lost=lost), think, near=SLOT_NEAR):
+                    self._halt(v)
+                return
             if not self.storehouses():
                 return  # waits: the refund comes when it is let go or falls (the order still stands)
             b = min(self.storehouses(), key=lambda s: (math.hypot(s.cx - v.x, s.cy - v.y), s.bid))

@@ -183,6 +183,8 @@ class Targets:
         size. One that can't move is passed over; what it is short of, the later ones don't spend."""
         self.tg_passes += 1
         p = self._town_count()
+        if p.arming and not p.house and self._arms_end(p):
+            p = self._town_count()
         wants = {k: self.targets[k] for k in STOCKS if k in self.targets}
         lamps = self.lamp_wood() if LIGHTS in self.targets else 0
         dark_soon = self.res["wood"] < lamps  # tonight's lamps first of all the stocks
@@ -211,6 +213,17 @@ class Targets:
             self._target_says(k, codes[k])
             self._target_waits(p, k)
         self._tg_on = bool(self.targets) or any(v.aim is not None for v in p.town)
+
+    def _arms_end(self, p):
+        """They know that no storehouse is left: the targets' recruits go back to work, and what they had taken comes back.
+        True when there were any."""
+        vs = [v for v in p.town if v.aim in ARMS and v.uid in self._arming]
+        for v in vs:
+            v.errand, v.errands = False, []
+            v.job, v.path, v.preq, v.dest = self.default_job(v), [], None, None
+            v.aim, v.aim_t = None, self.t
+        self._arm_refunds()
+        return bool(vs)
 
     def _town_count(self):
         """Everything the ten targets read, from one look at each of the townspeople: who fell unseen is among them until
@@ -256,7 +269,6 @@ class Targets:
         p.house = bool(homes)
         first = min(homes) if homes else None
         p.door = (self.buildings.get(first) or self.lost_known(first)).door if homes else None  # also of one lost unseen (ST-R9)
-        p.stands = bool(self.storehouses())  # the truth, for nothing but the weapon nobody can take up there
         p.night_door = None  # is the door lit or walled in: worked out when first asked for
         return p
 
@@ -559,8 +571,6 @@ class Targets:
             v, why = self._pick(p, k, WEAPON_SKILL[w], *p.door)
             if v is None:
                 return why
-            if not p.stands:
-                return ON_IT  # as far as they know: the storehouse is gone, and nobody saw it
             src = self._arm_take(w)
             self._sent(p, v, k)
             self.night_ordered(v)
