@@ -300,13 +300,19 @@ class BotWalls:
     def _hand_worker(self, u, hand):
         """Takes a worker for this hand of those around u that a bot may take, for a second hand never the last one on a
         good. None when there is none."""
-        free = [v for v in self._crew(u) if v.kind == self.VILLAGER and self.bot_may(v)]
+        far = {}  # uid -> how far from u, of who is within reach
+        for v in self.units.values():
+            if v.kind == self.VILLAGER and v.leader is None and v.alive and v.side == self.HUMANS_SIDE:
+                d = math.hypot(v.x - u.x, v.y - u.y)
+                if d <= COMMAND_R:
+                    far[v.uid] = d
+        free = [v for uid in far if self.bot_may(v := self.units[uid])]
         if any(h is not hand and (h.bid is not None or h.uid is not None) for h in self.bot_hands[u.pid]):
             lone = self._lone_goods()
             free = [v for v in free if self._good_of(v) not in lone]
         if not free:
             return None
-        v = min(free, key=self._builder_rank)
+        v = min(free, key=lambda v: (self._builder_rank(v), far[v.uid], v.uid))
         self.follow_act(u, {"v": [v.uid]})  # FC8: the players' act and checks
         if v.leader != u.uid:
             return None

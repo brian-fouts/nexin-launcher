@@ -74,6 +74,7 @@ class Targets:
         self._tg_stuck = {}  # k -> since when it is stuck on a reason of STUCK
         self._size_sent = -1e9  # when the size target last sent somebody for food or water
         self._store_sent = {}  # good -> (day, how many it sent that day because the store was short)
+        self._tg_line = (None, 0)  # (what it was worked out for, the wood the wall's missing pieces cost)
         self._spare = (0, -1e9)  # who can be spared (`vc`), when it was worked out
         self._tg_said = set()  # (k, day): the setter was told
         self._tg_first = set()  # players whose next view has it
@@ -237,7 +238,7 @@ class Targets:
         """Everything the ten targets read, from one look at each of the townspeople: who fell unseen is among them until
         the village knows, in the counts alone."""
         p = SimpleNamespace(town=self._townspeople(), have=[0] * 5, on={}, at={}, lent={}, work={}, may=[], gone=None, gave=False,
-                            held=0, hold={}, share={}, crew=[], arming=0, left=MOVES, save=set(), wants={}, rest=self._dusk is not None)
+                            held=0, hold={}, share={}, crew=[], arming=0, left=MOVES, line=None, save=set(), wants={}, rest=self._dusk is not None)
         bots = {self.by_pid[pid] for pid in self.bots if pid in self.by_pid}
         at = {w: k for k, w in ARMS.items()}
         f = self._f()
@@ -283,6 +284,7 @@ class Targets:
             p.game = min(p.game, self.meat_day + ANIMAL_FOOD * coming)
         homes = [r[0] for r, _ in self.hrows.values() if KINDS[r[1]] == "storehouse" and r[7] == 3]
         p.house = bool(homes)
+        p.towers = sum(KINDS[r[1]] == "tower" and r[7] == 3 for r, _ in self.hrows.values())
         first = min(homes) if homes else None
         p.door = (self.buildings.get(first) or self.lost_known(first)).door if homes else None  # also of one lost unseen (ST-R9)
         p.night_door = None  # is the door lit or walled in: worked out when first asked for
@@ -630,6 +632,9 @@ class Targets:
                     return DAWN if p.rest else FORGING
                 wood, stone = self.plan_reserve()
                 keep = {"wood": wood, "stone": stone}
+                if not (k == BOW and p.have[k] < p.towers) and \
+                        self.res["wood"] - WEAPONS[w]["cost"].get("wood", 0) < wood + self._line_wood(p) and self._line_wood(p):
+                    return PLAN_FIRST
                 why = self._lacks(p, WEAPONS[w]["cost"], lambda g: self.res[g] - keep.get(g, 0))
                 if why is not None:
                     return why
@@ -643,6 +648,22 @@ class Targets:
             p.have[k] += 1
             p.arming += 1
         return MET
+
+    def _line_wood(self, p):
+        """What stays for the wall before a soldier target pays (item 10e): the wood of every piece of the plan's line that is
+        missing and has no paid site, as they remember it, by day while somebody builds it. Before the first vote is decided
+        the last plan's line stands for all three: they share it, but for a second gate."""
+        if p.line is None:
+            p.line = 0
+            if not p.rest and not self.night() and (self._people_hands() or self.bot_skill != "easy" and any(
+                    self._side_of(pid) == self.HUMANS_SIDE for pid in self.bots)):
+                key = (self.hknown_ver, self.town_ver, self.town_plan)
+                if self._tg_line[0] != key:
+                    known = {self._plan_ident(row) for row, _ in self.hrows.values()}
+                    self._tg_line = (key, sum(COST[e[0][0]]["wood"] for e in self._plan_pieces()
+                                              if e[1][0] == "line" and e[1] not in known and e[1] not in self.town_out))
+                p.line = self._tg_line[1]
+        return p.line
 
     def _forge_makes(self, w):
         """Is weapon w on an anvil, or next on one: a smith is at that forge as far as they know, and it can pay?"""

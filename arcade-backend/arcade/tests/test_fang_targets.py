@@ -1214,6 +1214,140 @@ def test_a_storehouse_lost_unseen_changes_no_word_and_no_settler(can_go):
     assert b.target_code[ft.STONE] == ft.NO_HOUSE
 
 
+# ------------------------------------------------------------------- the wall's wood before a soldier target (item 10e)
+def walled(missing=10, bots=1, skill="normal", plan=0):
+    """S0 20 or so, the line standing but for its last `missing` walls, a bot beside the person, nobody moving: (game, R)."""
+    from arcade.tests import test_fang_repair as rp
+    g = rp.game(bots=bots, vampires=2, skill=skill)
+    g.town_round = None
+    g.switch_plan(plan)
+    rp.clock(g, 60.0)
+    line = sorted((e for e in g._plan_pieces() if e[1][0] == "line"), key=lambda e: e[0][0] != "gate")
+    g.res.update(wood=900, stone=900, food=900, water=900)
+    for e in line[:len(line) - missing]:
+        assert g.place_building(e[0][0], *e[2], f=e[0][3], done=True) is not None
+    g._side_sees_buildings(H, force=True)
+    g.hknown_ver += 1
+    want(g, ft.BOW, 11)
+    return g, g.plan_reserve()[0]
+
+
+def armed(g, wood):
+    """How many one pass arms with so much wood."""
+    was = len(g._arming)
+    g.res["wood"] = wood
+    one_pass(g)
+    return len(g._arming) - was
+
+
+def says(g):
+    seen = []
+    real = g._target_says
+    g._target_says = lambda k, c: (seen.append((k, c)), real(k, c))
+    one_pass(g)
+    g._target_says = real
+    return dict(seen)[ft.BOW]
+
+
+def test_a_soldier_target_leaves_the_wood_of_the_walls_missing_pieces():
+    """Done means 13."""
+    g, r = walled()
+    assert armed(g, r + 119) == 0 and says(g) == ft.PLAN_FIRST
+    g.res["wood"] = 5
+    assert says(g) == ft.PLAN_FIRST  # also where the stock alone would be short
+    assert armed(g, r + 120) == 1 and g.res["wood"] == r + 100 and says(g) == ft.PLAN_FIRST
+    e = next(e for e in g._plan_pieces() if e[1][0] == "line" and e[1] not in {g._plan_ident(x) for x, _ in g.hrows.values()})
+    g.res["wood"] = 900
+    g._clear_spot(e[0][0], *e[2], e[0][3] % 2 == 0)
+    g.place_building(e[0][0], *e[2], f=e[0][3], owner=next(iter(g.bots)))
+    g._side_sees_buildings(H, force=True)
+    r = g.plan_reserve()[0]
+    assert armed(g, r + 109) == 0 and armed(g, r + 110) == 1
+
+
+@pytest.mark.parametrize("how", ["closed", "easy", "no bot"])
+def test_nobody_builds_the_line_or_it_is_closed_so_no_wood_is_set_aside(how):
+    g, r = walled(0 if how == "closed" else 10, bots=0 if how == "no bot" else 1, skill="easy" if how == "easy" else "normal")
+    assert armed(g, r + 19) == 0 and says(g) == ft.NO_WOOD
+    assert armed(g, r + 20) == 1
+    if how == "no bot":  # a person's builders are somebody
+        v = next(v for v in folk(g, fang.VILLAGER) if g.may_aim(v))
+        g.order_plan("h0", [v])
+        assert g.planners and armed(g, g.plan_reserve()[0] + 119) == 0 and says(g) == ft.PLAN_FIRST
+
+
+def test_what_the_walls_wood_never_holds_back():
+    g, r = walled()
+    p = g._town_count()
+    for i in range(p.have[ft.BOW] + 1 - p.towers):  # fewer bows than towers: at once
+        g.res.update(wood=900, stone=900)
+        x, y, f = g._plan_spot("tower", 10.0, i)
+        assert g.place_building("tower", x, y, f=f, done=True) is not None
+    g._side_sees_buildings(H, force=True)
+    r = g.plan_reserve()[0]
+    assert armed(g, r + 20) == 1 and says(g) == ft.PLAN_FIRST  # one a tower
+    g.rack["bow"] = 1
+    n = len(g._arming)
+    g.res["wood"] = 0
+    one_pass(g)
+    assert len(g._arming) == n + 1 and not g.rack["bow"]
+
+
+def test_a_click_on_arm_pays_whatever_the_wall_needs():
+    g, r = walled()
+    hero = unit(g, "h0")
+    v = next(v for v in folk(g, fang.VILLAGER) if g.may_aim(v))
+    v.x, v.y = hero.x + 1, hero.y
+    g.res["wood"] = r + 20
+    g.command("h0", {"t": "follow", "v": [v.uid]})
+    g._follow_t.clear()
+    g.arm_act("h0", hero, {"w": "bow"})
+    assert g._arming[v.uid][0] == "bow" and g.res["wood"] == r
+
+
+def test_after_the_recall_only_who_is_safe_counts():
+    from arcade.tests import test_fang_repair as rp
+    g, _ = walled()
+    rp.clock(g, g._night_times()[0] + 1)
+    g._dusk_tick()
+    p = g._town_count()
+    assert p.rest and g._line_wood(p) == 0
+
+
+def test_before_the_first_vote_is_decided_the_whole_line_counts():
+    from arcade.tests import test_fang_repair as rp
+    g = rp.game(bots=1, vampires=2)
+    assert g.town_plan < 0 and g.town_round is not None
+    rp.clock(g, 10.0)
+    whole = sum(fv.COST[p[0]]["wood"] for p in g.town_lays[-1]["line"])
+    assert g._line_wood(g._town_count()) == whole > 200
+
+
+def test_a_piece_lost_unseen_sets_no_wood_aside_until_they_know():
+    """ST-R9: same row, same stock, same recruits."""
+    worlds = []
+    for lost in (False, True):
+        g, r = walled(0)
+        wall = next(b for b in g.buildings.values() if b.kind == "wall")
+        for u in g.units.values():
+            if u.side == H:
+                u.x, u.y = g._walkable(2 * g.m["village"]["x"] - wall.cx, 2 * g.m["village"]["y"] - wall.cy)
+        if lost:
+            g.destroy_building(wall.bid)
+            assert g.lost_known(wall.bid) is not None
+        out = []
+        for wood in (r + 19, r + 20, r + 25):
+            out.append((armed(g, wood), g.res["wood"], says(g)))
+        worlds.append((g, wall, r, out))
+    assert worlds[0][3] == worlds[1][3]
+    g, wall, r, _ = worlds[1]
+    g.hrows.pop(wall.bid)
+    g.lost_builds.pop(wall.bid)
+    g.hknown_ver += 1
+    assert armed(g, r + 29) == 0 and says(g) == ft.PLAN_FIRST
+    assert armed(g, r + 30) == 1
+
+
 @pytest.mark.parametrize("n", [1, 2])
 def test_recruits_go_to_a_storehouse_lost_unseen_and_the_price_comes_back_when_they_know(n):
     """ST-R9: paid, sent and said as if it stood; who gets there finds the gap."""
@@ -2083,6 +2217,8 @@ def busy_village():
     g.res.update(wood=300, stone=100, food=150, water=150)
     for k in range(10):
         g._set_target("h0", k, g.target_cap(k))
+    g._line_wood(g._town_count())  # the plan's pieces are laid out once a plan, by its builders' first pass or the bots
+    g._tg_line = (None, 0)
     return g
 
 
@@ -2125,6 +2261,8 @@ def test_a_pass_where_every_target_looks_for_somebody_is_within_half_a_milliseco
             picks.append((k, len(p.may)))
             return pick(p, k, *a)
         g._pick = counted
+        real = g._line_wood
+        g._line_wood = lambda p: real(p) * 0  # worked out, but nothing set aside: the soldier targets look too
         out = []
         for _ in range(12):
             g.t += 1.0

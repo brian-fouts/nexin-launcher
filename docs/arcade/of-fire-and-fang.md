@@ -6503,6 +6503,7 @@ at stone or idle everybody. K doesn't count (it is about arming). It goes by wha
 - **Never held back:** a bow while the village has fewer bows than finished towers; a weapon off the rack; a person's click on Arm; anything from the recall to dawn (then as item 5: only who is safe). The village starts with a bow for each tower the plan has inside, so night 1 is never without.
 - **The row says code 15, "the plan is built first"** (calm, no line), also where it would say 3 while the line's wood is set aside. No new text. Who wants the bows now arms by hand and spends the wood knowingly.
 - *Not changed:* the bots' floor (tonight's lamps, repairs and the 40 for a person's tower), the building stop, and stone's one cutter: the plan's braziers, towers and bell need 31 stone and more on day 1, and the village starts with 20.
+- *Built 2026-12-27* (`_line_wood` in `fang_targets.py`), first try: ring 28 / 28 / 28 of 28 at the first dusk (seeds 11-13), bows 4 at the start and 11 at nightfall, 550 to 564 wood brought in that day.
 
 No price, income, upkeep or gather number changes; nothing of a, b, c, e runs in an all-bot village.
 
