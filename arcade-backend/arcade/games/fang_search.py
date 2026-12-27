@@ -9,6 +9,7 @@ Each of those lies in shade at some hour of the day, so the shade isn't asked.""
 import hashlib
 import heapq
 import json
+import logging
 import math
 from pathlib import Path
 
@@ -27,6 +28,7 @@ SWITCH_M = 1.5  # what a new stroke costs him: a think and a path
 HERO_SPEED = 3.0  # m/s at f 1 (a test holds it to the hero's)
 ENOUGH = 0.85  # a way longer than this share of what SEARCH_S allows is shortened
 VERSION = 1
+log = logging.getLogger(__name__)
 _ways: dict = {}  # map id -> {spot: Way}
 
 
@@ -59,14 +61,23 @@ def write_file(m) -> dict:
 
 
 def ways(m) -> dict:
-    """{nest spot: Way} of map m from its file; {} when that is missing or stale (pytest fails on it): then no search
-    counts and no spot is called empty."""
+    """{nest spot: Way} of map m from its file; {} when that is missing, stale or broken (one warning; pytest fails on
+    it): then no search counts and no spot is called empty."""
     if m["id"] not in _ways:
-        path = file_of(m["id"])
-        got = json.loads(path.read_text()) if path.exists() else {}
-        rows = got["ways"] if got.get("src") == source_hash(m) else ()
-        _ways[m["id"]] = {tuple(r["spot"]): Way([[tuple(p) for p in st] for st in r["strokes"]], r["missed"], r["metres"])
-                          for r in rows}
+        out, why = {}, "stale"
+        try:
+            got = json.loads(file_of(m["id"]).read_text())
+            if got["src"] == source_hash(m):
+                out = {tuple(r["spot"]): Way([[(float(x), float(y)) for x, y in st] for st in r["strokes"]], r["missed"], r["metres"])
+                       for r in got["ways"]}
+                why = None
+        except OSError:
+            why = "missing"
+        except (ValueError, KeyError, TypeError):
+            why = "broken"
+        if why:
+            log.warning("fang: the search ways of %s are %s: no nest is called empty (python -m arcade.tools.fang_ways)", m["id"], why)
+        _ways[m["id"]] = out
     return _ways[m["id"]]
 
 

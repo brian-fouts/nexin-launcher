@@ -1422,6 +1422,47 @@ def test_a_search_broken_off_leaves_the_spot_open():
     assert b.pid not in g.bot_raids and not r["done"] and g.nest_empty == {}
 
 
+@pytest.mark.parametrize("text,why", [
+    (None, "missing"), ("", "broken"), ('{"src": 1', "broken"), ("[]", "broken"), ("{}", "broken"),
+    ('{"src": "old", "ways": []}', "stale"), ('{"src": "SRC"}', "broken"), ('{"src": "SRC", "ways": [{"spot": 1}]}', "broken"),
+    ('{"src": "SRC", "ways": [{"spot": [1, 2], "strokes": [[[1]]], "missed": [], "metres": 1}]}', "broken"),
+    ('{"src": "SRC", "ways": [{"spot": [1, 2], "strokes": [], "missed": [], "metres": "x"}]}', "broken")])
+def test_a_match_starts_without_a_good_ways_file(text, why, monkeypatch, tmp_path, caplog):
+    from arcade.games import fang_search as fs
+    m = fang.fang_maps.MAPS["fang-vale"]
+    path = tmp_path / "ways.json"
+    if text is not None:
+        path.write_text(text.replace("SRC", fs.source_hash(m)))
+    monkeypatch.setattr(fs, "file_of", lambda _: path)
+    monkeypatch.setattr(fs, "_ways", {})
+    for _ in range(2):
+        assert rp.game(bots=1) and fs.ways(m) == {}
+    assert [why in r.getMessage() for r in caplog.records if r.name == fs.__name__] == [True]  # one warning
+
+
+@pytest.mark.parametrize("i", range(9))
+def test_pulled_off_his_way_he_leaves_out_no_leg(i):
+    """In the middle of any leg, 5 m aside: the search is broken off, or every place was touched all the same."""
+    from arcade.games import fang_search as fs
+    legs = sum(len(s) for s in fs.ways(fang.fang_maps.MAPS["fang-vale"])[searching(i)[3]].strokes)
+    done = 0
+    for leg in range(2, legs, 4):
+        g, b, r, spot = searching(i)
+        way = walk_it(g, b, until=lambda r: "walk" in r and r["path"] is not None and
+                      sum(map(len, r["walk"])) <= legs - leg)
+        way += [(b.x, b.y)] + [(b.x, b.y) for _ in range(6) if g.step(0.05) or True]  # on into the leg
+        if b.pid in g.bot_raids:
+            b.path, b.preq, b.dest = [g._walkable(spot[0], spot[1] - 11.4)], None, None  # as a fight does
+            b.x, b.y = g._walkable(b.x, b.y - 5.0) if leg % 8 == 2 else (b.x, b.y)
+        way += walk_it(g, b)
+        if spot not in g.nest_empty:
+            continue
+        done += 1
+        want = fs.places(g.nav, spot, fs.mouth_of(g.nav, spot))
+        assert want == [p for p in want if min(math.dist(p, q) for q in way) <= 1.5], leg
+    assert done  # he takes it up again and gets through
+
+
 def test_a_search_never_ends_without_a_step(monkeypatch):
     """Called away 20 m off before his first step, or no way known for the spot: it isn't called empty."""
     from arcade.games import fang_search as fs
