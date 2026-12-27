@@ -14,7 +14,7 @@ from . import fang_maps, fang_sun
 from .fang_night import LIT_SPOT
 from .fang_repair import LISTED, MEND_NIGHT
 from .fang_skills import CARPENTER, MASTER, RANK_STEP, WEAPON_SKILL
-from .fang_village import ANIMAL_FOOD, BERRY_BUSH, BURN, COST, FOOD_OF, KINDS, LOAD_SKILL, WEAPONS, settler_price, upkeep_need
+from .fang_village import ANIMAL_FOOD, BERRY_BUSH, BURN, CARRY, COST, FOOD_OF, KINDS, LOAD_SKILL, WEAPONS, gather_trip_s, settler_price, upkeep_need
 
 LIGHTS, BOW, SWORD, AXE, PIKE, FOOD, WATER, WOOD, STONE, SIZE = range(10)  # the act's and the wire's `k`
 ARMS = {BOW: "bow", SWORD: "sword", AXE: "axe", PIKE: "pike"}
@@ -280,7 +280,8 @@ class Targets:
         p.game = HUNT_DAY * max(1, self.s0 // HUNT_S0)
         if not self._herds_left():
             # what they brought home since dawn or have on the way: a herd that is gone gives none tomorrow
-            coming = sum(1 for v in p.town if v.carry and v.carry[0] == "meat" or v.job and v.job[0] == "hunt" and len(v.job) > 3)
+            coming = sum(1 for v in p.town if v.carry and v.carry[0] == "meat" or
+                         any(j and j[0] == "hunt" and len(j) > 3 for j in (v.job, v.prev)))
             p.game = min(p.game, self.meat_day + ANIMAL_FOOD * coming)
         homes = [r[0] for r, _ in self.hrows.values() if KINDS[r[1]] == "storehouse" and r[7] == 3]
         p.house = bool(homes)
@@ -502,7 +503,7 @@ class Targets:
                     if p.work[v.uid] != was:
                         self._moves(p, was, p.work[v.uid])
             elif k in STOCKS:
-                if v.job and v.job[0] == "hunt" and len(v.job) > 3 and self.carcasses.get(v.job[3]) == v.uid:
+                if self.butchers(v):
                     continue  # it brings that one home first
                 saved = v.uid in self.dusk_jobs
                 now = self.dusk_jobs[v.uid] if saved else v.job
@@ -766,13 +767,33 @@ class Targets:
         return ON_IT if strength + 1 < self.targets[SIZE] else MET
 
     def _comes_today(self, p, good):
-        """(what those at `good` still bring in before nightfall, the work one more would do for it today or None)."""
-        each = DAY_LOAD * p.day
+        """(what those at `good` still bring in before the recall, the work one more would do for it today or None): loads on
+        their way, and as many trips as each has time for, by the walk from the storehouse. Bushes from the nearest on, a trip
+        for what one bears. Who builds for a bot brings nothing while he does. Counted low: no skill."""
+        time = max(0.0, self._night_times()[0] - self.t)
+        hands = {w: p.at.get(w, 0) - p.lent.get(w, 0) for w in ("water", "berries", "hunt")}
+        coming = sum(v.carry[1] for v in p.town if v.carry and FOOD_OF.get(v.carry[0]) == good)
+        if p.door is None:
+            return coming, None
+
+        def trip(x, y):
+            return gather_trip_s(math.hypot(x - p.door[0], y - p.door[1]), self.speed)
         if good == "water":
-            return each * p.at.get("water", 0), "water"
-        picked = min(each * p.at.get("berries", 0), p.berries)
-        game = self._herds_left()
-        return picked + (each * p.at.get("hunt", 0) if game else 0), "berries" if p.berries > picked else "hunt" if game else None
+            node = self._nearest_node("water", *p.door)
+            return coming + (CARRY * hands["water"] * time / trip(node["x"], node["y"]) if node else 0), "water"
+        left, picked = hands["berries"] * time, 0.0
+        for s, amt in sorted((trip(n["x"], n["y"]) * math.ceil(n["amt"] / CARRY), n["amt"]) for n in self._node_index().get("berries", ()) if n["amt"] > 0):
+            if left <= 0:
+                break
+            picked += amt * min(1.0, left / s)
+            left -= s
+        meat = 0.0
+        if self._herds_left() and hands["hunt"]:
+            near = min((trip(h["x"], h["y"]) for h in self.m["herds"]), default=math.inf)
+            home = self.meat_day + sum(v.carry[1] for v in p.town if v.carry and v.carry[0] == "meat")
+            meat = min(ANIMAL_FOOD * hands["hunt"] * time / near, max(0, p.game - home))
+        work = "berries" if p.berries > picked + 1e-9 else "hunt" if self._herds_left() else None
+        return coming + picked + meat, work
 
     def _store_short(self, p, short):
         """The store can't pay a settler and the next dawn: `short` of each good (0 and less: enough). Sends one villager where

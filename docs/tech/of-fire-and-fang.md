@@ -1728,6 +1728,13 @@ ST-R8 **Lights first** changes the repair list's order only while the lights tar
   `STORE_LAST_S` x f before the recall; else 16, 17 or 18, all calm. Size never gives 5.
 - `_first_at` runs over all short stocks before `_fill_stock` fills up any; the stocks' most is never under the number of short ones. `_given`: a stock
   without anybody, or size for food and water, takes one from the target that holds the most (two at least), one a pass, who has an empty back and 30 s there.
+- **Day 2 with Hard bots beside you** (seeds 2 to 29, the browser check stood at 23 of 24 twice). Two causes, neither in the rule's numbers:
+  `_comes_today` took 60 a day a gatherer; a bush bears 5, so a picker brings about 30, and one a bot has brings nothing. It now counts trips by the walk
+  (`gather_trip_s`), bush by bush. And meat was lost: a hunter armed with his load on (`_arm_step` threw it away), or taken off an animal he had just killed.
+  Beside a person the load now goes into the store at the door (`_put_down`), a led hunter goes back to his animal (`prev` keeps it), and bots arm who is
+  over one last (`_arm_workers`). A village only bots run is untouched.
+- What stays: the land gives 66 food a day here (30 berries, 36 meat). Who falls in the first night is replaced from the store, which then holds 0 at dawn:
+  66 of the 74 the next settler needs, so the 24th waits for day 3.
 - `_town_count` counts who builds for a bot at `Unit.prev` for K, U and D (`p.lent`), but not as somebody who gathers now (`_on_good`).
 - `p.game` with no herds left: the meat home since dawn and what is on its way (carried, or an animal picked). Without the second part one hunter who found
   nothing gave a passing 14, line and all, while another still carried 12 (seed 11, second 374).

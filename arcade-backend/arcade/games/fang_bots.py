@@ -212,9 +212,11 @@ class BotBrains:
             self.tower_crew[b.bid] = pick.uid
 
     def _arm_workers(self, x, y):
-        """Workers at a job a bot may take off it (`bot_may`), nearest to (x, y) first."""
+        """Workers at a job a bot may take off it (`bot_may`), nearest to (x, y) first. Beside a person one over an
+        animal he killed comes last: its meat would be lost."""
+        alone = self.bot_village()
         ws = [v for v in self.units.values() if v.kind == self.VILLAGER and self.bot_may(v) and v.job and v.job[0] != "hold"]
-        return sorted(ws, key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
+        return sorted(ws, key=lambda v: (not alone and self.butchers(v), math.hypot(v.x - x, v.y - y), v.uid))
 
     def raid_axes(self, u, free):
         """N17 Hard: before a raid, 2 axes made from workers (the posted bows stay home); once a day. True while the
