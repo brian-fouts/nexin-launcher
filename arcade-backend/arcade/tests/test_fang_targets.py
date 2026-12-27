@@ -1,4 +1,5 @@
 """Of Fire and Fang step 32: standing targets (docs/arcade/of-fire-and-fang.md "Numbers (ST)", docs/tech ST-R1 to R16)."""
+import itertools
 import json
 import math
 import random
@@ -802,6 +803,68 @@ def test_nobody_is_sent_for_food_that_more_hands_do_not_bring():
     size(g)
     one_pass(g, 10 * int(30 * g._f()))
     assert jobs(g) == was and g.settlers == 0 and g.target_code[ft.SIZE] == ft.BARREN
+
+
+# Seen live 2026-12-27: a person and three bots against one vampire, Fast, bows 11, stone 60, wood 360, then village size 24
+def live(*kinds, **res):
+    """That village at second 125: 20 people and 3 settlers on their way, these works free, the others told to stand by."""
+    g = game(humans=4, vampires=1)
+    g.t = 20.0
+    g.step(DT)
+    g.town_round = None
+    for v in folk(g, fang.VILLAGER)[20:]:
+        g.units.pop(v.uid)
+    for v, k in itertools.zip_longest(folk(g, fang.VILLAGER), kinds):
+        if k:
+            work(g, v, k)
+        else:
+            v.job = ("hold", v.x, v.y)
+            g.give_by_hand("h0", v)
+    g.settlers = 3
+    g.res.update({**dict(food=66, water=294, wood=93, stone=37), **res})
+    assert g.s0 == 20 and everybody(g) == 24
+    return g
+
+
+def bushes(g, n):
+    for b in g.nodes:
+        if b["kind"] == "berries":
+            b["amt"] = n
+
+
+def test_the_size_target_sends_one_when_only_the_store_is_short():
+    """The days to come are covered (30 grow, 36 hunted, 60 water against 56 and 50), but 66 food less the price of 20 leaves 2
+    under the next dawn's 48, and the bushes still have some."""
+    g = live("berries", "hunt", "water", *["wood"] * 4)
+    bushes(g, 5)
+    size(g)
+    was = jobs(g)
+    one_pass(g, 4)
+    assert [i for i, j in jobs(g).items() if j != was[i] and g._work_of(g.units[i]) == "berries"] and g.target_code[ft.SIZE] == ft.ON_IT
+
+
+def test_the_size_target_does_not_blame_water_and_food_when_nothing_more_can_come_today():
+    """As it was live: bushes bare, herds at their floor. Nobody can mend the 2 food before dawn."""
+    g = live("berries", "hunt", "water", *["wood"] * 4)
+    bushes(g, 0)
+    g._no_game, g.meat_day = True, 36
+    size(g)
+    one_pass(g, 4)
+    assert g.target_code[ft.SIZE] != ft.FEED_FIRST
+
+
+def test_a_big_stock_target_leaves_one_for_the_small_one():
+    """Wood 93 of 360 wants 8 and takes all four the stocks may have; stone, 23 short, wants one and got nobody all day."""
+    g = live("berries", "hunt", "water", *["wood"] * 4)
+    g._no_game, g.meat_day = True, 36
+    bushes(g, 0)
+    want(g, ft.STONE, 60)
+    want(g, ft.WOOD, 360)
+    for v in folk(g):
+        if g._work_of(v) == "wood":
+            v.aim = ft.WOOD
+    one_pass(g, 40)
+    assert g._town_count().on.get("stone", 0) >= 1 and g.target_code[ft.STONE] != ft.NOBODY
 
 
 def test_no_more_go_to_the_water_than_a_day_needs():
