@@ -23,7 +23,9 @@ is gone until dusk: a vampire sleeping there is in the sun (the one sun test, `s
 import math
 
 from . import fang_maps
-from .fang_village import BOT_SETTLER_S, BOT_SETTLERS, WEAPONS, upkeep_need
+from .fang_skills import WEAPON_SKILL
+from .fang_targets import BOW, SWORD
+from .fang_village import BOT_SETTLER_S, BOT_SETTLERS, KINDS, WEAPONS, upkeep_need
 
 
 def WEAPONS_COST(w):  # noqa: N802
@@ -169,16 +171,63 @@ class BotBrains:
         """N17 human bots, in the hero bot's think slot (at most one village decision a second): Easy never arms.
         Normal keeps every done tower manned: a free bow walks up, else a sword re-arms to a bow (refunded), else a
         worker arms a bow, if the stock keeps SPARE and dusk is over ARM_DUSK_S away. Hard also makes ARM_PIKES pikes
-        once a creature struck a wall or a bell rang for a bear / boar (`beast_alarm`, set by the event)."""
+        once a creature struck a wall or a bell rang for a bear / boar (`beast_alarm`, set by the event). Beside people
+        (ST item 10f) a bot makes no soldiers of its own, but a bowman for an empty tower: `_bot_man_known`."""
         if self.bot_skill == "easy" or self.phase != "day" or self.t < self._arm_next:
             return
         self._arm_next = self.t + 1.0
+        if not self.bot_village():
+            self._bot_man_known()
+            return
         if self.bot_skill == "hard" and self.beast_alarm and not self.arm_plans.get("pikes"):
             self.arm_plans["pikes"] = True
             for v in self._arm_workers(u.x, u.y)[:ARM_PIKES]:
                 if self._arm_ok("pike") and self.arm_unit(v, "pike", None):
                     self.closers.add(v.uid)
         self._bot_man_towers()
+
+    def _bot_man_known(self):
+        """Beside people, by what the village knows (ST-R9): the first finished tower without a bowman gets a free bow, also
+        one a target made. Else, while no target for bows is set, a sword (unless a target holds those) or a worker the
+        targets' own pick would spare (`_keeps`) arms for it."""
+        gone = {f.uid for f in self.away}
+        for bid in sorted(r[0] for r, _ in self.hrows.values() if KINDS[r[1]] == "tower" and r[7] == 3):
+            b = self.buildings.get(bid) or self.lost_known(bid)
+            if b is not None and b.post is None and not self._crew_coming(self.tower_crew.get(bid), gone):
+                break
+        else:
+            return
+        dx, dy = b.door
+        crew = set(self.tower_crew.values())
+        near = lambda v: (math.hypot(v.x - dx, v.y - dy), v.uid)  # noqa: E731
+        mine = sorted((v for v in self._townspeople() if v.kind == self.SOLDIER and self.bot_may(v) and v.post is None
+                       and v.uid not in crew), key=near)
+        v = next((v for v in mine if (v.w or "bow") == "bow"), None)
+        if v is not None:  # (one who fell unseen: they think he is on his way)
+            self.tower_crew[bid] = v.uid
+            if v.uid not in gone:
+                v.job, v.path, v.preq, v.dest = ("hold", dx, dy), [], None, None
+            return
+        if BOW in self.targets or self.left <= ARM_DUSK_S * self._f() or not self._arm_ok("bow"):
+            return
+        p = self._town_count()
+        if not p.house:
+            return
+        v = None
+        if SWORD not in self.targets:
+            v = next((v for v in mine if v.w == "sword" and v.uid not in self.guards and v.uid not in gone), None)
+        if v is None:
+            p.may = [w for w in p.may if w.aim is None]  # never one a person's target holds
+            v, _ = self._pick(p, BOW, WEAPON_SKILL["bow"], dx, dy)
+        if v is not None:
+            self._start_arm(v, "bow", None, self._arm_take("bow"), then=("hold", dx, dy))
+            self.tower_crew[bid] = v.uid
+
+    def _crew_coming(self, uid, gone):
+        """Is the bowman sent to a tower still on his way, as far as they know?"""
+        v = self.units.get(uid) if uid is not None else None
+        return uid in gone or v is not None and v.alive and v.post is None and bool(
+            v.w == "bow" and v.job and v.job[0] == "hold" or self._arming.get(uid, ("",))[0] == "bow")
 
     def _bot_man_towers(self):
         free_tower = None
@@ -220,7 +269,9 @@ class BotBrains:
 
     def raid_axes(self, u, free):
         """N17 Hard: before a raid, 2 axes made from workers (the posted bows stay home); once a day. True while the
-        raid waits for them."""
+        raid waits for them. Beside people none are made (ST item 10f): it goes with the soldiers there are, or not."""
+        if not self.bot_village():
+            return False
         from .fang_botplan import RAID_SOLDIERS
         if sum(1 for v in free if v.w == "axe") >= RAID_SOLDIERS:
             return False

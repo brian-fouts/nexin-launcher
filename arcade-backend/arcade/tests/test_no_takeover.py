@@ -11,7 +11,7 @@ import pytest
 
 from arcade import catalog, room as room_mod
 
-from arcade.games import fang, fang_vampire
+from arcade.games import fang, fang_targets as ft, fang_vampire
 
 from . import test_fang_forge as fo, test_fang_town as tn, test_fang_repair as rp, test_fang_sabotage as sab, test_fang_skills as sk
 from .conftest import BOT, Clock, Sock, lineup, make_room, seat
@@ -785,3 +785,186 @@ def test_the_bots_of_that_village_do_give_orders_to_the_others():
     for _ in range(60 * g.TICK):
         g.step(rp.DT)
     assert moved and not any(now[4] or now[6] for _, _, _, now in moved)
+
+
+# ------------------------------------------------------------------------- soldiers beside people (Numbers ST, item 10f)
+def soldiers_beside(who="active", skill="hard", targets=(), towers=1):
+    """A person with three bots at second 60, plenty in stock, `towers` empty towers, every villager at the wood, the
+    soldiers far off and by hand: (game, a bot's hero). `who`: the person is active, idle or gone, or there is none (None)."""
+    g = rp.game(humans=0 if who is None else 1, bots=4 if who is None else 3, vampires=3, skill=skill)
+    g.town_round = None
+    for _ in range(towers):
+        rp.build(g, "tower")
+    rp.clock(g, 60.0)
+    g._side_sees_buildings(rp.H, force=True)
+    bot = next(u for u in g._players() if u.pid in g.bots and u.side == rp.H)
+    for v in g._townspeople():
+        if v.kind == fang.SOLDIER:
+            v.x, v.y = g._walkable(bot.x + 9, bot.y + 9)
+            v.job, v.by_hand = ("hold", v.x, v.y), True
+        else:
+            v.job, v.carry = ("gather", sk.node(g, "wood")["i"]), None
+    for k, n in targets:
+        g._follow_t.clear()
+        g.command("h0", {"t": "target", "k": k, "n": n})
+    if who == "gone":
+        leave(g, "h0", False)
+    g.res.update(wood=900, stone=900, food=900, water=900)
+    return g, bot
+
+
+def look(g, who="active", n=5):
+    """n seconds of every bot's arming; an active person walks about meanwhile."""
+    for i in range(n):
+        g.t += 1.01
+        g.tick_no += 20
+        if who == "active":
+            g.command("h0", {"t": "move", "dx": 1 - 2 * (i % 2), "dy": 0})
+        for u in g._players():
+            if u.pid in g.bots and u.side == rp.H:
+                g.bot_arm(u)
+    return {uid: a[0] for uid, a in g._arming.items()}
+
+
+WHO = ["active", "idle", "gone"]
+SET = {"no targets": (), "targets": ((ft.BOW, 2), (ft.PIKE, 1), (ft.STONE, 100))}
+
+
+@pytest.mark.parametrize("targets", SET.values(), ids=SET)
+@pytest.mark.parametrize("skill", ["normal", "hard"])
+@pytest.mark.parametrize("who", WHO)
+def test_no_bot_makes_pikes_against_a_beast_beside_people(who, skill, targets):
+    g, bot = soldiers_beside(who, skill, targets, towers=0)
+    was = {v.uid: (v.kind, v.w) for v in g._townspeople()}
+    g.on_beast_blow(None)
+    assert look(g, who, 20) == {} and not g.closers
+    assert {v.uid: (v.kind, v.w) for v in g._townspeople()} == was
+
+
+@pytest.mark.parametrize("targets", SET.values(), ids=SET)
+@pytest.mark.parametrize("skill", ["normal", "hard"])
+@pytest.mark.parametrize("who", WHO)
+def test_a_raid_beside_people_goes_with_the_soldiers_there_are(who, skill, targets):
+    """Two free ones: it sets out, an axe first. One: no raid that day. Nobody arms for it."""
+    for free in (1, 2, 3):
+        g, bot = soldiers_beside(who, skill, targets, towers=0)
+        g.nest_known = lambda u: ((bot.x + 5, bot.y), 9)
+        g._raid_time = lambda u, spot: (0.0, 99.0)
+        party = []
+        for i in range(free):
+            v = g.spawn(fang.SOLDIER, rp.H, bot.x + 1 + i, bot.y)
+            v.w, v.job = "axe" if i == 2 else "bow", ("hold", v.x, v.y)
+            party.append(v)
+        r = g._raid_start(bot)
+        assert g._arming == {} and (r is None) == (free < 2)
+        if r:
+            assert r["soldiers"] == [v.uid for v in ([party[2], party[0]] if free == 3 else party)]
+
+
+def test_a_village_only_bots_run_still_makes_two_pikes_and_two_axes():
+    g, bot = soldiers_beside(None, towers=0)
+    g.on_beast_blow(None)
+    assert sorted(look(g, None).values()) == ["pike", "pike"]
+    assert g.raid_axes(bot, []) and sorted(g._arming[u][0] for u in g._arming) == ["axe", "axe", "pike", "pike"]
+
+
+@pytest.mark.parametrize("skill", ["normal", "hard"])
+@pytest.mark.parametrize("who", WHO)
+def test_an_empty_tower_gets_a_free_bow_else_one_worker_the_village_can_spare(who, skill):
+    """No bow target. The free bow walks up and nobody arms; none free: one worker, once."""
+    g, bot = soldiers_beside(who, skill)
+    tower = next(b for b in g.buildings.values() if b.kind == "tower")
+    bow = next(v for v in g._townspeople() if v.kind == fang.SOLDIER)
+    bow.w, bow.by_hand = "bow", 0
+    assert look(g, who) == {} and bow.job == ("hold", *tower.door)
+    g, bot = soldiers_beside(who, skill)
+    (uid, w), = look(g, who, 20).items()
+    assert w == "bow" and g.units[uid].kind == fang.VILLAGER and g._arming[uid][2] == ("hold", *tower.door)
+
+
+@pytest.mark.parametrize("who", WHO)
+@pytest.mark.parametrize("food", ["berries", "hunt"])
+def test_no_bot_arms_the_last_one_at_the_food_the_water_or_the_wood(food, who):
+    """Nor anybody when as few gather as arming leaves (K). One more at the stone goes."""
+    g, _ = soldiers_beside(who)
+    herd = next(i for i in range(len(g.m["herds"])) if g.herd_alive(i))
+    folk = [v for v in g._townspeople() if v.kind == fang.VILLAGER]
+    extra = [g.spawn(fang.VILLAGER, rp.H, folk[0].x, folk[0].y) for _ in range(8)]
+    for v, k in zip(folk + extra, [food, "water", "wood"] + ["stone"] * 99):
+        v.job = ("hunt", herd, False) if k == "hunt" else ("gather", sk.node(g, k)["i"])
+        v.by_hand = int(k == "stone")
+    assert look(g, who, 20) == {}
+    extra[-1].by_hand = 0
+    assert look(g, who) == {extra[-1].uid: "bow"}
+
+    g, _ = soldiers_beside(who)
+    keep = g._town_count().keep
+    folk = [v for v in g._townspeople() if v.kind == fang.VILLAGER]
+    for v in folk[keep:]:
+        g.units.pop(v.uid)
+    assert look(g, who, 20) == {}
+    v = g.spawn(fang.VILLAGER, rp.H, folk[0].x, folk[0].y)
+    v.job = folk[0].job
+    assert list(look(g, who).values()) == ["bow"]
+
+
+@pytest.mark.parametrize("skill", ["normal", "hard"])
+@pytest.mark.parametrize("who", WHO)
+def test_with_a_bow_target_an_empty_tower_waits_for_one_of_its_bows(who, skill):
+    n = sum(v.w == "bow" for v in soldiers_beside()[0]._townspeople())
+    g, _ = soldiers_beside(who, skill, ((ft.BOW, n),))
+    tower = next(b for b in g.buildings.values() if b.kind == "tower")
+    sword = next(v for v in g._townspeople() if v.kind == fang.SOLDIER and v.w == "sword")
+    sword.by_hand = 0
+    assert look(g, who, 20) == {}
+    bow = next(v for v in g._townspeople() if v.w == "bow")
+    bow.by_hand = 0
+    assert look(g, who) == {} and bow.job == ("hold", *tower.door)
+
+
+@pytest.mark.parametrize("who", WHO)
+@pytest.mark.parametrize("target", [False, True])
+def test_a_sword_becomes_a_bow_only_while_swords_have_no_target(target, who):
+    g, _ = soldiers_beside(who, targets=((ft.SWORD, 1),) if target else ())
+    sword = next(v for v in g._townspeople() if v.kind == fang.SOLDIER and v.w == "sword")
+    sword.by_hand = 0
+    (uid, w), = look(g, who).items()
+    assert w == "bow" and (uid == sword.uid) != target
+
+
+def test_no_bot_arms_one_a_persons_target_holds():
+    g, _ = soldiers_beside(targets=((ft.WOOD, 400),))
+    for v in g._townspeople():
+        v.aim = ft.WOOD if v.kind == fang.VILLAGER else None
+    assert look(g, n=20) == {}
+
+
+@pytest.mark.parametrize("gone", ["posted", "on his way", "free", "tower", "storehouse"])
+def test_a_loss_nobody_saw_changes_nothing_the_bots_do_at_a_tower(gone):
+    """ST-R9: the same recruits, the same stock, until they know. Then the tower is empty."""
+    def world(lost):
+        g, _ = soldiers_beside()
+        tower = next(b for b in g.buildings.values() if b.kind == "tower")
+        bow = next(v for v in g._townspeople() if v.w == "bow")
+        if gone in ("posted", "on his way", "free"):
+            bow.by_hand = 0
+        if gone == "posted":
+            bow.post, tower.post = tower.bid, bow.uid
+        if gone == "on his way":
+            assert look(g) == {} and bow.job == ("hold", *tower.door)
+        if lost and gone in ("posted", "on his way", "free"):
+            for u in g.units.values():
+                if u.side == rp.H and u is not bow:
+                    u.x, u.y = g._walkable(g.m["village"]["x"], g.play[3] - 4 - u.uid % 5)
+            g.kill(bow.uid, by=next(u for u in g.units.values() if u.kind == fang.VAMPIRE).uid)
+            assert [f.uid for f in g.away] == [bow.uid]
+        elif lost:
+            b = tower if gone == "tower" else g.storehouses()[0]
+            g.destroy_building(b.bid)
+            assert g.lost_known(b.bid) is not None
+        return g, bow, (len(look(g, n=10)), g.res)
+    (a, _, told_a), (b, bow, told_b) = world(False), world(True)
+    assert told_a == told_b and told_a[0] == (gone in ("tower", "storehouse"))
+    if gone in ("posted", "on his way", "free"):
+        b._village_learns(bow.uid)
+        assert list(look(b).values()) == ["bow"]
