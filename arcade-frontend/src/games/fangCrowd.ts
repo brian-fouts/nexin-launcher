@@ -93,3 +93,32 @@ export function dress(d: Dressed) {
   d.mask = m;
   d.mesh.geometry = d.lists.geometry(m);
 }
+
+/** The nearest that keep their full body, your own hero with them; how much nearer whoever has it counts (m), so nobody
+ *  flips to and fro at the edge; and how often it is asked. */
+export const FULL_MAX = 12, FULL_KEEP_M = 0.6, FULL_HZ = 5;
+
+/** Which of a crowd are drawn full: the FULL_MAX nearest to the point the camera follows (your own hero; a watcher's or a
+ *  fallen player's: the middle of the view). By distance alone: what somebody does, carries or stands in (light, shadow)
+ *  never counts, so the shape tells nothing. Reuses its scratch arrays. */
+export class FullPick {
+  private near: number[] = [];
+  private order: number[] = [];
+  private next = 0;
+
+  /** True every 1 / FULL_HZ s (`now` ms), and at once when somebody `isNew` has no answer yet. */
+  due(now: number, isNew: boolean): boolean {
+    if (!isNew && now < this.next) return false;
+    this.next = now + 1000 / FULL_HZ;
+    return true;
+  }
+
+  /** `full[i]` for the n at `pos` (x, z pairs) round (x, z); what it holds coming in = who is full now. */
+  pick(n: number, pos: ArrayLike<number>, x: number, z: number, full: boolean[], max = FULL_MAX) {
+    const { near, order } = this;
+    order.length = 0;
+    for (let i = 0; i < n; i++) { near[i] = Math.hypot(pos[i * 2] - x, pos[i * 2 + 1] - z) - (full[i] ? FULL_KEEP_M : 0); full[i] = false; order.push(i); }
+    if (n > max) order.sort((a, b) => near[a] - near[b]);
+    for (let j = 0; j < Math.min(max, n); j++) full[order[j]] = true;
+  }
+}

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import { BodyLists, PROP_GONE, dress, skinOf, type Dressed } from "./fangCrowd";
+import { BodyLists, FULL_KEEP_M, FULL_MAX, FullPick, PROP_GONE, dress, skinOf, type Dressed } from "./fangCrowd";
 
 type V = { at: [number, number, number]; on: [number, number][] }; // a vertex and its [bone, weight]s
 /** A small rig: hips > hand > prop_bow > string, hand > prop_axe; a body triangle, one of each prop's, the string's, and two
@@ -77,5 +77,26 @@ describe("the props of a townsperson (R7)", () => {
     mesh.geometry.setIndex(null); expect(BodyLists.of(mesh)).toBeNull();
     const bare = rig(); bare.bones[2].name = "bow"; bare.bones[4].name = "axe"; expect(BodyLists.of(bare.mesh)).toBeNull();
     expect(bones).toHaveLength(5);
+  });
+});
+
+describe("who keeps the full body (R7)", () => {
+  const ring = (n: number) => Array.from({ length: n }, (_, i) => [1 + i, 0]).flat();
+  it("the 12 nearest to the point the camera follows", () => {
+    const p = new FullPick(), full: boolean[] = [];
+    p.pick(48, ring(48), 0, 0, full);
+    expect(full.map((f, i) => (f ? i : -1)).filter((i) => i >= 0)).toEqual([...Array(FULL_MAX).keys()]);
+    p.pick(5, ring(5), 0, 0, full); expect(full.slice(0, 5)).toEqual(Array(5).fill(true));
+  });
+  it("whoever is full keeps it until somebody is 0.6 m nearer", () => {
+    const p = new FullPick(), pos = ring(13), full: boolean[] = [];
+    p.pick(13, pos, 0, 0, full);
+    pos[24] = 12 - FULL_KEEP_M + 0.05; p.pick(13, pos, 0, 0, full); expect([full[11], full[12]]).toEqual([true, false]);
+    pos[24] = 12 - FULL_KEEP_M - 0.05; p.pick(13, pos, 0, 0, full); expect([full[11], full[12]]).toEqual([false, true]);
+    pos[24] = 12 + FULL_KEEP_M - 0.05; p.pick(13, pos, 0, 0, full); expect([full[11], full[12]]).toEqual([false, true]);
+  });
+  it("five times a second, and at once for somebody new", () => {
+    const p = new FullPick();
+    expect([p.due(1000, false), p.due(1100, false), p.due(1100, true), p.due(1290, false), p.due(1301, false)]).toEqual([true, false, true, false, true]);
   });
 });
