@@ -733,3 +733,146 @@ def test_the_words_reach_the_owner_alone():
     e = {"k": "word", "side": H, "to": "h0", "line": "x"}
     assert [p for p in g.by_pid if g.fx_visible(p, e)] == ["h0"]
     assert not g.fx_visible("nobody", e)  # a watcher
+
+
+# ------------------------------------------------------------------------------- who stands on a piece that is due
+@pytest.mark.parametrize("n", [1, 4])
+@pytest.mark.parametrize("seed", [1, 2])
+def test_who_built_a_forge_by_the_line_makes_way_and_the_ring_closes_by_dusk(seed, n):
+    """As seen: 3v3, Hard, Fast, Firelight; a forge at (84, 60), front to the wall, the workers sent to it, then nothing."""
+    g = fang.Game({"bot_skill": "hard", "speed": "fast"}, random.Random(seed))
+    g.seat("h0", "P", H)
+    for side in (H, H, 1, 1, 1):
+        g.add_bot(side)
+    g.begin()
+    g.town_round = None
+    g.switch_plan(T.FIRELIGHT)
+    said, vs, b = words(g), [], None
+    while g.phase != "night":
+        g.step(DT)
+        if b is None and g.t >= 20 and g.tick_no % g.TICK == 0:
+            u = g.units[g.by_pid["h0"]]
+            g.command("h0", {"t": "place", "k": "forge", "x": 84, "y": 60, "f": 0})
+            b = next((b for b in g.buildings.values() if b.kind == "forge"), None)
+            if b is None:
+                continue
+            assert (b.cx, b.cy, b.f) == (84, 60, 0)
+            g.t += 1.0  # the orders' limiter
+            vs = sorted((v for v in rp.workers(g) if v.leader is None and math.dist((v.x, v.y), (u.x, u.y)) < 25), key=lambda v: math.dist((v.x, v.y), (84, 60)))[:n]
+            g.command("h0", {"t": "cmd", "v": [v.uid for v in vs], "c": "build", "tgt": {"id": b.bid}})
+            assert len(vs) == n and all(v.job == ("build", b.bid) and v.by_hand for v in vs)
+    assert b.done and g._wall_plan()[0] == [] and g.wall_inside() is not None
+    assert not [w for w in said if w.startswith("Gap")] and all(v.by_hand for v in vs if v.alive)
+
+
+def standing(who):
+    """The line stands but for one piece, and `who` stands there: (game, the piece, that unit)."""
+    g = village(plan=T.FIRELIGHT)
+    g._wall_plan()
+    line = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line"]
+    v = g.m["village"]
+    it = next(i for i in line if i[1] == "wall" and i[4] and i[3] < v["y"] and abs(i[2] - v["x"]) < 9)
+    for i in line:
+        if i is not it:
+            put(g, i)
+    hero = g.units[g.by_pid["h0"]]
+    u = hero if who == "hero" else rp.workers(g)[0]
+    for o in g.units.values():
+        if o is not u and math.dist((o.x, o.y), it[2:4]) < 5:
+            o.x, o.y = v["x"], v["y"]
+    if who == "hero":
+        u.x, u.y = it[2:4]
+    else:
+        hero.x, hero.y = it[2], it[3] + 6
+        u.x, u.y, u.leader, u.job, u.carry, u.path = it[2], it[3], None, None, None, []
+        g._follow_t.clear()
+    return g, it, u
+
+
+GAP = "Gap in the south wall: {} stands in its place."
+
+
+def test_who_a_person_posted_there_stays_and_the_person_is_told():
+    g, it, u = standing("worker")
+    g.command("h0", {"t": "cmd", "v": [u.uid], "c": "guard", "tgt": {"x": it[2], "y": it[3]}})
+    said = words(g)
+    run(g, 4)
+    assert said == []
+    run(g, 30)
+    line = GAP.format("somebody you posted")
+    assert said == [line] and u.job == ("hold", *it[2:4]) and len(g._wall_plan()[0]) == 1
+    rp.clock(g, g._night_times()[1] - 63)
+    run(g, 1.5)
+    assert said == [line]
+    run(g, 20)
+    assert said == [line] * 2 and math.dist((u.x, u.y), it[2:4]) < 1
+
+
+def test_the_persons_own_hero_isnt_moved_either_and_who_only_passes_hears_nothing():
+    g, it, u = standing("hero")
+    said = words(g)
+    run(g, 3)
+    u.y += 6
+    run(g, 3)
+    assert said == []
+    g, it, u = standing("hero")
+    said = words(g)
+    run(g, 20)
+    assert said == ["Gap in the south wall: you stand in its place."] and (u.x, u.y) == it[2:4]
+    u.y += 6
+    run(g, 40)
+    assert g._wall_plan()[0] == [] and len(said) == 1
+
+
+@pytest.mark.parametrize("job", ["hold", "idle at a bare bush"])
+def test_who_only_came_to_stand_there_steps_inside_and_goes_on(job):
+    g, it, u = standing("worker")
+    u.by_hand = True
+    if job == "hold":
+        u.job = ("hold", *it[2:4])
+    else:
+        for node in g.nodes:
+            if node["kind"] == "berries":
+                node["amt"] = 0
+        u.job = ("gather", next(n["i"] for n in g.nodes if n["kind"] == "berries"))
+    kind, said = u.job[0], words(g)
+    run(g, 40)
+    assert g._wall_plan()[0] == [] and said == [] and u.job[0] == kind and u.by_hand
+    assert g._inside_line(u.x, u.y) and math.dist((u.x, u.y), it[2:4]) < 9
+
+
+@pytest.mark.parametrize("smith", [False, True])
+def test_the_live_spot_before_the_forge_whoever_built_it_or_works_it_with_a_full_rack(smith):
+    """The worker stood at (83.4, 57.0) on "hold", or went back there from the forge each time the rack was full."""
+    g, it, b = gap_with_forge()
+    assert it[2:4] == (84, 57)
+    g._complete(b, quiet=True)
+    rp.see(g, b)
+    v = rp.workers(g)[0]
+    v.x, v.y, v.job, v.leader, v.by_hand, v.path, v.carry = 83.4, 57.0, ("hold", 83.4, 57.0), None, True, [], None
+    if smith:
+        g._forge_room = lambda: False
+        g.order_forge("h0", [v], b.bid)
+    run(g, 60)
+    assert g._wall_plan()[0] == [] and v.by_hand and v.job[0] in ("hold", "forge") and g._inside_line(v.x, v.y)
+
+
+def test_soldiers_let_go_on_the_line_are_posted_there_a_worker_isnt():
+    for kind in ("worker", "soldier"):
+        g, it, u = standing("worker")
+        if kind == "soldier":
+            u.kind, u.w = g.SOLDIER, "pike"
+        u.leader, u.job = g.by_pid["h0"], ("follow", g.by_pid["h0"])
+        g.command("h0", {"t": "unfollow", "v": [u.uid]})
+        said = words(g)
+        run(g, 30)
+        assert (len(g._wall_plan()[0]) == 1) == (kind == "soldier") == (said == [GAP.format("somebody you posted")])
+
+
+def test_a_village_only_bots_run_moves_nobody_the_new_way():
+    g = village(plan=T.FIRELIGHT)
+    g.bot_village = lambda: True
+    x, y = next(e[2] for e in g._plan_pieces() if e[1][0] == "line")
+    assert g.off_the_line(x, y) == (x, y)
+    g.bot_village = lambda: False
+    assert g.off_the_line(x, y) != (x, y)

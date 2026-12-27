@@ -17,6 +17,8 @@ from .fang_village import COMMAND_R, KINDS, upkeep_need
 
 HANDS = 2  # a bot's sites at a time, at most
 CAP_WORKERS = 5  # bots' hands + people's plan builders: one for every so many workers, rounded up
+STAND_S = 5.0  # who stands on a missing piece so long isn't just passing (x f)
+SPOT_RINGS = (2.0, 3.0, 4.5, 6.0, 8.0)  # metres from a piece of the line to where who steps off it goes on standing
 LOOK = 6  # of so many missing pieces a hand takes the nearest
 PIECE_S = 8.0  # a piece of the line takes a hand so long, with the way there (x f)
 SPARE_S = 20.0  # the line is done so long before the building stop (x f)
@@ -46,6 +48,7 @@ class BotWalls:
         self._wall_day = None  # (day, plan) the wall went first
         self._bots_work = (None, 0.0)  # (the day, the plan and the bots' pieces as remembered, since when)
         self._hand_look = (None, 0, False)  # (a tick and its stock, `_hand_cap`, `_dawn_covered`)
+        self._on_line: dict = {}  # uid -> (the missing piece it stands on, since when)
         self.gaps_told: dict = {}  # a person's building in the line's place -> the last day whose nightfall its owner was warned of
 
     def hands_on(self) -> bool:
@@ -189,18 +192,102 @@ class BotWalls:
         found = {}
         for it, _ in queue:
             b = self._in_its_place(it, rows)
-            if b is None:
+            if b is not None:
+                found.setdefault(b.bid, (b.owner, f"your {b.kind} is in its place", it))
+                continue
+            who = self._stands_there(it)
+            if who is None:
                 return  # this one can still be built
-            found.setdefault(b.bid, (b, it))
+            found.setdefault((who[0], it[2:4]), (*who[1:], it))
         late = self._night_times()[1] - self.t <= GAP_WARN_S * self._f()
-        for bid, (b, it) in found.items():
-            told = self.gaps_told.get(bid)
-            if (told is None or late and told < self.day) and self._present(b.owner):
-                self.gaps_told[bid] = self.day if late else self.day - 1
+        for key, (pid, why, it) in found.items():
+            told = self.gaps_told.get(key)
+            if (told is None or late and told < self.day) and self._present(pid):
+                self.gaps_told[key] = self.day if late else self.day - 1
                 _, _, x, y, along, _ = it
                 v = self.m["village"]
                 wall = ("north" if y > v["y"] else "south") if along else ("east" if x > v["x"] else "west")
-                self.emit("word", side=self.HUMANS_SIDE, to=b.owner, line=f"Gap in the {wall} wall: your {b.kind} is in its place.")
+                self.emit("word", side=self.HUMANS_SIDE, to=pid, line=f"Gap in the {wall} wall: {why}.")
+
+    def _stands_there(self, it):
+        """Who keeps this piece of the line out by standing there on a person's word, for STAND_S already: (uid, that person,
+        the words for them), or None. Everybody else walks on, or steps aside (`_clear_spot`)."""
+        x0, y0, x1, y1 = self.footprint(it[1], it[2], it[3], it[4])
+        out, on = None, set()
+        for u in self.units.values():
+            if not u.alive or u.side != self.HUMANS_SIDE or not (x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5):
+                continue
+            if u.pid is not None:
+                pid, why = u.pid, "you stand in its place"
+            elif u.leader is not None and (hero := self.units.get(u.leader)) is not None:
+                pid, why = hero.pid, "somebody who follows you stands in its place"
+            elif self.is_posted(u):
+                pid, why = u.posted[1], "somebody you posted stands in its place"
+            else:
+                continue
+            on.add(u.uid)
+            was = self._on_line.get(u.uid)
+            if was is None or was[0] != it[2:4]:
+                was = self._on_line[u.uid] = it[2:4], self.t
+            if out is None and pid is not None and pid not in self.bots and self.t - was[1] >= STAND_S * self._f():
+                out = u.uid, pid, why
+        for uid in [k for k, (at, _) in self._on_line.items() if at == it[2:4] and k not in on]:
+            del self._on_line[uid]
+        return out
+
+    # ------------------------------------------------------------------------------------------- who came there through a job
+    def is_posted(self, v) -> bool:
+        """Did a person send v to stand where it stands (Guard, or a soldier let go there)?"""
+        return v.posted is not None and v.job == v.posted[0] and v.posted[1] not in self.bots
+
+    def steps_aside(self, v) -> bool:
+        """May v be asked off a piece of the line that is due? A villager or soldier nobody posted there: it built, mended or
+        carried and stayed. That it was given its job by hand doesn't matter: it goes on with it."""
+        return v.alive and v.side == self.HUMANS_SIDE and v.pid is None and v.leader is None and \
+            v.kind in (self.VILLAGER, self.SOLDIER) and v.uid not in self._arming and not self.is_posted(v)
+
+    def _step_aside(self, v, at, pads):
+        x0, y0, x1, y1 = at
+        here = x0 - 0.5 <= v.x <= x1 + 0.5 and y0 - 0.5 <= v.y <= y1 + 0.5
+        if v.job and v.job[0] == "hold":
+            if here or x0 - 1.0 <= v.job[1] <= x1 + 1.0 and y0 - 1.0 <= v.job[2] <= y1 + 1.0:
+                spot = self._spot_inside(v.job[1], v.job[2], at) or self._aside_spot(v, at, pads)
+                if spot is not None:
+                    v.job = ("hold", *spot)
+                    if v.post is not None:
+                        self._leave_post(v)
+        elif here and v.kind == self.VILLAGER and not v.carry and not v.path and v.mx == 0.0 and v.my == 0.0:
+            v.aside = self._spot_inside(v.x, v.y, at) or self._aside_spot(v, at, pads)
+
+    def _spot_inside(self, x, y, at=None):
+        """The nearest open ground inside the plan's line, 1 m off its every piece (and off `at`), a few metres from x, y; or None."""
+        line = [self._plan_foot(p) for p in self.town_lays[self.town_plan]["line"]] if self.town_plan >= 0 else []
+        line += [at] if at else []
+        nav = self.nav
+        for r in SPOT_RINGS:
+            best = None
+            for i in range(16):
+                px, py = x + r * math.cos(i * math.pi / 8), y + r * math.sin(i * math.pi / 8)
+                k = nav.cell_of(px, py)
+                if k < 0 or not nav.walk[k] or not self._inside_line(px, py) or \
+                        any(a - 1.0 <= px <= c + 1.0 and b - 1.0 <= py <= d + 1.0 for a, b, c, d in line):
+                    continue
+                d = math.dist((px, py), (self.m["village"]["x"], self.m["village"]["y"]))
+                if best is None or d < best[0]:
+                    best = d, px, py
+            if best is not None:
+                return best[1:]
+        return None
+
+    def off_the_line(self, x, y):
+        """Where a worker of a village with people stays when its work at x, y is done: there, or just inside where a piece of the plan's line is to come."""
+        if self.town_plan < 0 or self.bot_village():
+            return x, y
+        known = {self._plan_ident(row) for row, _ in self.hrows.values()}
+        if any(e[1][0] == "line" and e[1] not in known and e[1] not in self.town_out and
+               e[3][0] - 0.5 <= x <= e[3][2] + 0.5 and e[3][1] - 0.5 <= y <= e[3][3] + 0.5 for e in self._plan_pieces()):
+            return self._spot_inside(x, y) or (x, y)
+        return x, y
 
     def _in_its_place(self, it, rows):
         """The person's building, as the humans remember it, that keeps this piece of the line out: it stands there, or is a
