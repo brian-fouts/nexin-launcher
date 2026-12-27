@@ -48,7 +48,7 @@ describe("the ten rows", () => {
   it("a short row says why in the plan's words; a met one nothing; the calm ones are not brass", () => {
     const file = "../docs/arcade/of-fire-and-fang.md", plan = existsSync(file) ? readFileSync(file, "utf8") : null; // Docker mounts this folder only
     const o = known({ vc: [0, 3, 0, 0, 2, 5] });
-    for (let c = 1; c < 12; c++) {
+    for (let c = 1; c < 15; c++) {
       if (plan) expect(plan).toContain(`"${REASONS[c]}"`);
       const r = set([K.sword, 2, c]).row(K.sword, o);
       expect(r.why).toBe(REASONS[c]); expect(r.calm).toBe([1, 6, 11].includes(c));
@@ -117,6 +117,8 @@ describe("the lines", () => {
       [says(4), "Bows 3 of 4: no stone to spare. Set Stone to get more."], [says(4, 0, [K.stone]), "Bows 3 of 4: no stone to spare. Set Stone higher."],
       [says(5), "Bows 3 of 4: food and water come first. Send more for food or water."], [says(5, 0, [], K.food), "Food 3 of 4: water comes first. Send more for water."], [says(5, 0, [], K.water), "Water 3 of 4: food comes first. Send more for food."],
       [says(7), "Bows 3 of 4: too few gatherers left. Set Village size higher."], [says(9), "Bows 3 of 4: no storehouse. Build one (B)."],
+      [says(12, 0, [], K.size), "Village size 3 of 4: too little water comes in. Send more for water."], [says(13, 0, [], K.size), "Village size 3 of 4: too little food comes in. Send more for food."],
+      [says(14, 0, [], K.size), "Village size 3 of 4: the land feeds no more"],
       [says(10, 0, [], K.food), "Food 3 of 4: nothing left to gather. The berries grow back at dawn."], [says(10, 0, [], K.stone), "Stone 3 of 4: nothing left to gather"],
     ];
     for (const [got, want] of all) { expect(got).toBe(want); expect(noKeys(got!)).not.toMatch(/\b[A-Z]\b|\(/); }
@@ -127,6 +129,10 @@ describe("the lines", () => {
     expect([why(K.bow, 2, 0), why(K.bow, 2, 5)]).toEqual(["no free villager", "busy on other targets"]);
     expect([K.food, K.water, K.wood, K.size].map((k) => why(k, 5, 0))).toEqual(["water comes first", "food comes first", "food and water come first", "food and water come first"]);
     for (const t of [...REASONS, "busy on other targets"]) expect(t.length, t).toBeLessThanOrEqual(28); // 184 px of 12 px letters (measured in the shots)
+  });
+  it("a server without the words for a full store says none of them; a code nobody knows yet leaves the row wordless, and it plays on", () => {
+    const o = known({}), row = set([K.size, 400, 15]).row(K.size, o);
+    expect(row).toMatchObject({ on: true, why: "", minus: true }); expect(waitLine({ i: K.size, a: 3, b: 4, c: 15 })).toBeNull(); expect(REASONS).toHaveLength(15);
   });
   it("come one after the other, the last of a player and kind only, and wait for other news", () => {
     const l = new TargetLines(); l.add("a", "1", 1800); l.add("b", "2", 1800); l.add("a", "3", 1800); l.add("x", null, 1800);

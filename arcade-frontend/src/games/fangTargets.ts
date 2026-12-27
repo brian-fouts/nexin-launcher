@@ -27,7 +27,8 @@ const LIGHTS = 0, BOW = 1, PIKE = 4, FOOD = 5, WATER = 6, WOOD = 7, STONE = 8, S
 const GOODS = ["food", "water", "wood", "stone"] as const;
 /** Why a target isn't met, by the wire's code (0: it is). */
 export const REASONS = ["", "on it", "no free villager", "no wood to spare", "no stone to spare", "food and water come first", "waits for dawn", "too few gatherers left",
-  "village is full", "no storehouse", "nothing left to gather", "the forge is making them"] as const;
+  "village is full", "no storehouse", "nothing left to gather", "the forge is making them",
+  "too little water comes in", "too little food comes in", "the land feeds no more"] as const;
 /** The reason in words, for kind `k` with `free` free villagers. Nobody to send while there are free ones: they are filling other
  *  targets. Food waits for water, water for food; every other kind for both. */
 export const reasonOf = (k: number, code: number, free: number): string =>
@@ -133,6 +134,8 @@ function helpOf(k: number, code: number, free: number, on: (k: number) => boolea
     case 7: return "Set Village size higher.";
     case 9: return "Build one (B).";
     case 10: return k === FOOD ? "The berries grow back at dawn." : "";
+    case 12: return "Send more for water.";
+    case 13: return "Send more for food.";
     default: return "";
   }
 }

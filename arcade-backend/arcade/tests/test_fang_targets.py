@@ -420,7 +420,7 @@ def test_soldier_targets_leave_what_a_day_needs(humans, most, dark):
 
 @pytest.mark.parametrize("stock", [18, 400], ids=["one dawn", "plenty"])
 @pytest.mark.parametrize("when", ["day", "recall", "night"])
-@pytest.mark.parametrize("last,code", [("water", ft.FEED_FIRST), ("wood", ft.FEW_GATHER)])
+@pytest.mark.parametrize("last,code", [("water", ft.NO_WATER), ("wood", ft.FEW_GATHER)])
 def test_no_target_takes_the_last_one_at_the_water_or_the_wood(last, code, when, stock):
     """Done means 16. A person's order does, at once."""
     g = village(food=stock, water=stock)
@@ -454,7 +454,7 @@ def test_no_target_takes_the_last_one_at_the_water_or_the_wood(last, code, when,
 
 @pytest.mark.parametrize("order", ["plan", "forge"])
 def test_who_builds_the_plan_or_works_a_forge_carries_no_water(order):
-    """Done means 17: the other one counts as the last."""
+    """Done means 17: the other one counts as the last, however full the store."""
     g = village()
     a, b = only(g, "water", "water")
     p = g._town_count()
@@ -467,7 +467,7 @@ def test_who_builds_the_plan_or_works_a_forge_carries_no_water(order):
         b.forge, b.mend_base, b.job = 99, b.job, ("forge", 99)
     assert g._work_of(b) == "water"
     p = g._town_count()
-    assert g._keeps(p, a, True) == ft.FEED_FIRST and g._keeps(p, a, False) == ft.FEED_FIRST
+    assert g._keeps(p, a, True) == ft.NO_WATER and g._keeps(p, a, False) == ft.NO_WATER
     want(g, ft.PIKE, 9)
     one_pass(g, 4)
     assert a.aim is None and not g._arming
@@ -499,11 +499,11 @@ def test_a_lights_target_may_take_the_last_carrier():
     assert v.aim == ft.LIGHTS
 
 
-def grow(g):
-    """A village that wants the most people, with 400 food and water every second."""
+def grow(g, stock=400):
+    """A village that wants the most people, with so much food and water every second."""
     want(g, ft.SIZE, g.vcap)
     for _ in range(60):
-        g.res.update(food=400, water=400)
+        g.res.update(food=stock, water=stock)
         one_pass(g)
     return g.townsfolk() + g.settlers
 
@@ -538,10 +538,10 @@ def test_an_animal_dead_unseen_changes_no_target_until_a_hunter_looks():
         hunter = next(v for v in folk(g, fang.VILLAGER) if g._work_of(v) == "hunt")
         g._hunt(hunter, DT, 1.0, True)
     assert a._herds_left() and not b._herds_left()
-    b.res.update(food=400, water=400)
+    b.res.update(food=100, water=400)
     n = b.settlers
     one_pass(b, 6)
-    assert b.settlers == n and b.target_code[ft.SIZE] == ft.FEED_FIRST
+    assert b.settlers == n and b.target_code[ft.SIZE] == ft.BARREN
     b._dawn()
     assert b._herds_left()
 
@@ -560,15 +560,183 @@ def test_a_village_buys_only_whom_a_day_feeds():
     g = village(3)
     for v, k in zip(folk(g, fang.VILLAGER), ["water"] * 3 + ["berries"] * 2 + ["hunt"] * 2 + ["wood"] * 11):
         work(g, v, k)
-    assert g.vcap == 36 and grow(g) == 35 and g.target_code[ft.SIZE] == ft.FEED_FIRST
+    assert g.vcap == 36 and grow(g) == 35 and g.target_code[ft.SIZE] == ft.BARREN
     g = village(3)
     for v, k in zip(folk(g, fang.VILLAGER), ["water"] * 3 + ["berries"] * 2 + ["hunt"] * 2 + ["wood"] * 11):
         work(g, v, k)
     g._no_game = True
-    assert everybody(g) == 27 and grow(g) == 24 and g.target_code[ft.SIZE] == ft.FEED_FIRST
+    assert everybody(g) == 27 and grow(g, 200) == 24 and g.target_code[ft.SIZE] == ft.BARREN
     for v in [v for v in folk(g) if g._work_of(v) not in ("water", "berries")][:12]:
         g.units.pop(v.uid)
-    assert everybody(g) == 15 and grow(g) == 17  # 20 people: the bushes' 40
+    assert everybody(g) == 15 and grow(g, 60) == 17  # 20 people: the bushes' 40
+
+
+# D2, a full store counts: Numbers 3, Done means 20
+def small(people, *kinds, game=False, **res):
+    """A 3v3 village of `people`, the heroes too: these works, all others at the stone; no herds the village knows of."""
+    g = village(3, **res)
+    extra = everybody(g) - people
+    for v in folk(g, fang.VILLAGER)[-extra:] if extra else ():
+        g.units.pop(v.uid)
+    all_ = folk(g, fang.VILLAGER)
+    for v, k in zip(all_, kinds + ("stone",) * len(all_)):
+        work(g, v, k)
+    g._no_game = not game
+    assert everybody(g) == people
+    return g
+
+
+def size(g, more=1):
+    want(g, ft.SIZE, g.townsfolk() + g.settlers + more)
+
+
+def paid(g, **left):
+    """The stock that leaves so much of these after the next settler."""
+    g.res.update({k: n + fv.settler_price(g.townsfolk() + g.settlers, g.s0)[k] for k, n in left.items()})
+
+
+def test_a_full_store_buys_a_settler():
+    """Seen in play: 23 people and the newcomer need 48, the bushes give 40: 48 + 10 x 8 = 128 food and the price."""
+    g = small(23, "berries", "water", "water")
+    size(g, 5)
+    paid(g, food=127)
+    one_pass(g, 4)
+    assert g.settlers == 0 and g.target_code[ft.SIZE] == ft.BARREN
+    paid(g, food=128)
+    one_pass(g, 4)
+    assert g.settlers == 1 and g.res["food"] == 128 and g.target_code[ft.SIZE] == ft.BARREN  # anew for each
+
+
+def test_a_store_of_water_counts_too_and_water_is_said_first():
+    g = small(23, "berries", water=400)
+    size(g)
+    one_pass(g, 4)
+    assert g.settlers == 0 and g.target_code[ft.SIZE] == ft.NO_WATER  # 48 a day and nobody at the river
+    g.res["food"] = 100
+    one_pass(g, 4)
+    assert g.target_code[ft.SIZE] == ft.NO_WATER
+    g.res["food"] = 900
+    paid(g, water=48 + 480 - 1)
+    one_pass(g, 2)
+    assert g.settlers == 0
+    paid(g, water=48 + 480)
+    one_pass(g)
+    assert g.settlers == 1
+
+
+def test_hunters_fill_a_day_but_not_the_ten():
+    """With herds and hunters the day is fed (D). One hunter too few, and the store has to carry what the bushes lack."""
+    g = small(27, "berries", "hunt", "water", "water", game=True, food=100)
+    size(g)
+    one_pass(g)
+    assert g.settlers == 1  # 40 + 36 for 56
+    g = small(27, "berries", "hunt", "water", "water", game=True)
+    g.settlers = 11  # 38 people and this one: 78 for 76
+    size(g)
+    paid(g, food=78 + 10 * 38 - 1)
+    one_pass(g, 4)
+    assert g.settlers == 11 and g.target_code[ft.SIZE] == ft.BARREN
+    paid(g, food=78 + 10 * 38)
+    one_pass(g)
+    assert g.settlers == 12
+
+
+def test_too_little_food_comes_in_is_what_more_at_the_food_would_mend():
+    """Code 13 while bushes and herds could feed them, 14 when they can't; 5 for a store short of the next dawn."""
+    g = small(23, "water", "water", food=300)  # nobody at the food: 48 + 480
+    size(g)
+    one_pass(g, 4)
+    assert g.target_code[ft.SIZE] == ft.BARREN
+    g._no_game = False
+    one_pass(g, 4)
+    assert g.settlers == 0 and g.target_code[ft.SIZE] == ft.NO_FOOD  # 40 + 36 for 48
+    g.res["food"] = 50
+    one_pass(g, 4)
+    assert g.target_code[ft.SIZE] == ft.FEED_FIRST
+
+
+def test_the_store_shrinks_and_the_buying_stops_by_itself():
+    """656 food, no herds, from 20 on: 33 and no more. Then ten days on nobody is hungry, reckoned day by day."""
+    g = small(23, "berries", "water", "water", food=656, water=2000)
+    assert g.townsfolk() == 20
+    want(g, ft.SIZE, 36)
+    one_pass(g, 40)
+    people = everybody(g) + g.settlers
+    assert g.townsfolk() + g.settlers == 33 and people == 36 and g.target_code[ft.SIZE] == ft.BARREN
+    food, water = g.res["food"], g.res["water"]
+    for _ in range(10):
+        food, water = food + 40 - 2 * people, water + 2 * 60 - 2 * people
+        assert food >= 0 and water >= 0
+
+
+@pytest.mark.parametrize("last,why", [("water", ft.NO_WATER), ("berries", ft.BARREN), ("hunt", ft.NO_FOOD)])
+def test_the_last_at_the_water_or_the_food_never_goes(last, why):
+    """However full the store; two there: with a full store one may."""
+    g = village(food=2000, water=2000)
+    (v,) = only(g, last)
+    g._no_game = last == "berries"
+    if last == "hunt":
+        g.nodes = [n for n in g.nodes if n["kind"] != "berries"]
+    want(g, ft.PIKE, 9)
+    want(g, ft.STONE, 200)
+    g.res["stone"] = 100
+    one_pass(g, 6)
+    assert v.aim is None and not g._arming and g._work_of(v) == last
+    assert g.target_code[ft.PIKE] == why
+    g = village(food=2000, water=2000)
+    a, b = only(g, last, last)
+    want(g, ft.PIKE, 9)
+    one_pass(g, 6)
+    assert len(g._arming) == 1 and set(g._arming) <= {a.uid, b.uid}
+
+
+def test_the_wood_stays_under_the_day_alone():
+    g = village(wood=5000)
+    (v,) = only(g, "wood")
+    want(g, ft.PIKE, 9)
+    one_pass(g, 4)
+    assert v.aim is None and not g._arming and g.target_code[ft.PIKE] == ft.FEW_GATHER
+
+
+@pytest.mark.parametrize("food,goes", [(194, True), (193, False)])
+def test_a_second_picker_may_leave_a_full_store(food, goes):
+    """27 people need 54, one picker brings 40: 54 + 10 x 14 = 194."""
+    g = small(27, "berries", "berries", *["water"] * 3, *["wood"] * 3, food=food)
+    a, b = [v for v in folk(g) if g._work_of(v) == "berries"]
+    for v in folk(g, fang.VILLAGER):
+        if v not in (a, b):
+            g.give_by_hand("h0", v)
+    assert g._keeps(g._town_count(), a, True) == (None if goes else ft.BARREN)
+    want(g, ft.PIKE, 9)
+    one_pass(g, 4)
+    assert len(g._arming) == goes
+
+
+@pytest.mark.parametrize("trade,told_code,settlers", [("berries", ft.BARREN, (1, 0)), ("water", ft.NO_WATER, (1, 0)), ("stone", ft.BARREN, (0, 1))])
+def test_who_fell_unseen_eats_and_gathers_on_until_they_know(trade, told_code, settlers):
+    """ST-R9 for D2, both ways: the store on the edge, where a gatherer less buys nobody and a mouth less buys one. While
+    nobody saw it the targets do and say the same as if he lived; once the village knows, they don't."""
+    def world(dies):
+        g = small(24, "berries", "water", "stone")
+        v = next(v for v in folk(g) if g._work_of(v) == trade)
+        v.x, v.y = g._walkable(g.m["village"]["x"], g.play[3] - 4)  # far from them all
+        size(g)
+        paid(g, food=50 + 10 * 10 - (trade == "stone"), water=900 if trade != "water" else 50)  # 25 with the newcomer
+        if dies:
+            g.kill(v.uid, by=unit(g, "v0").uid)
+            assert [f.uid for f in g.away] == [v.uid] and not v.alive
+        return g, v
+
+    def told(g):
+        return g.settlers, g.target_code, g.res
+    (a, _), (b, v), (c, w) = world(False), world(True), world(True)
+    c._village_learns(w.uid)
+    assert not c.away
+    for g in (a, b, c):
+        one_pass(g, 4)
+    assert told(a) == told(b) and (a.settlers, c.settlers) == settlers
+    if trade != "stone":
+        assert c.target_code[ft.SIZE] == told_code
 
 
 def test_a_weapon_keeps_the_reserve_and_the_rack_goes_first():
@@ -1454,7 +1622,7 @@ def test_nobody_hears_the_reason_when_the_setter_is_gone():
     assert len(lines(g, "tgwait")) == 1
 
 
-@pytest.mark.parametrize("code", range(12))
+@pytest.mark.parametrize("code", range(15))
 def test_only_reasons_a_player_can_mend_are_said(code):
     g = village()
     want(g, ft.WOOD, 100)
@@ -1462,7 +1630,7 @@ def test_only_reasons_a_player_can_mend_are_said(code):
     for _ in range(40):
         g.t += 1.0
         g._target_waits(g._town_count(), ft.WOOD)
-    assert bool(lines(g, "tgwait")) == (code in (2, 3, 4, 5, 7, 9, 10))
+    assert bool(lines(g, "tgwait")) == (code in (2, 3, 4, 5, 7, 9, 10, 12, 13, 14))
 
 
 @pytest.mark.parametrize("what", ["edit", "reason"])

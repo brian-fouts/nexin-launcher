@@ -6314,6 +6314,8 @@ the humans remember, never the truth.
   - code **14 "the land feeds no more"** instead of 13, when even with everybody at it the bushes and herds bring less than a day needs.
   - code 5 "food and water come first" stays for what really is a short store: U, a settler's price, the players' own food or water target. Food and Water rows keep "water comes first" / "food comes first" for it.
   - Order when several hold: on it, 7, 5, 12, 13, 14, dawn. All three count as stuck (item 6's line after 20 s): "Village size 20 of 22: too little food comes in. Send more for food."; with 12 "Send more for water."; with 14 nothing added.
+- **Built 2026-12-27** (branch `work/fang-full-store`; `_day_lacks` in `fang_targets.py`). One rule for everybody a target would take, and for whom a full stock lets go: he may leave the water or the food when the store
+  carries it. The price is looked at first, so a store short of the next dawn still says code 5. A page without the new codes shows such a row without words and says no line.
 
 **The rest of the pass, looked over for the same trap: nothing else to change.** Wood under lights and repairs: a weapon and a fallen light keep tonight's lamps, a weapon the repairs too. Stock targets spend nothing. Arming after the recall:
 only who is safe, and D now holds there too. A soldier target fills up again after every loss, each time with a worker for good: that is what "keep 4 bows" says, and K and D are its floor.
@@ -6363,10 +6365,10 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 | 12 | "too little water comes in" (D2) | 13, 14 | "too little food comes in", "the land feeds no more" (D2) |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
-- **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no wood to spare. Set Wood to get more." Once per target a day.
+- **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9, 10, 12, 13 or 14 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no wood to spare. Set Wood to get more." Once per target a day.
   After the reason comes what to do: 2 "Pick one you gave a job, then Free (Z).", with free ones "Set Village size higher."; 3 / 4 "Set Wood / Stone to get
   more.", "... higher." when that target is on; 5 "Send more for food or water." (Food: "for water", Water: "for food"); 7 "Set Village size higher."; 9 "Build
-  one (B)."; 10, Food only, "The berries grow back at dawn." If that player is gone, nobody gets a line; the popover shows it to all.
+  one (B)."; 10, Food only, "The berries grow back at dawn."; 12 / 13 "Send more for water / food." If that player is gone, nobody gets a line; the popover shows it to all.
 - **First meeting:** the second time a player arms by hand or buys a settler, never before day 2; at the latest day 3, 60 s after dawn. Tier tip, once a match: "Village (U): set a number, the village keeps it." The first 10 minutes stay as they are.
 
 **7. Two people, one popover.** The number the server gets last wins, whole: no adding up of presses. All people on the team read "Ana set bows 4 -> 6" (from off: "Ana set bows to 3"; off: "Ana
@@ -6402,10 +6404,10 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 13. The 44 bot matches: `run` before and after gives equal rows.
 14. Vampires and watchers get no `tg`, no edit line, no reason line (shared leak test); an unseen death doesn't change a count or start arming.
 15. **D:** S0 8 / 24 / 48, stock 400 of everything, all villagers free, soldier targets at the most, a day and a night: at least water 1 / 1 / 2, food that brings 18 / 54 / 108, wood 1 stay; 3 / 14 / 30 soldiers are added.
-16. The last water carrier: not taken by a soldier, stone or wood target, by day, after the recall or at night, with water for one dawn or 400 in stock; code 5. The last woodcutter: the same, code 7. A person's order takes either at once.
+16. The last water carrier: not taken by a soldier, stone or wood target, by day, after the recall or at night, with water for one dawn or 400 in stock; code 12 since D2 (5 before). The last woodcutter: the same, code 7. A person's order takes either at once.
 17. Two on water, one of them with "Build the plan": the other counts as the last.
 18. A full water target at 6v6 with two carriers, both its own: both stay on water, held by nobody.
-19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
+19. Village size: 3v3 with 400 food and water buys up to 35 and says "the land feeds no more" (code 14 since D2; 5 before); with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
 20. **D2** (own step; it changes 19: with 400 food and the herds at their floor, 27 people do buy, with 200 they don't): 3v3, 23 people, one berry picker, two water carriers, no herds: with 128 food and the price it buys one, one food less none, code 14; no water carrier and 400 water: none, code 12.
     656 food, 2 000 water, one berry picker, no herds, size from 20: buys up to 33 and stops with code 14. The last one on water, and the last one on food: never taken, with 2 000 in store. A second berry picker at 3v3, 27 people, no herds: goes with 194 food, stays with 193.
     15 and 16 hold unchanged. Ten days on after the last purchase D2 allowed, with nobody ordered about and the herds gone: nobody hungry (reckoned day by day, no match). The 44 bot matches: equal row by row.

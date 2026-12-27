@@ -14,7 +14,7 @@ from . import fang_maps, fang_sun
 from .fang_night import LIT_SPOT
 from .fang_repair import LISTED, MEND_NIGHT
 from .fang_skills import CARPENTER, MASTER, RANK_STEP, WEAPON_SKILL
-from .fang_village import BERRY_BUSH, BURN, COST, FOOD_OF, KINDS, LOAD_SKILL, WEAPONS, upkeep_need
+from .fang_village import BERRY_BUSH, BURN, COST, FOOD_OF, KINDS, LOAD_SKILL, WEAPONS, settler_price, upkeep_need
 
 LIGHTS, BOW, SWORD, AXE, PIKE, FOOD, WATER, WOOD, STONE, SIZE = range(10)  # the act's and the wire's `k`
 ARMS = {BOW: "bow", SWORD: "sword", AXE: "axe", PIKE: "pike"}
@@ -23,7 +23,8 @@ STEP = (1, 1, 1, 1, 1, 20, 20, 20, 10, 1)
 STOCK_CAP = {FOOD: 400, WATER: 400, WOOD: 400, STONE: 200}
 
 # why a target isn't met (the wire's codes; the page has the words)
-MET, ON_IT, NOBODY, NO_WOOD, NO_STONE, FEED_FIRST, DAWN, FEW_GATHER, FULL, NO_HOUSE, NOTHING, FORGING = range(12)
+MET, ON_IT, NOBODY, NO_WOOD, NO_STONE, FEED_FIRST, DAWN, FEW_GATHER, FULL, NO_HOUSE, NOTHING, FORGING, NO_WATER, NO_FOOD, \
+    BARREN = range(15)
 SHORT_OF = {"wood": NO_WOOD, "stone": NO_STONE}
 
 SEND_S = 1.0  # `tg` at most this often on a change
@@ -39,10 +40,11 @@ OVER = 24  # a stock fills this far past its number: two loads
 TRIP = 36  # units one villager is counted for: three loads
 DAY_LOAD = 60  # units a villager brings in a day, counted low
 HUNT_DAY = 36  # food a hunter brings in a day, and what one herd's spare animals give in one
+STORE_DAYS = 10  # D2: a store that carries what a day's gathering lacks for so many days counts
 HUNT_S0 = 24  # one more such herd for every so many of the starting size
 EDIT_S = 2.0  # one line a player and target this often (ST-R12)
 EDITS_A_S = 2  # ... and this many a second for the whole team
-STUCK = (NOBODY, NO_WOOD, NO_STONE, FEED_FIRST, FEW_GATHER, NO_HOUSE, NOTHING)  # reasons a player can do something about
+STUCK = (NOBODY, NO_WOOD, NO_STONE, FEED_FIRST, FEW_GATHER, NO_HOUSE, NOTHING, NO_WATER, NO_FOOD, BARREN)  # reasons a player hears of
 STUCK_S = 20.0  # x f: after this long the one who set it hears it, once a target a day
 PLACES = 32  # fallen lights remembered
 WORK_GOOD = {**FOOD_OF, "hunt": "food"}  # the kind of a day job -> its good
@@ -273,14 +275,31 @@ class Targets:
             return min(DAY_LOAD * at("berries"), p.grown) + min(HUNT_DAY * at("hunt"), p.game)
         return DAY_LOAD * at(good)
 
-    def _day_short(self, p, work):
-        """D: would those left bring less than a day needs, were one at `work` to leave it?"""
+    def _day_lacks(self, p, good, less=None, more=0, pays=0):
+        """Why the days to come can't do without: None when a day still brings what it needs of `good` (D), or the store, with
+        `pays` paid, carries what is missing for STORE_DAYS (D2: hunters count nothing there, the herds may be gone tomorrow).
+        `less`: without one whose work that is; `more`: what those bought now need of it too."""
+        need = p.day_need[good] + more
+        if self._day_brings(p, good, less) >= need:
+            return None
+        if good == "wood":
+            return FEW_GATHER
+        there = self._on_good(p, good) - (less is not None)
+        sure = min(DAY_LOAD * (p.at.get("berries", 0) - (less == "berries")), p.grown) if good == "food" else DAY_LOAD * there
+        if (less is None or there > 0) and self.res[good] - pays >= need + STORE_DAYS * max(0, need - sure):
+            return None
+        if good == "water":
+            return NO_WATER
+        return BARREN if p.grown + p.game < need else NO_FOOD
+
+    def _leave_lacks(self, p, work):
+        """`_day_lacks` were one at `work` to leave it; the last one at the water or the food never may."""
         good = WORK_GOOD.get(work)
-        return good in p.day_need and self._day_brings(p, good, work) < p.day_need[good]
+        return self._day_lacks(p, good, work) if good in p.day_need else None
 
     def _keeps(self, p, v, arm):
         """Why the village can't spare v from what it does, or None: K while arming, tonight's food and water by day, and
-        by day and night what a day needs of food, water and wood (D)."""
+        by day and night what the days after need of food, water and wood (D, D2)."""
         work = self._work_of(v)
         good = WORK_GOOD.get(work)
         if good is None:
@@ -296,9 +315,7 @@ class Targets:
                 come = each * (p.at.get(good, 0) - 1)
             if self.res[good] + come < p.need[good]:
                 return FEED_FIRST
-        if self._day_short(p, work):
-            return FEW_GATHER if good == "wood" else FEED_FIRST
-        return None
+        return self._leave_lacks(p, work)
 
     def _pick(self, p, k, skill, x, y):
         """(villager, None) to send for target k, the best at `skill` near x, y; or (None, why nobody goes). No code (None)
@@ -343,7 +360,7 @@ class Targets:
                 v, _ = self._pick(p, k, skill, x, y)
                 p.may = may
                 return v, None
-        return None, next((c for c in (ON_IT, FEW_GATHER, FEED_FIRST, DAWN) if c in why), NOBODY)
+        return None, next((c for c in (ON_IT, FEW_GATHER, FEED_FIRST, NO_WATER, NO_FOOD, BARREN, DAWN) if c in why), NOBODY)
 
     def _sent(self, p, v, k):
         """v goes to work for target k now (its new job comes next)."""
@@ -371,7 +388,7 @@ class Targets:
 
     def _stocks_free(self, p):
         """Stocks that are full, or no target any more, give their villagers the village's default work; the lights
-        target's go back to their job when it is off. Whoever a day can't do without there (D) stays at that work, and is no
+        target's go back to their job when it is off. Whoever the days to come can't do without there (D, D2) stays at that work, and is no
         target's any more. Berries all picked: the food target's hunt."""
         for v in p.town:
             k = v.aim
@@ -393,7 +410,7 @@ class Targets:
                 else:
                     self.aim_off(v)
                     p.held -= 1
-                    if self._day_short(p, work):
+                    if self._leave_lacks(p, work) is not None:
                         continue
                     p.on[work] -= 1
                     job = self.default_job(v, p.on)
@@ -580,17 +597,22 @@ class Targets:
         return ON_IT
 
     def _fill_size(self, p):
-        """One settler, while food and water still cover the next dawn and their own targets after paying, and a day of both
-        feeds everybody, the settlers bought and this one too (D)."""
+        """One settler, while food and water still cover the next dawn and their own targets after paying, and a day of both,
+        or a full store, feeds everybody, the settlers bought and this one too (D, D2)."""
         strength = self.townsfolk_known() + self.settlers
         if strength >= self.targets[SIZE]:
             return MET
         if strength >= self.vcap:
             return FULL
-        if any(self._day_brings(p, good) < p.day_need[good] + n for good, n in upkeep_need(1).items()):
+        price = settler_price(strength, self.s0)
+        keep = {g: max(n, self.stock_target(g)) for g, n in p.need.items()}
+        if any(self.res[g] - n < keep.get(g, 0) for g, n in price.items()):
             return FEED_FIRST
-        if self.buy_settler(strength, keep={g: max(n, self.stock_target(g)) for g, n in p.need.items()}) is not None:
-            return FEED_FIRST
+        for good, n in sorted(upkeep_need(1).items(), reverse=True):  # water first
+            why = self._day_lacks(p, good, more=n, pays=price.get(good, 0))
+            if why is not None:
+                return why
+        self.buy_settler(strength, keep=keep)
         return ON_IT if strength + 1 < self.targets[SIZE] else MET
 
     # ------------------------------------------------------------------------------------------- the reason (Numbers 6)
