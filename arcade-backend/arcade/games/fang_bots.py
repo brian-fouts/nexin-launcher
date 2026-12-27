@@ -386,7 +386,7 @@ class BotBrains:
         self.log_event("nest", f"{who} burned a nest {self.place_name(*spot)}")
 
     def in_burnt(self, u) -> bool:
-        """In a burnt nest's roofed shade (the spot's cover or its doorway) while it is burnt (until dusk)."""
+        """Where a burnt nest's shade was (`burnt_at`)."""
         return bool(self.burnt) and self.burnt_at(u.x, u.y)
 
     # ------------------------------------------------------------------------------------------- the match log

@@ -736,7 +736,7 @@ class VampireCore:
         if best is None:
             return False
         _, s, name = best
-        if not self.shaded(s["x"], s["y"]):
+        if not self.cast_depth(s["x"], s["y"]):  # a burnt one has its shade back at dusk
             return False
         for o in self.units.values():
             if o is not u and o.kind == self.VAMPIRE and o.alive and o.nest and \
