@@ -960,6 +960,28 @@ def test_the_land_feeds_no_more_goes_by_what_it_gives_not_by_who_hunts():
             assert g.target_code[ft.SIZE] == code
 
 
+@pytest.mark.parametrize("way", ["carried", "picked", "carrier fell unseen"])
+def test_meat_on_its_way_counts_as_the_days_game(way):
+    """Seed 11, second 374: one hunter found nothing, 24 home, and the other still had 12 to bring: never "the land feeds no more"."""
+    g = hearts("berries", "hunt", "water", *["wood"] * 4, food=200)
+    bare(g)
+    g.meat_day = 24
+    v = next(v for v in folk(g) if g._work_of(v) == "hunt")
+    assert g._town_count().game == 24 and g._day_lacks(g._town_count(), "food", more=2) == ft.BARREN
+    if way == "picked":
+        v.job = ("hunt", 0, True, 999)
+    else:
+        v.carry = ("meat", 12)
+    if way == "carrier fell unseen":
+        v.x, v.y = g._walkable(g.m["village"]["x"], g.play[3] - 4)
+        g.kill(v.uid, by=unit(g, "v0").uid)
+        assert not v.alive and [f.uid for f in g.away] == [v.uid]
+    assert g._town_count().game == 36
+    g.fx = []
+    one_pass(g, 25)
+    assert g.target_code[ft.SIZE] != ft.BARREN and g.settlers > 3 and not lines(g, "tgwait")
+
+
 def test_a_big_stock_target_leaves_one_for_the_small_one():
     """Done 6, as it was live: wood 93 of 360 had all four the stocks may have; stone, 23 short, got nobody all day."""
     g = live("berries", "hunt", "water", *["wood"] * 4)

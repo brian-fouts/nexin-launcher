@@ -14,7 +14,7 @@ from . import fang_maps, fang_sun
 from .fang_night import LIT_SPOT
 from .fang_repair import LISTED, MEND_NIGHT
 from .fang_skills import CARPENTER, MASTER, RANK_STEP, WEAPON_SKILL
-from .fang_village import BERRY_BUSH, BURN, COST, FOOD_OF, KINDS, LOAD_SKILL, WEAPONS, settler_price, upkeep_need
+from .fang_village import ANIMAL_FOOD, BERRY_BUSH, BURN, COST, FOOD_OF, KINDS, LOAD_SKILL, WEAPONS, settler_price, upkeep_need
 
 LIGHTS, BOW, SWORD, AXE, PIKE, FOOD, WATER, WOOD, STONE, SIZE = range(10)  # the act's and the wire's `k`
 ARMS = {BOW: "bow", SWORD: "sword", AXE: "axe", PIKE: "pike"}
@@ -278,7 +278,9 @@ class Targets:
         p.grown = BERRY_BUSH * min(len(bushes), math.ceil(1.5 * self.s0 / BERRY_BUSH))  # what they bear at a dawn
         p.game = HUNT_DAY * max(1, self.s0 // HUNT_S0)
         if not self._herds_left():
-            p.game = min(p.game, self.meat_day)  # what they brought home since dawn: a herd that is gone gives none tomorrow
+            # what they brought home since dawn or have on the way: a herd that is gone gives none tomorrow
+            coming = sum(1 for v in p.town if v.carry and v.carry[0] == "meat" or v.job and v.job[0] == "hunt" and len(v.job) > 3)
+            p.game = min(p.game, self.meat_day + ANIMAL_FOOD * coming)
         homes = [r[0] for r, _ in self.hrows.values() if KINDS[r[1]] == "storehouse" and r[7] == 3]
         p.house = bool(homes)
         first = min(homes) if homes else None

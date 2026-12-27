@@ -1729,6 +1729,8 @@ ST-R8 **Lights first** changes the repair list's order only while the lights tar
 - `_first_at` runs over all short stocks before `_fill_stock` fills up any; the stocks' most is never under the number of short ones. `_given`: a stock
   without anybody, or size for food and water, takes one from the target that holds the most (two at least), one a pass, who has an empty back and 30 s there.
 - `_town_count` counts who builds for a bot at `Unit.prev` for K, U and D (`p.lent`), but not as somebody who gathers now (`_on_good`).
+- `p.game` with no herds left: the meat home since dawn and what is on its way (carried, or an animal picked). Without the second part one hunter who found
+  nothing gave a passing 14, line and all, while another still carried 12 (seed 11, second 374).
 - `spare_count` is `vc`'s first number: worked out on `_town_count`, so by the roster of ST-R9, once a second at most and only when a person's view asks.
 - Cost, Mac: a tick 0.010 ms on average, a pass at most 0.25 ms, 0.41 ms when every target looks through 40.
 - Live set-up (4v1, seeds 11 to 13): stone never without somebody from second 60 to dusk, 24 people at second 446, 440 and 426, on day 2.
