@@ -6280,6 +6280,8 @@ the humans remember, never the truth.
 **D, how it is counted.** It closes a hole in U: with one dawn in stock the last water carrier could be armed, by night anybody at all, and nobody went back to the river.
 - **A day needs** 2 food + 2 water a person (heroes and settlers bought too), and the wood all standing lights burn in a night.
 - **A day brings:** water and wood 60 a worker; berries 60 a worker, at most what the bushes grow at a dawn (15 / 40 / 75); hunting 36 a hunter, at most 36 / 36 / 72 (36 x max(1, S0 // 24)), 0 with no herd above its floor.
+  **Changed 2026-12-27 (with D2): once hunters have found the herds at their floor, hunting counts what was brought home since dawn,** still at most that number, not 0. Seen in play and in one match: the herds' spare animals are taken by second 40 and the bushes bare by second 80. From then on D saw a
+  village that finds no food, although it had just brought in a whole day's, and stone and village size stood still till dusk "for want of food" while pickers and hunters waited at bare bushes. The herds bear again at dawn. A herd that is gone brings nothing home the next day, and then counts 0.
 - **Wood: always at least one stays**, two when the lights burn over 60.
 - **Who counts as being there** (for K, U and D): not one who has "Build the plan" or works a forge. He may stand in the list as a water carrier, but he is building. Other hand-given ones count.
 - Already too few there, by a person's order or a loss: the target takes no more of them. It sends nobody back and takes others as before.
@@ -6294,6 +6296,9 @@ the humans remember, never the truth.
   never comes back, the bushes bear again at every dawn.
 - Both goods must pass, each by D or by D2. All else stays: a settler's price leaves the next upkeep and any food or water target; K and U as built.
 - **The same for taking a villager off food or water,** reckoned without him, with one floor: **the last one on water and the last one on food (berries or hunting) never goes for a target,** however full the store. Wood stays under D alone.
+- **Village size looks after its own newcomers:** when D and D2 both say no and more hands would help (12 or 13, not 14), the target sends **one free villager** to that good, by item 2's pick, and waits 30 s before the next. He goes where the day's food grows most (berries or hunting); K, U and D hold for the work he leaves,
+  and he counts in the "half of the free workers". He stays there as in any default job, still free, and no target's. The row says "on it" while one is sent; 12 or 13 only when nobody can go. So one press on "Village size" is one thing to think of, not three.
+  **Only village size does this.** It alone adds mouths. Soldiers and stocks just take another villager or wait: sending a woodcutter for food so that a picker can cut wood helps nobody.
 - **Why ten days, not three:** a settler eats, and a soldier stays a soldier, for the rest of the match, and nobody is sent back. Three days would only move the hunger to day four. Villages fall in nights 4 to 7 or stand a little past 12, so ten days of the shortfall is the rest of the match.
   It is measured anew for every settler and villager: as the store shrinks, it stops by itself and leaves ten days to send people out.
 - **What it gives** (food needed in store, all bushes picked: one picker, two at 6v6; no herds; the price comes on top):
@@ -6319,7 +6324,12 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 - Soldiers a target can add at the start: 6 / 18 / 36 workers less K = **3 / 14 / 30**. A person can still arm more by hand.
 - Lights are free of K, U and D: a repair takes seconds and the villager goes back.
 - **A stock target is a number to gather to, not a lock.** A person's click, the plan, repairs and forge work may spend below it, then it fills again. That makes "keep 100 wood" the plan's supply line.
-  A lower target never spends a good a higher one is short of. A bot beside a person doesn't spend below a stock target either (on top of its own + 40 wood, + 10 stone).
+  A lower target never spends a good a higher one is short of. **The voted plan comes first, then the store fills** (2026-12-27, with D2; it replaces "a bot beside a person doesn't spend below a stock target either"): `bot_keep` no longer adds the stock target, for wood and stone, plan and raids alike. A bot leaves what
+  "Build the plan" leaves + 40 wood + 10 stone, as before targets existed.
+  - *Why:* both are the people's own words, the vote and the number, and the wall is what the first night asks for. Measured in one 3v3 match, wood target 380 set at second 32: bots kept 452 wood, so the first piece came after second 120 with 440 in store, and 31 of 43 pieces were open at dusk beside 629 wood nobody used.
+    The number isn't lost: its extra woodcutters pay for the plan, and when the plan stands bots spend nothing more and the store fills up. A person who saves for something has the 40 + 10 (a tower), and their click always goes before the bot's next piece.
+  - **What the row says:** Wood and Stone, short, with somebody on it: code **15 "the plan is built first"** instead of "on it", while a vote is decided, no vote is open, it is day, a bot plays beside them and the plan has a piece that bots may place. A calm reason: no line, no "stuck". It goes by what the village
+    remembers, as the plan's own count does.
 
 **4. How each kind fills**
 - **Lights.** Known damaged lights go to the front of the repair list, before gates, for all repairers. A fallen one is built again on its place at the normal price (torch 3 wood), for
@@ -6353,6 +6363,7 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 | 3 | "not enough wood" | 9 | "no storehouse" |
 | 4 | "not enough stone" | 10 | "nothing left to gather" |
 | 5 | "food and water come first" | 11 | "the forge is making them" |
+| 15 | "the plan is built first" (item 3, wood and stone) | | |
 | 12 | "too little water comes in" (D2) | 13, 14 | "too little food comes in", "the land feeds no more" (D2) |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
@@ -6396,10 +6407,14 @@ stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all
 16. The last water carrier: not taken by a soldier, stone or wood target, by day, after the recall or at night, with water for one dawn or 400 in stock; code 5. The last woodcutter: the same, code 7. A person's order takes either at once.
 17. Two on water, one of them with "Build the plan": the other counts as the last.
 18. A full water target at 6v6 with two carriers, both its own: both stay on water, held by nobody.
-19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
+19. Village size: 3v3 with 400 food and water buys up to 35 and says "food and water come first"; with the herds at their floor, nothing brought home, and 27 people it buys nobody; 12 villagers and 3 heroes: it buys.
 20. **D2** (own step; it changes 19: with 400 food and the herds at their floor, 27 people do buy, with 200 they don't): 3v3, 23 people, one berry picker, two water carriers, no herds: with 128 food and the price it buys one, one food less none, code 14; no water carrier and 400 water: none, code 12.
     656 food, 2 000 water, one berry picker, no herds, size from 20: buys up to 33 and stops with code 14. The last one on water, and the last one on food: never taken, with 2 000 in store. A second berry picker at 3v3, 27 people, no herds: goes with 194 food, stays with 193.
     15 and 16 hold unchanged. Ten days on after the last purchase D2 allowed, with nobody ordered about and the herds gone: nobody hungry (reckoned day by day, no match). The 44 bot matches: equal row by row.
+21. **Plan before stock:** a person, two Normal bots, Firelight voted, wood target 380 and stone 60: a bot places the next piece as soon as its price + the reserve + 40 wood + 10 stone is there, the same pieces at the same stock as without targets; row code 15, and "on it" with no piece left, no bot beside, at a vote or on Easy after its
+    bell and first tower. Plan standing: the store fills to 380 and no bot spends below it but for a piece that fell.
+22. **A day's food already in:** 3v3, 23 people, bushes bare, herds at their floor at second 100, 36 meat brought home since dawn, 126 food: village size buys, a stone target gets a picker, one picker and one hunter stay. The same with nothing brought home and nobody hunting: 14 with the herds at their floor;
+    with game left one free woodcutter goes hunting ("on it"), nobody else moves for 30 s, then the settler is bought. All woodcutters hand-given: 13, nobody moves.
 
 **Done means (ST), popover (step 33)**
 1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers, lights and the free count from `vc`, the rest from `r`), every text
@@ -7612,7 +7627,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
       - **Built (2026-12-26, branch work/fang-tp, `fang_botplan.py`):** `bot_ring` and its helpers are gone; bots read the chosen plan's list in its own order. Where the plan was open:
         (1) what stands is what the humans remember standing, so a wall broken unseen isn't put back until somebody saw it gone;
         (2) an all-bot town keeps tonight's lamps and the repairs, or `SPARE` if that is more. The forge comes when nothing of the plan is left, then Hard's stone (only where the plan has a stone line). Lost starter lights come back last, never beside a person;
-        (3) beside a person a bot leaves item 6's whole reserve + 40 wood + 10 stone, for weapons too;
+        (3) beside a person a bot leaves item 6's whole reserve + 40 wood + 10 stone, for weapons too (a stock target adds nothing: "Numbers (ST)" item 3);
         (4) a bot's site whose builder died gets a new one. Before, that bot never built again (one 1v1 town stood six walls short with 793 wood);
         (5) people who won't step off never stop the plan: a pass that finds only blocked spots leaves them alone for 3 s and looks at the pieces after them;
         (6) nobody mends a corner wall from its outer face any more (at 1v1 one spot there was nearer to the middle than the wall itself).
