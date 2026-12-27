@@ -6408,8 +6408,8 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 - At dawn a villager goes back to its job; a stock that is still short keeps the villagers it had.
 
 **6. What a player sees**
-- **Village popover**, from a HUD button at the bottom of the status box (art brief), key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, over the line "Filled from the top down" (one column); above them "Free villagers: 5" (workers
-  without the hand mark, from `vc`). HUD size fixed, nothing over the play view, no badge or marker on the button.
+- **Village popover**, from a HUD button at the bottom of the status box (art brief), key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, over the line "Filled from the top down" (one column); above them "To spare: 5" (item 10 d,
+  from `vc`). HUD size fixed, nothing over the play view, no badge or marker on the button.
 - A row: icon, name, now / target, stepper, and while short the reason in words. A row that is off has a dash and, dim under its name, "3 now" (not Lights): the count of
   `vc` and `r`, what the village knows, so an unseen death doesn't show. After a plus on a soldiers' row the foot says "Each soldier is one worker less,
   for good" until the popover shuts. Holding a stepper repeats 8 a second. The client sends one number, 0.4 s after the last press.
@@ -6418,16 +6418,17 @@ only who is safe, and D now holds there too. A soldier target fills up again aft
 |---|---|---|---|
 | 0 | (met) | 6 | "waits for dawn" |
 | 1 | "on it" | 7 | "too few gatherers left" |
-| 2 | "no free villager"; while there are free ones "busy on other targets" | 8 | "village is full" |
+| 2 | "no free villager" | 8 | "village is full" |
 | 3 | "no wood to spare" | 9 | "no storehouse" |
 | 4 | "no stone to spare" | 10 | "nothing left to gather" |
 | 5 | "food and water come first"; on Food "water comes first", on Water "food comes first" | 11 | "the forge is making them" |
 | 15 | "the plan is built first" (item 3, wood and stone) | | |
 | 12 | "too little water comes in" (D2) | 13, 14 | "too little food comes in", "the land feeds no more" (D2) |
+| 16, 17 | "saving food for a settler", "saving water for a settler" (item 10) | 18 | "keeping food for dawn" (item 10) |
 
 - A code changes only after the new one has held for 2 s, so rows don't flicker.
 - **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9, 10, 12, 13 or 14 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no wood to spare. Set Wood to get more." Once per target a day.
-  After the reason comes what to do: 2 "Pick one you gave a job, then Free (Z).", with free ones "Set Village size higher."; 3 / 4 "Set Wood / Stone to get
+  After the reason comes what to do: 2 "Pick one you gave a job, then Free (Z).", with another target on "Set another target lower."; 3 / 4 "Set Wood / Stone to get
   more.", "... higher." when that target is on; 5 "Send more for food or water." (Food: "for water", Water: "for food"); 7 "Set Village size higher."; 9 "Build
   one (B)."; 10, Food only, "The berries grow back at dawn."; 12 / 13 "Send more for water / food." If that player is gone, nobody gets a line; the popover shows it to all.
 - **First meeting:** the second time a player arms by hand or buys a settler, never before day 2; at the latest day 3, 60 s after dawn. Tier tip, once a match: "Village (U): set a number, the village keeps it." The first 10 minutes stay as they are.

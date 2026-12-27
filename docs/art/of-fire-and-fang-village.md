@@ -50,12 +50,12 @@ Art-director, 2026-12-26. For game-dev, step ST4 (33). Rules and words: "Numbers
 - **Off:** picture grey and at half strength (the shop's `off` filter), name dim, a dash for the number, no "now". Minus is there but dead: no rim, sign barely visible, so plus never moves. **Plus is the only
   lively thing in an off row.** Stock and people are in the HUD already; don't repeat them here.
 - **Set and met:** picture in colour, name and number bright, second line empty. Nothing says "done".
-- **Set and short:** the same, plus the reason. "On it", "the forge is making them" and "waits for dawn" in dim bone: all is well. The others in brass (`--hud-brass-hi`): something is missing.
+- **Set and short:** the same, plus the reason. "On it", "the forge is making them" and "waits for dawn" in dim bone: all is well. So are "saving food / water for a settler" and "keeping food for dawn". The others in brass (`--hud-brass-hi`): something is missing.
   Never red, never blinking. The words carry it; the colour only helps.
 - **A change** by you or a teammate: the number is simply the new one. No flash, no name in the row; the message column says who.
 - At the most: plus goes dead like the minus.
 - **Groups:** lights / soldiers / stores / village size, parted by one dark hairline (`--hud-iron`). No headings: "Bows" and "Food" need none.
-- **Head:** "Village (U)", on the right "Free villagers: 5" in 12 px sans, then the close button.
+- **Head:** "Village (U)", on the right "To spare: 5" in 12 px sans, then the close button.
 - **Foot:** one dim line of 20 px in place of the 84 px tooltip strip. It gives the order rule:
   two columns "Lights first, then soldiers, stores, village size"; one column "First at the top".
   While nothing is set it says "Set a number, the village keeps it" instead. Hovering changes nothing down there, and no row has a tooltip.
