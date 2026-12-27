@@ -288,6 +288,19 @@ describe("the real page", () => {
     const again = listen(60, dawn);
     expect(again).toContain(CORA); expect(again).not.toContain("A torch within 7 m");
   });
+  it.each([390, 1280])("%i px: the shadow's line is news in bone, the tip after it dim", async (w) => {
+    await start(w); const dawn = view({ phase: "dawn" }), tone: Record<string, string | undefined> = {}; tick(dawn, [], stat()); tick(dawn, [FELL]);
+    for (let i = 0; i < 300; i++) { tick(dawn); const h = dom.hud.all("hud-hint")[0]; if (h?.textContent) tone[h.textContent] = h.attrs["data-tone"]; }
+    expect(tone[CORA]).toBe("bone"); expect(Object.keys(tone)).toContain("A torch within 7 m closes a shadow."); expect(tone["A torch within 7 m closes a shadow."] || undefined).toBeUndefined();
+  });
+  it.each([390, 1280])("%i px: not while a plan vote is open, its full 8 s once the vote closes", async (w) => {
+    await start(w); const dawn = view({ phase: "dawn" }); tick(dawn, [], stat());
+    const T0 = (dawn as any).t ?? 0, open = view({ phase: "dawn", pv: [3, Math.round((T0 + 600) * 10), 0, 0, -1, -1, [0, 0, 0], [1, 0, 0]] });
+    tick(open, [FELL]); expect(listen(15, open)).not.toContain("Cora");
+    const shut = view({ phase: "dawn", pv: [3, Math.round((T0 - 1) * 10), 0, 0, -1, -1, [0, 0, 0], [1, 0, 0]] });
+    let shown = 0; for (let i = 0; i < 300; i++) { tick(shut); if (hint().includes(CORA)) shown++; }
+    expect(shown).toBeGreaterThanOrEqual(75); expect(shown).toBeLessThanOrEqual(90);
+  });
   it("dropped at dusk, never at night; an unknown building says nothing; not to a vampire or a watcher", async () => {
     await start(1280); tick(view({ phase: "dawn" }), [], stat()); tick(view({ phase: "dawn" }), NEXT);
     expect(listen(5, view({ phase: "dusk" })) + listen(60, view({ phase: "night" })) + listen(60, view({ phase: "dawn" }))).not.toContain("Cora");

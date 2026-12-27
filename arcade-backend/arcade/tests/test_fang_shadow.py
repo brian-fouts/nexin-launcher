@@ -599,6 +599,13 @@ def test_the_dawn_line_names_the_first_death_in_a_shadow_that_a_person_knows_of(
     assert told(g) == {"h0": (g.name_of(first), block), "h1": (g.name_of(first), block)}  # one a morning, nobody else
 
 
+def test_a_dawn_without_a_night_before_it_says_nothing_and_breaks_nothing():
+    """A match that hasn't seen a dusk yet has an empty list, not none."""
+    g = field(block=None)[0]
+    g._botnight_init()
+    assert g.nsum["shadow"] == [] and told(g) == {}
+
+
 def test_no_dawn_line_for_a_building_that_persons_side_does_not_remember():
     """Not even that it was in a shadow: that would tell that a building stands there."""
     g, x, y = field()

@@ -1887,7 +1887,12 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
     - **A building in shadow** keeps a minimum brightness (`CUT_FILL`). Drawing only, never on ground or people.
     - **Under a watchtower** the ground is drawn dark from 1.0 m in. Drawing only: nobody can stand there, and the server's answer is unchanged. Units keep the 0.3 m of LS-R2.
     - CPU: a table <= 0.1 ms, 2 a frame, 96 squares a frame, together <= 2 ms a frame at 4x throttle and only after a change; all at once at the load gate.
-    - GPU: <= 10% longer than without shadows in the bench's `heavy` scene (a brazier every 5 m, more than anybody builds) at 1280x800 and 844x390, measured to +-1%. `heavy` over +12% in the people's view goes back to the cto.
+    - GPU, the frame against the same one without shadows (cto, 2026-12-27; it was 10% at both sizes):
+      - `heavy` (32 lights, 20 of them braziers, 5 to 6 m apart: more than normal play builds), both views: <= 10% longer at 1280x800, <= 16% at 844x390.
+      - `full-town` and `village-centre`: not slower, at both sizes.
+      - `braziers-1v1` and `braziers-6v6`: over 10% at 1280x800 or 16% at 844x390 goes back to the cto.
+      - The bench runs on the Mac at pixel ratio 1, a phone draws at up to 1.5: these shares don't give a phone's ms.
+      - If a phone proves too slow: first the pixel ratio on small screens from 1.5 to 1.25, then the soft edge where two lights meet; never a cap on lights or a cheaper rule.
     - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
     - Softening <= 0.25 m across, from geometry, never from the flame. The **seams** need it too: where C passes X and where C passes 0.7 the ground goes from lit to dark in the open.
     - **Required in step 39** (cto, passing 36b at 92cb0525). Why: if `set()` in `fangLight.ts` is called every frame, no shadow table is ever made, because `busy` puts them off each time (tested over 400 frames; every second frame works).
@@ -1901,7 +1906,9 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
 LS-R11 **Changes:** a building placed (solid), fallen or first seen, or a light seen going out: that light's row of the ray texture and the squares it reaches, from the frame its static arrives, at the pace of LS-R10. No fade needed. Several in one static: one upload.
 LS-R12 **Vampires see it and see through it.** The cut changes the pool's part only. Night vision's floor (`addNvFloor`), names, health, rows and what is drawn at all stay. Test: the ground in a gap has at least the brightness of unlit ground outside. Humans: as dark as moonlit ground, not darker.
 LS-R13 Everything that stands inside the town's line takes its torchlight from the pools (`addPools`), else it glows in a shadow: the yard props, whoever works at the forge and the hammer are checked. Trees and rocks keep the 4 point lights as today.
-    - Built in step 39: also arrows, dragged bodies, the bite and neck stains. **Not yet:** the coats of bears, boars and wolves (a library shader, shared with the Menagerie); look at one in a town shadow first.
+    - Built in step 39: also arrows, dragged bodies, the bite and neck stains.
+    - The coats of bears, boars and wolves are a library's shader, shared with the Menagerie, that takes the 4 point lights as they are; close behind a building they shone in the vampire's view. In a match each animal now gets its own copy of the lights' values just before it is drawn, the ones `LightShadows.cuts` calls cut at its middle dark, eased over 0.15 s (`src/games/fangOwnLights.ts`). No extra draw call; the shared `fangBeasts.ts` is untouched, so the Menagerie looks as before.
+    - A weaker cut light keeps its own soft edge (`also` in `fangPoolLight`): where the edges of two lights' shadows meet there is no hard step.
 
 **Who learns what**
 LS-R14 **No new wire field** (only the constant of LS-R19.5 in the static), no table, no shape, no "this spot is dark". A shadow on a page follows the building and the light as that side last saw them, both ways: a tower fallen unseen keeps its shadow.
@@ -1912,7 +1919,7 @@ LS-R15 **Dawn line:** the shadow is judged at the moment of death by the truth, 
     - As built (step 39): fx `inshadow` `{n: name, b: index in KINDS}`, sent right after `nightsum`, the first death of the night that may be told. The page (`fangTeach.ShadowNews`) says it once the summary, a danger line and a vote are over, counts its 8 s only while it is on screen, and drops it at dusk. The vampire's tip asks `LightShadows.hides`: this page's own lights, buildings and tables.
 LS-R16 **Forge near the centre:** own commit in 37, factor in the rules, measured to the forge's middle. The page's time left comes from the server.
     **As built (2026-12-27):** `FORGE_NEAR` = (12 m, x 1.25), kept as `Smithy.pace`. It speeds up the work, not the credit: a weapon is still `FORGE_S` = 15 s of work and teaches that, near the centre too. The page shows a percent, which stays right.
-    Tooltip: "Within 12 m of the centre: weapons 25% faster." On a phone held upright, where the tooltip is one line of 292 px: "Weapons cost less; 25% faster near the centre." Tests: `test_fang_forge.py`, `fangSkills.test.ts` (the server's numbers by fixture).
+    Tooltip: "Within 12 m of the centre: weapons 25% faster." On a phone, where the tooltip is one line of 292 px (upright) or 570 px (sideways): "Weapons cost less; 25% faster near the centre." Tests: `test_fang_forge.py`, `fangSkills.test.ts` (the server's numbers by fixture).
 
 **Joined corners**
 LS-R17 Torchlight: no longer an issue, walls don't block it. Sunlight: a corner still lets sun through its 0.70 m gap, server and drawn shade alike (TP-R4), so nothing is unfair. **Leave it.** LS doesn't touch it.
@@ -1933,6 +1940,9 @@ LS-R19
 LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
 
 ## Follow-ups for another session
+
+**Leaves beside a torch burn out to white in the vampire's view** (found 2026-12-27, step 39): the crown of a tree a few metres from a post, under its 4 point lights. The same with torch shadows on and off, so it is older than step 39.
+
 
 **Why a Fang tick got slower between 67e3de66 and e28c6a63 (not urgent, noted 2026-12-26)**
 - **What:** live, the average tick went from 1.52 ms (one human bot fewer) to 2.23 ms; 2e0c3c33 has 2.09. The slowest 1% barely moved (4.8 to 5.0 ms). On the Mac an extra bot costs about 17% and Python 3.15 3-5%, which makes about 1.85 ms, so roughly 0.25-0.4 ms is unexplained. The town plans' own code measured 0.01-0.02 ms a tick there.
@@ -1956,3 +1966,11 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 - **Confirmed live on 2026-12-27 (65c6c8eb):** exactly one tick of 100 to 250 ms per match, 2 in 10,899 ticks over two matches, in the first seconds (before tick 73 in one of them). Every release of the last day has it. It holds up every other room in that pod at that moment, so it's worth doing before more people play at the same time.
 - **Fix:** spread the first shade over several ticks before play starts, or keep it per map in the process. Target: at most 10 ms a tick on the Mac.
 - **Where to look:** `_advance_layers` -> `Dyn._finish` -> `caster_cells` (`fang_sunrules.py`, `fang_shade.py`).
+
+**Backend images don't pick up newer packages weekly (from the cto, 2026-12-27)**
+- **What:** `build-push.sh` passes `PKG_WEEK`, but only the frontends use it; pip's layer stays cached while the base and `requirements.txt` are unchanged.
+- **Fix:** in all five backend Dockerfiles put `ARG PKG_WEEK=` before the pip line and `echo "packages of week $PKG_WEEK"` in the same `RUN`; in matchmaker-backend and game-backend before `apt-get` too. It rebuilds all five backends, so give it its own release.
+
+**The test Postgres can hang on the keychain (from the cto, 2026-12-27)**
+- **What:** `postgres:19-alpine` is started with the user's own Docker config; if the image is missing, its download can wait for a keychain prompt. Other `build-push.sh --no-push` runs on the Mac have the same risk.
+- **Fix:** when the image is missing, fetch it with the temporary config from `work/test-image`.

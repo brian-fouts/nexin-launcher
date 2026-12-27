@@ -798,7 +798,7 @@ export default function fang(c: GameCtx): GameClient {
           sites: rows.filter((r) => r.kind === "forge" && r.stage < 3).length, smith: !!crew.forge?.smith, wood: village.stock.wood, stone: village.stock.stone }, hintNow, tips.line ? 0 : dt * 1000);
         if (phaseNow !== "dawn" && phaseNow !== "day") { shadowNews.drop(); tips.drop("shadow", SHADOW_TIP); } // the next such morning
         const fell = slot.line("danger", now) || slot.line("news", now) ? null : shadowNews.line; // after the night's summary
-        const line = noted(inPanel(slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? stand ?? TURN_HINT : null, news: fell, dusk, tip: tips.line ?? met ?? first })));
+        const line = noted(inPanel(slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? stand ?? TURN_HINT : null, news: fell && { text: fell, look: { tone: "bone" } }, dusk, tip: tips.line ?? met ?? first })));
         if (shadowNews.step(line?.text ?? null, dt * 1000)) tips.add("shadow", SHADOW_TIP);
         hintNow = line?.text ?? null;
         ui.hint(line?.text ?? null, line?.look ?? null);
