@@ -1388,6 +1388,18 @@ def test_from_the_mouth_the_party_sees_who_lies_in_the_nest_it_burnt(i):
     assert g.nest_empty == {}
 
 
+@pytest.mark.parametrize("i", range(9))
+def test_the_search_goes_through_all_the_fire_laid_bare(i):
+    """`burnt_at` is the one answer to how far that goes, doorway and all: the way comes by each place of it."""
+    g, b, r, spot = searching(i)
+    burn_it(g, spot)
+    way = walk_it(g, b)
+    n = [k / 4 for k in range(-32, 33)]
+    bare = [p for p in ((spot[0] + x, spot[1] + y) for x in n for y in n) if g.burnt_at(*p) and g._free(*p)]
+    assert r["done"] and spot in g.nest_empty and any(p[1] < spot[1] - 5 for p in bare)
+    assert max(min(math.dist(p, q) for q in way) for p in bare) <= 1.5
+
+
 @pytest.mark.parametrize("away, empty", [(None, True), (3.5, False), (6.0, True)])
 def test_empty_or_open_goes_by_the_search_not_by_who_may_sleep_there(away, empty):
     g, b, r, spot = searching(away=away)
