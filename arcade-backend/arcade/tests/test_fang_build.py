@@ -448,9 +448,9 @@ def test_short_the_builder_goes_back_to_its_job_and_the_person_hears_once_what_a
     msgs = [e for e in g.fx if e["k"] == "noorder"]
     assert [e["c"] for e in msgs] == [f"plan_{good}"] and msgs[0]["to"] == "h1" and v.job[0] == "hold" and v.plan
     keep = g.plan_reserve()[good == "stone"]
-    assert msgs[0]["why"].startswith({"wood": f"The plan waits: {keep} wood stay for lights and repairs. The nearest trees are ",
-                                      "stone": f"The plan waits: {keep} stone stay for repairs. The quarry is "}[good])
-    assert "of the village" in msgs[0]["why"] and keep == g.res[good]
+    assert msgs[0]["why"].startswith({"wood": f"The plan waits: {keep} wood stay for lights, repairs. Nearest trees: ",
+                                      "stone": f"The plan waits: {keep} stone stay for repairs. Quarry: "}[good])
+    assert msgs[0]["why"].endswith(tuple(f": {side}" for side in fv.COMPASS)) and keep == g.res[good]
     g.res[good] += 40
     tick(g, 25)
     b = g.buildings[v.job[1]]
