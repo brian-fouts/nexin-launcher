@@ -220,6 +220,7 @@ class Unit:
         self.calm = None  # vampire bots: (x, y, until): no engaging within CALM_R of x, y before until
         self.hide = None  # step 9 vampire bots by day: the hide cell near humans (fang_botday)
         self.hide_route = None  # ... the cells from its nest to it (its way back)
+        self.hide_prey = None  # the worker it struck from its day hide (VB4: one a day)
         self.hide_t = 0.0  # ... no new hide search before this
         self.trail = None  # ... nav cell -> when it last saw a human walk there
         self.sub = None  # creatures (step 8): bear / boar / wolf

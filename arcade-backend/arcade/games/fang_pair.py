@@ -44,6 +44,7 @@ class BotPair:
         self.pair_day = 0  # the last night one was sent
         self.pair_next = -math.inf
         self.pair_log: list = []  # every pair called: for tests and counts, never sent
+        self.day_prey: dict = {}  # {day: workers the coven's bots killed from their day hides} (fang_botday.day_prey_full)
         self.pair_hurt = None  # the night on which two hurt ones waited first (item 13)
         self.vgaps: dict = {}  # bid -> (x, y): the middle of a wall or gate the vampires' side saw gone
 

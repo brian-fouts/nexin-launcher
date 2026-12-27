@@ -300,6 +300,7 @@ class VampireCore:
         self.log_death(u, self.units.get(by) if by is not None else None, cause)  # step 9: the results story
         self.note_death(u, self.units.get(by) if by is not None else None, cause, self._kill_ranged)  # the coach
         self.night_note_death(u, self.units.get(by) if by is not None else None)  # step 11: the night's lines
+        self.day_prey_death(u, self.units.get(by) if by is not None else None)  # VB4: one worker a day from the bots' hides
         if u.kind == self.VAMPIRE:
             self.vdeaths[u.uid] = cause
             return
@@ -1218,11 +1219,20 @@ class VampireCore:
         for v in self.near(u.x, u.y, r):
             foe = v.kind == self.VAMPIRE or (v.kind == self.CREATURE and (v.side == self.VAMPIRES_SIDE or v.target is not None))
             lim = r if guard or (closer and v.kind == self.CREATURE) else reach
-            if v.alive and foe and math.hypot(v.x - u.x, v.y - u.y) <= lim and \
+            if v.alive and foe and math.hypot(v.x - u.x, v.y - u.y) <= lim and not self.leaves_beast(u, v) and \
                     (self.sees(u, v) or self.revealed(u, v)):
                 u.target = v.uid
                 u.next_strike = self.t + self.strike_first(u) * self._f()
                 return
+
+    def leaves_beast(self, u, v) -> bool:
+        """VB4, "After the last count" b: beside a person a worker starts no fight with a bear or boar by day; he strikes
+        one that has a target, like a wild one. Whoever follows a person's hero fights at his side as before."""
+        if u.kind != self.VILLAGER or v.kind != self.CREATURE or v.sub not in ("bear", "boar") or v.target is not None or \
+                self.night() or not self.beside_person():
+            return False
+        lead = self.units.get(u.leader) if u.leader is not None else None
+        return lead is None or lead.pid is None or lead.pid in self.bots
 
     def at_dawn_starve(self):
         """N6: a vampire still at 0 blood at dawn dies (the summary says starved)."""

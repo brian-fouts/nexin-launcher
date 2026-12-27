@@ -35,6 +35,7 @@ HIDE_HOP = 0.0  # the most sun on a hide's way there and back. N12 round 3: none
 #                 human within 40 m sees it and a sighting <= 8 m from a nest spot names the nest (seed 1 6v6: both
 #                 Hollow vampires stormed on day 1 after one 0.44 s step); a hide is optional, so only a free one
 WAY_STEP = 0.5  # m between two exact shade samples along a hide's way (N12 round 3)
+DAY_PREY_TWO = 4  # vampire seats from which the coven takes two workers a day from its hides, not one
 HIDE_NEAR = fang_maps.RADII["vampire_day_see"]  # a hide is "near" a human it knows of: within its day sight from shade
 HIDE_EXPANSIONS = 1500  # the hide search's bound (cto I2 budget; one search a tick in the whole match)
 HIDE_EVERY = 5.0  # s between two searches of one bot (x f)
@@ -207,6 +208,11 @@ class BotDay:
     def bot_day_hide(self, u, humans, blood) -> bool:
         f = self._f()
         if u.level < HIDE_LEVEL or blood < HIDE_BLOOD or self.phase != "day" or not u.nest:  # dusk: home / shade
+            u.hide = u.hide_plan = None
+            return False
+        if self.day_prey_full():  # the coven had its worker today: home, and no new hide before tomorrow
+            if u.hide is not None:
+                u.retreat = None
             u.hide = u.hide_plan = None
             return False
         nx, ny = u.nest[:2]  # step 5: every hider (was: only an exposed one) is home by dusk - 30 s; the small
@@ -500,6 +506,8 @@ class BotDay:
     def _hide_strike(self, u, humans):
         """From the hide: a worker it sees in shade within reach, under the N12 threat cap. Workers only (step 38): a hero
         or a soldier outlasts the two blows it stays for, so that fight can only be lost, and it shows the way home."""
+        if self.day_prey_full(held=True):
+            return  # another one's strike is under way: its place isn't free
         best = None
         for h in humans:
             d = math.hypot(h.x - u.x, h.y - u.y)
@@ -511,6 +519,25 @@ class BotDay:
                 best = (d, h)
         if best is not None:
             self.engage(u, best[1].uid)
+            u.hide_prey = best[1].uid
+
+    def day_prey_full(self, held=False) -> bool:
+        """VB4, "After the last count" a: beside a person the coven's bots take one worker a day from their day hides, two
+        from DAY_PREY_TWO vampires up. `held`: the strikes under way hold their place."""
+        if not self.beside_person():
+            return False
+        n = self.day_prey.get(self.day, 0)
+        if held:
+            n += sum(1 for o in self.units.values() if o.kind == self.VAMPIRE and o.alive and o.pid in self.bots and
+                     o.hide_prey is not None and o.target == o.hide_prey)
+        return n >= (2 if self.vseats >= DAY_PREY_TWO else 1)
+
+    def day_prey_death(self, dead, killer):
+        """A death: was it the worker a bot struck from its day hide?"""
+        if killer is not None and killer.kind == self.VAMPIRE and killer.hide_prey == dead.uid and killer.pid in self.bots:
+            killer.hide_prey = None
+            if not self.night():
+                self.day_prey[self.day] = self.day_prey.get(self.day, 0) + 1
 
     # --- struck by day, a bot acts (step 38, "Numbers (LS)" item 6)
     def struck_on_way(self, u) -> bool:
