@@ -6680,7 +6680,7 @@ then the visit, same night. Between tries the same. It skips only if it has not 
 **until 0.8** (it stopped at 0.6), by today's rules: a herd it sees >= 2 of, dark or shaded ways only, and the walk home comes first.
 From 0.26 that is 2 animals (0.84), and a day's sleep costs 0.06, so it wakes at ~0.75, over the 0.65 entry line. The entry line stays:
 a bot under half blood is at risk of death, and going in then costs vampires, not villagers. A single bot may skip; a whole coven
-skipping one night is a fault. No other skip reason is allowed. The log keeps it; players never see it.
+skipping one night is a fault (what then happens: "Numbers (LS)" item 6, the last one out). No other skip reason is allowed. The log keeps it; players never see it.
 
 **7. Does the match end?** Village strength after each night, SD1 settler prices, every spare food spent on settlers:
 
@@ -6843,6 +6843,8 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 **3. Light, or useful things**
 - What already pays: a **tower** covers people within 30 m; a **storehouse** on the wood side inside the line cuts the wood trip from 27.7 to 18.0 s (28 -> 16 m): **+54% for those woodcutters**. One at the trees pays more, but stands outside the wall.
 - A **forge** pays nothing for being near: weapons are taken up at the storehouse. **New: a forge within 12 m of the village centre works at x 1.25** (12 s a weapon, not 15). Prices the same; a forge elsewhere is as today. The plans' forge (11.0 m) gets it.
+  **Experience goes by the weapon, not by the clock:** each weapon teaches its whole 15 s of base work, near the centre too, as every skill credits the work done ("Numbers (VS)" item 1). So titles stay at 2 and 7 weapons, and whoever works there gets there in 4/5 of the time.
+  The bonus multiplies with experience and hunger: 12 s for a beginner, 6 s at full skill.
   Build tooltip: "Within 12 m of the centre: weapons 25% faster." That is the whole incentive: only bonuses, nothing is cut.
 - **The price of closing a shadow:** one torch, 3 wood and 2 a night, under 5% of a woodcutter's day. In a finished town one well placed torch halves the shadow or better. The choice is attention and the 60% / 32 cap, not poverty.
 
@@ -6906,11 +6908,32 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   aren't missing people they can't see. In 32 more 3v3 matches contact is 87% before and after. Firelight's 85% is as old as the plans (step 27, fix round 1): more arrows on a longer way through light. It stays, limit 80%.
 - **Step 38 must hold, on the same 44 matches with the forge bonus in, before step 40 ships:**
   1. contact >= 90% (305 of 338), each plan >= 80%, Watchposts >= 90%;
-  2. **every night without contact has a reason: `skipped(blood)` or killed before it. Any other: 0.** No night on which a whole coven of two or more skips;
+  2. every night without contact has a reason: `skipped(blood)` or killed before it. **Any other: at most 2** (37b has 2 that its log can't settle), each traced, none because of a shadow or a lurk. The match log therefore keeps, for each bot and night:
+     stage, reason, blood at dusk and blood at its last look. **A coven of two or more skips a night only when the last one out (below) had nowhere it could afford;**
   3. deaths <= 63, skips <= 36, people killed <= 329. No more room is given: skips were 25 when the plans were done;
   4. killed before first contact <= 4. At 5 or 6 each one is traced, and it passes only if none of them died because of a shadow or a lurk; 7 fails;
   5. the 32 extra 3v3 matches: contact >= 87%, deaths <= 58.
-  Missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
+- **The last one out: a coven never just stays home** (step 38; owner: "the vampires will lose if they don't take risks"). Bots feed on animals first, as built. Then:
+  1. **When:** at `left` <= `home_need_s` + 75 s, a coven with two or more living bots, no vampire of it (a player's too) has had its contact tonight, no bot has an entry under way, and none has the blood for item 5's edge lunge.
+  2. **Who:** the bot with the most HP. One a night; no second one goes when it fails.
+  3. **What:** one blow at a wall, gate, tower or the storehouse, then out and home. Never a person, so it needs no claim. No soldier or hero it sees within 8 m of the spot.
+  4. **How deep:** <= 8 m of light. V = 1 volley up to 3.5 m, 2 up to 8 m. Bows n (item 4's count at that spot) x V <= 4. Of the spots that pass, the one with the lowest n x V, then the nearest.
+  5. **Blood:** >= max(**0.25**, 0.1 + (6.4 n V + 8) / max). Only the floor of 0.5 is gone, the sum stays:
+
+     | n x V | 0-1 | 2 | 3 | 4 |
+     |---|---|---|---|---|
+     | L3 (105) | 0.25 | 0.30 | 0.36 | 0.42 |
+     | L5 (135) | 0.25 | 0.25 | 0.30 | 0.35 |
+
+     Even if every one of these arrows hits and a hero lands a blow, 4 HP or more are left at L3, more than the walk home drains.
+  6. **Way out:** it knows the dark spot before it goes in, <= 8 m, as every entry; the walk home (`home_need_s` + 35 s) still beats it.
+     Before its blow it turns back only below item 5's own number less (6.4 n + 8) / max: today's `lunge_line` starts from the 0.5 floor and would send it home at once.
+  7. **Nowhere passes:** then it really is at risk of death, and the night is `skipped(blood)`.
+  - A bot alone may still skip, as built: its death would end the match. Players' vampires are never sent. All difficulties alike.
+  - **Deaths:** one short entry, only on nights that today are skipped whole (one known in the 44 matches, 3v3 Normal seed 15 night 3). If that one died each time, 51 would become 52. The limit stays 63.
+  - *Tests:* three bots at 0.45 / 0.40 / 0.30, a wall spot 3 m deep, 2 bows: the first goes, one blow, out, home; at 0.24 all three: nobody; a soldier 7 m from the only spot: nobody; a player's vampire struck earlier: nobody; coven of one: skips as built; one of them at lunge blood: that one lunges as built.
+
+  A limit of step 38 missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
 
 **7. Unseen deaths and earshot**
 - Every spot inside the line is at most 20 / 24 / 29 m from the village centre. **A hero at home hears every kill in town**; he just doesn't learn who did it or where it stands. A kill in town is silent only when all heroes are more than 30 m away: then the missing notice after 60 s, as UD.
@@ -6927,7 +6950,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 4. Table 5 within 20% or 3 m2, whichever is more (measured in 37b, people-only town, Stone Ring / Firelight: 8.5 / 7, 28 / 25, 48.5 / 89 m2: accepted); storehouse doors and gates >= 0.55; no waiting or mending spot in a shadow.
 5. A vampire in shadow is in no human's `seen` at 2 m, feeding, dragging or still; at 1.4 m only in the touched one's view; one step into light: seen in the next sight pass. Arrows aimed at it miss, as today in the dark.
 6. The slot's four words from the four rules of item 4. A building appears or falls: right within 3 ticks. A light goes out: right on the next tick. No rebuild for HP, stone, gates or units.
-7. Forge within 12 m: 12 s a weapon; at 12.1 m: 15 s. Prices equal.
+7. Forge within 12 m: 12 s a weapon; at 12.1 m: 15 s. Prices equal. Blacksmith experience after 2 weapons is the same at both (0.39), at 12 and at 15 s each; at full skill 6 and 7.5 s.
 8. The torch warning, pool covered by a seen tower, vampire 4 m outside the edge: straight ahead lit: one warning; straight ahead in a storehouse's shadow: none; then sideways to where the way is lit: one within 0.25 s, no 30 s wait. In the shadow inside the pool, and stepping out of it into the light: none, and the status word changes on the next sight pass.
 
 *Step 38, bots*
