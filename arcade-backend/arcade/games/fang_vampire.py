@@ -48,6 +48,7 @@ PROWL_TRIES = 8  # ... tries for a goal with a dark way there
 PROWL_OUT_M = 16.0  # step 5 review (game-designer): it prowls from the village's lit radius out to lit radius + 16 m
 HERD_REVISIT_S = 60.0  # step 5: a hungry prowling bot looks a herd's ground over again after this (x f)
 HOME_OUT_M = 6.0  # step 5: the way home round the village keeps this far past its lit radius
+HOME_STUCK_M, HOME_STUCK_S = 1.0, 5.0  # on the way home it kept: no further in so long, it gives the point up
 HOME_STEP = math.radians(40)  # ... one leg of bearing at a time
 DETOUR_S = 0.25  # step 5: a hero bot with a wall between it and its target walks round it, looking again this often (x f)
 REACH_BUCKET = 4.0  # cto WT1: buildings bucketed on a 4 m grid; a <= 3 m blow line touches <= 2 x 2 buckets
@@ -1735,7 +1736,7 @@ class VampireCore:
             way = self.round_way(u, nx, ny) or [(wx, wy)]
             while len(way) > 1 and self._dark_way(u.x, u.y, *way[1]):
                 way.pop(0)
-            u.homing = {"day": self.day, "way": way, "lights": self.known_pools()}
+            u.homing = {"day": self.day, "way": way, "lights": self.known_pools(), "at": (u.x, u.y), "since": self.t}
             return way[0]
         return wx, wy
 
@@ -1748,6 +1749,15 @@ class VampireCore:
         while len(way) > 1 and math.hypot(way[0][0] - u.x, way[0][1] - u.y) <= 2.0:
             way.pop(0)
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
+        paused, h["asked"] = self.t - h.get("asked", self.t) > 1.0, self.t  # it fed or fought in between
+        if paused or math.dist(h["at"], (u.x, u.y)) > HOME_STUCK_M or math.hypot(nx - u.x, ny - u.y) <= 2.0:
+            h.update(at=(u.x, u.y), since=self.t)
+        elif self.t - h["since"] >= HOME_STUCK_S:  # it gets no nearer (walls all round the point): on to the next, or a new way
+            way.pop(0)
+            h["since"] = self.t
+            if not way:
+                u.homing = None
+                return None
         if h["day"] != self.day or h["lights"] != self.known_pools() or way[-1] != (nx, ny) and \
                 math.hypot(way[-1][0] - u.x, way[-1][1] - u.y) <= 2.0:
             u.homing = None

@@ -119,6 +119,22 @@ def test_the_way_home_is_kept_once_it_is_taken(x, y, nest):
     assert all(math.dist(a, b) > 2.0 for a, b in zip(at[1:], at[2:]))  # every 2 s further on
 
 
+@pytest.mark.parametrize("more", [True, False])
+def test_a_point_on_the_way_home_closed_in_by_walls_is_given_up(more):
+    nest = (124.0, 102.0, "Crypt")
+    g, v = alone(LATE, 60.0, 120.0, 0.9, nest)
+    g.home_need_s = lambda u: math.inf
+    g._home_way_was, g._home_way = g._home_way, lambda *a: (*g._home_way_was(*a)[:2], 1e4)
+    x, y = 75.0, 121.0
+    for dx, dy, f in ((0, -3, 0), (0, 3, 0), (-3, 0, 1), (3, 0, 1), (-3, -3, 0), (3, -3, 0), (-3, 3, 0), (3, 3, 0)):
+        g.place_building("wall", x + dx, y + dy, f=f, done=True)
+    v.homing = {"day": g.day, "way": [(x, y), nest[:2]] if more else [(x, y)], "lights": g.known_pools(), "at": (v.x, v.y), "since": g.t}
+    c = g.paths.request(g.nav.cell_of(v.x, v.y), g.nav.cell_of(x, y), "o")
+    run(g, 1.0)
+    assert c.done and c.path is None and v.homing["way"][0] == (x, y)
+    assert run(g, 60, lambda: math.dist(nest[:2], (v.x, v.y)) <= 2.0)
+
+
 def test_it_stops_where_it_goes_between_two_thinks():
     g, v = alone(LATE, 130.0, 100.0, 0.9, (124.0, 102.0, "Crypt"))
     g.visit_think = lambda *a: True  # no plan of its own
