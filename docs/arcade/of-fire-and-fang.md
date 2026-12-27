@@ -6516,7 +6516,17 @@ at stone or idle everybody. K doesn't count (it is about arming). It goes by wha
 - Nobody armed before is disarmed. What bots do in an all-bot village doesn't change.
 - *Built 2026-12-27:* `_bot_man_known` in `fang_bots.py`; whether a tower has its bowman goes by what the village knows (ST-R9).
 
-No price, income, upkeep or gather number changes; nothing of a, b, c, e, f runs in an all-bot village.
+*g. Bots' raids beside people: one party, one spot, and the wall first* (2026-12-27; live set-up, seed 14, with f: 24 raids on days 2 and 3, all three bots at the same spot at the same second, about 240 wood a day in fires, 1 tower built instead of 4). Easy never raids, as built.
+1. **One raid at a time for the village:** one bot hero + 2 soldiers. Of the bots that know a trace themselves the one with the most HP goes, then the nearest to the spot. The others go on building. What a bot knows stays its own; only "a raid is out" and "burnt or searched" are shared: they stand side by side in the village.
+2. **A raid is one spot,** then home. **At most 1 a day on Normal, 2 on Hard,** counted when it sets out.
+3. **The wall first:** no raid sets out while a piece of the plan's line is missing, as they remember it, that the bots may place and the stock can pay. The rest of the plan doesn't hold it back: that is what the others build. A bot alone beside people raids only between two pieces, never with a paid site of its own open.
+4. **A trace wears out:** it pays for **2 spots in all**, the one it points at best and the next best in its cone. A spot counts for every trace that points to it, once it was burnt or searched and no vampire was there, whichever bot of the village did it. After the second, or **at the second nightfall after it was found**, it is spent for good, for all bots: it counts neither for the 1 / 2 pieces a raid needs nor for the
+   choice of the spot. The next morning an unspent trace still counts. A vampire seen at a nest spot counts as 2 pieces as built, and wears out the same way.
+5. **The fire:** 20 wood only if what stays is `bot_keep()` + the price of the next piece of the plan the bots would place (nothing when the plan stands). Else the storm by the sum as built, or no raid: that is looked at **before** setting out, not at the entrance.
+6. Dusk rules, party, storm and burn as built. A person's own raids and fires are never limited, and wear no trace out for them.
+- *Still a danger by day:* a raid now goes to the best spot of a fresh trace, not to four in a row. A vampire that leaves traces must reckon with 1 to 2 visits the next day; one that hides its kills with none. That is the trade "hide the body" is for.
+
+No price, income, upkeep or gather number changes; nothing of a, b, c, e, f, g runs in an all-bot village.
 
 **Done means (item 10)** - set-up states, no matches in CI
 1. S0 20, 4 people, 20 townsfolk + 3 bought, target 24, 300 water, bushes bare, herds at their floor with 36 meat home: 66 food: code 18, nobody moves for 60 s, no line; a person's own click buys at 66; 68 food: the target buys.
@@ -6537,6 +6547,12 @@ No price, income, upkeep or gather number changes; nothing of a, b, c, e, f runs
 15. **f:** a person (active, idle, gone), Hard bots: beast alarm: no pike; a nest known and 2 free bowmen: the raid sets out, nobody arms; 1 free soldier: no raid. With and without targets. An all-bot village in the same states: 2 pikes, 2 axes, as before.
     An empty finished tower, no bow target: a free bow walks up; none free: a worker arms, but not the last picker or hunter, carrier or cutter, nor at K's floor. Bow target 5 met and a sixth tower empty: nobody arms; a free bow, also one the target made, still walks up. Sword target set: no sword becomes a bow.
     These go into `test_no_takeover.py`. The 44 bot matches: equal row by row.
+16. **g**, set-up states, a person idle, Hard bots: three bots know the same trace: one sets out, two build; while it is out nobody else does; a third raid that day: none (Normal: a second). One line piece missing and payable: no raid; paid for by nobody because wood is short: raid by the storm sum only. A spot burnt with nobody there: the next goes to the second best, after that the trace gives none,
+    also next morning and for another bot; a fresh trace does. A trace found on night 1: counts on day 2, not on day 3. Wood one short of keep + next piece + 20 and no storm by the sum: nobody leaves home. All-bot village: as before, equal row by row.
+17. **By hand, once: the live set-up, seeds 11-15, to dusk of day 3,** beside the same seeds with f alone. Log for each raid: bot, trace, spot, fire or storm, vampire found, killed, soldiers lost.
+    - Raids at most 2 a day, fires at most 40 wood a day; all bots together raid at most 35% of their day time.
+    - The wall's line closed at dusk 2 and 3 in at least 4 of 5; in seed 14 at least 4 towers built by dusk 3; every tower, bell and torch of the plan stands in at least 3 of 5.
+    - **The danger stays:** at least one raid in 4 of 5 seeds on days 2 and 3; vampires found at their spot at least half as many as with f alone, and a larger share of the raids finds one.
 
 **Done means (ST), server (step 32)**
 1. Item 1's steps and caps: a number outside is clamped, one between steps rounds down; a new match has no targets and moves nobody.
@@ -7185,6 +7201,72 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
   **One round:** the seven tests' code, then the 44 and the 32 once, and the 30 seeds. What still misses comes to me with the log.
 
   A limit of step 38 missed: to the game-designer with the list of nights without contact (seed, night, plan, blood at dusk, reason). No blind tuning.
+
+**6d. Step 38 ships; lurking bots get a step of their own** (game-designer, 2026-12-27, after round 1: the whole guard holds at 92f6820f, 1 lurk in 76 matches)
+- **The lurk goal of round 1 is dropped.** It asked for something a shut town rules out. The town lurk stays in the code as built, for a town with a hole or a broken bar. Players' vampires lurk from night 1, as before. No public text says that bots lurk.
+- **Item 6.7 is meant as built:** a bot whose blood would do but that finds no spot under the sum counts as `skipped(blood)`: every blow in reach is then one that could kill it, and that is the owner's own exception. The log prints it apart ("no spot"); more than 3 of them in the 44 come back to the game-designer.
+- Killed before first contact is at its limit (4): the next change to vampire bots uses fresh seeds beside the old ones.
+
+**Why bots can't lurk in a finished town:** a vampire never passes a gate, walls take minutes to claw through, wings are shelved, and a bot breaks a bar only where no bow watches (item 6b of the repairs brief). Villages beside people have a closed ring and manned towers from the first dusk. So the one way left inside is nearly never open.
+
+**Step 38b, "the road home"** (existing rules only). *The moment:* the last 45 s of daylight. "Night in 14 s: your workers are heading for the light." The mason from the quarry comes last, alone, through the long shade beside the road, and doesn't arrive.
+- **What the bot does:** by day it takes a hide as built (`bot_day_hide`: shaded all through, reached without sun, 3 m off trails) that lies within **5 m of a way it has itself seen a worker walk today** and **more than 30 m from every tower its side remembers**. It stays there past the hour it goes home now. From 45 s before nightfall it strikes the first worker who passes within 5 m **in shade**, when it sees no
+  other human within 8 m of him and no hero or soldier within 15 m. Nobody comes: at nightfall its night starts as built.
+- **Then:** it stays with the body in the shade until nightfall, feeds, hides it or leaves it, as built. Seen or struck: it answers or runs as built by day (step 38). Two blows, about 3 s.
+- **Limits:** L3, blood >= 0.6, never a bot the village may have found the nest of. One lurker a coven and dusk (Hard, 4 or more vampires: 2). The victim counts in that night's aim, so no more people die than the row says; the blow doesn't count as the night's contact: the visit still comes.
+- **When:** the lurks row, at the dusk before that night, and not every time, so it stays a fright and no routine:
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | First at the dusk before night | 4 | 3 | 3 |
+  | Tried at such a dusk with a chance of | 1 in 3 | 1 in 2 | 2 in 3 |
+
+- **Fair:** what it sees and remembers, nothing else. A vampire in shade is hidden by day as built; the person's side gets no sign, only what is there today: the cry within 30 m, the empty place, the notice, and at dawn **the line that names the road**: "Cora was taken on the way home from the quarry." (known deaths only, one a morning, in the place words as built). The coach after the first: "Call them in earlier, or watch the road." Hint slot, once a match.
+- **What a person can do about it:** a tower by the work place (Watchposts' whole idea), a guard or the hero on the road, the bell for an early recall, light doesn't matter here. Each costs something. That makes it a choice, not a lottery.
+- **First, before any code (level-designer or game-dev, by formula):** at 45, 30 and 15 s before nightfall, for the 3 plans at 1v1, 3v3 and 6v6, the shaded cells that pass the rules above along the default ways home from trees, quarry, water and herds. At least 2 of the 4 ways must have one in each case, else it comes back here before anything is built.
+- **The check: it fails in all nine cases** (level-designer, 2026-12-27, formula only: the game's own paths, shade layers and start jobs on the finished plans, no matches). **The best case has 1 of the 4 ways, five have none.**
+
+  Each cell: way to the gate / of it with shade within 5 m / of that more than 30 m from every tower / **with a hide that passes the rules**, in metres. Shade is the mean of 45, 30 and 15 s before nightfall. The hide lies 3 to 5 m from the way, in shade for all 45 s, outside the village's 8 m belt, and is reached from a nest without sun and
+  without coming within 30 m of a tower. Each way starts at the place where the start jobs send people (the nearest one; stone: the quarry).
+
+  | | Stone | Wood | Berries | Water | Ways |
+  |---|---|---|---|---|---|
+  | 1v1 Firelight | 27 / 27 / 7 / **5** | 15 / 14 / 0 / **0** | 20 / 20 / 0 / **0** | 8 / 8 / 0 / **0** | 1 |
+  | 1v1 Watchposts | 27 / 26 / 0 / **0** | 15 / 14 / 0 / **0** | 20 / 20 / 0 / **0** | 8 / 8 / 0 / **0** | 0 |
+  | 1v1 Stone Ring | 44 / 44 / 8 / **8** | 29 / 29 / 0 / **0** | 20 / 20 / 0 / **0** | 8 / 8 / 0 / **0** | 1 |
+  | 3v3 Firelight | 25 / 25 / 6 / **4** | 27 / 27 / 0 / **0** | 17 / 17 / 0 / **0** | 8 / 8 / 0 / **0** | 1 |
+  | 3v3 Watchposts | 25 / 25 / 0 / **0** | 27 / 27 / 0 / **0** | 17 / 17 / 0 / **0** | 8 / 8 / 0 / **0** | 0 |
+  | 3v3 Stone Ring | 42 / 42 / 6 / **5** | 27 / 27 / 0 / **0** | 17 / 17 / 0 / **0** | 8 / 8 / 0 / **0** | 1 |
+  | 6v6 Firelight | 21 / 21 / 0 / **0** | 9 / 9 / 0 / **0** | inside the ring | 3 / 3 / 0 / **0** | 0 |
+  | 6v6 Watchposts | 21 / 21 / 0 / **0** | 9 / 9 / 0 / **0** | inside the ring | 3 / 3 / 0 / **0** | 0 |
+  | 6v6 Stone Ring | 50 / 50 / 0 / **0** | 38 / 38 / 0 / **0** | inside the ring | 3 / 3 / 0 / **0** | 0 |
+
+  - **Shade isn't what is missing:** at that hour 94% or more of every way has some within 5 m. **The towers are.** The farthest any of these ways gets from the nearest tower: stone 32 / 31 / 26 m (1v1 / 3v3 / 6v6), with Watchposts 15 / 15 / 15; wood 22 / 18 / 19, with Watchposts 10 / 14 / 6; berries 23 / 15 / none, with Watchposts 20 / 15 / none; water 16 / 20 / 14.
+  - **Even the quarry's way is thin:** 4 cells at 1v1 and 2 at 3v3, all at its far end; by the exact shade, checked every half second, 3 and 1 stay dark for the 45 s. The code keeps a hide 4 m, not 3, from the cells it saw somebody walk in the last minute: then 1 cell is left at 1v1 and none at 3v3.
+  - **Getting there is no problem** at 1v1 and 3v3, from all three nest areas. At 6v6 the Hollow lies within 30 m of the towers: no way out of it by this rule.
+  - **Who walks there** (start jobs, 1v1 / 3v3 / 6v6): quarry 1 / 2 / 3, wood 2 / 5 / 9, berries 1 / 2 / 6, water 1 / 4 / 9, hunting 1 / 5 / 9 (left out: herds move). So the only way that works is the one with the fewest people. These are the jobs of the first morning, what players change later isn't in them.
+  - **One number changed, all else as it is:**
+
+    | Two ways or more | 1v1 | 3v3 | 6v6 |
+    |---|---|---|---|
+    | 30 m from towers, Firelight and Stone Ring | 17 | 19 | 17 |
+    | 30 m from towers, Watchposts | 14 | no value from 10 up | no value from 10 up |
+    | 5 m from the way, Firelight and Stone Ring | 9 | 14 | 27 |
+    | 5 m from the way, Watchposts | none up to 30 | none up to 30 | none up to 30 |
+
+    **30 -> 17 makes it work for Firelight and Stone Ring at every size** (second way: berries at 1v1, wood at 3v3 and 6v6), but then the blow falls inside the towers' reach. The 5 m can't do it: 14 to 27 m is no longer a lurk, a bot strikes at 4 to 5. **Neither number mends Watchposts:** its outer towers stand by the work places, which is what that plan is for.
+  - **Other places of the same kind would pass, but the start jobs send nobody there.** The small stone face has 18 to 24 m of such way in every plan and size (Watchposts 22 / 3 / 6), and of the 12 woods 8 / 9 / 4 pass at Firelight, 7 / 5 / 2 at Watchposts, 9 / 9 / 4 at Stone Ring. No bush passes at 3v3 or 6v6, and water never. So the step has its places only on
+    evenings when a player sends people far out.
+  - Back to the game-designer before anything is built.
+
+**Goal, in matches beside an idle person** (3v3 Normal, the person's side with two bots, 3 plans x 10 fresh seeds, to dawn after night 4, two such dusks each):
+1. a blow from such a hide in **12 to 22 of the 30 matches** (about one in two; a player who plays three evenings has met it); 2 of 3 blows end in a kill; never two at one dusk;
+2. at most 3 lurkers dead by the next dawn over the 30; night contact, people killed and vampire deaths within 10% of the same seeds without it;
+3. Easy, 10 matches: 1 to 5 with a blow; Hard, 10: 5 or more. Nights 1 and 2 (Easy 1 to 3): none, by a unit test, not by matches;
+4. all-bot matches: the guard of step 38 once, with its numbers.
+
+**Inside the walls: one question for the owner; nothing waits for it.** What he described happens in the town, and for that a vampire needs a way in that a person can see and prevent. Proposal: **"Where the wall stands in the dark, a vampire can climb over it"** (3 s at the face, seen and shot at as soon as light falls on it). Finished plans with burning corner lights have no dark face (0%, item 5), so it opens only
+where a light is out, missing or not yet built, and the answer is the owner's own: more light, or more useful things. Then the town lurk above has its way in, and its shadows count. Until he says yes it isn't built: a new verb for all vampires is his to decide.
 
 **7. Unseen deaths and earshot**
 - Every spot inside the line is at most 20 / 24 / 29 m from the village centre. **A hero at home hears every kill in town**; he just doesn't learn who did it or where it stands. A kill in town is silent only when all heroes are more than 30 m away: then the missing notice after 60 s, as UD.
