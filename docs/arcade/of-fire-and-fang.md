@@ -7055,6 +7055,8 @@ The two corrections by day below are built and counted once, Hard, same seeds. T
 - Day and night 3 against 3: 3.8 a match. No village lost, no night over its aim. Nights 2 and 3 with somebody killed, even sides: 18 of 40. 4 against 1, killed at night: 3. Food not under a6c63e30, but for the same 1.2 on day 2.
 - So the rule set for this case is in: **beside a person no strike from a day hide before day 4.** Built and tested, by the rule not counted again.
 
+*Last fix round (game-dev, 2026-12-27; 3v3 Hard beside an idle person, 30 matches before and after):* no more standing without a path, no way home through the light. Nights 2 and 3 with a kill 29 and then 24 of 60, kills at night 61 and 46; villagers and soldiers lost by day 21 and 35 (7 and 12 per ten matches, limit 20). No visit skipped, none over the aim. All-bot matches equal.
+
 **After the last count (game-designer, 2026-12-27; numbers from its rows, no new matches)**
 
 *In short:* the nights may ship. The days may not yet: too many workers die there, by two causes nobody meant. Two small rules first, one count, then ship.
