@@ -939,6 +939,42 @@ def test_no_bot_arms_one_a_persons_target_holds():
     assert look(g, n=20) == {}
 
 
+@pytest.mark.parametrize("ends", ["taken along", "falls"])
+def test_bots_arm_one_worker_a_tower_and_day(ends):
+    """The person takes the bowman along again and again, or he falls up there: one new soldier that day, one more the next."""
+    g, _ = soldiers_beside()
+    tower = next(b for b in g.buildings.values() if b.kind == "tower")
+    hero = g.units[g.by_pid["h0"]]
+
+    def bows():
+        return sum(v.w == "bow" for v in g._townspeople())
+    was = bows()
+    for day in (1, 2):
+        g.day = day
+        for i in range(3):
+            armed = look(g, "idle")
+            assert list(armed.values()) == (["bow"] if i == 0 else []), (day, i)
+            if i:
+                continue
+            v = g.units[next(iter(armed))]
+            v.job = (*v.job[:3], g.t - 1)  # at the storehouse, the weapon in hand
+            g._arm_step(v, True)
+            assert v.kind == fang.SOLDIER and v.w == "bow" and bows() == was + day
+            v.post, tower.post = tower.bid, v.uid
+            assert look(g, "idle") == {}
+            if ends == "falls":
+                g.kill(v.uid)
+                g._village_learns(v.uid)
+                was -= 1
+                tower.post = None
+            else:
+                v.post = tower.post = None
+                v.leader, v.job = hero.uid, ("follow", hero.uid)
+    free = next(v for v in g._townspeople() if v.w == "bow" and v.leader is None)
+    free.by_hand = 0
+    assert look(g, "idle") == {} and free.job == ("hold", *tower.door)  # a free bow at any time
+
+
 @pytest.mark.parametrize("gone", ["posted", "on his way", "free", "tower", "storehouse"])
 def test_a_loss_nobody_saw_changes_nothing_the_bots_do_at_a_tower(gone):
     """ST-R9: the same recruits, the same stock, until they know. Then the tower is empty."""

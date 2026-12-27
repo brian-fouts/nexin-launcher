@@ -6514,6 +6514,7 @@ at stone or idle everybody. K doesn't count (it is about arming). It goes by wha
   the last one on food, water or wood. With a bow target the number rules, and an empty tower waits for one of its bows.
 - **Instead:** against a bear or boar the bot's hero fights as he does today, with the soldiers there are and the bows on the towers. A Hard raid goes like a Normal one: hero + 2 soldiers `bot_may` allows, an axe first if the village has one; it burns the nest or storms it by the sum as built. Fewer than 2 free: no raid that day.
 - Nobody armed before is disarmed. What bots do in an all-bot village doesn't change.
+- **At most one worker a tower and day** (cto, 2026-12-27): when a person takes the bowman along, or he falls, only a free bow goes up that day; the next day one more may arm.
 - *Built 2026-12-27:* `_bot_man_known` in `fang_bots.py`; whether a tower has its bowman goes by what the village knows (ST-R9).
 
 *g. Bots' raids beside people: one party, one spot, and the wall first* (2026-12-27; live set-up, seed 14, with f: 24 raids on days 2 and 3, all three bots at the same spot at the same second, about 240 wood a day in fires, 1 tower built instead of 4). Easy never raids, as built.

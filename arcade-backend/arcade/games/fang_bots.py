@@ -189,7 +189,7 @@ class BotBrains:
     def _bot_man_known(self):
         """Beside people, by what the village knows (ST-R9): the first finished tower without a bowman gets a free bow, also
         one a target made. Else, while no target for bows is set, a sword (unless a target holds those) or a worker the
-        targets' own pick would spare (`_keeps`) arms for it."""
+        targets' own pick would spare (`_keeps`) arms for it, one worker a tower and day."""
         gone = {f.uid for f in self.away}
         for bid in sorted(r[0] for r, _ in self.hrows.values() if KINDS[r[1]] == "tower" and r[7] == 3):
             b = self.buildings.get(bid) or self.lost_known(bid)
@@ -217,8 +217,12 @@ class BotBrains:
         if SWORD not in self.targets:
             v = next((v for v in mine if v.w == "sword" and v.uid not in self.guards and v.uid not in gone), None)
         if v is None:
+            if self.tower_armed.get(bid) == self.day:
+                return  # one new soldier a tower and day, whatever became of him
             p.may = [w for w in p.may if w.aim is None]  # never one a person's target holds
             v, _ = self._pick(p, BOW, WEAPON_SKILL["bow"], dx, dy)
+            if v is not None:
+                self.tower_armed[bid] = self.day
         if v is not None:
             self._start_arm(v, "bow", None, self._arm_take("bow"), then=("hold", dx, dy))
             self.tower_crew[bid] = v.uid
