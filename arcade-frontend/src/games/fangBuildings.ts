@@ -280,8 +280,8 @@ export class VillageView {
   casters = 0;
 
   constructor(private readonly kit: Kit, private readonly ground: Ground,
-    private readonly berryMats: { leaves: THREE.Material; berries: THREE.Material } | null = null) {
-    this.arrows = new THREE.InstancedMesh(arrowGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), MAX_ARROWS);
+    private readonly berryMats: { leaves: THREE.Material; berries: THREE.Material } | null = null, pooled: (m: THREE.Material) => THREE.Material = (m) => m) {
+    this.arrows = new THREE.InstancedMesh(arrowGeometry(), pooled(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), MAX_ARROWS);
     this.arrows.count = 0;
     this.arrows.castShadow = false;
     this.arrows.frustumCulled = false;

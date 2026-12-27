@@ -102,7 +102,8 @@ export class DragView {
   private out = { clip: "", rate: 1 };
 
   constructor(private ground: (x: number, y: number) => number, private load: (url: string) => Promise<THREE.Object3D>,
-    private compile?: (o: THREE.Object3D) => Promise<unknown>, private stainMap: () => THREE.Texture | null = () => null) {
+    private compile?: (o: THREE.Object3D) => Promise<unknown>, private stainMap: () => THREE.Texture | null = () => null,
+    private pooled: (m: THREE.Material) => THREE.Material = (m) => m) { // LS-R13: the torches' light from the pools
     this.group.name = "fang-drag";
   }
 
@@ -123,7 +124,7 @@ export class DragView {
     root.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh; });
     if (!mesh) { this.kits.set(id, "missing"); return; }
     const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
-    const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const mat = this.pooled(Array.isArray(mesh.material) ? mesh.material[0] : mesh.material);
     const make = (m: THREE.Material, g: THREE.BufferGeometry = geo) => {
       const im = new THREE.InstancedMesh(g, m, DRAG_CAP);
       im.count = 0; im.visible = false; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
@@ -138,7 +139,7 @@ export class DragView {
       const s = biteStain(e, this.stainMap());
       setBite(s, 1, 1);
       s.geometry.dispose();
-      stain = make(s.material as THREE.Material, sg);
+      stain = make(this.pooled(s.material as THREE.Material), sg);
       stain.castShadow = false; stain.name = "fang-drag-stain";
     }
     const kit: Kit = { pose: dragPose(geo), mesh: own, drained, stain };

@@ -7856,6 +7856,7 @@ asked and may change it; LS-R18 says what walls would cost later.
       - Edges and seams softened <= 0.25 m, still while the flame flickers; nothing inside the line glows in a shadow (LS-R13).
       - The own vampire's darkened "hidden" look (1.4b) and the status slot flip together at the drawn edge.
       - Judged in motion, in both views: a vampire walking in and out at several headings.
+    - As built: the vampire's plate is `fangHud.plateOf` (a fixed plate in the status box, the row "Seen" is gone), its eyes `fangIcons.EYE_ICON`. Still open: the shots, the GPU measurement, the full test suites.
     Tests: Done means 39.1 to 39.4 and 38.7; all 32 lights drawn where their pool meets the visible ground; 0 extra draw
     calls and triangles; the GPU limit of LS-R10 again, in the game's page; `test_shared_art.sh`.
     **Done means, also:** `set()` called every frame with 32 lights: all tables made within 40 frames (LS-R10, test c); and

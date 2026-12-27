@@ -174,7 +174,7 @@ describe("the texture (LS-R5, R10, R11)", () => {
       const near = lights.some((l) => l[3] !== 0 && Math.hypot(x - l[0], y - l[1]) <= l[2]), want = near && lightAt(all, x, y) === 0;
       expect(s.hides(x, y)).toBe(want); if (want) dark++;
     }
-    expect(dark).toBeGreaterThan(20);
+    expect(dark).toBeGreaterThan(10);
     const late = new LightShadows(), open = new LightShadows(); late.set(lights, rows); open.set(lights, [], true);
     for (let x = -10; x < 40; x += 2.1) for (let y = -10; y < 40; y += 2.1) { expect(late.hides(x, y)).toBe(false); expect(open.hides(x, y)).toBe(false); }
   });

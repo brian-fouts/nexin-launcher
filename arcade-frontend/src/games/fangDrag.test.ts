@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
+import { addPools, makePools } from "../art/fangMaterials";
 import {
   DRAG, DRAG_CAP, DRAG_MODEL, DragView, dragClip, dragStainGeometry, dragId, dragMatrix, dragPose, easeAngle, easeGrip, feetYaw, handAnchor, handBones, lieOffset, solvePitch,
   yawOfDir, type DragId,
@@ -47,6 +48,14 @@ function vampire() {
   return { root, mixer, clip };
 }
 const row = (uid: number, kind: number, x: number, y: number, a: number, state: number = STATE.dead) => ({ uid, kind, state, x, y, a });
+
+it("LS-R13: a dragged body and its stain take the torches' light from the pools, which know the buildings' shadows", () => {
+  const pools = makePools(), v = new DragView(() => 0, () => Promise.reject(new Error("not used")), undefined, undefined, (m) => addPools(m, pools));
+  v.add("worker", poseRoot());
+  const mats = v.group.children.map((o) => (o as THREE.Mesh).material as THREE.Material);
+  expect(mats.length).toBeGreaterThanOrEqual(2); // as it was, drained, and its stain when the pose has one
+  for (const m of mats) expect(m.customProgramCacheKey()).toContain("|pools");
+});
 
 describe("F6 drag: which pose, which clip", () => {
   it("every victim kind has its pose (workers man / girl by uid); vampires and beasts none", () => {

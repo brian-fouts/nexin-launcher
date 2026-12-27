@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 import { BOX_SLACK, BELL, FangBuildingKit, SABOTAGE_SECONDS, SHADOW_MODE, sabotagePose, BERRY_STEPS, FANG_BOXES, buildingModel, modelBounds, type FangBuild, type FangState, type FangTier, type PartKey } from "../art/fangBuildings";
+import { addPools, makePools } from "../art/fangMaterials";
 import { Batch, KIT_KIND, MAX_ARROWS, SHADOW_BATCH, SHAKE_M, SHAKE_S, STICK_S, shakeOffset, batchable, STAGE_H, VillageView, arrowAt, stuckIn, arrowGeometry, berryFill, gateStep, ghostGeometry, lookOf, placeOf, type Kit } from "./fangBuildings";
 import { CASTER_LAYER } from "./fangShadowCast";
 import { BOX, BUILD_SHOP, KINDS, type BuildingRow, type Kind } from "./fangVillage";
@@ -182,6 +183,10 @@ describe("the artist's kit in the game (cto I1b): box fit and triangle caps", ()
     // the model's +z (door / ladder) face turns to map south, east, north, west (scene z = -map y)
     const door = (f: number) => new THREE.Vector3(0, 0, 1).applyMatrix4(new THREE.Matrix4().makeRotationY((f * Math.PI) / 2));
     expect([0, 1, 2, 3].map((f) => { const v = door(f); return [Math.round(v.x) || 0, Math.round(-v.z) || 0]; })).toEqual([[0, -1], [1, 0], [0, 1], [-1, 0]]);
+  });
+  it("LS-R13: the arrows take the torches' light from the pools, which know the buildings' shadows", () => {
+    const pools = makePools(), v = new VillageView(testKit(), () => 0, null, (m) => addPools(m, pools));
+    expect((v as any).arrows.material.customProgramCacheKey()).toContain("|pools");
   });
   it("step 6b: a ghost site casts nothing; a solid site casts its full server box (proxy); built casts its model", () => {
     const v = new VillageView(testKit(), () => 0);

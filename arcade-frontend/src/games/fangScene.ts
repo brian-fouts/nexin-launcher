@@ -366,7 +366,14 @@ export class FangScene {
   drags: readonly number[][] = [];
   /** F6: the dragged bodies (the victims' drag poses at the vampires' hands; G1-G6) */
   readonly drag = new DragView(ground, (url) => new GLTFLoader().loadAsync(url).then((g) => g.scene),
-    (o) => this.renderer.compileAsync(o, this.camera, this.scene), () => this.biteTex());
+    (o) => this.renderer.compileAsync(o, this.camera, this.scene), () => this.biteTex(), (m) => this.pooled(m));
+
+  /** `m` with the pools' torchlight in place of the 4 point lights', which know no building's shadow (LS-R13: else it glows in one). */
+  private pooled<M extends THREE.Material | THREE.Material[]>(m: M): M {
+    const pools = this.groundMat?.userData.pools as GroundPools | undefined;
+    if (pools) for (const x of [m].flat() as THREE.Material[]) addPools(x, pools);
+    return m;
+  }
 
   /** Texture files asked for and still loading (art 20: the bench and the load film wait for pending 0). */
   texState() { return { asked: this.tex.size, pending: this.tex.pending }; }
@@ -391,7 +398,7 @@ export class FangScene {
     const pools = this.groundMat?.userData.pools as GroundPools | undefined;
     if (pools) buildingPools(this.kit.mats, pools); // art brief 15 fix 3: torchlight on walls, doors and roofs
     for (const [k, m] of Object.entries(this.kit.mats)) if (k !== "flame") batchCutMaterial(m); // VS-R28: after the roof's and the pools' own shader changes
-    this.village = new VillageView(this.kit, ground, berryMaterials(this.tex, true));
+    this.village = new VillageView(this.kit, ground, berryMaterials(this.tex, true), (m) => this.pooled(m));
     this.scene.add(this.village.group);
     const crowns = MAP.crowns as Crown[];
     const treeAt = (i: number): [number, number, number] => { const [x, y] = MAP.trees[i]; const [sx, sz] = toScene(x, y); return [sx, ground(x, y), sz]; };
@@ -912,6 +919,7 @@ export class FangScene {
     const probe = drainProbe(root, (x) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); this.owned.push(c); } return c; });
     if (!this.warmProbes.length) { // the neck stain's, the bite strip's and the ground pool's programs too (once: one kind for every body)
       const st = neckStain(), bt = biteStain(Object.values(BITES)[0], this.biteTex()), gd = biteGround(this.biteGroundTex());
+      this.pooled(st.material); this.pooled(bt.material);
       bt.visible = true; gd.visible = true; // compiled only when drawn (alpha test above 0: the program it keeps as it grows)
       probe.add(st, bt, gd); // the pool is unlit, its own program (cto, 4b449e7b: it compiled on its first frame)
       this.owned.push(st.geometry, st.material as THREE.Material, bt.geometry, bt.material as THREE.Material, gd.geometry, gd.material as THREE.Material);
@@ -929,7 +937,7 @@ export class FangScene {
       let neck: THREE.Object3D | undefined;
       a.root.traverse((o) => { if (/Neck$/.test(o.name)) neck = o; });
       const bite = makeBite(a.model, a.root, this.biteTex(), this.biteGroundTex()); // 12.7: the bite strip on its neck bone (the blob without one) and its ground stain
-      if (bite) a.mats.push(bite.mesh.material as THREE.Material); // its geometries: freed in forget (bodyGeometries)
+      if (bite) a.mats.push(this.pooled(bite.mesh.material as THREE.Material)); // its geometries: freed in forget (bodyGeometries)
       if (bite?.ground) a.mats.push(bite.ground.material as THREE.Material);
       const u: DrainU = { uDrain: { value: 0 } }, stain = neckStain(), b = { u, stain, neck: neck ?? a.root, sunk: 0, depth: 0, swapped: false, bite };
       a.body = b;
@@ -940,7 +948,7 @@ export class FangScene {
       stain.visible = false;
       stain.scale.divideScalar(a.root.scale.x || 1); // a child of the body (hidden with it), at world size
       a.root.add(stain);
-      a.mats.push(stain.material as THREE.Material);
+      a.mats.push(this.pooled(stain.material as THREE.Material));
       const swap = () => { if (!this.disposed && a.body === b) { swaps.forEach(([me, m]) => { me.material = m; }); b.swapped = true; } };
       this.renderer.compileAsync(probe, this.camera, this.scene).then(swap, swap);
     }

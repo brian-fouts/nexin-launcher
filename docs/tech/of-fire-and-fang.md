@@ -1895,11 +1895,13 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
       b. In `step()`, let `busy` skip at most one frame in a row.
       c. Test: `set()` every frame with 32 lights, all tables made within 40 frames.
       d. Keep a light's gain constant; a fade would reopen its squares every frame.
+      Built: `lightsKey` (a), `skipped` in `step()` (b), the test in `fangLight.test.ts` (c); the gains don't change over a match (d).
     - **Accepted behaviour:** a light put out is gone in the same frame. A lit light shows at once and its shadow follows in 2 frames, or 17 when all 32 are lit at dusk. A building that comes or goes keeps its old shadow for at most those 17 frames.
     - The 0.5 ms test can go red on a busy Mac: run it again alone, never raise the limit.
 LS-R11 **Changes:** a building placed (solid), fallen or first seen, or a light seen going out: that light's row of the ray texture and the squares it reaches, from the frame its static arrives, at the pace of LS-R10. No fade needed. Several in one static: one upload.
 LS-R12 **Vampires see it and see through it.** The cut changes the pool's part only. Night vision's floor (`addNvFloor`), names, health, rows and what is drawn at all stay. Test: the ground in a gap has at least the brightness of unlit ground outside. Humans: as dark as moonlit ground, not darker.
-LS-R13 Everything that stands inside the town's line takes its torchlight from the pools (`addPools`), else it glows in a shadow: the yard props, smith and hammer are checked. Trees and rocks keep the 4 point lights as today.
+LS-R13 Everything that stands inside the town's line takes its torchlight from the pools (`addPools`), else it glows in a shadow: the yard props, whoever works at the forge and the hammer are checked. Trees and rocks keep the 4 point lights as today.
+    - Built in step 39: also arrows, dragged bodies, the bite and neck stains. **Not yet:** the coats of bears, boars and wolves (a library shader, shared with the Menagerie); look at one in a town shadow first.
 
 **Who learns what**
 LS-R14 **No new wire field** (only the constant of LS-R19.5 in the static), no table, no shape, no "this spot is dark". A shadow on a page follows the building and the light as that side last saw them, both ways: a tower fallen unseen keeps its shadow.
@@ -1907,6 +1909,7 @@ LS-R14 **No new wire field** (only the constant of LS-R19.5 in the static), no t
     - A person never learns that a shadow is occupied: `assert_human_blind`, a vampire in a town shadow against none: standing, feeding, dragging, 100 ticks, byte-equal view, static and events, for a person at 2 m, a teammate, a watcher.
     - `assert_vampire_blind`: a tower or torch built or lost unseen: same static, same bot choices. `me.light` and `me.hidden` may differ only where the vampire itself stands.
 LS-R15 **Dawn line:** the shadow is judged at the moment of death by the truth, but sent only if this player's side remembers that building, and only for a death it knows (`death_known_to`, "taken" or "found"). Else nothing goes out, not even "in a shadow": that would tell that a building stands there. It rides on the dawn event of that person; none for vampires and watchers.
+    - As built (step 39): fx `inshadow` `{n: name, b: index in KINDS}`, sent right after `nightsum`, the first death of the night that may be told. The page (`fangTeach.ShadowNews`) says it once the summary, a danger line and a vote are over, counts its 8 s only while it is on screen, and drops it at dusk. The vampire's tip asks `LightShadows.hides`: this page's own lights, buildings and tables.
 LS-R16 **Forge near the centre:** own commit in 37, factor in the rules, measured to the forge's middle. The page's time left comes from the server.
     **As built (2026-12-27):** `FORGE_NEAR` = (12 m, x 1.25), kept as `Smithy.pace`. It speeds up the work, not the credit: a weapon is still `FORGE_S` = 15 s of work and teaches that, near the centre too. The page shows a percent, which stays right.
     Tooltip: "Within 12 m of the centre: weapons 25% faster." On a phone held upright, where the tooltip is one line of 292 px: "Weapons cost less; 25% faster near the centre." Tests: `test_fang_forge.py`, `fangSkills.test.ts` (the server's numbers by fixture).
