@@ -58,6 +58,11 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: ["ALL"] }
+          # The server loads every game before it answers (arcade/warm.py): up to 2 minutes, then the others take over.
+          startupProbe:
+            httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
             periodSeconds: 5

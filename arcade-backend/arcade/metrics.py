@@ -11,6 +11,7 @@ Per game (label `game` = catalog slug):
   arcade_dropped_messages_total   players' messages that raised an error and were lost. The log has only the first of
                              each connection: a count that goes on rising is a fault that goes on, maybe another one
   arcade_rooms / arcade_bots / arcade_humans_connected   live counts, read from room.ROOMS at scrape time
+  arcade_load_seconds        how long each game took to load at the pod's start (warm.py)
 
 Served on METRICS_PORT (set only in the cluster; no Ingress routes it, Prometheus scrapes the pod directly)."""
 import functools
@@ -88,6 +89,9 @@ def observe_lives(slug: str, game) -> None:
             LIFE.labels(slug, e[0], e[1]).observe(e[2])
 
 
+LOAD_SECONDS: dict = {}  # game -> how long it took to load at the pod's start (warm.py)
+
+
 class LiveCollector:
     """Room, bot and human counts per game, read from the live rooms at scrape time (nothing to keep in sync)."""
 
@@ -109,6 +113,10 @@ class LiveCollector:
             bots.add_metric([g], n)
         for g, n in sorted(nhumans.items()):
             humans.add_metric([g], n)
+        load = GaugeMetricFamily("arcade_load_seconds", "Time to load a game at the pod's start", labels=["game"])
+        for g, s in sorted(LOAD_SECONDS.items()):
+            load.add_metric([g], s)
+        yield load
         yield rooms
         yield bots
         yield humans
