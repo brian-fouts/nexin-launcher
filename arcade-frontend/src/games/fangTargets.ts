@@ -27,15 +27,16 @@ const LIGHTS = 0, BOW = 1, PIKE = 4, FOOD = 5, WATER = 6, WOOD = 7, STONE = 8, S
 const GOODS = ["food", "water", "wood", "stone"] as const;
 /** Why a target isn't met, by the wire's code (0: it is). */
 export const REASONS = ["", "on it", "no free villager", "no wood to spare", "no stone to spare", "food and water come first", "waits for dawn", "too few gatherers left",
-  "village is full", "no storehouse", "nothing left to gather", "the forge is making them"] as const;
-/** The reason in words, for kind `k` with `free` free villagers. Nobody to send while there are free ones: they are filling other
- *  targets. Food waits for water, water for food; every other kind for both. */
-export const reasonOf = (k: number, code: number, free: number): string =>
-  code === NOBODY && free > 0 ? "busy on other targets" : code === 5 && k === FOOD ? "water comes first" : code === 5 && k === WATER ? "food comes first" : REASONS[code] ?? "";
+  "village is full", "no storehouse", "nothing left to gather", "the forge is making them",
+  "too little water comes in", "too little food comes in", "the land feeds no more", "the plan is built first",
+  "saving food for a settler", "saving water for a settler", "keeping food for dawn"] as const;
+/** The reason in words, for kind `k`. Food waits for water, water for food; every other kind for both. */
+export const reasonOf = (k: number, code: number): string =>
+  code === 5 && k === FOOD ? "water comes first" : code === 5 && k === WATER ? "food comes first" : REASONS[code] ?? "";
 /** All is well, it only takes time; the others say that something is missing. */
-const CALM: ReadonlySet<number> = new Set([ON_IT, 6, 11]);
+const CALM: ReadonlySet<number> = new Set([ON_IT, 6, 11, 15, 16, 17, 18]);
 
-/** What this side knows of the village, for the numbers now: `vc` [free workers, bows, swords, axes, pikes, lights], `r`, and the
+/** What this side knows of the village, for the numbers now: `vc` [villagers to spare, bows, swords, axes, pikes, lights], `r`, and the
  *  finished watchtowers it remembers. */
 export interface Known { vc: readonly number[] | null; v: Village | null; towers: number }
 export function countOf(k: number, o: Known): number | null {
@@ -109,7 +110,7 @@ export class Targets {
     if (!n) return { on: false, now: "", want: "–", why: k === LIGHTS || now === null ? "" : `${now} now`, calm: true, minus: false, plus: capOf(k, o) > 0 };
     const code = this.tg?.get(k)?.[1] ?? ON_IT, short = k === LIGHTS || now === null || now < n;
     return { on: true, now: now === null || k === LIGHTS ? "" : `${now} of `, want: k !== LIGHTS ? `${n}` : now === null ? "on" : `${now} lit`,
-      why: short ? reasonOf(k, code, o.vc?.[0] ?? 0) : "", calm: CALM.has(code), minus: true, plus: k === LIGHTS || n < capOf(k, o) };
+      why: short ? reasonOf(k, code) : "", calm: CALM.has(code), minus: true, plus: k === LIGHTS || n < capOf(k, o) };
   }
 }
 
@@ -124,24 +125,25 @@ export function editLine(e: { n?: unknown; i?: unknown; a?: unknown; b?: unknown
   return !b ? `${who} stopped ${what}` : a ? `${who} set ${what} ${a} → ${b}` : `${who} set ${what} to ${b}`;
 }
 /** What to do about a reason; "" where nothing helps. `on`: whether a target is on. */
-function helpOf(k: number, code: number, free: number, on: (k: number) => boolean): string {
+function helpOf(k: number, code: number, on: (k: number) => boolean): string {
   switch (code) {
-    case NOBODY: return free > 0 ? "Set Village size higher." : "Pick one you gave a job, then Free (Z).";
+    case NOBODY: return ROWS.some((_, o) => o !== k && on(o)) ? "Set another target lower." : "Pick one you gave a job, then Free (Z).";
     case 3: return on(WOOD) ? "Set Wood higher." : "Set Wood to get more.";
     case 4: return on(STONE) ? "Set Stone higher." : "Set Stone to get more.";
     case 5: return k === FOOD ? "Send more for water." : k === WATER ? "Send more for food." : "Send more for food or water.";
     case 7: return "Set Village size higher.";
     case 9: return "Build one (B).";
     case 10: return k === FOOD ? "The berries grow back at dawn." : "";
+    case 12: return "Send more for water.";
+    case 13: return "Send more for food.";
     default: return "";
   }
 }
-/** fx "tgwait" {i, a: there are, b: wanted, c: why}, to the one who set it: "Bows 3 of 4: no wood to spare. Set Wood to get more."
- *  `free`: the free villagers there are. */
-export function waitLine(e: { i?: unknown; a?: unknown; b?: unknown; c?: unknown }, free = 0, on: (k: number) => boolean = () => false): string | null {
-  const k = e.i as number, r = ROWS[k], why = reasonOf(k, e.c as number, free);
+/** fx "tgwait" {i, a: there are, b: wanted, c: why}, to the one who set it: "Bows 3 of 4: no wood to spare. Set Wood to get more." */
+export function waitLine(e: { i?: unknown; a?: unknown; b?: unknown; c?: unknown }, on: (k: number) => boolean = () => false): string | null {
+  const k = e.i as number, r = ROWS[k], why = reasonOf(k, e.c as number);
   if (!r || !why) return null;
-  const help = helpOf(k, e.c as number, free, on);
+  const help = helpOf(k, e.c as number, on);
   return `${r.label} ${Number(e.a) || 0} of ${Number(e.b) || 0}: ${why}${help ? `. ${help}` : ""}`;
 }
 /** Both kinds of line, one after the other: up to two edits a second reach a column that shows one line. Each stands for its

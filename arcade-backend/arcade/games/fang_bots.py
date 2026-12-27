@@ -153,6 +153,9 @@ class BotBrains:
         village plan. True if busy. Late in the day, or with nothing it can build now, it lets its followers go back
         to their jobs, so they gather meanwhile and the village's dusk recall (step 6 huddle) finds everyone at work."""
         self.bot_arm(u)
+        if self.hands_on():
+            self.hands_free(u)
+            return self.bot_missing(u) or self.bot_raid(u) or self.hands_build(u)
         late = self.phase != "day" or self.left <= BUILD_STOP_S * self._f()
         if any(v.leader == u.uid for v in self.units.values()) and u.pid not in self.bot_raids and \
                 not any(b.owner == u.pid and not b.done for b in self.buildings.values()) and \
@@ -209,9 +212,11 @@ class BotBrains:
             self.tower_crew[b.bid] = pick.uid
 
     def _arm_workers(self, x, y):
-        """Workers at a job a bot may take off it (`bot_may`), nearest to (x, y) first."""
+        """Workers at a job a bot may take off it (`bot_may`), nearest to (x, y) first. Beside a person one over an
+        animal he killed comes last: its meat would be lost."""
+        alone = self.bot_village()
         ws = [v for v in self.units.values() if v.kind == self.VILLAGER and self.bot_may(v) and v.job and v.job[0] != "hold"]
-        return sorted(ws, key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
+        return sorted(ws, key=lambda v: (not alone and self.butchers(v), math.hypot(v.x - x, v.y - y), v.uid))
 
     def raid_axes(self, u, free):
         """N17 Hard: before a raid, 2 axes made from workers (the posted bows stay home); once a day. True while the
@@ -295,7 +300,10 @@ class BotBrains:
 
     def bot_build(self, u) -> bool:
         """Its share of the town plan (fang_botplan), one own site at a time, paid only from spare stock, built by a
-        worker follower it takes. A site whose builder died or got another job gets a new one."""
+        worker follower it takes. A site whose builder died or got another job gets a new one. Beside a person: fang_walls."""
+        if self.hands_on():
+            self._hands_see(u)
+            return self.hands_build(u)
         site = next((b for b in self.buildings.values() if b.owner == u.pid and not b.done), None)
         if site is not None:
             job = ("build", site.bid)

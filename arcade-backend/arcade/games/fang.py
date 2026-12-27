@@ -17,6 +17,7 @@ from .base import BaseGame, clamp, num
 from .fang_botday import BotDay
 from .fang_botnight import BotNight
 from .fang_botplan import BotPlans
+from .fang_walls import BotWalls
 from .fang_bots import BotBrains
 from .fang_build import PlanBuild
 from .fang_creatures import CreatureRules
@@ -248,7 +249,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
+class Game(Teach, Targets, BotPlans, BotWalls, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)

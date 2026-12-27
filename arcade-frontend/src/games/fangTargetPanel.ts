@@ -131,7 +131,7 @@ export class TargetPanel {
   /** The ten rows, the free villagers (null: not known yet), whether nothing is set. */
   show(rows: readonly RowView[], free: number | null, none: boolean) {
     if (!this.isOpen) return;
-    const f = free === null ? "" : `Free villagers: ${free}`, note = this.arms ? FOOT_ARMS : none ? FOOT_NONE : FOOT_ORDER[this.cols];
+    const f = free === null ? "" : `To spare: ${free}`, note = this.arms ? FOOT_ARMS : none ? FOOT_NONE : FOOT_ORDER[this.cols];
     if (this.free.textContent !== f) { this.free.textContent = f; this.writes++; }
     if (note !== this.note) { this.note = note; for (const n of this.notes) n.textContent = note; this.writes++; }
     rows.forEach((v, k) => {

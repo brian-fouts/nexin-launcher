@@ -668,7 +668,7 @@ export default function fang(c: GameCtx): GameClient {
         if (e.k === "title") { if (isPlayer && side === HUMANS) title1 ??= firstTitle(e); continue; } // VS item 9: with the name; the hint slot says it when it is free
         if (e.k === "tgset" || e.k === "tgwait") { // ST: who changed a target (all of the village); why one waits (to who set it)
           if (!person()) continue;
-          if (e.k === "tgset") targetNews.add(`${e.n}|${e.i}`, editLine(e), EDIT_READ_MS); else targetNews.add(`wait|${e.i}`, waitLine(e, targets.vc?.[0] ?? 0, (k) => targets.wanted(k) > 0), WAIT_READ_MS);
+          if (e.k === "tgset") targetNews.add(`${e.n}|${e.i}`, editLine(e), EDIT_READ_MS); else targetNews.add(`wait|${e.i}`, waitLine(e, (k) => targets.wanted(k) > 0), WAIT_READ_MS);
           continue;
         }
         if (e.k === "smith") { const t = smithLine(e); if (t && side === HUMANS) say(t, "news"); continue; } // VS: to the player who ordered it

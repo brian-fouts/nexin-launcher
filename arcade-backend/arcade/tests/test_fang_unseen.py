@@ -634,21 +634,21 @@ def test_vc_counts_what_the_village_knows():
     g = w.g
     men = folk(g)
     bows = sum(u.kind == fang.SOLDIER and u.w == "bow" for u in men) + 1  # and the one nobody misses yet
-    free = sum(u.kind == fang.VILLAGER and g.bot_may(u) for u in men)
     lights = sum(b.kind in ("torch", "brazier") and b.done and b.light[3] for b in g.buildings.values())
     g.set_connected("h0", True)
     for _ in range(25):
         w.step()
         g.view("h1")
-    vc = g.view("h0")["vc"]
+    vc, free = g.view("h0")["vc"], g.spare_count()  # (who can be spared: test_fang_targets)
+    assert free > 0
     assert vc[0] == free and vc[1] == bows and vc[5] == lights and len(vc) == 6
     g.view("h0")
-    g.give_by_hand("h1", next(u for u in men if u.kind == fang.VILLAGER))
+    g.give_by_hand("h1", next(u for u in men if u.kind == fang.VILLAGER and g._work_of(u) in ("stone", "hold")))
     got = []
     for _ in range(40):
         w.step()
         got += [v["vc"] for v in [g.view("h0")] if "vc" in v]
-    assert got[0][0] == free - 1
+    assert got[-1][0] == free - 1
 
 
 def test_vc_comes_at_once_on_a_change_and_every_4_seconds():

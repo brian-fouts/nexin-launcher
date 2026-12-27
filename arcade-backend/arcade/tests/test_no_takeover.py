@@ -565,8 +565,8 @@ def new_sites(g, was):
 @pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
 @pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
 def test_all_a_bot_builds_beside_a_person_is_a_wooden_piece_of_their_plan(night, here, plan, skill):
-    """TP-R19, 4, 5 and 8: with stock for everything, on day 4. Its own site, one at a time, with an unmarked villager; and
-    by day there is something to look at."""
+    """TP-R19, 4, 5 and 8: with stock for everything, on day 4. Its own sites, two at a time at most (item 12; Easy one),
+    all bots' together within the village's cap, with an unmarked villager; and by day there is something to look at."""
     g, was = bots_beside(skill, night, here, plan)
     lay = g.town_lays[plan]
     share = {tn.P.ident(p) for p in (lay["pieces"] if skill != "easy" else [lay["inner"][0], tn.P.BELL_PIECE]) if p[0] != "forge"}
@@ -574,7 +574,8 @@ def test_all_a_bot_builds_beside_a_person_is_a_wooden_piece_of_their_plan(night,
     for _ in range(60 * g.TICK):
         g.step(rp.DT)
         own = [b.owner for b in new_sites(g, was) if not b.done]
-        assert len(own) == len(set(own))
+        assert len(own) <= max(3, g._hand_cap()) and all(own.count(p) <= (1 if skill == "easy" else 2) for p in own)
+        assert not any(u.by_hand for u in rp.workers(g) if u.leader is not None)
     new = new_sites(g, was)
     assert {b.owner for b in new} <= g.bots and {g._plan_ident(b.row()) for b in new} <= share
     assert not any(b.stone or b.kind == "forge" for b in g.buildings.values()) and not g._upgrading and begun == []
@@ -607,6 +608,8 @@ def test_a_bot_leaves_the_person_the_price_of_a_tower(kind, here):
     from arcade.games.fang_village import BURN, COST
     for short in ("wood", "stone", None):
         g, _ = bots_beside(here=here, plan=tn.T.FIRELIGHT, bots=1)
+        g.day = 1
+        g.wall_first = lambda: False  # the plan's own order, not yet every hand to the wall (item 12)
         while (it := g.plan_next(None))[1] != kind:
             g.place_building(*it[1:4], f=it[5], done=True)
         wood, stone = g.plan_reserve()

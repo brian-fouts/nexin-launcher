@@ -1,0 +1,320 @@
+"""Of Fire and Fang, a village with people and bots: the bots close the plan's wall by the first dusk (docs/arcade/of-fire-and-fang.md
+"Numbers (TP)" item 12). Normal and Hard, a person active, idle or gone; Easy builds no wall, and a village only bots run
+keeps fang_bots' way, one site at a time.
+
+- A `Hand` is one own site with the one worker who builds it. Every bot has one, and a second while the village's cap has
+  room (`_hand_room`) and food and water cover the next dawn; never the last worker on a good.
+- The line grows from its open ends: of the first LOOK missing pieces a hand takes the one nearest to its last, so each
+  keeps to its end; a hand without one takes the end with fewer hands.
+- The plan's own order until the wall needs every hand (`wall_first`); from day 2 a known gap comes before all else.
+- What is missing comes from what the humans remember (`hrows`), what a hand pays from `bot_pays`, whom it takes from
+  `bot_may`: all as for a bot's single site (fang_botplan)."""
+import math
+from collections import Counter
+
+from .fang_plans import WALLS
+from .fang_village import COMMAND_R, upkeep_need
+
+HANDS = 2  # a bot's sites at a time, at most
+CAP_WORKERS = 5  # bots' hands + people's plan builders: one for every so many workers, rounded up
+LOOK = 6  # of so many missing pieces a hand takes the nearest
+PIECE_S = 8.0  # a piece of the line takes a hand so long, with the way there (x f)
+SPARE_S = 20.0  # the line is done so long before the building stop (x f)
+LAST_PIECES, LAST_STOP_S = 6, 40.0  # with so few missing the line goes on until so long before dusk (x f)
+FOOD = ("berries", "hunt")
+
+
+class Hand:
+    __slots__ = ("bid", "uid", "last", "next")
+
+    def __init__(self):
+        self.bid = None  # its unfinished site
+        self.uid = None  # its worker
+        self.last = None  # where the last piece of the line it put up stands
+        self.next = None  # (this look, what it builds next)
+
+
+class BotWalls:
+    """Mixin for `fang.Game` (needs fang_botplan.BotPlans, fang_bots.BotDay, fang_build.PlanBuild)."""
+
+    def _walls_init(self):
+        self.bot_hands: dict = {}  # hero bot pid -> its Hands
+        self._wall_left = (None, (), ())
+        self._wall_items = (None, {})  # (plan, its pieces' identity -> item, in build order)
+        self._wall_day = None  # (day, plan) the wall went first
+        self._hand_look = (None, 0, False)  # (a tick and its stock, `_hand_cap`, `_dawn_covered`)
+
+    def hands_on(self) -> bool:
+        return self.bot_skill != "easy" and not self.bot_village()
+
+    # ------------------------------------------------------------------------------------------- what is missing
+    def _wall_plan(self):
+        """(the line's missing pieces in `_line_queue`'s order: [(item, how far from one that stands)], the plan's order
+        from here: an item, or None for the next piece of the line). Worked out once a change of either."""
+        key = (self.hknown_ver, self.town_ver, self.town_plan)
+        if self._wall_left[0] != key:
+            if self._wall_items[0] != self.town_plan:
+                self._wall_items = (self.town_plan, {e[1]: self._piece_item(e) for e in self._plan_pieces() if e[0][0] != "forge"})
+            items, known, out = self._wall_items[1], {self._plan_ident(row) for row, _ in self.hrows.values()}, self.town_out
+            queue = [(items[e[1]], far) for e, far, _ in self._line_queue(known)]
+            stood = sum(at not in out for at in self._plan_ring) - len(queue)
+            order = []
+            for at, it in items.items():
+                if at in out:
+                    continue
+                if at[0] != "line":
+                    if at not in known:
+                        order.append(it)
+                elif stood > 0:  # as many places of the line as pieces of it stand, whichever they are
+                    stood -= 1
+                else:
+                    order.append(None)
+            self._wall_left = (key, queue, order)
+        return self._wall_left[1:]
+
+    @staticmethod
+    def _piece_item(e):
+        p, _, (x, y), _ = e
+        return "place", p[0], x, y, p[3] % 2 == 0, p[3]
+
+    def _hands_max(self):
+        """How many hands the village's bots may have now: one each, a second while there is room and food for it."""
+        bots = self._hand_bots()
+        cap, covered = self._hand_most()
+        return min(HANDS * len(bots), max(len(bots), cap - self._people_hands())) if covered else len(bots)
+
+    def wall_first(self) -> bool:
+        """Do all hands go to the line now? From the moment what is left of it needs them all, until it is closed."""
+        left = len(self._wall_plan()[0])
+        if not left:
+            return False
+        if self.day > 1:
+            return True
+        now = (self.day, self.town_plan)
+        if self._wall_day != now:
+            from .fang_bots import BUILD_STOP_S
+            f = self._f()
+            need, time = left * PIECE_S * f, self.left - (BUILD_STOP_S + SPARE_S) * f
+            if need < len(self._hand_bots()) * time - 1e-9 or need < self._hands_max() * time - 1e-9:
+                return False  # (most of the day the first hands alone have the time)
+            self._wall_day = now
+        return True
+
+    def _site_stop(self):
+        """Near dusk: "all" (no new site), "line" (only the last pieces of the wall) or None."""
+        from .fang_bots import BUILD_STOP_S
+        f = self._f()
+        if self.phase != "day" or self.left <= LAST_STOP_S * f:
+            return "all"
+        if self.left > BUILD_STOP_S * f:
+            return None
+        return "line" if 0 < len(self._wall_plan()[0]) <= LAST_PIECES else "all"
+
+    def hand_next(self, hand):
+        """What this hand builds next: an item it can pay, or None."""
+        if self.town_plan < 0 or self.town_round is not None:
+            return None
+        stop = self._site_stop()
+        if stop == "all":
+            return None
+        queue, order = self._wall_plan()
+        first = stop == "line" or self.wall_first()
+        if first or None in order:
+            line = [q for q in queue if self.plan_wait.get(q[0], -1.0) <= self.t]
+        for it in ([None] if first else []) + list(order):
+            if it is None:
+                if not line:
+                    continue  # every piece of the line waits for its spot
+                return self._line_item(hand, line)
+            if not stop and not self._waiting(it):
+                return it if self.bot_pays(it) else None
+        return None
+
+    def _line_item(self, hand, line):
+        """Of the line's missing pieces the one for this hand, or None while its wood is short; those that lack only
+        stone hold nobody up."""
+        keep, lacks = self.bot_keep(), {}
+        for q in line:
+            k = q[0][1]
+            if k not in lacks:
+                cost = self.plan_cost(q[0])
+                lacks[k] = [g for g, n in cost.items() if self.res[g] - n < keep.get(g, 0)]
+        line = [q for q in line if lacks[q[0][1]] != ["stone"]]
+        if not line:
+            return None
+        spot = lambda q: q[0][2:4]  # noqa: E731
+        if hand.last is not None:
+            it = min(line[:LOOK], key=lambda q: math.dist(spot(q), hand.last))[0]
+            return None if lacks[it[1]] else it
+        near = min(q[1] for q in line)
+        ends = [q for q in line if q[1] == near] if near else line[:1]
+        at = [0] * len(ends)
+        for h in self._open_hands():
+            if h is not hand and h.last is not None:
+                at[min(range(len(ends)), key=lambda i: math.dist(spot(ends[i]), h.last))] += 1
+        it = ends[at.index(min(at))][0]
+        return None if lacks[it[1]] else it
+
+    # ------------------------------------------------------------------------------------------- how many
+    def _hand_bots(self):
+        """The living hero bots of the village."""
+        return [u for u in self._players() if u.side == self.HUMANS_SIDE and u.alive and u.pid in self.bots]
+
+    def _open_hands(self):
+        return [h for u in self._hand_bots() for h in self.bot_hands.get(u.pid, ()) if h.bid is not None or h.uid is not None]
+
+    def _hand_cap(self):
+        workers = sum(v.kind == self.VILLAGER for v in self._townspeople())
+        return -(-workers // CAP_WORKERS)
+
+    def _hand_most(self):
+        """(`_hand_cap`, `_dawn_covered`), counted once a tick."""
+        key = self.tick_no, self.res["food"], self.res["water"]
+        if self._hand_look[0] != key:
+            self._hand_look = (key, self._hand_cap(), self._dawn_covered())
+        return self._hand_look[1:]
+
+    def _people_hands(self):
+        """The villagers people gave "Build the plan", as far as the village knows."""
+        if not self.planners:
+            return 0
+        away = {v.uid for v in self.away if v.plan}
+        return sum(uid in away or (v := self.units.get(uid)) is not None and v.alive and bool(v.plan) for uid in self.planners)
+
+    def _dawn_covered(self):
+        """Do food and water in stock each cover the next dawn?"""
+        people = sum(1 for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE) + len(self.away)
+        return all(self.res[k] >= n for k, n in upkeep_need(people).items())
+
+    def _hand_room(self, u, hand):
+        """May this hand of u's take on a new piece? Its only one always; a second while the village has room for it, each
+        bot without a site counted with the one it may have."""
+        if not any(h is not hand and (h.bid is not None or h.uid is not None) for h in self.bot_hands[u.pid]):
+            return True
+        cap, covered = self._hand_most()
+        if not covered:
+            return False
+        n = self._people_hands()
+        for b in self._hand_bots():
+            n += max(1, sum(h is not hand and (h.bid is not None or h.uid is not None) for h in self.bot_hands.get(b.pid, ())))
+        return n < cap
+
+    def _good_of(self, v):
+        work = self._work_of(v)
+        return "food" if work in FOOD else work
+
+    def _lone_goods(self):
+        """The goods with one worker at work on them, or none, as far as the village knows."""
+        n = Counter(self._good_of(v) for v in self._townspeople() if v.kind == self.VILLAGER)
+        return {good for good in ("water", "wood", "stone", "food") if n[good] <= 1}
+
+    # ------------------------------------------------------------------------------------------- the day
+    def _hands_see(self, u):
+        """u's hands as they are: a finished or cancelled site and a worker somebody took are gone from them; an own
+        site no hand has (a seat given to a bot) goes to one."""
+        hands = self.bot_hands.setdefault(u.pid, [Hand() for _ in range(HANDS)])
+        for h in hands:
+            if h.bid is not None:
+                b = self.buildings.get(h.bid) or self.lost_known(h.bid)
+                if b is None or b.done:
+                    h.bid = None
+            v = self.units.get(h.uid)
+            if v is None or not v.alive or v.leader != u.uid or v.by_hand:
+                h.uid = None
+        for b in self.buildings.values():
+            if b.owner == u.pid and not b.done and all(h.bid != b.bid for h in hands):
+                h = next((h for h in hands if h.bid is None), None)
+                if h is None:
+                    break
+                h.bid = b.bid
+        return hands
+
+    def _hand_item(self, u, hand):
+        """`hand_next`, when it may take on a piece at all; looked up once a look."""
+        if hand.next is None or hand.next[0] != self.tick_no:
+            hand.next = self.tick_no, self.hand_next(hand) if self._hand_room(u, hand) else None
+        return hand.next[1]
+
+    def hands_free(self, u):
+        """On a think tick: whoever has nothing to build goes back to its own job now, without waiting for the bot's other hand."""
+        hands = self._hands_see(u)
+        for h in hands:
+            h.next = None
+        if u.pid in self.bot_raids:
+            return
+        busy = {h.uid for h in hands if h.uid is not None and
+                (h.bid is not None or self._hand_item(u, h) is not None)}
+        gone = [v for v in self.units.values() if v.alive and v.leader == u.uid and v.uid not in busy]
+        if gone:
+            self._let_go(u, gone)
+            for h in hands:
+                if h.uid not in busy:
+                    h.uid = None
+
+    def _hand_works(self, hand):
+        """Is somebody at this hand's site, or will be?"""
+        job = ("build", hand.bid)
+        if hand.uid is not None and self.units[hand.uid].job == job:
+            return True
+        return any(v.alive and (v.job == job or job in v.errands) or self.night_jobs.get(uid) == job
+                   for uid, v in self.units.items())
+
+    def hands_build(self, u) -> bool:
+        """Its share of the plan, each hand its site, one order a look; what is out of reach it walks up to, the nearest
+        first. True while it walks."""
+        far, new = [], 0
+        for h in self.bot_hands.get(u.pid) or self._hands_see(u):
+            if h.bid is not None:
+                if self._hand_works(h):
+                    continue
+                b = self.buildings.get(h.bid) or self.lost_known(h.bid)
+                it, x, y = None, b.cx, b.cy
+            else:
+                new += h.uid is None
+                it = self._hand_item(u, h) if h.uid is not None or new < 2 else None  # with both free the second comes after
+                if it is None:
+                    continue
+                x, y = self.plan_pos(it)
+            d = math.hypot(x - u.x, y - u.y)
+            if d > COMMAND_R - 4:
+                far.append((d, x, y))
+                continue
+            if h.uid is None:
+                if self._hand_worker(u, h) is None:
+                    continue
+                return False  # what it builds is paid at the next look
+            v = self.units[h.uid]
+            if it is None:
+                self._start_errand(v, ("build", h.bid))
+            elif b := self.plan_do(u, it, v):
+                h.bid = b.bid
+                if it[1] in WALLS:
+                    h.last = (x, y)
+            return False
+        if not far:
+            return False
+        _, x, y = min(far)
+        self._goto(u, x, y, repath=2.0)
+        return True
+
+    def _hand_worker(self, u, hand):
+        """Takes a worker for this hand of those around u that a bot may take, for a second hand never the last one on a
+        good. None when there is none."""
+        far = {}  # uid -> how far from u, of who is within reach
+        for v in self.units.values():
+            if v.kind == self.VILLAGER and v.leader is None and v.alive and v.side == self.HUMANS_SIDE:
+                d = math.hypot(v.x - u.x, v.y - u.y)
+                if d <= COMMAND_R:
+                    far[v.uid] = d
+        free = [v for uid in far if self.bot_may(v := self.units[uid])]
+        if any(h is not hand and (h.bid is not None or h.uid is not None) for h in self.bot_hands[u.pid]):
+            lone = self._lone_goods()
+            free = [v for v in free if self._good_of(v) not in lone]
+        if not free:
+            return None
+        v = min(free, key=lambda v: (self._builder_rank(v), far[v.uid], v.uid))
+        self.follow_act(u, {"v": [v.uid]})  # FC8: the players' act and checks
+        if v.leader != u.uid:
+            return None
+        hand.uid = v.uid
+        return v

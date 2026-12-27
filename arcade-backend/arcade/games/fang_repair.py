@@ -428,7 +428,12 @@ class Repairs:
             return False  # it finishes its piece
         if job and job[0] in ("repair", "follow", "arm", "upgrade"):
             return False
-        return not (job and job[0] == "hunt" and len(job) > 3 and self.carcasses.get(job[3]) == v.uid)  # butchering
+        return not self.butchers(v)
+
+    def butchers(self, v):
+        """Is he over an animal he killed, its meat not cut yet?"""
+        job = v.job
+        return bool(job) and job[0] == "hunt" and len(job) > 3 and self.carcasses.get(job[3]) == v.uid
 
     def _mend_send(self, v, bid, work="repair"):
         saved = self.night_ordered(v)  # out of its lit spot: the day job is what it goes back to

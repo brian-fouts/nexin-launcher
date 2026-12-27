@@ -48,10 +48,10 @@ describe("the ten rows", () => {
   it("a short row says why in the plan's words; a met one nothing; the calm ones are not brass", () => {
     const file = "../docs/arcade/of-fire-and-fang.md", plan = existsSync(file) ? readFileSync(file, "utf8") : null; // Docker mounts this folder only
     const o = known({ vc: [0, 3, 0, 0, 2, 5] });
-    for (let c = 1; c < 12; c++) {
+    for (let c = 1; c < 16; c++) {
       if (plan) expect(plan).toContain(`"${REASONS[c]}"`);
       const r = set([K.sword, 2, c]).row(K.sword, o);
-      expect(r.why).toBe(REASONS[c]); expect(r.calm).toBe([1, 6, 11].includes(c));
+      expect(r.why).toBe(REASONS[c]); expect(r.calm).toBe([1, 6, 11, 15].includes(c));
     }
     expect(set([K.pike, 2, 0]).row(K.pike, o).why).toBe(""); expect(set([K.pike, 2, 1]).row(K.pike, o).why).toBe(""); // there already: the code is a second late
     expect(set([K.lights, 1, 6]).row(K.lights, o).why).toBe("waits for dawn");
@@ -110,23 +110,31 @@ describe("the lines", () => {
     expect(waitLine({ i: 1, a: 1, b: 2, c: 99 })).toBeNull();
   });
   it("say what to do about it, each reason its own, upright without a key's letter", () => {
-    const says = (c: number, free = 0, on: number[] = [], i: number = K.bow) => waitLine({ i, a: 3, b: 4, c }, free, (k) => on.includes(k));
+    const says = (c: number, on: number[] = [], i: number = K.bow) => waitLine({ i, a: 3, b: 4, c }, (k) => on.includes(k));
     const all: [string | null, string][] = [
-      [says(2), "Bows 3 of 4: no free villager. Pick one you gave a job, then Free (Z)."], [says(2, 5), "Bows 3 of 4: busy on other targets. Set Village size higher."],
-      [says(3), "Bows 3 of 4: no wood to spare. Set Wood to get more."], [says(3, 0, [K.wood]), "Bows 3 of 4: no wood to spare. Set Wood higher."],
-      [says(4), "Bows 3 of 4: no stone to spare. Set Stone to get more."], [says(4, 0, [K.stone]), "Bows 3 of 4: no stone to spare. Set Stone higher."],
-      [says(5), "Bows 3 of 4: food and water come first. Send more for food or water."], [says(5, 0, [], K.food), "Food 3 of 4: water comes first. Send more for water."], [says(5, 0, [], K.water), "Water 3 of 4: food comes first. Send more for food."],
+      [says(2), "Bows 3 of 4: no free villager. Pick one you gave a job, then Free (Z)."], [says(2, [K.bow]), "Bows 3 of 4: no free villager. Pick one you gave a job, then Free (Z)."], [says(2, [K.bow, K.wood]), "Bows 3 of 4: no free villager. Set another target lower."],
+      [says(3), "Bows 3 of 4: no wood to spare. Set Wood to get more."], [says(3, [K.wood]), "Bows 3 of 4: no wood to spare. Set Wood higher."],
+      [says(4), "Bows 3 of 4: no stone to spare. Set Stone to get more."], [says(4, [K.stone]), "Bows 3 of 4: no stone to spare. Set Stone higher."],
+      [says(5), "Bows 3 of 4: food and water come first. Send more for food or water."], [says(5, [], K.food), "Food 3 of 4: water comes first. Send more for water."], [says(5, [], K.water), "Water 3 of 4: food comes first. Send more for food."],
       [says(7), "Bows 3 of 4: too few gatherers left. Set Village size higher."], [says(9), "Bows 3 of 4: no storehouse. Build one (B)."],
-      [says(10, 0, [], K.food), "Food 3 of 4: nothing left to gather. The berries grow back at dawn."], [says(10, 0, [], K.stone), "Stone 3 of 4: nothing left to gather"],
+      [says(12, [], K.size), "Village size 3 of 4: too little water comes in. Send more for water."], [says(13, [], K.size), "Village size 3 of 4: too little food comes in. Send more for food."],
+      [says(14, [], K.size), "Village size 3 of 4: the land feeds no more"],
+      [says(16, [], K.size), "Village size 3 of 4: saving food for a settler"], [says(17, [], K.size), "Village size 3 of 4: saving water for a settler"], [says(18, [], K.size), "Village size 3 of 4: keeping food for dawn"],
+      [says(10, [], K.food), "Food 3 of 4: nothing left to gather. The berries grow back at dawn."], [says(10, [], K.stone), "Stone 3 of 4: nothing left to gather"],
     ];
     for (const [got, want] of all) { expect(got).toBe(want); expect(noKeys(got!)).not.toMatch(/\b[A-Z]\b|\(/); }
     expect(noKeys(says(2)!)).toBe("Bows 3 of 4: no free villager. Pick one you gave a job, then Free."); expect(noKeys(uprightTip(VILLAGE_TIP))).toBe("Build, then Village: set a number, the village keeps it.");
   });
-  it("the row's words by kind and by who is free; every one fits a row at 360 px", () => {
+  it("the row's words by kind, whoever could be spared; every one fits a row at 360 px", () => {
     const why = (k: number, c: number, free: number) => { const vc = [free, 0, 0, 0, 0, 0]; return set([k, 400, c], vc).row(k, known({ vc })).why; };
-    expect([why(K.bow, 2, 0), why(K.bow, 2, 5)]).toEqual(["no free villager", "busy on other targets"]);
+    expect([why(K.bow, 2, 0), why(K.bow, 2, 5)]).toEqual(["no free villager", "no free villager"]);
     expect([K.food, K.water, K.wood, K.size].map((k) => why(k, 5, 0))).toEqual(["water comes first", "food comes first", "food and water come first", "food and water come first"]);
-    for (const t of [...REASONS, "busy on other targets"]) expect(t.length, t).toBeLessThanOrEqual(28); // 184 px of 12 px letters (measured in the shots)
+    for (const t of REASONS) expect(t.length, t).toBeLessThanOrEqual(28); // 184 px of 12 px letters (measured in the shots)
+    for (const c of [16, 17, 18]) expect(set([K.size, 400, c]).row(K.size, known({})).calm).toBe(true);
+  });
+  it("a server without the words for a full store says none of them; a code nobody knows yet leaves the row wordless, and it plays on", () => {
+    const o = known({}), row = set([K.size, 400, 19]).row(K.size, o);
+    expect(row).toMatchObject({ on: true, why: "", minus: true }); expect(waitLine({ i: K.size, a: 3, b: 4, c: 19 })).toBeNull(); expect(REASONS).toHaveLength(19);
   });
   it("come one after the other, the last of a player and kind only, and wait for other news", () => {
     const l = new TargetLines(); l.add("a", "1", 1800); l.add("b", "2", 1800); l.add("a", "3", 1800); l.add("x", null, 1800);

@@ -461,6 +461,7 @@ class Village:
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
+        self.meat_day = 0  # meat brought home since dawn (rule D of the targets)
         self._no_game = False  # a default hunter found every herd at its floor today: what the targets know of the game
         self.herd_floor = []  # per herd: what default hunters leave (spare_floor of its size at match start)
         self.carcasses = {}
@@ -1166,7 +1167,8 @@ class Village:
             v.errands.insert(0, v.job)
         self._mend_clear(v)
         self._arming[v.uid] = (w, pid, then, src)
-        sh = min(self.storehouses(), key=lambda b: (math.hypot(b.cx - v.x, b.cy - v.y), b.bid))
+        homes = self.storehouses() or [b for k in self.hrows if (b := self.lost_known(k)) is not None and b.kind == "storehouse"]
+        sh = min(homes, key=lambda b: (math.hypot(b.cx - v.x, b.cy - v.y), b.bid))
         v.errand, v.fsteer = True, None
         v.job = ("arm", w, sh.bid, None)
         v.path, v.preq, v.dest = [], None, None
@@ -1192,6 +1194,11 @@ class Village:
             self._next_errand(v)
             return
         if b is None or not b.done:
+            lost = None if self.bot_village() else self.lost_known(sid)
+            if lost is not None:  # gone, and nobody saw it: he goes to look, and sees the gap
+                if self._arrive(v, *self._slot(v, *lost.door, lost=lost), think, near=SLOT_NEAR):
+                    self._halt(v)
+                return
             if not self.storehouses():
                 return  # waits: the refund comes when it is let go or falls (the order still stands)
             b = min(self.storehouses(), key=lambda s: (math.hypot(s.cx - v.x, s.cy - v.y), s.bid))
@@ -1209,6 +1216,8 @@ class Village:
         v.aim = None  # (a target's: it carries the weapon now)
         if v.kind == self.VILLAGER:
             v.kind, v.max, v.hp = self.SOLDIER, SOLDIER_HP, v.hp + (SOLDIER_HP - WORKER_HP)
+            if v.carry and not self.bot_village():  # it stands at the door: the load goes in first
+                self._put_down(v)
             v.carry, v.prev = None, None
         elif self.rack_on:
             self.rack_put(v.w or "bow")
@@ -1277,6 +1286,8 @@ class Village:
             v.prev = v.job[:2]
         elif v.job and v.job[0] == "hunt":
             v.prev = v.job[:3]
+            if self.butchers(v) and not self.bot_village():
+                v.prev = v.job  # back to the animal he killed, or its meat is lost
         v.leader, v.errands, v.errand = hero.uid, [], False
         self._fol_seq += 1
         v.fol_n = self._fol_seq
@@ -1847,7 +1858,7 @@ class Village:
                 hungry += 1
         self._refill_berries()
         self.regrow_herds()
-        self._no_game = False
+        self._no_game, self.meat_day = False, 0
         came = 0
         sx, sy = self.storehouses()[0].door if self.storehouses() else self.m["village"]["storehouse"]
         while self.settlers > 0:
@@ -2089,6 +2100,14 @@ class Village:
                     node["amt"] -= n
                 u.carry = (node["kind"], n)
 
+    def _put_down(self, u):
+        """u's load goes into the store."""
+        k, n = u.carry
+        self.res[FOOD_OF[k]] += n
+        if k == "meat":
+            self.meat_day += n
+        u.carry = None
+
     def _deliver(self, u, think):
         """Walks the load home to the nearest storehouse (at `carry_mult`) and adds it to the stock."""
         homes = self.storehouses()
@@ -2097,9 +2116,7 @@ class Village:
             return
         home = min(homes, key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y))
         if self._arrive(u, *home.door, think, near=1.5):
-            k, n = u.carry
-            self.res[FOOD_OF[k]] += n
-            u.carry = None
+            self._put_down(u)
             u.work = 0.0
             u.state = 1  # the load is down: it walks back to work empty (a carry state always has a load)
         else:
@@ -2651,8 +2668,8 @@ class Village:
 
     def count_view(self, pid):
         """`vc` (UD-R8): [free workers, bows, swords, axes, pikes, lights] as the village knows them, in the first view of a
-        connection, on a change (at most once a second) and every 4 s. A client keeps the last one. Free: a worker a
-        target may use, also one it holds (`may_aim`). Lights: those they know to stand whole by day, to burn at night."""
+        connection, on a change (at most once a second) and every 4 s. A client keeps the last one. Free: those who
+        can be spared (`spare_count`). Lights: those they know to stand whole by day, to burn at night."""
         if self._vc_tick != self.tick_no:
             self._vc_tick = self.tick_no
             at = {w: k for k, w in enumerate(WEAPONS, 1)}
@@ -2660,8 +2677,7 @@ class Village:
             for v in self._townspeople():
                 if v.kind == self.SOLDIER:
                     now[at[v.w or "bow"]] += 1
-                elif self.may_aim(v):
-                    now[0] += 1
+            now[0] = self.spare_count()
             now[5] = self._lights_known()
             if now != self._vc and self.t - self._vc_t >= 1.0:
                 self._vc, self._vc_t, self._vc_sent = now, self.t, self.tick_no

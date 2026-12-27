@@ -1600,20 +1600,23 @@ TP-R17 **A person can undo it.** Today only the one who placed a building, or an
 **Bots (27b)**
 TP-R18 **Does the owner's rule allow bots to build beside a person? Yes, as item 7 limits it.** They do so today, and main's guard passes with it. The guard forbids three things: an act in a person's name, taking a villager a person gave a job, giving an
     order that is the person's (repair, forge). A bot's own site, led by itself, with an unmarked villager, is none of them. Item 7 makes it **narrower** than now: today a Hard bot also turns a person's walls to stone, and the only stock left over is `SPARE`.
-    It stays allowed only with all of: after the vote and no vote open; wood tier, on a spot of the plan in force; stock left >= item 6's reserve + 40 wood + 10 stone; one own site at a time; TP-R17.
+    It stays allowed only with all of: after the vote and no vote open; wood tier, on a spot of the plan in force; stock left >= item 6's reserve + 40 wood + 10 stone; one own site at a time, on Normal and Hard up to two within the village's cap (item 12); TP-R17.
     A village whose persons have all left is **not** an all-bot village: the bots go on inside these limits, the plan can't change any more.
 TP-R19 **Guard cases in `test_no_takeover.py`,** each with the person idle and gone, by day and night, 60 s, Hard bots, ample stock unless said:
     1. vote open: no pick for the person, no pick or proposal by a bot; no site before the vote ends; without votes the default comes, not a bot's wish;
     2. later, plan greyed out at dawn: no proposal, no switch;
     3. nobody gets the "Build the plan" order; an order given before goes on with exactly those villagers;
     4. no stone upgrade (also of a bot's own wall), no forge, smith, repair, arming of a marked villager, teardown or cancel;
-    5. every new site is a piece of the plan in force, wood, owned by a bot, at most one unfinished a bot, never above the difficulty's share;
+    5. every new site is a piece of the plan in force, wood, owned by a bot, at most one unfinished a bot (Normal and Hard two, item 12), never above the difficulty's share;
     6. stock at reserve + 40 / 10 + the price - 1: nothing is built; at the price: one piece;
     7. a piece the person removed is not put back; the person's unfinished site isn't touched, finished or cancelled;
     8. counter-check: with ample stock and unmarked villagers the bots do build, so the cases look at something.
     `ACTIONS` gets `plan_act|order_plan|vote|propose|switch_plan`, so nothing of it can run in a person's name unseen.
     The all-bot village: takes the default at once, no vote round; changes only at a dawn when its plan is off the offer.
 TP-R20 **`bot_ring` goes in one change:** `_plan_ring`, `_plan_towers`, `_plan_torches`, `_plan_brazier`, `_plan_bell`, `_aside_spot`, `ring_n` and about 55 uses in 9 test files (`rp.build`, balance, forge) read the plan's line through one helper. N8, N10, `VISIT` tables unchanged.
+
+TP-R20a **Two hands a bot (item 12, 2026-12-27; `fang_walls.py`).** Only where `hands_on()`; an all-bot village and Easy never enter the file. A bot's look gives one order and either takes a worker or pays, never both; what is missing is worked out once a change of
+    `hrows` or the plan. A look at 6v6 with five bots, both hands: 0.03 ms on average, at most 0.22 (a bot's think has 0.3), without the hero's own walk.
 
 **Budgets**
 TP-R21 **Server:** <= **0.03 ms a tick** on average (Mac, `perf_scale`) at max load with 10 builders, 40 damaged buildings, a full plan. A recompute <= 0.3 ms typical, <= 1 ms at worst (at 2 a second 0.3 ms is the whole budget). Plan set-up <= 20 ms, only at match start,
@@ -1718,6 +1721,27 @@ ST-R7 **Existing paths only:** `_arm_take` / `_start_arm`, `buy_settler`, the ga
     - The list of fallen places: at most 32, filled only when a light leaves `hrows` while the place isn't in a person's teardown or cancel.
 ST-R8 **Lights first** changes the repair list's order only while the lights target is on (the brief's decision, kept).
 
+**After the live match of 2026-12-27 (brief, "Numbers (ST)" item 10), as built** in `fang_targets.py`:
+- What was wrong: size at 23 of 24 said "food and water come first" all evening, though no more could come that day; wood held all four villagers the
+  stocks may have, so stone, 23 short, got nobody all day; "Free villagers: 7" were all needed where they were.
+- `_store_short` answers for size when only the store is short: `_comes_today` against the gap; `STORE_SENT` a day a good (`_store_sent`), none in the last
+  `STORE_LAST_S` x f before the recall; else 16, 17 or 18, all calm. Size never gives 5.
+- `_first_at` runs over all short stocks before `_fill_stock` fills up any; the stocks' most is never under the number of short ones. `_given`: a stock
+  without anybody, or size for food and water, takes one from the target that holds the most (two at least), one a pass, who has an empty back and 30 s there.
+- **Day 2 with Hard bots beside you** (seeds 2 to 29, the browser check stood at 23 of 24 twice). Two causes, neither in the rule's numbers:
+  `_comes_today` took 60 a day a gatherer; a bush bears 5, so a picker brings about 30, and one a bot has brings nothing. It now counts trips by the walk
+  (`gather_trip_s`), bush by bush. And meat was lost: a hunter armed with his load on (`_arm_step` threw it away), or taken off an animal he had just killed.
+  Beside a person the load now goes into the store at the door (`_put_down`), a led hunter goes back to his animal (`prev` keeps it), and bots arm who is
+  over one last (`_arm_workers`). A village only bots run is untouched.
+- What stays: the land gives 66 food a day here (30 berries, 36 meat). Who falls in the first night is replaced from the store, which then holds 0 at dawn:
+  66 of the 74 the next settler needs, so the 24th waits for day 3.
+- `_town_count` counts who builds for a bot at `Unit.prev` for K, U and D (`p.lent`), but not as somebody who gathers now (`_on_good`).
+- `p.game` with no herds left: the meat home since dawn and what is on its way (carried, or an animal picked). Without the second part one hunter who found
+  nothing gave a passing 14, line and all, while another still carried 12 (seed 11, second 374).
+- `spare_count` is `vc`'s first number: worked out on `_town_count`, so by the roster of ST-R9, once a second at most and only when a person's view asks.
+- Cost, Mac: a tick 0.010 ms on average, a pass at most 0.25 ms, 0.41 ms when every target looks through 40.
+- Live set-up (4v1, seeds 11 to 13): stone never without somebody from second 60 to dusk, 24 people at second 446, 440 and 426, on day 2.
+
 **What it may know**
 ST-R9 **Memory only.** Buildings and lights: `hrows`, never `buildings` or `lights` for a count or a choice. People: a roster of uid -> (kind, weapon, last job, hand mark). Someone who died unseen stays in it, also after the body is gone, until the village knows (UD-R5: `dead_known`, or one living hero was told). It is the roster UD1 builds.
     Everything counts from the roster: soldiers, gatherers of K and U, villagers on a good, half of the free ones, the reason code. A dead one is never picked; if it was the only one free, the code stays what it was.
@@ -1731,7 +1755,7 @@ ST-R11 **`tg`** (humans only): flat `[k, n, code, ...]`, only the targets that a
     - **Sent, also when empty:** in the first view of every human connection (each `set_connected(pid, True)`, a second tab and a rejoin included, and the start of the match), in one view on a change (at most once a second), and every 4 s for the whole match. The client hides the popover until one has arrived.
     - **Size:** <= **150 B a second**, all of ST's share, with all ten rows changing every second. By count, with `vc` (UD-R8): ten full rows about 90 B and `vc` 25 B a view, so 115 a second plus 29 for the 4 s repeat = 144.
     - Test: first view at the start, on a rejoin and for a second tab has `tg: []` with nothing set; so has a view every 4 s; the last target switched off sends `[]` in the next view; still none for a vampire or a watcher.
-    The numbers now come from `vc` (UD-R8: free workers, soldiers by weapon, lights) and from `r` (stock, village size), sent whether a target is on or not. No static field, no version.
+    The numbers now come from `vc` (UD-R8: villagers to spare, soldiers by weapon, lights) and from `r` (stock, village size), sent whether a target is on or not. No static field, no version.
 ST-R12 **Lines.** Edit: event `tgset` `{n, i, a, b}` (`i` the kind), side humans, one a player and target per 2 s, first old and last new value. **New cap for the whole team: 2 lines a second**, the rest wait merged in order and the last value always comes. 6 people x 10 targets could send 30 a second otherwise.
     Reason: event `tgwait` to the setter alone, once a target a day. Names go in by `textContent`.
 ST-R13 **Several people:** last one the server gets wins, whole number, no version to match. Two edits in one tick: the order they came in. Same number again: no line, no change of setter.
@@ -1794,7 +1818,7 @@ UD-R7 **Nothing may differ until the village knows.** `assert_human_blind`: the 
 
 **Cost and wire**
 UD-R8 **Wire.** The shape saves up to 10% of a person's view by day and 2% at night (measured with 30 m, one 6v6 bot match, mean of six heroes), and nothing when all are home. **N1a stays 21,000 B/s**, its worst case is the village at night.
-    New: `fl`'s third number, <= 80 B a view with 20 followers all far (their rows cost far more). `vc` `[free workers, bows, swords, axes, pikes, lights]` from the roster, in the first view of a connection, on a change (at most once a second) and every 4 s, <= 35 B/s, inside ST's 150.
+    New: `fl`'s third number, <= 80 B a view with 20 followers all far (their rows cost far more). `vc` `[villagers to spare, bows, swords, axes, pikes, lights]` from the roster, in the first view of a connection, on a change (at most once a second) and every 4 s, <= 35 B/s, inside ST's 150.
     **`vc` replaces `now` in `tg`** (ST-R11): the rows alone can't give the count of what is off, nor the free ones, once far rows are gone.
 UD-R9 **Server time:** <= 0.01 ms a tick more on average at max load with 10 in `fell`; `in_earshot`: the circle first, then the flat box |dx| <= 53, ahead -10 to 53, and only then the heights. Heights from the nav-cell grid perception.py already keeps (`_hgrid`), never `fang_maps.ground` (18 us a call on the Mac: 60 far people would cost a Pi milliseconds). Building six views gets no slower than today (measure before and after). `fell` <= 60, never swept a tick: it changes at a death and at news.
 
