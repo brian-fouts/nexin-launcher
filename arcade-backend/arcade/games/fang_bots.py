@@ -300,6 +300,7 @@ class BotBrains:
         """Its share of the town plan (fang_botplan), one own site at a time, paid only from spare stock, built by a
         worker follower it takes. A site whose builder died or got another job gets a new one. Beside a person: fang_walls."""
         if self.hands_on():
+            self._hands_see(u)
             return self.hands_build(u)
         site = next((b for b in self.buildings.values() if b.owner == u.pid and not b.done), None)
         if site is not None:
