@@ -17,7 +17,9 @@ spot; Easy never). The hero knows a nest only from its own K1 store (evidence it
 nest spots (public: the map is the same for everyone). Party: the hero + 2 soldiers, leaving only if home by
 dusk - 30 s. At the entrance: burn when wood >= SPARE + 20 (the soldiers wait within bow range of the shade exit),
 else storm when (2 best dps) x 0.5 x 15 s >= the known vampire's max blood (levels from the feeds the hero knows of),
-else go home."""
+else go home.
+Beside people ("Numbers (ST)" item 10g): one raid at a time, RAIDS_A_DAY, the wall first, a trace pays for TRACE_SPOTS spots,
+and the fire's wood is looked at before setting out (`_raid_may`, `_trace_spot`)."""
 import math
 
 from . import fang_maps, fang_plans
@@ -33,6 +35,9 @@ BUSY_S = 3.0  # ... or after this when someone stands there
 EV_CONE = 25.0  # an evidence piece names the nest area whose spots lie within this of its direction (N11 +-20 deg)
 RAID_EVIDENCE = {"easy": None, "normal": 2, "hard": 1}  # pieces naming one area before a raid (None: never)
 RAID_SOLDIERS = 2
+RAIDS_A_DAY = {"normal": 1, "hard": 2}  # beside people (item 10g)
+TRACE_SPOTS = 2  # beside people a trace pays for so many spots, the one it points at best and the next best
+HOME_PAD = 10.0  # beside people a raid sets out from within this of the ring, never straight from the last nest
 RAID_HOME_S = 30.0  # home by dusk - 30 s (x f)
 PATH_SLACK = 1.3  # path length vs the straight line
 BURN_SPARE = 20  # burn when wood >= SPARE + this
@@ -40,6 +45,12 @@ STORM_S = 15.0  # storm when the 2 best dps x 0.5 x 15 s beat the known max bloo
 STORM_ATTACKERS = 2  # N9: the entrance admits 2 at a time
 SHOOT_POST = 12.0  # soldiers wait this far out from the shade exit (bow range 25 m)
 STORM_LOOK_S = 12.0  # a storm searches the nest this long (x f) for the sleeper
+
+
+def clock_day(t, speed):
+    """The day that second t belongs to; a night goes with the day before it."""
+    from .fang_maps import DAY_S, NIGHT_S, time_factor
+    return int(t // ((DAY_S + NIGHT_S) * time_factor(speed))) + 1
 
 
 def _ang(a, b):
@@ -59,6 +70,9 @@ class BotPlans:
         self._walls_init()  # item 12 (fang_walls)
         self.bot_raids: dict = {}  # hero bot pid -> raid state
         self.bot_raided: set = set()  # (spot, day) raided or given up
+        self.raids_out = (0, 0)  # beside people (item 10g): (day, how many set out)
+        self.trace_found: dict = {}  # trace -> (when a bot of the village found it first, that day)
+        self.nest_empty: dict = {}  # nest spot -> when the bots burnt or searched it last and saw no vampire there
 
     def enclosure_r(self):
         return fang_maps.enclosure_r(self.s0)
@@ -276,18 +290,22 @@ class BotPlans:
     def nest_known(self, u):
         """(spot, pieces) of the nest this hero knows best from its own K1 store: a vampire it saw within the nest
         hold radius of a spot (counts as 2: it saw where), else the nest area most evidence pieces it found point at
-        (within EV_CONE) and that area's spot the pieces point at best. Spots burnt or raided today are skipped."""
+        (within EV_CONE) and that area's spot the pieces point at best. Spots burnt or raided today are skipped.
+        Beside people a trace also wears out (`_trace_spots`)."""
         from .fang_creatures import NEST_HOLD_R
         k = self.knowledge(u.pid)
         spots = [(a_i, (float(s["x"]), float(s["y"]))) for a_i, a in enumerate(self.m["nest_areas"]) for s in a["spots"]]
         spots = [(a, s) for a, s in spots if self.burnt.get(s, -1) <= self.t and (s, self.day) not in self.bot_raided]
         if not spots:
             return None
+        worn = not self.bot_village()
         best = None
         for key, e in k.seen.items():
             if e.get("kind") != self.VAMPIRE:
                 continue
             for _, s in spots:
+                if worn and self._worn((e["t"], clock_day(e["t"], self.speed)), s):
+                    continue
                 d = math.hypot(e["x"] - s[0], e["y"] - s[1])
                 if d <= NEST_HOLD_R and (best is None or d < best[0]):
                     best = (d, s)
@@ -297,7 +315,7 @@ class BotPlans:
         for r in k.ev.values():
             ex, ey, deg = r[1] / 10, r[2] / 10, r[4]
             fit = []
-            for a, s in spots:
+            for a, s in self._trace_spots(r, spots) if worn else spots:
                 diff = _ang(math.degrees(math.atan2(s[1] - ey, s[0] - ex)), deg)
                 if diff <= EV_CONE:
                     fit.append((diff, a, s))
@@ -313,6 +331,25 @@ class BotPlans:
         area = max(count, key=lambda a: (count[a], -a))
         s = min((s for a, s in spots if a == area and s in miss), key=lambda s: miss[s])
         return s, count[area]
+
+    def trace_new(self, pid, eid):
+        """A hero bot of the village found trace eid: its days count from the first who did."""
+        if pid in self.bots:
+            self.trace_found.setdefault(eid, (self.t, self.day))
+
+    def _worn(self, found, s):
+        """Is nest spot s used up for a trace found then: its second nightfall is past (the night it was found in counts with
+        the day before), or the bots saw since that nobody is there?"""
+        return self.day > found[1] + 1 or self.day == found[1] + 1 and self.night() or self.nest_empty.get(s, -1.0) >= found[0]
+
+    def _trace_spots(self, r, spots):
+        """Of `spots` those trace r (a row of `Knowledge.ev`) still pays for: of the TRACE_SPOTS it points at best."""
+        found = self.trace_found.setdefault(r[0], (self.t, self.day))
+        ex, ey = r[1] / 10, r[2] / 10
+        fit = sorted((d, s) for a in self.m["nest_areas"] for p in a["spots"]
+                     if (d := _ang(math.degrees(math.atan2((s := (float(p["x"]), float(p["y"])))[1] - ey, s[0] - ex)), r[4])) <= EV_CONE)
+        mine = {s for _, s in fit[:TRACE_SPOTS] if not self._worn(found, s)}
+        return [(a, s) for a, s in spots if s in mine]
 
     def known_vampire_blood(self, u):
         """The max blood of the vampire as this hero can know it: level from the feeds it knows of (bodies it found,
@@ -360,27 +397,84 @@ class BotPlans:
         known = self.nest_known(u)
         if known is None or known[1] < need:
             return None
-        spot = known[0]
+        spot, beside = known[0], not self.bot_village()
+        if beside and not self._raid_turn(u, need):
+            return None
         t_need, t_left = self._raid_time(u, spot)
         if t_need > t_left:
             return None  # not home by dusk - 30 s: another day
-        from .fang_village import COMMAND_R
-        free = sorted((v for v in self.units.values() if v.kind == self.SOLDIER and self.bot_may(v) and v.post is None
-                       and math.hypot(v.x - u.x, v.y - u.y) <= COMMAND_R),
-                      key=lambda v: (v.w != "axe", math.hypot(v.x - u.x, v.y - u.y), v.uid))  # N17: axes first
+        free = self._raid_free(u)
         if self.bot_skill == "hard" and self.raid_axes(u, free):
             return None  # N17 Hard: 2 axes are being made from workers first (the raid decision is the event)
         if len(free) < RAID_SOLDIERS:
             return None
+        fire = beside and self.res["wood"] - BURN_SPARE >= self.bot_keep()["wood"] + self._next_price()
+        if beside and not fire and not self.storm_ok(u, [u] + free[:RAID_SOLDIERS]):
+            return None  # looked at here, not at the entrance
         if any(v.leader == u.uid for v in self.units.values()):
             self.hold(u)  # its builders go back to work
         party = free[:RAID_SOLDIERS]
         r = {"spot": spot, "soldiers": [v.uid for v in party], "jobs": {v.uid: v.job for v in party}, "mode": "go",
              "t": self.t}
+        if beside:
+            r["fire"], r["met"] = fire, False
+            self.raids_out = (self.day, (self.raids_out[1] if self.raids_out[0] == self.day else 0) + 1)
         self.follow_act(u, {"v": [v.uid for v in party]})  # FC8: the players' act and checks
         self.bot_raids[u.pid] = r
         self.log_event("raid", f"{self.names.get(u.pid, 'A hero')} set out to raid a nest {self.place_name(*spot)}")
         return r
+
+    def _raid_free(self, u):
+        """The soldiers by u that a bot may take along: N17: axes first, then the nearest."""
+        from .fang_village import COMMAND_R
+        return sorted((v for v in self.units.values() if v.kind == self.SOLDIER and self.bot_may(v) and v.post is None
+                       and math.hypot(v.x - u.x, v.y - u.y) <= COMMAND_R),
+                      key=lambda v: (v.w != "axe", math.hypot(v.x - u.x, v.y - u.y), v.uid))
+
+    def _raid_turn(self, u, need):
+        """Beside people: may a raid set out at all, and is it this hero bot's? One at a time, RAIDS_A_DAY, no piece of the wall
+        missing that the bots may place and the stock can pay; of the bots at home that know a nest themselves and have
+        the time and two soldiers by them the one with the most HP, then the nearest to its spot. A bot alone beside people goes between two pieces."""
+        if self.bot_raids or self.raids_out[0] == self.day and self.raids_out[1] >= RAIDS_A_DAY[self.bot_skill]:
+            return False
+        if self.town_plan >= 0 and self.town_round is None and \
+                any(not self._waiting(it) and self.bot_pays(it) for it, _ in self._wall_plan()[0]):
+            return False
+        bots, able = self._hand_bots(), []
+        if len(bots) == 1 and any(b.owner == u.pid and not b.done for b in self.buildings.values()):
+            return False
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        for b in bots:
+            known = self.nest_known(b)
+            if known is None or known[1] < need or math.hypot(b.x - vx, b.y - vy) > self.enclosure_r() + HOME_PAD:
+                continue
+            t_need, t_left = self._raid_time(b, known[0])
+            if t_need <= t_left and len(self._raid_free(b)) >= RAID_SOLDIERS:
+                able.append((-b.hp, math.hypot(known[0][0] - b.x, known[0][1] - b.y), b.uid))
+        return bool(able) and min(able)[2] == u.uid
+
+    def _next_price(self):
+        """The wood of the piece of the plan the bots would place next; 0 when all of theirs stand."""
+        if self.town_plan < 0:
+            return 0
+        queue, order = self._wall_plan()
+        for it in ([None] if self.wall_first() else []) + list(order):
+            it = queue[0][0] if it is None and queue else it
+            if it is not None and not self._waiting(it):
+                return self.plan_cost(it).get("wood", 0)
+        return 0
+
+    def raid_look(self, u):
+        """Beside people: did the party see a vampire at the spot? Only what its own eyes see; also while it lays the
+        fire or fights (`hero_bot` asks before anything else)."""
+        r = self.bot_raids.get(u.pid)
+        if r is None or r.get("met", True) or r["mode"] == "go":
+            return
+        party = [v for v in map(self.units.get, r["soldiers"]) if v is not None and v.alive]
+        sx, sy = r["spot"]
+        r["met"] = r["met"] or any(
+            v.alive and v.kind == self.VAMPIRE and math.hypot(v.x - sx, v.y - sy) <= SHOOT_POST and
+            any(self.sees(o, v) or self.revealed(o, v) for o in (u, *party)) for v in self.near(sx, sy, SHOOT_POST))
 
     def _raid_end(self, u, r):
         for uid in r["soldiers"]:
@@ -393,6 +487,8 @@ class BotPlans:
             v.job = job if job and job[0] == "hold" else ("hold", v.x, v.y)
             if job and job[0] != "hold" and self._job_ok(job):
                 v.job = job
+        if r.get("met") is False and r.get("done"):  # burnt, or searched to the end, and nobody was there
+            self.nest_empty[r["spot"]] = self.t
         self.bot_raided.add((r["spot"], self.day))
         self.bot_raids.pop(u.pid, None)
 
@@ -414,7 +510,7 @@ class BotPlans:
                 self._goto(u, *lip, repath=2.0)
                 return True
             self._halt(u)
-            if self.res["wood"] >= (SPARE if self.bot_village() else self.bot_keep())["wood"] + BURN_SPARE:
+            if r["fire"] if "fire" in r else self.res["wood"] >= (SPARE if self.bot_village() else self.bot_keep())["wood"] + BURN_SPARE:
                 for i, v in enumerate(party):  # within bow range of the shade exit, out in the open
                     v.leader, v.errand, v.fsteer = None, False, None
                     v.path, v.preq, v.dest = [], None, None
@@ -431,7 +527,7 @@ class BotPlans:
             if u.act is not None and u.act[0] == "burn":
                 return True  # 20 s at the fire (x f)
             if self.burnt.get((sx, sy), -1) > self.t:
-                r["mode"], r["t"] = "watch", self.t
+                r["mode"], r["t"], r["done"] = "watch", self.t, True
                 return True
             self._raid_end(u, r)  # the burn broke off
             return False
@@ -442,6 +538,7 @@ class BotPlans:
             return False
         if mode == "storm":  # into the nest: the touch reveals the sleeper, the hero bot's own aggro strikes
             if self.t - r["t"] >= STORM_LOOK_S * f:
+                r["done"] = True
                 if len(self.vdeaths) == r.get("vd", len(self.vdeaths)) and party and \
                         all((v.w or "bow") == "bow" for v in party):
                     self.log_event("storm", "storm failed: hero + bowman at the door (an axe or sword holds an L3)")

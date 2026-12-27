@@ -1810,6 +1810,7 @@ class VampireCore:
         self.bot_settle()  # SD-R6: day and night
         self.bot_mend()  # RP item 3: an all-bot village's repairers
         self.bot_smith()  # VS item 8: ... and its smith
+        self.raid_look(u)
         if u.target is not None or u.act is not None:
             return
         for v in self.near(u.x, u.y, HERO_BOT_AGGRO):

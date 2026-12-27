@@ -752,6 +752,7 @@ def look_axes(g, bot, v):
 def look_raid(g, bot, v):
     g.nest_known = lambda u: ((bot.x + 5, bot.y), 9)
     g._raid_time = lambda u, spot: (0.0, 99.0)
+    g.bot_pays = lambda it: False  # the wall would come first (ST item 10g)
     g.raid_axes = lambda u, free: False
     from arcade.games import fang_botplan
     assert fang_botplan.RAID_SOLDIERS == 2

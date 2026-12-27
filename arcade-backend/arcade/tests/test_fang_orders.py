@@ -427,6 +427,7 @@ def test_a_raid_that_lost_its_soldiers_goes_home():  # Done means 4
         by(g, v, b, 2.0)
         v.w = "axe"
     evidence_toward(g, b.pid, *area_spot(g, 1), 1)
+    g.bot_pays = lambda it: False  # the wall would come first (ST item 10g)
     r = g._raid_start(b)
     assert r is not None and len(r["soldiers"]) == 2
     crew = [g.units[i] for i in r["soldiers"]]

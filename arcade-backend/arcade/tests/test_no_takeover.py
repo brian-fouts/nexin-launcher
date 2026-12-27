@@ -1004,3 +1004,226 @@ def test_a_loss_nobody_saw_changes_nothing_the_bots_do_at_a_tower(gone):
     if gone in ("posted", "on his way", "free"):
         b._village_learns(bow.uid)
         assert list(look(b).values()) == ["bow"]
+
+
+# ------------------------------------------------------------------------------- raids beside people (Numbers ST, item 10g)
+def raiders(skill="hard", bots=3, traces=((0, 1),), wood=900, close=True):
+    """An idle person and `bots` hero bots at home early on day 2, the wall closed, no tower, two axes by each bot. Every bot
+    knows the traces: (which nest spot of the map it points at, straight, from 40 m; how many). (game, bots, the spots)."""
+    from .test_fang_botplan import evidence_toward
+    g = rp.game(bots=bots, vampires=3, skill=skill)
+    g.town_round = None
+    g.switch_plan(0)
+    f = g._f()
+    rp.clock(g, (fang.fang_maps.DAY_S + fang.fang_maps.NIGHT_S) * f + 60 * f)
+    assert g.day == 2 and g.phase == "day"
+    if close:
+        close_line(g)
+    g._side_sees_buildings(rp.H, force=True)
+    bs = [u for u in g._players() if u.pid in g.bots and u.side == rp.H]
+    vx, vy = rp.centre(g)
+    for i, b in enumerate(bs):
+        b.x, b.y = g._walkable(vx + 2 * i, vy)
+        for _ in range(2):
+            v = g.spawn(fang.SOLDIER, rp.H, b.x + 1, b.y + 1)
+            v.w, v.job = "axe", ("hold", v.x, v.y)
+    spots = [(float(s["x"]), float(s["y"])) for a in g.m["nest_areas"] for s in a["spots"]]
+    for b in bs:
+        for i, n in traces:
+            evidence_toward(g, b.pid, *spots[i], n, kind=1)
+    g.res.update(wood=wood, stone=900, food=900, water=900)
+    g._raid_time = lambda u, spot: (0.0, 99.0)
+    g.hero_bot = lambda u, dt: None
+    return g, bs, spots
+
+
+def close_line(g, but=0):
+    line = [p for p in g.town_lays[0]["line"]]
+    for p in line[:len(line) - but]:
+        assert g.place_building(p[0], *tn.P.spot(g, p), f=p[3], done=True) is not None
+
+
+def set_out(g, bs):
+    return [b for b in bs if b.pid not in g.bot_raids and g._raid_start(b) is not None]
+
+
+def come_home(g, b, met=False, done=True, fire=True):
+    """b's raid is over: its spot burnt or searched to the end, a vampire seen there or not."""
+    r = g.bot_raids[b.pid]
+    r.update({"mode": "watch", "done": done}, **({"met": met} if "met" in r else {}))
+    g._raid_end(b, r)
+    b.x, b.y = g._walkable(*rp.centre(g))
+    for i in r["soldiers"]:
+        g.units[i].x, g.units[i].y = b.x + 1, b.y
+    return r["spot"]
+
+
+@pytest.mark.parametrize("skill,most", [("normal", 1), ("hard", 2)])
+def test_one_raid_at_a_time_and_so_many_a_day(skill, most):
+    """The one with the most health goes, whoever is asked first; Easy never."""
+    g, bs, _ = raiders(skill, traces=((0, 2), (4, 2)))
+    bs[0].hp, bs[2].hp = 50, 40
+    for i in range(most):
+        assert set_out(g, bs) == [bs[1]] and set_out(g, bs) == []
+        come_home(g, bs[1])
+    assert set_out(g, bs) == []
+    g.day += 1
+    g.trace_found = {k: (g.t, g.day) for k in g.trace_found}
+    g.nest_empty.clear()
+    assert set_out(g, bs) == [bs[1]]
+    g, bs, _ = raiders("easy", traces=((0, 2),))
+    assert set_out(g, bs) == []
+
+
+def test_equal_health_the_nearest_goes_and_only_who_knows_a_trace():
+    g, bs, spots = raiders()
+    near = min(bs, key=lambda b: math.hypot(b.x - spots[0][0], b.y - spots[0][1]))
+    g.knowledge(near.pid).ev.clear()
+    other = min((b for b in bs if b is not near), key=lambda b: math.hypot(g.nest_known(b)[0][0] - b.x, g.nest_known(b)[0][1] - b.y))
+    assert set_out(g, bs) == [other]
+    g, bs, _ = raiders()
+    for b in bs:
+        b.x, b.y = b.x + 60, b.y  # out in the land, or straight from the last nest: not from there
+    assert set_out(g, bs) == []
+
+
+def test_no_raid_while_a_payable_piece_of_the_wall_is_missing():
+    g, bs, _ = raiders(close=False)
+    close_line(g, but=1)
+    g._side_sees_buildings(rp.H, force=True)
+    assert set_out(g, bs) == []
+    g.res["wood"] = g.bot_keep()["wood"]  # nobody can pay it: by the storm's sum alone
+    g.storm_ok = lambda u, party: False
+    assert set_out(g, bs) == []
+    g.storm_ok = lambda u, party: True
+    (b,), = [set_out(g, bs)]
+    assert not g.bot_raids[b.pid]["fire"]
+
+
+def test_a_bot_alone_beside_people_raids_only_between_two_pieces():
+    g, (b,), _ = raiders(bots=1)
+    p = next(p for p in g.town_lays[0]["pieces"] if p[0] == "torch")
+    site = g.place_building(p[0], *tn.P.spot(g, p), f=p[3], owner=b.pid)
+    assert set_out(g, [b]) == []
+    site.owner = "h0"
+    assert set_out(g, [b]) == [b]
+
+
+def test_a_trace_pays_for_two_spots_for_all_bots_and_wears_out():
+    g, bs, spots = raiders()
+    r = g.knowledge(bs[0].pid).ev[900]
+    cone = spots_in_cone(r, spots)
+    assert len(cone) > 2  # the third is never searched for this one
+    first, second = cone[:2]
+    (b,), = [set_out(g, bs)]
+    assert come_home(g, b) == first
+    known = {g.nest_known(b)[0] if g.nest_known(b) else None for b in bs}
+    assert known == {second}  # for every bot, not only the one that was there
+    g.nest_empty[second] = g.t
+    assert all(g.nest_known(b) is None for b in bs)
+    g.day += 1
+    assert all(g.nest_known(b) is None for b in bs)
+    g.day -= 1
+    for b in bs:
+        g.knowledge(b.pid).ev[950] = [950, *r[1:]]  # a fresh trace, found after that
+    g.t += 1
+    assert all(g.nest_known(b) == (second, 1) for b in bs)  # the first was raided today: tomorrow again
+    g.bot_raided.clear()
+    assert all(g.nest_known(b) == (first, 1) for b in bs)
+
+
+def spots_in_cone(r, spots):
+    from arcade.games.fang_botplan import _ang
+    out = sorted((_ang(math.degrees(math.atan2(s[1] - r[2] / 10, s[0] - r[1] / 10)), r[4]), s) for s in spots)
+    return [s for d, s in out if d <= 25]
+
+
+def test_a_spot_where_they_met_a_vampire_or_never_finished_is_not_used_up():
+    for met, done in ((True, True), (False, False)):
+        g, bs, _ = raiders()
+        (b,), = [set_out(g, bs)]
+        spot = come_home(g, b, met=met, done=done)
+        g.day += 1
+        assert g.nest_empty == {} and g.nest_known(b)[0] == spot
+
+
+def test_a_trace_found_in_night_1_counts_on_day_2_and_not_on_day_3():
+    g, bs, _ = raiders()
+    pid = bs[0].pid
+    g.trace_found.clear()
+    g.t, g.day, day2 = g.t - 100, 1, g.t
+    g.trace_new(pid, 900)
+    g.trace_new("h0", 901)
+    assert list(g.trace_found) == [900]  # a person's finds stay the person's
+    g.t, g.day = day2, 2
+    assert g.nest_known(bs[0]) and g.nest_known(bs[1])
+    g.day = 3
+    assert g.nest_known(bs[0]) is None and g.nest_known(bs[1]) is None
+
+
+def test_a_vampire_seen_at_its_spot_wears_out_the_same_way():
+    g, bs, spots = raiders(traces=())
+    g.knowledge(bs[0].pid).seen["x"] = {"t": g.t, "x": spots[2][0], "y": spots[2][1] + 1, "kind": fang.VAMPIRE}
+    assert g.nest_known(bs[0]) == (spots[2], 2) and g.nest_known(bs[1]) is None
+    g.nest_empty[spots[2]] = g.t + 1
+    assert g.nest_known(bs[0]) is None
+    g.nest_empty.clear()
+    g.day += 2
+    assert g.nest_known(bs[0]) is None
+
+
+def test_the_fires_wood_is_looked_at_before_anybody_leaves():
+    """One short of what stays, the next piece and the fire, and no storm by the sum: nobody leaves home."""
+    g, bs, _ = raiders()
+    g.storm_ok = lambda u, party: False
+    need = g.bot_keep()["wood"] + g._next_price() + 20
+    assert g._next_price() > 0
+    g.res["wood"] = need - 1
+    assert set_out(g, bs) == []
+    g.res["wood"] = need
+    (b,), = [set_out(g, bs)]
+    assert g.bot_raids[b.pid]["fire"]
+
+
+def test_the_party_only_knows_who_it_sees_at_the_spot():
+    g, bs, _ = raiders()
+    (b,), = [set_out(g, bs)]
+    r = g.bot_raids[b.pid]
+    v = next(u for u in g._players() if u.side == rp.V)
+    v.x, v.y = r["spot"]
+    r["mode"] = "watch"
+    g.revealed = lambda a, c: False
+    g.sees = lambda a, c: False
+    g.raid_look(b)
+    assert not r["met"]
+    g.sees = lambda a, c: a is g.units[r["soldiers"][1]] and c is v
+    r["mode"] = "go"
+    g.raid_look(b)
+    assert not r["met"]  # on the way is not at the spot
+    r["mode"] = "watch"
+    del g.hero_bot
+    b.target = v.uid  # in the middle of the fight
+    g.hero_bot(b, 0.05)
+    assert r["met"]
+
+
+def test_a_persons_own_fire_wears_no_trace_out():
+    g, bs, _ = raiders()
+    spot = g.nest_known(bs[0])[0]
+    hero = g.units[g.by_pid["h0"]]
+    hero.x, hero.y = spot
+    assert g.start_burn(hero)
+    g.t = hero.act[2]
+    g.burn_tick(hero)
+    assert g.burnt[spot] > g.t and g.nest_empty == {} and g.raids_out == (0, 0)
+
+
+def test_a_village_only_bots_run_raids_as_before():
+    """All of them at once, and again the next day by the same trace."""
+    g, bs, _ = raiders()
+    g.bots.add("h0")
+    assert g.bot_village() and set_out(g, bs) == bs
+    spots = {come_home(g, b) for b in bs}
+    assert len(spots) == 1 and g.nest_empty == {} and g.raids_out == (0, 0)
+    g.day += 1
+    assert g.nest_known(bs[0])[0] in spots
