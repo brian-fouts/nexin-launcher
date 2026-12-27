@@ -431,7 +431,7 @@ class PlanBuild:
             self._plan_said.add((pid, self.day, good))
             place = self.quarry_place() if good == "stone" else self.woods_place()
             keep = self.plan_reserve()[good == "stone"]
-            self.refuse(pid, why_(f"plan_{good}", place=place[0], n=keep) if place else why_("plan_short", what=good))
+            self.refuse(pid, why_(f"plan_{good}", side=place[0].split(" of ")[0], n=keep) if place else why_("plan_short", what=good))
 
     # ------------------------------------------------------------------------------------------- the work
     def _plan_idle(self, u):

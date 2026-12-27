@@ -1672,8 +1672,8 @@ Humans only: a vampire or a watcher gets none of these fields, events or texts. 
 | `plan_far` | Stand by a storehouse to change the plan |
 | `plan_night` | Plans change by day, not near nightfall |
 | `plan_wait` | The next vote can start in {s} s |
-| `plan_wood` | The plan waits: {n} wood stay for lights and repairs. The nearest trees are {place} |
-| `plan_stone` | The plan waits: {n} stone stay for repairs. The quarry is {place} |
+| `plan_wood` | The plan waits: {n} wood stay for lights, repairs. Nearest trees: {side} |
+| `plan_stone` | The plan waits: {n} stone stay for repairs. Quarry: {side} |
 | `workers_only` | (soldiers picked for the job; as for the other jobs) |
 | `not_yours` | Only your own, a bot's, the plan's or a gone player's pieces come down |
 
