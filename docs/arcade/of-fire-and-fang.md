@@ -7135,6 +7135,22 @@ Against a ring people closed themselves these are only ceilings: it can't get in
 
 **The look at six again, before the 60** (same seeds): a person killed on **at least 5 of the 12** nights; every piece within 16 m of the middle of the village; the beasts at least 8 s inside on average at 3 bows; the bot vampire dead at night in at most 1 of 6; nobody killed on night 1 by a pair. 3 or 4 nights: means 2 is built, too, before the 60. 2 or fewer: back to the game-designer; then small means don't do it, and what is left is the way over a dark wall (the owner's question) or a night on which people have a reason to be outside.
 
+*Points 12 to 15 built (2026-12-27):* `fang_assault.py`. Measured in the set-up of Done means 3: 3 bows 10.5 s, both beasts alive; 4 bows 11.5 s, the boar alive; stone holds. **Five bows don't hold:** both beasts die with 6 of 300 left, and the vampire, still at 90%, finishes it after 13.4 s; "holds, 43" would need it to leave when both beasts are dead. No test stands for that row until it is decided.
+**The six again: a person killed on 2 of the 12 nights, so back to the game-designer** (rule above; the 60 not started). Four pairs were sent:
+
+| Match | Beasts | Piece | Vampire | Result |
+|---|---|---|---|---|
+| Hard 4, night 2 | 188 + 120 | wall, 290 | claws too, 86% blood at the start | falls after 11 s, both in for 9 and 11 s, a hero dies |
+| Normal 4, night 3 | 192 + 96 | wall, 290 | claws too | falls after 11 s, in for 9 and 6 s, a hero dies |
+| Hard 3, night 2 | 176 + 120 | **gate, 390** | not there | holds, 82 left |
+| Hard 5, night 3 | 176 + 56 | **gate, 390** | claws 4 s, two blows of a hero, off | holds, 116 left |
+
+(11 s from the bear's first blow, as reckoned.) Inside 8.8 s on average for the two that got in, every piece 12 m from the middle, no bot vampire dead at night, nobody killed by a pair on night 1. What the log shows:
+- *No pair went on 7 of the 11 nights that allow one:* two hurt ones waiting (3), one beast or none held (4).
+- *Both that held were gates:* 400 strong, not 300, and a hero can step out of one.
+- *The heroes wait for them.* While a piece is clawed the three hero bots come to stand 1 m behind it. They hit the vampire three times within half a second of the fall, so it broke off at once and never followed anybody in. The beasts then fight the heroes, the nearest people, and run after them out of the gap again: both dead are heroes, outside. No worker was touched.
+- *The vampire is late:* at dusk of nights 2 and 3 on Hard it has under 35% blood on 5 of 10 nights, a deer gives 14%. On Hard 3 it had 61% at second 102 and 68% at 143, too late to stand with them by 150.
+
 **Means 2, only if means 1 misses the goal: the crack.** Same villages. From night 3 on a lone beast may go, but only at a wooden piece its side last saw at **65% or less**, the weakest first; claws take the same piece and stay on it up to the retreat line and the night's light. A bear leaves 134, the claws take 50 to 100 of that, the next night's boar the rest. So a wall nobody repairs falls after two nights, and mending it (at most 5 wood) is the full answer. The notices for damage exist already.
 
 **Done means (VB4)** - 1 to 6 set-up states in CI, 7 to 9 by hand, once
