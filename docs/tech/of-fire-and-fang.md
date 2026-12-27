@@ -1881,6 +1881,11 @@ LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memor
     One lurk think <= 0.2 ms. VB-R1's leak test covers buildings and lights unseen by its side.
     **As built (step 38):** `fang_lurk.Survey`, one per side, over `light_known()` (vampires) and, for the human bots' torch, a field of the lamps they remember, all of them burning: <= 200 points a tick, a town in about 11 ticks (0.3 ms at most), kept until its memory changes. The vampires' starts only from the first night with lurks, the torch's only after a known death.
     A lurk look 0.04 ms, a think in the shadow 0.01 ms. `u.lit` (did it stand in light) also runs a lurk's light clock; all else of a bot goes by `pool` as before. Tests: `test_fang_lurk.py`.
+    **Tuning round 1, as built:**
+    - *Lurks* (`fang_lurk.py`): `LURK_RUN_M` 27, `LURK_PASS_S` 60, `LURK_BY_M` 8, gaps of fallen or never built wall pieces 1.5 to 13 m wide (`GAP_M`). The passers come from each bot's own trail of its last 150 sightings (`LURK_TRAIL`). One look 0.01 ms.
+    - *Last blow* (`fang_visit.py`): a bot whose search found no spot looks again every 5 s (`SENT_EVERY`) while there is time. Its night ends `skipped(blood)` when no search found one or its blood is under the sum for 0 bows.
+    - *Under half blood* (`fang_dim.py`): the ways go through a layer of `PathQueue` with its own mask (known pools + 2 m), not through points round a pool: such points can lie across a rock, and the path round the rock then runs through the light. A way 0.005 ms; 0.2 to 0.3 ms when a known lamp changes.
+    - All of LS together about 0.03 ms a tick (6v6 Hard). Tests: `test_fang_dim.py`, `test_fang_visit.py`, `test_fang_lurk.py`, `test_fang_night11.py`.
 
 **Picture**
 LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight` reads two textures with `texelFetch`, NEAREST: RGBA16F 512 x 32 (`near`, `exit` of a ray and of the next one; 128 KB) and RGBA32UI 128 x 128, one texel a 1 m square (256 KB): the lights that can matter there, those that may be cut there, the building whose middle it is, the light to begin with. One look a square, and at most one for each light that may be cut. **LS's share: 0 draw calls, 0 triangles, 0 in the shadow pass**, at every size. Freed calls (82 / 84 and 101 / 103) stay free.
