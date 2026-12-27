@@ -201,7 +201,7 @@ class BotVisit:
                 "deep": False, "open": False, "low": False, "gave": [], "hungry": False, "dropped": set(),
                 "lurks": 0, "lurk_off": False, "run": 0.0, "log": None,  # lurks so far; the last pick for one came to nothing; its way in, m
                 "slow": False,  # called off once for time: the shortest walk next
-                "sent": False, "blow_next": -math.inf, "spots": None, "short": None}  # its last blow, the search for it so far, its blood too low for one
+                "sent": False, "blow_next": -math.inf, "spots": None, "nowhere": False}  # its last blow, the search for it so far, a search in vain
         return v
 
     def _visit_now(self, u):
@@ -716,30 +716,25 @@ class BotVisit:
         return sent_blood(bows, u.max, depth) + (SENT_LAST if last else 0.0)
 
     def _sent_ok(self, u, humans, x, y, depth):
-        """Bows x volleys at x, y, or None: no blow there (a soldier or hero it sees too near, too many bows, its blood).
-        Its `short` holds while its blood was too low for every spot it looked at."""
+        """Bows x volleys at x, y, or None: no blow there (a soldier or hero it sees too near, too many bows, its blood)."""
         n = self.bows_near(u, x, y)
-        cost, poor = n * sent_volleys(depth), u.hp < self._sent_need(u, n, depth) * u.max
-        v = self.visit_of(u)
-        v["short"] = poor and v["short"] is not False
+        cost = n * sent_volleys(depth)
         if any(h.kind in (self.SOLDIER, self.HERO) and math.hypot(h.x - x, h.y - y) <= FEED_CLEAR_R for h in humans):
             return None
-        return cost if cost <= SENT_COST and not poor else None
+        return cost if cost <= SENT_COST and u.hp >= self._sent_need(u, n, depth) * u.max else None
 
     def _sent_building(self, u, humans, v, left):
         """The last blow's wall, gate, tower or storehouse of those its side remembers: the fewest arrows, then the
         nearest. BUILDING_TRIES of them a look (VB-R7). (True when the search is over, the pick as `_visit_building`'s or
         None). It must have the time to walk there, strike and come out before the walk home."""
         if v["spots"] is None:
-            rows, v["short"] = [], None
+            rows = []
             for bid, (row, _light) in self.vrows.items():
                 if (fang_village.KINDS[row[1]] if 0 <= row[1] < len(fang_village.KINDS) else None) in LUNGE_KINDS and row[11]:
                     cx, cy = (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
                     n = self.bows_near(u, cx, cy)
                     if n <= SENT_COST:
                         rows.append((n, math.hypot(cx - u.x, cy - u.y), bid, row[2:6]))
-                    elif v["short"] is None and u.hp < self._sent_need(u, n, 0.0) * u.max:
-                        v["short"] = True
             v["spots"] = [sorted(rows), None]
         rows, best = v["spots"]
         for _ in range(BUILDING_TRIES):
@@ -1108,6 +1103,7 @@ class BotVisit:
                 if pick is not None:
                     self.sent_out.setdefault(self.day, []).append(u.uid)  # once a night, whatever comes of it
                 else:
+                    v["nowhere"] = True
                     v["spots"], v["blow_next"] = None, self.t + SENT_EVERY * f
             kind = "lunge"
         elif room and not lunge and not v["last"]:
@@ -1376,8 +1372,8 @@ class BotVisit:
         u.hits_taken, u.blows_taken, u.flee, u.engage_blood = 0, 0, None, blood
         v.update(kind=None, prey=None, bid=None, claim=False, stand=None, exit=None)
         at = self.night_contacts.get((self.day, u.uid))
-        # near death is the only excuse: no blood for its last blow (tuning round 1)
-        skipped = not v["contact"] and not v["blows"] and (v["short"] or blood < self._sent_need(u, 0, 0.0))
+        # near death is the only excuse: no blood for its last blow, or no spot it could afford one at (tuning round 1)
+        skipped = not v["contact"] and not v["blows"] and (v["nowhere"] or blood < self._sent_need(u, 0, 0.0))
         self._visit_stage(v, "skipped" if skipped else "done")
         v["reason"] = "blood" if skipped else v["reason"]
         self.visit_log.append((self.day, u.uid, v["stage"], v["reason"], at))

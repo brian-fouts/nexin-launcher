@@ -1392,9 +1392,8 @@ def test_no_last_blow(case):
         s = put_human(g, fang.SOLDIER, wall.cx, wall.cy)
         g._seen_humans = lambda seen=None: [s]
     assert nights_end(g, vs) == []
-    for v in vs:  # near death is the one excuse: 0.40 is enough for the blow, but for the soldier
-        want = ("done", None) if case == "a soldier 7 m from it" and v is not vs[2] else ("skipped", "blood")
-        assert (g.visit_of(v)["stage"], g.visit_of(v)["reason"]) == want
+    for v in vs:  # nowhere passes: it really is at risk of death
+        assert (g.visit_of(v)["stage"], g.visit_of(v)["reason"]) == ("skipped", "blood")
 
 
 @pytest.mark.parametrize("blood,goes", [(0.36, True), (0.34, False)])
