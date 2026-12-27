@@ -5825,7 +5825,7 @@ above say *default* and this says a number, this wins.
 | put up a piece of the plan the people have (or the default, if nobody voted) in the **wood tier**: walls, gates, towers, bells, torches, braziers, up to its difficulty's share. Wood tier = as first built; towers, bells and braziers cost some stone too | vote, propose, switch |
 | do it as its own site, led by itself, with one villager that `bot_may` allows; up to two sites at a time (item 12) | give anybody the "Build the plan" order, or end it |
 | only from stock beyond its reserve **+ 40 wood + 10 stone**, so a person can always buy a tower | stone upgrades, the forge and its smith, repairs |
-| man an empty tower with an unmarked bowman, as today | anything outside the plan; teardown |
+| man an empty tower with an unmarked bowman; arm one for it only as "Numbers (ST)" item 10f says | anything outside the plan; teardown |
 
 - **The 40 + 10 left over holds with the stone those pieces cost.** Stone a bot needs in stock before it pays (its reserve 5 / 5 / 8, + 10, + the piece): tower 25 / 25 / 28, bell 20 / 20 / 23, brazier
   19 / 19 / 22; the village starts with 20. So a first tower waits for one load, ~40 s, hardly longer than the vote. All the plan's stone (25-41 at 1v1, up to 100 at 6v6) is there after at
@@ -6487,7 +6487,15 @@ at stone or idle everybody. K doesn't count (it is about arming). It goes by wha
 - **The row says code 15, "the plan is built first"** (calm, no line), also where it would say 3 while the line's wood is set aside. No new text. Who wants the bows now arms by hand and spends the wood knowingly.
 - *Not changed:* the bots' floor (tonight's lamps, repairs and the 40 for a person's tower), the building stop, and stone's one cutter: the plan's braziers, towers and bell need 31 stone and more on day 1, and the village starts with 20.
 
-No price, income, upkeep or gather number changes; nothing of a, b, c, e runs in an all-bot village.
+*f. Beside people a bot makes no soldiers of its own* (2026-12-27; 4v1 Fast, three Hard bots, bows 11 and pikes 1 set: 2 pikes and 4 axes nobody asked for on day 2, one of them the last berry picker). A worker with a weapon is a worker less for good: how many soldiers the village has is the people's to decide, with a number or without one.
+"Beside people" = not an all-bot village: a person active, idle or gone.
+- **Pikes against beasts and axes before a raid** (both Hard only): never, also with no target set. They were meant for the all-bot village.
+- **One exception, as the table in "Numbers (TP)" item 7 allows:** a bowman for a finished tower that has none, so a tower the bots put up isn't empty. First a free bow. Only while **no target for bows is set**, else a sword re-armed (not while a target for swords is set), else a worker under the targets' own floor: `_keeps` with K, U and D, so never
+  the last one on food, water or wood. With a bow target the number rules, and an empty tower waits for one of its bows.
+- **Instead:** against a bear or boar the bot's hero fights as he does today, with the soldiers there are and the bows on the towers. A Hard raid goes like a Normal one: hero + 2 soldiers `bot_may` allows, an axe first if the village has one; it burns the nest or storms it by the sum as built. Fewer than 2 free: no raid that day.
+- Nobody armed before is disarmed. What bots do in an all-bot village doesn't change.
+
+No price, income, upkeep or gather number changes; nothing of a, b, c, e, f runs in an all-bot village.
 
 **Done means (item 10)** - set-up states, no matches in CI
 1. S0 20, 4 people, 20 townsfolk + 3 bought, target 24, 300 water, bushes bare, herds at their floor with 36 meat home: 66 food: code 18, nobody moves for 60 s, no line; a person's own click buys at 66; 68 food: the target buys.
@@ -6505,6 +6513,9 @@ No price, income, upkeep or gather number changes; nothing of a, b, c, e runs in
 13. **e:** S0 20, line of 28 with 10 walls missing and no gate, a Normal bot beside, reserve R, bows 11: at R + 119 wood nobody is armed and the row says 15; at R + 120 exactly one. One of the ten gets a paid site: R + 110 is enough. The line closed, or an Easy bot and nobody on the plan: R + 20.
     A finished tower more than bows: armed at R + 20. A bow on the rack: taken. A click on Arm at R + 20: works. After the recall: R + 20, for who is safe. During the first vote: held back by the whole line.
 14. By hand, once: the live set-up of e, seeds 11-13: ring closed at the first dusk in at least 2 of 3 and never fewer pieces than 17 / 19 / 16; bows at nightfall at least one more than at the start.
+15. **f:** a person (active, idle, gone), Hard bots: beast alarm: no pike; a nest known and 2 free bowmen: the raid sets out, nobody arms; 1 free soldier: no raid. With and without targets. An all-bot village in the same states: 2 pikes, 2 axes, as before.
+    An empty finished tower, no bow target: a free bow walks up; none free: a worker arms, but not the last picker or hunter, carrier or cutter, nor at K's floor. Bow target 5 met and a sixth tower empty: nobody arms; a free bow, also one the target made, still walks up. Sword target set: no sword becomes a bow.
+    These go into `test_no_takeover.py`. The 44 bot matches: equal row by row.
 
 **Done means (ST), server (step 32)**
 1. Item 1's steps and caps: a number outside is clamped, one between steps rounds down; a new match has no targets and moves nobody.
