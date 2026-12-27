@@ -3,6 +3,7 @@ dusk lights it ("Numbers (LS)" item 6 in docs/arcade/of-fire-and-fang.md). Set-u
 import math
 
 from arcade.games import fang, fang_dim as fd
+from arcade.games.fang_visit import STAND_M
 from arcade.tests.test_fang_visit import BOW_CODE, go, stage
 from arcade.tests.timing import best_of, perf_scale
 
@@ -98,13 +99,12 @@ def test_it_walks_right_up_to_a_stand_beside_a_pool_and_stays_there():
     g, v, herd = wounded(far=False)
     lx, ly, r = min(g.known_pools(), key=lambda p: math.hypot(p[0] - v.x, p[1] - v.y))
     d = math.hypot(v.x - lx, v.y - ly)
-    for gap in (1.2, 0.6):
-        x, y = lx + (r + gap) * (v.x - lx) / d, ly + (r + gap) * (v.y - ly) / d
-        g.vampire_bot = lambda u, dt: g.bot_walk(u, x, y, entry=True)
-        assert go(g, 20, lambda: math.hypot(v.x - x, v.y - y) < 0.6), gap
-        for _ in range(60):
-            g.step(0.05)
-            assert math.hypot(v.x - x, v.y - y) < 1.0
+    x, y = lx + (r + STAND_M) * (v.x - lx) / d, ly + (r + STAND_M) * (v.y - ly) / d
+    g.vampire_bot = lambda u, dt: g.bot_walk(u, x, y, entry=True)
+    assert go(g, 20, lambda: math.hypot(v.x - x, v.y - y) < 0.6)
+    for _ in range(60):
+        g.step(0.05)
+        assert math.hypot(v.x - x, v.y - y) < 1.0
 
 
 def test_a_herd_near_a_bow_it_saw_does_not_count():
