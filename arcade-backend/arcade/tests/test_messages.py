@@ -4,6 +4,7 @@ import logging
 import math
 
 import pytest
+from prometheus_client import REGISTRY
 
 from arcade.games import base, fang
 from arcade.games.fang_creatures import CreatureRules
@@ -87,6 +88,10 @@ async def test_a_message_that_raises_is_lost_and_nothing_else(caplog):
         got.append((pid, msg["t"]))
         real(pid, msg)
     r.game.command = command
+
+    def lost():
+        return REGISTRY.get_sample_value("arcade_dropped_messages_total", {"game": r.spec.slug}) or 0.0
+    before = lost()
     pa, pb = r.ords["a"], r.ords["b"]
     with caplog.at_level(logging.ERROR, logger="arcade.room"):
         for _ in range(3):
@@ -95,6 +100,7 @@ async def test_a_message_that_raises_is_lost_and_nothing_else(caplog):
         await r.command(b, {"type": "input", "t": "stop"})
     assert got == [(pa, "stop"), (pb, "stop")]
     assert len([x for x in caplog.records if "dropped a message" in x.message]) == 1  # once a connection
+    assert lost() == before + 3  # but every one is counted, for its game
     t = r.game.t
     r.tick(0.05)
     assert r.game.t > t and {pa, pb} <= set(r.humans_connected())

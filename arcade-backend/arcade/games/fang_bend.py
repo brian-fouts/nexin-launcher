@@ -112,7 +112,7 @@ class Bends:
         self._bend_seen = (None, {})  # ((what the humans remember, the plan), {a stretch of missing pieces: `bend_for`})
         self._bend_when = {}  # a stretch -> the tick it was last searched
         self._bend_map = (None, None)  # ((hknown_ver, town_ver), `_bend_ground()`)
-        self._ask_t = {}  # pid -> when its page last asked
+        self._ask_t = {}  # pid -> when its page last got an answer
         self._asks = {}  # pid -> its latest question not answered yet, in the order they came
         self._ask_seen = (None, {})  # (what the answers go by, {(kind, f, cell): answer})
 
@@ -450,13 +450,12 @@ class Bends:
     def wall_ask(self, pid, msg):
         """{t: "plan", a: "ask", k, f, x, y}: a person holds this building over the line. Answered to them alone within
         the next ticks (`asks_tick`, fx `wallask`): what the wall does there, if it is put down. The page asks, not the
-        player, so asks have a clock of their own."""
+        player, so answers have a clock of their own. A question that comes too early waits: the page repeats it only after
+        2 s."""
         kind, f = msg.get("k"), msg.get("f")
         x, y = num(msg.get("x"), math.nan, 0, 2000), num(msg.get("y"), math.nan, 0, 2000)
-        if not isinstance(kind, str) or kind not in COST or type(f) is not int or not 0 <= f < FACINGS or math.isnan(x) or math.isnan(y) or self.town_plan < 0 or \
-                self.t - self._ask_t.get(pid, -1e9) < ASK_S - 1e-9:
+        if not isinstance(kind, str) or kind not in COST or type(f) is not int or not 0 <= f < FACINGS or math.isnan(x) or math.isnan(y) or self.town_plan < 0:
             return
-        self._ask_t[pid] = self.t
         self._asks.pop(pid, None)
         self._asks[pid] = kind, f, self.footprint(kind, x, y, f % 2 == 0)  # only the latest counts
 
@@ -469,12 +468,15 @@ class Bends:
             self._ask_seen = key, {}
         known, searched = self._ask_seen[1], False
         for pid, (kind, f, foot) in list(self._asks.items()):
+            if self.t - self._ask_t.get(pid, -1e9) < ASK_S - 1e-9:
+                continue
             at = kind, f, foot[:2]
             if at not in known:
                 if searched:
                     continue
                 known[at], searched = self.wall_leaves(kind, foot, f), True
             del self._asks[pid]
+            self._ask_t[pid] = self.t
             self.emit("wallask", side=self.HUMANS_SIDE, to=pid, kd=kind, f=f, x=foot[0], y=foot[1], r=known[at])
 
     def wall_leaves(self, kind, foot, f):

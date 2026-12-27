@@ -8,6 +8,8 @@ Per game (label `game` = catalog slug):
                              a slow tick anywhere makes every room in that pod late: this is the lag players feel.
   arcade_life_seconds        how long a ship lived, launch to death, by class and pilot (Nexin Nebula, tech doc L1-L4)
   arcade_life_cut_total      lives that ended some other way: the match ended, or a person and a bot swapped seats
+  arcade_dropped_messages_total   players' messages that raised an error and were lost. The log has only the first of
+                             each connection: a count that goes on rising is a fault that goes on, maybe another one
   arcade_rooms / arcade_bots / arcade_humans_connected   live counts, read from room.ROOMS at scrape time
 
 Served on METRICS_PORT (set only in the cluster; no Ingress routes it, Prometheus scrapes the pod directly)."""
@@ -34,6 +36,7 @@ LAG = Histogram("arcade_loop_lag_seconds", "How late a room's loop turn started 
 LIFE = Histogram("arcade_life_seconds", "How long a ship lived, from launch to death", ["game", "ship_class", "pilot"],
                  buckets=(10, 20, 30, 45, 60, 90, 120, 180, 300, 600))
 LIFE_CUT = Counter("arcade_life_cut", "Lives cut short by the match end or a change of pilot", ["game", "reason"])
+DROPPED = Counter("arcade_dropped_messages", "Players' messages that raised an error and were lost", ["game"])
 
 # the methods games run their bots through (bounty, castle, bling, chonk, flintlock, skimmer, fang: _bot; een: _brain;
 # fang's wild creatures: creature_ai)

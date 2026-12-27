@@ -253,7 +253,9 @@ class BotWalls:
             old.seen, old.person = self.t, why.code == "occupied"
             if old.person:  # one of them all the time, or people walking through one after the other (a gate)?
                 x0, y0, x1, y1 = self.footprint(it[1], it[2], it[3], it[4])
-                who = {u.uid for u in self.units.values() if u.alive and x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5}
+                seen = self.seen[self.HUMANS_SIDE]  # as `can_place`: a hidden vampire there is never counted
+                who = {u.uid for u in self.units.values() if u.alive and (u.side == self.HUMANS_SIDE or u.uid in seen) and
+                       x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5}
                 old.who = who if old.who is None else old.who & who
                 if not old.who and who:
                     old.who, old.still = who, self.t
@@ -315,6 +317,10 @@ class BotWalls:
         """`_villager` in a village with people. Whoever was asked off a spot (`aside`) goes there whatever job it waits in, and
         comes back to that job as soon as there is work: it looks 4 times a second, as always. By day nobody waits on a
         piece of the wall that is still to come."""
+        if u.target is not None:
+            u.aside = None  # attacked: it strikes back first (`_strike` moves it)
+            self._villager(u, dt, f, think)
+            return
         at = u.aside
         if at is not None and (math.hypot(at[0] - u.x, at[1] - u.y) <= 0.5 or not self.steps_aside(u) or u.job and u.job[0] == "hold"):
             at = u.aside = None
