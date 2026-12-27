@@ -82,10 +82,9 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Of Fire and Fang': {
-    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights and sounds; vampires lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights'],
+    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights and sounds; vampire bots lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights'],
     new: [
-      { date: '2026-12-28', items: ['Buildings cast torch shadows that hide vampires', 'Dawn names the shadow somebody died in', 'Forges near the village centre work faster', 'Bots finish the wall by first dusk', 'Village targets share out villagers better'] },
-      { date: '2026-12-27', items: ['Unseen deaths stay secret until discovered', 'Reloading the page keeps your villagers', 'Free (Z) counts everyone it frees', 'Village targets: say how many you want', 'Build menu fits phones held sideways'] },
+      { date: '2026-12-27', items: ['Buildings cast torch shadows that hide vampires', 'Unseen deaths stay secret; dawn names shadows', 'Village targets: say how many you want', 'Bots finish walls; central forges work faster', 'Build menu fits phones; reloading keeps villagers'] },
       { date: '2026-12-26', items: ['Vote for town plans; next step shown', 'Buildings show damage; villagers repair; walls join', 'Vampires claw buildings (X); hidden kills noticed', 'Villagers gain skills, titles; forge makes weapons', "Your orders beat bots'; phones: buttons, clock"] },
       { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night', 'Wrecked-looking damaged buildings; new vampire feeding sound', 'Clear warning when the sun is coming'] },
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
