@@ -1,8 +1,10 @@
 // R7: a townsperson's hidden tools, loads and weapons aren't drawn, and nothing that shows is ever left out.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import { BodyLists, FULL_KEEP_M, FULL_MAX, FullPick, PROP_GONE, dress, skinOf, type Dressed } from "./fangCrowd";
+import { shrink } from "./fangShrink";
+import { shrinkLater } from "./fangShrinkLater";
+import { BodyLists, FAR_BODY, FULL_KEEP_M, FULL_MAX, FullPick, PROP_GONE, dress, skinOf, type Dressed } from "./fangCrowd";
 
 type V = { at: [number, number, number]; on: [number, number][] }; // a vertex and its [bone, weight]s
 /** A small rig: hips > hand > prop_bow > string, hand > prop_axe; a body triangle, one of each prop's, the string's, and two
@@ -72,11 +74,51 @@ describe("the props of a townsperson (R7)", () => {
     expect(a.geometry).toBe(first);
   });
 
-  it("a model without props, or with no triangle list, keeps its whole mesh", () => {
-    const { mesh, bones } = rig();
+  it("a model with no triangle list keeps its whole mesh; one without props is all body", () => {
+    const { mesh } = rig();
     mesh.geometry.setIndex(null); expect(BodyLists.of(mesh)).toBeNull();
-    const bare = rig(); bare.bones[2].name = "bow"; bare.bones[4].name = "axe"; expect(BodyLists.of(bare.mesh)).toBeNull();
-    expect(bones).toHaveLength(5);
+    const bare = rig(); bare.bones[2].name = "bow"; bare.bones[4].name = "axe";
+    expect(BodyLists.of(bare.mesh)!.body).toHaveLength(18);
+  });
+
+  it("a far body is short and holds the whole of what it holds, and changes nobody else's", () => {
+    // a round body of 2280 triangles on the hips, an axe of 6 on its bone
+    const g = new THREE.SphereGeometry(0.5, 40, 30), n = g.getAttribute("position").count, bones = ["hips", "prop_axe"].map((k) => Object.assign(new THREE.Bone(), { name: k }));
+    const p = [...g.getAttribute("position").array], idx = [...g.index!.array], body = idx.length / 3;
+    for (let t = 0; t < 6; t++) { p.push(1, t, 0, 2, t, 0, 1, t + 1, 0); idx.push(n + t * 3, n + t * 3 + 1, n + t * 3 + 2); }
+    const at = new THREE.BufferGeometry(), count = p.length / 3, b = (v: number) => (v < n ? 0 : 1);
+    at.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); at.setIndex(idx);
+    at.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(Array.from({ length: count }, (_, v) => [b(v), 0, 0, 0]).flat(), 4));
+    at.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [1, 0, 0, 0]).flat(), 4));
+    const mesh = new THREE.SkinnedMesh(at); bones[0].add(bones[1]); mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones));
+    const lists = BodyLists.of(mesh)!, d = worn(mesh, lists), tris = () => mesh.geometry.index!.count / 3;
+    expect(body).toBeGreaterThan(2000);
+    dress(d); expect(tris()).toBe(body + 6); // nobody has asked yet: whole
+    dress(d, false); expect(tris()).toBe(body + 6); // the shorter list isn't in yet
+    lists.setFar(shrink(lists.body, lists.points(), FAR_BODY));
+    dress(d); expect(d.full).toBe(false); expect(tris()).toBeLessThanOrEqual(FAR_BODY + 6); expect(tris()).toBeGreaterThan(FAR_BODY - 50);
+    expect([...mesh.geometry.index!.array].slice(-18)).toEqual(idx.slice(-18)); // the axe, triangle for triangle
+    const far = mesh.geometry; bones[1].scale.setScalar(0); dress(d); expect(d.full).toBe(false); expect(tris()).toBeLessThanOrEqual(FAR_BODY); // still far, its hands empty
+    dress(d, true); expect(tris()).toBe(body); expect(far.getAttribute("position")).toBe(at.getAttribute("position"));
+  });
+});
+
+describe("the shorter lists come from a worker (R7)", () => {
+  class Fake { static made = 0; static ended = 0; static fail = false; onmessage: any; onerror: any;
+    constructor() { Fake.made++; }
+    postMessage(d: any) { queueMicrotask(() => (Fake.fail ? this.onerror() : this.onmessage({ data: { id: d.id, list: shrink(d.idx, d.pts, d.target) } }))); }
+    terminate() { Fake.ended++; } }
+  afterEach(() => vi.unstubAllGlobals());
+  const g = new THREE.SphereGeometry(1, 16, 12), idx = Uint32Array.from(g.index!.array), pts = { position: g.getAttribute("position").array };
+  it("one worker for all models, ended after the last", async () => {
+    vi.stubGlobal("Worker", Fake);
+    const [a, b] = await Promise.all([shrinkLater(idx, pts, 100), shrinkLater(idx, pts, 60)]);
+    expect([a!.length / 3 <= 100, b!.length / 3 <= 60, Fake.made, Fake.ended]).toEqual([true, true, 1, 1]);
+    expect(await shrinkLater(idx, pts, 100)).toEqual(a);
+  });
+  it("without one, or when it fails, everybody keeps the full body", async () => {
+    vi.stubGlobal("Worker", undefined); expect(await shrinkLater(idx, pts, 100)).toBeNull();
+    vi.stubGlobal("Worker", Fake); Fake.fail = true; expect(await Promise.all([shrinkLater(idx, pts, 100), shrinkLater(idx, pts, 90)])).toEqual([null, null]); Fake.fail = false;
   });
 });
 

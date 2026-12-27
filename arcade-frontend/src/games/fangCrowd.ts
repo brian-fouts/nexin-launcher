@@ -1,25 +1,42 @@
 // Of Fire and Fang's crowd (docs/tech R7): what of a townsperson's one skinned mesh is drawn. Every tool, load and weapon
 // is in that mesh, each on its own bone, and a clip or setWeapon hides one by its bone's scale 0. Drawn that way it still
 // costs all its triangles; here a hidden one isn't drawn at all: the same points, bones and texture under a shorter
-// triangle list. No WebGL here (fangCrowd.test.ts drives it).
+// triangle list. Who isn't among the nearest wears a shorter list for the body too (fangShrink), made once a
+// model by a worker (fangShrinkLater). No WebGL here (fangCrowd.test.ts drives it).
 import * as THREE from "three";
+import type { Points } from "./fangShrink";
 
 /** A prop bone at this scale or less is hidden: the models' clips use 0 and 0.0001 (a tenth of a millimetre). */
 export const PROP_GONE = 1e-3;
 const PROP = /^prop_/;
 
-/** One model's triangle lists: its body, and each prop by itself. Shared by every actor of that model. */
+/** The triangles of a body that isn't among the nearest; what it holds comes on top, whole (252 at most: the bow with its quiver). */
+export const FAR_BODY = 750;
+
+const FAR_BIT = 1 << 29;
+const numbers = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Float32Array => { // as the shader sees them
+  const k = a.itemSize, out = new Float32Array(a.count * k);
+  for (let i = 0; i < a.count; i++) for (let j = 0; j < k; j++) out[i * k + j] = a.getComponent(i, j);
+  return out;
+};
+
+/** One model's triangle lists: its body, full and far, and each prop by itself. Shared by every actor of that model. */
 export class BodyLists {
   /** the skeleton's bone index of each prop, in the order of the mask's bits */
   readonly props: number[] = [];
   readonly body: Uint32Array;
+  /** null until setFar: until then a far body is the full one */
+  private far: Uint32Array | null = null;
+  /** goes up when far bodies come in: everybody dresses anew */
+  rev = 0;
+  private readonly old: THREE.BufferGeometry[] = [];
   private readonly held: Uint32Array[] = [];
   private readonly made = new Map<number, THREE.BufferGeometry>();
 
-  /** Null unless `mesh` has an index, a skeleton and at least one prop bone (at most 30). */
+  /** Null unless `mesh` has an index and a skeleton with at most 29 prop bones (none is fine: a hero). */
   static of(mesh: THREE.SkinnedMesh): BodyLists | null {
     const n = mesh.skeleton?.bones.filter((b) => PROP.test(b.name)).length ?? 0;
-    return mesh.geometry.index && mesh.geometry.getAttribute("skinIndex") && n > 0 && n <= 30 ? new BodyLists(mesh) : null;
+    return mesh.geometry.index && mesh.geometry.getAttribute("skinIndex") && n <= 29 ? new BodyLists(mesh) : null;
   }
 
   private constructor(mesh: THREE.SkinnedMesh) {
@@ -45,6 +62,19 @@ export class BodyLists {
   }
   private readonly source: THREE.BufferGeometry;
 
+  /** The model's points, for fangShrink. */
+  points(): Points {
+    const of = (k: string) => { const a = this.source.getAttribute(k); return a && numbers(a); };
+    return { position: of("position"), skinIndex: of("skinIndex"), skinWeight: of("skinWeight"), uv: of("uv"), normal: of("normal") };
+  }
+
+  setFar(list: Uint32Array) {
+    this.far = list;
+    this.rev++;
+    this.old.push(...this.made.values()); // not disposed yet: that would take the vertex data they share with it
+    this.made.clear();
+  }
+
   /** Which props `bones` (an actor's own, the model's order) show now, as bits. */
   mask(bones: readonly THREE.Object3D[]): number {
     let m = 0;
@@ -55,11 +85,12 @@ export class BodyLists {
     return m;
   }
 
-  /** The body with those props: made at its first use (a new index, the model's own vertex data), then kept. */
-  geometry(mask: number): THREE.BufferGeometry {
-    let g = this.made.get(mask);
+  /** The body, full or far, with those props: made at its first use (a new index, the model's own vertex data), then kept. */
+  geometry(mask: number, full: boolean): THREE.BufferGeometry {
+    const key = full ? mask : mask | FAR_BIT;
+    let g = this.made.get(key);
     if (!g) {
-      const lists = [this.body, ...this.held.filter((_, i) => mask & (1 << i))], n = lists.reduce((s, l) => s + l.length, 0);
+      const lists = [full || !this.far ? this.body : this.far, ...this.held.filter((_, i) => mask & (1 << i))], n = lists.reduce((s, l) => s + l.length, 0);
       const Arr = this.source.getAttribute("position").count > 65535 ? Uint32Array : Uint16Array, idx = new Arr(n);
       let at = 0;
       for (const l of lists) { idx.set(l, at); at += l.length; }
@@ -68,16 +99,17 @@ export class BodyLists {
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.boundingBox = this.source.boundingBox;
       g.boundingSphere = this.source.boundingSphere;
-      this.made.set(mask, g);
+      this.made.set(key, g);
     }
     return g;
   }
 
-  dispose() { for (const g of this.made.values()) g.dispose(); this.made.clear(); }
+  /** At the scene's end only (setFar tells why). */
+  dispose() { for (const g of [...this.old, ...this.made.values()]) g.dispose(); this.made.clear(); }
 }
 
-/** What an actor of a model with lists wears. */
-export interface Dressed { lists: BodyLists; mesh: THREE.SkinnedMesh; mask: number }
+/** What an actor of a model with lists wears; `full`: its whole body (undefined: nobody has asked yet). */
+export interface Dressed { lists: BodyLists; mesh: THREE.SkinnedMesh; mask: number; full?: boolean; rev?: number }
 
 /** The one skinned mesh under `root`, or null when there are none or several. */
 export function skinOf(root: THREE.Object3D): THREE.SkinnedMesh | null {
@@ -86,12 +118,14 @@ export function skinOf(root: THREE.Object3D): THREE.SkinnedMesh | null {
   return all.length === 1 ? all[0] : null;
 }
 
-/** After the mixer and setWeapon: the list that fits what the bones show in this very frame. */
-export function dress(d: Dressed) {
+/** After the mixer and setWeapon: the list that fits what the bones show in this very frame, the body `full` or far. */
+export function dress(d: Dressed, full = d.full !== false) {
   const m = d.lists.mask(d.mesh.skeleton.bones);
-  if (m === d.mask) return;
+  if (m === d.mask && full === d.full && d.lists.rev === d.rev) return;
+  d.rev = d.lists.rev;
   d.mask = m;
-  d.mesh.geometry = d.lists.geometry(m);
+  d.full = full;
+  d.mesh.geometry = d.lists.geometry(m, full);
 }
 
 /** The nearest that keep their full body, your own hero with them; how much nearer whoever has it counts (m), so nobody

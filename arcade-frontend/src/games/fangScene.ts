@@ -19,7 +19,8 @@ import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
 import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { Arrivals, addLeave, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { ActorPool, DyeCache } from "./fangActors";
-import { BodyLists, dress, skinOf, type Dressed } from "./fangCrowd";
+import { BodyLists, FAR_BODY, FullPick, dress, skinOf, type Dressed } from "./fangCrowd";
+import { shrinkLater } from "./fangShrinkLater";
 import { CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { color } from "../util";
 import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
@@ -197,8 +198,8 @@ const CHOP_CLAIMS = new ChopClaims(); // F4: this frame's chop stands (one chopp
 
 /** RP: workStand's scratch, and the via state after a tearing (tear-end: only once the bar has given way). */
 const WORK_OUT = { x: 0, y: 0, a: 0 };
-/** R7: whose props are left out of the draw while hidden. */
-const CROWD_MODELS: ReadonlySet<string> = new Set([MODEL[KIND.villager], MODEL[KIND.soldier], "fang-worker-girl"]);
+/** R7: who is drawn by fangCrowd's lists. */
+const CROWD_MODELS: ReadonlySet<string> = new Set([MODEL[KIND.hero], MODEL[KIND.villager], MODEL[KIND.soldier], "fang-worker-girl"]);
 const TEAR_END = graphOf(KIND.vampire).names.indexOf("tear~idle");
 
 interface Actor {
@@ -230,7 +231,7 @@ interface Actor {
   /** F6: a vampire's hand-anchor bones (null: none; undefined: not looked up yet) */
   hands?: Hands | null;
   /** R7: which of its props are drawn (fangCrowd); absent: its whole mesh */
-  dressed?: Dressed;
+  dressed?: Dressed; lying?: boolean;
   /** UD1: on its way out: its row is gone (fangLeave) */
   leave?: Leaving;
   /** F6 G6: a body let go from a drag lies where its dragged pose lay: turned dyaw and moved (ox, oy game metres)
@@ -798,8 +799,9 @@ export class FangScene {
       c.model.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       const list = [...c.clips.values()]; // VS: the smith's way in and out, made of the repair's
       for (const k of smithWays(list)) c.clips.set(k.name, k);
-      const skin = CROWD_MODELS.has(name) ? skinOf(c.model) : null;
-      this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit, lists: skin && BodyLists.of(skin) });
+      const skin = CROWD_MODELS.has(name) ? skinOf(c.model) : null, lists = skin && BodyLists.of(skin);
+      this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit, lists });
+      if (lists) shrinkLater(lists.body, lists.points(), FAR_BODY).then((far) => { if (far && !this.disposed) lists.setFar(far); });
       if (name === MODEL[KIND.vampire] || name === VAMPIRE_S3_MODEL) this.vampires.push({ model: c.model, seen: false, own: false });
     }, () => { this.models.set(name, "missing"); if (FALLBACK[name]) this.loadModel(FALLBACK[name]); }); // not landed yet: its stand-in
   }
@@ -1226,6 +1228,28 @@ export class FangScene {
     }
   }
 
+  private readonly fullPick = new FullPick();
+  private crowd: Actor[] = []; private crowdPos: number[] = []; private crowdFull: boolean[] = [];
+  /** R7: the 12 townspeople nearest to the point the camera follows wear their whole body, the others the far one. Your own
+   *  hero and every body lying (also in a vampire's hands or under one feeding) are whole always, on top of the 12. */
+  private dressCrowd(now: number) {
+    const list = this.crowd, pos = this.crowdPos, full = this.crowdFull;
+    let isNew = false;
+    list.length = 0;
+    for (const a of this.actors.all.values()) {
+      const d = a.dressed;
+      if (!d || !a.root.visible || !Number.isFinite(a.x)) continue;
+      if (a.own || a.lying) { dress(d, true); continue; }
+      isNew ||= d.full === undefined;
+      list.push(a);
+    }
+    if (this.fullPick.due(now, isNew)) {
+      for (let i = 0; i < list.length; i++) { pos[i * 2] = list[i].x; pos[i * 2 + 1] = list[i].z; full[i] = list[i].dressed!.full === true; }
+      this.fullPick.pick(list.length, pos, this.look.x, this.look.z, full);
+      for (let i = 0; i < list.length; i++) dress(list[i].dressed!, full[i]);
+    } else for (const a of list) dress(a.dressed!);
+  }
+
   /** The light for this frame (fangLogic.lookAt): the sun along the server's sun, its shadow box on the player. */
   private applyLook(look: Look) {
     const k = look.key, { sun, hemi } = this.rig;
@@ -1273,6 +1297,7 @@ export class FangScene {
       const a = this.actor(u);
       if (!a) continue;
       enterStart(a, human && this.arrivals.has(u.uid)); // UD1: its row is back, or it comes into view
+      a.lying = isBody(u.state);
       const back = a.seen !== this.frameNo - 1; // no row a frame ago
       if (this.actors.show(a, this.frameNo)) this.casters++;
       if (back) { a.ox = a.oy = 0; a.px = a.py = NaN; if (a.work) a.work.rest.on = false; } // it starts where it is: no glide from where it was last drawn
@@ -1321,7 +1346,7 @@ export class FangScene {
     }
     if (this.drag.draw(units, dt, this.anchorOf)) this.casters++; // F6 G1: the held bodies, after every mixer ran
     if (this.actors.sweep(this.frameNo, (uid, a) => human && isTownsfolk(a.kind) && !this.drag.holds(uid) && leaveStep(a, dt))) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
-    for (const a of this.actors.all.values()) if (a.dressed && a.root.visible) dress(a.dressed); // after every mixer and drag: the frame's own pose
+    this.dressCrowd(now); // after every mixer and drag: the frame's own pose
     this.pickCasters(now, look);
     this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
     this.burnFx.update(dt);
