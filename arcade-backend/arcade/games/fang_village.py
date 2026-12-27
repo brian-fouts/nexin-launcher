@@ -1070,7 +1070,7 @@ class Village:
                 self.refuse(pid, why_("too_fast"), "refused")
                 return
             kind, f = msg.get("k"), msg.get("f")
-            if kind not in COST or type(f) is not int or not 0 <= f < FACINGS:  # RO1: `r` is gone, not aliased
+            if not isinstance(kind, str) or kind not in COST or type(f) is not int or not 0 <= f < FACINGS:  # RO1: `r` is gone, not aliased
                 return
             x, y = num(msg.get("x"), math.nan, 0, 2000), num(msg.get("y"), math.nan, 0, 2000)
             if math.isnan(x) or math.isnan(y):
