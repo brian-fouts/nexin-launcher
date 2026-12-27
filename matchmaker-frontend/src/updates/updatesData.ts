@@ -84,7 +84,7 @@ export const UPDATES: Record<string, Updates> = {
   'Of Fire and Fang': {
     next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights and sounds; vampire bots lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights'],
     new: [
-      { date: '2026-12-27', items: ['Buildings cast torch shadows that hide vampires', 'Unseen deaths stay secret; dawn names shadows', 'Village targets: say how many you want', 'Bots finish walls; central forges work faster', 'Build menu fits phones; reloading keeps villagers'] },
+      { date: '2026-12-27', items: ['Buildings cast torch shadows that hide vampires', 'Unseen deaths stay secret; dawn names shadows', 'Village targets: say how many you want', 'Bots finish walls; burnt nests expose vampires', 'Build menu fits phones; crowded villages smoother'] },
       { date: '2026-12-26', items: ['Vote for town plans; next step shown', 'Buildings show damage; villagers repair; walls join', 'Vampires claw buildings (X); hidden kills noticed', 'Villagers gain skills, titles; forge makes weapons', "Your orders beat bots'; phones: buttons, clock"] },
       { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night', 'Wrecked-looking damaged buildings; new vampire feeding sound', 'Clear warning when the sun is coming'] },
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
