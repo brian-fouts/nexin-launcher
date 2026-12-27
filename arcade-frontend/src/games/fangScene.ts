@@ -19,7 +19,7 @@ import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
 import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { Arrivals, addLeave, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { ActorPool, DyeCache } from "./fangActors";
-import { BodyLists, FAR_BODY, FullPick, dress, skinOf, type Dressed } from "./fangCrowd";
+import { BodyLists, FAR_BODY, FullPick, dress, shadeFar, skinOf, type Dressed } from "./fangCrowd";
 import { shrinkLater } from "./fangShrinkLater";
 import { CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { color } from "../util";
@@ -856,7 +856,7 @@ export class FangScene {
       if (isTownsfolk(u.kind)) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach(addLeave); }); // UD1: before the drained copies are warmed
       const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, fsm: new AnimFsm(graphOf(u.kind)), gaps: viaGaps(graphOf(u.kind), (c) => m.clips.has(c)), gait: "walk", seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
       const skin = m.lists && skinOf(root);
-      if (skin) a.dressed = { lists: m.lists!, mesh: skin, mask: -1 };
+      if (skin) { a.dressed = { lists: m.lists!, mesh: skin, mask: -1 }; shadeFar(skin); }
       setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
       if (u.kind !== KIND.vampire) this.warmDrain(`${name}|${dye ? 1 : 0}|${pools ? 1 : 0}`, root); // AS6: before any drain
       if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)

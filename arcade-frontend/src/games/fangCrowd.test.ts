@@ -4,7 +4,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { shrink } from "./fangShrink";
 import { shrinkLater } from "./fangShrinkLater";
-import { BodyLists, FAR_BODY, FULL_KEEP_M, FULL_MAX, FullPick, PROP_GONE, dress, skinOf, type Dressed } from "./fangCrowd";
+import { BodyLists, FAR_BODY, FULL_KEEP_M, FULL_MAX, FullPick, PROP_GONE, dress, shadeFar, skinOf, type Dressed } from "./fangCrowd";
 
 type V = { at: [number, number, number]; on: [number, number][] }; // a vertex and its [bone, weight]s
 /** A small rig: hips > hand > prop_bow > string, hand > prop_axe; a body triangle, one of each prop's, the string's, and two
@@ -50,7 +50,7 @@ describe("the props of a townsperson (R7)", () => {
 
   it("a hidden prop costs nothing; what hangs on it only in part always stays", () => {
     const { mesh, bones } = rig(), d = worn(mesh, BodyLists.of(mesh)!);
-    const n = (bow: number, axe: number) => { bones[2].scale.setScalar(bow); bones[4].scale.setScalar(axe); dress(d); return mesh.geometry.index!.count / 3; };
+    const n = (bow: number, axe: number) => { bones[2].scale.setScalar(bow); bones[4].scale.setScalar(axe); dress(d); return mesh.geometry.drawRange.count / 3; };
     expect(n(0, 0)).toBe(3); // the body and the two mixed ones
     expect(n(1, 0)).toBe(5); // with the bow its string
     expect(n(0, 1)).toBe(4);
@@ -91,7 +91,7 @@ describe("the props of a townsperson (R7)", () => {
     at.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(Array.from({ length: count }, (_, v) => [b(v), 0, 0, 0]).flat(), 4));
     at.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [1, 0, 0, 0]).flat(), 4));
     const mesh = new THREE.SkinnedMesh(at); bones[0].add(bones[1]); mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones));
-    const lists = BodyLists.of(mesh)!, d = worn(mesh, lists), tris = () => mesh.geometry.index!.count / 3;
+    const lists = BodyLists.of(mesh)!, d = worn(mesh, lists), tris = () => mesh.geometry.drawRange.count / 3;
     expect(body).toBeGreaterThan(2000);
     dress(d); expect(tris()).toBe(body + 6); // nobody has asked yet: whole
     dress(d, false); expect(tris()).toBe(body + 6); // the shorter list isn't in yet
@@ -99,7 +99,15 @@ describe("the props of a townsperson (R7)", () => {
     dress(d); expect(d.full).toBe(false); expect(tris()).toBeLessThanOrEqual(FAR_BODY + 6); expect(tris()).toBeGreaterThan(FAR_BODY - 50);
     expect([...mesh.geometry.index!.array].slice(-18)).toEqual(idx.slice(-18)); // the axe, triangle for triangle
     const far = mesh.geometry; bones[1].scale.setScalar(0); dress(d); expect(d.full).toBe(false); expect(tris()).toBeLessThanOrEqual(FAR_BODY); // still far, its hands empty
+    const farBody = tris();
     dress(d, true); expect(tris()).toBe(body); expect(far.getAttribute("position")).toBe(at.getAttribute("position"));
+    // a full body throws the far one's shadow, and is whole again for the picture
+    shadeFar(mesh); bones[1].scale.setScalar(1); dress(d); expect(tris()).toBe(body + 6);
+    const draw = mesh.geometry.drawRange, nope = [null, null, null, null, null, null] as any;
+    (mesh.onBeforeShadow as any)(...nope); expect(draw.start / 3).toBe(body + 6); expect(tris()).toBe(farBody + 6);
+    const all = [...mesh.geometry.index!.array]; expect(all.slice(0, draw.start).slice(-18)).toEqual(idx.slice(-18)); expect(all.slice(-18)).toEqual(idx.slice(-18));
+    (mesh.onAfterShadow as any)(...nope); expect([draw.start, tris()]).toEqual([0, body + 6]);
+    dress(d, false); (mesh.onBeforeShadow as any)(...nope); expect([draw.start, tris()]).toEqual([0, farBody + 6]); (mesh.onAfterShadow as any)(...nope); expect(tris()).toBe(farBody + 6);
   });
 });
 

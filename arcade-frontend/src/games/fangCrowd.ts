@@ -90,13 +90,16 @@ export class BodyLists {
     const key = full ? mask : mask | FAR_BIT;
     let g = this.made.get(key);
     if (!g) {
-      const lists = [full || !this.far ? this.body : this.far, ...this.held.filter((_, i) => mask & (1 << i))], n = lists.reduce((s, l) => s + l.length, 0);
+      const held = this.held.filter((_, i) => mask & (1 << i)), of = (body: Uint32Array) => [body, ...held], size = (ls: Uint32Array[]) => ls.reduce((s, l) => s + l.length, 0);
+      const seen = of(full || !this.far ? this.body : this.far), shade = full && this.far ? of(this.far) : [], lists = [...seen, ...shade], n = size(lists);
       const Arr = this.source.getAttribute("position").count > 65535 ? Uint32Array : Uint16Array, idx = new Arr(n);
       let at = 0;
       for (const l of lists) { idx.set(l, at); at += l.length; }
       g = new THREE.BufferGeometry();
       for (const [k, a] of Object.entries(this.source.attributes)) g.setAttribute(k, a);
       g.setIndex(new THREE.BufferAttribute(idx, 1));
+      g.setDrawRange(0, size(seen));
+      if (shade.length) g.userData.shade = [size(seen), size(shade)]; // point 6: a full body's shadow is the far one's
       g.boundingBox = this.source.boundingBox;
       g.boundingSphere = this.source.boundingSphere;
       this.made.set(key, g);
@@ -116,6 +119,13 @@ export function skinOf(root: THREE.Object3D): THREE.SkinnedMesh | null {
   const all: THREE.SkinnedMesh[] = [];
   root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) all.push(o as THREE.SkinnedMesh); });
   return all.length === 1 ? all[0] : null;
+}
+
+/** A full body throws the far body's shadow: three asks for the draw range at each draw, and the shadow map can't show more. */
+export function shadeFar(mesh: THREE.SkinnedMesh) {
+  let main = 0;
+  mesh.onBeforeShadow = () => { const g = mesh.geometry, s = g.userData.shade; if (s) { main = g.drawRange.count; g.setDrawRange(s[0], s[1]); } };
+  mesh.onAfterShadow = () => { const g = mesh.geometry; if (g.userData.shade) g.setDrawRange(0, main); };
 }
 
 /** After the mixer and setWeapon: the list that fits what the bones show in this very frame, the body `full` or far. */
