@@ -49,8 +49,11 @@ export function forgeStand(x: number, y: number, f: number): { x: number; y: num
 
 /** The Build popover (B): buy only here, never in the command bar (owner: shop is a popover). Pick, then click the
  *  ground to place (the pick stays: one paid site per click); R or the wheel turns it, Esc drops it (step 6b). */
+/** A popover's most px across on the window's bottom edge: over the status box and the tiles, never the message column, which
+ *  begins right of them from 700 px (status box, six tiles of 70). */
+export const edgeWidth = (w: number) => (w < 700 ? w - 12 : Math.min(720, Math.min(260, w - 590) + 470));
 export const BUILD_SHOP: ShopDef = {
-  title: "Build", key: "b", hint: "Click a building, then the ground near your hero", bigPics: true, compactWhenLow: true, tab: "Build",
+  title: "Build", key: "b", hint: "Click a building, then the ground near your hero", bigPics: true, compactWhenLow: true, tab: "Build", edgeWidth,
   items: [
     { key: "wall", hot: "1", placeholder: "▭" }, { key: "gate", hot: "2", placeholder: "⊓" }, { key: "tower", hot: "3", placeholder: "⊼" },
     { key: "torch", hot: "4", placeholder: "ı" }, { key: "brazier", hot: "5", placeholder: "ᐯ" }, { key: "bell", hot: "6", placeholder: "∩" },

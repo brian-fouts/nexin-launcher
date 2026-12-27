@@ -2,7 +2,7 @@
 // step 33): a person says once how much of a thing the village should keep. Pure, no DOM: the ten rows and what each shows,
 // the presses that wait to be sent, the lines in the message column, the popover's shape (fangTargetPanel.ts draws it).
 // Humans only, and only once the server sent a `tg` (an older one never does): until then there is no button and no key.
-import type { Village } from "./fangVillage";
+import { edgeWidth, type Village } from "./fangVillage";
 
 export const VILLAGE_KEY = "u";
 export const ON_IT = 1, NOBODY = 2;
@@ -178,8 +178,7 @@ export interface PanelShape { cols: 1 | 2; width: number; low: boolean; bottom: 
  *  the list's height where it scrolls, cut in the middle of a row; null: all ten rows show. */
 export function panelShape(w: number, h: number, bottomH: number): PanelShape {
   const cols = w >= 700 ? 2 : 1, low = h < LOW_ROOM, all = (10 / cols) * ROW_PX;
-  const news = 10 + Math.min(260, w - 590) + 10 + 450 + 10; // where the message column begins there: status box, six tiles of 70
-  const width = cols === 1 ? Math.min(370, w - 12) : low ? Math.min(720, news - 10) : 640;
+  const width = cols === 1 ? Math.min(370, w - 12) : low ? edgeWidth(w) : 640;
   const chrome = low ? ROW_PX + 4 : HEAD_PX + (cols === 1 ? 2 : 0) + FOOT_PX + EDGE_PX; // low: the foot line is in the head, 2 px of rim
   const room = (low ? h + bottomH - 2 : h - 12) - chrome;
   return { cols, width, low, bottom: low ? Math.max(2, Math.min(6, room + 2 - all)) : bottomH + 8,

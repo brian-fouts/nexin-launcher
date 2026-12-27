@@ -25,6 +25,9 @@ export interface ShopDef {
    *  button (`tab`, a group's `tab`), so every tile is in sight without scrolling (Of Fire and Fang). */
   compactWhenLow?: boolean;
   tab?: string;
+  /** Where even that has no room (a phone held sideways under the site's header): the popover's most px across in a window of
+   *  `w` px, standing on the window's bottom edge over the bottom panel, title, close button and every section in sight. */
+  edgeWidth?: (w: number) => number;
   /** The pointer's frame a paler one than the frame of the held item (Fang's forge: "next"). */
   paleHover?: boolean;
   /** A low window puts the groups beside each other in one row, instead of below each other (Nexin Nebula's three). */
@@ -153,7 +156,7 @@ export const GROUP_H = 18, MAX_GROUP_COLS = 10; // Fang's Build has 10 (the forg
 export const MAX_COLS = 6, MIN_W = 440;
 
 /** `beside`: the groups stand next to each other in one row. `fits` false: the grid scrolls inside the popover. */
-export interface ShopLayout { cols: number; rows: number; cell: number; width: number; height: number; fits: boolean; beside?: boolean; compact?: boolean }
+export interface ShopLayout { cols: number; rows: number; cell: number; width: number; height: number; fits: boolean; beside?: boolean; compact?: boolean; edge?: boolean }
 
 /**
  * The popover's grid for `n` items in a `w` x `h` play area (between the HUD's top bar and bottom panel): every item
@@ -205,9 +208,28 @@ export function besideSpans(groups: number[]): [number, number][] {
 }
 export const BESIDE_GAP = 8;
 
+/** On the window's bottom edge (hud.css .shop.edge): a head of 44 px to tap, the grid, 8 px under it, the 2 px rim. */
+export const EDGE_HEAD = 44, EDGE_PAD = 8, EDGE_RIM = 2;
+export const EDGE_CHROME = EDGE_HEAD + EDGE_PAD + 2 * EDGE_RIM;
+/** At most `maxW` x `maxH` px: the fewest rows a section, then the largest tiles; where nothing fits the grid scrolls. */
+function edgeLayout(n: number, groups: number[], maxW: number, maxH: number): ShopLayout {
+  const most = Math.max(1, n, ...groups);
+  for (let per = 1; per <= most; per++) {
+    const cols = Math.ceil(most / per), rows = [n, ...groups].reduce((t, g) => t + Math.ceil(g / cols), 0);
+    for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
+      const width = Math.max(Math.min(MIN_W, maxW), cols * cell + (cols - 1) * CELL_GAP + 2 * FRAME);
+      const height = EDGE_CHROME + rows * cell + (rows - 1 + groups.length) * CELL_GAP + groups.length * GROUP_H;
+      if (width <= maxW && height <= maxH) return { cols, rows, cell, width, height, fits: true, edge: true };
+    }
+  }
+  const cols = Math.max(1, Math.min(most, Math.floor((maxW - 2 * FRAME - SCROLL_W + CELL_GAP) / (CELL_MIN + CELL_GAP))));
+  const rows = [n, ...groups].reduce((t, g) => t + Math.ceil(g / cols), 0);
+  return { cols, rows, cell: CELL_MIN, width: maxW, height: maxH, fits: false, edge: true };
+}
+
 /** A whole shop's layout: its items and its groups (shopLayout). A shop that says so (`besideWhenLow`) puts its groups beside
  *  each other when the play view is too low for one row a group. */
-export function shopDefLayout(def: ShopDef, w: number, h: number): ShopLayout {
+export function shopDefLayout(def: ShopDef, w: number, h: number, bottomH = 0): ShopLayout {
   const groups = (def.groups ?? []).map((g) => g.items.length), L = shopLayout(def.items.length, w, h, groups);
   if (!L.fits && def.compactWhenLow) { // one row, the section with the most tiles decides, so the frame stays put between them
     const most = Math.max(def.items.length, ...groups);
@@ -215,6 +237,7 @@ export function shopDefLayout(def: ShopDef, w: number, h: number): ShopLayout {
       const width = Math.max(Math.min(MIN_W, w - 2 * PAD), most * cell + (most - 1) * CELL_GAP + 2 * FRAME), height = HEAD_H + cell + 2 * FRAME;
       if (width <= w - 2 * PAD && height <= h - 2 * PAD) return { cols: most, rows: 1, cell, width, height, fits: true, compact: true };
     }
+    if (bottomH && def.edgeWidth && L.height > h - 2 * PAD) return edgeLayout(def.items.length, groups, def.edgeWidth(w), h + bottomH - 4);
   }
   if (L.fits || !def.besideWhenLow || def.items.length || !groups.length) return L;
   const cols = groups.reduce((t, g) => t + Math.max(1, g), 0), seams = groups.length - 1;

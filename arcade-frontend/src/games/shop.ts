@@ -6,7 +6,7 @@
 import {
   ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, groupFrames, hasAtlas, picBox, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopGroup, type ShopItem,
-  besideSpans, BESIDE_GAP, FRAME, HEAD_H, isPoor, PART_SIZES, partsSize, TIP_H,
+  besideSpans, BESIDE_GAP, EDGE_CHROME, FRAME, HEAD_H, isPoor, PART_SIZES, partsSize, TIP_H,
 } from "./shopLogic";
 import { cropToContent } from "./commandBar";
 import { SPRITE_VER, spriteJsonUrl } from "../spriteVersion";
@@ -166,13 +166,15 @@ export class Shop {
   private tabEls: HTMLElement[] = [];
   private section = 0;
   private compact = false;
+  private edge = false;
   /** The low layout: the open section's tiles and its pressed button; else every tile under its heading. */
   private paintSection() {
     const on = this.compact && !!this.tabs;
     if (this.tabs) { this.tabs.hidden = !on; this.title!.hidden = on; }
     this.tabEls.forEach((b, i) => { b.classList.toggle("on", i === this.section); b.setAttribute("aria-pressed", `${i === this.section}`); });
-    if (this.tip) this.tip.hidden = this.compact;
+    if (this.tip) this.tip.hidden = this.compact || this.edge;
     this.el.classList.toggle("compact", this.compact);
+    this.el.classList.toggle("edge", this.edge); // on the window's bottom edge, over the bottom panel (hud.css)
     for (const { key } of this.def.items) this.cells.get(key)!.el.hidden = on && this.section !== 0;
     this.groupEls.forEach(({ head, keys }, i) => { head.hidden = this.compact; for (const k of keys) this.cells.get(k)!.el.hidden = on && this.section !== i + 1; });
   }
@@ -199,13 +201,13 @@ export class Shop {
 
   /** Fits the grid into the play area (`w` x `h` px, between the HUD bars); cheap when nothing changed. */
   fit(w: number, h: number, bottom: number) {
-    const L = shopDefLayout(this.def, w, h);
-    this.el.style.bottom = `${bottom + 8}px`;
+    const L = shopDefLayout(this.def, w, h, bottom);
+    this.el.style.bottom = `${L.edge ? Math.max(2, Math.min(6, h + bottom - 2 - L.height)) : bottom + 8}px`;
     const tall = L.fits ? 0 : L.height;
-    if (L.cell === this.cell && L.cols === this.cols && L.width === this.wide && tall === this.tall && !!L.compact === this.compact) return;
-    if (!!L.compact !== this.compact) { this.compact = !!L.compact; this.section = 0; this.paintSection(); }
+    if (L.cell === this.cell && L.cols === this.cols && L.width === this.wide && tall === this.tall && !!L.compact === this.compact && !!L.edge === this.edge) return;
+    if (!!L.compact !== this.compact || !!L.edge !== this.edge) { this.compact = !!L.compact; this.edge = !!L.edge; this.section = 0; this.paintSection(); }
     this.cols = L.cols; this.wide = L.width; this.tall = tall;
-    this.grid.style.maxHeight = tall ? `${tall - HEAD_H - TIP_H - 2 * FRAME}px` : ""; this.grid.style.overflowY = tall ? "auto" : "";
+    this.grid.style.maxHeight = tall ? `${tall - (L.edge ? EDGE_CHROME : HEAD_H + TIP_H + 2 * FRAME)}px` : ""; this.grid.style.overflowY = tall ? "auto" : "";
     this.el.style.width = `${L.width}px`;
     this.cell = L.cell;
     this.el.style.setProperty("--shop-cell", `${L.cell}px`);

@@ -89,7 +89,7 @@ describe('update data (for humans: a few words per bullet)', () => {
   it('ships the town plans with the next step in the status box, and orders that beat the bots (Fang step 28, item 11)', () => {
     const u = UPDATES['Of Fire and Fang']
     expect(u.new.find((e) => e.date === '2026-12-26')?.items).toEqual(expect.arrayContaining(['Vote for town plans; next step shown', "Your orders beat bots'; phones: buttons, clock"]))
-    expect(u.new.find((e) => e.date === '2026-12-27')?.items).toEqual(['Unseen deaths stay secret until discovered', 'Reloading the page keeps your villagers', 'Free (Z) counts everyone it frees', 'Village targets: say how many you want'])
+    expect(u.new.find((e) => e.date === '2026-12-27')?.items).toEqual(['Unseen deaths stay secret until discovered', 'Reloading the page keeps your villagers', 'Free (Z) counts everyone it frees', 'Village targets: say how many you want', 'Build menu fits phones held sideways'])
     expect(u.next.join()).not.toMatch(/targets/)
     expect(u.next.join()).not.toMatch(/Town plans/)
   })
