@@ -6503,6 +6503,13 @@ at stone or idle everybody. K doesn't count (it is about arming). It goes by wha
    choice of the spot. The next morning an unspent trace still counts. A vampire seen at a nest spot counts as 2 pieces as built, and wears out the same way.
 5. **The fire:** 20 wood only if what stays is `bot_keep()` + the price of the next piece of the plan the bots would place (nothing when the plan stands). Else the storm by the sum as built, or no raid: that is looked at **before** setting out, not at the entrance.
 6. Dusk rules, party, storm and burn as built. A person's own raids and fires are never limited, and wear no trace out for them.
+7. **"Nobody there" only after a search on foot** (2026-12-27; seeds 23 and 24 burnt the right spot with the vampire 1 to 5 m off, saw nothing and called it empty). Fire takes the shade off the spot itself (2 m and its doorway). A vampire in it wakes, burns, and is in the thicket's shade beside it after two steps, where nobody sees it, as built.
+   So after the fire the bot's hero walks **two rounds: 1.2 m and then 3.5 m round the spot** (a storm: the same two), at most 16 s x f; the soldiers stay in the open as built. Together they touch (1.5 m) whoever is within 5 m. Whom it touches or sees it fights as built.
+   - The spot counts as empty, for all its traces, only when both rounds were finished and nobody of the party saw or touched a vampire. Broken off (dusk, a fight, the hero fell or was called away): the spot stays open, may be raided again **the next day**, and its trace isn't worn. Nothing looks at where the vampire really is.
+8. **Two spots a trace stay.** The share below is where it should be, and a third spot would mainly end more matches on day 2 and 3. A vampire that slept at the third spot has chosen well.
+- **What raids are for, in numbers:** beside people on Hard, **1 to 3 of 10 matches end by a bots' raid before dusk of day 3** (the vampire dies while a raid is out). Fewer: no threat by day. More: the bots end the evening before it starts, no fun for either side (N9: 3 to 6 cycles). Seeds 16 to 29: with f alone 5 of 14, with g 2 of 14. So g is right on this, and "vampires found" in check 17 is a log line, no longer a goal.
+- **A fault of its own, own step after this one, for everybody:** a vampire in a burnt nest burns as in the sun (`sunlit`), but its light is still reckoned as shade (`_sight` asks `shade_depth` alone), so nobody sees it. N9 says it is in the sun then. Rule: **in a burnt nest's shade the light is the open day's.** The status slot then tells the truth too. It changes raids in all-bot matches, so it runs with the 44 and 14 fresh
+  seeds: the guard of step 38, and the 1 to 3 of 10 above.
 - *Still a danger by day:* a raid now goes to the best spot of a fresh trace, not to four in a row. A vampire that leaves traces must reckon with 1 to 2 visits the next day; one that hides its kills with none. That is the trade "hide the body" is for.
 
 No price, income, upkeep or gather number changes; nothing of a, b, c, e, f, g runs in an all-bot village.
@@ -6531,7 +6538,9 @@ No price, income, upkeep or gather number changes; nothing of a, b, c, e, f, g r
 17. **By hand, once: the live set-up, seeds 11-15, to dusk of day 3,** beside the same seeds with f alone. Log for each raid: bot, trace, spot, fire or storm, vampire found, killed, soldiers lost.
     - Raids at most 2 a day, fires at most 40 wood a day; all bots together raid at most 35% of their day time.
     - The wall's line closed at dusk 2 and 3 in at least 4 of 5; in seed 14 at least 4 towers built by dusk 3; every tower, bell and torch of the plan stands in at least 3 of 5.
-    - **The danger stays:** at least one raid in 4 of 5 seeds on days 2 and 3; vampires found at their spot at least half as many as with f alone, and a larger share of the raids finds one.
+    - **The danger stays:** see 18.
+18. **g7:** a vampire 3.5 m from a burnt spot, in shade: touched on the second round, the spot isn't empty, its trace points to it the next day; at 6 m: empty; the search broken off after the first round: open. The hero is back from both rounds within 16 s x f. The same states with the vampire moved out of sight: the bots do the same until the touch (leak).
+    **By hand, once, the eleven seeds of g (17-21, 23-25, 27-29), to dusk of day 3:** the vampire dies while a raid is out in **2 to 4 of 11** (now 2); no spot called empty with it within 4 m at that moment; at most 2 bot heroes fall in raids; checks 17's raids, wood, wall and towers hold as before.
 
 **Done means (ST), server (step 32)**
 1. Item 1's steps and caps: a number outside is clamped, one between steps rounds down; a new match has no targets and moves nobody.
