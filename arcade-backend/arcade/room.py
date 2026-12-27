@@ -64,6 +64,7 @@ class Room:
         self.watched = False  # a bot-only lineup ("Watch bots"): its creator has come to watch
         self.phase = "starting"  # starting | loading | playing | ended
         self.load_gate = load_gate  # False: play as soon as the game is built (unit tests of game rules only)
+        self.dropped: set = set()  # sockets a message of which raised an error: logged once each
         self.loaded: set = set()  # sockets whose browser has loaded the game (Loading...)
         self.loading_since = None
         self.result = None
@@ -257,6 +258,7 @@ class Room:
         self.view_sent.pop(consumer, None)
         self.room_sent.pop(consumer, None)
         self.loaded.discard(consumer)
+        self.dropped.discard(consumer)
         if not seat:
             return
         pid = self.ords.get(seat.identity_id)
@@ -298,7 +300,12 @@ class Room:
             ok = self.phase == "playing" or (self.phase == "loading" and (
                 msg.get("act") in self.game.LOADING_ACTS or self.game.LOADING_KEYS and "act" not in msg))
             if ok and seat.role == "player" and me in self.game.names:
-                self.game.command(me, msg)
+                try:
+                    self.game.command(me, msg)
+                except Exception:  # an error here would end the connection without its `disconnect`: only this message is lost
+                    if consumer not in self.dropped:
+                        self.dropped.add(consumer)
+                        log.exception("dropped a message (%s)", self.spec.slug)
         elif kind == "rematch":
             await self._rematch(consumer, seat)
 

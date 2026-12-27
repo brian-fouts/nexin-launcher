@@ -312,7 +312,7 @@ class _Shooter:
 class Building:
     __slots__ = ("bid", "kind", "x0", "y0", "x1", "y1", "cx", "cy", "along_x", "stone", "hp", "max", "work", "done",
                  "light", "bell_at", "post", "door", "box", "f", "owner", "owner_uid", "solid", "tear", "struck_t", "broken",
-                 "fix", "owe", "mend_paid", "risen", "unshown", "lit_if", "at")
+                 "fix", "owe", "mend_paid", "risen", "unshown", "lit_if", "at", "since")
 
     def __init__(self, bid, kind, x0, y0, x1, y1, f=0, owner=None, owner_uid=0):
         self.bid, self.kind = bid, kind
@@ -320,6 +320,7 @@ class Building:
         self.cx, self.cy = (x0 + x1) / 2, (y0 + y1) / 2
         self.f = self.at = f  # at: the side a forge is worked from: its front, until a bot's wall takes that ground
         self.along_x = f % 2 == 0  # RO1: the footprint, shade box and occluder come from the swapped (w, d)
+        self.since = -1e9  # when it was placed
         self.owner, self.owner_uid = owner, owner_uid  # the player who paid for it (cap, cancel)
         self.solid = False  # a ghost until its first worker-second (N4): no nav block, no shade, can't be hit
         self.tear = 0.0  # step 12: worker-seconds of teardown so far (kept if the workers are called off)
@@ -834,6 +835,7 @@ class Village:
         gives = [(o, at) for o in self._yards(cells) if (at := self._yard_gives(o, cells, kind, owner)) is not None]
         bid = self._new_bid()
         b = Building(bid, kind, x0, y0, x1, y1, f, owner, hero.uid if hero is not None else self.by_pid.get(owner, 0) if plan else 0)
+        b.since = self.t
         if plan:
             self.plan_sites.add(bid)
         if light:
@@ -1068,7 +1070,7 @@ class Village:
                 self.refuse(pid, why_("too_fast"), "refused")
                 return
             kind, f = msg.get("k"), msg.get("f")
-            if kind not in COST or type(f) is not int or not 0 <= f < FACINGS:  # RO1: `r` is gone, not aliased
+            if not isinstance(kind, str) or kind not in COST or type(f) is not int or not 0 <= f < FACINGS:  # RO1: `r` is gone, not aliased
                 return
             x, y = num(msg.get("x"), math.nan, 0, 2000), num(msg.get("y"), math.nan, 0, 2000)
             if math.isnan(x) or math.isnan(y):
@@ -2548,7 +2550,9 @@ class Village:
             cells = u.preq.path
             u.preq = None
             if cells is None:
+                pid = self.posted_by(u)  # on a walk order: still that person's choice; from any other work nobody chose the place
                 u.job = ("hold", u.x, u.y)  # walled off: stand and wait for orders
+                u.stand = u.job, pid
                 return
             u.path = (simplify(self.nav, cells) if len(cells) > 1 else []) + [(x, y)]  # simplify drops the start cell
             u.navv = self.nav.nav_version

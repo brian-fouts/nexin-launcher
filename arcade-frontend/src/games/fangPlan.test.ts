@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { GHOST_TRIS, PlanGhosts } from "../art/fangGhosts";
-import { CHANGE_TILE, NOW_BUILD, NextStep, PICK_FIRST, PLANS, PLAN_KEY, PLAN_TILE, PROPOSE_R, StandsLine, VoteState, byStorehouse, countdown, emptyLine, offerRows, planLine, planOf, planRow, planState, planTip, voteOf } from "./fangPlan";
+import { CHANGE_TILE, GOES_ROUND, LEAVES_GAP, NOW_BUILD, WallAsk, inLinesWay, NextStep, PICK_FIRST, PLANS, PLAN_KEY, PLAN_TILE, PROPOSE_R, StandsLine, VoteState, byStorehouse, countdown, emptyLine, offerRows, planLine, planOf, planRow, planState, planTip, voteOf } from "./fangPlan";
 import { changeView, voteView } from "./fangVote";
 import { buildingRows, firstHint, KINDS, villageOf } from "./fangVillage";
 import { FangSelection, CMD_KEYS, orderLine } from "./fangSelect";
@@ -174,5 +174,31 @@ describe("the first day's wood tip", () => {
   it("with a plan in force nothing of walls", () => {
     expect(firstHint(h("x"))).toBe("Day 1: chop wood (G by the trees)"); expect(firstHint(h(null))).toBe("Day 1: chop wood (G by the trees)");
     expect(firstHint(h())).toBe("Day 1: chop wood (G by the trees), then build walls (B)");
+  });
+});
+
+describe("before the click: a building in hand over the plan's line (TP 13 b)", () => {
+  const plan = planOf(st(1))!, at = (x: number, y: number, a = 2, b = 2) => ({ x0: x - a, y0: y - b, x1: x + a, y1: y + b });
+  it("speaks up only over a piece that isn't there, never for that piece itself", () => {
+    expect(inLinesWay(plan, [], "tower", at(100, 60))).toBe(true);
+    expect(inLinesWay(plan, [], "tower", at(100, 63))).toBe(false); // beside it
+    expect(inLinesWay(plan, [], "torch", at(99, 61, 1, 1))).toBe(true); // one cell of it
+    expect(inLinesWay(plan, [], "wall", at(100, 60, 2, 1))).toBe(false);
+    expect(inLinesWay(plan, [], "gate", at(100, 60, 2, 1))).toBe(false);
+    expect(inLinesWay(plan, [], "wall", at(102, 60, 2, 1))).toBe(true); // off its place: two gaps
+    expect(inLinesWay(plan, buildingRows([row(K.wall, 100, 60, true)]), "tower", at(100, 60))).toBe(false); // it stands
+    expect(inLinesWay(null, [], "tower", at(100, 60))).toBe(false);
+  });
+  it("asks once a spot, waits for the server's word, and says what is true there", () => {
+    const a = new WallAsk(), sent: any[] = [], send = (m: object) => void sent.push(m), r = at(100, 60);
+    expect(a.line("tower", r, 0, 1000, send)).toBeNull(); expect(a.line("tower", r, 0, 1016, send)).toBeNull();
+    expect(sent).toEqual([{ t: "plan", a: "ask", k: "tower", f: 0, x: 100, y: 60 }]);
+    a.take({ kd: "tower", f: 0, x: 98, y: 58, r: 1 }); expect(a.line("tower", r, 0, 1100, send)).toBe(LEAVES_GAP);
+    a.take({ kd: "tower", f: 0, x: 98, y: 58, r: 2 }); expect(a.line("tower", r, 0, 1100, send)).toBe(GOES_ROUND);
+    expect(a.line("tower", at(102, 60), 0, 1100, send)).toBeNull(); expect(sent).toHaveLength(1); // moved on: its turn comes
+    expect(a.line("tower", at(102, 60), 0, 1400, send)).toBeNull(); expect(sent).toHaveLength(2);
+    a.line("tower", at(102, 60), 0, 3500, send); expect(sent).toHaveLength(3); // the town may have changed
+    a.take({ kd: "tower", f: 0, x: 100, y: 58, r: 0 }); expect(a.line("tower", at(102, 60), 0, 3501, send)).toBeNull();
+    a.clear(); expect(a.line("tower", r, 0, 9000, send)).toBeNull();
   });
 });

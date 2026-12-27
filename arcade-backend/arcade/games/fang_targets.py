@@ -74,7 +74,7 @@ class Targets:
         self._tg_stuck = {}  # k -> since when it is stuck on a reason of STUCK
         self._size_sent = -1e9  # when the size target last sent somebody for food or water
         self._store_sent = {}  # good -> (day, how many it sent that day because the store was short)
-        self._tg_line = (None, 0)  # (what it was worked out for, the wood the wall's missing pieces cost)
+        self._tg_line = (None, [])  # (what it was worked out for, [(the place of a missing piece of the wall, its wood)])
         self._spare = (0, -1e9)  # who can be spared (`vc`), when it was worked out
         self._tg_said = set()  # (k, day): the setter was told
         self._tg_first = set()  # players whose next view has it
@@ -657,9 +657,12 @@ class Targets:
                 key = (self.hknown_ver, self.town_ver, self.town_plan)
                 if self._tg_line[0] != key:
                     known = {self._plan_ident(row) for row, _ in self.hrows.values()}
-                    self._tg_line = (key, sum(COST[e[0][0]]["wood"] for e in self._plan_pieces()
-                                              if e[1][0] == "line" and e[1] not in known and e[1] not in self.town_out))
-                p.line = self._tg_line[1]
+                    rows = [row for row, _ in self.hrows.values()]
+                    left = [(tuple(e[2]), COST[e[0][0]]["wood"]) for e in self._plan_pieces()
+                            if e[1][0] == "line" and e[1] not in known and e[1] not in self.town_out and
+                            self._in_its_place(self._piece_item(e), rows) is None]  # no bot can build one a person's building is in
+                    self._tg_line = (key, left)
+                p.line = sum(wood for at, wood in self._tg_line[1] if at not in self.stuck)  # nor where somebody stands on their word
                 if p.line and not self._people_hands():  # a bot pays a piece only with this much there: with a few missing it is more
                     p.line = max(p.line, self.bot_keep()["wood"] + COST["wall"]["wood"] - self.plan_reserve()[0])
         return p.line

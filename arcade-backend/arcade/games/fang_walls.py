@@ -18,6 +18,7 @@ from .fang_village import COMMAND_R, KINDS, upkeep_need
 HANDS = 2  # a bot's sites at a time, at most
 CAP_WORKERS = 5  # bots' hands + people's plan builders: one for every so many workers, rounded up
 STAND_S = 5.0  # who stands on a missing piece so long isn't just passing (x f)
+AWAY_S = 2.0  # away longer than this: the next time there is a new one
 SPOT_RINGS = (2.0, 3.0, 4.5, 6.0, 8.0)  # metres from a piece of the line to where who steps off it goes on standing
 LOOK = 6  # of so many missing pieces a hand takes the nearest
 PIECE_S = 8.0  # a piece of the line takes a hand so long, with the way there (x f)
@@ -44,11 +45,12 @@ class BotWalls:
     def _walls_init(self):
         self.bot_hands: dict = {}  # hero bot pid -> its Hands
         self._wall_left = (None, (), ())
-        self._wall_items = (None, {})  # (plan, its pieces' identity -> item, in build order)
+        self._wall_items = (None, {})  # (`town_lay()`, its pieces' identity -> item, in build order)
         self._wall_day = None  # (day, plan) the wall went first
         self._bots_work = (None, 0.0)  # (the day, the plan and the bots' pieces as remembered, since when)
         self._hand_look = (None, 0, False)  # (a tick and its stock, `_hand_cap`, `_dawn_covered`)
-        self._on_line: dict = {}  # uid -> (the missing piece it stands on, since when)
+        self._on_line: dict = {}  # (uid, the place of a missing piece it stands on) -> (since when, last seen there)
+        self.stuck: dict = {}  # `_stand_look`
         self.gaps_told: dict = {}  # a person's building in the line's place -> the last day whose nightfall its owner was warned of
 
     def hands_on(self) -> bool:
@@ -60,8 +62,9 @@ class BotWalls:
         from here: an item, or None for the next piece of the line). Worked out once a change of either."""
         key = (self.hknown_ver, self.town_ver, self.town_plan)
         if self._wall_left[0] != key:
-            if self._wall_items[0] != self.town_plan:
-                self._wall_items = (self.town_plan, {e[1]: self._piece_item(e) for e in self._plan_pieces() if e[0][0] != "forge"})
+            pieces, lay = self._plan_pieces(), self.town_lay()
+            if self._wall_items[0] is not lay:
+                self._wall_items = (lay, {e[1]: self._piece_item(e) for e in pieces if e[0][0] != "forge"})
             items, known, out = self._wall_items[1], {self._plan_ident(row) for row, _ in self.hrows.values()}, self.town_out
             queue = [(items[e[1]], far) for e, far, _ in self._line_queue(known)]
             stood = sum(at not in out for at in self._plan_ring) - len(queue)
@@ -177,45 +180,53 @@ class BotWalls:
     # ------------------------------------------------------------------------------------------- what stands in its place
     def _gap_tick(self):
         """Once a second: the line stands but for places something of a person's is in. Bots don't touch that, so its owner
-        is told of the gap: once, and again GAP_WARN_S before each nightfall while it is open ("Numbers (TP)" 13 c)."""
+        is told of the gap when the wall can't go round it (fang_bend): once, and again GAP_WARN_S before each nightfall while it is open ("Numbers (TP)" 13 c)."""
         if self.tick_no % self.TICK != 11:
             return
         self.forges_tell()
         if self.town_plan < 0 or self.night() or self.bot_village():
+            self.stuck = {}
             return
+        if self.town_bends:
+            self.bends_look()
         queue = self._wall_plan()[0]
+        self._stand_look(queue)
         if not queue:
             return
         rows = [row for row, _ in self.hrows.values()]
         if any(row[7] < 3 and self._plan_ident(row)[0] == "line" for row in rows):
             return
-        found = {}
+        found, blocked, open_ = {}, {}, False
+        ids = {it: at for at, it in self._wall_items[1].items()}
         for it, _ in queue:
-            b = self._in_its_place(it, rows)
+            b, who = self._in_its_place(it, rows), self.stuck.get(it[2:4])
             if b is not None:
-                found.setdefault(b.bid, (b.owner, f"your {b.kind} is in its place", it))
-                continue
-            who = self._stands_there(it)
-            if who is None:
-                return  # this one can still be built
-            found.setdefault((who[0], it[2:4]), (*who[1:], it))
+                blocked[ids[it]] = b
+            elif who is not None:
+                found.setdefault((who[0], it[2:4]), (*who[1:], it))
+            else:
+                open_ = True
+        if open_:
+            return  # one can still be built
+        for at in self.bend_round(blocked, not found):  # buildings only, and no bend while somebody stands in another gap
+            b = blocked[at]
+            found.setdefault(b.bid, (b.owner, f"your {b.kind} is in its place", self._wall_items[1][at]))
         late = self._night_times()[1] - self.t <= GAP_WARN_S * self._f()
         for key, (pid, why, it) in found.items():
             told = self.gaps_told.get(key)
-            if (told is None or late and told < self.day) and self._present(pid):
+            if pid and (told is None or late and told < self.day) and self._present(pid):  # "": nobody to tell
                 self.gaps_told[key] = self.day if late else self.day - 1
                 _, _, x, y, along, _ = it
                 v = self.m["village"]
                 wall = ("north" if y > v["y"] else "south") if along else ("east" if x > v["x"] else "west")
                 self.emit("word", side=self.HUMANS_SIDE, to=pid, line=f"Gap in the {wall} wall: {why}.")
 
-    def _stands_there(self, it):
-        """Who keeps this piece of the line out by standing there on a person's word, for STAND_S already: (uid, that person,
-        the words for them), or None. Everybody else walks on, or steps aside (`_clear_spot`)."""
-        x0, y0, x1, y1 = self.footprint(it[1], it[2], it[3], it[4])
-        out, on = None, set()
-        for u in self.units.values():
-            if not u.alive or u.side != self.HUMANS_SIDE or not (x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5):
+    def _stand_look(self, queue):
+        """Who keeps a missing piece of the line out by standing there on a person's word, for STAND_S already: `stuck`,
+        {the piece's place: (uid, that person, the words for them)}. Everybody else walks on, or steps aside (`_clear_spot`)."""
+        self.stuck, there, on = {}, [], {}
+        for u in self.units.values() if queue else ():
+            if not u.alive or u.side != self.HUMANS_SIDE:
                 continue
             if u.pid is not None:
                 pid, why = u.pid, "you stand in its place"
@@ -225,15 +236,18 @@ class BotWalls:
                 pid, why = self.posted_by(u), "somebody you posted stands in its place"
             else:
                 continue
-            on.add(u.uid)
-            was = self._on_line.get(u.uid)
-            if was is None or was[0] != it[2:4]:
-                was = self._on_line[u.uid] = it[2:4], self.t
-            if out is None and pid is not None and pid not in self.bots and self.t - was[1] >= STAND_S * self._f():
-                out = u.uid, pid, why
-        for uid in [k for k, (at, _) in self._on_line.items() if at == it[2:4] and k not in on]:
-            del self._on_line[uid]
-        return out
+            if pid is not None and pid not in self.bots:
+                there.append((u, pid, why))
+        for it, _ in queue if there else ():
+            x0, y0, x1, y1 = self.footprint(it[1], it[2], it[3], it[4])
+            for u, pid, why in there:
+                if x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5:
+                    at = u.uid, it[2:4]
+                    since, seen = self._on_line.get(at, (self.t, self.t))
+                    on[at] = since if self.t - seen <= AWAY_S else self.t, self.t
+                    if self.t - on[at][0] >= STAND_S * self._f():
+                        self.stuck.setdefault(it[2:4], (u.uid, pid, why))
+        self._on_line = {**{at: v for at, v in self._on_line.items() if self.t - v[1] <= AWAY_S}, **on}
 
     # ------------------------------------------------------------------------------------------- who came there through a job
     def posted_by(self, v):
@@ -263,7 +277,7 @@ class BotWalls:
         x0, y0, x1, y1 = at
         here = x0 - 0.5 <= v.x <= x1 + 0.5 and y0 - 0.5 <= v.y <= y1 + 0.5
         if v.job and v.job[0] == "hold":
-            if here or x0 - 1.0 <= v.job[1] <= x1 + 1.0 and y0 - 1.0 <= v.job[2] <= y1 + 1.0:
+            if x0 - 1.0 <= v.job[1] <= x1 + 1.0 and y0 - 1.0 <= v.job[2] <= y1 + 1.0:
                 spot = self._spot_inside(v.job[1], v.job[2], at) or self._aside_spot(v, at, pads)
                 if spot is not None:
                     old, v.job = v.job, ("hold", *spot)

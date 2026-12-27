@@ -46,6 +46,7 @@ class BotPair:
         self.pair_log: list = []  # every pair called: for tests and counts, never sent
         self.day_prey: dict = {}  # {day: workers the coven's bots killed from their day hides} (fang_botday.day_prey_full)
         self.pair_hurt = None  # the night on which two hurt ones waited first (item 13)
+        self._outside = (None, None)  # (vknown_ver, the cells its side knows a way to from outside) (fang_assault)
         self.vgaps: dict = {}  # bid -> (x, y): the middle of a wall or gate the vampires' side saw gone
 
     def pairs(self) -> bool:
@@ -133,6 +134,7 @@ class BotPair:
         bid = call["bid"]
         x0, y0, x1, y1 = self.vrows[bid][0][2:6]
         self.pair = {"day": self.day, "bid": bid, "spot": call["spot"], "gap": ((x0 + x1) / 2, (y0 + y1) / 2),
+                     "face": self._piece_face(bid),
                      "lead": u.uid, "edge": self._pair_edge(u, bid), "with": False,  # its vampire: the one that called
                      "until": self.t + limit * self._f(), "pids": {c.pid for c in two} | {u.pid}, "uids": call["uids"],
                      "subs": [c.sub for c in two], "saw": {},  # saw: who struck, and whether a human saw it do so
@@ -273,16 +275,14 @@ class BotPair:
                 m["stage"] = "back"
 
     def _pair_front(self, c, m):
-        """Where c stands to strike its piece, as its side remembers it: before the outer face, the two side by side. From
+        """Where c stands to strike its piece, as its side remembers it: before the face `_piece_face` chose, the two side by side. From
         inside (`then` back) the nearest point of it."""
         x0, y0, x1, y1 = self.vrows[m["bid"]][0][2:6]
         if m["then"] == "back":
             return min(max(c.x, x0), x1), min(max(c.y, y0), y1)
-        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        cx, cy, side = (x0 + x1) / 2, (y0 + y1) / 2, STAND_M if m["k"] else -STAND_M
-        if x1 - x0 >= y1 - y0:
-            return cx + side, y1 + STAND_M if cy >= vy else y0 - STAND_M
-        return x1 + STAND_M if cx >= vx else x0 - STAND_M, cy + side
+        dx, dy = self.pair["face"]
+        side = STAND_M if m["k"] else -STAND_M
+        return (x0 + x1) / 2 + dx * ((x1 - x0) / 2 + STAND_M) + side * abs(dy), (y0 + y1) / 2 + dy * ((y1 - y0) / 2 + STAND_M) + side * abs(dx)
 
     def _pair_sees(self, c, v):
         return v is not None and v.alive and v.side == self.HUMANS_SIDE and v.post is None and \
@@ -384,7 +384,7 @@ class BotPair:
         """The middles of the gaps its side knows and hasn't seen closed since; none where the pair's rules don't hold."""
         if not self.vgaps or not self.pairs():
             return ()
-        built = self._known_built()
-        for bid in [k for k, at in self.vgaps.items() if self.nav.cell_of(*at) in built]:
+        built, out = self._known_built(), self._known_outside()  # not from outside: a wall goes round it since
+        for bid in [k for k, at in self.vgaps.items() if (c := self.nav.cell_of(*at)) in built or out is not None and c not in out]:
             del self.vgaps[bid]
         return self.vgaps.values()

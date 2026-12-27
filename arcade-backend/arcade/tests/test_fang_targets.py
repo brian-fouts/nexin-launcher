@@ -1391,6 +1391,21 @@ def test_the_last_pieces_keep_what_a_bot_needs_there_to_pay_one():
     assert armed(g, need + 20) == 1 and g.bot_pays(g._wall_plan()[0][0][0])
 
 
+def test_no_wood_waits_for_a_piece_that_a_person_keeps_out():
+    """A person's building in its place, or somebody they posted there: no bot can spend that wood."""
+    g, r = walled(2)
+    left = [g._piece_item(e) for e in g._plan_pieces() if e[1][0] == "line" and e[1] not in {g._plan_ident(x) for x, _ in g.hrows.values()}]
+    assert len(left) == 2 and g._line_wood(g._town_count()) > 20
+    g.stuck = {left[0][2:4]: (1, "h0", "")}
+    b = g.place_building("torch", left[1][2] - (1 if left[1][4] else 0), left[1][3] - (0 if left[1][4] else 1), owner="h0")
+    assert b is not None
+    g._side_sees_buildings(H, force=True)
+    g.hknown_ver += 1
+    assert g._line_wood(g._town_count()) == 0
+    g.stuck = {}
+    assert g._line_wood(g._town_count()) >= 10
+
+
 def test_a_click_on_arm_pays_whatever_the_wall_needs():
     g, r = walled()
     hero = unit(g, "h0")
@@ -2361,7 +2376,7 @@ def busy_village():
     for k in range(10):
         g._set_target("h0", k, g.target_cap(k))
     g._line_wood(g._town_count())  # the plan's pieces are laid out once a plan, by its builders' first pass or the bots
-    g._tg_line = (None, 0)
+    g._tg_line = (None, [])
     return g
 
 

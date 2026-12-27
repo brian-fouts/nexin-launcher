@@ -242,7 +242,10 @@ class CreatureRules:
     def _num(v):
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
             return 0.0
-        return max(-1.0, min(1.0, float(v)))
+        try:
+            return max(-1.0, min(1.0, float(v)))
+        except OverflowError:  # a whole number no float can hold
+            return 0.0
 
     def batters(self, c, b):
         """A creature may batter this building: a bear or boar (N5), a wall or gate (step 8) its side knows."""

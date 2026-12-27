@@ -26,7 +26,7 @@ import { SelectMarks } from "./fangSelectMarks";
 import { EDIT_READ_MS, TargetLines, Targets, VILLAGE_KEY, VILLAGE_TIP, WAIT_READ_MS, ROWS as TARGET_ROWS, editLine, tipDue, waitLine } from "./fangTargets";
 import { TargetPanel, VillageButtons } from "./fangTargetPanel";
 import { Crew, FORGE_SHOP, FirstMeetings, choiceLine, crewPanel, firstTitle, forgeAt, forgeItems, forges, freeLine, freeTile, lampWood, smithLine, smithTrouble, type FirstTitle } from "./fangSkills";
-import { CHANGE_TILE, NextStep, PLAN_KEY, PLAN_TILE, PLAN_WHO, StandsLine, VoteState, PROPOSE_R, byStorehouse, offerRows, emptyLine, planLine, planOf, planRow, planState, planTip, rowId, type Plan, type PlanState } from "./fangPlan";
+import { CHANGE_TILE, NextStep, WallAsk, inLinesWay, PLAN_KEY, PLAN_TILE, PLAN_WHO, StandsLine, VoteState, PROPOSE_R, byStorehouse, offerRows, emptyLine, planLine, planOf, planRow, planState, planTip, rowId, type Plan, type PlanState } from "./fangPlan";
 import { PlanPanel, changeView, voteView } from "./fangVote";
 import { PlanGhosts } from "../art/fangGhosts";
 import { TitleLabels } from "./fangTitleLabels";
@@ -477,6 +477,12 @@ export default function fang(c: GameCtx): GameClient {
 
   /** Why no smith could work there (VS-R15), as far as this side's own map shows; null: nothing to say. */
   const trouble = (s: ReturnType<typeof site>) => (s && bm.picked ? smithTrouble(bm.picked, s.f, bm.f, rows, MAP) : null);
+  /** TP 13 b: what the plan's wall does round it, when it would stand in the line's place. */
+  const wallAsk = new WallAsk();
+  const wallLine = (s: ReturnType<typeof site>, now: number) => {
+    if (!s || !bm.picked) wallAsk.clear();
+    return s && bm.picked && inLinesWay(plan, rows, bm.picked, s.f) ? wallAsk.line(bm.picked, s.f, bm.f, now, (m) => c.send(m)) : null;
+  };
 
   // ------------------------------------------------------------------------------------------ input
   const key = (e: KeyboardEvent) => e.key.toLowerCase();
@@ -673,6 +679,7 @@ export default function fang(c: GameCtx): GameClient {
         }
         if (e.k === "smith") { const t = smithLine(e); if (t && side === HUMANS) say(t, "news"); continue; } // VS: to the player who ordered it
         if (e.k === "word") { if (person() && typeof e.line === "string") say(e.line, "news", null, 10000); continue; } // TP 13: to one player, about their building at the wall's line
+        if (e.k === "wallask") { if (person()) wallAsk.take(e); continue; } // TP 13 b
         if (e.k === "empty") { const t = emptyLine(e); if (t && side === HUMANS) say(t, "news", null, 10000); continue; } // UD1: a death emptied the forge or the plan
         if (e.k === "plan") { // TP: the round is over; the plan is named
           if (!person()) continue;
@@ -792,7 +799,7 @@ export default function fang(c: GameCtx): GameClient {
         const first = hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit, torch0: torch0 ?? 0, ringN: st?.ring_n, dusk60: !!dusk, ...(town ? { plan: planTip(town, !!dusk) } : {}) })
           ?? dayTwoHint("humans", day, phase, found) : null;
         // brief step 9: command prompt > danger > dusk > goal tip > knowledge (fangHintSlot); a waiting G/E/T prompt is never hidden
-        const stand = bm.picked ? trouble(site()) : null; // VS: no room for a smith, before the click
+        const spot = bm.picked ? site() : null, stand = trouble(spot) ?? wallLine(spot, now); // VS: no room for a smith, TP 13 b: the wall's place; before the click
         const f = factor(speed), dayT = t - (day - 1) * (DAY_S + NIGHT_S) * f; // VS item 9: one new thing at a time, after RP's own lines
         if (!villageMet && targets.tg && targets.none && tipDue({ acts: handActs, day, phase, sinceDawn: dayT, f })) { villageMet = true; tips.add("village", VILLAGE_TIP); } // ST
         const met = meet.tick({ title: title1, day, phase, sinceDawn: dayT, f, forges: built.forge ?? 0,

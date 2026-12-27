@@ -88,6 +88,7 @@ async def test_consumer_drops_big_messages_before_decoding():
     c = consumer()
     await c.receive(text_data=json.dumps({"act": "buy", "slot": "damage", "pad": "x" * 5000}))
     await c.receive(text_data="{not json")  # small and broken: ignored, no crash
+    await c.receive(text_data="[" * 4000)  # deeper than the decoder goes
     await c.receive(bytes_data=b"\x00" * 10)
     await c.receive(text_data=json.dumps({"act": "buy", "slot": "damage"}))
     assert c.room.got == [{"act": "buy", "slot": "damage"}] and not c.closed

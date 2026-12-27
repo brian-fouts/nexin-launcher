@@ -47,7 +47,7 @@ class PlanBuild:
         self._plan_again = False
         self._plan_more = False  # pieces beyond the ones listed
         self._plan_due = False
-        self._plan_of = (None, ())  # (plan, its pieces with their identity, spot and footprint)
+        self._plan_of = (None, ())  # (`town_lay()`, its pieces with their identity, spot and footprint)
         self._plan_ring = ()  # the identities of its line, in wall order
         self._plan_ids: dict = {}  # bid -> `ident`: a building never moves
         self._plan_hold: dict = {}  # bid -> not before
@@ -118,10 +118,11 @@ class PlanBuild:
 
     def _plan_pieces(self):
         """The plan in force in build order: [(piece, ident, (x, y), footprint), ...]."""
-        if self._plan_of[0] != self.town_plan:
-            self._plan_of = (self.town_plan, [(p, fang_plans.ident(p), fang_plans.spot(self, p), self._plan_foot(p))
-                                              for p in self.town_lays[self.town_plan]["pieces"]])
-            self._plan_ring = tuple(fang_plans.ident(p) for p in self.town_lays[self.town_plan]["line"])
+        lay = self.town_lay()
+        if self._plan_of[0] is not lay:
+            self._plan_of = (lay, [(p, fang_plans.ident(p), fang_plans.spot(self, p), self._plan_foot(p))
+                                              for p in lay["pieces"]])
+            self._plan_ring = tuple(fang_plans.ident(p) for p in lay["line"])
         return self._plan_of[1]
 
     def _line_queue(self, known):
@@ -251,7 +252,7 @@ class PlanBuild:
         self._plan_shut = {at: t for at, t in self._plan_shut.items() if t > self.t}
         if tries >= LOOK_MAX and not new:
             self._plan_shut.update((at, self.t + SHUT_S) for at in shut)
-        if self.town_lays[self.town_plan]["stone"] and not new and not self.plan_dear:  # every piece that can stand does
+        if self.town_lay()["stone"] and not new and not self.plan_dear:  # every piece that can stand does
             taken = {v.job[1] for v in self.units.values() if v.alive and v.job and v.job[0] == "plan" and len(v.job) > 2}
             for row in line:
                 if row[0] in torn or row[0] in taken or row[0] in self._upgrading:  # one mason a wall
@@ -500,7 +501,7 @@ class PlanBuild:
             self._plan_ident(b.row()) in self._town_idents()
 
     def _town_idents(self):
-        return {fang_plans.ident(p) for p in self.town_lays[self.town_plan]["pieces"]}
+        return {fang_plans.ident(p) for p in self.town_lay()["pieces"]}
 
     def may_undo(self, pid, b):
         """Person pid may cancel or take down b, whoever put it up: a bot's, or a piece of the plan."""

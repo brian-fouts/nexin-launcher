@@ -14,6 +14,7 @@ Fair perception: people, bows, towers and pieces from what this bot saw (K1) and
 import math
 
 from . import fang_village
+from .fang_pair import STAND_M
 
 START_BLOOD, LATE_BLOOD, LATE_S = 0.8, 0.65, 100.0  # item 12: it starts with this much blood; from night second 100 (x f) with 0.65
 WHOLE = 280.0 / 320.0  # item 13: of their full strength, together
@@ -24,6 +25,7 @@ CROWD_M = 8.0  # "most people": how many of them within this of each other
 PIECE_TIE_M = 2.0
 PIECE_TRIES = 4  # pieces with no dark spot or no dark way to it, before it gives up for a while
 EDGE_M = 20.0  # the dark's edge before the piece at most this far from it
+OUT_M = 6.0  # round the known line: from here on it is outside
 CLAW_M = 1.8  # it claws from here, the beasts stand 1 m before the face
 CLAW_BLOOD = 0.5  # item 12: breaks off below
 FOLLOW_TRIES = 5
@@ -71,7 +73,7 @@ class Assault:
         seen = self._people_seen(u, self.t - PEOPLE_S * self._f())
         at = max(seen, key=lambda p: (sum(math.dist(p, q) <= CROWD_M for q in seen), -math.dist(p, mid)), default=mid)
         near = sorted((math.dist(at, seg), bid, seg) for bid in self.vknown
-                      if bid not in but and (seg := self._known_segment(bid)) is not None)
+                      if bid not in but and (seg := self._known_segment(bid)) is not None and self._piece_face(bid) is not None)
         if not near:
             return None
         best = [e for e in near if e[0] <= near[0][0] + PIECE_TIE_M]
@@ -117,17 +119,55 @@ class Assault:
 
     def _pair_edge(self, u, bid):
         """(metres of light, the dark spot nearest to the piece, where it claws from)."""
-        front = self._claw_front(bid)
+        front = self._claw_front(bid, self._piece_face(bid))
         ent = self._visit_entry(u, *front, EDGE_M, start=0.0, gap=0.0)
         return (*ent, front) if ent is not None else None
 
-    def _claw_front(self, bid):
+    def _claw_front(self, bid, face):
         x0, y0, x1, y1 = self.vrows[bid][0][2:6]
-        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        if x1 - x0 >= y1 - y0:
-            return cx, y1 + CLAW_M if cy >= vy else y0 - CLAW_M
-        return x1 + CLAW_M if cx >= vx else x0 - CLAW_M, cy
+        dx, dy = face
+        return cx + dx * ((x1 - x0) / 2 + CLAW_M), cy + dy * ((y1 - y0) / 2 + CLAW_M)
+
+    def _piece_face(self, bid):
+        """The face the three strike this piece from, (dx, dy): the one away from the village's middle, else the other, where
+        its side knows a way from outside to every place before it. None: neither, as at the side of a wall that goes round
+        a building."""
+        x0, y0, x1, y1 = self.vrows[bid][0][2:6]
+        cx, cy, out = (x0 + x1) / 2, (y0 + y1) / 2, self._known_outside()
+        wide = x1 - x0 >= y1 - y0
+        k = 1 if (cy >= self.m["village"]["y"] if wide else cx >= self.m["village"]["x"]) else -1
+        for face in ((0, k), (0, -k)) if wide else ((k, 0), (-k, 0)):
+            x, y = self._claw_front(bid, face)
+            if out is None or all(self.nav.cell_of(x + s * abs(face[1]), y + s * abs(face[0])) in out for s in (-STAND_M, 0, STAND_M)):
+                return face
+        return None
+
+    def _known_outside(self):
+        """The cells round the line its side remembers that are walked to from outside, by what it remembers of buildings;
+        None without a line. Worked out once a change of that."""
+        if self._outside[0] == self.vknown_ver:
+            return self._outside[1]
+        box, nav, out = self._known_line_box(), self.nav, None
+        if box is not None:
+            built, walk = self._known_built(), nav.static_walk
+            w, c = nav.w, nav.cell
+            i0, j0 = max(0, int((box[0] - OUT_M - nav.x0) // c)), max(0, int((box[1] - OUT_M - nav.y0) // c))
+            i1, j1 = min(w - 1, int((box[2] + OUT_M - nav.x0) // c)), min(nav.h - 1, int((box[3] + OUT_M - nav.y0) // c))
+            free = {k for j in range(j0, j1 + 1) for k in range(j * w + i0, j * w + i1 + 1) if walk[k] == 1} - built
+            rim = {j * w + i for j in (j0, j1) for i in range(i0, i1 + 1)} | {j * w + i for j in range(j0, j1 + 1) for i in (i0, i1)}
+            todo = list(rim & free)
+            out = set(todo)
+            free -= out
+            while todo:
+                k = todo.pop()
+                for n in (k - 1, k + 1, k - w, k + w):
+                    if n in free:
+                        free.discard(n)
+                        out.add(n)
+                        todo.append(n)
+        self._outside = (self.vknown_ver, out)
+        return out
 
     # ------------------------------------------------------------------------------------------- 12. the start
     def _lead_waits(self, u):

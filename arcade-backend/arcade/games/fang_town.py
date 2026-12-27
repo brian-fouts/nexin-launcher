@@ -209,12 +209,16 @@ class TownPlans:
         if p != self.town_plan or self.town_out:
             self.town_ver += 1
         self.town_plan, self.town_out = p, set()
+        self.bends_switch()
 
     # ------------------------------------------------------------------------------------------- a person's act (TP-R9)
     def plan_act(self, pid, u, msg):
         """{t:"plan", a:"vote", p, r}: a pick in the open round r. {t:"plan", a:"propose", p}: a new vote, by a hero at
         the storehouse; at once when nobody else is here to ask. `u` is their living hero. Returns why not, or None."""
         a, p, r = msg.get("a"), msg.get("p"), msg.get("r", 0)
+        if a == "ask":  # fang_bend
+            self.wall_ask(pid, msg)
+            return None
         if a not in ("vote", "propose") or type(p) is not int or type(r) is not int or not 0 <= p < len(fang_plans.PLAN_IDS):
             return None
         if not self._follow_rate_ok(pid):
@@ -274,7 +278,7 @@ class TownPlans:
     # ------------------------------------------------------------------------------------------- what the humans get
     def town_line(self):
         """How many walls and gates the plan in force has."""
-        return len(self.town_lays[self.town_plan]["line"])
+        return len(self.town_lay()["line"])
 
     def town_static(self):
         """For the humans' static (TP-R5): `plan` [plan, version, [[kind, x, y, f], ...]], the whole plan in build order
@@ -282,7 +286,7 @@ class TownPlans:
         The client takes off what its own static shows standing. Nothing before the first vote is over."""
         if self.town_plan < 0:
             return {}
-        rows = [[KINDS.index(p[0]), *fang_plans.spot(self, p), p[3]] for p in self.town_lays[self.town_plan]["pieces"]
+        rows = [[KINDS.index(p[0]), *fang_plans.spot(self, p), p[3]] for p in self.town_lay()["pieces"]
                 if fang_plans.ident(p) not in self.town_out]
         return {"plan": [self.town_plan, self.town_ver, rows], "offer": [list(o) for o in self.town_offer],
                 "ring_n": self.town_line()}

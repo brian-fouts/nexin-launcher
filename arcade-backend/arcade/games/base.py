@@ -164,7 +164,7 @@ def num(v, default=0.0, lo=-1e9, hi=1e9) -> float:
     """A client-sent number, made safe."""
     try:
         f = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     if math.isnan(f) or math.isinf(f):
         return default

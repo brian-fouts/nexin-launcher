@@ -191,7 +191,7 @@ class BotPlans:
 
     def _plan_stone(self):
         """Hard, from day 3: the line in stone where the plan has it, the gate first, then on from it."""
-        lay = self.town_lays[self.town_plan]
+        lay = self.town_lay()
         if self.day < 3 or self.bot_skill != "hard" or not lay["stone"]:
             return None
         rows = {self._plan_ident(row): row for row, _ in self.hrows.values()}

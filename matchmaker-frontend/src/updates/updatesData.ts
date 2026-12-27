@@ -82,7 +82,7 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Of Fire and Fang': {
-    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights and sounds; vampire bots lurk', 'Natural motion; wolf, pike, vampire, bear moves'],
+    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights and sounds; vampire bots lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Village walls go round your buildings'],
     new: [
       { date: '2026-12-27', items: ['Buildings cast torch shadows that hide vampires', 'Unseen deaths stay secret; dawn names shadows', 'Village targets: say how many you want', 'Bots finish walls; burnt nests expose vampires', 'Build menu fits phones; crowded villages smoother', 'Vampire bots come every night, better fed'] },
       { date: '2026-12-26', items: ['Vote for town plans; next step shown', 'Buildings show damage; villagers repair; walls join', 'Vampires claw buildings (X); hidden kills noticed', 'Villagers gain skills, titles; forge makes weapons', "Your orders beat bots'; phones: buttons, clock"] },

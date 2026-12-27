@@ -5969,6 +5969,7 @@ a bot (item 11a) is his: the bot finds another for that site or leaves it. Item 
 
 *Built (2026-12-27):* `fang_walls.py`; checks 1 to 7 in `test_fang_walls.py` and `test_no_takeover.py`. Two things the text above leaves open: "hands" in (b) is how many the bots may have at that moment by (c), and a piece somebody
 stands on is tried again after 0.5 s, as the people's builders do (at 6v6 the water carriers walk through the first gate all day, and every 3 s it stayed open until dusk).
+
 **13. A person's building at the wall's line (2026-12-27; live: an unfinished forge at (84, 60), its work spot (in front of it) on the wall piece at (84, 57), 4 m open all night)**
 
 *a. The work spot gives way, the forge doesn't* (this release; replaces the turned front of 99ed934c). A bot's wall or gate on the plan's line may take the spot in front of a person's forge, **unfinished or finished**.
@@ -5984,7 +5985,9 @@ stands on is tried again after 0.5 s, as the people's builders do (at 6v6 the wa
 *d. The bend, a step of its own after this release.* Walls must be continuous (owner), so the bots then close the ring **round** it, on the outside, with pieces of their own; the person's building is inside and untouched.
 - Only when every other piece stands and the thing has been there for 60 s; the shortest chain of pieces that joins both ends, at most 8 pieces (80 wood). It counts as line: repaired, and in "k of n". No chain fits: c stays.
 - A tower doesn't count as wall: a piece is 4 m, so beside a tower set off the grid of pieces 2 m stay open.
-- The person's thing goes away later: the bend stays, the straight piece isn't built as well.
+- The person's thing goes away later: the bend stays, the straight piece isn't built as well. The bend counts as the plan's line: fallen pieces are rebuilt in place. If the building goes before the bend is finished, the line that needs fewer pieces holds.
+- **The gate:** the town's only gate is never replaced by a bend; the gap stays with its message. With a second gate that stands and can be reached, the bend is walls only.
+- *Built (2026-12-27):* b and d, `fang_bend.py`; the hint also says when the wall goes round. Somebody who stands in a gap on a person's word begins no bend; that person is told, as in c.
 
 *Done means (item 13), set-up states:* (1) a forge front on the line, unfinished and finished, all three plans: ring closed, forge's place, front, owner and work the same as before, work goes on from the other side, the line comes once. (2) No free side: refused, the gap line comes. (3) Tower, forge, bell, torch on the line: none touched, the gap line names the right side and kind, once and before each nightfall. (4) An all-bot match: equal row by row.
 

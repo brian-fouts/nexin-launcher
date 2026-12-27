@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from arcade.games import fang, fang_assault as fa, fang_nightgame as ng
+from arcade.games import fang, fang_assault as fa, fang_nightgame as ng, fang_plans
 from arcade.tests import test_fang_repair as rp
 from arcade.tests.test_fang_pair import CYCLE, H, know, run, sent, village
 from arcade.tests.timing import perf_scale
@@ -321,3 +321,104 @@ def test_the_follow_costs_no_think_more_than_a_bots_look():
         worst.append(max(ms, default=0.0))
     print("\nfollow, a think:", round(min(worst), 3), "ms")
     assert min(worst) <= 0.3 * perf_scale()
+
+
+# ------------------------------------------------------------------------------------------- a wall round a building
+def bends(sides, kind="tower", dy=0.0):
+    """The closed line with a person's building in the place of a wall in the middle of each of these sides, the bots' wall
+    round it: (game, vampire, {side: the pieces of that bend}, {side: the bid of the piece that stood there}, the rows)."""
+    g, v, _ = village(held=())
+    vx, vy = rp.centre(g)
+    out, fell, rows = {}, {}, {}
+    walls = [b for b in g.buildings.values() if b.kind == "wall"]
+    box = min(b.cx for b in walls), min(b.cy for b in walls), max(b.cx for b in walls), max(b.cy for b in walls)
+    for side in sides:
+        across = side in ("west", "east")
+        edge = {"west": box[0], "north": box[1], "east": box[2], "south": box[3]}[side]
+        on = [b for b in walls if abs((b.cx if across else b.cy) - edge) < 1.0 and (b.y1 - b.y0 > b.x1 - b.x0) == across]
+        for b in sorted(on, key=lambda b: abs(b.cy - vy) if across else abs(b.cx - vx)):
+            at = (b.cx, b.cy)
+            row = g.vrows[b.bid][0]
+            run_ = (g._plan_ident(row),)
+            g.destroy_building(b.bid)
+            del g.vrows[b.bid]
+            t = g.place_building(kind, at[0], at[1] + dy, f=0, owner="h0", done=True)
+            know(g)
+            g.hknown_ver += 1
+            chain = t is not None and g.bend_for(run_)
+            if chain:
+                break
+            if t is not None:
+                g.destroy_building(t.bid)
+            g.place_building("wall", *at, f=row[9], done=True)
+            know(g)
+        assert chain, side
+        fell[side], rows[side] = b.bid, row
+        out[side] = [g.place_building("wall", *fang_plans.spot(g, p), f=p[3], done=True) for p in chain]
+        assert all(out[side])
+        know(g)
+    return g, v, out, fell, rows
+
+
+def test_every_piece_the_pair_may_take_is_struck_from_a_face_reached_from_outside():
+    g, v, new, _, _ = bends(["north", "east", "south", "west"])
+    far = g._walkable(g.play[0] + 4, g.play[1] + 4)
+    ours = {b.bid for bend in new.values() for b in bend}
+    skipped, turned = 0, 0
+    for bid in sorted(g.vknown):
+        if g._known_segment(bid) is None:
+            continue
+        face = g._piece_face(bid)
+        if face is None:
+            skipped += 1
+            assert g._pair_piece(v, [b for b in g.vknown if b != bid]) is None  # the pair never goes for it
+            continue
+        cx, cy = g._known_segment(bid)
+        turned += face[0] * (cx - rp.centre(g)[0]) + face[1] * (cy - rp.centre(g)[1]) < 0
+        g.pair = {"face": face}
+        spots = [g._claw_front(bid, face)] + [g._pair_front(v, {"bid": bid, "then": "in", "k": k}) for k in (0, 1)]
+        for x, y in spots:
+            assert g.nav.cell_of(x, y) not in g._known_built()
+        g.pair = None
+        if bid in ours:  # and by the search the beasts walk by
+            for x, y in spots:
+                q = g.paths.request(g.nav.cell_of(*far), g.nav.cell_of(x, y), "o")
+                assert run(g, 20, lambda: q.done) and q.path, (bid, x, y)
+    print("skipped", skipped, "turned", turned)
+    assert skipped + turned  # the sides of the bends: as built they were struck from between tower and wall
+    for bend in new.values():
+        assert any(g._piece_face(b.bid) is not None for b in bend)
+
+
+def test_a_gap_a_wall_goes_round_is_none_any_more_until_that_wall_falls():
+    g, v, new, fell, rows = bends(["east"], kind="torch", dy=1.0)
+    g.vgaps.clear()
+    for b in new["east"]:
+        del g.vrows[b.bid]
+    g.vknown, g.vknown_ver = set(g.vrows), g.vknown_ver + 1
+    row = rows["east"]
+    g.gap_seen(row)
+    at = (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
+    assert list(g.known_gaps()) == [at]  # nobody of its side saw the new wall yet
+    know(g)
+    assert g.nav.cell_of(*at) not in g._known_built()  # the new wall stands round the place, not in it
+    assert list(g.known_gaps()) == [] and not g.vgaps
+    b = new["east"][len(new["east"]) // 2]
+    g.destroy_building(b.bid)
+    g.gap_seen(g.vrows.pop(b.bid)[0])
+    g.vknown, g.vknown_ver = set(g.vrows), g.vknown_ver + 1
+    assert list(g.known_gaps()) == [(b.cx, b.cy)]
+
+
+def test_the_known_outside_is_worked_out_once_a_change_and_cheap():
+    g, *_ = bends(["south"])
+
+    def once():
+        g.vknown_ver += 1
+        g._known_built()
+        t = time.thread_time()
+        g._known_outside()
+        return 1000 * (time.thread_time() - t)
+    ms, scale = min(once() for _ in range(9)), perf_scale()
+    print(f"known outside: {ms:.3f} ms")
+    assert g._known_outside() is g._known_outside() and ms < 0.6 * scale

@@ -76,7 +76,7 @@ class ArcadeConsumer(AsyncJsonWebsocketConsumer):
             return
         try:
             content = await self.decode_json(text_data)
-        except ValueError:
+        except (ValueError, RecursionError):  # RecursionError: thousands of brackets
             return
         await self.receive_json(content, **kwargs)
 
