@@ -672,6 +672,7 @@ export default function fang(c: GameCtx): GameClient {
           continue;
         }
         if (e.k === "smith") { const t = smithLine(e); if (t && side === HUMANS) say(t, "news"); continue; } // VS: to the player who ordered it
+        if (e.k === "word") { if (person() && typeof e.line === "string") say(e.line, "news", null, 10000); continue; } // TP 13: to one player, about their building at the wall's line
         if (e.k === "empty") { const t = emptyLine(e); if (t && side === HUMANS) say(t, "news", null, 10000); continue; } // UD1: a death emptied the forge or the plan
         if (e.k === "plan") { // TP: the round is over; the plan is named
           if (!person()) continue;
