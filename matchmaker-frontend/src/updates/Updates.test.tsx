@@ -94,6 +94,13 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(u.next.join()).not.toMatch(/Town plans/)
   })
 
+  it('ships the torch shadows on 2026-12-28; vampires that lurk are still to come (Fang light and shadow)', () => {
+    const u = UPDATES['Of Fire and Fang'], items = u.new.find((e) => e.date === '2026-12-28')?.items
+    expect(items).toEqual(expect.arrayContaining(['Buildings cast torch shadows that hide vampires', 'Dawn names the shadow somebody died in', 'Forges near the village centre work faster']))
+    expect(u.next.join()).not.toMatch(/shadows/)
+    expect(u.new.flatMap((e) => e.items).join()).not.toMatch(/lurk/)
+  })
+
   it('ships the Nexin Nebula steering option, and keeps what the shortened lines said (2026-12-25)', () => {
     const u = UPDATES['Nexin Nebula'], items = u.new.find((e) => e.date === '2026-12-25')?.items
     expect(u.next.join()).not.toMatch(/Options|ships/)
