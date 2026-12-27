@@ -519,3 +519,17 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   (infra/k8s/network-policies.yaml). The nightly backup now dumps every database (it only had the launcher's). Before the
   change: /var/backups/k3s on the Orange Pi (cluster database, token, dump of all databases). Postgres 17 -> 19 the same day
   (owner OK; docs/tech/postgres-upgrade.md; the 17 files stay in claim `postgres-data`), then the Orange Pi's OS updates and restart. Weekly check: scheduled Claude task, report only.
+- 2026-12-27: Of Fire and Fang, owner's 2026-12-21 workshop designs ("build it", 2026-12-25). Steps SD, VB, RP, VS, UD, TP, orders, ST and LS are live.
+  Live today, in order: 50d88759 (torch shadows), d07a55fe (raids, burnt nests, soft shadow edges, cheaper crowds, bots finish walls),
+  510b5d32 (walls go round a person's building, hint before the click), d81f6209 (match crash past 40 bodies), 84333554 (all games loaded
+  at pod start, slow first tick gone; 12 games in 1.5 s on the Pi, 98 MiB idle).
+  - Two-day check, due 2026-12-29 (docs/monitoring.md, "First rollout with games loaded at start"): `arcade_gc_seconds` generation 2 under
+    20 ms (none had run yet), pod memory levels off (103 MiB idle before, 116 after three matches). First live 6v6 reading: tick mean 6.5 ms, p99 about 14.
+  - NOT live: the better vampire bot (VB4), work/fang-two-beasts 9fb7a083, release branch work/fang-release-vb4 56da38c6. Design and cto passed; the last
+    playthrough failed on the way home (not home at dawn on 29 of 442 nights, 2 of 365 before). Cause: `bends` in `home_kept` drops the way
+    though no dark way exists. Cure tried in a copy: `bends` also asks for `self.round_way(u, nx, ny) is not None` (2 of 439, light test green).
+    Waits for the owner's yes, since two fix rounds were used up. Then: that condition with a test, a dawn check in the guard, 32/44, suites, a playthrough.
+  - Open with the owner, nothing waits: danger at night behind a finished wall ("Numbers (VB4)": A climb where it's dark, B a reason to go
+    out, C leave it; C holds); may soldiers lay down their weapon; does the town wall throw torch shadows too.
+  - After VB4: Easy's small version, all-bot matches' two old vampire faults (changes the 44). Known red sims, unchanged: seeded 6v6 Normal
+    night 1 contact, nights 1 to 3 [6-6-easy].
