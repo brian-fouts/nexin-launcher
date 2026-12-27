@@ -93,10 +93,16 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(u.next.join()).not.toMatch(/Town plans/)
   })
 
+  it('tells in an entry of its own that vampire bots come every night, and that is no known issue any more (Fang VB4)', () => {
+    const u = UPDATES['Of Fire and Fang']
+    expect(u.new[0]).toEqual({ date: '2026-12-28', items: ['Vampire bots come every night', 'Vampire bots no longer starve near home'] })
+    expect(u.next.join()).not.toMatch(/ease off/)
+  })
+
   it('has one entry for 2026-12-27, with the torch shadows; vampire bots that lurk are still to come (Fang light and shadow)', () => {
-    const u = UPDATES['Of Fire and Fang'], days = u.new.filter((e) => e.date >= '2026-12-27')
-    expect(days).toEqual([{ date: '2026-12-27', items: ['Shadows hide vampires; burnt nests expose them', 'Unseen deaths stay secret; dawn names shadows',
-      'Village targets: say how many you want', 'Walls round your buildings; vampires come nightly', 'Build menu fits phones; crowded villages smoother'] }])
+    const u = UPDATES['Of Fire and Fang'], days = u.new.filter((e) => e.date === '2026-12-27')
+    expect(days).toEqual([{ date: '2026-12-27', items: ['Torch shadows hide, burnt nests expose vampires', 'Unseen deaths stay secret; dawn names shadows',
+      'Village targets: say how many you want', 'Bots finish walls, even round your buildings', 'Build menu fits phones; crowded villages smoother'] }])
     expect(u.next).toContain('Night lights and sounds; vampire bots lurk')
     expect(u.next.join()).not.toMatch(/shadows|walls/)
     expect(u.new.flatMap((e) => e.items).join()).not.toMatch(/lurk/)
