@@ -525,6 +525,7 @@ class CreatureRules:
                 d = e.get("dir", 0)
                 k.ev[eid] = [eid, round(x * 10), round(y * 10), 0 if e["k"] == "body" else 1, d,
                              e.get("until", self.t + self.know_forget)]
+                self.trace_new(pid, eid)
                 self.emit("evidence", to=pid, e=eid, kd=e["k"], w=self.dir_word(d), p=self.place_name(x, y))
                 break
 

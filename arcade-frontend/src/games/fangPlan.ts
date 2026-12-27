@@ -137,17 +137,19 @@ export class StandsLine {
 // ------------------------------------------------------------------------------------------------ the lines
 export const PICK_FIRST = "Pick a villager, then Build the plan (P).", NOW_BUILD = "Now Build the plan (P).";
 /** Item 11b: the next step stands in the status box by day until the first builder of the match has the order, whoever gave
- *  it, and never comes back. `heard`: the server has said who builds, or the vote has just ended (one who joins later knows neither). */
+ *  it, and never comes back. While bots beside them build the plan (`bb` with `pb`) nobody is told to: the box has its usual
+ *  line; the step is back when they stop. `heard`: the server has said who builds, or the vote has just ended (one who joins later knows neither). */
 export class NextStep {
   private heard = false;
   private done = false;
+  private bots = false;
   /** The vote ended before this page. */
   chosen() { this.heard = true; }
   /** `pb`, the villagers who have the order. */
-  take(pb: readonly number[]) { this.heard = true; if (pb.length) this.done = true; }
+  take(pb: readonly number[], bots = false) { this.heard = true; this.bots = bots; if (pb.length) this.done = true; }
   /** `picked`: "worker" (one at least), "other" (soldiers only) or null. */
   line(s: PlanState | null, day: boolean, picked: "worker" | "other" | null): string | null {
-    if (!s || s.k === s.n || !this.heard || this.done || !day || picked === "other") return null;
+    if (!s || s.k === s.n || !this.heard || this.done || this.bots || !day || picked === "other") return null;
     return picked ? NOW_BUILD : PICK_FIRST;
   }
 }

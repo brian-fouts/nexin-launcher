@@ -449,3 +449,76 @@ def test_both_workers_of_a_bot_count_at_the_jobs_they_go_back_to_and_are_not_to_
     g.hold(bots_of(g)[0])  # a raid starts: they finish what is paid, then go back
     assert all(v.leader is None and v.errand for v in vs)
     assert look() == at
+
+
+# --------------------------------------------------------------- the page needn't tell people to build while bots do (`bb`)
+def beside(**kw):
+    from arcade.tests.test_fang_repair import clock as set_clock
+    from arcade.tests.test_fang_targets import beside as village
+    g = village(**kw)
+    set_clock(g, 60.0)
+    return g
+
+
+def flag(g):
+    """What the person's page is told, at the next time `pb` goes out."""
+    g.tick_no = g.tick_no // 80 * 80 + 48
+    v = g.plan_view()
+    assert "pb" in v
+    return v.get("bb", 0)
+
+
+def test_the_page_hears_that_bots_build_only_while_they_do():
+    for skill, want in (("easy", 0), ("normal", 1), ("hard", 1)):
+        assert flag(beside(skill=skill)) == want, skill
+    g = beside()
+    bots, g.bots = g.bots, {p for p in g.bots if g._side_of(p) != g.HUMANS_SIDE}  # only people
+    assert not flag(g)
+    g.bots = bots
+    g.bots.add("h0")
+    assert g.bot_village() and not flag(g)
+    g.bots.discard("h0")
+    g._town_open(1, 1)
+    assert not flag(g)  # a vote: nobody builds
+    g.town_round = None
+    assert flag(g)
+    g.phase = "night"
+    assert not flag(g)
+    g.phase = "day"
+    g._bot_left = (g._bot_left[0], [])  # all they may place stands: what is left is the people's
+    assert not flag(g)
+
+
+def test_the_page_hears_when_the_bots_stop_and_when_they_go_on():
+    """No piece of theirs moves for 60 s x f while some are missing. It comes from what the village remembers alone."""
+    from arcade.games.fang_walls import IDLE_S
+    g = beside()
+    bot = next(p for p in g.bots if g._side_of(p) == g.HUMANS_SIDE)
+    assert flag(g)
+    g.t += IDLE_S * g._f() - 1
+    assert flag(g)
+    it = g.bot_items()[0]
+    b = g.place_building(it[1], it[2], it[3], along_x=it[4], f=it[5], owner=bot)
+    b.owner_uid = g.by_pid[bot]
+    g._side_sees_buildings(g.HUMANS_SIDE, only=[b], force=True)
+    assert flag(g)
+    g.t += IDLE_S * g._f() - 1
+    assert flag(g)
+    for u in g._players():  # fallen where nobody saw it: not told before the standstill tells it
+        if u.pid in g.bots:
+            u.alive = False
+    assert flag(g)
+    g.t += 2
+    assert not flag(g) and g.bot_items() and g.phase == "day"
+    g.destroy_building(b.bid)
+    if g.lost_known(b.bid) is not None:
+        assert not flag(g)  # lost unseen: no word
+    g.hrows.pop(b.bid, None)
+    assert flag(g)
+
+
+def test_only_people_hear_of_the_bots_building():
+    g = beside()
+    v = next(u.pid for u in g._players() if u.side == g.VAMPIRES_SIDE)
+    g.tick_no = 48
+    assert g.view("h0").get("bb") == 1 and "bb" not in g.view(v)

@@ -252,6 +252,18 @@ describe("item 11: the next step stands in the status box, and the page counts w
     tick({ pb: [40] }); expect(status()).toContain("WASD to walk");
     tick({ pb: [] }); expect(status()).toContain("WASD to walk"); pickWorker(); tick(); expect(status()).not.toContain("Now Build");
   });
+  it.each([1280, 844, 740, 700, 390])("%i px: not while bots beside them build the plan; its progress stays, and the step is back when they stop", async (width) => {
+    await start(); (dom.stage as any).clientWidth = width; dom.dispatch(dom.window, "resize");
+    const narrow = width < 700, pick = narrow ? "Pick a villager, then Build the plan." : "Pick a villager, then Build the plan (P).", now = narrow ? "Now Build the plan." : "Now Build the plan (P).";
+    tick({ pb: [] }, inForce); expect(status()).toContain(pick); // Easy, or only people: no `bb`
+    tick({ pb: [], bb: 1 });
+    for (let i = 0; i < 60; i++) { tick(); expect(status()).not.toMatch(/Build the plan/); } // between two `pb`
+    expect(status()).toContain("0 of 3"); if (width === 1280) expect(status()).toContain("WASD to walk. Stay in the light at night.");
+    pickWorker(); tick(); expect(status()).not.toMatch(/Build the plan/); key("Escape");
+    tick({ pb: [] }); expect(status()).toContain(pick); pickWorker(); tick(); expect(status()).toContain(now); key("Escape");
+    tick({ pb: [], bb: 1 }); expect(status()).not.toMatch(/Build the plan/);
+    tick({ pb: [40] }); tick({ pb: [] }); expect(status()).not.toMatch(/Build the plan/); // a person's builder: over for good, as before
+  });
   it("one who joins later sees it once the server has said that nobody builds; not at night, not for a fallen hero", async () => {
     await start(); tick({}, inForce); expect(status()).toContain("WASD to walk");
     tick({ pb: [] }); expect(status()).toContain("Pick a villager, then");

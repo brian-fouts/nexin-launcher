@@ -1665,6 +1665,7 @@ Humans only: a vampire or a watcher gets none of these fields, events or texts. 
 - `pv`, only while a vote is open, on a change and every 2 s: `[round, end on the clock x 10, plan that stands if nobody votes, proposer's uid or 0, plan proposed or -1, my pick or -1, [plan, votes, 0 / 1 / 2 as in offer], ...]`. The client counts down itself in real seconds;
   it closes at the end time or on the event `plan`.
 - `pb`: uids with the "Build the plan" order, on a change and every 4 s; `[]` once when the last one lost it; absent if nobody has it. Keep the last one.
+  `bb` 1 beside it while bots beside the people build the plan (`bots_at_plan`, from what the village remembers alone); left out: no.
 - `mend` (repairers) now every 2 s instead of every 1 s, a change at once. Keep the last one.
 - Unit states are the old ones: 7 building (also at a plan piece), 5 repairing. Between two pieces a builder stands (0) for up to half a second. Turning a wall to stone takes no time at the wall.
 
@@ -1991,6 +1992,10 @@ LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall"
 - **How:** both images on the same idle Pi worker, one after the other; same seed and line-up, 3 matches each, CPU time per tick; then the old game code on the new image, which separates code from Python. About half an hour. Not on a worker with live matches.
 - **Where to look:** if it's the code, profile `fang_build.py`, `fang_night.py`, `fang_botplan.py` and `fang_village.py`; if it's Python, compare the pinned packages and the image's build of Python.
 - **When:** when the live average passes 4 ms or the slowest 1% passes 10 ms, before more matches share a worker, or before the next Python update. Otherwise leave it.
+
+**When a bot leading a raid falls, his two soldiers stay where they stood (noted 2026-12-27, older than the raid rule)**
+- **What:** 21 and 23 m from the village centre in the cto's try; one was still outside at nightfall.
+- **Where to look:** `_raid_step` / `_raid_end` in `fang_botplan.py` only run on the leader's own turn. They should walk home by what they saw themselves, never at a death nobody saw (ST-R9).
 
 **A villager coming back into earshot (art):** on sideways phones and 32:9 screens he appears in one frame inside the picture; the art-director suggests the same 0.2 s fade backwards.
 

@@ -737,12 +737,14 @@ def look_towers(g, bot, v):
 
 
 def look_pikes(g, bot, v):
+    g.bot_village = lambda: True  # beside people a bot makes neither (ST item 10f)
     g._arm_next, g.beast_alarm = 0.0, True
     g.arm_plans.clear()
     g.bot_arm(bot)
 
 
 def look_axes(g, bot, v):
+    g.bot_village = lambda: True
     g.arm_plans.clear()
     g.raid_axes(bot, [])
 
@@ -750,6 +752,7 @@ def look_axes(g, bot, v):
 def look_raid(g, bot, v):
     g.nest_known = lambda u: ((bot.x + 5, bot.y), 9)
     g._raid_time = lambda u, spot: (0.0, 99.0)
+    g.bot_pays = lambda it: False  # the wall would come first (ST item 10g)
     g.raid_axes = lambda u, free: False
     from arcade.games import fang_botplan
     assert fang_botplan.RAID_SOLDIERS == 2

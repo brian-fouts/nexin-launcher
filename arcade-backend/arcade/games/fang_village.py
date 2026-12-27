@@ -482,6 +482,7 @@ class Village:
         self.arm_plans = {}  # N17 bots: what a bot village planned (("axes", pid) -> day, "pikes") so it is made once
         self._arm_next = 0.0  # N17 bots: the next second a bot village may arm
         self.tower_crew = {}  # N17 Normal+: tower bid -> the bow sent to man it
+        self.tower_armed = {}  # beside people: tower bid -> the day a bot armed a worker for it
         self.huddle_hits = 0  # N17: blows the huddle's sword guards landed on a vampire tonight (the summary line)
 
     def _village_begin(self, h, v):
