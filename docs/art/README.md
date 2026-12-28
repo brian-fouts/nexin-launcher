@@ -34,6 +34,12 @@ them, never grows them (owner 2026-12-11: HUD never resizes). Only something tha
 view (e.g. the shop popover, a full end-of-match results screen), and then it is as small as it can be and placed
 away from the action. In-world tells (names, damage numbers, hazard wind-ups) are part of the world, not messages.
 An overlay message while the HUD has empty space is a FAIL in every review.
+**Weapon and item pictures carry their name** (owner 2026-12-28: "weapon icons aren't intuitive. they should probably be
+labeled better too"): told apart by outline alone at the size the bar draws them, with the name always visible (one line on a
+tile) and the key beside it; a shop cell also says what the item is for, without hovering. Brief:
+[flintlock-flags.md](flintlock-flags.md) "Weapon and gadget pictures".
+**Melee reach mark** (owner 2026-12-28, asked for in Bounty Hunters only): a faint wedge on the ground, drawn for your own character
+only. It is no licence for range rings or target circles anywhere else. Brief: [bounty-hunters.md](bounty-hunters.md).
 **In-world "you can use this" tells** (shops, interactables) are lit lanterns, light pools or similar props, never a
 pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.md)).
 **Hazard tells and hit areas are in-world too** (owner 2026-12-08: a target circle "feels like a debug feature"):

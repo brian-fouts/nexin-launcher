@@ -513,7 +513,7 @@ Decisions for step 3 (game-dev):
 ## What stays temporary
 
 - Until steps 7-10 ship, every Gunner holds the blunderbuss, whatever gun the server says (real art, not a shape).
-- HUD gadget icons are the shared arcade set (arcade-shop brief); baked prop renders replace them later.
+- HUD gadget icons: replaced by baked renders, see "Weapon and gadget pictures" at the end of this file.
 
 ## Level art pass (plan "Level art: real arenas, no dev textures", step 1; art-director 2026-12-11)
 
@@ -734,3 +734,107 @@ steps 3-6: the void beyond the edge (until step 7). Reviews do not fail these be
 #### Steps 6+7 live ruling (tag eedd01983cac, 2026-12-14): PASS (pending owner motion check)
 - Live matches the local passes. Flag rooms show wool banners, braziers and the flag on a wooden pole, with no ring or disc. Carried cloth hangs off the back in team dye. Skirt and edge are quiet with no void. Old Fort levels read a step apart in grey. Team dye reads on both floors.
 - The ring around a respawned Gunner is the approved spawn-grace marker, not a base ring. It comes from the owner feedback "need grace period after respawning" (plan section "Owner feedback: shop, keys, armory, spawn grace", step 5, cb2a9484): a bright ring with a countdown arc that ends with the grace, plus "Protected n" in the HUD left panel. It stays. Only the always-on base and per-player team rings were banned.
+
+## Weapon and gadget pictures (feedback 3e65ed4f, plan 2026-12-28 step 5; art-director, mode=brief)
+
+> Plan: [docs/arcade/flintlock-flags.md](../arcade/flintlock-flags.md), index of 2026-12-28, step 5 (labels: step 3).
+> Shared rules: [arcade-shop.md](arcade-shop.md) (icons are renders, one light rig). Owner: "weapon icons aren't
+> intuitive. they should probably be labeled better too".
+
+**Goal.** A new player glances at a tile and knows which gun or gadget it is and which key uses it. No emoji is left in
+this game's action bar, inventory or popovers.
+
+### What a test render at real size showed (2026-12-28, the approved models in the real 70 px tile)
+- **A tile has 49 px under its hotkey row.** A one-line name leaves about 36 px for the picture; a two-line name ("Blunder-
+  buss", "Healing tonic") leaves about 25 px and the text runs over the picture. So every tile name is one line.
+- A gun drawn in a 36 x 36 box is a thin dark stick. In a wide 52 x 36 box it is about 1.4 times larger and reads as a gun.
+- The blunderbuss's black iron disappears into the dark stone, and from straight side-on its bell looks like a plain
+  barrel. Turned towards the viewer, the dark round mouth is what says "blunderbuss".
+- `barrel.glb` (`barrel_03`) is a **blue ribbed steel drum**. It cannot be the keg picture, whatever the tint.
+- `tar-pot.glb` as it is reads as a cream cooking pot, not tar. The bare pavise reads as a pale board.
+
+### The pictures
+Twelve frames in one atlas, `public/sprites/capture-the-flag/shop.json` + `shop-<hash>.png`. The nine item keys, plus `jump`,
+`supplies` and `armory`, because those three tiles sit beside the gun and still show a kangaroo, a trolley and a toy gun.
+
+| Key | Subject | Told apart by |
+|---|---|---|
+| `musket` | very long thin barrel, slim full-length walnut stock, small brass spyglass on top | the longest and thinnest; the spyglass bump |
+| `blunderbuss` | the approved gun, bell mouth facing the viewer | short, one wide flared bell with a dark mouth |
+| `volley` | seven barrels in a round bundle, two iron bands, a brass hand crank on the side | a thick bundle with many holes; the crank |
+| `mortar` | hand mortar: the same stock with a very short, very fat iron cup | a stubby tube as wide as the stock is tall, one huge hole |
+| `bomb` | black iron ball, rope fuse with a small orange spark | round and black, spark on top |
+| `tar` | squat clay pot, tarred cloth tied over the mouth, glossy black tar running down the sides | a pot with black drips |
+| `keg` | small **wooden** barrel with staves, two rope bands, a lit fuse from the top | wood, upright, fuse |
+| `mantlet` | the pavise three-quarter: brown weathered planks, two iron bands, rear prop leg visible | a wide standing wall |
+| `tonic` | corked round flask, moss-green liquid (`#4f7d3c`), leather sling | the only glass, the only green |
+| `jump` | one worn leather boot in the air, side view, a little dust below | a boot |
+| `supplies` | open leather satchel with a fuse and a cork showing | a bag |
+| `armory` | musket and blunderbuss crossed | an X of two guns |
+
+- Tonic is green because red, blue and yellow flasks already mean Fury, Ward and Haste on the map.
+- No text, badge, arrow, target or glow in any picture. Light comes only from the two fuse sparks.
+
+### Camera, light, size
+- **Guns:** muzzle upper right, butt lower left, tilted 25-30 degrees, the muzzle turned about 30 degrees towards the
+  viewer so its opening shows. Same camera for all four. Frame **160 x 112** (drawn 52 x 36 in the bar, about 60 x 42 in the
+  popovers); the gun spans 95 % of the width. Real length order kept: musket, volley, blunderbuss, mortar. The mortar and blunderbuss
+  may be drawn up to 1.3 times larger so they are not specks.
+- **Thicken for size:** barrels no thinner than 9 px in the 160 px frame (3 px in the bar); bell mouth at least 34 px across;
+  volley bundle at least 30 px; mortar cup at least 44 px. Exaggerate the picture model only, never the gun in a Gunner's hands.
+- **Everything else:** 160 x 160, three-quarter view 20-25 degrees above, subject 85 % of the frame (the bar shows it at 36 px;
+  the usual 70 % is too small here).
+- **Light:** the `tools/shop-bake` rig: warm key upper left, cool fill, strong rim. Iron is **worn steel-grey**
+  (mean brightness of barrel pixels at least 105 of 255), not black. Walnut mid-brown, brass only on spyglass and crank.
+- **Materials:** matte and used. Wood 0.6-0.8 roughness, iron 0.4-0.55 with scratches, clay 0.9, tar 0.15, glass 0.1. No chrome,
+  no outlines, no cel shading.
+- Transparent, no backdrop, no halo. Atlas at most 1024 x 1024 and 256 KB. Baked offline by a committed script
+  (`arcade-frontend/tools/flintlock-icon-bake`, run through `scripts/harness.sh`); no WebGL in the game for icons.
+
+### Sources and credits
+- **Guns: one family built on the approved blunderbuss** (Luka92, CC-BY 4.0; changes allowed with credit): keep its stock
+  and lock, build the musket, volley and mortar barrels for it. Same wood, same iron, no new licence. A Sketchfab search on
+  2026-12-28 found no usable volley gun or hand mortar. If the stretched musket looks wrong: "Flintlock Musket (no hands)" by
+  Andywoodhead (CC-BY 4.0, 2020, https://sketchfab.com/3d-models/534ede346b2d46c18804260e0799631a), regraded to match.
+- Save the three new guns as models with the four `longGuns.ts` anchors (`grip`, `support`, `muzzle`, `butt`). They are the
+  start of the "every Gunner holds the blunderbuss" fix; putting them in hands is not part of this step.
+- **Keg:** Poly Haven `wine_barrel_01` (James Ray Cock, CC0), stood upright; rope and fuse made by the artist.
+- **Tar:** `ceramic_pot` (Aron Lyczek, CC0) + tar and cloth by the artist. **Mantlet:** `weathered_planks` (Dario Barresi, Dimitrios
+  Savva, CC0) on the game's `paviseGeometry()`. **Tonic:** the game's `flaskGeometry()` + `brown_leather` (Poly Haven, CC0).
+  **Bomb, boot, satchel:** artist-built with Poly Haven / ambientCG CC0 textures. No Kenney, no Mixamo, no icon packs, no AI images.
+- `public/sprites/capture-the-flag/CREDITS.txt` names every source, author, licence and what was changed. `creditsData.ts`: add
+  the pictures to the Luka92, `ceramic_pot` and `weathered_planks` entries, add `wine_barrel_01` and any new texture.
+
+### Names and keys (step 3 builds this; step 5 is reviewed with it)
+- **Bar tiles (70 px):** hotkey top left, picture, one-line name. Names: Musket, Blunderbuss (10 px, -0.3 px spacing: 57 of the 58 px),
+  Volley, Mortar, Bomb, Tonic, Tar, Mantlet, Keg, Jump, Supplies, Armory. Count (`x2`) stays top right.
+- **Gun tile:** top right shows the gun's range in one word while it is ready (far, close, mid, lob); the reload countdown
+  takes that corner while reloading. The role text ("Rapid fire: mid", 76 px wide) does not fit a 70 px tile.
+- **Popover cells, both Supplies and Armory: 96 x 96 px**, for this game only. Top row: key left, price right. Then the
+  picture, the full name (11 px), and one short line (10 px): the server's `role` for guns; for gadgets "Thrown blast",
+  "Heals you", "Slows them", "Blocks shots", "Timed blast". Names show **without hovering**. Owned count: a small `x2` at the
+  picture's lower right. Four cells take 430 px and five 532 px, so both fit at 1280 x 720.
+- An empty gadget cell stays blank, as today.
+
+### Review images
+1. The live bar at 1280 x 720 and 1920 x 1080, all five gadgets owned, once per gun in hand (four shots).
+2. Both popovers open at 1280 x 720: one item hovered, one too expensive, one gun held.
+3. All twelve pictures at bar size on the tile stone, in colour, greyscale and as solid black outlines.
+4. The atlas at 2x on black and on mid-grey.
+
+### Done means
+1. Twelve pictures from the table; no emoji left in the bar or either popover.
+2. The four guns are told apart as solid black outlines at 52 x 36: long and thin, flared bell, bundle with crank, stubby cup.
+3. The five gadgets are told apart in greyscale at 36 px; the keg is wood, not a steel drum; the tar pot shows black tar.
+4. Gun iron stands out from the tile stone at bar size; no gun melts into the background.
+5. One set: same light, same camera per group, same wood and iron. Realistic and worn, not toy-like, no text or outlines.
+6. In the bar no picture touches its hotkey, count or name, and every name is one line.
+7. Both popovers show key, price, picture, name and purpose for every item without hovering.
+8. Pictures appear in the gun tile, the gadget cells and both popovers from the one atlas; bar height and canvas size unchanged.
+9. Clean edges on the stone. Atlas within 1024 x 1024 and 256 KB; bake script committed.
+10. Credits file and /credits complete; no Mixamo file in git.
+
+### What stays temporary
+- Gunners still hold the blunderbuss whatever the picture shows; the barrels and kegs on the map still use `barrel_03`, a steel
+  drum tinted brown. Next art step: `wine_barrel_01` on the map too, then the three new guns in hands.
+- Top-bar emoji (coins, flag, clock, swords, flame) are the shared HUD's and not part of this step.
