@@ -59,9 +59,9 @@ describe("the two popovers' cards", () => {
   it("Supplies: key, price, count, name and what it is for, with no hover", async () => {
     const { el, text } = await cards("capture-the-flag");
     expect(el.classList.contains("cards")).toBe(true);
-    expect(text("hot")).toEqual(["Q", "R", "G", "F", "E"]);
-    expect(text("nm")).toEqual(["Powder bomb", "Tar bomb", "Powder keg", "Mantlet", "Healing tonic"]);
-    expect(text("ln")).toEqual(["Thrown blast", "Slows them", "Timed blast", "Blocks shots", "Heals you"]);
+    expect(text("hot")).toEqual(["Q", "E", "R", "F", "G"]);
+    expect(text("nm")).toEqual(["Powder bomb", "Healing tonic", "Tar bomb", "Mantlet", "Powder keg"]);
+    expect(text("ln")).toEqual(["Thrown blast", "Heals you", "Slows them", "Blocks shots", "Timed blast"]);
     expect(text("lv")![0]).toBe("x2");
   });
   it("Armory: the server's role under each name; an older server's guns just have the name", async () => {

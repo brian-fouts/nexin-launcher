@@ -62,8 +62,9 @@ export const SHOPS: Record<string, ShopDef> = {
   "capture-the-flag": {
     title: "Supplies", key: "b", cards: true,
     items: [
-      { key: "bomb", hot: "Q", placeholder: "💣" }, { key: "tar", hot: "R", placeholder: "🟤" }, { key: "keg", hot: "G", placeholder: "🛢️" },
-      { key: "mantlet", hot: "F", placeholder: "🛡️" }, { key: "tonic", hot: "E", placeholder: "🧪" },
+      // in the bar's order (flintlockLogic GADGET_KEY)
+      { key: "bomb", hot: "Q", placeholder: "💣" }, { key: "tonic", hot: "E", placeholder: "🧪" }, { key: "tar", hot: "R", placeholder: "🟤" },
+      { key: "mantlet", hot: "F", placeholder: "🛡️" }, { key: "keg", hot: "G", placeholder: "🛢️" },
     ],
   },
   "capture-the-flag-armory": {
@@ -348,7 +349,7 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
     if (i.price !== undefined) return { title, can, lines: [`Cost: ${i.price}`, ...(i.about ? [i.about] : []),
       i.full ? i.fullText ?? "Full" : can ? i.foot ?? "Click to get it" : i.fullText ?? "Not enough in the stores"] };
     return { title, can, lines: [...(i.cost ? [`Cost: ${i.cost}${u}${rich ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}`] : []), // (free: the cell says so; two lines for what it does)
-      ...(i.about ? [i.about] : []), i.full ? "All 5 slots are full: use one up first" : can ? "Click to get it" : "Not enough coins"] };
+      ...(i.about ? [i.about] : []), i.full ? "All 5 slots are full: use one up first" : can ? i.foot ?? "Click to get it" : "Not enough coins"] };
   }
   const title = `${i.label} · level ${i.level}/${i.max}`;
   if (isMax(i)) return { title, lines: ["MAX", ...(i.now ? [`Now: ${i.now}`] : []), ...(i.use ? [i.use] : [])], can: false };

@@ -251,7 +251,8 @@ const PURPOSE: Record<string, string> = { bomb: "Thrown blast", tonic: "Heals yo
 
 /** The Supplies popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry and their key. */
 export function flintSupplyItems(st: Static, me: { inv?: Record<string, number> }): ShopItem[] {
-  return Object.entries(st.gadgets).map(([k, g]) => {
+  const order = Object.keys(GADGET_KEY), at = (k: string) => (order.includes(k) ? order.indexOf(k) : order.length); // the bar's order
+  return Object.entries(st.gadgets).sort(([a], [b]) => at(a) - at(b)).map(([k, g]) => {
     const n = me.inv?.[k] ?? 0;
     return { key: k, label: g.name, level: 0, max: 99, cost: g.cost, unit: " coins", badge: n > 0 ? `x${n}` : "", line: PURPOSE[k],
       about: GADGET_KEY[k] ? `${g.desc} Use with ${GADGET_KEY[k]}.` : g.desc };
@@ -263,7 +264,8 @@ export function flintSupplyItems(st: Static, me: { inv?: Record<string, number> 
 export function flintArmoryItems(st: Static, me: { gun: string }): ShopItem[] {
   return Object.entries(st.guns).map(([k, g]) => ({
     key: k, label: g.name, level: 0, max: 1, cost: 0, held: me.gun === k, badge: "", line: g.role,
-    about: st.swap_lock > 0 ? `${g.desc} Swapping at your base takes ${st.swap_lock} s to unpack; picked while dead, none.` : `${g.desc} Ready to fire as soon as you swap.`,
+    about: st.swap_lock > 0 ? `${g.desc} Swapping at your base takes ${st.swap_lock} s to unpack; picked while dead, none.` : g.desc,
+    ...(st.swap_lock > 0 ? {} : { foot: "Click to take it: ready to fire as soon as you swap" }), // (not in `about`: that has two lines)
   }));
 }
 

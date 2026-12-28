@@ -235,11 +235,15 @@ describe("the base shop popover (owner: never buy from the bar where you use thi
   });
   it("with no swap cooldown the Armory says a swapped gun fires at once (owner 2026-12-14)", () => {
     const items = flintArmoryItems({ ...st, swap_lock: 0 } as Static, { gun: "musket" });
-    expect(items.every((i) => (i.about ?? "").includes("Ready to fire as soon as you swap") && !(i.about ?? "").includes("unpack"))).toBe(true);
+    for (const i of items) {
+      expect(i.about).toBe(st.guns[i.key].desc); // the whole two lines are for what the gun does
+      if (!i.held) expect(tooltip(i, 0).lines).toEqual([i.about, "Click to take it: ready to fire as soon as you swap"]);
+    }
   });
   it("Supplies and the Armory are separate: disjoint items, keys B and C", () => {
     const sup = SHOPS["capture-the-flag"], arm = SHOPS["capture-the-flag-armory"];
-    expect(sup.items.map((i) => i.key)).toEqual(Object.keys(st.gadgets));
+    expect(sup.items.map((i) => i.key).sort()).toEqual(Object.keys(st.gadgets).sort());
+    expect(sup.items.map((i) => i.key)).toEqual(Object.keys(GADGET_KEY)); // the shop in the bar's order
     expect(arm.items.map((i) => i.key)).toEqual(Object.keys(st.guns));
     const inBoth = sup.items.filter((i) => arm.items.some((j) => j.key === i.key));
     expect(inBoth).toEqual([]);

@@ -17,11 +17,11 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'Opera: accidental Back keeps you playing',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
     new: [
+      { date: '2026-12-29', items: ['Opera: accidental Back keeps you playing'] },
       { date: '2026-12-26', items: ['One click back into your game', 'Arcade games start with browser storage blocked', 'Review a forge, titles, anvil sound', 'Review town plan outlines and pictures'] },
       { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },
       { date: '2026-12-20', items: ['See the feedback queue; forms tidied up', 'Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: review first; Approve button', 'About page: our story, Discord, Facebook'] },
@@ -83,8 +83,9 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Of Fire and Fang': {
-    next: ['An easier first match for new players', 'Your hero wears a crimson cloak', 'Dogs that track down missing villagers', 'Trained refugees arrive; can you trust them?', 'Delete takes back an unbuilt site'],
+    next: ['An easier first match for new players', 'Your hero wears a crimson cloak', 'Dogs that track down missing villagers', 'Trained refugees arrive; can you trust them?'],
     new: [
+      { date: '2026-12-29', items: ['Delete takes back an unbuilt site'] },
       { date: '2026-12-28', items: ['Vampire bots come every night', 'Vampire bots no longer starve near home', 'Vampire bots get home before sunrise'] },
       { date: '2026-12-27', items: ['Torch shadows hide, burnt nests expose vampires', 'Unseen deaths stay secret; dawn names shadows', 'Village targets: say how many you want', 'Bots finish walls, even round your buildings', 'Build menu fits phones; crowded villages smoother'] },
       { date: '2026-12-26', items: ['Vote for town plans; next step shown', 'Buildings show damage; villagers repair; walls join', 'Vampires claw buildings (X); hidden kills noticed', 'Villagers gain skills, titles; forge makes weapons', "Your orders beat bots'; phones: buttons, clock"] },
@@ -96,8 +97,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bling My Grunt': {
-    next: ['M sends grunts, no right-click needed'],
+    next: [],
     new: [
+      { date: '2026-12-29', items: ['M sends grunts, no right-click needed'] },
       { date: '2026-12-20', items: ['Fuller build, swing and coin sounds', 'Wrench build sound removed'] },
       { date: '2026-12-19', items: ['Gunshot tower sound'] },
       { date: '2026-12-14', items: ['Nicer ground around the bases', 'Map fills the whole screen'] },
@@ -114,6 +116,7 @@ export const UPDATES: Record<string, Updates> = {
   'Bounty Hunters': {
     next: [],
     new: [
+      { date: '2026-12-29', items: ['Pick bot skill: easy, normal, hard', 'Hits count where you saw them'] },
       { date: '2026-12-20', items: ['Fuller coin, cloak and decoy sounds'] },
       { date: '2026-12-19', items: ['New heal sound', 'Heal sound: no more pop'] },
       { date: '2026-12-17', items: ['Starts from the lobby; join anytime'] },
@@ -127,6 +130,7 @@ export const UPDATES: Record<string, Updates> = {
   'Capture the Flag': {
     next: [],
     new: [
+      { date: '2026-12-29', items: ['Score only with your flag home', 'Same key for each gadget, always', 'New weapon and gadget pictures', 'Guns stay in hands in fog', 'Start with the rapid-fire volley gun'] },
       { date: '2026-12-25', items: ['Bots never play for you'] },
       { date: '2026-12-20', items: ['Fuller swap, splinter and coin sounds', 'Wrench sound removed'] },
       { date: '2026-12-19', items: ['New flag-taken sound', 'New flag-returned sound', 'Cork sound gone: fiery power-up', 'Even deeper anvil clang'] },
@@ -150,8 +154,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Score only with your flag home'],
+    next: [],
     new: [
+      { date: '2026-12-29', items: ['Score only with your flag home', 'Lasers point where they fly', 'Framerate shows the slowest frame'] },
       { date: '2026-12-26', items: ['Bots switch jobs as the match changes', 'Bots dodge, better at higher difficulty', 'Bot weapon habits scale with difficulty', 'Allied ships block shots, lasers too', 'Pen: move to leave, laser works inside'] },
       { date: '2026-12-25', items: ['E also fires your special', 'Sounds for weapon picks', 'Armor critical warning below 25% hull', 'Bots never play for you'] },
       { date: '2026-12-20', items: ['Deeper laser pews and ship sounds'] },
@@ -269,8 +274,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Tower Defense': {
-    next: ['B opens the build menu'],
+    next: [],
     new: [
+      { date: '2026-12-29', items: ['B opens the build menu'] },
       { date: '2026-12-20', items: ['Fuller build, frost, oil, countdown sounds', 'Wrench build sound removed'] },
       { date: '2026-12-19', items: ['War drum waves', 'Tesla tower fires laser pews', 'Even deeper anvil clang'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
