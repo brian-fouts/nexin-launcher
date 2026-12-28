@@ -980,6 +980,7 @@ export interface DrawnBolt {
   own: boolean; tm: number;
   bx: number; by: number; tb: number; vx: number; vy: number;
   ox: number; oy: number; tf: number;
+  rx: number; ry: number; // the server row's velocity: another one is a bounce
   x: number; y: number; // drawn position this frame
   fx0: number; fy0: number; // where it was first drawn (the muzzle): the streak's tail never reaches back past it
   /** where the wall clip starts: a point on the shooter's side of every wall it has met (the newest server row's
@@ -1039,7 +1040,7 @@ export class BoltTracker {
   private behind = false;
 
   private take(): DrawnBolt {
-    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false, ally: false, sx: 0, sy: 0, out: false, tg: 0 };
+    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, rx: 0, ry: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false, ally: false, sx: 0, sy: 0, out: false, tg: 0 };
     b.on = true; b.ox = b.oy = 0; b.seen = false; b.mine = false; b.spent = false; b.ally = false; b.out = false; b.tg = 0;
     this.list.push(b);
     return b;
@@ -1086,8 +1087,12 @@ export class BoltTracker {
           // onto the server's line, keeping the predicted clock: base = the drawn point's projection on that line
           const px = this.posX(b, now), py = this.posY(b, now), sp = Math.hypot(r[3], r[4]) || 1;
           const ux = r[3] / sp, uy = r[4] / sp, along = (px - r[1]) * ux + (py - r[2]) * uy;
-          b.bx = r[1] + ux * along; b.by = r[2] + uy * along; b.tb = now; b.vx = r[3]; b.vy = r[4];
-          b.ox = px - b.bx; b.oy = py - b.by; b.tf = now;
+          b.rx = r[3]; b.ry = r[4];
+          // (the line you fired along is exact, a row is rounded: if they are the same line, yours stays)
+          if (Math.abs((px - r[1]) * uy - (py - r[2]) * ux) > 1 || Math.abs(b.vx * uy - b.vy * ux) > 1) {
+            b.bx = r[1] + ux * along; b.by = r[2] + uy * along; b.tb = now; b.vx = r[3]; b.vy = r[4];
+            b.ox = px - b.bx; b.oy = py - b.by; b.tf = now;
+          }
         }
       }
       if (!b) { // someone else's (or an own bolt nobody predicted): from the shooter's drawn muzzle
@@ -1096,7 +1101,7 @@ export class BoltTracker {
         b.bx = sx; b.by = sy; b.tb = now; b.vx = r[3]; b.vy = r[4]; b.tf = now;
         b.fx0 = sx; b.fy0 = sy;
         if (shooter(r, m)) { b.ox = m.x - sx; b.oy = m.y - sy; b.fx0 = m.x; b.fy0 = m.y; }
-      } else if (!b.own || b.vx !== r[3] || b.vy !== r[4]) {
+      } else if (!b.own || b.rx !== r[3] || b.ry !== r[4]) {
         if (b.own && grid) { // a bounce, drawn already (your bolt is ahead of the server): onto the server's new line where it is
           const x1 = this.posX(b, now), y1 = this.posY(b, now);
           clipShot(grid, b.ax, b.ay, x1, y1, clipOut, { vx: b.vx, vy: b.vy });
@@ -1105,12 +1110,16 @@ export class BoltTracker {
           b.bx = r[1] + ux * along; b.by = r[2] + uy * along;
           b.ox = along > 0 ? clipOut.x - b.bx : 0; b.oy = along > 0 ? clipOut.y - b.by : 0; b.tf = now;
         } else { b.own = false; b.bx = sx; b.by = sy; }
-        b.tb = now; b.vx = r[3]; b.vy = r[4];
+        b.tb = now; b.vx = b.rx = r[3]; b.vy = b.ry = r[4];
       }
       b.seen = true;
       b.tg = 0;
       if (b.ally && (r[1] - b.sx) * b.vx + (r[2] - b.sy) * b.vy > (2 * BOLT_HULL_R + 2) * Math.hypot(b.vx, b.vy)) b.ally = b.spent = false; // the server let it by
       b.ax = r[1]; b.ay = r[2]; // the server's point: its bolts never pass a wall
+      if (b.own) { // on its own line: rounded, every row would decide anew on which side of a wall's corner it passes
+        const v2 = b.vx * b.vx + b.vy * b.vy || 1, k = ((r[1] - b.bx) * b.vx + (r[2] - b.by) * b.vy) / v2, x = b.bx + b.vx * k, y = b.by + b.vy * k;
+        if (Math.hypot(x - r[1], y - r[2]) < 1.5) { b.ax = x; b.ay = y; }
+      }
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i];
@@ -1126,10 +1135,7 @@ export class BoltTracker {
       const sp = Math.hypot(b.vx, b.vy) || 1;
       b.dx = b.vx / sp; b.dy = b.vy / sp;
       if (grid) { // art round 1 (c): the head stops at a wall face, reflects at a bounce wall face, never draws inside
-        let ax = b.ax, ay = b.ay;
-        // a row's rounded point can sit a hair inside the bar it just bounced off: start the clip a step on
-        if (grid.inWall(ax, ay)) { ax += b.dx * 1.5; ay += b.dy * 1.5; }
-        clipShot(grid, ax, ay, b.x, b.y, clipOut, b);
+        clipShot(grid, b.ax, b.ay, b.x, b.y, clipOut, b);
         b.x = clipOut.x; b.y = clipOut.y;
         if (clipOut.hit === 2) { b.dx = clipOut.dx; b.dy = clipOut.dy; } // on the leg before or after the bounce: that leg's way
         if (b.tg && clipOut.hit) b.spent = true; // a gone bolt met its wall: it ends there (the server's puff or bounce)
@@ -1361,7 +1367,14 @@ export function clipShot(grid: TileGrid, x0: number, y0: number, x1: number, y1:
   let fx = f ? f.vx / fs : 0, fy = f ? f.vy / fs : 0;
   const back = f !== undefined && fx * (x1 - x0) + fy * (y1 - y0) < 0;
   if (f) {
-    if (f.bank && grid.inWall(x0, y0)) { x0 += fx * 1.5; y0 += fy * 1.5; } // a rounded row, a hair inside the bar it left
+    if (grid.inWall(x0, y0)) {
+      // a row's rounded point, a hair inside a bar the shot just left or is about to meet: out by the nearer way along its
+      // flight. (Stepping on in both cases took it through the wall for a view, playtest 2026-12-29.)
+      for (let d = 0.25; d <= 8; d += 0.25) {
+        const s = !grid.inWall(x0 - fx * d, y0 - fy * d) ? -d : !grid.inWall(x0 + fx * d, y0 + fy * d) ? d : 0;
+        if (s) { x0 += fx * s; y0 += fy * s; break; }
+      }
+    }
     out.dx = fx; out.dy = fy;
   }
   let x = x0, y = y0, vx = x1 - x0, vy = y1 - y0;

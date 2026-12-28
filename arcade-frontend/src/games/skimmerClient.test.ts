@@ -210,6 +210,22 @@ describe("Skimmer Skirmish client", () => {
     expect(Math.atan2(m.ay - cam.y, m.ax - cam.x)).toBeCloseTo(m.aa, 1);
   });
 
+  it("playtest 2026-12-29: dying while you fly doesn't jolt the camera to the server's place and back", () => {
+    const cam = (globalThis as any).window.__skimPerf.cam;
+    client.state(view({ ...meAlive, x: 100 }), [], stat, 0);
+    client.frame(16);
+    let now = 0;
+    for (; now < 400; now += 67) { client.state(view({ ...meAlive, x: 100 }), [], undefined, now); client.frame(now + 16); }
+    const at = cam.x;
+    const seen: number[] = [];
+    for (let k = 0; k < 24; k++, now += 16) { // killed 20 px behind where you see yourself; the shot lands a moment later
+      if (k % 4 === 0) { const v: any = view({ ...meAlive, alive: false, dn: 1, hp: 0, rs: 4, x: 80 }); v.s = v.s.slice(1); client.state(v, [], undefined, now); }
+      client.frame(now + 8);
+      seen.push(cam.x);
+    }
+    expect(Math.max(...seen.map((x) => Math.abs(x - at)))).toBeLessThan(0.01);
+  });
+
   it("owner 3e65ed4f: carrying while your own flag is away, the hint row says why you can't score", () => {
     const v = (fl: number, st: string) => ({ ...view({ ...meAlive, fl }), fl: [{ tm: 0, st, w: 0 }, { tm: 1, st: "carried", w: 0 }] });
     const gone = "Your flag is gone: get it back to score \u00b7 F: drop flag";

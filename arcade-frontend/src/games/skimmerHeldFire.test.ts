@@ -28,17 +28,19 @@ const deg = (a: number) => (Math.abs(wrap(a)) * 180) / Math.PI;
 
 /** skimmer.py: `command` (fire, aa, marks) and `_tick_skiff` / `_laser`. `old`: the server before the marks. */
 class Server {
-  tick = 0; cd = 0; mana = 100; fire = false; aa = 0; seq = 0;
+  tick = 0; cd = 0; mana = 100; fire = false; aa = 0; seq = 0; click: { aa: number; seq: number } | null = null;
   n1: number | null = null; more = false; marks: { aa: number; seq: number; tick: number }[] = []; wait = 0; owed = false;
   bolts: { id: number; x: number; y: number; vx: number; vy: number; q: number; life: number }[] = [];
   shots: [number, number, number][] = [];
   constructor(readonly old: boolean) {}
   command(m: any) {
+    const held = this.fire;
     this.fire = !!m.fire; if (m.aa !== undefined) this.aa = m.aa; this.seq = m.seq;
     if (this.old) return;
     const was = this.n1; this.n1 = m.n1 ?? null; this.more = !!m.more;
-    if (!this.fire) { this.marks = []; this.wait = 0; this.owed = false; return; }
-    if (was === null || this.n1 === null || this.n1 <= was) return;
+    const mark = was !== null && this.n1 !== null && this.n1 > was;
+    if (!this.fire) { this.click = this.marks.at(-1) ?? this.click; this.marks = []; return; }
+    if (!mark) { if (!held) this.click = { aa: this.aa, seq: this.n1 === null ? m.seq : 0 }; return; }
     if (this.owed) this.owed = false;
     else { this.marks.push({ aa: m.aa, seq: m.seq, tick: this.tick }); if (this.marks.length > 2) this.marks.shift(); }
   }
@@ -47,16 +49,17 @@ class Server {
     this.cd = Math.max(0, this.cd - 1 / 30); this.mana = Math.min(100, this.mana + 25 / 30);
     for (const b of this.bolts) { b.x += b.vx / 30; b.y += b.vy / 30; b.life -= 1 / 30; }
     this.bolts = this.bolts.filter((b) => b.life > 0);
-    if (!this.fire) return;
     if (this.cd > 0) return;
     this.owed = false;
+    if (!this.fire && !this.click) { this.wait = 0; return; }
     while (this.marks.length && this.tick - this.marks[0].tick > 8) this.marks.shift();
-    if (this.mana < 10) return;
+    if (this.mana < 10) { this.click = null; return; }
     const mk = this.marks.shift();
     if (!mk && this.more && this.wait < 3) { this.wait++; return; }
-    const a = mk ? mk.aa : this.aa, q = mk ? mk.seq : this.n1 === null ? this.seq : 0;
+    const at = mk ?? (this.fire ? null : this.click), a = at ? at.aa : this.aa, q = at ? at.seq : this.n1 === null ? this.seq : 0;
+    this.click = null;
     this.cd = 0.2 - (mk && this.wait ? this.wait / 30 - 1e-9 : 0); this.mana -= 10;
-    this.owed = !mk && this.n1 !== null; this.wait = 0;
+    this.owed = q === 0 && this.n1 !== null; this.wait = 0;
     this.shots.push([this.tick, Math.round(wrap(a) * 1e4) / 1e4, q]);
     this.bolts.push({ id: 100 + this.shots.length, x: X + 14 * Math.cos(a), y: Y + 14 * Math.sin(a), vx: 400 * Math.cos(a), vy: 400 * Math.sin(a), q, life: 0.88 });
   }
@@ -93,6 +96,7 @@ interface Opts { rtt: number; phase?: number; old?: boolean; jitter?: number; lo
 function play(o: Opts) {
   const { rtt, phase = 0, old = false, jitter = 0, lose = 0, bursts = 10, burst = 1500, rest = 2500 } = o;
   const srv = new Server(old), up: { at: number; m: any }[] = [], down: { at: number; v: any }[] = [], packets: [number, any][] = [];
+  tracker?.clear(); // the lasers of the run before
   let seed = 11, upAt = 0, downAt = 0, n = 0, wild = 0, worst = 0, drawn = 0, held = false, fed = false;
   const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   onSend = (m) => {
@@ -127,7 +131,7 @@ function play(o: Opts) {
     for (const k of seen.keys()) if (!list.includes(k)) seen.delete(k);
     for (const b of list) {
       const a = Math.atan2(b.dy, b.dx), s = seen.get(b);
-      if (!s) { seen.set(b, { a, turned: false }); drawn++; continue; }
+      if (!s) { seen.set(b, { a, turned: false }); if (t >= 600) drawn++; continue; } // (before: what was still flying from the run before)
       worst = Math.max(worst, deg(a - s.a));
       if (deg(a - s.a) > 20 && !s.turned) { s.turned = true; wild++; }
     }
@@ -136,6 +140,31 @@ function play(o: Opts) {
 }
 /** The most shots a held button gives in one burst: one every 7 ticks. */
 const most = (ms: number) => Math.floor(ms / (7 * TICK)) + 1;
+
+describe("a click is a laser, however short (playtest 2026-12-29: 3 to 9 of 24 clicks of 8 ms fired)", () => {
+  for (const hold of [2, 8, 18, 33, 80]) it(`${hold} ms: every click fires once and is drawn once`, () => {
+    let shots = 0, drawn = 0, clicks = 0;
+    for (const rtt of [0, 100, 180]) for (const phase of [0, 13, 26]) {
+      const r = play({ rtt, phase, bursts: 24, burst: hold, rest: 413 - hold });
+      shots += r.shots.length; drawn += r.drawn; clicks += 24;
+      expect.soft(r.wild).toBe(0);
+    }
+    console.log(`clicks of ${hold} ms: ${shots} shots, ${drawn} drawn of ${clicks}`);
+    expect(shots).toBe(clicks);
+    expect(drawn).toBe(clicks);
+  });
+  it("faster than the laser: the click waits for the next one due, one at most, never above the normal rate", () => {
+    for (const rtt of [0, 100, 180]) {
+      const r = play({ rtt, bursts: 30, burst: 15, rest: 105 }); // 3.6 s of a click every 120 ms: 16 lasers' time
+      const gaps = r.shots.slice(1).map((s, i) => s[0] - r.shots[i][0]);
+      console.log(`a click every 120 ms, ${rtt} ms: ${r.shots.length} shots, ${r.drawn} drawn`);
+      expect.soft(Math.min(...gaps)).toBeGreaterThanOrEqual(6); // (7, or 6 after a mark that was waited for)
+      expect.soft((r.shots.at(-1)![0] - r.shots[0][0]) / gaps.length).toBeGreaterThanOrEqual(7);
+      expect.soft(r.shots.length).toBeGreaterThanOrEqual(13);
+      expect.soft(Math.abs(r.drawn - r.shots.length)).toBeLessThanOrEqual(1);
+    }
+  });
+});
 
 describe("held fire and a flicking mouse: your laser keeps the way it was drawn", () => {
   for (const rtt of [40, 100, 180]) for (const [name, o] of [["", {}], [", 0-30 ms jitter", { jitter: 30 }]] as const) it(`${rtt} ms${name}: none of 60+ turns`, () => {
@@ -172,11 +201,12 @@ describe("held fire and a flicking mouse: your laser keeps the way it was drawn"
     expect(r.shots.length).toBeGreaterThanOrEqual(60);
     expect(Math.abs(r.drawn - r.shots.length)).toBeLessThanOrEqual(3);
   });
-  it("the recorded run is what the page sends and the rule fires (skimmerLasers.fixture.json, replayed on the real server)", () => {
-    const r = play({ rtt: 100, phase: 13, jitter: 30, bursts: 3, lose: 9 });
+  for (const [key, o] of [["held", { bursts: 3, lose: 9 }], ["clicks", { bursts: 30, burst: 15, rest: 185 }]] as const) it(`the recorded run (${key}) is what the page sends and the rule fires (skimmerLasers.fixture.json, replayed on the real server)`, () => {
+    const r = play({ rtt: 100, phase: 13, jitter: 30, ...o });
     const f = { packets: r.packets.map(([k, m]) => [k, { fire: m.fire, seq: m.seq, n1: m.n1, more: m.more, ...(m.aa !== undefined && { aa: Math.round(m.aa * 1e4) / 1e4 }) }]), shots: r.shots };
     const path = "src/games/skimmerLasers.fixture.json", env = (globalThis as any).process.env;
-    if (env.WRITE_FIXTURE) writeFileSync(path, JSON.stringify(f) + "\n");
-    expect(f).toEqual(JSON.parse(readFileSync(path, "utf8")));
+    const all = JSON.parse(readFileSync(path, "utf8"));
+    if (env.WRITE_FIXTURE) { delete all.packets; delete all.shots; all[key] = f; writeFileSync(path, JSON.stringify(all) + "\n"); }
+    expect(f).toEqual(all[key]);
   });
 });

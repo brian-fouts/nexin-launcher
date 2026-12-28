@@ -1027,6 +1027,7 @@ class Skiff:
         self.pages = {}  # per page of this seat: its running counts [n1, n2] (`_rise`)
         self.marks = []  # lasers its page has drawn and the server has not fired yet: (angle, input seq, tick)
         self.marking = self.more = False  # its page marks its lasers; ... and says the next one is on its way
+        self.click = None  # a press no laser has gone for yet, however short: (angle, aim x, aim y, seq)
         self.wait = 0  # ticks the due laser has waited for its mark
         self.owed = False  # the last laser went without a mark: a mark that comes before the next is due was that one
         self.taps = []  # presses waiting for their tick, oldest first: (special, angle, aim x, aim y)
@@ -1252,7 +1253,7 @@ class Game(BaseGame):
             s.ay = num(msg.get("ay"), s.y, -500, ar.h + 500)
         aa = finite(msg.get("aa"))
         s.aa = None if aa is None else math.remainder(aa, 2 * math.pi)
-        s.fire = bool(msg.get("fire"))  # a held state: the cooldown and mana decide when it fires (S2)
+        held, s.fire = s.fire, bool(msg.get("fire"))  # a held state: the cooldown and mana decide when it fires (S2)
         page = self._page(s, msg)
         self._presses(s, msg, page)  # before a new selection: they were made with the old one
         if bool(msg.get("drop")) and s.carry is not None and s.alive:  # FB5: F, latched (any number = one drop)
@@ -1263,7 +1264,7 @@ class Game(BaseGame):
                 s.special = sp
         if "seq" in msg:
             s.seq = int(num(msg.get("seq"), s.seq, 0, 2 ** 31 - 1))
-        self._marks(s, msg, page)
+        self._marks(s, msg, page, held)
         if "aspect" in msg and self.t - s.aspect_t >= ASPECT_LATCH:
             # owner rule 22: clamped, so no shape of window shows more than VIEW_AREA allows a side; latched for
             # ASPECT_LATCH s so flipping it can't sweep a wider area than one box (CTO fix 1)
@@ -1296,21 +1297,29 @@ class Game(BaseGame):
     @staticmethod
     def _unmark(s):
         s.marks.clear()
-        s.wait, s.owed = 0, False
+        s.wait, s.owed, s.click = 0, False, None
 
-    def _marks(self, s, msg, page):
+    def _marks(self, s, msg, page, held):
         """Held laser (CTO review 2026-12-28): the page draws your laser at once, along the angle you see. `n1` counts those:
         a packet in which it went up is that laser's mark, and the server's next laser flies along the mark's angle, not
         a later packet's, so the drawn one never turns. A mark is only a direction: the cooldown and the energy decide
-        when a laser goes. `more`: the page holds fire and will mark the next one when it is due."""
+        when a laser goes. `more`: the page holds fire and will mark the next one when it is due.
+        A press let go before its laser went (pressed and released inside one tick, or while the cooldown ran) is kept
+        as `click`, one at most: it goes when the next laser is due, or not at all if there is no energy then."""
         s.marking = "n1" in msg
         s.more = s.marking and bool(msg.get("more"))
         new = self._rise(msg, "n1", page, 0)
         if not s.fire:
-            self._unmark(s)
-        elif new and s.owed:
+            if s.marks:
+                a, seq, _ = s.marks[-1]
+                s.click = (a, s.ax, s.ay, seq)
+                s.marks.clear()
+        elif not new:
+            if not held:
+                s.click = (s.aa, s.ax, s.ay, 0 if s.marking else s.seq)
+        elif s.owed:
             s.owed = False
-        elif new and s.aa is not None:
+        elif s.aa is not None:
             s.marks.append((s.aa, s.seq, self.tick))
             del s.marks[:-MARK_MAX]
 
@@ -1450,12 +1459,16 @@ class Game(BaseGame):
         """The held laser, when it is due: along its page's mark (`_marks`), else the last packet's angle. If the page says
         its mark is on the way, it waits for it, MARK_WAIT ticks at most, and the wait comes off the next cooldown: a
         held button gives the same number of lasers as ever, never one more."""
-        if not s.fire or s.cd > 0:
+        if s.cd > 0:
             return
         s.owed = False
+        if not s.fire and s.click is None:
+            s.wait = 0
+            return
         while s.marks and self.tick - s.marks[0][2] > MARK_AGE:
             s.marks.pop(0)
         if s.mana < BOLT["mana"]:
+            s.click = None
             return
         if not s.marks and s.more and s.wait < MARK_WAIT:
             s.wait += 1
@@ -1463,9 +1476,13 @@ class Game(BaseGame):
         if s.marks:
             a, seq, _ = s.marks.pop(0)
             late = s.wait
+        elif not s.fire:
+            aa, ax, ay, seq = s.click
+            a, late = self._aim(s, aa, ax, ay), 0
         else:  # (q 0: none of the lasers its page has drawn)
             a, seq, late = s.a, 0 if s.marking else s.seq, 0
         self._fire(s, a, seq)
+        s.click = None
         if late:
             s.cd -= late / TICK - 1e-9
         s.owed, s.wait = s.marking and seq == 0, 0

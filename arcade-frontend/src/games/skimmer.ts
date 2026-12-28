@@ -393,6 +393,7 @@ export default function skimmer(c: GameCtx): GameClient {
   // Every packet restarts the 50 ms beat, so a change that went at once is not followed by a needless repeat: the
   // stream stays under the server's limit however fast you mash (feedback bb7292bd: over it, turns were dropped).
   let beat: ReturnType<typeof setTimeout> | null = null, waiting = false, gone = false;
+  let click = false; // a press whose laser has not gone yet: however short, it gets one when the next is due (one waits at most)
   let tapL = false, tapR = false; // pressed since the last packet: a click shorter than a wait still fires
   const rebeat = (ms: number) => { if (beat) clearTimeout(beat); beat = gone ? null : setTimeout(() => send(), ms); };
   const aimNow = () => { aim.x = view.x + mouse.x / zoom; aim.y = view.y + mouse.y / zoom; };
@@ -403,7 +404,8 @@ export default function skimmer(c: GameCtx): GameClient {
     sendBudget.spend(t);
     waiting = false;
     rebeat(50);
-    const shoot = fire.down || tapL, special = fire.right || keys.has(SPECIAL_KEY) || tapR;
+    let shoot = fire.down || tapL;
+    const special = fire.right || keys.has(SPECIAL_KEY) || tapR;
     tapL = tapR = false;
     aimNow(); // where the mouse is now, not at the last frame (owner 8872185d: a flick and a click fired the old way)
     const cmd = input.command(keys, aim.x, aim.y, shoot, special, fire.presses);
@@ -411,17 +413,20 @@ export default function skimmer(c: GameCtx): GameClient {
     const aa = drawnMe.on ? Math.atan2(aim.y - drawnMe.y, aim.x - drawnMe.x) : undefined;
     pred.input(cmd.seq, cmd.mx, cmd.my, t); // predict with exactly what the server gets
     // V4: your laser leaves the drawn hull rim toward the mouse the moment you fire; the server's bolt (same seq) adopts it
-    if (shoot && aa !== undefined && lastMe && !lastMe.dn && st && // in the pen too: a harmless laser (owner 2026-12-26)
-        bolts.ready(t, laserGapMs(st.bolt_cd ?? 0.2), lastMe.mana ?? 0, st.bolt_mana ?? 10)) {
+    const able = aa !== undefined && !!lastMe && !lastMe.dn && !!st; // in the pen too: a harmless laser (owner 2026-12-26)
+    if (!shoot && !click) bolts.release();
+    if (aa !== undefined && lastMe && able && (shoot || click) &&
+        bolts.ready(t, laserGapMs(st!.bolt_cd ?? 0.2), lastMe.mana ?? 0, st!.bolt_mana ?? 10)) {
+      click = false; shoot = true; cmd.fire = 1;
       muzzle(drawnMe.x, drawnMe.y, aim.x, aim.y, mz);
-      bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 400, lastMe.tm, t, drawnMe.x, drawnMe.y);
+      bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st!.bolt_speed ?? 400, lastMe.tm, t, drawnMe.x, drawnMe.y);
       if (lastMe.id) noteShot(lastMe.id, aa);
     }
     // the server's laser flies along the angle of the packet that raised n1; the next such packet goes the moment it is due
-    const more = fire.down && aa !== undefined && !!lastMe && !lastMe.dn && bolts.paid(lastMe.mana ?? 0, st?.bolt_mana ?? 10);
+    const paid = able && bolts.paid(lastMe!.mana ?? 0, st?.bolt_mana ?? 10), more = paid && (fire.down || click);
+    if (!paid) click = false;
     const next = Math.ceil(bolts.dueIn(t));
     if (more && next > 0 && next < 50) rebeat(next);
-    if (!shoot) bolts.release();
     cmd.n1 = bolts.shown; cmd.more = more ? 1 : 0;
     const out = { ...cmd, pg: page, ...(aa !== undefined && { aa }), aspect, ...extra };
     c.send(out as unknown as Record<string, unknown>);
@@ -446,7 +451,9 @@ export default function skimmer(c: GameCtx): GameClient {
   };
   const ku = (e: KeyboardEvent) => { if (heldKeys.release(e)) changed(); };
   const buttons = (e: PointerEvent, onCanvas: boolean) => {
+    const was = fire.down;
     if (!fire.sync(e, onCanvas)) return;
+    if (fire.down && !was) click = true;
     if (fire.down) tapL = true;
     if (fire.right) tapR = true;
     changed();
@@ -465,7 +472,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const n = wheel.feed(e.deltaY, e.deltaMode);
     if (n) pick(nextSpecial(st?.special_ids, held(), n));
   };
-  const blur = () => { heldKeys.clear(); fire.clear(); tapL = tapR = false; send(); }; // at once: a hidden tab's timers crawl
+  const blur = () => { heldKeys.clear(); fire.clear(); tapL = tapR = click = false; send(); }; // at once: a hidden tab's timers crawl
   if (isPlayer) {
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
@@ -1118,7 +1125,8 @@ export default function skimmer(c: GameCtx): GameClient {
         // walking dead: it holds on the wreck through the break-up; FB2: and on through the 2 s down (nothing new is
         // drawn there), then snaps to the pen
         if (g.me.alive) wreck.until = 0;
-        if (now < wreck.until || (g.me.dn && wreck.until > 0)) { cam.x = wreck.x; cam.y = wreck.y; }
+        if (wd.on) { cam.x = wd.ship.x; cam.y = wd.ship.y; } // (the view already has you down, at the server's spot behind you)
+        else if (now < wreck.until || (g.me.dn && wreck.until > 0)) { cam.x = wreck.x; cam.y = wreck.y; }
         else ownCamera(g.me, mine, cam);
       }
       aspect = clampAspect(w, h);
