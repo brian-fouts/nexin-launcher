@@ -26,6 +26,14 @@ spec:
       registry: docker.io
       repository: library/traefik
       tag: v3.8.3
+    # Not every Secret in the cluster: see rbac.yaml, which must list the same namespaces.
+    rbac:
+      enabled: false
+    providers:
+      kubernetesCRD:
+        enabled: false  # no IngressRoutes or Middlewares here
+      kubernetesIngress:
+        namespaces: [traefik, matchmaker, checkers, towerdefense, holdem, arcade, monitoring, venue]
     deployment:
       kind: DaemonSet
     nodeSelector:

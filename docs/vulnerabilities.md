@@ -40,3 +40,16 @@ otherwise it runs at the next start). That task only checks and reports; the upg
 `infra/k8s/network-policies.yaml`: the public apps reach only what is listed there. The launcher reaches its database and
 the games, a game reaches the launcher (and the database if it has one), a website reaches nothing. Traefik reaches the
 apps and the Kubernetes API. Tests in `infra/k8s/tests/test_k8s.sh` fail when a new public namespace has no rule.
+
+Also limited (2026-12-28): CircleCI's builds and deploys reach the internet and the Kubernetes API but not the home network,
+Prometheus only the nodes and pods. Traefik reads Secrets only in the namespaces it serves (`infra/k8s/traefik/rbac.yaml`):
+**a namespace with a new Ingress must be added in `traefik.yaml`, `rbac.yaml` and `network-policies.yaml` together**, or
+Traefik hangs at its next start and every site is down.
+
+## The machines
+
+`infra/nodes/run.sh harden server worker` (safe to rerun; run it on every new node): SSH takes keys only and no root, and
+pods cannot use IPv6, which network policies do not cover here. Rule: systemd unit `nexin-pod-ipv6`.
+
+**Still open:** the CircleCI deploy account is cluster-admin and builds use a privileged Docker engine, so whoever can push
+to main owns the cluster. A smaller role alone would not change that; see infra/k8s/circleci/rbac.yaml.

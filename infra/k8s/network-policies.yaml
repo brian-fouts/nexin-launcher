@@ -233,3 +233,97 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
           podSelector: { matchLabels: { app: grafana } }
       ports: [{ protocol: TCP, port: 3000 }]
+---
+# Venue, the owner's concert agenda (~/repos/Venue, which holds its own policies): only its page and API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: traefik-to-venue
+  namespace: traefik
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: venue } }
+          podSelector: { matchLabels: { app: frontend } }
+      ports: [{ protocol: TCP, port: 80 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: venue } }
+          podSelector: { matchLabels: { app: backend } }
+      ports: [{ protocol: TCP, port: 8000 }]
+---
+# Builds and deploys (owner 2026-12-28): the internet (GitHub, CircleCI, ECR, package mirrors) and the Kubernetes API,
+# not the home network. A brake, not a wall: the build engine is privileged and the deploy account is cluster-admin.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: circleci-outgoing
+  namespace: circleci
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to: [{ ipBlock: { cidr: 10.100.0.1/32 } }]
+      ports: [{ protocol: TCP, port: 6443 }]
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10] } }]
+      ports: [{ protocol: TCP, port: 443 }, { protocol: TCP, port: 80 }, { protocol: TCP, port: 22 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ecr-refresh-outgoing
+  namespace: ecr-refresh
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to: [{ ipBlock: { cidr: 10.100.0.1/32 } }]
+      ports: [{ protocol: TCP, port: 6443 }]
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10] } }]
+      ports: [{ protocol: TCP, port: 443 }]
+---
+# Prometheus reads the nodes (kubelet, node-exporter) and the pods; nothing at home and nothing on the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus-outgoing
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app: prometheus } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to: [{ ipBlock: { cidr: 10.100.0.1/32 } }]
+      ports: [{ protocol: TCP, port: 6443 }]
+    - to: [{ ipBlock: { cidr: 10.100.0.0/24, except: [10.100.0.2/32] } }]
+      ports: [{ protocol: TCP, port: 10250 }, { protocol: TCP, port: 9100 }]
+    - to: [{ ipBlock: { cidr: 10.42.0.0/16 } }]
+      ports: [{ protocol: TCP, port: 9100 }, { protocol: TCP, port: 9102 }, { protocol: TCP, port: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kube-state-metrics-outgoing
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app: kube-state-metrics } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to: [{ ipBlock: { cidr: 10.100.0.1/32 } }]
+      ports: [{ protocol: TCP, port: 6443 }]

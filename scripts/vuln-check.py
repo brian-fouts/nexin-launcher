@@ -40,6 +40,7 @@ UPSTREAM = {
     "postgres": "https://github.com/postgres/postgres",
     "python": "https://github.com/python/cpython",
     "nginx": "https://github.com/nginx/nginx",
+    "ghcr.io/windtf/wireproxy": "https://github.com/windtf/wireproxy",  # Venue's VPN; no shell in the image
 }
 
 # lines whose makers stopped fixing them: image name -> oldest major still supported (docs.docker.com, endoflife.date)
@@ -54,7 +55,15 @@ T = {"router": ("192.168.2.254", 80), "control plane ssh": ("192.168.2.40", 22),
 def t(i):
     try: socket.create_connection(i[1], 3).close(); return i[0]
     except OSError: return ""
-print("reach", ",".join(x for x in f.ThreadPoolExecutor(8).map(t, T.items()) if x))
+def six():  # the node over IPv6 link-local, which network policies do not cover (infra/nodes/checks/harden.sh)
+    try:
+        mac = next(l.split()[3] for l in open("/proc/net/arp") if l.split()[0].endswith(".1"))
+        b = [int(x, 16) for x in mac.split(":")]; b[0] ^= 2
+        a = "fe80::%02x%02x:%02xff:fe%02x:%02x%02x" % tuple(b)
+        s = socket.socket(socket.AF_INET6); s.settimeout(3); s.connect((a, 22, 0, socket.if_nametoindex("eth0")))
+        return "node ssh over IPv6"
+    except (OSError, StopIteration, ValueError): return ""
+print("reach", ",".join(x for x in [*f.ThreadPoolExecutor(8).map(t, T.items()), six()] if x))
 '''
 
 # Run in a container's shell: one "kind name version" line per package.

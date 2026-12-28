@@ -142,8 +142,27 @@ check "monitoring: Grafana's pod may only reach DNS and Prometheus, and holds no
 # Network limits (owner 2026-12-26): a break-in through a public app must not reach the home network
 check "network: every namespace with a public address refuses outgoing traffic unless listed" "" \
   "$(q '([.[] | select(.kind == "NetworkPolicy" and .metadata.name == "deny-outgoing" and .spec == {podSelector: {}, policyTypes: ["Egress"]}) | .metadata.namespace] + ["monitoring"]) as $limited | [.[] | select(.kind == "Ingress") | .metadata.namespace] | unique | . - $limited | join(" ")')"
-check "network: only Traefik has a rule by address, and only for the Kubernetes API" "traefik/traefik-outgoing 10.100.0.1/32 6443" \
-  "$(q '.[] | select(.kind == "NetworkPolicy") | . as $p | .spec.egress[]? | select(any(.to[]?; .ipBlock)) | "\($p.metadata.namespace)/\($p.metadata.name) \(.to[0].ipBlock.cidr) \([.ports[].port] | join(","))"')"
+check "network: of what the internet reaches, only Traefik has a rule by address, and only for the Kubernetes API" "traefik/traefik-outgoing 10.100.0.1/32 6443" \
+  "$(q '.[] | select(.kind == "NetworkPolicy" and (.metadata.namespace | IN("circleci", "ecr-refresh", "monitoring") | not)) | . as $p | .spec.egress[]? | select(any(.to[]?; .ipBlock)) | "\($p.metadata.namespace)/\($p.metadata.name) \(.to[0].ipBlock.cidr) \([.ports[].port] | join(","))"')"
+check "network: no rule anywhere allows the home network" "" \
+  "$(q '.[] | select(.kind == "NetworkPolicy") | . as $p | .spec.egress[]?.to[]?.ipBlock | select(. != null) | select(((.cidr == "0.0.0.0/0" and ((.except // []) | index("192.168.0.0/16"))) or (.cidr | startswith("10."))) | not) | $p.metadata.name')"
+check "network: builds, the ECR job and monitoring are limited too (owner 2026-12-28)" "circleci-outgoing ecr-refresh-outgoing kube-state-metrics-outgoing prometheus-outgoing" \
+  "$(q '[.[] | select(.kind == "NetworkPolicy" and (.metadata.namespace | IN("circleci", "ecr-refresh", "monitoring"))) | .metadata.name | select(. != "grafana-egress")] | sort | join(" ")')"
+check "network: Traefik reaches of Venue only its page and API" "frontend:80 backend:8000" \
+  "$(q '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "traefik-to-venue") | .spec.egress[] | "\(.to[0].podSelector.matchLabels.app):\(.ports | map(.port) | join(","))"] | join(" ")')"
+# Traefik reads Secrets only where it has an Ingress. It hangs at start on a namespace it may not read: all three lists agree.
+TV=$(q '.[] | select(.kind == "HelmChart" and .metadata.name == "traefik") | .spec.valuesContent' | ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load(STDIN.read))')
+WATCHED=$(jq -r '.providers.kubernetesIngress.namespaces | sort | join(" ")' <<< "$TV")
+check "Traefik: the chart's cluster-wide role is off, no custom resources watched" "false false" "$(jq -r '"\(.rbac.enabled) \(.providers.kubernetesCRD.enabled)"' <<< "$TV")"
+check "Traefik: may read every namespace it watches, and no other" "$WATCHED" \
+  "$(q '[.[] | select(.kind == "RoleBinding" and .roleRef.name == "traefik-namespace") | .metadata.namespace] | sort | join(" ")')"
+check "Traefik: watches every namespace with an Ingress, plus itself and Venue" "$WATCHED" \
+  "$(q '[.[] | select(.kind == "Ingress") | .metadata.namespace] + ["traefik", "venue"] | unique | join(" ")')"
+check "Traefik: no Secrets cluster-wide" "" "$(q '. as $all | .[] | select(.kind == "ClusterRoleBinding" and any(.subjects[]?; .namespace == "traefik")) | .roleRef.name as $r | $all[] | select(.kind == "ClusterRole" and .metadata.name == $r) | .rules[].resources[] | select(. == "secrets")')"
+check "websites: nginx keeps only what port 80 and its own user need" "5 CHOWN,NET_BIND_SERVICE,SETGID,SETUID" \
+  "$(q '[.[] | select(.kind == "Deployment" and (.metadata.name | endswith("frontend"))) | .spec.template.spec.containers[].securityContext.capabilities | select(.drop == ["ALL"]) | .add | sort | join(",")] | "\(length) \(unique | join(" "))"')"
+check "apps: no Kubernetes token in their pods" "arcade checkers holdem matchmaker towerdefense" \
+  "$(q '[.[] | select(.kind == "ServiceAccount" and .metadata.name == "default" and .automountServiceAccountToken == false) | .metadata.namespace] | sort | join(" ")')"
 check "network: no rule without a destination (that would allow everything)" "" \
   "$(q '.[] | select(.kind == "NetworkPolicy") | . as $p | .spec.egress[]? | select((.to // []) == [] or (.ports // []) == []) | $p.metadata.name')"
 check "network: only the launcher, checkers, tower defense, holdem and the backup reach the database" \

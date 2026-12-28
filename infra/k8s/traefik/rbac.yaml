@@ -1,0 +1,81 @@
+# What Traefik may read (owner 2026-12-28). The chart's own role reads every Secret in the cluster, and Traefik is what
+# the internet talks to: a break-in there would have had the CircleCI deploy keys. So the chart's role is off
+# (rbac.enabled in traefik.yaml) and Traefik watches only the namespaces with an Ingress, plus its own.
+# It cannot do without Secrets in a namespace it watches: it waits for them at start, forever, serving nothing
+# (traefik v3.8 pkg/provider/kubernetes/ingress/client.go). For the same reason every namespace in traefik.yaml's list
+# needs its Role here BEFORE Traefik starts, also `venue` (the owner's Venue project, ~/repos/Venue): keep it here.
+# A new Ingress namespace goes in three places: that list, here, and network-policies.yaml (tests/test_k8s.sh checks).
+apiVersion: v1
+kind: Namespace
+metadata: { name: venue }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: traefik-cluster }
+rules:
+  - { apiGroups: [""], resources: [nodes, namespaces], verbs: [get, list, watch] }
+  - { apiGroups: [networking.k8s.io], resources: [ingressclasses], verbs: [get, list, watch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: traefik-cluster }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-cluster }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: traefik }]
+---
+# Granted per namespace by the RoleBindings below, never cluster-wide.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: traefik-namespace }
+rules:
+  - { apiGroups: [""], resources: [services, secrets], verbs: [get, list, watch] }
+  - { apiGroups: [discovery.k8s.io], resources: [endpointslices], verbs: [list, watch] }
+  - { apiGroups: [networking.k8s.io], resources: [ingresses], verbs: [get, list, watch] }
+  - { apiGroups: [networking.k8s.io], resources: [ingresses/status], verbs: [update] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: traefik, namespace: traefik }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-namespace }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: traefik }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: traefik, namespace: matchmaker }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-namespace }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: traefik }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: traefik, namespace: checkers }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-namespace }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: traefik }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: traefik, namespace: towerdefense }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-namespace }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: traefik }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: traefik, namespace: holdem }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-namespace }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: traefik }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: traefik, namespace: arcade }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-namespace }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: traefik }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: traefik, namespace: monitoring }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-namespace }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: traefik }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: traefik, namespace: venue }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-namespace }
+subjects: [{ kind: ServiceAccount, name: traefik, namespace: traefik }]

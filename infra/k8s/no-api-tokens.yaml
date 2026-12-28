@@ -1,0 +1,26 @@
+# These pods never talk to the Kubernetes API: no token in them (owner 2026-12-28). Counts from a pod's next start.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: default, namespace: matchmaker }
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: default, namespace: checkers }
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: default, namespace: towerdefense }
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: default, namespace: holdem }
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: default, namespace: arcade }
+automountServiceAccountToken: false
