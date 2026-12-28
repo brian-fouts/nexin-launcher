@@ -575,7 +575,7 @@ describe('LobbyPage', () => {
 })
 
 describe('LobbyPage: no gesture navigation (feedback ec8f6c14, CTO L1)', () => {
-  it('right-button mousedown and the context menu are default-prevented on the lobby view', async () => {
+  it('the right button does nothing anywhere on the page while a lobby shows, and only then', async () => {
     renderPage()
     await tick()
     const view = screen.getByTestId('lobby-view')
@@ -589,6 +589,10 @@ describe('LobbyPage: no gesture navigation (feedback ec8f6c14, CTO L1)', () => {
     view.appendChild(input)
     expect(fireEvent.contextMenu(input)).toBe(true)
     expect(fireEvent.mouseDown(input, { button: 2 })).toBe(true)
+    // outside the lobby view too (the launcher's top bar)
+    expect(fireEvent.mouseDown(document.body, { button: 2 })).toBe(false)
+    cleanup()
+    expect(fireEvent.mouseDown(document.body, { button: 2 })).toBe(true)
   })
 })
 

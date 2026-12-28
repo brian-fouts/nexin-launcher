@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { v2, type GameDetail, type SettingField } from './api'
 import { REFRESH_MS } from './GamesPage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
+import OperaNotice from './OperaNotice'
 import { synopsis } from './synopsis'
 import { defaultSettings, isMine, lobbyRowLabel, sessionButtons, settingsError, stateLabel, YOU_ARE_IN, type ButtonKind } from './logic'
 import { pickTicket } from './InvitePage'
@@ -42,6 +43,7 @@ export default function GamePage() {
         <Link to="/" className="v2-link">← All games</Link>
         <IdentityBadge />
       </div>
+      <OperaNotice />
       {game.isError && <p className="v2-error">This game isn't running right now.</p>}
       {g && (
         <>

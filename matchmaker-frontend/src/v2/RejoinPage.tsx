@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { ApiError, v2, type InviteInfo } from './api'
 import { CAME_BACK_POLL_MS, pollAfter, useCameBack } from './cameBack'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
+import OperaNotice from './OperaNotice'
 import { useUserIdle } from './idle'
 import { InviteCard, pickTicket } from './InvitePage'
 import { isMine } from './logic'
@@ -129,6 +130,7 @@ export default function RejoinPage() {
         <Link to="/" className="v2-link">← All games</Link>
         <IdentityBadge />
       </div>
+      <OperaNotice />
       {endedInfo && (
         <div data-testid="ended">
           <h1 style={{ margin: 0 }}>This game has ended</h1>

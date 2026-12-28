@@ -98,7 +98,7 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(u.new[0]).toEqual({ date: '2026-12-28', items: ['Vampire bots come every night', 'Vampire bots no longer starve near home',
       'Vampire bots get home before sunrise'] })
     expect(u.next).toEqual(['An easier first match for new players', 'Your hero wears a crimson cloak', 'Dogs that track down missing villagers',
-      'Trained refugees arrive; can you trust them?'])
+      'Trained refugees arrive; can you trust them?', 'Delete takes back an unbuilt site'])
     expect(u.next.join()).not.toMatch(/ease off/)
   })
 

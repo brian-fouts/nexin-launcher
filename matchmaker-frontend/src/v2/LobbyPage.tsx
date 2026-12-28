@@ -4,9 +4,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, v2, type CreateResult, type LobbyInfo, type LobbySeat } from './api'
 import { settingsSummary, ShareButton } from './GamePage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
+import OperaNotice from './OperaNotice'
 import InvitePage, { settingsText } from './InvitePage'
 import { botsStepper, lobbyGameHint, lobbyNextPollMs, lobbyStartButton, lobbyTeamHint } from './logic'
-import { blockRightButton } from './gestures'
+import { guardRightButton } from '../gestures'
 import { UUID_RE } from './returnTo'
 import { gamePath, inviteUrl } from './share'
 import { shareSlug } from './slug'
@@ -131,13 +132,18 @@ function LobbyOrInvite({ id }: { id: string }) {
     // a launched lobby that has expired: on to its match (the invite page shows Watch / Resume / ended)
     if (memo?.session_id) navigate(`/join/${memo.session_id}`, { replace: true })
   }, [memo?.session_id, navigate])
-  if (!valid || poll.kind === 'not-lobby') return <InvitePage />
+  const lobbyView = valid && poll.kind !== 'not-lobby'
+  // feedback ec8f6c14: the right button does nothing anywhere on the page while a lobby shows (a drag with it is Back
+  // in Opera); text fields keep their menu
+  useEffect(() => (lobbyView ? guardRightButton(window) : undefined), [lobbyView])
+  if (!lobbyView) return <InvitePage />
   return (
-    <div className="v2-page" data-testid="lobby-view" onContextMenu={blockRightButton} onMouseDown={blockRightButton}>
+    <div className="v2-page" data-testid="lobby-view">
       <div className="v2-row">
         <Link to="/" className="v2-link">← All games</Link>
         <IdentityBadge />
       </div>
+      <OperaNotice />
       {failing && <p role="alert" className="v2-error">Couldn't load this lobby. Trying again…</p>}
       {poll.kind === 'closed' && !memo?.session_id && <ClosedLobby memo={memo} />}
       {poll.kind === 'lobby' && <Lobby lobby={poll.lobby} onLobby={setLobby} />}

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { v2, type InviteInfo } from './api'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
+import OperaNotice from './OperaNotice'
 import { isMine, sessionButtons, stateLabel, YOU_ARE_IN, type ButtonKind } from './logic'
 import { UUID_RE } from './returnTo'
 import { gamePath } from './share'
@@ -46,6 +47,7 @@ export default function InvitePage({ refreshMs = INVITE_REFRESH_MS }: { refreshM
         <Link to="/" className="v2-link">← All games</Link>
         <IdentityBadge />
       </div>
+      <OperaNotice />
       {ended && (
         <div data-testid="ended">
           <h1 style={{ margin: 0 }}>This game has ended</h1>
