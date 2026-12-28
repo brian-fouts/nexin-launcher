@@ -118,7 +118,7 @@ const s = {
   x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), f: new THREE.Vector3(),
   a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(),
   mat: new THREE.Matrix4(), mat2: new THREE.Matrix4(), v2: new THREE.Vector2(), q1: new THREE.Quaternion(), q2: new THREE.Quaternion(), q3: new THREE.Quaternion(),
-  one: new THREE.Vector3(1, 1, 1),
+  one: new THREE.Vector3(1, 1, 1), none: new THREE.Matrix4().makeScale(0, 0, 0),
 }
 
 /** handWeapon.gripFrame without allocations: the fist's origin (palm) and orientation from four world positions. */
@@ -451,6 +451,7 @@ export class LongGun {
   private clock: { key: string; run: number; t: number; duration: number } | null = null
   private drop: { t: number; T: number; p0: THREE.Vector3; q0: THREE.Quaternion; qFlat: THREE.Quaternion; v: THREE.Vector3; hFlat: number; floor: number } | null = null
   private fx: MuzzleFx | null = null
+  private visible = true
   shotsFired = 0
 
   constructor(private o: LongGunOptions) {
@@ -468,8 +469,10 @@ export class LongGun {
     const w = this.o.world()
     if (this.o.crowd) {
       if (w) { const batch = batchFor(w, t); this.slot = { batch, owner: claim(batch) } }
+      if (!this.visible) this.write()
     } else {
       this.object = t.object.clone() // the node tree only: geometry and materials stay shared
+      this.object.visible = this.visible
       this.object.traverse((m) => { m.castShadow = true })
       if (w) w.add(this.object)
     }
@@ -652,12 +655,22 @@ export class LongGun {
     }
   }
 
+  /** Shows or hides the gun with its body (a crowd gun is an instance beside the body, so hiding the body's group does
+   *  not hide it). A hidden crowd gun keeps its slot under a zero-scale matrix; showing writes the pose back at once,
+   *  because a settled body never rewrites its gun. */
+  setVisible(on: boolean) {
+    if (on === this.visible) return
+    this.visible = on
+    if (this.object) this.object.visible = on
+    this.write()
+  }
+
   private write() {
     if (this.object) { this.object.position.copy(this.position); this.object.quaternion.copy(this.quaternion) }
     if (this.slot) {
       s.mat.compose(this.position, this.quaternion, s.one)
       for (const m of this.slot.batch.meshes) {
-        m.im.setMatrixAt(this.slot.owner.slot, s.mat2.multiplyMatrices(s.mat, m.local))
+        m.im.setMatrixAt(this.slot.owner.slot, this.visible ? s.mat2.multiplyMatrices(s.mat, m.local) : s.none)
         m.im.instanceMatrix.needsUpdate = true
       }
     }

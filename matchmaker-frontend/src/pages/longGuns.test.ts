@@ -366,6 +366,32 @@ describe('crowd: 100 gunners (P6)', () => {
   })
 })
 
+describe('setVisible: a gun is never drawn without its body (feedback 3e65ed4f)', () => {
+  it('crowd: hidden keeps its slot at zero scale through updates; shown writes the pose back in the same call', () => {
+    const r = rig(), t = rod('rod10')
+    const a = gunWith(r, t, { crowd: true }), b = gunWith(r, t, { crowd: true })
+    a.update(DT, null); b.update(DT, null)
+    const im = gunDrawables(r.scene).find((o) => (o as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh
+    const at = (i: number) => { const m = new THREE.Matrix4(); im.getMatrixAt(i, m); return m }
+    const pose = at(0)
+    a.setVisible(false); a.setVisible(false); a.update(DT, null)
+    expect([im.count, at(0).determinant()]).toEqual([2, 0])
+    expect(at(1).determinant()).toBeCloseTo(1)
+    b.dispose() // a neighbour leaving does not bring it back
+    expect([im.count, at(0).determinant()]).toEqual([1, 0])
+    a.setVisible(true)
+    at(0).elements.forEach((v, i) => expect(v).toBeCloseTo(pose.elements[i]))
+    a.setVisible(false); a.setGun(t) // a gun swapped while hidden stays hidden
+    expect(at(0).determinant()).toBe(0)
+  })
+  it('hero: the attached gun hides and shows, also one swapped in while hidden', () => {
+    const r = rig(), g = gunWith(r, rod('rod10'))
+    g.setVisible(false); expect(g.object!.visible).toBe(false)
+    g.setGun(rod('rod06')); expect(g.object!.visible).toBe(false)
+    g.setVisible(true); expect(g.object!.visible).toBe(true)
+  })
+})
+
 describe('a Menagerie actor with a long gun', () => {
   it('kind longgun attaches the gun once the actor is in a scene and holds it in both hands', () => {
     const r = rig()
