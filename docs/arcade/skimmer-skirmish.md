@@ -2234,3 +2234,31 @@ one-way wall's bar its way is marked; a kill by it adds `"sl": 1` to the cause a
 for its weapon). The pen line reads "Killed by Ann's laser through a firing slit: lob a grenade just past the slit"
 and the victim's `.hud-msg` gets "Slit shot: lob a grenade". Bots' `line_of_fire` now uses the shot mask, so a
 nest bot fires out through its slit and an attacker bot never shoots into one. Sight (`los`) is unchanged.
+
+## Owner feedback 3e65ed4f (planned 2026-12-28): score only with your own flag home
+
+Step 4 of the plan in `docs/arcade/flintlock-flags.md`, same date (index, test commands, shipping). Owner: "you shouldn't
+be able to score if you dont have your own flag. this is the same for skimmer skirmish as well". This **replaces** "own
+flag need not be home" everywhere above.
+
+**Rule.** Any capture (an enemy flag or the neutral one, at 2, 3 or 4 teams) needs your own flag on its stand. A carrier
+waiting at the stand scores the moment it returns. No early end, as before. Switches and Deathmatch have no flags.
+
+**Pace by formula.** On Orbital Yards a carrier needs 53.3 x 32 / 144 = 11.8 s home and, at the 0.225 per s kill rate above,
+gets there 7 % of the time, so 4.5 captures mean about 64 grabs a match, 32 on each flag, held 4.1 s each: a flag is
+carried 22 % of the match, plus the time it lies dropped. With the flag home 60-78 % of the time, 4.5 becomes 2.7-3.5 and
+Relay Station's 5.4 becomes 3.2-4.2. Both stay in the 2-6 gate, and a blocked capture is mostly delayed, not lost.
+
+### Step 4 (game-dev; arcade-backend, arcade-frontend)
+Files: `skimmer.py`, `test_skimmer*.py`, `skimmer.ts`, `skimmerLogic.ts`, its `info.ts` entry, their tests.
+- The capture test in `_flags` also needs `flags[team]` to be `home`.
+- Bots: a carrier at its stand waits there and shoots. If no living team-mate is free to chase, the carrier takes the
+  "chase" job itself, still carrying (it can fire; bots still never drop a flag). Bots know only what the HUD shows.
+- HUD: while you carry and your flag is away, the hint row reads "Your flag is gone: get it back to score · F: drop flag".
+- Tests: no score with the own flag carried or dropped, for enemy and neutral flags and at 3-4 teams; a score on the tick
+  it returns; a lone bot carrier chases; a team with free ships keeps its carrier home; the hint is in the hint row.
+  Replace `test_take_carry_capture_without_own_banner_home`. The capture-gate sims must still pass.
+
+### Done means (live)
+- Bringing a flag home while yours is gone scores nothing and the hint row says why; it scores when yours returns.
+- A bot match still sees captures by both teams' rules within 10 minutes.

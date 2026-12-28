@@ -1458,3 +1458,174 @@ tps: "mortar gun's range is too long".
 **Step 16 (level-designer, 2026-12-17):** `GUNS["mortar"]["range"]` 900 -> 650. Perfect TTK row 150-600: 4.0 s each,
 760 and 1000 "-"; bot 4.0 to 600; strafe 6/8/10/10/12 to 600. `test_mortar_range_stays_on_screen_and_out_of_the_musket_band`
 prints it and asserts 650 < VIEW (760) and < the musket band start (760); every band test is unchanged.
+
+## Owner feedback 3e65ed4f, 1b5f4101, f4e2a806 (planned 2026-12-28): INDEX for three games
+
+By the owner (`tps`), accepted; the text is the ask. 3e65ed4f and 1b5f4101 were sent under Bounty Hunters but describe
+this game (jump, flags, inventory, a 4:1 score). f4e2a806 is Bounty Hunters: `docs/arcade/bounty-hunters.md`, same
+heading. The own-flag rule also covers Skimmer Skirmish: `docs/arcade/skimmer-skirmish.md`, same heading.
+
+**Goal.** Matches play the whole clock, you score only with your own flag home, you jump freely, and a new player can
+tell what each weapon is, which key uses it and what to do. Bounty bots become beatable and the stab lands when it
+looks like it should.
+
+### Every sentence, and where it goes
+| Feedback | Step |
+|---|---|
+| f4e2a806: bots are very hard to kill | 1 |
+| f4e2a806: melee range wrong, maybe lag; extend it; better indicator; how directly must I face | 1 |
+| f4e2a806: fog of war is good | no change (praise) |
+| 3e65ed4f: jump cooldown about 0.25 s after it finishes | 2 (server), 3 (tile text) |
+| 3e65ed4f: weapons not attached to bodies | 3 |
+| 3e65ed4f: bot difficulty set at the start | 2 (this game), 1 (Bounty); Skimmer has it |
+| 3e65ed4f: no scoring without your own flag, Skimmer too | 2, 4 (HUD line: 3, 4) |
+| 3e65ed4f: inventory far right, actions far left | 3 |
+| 3e65ed4f: dedicated hotkeys, not by inventory position | 3 |
+| 3e65ed4f: opening instructions vanish too fast | 3 |
+| 3e65ed4f: level design good, middle and sides | no change (praise): no map edits |
+| 3e65ed4f: weapon icons not intuitive, label better | 5 (pictures), 3 (labels) |
+| 3e65ed4f: default weapon is bad, bots don't use it | 2 |
+| 1b5f4101: ended with 7.5 minutes left at 4:1 | 2 |
+
+### What the code says (checked 2026-12-28)
+- 4:1 is `MERCY = 3` in `_capture`. Skimmer has no mercy and always plays its 10 minutes.
+- `_capture` and Skimmer's `_flags` never look at your own flag; both docs call that "anti-stall" on purpose. The owner
+  now overrules it.
+- **Floating weapons, cause found by reading:** `flintlockScene.draw` hides a Gunner that leaves your sight with
+  `root.visible = false`, but the gun is not under `root`. `longGuns.ts` crowd mode draws every gun as an instance in one
+  shared mesh in the parent group, so the gun stays, hanging in the air where the body vanished, until the Gunner
+  returns or 30 s pass. This happens every time someone enters the fog.
+- **The musket is never the best gun on screen.** Its band starts at 760 u, which is exactly how far you see (`VIEW`),
+  and the screen shows at most 680 u. Below that the volley gun wins (1.8 s to kill against 2.0 s).
+- The opening instructions are the "How to play" card (gone when the match starts) and the arena lines in the log,
+  which kill lines push out (5 rows).
+
+### Decisions (defaults, no owner question needed)
+- **Own flag:** a capture needs your own flag `home` (not carried, dropped or away). A carrier waiting in the circle
+  scores the moment it comes home. Both flags stolen is a stand-off: flag carriers are already visible to everyone here.
+- **No mercy ending.** Sudden death on a tie stays.
+- **Jump:** `JUMP_CD = 0.25` from landing. By formula, constant hopping averages 366 u/s (1.46 x walking; 286 today) and
+  the share of time a knee-high ball (32 u) passes under you would go from 12 % to 40 %. Hopping must not make you
+  unhittable, so a body in the air is hit down to 12 u below its feet: 20 % at 32 u, 0 % for a shot at mid-body. The
+  speed gain stays, for both teams. Never answer a balance worry here with a longer cooldown.
+- **Default gun:** `START_GUN = "volley"`: hold to fire, and the best gun at most distances you can see. The musket gets a
+  band on screen by widening the volley gun's spread from 1.5 to 2.5 degrees. Seconds to kill, perfect aim:
+
+  | Distance | 150 | 250 | 390 | 450 | 500 | 600 | 680 |
+  |---|---|---|---|---|---|---|---|
+  | Blunderbuss | 1.2 | 1.2 | 2.4 | - | - | - | - |
+  | Volley (new) | 1.8 | 1.8 | 1.8 | 2.0 | 2.2 | 2.7 | 4.9 |
+  | Musket | 2.0 | 2.0 | 2.0 | 2.0 | 2.0 | 2.0 | 2.0 |
+
+  Bands: blunderbuss up to 250, volley 250-450, musket past 450. No gun gets faster, gold is untouched.
+- **Bot skill** setting `bot_skill` easy / normal / hard, default normal, same words as Skimmer:
+
+  | | easy | normal | hard |
+  |---|---|---|---|
+  | aim error (u) | 60 | 34 (today) | 22 |
+  | first sight to first shot (s) | 0.7 | 0.3 | 0.15 |
+  | share of the true lead | 0.4 | 0.7 (today) | 0.9 |
+  | bomb chance per tick | 0.01 | 0.03 (today) | 0.05 |
+- **Keys belong to the gadget** (Chonk Sticks 94dd9664): Bomb Q, Tonic E, Tar R, Mantlet F, Keg G, none on WASD. Each
+  gadget has its own fixed cell, blank while you own none (d0cc4645: only owned items show). Dragging existed only to
+  remap keys by position, so it goes, with its saved layout.
+
+### Steps
+Steps 1-5 own separate files and run **in parallel**, each in its own worktree and `work/` branch from
+`work/bounty-feedback-1228`. Shared files, one entry each, merge cleanly: `catalog.py` (1, 2), `info.ts` (1, 3, 4). Step 3
+codes against the names in step 5 and does not wait for it. No deploys before step 6.
+
+**1. Bounty Hunters: fair bots, a stab that lands, a reach mark** (game-dev). See `bounty-hunters.md`.
+
+**2. Capture the Flag rules** (game-dev; arcade-backend).
+Files: `flintlock.py`, the capture-the-flag entry in `catalog.py`, `tests/test_flintlock*.py`.
+- Own-flag check in the capture test in `_flags`; `me.home` (bool: your flag is home) in the view for step 3's line.
+- Bots: a carrier at its stand with its flag away waits and shoots. If no living team-mate is free to chase, it goes
+  after the enemy carrier itself, so 1v1 bots never both sit at home.
+- Remove `MERCY` and the view's `mercy`; fix the comment in `catalog.py`.
+- `JUMP_CD`, the airborne hit rule, `START_GUN`, the volley spread and both `best` bands, `BOT_SKILL` as above. Bad
+  setting values fall back to normal. The reaction clock starts when a bot first sees that enemy (fair perception).
+- `static()` guns gain `role`: musket "Sniper: far", blunderbuss "Shotgun: close", volley "Rapid fire: mid", mortar
+  "Lobs over walls".
+- Tests: no capture with the own flag carried, dropped or away; capture on the tick it returns; 4:1 plays on to the clock
+  and the leader wins; a lone bot carrier goes for the enemy carrier; jump again 0.25 s after landing and not before;
+  `dodge share <= 0.2` at 32 u and 0 at 36 u by formula; band tests rewritten to the table (450 is a tie); each skill row
+  is used and easy < normal < hard by the hit formula. Replace `..._without_your_own_flag_home` and the mercy test.
+
+**3. Capture the Flag screen: weapons in hands, one action block, item keys, instructions that stay** (game-dev;
+arcade-frontend).
+Files: `flintlock.ts`, `flintlockLogic.ts`, `flintlockScene.ts`, `flintlockGunner.ts`, `art/longGuns.ts`, `commandBar.ts`,
+`commandBarLogic.ts`, `hud.css`, new `flintlockHowTo.ts`, its `info.ts` entry, their tests; delete `flintlockSlots.ts`.
+- **a. Diagnosis first.** Write a failing test with the real `LongGun` in crowd mode: a Gunner leaves the view and its
+  gun must not be drawn. Then check the other ways a gun and body can part (death, respawn, back in sight, a freed slot
+  reused, the buffer growing past 64) with one test each. Report what failed. If fog is not the only cause, fix those too.
+- **b. Fix:** `LongGun.setVisible(on)` gives up its crowd slot when hidden and claims it again when shown;
+  one `Gunner.show(on)` is the only place that shows or hides body and gun together.
+- **c. HUD:** panel order actions | inventory | log | team board, so all ten cells sit together at the left
+  (10-156 and 166-388 px). Same cells, same bar height, nothing resizes. Update `splitBoxes` and `docs/art/arcade-hud.md`.
+- **d. Keys:** `GADGET_KEY` as above, matched like Chonk's `itemKey` (the letter on the key; non-Latin layouts by place).
+  The Supplies popover shows each gadget's key.
+- **e. Labels:** gun tile and Armory cards show the name and its `role`. Pictures come from step 5's atlas through one
+  helper; the old placeholder shows only until that atlas is merged.
+- **f. Instructions:** the HUD hint row walks a new player through: move and fire; jump; steal the flag and bring it to
+  yours, which must be home; Supplies (B); Armory (C). A line stays at least 8 s and until you have done it, at most
+  30 s, and pauses while you are dead. Shown for your first 3 matches (saved, like other tips), then the usual hint.
+  Nothing over the play view.
+- **g. Own flag away while you carry:** the status banner says "Your flag is gone: get it back to score".
+- Remove "(3 ahead wins)" from the score tooltip and `info.ts`; the jump tile reads the server's `jump_cd`.
+- Tests: b, d and f as pure logic; the lines land in the hint row and status box, never over the canvas; bar height and
+  canvas size equal before and after; no key on WASD, B, C or Space.
+
+**4. Skimmer Skirmish: own flag home** (game-dev). See `skimmer-skirmish.md`.
+
+**5. Weapon and gadget pictures** (art-director brief -> artist -> art-director review; arcade-frontend).
+Files: `public/sprites/capture-the-flag/` (one atlas with a credits file), its entry in the sprite list, `creditsData.ts`.
+- Nine pictures with frame names equal to the item keys: musket, blunderbuss, volley, mortar, bomb, tar, keg, mantlet,
+  tonic. Real CC0 (or clearly compatible, credited) art in one style, no emoji. Existing barrel, tar pot and blunderbuss
+  models may be rendered.
+- Bar: told apart by outline alone at tile size: long thin barrel, flared bell, many barrels, short fat tube.
+- Review at real size in the bar and both popovers, on the review page. Tests: the atlas has all nine frames and passes
+  `atlasProblems`; credits are present.
+
+**6. Merge, check, ship** (deployer; arcade-backend, arcade-frontend, matchmaker-frontend).
+- Merge 1-5 into one branch, rebase on `origin/main`, run every command below plus the sims, then one push to main.
+- `updatesData.ts`: move Skimmer's "Score only with your flag home" from `next` to `new` under the ship date. The three
+  accepted headlines appear from the database.
+- `scripts/ci/live.sh --wait 15 <commit>`, one short live pass of "Done means", then `scripts/feedback.sh ship` for
+  f4e2a806, 3e65ed4f and 1b5f4101. Update `docs/status.md` and the rule tables in the three docs.
+
+### Fast test commands
+Measured here on 2026-12-28. Run a step's lines side by side.
+```
+S=/private/tmp/claude-501/s/753420638922/scratchpad            # VENV has pytest + Django; no database is needed
+# backend, from <worktree>/arcade-backend
+export PYTHONPATH=../sdk/python DJANGO_SECRET_KEY=test-only PYTHONDONTWRITEBYTECODE=1
+P="$S/venv/bin/python -m pytest -p no:cacheprovider -q -m 'not slow and not sim'"
+eval $P arcade/tests/test_bounty_*.py                          # step 1, 1 s
+eval $P arcade/tests/test_games.py -k bounty                   # step 1, 1 s
+eval $P arcade/tests/test_flintlock*.py                        # step 2, 2 s
+eval $P arcade/tests/test_skimmer.py                           # step 4 (all five skimmer files together: 21 s)
+eval $P arcade/tests/test_skimmer_{teams,forts,fourway,switches}.py   # step 4, beside the line above
+eval $P arcade/tests/test_room.py arcade/tests/test_http.py    # steps 1, 2: the new setting
+# frontend, from <worktree>/arcade-frontend (the default Node 16 is too old)
+export PATH=/opt/homebrew/opt/node@22/bin:$PATH
+npx tsc -b                                                     # 2 s
+npx vitest run src/games/bounty src/games/input                # step 1, 1 s
+npx vitest run src/games/flintlock src/games/hud src/games/commandBar src/art/longGuns   # steps 3 and 5, about 4 s
+npx vitest run src/games/skimmer                               # step 4, 25 s
+```
+Before step 6's push only, in the background: the same pytest with `-m sim` on `test_flintlock*.py`, `test_skimmer*.py`,
+`test_bot_walls.py` and `test_games.py`, one process per game.
+
+### Done means (live, one short pass, 1280x720)
+- A bot match at 3 or more captures ahead keeps going until the clock runs out.
+- Carrying the enemy flag home while yours is gone scores nothing and the HUD says why; it scores when yours returns.
+- Jumping again works about a quarter second after landing.
+- Watching enemies walk in and out of the fog for a minute: no gun is ever seen without a body.
+- The lobby offers Bot skill; you start with the volley gun.
+- Actions and inventory sit side by side at the left; Q E R F G each always use the same gadget; nine distinct pictures
+  with names; the first instructions stay readable in the hint row; nothing covers the play view.
+- Bounty Hunters and Skimmer: their own "Done means".
+
+**Known gap, not in this batch:** every Gunner still holds the blunderbuss model whatever gun is picked; matching models
+need three new art pieces.

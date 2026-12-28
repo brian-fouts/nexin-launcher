@@ -209,3 +209,61 @@ root + 1.0 s the gap is 38-55 u at any speed. The test checks the gap over the f
 - Holding a WASD key moves your own hunter on the next frame (no visible delay) at a normal ping; other hunters move
   smoothly; no rubber-banding on walls. The step 3 table is in this doc.
 - No console errors. The item is under What's new for the ship date, with credit.
+
+## Owner feedback f4e2a806 (planned 2026-12-28): easier bots, longer and clearer stab
+
+Step 1 of the plan in `docs/arcade/flintlock-flags.md`, same date (index, test commands, shipping). Owner's words:
+```
+bots are very hard to kill
+melee range seems wrong. maybe its lag. i can be next to someone and i can't hit them. maybe extend the range and make a better indicator. its unclear how directly i need to face someone to hit them
+fog of war is good
+```
+
+**Goal.** If someone looks within reach, the stab hits, and you can see your reach. Bots leave an opening you can use.
+Fog stays as it is.
+
+### Why it feels wrong (formula, no simulation)
+- **It is lag.** You see others late and your click arrives late, but the server checks where they are now. The error is
+  the round trip + 100 ms of smoothing + half a tick: 184 (measured 2026-12-13) + 100 + 17 = **301 ms**. At 130 u/s that is
+  **39 u**. Bodies touch at 32 u and reach is 58 u, so there are only 26 u to spare: someone touching you on screen and
+  walking away is really at 71 u, out of reach.
+- **Bots leave no opening.** A bot stands 0.4 s after its stab, then runs 0.9 s at your own speed. Seeing it, reacting
+  (0.25 s) and the 0.30 s of lag take 0.55 s. It also stabs about 0.1 s after you come into reach.
+
+### Decisions
+- **Lag compensation, bounded.** A person's stab is tested against where each target was at the time on their screen,
+  at most **0.35 s** ago (covers a ping of about 230 ms), or where it is now: either one hits. A dash or spawn wipes the
+  target's past, so a dash still escapes. Cloak, shield, death and walls are judged as now. Decoys are treated the same,
+  so a miss never gives one away. Bots get no compensation.
+- **Reach 58 -> 72 u; arc 55 -> 70 degrees each side.** The gap you can bridge goes from 26 to 40 u. Same for bots.
+- **Reach mark (asked for):** a faint wedge on the ground in front of your own hunter only, exactly the server's reach
+  and arc. It brightens when someone you can see is inside it and dims while the stab recharges. None on others.
+- **Bot skill** setting `bot_skill`, default normal; hard is today's bot:
+
+  | | easy | normal | hard |
+  |---|---|---|---|
+  | in reach before it stabs (s) | 0.9 | 0.55 | 0.1 |
+  | stands after the 0.4 s root (s) | 0.6 | 0.35 | 0 |
+  | then runs (s) | 0.5 | 0.7 | 0.9 |
+  | aim error (degrees, standard deviation) | 25 | 12 | 0 |
+  | dash / decoy / cloak use, against today | x 0.3 | x 0.6 | x 1 |
+
+  Gate: the opening (0.4 s + standing) is at least 0.55 s on easy (1.0) and normal (0.75).
+
+### Step 1 (game-dev; arcade-backend, arcade-frontend)
+Files: `bounty.py`, the bounty entry in `catalog.py`, `test_bounty_*.py`, the bounty cases in `test_games.py`; `bounty.ts`,
+`bountyStab.ts`, `bountyRules.fixture.json`, `input.ts` (an optional hook that adds fields to action packets), its
+`info.ts` entry (also drop "Daggers in the back hit double": backstabs no longer exist), their tests.
+- Server: keep 0.35 s of positions per hunter and decoy; send the exact game time as `me.ts`. A fire packet carries `vt`, the
+  game time being drawn. Anything not a finite number counts as now; the rest is clamped to [now - 0.35, now].
+- Reach and arc go into `prediction_rules()`, so the client reads them from the fixture; delete its own copies.
+- Tests: at 301 ms a target walking away that is drawn touching is hit; one drawn past 72 u in both places is not; a dash
+  escapes; `vt` from the future, far past, NaN or text gains nothing; no hit through a wall at either position; a shared
+  case file gives the same answer on server and client wedge; the wedge is drawn for you only and never when dead or
+  watching; each skill row is used, the opening gate holds, hard equals today; the view never leaks others' past.
+
+### Done means (live)
+- Walking after a bot and clicking when the wedge brightens hits it, also when it walks away.
+- The wedge shows your reach and facing; no one else has one.
+- The lobby offers Bot skill; on normal you can stab back after a bot's stab.
+- Fog, speed, cooldowns and hits to kill are unchanged.
