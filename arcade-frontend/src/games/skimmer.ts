@@ -13,7 +13,7 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  DOT, DROP_HINT, DROP_KEY, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  DOT, DROP_KEY, carryHint, coast, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, dmScoreText, PEN_CHARS, penLive, teamFlagLine, teamScoreParts, goalPlaque, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
@@ -395,6 +395,7 @@ export default function skimmer(c: GameCtx): GameClient {
   let beat: ReturnType<typeof setTimeout> | null = null, waiting = false, gone = false;
   let tapL = false, tapR = false; // pressed since the last packet: a click shorter than a wait still fires
   const rebeat = (ms: number) => { if (beat) clearTimeout(beat); beat = gone ? null : setTimeout(() => send(), ms); };
+  const aimNow = () => { aim.x = view.x + mouse.x / zoom; aim.y = view.y + mouse.y / zoom; };
   const send = (extra?: Record<string, unknown>) => {
     if (!isPlayer || gone) return;
     const t = performance.now();
@@ -403,16 +404,19 @@ export default function skimmer(c: GameCtx): GameClient {
     rebeat(50);
     const shoot = fire.down || tapL, special = fire.right || keys.has(SPECIAL_KEY) || tapR;
     tapL = tapR = false;
-    const cmd = input.command(keys, aim.x, aim.y, shoot, special);
+    aimNow(); // where the mouse is now, not at the last frame (owner 8872185d: a flick and a click fired the old way)
+    const cmd = input.command(keys, aim.x, aim.y, shoot, special, fire.presses);
+    // the way you see it, from your ship as drawn: the server's own ship is up to a round trip behind and gave another angle
+    const aa = drawnMe.on ? Math.atan2(aim.y - drawnMe.y, aim.x - drawnMe.x) : undefined;
     pred.input(cmd.seq, cmd.mx, cmd.my, t); // predict with exactly what the server gets
     // V4: your laser leaves the drawn hull rim toward the mouse the moment you fire; the server's bolt (same seq) adopts it
-    if (shoot && drawnMe.on && lastMe && !lastMe.dn && st && // in the pen too: a harmless laser (owner 2026-12-26)
+    if (shoot && aa !== undefined && lastMe && !lastMe.dn && st && // in the pen too: a harmless laser (owner 2026-12-26)
         bolts.ready(t, (st.bolt_cd ?? 0.2) * 1000 + 5, lastMe.mana ?? 0, st.bolt_mana ?? 10)) {
       muzzle(drawnMe.x, drawnMe.y, aim.x, aim.y, mz);
       bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 400, lastMe.tm, t, drawnMe.x, drawnMe.y);
-      if (lastMe.id) noteShot(lastMe.id, Math.atan2(aim.y - drawnMe.y, aim.x - drawnMe.x));
+      if (lastMe.id) noteShot(lastMe.id, aa);
     }
-    const out = { ...cmd, aspect, ...extra };
+    const out = { ...cmd, ...(aa !== undefined && { aa }), aspect, ...extra };
     c.send(out as unknown as Record<string, unknown>);
   };
   /** The held input changed: tell the server now, or the moment the budget allows. */
@@ -430,7 +434,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if (!e.repeat && k === SELECT_KEY) { pick(nextSpecial(st?.special_ids, held())); return; }
     if (k === DROP_KEY) { if (!e.repeat) send({ drop: 1 }); return; } // FB5: never a held key (no fire, no move)
     if (!heldKeys.press(e)) return;
-    if (k === SPECIAL_KEY) tapR = true;
+    if (k === SPECIAL_KEY) { tapR = true; fire.presses++; }
     if (isMove(k) || k === SPECIAL_KEY) changed();
   };
   const ku = (e: KeyboardEvent) => { if (heldKeys.release(e)) changed(); };
@@ -838,13 +842,15 @@ export default function skimmer(c: GameCtx): GameClient {
     g2.globalAlpha = 1;
   }
 
+  const flight = { vx: 0, vy: 0, bank: true }; // a bouncing laser bounces off every wall
   function drawSpecials(g2: CanvasRenderingContext2D, g: any, since: number) {
     // ricochets: drawn like the laser, flown on between snapshots
     const rs: number[][] = g.r ?? [];
     for (let i = 0; i < rs.length; i++) {
       const r = rs[i]; // [id, x, y, vx, vy, tm]
       boltAt(r, since, bolt);
-      if (grid) clipShot(grid, r[1], r[2], bolt.x, bolt.y, clip); else { clip.x = bolt.x; clip.y = bolt.y; clip.dx = r[3]; clip.dy = r[4]; }
+      flight.vx = r[3]; flight.vy = r[4];
+      if (grid) clipShot(grid, r[1], r[2], bolt.x, bolt.y, clip, flight); else { clip.x = bolt.x; clip.y = bolt.y; clip.dx = r[3]; clip.dy = r[4]; }
       if (fx) drawLaser(g2, fx, r[5], clip.x, clip.y, Math.atan2(clip.dy, clip.dx), 40, camArt);
       else streak(g2, clip.x, clip.y, clip.dx, clip.dy, r[5], STREAK);
     }
@@ -997,7 +1003,7 @@ export default function skimmer(c: GameCtx): GameClient {
       const d = penTitle(me.cause, st?.causes);
       paintPen(`${penText(me.rs)} · ${d.counter ? `${d.title}. Counter: ${d.counter}` : d.title}`);
     } else paintPen("");
-    shell.hint(me ? (me.alive && !me.dn && me.fl >= 0 ? DROP_HINT : "")
+    shell.hint(me ? (me.alive && !me.dn && me.fl >= 0 ? carryHint(g.fl, me.tm) : "")
       : "Watching the whole map: WASD, arrows or drag to move, wheel to zoom, click the minimap to jump");
   }
 
@@ -1072,6 +1078,8 @@ export default function skimmer(c: GameCtx): GameClient {
       const n0 = performance.now();
       const skiffs = blender.blend(pr.a.s, b.s, pr.t);
       const meId = g.me?.id;
+      const late = now - snaps.delay - pr.bt; // no newer view yet: the others fly on a moment (hitching)
+      if (grid && late > 0) for (let i = 0; i < skiffs.length; i++) if (!skiffs[i].pn) coast(skiffs[i], late, grid);
       let mine: SkiffDraw | undefined;
       for (let i = 0; i < skiffs.length; i++) if (skiffs[i].id === meId) { mine = skiffs[i]; break; }
       // step 6: your own skiff where the prediction has it (now), everyone else interpolated (110 ms ago)
@@ -1109,8 +1117,7 @@ export default function skimmer(c: GameCtx): GameClient {
       aspect = clampAspect(w, h);
       viewRect(cam.x, cam.y, w, h, zoom, view);
       perf.cam.x = cam.x; perf.cam.y = cam.y;
-      aim.x = view.x + mouse.x / zoom;
-      aim.y = view.y + mouse.y / zoom;
+      aimNow();
       // the crosshair cursor (owner rule 13): set only when the hover state changes
       if (watching) {
         cursorSet = false;

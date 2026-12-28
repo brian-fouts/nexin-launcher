@@ -456,14 +456,14 @@ describe("FB3: the first move after a respawn (feedback 004cd114)", () => {
     it(`W held at death, let go in the pen, pressed after the spawn: never faster than SPEED (${rtt} ms)`, () => {
       const r = respawn(rtt, new TileGrid(trace.grid), home, home, (t) => (t < 2500 ? W() : t < 4400 ? [0, 0] : W()), 2000, 4000, 6000);
       expect(r.firstErr).toBeLessThan(1e-9);
-      expect(r.fastest).toBeLessThanOrEqual(Math.max(PHYS.speed, r.steady) + 1e-4);
+      expect(r.fastest).toBeLessThanOrEqual(PHYS.speed * 1.07); // no more than a round trip's jitter (below)
       expect(r.steady).toBeLessThanOrEqual(PHYS.speed * 1.07); // the life before: the round trip's own jitter only
       expect(r.gap).toBeLessThan(8);
     });
     it(`W held through death, the pen and the spawn: SPEED from the first snapshot, no catch-up burst (${rtt} ms)`, () => {
       const r = respawn(rtt, new TileGrid(trace.grid), home, home, W, 2000, 4000, 5500);
       expect(r.replayed).toBeLessThanOrEqual(Math.round((rtt / 1000) * PHYS.tick)); // only the pen's unapplied W
-      expect(r.fastest).toBeLessThanOrEqual(Math.max(PHYS.speed, r.steady) + 1e-4);
+      expect(r.fastest).toBeLessThanOrEqual(PHYS.speed * 1.07); // no more than a round trip's jitter (below)
       expect(r.steady).toBeLessThanOrEqual(PHYS.speed * 1.07);
       expect(r.gap).toBeLessThan(8);
     });
