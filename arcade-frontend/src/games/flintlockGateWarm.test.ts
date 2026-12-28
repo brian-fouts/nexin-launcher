@@ -82,7 +82,7 @@ async function readyScene(arena: "Quarry" | "Old Fort") {
 }
 
 describe.each(["Quarry", "Old Fort"] as const)("L9 %s: everything compiles inside the load gate", (arena) => {
-  it("no program links from ready through frame 60 of a match with fire, a blast, tar and a flag pickup", async () => {
+  it("no program links from ready through frame 60 of a match with fire, a blast, tar, a flag pickup and a locked flag", async () => {
     const { scene, r } = await readyScene(arena);
     const atReady = r.info.programs.length;
     expect(atReady).toBeGreaterThan(5);
@@ -97,14 +97,15 @@ describe.each(["Quarry", "Old Fort"] as const)("L9 %s: everything compiles insid
         pr: [[f, cx + f * 9, cy, 40, 2600, 0, 0, "ball"], [f + 100, cx, cy + f * 9, 40, 0, 650, 0, "pellet"],
           [f + 200, cx - f * 5, cy, 60, -300, 0, 50, "tar"], [f + 300, cx, cy - f * 5, 60, 0, -300, 50, "shell"]],
         br: [[cx + 80, cy]], kg: [{ x: cx - 80, y: cy }], m: [{ r: [cx, cy + 120, 80, 20] }], pu: [{ k, x: cx + 40, y: cy + 40 }],
-        fl: [{ tm: 0, st: "home", x: cx - 200, y: cy }, { tm: 1, st: pickup ? "carried" : "home", x: cx + 200, y: cy }],
+        fl: [{ tm: 0, st: "home", x: cx - 200, y: cy, ...(f >= 45 ? { lk: 5 } : {}) }, // frame 45: just captured, locked
+           { tm: 1, st: pickup ? "carried" : "home", x: cx + 200, y: cy }],
       };
       if (f === 10) { scene.boom(cx, cy, 160, now); scene.puff(cx, cy); scene.blocked(cx, cy); }
       if (f === 20) scene.splat(cx + 60, cy, 50, now);
       scene.draw(now, 1 / 60, players as any, g);
     }
     for (const n of ["ff-balls", "ff-irons", "ff-pots", "ff-scorch", "ff-tar", "ff-barrels", "ff-kegs", "ff-mantlets",
-      "ff-flask", "ff-liquid", "ff-cork", "ff-carried-0", "ff-baseflag-0", "ff-banners-0"]) expect(r.drawnAfterReady, n).toContain(n);
+      "ff-flask", "ff-liquid", "ff-cork", "ff-carried-0", "ff-locked-0", "ff-baseflag-0", "ff-banners-0"]) expect(r.drawnAfterReady, n).toContain(n);
     expect(r.info.programs.length).toBe(atReady);
     scene.destroy();
   });

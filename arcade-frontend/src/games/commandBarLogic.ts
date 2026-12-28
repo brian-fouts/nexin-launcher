@@ -86,7 +86,7 @@ export function narrowGrid(g: TileGrid, width: number): { tile: number; left: nu
 }
 
 /** A split panel (CTF): `lead` is the grid of the first tiles at the left edge (actions); the rest go in the bar's
- *  `grid` at the right edge (inventory); the log column and the board sit between. */
+ *  `grid` right beside it (inventory; owner 3e65ed4f: both are actions, near each other); then the log column and the board. */
 export interface SplitBar { lead: TileGrid }
 
 /** The board's width in a split panel (docs/art/arcade-hud.md CTF table): 390 px at 1280, 606 px at 1920, straight in
@@ -100,10 +100,10 @@ export function splitBoardW(width: number): number {
 export function splitBoxes(width: number, lead: TileGrid, grid: TileGrid) {
   const span = (g: TileGrid) => g.cols * g.tile + (g.cols - 1) * GAP;
   const a = [PAD, PAD + span(lead)];
-  const inv = [width - PAD - span(grid), width - PAD];
-  const board = [inv[0] - PAD - splitBoardW(width), inv[0] - PAD];
-  const log = [a[1] + PAD, board[0] - PAD];
-  return { actions: a, log, board, inventory: inv };
+  const inv = [a[1] + PAD, a[1] + PAD + span(grid)];
+  const board = [width - PAD - splitBoardW(width), width - PAD];
+  const log = [inv[1] + PAD, board[0] - PAD];
+  return { actions: a, inventory: inv, log, board };
 }
 
 /** The free width right of a fixed tile grid (px): where the board goes. */

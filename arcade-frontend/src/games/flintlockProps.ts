@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Particles } from "../td/render/particles";
-import { FLAG_LIFT, POWER_LOOK, overFeet } from "./flintlockLogic";
+import { FLAG_LIFT, POWER_LOOK, lockLeft, overFeet } from "./flintlockLogic";
 import { base, kitPiece, loadTex } from "./flintlockAssets";
 import { BallLaunches } from "./flintlockFxLogic";
 import { clothAttrs, clothMaterial } from "./flintlockCloth";
@@ -16,6 +16,8 @@ import { BANNER_SCALE, BrazierFire, ROOM, carriedSide, carriedYaw, flagSway, typ
 export const SCORCH_SLOTS = 60, TAR_SLOTS = 32, TAR_LIFE = 2600, MAX_BLASTS = 8;
 /** Carried flags pooled up front (one per team's flag): never created after the load gate (L9). */
 export const CARRIED_SLOTS = 2;
+/** A captured flag back on its stand that can't be stolen yet (`fl[].lk`): how solid it is drawn. */
+export const LOCKED_ALPHA = 0.35;
 export const SIZES = { barrel: 40, keg: 26, flag: ROOM.flagH, flask: 30, mantlet: 80 };
 
 /** A soft round particle sprite, computed (no canvas): alpha falls off smoothly to the edge. */
@@ -126,6 +128,7 @@ export class Props {
   private teamMats: THREE.Material[] = [];
   private baseFlags: THREE.Mesh[] = [];
   private carried: THREE.Mesh[] = [];
+  private locked: THREE.Mesh[] = []; // one per team: the faded flag on its stand while it can't be stolen
   private banners: THREE.InstancedMesh[] = [];
   private fire: BrazierFire | null = null;
   private blasts: Blast[] = [];
@@ -188,6 +191,16 @@ export class Props {
       const o = this.carried[i] = new THREE.Mesh(flag, this.teamMats[i]);
       o.scale.setScalar(SIZES.flag / 0.87 * ROOM.carried);
       o.name = `ff-carried-${i}`;
+      o.visible = false;
+      this.group.add(o);
+    }
+    for (const t of [0, 1]) {
+      const m = clothMaterial(DYES[t], t, wool, planks);
+      m.transparent = true;
+      m.opacity = LOCKED_ALPHA;
+      const o = this.locked[t] = new THREE.Mesh(flag, m);
+      o.scale.setScalar(SIZES.flag / 0.87);
+      o.name = `ff-locked-${t}`;
       o.visible = false;
       this.group.add(o);
     }
@@ -305,12 +318,14 @@ export class Props {
     }
     this.glass.end(); this.liquid.end(); this.cork.end();
     // base flags: on the stand when home or dropped, swaying slowly (never spinning); carried flags ride the carrier
+    // (faded while it is locked after a capture)
     const home = [false, false];
+    for (const o of this.locked) o.visible = false;
     for (const f of g.fl ?? []) {
-      const o = this.baseFlags[f.tm];
-      if (!o) continue;
+      if (!this.baseFlags[f.tm]) continue;
       if (f.st === "carried" || f.st === "away") continue;
-      home[f.tm] = true;
+      const lock = lockLeft(f) > 0, o = lock ? this.locked[f.tm] : this.baseFlags[f.tm];
+      if (lock) o.visible = true; else home[f.tm] = true;
       o.position.set(f.x, ground(f.x, f.y), f.y);
       o.rotation.y = flagSway(now, f.tm); // one matrix per flag, slow, never spins
     }
@@ -349,7 +364,7 @@ export class Props {
   pools(): THREE.Mesh[] {
     if (!this.ready) return [this.balls.mesh, this.irons.mesh];
     return [this.balls, this.irons, this.barrels, this.kegs, this.mantlets, this.glass, this.liquid, this.cork, this.pots, this.scorch, this.tar]
-      .map((b) => b.mesh as THREE.Mesh).concat(this.carried);
+      .map((b) => b.mesh as THREE.Mesh).concat(this.carried, this.locked);
   }
 
   /** L9: for the load gate's one hidden draw, every pool shows one instance (and the carried flags show), so the draw

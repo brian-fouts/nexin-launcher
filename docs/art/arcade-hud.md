@@ -342,26 +342,28 @@ row y 162..184 (HINT_H 22, full width, unchanged). All y values below are panel 
 
 ### Capture the Flag bottom panel (step 7), scoped as `ff-bar`
 
-From left to right: actions | log column | scoreboard | inventory. Both tile grids use **70 x 70 tiles** with 6 px
+From left to right (owner 3e65ed4f, 2026-12-28: actions and gadgets are both "actions", so they sit together): actions |
+inventory | log column | scoreboard. Both tile grids use **70 x 70 tiles** with 6 px
 gaps (2 rows = 146 = the content row). This is the only size at which a 3x2 grid fits in an unchanged BAR_H. The
 other games keep 84.
 
 | Box (x, panel px) | 1280 x 720 | 1920 x 1080 | Contents |
 |---|---|---|---|
 | Actions 2x2 | 10..156 (146) | 10..156 (146) | Fire (LMB), Jump (Space) / Supplies (B), Armory (C) |
-| Log column | 166..638 (472) | 166..1062 (896) | log y 10..102, status strip y 108..156 (banner state, respawn) |
-| Scoreboard | 648..1038 (390) | 1072..1678 (606) | 2 team columns, players stacked vertically |
-| Inventory 3x2 | 1048..1270 (222) | 1688..1910 (222) | Q E R top row, F G V bottom row |
+| Inventory 3x2 | 166..388 (222) | 166..388 (222) | Q E R top row, F G and a blank cell below |
+| Log column | 398..870 (472) | 398..1294 (896) | log y 10..102, status strip y 108..156 (banner state, respawn) |
+| Scoreboard | 880..1270 (390) | 1304..1910 (606) | 2 team columns, players stacked vertically |
 
 - The log column takes whatever width is left (`flex: 1`, at least 340). The 46-character budget is therefore
   always met, and in CTF a full kill line with 12-character names fits without a cut.
-- **Inventory:** the same slot tiles as today (icon, name, `x3` count, drag to swap), at 70 px. Hotkey letter in the
-  top-left, count in the bottom-right.
-  - Names must pass `nameFits` at 70 px (NAME_W 58). A gadget name that doesn't fit gets a shorter tile label;
-    the full name stays in the description.
-  - Empty slots are blank recessed tiles, always drawn, so the grid shape never changes.
-  - The 6th key is V, because C is Armory here. Chonk's 6th key stays C: CTF can't match it.
-- **Actions:** Fire shows the gun in hand (relabelled in place, as today). Supplies and Armory light up as today.
+- **Inventory** (2026-12-28, was drag-to-swap slots): every gadget has its own cell and key, always the same: Q bomb,
+  E tonic, R tar / F mantlet, G keg. Hotkey letter in the top-left, `x3` count in the top-right.
+  - Names are one line (`TILE_NAME`: Bomb, Tonic, Tar, Mantlet, Keg); the full name is in the details and the shop.
+  - A gadget you don't own leaves its cell blank, always drawn, so the grid shape never changes.
+- **Pictures:** `flintlockIcons.ts`, one atlas for the bar and both popovers; guns 52 x 36, the rest 36 px high.
+- **Shops:** 96 px cards (`ShopDef.cards`): key and price, picture, name and one line on what it is for, without a hover.
+- **Actions:** Fire shows the gun in hand (relabelled in place, as today); its corner says the range (far, close, mid,
+  lob) while ready and counts the reload down otherwise. Supplies and Armory light up as today.
 - **Scoreboard:** one column per team, each `(390 - 6) / 2 = 192` px wide (1280) or 300 px (1920).
   - Team head, 16 px: a team-colour 6 px swatch, the team name, and the captures as a tabular number, right
     aligned.

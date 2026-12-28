@@ -19,6 +19,9 @@ export interface ShopDef {
    *  tile at the top centre (clear of the hotkey), the price as a strip along the bottom under it; no level line.
    *  scripts/fang-shop-check.mjs measures the rendered boxes in Chrome (zero overlap). */
   bigPics?: boolean;
+  /** Cards (Capture the Flag, feedback 3e65ed4f): 96 px cells that show key, price, picture, name and one line on what it
+   *  is for without hovering (ShopItem.line; hud.css .shop.cards). */
+  cards?: boolean;
   /** No stand-ins (Nexin Nebula, owner: no dev graphics): it stays shut until the artist's pictures are there. */
   artOnly?: boolean;
   /** A low window (a phone held sideways) drops the tooltip's strip and shows one section at a time, each under its own heading
@@ -55,16 +58,16 @@ export const SHOPS: Record<string, ShopDef> = {
   // plan 2026-12-08 step 5: the six 20-level upgrades at your bank's shop (only open while you stand at it)
   // owner 2026-12-11: buying lives in its own popover, never in the bar where you use things, and "selecting your
   // class/gun should be a seperate shop from the one that sells consumables": Supplies (B, gadgets) and the Armory
-  // (C, guns). No buy hotkeys: a click buys. Both open at your base or while dead, never by themselves.
+  // (C, guns). No buy hotkeys: a click buys; `hot` is the key that uses the gadget (flintlockLogic GADGET_KEY). Both open at your base or while dead, never by themselves.
   "capture-the-flag": {
-    title: "Supplies", key: "b",
+    title: "Supplies", key: "b", cards: true,
     items: [
-      { key: "bomb", placeholder: "💣" }, { key: "tar", placeholder: "🟤" }, { key: "keg", placeholder: "🛢️" },
-      { key: "mantlet", placeholder: "🛡️" }, { key: "tonic", placeholder: "🧪" },
+      { key: "bomb", hot: "Q", placeholder: "💣" }, { key: "tar", hot: "R", placeholder: "🟤" }, { key: "keg", hot: "G", placeholder: "🛢️" },
+      { key: "mantlet", hot: "F", placeholder: "🛡️" }, { key: "tonic", hot: "E", placeholder: "🧪" },
     ],
   },
   "capture-the-flag-armory": {
-    title: "Armory", key: "c", hint: "Click a gun to take it",
+    title: "Armory", key: "c", cards: true, hint: "Click a gun to take it",
     items: [
       { key: "musket", placeholder: "🎯" }, { key: "blunderbuss", placeholder: "💥" },
       { key: "volley", placeholder: "⚙️" }, { key: "mortar", placeholder: "🎆" },
@@ -149,6 +152,8 @@ export const shopCue = (def: ShopDef) => `${def.key.toUpperCase()}: shop`;
 // ------------------------------------------------------------------------------------------------ layout
 /** One cell of the grid (hud.css .shop-cell must match), the gap between cells, the frame round the grid. */
 export const CELL = 76, CELL_MIN = 52, CELL_GAP = 6, FRAME = 14, HEAD_H = 30, TIP_H = 92;
+/** A card (ShopDef.cards): its cell, and the room for its picture in it (guns 60 x 42, square pictures 42 x 42). */
+export const CARD = { cell: 96, picW: 60, picH: 42 } as const;
 /** A group's heading row (hud.css .shop-group: 18 px tall in the grid, plus the grid gap), and the most columns a shop
  *  with groups may use (each group starts on its own row: wider rows keep 7 stats + 9 items in two rows). */
 export const GROUP_H = 18, MAX_GROUP_COLS = 10; // Fang's Build has 10 (the forge), Chonk's Items 9: still one row each
@@ -163,7 +168,7 @@ export interface ShopLayout { cols: number; rows: number; cell: number; width: n
  * visible without a scrollbar (but for a play area too small for that: scrolled). Fewest rows (at most MAX_COLS columns, rows evenly filled), shrinks the cells (down to
  * CELL_MIN) only if it must. The tooltip has its own strip under the grid (TIP_H) so it never covers an item.
  */
-export function shopLayout(n: number, w: number, h: number, groups: number[] = []): ShopLayout {
+export function shopLayout(n: number, w: number, h: number, groups: number[] = [], top = CELL): ShopLayout {
   const maxW = w - 2 * PAD, maxH = h - 2 * PAD, m = Math.max(1, n);
   if (groups.length) { // each group on its own rows under a heading: the most columns that fit = the fewest rows
     const most = Math.min(MAX_GROUP_COLS, Math.max(n, ...groups, 1));
@@ -178,7 +183,7 @@ export function shopLayout(n: number, w: number, h: number, groups: number[] = [
     }
     return scrolled(n, maxW, maxH, groups, most);
   }
-  for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
+  for (let cell = top; cell >= CELL_MIN; cell -= 4) {
     for (let rows = Math.ceil(m / MAX_COLS); rows <= m; rows++) {
       const cols = Math.ceil(m / rows); // even rows: 8 items = 4 x 2, not 6 + 2
       const grid = cols * cell + (cols - 1) * CELL_GAP + 2 * FRAME;
@@ -230,7 +235,7 @@ function edgeLayout(n: number, groups: number[], maxW: number, maxH: number): Sh
 /** A whole shop's layout: its items and its groups (shopLayout). A shop that says so (`besideWhenLow`) puts its groups beside
  *  each other when the play view is too low for one row a group. */
 export function shopDefLayout(def: ShopDef, w: number, h: number, bottomH = 0): ShopLayout {
-  const groups = (def.groups ?? []).map((g) => g.items.length), L = shopLayout(def.items.length, w, h, groups);
+  const groups = (def.groups ?? []).map((g) => g.items.length), L = shopLayout(def.items.length, w, h, groups, def.cards ? CARD.cell : CELL);
   if (!L.fits && def.compactWhenLow) { // one row, the section with the most tiles decides, so the frame stays put between them
     const most = Math.max(def.items.length, ...groups);
     for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
@@ -268,6 +273,7 @@ export interface ShopItem {
   held?: boolean; // already yours (the gun in hand): nothing to buy
   full?: boolean; // no room for it (Flintlock: all 5 gadget slots taken by other gadgets): greyed out
   about?: string; // what it does, a tooltip line
+  line?: string; // on a card (ShopDef.cards): what it is for, in two or three words
   // an inventory item (Chonk Sticks step 8): a compact tooltip (cost line with `extra`, then `about`), sold from the popover
   item?: boolean;
   extra?: string[]; // more facts on the cost line (charges, sell value)
@@ -395,9 +401,9 @@ export function placeholderAtlas(keys: string[], cell = 64): Atlas {
   return { image: "", width: cols * cell, height: rows * cell, frames };
 }
 
-/** CSS background numbers that show `frame` of the atlas scaled to fit a `box`-px square (aspect kept, centred). */
-export function spriteCss(a: Atlas, f: AtlasFrame, box: number): { size: string; pos: string; w: number; h: number } {
-  const s = box / Math.max(f.w, f.h);
+/** CSS background numbers that show `frame` of the atlas scaled to fit a `box`-px square, or `box` x `boxH` px (aspect kept, centred). */
+export function spriteCss(a: Atlas, f: AtlasFrame, box: number, boxH = box): { size: string; pos: string; w: number; h: number } {
+  const s = Math.min(box / f.w, boxH / f.h);
   return { size: `${a.width * s}px ${a.height * s}px`, pos: `${-f.x * s}px ${-f.y * s}px`, w: f.w * s, h: f.h * s };
 }
 

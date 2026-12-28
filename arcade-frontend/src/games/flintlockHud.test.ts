@@ -1,5 +1,5 @@
 // Capture the Flag bottom panel (feedback 2026-12-17 step 7, owner da285863; docs/art/arcade-hud.md "Capture the
-// Flag bottom panel"): actions 2x2 | log column | team board | inventory 3x2, 70 px tiles, BAR_H unchanged. The real
+// Flag bottom panel"): actions 2x2 | inventory 3x2 | log column | team board, 70 px tiles, BAR_H unchanged. The real
 // Hud on the tiny DOM: every box lands in the bottom panel in that order, the boxes match the brief's table at 1280 and
 // 1920, the board stacks each team's players, kill lines land in the log (never the top line or the play view).
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,12 +8,12 @@ import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import flintlockSrc from "./flintlock.ts?raw";
 import { LOG_CHARS, wrapLog } from "./hudLogic";
 import { BAR_H, nameFits, nameW, splitBoardW, splitBoxes } from "./commandBarLogic";
-import { FF_ACTIONS, FF_INVENTORY, killLine, teamBoard, tileLabel, type BoardEntry } from "./flintlockLogic";
+import { FF_ACTIONS, FF_INVENTORY, killLine, longName, teamBoard, TILE_NAME, type BoardEntry } from "./flintlockLogic";
 
 describe("the CTF boxes (brief table)", () => {
-  it("1280 x 720 and 1920 x 1080: actions, log column, board, inventory where the brief puts them", () => {
-    expect(splitBoxes(1280, FF_ACTIONS, FF_INVENTORY)).toEqual({ actions: [10, 156], log: [166, 638], board: [648, 1038], inventory: [1048, 1270] });
-    expect(splitBoxes(1920, FF_ACTIONS, FF_INVENTORY)).toEqual({ actions: [10, 156], log: [166, 1062], board: [1072, 1678], inventory: [1688, 1910] });
+  it("1280 x 720 and 1920 x 1080: actions, inventory, log column, board where the brief puts them", () => {
+    expect(splitBoxes(1280, FF_ACTIONS, FF_INVENTORY)).toEqual({ actions: [10, 156], inventory: [166, 388], log: [398, 870], board: [880, 1270] });
+    expect(splitBoxes(1920, FF_ACTIONS, FF_INVENTORY)).toEqual({ actions: [10, 156], inventory: [166, 388], log: [398, 1294], board: [1304, 1910] });
     expect(splitBoardW(1000)).toBe(390); // held at the ends
     expect(splitBoardW(2560)).toBe(606);
     for (const w of [1280, 1440, 1600, 1920, 2560]) {
@@ -26,8 +26,14 @@ describe("the CTF boxes (brief table)", () => {
   });
 
   it("every action and gadget name fits a 70 px tile", () => {
-    for (const n of ["Fire", "Jump", "Supplies", "Armory", "Long musket", tileLabel("Blunderbuss"), "Volley gun", "Mortar",
-      "Powder bomb", "Tar bomb", "Powder keg", "Mantlet", "Healing tonic"]) expect(nameFits(n, 6.8, nameW(70)), n).toBe(true);
+    for (const n of ["Fire", "Jump", "Supplies", "Armory", ...Object.values(TILE_NAME)]) {
+      if (longName(n)) continue;
+      expect(nameFits(n, 6.8, nameW(70)), n).toBe(true);
+      expect(n, n).not.toMatch(/\s/); // one line
+    }
+    // 10 px and tighter; Chrome draws it 57 px wide of the 58
+    expect(Object.values(TILE_NAME).filter(longName)).toEqual(["Blunderbuss"]);
+    expect(css).toMatch(/\.cmdbar\.split \.cmdtile\.long \.nm \{ font-size: 10px; letter-spacing: -\.3px; \}/);
   });
 });
 
@@ -66,14 +72,14 @@ describe("the CTF panel in the Hud", () => {
   afterEach(() => { hud.destroy(); vi.unstubAllGlobals(); vi.resetModules(); });
 
   for (const width of [1280, 1920]) {
-    it(`${width}: actions 2x2 | log column | board | inventory 3x2, 70 px tiles; the bar's height and the canvas are unchanged`, async () => {
+    it(`${width}: actions 2x2 | inventory 3x2 | log column | board, 70 px tiles; the bar's height and the canvas are unchanged`, async () => {
       await start(width);
       const bar = hud.bar.el as MiniEl;
       expect(bar.classList.contains("split")).toBe(true);
       expect(bar.classList.contains("small-tiles")).toBe(true);
       const kids = bar.children.map((c) => c.className.split(" ").slice(0, 2).join(" "));
-      expect(kids).toEqual(["cmdbar-grid cmdbar-lead", "cmdbar-left", "hud-board", "cmdbar-grid", "hud-hint"]);
-      const [lead, , board, inv] = bar.children;
+      expect(kids).toEqual(["cmdbar-grid cmdbar-lead", "cmdbar-grid", "cmdbar-left", "hud-board", "hud-hint"]);
+      const [lead, inv, , board] = bar.children;
       const el = (k: string) => hud.bar.tileEl(k);
       expect(lead.children).toEqual(["fire", "jump", "shop", "armory"].map(el)); // Fire, Jump / Supplies, Armory
       expect(lead.style.gridTemplateColumns).toBe("repeat(2, var(--tile-w))");

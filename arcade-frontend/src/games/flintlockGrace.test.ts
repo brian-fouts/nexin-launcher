@@ -73,7 +73,7 @@ describe("spawn grace wiring", () => {
     expect(src).toMatch(/e\.k === "blocked"\) \{ scene\.blocked\(e\.x, e\.y\); marks\.add\(e\.x, e\.y, now\)/);
   });
   it("Protected n goes in the HUD's status box (written only on change by hud.select), never over the arena", () => {
-    expect(src).toMatch(/banner: !me\.alive \? undefined : carrying \? "You have the flag: bring it home!" : protectedText\(sh\)/);
+    expect(src).toMatch(/banner: !me\.alive \? undefined : carrying !== null \? \(flagGone\(g\.fl, me\.tm\) \? FLAG_GONE : "You have the flag: bring it home!"\) : protectedText\(sh\)/);
     expect(src).not.toMatch(/ff-banner|c\.hud\.append/);
   });
   it("the scene feeds the rings the server's sh, never building geometry per frame", () => {
