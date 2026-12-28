@@ -173,6 +173,7 @@ describe("step 3 content helpers", () => {
     expect(blingClock(-3)).toBe("0:00");
     expect(blingHint("follow", null, 0)).toMatch(/^drag\/click to select grunts/);
     expect(blingHint("manual", null, 3)).toMatch(/^3 selected: right-click sends them/);
+    expect(blingHint("manual", "move", 3)).toMatch(/^click where the 3 selected should go/);
     expect(blingUnitCells([[7, 1, 0, 0, 0.5, 1, 1]])).toEqual([{ id: 7, icon: "⚔️", hp: 0.5, gold: true }]);
   });
 });

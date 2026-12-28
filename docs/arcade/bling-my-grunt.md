@@ -82,7 +82,7 @@ bottom panel for a stone/iron **shop popover** (arcade-frontend shop.ts + shopLo
 
 Owner: "every game where you control a character, you must be able to queue commands". Selected grunts' orders use
 route.py like the escape games, Bounty and Chonk:
-- **Right-click** sends the selected grunts there and **replaces** their queue; **shift+right-click** adds a waypoint
+- **Right-click** (or **M** / the Move tile, then click: 2026-12-28, Opera's gestures take the right button) sends the selected grunts there and **replaces** their queue; **shift+right-click** adds a waypoint
   to the end. The last waypoint is where they stay. Each grunt aims at its own spot of a little spiral round every
   waypoint (no clump). S still stops (a one-point queue on its own spot); G still sends them back to the rally point.
 - **Aggro** (AGGRO 260) still pulls a queued grunt into a fight; its queue is untouched. It **resumes the queue from

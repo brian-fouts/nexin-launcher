@@ -13,8 +13,9 @@ export function blingClock(left: number): string {
 export function blingHint(camera: string, placing: string | null, selected: number): string {
   const cam = camera === "follow" ? "camera follows (C: manual)" : "arrows pan · C: follow";
   const doing = placing === "rally" ? "click where new grunts should rally"
+    : placing === "move" ? `click where the ${selected} selected should go (shift adds stops, Esc cancels)`
     : placing ? "placing: click (R turns, Esc cancels)"
-    : selected ? `${selected} selected: right-click sends them (shift queues) · S stop · G back to rally · Esc deselect · click a grunt below to pick it`
+    : selected ? `${selected} selected: right-click sends them (or M, then click; shift queues) · S stop · G back to rally · Esc deselect · click a grunt below to pick it`
     : "drag/click to select grunts (F all) · click ground: rally";
   return `${doing} · ${cam} · wheel zoom · Space home`;
 }

@@ -221,6 +221,12 @@ describe("a plan in force", () => {
     await start(); tick({}, { ...inForce, plan: [1, 1, [[0, 100, 70, 0]]], buildings: [[9, 0, 98, 69, 102, 71, 0, 1, 100, 0, 0, 1, 0]] });
     dom.dispatch(dom.canvas, "pointerdown", { clientX: 100, clientY: 100, button: 2 }); expect(sent.at(-1)).toEqual({ t: "cancel", b: 9 });
   });
+  it.each(["Delete", "Backspace"])("%s over the site does the same (no action needs the right button); off every site it sends nothing", async (k) => {
+    await start(); tick({}, { ...inForce, plan: [1, 1, [[0, 100, 70, 0]]], buildings: [[9, 0, 98, 69, 102, 71, 0, 1, 100, 0, 0, 1, 0]] });
+    dom.dispatch(dom.canvas, "pointermove", { clientX: 100, clientY: 100 }); key(k); expect(sent.at(-1)).toEqual({ t: "cancel", b: 9 });
+    const n = sent.filter((m) => m.t === "cancel").length;
+    tick({}, { ...inForce, buildings: [STORE] }); key(k); expect(sent.filter((m) => m.t === "cancel").length).toBe(n);
+  });
 });
 
 describe("a phone held upright", () => {

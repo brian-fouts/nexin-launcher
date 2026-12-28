@@ -28,6 +28,7 @@ const TRACKS = SHOP.items.map((i) => i.key);
 const SHOP_KEY = SHOP.key;
 const BUILD_KEYS: Record<string, string> = { t: "tower", b: "barricade" };
 const RALLY_KEY = "y"; // owner: "spawned units automatically rally to a point": Y (or the button), then click
+const MOVE_KEY = "m"; // the order without the right button (browser mouse gestures take that): M or the button, then click
 const PAN = 1100;
 
 export default function bling(c: GameCtx): GameClient {
@@ -45,7 +46,7 @@ export default function bling(c: GameCtx): GameClient {
   let placing: string | null = null, rot = false;
   const mouse = { x: -1, y: -1 };
   // owner: "i need to be able to select some units and move them without moving others": drag a box (or click a grunt)
-  // to select, right-click sends just those; F selects all, G puts them back on the rally point, Esc deselects.
+  // to select, right-click (or M, then click) sends just those; F selects all, G puts them back on the rally point, Esc deselects.
   // Plan 2026-12-08 step 3: shift+right-click queues a waypoint, a plain right-click replaces the queue
   const selected = new Set<number>();
   let drag: { x: number; y: number } | null = null;
@@ -70,6 +71,7 @@ export default function bling(c: GameCtx): GameClient {
     const ids = [...selected].filter((id) => g?.units.some((u: any) => u[0] === id));
     if (ids.length) c.send({ act: "stop", ids });
   };
+  const toggleMove = () => { placing = placing !== "move" && selected.size ? "move" : null; };
   const pickOne = (id: number) => { selected.clear(); selected.add(id); };
   let built = false;
   let fellLine = "", attackedAt = -Infinity;
@@ -86,6 +88,8 @@ export default function bling(c: GameCtx): GameClient {
         onClick: () => { placing = placing === kind ? null : kind; } })),
       { key: "rally", hot: RALLY_KEY.toUpperCase(), label: "Rally point", icon: "🚩", desc: "new grunts walk here (click the map)",
         onClick: () => { placing = placing === "rally" ? null : "rally"; } },
+      { key: "move", hot: MOVE_KEY.toUpperCase(), label: "Move", icon: "👣", desc: "the selected grunts go where you click next (Shift adds stops)",
+        onClick: toggleMove },
     ]);
   }
   function refresh(g: any) {
@@ -110,6 +114,7 @@ export default function bling(c: GameCtx): GameClient {
       if (img) cmd.picture(kind, img);
     }
     cmd.update("rally", { cost: "", disabled: g.me.out, on: placing === "rally" });
+    cmd.update("move", { cost: "", disabled: g.me.out || !sel.length, on: placing === "move" });
   }
 
   const shopItems = (g: any): ShopItem[] => SHOP.items.map(({ key, hot }) => {
@@ -130,6 +135,7 @@ export default function bling(c: GameCtx): GameClient {
     else if (BUILD_KEYS[k]) placing = placing === BUILD_KEYS[k] ? null : BUILD_KEYS[k];
     else if (k === SHOP_KEY) toggleShop();
     else if (k === RALLY_KEY) placing = placing === "rally" ? null : "rally";
+    else if (k === MOVE_KEY) toggleMove();
     else if (k === "r") rot = !rot;
     else if (k === "escape") { if (shop?.isOpen) { toggleShop(); return; } placing = null; selected.clear(); }
     else if (k === "f") { const g = snaps.latest(); selected.clear(); for (const u of g?.units ?? []) if (u[1] === g.me?.id) selected.add(u[0]); }
@@ -148,6 +154,7 @@ export default function bling(c: GameCtx): GameClient {
     if (c.role !== "player") return;
     if (mouse.x < box.x || mouse.x > box.x + box.w || mouse.y < box.y || mouse.y > box.y + box.h) return; // off the view
     const p = toWorld(f, mouse.x, mouse.y);
+    if (placing === "move") { order(e, true); if (!e.shiftKey) placing = null; return; }
     if (placing === "rally") { c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) }); placing = null; fx.push({ kind: "ring", x: p.x, y: p.y, r: 34, t0: performance.now(), life: 600, color: "#ffd166" }); return; }
     const mine = g.bases.find((b: any) => b.id === g.me?.id);
     const onGrunt = (g.units ?? []).some((u: any) => u[1] === g.me?.id && Math.hypot(u[2] - p.x, u[3] - p.y) < 22);
@@ -175,12 +182,13 @@ export default function bling(c: GameCtx): GameClient {
       fx.push({ kind: "ring", x: b.x, y: b.y, r: 30, t0: performance.now(), life: 500, color: "#fff" });
     }
   };
-  const order = (e: PointerEvent) => { // right-click: the selected grunts go there; nothing selected: the rally point
+  const order = (e: PointerEvent, moveOnly = false) => { // right-click: the selected grunts go there; nothing selected: the rally point
     if (!f || c.role !== "player") return;
     if (mouse.x < box.x || mouse.x > box.x + box.w || mouse.y < box.y || mouse.y > box.y + box.h) return; // off the view
     const p = toWorld(f, mouse.x, mouse.y);
     const g = snaps.latest();
     const ids = [...selected].filter((id) => g?.units.some((u: any) => u[0] === id));
+    if (!ids.length && moveOnly) return; // they fell since: a Move click never sets the rally point
     if (ids.length) c.send({ act: "order", ids, x: Math.round(p.x), y: Math.round(p.y), queue: e.shiftKey }); // shift queues
     else c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) });
     fx.push({ kind: "ring", x: p.x, y: p.y, r: 30, t0: performance.now(), life: 500, color: ids.length ? "#69db7c" : "#fff" });
@@ -507,7 +515,7 @@ export default function bling(c: GameCtx): GameClient {
         const wave = Math.sin(now / 250) * 3;
         g2.fillStyle = col; g2.strokeStyle = "rgba(0,0,0,.5)"; g2.lineWidth = 1.5;
         g2.beginPath(); g2.moveTo(rx, ry - 46); g2.quadraticCurveTo(rx + 14, ry - 44 + wave, rx + 26, ry - 38); g2.quadraticCurveTo(rx + 14, ry - 33 + wave, rx, ry - 30); g2.closePath(); g2.fill(); g2.stroke();
-        if (placing && placing !== "rally" && mouse.x >= 0) {
+        if (placing && placing !== "rally" && placing !== "move" && mouse.x >= 0) {
           const p = toWorld(f, mouse.x, mouse.y);
           const [px, py, pw, ph] = plotRect(g.me.home);
           const [bw, bh] = foot(placing, rot);

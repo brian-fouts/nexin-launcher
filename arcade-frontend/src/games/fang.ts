@@ -497,6 +497,7 @@ export default function fang(c: GameCtx): GameClient {
       if (k === BUILD_SHOP.key) { toggleShop(); return; }
       if (k === "escape") { drop(); build?.close(); smithy?.close(); changing = false; sel.clear(); return; }
       if (k === "r" && bm.turn()) return;
+      if (k === "delete" || k === "backspace") { e.preventDefault(); cancelSite(); return; } // as a right-click on a site
       if (build?.isOpen && PICK_KEYS[k]) { buy(PICK_KEYS[k]); return; }
       if (CMD_KEYS[k] === "repair") { repair(hurtHere()); return; } // RP: V over a damaged building: that one first
       if (sel.ids.size && CMD_KEYS[k]) { selCmd(CMD_KEYS[k]); return; } // step 9: keys act on the selection
@@ -539,6 +540,15 @@ export default function fang(c: GameCtx): GameClient {
   };
   /** TP-R17: sites that aren't yours but may be cancelled: the plan's, and any of another hero's, as that may be a bot. */
   const mayUndo = (r: BuildingRow) => !!r.owner || !!town?.ids.has(rowId(r));
+  /** The unbuilt site under the cursor that you may take back, or null. */
+  const siteUnder = () => {
+    if (!mouse) return null;
+    const [w, h] = canvasSize(c.canvas);
+    const p = scene.pick(mouse.x, mouse.y, w, h);
+    return p ? ownSiteAt(rows, p[0], p[1], me?.u, mayUndo) : null;
+  };
+  /** Delete: the same without the right button (browser mouse gestures take that one). */
+  const cancelSite = () => { const s = siteUnder(); if (s) c.send({ t: "cancel", b: s.bid }); };
   const md = (e: PointerEvent) => {
     if (build?.covers(e.clientX, e.clientY) || smithy?.covers(e.clientX, e.clientY) || targetPanel?.covers(e.clientX, e.clientY)) return; // the popover's click (tech F2)
     if (!human()) return;
@@ -554,10 +564,7 @@ export default function fang(c: GameCtx): GameClient {
       return;
     }
     if (e.button === 2) { // a right-click on your own queued site cancels it (pick or no pick); elsewhere drops the pick
-      const [w, h] = canvasSize(c.canvas);
-      const p = scene.pick(mouse.x, mouse.y, w, h);
-      const own = p ? ownSiteAt(rows, p[0], p[1], me?.u, mayUndo) : null;
-      const bid = bm.rightClick(own);
+      const bid = bm.rightClick(siteUnder());
       if (bid !== null) c.send({ t: "cancel", b: bid });
       syncWheel();
       return;
