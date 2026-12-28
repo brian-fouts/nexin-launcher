@@ -169,7 +169,32 @@ def test_the_volley_gun_fires_while_held_then_cranks_back():
     assert a.shots == 5
     a.fire = False
     run(g, 0.1)
-    assert a.cd > F.GUNS["volley"]["reload"] - 0.5 and a.burst == 0
+    assert 0 < a.cd <= F.reload_time(F.GUNS["volley"], 5) and a.burst == 0
+
+
+@pytest.mark.parametrize("balls,want", [(1, 0.2 + 2.0 / 15), (7, 0.2 + 14.0 / 15), (15, 2.0)])
+def test_the_volley_reload_depends_on_the_balls_fired(balls, want):
+    """Owner 3e65ed4f: a short burst isn't punished with the full 2 s; the view sends the reload now running."""
+    g = game()
+    a, _ = two(g)
+    put(a, 11.5, 1.5)
+    a.ax, a.ay = 18 * T, 1.5 * T
+    assert a.gun == "volley" and F.reload_time(F.GUNS["volley"], balls) == pytest.approx(want)
+    a.fire = True
+    while a.shots < balls:
+        run(g, 1 / 30)
+    a.fire = False
+    run(g, 1 / 30)
+    me = g.view("a")["me"]
+    assert me["rl"] == round(want, 2) and a.cd == pytest.approx(want - 1 / 30)
+    a.fire = True
+    n = 0
+    while a.shots == balls:
+        run(g, 1 / 30)
+        n += 1
+    assert abs(n / 30 - want) <= 2 / 30
+    g._set_gun(a, "musket")
+    assert g.view("a")["me"]["rl"] == 2.0
 
 
 def test_spawn_shield_blocks_damage_and_ends_when_you_fire():
@@ -345,6 +370,8 @@ def _bot_facing(g, foe_shield):
     put(bot, 11.5, 17.5)
     put(e, 14.5, 17.5)
     e.shield = foe_shield
+    g._bot(bot, 0.05)
+    g.t += F.BOT_SKILL[g.skill]["react"]  # past its reaction time
     g._bot(bot, 0.05)
     return bot, e
 
@@ -617,21 +644,99 @@ def test_a_keg_blows_on_its_fuse_and_spares_allies():
 
 
 # ------------------------------------------------------------------------------------------------ flags
-def test_take_drop_return_and_capture_without_your_own_flag_home():
+def both_stolen(g, a, b, at_stand=True):
+    """Each holds the other's flag; Red's carrier `a` stands at its own stand (or far off), Green's `b` far off."""
+    a.x, a.y = g.arena.flag[1]
+    b.x, b.y = g.arena.flag[0]
+    run(g, 1 / 30)
+    assert a.carry == 1 and b.carry == 0
+    put(b, 21, 20)
+    a.x, a.y = g.arena.flag[0] if at_stand else (18 * T, 3 * T)
+
+
+def order(g, first):
+    """Seat `first` at the head of `gunners`."""
+    g.gunners = {first: g.gunners.pop(first), **g.gunners}
+
+
+def test_no_capture_while_your_own_flag_is_carried_or_dropped():
+    """Owner 3e65ed4f: you score only with your own flag home."""
     g = game()
     a, b = two(g)
-    a.x, a.y = g.arena.flag[1]  # Red takes Green's flag
+    both_stolen(g, a, b)
+    run(g, 2.0)
+    assert g.score == [0, 0] and a.carry == 1, "own flag carried"
+    g.damage(b, 200, None, "musket")
+    run(g, 2.0)
+    assert g.flags[0]["state"] == "dropped" and g.score == [0, 0] and a.carry == 1, "own flag dropped"
+
+
+@pytest.mark.parametrize("first", ["a", "c"])
+@pytest.mark.parametrize("how", ["touch", "timer"])
+def test_a_waiting_carrier_scores_once_in_the_tick_its_flag_comes_home_CF4(first, how):
+    g = game()
+    a, b = two(g)
+    g.seat("c", "C", 0)
+    c = g.gunners["c"]
+    c.shield = 0.0
+    put(c, 18, 3)
+    order(g, first)
+    both_stolen(g, a, b)
+    g.damage(b, 200, None, "musket")
+    run(g, 1 / 30)
+    f = g.flags[0]
+    if how == "touch":
+        c.x, c.y = f["x"], f["y"]
+    else:
+        f["timer"] = 0.01
+    assert g.score == [0, 0]
+    run(g, 1 / 30)
+    assert f["state"] == "home" and g.score == [1, 0] and a.caps == 1 and a.carry is None
+    run(g, 1.0)
+    assert g.score == [1, 0] and a.caps == 1
+    assert c.returns == (how == "touch")
+
+
+def test_a_captured_flag_is_home_at_once_but_locked_for_ten_seconds():
+    g = game()
+    a, b = two(g)
+    a.x, a.y = g.arena.flag[1]
     run(g, 0.1)
-    assert a.carry == 1 and g.flags[1]["state"] == "carried"
+    a.x, a.y = g.arena.flag[0]
+    run(g, 1 / 30)
+    f = g.flags[1]
+    assert g.score == [1, 0] and f["state"] == "home" and (f["x"], f["y"]) == g.arena.flag[1]
+    fl = {x["tm"]: x for x in g.view("a")["fl"]}
+    assert fl[1]["st"] == "home" and fl[1]["lk"] == F.NEW_FLAG and "lk" not in fl[0]
+    # it counts as home: Green scores with it
+    b.x, b.y = g.arena.flag[0]
     put(a, 18, 3)
-    b.x, b.y = g.arena.flag[0]  # Green takes Red's flag: now both flags are out
-    run(g, 0.1)
+    run(g, 1 / 30)
     assert b.carry == 0
-    a.x, a.y = g.arena.flag[0]  # Red scores although its own flag is away
+    b.x, b.y = g.arena.flag[1]
+    run(g, 1 / 30)
+    assert g.score == [1, 1]
+    # and can't be taken until the lock ends
+    put(b, 21, 20)
+    a.x, a.y = g.arena.flag[1]
+    a.shield = 2.0
+    g.fx.clear()
+    while f["lock"] > 1 / 30 + 1e-6:
+        assert a.carry is None
+        run(g, 1 / 30)
+    assert g.t < 11 and not [e for e in g.fx if e["k"] == "flag" and e["tm"] == 1]
+    run(g, 2 / 30)
+    assert [e["e"] for e in g.fx if e["k"] == "flag" and e["tm"] == 1] == ["new", "taken"] and a.carry == 1
+    assert "lk" not in next(x for x in g.view("a")["fl"] if x["tm"] == 1)
+
+
+def test_take_drop_and_return_by_a_touch():
+    g = game()
+    a, b = two(g)
+    b.x, b.y = g.arena.flag[0]
     run(g, 0.1)
-    assert g.score == [1, 0] and g.flags[1]["state"] == "away" and a.caps == 1
-    run(g, F.NEW_FLAG + 0.2)
-    assert g.flags[1]["state"] == "home"
+    assert b.carry == 0 and g.flags[0]["state"] == "carried"
+    put(b, 18, 3)
     bx, by = b.x, b.y
     g.damage(b, 200, a, "musket")  # the carrier dies: Red's flag drops where Green fell
     assert g.flags[0]["state"] == "dropped" and (g.flags[0]["x"], g.flags[0]["y"]) == (bx, by)
@@ -652,15 +757,19 @@ def test_a_dropped_flag_returns_by_itself_after_ten_seconds():
     assert g.flags[1]["state"] == "home"
 
 
-def test_mercy_rule_ends_the_game_three_captures_ahead():
+def test_a_big_lead_plays_on_to_the_clock_and_the_leader_wins():
+    """Owner 1b5f4101: a match ended with 7.5 minutes left at 4:1. There is no mercy ending any more."""
     g = game()
     a, _ = two(g)
-    g.score = [2, 0]
+    g.score = [3, 1]
     a.x, a.y = g.arena.flag[1]
     run(g, 0.1)
     a.x, a.y = g.arena.flag[0]
-    run(g, 0.1)
-    assert g.result == "Red won 3-0"
+    run(g, 1.0)
+    assert g.score == [4, 1] and not g.result and "mercy" not in g.view("a")
+    g.time_left = 0.05
+    run(g, 0.2)
+    assert g.result == "Red won 4-1"
     assert json.dumps(g.summary()) and g.summary()["teams"][0]["won"]
 
 
@@ -918,9 +1027,12 @@ def test_every_gun_reload_at_most_2s():
     for k, g in F.GUNS.items():
         assert 0 < g["reload"] <= 2.0, k
         assert g["desc"] == F.gun_desc(g) and f"{g['reload']:g} s" in g["desc"], k
-    assert "best past 760" in F.GUNS["musket"]["desc"] and "best up to 250" in F.GUNS["blunderbuss"]["desc"]
-    assert "best 250-760" in F.GUNS["volley"]["desc"] and "over walls" in F.GUNS["mortar"]["desc"]
+    assert "best past 450" in F.GUNS["musket"]["desc"] and "best up to 250" in F.GUNS["blunderbuss"]["desc"]
+    assert "best 250-450" in F.GUNS["volley"]["desc"] and "over walls" in F.GUNS["mortar"]["desc"]
+    assert "0.3 to 2 s to reload, less after a short burst" in F.GUNS["volley"]["desc"]
     g = game()
+    assert {k: v["role"] for k, v in g.static()["guns"].items()} == {
+        "musket": "Sniper: far", "blunderbuss": "Shotgun: close", "volley": "Rapid fire: mid", "mortar": "Lobs over walls"}
     assert all(v["desc"] == F.GUNS[k]["desc"] and v["reload"] == F.GUNS[k]["reload"] for k, v in g.static()["guns"].items())
     # changing GUNS changes the text
     assert "1.5 s to reload" in F.gun_desc({**F.GUNS["musket"], "reload": 1.5})
@@ -950,7 +1062,7 @@ def test_the_brief_numbers_for_guns_and_gadgets():
     assert (G["blunderbuss"]["pellets"], G["blunderbuss"]["dmg"], G["blunderbuss"]["spread"], G["blunderbuss"]["knock"],
             G["blunderbuss"]["range"]) == (8, 12, 7, 110, 390)
     assert (G["volley"]["balls"], G["volley"]["dmg"], G["volley"]["spread"], G["volley"]["every"], G["volley"]["range"],
-            G["volley"]["slow"]) == (15, 11, 1.5, 0.2, 1000, 0.5)
+            G["volley"]["slow"]) == (15, 11, 2.5, 0.2, 1000, 0.5)
     assert (G["mortar"]["dmg"], G["mortar"]["frag"], G["mortar"]["r"], G["mortar"]["frag_r"], G["mortar"]["range"]) == (35, 8, 90, 190, 650)
     assert (F.MANTLET_HP, F.RESPAWN, F.SHIELD, F.SWAP_LOCK) == (200, 6.0, 5.0, 0.0)
     assert "200 HP" in F.GADGETS["mantlet"]["desc"]
@@ -981,6 +1093,7 @@ def test_a_human_whose_inputs_stop_coming_stops_and_holds_fire():
     trigger; the next input moves them again. Bots are never stopped."""
     g = game()
     a, _ = two(g)
+    a.gun = "musket"  # (the volley gun walks slower while it fires)
     g.command("a", {"mx": 1, "my": 0, "fire": 1})
     x0 = a.x
     run(g, 0.2, connected=False)

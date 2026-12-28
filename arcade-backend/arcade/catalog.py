@@ -108,13 +108,15 @@ GAMES = {g.slug: g for g in [
          "max": 60, "default": 20},
     ], lobby=_list(8)),
     # 2026-12-11 (owner's brief): team capture-the-flag shooter with real heights, played by the Gunner; 2-12 players
-    # in two teams, the host fills seats with bots; timed (5-25 min, default 10), mercy at 3 captures ahead. The lobby is
+    # in two teams, the host fills seats with bots; timed (5-25 min, default 10), always to the clock. The lobby is
     # a seat grid (room.py TEAM_SEATS): players sit where they like, the host puts bots in specific seats, so no bot count
     GameSpec("capture-the-flag", "Capture the Flag", "flintlock", (1, 12), [
         {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Quarry", "Old Fort", "random"],
          "default": "Quarry"},
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",
          "min": 5, "max": 25, "default": 10},
+        {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
+         "default": "normal"},
     # renamed from Flintlock Flags (owner 2026-12-11): same matchmaker App
     ], env="FLINTLOCK_FLAGS", lobby=_grid(("Red", "Green"), 6, fill_button=True)),
     # 2026-12-12 (docs/arcade/skimmer-skirmish.md): team skiff capture the flag in the ARC genre, 2 teams of 6 seats

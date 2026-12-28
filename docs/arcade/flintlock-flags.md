@@ -25,7 +25,7 @@ Code:
 - `arcade-backend/arcade/games/flintlock.py`: the rules, physics and bots.
 - `flintlock_maps.py`: the two arenas.
 - `arcade-frontend/src/games/flintlock*.ts`: the client, the three.js scene and the DOM-free logic.
-- Tests: `arcade/tests/test_flintlock.py` (27) and `flintlockLogic.test.ts` (11).
+- Tests: `arcade/tests/test_flintlock*.py` and `flintlockLogic.test.ts` (11).
 
 ## What makes it fun
 
@@ -36,11 +36,12 @@ Code:
 - **The bounty economy makes the hot player a piñata.** A kill pays (the victim's streak + 1) x 5 coins. The kill
   feed shows the streak in brackets, so everyone sees who is worth chasing. Coins buy gadgets at your base.
 - **Four guns with distinct jobs, swapped only at base or while dead, ready to fire at once (owner 2026-12-14: no swap cooldown, so players can try each gun).** The long musket is a one-ball sniper
-  (50 damage). The blunderbuss shreds at close range and knocks people back. The volley gun cranks out 15 balls but
-  slows you to a crawl. The mortar lobs shells over cover. Picking a gun is a commitment, not a menu reflex.
-- **CTF pacing that doesn't stall.** You can score without your own flag at home. A dropped flag goes home on its own
-  after 10 s. Being 3 captures ahead ends the match early (mercy), and a tie at the time limit goes to sudden death.
-  Matches end with a story, not a 0:0.
+  (50 damage). The blunderbuss shreds at close range and knocks people back. The volley gun, the gun you start with
+  (owner 2026-12-28), cranks out 15 balls but slows you to half speed. The mortar lobs shells over cover. Picking a gun is a commitment, not a menu reflex.
+- **You score only with your own flag home** (owner 2026-12-28, 3e65ed4f; it overrules the old "anti-stall" rule). A
+  dropped flag goes home on its own after 10 s, both carriers are visible to everyone, and bot carriers don't sit out a
+  stand-off, so it still doesn't stall. Matches always play the whole clock (owner 1b5f4101: no 3-ahead ending), and a
+  tie goes to sudden death.
 - **Big blasts leave marks.** Kegs, bombs and barrels chain into each other and scorch the floor for the rest of the
   match, so the arena shows where the fights were.
 
@@ -55,21 +56,30 @@ Teammates and flag carriers are always visible. Firing reveals you for 1 s.
 
 | Thing | Value |
 |---|---|
-| Health | 100. Respawn after 8 s with a 5 s spawn grace (no damage, tar or knockback; shots pass through; ends on firing, a gadget, a flag or power-up touch, or going > 640 u from your flag; owner 2026-12-11) |
-| Move | 250 u/s. Jump (Space): 230 u flat in 0.55 s, apex 48 u (< one level), 2 s cooldown from landing; further off a drop (`reach(drop)`, about 291 u off one level, 335 off two). The only way down a cliff; never up one |
+| Health | 100. Respawn after 6 s with a 5 s spawn grace (no damage, tar or knockback; shots pass through; ends on firing, a gadget, a flag or power-up touch, or going > 640 u from your flag; owner 2026-12-11) |
+| Move | 250 u/s. Jump (Space): 230 u flat in 0.55 s, apex 48 u (< one level), 0.25 s cooldown from landing (owner 2026-12-28; a press up to 0.3 s too early is kept and jumps as soon as it may); further off a drop (`reach(drop)`, about 291 u off one level, 335 off two). The only way down a cliff; never up one. Constant hopping averages 366 u/s |
+| Hit body | From the feet to 72 u up, plus 4 u below the feet, or 12 u while in the air: a knee-high ball (32 u) passes under a constant hopper 20 % of the time, a mid-body shot never (`dodge_share`) |
 | Coins | 50 at the start, +1 per 2.5 s, a kill pays (streak + 1) x 5 |
-| Flags | Touch to take. A capture needs only the enemy flag in your circle. A dropped flag goes home after 10 s (or when touched by its team). A new flag appears 10 s after a capture |
-| End | Time limit (5-25 min, default 10): most captures wins. 3 ahead ends it early. A tie goes to sudden death (next capture wins, a draw after 5 min) |
+| Flags | Touch to take. A capture needs the enemy flag in your circle and your own flag home: nothing scores while yours is carried or dropped, and a carrier waiting in the circle scores the moment it returns. A dropped flag goes home after 10 s (or when touched by its team). A captured flag is back on its stand at once and counts as home, but can't be stolen for 10 s |
+| End | Time limit (5-25 min, default 10): most captures wins, whatever the lead. A tie goes to sudden death (next capture wins, a draw after 5 min) |
 | Teams | Red and Green, 6 seats each (up to 12). The lobby starts empty: players sit in any open seat or stand up; the host puts bots in specific seats; the host's Start plays exactly those seats (empty seats stay empty, anyone standing watches). Owner 2026-12-11 |
 
 Guns (constants in `flintlock.py`). **Ammo is infinite** (owner 2026-12-11: "primary weapon must have infinite ammo"): only the reload limits a gun; `test_every_gun_has_infinite_ammo` guards it.
 
-| Gun | Shot | Damage | Reload |
-|---|---|---|---|
-| Long musket (start) | one fast ball, 3400 range | 50 | 4.5 s |
-| Blunderbuss | 8 pellets, 10° spread, 390 range, knockback | 9 each | 2.5 s |
-| Volley gun | 15 balls, one every 0.2 s, you move at half speed while cranking | 15 each | 4 s |
-| Mortar | a lobbed shell up to 900 away, blast radius 90 plus fragments out to 190 | 40 / 12 | 3 s |
+| Gun | Label | Shot | Damage | Reload | Best range |
+|---|---|---|---|---|---|
+| Volley gun (start) | Rapid fire: mid | 15 balls, one every 0.2 s, 2.5° spread, 1000 range; half speed while cranking | 11 each | 0.2 s + 2.0 s x balls fired / 15, at most 2 s | 250-450 |
+| Long musket | Sniper: far | one fast ball, 3400 range | 50 | 2 s | past 450 |
+| Blunderbuss | Shotgun: close | 8 pellets, 7° spread, 390 range, knockback | 12 each | 1.2 s | up to 250 |
+| Mortar | Lobs over walls | a lobbed shell up to 650 away, blast radius 90 plus fragments out to 190 | 35 / 8 | 2 s | over walls and groups |
+
+Seconds to kill with perfect aim (math only, `test_flintlock_gun_bands.py`; you see at most 680 u to the side):
+
+| Distance | 150 | 250 | 390 | 450 | 500 | 600 | 680 |
+|---|---|---|---|---|---|---|---|
+| Blunderbuss | 1.2 | 1.2 | 2.4 | - | - | - | - |
+| Volley | 1.8 | 1.8 | 1.8 | 2.0 | 2.2 | 2.7 | 4.9 |
+| Musket | 2.0 | 2.0 | 2.0 | 2.0 | 2.0 | 2.0 | 2.0 |
 
 Gadgets (bought in the Supplies popover, B, at your base or while dead; used with the key in the table, matched by
 position so AZERTY works; holding a key uses one):
@@ -98,8 +108,21 @@ Bots cycle through three roles:
 - Hunter, with the volley gun: chases the nearest seen enemy, and always the enemy flag carrier.
 - Defender, with the musket: holds its own flag room and chases a carrier.
 
-Bots path over a cached BFS field per goal, aim with a 34-unit error and buy gadgets. A 6-bot match on either arena
-reaches captures within the first minute.
+A bot carrier whose own flag is dropped goes and touches it. When both flags are stolen it waits at its stand, shooting,
+for at most 10 s, or not at all when no other living bot on its team can chase, then goes after the thief with the flag
+still on its back. Only bots count as chasers; nothing is assumed or decided for people. While a flag is locked after a
+capture, runners hold the middle.
+
+Bots path over a cached BFS field per goal and buy gadgets. The lobby's **Bot skill** (`bot_skill`, default normal; a bad
+value plays as normal) sets the rest (`BOT_SKILL`):
+
+| | easy | normal | hard |
+|---|---|---|---|
+| Aim error (u; x (0.5 + distance / 760)) | 60 | 34 | 22 |
+| First sight to first shot (s), counted again after losing sight | 0.7 | 0.3 | 0.15 |
+| Share of the true lead (along the jump for a jumper) | 0.4 | 0.7 | 0.9 |
+| Bomb chance per tick | 0.01 | 0.03 | 0.05 |
+| Hops over 4 clear level tiles while carrying or chasing a carrier | no | yes | yes |
 
 ## Controls and screen
 

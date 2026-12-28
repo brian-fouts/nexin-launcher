@@ -3,8 +3,8 @@
 Math only, no game ticks: time-to-kill (TTK) of a 100 HP standing gunner (R 18, 36 wide) from the numbers in GUNS,
 with the brief's models. Hit chances are integrals (deterministic quadrature), not sampled.
 - perfect: no aim error. Pellet i flies at -s + 2s(i+u)/n, u ~ U(0,1); a volley ball at U(-s, s); a shell lands on target.
-- bot / strafe: aim error N(0, sigma) per axis, sigma = BOT_AIM_ERR x (0.5 + d / VIEW); strafe adds a miss of
-  0.3 x 250 x flight time across the line of fire (the bot leads 0.7 of a 250/s strafe).
+- bot / strafe: aim error N(0, sigma) per axis, sigma = err x (0.5 + d / VIEW); strafe adds a miss of
+  (1 - lead) x 250 x flight time across the line of fire. err and lead are the bot skill's row (BOT_SKILL).
 TTK = (shots - 1) x reload; volley: (balls - 1) x every, plus (reload - every) for each new crank."""
 import math
 
@@ -12,7 +12,7 @@ import pytest
 
 from arcade.games import flintlock as F
 
-DISTS = [150, 250, 390, 500, 600, 760, 1000]
+DISTS = [150, 250, 390, 450, 500, 600, 680]  # up to the edge of the screen (owner 3e65ed4f)
 STEPS = 200  # quadrature steps
 
 
@@ -33,12 +33,12 @@ def mean_over(lo, hi, f):
     return sum(f(lo + (k + 0.5) * h) for k in range(STEPS)) / STEPS
 
 
-def sigma_of(d, aim):
-    return F.BOT_AIM_ERR * (0.5 + d / F.VIEW) if aim != "perfect" else 0.0
+def sigma_of(d, aim, skill="normal"):
+    return F.BOT_SKILL[skill]["err"] * (0.5 + d / F.VIEW) if aim != "perfect" else 0.0
 
 
-def miss_of(d, aim, flight):
-    return 0.3 * F.SPEED * flight if aim == "strafe" else 0.0
+def miss_of(aim, flight, skill="normal"):
+    return (1 - F.BOT_SKILL[skill]["lead"]) * F.SPEED * flight if aim == "strafe" else 0.0
 
 
 def ttk(gun_id, d, aim="perfect"):
@@ -50,11 +50,11 @@ def ttk(gun_id, d, aim="perfect"):
     kind = gun["kind"]
     if kind == "lob":
         flight = min(2.0, max(1.0, 1.0 + d / 900))
-        mu = miss_of(d, aim, flight)
+        mu = miss_of(aim, flight)
         inner, outer = gun["r"] + F.R, gun["frag_r"] + F.R
         dmg = gun["dmg"] * p_disc(inner, mu, sig) + gun["frag"] * (p_disc(outer, mu, sig) - p_disc(inner, mu, sig))
         return (math.ceil(F.HP / dmg - 1e-9) - 1) * gun["reload"]
-    mu = miss_of(d, aim, d / gun["speed"])
+    mu = miss_of(aim, d / gun["speed"])
     s = math.radians(gun.get("spread", 0))
     if kind == "single":
         per = gun["dmg"] * p_lateral(mu, sig)
@@ -100,18 +100,28 @@ def test_print_the_ttk_table():
             print(aim, g, " ".join("-" if v is None else f"{v:.1f}" for v in row.values()))
 
 
-@pytest.mark.parametrize("d,want", [(150, "blunderbuss"), (250, "blunderbuss"), (390, "volley"), (500, "volley"),
-                                    (600, "volley"), (1000, "musket")])
+@pytest.mark.parametrize("d,want", [(150, "blunderbuss"), (250, "blunderbuss"), (390, "volley"), (500, "musket"),
+                                    (600, "musket"), (680, "musket")])
 def test_each_band_has_one_best_gun(d, want):
-    """Done means 3: blunderbuss <= 250, volley 250-760, musket past 760."""
+    """Blunderbuss up to 250, volley 250-450, musket past 450: each has a band on screen."""
     got, ttks = best(table(), d)
     assert got == want, ttks
 
 
-def test_the_musket_ties_or_wins_at_760():
+def test_the_volley_and_the_musket_tie_at_450_where_their_bands_meet():
     t = table()
-    others = [row[760] for g, row in t.items() if g != "musket" and row[760] is not None]
-    assert t["musket"][760] <= min(others) + 0.05, t
+    assert t["volley"][450] == pytest.approx(t["musket"][450], abs=0.05)
+    assert F.GUNS["blunderbuss"]["best"] == (None, 250) and F.GUNS["volley"]["best"] == (250, 450)
+    assert F.GUNS["musket"]["best"] == (450, None)
+
+
+def test_the_start_gun_is_the_volley_gun_and_beats_the_old_one_at_most_distances_on_screen():
+    assert F.START_GUN == "volley"
+    g = F.Game({})
+    g.add_player("a", "A")
+    assert g.gunners["a"].gun == "volley"
+    ds = range(20, 681, 20)
+    assert sum(ttk("volley", d) <= ttk("musket", d) + 0.05 for d in ds) > len(ds) / 2
 
 
 def test_no_gun_kills_under_a_second_and_the_musket_is_a_two_hit_kill():
@@ -122,39 +132,50 @@ def test_no_gun_kills_under_a_second_and_the_musket_is_a_two_hit_kill():
     assert 50 <= F.GUNS["musket"]["dmg"] < F.HP
 
 
-def test_the_volley_gun_sits_beside_not_under_at_500():
-    """Done means 4 (GD2): the volley's TTK at 500 is 0-25 % under the runner-up."""
-    got, ttks = best(table(), 500)
-    assert got == "volley"
-    runner = min(v for g, v in ttks.items() if g != "volley")
-    assert 0 <= (runner - ttks["volley"]) / runner <= 0.25, ttks
+def test_bots_against_a_strafing_target_up_close():
+    """Bot aim against a 250/s strafe: close is the blunderbuss."""
+    got, ttks = best(table("strafe"), 150)
+    assert got == "blunderbuss", ttks
 
 
-@pytest.mark.parametrize("d,want", [(150, "blunderbuss"), (500, "volley")])
-def test_bots_against_a_strafing_target(d, want):
-    """Done means 5: bot aim (err 34) against a 250/s strafe: close is the blunderbuss, mid the volley gun."""
-    got, ttks = best(table("strafe"), d)
-    assert got == want, ttks
-
-
-def test_the_brief_table_within_a_fifth_of_a_second():
-    """Done means 7 (the review's check), perfect rows: every cell within 0.2 s of the brief's "after" table."""
+def test_the_brief_table_within_a_tenth_of_a_second():
+    """The plan's table (owner 3e65ed4f), perfect aim."""
     brief = {"musket": [2.0] * 7, "blunderbuss": [1.2, 1.2, 2.4, None, None, None, None],
-             "volley": [1.8, 1.8, 1.8, 1.8, 1.8, 2.0, 2.6], "mortar": [4.0] * 5 + [None, None]}
+             "volley": [1.8, 1.8, 1.8, 2.0, 2.2, 2.7, 4.9], "mortar": [4.0] * 6 + [None]}
     t = table()
     for g, cells in brief.items():
         for d, want in zip(DISTS, cells):
             have = t[g][d]
-            assert (have is None) == (want is None) and (want is None or abs(have - want) <= 0.2), (g, d, have, want)
+            assert (have is None) == (want is None) and (want is None or abs(have - want) <= 0.1), (g, d, have, want)
 
 
-def test_mortar_range_stays_on_screen_and_out_of_the_musket_band():
-    """Mortar range brief (feedback 2026-12-17, Done means 5): range 650 < VIEW (760) and < the musket's band start;
-    the TTK row reads "-" at 760 and 1000, and the Armory text is built from GUNS."""
+def hit_chance(skill, d, gun_id, v=F.SPEED):
+    """Chance that one ball of a bot of `skill` hits a target crossing at `v`: the lead it leaves out, plus its aim
+    error (and the volley gun's spread)."""
+    gun = F.GUNS[gun_id]
+    mu = (1 - F.BOT_SKILL[skill]["lead"]) * v * d / gun["speed"]
+    s = math.radians(gun.get("spread", 0))
+    sig = sigma_of(d, "strafe", skill)
+    return mean_over(-s, s, lambda a: p_lateral(mu + d * math.tan(a), sig)) if s else p_lateral(mu, sig)
+
+
+@pytest.mark.parametrize("d", [150, 250, 450, 680])
+@pytest.mark.parametrize("gun", ["musket", "volley"])
+@pytest.mark.parametrize("v", [0, F.SPEED, F.JUMP["v"]])
+def test_easy_bots_hit_less_than_normal_less_than_hard(gun, d, v):
+    easy, normal, hard = (hit_chance(k, d, gun, v) for k in ("easy", "normal", "hard"))
+    assert 0 < easy < normal < hard <= 1
+
+
+def test_mortar_range_stays_on_screen_and_never_beats_the_musket_in_the_open():
+    """Mortar range brief (feedback 2026-12-17, Done means 5): range 650, on screen; no shell beyond it; never the best
+    gun in the open (its band is a word, not a distance); the Armory text is built from GUNS."""
     m = F.GUNS["mortar"]
     assert m["range"] == 650
-    assert m["range"] < F.VIEW and m["range"] < F.GUNS["musket"]["best"][0]
-    row = table()["mortar"]
+    assert m["range"] < F.BOT_SCREEN[0] < F.VIEW
+    t = table()
+    row = t["mortar"]
+    assert all(row[d] is None or row[d] > t["musket"][d] for d in DISTS)
     print("mortar range", m["range"], "| perfect TTK", " ".join("-" if v is None else f"{v:.1f}" for v in row.values()))
-    assert row[760] is None and row[1000] is None and all(row[d] is not None for d in DISTS if d <= 650)
+    assert row[680] is None and all(row[d] is not None for d in DISTS if d <= 650)
     assert m["desc"] == F.gun_desc(m)
