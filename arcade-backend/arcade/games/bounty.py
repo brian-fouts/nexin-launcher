@@ -36,6 +36,7 @@ BOT_SKILL = {
     "normal": {"wind": 0.55, "stand": 0.35, "run": 0.7, "track": False, "tricks": 0.6},
     "hard": {"wind": 0.1, "stand": 0.0, "run": 0.9, "track": True, "tricks": 1.0},
 }
+WIND_KEEP = 0.5  # s a target may be out of reach before its wind-up starts over
 BOT_STOP = 0.8 * STAB_HIT  # a bot closes in to this distance, then stands
 FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD = 0.5, 4.0, 11.0, 8.0
 DASH_DIST, CLOAK_TIME, DECOY_TIME = 120, 3.0, 3.5  # owner: cloak "lasts for only a few seconds"
@@ -92,7 +93,7 @@ class Hunter:
         self.root = 0.0  # > 0: mid-stab, standing still
         self.seq = -1  # the highest input seq seen (BH5); -1: none yet
         self.seq_t = 0.0  # game time it arrived: the view says how long it has been applied (prediction replay)
-        self.ai = {"t": 0.0, "strafe": 1, "wander": None, "flee": 0.0, "stand": 0.0, "wind": 0.0, "on": None, "face": 0.0, "path": [], "dest": None, "replan": 0.0}
+        self.ai = {"t": 0.0, "strafe": 1, "wander": None, "flee": 0.0, "stand": 0.0, "wind": 0.0, "on": None, "face": 0.0, "near": -1.0, "path": [], "dest": None, "replan": 0.0}
 
 
 class Game(BaseGame):
@@ -478,15 +479,18 @@ class Game(BaseGame):
         """Bot `h` gets ready to stab `target`: the clock runs only while they are in reach, and unless the bot tracks, it
         faces where they were when it started, so stepping aside beats it."""
         ai, skill = h.ai, self.skill
-        if ai["on"] != target.pid:
-            if d > STAB_HIT:
-                return
-            ai["on"], ai["wind"], ai["face"] = target.pid, 0.0, math.atan2(target.y - h.y, target.x - h.x)
-        elif d <= STAB_HIT:  # (a target is always in sight, so no wall is in between)
-            ai["wind"] += dt
+        if d > STAB_HIT:  # out of reach: the clock waits (WIND_KEEP at most) and it faces its target again, like any chase
+            return
+        # (a target is always in sight, so no wall is in between)
+        if ai["on"] != target.pid or self.t - ai["near"] > WIND_KEEP:
+            ai["on"], ai["wind"], ai["near"] = target.pid, -dt, -1.0
+        if self.t - ai["near"] > 1.5 * dt:  # a new wind-up, or they stepped back in: it faces where they are now
+            ai["face"] = math.atan2(target.y - h.y, target.x - h.x)
+        ai["wind"] += dt
+        ai["near"] = self.t
         if not skill["track"]:
             h.ax, h.ay = h.x + math.cos(ai["face"]) * STAB_HIT, h.y + math.sin(ai["face"]) * STAB_HIT
-        if d <= STAB_HIT and ai["wind"] >= skill["wind"] - 1e-9 and h.cd["fire"] <= 0:
+        if ai["wind"] >= skill["wind"] - 1e-9 and h.cd["fire"] <= 0:
             h.want.add("fire")
             ai["on"], ai["wind"] = None, 0.0
             ai["stand"] = STAB_ROOT + skill["stand"] if skill["stand"] else 0.0

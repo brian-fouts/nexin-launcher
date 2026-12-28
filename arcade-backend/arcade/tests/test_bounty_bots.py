@@ -111,7 +111,7 @@ def test_the_wind_up_pauses_out_of_reach_and_restarts_after_a_run():
     assert 0.2 < wind < 0.35
     g._walk = lambda b, *_: setattr(b, "mx", 0.0)  # it stays put while you are away
     h.x = 800.0 + 90
-    for _ in range(30):
+    for _ in range(12):
         g.step(DT)
     assert bot.ai["wind"] == wind and bot.root <= 0
     h.x = 800.0 + 60
@@ -123,6 +123,33 @@ def test_the_wind_up_pauses_out_of_reach_and_restarts_after_a_run():
     h.hp = 1000
     t, _ = until_stab(g, h, bot, limit=6)
     assert t >= 0.4 + 0.35 + 0.7 + 0.55 - 2 * DT  # a whole new wind-up after the run
+
+
+@pytest.mark.parametrize("skill", ["easy", "normal"])
+def test_a_bot_never_chases_with_its_back_turned(skill):
+    """CTO review: the facing froze for good when you stepped out of reach mid wind-up, so you could circle behind it."""
+    g, h, bot = duel(skill)
+    for _ in range(3):
+        g.step(DT)
+    move = circle(g, h, bot, 100)
+    for i in range(150):
+        move()
+        g.step(DT)
+        if i > 1 and g.visible_to(bot, h) and math.dist((h.x, h.y), (bot.x, bot.y)) > bounty.STAB_HIT:  # (behind a wall it guesses)
+            off = (math.atan2(h.y - bot.y, h.x - bot.x) - bot.a + math.pi) % (2 * math.pi) - math.pi
+            assert abs(off) < math.radians(10)
+
+
+def test_a_wind_up_left_alone_for_long_starts_over():
+    g, h, bot = duel()
+    for _ in range(9):
+        g.step(DT)
+    g._walk = lambda b, *_: setattr(b, "mx", 0.0)
+    h.x = 800.0 + 90
+    for _ in range(round(bounty.WIND_KEEP / DT) + 3):
+        g.step(DT)
+    h.x = 800.0 + 60
+    assert until_stab(g, h, bot)[0] == pytest.approx(0.55, abs=2 * DT)
 
 
 def circle(g, h, bot, r):

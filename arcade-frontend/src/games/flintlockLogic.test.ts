@@ -113,6 +113,9 @@ describe("feed and HUD", () => {
     expect(gadgetKey({ key: "п", code: "KeyG" })).toBe("keg");
     expect(gadgetKey({ key: "g", code: "KeyI" })).toBe("keg"); // Dvorak: the letter on the key
     expect(gadgetKey({ key: "i", code: "KeyG" })).toBeNull();
+    // Colemak: every gadget has a key, tar in R's place
+    for (const [key, code, g] of [["q", "KeyQ", "bomb"], ["e", "KeyK", "tonic"], ["p", "KeyR", "tar"], ["f", "KeyE", "mantlet"], ["g", "KeyT", "keg"]]) expect(gadgetKey({ key, code }), key).toBe(g);
+    expect(gadgetKey({ key: "r", code: "KeyS" })).toBeNull();
   });
   it("Supplies: each gadget's own key and one short line; never \"slots full\"", () => {
     const st = { gadgets: { bomb: { name: "Powder bomb", desc: "Boom.", cost: 15 }, flare: { name: "Flare", desc: "New.", cost: 10 } } } as never;

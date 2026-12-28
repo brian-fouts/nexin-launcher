@@ -162,6 +162,7 @@ export function gadgetKey(e: KeyLike): string | null {
   if (WALK.includes(place)) return null;
   const k = (e.key ?? "").toLowerCase(), own = BY_KEY.get(k);
   if (own) return own;
+  if (place === "r" && k === "p") return "tar"; // Colemak: its R is a walking key, so tar is where R is on a QWERTY board
   if (/^[a-z]$/.test(k) && !WALK.includes(k)) return null; // another letter: that key says something else
   return BY_KEY.get(place) ?? null;
 }
