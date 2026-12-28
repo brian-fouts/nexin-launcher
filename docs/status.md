@@ -533,3 +533,17 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
     out, C leave it; C holds); may soldiers lay down their weapon; does the town wall throw torch shadows too.
   - Later: Easy's small version, all-bot matches' two old vampire faults (changes the 44). Known red sims, unchanged: seeded 6v6 Normal
     night 1 contact, nights 1 to 3 [6-6-easy].
+- 2026-12-29: **Owner feedback f4e2a806, 3e65ed4f, 1b5f4101, 8872185d plus "disable gestures on Opera"**, one batch.
+  Plan index: last section of `docs/arcade/flintlock-flags.md`; requirements `docs/tech/feedback-2026-12-28.md`.
+  - Bounty Hunters: stab wedge 64 u, 60 degrees each side, judged where a person saw the target (up to 0.35 s back);
+    lobby setting for bot skill, default normal.
+  - Capture the Flag: no early end; your own flag must be home to score; jump cooldown 0.25 s; starts with the volley
+    gun, reload by balls fired; fixed gadget keys Q E R F G; one picture atlas; guns stay in hands in fog.
+  - Skimmer Skirmish: own flag home to score; grenade and bouncing laser cooldown 0 (charges stay); three bouncing hits
+    kill; lasers drawn along the angle flown; own ship moves evenly on an uneven line (`scripts/skimmer-hitch.mjs`).
+    Framerate badges in all games show the slowest frame of the last second.
+  - Opera: a page can't switch mouse gestures off. Back inside a match is swallowed, reload and close ask first, the
+    launcher names the two Opera settings (`docs/browser-gestures.md`). Not tested in a real Opera.
+  - Open: Skimmer bot rally check fails on about half the seeds, before and after this batch (note in the test);
+    musket, volley and mortar gun models need low-detail versions before they can replace the blunderbuss model in hands;
+    the owner's own connection has not been measured for hitching.
