@@ -320,8 +320,9 @@ export class Shop {
     this.tipLines.replaceChildren(...t.lines.map((l, i) => {
       const d = document.createElement("div");
       d.textContent = l;
-      if (i === 0) d.className = isMax(it) ? "max" : t.can ? "cost" : "cost poor";
-      else if (it.item) d.className = "about"; // the item's effect: two lines (hud.css)
+      // what it does: two lines (hud.css) where the 84 px strip has room for them
+      if ((it.item && i > 0) || (l === it.about && t.lines.length < 3)) d.className = "about";
+      else if (i === 0) d.className = isMax(it) ? "max" : t.can ? "cost" : "cost poor";
       return d;
     }));
   }

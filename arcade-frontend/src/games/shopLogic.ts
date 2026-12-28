@@ -347,7 +347,7 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
     const rich = !isPoor(i, gold), can = rich && !i.full;
     if (i.price !== undefined) return { title, can, lines: [`Cost: ${i.price}`, ...(i.about ? [i.about] : []),
       i.full ? i.fullText ?? "Full" : can ? i.foot ?? "Click to get it" : i.fullText ?? "Not enough in the stores"] };
-    return { title, can, lines: [i.cost ? `Cost: ${i.cost}${u}${rich ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}` : "Free",
+    return { title, can, lines: [...(i.cost ? [`Cost: ${i.cost}${u}${rich ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}`] : []), // (free: the cell says so; two lines for what it does)
       ...(i.about ? [i.about] : []), i.full ? "All 5 slots are full: use one up first" : can ? "Click to get it" : "Not enough coins"] };
   }
   const title = `${i.label} · level ${i.level}/${i.max}`;

@@ -1029,7 +1029,8 @@ def test_every_gun_reload_at_most_2s():
         assert g["desc"] == F.gun_desc(g) and f"{g['reload']:g} s" in g["desc"], k
     assert "best past 450" in F.GUNS["musket"]["desc"] and "best up to 250" in F.GUNS["blunderbuss"]["desc"]
     assert "best 250-450" in F.GUNS["volley"]["desc"] and "over walls" in F.GUNS["mortar"]["desc"]
-    assert "0.3 to 2 s to reload, less after a short burst" in F.GUNS["volley"]["desc"]
+    assert "0.3 to 2 s to reload, by balls fired" in F.GUNS["volley"]["desc"]
+    assert all(len(g["desc"]) <= 125 for g in F.GUNS.values())  # the Armory's strip shows two lines of about 68
     g = game()
     assert {k: v["role"] for k, v in g.static()["guns"].items()} == {
         "musket": "Sniper: far", "blunderbuss": "Shotgun: close", "volley": "Rapid fire: mid", "mortar": "Lobs over walls"}

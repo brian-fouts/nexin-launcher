@@ -69,7 +69,7 @@ GUNS = {
     "volley": {"name": "Volley gun", "kind": "burst", "dmg": 11, "every": 0.2, "balls": 15, "speed": 1900,
                "range": 1000, "reload": 2.0, "reload0": 0.2, "spread": 2.5, "slow": 0.5, "best": (250, 450),
                "role": "Rapid fire: mid",
-               "about": "Hold to crank: a ball of {dmg} damage every {every} s (up to {balls}), walking slowly."},
+               "about": "Hold to fire: {dmg} damage every {every} s (up to {balls} balls), walking slowly."},
     "mortar": {"name": "Mortar gun", "kind": "lob", "dmg": 35, "frag": 8, "r": 90, "frag_r": 190, "range": 650,
                "reload": 2.0, "best": "over walls and groups", "role": "Lobs over walls",
                "about": "Lobs a shell to the cursor: {dmg} where it lands, {frag} around it."},
@@ -98,7 +98,7 @@ def gun_desc(gun):
     reload = f"{_num(gun['reload'])} s to reload"
     if gun["kind"] == "burst":
         reload = (f"{_num(round(reload_time(gun, 1), 1))} to {_num(gun['reload'])} s to reload, "
-                  "less after a short burst")
+                  "by balls fired")
     return f"{about} {reload}; {best}."
 
 
