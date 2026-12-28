@@ -2544,11 +2544,12 @@ def fill_bolts(g):
 
 
 def fill_specials(g):
-    """Every skiff at its special caps (6 ricochets, 3 missiles, 2 grenades), inside the 200 room cap (fill_bolts tops
-    up to it)."""
+    """Every skiff's full charges in the air (3 ricochets, 3 missiles, 2 grenades), inside the 200 room cap (fill_bolts
+    tops up to it). Not `per_ship` ricochets: 6 can't be reached with 3 charges at 5 s each and a 3 s life, and 24 x 11
+    shots would be past the room cap."""
     rng = random.Random(9)
     for s in g.skiffs.values():
-        for k in range(sk.RICOCHET["per_ship"]):
+        for k in range(sk.RICOCHET["max"]):
             g.pid_seq += 1
             a = rng.uniform(0, 2 * math.pi)
             g.rics.append({"id": g.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "vx": math.cos(a) * 800,
@@ -2561,6 +2562,7 @@ def fill_specials(g):
             g.pid_seq += 1
             g.flasks.append({"id": g.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "a": 0.3,
                              "vx": 382, "vy": 118, "left": 100.0, "tx": s.x + 300.0, "ty": s.y + 300.0})
+    assert len(g.skiffs) * (sk.RICOCHET["max"] + sk.SEEKER["per_ship"] + sk.GRENADE["per_ship"]) <= sk.MAX_PROJECTILES
     del g.bolts[:len(g.rics) + len(g.wisps) + len(g.flasks)]  # the room cap counts every projectile
 
 
