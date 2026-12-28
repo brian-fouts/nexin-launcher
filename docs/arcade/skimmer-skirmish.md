@@ -57,6 +57,7 @@ Owner, in chat. These override the text below where they differ.
 | holds fire behind an ally (`allies`) | no | yes | yes |
 | share of shots it sidesteps (`dodge`), after (`reflex`) | 35%, 0.4 s | 65%, 0.22 s | 95%, 0.15 s |
 | share of a duel spent strafing (`weave`) | 0 | 50% | 85% |
+| between two presses of a bouncy or grenade (`again`) | 1.5 s | 0.8 s | 0.3 s |
 | looks for a more useful job every (`think`), judging it wrong by (`slip`) | 1.5 s, 10 points | 0.6 s, 4 | 0.25 s, 0 |
 
   Measured with the tests: one aimed laser from 10 tiles is dodged 35% / 75% / 92% of the time; a player 6 tiles away who
@@ -109,7 +110,7 @@ belts". Overrides the range and belt text below.
   laser and the three specials from the start, and charges regenerate.
 - **The platform fights back.** Low walls block ships but not shots, bounce walls turn any shot into a bank shot,
   conveyors carry you but stop a flag carrier going against them, teleporters are shortcuts carriers can't use.
-- **CTF that never stalls:** a capture never needs your own flag home, time limit,
+- **CTF that never stalls:** a dropped flag is home again after 10 s (a capture needs your own flag home since 2026-12-28), time limit,
   3 captures ahead ends it, sudden death on a tie. Target 2-6 captures per 10-min match.
 
 ## Rules v2 (game-designer, step 1 of the v2 rework, 2026-12-13)
@@ -245,7 +246,8 @@ the angle error), so bounce walls extend where a shot works without changing its
 Normal at 8 tiles = 0.45 (target 40-50%: PASS). Lead uses the target's current velocity (no drift to estimate).
 Reaction = from first sight to the first shot and to a new target. Bots use the same energy, specials and pen.
 
-> 2026-12-28 (8872185d, last section): bouncy and grenade have no refire gap any more and a bouncy hit does 34.
+> 2026-12-28 (8872185d, last section): bouncy and grenade have **no refire gap** (one shot per press, charges are the only
+> limit) and a bouncy hit does **34**, so three kill. The tables below are updated.
 
 ### Special charges (owner rules 18 + 20, 2026-12-13; replaces "one special at a time" and the cooldown balance)
 
@@ -255,14 +257,15 @@ regenerates at its own pace (≤ 30 s), max stacks **ricochet 3, grenade 2, miss
 
 | Special | Regen per charge (rule 20) | Max | Refire gap | Damage per charge (best use, Normal) | Damage per alive minute (L = 15 s) |
 |---|---|---|---|---|---|
-| Ricochet laser | **5.0 s** (was 6.0) | 3 | 0.4 s | 24 x 0.955 = 22.9 | **232** |
+| Ricochet laser | **5.0 s** (was 6.0) | 3 | **0** (was 0.4 s) | 34 x 0.955 = 32.5 (was 22.9) | **318** (owner: three hits kill; was 225) |
 | Missile | **9.0 s** (was 12.5) | 3 | 0.6 s | 50 x 0.955 = 47.8 | **233** |
-| Grenade | **14.5 s** (was 25.0) | 2 | 1.0 s | 93.1 | **229** |
+| Grenade | **14.5 s** (was 25.0) | 2 | **0** (was 1.0 s) | 93.1 | **229** |
 
 - **Balance axis: damage per alive minute from each special's charges** (charges earned per alive minute x expected damage per
   charge at its best use, Normal aim, strafing reference target). With every special always in hand, the
   question is no longer "which one do I bring" but "is each charge worth its wait", so equal damage per minute
-  means no special is the one to always fire. Spread -1% .. +1% (target ±15%: PASS).
+  means no special is the one to always fire. (Since 2026-12-28 the bouncy is above it by the owner's choice; the other two
+  still match.) Spread -1% .. +1% (target ±15%: PASS).
   The old per-special cooldowns become the refire gap between two charges of the same special.
 - **Timers are per ship and per special**: each counts while below max and pauses at max (no banking past it).
   **Owner rule 20: on death every charge and every refill bar resets to 0, and nothing regenerates while dead or in
@@ -295,9 +298,9 @@ refire gap above, and its "DPS at best" column is the per-shot value before the 
 
 | Special (id) | Numbers | Best range, P or E | DPS at best (Normal) | Counter (message-line text) |
 |---|---|---|---|---|
-| Ricochet laser (`ricochet`, owner rule 16) | **looks and flies like the laser: 800 px/s projectile (not hitscan), hit radius 3 px, 24 dmg (2 x laser)**; bounces off every full wall (`#` and `%`, angle of reflection; flies over low walls and space); **each straight leg may run 11 tiles (352 px, the laser range), the count resets at every bounce; it ends at the 11th wall hit (10 bounces), when a leg passes 352 px, or after 3.0 s in all (2400 px)**; never hurts the shooter or teammates; cd **1.5 s** | 2 tiles, P 0.955 | 24 x 0.955 / 1.5 = **15.3** | Keep reversing and stay out of corridors: it banks round corners but has travel time |
+| Ricochet laser (`ricochet`, owner rule 16) | **looks and flies like the laser: 800 px/s projectile (not hitscan), hit radius 3 px, 34 dmg (three hits kill)**; bounces off every full wall (`#` and `%`, angle of reflection; flies over low walls and space); **each straight leg may run 11 tiles (352 px, the laser range), the count resets at every bounce; it ends at the 11th wall hit (10 bounces), when a leg passes 352 px, or after 3.0 s in all (2400 px)**; never hurts the shooter or teammates; **no cooldown** | 2 tiles, P 0.955 | limited by charges (table above) | Keep reversing and stay out of corridors: it banks round corners but has travel time |
 | Missile (`seeker`, owner rule 15) | **flies straight, no homing**; 800 px/s (as fast as a laser), range 11 tiles, hit radius 3 px; **direct hit 50** (half a hull); on a plain wall: a small blast, radius 32 px, 15 at the impact point -> 3 at 32 px (to the hull), blocked by walls; reflects off bounce walls like a laser (no blast); nothing on a miss in the open; cd 3.0 s | 2 tiles, P 0.955 | 50 x 0.955 / 3.0 = **15.9** (wall blasts not counted: a small bonus) | Keep your distance and keep reversing: it is slow to reload and has travel time |
-| Grenade (`grenade`, owner rule 14) | **400 px/s** (half a laser), flies straight over low walls and space to the aimed point (≤ 7 tiles); bursts on touching an enemy ship, on a wall (`#` or `%`, no bounce) or at the aimed point; **an enemy within 16 px of the burst (grenade radius 4 + hull 12) dies at once**; otherwise **16 shrapnel pieces** fly out at once in a ring (evenly spaced, first piece along the throw), each up to 128 px, hitting the first enemy hull it crosses for **30 -> 6** (linear in distance from the burst to the hull), blocked by walls (shot mask: they pass over low walls and space); never hurts the thrower or teammates; cd **6.0 s** | 2 tiles, E 93.1 (direct hit or a hull within a tile) | 93.1 / 6.0 = **15.5** | Watch for the slow grenade and sidestep; put a wall between you and the burst |
+| Grenade (`grenade`, owner rule 14) | **400 px/s** (half a laser), flies straight over low walls and space to the aimed point (≤ 7 tiles); bursts on touching an enemy ship, on a wall (`#` or `%`, no bounce) or at the aimed point; **an enemy within 16 px of the burst (grenade radius 4 + hull 12) dies at once**; otherwise **16 shrapnel pieces** fly out at once in a ring (evenly spaced, first piece along the throw), each up to 128 px, hitting the first enemy hull it crosses for **30 -> 6** (linear in distance from the burst to the hull), blocked by walls (shot mask: they pass over low walls and space); never hurts the thrower or teammates; **no cooldown** | 2 tiles, E 93.1 (direct hit or a hull within a tile) | limited by charges (table above) | Watch for the slow grenade and sidestep; put a wall between you and the burst |
 
 Owner rules 14-15 (2026-12-13) set the grenade and the missile; the cooldowns are the balance lever. Grenade
 expected damage per throw (strafing reference target, Normal aim, closed form): E = direct-kill chance x 100 +
@@ -332,10 +335,11 @@ Selection works anywhere (there is no loadout to lock any more; the base/pen gat
 selected special if it has a charge; with 0 charges nothing fires and its tile stays dimmed. Default selection:
 ricochet laser.
 
-### Flags and modes (unchanged rules, new names)
+### Flags and modes
 
-Flag stand capture radius 1.5 tiles, own flag need not be home; dropped flag: anyone after 2.0 s, own team touch
-returns it, untouched returns after 20 s; neutral flag scores 1, never returns on its own, back 10 s after a
+Flag stand capture radius 1.5 tiles; **you score only with your own flag on its stand** (owner 3e65ed4f, 2026-12-28; a
+carrier waiting there scores the moment it returns); dropped flag: anyone after 2.0 s, own team touch
+returns it, untouched returns after **10 s** (was 20); neutral flag scores 1, never returns on its own, back 10 s after a
 capture; switch claim 1.0 s within 1 tile with no enemy within 2 tiles; time limit default 10 min, mercy 3, sudden
 death (5 min more = draw).
 
@@ -533,10 +537,10 @@ meet makes third-party fights happen; forts round each stand keep a base defensi
 
 **Scoring (owner rule 26 holds; the plan's "first to L, mercy vs second place" is NOT adopted).** Owner, verbatim:
 "the game lasts for 10 minutes and the team with the most flags wins": fixed 10 minutes, no capture limit, no mercy,
-no sudden death, at every team count. Any enemy flag carried to your own stand scores 1 (your flag need not be home).
+no sudden death, at every team count. Any enemy flag carried to your own stand scores 1 (since 2026-12-28 only while your own flag is home).
 At the clock the most captures wins; a tie at the top is a draw ("Draw: Red and Blue 3 each"). A dropped flag: its own
 team's touch returns it; any other team may take it after 2.0 s (so a third team can steal a stolen flag); untouched,
-it returns after 20 s. If the owner later wants a limit, it is a new owner rule, not part of this step.
+it returns after 10 s. If the owner later wants a limit, it is a new owner rule, not part of this step.
 
 **Team count, seats, modes (server side, OW11).** Lobby setting `teams`: a whole number in {2, 3, 4} (the
 respawn_wait parse: 3, 3.0, "3" accepted), anything else 2. Mode Switches forces 2 (its arenas and hold time are
@@ -875,8 +879,8 @@ only special that hits with no line of sight), trap's is the chase. Trap P 0.5: 
 | Rule | Value |
 |---|---|
 | carrier thrust | x 0.75 -> top speed 180 px/s |
-| capture | carrier touches own stand (radius 1.5 tiles); **own banner need not be home** (anti-stall) |
-| dropped banner | anyone may pick it up after 2.0 s; own team touch returns it at once; untouched returns after 20 s |
+| capture | carrier touches own stand (radius 1.5 tiles); **own banner must be home** (owner 2026-12-28) |
+| dropped banner | anyone may pick it up after 2.0 s; own team touch returns it at once; untouched returns after 10 s |
 | carrier on a portal stone | no teleport; carrier hint once per match |
 | neutral banner (setting) | scores 1 at your stand; never returns on its own; respawns at its stand 10 s after a capture |
 | match end | time limit (default 10 min), 3 captures ahead ends it, tie -> sudden death (next capture wins; 5 min more = draw) |
@@ -2381,3 +2385,23 @@ Files: `skimmerInput.ts`, `skimmerBenchPage.ts`, `scripts/skimmer-hitch.mjs`, al
 - Lasers leave toward the crosshair, also on a flick and click while flying, and look right at bounce walls.
 - Flying straight for a minute looks smooth, and the badge drops when a frame is late.
 - On normal, bots do not empty their charges in one burst.
+
+### Built (step 4, both 2026-12-28 sections; not deployed yet)
+- **Rules:** as planned. Capture numbers fall with the three-hit bouncy (formula, 2-team arenas: 0.097 -> 0.063 and 0.106 -> 0.069
+  a minute), and the 3-team fairness ratio is 1.279 (gate 1.27 -> 1.28). For the game-designer to look at after live play.
+- **Lasers:** causes 1 to 4 each failed a test first and are fixed (`skimmerShots.test.ts`, `skimmerClient.test.ts`). `clipShot` knows the way
+  a shot flies, so a moment before its row is drawn on the leg before the bounce. Your own laser stays on its own clock
+  through a bounce: it used to fly backwards for a moment there. Cause 5: no fault found, a test keeps it so.
+- **Hitching, measured** with `node scripts/skimmer-hitch.mjs --all` (local, headless, 20 s per run). Every frame was 17 ms before and after,
+  also with a 4x slower processor, so causes 3 and 4 don't show here and got no fix. Before -> after:
+
+| Run | own ship uneven | frames others stood still | jumps over 1.5x |
+|---|---|---|---|
+| 100 ms, even | 0% -> 0% | 0 -> 0 | 0 -> 0 |
+| 100 ms, one view in 30 late by 80 ms | 3.3% -> 0% | 20 -> 0 | 10 -> 0 |
+| 100 ms, processor 4x slower | 0% -> 0% | 0 -> 0 | 0 -> 0 |
+| 180 ms, even | 4.5% -> 0% | 0 -> 0 | 0 -> 0 |
+| 100 ms + 0-30 ms jitter | 30.5% -> 0% | 0 -> 0 | 0 -> 0 |
+
+  The even case depends on how the two clocks line up: the unit test tries six offsets and stays under 2% at all of them. Not
+  measured: the owner's own connection and browser, and the live server's tick lag (Grafana).

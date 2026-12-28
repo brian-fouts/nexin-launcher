@@ -2,12 +2,30 @@ import { describe, expect, it, vi } from "vitest";
 import { FpsCounter, PING_EVERY, PingMeter, fpsLabel, pingLabel, watchPing } from "./fpsMeter";
 
 describe("framerate badge (owner: every game shows its framerate at all times)", () => {
-  it("counts frames over the last second", () => {
+  it("is steady at an even rate", () => {
     const c = new FpsCounter();
-    for (let i = 0; i <= 60; i++) c.tick(i * (1000 / 60));
-    expect(c.fps).toBeCloseTo(60, 0);
-    for (let i = 1; i <= 30; i++) c.tick(1000 + i * (1000 / 30)); // drops to 30
-    expect(c.fps).toBeLessThan(45);
+    expect(c.fps).toBe(0);
+    for (let i = 0; i <= 90; i++) c.tick(i * (1000 / 60));
+    expect(c.fps).toBeCloseTo(60, 6);
+    for (let i = 1; i <= 30; i++) c.tick(1500 + i * (1000 / 30));
+    expect(c.fps).toBeCloseTo(30, 6);
+  });
+
+  it("owner 8872185d: one 100 ms freeze reads 10 for a second, not the average", () => {
+    const c = new FpsCounter(), F = 1000 / 60;
+    let t = 0;
+    for (let i = 0; i < 90; i++) c.tick((t += F));
+    c.tick((t += 100));
+    const froze = t;
+    while (t + F < froze + 1000) { c.tick((t += F)); expect(c.fps).toBeCloseTo(10, 6); }
+    for (let i = 0; i < 3; i++) c.tick((t += F));
+    expect(c.fps).toBeCloseTo(60, 6);
+    c.tick((t += 3000)); // a freeze longer than the window counts too
+    expect(Math.round(c.fps * 10)).toBe(3);
+  });
+
+  it("fits the badge's fixed 7 characters whatever it reads", () => {
+    for (const f of [0, 3, 10, 60, 144, 240]) expect(fpsLabel(f).text.length).toBeLessThanOrEqual(7);
   });
 
   it("reads green, amber or red", () => {
