@@ -15,7 +15,7 @@ describe("Tower Defense: no gesture kicks (feedback ec8f6c14)", () => {
     expect(src).toMatch(/className="viewport" ref=\{hostRef\}/);
   });
   it("the Back hint is a toast: the top bar's message line (the HUD), never over the map", () => {
-    expect(src).toMatch(/installNavGuard\(\{ hint: \(t\) => toastRef\.current\(t\), exit: "Quit at the top" \}\)/);
+    expect(src).toMatch(/installNavGuard\(\{ hint: \(t\) => toastRef\.current\(t\), exit: "Quit button" \}\)/);
     expect(src).toMatch(/const toastRef = useRef\(toast\)/);
     expect(src).toMatch(/<MessageLine text=\{msgNow\.text\}/);
   });

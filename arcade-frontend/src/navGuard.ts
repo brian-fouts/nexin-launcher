@@ -18,9 +18,10 @@
  */
 import { guardRightButton, isOpera, type NavigatorLike } from "./gestures";
 
-export const BACK_HINT = "Press Back again to leave the game.";
-/** Opera: Back never leaves a match; `exit` is what to click instead ("Launcher at the top"). */
-export const operaBackHint = (exit: string) => `To leave the match, click ${exit}.`;
+export const BACK_HINT = "Press Back again to leave";
+/** Opera: Back never leaves a match; `exit` is what to click instead ("Launcher button"). Both hints stay under 29 characters:
+ *  the arcade top bar's message slot is that narrow at 1280 px. */
+export const operaBackHint = (exit: string) => `To leave: ${exit}`;
 
 type Listener = (e: Event) => void;
 

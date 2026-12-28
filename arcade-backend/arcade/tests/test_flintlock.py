@@ -1067,6 +1067,7 @@ def test_the_brief_numbers_for_guns_and_gadgets():
     assert (G["mortar"]["dmg"], G["mortar"]["frag"], G["mortar"]["r"], G["mortar"]["frag_r"], G["mortar"]["range"]) == (35, 8, 90, 190, 650)
     assert (F.MANTLET_HP, F.RESPAWN, F.SHIELD, F.SWAP_LOCK) == (200, 6.0, 5.0, 0.0)
     assert "200 HP" in F.GADGETS["mantlet"]["desc"]
+    assert all(len(g["desc"]) <= 75 for g in F.GADGETS.values())  # Supplies shows one line, "Use with G." included
     assert (F.BOMB, F.KEG, F.TONIC) == ((120, 20, 220), (200, 40, 260), (50, 7.0))
     assert {k: v["cost"] for k, v in F.GADGETS.items()} == {"bomb": 15, "tar": 10, "keg": 30, "mantlet": 10, "tonic": 15}
 

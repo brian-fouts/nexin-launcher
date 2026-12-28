@@ -68,7 +68,7 @@ function mouse(type: string, button: number): Event {
 }
 
 const OPERA_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36 OPR/115.0.0.0";
-const EXIT = "Launcher at the top";
+const EXIT = "Launcher button";
 function setup(opera = false, w = new FakeWindow()) {
   if (opera) w.navigator = { userAgent: OPERA_UA };
   const hints: string[] = [];
@@ -196,7 +196,8 @@ describe("navGuard in Opera: Back never leaves a match (owner: gestures kick pla
       expect(w.entries.length).toBe(length);
       expect(hints).toEqual(Array(i).fill(operaBackHint(EXIT)));
     }
-    expect(operaBackHint(EXIT)).toBe("To leave the match, click Launcher at the top.");
+    expect(operaBackHint(EXIT)).toBe("To leave: Launcher button");
+    for (const h of [operaBackHint(EXIT), BACK_HINT]) expect(h.length).toBeLessThan(29); // uncut in the arcade top bar at 1280 px
   });
 
   it("Forward never leaves a match, before or after a Back", () => {

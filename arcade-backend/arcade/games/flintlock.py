@@ -113,7 +113,7 @@ GADGETS = {
     "tar": {"name": "Tar bomb", "cost": 10, "range": 620,
             "desc": "Thrown; enemies within 160 are stuck for 1 s and slowed for 2.5 s."},
     "keg": {"name": "Powder keg", "cost": 30,
-            "desc": "Set at your feet. Blows after 10 s, or when shot: up to 200 damage, 260 radius."},
+            "desc": "At your feet; blows in 10 s or if shot: up to 200 damage, 260 radius."},
     "mantlet": {"name": "Mantlet", "cost": 10,
                 "desc": "A wooden shield wall in front of you ({hp} HP, {life} s). Blocks shots and feet."},
     "tonic": {"name": "Healing tonic", "cost": 15, "desc": "Heals 50 over 7 s."},

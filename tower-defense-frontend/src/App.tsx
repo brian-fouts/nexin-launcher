@@ -78,7 +78,7 @@ export default function App({ notice = "" }: { notice?: string }) {
   const toastRef = useRef(toast);
   toastRef.current = toast;
   useEffect(() => {
-    const g = installNavGuard({ hint: (t) => toastRef.current(t), exit: "Quit at the top" });
+    const g = installNavGuard({ hint: (t) => toastRef.current(t), exit: "Quit button" });
     guardRef.current = g;
     return () => { g.dispose(); guardRef.current = null; };
   }, []);
