@@ -17,6 +17,8 @@ export interface ArenaInputOpts {
   seq?: boolean;
   /** Told about every packet sent and when (the `now()` clock). */
   onSend?: (m: any, t: number) => void;
+  /** More fields for a packet that carries an action (Bounty's `vt` on a stab); undefined adds none. */
+  extra?: (act: string) => Record<string, unknown> | undefined;
   /** The clock (ms); performance.now by default, the same as the frame clock. */
   now?: () => number;
 }
@@ -53,7 +55,7 @@ export function arenaInput(canvas: HTMLCanvasElement, getFit: () => Fit | null, 
   const packet = (act?: string) => {
     const [mx, my] = moveVector(keys);
     const a = aim();
-    out({ mx, my, ax: Math.round(a.x), ay: Math.round(a.y), ...(act ? { act } : {}) });
+    out({ mx, my, ax: Math.round(a.x), ay: Math.round(a.y), ...(act ? { act, ...opts.extra?.(act) } : {}) });
   };
   /** The move vector differs from the last one sent: send now, or when the spacing allows. */
   const changed = () => {
