@@ -16,10 +16,25 @@ Stealth arena deathmatch (genre: WC3 "Assassins"). Code: `arcade-backend/arcade/
 ## Rules (v1 defaults)
 
 - 1-8 humans + bots (host sets bots in the lobby; default 3). Free-for-all. Drop-in allowed.
-- WASD move (130 u/s; owner 2026-12-13: about half of 240), mouse aim, click = dagger stab: melee only (owner, 2026-12-07: "the weapons used in this game should be melee"). stab roots you (and your facing) for 0.4 s, 0.5 s cooldown, no lunge, hits everyone within 58 units (centre to centre) in a 55° arc each side of your facing; not through walls; pops decoys.
+- WASD move (130 u/s; owner 2026-12-13: about half of 240), mouse aim, click = dagger stab: melee only (owner, 2026-12-07: "the weapons used in this game should be melee"). stab roots you (and your facing) for 0.4 s, 0.5 s cooldown, no lunge; not through walls; pops decoys.
+- **Who a stab hits** (owner f4e2a806, 2026-12-28): everyone whose body (16 u round) touches a wedge 64 u long and 60° each side of your facing, so 80 u centre to centre straight ahead; closer than 24 u at any angle. One rule, `bounty.py` `_reaches` = `bountyStab.ts` `stabReaches`, same numbers (`bountyRules.fixture.json`) and same cases (`bountyStab.fixture.json`).
+- **Lag compensation:** your click carries the game time drawn on your screen (`vt`); the stab also hits whoever was in reach there and then, at most 0.35 s ago. A dash or respawn wipes the target's past; cloak, shield and death count as now. Bots get none.
+- **Reach mark:** your own hunter has that wedge faintly on the ground (nobody else's shows). It brightens when a click would hit someone as drawn (enemy decoys and shielded hunters too; never the cloaked, never through a wall) and dims while the stab recharges. Look: `docs/art/bounty-hunters.md`.
 - Space = dash 120 u (4 s), Q = cloak 3 s (11 s; invisible to enemies further than 120 u, can't be stabbed at all (owner), +15% speed,
   attacking breaks it), E = decoy (8 s; a copy of you walks off in your move direction for 3.5 s; you cloak for 1.5 s).
-- Two hits kill (owner: "you can survive 1 hit, you die after the second hit"); no backstab bonus. Bots step in, stab, then run away for ~1 s (no circling).
+- Two hits kill (owner: "you can survive 1 hit, you die after the second hit"); no backstab bonus. Bots step in to 64 u, wind up, stab, stand, then run away (no circling).
+- **Bot skill** (lobby setting `bot_skill`, default normal; hard is the bot from before 2026-12-28):
+
+  | | easy | normal | hard |
+  |---|---|---|---|
+  | wind-up with you in reach before it stabs (s) | 0.9 | 0.55 | 0.1 |
+  | faces during the wind-up | where you were when it began | where you were when it began | you |
+  | your opening: rooted 0.4 s + standing (s) | 1.0 | 0.75 | 0.4 |
+  | then runs (s) | 0.5 | 0.7 | 0.9 |
+  | dash / decoy / cloak use | x 0.3 | x 0.6 | x 1 |
+
+  A wind-up stays on one target, pauses while they are out of reach and starts over after a run. On easy and normal a
+  bot uses no dash, decoy or cloak during your opening.
 - Health orbs (heal one hit) appear at 5 spots. Map 1600x1000 with pillars and walls that block stabs.
 - Win: first to the point limit (setting, default 15) or most points after 10 minutes.
 - Anti-cheat: cloaked enemies out of reveal range are not sent to your browser at all.
