@@ -159,6 +159,17 @@ describe('credits', () => {
       expect(c.license).toContain('CC0'); expect(c.usedIn).toContain('Menagerie'); expect(c.what).toMatch(/Ice golem/)
     }
   })
+  it('credits every source of the Capture the Flag weapon and gadget pictures (2026-12-28 step 5)', () => {
+    const all = CREDITS.flatMap((s) => s.items).filter((c) => /Capture the Flag\'s weapon|Capture the Flag.*picture/.test(c.what) && c.usedIn.includes('Capture the Flag'))
+    const want: Record<string, string[]> = { 'low-poly-blunderbuss': ['Luka92'], wine_barrel_01: ['James Ray Cock'], ceramic_pot: ['Aron Lyczek'], weathered_planks: ['Dario Barresi', 'Dimitrios Savva'],
+      rusty_metal_02: ['Rob Tuytel'], brown_leather: ['Rob Tuytel'], rough_linen: ['colormass', 'Rico Cilliers'] }
+    for (const [id, by] of Object.entries(want)) {
+      const c = all.find((x) => x.url.includes(id))!
+      expect(c, id).toBeDefined()
+      for (const n of by) expect(c.by).toContain(n)
+      expect(c.license).toContain(id === 'low-poly-blunderbuss' ? 'BY' : 'CC0')
+    }
+  })
   it('credits the Capture the Flag arena textures with their Poly Haven authors (level art plan step 2)', () => {
     const want: Record<string, string[]> = {
       cobblestone_floor_08: ['Rob Tuytel'], stone_brick_wall_001: ['Dimitrios Savva', 'Rico Cilliers'],

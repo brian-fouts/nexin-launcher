@@ -1,0 +1,17 @@
+Capture the Flag's weapon and gadget pictures (shop.json + shop-*.webp): twelve renders in one light, made in Blender by
+arcade-frontend/tools/flintlock-icon-bake (Nexin). The pictures are thicker than the real things so they read small.
+
+Guns (musket, blunderbuss, volley, mortar, armory): "Low-poly blunderbuss" by Luka92, CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/low-poly-blunderbuss-34418471b8f541749a64bb12592226a8
+  Changed: its stock, lock and trigger kept (fore-stock lengthened, shortened or slimmed), wood lightened, iron regraded
+  worn steel grey. All barrels, the bell, the brass spyglass, the bands and the crank are made by Nexin.
+
+From Poly Haven (https://polyhaven.com), CC0 1.0:
+  wine_barrel_01    James Ray Cock                    keg: regraded; rope bands, plug and lit fuse by Nexin
+  ceramic_pot       Aron Lyczek                       tar: lid removed, made taller, regraded; tar, cloth and rope by Nexin
+  weathered_planks  Dario Barresi, Dimitrios Savva    mantlet: the planks' texture, regraded
+  rusty_metal_02    Rob Tuytel                        all iron and brass: regraded steel grey, cast iron, brass
+  brown_leather     Rob Tuytel                        boot, satchel, the flask's sling: regraded
+  rough_linen       colormass, Rico Cilliers          cloth, ropes and fuses: regraded
+
+Bomb, mantlet, tonic flask, boot, satchel, sparks and dust: modelled by Nexin.

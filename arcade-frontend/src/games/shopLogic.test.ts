@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import {
   ATLAS_MAX, CELL, CELL_MIN, PART_SIZES, partsSize, TILE, atlasImageUrl, atlasProblems, costText, HUD_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
-  spriteCss, tooltip, hasAtlas, artPendingKeys, SHIPPED_ATLASES, ShopAvailability, shopCue, ClosedGuard, CLOSE_GRACE_MS, DEFAULT_HINT, type ShopItem,
+  spriteCss, tooltip, hasAtlas, atlasUrl, artPendingKeys, SHIPPED_ATLASES, ShopAvailability, shopCue, ClosedGuard, CLOSE_GRACE_MS, DEFAULT_HINT, type Atlas, type ShopItem,
 } from "./shopLogic";
 
 const item = (o: Partial<ShopItem> = {}): ShopItem => ({
@@ -118,9 +118,25 @@ describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () =
   it("only games that ship an atlas fetch one (no shop.json 404s)", () => {
     const shipped = Object.keys(ATLASES).map((k) => k.split("/").slice(-2)[0]).sort();
     expect([...SHIPPED_ATLASES].sort()).toEqual(shipped);
-    for (const g of ["capture-the-flag", "capture-the-flag-armory", "castle-squabble", "bounty-hunters"]) expect(hasAtlas(g)).toBe(false);
+    for (const g of ["castle-squabble", "bounty-hunters"]) expect(hasAtlas(g)).toBe(false);
     for (const g of shipped) expect(hasAtlas(g)).toBe(true);
     expect(SHOP_SRC).toMatch(/if \(!hasAtlas\(game\)\) return drawPlaceholders\(def\);[^\n]*\n\s*try \{\s*\n\s*const url = atlasUrl\(game\);/);
+  });
+  it("capture-the-flag: Supplies and Armory share one atlas with all twelve pictures, <= 512 px, credited", () => {
+    expect(atlasUrl("capture-the-flag-armory")).toBe("/sprites/capture-the-flag/shop.json"); // the same URL: fetched once (CH4)
+    expect(atlasUrl("capture-the-flag")).toBe("/sprites/capture-the-flag/shop.json");
+    expect(hasAtlas("capture-the-flag-armory")).toBe(true);
+    const a = ATLASES["../../public/sprites/capture-the-flag/shop.json"] as Atlas;
+    const guns = SHOPS["capture-the-flag-armory"].items.map((i) => i.key), gadgets = SHOPS["capture-the-flag"].items.map((i) => i.key);
+    const keys = [...guns, ...gadgets, "jump", "supplies", "armory"];
+    expect(Object.keys(a.frames).sort()).toEqual([...keys].sort());
+    expect(atlasProblems(a, keys)).toEqual([]);
+    expect(Math.max(a.width, a.height)).toBeLessThanOrEqual(512);
+    expect(a.image).toMatch(/^shop-[0-9a-f]{8}\.webp$/); // a new picture ships under a new name (/sprites/ is cached)
+    for (const g of guns) expect(a.frames[g]).toMatchObject({ w: 160, h: 112 }); // a gun is drawn wide (52 x 36 in the bar)
+    const all = Object.values(a.frames);
+    all.forEach((p, i) => all.slice(i + 1).forEach((q) => expect(p.x >= q.x + q.w || q.x >= p.x + p.w || p.y >= q.y + q.h || q.y >= p.y + p.h).toBe(true)));
+    expect(SPRITE_FILES).toContain("../../public/sprites/capture-the-flag/CREDITS.txt");
   });
   it("rejects atlases that are too big, incomplete or out of bounds", () => {
     const ok = placeholderAtlas(["a", "b"]);
