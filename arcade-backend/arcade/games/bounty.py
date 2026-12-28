@@ -7,6 +7,7 @@ E = decoy. Whoever is on a 3+ kill streak carries the BOUNTY: claim it for 3 poi
 import json
 import math
 import os
+from collections import deque
 
 from . import route
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit, walk_path
@@ -16,12 +17,26 @@ R = 16  # hunter radius
 SPEED = 130
 CLOAK_SPEED = 1.15  # cloaked hunters walk this much faster
 HP = 100
-# the stab: reach from your centre to the edge of the victim, the arc in front of you it covers, the lunge forward
-STAB_REACH, STAB_ARC = 2 * R + 26, math.radians(55)
+# the stab (owner f4e2a806): a wedge STAB_REACH long and STAB_ARC each side of your facing, the one the client draws; it
+# hits whoever's body (R round) touches it, so straight ahead it reaches STAB_HIT centre to centre. Closer than
+# STAB_CLOSE it hits at any angle
+STAB_REACH, STAB_ARC = 64, math.radians(60)
+STAB_HIT, STAB_CLOSE = STAB_REACH + R, 1.5 * R
+# lag compensation: a person's stab is also tested against where each target was drawn on their screen (`vt`), at most
+# REWIND s ago. HISTORY ticks of places are kept, one more than REWIND needs
+REWIND, HISTORY = 0.35, 12
 HITS_TO_KILL = 2
 DAGGER_DMG = HP // HITS_TO_KILL  # one hit: you live; the second kills
 STAB_ROOT = 0.4  # a stab: you stand still (and keep facing the same way) this long
-FLEE_TIME = 0.9  # a bot runs away this long after it stabs
+# How good the bots are (setting bot_skill; hard is the bot as it was before f4e2a806). wind: s with a target in reach
+# before it stabs; stand: s it stays put after the stab's root (your opening), then run: s it runs away; track: it keeps
+# facing you during the wind-up (else it stabs where you were when that began); tricks: x dash, decoy and cloak use
+BOT_SKILL = {
+    "easy": {"wind": 0.9, "stand": 0.6, "run": 0.5, "track": False, "tricks": 0.3},
+    "normal": {"wind": 0.55, "stand": 0.35, "run": 0.7, "track": False, "tricks": 0.6},
+    "hard": {"wind": 0.1, "stand": 0.0, "run": 0.9, "track": True, "tricks": 1.0},
+}
+BOT_STOP = 0.8 * STAB_HIT  # a bot closes in to this distance, then stands
 FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD = 0.5, 4.0, 11.0, 8.0
 DASH_DIST, CLOAK_TIME, DECOY_TIME = 120, 3.0, 3.5  # owner: cloak "lasts for only a few seconds"
 REVEAL_DIST = 120  # cloaked hunters closer than this are shown (faintly)
@@ -41,7 +56,7 @@ SPAWNS = [(100, 100), (1500, 900), (1500, 100), (100, 900), (800, 300), (800, 70
 ORB_SPOTS = [(680, 500), (920, 500), (200, 200), (1400, 800), (1400, 200), (200, 800)]
 SEQ_MAX = 2 ** 31 - 1  # input sequence numbers (feedback 30c1ef55 BH5): ints in [0, SEQ_MAX]
 
-# What the client's prediction of your own hunter needs (feedback 30c1ef55 BH8): one source, these constants. The
+# What the client's prediction of your own hunter and its reach mark need (feedback 30c1ef55 BH8, f4e2a806 RM1): one source, these constants. The
 # frontend reads them from bountyRules.fixture.json, which a pytest keeps equal to this (BOUNTY_WRITE_FIXTURES=1
 # rewrites it).
 RULES_JSON = os.path.join(os.path.dirname(__file__), "..", "..", "..", "arcade-frontend", "src", "games",
@@ -50,7 +65,9 @@ RULES_JSON = os.path.join(os.path.dirname(__file__), "..", "..", "..", "arcade-f
 
 def prediction_rules() -> dict:
     return {"W": W, "H": H, "R": R, "SPEED": SPEED, "CLOAK_SPEED": CLOAK_SPEED, "STAB_ROOT": STAB_ROOT,
-            "FIRE_CD": FIRE_CD, "TICK": Game.TICK, "WALLS": [list(w) for w in WALLS]}
+            "FIRE_CD": FIRE_CD,
+            "STAB_REACH": STAB_REACH, "STAB_ARC": STAB_ARC, "STAB_CLOSE": STAB_CLOSE,
+            "TICK": Game.TICK, "WALLS": [list(w) for w in WALLS]}
 
 
 class Hunter:
@@ -70,10 +87,12 @@ class Hunter:
         self.mx = self.my = 0.0
         self.ax = self.ay = 0.0
         self.want: set = set()
+        self.vt = None  # the game time on screen when the waiting "fire" was clicked (None: now); goes with `want`
+        self.hist: deque = deque(maxlen=HISTORY)  # (t, x, y) after each tick: what the views showed (lag compensation)
         self.root = 0.0  # > 0: mid-stab, standing still
         self.seq = -1  # the highest input seq seen (BH5); -1: none yet
         self.seq_t = 0.0  # game time it arrived: the view says how long it has been applied (prediction replay)
-        self.ai = {"t": 0.0, "strafe": 1, "wander": None, "flee": 0.0, "path": [], "dest": None, "replan": 0.0}
+        self.ai = {"t": 0.0, "strafe": 1, "wander": None, "flee": 0.0, "stand": 0.0, "wind": 0.0, "on": None, "face": 0.0, "path": [], "dest": None, "replan": 0.0}
 
 
 class Game(BaseGame):
@@ -82,6 +101,7 @@ class Game(BaseGame):
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
         self.limit = int(self.settings.get("kill_limit", 15) or 15)
+        self.skill = BOT_SKILL.get(str(self.settings.get("bot_skill")), BOT_SKILL["normal"])
         self.hunters: dict = {}
         self.decoys: list = []
         self.orbs: list = []
@@ -120,6 +140,7 @@ class Game(BaseGame):
         h.route.clear()
         h.kx = h.ky = h.mx = h.my = 0.0
         h.want.clear()
+        h.vt = None
 
     def _bot_leaves(self) -> bool:
         """The newest bot goes home (its decoys with it). False if there is no bot to send."""
@@ -147,6 +168,8 @@ class Game(BaseGame):
             # 2026-12-12: WASD only moves) is never a move, whatever mx/my or gx/gy ride along: it clears and stands still
             h.route.clear()
             h.kx = h.ky = h.mx = h.my = 0.0
+            h.want.clear()
+            h.vt = None
             h.ax, h.ay = num(msg.get("ax"), h.x, -200, W + 200), num(msg.get("ay"), h.y, -200, H + 200)
             return
         # WASD (mx/my) wins and drops the move orders; a right-click (gx/gy) orders a move, shift (queue) adds it
@@ -160,6 +183,9 @@ class Game(BaseGame):
         act = msg.get("act")
         if act in ("fire", "dash", "cloak", "decoy"):
             h.want.add(act)
+        if act == "fire":  # goes with the newest click, like the aim. Junk (text, NaN, null, a bool) means now
+            vt = msg.get("vt")
+            h.vt = vt if type(vt) is int or (type(vt) is float and math.isfinite(vt)) else None
 
     # ---------------------------------------------------------------- simulation
     def _spawn(self, h):
@@ -168,6 +194,8 @@ class Game(BaseGame):
                    + self.rng.random() * 200)
         h.x, h.y = float(best[0]), float(best[1])
         h.hp, h.alive, h.shield, h.cloak = HP, True, SHIELD, 0.0
+        h.hist.clear()  # nobody is stabbed where they were before (SR5)
+        h.ai.update(flee=0.0, stand=0.0, wind=0.0, on=None)
 
     def _move(self, x, y, r=R):
         x, y = clamp(x, r, W - r), clamp(y, r, H - r)
@@ -216,6 +244,7 @@ class Game(BaseGame):
             if not h.alive:
                 h.respawn -= dt
                 h.want.clear()
+                h.vt = None
                 if h.respawn <= 0:
                     self._spawn(h)
                     self.emit("spawn", x=h.x, y=h.y)
@@ -232,6 +261,7 @@ class Game(BaseGame):
             for act in list(h.want):
                 self._act(h, act)
             h.want.clear()
+            h.vt = None
         for d in self.decoys:
             d["t"] -= dt
             nx, ny = self._move(d["x"] + math.cos(d["a"]) * SPEED * dt, d["y"] + math.sin(d["a"]) * SPEED * dt)
@@ -259,6 +289,11 @@ class Game(BaseGame):
             self.result = f"{top.name} won"
         elif self.t >= TIME_LIMIT and top:
             self.result = f"{top.name} won on time"
+        for h in self.hunters.values():
+            if h.alive:
+                h.hist.append((self.t, h.x, h.y))
+        for d in self.decoys:
+            d["hist"].append((self.t, d["x"], d["y"]))
 
     def _act(self, h, act):
         if h.cd[act] > 0:
@@ -277,6 +312,7 @@ class Game(BaseGame):
                 if abs(nx - (sx + dx * DASH_DIST * i / 17)) + abs(ny - (sy + dy * DASH_DIST * i / 17)) > 2:
                     break
                 h.x, h.y = nx, ny
+            h.hist.clear()  # a dash escapes: no lag compensation back to before it
             self.emit("dash", x=sx, y=sy, x2=h.x, y2=h.y)
         elif act == "cloak":
             h.cd["cloak"] = CLOAK_CD
@@ -287,29 +323,56 @@ class Game(BaseGame):
             self.next_id += 1
             m = math.hypot(h.mx, h.my)
             a = math.atan2(h.my, h.mx) if m > 0 else h.a
-            self.decoys.append({"id": f"d{self.next_id}", "o": h.pid, "x": h.x, "y": h.y, "a": a, "t": DECOY_TIME})
+            self.decoys.append({"id": f"d{self.next_id}", "o": h.pid, "x": h.x, "y": h.y, "a": a, "t": DECOY_TIME,
+                                "hist": deque(maxlen=HISTORY)})
             # the real you slips sideways and vanishes for a moment
             h.cloak = max(h.cloak, 1.5)
             self.emit("decoy", x=h.x, y=h.y)
 
+    def _reaches(self, x, y, a, tx, ty) -> bool:
+        """The one hit rule (the client's reach mark uses the same, bountyStab.ts): does a stab from (x, y) facing `a` hit
+        a body at (tx, ty)? Its circle touches the wedge, or it stands on top of you; never through a wall."""
+        d = dist(x, y, tx, ty)
+        if d > STAB_HIT:
+            return False
+        if d >= STAB_CLOSE:
+            off = abs((math.atan2(ty - y, tx - x) - a + math.pi) % (2 * math.pi) - math.pi)
+            if off > STAB_ARC + math.asin(min(1.0, R / d)):
+                return False
+        return not self._blocked(x, y, tx, ty)
+
+    def _place_at(self, hist, vt, x, y):
+        """Where a target now at (x, y) was at game time `vt`, or None if it has no place that old (just spawned, dropped
+        in or dashed): then only its place now counts (SR5)."""
+        t2, x2, y2 = self.t, x, y
+        for t1, x1, y1 in reversed(hist):
+            if t1 <= vt:
+                f = (vt - t1) / (t2 - t1) if t2 > t1 else 1.0
+                return x1 + (x2 - x1) * f, y1 + (y2 - y1) * f
+            t2, x2, y2 = t1, x1, y1
+        return None
+
     def _stab(self, h):
-        """A dagger stab, standing still: everyone (and every decoy) within reach in the arc in front of you is hit; not
-        through walls. You stay rooted for STAB_ROOT, then it's time to run."""
+        """A dagger stab, standing still: everyone (and every decoy) the wedge touches is hit, where they are now or, for a
+        person's stab, where they were drawn when they clicked (at most REWIND ago); not through walls. You stay rooted
+        for STAB_ROOT, then it's time to run."""
         a = math.atan2(h.ay - h.y, h.ax - h.x)
         h.a, h.root = a, STAB_ROOT
         self.emit("stab", x=h.x, y=h.y, a=round(a, 2), o=h.pid)
+        vt = None if h.vt is None or h.pid in self.bots else max(self.t - REWIND, min(h.vt, self.t))
 
-        def in_reach(x, y):
-            d = dist(h.x, h.y, x, y)
-            off = abs((math.atan2(y - h.y, x - h.x) - a + math.pi) % (2 * math.pi) - math.pi)
-            return d <= STAB_REACH and (off <= STAB_ARC or d < R * 1.5) and not self._blocked(h.x, h.y, x, y)
+        def lands(x, y, hist):
+            if self._reaches(h.x, h.y, a, x, y):
+                return True
+            was = self._place_at(hist, vt, x, y) if vt is not None else None
+            return was is not None and self._reaches(h.x, h.y, a, *was)
 
-        for dc in [dc for dc in self.decoys if dc["o"] != h.pid and in_reach(dc["x"], dc["y"])]:
+        for dc in [dc for dc in self.decoys if dc["o"] != h.pid and lands(dc["x"], dc["y"], dc["hist"])]:
             self.decoys.remove(dc)
             self.emit("poof", x=dc["x"], y=dc["y"])
         for v in list(self.hunters.values()):
             # owner: "you shouldnt be able to attack someone that is cloaked": a stab goes right through them
-            if v is not h and v.alive and v.cloak <= 0 and in_reach(v.x, v.y):
+            if v is not h and v.alive and v.cloak <= 0 and lands(v.x, v.y, v.hist):
                 self._hit(h, v)
 
     def _hit(self, att, h):
@@ -352,9 +415,20 @@ class Game(BaseGame):
         for o in targets:
             m = math.hypot(o.mx, o.my) or 1
             mem.saw(o.pid, self.t, o.x, o.y, o.mx / m * SPEED, o.my / m * SPEED, low=o.hp <= DAGGER_DMG)
+        ai["flee"] = max(0.0, ai["flee"] - dt)
+        ai["stand"] = max(0.0, ai["stand"] - dt)
+        if ai["on"] is not None and not (ai["on"] in self.hunters and self.hunters[ai["on"]].alive):
+            ai["on"] = None
         target = None
         if targets:
-            target = min(targets, key=lambda o: dist(h.x, h.y, o.x, o.y) * (0.6 if o is bounty else 1.0))
+            # mid wind-up it stays on the one it started on while they are in reach
+            target = next((o for o in targets if o.pid == ai["on"] and dist(h.x, h.y, o.x, o.y) <= STAB_HIT), None)
+            target = target or min(targets, key=lambda o: dist(h.x, h.y, o.x, o.y) * (0.6 if o is bounty else 1.0))
+        if ai["stand"] > 0:  # rooted, then standing: your chance to stab back (no trick takes it away again)
+            h.mx = h.my = 0.0
+            if target:
+                h.ax, h.ay = target.x, target.y
+            return
         if target is None:
             # out of sight: hunt the freshest memory (a hurt one first), forget it on arrival
             for key, m in sorted(mem.fresh(self.t), key=lambda km: not km[1]["low"]):
@@ -379,28 +453,44 @@ class Game(BaseGame):
             ai["strafe"] = self.rng.choice((-1, 1))
             ai["t"] = self.rng.uniform(0.6, 1.6)
         # owner: "you stand still, attack, and then try to run away before they attack you back" (no circling)
-        ai["flee"] = max(0.0, ai["flee"] - dt)
         h.ax, h.ay = target.x, target.y
         if ai["flee"] > 0:
             h.mx, h.my = -tx, -ty  # run straight away
-        elif d > STAB_REACH * 0.8:
-            self._walk(h, target.x, target.y, dt)  # step in (round a wall corner if one is in the way)
         else:
-            h.mx, h.my = 0.0, 0.0  # in reach: stand
-        if (ai["flee"] <= 0 and h.cd["fire"] <= 0 and d < STAB_REACH + 6 and not self._blocked(h.x, h.y, target.x, target.y)
-                and self.rng.random() < 0.3):
-            h.want.add("fire")
-            ai["flee"] = STAB_ROOT + FLEE_TIME
-        if h.hp <= HP - DAGGER_DMG and self.rng.random() < 0.02:
+            if d > BOT_STOP:
+                self._walk(h, target.x, target.y, dt)  # step in (round a wall corner if one is in the way)
+            else:
+                h.mx, h.my = 0.0, 0.0  # in reach: stand
+            self._wind_up(h, target, d, dt)
+        tricks = self.skill["tricks"]
+        if h.hp <= HP - DAGGER_DMG and self.rng.random() < 0.02 * tricks:
             h.want.add("dash")
-        if self.rng.random() < 0.004:
+        if self.rng.random() < 0.004 * tricks:
             h.want.add("cloak")
-        if h.hp <= HP - DAGGER_DMG and self.rng.random() < 0.006:
+        if h.hp <= HP - DAGGER_DMG and self.rng.random() < 0.006 * tricks:
             h.want.add("decoy")
         # running away into a wall: slide along it by the strafe direction
         nx, ny = h.x + h.mx * 6, h.y + h.my * 6
         if ai["flee"] > 0 and any(point_in_rect(nx, ny, rc, R) for rc in WALLS):
             h.mx, h.my = -ty * ai["strafe"], tx * ai["strafe"]
+
+    def _wind_up(self, h, target, d, dt):
+        """Bot `h` gets ready to stab `target`: the clock runs only while they are in reach, and unless the bot tracks, it
+        faces where they were when it started, so stepping aside beats it."""
+        ai, skill = h.ai, self.skill
+        if ai["on"] != target.pid:
+            if d > STAB_HIT:
+                return
+            ai["on"], ai["wind"], ai["face"] = target.pid, 0.0, math.atan2(target.y - h.y, target.x - h.x)
+        elif d <= STAB_HIT:  # (a target is always in sight, so no wall is in between)
+            ai["wind"] += dt
+        if not skill["track"]:
+            h.ax, h.ay = h.x + math.cos(ai["face"]) * STAB_HIT, h.y + math.sin(ai["face"]) * STAB_HIT
+        if d <= STAB_HIT and ai["wind"] >= skill["wind"] - 1e-9 and h.cd["fire"] <= 0:
+            h.want.add("fire")
+            ai["on"], ai["wind"] = None, 0.0
+            ai["stand"] = STAB_ROOT + skill["stand"] if skill["stand"] else 0.0
+            ai["flee"] = STAB_ROOT + skill["stand"] + skill["run"]
 
     def _open(self, x, y) -> bool:
         """Can a hunter stand at (x, y)? (On the field, clear of every wall.)"""
@@ -447,7 +537,8 @@ class Game(BaseGame):
             out["sight"] = SIGHT
             out["me"] = {"id": me.pid, "alive": me.alive, "respawn": round(max(0, me.respawn), 1), "hp": me.hp,
                          "cd": {k: round(v, 1) for k, v in me.cd.items()}, "cloak": round(me.cloak, 1),
-                         "x": r1(me.x), "y": r1(me.y)}
+                         "x": r1(me.x), "y": r1(me.y),
+                         "ts": round(self.t, 4)}  # when this view is from: a click says which one it saw (`vt`)
             if me.seq >= 0:
                 # your own input echo for the prediction (BH5-BH7), never in anyone else's view: the last seq applied,
                 # how long it has been applied (s), your stab root and fire cooldown unrounded enough to replay from

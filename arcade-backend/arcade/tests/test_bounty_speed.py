@@ -19,7 +19,7 @@ def _hunter(g, pid="a"):
 def test_speed_constants():
     assert bounty.SPEED == 130 and bounty.DASH_DIST == 120
     # kept: time and space rules the owner set
-    assert (bounty.STAB_REACH, bounty.STAB_ROOT, bounty.FLEE_TIME) == (58, 0.4, 0.9)
+    assert (bounty.STAB_ROOT, bounty.BOT_SKILL["hard"]["run"]) == (0.4, 0.9)
     assert (bounty.CLOAK_TIME, bounty.DECOY_TIME, bounty.SIGHT, bounty.REVEAL_DIST) == (3.0, 3.5, 520, 120)
 
 
@@ -55,7 +55,7 @@ def test_a_decoy_walks_at_hunter_speed():
 
 
 def _duel(seed):
-    g = bounty.Game({}, random.Random(seed))
+    g = bounty.Game({"bot_skill": "hard"}, random.Random(seed))
     g.add_player("h", "Human")
     g.add_bot()
     g.begin()
@@ -90,15 +90,15 @@ def _after_root(seed, chase, seconds):
 def test_gd2_bot_is_out_of_reach_of_a_still_victim_half_a_second_after_its_root():
     for seed in range(6):
         rows = _after_root(seed, chase=False, seconds=0.5)
-        assert rows[-1][1] > bounty.STAB_REACH
+        assert rows[-1][1] > bounty.STAB_HIT
 
 
 def test_gd2_bot_gets_away_from_an_equal_speed_chaser():
-    # The chaser reacts 0.25 s after the root ends and walks at SPEED, like the bot: the gap holds (brief: 46 + 32 =
-    # 78 u) for the whole flee. When FLEE_TIME is up (~0.87 s, whole ticks) the bot turns and comes back for the
+    # The chaser reacts 0.25 s after the root ends and walks at SPEED, like the bot: the gap holds (64 + 32 =
+    # 96 u) for the whole flee. When its run is up (~0.87 s, whole ticks) the bot turns and comes back for the
     # next stab, by design, so the gap is checked over the flee, not after it.
     for seed in range(6):
         rows = _after_root(seed, chase=True, seconds=1.0)
         first = rows[:next(i for i, r in enumerate(rows) if not r[2])]  # this flee, not the next stab's
         fleeing = [gap for t, gap, _ in first if t >= 0.25]
-        assert fleeing and min(fleeing) >= bounty.STAB_REACH
+        assert fleeing and min(fleeing) >= bounty.STAB_HIT

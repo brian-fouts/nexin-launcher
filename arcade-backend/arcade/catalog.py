@@ -77,6 +77,8 @@ GAMES = {g.slug: g for g in [
     GameSpec("bounty-hunters", "Bounty Hunters", "bounty", (1, 8), [
         _bots(3),
         {"key": "kill_limit", "type": "number", "label": "Points to win", "min": 5, "max": 50, "default": 15},
+        {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
+         "default": "normal"},
     ], lobby=_list(8, "Hunters"), roster_locked=False),
     # owner 2026-12-12: 2 teams of seats; players sit on either bank, the host puts bots in empty seats, Start needs
     # even teams (room.py seat grid + EVEN_TEAMS), so no bot count setting

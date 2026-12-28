@@ -1,9 +1,9 @@
 import { loadClips, play } from "../audio";
-import { blendById, color, Snapshots, type Fit } from "../util";
+import { blendById, color, lerp, Snapshots, type Fit } from "../util";
 import { drawFloor, drawPotion, drawSurround, drawWall } from "./bountyArt";
 import { bountyView } from "./bountyView";
 import { drawFog } from "./chonkFog";
-import { slashSegments } from "./bountyStab";
+import { slashSegments, StabWedge, stabWouldHit } from "./bountyStab";
 import type { ModelLayer } from "./modelLayer";
 import { BOUNTY_ROSTER, bountyCast } from "./modelLayerLogic";
 import { arenaInput } from "./input";
@@ -27,9 +27,14 @@ export default function bounty(c: GameCtx): GameClient {
   // feedback 30c1ef55 step 4: your own hunter answers your keys at once (bountyPredict.ts); everyone else is interpolated.
   // Click-to-move orders are server-drawn: while one walks you (or one is on its way), the prediction is off.
   const pred = c.role === "player" ? new OwnPredictor() : null;
+  let drawnTs: number | undefined; // the game time of the last frame drawn (me.ts, blended like the hunters)
+  const wedge = new StabWedge(); // your reach mark
   let goSeq = -1; // the last right-click order sent with no move key held (-1: WASD or Stop since)
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "dash", q: "cloak", e: "decoy" }, "fire", {
     seq: true,
+    // a stab says which moment was on your screen, so the server can test it against where you saw everyone
+    // (owner f4e2a806: "i can be next to someone and i can't hit them")
+    extra: (act) => (act === "fire" && drawnTs !== undefined ? { vt: drawnTs } : undefined),
     onSend: (m, t) => {
       pred!.sent(m, t);
       if (m.gx !== undefined && !m.mx && !m.my) goSeq = m.seq;
@@ -99,25 +104,17 @@ export default function bounty(c: GameCtx): GameClient {
       const g = b;
       const fv = bountyView(w, h, g.w, g.h); // fills the play area: the rest is scenery, never blank bars
       f = fv;
+      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0;
+      lastT = now;
+      const ts0 = a.me?.ts, ts1 = b.me?.ts;
+      drawnTs = typeof ts0 === "number" && typeof ts1 === "number" ? Math.round(lerp(ts0, ts1, t) * 1e4) / 1e4 : undefined;
       g2.save();
       g2.translate(f.ox, f.oy);
       g2.scale(f.s, f.s);
       drawSurround(g2, fv.view, g.w, g.h);
       // a flagstone courtyard, stone walls, potions (owner: "nothing can be untextured. every game must feel polished")
       drawFloor(g2, g.w, g.h);
-      for (const [x, y, ww, hh] of g.walls) drawWall(g2, x, y, ww, hh);
-      for (const [x, y] of g.orbs) drawPotion(g2, x, y, now);
       const own = pred?.active ? pred.display(now) : null; // your predicted hunter (no allocation)
-      if (g.me && g.sight) { // fog of war (owner: "assassins needs fog of war"): shadows behind walls, dark past your sight
-        const eye: [number, number] = own ? [own.x, own.y] : [g.me.x, g.me.y];
-        g2.save();
-        g2.filter = `blur(${Math.max(3, 10 * f.s)}px)`;
-        drawFog(g2, eye, g.walls.map(([x, y, w2, h2]: number[]) => [x, y, w2, h2]), "rgba(4,6,12,.62)");
-        g2.restore();
-        const dark = g2.createRadialGradient(eye[0], eye[1], g.sight * 0.85, eye[0], eye[1], g.sight * 1.05);
-        dark.addColorStop(0, "rgba(4,6,12,0)"); dark.addColorStop(1, "rgba(4,6,12,.62)");
-        g2.fillStyle = dark; g2.fillRect(fv.view.x, fv.view.y, fv.view.w, fv.view.h);
-      }
       const hunters = blendById(a.hunters, b.hunters, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const me = g.me;
       if (own) { // draw yourself where the prediction says, facing the mouse (or your stab while it roots you)
@@ -129,6 +126,19 @@ export default function bounty(c: GameCtx): GameClient {
             : Math.atan2((input.mouse.y - f.oy) / f.s - own.y, (input.mouse.x - f.ox) / f.s - own.x);
           hunters[i] = meDraw;
         }
+      }
+      drawWedge(g2, fv, hunters, me, own, dt * 1000); // on the ground: under the walls, the fog and everyone
+      for (const [x, y, ww, hh] of g.walls) drawWall(g2, x, y, ww, hh);
+      for (const [x, y] of g.orbs) drawPotion(g2, x, y, now);
+      if (g.me && g.sight) { // fog of war (owner: "assassins needs fog of war"): shadows behind walls, dark past your sight
+        const eye: [number, number] = own ? [own.x, own.y] : [g.me.x, g.me.y];
+        g2.save();
+        g2.filter = `blur(${Math.max(3, 10 * f.s)}px)`;
+        drawFog(g2, eye, g.walls.map(([x, y, w2, h2]: number[]) => [x, y, w2, h2]), "rgba(4,6,12,.62)");
+        g2.restore();
+        const dark = g2.createRadialGradient(eye[0], eye[1], g.sight * 0.85, eye[0], eye[1], g.sight * 1.05);
+        dark.addColorStop(0, "rgba(4,6,12,0)"); dark.addColorStop(1, "rgba(4,6,12,.62)");
+        g2.fillStyle = dark; g2.fillRect(fv.view.x, fv.view.y, fv.view.w, fv.view.h);
       }
       const modelled = cast?.has("ninja") ? hunters.filter((hu: any) => !hu.cl || hu.id === me?.id) : [];
       for (const hu of hunters) {
@@ -161,8 +171,6 @@ export default function bounty(c: GameCtx): GameClient {
           if (hu.b) label(g2, "👑 BOUNTY", hu.x, hu.y - 50, 12, "#ffd166");
         }
       }
-      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0;
-      lastT = now;
       if (cast?.ready) {
         const rect: [number, number, number, number] = [-PAD, -PAD, g.w + PAD, g.h + PAD];
         const img = cast.render(bountyCast(modelled), rect, (g.w + 2 * PAD) * f.s, (g.h + 2 * PAD) * f.s, dt);
@@ -185,6 +193,16 @@ export default function bounty(c: GameCtx): GameClient {
     notice: shell.notice, // arcade notices (lag, errors) go to the HUD message line
     destroy() { destroyed = true; input?.destroy(); cast?.dispose(); shell.destroy(); },
   };
+
+  /** Your reach mark, for your own living hunter only: it follows the mouse (or your stab while it roots you). */
+  function drawWedge(g2: CanvasRenderingContext2D, fv: Fit, hunters: any[], me: any, own: { root: number; fcd: number } | null, dtMs: number) {
+    const mine = me && input ? hunters.find((hu: any) => hu.id === me.id) : undefined;
+    if (!mine || !input || me.alive === false) { wedge.hide(); return; }
+    const rooted = own ? own.root > 0 : !!mine.st;
+    const cooling = (own ? own.fcd : me.fcd ?? me.cd?.fire ?? 0) > 0;
+    const a = rooted ? mine.a : Math.atan2((input.mouse.y - fv.oy) / fv.s - mine.y, (input.mouse.x - fv.ox) / fv.s - mine.x);
+    wedge.draw(g2, mine.x, mine.y, a, rooted || cooling ? "rest" : stabWouldHit(mine, a, hunters) ? "hit" : "ready", dtMs);
+  }
 
   /** Everything around the map goes in the shared HUD; nothing is drawn over the play area. */
   function hud(g: any) {
