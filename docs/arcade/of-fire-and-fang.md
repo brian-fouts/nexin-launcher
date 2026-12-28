@@ -592,7 +592,7 @@ game-designer math check compares the code against this table. Step 10 retunes i
   of 45 W (~1 wood-worker for ~1/3 day at 43 W a day) and the ring is queued in two batches. That is fine. The risk
   is locked stock: sticky placement makes extra clicks easy, and with no cancel a misclicked tower locks 30 W + 10 St
   for good. Rule: **cancelling a queued site refunds 100% of its cost before any work, and the unbuilt share
-  (1 - progress) after** (right-click on the site, never a WASD key). Worst-case lock with 24 sites: walls 240 W;
+  (1 - progress) after** (right-click on the site, or Delete / Backspace with the cursor over it, never a WASD key). Worst-case lock with 24 sites: walls 240 W;
   towers 720 W + 240 St (only by choice, and refundable). One worker follower takes the 22 walls one after another
   in ~22 x (4 s + ~3 s walk) = ~150 s, half a day: so the queue never idles labour, and more followers split it.
 - Night: a follower walking to or building a queued site outside every lit pool is prey like any lone follower; the

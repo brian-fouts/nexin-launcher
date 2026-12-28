@@ -160,7 +160,7 @@ function playPage(gi: GameInfo) {
 
   // no gesture kicks (feedback ec8f6c14, navGuard.ts): the canvas is the play view; the Back hint goes to the HUD
   // message line like every notice; the top bar's launcher link is a deliberate leave (no prompt)
-  const guard = installNavGuard({ hint: (t) => toast(t) });
+  const guard = installNavGuard({ hint: (t) => toast(t), exit: "Launcher at the top" });
   guard.setPlayView(canvas);
   bar.querySelector("a")?.addEventListener("click", () => guard.leave());
 

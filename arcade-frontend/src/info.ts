@@ -36,7 +36,7 @@ export const GAMES: GameInfo[] = [
   {
     slug: "bling-my-grunt", name: "Bling My Grunt", accent: "#f2c14e",
     tagline: "Eight walled bases in a grid, fog of war, and orc grunts you upgrade 20 levels deep in eight ways, every level showing on every grunt.",
-    controls: ["Y (or 🚩) then click: rally point for new grunts · drag/click to select grunts, right-click sends them · S stops them · arrows pan · C camera Follow/Manual · wheel zoom · Space home",
+    controls: ["Y (or 🚩) then click: rally point for new grunts · drag/click to select grunts, right-click (or M, then click) sends them · S stops them · arrows pan · C camera Follow/Manual · wheel zoom · Space home",
       "1-8 buy upgrades (damage, attack speed, splash, armor, health, regen, move speed, more grunts)",
       "T tower, B barricade (R turns it), placed in your own base · gold trickles in and kills pay · last Garage standing wins"],
     fun: "Watching your scrappy orcs grow huge golden axes, armour and boots in real time while you wall off your gates and pick which neighbour to raid through the fog.",
@@ -86,7 +86,7 @@ export const GAMES: GameInfo[] = [
     controls: ["WASD moves your hero or vampire (up is north)",
       "The clock in the top bar runs Dawn, Day, Dusk, Night: the lobby picks Slow, Normal or Fast days",
       "Humans: stay in the light at night. Vampires: you see in the dark, but keep to your nest and the shade by day",
-      "Humans: select (click), F follow, G gather, B build, E send a worker to a site",
+      "Humans: select (click), F follow, G gather, B build, E send a worker to a site, Delete over a site not built yet takes it back",
       "Vampires: shade hides you, light shows you; strike, drag, feed at night"],
     fun: "Light is everything. A vampire in shadow is invisible, so every torch you keep lit is ground you hold, and every dark corner of the village is a door.",
   },

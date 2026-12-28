@@ -103,6 +103,8 @@ CTO requirements: [docs/tech/feedback-2026-12-19-b.md](tech/feedback-2026-12-19-
    unchanged after 3 match start/stop cycles; a test diffs the four copies; hint lands in the HUD element (not over
    the play view); Leave/Game over navigate without a prompt. Then
    `scripts/feedback.sh ship ec8f6c14`.
+   **Extended 2026-12-28 (owner: "non negotiable")**: the right button on the whole page, and in Opera every Back in a match
+   swallowed, not only the first: [browser-gestures.md](browser-gestures.md) (what is and isn't guaranteed).
 3. **Games page: 3-5 columns** (game-dev; matchmaker-frontend). Card grid `repeat(auto-fill, minmax(…))` capped
    at 5, min 3 from 1100 px wide, page max-width widened; phones stay 1 column. L3: pure CSS, no resize listener,
    lazy images in a fixed aspect box. Art-director: listing pictures stay at their 256 px spec

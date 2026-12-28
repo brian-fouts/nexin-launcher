@@ -7,6 +7,7 @@ import { pollAfter, useCameBack } from './cameBack'
 import { PLAYING, stateLabel, YOU_ARE_IN } from './logic'
 import { safeGameUrl } from './rejoin'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
+import OperaNotice from './OperaNotice'
 import { listingPicture, type ListingPicture } from './listingArt'
 import { synopsis } from './synopsis'
 import FeedbackForm from '../feedback/FeedbackForm'
@@ -118,6 +119,7 @@ export default function GamesPage({ myGamesMs = MY_GAMES_MS }: { myGamesMs?: num
         <h1 style={{ margin: 0 }}>Games</h1>
         <IdentityBadge />
       </div>
+      <OperaNotice />
       {me.isSuccess && !me.data && <AliasPrompt />}
       <OpenSessionsStrip rows={open} />
       {me.data && <YourGames refreshMs={myGamesMs} idle={idle} />}

@@ -22,7 +22,7 @@ export function buildFoot(spec: { r?: number; w?: number; h?: number } | undefin
 }
 
 /** The bottom panel's hint with grunts selected (fits the 260 px status box at 11 px; G is in the top line). */
-export const SEL_HINT = "right-click: go · shift: queue · S: stop";
+export const SEL_HINT = "right-click/M: go · shift queue · S stop";
 
 /** Where the Follow camera eases to: the selected grunts' middle, else all of mine, else nothing (n = 0). One pass,
  *  no arrays (tech 1.5: no per-frame allocation in the render loop). Units are snapshot rows [id, owner, x, y, ...]. */

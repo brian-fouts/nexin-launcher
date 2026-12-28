@@ -10,6 +10,9 @@ describe("Checkers: no gesture kicks (feedback ec8f6c14)", () => {
     expect(src.match(/installNavGuard\(/g)?.length).toBe(1);
     expect(src).toMatch(/g\.dispose\(\)/);
   });
+  it("in Opera the hint names the link that leaves", () => {
+    expect(src).toMatch(/exit: 'Back to games' \}\)/);
+  });
   it("the board canvas is the play view", () => {
     expect(src).toMatch(/setPlayView\(onBoard \? canvasRef\.current : null\)/);
   });

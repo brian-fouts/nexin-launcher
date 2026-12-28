@@ -17,6 +17,7 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
+      'Opera: accidental Back keeps you playing',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
@@ -82,7 +83,7 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Of Fire and Fang': {
-    next: ['An easier first match for new players', 'Your hero wears a crimson cloak', 'Dogs that track down missing villagers', 'Trained refugees arrive; can you trust them?'],
+    next: ['An easier first match for new players', 'Your hero wears a crimson cloak', 'Dogs that track down missing villagers', 'Trained refugees arrive; can you trust them?', 'Delete takes back an unbuilt site'],
     new: [
       { date: '2026-12-28', items: ['Vampire bots come every night', 'Vampire bots no longer starve near home', 'Vampire bots get home before sunrise'] },
       { date: '2026-12-27', items: ['Torch shadows hide, burnt nests expose vampires', 'Unseen deaths stay secret; dawn names shadows', 'Village targets: say how many you want', 'Bots finish walls, even round your buildings', 'Build menu fits phones; crowded villages smoother'] },
@@ -95,7 +96,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bling My Grunt': {
-    next: [],
+    next: ['M sends grunts, no right-click needed'],
     new: [
       { date: '2026-12-20', items: ['Fuller build, swing and coin sounds', 'Wrench build sound removed'] },
       { date: '2026-12-19', items: ['Gunshot tower sound'] },
@@ -268,7 +269,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Tower Defense': {
-    next: [],
+    next: ['B opens the build menu'],
     new: [
       { date: '2026-12-20', items: ['Fuller build, frost, oil, countdown sounds', 'Wrench build sound removed'] },
       { date: '2026-12-19', items: ['War drum waves', 'Tesla tower fires laser pews', 'Even deeper anvil clang'] },

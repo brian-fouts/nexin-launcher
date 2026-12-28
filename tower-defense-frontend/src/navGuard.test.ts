@@ -1,7 +1,7 @@
 // Identical in arcade-frontend, game-frontend, holdem-frontend and tower-defense-frontend (test_shared_art.sh).
 // Runs without a DOM: a fake window (EventTarget + a history stack of documents) and fake elements.
 import { describe, expect, it } from "vitest";
-import { BACK_HINT, hintInto, installNavGuard, type GuardWindow } from "./navGuard";
+import { BACK_HINT, hintInto, installNavGuard, operaBackHint, type GuardWindow } from "./navGuard";
 
 type Entry = { doc: string; url: string; state: unknown };
 
@@ -12,6 +12,7 @@ class FakeWindow extends EventTarget {
   left = false;
   pushes = 0;
   listeners = 0;
+  navigator = { userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36" };
   document = { documentElement: { style: { overscrollBehavior: "" } }, body: { style: { overscrollBehavior: "" } } };
   location = { get href() { return "https://game/play"; } };
   history = {
@@ -28,13 +29,21 @@ class FakeWindow extends EventTarget {
     super();
     current = this;
   }
-  addEventListener(type: string, fn: EventListenerOrEventListenerObject | null) { this.listeners++; super.addEventListener(type, fn); }
-  removeEventListener(type: string, fn: EventListenerOrEventListenerObject | null) { this.listeners--; super.removeEventListener(type, fn); }
+  addEventListener(type: string, fn: EventListenerOrEventListenerObject | null, o?: AddEventListenerOptions) { this.listeners++; super.addEventListener(type, fn, o); }
+  removeEventListener(type: string, fn: EventListenerOrEventListenerObject | null, o?: AddEventListenerOptions) { this.listeners--; super.removeEventListener(type, fn, o); }
   /** The user presses Back. */
   back() {
     if (this.left || this.index === 0) return;
     const from = this.entries[this.index];
     this.index--;
+    if (this.entries[this.index].doc !== from.doc) { this.left = true; return; }
+    this.dispatchEvent(new Event("popstate"));
+  }
+  /** The user presses Forward (nothing happens with nothing there). */
+  forward() {
+    if (this.left || this.index === this.entries.length - 1) return;
+    const from = this.entries[this.index];
+    this.index++;
     if (this.entries[this.index].doc !== from.doc) { this.left = true; return; }
     this.dispatchEvent(new Event("popstate"));
   }
@@ -48,11 +57,8 @@ class FakeWindow extends EventTarget {
 let current: FakeWindow;
 const win = () => current;
 
-class FakeView extends EventTarget {
+class FakeView {
   style = { touchAction: "", overscrollBehavior: "" };
-  listeners = 0;
-  addEventListener(type: string, fn: EventListenerOrEventListenerObject | null) { this.listeners++; super.addEventListener(type, fn); }
-  removeEventListener(type: string, fn: EventListenerOrEventListenerObject | null) { this.listeners--; super.removeEventListener(type, fn); }
 }
 
 function mouse(type: string, button: number): Event {
@@ -61,10 +67,12 @@ function mouse(type: string, button: number): Event {
   return e;
 }
 
-function setup() {
-  const w = new FakeWindow();
+const OPERA_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36 OPR/115.0.0.0";
+const EXIT = "Launcher at the top";
+function setup(opera = false, w = new FakeWindow()) {
+  if (opera) w.navigator = { userAgent: OPERA_UA };
   const hints: string[] = [];
-  const g = installNavGuard({ hint: (t) => hints.push(t), win: w as unknown as GuardWindow });
+  const g = installNavGuard({ hint: (t) => hints.push(t), exit: EXIT, win: w as unknown as GuardWindow });
   return { w, g, hints };
 }
 
@@ -108,9 +116,9 @@ describe("navGuard (feedback ec8f6c14, CTO L1-L2)", () => {
   it("keeps a router's own history state on the pushed entry", () => {
     const w = new FakeWindow();
     w.entries[1].state = { key: "k1", idx: 0 };
-    const g = installNavGuard({ hint: () => {}, win: w as unknown as GuardWindow });
+    const g = installNavGuard({ hint: () => {}, exit: EXIT, win: w as unknown as GuardWindow });
     g.setInMatch(true);
-    expect(w.entries[2].state).toEqual({ key: "k1", idx: 0, nexinNavGuard: true });
+    expect(w.entries[2].state).toEqual({ key: "k1", idx: 0, nexinNavGuard: 1 });
   });
 
   it("at most one pushState per match: a rematch reuses the spare entry", () => {
@@ -140,40 +148,127 @@ describe("navGuard (feedback ec8f6c14, CTO L1-L2)", () => {
     const { w, g } = setup();
     const view = new FakeView();
     g.setPlayView(view);
-    const before = [w.listeners, view.listeners];
+    const before = w.listeners;
     for (let i = 0; i < 3; i++) { g.setInMatch(true); g.setInMatch(false); g.setPlayView(view); }
-    expect([w.listeners, view.listeners]).toEqual(before);
+    expect(w.listeners).toBe(before);
     g.dispose();
-    expect([w.listeners, view.listeners]).toEqual([0, 0]);
+    expect(w.listeners).toBe(0);
   });
 
-  it("the play view: touch-action off, the right button and the context menu do nothing; left clicks pass", () => {
-    const { g } = setup();
+  it("touch-action is off on the play view; the right button does nothing on the whole page, while playing or watching", () => {
+    const { w, g } = setup();
+    const stopped = (type: string, button: number) => { const e = mouse(type, button); w.dispatchEvent(e); return e.defaultPrevented; };
+    expect(stopped("contextmenu", 2)).toBe(false); // no match on the page yet
     const view = new FakeView();
-    g.setPlayView(view);
+    g.setPlayView(view); // watching: a view, no match of yours
     expect(view.style.touchAction).toBe("none");
-    const right = mouse("mousedown", 2);
-    view.dispatchEvent(right);
-    expect(right.defaultPrevented).toBe(true);
-    const menu = mouse("contextmenu", 2);
-    view.dispatchEvent(menu);
-    expect(menu.defaultPrevented).toBe(true);
-    const left = mouse("mousedown", 0);
-    view.dispatchEvent(left);
-    expect(left.defaultPrevented).toBe(false);
-    g.setPlayView(null); // unmounted: its listeners are gone
-    expect(view.listeners).toBe(0);
+    for (const t of ["mousedown", "pointerup", "mouseup", "auxclick", "contextmenu"]) expect(stopped(t, 2), t).toBe(true);
+    expect(stopped("mousedown", 0)).toBe(false);
+    g.setPlayView(null);
+    expect(stopped("mousedown", 2)).toBe(false);
+    g.setInMatch(true); // a match counts before its view is up
+    expect(stopped("mousedown", 2)).toBe(true);
+    g.dispose();
+    expect(stopped("mousedown", 2)).toBe(false);
   });
 
   it("the hint lands in the HUD element as text, not over the play view", () => {
     const hud = { textContent: "" as string | null };
     const view = new FakeView() as FakeView & { textContent?: string };
     const w = new FakeWindow();
-    const g = installNavGuard({ hint: hintInto(hud), win: w as unknown as GuardWindow });
+    const g = installNavGuard({ hint: hintInto(hud), exit: EXIT, win: w as unknown as GuardWindow });
     g.setPlayView(view);
     g.setInMatch(true);
     w.back();
     expect(hud.textContent).toBe(BACK_HINT);
     expect(view.textContent).toBeUndefined();
+  });
+});
+
+describe("navGuard in Opera: Back never leaves a match (owner: gestures kick players)", () => {
+  it("every Back is swallowed with a hint naming the way out; the history doesn't grow", () => {
+    const { w, g, hints } = setup(true);
+    g.setInMatch(true);
+    const length = w.entries.length;
+    for (let i = 1; i <= 20; i++) {
+      w.back();
+      expect(w.left).toBe(false);
+      expect(w.entries.length).toBe(length);
+      expect(hints).toEqual(Array(i).fill(operaBackHint(EXIT)));
+    }
+    expect(operaBackHint(EXIT)).toBe("To leave the match, click Launcher at the top.");
+  });
+
+  it("Forward never leaves a match, before or after a Back", () => {
+    const { w, g } = setup(true);
+    w.entries.push({ doc: "launcher", url: "https://matchmaker/", state: null }); // you were there and came back
+    g.setInMatch(true);
+    w.forward(); w.back(); w.forward(); w.forward();
+    expect(w.left).toBe(false);
+  });
+
+  it("nor when the page comes back on its own spare entry, with a page Forward of it", () => {
+    const w = new FakeWindow();
+    w.entries = [...w.entries, { doc: "game", url: "https://game/play", state: { nexinNavGuard: 1 } }, { doc: "launcher", url: "", state: null }];
+    w.index = 2;
+    const { g } = setup(true, w);
+    g.setInMatch(true);
+    w.forward(); w.back(); w.forward();
+    expect(w.left).toBe(false);
+    g.setInMatch(false);
+    w.back(); // through both spare entries
+    expect(w.left).toBe(true);
+    expect(w.index).toBe(0);
+  });
+
+  it("Back, then Leave: no prompt, and one Back afterwards goes through the spare entry", () => {
+    const { w, g, hints } = setup(true);
+    g.setInMatch(true);
+    w.back(); w.back();
+    expect(w.unloadAsks()).toBe(true); // a reload or a close asks
+    g.leave();
+    expect(w.unloadAsks()).toBe(false);
+    w.back();
+    expect(w.left).toBe(true);
+    expect(w.index).toBe(0);
+    expect(hints.length).toBe(2);
+  });
+
+  it("Backs, then game over: one Back leaves, no prompt", () => {
+    const { w, g } = setup(true);
+    g.setInMatch(true);
+    for (let i = 0; i < 5; i++) w.back();
+    g.setInMatch(false);
+    expect(w.unloadAsks()).toBe(false);
+    w.back();
+    expect(w.left).toBe(true);
+    expect(w.index).toBe(0);
+  });
+
+  it("a rematch on the same page swallows again without another entry", () => {
+    const { w, g } = setup(true);
+    g.setInMatch(true); w.back(); g.setInMatch(false);
+    const length = w.entries.length;
+    g.setInMatch(true); w.back(); w.back();
+    expect(w.left).toBe(false);
+    expect(w.entries.length).toBe(length);
+  });
+
+  it("dispose: nothing is swallowed any more", () => {
+    const { w, g, hints } = setup(true);
+    g.setInMatch(true);
+    w.back();
+    g.dispose();
+    w.back(); w.back();
+    expect(w.left).toBe(true);
+    expect(hints.length).toBe(1);
+    expect(w.listeners).toBe(0);
+  });
+
+  it("watchers leave on the first Back, as everywhere", () => {
+    const { w, g } = setup(true);
+    g.setPlayView(new FakeView());
+    w.back();
+    expect(w.left).toBe(true);
   });
 });

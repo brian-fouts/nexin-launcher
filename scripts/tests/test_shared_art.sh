@@ -124,4 +124,10 @@ for g in arcade-frontend game-frontend holdem-frontend; do
     cmp -s "$ROOT/tower-defense-frontend/src/$f" "$ROOT/$g/src/$f"; check "$g/src/$f is the shared copy" 0 $?
   done
 done
+# ... and gestures.ts (Opera detection, the right button's defaults) is one module in all five frontends
+for g in game-frontend holdem-frontend tower-defense-frontend matchmaker-frontend; do
+  for f in gestures.ts gestures.test.ts; do
+    cmp -s "$ROOT/arcade-frontend/src/$f" "$ROOT/$g/src/$f"; check "$g/src/$f is the shared copy" 0 $?
+  done
+done
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
