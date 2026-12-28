@@ -150,6 +150,112 @@ describe("Skimmer Skirmish client", () => {
     expect(sent[sent.length - 1]).toMatchObject({ mx: 0, my: 0, fire: 0, fire2: 0 });
   });
 
+  const canvasEv = (type: string, button: number, buttons: number, clientX = 0, clientY = 0) =>
+    dom.dispatch(dom.canvas, type, { button, buttons, clientX, clientY });
+
+  it("owner 8872185d: every press of the special counts once (n2): right button, E, and clicks between packets", () => {
+    client.state(view(meAlive), [], stat, 0);
+    const n = () => sent[sent.length - 1].n2;
+    vi.advanceTimersByTime(60);
+    expect(n()).toBe(0);
+    canvasEv("pointerdown", 2, 2);
+    expect(n()).toBe(1);
+    vi.advanceTimersByTime(300); // held: still the one press
+    canvasEv("pointermove", -1, 2, 30, 30);
+    expect(n()).toBe(1);
+    canvasEv("pointerup", 2, 0);
+    dom.dispatch(dom.document.body, "keydown", { key: "e", code: "KeyE" });
+    dom.dispatch(dom.document.body, "keydown", { key: "e", code: "KeyE", repeat: true });
+    expect(n()).toBe(2);
+    dom.dispatch(dom.document.body, "keyup", { key: "e", code: "KeyE" });
+    canvasEv("pointerdown", 0, 1); // the laser is no press of the special
+    expect(n()).toBe(2);
+    canvasEv("pointerup", 0, 0);
+    // out of packets: two more clicks wait together for the next one, and both are in it
+    for (let i = 0; i < 40; i++) dom.dispatch(dom.document.body, i % 2 ? "keyup" : "keydown", { key: "w", code: "KeyW" });
+    const before = sent.length;
+    for (let i = 0; i < 2; i++) { canvasEv("pointerdown", 2, 2); canvasEv("pointerup", 2, 0); }
+    expect(sent.length).toBe(before);
+    vi.advanceTimersByTime(200);
+    expect(sent.length).toBeGreaterThan(before);
+    expect(sent[before].n2).toBe(4);
+  });
+
+  it("owner 8872185d (lasers fired the wrong direction): a flick and a click aim where the mouse is, not where it was", () => {
+    client.state(view(meAlive), [], stat, 0);
+    client.frame(100);
+    const cam = (globalThis as any).window.__skimPerf.cam;
+    canvasEv("pointermove", -1, 0, 1200, 360);
+    client.frame(116); // the last frame saw the mouse on the right
+    canvasEv("pointerdown", 0, 1, 80, 360); // ... and the click is on the left
+    const m = sent[sent.length - 1];
+    expect(m.fire).toBe(1);
+    expect(m.ax).toBeLessThan(cam.x);
+    expect(Math.cos(m.aa)).toBeLessThan(-0.99);
+    canvasEv("pointerup", 0, 0);
+    canvasEv("pointermove", -1, 0, 1200, 360);
+    vi.advanceTimersByTime(60);
+    expect(sent[sent.length - 1].ax).toBeGreaterThan(cam.x);
+  });
+
+  it("owner 8872185d: a packet carries the angle you see, from your ship as it is drawn", () => {
+    vi.advanceTimersByTime(60);
+    expect(sent[sent.length - 1].aa).toBeUndefined(); // no ship on screen yet
+    client.state(view(meAlive), [], stat, 0);
+    client.frame(100);
+    const cam = (globalThis as any).window.__skimPerf.cam; // your ship is the camera's centre
+    canvasEv("pointerdown", 0, 1, 640 + 90, 360 - 90);
+    const m = sent[sent.length - 1];
+    expect(m.aa).toBeCloseTo(-Math.PI / 4, 1);
+    expect(Math.atan2(m.ay - cam.y, m.ax - cam.x)).toBeCloseTo(m.aa, 1);
+  });
+
+  it("owner 3e65ed4f: carrying while your own flag is away, the hint row says why you can't score", () => {
+    const v = (fl: number, st: string) => ({ ...view({ ...meAlive, fl }), fl: [{ tm: 0, st, w: 0 }, { tm: 1, st: "carried", w: 0 }] });
+    const gone = "Your flag is gone: get it back to score \u00b7 F: drop flag";
+    client.state(v(1, "carried"), [], stat, 0);
+    expect(hints[hints.length - 1]).toBe(gone);
+    client.state(v(1, "dropped"), [], undefined, 70);
+    expect(hints[hints.length - 1]).toBe(gone);
+    client.state(v(1, "home"), [], undefined, 140);
+    expect(hints[hints.length - 1]).toBe("F: drop flag");
+    client.state(v(-1, "carried"), [], undefined, 210);
+    expect(hints[hints.length - 1]).toBe("");
+    expect(messages).not.toContain(gone); // the hint row only
+  });
+
+  it("owner 8872185d (hitching): a view 80 ms late does not stop the others, nor make them jump", async () => {
+    client.destroy();
+    let botX = NaN;
+    const g2 = new Proxy({}, {
+      get: (t: any, k) => (k in t ? t[k] : k === "fillText" ? (text: string, x: number) => { if (/bot/.test(text)) botX = x; }
+        : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}),
+      set: (t: any, k, v) => { t[k] = v; return true; },
+    });
+    const skimmer = (await import("./skimmer")).default;
+    client = skimmer({ canvas: dom.canvas, g2, hud: dom.hud, send: () => {}, meId: "me", role: "player", toast: () => {} } as any);
+    const wide = { ...stat, w: 100 * 32, h: 128, grid: ["#".repeat(100), "#" + ".".repeat(98) + "#", "#" + ".".repeat(98) + "#", "#".repeat(100)] };
+    const VIEW = 1000 / 15, FRAME = 1000 / 60, SPEED = 96;
+    let k = 0, due = 0;
+    const steps: number[] = [];
+    let was = NaN;
+    for (let now = 0; now < 4000; now += FRAME) { // one view (the 30th) comes 80 ms late
+      while (due <= now) {
+        const v: any = view({ ...meAlive });
+        v.s[1] = { ...v.s[1], x: Math.round(100 + (k * VIEW * SPEED) / 1000), vx: SPEED, vy: 0 };
+        client.state(v, [], k ? undefined : wide, due);
+        k++;
+        due = Math.max(due, k * VIEW + (k % 30 === 0 ? 80 : 0));
+      }
+      client.frame(now);
+      if (now > 1000) steps.push((botX - was) / ((SPEED * FRAME) / 1000));
+      was = botX;
+    }
+    expect(steps.every(Number.isFinite)).toBe(true);
+    expect(steps.filter((d) => d < 0.1).length, "frames it stood still").toBe(0);
+    expect(Math.max(...steps)).toBeLessThan(1.7);
+  });
+
   it("FB3: the first snapshot after the pen replays no tick from before your death (D held at death, released in the pen)", () => {
     const perf = () => (globalThis as any).window.__skimPerf;
     const at = (m: any, x: number, y: number, pn = 0) => { const v: any = view({ ...m, x, y }); v.s = [{ ...v.s[0], x, y, pn }, v.s[1]]; return v; };
@@ -186,7 +292,7 @@ describe("Skimmer Skirmish client", () => {
   it("FB5: F sends one drop (not on repeat), never fires or moves; the hint slot says F: drop flag only while carrying", () => {
     client.state(view(meAlive), [], stat, 0);
     expect(hints[hints.length - 1]).toBe("");
-    client.state(view({ ...meAlive, fl: 1 }), [], undefined, 100);
+    client.state({ ...view({ ...meAlive, fl: 1 }), fl: [{ tm: 0, st: "home", w: 0 }, { tm: 1, st: "carried", w: 0 }] }, [], undefined, 100);
     expect(hints[hints.length - 1]).toBe("F: drop flag"); // the HUD hint slot, nothing on the map
     sent.length = 0;
     dom.dispatch(dom.document.body, "keydown", { key: "f" });

@@ -12,7 +12,8 @@ from arcade.tests.test_skimmer import BOX, DT, at, boxed, hold, throw
 V2 = list(sk.ARENA_NAMES)
 BASE = {"Orbital Yards": MAPS.mirrored(MAPS.ORBITAL_LEFT), "Relay Station": MAPS.mirrored(MAPS.RELAY_LEFT)}
 # the pre-fort numbers (brief F1/F2): normal / carrier field costs, C(5), carrier detour ratio
-PRE = {"Orbital Yards": (47.49, 47.49, 0.097, 1.00), "Relay Station": (41.47, 47.49, 0.106, 1.145)}
+# C(5) at the defender DPS of the three-hit bouncing laser (owner 8872185d; 0.097 / 0.106 before it), same routes
+PRE = {"Orbital Yards": (47.49, 47.49, 0.063, 1.00), "Relay Station": (41.47, 47.49, 0.069, 1.145)}
 
 
 @pytest.fixture(scope="module")

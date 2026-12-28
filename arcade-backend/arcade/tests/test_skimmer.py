@@ -398,18 +398,84 @@ def test_settings_fall_back_to_defaults():
 
 
 # ------------------------------------------------------------------------------- banners (CTF)
-def test_take_carry_capture_without_own_banner_home():
+def _bring(g, s, t=1):
+    """`s` takes team t's flag (t = NEUTRAL_TEAM: the neutral one) and stands at its own stand with it."""
+    s.x, s.y = g.stand_of(t)
+    g.step(DT)
+    assert s.carry == t and g.flags[t]["state"] == "carried"
+    s.x, s.y = g.arena.stand[s.team]
+    s.x += 20
+
+
+def _away(g, how, thief):
+    """Ann's own flag is gone: carried by `thief`, or dropped far from everyone."""
+    f = g.flags[0]
+    if how == "carried":
+        f.update(state="carried", pid=thief.pid, by=thief.team)
+        thief.carry = 0
+    else:
+        f.update(state="dropped", x=700, y=48, wait=0, timer=sk.FLAG_RETURN)
+    return f
+
+
+@pytest.mark.parametrize("how", ["carried", "dropped"])
+@pytest.mark.parametrize("neutral", [False, True])
+def test_no_score_without_your_own_flag_at_home(how, neutral):
+    """Owner feedback 3e65ed4f: "you shouldn't be able to score if you dont have your own flag ... same for skimmer"."""
+    g = game(neutral=neutral, arena="Ley Crossing") if neutral else game()
+    g.seat("a", "Ann", 0)
+    g.seat("b", "Bob", 1)
+    g.begin()
+    a, b = g.skiffs["a"], g.skiffs["b"]
+    b.x, b.y = g.arena.stand[1]
+    b.x += 300  # not at its stand: it can't score either
+    _away(g, how, b)
+    _bring(g, a, sk.NEUTRAL_TEAM if neutral else 1)
+    if not neutral:
+        assert any(p["id"] == "a" and p.get("fl") == 1 for p in g.view("a")["s"])
+    for _ in range(30):
+        g.step(DT)
+    assert g.score == [0, 0] and a.carry is not None and a.caps == 0
+
+
+@pytest.mark.parametrize("order", ["ab", "ba"])
+def test_a_waiting_carrier_scores_once_as_its_flag_comes_home(order):
+    """Within one tick of the return, whoever of carrier and returner is first in seat order, and exactly once (SK3)."""
+    g = game()
+    for pid in order:
+        g.seat(pid, pid, 0)
+    g.seat("z", "Zed", 1)
+    g.begin()
+    a, b, z = (g.skiffs[p] for p in "abz")
+    put(z, 30, 8)
+    f = _away(g, "dropped", z)
+    _bring(g, a)
+    g.step(DT)
+    assert g.score == [0, 0]
+    b.x, b.y = f["x"], f["y"]  # a team-mate touches it
+    g.step(DT)
+    assert f["state"] == "home"
+    g.step(DT)
+    assert g.score == [1, 0] and a.caps == 1 and a.carry is None and g.flags[1]["state"] == "home"
+    for _ in range(10):
+        g.step(DT)
+    assert g.score == [1, 0]
+    assert len([e for _i, _t, e, _to in g.events if e["k"] == "flag" and e["e"] == "captured"]) == 1
+
+
+def test_a_waiting_carrier_scores_when_its_dropped_flag_times_out():
     g, a, b = duel()
-    g.flags[0].update(state="dropped", x=700, y=48, wait=0, timer=20)  # own banner away: capture still counts
-    ex, ey = g.arena.stand[1]
-    a.x, a.y = ex - 10, ey
+    f = _away(g, "dropped", b)
+    f["timer"] = 0.5
+    _bring(g, a)
+    n = 0
+    while f["state"] != "home":
+        assert g.score == [0, 0]
+        g.step(DT)
+        n += 1
+        assert n < 20
     g.step(DT)
-    assert a.carry == 1 and g.flags[1]["state"] == "carried"
-    assert any(p["id"] == "a" and p.get("fl") == 1 for p in g.view("b")["s"])  # a carrier is always seen
-    sx, sy = g.arena.stand[0]
-    a.x, a.y = sx + 20, sy
-    g.step(DT)
-    assert g.score == [1, 0] and a.caps == 1 and g.flags[1]["state"] == "home"
+    assert g.score == [1, 0] and a.caps == 1
 
 
 def test_dropped_banner_pickup_delay_return_and_auto_return():
@@ -439,12 +505,98 @@ def test_dropped_banner_pickup_delay_return_and_auto_return():
     b.x, b.y = f["x"], f["y"]
     g.step(DT)
     assert f["state"] == "home" and b.returns == 1
-    # untouched: home after 20 s
+    # untouched: home after FLAG_RETURN (10) s
+    assert sk.FLAG_RETURN == 10.0
     f.update(state="dropped", x=700, y=48, timer=sk.FLAG_RETURN, wait=0)
     b.x, b.y = g.arena.stand[1]
     for _ in range(int(sk.FLAG_RETURN * 30) + 2):
         g.step(DT)
     assert f["state"] == "home"
+
+
+def _stand_off(a_bots, b_bots=1, human=False, arena="Orbital Yards"):
+    """Both flags stolen: the first bot of each team carries the other's, standing at its own stand."""
+    g = game(arena=arena)
+    for t, n in ((0, a_bots), (1, b_bots)):
+        for _ in range(n):
+            g.add_bot(t)
+    if human:
+        g.seat("h", "Hal", 0)
+    g.begin()
+    c = [next(s for s in g.skiffs.values() if s.team == t and s.ai is not None) for t in (0, 1)]
+    for t in (0, 1):
+        c[t].carry = 1 - t
+        c[t].x, c[t].y = g.arena.stand[t]
+        g.flags[1 - t].update(state="carried", pid=c[t].pid, by=t, x=c[t].x, y=c[t].y)
+    return g, c
+
+
+def _goal(g, s):
+    return tuple(g._bot_goal(s, []))
+
+
+def test_two_lone_bot_carriers_both_leave_their_stands():
+    g, c = _stand_off(1)
+    stands = [tuple(p) for p in g.arena.stand]
+    assert [_goal(g, s) for s in c] == [stands[1], stands[0]]  # each to the thief's stand
+    for _ in range(int(3 / DT)):
+        for s in c:
+            s.shield = 99.0
+        g.step(DT)
+    assert all(sk.dist(s.x, s.y, *stands[s.team]) > sk.CAPTURE_R and s.carry is not None for s in c)
+    g._home(g.flags[0])
+    assert _goal(g, c[0]) == stands[0]  # its flag is home: bring the other one in
+
+
+def test_a_bot_carrier_waits_ten_seconds_while_another_bot_can_chase():
+    g, c = _stand_off(2)
+    s, home = c[0], tuple(g.arena.stand[0])
+    assert _goal(g, s) == home
+    g.t += sk.STAND_WAIT - 0.1
+    assert _goal(g, s) == home
+    g.t += 0.2
+    assert sk.STAND_WAIT == 10.0 and _goal(g, s) == tuple(g.arena.stand[1])
+    g.t += 5
+    assert _goal(g, s) != home and s.carry == 1  # it doesn't come back to wait, and never drops the flag
+    # the clock starts at the stand, not on the way to it
+    g, c = _stand_off(2)
+    s = c[0]
+    s.x += 400
+    assert _goal(g, s) == home
+    g.t += 60
+    assert _goal(g, s) == home
+    # the mate is shot down: nobody can chase any more, it goes at once
+    mate = next(o for o in g.skiffs.values() if o.team == 0 and o is not s)
+    mate.alive = False
+    assert _goal(g, s) == tuple(g.arena.stand[1])
+
+
+def test_only_bots_count_as_able_to_chase():
+    """Nothing is assumed of a person: with only a human team-mate the bot goes itself, at once."""
+    g, c = _stand_off(1, human=True)
+    assert _goal(g, c[0]) == tuple(g.arena.stand[1])
+
+
+def test_a_bot_carrier_knows_the_thief_only_inside_its_minimap_box():
+    """SK2: the view gives no place for a flag outside the box, so a thief moving out there changes nothing."""
+    g, c = _stand_off(1)
+    s, own = c[0], g.flags[0]
+    far = _goal(g, s)
+    cx, cy, _w, _h, iw, ih = g.view_boxes(s)
+    for x, y in ((cx + iw + 5, cy), (cx, cy + ih + 5), (cx + iw + 300, cy + 200)):
+        own["x"], own["y"] = x, y
+        assert _goal(g, s) == far == tuple(g.arena.stand[1])
+        assert "x" not in next(f for f in g.view(s.pid)["fl"] if f["tm"] == 0)
+    own["x"], own["y"] = cx + iw - 5, cy
+    assert _goal(g, s) == (own["x"], own["y"])
+    own.update(state="dropped", timer=9.0, x=cx + 200, y=cy)
+    assert _goal(g, s) == (own["x"], own["y"])  # lying there: it goes and touches it
+    # nobody at the thief's stand: back to its own (they may have passed each other), then there again
+    own.update(state="carried", x=cx, y=-9999.0)
+    s.x, s.y = g.arena.stand[1]
+    assert _goal(g, s) == tuple(g.arena.stand[0])
+    s.x, s.y = g.arena.stand[0]
+    assert _goal(g, s) == tuple(g.arena.stand[1])
 
 
 # ------------------------------------------------------------------------------- FB5: F drops the flag (8d570529)
@@ -458,7 +610,7 @@ def _carrying(g, a):
 
 
 def test_f_drops_the_flag_like_a_death_drop():
-    """F (`drop: 1`): the flag goes down at the ship, the same as a death drop (2 s before anyone takes it, 20 s to go
+    """F (`drop: 1`): the flag goes down at the ship, the same as a death drop (2 s before anyone takes it, 10 s to go
     home); the ship is back to full speed at once; the dropper can take it again after the 2 s."""
     g, a, b = duel()
     _carrying(g, a)
@@ -1260,7 +1412,7 @@ def at(s, x, y, vx=0.0, vy=0.0):
 def test_specials_match_the_rules_table():
     """Rules v2 Specials (owner rules 14-16), owner rule 21: no mines, owner rule 28: shots at half the v2 speed."""
     r = sk.RICOCHET
-    assert (r["dmg"], r["speed"], r["leg"], r["bounces"], r["life"], r["r"]) == (24, 400, 352, 10, 3.0, 3)
+    assert (r["dmg"], r["speed"], r["leg"], r["bounces"], r["life"], r["r"]) == (34, 400, 352, 10, 3.0, 3)
     m = sk.SEEKER
     assert (m["dmg"], m["speed"], m["range"], m["r"], m["blast"], m["blast_max"], m["blast_min"]) == \
         (50, 400, 352, 3, 32, 15, 3)
@@ -1271,7 +1423,7 @@ def test_specials_match_the_rules_table():
     assert sk.SPECIAL_IDS == ["ricochet", "seeker", "grenade"]
     assert sk.WEAPONS == ["bolt", "ricochet", "seeker", "grenade"]
     for k, v in sk.SPECIALS.items():
-        assert v["name"] and v["strength"] and v["weak"] and v["cd"] > 0 and k in sk.CAUSES
+        assert v["name"] and v["strength"] and v["weak"] and v["cd"] >= 0 and k in sk.CAUSES
     assert sk.CAUSES["seeker"]["name"] == "missile" and sk.CAUSES["ricochet"]["name"] == "bouncing laser"
 
 
@@ -1292,10 +1444,10 @@ def test_no_mines_no_items_no_shop():
 def test_damage_per_charge_matches_the_rules():
     """Damage per charge at the best use (2 tiles, Normal aim, strafing target), owner rules 25 and 28 (96 px/s
     ships, 400 px/s shots), feedback 980c315a (a grenade's direct hit takes the whole hull, shrapnel one hit of at most
-    30): ricochet 24 x 0.926 = 22.2, missile 50 x 0.926 = 46.3, grenade 65.8 (57% direct hits)."""
+    30): ricochet 34 x 0.926 = 31.5 (owner 8872185d: three hits kill), missile 50 x 0.926 = 46.3, grenade 65.8 (57% direct hits)."""
     assert sk.hit_chance("normal", 2 * TILE) == pytest.approx(0.926, abs=0.001)
     u = sk.damage_per_use()
-    assert u["ricochet"] == pytest.approx(22.2, abs=0.05) and u["seeker"] == pytest.approx(46.3, abs=0.05)
+    assert u["ricochet"] == pytest.approx(31.5, abs=0.05) and u["seeker"] == pytest.approx(46.3, abs=0.05)
     assert u["grenade"] == pytest.approx(65.8, abs=0.1)  # feedback batch 1 brief: a direct hit = 100
     # the closed form's shrapnel: one hit at most, so 26 at 1 tile, 19 at 2, 9 at 3 (hull centre distance)
     assert [sk.shrapnel(t * TILE) for t in (1, 2, 3)] == \
@@ -1308,12 +1460,12 @@ def test_damage_per_charge_matches_the_rules():
 
 
 def test_special_charges_match_the_rules():
-    """Owner rules 18-20 (rule 20 re-check, 5c4bc438): regen per charge / max / refire gap: ricochet 5.0 / 3 / 0.4,
-    missile 9.0 / 3 / 0.6, grenade 11.8 / 2 / 1.0 (feedback batch 1 brief: a direct hit kills, so it recharges slower).
+    """Owner rules 18-20 (rule 20 re-check, 5c4bc438): regen per charge / max / refire gap: ricochet 5.0 / 3 / 0,
+    missile 9.0 / 3 / 0.6, grenade 11.8 / 2 / 0 (owner 8872185d: "exactly 0. not a little. zero"; feedback batch 1 brief: a direct hit kills, so it recharges slower).
     Every
     regen <= 30 s (owner: "30 seconds is the absolute max")."""
     got = {k: (v["regen"], v["max"], v["cd"]) for k, v in sk.SPECIALS.items()}
-    assert got == {"ricochet": (5.0, 3, 0.4), "seeker": (9.0, 3, 0.6), "grenade": (11.8, 2, 1.0)}
+    assert got == {"ricochet": (5.0, 3, 0), "seeker": (9.0, 3, 0.6), "grenade": (11.8, 2, 0)}
     assert sk.GRENADE["regen"] == 11.8
     assert all(v["regen"] <= 30 for v in sk.SPECIALS.values())
     assert sk.DEFAULT_SPECIAL == "ricochet"
@@ -1321,21 +1473,23 @@ def test_special_charges_match_the_rules():
 
 def test_damage_per_alive_minute_within_fifteen_percent():
     """Rules v2 balance axis: charges per alive second 1 / (L (e^(r/L) - 1)) x damage per charge; at L = 15 s:
-    ricochet 225, missile 225, grenade 220 (feedback batch 1 brief, regen 11.8), spread within +-2%; within +-15% at
-    L = 10 and 30 (and between). Closed form only: runs well under 5 s (CTO FB1)."""
+    missile 225, grenade 220 (feedback batch 1 brief, regen 11.8), within +-2%; within +-15% at L = 10 and 30 (and
+    between). The bouncing laser does 318: the owner's "3 bouncy hits should kill" wins over equal damage. Closed form only: runs well under 5 s (CTO FB1)."""
     t0 = time.perf_counter()
     assert sk.charges_per_second(5.0, 15.0) == pytest.approx(1 / (15 * (math.exp(1 / 3) - 1)))
     d = sk.special_dpm()
-    assert [round(d[k]) for k in sk.SPECIAL_IDS] == [pytest.approx(225, abs=1), pytest.approx(225, abs=1),
+    assert [round(d[k]) for k in sk.SPECIAL_IDS] == [pytest.approx(318, abs=1), pytest.approx(225, abs=1),
                                                        pytest.approx(220, abs=1)]
+    del d["ricochet"]
     mean = sum(d.values()) / len(d)
     assert all(abs(v / mean - 1) <= 0.02 for v in d.values()), d
     for life in (10, 15, 20, 25, 30):
         d = sk.special_dpm(life=life)
+        del d["ricochet"]
         mean = sum(d.values()) / len(d)
         assert all(abs(v / mean - 1) <= 0.15 for v in d.values()), (life, d)
-    # what the specials add per defender in the captures formula: 11.17 DPS (was 11.25)
-    assert sum(sk.special_dps().values()) == pytest.approx(11.17, abs=0.02)
+    # what the specials add per defender in the captures formula: 12.73 DPS (was 11.17)
+    assert sum(sk.special_dps().values()) == pytest.approx(12.73, abs=0.02)
     took_s = time.perf_counter() - t0
     if took_s > 5.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
         print(f"\nWARNING: specials sweep s {took_s} over its 5.0 budget (cto I2b)")
@@ -1400,25 +1554,180 @@ def test_right_click_fires_only_with_a_charge():
         g.step(DT)
     assert not g.rics and b.hp == 100
     charged(g, a, "ricochet", 1)
+    hold(g, a, fire2=0, ax=b.x, ay=b.y, mx=0, my=0)
     hold(g, a, fire2=1, ax=b.x, ay=b.y, mx=0, my=0)
     g.step(DT)
     assert len(g.rics) == 1 and a.charges["ricochet"] == 0
 
 
-def test_refire_gap_between_two_charges_of_one_special():
+def _shooter(sp, n=None):
     g, a, b = boxed()
     at(a, 5 * TILE, 3 * TILE)
     at(b, 999 * TILE, 999 * TILE)
-    charged(g, a, "ricochet")
+    charged(g, a, sp, n)
+    a.special = sp
+    return g, a
+
+
+def _fired(g, a, packets, ticks):
+    """The ticks on which `a` spent a charge; `packets(t)`: the messages that arrive before tick t."""
     fired = []
-    for t in range(40):
-        hold(g, a, fire2=1, ax=a.x + 100, ay=a.y, mx=0, my=0)
-        n = a.charges["ricochet"]
+    for t in range(ticks):
+        for m in packets(t):
+            hold(g, a, **{"mx": 0, "my": 0, "ax": a.x + 100, "ay": a.y, **m})
+        n = a.charges[a.special]
         g.step(DT)
         at(a, 5 * TILE, 3 * TILE)
-        if a.charges["ricochet"] < n:
-            fired.append(t)
-    assert fired == [0, 12, 24]  # a 0.4 s gap (12 ticks), then empty
+        fired += [t] * (n - a.charges[a.special])
+    return fired
+
+
+def test_only_the_missile_has_a_refire_gap_and_repeats_while_held():
+    g, a = _shooter("seeker")
+    assert _fired(g, a, lambda t: [{"fire2": 1, "n2": 1 if t else 0}], 40) == [0, 18, 36]  # 0.6 s
+
+
+@pytest.mark.parametrize("sp,n", [("ricochet", 3), ("grenade", 2)])
+def test_every_press_is_a_shot_with_no_cooldown_at_all(sp, n):
+    """Owner 8872185d: "grenade throws should have zero cooldown. exactly 0 ... no cooldown for firing bouncy either"."""
+    assert sk.SPECIALS[sp]["cd"] == 0
+    g, a = _shooter(sp)  # a click a tick: a shot a tick
+    assert _fired(g, a, lambda t: [{"fire2": 0, "n2": min(t, n)}], 10) == list(range(1, n + 1))
+    assert a.charges[sp] == 0
+    g, a = _shooter(sp, 2)  # two clicks between two packets: two shots
+    assert _fired(g, a, lambda t: [{"fire2": 0, "n2": 2 if t else 0}], 10) == [1, 2]
+    g, a = _shooter(sp, 2)  # several packets between two ticks
+    assert _fired(g, a, lambda t: [{"fire2": i % 2, "n2": i} for i in range(3)] if t == 0 else [], 10) == [0, 1]
+
+
+@pytest.mark.parametrize("sp", ["ricochet", "grenade"])
+def test_holding_the_button_is_one_press(sp):
+    g, a = _shooter(sp)
+    assert _fired(g, a, lambda t: [{"fire2": 1, "n2": 1 if t else 0}], 30) == [1]
+    g, a = _shooter(sp)  # an old page (no n2): going from up to down is the press
+    assert _fired(g, a, lambda t: [{"fire2": 1}], 30) == [0]
+    g, a = _shooter(sp)
+    assert _fired(g, a, lambda t: [{"fire2": 1 - t % 2}], 4) == [0, 2]
+
+
+def test_a_press_without_a_charge_is_forgotten():
+    g, a = _shooter("ricochet", 0)
+    assert _fired(g, a, lambda t: [{"fire2": 0, "n2": t}], 5) == [] and a.taps == []
+    a.charges["ricochet"] = 3
+    assert _fired(g, a, lambda t: [{"fire2": 0, "n2": 4}], 10) == []
+
+
+def test_presses_that_wait_are_capped_and_cleared_by_death_and_leaving():
+    g, a = _shooter("ricochet")
+    hold(g, a, n2=0)
+    hold(g, a, n2=500)
+    assert len(a.taps) == sk.TAP_MAX == 3
+    g.let_go("a")
+    assert a.taps == []
+    hold(g, a, n2=900)  # back: what was pressed meanwhile stays unfired, the next press fires
+    assert a.taps == []
+    hold(g, a, n2=901)
+    assert len(a.taps) == 1
+    g._kill(a, None, "bolt")
+    assert a.taps == []
+    hold(g, a, n2=902)
+    g.step(DT)
+    assert a.taps == [] and not g.rics  # down: forgotten
+    hold(g, a, n2=1)  # a reloaded page starts over
+    assert a.taps == []
+    hold(g, a, n2=2)
+    assert len(a.taps) == 1
+
+
+def test_a_press_keeps_the_weapon_and_the_aim_it_was_made_with():
+    g, a = _shooter("ricochet")
+    hold(g, a, n2=0)
+    hold(g, a, n2=1, aa=0.0)
+    hold(g, a, n2=2, aa=math.pi / 2)
+    hold(g, a, n2=2, aa=math.pi, special="grenade")
+    g.step(DT)
+    g.step(DT)
+    assert [(round(p["vx"]), round(p["vy"])) for p in g.rics] == [(400, 0), (0, 400)] and not g.flasks
+
+
+def test_junk_in_the_press_count_and_the_angle_does_nothing():
+    g, a = _shooter("ricochet")
+    hold(g, a, n2=0)
+    for junk in (None, "7", True, 2.5, float("nan"), float("inf"), -1, 2 ** 31, 10 ** 400, [], {}):
+        hold(g, a, n2=junk, aa=junk if junk not in (2.5, -1) else None, ax=a.x, ay=a.y - 100)
+        assert a.taps == [] and a.aa is None, junk
+    hold(g, a, n2=1, ax=a.x, ay=a.y - 100)  # the count is where it was
+    g.step(DT)
+    assert len(g.rics) == 1 and g.rics[0]["vy"] == pytest.approx(-400)
+
+
+def test_shots_fly_along_the_angle_the_player_saw():
+    """Feedback 8872185d ("lasers fired the wrong direction"): the player's screen has their ship up to a round trip
+    ahead (17 px at 180 ms); the server aimed from its own spot, 16 degrees off with the cursor 60 px away."""
+    seen = math.atan2(-60, 0)  # the cursor right above the ship as drawn, 17 px further on
+    for sp, shots in ((None, "bolts"), ("ricochet", "rics"), ("seeker", "wisps")):
+        g, a = _shooter(sp or "ricochet")
+        old = math.atan2(-60, 17)
+        assert math.degrees(old - seen) == pytest.approx(15.8, abs=0.1)
+        hold(g, a, n2=0)
+        hold(g, a, ax=a.x + 17, ay=a.y - 60, aa=seen + 4 * math.pi, **({"n2": 1} if sp else {"fire": 1, "n2": 0}))
+        g.step(DT)
+        p, = getattr(g, shots)
+        assert (p["a"] if sp == "seeker" else math.atan2(p["vy"], p["vx"])) == pytest.approx(seen, abs=1e-6)
+    g, a = _shooter("grenade")  # the grenade goes to the cursor's place, whatever the angle
+    hold(g, a, n2=0)
+    hold(g, a, ax=a.x + 17, ay=a.y - 60, aa=2.0, n2=1)
+    g.step(DT)
+    assert (g.flasks[0]["tx"], g.flasks[0]["ty"]) == (pytest.approx(a.x + 17, abs=5), pytest.approx(a.y - 60, abs=5))
+
+
+def test_three_bouncing_lasers_destroy_a_full_hull_and_two_do_not():
+    """Owner 8872185d: "3 bouncy hits should kills"."""
+    g, a, b = boxed()
+    left = []
+    for _ in range(3):
+        at(a, 5 * TILE, 3 * TILE)
+        at(b, 7 * TILE, 3 * TILE)
+        ric(g, a, 0)
+        fly_rics(g, 12)
+        left.append(b.hp)
+    assert left[:2] == [66, 32] and not b.alive
+
+
+def test_24_ships_firing_everything_stay_under_the_shot_limit():
+    g = game(teams=4)
+    for i in range(24):
+        g.seat(f"p{i}", f"P{i}", i % 4)
+    g.begin()
+    most = 0
+    for t in range(150):
+        for i, s in enumerate(g.skiffs.values()):
+            for k in sk.SPECIAL_IDS:
+                charged(g, s, k)
+            s.shield = 99.0
+            hold(g, s, mx=0, my=0, fire=1, n2=3 * t, aa=i + t * 0.7, special=sk.SPECIAL_IDS[(t // 3) % 3])
+        g.step(DT)
+        most = max(most, g.projectiles())
+    assert 50 < most <= sk.MAX_PROJECTILES
+
+
+@pytest.mark.parametrize("skill", sk.SKILLS)
+def test_a_bot_does_not_empty_its_charges_in_one_burst(skill):
+    """No cooldown for bots either; a habit keeps them fair: `again` s between two presses."""
+    gap = sk.BOT_SKILL[skill]["again"]
+    assert gap == {"easy": 1.5, "normal": 0.8, "hard": 0.3}[skill]
+    g, s, b = _bot_duel(skill, 4.0)
+    s.special, s.ai["swap"] = "ricochet", 0.0
+    g._bot_steer = lambda *_: (0.0, 0.0)
+    fired, x, y = [], s.x, s.y
+    for _ in range(int(4 / DT)):
+        s.x, s.y, b.hp, b.shield = x, y, sk.HP, 0.0
+        s.charges = {"ricochet": 3, "seeker": 0, "grenade": 0}
+        g.step(DT)
+        if s.charges["ricochet"] < 3:
+            fired.append(g.t)
+    steps = [q - p for p, q in zip(fired, fired[1:])]
+    assert len(steps) >= 2 and min(steps) >= gap - 1e-6 and min(steps) <= gap + 2 * DT
 
 
 def test_death_empties_every_charge_and_regen_waits_for_the_pen_exit():
@@ -2076,18 +2385,18 @@ def test_grenade_never_hurts_the_thrower_or_teammates():
     assert a.hp == 100 and c.hp == 100 and a.alive and c.alive
 
 
-def test_special_fires_on_right_mouse_with_its_gap_only():
+def test_special_fires_on_right_mouse_without_energy():
     g, a, b = boxed()
     at(a, 5 * TILE, 3 * TILE)
     at(b, 9 * TILE, 3 * TILE)
     b.hp, a.mana = 100, 0  # no energy: the special doesn't need any
     charged(g, a, "ricochet", 2)
-    for _ in range(int(sk.RICOCHET["cd"] * 30) + 8):
-        hold(g, a, fire2=1, ax=b.x, ay=b.y, mx=0, my=0)
+    for t in range(14):
+        hold(g, a, fire2=0, n2=min(t, 2), ax=b.x, ay=b.y, mx=0, my=0)
         g.step(DT)
         at(a, 5 * TILE, 3 * TILE)
         at(b, 9 * TILE, 3 * TILE)
-    assert b.hp == 100 - 2 * sk.RICOCHET["dmg"]  # at t = 0 and at t = 0.4 s
+    assert b.hp == 100 - 2 * sk.RICOCHET["dmg"]  # two clicks, a tick apart
     assert a.charges["ricochet"] == 0
 
 
@@ -2136,11 +2445,11 @@ def test_per_skiff_caps_on_specials_and_the_room_cap():
     g, a, b = boxed()
     at(a, 5 * TILE, 5 * TILE)
     a.ax, a.ay = 8 * TILE, 5 * TILE
-    for _ in range(5):
+    for _ in range(7):
         g._launch_ric(a, 0.0)
         g._launch_wisp(a, 0.0)
         g._throw(a)
-    assert len(g.rics) == sk.RICOCHET["per_ship"] and len(g.wisps) == sk.SEEKER["per_ship"]
+    assert len(g.rics) == sk.RICOCHET["per_ship"] == 6 and len(g.wisps) == sk.SEEKER["per_ship"]
     assert len(g.flasks) == sk.GRENADE["per_ship"]
     while g.projectiles() < sk.MAX_PROJECTILES:
         g.pid_seq += 1
@@ -2235,21 +2544,25 @@ def fill_bolts(g):
 
 
 def fill_specials(g):
-    """Every skiff at its special caps (3 ricochets, 3 missiles, 2 grenades), inside the 200 room cap (fill_bolts tops
-    up to it)."""
+    """Every skiff's full charges in the air (3 ricochets, 3 missiles, 2 grenades), inside the 200 room cap (fill_bolts
+    tops up to it). Not `per_ship` ricochets: 6 can't be reached with 3 charges at 5 s each and a 3 s life, and 24 x 11
+    shots would be past the room cap."""
     rng = random.Random(9)
     for s in g.skiffs.values():
-        for k in range(sk.RICOCHET["per_ship"]):
+        for k in range(sk.RICOCHET["max"]):
             g.pid_seq += 1
             a = rng.uniform(0, 2 * math.pi)
             g.rics.append({"id": g.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "vx": math.cos(a) * 800,
                            "vy": math.sin(a) * 800, "leg": 0.0, "n": 0, "life": 3.0})
+        for _ in range(sk.SEEKER["per_ship"]):
             g.pid_seq += 1
+            a = rng.uniform(0, 2 * math.pi)
             g.wisps.append({"id": g.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "a": a, "life": 0.44})
         for _ in range(sk.GRENADE["per_ship"]):
             g.pid_seq += 1
             g.flasks.append({"id": g.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "a": 0.3,
                              "vx": 382, "vy": 118, "left": 100.0, "tx": s.x + 300.0, "ty": s.y + 300.0})
+    assert len(g.skiffs) * (sk.RICOCHET["max"] + sk.SEEKER["per_ship"] + sk.GRENADE["per_ship"]) <= sk.MAX_PROJECTILES
     del g.bolts[:len(g.rics) + len(g.wisps) + len(g.flasks)]  # the room cap counts every projectile
 
 
@@ -3143,18 +3456,18 @@ def test_bounce_gate_catches_a_bank_shot_into_a_base():
 
 
 def test_captures_formula_is_rules_v2():
-    """Rules v2 (owner rules 18-21) at owner rules 25/26/28's numbers: defender DPS 20.9 = laser 30 x 0.32 + 11.17 from
-    the special charges (feedback batch 1: grenade regen 11.8, was 21.0 / 11.25); runners 0.9 x 96, carriers 0.9 x 52.8, a 10-minute match. Worked numbers at w = 5, normal 40:
-    carrier 48 / 52 / 56 / 60 -> 0.10 / 0.06 / 0.04 / 0.02; the v2 arenas (Orbital Yards 51.1 / 53.3, Relay Station
-    41.5 / 51.4) -> 0.04 / 0.06. KNOWN GAP: the v2 arenas were sized for 240 px/s ships; at 96 px/s the formula's
+    """Rules v2 (owner rules 18-21) at owner rules 25/26/28's numbers: defender DPS 22.5 = laser 30 x 0.32 + 12.73 from
+    the special charges (owner 8872185d: three bouncing lasers kill, was 20.9 / 11.17); runners 0.9 x 96, carriers 0.9 x 52.8, a 10-minute match. Worked numbers at w = 5, normal 40:
+    carrier 48 / 52 / 56 / 60 -> 0.066 / 0.038 / 0.022 / 0.013; the v2 arenas (Orbital Yards 51.1 / 53.3, Relay Station
+    41.5 / 51.4) -> 0.027 / 0.040. KNOWN GAP: the v2 arenas were sized for 240 px/s ships; at 96 px/s the formula's
     2-6 captures per match needs smaller arenas (raised with the owner 2026-12-13)."""
-    assert SM.LASER_DPS == 30 and SM.DEFENDER_DPS == pytest.approx(20.89, abs=0.05)
+    assert SM.LASER_DPS == 30 and SM.DEFENDER_DPS == pytest.approx(22.45, abs=0.05)
     assert 30 * sk.hit_chance("normal", 8 * TILE) + sum(sk.special_dps().values()) == pytest.approx(SM.DEFENDER_DPS)
     assert (SM.RUN_SPEED, SM.CARRY_SPEED, SM.MATCH_S) == (pytest.approx(86.4), pytest.approx(47.52), 600)
-    for c, want in ((48, 0.10), (52, 0.06), (56, 0.04), (60, 0.02)):
-        assert SM.captures(40, c) == pytest.approx(want, abs=0.01)
-    assert SM.captures(51.1, 53.3) == pytest.approx(0.04, abs=0.01)
-    assert SM.captures(41.5, 51.4) == pytest.approx(0.06, abs=0.01)
+    for c, want in ((48, 0.066), (52, 0.038), (56, 0.022), (60, 0.013)):
+        assert SM.captures(40, c) == pytest.approx(want, abs=0.002)
+    assert SM.captures(51.1, 53.3) == pytest.approx(0.027, abs=0.002)
+    assert SM.captures(41.5, 51.4) == pytest.approx(0.040, abs=0.002)
     assert SM.captures(51.1, 53.3, 0) < SM.captures(51.1, 53.3) < SM.captures(51.1, 53.3, 30)
 
 

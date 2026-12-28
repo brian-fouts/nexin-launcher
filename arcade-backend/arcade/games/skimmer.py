@@ -90,9 +90,10 @@ SHOT_MAX = 3.0
 Q_AGE = 0.25  # s: a new bolt of yours carries its firing seq this long (the first view or two; the client adopts it then)
 MANA_MAX, MANA_REGEN = 100.0, 25.0
 FLAG_TOUCH = R + 12  # a skiff touches a banner this close (centre to banner)
-CAPTURE_R = 1.5 * TILE  # the carrier touches its own stand (own banner need not be home)
+CAPTURE_R = 1.5 * TILE  # the carrier touches its own stand, and its own flag is home (owner feedback 3e65ed4f)
 PICKUP_DELAY = 2.0  # a dropped banner can be picked up again after this (its own team returns it at once)
-FLAG_RETURN = 20.0  # an untouched dropped banner goes home after this
+FLAG_RETURN = 10.0  # an untouched dropped banner goes home after this (while it is away its team can't score)
+STAND_WAIT = 10.0  # s a bot carrier waits at its stand for its own flag before it goes for the thief itself
 MATCH_MIN = 10  # owner rule 26: every match lasts 10 minutes; most captures wins, a tie is a draw
 # map pieces (step 9; Rules "Banners (CTF) and modes", "Ley currents")
 PORTAL_CD = 2.0  # a skiff that came through a portal stone can't use one again for this long
@@ -138,12 +139,13 @@ CAUSES = {
 # the selected special if it has a charge (owner rules 18-20, "Special charges"): every ship carries all of them, a
 # match and every life start with none, each regenerates one charge per `regen` s up to `max` (the timer pauses at
 # max), only while alive and out of the pen; death empties every charge and refill bar. `cd` is the refire gap
-# between two charges of the same special.
-# Ricochet (owner rule 16): looks and flies like the laser, 2x its damage, bounces off every full wall (# and %), flies
+# between two charges of the same special: only the missile has one (owner feedback 8872185d: "grenade throws should have
+# zero cooldown. exactly 0 ... no cooldown for firing bouncy either"). Without a gap one press is one shot (Skiff.taps).
+# Ricochet (owner rule 16): looks and flies like the laser, three hits kill (owner 8872185d), bounces off every full wall (# and %), flies
 # over low walls and space; each straight leg runs <= 352 px (the count resets at a bounce), it ends at the 11th wall
 # hit (10 bounces) or after 3.0 s; never hits its shooter or teammates.
-RICOCHET = {"dmg": 24, "cd": 0.4, "regen": 5.0, "max": 3, "speed": 400.0, "leg": 11 * TILE, "bounces": 10, "life": 3.0, "r": 3.0,
-            "per_ship": 3}
+RICOCHET = {"dmg": 34, "cd": 0, "regen": 5.0, "max": 3, "speed": 400.0, "leg": 11 * TILE, "bounces": 10, "life": 3.0, "r": 3.0,
+            "per_ship": 6}  # two full loads: a shot is never lost to firing fast
 # Missile (`seeker`, owner rule 15): straight (no homing) at the laser's speed and range, a direct hit 50; on a plain
 # wall a small blast (radius 32 px to the hull, 15 at the impact point -> 3 at 32 px, blocked by walls); a bounce
 # wall reflects it like a laser (no blast); a miss in the open does nothing.
@@ -158,13 +160,13 @@ SEEKER_LIFE = SEEKER["range"] / SEEKER["speed"]  # 0.88 s
 # (linear in the distance from the burst to the hull), blocked by walls (they pass over low walls, space and one-way
 # walls: rule 41); never the thrower or teammates. Each ship takes at most one hit per burst (a direct-hit ship takes
 # no shrapnel), so shrapnel alone never does more than 30. No arming distance (owner-accepted feedback, no exceptions).
-GRENADE = {"cd": 1.0, "regen": 11.8,  # feedback batch 1 brief: a direct hit kills; a charge every 11.8 s keeps the
+GRENADE = {"cd": 0, "regen": 11.8,  # feedback batch 1 brief: a direct hit kills; a charge every 11.8 s keeps the
            # others' DPM (spread -1.5 .. +0.9% at L 15) and a still target <= 1.40x the ricochet
            "max": 2, "speed": 120.0, "r": 4.0, "kill": 4.0 + R, "pieces": 16, "reach": 128.0,
            "piece_max": 30, "piece_min": 6, "per_ship": 2}
 SPECIALS = {
-    "ricochet": {"cd": RICOCHET["cd"], "regen": RICOCHET["regen"], "max": RICOCHET["max"], "strength": "Flies like the laser for twice the damage and bounces off walls "
-                                                     "up to 10 times: the only shot that banks round a corner."},
+    "ricochet": {"cd": RICOCHET["cd"], "regen": RICOCHET["regen"], "max": RICOCHET["max"], "strength": "Flies like the laser and bounces off walls up to 10 times, "
+                                                     "also round corners: three hits kill."},
     "seeker": {"cd": SEEKER["cd"], "regen": SEEKER["regen"], "max": SEEKER["max"], "strength": "Flies straight as fast as the laser and hits for half a hull; a near "
                                                 "miss on a wall still hurts."},
     "grenade": {"cd": GRENADE["cd"], "regen": GRENADE["regen"], "max": GRENADE["max"], "strength": "Slow, lobbed over every wall to the cursor (anywhere on your screen): a direct "
@@ -190,14 +192,15 @@ WEAPONS = ["bolt"] + SPECIAL_IDS
 #   weave   the share of a duel it spends strafing across its target's line of fire: close up a shot lands before anyone
 #           can react to it, so not flying straight is what makes it miss
 #   think   s between two looks at whether another job has become more useful (`_bot_job`)
+#   again   s between two presses of a bouncing laser or grenade (they have no cooldown; a person's finger is the limit)
 #   slip    s.d. of the error in how useful it judges each job (points): easy bots sometimes pick the wrong one
 BOT_SKILL = {  # Rules v2 "Bot skill"
     "easy": {"err": 7.0, "lead": 0.7, "react": 0.6, "swap": 1.2, "waste": 1.0, "settle": 0.8, "allies": False,
-             "dodge": 0.35, "reflex": 0.4, "weave": 0.0, "think": 1.5, "slip": 10.0},
+             "dodge": 0.35, "reflex": 0.4, "weave": 0.0, "think": 1.5, "slip": 10.0, "again": 1.5},
     "normal": {"err": 3.5, "lead": 0.9, "react": 0.35, "swap": 0.6, "waste": 0.3, "settle": 0.4, "allies": True,
-               "dodge": 0.65, "reflex": 0.22, "weave": 0.5, "think": 0.6, "slip": 4.0},
+               "dodge": 0.65, "reflex": 0.22, "weave": 0.5, "think": 0.6, "slip": 4.0, "again": 0.8},
     "hard": {"err": 2.0, "lead": 1.0, "react": 0.2, "swap": 0.2, "waste": 0.0, "settle": 0.0, "allies": True,
-             "dodge": 0.95, "reflex": 0.15, "weave": 0.85, "think": 0.25, "slip": 0.0},
+             "dodge": 0.95, "reflex": 0.15, "weave": 0.85, "think": 0.25, "slip": 0.0, "again": 0.3},
 }
 DODGE_THINK = 3  # ticks between a bot's looks at the shots around it (0.1 s), staggered by bot index
 WEAVE_R, WEAVE_FREE = 8 * TILE, 3 * TILE  # it weaves with a target this near, never this near its goal (a flag, a switch)
@@ -249,6 +252,7 @@ NEST_GRENADE = (2, 7)  # tiles: a bot grenades a seen enemy it has no laser line
 # one name per seat (24 at 3-4 teams): plain first names, no real people
 BOT_NAMES = ["Ann", "Bram", "Cora", "Dain", "Edda", "Finn", "Greta", "Hugo", "Ilse", "Joss", "Kira", "Lars",
              "Mira", "Nils", "Oona", "Pim", "Quill", "Rhea", "Sten", "Tova", "Ulla", "Vik", "Wren", "Yara"]
+TAP_MAX = 3  # presses of the special that can wait for their tick (one shot a tick)
 REF_V_PERP = SPEED  # Rules v2 hit model: the reference target strafes across the line of fire at full speed ...
 REF_REVERSE = 1.0  # ... and reverses every 1.0 s (a triangle wave; no momentum, so the reversal is instant)
 REF_PHASES = 200  # quadrature points over the reversal phase (closed form, evaluated numerically: no simulation)
@@ -258,6 +262,13 @@ SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "bot_skill": "normal", "neutral": Fa
                    "respawn_wait": int(RESPAWN), "teams": 2}
 MODES = ("ctf", "switches", "deathmatch")  # the lobby choices; anything else falls back to "ctf" (G5)
 DM = "deathmatch"  # owner What's next 2026-12-13: every ship for itself, first to the kill limit (kill_limit)
+
+
+def finite(v):
+    """A client-sent angle as a float, or None for anything that isn't a finite number (text, true, NaN, null)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not abs(v) < 1e9:
+        return None
+    return float(v)
 
 
 def strafe_move(t: float, r: float, v: float = REF_V_PERP, x: float = REF_REVERSE) -> float:
@@ -1007,7 +1018,11 @@ class Skiff:
         self.shots = self.hits = 0
         self.kills_by = {w: 0 for w in WEAPONS}
         self.special = DEFAULT_SPECIAL  # the selected special (wheel / Q / a HUD tile; owner rule 18)
-        self.fire2 = False  # right mouse held
+        self.aa = None  # the angle its player saw when it aimed (feedback 8872185d); None: from here to the aim point
+        self.fire2 = False  # right mouse held (repeats the missile only)
+        self.held2 = False  # ... as the last packet said it (a page without `n2`: going down is a press)
+        self.n2 = None  # the page's running count of presses; None: not heard yet, the next one only sets it
+        self.taps = []  # presses waiting for their tick, oldest first: (special, angle, aim x, aim y)
         self.drop = False  # FB5: F pressed while carrying, acted on by the next tick (a latch, not a queue)
         self.charges = {k: 0 for k in SPECIAL_IDS}  # owner rules 18-20: a match starts with none
         self.refill = {k: 0.0 for k in SPECIAL_IDS}  # s toward the next charge (paused at max, 0 while dead)
@@ -1131,6 +1146,8 @@ class Game(BaseGame):
         s = self.skiffs[pid]
         s.mx = s.my = 0.0
         s.fire = s.fire2 = s.drop = False
+        s.taps.clear()
+        s.n2 = None  # what was pressed while nobody could hear it is never fired
 
     def cap_teams(self):
         """Step 9 (OW11): at Start the team count is capped by the seated ships (teams = min(teams, ships), at least
@@ -1224,8 +1241,10 @@ class Game(BaseGame):
             ar = self.arena
             s.ax = num(msg.get("ax"), s.x, -500, ar.w + 500)
             s.ay = num(msg.get("ay"), s.y, -500, ar.h + 500)
+        aa = finite(msg.get("aa"))
+        s.aa = None if aa is None else math.remainder(aa, 2 * math.pi)
         s.fire = bool(msg.get("fire"))  # a held state: the cooldown and mana decide when it fires (S2)
-        s.fire2 = bool(msg.get("fire2"))  # the special, held: its charges and refire gap decide (S2)
+        self._presses(s, msg)  # before a new selection: they were made with the old one
         if bool(msg.get("drop")) and s.carry is not None and s.alive:  # FB5: F, latched (any number = one drop)
             s.drop = True
         if "special" in msg:  # a selection: a known id, anywhere, alive or in the pen (owner rule 18; G2)
@@ -1240,6 +1259,23 @@ class Game(BaseGame):
             a = num(msg.get("aspect"), s.aspect, ASPECT_MIN, ASPECT_MAX)
             if a != s.aspect:
                 s.aspect, s.aspect_t = a, self.t
+
+    @staticmethod
+    def _presses(s, msg):
+        """The special's button. Every press is one shot (owner feedback 8872185d), also two between packets: `n2`
+        counts them on the page. A page without it: the button going down is one press. A count that went back is a
+        reloaded page: it starts over."""
+        was, s.held2 = s.held2, bool(msg.get("fire2"))
+        s.fire2 = s.held2
+        if "n2" in msg:
+            n, new = msg["n2"], 0
+            if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 2 ** 31:
+                new = 0 if s.n2 is None else max(0, n - s.n2)
+                s.n2 = n
+        else:
+            new = int(s.held2 and not was)
+        for _ in range(min(new, TAP_MAX - len(s.taps))):
+            s.taps.append((s.special, s.aa, s.ax, s.ay))
 
     # ------------------------------------------------------------ simulation
     def step(self, dt):
@@ -1311,6 +1347,8 @@ class Game(BaseGame):
             if s.gap[k] > 0:
                 s.gap[k] = s.gap[k] - dt if s.gap[k] - dt > 1e-9 else 0.0  # float ticks: 12 x 1/30 = 0.4
         s.mana = min(MANA_MAX, s.mana + MANA_REGEN * dt)
+        if not s.alive:
+            s.taps.clear()
         if s.drop and (not s.alive or s.carry is None):
             s.drop = False  # FB5: an old F never fires later (dead, or not carrying)
         if not s.alive:
@@ -1332,7 +1370,7 @@ class Game(BaseGame):
                 self.move(s, dt)
                 if s.mx or s.my:
                     s.hd = math.atan2(s.my, s.mx)
-                s.a = math.atan2(s.ay - s.y, s.ax - s.x)
+                s.a = self._aim(s, s.aa, s.ax, s.ay)
                 if s.fire and s.cd <= 0 and s.mana >= BOLT["mana"] and self.projectiles() < MAX_PROJECTILES:
                     self._fire(s)
             return
@@ -1349,11 +1387,23 @@ class Game(BaseGame):
             want = math.atan2(s.my, s.mx)
             turn = (want - s.hd + math.pi) % (2 * math.pi) - math.pi
             s.hd += clamp(turn, -10 * dt, 10 * dt)
-        s.a = math.atan2(s.ay - s.y, s.ax - s.x)
+        s.a = self._aim(s, s.aa, s.ax, s.ay)
         if s.fire and s.cd <= 0 and s.mana >= BOLT["mana"]:
             self._fire(s)
-        if s.fire2 and s.charges[s.special] > 0 and s.gap[s.special] <= 0:
-            self._special(s)
+        if s.taps:  # a press: one shot, now or never (no charge: forgotten, not saved)
+            sp, aa, ax, ay = s.taps.pop(0)
+            if s.charges[sp] > 0 and s.gap[sp] <= 0:
+                self._special(s, sp, self._aim(s, aa, ax, ay), ax, ay)
+        elif s.fire2 and s.charges[s.special] > 0 and s.gap[s.special] <= 0 and \
+                (s.ai is not None or SPECIALS[s.special]["cd"] > 0):  # held: only the missile repeats
+            self._special(s, s.special, s.a, s.ax, s.ay)
+
+    @staticmethod
+    def _aim(s, aa, ax, ay) -> float:
+        """Where a shot goes: along the angle the player saw (`aa`), else from the ship's place here to the aim point.
+        The screen is ahead of this place by the round trip, so with the cursor close by the two differ by 16 degrees
+        and more (feedback 8872185d: "lasers fired the wrong direction")."""
+        return math.atan2(ay - s.y, ax - s.x) if aa is None else aa
 
     @staticmethod
     def _regen(s, dt):
@@ -1624,9 +1674,7 @@ class Game(BaseGame):
         return True
 
     # ------------------------------------------------------------ specials (Rules v2, owner rules 14-16)
-    def _special(self, s):
-        sp = s.special
-        a = s.a
+    def _special(self, s, sp, a, ax, ay):
         if s.ai is not None and sp in ("ricochet", "seeker"):
             a += self.rng.gauss(0.0, math.radians(BOT_SKILL[self.skill]["err"]))
         if sp == "ricochet":
@@ -1634,7 +1682,7 @@ class Game(BaseGame):
         elif sp == "seeker":
             self._launch_wisp(s, a)
         elif sp == "grenade":
-            self._throw(s)
+            self._throw(s, ax, ay)
         s.charges[sp] -= 1
         s.gap[sp] = SPECIALS[sp]["cd"]
 
@@ -1958,6 +2006,7 @@ class Game(BaseGame):
         v.alive, v.hp, v.respawn = False, 0, float(self.settings["respawn_wait"])
         v.vx = v.vy = 0.0
         v.fire = v.fire2 = False
+        v.taps.clear()
         self._empty(v)
         v.deaths += 1
         v.drop = False
@@ -2038,14 +2087,17 @@ class Game(BaseGame):
                 if f["state"] not in ("home", "dropped") or dist(s.x, s.y, f["x"], f["y"]) > FLAG_TOUCH:
                     continue
                 if f["team"] != s.team and s.carry is None and (f["state"] == "home" or f["wait"] <= 0):
-                    f.update(state="carried", pid=s.pid)
+                    f.update(state="carried", pid=s.pid, by=s.team)
                     s.carry = f["team"]
                     self._event("flag", e="taken", tm=f["team"], who=s.name, pid=s.pid, by=s.team)
                 elif f["team"] == s.team and f["state"] == "dropped":
                     self._home(f)
                     s.returns += 1
                     self._event("flag", e="returned", tm=f["team"], who=s.name, by=s.team)
-            if s.carry is not None and dist(s.x, s.y, *self.arena.stand[s.team]) <= CAPTURE_R:
+            # owner feedback 3e65ed4f: "you shouldn't be able to score if you dont have your own flag"; a carrier waiting
+            # at its stand scores as its flag comes home
+            if s.carry is not None and self.flags[s.team]["state"] == "home" and \
+                    dist(s.x, s.y, *self.arena.stand[s.team]) <= CAPTURE_R:
                 self._capture(s)
 
     def _capture(self, s):
@@ -2451,6 +2503,8 @@ class Game(BaseGame):
         s.fire2 = self._bot_pick(s, e, d)
         if not s.fire2 and self.nteams > 2:
             s.fire2 = self._nest_grenade(s, e, d)
+        if s.fire2 and SPECIALS[s.special]["cd"] <= 0:
+            ai["again"] = self.t + sk["again"]
         if s.fire2 and sk["settle"] > 0:
             s.fire = False
             ai["calm"] = self.t + sk["settle"]
@@ -2569,7 +2623,7 @@ class Game(BaseGame):
         """Step 9 fix round 1 (3-4 teams): a seen enemy NEST_GRENADE tiles off with no laser line (a defender behind
         a firing slit) gets a charged grenade thrown at its tile (fair: the bot sees it; the throw clamp applies)."""
         lo, hi = NEST_GRENADE
-        if not (lo * TILE <= d <= hi * TILE) or s.charges.get("grenade", 0) <= 0 or s.gap.get("grenade", 1) > 0:
+        if not (lo * TILE <= d <= hi * TILE) or s.charges.get("grenade", 0) <= 0 or self.t < s.ai.get("again", 0.0):
             return False
         if self.line_of_fire(s, e.x, e.y) or self.arena.ray(s.x, s.y, e.x, e.y, blast=True) is not None:
             return False  # a clear laser line, or a solid wall (not a slit) between them
@@ -2584,7 +2638,8 @@ class Game(BaseGame):
     def _bot_pick(self, s, e, d) -> bool:
         """Rules v2 "Bot use": the best charged special for the situation (most damage per charge first: grenade,
         missile, ricochet), selected the way a player does (`swap` s to change it; it fires the one it changed to
-        before looking for a better one); no hoarding (fire when charged). Refire gaps apply."""
+        before looking for a better one); no hoarding (fire when charged), but `again` s between two presses of a special
+        without a cooldown."""
         ai = s.ai
         if self.t < ai.get("swap", 0.0):
             return False
@@ -2594,7 +2649,7 @@ class Game(BaseGame):
             order = (held, *(sp for sp in order if sp != held))
         ai["picked"] = None
         for sp in order:
-            if s.charges[sp] <= 0 or s.gap[sp] > 0:
+            if s.charges[sp] <= 0 or s.gap[sp] > 0 or (SPECIALS[sp]["cd"] <= 0 and self.t < ai.get("again", 0.0)):
                 continue
             s.special = sp
             ok = self._bot_special(s, e, d)
@@ -2636,7 +2691,8 @@ class Game(BaseGame):
             return self._bot_hunt(s, foes)
         if s.carry is not None:
             ai["job"] = ("carry", s.carry)
-            return self.arena.stand[s.team]
+            return self._carry_goal(s)
+        ai["stood"] = ai["seek"] = None
         spot = self._job_spot(s, foes)
         if spot is None or self.t >= ai.get("judge", 0.0):
             ai["judge"] = self.t + BOT_SKILL[self.skill]["think"]
@@ -2648,6 +2704,33 @@ class Game(BaseGame):
         if kind == "guard" and not self.obelisks:
             return spot[0] + self.rng.uniform(-96, 96), spot[1] + self.rng.uniform(-96, 96)
         return self._bot_hunt(s, foes) if kind == "hunt" else spot
+
+    def _carry_goal(self, s):
+        """A bot carrier brings its flag home. While its own flag is away it can't score: it waits at its stand at most
+        STAND_WAIT s, or not at all when no other living bot on its team is free to chase (a person may, but nothing
+        is assumed of people), then goes for its own flag itself, still carrying, until that is home. It knows what a
+        player's screen shows: the flag's place only inside its minimap box; else it looks at the thief's stand, and
+        from there back at its own (the thief may have come the other way)."""
+        ai, own = s.ai, self.flags[s.team]
+        home = self.arena.stand[s.team]
+        if own["state"] == "home":
+            ai["stood"] = ai["seek"] = None
+            return home
+        if ai.get("seek") is None:
+            if ai.get("stood") is None and dist(s.x, s.y, *home) <= CAPTURE_R:
+                ai["stood"] = self.t
+            free = any(o is not s and o.team == s.team and o.ai is not None and o.alive and o.carry is None
+                       for o in self.skiffs.values())
+            if free and (ai.get("stood") is None or self.t - ai["stood"] < STAND_WAIT):
+                return home
+            ai["seek"] = "thief"
+        cx, cy, _fw, _fh, iw, ih = self.view_boxes(s)
+        if abs(own["x"] - cx) <= iw and abs(own["y"] - cy) <= ih:
+            return own["x"], own["y"]
+        spots = {"thief": self.arena.stand[own.get("by", (s.team + 1) % self.nteams)], "home": home}
+        if dist(s.x, s.y, *spots[ai["seek"]]) <= CAPTURE_R:
+            ai["seek"] = "home" if ai["seek"] == "thief" else "thief"
+        return spots[ai["seek"]]
 
     def _job_spot(self, s, foes, job=None):
         """Where a job is done, or None when there is nothing (left) to do. Flags, switches and team-mates are on every

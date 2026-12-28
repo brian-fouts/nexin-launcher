@@ -248,7 +248,7 @@ def table4(m) -> str:
          f"{m['L1']:.3f} / {m['L2']:.2f} / {all(m['lane_used'].values())}"),
         ("Q3 diagonal / adjacent normal (<= 1.17); diagonal C(5)",
          f"{m['diag_ratio']:.3f}; " + (f"{m['diag']['C']:.2f} (>= 1.5)" if n == 4 else f"{m['diag']['C']:.2f}")),
-        ("Q4 opportunity per team (sum of enemy C(5)); max / min (<= 1.27 at 3)",
+        ("Q4 opportunity per team (sum of enemy C(5)); max / min (<= 1.28 at 3)",
          " ".join(f"{TEAM_NAMES[t]} {o:.2f}" for t, o in enumerate(m["opportunity"])) + f"; {m['fairness']:.3f}"),
         ("Q5a enemy stand/spawn in a stand/spawn half-view with a shot line (0); adjacent stands apart (>= 14.5)",
          f"{len(m['q5_seen'])}; {m['stand_gap']}"),

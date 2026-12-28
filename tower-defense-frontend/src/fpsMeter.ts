@@ -3,22 +3,24 @@
 // game"; no lag banners or lag popups). A small fixed badge in the bottom-right corner: "60 FPS · 42 ms". The same file
 // is copied into every game frontend (scripts/tests/test_shared_art.sh keeps the copies identical).
 
-/** Frames seen in the last `windowMs` milliseconds, as frames per second. */
+/** The framerate of the slowest frame of the last `windowMs` ms, never above the average (owner 8872185d: "it feels like
+ *  the game is hitching but it says 60 fps": one 100 ms freeze in a second still averaged 55). */
 export class FpsCounter {
-  private times: number[] = [];
+  private frames: { end: number; ms: number }[] = [];
+  private last: number | null = null;
   constructor(private readonly windowMs = 1000) {}
 
   /** Call once per frame with the frame's timestamp (ms). */
   tick(now: number) {
-    this.times.push(now);
-    while (this.times.length && now - this.times[0] > this.windowMs) this.times.shift();
+    if (this.last !== null && now > this.last) this.frames.push({ end: now, ms: now - this.last });
+    this.last = now;
+    while (this.frames.length && now - this.frames[0].end >= this.windowMs) this.frames.shift();
   }
 
   get fps(): number {
-    const n = this.times.length;
-    if (n < 2) return 0;
-    const span = this.times[n - 1] - this.times[0];
-    return span > 0 ? ((n - 1) * 1000) / span : 0;
+    let longest = 0;
+    for (const f of this.frames) longest = Math.max(longest, f.ms);
+    return longest > 0 ? 1000 / longest : 0;
   }
 }
 
@@ -95,7 +97,7 @@ export function watchPing(ws: WebSocket): () => void {
 export function mountFps(parent: HTMLElement = document.body): () => void {
   const el = document.createElement("div");
   el.setAttribute("data-fps", "");
-  el.title = "Framerate · round trip to the game server (ping)";
+  el.title = "Framerate (slowest frame of the last second) · round trip to the game server (ping)";
   el.style.cssText = "position:fixed;right:6px;bottom:6px;z-index:2147483647;pointer-events:none;display:flex;gap:6px;" +
     "font:600 11px/1 ui-monospace,Menlo,Consolas,monospace;padding:3px 6px;border-radius:4px;background:rgba(0,0,0,.55);" +
     "white-space:nowrap";

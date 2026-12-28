@@ -193,18 +193,19 @@ export const CHUNK_PX = 1024;
 export const layerBytes = () => GALAXY_LAYERS.reduce((a, l) => a + l.size * l.size * 4, 0);
 
 // ------------------------------------------------------------------------------------------------ input (N4)
-export interface Command { mx: number; my: number; ax: number; ay: number; fire: 0 | 1; fire2: 0 | 1; seq: number }
+export interface Command { mx: number; my: number; ax: number; ay: number; fire: 0 | 1; fire2: 0 | 1; seq: number;
+  /** special presses so far (every one is a shot; the server fires what is new) */ n2: number }
 
 /** Builds the input packets: WASD -> a normalised thrust (8-way), the aim point in world px, fire held, and an
  *  increasing seq (wraps below 2^31) that the server echoes back for prediction (step 6). */
 export class InputSeq {
   seq = 0;
-  command(keys: Set<string>, aimX: number, aimY: number, fire: boolean, fire2 = false): Command {
+  command(keys: Set<string>, aimX: number, aimY: number, fire: boolean, fire2 = false, n2 = 0): Command {
     this.seq = this.seq >= 2 ** 31 - 1 ? 1 : this.seq + 1;
     const [x, y] = moveVector(keys);
     const m = Math.hypot(x, y);
     return { mx: m > 0 ? round2(x / m) : 0, my: m > 0 ? round2(y / m) : 0, ax: Math.round(aimX), ay: Math.round(aimY),
-      fire: fire ? 1 : 0, fire2: fire2 ? 1 : 0, seq: this.seq };
+      fire: fire ? 1 : 0, fire2: fire2 ? 1 : 0, seq: this.seq, n2 };
   }
 }
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -507,6 +508,10 @@ export const PREDICT = { maxReplay: 30, frameTicks: 10, smoothMs: 100, snapPx: 6
 /** A release's held offset settles onto the server at this speed (px/s, a quarter of full speed): once the server has
  *  stopped too, and on the next start, so the drawn ship never lurches (v2 step 7, the verifier's release gap). */
 export const SETTLE_PXS = 60;
+/** Hitching, cause 1 (owner 8872185d): the replay count flips between two values, so views put your ship one tick's travel
+ *  ahead or behind along its flight, again and again. Such a gap is held: the drawn ship doesn't move for it until it has
+ *  lasted this many views, then it is given back at EASE_PXS (an eighth of full speed: not seen). */
+export const HOLD_VIEWS = 5, EASE_PXS = 12;
 
 /** The arena's tiles as flat arrays (the server's Arena.solid / Arena.low; V3: ships are blocked by both, shots only
  *  by solid). */
@@ -622,9 +627,10 @@ export class TileGrid {
     }
     return false;
   }
-  /** skimmer.Arena.trace: the DDA over the tiles the segment crosses (start tile included), testing each wall tile's
+  /** (`back`: the segment is followed against the shot's flight, which counts for one-way walls.)
+   *  skimmer.Arena.trace: the DDA over the tiles the segment crosses (start tile included), testing each wall tile's
    *  bars. Fills `out` (t 0..1, the face normal) and returns true at the first bar or the platform's edge. */
-  trace(x1: number, y1: number, x2: number, y2: number, out: { t: number; nx: number; ny: number }, shot = true): boolean {
+  trace(x1: number, y1: number, x2: number, y2: number, out: { t: number; nx: number; ny: number }, shot = true, back = false): boolean {
     const T = this.tile, dx = x2 - x1, dy = y2 - y1;
     let cx = Math.floor(x1 / T), cy = Math.floor(y1 / T);
     const ex = Math.floor(x2 / T), ey = Math.floor(y2 / T);
@@ -639,7 +645,7 @@ export class TileGrid {
       }
       const i = cy * this.cols + cx;
       // a one-way wall: a rail to sight; a shot passes it going its way
-      const nb = this.gate[i] && shot && !this.gateAgainst(i, dx, dy) ? 0 : this.nbars[i];
+      const nb = this.gate[i] && shot && !this.gateAgainst(i, back ? -dx : dx, back ? -dy : dy) ? 0 : this.nbars[i];
       if (nb) {
         let bt = Infinity, bnx = 0, bny = 0;
         for (let r = 0; r < nb; r++) {
@@ -777,6 +783,19 @@ function slideStep(b: Body, nx: number, ny: number, grid: TileGrid): void {
   b.x = nx; b.y = ny;
 }
 
+/** Hitching, cause 2 (owner 8872185d): a view that comes late stopped everyone else for a frame or two, then they jumped.
+ *  While none is there, a ship flies on along its last velocity, at most COAST_MS, and stops at walls. Drawing only. */
+export const COAST_MS = 50;
+const flown = { x: 0, y: 0, vx: 0, vy: 0 };
+export function coast(s: Body, ms: number, grid: TileGrid): void {
+  const t = Math.min(COAST_MS, ms) / 1000;
+  if (!(t > 0) || (!s.vx && !s.vy)) return;
+  flown.x = s.x; flown.y = s.y; flown.vx = s.vx; flown.vy = s.vy;
+  const n = Math.max(1, Math.ceil((Math.hypot(s.vx, s.vy) * t) / SUBSTEP));
+  for (let i = 0; i < n; i++) slideStep(flown, flown.x + (s.vx * t) / n, flown.y + (s.vy * t) / n, grid);
+  s.x = flown.x; s.y = flown.y;
+}
+
 const TURN = 10; // rad/s, the server's hull turn rate toward the input
 
 /** Predicts your own skiff (C4: fixed buffers, nothing allocated per frame or per snapshot).
@@ -798,6 +817,7 @@ export class OwnPredictor implements Body {
   private acc = 0;
   private rest = false; // stopped by a key release: the offset holds (V2) until you move or it grows past a tick
   private soft = false; // the offset left by a release: it settles at SETTLE_PXS, never in one lurch
+  private held = false; private heldFor = 0; private heldSign = 0; // a one-tick gap along the flight (HOLD_VIEWS)
   private releaseSeq = -1; // the input that released the keys (the server stops on it)
   private ticks = 0;
   private from = 0; // FB3: the first history tick that may be replayed (stop() moves it up to `ticks`)
@@ -837,6 +857,17 @@ export class OwnPredictor implements Body {
   stop() {
     if (this.active) this.from = this.ticks;
     this.active = false; this.ox = this.oy = 0; this.rest = false; this.soft = false; this.releaseSeq = -1;
+    this.held = false; this.heldFor = 0;
+  }
+
+  /** After a view: is the offset only a tick's travel along the flight? Then it is held (and counted). */
+  private hold() {
+    const mx = this.x - this.px, my = this.y - this.py, m = Math.hypot(mx, my);
+    const along = m > 0 ? (this.ox * mx + this.oy * my) / m : 0, side = m > 0 ? Math.abs(this.ox * my - this.oy * mx) / m : 0;
+    this.held = !this.rest && !this.soft && m > 0.5 && side < 1 && Math.abs(along) <= m + 0.5; // 0.5: rows are rounded
+    const sign = this.held && Math.abs(along) > 0.5 ? Math.sign(along) : 0;
+    this.heldFor = sign && sign === this.heldSign ? this.heldFor + 1 : sign ? 1 : 0;
+    this.heldSign = sign;
   }
 
   private tick(mx: number, my: number, speed: number, grid: TileGrid) {
@@ -855,6 +886,11 @@ export class OwnPredictor implements Body {
       const m = Math.hypot(this.ox, this.oy), k = m > 0 ? Math.max(0, m - SETTLE_PXS * dtSec) / m : 0;
       this.ox *= k; this.oy *= k;
       if (k === 0) this.soft = false;
+    } else if (this.held && Math.hypot(this.x - this.px, this.y - this.py) > 0.5) { // (stopped by a wall: as any gap)
+      if (this.heldFor >= HOLD_VIEWS) {
+        const m = Math.hypot(this.ox, this.oy), k = m > 0 ? Math.max(0, m - EASE_PXS * dtSec) / m : 0;
+        this.ox *= k; this.oy *= k;
+      }
     } else if (!this.rest) {
       const k = Math.exp((-dtSec * 1000) / (PREDICT.smoothMs / 4)); // ~2% of a gap left after 100 ms
       this.ox *= k; this.oy *= k;
@@ -920,6 +956,7 @@ export class OwnPredictor implements Body {
       this.gap = Math.hypot(ex, ey);
       if (this.gap < PREDICT.snapPx) { this.ox = ex; this.oy = ey; } else { this.rest = false; this.soft = false; }
     } else this.gap = 0;
+    this.hold();
     // the server has stopped on your release: the drawn ship settles onto it while you stand still
     if (this.rest && this.releaseSeq >= 0 && me.seq >= this.releaseSeq && !me.vx && !me.vy) { this.rest = false; this.releaseSeq = -1; }
   }
@@ -1040,11 +1077,15 @@ export class BoltTracker {
         b.fx0 = sx; b.fy0 = sy;
         if (shooter(r, m)) { b.ox = m.x - sx; b.oy = m.y - sy; b.fx0 = m.x; b.fy0 = m.y; }
       } else if (!b.own || b.vx !== r[3] || b.vy !== r[4]) {
-        if (b.own) { // a bounce: follow the server path from here, fading the gap
-          const px = this.posX(b, now), py = this.posY(b, now);
-          b.own = false; b.ox = px - sx; b.oy = py - sy; b.tf = now;
-        }
-        b.bx = sx; b.by = sy; b.tb = now; b.vx = r[3]; b.vy = r[4];
+        if (b.own && grid) { // a bounce, drawn already (your bolt is ahead of the server): onto the server's new line where it is
+          const x1 = this.posX(b, now), y1 = this.posY(b, now);
+          clipShot(grid, b.ax, b.ay, x1, y1, clipOut, { vx: b.vx, vy: b.vy });
+          const sp = Math.hypot(r[3], r[4]) || 1, ux = r[3] / sp, uy = r[4] / sp;
+          const along = (clipOut.x - r[1]) * ux + (clipOut.y - r[2]) * uy;
+          b.bx = r[1] + ux * along; b.by = r[2] + uy * along;
+          b.ox = along > 0 ? clipOut.x - b.bx : 0; b.oy = along > 0 ? clipOut.y - b.by : 0; b.tf = now;
+        } else { b.own = false; b.bx = sx; b.by = sy; }
+        b.tb = now; b.vx = r[3]; b.vy = r[4];
       }
       b.seen = true;
       b.tg = 0;
@@ -1068,9 +1109,9 @@ export class BoltTracker {
         let ax = b.ax, ay = b.ay;
         // a row's rounded point can sit a hair inside the bar it just bounced off: start the clip a step on
         if (grid.inWall(ax, ay)) { ax += b.dx * 1.5; ay += b.dy * 1.5; }
-        clipShot(grid, ax, ay, b.x, b.y, clipOut);
+        clipShot(grid, ax, ay, b.x, b.y, clipOut, b);
         b.x = clipOut.x; b.y = clipOut.y;
-        if (clipOut.hit === 2) { b.dx = clipOut.dx; b.dy = clipOut.dy; } // reflected: the head turns before the server says
+        if (clipOut.hit === 2) { b.dx = clipOut.dx; b.dy = clipOut.dy; } // on the leg before or after the bounce: that leg's way
         if (b.tg && clipOut.hit) b.spent = true; // a gone bolt met its wall: it ends there (the server's puff or bounce)
       }
       // walking dead: an enemy bolt reaching your doomed ship's hull is the moment you are shown dead; it ends there
@@ -1182,6 +1223,13 @@ export const SELECT_KEY = "q";
 export const DROP_KEY = "f";
 /** The HUD hint while you carry a flag (the bottom panel's hint slot, never on the map). */
 export const DROP_HINT = "F: drop flag";
+/** Owner 3e65ed4f: you score only with your own flag at home, so while it is away the hint says why nothing happens. */
+export const FLAG_GONE_HINT = `Your flag is gone: get it back to score \u00b7 ${DROP_HINT}`;
+/** The hint while you carry: `flags` are the view's rows, `tm` your team (a map without a flag of yours: the drop key only). */
+export function carryHint(flags: readonly { tm: number; st: string }[], tm: number): string {
+  for (const f of flags) if (f.tm === tm) return f.st === "home" ? DROP_HINT : FLAG_GONE_HINT;
+  return DROP_HINT;
+}
 /** The server's static `specials` table: shown name, refire gap, regen per charge, max charges, strength / weakness. */
 export interface SpecialInfo { name: string; cd: number; regen?: number; max?: number; strength: string; weak: string }
 export interface SpecialRow {
@@ -1267,33 +1315,44 @@ export function shrapnelLines(x: number, y: number, a: number, r: number[], out:
   return out;
 }
 
+/** How a shot flies at its row: its velocity, and whether every wall bounces it (a bouncing laser). */
+export interface Flight { vx: number; vy: number; bank?: boolean }
 const clipOut = { x: 0, y: 0, dx: 1, dy: 0, hit: 0 };
 /** A shot's drawn path from (x0, y0) to (x1, y1) through the grid (cell DDA): at a wall face the head stops there
  *  (hit 1); at a bounce wall face ("%") it reflects at the angle of incidence and flies on for the rest of the way
- *  (hit 2; up to 3 bounces). Low walls and space don't stop shots. Writes the head and its unit direction into `out`. */
+ *  (hit 2; up to 3 bounces). Low walls and space don't stop shots. Writes the head and its unit direction into `out`.
+ *  With `f` the direction is the way it flies there. That matters when the drawn moment is before the row's (others are
+ *  drawn 100 ms behind): then the path is followed back in time, through the bounce it had not made yet, and it used to
+ *  point backwards (owner 8872185d: "lasers fired the wrong direction"). */
 export function clipShot(grid: TileGrid, x0: number, y0: number, x1: number, y1: number,
-  out = { x: 0, y: 0, dx: 1, dy: 0, hit: 0 }): { x: number; y: number; dx: number; dy: number; hit: number } {
-  const T = grid.tile, EPS = 0.01;
+  out = { x: 0, y: 0, dx: 1, dy: 0, hit: 0 }, f?: Flight): { x: number; y: number; dx: number; dy: number; hit: number } {
+  const T = grid.tile, EPS = 0.01, fs = f ? Math.hypot(f.vx, f.vy) || 1 : 1;
+  let fx = f ? f.vx / fs : 0, fy = f ? f.vy / fs : 0;
+  const back = f !== undefined && fx * (x1 - x0) + fy * (y1 - y0) < 0;
+  if (f) {
+    if (f.bank && grid.inWall(x0, y0)) { x0 += fx * 1.5; y0 += fy * 1.5; } // a rounded row, a hair inside the bar it left
+    out.dx = fx; out.dy = fy;
+  }
   let x = x0, y = y0, vx = x1 - x0, vy = y1 - y0;
   let left = Math.hypot(vx, vy);
   out.hit = 0;
   if (left < 1e-9) { out.x = x1; out.y = y1; return out; }
   vx /= left; vy /= left;
-  if (grid.inWall(x, y)) { out.x = x1; out.y = y1; out.dx = vx; out.dy = vy; return out; } // started inside: leave it
+  if (grid.inWall(x, y)) { out.x = x1; out.y = y1; if (!f) { out.dx = vx; out.dy = vy; } return out; } // started inside: leave it
   for (let bounces = 0; bounces <= 3 && left > 0;) {
-    if (!grid.trace(x, y, x + vx * left, y + vy * left, trc)) { x += vx * left; y += vy * left; left = 0; break; }
+    if (!grid.trace(x, y, x + vx * left, y + vy * left, trc, true, back)) { x += vx * left; y += vy * left; left = 0; break; }
     const d = trc.t * left, nx = trc.nx, ny = trc.ny;
     x += vx * d; y += vy * d; left -= d;
     // the wall tile just behind the face: a bounce wall ("%") reflects, anything else stops the head
     const cx = Math.floor((x - nx * 0.5) / T), cy = Math.floor((y - ny * 0.5) / T);
-    if (!grid.wardAt(cx, cy) || bounces >= 3) { out.hit = 1; x -= vx * EPS; y -= vy * EPS; left = 0; break; }
+    if ((!grid.wardAt(cx, cy) && !f?.bank) || bounces >= 3) { out.hit = 1; x -= vx * EPS; y -= vy * EPS; left = 0; break; }
     out.hit = 2;
-    if (nx) vx = -vx;
-    if (ny) vy = -vy;
+    if (nx) { vx = -vx; fx = -fx; }
+    if (ny) { vy = -vy; fy = -fy; }
     x += vx * EPS; y += vy * EPS;
     bounces++;
   }
-  out.x = x; out.y = y; out.dx = vx; out.dy = vy;
+  out.x = x; out.y = y; out.dx = f ? fx : vx; out.dy = f ? fy : vy;
   return out;
 }
 

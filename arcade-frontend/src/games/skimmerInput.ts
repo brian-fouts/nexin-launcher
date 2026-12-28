@@ -45,12 +45,15 @@ export interface PointerLike { type: string; button: number; buttons: number }
  *  is held comes as a pointermove, and a swallowed release shows on the next move. Only a press on the canvas fires. */
 export class FireButtons {
   down = false; right = false;
+  /** Presses of the special so far, right button and E alike (owner 8872185d: each one is a shot, however fast). Only
+   *  grows: packets carry the count, so presses between two packets are not lost and a repeated packet adds none. */
+  presses = 0;
   /** True when either changed. */
   sync(e: PointerLike, onCanvas: boolean): boolean {
     const l = this.down, r = this.right;
     const held = e.type === "pointercancel" ? 0 : e.buttons;
     if (onCanvas && e.button === 0 && held & 1) this.down = true;
-    if (onCanvas && e.button === 2 && held & 2) this.right = true;
+    if (onCanvas && e.button === 2 && held & 2) { if (!this.right) this.presses++; this.right = true; }
     if (!(held & 1)) this.down = false;
     if (!(held & 2)) this.right = false;
     return l !== this.down || r !== this.right;
