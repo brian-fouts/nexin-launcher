@@ -379,6 +379,13 @@
 .shop-cell.full { cursor: not-allowed; }
 .shop-cell.full .pic, .shop-cell.full .cost { filter: grayscale(1) brightness(.6); opacity: .6; }
 .shop-cell.off .pic { filter: grayscale(.85) brightness(.65); }
+/* cards (ShopDef.cards, Capture the Flag; shopLogic CARD): key and price on top, the picture, the name, what it is for */
+.shop.cards .shop-cell { flex-direction: column; justify-content: flex-start; padding-top: 14px; }
+.shop.cards .shop-cell .pic { flex: none; }
+.shop.cards .shop-cell .nm, .shop.cards .shop-cell .ln { max-width: 100%; padding: 0 2px; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop.cards .shop-cell .nm { margin-top: 2px; font: 700 11px/13px system-ui, sans-serif; }
+.shop.cards .shop-cell .ln { font: 10px/12px system-ui, sans-serif; color: var(--hud-dim); }
+.shop.cards .shop-cell .lv { left: auto; right: 16px; top: 44px; bottom: auto; font: 700 11px/12px system-ui, sans-serif; }
 /* a group's heading (Chonk's Items, step 8): its own row across the grid (shopLogic GROUP_H = 18) */
 .shop-group { grid-column: 1 / -1; height: 18px; align-self: end; font-family: var(--hud-serif); font-weight: 700; font-size: 13px; color: var(--hud-brass-hi); border-bottom: 1px solid var(--hud-iron); }
 .shop-grid.grouped { grid-auto-rows: auto; }  /* cells keep their own height; a heading row is 18 px */
@@ -558,10 +565,15 @@
 .cmdbar.small-tiles .cmdtile .ic { font-size: 23px; }
 .cmdbar.small-tiles .cmdtile .ic img { max-width: 52px; max-height: 36px; }
 
-/* ---- split panel (CTF, docs/art/arcade-hud.md "Capture the Flag bottom panel"): actions 2x2 | log column (the rest,
-   at least 340) | board (commandBarLogic splitBoardW: 390 at 1280, 606 at 1920) | inventory 3x2 at the right edge */
+/* ---- split panel (CTF, docs/art/arcade-hud.md "Capture the Flag bottom panel"): actions 2x2 | inventory 3x2 | log column
+   (the rest, at least 340) | board (commandBarLogic splitBoardW: 390 at 1280, 606 at 1920) */
 .cmdbar.split > .cmdbar-left { flex: 1 1 0; width: auto; min-width: 340px; }
 .cmdbar.split > .cmdbar-grid { flex: none; }
+/* its pictures (flintlockIcons.ts, frames up to 52 x 36) and one-line names; "Blunderbuss" is 57 of the 58 px at 10 px */
+.cmdbar.split .ff-ic { display: block; flex: none; background-repeat: no-repeat; }
+.cmdbar.split .cmdtile:not(:disabled):not(.cooling) .ic { filter: none; }
+.cmdbar.split .cmdtile .nm { white-space: nowrap; }
+.cmdbar.split .cmdtile.long .nm { font-size: 10px; letter-spacing: -.3px; }
 /* the team board: one column per team, a head over its players stacked (16 + 6 x 20 = 136 <= 146) */
 .hud-board.teams { display: flex; gap: 6px; }
 .hud-team { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }

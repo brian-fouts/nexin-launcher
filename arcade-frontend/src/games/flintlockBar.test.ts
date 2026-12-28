@@ -1,10 +1,7 @@
-// Feedback d0cc4645 (plan docs/arcade/flintlock-flags.md "Player feedback d0cc4645" step 2, tech FS2-FS4): the real
-// flintlock client in a tiny DOM (scene, shop and HUD shell stubbed; the bar's tiles are mini elements). The bar is 5
-// fixed slots Q E R F G of owned gadgets, built once; buys land in the first empty (or saved) slot; dragging a tile
-// onto another swaps them and is remembered; a drag never fires, walks or aims.
+// Capture the Flag's bottom bar and HUD lines (feedback 3e65ed4f, plan docs/arcade/flintlock-flags.md 2026-12-28 step 3):
+// the real flintlock client in a tiny DOM (scene, shop and HUD shell stubbed; the bar's tiles are mini elements).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { PREFS_KEY } from "./flintlockLogic";
 
 vi.mock("../audio", () => ({ play: () => {}, loadClips: () => {} }));
 vi.mock("./flintlock.css", () => ({}));
@@ -16,13 +13,15 @@ let built: { key: string; label: string; hot: string }[][] = [];
 let els = new Map<string, MiniEl>();
 let labels = new Map<string, { icon: string; label: string }>();
 let costs = new Map<string, string>();
+let updates = new Map<string, any>();
+let hints: string[] = [], boards: any[] = [], afforded = 0;
 let dom: MiniDom;
 
 vi.mock("./hud", () => ({
   Hud: class {
     bottomH = 120;
     bar = {
-      update: (k: string, s: { cost?: string }) => { if (s.cost !== undefined) costs.set(k, s.cost); },
+      update: (k: string, s: { cost?: string }) => { updates.set(k, s); if (s.cost !== undefined) costs.set(k, s.cost); },
       relabel: (k: string, s: { icon: string; label: string }) => { labels.set(k, { icon: s.icon, label: s.label }); },
       tileEl: (k: string) => els.get(k),
     };
@@ -38,10 +37,10 @@ vi.mock("./hud", () => ({
         els.set(t.key, b);
       });
     }
-    resources() {} scoreboard() {} afford() {} fit() {} board() {} teams() {} hold() {}
+    resources() {} scoreboard() {} afford() { afforded++; } fit() {} board() {} teams(b: any) { boards.push(b); } hold() {}
     select(x: any) { selected.push(x); }
     log(t: string, k?: string) { logged.push([t, k ?? ""]); }
-    message(t: string) { messages.push(t); } goal() {} hint() {} clearMessage() {} destroy() {}
+    message(t: string) { messages.push(t); } goal() {} hint(t: string) { hints.push(t); } clearMessage() {} destroy() {}
   },
 }));
 vi.mock("./flintlockScene", () => ({
@@ -59,7 +58,7 @@ const GADGETS = ["bomb", "tonic", "tar", "mantlet", "keg"];
 const ST = {
   arena: "Quarry", blurb: "", tile: 80, lh: 40, wall_h: 110, grid: ["000", "000", "000"], w: 240, h: 240,
   bases: [[40, 40], [200, 200]], base_r: 320, capture_r: 60, view: 900, teams: ["red", "green"],
-  guns: { musket: { name: "Long musket", desc: "", kind: "ball", reload: 1.6, range: 900 } },
+  guns: { musket: { name: "Long musket", desc: "", kind: "ball", reload: 1.6, range: 900, role: "Sniper: far" } },
   gadgets: Object.fromEntries(GADGETS.map((k) => [k, { name: `N-${k}`, desc: "", cost: 10 }])),
   swap_lock: 5, jump_cd: 2,
 };
@@ -90,19 +89,9 @@ const start = async () => {
   state({}, ST);
   sent = [];
 };
-const slotLabels = () => [0, 1, 2, 3, 4, 5].map((i) => labels.get(`slot-${i}`)?.label ?? "");
+const cells = () => GADGETS.map((g) => labels.get(`gadget-${g}`)?.label ?? "");
+const stateMe = (o: Record<string, unknown>, fl?: unknown) => { now += 50; client.state({ ...view({ ...me({}), ...o } as any), fl }, [], undefined, now); client.frame(now); };
 const key = (code: string) => dom.dispatch(dom.window, "keydown", { key: code.slice(3).toLowerCase(), code, repeat: false });
-const tile = (i: number) => els.get(`slot-${i}`)!;
-const mid = (i: number) => { const r = tile(i).getBoundingClientRect(); return [r.left + 30, r.top + 30] as const; };
-/** A drag from slot `i` released at (x, y): down, move past the threshold, up (captured: the up lands on the tile). */
-const drag = (i: number, x: number, y: number) => {
-  const t = tile(i), r = t.getBoundingClientRect();
-  dom.dispatch(t, "pointerdown", { button: 0, clientX: r.left + 30, clientY: r.top + 30, pointerId: 1 });
-  dom.dispatch(t, "pointermove", { clientX: x, clientY: y, pointerId: 1 });
-  dom.dispatch(t, "pointerup", { button: 0, clientX: x, clientY: y, pointerId: 1 });
-  dom.dispatch(t, "click", { button: 0 }); // the browser's click after a captured release
-};
-const gameInput = () => sent.filter((m) => m.fire === 1 || "go" in m || "ax" in m || m.act);
 
 beforeEach(async () => {
   dom = miniDom();
@@ -114,106 +103,99 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no network in tests")));
   vi.useFakeTimers(); // the 50 ms input packet never runs: every send below comes from the input under test
   vi.stubGlobal("performance", { now: () => now });
-  built = []; labels = new Map(); costs = new Map(); toasts = []; sent = []; logged = []; messages = []; selected = [];
+  built = []; labels = new Map(); costs = new Map(); updates = new Map(); hints = []; boards = []; afforded = 0; toasts = []; sent = []; logged = []; messages = []; selected = [];
   await start();
 });
 afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-describe("the gadget slot bar", () => {
-  it("is the 2x2 actions then 6 blank slots Q E R / F G V at spawn, built once: the bar size is the same with 0 and 5 gadgets", () => {
+describe("the gadget cells (3e65ed4f: every gadget its own key, always the same)", () => {
+  it("the 2x2 actions, then Q E R / F G and a blank cell, built once: the same size with 0 and 5 gadgets", () => {
     expect(built).toHaveLength(1);
-    const keys = built[0].map((t) => t.key);
-    // da285863: Fire, Jump / Supplies, Armory (the lead 2x2), then the 3x2 inventory in grid order
-    expect(keys).toEqual(["fire", "jump", "shop", "armory", "slot-0", "slot-1", "slot-2", "slot-3", "slot-4", "slot-5"]);
-    expect(built[0].filter((t) => t.key.startsWith("slot-")).map((t) => t.hot).join("")).toBe("QERFGV");
-    expect(slotLabels()).toEqual(["", "", "", "", "", ""]); // nothing you don't own
+    expect(built[0].map((t) => t.key)).toEqual(["fire", "jump", "shop", "armory", ...GADGETS.map((g) => `gadget-${g}`), "blank"]);
+    expect(built[0].slice(4).map((t) => t.hot)).toEqual(["Q", "E", "R", "F", "G", ""]);
+    state({});
+    expect(cells()).toEqual(["", "", "", "", ""]); // nothing you don't own
     state(Object.fromEntries(GADGETS.map((k) => [k, 1])));
+    expect(cells()).toEqual(["Bomb", "Tonic", "Tar", "Mantlet", "Keg"]);
     expect(built).toHaveLength(1);
-    expect(slotLabels()).toEqual([...GADGETS.map((k) => `N-${k}`), ""]);
   });
-
-  it("V uses the 6th slot (F2)", () => {
-    const inv = Object.fromEntries(GADGETS.map((k) => [k, 1]));
-    state(inv);
-    sent = [];
-    key("KeyV");
-    expect(sent.filter((m) => m.act)).toEqual([]); // empty 6th slot
-    drag(4, ...mid(5)); // G's gadget onto V
-    expect(slotLabels()[5]).toBe(`N-${GADGETS[4]}`);
-    key("KeyV");
-    expect(sent.at(-1)).toMatchObject({ act: "use", item: GADGETS[4] });
-  });
-
-  it("a bomb goes in Q, a second shows x2 in the same slot, tar goes in the next empty slot; Q uses the bomb", () => {
-    state({ bomb: 1 });
-    expect(slotLabels()[0]).toBe("N-bomb");
-    state({ bomb: 2 });
-    expect(costs.get("slot-0")).toBe("x2");
-    state({ bomb: 2, tar: 1 });
-    expect(slotLabels()).toEqual(["N-bomb", "N-tar", "", "", "", ""]);
+  it("a gadget sits in its own cell whatever you bought first; its key uses it, an empty cell's key does nothing on the server", () => {
+    state({ keg: 1 });
+    state({ keg: 1, bomb: 2 });
+    expect(cells()).toEqual(["Bomb", "", "", "", "Keg"]);
+    expect(costs.get("gadget-bomb")).toBe("x2");
+    key("KeyG");
+    expect(sent.at(-1)).toMatchObject({ act: "use", item: "keg" });
     key("KeyQ");
     expect(sent.at(-1)).toMatchObject({ act: "use", item: "bomb" });
-    key("KeyE");
-    expect(sent.at(-1)).toMatchObject({ act: "use", item: "tar" });
+    state({ keg: 1 }); // both bombs used: the cell empties, the keg stays put
+    expect(cells()).toEqual(["", "", "", "", "Keg"]);
     sent = [];
-    key("KeyR"); // an empty slot
-    key("KeyW"); // WASD only moves
+    dom.dispatch(els.get("gadget-bomb")!, "click", { button: 0 });
     expect(sent.filter((m) => m.act)).toEqual([]);
-    state({ bomb: 0, tar: 1 }); // the last bomb used: Q empties
-    expect(slotLabels()).toEqual(["", "N-tar", "", "", "", ""]);
-    expect(JSON.parse(stored[PREFS_KEY])).toEqual({ bomb: 0, tar: 1 }); // first slots saved without a drag [GD5]
+    dom.dispatch(els.get("gadget-keg")!, "click", { button: 0 });
+    expect(sent.filter((m) => m.act)).toEqual([expect.objectContaining({ act: "use", item: "keg" })]);
   });
-
-  it("dragging tar onto Q swaps them, sends nothing, and the next match's buys land in the chosen slots", async () => {
-    state({ bomb: 1, tar: 1 });
-    sent = [];
-    drag(1, ...mid(0)); // E's tile released over Q's
-    expect(gameInput()).toEqual([]); // no fire, walk, aim or use from the drag or its click
-    expect(slotLabels()).toEqual(["N-tar", "N-bomb", "", "", "", ""]);
-    key("KeyQ");
-    expect(sent.at(-1)).toMatchObject({ act: "use", item: "tar" });
-    expect(JSON.parse(stored[PREFS_KEY])).toEqual({ bomb: 1, tar: 0 });
-    // a reload (a new client): the bomb bought first still goes to E, its saved slot
-    client.destroy();
-    built = []; labels = new Map();
-    await start();
+  it("saves nothing about gadgets, and junk from the old layouts is ignored", () => {
     state({ bomb: 1 });
-    expect(slotLabels()).toEqual(["", "N-bomb", "", "", "", ""]);
-    state({ bomb: 1, tar: 1 });
-    expect(slotLabels()).toEqual(["N-tar", "N-bomb", "", "", "", ""]);
+    expect(Object.keys(stored).filter((k) => /slot/.test(k))).toEqual([]);
   });
+});
 
-  it("a drag released on the arena does nothing; a plain click still uses the gadget", () => {
-    state({ bomb: 1, tar: 1 });
-    sent = [];
-    drag(0, 600, 300); // over the arena
-    expect(slotLabels()).toEqual(["N-bomb", "N-tar", "", "", "", ""]);
-    expect(gameInput()).toEqual([]);
-    const t = tile(1);
-    const [x, y] = mid(1);
-    dom.dispatch(t, "pointerdown", { button: 0, clientX: x, clientY: y, pointerId: 2 });
-    dom.dispatch(t, "pointerup", { button: 0, clientX: x + 1, clientY: y, pointerId: 2 });
-    dom.dispatch(t, "click", { button: 0 });
-    expect(gameInput()).toEqual([expect.objectContaining({ act: "use", item: "tar" })]);
+describe("the gun tile and the jump tile", () => {
+  it("shows the range word while ready and the countdown while reloading; nothing from a server without roles", () => {
+    state({}, ST);
+    expect(costs.get("fire")).toBe("far");
+    stateMe({ cd: 1.2 });
+    expect(costs.get("fire")).toBe("1.2s");
+    stateMe({ cd: 0 });
+    expect(costs.get("fire")).toBe("far");
+    state({}, { ...ST, guns: { musket: { ...ST.guns.musket, role: undefined } } });
+    expect(costs.get("fire")).toBe("");
   });
-
-  it("dragging an empty slot does nothing", () => {
-    state({ bomb: 1 });
-    sent = [];
-    drag(3, ...mid(0));
-    expect(slotLabels()[0]).toBe("N-bomb");
-    expect(gameInput()).toEqual([]);
+  it("without jump_cd the jump recharges in 0.25 s", () => {
+    state({}, { ...ST, jump_cd: undefined });
+    stateMe({ jump: 0.125 });
+    expect(updates.get("jump")!.cool).toBeCloseTo(0.5);
   });
+});
 
-  it("junk in storage is ignored; a refused buy (slots full) shows a fixed message", async () => {
-    client.destroy();
-    stored[PREFS_KEY] = '{"bomb": 9, "<b>x</b>": 0}';
-    built = []; labels = new Map();
-    await start();
-    state({ bomb: 1 });
-    expect(slotLabels()[0]).toBe("N-bomb");
-    state({ bomb: 1 }, undefined, [{ k: "full", to: "me" }]);
-    expect(toasts.at(-1)).toBe("All 6 gadget slots are full: use one up first");
+describe("carrying the flag (status box) and the locked flag (the board's head)", () => {
+  const banner = (fl: unknown) => { stateMe({ fl: 1 }, fl); return selected.at(-1).banner; };
+  it("tells you when your own flag is gone; a locked, home or unknown one is not gone", () => {
+    for (const s of ["carried", "dropped"]) expect(banner([{ tm: 0, st: s, x: 0, y: 0 }]), s).toBe("Your flag is gone: get it back to score");
+    for (const fl of [[{ tm: 0, st: "home", x: 0, y: 0 }], [{ tm: 0, st: "home", x: 0, y: 0, lk: 5 }], [{ tm: 0, st: "away", x: 0, y: 0 }], undefined])
+      expect(banner(fl), JSON.stringify(fl)).toBe("You have the flag: bring it home!");
+    expect(messages).toEqual([]);
+  });
+  it("counts the lock down in the team's head", () => {
+    stateMe({}, [{ tm: 1, st: "home", x: 200, y: 200, lk: 7.4 }]);
+    expect(boards.at(-1)!.map((c: any) => c.name)).toEqual(["Red", "Green (flag locked 8 s)"]);
+    client.frame(now);
+  });
+});
+
+describe("the first instructions (hint row only)", () => {
+  const run = (s: number, m = {}) => { for (let i = 0; i < s * 20; i++) stateMe(m); };
+  it("each line stays at least 8 s and until done; the afford tip waits; then the usual hint", () => {
+    stateMe({});
+    expect(hints.at(-1)).toMatch(/left mouse button to fire/);
+    now += 50; client.state(view(me({})), [{ k: "shot", pid: "me", gun: "musket", x: 40, y: 40 }], undefined, now);
+    run(5);
+    expect(hints.at(-1)).toMatch(/left mouse/); // done, but not yet read
+    run(4);
+    expect(hints.at(-1)).toMatch(/^Move with W A S D/);
+    run(15);
+    expect(hints.at(-1)).toMatch(/^Move/); // not done: it stays
+    expect(afforded).toBe(0);
+    key("KeyW");
+    run(1);
+    expect(hints.at(-1)).toMatch(/^Space jumps/);
+    run(125);
+    expect(hints.at(-1)).toMatch(/^Supplies \(B\)/);
+    expect(afforded).toBeGreaterThan(0);
+    expect(messages).toEqual([]);
+    expect(toasts).toEqual([]);
   });
 });
 

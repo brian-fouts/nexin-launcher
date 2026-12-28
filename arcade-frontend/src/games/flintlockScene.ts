@@ -258,7 +258,7 @@ export class FlintScene {
         const back = now - a.seen > 250; // first seen, or back in sight
         if (back || (a.g.dead && !p.dead) || a.snap) a.gz = null; // respawned or back in sight: snap
         a.seen = now;
-        a.g.root.visible = true;
+        a.g.show(true);
         const st = !!this.layout && stairY(this.layout, p.x, p.y) !== null;
         const gz = (a.gz = easeGround(a.gz, this.ground(p.x, p.y), dt, p.jz > 0, st || a.st));
         a.st = st;
@@ -278,7 +278,7 @@ export class FlintScene {
       }
       for (const [id, a] of this.actors) {
         if (a.seen === now) continue;
-        a.g.root.visible = false; // out of sight (fog of war) or gone
+        a.g.show(false); // out of sight (fog of war) or gone
         if (now - a.seen > 30000) { a.g.dispose(); this.actors.delete(id); }
       }
       // AD8: each shot's balls start at the muzzle flash its Gunner just made and ease onto the server's flight

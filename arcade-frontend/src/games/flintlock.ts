@@ -1,8 +1,8 @@
 // Capture the Flag, formerly Flintlock Flags (docs/arcade/flintlock-flags.md): team capture-the-flag with black-powder guns on arenas with real
 // heights. WASD move, the mouse aims at the ground under it (heights count), hold the left button to fire, Space jumps
-// (off a ledge, across a gap), Q E R F G V use the gadgets in your 6 slots (by key position, AZERTY too; drag a slot
-// tile onto another to swap, the layout is remembered). The bottom panel (da285863, docs/art/arcade-hud.md "Capture
-// the Flag bottom panel"): actions 2x2 | the log (kills, flags) | the team board | the 3x2 inventory. At your base or while dead, B opens Supplies (gadgets) and C the
+// (off a ledge, across a gap), Q E R F G each always use the same gadget (GADGET_KEY). The bottom panel (da285863,
+// 3e65ed4f; docs/art/arcade-hud.md "Capture the Flag bottom panel"): actions 2x2 | gadgets 3x2 | the log (kills, flags) |
+// the team board; a new player's first instructions walk through the hint row (flintlockHowTo.ts). At your base or while dead, B opens Supplies (gadgets) and C the
 // Armory (guns); a click buys. Neither popover ever opens by itself.
 // Server-authoritative: this only sends intent and draws what the server lets you see.
 import { stored } from "../storage";
@@ -14,14 +14,16 @@ import { moveInput } from "./flintlockAnim";
 import { Hud } from "./hud";
 import { Shop } from "./shop";
 import { SHOPS, ShopAvailability } from "./shopLogic";
+import type { Atlas } from "./shopLogic";
 import type { Tile } from "./commandBar";
 import {
-  GADGET_ICON, MoveLatch, CliffToast, PLATE_LIFT, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GUN_ICON,
-  SLOT_COUNT, SLOT_HOT, FF_ACTIONS, FF_INVENTORY, teamBoard, tileLabel, type BoardEntry, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Prefs, type Slots, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
+  GADGET_KEY, MoveLatch, CliffToast, PLATE_LIFT, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, rangeWord,
+  FF_ACTIONS, FF_INVENTORY, teamBoard, TILE_NAME, longName, type BoardEntry, FLAG_GONE, flagGone, lockLeft, type FlagView, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, gadgetKey, keyName,
   killLine, feedKind, flagGood, blendGunners, bodyLook, moveRel, moveStep, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
-import { SlotDrag } from "./flintlockSlots";
+import { HowTo } from "./flintlockHowTo";
+import { iconHtml, loadIcons } from "./flintlockIcons";
 import { MARK_SLOTS, ProtectedMarks, protectedText } from "./flintlockGrace";
 import { arenaStatusLine, flintPixelRatio } from "./flintlockArena";
 import { baseHint } from "./flintlockRooms";
@@ -35,6 +37,9 @@ const GUN_SOUND: Record<string, [string, number]> = {
 /** The recorded clips Capture the Flag loads beyond the shared set (audio.ts FILES): a ball hits a body, boots land. */
 export const FLINTLOCK_CLIPS = ["ff_arrow_body", "ff_arrow_ground"] as const;
 
+const LOCK_LIFT = 110; // the locked flag's countdown, over the flag's top
+const JUMP_CD = 0.25, START_GUN = "volley"; // what an older server doesn't send
+
 export default function flintlock(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(110);
   const latch = new MoveLatch();
@@ -44,10 +49,12 @@ export default function flintlock(c: GameCtx): GameClient {
   // every log line in rows of <= LOG_CHARS (46): the log never cuts a line (live review 8025b456)
   const logRows = (text: string, kind?: LogKind) => { for (const r of wrapLog(text)) shell.log(r, kind); };
   let st: Static | null = null;
-  // the gadget bar: 6 slots of owned gadgets (feedback d0cc4645); client-only (FS4), saved per gadget (FS2)
-  let slots: Slots = emptySlots();
-  let prefs: Prefs = {};
-  let slotKey = ""; // the bar's slot tiles repaint only when this changes (FS3)
+  let gadgetLook = ""; // the bar's gadget cells repaint only when this changes (FS3)
+  const howTo = new HowTo(stored);
+  let carrying: number | null = null; // the flag on your back in the last view
+  let icons: Atlas | null = null; // the pictures, one atlas for the bar and both popovers
+  const iconsIn = loadIcons();
+  void iconsIn.then((a) => { icons = a; if (a) paintPictures(); });
   let tilesBuilt = false, fireGun = "";
   let last = performance.now();
   let lastG: any = null;
@@ -61,11 +68,11 @@ export default function flintlock(c: GameCtx): GameClient {
   const isPlayer = c.role === "player";
   // Supplies (B: gadgets) and the Armory (C: guns), two popovers, one open at a time (owner 2026-12-11: "selecting
   // your class/gun should be a seperate shop from the one that sells consumables").
-  const shop = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag"], "capture-the-flag", (k) => send({ act: "buy", item: k })) : null;
+  const shop = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag"], "capture-the-flag", (k) => send({ act: "buy", item: k }), undefined, iconsIn) : null;
   const armory = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag-armory"], "capture-the-flag-armory", (k) => {
     send({ act: "gun", gun: k });
     armory?.close(); // owner 2026-12-13: picking a gun closes the Armory at once (left open, it felt like it didn't work)
-  }) : null;
+  }, undefined, iconsIn) : null;
   // owner 2026-12-11: a shop never pops up by itself. B / C or the HUD's Supplies / Armory tiles open them while the
   // server says you can shop (me.shop: in your base or dead); they close on their own when that stops. No sign over
   // the base (step 6 live FAIL, owner rule: the play area stays clear): the HUD hint row says where to shop.
@@ -77,7 +84,7 @@ export default function flintlock(c: GameCtx): GameClient {
     const me = lastG?.me;
     if (!st || !me) return;
     const off = !canShop(me);
-    if (which === "supplies") shop?.update(flintSupplyItems(st, me, slots, prefs), me.coins, off);
+    if (which === "supplies") shop?.update(flintSupplyItems(st, me), me.coins, off);
     else armory?.update(flintArmoryItems(st, me), me.coins, off);
   };
   const fitShops = () => {
@@ -94,6 +101,7 @@ export default function flintlock(c: GameCtx): GameClient {
     paint(which);
     if (which === "armory") armory!.open();
     else shop!.open();
+    howTo.did(which);
     fitShops();
   };
 
@@ -111,7 +119,7 @@ export default function flintlock(c: GameCtx): GameClient {
     if (a) pacer.action(a, performance.now());
     else pacer.tick(performance.now());
   };
-  const act = (a: ReturnType<typeof keyAction>) => { if (a) send({ act: a.act, item: a.item }); };
+  const use = (item: string | null) => { if (item) send({ act: "use", item }); };
 
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -122,10 +130,10 @@ export default function flintlock(c: GameCtx): GameClient {
       if (k === SHOPS["capture-the-flag-armory"].key && armory) { toggleShop("armory"); return; }
       if (k === "escape" && (shop?.isOpen || armory?.isOpen)) { shop?.close(); armory?.close(); return; }
       if (k === " ") send({ act: "jump" });
-      else act(keyAction(e, slots));
+      else use(gadgetKey(e));
     }
     keys.add(k);
-    if ("wasd".includes(k) && k.length === 1) walkTo = null;
+    if ("wasd".includes(k) && k.length === 1) { walkTo = null; howTo.did("move"); }
   };
   const ku = (e: KeyboardEvent) => keys.delete(keyName(e));
   const pm = (e: PointerEvent) => {
@@ -141,6 +149,7 @@ export default function flintlock(c: GameCtx): GameClient {
     walkTo = { x: hit.x, y: hit.y, t0: performance.now() };
     goNow = [Math.round(hit.x), Math.round(hit.y)];
     if (isPlayer) pacer.walk(goNow, performance.now());
+    howTo.did("move");
   };
   const pd = (e: PointerEvent) => {
     pm(e);
@@ -166,40 +175,33 @@ export default function flintlock(c: GameCtx): GameClient {
   }
   const timer = setInterval(() => { if (mouse.right) walk(); else send(); }, 30); // the pacer decides what goes out
 
-  const drag = new SlotDrag((i) => shell.bar.tileEl(`slot-${i}`), (i) => !!slots[i], (i, j) => {
-    ({ slots, prefs } = swap(slots, prefs, i, j));
-    savePrefs(stored, prefs);
-    paintSlots();
-    if (shop?.isOpen) paint("supplies");
-  }, SLOT_COUNT);
-  const useSlot = (i: number) => {
-    if (drag.takeClick()) return; // the click after a drag's release
-    if (slots[i]) send({ act: "use", item: slots[i] });
+  /** The Jump, Supplies and Armory tiles' pictures (the gun and the gadgets have their own painters). */
+  const FIXED: Record<string, { icon: string; label: string; desc: () => string }> = {
+    jump: { icon: "jump", label: "Jump", desc: () => `Leap off a ledge or across a gap (never up a cliff). Recharges ${st?.jump_cd ?? JUMP_CD} s after you land.` },
+    shop: { icon: "supplies", label: "Supplies", desc: () => "Gadgets for coins: lit at your base or while you wait to respawn; click an item to buy" },
+    armory: { icon: "armory", label: "Armory", desc: () => "Pick your gun (free): lit at your base or while you wait to respawn; picked while dead, no unpack wait" },
   };
   /** Bottom bar tiles, built once per arena (FS3; the bar never resizes): the 2x2 actions Fire, Jump / Supplies,
-   *  Armory (blank recesses for a spectator), then the 6 gadget slots Q E R / F G V. */
+   *  Armory (blank recesses for a spectator), then the gadgets' fixed cells Q E R / F G and a blank one. */
   const tiles = () => {
     if (!st || tilesBuilt) return;
     tilesBuilt = true;
-    fireGun = "";
+    const fixed = (key: string, hot: string, onClick: () => void): Tile => ({ key, hot, label: FIXED[key].label, icon: iconHtml(icons, FIXED[key].icon), desc: FIXED[key].desc(), onClick });
     const list: Tile[] = [
-      { key: "fire", hot: "LMB", label: "Fire", icon: "🔫", desc: "",
+      { key: "fire", hot: "LMB", label: "Fire", icon: "", desc: "",
         onClick: () => { if (isPlayer) pacer.firePressed(performance.now()); } },
-      { key: "jump", hot: "Space", label: "Jump", icon: "🦘",
-        desc: `Leap off a ledge or across a gap (never up a cliff). Recharges ${st.jump_cd ?? 2} s after you land.`,
-        onClick: () => send({ act: "jump" }) },
+      fixed("jump", "Space", () => send({ act: "jump" })),
     ];
     // buying and guns are the popovers' (owner: never in the bar where you use things); these tiles only open them,
     // lit while you can shop (in your base, or dead)
     const blank = (key: string): Tile => ({ key, hot: "", label: "", icon: "", desc: "", onClick: () => {}, blank: true });
-    list.push(shop ? { key: "shop", hot: SHOPS["capture-the-flag"].key.toUpperCase(), label: "Supplies", icon: "🛒",
-      desc: "Gadgets for coins: lit at your base or while you wait to respawn; click an item to buy", onClick: () => toggleShop("supplies") } : blank("shop"));
-    list.push(armory ? { key: "armory", hot: SHOPS["capture-the-flag-armory"].key.toUpperCase(), label: "Armory", icon: "🔫",
-      desc: "Pick your gun (free): lit at your base or while you wait to respawn; picked while dead, no unpack wait", onClick: () => toggleShop("armory") } : blank("armory"));
-    for (let i = 0; i < SLOT_COUNT; i++) list.push({ key: `slot-${i}`, hot: SLOT_HOT[i], label: "", icon: "", desc: "", onClick: () => useSlot(i) });
+    list.push(shop ? fixed("shop", SHOPS["capture-the-flag"].key.toUpperCase(), () => toggleShop("supplies")) : blank("shop"));
+    list.push(armory ? fixed("armory", SHOPS["capture-the-flag-armory"].key.toUpperCase(), () => toggleShop("armory")) : blank("armory"));
+    for (const [gd, hot] of Object.entries(GADGET_KEY)) list.push({ key: `gadget-${gd}`, hot, label: "", icon: "", desc: "",
+      onClick: () => { if (lastG?.me?.inv?.[gd] > 0) use(gd); } });
+    while (list.length < FF_ACTIONS.cols * FF_ACTIONS.rows + FF_INVENTORY.cols * FF_INVENTORY.rows) list.push(blank("blank"));
     shell.setTiles(list);
-    for (let i = 0; i < SLOT_COUNT; i++) drag.attach(i);
-    slotKey = "";
+    fireGun = gadgetLook = "";
     avail.repaint(); // new tiles: light the tiles again on the next update
     armoryAvail.repaint();
   };
@@ -207,32 +209,39 @@ export default function flintlock(c: GameCtx): GameClient {
   const paintFire = (gun: string) => {
     if (!st || gun === fireGun) return;
     fireGun = gun;
-    shell.bar.relabel("fire", { icon: GUN_ICON[gun] ?? "🔫", label: tileLabel(st.guns[gun]?.name ?? "Fire"),
+    const label = TILE_NAME[gun] ?? st.guns[gun]?.name ?? "Fire";
+    shell.bar.relabel("fire", { icon: iconHtml(icons, gun), svg: true, label,
       desc: `${st.guns[gun]?.desc ?? ""} Hold the left mouse button to fire at the cursor; right click walks there.` });
+    shell.bar.tileEl("fire")?.classList.toggle("long", longName(label));
   };
-  /** The slot tiles: each owned gadget with its count; empty slots blank. DOM written only when something changed. */
-  const paintSlots = () => {
+  /** The gadget cells: each gadget you own in its own cell with its count; one you don't own leaves its cell blank. DOM
+   *  written only when something changed. */
+  const paintGadgets = () => {
     const me = lastG?.me;
     if (!st || !me) return;
-    const key = JSON.stringify([slots, slots.map((gd) => (gd ? me.inv[gd] ?? 0 : 0)), !!me.alive]);
-    if (key === slotKey) return;
-    slotKey = key;
-    for (let i = 0; i < SLOT_COUNT; i++) {
-      const gd = slots[i], info = gd ? st.gadgets[gd] : null;
-      shell.bar.relabel(`slot-${i}`, info
-        ? { icon: GADGET_ICON[gd!] ?? "•", label: tileLabel(info.name), desc: `${info.desc} Drag onto another slot to move it.` }
-        : { icon: "", label: "", desc: "An empty slot: gadgets you buy in Supplies (B) land here." });
-      const have = !!gd && me.alive && (me.inv[gd] ?? 0) > 0;
-      shell.bar.update(`slot-${i}`, { cost: gd ? `x${me.inv[gd] ?? 0}` : "", disabled: !have, ready: have });
+    const look = JSON.stringify([Object.keys(GADGET_KEY).map((gd) => me.inv?.[gd] ?? 0), !!me.alive]);
+    if (look === gadgetLook) return;
+    gadgetLook = look;
+    for (const gd of Object.keys(GADGET_KEY)) {
+      const n = me.inv?.[gd] ?? 0, info = st.gadgets[gd], key = `gadget-${gd}`, have = n > 0 && !!me.alive;
+      const what = info ? `${info.name}: ${info.desc}` : "";
+      shell.bar.relabel(key, n > 0 ? { icon: iconHtml(icons, gd), svg: true, label: TILE_NAME[gd] ?? info?.name ?? gd, desc: what }
+        : { icon: "", svg: true, label: "", desc: `${what} You have none: buy it in Supplies (B).` });
+      shell.bar.update(key, { cost: n > 0 ? `x${n}` : "", disabled: !have, ready: have });
     }
+  };
+  /** The atlas arrived after the tiles were built: every picture again. */
+  const paintPictures = () => {
+    if (!tilesBuilt) return;
+    for (const [key, f] of Object.entries(FIXED)) shell.bar.relabel(key, { icon: iconHtml(icons, f.icon), svg: true, label: f.label, desc: f.desc() });
+    fireGun = gadgetLook = "";
+    if (lastG?.me) { paintFire(lastG.me.gun ?? START_GUN); paintGadgets(); }
   };
 
   return {
     state(g, events, s, now) {
       if (s) {
         st = s as Static;
-        prefs = loadPrefs(stored, Object.keys(st.gadgets));
-        slots = emptySlots();
         scene.arena(st);
         tilesBuilt = false;
         logRows(`${st.arena}: ${st.blurb}`); // the arena's name and hint at the start: the log (AD9)
@@ -248,6 +257,7 @@ export default function flintlock(c: GameCtx): GameClient {
           const [snd, vol] = GUN_SOUND[e.gun] ?? GUN_SOUND.musket;
           play(snd, { vol: e.pid === myId ? vol : vol * 0.6, gap: 0.04 });
           scene.shot(e.pid, now, e.x, e.y);
+          if (e.pid === myId) howTo.did("fire");
         } else if (e.k === "boom") { play("boom1|lowboom2", { vol: 0.55, gap: 0.05 }); scene.boom(e.x, e.y, e.r, now); }
         else if (e.k === "hit") { play("ff_arrow_body", { vol: 0.35, gap: 0.05 }); scene.hit(e.pid, now); }
         else if (e.k === "puff") scene.puff(e.x, e.y);
@@ -259,15 +269,16 @@ export default function flintlock(c: GameCtx): GameClient {
           logRows(killLine(e, gunName), feedKind(e.kid === myId ? true : e.vid === myId ? false : null));
           if (e.kid === myId) floats.push({ x: e.x, y: e.y, text: `+${e.pay}`, color: "#ffd34a", t0: now });
         } else if (e.k === "flag") {
+          if (e.e === "captured" && carrying === e.tm) howTo.did("flag");
           logRows(flagLine(e), feedKind(flagGood(e, me ? me.tm ?? null : null))); // a flag moved: it happened (log)
           if (e.e === "taken") play("flag", { vol: 0.5 });
           else if (e.e === "captured") play("e_cheer", { vol: 0.6 });
           else if (e.e === "returned") play("flag_return", { vol: 0.4 });
         } else if (e.k === "power") { play("powder_flare", { vol: 0.25 }); if (e.pid === myId) c.toast(POWER_LOOK[e.kind]?.label ?? e.kind, POWER_LOOK[e.kind]?.color); }
         else if (e.k === "buy" && e.pid === myId) play("chips1|chips2", { vol: 0.5 });
-        else if (e.k === "full") c.toast(`All ${SLOT_COUNT} gadget slots are full: use one up first`, "#ffd43b"); // only ever sent to you (FS1)
+        else if (e.k === "full") c.toast("You can't carry more gadgets: use one up first", "#ffd43b"); // only ever sent to you (FS1)
         else if (e.k === "swap" && e.pid === myId) play("ratchet", { vol: 0.5 });
-        else if (e.k === "jump") play("whoosh1|whoosh2", { vol: 0.3, gap: 0.1 });
+        else if (e.k === "jump") { play("whoosh1|whoosh2", { vol: 0.3, gap: 0.1 }); if (e.pid === myId) howTo.did("jump"); }
         else if (e.k === "land") play("ff_arrow_ground", { vol: e.pid === myId ? 0.3 : 0.15, gap: 0.08 });
         else if (e.k === "cliff" && e.pid === myId) { const t = tooHigh.cliff(); if (t) c.toast(t, "#ffd43b"); }
         // splinter: silent (owner 2026-12-20 rejected the wrench sound)
@@ -279,18 +290,15 @@ export default function flintlock(c: GameCtx): GameClient {
       const red = `${g.score[0]}`, green = `${g.score[1]}`;
       shell.resources([
         ...(me ? [{ key: "coins", icon: "🪙", value: me.coins, title: "Coins: +1 every 2.5 s; a kill pays (their streak + 1) x 5" }] : []),
-        { key: "score", icon: "🚩", value: `${red} : ${green}`, title: `${TEAM_NAMES[0]} : ${TEAM_NAMES[1]} captures (3 ahead wins)` },
+        { key: "score", icon: "🚩", value: `${red} : ${green}`, title: `${TEAM_NAMES[0]} : ${TEAM_NAMES[1]} captures` },
         { key: "time", icon: "⏱", value: g.sd ? "sudden death" : fmtClock(g.t), title: "Time left" },
         ...(me ? [{ key: "kd", icon: "⚔️", value: `${me.k}/${me.d}`, title: "Kills / deaths" }, { key: "streak", icon: "🔥", value: me.st, title: "Streak: your bounty" }] : []),
       ]);
-      shell.teams(teamBoard(g.board as BoardEntry[], g.score, myId)); // two team columns, players stacked (D9)
+      shell.teams(teamBoard(g.board as BoardEntry[], g.score, myId, g.fl)); // two team columns, players stacked (D9)
       if (me && st) {
         tiles();
-        const r = reconcile(slots, me.inv ?? {}, prefs);
-        slots = r.slots; prefs = r.prefs;
-        if (r.changed) savePrefs(stored, prefs); // GD5: a gadget's first slot is its key from now on
-        paintFire(me.gun ?? "musket");
-        paintSlots();
+        paintFire(me.gun ?? START_GUN);
+        paintGadgets();
         if (shop && armory) {
           const ok = canShop(me); // the server's rule (can_shop); this gating is only cosmetic (F10)
           if (avail.update(ok, shop.isOpen) === "close") shop.close();
@@ -300,17 +308,17 @@ export default function flintlock(c: GameCtx): GameClient {
           if (shop.isOpen) paint("supplies"); // only the open popover repaints (F4)
           if (armory.isOpen) paint("armory");
         }
-        const gv = gunVerb(me, st.swap_lock), jv = jumpVerb(me, st.jump_cd ?? 2);
-        shell.bar.update("fire", { cost: gv.left, ready: gv.ready, cool: gv.cool, on: mouse.down && gv.ready });
+        const gv = gunVerb(me, st.swap_lock), jv = jumpVerb(me, st.jump_cd ?? JUMP_CD);
+        shell.bar.update("fire", { cost: gv.left || rangeWord(st.guns[me.gun]?.role), ready: gv.ready, cool: gv.cool, on: mouse.down && gv.ready });
         shell.bar.update("jump", { cost: jv.left, ready: jv.ready, cool: jv.cool });
         const buffs = Object.entries(me.bf ?? {}).map(([k, v]) => `${k} ${v}s`).join(", ");
         // the state line (carrying the flag, spawn protection) and the respawn countdown sit in the status box
         const sh = (g.p as any[]).find((p) => p.id === me.id)?.sh;
-        const carrying = me.fl !== null && me.fl !== undefined;
+        carrying = me.fl ?? null;
         if (!statusShown) shell.select({
           title: me.alive ? `You: ${gunName(me.gun)}` : "Down",
           respawn: me.alive ? undefined : `${Math.ceil(me.rs)} s`,
-          banner: !me.alive ? undefined : carrying ? "You have the flag: bring it home!" : protectedText(sh) || undefined,
+          banner: !me.alive ? undefined : carrying !== null ? (flagGone(g.fl, me.tm) ? FLAG_GONE : "You have the flag: bring it home!") : protectedText(sh) || undefined,
           rows: [
             ["Health", `${me.hp}${me.wd ? ` + ${me.wd} ward` : ""}${me.heal ? " (healing)" : ""}`],
             ["Gun", gunState(me, gunName(me.gun))],
@@ -319,8 +327,11 @@ export default function flintlock(c: GameCtx): GameClient {
           ],
         });
         // the base hint lives in the hint row: one line across the bar, ellipsized, never a new row (H1, step 6)
-        shell.hint(baseHint(canShop(me)));
-        shell.afford(me.coins, Object.keys(st.gadgets).map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base and press B" })));
+        // a new player's first instructions take the same row until they are through; the afford tip waits for them
+        howTo.tick(now, !me.alive || scene.arenaStatus !== "ready");
+        const how = howTo.line;
+        shell.hint(how ?? baseHint(canShop(me)), how ? { tone: "bone" } : null);
+        if (!how) shell.afford(me.coins, Object.keys(st.gadgets).map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base and press B" })));
       }
     },
 
@@ -409,6 +420,19 @@ export default function flintlock(c: GameCtx): GameClient {
         g2.fillStyle = p.hp > 50 ? "#69db7c" : p.hp > 25 ? "#ffd43b" : "#ff6b6b";
         g2.fillRect(s.x - 18, s.y - 2, 36 * Math.max(0, Math.min(1, p.hp / 100)), 5);
         if (p.wd > 0) { g2.fillStyle = "#69a7ff"; g2.fillRect(s.x - 18, s.y + 4, 36 * Math.min(1, p.wd / 50), 3); }
+      }
+      // a captured flag back on its stand: the seconds until it can be stolen again, over the flag
+      for (const f of (b.fl ?? []) as FlagView[]) {
+        const left = lockLeft(f);
+        if (!left) continue;
+        const s = scene.toScreen(f.x, f.y, LOCK_LIFT, w, h);
+        if (!s.on) continue;
+        g2.font = "700 16px system-ui, sans-serif";
+        g2.lineWidth = 3;
+        g2.strokeStyle = "rgba(0,0,0,.75)";
+        g2.strokeText(String(left), s.x, s.y);
+        g2.fillStyle = TEAM[f.tm];
+        g2.fillText(String(left), s.x, s.y);
       }
       // floating coin pops
       for (let i = floats.length - 1; i >= 0; i--) {

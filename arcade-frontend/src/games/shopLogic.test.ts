@@ -1,3 +1,4 @@
+import { GADGET_KEY } from "./flintlockLogic";
 import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import {
@@ -43,10 +44,11 @@ describe("Flintlock: Supplies (B) and the Armory (C) are two popovers (owner 202
     expect(keys).toEqual(["b", "c"]);
     for (const k of keys) expect(["w", "a", "s", "d", " ", "escape", "1", "2", "3", "4", "5", "q", "e", "r", "f", "g"]).not.toContain(k);
   });
-  it("their items are disjoint and neither has hotkeys (a click buys)", () => {
+  it("their items are disjoint; Supplies shows the key that uses each gadget, the Armory none (a click buys)", () => {
     const sup = SHOPS["capture-the-flag"].items.map((i) => i.key), arm = SHOPS["capture-the-flag-armory"].items.map((i) => i.key);
     expect(sup.filter((k) => arm.includes(k))).toEqual([]);
-    expect([...SHOPS["capture-the-flag"].items, ...SHOPS["capture-the-flag-armory"].items].filter((i) => i.hot)).toEqual([]);
+    expect(Object.fromEntries(SHOPS["capture-the-flag"].items.map((i) => [i.key, i.hot]))).toEqual(GADGET_KEY);
+    expect(SHOPS["capture-the-flag-armory"].items.filter((i) => i.hot)).toEqual([]);
   });
 });
 

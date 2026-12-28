@@ -247,7 +247,16 @@ export class Gunner {
 
   /** A shot: muzzle flash, pellets and smoke leave the gun's muzzle anchor in this frame's pose, after the mixer has
    *  run (the legs' stride and the attack's first frame included: AD8). The shared pool: no lights, no new objects. */
-  muzzle() { if (!this.dead) this.muzzleDue = true; }
+  muzzle() { if (!this.dead && this.root.visible) this.muzzleDue = true; }
+
+  /** Shows or hides the Gunner: its body and its gun together (the gun is an instance beside the body, not under it).
+   *  The only place that does. A shot still waiting for its flash is dropped when it goes out of sight (FG2). */
+  show(on: boolean) {
+    if (on === this.root.visible) return;
+    this.root.visible = on;
+    this.gun.setVisible(on);
+    if (!on) this.muzzleDue = false;
+  }
 
   private flash() {
     const t = this.gun.template;
@@ -300,6 +309,12 @@ export class Gunner {
    *  once; `instant` (first seen already dead) shows the final lying frame with the gun flat beside it, no replayed
    *  fall (AD7). Once the pose is final the body never moves, sinks or tilts. */
   lie(dt: number, s: { x: number; y: number; z: number; a: number }, instant: boolean) {
+    // back in sight as a body somewhere else: it respawned and died again unseen. A new body, not the old one (whose
+    // dropped gun would stay behind)
+    if (instant && this.dead && Math.hypot(s.x / UNITS_PER_M - this.root.position.x, s.y / UNITS_PER_M - this.root.position.z) > 0.1) {
+      this.revive();
+      this.gun.update(0, null); // the gun off the ground, back in the hand
+    }
     if (!this.dead) { this.place(s); this.die(instant); }
     else if (!this.held) this.place(s);
     this.step(dt);

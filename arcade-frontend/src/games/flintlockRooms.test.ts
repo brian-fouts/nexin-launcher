@@ -268,14 +268,14 @@ describe("scans: no circles, no runtime lights (step 6, L5)", () => {
 });
 
 describe("no world-space tips or labels in the flag rooms (play area stays clear; step 6 live FAIL)", () => {
-  it("no \"B: shop\" sign over the base; no sprite, CSS2D or text mesh labels; only name plates, health bars, coin pops and Protected are drawn in the world", () => {
+  it("no \"B: shop\" sign over the base; no sprite, CSS2D or text mesh labels; only name plates, health bars, a locked flag's countdown, coin pops and Protected are drawn in the world", () => {
     const game = src("flintlock.ts");
     expect(game).not.toMatch(/shopCue|CUE\b|toScreen\(myBase/);
     for (const f of ["flintlock.ts", "flintlockScene.ts", "flintlockProps.ts", "flintlockRooms.ts", "flintlockArenaView.ts", "flintlockCloth.ts"]) {
       for (const bad of ["SpriteMaterial", "new THREE.Sprite", "CSS2DObject", "CSS3DObject", "TextGeometry"]) expect(src(f), `${f}: ${bad}`).not.toContain(bad);
     }
     const texts = [...game.matchAll(/g2\.fillText\(([^,]+),/g)].map((m) => m[1].trim());
-    expect(texts).toEqual(["label", "f.text", '"Protected"']);
+    expect(texts).toEqual(["label", "String(left)", "f.text", '"Protected"']);
   });
 });
 
@@ -287,7 +287,7 @@ describe("the base hint fits the fixed bar at 1280 px (H1)", () => {
     expect(rule).toMatch(/text-overflow: ellipsis/);
     expect(rule).toMatch(/height: 22px/);
     const g = src("flintlock.ts");
-    expect(g).toContain("shell.hint(baseHint(canShop(me)))");
+    expect(g).toContain("shell.hint(how ?? baseHint(canShop(me)),");
     expect(g).not.toMatch(/hint: canShop/);
   });
   it("both texts fit the row's width at 1280 px with no ellipsis (12 px system-ui: ≤ 7 px a character)", () => {

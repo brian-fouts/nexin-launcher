@@ -53,7 +53,7 @@ export class CommandBar {
 
   private readonly tileGrid: TileGrid | null;
   /** Split panels (CTF, docs/art/arcade-hud.md "Capture the Flag bottom panel"): the first tiles in a grid at the left
-   *  edge, then the log column (takes what is left), the board (splitBoardW wide), the other tiles at the right edge. */
+   *  edge, the other tiles right beside them, then the log column (takes what is left) and the board (splitBoardW wide). */
   private readonly split: SplitBar | null;
   private leadGrid: HTMLDivElement | null = null;
 
@@ -79,12 +79,12 @@ export class CommandBar {
     } else left.append(statusBox);
     this.grid.className = "cmdbar-grid";
     this.board.className = "hud-board";
-    if (this.split) { // actions | log column | board | inventory
+    if (this.split) { // actions | inventory | log column | board
       this.el.classList.add("split");
       this.leadGrid = document.createElement("div");
       this.leadGrid.className = "cmdbar-grid cmdbar-lead";
       this.leadGrid.style.gridTemplateColumns = `repeat(${this.split.lead.cols}, var(--tile-w))`;
-      this.el.append(this.leadGrid, left, this.board, this.grid, this.hint);
+      this.el.append(this.leadGrid, this.grid, left, this.board, this.hint);
     } else if (opts.news) { // status | tiles | board | the message column holding the hint (hud.css .cmdbar.news)
       this.el.classList.add("news");
       this.news = document.createElement("div");
@@ -236,7 +236,7 @@ export class CommandBar {
     if (this.hovered === key) (this.desc ?? this.status).innerHTML = d.innerHTML;
   }
 
-  /** A tile's button (a game hooks extra pointer handling on it, e.g. Flintlock's drag-to-swap slots). */
+  /** A tile's button (a game sets a class on it). */
   tileEl(key: string): HTMLButtonElement | undefined { return this.tiles.get(key); }
 
   picture(key: string, img: HTMLCanvasElement) {

@@ -13,7 +13,7 @@ export const TEAM_NAMES = ["Red", "Green"];
 export interface Static {
   arena: string; blurb: string; tile: number; lh: number; wall_h: number; grid: string[]; w: number; h: number;
   bases: [number, number][]; base_r: number; capture_r: number; view: number; teams: string[];
-  guns: Record<string, { name: string; desc: string; kind: string; reload: number; range: number }>;
+  guns: Record<string, { name: string; desc: string; kind: string; reload: number; range: number; role?: string }>;
   gadgets: Record<string, { name: string; desc: string; cost: number }>;
   swap_lock: number;
   jump_cd?: number;
@@ -100,7 +100,7 @@ export function flagLine(e: { e: string; tm: number; who: string | null; by?: nu
     case "dropped": return `The ${flag} is down (it goes home in 10 s)`;
     case "returned": return e.who ? `${e.who} returned the ${flag}` : `The ${flag} went home`;
     case "captured": return `${e.who ?? "?"} CAPTURED the ${flag}!`;
-    case "new": return `A new ${flag} is in its room`;
+    case "new": return `The ${flag} can be taken again`;
     default: return "";
   }
 }
@@ -134,86 +134,12 @@ export function gunState(me: { cd: number; lock: number; burst: number; gun: str
   return `${gunName}: ready`;
 }
 
-/** The gadget bar (feedback d0cc4645, da285863): 6 fixed slots on the keys around WASD, by physical position (`e.code`,
- *  so AZERTY works; owner 2026-12-11 "next to wasd - not 1234"), a 3 x 2 grid: Q E R over F G V (V: C is the Armory;
- *  CTO F2). Each slot holds one gadget you own (copies stack); you arrange them by dragging, and each gadget's slot is
- *  remembered (FS2). Slots are client-only (FS4): the server only ever sees `use <gadget kind>` and checks you hold it.
- *  1-0 and every other key use nothing. */
-export const SLOT_CODES = ["KeyQ", "KeyE", "KeyR", "KeyF", "KeyG", "KeyV"];
-export const SLOT_HOT = SLOT_CODES.map((c) => c.slice(3)); // Q E R F G V, the tiles' key labels
-export const SLOT_COUNT = SLOT_CODES.length;
-export type Slots = (string | null)[];
-/** gadget id -> its saved slot (0-5) */
-export type Prefs = Record<string, number>;
-/** v2: 6 slots (F2). A v1 layout (5 slots, the same keys for 0-4) is read once if there is no v2 yet. */
-export const PREFS_KEY = "flintlock.slots.v2";
-export const PREFS_V1 = "flintlock.slots.v1";
-export const PREFS_MAX = 1024; // FS2: at most 1 KB stored
+/** Every gadget's own key, always the same (owner 3e65ed4f "dedicated hotkeys", as Chonk Sticks 94dd9664), in the order
+ *  of the bar's cells: Q E R over F G. None on WASD, B, C or Space. */
+export const GADGET_KEY: Readonly<Record<string, string>> = { bomb: "Q", tonic: "E", tar: "R", mantlet: "F", keg: "G" };
+const BY_KEY = new Map(Object.entries(GADGET_KEY).map(([g, k]) => [k.toLowerCase(), g]));
+const WALK = ["w", "a", "s", "d"];
 
-export function emptySlots(): Slots { return Array(SLOT_COUNT).fill(null); }
-
-/** The bar after an inventory update: gadgets at 0 leave their slot; a newly held gadget goes to its saved slot if that
- *  is empty, else to the first empty one (a full bar: it waits, the server refuses a 7th kind anyway). A gadget with no
- *  saved slot keeps the first slot it lands in as its preference [GD5]; `changed` says the prefs need saving. */
-export function reconcile(slots: Slots, inv: Record<string, number>, prefs: Prefs): { slots: Slots; prefs: Prefs; changed: boolean } {
-  const out: Slots = slots.map((g) => (g && (inv[g] ?? 0) > 0 ? g : null));
-  while (out.length < SLOT_COUNT) out.push(null);
-  let p = prefs, changed = false;
-  for (const [g, n] of Object.entries(inv)) {
-    if (!(n > 0) || out.includes(g)) continue;
-    const want = p[g];
-    const at = want !== undefined && out[want] === null ? want : out.indexOf(null);
-    if (at < 0) continue;
-    out[at] = g;
-    if (want === undefined) { p = { ...p, [g]: at }; changed = true; }
-  }
-  return { slots: out.slice(0, SLOT_COUNT), prefs: p, changed };
-}
-
-/** Slots i and j swapped (a drag from i onto j); the moved gadgets' saved slots follow. */
-export function swap(slots: Slots, prefs: Prefs, i: number, j: number): { slots: Slots; prefs: Prefs } {
-  if (i === j || i < 0 || j < 0 || i >= SLOT_COUNT || j >= SLOT_COUNT) return { slots, prefs };
-  const out = slots.slice();
-  [out[i], out[j]] = [out[j], out[i]];
-  const p = { ...prefs };
-  if (out[i]) p[out[i]!] = i;
-  if (out[j]) p[out[j]!] = j;
-  return { slots: out, prefs: p };
-}
-
-type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void };
-
-/** The saved layout (FS2, F2): one versioned key, at most 1 KB, parsed in try/catch; only known gadget ids with a slot
- *  0-5 survive, one gadget per slot (the first wins). Anything else is ignored: the layout starts empty. With no v2
- *  layout, a v1 one (5 slots: Q E R F G kept on the same keys) is migrated; the next save writes v2. */
-export function loadPrefs(store: Store | null | undefined, known: string[]): Prefs {
-  try {
-    const v2 = store?.getItem(PREFS_KEY);
-    const raw = v2 ?? store?.getItem(PREFS_V1);
-    const max = v2 != null ? SLOT_COUNT : 5;
-    if (!raw || raw.length > PREFS_MAX) return {};
-    const obj = JSON.parse(raw);
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
-    const out: Prefs = {}, used = new Set<number>();
-    for (const g of known) {
-      const v = Object.prototype.hasOwnProperty.call(obj, g) ? obj[g] : undefined;
-      if (Number.isInteger(v) && v >= 0 && v < max && !used.has(v)) { out[g] = v; used.add(v); }
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-export function savePrefs(store: Store | null | undefined, prefs: Prefs): void {
-  try {
-    const raw = JSON.stringify(prefs);
-    if (raw.length <= PREFS_MAX) store?.setItem(PREFS_KEY, raw);
-  } catch { /* private mode / quota: the layout just isn't remembered */ }
-}
-
-export const GADGET_ICON: Record<string, string> = { bomb: "💣", tar: "🟤", keg: "🛢️", mantlet: "🛡️", tonic: "🧪" };
-export const GUN_ICON: Record<string, string> = { musket: "🎯", blunderbuss: "💥", volley: "⚙️", mortar: "🎆" };
 export const POWER_LOOK: Record<string, { color: string; label: string }> = {
   ward: { color: "#69a7ff", label: "Ward (+50 health)" }, fury: { color: "#ff5a4a", label: "Fury (double damage)" },
   haste: { color: "#ffd34a", label: "Haste (faster)" },
@@ -227,14 +153,17 @@ export function keyName(e: KeyLike): string {
   return e.code && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
 }
 
-/** Which gadget this press uses (null = none): the item in that key's slot (Q E R F G V by `e.code`). A held key uses
- *  one (auto-repeat ignored); modifier combos are ignored. Buying and guns are clicks in the Supplies (B) and Armory
- *  (C) popovers (owner 2026-12-11; C must open the Armory, never swap a gun). */
-export function keyAction(e: KeyLike, slots: Slots): { act: "use"; item: string } | null {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.code) return null;
-  const i = SLOT_CODES.indexOf(e.code);
-  const g = i >= 0 ? slots[i] : null;
-  return g ? { act: "use", item: g } : null;
+/** Which gadget this press uses (null = none), by the letter on the key like Chonk's itemKey; a layout without Latin
+ *  letters goes by the key's place. Walking goes by place (keyName), so the four walking keys never use a gadget, and
+ *  AZERTY's bomb (its Q is a walking key) is where Q is on a QWERTY board. A held key uses one; modifier combos none. */
+export function gadgetKey(e: KeyLike): string | null {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return null;
+  const place = /^Key[A-Z]$/.test(e.code ?? "") ? e.code!.slice(3).toLowerCase() : "";
+  if (WALK.includes(place)) return null;
+  const k = (e.key ?? "").toLowerCase(), own = BY_KEY.get(k);
+  if (own) return own;
+  if (/^[a-z]$/.test(k) && !WALK.includes(k)) return null; // another letter: that key says something else
+  return BY_KEY.get(place) ?? null;
 }
 
 /** Scorch marks stay on the floor (the genre's look); the oldest go first past the cap. */
@@ -316,28 +245,43 @@ export function overFeet(jz: number | undefined, above: number): number {
   return gunnerFeet(above, jz);
 }
 
-/** The Supplies popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry. With all 5
- *  slots full, a gadget you don't hold is greyed out (`full`: the server would refuse it). The tooltip names the key
- *  it is on, or where a buy will go. */
-export function flintSupplyItems(st: Static, me: { inv: Record<string, number> }, slots: Slots = emptySlots(), prefs: Prefs = {}): ShopItem[] {
-  const full = slots.every((g) => g);
+/** One short line under each gadget's name in Supplies (art brief "Names and keys"); guns have the server's `role`. */
+const PURPOSE: Record<string, string> = { bomb: "Thrown blast", tonic: "Heals you", tar: "Slows them", mantlet: "Blocks shots", keg: "Timed blast" };
+
+/** The Supplies popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry and their key. */
+export function flintSupplyItems(st: Static, me: { inv?: Record<string, number> }): ShopItem[] {
   return Object.entries(st.gadgets).map(([k, g]) => {
-    const at = slots.indexOf(k), want = prefs[k];
-    const where = at >= 0 ? `Use with ${SLOT_HOT[at]}.`
-      : full ? "" : want !== undefined && !slots[want] ? `Goes in slot ${SLOT_HOT[want]}.` : "Goes in the next free slot.";
-    return { key: k, label: g.name, level: 0, max: 99, cost: g.cost, unit: " coins", badge: `x${me.inv[k] ?? 0}`,
-      full: full && at < 0, about: where ? `${g.desc} ${where}` : g.desc };
+    const n = me.inv?.[k] ?? 0;
+    return { key: k, label: g.name, level: 0, max: 99, cost: g.cost, unit: " coins", badge: n > 0 ? `x${n}` : "", line: PURPOSE[k],
+      about: GADGET_KEY[k] ? `${g.desc} Use with ${GADGET_KEY[k]}.` : g.desc };
   });
 }
 
 /** The Armory popover's items (shopLogic SHOPS["capture-the-flag-armory"]): the guns, free; the one in hand is "held". A gun
- *  swapped in is ready at once (owner 2026-12-14: no swap cooldown). */
+ *  swapped in is ready at once (owner 2026-12-14: no swap cooldown). An older server sends no `role`: the name alone. */
 export function flintArmoryItems(st: Static, me: { gun: string }): ShopItem[] {
   return Object.entries(st.guns).map(([k, g]) => ({
-    key: k, label: g.name, level: 0, max: 1, cost: 0, held: me.gun === k, badge: "",
+    key: k, label: g.name, level: 0, max: 1, cost: 0, held: me.gun === k, badge: "", line: g.role,
     about: st.swap_lock > 0 ? `${g.desc} Swapping at your base takes ${st.swap_lock} s to unpack; picked while dead, none.` : `${g.desc} Ready to fire as soon as you swap.`,
   }));
 }
+
+/** The gun tile's one range word, from the server's `role` ("Sniper: far" -> far; "Lobs over walls" -> lob); "" without. */
+export function rangeWord(role: string | undefined): string {
+  if (!role) return "";
+  return /:\s*(\w+)$/.exec(role)?.[1].toLowerCase() ?? (/^lob/i.test(role) ? "lob" : "");
+}
+
+/** A flag as the server sends it: `lk` = seconds until a captured flag can be stolen again (home, but locked). */
+export type FlagView = { tm: number; st: string; x: number; y: number; lk?: number };
+/** Is team `tm`'s flag away from its stand, so a flag you carry can't score (3e65ed4f)? A locked flag is home. */
+export function flagGone(fl: readonly FlagView[] | undefined, tm: number): boolean {
+  const own = fl?.find((f) => f.tm === tm);
+  return own?.st === "carried" || own?.st === "dropped";
+}
+/** Whole seconds a captured flag is still locked (0: it can be stolen, or an older server). */
+export const lockLeft = (f: { lk?: number } | undefined): number => (typeof f?.lk === "number" && f.lk > 0 ? Math.ceil(f.lk) : 0);
+export const FLAG_GONE = "Your flag is gone: get it back to score";
 
 /** A promise that rejects after `ms` (the Gunner art's load gate: a stuck download ends in an error, never a hang). */
 export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
@@ -381,24 +325,26 @@ export function bodyLook(p: { dead?: number; fl?: number }): { plate: boolean; c
   return p.dead ? { plate: false, carry: -1 } : { plate: true, carry: p.fl ?? -1 };
 }
 
-/** The bottom panel's tile grids (docs/art/arcade-hud.md "Capture the Flag bottom panel"): 70 px tiles, the actions
- *  2x2 at the left edge (Fire, Jump / Supplies, Armory), the inventory 3x2 at the right edge (Q E R / F G V). */
+/** The bottom panel's tile grids (docs/art/arcade-hud.md "Capture the Flag bottom panel"): 70 px tiles, the actions 2x2
+ *  (Fire, Jump / Supplies, Armory) at the left edge and the gadgets 3x2 (Q E R / F G, one blank) right beside them. */
 export const FF_ACTIONS: TileGrid = { cols: 2, rows: 2, tile: 70 };
 export const FF_INVENTORY: TileGrid = { cols: 3, rows: 2, tile: 70 };
 
 /** A board entry from the server (a: alive, f: carrying a flag; older servers send neither). */
 export type BoardEntry = { id: string; n: string; tm: number; k: number; d: number; st?: number; c?: number; a?: number; f?: number };
 
-/** The team board (D9): one column per team, its captures in the head, players sorted by kills then deaths. */
-export function teamBoard(board: readonly BoardEntry[], score: readonly number[], me: string | undefined): TeamCol[] {
-  return TEAM_NAMES.map((name, tm) => ({
-    name, color: TEAM[tm], score: score?.[tm] ?? 0,
+/** The team board (D9): one column per team, its captures in the head (and the seconds its captured flag is still
+ *  locked), players sorted by kills then deaths. */
+export function teamBoard(board: readonly BoardEntry[], score: readonly number[], me: string | undefined, fl?: readonly FlagView[]): TeamCol[] {
+  return TEAM_NAMES.map((team, tm) => ({ team, tm, lock: lockLeft(fl?.find((f) => f.tm === tm)) })).map(({ team, tm, lock }) => ({
+    name: lock ? `${team} (flag locked ${lock} s)` : team, color: TEAM[tm], score: score?.[tm] ?? 0,
     rows: board.filter((p) => p.tm === tm).sort((a, b) => b.k - a.k || a.d - b.d)
       .map((p) => ({ name: p.n, color: TEAM[tm], score: `${p.k}/${p.d}`, me: p.id === me, flag: !!p.f, dead: p.a === 0 })),
   }));
 }
 
-/** A name too wide for a 70 px tile (nameFits, NAME_W 58) gets a shorter tile label; the full name stays in the
- *  description and the shops (docs/art/arcade-hud.md "Inventory"). */
-const TILE_LABELS: Record<string, string> = { Blunderbuss: "Blunder- buss" };
-export const tileLabel = (name: string) => TILE_LABELS[name] ?? name;
+/** One-line names for the 70 px tiles (58 px of room; the shops and details have the full names). */
+export const TILE_NAME: Readonly<Record<string, string>> = { musket: "Musket", blunderbuss: "Blunderbuss", volley: "Volley", mortar: "Mortar",
+  bomb: "Bomb", tonic: "Tonic", tar: "Tar", mantlet: "Mantlet", keg: "Keg" };
+/** "Blunderbuss" only fits at 10 px (hud.css .cmdtile.long). */
+export const longName = (label: string) => label.length > 9;

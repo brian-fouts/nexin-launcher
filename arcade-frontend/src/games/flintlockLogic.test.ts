@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Heights, KILL_WORD, Ring, PREFS_KEY, PREFS_V1, SLOT_HOT, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Slots, feedKind, flagGood, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
-import { CliffToast, MoveLatch, PLATE_LIFT, TOO_HIGH, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, type Static } from "./flintlockLogic";
+import { Heights, KILL_WORD, GADGET_KEY, Ring, feedKind, flagGood, flagLine, fmtClock, gunState, gadgetKey, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
+import { CliffToast, MoveLatch, PLATE_LIFT, TOO_HIGH, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, flagGone, gunnerFeet, jumpVerb, lockLeft, rangeWord, teamBoard, type Static } from "./flintlockLogic";
 import { SHOPS, costText, tooltip } from "./shopLogic";
 import { blendGunners, bodyLook, moveRel, moveStep } from "./flintlockLogic";
 
@@ -91,55 +91,49 @@ describe("feed and HUD", () => {
     expect(gunState({ cd: 2.34, lock: 0, burst: 0, gun: "m" }, "Musket")).toBe("Musket: reloading (2.3 s)");
     expect(gunState({ cd: 0, lock: 4, burst: 0, gun: "m" }, "Musket")).toContain("unpacking");
   });
-  it("uses the gadget in each key's slot by e.code (Q E R F G), AZERTY by position, nothing elsewhere", () => {
-    const slots: Slots = ["tar", "bomb", null, "keg", "tonic"];
-    const want: Record<string, string> = { KeyQ: "tar", KeyE: "bomb", KeyF: "keg", KeyG: "tonic" };
-    for (const [code, g] of Object.entries(want)) {
-      expect(keyAction({ key: code.slice(3).toLowerCase(), code }, slots), code).toEqual({ act: "use", item: g });
+  it("every gadget has its own key, the letter on it (Q E R F G); none on WASD, B, C or Space", () => {
+    expect(GADGET_KEY).toEqual({ bomb: "Q", tonic: "E", tar: "R", mantlet: "F", keg: "G" });
+    for (const [g, k] of Object.entries(GADGET_KEY)) {
+      expect(gadgetKey({ key: k.toLowerCase(), code: `Key${k}` }), k).toBe(g);
+      expect(gadgetKey({ key: k, code: `Key${k}` }), k).toBe(g); // caps lock
+      expect(["W", "A", "S", "D", "B", "C", " "]).not.toContain(k);
     }
-    expect(keyAction({ key: "r", code: "KeyR" }, slots)).toBeNull(); // an empty slot uses nothing
-    // AZERTY: physical Q types "a", physical W types "z": the slot follows the position, not the letter
-    expect(keyAction({ key: "a", code: "KeyQ" }, slots)).toEqual({ act: "use", item: "tar" });
-    expect(keyAction({ key: "q", code: "KeyA" }, slots)).toBeNull();
+    for (const code of ["KeyW", "KeyA", "KeyS", "KeyD", "KeyB", "KeyC", "KeyV", "KeyZ", "KeyX", "Space", "Escape", "Digit1", "Digit5", "Numpad1"])
+      expect(gadgetKey({ key: code.startsWith("Key") ? code.slice(3).toLowerCase() : "", code }), code).toBeNull();
+    expect(gadgetKey({ key: "q", code: "KeyQ", repeat: true })).toBeNull();
+    for (const m of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) expect(gadgetKey({ key: "q", code: "KeyQ", [m]: true }), m).toBeNull();
+  });
+  it("other keyboards: a walking key never uses a gadget; no Latin letters goes by place", () => {
+    // AZERTY walks by place (ZQSD): its Q is the left key, so the bomb is on the key left of Z's
+    expect(gadgetKey({ key: "q", code: "KeyA" })).toBeNull();
+    expect(gadgetKey({ key: "z", code: "KeyW" })).toBeNull();
+    expect(gadgetKey({ key: "a", code: "KeyQ" })).toBe("bomb");
     expect(keyName({ key: "z", code: "KeyW" })).toBe("w");
-    expect(keyName({ key: "q", code: "KeyA" })).toBe("a");
-    expect(keyName({ key: "a", code: "KeyQ" })).toBe("q");
-    const full: Slots = ["bomb", "tonic", "tar", "mantlet", "keg"];
-    for (const code of ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0",
-      "KeyZ", "KeyX", "Numpad1"]) expect(keyAction({ key: "", code }, full), code).toBeNull();
-    // F2: V is the 6th slot (C is the Armory); an empty 6th slot uses nothing
-    expect(keyAction({ key: "v", code: "KeyV" }, full)).toBeNull();
-    expect(keyAction({ key: "v", code: "KeyV" }, [...full, "flare"])).toEqual({ act: "use", item: "flare" });
-    // WASD stays movement only; B (Supplies), C (Armory), Space, Escape use nothing
-    for (const code of ["KeyW", "KeyA", "KeyS", "KeyD", "KeyB", "KeyC", "Space", "Escape"]) {
-      expect(keyAction({ key: "", code }, full), code).toBeNull();
-    }
-    expect(keyAction({ key: "q", code: "KeyQ", repeat: true }, full)).toBeNull();
-    for (const m of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) expect(keyAction({ key: "q", code: "KeyQ", [m]: true }, full), m).toBeNull();
-    expect(SLOT_HOT.join("")).toBe("QERFGV"); // grid order: Q E R over F G V
+    expect(gadgetKey({ key: "й", code: "KeyQ" })).toBe("bomb"); // Cyrillic
+    expect(gadgetKey({ key: "п", code: "KeyG" })).toBe("keg");
+    expect(gadgetKey({ key: "g", code: "KeyI" })).toBe("keg"); // Dvorak: the letter on the key
+    expect(gadgetKey({ key: "i", code: "KeyG" })).toBeNull();
   });
-  it("keys follow a swap", () => {
-    const s = swap(["bomb", null, "tar", null, null], {}, 2, 0);
-    expect(keyAction({ key: "q", code: "KeyQ" }, s.slots)).toEqual({ act: "use", item: "tar" });
-    expect(keyAction({ key: "r", code: "KeyR" }, s.slots)).toEqual({ act: "use", item: "bomb" });
+  it("Supplies: each gadget's own key and one short line; never \"slots full\"", () => {
+    const st = { gadgets: { bomb: { name: "Powder bomb", desc: "Boom.", cost: 15 }, flare: { name: "Flare", desc: "New.", cost: 10 } } } as never;
+    const [bomb, flare] = flintSupplyItems(st, { inv: { bomb: 2 } });
+    expect(bomb).toMatchObject({ about: "Boom. Use with Q.", line: "Thrown blast", badge: "x2" });
+    expect(flare).toMatchObject({ about: "New.", badge: "" }); // a gadget this build doesn't know
+    expect(flare.line).toBeUndefined();
+    expect([bomb, flare].some((i) => i.full)).toBe(false);
   });
-  it("Supplies tooltips name the key a gadget is on, or where a buy goes", () => {
-    const st = { gadgets: { bomb: { name: "Powder bomb", desc: "Boom.", cost: 15 }, tar: { name: "Tar", desc: "Sticky.", cost: 10 } } } as never;
-    const items = flintSupplyItems(st, { inv: { bomb: 1 } }, [null, "bomb", null, null, null], { tar: 3 });
-    expect(items[0].about).toBe("Boom. Use with E.");
-    expect(items[1].about).toBe("Sticky. Goes in slot F.");
-    expect(flintSupplyItems(st, { inv: {} })[1].about).toBe("Sticky. Goes in the next free slot.");
-    expect(items.some((i) => i.full)).toBe(false);
+  it("the gun's range word comes from the server's role; none from an older server", () => {
+    expect(["Sniper: far", "Shotgun: close", "Rapid fire: mid", "Lobs over walls"].map(rangeWord)).toEqual(["far", "close", "mid", "lob"]);
+    expect([rangeWord(undefined), rangeWord("")]).toEqual(["", ""]);
   });
-  it("greys out gadgets you don't hold when all 5 slots are full; held ones stay buyable", () => {
-    const st = { gadgets: Object.fromEntries(["bomb", "tonic", "tar", "mantlet", "keg", "flare"].map((k) => [k, { name: k, desc: "d.", cost: 5 }])) } as never;
-    const inv = { bomb: 1, tonic: 1, tar: 2, mantlet: 1, keg: 1 };
-    const items = flintSupplyItems(st, { inv }, ["bomb", "tonic", "tar", "mantlet", "keg"], {});
-    expect(items.filter((i) => i.full).map((i) => i.key)).toEqual(["flare"]);
-    const flare = items.find((i) => i.key === "flare")!;
-    expect(tooltip(flare, 100)).toMatchObject({ can: false });
-    expect(tooltip(flare, 100).lines.at(-1)).toContain("slots are full");
-    expect(tooltip(items[0], 100).can).toBe(true);
+  it("a locked flag is home; only a carried or dropped one is gone; the board's head counts the lock down", () => {
+    const fl = (st: string, lk?: number) => [{ tm: 0, st, x: 0, y: 0, ...(lk === undefined ? {} : { lk }) }];
+    expect(["home", "carried", "dropped", "away"].map((s) => flagGone(fl(s), 0))).toEqual([false, true, true, false]);
+    expect([flagGone(fl("home", 4), 0), flagGone(undefined, 0), flagGone(fl("carried"), 1)]).toEqual([false, false, false]);
+    expect([lockLeft(fl("home", 4.2)[0]), lockLeft(fl("home")[0]), lockLeft(undefined)]).toEqual([5, 0, 0]);
+    expect(teamBoard([], [0, 0], "me", fl("home", 4.2)).map((c) => c.name)).toEqual(["Red (flag locked 5 s)", "Green"]);
+    expect(teamBoard([], [0, 0], "me").map((c) => c.name)).toEqual(["Red", "Green"]);
+    expect(flagLine({ e: "new", tm: 0, who: null })).toContain("can be taken again");
   });
   it("keeps the newest scorch marks", () => {
     const r = new Ring<number>(2);
@@ -147,79 +141,6 @@ describe("feed and HUD", () => {
     r.push(2);
     expect(r.push(3)).toBe(1);
     expect(r.items).toEqual([2, 3]);
-  });
-});
-
-describe("gadget slots (feedback d0cc4645)", () => {
-  const known = ["bomb", "tonic", "tar", "mantlet", "keg"];
-  it("shows only owned gadgets: a buy lands in the first empty slot, copies stack, a used-up one empties its slot", () => {
-    let r = reconcile(emptySlots(), { bomb: 0, tar: 0 }, {});
-    expect(r.slots).toEqual([null, null, null, null, null, null]);
-    r = reconcile(r.slots, { bomb: 1, tar: 0 }, r.prefs);
-    expect(r.slots).toEqual(["bomb", null, null, null, null, null]);
-    r = reconcile(r.slots, { bomb: 2, tar: 0 }, r.prefs);
-    expect(r.slots).toEqual(["bomb", null, null, null, null, null]); // x2, same slot
-    r = reconcile(r.slots, { bomb: 2, tar: 1 }, r.prefs);
-    expect(r.slots).toEqual(["bomb", "tar", null, null, null, null]);
-    r = reconcile(r.slots, { bomb: 0, tar: 1 }, r.prefs);
-    expect(r.slots).toEqual([null, "tar", null, null, null, null]);
-  });
-  it("a gadget's first slot becomes its saved preference without a drag [GD5]", () => {
-    const r = reconcile(emptySlots(), { tar: 1 }, {});
-    expect(r).toMatchObject({ prefs: { tar: 0 }, changed: true });
-    // next match tar goes back to Q; if a bomb took Q first, tar goes to the next free slot and keeps Q as its choice
-    const n = reconcile(emptySlots(), { tar: 1 }, { tar: 0 });
-    expect(n).toMatchObject({ slots: ["tar", null, null, null, null, null], changed: false });
-    const m = reconcile(["bomb", null, null, null, null], { bomb: 1, tar: 1 }, { tar: 0, bomb: 0 });
-    expect(m.slots).toEqual(["bomb", "tar", null, null, null, null]);
-    expect(m.prefs.tar).toBe(0); // a detour keeps the saved slot
-  });
-  it("a new buy goes to its saved slot when that is empty", () => {
-    const r = reconcile(["bomb", null, null, null, null], { bomb: 1, keg: 1 }, { keg: 3 });
-    expect(r.slots).toEqual(["bomb", null, null, "keg", null, null]);
-  });
-  it("swap moves the tiles and their saved slots (onto an empty slot too)", () => {
-    const s = swap(["bomb", "tar", null, null, null], { bomb: 0, tar: 1 }, 0, 1);
-    expect(s).toEqual({ slots: ["tar", "bomb", null, null, null], prefs: { bomb: 1, tar: 0 } });
-    expect(swap(s.slots, s.prefs, 0, 4)).toEqual({ slots: [null, "bomb", null, null, "tar"], prefs: { bomb: 1, tar: 4 } });
-    expect(swap(s.slots, s.prefs, 0, 0).slots).toBe(s.slots);
-    expect(swap(s.slots, s.prefs, 0, 7).slots).toBe(s.slots);
-  });
-  it("saves and loads the layout under one versioned key (FS2), ignoring junk", () => {
-    const mem: Record<string, string> = {};
-    const store = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; } };
-    savePrefs(store, { tar: 0, bomb: 4 });
-    expect(Object.keys(mem)).toEqual([PREFS_KEY]);
-    expect(PREFS_KEY).toBe("flintlock.slots.v2");
-    expect(loadPrefs(store, known)).toEqual({ tar: 0, bomb: 4 });
-    const bad = (v: string) => { mem[PREFS_KEY] = v; return loadPrefs(store, known); };
-    expect(bad("{nope")).toEqual({});
-    expect(bad("[1,2]")).toEqual({});
-    expect(bad("null")).toEqual({});
-    expect(bad('"bomb"')).toEqual({});
-    expect(bad(JSON.stringify({ bomb: 6, tar: -1, keg: 1.5, tonic: "2", "<img src=x>": 0, mantlet: 2 }))).toEqual({ mantlet: 2 });
-    expect(bad(JSON.stringify({ bomb: 1, tar: 1 }))).toEqual({ bomb: 1 }); // one gadget per slot
-    expect(bad(JSON.stringify({ __proto__: 1, bomb: 0 }))).toEqual({ bomb: 0 });
-    expect(bad(JSON.stringify({ bomb: 0, pad: "x".repeat(1100) }))).toEqual({}); // over 1 KB
-    const broken = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("quota"); } };
-    expect(loadPrefs(broken, known)).toEqual({});
-    expect(() => savePrefs(broken, { bomb: 0 })).not.toThrow();
-    expect(loadPrefs(undefined, known)).toEqual({});
-  });
-  it("F2: a saved 5-slot (v1) layout migrates to 6 slots on the same keys; v2 wins once saved; junk in v1 is dropped", () => {
-    const mem: Record<string, string> = {};
-    const store = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; } };
-    mem[PREFS_V1] = JSON.stringify({ bomb: 0, tar: 4, keg: 5, nope: 1 }); // 5 was never a v1 slot; unknown ids go
-    const p = loadPrefs(store, known);
-    expect(p).toEqual({ bomb: 0, tar: 4 });
-    const r = reconcile(emptySlots(), { bomb: 1, tar: 1, keg: 1 }, p);
-    expect(r.slots).toEqual(["bomb", "keg", null, null, "tar", null]); // Q and G as before, keg in the first free slot
-    savePrefs(store, { ...r.prefs, mantlet: 5 });
-    expect(JSON.parse(mem[PREFS_KEY])).toEqual({ bomb: 0, tar: 4, keg: 1, mantlet: 5 });
-    expect(loadPrefs(store, known)).toEqual({ bomb: 0, tar: 4, keg: 1, mantlet: 5 }); // v2 read, slot 5 (V) kept
-    mem[PREFS_V1] = "{junk";
-    delete mem[PREFS_KEY];
-    expect(loadPrefs(store, known)).toEqual({});
   });
 });
 
@@ -320,7 +241,7 @@ describe("the base shop popover (owner: never buy from the bar where you use thi
     const inBoth = sup.items.filter((i) => arm.items.some((j) => j.key === i.key));
     expect(inBoth).toEqual([]);
     expect([sup.key, arm.key]).toEqual(["b", "c"]);
-    expect([...sup.items, ...arm.items].every((i) => !i.hot)).toBe(true); // a click buys; no buy/gun hotkeys
+    expect(arm.items.every((i) => !i.hot)).toBe(true); // a click buys; Supplies' keys use the gadget
   });
 });
 
