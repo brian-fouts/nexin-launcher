@@ -181,10 +181,12 @@ def test_act_jump_is_honoured_only_when_it_may_be_J7(monkeypatch):
     g, a, _ = arena(monkeypatch, "0" * 16)
     a.x = edge(2)
     g.fx.clear()
-    for _ in range(30):  # 30 jump messages in one second: one jump
+    cycle = F.JUMP_TIME + F.JUMP_CD
+    for _ in range(int(cycle * 30)):  # a jump message every tick for one whole jump and its cooldown: one jump
         g.command("a", {"mx": 1, "my": 0, "act": "jump"})
         tick(g, 1 / 30)
     assert [e["k"] for e in g.fx].count("jump") == 1
+    a.jump_at = None
     tick(g, F.JUMP_CD + 1)
     a.stuck = 1.0
     g.command("a", {"act": "jump"})
@@ -292,8 +294,11 @@ def test_the_view_sends_jz_in_the_air_only_and_the_state_grows_at_most_one_perce
     me = g.view("h")["me"]
     assert "jump" in me and "roll" not in me
     assert g.static()["jump_cd"] == F.JUMP_CD and "roll_cd" not in g.static()
-    tick(g, 2.0)
-    assert all("jz" not in p for p in g.view(None)["p"])
+    for _ in range(60):  # bots may hop on: whoever stands on the ground sends none
+        tick(g, 1 / 30)
+        up = {p.pid for p in g.gunners.values() if p.air}
+        assert all("jz" not in p for p in g.view(None)["p"] if p["id"] not in up)
+    assert "h" not in up
 
 
 # ------------------------------------------------------------------------------------------------ cost (J5) and design (G3)
@@ -347,6 +352,120 @@ def test_600_ticks_with_12_bots_jumping_on_cooldown_cost_within_ten_percent_J5(m
     assert share <= 0.2
 
 
-def test_the_dodge_window_stays_short_so_jumping_never_hard_counters_the_musket_G3():
-    w = F.dodge_window(32)
-    assert 0.25 < w <= 0.35, w  # 0.32 s of 0.55 s airtime with the feet above a waist-high ball
+def test_constant_hopping_is_no_hard_counter_the_dodge_share_rule_G3():
+    """Owner 3e65ed4f: with a 0.25 s cooldown a knee-high ball (32 u) passes under a constant hopper at most a fifth
+    of the time and a mid-body shot (36 u) never does, because a body in the air is hit AIR_SLACK below its feet."""
+    assert (F.JUMP_CD, F.FEET_SLACK, F.AIR_SLACK) == (0.25, 4, 12)
+    assert 0.1 < F.dodge_share(32) <= 0.2
+    assert F.dodge_share(F.BODY_H / 2) == 0
+
+
+@pytest.mark.parametrize("below,airborne,hit", [(11, True, True), (13, True, False), (3, False, True), (5, False, False)])
+def test_a_body_is_hit_twelve_under_its_feet_in_the_air_and_four_standing(monkeypatch, below, airborne, hit):
+    g, a, b = arena(monkeypatch, "1" * 16)
+    a.x, a.y = edge(2), T * ROW
+    b.x, b.y = edge(4), T * ROW
+    b.air, b.z, b.vz = airborne, F.LH + 30.0, 0.0
+    z = g.feet_z(b) - below
+    # only the body rule is asked here: no ground stops the ball just under a standing body's feet
+    feet = {p.pid: g.feet_z(p) for p in (a, b)}
+    monkeypatch.setattr(F.Game, "feet_z", lambda self, p: feet[p.pid])
+    monkeypatch.setattr(F.Arena, "ground", lambda self, x, y: -999.0)
+    g._add_shot(a, "ball", a.x + 30, a.y, z, 2600, 0, 0, 0, gun="musket", dmg=50, rng=3400, knock=0)
+    for _ in range(5):
+        g._shots(1 / 30)
+    assert (b.hp < F.HP) is hit
+
+
+# ------------------------------------------------------------------------------------------------ owner 3e65ed4f
+def land(g, a):
+    """Jump and step to the tick `a` lands."""
+    a.mx, a.jump_cd = 0.0, 0.0
+    g._jump(a)
+    while a.air:
+        tick(g, 1 / 30)
+    g.fx.clear()
+
+
+def test_you_can_jump_again_a_quarter_second_after_landing_and_not_before(monkeypatch):
+    g, a, _ = arena(monkeypatch, "0" * 16)
+    a.x = edge(4)
+    land(g, a)
+    for i in range(1, 30):
+        tick(g, 1 / 30)
+        g._jump(a)  # an attempt every tick, without the buffer
+        if a.air:
+            break
+    assert F.JUMP_CD <= i / 30 + 1e-9 < F.JUMP_CD + 1 / 30
+
+
+def test_an_early_press_is_kept_and_jumps_as_soon_as_it_may(monkeypatch):
+    """A press in the air just before landing, and one during the cooldown, both jump when the cooldown ends; one older
+    than JUMP_KEEP lapses."""
+    g, a, _ = arena(monkeypatch, "0" * 16)
+    a.x = edge(4)
+    g._jump(a)
+    g.command("a", {"act": "jump"})  # far too early: still 0.55 s in the air
+    while a.air:
+        tick(g, 1 / 30)
+    tick(g, 1.0)
+    assert not a.air and a.jump_at is None and a.jump_cd == 0
+    # the last tick in the air
+    g._jump(a)
+    while a.z + a.vz / 30 - F.JUMP["g"] / 1800 > 0:
+        tick(g, 1 / 30)
+    assert a.air
+    g.command("a", {"mx": 1, "act": "jump"})
+    tick(g, 1 / 30)
+    assert not a.air
+    n = 0
+    while not a.air and n < 30:
+        tick(g, 1 / 30)
+        n += 1
+    assert a.air and F.JUMP_CD <= n / 30 < F.JUMP_CD + 1 / 30 and a.jdir == (1.0, 0.0)
+    land_at = a.x
+    while a.air:
+        tick(g, 1 / 30)
+    g.command("a", {"act": "jump"})  # during the cooldown
+    assert not a.air and a.x > land_at
+    tick(g, F.JUMP_CD + 1 / 30)
+    assert a.air
+
+
+def test_a_press_a_fifth_of_a_second_before_landing_still_jumps(monkeypatch):
+    """Owner 2026-12-28: "just jump about as much as you want". The cooldown must not eat a press made in the air."""
+    g, a, _ = arena(monkeypatch, "0" * 16)
+    a.x = edge(4)
+    g._jump(a)
+    for _ in range(round((F.JUMP_TIME - 0.2) * 30)):
+        tick(g, 1 / 30)
+    assert a.air
+    g.command("a", {"act": "jump"})
+    while a.air:
+        tick(g, 1 / 30)
+    for _ in range(round(F.JUMP_CD * 30) + 1):
+        tick(g, 1 / 30)
+    assert a.air
+
+
+def test_a_kept_press_is_dropped_by_death_stop_and_let_go(monkeypatch):
+    for drop in (lambda g, a: g._kill(a, None, "gadgets"), lambda g, a: g.command("a", {"act": "stop"}),
+                 lambda g, a: g.set_connected("a", False)):
+        g, a, _ = arena(monkeypatch, "0" * 16)
+        a.x = edge(4)
+        land(g, a)
+        g.command("a", {"act": "jump"})
+        assert a.jump_at is not None
+        drop(g, a)
+        assert a.jump_at is None
+        tick(g, 0.5)
+        assert "jump" not in [e["k"] for e in g.fx]
+
+
+def test_the_view_sends_the_short_cooldown_with_two_decimals_CF2(monkeypatch):
+    g, a, _ = arena(monkeypatch, "0" * 16)
+    a.x = edge(4)
+    land(g, a)
+    assert g.view("a")["me"]["jump"] == F.JUMP_CD == 0.25
+    tick(g, 1 / 30)
+    assert g.view("a")["me"]["jump"] == 0.22
