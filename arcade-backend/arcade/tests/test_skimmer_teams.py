@@ -451,7 +451,7 @@ def test_q8_a_bot_grenades_a_defender_behind_a_firing_slit():
                 and ar.ray((x + .5) * T, (y + .5) * T, (x + dx + .5) * T, (y + dy + .5) * T, True) is not None
                 and ar.ray((x + .5) * T, (y + .5) * T, (x + dx + .5) * T, (y + dy + .5) * T, blast=True) is None)
     (s.x, s.y), (e.x, e.y) = [((c[0] + .5) * T, (c[1] + .5) * T) for c in pair]
-    s.charges["grenade"], s.gap["grenade"] = 1, 0
+    s.charges["grenade"] = 1
     e.shield = 0.0
     s.ai["first"][e.pid] = g.t - 5  # seen long enough to react
     g._bot_pick = lambda *_: False  # no other special in play: this test is about the nest grenade
