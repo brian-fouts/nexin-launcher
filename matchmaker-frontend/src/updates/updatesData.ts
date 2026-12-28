@@ -17,6 +17,7 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
+      'Opera mouse gestures never interrupt games',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
