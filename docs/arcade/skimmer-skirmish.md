@@ -2244,21 +2244,31 @@ flag need not be home" everywhere above.
 **Rule.** Any capture (an enemy flag or the neutral one, at 2, 3 or 4 teams) needs your own flag on its stand. A carrier
 waiting at the stand scores the moment it returns. No early end, as before. Switches and Deathmatch have no flags.
 
-**Pace by formula.** On Orbital Yards a carrier needs 53.3 x 32 / 144 = 11.8 s home and, at the 0.225 per s kill rate above,
-gets there 7 % of the time, so 4.5 captures mean about 64 grabs a match, 32 on each flag, held 4.1 s each: a flag is
-carried 22 % of the match, plus the time it lies dropped. With the flag home 60-78 % of the time, 4.5 becomes 2.7-3.5 and
-Relay Station's 5.4 becomes 3.2-4.2. Both stay in the 2-6 gate, and a blocked capture is mostly delayed, not lost.
+**After a capture** nothing changes here: the flag is home at once, as today.
+
+**Stand-offs.** Same rule as Capture the Flag: a bot carrier waits at its stand at most 10 s, or not at all when no other
+living bot on its team can chase, then goes for the enemy carrier with the flag still aboard. Only bots count as able to
+chase. No extra rule for people.
+
+**Pace (game-designer, today's speeds).** A carrier flies 47.5 px/s and needs about 32 s home. `skimmer_metrics` gives 0.10
+captures a match on Orbital Yards and 0.11 on Relay Station, far under the 2-6 gate: a known gap (arenas sized for the
+old, faster ships), so `test_v2_captures_gate` stays the strict xfail it is and this step does not try to close it. The new
+rule can only slow captures further, so `FLAG_RETURN` goes from 20 to **10 s**: a dropped flag is home sooner and blocks
+scoring for less time.
 
 ### Step 4 (game-dev; arcade-backend, arcade-frontend)
 Files: `skimmer.py`, `test_skimmer*.py`, `skimmer.ts`, `skimmerLogic.ts`, its `info.ts` entry, their tests.
-- The capture test in `_flags` also needs `flags[team]` to be `home`.
-- Bots: a carrier at its stand waits there and shoots. If no living team-mate is free to chase, the carrier takes the
-  "chase" job itself, still carrying (it can fire; bots still never drop a flag). Bots know only what the HUD shows.
+- The capture test in `_flags` also needs `flags[team]` to be `home`. `FLAG_RETURN = 10.0`. No protocol change (SK1).
+- Bots: the stand-off rule above. The carrier takes the "chase" job itself, still carrying (it can fire; bots still never
+  drop a flag), and knows only what a player sees: outside its minimap box it heads for the thief's stand (SK2).
 - HUD: while you carry and your flag is away, the hint row reads "Your flag is gone: get it back to score · F: drop flag".
-- Tests: no score with the own flag carried or dropped, for enemy and neutral flags and at 3-4 teams; a score on the tick
-  it returns; a lone bot carrier chases; a team with free ships keeps its carrier home; the hint is in the hint row.
-  Replace `test_take_carry_capture_without_own_banner_home`. The capture-gate sims must still pass.
+- Tests: no score with the own flag carried or dropped, for enemy and neutral flags and at 3-4 teams; a score within
+  one tick of its return, once (SK3), in both seat orders and on the timer return; 1v1 bots both carrying both leave; with
+  another bot alive the carrier leaves after 10 s; with only a human team-mate at once; the hint is in the hint row.
+  Replace `test_take_carry_capture_without_own_banner_home`. Check the 3-4 team gates in
+  `test_skimmer_fourway.py` against the new return time; the strict xfails stay as they are.
 
 ### Done means (live)
 - Bringing a flag home while yours is gone scores nothing and the hint row says why; it scores when yours returns.
-- A bot match still sees captures within its 10 minutes.
+- In a bot match both teams still grab flags, and no bot carrier waits at its stand longer than 10 s while its flag is
+  gone.
