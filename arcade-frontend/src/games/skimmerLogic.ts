@@ -194,7 +194,8 @@ export const layerBytes = () => GALAXY_LAYERS.reduce((a, l) => a + l.size * l.si
 
 // ------------------------------------------------------------------------------------------------ input (N4)
 export interface Command { mx: number; my: number; ax: number; ay: number; fire: 0 | 1; fire2: 0 | 1; seq: number;
-  /** special presses so far (every one is a shot; the server fires what is new) */ n2: number }
+  /** special presses so far (every one is a shot; the server fires what is new) */ n2: number;
+  /** lasers drawn so far, and whether the next is on its way (skimmer.py `_marks`; the client fills them in) */ n1?: number; more?: 0 | 1 }
 
 /** Builds the input packets: WASD -> a normalised thrust (8-way), the aim point in world px, fire held, and an
  *  increasing seq (wraps below 2^31) that the server echoes back for prediction (step 6). */
@@ -1009,6 +1010,10 @@ export const BOLT_HULL_R = 12;
 export const BOLT_FADE_MS = 100;
 /** A predicted bolt the server never confirms (it refused the shot) goes after this long. */
 export const BOLT_ORPHAN_MS = 700;
+/** The laser's real rhythm (ms): the server fires on whole ticks, the first one after the cooldown (0.2 s: every 7th). */
+export const laserGapMs = (cd: number) => ((Math.floor(cd * PHYS.tick + 1e-6) + 1) * 1000) / PHYS.tick;
+/** A server laser no mark belongs to takes over one you were shown only if they fly the same way (rad). */
+const SAME_WAY = 0.1;
 const SEQ_MATCH = 8; // inputs (at most 50 ms each) between the predicted and the server's firing seq
 
 /** Does the segment (x0, y0)-(x1, y1) pass within r of (cx, cy)? */
@@ -1025,6 +1030,13 @@ export class BoltTracker {
   readonly list: DrawnBolt[] = [];
   private pool: DrawnBolt[] = [];
   private seen = new Set<number>();
+  /** the server fires your lasers along the marks of the ones drawn here, and says which (stat.shot_marks) */
+  marks = false;
+  /** lasers drawn at once so far (`n1` in the packets) */
+  shown = 0;
+  /** the server fired one that was not drawn here (the energy looked spent): until it is back or you let go, your
+   *  lasers are drawn from the server's rows, not one here and one there */
+  private behind = false;
 
   private take(): DrawnBolt {
     const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false, ally: false, sx: 0, sy: 0, out: false, tg: 0 };
@@ -1042,7 +1054,11 @@ export class BoltTracker {
     const d = Math.hypot(dirX, dirY) || 1, b = this.take();
     b.id = -1; b.seq = seq; b.own = true; b.mine = true; b.tm = tm;
     b.bx = mx; b.by = my; b.tb = now; b.vx = (dirX / d) * speed; b.vy = (dirY / d) * speed; b.tf = now;
-    b.x = mx; b.y = my; b.fx0 = mx; b.fy0 = my; b.ax = cx; b.ay = cy; this.lastFire = now;
+    b.x = mx; b.y = my; b.fx0 = mx; b.fy0 = my; b.ax = cx; b.ay = cy;
+    // a few ms late (the page's timer): the next one is still due on the server's rhythm
+    const due = this.lastFire + this.gap;
+    this.lastFire = now >= due && now - due < 50 ? due : now;
+    this.shown++;
     return b;
   }
 
@@ -1060,7 +1076,11 @@ export class BoltTracker {
       let b = this.list.find((x) => x.id === r[0]);
       if (!b && r.length > 6) { // your own: adopt the predicted bolt with the nearest seq
         let best: DrawnBolt | undefined, bd = SEQ_MATCH + 1;
-        for (const p of this.list) if (p.id < 0 && Math.abs(p.seq - r[6]) < bd) { bd = Math.abs(p.seq - r[6]); best = p; }
+        if (this.marks) {
+          for (const p of this.list) if (p.id < 0 && (r[6] ? p.seq === r[6]
+            : (p.vx * r[3] + p.vy * r[4]) / ((Math.hypot(p.vx, p.vy) * Math.hypot(r[3], r[4])) || 1) > Math.cos(SAME_WAY))) { best = p; break; }
+          if (!best && !r[6]) this.behind = true;
+        } else for (const p of this.list) if (p.id < 0 && Math.abs(p.seq - r[6]) < bd) { bd = Math.abs(p.seq - r[6]); best = p; }
         if (best) {
           b = best; b.id = r[0];
           // onto the server's line, keeping the predicted clock: base = the drawn point's projection on that line
@@ -1149,7 +1169,8 @@ export class BoltTracker {
   }
   /** The server says an ally blocked your shot of input `seq` at the muzzle: it never was a bolt. */
   blocked(seq: number) {
-    let at = -1, bd = SEQ_MATCH + 1;
+    if (this.marks && !seq) return; // not one of those drawn here
+    let at = -1, bd = this.marks ? 1 : SEQ_MATCH + 1;
     this.list.forEach((p, i) => { if (p.id < 0 && Math.abs(p.seq - seq) < bd) { bd = Math.abs(p.seq - seq); at = i; } });
     if (at >= 0) this.drop(at);
   }
@@ -1159,8 +1180,18 @@ export class BoltTracker {
   /** Your next shot may be predicted: the local cooldown is over and the energy the server reported, less the
    *  shots still unconfirmed, pays for it (so a refused shot is rare and only ever a single bolt). */
   ready(now: number, cdMs: number, mana: number, cost: number): boolean {
-    return now - this.lastFire >= cdMs && mana - cost * this.pending() >= cost;
+    this.gap = cdMs;
+    return this.dueIn(now) <= 0 && this.paid(mana, cost);
   }
+  /** ms until your next laser may go. */
+  dueIn(now: number) { return this.lastFire + this.gap - now; }
+  /** Does the energy pay for one more (on top of those not confirmed yet)? */
+  paid(mana: number, cost: number) {
+    return mana - cost * this.pending() >= cost && !(this.behind && mana < 4 * cost);
+  }
+  /** You let go of the button. */
+  release() { this.behind = false; }
+  private gap = 0;
   lastFire = -1e9;
   /** Predicted bolts not confirmed yet (their mana is spent client side). */
   pending() { let n = 0; for (const b of this.list) if (b.id < 0) n++; return n; }

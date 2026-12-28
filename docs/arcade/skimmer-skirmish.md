@@ -2392,6 +2392,17 @@ Files: `skimmerInput.ts`, `skimmerBenchPage.ts`, `scripts/skimmer-hitch.mjs`, al
 - **Lasers:** causes 1 to 4 each failed a test first and are fixed (`skimmerShots.test.ts`, `skimmerClient.test.ts`). `clipShot` knows the way
   a shot flies, so a moment before its row is drawn on the leg before the bounce. Your own laser stays on its own clock
   through a bounce: it used to fly backwards for a moment there. Cause 5: no fault found, a test keeps it so.
+- **Held fire (CTO review):** the angle alone was not enough. Page and server count the cooldown on their own clocks, so the
+  server fired along a later packet's angle and the drawn laser turned to it. Now the page draws on the server's rhythm (every 7th
+  tick, 233 ms) and marks each laser it draws: `n1` counts them, and the packet that raises it carries its angle. The server's next
+  laser flies along that mark and names it, and the page lets only that one take over. A mark is a direction, never a shot. A due
+  laser waits at most 3 ticks for a mark the page has promised (`more`), and the wait comes off the next cooldown, so the
+  rate is unchanged. At most 2 marks wait, 8 ticks each; release, death, spawn and leaving clear them. A page without marks
+  fires as before. `skimmerHeldFire.test.ts` runs the real client against the server's rule on another clock (a recorded run is replayed
+  on the real server): 1.5 s bursts, 120 degree flicks every 0.33 s, lasers turned over 20 degrees of 70: 20-26 before, 0 after, at
+  40/100/180 ms, also with jitter and with every 9th packet lost.
+- **Two pages on one seat:** each page sends a random id (`pg`) and the server keeps the press and mark counts per page (the last
+  4), so switching between them presses nothing.
 - **Hitching, measured** with `node scripts/skimmer-hitch.mjs --all` (local, headless, 20 s per run). Every frame was 17 ms before and after,
   also with a 4x slower processor, so causes 3 and 4 don't show here and got no fix. Before -> after:
 

@@ -2,6 +2,7 @@
 Numbers are checked against the Rules' formulas; runs are tick-bounded (<= 300 ticks), never a long simulation."""
 import collections
 import json
+from pathlib import Path
 import math
 import os
 import random
@@ -1580,6 +1581,91 @@ def _fired(g, a, packets, ticks):
         at(a, 5 * TILE, 3 * TILE)
         fired += [t] * (n - a.charges[a.special])
     return fired
+
+
+def _lasers(g, a, packets, ticks):
+    """[(tick, angle, q)] of `a`'s lasers; `packets(t)`: the messages that arrive before tick t."""
+    out, last = [], g.pid_seq
+    for t in range(ticks):
+        for m in packets(t):
+            hold(g, a, **{"mx": 0, "my": 0, "ax": a.x + 100, "ay": a.y, **m})
+        g.step(DT)
+        at(a, 5 * TILE, 3 * TILE)
+        out += [(t, math.atan2(b["vy"], b["vx"]), b["q"]) for b in g.bolts if b["id"] > last]
+        last = g.pid_seq
+        g.bolts.clear()
+    return out
+
+
+def test_held_fire_follows_the_marks_as_in_the_page_s_recorded_run():
+    """CTO review 2026-12-28. The run the real page made on its own clock (skimmerHeldFire.test.ts: jitter, every 9th packet
+    lost, the mouse flicked): the real server fires exactly what that test's copy of the rule fired."""
+    f = json.loads((Path(__file__).parents[3] / "arcade-frontend/src/games/skimmerLasers.fixture.json").read_text())
+    g, a = _shooter("ricochet")
+    a.mana = 100.0
+    by = {}
+    for k, m in f["packets"]:
+        by.setdefault(k, []).append(m)
+    got = _lasers(g, a, lambda t: by.get(t, []), max(by) + 2)
+    assert [(t + 1, q) for t, _, q in got] == [(t, q) for t, _, q in f["shots"]] and len(got) >= 18
+    assert max(abs(math.remainder(x[1] - y[1], 2 * math.pi)) for x, y in zip(got, f["shots"])) < 1e-3
+
+
+def test_a_mark_gives_the_angle_never_a_shot():
+    def held(m, **o):
+        return lambda t: [{"fire": 1, "aa": 0.0, "seq": t + 1, "pg": 5, **o, **m(t)}]
+    g, a = _shooter("ricochet")
+    plain = _lasers(g, a, held(lambda t: {}), 60)  # an old page: every 7th tick, the last packet's angle and seq
+    assert [x[0] for x in plain] == list(range(0, 60, 7)) and [x[2] for x in plain] == [x[0] + 1 for x in plain]
+    # a page that marks every packet and always promises more: not one shot extra
+    g, a = _shooter("ricochet")
+    assert len(_lasers(g, a, held(lambda t: {"n1": t * 9, "more": 1}), 60)) == len(plain)
+    # it promises and never marks: a due laser waits MARK_WAIT ticks, no longer
+    g, a = _shooter("ricochet")
+    assert [x[0] for x in _lasers(g, a, held(lambda t: {"n1": 0, "more": 1}), 25)] == [3, 13, 23]
+    # marks 2 ticks late, every time: the wait comes off the next cooldown, the rhythm stays 7
+    g, a = _shooter("ricochet")
+    late = _lasers(g, a, held(lambda t: {"n1": (t + 5) // 7, "more": 1, "aa": 1.0 if (t + 5) % 7 == 0 else 0.0}), 60)
+    assert [x[0] for x in late] == list(range(2, 60, 7)) and all(x[1] == pytest.approx(1.0) for x in late)
+    # let go: the mark is gone with it
+    g, a = _shooter("ricochet")
+    a.cd = 0.1
+    hold(g, a, fire=1, aa=1.0, n1=0, seq=1)
+    hold(g, a, fire=1, aa=1.0, n1=1, seq=2)
+    assert len(a.marks) == 1
+    hold(g, a, fire=0, aa=1.0, n1=1, seq=3)
+    assert a.marks == []
+    for clear in (lambda: g.let_go(a.pid), lambda: g._kill(a, None, "bolt"), lambda: g._spawn(a)):
+        a.marks = [(1.0, 2, g.tick)]
+        clear()
+        assert a.marks == [] and a.wait == 0 and not a.owed
+
+
+@pytest.mark.parametrize("junk", [None, "7", 1.5, True, -1, 2 ** 40, [], {}, float("nan")])
+def test_junk_in_the_marks_does_nothing(junk):
+    g, a = _shooter("ricochet")
+    hold(g, a, fire=1, aa=0.5, n1=3, n2=3, pg=5)
+    hold(g, a, fire=1, aa=0.5, n1=junk, n2=junk, pg=5, more=junk)
+    assert a.marks == [] and a.taps == []
+    hold(g, a, fire=1, aa=junk if junk != 1.5 else None, n1=4, pg=5)
+    assert len(a.marks) <= 1
+    for k in range(50):
+        hold(g, a, fire=1, n1=100 + k, n2=0, aa=0.1, pg=[junk, k][k % 2] if junk not in ([], {}) else k)
+    assert len(a.pages) <= sk.PAGES and len(a.marks) <= sk.MARK_MAX
+    g.step(DT)
+
+
+@pytest.mark.parametrize("sp", ["ricochet", "grenade"])
+def test_two_pages_on_one_seat_fire_nothing_nobody_pressed(sp):
+    """CTO review 2026-12-28: an old tab saying n2 = 0 beside one at 7 looked like 7 presses at every switch."""
+    g, a = _shooter(sp)
+    tabs = [{"pg": 1, "n2": 0, "n1": 0, "fire2": 0}, {"pg": 2, "n2": 7, "n1": 40, "fire2": 0}]
+    assert _fired(g, a, lambda t: [tabs[t % 2]], 40) == [] and a.marks == []
+    assert _fired(g, a, lambda t: tabs, 20) == []
+    tabs[1] = {**tabs[1], "n2": 8}  # one real press
+    assert len(_fired(g, a, lambda t: [tabs[t % 2]], 40)) == 1
+    tabs[0] = {**tabs[0], "n2": 1}  # and one on the other tab
+    assert len(_fired(g, a, lambda t: [tabs[t % 2]], 40)) == 1
 
 
 def test_only_the_missile_has_a_refire_gap_and_repeats_while_held():

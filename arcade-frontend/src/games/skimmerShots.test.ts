@@ -69,20 +69,35 @@ describe("a bouncing laser (cause 4)", () => {
   });
 });
 
-describe("a predicted laser takes over the right server laser in fast fire (cause 5: checked, no fault found)", () => {
-  for (const [name, every, slip] of [["a shot every 4 packets", 4, 0], ["the server a packet late", 4, 1], ["mashed keys: 12 packets a shot", 12, 2]] as const) it(name, () => {
+describe("the server's laser takes over the one you were shown (cause 5; the whole loop with its own clock: skimmerHeldFire.test.ts)", () => {
+  const A = (k: number) => k * 0.9; // the aim swings 50 degrees a shot
+  const row = (id: number, a: number, q: number) => [id, 40 * Math.cos(a), 40 * Math.sin(a), 400 * Math.cos(a), 400 * Math.sin(a), 0, q];
+  const way = (b: { dx: number; dy: number }) => Math.atan2(b.dy, b.dx);
+  it("only the one whose mark it carries: a laser the server aimed later by itself never turns yours", () => {
     const t = new BoltTracker();
-    const angle = (k: number) => k * 0.9; // the aim swings 50 degrees a shot
-    const mine = new Map<number, ReturnType<BoltTracker["fire"]>>();
-    for (let k = 0; k < 10; k++) {
-      const now = k * 205;
-      mine.set(k, t.fire(k * every + 1, 0, 0, Math.cos(angle(k)), Math.sin(angle(k)), 400, 0, now));
-      if (k < 1) continue; // the round trip: one shot behind
-      const j = k - 1, a = angle(j);
-      t.sync([[100 + j, 40 * Math.cos(a), 40 * Math.sin(a), 400 * Math.cos(a), 400 * Math.sin(a), 0, j * every + 1 + slip]], 0, now + 1, () => false);
-      expect(mine.get(j)!.id).toBe(100 + j);
-      expect(Math.atan2(mine.get(j)!.dy, mine.get(j)!.dx)).toBeCloseTo(Math.atan2(Math.sin(a), Math.cos(a)), 6);
-      expect(mine.get(k)!.id).toBe(-1);
-    }
+    t.marks = true;
+    const b0 = t.fire(1, 0, 0, Math.cos(A(0)), Math.sin(A(0)), 400, 0, 0), b1 = t.fire(6, 0, 0, Math.cos(A(1)), Math.sin(A(1)), 400, 0, 234);
+    t.sync([row(100, A(2), 0)], 0, 240, () => false); // without a mark, another way: a laser of its own
+    expect([b0.id, b1.id]).toEqual([-1, -1]);
+    expect(t.list.length).toBe(3);
+    t.sync([row(100, A(2), 0), row(101, A(1), 6)], 0, 250, () => false); // the second one's mark, not the nearest or oldest
+    expect([b0.id, b1.id]).toEqual([-1, 101]);
+    expect(way(b1)).toBeCloseTo(A(1), 6);
+    t.sync([row(101, A(1), 6), row(102, A(0) + 0.05, 0)], 0, 260, () => false); // without a mark, the same way: that's it
+    expect(b0.id).toBe(102);
+  });
+  it("an ally at your muzzle takes back that laser only", () => {
+    const t = new BoltTracker();
+    t.marks = true;
+    t.fire(3, 0, 0, 1, 0, 400, 0, 0); t.fire(8, 0, 0, 1, 0, 400, 0, 234);
+    t.blocked(0); t.blocked(5);
+    expect(t.list.map((b) => b.seq)).toEqual([3, 8]);
+    t.blocked(8);
+    expect(t.list.map((b) => b.seq)).toEqual([3]);
+  });
+  it("a server without marks (old): the nearest input, as before", () => {
+    const t = new BoltTracker(), b = t.fire(5, 0, 0, 1, 0, 400, 0, 0);
+    t.sync([row(100, 0, 7)], 0, 10, () => false);
+    expect(b.id).toBe(100);
   });
 });

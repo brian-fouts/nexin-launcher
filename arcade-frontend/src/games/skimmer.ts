@@ -13,7 +13,7 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  DOT, DROP_KEY, carryHint, coast, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  DOT, DROP_KEY, carryHint, coast, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, laserGapMs, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, dmScoreText, PEN_CHARS, penLive, teamFlagLine, teamScoreParts, goalPlaque, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
@@ -396,6 +396,7 @@ export default function skimmer(c: GameCtx): GameClient {
   let tapL = false, tapR = false; // pressed since the last packet: a click shorter than a wait still fires
   const rebeat = (ms: number) => { if (beat) clearTimeout(beat); beat = gone ? null : setTimeout(() => send(), ms); };
   const aimNow = () => { aim.x = view.x + mouse.x / zoom; aim.y = view.y + mouse.y / zoom; };
+  const page = Math.floor(Math.random() * 2 ** 31); // two pages open on one seat: whose counts these are
   const send = (extra?: Record<string, unknown>) => {
     if (!isPlayer || gone) return;
     const t = performance.now();
@@ -411,12 +412,18 @@ export default function skimmer(c: GameCtx): GameClient {
     pred.input(cmd.seq, cmd.mx, cmd.my, t); // predict with exactly what the server gets
     // V4: your laser leaves the drawn hull rim toward the mouse the moment you fire; the server's bolt (same seq) adopts it
     if (shoot && aa !== undefined && lastMe && !lastMe.dn && st && // in the pen too: a harmless laser (owner 2026-12-26)
-        bolts.ready(t, (st.bolt_cd ?? 0.2) * 1000 + 5, lastMe.mana ?? 0, st.bolt_mana ?? 10)) {
+        bolts.ready(t, laserGapMs(st.bolt_cd ?? 0.2), lastMe.mana ?? 0, st.bolt_mana ?? 10)) {
       muzzle(drawnMe.x, drawnMe.y, aim.x, aim.y, mz);
       bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 400, lastMe.tm, t, drawnMe.x, drawnMe.y);
       if (lastMe.id) noteShot(lastMe.id, aa);
     }
-    const out = { ...cmd, ...(aa !== undefined && { aa }), aspect, ...extra };
+    // the server's laser flies along the angle of the packet that raised n1; the next such packet goes the moment it is due
+    const more = fire.down && aa !== undefined && !!lastMe && !lastMe.dn && bolts.paid(lastMe.mana ?? 0, st?.bolt_mana ?? 10);
+    const next = Math.ceil(bolts.dueIn(t));
+    if (more && next > 0 && next < 50) rebeat(next);
+    if (!shoot) bolts.release();
+    cmd.n1 = bolts.shown; cmd.more = more ? 1 : 0;
+    const out = { ...cmd, pg: page, ...(aa !== undefined && { aa }), aspect, ...extra };
     c.send(out as unknown as Record<string, unknown>);
   };
   /** The held input changed: tell the server now, or the moment the budget allows. */
@@ -1034,7 +1041,7 @@ export default function skimmer(c: GameCtx): GameClient {
   return {
     state(g, events, stat, now) {
       const t0 = performance.now();
-      if (stat) { st = stat; chunks = []; grid = new TileGrid(stat.grid, stat.tile); }
+      if (stat) { st = stat; bolts.marks = !!stat.shot_marks; chunks = []; grid = new TileGrid(stat.grid, stat.tile); }
       snaps.push(g, now);
       const evs = g.ev || [];
       if (wd.on && (!g.me || g.me.alive)) release(now); // back already (a 0 s wait) or gone: show it at once
