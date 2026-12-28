@@ -245,6 +245,8 @@ the angle error), so bounce walls extend where a shot works without changing its
 Normal at 8 tiles = 0.45 (target 40-50%: PASS). Lead uses the target's current velocity (no drift to estimate).
 Reaction = from first sight to the first shot and to a new target. Bots use the same energy, specials and pen.
 
+> 2026-12-28 (8872185d, last section): bouncy and grenade have no refire gap any more and a bouncy hit does 34.
+
 ### Special charges (owner rules 18 + 20, 2026-12-13; replaces "one special at a time" and the cooldown balance)
 
 Owner: every ship carries all the specials, the wheel cycles them, a match starts with **no charges**, each special
@@ -2257,7 +2259,8 @@ rule can only slow captures further, so `FLAG_RETURN` goes from 20 to **10 s**: 
 scoring for less time.
 
 ### Step 4 (game-dev; arcade-backend, arcade-frontend)
-Files: `skimmer.py`, `test_skimmer*.py`, `skimmer.ts`, `skimmerLogic.ts`, its `info.ts` entry, their tests.
+Files: `skimmer.py`, `test_skimmer*.py`, `skimmer.ts`, `skimmerLogic.ts`, its `info.ts` entry, their tests. The same
+builder also does 8872185d below, which adds more files.
 - The capture test in `_flags` also needs `flags[team]` to be `home`. `FLAG_RETURN = 10.0`. No protocol change (SK1).
 - Bots: the stand-off rule above. The carrier takes the "chase" job itself, still carrying (it can fire; bots still never
   drop a flag), and knows only what a player sees: outside its minimap box it heads for the thief's stand (SK2).
@@ -2272,3 +2275,109 @@ Files: `skimmer.py`, `test_skimmer*.py`, `skimmer.ts`, `skimmerLogic.ts`, its `i
 - Bringing a flag home while yours is gone scores nothing and the hint row says why; it scores when yours returns.
 - In a bot match both teams still grab flags, and no bot carrier waits at its stand longer than 10 s while its flag is
   gone.
+
+## Owner feedback 8872185d (planned 2026-12-28): zero cooldowns, 3-hit bouncies, laser direction, hitching
+
+Also built in **step 4**, by the same builder. Owner's words:
+```
+it feels like the game is hitching but it says 60 fps
+grenade throws should have zero cooldown. exactly 0. not a little. zero.
+3 bouncy hits should kills
+no cooldown for firing bouncy either
+there was a graphic glitch where lasers fired the wrong direction. they were not bouncies
+```
+
+### Zero cooldown: every gate, and what happens to it
+| Gate today | After |
+|---|---|
+| `GRENADE["cd"]` 1.0 s, `RICOCHET["cd"]` 0.4 s (`s.gap`) | **0**, no replacement timer |
+| `fire2` is a held state, read once per 30 Hz tick: two quick clicks between packets count as one | every press counts (below) |
+| Client: at most 26 packets a second | stays; presses are counted inside the packet, so none is lost |
+| Laser cooldown and energy | never applied to specials; unchanged |
+| `per_ship`: the oldest of your shots vanishes when you fire one too many | bouncy 3 -> 6; grenade 2 can't be reached |
+| Room limit of 200 shots: drops the oldest laser, never refuses a throw | stays, the hard cap |
+| **Charges:** bouncy 3, one per 5 s; grenade 2, one per 11.8 s; none at spawn | **unchanged: this is the only limit left** |
+
+There is no client-side cooldown, animation lock or HUD sweep for specials (the tile shows charges and the refill bar).
+- **One press, one shot, at once.** With no gap, a held button would empty all charges in 0.1 s, and a normal click lasts
+  about three ticks, so one click would throw everything. So holding does not repeat. The packet carries `n2`, a running
+  count of presses; the server fires one shot per new press, one per tick, so three clicks in a row are three shots within
+  0.1 s. A press with no charge is forgotten, not saved. At most 3 can wait; death, blur and leaving clear them. Without `n2`
+  (an old page) going from not pressed to pressed counts as one press.
+- The missile keeps its 0.6 s and its repeat while held: the owner did not name it.
+- **Server cost is nothing** (measured on this Mac, 24 ships firing everything): tick 0.22 ms before, 0.21 ms with zero
+  cooldown, 0.38 ms even with endless charges; at most 73 shots alive. A tick has 33 ms.
+
+### Three bouncy hits kill
+`RICOCHET["dmg"]` 24 -> **34** against a hull of 100: 68 after two, dead on the third (5 hits today). There is no armour,
+upgrade or hull repair; only death gives a new hull. The 3 s spawn shield still blocks hits, and blocked hits don't count.
+Damage per alive minute goes from 225 to 318 against about 220-225 for the other two: the owner's number wins, the refill is
+**not** slowed to pay for it. The "equal damage" test gets the new value for the bouncy instead of the ±15 % band. "Twice the
+damage" in its description becomes "three hits kill".
+
+### Bots
+Same zero cooldowns. What keeps them fair is a habit, `again` in `BOT_SKILL`: seconds between two presses of a bouncy or
+grenade: easy 1.5, normal 0.8, hard 0.3. Without it a normal bot with 3 charges could kill a full hull in 0.1 s. Never
+solve a bot problem by giving the weapon a cooldown.
+
+### Lasers in the wrong direction
+Found by reading, with 2 and 3 confirmed in a throwaway test of the real drawing code. **First write one failing test for
+each**, then fix; report any that will not fail.
+1. **The click uses an old aim.** `pm` stores the new mouse position, but `aim` is only recomputed in the next frame, so a
+   flick and click sends the laser where the mouse was. Fix: recompute `aim` from the mouse in the press itself and in `send`.
+2. **The server fires another angle than you saw.** The server aims from *its* position of your ship to the cursor; your
+   screen is ahead by up to the round trip. At 96 px/s and 180 ms that is 17 px: about 16 degrees with the cursor 60 px
+   away. When the server's laser arrives, the drawn one turns to that angle in one frame. Fix: the packet carries the
+   drawn angle `aa`; laser, missile and bouncy fire along it (checked: finite, wrapped; else as today). The grenade keeps
+   the cursor point.
+3. **Shots near bright bounce walls face the wrong way.** Views are drawn up to 67 ms before their newest row, so
+   a laser that has just bounced is already drawn pointing along its new direction before it reaches the wall. Fix: before
+   the bounce time, draw it on the incoming leg, pointing along it.
+4. The same cause makes **every bouncy** point backwards most of the time (`clipShot` traces from the row back to the drawn
+   point and returns that direction). Not what the owner saw, but fix it with 3.
+5. Check only: a predicted laser taking over the wrong server laser during fast fire (`SEQ_MATCH` 8).
+The 2026-12-26 change (lasers fly on past their range on screen, edfd9d5d) only makes shots live longer; no wrong angle found in it.
+
+### Hitching at 60 fps
+The badge is an average over one second, so one 100 ms freeze still reads about 55. Likely causes, most likely first:
+1. **Your own ship is corrected by one tick, again and again.** The camera sits on your ship, so the whole world jolts.
+   In a test of the real `OwnPredictor` (60 s, made-up network, flying straight): no uneven frames at 40 ms round trip, but
+   4 % of frames off by more than a quarter at 100 ms with jitter, 42 % at 100 ms without, 32 % at 180 ms. The gap is 3.2 px,
+   exactly one 30 Hz tick: the replay count flips between two values.
+2. **A view arrives late.** Others are drawn 100 ms behind with views every 67 ms. A view 45 ms late is hidden; at 60 ms
+   everyone else stops for a frame and then jumps at 1.7 x speed, at 100 ms 3 x.
+3. **Long frames** (memory clean-up, building the map picture): hidden by the average.
+4. **The server sends late:** one loop per process; each room's tick and sends wait for the others. Least likely: a full
+   room costs about 1 ms a view on this Mac.
+
+- **Measure first, one local run of about a minute:** new `scripts/skimmer-hitch.mjs`, run through `scripts/harness.sh` (muted),
+  extends the bench page: 20 s each with even views at 100 ms round trip, with one view in 30 arriving 80 ms late, and
+  with 4x CPU throttle. It prints per run: longest frame, frames over 33 ms, uneven own-ship steps, still frames of
+  others. Each cause moves a different number. For cause 4 read the existing tick-lag graph in Grafana, no live test.
+- **Fix 1 regardless** (it is proven by test): a gap of up to one tick's travel along the flight direction does not move
+  the ship unless it lasts for 5 views; larger ones as today. Goal: under 2 % uneven frames in all three network cases above, still under 64 px
+  from the server and never through a wall.
+- **Fix 2:** when no newer view is there, others fly on along their last velocity for at most 50 ms, stopped by walls. Bots
+  and hits are unaffected.
+- **Fix 3** only what the measurement shows. Nothing speculative.
+- **Badge tells the truth, in every game:** the number becomes the *worst* frame of the last second (`1000 / longest frame`,
+  never above the average). Same place, same width, no new sign. `fpsMeter.ts` exists in four frontends that must stay
+  identical (`test_shared_art.sh`).
+
+### Step 4, added files and tests
+Files: `skimmerInput.ts`, `skimmerBenchPage.ts`, `scripts/skimmer-hitch.mjs`, all four copies of `fpsMeter.ts` and its test.
+`util.ts` is shared by all arcade games: keep fix 2 inside Skimmer.
+- Server: both cooldowns are exactly 0; three presses give three shots in three ticks; two presses in one packet give two; one
+  press held for a second gives one; no charge, no shot and none later; an old page's click works; junk in `n2` and `aa` does
+  nothing; three hits kill a full hull and two leave 32; bots of each skill keep their `again` gap; 24 ships spamming stay
+  under 200 shots. Rewrite `test_refire_gap_...` (missile only), `test_special_fires_on_right_mouse_with_its_gap_only` and
+  the balance rows.
+- Client: every press raises `n2` once, also with the E key and two clicks between packets; the laser tests above;
+  uneven-frame and late-view tests with the numbers above; a 100 ms frame shows as 10 FPS for a second, in the same width.
+
+### Done means (live)
+- With 2 grenades or 3 bouncies ready, clicking as fast as you can fires one per click with no wait; holding fires one.
+- Three bouncy hits destroy a full-hull ship.
+- Lasers leave toward the crosshair, also on a flick and click while flying, and look right at bounce walls.
+- Flying straight for a minute looks smooth, and the badge drops when a frame is late.
+- On normal, bots do not empty their charges in one burst.

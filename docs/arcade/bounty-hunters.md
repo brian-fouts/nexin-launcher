@@ -236,11 +236,14 @@ Fog stays as it is.
   target's past, so a dash still escapes. Cloak, shield and death are judged as now, walls from you to
   each of the two places (SR4). Decoys are treated the same,
   so a miss never gives one away. Bots get no compensation.
-- **One hit rule for the server and the drawing:** a wedge 56 u long and 55 degrees each side, and you hit whoever's body
-  (16 u round) touches it: `d - 16 <= 56 and off <= 55 deg + asin(min(1, 16 / d))`, or `d < 24` at any angle. Straight
-  ahead that reaches 72 u (58 today), so the gap you can bridge goes from 26 to 40 u. Same for bots.
-- **Reach mark (asked for):** a faint wedge on the ground in front of your own hunter only, the same 56 u and
-  55 degrees. It brightens when the body of someone you can see touches it (enemy decoys too, RM2) and dims while the stab recharges. None on others.
+- **One hit rule for the server and the drawing (final):** a wedge 64 u long and 60 degrees each side, and you hit whoever's
+  body (16 u round) touches it: `d - 16 <= 64 and off <= 60 deg + asin(min(1, 16 / d))`, or `d < 24` at any angle. Straight
+  ahead that reaches 80 u (58 today), so the gap you can bridge goes from 26 to 48 u, more than the 39 u of lag. Same for bots.
+- **Reach mark (asked for):** a faint wedge on the ground in front of your own hunter only, the same numbers. Look, states,
+  draw order and review images: `docs/art/bounty-hunters.md`. It brightens exactly when a click would hit someone as drawn:
+  enemy decoys like real hunters, **shielded hunters too** (the stab lands and is blocked; this overrides the tech doc's
+  line on shields), anyone under 24 u at any angle; never a cloaked hunter, never through a wall. The slash streak uses
+  the same shared numbers.
 - **Bot skill** setting `bot_skill`, default normal; hard is today's bot:
 
   | | easy | normal | hard |
@@ -251,9 +254,12 @@ Fog stays as it is.
   | facing during the wind-up | frozen | frozen | tracks you |
   | dash / decoy / cloak use, against today | x 0.3 | x 0.6 | x 1 |
 
-  The wind-up counts only while the target is within the hit rule's reach (today's extra 6 u go), pauses while it is out,
+  Bots close in to 0.8 x 80 = **64 u**. The wind-up counts only while the target is within the hit rule's reach (today's
+  extra 6 u go), pauses while it is out,
   and starts from 0 again after root, stand and run. Frozen facing is where the target was when the wind-up began, so
-  sidestepping beats an easy or normal bot.
+  sidestepping beats an easy or normal bot. By formula on normal (0.55 s at 130 u/s = 71.5 u of movement): circling at
+  45 u turns 91 degrees against the 81 that hit, a dodge; at 58 u 71 against 76, a hit; the limit is about 52 u. Stepping
+  straight sideways from 64 u ends 96 u away, out of reach.
   Gate: the opening (0.4 s + standing) is at least 0.55 s on easy (1.0) and normal (0.75).
 
 ### Step 1 (game-dev; arcade-backend, arcade-frontend)
@@ -263,13 +269,14 @@ Files: `bounty.py`, the bounty entry in `catalog.py`, `test_bounty_*.py`, the bo
 - Rewind: SR1-SR8 in `docs/tech/feedback-2026-12-28.md` (history, `me.ts`, `vt`, clamp, two places, junk). Reach mark:
   RM1-RM4.
 - The hit rule's numbers go into `prediction_rules()`, so the client reads them from the fixture; delete its own copies.
-- Tests: at 301 ms a target walking away that is drawn touching is hit; one past 72 u in both places is not; the rule's edges (straight ahead 72 u, 55 degrees plus the body, under 24 u behind you); a dash
+- Tests: at 301 ms a target walking away that is drawn touching is hit; one past 80 u in both places is not; the rule's edges (straight ahead 80 u, 60 degrees plus the body, under 24 u behind you); a dash
   escapes; `vt` from the future, far past, NaN or text gains nothing; no hit when a wall blocks both places; a shared
   case file gives the same answer on server and client wedge; the wedge is drawn for you only and never when dead or
-  watching; each skill row is used; the wind-up pauses out of reach and restarts after a run; a sidestep beats frozen facing, not tracking; the opening gate holds, hard keeps today's root and flee times; the view never leaks others' past.
+  watching; each skill row is used; the wind-up pauses out of reach and restarts after a run; against frozen facing on normal, circling at 45 u is missed and at 58 u hit, and tracking hits both; bots stop at 64 u;
+  the wedge brightens for a decoy and a shielded hunter, not for a cloaked one or through a wall; the opening gate holds, hard keeps today's root and flee times; the view never leaks others' past.
 
 ### Done means (live)
 - Walking after a bot and clicking when the wedge brightens hits it, also when it walks away.
-- The wedge shows your reach and facing; no one else has one.
+- The wedge shows your reach and facing, visible at 1280x720 facing up, down, left and right; no one else has one.
 - The lobby offers Bot skill; on normal you can stab back after a bot's stab.
 - Fog, speed, cooldowns and hits to kill are unchanged.

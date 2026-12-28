@@ -1463,16 +1463,20 @@ prints it and asserts 650 < VIEW (760) and < the musket band start (760); every 
 
 By the owner (`tps`), accepted; the text is the ask. 3e65ed4f and 1b5f4101 were sent under Bounty Hunters but describe
 this game (jump, flags, inventory, a 4:1 score). f4e2a806 is Bounty Hunters: `docs/arcade/bounty-hunters.md`, same
-heading. The own-flag rule also covers Skimmer Skirmish: `docs/arcade/skimmer-skirmish.md`, same heading.
+heading. The own-flag rule also covers Skimmer Skirmish: `docs/arcade/skimmer-skirmish.md`, same heading. A fourth item,
+8872185d (Skimmer Skirmish, same day), is planned there too and built in step 4.
 
 **Goal.** Matches play the whole clock, you score only with your own flag home, you jump freely, and a new player can
 tell what each weapon is, which key uses it and what to do. Bounty bots become beatable and the stab lands when it
-looks like it should.
+looks like it should. Skimmer's bouncies and grenades fire on every press, and it stops hitching.
 
 **Technical requirements:** `docs/tech/feedback-2026-12-28.md` (ids SR, RM, CF, FG, CH, SK, MG) binds every step. It was
-written before the game-design review, so this plan wins on three points: a jump press in the air is buffered on the
+written before the game-design and art reviews, so this plan wins on four points: a jump press in the air is buffered on the
 server, not dropped (CF1; still no client prediction); a captured flag is back at once, so the "away" bot case is gone
-(CF5); the stab's reach and arc rule is the one in `bounty-hunters.md` (SR4 and RM1 test that rule).
+(CF5); the stab's reach and arc rule is the one in `bounty-hunters.md` (SR4 and RM1 test that rule); a shielded hunter brightens the reach mark.
+
+**Art briefs:** `docs/art/flintlock-flags.md`, last section (pictures, tiles, popovers), and `docs/art/bounty-hunters.md`
+(reach mark). They bind steps 1, 3 and 5.
 
 ### Every sentence, and where it goes
 | Feedback | Step |
@@ -1491,6 +1495,11 @@ server, not dropped (CF1; still no client prediction); a captured flag is back a
 | 3e65ed4f: weapon icons not intuitive, label better | 5 (pictures), 3 (labels) |
 | 3e65ed4f: default weapon is bad, bots don't use it | 2 |
 | 1b5f4101: ended with 7.5 minutes left at 4:1 | 2 |
+| 8872185d: feels like hitching but says 60 fps | 4 |
+| 8872185d: grenade throws have exactly zero cooldown | 4 |
+| 8872185d: 3 bouncy hits kill | 4 |
+| 8872185d: no cooldown for firing bouncy | 4 |
+| 8872185d: lasers (not bouncies) fired the wrong direction | 4 |
 
 ### What the code says (checked 2026-12-28)
 - 4:1 is `MERCY = 3` in `_capture`. Skimmer has no mercy and always plays its 10 minutes.
@@ -1550,7 +1559,7 @@ server, not dropped (CF1; still no client prediction); a captured flag is back a
 
 ### Steps
 Steps 1-5 own separate files and run **in parallel**, each in its own worktree and `work/` branch from
-`work/bounty-feedback-1228`. Shared files, one entry each, merge cleanly: `catalog.py` (1, 2), `info.ts` (1, 3, 4); every
+`work/bounty-feedback-1228`. Shared files, one entry each, merge cleanly: `catalog.py` (1, 2), `info.ts` (1, 3, 4), `shopLogic.ts` (3; 5 adds one line); every
 other shared file has one owner (MG1). Step 3 compiles and shows placeholders without step 5. No deploys before step 6.
 
 **1. Bounty Hunters: fair bots, a stab that lands, a reach mark** (game-dev). See `bounty-hunters.md`.
@@ -1580,7 +1589,8 @@ Files: `flintlock.py`, the capture-the-flag entry in `catalog.py`, `tests/test_f
 **3. Capture the Flag screen: weapons in hands, one action block, item keys, instructions that stay** (game-dev;
 arcade-frontend).
 Files: `flintlock.ts`, `flintlockLogic.ts`, `flintlockScene.ts`, `flintlockGunner.ts`, `flintlockProps.ts`,
-both copies of `longGuns.ts` (FG4), `commandBar.ts`, `commandBarLogic.ts`, `hud.css` (split panel only, CH1), new
+both copies of `longGuns.ts` (FG4), `commandBar.ts`, `commandBarLogic.ts`, `shop.ts`, `shopLogic.ts`, `hud.css` (split
+panel, CH1, and this game's popover cells), new
 `flintlockHowTo.ts` and `flintlockIcons.ts`, its `info.ts` entry, their tests; delete `flintlockSlots.ts`.
 - **a. Diagnosis first.** Write a failing test with the real `LongGun` in crowd mode: a Gunner leaves the view and its
   gun must not be drawn. Then check the other ways a gun and body can part (death, respawn, back in sight, a freed slot
@@ -1589,12 +1599,17 @@ both copies of `longGuns.ts` (FG4), `commandBar.ts`, `commandBarLogic.ts`, `hud.
 - **b. Fix:** `LongGun.setVisible(on)` keeps the crowd slot and writes a zero-scale matrix when hidden, and writes the
   stored pose back in the same call when shown (FG1: a settled body never rewrites its gun by itself). One
   `Gunner.show(on)` is the only place that shows or hides body and gun, and hiding drops a pending muzzle flash (FG2).
-- **c. HUD:** panel order actions | inventory | log | team board, so all ten cells sit together at the left
+- **c. HUD:** owner: "inventory is on the far right, actions on the far left. these are all actions that should be near each
+  other in the hud" (that describes today's fault). Panel order actions | inventory | log | team board, side by side, so all ten cells sit together at the left
   (10-156 and 166-388 px). Same cells, same bar height, nothing resizes. Update `splitBoxes` and `docs/art/arcade-hud.md`.
 - **d. Keys:** `GADGET_KEY` as above, matched like Chonk's `itemKey` (the letter on the key; non-Latin layouts by place).
   The Supplies popover shows each gadget's key.
-- **e. Labels:** gun tile and Armory cards show the name and its `role`. Pictures come from step 5's atlas through
-  the helper in `flintlockIcons.ts` (CH3); the old placeholder shows only until that atlas is merged.
+- **e. Labels** (sizes in the art brief, "Names and keys"): one-line tile names Musket, Blunderbuss, Volley, Mortar, Bomb,
+  Tonic, Tar, Mantlet, Keg. Top right on the gun tile: one range word (far, close, mid, lob), replaced by the reload
+  countdown while reloading. Supplies and Armory get 96 x 96 px cells, in this game only, showing key, price, picture,
+  name and purpose without hovering (guns: the server's `role`).
+- **e2. Pictures** come from step 5's atlas through the helper in `flintlockIcons.ts` (CH3), which accepts frames that are not
+  square: guns draw 52 x 36 px in the bar. The old placeholder shows only until that atlas is merged.
 - **f. Instructions:** the HUD hint row walks a new player through: "Hold the left mouse button to fire" first; move; jump; steal the flag and bring it to
   yours, which must be home; Supplies (B); Armory (C). A line stays at least 8 s and until you have done it, at most
   30 s, and pauses while you are dead. Shown for your first 3 matches (saved, like other tips), then the usual hint.
@@ -1604,27 +1619,32 @@ both copies of `longGuns.ts` (FG4), `commandBar.ts`, `commandBarLogic.ts`, `hud.
 - **h. Locked flag** (`fl[].lk`): `flintlockProps.ts` draws it faded; the countdown is on the flag and in the HUD. The
   "new flag" log line now says it can be taken again.
 - Remove "(3 ahead wins)" from the score tooltip and `info.ts`; the jump tile reads the server's `jump_cd`.
-- Tests: b, d, f, g and h (a locked flag is not "gone"); the lines land in the hint row and status box, never over the canvas; bar height and
+- Tests: b, d, f, g and h (a locked flag is not "gone"); the lines land in the hint row and status box, never over the canvas; both popovers show name and purpose with no hover and fit 1280x720, other games' cells are
+  unchanged; the range word gives way to the countdown; a 160 x 112 frame keeps its shape; bar height and
   canvas size equal before and after; no key on WASD, B, C or Space.
 
-**4. Skimmer Skirmish: own flag home** (game-dev). See `skimmer-skirmish.md`.
+**4. Skimmer Skirmish: own flag home, zero cooldowns, 3-hit bouncies, laser direction, hitching** (game-dev;
+arcade-backend, arcade-frontend, and the shared fps badge in tower-defense-frontend, game-frontend, holdem-frontend). See
+`skimmer-skirmish.md`, its last two sections: one builder, same files.
 
 **5. Weapon and gadget pictures** (art-director brief -> artist -> art-director review; arcade-frontend).
-Files: `public/sprites/capture-the-flag/` (one atlas with a credits file), `shopLogic.ts` and `shop.ts` (this step alone edits
-them: `SHIPPED_ATLASES`; one atlas, fetched once for the bar and both popovers, limits in CH4), `shopLogic.test.ts`, matchmaker's `creditsData.ts`.
-- Nine pictures with frame names equal to the item keys: musket, blunderbuss, volley, mortar, bomb, tar, keg, mantlet,
-  tonic. Real CC0 (or clearly compatible, credited) art in one style, no emoji. Existing barrel, tar pot and blunderbuss
-  models may be rendered.
-- Bar: told apart by outline alone at tile size: long thin barrel, flared bell, many barrels, short fat tube.
-- Review at real size in the bar and both popovers, on the review page. Tests: the atlas has all nine frames and passes
-  `atlasProblems`; credits are present.
+The brief is written (last section of `docs/art/flintlock-flags.md`), so this starts with the artist.
+Files: `public/sprites/capture-the-flag/` (one atlas with a credits file, limits in CH4), the bake script
+`tools/flintlock-icon-bake`, new `flintlockAtlas.test.ts`, matchmaker's `creditsData.ts`, and one line in `SHIPPED_ATLASES`.
+The popover layout and all other shop code belong to step 3.
+- **Twelve** pictures: the nine item keys (musket, blunderbuss, volley, mortar, bomb, tar, keg, mantlet, tonic) plus
+  `jump`, `supplies` and `armory`, so no emoji is left in this game's bar or popovers.
+- Musket, volley and mortar are built on the approved blunderbuss's stock and lock, saved with the four `longGuns.ts`
+  anchors. The keg is Poly Haven `wine_barrel_01`, not `barrel.glb` (a steel drum).
+- Review images as the brief lists, taken with step 3 merged in. Tests: all twelve frames exist and pass `atlasProblems`;
+  credits are present.
 
-**6. Merge, check, ship** (deployer; arcade-backend, arcade-frontend, matchmaker-frontend).
-- Merge 1-5 into one branch, rebase on `origin/main`, run the full suites below (MG2), then one push to main.
-- `updatesData.ts`: move Skimmer's "Score only with your flag home" from `next` to `new` under the ship date. The three
+**6. Merge, check, ship** (deployer; arcade-backend, arcade-frontend, matchmaker-frontend, tower-defense-frontend, game-frontend, holdem-frontend).
+- Merge 1-5 into one branch (all six services build in this one push), rebase on `origin/main`, run the full suites below (MG2), then one push to main.
+- `updatesData.ts`: move Skimmer's "Score only with your flag home" from `next` to `new` under the ship date. The four
   accepted headlines appear from the database.
 - `scripts/ci/live.sh --wait 15 <commit>`, one short live pass of "Done means", then `scripts/feedback.sh ship` for
-  f4e2a806, 3e65ed4f and 1b5f4101. Update `docs/status.md` and the rule tables in the three docs.
+  f4e2a806, 3e65ed4f, 1b5f4101 and 8872185d. Update `docs/status.md` and the rule tables in the three docs.
 
 ### Fast test commands
 Measured here on 2026-12-28. Run a step's lines side by side, with at most about 6 workers in total on this 8-core Mac
@@ -1645,7 +1665,7 @@ export PATH=/opt/homebrew/opt/node@22/bin:$PATH
 npx tsc -b                                                     # 2 s
 npx vitest run src/games/bounty src/games/input                # step 1, 1 s
 npx vitest run src/games/flintlock src/games/hud src/games/commandBar src/games/shop src/art/longGuns   # steps 3 and 5, about 4 s
-npx vitest run src/games/skimmer                               # step 4, 25 s
+npx vitest run src/games/skimmer src/fpsMeter src/util         # step 4, 25 s
 ```
 Step 3 also runs, from `<worktree>/matchmaker-frontend`, `npx vitest run src/pages/longGuns`, and
 `scripts/tests/test_shared_art.sh`; step 5 runs `npx vitest run src/pages/creditsData` there.
@@ -1657,6 +1677,7 @@ $S/venv/bin/python -m pytest -p no:cacheprovider -q -m 'not slow' -n 3      # ar
 npx vitest run --maxWorkers=3                                                # arcade-frontend, about 35 s
 npx tsc -b                                                                   # arcade-frontend, matchmaker-frontend
 npx vitest run src/pages/longGuns src/pages/creditsData src/updates          # matchmaker-frontend
+npx tsc -b && npx vitest run src/fpsMeter                                    # tower-defense-, game-, holdem-frontend
 scripts/tests/test_shared_art.sh                                             # repo root
 ```
 A timing test that fails under load is rerun alone once; a second failure is real.
@@ -1668,8 +1689,8 @@ A timing test that fails under load is rerun alone once; a second failure is rea
 - Jumping again works about a quarter second after landing.
 - Watching enemies walk in and out of the fog for a minute: no gun is ever seen without a body.
 - The lobby offers Bot skill; you start with the volley gun.
-- Actions and inventory sit side by side at the left; Q E R F G each always use the same gadget; nine distinct pictures
-  with names; the first instructions stay readable in the hint row; nothing covers the play view.
+- Actions and inventory sit side by side at the left; Q E R F G each always use the same gadget; twelve distinct pictures
+  with names, no emoji in this game's bar or popovers; both popovers show names and purpose without hovering; the first instructions stay readable in the hint row; nothing covers the play view.
 - Bounty Hunters and Skimmer: their own "Done means".
 
 **Known gap, not in this batch:** every Gunner still holds the blunderbuss model whatever gun is picked; matching models
