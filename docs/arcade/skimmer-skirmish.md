@@ -2397,10 +2397,17 @@ Files: `skimmerInput.ts`, `skimmerBenchPage.ts`, `scripts/skimmer-hitch.mjs`, al
   tick, 233 ms) and marks each laser it draws: `n1` counts them, and the packet that raises it carries its angle. The server's next
   laser flies along that mark and names it, and the page lets only that one take over. A mark is a direction, never a shot. A due
   laser waits at most 3 ticks for a mark the page has promised (`more`), and the wait comes off the next cooldown, so the
-  rate is unchanged. At most 2 marks wait, 8 ticks each; release, death, spawn and leaving clear them. A page without marks
+  rate is unchanged. At most 2 marks wait, 8 ticks each; death, spawn and leaving clear them; letting go keeps only the last. A page without marks
   fires as before. `skimmerHeldFire.test.ts` runs the real client against the server's rule on another clock (a recorded run is replayed
   on the real server): 1.5 s bursts, 120 degree flicks every 0.33 s, lasers turned over 20 degrees of 70: 20-26 before, 0 after, at
   40/100/180 ms, also with jitter and with every 9th packet lost.
+- **Playtest fixes (2026-12-29):** (1) A server row is rounded to whole px, so it can lie a hair inside a wall's bar just before the
+  bounce. The drawing then stepped on *through* the wall for one view: a turn of 92 degrees 60 px past a bounce wall, or a
+  laser past a plain wall. It now steps out by the nearer side (`clipShot`), and your own laser stays on the line you fired along,
+  so a wall's corner is decided once. (2) While your death is held until the shot lands, the camera stays on your drawn ship; it
+  used to jump to the server's spot and back. (3) Every left click gives one laser, however short: a press no laser has gone for yet
+  is kept (`click` on both sides, one at most) until the next one is due, never faster than held fire. No energy: forgotten.
+  Going down, the pen and leaving clear it.
 - **Two pages on one seat:** each page sends a random id (`pg`) and the server keeps the press and mark counts per page (the last
   4), so switching between them presses nothing.
 - **Hitching, measured** with `node scripts/skimmer-hitch.mjs --all` (local, headless, 20 s per run). Every frame was 17 ms before and after,

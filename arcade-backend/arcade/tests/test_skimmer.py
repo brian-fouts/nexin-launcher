@@ -1597,17 +1597,18 @@ def _lasers(g, a, packets, ticks):
     return out
 
 
-def test_held_fire_follows_the_marks_as_in_the_page_s_recorded_run():
+@pytest.mark.parametrize("run,least", [("held", 18), ("clicks", 20)])
+def test_held_fire_follows_the_marks_as_in_the_page_s_recorded_run(run, least):
     """CTO review 2026-12-28. The run the real page made on its own clock (skimmerHeldFire.test.ts: jitter, every 9th packet
     lost, the mouse flicked): the real server fires exactly what that test's copy of the rule fired."""
-    f = json.loads((Path(__file__).parents[3] / "arcade-frontend/src/games/skimmerLasers.fixture.json").read_text())
+    f = json.loads((Path(__file__).parents[3] / "arcade-frontend/src/games/skimmerLasers.fixture.json").read_text())[run]
     g, a = _shooter("ricochet")
     a.mana = 100.0
     by = {}
     for k, m in f["packets"]:
         by.setdefault(k, []).append(m)
     got = _lasers(g, a, lambda t: by.get(t, []), max(by) + 2)
-    assert [(t + 1, q) for t, _, q in got] == [(t, q) for t, _, q in f["shots"]] and len(got) >= 18
+    assert [(t + 1, q) for t, _, q in got] == [(t, q) for t, _, q in f["shots"]] and len(got) >= least
     assert max(abs(math.remainder(x[1] - y[1], 2 * math.pi)) for x, y in zip(got, f["shots"])) < 1e-3
 
 
@@ -1627,18 +1628,40 @@ def test_a_mark_gives_the_angle_never_a_shot():
     g, a = _shooter("ricochet")
     late = _lasers(g, a, held(lambda t: {"n1": (t + 5) // 7, "more": 1, "aa": 1.0 if (t + 5) % 7 == 0 else 0.0}), 60)
     assert [x[0] for x in late] == list(range(2, 60, 7)) and all(x[1] == pytest.approx(1.0) for x in late)
-    # let go: the mark is gone with it
     g, a = _shooter("ricochet")
     a.cd = 0.1
     hold(g, a, fire=1, aa=1.0, n1=0, seq=1)
     hold(g, a, fire=1, aa=1.0, n1=1, seq=2)
     assert len(a.marks) == 1
-    hold(g, a, fire=0, aa=1.0, n1=1, seq=3)
-    assert a.marks == []
+    hold(g, a, fire=0, aa=2.0, n1=1, seq=3)
+    assert a.marks == [] and a.click[0] == 1.0  # let go: that one, drawn already, still goes, no other
+    assert [x[1:] for x in _lasers(g, a, lambda t: [], 30)] == [(pytest.approx(1.0), 2)]
     for clear in (lambda: g.let_go(a.pid), lambda: g._kill(a, None, "bolt"), lambda: g._spawn(a)):
-        a.marks = [(1.0, 2, g.tick)]
+        a.marks, a.click = [(1.0, 2, g.tick)], (1.0, 0, 0, 2)
         clear()
-        assert a.marks == [] and a.wait == 0 and not a.owed
+        assert a.marks == [] and a.click is None and a.wait == 0 and not a.owed
+
+
+@pytest.mark.parametrize("page", ["old", "marks"])
+def test_a_click_shorter_than_a_tick_fires_once(page):
+    """Playtest 2026-12-29: 3 to 9 of 24 clicks of 8 ms fired: the press and the release came in the same tick."""
+    def click(k):
+        n = [{"n1": k}, {"n1": k + 1}] if page == "marks" else [{}, {}]
+        return [{"fire": f, "aa": float(i), "seq": 3 * k + i + 1, **n[i > 0]} for i, f in enumerate((0, 1, 0))]
+    g, a = _shooter("ricochet")
+    got = _lasers(g, a, lambda t: click(t // 12) if t % 12 == 0 else [], 60)
+    assert [x[0] for x in got] == [0, 12, 24, 36, 48] and all(x[1] == pytest.approx(1.0) for x in got)
+    g, a = _shooter("ricochet")  # five in one packet's time, or one every tick: never faster than held, one waits at most
+    assert [x[0] for x in _lasers(g, a, lambda t: click(0) + click(1) + click(2) if t == 0 else [], 60)] == [0]
+    g, a = _shooter("ricochet")
+    a.mana = 100.0
+    assert [x[0] for x in _lasers(g, a, lambda t: click(t) if t < 30 else [], 60)] == [0, 7, 14, 21, 28, 35]
+    g, a = _shooter("ricochet")  # no energy: forgotten, not saved
+    a.mana = 0.0
+    assert _lasers(g, a, lambda t: click(0) if t == 0 else [], 60) == []
+    g, a = _shooter("ricochet")  # stale (its page went quiet with the button down): not later either
+    a.cd = 0.5
+    assert _lasers(g, a, lambda t: click(0)[:2] if t == 0 else [], 60) == []
 
 
 @pytest.mark.parametrize("junk", [None, "7", 1.5, True, -1, 2 ** 40, [], {}, float("nan")])

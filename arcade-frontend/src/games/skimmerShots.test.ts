@@ -50,6 +50,58 @@ describe("a laser near a bright bounce wall (cause 3)", () => {
   });
 });
 
+describe("a server row lies on the bar it is about to hit (playtest 2026-12-29: your laser went through a bounce wall for a view, turned 92 degrees)", () => {
+  // Orbital Yards' pieces: a bounce wall at x 845-851, and a plain wall to graze past
+  for (const w of ["%", "#"]) it(`${w}: 5000 flights at 180 ms: it stays on its path, and never passes the wall`, () => {
+    const rows = Array.from({ length: 12 }, (_, y) => ".".repeat(6) + (y > 3 && y < 7 ? w : ".") + ".".repeat(9)), g = new TileGrid(rows, 32);
+    const bad: string[] = [], out = { x: 0, y: 0, dx: 1, dy: 0, hit: 0 };
+    for (let k = 0; k < 5000; k++) {
+      const a = (k * 2.399963) % (2 * Math.PI), x0 = 250 + (k % 17) * 1.37, y0 = 140 + (k % 101) * 0.93, vx = 400 * Math.cos(a), vy = 400 * Math.sin(a);
+      if (g.inWall(x0, y0)) continue;
+      const path = (ms: number) => clipShot(g, x0, y0, x0 + (vx * ms) / 1000, y0 + (vy * ms) / 1000, { ...out }, { vx, vy });
+      const t = new BoltTracker();
+      t.marks = true; t.fire(3, x0, y0, vx, vy, 400, 0, 0);
+      let lx = x0, ly = y0;
+      for (let f = 1; f < 40; f++) {
+        const now = f * FRAME, at = Math.floor((now - 280) / VIEW) * VIEW, p = at > 0 ? path(at) : null, end = p && p.hit === 1;
+        const rows = p && !end ? [[9, Math.round(p.x), Math.round(p.y), Math.round(p.dx * 400), Math.round(p.dy * 400), 0, 3]] : [];
+        if (end) break; // the server's laser met a plain wall
+        t.sync(rows, 0.03, now, () => false, g);
+        const b = t.list[0], q = path(now);
+        if (!b) break;
+        // within a rounded row's 0.7 px of a bar's corner nobody can say which side it passes: not counted
+        const off = (o: number) => clipShot(g, x0 - Math.sin(a) * o, y0 + Math.cos(a) * o, x0 - Math.sin(a) * o + (vx * now) / 1000, y0 + Math.cos(a) * o + (vy * now) / 1000, { ...out }, { vx, vy });
+        if (Math.hypot(b.x - q.x, b.y - q.y) > 8 && [-0.75, 0.75].every((o) => Math.hypot(off(o).x - q.x, off(o).y - q.y) < 4) && Math.hypot(b.x - lx, b.y - ly) > 14) { bad.push(`${k} frame ${f}: at ${b.x.toFixed(0)},${b.y.toFixed(0)}, should be ${q.x.toFixed(0)},${q.y.toFixed(0)}`); break; }
+        lx = b.x; ly = b.y;
+      }
+    }
+    expect(bad.length, bad.slice(0, 4).join(" | ")).toBe(0);
+  });
+});
+
+describe("a laser that just passes or just meets a wall's corner (playtest: one hopped 40-75 px to and fro)", () => {
+  it("is decided once, from the line you fired along, not again from every rounded row", () => {
+    const g = new TileGrid(Array.from({ length: 12 }, (_, y) => ".".repeat(6) + (y > 3 && y < 7 ? "#" : ".") + ".".repeat(9)), 32);
+    let hops = 0, near = 0;
+    for (let k = 0; k < 200; k++) { // from (60, 240) past the bar's top left corner (205, 141), 1 px under to 1 px over it
+      const tx = 205, ty = 141 + (k - 100) / 100, n = Math.hypot(tx - 60, ty - 240), vx = (400 * (tx - 60)) / n, vy = (400 * (ty - 240)) / n, t = new BoltTracker();
+      t.marks = true; t.fire(3, 60, 240, vx, vy, 400, 0, 0);
+      let lx = 60, ly = 240;
+      for (let f = 1; f < 45; f++) {
+        const now = f * FRAME, at = Math.floor((now - 280) / VIEW) * VIEW, x = 60 + (vx * at) / 1000, y = 240 + (vy * at) / 1000;
+        if (at > 0 && clipShot(g, 60, 240, x, y).hit) break; // the server's own ended there
+        t.sync(at > 0 ? [[9, Math.round(x), Math.round(y), Math.round(vx), Math.round(vy), 0, 3]] : [], 0.03, now, () => false, g);
+        const b = t.list[0];
+        if (Math.hypot(b.x - lx, b.y - ly) > 14) hops++;
+        lx = b.x; ly = b.y;
+      }
+      near++;
+    }
+    expect(near).toBe(200);
+    expect(hops).toBe(0);
+  });
+});
+
 describe("a bouncing laser (cause 4)", () => {
   for (const w of ["%", "#"]) it(`points the way it flies between views and at a ${w} wall`, () => {
     const g = room(w), out = { x: 0, y: 0, dx: 1, dy: 0, hit: 0 };

@@ -6,7 +6,7 @@
 //   slow   as even, the processor 4x slower          far    180 ms round trip (--all)     jitter  100 ms + 0-30 ms (--all)
 // Per run: the longest frame, frames over 33 ms, the share of frames in which your own ship (the camera) moved more than a
 // quarter more or less than full speed covers, and frames in which another ship stood still or jumped (over 1.5x).
-// Usage: node scripts/skimmer-hitch.mjs [--s 20] [--all] [--json out.json]
+// Usage: node scripts/skimmer-hitch.mjs [--s 20] [--all | --only jitter] [--json out.json]
 import { spawnSync as harnessSpawn } from "node:child_process";
 import { realpathSync as harnessReal } from "node:fs";
 import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
@@ -85,7 +85,7 @@ export async function main(argv) {
   const secs = Number(opt('--s')) || 20, out = {}
   const dev = await devServer(), c = chrome()
   try {
-    for (const run of RUNS.filter((r) => !r.all || argv.includes('--all'))) {
+    for (const run of RUNS.filter((r) => (opt('--only') ? r.name === opt('--only') : !r.all || argv.includes('--all')))) {
       const { targetId } = await c.send('Target.createTarget', { url: 'about:blank' })
       const { sessionId } = await c.send('Target.attachToTarget', { targetId, flatten: true })
       const s = (m, p) => c.send(m, p, sessionId)
