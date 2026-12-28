@@ -57,7 +57,7 @@ Teammates and flag carriers are always visible. Firing reveals you for 1 s.
 | Thing | Value |
 |---|---|
 | Health | 100. Respawn after 6 s with a 5 s spawn grace (no damage, tar or knockback; shots pass through; ends on firing, a gadget, a flag or power-up touch, or going > 640 u from your flag; owner 2026-12-11) |
-| Move | 250 u/s. Jump (Space): 230 u flat in 0.55 s, apex 48 u (< one level), 0.25 s cooldown from landing (owner 2026-12-28; a press up to 0.3 s too early is kept and jumps as soon as it may); further off a drop (`reach(drop)`, about 291 u off one level, 335 off two). The only way down a cliff; never up one. Constant hopping averages 366 u/s |
+| Move | 250 u/s. Jump (Space): 230 u flat in 0.55 s, apex 48 u (< one level), 0.25 s cooldown from landing (owner 2026-12-28; a press up to 0.3 s before landing is kept and jumps as soon as it may); further off a drop (`reach(drop)`, about 291 u off one level, 335 off two). The only way down a cliff; never up one. Constant hopping averages 366 u/s |
 | Hit body | From the feet to 72 u up, plus 4 u below the feet, or 12 u while in the air: a knee-high ball (32 u) passes under a constant hopper 20 % of the time, a mid-body shot never (`dodge_share`) |
 | Coins | 50 at the start, +1 per 2.5 s, a kill pays (streak + 1) x 5 |
 | Flags | Touch to take. A capture needs the enemy flag in your circle and your own flag home: nothing scores while yours is carried or dropped, and a carrier waiting in the circle scores the moment it returns. A dropped flag goes home after 10 s (or when touched by its team). A captured flag is back on its stand at once and counts as home, but can't be stolen for 10 s |

@@ -30,7 +30,8 @@ INPUT_STALE = 0.35  # s without an input from a human: they stop (the client sen
 # drop carries it further (jump_arc). Cooldown counts from landing (owner 3e65ed4f: about 0.25 s; never answer a balance
 # worry here with a longer one).
 JUMP_DIST, JUMP_TIME, JUMP_H, JUMP_CD = 230, 0.55, 48, 0.25
-JUMP_KEEP = 0.3  # a press in the air or during the cooldown is kept this long and jumps as soon as it may
+# a press in the air or during the cooldown is kept this long and jumps as soon as it may: up to 0.3 s before landing
+JUMP_KEEP = JUMP_CD + 0.3
 # a body is hit from this far below its feet: standing, and in the air (so constant hopping can't dodge: dodge_share)
 FEET_SLACK, AIR_SLACK = 4, 12
 VIEW = 760  # how far you see

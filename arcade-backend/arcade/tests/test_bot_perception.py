@@ -61,6 +61,8 @@ def test_flintlock_bot_never_fires_at_someone_off_screen():
     assert bot.fire is False
     h.y = bot.y + 200  # now on screen
     g._bot(bot, 1 / 30)
+    g.t += F.BOT_SKILL[g.skill]["react"]  # its reaction time after first sight (feedback 3e65ed4f)
+    g._bot(bot, 1 / 30)
     assert bot.fire is True
 
 

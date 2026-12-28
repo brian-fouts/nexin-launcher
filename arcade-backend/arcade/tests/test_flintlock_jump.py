@@ -432,6 +432,22 @@ def test_an_early_press_is_kept_and_jumps_as_soon_as_it_may(monkeypatch):
     assert a.air
 
 
+def test_a_press_a_fifth_of_a_second_before_landing_still_jumps(monkeypatch):
+    """Owner 2026-12-28: "just jump about as much as you want". The cooldown must not eat a press made in the air."""
+    g, a, _ = arena(monkeypatch, "0" * 16)
+    a.x = edge(4)
+    g._jump(a)
+    for _ in range(round((F.JUMP_TIME - 0.2) * 30)):
+        tick(g, 1 / 30)
+    assert a.air
+    g.command("a", {"act": "jump"})
+    while a.air:
+        tick(g, 1 / 30)
+    for _ in range(round(F.JUMP_CD * 30) + 1):
+        tick(g, 1 / 30)
+    assert a.air
+
+
 def test_a_kept_press_is_dropped_by_death_stop_and_let_go(monkeypatch):
     for drop in (lambda g, a: g._kill(a, None, "gadgets"), lambda g, a: g.command("a", {"act": "stop"}),
                  lambda g, a: g.set_connected("a", False)):
