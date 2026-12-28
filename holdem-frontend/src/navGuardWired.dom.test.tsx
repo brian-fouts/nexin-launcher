@@ -28,10 +28,13 @@ describe("Hold'em: no gesture kicks (feedback ec8f6c14)", () => {
     const e = new MouseEvent("mousedown", { button: 2, bubbles: true, cancelable: true });
     main.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(true);
-    // the top bar keeps its right button
+    // and nowhere else on the page, but a text field (the chat) keeps its menu
     const bar = new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true });
     m.$("header.top")!.dispatchEvent(bar);
-    expect(bar.defaultPrevented).toBe(false);
+    expect(bar.defaultPrevented).toBe(true);
+    const chat = new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true });
+    m.$("input")!.dispatchEvent(chat);
+    expect(chat.defaultPrevented).toBe(false);
   });
 
   it("a seated player is asked before leaving; the first Back shows the hint in the top bar, not over the table", async () => {

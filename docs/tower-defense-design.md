@@ -168,7 +168,7 @@ doubling every 5 levels) stay.
 
 ## Changes from playtesting (owner, 2026-11-29)
 
-- **Building:** right-click anywhere opens the tower picker; pick one and it follows the cursor, tinted **green**
+- **Building:** right-click anywhere, or **B** at the pointer (2026-12-28: Opera's mouse gestures take the right button), opens the tower picker; pick one and it follows the cursor, tinted **green**
   (with its range circle) where it can go and **red** where it can't, with the reason next to the cursor.
   Left-click builds it: the character walks there first if it's too far (WASD cancels the walk). Esc
   cancels; right-click again to pick a different one. Replaces "right-click a spot, then pick".

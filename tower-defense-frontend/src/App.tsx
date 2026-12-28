@@ -74,10 +74,11 @@ export default function App({ notice = "" }: { notice?: string }) {
   // no gesture kicks (feedback ec8f6c14, navGuard.ts): the map viewport is the play view, the Back hint goes to the
   // top bar's message line (a toast), never over the map
   const guardRef = useRef<NavGuard | null>(null);
+  const pointerRef = useRef<[number, number] | null>(null); // where B opens the build menu
   const toastRef = useRef(toast);
   toastRef.current = toast;
   useEffect(() => {
-    const g = installNavGuard({ hint: (t) => toastRef.current(t) });
+    const g = installNavGuard({ hint: (t) => toastRef.current(t), exit: "Quit at the top" });
     guardRef.current = g;
     return () => { g.dispose(); guardRef.current = null; };
   }, []);
@@ -290,6 +291,10 @@ export default function App({ notice = "" }: { notice?: string }) {
         setPlacing(null);
         setSelection(null);
       }
+      if (e.code === "KeyB" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (menuRef.current) setMenu(null);
+        else openMenu(pointerRef.current?.[0] ?? window.innerWidth / 2, pointerRef.current?.[1] ?? window.innerHeight / 2);
+      }
       if (e.code === "KeyP" && !e.repeat && hello?.role === "player") {
         const s = bufferRef.current.latest();
         if (s && s.phase !== "over") send({ type: "pause", paused: !(s.pausedBy === "player") });
@@ -317,20 +322,25 @@ export default function App({ notice = "" }: { notice?: string }) {
   }, [hello, send]);
 
   // ----------------------------------------------------------------------------------- mouse
-  const onContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
+  /** The build menu, by right-click or B at the pointer (browser mouse gestures take the right button). */
+  const openMenu = (sx: number, sy: number) => {
     const world = worldRef.current;
     const s = bufferRef.current.latest();
     if (!world || !isPlayer || !s || s.phase === "over") return;
     if (s.paused) {
-      toast("The game is paused.");
+      toastRef.current("The game is paused.");
       return;
     }
     setSelection(null);
     setPlacing(null);
-    setMenu({ sx: e.clientX, sy: e.clientY });
+    setMenu({ sx, sy });
+  };
+  const onContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    openMenu(e.clientX, e.clientY);
   };
   const onMouseMove = (e: React.MouseEvent) => {
+    pointerRef.current = [e.clientX, e.clientY];
     if (placingRef.current) aimGhost(e.clientX, e.clientY);
   };
   const onClick = (e: React.MouseEvent) => {

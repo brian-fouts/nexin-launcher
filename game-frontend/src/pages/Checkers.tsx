@@ -55,7 +55,7 @@ export default function Checkers() {
       setNavHint(t)
       if (clear !== undefined) clearTimeout(clear)
       clear = setTimeout(() => setNavHint(null), 4000)
-    } })
+    }, exit: 'Back to games' })
     guardRef.current = g
     return () => {
       if (clear !== undefined) clearTimeout(clear)

@@ -14,7 +14,7 @@ describe("arcade play page: no gesture kicks (feedback ec8f6c14)", () => {
     expect(main).toMatch(/guard\.setPlayView\(canvas\)/);
   });
   it("the Back hint goes to the HUD message line (toast -> Hud.notice), never over the play view", () => {
-    expect(main).toMatch(/installNavGuard\(\{ hint: \(t\) => toast\(t\) \}\)/);
+    expect(main).toMatch(/installNavGuard\(\{ hint: \(t\) => toast\(t\), exit: "Launcher at the top" \}\)/);
   });
   it("in a match = a player before game over; a lost socket, a redirect and the launcher link don't prompt", () => {
     expect(main).toMatch(/guard\.setInMatch\(me\.role === "player" && shows !== "ended"\)/);

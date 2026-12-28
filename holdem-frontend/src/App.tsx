@@ -35,7 +35,7 @@ export default function App({ notice = "" }: { notice?: string }) {
   const guard = useRef<NavGuard | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    const g = installNavGuard({ hint: (text) => dispatch({ type: "note", text, now: Date.now() / 1000 }) });
+    const g = installNavGuard({ hint: (text) => dispatch({ type: "note", text, now: Date.now() / 1000 }), exit: "the Nexin logo" });
     guard.current = g;
     return () => { g.dispose(); guard.current = null; };
   }, []);

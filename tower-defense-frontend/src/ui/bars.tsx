@@ -207,7 +207,7 @@ export const Legend = memo(function Legend() {
   return (
     <div className="help">
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span>
-      <span><b>Right-click</b> build</span>
+      <span><b>Right-click</b> or <kbd>B</kbd> build</span>
       <span><b>Left-click</b> select</span>
       <span><kbd>P</kbd> pause</span>
     </div>
