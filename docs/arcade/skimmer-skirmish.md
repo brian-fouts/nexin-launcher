@@ -2261,4 +2261,4 @@ Files: `skimmer.py`, `test_skimmer*.py`, `skimmer.ts`, `skimmerLogic.ts`, its `i
 
 ### Done means (live)
 - Bringing a flag home while yours is gone scores nothing and the hint row says why; it scores when yours returns.
-- A bot match still sees captures by both teams' rules within 10 minutes.
+- A bot match still sees captures within its 10 minutes.

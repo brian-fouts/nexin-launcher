@@ -260,7 +260,7 @@ Files: `bounty.py`, the bounty entry in `catalog.py`, `test_bounty_*.py`, the bo
 - Tests: at 301 ms a target walking away that is drawn touching is hit; one drawn past 72 u in both places is not; a dash
   escapes; `vt` from the future, far past, NaN or text gains nothing; no hit through a wall at either position; a shared
   case file gives the same answer on server and client wedge; the wedge is drawn for you only and never when dead or
-  watching; each skill row is used, the opening gate holds, hard equals today; the view never leaks others' past.
+  watching; each skill row is used, the opening gate holds, hard keeps today's root and flee times; the view never leaks others' past.
 
 ### Done means (live)
 - Walking after a bot and clicking when the wedge brightens hits it, also when it walks away.

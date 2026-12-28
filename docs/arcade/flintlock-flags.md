@@ -1505,8 +1505,8 @@ looks like it should.
   scores the moment it comes home. Both flags stolen is a stand-off: flag carriers are already visible to everyone here.
 - **No mercy ending.** Sudden death on a tie stays.
 - **Jump:** `JUMP_CD = 0.25` from landing. By formula, constant hopping averages 366 u/s (1.46 x walking; 286 today) and
-  the share of time a knee-high ball (32 u) passes under you would go from 12 % to 40 %. Hopping must not make you
-  unhittable, so a body in the air is hit down to 12 u below its feet: 20 % at 32 u, 0 % for a shot at mid-body. The
+  the share of time a knee-high ball (32 u) passes under you would go from 11 % to 34 %. Hopping must not make you
+  unhittable, so a body in the air is hit down to 12 u below its feet (4 u today): 20 % at 32 u, 0 % for a shot at mid-body. The
   speed gain stays, for both teams. Never answer a balance worry here with a longer cooldown.
 - **Default gun:** `START_GUN = "volley"`: hold to fire, and the best gun at most distances you can see. The musket gets a
   band on screen by widening the volley gun's spread from 1.5 to 2.5 degrees. Seconds to kill, perfect aim:
@@ -1579,7 +1579,8 @@ Files: `flintlock.ts`, `flintlockLogic.ts`, `flintlockScene.ts`, `flintlockGunne
 **4. Skimmer Skirmish: own flag home** (game-dev). See `skimmer-skirmish.md`.
 
 **5. Weapon and gadget pictures** (art-director brief -> artist -> art-director review; arcade-frontend).
-Files: `public/sprites/capture-the-flag/` (one atlas with a credits file), its entry in the sprite list, `creditsData.ts`.
+Files: `public/sprites/capture-the-flag/` (one atlas with a credits file), `shopLogic.ts` and `shop.ts` (`SHIPPED_ATLASES`; both
+popovers, Supplies and Armory, read the one atlas), `shopLogic.test.ts`, matchmaker's `creditsData.ts`.
 - Nine pictures with frame names equal to the item keys: musket, blunderbuss, volley, mortar, bomb, tar, keg, mantlet,
   tonic. Real CC0 (or clearly compatible, credited) art in one style, no emoji. Existing barrel, tar pot and blunderbuss
   models may be rendered.
@@ -1611,7 +1612,7 @@ eval $P arcade/tests/test_room.py arcade/tests/test_http.py    # steps 1, 2: the
 export PATH=/opt/homebrew/opt/node@22/bin:$PATH
 npx tsc -b                                                     # 2 s
 npx vitest run src/games/bounty src/games/input                # step 1, 1 s
-npx vitest run src/games/flintlock src/games/hud src/games/commandBar src/art/longGuns   # steps 3 and 5, about 4 s
+npx vitest run src/games/flintlock src/games/hud src/games/commandBar src/games/shop src/art/longGuns   # steps 3 and 5, about 4 s
 npx vitest run src/games/skimmer                               # step 4, 25 s
 ```
 Before step 6's push only, in the background: the same pytest with `-m sim` on `test_flintlock*.py`, `test_skimmer*.py`,
