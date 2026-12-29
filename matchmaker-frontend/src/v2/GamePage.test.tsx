@@ -307,12 +307,12 @@ describe('the roster', () => {
   })
   it('summarises settings', async () => {
     const { settingsSummary } = await import('./GamePage')
-    expect(settingsSummary([{ key: 'seats', label: 'Seats (players pick a side)' }], { seats: 4 })).toEqual(['Seats: 4'])
+    expect(settingsSummary([{ key: 'seats', type: 'number', label: 'Seats (players pick a side)' }], { seats: 4 })).toEqual(['Seats: 4'])
   })
 
   it("a value the label explains ('0 = ...') shows its meaning, not a bare 0 (Chonk kill limit)", async () => {
     const { settingsSummary } = await import('./GamePage')
-    const schema = [{ key: 'kill_limit', label: 'Team kills to win (0 = 10 + 10 per seat a side)' }]
+    const schema = [{ key: 'kill_limit', type: 'number' as const, label: 'Team kills to win (0 = 10 + 10 per seat a side)' }]
     expect(settingsSummary(schema, { kill_limit: 0 })).toEqual(['Team kills to win: auto (10 + 10 per seat a side)'])
     expect(settingsSummary(schema, { kill_limit: 30 })).toEqual(['Team kills to win: 30'])
   })
@@ -428,5 +428,63 @@ describe('Share and Invite', () => {
     renderPage()
     await screen.findAllByTestId('session')
     expect(screen.queryByTestId('lobby-row')).toBeNull()
+  })
+})
+
+describe('the create form is one table (feedback d22db96f, 5e88043a)', () => {
+  const schema = [
+    { key: 'mode', type: 'choice', label: 'Mode', choices: ['capture the flag', 'deathmatch'], default: 'capture the flag', help: 'Line one.\nLine two.' },
+    { key: 'powerups', type: 'boolean', label: 'Power-ups', default: false, help: 'Boosts near the middle.' },
+    { key: 'wait', type: 'number', label: 'Respawn wait', unit: 'seconds', min: 0, max: 30, default: 5 },
+    { key: 'old', type: 'number', label: 'Time limit (minutes; then a draw)', min: 5, max: 60, default: 20 }, // an older release
+  ]
+  const open = async () => {
+    handler = (path, init) => path === '/games/checkers'
+      ? { status: 200, body: { ...game, settings_schema: schema } } : signedIn(path, init)
+    renderPage()
+    fireEvent.click(await screen.findByText('Create game'))
+    return [...screen.getByRole('table').querySelectorAll('tr')]
+  }
+
+  it('label left, value right, on every row; no parenthesis anywhere', async () => {
+    const rows = await open()
+    expect(rows.map((r) => r.querySelector('th label')!.textContent))
+      .toEqual(['Mode', 'Power-ups', 'Respawn wait', 'Time limit', 'Allow watchers'])
+    for (const r of rows) {
+      expect(r.children.length).toBe(2)
+      expect(r.querySelector('td')!.querySelectorAll('input, select').length).toBe(1)
+      expect(r.querySelector('th')!.querySelector('input, select')).toBeNull()
+    }
+    expect(screen.getByRole('table').textContent).not.toMatch(/[()]/)
+    expect(rows[2].querySelector('td')!.textContent).toBe('seconds')
+    expect(screen.getByRole('option', { name: 'Capture the flag' })).toHaveProperty('value', 'capture the flag')
+  })
+
+  it('explanations are tooltips, tied to their control', async () => {
+    const rows = await open()
+    const tips = rows.map((r) => r.querySelector('[role="tooltip"]')?.textContent)
+    expect(tips).toEqual(['Line one.\nLine two.', 'Boosts near the middle.', undefined, 'Minutes; then a draw', undefined])
+    expect(screen.getByLabelText('Mode').getAttribute('aria-describedby')).toBe(rows[0].querySelector('[role="tooltip"]')!.id)
+    expect(screen.getByRole('button', { name: 'About Mode' }).getAttribute('type')).toBe('button') // never submits
+  })
+
+  it('Power-ups is a checkbox set before Create, and Create sends it', async () => {
+    await open()
+    const box = screen.getByLabelText('Power-ups') as HTMLInputElement
+    expect([box.type, box.checked]).toEqual(['checkbox', false])
+    fireEvent.click(box)
+    fireEvent.click(screen.getByText('Create'))
+    await waitFor(() => expect(calls.find((c) => c.path === '/games/g1/sessions')?.body).toEqual({
+      settings: { mode: 'capture the flag', powerups: true, wait: 5, old: 20 }, watchers_allowed: true }))
+  })
+
+  it('the summary uses the same names, with units and what 0 means', async () => {
+    const { settingsSummary } = await import('./GamePage')
+    expect(settingsSummary([
+      { key: 'a', type: 'number', label: 'Time limit', unit: 'minutes' },
+      { key: 'b', type: 'number', label: 'Blinds go up every', unit: 'minutes', zero: 'never' },
+      { key: 'c', type: 'choice', label: 'Bot skill' },
+      { key: 'd', type: 'boolean', label: 'Power-ups' },
+    ], { a: 20, b: 0, c: 'hard', d: true })).toEqual(['Time limit: 20 minutes', 'Blinds go up every: never', 'Bot skill: Hard', 'Power-ups: yes'])
   })
 })

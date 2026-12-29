@@ -39,6 +39,9 @@ def test_schema_defaults_valid(slug):
     spec = catalog.GAMES[slug]
     for f in spec.schema:
         assert "default" in f and f["key"]
+        # the create form is a table of short names; explanations are tooltips (feedback d22db96f)
+        assert f["label"] and len(f["label"]) <= 20 and not set("():;") & set(f["label"]), f["label"]
+        assert not set("()") & set(f.get("help", "")), f["help"]
     assert spec.env_prefix.replace("_", "").isalnum()
 
 
@@ -151,4 +154,4 @@ def test_layouts_resolve_per_settings(slug, settings, per_team, bots):
 def test_bounty_create_form_bots_is_the_lobby_default():
     """Feedback 2026-12-17 step 3: Bounty opens the lobby now, so its form's Bots is the lobby's starting count."""
     bots = next(f for f in catalog.GAMES["bounty-hunters"].schema if f["key"] == "bots")
-    assert "lobby" in bots["label"].lower() and bots["default"] == 3 and bots["max"] == 7
+    assert "lobby" in bots["help"].lower() and bots["default"] == 3 and bots["max"] == 7

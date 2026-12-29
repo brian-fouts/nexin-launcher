@@ -55,11 +55,23 @@ export function defaultSettings(schema: SettingField[]): Record<string, unknown>
   return out
 }
 
+/** A setting's name and tooltip. Labels carry no parenthesis (feedback d22db96f); a server on an older release still
+ *  sends "Name (explanation)", so the explanation moves to the tooltip here. */
+export function fieldText(f: Pick<SettingField, 'key' | 'label' | 'help'>): { label: string; help?: string } {
+  const full = f.label ?? f.key
+  const m = /^([^(]+?)\s*\((.*)\)\s*$/s.exec(full)
+  if (!m) return { label: full, help: f.help }
+  return { label: m[1], help: f.help ?? m[2][0].toUpperCase() + m[2].slice(1) }
+}
+
+/** A choice as shown: "capture the flag" -> "Capture the flag". The value sent stays as the game declared it. */
+export const choiceText = (c: string) => c.charAt(0).toUpperCase() + c.slice(1)
+
 /** Client-side check before submitting the create form; the matchmaker validates again. */
 export function settingsError(schema: SettingField[], values: Record<string, unknown>): string | null {
   for (const f of schema) {
     const v = values[f.key]
-    const label = f.label ?? f.key
+    const { label } = fieldText(f)
     if (f.type === 'number') {
       if (typeof v !== 'number' || Number.isNaN(v)) return `${label} must be a number`
       if (f.min !== undefined && v < f.min) return `${label} must be at least ${f.min}`

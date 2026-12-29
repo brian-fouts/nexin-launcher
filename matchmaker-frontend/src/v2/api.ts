@@ -9,6 +9,12 @@ export interface SettingField {
   min?: number
   max?: number
   default?: string | number | boolean
+  /** after a number: "minutes" */
+  unit?: string
+  /** the tooltip; one line per \n */
+  help?: string
+  /** what 0 means, in a word or two: "never" */
+  zero?: string
 }
 /** `rejoin`: you hold a seat in this fixed-roster match (spec §15); `resume` is its old name, kept one deploy. */
 export interface Actions { rejoin?: boolean; resume: boolean; join: boolean; watch: boolean; full: boolean }

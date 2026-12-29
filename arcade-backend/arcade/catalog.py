@@ -9,7 +9,10 @@ class GameSpec:
     name: str
     module: str  # arcade.games.<module>, which defines Game
     players: tuple  # (min, max) humans
-    schema: list = field(default_factory=list)  # launcher create-form settings (all have defaults)
+    # launcher create-form settings (all have defaults). The form is a table, label left and value right (feedback
+    # d22db96f): `label` is a short name with no parenthesis, `unit` stands after a number, `help` is the tooltip,
+    # `zero` says in a word or two what 0 means
+    schema: list = field(default_factory=list)
     env: str = ""  # credential prefix when it differs from the slug's (a renamed game keeps its matchmaker App)
     # launcher lobby (docs/matchmaker-spec.md §13): the seats the matchmaker's lobby fills before the game is launched
     # with that lineup (keys: matchmaker api/v2/layouts.py). `layout_by_setting` picks a layout per value of one choice
@@ -31,8 +34,9 @@ class GameSpec:
         return self.env or self.slug.upper().replace("-", "_")
 
 
-def _bots(default: int, mx: int = 7, label: str = "Bots at the start (the host can change this in the lobby)") -> dict:
-    return {"key": "bots", "type": "number", "label": label, "min": 0, "max": mx, "default": default}
+def _bots(default: int, mx: int = 7) -> dict:
+    return {"key": "bots", "type": "number", "label": "Bots", "min": 0, "max": mx, "default": default,
+            "help": "Bots in the game at the start. The host can change this in the lobby."}
 
 
 def _grid(teams, per_team: int, **rules) -> dict:
@@ -84,8 +88,8 @@ GAMES = {g.slug: g for g in [
     # even teams (room.py seat grid + EVEN_TEAMS), so no bot count setting
     GameSpec("chonk-sticks", "Chonk Sticks", "chonk", (1, 10), [
         # owner 2026-12-13: 0 = the default, 10 + 10 x team size (1v1 20 ... 5v5 60; chonk.py Game.limit)
-        {"key": "kill_limit", "type": "number", "label": "Team kills to win (0 = 10 + 10 per seat a side)", "min": 0,
-         "max": 100, "default": 0},
+        {"key": "kill_limit", "type": "number", "label": "Team kills to win", "min": 0, "max": 100, "default": 0,
+         "zero": "auto", "help": "0 picks it by team size: 10, plus 10 for each seat on a side."},
     ], lobby=_grid(("Left bank", "Right bank"), 5, even_teams=True)),
     # owner: "castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it
     # to be a team of players vs a team of bots the same size"
@@ -101,13 +105,13 @@ GAMES = {g.slug: g for g in [
          "default": 300},
         # owner 2026-12-10: "a max play time (configurable in the launch screen). probably like 20 minutes, and after
         # that the game ends in a draw"
-        {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then the game is a draw)", "min": 5,
-         "max": 60, "default": 20},
+        {"key": "time_limit", "type": "number", "label": "Time limit", "unit": "minutes", "min": 5,
+         "max": 60, "default": 20, "help": "When time runs out, the game is a draw."},
     ], lobby=_grid(("West", "East"), 5, every_team=True, watch_bots=True)),
     GameSpec("bling-my-grunt", "Bling My Grunt", "bling", (1, 8), [
         _bots(3),
-        {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then most kills wins)", "min": 5,
-         "max": 60, "default": 20},
+        {"key": "time_limit", "type": "number", "label": "Time limit", "unit": "minutes", "min": 5,
+         "max": 60, "default": 20, "help": "When time runs out, most kills wins."},
     ], lobby=_list(8)),
     # 2026-12-11 (owner's brief): team capture-the-flag shooter with real heights, played by the Gunner; 2-12 players
     # in two teams, the host fills seats with bots; timed (5-25 min, default 10), always to the clock. The lobby is
@@ -115,8 +119,8 @@ GAMES = {g.slug: g for g in [
     GameSpec("capture-the-flag", "Capture the Flag", "flintlock", (1, 12), [
         {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Quarry", "Old Fort", "random"],
          "default": "Quarry"},
-        {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",
-         "min": 5, "max": 25, "default": 10},
+        {"key": "time_limit", "type": "number", "label": "Time limit", "unit": "minutes",
+         "min": 5, "max": 25, "default": 10, "help": "Most captures wins. A tie goes to sudden death."},
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
     # renamed from Flintlock Flags (owner 2026-12-11): same matchmaker App
@@ -128,22 +132,22 @@ GAMES = {g.slug: g for g in [
     # Open work 2026-12-14 step 9: a Teams setting (2-4); 3-4 teams play the 4-way arena Spoke Station with 24 seats
     # (3 x 8, 4 x 6; Deathmatch a list of 24); Switches stays 2 teams. The lobby picks the layout by mode, then teams.
     GameSpec("skimmer-skirmish", "Skimmer Skirmish", "skimmer", (1, 24), [
-        {"key": "mode", "type": "choice",
-         "label": "Mode (switches: hold all 3 switches to win; deathmatch: every ship for itself, first to the kill limit)",
-         "choices": ["capture the flag", "switches", "deathmatch"], "default": "capture the flag"},
+        {"key": "mode", "type": "choice", "label": "Mode",
+         "choices": ["capture the flag", "switches", "deathmatch"], "default": "capture the flag",
+         "help": "Capture the flag: most captures wins.\nSwitches: hold all 3 switches to win.\n"
+                 "Deathmatch: every ship for itself, first to the kill limit."},
+        {"key": "teams", "type": "choice", "label": "Teams", "choices": ["2", "3", "4"], "default": "2",
+         "help": "3 or 4 teams play on Spoke Station, with up to 24 ships. Switches always has 2 teams."},
         {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Orbital Yards", "Relay Station", "random"],
-         "default": "Orbital Yards"},
-        {"key": "neutral", "type": "boolean", "label": "Neutral flag (on arenas with a neutral flag stand: scores 1 at your stand)",
-         "default": False},
-        {"key": "powerups", "type": "boolean", "label": "Power-ups (boosts and timed weapons appear near the middle)",
-         "default": False},
+         "default": "Orbital Yards", "help": "The arena for 2 teams."},
+        {"key": "neutral", "type": "boolean", "label": "Neutral flag", "default": False,
+         "help": "An extra flag that scores 1 at your stand. Only on arenas with a neutral flag stand."},
+        {"key": "powerups", "type": "boolean", "label": "Power-ups", "default": False,
+         "help": "Boosts and timed weapons appear near the middle of the arena."},
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
-        {"key": "respawn_wait", "type": "number", "label": "Respawn wait (seconds in the holding pen)",
-         "min": 0, "max": 30, "default": 5},
-        {"key": "teams", "type": "choice",
-         "label": "Teams (3 or 4: up to 24 ships on Spoke Station, a 4-way arena; switches is always 2 teams)",
-         "choices": ["2", "3", "4"], "default": "2"},
+        {"key": "respawn_wait", "type": "number", "label": "Respawn wait", "unit": "seconds",
+         "min": 0, "max": 30, "default": 5, "help": "Time in the holding pen after your ship is destroyed."},
     ], lobby=_grid(("Red", "Green"), 6),
         # deathmatch: every ship for itself, so one list of 12 (24 at 3-4 teams) and a bots count (game-designer 1)
         layout_by_setting={"key": "mode", "layouts": {
@@ -156,8 +160,8 @@ GAMES = {g.slug: g for g in [
     # 2026-12-16 (docs/arcade/of-fire-and-fang.md, Plan v1 step 4b): humans build by day, vampires hunt by night.
     # Seat grid Humans / Vampires, 6 seats each; bad setting values fall back to these defaults in fang.py (cto S2)
     GameSpec("of-fire-and-fang", "Of Fire and Fang", "fang", (1, 12), [
-        {"key": "speed", "type": "choice", "label": "Speed (day and night length)", "choices": ["slow", "normal", "fast"],
-         "default": "normal"},
+        {"key": "speed", "type": "choice", "label": "Speed", "choices": ["slow", "normal", "fast"],
+         "default": "normal", "help": "How long each day and night lasts."},
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
     ], lobby=_grid(("Humans", "Vampires"), 6)),
@@ -168,11 +172,11 @@ GAMES = {g.slug: g for g in [
     # one list of people: the game itself puts each on the team with the fewest people and bots fly the other ships.
     # People come and go all match, so its roster is unlocked. Bad values fall back to these defaults (nebula.py, S8)
     GameSpec("nexin-nebula", "Nexin Nebula", "nebula", (1, 12), [
-        {"key": "teams", "type": "choice", "label": "Teams (always 12 ships: 2 x 6, 3 x 4 or 4 x 3)",
-         "choices": ["2", "3", "4"], "default": "2"},
+        {"key": "teams", "type": "choice", "label": "Teams", "choices": ["2", "3", "4"], "default": "2",
+         "help": "Always 12 ships, split evenly: 2 teams of 6, 3 of 4 or 4 of 3."},
         {"key": "kill_limit", "type": "number", "label": "Team kills to win", "min": 20, "max": 300, "default": 100},
-        {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then most kills wins)", "min": 5,
-         "max": 60, "default": 30},
+        {"key": "time_limit", "type": "number", "label": "Time limit", "unit": "minutes", "min": 5,
+         "max": 60, "default": 30, "help": "When time runs out, most kills wins."},
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
     ], lobby={"teams": ["Players"], "seats": 12, "bots": "none"}, roster_locked=False, roster="unlocked"),

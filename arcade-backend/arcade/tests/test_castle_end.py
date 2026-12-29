@@ -82,7 +82,7 @@ def test_time_limit_setting_is_on_the_launch_screen_and_reaches_the_game():
     spec = catalog.GAMES["castle-squabble"]
     f = next(f for f in spec.schema if f["key"] == "time_limit")
     assert (f["type"], f["default"], f["min"], f["max"]) == ("number", 20, 5, 60)
-    assert "draw" in f["label"]
+    assert f["unit"] == "minutes" and "draw" in f["help"]
     assert C.TIME_LIMIT == 20 * 60
     g = spec.game_class()({"time_limit": 15}, random.Random(1))
     assert g.time_limit == 15 * 60 and g.view(None)["tl"] == 15 * 60

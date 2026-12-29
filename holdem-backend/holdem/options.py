@@ -7,17 +7,19 @@ from .engine import blinds
 SCHEMA = [
     {"key": "starting_chips", "type": "number", "label": "Starting chips", "min": 100, "max": 1_000_000,
      "default": 1500},
-    {"key": "blind_minutes", "type": "number", "label": "Blinds go up every (minutes, 0 = never)", "min": 0,
-     "max": 60, "default": 10},
-    {"key": "action_seconds", "type": "number", "label": "Time to act (seconds)", "min": 5, "max": 300,
+    {"key": "blind_minutes", "type": "number", "label": "Blinds go up every", "unit": "minutes", "min": 0,
+     "max": 60, "default": 10, "zero": "never", "help": "0 means the blinds never go up."},
+    {"key": "action_seconds", "type": "number", "label": "Time to act", "unit": "seconds", "min": 5, "max": 300,
      "default": 30},
     {"key": "starting_blinds", "type": "choice", "label": "Starting big blind", "choices": ["auto", "1%", "2%", "5%"],
      "default": "auto"},
-    {"key": "max_players", "type": "choice", "label": "Seats", "choices": [str(n) for n in range(2, 10)],
+    {"key": "max_players", "type": "choice", "label": "Max players", "choices": [str(n) for n in range(2, 10)],
      "default": "9"},
-    {"key": "antes", "type": "boolean", "label": "Antes (big blind ante from level 4)", "default": False},
-    {"key": "tease_after_seconds", "type": "number", "label": "Tease after (seconds, 0 = no teasing)", "min": 0,
-     "max": 60, "default": 5},
+    {"key": "antes", "type": "boolean", "label": "Antes", "default": False,
+     "help": "The big blind also pays an ante, from level 4."},
+    {"key": "tease_after_seconds", "type": "number", "label": "Tease after", "unit": "seconds", "min": 0,
+     "max": 60, "default": 5, "zero": "never",
+     "help": "How long a player may think before others can tease them. 0 means no teasing."},
 ]
 _BY_KEY = {f["key"]: f for f in SCHEMA}
 

@@ -1,12 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { v2, type GameDetail, type SettingField } from './api'
 import { REFRESH_MS } from './GamesPage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import OperaNotice from './OperaNotice'
 import { synopsis } from './synopsis'
-import { defaultSettings, isMine, lobbyRowLabel, sessionButtons, settingsError, stateLabel, YOU_ARE_IN, type ButtonKind } from './logic'
+import { choiceText, defaultSettings, fieldText, isMine, lobbyRowLabel, sessionButtons, settingsError, stateLabel, YOU_ARE_IN, type ButtonKind } from './logic'
 import { pickTicket } from './InvitePage'
 import { UpdatesPanel } from '../updates/Updates'
 import { gamePath, gameUrl, inviteUrl, shareLink, type ShareResult } from './share'
@@ -224,67 +224,89 @@ export function CreateForm({ game, onCancel }: { game: GameDetail; onCancel: () 
         if (!problem) create.mutate()
       }}
     >
-      {game.settings_schema.map((f) => (
-        <Field key={f.key} field={f} value={values[f.key]} onChange={(v) => setValues({ ...values, [f.key]: v })} />
-      ))}
-      {game.watchers.max > 0 && (
-        <label>
-          <input type="checkbox" checked={watchers} onChange={(e) => setWatchers(e.target.checked)} /> Allow watchers
-        </label>
-      )}
+      {/* one table for every game: label left, value right, explanations in tooltips (feedback d22db96f) */}
+      <table className="v2-settings">
+        <tbody>
+          {game.settings_schema.map((f) => (
+            <Field key={f.key} field={f} value={values[f.key]} onChange={(v) => setValues({ ...values, [f.key]: v })} />
+          ))}
+          {game.watchers.max > 0 && (
+            <SettingRow label="Allow watchers">
+              {(id) => <input id={id} type="checkbox" checked={watchers} onChange={(e) => setWatchers(e.target.checked)} />}
+            </SettingRow>
+          )}
+        </tbody>
+      </table>
       <div style={{ display: 'flex', gap: '0.5rem' }}>
         {/* "Create", not "Start": it opens the game's lobby; the host starts from there (owner 2026-12-09) */}
         <button type="submit" disabled={create.isPending}>Create</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
       </div>
       {err && <p role="alert" className="v2-error">{err}</p>}
     </form>
   )
 }
 
-function Field({ field, value, onChange }: { field: SettingField; value: unknown; onChange: (v: unknown) => void }) {
-  const label = field.label ?? field.key
-  if (field.type === 'boolean') {
-    return (
-      <label>
-        <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} /> {label}
-      </label>
-    )
-  }
-  if (field.type === 'choice') {
-    return (
-      <label>
-        {label}{' '}
-        <select value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}>
-          {field.choices?.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      </label>
-    )
-  }
+function SettingRow({ label, help, children }: { label: string; help?: string; children: (id: string, tipId?: string) => ReactNode }) {
+  const id = useId()
+  const tipId = help ? `${id}tip` : undefined
   return (
-    <label>
-      {label}{' '}
-      <input
-        type="number"
-        min={field.min}
-        max={field.max}
-        value={value === undefined ? '' : String(value)}
-        onChange={(e) => onChange(e.target.value === '' ? NaN : Number(e.target.value))}
-      />
-    </label>
+    <tr>
+      <th scope="row">
+        <label htmlFor={id}>{label}</label>
+        {help && (
+          // hover, keyboard focus or a tap opens it (CSS)
+          <span className="v2-tip">
+            <button type="button" className="v2-tip-btn" aria-label={`About ${label}`} aria-describedby={tipId}>?</button>
+            <span role="tooltip" id={tipId} className="v2-tip-text">{help}</span>
+          </span>
+        )}
+      </th>
+      <td>{children(id, tipId)}</td>
+    </tr>
   )
 }
 
-/** A session's settings in a few words (the schema's label up to any parenthesis, then the value). A value the label
- *  explains as "(0 = 10 + 10 per seat a side)" shows that meaning, never a bare 0 (live check 98b7ec50: Chonk's
- *  "Team kills to win: 0" read as a bug). */
-export function settingsSummary(schema: { key: string; label?: string }[] | undefined, settings: Record<string, unknown> | undefined): string[] {
+function Field({ field, value, onChange }: { field: SettingField; value: unknown; onChange: (v: unknown) => void }) {
+  const { label, help } = fieldText(field)
+  return (
+    <SettingRow label={label} help={help}>
+      {(id, tipId) => field.type === 'boolean' ? (
+        <input id={id} aria-describedby={tipId} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
+      ) : field.type === 'choice' ? (
+        <select id={id} aria-describedby={tipId} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}>
+          {field.choices?.map((c) => <option key={c} value={c}>{choiceText(c)}</option>)}
+        </select>
+      ) : (
+        <>
+          <input
+            id={id}
+            aria-describedby={tipId}
+            type="number"
+            min={field.min}
+            max={field.max}
+            value={value === undefined || Number.isNaN(value) ? '' : String(value)}
+            onChange={(e) => onChange(e.target.value === '' ? NaN : Number(e.target.value))}
+          />
+          {field.unit && <span className="v2-unit">{field.unit}</span>}
+        </>
+      )}
+    </SettingRow>
+  )
+}
+
+/** A session's settings in a few words: "Time limit: 20 minutes". A 0 that means something shows its meaning (`zero`),
+ *  never a bare 0 (live check 98b7ec50: Chonk's "Team kills to win: 0" read as a bug); servers on an older release say
+ *  it in the label, as "(0 = 10 + 10 per seat a side)". */
+export function settingsSummary(schema: Pick<SettingField, 'key' | 'label' | 'type' | 'unit' | 'zero'>[] | undefined, settings: Record<string, unknown> | undefined): string[] {
   if (!schema || !settings) return []
   return schema.filter((f) => settings[f.key] !== undefined && settings[f.key] !== '')
     .map((f) => {
-      const label = f.label ?? f.key, v = settings[f.key]
-      const means = /\(\s*([^=()]+?)\s*=\s*([^()]+?)\s*\)/.exec(label)
-      const shown = v === true ? 'yes' : v === false ? 'no' : means && means[1] === String(v) ? `auto (${means[2]})` : String(v)
-      return `${label.split('(')[0].trim()}: ${shown}`
+      const v = settings[f.key]
+      const means = /\(\s*([^=()]+?)\s*=\s*([^()]+?)\s*\)/.exec(f.label ?? '')
+      const shown = v === true ? 'yes' : v === false ? 'no' : v === 0 && f.zero ? f.zero
+        : means && means[1] === String(v) ? `auto (${means[2]})`
+        : f.type === 'choice' ? choiceText(String(v)) : f.unit ? `${v} ${f.unit}` : String(v)
+      return `${fieldText(f).label}: ${shown}`
     })
 }
