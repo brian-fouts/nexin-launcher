@@ -342,6 +342,18 @@ arcade/tests/test_skimmer.py::test_v2_six_a_side_grabs_with_the_briefed_role_spl
 arcade/tests/test_skimmer_forts.py::test_fort_table_and_gates[Orbital Yards]
 arcade/tests/test_skimmer_fourway.py::test_fourway_gates[4]
 arcade/tests/test_skimmer_fourway.py::test_three_teams_seal_yellows_base
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[easy-capture the flag-2]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[easy-capture the flag-4]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[easy-deathmatch-2]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[easy-switches-2]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[hard-capture the flag-2]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[hard-capture the flag-4]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[hard-deathmatch-2]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[hard-switches-2]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[normal-capture the flag-2]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[normal-capture the flag-4]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[normal-deathmatch-2]
+arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[normal-switches-2]
 arcade/tests/test_skimmer_powerups.py::test_tick_cost_with_every_zone_on_everyone
 arcade/tests/test_skimmer_switches.py::test_tick_budget_in_switches[Orbital Yards]
 arcade/tests/test_skimmer_switches.py::test_tick_budget_in_switches[Relay Station]

@@ -410,7 +410,7 @@ def test_it_returns_to_the_special_before_through_other_timed_ones():
 
 
 def test_a_bot_holding_a_timed_weapon_never_breaks_the_match():
-    """Bots use them from step 5 on; until then one that has one selected goes on with its own specials."""
+    """Whatever it has selected when a timed weapon comes, runs out or is lost."""
     g = game(powerups=True)
     for i in range(6):
         g.add_bot(i % 2)
@@ -1131,9 +1131,534 @@ def test_a_bot_is_told_no_more_than_a_player():
 
     def pad(g, f, m, p):
         p.update(kind="emp", at=None)
+
+    def timer(g, f, m, p):
+        p.update(at=g.tick + 5)
     base = bot_room(lambda *_a: None)
     assert any(o[4] or o[5] for o in base)  # it is in a fight
-    assert bot_room(carried) == base and bot_room(pad) == base
+    assert bot_room(carried) == base and bot_room(pad) == base and bot_room(timer) == base
+
+
+# ------------------------------------------------------------------------------- bots (step 5)
+def brawl(skill="normal", n=1, foes=1, arena=None, **settings):
+    """Bots on Red ("b0", ...) and people on Green ("f0", ...), all live and unshielded, far from each other."""
+    g = game(powerups=True, bot_skill=skill, **({"arena": arena} if arena else {}), **settings)
+    bots = [g.skiffs[g.add_bot(0)] for _ in range(n)]
+    for i in range(foes):
+        assert g.seat(f"f{i}", f"F{i}", 1)
+    g.begin()
+    them = [g.skiffs[f"f{i}"] for i in range(foes)]
+    for s in g.skiffs.values():
+        s.shield = 0.0
+    return g, bots, them
+
+
+def put(s, x, y):
+    s.x, s.y = x, y
+
+
+def still(g, spots, each=None):
+    """A step with the ships in `spots` held where they are."""
+    def hold(i):
+        for s, (x, y) in spots:
+            put(s, x, y)
+            s.vx = s.vy = 0.0
+        if each:
+            each(i)
+    return hold
+
+
+def spot(g, s, x, y, kind="speed"):
+    g._pw_few = False
+    g.pads = [{"x": x, "y": y, "r": sk.POWER_TOUCH, "kind": kind, "at": None}]
+    s.ai.pop("pads", None)
+    return g.pads[0]
+
+
+def test_a_bot_knows_a_spot_only_from_its_own_screen():
+    """PW22: off its screen nothing; on it after `react`; then what it saw last, for BOT_MEMORY s; one it saw go is empty for
+    the refill time, which it counts itself."""
+    g, (b,), _f = brawl()
+    react = sk.BOT_SKILL["normal"]["react"]
+    hw, _hh = sk.BOT_SCREEN
+    p = spot(g, b, 200.0 + hw + 5, Y)
+    look = lambda x: (put(b, x, Y), setattr(g, "tick", g.tick + 1), setattr(g, "t", g.t + DT), g._pw_bot_look(b))  # noqa: E731
+    worth = lambda: g._pw_bot_worth(b, 0)  # noqa: E731
+    for _ in range(60):
+        look(200.0)
+    assert b.ai["pads"][0]["kind"] is None and worth() == sk.POWER_MAYBE == 45
+    t0 = g.t
+    while worth() != 70:
+        look(210.0)
+        assert b.ai["pads"][0]["kind"] in (None, "speed") and g.t - t0 < 1
+    assert g.t - t0 >= react and b.ai["pads"][0]["kind"] == "speed"
+    look(200.0)
+    seen = g.t
+    p.update(kind=None, at=g.tick + 600)  # taken while it looks away: it can't know
+    while g.t - seen < sk.BOT_MEMORY - 0.2:
+        look(200.0)
+        assert worth() == 70 and b.ai["pads"][0]["kind"] == "speed"
+    for _ in range(12):
+        look(200.0)
+    assert worth() == 45
+    p["kind"] = "gas"
+    for _ in range(20):
+        look(210.0)
+    assert worth() == 70 and b.ai["pads"][0]["kind"] == "gas"
+    p["kind"], gone = None, g.t  # taken before its eyes
+    for _ in range(20):
+        look(210.0)
+    assert worth() == 0
+    p["kind"] = "emp"  # a wrong refill time: back at once, off its screen
+    while g.t - gone < sk.POWER_AGAIN_ONE / 30 - 0.2:
+        look(200.0)
+        assert worth() == 0
+    for _ in range(12):
+        look(200.0)
+    assert worth() == 45  # it may be back, by its own count
+
+
+def test_a_glimpse_shorter_than_its_reaction_tells_it_nothing():
+    g, (b,), _f = brawl("hard")
+    spot(g, b, 400.0, Y)
+    put(b, 380.0, Y)
+    for _ in range(int(sk.BOT_SKILL["hard"]["react"] * 30) - 2):
+        g.tick += 1
+        g.t += DT
+        g._pw_bot_look(b)
+    put(b, 1300.0, Y)
+    for _ in range(30):
+        g.tick += 1
+        g.t += DT
+        g._pw_bot_look(b)
+    assert b.ai["pads"][0]["kind"] is None
+
+
+def test_bots_take_one_they_see_and_only_one_goes():
+    g, (a, b), (f,) = brawl("hard", n=2)
+    far(f)
+    spot(g, a, 640.0, Y)
+    b.ai.pop("pads", None)
+    went = set()
+    put(a, 440.0, Y)
+    put(b, 380.0, Y)
+    for _ in range(120):
+        far(f)
+        g.step(DT)
+        went |= {s.pid for s in (a, b) if s.ai["job"] == ("power", 0) and s.ai["pads"][0]["kind"]}
+        if a.pw.boost or b.pw.boost:
+            break
+    assert bool(a.pw.boost) != bool(b.pw.boost) and went == {(a if a.pw.boost else b).pid}
+
+
+def test_no_detour_with_a_flag_nor_for_a_distant_one():
+    g, (b,), (f,) = brawl("hard")  # (it misjudges nothing)
+    far(f)
+    spot(g, b, 500.0, Y)
+    put(b, 440.0, Y)
+    b.ai["pads"] = [{"raw": "speed", "since": -9.0, "went": False, "kind": "speed", "t": g.t, "until": 0.0}]
+    b.ai["job"], b.carry = None, 1
+    g.flags[1].update(state="carried", pid=b.pid)
+    goal = g._bot_goal(b, [])
+    assert b.ai["job"] == ("carry", 1) and goal == g.arena.stand[0]
+    b.carry = None
+    g.flags[1].update(state="home", pid=None)
+    # going for the flag: one 5 tiles off is worth it, one 20 tiles off is not
+    put(b, 600.0, Y)
+    for off, takes in ((5, True), (20, False)):
+        g.pads[0]["x"] = 600.0 + off * TILE
+        b.ai["job"] = ("grab", 1)
+        assert (g._bot_job(b, []) == ("power", 0)) == takes, off
+    # nor instead of a flag it could take now
+    g.pads[0]["x"] = 600.0 + 3 * TILE
+    g.flags[1].update(state="dropped", x=600.0, y=Y + 2 * TILE)
+    assert g._bot_job(b, []) == ("take", 1)
+
+
+@pytest.mark.parametrize("teams", [3, 4])
+def test_spoke_bots_fly_to_their_corner_and_on_at_the_post_until_they_touch_it(teams):
+    g = game(powerups=True, teams=teams, arena="Orbital Yards")
+    for i in range(teams):
+        g.add_bot(i)
+    g.begin()
+    (x, y), = POWER_SPOTS[g.arena.name]
+    cx, cy = g.arena.tile(x, y)
+    stands = g.arena.stand
+    corners = set()
+    for t in range(teams):
+        s = next(q for q in g.skiffs.values() if q.team == t)
+        # 7 tiles out on the way from its own stand
+        d = math.dist(stands[t], (x, y))
+        start = [x + (stands[t][0] - x) / d * 7 * TILE, y + (stands[t][1] - y) / d * 7 * TILE]
+        g.pads[0].update(kind="speed", at=None)
+        put(s, *start)
+        s.shield, s.pw.boost = 0.0, 0
+        s.ai.update(job=("power", 0), judge=1e9, goal=None, pads=None)
+        for k in range(200):
+            for o in g.skiffs.values():
+                if o is not s:
+                    put(o, *stands[o.team])
+                    o.shield = 9.0
+            g.step(DT)
+            tx, ty = g.arena.tile(s.x, s.y)
+            if abs(tx - cx) == 1 == abs(ty - cy):
+                corners.add((t, tx, ty))
+            if s.pw.boost:
+                break
+        assert s.pw.boost, (t, s.x, s.y)
+    assert {t for t, _x, _y in corners} == set(range(teams)) and len({c[1:] for c in corners}) >= teams
+    assert len(g.arena.goals) <= sk.MAX_FIELDS and len(g.arena._fields) <= 2 * sk.MAX_FIELDS
+    assert (cx, cy) not in g.arena._goal_set
+
+
+def test_pads_are_no_path_goals():
+    for name, spots in POWER_SPOTS.items():
+        on, off = sk.Game({"arena": name, "powerups": True}, random.Random(1)), sk.Game({"arena": name}, random.Random(1))
+        assert on.arena.goals == off.arena.goals and len(on.arena.goals) <= sk.MAX_FIELDS, (name, spots)
+
+
+def fight(g, b, spots, ticks=75, each=None):
+    """The bot held still among ships held still: what it presses, as (ticks from the start, what, aim)."""
+    out, shoot, throw = [], g._pw_shoot, g._throw
+
+    def shot(s, sp, a, ax, ay):
+        if s is b:
+            out.append((g.tick - t0, sp, ax, ay))
+        shoot(s, sp, a, ax, ay)
+
+    def lob(s, tx=None, ty=None, kind=None):
+        if s is b and kind is None:
+            out.append((g.tick - t0, "grenade", tx, ty))
+        throw(s, tx, ty, kind)
+    g._pw_shoot, g._throw, t0 = shot, lob, g.tick
+    try:
+        run(g, ticks, still(g, spots, each))
+    finally:
+        del g._pw_shoot, g._throw
+    return out
+
+
+def tough(*ships):
+    def each(_i):
+        for s in ships:
+            s.hp = 100
+    return each
+
+
+@pytest.mark.parametrize("skill", sk.SKILLS)
+def test_emp_at_an_enemy_in_a_clear_line_after_the_reaction(skill):
+    g, (b,), (f,) = brawl(skill)
+    give(g, b, "emp")
+    k = sk.BOT_SKILL[skill]
+    out = fight(g, b, [(b, (300.0, Y)), (f, (300.0 + 5 * TILE, Y))], 90, tough(b, f))
+    assert [o[1] for o in out if o[1] in sk.TIMED] == ["emp"]  # one: the next charge comes 8 s later
+    assert out[0][0] >= round(30 * k["react"]) >= 9  # never under 0.3 s
+    assert b.pw.back in sk.SPECIALS
+
+
+def test_emp_goes_to_the_flag_carrier_and_not_at_a_disabled_ship_a_wall_or_past_an_ally():
+    g, (b, m), (f, h) = brawl(n=2, foes=2)
+    give(g, b, "emp")
+    put(b, 300.0, Y)
+    put(m, 1300.0, Y)
+    put(f, 300.0 + 3 * TILE, Y)
+    put(h, 300.0 + 5 * TILE, Y - 2 * TILE)
+    for e in (f, h):
+        b.ai["first"][e.pid] = -9.0
+    plan = lambda: g._pw_bot_plan(b, [f, h])  # noqa: E731
+    assert plan()[0] == "emp" and plan()[1:] == (f.x, f.y)
+    h.carry = 0
+    assert plan()[1:] == (h.x, h.y)
+    h.pw.off = 30  # its lights are out
+    assert plan()[1:] == (f.x, f.y)
+    put(m, 300.0 + 1.5 * TILE, Y)  # a team-mate in the way
+    assert plan() is None
+    put(m, 1300.0, Y)
+    b.ai["first"][f.pid] = g.t - 0.1  # just seen
+    assert plan() is None
+    b.ai["first"][f.pid] = -9.0
+    g.line_of_fire = lambda *_a: False
+    assert plan() is None
+
+
+def test_gravity_first_where_two_are_then_gas_and_a_grenade_into_the_well():
+    g, (b,), (f, h, z) = brawl(foes=3)
+    give(g, b, "gravity", "gas")
+    put(b, 300.0, Y)
+    put(z, 300.0 - 3 * TILE, Y)  # alone, and nearest
+    put(f, 300.0 + 4 * TILE, Y)
+    put(h, 300.0 + 5 * TILE, Y)
+    foes = [z, f, h]
+    for e in foes:
+        b.ai["first"][e.pid] = -9.0
+    g.pads = []
+    kind, x, _y = g._pw_bot_plan(b, foes)
+    assert kind == "gravity" and x >= f.x
+    b.pw.timed["gravity"][0] = 0
+    w = zone(g, b, "gravity", 300.0 + 4 * TILE, Y)
+    b.charges["grenade"] = 1
+    assert g._pw_bot_plan(b, foes) is None  # not noticed yet
+    b.ai["zones"] = {w["id"]: (g.t - 1.0, math.inf)}
+    assert g._pw_bot_plan(b, foes) == ("gas", w["x"], w["y"])
+    zone(g, b, "gas", w["x"], w["y"])
+    w.update(arm=0, left=90)
+    lands = 4 * TILE / 120 * 30
+    assert lands < sk.POWER_BALL and g._pw_bot_plan(b, foes) is None  # too soon: they are not in the middle yet
+    w["left"] = 90 - 20
+    assert g._pw_bot_plan(b, foes) == ("grenade", w["x"], w["y"])
+    w["left"] = int(lands) - 1  # it would land after the pull
+    assert g._pw_bot_plan(b, foes) is None
+    w["left"] = 70
+    for e in (f, h):
+        put(e, 1300.0, Y)  # nobody in it
+    assert g._pw_bot_plan(b, foes) is None
+
+
+def test_gas_at_an_enemy_that_holds_something():
+    g, (b,), (f,) = brawl()
+    give(g, b, "gas")
+    g.pads = []
+    b.ai["first"][f.pid] = -9.0
+    sx, sy = g.arena.stand[1]
+    put(b, 700.0, Y)
+    put(f, 700.0 + 3 * TILE, Y)
+    assert math.dist((f.x, f.y), (sx, sy)) > sk.POWER_HOLD and g._pw_bot_plan(b, [f]) is None
+    g.pads = [{"x": f.x, "y": f.y + TILE, "r": 24, "kind": None, "at": None}]
+    assert g._pw_bot_plan(b, [f])[0] == "gas"
+    zone(g, b, "gas", f.x, f.y)
+    assert g._pw_bot_plan(b, [f]) is None  # it is in one already
+    g.clouds, g.pads = [], []
+    put(f, sx, sy)
+    put(b, sx - 3 * TILE, sy)
+    assert g._pw_bot_plan(b, [f])[0] == "gas"
+    put(b, sx - 6 * TILE, sy)
+    assert g._pw_bot_plan(b, [f]) is None
+
+
+def into_well(skill):
+    """Grenades a bot with charges throws while enemies lie in its side's well, 4 tiles off, for 3 s."""
+    g, (b,), (f, h) = brawl(skill, foes=2)
+    x = 300.0 + 4 * TILE
+    spots = [(b, (300.0, Y)), (f, (x, Y)), (h, (x + 20, Y))]
+    b.charges = dict.fromkeys(sk.SPECIAL_IDS, 0)
+
+    def each(i):
+        tough(b, f, h)(i)
+        b.charges["grenade"] = 2
+    run(g, 40, still(g, spots, tough(b, f, h)))
+    zone(g, b, "gravity", x, Y)
+    return fight(g, b, spots, 90, each)
+
+
+def test_easy_bots_never_follow_a_well_with_a_grenade_normal_and_hard_do():
+    assert into_well("easy") == []
+    for skill in ("normal", "hard"):
+        assert "grenade" in [o[1] for o in into_well(skill)], skill
+
+
+def test_easy_bots_spare_a_well_on_its_way_and_one_they_would_throw_past():
+    g, (b,), (f,) = brawl("easy")
+    put(b, 300.0, Y)
+    assert not g._pw_bot_spare(b, 440.0, Y)
+    g.cans = [{"k": "gravity", "tm": b.side, "tx": 440.0, "ty": Y}]
+    assert g._pw_bot_spare(b, 440.0, Y) and g._pw_bot_spare(b, 600.0, Y)
+    g.cans[0]["tm"] = f.side
+    assert not g._pw_bot_spare(b, 440.0, Y)  # an enemy's well holds none of them
+    g.cans[0].update(tm=b.side, k="gas")
+    assert not g._pw_bot_spare(b, 440.0, Y)
+
+
+def heed(g, yes=True):
+    """Every zone and shot is noticed (or none): the `dodge` share is drawn from g.rng."""
+    draw = g.rng.random
+    g.rng.random = lambda: 0.0 if yes else 0.999
+    return draw
+
+
+@pytest.mark.parametrize("kind", ["gas", "gravity"])
+def test_a_bot_leaves_enemy_gas_and_wells_after_its_reflex(kind):
+    n = P[kind]
+    for skill in sk.SKILLS:
+        g, (b,), (f,) = brawl(skill)
+        heed(g)
+        k = sk.BOT_SKILL[skill]
+        far(f)
+        put(b, 700.0, Y)
+        b.ai["goal"] = (700.0, Y)
+        g._bot_goal = lambda s, _f: (700.0, Y)
+        z = zone(g, f, kind, 700 - n["radius"] + (45 if kind == "gas" else 12), int(Y))  # near its right edge
+        t0, out = g.tick, None
+        for _ in range(97):
+            g.step(DT)
+            if b.ai.get("flee") and b.ai["flee"][1] and out is None:
+                out = g.tick - t0
+                assert b.ai["flee"][1][0] and b.ai["flee"][1][1] > 0.9  # straight out
+            if math.dist((b.x, b.y), (z["x"], z["y"])) > n["radius"]:
+                break
+        else:
+            pytest.fail(f"{skill} {kind} {b.x}")
+        assert k["reflex"] * 30 <= out <= k["reflex"] * 30 + sk.DODGE_THINK + sk.BOT_THINK + 1
+        # one it didn't heed: it stays
+        g, (b,), (f,) = brawl(skill)
+        heed(g, False)
+        far(f)
+        put(b, 700.0, Y)
+        zone(g, f, "gas", 700 - 35, int(Y))
+        g._bot_goal = lambda s, _f: (700.0, Y)
+        run(g, 40)
+        assert abs(b.x - 700) < 5 and b.hp < 100
+
+
+def test_a_bot_goes_round_enemy_gas_and_ignores_its_own_sides():
+    for mine in (False, True):
+        g, (b,), (f,) = brawl("hard")
+        heed(g)
+        far(f)
+        put(b, 610.0, Y)
+        g._bot_goal = lambda s, _f: (1000.0, Y)
+        c = zone(g, b if mine else f, "gas", 760, int(Y))
+        near = []
+        for _ in range(148):  # while the cloud lasts
+            g.step(DT)
+            near.append(math.dist((b.x, b.y), (c["x"], c["y"])))
+            if b.x > 900:
+                break
+        assert b.x > 880 and b.hp == 100, (mine, b.x, b.y)
+        assert (min(near) < 20) if mine else (min(near) > 80), mine
+
+
+def test_a_bot_waits_outside_gas_that_covers_its_goal():
+    g, (b,), (f,) = brawl("hard")
+    heed(g)
+    far(f)
+    put(b, 560.0, Y)
+    g._bot_goal = lambda s, _f: (760.0, Y)
+    zone(g, f, "gas", 760, int(Y))
+    run(g, 145)
+    assert b.hp == 100 and 80 < 760 - b.x < 130
+    run(g, 60)
+    assert abs(b.x - 760) < 6
+
+
+def test_no_zone_ray_every_tick():
+    """PW12: the way out is decided at most every BOT_THINK ticks."""
+    g, (b,), (f,) = brawl("hard")
+    heed(g)
+    far(f)
+    calls, way = [], g._pw_bot_way
+    g._pw_bot_way = lambda s, due: (calls.append(g.tick), way(s, due))[1]
+    put(b, 700.0, Y)
+    zone(g, f, "gravity", 700, int(Y))
+    run(g, 80)
+    assert calls and all(q - p >= sk.BOT_THINK for p, q in zip(calls, calls[1:]))
+
+
+@pytest.mark.parametrize("kind", ["emp", "gas", "gravity"])
+def test_bots_sidestep_emp_shots_and_canisters_like_any_shot(kind):
+    g, (b,), (f,) = brawl("hard")
+    put(b, 700.0, Y)
+    put(f, 700.0 - 9 * TILE, Y)
+    give(g, f, kind)
+    g._pw_shoot(f, kind, 0.0, 700.0, Y)
+    (i, side, _x, _y, ux, _uy, _v, clear), = g._incoming()
+    assert side == f.side and ux > 0.99 and clear == (sk.DODGE_CLEAR if kind == "emp" else sk.DODGE_CLEAR_GRENADE)
+    heed(g)
+    g._bot_goal = lambda s, _f: (700.0, Y)
+    b.hp, moved = 100, False
+    for _ in range(60):
+        g.step(DT)
+        moved = moved or bool(b.ai.get("dodge"))
+    assert moved
+
+
+def test_a_disabled_bot_presses_nothing_and_starts_no_fight():
+    g, (b,), (f,) = brawl()
+    give(g, b, "emp", "gas", "gravity")
+    b.charges = {q: 2 for q in sk.SPECIAL_IDS}
+    g._pw_begin()
+    spots = [(b, (300.0, Y)), (f, (300.0 + 4 * TILE, Y))]
+
+    def each(_i):
+        b.hp = f.hp = 100
+        b.pw.off = 60
+        assert not b.fire and not b.fire2 and not b.taps
+        assert (b.ai["job"] or ("",))[0] not in ("fight", "intruder")
+    out = fight(g, b, spots, 60, each)
+    assert out == [] and not g.projectiles() and b.ai["target"] == f.pid
+    assert not {"fight", "intruder"} & {j[0] for j in g._jobs(b, [f])}
+    b.pw.off = 0
+    assert {"fight", "intruder"} & {j[0] for j in g._jobs(b, [f])}
+    b.pw.off = 60
+    hx, _hy = g._bot_hunt(b, [f])
+    assert hx < b.x  # away from it
+
+
+def test_nothing_is_ever_done_for_a_person():
+    """An idle person's ship among bots, with everything on it, on a spot: it takes what it touches, and that is all."""
+    g = pgame(1, arena="Orbital Yards")
+    for i in range(1, 6):
+        g.add_bot(i % 2)
+    a = g.skiffs["a"]
+    p = g.pads[0]
+    put(a, p["x"], p["y"])
+    g.command("a", {"special": "seeker"})
+    a.charges = {q: 2 for q in sk.SPECIAL_IDS}
+    p.update(kind="gravity", at=None)
+    mine = []
+    for _ in range(300):
+        a.hp = 100
+        g.step(DT)
+        mine += [o for lst in (g.bolts, g.rics, g.wisps, g.flasks, g.emps, g.cans) for o in lst if o["o"] == "a"]
+        assert (a.mx, a.my, a.fire, a.fire2, a.taps, a.special, a.ai) == (0, 0, False, False, [], "seeker", None)
+    assert a.pw.timed["gravity"][0] == 2 and not mine
+    assert "a" not in g.bot_order
+
+
+def test_a_bot_gets_a_timed_weapon_ready_and_goes_back_after_it():
+    g, (b,), (f,) = brawl()
+    far(f)
+    put(b, 1300.0, Y)
+    b.special = "seeker"
+    give(g, b, "gas")
+    run(g, 5, still(g, [(b, (1300.0, Y)), (f, (6 * TILE, 27 * TILE))]))
+    assert b.special == "gas" and b.pw.back == "seeker"
+    b.pw.timed["gas"][2] = 1
+    g.step(DT)
+    assert b.special == "seeker" and not b.pw.timed
+
+
+@pytest.mark.parametrize("settings", [{"mode": "capture the flag"}, {"mode": "switches"}, {"mode": "deathmatch"},
+                                      {"mode": "capture the flag", "teams": 4}], ids=lambda s: f"{s['mode']}-{s.get('teams', 2)}")
+@pytest.mark.parametrize("skill", sk.SKILLS)
+def test_bots_take_and_use_power_ups_in_a_match(settings, skill):
+    """A short match per mode and skill (step 5 "Done means"): they take most of what comes, fire timed weapons, and still
+    play for the flags; never more path fields than there are goals."""
+    g = sk.Game({"powerups": True, "bot_skill": skill, **settings}, random.Random(4))
+    n = 24 if g.nteams == 4 else 12
+    for i in range(n):
+        g.add_bot(i % g.nteams)
+    g.begin()
+    c, jobs, last, worst = {}, {}, 0, 0
+    for _ in range(240 * 30):
+        dark = {s.pid for s in g.skiffs.values() if s.pw.off > 1}
+        g.step(DT)
+        for i, _t, e, _to in g.events:
+            if i > last:
+                last = i
+                c[e["k"]] = c.get(e["k"], 0) + 1
+        if g.tick % 30 == 0:
+            worst = max(worst, *(size(g.view(p, last - 20)) for p in g.skiffs))
+        for s in g.skiffs.values():
+            j = (s.ai["job"] or ("none",))[0] if s.alive else "dead"
+            jobs[j] = jobs.get(j, 0) + 1
+            assert not (s.pid in dark and s.alive and (s.fire or s.fire2 or s.taps))
+    assert c["pick"] >= 10 and worst <= 8192
+    assert sum(c.get(k, 0) for k in ("emp", "well", "gas")) >= 2, c
+    total = sum(jobs.values())
+    if not g.dm:
+        assert jobs["power"] < 0.12 * total
+        assert jobs.get("grab", 0) + jobs.get("claim", 0) > 0.2 * total
+    assert len(g.arena._fields) <= 2 * sk.MAX_FIELDS and {f[0] for f in g.arena._fields} <= g.arena._goal_set
 
 
 # ------------------------------------------------------------------------------- size and speed
@@ -1186,6 +1711,11 @@ def test_view_size(settings):
     for i in range(g.seats() if g.nteams > 2 else 12):
         g.add_bot(i % g.nteams)
     g.begin()
+    # The caps are laid over an ordinary fight, the same one whatever the bots do with power-ups. (Two crowds that fight
+    # differently differ by up to 1 KB in the normal game's own part: with 200 shots, all specials and 40 events that
+    # alone can pass 8192 B. In play the worst view is under 4 KB: test_bots_take_and_use_power_ups_in_a_match.)
+    g._pw_bot_worth, g._pw_bot_zones, g._pw_bot_arm = (lambda *_a: 0), (lambda *_a: None), (lambda *_a: None)
+    g._pw_bot_use = lambda *_a: None
     run(g, 240)
     added = worst = 0
     for _ in range(10):
@@ -1242,7 +1772,8 @@ def _ticks():
             own[0] += time.perf_counter() - t0
             return out
         return call
-    for n in ("_pw_tick", "_pw_pull", "_pw_fly", "_pw_armor"):
+    for n in ("_pw_tick", "_pw_pull", "_pw_fly", "_pw_armor", "_pw_bot_look", "_pw_bot_worth", "_pw_bot_spot", "_pw_bot_post",
+              "_pw_bot_zones", "_pw_bot_use", "_pw_bot_arm", "_pw_bot_spare"):
         setattr(g, n, timed(getattr(g, n)))
     ts, work = [], []
     for _ in range(240):

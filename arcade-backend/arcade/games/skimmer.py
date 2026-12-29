@@ -225,6 +225,15 @@ PULL_R, PULL_C = SKIMMER_PHYS["pull_radius"], SKIMMER_PHYS["pull_centre"]
 PULL_K = (PULL_C - SKIMMER_PHYS["pull_rim"]) / PULL_R
 
 
+# Bots in this mode (step 5)
+POWER_MAYBE = 45  # points of the job "power" at a spot it has not seen lately
+POWER_LOB = (2 * TILE, 5 * TILE)  # px: the distance a bot throws a canister, as its grenade
+POWER_HOLD = 4 * TILE  # an enemy this near a stand, a switch or a power-up spot holds it: worth a cloud (guards roam 3 tiles)
+POWER_READY = 0.6  # s a bot stays on a timed weapon it changed to, for another chance, before it takes its own specials again
+POWER_BALL = _s(1.5)  # a grenade into a well lands no sooner than this into its pull: most are in the middle by then
+POWER_AVOID = 48.0  # px ahead a bot looks for the edge of a cloud or a well
+
+
 class Powers:
     """What a ship has from power-ups (Skiff.pw; None with the option off). Times are ticks still to come."""
 
@@ -289,6 +298,7 @@ JOBS = {
     "guard": (50, 0.3, None),  # stay at our stand (Switches: at one of ours, one bot each)
     "fight": (45, 1.0, 2),  # an enemy it sees anywhere else
     "hunt": (30, 0.0, 99),  # look for one
+    "power": (70, 1.0, 1),  # power-ups mode: one it sees or remembers (`_pw_bot_worth`: POWER_MAYBE when it can't know)
 }
 JOB_MATE, JOB_FULL = 3, 60  # points off for each mate already on the job, and for a job that has all it takes
 JOB_STICK = 8  # points a bot's own job is worth extra: another one must be clearly better
@@ -2505,6 +2515,247 @@ class Game(BaseGame):
                       **({"arm": n["arm"]} if kind == "gravity" else {})})
         self._event("gas" if kind == "gas" else "well", x=cx, y=cy, tm=f["tm"], pid=f["o"])
 
+    # ---- bots in this mode (step 5; fair: only what its own screen shows or showed it, PW22)
+    def _pw_bot_look(self, s):
+        """What it knows of the spots, from its own screen (BOT_SCREEN) only: what lies there, once it has seen it for
+        `react` s; off its screen what it saw last. It never reads a spot's timer: one it saw go, or found empty, it
+        counts as empty for the time everyone knows a refill takes."""
+        ai, t = s.ai, self.t
+        if (self.tick + ai["i"]) % DODGE_THINK:
+            return
+        know = ai.get("pads")
+        if know is None or len(know) != len(self.pads):
+            know = ai["pads"] = [{"raw": None, "since": t, "went": False, "kind": None, "t": t, "until": t} for _ in self.pads]
+        again = POWER_AGAIN if self._pw_few or len(self.pads) > 1 else POWER_AGAIN_ONE
+        hw, hh = BOT_SCREEN
+        for p, k in zip(self.pads, know):
+            raw = (p["kind"] or "") if abs(p["x"] - s.x) <= hw and abs(p["y"] - s.y) <= hh else None
+            if raw != k["raw"]:
+                k["raw"], k["since"], k["went"] = raw, t, bool(k["raw"]) and raw == ""
+            if raw is not None and t - k["since"] >= BOT_SKILL[self.skill]["react"]:
+                k["kind"], k["t"] = raw, t  # "" = empty
+                k["until"] = (k["since"] if k["went"] else t) + again / TICK
+
+    def _pw_bot_worth(self, s, i) -> int:
+        """What going to spot `i` is worth to this bot, by what it knows: 0 = as far as it knows nothing is there."""
+        know = s.ai.get("pads")
+        if know is None or know[i]["kind"] is None:
+            return POWER_MAYBE  # never seen
+        k = know[i]
+        if k["kind"]:
+            return JOBS["power"][0] if self.t - k["t"] <= BOT_MEMORY else POWER_MAYBE
+        return 0 if k["raw"] == "" or self.t < k["until"] else POWER_MAYBE
+
+    def _pw_bot_spot(self, s, i):
+        """Where to fly for spot `i`: the spot, or for one inside a wall post the nearest open corner tile round it."""
+        ar, x, y = self.arena, self.pads[i]["x"], self.pads[i]["y"]
+        if not ar.in_wall(x, y):
+            return x, y
+        cx, cy = ar.tile(x, y)
+        return min((((cx + a + 0.5) * TILE, (cy + b + 0.5) * TILE) for a, b in ((-1, -1), (-1, 1), (1, -1), (1, 1))
+                    if ar.passable(cx + a, cy + b)), key=lambda q: dist(s.x, s.y, *q), default=(x, y))
+
+    def _pw_bot_post(self, s):
+        """At the corner beside the post its power-up is on: on, straight at the post, until it touches it."""
+        kind, i = s.ai["job"] or (None, None)
+        if kind == "power" and s.carry is None and self.pads[i]["r"] == POWER_TOUCH_POST:
+            dx, dy = self.pads[i]["x"] - s.x, self.pads[i]["y"] - s.y
+            d = math.hypot(dx, dy)
+            if 1 < d <= TILE * math.sqrt(2) + 6:  # (a corner tile's centre is 45 px from it)
+                s.mx, s.my = dx / d, dy / d
+
+    def _pw_bot_lone(self, s, foes):
+        """Deathmatch, no jobs: a spot when that is worth more than the nearest fight or looking for one; None: hunt."""
+        ai, sk = s.ai, BOT_SKILL[self.skill]
+        if self.t >= ai.get("judge", 0.0) or (ai["job"] and self._job_spot(s, foes) is None):
+            ai["judge"] = self.t + sk["think"]
+            top, best = JOBS["hunt"][0], None
+            if foes and s.pw.off <= 0:
+                near = min(dist(s.x, s.y, e.x, e.y) for e in foes)
+                top = max(top, JOBS["fight"][0] - near / TILE + 10 * any(s.charges.values()))
+            for i, p in enumerate(self.pads):
+                worth = self._pw_bot_worth(s, i)
+                v = worth - dist(s.x, s.y, p["x"], p["y"]) / TILE + JOB_STICK * (ai["job"] == ("power", i))
+                if worth and v + self.rng.gauss(0, sk["slip"]) > top:
+                    top, best = v, ("power", i)
+            ai["job"] = best
+        return self._pw_bot_spot(s, ai["job"][1]) if ai["job"] else None
+
+    def _pw_bot_away(self, s, e):
+        """Disabled, with an enemy in sight and nothing else to do: keep away from it."""
+        d = max(1.0, dist(s.x, s.y, e.x, e.y))
+        return (clamp(s.x + (s.x - e.x) / d * 6 * TILE, TILE, self.arena.w - TILE),
+                clamp(s.y + (s.y - e.y) / d * 6 * TILE, TILE, self.arena.h - TILE))
+
+    def _pw_bot_zones(self, s):
+        """Out of enemy gas and wells, and round them. Each one `reflex` s after its edge came on the bot's screen, and only
+        the share `dodge` of them (drawn once each), as with shots. The way is decided at most every BOT_THINK ticks."""
+        ai = s.ai
+        if not self.clouds and not self.wells:
+            ai["zones"] = ai["flee"] = None
+            return
+        if (self.tick + ai["i"]) % DODGE_THINK == 0:
+            sk, old, seen = BOT_SKILL[self.skill], ai.get("zones") or {}, {}
+            for lst, r in ((self.clouds, POWER["gas"]["radius"]), (self.wells, PULL_R)):
+                for z in lst:
+                    if abs(z["x"] - s.x) <= BOT_SCREEN[0] + r and abs(z["y"] - s.y) <= BOT_SCREEN[1] + r:
+                        seen[z["id"]] = old.get(z["id"]) or (self.t, math.inf if z["tm"] == s.side or
+                                                             self.rng.random() >= sk["dodge"] else self.t + sk["reflex"])
+            ai["zones"] = seen
+        out = ai.get("flee")
+        if out is None or self.tick >= out[0]:
+            due = {i for i, (_t, at) in (ai.get("zones") or {}).items() if self.t >= at}
+            way = self._pw_bot_way(s, due) if due and s.shield <= 0 else None
+            ai["flee"] = out = (self.tick + BOT_THINK, way)
+        if out[1] is not None:
+            inside, mx, my = out[1]
+            d = ai.get("dodge")
+            if inside or d is None or self.t >= d[0]:
+                s.mx, s.my = mx, my
+
+    def _pw_bot_way(self, s, due):
+        """(inside, mx, my) for the zones in `due`, or None when none of them is in the way. In a well: outward, as straight
+        as the walls let it. In gas: the shortest open way out. Outside: round the edge, or wait there."""
+        ar = self.arena
+        zones = [(dist(s.x, s.y, z["x"], z["y"]), z["id"], z, r, w) for lst, r, w in
+                 ((self.wells, PULL_R, True), (self.clouds, POWER["gas"]["radius"], False)) for z in lst if z["id"] in due]
+        zones.sort(key=lambda q: (not q[4], q[0], q[1]))  # a well first: it decides whether anything else can be left
+        for d, _i, z, r, well in zones:
+            r += 4
+            if d >= r or not well and not ar.los(z["x"], z["y"], s.x, s.y):
+                continue
+            a = math.atan2(s.y - z["y"], s.x - z["x"]) if d > 1 else math.atan2(s.my, s.mx) if s.mx or s.my else s.hd
+            ways = []
+            for k in range(-2, 3) if well else range(-3, 5):
+                b = k * math.pi / 4
+                ways.append((max(4.0, math.sqrt(max(0.0, r * r - (d * math.sin(b)) ** 2)) - d * math.cos(b)), abs(k), k))
+            for far, _k, k in sorted(ways):
+                ux, uy = math.cos(a + k * math.pi / 4), math.sin(a + k * math.pi / 4)
+                if ar.hull_line(s.x, s.y, s.x + ux * far, s.y + uy * far):
+                    return True, ux, uy
+            return True, math.cos(a), math.sin(a)
+        if not s.mx and not s.my:
+            return None
+        goal = s.ai["goal"]
+        for d, i, z, r, well in sorted(zones, key=lambda q: q[:2]):
+            r += R
+            dx, dy = z["x"] - s.x, z["y"] - s.y
+            along = clamp(dx * s.mx + dy * s.my, 0.0, POWER_AVOID)
+            px, py = s.x + s.mx * along, s.y + s.my * along
+            if along <= 0 or d < 1 or dist(px, py, z["x"], z["y"]) >= r or not well and not ar.los(z["x"], z["y"], px, py):
+                continue
+            if goal is None or dist(*goal, z["x"], z["y"]) > r:
+                was = s.ai.get("round")  # keeps to one side of a zone
+                side = was[1] if was is not None and was[0] == i else 1 if dx * s.my - dy * s.mx >= 0 else -1
+                for k in (side, -side):
+                    ux, uy = -dy / d * k - 0.2 * dx / d, dx / d * k - 0.2 * dy / d
+                    m = math.hypot(ux, uy)
+                    if ar.hull_line(s.x, s.y, s.x + ux / m * TILE, s.y + uy / m * TILE):
+                        s.ai["round"] = (i, k)
+                        return False, ux / m, uy / m
+            return False, 0.0, 0.0
+        return None
+
+    def _pw_bot_spare(self, s, x, y) -> bool:
+        """Easy bots never follow a well with a grenade: would one thrown at (x, y) pass or land in a well of their side, or
+        in one whose canister is on its way?"""
+        if self.skill != "easy":
+            return False
+        dx, dy = x - s.x, y - s.y
+        d2 = dx * dx + dy * dy
+        for wx, wy in [(w["x"], w["y"]) for w in self.wells if w["tm"] == s.side] + \
+                [(f["tx"], f["ty"]) for f in self.cans if f["k"] == "gravity" and f["tm"] == s.side]:
+            k = clamp(((wx - s.x) * dx + (wy - s.y) * dy) / d2, 0.0, 1.0) if d2 else 0.0
+            if dist(s.x + dx * k, s.y + dy * k, wx, wy) <= PULL_R + TILE:
+                return True
+        return False
+
+    def _pw_bot_use(self, s, foes):
+        """Its timed weapons, and a grenade into a well, with the `swap`, `again` and aim error of its other specials. None:
+        nothing for them to do; "": it is still changing to one; else what it fires now."""
+        plan, ai = self._pw_bot_plan(s, foes), s.ai
+        if plan is None:
+            w = s.pw.timed.get(s.special)
+            return "" if w is not None and w[0] > 0 and self.t < ai.get("ready", 0.0) else None
+        sp, x, y = plan
+        if s.special != sp and self.t < ai.get("swap", 0.0):
+            return None  # changing to another one
+        if not (self._bot_select(s, sp) if sp == "grenade" else self._pw_bot_select(s, sp)):
+            return ""
+        s.ax, s.ay = x, y
+        if sp != "grenade":
+            s.taps.append((sp, None, x, y))  # a press: one shot
+        return sp
+
+    def _pw_bot_select(self, s, sp) -> bool:
+        """`_bot_select` for a timed weapon: it takes `swap` s too, and what it had selected comes back when this runs out."""
+        ai = s.ai
+        if s.special != sp:
+            if s.special in SPECIALS:
+                s.pw.back = s.special
+            self._pw_select(s, sp)
+            ai["picked"], ai["swap"] = None, self.t + BOT_SKILL[self.skill]["swap"]
+            ai["ready"] = ai["swap"] + POWER_READY
+        return self.t >= ai.get("swap", 0.0)
+
+    def _pw_bot_arm(self, s):
+        """Nobody to shoot at: it gets a loaded timed weapon ready for the next enemy, as a player would."""
+        sp = next((k for k in ("gravity", "emp", "gas") if s.pw.timed.get(k, (0,))[0] > 0), None)
+        if sp is not None and s.pw.off <= 0 and self.t >= s.ai.get("swap", 0.0):
+            self._pw_bot_select(s, sp)
+            s.ai["ready"] = max(s.ai.get("ready", 0.0), self.t + BOT_SKILL[self.skill]["react"] + 2 * POWER_READY)
+
+    def _pw_bot_plan(self, s, foes):
+        """(weapon, x, y) for what is worth it now, or None. `foes`: the enemies it sees that no spawn shield protects; each
+        counts once it has seen it for `react` s, and so does a well."""
+        ai, q, react = s.ai, s.pw, BOT_SKILL[self.skill]["react"]
+        if self.t < ai.get("again", 0.0):
+            return None
+        have = {k for k, w in q.timed.items() if w[0] > 0}
+        ours = [w for w in self.wells if w["tm"] == s.side]
+        if not have and not ours:
+            return None
+        foes = [e for e in foes if self.t - ai["first"].get(e.pid, self.t) >= react]
+        lo, hi = POWER_LOB
+        lob = lambda x, y: lo <= dist(s.x, s.y, x, y) <= hi  # noqa: E731
+        aim = lambda e, v: self.bot_aim(s, e.x, e.y, e.vx, e.vy, v)  # noqa: E731
+        inside = lambda zones, r, x, y: any(dist(z["x"], z["y"], x, y) <= r for z in zones)  # noqa: E731
+        gassed = [c for c in self.clouds if c["tm"] == s.side]
+        known = ai.get("zones") or {}
+        for w in ours:  # enemies held in a well of its side
+            x, y = w["x"], w["y"]
+            if w["id"] not in known or self.t - known[w["id"]][0] < react or not lob(x, y) or \
+                    not any(dist(e.x, e.y, x, y) <= PULL_R for e in foes):
+                continue
+            lands = dist(s.x, s.y, x, y) / GRENADE["speed"] * TICK - w["arm"]  # ticks of its pull from now until a throw lands
+            if lands > w["left"]:
+                continue
+            if "gas" in have and not inside(gassed, POWER["gas"]["radius"], x, y):
+                return "gas", x, y
+            if self.skill != "easy" and s.charges["grenade"] > 0 and s.gap["grenade"] <= 0 and \
+                    POWER["gravity"]["life"] - w["left"] + lands >= POWER_BALL:
+                return "grenade", x, y
+        lone = None
+        if "gravity" in have:
+            n, _d, _pid, e = max(((sum(dist(o.x, o.y, e.x, e.y) <= PULL_R for o in foes), -dist(s.x, s.y, e.x, e.y), e.pid, e)
+                                  for e in foes if lob(e.x, e.y) and not inside(ours, PULL_R, e.x, e.y)),
+                                 default=(0, 0, "", None))
+            if n >= 2:
+                return "gravity", *aim(e, GRENADE["speed"])
+            lone = e
+        if "emp" in have and self.tick - q.emp_at >= POWER["emp"]["regen"]:
+            for e in sorted(foes, key=lambda e: (e.carry is None, dist(s.x, s.y, e.x, e.y))):
+                if e.pw.off <= 0 and dist(s.x, s.y, e.x, e.y) <= 6 * TILE and self.line_of_fire(s, e.x, e.y) and \
+                        not self._bot_ally_ahead(s, e.x, e.y):
+                    return "emp", *aim(e, POWER["emp"]["speed"])
+        if "gas" in have:
+            spots = [(p["x"], p["y"]) for p in (*self.pads, *self.obelisks)] + ([] if self.dm or self.sw else self.arena.stand)
+            for e in foes:  # (Deathmatch has nothing to hold: anyone)
+                if lob(e.x, e.y) and not inside(gassed, POWER["gas"]["radius"], e.x, e.y) and \
+                        (self.dm or any(dist(e.x, e.y, *p) <= POWER_HOLD for p in spots)):
+                    return "gas", *aim(e, GRENADE["speed"])
+        return None if lone is None else ("gravity", *aim(lone, GRENADE["speed"]))
+
     def _pw_view(self, out, me, box, near, dot):
         """PW17-PW21: the mode's part of one view (`box` None: a watcher, who sees everything).
         pw  waiting power-ups: [spot, id] with the spot on their screen, [spot] inside the minimap's range
@@ -2977,6 +3228,10 @@ class Game(BaseGame):
             s.mx = s.my = 0.0
             ai["first"].clear()
             ai["shots"], ai["dodge"], ai["picked"], ai["job"] = {}, None, None, None
+            if self.power:
+                ai["zones"] = ai["flee"] = None
+                for k in ai.get("pads") or ():
+                    k["raw"] = None  # it sees none of them now: the next look starts over
             return
         tab = self._sight_tab if self._sight_at >= 0 else self._sight()
         seen_now = tab.get(s.pid, set())
@@ -2992,15 +3247,23 @@ class Game(BaseGame):
         for pid in list(ai["first"]):
             if pid not in seen_now:
                 del ai["first"][pid]  # lost sight: the next sighting needs a new reaction time
+        if self.power:
+            self._pw_bot_look(s)
         if (self.tick + ai["i"]) % BOT_THINK == 0 or ai["goal"] is None:
             ai["goal"] = self._bot_goal(s, foes)
         s.mx, s.my = self._bot_steer(s, ai["goal"])
+        if self.power:
+            self._pw_bot_post(s)
         self._bot_dodge(s)
+        if self.power:
+            self._pw_bot_zones(s)
         # fight: the carrier first, else the nearest enemy in sight that the shield doesn't protect
         targets = [e for e in foes if e.shield <= 0]
         s.fire = s.fire2 = False
         if not targets:
             ai["target"] = None
+            if self.power:
+                self._pw_bot_arm(s)
             sp = math.hypot(s.vx, s.vy)
             if sp > 20:
                 s.ax, s.ay = s.x + s.vx, s.y + s.vy
@@ -3012,10 +3275,20 @@ class Game(BaseGame):
         sk = BOT_SKILL[self.skill]
         if self.t - ai["first"].get(e.pid, self.t) < sk["react"]:
             return
+        if self.power and s.pw.off > 0:
+            return  # disabled: it presses nothing
         if d <= BOLT["range"] * 0.95 and self.line_of_fire(s, e.x, e.y) and not self._bot_ally_ahead(s, e.x, e.y):
             ai["line"] = (e.pid, self.t)
         pid, at = ai.get("line") or (None, 0.0)
         s.fire = s.mana >= BOLT["mana"] and pid == e.pid and self.t - at <= sk["waste"] and self.t >= ai.get("calm", 0.0)
+        if self.power:
+            used = self._pw_bot_use(s, targets)
+            if used is not None:  # a timed weapon, or a grenade into a well
+                if used:
+                    s.fire2 = used == "grenade"
+                    s.fire = False  # it aims at that now, not along the laser's line
+                    ai["again"], ai["calm"] = self.t + sk["again"], self.t + sk["settle"]
+                return
         s.fire2 = self._bot_pick(s, e, d)
         if not s.fire2 and self.nteams > 2:
             s.fire2 = self._nest_grenade(s, e, d)
@@ -3049,7 +3322,7 @@ class Game(BaseGame):
             return memo[1]
         out = []
         for lst, clear in ((self.bolts, DODGE_CLEAR), (self.rics, DODGE_CLEAR), (self.wisps, DODGE_CLEAR),
-                           (self.flasks, DODGE_CLEAR_GRENADE)):
+                           (self.flasks, DODGE_CLEAR_GRENADE), (self.emps, DODGE_CLEAR), (self.cans, DODGE_CLEAR_GRENADE)):
             for p in lst:
                 if p.get("pn"):
                     continue
@@ -3143,6 +3416,8 @@ class Game(BaseGame):
             return False
         if self.line_of_fire(s, e.x, e.y) or self.arena.ray(s.x, s.y, e.x, e.y, blast=True) is not None:
             return False  # a clear laser line, or a solid wall (not a slit) between them
+        if self.power and self._pw_bot_spare(s, e.x, e.y):
+            return False
         if self.t < s.ai.get("swap", 0.0) and s.special != "grenade":
             return False  # changing to another special
         if not self._bot_select(s, "grenade"):
@@ -3187,7 +3462,10 @@ class Game(BaseGame):
         if sp in ("ricochet", "seeker"):
             return d <= 6 * TILE and not self._bot_ally_ahead(s, e.x, e.y)
         if sp == "grenade" and 2 * TILE <= d <= 5 * TILE:
-            s.ax, s.ay = self.bot_aim(s, e.x, e.y, e.vx, e.vy, GRENADE["speed"])
+            x, y = self.bot_aim(s, e.x, e.y, e.vx, e.vy, GRENADE["speed"])
+            if self.power and self._pw_bot_spare(s, x, y):
+                return False
+            s.ax, s.ay = x, y
             return True
         return False
 
@@ -3204,7 +3482,7 @@ class Game(BaseGame):
         ai = s.ai
         ai["wait"] = None
         if self.dm:  # Deathmatch: no flags and no team, every bot hunts
-            return self._bot_hunt(s, foes)
+            return (self._pw_bot_lone(s, foes) if self.power else None) or self._bot_hunt(s, foes)
         if s.carry is not None:
             ai["job"] = ("carry", s.carry)
             return self._carry_goal(s)
@@ -3219,6 +3497,8 @@ class Game(BaseGame):
             return self._pack_goal(s)
         if kind == "guard" and not self.obelisks:
             return spot[0] + self.rng.uniform(-96, 96), spot[1] + self.rng.uniform(-96, 96)
+        if kind == "power":
+            return self._pw_bot_spot(s, key)
         return self._bot_hunt(s, foes) if kind == "hunt" else spot
 
     def _carry_goal(self, s):
@@ -3279,6 +3559,8 @@ class Game(BaseGame):
                 return self.arena.stand[s.team]
             o = self.obelisks[key]
             return (o["x"], o["y"]) if o["own"] == s.team else None
+        if kind == "power":
+            return (self.pads[key]["x"], self.pads[key]["y"]) if self._pw_bot_worth(s, key) else None
         return (s.x, s.y) if kind == "hunt" else None
 
     def _at_home(self, team, x, y) -> bool:
@@ -3310,6 +3592,10 @@ class Game(BaseGame):
                     c = self.skiffs.get(f["pid"])
                     if c is not None and c.team == me and c is not s:
                         out.append(("escort", c.pid))
+        if self.power:
+            out += [("power", i) for i in range(len(self.pads)) if self._pw_bot_worth(s, i)]
+            if s.pw.off > 0:
+                return out  # disabled: it starts no fight
         for e in foes:
             if e.shield <= 0:
                 out.append(("intruder" if self._at_home(me, e.x, e.y) else "fight", e.pid))
@@ -3340,6 +3626,8 @@ class Game(BaseGame):
         for job in self._jobs(s, foes):
             kind, key = job
             worth, step, need = JOBS[kind]
+            if kind == "power":
+                worth = self._pw_bot_worth(s, key)
             x, y = self._job_spot(s, foes, job)
             d = dist(s.x, s.y, x, y)
             need = {"grab": attack, "guard": 1 if self.obelisks else guard}.get(kind, need)
@@ -3362,6 +3650,7 @@ class Game(BaseGame):
                 e = self.skiffs[key]
                 v += 10 * any(s.charges.values()) + 10 * (e.hp < 50)
                 v -= 25 * (s.hp < 40 and kind == "fight")  # badly hit: don't start one
+                v += 10 * (self.power and e.pw.off > 0)  # its lights are out: it can't shoot back
             if job == mine:
                 v += JOB_STICK + sk["slip"]
             if sk["slip"]:
@@ -3495,6 +3784,8 @@ class Game(BaseGame):
         ar = self.arena
         if foes:
             e = min(foes, key=lambda e: dist(s.x, s.y, e.x, e.y))
+            if self.power and s.pw.off > 0:
+                return self._pw_bot_away(s, e)
             return e.x, e.y
         mem = s.ai["mem"]
         for key, _m in mem.fresh(self.t):

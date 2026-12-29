@@ -2623,6 +2623,20 @@ Spoke bots do touch the post; no more than 64 path goals; no fire while disabled
 picks up only what it is already touching, and never selects or fires.
 *Done means:* a short local match per mode, 2 and 4 teams, on each skill: bots take power-ups, use all three weapons, and still go for flags.
 
+*Built 2026-12-29 (step 5).* Every method starts with `_pw_bot_`. Where the text above left room:
+- **What it knows:** a spot on its screen counts after `react` s of looking, as an enemy does; remembered for 6 s, then "unknown" (45). It
+  never reads the refill timer: one it saw go, or found empty, counts as empty for 20 s (Spoke 10 s) by its own count.
+- **Weapons:** with nobody to shoot at it gets a loaded timed weapon ready, as a player would (else the `swap` time ate nearly every chance),
+  and stays on it 0.6 s for another chance. Gas: "holding" is within 4 tiles of a stand, switch or spot (guards roam 3); in Deathmatch, with
+  nothing to hold, any enemy 2-5 tiles off. A grenade into a well only if it lands 1.5 s or more into the pull, and before its end.
+  Easy bots also spare a well whose canister is still flying, and one they would throw past.
+- **Zones:** gas by the shortest open way, wells outward; round the edge of one in the way, or wait outside when it covers the goal or the
+  passage. Its own side's zones it ignores.
+- **Disabled:** no fight or intruder job, and without a job it keeps away from the nearest enemy. A dark enemy is worth 10 points more.
+- **Deathmatch** has no jobs: the best spot against the nearest fight, looked at every `think` s.
+- Measured, 4 minutes, 12 bots (24 at 4 teams): 15-21 pick-ups; the job takes 2-7% of their time (Deathmatch 20%); captures at 4 teams 8
+  against 10 without the mode. Gas is the rarest: about 1 use for 10 of gravity in 2-team capture the flag, for want of anyone holding a stand.
+
 **Step 6. Reviews and the one deploy** (arcade-backend, arcade-frontend, matchmaker-frontend). cto and game-designer review the branch
 and the verifier plays it locally; fixes go back to steps 2-5. Then rebase, push to `main`, `scripts/ci/live.sh --wait 15 <commit>`, one short
 live check, `scripts/feedback.sh ship 140fa5ba`, and "Built" notes here and in `docs/status.md`.
