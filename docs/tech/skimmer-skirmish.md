@@ -236,3 +236,115 @@ FB3 replays slots with `hseq >= ack` (still capped by RTT ticks and 10) and keep
 moving a `from` mark so no pre-stop tick replays (tests: 0 replayed after stop; held W through the pen at SPEED;
 pred.gap ≤ 3.2 px). FB4's watchdog skips within R + 4 px of the target or when a ship touches the hull, checked only
 when the 0.5 s timer runs out, anchor steer ≤ 1 s (T3b gate: Mac p99 0.51-0.79 ms, max ≤ 0.89 ms).
+
+## Power-ups mode (feedback 140fa5ba; cto mode=plan 2026-12-29)
+
+Plan: [skimmer-skirmish.md, "power-ups mode"](../arcade/skimmer-skirmish.md#owner-feedback-140fa5ba-planned-2026-12-29-power-ups-mode)
+(d7063525). Everything above still applies. No new endpoint, DB, dependency, pod resource or AWS change.
+Measured at d7063525 (Mac, bots only): tick median 0.18 ms / max 0.68 at 12 ships, 0.47 / 1.33 at 24; one `los` of 78 px
+1.8 µs. Path-goal use: Orbital 58, Relay 60, Spoke 63 (3 teams) and **64 of 64** (4 teams). Recorded worst views are
+already 7.8-8.1 KB of the 8 KB limit (N2). The spots are open and reachable; the plan's route lengths check out.
+
+**Movement and prediction**
+
+PW1 One formula, server and client, per ship per tick, in this order: (a) v = speed x carrier x boost x input + conveyor, as
+   today; (b) the pull, well by well in ascending id: each moves a running point p (from the ship's position at the
+   start of the tick) toward its centre by min((200 - r) x DT, r), r = distance from p, only if r < 160; r < 1e-9 gives none;
+   (c) v += (p - start) / DT, cap 480, then `_slide` (≤ 8 px sub-steps). Clamping each well against the *start* position and
+   summing is wrong: two wells on one spot then throw a ship 3 px off centre to 3 px the other side every tick, for ever.
+   Pull has no line-of-sight test (it pushes you against a wall, the slide holds you). Test: 2 coincident wells and an idle
+   ship: at rest within 5 ticks, < 0.01 px a tick after.
+PW2 Well centres (and cloud centres) are rounded to whole px when created, and the server simulates with the rounded values,
+   so the wire carries exactly what it uses. Time is counted in integer ticks, never float seconds.
+PW3 A well is announced before it pulls: `arm` = 8 ticks (0.27 s) with no pull, then 90 ticks of pull. The view carries both,
+   so at ≤ 180 ms the client starts the pull on the right tick instead of being corrected by up to 36 px (57 px with two
+   wells). "Ticks left" = `move` calls still affected after this view. Replay tick i (0 = first after the snapshot) is pulled
+   iff arm <= i < arm + left; boosted iff i < boost ticks left.
+PW4 `OwnPredictor` keeps an age = ticks replayed in the last reconcile + ticks advanced since; `advance` and the replay both
+   evaluate PW3 at that age (today one scalar `speed` serves every tick). A late view doesn't stretch an effect.
+PW5 Who is pulled: alive, not `down`, not in the pen, shield 0, other side than the thrower's. The shield is lowered before
+   `move`, as today: the own view carries its ticks left in this mode so the client starts the pull on the same tick. The
+   early end on leaving the base zone may cost one correction.
+PW6 While any well acts on the drawn ship, or the arm has run out this frame: `input()` skips its release branch (no `rest`,
+   `soft`, no px = x jump), `hold()` returns not held, and an already set `rest`/`soft` is cleared with the offset fading normally.
+   V2's "stops the same frame" doesn't apply inside a well; it applies again on the first tick after it.
+PW7 Tests: server trace cases replayed by vitest to 1e-6 px: boosted; boosted diagonal into a wall, an inside corner and
+   along a one-way bar; boosted carrier with and against a belt; boost ending mid-run; idle, thrusting out from 100 and 110 px;
+   two wells (coincident; 50 px apart); a well behind a wall bar, a low wall and a corner; well on a belt. Predictor at
+   40 / 100 / 180 ms with 15 Hz views: `gap` ≤ 6 px at a well's start and end, ≤ 12 px at a pick-up, < 1 px otherwise. Reconcile
+   ≤ 0.3 ms with 30 ticks and 8 wells; no allocation. Bounds: ≤ 16 px a tick, centre never past a bar.
+
+**Server cost, caps and state**
+
+PW8 Room caps: ≤ 8 clouds and ≤ 8 wells (oldest dropped), ≤ 2 of each per ship. Two spots at 20 s and 30 s of life mean ≤ 4
+   holders, so play never reaches 8. EMP shots and canisters count in `projectiles()`; clouds and wells do **not** (they
+   would push lasers out of the 200).
+PW9 Gas: one pass per ship, due when its own integer gas timer allows (≥ 8 ticks since its last gas hit: 0.25 s = 7.5 ticks, so
+   fix the rule at 8 ticks and restate the damage: 19 a second, 95 in 5 s, or alternate 7/8 for exactly 20). Distance first, then `los`;
+   first cloud that hits (oldest id) gets the hit and the kill credit. Gas, EMP and the drawn cloud use the same line rule
+   (`los`: a one-way bar blocks both ways). Health goes back in whole points (1 every 6 ticks), so `hp` stays an integer.
+PW10 Tick at 24 bots, 200 projectiles, 8 + 8 zones, everyone in a zone and boosted: T1's 24-ship limits (≤ 6 / 20 ms, printed) and
+   ≤ 0.5 ms median (Mac) above the same run with the option off.
+PW11 The pick-up is resolved once per tick after all ships moved (nearest wins; tie: lower pid order), not inside `_tick_skiff`,
+   where dict order would decide. Pen, down and dead ships can't pick up.
+PW12 Bots: no new path goals (Spoke is full, and a new goal changes how bots drive with the option off). Pads use
+   `nearest_goal` + the straight line within 8 tiles; fields stay ≤ 64. Leaving gas or a well is a steer decided at most every
+   BOT_THINK ticks, no rays per tick.
+PW13 `SPECIALS`, `SPECIAL_IDS`, `WEAPONS`, `CAUSES` are not extended (they go out in `static`, size `ch`/`rf` and the DPM math). Timed
+   weapons live in their own table and per-ship dict. `s.charges[s.special]`, `s.gap[...]`, `SPECIALS[...]["regen"]` and
+   `["cd"]`, `_empty`, `_regen`, `_bot_pick` are each checked for a timed id: a KeyError in `step` ends the match for everyone.
+   Test: expiry in the same tick as a queued press, a held button, a selection and a death.
+
+**Input**
+
+PW14 `powerups`: only a real `True` turns it on (as `neutral`); "true", 1, None, [] are off. `settings_ok` returns the key only
+   when on, as `mode`. Selecting a timed weapon is accepted only while you hold it.
+PW15 A press belongs to the weapon it was made with: `_presses` tags it with `s.special`, and after an expiry the server has already
+   put back the old special, so a press in flight would throw a grenade nobody asked for. For 0.5 s after an expiry while
+   selected, presses are forgotten unless a new `special` arrived. Client: `picked` clears when that weapon is gone from the
+   view, else a refused selection stays highlighted for ever (`held()` waits for `me.sp` to match).
+PW16 Disabled: every tick clears `taps`, `marks` and `click` (`_unmark`) before `_laser`; `fire`/`fire2` stay held states and work again at
+   the end. Test: 100 presses while disabled = 0 shots then and after; the laser count after it equals a fresh hold.
+
+**View, hidden information, bots**
+
+PW17 New data only under new keys, present only in this mode; no existing row or dot changes shape: `static.pw` (spots, ids, numbers);
+   `pw` waiting power-ups; `em` EMP shots; `cn` canisters; `gz` clouds; `gw` wells; flags `ar`, `ds` on ships; `me.pw`. All shots
+   and zones pass `_remap`.
+PW18 Allow list. Another ship's row gets only `ar: 1` (armor up) and `ds: 1` (disabled). Never sent about others, team mates
+   included: armor left, timers, timed weapons held or selected, charges, health boost, speed boost as a flag. `me.pw` (exact
+   values) goes to the owner only.
+PW19 A waiting power-up's kind is sent only when its pad is in the viewer's full-data box; within the influence box only "something
+   is there"; beyond it nothing. The refill timer is never sent. A pick-up event is positional, box-culled, and isn't news.
+   Off-screen canisters are plain grenade dots (the kind isn't told), EMP shots plain missile dots.
+PW20 Clouds and wells are culled by their edge, not their centre: sent when |dx| ≤ screen half + max(VIEW_MARGIN, radius),
+   same for dy. With today's margin a 160 px well 250-310 px above you would be visible ground with nothing drawn.
+PW21 Size: ≤ 600 B added to any player's view at the caps of PW8. Limits in this mode: median ≤ 4096 B, worst ≤ 8792 B; with
+   the option off 8192 B stays. No event per gas hit (24 ships x 4 a second): the client plays gas from `gz` and your own `hp`.
+PW22 Bots read the same facts PW18-PW19 give a player in their seat: pad kind only inside BOT_SCREEN; "taken at" only if it saw
+   the pad change; `disabled` and `armor` as yes/no on screen; never armor left, timers, or an enemy's timed weapon. Test with
+   the state changed off screen: the bot's decision inputs are identical.
+
+**Off means off, deploy**
+
+PW23 Option off: view JSON has today's keys and `static` differs only by the added `phys` numbers. No `self.rng` draw, arena goal, event or
+   list pass is added (the bag has its own `Random`, made only when on). Seeded 6v6, 1800 ticks, PYTHONHASHSEED=0, one hash of
+   every view on this branch and on origin/main: equal, for CTF, switches and deathmatch; hashes in the commit message.
+PW24 Exactly one existing assertion may change: `test_settings_fall_back_to_defaults` pops `powerups` from the catalog defaults and
+   checks it is False. `SCHEMA_DEFAULTS` keeps its literal (test_skimmer_switches).
+PW25 Mixed versions during a deploy: new page + old room (draining releases, no `pw` keys) plays as today; old page + new room
+   doesn't throw and stays playable. vitest: a view and `static` without any PW17 key and with the option on both render; unknown
+   event kinds are ignored. Rooms never move between releases; a rematch from an old room has the option off.
+
+**Frontend**
+
+PW26 Frame (4x throttle, 1920x1080, 24 ships, 4 clouds + 4 wells on screen, B2 ≤ 1 min): all power-up drawing ≤ 1.5 ms, inside
+   the FX line's 3 ms; ≥ 30 fps median, p95 ≤ 33 ms. ≤ 6 drawImage per zone, ≤ 60 for the mode. No per-frame gradient, `filter`,
+   `shadowBlur`, `getImageData`, composite tint or raycast; particles from the existing pool of 300.
+PW27 A cloud's wall-cut shape is made once when its id appears: ≤ 96 rays with `TileGrid.trace` in the `los` rule, ≤ 1 ms at 4x,
+   baked into one of 8 pooled canvases (allocated once, only in this mode, ≤ 2 px per world px: 320² = 0.41 MB each, 3.3 MB in
+   all). Test: 200 random points per cloud: drawn inside iff the server's rule hits a ship centred there, ± 3 px at the edge.
+PW28 Offscreen memory is V6b (≥ 4 GB: 96 MB, chunks 56 + rest 40; < 4 GB: 64 MB, 28 + 36); the pool and new art count in
+   `perf.offscreenMB`. FX atlas ≤ 1024². First-visit art and sound stays ≤ 3 MB (A2); the mode's sounds ≤ 400 KB.
+PW29 Clouds and wells are drawn from the newest view, not the interpolated pair (110 ms late): what pulls you is on screen when it
+   does. HUD: DOM writes only when a text changes, ≤ 2 ms; names and texts by `textContent` (S4).
