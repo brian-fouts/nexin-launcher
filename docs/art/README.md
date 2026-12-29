@@ -47,6 +47,10 @@ the monster visibly aims/winds up, the ground reacts (falling shadow, heat glow,
 keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's palette, never gore. Brief:
 [shroom-world.md](shroom-world.md).
 
+**Lasting area effects** (2026-12-29, [skimmer-skirmish.md](skimmer-skirmish.md) "Power-ups"): the effect itself ends at the true radius from its first frame,
+with a soft thicker lip and no stroked circle. What hurts you is thick with a lip, your own side's thin without one, so it reads without colour.
+It is cut by walls only if its rule is. It lies under ships, flags and shots.
+
 **Off-screen markers and camera buttons** (2026-12-13, [arcade-hud.md](arcade-hud.md) "Camera jump buttons"): pointers to off-screen things are forged iron plaques with a small enamel-muted emblem whose tint *and* shape carry the state (moss = good, brass = steady, rust = bad), never neon, never a team colour; only the castle alert keeps its red arrow. Camera buttons are icon-only iron switch plates on one recessed plate, fixed px size at every window size.
 
 **Kill feeds** (2026-12-16, [skimmer-skirmish.md](skimmer-skirmish.md) "Bottom panel layout v3"): a fixed recessed box in

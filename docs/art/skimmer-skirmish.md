@@ -427,6 +427,161 @@ Station (4 shots per size), plus one shot of a grenade bursting behind a slit.
 - F-A7 PASS: team1 is the E<->W mirror (chevrons point W); fort area is identical on both arenas.
 - Grenade: shrapnel streaks fly out through the slit and stop at the grey rails, matching server `_burst`.
 
+## Power-ups (feedback 140fa5ba, plan step 1; art-director brief 2026-12-29)
+
+> Plan: "Owner feedback 140fa5ba: power-ups mode" in [the game doc](../arcade/skimmer-skirmish.md). Budgets: PW26-PW29 in
+> [the tech doc](../tech/skimmer-skirmish.md). Artist: step 3 (art, sounds). Game-dev: step 4 (drawing, HUD). "Style", "Palette and
+> light", "Scale" and "The quality bar" above apply unchanged. **Everything here exists only when the option is on.**
+
+**Owner rules that decide it:** same steel space style; no dev graphics; each visual carries a rule the player needs; nothing over the
+play area but the world itself; the HUD keeps its size. **Not made, on purpose:** any look for speed or health on a ship, a halo, beam,
+pulse or label on a pad, a refill timer in the world, a blast preview, a range ring, a floating number, an arrow to a pad.
+
+**Screen scale.** 1 world px = 1.5 CSS px in a 1280x720 window and 2.45 in 1920x1080. The 1280 view is about 840 x 320 world px, so a well
+(320 across) fills its whole height and a cloud (160) half of it. Both must stay see-through: they are ground, not fog.
+
+### Order of drawing, bottom to top
+Deck chunks (pads baked in) -> belts, teleporters, stands, switches -> **gas -> wells** -> dropped flags -> **waiting power-ups** -> ships ->
+**EMP shots, canisters in flight, bursts** -> names. Never draw a zone over a ship, a flag, a power-up or a shot. With the option off the order stays today's.
+
+### 1. The pad (baked into the chunks; no per-frame draw)
+- **30 x 30 world px, one design everywhere**, centred on the spot's px (on the 2-team maps that is a line between two tile columns: place it by
+  px, not by tile). Not larger: Relay Station has open space 16 px below and above its spots, and a hull stops 15-16 px from Spoke's post.
+- A **square cradle with cut corners**: dark recessed tray `#26282c`, bevelled gunmetal frame `#4a4d53` / `#9aa0a8`, a small clamp in the middle of
+  each side, four bolts, wear and grime, shadow down-right. Clamp tips have a 2 px neutral light `#bff3ff`, baked and steady.
+- The square is the read: stands and teleporters are round, switches are hexagons. Neutral: never a team colour.
+- **Spoke Station, on the hub's post:** the same cradle replaces the lone post's top. Under it the post's gunmetal sides and dark footing out to the
+  tile's edge stay visible, with a 5 px shadow (a rail's), so it reads as **a pad on top of a solid block**: you bump into it, not fly over it.
+- Empty = the bare tray. No blinking and nothing about the refill: players aren't told.
+
+### 2. The six power-ups (on the pad)
+Real little machines from the ships' kit (`capsule`, `shade`, bolts, enamel), 20-22 world px (30 px on screen at 1280, 50 at 1920), rendered at 4x. **Told
+apart by outline alone**; the accent colour only helps. No common disc, plate or frame behind them. They hover: up and down 1 px in 2.4 s over a
+soft shadow that stays put; no turning, no halo. When taken it is gone in that frame, with the existing `drawBurst` in neutral, 0.25 s.
+
+| Id | Object | Outline | Accent |
+|---|---|---|---|
+| `speed` | a thruster unit: a swept delta cowl over two engine bells, a short steady flame in each | an arrowhead pointing up, two legs | flame `#bfe4ff` |
+| `armor` | a thick bolted hull plate, bent, with a raised rim | a wide shield: flat top, blunt point below | bare white-steel `#c9d0d8` |
+| `health` | a repair case with a big raised plus standing proud of it | a plus with notched corners | plus bone `#e4dac4`, case hull red `#8a1a1c` (never a red cross on white) |
+| `emp` | a two-pronged fork on a wound coil, one frozen jagged arc between the tips | a tuning fork, open at the top | arc `#eaf4ff`, copper coil `#b8733a` |
+| `gas` | a tall bottle with a valve wheel and a bent nozzle | tall and thin, a T on top | ochre band `#c9a24a` |
+| `gravity` | a black ball held by three claws that point inward | a ball in a claw | core rim `#d8ccff` |
+
+### 3. Weapons in flight
+- **EMP shot:** the missile's size (24 x 8 world px) and flight, another object: a dark steel fork, prongs forward, copper coil at the back, a 2-frame white arc
+  between the prongs, a team light on the coil. **No smoke, no exhaust, no trail**: smoke means a missile that hurts, a clean fork means weapons off.
+- **Gas canister:** a stubby bottle, 12 x 20 world px, ochre band, 4 tumble frames. **Gravity canister:** a ball, 16 px, claws closed, 4 frames.
+  Both use the grenade's lob (1.5x at the top, shadow apart). A thin ring in the thrower's team colour round the body.
+- **The amber dotted trail and hazard band stay the explosive grenade's alone**: a direct grenade kills at once, so it must be told from these two in flight.
+
+### 4. EMP burst (0.35 s, once)
+- 12 jagged white arcs `#eaf4ff` with a thin team-colour edge race out from the hit point to **exactly 64 world px** in 0.12 s and die there; one white flash at
+  the centre, 0.05 s. An arc that meets a wall stops at its face with a spark: the arcs *are* the area. Reach by `shrapnelReach`'s method on every second
+  direction, but with the **sight rule**: a one-way wall stops them both ways (grenade shrapnel passes it).
+- No fire, smoke, scorch or full circle. Jagged and white against the grenade's round orange blast. At most 14 `drawImage`.
+
+### 5. The gas cloud (radius 80, 5 s)
+- **Look:** a low, heavy vapour bank lying on the deck: lumpy, dark in its folds. Body in the thrower's deep team tone, crests in the body tone. The deck
+  shows through and any ship on it stays easy to see.
+- **True size:** the vapour ends within 3 world px of 80, and at the exact wall cut (PW27). **No stroked circle**: the edge is the gas itself, a 5 px thicker,
+  brighter lip that ends on the radius. At a wall there is no lip; the gas just stops at the face. It covers its whole area **from the first frame**, as the damage does
+  (only its thickness builds, over 0.15 s). On its last tick the lip goes at once and the rest thins out in 0.15 s.
+- **Hurts you or not, without colour:** an enemy's cloud is thick (body alpha 0.5, with the lip). Your own side's is thin (body 0.22, no lip). A watcher sees every cloud
+  thick. In Deathmatch yours is thin and every other thick.
+- **Motion:** two neutral wisp layers turn slowly in opposite directions (8 and 5 degrees a second) inside the cut shape and never cross a wall.
+- **Drawing:** the body and lip are baked once into the pooled 320 x 320 canvas; the wisps are one shared 192 x 192 atlas picture drawn twice inside the cloud's
+  stored cut path. 3 `drawImage` a cloud. If the clip costs too much, drop to one wisp layer; never let gas leak past a wall.
+
+### 6. The gravity well (radius 160; 0.27 s warning, then 3 s of pull)
+- **Core:** the canister lies open at the centre: a black ball, 16 px, with a thin `#d8ccff` rim, claws spread.
+- **Ground:** the deck darkens toward the core (black, alpha 0 at the edge to 0.35 at the middle) and has a soft 4 px team-colour lip **ending at exactly 160**.
+  Again no stroked circle. It lies **over the walls, uncut**: the pull ignores walls, gas doesn't, and this is how a player sees it.
+- **Warning (8 ticks):** the full-size ground and lip are there in the first frame, claws still closed, **nothing moves**. Then the claws snap open and the streaks start on the first
+  pulling tick.
+- **Pulling:** short radial streaks (12 to a set, 3 sets, 14 px long, 2 px wide, soft ends, team light tone) are born at the edge and run into the core at **exactly the pull's
+  speed, 200 - r px/s**: distance from the centre `r(t) = 200 - 40 e^t`, 1.61 s from edge to core, a new set every 0.54 s. A ship doing nothing lies still against them, as on
+  a conveyor. They show the direction and that it is stronger near the middle. Alpha 0.35 at the edge to 0.7 at the core.
+- **Your own side's well:** no lip, streaks at half alpha, ground at 0.2. The radius still shows by where the darkening and streaks begin.
+- **End:** streaks and lip go on the last pulling tick, core and ground fade in 0.15 s. No blast: it does no damage.
+- **Drawing:** ground and lip are one 256 x 256 picture per team in the match; the streaks may be one path per set (made of plain line calls, no allocation) or
+  sprites, at most 6 `drawImage` a well.
+
+### 7. On the ships
+- **Armor:** four thick curved **steel plates**, r 12.5-15.5 world px, one per quadrant, centred on up, right, down and left, with clear gaps on the diagonals (the red
+  hull's points show there). White-steel `#c9d0d8`, bevel, two bolts each, shadow. The same on every team. **Opaque metal in four pieces**; the spawn shield
+  is a thin, see-through, shimmering whole bubble. With both, the bubble is drawn on top. Four-fold symmetry stays: no aim cue.
+  - It looks the same at 50 and at 1: how much is left is never shown on the ship. When it ends, used up or timed out alike, the plates spring off 8 px and are gone in 0.25 s.
+- **Disabled:** every light the ship owns goes out: seams, red core, the iris's glow and the glass glint. The green iris drops to about 25% brightness (its
+  green and fibres still just visible) behind a dull lens; the red core is a dead dark-red glass diamond; idle motion stops. The enamel keeps its colour, so the
+  team still reads. No crackle, sparks, icon or timer. The thruster glow stays: it can still fly.
+  - It must differ from the pen look (lights at half) and from critical damage (flickering, scorch, soot): dark, clean and still. With damage too, scorch and soot show; the lights stay off.
+- **Speed, health, a timed weapon in hand:** nothing on the ship.
+
+### 8. HUD (inside the 264 x 84 tile box; game-dev, step 4)
+- 3 x 2 tiles of 84 x 39, 6 px gaps, fixed places: Bouncy, Missile, Grenade above; **EMP, Gas, Gravity** below. The same stone tile, iron rim and brass lit frame as today.
+- In a tile: icon 26 x 26 at the left (x 6, centred), the key `Q` 10 px in the top left corner as today. To its right a 44 px column: the **name**, 11 px / 600, always
+  visible, one line, never cut; under it 11 px tabular: charges `2/2` in brass at the left, seconds left `24s` in bone at the right (timed weapons only). The refill bar: 2 px
+  along the bottom edge inside the rim.
+- A timed weapon you don't have: an empty recessed slot (`--hud-recess`), no icon, no name, no lock. While you are disabled all tiles that hold a weapon use the existing
+  greyed `:disabled` look and the hint row says why.
+- Three new icons, 64 x 64 at 2x, from the same objects as the pick-ups (fork, bottle, clawed ball), 26 px readable. Speed, armor and health need none: they are text in
+  the hull bar and hint row, as planned.
+- **Minimap:** a pad is a hollow neutral **diamond**, 7 px, 1 px line `#bff3ff` (stands are hollow squares in team colours); a waiting power-up fills it with a 3 px dot. Clouds, wells
+  and the kind of power-up are not on it.
+
+### 9. Sounds (real recordings, low and full; no loops)
+Files start with `sk2_` (an existing test wants it). Cut them with `arcade-frontend/tools/sfx/`, -20 LUFS, mono 96 kbps, soft edges. New ones pass the measured bar in
+[sounds-game-start.md](sounds-game-start.md): body, centroid at most 1 kHz, at most 10% above 3 kHz, no tonal peak.
+
+| Event | File | Recording and licence | Vol own / others |
+|---|---|---|---|
+| Picked up (all six) | `sk2_power` | a byte copy of `neb_buy`: a part drops into its mount and a latch locks it. Epidemic (steel door 759e43d9, metal latch bafe7c08): so `private-sfx`, never git | 0.35 / 0.16 |
+| EMP fired | `sk2_emp` | new cut, 0.4-0.5 s: an arc being struck, from craigsmith "G32-12-Arc Welding" (Freesound 438496, CC0) at about 0.6 speed, over BigSoundBank #1340 fire catching (CC0) for weight | 0.25 / 0.13 |
+| EMP burst | `sk2_emp_hit` | new cut, 0.8-1.0 s: the same arc welding at about 0.55, sputtering out, over BigSoundBank #1023 blast (CC0) low under it. **Own** = you were hit or you fired it | 0.4 / 0.2 |
+| Gas or gravity thrown | `sk2_toss` | as the grenade (in the game) | 0.25 / 0.13 |
+| Gas released | `sk2_gas` | new cut, 1.2-1.4 s: BigSoundBank #0930 blowtorch (CC0) at about 0.6, low-passed near 2 kHz, a full rush of air that dies away | 0.32 / 0.25 |
+| Gravity well | `sk2_well` | new cut, 3.3 s, one file for warning and pull: #0930 at about 0.45 swells for 0.27 s, then a deep rumble (#1023 slowed to about 0.5) sinks over 3 s | 0.4 / 0.3 |
+
+- The arc is the harsh one: roll it off above 2.5 kHz and listen for a buzz or whine (its mains hum turned down, as for `neb_weld`). If it still sizzles thinly, use more of the
+  low layer, not another source.
+- The well's sound plays once at the landing and is cut if the match ends. Others' gas and wells are nearly as loud as yours because you must react to them.
+- **Silent, on purpose:** a power-up appearing, selecting a timed weapon, anything running out, the armor ending, each gas hit (the existing hull warning still plays below 25%).
+- Not to be used: `sk2_taken` / `sk2_return` (they mean flags), `ff_hiss` (a cat), `ice_pickup` / `ice_boost` (tuned notes), any gong, gasp or zap1.
+
+### Budgets
+- New FX layers at most 0.45 Mpx (6 power-ups, 4 + 4 canister frames, 2 EMP frames, arc, wisps, well ground x 4 teams, 3 icons, core): today's use is about 0.1 of the atlas's 1.05 Mpx.
+  It stays within 1024 x 1024. Armor and the dark looks go in the ship atlas, which stays within 2048 x 2048. Build them only when the option is on, in the worker.
+- New offscreen memory at most 8 MB with the 3.3 MB cloud pool, counted in `perf.offscreenMB` (96 MB total, 64 MB under 4 GB).
+- All power-up drawing at most 1.5 ms at 4x throttle and 60 `drawImage`. Particles from the existing pool of 300. No per-frame gradient, filter or tint.
+- New sound files at most 150 KB (limit 400 KB). No textures or models are downloaded: all art is generated, only sounds need credits.
+
+### Menagerie and review
+One new entry **"Skimmer power-ups"** (2D view, at game zoom and 3x, half deck, half window): both pads (deck, post), the six power-ups, both canisters, the EMP shot and burst, a gas cloud
+cut by a wall and a one-way wall, a well over a wall, each as an enemy's and as your own side's. Both ship entries get the buttons `armor` and `disabled`. The new entry carries
+`review:` with short plain bullets, each new sound its flag on `/sounds`, as is current practice. **The flags never hold up shipping.**
+
+**Images for the art-director** (artist, from the real game camera): 1280x720 and 1920x1080, over deck and over a window: all six power-ups on pads and on Spoke's post; both ships
+plain / armor / spawn shield / both / disabled / critical side by side; enemy and own cloud and well with a ship of each team inside. Motion strips: hover, both canisters beside a
+grenade, EMP burst, cloud start to end, well warning to end, plates springing off. One greyscale sheet of all of it.
+
+### Done means (each PASS/FAIL)
+- PU1. Quality bar met; nothing is a flat circle, a plain line, an emoji or a placeholder.
+- PU2. At 1280 in greyscale the six power-ups are told apart by outline, and none looks like a flag, ship, switch or teleporter.
+- PU3. The pad is a steel cradle, 30 px, square; it covers no window on Relay Station. On Spoke it clearly sits on a solid post.
+- PU4. In flight, EMP shot vs missile and gas vs gravity vs explosive grenade are told apart without colour; only the grenade has the amber trail.
+- PU5. The EMP arcs end at 64 px and at walls, both sides of a one-way wall; no fire or smoke.
+- PU6. The gas ends within 3 px of 80 and of the wall cut, is full size in its first frame, and nothing leaks past a wall while it moves.
+- PU7. The well ends at 160, lies over walls, stands still in its warning, and its streaks run at the pull's speed: an idle ship doesn't slide against them.
+- PU8. Hurts you / your own side's is clear for clouds and wells in greyscale. A ship, a flag, a shot and the rails stay readable inside both, on deck and window.
+- PU9. Armor and spawn shield are never confused, alone or together. A disabled ship is dark at a glance at 1280 for both designs, its team still reads, and it isn't taken for the pen or critical look.
+- PU10. No ring, halo, particle, label or number beyond this section; nothing for speed or health.
+- PU11. The tile box is 264 x 84 with the option on and off; all six names, charges and seconds fit uncut at 1280; empty slots are bare; nothing new over the play view.
+- PU12. Each sound fits its event, is low and full, passes the measured bar, and has its credit, catalogue entry and review flag.
+- PU13. Budgets hold (atlases, 8 MB, 1.5 ms, 60 draws, 150 KB); with the option off nothing here is built, loaded into an atlas or drawn.
+
+**What stays temporary:** nothing.
+
 ## Built (step 9, artist 2026-12-13): API for the game-dev
 
 All original, generated in code (no downloaded assets, no credits needed). Pure pixel generators in
