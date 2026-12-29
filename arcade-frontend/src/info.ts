@@ -76,6 +76,7 @@ export const GAMES: GameInfo[] = [
     tagline: "Small round ships fight over platforms floating in space. Steal the enemy flag and fly it home.",
     controls: ["WASD moves (let go to stop) · the mouse crosshair aims · hold left click: laser (costs energy) · right click or E: your picked special, one shot per press while it has charges (no cooldown)",
       "Mouse wheel or Q picks the special: bouncing laser, missile or grenade; charges refill while you live",
+      "With Power-ups on (a lobby option), fly over a power-up near the middle: speed, armor, health, or a weapon that joins your cycle for 30 seconds",
       "The camera follows your ship; the minimap shows what is around you",
       "You start in your holding pen. Matches last 10 minutes: most captures wins, a tie is a draw",
       "You score only while your own flag is at home: if it was taken, get it back first",

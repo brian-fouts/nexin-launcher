@@ -10,6 +10,7 @@ import { ICE_SFX, iceSound } from "./escapeRace";
 const audioSrc = readFileSync(new URL("../audio.ts", import.meta.url), "utf8");
 const filesList = audioSrc.slice(audioSrc.indexOf("export const FILES"), audioSrc.indexOf("];") + 2);
 const loaded = (n: string) => filesList.includes(`"${n}"`);
+const powerList = audioSrc.slice(audioSrc.indexOf("export const SKIMMER_POWER_CLIPS"), audioSrc.indexOf("] as const;"));
 // An Epidemic Sound files are never in git (docs/art/README.md "Epidemic files: private-sfx"): deploy.sh copies them
 // into public/sfx and the catalogue check (scripts/tests/test_sounds_catalog.mjs) stops a deploy if one is missing.
 const credits = readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8") as string;
@@ -27,12 +28,20 @@ describe("Skimmer Skirmish: the brief's table", () => {
     // the owner's own recordings (2026-12-25), heard only by the player they are about, never detuned
     pickRicochet: ["skimmer_bouncy", 0.35, 0, true], pickSeeker: ["skimmer_missile", 0.35, 0, true],
     pickGrenade: ["skimmer_grenade", 0.35, 0, true], armor: ["skimmer_armor_critical", 0.5, 0, true],
+    // power-ups mode (docs/art/skimmer-skirmish.md "Power-ups", 9. Sounds)
+    power: ["sk2_power", 0.35, 0.16, true], emp: ["sk2_emp", 0.25, 0.13, false], empHit: ["sk2_emp_hit", 0.4, 0.2, false],
+    gas: ["sk2_gas", 0.32, 0.25, false], well: ["sk2_well", 0.4, 0.3, true],
   };
+  const POWER = ["power", "emp", "empHit", "gas", "well"];
   it("every event key: its clip(s), loaded and on disk; vol own/others <= the table; tonal clips exact", () => {
     expect(Object.keys(SFX).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [k, [clip, own, other, tonal]] of Object.entries(TABLE) as [SfxKey, [string, number, number, boolean]][]) {
       expect(SFX[k], k).toBe(clip);
-      for (const n of clip.split("|")) { expect(loaded(n), n).toBe(true); expect(exists(n), n).toBe(true); }
+      for (const n of clip.split("|")) {
+        const mode = POWER.includes(k); // the mode's clips load only in a room with the option on, never at the start
+        expect(loaded(n), n).toBe(!mode); expect(powerList.includes(`"${n}"`), n).toBe(mode);
+        expect(exists(n), n).toBe(true);
+      }
       expect(sfxOpts(k, true).vol, k).toBeLessThanOrEqual(own);
       expect(sfxOpts(k, false).vol, k).toBeLessThanOrEqual(other);
       expect(sfxOpts(k, true).exact, k).toBe(tonal);

@@ -1050,3 +1050,96 @@ describe("bottom panel layout v3 (docs/art/skimmer-skirmish.md; FB7)", () => {
     expect(f.version).toBe(3);
   });
 });
+
+// ------------------------------------------------------------------------------------------------ power-ups (feedback 140fa5ba, step 4)
+import { BoltTracker, Canisters, MSG_CHARS, SFX_VOL, TIMED, POWER_TILE, WELL_COUNTER, cycleIds, lobAt, powerHint, takenLines, tickSecs, timedRow, timedRows, type PowerStatic } from "./skimmerLogic";
+describe("power-ups: cycle, tiles and texts", () => {
+  const ids = ["ricochet", "seeker", "grenade"];
+  const pw: PowerStatic = { spots: [[100, 60, 24]], ids: ["speed", "armor", "health", "emp", "gas", "gravity"], n: {
+    speed: { time: 900, factor: 1.6 }, armor: { time: 900, hull: 50 }, health: { time: 900, hull: 50 },
+    emp: { time: 900, max: 1, off: 150, speed: 400 }, gas: { time: 900, max: 2, life: 150 }, gravity: { time: 900, max: 2, life: 90 } } };
+
+  it("the cycle takes in the timed weapons you have, in their fixed places, and only those", () => {
+    expect(cycleIds(ids, undefined, undefined)).toBe(ids); // the option off: today's list, the same object
+    expect(cycleIds(ids, pw, {})).toBe(ids);
+    for (const [w, want] of [[[[3, 1, 0, 900]], ["emp"]], [[[5, 2, 0, 9], [3, 0, 0.5, 9]], ["emp", "gravity"]], [[[4, 1, 0, 1]], ["gas"]]] as [number[][], string[]][])
+      expect(cycleIds(ids, pw, { w })).toEqual([...ids, ...want]);
+    const c = cycleIds(ids, pw, { w: [[4, 1, 0, 1]] });
+    expect(nextSpecial(c, "grenade")).toBe("gas");
+    expect(nextSpecial(c, "gas")).toBe("ricochet");
+    expect(nextSpecial(c, "ricochet", -1)).toBe("gas");
+    expect(nextSpecial(ids, "gas")).toBe("ricochet"); // it ran out before the press
+  });
+  it("a timed weapon's row: charges, refill bar, whole seconds left (rounded up)", () => {
+    expect(timedRows(pw, { w: [[5, 1, 0.4, 701], [3, 1, 0, 1]] }, "gravity").map((r) => [r.id, r.name, r.n, r.max, r.fill, r.secs, r.held]))
+      .toEqual([["emp", "EMP", 1, 1, 1, 1, false], ["gravity", "Gravity", 1, 2, 0.4, 24, true]]);
+    expect(timedRows(pw, undefined, undefined)).toEqual([]);
+    expect(timedRow("emp", undefined, { w: [[3, 1, 0, 1]] })).toBeUndefined();
+    expect(tickSecs(150)).toBe(5);
+    expect(Object.keys(POWER_TILE)).toEqual([...ids, ...TIMED]);
+  });
+  it("the hint row: disabled first, then the boosts' seconds; nothing without any", () => {
+    expect(powerHint(undefined)).toBe("");
+    expect(powerHint({ sh: 40, w: [[3, 1, 0, 5]] })).toBe("");
+    expect(powerHint({ b: 700, a: [50, 60], h: [10, 31], ds: 120 })).toBe("Weapons disabled 4 s \u00b7 Speed 24 s \u00b7 Armor 2 s \u00b7 Health 2 s");
+  });
+  it("every pick-up line fits the message line of a 1280 px window; a weapon's second line names the real keys", () => {
+    for (const id of pw.ids) {
+      const l = takenLines(id, pw);
+      expect(l.length, id).toBe((TIMED as readonly string[]).includes(id) ? 2 : 1);
+      for (const t of l) expect(t.length, t).toBeLessThanOrEqual(MSG_CHARS);
+    }
+    expect(takenLines("speed", pw)).toEqual(["Speed: 60% faster, 30 s"]);
+    expect(takenLines("emp", pw)).toEqual(["EMP: weapons off for 5 s", "Wheel or Q to select it"]);
+    expect(takenLines("next year's", pw)).toEqual([]); // a newer room's power-up
+  });
+  it("the two new death texts", () => {
+    const causes = { gas: { name: "gas", counter: "Leave the cloud: it lasts 5 s and stops at walls." }, grenade: { name: "grenade", counter: "Move." } };
+    expect(deathText({ by: "Ann", bt: 1, w: "gas" }, causes)).toEqual({ title: "Destroyed by Ann's gas", counter: "Leave the cloud: it lasts 5 s and stops at walls." });
+    expect(deathText({ by: null, bt: 1, w: "gas" }, causes).title).toBe("Destroyed by gas");
+    expect(deathText({ by: "Ann", bt: 1, w: "grenade", gv: 1 }, causes)).toEqual({ title: `Destroyed by Ann's grenade. ${WELL_COUNTER}`, counter: "" });
+    expect(deathText({ by: "Ann", bt: 1, w: "grenade" }, causes).counter).toBe("Move.");
+  });
+  it("sounds: others' gas and wells nearly as loud as yours", () => {
+    for (const k of ["gas", "well"] as const) expect(sfxOpts(k, false).vol / SFX_VOL[k][0]).toBeGreaterThan(0.7);
+  });
+});
+
+describe("power-ups: what the drawing works out", () => {
+  it("a canister flies from where it was first seen to its landing point, on one clock, and never past it", () => {
+    const c = new Canisters();
+    c.feed([[7, 0, 0, 300, 0, 1, 300, 0, 1]], 10);
+    const k = c.list.find((o) => o.id === 7)!;
+    expect(lobAt(k, 10)).toBe(0);
+    expect(lobAt(k, 10.5)).toBeCloseTo(0.5);
+    c.feed([[7, 60, 0, 300, 0, 1, 300, 0, 1]], 10.23); // 30 ms late: it doesn't jump
+    expect(lobAt(k, 10.5)).toBeCloseTo(0.5);
+    c.feed([[7, 120, 0, 300, 0, 1, 300, 0, 1]], 10.6); // 0.2 s late: back in step
+    expect(lobAt(k, 10.6)).toBeCloseTo(0.4);
+    expect(lobAt(k, 99)).toBe(1);
+    c.feed([], 11);
+    expect(c.list.every((o) => o.id < 0)).toBe(true);
+    c.feed(Array.from({ length: 40 }, (_, i) => [i, 0, 0, 1, 0, 0, 9, 9, 0]), 12); // more than the pool: no throw
+    expect(c.list.every((o) => o.id >= 0)).toBe(true);
+  });
+  it("armor and disabled reach the drawing; the armor's end is stamped once, and never by a death or a ship out of sight", () => {
+    const b = new SkiffBlender(), A = [sk("a", 0, 0, { ar: 1, ds: 1 })], N = [sk("a", 0, 0)];
+    expect(b.blend(A, A, 1, 1000)[0]).toMatchObject({ ar: true, ds: true });
+    expect(b.list[0].arEnd).toBeUndefined();
+    expect(b.blend(A, N, 0.5, 2000)[0]).toMatchObject({ ar: false, ds: false, arEnd: 2000 });
+    expect(b.blend(A, N, 0.9, 2016)[0].arEnd).toBe(2000);
+    b.blend(A, A, 1, 3000);
+    expect(b.blend(A, [sk("a", 0, 0, { pn: 1 })], 1, 4000)[0].arEnd).toBe(2000); // died with it
+    b.blend(A, A, 1, 5000);
+    b.blend([], [], 1, 6000);
+    expect(b.blend(N, N, 1, 7000)[0].arEnd).toBe(2000); // it ran out off screen
+  });
+  it("disabled: the lasers drawn here that the server never fired go, the ones it fired stay", () => {
+    const t = new BoltTracker(); t.marks = true;
+    t.fire(5, 0, 0, 1, 0, 400, 0, 0); t.fire(6, 0, 0, 1, 0, 400, 0, 200);
+    t.disable([[90, 10, 0, 400, 0, 0, 5], [91, 0, 0, 400, 0, 1]]);
+    expect(t.list.map((b) => b.seq)).toEqual([5]);
+    t.disable([]);
+    expect(t.list).toEqual([]);
+  });
+});

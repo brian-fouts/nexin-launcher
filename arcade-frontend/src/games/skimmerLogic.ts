@@ -214,10 +214,12 @@ export class InputSeq {
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 // ------------------------------------------------------------------------------------------------ interpolation (C4)
-export interface SkiffView { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp?: number; hl?: number; sh?: number; fl?: number; fa?: number; pn?: number }
+export interface SkiffView { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp?: number; hl?: number; sh?: number; fl?: number; fa?: number; pn?: number; ar?: number; ds?: number }
 export interface SkiffDraw { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp: number; hl: number; sh: boolean; fl: number; fa: number; live: boolean;
   /** waiting in the holding pen: no shot touches it */
-  pn?: boolean }
+  pn?: boolean;
+  /** power-ups mode: armor up, weapons disabled, and when its armor ended (the blend's `now`; death takes it in silence) */
+  ar?: boolean; ds?: boolean; arEnd?: number }
 
 const lerpA = (a: number, b: number, t: number) => {
   const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -242,7 +244,7 @@ export const hullLevel = (hp: number, max = PHYS_HP) => Math.max(0, Math.min(4, 
 export class SkiffBlender {
   private pool = new Map<string, SkiffDraw>();
   readonly list: SkiffDraw[] = [];
-  blend(a: SkiffView[], b: SkiffView[], t: number): SkiffDraw[] {
+  blend(a: SkiffView[], b: SkiffView[], t: number, now = 0): SkiffDraw[] {
     for (let i = 0; i < this.list.length; i++) this.list[i].live = false; // only last frame's are live (C4: no iterator)
     this.list.length = 0;
     for (let i = 0; i < b.length; i++) {
@@ -265,6 +267,8 @@ export class SkiffBlender {
       d.a = lerpA(from.a, nb.a, f);
       d.fa = 0; // v2: no falls
       d.pn = !!nb.pn;
+      if (d.ar && !nb.ar && na?.ar && !nb.pn) d.arEnd = now;
+      d.ar = !!nb.ar; d.ds = !!nb.ds;
       d.live = true;
       this.list.push(d);
     }
@@ -295,7 +299,9 @@ export function grenadeAt(f: number[], dt: number, out: { x: number; y: number }
 }
 
 // ------------------------------------------------------------------------------------------------ death screen + HUD
-export interface Cause { by: string | null; bt: number; w: string; own?: boolean; sl?: number }
+export interface Cause { by: string | null; bt: number; w: string; own?: boolean; sl?: number; gv?: number }
+/** Power-ups mode: a grenade while an enemy's gravity well held you. */
+export const WELL_COUNTER = "A gravity grenade held you: fly outward as it lands.";
 /** Step 8 (rule 41): a laser that came through a firing slit gets its own death line and counter. */
 export const SLIT_COUNTER = "lob a grenade just past the slit";
 /** Your own death through a slit, on the HUD's message line (short: the pen line in the bottom panel has the rest). */
@@ -318,7 +324,9 @@ export function deathText(c: Cause | undefined | null, causes: Causes | undefine
   const counter = info?.counter ?? "";
   if (c.own) return { title: `Destroyed by your own ${name}`, counter };
   if (c.sl) return { title: `Killed by ${c.by ? `${c.by}'s` : "a"} ${name} through a firing slit: ${SLIT_COUNTER}`, counter: "" };
+  if (c.gv) return { title: `Destroyed by ${c.by ? `${c.by}'s` : "a"} ${name}. ${WELL_COUNTER}`, counter: "" };
   if (c.by) return { title: `Destroyed by ${c.by}'s ${name}`, counter };
+  if (c.w === "gas") return { title: `Destroyed by ${name}`, counter };
   return { title: `Destroyed by a ${name}`, counter };
 }
 
@@ -1237,6 +1245,15 @@ export class BoltTracker {
     for (let k = 0; k < i; k++) if (hulls[k].id === meId) return false;
     return true;
   }
+  /** Your weapons are disabled: the lasers drawn here that the server never fired go (`rows`: the newest view's bolts; one
+   *  it did fire stays), and none is owed. */
+  disable(rows: number[][]) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const b = this.list[i];
+      if (b.id < 0 && !rows.some((r) => r.length > 6 && Math.abs(r[6] - b.seq) <= (this.marks ? 0 : SEQ_MATCH))) this.drop(i);
+    }
+    this.behind = false;
+  }
   /** The server says an ally blocked your shot of input `seq` at the muzzle: it never was a bolt. */
   blocked(seq: number) {
     if (this.marks && !seq) return; // not one of those drawn here
@@ -1368,6 +1385,89 @@ export function nextSpecial(ids: string[] | undefined, held: string | undefined,
   if (i < 0) return ids[step > 0 ? 0 : ids.length - 1];
   return ids[(((i + step) % ids.length) + ids.length) % ids.length];
 }
+// ------------------------------------------------------------------------------------------------ power-ups (feedback 140fa5ba)
+/** static.pw: the spots [x, y, touch px], the ids the views' rows number into, the server's POWER table (times in ticks). */
+export interface PowerStatic {
+  spots: number[][]; ids: string[];
+  n: Record<string, { time: number; max?: number; factor?: number; hull?: number; off?: number; life?: number; speed?: number }>;
+}
+/** me.pw, only what you have: boost ticks, [armor, ticks], [hull still to give, ticks], weapons [id, charges, refill 0..1,
+ *  ticks], disabled ticks, spawn shield ticks. */
+export interface PowerMe { b?: number; a?: number[]; h?: number[]; w?: number[][]; ds?: number; sh?: number }
+/** The short names of the 3 x 2 tiles (44 px of room), and the timed weapons in their fixed places. */
+export const POWER_TILE: Record<string, string> = { ricochet: "Bouncy", seeker: "Missile", grenade: "Grenade", emp: "EMP", gas: "Gas", gravity: "Gravity" };
+export const TIMED = ["emp", "gas", "gravity"] as const;
+/** Server ticks (30 a second) as the whole seconds shown. */
+export const tickSecs = (ticks: number) => Math.ceil(ticks / 30);
+
+/** Your row of a timed weapon, if you have it. */
+export function timedRow(id: string, pw: PowerStatic | undefined, me: PowerMe | undefined): number[] | undefined {
+  const i = pw ? pw.ids.indexOf(id) : -1;
+  return i < 0 ? undefined : me?.w?.find((w) => w[0] === i);
+}
+/** What Q, the wheel and the tiles go through: the specials, then the timed weapons you have. */
+export function cycleIds(ids: string[] | undefined, pw: PowerStatic | undefined, me: PowerMe | undefined): string[] | undefined {
+  return ids && pw && me?.w?.length ? [...ids, ...TIMED.filter((id) => timedRow(id, pw, me))] : ids;
+}
+/** The timed weapons you have, as strip rows with the seconds left. */
+export function timedRows(pw: PowerStatic, me: PowerMe | undefined, held: string | undefined): (SpecialRow & { secs: number })[] {
+  return TIMED.flatMap((id) => {
+    const w = timedRow(id, pw, me);
+    if (!w) return [];
+    const max = pw.n[id]?.max ?? 1;
+    return [{ id, name: POWER_TILE[id], strength: "", weak: "", held: id === held, icon: "", n: w[1], max, fill: w[1] >= max ? 1 : w[2], secs: tickSecs(w[3]) }];
+  });
+}
+/** The hint row's part: why nothing fires, then how long your boosts last. "" with none. */
+export function powerHint(me: PowerMe | undefined): string {
+  if (!me) return "";
+  const part = (label: string, ticks: number | undefined) => (ticks ? `${label} ${tickSecs(ticks)} s` : "");
+  return [part("Weapons disabled", me.ds), part("Speed", me.b), part("Armor", me.a?.[1]), part("Health", me.h?.[1])].filter(Boolean).join(" \u00b7 ");
+}
+/** The message lines on taking a power-up: what it does, then (a weapon) how to select it. Two lines, because the message
+ *  line has room for 24 characters in a 1280 px window. */
+export function takenLines(id: string, pw: PowerStatic): string[] {
+  const n = pw.n[id];
+  if (!n) return [];
+  const select = "Wheel or Q to select it", secs = tickSecs(n.time);
+  switch (id) {
+    case "speed": return [`Speed: ${Math.round(((n.factor ?? 1) - 1) * 100)}% faster, ${secs} s`];
+    case "armor": return [`Armor: stops ${n.hull} damage`];
+    case "health": return [`Health: up to ${n.hull} hull`];
+    case "emp": return [`EMP: weapons off for ${tickSecs(n.off ?? 0)} s`, select];
+    case "gas": return [`Gas: hurts for ${tickSecs(n.life ?? 0)} s`, select];
+    case "gravity": return [`Gravity: pulls ships in`, select];
+  }
+  return [];
+}
+/** A gas or gravity canister in flight, from the newest view's rows [id, x, y, vx, vy, side, landing x, y, kind]: where it was
+ *  first seen, and when it left there by the page's clock (`now` in s; kept unless a view moves it by more than 0.05 s). */
+export interface Canister { id: number; x0: number; y0: number; x1: number; y1: number; v: number; t0: number; side: number; kind: number; seen: boolean }
+export class Canisters {
+  readonly list: Canister[] = Array.from({ length: 24 }, () => ({ id: -1, x0: 0, y0: 0, x1: 0, y1: 0, v: 0, t0: 0, side: 0, kind: 0, seen: false }));
+  feed(rows: number[][] | undefined, now: number) {
+    for (const c of this.list) c.seen = false;
+    for (const r of rows ?? []) {
+      let c = this.list.find((o) => o.id === r[0]);
+      const fresh = !c;
+      if (!c) {
+        c = this.list.find((o) => o.id < 0);
+        if (!c) continue;
+        c.id = r[0]; c.x0 = r[1]; c.y0 = r[2];
+      }
+      c.x1 = r[6]; c.y1 = r[7]; c.side = r[5]; c.kind = r[8]; c.v = Math.hypot(r[3], r[4]); c.seen = true;
+      const t0 = now - (c.v > 0 ? Math.hypot(r[1] - c.x0, r[2] - c.y0) / c.v : 0);
+      if (fresh || Math.abs(t0 - c.t0) > 0.05) c.t0 = t0;
+    }
+    for (const c of this.list) if (!c.seen) c.id = -1; // it opened, or left your screen
+  }
+}
+/** How far along its lob a canister is (0..1; it waits at its landing point for the view that opens it). */
+export function lobAt(c: Canister, now: number): number {
+  const len = Math.hypot(c.x1 - c.x0, c.y1 - c.y0);
+  return len > 0 ? Math.max(0, Math.min(1, (now - c.t0) * c.v / len)) : 1;
+}
+
 /** The message line on a pick: what the special is good at and what counters it. */
 export const pickLine = (r: { name: string; strength: string; weak: string }) => `${r.name}: ${r.strength} Countered by: ${r.weak}`;
 
@@ -1474,6 +1574,8 @@ export const SFX = {
   returned: "sk2_return", captured: "sk2_capture", belt: "sk2_belt", obelisk: "sk2_obelisk",
   // the owner's own recordings (2026-12-25): the special you switch to, and your hull falling below 25%
   pickRicochet: "skimmer_bouncy", pickSeeker: "skimmer_missile", pickGrenade: "skimmer_grenade", armor: "skimmer_armor_critical",
+  // power-ups mode only (SKIMMER_POWER_CLIPS, loaded with the option on): a pick-up, the EMP and its burst, gas, a well
+  power: "sk2_power", emp: "sk2_emp", empHit: "sk2_emp_hit", gas: "sk2_gas", well: "sk2_well",
 } as const;
 export type SfxKey = keyof typeof SFX;
 
@@ -1483,10 +1585,11 @@ export const SFX_VOL: Record<SfxKey, readonly [number, number]> = {
   hit: [0.2, 0.1], kill: [0.4, 0.2], captured: [0.63, 0.63], taken: [0.4, 0.4], returned: [0.32, 0.32],
   portal: [0.25, 0.13], pen: [0.25, 0.25], belt: [0.13, 0.13], obelisk: [0.4, 0.4],
   pickRicochet: [0.35, 0], pickSeeker: [0.35, 0], pickGrenade: [0.35, 0], armor: [0.5, 0], // only you hear yours
+  power: [0.35, 0.16], emp: [0.25, 0.13], empHit: [0.4, 0.2], gas: [0.32, 0.25], well: [0.4, 0.3],
 };
 /** Recorded, non-tonal clips: they play with the small random rate spread (the rest are tonal and play exact: a
  *  random detune would move them off the scale). The owner's weapon picks (A9-A11, A14, A15) vary a little each time. */
-const SFX_NOISE = new Set<SfxKey>(["blast", "burst", "ric", "wisp", "hit"]);
+const SFX_NOISE = new Set<SfxKey>(["blast", "burst", "ric", "wisp", "hit", "emp", "empHit", "gas"]);
 /** The play() options for an event: its vol (own or others'), exact unless noise-based, rapid fire >= 60 ms apart. */
 export function sfxOpts(key: SfxKey, own: boolean): { vol: number; exact: boolean; gap?: number; group?: string } {
   const o = { vol: SFX_VOL[key][own ? 0 : 1], exact: !SFX_NOISE.has(key) };

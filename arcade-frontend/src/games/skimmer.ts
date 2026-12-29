@@ -9,7 +9,7 @@
 // everyone else is interpolated. Step 3 draws flat-shape skiffs in the team dyes until the art of step 5; the arena is
 // drawn once into cached chunk canvases (C1, C2). The draw loop allocates nothing per frame (C4): the HUD is painted
 // once per snapshot, bolts and the camera use scratch objects.
-import { play } from "../audio";
+import { SKIMMER_POWER_CLIPS, audioCtx, loadClips, play, stopGroup } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
@@ -21,6 +21,7 @@ import {
   KillFeed, FEED_ROWS, BOARD_HEAD_H, BOARD_ROW_H, skBarLayout, SFX, sfxOpts, type SfxKey, beltEntered, armorCritical, pickSfx, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
   SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText, WalkingDead,
+  Canisters, POWER_TILE, TIMED, cycleIds, lobAt, powerHint, takenLines, timedRow, timedRows, type PowerStatic,
 } from "./skimmerLogic";
 import { FireButtons, HeldKeys, SPECIAL_KEY, SendBudget, isMove, keyName } from "./skimmerInput";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
@@ -28,8 +29,10 @@ import { crosshairCursor, drawShip, muzzle, overEnemy, type ShipState } from "./
 import { MUZZLE_S, installShipArt, setShipExtras } from "./skimmerShipArt";
 import {
   NEUTRAL_FLAG, bakeArena, buildFxAtlas, buildGalaxyLayers, buildPlatformArt, drawArenaLive, drawExplosion, drawGrenade, drawParticle,
-  drawLaser, drawMissile, drawPuff, drawStand, drawToken, indexArena, type ArenaIndex, type Atlas, type Cam, type PlatformArt,
+  drawBurst, drawLaser, drawMissile, drawPuff, drawStand, drawToken, indexArena, type ArenaIndex, type Atlas, type Cam, type PlatformArt,
 } from "./skimmerArt/atlas";
+import { EMP_DIRS, POWER_IDS, empReach } from "./skimmerArt/power";
+import { EMP_TIME, buildPowerArtAsync, drawCanister, drawEmpBurst, drawEmpShot, drawPowerUp, powerIconCanvas, type PowerArt } from "./skimmerArt/powerDraw";
 import { canvasSize, type GameClient, type GameCtx } from "./types";
 
 interface Static {
@@ -38,6 +41,8 @@ interface Static {
   causes: Causes;
   specials?: Record<string, SpecialInfo>; special_ids?: string[]; ric_speed?: number; seeker_speed?: number; grenade_speed?: number;
   mode?: string; hold_t?: number; kill_limit?: number; neutral?: number[] | null; obelisks?: number[][]; portal_cd?: number;
+  /** power-ups mode (feedback 140fa5ba); a room without the option never has it, and nothing of the mode runs or loads */
+  pw?: PowerStatic;
 }
 /** Placeholder colours per portal pair (step 10's art replaces them): a pair shares its colour and letter. */
 const PORTAL_COLORS = ["#b78cff", "#5fd3c6", "#ffb35c", "#ff7aa8"];
@@ -102,10 +107,42 @@ export default function skimmer(c: GameCtx): GameClient {
     send({ special: id });
     const row = specialRows(st?.special_ids, st?.specials, id).find((r) => r.id === id);
     if (row) shell.message(pickLine(row), undefined, "pick"); // a new pick replaces the last one in place
+    else shell.clearMessage("pick"); // a timed weapon: no line, and not the last one's either
     paintTiles();
   };
   const held = () => { if (picked && lastMe?.sp === picked) picked = null; return picked ?? lastMe?.sp; };
+  /** What Q, the wheel and the tiles go through: with power-ups on, the timed weapons you have too. */
+  const cycle = () => cycleIds(st?.special_ids, st?.pw, lastMe?.pw);
+  // power-ups mode: a fixed 3 x 2 grid in the same box; the seconds left of the timed weapons, by tile
+  const secsEl = new Map<string, HTMLElement>();
+  const paintPowerTiles = (pw: PowerStatic) => {
+    const rows = specialRows(st?.special_ids, st?.specials, held(), lastMe?.ch, lastMe?.rf);
+    const timed = timedRows(pw, lastMe?.pw, held());
+    const key = `${timed.map((r) => r.id).join()}|${power ? 1 : 0}`;
+    if (key !== tilesFor) {
+      tilesFor = key;
+      const tile = (id: string, name: string, icon: string) => ({ key: id, hot: SELECT_KEY.toUpperCase(), label: POWER_TILE[id] ?? name, icon, desc: "", onClick: () => pick(id) });
+      shell.setTiles([...rows.map((r) => tile(r.id, r.name, r.icon)), ...TIMED.map((id) =>
+        timed.some((r) => r.id === id) ? tile(id, id, "") : { key: id, hot: "", label: "", icon: "", desc: "", onClick: () => {}, blank: true })]);
+      secsEl.clear();
+      for (const r of timed) {
+        const el = document.createElement("span");
+        el.className = "sk-secs";
+        shell.bar.tileEl(r.id)?.append(el);
+        secsEl.set(r.id, el);
+        if (power) shell.bar.picture(r.id, powerIconCanvas(power, r.id as "emp"));
+      }
+    }
+    const disabled = !!lastMe?.pw?.ds;
+    for (const r of rows) shell.bar.update(r.id, { ...stripTile(r), disabled });
+    for (const r of timed) {
+      shell.bar.update(r.id, { ...stripTile(r), disabled });
+      const el = secsEl.get(r.id)!, t = `${r.secs}s`;
+      if (el.textContent !== t) el.textContent = t;
+    }
+  };
   const paintTiles = () => {
+    if (st?.pw) { paintPowerTiles(st.pw); return; }
     const rows = specialRows(st?.special_ids, st?.specials, held(), lastMe?.ch, lastMe?.rf);
     const key = rows.map((r) => r.id).join();
     if (key !== tilesFor) {
@@ -126,6 +163,18 @@ export default function skimmer(c: GameCtx): GameClient {
   // arena; if they can't be built (no real canvas) the step-5 look stays
   let fx: Atlas | null = null, plat: PlatformArt | null = null, arenaIx: ArenaIndex | null = null, artTried = false;
   const camArt: Cam = { k: 1, ox: 0, oy: 0 };
+  // power-ups mode: its art (built in the worker, only with the option on), the newest view (PW29: clouds, wells and
+  // canisters are drawn from it, not from the pair the ships are blended from), and small pools
+  let power: PowerArt | null = null, fresh: any = null, freshAt = 0, clipsAsked = false;
+  const cans = new Canisters();
+  const emps = Array.from({ length: 8 }, () => ({ x: 0, y: 0, t0: 0, side: 0, on: false, reach: new Float32Array(EMP_DIRS) }));
+  const taken = Array.from({ length: 4 }, () => ({ x: 0, y: 0, t0: 0, on: false }));
+  const TAKEN_S = 0.25;
+  const see = { t: 1, nx: 0, ny: 0 };
+  const sight = (x1: number, y1: number, x2: number, y2: number) => (grid?.trace(x1, y1, x2, y2, see, false) ? see.t : 1);
+  const mySide = (side: number) => !!lastMe && side === lastMe.tm; // a watcher has no side: every zone is drawn as a danger
+  let wells = 0, wellOn = false; // each well's sound in one of 4 groups, so all can be stopped
+  const stopWells = () => { if (wellOn) for (let i = 0; i < 4; i++) stopGroup(`sk-well${i}`); wellOn = false; };
   const booms: { x: number; y: number; t0: number; r: number; seed: number; on: boolean }[] =
     Array.from({ length: 12 }, () => ({ x: 0, y: 0, t0: 0, r: 0, seed: 0, on: false }));
   const boom = (x: number, y: number, r: number) => {
@@ -284,6 +333,14 @@ export default function skimmer(c: GameCtx): GameClient {
     m2.drawImage(miniMap, X(0), Y(0), st.w * f.s, st.h * f.s);
     // stands, then flags you can place (home, or on your screen), then the dots, then the ships on your screen
     if (st.mode !== DEATHMATCH) st.stands.forEach(([sx, sy], t) => { m2.strokeStyle = FRINGE[t] ?? "#ccc"; m2.lineWidth = 1; m2.strokeRect(X(sx) - 3, Y(sy) - 3, 6, 6); });
+    if (st.pw) { // power-up pads: hollow neutral diamonds, with a dot inside while one waits there
+      m2.strokeStyle = SWITCH_IDLE; m2.fillStyle = SWITCH_IDLE; m2.lineWidth = 1;
+      for (const [px, py] of st.pw.spots) {
+        const x = X(px), y = Y(py);
+        m2.beginPath(); m2.moveTo(x, y - 3.5); m2.lineTo(x + 3.5, y); m2.lineTo(x, y + 3.5); m2.lineTo(x - 3.5, y); m2.closePath(); m2.stroke();
+      }
+      for (const w of g.pw ?? []) { const at = st.pw.spots[w[0]]; if (at) m2.fillRect(X(at[0]) - 1.5, Y(at[1]) - 1.5, 3, 3); }
+    }
     for (const fl of g.fl ?? []) if (fl.x != null && fl.st !== "carried") { m2.fillStyle = bannerDye(fl.tm); m2.fillRect(X(fl.x) - 2, Y(fl.y) - 2, 4, 4); }
     for (const d of g.d ?? []) {
       const x = X((d[2] + 0.5) * st.tile), y = Y((d[3] + 0.5) * st.tile);
@@ -405,6 +462,7 @@ export default function skimmer(c: GameCtx): GameClient {
     waiting = false;
     rebeat(50);
     let shoot = fire.down || tapL;
+    if (lastMe?.pw?.ds) click = false; // a press while disabled is forgotten
     const special = fire.right || keys.has(SPECIAL_KEY) || tapR;
     tapL = tapR = false;
     aimNow(); // where the mouse is now, not at the last frame (owner 8872185d: a flick and a click fired the old way)
@@ -413,7 +471,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const aa = drawnMe.on ? Math.atan2(aim.y - drawnMe.y, aim.x - drawnMe.x) : undefined;
     pred.input(cmd.seq, cmd.mx, cmd.my, t); // predict with exactly what the server gets
     // V4: your laser leaves the drawn hull rim toward the mouse the moment you fire; the server's bolt (same seq) adopts it
-    const able = aa !== undefined && !!lastMe && !lastMe.dn && !!st; // in the pen too: a harmless laser (owner 2026-12-26)
+    const able = aa !== undefined && !!lastMe && !lastMe.dn && !!st && !lastMe.pw?.ds; // none while an EMP has your weapons off; in the pen too: a harmless laser (owner 2026-12-26)
     if (!shoot && !click) bolts.release();
     if (aa !== undefined && lastMe && able && (shoot || click) &&
         bolts.ready(t, laserGapMs(st!.bolt_cd ?? 0.2), lastMe.mana ?? 0, st!.bolt_mana ?? 10)) {
@@ -443,7 +501,7 @@ export default function skimmer(c: GameCtx): GameClient {
     // Ctrl and Alt leave the commands to the browser, but never swallow a turn
     if ((e.ctrlKey || e.altKey) && !isMove(k)) return;
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
-    if (!e.repeat && k === SELECT_KEY) { pick(nextSpecial(st?.special_ids, held())); return; }
+    if (!e.repeat && k === SELECT_KEY) { pick(nextSpecial(cycle(), held())); return; }
     if (k === DROP_KEY) { if (!e.repeat) send({ drop: 1 }); return; } // FB5: never a held key (no fire, no move)
     if (!heldKeys.press(e)) return;
     if (k === SPECIAL_KEY) { tapR = true; fire.presses++; }
@@ -470,7 +528,7 @@ export default function skimmer(c: GameCtx): GameClient {
   const wh = (e: WheelEvent) => {
     e.preventDefault();
     const n = wheel.feed(e.deltaY, e.deltaMode);
-    if (n) pick(nextSpecial(st?.special_ids, held(), n));
+    if (n) pick(nextSpecial(cycle(), held(), n));
   };
   const blur = () => { heldKeys.clear(); fire.clear(); tapL = tapR = click = false; send(); }; // at once: a hidden tab's timers crawl
   if (isPlayer) {
@@ -545,7 +603,8 @@ export default function skimmer(c: GameCtx): GameClient {
    *  with the arena known, the platform and FX atlases (if they can't be built, the step-5 look stays). */
   // V6b: the offscreen budget for this device, and the bytes measured (chunks, the art's atlases and canvases)
   const budget = offscreenBudget((navigator as any)?.deviceMemory);
-  let artBytes = 0;
+  let artBytes = 0, chunkBytes = 0;
+  const measure = () => { perf.offscreenMB = Math.round((chunkBytes + layerBytes() + artBytes) / 1e5) / 10; }; // V6b: the measured total
   const canvasBytes = (o: any, seen = new Set<any>()): number => {
     if (!o || typeof o !== "object" || seen.has(o)) return 0;
     seen.add(o);
@@ -570,7 +629,27 @@ export default function skimmer(c: GameCtx): GameClient {
       artBytes = canvasBytes(fx) + canvasBytes(plat);
       perf.budgetMB = budget.total / 1e6;
       chunks = []; // re-bake with the art
+      if (st.pw) void loadPower(st.teams.length > 2 ? [0, 1, 2, 3] : [0, 1]);
     } catch { plat = null; fx = null; arenaIx = null; }
+  }
+
+  /** Power-ups mode: its art, about 0.2 s in the worker (the first power-up comes 10 s after Start). */
+  async function loadPower(teams: number[]) {
+    const p = await buildPowerArtAsync(teams).catch(() => null);
+    if (!p || gone || !fx || !plat) return;
+    power = p;
+    setShipExtras(fx, plat, p.atlas);
+    artBytes += canvasBytes(p);
+    measure();
+    feedZones();
+    if (isPlayer && lastMe && !wd.on) paintTiles(); // the icons
+  }
+  /** The newest view's clouds, wells and canisters. */
+  function feedZones() {
+    if (!fresh || !st?.pw) return;
+    cans.feed(fresh.cn, freshAt);
+    power?.zones.clouds(fresh.gz, mySide, sight, performance.now() / 1000);
+    power?.zones.wells(fresh.gw, mySide, performance.now() / 1000);
   }
 
   // ------------------------------------------------------------------------------- the arena, drawn once (C1)
@@ -583,7 +662,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if (chunks.length && Math.abs(s - chunkAt) < 0.05) return;
     chunkAt = s;
     const pad = chunkPad(s);
-    let bytes = 0;
+    chunkBytes = 0;
     chunks = chunkRects(W, H, chunkSize(s)).map((r0) => {
       // overlap the next chunk by >= 2 device px (no 1 px seams where fractional blits meet); not past the margin
       const r = { x: r0.x - M, y: r0.y - M, w: Math.min(r0.w + pad, W - r0.x), h: Math.min(r0.h + pad, H - r0.y) };
@@ -592,12 +671,12 @@ export default function skimmer(c: GameCtx): GameClient {
       cv.height = Math.ceil(r.h * s);
       const g = cv.getContext("2d")!;
       g.setTransform(s, 0, 0, s, -r.x * s, -r.y * s);
-      if (plat) bakeArena(g, r, { grid: st!.grid, tile: st!.tile, stands: st!.stands, neutral: st!.neutral ?? null, capture_r: st!.capture_r }, plat);
+      if (plat) bakeArena(g, r, { grid: st!.grid, tile: st!.tile, stands: st!.stands, neutral: st!.neutral ?? null, capture_r: st!.capture_r, ...(st!.pw && { pads: st!.pw.spots }) }, plat);
       else drawTiles(g, r);
-      bytes += cv.width * cv.height * 4;
+      chunkBytes += cv.width * cv.height * 4;
       return { ...r, w: cv.width / s, h: cv.height / s, cv }; // blit the canvas at its exact scale
     });
-    perf.offscreenMB = Math.round((bytes + layerBytes() + artBytes) / 1e5) / 10; // V6b: the measured total
+    measure();
   }
 
   function drawTiles(g: CanvasRenderingContext2D, r: { x: number; y: number; w: number; h: number }) {
@@ -752,6 +831,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const pn = performance.now(), hi = hits.get(s.id), sh = shots.get(s.id);
     o.hitAge = hi ? (pn - hi.t) / 1000 : 99; o.hitDir = hi ? hi.dir : 0; o.hitTeam = hi ? hi.tm : 0;
     o.fireAge = sh ? (pn - sh.t) / 1000 : 99; o.fireDir = sh && o.fireAge < MUZZLE_S ? sh.dir : 0;
+    if (st?.pw) { o.armor = s.ar; o.disabled = s.ds; o.armorOff = s.arEnd === undefined ? 99 : (now - s.arEnd) / 1000; }
     drawShip(g2, o);
     if (!plat) drawCarry(g2, s, now); // the art ship orbits the carried token itself
   }
@@ -856,6 +936,56 @@ export default function skimmer(c: GameCtx): GameClient {
     g2.globalAlpha = 1;
   }
 
+  // ------------------------------------------------------------------------------- power-ups mode
+  /** On the deck under the ships: the gas, then the wells. */
+  function drawZones(g2: CanvasRenderingContext2D, t: number) {
+    power!.zones.drawClouds(g2, t, camArt);
+    power!.zones.drawWells(g2, t, camArt);
+  }
+  /** The waiting power-ups, and the burst where one was just taken. */
+  function drawWaiting(g2: CanvasRenderingContext2D, t: number) {
+    const rows: number[][] = fresh?.pw ?? [], spots = st!.pw!.spots;
+    for (let i = 0; i < rows.length; i++) {
+      const id = POWER_IDS[rows[i][1]], at = spots[rows[i][0]]; // no kind: it is off your screen
+      if (id && at) drawPowerUp(g2, power!, fx!, id, at[0], at[1], t, camArt);
+    }
+    for (let i = 0; i < taken.length; i++) {
+      const b = taken[i];
+      if (!b.on) continue;
+      if (t - b.t0 >= TAKEN_S) { b.on = false; continue; }
+      drawBurst(g2, fx!, "spark.neutral", b.x, b.y, t - b.t0, false, camArt);
+    }
+  }
+  /** Over the ships: EMP shots (blended as the missiles are), canisters, the EMP's bursts. */
+  function drawPowerShots(g2: CanvasRenderingContext2D, g: any, since: number, t: number) {
+    const es: number[][] = g.em ?? [], speed = st!.pw!.n.emp?.speed ?? 400;
+    for (let i = 0; i < es.length; i++) {
+      const w = es[i]; // [id, x, y, angle, side]
+      wispAt(w, since, speed, bolt);
+      if (grid) { clipShot(grid, w[1], w[2], bolt.x, bolt.y, clip); bolt.x = clip.x; bolt.y = clip.y; }
+      drawEmpShot(g2, power!, fx!, w[4], bolt.x, bolt.y, w[3], t, camArt);
+    }
+    for (let i = 0; i < cans.list.length; i++) {
+      const k = cans.list[i];
+      if (k.id >= 0) drawCanister(g2, power!, fx!, k.kind, k.side, k.x0, k.y0, k.x1, k.y1, lobAt(k, t), t, camArt);
+    }
+    for (let i = 0; i < emps.length; i++) {
+      const b = emps[i];
+      if (!b.on) continue;
+      if (t - b.t0 >= EMP_TIME) { b.on = false; continue; }
+      drawEmpBurst(g2, power!, fx!, b.side, b.x, b.y, t - b.t0, b.reach, camArt);
+    }
+  }
+  function empBurst(x: number, y: number, side: number) {
+    const b = emps.find((o) => !o.on) ?? emps[0];
+    b.x = x; b.y = y; b.side = side; b.t0 = performance.now() / 1000; b.on = true;
+    // the event's spot is rounded: at a wall it can lie just inside the bar, where nothing is in sight. Take the open side.
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      empReach(x + dx, y + dy, sight, b.reach);
+      if (b.reach.some((v) => v > 1)) break;
+    }
+  }
+
   const flight = { vx: 0, vy: 0, bank: true }; // a bouncing laser bounces off every wall
   function drawSpecials(g2: CanvasRenderingContext2D, g: any, since: number) {
     // ricochets: drawn like the laser, flown on between snapshots
@@ -920,7 +1050,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if (f.st === "dropped") { g2.strokeStyle = FRINGE[f.tm]; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(f.x, f.y, 14, 0, Math.PI * 2); g2.stroke(); }
   }
 
-  const sfx = (k: SfxKey, own: boolean) => play(SFX[k], sfxOpts(k, own)); // the brief's vol, tonal clips exact (step 18)
+  const sfx = (k: SfxKey, own: boolean, group?: string) => play(SFX[k], group ? { ...sfxOpts(k, own), group } : sfxOpts(k, own)); // the brief's vol, tonal clips exact (step 18)
   function onEvents(evs: any[], me: any, now: number) {
     for (const e of evs) {
       if (e.k === "shot") sfx("shot", e.pid === me?.id);
@@ -977,6 +1107,22 @@ export default function skimmer(c: GameCtx): GameClient {
         shell.message(l.text, l.kind, CLAIM_KEY, e.stop ? "now" : false);
         sfx("obelisk", true);
       }
+      // power-ups mode
+      else if (e.k === "pick") {
+        const b = taken.find((o) => !o.on) ?? taken[0];
+        if (e.x != null) { b.x = e.x; b.y = e.y; b.t0 = performance.now() / 1000; b.on = true; }
+        sfx("power", e.pid === me?.id);
+      } else if (e.k === "got" && st?.pw) { // yours: what it does, on the message line
+        takenLines(e.p, st.pw).forEach((t, i) => shell.message(t, "good", `got${i}`));
+      } else if (e.k === "emp") sfx("emp", e.pid === me?.id);
+      else if (e.k === "emph") {
+        if (e.x != null) empBurst(e.x, e.y, e.tm);
+        sfx("empHit", e.pid === me?.id || (me?.pw?.ds ?? 0) > (lastMe?.pw?.ds ?? 0)); // you fired it, or it hit you
+      } else if (e.k === "gas") sfx("gas", e.pid === me?.id);
+      else if (e.k === "well") {
+        sfx("well", e.pid === me?.id, `sk-well${wells++ % 4}`);
+        wellOn = true;
+      }
     }
     void now;
   }
@@ -1006,7 +1152,8 @@ export default function skimmer(c: GameCtx): GameClient {
     const hp = me ? Math.max(0, me.hp) : 0, en = me ? me.mana : 0;
     hpBar.f.style.width = `${Math.round(100 * Math.min(1, hp / hpMax))}%`;
     enBar.f.style.width = `${Math.round(100 * manaFrac(en, enMax))}%`;
-    const hpT = me ? hullText(hp, hpMax) : "Watching", enT = me ? `${energyText(en, enMax)} · ${shotsLeft(en, st?.bolt_mana ?? 10)} shots` : "";
+    const plates = me?.pw?.a?.[0];
+    const hpT = me ? hullText(hp, hpMax) + (plates ? ` \u00b7 Armor ${plates}` : "") : "Watching", enT = me ? `${energyText(en, enMax)} · ${shotsLeft(en, st?.bolt_mana ?? 10)} shots` : "";
     if (hpBar.t.textContent !== hpT) hpBar.t.textContent = hpT;
     if (enBar.t.textContent !== enT) enBar.t.textContent = enT;
     if (isPlayer && st) paintTiles();
@@ -1017,7 +1164,8 @@ export default function skimmer(c: GameCtx): GameClient {
       const d = penTitle(me.cause, st?.causes);
       paintPen(`${penText(me.rs)} · ${d.counter ? `${d.title}. Counter: ${d.counter}` : d.title}`);
     } else paintPen("");
-    shell.hint(me ? (me.alive && !me.dn && me.fl >= 0 ? carryHint(g.fl, me.tm) : "")
+    const boosts = powerHint(me?.pw), flag = me && me.alive && !me.dn && me.fl >= 0 ? carryHint(g.fl, me.tm) : "";
+    shell.hint(me ? (boosts && flag ? `${boosts} \u00b7 ${flag}` : boosts || flag)
       : "Watching the whole map: WASD, arrows or drag to move, wheel to zoom, click the minimap to jump");
   }
 
@@ -1029,7 +1177,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if (!isPlayer || !grid || !predicts(me, !!row)) { pred.stop(); return; } // FB2: stopped while down and in the pen
     mySpeed = shipSpeed(me.fl >= 0);
     const r0 = performance.now();
-    pred.reconcile(me, row.hd, r0, grid, mySpeed);
+    pred.reconcile(me, row.hd, r0, grid, mySpeed, g.gw);
     const p = perf.pred;
     p.reconcileMs = 0.9 * p.reconcileMs + 0.1 * (performance.now() - r0);
     p.replay = pred.replayed; p.gap = Math.round(pred.gap * 10) / 10; p.rtt = Math.round(pred.rttMs()); p.snaps++;
@@ -1048,7 +1196,8 @@ export default function skimmer(c: GameCtx): GameClient {
   return {
     state(g, events, stat, now) {
       const t0 = performance.now();
-      if (stat) { st = stat; bolts.marks = !!stat.shot_marks; chunks = []; grid = new TileGrid(stat.grid, stat.tile); }
+      if (stat) { st = stat; bolts.marks = !!stat.shot_marks; chunks = []; grid = new TileGrid(stat.grid, stat.tile); power?.zones.clear(); if (stat.pw) bar.classList.add("sk-power"); }
+      if (st?.pw && !clipsAsked && audioCtx()) { clipsAsked = true; void loadClips(SKIMMER_POWER_CLIPS); }
       snaps.push(g, now);
       const evs = g.ev || [];
       if (wd.on && (!g.me || g.me.alive)) release(now); // back already (a 0 s wait) or gone: show it at once
@@ -1061,8 +1210,15 @@ export default function skimmer(c: GameCtx): GameClient {
       names.clear();
       for (const r of g.board) names.set(r.id, r.n);
       if (st) reconcile(g);
+      if (g.me?.pw?.ds && !lastMe?.pw?.ds) bolts.disable(g.b ?? []);
       if (isPlayer && armorCritical(lastMe, g.me, st?.hp ?? 100)) sfx("armor", true);
       lastMe = g.me;
+      if (st?.pw) {
+        // a timed weapon that ran out (or died with you) is not selected any more: the server went back to the old one (PW15)
+        if (picked && st.pw.ids.includes(picked) && !timedRow(picked, st.pw, lastMe?.pw)) picked = null;
+        fresh = g; freshAt = t0 / 1000;
+        feedZones();
+      }
       if (wd.on) heldG = g; // walking dead: the HUD still shows you alive until the shot lands
       else hudPaint(g); // the HUD changes only with a snapshot (15 Hz), never per frame (C4)
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - t0);
@@ -1090,7 +1246,7 @@ export default function skimmer(c: GameCtx): GameClient {
       const b = pr.b;
       const g = b;
       const n0 = performance.now();
-      const skiffs = blender.blend(pr.a.s, b.s, pr.t);
+      const skiffs = blender.blend(pr.a.s, b.s, pr.t, now);
       const meId = g.me?.id;
       const late = now - snaps.delay - pr.bt; // no newer view yet: the others fly on a moment (hitching)
       if (grid && late > 0) for (let i = 0; i < skiffs.length; i++) if (!skiffs[i].pn) coast(skiffs[i], late, grid);
@@ -1161,20 +1317,29 @@ export default function skimmer(c: GameCtx): GameClient {
         drawArenaLive(g2, plat, arenaIx, st.tile, tsec, view.x, view.y, view.x + view.w, view.y + view.h, camArt, switchTeam);
       }
       perf.ms.arena = 0.9 * perf.ms.arena + 0.1 * (performance.now() - a0);
-      // flags, ships, shots
-      const s0 = performance.now();
+      // flags, ships, shots; with power-ups on: stands and switches, gas, wells, dropped flags, waiting power-ups, ships, shots
+      const s0 = performance.now(), pt = s0 / 1000, pwOn = !!(st.pw && power && fx && plat);
+      let pms = 0;
+      if (wellOn && s0 - freshAt * 1000 > 400) stopWells(); // no views any more: the match is over
       if (plat) {
         const home = [false, false, false, false, false]; // 0-3 the teams, 4 the neutral banner
         for (const fl of g.fl) {
           const neut = st.neutral != null && fl.tm === NEUTRAL; // index 2 is Blue with 3-4 teams (no neutral there)
           const tm = neut ? NEUTRAL_FLAG : fl.tm;
           if (fl.st === "home") home[neut ? 4 : fl.tm] = true;
-          else if (fl.st === "dropped" && fl.x != null) drawToken(g2, plat, tm, fl.x, fl.y, tsec, camArt);
+          else if (fl.st === "dropped" && fl.x != null && !pwOn) drawToken(g2, plat, tm, fl.x, fl.y, tsec, camArt);
         }
         if (st.mode !== DEATHMATCH) st.stands.forEach(([sx, sy], t) => drawStand(g2, plat!, t, sx, sy, home[t], tsec, camArt));
         if (st.neutral) drawStand(g2, plat, NEUTRAL_FLAG, st.neutral[0], st.neutral[1], home[4], tsec, camArt);
       } else for (const fl of g.fl) drawBanner(g2, fl, now);
       drawObelisks(g2, g.ob, now);
+      if (pwOn) {
+        const z0 = performance.now();
+        drawZones(g2, pt);
+        for (const fl of g.fl) if (fl.st === "dropped" && fl.x != null) drawToken(g2, plat!, st.neutral != null && fl.tm === NEUTRAL ? NEUTRAL_FLAG : fl.tm, fl.x, fl.y, tsec, camArt);
+        drawWaiting(g2, pt);
+        pms = performance.now() - z0;
+      }
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
       const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
@@ -1186,6 +1351,11 @@ export default function skimmer(c: GameCtx): GameClient {
         else streak(g2, bo.x, bo.y, bo.dx, bo.dy, bo.tm, STREAK);
       }
       drawSpecials(g2, g, since);
+      if (pwOn) {
+        const z0 = performance.now();
+        drawPowerShots(g2, g, since, pt);
+        perf.ms.power = 0.9 * (perf.ms.power ?? 0) + 0.1 * (pms + performance.now() - z0);
+      }
       // names (world labels: no bars over ships, v2 step 6)
       g2.font = "600 11px system-ui, sans-serif";
       g2.textAlign = "center";
@@ -1228,6 +1398,7 @@ export default function skimmer(c: GameCtx): GameClient {
       window.removeEventListener("resize", onResize);
       c.canvas.style.cursor = "";
       gone = true;
+      stopWells();
       if (beat) clearTimeout(beat);
       clearInterval(heapTimer);
       window.removeEventListener("keydown", kd);

@@ -12,7 +12,12 @@ const messages: string[] = []; // the HUD's one message line (top bar)
 const hints: string[] = [];
 const tileSets: any[][] = [];
 const tileState = new Map<string, any>();
-vi.mock("../audio", () => ({ play: () => {} }));
+const sounds: { name: string; vol: number; group?: string }[] = [], loadedClips: string[][] = [], stopped: string[] = [];
+vi.mock("../audio", () => ({
+  play: (name: string, o: any) => { sounds.push({ name, vol: o.vol, group: o.group }); },
+  SKIMMER_POWER_CLIPS: ["sk2_power"], audioCtx: () => ({}), loadClips: (n: string[]) => { loadedClips.push(n); return Promise.resolve(); },
+  stopGroup: (g: string) => { stopped.push(g); },
+}));
 import { setShipArt } from "./skimmerShip";
 import { PREDICT } from "./skimmerLogic";
 vi.mock("./hud", () => ({
@@ -27,9 +32,15 @@ vi.mock("./hud", () => ({
       const status = document.createElement("div");
       left.append(status); el.append(left); c.hud.append(el);
       (status as any).parentElement = left;
-      this.bar = { el, status, update: (k: string, st: any) => tileState.set(k, st) };
+      const tiles = new Map<string, any>();
+      this.tiles = tiles;
+      this.bar = { el, status, update: (k: string, st: any) => tileState.set(k, st), tileEl: (k: string) => tiles.get(k), picture: () => {} };
     }
-    setTiles(t: any[]) { tileSets.push(t); }
+    tiles: Map<string, any>;
+    setTiles(t: any[]) {
+      tileSets.push(t); this.tiles.clear();
+      for (const x of t) if (!x.blank) { const b = document.createElement("button"); this.tiles.set(x.key, b); this.bar.el.append(b); }
+    }
     notice = (t: string) => { messages.push(t); return true; };
     resources() {} scoreboard(rows: unknown) { boards.push(rows); } select(s: unknown) { selects.push(s); } fit() {} board() {} hold() {} goal() {}
     hint(t: string) { hints.push(t); } message(t: string) { messages.push(t); } clearMessage() {} cameraAvailable() {} showTip() {} destroy() {}
@@ -66,7 +77,7 @@ beforeEach(async () => {
   vi.stubGlobal("document", dom.document);
   vi.stubGlobal("window", dom.window);
   vi.useFakeTimers();
-  sent = []; hudOpts.length = 0; tileSets.length = 0; tileState.clear(); selects.length = 0; boards.length = 0; messages.length = 0; hints.length = 0; draws.length = 0;
+  sent = []; hudOpts.length = 0; tileSets.length = 0; tileState.clear(); selects.length = 0; boards.length = 0; messages.length = 0; hints.length = 0; draws.length = 0; sounds.length = 0; loadedClips.length = 0; stopped.length = 0;
   const skimmer = (await import("./skimmer")).default;
   client = skimmer({ canvas: dom.canvas, g2: ctx(), hud: dom.hud, send: (m: any) => sent.push(m), meId: "me", role: "player", toast: () => {} } as any);
 });
@@ -808,5 +819,176 @@ describe("no popups (v2 step 6, tech V7)", () => {
     const { SELECT_KEY } = await import("./skimmerLogic");
     expect(SELECT_KEY).toBe("q");
     expect("wasd").not.toContain(SELECT_KEY);
+  });
+});
+
+describe("power-ups mode (feedback 140fa5ba, step 4)", () => {
+  const pw = { spots: [[100, 60, 24], [180, 60, 24]], ids: ["speed", "armor", "health", "emp", "gas", "gravity"], n: {
+    speed: { time: 900, factor: 1.6 }, armor: { time: 900, hull: 50 }, health: { time: 900, hull: 50 },
+    emp: { time: 900, max: 1, off: 150, speed: 400 }, gas: { time: 900, max: 2, life: 150 }, gravity: { time: 900, max: 2, life: 90 } } };
+  const pstat = { ...stat, pw, shot_marks: 1 };
+  const row = (id: number, ticks = 900) => [id, 1, 0.5, ticks];
+  const pview = (mine: any, ev: any[] = [], o: any = {}) => ({ ...view({ ...meAlive, sp: "ricochet", ...o, pw: mine }, ev), pw: [[0, 3], [1]], em: [[21, 90, 60, 0, 1]],
+    cn: [[22, 80, 60, 300, 0, 1, 140, 60, 0]], gz: [[23, 120, 60, 1, 150]], gw: [[24, 130, 60, 0, 8, 90]], d: [] });
+  const q = () => { dom.dispatch(dom.document.body, "keydown", { key: "q" }); dom.dispatch(dom.document.body, "keyup", { key: "q" }); return sent[sent.length - 1].special; };
+  const wheelBy = (dy: number) => { dom.dispatch(dom.canvas, "wheel", { deltaY: dy, deltaMode: 1 }); return sent[sent.length - 1].special; };
+  const secs = () => dom.hud.all("sk-secs").map((e) => e.textContent);
+  const inBar = (e: any) => { for (let p = e; p; p = p.parent) if (p.classList?.contains("cmdbar")) return true; return false; };
+  const lastTiles = () => tileSets[tileSets.length - 1];
+
+  it("off: three tiles of today, no class, no clips, no second list", () => {
+    client.state(view(meAlive), [], stat, 0);
+    client.frame(100);
+    expect(dom.hud.all("sk-power")).toEqual([]);
+    expect(tileSets).toHaveLength(1);
+    expect(tileSets[0].map((t: any) => [t.label, !!t.blank])).toEqual([["Ricochet", false], ["Seeker", false]]);
+    expect(loadedClips).toEqual([]);
+    expect(tileState.get("ricochet")).toEqual({ cost: "2/3", on: true, dim: false, fill: 0.5 });
+  });
+
+  it("on: six fixed places, blank ones do nothing, a weapon fills its place with its charges and seconds", () => {
+    client.state(pview({}), [], pstat, 0);
+    expect(loadedClips).toHaveLength(1);
+    expect(lastTiles().map((t: any) => t.blank ? "" : t.label)).toEqual(["Bouncy", "Missile", "", "", ""]); // (this fixture has two specials)
+    sent.length = 0;
+    for (const t of lastTiles()) if (t.blank) t.onClick();
+    expect(sent).toEqual([]);
+    client.state(pview({ w: [row(4, 701)] }), [], undefined, 67);
+    expect(lastTiles().map((t: any) => t.blank ? "" : t.label)).toEqual(["Bouncy", "Missile", "", "Gas", ""]);
+    expect(tileState.get("gas")).toMatchObject({ cost: "1/2", fill: 0.5, on: false, disabled: false });
+    expect(secs()).toEqual(["24s"]);
+    expect(inBar(dom.hud.all("sk-secs")[0])).toBe(true);
+    const n = tileSets.length;
+    client.state(pview({ w: [row(4, 660)] }), [], undefined, 134);
+    expect(tileSets.length).toBe(n); // only the text changes
+    expect(secs()).toEqual(["22s"]);
+    lastTiles().find((t: any) => t.key === "gas").onClick();
+    expect(sent[sent.length - 1].special).toBe("gas");
+  });
+
+  it("Q and the wheel go through the weapons you have and skip the ones you don't; a timed one is picked in silence", () => {
+    client.state(pview({ w: [row(5)] }), [], pstat, 0);
+    sounds.length = 0; messages.length = 0;
+    expect([q(), q()]).toEqual(["seeker", "gravity"]);
+    expect(messages).toHaveLength(1); // the missile's line only
+    expect(sounds.map((s) => s.name)).toEqual(["skimmer_missile"]);
+    expect(q()).toBe("ricochet");
+    expect(wheelBy(-3)).toBe("gravity");
+    client.state(pview({}, [], { sp: "gravity" }), [], undefined, 67); // it ran out; the server's old special follows
+    client.state(pview({}), [], undefined, 134);
+    expect(wheelBy(-3)).toBe("seeker");
+  });
+
+  it("PW15: a weapon that ran out or died with you is not selected any more, though the server never confirmed it", () => {
+    client.state(pview({ w: [row(3)] }), [], pstat, 0);
+    lastTiles().find((t: any) => t.key === "emp").onClick();
+    expect(tileState.get("emp").on).toBe(true);
+    client.state(pview({}), [], undefined, 67);
+    expect(tileState.get("ricochet").on).toBe(true);
+    expect(q()).toBe("seeker");
+  });
+
+  it("taking one: the lines on the message line, its sound louder than another ship's", () => {
+    client.state(pview({}), [], pstat, 0);
+    client.state(pview({ w: [row(3)] }, [{ k: "pick", x: 100, y: 60, pid: "me" }, { k: "got", p: "emp" }]), [], undefined, 67);
+    expect(messages).toEqual(["EMP: weapons off for 5 s", "Wheel or Q to select it"]);
+    client.state(pview({ w: [row(3)] }, [{ k: "pick", x: 180, y: 60, pid: "<b>bot</b>" }]), [], undefined, 134);
+    expect(sounds.filter((s) => s.name === "sk2_power").map((s) => s.vol)).toEqual([0.35, 0.16]);
+    expect(messages).toHaveLength(2);
+  });
+
+  it("armor in the hull bar; the boosts' time and Weapons disabled in the hint row, before the flag hint", () => {
+    client.state(pview({ a: [32, 600], b: 45, ds: 120 }, [], { fl: 1, hp: 72 }), [], pstat, 0);
+    expect((dom.hud.all("sk-hp")[0] as any).children[1].textContent).toBe("Hull 72/100 \u00b7 Armor 32");
+    expect(hints[hints.length - 1]).toMatch(/^Weapons disabled 4 s \u00b7 Speed 2 s \u00b7 Armor 20 s \u00b7 .*F: drop flag$/);
+    client.state(pview({}), [], undefined, 67);
+    expect((dom.hud.all("sk-hp")[0] as any).children[1].textContent).toBe("Hull 80/100");
+    expect(hints[hints.length - 1]).toBe("");
+  });
+
+  it("disabled: no laser drawn or asked for, clicks are forgotten, every tile greyed; after it a press fires again", () => {
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => Date.now());
+    const press = (on: boolean) => dom.dispatch(dom.canvas, on ? "pointerdown" : "pointerup", { button: 0, buttons: on ? 1 : 0, clientX: 900, clientY: 300 });
+    client.state(pview({}), [], pstat, 0); client.frame(100);
+    client.state(pview({ ds: 150, w: [row(3)] }), [], undefined, 167); client.frame(200);
+    sent.length = 0;
+    for (let i = 0; i < 20; i++) { press(true); vi.advanceTimersByTime(60); press(false); vi.advanceTimersByTime(60); }
+    expect(sent.length).toBeGreaterThan(20);
+    expect(new Set(sent.map((m) => m.n1))).toEqual(new Set([0]));
+    expect(sent.some((m) => m.more)).toBe(false);
+    expect(["ricochet", "seeker", "emp"].map((k) => tileState.get(k).disabled)).toEqual([true, true, true]);
+    client.state(pview({}), [], undefined, 3000); client.frame(3100);
+    vi.advanceTimersByTime(200);
+    expect(sent[sent.length - 1].n1).toBe(0); // nothing left over from the 20 presses
+    press(true);
+    expect(sent[sent.length - 1].n1).toBe(1);
+    clock.mockRestore();
+  });
+
+  it("the EMP's hit is loud when you fired it or it hit you; each well gets its own group, all cut when the views stop and on leaving", () => {
+    client.state(pview({}), [], pstat, 0);
+    const emph = (pid: string) => ({ k: "emph", x: 70, y: 60, tm: 1, pid });
+    client.state(pview({}, [emph("a")]), [], undefined, 67);
+    client.state(pview({ ds: 150 }, [emph("a")]), [], undefined, 134);
+    client.state(pview({ ds: 148 }, [emph("a")]), [], undefined, 200);
+    client.state(pview({ ds: 146 }, [emph("me")]), [], undefined, 267);
+    expect(sounds.filter((s) => s.name === "sk2_emp_hit").map((s) => s.vol)).toEqual([0.2, 0.4, 0.2, 0.4]);
+    const well = { k: "well", x: 70, y: 60, tm: 1, pid: "a" };
+    client.state(pview({}, [well, well]), [], undefined, 334);
+    expect(new Set(sounds.filter((s) => s.name === "sk2_well").map((s) => s.group)).size).toBe(2);
+    client.frame(350);
+    expect(stopped).toEqual([]);
+    vi.advanceTimersByTime(500);
+    client.frame(900);
+    expect(stopped).toEqual(["sk-well0", "sk-well1", "sk-well2", "sk-well3"]);
+  });
+
+  it("PW25: a new page in an old room, an old view shape and unknown events, a watcher: all draw; nothing is added over the canvas", () => {
+    const outside = () => { let n = 0; const walk = (e: any) => { for (const c of e.children) { if (c.classList?.contains("cmdbar")) continue; n++; walk(c); } }; walk(dom.stage); return n; };
+    const before = outside();
+    client.state(pview({ b: 9 }, [{ k: "gas", x: 1, y: 1, tm: 1, pid: "a" }, { k: "emp", pid: "me" }, { k: "from-the-future", x: 1 }]), [], pstat, 0);
+    client.state(pview({ b: 7 }), [], undefined, 67);
+    client.frame(200); client.frame(216);
+    client.state(view(meAlive), [], undefined, 134); // a view without any of the mode's keys
+    client.frame(260);
+    const watched: any = pview(undefined); delete watched.me;
+    client.state(watched, [], undefined, 200);
+    client.frame(400);
+    expect(outside()).toBe(before);
+  });
+
+  it("with its art built: zones, power-ups, shots and bursts draw, at most 60 pictures a frame for 4 clouds and 4 wells", async () => {
+    vi.stubGlobal("Path2D", class { lineTo() {} closePath() {} });
+    vi.stubGlobal("ImageData", class {});
+    setShipArt(() => {}); // the ships are not what is counted
+    const v = (o: any = {}, ev: any[] = []) => ({ ...pview({ w: [row(3)] }, ev), ...o });
+    client.state(v(), [], pstat, performance.now());
+    client.frame(performance.now()); // builds the platform art, then asks for the power-ups'
+    await vi.advanceTimersByTimeAsync(20);
+    const perf = (globalThis as any).window.__skimPerf;
+    const count = (o: any, ev: any[] = []) => {
+      client.state(v(o, ev), [], undefined, performance.now()); client.state(v(o), [], undefined, performance.now() + 1);
+      client.frame(performance.now() + 200);
+      draws.length = 0; client.frame(performance.now() + 201);
+      return draws.length;
+    };
+    const none = count({ pw: [], em: [], cn: [], gz: [], gw: [] });
+    expect(perf.ms.power).toBeGreaterThanOrEqual(0);
+    const zone = (id: number, x: number) => [id, x, 60, id % 2, 150];
+    const all = count({ gz: [1, 2, 3, 4].map((i) => zone(i, 60 * i)), gw: [5, 6, 7, 8].map((i) => [i, 40 * (i - 4), 60, i % 2, 0, 60]) },
+      [{ k: "emph", x: 100, y: 60, tm: 1, pid: "a" }, { k: "pick", x: 100, y: 60, pid: "a" }]);
+    expect(all - none).toBeGreaterThan(20);
+    expect(all - none).toBeLessThanOrEqual(60);
+  });
+
+  it("the 3 x 2 grid fills exactly the box of the three tiles: 264 x 84", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("./hud.css", import.meta.url), "utf8") as string;
+    expect(css).toMatch(/\.sk-power > \.cmdbar-grid \{ grid-template-columns: repeat\(3, 84px\) !important; grid-auto-rows: 39px; \}/);
+    const { SK_CENTRE_W, SK_CENTRE_ROWS } = await import("./skimmerLogic");
+    expect([3 * 84 + 2 * GAP, 2 * 39 + GAP]).toEqual([SK_CENTRE_W, SK_CENTRE_ROWS[5]]);
+    const rules = css.split("\n").filter((l) => l.includes(".sk-power") || l.includes(".sk-secs"));
+    for (const l of rules) expect(l, "the mode's rules stay inside its own panel").toMatch(/^\.(cmdbar\.sk-bar\.)?sk-(power|secs)|^\.cmdtile:disabled \.sk-secs/);
   });
 });
