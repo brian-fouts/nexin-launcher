@@ -15,6 +15,18 @@ Never write in the UI, What's new or docs that we do. What we do is make them co
 | drag down then right | close tab | the browser asks first |
 | drag down | new tab | not ours to stop; the match stays open in its tab |
 
+## Measured in a real Opera (142, macOS, both gesture settings on, 2026-12-29)
+
+- **Nothing a page does stops a gesture.** Right-button drags to the left over one div, 2 per run: every one went Back with
+  nothing blocked; all pointer and mouse events cancelled; the pointer locked (before the drag or on the press);
+  fullscreen; fullscreen and locked; an editable div; a draggable div; a window of its own (`window.open`). A captured pointer
+  and a sandboxed frame failed too. The page sees the moves, but Opera keeps the button's release.
+- **A match survives them** (Bounty Hunters, local build of this code): 4 Backs, Forward and a rocker Back changed
+  nothing; reload and close tab were asked about first, and the match stayed. New tab (drag down) opens in front of the game,
+  which keeps running behind it.
+- A fresh Opera has both settings off, so only players who turned them on are affected. Test with them on:
+  `mouse_gestures.enabled` and `rocker_gestures.enabled`; with them off every way of blocking looks as if it works.
+
 ## The code
 
 - `src/gestures.ts` (one file, copied into all five frontends; `scripts/tests/test_shared_art.sh` diffs them):
@@ -33,8 +45,6 @@ Never write in the UI, What's new or docs that we do. What we do is make them co
 
 ## Limits
 
-- Real Opera gestures were never tested here, only Chrome with Opera's user agent: whether taking the right button's
-  default action stops a gesture at all is unknown. Back being swallowed doesn't depend on it.
 - Several Backs within the same instant (faster than the page hears of the first) get the browser's "Leave site?" question
   instead. The same goes for a browser that skips history entries added without a click or key in between.
 - The browser only asks "Leave site?" after a click or key on the page.
