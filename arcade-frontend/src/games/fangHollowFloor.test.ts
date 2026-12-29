@@ -18,6 +18,9 @@ const inside = (poly: [number, number][], x: number, z: number) => {
   return c;
 };
 
+/** 72 suns over the whole floor: 3 s alone on the Mac, more under load, so not vitest's 5 s (CI's Pis: NEXIN_PERF_SCALE). */
+const SLOW_MS = 30_000 * Number((globalThis as any).process?.env?.NEXIN_PERF_SCALE || 1);
+
 describe("Hollow cave floor vs the server's shade (live rounds 1-2)", () => {
   it("the dark floor covers only ground in server shade at all 72 buckets, at both caves", () => {
     const shade = new ClientShade(map as unknown as ShadeMap);
@@ -32,7 +35,7 @@ describe("Hollow cave floor vs the server's shade (live rounds 1-2)", () => {
       for (const [b, sun] of suns.entries()) expect(shade.depth(x, y, sun, 1), `${p.x},${p.y} local ${lx},${lz} lit at bucket ${b}`).toBeGreaterThan(0);
     }
     expect(n).toBeGreaterThan(300);
-  });
+  }, SLOW_MS);
   it("live round 2: the dark floor covers the roofed doorway (fangShade.doorRects, shade at every sun)", () => {
     const doors = doorRects(map as unknown as ShadeMap);
     const caves = nestPlaces().filter((p) => p.model === "hollow");
