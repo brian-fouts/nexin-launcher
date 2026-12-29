@@ -2615,6 +2615,15 @@ off: three 84 px tiles as today; new page with an old room and old page with a n
 frame.
 *Done means:* a local match with all six works, with the step 3 art and sounds in place from the start; a benchmark of at most a
 minute at 4x throttle (PW26) shows at most 1.5 ms for all power-up drawing and a median of 30 fps or more.
+- **Built 2026-12-29** (game-dev). Played locally with all six, at 1280 and 1920. Choices the plan left open or that differ from it:
+  - A pick-up says two short lines, one after the other ("EMP: weapons off for 5 s", then "Wheel or Q to select it"): the message
+    line has 180 px at 1280 and the plan's one sentence was cut. Boosts say one line.
+  - Seconds left on the boosts and "Weapons disabled" are in the hint row, before the flag hint; armor left is in the hull bar's text.
+  - A well's sound stops at the match's end: 400 ms after the views stop, and when the page closes.
+  - The art is built and its sounds are loaded only once a room's `static` has `pw`. The drawing code itself is in the game's bundle.
+  - Mixed versions played both ways: this page with the old backend, and the old page in a room with the option on. No errors.
+  - Bench: `node scripts/skimmer-bench.mjs --power --w 1920 --h 1080 --dpr 1` (`?bench=1&power=1`: 24 ships, 4 clouds, 4 wells). At 4x
+    throttle: 60 fps median, p95 16.8 ms, power-ups 0.18 ms, 64.5 MB offscreen (58.5 without the mode).
 
 **Step 5. game-dev: bots.** Files: `skimmer.py`, `test_skimmer_powerups.py`. The Bots section above.
 *Tests:* a bot off screen of a spot never knows its content; it remembers what it saw; one bot per spot; no detour while carrying; each

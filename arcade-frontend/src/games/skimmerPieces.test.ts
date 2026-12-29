@@ -6,11 +6,11 @@ import { miniDom, type MiniDom } from "./miniDom.fixture";
 import trace from "./skimmerTrace.fixture.json";
 import { CURRENT_CHARS, CURRENT_DIRS, DYES, NEUTRAL, NEUTRAL_DYE, PORTAL_CHARS, TileGrid, Wells, bannerDye, flagLine, moveSkiff, shipSpeed, PHYS } from "./skimmerLogic";
 
-vi.mock("../audio", () => ({ play: () => {} }));
+vi.mock("../audio", () => ({ play: () => {}, audioCtx: () => null, stopGroup: () => {} }));
 vi.mock("./hud", () => ({
   Hud: class {
     cameraMode = "follow";
-    bar = { status: { style: {}, parentElement: null }, el: { append() {}, classList: { add() {} } }, update() {} };
+    bar = { status: { style: {}, parentElement: null }, el: { append() {}, classList: { add() {} } }, update() {}, tileEl: () => null, picture() {} };
     resources() {} scoreboard() {} select() {} fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} cameraAvailable() {} setTiles() {} destroy() {}
   },
 }));
@@ -102,7 +102,7 @@ describe("step 9 pieces draw", () => {
     expect(calls).toContain("arc");
   });
 
-  it("a page that knows nothing of power-ups plays on in a room that has them (tech PW25)", () => {
+  it("a room with power-ups draws before their art and sounds are there (tech PW25)", () => {
     const n = {}, stat = { arena: "Ley Crossing", tile: 32, grid: trace.pieces.grid, w: 1536, h: 960, stands: [[144, 464], [1392, 464]], base_zone: 192,
       capture_r: 48, teams: ["Red", "Green"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, causes: { gas: { name: "gas", counter: "x" } }, mode: "ctf",
       specials: { ricochet: { name: "bouncing laser", cd: 0, max: 3, strength: "a", weak: "b" } }, special_ids: ["ricochet"], obelisks: [], portal_cd: 2,

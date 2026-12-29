@@ -4,7 +4,8 @@
 // and prints window.__skimPerf. Exits non-zero when a limit fails. No dependencies: CDP over --remote-debugging-pipe.
 //
 // Usage: node scripts/skimmer-bench.mjs [--url http://localhost:5300/skimmer-skirmish?bench=1] [--secs 10] [--warm 5]
-//        [--throttle 4] [--dpr 2] [--me x,y] [--shot out.png] [--json]
+//        [--throttle 4] [--dpr 2] [--w 1280 --h 800] [--me x,y] [--power] [--shot out.png] [--json]
+// --power (tech PW26): the power-ups mode at its fullest (24 ships, 4 clouds, 4 wells); run it at --w 1920 --h 1080 --dpr 1.
 import { spawnSync as harnessSpawn } from "node:child_process";
 import { realpathSync as harnessReal } from "node:fs";
 import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
@@ -20,9 +21,10 @@ import { join } from "node:path";
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 const flag = (k) => process.argv.includes(`--${k}`);
-const url = arg("url", "http://localhost:5300/skimmer-skirmish?bench=1") + (arg("me", null) ? `&me=${arg("me")}` : "");
+const url = arg("url", "http://localhost:5300/skimmer-skirmish?bench=1") + (arg("me", null) ? `&me=${arg("me")}` : "") + (flag("power") ? "&power=1" : "");
 const secs = Number(arg("secs", 10)), warm = Number(arg("warm", 5)), throttle = Number(arg("throttle", 4));
 const dpr = Number(arg("dpr", 2)), shot = arg("shot", null);
+const width = Number(arg("w", 1280)), height = Number(arg("h", 800));
 
 /** [requirement, label, value, limit, "min" | "max"] (tech B2, V6). */
 export const LIMITS = [
@@ -31,11 +33,16 @@ export const LIMITS = [
   ["V6b", "offscreen MB (measured total; budget 96, 64 below 4 GB)", (r) => r.offscreenMB, 96, "max"],
   ["V6", "galaxy layers", (r) => r.layers, 3, "max"],
 ];
+/** With --power as well (tech PW26). */
+export const POWER_LIMITS = [
+  ["PW26", "power-ups ms", (r) => r.ms.power, 1.5, "max"],
+  ["PW26", "p95 frame ms", (r) => r.p95, 33, "max"],
+];
 
 // ---------------------------------------------------------------------------------------------------- CDP over a pipe
 const prof = mkdtempSync(join(tmpdir(), "skimmer-bench-"));
 const chromeArgs = ["--headless=new", "--mute-audio", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
-  `--user-data-dir=${prof}`, "--window-size=1280,800", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required",
+  `--user-data-dir=${prof}`, `--window-size=${width},${height}`, "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required",
   ...(flag("swiftshader") ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []), "about:blank"];
 const chrome = spawn(CHROME, chromeArgs, { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
 chrome.stderr.on("data", () => {});
@@ -63,7 +70,7 @@ async function main() {
   const s = (m, p) => send(m, p, sessionId);
   const evalJs = async (expr) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
   await s("Page.enable");
-  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: dpr, mobile: false });
+  await s("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: dpr, mobile: false });
   await s("Page.navigate", { url });
   await sleep(warm * 1000);
   await s("Emulation.setCPUThrottlingRate", { rate: throttle });
@@ -83,7 +90,7 @@ async function main() {
     p95: r2(fr[Math.min(fr.length - 1, Math.ceil(0.95 * fr.length) - 1)] ?? 0),
     ms: Object.fromEntries(Object.keys(last.ms).map((k) => [k, r2(mean((x) => x.ms[k]))])),
     offscreenMB: last.offscreenMB, budgetMB: last.budgetMB, layers: last.layers, cam: last.cam };
-  const checks = LIMITS.map(([p, label, f, lim, kind]) => ({ p, label, value: f(r), lim, ok: kind === "min" ? f(r) >= lim : f(r) <= lim, kind }));
+  const checks = [...LIMITS, ...(flag("power") ? POWER_LIMITS : [])].map(([p, label, f, lim, kind]) => ({ p, label, value: f(r), lim, ok: kind === "min" ? f(r) >= lim : f(r) <= lim, kind }));
   if (flag("json")) console.log(JSON.stringify({ result: r, checks }));
   else {
     console.log(JSON.stringify(r, null, 1));

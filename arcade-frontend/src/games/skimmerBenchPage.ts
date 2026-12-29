@@ -1,11 +1,30 @@
 // The bench page (?bench=1; v2 step 5, tech B2/V6): Skimmer Skirmish's real client fed a synthetic 12-ship match on
 // the Ley Crossing grid at 15 Hz, no server, with window.__skimPerf on. Driven by scripts/skimmer-bench.mjs (headless
-// Chrome, muted, 4x CPU throttle). &me=x,y parks your ship there (a look at the platform edge).
+// Chrome, muted, 4x CPU throttle). &me=x,y parks your ship there (a look at the platform edge). &power=1 (tech PW26):
+// the power-ups mode at its fullest, 24 ships with 4 gas clouds and 4 wells on the screen.
 import skimmer from "./skimmer";
 import { DT, PHYS, TileGrid, moveSkiff } from "./skimmerLogic";
 import trace from "./skimmerTrace.fixture.json";
 
 const T = 32;
+/** The mode's keys of `static` (skimmer.py POWER) and of view `k` round (cx, cy): new clouds and wells all the time (each
+ *  lives 5 s, so their wall-cut shapes are made during the run), shots, canisters, bursts and pick-ups. */
+export const BENCH_POWER = { spots: [[0, 0, 24], [0, 0, 24]], ids: ["speed", "armor", "health", "emp", "gas", "gravity"],
+  n: { speed: { time: 900, factor: 1.6 }, armor: { time: 900, hull: 50 }, health: { time: 900, hull: 50 }, emp: { time: 900, max: 1, off: 150, speed: 400 },
+    gas: { time: 900, max: 2, life: 150 }, gravity: { time: 900, max: 2, life: 90 } } };
+export function benchPower(k: number, cx: number, cy: number) {
+  const zone = (i: number, life: number) => { const at = k + i * 19, n = Math.floor(at / 75), age = (at % 75) * 2; return { id: 9000 + n * 8 + i, left: Math.max(1, life - age), n }; };
+  const at = (i: number, n: number, r: number) => [Math.round(cx + Math.cos(i * 1.57 + n) * r * 1.5), Math.round(cy + Math.sin(i * 1.57 + n) * r * 0.7)];
+  const gz = [0, 1, 2, 3].map((i) => { const z = zone(i, 150), [x, y] = at(i, z.n, 130); return [z.id, x, y, i % 2, z.left]; });
+  const gw = [4, 5, 6, 7].map((i) => { const z = zone(i, 150), [x, y] = at(i, z.n, 90); return [z.id, x, y, i % 2, z.left > 142 ? z.left - 142 : 0, Math.min(90, z.left)]; });
+  const em = [0, 1, 2, 3].map((i) => [600 + i, cx - 200 + ((k * 27 + i * 90) % 400), cy - 60 + i * 40, 0, i % 2]);
+  const cn = [0, 1, 2, 3].map((i) => { const f = (k + i * 4) % 15, n = Math.floor((k + i * 4) / 15), y = cy - 90 + i * 60; return [20000 + n * 4 + i, cx - 180 + f * 16, y, 240, 0, i % 2, cx + 60, y, i % 2]; });
+  const ev: any[] = [];
+  if (k % 10 === 3) ev.push({ k: "emph", pid: "p1", x: Math.round(cx - 60), y: Math.round(cy + 30), tm: 1 });
+  if (k % 30 === 5) ev.push({ k: "pick", pid: "p2", x: Math.round(cx + 80), y: Math.round(cy - 40) });
+  const w = 900 - k % 890;
+  return { view: { pw: [[0, 3], [1, 4]], em, cn, gz, gw }, ev, me: { b: w, a: [50, w], h: [30, w], w: [[3, 1, 0, w], [4, 1, (k % 100) / 100, w], [5, 2, 0, w]] } };
+}
 export function benchPage(app: HTMLElement) {
   document.title = "Skimmer Skirmish bench";
   const q = new URLSearchParams(location.search);
@@ -21,6 +40,8 @@ export function benchPage(app: HTMLElement) {
     causes: { bolt: { name: "laser", counter: "Strafe across its line" } },
     special_ids: ["ricochet", "seeker", "grenade"],
     specials: Object.fromEntries(["ricochet", "seeker", "grenade"].map((id) => [id, { name: id, cd: 0.6, regen: 9, max: 3, strength: "Placeholder.", weak: "placeholder." }])) };
+  const power = !!q.get("power"), n = power ? 24 : 12;
+  if (power) Object.assign(stat, { pw: { ...BENCH_POWER, spots: [[W / 2 + 120, H / 2 - 60, 24], [W / 2 - 120, H / 2 + 60, 24]] } });
   const canvas = document.createElement("canvas");
   const hud = document.createElement("div"); hud.className = "hud";
   const stage = document.createElement("div"); stage.className = "stage";
@@ -29,10 +50,11 @@ export function benchPage(app: HTMLElement) {
   const g2 = canvas.getContext("2d")!;
   const client = skimmer({ canvas, g2, hud, send: () => {}, meId: "p0", role: "player", toast: () => {} } as any);
   let k = 0;
-  const ships = () => Array.from({ length: 12 }, (_, i) => {
-    const a = k / 15 * 0.6 + i * 0.52, r = 120 + (i % 4) * 60;
+  const ships = () => Array.from({ length: n }, (_, i) => {
+    const a = k / 15 * 0.6 + i * 0.52, r = power ? (i ? 60 + (i % 4) * 35 : 0) : 120 + (i % 4) * 60; // power: all on your screen, you in the middle
     const x = i === 0 && park ? park[0] : W / 2 + Math.cos(a) * r * 1.6, y = i === 0 && park ? park[1] : H / 2 + Math.sin(a) * r * 0.7;
-    return { id: `p${i}`, tm: i % 2, x, y, vx: -Math.sin(a) * 200, vy: Math.cos(a) * 90, hd: 0, a: a + 1.57, hp: 60 + (i * 7) % 40 };
+    return { id: `p${i}`, tm: i % 2, x, y, vx: -Math.sin(a) * 200, vy: Math.cos(a) * 90, hd: 0, a: a + 1.57, hp: 60 + (i * 7) % 40,
+      ...(power && i % 3 === 0 ? { ar: 1 } : {}), ...(power && i % 5 === 1 ? { ds: 1 } : {}) };
   });
   const push = () => {
     const s = ships(), me = s[0];
@@ -47,6 +69,8 @@ export function benchPage(app: HTMLElement) {
       me: { id: "p0", tm: 0, alive: true, rs: 0, hp: me.hp, mana: 70, k: 0, d: 0, c: 0, fl: -1, seq: 0, vx: 0, vy: 0, x: me.x, y: me.y, base: false, sh: 0, sp: "seeker", ch: [2, 1, 0], rf: [0, 0.4, 0.7] } };
     const ev: any[] = k % 45 === 1 ? [{ k: "kill", x: me.x, y: me.y, tm: 1, v: "p3", by: "p2", bt: 0, w: "bolt" }] : [];
     if (k % 15 === 7) ev.push({ k: "burst", x: me.x + 90, y: me.y, tm: 1, a: 0.3, r: Array.from({ length: 16 }, (_, i) => 60 + (i * 37) % 80) });
+    const pw = power ? benchPower(k, me.x, me.y) : null;
+    if (pw) { Object.assign(view, pw.view); Object.assign(view.me, { pw: pw.me }); ev.push(...pw.ev); }
     client.state({ ...view, ev }, [], k === 0 ? stat : undefined, performance.now());
     k++;
   };
