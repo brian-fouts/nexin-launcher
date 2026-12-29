@@ -1425,7 +1425,7 @@ export function powerHint(me: PowerMe | undefined): string {
   return [part("Weapons disabled", me.ds), part("Speed", me.b), part("Armor", me.a?.[1]), part("Health", me.h?.[1])].filter(Boolean).join(" \u00b7 ");
 }
 /** The message lines on taking a power-up: what it does, then (a weapon) how to select it. Two lines, because the message
- *  line has room for 24 characters in a 1280 px window. */
+ *  line is 180 px in a 1280 px window. */
 export function takenLines(id: string, pw: PowerStatic): string[] {
   const n = pw.n[id];
   if (!n) return [];
@@ -1433,8 +1433,8 @@ export function takenLines(id: string, pw: PowerStatic): string[] {
   switch (id) {
     case "speed": return [`Speed: ${Math.round(((n.factor ?? 1) - 1) * 100)}% faster, ${secs} s`];
     case "armor": return [`Armor: stops ${n.hull} damage`];
-    case "health": return [`Health: up to ${n.hull} hull`];
-    case "emp": return [`EMP: weapons off for ${tickSecs(n.off ?? 0)} s`, select];
+    case "health": return [`Health: repairs ${n.hull} hull`];
+    case "emp": return [`EMP: disables weapons ${tickSecs(n.off ?? 0)} s`, select];
     case "gas": return [`Gas: hurts for ${tickSecs(n.life ?? 0)} s`, select];
     case "gravity": return [`Gravity: pulls ships in`, select];
   }

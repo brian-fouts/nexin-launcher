@@ -1395,6 +1395,7 @@ def test_gravity_first_where_two_are_then_gas_and_a_grenade_into_the_well():
     kind, x, _y = g._pw_bot_plan(b, foes)
     assert kind == "gravity" and x >= f.x
     b.pw.timed["gravity"][0] = 0
+    b.pw.timed["gas"][0] = 1  # (with two it would throw one at anyone meanwhile)
     w = zone(g, b, "gravity", 300.0 + 4 * TILE, Y)
     b.charges["grenade"] = 1
     assert g._pw_bot_plan(b, foes) is None  # not noticed yet
@@ -1414,9 +1415,10 @@ def test_gravity_first_where_two_are_then_gas_and_a_grenade_into_the_well():
     assert g._pw_bot_plan(b, foes) is None
 
 
-def test_gas_at_an_enemy_that_holds_something():
+def test_the_last_gas_is_for_an_enemy_that_holds_something():
     g, (b,), (f,) = brawl()
     give(g, b, "gas")
+    b.pw.timed["gas"][0] = 1
     g.pads = []
     b.ai["first"][f.pid] = -9.0
     sx, sy = g.arena.stand[1]
@@ -1433,6 +1435,25 @@ def test_gas_at_an_enemy_that_holds_something():
     assert g._pw_bot_plan(b, [f])[0] == "gas"
     put(b, sx - 6 * TILE, sy)
     assert g._pw_bot_plan(b, [f]) is None
+
+
+def test_gas_at_a_flag_carrier_and_with_a_full_load_at_anyone():
+    g, (b,), (f,) = brawl()
+    give(g, b, "gas")
+    g.pads = []
+    b.ai["first"][f.pid] = -9.0
+    put(b, 700.0, Y)
+    put(f, 700.0 + 3 * TILE, Y)
+    assert math.dist((f.x, f.y), g.arena.stand[1]) > sk.POWER_HOLD
+    assert b.pw.timed["gas"][0] == P["gas"]["max"] == 2 and g._pw_bot_plan(b, [f])[0] == "gas"
+    b.pw.timed["gas"][0] = 1  # the last one: it holds nothing
+    assert g._pw_bot_plan(b, [f]) is None
+    f.carry = 0
+    assert g._pw_bot_plan(b, [f])[0] == "gas"
+    for d in (1.5, 5.5):  # too near for its own ship, too far
+        put(f, 700.0 + d * TILE, Y)
+        b.pw.timed["gas"][0] = 2
+        assert g._pw_bot_plan(b, [f]) is None
 
 
 def into_well(skill):
@@ -1661,9 +1682,26 @@ def test_bots_take_and_use_power_ups_in_a_match(settings, skill):
     assert len(g.arena._fields) <= 2 * sk.MAX_FIELDS and {f[0] for f in g.arena._fields} <= g.arena._goal_set
 
 
+def test_bots_use_gas_in_2_team_capture_the_flag():
+    """One 4-minute match per skill: gas was the rarest weapon there, for want of anyone holding a stand."""
+    used = {}
+    for skill in sk.SKILLS:
+        g = sk.Game({"powerups": True, "bot_skill": skill}, random.Random(4))
+        for i in range(12):
+            g.add_bot(i % 2)
+        g.begin()
+        last = used[skill] = 0
+        for _ in range(240 * 30):
+            g.step(DT)
+            used[skill] += sum(e["k"] == "gas" for i, _t, e, _to in g.events if i > last)
+            last = g.ev_id
+    print(f"\nclouds in 4 minutes: {used}")
+    assert sum(used.values()) >= 1
+
+
 # ------------------------------------------------------------------------------- size and speed
 def loaded(g, zones=8):
-    """The caps of PW8 around the first ship: every zone on its screen, 4 holders with everything, all enemies disabled."""
+    """`zones` clouds and as many wells on the first ship's screen (8 = the caps of PW8), 4 holders with everything."""
     me = next(iter(g.skiffs.values()))
     cx, cy = round(me.x), round(me.y)
     g.pid_seq = max(g.pid_seq, 10000)
@@ -1706,35 +1744,57 @@ def size(v):
 @pytest.mark.parametrize("settings", [{"arena": "Orbital Yards"}, {"arena": "Relay Station", "neutral": True},
                                       {"teams": 4}, {"teams": 4, "mode": "deathmatch"}], ids=str)
 def test_view_size(settings):
-    """PW21: at most 600 B more, 8792 B at worst, with the zones at their caps on one screen and the shots at theirs."""
+    """PW21: at most 600 B more, with all that 4 holders can have out at once on one screen: 4 clouds, 4 wells, 4 canisters
+    and 2 EMP shots."""
     g = game(powerups=True, **settings)
     for i in range(g.seats() if g.nteams > 2 else 12):
         g.add_bot(i % g.nteams)
     g.begin()
-    # The caps are laid over an ordinary fight, the same one whatever the bots do with power-ups. (Two crowds that fight
-    # differently differ by up to 1 KB in the normal game's own part: with 200 shots, all specials and 40 events that
-    # alone can pass 8192 B. In play the worst view is under 4 KB: test_bots_take_and_use_power_ups_in_a_match.)
-    g._pw_bot_worth, g._pw_bot_zones, g._pw_bot_arm = (lambda *_a: 0), (lambda *_a: None), (lambda *_a: None)
-    g._pw_bot_use = lambda *_a: None
     run(g, 240)
     added = worst = 0
     for _ in range(10):
         run(g, 12)
-        me = loaded(g)
-        for i, s in enumerate(g.skiffs.values()):  # a fight round one ship
+        me = loaded(g, 4)
+        ships = list(g.skiffs.values())
+        for i, s in enumerate(ships):  # a fight round one ship
             s.pw.off = 140 if s.alive and i % 3 == 0 else 0
         g.pads[0].update(kind="speed", at=None)
+        g.cans, g.emps = [], []
+        for i in range(4):
+            g._throw(ships[i], me.x + 90, me.y + 40, ("gas", "gravity")[i % 2])
+            g.cans[-1].update(x=me.x - 100.0 - 9 * i, y=me.y - 100.0, tx=me.x + 90, ty=me.y + 40, vx=-118.4, vy=-119.6)
+        for i in range(2):
+            g._pw_emp(ships[i], 2.34)
+            if len(g.emps) <= i:  # an ally or a wall at its muzzle
+                g.emps.append({"id": g.pid_seq, "o": ships[i].pid, "tm": ships[i].side, "a": -2.34})
+            g.emps[-1].update(x=me.x - 110.0, y=me.y - 105.0 - 9 * i)
         fill_bolts(g)
-        for b in g.bolts:
-            b["tm"] = 0
         fill_specials(g)
         for pid in g.skiffs:
             v = g.view(pid, g.ev_id - 40)
             added, worst = max(added, size(v) - size(plain(v))), max(worst, size(v))
-        assert len(g.view(me.pid)["gw"]) == 8
-        g.rics, g.wisps, g.flasks = [], [], []
+        v = g.view(me.pid)
+        assert [len(v[k]) for k in ("gz", "gw", "cn", "em")] == [4, 4, 4, 2]
+        g.rics, g.wisps, g.flasks, g.cans, g.emps = [], [], [], [], []
     print(f"\npower-ups view ({g.arena.name}, {len(g.skiffs)} ships): {added} B added at most, {worst} B at worst")
-    assert added <= 600 and worst <= 8792
+    assert added <= 600
+
+
+@pytest.mark.parametrize("mode", ["capture the flag", "deathmatch"])
+def test_the_worst_view_of_24_bots_in_play(mode):
+    """PW21: 4 teams of 6 bots playing by themselves, nothing filled in: every view of 2 minutes within the normal game's 8192 B."""
+    g = sk.Game({"teams": 4, "powerups": True, "mode": mode}, random.Random(3))
+    for i in range(24):
+        g.add_bot(i % 4)
+    g.begin()
+    worst, zones = 0, 0
+    for k in range(120 * 30):
+        g.step(DT)
+        zones = max(zones, len(g.clouds) + len(g.wells))
+        if k % 10 == 0:
+            worst = max(worst, *(size(g.view(p, g.ev_id - 40)) for p in g.skiffs))
+    print(f"\n24 bots, {mode}: {worst} B at worst, {zones} zones at once")
+    assert zones and worst <= 8192
 
 
 def test_view_size_in_play():

@@ -558,6 +558,7 @@
 .sk-power .cmdtile { width: 84px; height: 39px; padding: 0; }
 .sk-power .cmdtile .hot { left: 3px; top: 1px; font-size: 10px; line-height: 10px; z-index: 1; }
 .sk-power .cmdtile .ic { position: absolute; left: 4px; top: 5px; width: 26px; height: 26px; flex: none; font-size: 21px; line-height: 26px; }
+.sk-power .cmdtile:nth-child(4) .ic, .sk-power .cmdtile:nth-child(5) .ic { left: 7px; } /* EMP and Gas: clear of the Q */
 .sk-power .cmdtile .ic img { width: 26px; height: 26px; max-width: none; max-height: none; object-fit: contain; }
 .sk-power .cmdtile .nm { position: absolute; left: 32px; top: 4px; width: 46px; max-width: none; font: 600 11px/13px system-ui, sans-serif; text-align: left; white-space: nowrap; }
 .sk-power .cmdtile .cost, .sk-secs { position: absolute; top: 18px; font: 600 11px/13px system-ui, sans-serif; font-variant-numeric: tabular-nums; }

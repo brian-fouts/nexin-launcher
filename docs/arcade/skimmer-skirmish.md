@@ -2530,7 +2530,8 @@ standing in the corner is not enough; you (and bots) must fly on at the post.
   then fly straight; on Spoke to their nearest hub corner, then at the post until they touch it.
 - EMP: a seen enemy within 6 tiles with a clear line, the flag carrier first. Gravity: 2-5 tiles, first where two or more enemies
   are within 160 px; then gas into the well, and on Normal and Hard a grenade; Easy bots never
-  follow a well with a grenade. Gas: 2-5 tiles, at an enemy holding a stand, a switch or a well.
+  follow a well with a grenade. Gas: 2-5 tiles, at an enemy carrying a flag or holding a stand, a switch or a
+  power-up spot; with both charges at any enemy it sees. The last charge is kept for the first kind.
   Same aim error, `swap`, `again` and reaction as the other weapons.
 - They sidestep EMP shots and canisters like any shot, leave enemy gas and fly out of a well, each after `reflex` and only the share
   `dodge`. Disabled bots don't press fire and start no new fight. Dark lights tell a bot what they tell a player.
@@ -2579,7 +2580,7 @@ under 4 GB, sounds within 400 KB).
   equally far, and the post reachable by flying at it; with 4 ships never more than one waiting, and it alternates; 5 ships: normal.
 - *Prediction tests:* the PW7 list, with the switch between two wells, and the escape from 110 px with one well and with two on one point.
 - *Information tests:* the allow list above, per viewer and per bot, with the state changed off screen.
-- *Size and speed:* at most 600 B added to a view, 8792 B at worst (8192 B stays with the option off); tick limits as PW10.
+- *Size and speed:* at most 600 B added to a view with 4 clouds, 4 wells, 4 canisters and 2 EMP shots on it; 8192 B at worst in play with 24 bots (PW21); tick limits as PW10.
 - *Off means off:* with the option off every power-up function raises if called, and view and `static` have today's keys (only new `phys`
   numbers). Hashes of all views of a seeded 6v6 match (1800 ticks, `PYTHONHASHSEED=0`) equal `origin/main` for capture the flag, switches
   and deathmatch; put them in the commit message.
@@ -2616,7 +2617,7 @@ frame.
 *Done means:* a local match with all six works, with the step 3 art and sounds in place from the start; a benchmark of at most a
 minute at 4x throttle (PW26) shows at most 1.5 ms for all power-up drawing and a median of 30 fps or more.
 - **Built 2026-12-29** (game-dev). Played locally with all six, at 1280 and 1920. Choices the plan left open or that differ from it:
-  - A pick-up says two short lines, one after the other ("EMP: weapons off for 5 s", then "Wheel or Q to select it"): the message
+  - A pick-up says two short lines, one after the other ("EMP: disables weapons 5 s", then "Wheel or Q to select it"): the message
     line has 180 px at 1280 and the plan's one sentence was cut. Boosts say one line.
   - Seconds left on the boosts and "Weapons disabled" are in the hint row, before the flag hint; armor left is in the hull bar's text.
   - A well's sound stops at the match's end: 400 ms after the views stop, and when the page closes.
@@ -2637,14 +2638,22 @@ picks up only what it is already touching, and never selects or fires.
   never reads the refill timer: one it saw go, or found empty, counts as empty for 20 s (Spoke 10 s) by its own count.
 - **Weapons:** with nobody to shoot at it gets a loaded timed weapon ready, as a player would (else the `swap` time ate nearly every chance),
   and stays on it 0.6 s for another chance. Gas: "holding" is within 4 tiles of a stand, switch or spot (guards roam 3); in Deathmatch, with
-  nothing to hold, any enemy 2-5 tiles off. A grenade into a well only if it lands 1.5 s or more into the pull, and before its end.
+  nothing to hold, any enemy 2-5 tiles off. Since the review also at a flag carrier, and with both charges at any enemy it sees; the last
+  charge is kept for carriers and holders. A grenade into a well only if it lands 1.5 s or more into the pull, and before its end.
   Easy bots also spare a well whose canister is still flying, and one they would throw past.
 - **Zones:** gas by the shortest open way, wells outward; round the edge of one in the way, or wait outside when it covers the goal or the
   passage. Its own side's zones it ignores.
 - **Disabled:** no fight or intruder job, and without a job it keeps away from the nearest enemy. A dark enemy is worth 10 points more.
 - **Deathmatch** has no jobs: the best spot against the nearest fight, looked at every `think` s.
 - Measured, 4 minutes, 12 bots (24 at 4 teams): 15-21 pick-ups; the job takes 2-7% of their time (Deathmatch 20%); captures at 4 teams 8
-  against 10 without the mode. Gas is the rarest: about 1 use for 10 of gravity in 2-team capture the flag, for want of anyone holding a stand.
+  against 10 without the mode. Gas was the rarest there; with the review's rule 21 clouds in
+  nine 4-minute 2-team capture the flag matches (3 a skill), 7 before it, next to 35 wells.
+- **Known limit:** Spoke Station, 3 teams: Blue's bots take about 75-80% of power-ups, because their attack route (clockwise_target, the
+  diagonal) and rally spot (rally_spot, tile 23.5,24.5, 1 tile from the post) are at the hub; same traffic with the option off, and no win
+  advantage seen. 4 teams: Green's bots take most and Red's fewest; geometry ruled out, bot cause not found. Tried: no rally spot within 7
+  tiles of a power-up spot, plus an unseen spot worth 70 instead of 45 when no team-mate was near it in 10 s: Red + Green went from 21% to
+  35% (even = 67%). Next idea: alternate the packs' direction per wave together with those two rules; that touches capture balance, so it
+  is its own step.
 
 **Step 6. Reviews and the one deploy** (arcade-backend, arcade-frontend, matchmaker-frontend). cto and game-designer review the branch
 and the verifier plays it locally; fixes go back to steps 2-5. Then rebase, push to `main`, `scripts/ci/live.sh --wait 15 <commit>`, one short

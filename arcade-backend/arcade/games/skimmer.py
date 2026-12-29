@@ -220,7 +220,7 @@ POWER_FEW = 4  # ships at Start, or fewer: one waits at a time, the spots taking
 POWER_TOUCH, POWER_TOUCH_POST = R + 12, 36.0  # px to a spot; to one inside a wall post (a hull stops 15-16 px from it)
 POWER_ZONES = 8  # clouds a room, and wells
 POWER_HUSH = _s(0.5)  # after the selected timed weapon ran out: presses on their way are forgotten
-POWER_CAUSES = {"gas": {"name": "gas", "counter": "Leave the cloud: it lasts 5 s and stops at walls."}}
+POWER_CAUSES = {"gas": {"name": "gas", "counter": "Leave the cloud: it lasts 5\u00a0s and stops at walls."}}
 PULL_R, PULL_C = SKIMMER_PHYS["pull_radius"], SKIMMER_PHYS["pull_centre"]
 PULL_K = (PULL_C - SKIMMER_PHYS["pull_rim"]) / PULL_R
 
@@ -2750,9 +2750,12 @@ class Game(BaseGame):
                     return "emp", *aim(e, POWER["emp"]["speed"])
         if "gas" in have:
             spots = [(p["x"], p["y"]) for p in (*self.pads, *self.obelisks)] + ([] if self.dm or self.sw else self.arena.stand)
-            for e in foes:  # (Deathmatch has nothing to hold: anyone)
+            # at anyone in Deathmatch (nothing to hold), at a flag carrier, or with a full load; the last charge is kept for
+            # those and for enemies that hold something
+            free = self.dm or q.timed["gas"][0] >= POWER["gas"]["max"]
+            for e in foes:
                 if lob(e.x, e.y) and not inside(gassed, POWER["gas"]["radius"], e.x, e.y) and \
-                        (self.dm or any(dist(e.x, e.y, *p) <= POWER_HOLD for p in spots)):
+                        (free or e.carry is not None or any(dist(e.x, e.y, *p) <= POWER_HOLD for p in spots)):
                     return "gas", *aim(e, GRENADE["speed"])
         return None if lone is None else ("gravity", *aim(lone, GRENADE["speed"]))
 

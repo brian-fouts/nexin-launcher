@@ -247,12 +247,14 @@ already 7.8-8.1 KB of the 8 KB limit (N2). The spots are open and reachable; the
 
 **Movement and prediction**
 
-PW1 One formula, server and client, per ship per tick, in this order: (a) v = speed x carrier x boost x input + conveyor, as
-   today; (b) the pull of **one** well: the nearest to the ship's position at the start of the tick among those that
-   pull this ship now (PW3, PW5) with r < 160; equal r: the lowest id. It moves the ship toward the centre by
-   min((200 - r) x DT, r); r < 1e-9 gives none; (c) v += that move / DT, cap 480, then `_slide` (≤ 8 px sub-steps). Wells never add up.
-   Pull has no line-of-sight test (it pushes you against a wall, the slide holds you). Test: 2 coincident wells and an idle
-   ship: the same path as with one, at rest once in the centre, < 0.01 px a tick after.
+PW1 One formula, server (`Game.move`) and client (`moveSkiff`), per ship per tick, in this order: (a) v = speed x carrier x
+   boost x input + the conveyor's carry; (b) unless its spawn shield is up, the pull of **one** well: the nearest to the ship's
+   position at the start of the tick, among other sides' wells that pull now (PW3, PW5) with r < 160; equally near: the oldest.
+   Toward the centre at 200 - r px/s (`pull_centre` 200 in the middle, `pull_rim` 40 at `pull_radius` 160), at most r px in the
+   tick, so it never overshoots; r < 1e-9 gives none. That is added to v, so input, conveyor and pull act at once; (c) the sum is
+   capped at 480 px/s, then `_slide` (sub-steps of at most 8 px). Wells never add up. No line-of-sight test: the pull presses
+   you against a wall and the slide holds you there. Tests: 2 coincident wells = the same path as one; an idle ship from 159 px
+   is within 0.01 px of the centre after 60 ticks and stays there.
 PW2 Well centres (and cloud centres) are rounded to whole px when created, and the server simulates with the rounded values,
    so the wire carries exactly what it uses. Time is counted in integer ticks, never float seconds.
 PW3 A well is announced before it pulls: `arm` = 8 ticks (0.27 s) with no pull, then 90 ticks of pull. The view carries both,
@@ -279,11 +281,13 @@ PW7 Tests: server trace cases replayed by vitest to 1e-6 px: boosted; boosted di
 PW8 Room caps: ≤ 8 clouds and ≤ 8 wells (oldest dropped), ≤ 2 of each per ship. Two spots at 20 s, or one at 10 s, and 30 s of life mean ≤ 4
    holders, so play never reaches 8. EMP shots and canisters count in `projectiles()`; clouds and wells do **not** (they
    would push lasers out of the 200).
-PW9 Gas: a ship whose centre is within 80 px, with a clear line, takes 4 damage on its first tick inside and then at most once per 6 ticks
-   (its own integer timer, which runs on outside, so stepping out and in gives nothing extra). A cloud lasts 150 ticks: 25 hits = 100;
-   crossing 160 px at 3.2 px a tick = at most 9 hits = 36. Distance first, then `los`; first cloud that hits (oldest id) gets the hit
-   and the kill credit. Gas, EMP and the drawn cloud use the same line rule (`los`: a one-way bar blocks both ways). Health goes back in
-   whole points (1 every 3 ticks, 50 in all), so it never makes `hp` a fraction.
+PW9 Gas, once a tick after all ships moved, before the clouds age: a living, unshielded ship of another side whose centre is
+   within 80 px of a cloud's, with a clear line, takes 4 damage, then nothing from any cloud for 6 ticks (one timer per ship,
+   `gas_at`, which runs on outside: stepping out and in, or a second cloud, gives nothing extra). A cloud lasts 150 ticks: 25 hits
+   = 100; crossing 160 px at 3.2 px a tick = at most 9 hits = 36. Distance first, then `los`; the oldest cloud that reaches it
+   gets the hit and the kill credit. Armor takes gas like any damage. Gas, EMP and the drawn cloud use the same line rule (`los`:
+   a one-way bar blocks both ways). Health goes back in whole points (1 every 3 ticks while the hull isn't full, 50 in all, for
+   30 s at most), so it never makes `hp` a fraction.
 PW10 Tick at 24 bots, 200 projectiles, 8 + 8 zones, everyone in a zone and boosted: T1's 24-ship limits (≤ 6 / 20 ms, printed) and
    ≤ 0.5 ms median (Mac) above the same run with the option off.
 PW11 The pick-up is resolved once per tick after all ships moved (nearest wins; tie: lower pid order), not inside `_tick_skiff`,
@@ -324,8 +328,10 @@ PW19 A waiting power-up's kind is sent only when its pad is in the viewer's full
    Off-screen canisters are plain grenade dots (the kind isn't told), EMP shots plain missile dots.
 PW20 Clouds and wells are culled by their edge, not their centre: sent when |dx| ≤ screen half + max(VIEW_MARGIN, radius),
    same for dy. With today's margin a 160 px well 250-310 px above you would be visible ground with nothing drawn.
-PW21 Size: ≤ 600 B added to any player's view at the caps of PW8. Limits in this mode: median ≤ 4096 B, worst ≤ 8792 B; with
-   the option off 8192 B stays. No event per gas hit (24 ships x 4 a second): the client plays gas from `gz` and your own `hp`.
+PW21 Size: at most 600 B added to any player's view with all that play can put on one screen: 4 holders' 4 clouds, 4 wells, 4
+   canisters and 2 EMP shots (measured 546-575 B). Median <= 4096 B, and the worst view of 24 bots on 4 teams stays within the
+   normal game's 8192 B (measured 4.7 KB). There is no separate total for this mode. No event per gas hit (24 ships x 4 a
+   second): the client plays gas from `gz` and your own `hp`.
 PW22 Bots read the same facts PW18-PW19 give a player in their seat: pad kind only inside BOT_SCREEN; "taken at" only if it saw
    the pad change; `disabled` and `armor` as yes/no on screen; never armor left, timers, or an enemy's timed weapon. Test with
    the state changed off screen: the bot's decision inputs are identical.

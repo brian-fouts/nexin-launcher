@@ -354,6 +354,7 @@ arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_mat
 arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[normal-capture the flag-4]
 arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[normal-deathmatch-2]
 arcade/tests/test_skimmer_powerups.py::test_bots_take_and_use_power_ups_in_a_match[normal-switches-2]
+arcade/tests/test_skimmer_powerups.py::test_bots_use_gas_in_2_team_capture_the_flag
 arcade/tests/test_skimmer_powerups.py::test_tick_cost_with_every_zone_on_everyone
 arcade/tests/test_skimmer_switches.py::test_tick_budget_in_switches[Orbital Yards]
 arcade/tests/test_skimmer_switches.py::test_tick_budget_in_switches[Relay Station]

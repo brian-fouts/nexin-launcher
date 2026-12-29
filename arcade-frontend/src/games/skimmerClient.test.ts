@@ -891,7 +891,7 @@ describe("power-ups mode (feedback 140fa5ba, step 4)", () => {
   it("taking one: the lines on the message line, its sound louder than another ship's", () => {
     client.state(pview({}), [], pstat, 0);
     client.state(pview({ w: [row(3)] }, [{ k: "pick", x: 100, y: 60, pid: "me" }, { k: "got", p: "emp" }]), [], undefined, 67);
-    expect(messages).toEqual(["EMP: weapons off for 5 s", "Wheel or Q to select it"]);
+    expect(messages).toEqual(["EMP: disables weapons 5 s", "Wheel or Q to select it"]);
     client.state(pview({ w: [row(3)] }, [{ k: "pick", x: 180, y: 60, pid: "<b>bot</b>" }]), [], undefined, 134);
     expect(sounds.filter((s) => s.name === "sk2_power").map((s) => s.vol)).toEqual([0.35, 0.16]);
     expect(messages).toHaveLength(2);
@@ -986,6 +986,7 @@ describe("power-ups mode (feedback 140fa5ba, step 4)", () => {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync(new URL("./hud.css", import.meta.url), "utf8") as string;
     expect(css).toMatch(/\.sk-power > \.cmdbar-grid \{ grid-template-columns: repeat\(3, 84px\) !important; grid-auto-rows: 39px; \}/);
+    expect(css).toMatch(/\.sk-power \.cmdtile:nth-child\(4\) \.ic, \.sk-power \.cmdtile:nth-child\(5\) \.ic \{ left: 7px; \}/); // EMP and Gas: clear of the Q
     const { SK_CENTRE_W, SK_CENTRE_ROWS } = await import("./skimmerLogic");
     expect([3 * 84 + 2 * GAP, 2 * 39 + GAP]).toEqual([SK_CENTRE_W, SK_CENTRE_ROWS[5]]);
     const rules = css.split("\n").filter((l) => l.includes(".sk-power") || l.includes(".sk-secs"));
