@@ -180,6 +180,8 @@ check "live: unknown commit or option: usage error" "rc=2 rc=2" "$(live nosuch |
 
 check "build: CI runs backend tests without the simulations (scripts/test-sims.sh runs them before merge)" 1 \
   "$(grep -c 'test-backend.sh "\$svc" -q -m "not slow and not sim"' "$DIR/ci/build.sh")"
+check "arcade-backend's tests run on 3 cores, and its image has xdist for it" "1 1" \
+  "$(grep -c 'arcade-backend || par=(-n 3' <(sed 's/ \]\]//' "$DIR/ci/build.sh")) $(grep -c '^pytest-xdist' "$DIR/../arcade-backend/requirements.txt")"
 check "test-sims.sh runs the sim set and the slow tests, which run nowhere else" 1 "$(grep -c -- '-q -m "sim or slow" "$@"' "$DIR/test-sims.sh")"
 
 check "build: frame budgets scaled for the Pis" 1 "$(grep -c '^export NEXIN_PERF_SCALE=4' "$DIR/ci/build.sh")"

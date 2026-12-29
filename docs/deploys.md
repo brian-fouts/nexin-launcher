@@ -85,7 +85,9 @@ Every Pi worker is one build engine. Adding a Pi to the cluster (workload-type=p
 ran, and a verdict. Each build log also ends with a line `== build stats: <service> on <engine>, <s>s, load <1 5 15>`.
 **Add a Pi** when the median wait is over 2 minutes, or when the build stats regularly show load over 4 (the Pi's
 4 cores are full and builds are slowing the games). On 2026-12-19 the long pole was arcade-backend's tests
-(13 min in its own job), not the number of Pis.
+(13 min in its own job), not the number of Pis. On 2026-12-29 they had grown to 21 min of a 25 min deploy, on one core:
+they now run on 3 (`scripts/ci/build.sh`, pytest-xdist). Tests see only the backend's folder there: one that reads another
+folder passes on the Mac and fails in CI, so run `scripts/test-backend.sh arcade-backend` before pushing backend tests.
 
 # Release-based deploys (deploys don't wait for players)
 

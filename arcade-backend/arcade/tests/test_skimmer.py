@@ -1601,7 +1601,10 @@ def _lasers(g, a, packets, ticks):
 def test_held_fire_follows_the_marks_as_in_the_page_s_recorded_run(run, least):
     """CTO review 2026-12-28. The run the real page made on its own clock (skimmerHeldFire.test.ts: jitter, every 9th packet
     lost, the mouse flicked): the real server fires exactly what that test's copy of the rule fired."""
-    f = json.loads((Path(__file__).parents[3] / "arcade-frontend/src/games/skimmerLasers.fixture.json").read_text())[run]
+    front = Path(__file__).parents[3] / "arcade-frontend/src/games/skimmerLasers.fixture.json"
+    if not front.exists():
+        pytest.skip("needs a full checkout (the Docker test mounts only the backend)")
+    f = json.loads(front.read_text())[run]
     g, a = _shooter("ricochet")
     a.mana = 100.0
     by = {}

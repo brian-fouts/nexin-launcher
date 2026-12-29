@@ -31,6 +31,9 @@ fi
 private_sfx_copy "$ROOT/private-sfx" "$svc"  # into <frontend>/public/sfx, kept out of git status (image tag stays clean)
 sounds_catalog_gate "$svc"
 
+# arcade-backend's 6500 tests took 21 min one after another (2026-12-29): on 3 cores, what the engine may use of the Pi's 4.
+# A failure is rerun alone, one at a time (test-backend.sh), so a time budget missed under this load gets a quiet second try.
+par=(); [[ "$svc" != arcade-backend ]] || par=(-n 3 --dist worksteal)
 tags=$(mktemp)
 case "$svc" in
   *-frontend)
@@ -38,7 +41,7 @@ case "$svc" in
     TAGS_FILE="$tags" scripts/build-push.sh --no-push "$svc" ;;
   *)
     TAGS_FILE="$tags" scripts/build-push.sh --no-push "$svc"
-    TEST_IMAGE=$(awk '{ print $2 }' "$tags") scripts/test-backend.sh "$svc" -q -m "not slow and not sim" ;;  # sims run before merge (scripts/test-sims.sh)
+    TEST_IMAGE=$(awk '{ print $2 }' "$tags") scripts/test-backend.sh "$svc" -q -m "not slow and not sim" ${par[@]+"${par[@]}"} ;;  # sims run before merge (scripts/test-sims.sh)
 esac
 image=$(awk '{ print $2 }' "$tags")
 [[ "${image##*:}" == "$(git rev-parse --short=12 HEAD)" ]] || { echo "built $image, not this commit's clean tag: refusing" >&2; exit 1; }
