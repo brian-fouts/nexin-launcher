@@ -10,7 +10,7 @@ import { TEAMS } from "./ships";
 import { atlasFromPics, drawFrame, runJobAsync, sizedCanvas, type Atlas, type Cam } from "./atlas";
 import { runJob } from "./jobs";
 import {
-  ARC_S, EMP_DIRS, POWER_IDS, POWER_R, STREAKS, STREAK_LEN, STREAK_SETS, STREAK_T, WELL_DARK, WISP_R, gasCut, newCut, streakAngle, streakR,
+  ARC_S, EMP_DIRS, POWER_IDS, POWER_R, STREAKS, STREAK_LEN, STREAK_SETS, STREAK_T, WELL_OWN, WISP_R, gasCut, newCut, outlineIn, streakAngle, streakR,
   type Cut, type PowerId, type Sight,
 } from "./power";
 
@@ -86,8 +86,10 @@ interface Well { id: number; x: number; y: number; team: number; own: boolean; p
 export class PowerZones {
   private cs: Cloud[] = [];
   private ws: Well[] = [];
-  private crest: CanvasGradient[] = []; // the lip's gradients, one a team
+  private side = sizedCanvas(N, N).getContext("2d")!; // where a cloud's lip is made
+  private lips: [CanvasGradient, CanvasGradient][] = []; // one pair a team
   constructor(private at: Atlas) {
+    outlineIn(0, 0); // its table is made at load, not by the first cloud
     for (let i = 0; i < SLOTS; i++) {
       const cv = sizedCanvas(N, N);
       this.cs.push({ id: -1, x: 0, y: 0, team: 0, own: false, from: 0, to: 0, lip: false, seen: false, cv, g: cv.getContext("2d")!, cut: newCut(), path: null });
@@ -134,34 +136,51 @@ export class PowerZones {
   }
 
   /** A cloud's body in its canvas: crests in the team's body tone over its deep tone, folds by thickness, cut to the
-   *  true shape; `lip` = the thicker, brighter last 5 px of the gas (an enemy's). At a wall it just stops. */
+   *  true shape, whose round edge wavers up to 3 px inward. `lip` = the brighter edge of an enemy's gas, 2 to 10 px thick
+   *  and faint to strong by the same vapour. At a wall it just stops. */
   private bake(c: Cloud, lip: boolean) {
-    const g = c.g, tm = TEAMS[c.team] ?? TEAMS[0], F = this.at.frames, wi = F.wisps, fo = F.folds, W = WISP_R * 2;
-    const p = new Path2D();
-    for (let i = 0; i < c.cut.n; i++) { const x = Math.cos(c.cut.a[i]) * c.cut.r[i], y = Math.sin(c.cut.a[i]) * c.cut.r[i]; if (i) p.lineTo(x, y); else p.moveTo(x, y); }
+    const g = c.g, tm = TEAMS[c.team] ?? TEAMS[0], F = this.at.frames, wi = F.wisps, fo = F.folds, W = WISP_R * 2, R = POWER_R.gas, n = c.cut.n;
+    const p = new Path2D(), seed = c.id % 97;
+    const put = (a: number, r: number) => p.lineTo(Math.cos(a) * r, Math.sin(a) * r); // the first lineTo of a path starts it
+    for (let i = 0; i < n; i++) {
+      const a = c.cut.a[i], a1 = i + 1 < n ? c.cut.a[i + 1] : TAU, open = c.cut.r[i] > R - 0.01;
+      put(a, open ? R - outlineIn(a, seed) : c.cut.r[i]);
+      if (!open || c.cut.r[(i + 1) % n] <= R - 0.01) continue;
+      const m = Math.ceil((a1 - a) / 0.03); // the round edge in steps of 2 px, so it never shows corners
+      for (let q = 1; q < m; q++) { const b = a + (a1 - a) * q / m; put(b, R - outlineIn(b, seed)); }
+    }
     p.closePath();
     c.path = p; c.lip = lip;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
-    g.clearRect(0, 0, N, N);
-    g.save();
-    g.setTransform(S, 0, 0, S, N / 2, N / 2);
-    g.clip(p);
     const turn = hash(c.id, 3, 17) * TAU;
+    const start = (q: CanvasRenderingContext2D) => {
+      q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.globalCompositeOperation = "source-over"; q.clearRect(0, 0, N, N);
+      q.setTransform(S, 0, 0, S, N / 2, N / 2);
+    };
+    const wisps = (q: CanvasRenderingContext2D) => { q.rotate(turn); q.drawImage(this.at.canvas, wi.x, wi.y, wi.w, wi.h, -W / 2, -W / 2, W, W); q.rotate(-turn); };
+    if (lip) { // on the side canvas: a wide soft edge torn by the crests, then a faint thin one that never quite goes
+      const e = this.side, tone = TEAMS[c.team] ? c.team : 0, [wide, thin] = this.lips[tone] ??= [this.lipOf(e, tone, 11, 1, 0.87), this.lipOf(e, tone, 5, 2.5, 0.25)];
+      start(e);
+      e.fillStyle = wide; e.fillRect(-R, -R, R * 2, R * 2);
+      e.globalCompositeOperation = "destination-in"; wisps(e);
+      e.globalCompositeOperation = "source-over"; e.fillStyle = thin; e.fillRect(-R, -R, R * 2, R * 2);
+    }
+    start(g);
+    g.save();
+    g.clip(p);
+    wisps(g);
     g.rotate(turn);
-    g.drawImage(this.at.canvas, wi.x, wi.y, wi.w, wi.h, -W / 2, -W / 2, W, W);
     g.globalCompositeOperation = "source-in"; g.fillStyle = tm.body; g.fillRect(-W, -W, W * 2, W * 2);
     g.globalCompositeOperation = "destination-over"; g.fillStyle = tm.deep; g.fillRect(-W, -W, W * 2, W * 2);
     g.globalCompositeOperation = "destination-in"; g.drawImage(this.at.canvas, fo.x, fo.y, fo.w, fo.h, -fo.w / 2, -fo.h / 2, fo.w, fo.h);
-    if (lip) {
-      g.globalCompositeOperation = "source-over";
-      g.fillStyle = this.crest[c.team] ??= this.lipOf(g, K[TEAMS[c.team] ? c.team : 0].streak);
-      g.fillRect(-W, -W, W * 2, W * 2);
-    }
+    g.rotate(-turn);
+    if (lip) { g.globalCompositeOperation = "source-over"; g.drawImage(this.side.canvas, -R, -R, R * 2, R * 2); }
     g.restore();
   }
-  private lipOf(g: CanvasRenderingContext2D, col: string) {
-    const R = POWER_R.gas, l = g.createRadialGradient(0, 0, R - 9, 0, 0, R), a = (v: number) => col.replace("rgb", "rgba").replace(")", `,${v})`);
-    l.addColorStop(0, a(0)); l.addColorStop(0.45, a(0.22)); l.addColorStop(0.8, a(0.85)); l.addColorStop(1, a(0.95));
+
+  /** A lip's gradient: nothing `from` px inside the radius, `a` from `to` px inside it. */
+  private lipOf(g: CanvasRenderingContext2D, team: number, from: number, to: number, a: number) {
+    const R = POWER_R.gas, l = g.createRadialGradient(0, 0, R - from, 0, 0, R - to), col = K[team].streak.replace("rgb", "rgba"), at = (v: number) => col.replace(")", `,${v})`);
+    l.addColorStop(0, at(0)); l.addColorStop(0.5, at(a * 0.35)); l.addColorStop(1, at(a));
     return l;
   }
 
@@ -193,15 +212,15 @@ export class PowerZones {
     g.setTransform(k, 0, 0, k, cam.ox, cam.oy);
   }
 
-  /** Every well: the ground (with its lip unless it is your own side's), the streaks, the core. Over the walls, uncut.
+  /** Every well: the ground (with its torn fringe unless it is your own side's), the streaks, the core. Over the walls, uncut.
    *  Still in its warning; the claws open and the first streaks start on the first pulling tick. 2 drawImage a well. */
   drawWells(g: CanvasRenderingContext2D, now: number, cam: Cam) {
     for (const w of this.ws) {
       if (w.id < 0) continue;
       const over = now - w.to, t = now - w.pull;
       if (over >= ZONE_FADE) { w.id = -1; continue; }
-      const fade = over > 0 ? 1 - over / ZONE_FADE : 1, own = w.own || over >= 0; // the lip and streaks go on the last tick
-      drawFrame(g, this.at, own ? "ground" : key(w.team).ground, w.x, w.y, 0, 1, (w.own ? 0.2 / WELL_DARK : 1) * fade, cam);
+      const fade = over > 0 ? 1 - over / ZONE_FADE : 1, own = w.own || over >= 0; // the fringe and streaks go on the last tick
+      drawFrame(g, this.at, own ? "ground" : key(w.team).ground, w.x, w.y, 0, 1, (w.own ? WELL_OWN : 1) * fade, cam);
       if (t >= 0 && over < 0) this.streaks(g, w, t);
       drawFrame(g, this.at, t >= 0 ? "core" : "gravcan0", w.x, w.y, 0, t >= 0 ? 1 : 1.15, fade, cam);
     }
@@ -212,7 +231,7 @@ export class PowerZones {
     for (let n = Math.max(0, last - STREAK_SETS); n <= last; n++) {
       const r = streakR(t - n * every);
       if (r < 9) continue;
-      const tail = Math.min(POWER_R.well - 1, r + STREAK_LEN), a = (0.35 + 0.35 * (1 - r / POWER_R.well)) * (w.own ? 0.5 : 1);
+      const tail = Math.min(POWER_R.well - 1, r + STREAK_LEN), a = (0.35 + 0.35 * (1 - r / POWER_R.well)) * (w.own ? 0.7 : 1) * Math.min(1, (tail - r) / 8); // a new one fades in as it grows
       if (tail - r < 0.5) continue;
       for (let pass = 0; pass < 3; pass++) { // a thin faint tail, thicker and brighter to the head: soft ends
         const r1 = Math.min(tail, r + STREAK_LEN * (pass === 0 ? 1 : pass === 1 ? 0.72 : 0.42)), r0 = r + pass * 0.5;

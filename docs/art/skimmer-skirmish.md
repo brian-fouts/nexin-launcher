@@ -596,7 +596,7 @@ grenade, EMP burst, cloud start to end, well warning to end, plates springing of
 
 ### Built (plan step 3, artist 2026-12-29): what step 4 calls
 Files: `skimmerArt/power.ts` (pixels, maths; pure), `skimmerArt/powerDraw.ts` (canvas), both byte-copied to `matchmaker-frontend/src/skimmer/art/`.
-- **Load, only when `static.pw` exists:** `buildPowerArtAsync(teams)` -> `PowerArt {atlas, zones}`; count it with `canvasBytes` (3.8 MB atlas + 3.3 MB cloud pool);
+- **Load, only when `static.pw` exists:** `buildPowerArtAsync(teams)` -> `PowerArt {atlas, zones}`; count it with `canvasBytes` (3.8 MB atlas + 3.3 MB cloud pool + 0.4 MB lip canvas);
   `setShipExtras(fx, plat, power.atlas)`; `pads: st.pw.spots` in the `bakeArena` map; `loadClips(SKIMMER_POWER_CLIPS)` (`audio.ts`; add the five to `SFX` / `SFX_VOL`, volumes in 9;
   stop `sk2_well` when the match ends). A new match: `zones.clear()`.
 - **Each newest view:** `zones.clouds(g.gz, mine, sight, now)` and `zones.wells(g.gw, mine, now)`: rows as sent, `mine(side)` false for a watcher, `now` in seconds and the same clock as the
@@ -605,8 +605,10 @@ Files: `skimmerArt/power.ts` (pixels, maths; pure), `skimmerArt/powerDraw.ts` (c
   angle, t, cam)`, `drawCanister(g, pw, fx, kind, side, x0, y0, landX, landY, u, t, cam)`, `drawEmpBurst(g, pw, fx, side, x, y, age, reach, cam)` with `reach = empReach(x, y, sight)` kept from the `emph` event.
 - **Ships:** `ShipState.armor` (`ar`), `.disabled` (`ds`), `.armorOff` = s since `ar` went away on a living ship (plates spring off; leave unset on death).
 - **HUD icons:** `powerIconCanvas(pw, "emp" | "gas" | "gravity")`, 64 x 64.
-- **Different from the brief:** its own third atlas (1012 x 932) instead of room in the FX and ship atlases, so with the option off those stay byte for byte the same; the well's ground is 208 x 208 (not 256) to
-  hold 0.45 Mpx; a well is 2 `drawImage` + its streaks as line calls. Measured (Chrome, 4x CPU throttle, worst frame of PW26): 41 `drawImage`, 0.3 ms mean, 1.0 ms p95, cloud bake at most 1 ms of script.
+- **Different from the brief:** its own third atlas (1016 x 932) instead of room in the FX and ship atlases, so with the option off those stay byte for byte the same; the well's ground is 208 x 208 (not 256) to
+  hold 0.45 Mpx; a well is 2 `drawImage` + its streaks as line calls. Measured (Chrome, 4x CPU throttle, worst frame of PW26): 41 `drawImage`, 0.3 ms mean, 1.0 ms p95, cloud bake: see the review 1 pass.
+- **Review 1 pass (same calls, nothing changes for step 4):** all five fixes built. The gas outline comes in by 0 to 3 px (`outlineIn`), its lip is a soft gradient torn by the vapour; cuts at
+  walls are untouched. Your own well uses a 132 x 132 ground. Measured at 4x throttle: 41 `drawImage`, 0.29 ms mean, 1.1 ms p95; 400 cloud bakes: 0.8 ms p95, 1.0 ms p99, 1.1 ms worst.
 - **Sounds:** chosen from measurements, spectrograms and the sources' descriptions; nobody has listened. All flagged for review.
 - **Review images:** `node tools/skimmer-power-review/run.mjs` from `arcade-frontend` (into its gitignored `.out/`).
 

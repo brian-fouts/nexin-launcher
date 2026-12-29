@@ -2,7 +2,7 @@
 // run at the pull's speed, the budgets, and nothing changes with the option off.
 import { describe, expect, it } from "vitest";
 import {
-  ARMOR, EMP_DIRS, GAS_RAYS, POWER_IDS, POWER_R, PULL, STREAK_T, STREAK_SETS, WELL_PX, armorPlates, darkHull, empArc, empReach, gasCut, inCut, powerLayers, powerUp,
+  ARMOR, EMP_DIRS, GAS_RAYS, POWER_IDS, POWER_R, PULL, STREAK_T, SCRATCHES, STREAK_SETS, WELL_DARK, WELL_PX, armorPlates, darkHull, empArc, empReach, gasCut, inCut, outlineIn, powerLayers, powerUp, scratch,
   streakR, wellGround, type Sight,
 } from "./power";
 import { ARMOR_OFF, pack } from "./atlas";
@@ -51,6 +51,11 @@ describe("the gas is drawn where it hurts (PU6)", () => {
     expect(checked).toBe(12000);
     expect(wrong).toBe(0);
   });
+  it("the drawn outline comes in by 0 to 3 px, unevenly", () => {
+    const v = Array.from({ length: 360 }, (_, i) => outlineIn(i * Math.PI / 180, 4));
+    expect(Math.min(...v)).toBeGreaterThanOrEqual(0); expect(Math.max(...v)).toBeLessThanOrEqual(3);
+    expect(Math.max(...v) - Math.min(...v)).toBeGreaterThan(1.5);
+  });
   it("in the open it is the whole circle", () => {
     const cut = gasCut(300, 200, () => 1);
     expect(Math.min(...cut.r.slice(0, cut.n))).toBe(80);
@@ -81,18 +86,21 @@ describe("the gravity well (PU7)", () => {
     for (let t = 0.05; t < STREAK_T; t += 0.1) expect((streakR(t - 1e-4) - streakR(t + 1e-4)) / 2e-4).toBeCloseTo(200 - streakR(t), 2);
     expect(STREAK_T / STREAK_SETS).toBeCloseTo(0.54, 2);
   });
-  it("ground and lip end at 160, darkest in the middle, never over 0.35", () => {
-    const o = wellGround(TEAMS[1]), N = WELL_PX, c = N / 2;
-    let lip = 0;
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const r = Math.hypot(x + 0.5 - c, y + 0.5 - c) * 320 / N;
-      if (r >= 160) expect(alpha(o, x, y)).toBe(0);
-      if (r > 153) lip = Math.max(lip, alpha(o, x, y));
+  it("the ground ends at 160 with a step (0.16), 0.45 at the core; an enemy's has separate radial scratches, no ring", () => {
+    const o = wellGround(TEAMS[1]), own = wellGround(null), N = WELL_PX, at = (im: typeof o, r: number, a: number) => alpha(im, Math.floor(im.w / 2 + Math.cos(a) * r * im.w / 320), Math.floor(im.h / 2 + Math.sin(a) * r * im.w / 320));
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) * 320 / N >= 160) expect(alpha(o, x, y)).toBe(0);
+    for (const im of [o, own]) expect(at(im, 1, 0)).toBeCloseTo(WELL_DARK, 1);
+    let bare = 0, marks = 0, was = false;
+    for (let i = 0; i < 1440; i++) {
+      const a = i / 1440 * Math.PI * 2, v = at(o, 155.5, a);
+      expect(at(own, 153, a)).toBeGreaterThan(0.1); expect(at(own, 153, a)).toBeLessThan(0.2);
+      if (v < 0.22) bare++;
+      if (v > 0.3 && !was) marks++;
+      was = v > 0.3;
     }
-    expect(alpha(o, c, c)).toBeCloseTo(0.35, 1);
-    expect(lip).toBeGreaterThan(0.4);
-    const own = wellGround(null); // your own side's: no lip
-    expect(alpha(own, 48, 1)).toBeLessThan(0.03);
+    expect(bare / 1440).toBeGreaterThan(0.5); // most of the edge is plain ground
+    expect(marks).toBeGreaterThan(30);
+    for (let i = 0; i < SCRATCHES; i++) { const [, len, w] = scratch(i); expect(len).toBeGreaterThanOrEqual(8); expect(len).toBeLessThanOrEqual(26); expect(w).toBeGreaterThanOrEqual(1.5); expect(w).toBeLessThanOrEqual(2.5); }
   });
 });
 
@@ -115,6 +123,11 @@ describe("on the ships (PU9)", () => {
       if (t.design === "eye") expect(lum(off, 36)).toBeLessThan(0.5 * lum(on, 36));
       expect(lum(off, 6)).toBeLessThan(0.12);
       for (let i = 3; i < on.d.length; i += 4 * 97) expect(off.d[i]).toBeCloseTo(on.d[i], 2);
+    }
+    for (const t of [0, 2, 3]) { // art review 1: the template's whole hull is dark, no bright glints left
+      const on = shadeGeometry(geoGeometry(), TEAMS[t]), off = darkHull(TEAMS[t], geoGeometry()); let a = 0, b = 0, top = 0;
+      for (let i = 0; i < on.d.length; i += 4) if (on.d[i + 3] > 0.9) { a += on.d[i] + on.d[i + 1] + on.d[i + 2]; b += off.d[i] + off.d[i + 1] + off.d[i + 2]; top = Math.max(top, Math.min(off.d[i], off.d[i + 1], off.d[i + 2])); }
+      expect(b / a).toBeLessThan(0.65); expect(top).toBeLessThan(0.42);
     }
     const red = darkHull(TEAMS[0], geoGeometry());
     let r = 0, g2 = 0;

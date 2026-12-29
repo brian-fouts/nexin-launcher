@@ -72,6 +72,9 @@ const shipRow = (team: number, dark = false) => {
   return [["plain", s({})], ["armor", s({ armor: true })], ["shield", s({ shield: 2 })], ["armor + shield", s({ armor: true, shield: 2 })], ["disabled", s({ disabled: true })],
     ["disabled, still, critical", s({ disabled: true, hp: lvl(0), move: NaN })], ["critical", s({ hp: lvl(0) })], ["armor + flag", s({ armor: true, carry: team ? 0 : 1 })]] as [string, HTMLCanvasElement][];
 };
+/** The ship looks as an ordinary 1280 x 720 screen shows them: hulls of 42 device px. */
+const ships1x = () => sheet(8, ALL.flatMap((team) => ([["plain", {}], ["armor", { armor: true }], ["shield", { shield: 2 }], ["armor+shield", { armor: true, shield: 2 }], ["disabled", { disabled: true }], ["dis.+critical", { disabled: true, hp: lvl(0) }], ["critical", { hp: lvl(0) }], ["pen", { pen: true }]] as [string, Partial<A.ShipPose>][])
+  .map(([l, o]): [string, HTMLCanvasElement] => [l, crop(frame(O, 900, 560, 1280, 720, { ships: [{ x: 900, y: 560, team, move: 0, ...o }] }, 1), 110, 80)])));
 const crowd = (x: number, y: number): Partial<A.ShipPose>[] => ALL.map((t) => ({ x: x + [-46, 42, -30, 34][t], y: y + [-28, -34, 40, 30][t], team: t, move: t }));
 const strip = (n: number, f: (i: number) => [string, HTMLCanvasElement], cols = n) => sheet(cols, Array.from({ length: n }, (_, i) => f(i)));
 
@@ -87,10 +90,12 @@ const SHEETS: Record<string, () => HTMLCanvasElement> = {
   "game-1920-spoke": () => frame(S, 752, 752, 1920, 1080, { up: [["gas", 752, 752]], ships: crowd(752, 700).map((p) => ({ ...p, y: p.y! + 20 })), gas: [[840, 640, 2, 1], [600, 850, 3, 1]], well: [[640, 640, 1, 1.2]], mine: 0 }, 1),
   "gas-teams": () => sheet(4, [...ALL.map((t): [string, HTMLCanvasElement] => ["enemy " + "RGBY"[t], near(O, 900, 560, { gas: [[900, 560, t, 1]], ships: crowd(900, 560), mine: -1 }, 640, 640)]), ...ALL.map((t): [string, HTMLCanvasElement] => ["own " + "RGBY"[t], near(O, 900, 560, { gas: [[900, 560, t, 1]], ships: crowd(900, 560), mine: t }, 640, 640)])]),
   "well-teams": () => sheet(4, [...ALL.map((t): [string, HTMLCanvasElement] => ["enemy " + "RGBY"[t], near(O, 900, 560, { well: [[900, 560, t, 1.3]], ships: crowd(900, 560) }, 1160, 1160)]), ...ALL.map((t): [string, HTMLCanvasElement] => ["own " + "RGBY"[t], near(O, 900, 560, { well: [[900, 560, t, 1.3]], ships: crowd(900, 560), mine: t }, 1160, 1160)])]),
-  "zones-grey": () => grey(sheet(2, [["gas", near(O, 900, 560, { gas: [[900, 560, 1, 1]], ships: crowd(900, 560) }, 1000, 1000)], ["well", near(O, 900, 560, { well: [[900, 560, 1, 1.3]], ships: crowd(900, 560) }, 1160, 1000)]])),
+  "zones-grey": () => grey(sheet(2, (["gas", "well"] as const).flatMap((z) => [-1, 1].map((mine): [string, HTMLCanvasElement] => [`${mine < 0 ? "enemy" : "own"} ${z}`, near(O, 900, 560, { [z]: [[900, 560, 1, 1.3]], ships: crowd(900, 560), mine }, 1160, 1160)])))),
+  "ships-1x": () => ships1x(),
+  "ships-1x-grey": () => grey(ships1x()),
   "gas-walls": () => sheet(3, ([[O, 700, 400], [O, 1024, 560], [R, 900, 500], [R, 1024, 700], [S, 700, 640], [O, 612, 420]] as [string, number, number][]).map(([m, x, y]) => [`${m} ${x},${y}`, near(m, x, y, { gas: [[x, y, 1, 1]] }, 640, 640)])),
   "strip-hover": () => strip(6, (i) => [`${(i * 0.4).toFixed(1)} s`, near(O, OX, OY, { up: [["emp", OX, OY]], at: i * 0.4 }, 180, 180, 1.5)]),
-  "strip-throws": () => strip(6, (i) => { const u = i / 5; return [`u ${u.toFixed(1)}: grenade, gas, gravity`, near(O, 900, 560, { over: (g, c, t) => { A.drawGrenade(g, fx, 820, 510, 980, 510, u, t + u, c); P.drawCanister(g, pw, fx, 0, 0, 820, 560, 980, 560, u, t + u * 1.3, c); P.drawCanister(g, pw, fx, 1, 3, 820, 610, 980, 610, u, t + u * 1.3, c); P.drawEmpShot(g, pw, fx, 1, 820 + 160 * u, 650, 0, t + u, c); } }, 660, 620)]; }, 3),
+  "strip-throws": () => strip(6, (i) => { const u = i / 5; return [`u ${u.toFixed(1)}: grenade, gas, gravity, EMP, missile`, near(O, 900, 560, { over: (g, c, t) => { const x = 820 + 160 * u; A.drawGrenade(g, fx, 820, 495, 980, 495, u, t + u, c); P.drawCanister(g, pw, fx, 0, 0, 820, 535, 980, 535, u, t + u * 1.3, c); P.drawCanister(g, pw, fx, 1, 3, 820, 573, 980, 573, u, t + u * 1.3, c); P.drawEmpShot(g, pw, fx, 1, x, 605, 0, t + u, c); for (let k = 9; k > 1; k--) if (x - k * 10 > 815) A.drawPuff(g, fx, x - k * 10, 633, k * 0.025, A.PUFF.life, k, c); A.drawMissile(g, fx, 1, x, 633, 0, t + u, c); } }, 660, 620)]; }, 3),
   "strip-emp": () => { const [x, y] = [700, 430]; const r = empReach(x, y, sight(O)); return strip(8, (i) => { const u = [0, 0.03, 0.06, 0.1, 0.13, 0.2, 0.28, 0.34][i]; return [`${u} s`, near(O, x, y, { ships: [{ x: x + 30, y: y + 12, team: 1, disabled: true, move: NaN }], over: (g, c) => P.drawEmpBurst(g, pw, fx, 0, x, y, u, r, c) }, 520, 520)]; }, 4); },
   "strip-gas": () => strip(8, (i) => { const u = [0, 0.05, 0.1, 0.2, 2.5, 4.9, 5.04, 5.12][i]; return [`${u} s`, near(O, 900, 560, { gas: [[900, 560, 1, u]] }, 620, 620)]; }, 4),
   "strip-well": () => strip(8, (i) => { const u = [0, 0.2, 0.3, 0.6, 1.2, 3.2, 3.3, 3.38][i]; return [`${u} s`, near(O, 900, 560, { well: [[900, 560, 1, u]] }, 1160, 1160, 0.6)]; }, 4),
@@ -106,7 +111,7 @@ function perf() {
   (g as unknown as { drawImage: unknown }).drawImage = (...a: unknown[]) => { n++; di(...a); };
   const s = sight(O), gas = [[1, 900, 560, 0, 100], [2, 760, 430, 1, 90], [3, 1100, 480, 0, 80], [4, 1000, 640, 1, 70]], well = [[1, 860, 470, 1, 0, 60], [2, 1080, 600, 0, 0, 50]], mine = (t: number) => t === 0;
   const bakes: number[] = [];
-  for (let i = 0; i < 40; i++) { pw.zones.clear(); const a = performance.now(); pw.zones.clouds([gas[i % 4]], mine, s, 10); bakes.push(performance.now() - a); }
+  for (let i = 0; i < 400; i++) { pw.zones.clear(); const a = performance.now(); pw.zones.clouds([gas[i % 4]], mine, s, 10); bakes.push(performance.now() - a); }
   pw.zones.clear();
   const reach = empReach(760, 430, s), ms: number[] = [];
   for (let f = 0; f < 120; f++) {
@@ -122,6 +127,6 @@ function perf() {
   ms.sort((a, b) => a - b); bakes.sort((a, b) => a - b);
   const mean = ms.reduce((a, b) => a + b, 0) / ms.length;
   const af = Object.entries(pw.atlas.frames), px = af.filter(([k]) => !/^(off\.|armor|plate)/.test(k)).reduce((a, [, f]) => a + f.w * f.h, 0);
-  return { drawImage: n, meanMs: mean, p95Ms: ms[114], bakeMedianMs: bakes[20], bakeMaxMs: bakes[39], atlas: [pw.atlas.canvas.width, pw.atlas.canvas.height], fxMpx: px / 1e6, shipMpx: (af.reduce((a, [, f]) => a + f.w * f.h, 0) - px) / 1e6, buildMs };
+  return { drawImage: n, meanMs: mean, p95Ms: ms[114], bakeMedianMs: bakes[200], bakeP95Ms: bakes[380], bakeP99Ms: bakes[396], bakeMaxMs: bakes[399], atlas: [pw.atlas.canvas.width, pw.atlas.canvas.height], fxMpx: px / 1e6, shipMpx: (af.reduce((a, [, f]) => a + f.w * f.h, 0) - px) / 1e6, buildMs };
 }
 Object.assign(window, { __names: Object.keys(SHEETS), __sheet: (n: string) => SHEETS[n]().toDataURL("image/png"), __perf: perf });

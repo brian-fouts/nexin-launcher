@@ -236,17 +236,33 @@ export function gasFolds(): Img {
   }
   return o;
 }
-/** The well's ground: black from alpha 0 at 160 px to 0.35 in the middle; with a team, its soft 4 px lip that ends on
- *  160. Without: your own side's, and what fades at the end. */
-export const WELL_DARK = 0.35, WELL_PX = 208;
+/** The well's ground: a step to alpha 0.16 just inside 160 px, rising to 0.45 at the core. With a team: a torn fringe of
+ *  radial scratches in its colour, their outer ends on 160, fading inward; no line or glow joins them (art review 1).
+ *  Without: your own side's (drawn at two thirds), and what fades at the end. */
+export const WELL_RIM = 0.16, WELL_DARK = 0.45, WELL_PX = 208, WELL_OWN = 2 / 3, WELL_OWN_PX = 132, SCRATCHES = 56;
+/** Scratch i: its angle, length (8-26 world px) and width at the outer end (1.5-2.5). */
+export const scratch = (i: number): [number, number, number] =>
+  [(i + 0.95 * (hash(i, 3, 161) - 0.5)) / SCRATCHES * Math.PI * 2, 8 + 18 * hash(i, 5, 162) ** 1.3, 1.5 + hash(i, 7, 163)];
 export function wellGround(team: Team | null): Img {
-  const N = team ? WELL_PX : 96, o = img(N, N), R = POWER_R.well, col = team ? hex(team.body) : null;
+  const N = team ? WELL_PX : WELL_OWN_PX, o = img(N, N), R = POWER_R.well, col = team ? hex(team.body) : null, sub = 3;
+  const sc = Array.from({ length: SCRATCHES }, (_, i) => scratch(i));
   for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
-    const r = Math.hypot(px + 0.5 - N / 2, py + 0.5 - N / 2) * 2 * R / N;
+    const x = (px + 0.5 - N / 2) * 2 * R / N, y = (py + 0.5 - N / 2) * 2 * R / N, r = Math.hypot(x, y);
     if (r >= R) continue;
-    put(o, px, py, 0.01, 0.01, 0.02, WELL_DARK * smooth(0, 1, 1 - r / R) ** 0.7);
-    if (col) { const an = Math.atan2(py + 0.5 - N / 2, px + 0.5 - N / 2), v = 0.55 + 0.45 * smooth(0.35, 0.65, fbm(Math.cos(an) * 3.2 + 7, Math.sin(an) * 3.2 + 7, 3, 151)); // a glow on the plates, not a drawn line
-      const a = (0.62 * smooth(R - 7, R - 2.5, r) + 0.16 * smooth(R - 20, R - 3, r)) * v * (1 - smooth(R - 3, R, r)); put(o, px, py, col[0], col[1], col[2], a); }
+    put(o, px, py, 0.01, 0.01, 0.02, mix(WELL_RIM, WELL_DARK, 1 - r / R) * (1 - smooth(R - 4, R, r)));
+    if (!col || r < R - 28) continue;
+    let a = 0; // supersampled: a scratch is about one pixel wide here
+    for (let k = 0; k < sub * sub; k++) {
+      const sx = x + ((k % sub + 0.5) / sub - 0.5) * 2 * R / N, sy = y + ((Math.floor(k / sub) + 0.5) / sub - 0.5) * 2 * R / N, sr = Math.hypot(sx, sy), an = Math.atan2(sy, sx);
+      if (sr >= R) continue;
+      for (const [sa, len, w] of sc) {
+        const u = (R - sr) / len;
+        if (u >= 1) continue;
+        let d = Math.abs(an - sa) % (Math.PI * 2); d = Math.min(d, Math.PI * 2 - d);
+        if (d * sr < w / 2 * (1 - 0.5 * u)) { a += 0.6 * (1 - u); break; }
+      }
+    }
+    if (a) put(o, px, py, col[0], col[1], col[2], a / (sub * sub));
   }
   return o;
 }
@@ -284,6 +300,14 @@ export function gasCut(x: number, y: number, sight: Sight, out: Cut = newCut(), 
   out.n = n;
   return out;
 }
+/** How far (world px, 0-3) the drawn outline comes in at angle a, so the edge is vapour, not a circle. `seed` = the cloud. */
+export function outlineIn(a: number, seed: number): number {
+  const N = 256;
+  if (!OUTLINE.length) for (let i = 0; i < N; i++) { const q = i / N * Math.PI * 2; OUTLINE.push(3 * smooth(0.25, 0.75, fbm(Math.cos(q) * 5 + 40, Math.sin(q) * 5 + 40, 3, 171))); }
+  const u = ((a / (Math.PI * 2) + seed * 0.618) % 1 + 1) % 1 * N, i = Math.floor(u) % N, f = u - Math.floor(u);
+  return OUTLINE[i] * (1 - f) + OUTLINE[(i + 1) % N] * f;
+}
+const OUTLINE: number[] = []; // worked out once: a bake only looks it up
 /** Is the point (dx, dy) from the centre inside the drawn cloud? (Tests compare it with the server's rule.) */
 export function inCut(c: Cut, dx: number, dy: number): boolean {
   let inside = false;
@@ -331,13 +355,21 @@ export function armorPiece(q: number): FxLayer {
   return { im, ax: f.w / 2 - x0, ay: f.h / 2 - y0, s: SCALE };
 }
 /** A disabled ship's hull: the same steel and enamel with every light out. The eye: iris at a quarter of its brightness
- *  behind a dull lens. The template: its core a dead glass diamond in the team's deep tone. */
+ *  behind a dull lens. The template: its core a dead glass diamond in the team's deep tone, its enamel at half brightness
+ *  (hue kept), the bright glints and white levers down to 40% (art review 1). */
 export function darkHull(team: Team, g: GBuf): Img {
   const off: GBuf = { ...g, emT: new Float32Array(g.emT.length), emH: new Float32Array(g.emH.length) };
   const o = shadeGeometry(off, team), on = team.design === "eye" ? shadeGeometry(g, team) : null, K = SCALE / 4, lens = 0.56 * SHIP_R * 4, deep = hex(team.deep), c = [0, 0, 0], n = [0, 0, 1];
   if (on) {
     const pu = pupil();
     over(on, pu, Math.round((on.w - pu.w) / 2), Math.round((on.h - pu.h) / 2));
+  }
+  if (!on) for (let i = 0; i < o.d.length; i += 4) {
+    const hi = Math.max(o.d[i], o.d[i + 1], o.d[i + 2]), lo = Math.min(o.d[i], o.d[i + 1], o.d[i + 2]);
+    if (hi <= 0) continue;
+    const metal = hi > 0.25 ? (0.25 + (Math.min(1, hi) - 0.25) * 0.2) / hi : 1; // dark steel stays, white comes down to 0.4
+    const k = mix(metal, 0.5, smooth(0.25, 0.5, (hi - lo) / hi));
+    o.d[i] *= k; o.d[i + 1] *= k; o.d[i + 2] *= k;
   }
   for (let py = 0; py < o.h; py++) for (let px = 0; px < o.w; px++) {
     const x = (px + 0.5 - o.w / 2) / K, y = (py + 0.5 - o.h / 2) / K, i = (py * o.w + px) * 4;
@@ -368,7 +400,7 @@ export function powerLayers(teamIdx: number[], geo?: { eye?: GBuf; geo?: GBuf })
   m.set("emp0", L(empShot(0), 4)); m.set("emp1", L(empShot(1), 4));
   m.set("core", L(wellCore(), 4));
   m.set("wisps", L(gasWisps(), 192 / (2 * WISP_R))); m.set("folds", L(gasFolds(), 1));
-  m.set("ground", L(wellGround(null), 96 / (2 * POWER_R.well)));
+  m.set("ground", L(wellGround(null), WELL_OWN_PX / (2 * POWER_R.well)));
   m.set("armor", L(armorPlates(), SCALE));
   let eye = geo?.eye, gm = geo?.geo;
   for (const i of teamIdx) {
