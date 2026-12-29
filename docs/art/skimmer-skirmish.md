@@ -582,6 +582,18 @@ grenade, EMP burst, cloud start to end, well warning to end, plates springing of
 
 **What stays temporary:** nothing.
 
+### Review 1 (art-director 2026-12-29): FAIL, one pass. Where this differs from the sections above, this wins
+1. **Enemy's well (6): the lip goes.** At game size it is a drawn coloured circle. The edge is the ground itself plus a torn fringe:
+   - Ground: alpha 0.16 at the rim, not 0 (it steps from 0 to 0.16 between r 160 and 156), rising to 0.45 at the core.
+   - Fringe, baked in the team's ground picture: about 56 radial scratches, outer ends on exactly 160, each 8 to 26 px long inward, 1.5 to 2.5 px wide,
+     unevenly spaced, team body tone, alpha 0.6 at the outer end to 0 inward. No tangential line and no glow band joins them.
+   - It is there from the first frame, still, and goes on the last pulling tick, as the lip did.
+2. **Your own side's well (6):** same ground shape at two thirds strength (rim 0.11, core 0.3), streaks at 0.7 of the enemy's alpha (not 0.5), still no fringe.
+3. **Disabled red, blue, yellow (7):** the enamel drops to 50% brightness with its hue kept, and the hull's bright edge glints and white levers to 40%. Core and seams stay as built. The eye stays as built.
+4. **Enemy's gas lip (5):** an even bright rim makes the cloud a glass disc. Vary it along the edge with the vapour's own noise: 2 to 10 px thick, alpha 0.25 to 0.9; the
+   outline itself may come in by up to 3 px. The true size stays.
+5. **Images:** `strip-throws` shows the EMP shot beside a seeker missile (today it is cut off at the bottom); `zones-grey` shows enemy and own side by side for gas and well; one ship sheet at 1x (42 px hulls), colour and grey.
+
 ### Built (plan step 3, artist 2026-12-29): what step 4 calls
 Files: `skimmerArt/power.ts` (pixels, maths; pure), `skimmerArt/powerDraw.ts` (canvas), both byte-copied to `matchmaker-frontend/src/skimmer/art/`.
 - **Load, only when `static.pw` exists:** `buildPowerArtAsync(teams)` -> `PowerArt {atlas, zones}`; count it with `canvasBytes` (3.8 MB atlas + 3.3 MB cloud pool);
