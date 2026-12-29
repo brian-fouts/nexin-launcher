@@ -67,7 +67,7 @@ def test_the_lobby_offers_bot_skill_and_bad_values_play_as_normal():
 def test_the_rows_are_the_plans():
     keys = ("err", "react", "lead", "bomb", "hop")
     assert {k: tuple(v[x] for x in keys) for k, v in F.BOT_SKILL.items()} == {
-        "easy": (60, 0.7, 0.4, 0.01, False), "normal": (34, 0.3, 0.7, 0.03, True), "hard": (22, 0.15, 0.9, 0.05, True)}
+        "easy": (60, 0.7, 0.4, 0.01, False), "normal": (34, 0.3, 0.7, 0.03, True), "hard": (22, 0.3, 0.9, 0.05, True)}
 
 
 # ------------------------------------------------------------------------------------------------ each row is used

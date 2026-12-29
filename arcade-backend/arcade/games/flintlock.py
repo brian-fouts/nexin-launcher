@@ -135,13 +135,14 @@ POWER_BACK = 45.0
 
 BOT_ROLES = ["runner", "hunter", "defender"]
 BOT_GUN = {"runner": "blunderbuss", "hunter": "volley", "defender": "musket"}
-# The lobby's bot skill (owner 3e65ed4f). err: units of aim error at the target; react: s from first sight to first shot;
+# The lobby's bot skill (owner 3e65ed4f). err: units of aim error at the target; react: s from first sight to first shot
+# (never under 0.3, a good player online: owner 2026-12-29);
 # lead: share of the true lead; bomb: chance per tick to throw one; hop: jumps along straight level ground while
 # carrying a flag or chasing a carrier.
 BOT_SKILL = {
     "easy": {"err": 60, "react": 0.7, "lead": 0.4, "bomb": 0.01, "hop": False},
     "normal": {"err": 34, "react": 0.3, "lead": 0.7, "bomb": 0.03, "hop": True},
-    "hard": {"err": 22, "react": 0.15, "lead": 0.9, "bomb": 0.05, "hop": True},
+    "hard": {"err": 22, "react": 0.3, "lead": 0.9, "bomb": 0.05, "hop": True},
 }
 BOT_WAIT = 10.0  # s a bot carrier waits at its stand for its own stolen flag before it goes after the thief
 HOP_TILES = 4  # clear straight level tiles ahead that a bot hop needs (a flat jump covers 3.6)

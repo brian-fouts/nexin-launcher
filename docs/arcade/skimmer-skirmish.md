@@ -241,10 +241,12 @@ the angle error), so bounce walls extend where a shot works without changing its
 |---|---|---|---|---|
 | Easy | 7.0° | 0.7 | 0.6 s | 0.50 / 0.24 / 0.15 |
 | **Normal** | 3.5° | 0.9 | 0.35 s | 0.81 / **0.45** / 0.27 |
-| Hard | 2.0° | 1.0 | 0.2 s | 0.87 / 0.65 / 0.41 |
+| Hard | 2.0° | 1.0 | 0.3 s | 0.87 / 0.65 / 0.41 |
 
 Normal at 8 tiles = 0.45 (target 40-50%: PASS). Lead uses the target's current velocity (no drift to estimate).
 Reaction = from first sight to the first shot and to a new target. Bots use the same energy, specials and pen.
+No skill reacts faster than 0.3 s, a good player online (owner 2026-12-29; Hard was 0.2 s; same floor in Capture the
+Flag, was 0.15 s, and Nexin Nebula, was 0.2 s). Aim is unchanged.
 
 > 2026-12-28 (8872185d, last section): bouncy and grenade have **no refire gap** (one shot per press, charges are the only
 > limit) and a bouncy hit does **34**, so three kill. The tables below are updated.

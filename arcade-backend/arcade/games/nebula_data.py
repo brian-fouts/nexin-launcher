@@ -156,7 +156,7 @@ DEATH_KEEP = 0.5
 # ------------------------------------------------------------------------------------------------ bots
 AIM_SPREAD = 3.5  # degrees: the Normal bot, and the spread every balance table assumes
 BOT_SKILL = {"easy": {"err": 7.0, "lead": 0.7, "react": 0.6}, "normal": {"err": AIM_SPREAD, "lead": 0.9, "react": 0.35},
-             "hard": {"err": 2.0, "lead": 1.0, "react": 0.2}}  # Skimmer's skills
+             "hard": {"err": 2.0, "lead": 1.0, "react": 0.3}}  # Skimmer's skills; react never under 0.3 s (owner 2026-12-29)
 BOT_SHOPS_EVERY = 1.0  # s between two looks into the shop (T5)
 # bots with the other hulls on (Balance v1, section 4, "Bots and hulls")
 BOT_MOST = {"scout": 3, "dreadnought": 1}  # of a hull in a team, flown or saved for; two of any other

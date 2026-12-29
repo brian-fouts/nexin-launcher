@@ -184,7 +184,8 @@ WEAPONS = ["bolt"] + SPECIAL_IDS
 
 # ------------------------------------------------------------------------------------------------ bots
 # Bot skill (step 1): aim error = Gaussian s.d. of the angle per shot, lead = fraction of the true lead applied from
-# the target's last-seen velocity, reaction = from first sight to the first shot.
+# the target's last-seen velocity, reaction = from first sight to the first shot
+# (never under 0.3 s, a good player online: owner 2026-12-29).
 # Owner 2026-12-26 ("good examples of what would be considered skill. lets scale that with bot difficulty"; "depending on
 # their difficulty rating, they will do more or less to avoid getting hit"):
 #   swap    s to change the selected special before it can fire (a player's wheel or Q)
@@ -202,7 +203,7 @@ BOT_SKILL = {  # Rules v2 "Bot skill"
              "dodge": 0.35, "reflex": 0.4, "weave": 0.0, "think": 1.5, "slip": 10.0, "again": 1.5},
     "normal": {"err": 3.5, "lead": 0.9, "react": 0.35, "swap": 0.6, "waste": 0.3, "settle": 0.4, "allies": True,
                "dodge": 0.65, "reflex": 0.22, "weave": 0.5, "think": 0.6, "slip": 4.0, "again": 0.8},
-    "hard": {"err": 2.0, "lead": 1.0, "react": 0.2, "swap": 0.2, "waste": 0.0, "settle": 0.0, "allies": True,
+    "hard": {"err": 2.0, "lead": 1.0, "react": 0.3, "swap": 0.2, "waste": 0.0, "settle": 0.0, "allies": True,
              "dodge": 0.95, "reflex": 0.15, "weave": 0.85, "think": 0.25, "slip": 0.0, "again": 0.3},
 }
 DODGE_THINK = 3  # ticks between a bot's looks at the shots around it (0.1 s), staggered by bot index
