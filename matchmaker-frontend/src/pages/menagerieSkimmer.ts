@@ -8,14 +8,17 @@ import {
   drawBounceBolt, drawBounceFlash, drawExplosion, drawGrenade, drawLaser, drawMissile, drawPuff, drawShip, drawShipDeath,
   drawStand, hpFromHullLevel, indexArena, newPose, shrapnelReach, NEUTRAL_FLAG, PUFF, type ArenaIndex, type ArenaMap, type Atlas, type Cam, type GalaxyLayer, type PlatformArt,
 } from '../skimmer/art/atlas'
+import { buildPowerArtAsync, drawCanister, drawEmpBurst, drawEmpShot, drawPowerUp, type PowerArt } from '../skimmer/art/powerDraw'
+import { POWER_IDS, empReach } from '../skimmer/art/power'
 import { TEAMS } from '../skimmer/art/ships'
 import {
-  ACTION_TIME, CAPTURE_R, CLOSE_ZOOM, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GAME_ZOOM, HOME, MOVING_ACTIONS, SKIMMER_ACTIONS,
-  SKIMMER_GAITS, SKIMMER_LABELS, TILE, WEAPONS, damageLevel, movePath, panPath, solidAt, teamFromAddress,
-  type SkimmerAction, type SkimmerGait, type SkimmerView,
+  ACTION_TIME, ARMOR_ON, CAPTURE_R, CLOSE_ZOOM, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, FLIGHT, GAME_ZOOM, HOME, MOVING_ACTIONS, PADS, POWER_ACTIONS, POWER_LABELS, POWER_MAP, POWER_TIME, SKIMMER_ACTIONS,
+  SKIMMER_GAITS, SKIMMER_LABELS, TILE, WEAPONS, ZONE_AT, damageLevel, movePath, panPath, sightOver, solidAt, teamFromAddress, wallBars,
+  type PowerAction, type SkimmerAction, type SkimmerGait, type SkimmerView,
 } from './menagerieSkimmerLogic'
 
 const MAP: ArenaMap = { grid: DECK_MAP, tile: TILE, stands: DECK_STANDS, neutral: DECK_NEUTRAL, capture_r: CAPTURE_R }
+const POWER_ARENA: ArenaMap = { grid: POWER_MAP, tile: TILE, stands: [], neutral: null, capture_r: CAPTURE_R, pads: PADS }
 const BAKE = 4 // deck canvas px per world px (drawn up to 8.1 in the close-up)
 const LASER_SPEED = 800 // px/s, lasers and missiles alike (rule 15)
 const TARGET = { x: HOME.x + 60, y: HOME.y - 90 } // where the ship fires (upper right, open deck)
@@ -32,11 +35,15 @@ export class SkimmerStage {
   private deck: HTMLCanvasElement | null = null
   private strip: HTMLCanvasElement | null = null // plain deck under the bottom row
   private galaxy: GalaxyLayer[] = []
-  private ix: ArenaIndex = indexArena(MAP)
+  private power: PowerArt | null = null
+  private sight = sightOver(wallBars(POWER_MAP))
+  private empRays = empReach(ZONE_AT.x, ZONE_AT.y, this.sight)
+  private map: ArenaMap
+  private ix: ArenaIndex
   private raf = 0
   team: number
   gait: SkimmerGait = 'move'
-  acting: SkimmerAction | null = null
+  acting: SkimmerAction | PowerAction | null = null
   dead = false
   private gaitT0 = 0 // set in the constructor, from `clock`
   private actT0 = 0
@@ -56,6 +63,8 @@ export class SkimmerStage {
   private clock: () => number
   constructor(private host: HTMLElement, readonly view: SkimmerView, team = 0, clock: () => number = () => performance.now()) {
     this.clock = clock
+    this.map = view === 'power' ? POWER_ARENA : MAP
+    this.ix = indexArena(this.map)
     this.gaitT0 = clock()
     this.team = view === 'eye' ? 1 : teamFromAddress(window.location.search, team)
     host.prepend(this.canvas)
@@ -65,15 +74,15 @@ export class SkimmerStage {
     await new Promise((ok) => setTimeout(ok, 0)) // let the page paint "loading" first
     const t0 = performance.now()
     // generated in the art worker (src/skimmer/art/worker.ts), all four sets at once: the page never stalls
-    const [ships, fx, plat, galaxy] = await Promise.all([buildShipAtlasAsync([0, 1, 2, 3]), buildFxAtlasAsync([0, 1, 2, 3]), buildPlatformArtAsync(), buildGalaxyLayersAsync(this.g)])
-    this.ships = ships; this.fx = fx; this.plat = plat; this.galaxy = galaxy
+    const [ships, fx, plat, galaxy, power] = await Promise.all([buildShipAtlasAsync([0, 1, 2, 3]), buildFxAtlasAsync([0, 1, 2, 3]), buildPlatformArtAsync(), buildGalaxyLayersAsync(this.g), this.view === 'platform' ? null : buildPowerArtAsync([0, 1, 2, 3])])
+    this.ships = ships; this.fx = fx; this.plat = plat; this.galaxy = galaxy; this.power = power
     const tb = performance.now()
-    const cols = DECK_MAP[0].length, rows = DECK_MAP.length
+    const cols = this.map.grid[0].length, rows = this.map.grid.length
     const d = document.createElement('canvas')
     d.width = cols * TILE * BAKE; d.height = rows * TILE * BAKE
     const dg = d.getContext('2d')!
     dg.setTransform(BAKE, 0, 0, BAKE, 0, 0)
-    bakeArena(dg, { x: 0, y: 0, w: cols * TILE, h: rows * TILE }, MAP, this.plat)
+    bakeArena(dg, { x: 0, y: 0, w: cols * TILE, h: rows * TILE }, this.map, this.plat)
     this.deck = d
     const rows2 = ['~~~~~~~~~~~~~~~~', '................', '................', '................', '~~~~~~~~~~~~~~~~']
     const sp = document.createElement('canvas'), SW = 16 * TILE
@@ -97,10 +106,10 @@ export class SkimmerStage {
     const s = this.ships!
     return {
       gaits: [...SKIMMER_GAITS] as string[],
-      actions: this.view === 'platform' ? [] : [...SKIMMER_ACTIONS] as string[],
-      labels: SKIMMER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: 0 },
+      actions: this.view === 'platform' ? [] : this.view === 'power' ? [...POWER_ACTIONS] as string[] : [...SKIMMER_ACTIONS] as string[],
+      labels: this.view === 'power' ? POWER_LABELS : SKIMMER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: 0 },
       note: `generated in ${Math.round(this.buildMs)} ms in a worker (main thread ${Math.round(this.mainMs)} ms) · ship atlas ${s.canvas.width}x${s.canvas.height} · ` +
-        (this.view === 'platform' ? 'game zoom (Move pans the camera)' : '3x game zoom (weapons at game zoom), game zoom along the bottom'),
+        (this.view === 'power' ? 'game zoom; Close up glides past the six at 3x' : this.view === 'platform' ? 'game zoom (Move pans the camera)' : '3x game zoom (weapons at game zoom), game zoom along the bottom'),
     }
   }
 
@@ -116,10 +125,11 @@ export class SkimmerStage {
   }
 
   act(verb: string): Promise<string> {
-    if (!(SKIMMER_ACTIONS as readonly string[]).includes(verb)) return Promise.resolve('refused')
+    if (!((this.view === 'power' ? POWER_ACTIONS : SKIMMER_ACTIONS) as readonly string[]).includes(verb)) return Promise.resolve('refused')
     this.dead = false
     this.actDone?.('interrupted')
-    this.acting = verb as SkimmerAction
+    this.acting = verb as SkimmerAction | PowerAction
+    this.power?.zones.clear()
     this.actT0 = this.clock()
     this.weaponZoom = (WEAPONS as readonly string[]).includes(verb)
     if (this.weaponZoom) { this.pos.x = HOME.x; this.pos.y = HOME.y } // weapons fire from home: the same shot every time
@@ -143,7 +153,7 @@ export class SkimmerStage {
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
     const g = this.g, t = (now - this.gaitT0) / 1000
     const a = this.acting ? (now - this.actT0) / 1000 : 0
-    if (this.acting && a >= ACTION_TIME[this.acting]) {
+    if (this.acting && a >= (this.view === 'power' ? POWER_TIME[this.acting as PowerAction] : ACTION_TIME[this.acting as SkimmerAction])) {
       const was = this.acting
       this.acting = null
       if (was === 'die') this.dead = true
@@ -154,6 +164,7 @@ export class SkimmerStage {
     const T = now / 1000
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.fillStyle = '#05040d'; g.fillRect(0, 0, cv.width, cv.height)
+    if (this.view === 'power') { this.drawPower(g, this.acting as PowerAction | null, a, t, T, w, h, dpr); return }
     if (this.view === 'platform') {
       let k = Math.min((w - 20) / (DECK_MAP[0].length * TILE), (h - 20) / (DECK_MAP.length * TILE), GAME_ZOOM) * dpr
       let ox = (cv.width - DECK_MAP[0].length * TILE * k) / 2, oy = (cv.height - DECK_MAP.length * TILE * k) / 2
@@ -212,18 +223,48 @@ export class SkimmerStage {
     this.cam.k = k; this.cam.ox = ox; this.cam.oy = oy
     const vx0 = -ox / k, vy0 = -oy / k
     drawArenaLive(g, this.plat!, this.ix, TILE, T, vx0, vy0, vx0 + cw / k, vy0 + ch / k, this.cam)
+    if (this.view === 'power') return
     DECK_STANDS.forEach(([x, y], tm) => drawStand(g, this.plat!, tm, x, y, true, T + tm, this.cam))
     drawStand(g, this.plat!, NEUTRAL_FLAG, DECK_NEUTRAL[0], DECK_NEUTRAL[1], true, T, this.cam)
   }
 
   private drawOne(g: CanvasRenderingContext2D, team: number, x: number, y: number, move: number, T: number, phase: number,
-    hp: number, carry: boolean, fire: number, k: number, ox: number, oy: number, aim = 0, shield = 0, hitAge = 99) {
+    hp: number, carry: boolean, fire: number, k: number, ox: number, oy: number, aim = 0, shield = 0, hitAge = 99, armor = -1, disabled = false) {
     const p = this.pose, c = this.cam
     c.k = k; c.ox = ox; c.oy = oy
     p.team = team; p.x = x; p.y = y; p.t = T; p.phase = phase; p.move = move; p.fire = fire; p.aim = aim
     p.shield = shield; p.hitAge = hitAge; p.hitDir = -0.4; p.hitTeam = team === 0 ? 1 : 0; p.hp = hp
     p.carry = carry ? (team === 0 ? 1 : 0) : -1; p.pen = false; p.shadow = true
-    drawShip(g, this.ships!, p, c, this.fx!, this.plat!)
+    p.armor = armor >= 0 && armor < ARMOR_ON; p.armorOff = armor >= ARMOR_ON ? armor - ARMOR_ON : 99; p.disabled = disabled
+    drawShip(g, this.ships!, p, c, this.fx!, this.plat!, this.power?.atlas)
+  }
+
+  /** The power-ups entry. Still: the six on their pads at game zoom; Move: the camera glides past them at 3x. A button
+   *  throws its weapon from the left: you are green, red is the enemy, so a red cloud or well is one that hurts you. */
+  private drawPower(g: CanvasRenderingContext2D, act: PowerAction | null, a: number, t: number, T: number, w: number, h: number, dpr: number) {
+    const pw = this.power!, fx = this.fx!, cam = this.cam, Z = ZONE_AT, own = act === 'gasOwn' || act === 'wellOwn', tm = own || act === 'emp' ? 1 : 0
+    const close = !act && this.gait === 'move', well = act === 'well' || act === 'wellOwn'
+    const z = close ? CLOSE_ZOOM : Math.min(GAME_ZOOM, act ? (h - 16) / (well ? 330 : 170) : (w - 16) / (PADS[5][0] - PADS[0][0] + 48)), k = z * dpr
+    const span = PADS[5][0] - PADS[0][0], cx = act ? Z.x : PADS[0][0] + span * (close ? 0.5 - 0.5 * Math.cos(t * 2 * Math.PI / 24) : 0.5), cy = act ? Z.y : PADS[0][1]
+    const ox = w * dpr / 2 - cx * k, oy = h * dpr / 2 - cy * k
+    this.drawWorld(g, k, ox, oy, T, w * dpr, h * dpr)
+    const u = a - FLIGHT, mine = (s: number) => s === 1
+    if (act && act !== 'emp') {
+      const left = Math.round(u * 30)
+      pw.zones.clouds(!well && u >= 0 && left < 150 ? [[1, Z.x, Z.y, tm, 150 - left]] : [], mine, this.sight, T)
+      pw.zones.wells(well && u >= 0 && left < 98 ? [[1, Z.x, Z.y, tm, Math.max(0, 8 - left), Math.min(90, 98 - left)]] : [], mine, T)
+      cam.k = k; cam.ox = ox; cam.oy = oy
+      pw.zones.drawClouds(g, T, cam); pw.zones.drawWells(g, T, cam)
+    }
+    PADS.forEach(([x, y], i) => drawPowerUp(g, pw, fx, POWER_IDS[i], x, y, T, cam))
+    if (!act) return
+    const off = act === 'emp' && u >= 0
+    this.drawOne(g, 1, Z.x + 34, Z.y - 26, NaN, T, 0, 100, false, -1, k, ox, oy)
+    this.drawOne(g, 0, Z.x - 30, Z.y + 38, NaN, T, 0.3, 100, false, -1, k, ox, oy, 0, 0, 99, -1, off)
+    if (act === 'emp') {
+      if (u < 0) drawEmpShot(g, pw, fx, tm, Z.x + u * 260, Z.y, 0, T, cam)
+      else drawEmpBurst(g, pw, fx, tm, Z.x, Z.y, u, this.empRays, cam)
+    } else if (u < 0) drawCanister(g, pw, fx, well ? 1 : 0, tm, Z.x - 120, Z.y - 40, Z.x, Z.y, a / FLIGHT, T, cam)
   }
 
   /** The close-up ship and what its button is doing. */
@@ -239,7 +280,7 @@ export class SkimmerStage {
     let fire = -1
     if (act === 'attack' || act === 'ricochet' || act === 'seeker') { const f = a % 0.3; if (f < 0.07 && a < (act === 'attack' ? 0.9 : 0.1)) fire = f < 0.035 ? 0 : 1 }
     this.drawOne(g, tm, p.x, p.y, moving ? p.dir : NaN, T, 0, act === 'damaged' ? hpFromHullLevel(damageLevel(a)) : 100, act === 'carry', fire, k, ox, oy, aim,
-      act === 'shield' ? ACTION_TIME.shield - a : 0, act === 'hit' ? a % 0.6 : 99) // two hits
+      act === 'shield' ? ACTION_TIME.shield - a : 0, act === 'hit' ? a % 0.6 : 99, act === 'armor' ? a : -1, act === 'disabled') // two hits
     const sx = p.x + Math.cos(aim) * 13, sy = p.y + Math.sin(aim) * 13
     if (act === 'attack') for (let i = 0; i < 3; i++) { // three shots, 0.3 s apart
       const u = a - i * 0.3

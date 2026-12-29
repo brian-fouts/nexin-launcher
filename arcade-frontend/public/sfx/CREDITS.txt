@@ -294,6 +294,12 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     "Explosions, Designed, Rocket Launcher, Blast, Big, Heavy", Epidemic Sound track 3c6c1b29-bae6-40ee-a93b-b706106d84b8: one blast with its natural tail, 2.3 s from the onset, 0.7 s fade-out, -20 LUFS, mono 96 kbps (owner's grenade pick)
   sk2_capture.mp3: Epidemic Sound (subscription)
     "Magic, Shimmer, Spell, Cast, Debuff, Power Down, Twinkle, Glimmer, Negative 03", Epidemic Sound track 109e94c0-33f4-4b08-8183-989d528262b9: the first 2.0 s (of 4.2), 10 ms fade-in, 0.8 s fade-out, -20 LUFS, mono 96 kbps (owner's pick: flag captured, point scored)
+  sk2_emp.mp3: "G32-12-Arc Welding" by craigsmith, https://freesound.org/people/craigsmith/sounds/438496/, CC0 + BigSoundBank #1340 (gasoline fire catching), Joseph Sardin, CC0
+    the fire catching at 0.72 under 6.02-6.36 s of the arc (a take without mains hum) at 0.6; low-passed at 2.2 kHz; filtered, levelled to -20 LUFS, mono 96 kbps (tools/sfx/skimmer_power_set.py)
+  sk2_emp_hit.mp3: "G32-12-Arc Welding" by craigsmith, https://freesound.org/people/craigsmith/sounds/438496/, CC0 + BigSoundBank #1023 (explosion), Joseph Sardin, CC0
+    the blast at 0.8, 6.02-6.6 s of the arc at 0.55 dying in three sputters; low-passed at 2 kHz; filtered, levelled to -20 LUFS, mono 96 kbps (tools/sfx/skimmer_power_set.py)
+  sk2_gas.mp3: BigSoundBank #0930 (blowtorch), Joseph Sardin, CC0
+    0.3-1.2 s at 0.6, low-passed at 2 kHz, dying away; filtered, levelled to -20 LUFS, mono 96 kbps (tools/sfx/skimmer_power_set.py)
   sk2_hit.mp3: Epidemic Sound (subscription)
     "Magic, Spell, Attack Miss", Epidemic Sound track 92f0b634-fe25-44f7-a146-583604fb1b1b: whole, 0.12 s fade-out, -20 LUFS, mono 96 kbps (owner's pick: a laser hits a ship; replaces sk2_hit1/2)
   sk2_kill.mp3: Epidemic Sound (subscription)
@@ -310,6 +316,8 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     "Magic, Spell, Cast, Lingering Spell Appear, Eerie", Epidemic Sound track a3bf6a6e-9288-4dde-a5d7-67c86867b87d: the first 1.8 s (of 5.1), 20 ms fade-in, 0.7 s fade-out, -20 LUFS, mono 96 kbps (owner's pick: respawn)
   sk2_portal.mp3: Epidemic Sound (subscription)
     "Lasers, Gun, Blaster, Laser, Deep Drone" (41747735-f068-4f29-8080-0da54877b32a): 4.25-5.60 s, pitched down 2 semitones, low-passed at 3000 Hz; "Swooshes, Whoosh, Rocket, Launch, Pass By, Fast 01" (dc84e7d0-243e-45bc-956d-ad456a7f2d5f): 3.10-4.45 s, -2 dB; mixed, -20 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  sk2_power.mp3: Epidemic Sound (subscription)
+    a byte copy of neb_buy.mp3: "Doors, Metal, Close, Slam, Heavy, Medium" (759e43d9-50dc-4f4d-92d5-b3e5fb90bb80); "Mechanical, Latch, Metal Latch, Heavy, Lock, Unlock, Sanken" (bafe7c08-6628-421c-ba36-f7e5f0220e75): the second slam at 0.95, then one throw of the latch at 0.72 (Skimmer Skirmish power-up picked up)
   sk2_return.mp3: Epidemic Sound (subscription)
     "Scifi, Machine, Power Down, Object" (e9608a98-6ae2-4dc3-a5b1-904d0b642599): 0.00-1.47 s; mixed, trimmed so the hit lands at the start, low-passed at 8305 Hz, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   sk2_ric1.mp3: Epidemic Sound (subscription)
@@ -324,6 +332,8 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     "Scifi, Misc, Power Up Short" (5c660ca7-d23a-4978-9403-a8e410f23873): 0.29-1.90 s, low shelf +14 dB at 200 Hz; mixed, trimmed so the hit lands at the start, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   sk2_toss.mp3: Epidemic Sound (subscription)
     "Scifi, Weapon, Grenade" (b74edc11-5e54-4f19-85d8-c6df134fe271): 0.00-1.50 s; mixed, trimmed so the hit lands at the start, low-passed at 5372 Hz, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  sk2_well.mp3: BigSoundBank #0930 (blowtorch) + #1023 (explosion), Joseph Sardin, CC0
+    the torch at 0.45 swells for 0.27 s, then the blast without its crack at 0.5 over the torch, sinking for 3 s; low-passed at 1.1 kHz; filtered, levelled to -20 LUFS, mono 96 kbps (tools/sfx/skimmer_power_set.py)
   skimmer_armor_critical.mp3: Owner's own recording
     GarageBand, 2026-12-25: 0.46-2.05 s, cut on mp3 frames by tools/sfx/trim_mp3.py (not re-encoded)
   skimmer_bouncy.mp3: Owner's own recording

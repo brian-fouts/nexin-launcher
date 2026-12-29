@@ -1,7 +1,7 @@
 // The Menagerie: which creatures it shows and which buttons each one gets. Pure data, no three.js (tested).
 import type { BeastKind } from './fangBeasts'
 import type { SoldierWeapon } from './soldierWeapon'
-import { SKIMMER_LABELS } from './menagerieSkimmerLogic'
+import { POWER_LABELS, SKIMMER_LABELS } from './menagerieSkimmerLogic'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import { GAME_TILT } from './menagerieFrames'
@@ -98,8 +98,8 @@ export type Creature = {
   titles?: boolean
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
   vehicle?: 'wagon' | 'skimmer'
-  /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, or the platform. */
-  skimmer?: 'eye' | 'geo' | 'platform'
+  /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, the platform, or the power-ups. */
+  skimmer?: 'eye' | 'geo' | 'platform' | 'power'
   /** It carries its owner's colour in the game: the page offers the player colours. */
   colors?: boolean
   /** `longgun` (plan 18): `gun` is a GUNS id in longGuns.ts (swappable, no new character art), `drop` the seconds into
@@ -286,6 +286,8 @@ export const VEHICLES: Creature[] = [
   { id: 'skimmer-eye', species: 'vehicle', name: 'Skimmer: green eye ship', vehicle: 'skimmer', skimmer: 'eye', seed: 1, labels: SKIMMER_LABELS },
   { id: 'skimmer-geo', species: 'vehicle', name: 'Skimmer: geometric ship', vehicle: 'skimmer', skimmer: 'geo', seed: 1, labels: SKIMMER_LABELS },
   { id: 'skimmer-platform', species: 'vehicle', name: 'Skimmer platform', vehicle: 'skimmer', skimmer: 'platform', seed: 1 },
+  { id: 'skimmer-power', species: 'vehicle', name: 'Skimmer power-ups', vehicle: 'skimmer', skimmer: 'power', seed: 1, labels: POWER_LABELS,
+    review: ['Six power-ups, each with its own shape', 'The pad they wait on, also on a wall post', 'EMP, gas and gravity in use', "An enemy's gas and gravity look different from your side's"] },
 ]
 
 export { GEO_TEAMS } from './menagerieSkimmerLogic'

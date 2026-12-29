@@ -606,6 +606,57 @@ export function switchBase(): Img {
   return o;
 }
 
+/** A power-up pad (docs/art/skimmer-skirmish.md "Power-ups" 1), 30 x 30 world px centred on (0, 0): a square cradle with
+ *  cut corners, a dark tray sunk in a bevelled gunmetal frame, a clamp in the middle of each side with a steady 2 px
+ *  light, four bolts. `post`: standing on a solid block (Spoke's hub post): its gunmetal sides, dark footing and a
+ *  rail's shadow show round it. */
+export const PAD = 30;
+export function powerPad(post: boolean): Sprite {
+  const n = [0, 0, 1], c = [0, 0, 0], H = PAD / 2, lamp = hex(EMISSIVE.neutral), tray = hex(DECK.seam), rail = hex(DECK.rail), top = hex(DECK.railTop);
+  const sq = (x: number, y: number, h: number, cut: number) => Math.max(Math.abs(x) - h, Math.abs(y) - h, (Math.abs(x) + Math.abs(y) - 2 * h + cut) * Math.SQRT1_2);
+  return sprite(-20, -20, 44, 44, (x, y, o) => {
+    const over = (r: number, g: number, b: number, a: number) => { // straight-alpha over what this pixel has
+      const oa = a + o[3] * (1 - a); if (oa <= 0) return;
+      const k = a / oa; o[0] = mix(o[0], r, k); o[1] = mix(o[1], g, k); o[2] = mix(o[2], b, k); o[3] = oa;
+    };
+    const lit = (alb: RGB, nx: number, ny: number, ao: number, a: number, spec = 0.45) => { n[0] = nx; n[1] = ny; n[2] = 1; norm(n); shade(n, alb, ao, spec, 26, 0.45, c); over(c[0], c[1], c[2], a); };
+    if (post) {
+      over(0, 0, 0, 0.55 * (1 - smooth(-2.5, 3, sq(x - 5, y - 5, 16, 5)))); // a rail's shadow, 5 px down-right
+      const f = sq(x, y, 16, 3); // the footing, out to the tile's edge
+      if (f < 0.5) lit(hex("#2f3237"), 0, 0, 0.75, cover(f), 0.2);
+      for (let i = 6; i >= 1; i--) { // the block's sides, seen under the raised top
+        const d = sq(x - i * 0.42, y - i * 0.42, 14.2, 7);
+        if (d < 0.5) { const seam = Math.abs((((x - y) + 60) % 7.5) - 3.75) < 0.35 ? 0.55 : 1; lit([rail[0] * 1.05 * seam, rail[1] * 1.05 * seam, rail[2] * 1.05 * seam], x > y ? 0.35 : 0.05, x > y ? 0.05 : 0.35, 1, cover(d), 0.2); }
+      }
+      if (sq(x, y, 14.2, 7) >= 0.6) return;
+    } else over(0, 0, 0, 0.5 * (1 - smooth(-2.5, 2.4, sq(x - 1.6, y - 1.9, H - 1, 8))));
+    const h = post ? 14.2 : H, d = sq(x, y, h, 7), a = cover(d), e = -d;
+    if (a <= 0) return;
+    const ax = Math.abs(x), ay = Math.abs(y), diag = (ax + ay - 2 * h + 7) * Math.SQRT1_2 > Math.max(ax, ay) - h;
+    const fx = diag ? Math.sign(x) * 0.707 : ax > ay ? Math.sign(x) : 0, fy = diag ? Math.sign(y) * 0.707 : ax > ay ? 0 : Math.sign(y);
+    const W2 = 4.1, brush = (vnoise(x * 0.5, y * 2.4, 91) - 0.5) * 0.08, wear = smooth(0.55, 0.7, fbm(x * 0.3 + 7, y * 0.3, 3, 92));
+    if (e < W2) { // the frame: outer bevel, flat top, inner bevel down into the tray
+      const out = 1 - smooth(0.7, 1.2, e), inn = smooth(W2 - 1.1, W2 - 0.6, e), k = out - inn;
+      let alb = mixc(rail, top, 0.45 + 0.35 * out);
+      alb = [alb[0] + brush, alb[1] + brush, alb[2] + brush];
+      alb = mixc(alb, hex("#c2c8cf"), wear * 0.3);
+      lit(alb, fx * k * 0.8, fy * k * 0.8, 1, a);
+    } else { // the tray: dark, a fine grid, grime, the frame's shade along its top and left
+      const g2 = Math.min(Math.abs((((x + 60) % 4) + 4) % 4 - 2), Math.abs((((y + 60) % 4) + 4) % 4 - 2));
+      const line = g2 < 0.28 ? 0.6 : 1, sh = Math.min(1, 0.45 + 0.55 * smooth(0, 4, Math.min(x, y) + h - W2));
+      lit([tray[0] * line + brush * 0.5, tray[1] * line + brush * 0.5, tray[2] * line + brush * 0.5], 0, 0, sh * (1 - 0.3 * wear), a, 0.3);
+    }
+    const lx = Math.max(ax, ay), ly = Math.min(ax, ay); // a side's own frame: out along it, across it
+    const cl = Math.max(Math.abs(lx - (h - 3.6)) - 3, ly - 2.4), ux = ax > ay ? Math.sign(x) : 0, uy = ax > ay ? 0 : Math.sign(y);
+    if (cl < 1.2 && cl > 0) { const k = 0.45 * (1 - smooth(0, 1.2, cl)); over(0, 0, 0, k); }
+    if (cl < 0.4) { const b = 1 - smooth(0.4, 0.9, -cl), end = Math.abs(lx - (h - 3.6)) - 3 > ly - 2.4; lit(mixc(top, rail, 0.25), b * (end ? ux * Math.sign(lx - h + 3.6) : ax > ay ? 0 : Math.sign(x)) * 0.9, b * (end ? uy * Math.sign(lx - h + 3.6) : ax > ay ? Math.sign(y) : 0) * 0.9, 1, cover(cl)); }
+    const li = Math.max(Math.abs(lx - (h - 5.4)) - 0.55, ly - 1); // its tip's light, 2 px across
+    if (li < 1.6) { const k = cover(li), t = 0.45 * Math.exp(-Math.max(0, li) * 1.8); over(lamp[0], lamp[1], lamp[2], Math.max(k, t)); }
+    const bd = Math.hypot(ax - (h - 4.6), ay - (h - 4.6)); // four bolts, on the cut corners
+    if (bd < 1.8) { over(0, 0, 0, 0.45 * (1 - smooth(1.1, 1.8, bd))); if (bd < 1.4) lit(hex(DECK.bolt), (x - Math.sign(x) * (h - 4.6)) * 0.6, (y - Math.sign(y) * (h - 4.6)) * 0.6, 1, cover(bd - 1.1), 0.7); }
+  });
+}
+
 /** Colour of every team and the neutral flag, by index (-1 / NEUTRAL index = neutral). */
 export const flagColor = (team: number) => (TEAMS[team]?.body ?? NEUTRAL.body);
 

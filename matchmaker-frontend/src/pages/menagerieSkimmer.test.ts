@@ -1,7 +1,7 @@
 // Skimmer Skirmish's art in the Menagerie (step 9): the entries, the buttons, the showcase deck.
 import { describe, expect, it } from 'vitest'
 import { ALL, VEHICLES, buttons } from './menagerieLogic'
-import { ACTION_TIME, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GEO_TEAMS, HOME, SKIMMER_ACTIONS, SKIMMER_LABELS, TILE, damageLevel, movePath, panPath, solidAt, teamFromAddress } from './menagerieSkimmerLogic'
+import { ACTION_TIME, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GEO_TEAMS, HOME, SKIMMER_ACTIONS, SKIMMER_LABELS, TILE, FLIGHT, PADS, POWER_ACTIONS, POWER_LABELS, POWER_MAP, POWER_TIME, ZONE_AT, damageLevel, movePath, panPath, sightOver, solidAt, teamFromAddress, wallBars } from './menagerieSkimmerLogic'
 import { TEAMS } from '../skimmer/art/ships'
 
 const tileAt = (x: number, y: number) => DECK_MAP[Math.floor(y / TILE)][Math.floor(x / TILE)]
@@ -44,5 +44,22 @@ describe('Skimmer platform pan and blast walls', () => {
     for (let t = 0; t < 12; t += 0.25) { const c = panPath(t); expect(c.x).toBeGreaterThan(2 * TILE); expect(c.x).toBeLessThan(16 * TILE); }
     expect(solidAt(11.5 * TILE, 4.5 * TILE)).toBe(true) // the bounce block
     expect(solidAt(HOME.x, HOME.y)).toBe(false)
+  })
+})
+
+describe('Skimmer power-ups entry (docs/art/skimmer-skirmish.md "Power-ups")', () => {
+  it('is listed and flagged for the owner\'s review; every button has a label and a time that covers its flight', () => {
+    const c = ALL.find((x) => x.id === 'skimmer-power')!
+    expect(c.skimmer).toBe('power')
+    expect(c.review!.length).toBeGreaterThan(0)
+    for (const a of POWER_ACTIONS) { expect(POWER_LABELS[a]).toBeTruthy(); expect(POWER_TIME[a]).toBeGreaterThan(FLIGHT + 2) }
+  })
+  it('six pads: five on open deck, one on a wall post; a wall and a one-way wall cut what lands, the open side is free', () => {
+    expect(new Set(POWER_MAP.map((r) => r.length)).size).toBe(1)
+    expect(PADS.map(([x, y]) => POWER_MAP[Math.floor(y / TILE)][Math.floor(x / TILE)]).sort().join('')).toBe('#.....')
+    const see = sightOver(wallBars(POWER_MAP)), { x, y } = ZONE_AT
+    expect(see(x, y, x + 80, y - 80)).toBeLessThan(1) // the wall, up right
+    expect(see(x, y, x - 80, y + 20)).toBeCloseTo((64 - 3) / 80, 2) // the one-way wall's near face
+    expect(see(x, y, x, y + 80)).toBe(1)
   })
 })

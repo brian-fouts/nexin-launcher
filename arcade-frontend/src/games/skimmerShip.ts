@@ -24,6 +24,8 @@ export interface ShipState {
   vx?: number; vy?: number; // its velocity (thruster opposite it; none when 0)
   hitAge?: number; hitDir?: number; hitTeam?: number; // s since the last hit, the side it came from, the shooter
   fireAge?: number; fireDir?: number; // s since its last shot left the rim, and that shot's direction
+  // power-ups (the server's `ar` and `ds` flags): armor plates on, weapons disabled, s since the armor ended
+  armor?: boolean; disabled?: boolean; armorOff?: number;
 }
 export type ShipArt = (g: CanvasRenderingContext2D, s: ShipState) => void;
 

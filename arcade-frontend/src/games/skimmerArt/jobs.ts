@@ -4,6 +4,7 @@
 import { type Img, toRGBA8 } from "./px";
 import { shipLayers } from "./ships";
 import { fxLayers } from "./fx";
+import { powerLayers } from "./power";
 import {
   PORTAL_HUES, conveyorBelt, deckDetails, flagToken, grainTexture, grimeTexture, softGlow, standPedestal, standRing,
   switchBase, teleporterPad, vortex,
@@ -13,7 +14,7 @@ import { NEUTRAL, TEAMS } from "./ships";
 
 export interface Pic { w: number; h: number; px: Uint8ClampedArray; ax: number; ay: number; s?: number; hx?: number; hy?: number }
 export type Pics = Record<string, Pic>;
-export type Job = { kind: "ships"; teams: number[] } | { kind: "fx"; teams: number[] } | { kind: "platform" } | { kind: "galaxy" };
+export type Job = { kind: "ships"; teams: number[] } | { kind: "fx"; teams: number[] } | { kind: "power"; teams: number[] } | { kind: "platform" } | { kind: "galaxy" };
 
 export const TOKEN_FRAMES = 12;
 /** Colour index of the platform's team-coloured pieces: 0..3 teams, 4 = neutral (5 = the switch's idle cyan). */
@@ -25,6 +26,7 @@ export function runJob(job: Job): Pics {
   const out: Pics = {};
   if (job.kind === "ships") for (const [k, l] of shipLayers(job.teams)) out[k] = pic(l.im, l.ax, l.ay, { hx: l.hx, hy: l.hy });
   else if (job.kind === "fx") for (const [k, l] of fxLayers(job.teams)) out[k] = pic(l.im, l.ax, l.ay, { s: l.s });
+  else if (job.kind === "power") for (const [k, l] of powerLayers(job.teams)) out[k] = pic(l.im, l.ax, l.ay, { s: l.s });
   else if (job.kind === "galaxy") GALAXY.forEach((l, i) => { out["layer" + i] = pic(paintGalaxyLayer(l.kind, l.px, l.seed)); });
   else {
     const ds = deckDetails();

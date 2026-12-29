@@ -10,7 +10,7 @@ import { HULL_PX, SCALE, SHIP_R, TEAMS, NEUTRAL, pieceDir } from "./ships";
 import { LASER_LEN, RING_R, CURSOR_PX } from "./fx";
 import {
   PS, TILE, BELT, CARRY, BELT_PERIOD, NB8, PORTAL_HUES, beltOffset, conveyorChannel, lipKey, lipSprite, penGrating,
-  platesIn, railBody, railFooting, railShadow, gateChevrons, N, E, S_, W, DECK, type RailKind, type Sprite,
+  platesIn, powerPad, railBody, railFooting, railShadow, gateChevrons, N, E, S_, W, DECK, type RailKind, type Sprite,
 } from "./platform";
 import { GALAXY } from "./galaxy";
 
@@ -22,6 +22,8 @@ export interface Atlas { canvas: HTMLCanvasElement; frames: Record<string, Frame
 let makeCanvas = (): HTMLCanvasElement => document.createElement("canvas");
 /** Tests and workers can swap the canvas factory. */
 export function setCanvasFactory(f: () => HTMLCanvasElement) { makeCanvas = f; }
+/** A canvas of this size from the factory. */
+export function sizedCanvas(w: number, h: number): HTMLCanvasElement { const cv = makeCanvas(); cv.width = w; cv.height = h; return cv; }
 
 export function toCanvas(im: Img): HTMLCanvasElement {
   const cv = makeCanvas();
@@ -51,9 +53,9 @@ export function picCanvas(p: Pic): HTMLCanvasElement {
   return cv;
 }
 /** Packs a job's pictures into one atlas canvas (main thread: putImageData only, a few ms). */
-export function atlasFromPics(pics: Pics, defS: number, ms = 0): Atlas {
+export function atlasFromPics(pics: Pics, defS: number, ms = 0, maxW = 2048): Atlas {
   const t0 = performance.now();
-  const keys = Object.keys(pics), p = pack(keys.map((k) => [k, pics[k].w, pics[k].h]));
+  const keys = Object.keys(pics), p = pack(keys.map((k) => [k, pics[k].w, pics[k].h]), maxW);
   const canvas = makeCanvas();
   canvas.width = Math.max(1, p.w); canvas.height = Math.max(1, p.h);
   const g = canvas.getContext("2d")!;
@@ -136,10 +138,13 @@ export interface ShipPose {
   pen: boolean;
   /** draw the deck shadow (not over space) */
   shadow: boolean;
+  /** power-ups (drawn when drawShip gets the power atlas): the armor's four plates on; its weapons are disabled (every
+   *  light out); seconds since its armor ended (the plates spring off; 99 = none) */
+  armor: boolean; disabled: boolean; armorOff: number;
 }
 export const NEUTRAL_FLAG = 9;
 export function newPose(team = 0): ShipPose {
-  return { team, x: 0, y: 0, t: 0, phase: 0, move: NaN, fire: -1, aim: 0, shield: 0, hitAge: 99, hitDir: 0, hitTeam: 0, hp: 100, carry: -1, pen: false, shadow: true };
+  return { team, x: 0, y: 0, t: 0, phase: 0, move: NaN, fire: -1, aim: 0, shield: 0, hitAge: 99, hitDir: 0, hitTeam: 0, hp: 100, carry: -1, pen: false, shadow: true, armor: false, disabled: false, armorOff: 99 };
 }
 const teamKey = (t: number) => TEAMS[t]?.id ?? "red";
 // frame keys built once (no string building per frame)
@@ -147,7 +152,7 @@ const KEYS = TEAMS.map((tm) => {
   const k = tm.id;
   return {
     hull: k + ".hull", pupil: k + ".pupil", glass: k + ".glass", lights: k + ".lights", core: k + ".core", arm: k + ".arm",
-    flash: k + ".flash", dmg1: k + ".dmg1", dmg2: k + ".dmg2", shield: k + ".shield", ring: k + ".ring",
+    flash: k + ".flash", dmg1: k + ".dmg1", dmg2: k + ".dmg2", shield: k + ".shield", off: "off." + k, ring: k + ".ring",
     muzzle: [k + ".muzzle0", k + ".muzzle1"], piece: [0, 1, 2, 3].map((q) => `${k}.piece${q}`),
     spark: "spark." + k, laser: "laser." + k, beam: "beam." + k, missile: "missile." + k, light: "light." + k,
   };
@@ -156,8 +161,8 @@ const RING_KEYS = [...TEAMS.map((t) => t.id + ".ring")];
 
 /** Draws one ship: deck shadow, thruster, hull, live parts (pupil breathing / core pulse and seam chase), damage,
  *  hit flash and sparks, carrier ring and orbiting flag, shield, muzzle flash. `fx` = the FX atlas (sparks, smoke);
- *  `plat` = the platform art (flag token), both optional. */
-export function drawShip(g: CanvasRenderingContext2D, at: Atlas, p: ShipPose, cam: Cam, fx?: Atlas, plat?: PlatformArt) {
+ *  `plat` = the platform art (flag token), `pw` = the power-up atlas (armor plates, dark hulls), all optional. */
+export function drawShip(g: CanvasRenderingContext2D, at: Atlas, p: ShipPose, cam: Cam, fx?: Atlas, plat?: PlatformArt, pw?: Atlas) {
   const tm = TEAMS[p.team] ? p.team : 0, K = KEYS[tm], fr = at.frames, k = cam.k;
   const e = k * p.x + cam.ox, f = k * p.y + cam.oy, t = p.t + p.phase * 7.3;
   if (p.shadow) { g.globalAlpha = 0.85; put(g, at, fr.shadow, k, 0, 0, k, e + 4 * k, f + 4 * k); }
@@ -167,9 +172,10 @@ export function drawShip(g: CanvasRenderingContext2D, at: Atlas, p: ShipPose, ca
     put(g, at, fr.thrust, co * k, si * k, -si * k, co * k, e + co * rr * k, f + si * rr * k);
   }
   g.globalAlpha = 1;
-  put(g, at, fr[K.hull], k, 0, 0, k, e, f);
+  const dark = p.disabled ? pw?.frames[K.off] : undefined; // disabled: the hull with every light out, nothing live on it
+  put(g, dark ? pw! : at, dark ?? fr[K.hull], k, 0, 0, k, e, f);
   const crit = p.hp < 25, flick = crit ? (hash(Math.floor(t * 14), 3, 9) > 0.35 ? 1 : 0.25) : 1, penK = p.pen ? 0.5 : 1;
-  if (TEAMS[tm].design === "eye") {
+  if (p.disabled) { /* no pupil breathing, glint, core or seam lights */ } else if (TEAMS[tm].design === "eye") {
     const br = 1 + 0.06 * Math.sin(t * TAU / 4);
     put(g, at, fr[K.pupil], k * br, 0, 0, k * br, e, f);
     put(g, at, fr[K.glass], k, 0, 0, k, e, f);
@@ -189,6 +195,7 @@ export function drawShip(g: CanvasRenderingContext2D, at: Atlas, p: ShipPose, ca
   // hull level look (hullLook): scuffed (< 75), damaged (< 50: scorch), critical (< 25: heavy scorch, embers)
   if (p.hp < 75) { g.globalAlpha = p.hp < 50 ? 1 : 0.55; put(g, at, fr[p.hp < 25 ? K.dmg2 : K.dmg1], k, 0, 0, k, e, f); }
   if (p.hitAge < HIT_FLASH) { g.globalAlpha = 0.8; put(g, at, fr[K.flash], k, 0, 0, k, e, f); } // white hull
+  if (p.armor && pw) { g.globalAlpha = 1; put(g, pw, pw.frames.armor, k, 0, 0, k, e, f); }
   if (p.carry >= 0) {
     const rk = p.carry === NEUTRAL_FLAG ? "neutral.ring" : RING_KEYS[p.carry] ?? RING_KEYS[0];
     g.globalAlpha = 0.75 + 0.25 * Math.sin(t * TAU / 0.8);
@@ -209,6 +216,7 @@ export function drawShip(g: CanvasRenderingContext2D, at: Atlas, p: ShipPose, ca
   }
   g.globalAlpha = 1;
   g.setTransform(k, 0, 0, k, cam.ox, cam.oy);
+  if (pw && !p.armor && p.armorOff < ARMOR_OFF) drawArmorOff(g, pw, p.x, p.y, p.armorOff, cam);
   if (fx) {
     if (p.hp < 50) { // soot wisps from the scorch: one when damaged, four thick ones when critical, drifting off
       const nw = crit ? 4 : 1, life = crit ? 1.1 : 1.6;
@@ -287,6 +295,15 @@ export function drawShipDeath(g: CanvasRenderingContext2D, at: Atlas, fx: Atlas 
   }
   if (u < 0.12) drawFrame(g, at, K.flash, x, y, 0, 1 + u * 2, 1 - u / 0.12, cam);
   if (fx) drawSparks(g, fx, K.spark, x, y, 0, Math.PI, u, DEATH_TIME, 14, 120, 3, cam);
+}
+
+/** The armor's plates springing off, u s after it ended (used up or timed out: the same). 4 drawImage. */
+export const ARMOR_OFF = 0.25;
+const PLATE = ["plate0", "plate1", "plate2", "plate3"];
+export function drawArmorOff(g: CanvasRenderingContext2D, pw: Atlas, x: number, y: number, u: number, cam: Cam) {
+  if (u < 0 || u >= ARMOR_OFF) return;
+  const q = u / ARMOR_OFF, d = 8 * (1 - (1 - q) * (1 - q));
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; drawFrame(g, pw, PLATE[i], x + Math.cos(a) * d, y + Math.sin(a) * d, 0, 1, q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6, cam); }
 }
 
 // ------------------------------------------------------------------------------------------------ shots
@@ -459,7 +476,8 @@ function stamp(g: CanvasRenderingContext2D, c: { cv: HTMLCanvasElement; ox: numb
 }
 
 /** The arena as the art needs it (from the game's static: grid, tile, stands, neutral, capture radius). */
-export interface ArenaMap { grid: string[]; tile?: number; stands: number[][]; neutral?: number[] | null; capture_r: number }
+export interface ArenaMap { grid: string[]; tile?: number; stands: number[][]; neutral?: number[] | null; capture_r: number;
+  /** power-up pads [x, y, ...] (static.pw.spots); unset with the option off */ pads?: number[][] }
 const isHole = (ch: string) => ch === "o" || ch === "~";
 /** Pen marks by team (skimmer_maps TEAM_PENS): `[` Red, `]` Green, `{` Blue, `}` Yellow. */
 const PENS = "[]{}";
@@ -650,6 +668,11 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
     if (left && cx - 1 >= x0) continue;
     const s = pa.switchBase.width / PS, ox = left ? 0 : right ? TILE : TILE / 2;
     g.drawImage(pa.switchBase, X(cx) + ox - s / 2, Y(cy) + TILE / 2 - s / 2, s, s);
+  }
+  // ---- power-up pads, placed by px; on a wall (Spoke's hub post) the pad stands on the post's solid block
+  for (const [px, py] of m.pads ?? []) {
+    const post = isWall(at(Math.floor(px / T), Math.floor(py / T)));
+    stamp(g, cached(pa, post ? "pad.post" : "pad", () => powerPad(post)), px / sc, py / sc);
   }
   g.restore();
 }

@@ -83,3 +83,6 @@ arcade-frontend/tools/ice-review/.out/
 /private-sfx/
 # Scratch folders of script tests
 scripts/tests/.tmp-*
+
+# Skimmer power-ups review images (tools/skimmer-power-review)
+arcade-frontend/tools/skimmer-power-review/.out/

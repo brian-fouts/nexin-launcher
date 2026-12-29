@@ -30,6 +30,10 @@ export const FILES = ["whoosh1", "whoosh2", "whoosh3", "groan1", "groan2", "spla
   // the HEADSHOT announcer (the owner's own recording, 2026-12-25)
   "chonk_headshot"];
 
+/** Skimmer Skirmish's power-up sounds (docs/art/skimmer-skirmish.md "Power-ups" 9): not in FILES, so no other game and no
+ *  match without power-ups loads them. The game calls loadClips(SKIMMER_POWER_CLIPS) once its room has the option on. */
+export const SKIMMER_POWER_CLIPS = ["sk2_power", "sk2_emp", "sk2_emp_hit", "sk2_gas", "sk2_well"] as const;
+
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 const buffers = new Map<string, AudioBuffer>();

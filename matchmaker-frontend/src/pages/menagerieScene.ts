@@ -285,7 +285,7 @@ export class MenagerieScene {
   /** Skimmer Skirmish's art is 2D (the game's own canvas code, menagerieSkimmer.ts): it replaces the 3D view, so the
    *  page keeps exactly one canvas (art-motion.py films `.mng-view canvas`). */
   private skimmer: SkimmerStage | null = null
-  private async showSkimmer(token: number, view: 'eye' | 'geo' | 'platform') {
+  private async showSkimmer(token: number, view: 'eye' | 'geo' | 'platform' | 'power') {
     const { SkimmerStage } = await import('./menagerieSkimmer')
     const st = new SkimmerStage(this.host, view, this.skimmerTeam, () => this.clock.ms())
     await st.load()

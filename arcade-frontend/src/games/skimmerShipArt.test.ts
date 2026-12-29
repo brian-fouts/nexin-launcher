@@ -25,6 +25,10 @@ describe("skimmerShipArt (the artist's ships through the seam)", () => {
   it("CTO fix 3: the damage look comes from the 0-4 level (critical at 0, damaged at 1)", () => {
     expect([0, 1, 2, 3, 4].map((level) => poseOf(st({ level })).hp)).toEqual(HULL_LEVEL_HP);
   });
+  it("power-ups: armor, disabled and the end of the armor pass through; unset = none of them", () => {
+    expect(poseOf(st({ armor: true, disabled: true, armorOff: 0.1 }))).toMatchObject({ armor: true, disabled: true, armorOff: 0.1 });
+    expect(poseOf(st())).toMatchObject({ armor: false, disabled: false, armorOff: 99 });
+  });
   it("maps the seam state; no aim, no move direction to show", () => {
     const p = poseOf(st());
     expect(p).toMatchObject({ team: 1, x: 5, y: 6, t: 2.5, hp: 40, carry: 0, fire: -1 });

@@ -582,6 +582,22 @@ grenade, EMP burst, cloud start to end, well warning to end, plates springing of
 
 **What stays temporary:** nothing.
 
+### Built (plan step 3, artist 2026-12-29): what step 4 calls
+Files: `skimmerArt/power.ts` (pixels, maths; pure), `skimmerArt/powerDraw.ts` (canvas), both byte-copied to `matchmaker-frontend/src/skimmer/art/`.
+- **Load, only when `static.pw` exists:** `buildPowerArtAsync(teams)` -> `PowerArt {atlas, zones}`; count it with `canvasBytes` (3.8 MB atlas + 3.3 MB cloud pool);
+  `setShipExtras(fx, plat, power.atlas)`; `pads: st.pw.spots` in the `bakeArena` map; `loadClips(SKIMMER_POWER_CLIPS)` (`audio.ts`; add the five to `SFX` / `SFX_VOL`, volumes in 9;
+  stop `sk2_well` when the match ends). A new match: `zones.clear()`.
+- **Each newest view:** `zones.clouds(g.gz, mine, sight, now)` and `zones.wells(g.gw, mine, now)`: rows as sent, `mine(side)` false for a watcher, `now` in seconds and the same clock as the
+  draws, `sight = (a, b, c, d) => (grid.trace(a, b, c, d, hit, false) ? hit.t : 1)`. A cloud is cut and baked once, when its id is new.
+- **Each frame,** in the order above: `zones.drawClouds(g, now, cam)`, `zones.drawWells(g, now, cam)`, flags, `drawPowerUp(g, pw, fx, POWER_IDS[id], x, y, t, cam)`, ships, `drawEmpShot(g, pw, fx, side, x, y,
+  angle, t, cam)`, `drawCanister(g, pw, fx, kind, side, x0, y0, landX, landY, u, t, cam)`, `drawEmpBurst(g, pw, fx, side, x, y, age, reach, cam)` with `reach = empReach(x, y, sight)` kept from the `emph` event.
+- **Ships:** `ShipState.armor` (`ar`), `.disabled` (`ds`), `.armorOff` = s since `ar` went away on a living ship (plates spring off; leave unset on death).
+- **HUD icons:** `powerIconCanvas(pw, "emp" | "gas" | "gravity")`, 64 x 64.
+- **Different from the brief:** its own third atlas (1012 x 932) instead of room in the FX and ship atlases, so with the option off those stay byte for byte the same; the well's ground is 208 x 208 (not 256) to
+  hold 0.45 Mpx; a well is 2 `drawImage` + its streaks as line calls. Measured (Chrome, 4x CPU throttle, worst frame of PW26): 41 `drawImage`, 0.3 ms mean, 1.0 ms p95, cloud bake at most 1 ms of script.
+- **Sounds:** chosen from measurements, spectrograms and the sources' descriptions; nobody has listened. All flagged for review.
+- **Review images:** `node tools/skimmer-power-review/run.mjs` from `arcade-frontend` (into its gitignored `.out/`).
+
 ## Built (step 9, artist 2026-12-13): API for the game-dev
 
 All original, generated in code (no downloaded assets, no credits needed). Pure pixel generators in

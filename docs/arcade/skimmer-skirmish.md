@@ -2603,6 +2603,7 @@ under 4 GB, sounds within 400 KB).
 Epidemic files go through `scripts/private-sfx.sh push` and `private-sfx.ref`, never into git.
 *Tests:* `skimmerArt.test.ts` (new frames, atlas size), `test_shared_art.sh`, the sound catalogue and banned-sound tests.
 *Done means:* art-director PASS from the game camera, ships facing every way, over deck and window, at 1280 and 1920.
+- **Built 2026-12-29** (artist): the art, the five sounds and the Menagerie entry; the functions for step 4 are listed in `docs/art/skimmer-skirmish.md` "Power-ups", "Built". Waiting for the art-director's review.
 
 **Step 4. game-dev: the page.** Files: `skimmer.ts`, `skimmerLogic.ts`, `hud.css` (inside `.sk-bar` only), `info.ts`, `skimmerClient.test.ts`,
 `skimmerLogic.test.ts`. Drawing, HUD, cycle (wheel, Q, tile click skip weapons you don't have), sounds, minimap, prediction inputs. No new key.

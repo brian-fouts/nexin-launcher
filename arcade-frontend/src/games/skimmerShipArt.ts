@@ -8,9 +8,10 @@ import { interimShip, setShipArt, type ShipArt, type ShipState } from "./skimmer
 const SHIELD_LEFT = 2; // the seam says only "shielded": show the full bubble, no end blink
 /** How long a muzzle flash shows (s): frame 0, then frame 1. */
 export const MUZZLE_S = 0.1;
-let extraFx: Atlas | undefined, extraPlat: PlatformArt | undefined;
-/** The game's FX atlas (hit sparks) and platform art (the carried flag token), once built. */
-export function setShipExtras(fx?: Atlas, plat?: PlatformArt) { extraFx = fx; extraPlat = plat; }
+let extraFx: Atlas | undefined, extraPlat: PlatformArt | undefined, extraPower: Atlas | undefined;
+/** The game's FX atlas (hit sparks), platform art (the carried flag token) and, in a room with power-ups, the power-up
+ *  atlas (PowerArt.atlas: armor plates, dark hulls), once built. */
+export function setShipExtras(fx?: Atlas, plat?: PlatformArt, power?: Atlas) { extraFx = fx; extraPlat = plat; extraPower = power; }
 
 /** A ShipArt drawing skimmerArt's ships; `build` makes the atlas (tests pass a stub). */
 export function makeShipArt(build: (teams: number[]) => Promise<Atlas> = buildShipAtlasAsync): ShipArt {
@@ -29,7 +30,7 @@ export function makeShipArt(build: (teams: number[]) => Promise<Atlas> = buildSh
     // the game's context is already in world units (scale + translate): read it once per ship
     const m = g.getTransform();
     cam.k = m.a; cam.ox = m.e; cam.oy = m.f;
-    drawArtShip(g, atlas, pose, cam, extraFx, extraPlat);
+    drawArtShip(g, atlas, pose, cam, extraFx, extraPlat, extraPower);
     g.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
   };
 }
@@ -47,6 +48,7 @@ export function poseOf(s: ShipState, p = newPose()) {
   p.hp = hpFromHullLevel(s.level); // the artist's hull look for the server's 0-4 level
   p.carry = !s.carrying ? -1 : s.carry != null && s.carry >= 0 ? s.carry : s.team === 0 ? 1 : 0; // its flag (3-4 teams), else the enemy's
   p.pen = s.pen; p.shadow = true;
+  p.armor = !!s.armor; p.disabled = !!s.disabled; p.armorOff = s.armorOff ?? 99;
   return p;
 }
 
