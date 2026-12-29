@@ -78,7 +78,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Nexin Nebula': {
-    next: [],
+    next: ['Hard bots react at human speed'],
     new: [{ date: '2026-12-26', items: ['Your first key press always counts'] },
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
@@ -128,7 +128,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: [],
+    next: ['Hard bots react at human speed'],
     new: [
       { date: '2026-12-29', items: ['Score only with your flag home', 'Same key for each gadget, always', 'New weapon and gadget pictures', 'Guns stay in hands in fog', 'Start with the rapid-fire volley gun'] },
       { date: '2026-12-25', items: ['Bots never play for you'] },
@@ -154,7 +154,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: ['Hard bots react at human speed'],
     new: [
       { date: '2026-12-29', items: ['Score only with your flag home', 'Lasers point where they fly', 'Framerate shows the slowest frame'] },
       { date: '2026-12-26', items: ['Bots switch jobs as the match changes', 'Bots dodge, better at higher difficulty', 'Bot weapon habits scale with difficulty', 'Allied ships block shots, lasers too', 'Pen: move to leave, laser works inside'] },
