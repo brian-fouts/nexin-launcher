@@ -240,7 +240,7 @@ when the 0.5 s timer runs out, anchor steer ≤ 1 s (T3b gate: Mac p99 0.51-0.79
 ## Power-ups mode (feedback 140fa5ba; cto mode=plan 2026-12-29)
 
 Plan: [skimmer-skirmish.md, "power-ups mode"](../arcade/skimmer-skirmish.md#owner-feedback-140fa5ba-planned-2026-12-29-power-ups-mode)
-(d7063525). Everything above still applies. No new endpoint, DB, dependency, pod resource or AWS change.
+(d7063525; revised with the game-designer's numbers, which PW1, PW3, PW7, PW8, PW9, PW11, PW12 and PW17 now carry). Everything above still applies. No new endpoint, DB, dependency, pod resource or AWS change.
 Measured at d7063525 (Mac, bots only): tick median 0.18 ms / max 0.68 at 12 ships, 0.47 / 1.33 at 24; one `los` of 78 px
 1.8 µs. Path-goal use: Orbital 58, Relay 60, Spoke 63 (3 teams) and **64 of 64** (4 teams). Recorded worst views are
 already 7.8-8.1 KB of the 8 KB limit (N2). The spots are open and reachable; the plan's route lengths check out.
@@ -248,17 +248,16 @@ already 7.8-8.1 KB of the 8 KB limit (N2). The spots are open and reachable; the
 **Movement and prediction**
 
 PW1 One formula, server and client, per ship per tick, in this order: (a) v = speed x carrier x boost x input + conveyor, as
-   today; (b) the pull, well by well in ascending id: each moves a running point p (from the ship's position at the
-   start of the tick) toward its centre by min((200 - r) x DT, r), r = distance from p, only if r < 160; r < 1e-9 gives none;
-   (c) v += (p - start) / DT, cap 480, then `_slide` (≤ 8 px sub-steps). Clamping each well against the *start* position and
-   summing is wrong: two wells on one spot then throw a ship 3 px off centre to 3 px the other side every tick, for ever.
+   today; (b) the pull of **one** well: the nearest to the ship's position at the start of the tick among those that
+   pull this ship now (PW3, PW5) with r < 160; equal r: the lowest id. It moves the ship toward the centre by
+   min((200 - r) x DT, r); r < 1e-9 gives none; (c) v += that move / DT, cap 480, then `_slide` (≤ 8 px sub-steps). Wells never add up.
    Pull has no line-of-sight test (it pushes you against a wall, the slide holds you). Test: 2 coincident wells and an idle
-   ship: at rest within 5 ticks, < 0.01 px a tick after.
+   ship: the same path as with one, at rest once in the centre, < 0.01 px a tick after.
 PW2 Well centres (and cloud centres) are rounded to whole px when created, and the server simulates with the rounded values,
    so the wire carries exactly what it uses. Time is counted in integer ticks, never float seconds.
 PW3 A well is announced before it pulls: `arm` = 8 ticks (0.27 s) with no pull, then 90 ticks of pull. The view carries both,
-   so at ≤ 180 ms the client starts the pull on the right tick instead of being corrected by up to 36 px (57 px with two
-   wells). "Ticks left" = `move` calls still affected after this view. Replay tick i (0 = first after the snapshot) is pulled
+   so at ≤ 180 ms the client starts the pull on the right tick instead of being corrected by up to 36 px. A well in
+   its warning is never "the nearest". "Ticks left" = `move` calls still affected after this view. Replay tick i (0 = first after the snapshot) is pulled
    iff arm <= i < arm + left; boosted iff i < boost ticks left.
 PW4 `OwnPredictor` keeps an age = ticks replayed in the last reconcile + ticks advanced since; `advance` and the replay both
    evaluate PW3 at that age (today one scalar `speed` serves every tick). A late view doesn't stretch an effect.
@@ -270,25 +269,30 @@ PW6 While any well acts on the drawn ship, or the arm has run out this frame: `i
    V2's "stops the same frame" doesn't apply inside a well; it applies again on the first tick after it.
 PW7 Tests: server trace cases replayed by vitest to 1e-6 px: boosted; boosted diagonal into a wall, an inside corner and
    along a one-way bar; boosted carrier with and against a belt; boost ending mid-run; idle, thrusting out from 100 and 110 px;
-   two wells (coincident; 50 px apart); a well behind a wall bar, a low wall and a corner; well on a belt. Predictor at
+   two wells (coincident = one; 50 px apart, flying from one to the other, so the
+   nearest switches; the nearer one ending first; the nearer one still arming); a well behind a wall bar, a low wall and a corner; well on a belt. Predictor at
    40 / 100 / 180 ms with 15 Hz views: `gap` ≤ 6 px at a well's start and end, ≤ 12 px at a pick-up, < 1 px otherwise. Reconcile
    ≤ 0.3 ms with 30 ticks and 8 wells; no allocation. Bounds: ≤ 16 px a tick, centre never past a bar.
 
 **Server cost, caps and state**
 
-PW8 Room caps: ≤ 8 clouds and ≤ 8 wells (oldest dropped), ≤ 2 of each per ship. Two spots at 20 s and 30 s of life mean ≤ 4
+PW8 Room caps: ≤ 8 clouds and ≤ 8 wells (oldest dropped), ≤ 2 of each per ship. Two spots at 20 s, or one at 10 s, and 30 s of life mean ≤ 4
    holders, so play never reaches 8. EMP shots and canisters count in `projectiles()`; clouds and wells do **not** (they
    would push lasers out of the 200).
-PW9 Gas: one pass per ship, due when its own integer gas timer allows (≥ 8 ticks since its last gas hit: 0.25 s = 7.5 ticks, so
-   fix the rule at 8 ticks and restate the damage: 19 a second, 95 in 5 s, or alternate 7/8 for exactly 20). Distance first, then `los`;
-   first cloud that hits (oldest id) gets the hit and the kill credit. Gas, EMP and the drawn cloud use the same line rule
-   (`los`: a one-way bar blocks both ways). Health goes back in whole points (1 every 6 ticks), so `hp` stays an integer.
+PW9 Gas: a ship whose centre is within 80 px, with a clear line, takes 4 damage on its first tick inside and then at most once per 6 ticks
+   (its own integer timer, which runs on outside, so stepping out and in gives nothing extra). A cloud lasts 150 ticks: 25 hits = 100;
+   crossing 160 px at 3.2 px a tick = at most 9 hits = 36. Distance first, then `los`; first cloud that hits (oldest id) gets the hit
+   and the kill credit. Gas, EMP and the drawn cloud use the same line rule (`los`: a one-way bar blocks both ways). Health goes back in
+   whole points (1 every 3 ticks, 50 in all), so it never makes `hp` a fraction.
 PW10 Tick at 24 bots, 200 projectiles, 8 + 8 zones, everyone in a zone and boosted: T1's 24-ship limits (≤ 6 / 20 ms, printed) and
    ≤ 0.5 ms median (Mac) above the same run with the option off.
 PW11 The pick-up is resolved once per tick after all ships moved (nearest wins; tie: lower pid order), not inside `_tick_skiff`,
    where dict order would decide. Pen, down and dead ships can't pick up.
+   Touch radius 24 px; 36 px at Spoke's spot, which lies inside the hub's post (a hull stops 15-16 px from its centre). EMP: a
+   ship's shots are ≥ 240 ticks apart, kept over re-picks and deaths.
 PW12 Bots: no new path goals (Spoke is full, and a new goal changes how bots drive with the option off). Pads use
-   `nearest_goal` + the straight line within 8 tiles; fields stay ≤ 64. Leaving gas or a well is a steer decided at most every
+   `nearest_goal` + the straight line within 8 tiles; fields stay ≤ 64. Spoke's pad is inside a wall, so no line to it is ever clear: the
+   bot heads for its nearest hub corner (an open tile, 45 px from the post) and from there straight at the post until it touches. Leaving gas or a well is a steer decided at most every
    BOT_THINK ticks, no rays per tick.
 PW13 `SPECIALS`, `SPECIAL_IDS`, `WEAPONS`, `CAUSES` are not extended (they go out in `static`, size `ch`/`rf` and the DPM math). Timed
    weapons live in their own table and per-ship dict. `s.charges[s.special]`, `s.gap[...]`, `SPECIALS[...]["regen"]` and
@@ -309,8 +313,9 @@ PW16 Disabled: every tick clears `taps`, `marks` and `click` (`_unmark`) before 
 **View, hidden information, bots**
 
 PW17 New data only under new keys, present only in this mode; no existing row or dot changes shape: `static.pw` (spots, ids, numbers);
-   `pw` waiting power-ups; `em` EMP shots; `cn` canisters; `gz` clouds; `gw` wells; flags `ar`, `ds` on ships; `me.pw`. All shots
-   and zones pass `_remap`.
+   `pw` waiting power-ups; `em` EMP shots; `cn` canisters; `gz` clouds; `gw` wells; flags `ar`, `ds` on ships; `me.pw`. The one
+   addition inside an existing object: your own `me.cause` may carry `gv: 1` (killed by a grenade while a well held you), as `sl` does.
+   All shots and zones pass `_remap`.
 PW18 Allow list. Another ship's row gets only `ar: 1` (armor up) and `ds: 1` (disabled). Never sent about others, team mates
    included: armor left, timers, timed weapons held or selected, charges, health boost, speed boost as a flag. `me.pw` (exact
    values) goes to the owner only.

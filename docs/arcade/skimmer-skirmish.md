@@ -2451,33 +2451,40 @@ item itself: add nothing to `updatesData.ts`; `scripts/feedback.sh ship 140fa5ba
 |---|---|---|
 | Speed boost | `speed` | 30 s at **1.6 x** speed: 96 -> 153.6 px/s, a flag carrier 52.8 -> 84.5 |
 | Armor boost | `armor` | 30 s or until used up: takes the first **50** damage (half of 100); what is left over reaches the hull. **A direct grenade hit still kills** |
-| Health boost | `health` | gives back up to **50** hull at **5 a second**, never above 100. At full hull it waits; what is unused after 30 s is gone |
+| Health boost | `health` | gives back up to **50** hull at **10 a second** (1 point every 3 ticks), never above 100. At full hull it waits; what is unused after 30 s is gone |
 | EMP | `emp` | 30 s. A straight shot that flies like the missile (400 px/s, same range, walls and bounce walls) and does no damage. Where it hits a hull or a wall it disables every enemy whose hull is within **64 px** with no wall between |
-| Gas grenade | `gas` | 30 s. Thrown like the grenade (120 px/s, over walls, to the cursor). A cloud of **80 px** radius for **5 s**: **5 damage every 0.25 s** to enemies inside (20 a second) |
-| Gravity grenade | `gravity` | 30 s. Thrown the same way. A well of **160 px** radius for **3 s** pulls enemies at **200 - r px/s** (r = distance to its centre): 40 at the rim, 200 in the middle |
+| Gas grenade | `gas` | 30 s. Thrown like the grenade (120 px/s, over walls, to the cursor). A cloud of **80 px** radius for **5 s**: **4 damage every 6 ticks** (20 a second) to an enemy whose centre is inside, the first on entry |
+| Gravity grenade | `gravity` | 30 s. Thrown the same way. It shows for 8 ticks (0.27 s) first, then a well of **160 px** radius pulls enemies for **3 s** at **200 - r px/s** (r = distance to its centre): 40 at the rim, 200 in the middle |
 
-- **Weapon charges:** each timed weapon arrives with 2 charges and gets one back every 8 s, at most 2. That is up to 5 uses in 30 s.
-  One press is one shot, no cooldown, as for the grenade.
-- **Disabled (5 s):** no laser, no special, no timed weapon. You still fly, carry and score; energy, charges and timers run on.
-  Presses meanwhile are forgotten, not saved. A second hit starts the 5 s again, it doesn't add up.
-- **Gas, checked:** flying straight through takes 1.7 s = about 33 damage; staying the full 5 s = 100, a whole hull. Walls stop it.
-  Overlapping clouds don't add up: a ship takes one gas hit per 0.25 s.
-- **Gravity, checked with the formula:** a ship that does nothing at the rim is in the middle after 1.7 s. At normal speed you
-  get out from beyond 104 px and are held inside that; boosted, from beyond 46 px. Ships end within 7 px of the centre, inside
-  a grenade's 16 px kill radius, so a gravity grenade and then a grenade is the combo. Pull never crosses a wall (the normal
-  wall slide) and never overshoots: at most `r` px a tick. Several wells add up, under the 480 px/s cap.
+- **Charges:** gas and gravity arrive with 2 and get one back every 8 s, at most 2 (up to 5 uses in 30 s). **EMP: 1 charge, one back every
+  8 s, at most 1**, and never two EMP shots from one ship within 8 s, also after picking up another EMP. So one holder can
+  disable the same ship for at most 20 of 30 s. One press is one shot, no cooldown, as for the grenade.
+- **Disabled (5 s):** no laser, no special, no timed weapon. You can still fly, carry, capture, return a flag, claim a switch and take
+  a power-up; energy, charges and timers run on. Presses meanwhile are forgotten. A second hit starts the 5 s again.
+- **Gas, checked:** the full 5 s = 25 hits = 100, a whole hull; flying straight through at normal speed = at most 9 hits = 36. Walls stop
+  it. Clouds don't add up: a ship takes one gas hit per 6 ticks, whatever number it is in.
+- **Gravity, checked tick by tick:** a ship that does nothing at the rim is in the middle in under 2 s. Thrusting outward at normal speed you
+  are held inside 104 px and get out from 110 px (2.3 s); a boosted ship gets out from beyond 46 px, a flag carrier only near the rim.
+- **Only the nearest pulling well pulls a ship** (equally near: the oldest). A well still showing its warning, or one that can't touch
+  that ship, doesn't count. Wells never add up, so a second one on the same spot changes nothing.
+- **Walls:** the pull has no line-of-sight test; it presses you against a wall and the normal wall slide holds you there.
+- **Gravity, then a direct grenade, is an allowed combo:** held ships end within 7 px of the centre, inside the grenade's 16 px.
 
 ### Decisions (settled here; the owner can change any of them)
 1. **An on/off option "Power-ups" (default off), not a fourth Mode**, so it works with capture the flag, switches, deathmatch and
    2-4 teams.
-2. **Spots:** two on each arena, equally far for every team (measured, below). First pick-up 10 s after Start, the next one 20 s
-   after it was taken. An untouched one stays.
-3. **Which one:** random, dealt from a shuffled bag of the six, both spots from the same bag: each comes once before any repeats.
+2. **Spots:** two on Orbital Yards and Relay Station, one on Spoke Station, equally far for every team (below). The first power-up comes
+   10 s after Start, the next 20 s after it was taken (Spoke 10 s: one spot for up to 24 ships). An untouched one stays.
+   **With 4 ships or fewer at Start, bots included, only one is out at a time**, alternating between the two spots, 20 s after each
+   is taken; Spoke's refill is then 20 s too.
+3. **Which one:** random, dealt from a shuffled bag of the six, all spots from the same bag: each comes once before any repeats.
    You see which it is before you take it.
-4. **Taking it:** touch it (24 px, as a flag). Anyone alive may, flag carriers too; two in the same tick: the nearer. Works at once.
-5. **Several at once** are allowed, each on its own timer. The same one again starts it over (full time, armor or charges).
+4. **Taking it:** touch it (24 px, as a flag; 36 px on Spoke's post). Anyone alive may, flag carriers too; two in the same tick: the nearer. Works at once.
+5. **Several at once** are allowed, each on its own timer. The same one again starts it over (full time, armor or charges; EMP keeps
+   its 8 s between shots).
 6. **A new weapon joins the cycle but is not selected for you**, so your next right click is never a surprise. When it runs out
-   while selected, the selection returns to the special you had before.
+   while selected, the selection returns to the special you had before; a press already on its way is forgotten and never fires that
+   special.
 7. **Death takes all of them**, like charges. Nothing drops. They don't carry over a match.
 8. **Friendly fire as the grenade's:** EMP, gas and gravity never touch the thrower or their team.
 9. **The spawn shield** wards all three, as it wards everything today. It also still wards a direct grenade hit; armor doesn't.
@@ -2492,17 +2499,24 @@ item itself: add nothing to `updatesData.ts`; `scripts/feedback.sh ship 140fa5ba
 | Arena | Spots | Route |
 |---|---|---|
 | Orbital Yards | (1024, 336), (1024, 784) | 25-26 tiles for both teams; 2 tiles from the north switch |
-| Relay Station | (1024, 464), (1024, 656) | 24-25 tiles for both teams; 3 tiles either side of the neutral stand |
-| Spoke Station, 3 and 4 teams | (720, 752), (784, 752) | the hub's west and east gaps: each team has one at 12.1 and one at 14.1 (3 teams: Red has the west one to itself) |
+| Relay Station | (1024, 272), (1024, 848) | 25-26 tiles for both teams; 2 tiles from the north switch, 5.5 from the teleporters |
+| Spoke Station, 3 and 4 teams | (752, 752) | on the hub's wall post. Every team has its own hub corner at 11.1 tiles |
+
+The spots on the 2-team arenas lie on the line between tile columns 31 and 32: measure to the nearer of the two, or the teams seem one
+tile apart. Spoke's spot is inside a wall: a hull stops 15-16 px from its centre, and a hub corner's tile centre is 45 px away, so
+standing in the corner is not enough; you (and bots) must fly on at the post.
 
 ### What the player sees and hears
 - **Lobby:** a checkbox like Neutral flag: "Power-ups (boosts and timed weapons appear near the middle)".
-- **On the deck:** a pad baked into the platform at each spot (only in this mode) and the power-up on it: six different, readable
+- **On the deck:** a pad baked into the platform at each spot, on Spoke on the hub's post (only in this mode), and the power-up on it: six different, readable
   objects. The pads are on the minimap like flag stands, a waiting power-up as a dot inside the minimap's range.
 - **HUD, same size, nothing over the map.** The 264 x 84 tile box becomes a fixed 3 x 2 grid of 84 x 39 px tiles in this mode: the
   three specials above, EMP / gas / gravity below, blank until you have them. A tile shows icon, charges, refill bar, and for timed
   weapons the seconds left. Armor: in the hull bar ("Hull 72/100 · Armor 50"). Speed, armor and health time left and "Weapons
-  disabled 4 s": the hint row, before the flag hint. What you picked up: the message line, once.
+  disabled 4 s": the hint row, before the flag hint. What you picked up: the message line, once,
+  saying what it does and how to select it: "EMP: disables weapons for 5 s. Wheel or Q to select" (those are the real keys).
+- **Death texts** (the pen line in the bottom panel, never over the map): gas: "Leave the cloud: it lasts 5 s and stops at walls." A grenade
+  while a well held you: "A gravity grenade held you: fly outward as it lands."
 - **On ships:** the armor is a visible shield, clearly not the spawn shield. A disabled ship's own lights go dark. Nothing for speed
   or health: no rings, glows or trails the owner didn't ask for.
 - **Gas and gravity** show their real area, in the thrower's team colour, and gas stops at walls exactly where the damage does.
@@ -2511,10 +2525,12 @@ item itself: add nothing to `updatesData.ts`; `scripts/feedback.sh ship 140fa5ba
 
 ### Bots
 - They know where the pads are (on every minimap) but whether something is there only when it is on their screen, or from what
-  they last saw plus the 20 s rule. New job `power` in `JOBS`: worth 70 when seen or remembered there, 45 when unknown, 0 when known
-  empty; 1 point a tile, one bot per spot; never while carrying a flag.
+  they last saw plus the known refill time. New job `power` in `JOBS`: worth 70 when seen or remembered there, 45 when unknown, 0 when known
+  empty; 1 point a tile, one bot per spot; never while carrying a flag. Pads are not new path goals: bots use the nearest goal there is,
+  then fly straight; on Spoke to their nearest hub corner, then at the post until they touch it.
 - EMP: a seen enemy within 6 tiles with a clear line, the flag carrier first. Gravity: 2-5 tiles, first where two or more enemies
-  are within 160 px; then a grenade or gas into the well. Gas: 2-5 tiles, at an enemy holding a stand, a switch or a well.
+  are within 160 px; then gas into the well, and on Normal and Hard a grenade; Easy bots never
+  follow a well with a grenade. Gas: 2-5 tiles, at an enemy holding a stand, a switch or a well.
   Same aim error, `swap`, `again` and reaction as the other weapons.
 - They sidestep EMP shots and canisters like any shot, leave enemy gas and fly out of a well, each after `reflex` and only the share
   `dodge`. Disabled bots don't press fire and start no new fight. Dark lights tell a bot what they tell a player.
@@ -2523,38 +2539,53 @@ item itself: add nothing to `updatesData.ts`; `scripts/feedback.sh ship 140fa5ba
 ### Staying in step with the server
 - Speed, pull radius, pull at the centre and at the rim go into `SKIMMER_PHYS` (and both JSON copies). `Game.move` and `moveSkiff` both
   take the boost and the wells: `v = speed x boost x input + conveyor + pull`, capped at 480, then the wall slide.
-- Your view carries the boost and each well with **ticks left**, so a replayed tick `i` uses only what was still running then. A pick-up or a
-  new well can't be known early: at 180 ms that is at most 10 px (boost) or 36 px (well), under the 64 px snap, eased as today.
-- A well switches off the "stopped on key release" and "one tick held" smoothing (`rest`, `hold`): there you move without a key.
-- Any well that reaches you is always in your view: 160 px is less than half a screen plus the margin at every window shape.
+- **All power-up time is whole ticks, and cloud and well centres are whole px**, on the server too. Your view carries ticks left for the
+  boost, each well (warning and pull) and your own spawn shield, which keeps wells off you.
+- `OwnPredictor` keeps an age (ticks replayed + ticks since the last view), so a replayed and a new tick agree on what is still running.
+  The 8 warning ticks let the page start the pull on the right tick. A pick-up can't be known early: at most 10 px at 180 ms, eased as today.
+- In a well there is no "stopped on key release": `input()` skips its release branch, `hold()` is off, and an old `rest`/`soft` ends.
+- Clouds and wells are sent when their *edge* is on your screen, not only their centre.
 - Disabled: the page draws no laser of its own and drops its marks, so none is shown that the server never fires.
+
+### What nobody is told (people and bots alike)
+- About another ship, team mates too: only "armor up" and "disabled", as you can see on it. Never the armor left, timers, timed weapons,
+  charges, or a boost.
+- About a pad: which power-up only when the pad is on your screen; inside the minimap's range only that something is there; beyond that
+  nothing. Never the refill time. Off-screen canisters are plain grenade dots, EMP shots plain missile dots.
 
 ### Steps (build on `work/skimmer-powerups`, test natively, one deploy at the end)
 
-**Step 1. art-director: brief.** New section "Power-ups" in `docs/art/skimmer-skirmish.md`: pad, six pick-ups, armor shield, dark lights,
+**Step 1. art-director: brief.** The CTO's PW26-PW29 give the budgets. New section "Power-ups" in `docs/art/skimmer-skirmish.md`: pad, six pick-ups, armor shield, dark lights,
 EMP shot and burst, gas, well, the 3 x 2 tiles, minimap marks, and a named recording per new sound with its licence. Nothing the list above
 doesn't ask for. `neb_weld` (CC0 arc welding) is a candidate for the EMP hit; judge it by ear for harshness.
-*Done means:* every item has size, colours, layer and budget (FX atlas stays within 1024², offscreen total within 64 MB).
+*Done means:* every item has size, colours, layer and budget (FX atlas within 1024², offscreen total within 96 MB, or 64 MB on machines with
+under 4 GB, sounds within 400 KB).
 
-**Step 2. game-dev: rules and movement, server and shared physics.** Files: `catalog.py` (boolean `powerups`), `skimmer.py`, `skimmer_maps.py`,
+**Step 2. game-dev: rules and movement, server and shared physics.** Technical detail: PW1-PW25 in [the tech doc](../tech/skimmer-skirmish.md). Files: `catalog.py` (boolean `powerups`), `skimmer.py`, `skimmer_maps.py`,
 `skimmer_phys.json` + `skimmerPhys.fixture.json`, `skimmerTrace.fixture.json`, `skimmerLogic.ts` (`moveSkiff`, `OwnPredictor`), new
 `test_skimmer_powerups.py`, `skimmerMotion.test.ts`, `skimmerPieces.test.ts`.
 - `damage()` gets a `direct` flag that only the grenade's direct hit sets: it skips armor. EMP reuses the missile's flight, the canisters
-  reuse the grenade's; clouds and wells are new lists, at most 2 of each per ship, all within the 200 shot cap.
-- New view fields and `static` entries exist only in this mode, are cut to the viewer's box like other shots, and go through `_remap` (deathmatch
-  colours). `gas` joins the kill causes and the end board only in this mode. A bad `powerups` value counts as off.
-- *Tests:* each number in the table; armor 50 then hull, and a direct grenade kills through full armor; health stops at 50 given and
-  at 100 hull; disabled blocks laser, specials and queued presses for 5 s and restarts; gas through a wall does nothing, two clouds don't
-  add; pull at 160 / 104 / 20 px, no overshoot, no wall crossed; own team, thrower and spawn shield untouched; expiry, death, re-pick,
-  same-tick pick; the bag deals all six; spots open and equally far; nothing off screen in a view; view under 8 KB and the tick within
-  its budget with 24 ships.
-- *Prediction:* new trace cases (boosted, boosted carrier on a belt, idle and thrusting in a well, a well by a wall) replayed by vitest to 1e-6;
-  the predictor at 40 / 100 / 180 ms ends within 1 px of the server after a boost starts, ends, and after a well.
-- *Off means off:* with the option off, a test makes every power-up function raise if called, and checks that view and `static` have today's keys
-  (only the new physics constants are added). Once, locally: a seeded 6v6 bot match gives the same states on this branch and on `origin/main`;
-  the result goes in the commit message.
+  the grenade's, and both count in the 200 shot cap. Clouds and wells don't: at most 8 of each per room and 2 of each per ship.
+- **`SPECIALS`, `SPECIAL_IDS`, `WEAPONS` and `CAUSES` are not extended.** Timed weapons have their own table; the gas cause, its text and its
+  end-board column are added only in this mode.
+- New data goes only under new keys (PW17), exists only in this mode, is cut to the viewer's box, and goes through `_remap` (deathmatch
+  colours). Only a real `true` turns the option on. The bag has its own `Random`, made only when on.
+- *Rule tests:* each number in the table; armor 50 then hull, and a direct grenade kills through full armor; health in whole points, stops at 50
+  given and at 100 hull; 5 s in gas = 100, a crossing at most 36, a cloud behind a wall 0, two clouds as one; own team, thrower and spawn
+  shield untouched; each thing a disabled ship can still do; 100 presses while disabled give no shot then or later; EMP shots of one ship at
+  least 8 s apart over re-picks and deaths, so at most 20 of 30 s; same-tick pick; the bag deals all six.
+- *Expiry tests:* running out in the same tick as a queued press, a held button, a selection and a death; a late press fires nothing.
+- *Spot tests:* equal route to the nearest spot for every team at 2, 3 and 4 teams; 2-team spots open; every live team's hub corner open and
+  equally far, and the post reachable by flying at it; with 4 ships never more than one waiting, and it alternates; 5 ships: normal.
+- *Prediction tests:* the PW7 list, with the switch between two wells, and the escape from 110 px with one well and with two on one point.
+- *Information tests:* the allow list above, per viewer and per bot, with the state changed off screen.
+- *Size and speed:* at most 600 B added to a view, 8792 B at worst (8192 B stays with the option off); tick limits as PW10.
+- *Off means off:* with the option off every power-up function raises if called, and view and `static` have today's keys (only new `phys`
+  numbers). Hashes of all views of a seeded 6v6 match (1800 ticks, `PYTHONHASHSEED=0`) equal `origin/main` for capture the flag, switches
+  and deathmatch; put them in the commit message.
 
-*Done means:* all of the above pass, and the existing Skimmer tests pass unchanged.
+*Done means:* all of the above pass, and the existing Skimmer tests pass unchanged but for one assertion: in
+`test_settings_fall_back_to_defaults` the comparison of the catalog defaults first takes out `powerups` and checks it is off.
 
 **Step 3. artist: art and sounds, then art-director review.** Files: `arcade-frontend/src/games/skimmerArt/` and its byte copy in
 `matchmaker-frontend/src/skimmer/art/`, `skimmerShipArt.ts`, Menagerie entries, sound files, `audio.ts`, `sounds.json`, `CREDITS.txt`, `docs/art/sounds.md`.
@@ -2565,13 +2596,18 @@ Epidemic files go through `scripts/private-sfx.sh push` and `private-sfx.ref`, n
 **Step 4. game-dev: the page.** Files: `skimmer.ts`, `skimmerLogic.ts`, `hud.css` (inside `.sk-bar` only), `info.ts`, `skimmerClient.test.ts`,
 `skimmerLogic.test.ts`. Drawing, HUD, cycle (wheel, Q, tile click skip weapons you don't have), sounds, minimap, prediction inputs. No new key.
 *Tests:* the cycle with and without each weapon and on expiry; blank tiles do nothing; the message, timers and "Weapons disabled"
-land in their HUD elements and nothing is added over the canvas; panel and canvas size equal with the option on and off; the longest texts
-fit at 1280; no predicted laser while disabled; option off: three 84 px tiles as today; no allocation per frame for the new effects.
-*Done means:* a local match with all six works, with the step 3 art and sounds in place from the start.
+land in their HUD elements and nothing is added over the canvas; panel and canvas size equal with the option on and off; the longest texts,
+both new death texts and every pick-up line fit at 1280; `picked` clears when that weapon is gone; no predicted laser while disabled; option
+off: three 84 px tiles as today; new page with an old room and old page with a new room both play; the drawn gas matches the damage (PW27).
+*Drawing:* clouds and wells come from the newest view. Each cloud's wall-cut shape is made once, into one of 8 pooled canvases. No allocation per
+frame.
+*Done means:* a local match with all six works, with the step 3 art and sounds in place from the start; a benchmark of at most a
+minute at 4x throttle (PW26) shows at most 1.5 ms for all power-up drawing and a median of 30 fps or more.
 
 **Step 5. game-dev: bots.** Files: `skimmer.py`, `test_skimmer_powerups.py`. The Bots section above.
 *Tests:* a bot off screen of a spot never knows its content; it remembers what it saw; one bot per spot; no detour while carrying; each
-weapon used in its situation and not on allies; leaves gas and wells after `reflex`; no fire while disabled; an idle person's ship
+weapon used in its situation and not on allies; leaves gas and wells after `reflex`; an Easy bot never grenades into a well;
+Spoke bots do touch the post; no more than 64 path goals; no fire while disabled; an idle person's ship
 picks up only what it is already touching, and never selects or fires.
 *Done means:* a short local match per mode, 2 and 4 teams, on each skill: bots take power-ups, use all three weapons, and still go for flags.
 
@@ -2581,10 +2617,14 @@ live check, `scripts/feedback.sh ship 140fa5ba`, and "Built" notes here and in `
 
 ### Done means (live)
 - The create form has "Power-ups", off by default. Off: the map, tiles and play are as before.
-- On: a power-up appears at the pads near the middle 10 s after Start and again 20 s after each pick-up, on all arenas.
+- On: a power-up appears near the middle 10 s after Start and 20 s after each pick-up (Spoke 10 s). With 4 ships or fewer never more than
+  one is waiting.
+- Every team has an equal route to its nearest spot at 2, 3 and 4 teams (test).
 - Speed is clearly faster for 30 s and your ship doesn't jolt when it starts or ends.
-- Armor takes 50 damage; a direct grenade still kills. Health climbs by at most 50.
-- An EMP hit stops all your weapons for 5 s and the HUD says so.
-- Gas hurts for 5 s where you see it. Gravity pulls enemies into a ball, harder near the centre, without jitter on the victim's screen.
+- Armor takes 50 damage; a direct grenade still kills. Health climbs by at most 50 in 5 s.
+- An EMP hit stops all your weapons for 5 s and the HUD says so. One EMP holder can never disable the same ship for more than 20 of
+  30 s (test).
+- Gas hurts for 5 s where you see it: 100 for the whole time, 36 or less for flying through at normal speed. A ship at 110 px thrusting
+  outward at normal speed escapes a well, also with a second well on the same point (test). Gravity pulls enemies into a ball, harder near the centre, without jitter on the victim's screen.
 - The timed weapons are in the wheel and Q cycle for 30 s, then gone. The HUD keeps its size; nothing covers the map.
 - Bots take and use the power-ups.
