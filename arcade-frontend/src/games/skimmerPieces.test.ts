@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
 import trace from "./skimmerTrace.fixture.json";
-import { CURRENT_CHARS, CURRENT_DIRS, DYES, NEUTRAL, NEUTRAL_DYE, PORTAL_CHARS, TileGrid, bannerDye, flagLine } from "./skimmerLogic";
+import { CURRENT_CHARS, CURRENT_DIRS, DYES, NEUTRAL, NEUTRAL_DYE, PORTAL_CHARS, TileGrid, Wells, bannerDye, flagLine, moveSkiff, shipSpeed, PHYS } from "./skimmerLogic";
 
 vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./hud", () => ({
@@ -44,6 +44,31 @@ describe("step 9 tile legend (the server's skimmer_maps.py)", () => {
   });
 });
 
+describe("power-ups mode: the server's movement, tick for tick (tech PW7)", () => {
+  const grids: Record<string, TileGrid> = { courtyard: new TileGrid(trace.grid), pieces: new TileGrid(trace.pieces.grid), orbital: new TileGrid(trace.power.orbital) };
+  for (const cs of trace.power.cases) it(cs.name, () => {
+    const b = { x: cs.start[0], y: cs.start[1], vx: 0, vy: 0 }, wells = new Wells();
+    wells.set(cs.gw, cs.side);
+    let k = 0;
+    for (const [n, mx, my] of cs.script) for (let i = 0; i < n; i++, k++) {
+      moveSkiff(b, mx, my, shipSpeed(cs.carrier) * (k < cs.boost ? PHYS.boost : 1), grids[cs.arena], k >= cs.shield ? wells : null, k);
+      const w = cs.ticks[k];
+      expect(Math.max(Math.abs(b.x - w[0]), Math.abs(b.y - w[1]), Math.abs(b.vx - w[2]), Math.abs(b.vy - w[3])), `tick ${k}`).toBeLessThan(1e-6);
+    }
+    expect(k).toBe(cs.ticks.length);
+  });
+  it("your own side's wells don't pull you, and at most 8 are kept", () => {
+    const w = new Wells(), row = (id: number, side: number) => [id, 700, 304, side, 0, 90];
+    w.set([row(1, 0), row(2, 1)], 0);
+    expect(w.n).toBe(1);
+    w.set(Array.from({ length: 12 }, (_, i) => row(i, 1)), 0);
+    expect(w.n).toBe(8);
+    expect([w.find(700, 304, 89), w.find(700, 304, 90), w.find(859, 304, 0), w.find(860, 304, 0)]).toEqual([true, false, true, false]);
+    w.set(undefined, 0);
+    expect(w.n).toBe(0);
+  });
+});
+
 describe("step 9 pieces draw", () => {
   let dom: MiniDom;
   let client: any;
@@ -75,5 +100,23 @@ describe("step 9 pieces draw", () => {
     for (let i = 0; i < 4; i++) client.frame(300 + i * 16);
     expect(calls).toContain("fillText"); // the stones' letters (in the cached chunks)
     expect(calls).toContain("arc");
+  });
+
+  it("a page that knows nothing of power-ups plays on in a room that has them (tech PW25)", () => {
+    const n = {}, stat = { arena: "Ley Crossing", tile: 32, grid: trace.pieces.grid, w: 1536, h: 960, stands: [[144, 464], [1392, 464]], base_zone: 192,
+      capture_r: 48, teams: ["Red", "Green"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, causes: { gas: { name: "gas", counter: "x" } }, mode: "ctf",
+      specials: { ricochet: { name: "bouncing laser", cd: 0, max: 3, strength: "a", weak: "b" } }, special_ids: ["ricochet"], obelisks: [], portal_cd: 2,
+      pw: { spots: [[700, 300, 24]], ids: ["speed", "armor", "health", "emp", "gas", "gravity"], n } };
+    const me = { id: "me", tm: 0, alive: true, rs: 0, hp: 80, mana: 60, k: 0, d: 0, c: 0, fl: -1, seq: 1, vx: 0, vy: 0, x: 600, y: 300, sh: 0, sp: "gas", ch: [1], rf: [0],
+      pw: { b: 100, a: [50, 800], w: [[4, 2, 0, 700]], ds: 40 } };
+    const view = (ev: any[], alive = true) => ({ t: 500, score: [0, 0], s: [{ id: "me", tm: 0, x: 600, y: 300, vx: 0, vy: 0, hd: 0, hp: 80, ar: 1, ds: 1 }], b: [], r: [], w: [], g: [], d: [],
+      fl: [], board: [{ id: "me", n: "Me", tm: 0, k: 0, d: 0, c: 0 }], ev, bv: 1, me: { ...me, alive, ...(alive ? {} : { cause: { by: "Bob", bt: 1, w: "gas" } }) },
+      pw: [[0, 4]], em: [[1, 610, 300, 0, 1]], cn: [[2, 620, 300, 120, 0, 1, 700, 300, 1]], gz: [[3, 640, 300, 1, 90]], gw: [[4, 640, 300, 1, 8, 90]] });
+    client.state(view([]), [], stat, 0);
+    client.state(view([{ k: "pick", x: 600, y: 300, pid: "me" }, { k: "got", p: "gas" }, { k: "emp", pid: "me" }, { k: "emph", x: 1, y: 2, tm: 1, pid: "b" },
+      { k: "gas", x: 640, y: 300, tm: 1, pid: "b" }, { k: "well", x: 640, y: 300, tm: 1, pid: "b" }]), [], undefined, 66);
+    client.frame(300);
+    client.state(view([], false), [], undefined, 132);
+    expect(() => { for (let i = 0; i < 40; i++) client.frame(320 + i * 30); }).not.toThrow();
   });
 });

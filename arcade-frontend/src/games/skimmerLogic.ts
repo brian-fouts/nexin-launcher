@@ -9,6 +9,8 @@ import { arrowLine } from "./killFeed";
 /** The server's SKIMMER_PHYS (arcade-backend/arcade/games/skimmer.py); the test checks it equals the JSON fixture. */
 export const PHYS = {
   tile: 32, tick: 30, speed: 96, carrier: 0.55, carry: 56, cap: 480, radius: 12,
+  // power-ups mode: the speed boost's factor; a gravity well pulls at pull_centre px/s in its middle, pull_rim at pull_radius
+  boost: 1.6, pull_radius: 160, pull_centre: 200, pull_rim: 40,
 } as const;
 /** A ship's speed (px/s): 96 (owner rule 25: 60% slower than v2), or 0.55 of it carrying a flag (the server's speed_of). */
 export const shipSpeed = (carrier: boolean) => PHYS.speed * (carrier ? PHYS.carrier : 1);
@@ -709,15 +711,56 @@ function circleRectPush(x: number, y: number, r: number, rx: number, ry: number,
   pushed.x = nx + (dx / d) * r; pushed.y = ny + (dy / d) * r;
 }
 
+/** The gravity wells of a view that can pull your ship (power-ups mode), in fixed buffers (C4). `age` is a tick's place
+ *  after that view (0 = the first): a well pulls it iff arm <= age < arm + left (tech PW3). */
+export class Wells {
+  static readonly MAX = 8; // the server's cap per room
+  n = 0;
+  private readonly x = new Float64Array(Wells.MAX);
+  private readonly y = new Float64Array(Wells.MAX);
+  private readonly from = new Float64Array(Wells.MAX);
+  private readonly to = new Float64Array(Wells.MAX);
+  dx = 0; dy = 0; d2 = 0; // the last find(): from the ship to the well
+
+  /** A view's `gw` rows [id, x, y, side, warning ticks, pull ticks], the oldest first; your own side's never pull you. */
+  set(rows: readonly (readonly number[])[] | undefined, side: number | undefined) {
+    this.n = 0;
+    if (rows) for (let i = 0; i < rows.length && this.n < Wells.MAX; i++) {
+      const w = rows[i];
+      if (w[3] === side) continue;
+      this.x[this.n] = w[1]; this.y[this.n] = w[2]; this.from[this.n] = w[4]; this.to[this.n++] = w[4] + w[5];
+    }
+  }
+  /** The one well that pulls a ship at (x, y) in tick `age`: the nearest (equally near: the oldest). False: none. */
+  find(x: number, y: number, age: number): boolean {
+    this.d2 = PHYS.pull_radius * PHYS.pull_radius;
+    let hit = false;
+    for (let i = 0; i < this.n; i++) {
+      if (age < this.from[i] || age >= this.to[i]) continue;
+      const dx = this.x[i] - x, dy = this.y[i] - y, d2 = dx * dx + dy * dy;
+      if (d2 < this.d2) { this.d2 = d2; this.dx = dx; this.dy = dy; hit = true; }
+    }
+    return hit;
+  }
+}
+const PULL_K = (PHYS.pull_centre - PHYS.pull_rim) / PHYS.pull_radius;
+
 /** One tick of the server's Game.move (+ _slide), no momentum (V1): v = speed x input + the conveyor's carry under
- *  the centre, capped at PHYS.cap, then the wall slide on the ship mask (nearest wall face first, as the server). The
+ *  the centre (+ the pull of the nearest of `wells`, if any acts in tick `age`), capped at PHYS.cap, then the wall slide on the ship mask (nearest wall face first, as the server). The
  *  velocity is only an output (no state carries over). Mutates `b`. */
 const near = new Float64Array(6 * 32); // (d2, cy, cx, k, rect index or -1) per touching rect: C4, no allocation per tick
-export function moveSkiff(b: Body, mx: number, my: number, speed: number, grid: TileGrid): void {
+export function moveSkiff(b: Body, mx: number, my: number, speed: number, grid: TileGrid, wells?: Wells | null, age = 0): void {
   const CAP = PHYS.cap;
   let vx = speed * mx, vy = speed * my;
   const c = grid.currentAt(b.x, b.y);
   if (c >= 0) { vx += PHYS.carry * CURRENT_DIRS[c][0]; vy += PHYS.carry * CURRENT_DIRS[c][1]; }
+  if (wells && wells.n && wells.find(b.x, b.y, age)) { // skimmer._pw_pull
+    const r = Math.sqrt(wells.d2);
+    if (r >= 1e-9) {
+      const k = Math.min((PHYS.pull_centre - PULL_K * r) * DT, r) / r;
+      vx += (wells.dx * k) / DT; vy += (wells.dy * k) / DT;
+    }
+  }
   const m = Math.hypot(vx, vy);
   if (m > CAP) { vx = (vx / m) * CAP; vy = (vy / m) * CAP; }
   b.vx = vx; b.vy = vy;
@@ -806,7 +849,9 @@ const TURN = 10; // rad/s, the server's hull turn rate toward the input
  *  - `advance()` runs fixed 1/30 s ticks from frame time with the last sent input, keeping the last 64 in a ring.
  *  - `reconcile()` restarts from the server's state and replays the ticks it hasn't applied: the last round trip's
  *    worth (the server state is RTT behind what you pressed) and any newer input (C6). The drawn position stays continuous:
- *    the gap becomes an offset that fades in ~100 ms, unless it is 64 px or more (then it snaps: a teleporter jump). */
+ *    the gap becomes an offset that fades in ~100 ms, unless it is 64 px or more (then it snaps: a teleporter jump).
+ *  Power-ups mode: the view's boost, wells and spawn shield carry how many ticks they last; `age` counts the ticks since
+ *  that view, replayed or new, so both agree on what still runs, and a late view stretches nothing (PW3, PW4). */
 export class OwnPredictor implements Body {
   active = false;
   x = 0; y = 0; vx = 0; vy = 0; hd = 0;
@@ -831,9 +876,18 @@ export class OwnPredictor implements Body {
   private rttN = 0;
   private lastAck = -1;
   private inMx = 0; private inMy = 0; private inSeq = 0;
+  private readonly wells = new Wells();
+  private age = 0; private boost = 0; private shield = 0; // the next tick's place after the view; ticks each lasts from it
+  private pulled = false; // the last tick was in a well
+
+  /** Is a well at work on your ship: did it pull the last tick, or will it the next? Then letting go of the keys doesn't
+   *  stop you, and no offset is kept for standing still or flying straight (PW6). */
+  private inWell(): boolean {
+    return this.wells.n > 0 && (this.pulled || (this.age >= this.shield && this.wells.find(this.x, this.y, this.age)));
+  }
 
   input(seq: number, mx: number, my: number, now: number) {
-    if (this.active && !mx && !my && (this.inMx || this.inMy)) { // released: the drawn ship stops right here
+    if (this.active && !mx && !my && (this.inMx || this.inMy) && !this.inWell()) { // released: the drawn ship stops right here
       const dx = this.drawX(), dy = this.drawY();
       this.px = this.x; this.py = this.y; this.phd = this.hd;
       this.ox = dx - this.x; this.oy = dy - this.y;
@@ -859,20 +913,24 @@ export class OwnPredictor implements Body {
     if (this.active) this.from = this.ticks;
     this.active = false; this.ox = this.oy = 0; this.rest = false; this.soft = false; this.releaseSeq = -1;
     this.held = false; this.heldFor = 0;
+    this.wells.n = 0; this.boost = 0; this.shield = 0; this.pulled = false;
   }
 
   /** After a view: is the offset only a tick's travel along the flight? Then it is held (and counted). */
   private hold() {
     const mx = this.x - this.px, my = this.y - this.py, m = Math.hypot(mx, my);
     const along = m > 0 ? (this.ox * mx + this.oy * my) / m : 0, side = m > 0 ? Math.abs(this.ox * my - this.oy * mx) / m : 0;
-    this.held = !this.rest && !this.soft && m > 0.5 && side < 1 && Math.abs(along) <= m + 0.5; // 0.5: rows are rounded
+    this.held = !this.rest && !this.soft && !this.inWell() && m > 0.5 && side < 1 && Math.abs(along) <= m + 0.5; // 0.5: rows are rounded
     const sign = this.held && Math.abs(along) > 0.5 ? Math.sign(along) : 0;
     this.heldFor = sign && sign === this.heldSign ? this.heldFor + 1 : sign ? 1 : 0;
     this.heldSign = sign;
   }
 
   private tick(mx: number, my: number, speed: number, grid: TileGrid) {
-    moveSkiff(this, mx, my, speed, grid);
+    const open = this.wells.n > 0 && this.age >= this.shield; // your spawn shield keeps wells off (PW5)
+    this.pulled = open && this.wells.find(this.x, this.y, this.age);
+    moveSkiff(this, mx, my, this.age < this.boost ? speed * PHYS.boost : speed, grid, open ? this.wells : null, this.age);
+    this.age++;
     if (mx || my) {
       const want = Math.atan2(my, mx);
       const turn = ((((want - this.hd + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
@@ -880,8 +938,10 @@ export class OwnPredictor implements Body {
     }
   }
 
-  /** Frame time in: fixed ticks out (at most 10 a frame; after a longer stall the next snapshot catches up). */
+  /** Frame time in: fixed ticks out (at most 10 a frame; after a longer stall the next snapshot catches up).
+   *  `speed`: shipSpeed (the boost is added here, tick by tick). */
   advance(dtSec: number, grid: TileGrid, speed: number) {
+    if (this.inWell()) { this.rest = this.soft = this.held = false; this.releaseSeq = -1; } // any offset fades normally
     if (this.rest && Math.hypot(this.ox, this.oy) > PHYS.cap * DT) this.rest = false; // past a tick: settle it (still gently)
     if (!this.rest && this.soft) { // a release's offset: a gentle constant-speed settle
       const m = Math.hypot(this.ox, this.oy), k = m > 0 ? Math.max(0, m - SETTLE_PXS * dtSec) / m : 0;
@@ -929,8 +989,10 @@ export class OwnPredictor implements Body {
     return Math.min(n, PREDICT.maxReplay);
   }
 
-  /** A snapshot of your skiff: the server's position/velocity (N4: `seq` = the last input it processed). */
-  reconcile(me: { x: number; y: number; vx: number; vy: number; seq: number }, hd: number, now: number, grid: TileGrid, speed: number) {
+  /** A snapshot of your skiff: the server's position/velocity (N4: `seq` = the last input it processed). Power-ups mode:
+   *  me.pw (your boost and spawn shield, ticks left), me.tm (your side) and `gw`, the same view's wells. */
+  reconcile(me: { x: number; y: number; vx: number; vy: number; seq: number; tm?: number; pw?: { b?: number; sh?: number } },
+    hd: number, now: number, grid: TileGrid, speed: number, gw?: readonly (readonly number[])[]) {
     if (me.seq !== this.lastAck) {
       const k = me.seq % PREDICT.history;
       if (this.sentSeq[k] === me.seq) this.rtt[this.rttN++ % PREDICT.rttSamples] = now - this.sentAt[k];
@@ -940,6 +1002,8 @@ export class OwnPredictor implements Body {
     const dx0 = this.drawX(), dy0 = this.drawY();
     this.x = me.x; this.y = me.y; this.vx = me.vx; this.vy = me.vy; this.hd = hd;
     this.px = this.x; this.py = this.y; this.phd = this.hd;
+    this.wells.set(gw, me.tm);
+    this.boost = me.pw?.b ?? 0; this.shield = me.pw?.sh ?? 0; this.age = 0; this.pulled = false;
     const n = this.replayCount(me.seq);
     for (let i = this.ticks - n; i < this.ticks; i++) {
       const j = i % PREDICT.history;

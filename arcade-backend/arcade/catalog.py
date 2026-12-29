@@ -135,6 +135,8 @@ GAMES = {g.slug: g for g in [
          "default": "Orbital Yards"},
         {"key": "neutral", "type": "boolean", "label": "Neutral flag (on arenas with a neutral flag stand: scores 1 at your stand)",
          "default": False},
+        {"key": "powerups", "type": "boolean", "label": "Power-ups (boosts and timed weapons appear near the middle)",
+         "default": False},
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
         {"key": "respawn_wait", "type": "number", "label": "Respawn wait (seconds in the holding pen)",

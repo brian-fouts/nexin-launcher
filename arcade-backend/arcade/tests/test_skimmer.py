@@ -67,7 +67,8 @@ def test_phys_constants_match_the_rules():
     """Owner rule 25: speed 96 (v2's 240 less 60%), carry 56 (against it a ship nets v2's 40 px/s), carrier 0.55,
     cap 480; V1: cap / tick <= half a tile."""
     p = sk.SKIMMER_PHYS
-    assert set(p) == {"tile", "tick", "speed", "carrier", "carry", "cap", "radius"}
+    assert set(p) == {"tile", "tick", "speed", "carrier", "carry", "cap", "radius",
+                      "boost", "pull_radius", "pull_centre", "pull_rim"}  # (power-ups mode: test_skimmer_powerups)
     assert (p["speed"], p["carrier"], p["carry"], p["cap"], p["radius"]) == (96.0, 0.55, 56.0, 480.0, 12.0)
     assert p["speed"] == pytest.approx(240 * 0.4) and p["speed"] * p["carrier"] == pytest.approx(52.8)
     assert p["speed"] - p["carry"] == pytest.approx(240 - 200)  # owner: v2's speed against a conveyor, kept
@@ -392,6 +393,7 @@ def test_settings_fall_back_to_defaults():
     assert [f for f in spec.schema if f["key"] == "arena"][0]["choices"] == sk.ARENA_NAMES + ["random"]
     defaults = {f["key"]: f["default"] for f in spec.schema}
     assert defaults.pop("mode") == "capture the flag" and sk.team_count(defaults.pop("teams")) == 2
+    assert defaults.pop("powerups") is False
     assert defaults == {k: v for k, v in sk.SCHEMA_DEFAULTS.items() if k != "teams"}
     modes = [f for f in spec.schema if f["key"] == "mode"][0]["choices"]
     assert [sk.MODE_CHOICES[m] for m in modes] == ["ctf", "switches", "deathmatch"]

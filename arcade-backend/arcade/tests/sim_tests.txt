@@ -342,6 +342,7 @@ arcade/tests/test_skimmer.py::test_v2_six_a_side_grabs_with_the_briefed_role_spl
 arcade/tests/test_skimmer_forts.py::test_fort_table_and_gates[Orbital Yards]
 arcade/tests/test_skimmer_fourway.py::test_fourway_gates[4]
 arcade/tests/test_skimmer_fourway.py::test_three_teams_seal_yellows_base
+arcade/tests/test_skimmer_powerups.py::test_tick_cost_with_every_zone_on_everyone
 arcade/tests/test_skimmer_switches.py::test_tick_budget_in_switches[Orbital Yards]
 arcade/tests/test_skimmer_switches.py::test_tick_budget_in_switches[Relay Station]
 arcade/tests/test_skimmer_teams.py::test_q8_four_by_six_bots_grab_and_capture

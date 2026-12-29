@@ -2587,6 +2587,17 @@ under 4 GB, sounds within 400 KB).
 *Done means:* all of the above pass, and the existing Skimmer tests pass unchanged but for one assertion: in
 `test_settings_fall_back_to_defaults` the comparison of the catalog defaults first takes out `powerups` and checks it is off.
 
+*Built 2026-12-29 (step 2).* Every method of the mode in `skimmer.py` starts with `_pw_`; a ship's state is `Skiff.pw` (`Powers`). What the page reads:
+- `static.pw`: `spots` [x, y, touch px], `ids` (rows number into it), `n` (the `POWER` table, times in ticks). `static.causes.gas`.
+- View: `pw` [spot, id] on your screen, [spot] on the minimap only; `em` [id, x, y, angle, side]; `cn` [id, x, y, vx, vy, side, landing x, y, 0 gas / 1 gravity];
+  `gz` [id, x, y, side, ticks left]; `gw` [id, x, y, side, warning ticks, pull ticks]; `ar` / `ds` on ships. A zone is your side's when its side is `me.tm`.
+- `me.pw`, only what you have: `b` boost ticks, `a` [armor, ticks], `h` [hull to give, ticks], `w` [[id, charges, refill, ticks], ...], `ds` disabled ticks, `sh` shield ticks.
+- Events: `pick` (at the pad), `got` (you only: `p` = what), `emp` (shot), `emph` (its burst; `pid` = who fired), `gas`, `well` (landings), `toss` for both throws. None per gas hit.
+- Prediction: `pred.reconcile(me, hd, now, grid, shipSpeed(carrier), g.gw)`; the boost is added inside, tick by tick.
+- Also: asking for a timed weapon you no longer have forgets presses for 0.5 s, as when it runs out selected; a button held through that repeats nothing until let go.
+- A second existing assertion had to change: `test_phys_constants_match_the_rules` lists the keys of `SKIMMER_PHYS`, which this plan adds four to.
+- `python -m arcade.tools.skimmer_view_hash` (with `PYTHONHASHSEED=0`) prints the off-means-off hashes; run it on both versions on one machine.
+
 **Step 3. artist: art and sounds, then art-director review.** Files: `arcade-frontend/src/games/skimmerArt/` and its byte copy in
 `matchmaker-frontend/src/skimmer/art/`, `skimmerShipArt.ts`, Menagerie entries, sound files, `audio.ts`, `sounds.json`, `CREDITS.txt`, `docs/art/sounds.md`.
 Epidemic files go through `scripts/private-sfx.sh push` and `private-sfx.ref`, never into git.

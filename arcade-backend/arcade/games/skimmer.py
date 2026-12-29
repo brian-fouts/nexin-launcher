@@ -22,10 +22,11 @@ the code against those formulas (no simulation)."""
 import json
 import math
 import os
+import random
 
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, seg_circle_hit
 from .skimmer_maps import (ARENA_NAMES, ARENAS, CURRENTS, FOUR_WAY_ARENAS, GATES, LOW_WALL, NEUTRAL, OBELISK, PORTALS,
-                           SOLID, SPACE, TEAM_PENS, TEAM_SPAWNS, TEAM_STANDS, TILE, WARD)
+                           POWER_SPOTS, SOLID, SPACE, TEAM_PENS, TEAM_SPAWNS, TEAM_STANDS, TILE, WARD)
 
 # ------------------------------------------------------------------------------------------------ physics (T7)
 # One place for every movement constant; exported to skimmer_phys.json, which the frontend's prediction reads.
@@ -42,6 +43,12 @@ SKIMMER_PHYS = {
     "carry": 56.0,  # a conveyor carries whatever is on it this fast along its arrow; against it a ship nets 40 px/s
     "cap": 480.0,  # speed + carry never exceeds this (V1)
     "radius": 12.0,  # ship collision circle
+    # power-ups mode only (feedback 140fa5ba): the speed boost's factor, and a gravity well's pull: `pull_centre` px/s in
+    # the middle falling to `pull_rim` at `pull_radius` px from it, i.e. 200 - r
+    "boost": 1.6,
+    "pull_radius": 160.0,
+    "pull_centre": 200.0,
+    "pull_rim": 40.0,
 }
 TICK = SKIMMER_PHYS["tick"]
 DT = 1.0 / TICK
@@ -181,6 +188,62 @@ for _k, _v in SPECIALS.items():
 SPECIAL_IDS = list(SPECIALS)
 DEFAULT_SPECIAL = "ricochet"
 WEAPONS = ["bolt"] + SPECIAL_IDS
+
+# ------------------------------------------------------------------------------------------------ power-ups (mode)
+# Owner feedback 140fa5ba (docs/arcade/skimmer-skirmish.md "power-ups mode", tech PW1-PW25): the lobby option "Power-ups".
+# Off, nothing below runs (every method of it starts with `_pw_`) and views, static and random draws are the normal game's.
+# All of its time is whole ticks. Timed weapons are not SPECIALS (those go out in `static`, size `ch` / `rf` and the
+# balance math): they have this table and Powers.timed.
+def _s(sec):
+    return round(sec * TICK)
+
+
+POWER = {
+    "speed": {"name": "speed boost", "time": _s(30), "factor": SKIMMER_PHYS["boost"]},
+    "armor": {"name": "armor boost", "time": _s(30), "hull": HP // 2},  # takes the first 50 damage; not a direct grenade
+    "health": {"name": "health boost", "time": _s(30), "hull": HP // 2, "every": 3},  # 1 point every 3 ticks: 10 a second
+    # flies like the missile; disables enemies whose hull is within `radius` px of where it hits, for `off` ticks. One
+    # charge, one back every 8 s, and never two shots of one ship within 8 s: 20 of 30 s disabled at most
+    "emp": {"name": "EMP", "time": _s(30), "max": 1, "regen": _s(8), "radius": 64.0, "off": _s(5), "speed": SEEKER["speed"],
+            "per_ship": 2},
+    # both thrown like the grenade. Gas: `dmg` every `every` ticks (25 hits = 100 in 5 s, at most 9 = 36 flying through)
+    "gas": {"name": "gas grenade", "time": _s(30), "max": 2, "regen": _s(8), "radius": 80.0, "life": _s(5), "dmg": 4, "every": 6,
+            "per_ship": 2},
+    # shows for `arm` ticks, then pulls for `life` (SKIMMER_PHYS pull_*)
+    "gravity": {"name": "gravity grenade", "time": _s(30), "max": 2, "regen": _s(8), "radius": SKIMMER_PHYS["pull_radius"], "arm": 8,
+                "life": _s(3), "per_ship": 2},
+}
+POWER_IDS = list(POWER)
+TIMED = ("emp", "gas", "gravity")
+POWER_FIRST, POWER_AGAIN, POWER_AGAIN_ONE = _s(10), _s(20), _s(10)  # the first one; after a pick-up; ... with one spot
+POWER_FEW = 4  # ships at Start, or fewer: one waits at a time, the spots taking turns
+POWER_TOUCH, POWER_TOUCH_POST = R + 12, 36.0  # px to a spot; to one inside a wall post (a hull stops 15-16 px from it)
+POWER_ZONES = 8  # clouds a room, and wells
+POWER_HUSH = _s(0.5)  # after the selected timed weapon ran out: presses on their way are forgotten
+POWER_CAUSES = {"gas": {"name": "gas", "counter": "Leave the cloud: it lasts 5 s and stops at walls."}}
+PULL_R, PULL_C = SKIMMER_PHYS["pull_radius"], SKIMMER_PHYS["pull_centre"]
+PULL_K = (PULL_C - SKIMMER_PHYS["pull_rim"]) / PULL_R
+
+
+class Powers:
+    """What a ship has from power-ups (Skiff.pw; None with the option off). Times are ticks still to come."""
+
+    def __init__(self):
+        self.gas_at = 0  # the first tick gas may hurt it again (one hit per POWER gas `every`, whatever it is in)
+        self.emp_at = -10 ** 9  # the tick of its last EMP shot: kept over re-picks and deaths
+        self.held = -1  # the last tick a well pulled it
+        self.lock = 0  # presses before this tick are forgotten (POWER_HUSH)
+        self.mute = False  # the button was held when its weapon ran out: it repeats nothing until let go
+        self.back = DEFAULT_SPECIAL  # the special to return to
+        self.clear()
+
+    def clear(self):
+        self.boost = 0
+        self.armor = self.armor_t = 0  # hull points it still takes, ticks
+        self.heal = self.heal_t = self.heal_in = 0  # points still to give, ticks, ticks to the next point
+        self.off = 0  # weapons disabled
+        self.timed = {}  # weapon -> [charges, ticks toward the next, ticks left]
+
 
 # ------------------------------------------------------------------------------------------------ bots
 # Bot skill (step 1): aim error = Gaussian s.d. of the angle per shot, lead = fraction of the true lead applied from
@@ -392,6 +455,8 @@ def settings_ok(settings: dict) -> dict:
         s["bot_skill"] = src["bot_skill"]
     if isinstance(src.get("neutral"), bool):
         s["neutral"] = src["neutral"]
+    if src.get("powerups") is True:  # PW14: a real true only; the key is there only when on, as `mode`
+        s["powerups"] = True
     try:  # V5 / S3: a whole number 0-30 (as time_limit: the lobby form may send "7" or 7.0), anything else 5
         rw = src.get("respawn_wait")
         if not isinstance(rw, bool) and float(rw) == int(float(rw)) and 0 <= int(float(rw)) <= RESPAWN_MAX:
@@ -1040,6 +1105,7 @@ class Skiff:
         self.aspect = ASPECT_DEFAULT  # the player's map canvas w / h (owner rule 22: sets the shape of their view box)
         self.aspect_t = -1e9  # game time the aspect was last accepted (ASPECT_LATCH)
         self.ai = None  # bots: role, goal, memory, ...
+        self.pw = None  # Powers, in power-ups mode only
 
 
 class Game(BaseGame):
@@ -1068,6 +1134,13 @@ class Game(BaseGame):
         self.wisps: list = []  # missiles (seeker)
         self.flasks: list = []  # grenades
         self.pid_seq = 0
+        # power-ups mode: EMP shots, gas and gravity canisters in flight, clouds, wells (oldest first), the spots
+        self.power = self.settings.get("powerups", False)
+        self.emps, self.cans, self.clouds, self.wells, self.pads = [], [], [], [], []
+        self.causes = {**CAUSES, **POWER_CAUSES} if self.power else CAUSES
+        self.weapons = [*WEAPONS, *POWER_CAUSES] if self.power else WEAPONS
+        if self.power:
+            self._pw_rng, self._pw_bag = random.Random(self.rng.getrandbits(64)), []
         self.mode = self.settings.get("mode", "ctf")
         self.dm = self.mode == DM
         self.sw = self.mode == "switches"
@@ -1105,6 +1178,8 @@ class Game(BaseGame):
         self.lost = [[0] * n for _ in range(n)]  # lost[team][by]: that team's flags captured by `by`
         self.has_neutral = bool(n == 2 and self.settings["neutral"] and self.arena.neutral and not (self.dm or self.sw))
         self.flags = [] if self.dm or self.sw else [self._flag_at_home(t) for t in range(n + self.has_neutral)]
+        if self.power:
+            self._pw_setup()
 
     def seats(self) -> int:
         """Ships the room seats (step 9): 2 x 6, 3 x 8 or 4 x 6; anyone past them watches (rule 31)."""
@@ -1125,6 +1200,8 @@ class Game(BaseGame):
         if self.dm:  # its own side: the lowest number no ship holds
             used = {o.side for o in self.skiffs.values()}
             s.side = next(i for i in range(len(self.skiffs) + 1) if i not in used)
+        if self.power:
+            s.pw = Powers()
         self.skiffs[pid] = s
         self.names[pid] = name
         self._enter(s)
@@ -1179,6 +1256,8 @@ class Game(BaseGame):
 
     def begin(self):
         self.cap_teams()
+        if self.power:
+            self._pw_begin()
         # T3b: the stand fields are queued first (every bot needs them); the build runs FIELD_POPS pops a tick
         if self.bots:
             for p in self.arena.stand:
@@ -1256,13 +1335,20 @@ class Game(BaseGame):
         s.aa = None if aa is None else math.remainder(aa, 2 * math.pi)
         held, s.fire = s.fire, bool(msg.get("fire"))  # a held state: the cooldown and mana decide when it fires (S2)
         page = self._page(s, msg)
+        waiting = len(s.taps)
         self._presses(s, msg, page)  # before a new selection: they were made with the old one
+        if s.pw is not None:
+            self._pw_hush(s, msg, waiting)
         if bool(msg.get("drop")) and s.carry is not None and s.alive:  # FB5: F, latched (any number = one drop)
             s.drop = True
         if "special" in msg:  # a selection: a known id, anywhere, alive or in the pen (owner rule 18; G2)
             sp = msg.get("special")
             if isinstance(sp, str) and sp in SPECIALS:
                 s.special = sp
+                if s.pw is not None:
+                    s.pw.back, s.pw.lock, s.pw.mute = sp, 0, False
+            elif s.pw is not None and isinstance(sp, str) and sp in TIMED:
+                self._pw_select(s, sp)
         if "seq" in msg:
             s.seq = int(num(msg.get("seq"), s.seq, 0, 2 ** 31 - 1))
         self._marks(s, msg, page, held)
@@ -1356,10 +1442,14 @@ class Game(BaseGame):
                 s.fire = s.fire2 = False
                 self._unmark(s)
             self._tick_skiff(s, dt)
+        if self.power:
+            self._pw_tick()
         self._fly(dt)
         self._fly_rics(dt)
         self._fly_wisps(dt)
         self._fly_flasks(dt)
+        if self.power:
+            self._pw_fly(dt)
         self._flags(dt)
         if self.obelisks:
             self._obelisks(dt)
@@ -1440,6 +1530,8 @@ class Game(BaseGame):
         s.shield = max(0.0, s.shield - dt)
         if s.shield > 0 and dist(s.x, s.y, *self.base_of(s)) > BASE_ZONE:
             s.shield = 0.0  # left the base zone: the shield can't be carried into an attack
+        elif s.pw is not None and s.shield < 1e-6:
+            s.shield = 0.0  # (30 x 1/30 s leaves a crumb: the view's tick count must be exact, PW5)
         self.move(s, dt)
         self._pieces(s, dt)
         if s.mx or s.my:
@@ -1447,12 +1539,19 @@ class Game(BaseGame):
             turn = (want - s.hd + math.pi) % (2 * math.pi) - math.pi
             s.hd += clamp(turn, -10 * dt, 10 * dt)
         s.a = self._aim(s, s.aa, s.ax, s.ay)
+        if s.pw is not None and s.pw.off > 0:  # disabled by an EMP: nothing fires, presses are forgotten (PW16)
+            s.taps.clear()
+            self._unmark(s)
+            return
         self._laser(s)
         if s.taps:  # a press: one shot, now or never (no charge: forgotten, not saved)
             sp, aa, ax, ay = s.taps.pop(0)
-            if s.charges[sp] > 0 and s.gap[sp] <= 0:
+            if sp not in SPECIALS:
+                self._pw_shoot(s, sp, self._aim(s, aa, ax, ay), ax, ay)
+            elif s.charges[sp] > 0 and s.gap[sp] <= 0:
                 self._special(s, sp, self._aim(s, aa, ax, ay), ax, ay)
-        elif s.fire2 and s.charges[s.special] > 0 and s.gap[s.special] <= 0 and \
+        elif s.fire2 and s.special in SPECIALS and not (s.pw is not None and s.pw.mute) and \
+                s.charges[s.special] > 0 and s.gap[s.special] <= 0 and \
                 (s.ai is not None or SPECIALS[s.special]["cd"] > 0):  # held: only the missile repeats
             self._special(s, s.special, s.a, s.ax, s.ay)
 
@@ -1533,15 +1632,17 @@ class Game(BaseGame):
                 s.port_cd = PORTAL_CD
         if s.carry is not None and (s.mx or s.my):
             c = ar.current_at(s.x, s.y)
-            if c is not None and c[0] * s.mx + c[1] * s.my < -0.5:
+            if c is not None and c[0] * s.mx + c[1] * s.my < -0.5 and not (s.pw is not None and s.pw.boost > 0):
                 self.carrier_hint(s, "current")
 
     def speed_of(self, s) -> float:
-        return SPEED * (CARRIER if s.carry is not None else 1.0)
+        v = SPEED * (CARRIER if s.carry is not None else 1.0)
+        return v * SKIMMER_PHYS["boost"] if s.pw is not None and s.pw.boost > 0 else v
 
     def move(self, s, dt):
-        """One tick of ship motion, no momentum (V1): v = speed x input (x carrier) + the conveyor's carry under the
-        ship's centre, capped at CAP; then the wall slide on the ship mask (the component into a wall is dropped).
+        """One tick of ship motion, no momentum (V1): v = speed x input (x carrier, x boost) + the conveyor's carry under
+        the ship's centre (+ a gravity well's pull, PW1), capped at CAP;
+        then the wall slide on the ship mask (the component into a wall is dropped).
         No input = no motion the same tick (except what a conveyor carries)."""
         sp = self.speed_of(s)
         vx, vy = sp * s.mx, sp * s.my
@@ -1549,6 +1650,10 @@ class Game(BaseGame):
         if c is not None:
             vx += CARRY * c[0]
             vy += CARRY * c[1]
+        if self.wells and s.alive and s.shield <= 0:
+            px, py = self._pw_pull(s)
+            vx += px / dt
+            vy += py / dt
         m = math.hypot(vx, vy)
         if m > CAP:
             vx, vy = vx / m * CAP, vy / m * CAP
@@ -1805,16 +1910,17 @@ class Game(BaseGame):
             self._event("hit", x=px, y=py, tm=tm, pid=who.pid)
             self.damage(who, dmg, by, weapon, slit)
 
-    def _cap(self, lst, s, n):
+    def _cap(self, lst, s, n, kind=None):
         """T4: at most n of a skiff's shots of one kind (the oldest goes), and the room stays <= 200 projectiles."""
-        mine = [p for p in lst if p["o"] == s.pid]
+        mine = [p for p in lst if p["o"] == s.pid and p.get("k") == kind]
         if len(mine) >= n:
             lst.remove(mine[0])
         if self.bolts and self.projectiles() >= MAX_PROJECTILES:
             self.bolts.pop(0)
 
     def projectiles(self) -> int:
-        return len(self.bolts) + len(self.rics) + len(self.wisps) + len(self.flasks)
+        return len(self.bolts) + len(self.rics) + len(self.wisps) + len(self.flasks) + \
+            len(self.emps) + len(self.cans)
 
     def _launch_ric(self, s, a):
         self._cap(self.rics, s, RICOCHET["per_ship"])
@@ -1913,9 +2019,20 @@ class Game(BaseGame):
     def _fly_wisps(self, dt):
         """Missiles (owner rule 15): straight at 400 px/s for 11 tiles (or to the edge of the shooter's screen); a direct hit 50; a bounce wall reflects them
         (no blast); a plain wall: the small blast; out of range in the open: nothing."""
+        self.wisps = self._fly_straight(self.wisps, dt, self._wisp_end)
+
+    def _wisp_end(self, w, x, y, who, by):
+        """A missile met an enemy (`who`), or a wall or an allied ship (None)."""
+        if who is None:
+            self._blast(x, y, w["tm"], by, bool(w.get("sl")))
+        else:
+            self._strike(who, x, y, w["tm"], SEEKER["dmg"], by, "seeker", bool(w.get("sl")))
+
+    def _fly_straight(self, shots, dt, end) -> list:
+        """The missile's flight, for missiles and EMP shots; `end(shot, x, y, enemy or None, shooter)` where one stops."""
         ar = self.arena
         live = []
-        for w in self.wisps:
+        for w in shots:
             x1, y1 = w["x"], w["y"]
             sp = SEEKER["speed"] * dt
             x2, y2 = x1 + math.cos(w["a"]) * sp, y1 + math.sin(w["a"]) * sp
@@ -1934,15 +2051,15 @@ class Game(BaseGame):
             if best <= 1.0:
                 px, py = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
                 if who is None or who.side == w["tm"]:  # a wall, or an allied ship in the way
-                    self._blast(px - math.cos(w["a"]) * 0.5, py - math.sin(w["a"]) * 0.5, w["tm"], o, bool(w.get("sl")))
+                    end(w, px - math.cos(w["a"]) * 0.5, py - math.sin(w["a"]) * 0.5, None, o)
                 else:
-                    self._strike(who, px, py, w["tm"], SEEKER["dmg"], o, "seeker", bool(w.get("sl")))
+                    end(w, px, py, who, o)
                 continue
             w["x"], w["y"] = x2, y2
             w["life"] -= dt
             if w["life"] > 1e-9 or self._on_screen(w):
                 live.append(w)
-        self.wisps = live
+        return live
 
     @staticmethod
     def blast_damage(d_hull: float) -> float:
@@ -1963,9 +2080,11 @@ class Game(BaseGame):
                 continue
             self.damage(e, self.blast_damage(dh), by, "seeker", slit)
 
-    def _throw(self, s, tx=None, ty=None):
-        """Grenade (owner rule 14): straight at 120 px/s (rule 33) toward the aim point (anywhere on the thrower's screen, rule 34), over walls (rule 30)."""
-        self._cap(self.flasks, s, GRENADE["per_ship"])
+    def _throw(self, s, tx=None, ty=None, kind=None):
+        """Grenade (owner rule 14): straight at 120 px/s (rule 33) toward the aim point (anywhere on the thrower's screen, rule 34), over walls (rule 30).
+        `kind`: a gas or gravity canister, thrown the same way."""
+        lobs = self.flasks if kind is None else self.cans
+        self._cap(lobs, s, GRENADE["per_ship"] if kind is None else POWER[kind]["per_ship"], kind)
         tx = s.ax if tx is None else tx
         ty = s.ay if ty is None else ty
         if s.ai is not None:  # a bot's throw error (the same Gaussian aim error as its shots)
@@ -1988,35 +2107,39 @@ class Game(BaseGame):
         d = dist(s.x, s.y, tx, ty)
         a = math.atan2(ty - s.y, tx - s.x) if d > 1e-9 else s.a
         self.pid_seq += 1
-        self.flasks.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": s.x, "y": s.y, "a": a,
-                            "vx": math.cos(a) * GRENADE["speed"], "vy": math.sin(a) * GRENADE["speed"],
-                            "left": d, "tx": tx, "ty": ty})
+        lobs.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": s.x, "y": s.y, "a": a,
+                     "vx": math.cos(a) * GRENADE["speed"], "vy": math.sin(a) * GRENADE["speed"],
+                     "left": d, "tx": tx, "ty": ty, **({} if kind is None else {"k": kind})})
         self._event("toss", pid=s.pid)
 
     def _fly_flasks(self, dt):
         """Owner rule 30 ("grenades should be able to go through walls when throwing them"): a grenade is lobbed over
         every wall; it bursts on touching an enemy or at the aimed point. Aimed into a wall, it lands on the side of
         the wall nearer the aim point (rule 33: _wall_side)."""
+        self.flasks = self._fly_lobs(self.flasks, dt, self._burst)
+
+    def _fly_lobs(self, lobs, dt, burst) -> list:
+        """The grenade's flight, for grenades and canisters; `burst(lob, x, y)` where one lands."""
         ar = self.arena
         live = []
-        for f in self.flasks:
+        for f in lobs:
             step = min(GRENADE["speed"] * dt, f["left"])
             x1, y1 = f["x"], f["y"]
             x2, y2 = x1 + math.cos(f["a"]) * step, y1 + math.sin(f["a"]) * step
             t, who = self._enemy_hit(f["tm"], x1, y1, x2, y2, GRENADE["kill"], 1.0 + 1e-9)
             if who is not None:  # touched an enemy
-                self._burst(f, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
+                burst(f, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
                 continue
             f["x"], f["y"] = x2, y2
             f["left"] -= step
             if f["left"] <= 1e-6:
                 if ar.in_wall(x2, y2):
-                    self._burst(f, *self._wall_side(x2, y2, f["a"]))
+                    burst(f, *self._wall_side(x2, y2, f["a"]))
                 else:
-                    self._burst(f, x2, y2)  # at the aimed point
+                    burst(f, x2, y2)  # at the aimed point
                 continue
             live.append(f)
-        self.flasks = live
+        return live
 
     def _wall_side(self, x, y, a):
         """Owner rule 33 ("walls shouldn't really have much thickness ... they should basically only be a few pixels
@@ -2060,7 +2183,7 @@ class Game(BaseGame):
                 killed.add(e.pid)
                 if e.shield > 0:
                     self._event("ward", x=e.x, y=e.y, tm=f["tm"], pid=e.pid)  # the look only; damage() gates it
-                self.damage(e, e.hp, o, "grenade")
+                self.damage(e, e.hp, o, "grenade", **({"direct": True} if self.power else {}))
         n, reach = GRENADE["pieces"], GRENADE["reach"] + R  # a piece reaches a hull 128 px away
         ends = []
         for k in range(n):
@@ -2085,9 +2208,14 @@ class Game(BaseGame):
                     r=[0 if r >= GRENADE["reach"] else max(1, r) for r in ends])
         return ends
 
-    def damage(self, v, amount, by, weapon, slit=False):
+    def damage(self, v, amount, by, weapon, slit=False, direct=False):
+        """`direct`: a grenade's direct hit, which no armor boost stops."""
         if not v.alive or v.shield > 0 or amount <= 0:
             return
+        if v.pw is not None and v.pw.armor > 0 and not direct:
+            amount = self._pw_armor(v, amount)
+            if amount <= 0:
+                return
         v.hp -= amount
         if v.hp <= 0:
             self._kill(v, by, weapon, slit)
@@ -2099,6 +2227,8 @@ class Game(BaseGame):
         v.taps.clear()
         self._unmark(v)
         self._empty(v)
+        if v.pw is not None:
+            self._pw_lose(v)
         v.deaths += 1
         v.drop = False
         if v.carry is not None:
@@ -2110,6 +2240,8 @@ class Game(BaseGame):
                    "own": by is v}
         if slit:
             v.cause["sl"] = 1  # a laser through a firing slit (the kill still counts as "bolt" in the stats)
+        if weapon == "grenade" and v.pw is not None and v.pw.held == self.tick:
+            v.cause["gv"] = 1  # a gravity well held it (your own view's cause only)
         self._event("kill", x=v.x, y=v.y, tm=v.side, v=v.name, vt=v.side, vid=v.pid,
                     by=by.name if by is not None else None, bt=by.side if by is not None else -1,
                     kid=by.pid if by is not None else None, w=weapon, **({"sl": 1} if slit else {}))
@@ -2136,6 +2268,289 @@ class Game(BaseGame):
         v.mx = v.my = v.vx = v.vy = 0.0
         v.pen, v.down = True, 0.0
         v.hp = HP  # owner rule 27: a ship in the pen shows an undamaged hull (it gets a fresh one at spawn anyway)
+
+    # ------------------------------------------------------------ power-ups mode (every method here: only when on)
+    def _pw_setup(self):
+        """The arena's spots (called again when the team count changes it)."""
+        wall = self.arena.in_wall
+        self.pads = [{"x": x, "y": y, "r": POWER_TOUCH_POST if wall(x, y) else POWER_TOUCH, "kind": None, "at": None}
+                     for x, y in POWER_SPOTS.get(self.arena.name, ())]
+
+    def _pw_begin(self):
+        """The first ones come POWER_FIRST ticks from now: one at every spot, or with few ships one in all."""
+        self._pw_few = len(self.skiffs) <= POWER_FEW
+        for p in self.pads[:1] if self._pw_few else self.pads:
+            p["at"] = self.tick + POWER_FIRST
+
+    def _pw_deal(self) -> str:
+        """From a shuffled bag of the six, one bag for every spot: each comes once before any repeats."""
+        if not self._pw_bag:
+            self._pw_bag = POWER_IDS[:]
+            self._pw_rng.shuffle(self._pw_bag)
+        return self._pw_bag.pop()
+
+    def _pw_tick(self):
+        """After every ship has moved: what they hold runs on, zones act and age, then pick-ups and refills. What starts
+        in tick T is whole after it: "ticks left" counts the moves still to come (PW3)."""
+        for s in self.skiffs.values():
+            if s.alive:
+                self._pw_run(s)
+        if self.clouds:
+            self._pw_gas()
+        for w in self.wells:
+            if w["arm"] > 0:
+                w["arm"] -= 1
+            else:
+                w["left"] -= 1
+        if self.wells:
+            self.wells = [w for w in self.wells if w["left"] > 0]
+        for i, p in enumerate(self.pads):
+            if p["kind"] is not None:
+                near = [(d, s.pid) for s in self.skiffs.values() if s.alive and (d := dist(s.x, s.y, p["x"], p["y"])) <= p["r"]]
+                if near:
+                    self._pw_take(self.skiffs[min(near)[1]], p, i)
+            elif p["at"] is not None and self.tick >= p["at"]:
+                p["kind"], p["at"] = self._pw_deal(), None
+
+    def _pw_run(self, s):
+        """One tick of a living ship's power-ups."""
+        q = s.pw
+        q.boost = max(0, q.boost - 1)
+        q.off = max(0, q.off - 1)
+        if q.armor_t > 0:
+            q.armor_t -= 1
+            if q.armor_t == 0:
+                q.armor = 0
+        if q.heal_t > 0:
+            q.heal_in = max(0, q.heal_in - 1)
+            if q.heal_in == 0 and s.hp < HP:  # whole points, never above a full hull; at a full hull it waits
+                s.hp = min(HP, s.hp + 1)
+                q.heal -= 1
+                q.heal_in = POWER["health"]["every"]
+            q.heal_t -= 1
+            if q.heal <= 0 or q.heal_t == 0:
+                q.heal = q.heal_t = 0
+        for k in list(q.timed):
+            w, n = q.timed[k], POWER[k]
+            if w[0] < n["max"]:
+                w[1] += 1
+                if w[1] >= n["regen"]:
+                    w[0], w[1] = w[0] + 1, 0
+            w[2] -= 1
+            if w[2] <= 0:
+                del q.timed[k]
+                if s.special == k:
+                    self._pw_back(s)
+
+    def _pw_back(self, s):
+        """The selected timed weapon is gone: back to the special before it. Presses made with it, waiting here or still
+        on their way, are never that special's; nor is a button held on (PW15)."""
+        q = s.pw
+        s.special = q.back
+        s.taps = [tap for tap in s.taps if tap[0] in SPECIALS]
+        q.lock, q.mute = self.tick + POWER_HUSH, s.fire2
+
+    def _pw_hush(self, s, msg, waiting):
+        """After a packet's presses: forget the new ones while the lock lasts (`waiting`: how many were there before)."""
+        if self.tick < s.pw.lock:
+            del s.taps[waiting:]
+            s.pw.mute = s.pw.mute or s.held2
+        if "fire2" in msg and not s.held2:
+            s.pw.mute = False
+
+    def _pw_select(self, s, sp):
+        """Select a timed weapon: only one it has. Asked for one that has just run out, the presses that follow were meant
+        for that one: forgotten too."""
+        if sp in s.pw.timed:
+            s.special = sp
+            s.pw.lock, s.pw.mute = 0, False
+        else:
+            s.pw.lock = self.tick + POWER_HUSH
+
+    def _pw_lose(self, v):
+        """Death takes all of them, and the disabled time too."""
+        v.pw.clear()
+        if v.special not in SPECIALS:
+            self._pw_back(v)
+
+    def _pw_take(self, s, p, i):
+        """Ship `s` gets what waits at spot `i`; the same one again starts over."""
+        kind, q = p["kind"], s.pw
+        n = POWER[kind]
+        if kind == "speed":
+            q.boost = n["time"]
+        elif kind == "armor":
+            q.armor, q.armor_t = n["hull"], n["time"]
+        elif kind == "health":
+            q.heal, q.heal_t, q.heal_in = n["hull"], n["time"], 0
+        else:
+            q.timed[kind] = [n["max"], 0, n["time"]]
+            since = self.tick - q.emp_at + 1
+            if kind == "emp" and since < n["regen"]:  # its next shot still comes 8 s after its last
+                q.timed[kind][:2] = [0, since]
+        # everyone near sees and hears it go; only the taker is told what it was (PW18)
+        self._event("pick", x=p["x"], y=p["y"], pid=s.pid)
+        self._event("got", to=s.pid, p=kind)
+        p["kind"] = None
+        nxt = self.pads[(i + 1) % len(self.pads)] if self._pw_few else p
+        nxt["at"] = self.tick + (POWER_AGAIN if self._pw_few or len(self.pads) > 1 else POWER_AGAIN_ONE)
+
+    def _pw_armor(self, v, amount) -> float:
+        """The armor boost takes what it can; returns what is left for the hull."""
+        q = v.pw
+        took = min(q.armor, amount)
+        q.armor -= took
+        if q.armor <= 1e-9:
+            q.armor = q.armor_t = 0
+        return amount - took
+
+    def _pw_pull(self, s) -> tuple:
+        """PW1: this tick's pull (px) on `s` where it is now, by the one nearest pulling well of the other side (equally
+        near: the oldest). No line of sight: it presses a ship against a wall, and the wall slide holds it there."""
+        best, bd = None, PULL_R * PULL_R
+        for w in self.wells:
+            if w["arm"] > 0 or w["tm"] == s.side:
+                continue
+            dx, dy = w["x"] - s.x, w["y"] - s.y
+            d2 = dx * dx + dy * dy
+            if d2 < bd:
+                best, bd = (dx, dy), d2
+        if best is None:
+            return 0.0, 0.0
+        s.pw.held = self.tick
+        r = math.sqrt(bd)
+        if r < 1e-9:
+            return 0.0, 0.0
+        k = min((PULL_C - PULL_K * r) * DT, r) / r
+        return best[0] * k, best[1] * k
+
+    def _pw_gas(self):
+        """PW9: 4 damage to an enemy whose centre is in a cloud with a clear line to its middle, one hit per 6 ticks from
+        all clouds together, the oldest first. No event: the view shows the cloud and your own hull."""
+        n = POWER["gas"]
+        r2 = n["radius"] ** 2
+        for s in self.skiffs.values():
+            if not s.alive or s.shield > 0 or self.tick < s.pw.gas_at:
+                continue
+            for c in self.clouds:
+                if c["tm"] != s.side and (s.x - c["x"]) ** 2 + (s.y - c["y"]) ** 2 <= r2 and \
+                        self.arena.los(c["x"], c["y"], s.x, s.y):
+                    s.pw.gas_at = self.tick + n["every"]
+                    self.damage(s, n["dmg"], self.skiffs.get(c["o"]), "gas")
+                    break
+        for c in self.clouds:
+            c["left"] -= 1
+        self.clouds = [c for c in self.clouds if c["left"] > 0]
+
+    def _pw_shoot(self, s, sp, a, ax, ay):
+        """A press of a timed weapon: one shot if it still has it and a charge."""
+        w = s.pw.timed.get(sp)
+        if w is None or w[0] <= 0 or (sp == "emp" and self.tick - s.pw.emp_at < POWER["emp"]["regen"]):
+            return
+        w[0] -= 1
+        if sp == "emp":
+            s.pw.emp_at = self.tick
+            if s.ai is not None:
+                a += self.rng.gauss(0.0, math.radians(BOT_SKILL[self.skill]["err"]))
+            self._pw_emp(s, a)
+        else:
+            self._throw(s, ax, ay, sp)
+
+    def _pw_emp(self, s, a):
+        """An EMP shot leaves as a missile does."""
+        self._cap(self.emps, s, POWER["emp"]["per_ship"])
+        self.pid_seq += 1
+        ox, oy = self._muzzle(s, a)
+        self._event("emp", pid=s.pid)
+        w = {"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": ox, "y": oy, "a": a, "life": SEEKER_LIFE}
+        if self._ally_at_muzzle(s, a, ox, oy):
+            self._pw_burst(w, ox, oy, None, s)
+        else:
+            self.emps.append(w)
+
+    def _pw_fly(self, dt):
+        if self.emps:
+            self.emps = self._fly_straight(self.emps, dt, self._pw_burst)
+        if self.cans:
+            self.cans = self._fly_lobs(self.cans, dt, self._pw_open)
+
+    def _pw_burst(self, w, x, y, who, _by):
+        """An EMP shot met something: the ship it hit and every enemy whose hull is within 64 px in sight is disabled."""
+        n = POWER["emp"]
+        self._event("emph", x=x, y=y, tm=w["tm"], pid=w["o"])
+        for e in self.skiffs.values():
+            if not e.alive or e.side == w["tm"]:
+                continue
+            if e is not who and (dist(x, y, e.x, e.y) - R > n["radius"] or not self.arena.los(x, y, e.x, e.y)):
+                continue
+            if e.shield > 0:
+                self._event("ward", x=e.x, y=e.y, tm=w["tm"], pid=e.pid)
+            else:
+                e.pw.off = n["off"]
+
+    def _pw_open(self, f, x, y):
+        """A canister lands: a cloud or a well, its centre on a whole px that is not inside a wall (PW2)."""
+        spots = [(cx, cy) for cx in (math.floor(x), math.ceil(x)) for cy in (math.floor(y), math.ceil(y))
+                 if not self.arena.in_wall(cx, cy)] or [(round(x), round(y))]
+        cx, cy = min(spots, key=lambda q: dist(*q, x, y))
+        kind, n = f["k"], POWER[f["k"]]
+        zones = self.clouds if kind == "gas" else self.wells
+        mine = [z for z in zones if z["o"] == f["o"]]
+        if len(mine) >= n["per_ship"]:
+            zones.remove(mine[0])
+        if len(zones) >= POWER_ZONES:
+            zones.pop(0)
+        self.pid_seq += 1
+        zones.append({"id": self.pid_seq, "o": f["o"], "tm": f["tm"], "x": cx, "y": cy, "left": n["life"],
+                      **({"arm": n["arm"]} if kind == "gravity" else {})})
+        self._event("gas" if kind == "gas" else "well", x=cx, y=cy, tm=f["tm"], pid=f["o"])
+
+    def _pw_view(self, out, me, box, near, dot):
+        """PW17-PW21: the mode's part of one view (`box` None: a watcher, who sees everything).
+        pw  waiting power-ups: [spot, id] with the spot on their screen, [spot] inside the minimap's range
+        em  EMP shots [id, x, y, angle, side]; cn canisters [id, x, y, vx, vy, side, landing x, y, 0 gas / 1 gravity]
+        gz  clouds [id, x, y, side, ticks left]; gw wells [id, x, y, side, ticks of warning, ticks of pull]
+        me.pw  your own, only what you have: b boost ticks, a [armor, ticks], h [points to give, ticks],
+               w [[id, charges, refill 0..1, ticks], ...], ds disabled ticks, sh ticks your spawn shield still keeps wells off"""
+        cx, cy, fw, fh = box[:4] if box is not None else (0, 0, math.inf, math.inf)
+
+        def seen(x, y, r=0):
+            grow = max(0, r - VIEW_MARGIN)  # a zone counts by its edge (PW20): fw, fh hold VIEW_MARGIN already
+            return abs(x - cx) <= fw + grow and abs(y - cy) <= fh + grow
+        out["pw"] = [[i, POWER_IDS.index(p["kind"])] if seen(p["x"], p["y"]) else [i] for i, p in enumerate(self.pads)
+                     if p["kind"] is not None and (seen(p["x"], p["y"]) or near(p["x"], p["y"]))]
+        em, cn = out["em"], out["cn"] = [], []
+        for w in self.emps:
+            if seen(w["x"], w["y"]):
+                em.append([w["id"], round(w["x"]), round(w["y"]), round(w["a"], 2), w["tm"]])
+            elif near(w["x"], w["y"]):
+                out["d"].append(dot(DOT_MISSILE, w["tm"], w["x"], w["y"]))
+        for f in self.cans:
+            if seen(f["x"], f["y"]):
+                cn.append([f["id"], round(f["x"]), round(f["y"]), round(f["vx"]), round(f["vy"]), f["tm"],
+                           round(f["tx"]), round(f["ty"]), int(f["k"] == "gravity")])
+            elif near(f["x"], f["y"]):
+                out["d"].append(dot(DOT_GRENADE, f["tm"], f["x"], f["y"]))
+        gas, pull = POWER["gas"]["radius"], POWER["gravity"]["radius"]
+        out["gz"] = [[c["id"], c["x"], c["y"], c["tm"], c["left"]] for c in self.clouds if seen(c["x"], c["y"], gas)]
+        out["gw"] = [[w["id"], w["x"], w["y"], w["tm"], w["arm"], w["left"]] for w in self.wells
+                     if seen(w["x"], w["y"], pull)]
+        if me is None:
+            return
+        q, m = me.pw, {}
+        if q.boost:
+            m["b"] = q.boost
+        if q.armor > 0:
+            m["a"] = [math.ceil(q.armor), q.armor_t]
+        if q.heal:
+            m["h"] = [q.heal, q.heal_t]
+        if q.timed:
+            m["w"] = [[POWER_IDS.index(k), n, round(r / POWER[k]["regen"], 2), left] for k, (n, r, left) in q.timed.items()]
+        if q.off:
+            m["ds"] = q.off
+        if me.alive and me.shield > 0:
+            m["sh"] = max(0, round(me.shield * TICK) - 1)
+        out["me"]["pw"] = m
 
     # ------------------------------------------------------------ banners (Flintlock rules)
     def stand_of(self, t):
@@ -2386,6 +2801,11 @@ class Game(BaseGame):
                 p["fl"] = s.carry
             if s.pen:
                 p["pn"] = 1  # waiting in the holding pen (V5)
+            if s.pw is not None:  # PW18: what anyone can see on a ship, no more
+                if s.pw.armor > 0:
+                    p["ar"] = 1
+                if s.pw.off > 0:
+                    p["ds"] = 1
             skiffs.append(p)
         mine_pid = me.pid if me is not None else None
         bolts = [[b["id"], round(b["x"]), round(b["y"]), round(b["vx"]), round(b["vy"]), b["tm"]]
@@ -2440,6 +2860,8 @@ class Game(BaseGame):
             if me.down > 0:
                 m["dn"] = 1  # FB2: down at the death spot (x, y above); your own view only
             out["me"] = m
+        if self.power:
+            self._pw_view(out, me, box, near, dot)
         if tv is not None:
             self._remap(out, tv, me)
         return out
@@ -2462,8 +2884,8 @@ class Game(BaseGame):
             row["tm"] = tv(row["tm"])
         for d in out["d"]:
             d[1] = tv(d[1])
-        for key, i in (("b", 5), ("r", 5), ("w", 4), ("g", 5)):
-            for row in out[key]:
+        for key, i in (("b", 5), ("r", 5), ("w", 4), ("g", 5), ("em", 4), ("cn", 5), ("gz", 3), ("gw", 3)):
+            for row in out.get(key, ()):
                 row[i] = tv(row[i])
         out["ev"] = [{**e, **{k: tv(e[k]) for k in ("tm", "vt", "bt") if isinstance(e.get(k), int)}} for e in out["ev"]]
         ks = sorted(((s.kills, s is me) for s in self.skiffs.values()), reverse=True)
@@ -2484,12 +2906,15 @@ class Game(BaseGame):
                 "h": ar.h, "stands": [[round(x), round(y)] for x, y in ar.stand], "base_zone": BASE_ZONE,
                 "capture_r": CAPTURE_R, "screen": list(BOT_SCREEN), "teams": list(TEAM_NAMES[:self.nteams]), "phys": SKIMMER_PHYS,
                 "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "bolt_cd": BOLT["cd"], "bolt_speed": BOLT["speed"], "shot_marks": 1, "hp": HP, "respawn": self.settings["respawn_wait"],
-                "causes": CAUSES, "skill": self.skill, "specials": SPECIALS,
+                "causes": self.causes, "skill": self.skill, "specials": SPECIALS,
                 "special_ids": SPECIAL_IDS, "ric_speed": RICOCHET["speed"], "seeker_speed": SEEKER["speed"],
                 "grenade_speed": GRENADE["speed"], "mode": self.mode, "kill_limit": self.kill_limit,
                 "neutral": [round(v) for v in ar.neutral] if self.has_neutral else None,
                 "obelisks": [[round(o["x"]), round(o["y"])] for o in self.obelisks], "portal_cd": PORTAL_CD,
-                **({"hold_t": self.hold_need, "switch_names": [o["nm"] for o in self.obelisks]} if self.obelisks else {})}
+                **({"hold_t": self.hold_need, "switch_names": [o["nm"] for o in self.obelisks]} if self.obelisks else {}),
+                # power-ups mode: the spots [x, y, touch radius] px, the ids the views number, and their numbers
+                **({"pw": {"spots": [[p["x"], p["y"], p["r"]] for p in self.pads], "ids": POWER_IDS, "n": POWER}}
+                   if self.power else {})}
 
     # ------------------------------------------------------------ end of game
     def summary(self):
@@ -2509,7 +2934,7 @@ class Game(BaseGame):
                     continue
                 row = {"n": s.name, "bot": s.ai is not None, "c": s.caps, "r": s.returns, "k": s.kills,
                        "d": s.deaths, "acc": round(100 * s.hits / s.shots) if s.shots else 0}
-                for w in WEAPONS:
+                for w in self.weapons:
                     row["k_" + w] = s.kills_by.get(w, 0)
                 rows.append(row)
                 if self.sw:
@@ -2524,7 +2949,7 @@ class Game(BaseGame):
         # Switches: claims and kills per player (no flags: no captures or returns)
         cols = [["cl", "Claims"], ["k", "Kills"], ["d", "Deaths"]] if self.sw else \
             [["c", "Captures"], ["r", "Returns"], ["k", "Kills"], ["d", "Deaths"]]
-        cols += [["k_" + w, f"{CAUSES[w]['name'].capitalize()} kills"] for w in WEAPONS]
+        cols += [["k_" + w, f"{self.causes[w]['name'].capitalize()} kills"] for w in self.weapons]
         cols += [["acc", "Bolt accuracy %"]]
         return {"teams": teams, "cols": cols}
 
@@ -2534,13 +2959,13 @@ class Game(BaseGame):
         for s in self.skiffs.values():
             row = {"n": s.name, "bot": s.ai is not None, "k": s.kills, "d": s.deaths,
                    "acc": round(100 * s.hits / s.shots) if s.shots else 0}
-            for w in WEAPONS:
+            for w in self.weapons:
                 row["k_" + w] = s.kills_by.get(w, 0)
             rows.append(row)
         rows.sort(key=lambda r: (-r["k"], r["d"]))
         draw = self.result.startswith("Draw")
-        cols = [["k", "Kills"], ["d", "Deaths"]] + [["k_" + w, f"{CAUSES[w]['name'].capitalize()} kills"]
-                                                    for w in WEAPONS] + [["acc", "Bolt accuracy %"]]
+        cols = [["k", "Kills"], ["d", "Deaths"]] + [["k_" + w, f"{self.causes[w]['name'].capitalize()} kills"]
+                                                    for w in self.weapons] + [["acc", "Bolt accuracy %"]]
         return {"teams": [{"name": "Deathmatch", "won": not draw, "draw": draw,
                            "note": f"first to {self.kill_limit} kills", "players": rows}], "cols": cols}
 

@@ -390,3 +390,8 @@ ARENAS[FOUR_WAY] = {
 }
 ARENAS[FOUR_WAY_3] = {"grid": closed(SPOKE, CLOSED), "blurb": ARENAS[FOUR_WAY]["blurb"]}
 FOUR_WAY_ARENAS = {4: FOUR_WAY, 3: FOUR_WAY_3}  # team count -> arena (teams >= 3 force the 4-way arena)
+
+# Power-ups mode (feedback 140fa5ba): where they appear, px of the centre, equally far from every team's stand. On the
+# 2-team arenas on the mirror line, between tile columns 31 and 32; on Spoke Station on the hub's wall post.
+POWER_SPOTS = {"Orbital Yards": [(1024, 336), (1024, 784)], "Relay Station": [(1024, 272), (1024, 848)],
+               FOUR_WAY: [(752, 752)], FOUR_WAY_3: [(752, 752)]}
