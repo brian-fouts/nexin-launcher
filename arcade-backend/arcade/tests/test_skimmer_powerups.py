@@ -151,9 +151,9 @@ def test_the_numbers():
     assert all(P[k]["time"] == 900 for k in P) and sk.POWER_IDS == ["speed", "armor", "health", "emp", "gas", "gravity"]
     assert (P["speed"]["factor"], P["armor"]["hull"], P["health"]["hull"], P["health"]["every"]) == (1.6, 50, 50, 3)
     e, c, w = P["emp"], P["gas"], P["gravity"]
-    assert (e["radius"], e["off"], e["max"], e["regen"], e["speed"]) == (64, 150, 1, 240, 400)
-    assert (c["radius"], c["life"], c["dmg"], c["every"], c["max"], c["regen"]) == (80, 150, 4, 6, 2, 240)
-    assert (w["radius"], w["arm"], w["life"], w["max"], w["regen"]) == (160, 8, 90, 2, 240)
+    assert (e["radius"], e["off"], e["max"], e["speed"]) == (64, 150, 1, 400)
+    assert (c["radius"], c["life"], c["dmg"], c["every"], c["max"]) == (80, 150, 4, 6, 1)
+    assert (w["radius"], w["arm"], w["life"], w["max"]) == (160, 8, 90, 1)
     p = sk.SKIMMER_PHYS
     assert (p["boost"], p["pull_radius"], p["pull_centre"], p["pull_rim"]) == (1.6, 160, 200, 40)
     fastest = p["speed"] * p["boost"] + p["carry"] + p["pull_centre"]
@@ -272,43 +272,73 @@ def shots(g, s, ticks, kind):
     return out
 
 
-@pytest.mark.parametrize("kind", ["gas", "gravity"])
-def test_gas_and_gravity_start_with_two_and_get_five_uses(kind):
+@pytest.mark.parametrize("kind", sk.TIMED)
+def test_a_weapon_is_one_shot_then_gone(kind):
+    """Owner feedback 4832b484: "powerups are 1 time use ... you dont get a second one"."""
+    g, a, _b = duel()
+    g.command("a", {"special": "seeker"})
+    give(g, a, kind)
+    assert shots(g, a, 960, kind) == [0]
+    assert not a.pw.timed and a.special == "seeker" and "w" not in g.view("a")["me"]["pw"]
+    give(g, a, kind)  # another power-up is another shot
+    assert shots(g, a, 60, kind) == [0]
+
+
+@pytest.mark.parametrize("kind", sk.TIMED)
+def test_an_unused_weapon_is_gone_after_30_s(kind):
     g, a, _b = duel()
     give(g, a, kind)
-    got = shots(g, a, 960, kind)
-    assert len(got) == 5 and got[:2] == [0, 1] and got[2] == 240 and max(got) < 900
+    run(g, 899)
+    assert kind in a.pw.timed
+    g.step(DT)
+    assert not a.pw.timed
 
 
-def test_emp_shots_are_8_s_apart_over_repicks_and_deaths():
-    """PW11: so one holder disables a ship for at most 20 of 30 s."""
-    g, a, b = duel()
-    a.x, b.x = 400.0, 560.0
-    a.hp = b.hp = 10 ** 6
-    fired, off = [], []
-    give(g, a, "emp")
-    for i in range(2400):
-        if i % 97 == 0 and a.alive:
-            give(g, a, "emp")  # again and again
-        if i == 1000:
-            g._kill(a, None, "bolt")
-        if i == 1100:
-            g._spawn(a)
-            a.x, a.y, a.shield = 400.0, Y, 0.0
-            give(g, a, "emp")
-        if a.alive:
-            press(g, a, "emp" if a.special != "emp" else None, (b.x, b.y))
-        n = kinds(g).count("emp")
-        last = g.ev_id
+def test_the_presses_after_the_one_shot_fire_nothing_else():
+    """A double click on the gas is not a gas and a missile."""
+    g, a, _b = duel()
+    a.charges["seeker"] = 2
+    g.command("a", {"special": "seeker"})
+    give(g, a, "gas")
+    press(g, a, "gas")
+    press(g, a)
+    g.step(DT)
+    press(g, a)
+    run(g, 10)
+    assert len(g.cans) == 1 and not g.wisps and a.charges["seeker"] == 2
+
+
+def flag_game(**settings):
+    g = pgame(**settings)
+    a = g.skiffs["a"]
+    give(g, a, *sk.POWER_IDS)
+    g.command("a", {"special": "seeker"})
+    g.command("a", {"special": "gas"})
+    a.pw.off = 90
+    return g, a
+
+
+def test_taking_the_enemy_flag_loses_every_power_up_but_not_an_emps_hold():
+    """Owner feedback 4832b484: "if you pick up the enemy flag, you lose all powerups"."""
+    for state in ("home", "dropped"):
+        g, a = flag_game()
+        f = g.flags[1]
+        if state == "dropped":
+            f.update(state="dropped", x=700.0, y=Y, timer=20.0, wait=0.0)
+        a.x, a.y = f["x"], f["y"]
         g.step(DT)
-        if any(e["k"] == "emp" and i_ > last for i_, _t, e, _to in g.events):
-            fired.append(g.tick)
-        off.append(b.pw.off > 0)
-        assert n <= 2
-    gaps = [q - p for p, q in zip(fired, fired[1:])]
-    assert len(fired) >= 8 and min(gaps) >= 240
-    worst = max(sum(off[i:i + 900]) for i in range(0, len(off) - 900, 5))
-    assert 450 < worst <= 600
+        q = a.pw
+        assert a.carry == 1 and a.special == "seeker"
+        assert not (q.boost or q.armor or q.armor_t or q.heal or q.heal_t or q.timed)
+        assert q.off == 89 and set(g.view("a")["me"]["pw"]) <= {"ds", "sh"}
+
+
+def test_returning_your_own_flag_keeps_them():
+    g, a = flag_game()
+    g.flags[0].update(state="dropped", x=700.0, y=Y, timer=20.0, wait=0.0)
+    a.x, a.y = 700.0, Y
+    g.step(DT)
+    assert g.flags[0]["state"] == "home" and a.carry is None and a.pw.boost and a.pw.armor and len(a.pw.timed) == 3
 
 
 def test_a_new_weapon_is_not_selected_and_only_held_ones_can_be():
@@ -326,7 +356,7 @@ def test_a_new_weapon_is_not_selected_and_only_held_ones_can_be():
         assert a.special == "gas"
     press(g, a)
     g.step(DT)
-    assert [c["k"] for c in g.cans] == ["gas"] and a.pw.timed["gas"][0] == 1
+    assert [c["k"] for c in g.cans] == ["gas"] and not a.pw.timed and a.special == "seeker"
 
 
 def test_a_held_button_fires_a_timed_weapon_once():
@@ -348,8 +378,7 @@ def test_running_out_in_the_tick_of_a_press_a_held_button_a_selection_and_a_deat
             give(g, a, kind)
             if what != "select":
                 g.command("a", {"special": kind})
-            a.pw.timed[kind][2] = max(1, before)
-            a.pw.timed[kind][0] = 0 if what != "press" else 1
+            a.pw.timed[kind] = max(1, before)
             g.command("a", {"n2": 0})
             if before == 0:
                 g.step(DT)
@@ -390,7 +419,7 @@ def test_a_new_selection_ends_the_wait_after_running_out():
     a.charges["seeker"] = 2
     give(g, a, "gas")
     g.command("a", {"special": "gas"})
-    a.pw.timed["gas"][2] = 1
+    a.pw.timed["gas"] = 1
     g.step(DT)
     press(g, a)
     assert not a.taps
@@ -404,7 +433,7 @@ def test_it_returns_to_the_special_before_through_other_timed_ones():
     give(g, a, "emp", "gas")
     for sp in ("grenade", "emp", "gas"):
         g.command("a", {"special": sp})
-    a.pw.timed["gas"][2] = 1
+    a.pw.timed["gas"] = 1
     g.step(DT)
     assert a.special == "grenade" and "emp" in a.pw.timed
 
@@ -421,7 +450,7 @@ def test_a_bot_holding_a_timed_weapon_never_breaks_the_match():
                 give(g, s, *sk.POWER_IDS)
                 s.charges = {q: 2 for q in sk.SPECIAL_IDS}
                 s.special = sk.TIMED[(k // 60) % 3]
-                s.pw.timed[s.special][2] = 1 + k % 7
+                s.pw.timed[s.special] = 1 + k % 7
         g.step(DT)
     assert g.tick == 900
 
@@ -434,7 +463,7 @@ def test_several_at_once_run_on_their_own_timers_and_the_same_one_starts_over():
     a.pw.armor = 10
     give(g, a, "armor")
     q = a.pw
-    assert (q.boost, q.armor, q.armor_t, q.timed["gas"][2], q.timed["gravity"][2], q.heal_t) == (900, 50, 900, 900, 800, 800)
+    assert (q.boost, q.armor, q.armor_t, q.timed["gas"], q.timed["gravity"], q.heal_t) == (900, 50, 900, 900, 800, 800)
 
 
 def test_death_takes_everything_and_a_new_life_starts_clean():
@@ -450,8 +479,6 @@ def test_death_takes_everything_and_a_new_life_starts_clean():
 # ------------------------------------------------------------------------------- EMP
 def emp_at(g, a, x, y):
     give(g, a, "emp")
-    a.pw.emp_at = -999
-    a.pw.timed["emp"][0] = 1
     press(g, a, "emp", (x, y))
 
 
@@ -674,7 +701,8 @@ def test_canisters_fly_as_the_grenade_and_burst_at_the_cursor_or_on_an_enemy():
         z = getattr(g, zones)
         assert len(z) == 1 and (z[0]["x"], z[0]["y"]) == (290, Y) and not g.cans and b.hp == 100
         assert not any(e["k"] == "burst" for _i, _t, e, _to in g.events)
-        press(g, a, None, (a.x + 200, a.y))
+        give(g, a, kind)
+        press(g, a, kind, (a.x + 200, a.y))
         b.x, b.y = a.x + 60, a.y
         run(g, 25)
         assert len(z := getattr(g, zones)) == 2 and z[1]["x"] == pytest.approx(b.x - 16, abs=5) and b.x < 300 and b.alive and not b.pw.off
@@ -715,7 +743,8 @@ def test_zone_caps():
     assert g.projectiles() == 2 == len(g.emps) + len(g.cans)
     fill_bolts(g)
     g.bolts = g.bolts[:sk.MAX_PROJECTILES - 2]
-    press(g, a, None, (a.x + 200, a.y))
+    give(g, a, "gas")
+    press(g, a, "gas", (a.x + 200, a.y))
     g.step(DT)
     assert g.projectiles() <= sk.MAX_PROJECTILES and len(g.cans) == 2
 
@@ -972,7 +1001,7 @@ def test_your_own_view_has_the_exact_numbers():
     a.pw.armor, a.pw.off, a.hp = 33.4, 77, 100
     m = g.view("a")["me"]["pw"]
     assert m == {"b": 870, "a": [34, 870], "h": [50, 870], "ds": 77,
-                 "w": [[3, 1, 0.0, 870], [4, 2, 0.0, 870], [5, 2, 0.0, 870]]}
+                 "w": [[3, 1, 0, 870], [4, 1, 0, 870], [5, 1, 0, 870]]}
     assert g.view("b")["me"]["pw"] == {} and "pw" not in g.view(None).get("me", {})
 
 
@@ -1351,7 +1380,7 @@ def test_emp_at_an_enemy_in_a_clear_line_after_the_reaction(skill):
     give(g, b, "emp")
     k = sk.BOT_SKILL[skill]
     out = fight(g, b, [(b, (300.0, Y)), (f, (300.0 + 5 * TILE, Y))], 90, tough(b, f))
-    assert [o[1] for o in out if o[1] in sk.TIMED] == ["emp"]  # one: the next charge comes 8 s later
+    assert [o[1] for o in out if o[1] in sk.TIMED] == ["emp"]  # its one shot
     assert out[0][0] >= round(30 * k["react"]) >= 9  # never under 0.3 s
     assert b.pw.back in sk.SPECIALS
 
@@ -1394,14 +1423,14 @@ def test_gravity_first_where_two_are_then_gas_and_a_grenade_into_the_well():
     g.pads = []
     kind, x, _y = g._pw_bot_plan(b, foes)
     assert kind == "gravity" and x >= f.x
-    b.pw.timed["gravity"][0] = 0
-    b.pw.timed["gas"][0] = 1  # (with two it would throw one at anyone meanwhile)
+    b.pw.timed.clear()
     w = zone(g, b, "gravity", 300.0 + 4 * TILE, Y)
     b.charges["grenade"] = 1
     assert g._pw_bot_plan(b, foes) is None  # not noticed yet
     b.ai["zones"] = {w["id"]: (g.t - 1.0, math.inf)}
-    assert g._pw_bot_plan(b, foes) == ("gas", w["x"], w["y"])
-    zone(g, b, "gas", w["x"], w["y"])
+    give(g, b, "gas")
+    assert g._pw_bot_plan(b, foes) == ("gas", w["x"], w["y"])  # into the well, not at the nearest one
+    b.pw.timed.clear()
     w.update(arm=0, left=90)
     lands = 4 * TILE / 120 * 30
     assert lands < sk.POWER_BALL and g._pw_bot_plan(b, foes) is None  # too soon: they are not in the middle yet
@@ -1415,45 +1444,24 @@ def test_gravity_first_where_two_are_then_gas_and_a_grenade_into_the_well():
     assert g._pw_bot_plan(b, foes) is None
 
 
-def test_the_last_gas_is_for_an_enemy_that_holds_something():
-    g, (b,), (f,) = brawl()
+def test_gas_at_anyone_in_range_a_flag_carrier_first():
+    """One use, gone after 30 s: it is never saved up."""
+    g, (b,), (f, h) = brawl(foes=2)
     give(g, b, "gas")
-    b.pw.timed["gas"][0] = 1
-    g.pads = []
-    b.ai["first"][f.pid] = -9.0
-    sx, sy = g.arena.stand[1]
+    for e in (f, h):
+        b.ai["first"][e.pid] = -9.0
     put(b, 700.0, Y)
     put(f, 700.0 + 3 * TILE, Y)
-    assert math.dist((f.x, f.y), (sx, sy)) > sk.POWER_HOLD and g._pw_bot_plan(b, [f]) is None
-    g.pads = [{"x": f.x, "y": f.y + TILE, "r": 24, "kind": None, "at": None}]
-    assert g._pw_bot_plan(b, [f])[0] == "gas"
-    zone(g, b, "gas", f.x, f.y)
-    assert g._pw_bot_plan(b, [f]) is None  # it is in one already
-    g.clouds, g.pads = [], []
-    put(f, sx, sy)
-    put(b, sx - 3 * TILE, sy)
-    assert g._pw_bot_plan(b, [f])[0] == "gas"
-    put(b, sx - 6 * TILE, sy)
-    assert g._pw_bot_plan(b, [f]) is None
-
-
-def test_gas_at_a_flag_carrier_and_with_a_full_load_at_anyone():
-    g, (b,), (f,) = brawl()
-    give(g, b, "gas")
-    g.pads = []
-    b.ai["first"][f.pid] = -9.0
-    put(b, 700.0, Y)
-    put(f, 700.0 + 3 * TILE, Y)
-    assert math.dist((f.x, f.y), g.arena.stand[1]) > sk.POWER_HOLD
-    assert b.pw.timed["gas"][0] == P["gas"]["max"] == 2 and g._pw_bot_plan(b, [f])[0] == "gas"
-    b.pw.timed["gas"][0] = 1  # the last one: it holds nothing
-    assert g._pw_bot_plan(b, [f]) is None
-    f.carry = 0
-    assert g._pw_bot_plan(b, [f])[0] == "gas"
+    put(h, 700.0 - 4 * TILE, Y)
+    plan = lambda: g._pw_bot_plan(b, [f, h])  # noqa: E731
+    assert plan() == ("gas", f.x, f.y)
+    h.carry = 0
+    assert plan() == ("gas", h.x, h.y)
+    zone(g, b, "gas", h.x, h.y)
+    assert plan() == ("gas", f.x, f.y)  # the carrier is in one already
     for d in (1.5, 5.5):  # too near for its own ship, too far
         put(f, 700.0 + d * TILE, Y)
-        b.pw.timed["gas"][0] = 2
-        assert g._pw_bot_plan(b, [f]) is None
+        assert plan() is None
 
 
 def into_well(skill):
@@ -1631,7 +1639,7 @@ def test_nothing_is_ever_done_for_a_person():
         g.step(DT)
         mine += [o for lst in (g.bolts, g.rics, g.wisps, g.flasks, g.emps, g.cans) for o in lst if o["o"] == "a"]
         assert (a.mx, a.my, a.fire, a.fire2, a.taps, a.special, a.ai) == (0, 0, False, False, [], "seeker", None)
-    assert a.pw.timed["gravity"][0] == 2 and not mine
+    assert "gravity" in a.pw.timed and not mine
     assert "a" not in g.bot_order
 
 
@@ -1643,7 +1651,7 @@ def test_a_bot_gets_a_timed_weapon_ready_and_goes_back_after_it():
     give(g, b, "gas")
     run(g, 5, still(g, [(b, (1300.0, Y)), (f, (6 * TILE, 27 * TILE))]))
     assert b.special == "gas" and b.pw.back == "seeker"
-    b.pw.timed["gas"][2] = 1
+    b.pw.timed["gas"] = 1
     g.step(DT)
     assert b.special == "seeker" and not b.pw.timed
 
@@ -1721,7 +1729,7 @@ def loaded(g, zones=8):
         q.boost = 850
         if i < 4:
             q.armor, q.armor_t, q.heal, q.heal_t = 40, 850, 40, 850
-            q.timed = {k: [1, 100, 850] for k in sk.TIMED}
+            q.timed = {k: 850 for k in sk.TIMED}
     return me
 
 

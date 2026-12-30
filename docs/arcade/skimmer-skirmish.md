@@ -2456,9 +2456,11 @@ item itself: add nothing to `updatesData.ts`; `scripts/feedback.sh ship 140fa5ba
 | Gas grenade | `gas` | 30 s. Thrown like the grenade (120 px/s, over walls, to the cursor). A cloud of **80 px** radius for **5 s**: **4 damage every 6 ticks** (20 a second) to an enemy whose centre is inside, the first on entry |
 | Gravity grenade | `gravity` | 30 s. Thrown the same way. It shows for 8 ticks (0.27 s) first, then a well of **160 px** radius pulls enemies for **3 s** at **200 - r px/s** (r = distance to its centre): 40 at the rim, 200 in the middle |
 
-- **Charges:** gas and gravity arrive with 2 and get one back every 8 s, at most 2 (up to 5 uses in 30 s). **EMP: 1 charge, one back every
-  8 s, at most 1**, and never two EMP shots from one ship within 8 s, also after picking up another EMP. So one holder can
-  disable the same ship for at most 20 of 30 s. One press is one shot, no cooldown, as for the grenade.
+- **One use (owner feedback 4832b484, 2026-12-30: "powerups are 1 time use. they should expire if they are unused, but you dont get a second
+  one"):** EMP, gas and gravity are one shot each. Firing it, or 30 s without firing, removes it from the cycle; no refill. Another
+  power-up is another shot. (Before: 2 charges, one back every 8 s; EMP 1 and 8 s between shots.)
+- **Taking the enemy flag loses every power-up you have** (same feedback: "if you pick up the enemy flag, you lose all powerups"): the neutral
+  flag too. An EMP's 5 s on you goes on. Returning your own flag costs nothing. A carrier can still take a new power-up (decision 4).
 - **Disabled (5 s):** no laser, no special, no timed weapon. You can still fly, carry, capture, return a flag, claim a switch and take
   a power-up; energy, charges and timers run on. Presses meanwhile are forgotten. A second hit starts the 5 s again.
 - **Gas, checked:** the full 5 s = 25 hits = 100, a whole hull; flying straight through at normal speed = at most 9 hits = 36. Walls stop
@@ -2480,8 +2482,7 @@ item itself: add nothing to `updatesData.ts`; `scripts/feedback.sh ship 140fa5ba
 3. **Which one:** random, dealt from a shuffled bag of the six, all spots from the same bag: each comes once before any repeats.
    You see which it is before you take it.
 4. **Taking it:** touch it (24 px, as a flag; 36 px on Spoke's post). Anyone alive may, flag carriers too; two in the same tick: the nearer. Works at once.
-5. **Several at once** are allowed, each on its own timer. The same one again starts it over (full time, armor or charges; EMP keeps
-   its 8 s between shots).
+5. **Several at once** are allowed, each on its own timer. The same one again starts it over (full time and armor; a weapon is still one shot).
 6. **A new weapon joins the cycle but is not selected for you**, so your next right click is never a surprise. When it runs out
    while selected, the selection returns to the special you had before; a press already on its way is forgotten and never fires that
    special.
@@ -2511,10 +2512,10 @@ standing in the corner is not enough; you (and bots) must fly on at the post.
 - **On the deck:** a pad baked into the platform at each spot, on Spoke on the hub's post (only in this mode), and the power-up on it: six different, readable
   objects. The pads are on the minimap like flag stands, a waiting power-up as a dot inside the minimap's range.
 - **HUD, same size, nothing over the map.** The 264 x 84 tile box becomes a fixed 3 x 2 grid of 84 x 39 px tiles in this mode: the
-  three specials above, EMP / gas / gravity below, blank until you have them. A tile shows icon, charges, refill bar, and for timed
-  weapons the seconds left. Armor: in the hull bar ("Hull 72/100 · Armor 50"). Speed, armor and health time left and "Weapons
+  three specials above, EMP / gas / gravity below, blank until you have them. A special's tile shows icon, charges and refill bar; a
+  one-shot weapon's shows icon and the seconds left. Armor: in the hull bar ("Hull 72/100 · Armor 50"). Speed, armor and health time left and "Weapons
   disabled 4 s": the hint row, before the flag hint. What you picked up: the message line, once,
-  saying what it does and how to select it: "EMP: disables weapons for 5 s. Wheel or Q to select" (those are the real keys).
+  saying what it does and how to select it: "EMP: disables weapons 5 s", "One use: wheel or Q" (those are the real keys).
 - **Death texts** (the pen line in the bottom panel, never over the map): gas: "Leave the cloud: it lasts 5 s and stops at walls." A grenade
   while a well held you: "A gravity grenade held you: fly outward as it lands."
 - **On ships:** the armor is a visible shield, clearly not the spawn shield. A disabled ship's own lights go dark. Nothing for speed
@@ -2530,8 +2531,7 @@ standing in the corner is not enough; you (and bots) must fly on at the post.
   then fly straight; on Spoke to their nearest hub corner, then at the post until they touch it.
 - EMP: a seen enemy within 6 tiles with a clear line, the flag carrier first. Gravity: 2-5 tiles, first where two or more enemies
   are within 160 px; then gas into the well, and on Normal and Hard a grenade; Easy bots never
-  follow a well with a grenade. Gas: 2-5 tiles, at an enemy carrying a flag or holding a stand, a switch or a
-  power-up spot; with both charges at any enemy it sees. The last charge is kept for the first kind.
+  follow a well with a grenade. Gas: 2-5 tiles, at any enemy it sees, a flag carrier first (one use: never saved up).
   Same aim error, `swap`, `again` and reaction as the other weapons.
 - They sidestep EMP shots and canisters like any shot, leave enemy gas and fly out of a well, each after `reflex` and only the share
   `dodge`. Disabled bots don't press fire and start no new fight. Dark lights tell a bot what they tell a player.
@@ -2617,7 +2617,7 @@ frame.
 *Done means:* a local match with all six works, with the step 3 art and sounds in place from the start; a benchmark of at most a
 minute at 4x throttle (PW26) shows at most 1.5 ms for all power-up drawing and a median of 30 fps or more.
 - **Built 2026-12-29** (game-dev). Played locally with all six, at 1280 and 1920. Choices the plan left open or that differ from it:
-  - A pick-up says two short lines, one after the other ("EMP: disables weapons 5 s", then "Wheel or Q to select it"): the message
+  - A pick-up says two short lines, one after the other ("EMP: disables weapons 5 s", then "One use: wheel or Q"): the message
     line has 180 px at 1280 and the plan's one sentence was cut. Boosts say one line.
   - Seconds left on the boosts and "Weapons disabled" are in the hint row, before the flag hint; armor left is in the hull bar's text.
   - A well's sound stops at the match's end: 400 ms after the views stop, and when the page closes.
@@ -2666,8 +2666,8 @@ live check, `scripts/feedback.sh ship 140fa5ba`, and "Built" notes here and in `
 - Every team has an equal route to its nearest spot at 2, 3 and 4 teams (test).
 - Speed is clearly faster for 30 s and your ship doesn't jolt when it starts or ends.
 - Armor takes 50 damage; a direct grenade still kills. Health climbs by at most 50 in 5 s.
-- An EMP hit stops all your weapons for 5 s and the HUD says so. One EMP holder can never disable the same ship for more than 20 of
-  30 s (test).
+- An EMP hit stops all your weapons for 5 s and the HUD says so. Each weapon fires once (test); taking the enemy flag
+  removes all power-ups (test).
 - Gas hurts for 5 s where you see it: 100 for the whole time, 36 or less for flying through at normal speed. A ship at 110 px thrusting
   outward at normal speed escapes a well, also with a second well on the same point (test). Gravity pulls enemies into a ball, harder near the centre, without jitter on the victim's screen.
 - The timed weapons are in the wheel and Q cycle for 30 s, then gone. The HUD keeps its size; nothing covers the map.

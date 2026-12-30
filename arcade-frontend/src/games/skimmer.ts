@@ -135,8 +135,8 @@ export default function skimmer(c: GameCtx): GameClient {
     }
     const disabled = !!lastMe?.pw?.ds;
     for (const r of rows) shell.bar.update(r.id, { ...stripTile(r), disabled });
-    for (const r of timed) {
-      shell.bar.update(r.id, { ...stripTile(r), disabled });
+    for (const r of timed) { // one shot: the seconds left say it all, no "1/1"
+      shell.bar.update(r.id, { ...stripTile(r), cost: "", disabled });
       const el = secsEl.get(r.id)!, t = `${r.secs}s`;
       if (el.textContent !== t) el.textContent = t;
     }

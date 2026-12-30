@@ -192,7 +192,8 @@ WEAPONS = ["bolt"] + SPECIAL_IDS
 # ------------------------------------------------------------------------------------------------ power-ups (mode)
 # Owner feedback 140fa5ba (docs/arcade/skimmer-skirmish.md "power-ups mode", tech PW1-PW25): the lobby option "Power-ups".
 # Off, nothing below runs (every method of it starts with `_pw_`) and views, static and random draws are the normal game's.
-# All of its time is whole ticks. Timed weapons are not SPECIALS (those go out in `static`, size `ch` / `rf` and the
+# All of its time is whole ticks. A weapon from a power-up is one shot, gone after 30 s if unused, and taking a flag loses
+# every power-up you have (owner feedback 4832b484). Timed weapons are not SPECIALS (those go out in `static`, size `ch` / `rf` and the
 # balance math): they have this table and Powers.timed.
 def _s(sec):
     return round(sec * TICK)
@@ -202,15 +203,14 @@ POWER = {
     "speed": {"name": "speed boost", "time": _s(30), "factor": SKIMMER_PHYS["boost"]},
     "armor": {"name": "armor boost", "time": _s(30), "hull": HP // 2},  # takes the first 50 damage; not a direct grenade
     "health": {"name": "health boost", "time": _s(30), "hull": HP // 2, "every": 3},  # 1 point every 3 ticks: 10 a second
-    # flies like the missile; disables enemies whose hull is within `radius` px of where it hits, for `off` ticks. One
-    # charge, one back every 8 s, and never two shots of one ship within 8 s: 20 of 30 s disabled at most
-    "emp": {"name": "EMP", "time": _s(30), "max": 1, "regen": _s(8), "radius": 64.0, "off": _s(5), "speed": SEEKER["speed"],
+    # flies like the missile; disables enemies whose hull is within `radius` px of where it hits, for `off` ticks
+    "emp": {"name": "EMP", "time": _s(30), "max": 1, "radius": 64.0, "off": _s(5), "speed": SEEKER["speed"],
             "per_ship": 2},
     # both thrown like the grenade. Gas: `dmg` every `every` ticks (25 hits = 100 in 5 s, at most 9 = 36 flying through)
-    "gas": {"name": "gas grenade", "time": _s(30), "max": 2, "regen": _s(8), "radius": 80.0, "life": _s(5), "dmg": 4, "every": 6,
+    "gas": {"name": "gas grenade", "time": _s(30), "max": 1, "radius": 80.0, "life": _s(5), "dmg": 4, "every": 6,
             "per_ship": 2},
     # shows for `arm` ticks, then pulls for `life` (SKIMMER_PHYS pull_*)
-    "gravity": {"name": "gravity grenade", "time": _s(30), "max": 2, "regen": _s(8), "radius": SKIMMER_PHYS["pull_radius"], "arm": 8,
+    "gravity": {"name": "gravity grenade", "time": _s(30), "max": 1, "radius": SKIMMER_PHYS["pull_radius"], "arm": 8,
                 "life": _s(3), "per_ship": 2},
 }
 POWER_IDS = list(POWER)
@@ -219,7 +219,7 @@ POWER_FIRST, POWER_AGAIN, POWER_AGAIN_ONE = _s(10), _s(20), _s(10)  # the first 
 POWER_FEW = 4  # ships at Start, or fewer: one waits at a time, the spots taking turns
 POWER_TOUCH, POWER_TOUCH_POST = R + 12, 36.0  # px to a spot; to one inside a wall post (a hull stops 15-16 px from it)
 POWER_ZONES = 8  # clouds a room, and wells
-POWER_HUSH = _s(0.5)  # after the selected timed weapon ran out: presses on their way are forgotten
+POWER_HUSH = _s(0.5)  # after the selected timed weapon was used or ran out: presses on their way are forgotten
 POWER_CAUSES = {"gas": {"name": "gas", "counter": "Leave the cloud: it lasts 5\u00a0s and stops at walls."}}
 PULL_R, PULL_C = SKIMMER_PHYS["pull_radius"], SKIMMER_PHYS["pull_centre"]
 PULL_K = (PULL_C - SKIMMER_PHYS["pull_rim"]) / PULL_R
@@ -228,7 +228,6 @@ PULL_K = (PULL_C - SKIMMER_PHYS["pull_rim"]) / PULL_R
 # Bots in this mode (step 5)
 POWER_MAYBE = 45  # points of the job "power" at a spot it has not seen lately
 POWER_LOB = (2 * TILE, 5 * TILE)  # px: the distance a bot throws a canister, as its grenade
-POWER_HOLD = 4 * TILE  # an enemy this near a stand, a switch or a power-up spot holds it: worth a cloud (guards roam 3 tiles)
 POWER_READY = 0.6  # s a bot stays on a timed weapon it changed to, for another chance, before it takes its own specials again
 POWER_BALL = _s(1.5)  # a grenade into a well lands no sooner than this into its pull: most are in the middle by then
 POWER_AVOID = 48.0  # px ahead a bot looks for the edge of a cloud or a well
@@ -239,7 +238,6 @@ class Powers:
 
     def __init__(self):
         self.gas_at = 0  # the first tick gas may hurt it again (one hit per POWER gas `every`, whatever it is in)
-        self.emp_at = -10 ** 9  # the tick of its last EMP shot: kept over re-picks and deaths
         self.held = -1  # the last tick a well pulled it
         self.lock = 0  # presses before this tick are forgotten (POWER_HUSH)
         self.mute = False  # the button was held when its weapon ran out: it repeats nothing until let go
@@ -251,7 +249,7 @@ class Powers:
         self.armor = self.armor_t = 0  # hull points it still takes, ticks
         self.heal = self.heal_t = self.heal_in = 0  # points still to give, ticks, ticks to the next point
         self.off = 0  # weapons disabled
-        self.timed = {}  # weapon -> [charges, ticks toward the next, ticks left]
+        self.timed = {}  # weapon -> ticks left; one shot each
 
 
 # ------------------------------------------------------------------------------------------------ bots
@@ -2341,16 +2339,15 @@ class Game(BaseGame):
             if q.heal <= 0 or q.heal_t == 0:
                 q.heal = q.heal_t = 0
         for k in list(q.timed):
-            w, n = q.timed[k], POWER[k]
-            if w[0] < n["max"]:
-                w[1] += 1
-                if w[1] >= n["regen"]:
-                    w[0], w[1] = w[0] + 1, 0
-            w[2] -= 1
-            if w[2] <= 0:
-                del q.timed[k]
-                if s.special == k:
-                    self._pw_back(s)
+            q.timed[k] -= 1
+            if q.timed[k] <= 0:
+                self._pw_spent(s, k)
+
+    def _pw_spent(self, s, k):
+        """Timed weapon `k` was fired, or its time is up."""
+        del s.pw.timed[k]
+        if s.special == k:
+            self._pw_back(s)
 
     def _pw_back(self, s):
         """The selected timed weapon is gone: back to the special before it. Presses made with it, waiting here or still
@@ -2383,6 +2380,12 @@ class Game(BaseGame):
         if v.special not in SPECIALS:
             self._pw_back(v)
 
+    def _pw_flag(self, s):
+        """Owner feedback 4832b484: "if you pick up the enemy flag, you lose all powerups". An EMP's hold on it stays."""
+        off = s.pw.off
+        self._pw_lose(s)
+        s.pw.off = off
+
     def _pw_take(self, s, p, i):
         """Ship `s` gets what waits at spot `i`; the same one again starts over."""
         kind, q = p["kind"], s.pw
@@ -2394,10 +2397,7 @@ class Game(BaseGame):
         elif kind == "health":
             q.heal, q.heal_t, q.heal_in = n["hull"], n["time"], 0
         else:
-            q.timed[kind] = [n["max"], 0, n["time"]]
-            since = self.tick - q.emp_at + 1
-            if kind == "emp" and since < n["regen"]:  # its next shot still comes 8 s after its last
-                q.timed[kind][:2] = [0, since]
+            q.timed[kind] = n["time"]
         # everyone near sees and hears it go; only the taker is told what it was (PW18)
         self._event("pick", x=p["x"], y=p["y"], pid=s.pid)
         self._event("got", to=s.pid, p=kind)
@@ -2453,13 +2453,11 @@ class Game(BaseGame):
         self.clouds = [c for c in self.clouds if c["left"] > 0]
 
     def _pw_shoot(self, s, sp, a, ax, ay):
-        """A press of a timed weapon: one shot if it still has it and a charge."""
-        w = s.pw.timed.get(sp)
-        if w is None or w[0] <= 0 or (sp == "emp" and self.tick - s.pw.emp_at < POWER["emp"]["regen"]):
+        """A press of a timed weapon: its one shot, if it still has it."""
+        if sp not in s.pw.timed:
             return
-        w[0] -= 1
+        self._pw_spent(s, sp)
         if sp == "emp":
-            s.pw.emp_at = self.tick
             if s.ai is not None:
                 a += self.rng.gauss(0.0, math.radians(BOT_SKILL[self.skill]["err"]))
             self._pw_emp(s, a)
@@ -2675,8 +2673,7 @@ class Game(BaseGame):
         nothing for them to do; "": it is still changing to one; else what it fires now."""
         plan, ai = self._pw_bot_plan(s, foes), s.ai
         if plan is None:
-            w = s.pw.timed.get(s.special)
-            return "" if w is not None and w[0] > 0 and self.t < ai.get("ready", 0.0) else None
+            return "" if s.special in s.pw.timed and self.t < ai.get("ready", 0.0) else None
         sp, x, y = plan
         if s.special != sp and self.t < ai.get("swap", 0.0):
             return None  # changing to another one
@@ -2700,7 +2697,7 @@ class Game(BaseGame):
 
     def _pw_bot_arm(self, s):
         """Nobody to shoot at: it gets a loaded timed weapon ready for the next enemy, as a player would."""
-        sp = next((k for k in ("gravity", "emp", "gas") if s.pw.timed.get(k, (0,))[0] > 0), None)
+        sp = next((k for k in ("gravity", "emp", "gas") if k in s.pw.timed), None)
         if sp is not None and s.pw.off <= 0 and self.t >= s.ai.get("swap", 0.0):
             self._pw_bot_select(s, sp)
             s.ai["ready"] = max(s.ai.get("ready", 0.0), self.t + BOT_SKILL[self.skill]["react"] + 2 * POWER_READY)
@@ -2711,7 +2708,7 @@ class Game(BaseGame):
         ai, q, react = s.ai, s.pw, BOT_SKILL[self.skill]["react"]
         if self.t < ai.get("again", 0.0):
             return None
-        have = {k for k, w in q.timed.items() if w[0] > 0}
+        have = set(q.timed)
         ours = [w for w in self.wells if w["tm"] == s.side]
         if not have and not ours:
             return None
@@ -2743,19 +2740,14 @@ class Game(BaseGame):
             if n >= 2:
                 return "gravity", *aim(e, GRENADE["speed"])
             lone = e
-        if "emp" in have and self.tick - q.emp_at >= POWER["emp"]["regen"]:
+        if "emp" in have:
             for e in sorted(foes, key=lambda e: (e.carry is None, dist(s.x, s.y, e.x, e.y))):
                 if e.pw.off <= 0 and dist(s.x, s.y, e.x, e.y) <= 6 * TILE and self.line_of_fire(s, e.x, e.y) and \
                         not self._bot_ally_ahead(s, e.x, e.y):
                     return "emp", *aim(e, POWER["emp"]["speed"])
         if "gas" in have:
-            spots = [(p["x"], p["y"]) for p in (*self.pads, *self.obelisks)] + ([] if self.dm or self.sw else self.arena.stand)
-            # at anyone in Deathmatch (nothing to hold), at a flag carrier, or with a full load; the last charge is kept for
-            # those and for enemies that hold something
-            free = self.dm or q.timed["gas"][0] >= POWER["gas"]["max"]
-            for e in foes:
-                if lob(e.x, e.y) and not inside(gassed, POWER["gas"]["radius"], e.x, e.y) and \
-                        (free or e.carry is not None or any(dist(e.x, e.y, *p) <= POWER_HOLD for p in spots)):
+            for e in sorted(foes, key=lambda e: e.carry is None):  # one use: at anyone, a flag carrier first
+                if lob(e.x, e.y) and not inside(gassed, POWER["gas"]["radius"], e.x, e.y):
                     return "gas", *aim(e, GRENADE["speed"])
         return None if lone is None else ("gravity", *aim(lone, GRENADE["speed"]))
 
@@ -2765,7 +2757,7 @@ class Game(BaseGame):
         em  EMP shots [id, x, y, angle, side]; cn canisters [id, x, y, vx, vy, side, landing x, y, 0 gas / 1 gravity]
         gz  clouds [id, x, y, side, ticks left]; gw wells [id, x, y, side, ticks of warning, ticks of pull]
         me.pw  your own, only what you have: b boost ticks, a [armor, ticks], h [points to give, ticks],
-               w [[id, charges, refill 0..1, ticks], ...], ds disabled ticks, sh ticks your spawn shield still keeps wells off"""
+               w [[id, 1, 0, ticks], ...], ds disabled ticks, sh ticks your spawn shield still keeps wells off"""
         cx, cy, fw, fh = box[:4] if box is not None else (0, 0, math.inf, math.inf)
 
         def seen(x, y, r=0):
@@ -2799,7 +2791,7 @@ class Game(BaseGame):
         if q.heal:
             m["h"] = [q.heal, q.heal_t]
         if q.timed:
-            m["w"] = [[POWER_IDS.index(k), n, round(r / POWER[k]["regen"], 2), left] for k, (n, r, left) in q.timed.items()]
+            m["w"] = [[POWER_IDS.index(k), 1, 0, left] for k, left in q.timed.items()]  # (1, 0: shots, refill)
         if q.off:
             m["ds"] = q.off
         if me.alive and me.shield > 0:
@@ -2849,6 +2841,8 @@ class Game(BaseGame):
                 if f["team"] != s.team and s.carry is None and (f["state"] == "home" or f["wait"] <= 0):
                     f.update(state="carried", pid=s.pid, by=s.team)
                     s.carry = f["team"]
+                    if s.pw is not None:
+                        self._pw_flag(s)
                     self._event("flag", e="taken", tm=f["team"], who=s.name, pid=s.pid, by=s.team)
                 elif f["team"] == s.team and f["state"] == "dropped":
                     self._home(f)

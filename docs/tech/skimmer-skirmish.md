@@ -292,8 +292,8 @@ PW10 Tick at 24 bots, 200 projectiles, 8 + 8 zones, everyone in a zone and boost
    ≤ 0.5 ms median (Mac) above the same run with the option off.
 PW11 The pick-up is resolved once per tick after all ships moved (nearest wins; tie: lower pid order), not inside `_tick_skiff`,
    where dict order would decide. Pen, down and dead ships can't pick up.
-   Touch radius 24 px; 36 px at Spoke's spot, which lies inside the hub's post (a hull stops 15-16 px from its centre). EMP: a
-   ship's shots are ≥ 240 ticks apart, kept over re-picks and deaths.
+   Touch radius 24 px; 36 px at Spoke's spot, which lies inside the hub's post (a hull stops 15-16 px from its centre). Each
+   weapon is one shot, no refill, no gap to keep (owner feedback 4832b484; it was 240 ticks between EMP shots).
 PW12 Bots: no new path goals (Spoke is full, and a new goal changes how bots drive with the option off). Pads use
    `nearest_goal` + the straight line within 8 tiles; fields stay ≤ 64. Spoke's pad is inside a wall, so no line to it is ever clear: the
    bot heads for its nearest hub corner (an open tile, 45 px from the post) and from there straight at the post until it touches. Leaving gas or a well is a steer decided at most every

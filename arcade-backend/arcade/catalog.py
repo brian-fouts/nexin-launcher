@@ -143,7 +143,7 @@ GAMES = {g.slug: g for g in [
         {"key": "neutral", "type": "boolean", "label": "Neutral flag", "default": False,
          "help": "An extra flag that scores 1 at your stand. Only on arenas with a neutral flag stand."},
         {"key": "powerups", "type": "boolean", "label": "Power-ups", "default": False,
-         "help": "Boosts and timed weapons appear near the middle of the arena."},
+         "help": "Boosts and one-shot weapons appear near the middle of the arena. Taking the enemy flag loses yours."},
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
         {"key": "respawn_wait", "type": "number", "label": "Respawn wait", "unit": "seconds",

@@ -547,3 +547,6 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   - Open: Skimmer bot rally check fails on about half the seeds, before and after this batch (note in the test);
     musket, volley and mortar gun models need low-detail versions before they can replace the blunderbuss model in hands;
     the owner's own connection has not been measured for hitching.
+- 2026-12-30: **Owner feedback 4832b484**, Skimmer Skirmish power-ups: EMP, gas and gravity are one shot each (gone after 30 s
+  unused, no refill), and taking the enemy flag loses every power-up. Bots throw their one gas at any enemy in range.
+  Rules: `docs/arcade/skimmer-skirmish.md`, last section, "One use".

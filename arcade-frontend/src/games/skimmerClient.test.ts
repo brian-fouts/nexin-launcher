@@ -846,7 +846,7 @@ describe("power-ups mode (feedback 140fa5ba, step 4)", () => {
     expect(tileState.get("ricochet")).toEqual({ cost: "2/3", on: true, dim: false, fill: 0.5 });
   });
 
-  it("on: six fixed places, blank ones do nothing, a weapon fills its place with its charges and seconds", () => {
+  it("on: six fixed places, blank ones do nothing, a weapon fills its place with its seconds", () => {
     client.state(pview({}), [], pstat, 0);
     expect(loadedClips).toHaveLength(1);
     expect(lastTiles().map((t: any) => t.blank ? "" : t.label)).toEqual(["Bouncy", "Missile", "", "", ""]); // (this fixture has two specials)
@@ -855,7 +855,7 @@ describe("power-ups mode (feedback 140fa5ba, step 4)", () => {
     expect(sent).toEqual([]);
     client.state(pview({ w: [row(4, 701)] }), [], undefined, 67);
     expect(lastTiles().map((t: any) => t.blank ? "" : t.label)).toEqual(["Bouncy", "Missile", "", "Gas", ""]);
-    expect(tileState.get("gas")).toMatchObject({ cost: "1/2", fill: 0.5, on: false, disabled: false });
+    expect(tileState.get("gas")).toMatchObject({ cost: "", fill: 1, on: false, disabled: false });
     expect(secs()).toEqual(["24s"]);
     expect(inBar(dom.hud.all("sk-secs")[0])).toBe(true);
     const n = tileSets.length;
@@ -891,7 +891,7 @@ describe("power-ups mode (feedback 140fa5ba, step 4)", () => {
   it("taking one: the lines on the message line, its sound louder than another ship's", () => {
     client.state(pview({}), [], pstat, 0);
     client.state(pview({ w: [row(3)] }, [{ k: "pick", x: 100, y: 60, pid: "me" }, { k: "got", p: "emp" }]), [], undefined, 67);
-    expect(messages).toEqual(["EMP: disables weapons 5 s", "Wheel or Q to select it"]);
+    expect(messages).toEqual(["EMP: disables weapons 5 s", "One use: wheel or Q"]);
     client.state(pview({ w: [row(3)] }, [{ k: "pick", x: 180, y: 60, pid: "<b>bot</b>" }]), [], undefined, 134);
     expect(sounds.filter((s) => s.name === "sk2_power").map((s) => s.vol)).toEqual([0.35, 0.16]);
     expect(messages).toHaveLength(2);

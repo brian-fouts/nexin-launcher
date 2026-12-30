@@ -1057,7 +1057,7 @@ describe("power-ups: cycle, tiles and texts", () => {
   const ids = ["ricochet", "seeker", "grenade"];
   const pw: PowerStatic = { spots: [[100, 60, 24]], ids: ["speed", "armor", "health", "emp", "gas", "gravity"], n: {
     speed: { time: 900, factor: 1.6 }, armor: { time: 900, hull: 50 }, health: { time: 900, hull: 50 },
-    emp: { time: 900, max: 1, off: 150, speed: 400 }, gas: { time: 900, max: 2, life: 150 }, gravity: { time: 900, max: 2, life: 90 } } };
+    emp: { time: 900, max: 1, off: 150, speed: 400 }, gas: { time: 900, max: 1, life: 150 }, gravity: { time: 900, max: 1, life: 90 } } };
 
   it("the cycle takes in the timed weapons you have, in their fixed places, and only those", () => {
     expect(cycleIds(ids, undefined, undefined)).toBe(ids); // the option off: today's list, the same object
@@ -1070,9 +1070,9 @@ describe("power-ups: cycle, tiles and texts", () => {
     expect(nextSpecial(c, "ricochet", -1)).toBe("gas");
     expect(nextSpecial(ids, "gas")).toBe("ricochet"); // it ran out before the press
   });
-  it("a timed weapon's row: charges, refill bar, whole seconds left (rounded up)", () => {
-    expect(timedRows(pw, { w: [[5, 1, 0.4, 701], [3, 1, 0, 1]] }, "gravity").map((r) => [r.id, r.name, r.n, r.max, r.fill, r.secs, r.held]))
-      .toEqual([["emp", "EMP", 1, 1, 1, 1, false], ["gravity", "Gravity", 1, 2, 0.4, 24, true]]);
+  it("a timed weapon's row: one shot, whole seconds left (rounded up)", () => {
+    expect(timedRows(pw, { w: [[5, 1, 0, 701], [3, 1, 0, 1]] }, "gravity").map((r) => [r.id, r.name, r.n, r.max, r.fill, r.secs, r.held]))
+      .toEqual([["emp", "EMP", 1, 1, 1, 1, false], ["gravity", "Gravity", 1, 1, 1, 24, true]]);
     expect(timedRows(pw, undefined, undefined)).toEqual([]);
     expect(timedRow("emp", undefined, { w: [[3, 1, 0, 1]] })).toBeUndefined();
     expect(tickSecs(150)).toBe(5);
@@ -1092,7 +1092,7 @@ describe("power-ups: cycle, tiles and texts", () => {
     }
     expect(takenLines("health", pw)).toEqual(["Health: repairs 50 hull"]);
     expect(takenLines("speed", pw)).toEqual(["Speed: 60% faster, 30 s"]);
-    expect(takenLines("emp", pw)).toEqual(["EMP: disables weapons 5 s", "Wheel or Q to select it"]);
+    expect(takenLines("emp", pw)).toEqual(["EMP: disables weapons 5 s", "One use: wheel or Q"]);
     expect(takenLines("next year's", pw)).toEqual([]); // a newer room's power-up
   });
   it("the two new death texts", () => {

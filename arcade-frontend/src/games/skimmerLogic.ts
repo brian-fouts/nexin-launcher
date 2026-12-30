@@ -1391,8 +1391,8 @@ export interface PowerStatic {
   spots: number[][]; ids: string[];
   n: Record<string, { time: number; max?: number; factor?: number; hull?: number; off?: number; life?: number; speed?: number }>;
 }
-/** me.pw, only what you have: boost ticks, [armor, ticks], [hull still to give, ticks], weapons [id, charges, refill 0..1,
- *  ticks], disabled ticks, spawn shield ticks. */
+/** me.pw, only what you have: boost ticks, [armor, ticks], [hull still to give, ticks], weapons [id, 1, 0, ticks]
+ *  (one shot each), disabled ticks, spawn shield ticks. */
 export interface PowerMe { b?: number; a?: number[]; h?: number[]; w?: number[][]; ds?: number; sh?: number }
 /** The short names of the 3 x 2 tiles (44 px of room), and the timed weapons in their fixed places. */
 export const POWER_TILE: Record<string, string> = { ricochet: "Bouncy", seeker: "Missile", grenade: "Grenade", emp: "EMP", gas: "Gas", gravity: "Gravity" };
@@ -1414,8 +1414,7 @@ export function timedRows(pw: PowerStatic, me: PowerMe | undefined, held: string
   return TIMED.flatMap((id) => {
     const w = timedRow(id, pw, me);
     if (!w) return [];
-    const max = pw.n[id]?.max ?? 1;
-    return [{ id, name: POWER_TILE[id], strength: "", weak: "", held: id === held, icon: "", n: w[1], max, fill: w[1] >= max ? 1 : w[2], secs: tickSecs(w[3]) }];
+    return [{ id, name: POWER_TILE[id], strength: "", weak: "", held: id === held, icon: "", n: 1, max: 1, fill: 1, secs: tickSecs(w[3]) }];
   });
 }
 /** The hint row's part: why nothing fires, then how long your boosts last. "" with none. */
@@ -1429,7 +1428,7 @@ export function powerHint(me: PowerMe | undefined): string {
 export function takenLines(id: string, pw: PowerStatic): string[] {
   const n = pw.n[id];
   if (!n) return [];
-  const select = "Wheel or Q to select it", secs = tickSecs(n.time);
+  const select = "One use: wheel or Q", secs = tickSecs(n.time);
   switch (id) {
     case "speed": return [`Speed: ${Math.round(((n.factor ?? 1) - 1) * 100)}% faster, ${secs} s`];
     case "armor": return [`Armor: stops ${n.hull} damage`];
