@@ -25,6 +25,9 @@ def main(slug: str, port: int):
     from daphne.server import Server
 
     from arcade import catalog, nexin
+    if slug == "nexin-tanks" and os.environ.get("TANKS_DEMO"):
+        from arcade.tools import tanks_demo
+        tanks_demo.install()
     client = Local()
     srv = nexin.build(catalog.GAMES[slug], client)
     status, made = srv.handle_control({"authorization": f"Bearer {srv.control_token}"}, {

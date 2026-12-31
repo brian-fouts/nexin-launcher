@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { fits, housingIf, newsLine, ownOf, shareHouses, solidOf, Things, whyNot } from "./tanksCity";
+import type { Site } from "./tanksDrive";
+
+const stat: any = { kinds: ["centre", "house", "research", "factory", "hospital"], items: ["laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine"],
+  needs: { laser: null, medkit: "laser", base: "laser" }, cost: { house: 100, research: 300, factory: 300, hospital: 500 }, orbCost: { research: 1800, factory: 2700 }, limits: { house: 3 }, reach: 60, houses: 0.5, houseRange: 30 };
+const city = (extra: number[][] = [], known: number[] = []) => ownOf({ inc: 10, known, off: [], asks: [], succ: 0, b: [[1, 0, -1, 73, 73, 1, 0], [2, 1, -1, 82, 73, 1, 0], ...extra] }, stat);
+const open = { at: () => 0 }, site: Site = [76, 76, 1, 1];
+
+describe("Nexin Tanks: what stands", () => {
+  it("tells a bomb from a building, and leaves a factory's bay open", () => {
+    const t = new Things([[0, 0, 1, 1]]);
+    t.view([[7, "b", 3, 0, 90, 70, 0, 1, 4], [8, "b", 95, 80, 1], [9, "t", 60, 60, 0, 1, 0, 0, 2], [10, "w", 50.5, 50.5, 0, 3, 1, 1], [11, "m", 40, 40, 0, 1]], undefined, stat);
+    expect(t.buildings.get(7)).toMatchObject({ kind: "factory", item: "laser", housed: true, stock: 4 });
+    expect(t.placed.get(8)!.kind).toBe("bomb");
+    expect(t.placed.get(9)).toMatchObject({ type: 1, works: false, hurt: 2 });
+    expect(solidOf(t.buildings.get(7)!)).toEqual([90, 70, 6, 4]);
+    expect(t.around(50, 50, 3)).toEqual([[49, 50, 3, 1]]);
+    expect(t.around(40, 40, 3)).toEqual([]); // a mine stops nobody
+    t.view(undefined, [7, 10], stat);
+    expect(t.buildings.size).toBe(0); expect(t.around(50, 50, 3)).toEqual([]);
+  });
+  it("hands boxes out in the server's order: the cells' walls, then by number", () => {
+    const t = new Things([[0, 0, 1, 1], [1, 0, 1, 1]]);
+    t.view([[20, "w", 2.5, 0.5, 0, 1, 1, 0], [5, "w", 3.5, 0.5, 0, 1, 1, 0]], undefined, stat);
+    expect(t.around(2, 0.5, 5).map((b) => b[0])).toEqual([0, 1, 3, 2]);
+  });
+});
+
+describe("Nexin Tanks: building", () => {
+  it("says why something can't be built", () => {
+    const c = city();
+    expect(whyNot(c, stat, 1000, "research", "laser")).toBe(null);
+    expect(whyNot(c, stat, 299, "research", "laser")).toBe("coins");
+    expect(whyNot(c, stat, 1000, "research", "medkit")).toBe("research");
+    expect(whyNot(c, stat, 1000, "factory", "laser")).toBe("research");
+    expect(whyNot(c, stat, 1000, "hospital", null)).toBe("research");
+    expect(whyNot(city([[3, 2, 0, 90, 70, 1, 10]]), stat, 1000, "research", "laser")).toBe("have");
+    expect(whyNot(city([[3, 1, -1, 0, 0, 1, 0], [4, 1, -1, 0, 9, 1, 0]]), stat, 1000, "house", null)).toBe("full");
+  });
+  it("knows where there is room", () => {
+    const c = city();
+    expect(fits(c, stat, open, site, [], 88, 73)).toBe(true); // wall to wall with the house
+    expect(fits(c, stat, open, site, [], 87, 73)).toBe(false);
+    expect(fits(c, stat, open, site, [[90, 78, 1, 1]], 88, 73)).toBe(false);
+    expect(fits(c, stat, open, site, [], 131, 73)).toBe(false);
+    expect(fits(c, stat, { at: (x) => (x > 93 ? 1 : 0) }, site, [], 88, 73)).toBe(false);
+  });
+  it("shares houses like the server: closest first, and what can't be completed takes nothing", () => {
+    const h = [{ id: 1, x: 0, y: 0 }], w = [{ id: 2, x: 6, y: 0 }, { id: 3, x: 12, y: 0 }, { id: 4, x: 18, y: 0 }];
+    expect([...shareHouses(h, w, 0.5, 30)].sort()).toEqual([2, 3]);
+    expect([...shareHouses(h, w, 1, 30)]).toEqual([2]);
+    expect([...shareHouses(h, w, 2, 30)]).toEqual([]);
+    expect([...shareHouses(h, w, 0.5, 10)]).toEqual([2]);
+    expect([...shareHouses([...h, { id: 9, x: 24, y: 0 }], w, 2, 30)].length).toBe(1);
+  });
+  it("warns before a building takes the housing of others", () => {
+    const c = city([[3, 2, 0, 100, 73, 1, 0], [4, 3, 0, 106, 73, 1, 0]]);
+    expect(housingIf(c, stat, "research", 88, 73)).toEqual({ has: true, lose: [4] });
+    expect(housingIf(c, stat, "research", 73, 130)).toEqual({ has: false, lose: [] });
+    expect(housingIf(c, stat, "house", 88, 80)).toEqual({ has: true, lose: [] });
+  });
+  it("tells why you are in the main menu", () => {
+    expect(newsLine(["wiped", "Bo"])).toContain("Bo"); expect(newsLine(null)).toBe("");
+  });
+});

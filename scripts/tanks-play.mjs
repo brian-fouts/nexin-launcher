@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Nexin Tanks played for real on this machine: the game's own server (arcade.tools.local_game), this checkout's dev server
-// and one headless Chrome (muted) with a page per player. Test Ann and Test Bo meet, drive, shoot; one is destroyed, walks
-// the holding cell and comes back. Pictures and numbers go to --out. Local only.
-// Usage: node scripts/tanks-play.mjs --out DIR [--python PATH] [--w 1920 --h 1080]
+// and one headless Chrome (muted) with a page per player. Ann's city starts as a complete town (arcade/tools/tanks_demo.py).
+// Without --raid: main menu, joining, building, driving, the holding cell. With --raid: items, traps, turrets, a city's end,
+// tearing down. Pictures and numbers go to --out. Local only.
+// Usage: node scripts/tanks-play.mjs --out DIR [--raid] [--python PATH] [--w 1920 --h 1080]
 import { spawnSync as harnessSpawn } from "node:child_process";
 import { realpathSync as harnessReal } from "node:fs";
 import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
@@ -18,41 +19,65 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1920)), H = Number(opt("--h", 1080)), port = 8100 + Math.floor(Math.random() * 800);
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const RAID = process.argv.includes("--raid"); // the second scenario: an attack on the demo town
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
-const back = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-tanks", String(port)], { cwd: path.join(root, "arcade-backend"), env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python") }, stdio: ["ignore", "ignore", "inherit"] });
+const back = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-tanks", String(port)], { cwd: path.join(root, "arcade-backend"), env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), TANKS_DEMO: RAID ? "raid" : "1" }, stdio: ["ignore", "ignore", "inherit"] });
 const dev = await devServer(), c = chrome();
 let bad = 0; const check = (what, ok, more = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what} ${more}`); if (!ok) bad++; };
-const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", " ": "Space" };
+const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", " ": "Space", e: "KeyE", f: "KeyF", b: "KeyB", t: "KeyT", x: "Escape", 1: "Digit1", 2: "Digit2", 3: "Digit3", 4: "Digit4", 5: "Digit5", 6: "Digit6", 7: "Digit7" };
 async function page(name) {
   const { targetId } = await c.send("Target.createTarget", { url: "about:blank", newWindow: true }), { sessionId } = await c.send("Target.attachToTarget", { targetId, flatten: true });
   const s = (m, p) => c.send(m, p, sessionId), js = async (expression) => { const r = await s("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails)); return r.result.value; };
   await s("Page.enable"); await s("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false }); await s("Emulation.setFocusEmulationEnabled", { enabled: true });
   await s("Page.addScriptToEvaluateOnNewDocument", { source: "window.__errors=[];addEventListener('error',e=>__errors.push(String(e.message)));const ce=console.error;console.error=(...a)=>{__errors.push(a.map(String).join(' '));ce(...a)}" });
   await s("Page.navigate", { url: `${dev.url}/nexin-tanks?ticket=${encodeURIComponent(name)}` });
-  const key = (k, down) => s("Input.dispatchKeyEvent", { type: down ? "rawKeyDown" : "keyUp", code: CODES[k], key: k });
-  return { name, js, me: () => js("window.__tanks&&window.__tanks.me"), perf: () => js("({f:__tanks.frames,ms:[...__tanks.ms].sort((a,b)=>a-b),tanks:__tanks.tanks,shots:__tanks.shots,ppt:__tanks.ppt})"), key,
+  const key = (k, down) => s("Input.dispatchKeyEvent", { type: down ? "rawKeyDown" : "keyUp", code: CODES[k], key: String(k) });
+  return { name, js, me: () => js("window.__tanks&&window.__tanks.me"), perf: () => js("({f:__tanks.frames,ms:[...__tanks.ms].sort((a,b)=>a-b),tanks:__tanks.tanks,buildings:__tanks.buildings,placed:__tanks.placed,shots:__tanks.shots,ppt:__tanks.ppt})"), key,
     hold: async (k, ms) => { await key(k, true); await sleep(ms); await key(k, false); },
     shot: async (f) => fs.writeFileSync(path.join(out, `${f}.png`), Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64")),
+    at: (x, y, button = "left") => s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }).then(() => s("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button, clickCount: 1 })).then(() => s("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button, clickCount: 1 })),
+    over: (x, y) => s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }),
+    press: async (sel, n = 0) => { for (let i = 0; i < 60 && !(await js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})][${n}];if(!e)return false;const r=e.getBoundingClientRect(),o=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!o&&(o===e||e.contains(o))})()`)); i++) await sleep(100); const b = await js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})][${n}];if(!e)return null;const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`); if (!b) throw new Error(`${name}: no ${sel}`); await s("Input.dispatchMouseEvent", { type: "mouseMoved", ...b }); await s("Input.dispatchMouseEvent", { type: "mousePressed", ...b, button: "left", clickCount: 1 }); await s("Input.dispatchMouseEvent", { type: "mouseReleased", ...b, button: "left", clickCount: 1 }); await sleep(250); },
     text: () => js("document.body.innerText") };
 }
 const turn = (to, a) => Math.atan2(Math.sin(to - a), Math.cos(to - a));
 async function face(p, a) { for (let i = 0; i < 12; i++) { const m = await p.me(), d = turn(a, m.a); if (Math.abs(d) < 0.04) return; await p.hold(d > 0 ? "d" : "a", Math.max(8, Math.abs(d) / Math.PI * 1000 - 25)); await sleep(60); } }
+const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(120)) if (await f()) return true; return false; };
+async function raid() {
+  const ann = await page("Test Ann"), tap = async (p, k, ms = 60) => { await p.key(k, true); await sleep(ms); await p.key(k, false); };
+  await until(() => ann.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await ann.press(".tk-city button"); check("Ann starts a city", await until(() => ann.js("!!__tanks.me"))); await sleep(500);
+  const p0 = (await ann.perf()).placed; await ann.hold("s", 300); await tap(ann, 3); await sleep(500); await ann.hold("w", 700); await tap(ann, 5); await sleep(500); await ann.hold("w", 500); await tap(ann, 6); await sleep(500); await ann.shot("r1-placed"); console.log("placed", p0, (await ann.perf()).placed, (await ann.text()).split("\n").slice(-12).join(" | "));
+  await ann.key("e", true); await sleep(160); await ann.shot("r2-laser"); await sleep(400); await ann.key("e", false);
+  const bo = await page("Test Bo"); await until(() => bo.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await bo.press(".tk-city button", 1); check("Bo arrives as a raider", await until(() => bo.js("!!__tanks.me")));
+  const life = async () => Number((await bo.text()).match(/(\d+) \/ 100/)?.[1] ?? 0); let least = 100, shot = 0;
+  await bo.key("w", true); const held = await until(async () => /Held by a DFG/.test(await bo.text()), 3000); await bo.shot("r3-held"); check("a DFG holds the raider", held); await bo.key("w", false);
+  await tap(bo, 2); for (let i = 0; i < 8; i++) { await sleep(180); await bo.shot(`r4-turrets-${i}`); shot = Math.max(shot, (await bo.perf()).shots); least = Math.min(least, await life()); }
+  check("turrets fire at the raider and hit", shot > 0 && least < 100, `${shot} shots in the air, health ${least}`);
+  check("its lone mayor's end ends the city", await until(() => bo.js("__tanks.menu"), 15000)); await sleep(300); await bo.shot("r5-news"); console.log((await bo.js("document.querySelector('.tk-menu p').innerText")));
+  // Ann blows up a building of her own and tears another down
+  const n = (await ann.perf()).buildings; await ann.key("b", true); await ann.key("b", false); await sleep(200); await ann.press(".tk-build .shop-cell", 2); await ann.shot("r6-raze"); await ann.at(W * 0.65, H * 0.22); await sleep(350); await ann.shot("r7-falling"); await sleep(900); await ann.shot("r8-rubble"); console.log("buildings on screen", n, (await ann.perf()).buildings);
+  for (const p of [ann, bo]) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
+}
 try {
-  const ann = await page("Test Ann"); await sleep(300);
-  const bo = await page("Test Bo"), cy = await page("Test Cy"), di = await page("Test Di"), ed = await page("Test Ed");
-  for (const p of [ann, bo, cy, di, ed]) { let ok = false; for (let i = 0; i < 120 && !ok; i++) { ok = await p.js("!!(window.__tanks&&window.__tanks.ready&&window.__tanks.me)"); if (!ok) await sleep(250); } check(`${p.name} is in the game`, ok); if (!ok) { console.log(await p.text(), await p.js("window.__errors")); await p.shot("not-loaded"); throw new Error("not loaded"); } }
-  await sleep(700); await ann.shot("1-start");
-  const a0 = await ann.me(); await ann.hold("w", 1000); await sleep(400); const a1 = await ann.me();
-  check("W drives about 5 tiles in a second", Math.hypot(a1.x - a0.x, a1.y - a0.y) > 3.5 && Math.hypot(a1.x - a0.x, a1.y - a0.y) < 7, JSON.stringify([a0, a1]));
-  await ed.hold("w", 300); const e = await ed.me(), n = await ann.me(); // Ed shares Ann's city: friendly fire tries the cell
-  await face(ann, Math.atan2(e.y - n.y, e.x - n.x)); await ann.key(" ", true); await sleep(180); await ann.shot("2-firing"); await sleep(500); await ann.shot("3-hits"); await ed.shot("3-hits-seen-by-target");
-  await sleep(1650); await ann.key(" ", false); await ann.shot("4-explosion"); await sleep(600); await ann.shot("5-wreck");
-  check("five hits put Ed in the holding cell", /holding cell/i.test(await ed.text())); await ed.hold("d", 500); await ed.key("s", true); await sleep(250); await ed.shot("6-cell"); await ed.key("s", false);
-  await sleep(500); const cell = await ed.me(); await sleep(14500); const again = await ed.me(); check("a new tank after 15 seconds", Math.hypot(again.x - cell.x, again.y - cell.y) > 3); await ed.shot("7-new-tank");
-  await face(ann, -Math.PI / 4); await ann.key("w", true); for (let i = 0; i < 4; i++) { await sleep(1500); await ann.shot(`8-drive-${i}`); } await ann.key("w", false);
-  const f0 = (await ann.perf()).f; await sleep(2000); const q = await ann.perf(); console.log(`frames a second ${(q.f - f0) / 2}; drawing: median ${q.ms[q.ms.length >> 1].toFixed(1)} ms, 95% ${q.ms[Math.floor(q.ms.length * 0.95)].toFixed(1)} ms, longest ${q.ms.at(-1).toFixed(1)} ms; ${q.ppt.toFixed(1)} px a tile`);
-  check("every city's players fit in the score list", await ann.js("[...document.querySelectorAll('.hud-team b')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth; })"));
-  for (const p of [ann, bo, cy, di, ed]) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
+  if (RAID) await raid(); else {
+  const ann = await page("Test Ann"); await sleep(300); const bo = await page("Test Bo"), cy = await page("Test Cy"), all = [ann, bo, cy];
+  for (const p of all) { const ok = await until(() => p.js("!!(window.__tanks&&__tanks.ready&&__tanks.menu)"), 30000); check(`${p.name} arrives in the main menu`, ok); if (!ok) { console.log(await p.text(), await p.js("window.__errors")); await p.shot("not-loaded"); throw new Error("not loaded"); } }
+  await until(() => ann.js("!!document.elementFromPoint(innerWidth/2, innerHeight*0.4)?.closest('.tk-menu')")); await ann.shot("1-menu"); await ann.press(".tk-city button"); check("Ann starts a city", await until(() => ann.js("!!__tanks.me"))); await sleep(900); await ann.shot("2-city");
+  await bo.press(".tk-city button", 1); check("Bo starts another", await until(() => bo.js("!!__tanks.me")));
+  await cy.press(".tk-city button"); check("Cy waits for the mayor", await until(async () => /Waiting for the mayor/.test(await cy.text()))); await cy.shot("3-asking");
+  await ann.key("t", true); await ann.key("t", false); await sleep(400); await ann.shot("4-people"); await ann.press(".tk-person.ask .tk-btn"); check("the mayor lets Cy in", await until(() => cy.js("!!__tanks.me"))); await ann.key("x", true); await ann.key("x", false);
+  await ann.key("b", true); await ann.key("b", false); await sleep(400); await ann.shot("5-build"); await ann.press(".tk-build .shop-cell"); await ann.over(W * 0.62, H * 0.3); await sleep(300); await ann.shot("6-placing"); await ann.key("x", true); await ann.key("x", false);
+  await ann.shot("7-town"); const n = (await ann.perf()).buildings; check("a town is on the screen", n > 3, String(n));
+  await ann.key("s", true); await sleep(900); await ann.key("s", false);
+  await face(ann, 0); await ann.key("w", true); for (let i = 0; i < 3; i++) { await sleep(1300); await ann.shot(`8-drive-${i}`); } await ann.key("w", false);
+  // Bo builds as a real player does: research, then a tank fight between teammates to try the cell
+  await bo.key("b", true); await bo.key("b", false); await sleep(300); await bo.press(".tk-build .shop-cell", 3); await bo.at(W * 0.5, H * 0.72); check("Bo's research stands where he clicked", await until(async () => (await bo.perf()).buildings === 3)); await bo.shot("9-first-research");
+  const c0 = await cy.me(), a1 = await ann.me(); await cy.key("s", true); await sleep(200); await cy.key("s", false);
+  await ann.js("0"); let shots = 0; for (; shots < 14 && !/holding cell/i.test(await cy.text()); shots++) { const e = await cy.me(), n = await ann.me(); if (!e || !n) break; const far = Math.hypot(e.x - n.x, e.y - n.y); await face(ann, Math.atan2(e.y - n.y, e.x - n.x)); if (far > 9) await ann.hold("w", 500); else { await ann.key(" ", true); await sleep(1100); await ann.key(" ", false); } }
+  check("a teammate's tank goes to the cell", /holding cell/i.test(await cy.text()), JSON.stringify([c0, a1])); await cy.hold("d", 400); await cy.shot("10-cell");
+  const f0 = (await ann.perf()).f; await sleep(2000); const q = await ann.perf(); console.log(`frames a second ${(q.f - f0) / 2}; drawing: median ${q.ms[q.ms.length >> 1].toFixed(1)} ms, 95% ${q.ms[Math.floor(q.ms.length * 0.95)].toFixed(1)} ms, longest ${q.ms.at(-1).toFixed(1)} ms; ${q.ppt.toFixed(1)} px a tile, ${q.buildings} buildings, ${q.placed} placed`);
+  for (const p of all) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
+  }
 } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);

@@ -5,6 +5,10 @@ export const TANKS_SOUNDS = {
   hit: { clip: "neb_hit1|neb_hit2", vol: 0.5, gap: 0.06 },
   stone: { clip: "neb_blast_missile", vol: 0.26, gap: 0.08 },
   ground: { clip: "neb_blast_missile", vol: 0.18, gap: 0.08 },
+  laser: { clip: "neb_laser", vol: 0.4, gap: 0.06 },
+  turret: { clip: "turret", vol: 0.4, gap: 0.06 },
+  built: { clip: "ff_build", vol: 0.6, gap: 0.2 },
+  placed: { clip: "ff_build", vol: 0.35, gap: 0.1 },
   explosion: { clip: "neb_blast_remote", vol: 0.8, gap: 0.1 },
 } as const;
-export const TANKS_CLIPS: readonly string[] = [...new Set(Object.values(TANKS_SOUNDS).flatMap((s) => s.clip.split("|")))];
+export const TANKS_CLIPS: readonly string[] = [...new Set(Object.values(TANKS_SOUNDS).flatMap((s) => s.clip.split("|")))].filter((k) => k !== "turret"); // that one is loaded for every game

@@ -1,6 +1,6 @@
 // Nexin Tanks: one step of driving, walking and of a shot, exactly as the server does it (arcade-backend/arcade/games/
 // tanks_drive.py), so your own tank answers at once. tanksDrive.fixture.json holds drives both must reproduce.
-export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16;
+export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, BEAM = 32;
 export const DT = 1 / 30;
 export const TANK_R = 0.95, SPEED = 6, REVERSE = 3, ACCEL = 12, TURN = Math.PI, WALK = 2.5, WALK_R = 0.35;
 export const LAVA = 1, ROCK = 2;
