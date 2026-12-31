@@ -116,7 +116,7 @@ FOLLOW_DDA_CELLS = 30  # FO4: the straight-line check walks at most this many na
 FOLLOW_RELAYOUT_M = 2.0  # FO4: the formation ring around a walking hero is laid out again each time it moved this far
 LOST_REPATH_S = 1.0  # a follower that sees no point of the shared path may ask again (still 1 a hero a think) this often
 AWAY_S = 10.0  # s: a person who lost the connection keeps their villagers this long
-NO_FOLLOWER = "No one is following you: F near a villager"
+NO_FOLLOWER = "No one is following you: point at a villager and press F"
 NO_WORKER = "No worker follows you"
 # --- feedback 2026-12-19 step 7 (owner b110cd7a: "it cant just be no with no feedback"; cto FC5) ----------------------
 # Every refusal of a human act: a code and its HUD hint-slot text, sent to that player only (fx refused / noorder /
@@ -136,9 +136,13 @@ REFUSALS = {
     "too_fast": "Too fast: one click at a time",
     "no_follower": NO_FOLLOWER,
     "no_worker": NO_WORKER,
-    "soldiers_only": "No worker follows you, only {n} {noun}: F near a worker to build or gather",
+    "soldiers_only": "No worker follows you, only {n} {noun}: point at a worker and press F",
     "max_followers": "At most {n} villagers follow one hero",
     "no_free": "No free villager near you",
+    "follow_who": "Who should follow? Click a villager first, or point at one and press F",
+    "lock_day": "The gates stay open by day",
+    "no_gate": "No finished gate to lock",
+    "locked": "The gates are locked: open them first (L)",
     "nothing_here": "Nothing to gather here: stand by trees, rocks, water or berries",
     "no_herd": "No herd near here to hunt",
     "no_sites": "No building sites to work on",
@@ -1055,13 +1059,15 @@ class Village:
                 self.refuse(pid, why)
         elif t == "order":
             o = msg.get("o")
-            if o not in ("follow", "gather", "build", "hold", "hunt"):
+            if o not in ("follow", "gather", "build", "hold", "hunt", "lock"):
                 return
             if not self._follow_rate_ok(pid):  # FC3: every order shares the limiter (refused ones count)
                 self.refuse(pid, why_("too_fast"))
                 return
             if o in ("follow", "hold"):
                 why = self.follow(u, msg) if o == "follow" else self.hold(u)
+            elif o == "lock":
+                why = self.lock_act()
             else:
                 x, y = num(msg.get("x"), u.x, -1e4, 1e4), num(msg.get("y"), u.y, -1e4, 1e4)
                 why = self.order(u, o, x, y)
@@ -1327,8 +1333,8 @@ class Village:
         v.path, v.preq, v.dest, v.fsteer = [], None, None, None
 
     def follow(self, hero, msg):
-        """F (FO1): the villager `v` (an id) follows you, or with none the nearest free one; Shift+F (`all`) the step 5
-        crew rule. Never another player's follower (`_held_from`); a bot's only when nobody free is left, or named.
+        """F (FO1): the villager `v` (an id) follows you; Shift+F (`all`) the step 5 crew rule. With neither nobody comes and
+        the answer asks who (owner 2026-12-31: a command to a chosen unit, never "random people"). Never another player's follower (`_held_from`); a bot's only when nobody free is left, or named.
         Bad ids: the same silent no-op as an unknown one (S3). Returns the message line's text, or None."""
         mine = len(self.followers(hero))
         if mine >= MAX_FOLLOWERS:
@@ -1349,11 +1355,7 @@ class Village:
                 return None
             self._take(hero, v)
             return None
-        free = self._free_crew(hero)
-        if not free:
-            return why_("no_free")
-        self._take(hero, free[0])
-        return None
+        return why_("follow_who")
 
     def hold(self, hero):
         """H: only this hero's followers are let go: each goes back to the job F took it off if that job is still valid
@@ -1554,6 +1556,8 @@ class Village:
             return job
         if not vs:
             return None  # they all fell unseen
+        if self.gates_locked and (at := self._job_at(job)) is not None and self.locked_out(*at):
+            return why_("locked")
         if c == "repair":
             return self.order_mend(hero.pid, vs, job[1]) or why
         if c == "forge":
@@ -1579,6 +1583,17 @@ class Village:
             if other:
                 v.ordered_by = hero.pid
         return why
+
+    def _job_at(self, job):
+        """Where the job is done, None: nowhere in particular."""
+        if job[0] == "gather":
+            return self.nodes[job[1]]["x"], self.nodes[job[1]]["y"]
+        if job[0] == "hunt" and job[1] is not None:
+            return self.m["herds"][job[1]]["x"], self.m["herds"][job[1]]["y"]
+        if job[0] == "hold":
+            return job[1], job[2]
+        b = (self.buildings.get(job[1]) or self.lost_known(job[1])) if job[0] in ("build", "teardown", "repair") and job[1] is not None else None
+        return None if b is None else b.door
 
     def tear_refusal(self, pid, b):
         """FT1: why player pid may not tear building b down, else None. Only what pid placed, what a player who has
@@ -1698,6 +1713,8 @@ class Village:
             node = self.node_at(x, y)
             if node is None:
                 return why_("nothing_here")
+            if self.locked_out(node["x"], node["y"]):
+                return why_("locked")
             v = self._free_worker(hero, node["x"], node["y"])
             if isinstance(v, str):
                 return v
@@ -1715,6 +1732,8 @@ class Village:
             if herd is None:
                 return why_("no_herd")
             hd = self.m["herds"][herd]
+            if self.locked_out(hd["x"], hd["y"]):
+                return why_("locked")
             v = self._free_worker(hero, hd["x"], hd["y"])
             if isinstance(v, str):
                 return v
@@ -1957,6 +1976,8 @@ class Village:
         self._arrows()
         if self.tick_no % 5 == 0:
             self._bells()
+        if beside and self.tick_no % 20 == 7:
+            self._archers_up()
 
     def _villager(self, u, dt, f, think):
         u.mult = self.walk_mult(u)
@@ -2037,6 +2058,7 @@ class Village:
                 self._next_errand(u)
                 return
             if b is None or b.done:
+                self.order_done(u)
                 if not think:  # FC4: the next site is picked on the job timer, so a crew re-picks over 5 ticks
                     self._halt(u)
                     return
@@ -2099,6 +2121,7 @@ class Village:
                     self._person_removed(b)
                 self.destroy_building(b.bid)  # nav: the footprint cells only (Nav.remove_building)
                 self.emit("razed", b=b.bid, kd=b.kind, side=HUMANS)
+                self.order_done(u)
                 u.job = ("hold", *self.off_the_line(u.x, u.y))
                 u.stand = u.job, None
 
@@ -2156,6 +2179,7 @@ class Village:
         if k == "meat":
             self.meat_day += n
         u.carry = None
+        self.order_done(u)
 
     def _deliver(self, u, think):
         """Walks the load home to the nearest storehouse (at `carry_mult`) and adds it to the stock."""
@@ -2210,6 +2234,7 @@ class Village:
                     self._halt(u)  # every herd is down to its last animal: wait for dawn
                     return
             elif herd is None or not self.herd_alive(herd):
+                self.order_done(u)
                 u.job = ("hold", u.x, u.y)  # the herd is gone
                 u.stand = u.job, None
                 return
@@ -2618,6 +2643,33 @@ class Village:
                 u.x, u.y = b.cx, b.cy
                 return
 
+    def going_up(self, u):
+        """u walks to a tower that is kept for it."""
+        return any(uid == u.uid and (b := self.buildings.get(bid)) is not None and b.done and b.post is None and
+                   u.job == ("hold", *b.door) for bid, uid in self.tower_crew.items())
+
+    def _archers_up(self):
+        """Beside a person, once a second: a finished tower nobody stands on gets the nearest free bowman (owner 2026-12-31:
+        "archers should be in the watchtowers not under them"). Never one who follows a hero, fetches a weapon, or stands
+        where a person put him (`is_posted`)."""
+        towers = [b for b in self.buildings.values() if b.kind == "tower" and b.done and b.post is None]
+        towers = [b for b in towers if not ((v := self.units.get(self.tower_crew.get(b.bid))) is not None and v.alive and
+                                            (self.going_up(v) or v.uid in self._arming))]
+        if not towers:
+            return
+        bows = [v for v in self.units.values() if v.alive and v.side == HUMANS and v.kind == self.SOLDIER and (v.w or "bow") == "bow"
+                and v.leader is None and v.post is None and v.uid not in self._arming and v.job and v.job[0] == "hold"
+                and not self.is_posted(v) and not self.going_up(v)]
+        for b in towers:
+            if not bows:
+                return
+            v = min(bows, key=lambda v: (math.hypot(v.x - b.cx, v.y - b.cy), v.uid))
+            bows.remove(v)
+            self.night_ordered(v)
+            v.job, v.path, v.preq, v.dest = ("hold", *b.door), [], None, None
+            v.stand = v.job, None
+            self.tower_crew[b.bid] = v.uid
+
     def _shoot(self, u, reach, think=True):
         """`think`: its think slot; else the one look at the end of a skilled archer's shorter wait (VS-R5)."""
         if self.t < u.cd:
@@ -2693,9 +2745,16 @@ class Village:
             if not ears:
                 continue
             for e in foes:
+                if not self.night() and self.phase != "dusk" and not self._means_harm(e, b):
+                    continue
                 if math.hypot(e.x - b.cx, e.y - b.cy) <= BELL_SEE + 40.0 and any(self.sees(v, e) for v in ears):
                     self.ring(b, foe=e)
                     break
+
+    def _means_harm(self, e, b):
+        """By day (owner 2026-12-31: "someone is ringing the bell during the day time"): only for a foe that goes for
+        somebody or stands in the town, not for one that sleeps in the shade or is led about far off."""
+        return e.target is not None or math.hypot(e.x - b.cx, e.y - b.cy) <= BELL_SEE
 
     def ring(self, b, force=False, foe=None):
         """Step 7 (K4): heard by the human players in earshot as a direction toward `foe` only (perception)."""
@@ -2766,4 +2825,4 @@ class Village:
         return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people,
                                                                 price["food"], price["water"]],
                 **self.bush_view(), **self.mend_view(), **self.skill_view(),
-                **self.forge_view(), **self.plan_view()}
+                **self.forge_view(), **self.plan_view(), **({"lock": 1} if self.gates_locked else {})}

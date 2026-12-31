@@ -38,7 +38,7 @@ const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a
 /** The map's dens (public map data: the Enchant tile's reason names the nearest). */
 const DENS: { x: number; y: number }[] = MAP.dens ?? [];
 import {
-  BUILD_SHOP, KINDS, LABEL, ORDERS, PICKED_ORDERS, armLine, armOf, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, briefly, buildItems, tightShop, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
+  BUILD_SHOP, KINDS, LABEL, ORDERS, PICKED_ORDERS, armLine, armOf, ORDER_KEYS, FOLLOW_WHO, LOCK_KEY, lockLine, lockShown, lockTile, PICK_KEYS, STOCK_ATLAS, briefly, buildItems, tightShop, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
@@ -156,6 +156,9 @@ export default function fang(c: GameCtx): GameClient {
   const marks = new SelectMarks(); // FC6: 2 draw calls, added beside the scene's own groups (fangScene untouched)
   scene.scene.add(marks.group);
   const drawnOf = (uid: number) => scene.drawnOffset(uid); // made once (no closure a frame)
+  const pickOf = (uid: number) => { const u = seen.find((r) => r.uid === uid); return u ? scene.pickOffset(u) : null; }; // an archer on a tower: where the cursor meets him
+  const floor = (x: number, y: number) => scene.floorAt(x, y);
+  let locked = false; // the gates, by the last view
   let drag: { x: number; y: number; shift: boolean } | null = null;
   let readyKey = "";
   const boxEl = document.createElement("div"); // the selection box while dragging (an input outline, not a message)
@@ -349,14 +352,15 @@ export default function fang(c: GameCtx): GameClient {
     if (o === "guard" || o === "teardown") { say("Select villagers first: click one or drag a box round them"); return; }
     if (o === "ring") c.send({ t: "ring" });
     else if (o === "burn") c.send({ t: "burn" }); // step 9 (N9): the server checks day, reach, wood
-    else if (o === "follow") { // 6c (FO1): the villager under the cursor, or none (the nearest free one); Shift+F: all near you
+    else if (o === "follow") { // 6c (FO1): the villager under the cursor, never one nobody chose; Shift+F: all near you
       let v: number | null = null;
       if (!shift && mouse) {
         const [w, h] = canvasSize(c.canvas);
         const p = scene.pick(mouse.x, mouse.y, w, h);
-        if (p) v = villagerAt(seen, p[0], p[1], 1.5, (uid) => scene.drawnOffset(uid)); // F4: where it is drawn
+        if (p) v = villagerAt(seen, p[0], p[1], 1.5, pickOf); // F4: where it is drawn
       }
-      c.send(followAct(shift, v));
+      const m = followAct(shift, v);
+      if (m) c.send(m); else say(FOLLOW_WHO);
     } else {
       c.send({ t: "order", o, ...(hero ? { x: +hero.x.toFixed(1), y: +hero.y.toFixed(1) } : {}) });
       const l = ORDERS.find((x) => x.key === o)?.label; // audit #4: an order given gets one line (a refusal replaces it)
@@ -396,9 +400,9 @@ export default function fang(c: GameCtx): GameClient {
   function setTiles() {
     if (!isPlayer || !me) return;
     const picked = me.side === HUMANS && sel.ids.size > 0, smiths = picked && forges(rows).length > 0; // VS: two places change hands
-    const building = picked && !!plan && phaseNow === "day", change = !picked && canChange(); // TP: two more places change hands
+    const building = picked && !!plan && phaseNow === "day", change = !picked && canChange(), lock = !smiths && lockShown(phaseNow, rows); // TP: two more places change hands
     const fallen = !me.alive && bar === "upright" && hasTargets(); // ST: the Build tile's place opens the Village popover
-    const key = `${fallen ? 1 : 0}:${me.side}:${st?.wings ? 1 : 0}:${picked ? 1 : 0}:${smiths ? 1 : 0}:${building ? 1 : 0}:${change ? 1 : 0}`; // N15: a match with the wings on adds their tiles
+    const key = `${fallen ? 1 : 0}:${me.side}:${st?.wings ? 1 : 0}:${picked ? 1 : 0}:${smiths ? 1 : 0}:${building ? 1 : 0}:${change ? 1 : 0}:${lock ? (locked ? 2 : 1) : 0}`; // N15: a match with the wings on adds their tiles
     if (tiles === key) return;
     tiles = key;
     const strike = { key: "strike", hot: "X", label: "Strike", icon: VAMPIRE_ICON.strike, desc: "strike the nearest foe you see in reach", onClick: () => act("strike") };
@@ -412,7 +416,7 @@ export default function fang(c: GameCtx): GameClient {
     shell.setTiles([
       fallen ? { key: "village", hot: VILLAGE_KEY.toUpperCase(), label: "Village", icon: planIcon("village", ui.atlas), desc: "set what the village should keep", onClick: toggleVillage }
       : { key: "build", hot: BUILD_SHOP.key.toUpperCase(), label: "Build", icon: ORDER_ICON.build, desc: "the Build menu: pick a building, then click the ground near your hero", onClick: toggleShop },
-      ...ORDERS.map((o) => (picked && o.key === "ring" ? PICKED_ORDERS[0] : smiths && o.key === "burn" ? PICKED_ORDERS[1] : o)).map((o) => (change && o.key === "burn" ? planTile(CHANGE_TILE) : { key: o.key, hot: o.hot, label: o.label, icon: ORDER_ICON[o.key], desc: o.desc, onClick: () => order(o.key) })),
+      ...ORDERS.map((o) => (picked && o.key === "ring" ? PICKED_ORDERS[0] : smiths && o.key === "burn" ? PICKED_ORDERS[1] : o)).map((o) => (change && o.key === "burn" ? planTile(CHANGE_TILE) : lock && o.key === "burn" ? { ...lockTile(locked), icon: ORDER_ICON.lock, onClick: () => order("lock") } : { key: o.key, hot: o.hot, label: o.label, icon: ORDER_ICON[o.key], desc: o.desc, onClick: () => order(o.key) })),
       building ? planTile(PLAN_TILE) : strike,
     ]);
   }
@@ -502,6 +506,7 @@ export default function fang(c: GameCtx): GameClient {
       if (sel.ids.size && CMD_KEYS[k]) { selCmd(CMD_KEYS[k]); return; } // step 9: keys act on the selection
       if (CMD_KEYS[k] === "forge") { toggleForge(); return; } // VS: nobody picked
       if (k === PLAN_KEY) { buildPlan(); return; } // TP: nobody picked
+      if (k === LOCK_KEY) { order("lock"); return; }
       if (ORDER_KEYS[k]) { order(ORDER_KEYS[k], e.shiftKey); return; }
     }
     if (!e.repeat && isPlayer && me?.alive && ACT_KEYS[k] && (me.side !== HUMANS || ACT_KEYS[k] === "strike")) { act(ACT_KEYS[k]); return; }
@@ -532,10 +537,10 @@ export default function fang(c: GameCtx): GameClient {
     const [w, h] = canvasSize(c.canvas);
     if (Math.abs(p.x - d.x) <= DRAG_PX && Math.abs(p.y - d.y) <= DRAG_PX) {
       const at = scene.pick(p.x, p.y, w, h);
-      const v = at ? villagerAt(seen, at[0], at[1], 1.5, drawnOf) : null, forge = at && !d.shift ? forgeAt(rows, at[0], at[1]) : null;
+      const v = at ? villagerAt(seen, at[0], at[1], 1.5, pickOf) : null, forge = at && !d.shift ? forgeAt(rows, at[0], at[1]) : null;
       if (forge !== null && (v === null || (sel.ids.size && !sel.ids.has(v)))) { workForge(forge); return; } // VS: "then click the forge to work it"; nobody picked: what it makes
       sel.click(v, d.shift);
-    } else sel.box(seen, (x, y) => scene.screenOf(x, y, w, h), d.x, d.y, p.x, p.y, d.shift); // FC6: projected once
+    } else sel.box(seen, (x, y) => scene.screenOf(x, y, w, h, scene.liftAt(x, y)), d.x, d.y, p.x, p.y, d.shift); // FC6: projected once
   };
   /** TP-R17: sites that aren't yours but may be cancelled: the plan's, and any of another hero's, as that may be a bot. */
   const mayUndo = (r: BuildingRow) => !!r.owner || !!town?.ids.has(rowId(r));
@@ -650,6 +655,10 @@ export default function fang(c: GameCtx): GameClient {
       if (village) { village.rep = g.rep ?? 0; village.mend = menders.length; }
       if ((g.rep ?? 0) > 0) tips.add("hurt", TIP.hurt); // RP item 7: the first building listed
       scene.nightWork = phaseNow === "night";
+      if (isPlayer && me?.side === HUMANS && locked !== !!g.lock) {
+        scene.village.locked = locked = !!g.lock;
+        say(lockLine(locked), "news");
+      }
       if (g.bush) { const k = g.bush.join(","); if (k !== bushKey) { bushKey = k; scene.village.setBerries(g.bush); } }
       const ur = unitRows(g.u);
       snaps.push({ u: ur, me: g.me, dr: Array.isArray(g.dr) ? g.dr : [] }, now); // F6 dr: with the rows it names
@@ -861,8 +870,8 @@ export default function fang(c: GameCtx): GameClient {
       const poor = !!trouble(s) || !!s && !!buildItems(st, village).find((i) => i.key === bm.picked)?.poor;
       scene.village.setGhost(benchKind ?? (s ? bm.picked : null), benchGhost ?? s?.f ?? null, bm.f, poor);
       ghosts?.setNight(look.night);
-      marks.update(units, sel.ids, now / 1000, ground, drawnOf); // step 9: before the draw, where they are drawn
-      labels.update(units, human() || me?.side === HUMANS && isPlayer ? crew.titles : null, sel.ids, hero, { camera: scene.camera, ground, drawn: drawnOf, w, h, night: look.night, dt, now });
+      marks.update(units, sel.ids, now / 1000, floor, drawnOf); // step 9: before the draw, where they are drawn
+      labels.update(units, human() || me?.side === HUMANS && isPlayer ? crew.titles : null, sel.ids, hero, { camera: scene.camera, ground: floor, drawn: drawnOf, w, h, night: look.night, dt, now });
       scene.draw(now, dt, units, look, { ...fangViewer(me, factor(speed), sun, HUMANS), follows: !steered });
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
       const focus = steered ?? mine ?? null; // what the camera follows: the arrows' direction is taken from it

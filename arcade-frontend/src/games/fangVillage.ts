@@ -83,7 +83,7 @@ export function armLine(e: { n?: string; w?: string; s?: number; r?: number }, p
 
 /** The command bar's orders (key, label, what it does). Never W/A/S/D (movement), B (Build), R (turn), Esc. */
 export const ORDERS = [
-  { key: "follow", hot: "F", label: "Follow", desc: "the selected villagers follow you (click one or drag a box to select); none selected: the one under the cursor, or the nearest free one; Shift+F: everyone near you" },
+  { key: "follow", hot: "F", label: "Follow", desc: "the selected villagers follow you (click one or drag a box to select); none selected: the one under the cursor; Shift+F: everyone near you, soldiers too" },
   { key: "gather", hot: "G", label: "Gather", desc: "the selected workers gather what you click next (trees, quarry, river, bushes) until told otherwise; none selected: a worker who follows you gathers what you stand by" },
   { key: "build", hot: "E", label: "Build sites", desc: "the selected workers build the site you click next, then the next one near it; none selected: a worker who follows you builds the nearest site" },
   { key: "hunt", hot: "T", label: "Hunt", desc: "the selected workers hunt the deer herd you click next (12 food an animal; a herd hunted out never comes back)" },
@@ -94,6 +94,16 @@ export const ORDERS = [
   { key: "ring", hot: "Q", label: "Ring bell", desc: "ring the alarm bell you stand by: every villager hears it" },
   { key: "burn", hot: "I", label: "Burn nest", desc: "by day at a nest's entrance: 20 wood and 20 s standing still; a vampire inside is in the sun" },
 ] as const;
+/** Nobody picked and nobody under the cursor: F asks who. */
+export const FOLLOW_WHO = "Who should follow? Click a villager first, or point at one and press F";
+/** At dusk and night, with a finished gate, it takes Burn nest's place on the bar (nests burn by day only). */
+export const LOCK_KEY = "l";
+export const lockTile = (locked: boolean) => ({ key: "lock", hot: "L", label: locked ? "Open gates" : "Lock gates",
+  desc: locked ? "the gates are locked: open them, so villagers go out on orders again (they open by themselves at dawn)"
+    : "lock the gates for the night: every villager comes in and stays till dawn; you and whoever follows you still pass" });
+export const lockShown = (phase: string, rows: readonly { kind: string; stage: number }[]) =>
+  (phase === "dusk" || phase === "night") && rows.some((r) => r.kind === "gate" && r.stage >= 3);
+export const lockLine = (locked: boolean) => (locked ? "The gates are locked: everyone comes in and stays" : "The gates are open");
 /** VS step 20: while villagers are picked, Ring bell's and Burn nest's places on the bar hold these two (both keep their
  *  keys); Work the forge only once a finished forge is known. Neither key moves anybody. */
 export const PICKED_ORDERS = [
@@ -326,10 +336,11 @@ export function villagerAt(units: readonly { uid: number; kind: number; x: numbe
   return best;
 }
 
-/** The `follow` act (cto FO1): Shift+F = everyone near you (`all`), else the villager under the cursor or none. */
-export function followAct(shift: boolean, v: number | null): Record<string, unknown> {
+/** The `follow` act (cto FO1): Shift+F = everyone near you (`all`), else the villager under the cursor. Null: nobody was
+ *  chosen, so nobody comes (owner 2026-12-31: "a command directed to a unit"). */
+export function followAct(shift: boolean, v: number | null): Record<string, unknown> | null {
   if (shift) return { t: "order", o: "follow", all: true };
-  return v === null ? { t: "order", o: "follow" } : { t: "order", o: "follow", v };
+  return v === null ? null : { t: "order", o: "follow", v };
 }
 
 /** Dusk start (game-designer 6c): how many of your followers stand outside every lit pool (the HUD hint slot). */

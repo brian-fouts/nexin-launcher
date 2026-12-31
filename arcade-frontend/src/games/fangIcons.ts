@@ -44,6 +44,8 @@ const SHAPES = {
   // a bell with its clapper
   ring: path("M9 1.4A1.1 1.1 0 0 1 10.1 2.5V3.1C12.8 3.7 14.2 6 14.2 9V12.4L15.8 14.2V15H2.2V14.2L3.8 12.4V9C3.8 6 5.2 3.7 7.9 3.1V2.5A1.1 1.1 0 0 1 9 1.4Z")
     + disc(9, 16.2, 1.4),
+  // a padlock: the gates locked for the night
+  lock: path("M4.8 8V6.2A4.2 4.2 0 0 1 13.2 6.2V8H11.3V6.3A2.3 2.3 0 0 0 6.7 6.3V8Z") + path("M3.4 8.6H14.6V16.6H3.4Z") + cut("M8.2 11.2H9.8V14.4H8.2Z"),
   // the sun: a disc and eight rays
   sun: disc(9, 9, 3.6) + [0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
     const r = (a * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
@@ -148,6 +150,7 @@ export const ORDER_ICON: Readonly<Record<string, string>> = {
   guard: FANG_ICON.guard, // step 9: the shield the wing guard uses (bone on iron)
   teardown: FANG_ICON.teardown, // step 12
   forge: FANG_ICON.forge, free: FANG_ICON.free, // VS step 20
+  lock: FANG_ICON.lock,
   repair: FANG_ICON.repair, // RP: the glyph, as its neighbours' (the atlas frame ord-repair is the same picture)
 };
 // the "Build sites" order (key "build" in ORDERS) and the Build popover tile (key "build" too) share the hammer

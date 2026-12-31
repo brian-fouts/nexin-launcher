@@ -85,7 +85,7 @@ describe("Fang: a Build cell click never starts or ends a box select, nor comman
     expect(sent.filter((m) => m.t === "follow")).toEqual([{ t: "follow", v: [WORKER] }]);
   });
 
-  it("a cell click selects nobody: F afterwards is the old nearest-villager order", () => {
+  it("a cell click selects nobody: F afterwards commands nobody (owner 2026-12-31: a command to a chosen unit)", () => {
     key("b");
     expect(cells().length).toBeGreaterThan(0);
     for (const b of [0, 2]) clickCell(cells().length - 1, b); // the last cells are Arm / upgrade (no pick)
@@ -95,7 +95,7 @@ describe("Fang: a Build cell click never starts or ends a box select, nor comman
     sent = [];
     key("f");
     expect(commands()).toEqual([]);
-    expect(sent.some((m) => m.t === "order" && m.o === "follow")).toBe(true);
+    expect(sent.some((m) => m.t === "order")).toBe(false);
   });
 
   it("with villagers selected and a command waiting for its target, a cell click sends no command", () => {
