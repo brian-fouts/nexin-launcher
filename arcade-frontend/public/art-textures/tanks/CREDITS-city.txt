@@ -1,0 +1,15 @@
+Nexin Tanks: buildings, items, turrets, walls and their effects
+(the sheets listed in city.json).
+Look guide: docs/art/nexin-tanks.md. Tools: arcade-frontend/tools/tanks-bake (city.py, city_items.py, city_fx.py, city_pack.py).
+
+All models are our own designs, built by script in Blender. No kit parts, no downloaded models.
+shot-laser, shot-turret and the fx- sheets: made by script for Nexin (city_fx.py), own work, no outside source.
+roof-grime, emblems-roof, emblems-command: drawn by script for Nexin (city_pack.py), own work.
+
+Metal grain, dirt, paint wear, concrete, tarmac and cloth come from these photo textures by ambientCG (Lennart Demes), all CC0 1.0
+(https://docs.ambientcg.com/license/, https://creativecommons.org/publicdomain/zero/1.0/). Credited anyway.
+  Concrete034 (concrete, roofing, gravel, tarmac, brick tone, cloth, earth): https://ambientcg.com/view?id=Concrete034
+  Metal032 (bare steel, tin, copper): https://ambientcg.com/view?id=Metal032
+  MetalPlates013 (dark parts, dirt, rust, soot): https://ambientcg.com/view?id=MetalPlates013
+  PaintedMetal006 (paint grain): https://ambientcg.com/view?id=PaintedMetal006
+  Changed: brightness only (no colour kept), scaled and wrapped round our own models.

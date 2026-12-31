@@ -791,6 +791,7 @@ class Game(BaseGame):
                 "perCity": D.PER_CITY, "items": list(D.ITEMS), "soon": [], "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
                 "orbCost": D.ORB_COST, "reach": D.REACH, "grid": D.GRID, "kept": [kept(s) for s in self.map.sites], "houseRange": D.HOUSE_RANGE,
                 "houses": D.HOUSES_PER_BUILDING, "turretNear": D.TURRET_NEAR,
+                "orbable": D.ORBABLE_WORKS,
                 "limits": {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}
 
 
