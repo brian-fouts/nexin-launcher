@@ -28,7 +28,7 @@ export default function tanks(c: GameCtx): GameClient {
   const box = { w: 49, h: 20, k: 1 }, eye = { x: 256, y: 256 };
   const perf: TanksPerf = { ready: false, frames: 0, ms: [], me: null, shots: 0, tanks: 0, ppt: 0 };
   (window as unknown as { __tanks: TanksPerf }).__tanks = perf;
-  let stat: any = null, g: any = null, art: TanksArt | null = null, ground: TanksGround | null = null, loading = false, gone = false, misses = 0;
+  let stat: any = null, g: any = null, art: TanksArt | null = null, ground: TanksGround | null = null, loading = false, gone = false, misses = 0, settled = false;
   let foot = false, boxes: Box[][] = [], yard: Box = [0, 0, 1, 1], team = -1, meN = 0, sentAt = 0, last = 0, clips = false, gates: number[] = [], aspect = 0, told = 0;
 
   const teamOf = (n: number) => hud.rows.find((r) => r.n === n)?.team ?? -1;
@@ -122,7 +122,8 @@ export default function tanks(c: GameCtx): GameClient {
   const draw = (dt: number, now: number) => {
     const q = c.g2, A = art!, [w, h] = canvasSize(c.canvas);
     viewBox(w, h, stat.viewArea, stat.aspect[0], stat.aspect[1], box);
-    const ppt = Math.min(64, box.k * Math.min(2, window.devicePixelRatio || 1)), W = Math.max(1, Math.round(box.w * ppt)), H = Math.max(1, Math.round(box.h * ppt));
+    const raw = Math.min(64, box.k * Math.min(2, window.devicePixelRatio || 1)), W = Math.max(1, Math.round(box.w * raw)), H = Math.max(1, Math.round(box.h * raw));
+    const ppt = Math.max(1, Math.round(raw * 8)) / 8; box.w = W / ppt; box.h = H / ppt; // so 8 tiles of ground are a whole number of px
     if (c.canvas.width !== W || c.canvas.height !== H) { c.canvas.width = W; c.canvas.height = H; }
     perf.ppt = ppt; aspect = Math.round((w / Math.max(1, h)) * 100) / 100;
     const t = clock.at(now);
@@ -131,7 +132,8 @@ export default function tanks(c: GameCtx): GameClient {
     // whole px, so the ground doesn't shimmer as it goes by
     const ox = Math.round((eye.x - box.w / 2) * ppt), oy = Math.round((eye.y - box.h / 2) * ppt);
     q.setTransform(1, 0, 0, 1, 0, 0); q.imageSmoothingQuality = "high";
-    ground!.draw(q, ox, oy, W, H, ppt, last);
+    if (me && !foot && g.me.hp <= stat.health * 0.4 && team >= 0) ground!.soon(yard[0] + yard[2] / 2, yard[1] + yard[3] / 2); // the cell may be next
+    if (ground!.draw(q, ox, oy, W, H, ppt, last)) settled = true;
     q.setTransform(ppt, 0, 0, ppt, -ox, -oy);
     const seen = (x: number, y: number, r: number) => Math.abs(x - eye.x) < box.w / 2 + r && Math.abs(y - eye.y) < box.h / 2 + r;
 
@@ -193,16 +195,16 @@ export default function tanks(c: GameCtx): GameClient {
       if (later.length > 300) later.splice(0, later.length - 300);
     },
     frame(now: number) {
-      hud.shell.hold(!art); hud.shell.fit();
+      hud.shell.hold(!settled); hud.shell.fit();
       const dt = Math.min(0.1, Math.max(0, now / 1000 - last)); last = now / 1000;
       if (!stat || !g || !art || !ground) return;
       if (!clips && audioCtx()) { clips = true; void loadClips(TANKS_CLIPS); }
       const t0 = performance.now();
       if (player) { own.run(dt, () => held.take(), step, took); if (last - sentAt >= SEND_EVERY - 0.004) { sentAt = last; send(); } }
-      draw(dt, now); perf.ready = true; perf.frames++; perf.ms.push(performance.now() - t0); if (perf.ms.length > 600) perf.ms.shift();
+      draw(dt, now); perf.ready = settled; perf.frames++; perf.ms.push(performance.now() - t0); if (perf.ms.length > 600) perf.ms.shift();
     },
-    busy: () => !art || !ground,
-    loadNote: () => (art && ground ? null : "Loading the map and tanks…"),
+    busy: () => !settled,
+    loadNote: () => (settled ? null : "Loading the map and tanks…"),
     notice: hud.shell.notice,
     destroy() {
       gone = true; window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", blur); window.removeEventListener("pointerup", pu);
