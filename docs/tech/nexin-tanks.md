@@ -200,5 +200,11 @@ Until then a long game can hold up a Pi's restart, and a crash ends that game.
 - Your own shot flies at once and ends where it touches a tank on your screen; the server alone decides hits. Everybody else, and what
   happens to them, is shown 4 steps (0.13 s) late.
 - Play it here without the launcher: `node scripts/tanks-play.mjs --out DIR --python PATH` (five pages, pictures and frame times).
-- To settle before build 2: a turret's range of 10 tiles reaches just past the top and bottom of a 1280 x 720 screen (9.3 tiles). The
+- **Build 2.** Server: `tanks_city.py` (buildings, housing, coins, research), `tanks_field.py` (solids, turrets, walls, traps),
+  `tanks_teams.py` (mayor, successor, requests), `tanks_data.py` (every number). Page: `tanksCity.ts` (what stands, housing and room worked
+  out like the server does), `tanksPanels.ts` (main menu, build, people), `src/art/tanksArt.ts` (one sheet per team made on first sight).
+- `Things.around` hands out solids in the server's order (cell walls first, then by number): driving gives the same result in both only then.
+- **Play it here:** `scripts/tanks-play.mjs` starts with a complete demo town (`arcade/tools/tanks_demo.py`, never loaded by the live
+  game). Without `--raid`: menu, joining, building, cell. With `--raid`: trap, turrets, a city's end, tearing down.
+- To settle after playing: a turret's range of 10 tiles reaches just past the top and bottom of a 1280 x 720 screen (9.3 tiles). The
   look guide proposes 9. Placed turrets are 2 x 2 tiles.

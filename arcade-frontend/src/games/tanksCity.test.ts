@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fits, housingIf, newsLine, ownOf, shareHouses, solidOf, Things, whyNot } from "./tanksCity";
+import { fits, housingIf, newsLine, onGrid, ownOf, shareHouses, solidOf, Things, whyNot } from "./tanksCity";
 import type { Site } from "./tanksDrive";
 
 const stat: any = { kinds: ["centre", "house", "research", "factory", "hospital"], items: ["laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine"],
@@ -37,6 +37,10 @@ describe("Nexin Tanks: building", () => {
     expect(whyNot(c, stat, 1000, "hospital", null)).toBe("research");
     expect(whyNot(city([[3, 2, 0, 90, 70, 1, 10]]), stat, 1000, "research", "laser")).toBe("have");
     expect(whyNot(city([[3, 1, -1, 0, 0, 1, 0], [4, 1, -1, 0, 9, 1, 0]]), stat, 1000, "house", null)).toBe("full");
+  });
+  it("puts a building on the city's grid, lined up with the command centre", () => {
+    expect(onGrid(site, 2, 76.4, 75.8)).toEqual({ x: 73, y: 73 }); expect(onGrid(site, 2, 85.9, 77.2)).toEqual({ x: 83, y: 75 });
+    for (let k = 0; k < 40; k++) { const p = onGrid(site, 2, 60 + k * 0.73, 90 - k * 0.41); expect(Math.abs(p.x - 73) % 2 + Math.abs(p.y - 73) % 2).toBe(0); }
   });
   it("knows where there is room", () => {
     const c = city();

@@ -108,8 +108,8 @@ def test_a_turret_stands_within_twelve_tiles_of_one_of_your_buildings():
     f, c = field(), city()
     assert f.why_not("base", (88.0, 84.0, 0.0, 0.0), c, []) is None
     assert f.why_not("base", (120.0, 76.0, 0.0, 0.0), c, []) == "far"
-    # the middle of the house is at (85, 76)
-    assert f.why_not("base", (94.3, 76.0, 0.0, 0.0), c, []) is None and f.why_not("base", (95.3, 76.0, 0.0, 0.0), c, []) == "far"
+    # the middle of the house is at (86, 76)
+    assert f.why_not("base", (95.3, 76.0, 0.0, 0.0), c, []) is None and f.why_not("base", (95.4, 76.0, 0.0, 0.0), c, []) == "far"
 
 
 def test_nothing_is_put_on_a_tank_a_building_or_kept_ground():
@@ -122,14 +122,23 @@ def test_nothing_is_put_on_a_tank_a_building_or_kept_ground():
     assert f.why_not("base", me, c, [me]) == "room" and f.why_not("bomb", me, c, [me]) is None
 
 
-@pytest.mark.parametrize("a,size", [(0.1, (1, 3)), (math.pi, (1, 3)), (1.4, (3, 1)), (-1.7, (3, 1))])
-def test_a_wall_lies_across_the_way_you_face_and_never_under_you(a, size):
+@pytest.mark.parametrize("a", [0.0, 0.1, math.pi / 4, 1.4, -1.7, math.pi])
+def test_a_wall_is_a_block_as_big_as_a_turret_just_ahead_and_never_under_you(a):
     f, c = field(), city()
     me = (90.3, 84.7, a, 0.0)
-    assert f.why_not("wall", me, c, [me]) is None
+    assert f.why_not("wall", me, c, [me]) is None and f.spot("wall", me)[1:] == f.spot("base", me)[1:]
     w, _ = f.put("wall", me, 0, "a")
-    assert (w.w, w.h) == size and box_gap(me[0], me[1], w.box) >= 0.9
-    assert all(v == int(v) for v in w.box)
+    assert (w.w, w.h) == (2, 2) and box_gap(me[0], me[1], w.box) >= 0.9
+
+
+def test_a_turret_stands_exactly_ahead_of_the_tank_and_never_reaches_into_rock():
+    f, c = field(), city()
+    t, _ = f.put("base", (90.37, 84.61, 0.3, 0.0), 0, "a")
+    assert (t.x, t.y) == (round(90.37 + 2.7 * math.cos(0.3), 2), round(84.61 + 2.7 * math.sin(0.3), 2))
+    f.remove(t.id)
+    f.ground = type("Rock", (), {"at": staticmethod(lambda x, y: 2 if x >= 94 else 0)})()
+    assert f.why_not("base", (90.3, 84.0, 0.0, 0.0), c, []) is None  # its edge at 94.0 exactly
+    assert f.why_not("base", (90.4, 84.0, 0.0, 0.0), c, []) == "room"
 
 
 def test_limits():
@@ -157,8 +166,8 @@ def test_mines_and_dfgs_go_off_under_rivals_only_once_and_not_when_switched_off(
 def test_a_bomb_takes_the_building_it_touches_and_the_walls_beside_it_after_five_seconds():
     f = field()
     b, _ = f.put("bomb", (0.0, 0.0, 0.0, 0.0), 1, "b")
-    w, _ = f.put("wall", (0.0, 1.0, 0.0, 0.0), 0, "a")
-    mine, _ = f.put("wall", (0.0, -1.5, 0.0, 0.0), 1, "b")
+    w, _ = f.put("wall", (-0.5, 1.0, 0.0, 0.0), 0, "a")
+    mine, _ = f.put("wall", (-0.5, -1.5, 0.0, 0.0), 1, "b")
     houses = [(1, 0, (3, -3, 6, 6), True), (2, 0, (-7, -3, 6, 6), True), (3, 1, (1, 1, 6, 6), True), (4, 0, (1.7, 0, 6, 6), False)]
     assert not [x for _ in range(149) for x in f.bombs(D.DT, houses)]
     (q, hit), = [x for _ in range(2) for x in f.bombs(D.DT, houses)]

@@ -16,7 +16,7 @@ PLAN = [("house", None), ("research", "laser"), ("factory", "laser"), ("research
 def spots(g, c):
     """Places in blocks of two with lanes between them, nearest to the centre first."""
     cx, cy = c.site[0], c.site[1]
-    every = [(cx - 3 + i * 6 + (i // 2) * 4, cy - 3 + j * 11 + (5 if i % 4 > 1 else 0)) for i in range(-6, 7) for j in range(-4, 5)]
+    every = [(cx - 3 + i * 6 + (i // 2) * 4, cy - 3 + j * 12 + (6 if i % 4 > 1 else 0)) for i in range(-6, 7) for j in range(-4, 5)]
     return sorted(every, key=lambda p: math.hypot(p[0] + 3 - cx, p[1] + 3 - cy))
 
 

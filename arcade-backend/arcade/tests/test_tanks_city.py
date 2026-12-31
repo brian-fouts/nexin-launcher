@@ -108,13 +108,16 @@ def test_one_of_each_and_only_with_enough_coins():
 
 def test_a_building_needs_open_ground_inside_the_city():
     c, m = city(), Open()
-    assert c.fits(m, 90, 80) and not c.fits(m, 84, 75) and c.fits(m, 88, 75)  # the house stands at 82, 73
-    assert c.fits(m, 130, 80) and not c.fits(m, 131, 80) and c.fits(m, 16, 16) and not c.fits(m, 15, 16)
-    assert not c.fits(m, 90, 80, blocked=[(95.5, 85.5, 2, 2)]) and not c.fits(m, 90.0, 80)
+    assert c.fits(m, 91, 81) and not c.fits(m, 85, 75) and c.fits(m, 89, 75)  # the house stands at 83, 73
+    assert c.fits(m, 129, 81) and not c.fits(m, 131, 81) and c.fits(m, 17, 17) and not c.fits(m, 15, 17)
+    assert not c.fits(m, 91, 81, blocked=[(96.5, 86.5, 2, 2)]) and not c.fits(m, 91.0, 81)
+    # the grid: squares of 2 tiles, lined up with the command centre at 73, 73
+    assert not c.fits(m, 90, 81) and not c.fits(m, 91, 80)
     real = tanks_map.load()
-    for x in range(20, 130):
-        if c.fits(real, x, 60):
-            assert not any(real.at(x + i + 0.5, 60 + j + 0.5) for i in range(6) for j in range(6))
+    found = [x for x in range(20, 130) if c.fits(real, x, 61)]
+    assert found
+    for x in found:
+        assert not any(real.at(x + i + 0.5, 61 + j + 0.5) for i in range(6) for j in range(6))
 
 
 # ------------------------------------------------------------------ time and money

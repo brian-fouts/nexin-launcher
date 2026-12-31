@@ -100,6 +100,12 @@ export function fits(own: Own, stat: any, map: Ground, site: Site, blocked: read
   return true;
 }
 
+/** The corner of the building whose middle is nearest to (x, y): buildings stand on a grid lined up with the command centre. */
+export const onGrid = (site: Site, grid: number, x: number, y: number): { x: number; y: number } => {
+  const at = (v: number, c: number) => c - BUILD / 2 + Math.round((v - c) / grid) * grid;
+  return { x: at(x, site[0]), y: at(y, site[1]) };
+};
+
 /** What a building here would do to the housing: would it have some itself, and which others would lose theirs. */
 export function housingIf(own: Own, stat: any, kind: Kind, x: number, y: number): { has: boolean; lose: number[] } {
   const works = own.b.filter((b) => b.kind !== "centre" && b.kind !== "house").map((b) => ({ id: b.id, x: b.x, y: b.y })), houses = own.b.filter((b) => b.kind === "house").map((b) => ({ id: b.id, x: b.x, y: b.y }));

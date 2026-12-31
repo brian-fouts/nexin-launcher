@@ -82,7 +82,7 @@ class City:
         cx, cy = site[0], site[1]
         self.centre = self._add("centre", None, cx - 3, cy - 3)
         # one house beside it, on the side away from the holding cell
-        self._add("house", None, cx + (6 if site[2] > 0 else -12), cy - 3)
+        self._add("house", None, cx + (7 if site[2] > 0 else -13), cy - 3)
 
     # ---------------------------------------------------------------- what stands
     def _add(self, kind, item, x, y):
@@ -138,7 +138,7 @@ class City:
     def fits(self, ground, x, y, blocked=()):
         """Is there room for a building with its corner here? `blocked`: boxes (x, y, w, h) it may not touch."""
         n, (cx, cy, _, _) = D.BUILD, self.site
-        if type(x) is not int or type(y) is not int:
+        if type(x) is not int or type(y) is not int or (x - cx + n // 2) % D.GRID or (y - cy + n // 2) % D.GRID:
             return False
         if x < cx - D.REACH or y < cy - D.REACH or x + n > cx + D.REACH or y + n > cy + D.REACH:
             return False

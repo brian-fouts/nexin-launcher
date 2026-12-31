@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import mapFile from "./tanksMap.json";
 import { FIRE, FWD, LEFT, TankMap } from "./tanksDrive";
 import { miniature } from "./tanksHud";
-import { columns, firstTouch, Gun, heading, Held, killLine, rowsOf, TEAM_HEX, trackFrame } from "./tanksLogic";
+import { columns, firstTouch, Gun, heading, Held, killLine, rowsOf, TEAM_HEX, trackFrame, shortColumns } from "./tanksLogic";
 import { TANKS_CLIPS, TANKS_SOUNDS } from "./tanksSounds";
 import { FILES } from "../audio";
 
@@ -29,6 +29,22 @@ describe("Nexin Tanks: your gun", () => {
   it("takes the server's word and adds the steps it hasn't used", () => {
     const g = new Gun(0.5); g.view(0.2, [0, 0, 0]); expect(g.left).toBeCloseTo(0.1);
     g.view(0, [FIRE]); expect(g.left).toBeCloseTo(0.5);
+  });
+});
+
+describe("Nexin Tanks: lasers and the short score list", () => {
+  it("fires a laser before a shell, only while you carry some", () => {
+    const g = new Gun(); g.lasers = 1; expect(g.step(16 | 32)).toBe(2); expect(g.lasers).toBe(0);
+    g.left = 0; expect(g.step(16 | 32)).toBe(1); g.left = 0; expect(g.step(32)).toBe(0);
+  });
+  it("counts the lasers of steps the server hasn't used yet", () => { const g = new Gun(); g.view(0, [32], 3); expect(g.lasers).toBe(2); });
+  it("shows your own city and one line per rival when there is little room", () => {
+    const rows = rowsOf([[1, "Ann", 0, 2, 0, 1], [2, "Bo", 1, 0, 2, 1]]), c = shortColumns(rows, 4, 1, 0);
+    expect(c.map((q) => q.name)).toEqual(["Red", "Rivals"]); expect(c[1].rows.map((r) => r.name)).toEqual(["Blue (1)", "Green (0)", "Yellow (0)"]);
+    expect(shortColumns(rows, 4, 1, -1)).toHaveLength(4);
+  });
+  it("names the city whose turrets destroyed you", () => {
+    const [ann] = rowsOf([[1, "Ann", 0, 0, 0, 1]]); expect(killLine(ann, undefined, 1, 1)?.text).toBe("Blue's defences destroyed you");
   });
 });
 

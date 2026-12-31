@@ -12,7 +12,7 @@ const DIR = "/art-textures/tanks/";
 export const PAINTED = ["tank-hull", "tank-turret", "tank-barrel", "shot-cannon", "driver", "cell", "cell-gate"] as const;
 export const PLAIN = ["tank-track", "tank-shadow", "tank-wreck", "emblems", "fx-muzzle", "fx-hit", "fx-explosion"] as const;
 /** The same for cities (city.json): buildings, turrets, walls, and what lies about. */
-export const CITY_PAINTED = ["b-command", "b-house", "b-research", "b-factory", "b-hospital", "turret-base", "turret-head", "turret-off", "wall-along", "wall-across", "shot-laser"] as const;
+export const CITY_PAINTED = ["b-command", "b-house", "b-research", "b-factory", "b-hospital", "turret-base", "turret-head", "turret-off", "wall", "shot-laser"] as const;
 export const CITY_PLAIN = ["b-command-dark", "b-house-dark", "b-research-dark", "b-factory-dark", "b-hospital-dark", "b-rubble", "emblems-roof", "emblems-command", "items-roof", "items-bay", "mine", "dfg", "bomb",
   "turret-barrel", "turret-barrel-shadow", "roof-bits", "roof-grime", "shot-turret", "fx-laser-hit", "fx-dfg", "fx-chimney", "fx-damage", "fx-building"] as const;
 const SHEET_OF: Record<Kind, string> = { centre: "b-command", house: "b-house", research: "b-research", factory: "b-factory", hospital: "b-hospital" };
@@ -123,7 +123,7 @@ export class TanksArt {
     this.put(g, "turret-head", p.type * 16 + i, p.x, p.y, rest, p.team);
     if (p.hurt > 1) this.put(g, "fx-damage", Math.floor(t * 12 + p.id * 5) % 24, p.x, p.y);
   }
-  wall(g: CanvasRenderingContext2D, p: Placed) { this.put(g, p.w > p.h ? "wall-along" : "wall-across", p.hurt, p.x, p.y, 0, p.team); }
+  wall(g: CanvasRenderingContext2D, p: Placed) { this.put(g, "wall", p.hurt, p.x, p.y, 0, p.team); }
   /** A mine, DFG or bomb on the ground; `age`: seconds a bomb has been there. */
   lying(g: CanvasRenderingContext2D, p: Placed, age: number) {
     if (p.kind !== "bomb") { this.put(g, p.kind, p.works ? 0 : 1, p.x, p.y); return; }

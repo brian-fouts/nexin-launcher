@@ -109,17 +109,14 @@ class Field:
         return sum(t.team == team and t.kind == kind for t in self.things.values())
 
     def spot(self, item, tank):
-        """Where this item goes when used from this tank: (kind, x, y, w, h), its middle and size."""
+        """Where this item goes when used from this tank: (kind, x, y, w, h), its middle and size. To the hundredth of a tile,
+        which is what the page is told too: nothing here snaps to the buildings' grid."""
         x, y, a = tank[0], tank[1], tank[2]
         ux, uy = math.cos(a), math.sin(a)
-        if item in D.TURRETS:  # just ahead, on whole tiles
-            return "turret", float(round(x + ux * 2.7)), float(round(y + uy * 2.7)), 2, 2
-        if item == "wall":  # just ahead, across the way you face
-            n, wide = D.WALL_LONG, abs(uy) > abs(ux)
-            fx, fy = (0, math.copysign(1.9, uy)) if wide else (math.copysign(1.9, ux), 0)
-            return ("wall", math.floor(x + fx) + 0.5, math.floor(y + fy) + 0.5, *((n, 1) if wide else (1, n)))
+        if item in D.TURRETS or item == "wall":  # just ahead
+            return "wall" if item == "wall" else "turret", round(x + ux * 2.7, 2), round(y + uy * 2.7, 2), D.BLOCK, D.BLOCK
         back = 1.7 if item in ("mine", "dfg") else -1.7  # behind you; a bomb ahead
-        return item, x - ux * back, y - uy * back, 0, 0
+        return item, round(x - ux * back, 2), round(y - uy * back, 2), 0, 0
 
     def why_not(self, item, tank, city, tanks, kept=()):
         """Why this can't be put down from this tank; None if it can. `kept`: boxes that must stay free."""
@@ -136,7 +133,7 @@ class Field:
         if not w:
             return None if not self.ground.at(x, y) and not any(box_gap(x, y, s) <= 0 for s in self.around(x, y)) \
                 else "room"
-        tiles = [(box[0] + i + 0.5, box[1] + j + 0.5) for j in range(h) for i in range(w)]
+        tiles = [(i, j) for j in range(math.floor(box[1]), math.ceil(box[1] + h)) for i in range(math.floor(box[0]), math.ceil(box[0] + w))]
         if any(self.ground.at(*t) for t in tiles) or any(overlap(box, k) for k in kept) \
                 or any(overlap(box, s) for s in self.around(x, y)) \
                 or any(box_gap(t[0], t[1], box) < D.TANK_R - 0.05 for t in tanks):

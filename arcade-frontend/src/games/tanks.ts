@@ -5,7 +5,7 @@ import { audioCtx, loadClips, play } from "../audio";
 import { TanksArt, type TankLook } from "../art/tanksArt";
 import { TanksGround } from "../art/tanksGround";
 import mapFile from "./tanksMap.json";
-import { fits, housingIf, ITEM_KEYS, ITEM_NAMES, NO, ownOf, Things, type Own as City } from "./tanksCity";
+import { fits, onGrid, housingIf, ITEM_KEYS, ITEM_NAMES, NO, ownOf, Things, type Own as City } from "./tanksCity";
 import { cellBox, cellWalls, drive, rockAhead, TankMap, walk, LAVA, type Body, type Box, type Site } from "./tanksDrive";
 import { TanksHud } from "./tanksHud";
 import { firstTouch, Gun, Held, TEAM_NAMES } from "./tanksLogic";
@@ -121,7 +121,8 @@ export default function tanks(c: GameCtx): GameClient {
   // ---------------------------------------------------------------------------------------- input
   const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey;
   const spot = () => { const b = c.canvas.getBoundingClientRect(); return { x: eye.x + ((mouse.x - b.left) / Math.max(1, b.width) - 0.5) * box.w, y: eye.y + ((mouse.y - b.top) / Math.max(1, b.height) - 0.5) * box.h }; };
-  const corner = () => { const p = spot(); return { x: Math.round(p.x - 3), y: Math.round(p.y - 3) }; };
+  /** The corner of a building under the mouse, on the city's grid. */
+  const corner = () => { const p = spot(); return onGrid(stat.sites[team], stat.grid, p.x, p.y); };
   const under = () => { const p = spot(); return city?.b.find((b) => b.kind !== "centre" && p.x >= b.x && p.x < b.x + 6 && p.y >= b.y && p.y < b.y + 6); };
   /** Ground nobody may build on, as far as this page sees: arrivals, the cell, tanks, turrets and walls. */
   const taken = (): Box[] => [...stat.kept[team], ...things.around(eye.x, eye.y, 60), ...[...others.values()].filter((o) => !o.foot).map((o) => { const s = o.o.draw(clock.at(performance.now())); return [s.x - 0.95, s.y - 0.95, 1.9, 1.9] as const; }), ...(foot ? [] : [[own.at.x - 0.95, own.at.y - 0.95, 1.9, 1.9] as const])];

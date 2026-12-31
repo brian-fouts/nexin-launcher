@@ -1,6 +1,8 @@
-# Nexin Tanks (DRAFT)
+# Nexin Tanks
 
-Status: **design proposal, nothing built.** Written 2026-12-31.
+Status: **being built in small steps** (2026-12-31). Build 1: driving, the cannon, the holding cell. Build 2: cities, coins, research,
+factories, turrets, traps, mayors and joining. Build 3: orbs, rockets, city pointers, bots, scores. Where the game differs from the
+plan below, [As built](#as-built) says so.
 
 An endless game: whoever creates it picks the map size, four city sites by default. Each city is a team of up to four tanks. You build up your city, use what it makes
 to break into a rival's, and drop an **orb** on their command centre to blow the whole city up.
@@ -160,7 +162,7 @@ place for every building, turret and wall. Improvised cities tend to end up as a
     - **Turrets, mines and DFGs** in the streets between the factories, a few turrets up to 12 tiles outside.
   - **Defences inside:** about 8 turrets in the open at bends and street ends, close enough that they can't be dodged.
   - **The command centre sits among the other buildings,** not on an empty square: the hospital and a few factories next to it,
-    walls across its whole bay (two pieces), and mines and DFGs in the street in front.
+    walls across its whole bay (three blocks), and mines and DFGs in the street in front.
   - **Defences outside:** about 12 turrets in groups where the roads come in, at most 12 tiles from a building, among looser streets with the rest of the walls.
   - Your own city is on your minimap, streets included. Rivals never get a map of it, and rival bots have to find their way
     and remember it like anyone else.
@@ -284,7 +286,7 @@ before step 2.
 | Base turret | 200 health, 10 damage per 0.5 s, fires at tanks within 10 tiles | Kills a tank that doesn't dodge in 4.5 s, and takes as long to destroy; two turrets beat one tank |
 | Plasma turret | 400 health, 20 damage per 0.5 s, fires at tanks within 10 tiles | Kills a tank that doesn't dodge in 2 s, and takes 9.5 s of cannon fire to destroy |
 | Sleeper turret | 100 health, 5 damage per 0.5 s, fires at tanks within 10 tiles, invisible until it fires | Kills a tank that doesn't dodge in 9.5 s, and takes 2 s of cannon fire to destroy |
-| Wall | A piece 3 tiles long, 300 health | 7 s of cannon fire, or one bomb |
+| Wall | A block of 2 x 2 tiles, 300 health | 7 s of cannon fire, or one bomb |
 
 **Holding cell** (owner: "in the original, dying meant re-applying to join the city. lets say instead there is a holding cell
 in your city ... where you are stuck there for like 15 seconds"): a small walled yard beside the command centre, like Skimmer
@@ -480,7 +482,7 @@ Items are free once the factory stands. They wait on its bay until someone from 
 | Base turret | 20 s | 2 | Place within 12 tiles of one of your own buildings, see below. At most 20 turrets per city, all types together |
 | Plasma turret | 40 s | 1 | The same, with more health and damage. Counts towards the same 20 |
 | Sleeper turret | 20 s | 2 | The same, but weaker and invisible until it fires. Counts towards the same 20 |
-| Wall | 8 s | 5 | A piece 3 tiles long, laid along or across. Place in your own build area, the command centre's bay included, at most 60 pieces per city. Buildings, lava and rocks shape most of the streets, and walls close the gaps that matter. All 60 take one factory 8 minutes |
+| Wall | 8 s | 5 | A block of 2 x 2 tiles, as big as a turret. Place in your own build area, the command centre's bay included, at most 60 pieces per city. Buildings, lava and rocks shape most of the streets, and walls close the gaps that matter. All 60 take one factory 8 minutes |
 | Mine | 15 s | 3 | 60 damage, hidden from rivals, at most 20 per city |
 | DFG | 15 s | 2 | Drop it anywhere, just behind your tank. Freezes the first rival who drives onto it for 3 s. At most 10 per city |
 
@@ -688,6 +690,20 @@ enough players so everyone will have their own tank".
 - Every gun has its own direction. For now it always equals the tank's.
 - The tank is drawn as body and gun in separate layers, and there is room for a second gun on top.
 - Score, death, firing and "is everyone dead" count players, not tanks.
+
+## As built
+
+- **No bots, orbs or rockets yet** (build 3), so a city ends only when nobody in it has a tank left.
+- **Every item has its own tile** (owner: every item is usable by each player): 6 x 2 tiles. `E` or the right button fires a laser,
+  `1`-`8` use medkit, bomb, mine, DFG, wall, base, plasma and sleeper turret at once; `F` takes what lies on the bay, `B` builds, `T` shows the city.
+- **People panel** (`T`) instead of `Y`/`N` and a clickable player list: let in, decline, successor, remove. The tile lights up when somebody asks.
+- **Grid** (owner 2026-12-31): buildings stand on a grid and are 3 x 3 of its squares; a square is 2 tiles, lined up with the command centre.
+  Tanks and everything they put down (turrets, walls, mines, DFGs, bombs) stand exactly where they are put, on no grid. Each of them, a tank and the orb too, fits easily in one square (2 x 2 tiles).
+- **Placing:** the building follows the mouse. Red: no room. Amber: no housing there, or it takes another building's housing (that one is
+  marked). Shift + click places more. Tear down: click a building; no coins back.
+- When your city's last tank goes up you see it for 1.6 s before the main menu comes.
+- Numbers of our own, open to change after playing: at most 20 houses, a bay holds 2 loads, a hospital heals 20 a second, lasers fly 28 tiles a
+  second, 50 coins for a rival tank and 100 for a building, 2 minutes before you may ask a mayor who said no again.
 
 ## Build steps
 

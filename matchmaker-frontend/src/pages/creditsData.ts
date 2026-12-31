@@ -123,7 +123,7 @@ export const CREDITS: Section[] = [
       { what: 'Studio Small 09 (studio light for the game listing pictures)', by: 'Sergej Majboroda, Poly Haven', url: 'https://polyhaven.com/a/studio_small_09', ...CC0, usedIn: 'Launcher game listing pictures' },
       { what: 'Grass004 (grass)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Grass004', ...CC0, usedIn: 'Tower Defense, Menagerie, Chonk Sticks (banks; the rockless bank\'s dirt patches, trampled grass, drag marks, bones and pebbles are drawn in code over it)' },
       { what: 'Metal032, MetalPlates013 and PaintedMetal006 (steel grain, scratches, grime and paint chips on our own ship and station models)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Metal032', ...CC0, usedIn: 'Nexin Nebula, Nexin Tanks, launcher game listing picture' },
-      { what: 'Concrete034 (the holding cell\'s concrete, canvas and ash)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Concrete034', ...CC0, usedIn: 'Nexin Tanks' },
+      { what: 'Concrete034 (the cities\' roofs, yards and concrete, canvas and ash)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Concrete034', ...CC0, usedIn: 'Nexin Tanks' },
       { what: 'Gravel022 (grit in the ground)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Gravel022', ...CC0, usedIn: 'Nexin Tanks' },
       { what: 'Lava004 (the melt under the crust)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Lava004', ...CC0, usedIn: 'Nexin Tanks' },
       { what: 'Snow006 (snow drifts)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow006', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },

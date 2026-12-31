@@ -725,7 +725,7 @@ class Game(BaseGame):
                 "wall": D.CELL_WALL, "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE, "cannon": gun,
                 "laser": {k: D.LASER[k] for k in ("every", "range", "speed")}, "turret": {"range": D.TURRET_RANGE, "speed": D.TURRET_SPEED},
                 "perCity": D.PER_CITY, "items": list(D.ITEMS), "soon": list(D.SOON), "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
-                "orbCost": D.ORB_COST, "reach": D.REACH, "kept": [kept(s) for s in self.map.sites], "houseRange": D.HOUSE_RANGE,
+                "orbCost": D.ORB_COST, "reach": D.REACH, "grid": D.GRID, "kept": [kept(s) for s in self.map.sites], "houseRange": D.HOUSE_RANGE,
                 "houses": D.HOUSES_PER_BUILDING, "turretNear": D.TURRET_NEAR,
                 "limits": {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}
 
