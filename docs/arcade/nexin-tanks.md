@@ -603,7 +603,9 @@ orb glows and hums, and an orbed city goes up in one blast. No rings, target cir
 
 - **Theme: tanks and small industrial cities**, as in the genre (owner, 2026-12-31). This is an exception to Nexin's
   realistic-fantasy house style, like Skimmer's space theme. Don't convert it to fantasy.
-- Seen from above, realistic and matte, pre-rendered from CC0 models into sprites. Styled from the first playable build.
+- Seen from above, realistic and matte, pre-rendered from CC0 models into sprites. **No placeholder graphics, ever** (owner, 2026-12-31: "you
+  cannot use placeholder graphics though"): a build goes on the site only when everything it shows has its real, styled art,
+  the first drivable tank included.
 - The holding cell needs a tank driver on foot, wearing the city's colour, with standing and walking animations. The driver
   is small next to a tank but must still read as a person from above.
 - **Each team has its own colour** (owner, 2026-12-31: "lets make each team have its own color. the original was just red and
@@ -617,6 +619,10 @@ orb glows and hums, and an orbed city goes up in one blast. No rings, target cir
 - Sounds: real CC0 recordings only, low and full. The orb's hum and blast matter most.
 
 ## How it would be built
+
+**Small builds along the way** (owner, 2026-12-31: "be sure to push incremental builds so i can start giving feedback along the
+way"): 1. drive and shoot on the map; 2. cities, money, factories, turrets; 3. orbs, mayors, bots. Each goes on the site as soon
+as it is tested and its art is in.
 
 The technical plan is [docs/tech/nexin-tanks.md](../tech/nexin-tanks.md). In short:
 
