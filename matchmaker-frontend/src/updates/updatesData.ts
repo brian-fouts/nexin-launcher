@@ -208,7 +208,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   Checkers: {
-    next: [],
+    next: ['Updates no longer end running games'],
     new: [
       { date: '2026-12-13', items: ['Lobby: play a bot or a friend'] },
       { date: '2026-11-28', items: ['Moved to the new launcher'] },
