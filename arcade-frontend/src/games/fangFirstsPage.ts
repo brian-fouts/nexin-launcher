@@ -50,6 +50,10 @@ export function firsts(side: number, near: Spot): First[] {
       add({ name: `${who} drained`, u: [row(110 + code, code, STATE.drained)] });
     }
     add({ name: "an arrow", u: [row(93, 6, STATE.shooting)], fx: [{ k: "arrow", a: 93, x0: near(93)[0], y0: near(93)[1], x1: near(3)[0], y1: near(3)[1], tg: 91, h: 0, fl: 1.2, lo: 0, tw: 0 }] });
+    const tw = KINDS.indexOf("tower"), t = house(tw, 0, 3, 100), up = row(93, WEAPON_CODE.bow, STATE.idle);
+    up[2] = Math.round((t[2] + t[4]) * 5); up[3] = Math.round((t[3] + t[5]) * 5);
+    add({ name: "an archer on the tower", b: t, u: [up] });
+    if (side === 0) add({ name: "locked gates", b: house(KINDS.indexOf("gate"), 0, 3, 100), x: { lock: 1 } });
     if (side === 0) add({ name: "titles", u: [row(91, 2, STATE.idle)], x: { ti: [91, 3] } });
     if (side === 1) add({ name: "your vampire hidden", x: { hidden: 1 } });
     add({ name: "a plan", st: { plan: [0, 1, [[0, near(2)[0], near(2)[1], 0], [2, near(5)[0], near(5)[1], 0]]], offer: [[0, 1]], ring_n: 20 } });

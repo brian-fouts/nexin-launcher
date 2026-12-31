@@ -553,3 +553,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-31: **Owner feedback 6660c761 (freezes)**, Of Fire and Fang: every shader is built and drawn once behind the loading
   screen, and there are 57 instead of 82 (human's page) and 134 (vampire's). `docs/tech/of-fire-and-fang.md`, "The rehearsal";
   check with `arcade-frontend/scripts/fang-firsts.mjs`. Open: the load time on Windows with Firefox has not been measured.
+- 2026-12-31: **Owner feedback 6660c761, beb6f29d, ccd6961d, b22843ac, 735c3042, 8269fe58**, Of Fire and Fang: gates lock (L) at
+  dusk and night; archers are drawn on the tower platform and free ones man empty towers; villagers come in at night, also with no
+  torch lit; vampire bots on Normal and Hard keep coming back all night; by day the bell rings only for a foe that attacks or is in
+  town; F takes only the villager you chose. Rules: `docs/arcade/of-fire-and-fang.md`.

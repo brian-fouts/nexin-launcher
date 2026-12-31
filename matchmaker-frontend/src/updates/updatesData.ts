@@ -86,7 +86,7 @@ export const UPDATES: Record<string, Updates> = {
   'Of Fire and Fang': {
     next: ['An easier first match for new players', 'Your hero wears a crimson cloak', 'Dogs that track down missing villagers', 'Trained refugees arrive; can you trust them?'],
     new: [
-      { date: '2026-12-31', items: ['No more freezes mid-match'] },
+      { date: '2026-12-31', items: ['No more freezes mid-match', 'Lock the gates at night (L)', 'Archers stand up in the watchtowers', 'Villagers come home at night and stay', 'Vampire bots attack all night long'] },
       { date: '2026-12-29', items: ['Delete takes back an unbuilt site'] },
       { date: '2026-12-28', items: ['Vampire bots come every night', 'Vampire bots no longer starve near home', 'Vampire bots get home before sunrise'] },
       { date: '2026-12-27', items: ['Torch shadows hide, burnt nests expose vampires', 'Unseen deaths stay secret; dawn names shadows', 'Village targets: say how many you want', 'Bots finish walls, even round your buildings', 'Build menu fits phones; crowded villages smoother'] },
