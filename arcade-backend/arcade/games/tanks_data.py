@@ -85,3 +85,8 @@ LASER = {"dmg": 25, "every": 0.5, "range": 13.0, "speed": 28.0}
 MINE_DMG, MINE_R = 60, 1.2
 FREEZE, FREEZE_FREE = 3.0, 3.0
 BOMB_FUSE, BOMB_HITS, BOMB_REACH = 5.0, 3, 1.5
+
+# --- people
+REQUEST_SECONDS = 60.0  # an unanswered request to join ends
+ASK_AGAIN = 120.0  # after being declined or fired
+AWAY_SECONDS, AWAY_WARNING = 600.0, 540.0
