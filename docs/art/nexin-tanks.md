@@ -146,7 +146,7 @@ All in `public/art-textures/tanks/`. "+ paint" means a second file `<name>-paint
 |---|---|---|---|
 | `tank-hull.webp` + paint | 176 x 176 | 32 headings | hull without tracks, turret or ground shadow. Pivot = tank's middle, 88,88 |
 | `tank-turret.webp` + paint | 112 x 112 | 32 headings | turret head without barrel, with its small shadow on the deck. Pivot = the turret ring, 56,56 |
-| `tank-barrel.webp` + paint | 80 x 16 | 1, facing right | barrel. Pivot = the turret ring at x 0, y 8. Muzzle at x 80 |
+| `tank-barrel.webp` + paint | 90 x 16 | 1, facing right | barrel. Pivot = the turret ring at x 0, y 8. Muzzle at x 90 |
 | `tank-track.webp` | 128 x 26 | 5, facing right | one track: 4 steps of one link, and a motion-blurred one. Used for both sides |
 | `tank-shadow.webp` | 144 x 118 | 3, facing right | soft shadows of hull, turret and barrel, each centred on its own pivot |
 | `tank-wreck.webp` | 192 x 192 | 8 headings | burnt-out tank, no team colour |
@@ -224,7 +224,7 @@ askew, one track off, no emblem or team colour, so nobody shoots at it. It block
 - 8 headings, the rest by rotation (22 degrees at most).
 - **Holding cell:** a hard concrete yard with cracks, a drain and a faded painted line; walls of concrete slabs with a steel cap in team colour,
   small lamps at the corners (not lit), a bench along one wall inside the 0.5 tile wall zone. Nothing in the yard blocks walking, so nothing may look as if it does.
-- Gate: a steel sliding gate, 3 tiles, hazard-free, half painted. It is on the side facing the city's centre: right for two
+- Gate: a steel sliding gate, 3 tiles, no hazard stripes, half painted. It is on the side facing the city's centre: right for two
   sites, left for the mirrored two. It opens in 0.4 s when time is up, then the tank appears at the spawn point.
 - Countdown in the bottom panel, never over the cell.
 
