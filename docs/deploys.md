@@ -29,6 +29,9 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   doesn't have the commit's changes yet, from the tags `main` pins and what the cluster runs (so it also sees a
   rollback), and uses no API quota. Use it before `scripts/feedback.sh ship`. The deploy job's log lists each build as
   built, SKIPPED (and why) or FAILED.
+- **A new game stops both frontend builds until it is in the sound catalogue** (2026-12-31, Nexin Tanks): add its name to `games` in
+  `matchmaker-frontend/src/pages/sounds.json`, and to each clip it uses. Check before pushing:
+  `node scripts/tests/test_sounds_catalog.mjs | grep ^FAIL` (lines about private-sfx files missing on this machine don't count).
 - **A failing service doesn't hold back the rest**: the build job tries every service and records the ones that
   passed (workspace file `built`); the deploy runs after the build passed *or* failed and ships what built. The failed
   one keeps its old pin, so the next push retries it; the pipeline still shows red. The deploy job never skips as
