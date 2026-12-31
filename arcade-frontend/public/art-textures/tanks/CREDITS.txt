@@ -12,3 +12,12 @@ Metal grain, dirt and paint wear come from these photo textures by ambientCG, al
   PaintedMetal006 (paint grain): https://ambientcg.com/view?id=PaintedMetal006
   Concrete034 (canvas, ash, concrete): https://ambientcg.com/view?id=Concrete034
   Changed: brightness only (no colour kept), scaled and wrapped round our own models.
+
+cell, cell-gate: our own model, built by script in Blender (cell.py). Concrete from Concrete034, steel from Metal032, paint from
+PaintedMetal006 (ambientCG, CC0, above).
+
+driver.webp: rendered from two packs by Quaternius, both CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Credited anyway.
+  Universal Base Characters, Standard (the male body): https://quaternius.com/packs/universalbasecharacters.html
+  Universal Animation Library, Standard (Walk_Loop): https://quaternius.com/packs/universalanimationlibrary.html
+  Changed: body thickened into overalls, boots enlarged, own helmet, goggles, braces, belt and gloves added (driver.py), recoloured
+  for the team paint; standing is made from the walk's feet-together moment; drawn from straight above in 8 headings.

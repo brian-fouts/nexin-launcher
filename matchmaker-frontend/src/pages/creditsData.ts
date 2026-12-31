@@ -14,6 +14,8 @@ export const CREDITS: Section[] = [
   {
     title: 'Characters and creatures',
     items: [
+      { what: 'Universal Base Characters, Standard (the driver on foot: the male body, with our own helmet, overalls and boots)', by: 'Quaternius', url: 'https://quaternius.com/packs/universalbasecharacters.html', ...CC0, usedIn: 'Nexin Tanks' },
+      { what: 'Universal Animation Library, Standard (the driver\'s walk)', by: 'Quaternius', url: 'https://quaternius.com/packs/universalanimationlibrary.html', ...CC0, usedIn: 'Nexin Tanks' },
       { what: 'Characters and animations (Ganfaul and the other people and monsters; Castle Squabble\'s march sprints are the Mixamo run reshaped in code; changed: battle LOD (atlased, merged) for the Orc Grunt, Wizard, Bowman, Raider and Troll)', by: 'Adobe Mixamo', url: 'https://www.mixamo.com',
         license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html',
         usedIn: 'Menagerie, Castle Squabble, launcher game listing pictures (Warrok, Goblin, Ninja)', note: 'Shipped inside the games only; never published as loose files.' },
@@ -121,6 +123,7 @@ export const CREDITS: Section[] = [
       { what: 'Studio Small 09 (studio light for the game listing pictures)', by: 'Sergej Majboroda, Poly Haven', url: 'https://polyhaven.com/a/studio_small_09', ...CC0, usedIn: 'Launcher game listing pictures' },
       { what: 'Grass004 (grass)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Grass004', ...CC0, usedIn: 'Tower Defense, Menagerie, Chonk Sticks (banks; the rockless bank\'s dirt patches, trampled grass, drag marks, bones and pebbles are drawn in code over it)' },
       { what: 'Metal032, MetalPlates013 and PaintedMetal006 (steel grain, scratches, grime and paint chips on our own ship and station models)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Metal032', ...CC0, usedIn: 'Nexin Nebula, Nexin Tanks, launcher game listing picture' },
+      { what: 'Concrete034 (the holding cell\'s concrete, canvas and ash)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Concrete034', ...CC0, usedIn: 'Nexin Tanks' },
       { what: 'Gravel022 (grit in the ground)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Gravel022', ...CC0, usedIn: 'Nexin Tanks' },
       { what: 'Lava004 (the melt under the crust)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Lava004', ...CC0, usedIn: 'Nexin Tanks' },
       { what: 'Snow006 (snow drifts)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow006', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
