@@ -326,7 +326,8 @@ class BotBrains:
         return all(self.res[k] - n >= keep.get(k, 0) for k, n in cost.items())
 
     def bot_missing(self, u) -> bool:
-        """React to missing notices this player knows (K1 news only): ring a known bell in reach, else search by day."""
+        """React to missing notices this player knows (K1 news only): by night ring a known bell in reach, by day search
+        (a bell by day is for danger alone)."""
         k = self.knowledge(u.pid)
         done = self.bot_handled.setdefault(u.pid, set())
         s = self.bot_search.get(u.pid)
@@ -346,7 +347,7 @@ class BotBrains:
         bell = min((b for b in self.buildings.values() if b.kind == "bell" and b.done),  # the village's own
                    key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y), default=None)
         from .fang_village import BELL_EAR
-        if bell is not None and math.hypot(bell.cx - u.x, bell.cy - u.y) <= BELL_EAR:
+        if bell is not None and self.night() and math.hypot(bell.cx - u.x, bell.cy - u.y) <= BELL_EAR:
             self.ring(bell, force=True)
             self.log_event("bell", f"{self.names.get(u.pid, 'A hero')} rang the bell for {self.name_of(uid)}")
             return False

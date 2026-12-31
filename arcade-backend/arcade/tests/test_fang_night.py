@@ -145,7 +145,7 @@ def test_dawn_resumes_the_saved_jobs():
     assert w.job[0] == "gather" and g.dusk_jobs == {}
 
 
-def test_an_order_given_at_night_is_kept_all_night_and_into_the_day():
+def test_an_order_given_at_night_is_kept_until_its_load_is_home_and_again_by_day():
     g = big(1, 1)
     w = recalled_worker(g)
     hero = unit(g, "h0")
@@ -154,8 +154,12 @@ def test_an_order_given_at_night_is_kept_all_night_and_into_the_day():
     g.t += 0.3
     g.command("h0", {"t": "cmd", "v": [w.uid], "c": "gather", "tgt": {"id": node["i"]}})
     assert w.job == ("gather", node["i"]) and w.uid not in g.dusk_jobs
-    run(g, 5.0)  # many think ticks at night: never sent back to the light
+    run(g, 5.0)  # many think ticks at night: not sent back to the light
     assert w.job == ("gather", node["i"]) and w.uid not in g.dusk_jobs
+    w.carry = ("stone", 1)
+    g._put_down(w)  # owner 2026-12-31: "civilians should come into the town at night and stay there"
+    run(g, 0.5)
+    assert w.job[0] == "hold" and g.dusk_jobs[w.uid] == ("gather", node["i"])
     g.t = g._night_times()[2] - 0.01
     g.step(0.05)
     assert w.job == ("gather", node["i"])
@@ -476,7 +480,7 @@ def test_a_wall_broken_unseen_changes_no_spot_no_time_and_nothing_a_human_gets(p
     assert b.wall_inside() is None and a.wall_inside() is not None
 
 
-def test_when_the_spots_inside_run_out_the_rest_go_to_lit_ones_outside():
+def test_when_the_spots_inside_run_out_the_rest_stand_in_the_dark_inside():  # owner 2026-12-31: into the town
     g, _ = walled(6, 1)
     to_window(g)
     while g.light_home()._todo:
@@ -485,10 +489,9 @@ def test_when_the_spots_inside_run_out_the_rest_go_to_lit_ones_outside():
     town.spots = town.spots[:10]
     us, out = recalled(g, 0.0)
     held = list(g._spot_of.values())
-    assert sum(k in {s[0] for s in town.spots} for k in held) == 10 and len(us) - 10 == sum(k not in town.cells or k in
-                                                                                         {s[0] for s in town.beyond} for k in held)
+    assert sum(k in {s[0] for s in town.spots} for k in held) == 10 and all(k in town.cells for k in held)
     assert not any(u.job[0] in ("gather", "hunt") for u in crew(g) if u.leader is None and u.post is None)  # nobody stays at work
-    assert all(g.spot_light(u.job[1], u.job[2]) >= fn.LIT_SPOT for u in us) and len(set(held)) == len(held)
+    assert len(set(held)) == len(held) == len(us)
 
 
 def test_a_hand_built_ring_counts():

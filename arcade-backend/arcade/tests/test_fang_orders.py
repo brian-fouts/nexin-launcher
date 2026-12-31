@@ -64,8 +64,8 @@ def order(g, c, v, near):
     """(the act, does v have the order now?) for each order of item 11's table."""
     ids = [v.uid] if type(v) is not list else [x.uid for x in v]
     wood = next(n["i"] for n in g.nodes if n["kind"] == "wood")
-    if c in ("follow", "F", "F named", "Shift+F"):
-        msg = {"follow": {"t": "follow", "v": ids}, "F": {"t": "order", "o": "follow"}, "F named": {"t": "order", "o": "follow", "v": ids[0]},
+    if c in ("follow", "F named", "Shift+F"):
+        msg = {"follow": {"t": "follow", "v": ids}, "F named": {"t": "order", "o": "follow", "v": ids[0]},
                "Shift+F": {"t": "order", "o": "follow", "all": True}}[c]
         return msg, lambda x: x.leader == near.uid
     if c in ("build", "teardown"):
@@ -81,7 +81,7 @@ def order(g, c, v, near):
 
 
 CMDS = ("gather", "hunt", "build", "guard", "teardown", "repair", "forge", "plan")
-FOLLOWS = ("follow", "F", "F named", "Shift+F")
+FOLLOWS = ("follow", "F named", "Shift+F")  # (F with nobody named takes nobody: owner 2026-12-31)
 
 
 def ready(c):
@@ -128,7 +128,7 @@ def test_a_persons_order_wins_over_a_bots_and_never_over_a_persons(whose, c):  #
         assert v.by_hand == (c not in FOLLOWS + ("free",))  # Follow marks nobody
     else:
         assert (v.leader, v.job, v.by_hand) == was
-        assert said == ([] if c == "F named" else [("no_free", fv.REFUSALS["no_free"])] if c in ("F", "Shift+F") else [("none_ok", NONE)])
+        assert said == ([] if c == "F named" else [("no_free", fv.REFUSALS["no_free"])] if c == "Shift+F" else [("none_ok", NONE)])
 
 
 @pytest.mark.parametrize("c", ("gather", "guard", "repair", "plan", "follow"))
@@ -225,18 +225,15 @@ def test_a_bot_still_takes_nobody_from_anybody():  # Done means 2: all-bot match
     assert g.follow_act(b, {"v": [v.uid]}) and v.job[0] == "arm"
 
 
-def test_f_takes_the_free_ones_first_then_the_bots():
-    g, a, v = ready("F")
+def test_shift_f_takes_the_free_ones_first_then_the_bots():
+    g, a, v = ready("Shift+F")
     near, armer, free1, free2 = v, *people(g)[1:4]
     by(g, near, a, 1.0), by(g, armer, a, 2.0), by(g, free1, a, 12.0), by(g, free2, a, 14.0)
     g._take(bot(g), near)
     g.arm_unit(armer, "axe", None)
-    got = []
-    for _ in range(4):
-        assert act(g, {"t": "order", "o": "follow"}) == []
-        got.append(max(g.followers(a), key=lambda u: u.fol_n))
-    assert got == [free1, free2, near, armer]
-    assert [c for c, _ in act(g, {"t": "order", "o": "follow"})] == ["no_free"]
+    assert act(g, {"t": "order", "o": "follow", "all": True}) == []
+    assert sorted(g.followers(a), key=lambda u: u.fol_n) == [free1, free2, near, armer]
+    assert [c for c, _ in act(g, {"t": "order", "o": "follow", "all": True})] == ["no_free"]
     act(g, {"t": "order", "o": "hold"})
     g._take(bot(g), near)
     assert act(g, {"t": "order", "o": "follow", "all": True}) == []

@@ -13,6 +13,12 @@ The "Steps 10-11 brief: night" item 1 (docs/arcade/of-fire-and-fang.md), cto FN1
   over ticks and go through the shared PathQueue budget.
 - Where: workers take brazier spots first, then the brightest, nearest first; soldiers spread one per lit pool
   (round-robin), bows on the outer side, facing out.
+- No light burns, or no lit spot is free: a dark spot in the middle of the town, inside a finished wall (owner 2026-12-31:
+  "civilians should come into the town at night and stay there"). Nobody works on in the dark because the torches are out.
+- An order given at night is obeyed once: the load is brought home, the site is built, then the villager comes in too
+  (`order_done`). Guard keeps its place: that person chose it.
+- The gates locked (`lock_act`): everybody without a hero comes in, whatever was ordered, and no order sends anybody
+  out until they are opened again or it is dawn. Heroes and who follows them still pass.
 - A light goes out: whoever stands on a cell it no longer lights gets the next lit spot in the same recompute.
 - Dawn: every recalled villager goes back to its saved job, re-validated (RO4).
 - Behind a finished wall (`WallInside`): the lit spots inside it first, and the walk is measured to those, round by the
@@ -65,14 +71,14 @@ class LitSpots:
 
 class WallInside:
     """The ground inside a closed wall, by the humans' memory."""
-    __slots__ = ("cells", "walk", "gates", "lit", "spots", "beyond", "field")
+    __slots__ = ("cells", "walk", "gates", "lit", "spots", "field")
 
     def __init__(self, cells, walk, gates):
         self.cells = cells  # the cells reached from the storehouse door
         self.walk = walk  # the walk grid as they remember it, its gates open
         self.gates = gates
-        self.lit = None  # the LitSpots `spots`, `beyond` and `field` belong to
-        self.spots = self.beyond = ()
+        self.lit = None  # the LitSpots `spots` and `field` belong to
+        self.spots = ()
         self.field = None  # path metres to the nearest of `spots`, worked out when first asked for
 
 
@@ -91,6 +97,8 @@ class DuskReturn:
         self._inside_key = None  # (hknown_ver, the remembered solid buildings) it was worked out from
         self._inside_n = 0  # tests: how often
         self._field_tick = -1  # the tick of the last costly step: the next one waits for another tick
+        self.gates_locked = False  # by a player, dusk or night; dawn opens them
+        self._middle = (None, ())  # (nav version, the walkable cells round the village's middle, nearest first)
         self._dusk = None  # this tick: (window open t, nightfall t) while the recall is on, else None
 
     # ------------------------------------------------------------------------------------------- the clock
@@ -179,7 +187,6 @@ class DuskReturn:
             if town.lit is not lit:
                 town.lit, town.field = lit, None
                 town.spots = [s for s in lit.spots if s[0] in town.cells]
-                town.beyond = [s for s in lit.spots if s[0] not in town.cells and town.walk[s[0]] and s[0] not in town.gates]
         return town
 
     def _flood_inside(self, solid):
@@ -217,10 +224,6 @@ class DuskReturn:
         for k in gates:
             walk[k] = 1
         return WallInside(seen, walk, gates)
-
-    def _room_inside(self, town):
-        taken = set(self._spot_of.values())
-        return any(s[0] not in taken for s in town.spots)
 
     def _free_inside(self, town):
         taken = set(self._spot_of.values())
@@ -274,12 +277,18 @@ class DuskReturn:
             return not self.light_work_lit(job)  # ST: a target's villager at a light, by the repairs' rule
         if u.mend or u.forge is not None or u.plan:  # RP-R10: a repairer at a well-lit building stays at work; any other, and a
             # smith or a plan builder, goes in, whenever it was ordered
+            if self.gates_locked and not self._in_town(u.x, u.y):
+                return True
             if u.mend and job and job[0] == "repair":
                 return not self.mend_lit(job[1])
-        elif getattr(u, "ordered_t", -1e9) >= opens:
-            return False  # FN2: ordered at night: obeyed all night
+        elif getattr(u, "ordered_t", -1e9) >= opens and not self.gates_locked:
+            return False  # FN2: ordered at night: obeyed until that is done (`order_done`)
+        if self.going_up(u):
+            return False
         if job and job[0] in ("follow", "arm", "upgrade"):
             return False
+        if job and job[0] == "hold" and self.locked_out(job[1], job[2]):
+            return True  # a guard outside the locked gates, in the light or not
         if job and job[0] == "hold" and self.spot_light(job[1], job[2]) >= LIT_SPOT:
             return False  # a guard already in the light stays where it was put
         return True
@@ -290,7 +299,7 @@ class DuskReturn:
         if not lit.spots:
             return None
         town = self.wall_inside()
-        if town is not None and self._room_inside(town):
+        if town is not None and town.spots:
             if town.field is None:
                 if self._field_tick == self.tick_no:
                     return None  # one costly step a tick: it is asked again on the next think tick
@@ -314,13 +323,13 @@ class DuskReturn:
         """u's think tick while the recall is on: time to leave for the light?"""
         if u.uid in self.dusk_jobs or not self._dusk_candidate(u, self._dusk[0]):
             return
-        walk = self.walk_home_s(u)
+        walk = self.walk_home_s(u) if self.lit_spots().spots else self._walk_middle_s(u)
         if walk is None:
-            return  # no light burns: nowhere lit to go
+            return  # asked again on the next think tick
         f = fang_maps.time_factor(self.speed)
         if self.t < self._dusk[1] - leave_lead_s(walk, f):
             return
-        spot = self._pick_spot(u)
+        spot = self._pick_spot(u) or self._dark_spot()
         if spot is None:
             return
         self.aim_off(u, light=True)
@@ -340,11 +349,12 @@ class DuskReturn:
         lit = self.lit_spots()
         taken = set(self._spot_of.values())
         town = self.wall_inside()
-        free = town and self._free_inside(town) or [s for s in (town.beyond if town else lit.spots) if s[0] not in taken]
+        free = self._free_inside(town) if town else [s for s in lit.spots if s[0] not in taken]
         if not free:
             return None
-        if u.kind != self.SOLDIER:
-            return min(free, key=lambda s: (not s[5], -round(s[3], 1), math.hypot(s[1] - u.x, s[2] - u.y), s[0]))
+        if u.kind != self.SOLDIER:  # a brazier out by the woods is no town: those in the ring first
+            cx, cy, r = self.m["village"]["x"], self.m["village"]["y"], fang_maps.enclosure_r(self.s0)
+            return min(free, key=lambda s: (math.hypot(s[1] - cx, s[2] - cy) > r, not s[5], -round(s[3], 1), math.hypot(s[1] - u.x, s[2] - u.y), s[0]))
         # soldiers: one per lit pool round-robin (the pool with the fewest soldiers first, braziers first)
         count = {}
         for uid, k in self._spot_of.items():
@@ -367,12 +377,64 @@ class DuskReturn:
             if self._spot_of[uid] in lit.at:
                 continue
             v = self.units.get(uid)
-            del self._spot_of[uid]
+            was = self._spot_of.pop(uid)
             if v is None or not v.alive or v.uid not in self.dusk_jobs:
                 continue
             spot = self._pick_spot(v)
+            if spot is None and was in self._middle[1]:
+                self._spot_of[uid] = was  # in the dark in the middle already: until a light burns
+                continue
+            spot = spot or self._dark_spot()
             if spot is not None:
                 self._send(v, spot)
+
+    # ------------------------------------------------------------------------------------------- the dark town, the locked gates
+    def _walk_middle_s(self, u):
+        """The walk to the village's middle, by the straight line and a fifth."""
+        d = math.hypot(u.x - self.m["village"]["x"], u.y - self.m["village"]["y"])
+        return 1.2 * d / (fang_maps.unit_speed(fang_maps.WALK_SPEED, self.speed) * self.walk_mult(u))
+
+    def _dark_spot(self):
+        """A free dark spot by the village's middle, inside a finished wall; in the form of a lit one."""
+        nav = self.nav
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        if self._middle[0] != nav.nav_version:
+            near = [(math.dist(nav.center(k), (vx, vy)), k) for k in nav.cells_near(vx, vy, fang_maps.enclosure_r(self.s0))
+                    if not nav.gate[k] and math.dist(nav.center(k), (vx, vy)) <= fang_maps.enclosure_r(self.s0)]
+            self._middle = (nav.nav_version, tuple(k for _, k in sorted(near)))
+        taken, town = set(self._spot_of.values()), self.wall_inside()
+        k = next((k for k in self._middle[1] if k not in taken and (town is None or k in town.cells)), None)
+        return None if k is None else (k, *nav.center(k), 0.0, -1, False)
+
+    def _in_town(self, x, y):
+        """Inside the finished wall as the humans remember it, or with none within the ring's radius."""
+        town = self.wall_inside()
+        if town is not None:
+            return self.nav.cell_of(x, y) in town.cells
+        return math.hypot(x - self.m["village"]["x"], y - self.m["village"]["y"]) <= fang_maps.enclosure_r(self.s0)
+
+    def order_done(self, u):
+        """u did what it was told at night (a load brought home, a site built, nothing left there): it comes in like the rest.
+        In a bot-run village nobody is called in, so nothing changes."""
+        if self._dusk is not None and getattr(u, "ordered_t", -1e9) >= self._dusk[0]:
+            u.ordered_t = -math.inf
+
+    def lock_act(self):
+        """A player locks the gates for the night, or opens them. Returns why not, or None."""
+        from .fang_village import why_
+        if self.gates_locked:
+            self.gates_locked = False
+            return None
+        if self._dusk is None:
+            return why_("lock_day")
+        if not any(b.kind == "gate" and b.done for b in self.buildings.values()):
+            return why_("no_gate")
+        self.gates_locked = True
+        return None
+
+    def locked_out(self, x, y):
+        """The locked gates lie between the town and x, y: nobody is sent there."""
+        return self.gates_locked and not self._in_town(x, y)
 
     def night_hold_face(self, u):
         a = self._face.get(u.uid)
@@ -397,6 +459,7 @@ class DuskReturn:
                 job if job and job[0] == "hold" else ("hold", v.x, v.y)
             v.path, v.preq, v.dest = [], None, None
         self.dusk_jobs, self._spot_of, self._face = {}, {}, {}
+        self.gates_locked = False  # the day's work is outside
 
 
 @functools.lru_cache(maxsize=4)

@@ -27,15 +27,16 @@ def state(g):
 
 
 # ------------------------------------------------------------------------------------------------ FO1 follow
-def test_f_by_id_takes_that_villager_and_f_with_none_the_nearest_free_one():
+def test_f_by_id_takes_that_villager_and_f_with_none_takes_nobody_and_asks_who():  # owner 2026-12-31
     g = game()
     hero = unit(g, "h0")
     near = sorted(villagers(g), key=lambda v: math.hypot(v.x - hero.x, v.y - hero.y))
     pick = near[3]
     follow(g, v=pick.uid)
     assert g.followers(hero) == [pick] and pick.job == ("follow", hero.uid)
+    before, g.fx = state(g), []
     follow(g)
-    assert set(g.followers(hero)) == {pick, near[0]}
+    assert g.followers(hero) == [pick] and state(g) == before and noorders(g) == [fv.REFUSALS["follow_who"]]
 
 
 def test_f_takes_a_soldier_too_and_soldiers_keep_guarding():
@@ -85,8 +86,6 @@ def test_f_never_takes_another_heros_follower_and_shift_f_skips_it():  # shared-
     assert near[0].leader == b.uid
     follow(g, "h0", v=near[0].uid)
     assert near[0].leader == b.uid and not g.followers(a)  # by id: no-op
-    follow(g, "h0")
-    assert near[0] not in g.followers(a) and len(g.followers(a)) == 1  # by nearest: the next free one
     follow(g, "h0", all=True)
     assert near[0].leader == b.uid and near[0] not in g.followers(a)
 
@@ -95,8 +94,9 @@ def test_h_lets_go_only_your_own_followers():
     g = game(humans=2)
     a, b = unit(g, "h0"), unit(g, "h1")
     at(g, "h1", a.x + 2, a.y)
-    follow(g, "h0")
-    follow(g, "h1")
+    near = sorted(villagers(g), key=lambda v: math.hypot(v.x - a.x, v.y - a.y))
+    follow(g, "h0", v=near[0].uid)
+    follow(g, "h1", v=near[1].uid)
     mine, theirs = g.followers(a)[0], g.followers(b)[0]
     g.t += 1.1
     g.command("h0", {"t": "order", "o": "hold"})
@@ -107,13 +107,14 @@ def test_h_lets_go_only_your_own_followers():
 def test_the_5th_follow_or_hold_act_in_a_second_is_dropped():
     g = game()
     hero = unit(g, "h0")
-    for _ in range(4):
-        g.command("h0", {"t": "order", "o": "follow"})
+    near = [v.uid for v in sorted(villagers(g), key=lambda v: math.hypot(v.x - hero.x, v.y - hero.y))]
+    for i in range(4):
+        g.command("h0", {"t": "order", "o": "follow", "v": near[i]})
     assert len(g.followers(hero)) == 4
-    g.command("h0", {"t": "order", "o": "follow"})  # the 5th in the same second
+    g.command("h0", {"t": "order", "o": "follow", "v": near[4]})  # the 5th in the same second
     assert len(g.followers(hero)) == 4
     g.t += 1.0
-    g.command("h0", {"t": "order", "o": "follow"})
+    g.command("h0", {"t": "order", "o": "follow", "v": near[4]})
     assert len(g.followers(hero)) == 5
 
 
@@ -175,7 +176,7 @@ def test_a_soldier_only_group_refuses_economy_acts():
     g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})
     wood = next(nd for nd in g.nodes if nd["kind"] == "wood")
     g.command("h0", {"t": "order", "o": "gather", "x": wood["x"], "y": wood["y"]})
-    only = "No worker follows you, only 1 soldier: F near a worker to build or gather"  # step 7 (5da1c411): says why
+    only = "No worker follows you, only 1 soldier: point at a worker and press F"  # step 7 (5da1c411): says why
     assert len(g.buildings) == n + 1 and noorders(g) == [only]  # step 8: the site is placed and waits
     assert s.job == ("follow", hero.uid)
 
