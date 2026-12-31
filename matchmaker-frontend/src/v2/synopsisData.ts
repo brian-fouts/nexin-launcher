@@ -16,7 +16,7 @@ export const SYNOPSIS: Record<string, string> = {
   "Texas Hold'em": 'No-limit poker tournament for 2 to 9 players. Blinds go up over time; the last player with chips wins.',
   'Tower Defense': 'Solo. Walk your builder around the map, placing and upgrading towers. Survive as many waves as you can before your castle falls.',
   'Nexin Nebula': 'Two to four teams of space ships fight over one station. Earn gold, buy bigger ships and better guns, be first to the kill limit.',
-  'Nexin Tanks': 'Drive a tank for one of four cities on a big map of rock and lava. No end and no teams to fill: join and leave when you like.',
+  'Nexin Tanks': 'Drive a tank for one of four cities on a big map of rock and lava. No end: join and leave whenever you like.',
   'Of Fire and Fang': 'Humans build and gather by day; vampires hide, then hunt them by night. Last side with units alive wins.',
   Een: 'Card game for two to four: match the colour or number, stack draw-twos and shout Een! at one card. First to empty their hand wins.',
   'Skimmer Skirmish': 'Space laser shooter for two to four teams: fly enemy flags home or hold all the switches; or deathmatch to the kill limit.',
