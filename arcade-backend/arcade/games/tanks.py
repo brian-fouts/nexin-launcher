@@ -163,14 +163,14 @@ class Game(BaseGame):
         for q in [q for q in self.field.things.values() if not q.w and box_gap(q.x, q.y, (b.x, b.y, D.BUILD, D.BUILD)) <= 0]:
             self.field.remove(q.id)
 
-    def _fall(self, team, how, by=None):
+    def _fall(self, team, how, by=None, points=0):
         """A city is gone, with everything it built. Its people choose again in the main menu."""
         c, t = self.cities.pop(team), self.teams.pop(team)
         for b in c.buildings.values():
             self.field.unblock(b.id)
         for q in [q for q in self.field.things.values() if q.team == team]:
             self.field.remove(q.id)
-        self.emit("fell", tm=team, how=how, by=by.n if by else 0)
+        self.emit("fell", tm=team, how=how, by=by.n if by else 0, bt=by.team if by else MENU, pts=points)
         for p in self._of(team):
             self._to_menu(p, [how, by.name if by else ""])
         for n, _ in t.asks:
@@ -355,9 +355,9 @@ class Game(BaseGame):
                 self._no(p, "small")
                 return True
             p.bag.pop("orb")
-            self.emit("blast", tm=team, by=p.n, x=c.site[0], y=c.site[1], pts=c.worth)
+            self.emit("blast", tm=team, x=c.site[0], y=c.site[1])
             self._pay(p.team, c.worth)
-            self._fall(team, "orbed", p)
+            self._fall(team, "orbed", p, c.worth)
             return True
         return False
 
@@ -369,6 +369,10 @@ class Game(BaseGame):
     def _do_use(self, p, msg):
         item, c = msg.get("item"), self.cities.get(p.team)
         if not p.tank or p.frozen or not c or not isinstance(item, str) or p.bag.get(item, 0) <= 0:
+            return
+        if item == "orb":
+            if not self._release(p):
+                self._no(p, "centre")
             return
         if item == "medkit":
             if p.hp >= D.HEALTH:
@@ -484,9 +488,10 @@ class Game(BaseGame):
                 if t.mayor is None:
                     last = max((p for p in self._of(team) if p.hit_by), key=lambda p: p.deaths, default=None)
                     by = last and last.hit_by[1] and self._by_n(last.hit_by[0]) or None
-                    if by and self._of(team):
-                        self._pay(by.team, round(self.cities[team].worth * D.WIPE_SHARE))
-                    self._fall(team, "wiped" if self._of(team) else "left", by)
+                    points = round(self.cities[team].worth * D.WIPE_SHARE) if by and self._of(team) else 0
+                    if points:
+                        self._pay(by.team, points)
+                    self._fall(team, "wiped" if self._of(team) else "left", by, points)
                 elif was is not None:
                     self.emit("mayor", tm=team, n=t.mayor, own=1)
 

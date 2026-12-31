@@ -1,7 +1,7 @@
 // Nexin Tanks' panels, all opened by the player: what the mayor can build (B), the city's people (T), and the main menu
 // for whoever has no city. The menu has no game behind it, so it may cover the view; the others sit above the bottom bar.
 import type { TanksArt } from "../art/tanksArt";
-import { costOf, ITEM_DOES, ITEM_NAMES, newsLine, whyNot, type Kind, type Own } from "./tanksCity";
+import { costOf, ITEM_DOES, ITEM_NAMES, newsLine, opensToOrbs, whyNot, type Kind, type Own } from "./tanksCity";
 import { TEAM_HEX, TEAM_NAMES, type Row } from "./tanksLogic";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -61,6 +61,7 @@ export class BuildPanel extends Panel {
       const why = whyNot(own, stat, coins, p.kind, p.item), need = p.kind === "hospital" ? "medkit" : p.kind === "factory" ? p.item! : p.item ? stat.needs[p.item] : null;
       title = planName(p); line = p.kind === "house" ? "Housing for two buildings nearby, closest first" : p.kind === "hospital" ? "Drive onto its bay to be repaired" : p.kind === "research" ? `${ITEM_DOES[p.item!]}. Costs 2 coins a second while it stands` : `${ITEM_DOES[p.item!]}. Makes them on its bay, earns 4 coins a second`;
       if (why === "research") line = `First research: ${ITEM_NAMES[need!]}`; else if (why === "full") line = "Your city has all the houses it may have";
+      else if (opensToOrbs(own, stat, p.kind, p.item)) line += ". Rivals can orb your city after this";
     }
     const key = title + line; if (key === this.tipKey) return; this.tipKey = key; this.tip.replaceChildren(el("b", "", title), el("span", "", line));
   }

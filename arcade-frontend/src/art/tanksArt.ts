@@ -15,6 +15,9 @@ export const PLAIN = ["tank-track", "tank-shadow", "tank-wreck", "emblems", "fx-
 export const CITY_PAINTED = ["b-command", "b-house", "b-research", "b-factory", "b-hospital", "turret-base", "turret-head", "turret-off", "wall", "shot-laser"] as const;
 export const CITY_PLAIN = ["b-command-dark", "b-house-dark", "b-research-dark", "b-factory-dark", "b-hospital-dark", "b-rubble", "emblems-roof", "emblems-command", "items-roof", "items-bay", "mine", "dfg", "bomb",
   "turret-barrel", "turret-barrel-shadow", "roof-bits", "roof-grime", "shot-turret", "fx-laser-hit", "fx-dfg", "fx-chimney", "fx-damage", "fx-building"] as const;
+/** The orb, rockets and the way to rival cities (orbs.json). */
+export const ORB_PAINTED = ["pointers"] as const;
+export const ORB_PLAIN = ["orb", "orb-carried", "blast-city", "shot-rocket", "fx-rocket-hit"] as const;
 const SHEET_OF: Record<Kind, string> = { centre: "b-command", house: "b-house", research: "b-research", factory: "b-factory", hospital: "b-hospital" };
 /** The game's items in the order of the items sheets. */
 const ITEM_FRAMES = ["laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine"];
@@ -48,14 +51,14 @@ export class TanksArt {
   private constructor(private data: Record<string, Sheet>, private pics: Map<string, Pic>) {}
 
   static async load(): Promise<TanksArt> {
-    const [mine, city] = await Promise.all([loadJson<Record<string, Sheet>>("tanks.json"), loadJson<Record<string, Sheet>>("city.json")]), data = { ...mine, ...city }, pics = new Map<string, Pic>();
-    await Promise.all([...PAINTED, ...PLAIN, ...CITY_PAINTED, ...CITY_PLAIN].map(async (n) => { pics.set(n, await loadImage(data[n].file)); }));
-    await Promise.all([...PAINTED, ...CITY_PAINTED].map(async (n) => { pics.set(`${n}-paint`, await loadImage(data[n].file.replace(/\.webp$/, "-paint.webp"))); }));
+    const [mine, city, orbs] = await Promise.all([loadJson<Record<string, Sheet>>("tanks.json"), loadJson<Record<string, Sheet>>("city.json"), loadJson<Record<string, Sheet>>("orbs.json")]), data = { ...mine, ...city, ...orbs }, pics = new Map<string, Pic>();
+    await Promise.all([...PAINTED, ...PLAIN, ...CITY_PAINTED, ...CITY_PLAIN, ...ORB_PAINTED, ...ORB_PLAIN].map(async (n) => { pics.set(n, await loadImage(data[n].file)); }));
+    await Promise.all([...PAINTED, ...CITY_PAINTED, ...ORB_PAINTED].map(async (n) => { pics.set(`${n}-paint`, await loadImage(data[n].file.replace(/\.webp$/, "-paint.webp"))); }));
     return new TanksArt(data, pics);
   }
 
   /** Gives a team its sheets, so none has to be made in the middle of a fight. */
-  ready(team: number) { for (const n of PAINTED) this.of(n, team); }
+  ready(team: number) { for (const n of [...PAINTED, ...ORB_PAINTED]) this.of(n, team); }
   private soon: [string, number][] = []; private asked = new Set<number>();
   /** A team has a city: its buildings get their colour, one sheet a frame (`warm`). */
   city(team: number) { if (team < 0 || this.asked.has(team)) return; this.asked.add(team); for (const n of CITY_PAINTED) this.soon.push([n, team]); }
@@ -68,9 +71,9 @@ export class TanksArt {
   }
 
   /** One frame, its pivot at (x, y), turned by `a`. */
-  put(g: CanvasRenderingContext2D, name: string, frame: number, x: number, y: number, a = 0, team = -1, flip = false) {
+  put(g: CanvasRenderingContext2D, name: string, frame: number, x: number, y: number, a = 0, team = -1, flip = false, scale = 1) {
     const s = this.data[name], p = this.of(name, team), i = Math.max(0, Math.min(s.frames - 1, frame)), [ax, ay] = s.pivots?.[i] ?? [s.ax, s.ay];
-    g.save(); g.translate(x, y); if (a) g.rotate(a); g.scale(1 / MASTER, (flip ? -1 : 1) / MASTER);
+    g.save(); g.translate(x, y); if (a) g.rotate(a); g.scale(scale / MASTER, ((flip ? -1 : 1) * scale) / MASTER);
     g.drawImage(p, (i % s.cols) * s.w, Math.floor(i / s.cols) * s.h, s.w, s.h, -ax, -ay, s.w, s.h);
     g.restore();
   }
@@ -92,6 +95,11 @@ export class TanksArt {
     this.put(g, "emblems", t.team, px - Math.cos(t.turret) * back, py - Math.sin(t.turret) * back, t.turret);
   }
 
+  /** The orb on the rear deck of the tank that carries it. */
+  carried(g: CanvasRenderingContext2D, x: number, y: number, a: number, t: number) { this.put(g, "orb-carried", Math.floor(t * 8) % 12, x - Math.cos(a) * 0.62, y - Math.sin(a) * 0.62, a); }
+  /** At the screen's edge, the way to a city: a plaque that points there, its emblem upright. */
+  pointer(g: CanvasRenderingContext2D, x: number, y: number, a: number, team: number) { this.put(g, "pointers", 0, x, y, a, team); this.put(g, "emblems", team, x, y); }
+
   driver(g: CanvasRenderingContext2D, x: number, y: number, a: number, team: number, frame: number) {
     const [i, rest] = heading(a, 8); this.put(g, "driver", i * 12 + frame, x, y, rest, team);
   }
@@ -109,7 +117,8 @@ export class TanksArt {
     g.globalAlpha = 0.5; this.put(g, "roof-grime", Math.floor(grime * 4), x - 1.6 + grime * 3.2, y - 1.4 + spin(b.x, b.y, 2) * 1.2, spin(b.x, b.y, 3) * 6.28); g.globalAlpha = 1;
     const e = s.emblem?.[look] ?? s.emblem?.[0]; if (e) this.put(g, b.kind === "centre" ? "emblems-command" : "emblems-roof", b.team, x + e[0] * px, y + e[1] * px);
     if (b.item) this.item(g, b.item, x, y - 1, 2.25);
-    if (b.kind === "factory" && b.stock) { const k = Math.min(8, b.stock); for (let i = 0; i < k; i++) this.put(g, "items-bay", ITEM_FRAMES.indexOf(b.item!), x + (i - (k - 1) / 2) * 0.68, y + 2 + (spin(b.x, i) - 0.5) * 0.3); }
+    if (b.item === "orb" && b.kind === "factory" && b.stock) this.put(g, "orb", Math.floor(t * 8) % 12, x, y + 2);
+    else if (b.kind === "factory" && b.stock) { const k = Math.min(8, b.stock); for (let i = 0; i < k; i++) this.put(g, "items-bay", ITEM_FRAMES.indexOf(b.item!), x + (i - (k - 1) / 2) * 0.68, y + 2 + (spin(b.x, i) - 0.5) * 0.3); }
     if (!on) this.put(g, `${n}-dark`, look, x, y);
     else if (b.kind === "factory" && s.smoke) { const c = s.smoke[look]; this.put(g, "fx-chimney", Math.floor(t * 10 + b.id * 7) % 24, x + c[0] * px, y + c[1] * px); }
   }

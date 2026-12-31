@@ -1,11 +1,11 @@
 // Nexin Tanks: what the page works out by itself, without a canvas (docs/arcade/nexin-tanks.md, docs/art/nexin-tanks.md).
 import type { TeamCol } from "./hudLogic";
-import { BEAM, FIRE, FWD, BACK, LEFT, RIGHT, DT } from "./tanksDrive";
+import { BEAM, ROCKET, FIRE, FWD, BACK, LEFT, RIGHT, DT } from "./tanksDrive";
 
 export const TEAM_NAMES = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan", "Pink", "White"] as const;
 export const TEAM_HEX = ["#cc2b30", "#2560dc", "#72b84c", "#f0de2c", "#b07ae2", "#46d8e4", "#f28fb4", "#eceeea"] as const;
 
-const KEYS: Record<string, number> = { KeyW: FWD, ArrowUp: FWD, KeyS: BACK, ArrowDown: BACK, KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT, Space: FIRE, KeyE: BEAM };
+const KEYS: Record<string, number> = { KeyW: FWD, ArrowUp: FWD, KeyS: BACK, ArrowDown: BACK, KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT, Space: FIRE, KeyE: BEAM, KeyQ: ROCKET };
 
 /** The keys held now, as the bits the server takes. A tap shorter than one step still counts for one. */
 export class Held {
@@ -14,6 +14,7 @@ export class Held {
   release(code: string) { this.down.delete(code); }
   click() { this.mouse = true; this.taps |= FIRE; }
   beam(once = false) { if (!once) this.right = true; this.taps |= BEAM; }
+  rocket() { this.taps |= ROCKET; }
   clear() { this.down.clear(); this.mouse = this.right = false; this.taps = 0; }
   /** This step's keys. */
   take(): number {
@@ -25,17 +26,18 @@ export class Held {
 
 /** When the gun may fire again: the server's word plus the steps it hasn't used yet. */
 export class Gun {
-  left = 0; lasers = 0;
-  constructor(public every = 0.5, public beamEvery = 0.5) {}
-  /** One step; 1 when this step fires the cannon, 2 when it fires a laser. */
-  step(keys: number): 0 | 1 | 2 {
+  left = 0; lasers = 0; rockets = 0;
+  constructor(public every = 0.5, public beamEvery = 0.5, public rocketEvery = 0.6) {}
+  /** One step; 1 when this step fires the cannon, 2 a laser, 4 a rocket: one more than the kind of shot. */
+  step(keys: number): 0 | 1 | 2 | 4 {
     this.left = Math.max(0, this.left - DT);
     if (this.left > 1e-3) return 0;
+    if (keys & ROCKET && this.rockets > 0) { this.rockets--; this.left = this.rocketEvery; return 4; }
     if (keys & BEAM && this.lasers > 0) { this.lasers--; this.left = this.beamEvery; return 2; }
     if (!(keys & FIRE)) return 0;
     this.left = this.every; return 1;
   }
-  view(left: number, pending: Iterable<number>, lasers = 0) { this.left = left; this.lasers = lasers; for (const k of pending) this.step(k); }
+  view(left: number, pending: Iterable<number>, lasers = 0, rockets = 0) { this.left = left; this.lasers = lasers; this.rockets = rockets; for (const k of pending) this.step(k); }
 }
 
 /** How far along its line a shot at (x, y) first comes within r of (cx, cy); null if it never does. */
@@ -46,15 +48,15 @@ export function firstTouch(x: number, y: number, ux: number, uy: number, cx: num
   return b >= 0 || d < 0 ? null : -b - Math.sqrt(d);
 }
 
-export interface Row { n: number; name: string; team: number; kills: number; deaths: number; here: boolean }
-export const rowsOf = (board: any[]): Row[] => board.map((r) => ({ n: r[0], name: String(r[1]), team: r[2], kills: r[3], deaths: r[4], here: !!r[5] }));
+export interface Row { n: number; name: string; team: number; kills: number; deaths: number; here: boolean; score: number }
+export const rowsOf = (board: any[]): Row[] => board.map((r) => ({ n: r[0], name: String(r[1]), team: r[2], kills: r[3], deaths: r[4], here: !!r[5], score: r[6] ?? 0 }));
 
 /** The player list: a column per city, best score first; who lost the connection is dim. */
 export function columns(rows: readonly Row[], cities: number, me: number): TeamCol[] {
   return Array.from({ length: cities }, (_, t) => {
-    const of = rows.filter((r) => r.team === t).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.n - b.n);
-    return { name: TEAM_NAMES[t], color: TEAM_HEX[t], score: of.reduce((s, r) => s + r.kills, 0),
-      rows: of.map((r) => ({ name: r.name, color: TEAM_HEX[t], score: `${r.kills}/${r.deaths}`, me: r.n === me, dead: !r.here })) };
+    const of = rows.filter((r) => r.team === t).sort((a, b) => b.score - a.score || b.kills - a.kills || a.deaths - b.deaths || a.n - b.n);
+    return { name: TEAM_NAMES[t], color: TEAM_HEX[t], score: of.reduce((s, r) => s + r.score, 0),
+      rows: of.map((r) => ({ name: r.name, color: TEAM_HEX[t], score: String(r.score), me: r.n === me, dead: !r.here })) };
   });
 }
 
@@ -80,4 +82,10 @@ export const trackFrame = (d: number, speed: number) => (Math.abs(speed) > 3 ? 4
 export function shortColumns(rows: readonly Row[], cities: number, me: number, team: number): TeamCol[] {
   const all = columns(rows, cities, me); if (team < 0) return all;
   return [all[team], { name: "Rivals", color: "#8b8f95", score: "", rows: all.map((c, i) => ({ name: `${c.name} (${c.rows.length})`, color: TEAM_HEX[i], score: String(c.score), dead: !c.rows.length })).filter((_, i) => i !== team) } as TeamCol];
+}
+
+/** Where at the screen's edge the way to (x, y) shows: `inset` tiles in from the edge, on the straight line there. */
+export function atEdge(eye: { x: number; y: number }, w: number, h: number, x: number, y: number, inset: number): { x: number; y: number; a: number } {
+  const dx = x - eye.x, dy = y - eye.y, k = Math.min((w / 2 - inset) / Math.max(1e-6, Math.abs(dx)), (h / 2 - inset) / Math.max(1e-6, Math.abs(dy)));
+  return { x: eye.x + dx * k, y: eye.y + dy * k, a: Math.atan2(dy, dx) };
 }

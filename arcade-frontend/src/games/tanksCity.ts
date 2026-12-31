@@ -12,9 +12,9 @@ export const solidOf = (b: { kind: Kind; x: number; y: number }): Box => [b.x, b
 export const ITEM_NAMES: Record<string, string> = { laser: "Laser", medkit: "Medkit", dfg: "DFG", bomb: "Bomb", orb: "Orb", rocket: "Rocket", base: "Turret", plasma: "Plasma turret", sleeper: "Sleeper turret", wall: "Wall", mine: "Mine" };
 export const ITEM_DOES: Record<string, string> = {
   laser: "Fires faster and further than your cannon", medkit: "Repairs your tank anywhere", dfg: "Hidden. Holds a rival tank for 3 s", bomb: "5 s fuse. Destroys a building",
-  orb: "Destroys a whole city", rocket: "Your strongest shot", base: "Shoots rivals near your buildings", plasma: "Hits harder and lasts longer", sleeper: "Hidden until it shoots", wall: "Blocks tanks and shots", mine: "Hidden. Blows up under rivals" };
+  orb: "Drop it on a rival's command centre: the whole city is gone", rocket: "Your strongest shot", base: "Shoots rivals near your buildings", plasma: "Hits harder and lasts longer", sleeper: "Hidden until it shoots", wall: "Blocks tanks and shots", mine: "Hidden. Blows up under rivals" };
 /** The keys of what you carry, in the order of the tiles. */
-export const ITEM_KEYS: readonly [string, string][] = [["laser", "E"], ["medkit", "1"], ["bomb", "2"], ["mine", "3"], ["dfg", "4"], ["wall", "5"], ["base", "6"], ["plasma", "7"], ["sleeper", "8"]];
+export const ITEM_KEYS: readonly [string, string][] = [["laser", "E"], ["rocket", "Q"], ["medkit", "1"], ["bomb", "2"], ["mine", "3"], ["dfg", "4"], ["wall", "5"], ["base", "6"], ["plasma", "7"], ["sleeper", "8"], ["orb", "9"]];
 
 const LETTER = { t: "turret", w: "wall", m: "mine", d: "dfg" } as const;
 export class Things {
@@ -74,9 +74,9 @@ export function shareHouses(houses: readonly At[], works: readonly At[], per: nu
 }
 
 /** Your own city, from the server's `own`. */
-export interface Own { inc: number; known: Set<string>; off: Set<string>; asks: [number, string][]; succ: number; b: { id: number; kind: Kind; item: string | null; x: number; y: number; housed: boolean; done: boolean; tenths: number }[] }
+export interface Own { inc: number; known: Set<string>; off: Set<string>; orbable: boolean; asks: [number, string][]; succ: number; b: { id: number; kind: Kind; item: string | null; x: number; y: number; housed: boolean; done: boolean; tenths: number }[] }
 export const ownOf = (o: any, stat: { kinds: Kind[]; items: string[] }): Own => ({
-  inc: o.inc, known: new Set(o.known.map((i: number) => stat.items[i])), off: new Set(o.off.map((i: number) => stat.items[i])), asks: o.asks, succ: o.succ,
+  inc: o.inc, known: new Set(o.known.map((i: number) => stat.items[i])), off: new Set(o.off.map((i: number) => stat.items[i])), orbable: !!o.orbable, asks: o.asks, succ: o.succ,
   b: o.b.map((r: number[]) => ({ id: r[0], kind: stat.kinds[r[1]], item: r[2] < 0 ? null : stat.items[r[2]], x: r[3], y: r[4], housed: !!(r[5] & 1), done: !!(r[5] & 2), tenths: r[6] })) });
 
 export type Why = "research" | "have" | "coins" | "full" | null;
@@ -117,11 +117,16 @@ export function housingIf(own: Own, stat: any, kind: Kind, x: number, y: number)
 /** Why something you asked for didn't happen, in words. */
 export const NO: Record<string, string> = {
   room: "No room there", far: "Too far from your buildings", limit: "Your city has as many of these as it may have", coins: "Not enough coins", research: "Research it first", have: "Your city already has one",
+  small: "That city is too small to orb yet", centre: "Drop it on a rival's command centre",
   full: "No more houses allowed", healthy: "Your tank isn't damaged", carry: "You can't carry more of these", empty: "Nothing on the bay yet", taken: "Somebody just started that city" };
 /** Why somebody is in the main menu. */
 export const newsLine = (n: [string, string] | null): string => {
   if (!n) return "";
   const [k, who] = n;
-  return ({ wiped: who ? `${who} destroyed your team's last tank. Your city is gone.` : "Your team's last tank was destroyed. Your city is gone.", left: "Your city is gone.", fired: "The mayor removed you from the city.",
+  return ({ orbed: who ? `${who} dropped an orb on your command centre. Your city is gone.` : "Your city was orbed.", wiped: who ? `${who} destroyed your team's last tank. Your city is gone.` : "Your team's last tank was destroyed. Your city is gone.", left: "Your city is gone.", fired: "The mayor removed you from the city.",
     declined: "The mayor said no.", silent: "The mayor didn't answer.", wait: "Wait a moment before you ask that city again.", full: "That city is full.", gone: "That city is gone." } as Record<string, string>)[k] ?? "";
 };
+
+/** Would this building make the city one that rivals can orb? */
+export const opensToOrbs = (own: Own, stat: any, kind: Kind, item: string | null): boolean =>
+  !own.orbable && ((kind === "research" && item === "orb") || ((kind === "research" || kind === "factory") && own.b.filter((b) => b.kind === "research" || b.kind === "factory").length + 1 >= stat.orbable));

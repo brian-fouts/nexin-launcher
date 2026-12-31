@@ -13,7 +13,7 @@ describe("Nexin Tanks: the page drives as the server does", () => {
   it("reproduces every recorded drive", () => {
     for (const d of fixture.drives) {
       const s = body(d.start);
-      d.keys.forEach((k, i) => { drive(map, s, k, d.walls as unknown as Box[]); if (i % 10 === 9) near(s, d.at[(i - 9) / 10]); });
+      d.keys.forEach((k, i) => { drive(map, s, k, d.walls as unknown as Box[], (d as { pace?: number }).pace); if (i % 10 === 9) near(s, d.at[(i - 9) / 10]); });
     }
   });
   it("reproduces every recorded walk in the holding cell", () => {

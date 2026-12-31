@@ -30,6 +30,13 @@ def record() -> dict:
             if i % 10 == 9:
                 out.append([round(v, 6) for v in s])
         drives.append({"start": start, "walls": walls, "keys": keys, "at": out})
+    s, keys, out = (60.0, 90.0, 0.0, 0.0), [], []  # with the orb, slower
+    for i in range(120):
+        keys.append(1 if i < 60 else 2 | 4)
+        s = drive.drive(m, *s, keys[-1], (), D.ORB_SLOW)
+        if i % 10 == 9:
+            out.append([round(v, 6) for v in s])
+    drives.append({"start": (60.0, 90.0, 0.0, 0.0), "walls": [], "pace": D.ORB_SLOW, "keys": keys, "at": out})
     walks = []
     for site in m.sites:
         bx, by, bw, bh = drive.cell_box(site)

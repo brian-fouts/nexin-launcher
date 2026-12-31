@@ -33,7 +33,7 @@ def test_an_orb_on_a_rivals_command_centre_destroys_the_city_at_once():
     give(g, "p1", "laser", 3)
     on_bay(g, "p1", 1)
     act(g, "p1", "grab")
-    assert 1 not in g.cities and 1 not in g.teams and heard(g, "blast", tm=1)[0]["pts"] == 57 and heard(g, "fell", how="orbed")
+    assert 1 not in g.cities and 1 not in g.teams and heard(g, "blast", tm=1) and heard(g, "fell", tm=1)[0]["pts"] == 57 and heard(g, "fell", how="orbed")
     assert all(g.players[p].team == MENU and g.players[p].tank is None and g.players[p].foot is None for p in ("p2", "p6"))
     assert g.view("p2")["menu"]["news"] == ["orbed", g.players["p1"].name]
     assert g.players["p1"].score == g.players["p5"].score == 57 and g.players["p1"].bag == {"laser": 3}
@@ -51,7 +51,8 @@ def test_a_small_city_your_own_and_open_ground_keep_the_orb():
     on_bay(g, "p1", 0)
     act(g, "p1", "grab")
     put(g, "p1", 200, 60)
-    act(g, "p1", "grab")
+    act(g, "p1", "use", item="orb")
+    assert heard(g, "no", to="p1", why="centre")
     assert set(g.cities) == {0, 1} and g.players["p1"].bag["orb"] == 1
 
 

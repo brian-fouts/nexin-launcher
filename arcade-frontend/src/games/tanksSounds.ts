@@ -9,6 +9,8 @@ export const TANKS_SOUNDS = {
   turret: { clip: "turret", vol: 0.4, gap: 0.06 },
   built: { clip: "ff_build", vol: 0.6, gap: 0.2 },
   placed: { clip: "ff_build", vol: 0.35, gap: 0.1 },
+  rocket: { clip: "neb_launch", vol: 0.45, gap: 0.06 },
+  city: { clip: "neb_big_down", vol: 1, gap: 1 },
   explosion: { clip: "neb_blast_remote", vol: 0.8, gap: 0.1 },
 } as const;
 export const TANKS_CLIPS: readonly string[] = [...new Set(Object.values(TANKS_SOUNDS).flatMap((s) => s.clip.split("|")))].filter((k) => k !== "turret"); // that one is loaded for every game

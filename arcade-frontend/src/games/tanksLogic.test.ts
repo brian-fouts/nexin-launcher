@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import mapFile from "./tanksMap.json";
 import { FIRE, FWD, LEFT, TankMap } from "./tanksDrive";
 import { miniature } from "./tanksHud";
-import { columns, firstTouch, Gun, heading, Held, killLine, rowsOf, TEAM_HEX, trackFrame, shortColumns } from "./tanksLogic";
+import { atEdge, columns, firstTouch, Gun, heading, Held, killLine, rowsOf, TEAM_HEX, trackFrame, shortColumns } from "./tanksLogic";
 import { TANKS_CLIPS, TANKS_SOUNDS } from "./tanksSounds";
 import { FILES } from "../audio";
 
-const rows = rowsOf([[1, "Ann", 0, 2, 1, 1], [2, "Bo", 1, 0, 2, 1], [3, "Cy", 0, 4, 0, 0]]);
+const rows = rowsOf([[1, "Ann", 0, 2, 1, 1, 2], [2, "Bo", 1, 0, 2, 1, 0], [3, "Cy", 0, 4, 0, 0, 4]]);
 
 describe("Nexin Tanks: keys", () => {
   it("counts a tap that is over before the next step, once", () => {
@@ -16,7 +16,7 @@ describe("Nexin Tanks: keys", () => {
   it("adds the keys up, arrows too, and forgets them all when the window loses the keyboard", () => {
     const h = new Held(); h.press("KeyW"); h.press("ArrowLeft"); h.click();
     expect(h.take()).toBe(FWD | LEFT | FIRE); expect(h.take()).toBe(FWD | LEFT | FIRE);
-    h.clear(); expect(h.take()).toBe(0); expect(h.press("KeyQ")).toBe(false);
+    h.clear(); expect(h.take()).toBe(0); expect(h.press("KeyZ")).toBe(false);
   });
 });
 
@@ -36,6 +36,13 @@ describe("Nexin Tanks: lasers and the short score list", () => {
   it("fires a laser before a shell, only while you carry some", () => {
     const g = new Gun(); g.lasers = 1; expect(g.step(16 | 32)).toBe(2); expect(g.lasers).toBe(0);
     g.left = 0; expect(g.step(16 | 32)).toBe(1); g.left = 0; expect(g.step(32)).toBe(0);
+  });
+  it("fires a rocket before anything else, and waits longer after it", () => {
+    const g = new Gun(); g.view(0, [], 1, 1); expect(g.step(16 | 32 | 64)).toBe(4); expect(g.left).toBeCloseTo(0.6); g.left = 0; expect(g.step(16 | 32 | 64)).toBe(2);
+  });
+  it("points to a city from the screen's edge, on the straight line there", () => {
+    expect(atEdge({ x: 100, y: 100 }, 40, 20, 460, 100, 1)).toEqual({ x: 119, y: 100, a: 0 });
+    const p = atEdge({ x: 100, y: 100 }, 40, 20, 200, 300, 1); expect(p.y).toBeCloseTo(109); expect(p.x).toBeCloseTo(104.5);
   });
   it("counts the lasers of steps the server hasn't used yet", () => { const g = new Gun(); g.view(0, [32], 3); expect(g.lasers).toBe(2); });
   it("shows your own city and one line per rival when there is little room", () => {
