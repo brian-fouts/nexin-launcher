@@ -78,6 +78,8 @@ class City:
         self.off: dict = {}  # item -> seconds until what it made works again (None: its factory is gone)
         self.most = 0  # buildings standing at once, the most there ever were
         self.orbable = False
+        self.told_orbable = False
+        self.orb_hits = 0  # on the orb that waits on its bay
         self.buildings: dict = {}
         cx, cy = site[0], site[1]
         self.centre = self._add("centre", None, cx - 3, cy - 3)
@@ -207,6 +209,20 @@ class City:
                     b.v += 1
                     out.append(("item", b.item))
         return out
+
+    @property
+    def worth(self):
+        """What it scores for a rival who orbs it now: by the most buildings it ever had at once."""
+        return round(D.CITY_SCORE * min(1.0, self.most / D.WHOLE_CITY) ** 2)
+
+    def hit_orb(self, b):
+        """A rival's shot hits the orb on its bay. True: it is destroyed."""
+        self.orb_hits += 1
+        if self.orb_hits < D.ORB_HITS:
+            return False
+        self.orb_hits, b.stock, b.work = 0, 0, 0.0
+        b.v += 1
+        return True
 
     def take(self, b, have):
         """Somebody who carries `have` of a factory's item grabs from its bay: how many they get."""

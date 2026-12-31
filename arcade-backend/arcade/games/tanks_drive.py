@@ -45,7 +45,7 @@ def _out(x, y, r, bx, by, bw, bh):
     return nx + dx / d * r, ny + dy / d * r
 
 
-def drive(m, x: float, y: float, a: float, v: float, keys: int, boxes=()) -> tuple:
+def drive(m, x: float, y: float, a: float, v: float, keys: int, boxes=(), pace: float = 1.0) -> tuple:
     """A tank turns on its own middle and moves only along its heading: (x, y, heading, speed) one step on."""
     turn = (1 if keys & RIGHT else 0) - (1 if keys & LEFT else 0)
     go = (1 if keys & FWD else 0) - (1 if keys & BACK else 0)
@@ -54,7 +54,7 @@ def drive(m, x: float, y: float, a: float, v: float, keys: int, boxes=()) -> tup
         a -= 2 * math.pi
     elif a <= -math.pi:
         a += 2 * math.pi
-    v = _toward(v, SPEED if go > 0 else -REVERSE if go < 0 else 0.0, ACCEL * DT)
+    v = _toward(v, SPEED * pace if go > 0 else -REVERSE * pace if go < 0 else 0.0, ACCEL * DT)
     ux, uy = math.cos(a), math.sin(a)
     x0, y0 = x, y
     x, y = push_out(m, x + ux * v * DT, y + uy * v * DT, TANK_R, boxes)

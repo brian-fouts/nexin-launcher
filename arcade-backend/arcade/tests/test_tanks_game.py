@@ -363,11 +363,13 @@ def test_a_full_game_with_big_cities_is_quick_and_small():
     assert sorted(took)[120] < 0.008 and sorted(sizes)[len(sizes) // 2] < 2600
 
 
-def test_orbs_and_rockets_wait_for_the_next_build():
+def test_rockets_wait_for_the_orb_research():
     g = game(1)
-    rich(g)
-    for i in D.SOON:
-        assert build(g, "research", i) is None
+    c = rich(g)
+    c.known.discard("rocket")
+    assert build(g, "research", "rocket") is None
+    c.known.add("orb")
+    assert build(g, "research", "rocket") is not None
 
 
 def test_the_holding_cell_stops_tanks_and_shots():

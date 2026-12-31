@@ -46,7 +46,8 @@ class Player:
         self.kick_at = None
         self.asked = None  # the city they ask to join
         self.news = None  # why they are in the main menu, or what became of their request
-        self.kills = self.deaths = self.razed = 0
+        self.kills = self.deaths = self.razed = self.score = 0
+        self.beat: dict = {}  # rival's number -> when destroying them last scored
         self.told: dict = {}  # id -> what their page knows of a building or thing
         self.told_city = None
         self.wide, self.high = view_box(D.ASPECT_DEFAULT)
@@ -299,7 +300,7 @@ class Game(BaseGame):
         if not got or not isinstance(kind, str) or not (item is None or isinstance(item, str)):
             return
         c = got[1]
-        why = "nonsense" if item in D.SOON else c.why_not(kind, item)
+        why = c.why_not(kind, item)
         if why is None and not c.fits(self.map, x, y, self._taken(p.team, x, y)):
             why = "room"
         if why == "nonsense":
@@ -326,7 +327,7 @@ class Game(BaseGame):
 
     def _do_grab(self, p, msg):
         c = self.cities.get(p.team)
-        if not p.tank or p.frozen or not c:
+        if not p.tank or p.frozen or not c or self._release(p):
             return
         for b in c.buildings.values():
             if b.kind == "factory" and b.on_bay(p.tank[0], p.tank[1]):
@@ -335,9 +336,35 @@ class Game(BaseGame):
                 if n:
                     p.bag[b.item] = have + n
                     self.emit("took", to=p.pid, it=b.item, c=n)
+                    if b.item == "orb":
+                        c.orb_hits = 0
+                        if not any(r.orbable for r in self.cities.values() if r is not c):
+                            self.emit("noorb", to=p.pid)
                 else:
                     self._no(p, "carry" if b.stock else "empty")
                 return
+
+    def _release(self, p):
+        """An orb dropped on a rival's command centre: the city is gone at once. True: they are on such a bay with an orb."""
+        if not p.bag.get("orb"):
+            return False
+        for team, c in self.cities.items():
+            if team == p.team or not c.centre.on_bay(p.tank[0], p.tank[1]):
+                continue
+            if not c.orbable:
+                self._no(p, "small")
+                return True
+            p.bag.pop("orb")
+            self.emit("blast", tm=team, by=p.n, x=c.site[0], y=c.site[1], pts=c.worth)
+            self._pay(p.team, c.worth)
+            self._fall(team, "orbed", p)
+            return True
+        return False
+
+    def _pay(self, team, points):
+        for q in self._of(team):
+            q.score += points
+        self.board_v += 1
 
     def _do_use(self, p, msg):
         item, c = msg.get("item"), self.cities.get(p.team)
@@ -387,11 +414,14 @@ class Game(BaseGame):
                 if p.frozen > 1e-9:
                     p.tank[3] = 0.0
                     continue
-                p.tank[:] = drive.drive(self.map, *p.tank, keys, self.field.around(p.tank[0], p.tank[1]))
-                if p.cd <= 1e-9 and keys & (D.FIRE | D.BEAM):
-                    beam = keys & D.BEAM and p.bag.get("laser", 0) > 0
-                    if beam or keys & D.FIRE:
-                        self._fire(p, bool(beam))
+                p.tank[:] = drive.drive(self.map, *p.tank, keys, self.field.around(p.tank[0], p.tank[1]), D.ORB_SLOW if p.bag.get("orb") else 1.0)
+                if p.cd <= 1e-9 and keys & (D.FIRE | D.BEAM | D.ROCKET):
+                    if keys & D.ROCKET and p.bag.get("rocket", 0) > 0:
+                        self._fire(p, "rocket")
+                    elif keys & D.BEAM and p.bag.get("laser", 0) > 0:
+                        self._fire(p, "laser")
+                    elif keys & D.FIRE:
+                        self._fire(p, None)
             elif p.foot is not None:
                 p.foot[:] = drive.walk(self.map.sites[p.team], p.foot[0], p.foot[1], p.foot[2], keys)
                 p.cell_t -= dt
@@ -406,6 +436,12 @@ class Game(BaseGame):
             for what, item in c.step(dt, self._orbs(team)):
                 if what == "research":
                     self.emit("known", it=item, tm=team, own=1)
+                elif item == "orb":
+                    c.orb_hits = 0
+                    self.emit("orb", tm=team, own=1)
+            if c.orbable and not c.told_orbable:
+                c.told_orbable = True
+                self.emit("orbable", tm=team, own=1)
             self._heal(c, dt)
         self._mayors()
         for t in self.teams.values():
@@ -448,6 +484,8 @@ class Game(BaseGame):
                 if t.mayor is None:
                     last = max((p for p in self._of(team) if p.hit_by), key=lambda p: p.deaths, default=None)
                     by = last and last.hit_by[1] and self._by_n(last.hit_by[0]) or None
+                    if by and self._of(team):
+                        self._pay(by.team, round(self.cities[team].worth * D.WIPE_SHARE))
                     self._fall(team, "wiped" if self._of(team) else "left", by)
                 elif was is not None:
                     self.emit("mayor", tm=team, n=t.mayor, own=1)
@@ -480,12 +518,13 @@ class Game(BaseGame):
         self.emit("shot", i=id_, o=by, tm=team, st=what is not None or rock < reach, **({"w": kind} if kind else {}))
         self.fx[-1].update(x=round(x, 2), y=round(y, 2), a=round(a, 3), d=round(far, 2))
 
-    def _fire(self, p, beam):
-        w = D.LASER if beam else D.CANNON
+    def _fire(self, p, item):
+        """The cannon, or a carried "laser" or "rocket"."""
+        w = {"laser": D.LASER, "rocket": D.ROCKETS}.get(item, D.CANNON)
         p.cd = w["every"]
-        if beam:
-            p.bag["laser"] -= 1
-        self._shoot(p.tank[0], p.tank[1], p.tank[2], w["range"] + D.MUZZLE, w["dmg"], w["speed"], p.team, p.n, kind=1 if beam else 0)
+        if item:
+            p.bag[item] -= 1
+        self._shoot(p.tank[0], p.tank[1], p.tank[2], w["range"] + D.MUZZLE, w["dmg"], w["speed"], p.team, p.n, kind={"laser": 1, "rocket": 3}.get(item, 0))
 
     def _works(self, team, type_):
         c = self.cities.get(team)
@@ -517,9 +556,20 @@ class Game(BaseGame):
                     t = first_touch(x, y, ux, uy, b.x, b.y, 0.6)
                     if t is not None and t <= at:
                         what, at = b.id, t
+            orb = None
+            for c in self.cities.values() if hit is None else ():  # so does an orb on its bay
+                b = c.find("factory", "orb") if c.team != team else None
+                if b and b.stock:
+                    t = first_touch(x, y, ux, uy, b.x + D.BUILD / 2, b.y + D.BUILD - D.BAY / 2, D.ORB_R)
+                    if t is not None and t <= at:
+                        orb, what, at = (c, b), b.id, t
             s[1], s[2], s[6] = x + ux * at, y + uy * at, flown + at
             if hit is not None:
                 self._hurt(hit, dmg, by, team, aimed)
+            elif orb is not None:
+                if orb[0].hit_orb(orb[1]):
+                    self.emit("orbgone", tm=orb[0].team, own=1)
+                    self.emit("burst", th="orb", i=orb[1].id, x=orb[1].x + 3, y=orb[1].y + 5)
             elif what is not None:
                 self._struck(what, dmg, team, by)
             if hit is not None or what is not None:
@@ -560,6 +610,8 @@ class Game(BaseGame):
             self.cities[raiders].coins += D.RAID["building"]
             if by:
                 by.razed += 1
+                by.score += D.SCORE["building"]
+                self.board_v += 1
 
     def _ground(self, dt):
         """Mines, DFGs and bombs."""
@@ -611,6 +663,9 @@ class Game(BaseGame):
             if rival:
                 if k:
                     k.kills += 1
+                    if self.t - k.beat.get(p.n, -D.SAME_VICTIM) >= D.SAME_VICTIM:
+                        k.score += D.SCORE["bot" if p.pid in self.bots else "kill"]
+                        k.beat[p.n] = self.t
                 if team in self.cities:
                     self.cities[team].coins += D.RAID["kill"]
             self.board_v += 1
@@ -679,7 +734,7 @@ class Game(BaseGame):
         me = self.players.get(pid)
         out = {"t": self.steps, "bv": self.board_v}
         if since != self.board_v:
-            out["board"] = [[p.n, p.name, p.team, p.kills, p.deaths, 1 if p.gone_at is None else 0]
+            out["board"] = [[p.n, p.name, p.team, p.kills, p.deaths, 1 if p.gone_at is None else 0, p.score]
                             for p in self.players.values()]
             out["teams"] = [[t.team, t.mayor or 0] for t in self.teams.values()]
         if me is None:  # nobody watches: it would show places no player of yours is
@@ -713,8 +768,12 @@ class Game(BaseGame):
                 continue
             for q, to in ((p.tank, tanks), (p.foot, feet)):
                 if q is not None and self._sees(eye, q[0], q[1]):
-                    to.append([p.n, round(q[0], 2), round(q[1], 2), round(q[2], 3), round(q[3], 1), *([1] if p.frozen else [])])
+                    to.append([p.n, round(q[0], 2), round(q[1], 2), round(q[2], 3), round(q[3], 1), *([f] if (f := (1 if p.frozen else 0) | (2 if p.tank and p.bag.get("orb") else 0)) else [])])
         out["tanks"], out["feet"] = tanks, feet
+        points = [[r.team, round(math.atan2(r.site[1] - eye[1], r.site[0] - eye[0]), 2)] for r in self.cities.values()
+                  if r is not c and r.orbable and not self._sees((*eye[:2], me.wide / 2, me.high / 2), *r.site[:2])]
+        if points:  # the way to every rival city an orb can destroy: a direction, never a place
+            out["to"] = points
         out["team"] = [[p.n, round(q[0]), round(q[1])] for p in self.players.values()  # for the minimap
                        if p is not me and p.team == me.team and (q := p.tank or p.foot)]
         return out
@@ -723,8 +782,8 @@ class Game(BaseGame):
         gun = {k: D.CANNON[k] for k in ("every", "range", "speed")}
         return {"sites": self.map.sites, "teams": list(D.TEAMS), "viewArea": D.VIEW_AREA, "aspect": [D.ASPECT_MIN, D.ASPECT_MAX], "cell": D.CELL,
                 "wall": D.CELL_WALL, "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE, "cannon": gun,
-                "laser": {k: D.LASER[k] for k in ("every", "range", "speed")}, "turret": {"range": D.TURRET_RANGE, "speed": D.TURRET_SPEED},
-                "perCity": D.PER_CITY, "items": list(D.ITEMS), "soon": list(D.SOON), "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
+                "laser": {k: D.LASER[k] for k in ("every", "range", "speed")}, "rocket": {k: D.ROCKETS[k] for k in ("every", "range", "speed")}, "orbSlow": D.ORB_SLOW, "turret": {"range": D.TURRET_RANGE, "speed": D.TURRET_SPEED},
+                "perCity": D.PER_CITY, "items": list(D.ITEMS), "soon": [], "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
                 "orbCost": D.ORB_COST, "reach": D.REACH, "grid": D.GRID, "kept": [kept(s) for s in self.map.sites], "houseRange": D.HOUSE_RANGE,
                 "houses": D.HOUSES_PER_BUILDING, "turretNear": D.TURRET_NEAR,
                 "limits": {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}

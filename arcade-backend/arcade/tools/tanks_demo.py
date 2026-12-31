@@ -22,7 +22,7 @@ def spots(g, c):
 
 def fill(g, team):
     c = g.cities[team]
-    c.coins, c.known = 20000.0, set(D.ITEMS) - set(D.SOON)
+    c.coins, c.known = 20000.0, set(D.ITEMS)
     free = spots(g, c)
     for kind, item in PLAN:
         at = next((p for p in free if c.fits(g.map, *p, [*kept(c.site), *g.walls])), None)
@@ -44,7 +44,7 @@ def fill(g, team):
 
 def raid(g, p):
     """The second city's founder arrives beside the first city with a full bag, a trap of that city's in front of them."""
-    p.bag = {i: D.CARRY[i] for i in D.ITEMS if i not in D.SOON}
+    p.bag = {i: D.CARRY[i] for i in D.ITEMS if i != "orb"}
     c = g.cities[0]
     near = [t for t in g.field.things.values() if t.kind == "turret"]
     ring = [(t.x + r * math.cos(a * math.pi / 24), t.y + r * math.sin(a * math.pi / 24)) for t in near for a in range(48) for r in (5, 6, 7, 8)]
@@ -65,7 +65,7 @@ def install():
         real(self, p, team)
         if team == 0:
             fill(self, team)
-            p.bag = {i: D.CARRY[i] for i in D.ITEMS if i not in D.SOON}
+            p.bag = {i: D.CARRY[i] for i in D.ITEMS if i != "orb"}
         elif on == "raid":
             raid(self, p)
     Game._start = start
