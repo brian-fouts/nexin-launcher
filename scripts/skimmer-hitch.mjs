@@ -40,7 +40,7 @@ export function analyse(log) {
   }
 }
 
-function chrome() {
+export function chrome() {
   const exe = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'skimmer-hitch-'))
   const p = spawn(exe, ['--headless=new', '--mute-audio', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check',
@@ -67,7 +67,7 @@ function chrome() {
 }
 
 /** This checkout's own dev server on a free port. */
-async function devServer() {
+export async function devServer() {
   const dir = fileURLToPath(new URL('../arcade-frontend', import.meta.url)), port = 5400 + Math.floor(Math.random() * 400)
   const p = spawn(process.execPath, [path.join(dir, 'node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1'],
     { cwd: dir, stdio: 'ignore' })
