@@ -89,3 +89,9 @@ nexin-nebula.webp (Nexin Nebula: a small space ship attacking a station gun; bak
   Ship, station, shots and space: the game's own models and pictures (Nexin), seen through the game's camera
   Steel grain, scratches and paint chips: Metal032, MetalPlates013, PaintedMetal006, ambientCG, CC0 1.0,
     https://ambientcg.com/view?id=Metal032 (see arcade-frontend public/art-textures/nebula/CREDITS.txt)
+
+nexin-tanks.webp (Nexin Tanks: two tanks trading shots beside lava; made by arcade-frontend/tools/tanks-bake/listing.mjs, then
+  shrunk to 256 x 256 with Pillow, not listing-bake)
+  Tanks, shots and terrain: the game's own models and pictures (Nexin), drawn by the game's own code
+  Ground, lava and metal textures: Poly Haven and ambientCG, CC0 1.0 (see arcade-frontend public/art-textures/tanks/CREDITS.txt and
+    CREDITS-terrain.txt)
