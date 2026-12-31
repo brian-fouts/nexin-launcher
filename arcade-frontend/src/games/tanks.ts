@@ -225,10 +225,12 @@ export default function tanks(c: GameCtx): GameClient {
       if (age >= 0) { q.globalAlpha = Math.min(1, WRECK_S - age); A.put(q, "b-rubble", r.bay ? 1 : 0, r.x, r.y); q.globalAlpha = 1; }
     }
     const put3: { p: (typeof things.placed extends Map<number, infer P> ? P : never) }[] = []; A.warm();
-    for (const b of things.buildings.values()) { A.city(b.team); A.building(q, b, b.kind === "centre" || b.housed, last); }
+    // shadows are part of the pictures and fall down and right, so what stands further that way comes later
+    const stand = [...[...things.buildings.values()].map((b) => ({ z: b.x + b.y + 6, b, p: null })), ...[...things.placed.values()].filter((p) => p.kind === "wall").map((p) => ({ z: p.x + p.y, b: null, p }))].sort((m, n) => m.z - n.z);
+    for (const { b, p } of stand) if (b) { A.city(b.team); A.building(q, b, b.kind === "centre" || b.housed, last); } else A.wall(q, p!);
     for (const p of things.placed.values()) {
       if (p.kind === "turret") { q.globalAlpha = p.type === 2 && p.team === team ? 0.5 : 1; A.foot(q, p); q.globalAlpha = 1; put3.push({ p }); }
-      else if (p.kind === "wall") A.wall(q, p); else { let f = fuses.get(p.id); if (f === undefined) fuses.set(p.id, f = last); A.lying(q, p, last - f); }
+      else if (p.kind !== "wall") { let f = fuses.get(p.id); if (f === undefined) fuses.set(p.id, f = last); A.lying(q, p, last - f); }
     }
     perf.buildings = things.buildings.size; perf.placed = things.placed.size;
     for (const f of feet) if (seen(f.s.x, f.s.y, 1)) A.driver(q, f.s.x, f.s.y, f.s.a, f.team, walker(f.n, f.s, dt));
