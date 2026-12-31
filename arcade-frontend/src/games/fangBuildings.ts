@@ -45,6 +45,8 @@ export const MAX_ARROWS = 64;
 export const GHOST_OK = "#d8c8a0", GHOST_POOR = "#c0504a";
 export const STICK_S = 4;
 export const GATE_OPEN_R = 3.5;
+/** Locked (a player's order for the night), they open only for somebody who goes through. */
+export const GATE_LOCKED_R = 1.8;
 /** A blow on a wall or gate (fx "bhit"): the building shakes this long (s), this far (m) side to side (art ruling: the
  *  hit shows as a wall shake only, no debris, no particles). */
 export const SHAKE_S = 0.1, SHAKE_M = 0.05, SHAKE_HZ = 30;
@@ -251,6 +253,8 @@ export class VillageView {
   private joins = new Map<number, Map<string, Joined>>();
   /** Bid -> the steps at its ends, its own and its neighbours': either wall fading takes them along. */
   private steps = new Map<number, Joined[]>();
+  /** The village's gates are locked: fang.ts sets it from the view. */
+  locked = false;
   private gates = new Map<number, number>(); // bid -> opening 0..1
   private bells = new Map<number, number>(); // bid -> rung at (s)
   private ringing = new Set<number>();
@@ -645,7 +649,7 @@ export class VillageView {
     for (const [bid, open] of this.gates) {
       const p = this.placed.get(bid);
       if (!p) continue;
-      const next = gateStep(open, !(t - (this.held.get(bid) ?? -Infinity) < 0.3) && near(p.cx, p.cy, GATE_OPEN_R), dt);
+      const next = gateStep(open, !(t - (this.held.get(bid) ?? -Infinity) < 0.3) && near(p.cx, p.cy, this.locked ? GATE_LOCKED_R : GATE_OPEN_R), dt);
       if (next !== open) { this.gates.set(bid, next); this.pose(bid, p); this.casters++; }
       if (next <= 0 && this.mending.size) this.mending.delete(bid);
     }

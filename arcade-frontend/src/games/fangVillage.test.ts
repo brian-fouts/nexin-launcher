@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { HUD_BAR, TILE, playArea, rectsOverlap, shopDefLayout, shopLayout, tileRects, tooltip, costText } from "./shopLogic";
 import {
-  BOX, BUILD_SHOP, KINDS, ORDERS, ORDER_KEYS, PICK_KEYS, boxOn, buildItems, buildingRows, firstHint, footprint, nearest, stockCounters,
+  BOX, BUILD_SHOP, KINDS, ORDERS, ORDER_KEYS, LOCK_KEY, lockLine, lockShown, lockTile, PICK_KEYS, boxOn, buildItems, buildingRows, firstHint, footprint, nearest, stockCounters,
   villageOf, villageRows,
   darkFollowersLine, duskDarkLine, sentOutLine, followAct, villagerAt, villageRows as vRows,
 } from "./fangVillage";
@@ -133,6 +133,20 @@ describe("orders on the command bar (WASD is movement only)", () => {
   });
 });
 
+describe("lock the gates (owner 2026-12-31: \"lock the door at night\")", () => {
+  const gate = (stage: number) => [{ kind: "gate", stage }], wall = [{ kind: "wall", stage: 3 }];
+  it("its tile shows at dusk and night with a finished gate, and says what a press does", () => {
+    for (const p of ["dusk", "night"]) expect(lockShown(p, gate(3)), p).toBe(true);
+    for (const p of ["day", "dawn"]) expect(lockShown(p, gate(3)), p).toBe(false);
+    expect(lockShown("night", gate(2)) || lockShown("night", wall)).toBe(false);
+    expect([lockTile(false).label, lockTile(true).label]).toEqual(["Lock gates", "Open gates"]);
+    expect(lockLine(true)).not.toBe(lockLine(false));
+  });
+  it("its key is free: no movement key, no other order's", () => {
+    for (const k of ["w", "a", "s", "d", "b", "r", ...Object.keys(ORDER_KEYS), ...Object.keys(PICK_KEYS)]) expect(k).not.toBe(LOCK_KEY);
+  });
+});
+
 describe("stock in the top bar, villagers in the status box", () => {
   it("food, water, wood, stone in that order; the hungry show in the status rows", () => {
     const v = V(12, 34, 56, 7, 8, 20, 2, 3);
@@ -218,9 +232,9 @@ describe("step 6c followers (cto FO1)", () => {
     expect(villagerAt(chopper, 28.5, 30, 1.5, drawn)).toBe(null); // 1.5 m behind the server spot: 2.9 m from the drawn one
     expect(villagerAt(chopper, 28.5, 30)).toBe(9); // without the offset the old (server-spot) pick
   });
-  it("F sends the id or none; Shift+F sends `all`", () => {
+  it("F sends the id, and nothing with nobody under the cursor; Shift+F sends `all`", () => {
     expect(followAct(false, 5)).toEqual({ t: "order", o: "follow", v: 5 });
-    expect(followAct(false, null)).toEqual({ t: "order", o: "follow" });
+    expect(followAct(false, null)).toBe(null);
     expect(followAct(true, 5)).toEqual({ t: "order", o: "follow", all: true });
   });
   it("the status rows count your followers; the dusk line counts them", () => {

@@ -97,6 +97,21 @@ describe("RP step 13: a broken gate and a torn-down brazier in the village", () 
     for (let i = 61; i <= 140; i++) v.update(i * 33, 0.033, () => true, () => null);
     expect(v.matrices(r.bid).every((m, j) => near(m, shut[j]))).toBe(false);
   });
+  it("locked, it opens only for somebody who goes through, not for a villager who stands near", () => {
+    const v = new VillageView(testKit(), () => 0), r = row("gate", 300, 200);
+    v.setBuildings([r]);
+    const open = () => (v as any).gates.get(r.bid) as number, by = (d: number) => (_x: number, _y: number, reach: number) => d <= reach;
+    let t = 0;
+    const run = (d: number) => { for (let i = 0; i < 60; i++) v.update((t += 50), 0.05, by(d)); };
+    run(3);
+    expect(open()).toBe(1);
+    v.locked = true;
+    run(3);
+    expect(open()).toBe(0);
+    run(0.5);
+    expect(open()).toBe(1);
+  });
+
   it("mended, the gate's leaves swing shut from where they hung to a whole shut gate (no jump)", () => {
     const v = new VillageView(testKit(), () => 0), whole = row("gate", 300, 200), r = { ...whole, sab: true };
     const ref = new VillageView(testKit(), () => 0); ref.setBuildings([whole]); ref.update(0, 0.016, () => false, () => null);

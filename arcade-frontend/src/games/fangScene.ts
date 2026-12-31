@@ -48,6 +48,7 @@ import BITES from "../art/fangBiteStain.json";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { AnimFsm, smithWays } from "../art/animGraph";
 import { BuildingCut, type CutBox } from "./fangBuildingCut";
+import { deckAt, pickShift } from "./fangTowers";
 import { animStep, deerGait, graphOf, isUrgent, playsOnce, viaGaps, wantOf, STEP } from "./fangAnim";
 import { DragView, handAnchor, handBones, lieOffset, yawOfDir, type DragRec, type Hands } from "./fangDrag";
 
@@ -55,6 +56,7 @@ export const MAP = mapData as any;
 const WORLD = MAP.world[0] as number;
 const HF = MAP.height as HeightField;
 export const ground = (x: number, y: number) => groundAt(HF, WORLD, x, y);
+const FLOOR_XZ: [number, number] = [0, 0]; // floorAt's scratch pair
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** A map point (x east, y north) at ground height + `up`, in scene axes. */
 /** draw()'s scratch for toScene (A1: one pair, reused every actor every frame). */
@@ -1115,6 +1117,21 @@ export class FangScene {
     else if (w.b) this.onBlow?.(uid, (w.b.x0 + w.b.x1) / 2, (w.b.y0 + w.b.y1) / 2, w.b.kind === "brazier" || (w.b.stone && w.b.kind !== "storehouse"));
   }
 
+  /** The height a living unit stands at: a manned tower's platform, else the ground. */
+  readonly floorAt = (x: number, y: number): number => {
+    const p = toScene(x, y, FLOOR_XZ);
+    return deckAt(this.village.cutBoxes(), p[0], p[1]) ?? ground(x, y);
+  };
+
+  /** How high over the ground a unit standing at x, y is drawn (0, or a manned tower's platform). */
+  liftAt(x: number, y: number): number { return this.floorAt(x, y) - ground(x, y); }
+
+  /** Where the cursor's ground point lies for a unit at x, y whose drawn body it is on, from where the unit stands. */
+  readonly pickOffset = (u: UnitRow): { ox: number; oy: number } | null => {
+    const o = this.drawnOffset(u.uid), up = this.liftAt(u.x, u.y);
+    return up > 0 ? { ox: o?.ox ?? 0, oy: (o?.oy ?? 0) + pickShift(up, CAM) } : o;
+  };
+
   /** F4: how far a unit is drawn from its server spot (a chopper at its trunk, <= CHOP_DRAW_MAX; a body at its repair or
    *  sabotage, <= WORK_DRAW_MAX), so a click picks
    *  it where it is seen (cto); null for a unit with no actor. */
@@ -1292,7 +1309,7 @@ export class FangScene {
       const ux = u.x + a.ox + (a.lie?.ox ?? 0), uy = u.y + a.oy + (a.lie?.oy ?? 0);
       const sp = toScene(ux, uy, SCENE_XZ), sx = sp[0], sz = sp[1]; // A1: the scratch pair, no [x, y] per actor
       if (!(Math.abs(sx - a.x) < 0.05 && Math.abs(sz - a.z) < 0.05)) { a.x = sx; a.z = sz; this.casters++; } // actors cast (SH8)
-      a.root.position.set(sx, ground(ux, uy), sz);
+      a.root.position.set(sx, a.lying ? ground(ux, uy) : this.floorAt(ux, uy), sz);
       const tf = viewer.timeFactor ?? 1;
       const spd = trackSpeed(a, ux, uy, dt);
       let want = step ? "run" : u.state === STATE.repairing && a.work ? mendClip(a.work.b) : clipFor(u.kind, u.state);
