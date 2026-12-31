@@ -25,7 +25,12 @@ class Open:
 def game(n=2):
     g = Game({})
     for i in range(n):
-        assert g.add_player(f"p{i + 1}", f"Ann {i + 1}")
+        pid = f"p{i + 1}"
+        assert g.add_player(pid, f"Ann {i + 1}")
+        if i < 4:  # the first four each start a city, the others join them in turn
+            g.command(pid, {"act": "start", "site": i})
+        else:
+            g._join(g.players[pid], i % 4)
     g.begin()
     return g
 
@@ -218,9 +223,10 @@ def test_a_shot_hits_the_first_tank_in_its_way():
 
 # -------------------------------------------------------------------- the holding cell
 def test_the_cell_holds_a_person_on_foot_for_fifteen_seconds():
-    g = game(2)
+    g = game(6)  # the sixth is in the second one's city, so it isn't lost
     p = g.players["p2"]
-    g._hurt(p, 100, "p1")
+    g._hurt(p, 100, 1, 0)
+    g.step(D.DT)
     x, y, w, h = drive.cell_box(g.map.sites[p.team])
     run(g, 14.9, p2=D.FWD | D.LEFT | D.FIRE)
     assert p.tank is None and x < p.foot[0] < x + w and y < p.foot[1] < y + h
@@ -231,9 +237,10 @@ def test_the_cell_holds_a_person_on_foot_for_fifteen_seconds():
 
 
 def test_nobody_in_the_cell_can_be_hit():
-    g = game(2)
+    g = game(6)  # the sixth is in the second one's city, so it isn't lost
     p = g.players["p2"]
-    g._hurt(p, 100, "p1")
+    g._hurt(p, 100, 1, 0)
+    g.step(D.DT)
     put(g, "p1", p.foot[0], p.foot[1] + 8, -math.pi / 2)
     run(g, 5, p1=D.FIRE)
     assert p.deaths == 1
@@ -295,7 +302,7 @@ def test_sounds_and_shots_far_away_are_not_told_either():
 
 
 def test_a_watcher_sees_nothing_of_the_map():
-    assert set(game(2).view(None)) == {"t", "bv", "board"}
+    assert set(game(2).view(None)) == {"t", "bv", "board", "teams"}
 
 
 def test_the_player_list_goes_out_only_when_it_changed():

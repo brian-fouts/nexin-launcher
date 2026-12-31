@@ -222,6 +222,9 @@ async def test_nobody_ever_plays_for_a_person(slug, swap):
         assert g.names.keys() == {r.ords[w] for w in "ac"}
         people.pop(r.ords["b"])
         g.opened = True
+    if slug == "nexin-tanks":  # everybody arrives in the main menu: put them in tanks of cities of their own
+        for i, w in enumerate(sorted(people)):
+            g.command(w, {"act": "start", "site": i})
     n_bots = len(g.bots)
     assert people.keys() <= g.names.keys() and not people.keys() & g.bots
     assert n_bots or catalog.GAMES[slug].lobby["bots"] == "none"

@@ -1,0 +1,363 @@
+"""Nexin Tanks, build 2 in the running game: the main menu, mayors, building, items, turrets, raids and what a page is told."""
+import json
+import math
+
+import pytest
+
+from arcade.games import tanks_data as D
+from arcade.games.tanks import MENU, Game, kept
+from arcade.tests.test_tanks import game, put, run
+
+
+def act(g, pid, name, **more):
+    g.command(pid, {"act": name, **more})
+
+
+def city(g, pid="p1"):
+    return g.cities[g.players[pid].team]
+
+
+def rich(g, pid="p1"):
+    c = city(g, pid)
+    c.coins = 10 ** 6
+    c.known |= set(D.ITEMS) - {"orb"}
+    return c
+
+
+def give(g, pid, item, n=1):
+    g.players[pid].bag[item] = n
+
+
+def heard(g, k, **more):
+    return [e for e in g.fx if e["k"] == k and all(e.get(a) == b for a, b in more.items())]
+
+
+def build(g, kind, item=None, x=90, y=70):
+    act(g, "p1", "build", kind=kind, item=item, x=x, y=y)
+    return city(g).find(kind, item)
+
+
+# ------------------------------------------------------------------ the main menu
+def test_everybody_arrives_in_the_main_menu_and_starts_a_city():
+    g = Game({})
+    g.add_player("a", "Ann")
+    v = g.view("a")
+    assert v["menu"]["news"] is None and "me" not in v and "th" not in v
+    act(g, "a", "start", site=2)
+    p = g.players["a"]
+    assert p.team == 2 and p.tank and g.teams[2].mayor == p.n and g.cities[2].coins == D.START_COINS
+    g.add_player("b", "Bo")
+    act(g, "b", "start", site=2)
+    assert g.players["b"].team == MENU and heard(g, "no", to="b", why="taken")
+
+
+def test_asking_to_join_and_the_mayors_answer():
+    g = game(1)
+    g.add_player("b", "Bo")
+    b = g.players["b"]
+    act(g, "b", "ask", team=0)
+    assert g.view("b")["menu"]["asked"] == 0 and g.view("p1")["own"]["asks"] == [[b.n, "Bo"]]
+    act(g, "p1", "answer", n=b.n, yes=False)
+    assert b.team == MENU and b.news == ["declined", ""]
+    act(g, "b", "ask", team=0)
+    assert b.news == ["wait", ""]
+    g.t += D.ASK_AGAIN
+    act(g, "b", "ask", team=0)
+    act(g, "b", "answer", n=b.n, yes=True)  # not theirs to say
+    assert b.team == MENU
+    act(g, "p1", "answer", n=b.n, yes=True)
+    assert b.team == 0 and b.tank
+
+
+def test_an_unanswered_request_ends_by_itself_and_is_never_a_yes():
+    g = game(1)
+    g.add_player("b", "Bo")
+    act(g, "b", "ask", team=0)
+    for _ in range(round((D.REQUEST_SECONDS + 1) * D.TICK)):
+        g.step(D.DT)
+    assert g.players["b"].news == ["silent", ""] and g.players["b"].team == MENU
+
+
+def test_fired_means_the_main_menu_with_nothing():
+    g = game(5)
+    p = g.players["p5"]
+    give(g, "p5", "laser", 5)
+    act(g, "p5", "fire", n=g.players["p1"].n)
+    assert g.players["p1"].team == 0
+    act(g, "p1", "fire", n=p.n)
+    assert p.team == MENU and not p.bag and p.news == ["fired", ""] and not p.tank
+
+
+# ------------------------------------------------------------------ mayors and losing
+def test_the_mayor_dies_and_a_teammate_is_mayor_in_the_same_step():
+    g = game(5)
+    a, b = g.players["p1"], g.players["p5"]
+    g._hurt(a, 100, g.players["p2"].n, 1)
+    g.step(D.DT)
+    assert a.foot and g.teams[0].mayor == b.n and heard(g, "mayor", n=b.n)
+    run(g, 16)
+    assert a.tank and g.teams[0].mayor == b.n
+
+
+def test_a_team_all_in_the_cell_has_lost_and_its_city_is_gone():
+    g = game(6)
+    g._hurt(g.players["p1"], 100, g.players["p2"].n, 1)
+    g.step(D.DT)
+    assert 0 in g.cities
+    n = len(g.field.solids)
+    g._hurt(g.players["p5"], 100, g.players["p2"].n, 1)
+    g.step(D.DT)
+    assert 0 not in g.cities and 0 not in g.teams and len(g.field.solids) == n - 2
+    assert g.players["p1"].news == ["wiped", "Ann 2"] and g.players["p1"].team == g.players["p5"].team == MENU
+    act(g, "p1", "start", site=0)
+    assert g.players["p1"].tank
+
+
+def test_two_that_destroy_each_other_in_one_step_both_lose():
+    g = game(2)
+    g._hurt(g.players["p1"], 100, g.players["p2"].n, 1)
+    g._hurt(g.players["p2"], 100, g.players["p1"].n, 0)
+    g.step(D.DT)
+    assert not g.cities and [p.team for p in g.players.values()] == [MENU, MENU]
+
+
+def test_the_last_one_leaving_takes_the_city_along():
+    g = game(2)
+    act(g, "p1", "leave")
+    g.step(D.DT)
+    assert set(g.cities) == {1}
+
+
+# ------------------------------------------------------------------ building
+def test_only_the_mayor_builds_and_it_costs_coins():
+    g = game(5)
+    c = city(g)
+    act(g, "p5", "build", kind="house", item=None, x=90, y=70)
+    assert c.count("house") == 1
+    b = build(g, "house")
+    assert b and c.count("house") == 2 and c.coins == D.START_COINS - D.COST["house"] and b.id != 0
+
+
+@pytest.mark.parametrize("bad", [{}, {"kind": 1}, {"kind": "house", "x": "1", "y": 2}, {"kind": "house", "x": 1.5, "y": 2},
+                                 {"kind": "centre", "x": 90, "y": 70}, {"kind": "factory", "item": "gun", "x": 90, "y": 70},
+                                 {"kind": "house", "x": 10 ** 12, "y": 0}, {"kind": "house", "item": [], "x": 90, "y": 70}])
+def test_nonsense_builds_nothing(bad):
+    g = game(1)
+    act(g, "p1", "build", **bad)
+    for name in ("answer", "name", "fire", "raze", "use", "ask", "start", "nothing"):
+        act(g, "p1", name, n="x", id="x", item=5, team=[], site="0")
+    assert len(city(g).buildings) == 2
+
+
+def test_nobody_builds_over_the_cell_the_arrival_ground_or_a_tank():
+    g = game(1)
+    rich(g)
+    for x, y, w, h in kept(city(g).site):
+        build(g, "house", x=int(x), y=int(y))
+    put(g, "p1", 93, 73)
+    build(g, "house")
+    assert city(g).count("house") == 1 and len(heard(g, "no", why="room")) == 3
+
+
+def test_a_building_stops_tanks_but_its_bay_lets_them_in():
+    g = game(1)
+    rich(g)
+    b = build(g, "factory", "wall")
+    put(g, "p1", 93, 80, -math.pi / 2)
+    run(g, 3, p1=D.FWD)
+    x, y = g.players["p1"].tank[:2]
+    assert b.on_bay(x, y) and y == pytest.approx(b.y + 4 + D.TANK_R, abs=0.1)
+
+
+# ------------------------------------------------------------------ items
+def test_research_then_a_factory_makes_items_and_a_tank_takes_them_from_the_bay():
+    g = game(1)
+    c = city(g)
+    c.coins = 10 ** 5
+    build(g, "research", "laser", 90, 70)
+    run(g, D.RESEARCH_SECONDS + 0.1, p1=D.FWD * 0)
+    assert "laser" in c.known
+    f = build(g, "factory", "laser", 90, 80)
+    run(g, D.MAKE["laser"] * 3 + 0.2)
+    assert f.stock == 3
+    put(g, "p1", 93, 85)
+    act(g, "p1", "grab")
+    assert g.players["p1"].bag == {"laser": 3} and f.stock == 0
+    put(g, "p1", 93, 90)
+    run(g, 0.05, p1=D.BEAM)
+    assert g.players["p1"].bag["laser"] == 2 and heard(g, "shot", w=1)
+
+
+def test_dying_loses_everything_you_carry():
+    g = game(5)
+    give(g, "p1", "wall", 3)
+    g._hurt(g.players["p1"], 100, 0, 1)
+    g.step(D.DT)
+    assert g.players["p1"].bag == {}
+
+
+def test_losing_a_factory_takes_its_items_from_every_bag_and_switches_its_turrets_off():
+    g = game(5)
+    rich(g)
+    for i, kind in enumerate(("research", "factory")):
+        build(g, kind, "base", 90, 70 + 8 * i)
+    give(g, "p1", "base")
+    give(g, "p5", "base")
+    put(g, "p1", 90, 88)
+    act(g, "p1", "use", item="base")
+    q = next(iter(g.field.things.values()))
+    assert q.kind == "turret" and g._works(0, "base")
+    act(g, "p1", "raze", id=city(g).find("factory", "base").id)
+    assert g.players["p5"].bag == {} and not g._works(0, "base") and q.id in g.field.things
+    build(g, "factory", "base", 90, 78)
+    run(g, D.REARM + 0.1)
+    assert g._works(0, "base")
+
+
+def test_a_medkit_and_the_hospital_repair():
+    g = game(1)
+    rich(g)
+    p = g.players["p1"]
+    give(g, "p1", "medkit")
+    act(g, "p1", "use", item="medkit")
+    assert p.bag["medkit"] == 1 and heard(g, "no", why="healthy")
+    p.hp = 10
+    act(g, "p1", "use", item="medkit")
+    assert p.hp == 100 and p.bag["medkit"] == 0
+    h = build(g, "hospital")
+    assert h.housed
+    put(g, "p1", 93, 75)
+    p.hp = 50
+    run(g, 1)
+    assert p.hp == pytest.approx(70, abs=1)
+
+
+# ------------------------------------------------------------------ raids
+def test_a_building_without_housing_falls_to_one_shot_and_a_housed_one_does_not():
+    g = game(2)
+    c = rich(g)
+    b = build(g, "factory", "wall")
+    assert b.housed
+    put(g, "p2", 93, 82, -math.pi / 2)
+    run(g, 1, p2=D.FIRE)
+    assert b.id in c.buildings
+    act(g, "p1", "raze", id=c.find("house").id)
+    assert not b.housed
+    was = g.cities[1].coins
+    run(g, 1, p2=D.FIRE)
+    assert b.id not in c.buildings and g.cities[1].coins >= was + D.RAID["building"] and g.players["p2"].razed == 1
+
+
+def test_a_bomb_destroys_a_housed_building_but_never_the_command_centre():
+    g = game(2)
+    c = city(g)
+    house = c.find("house")
+    give(g, "p2", "bomb", 5)
+    put(g, "p2", house.x + 3, house.y + 9.2, -math.pi / 2)
+    act(g, "p2", "use", item="bomb")
+    run(g, D.BOMB_FUSE + 0.1)
+    assert c.find("house") is None
+    put(g, "p2", c.centre.x + 3, c.centre.y + 9.2, -math.pi / 2)
+    act(g, "p2", "use", item="bomb")
+    run(g, D.BOMB_FUSE + 0.1)
+    assert c.centre.id in c.buildings
+
+
+def test_a_turret_tricked_into_shooting_its_own_team_is_the_rivals_kill():
+    g = game(6)
+    a, foe = g.players["p1"], g.players["p2"]
+    g._hurt(a, 100, 0, 0, foe.n)
+    g.step(D.DT)
+    assert foe.kills == 1 and a.foot
+
+
+def test_a_dfg_holds_a_rival_for_three_seconds():
+    g = game(2)
+    give(g, "p1", "dfg")
+    put(g, "p1", 100, 92)
+    act(g, "p1", "use", item="dfg")
+    put(g, "p1", 100, 80)
+    put(g, "p2", 98.3, 92)
+    run(g, 0.1, p2=D.FWD)
+    x = g.players["p2"].tank[0]
+    run(g, D.FREEZE - 0.3, p2=D.FWD | D.FIRE)
+    assert g.players["p2"].tank[0] == x and not heard(g, "shot", o=g.players["p2"].n)
+    run(g, 1.5, p2=D.FWD)
+    assert g.players["p2"].tank[0] > x
+
+
+# ------------------------------------------------------------------ what a page is told
+def test_a_rival_is_told_nothing_of_hidden_things_but_your_team_is():
+    g = game(2)
+    rich(g)
+    for item in ("mine", "dfg", "sleeper"):
+        give(g, "p1", item)
+        put(g, "p1", 90, 84)
+        act(g, "p1", "use", item=item)
+    put(g, "p1", 92, 95)
+    put(g, "p2", 100, 90)
+    hidden = {q.id for q in g.field.things.values()}
+    assert len(hidden) == 3
+    mine = {r[0] for r in g.view("p1")["th"]}
+    foe = json.dumps(g.view("p2"))
+    assert hidden <= mine and not hidden & {r[0] for r in json.loads(foe)["th"]}
+    assert not any(g.fx_visible("p2", e) for e in heard(g, "used"))
+
+
+def test_things_go_out_once_and_again_when_they_change_or_leave_the_screen():
+    g = game(1)
+    v = g.view("p1")
+    assert len(v["th"]) == 2 and "own" in v
+    w = g.view("p1", v["bv"])
+    assert "th" not in w and "un" not in w and "own" not in w
+    put(g, "p1", 200, 200)
+    assert len(g.view("p1", v["bv"])["un"]) == 2
+    put(g, "p1", 76, 84)
+    assert len(g.view("p1", v["bv"])["th"]) == 2
+    assert "th" in g.view("p1")  # a fresh page starts from nothing
+
+
+def test_a_rivals_coins_and_plans_are_never_told():
+    g = game(2)
+    rich(g)
+    v = json.dumps(g.view("p2"))
+    assert "1000000" not in v and str(g.view("p2")["own"]["known"]) == "[]"
+
+
+def test_ten_minutes_without_a_key_or_click_ends_it_after_a_warning():
+    g = game(2)
+    for _ in range(round((D.AWAY_SECONDS - 5) * D.TICK)):
+        if g.steps % 90 == 0:
+            act(g, "p2", "here")
+        g.step(D.DT)
+    assert heard(g, "idle", to="p1") and "p1" in g.players and not heard(g, "idle", to="p2")
+    run(g, 6)
+    assert "p1" not in g.players and "p2" in g.players and heard(g, "away", to="p1")
+
+
+def test_a_full_game_with_big_cities_is_quick_and_small():
+    import time
+    g = game(16)
+    for t, c in g.cities.items():
+        c.coins, c.known = 10 ** 6, set(D.ITEMS)
+        x0, y0 = c.site[:2]
+        for k in range(24):
+            c.build("house" if k % 3 == 0 else "factory", None if k % 3 == 0 else D.ITEMS[k % 9], x0 - 50 + k % 8 * 8, y0 + 20 + k // 8 * 8)
+        for b in c.buildings.values():
+            g.field.unblock(b.id)
+            g.field.block(b.id, b.solid)
+        for k in range(D.TURRETS_MAX):
+            g.field.put("base", (x0 - 30 + k * 3, y0 + 45, math.pi / 2, 0), t, "p1")
+    for i, p in enumerate(g.players.values()):
+        p.tank[:] = [46.0 + i * 3, 128.0, i * 0.4, 0.0]
+    took, sizes = [], []
+    for k in range(240):
+        for pid, p in g.players.items():
+            p.hp = 10 ** 9
+            g.command(pid, {"n": p.last + 1, "k": [D.FIRE | (D.LEFT if p.n % 2 else D.FWD)]})
+        t0 = time.perf_counter()
+        g.step(D.DT)
+        if k % 2:
+            sizes += [len(json.dumps(g.view(pid, g.board_v), separators=(",", ":"))) for pid in ("p1", "p9")]
+        took.append(time.perf_counter() - t0)
+    assert sorted(took)[120] < 0.008 and sorted(sizes)[len(sizes) // 2] < 2600
