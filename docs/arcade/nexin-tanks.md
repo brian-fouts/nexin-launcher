@@ -681,6 +681,9 @@ enough players so everyone will have their own tank".
 
 **What the first version does so this fits in later**, at almost no cost:
 
+- **The tank model has a separate turret on top** (owner, 2026-12-31: "ideally the tank you choose would have a seperate turret on
+  top that could be controlled by another player if we decide to support that later"). Hull and turret are separate pictures from
+  the start. For now the turret is locked facing forward, because tanks shoot straight ahead.
 - Players and tanks are separate things in the code (the holding cell needs this already: a player there has no tank), and a tank has a list of seats. For now there is one seat: the driver.
 - Every gun has its own direction. For now it always equals the tank's.
 - The tank is drawn as body and gun in separate layers, and there is room for a second gun on top.
