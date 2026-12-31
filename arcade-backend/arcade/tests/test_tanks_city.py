@@ -1,0 +1,211 @@
+"""Nexin Tanks, cities: housing, coins, research and factories (docs/arcade/nexin-tanks.md)."""
+import itertools
+
+import pytest
+
+from arcade.games import tanks_data as D
+from arcade.games import tanks_map
+from arcade.games.tanks_city import City, share_houses
+
+
+class Open:
+    def at(self, x, y):
+        return 0
+
+
+def city(coins=1e6):
+    c = City(0, (76, 76, 1, 1), itertools.count(1).__next__)
+    c.coins = coins
+    return c
+
+
+def run(c, seconds, **k):
+    return [e for _ in range(round(seconds * D.TICK)) for e in c.step(D.DT, **k)]
+
+
+def know(c, *items):
+    c.known.update(items)
+
+
+# ------------------------------------------------------------------ housing
+def test_a_house_gives_to_the_closest_two_buildings_whenever_they_were_built():
+    assert share_houses([(1, 0, 0)], [(2, 20, 0), (3, 10, 0), (4, 5, 0)]) == {3, 4}
+
+
+def test_a_house_too_far_away_gives_nothing():
+    assert share_houses([(1, 0, 0)], [(2, 30, 0), (3, 30.1, 0)]) == {2}
+
+
+def test_at_three_houses_a_building_one_that_cannot_be_completed_leaves_them_to_the_next():
+    houses = [(1, 0, 0), (2, 2, 0), (3, 4, 0), (4, 40, 0)]
+    assert share_houses(houses, [(5, 1, 1), (6, 38, 0)], per=3) == {5}
+    # 6 is closest to house 4 and takes it first, but can never have three
+    assert share_houses(houses[1:], [(6, 41, 0), (5, 20, 0)], per=3) == {5}
+
+
+def test_losing_a_house_stops_two_buildings_at_most():
+    c = city()
+    c.build("research", "laser", 90, 80)
+    c.build("research", "medkit", 60, 90)
+    c.build("house", None, 100, 90)
+    c.build("research", "bomb", 100, 100)
+    c.build("research", "base", 108, 90)
+    works = [b for b in c.buildings.values() if b.kind == "research"]
+    assert all(b.housed for b in works)
+    c.lose(next(b.id for b in c.buildings.values() if b.x == 100 and b.y == 90))
+    assert sum(not b.housed for b in works) == 2
+
+
+def test_the_mayor_hears_what_a_place_would_do_to_the_housing():
+    c = city()
+    a, b = c.build("research", "laser", 90, 73), c.build("research", "medkit", 100, 73)
+    assert c.housing_if("factory", 104, 80) == (False, [])
+    assert c.housing_if("factory", 82, 80) == (True, [b.id])
+    assert c.housing_if("house", 104, 80) == (True, [])
+    assert a.housed and b.housed  # asking changes nothing
+
+
+# ------------------------------------------------------------------ building
+def test_a_city_starts_with_a_command_centre_a_house_and_six_hundred_coins():
+    c = City(0, (76, 76, 1, 1), itertools.count(1).__next__)
+    assert sorted(b.kind for b in c.buildings.values()) == ["centre", "house"] and c.coins == 600 and c.income == 10
+
+
+def test_on_every_site_the_starter_city_stands_on_open_ground():
+    m = tanks_map.load()
+    for s in m.sites:
+        for b in City(0, s, itertools.count(1).__next__).buildings.values():
+            assert not any(m.at(b.x + i + 0.5, b.y + j + 0.5) for i in range(6) for j in range(6))
+
+
+def test_lasers_come_first_and_each_research_needs_the_one_before():
+    c = city()
+    assert c.why_not("house") is None and c.why_not("research", "laser") is None
+    for item in D.ITEMS[1:]:
+        assert c.why_not("research", item) == "research"
+    assert c.why_not("factory", "laser") == "research" == c.why_not("hospital")
+    know(c, "laser")
+    assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "medkit", "dfg", "bomb", "base"}
+    know(c, "medkit")
+    assert c.why_not("hospital") is None
+
+
+@pytest.mark.parametrize("ask", [("centre", None), ("house", "laser"), ("research", None), ("research", "gun"), (None, None), ("x", [])])
+def test_nonsense_is_never_built(ask):
+    try:
+        assert city().why_not(*ask) == "nonsense"
+    except TypeError:
+        pytest.fail("it must not trip over an odd message")
+
+
+def test_one_of_each_and_only_with_enough_coins():
+    c = city(299)
+    assert c.why_not("research", "laser") == "coins"
+    c.coins = 300
+    c.build("research", "laser", 90, 73)
+    assert c.coins == 0 and c.why_not("research", "laser") == "have"
+
+
+def test_a_building_needs_open_ground_inside_the_city():
+    c, m = city(), Open()
+    assert c.fits(m, 90, 80) and not c.fits(m, 84, 75) and c.fits(m, 88, 75)  # the house stands at 82, 73
+    assert c.fits(m, 130, 80) and not c.fits(m, 131, 80) and c.fits(m, 16, 16) and not c.fits(m, 15, 16)
+    assert not c.fits(m, 90, 80, blocked=[(95.5, 85.5, 2, 2)]) and not c.fits(m, 90.0, 80)
+    real = tanks_map.load()
+    for x in range(20, 130):
+        if c.fits(real, x, 60):
+            assert not any(real.at(x + i + 0.5, 60 + j + 0.5) for i in range(6) for j in range(6))
+
+
+# ------------------------------------------------------------------ time and money
+def test_the_first_laser_is_there_after_twenty_five_seconds():
+    c = City(0, (76, 76, 1, 1), itertools.count(1).__next__)
+    c.build("research", "laser", 90, 80)
+    assert run(c, 19.9) == [] and run(c, 0.2) == [("research", "laser")]
+    f = c.build("factory", "laser", 66, 84)
+    assert f.housed and c.income == 12
+    assert run(c, 5.1) == [("item", "laser")] and f.stock == 1
+
+
+def test_a_whole_city_earns_thirty_two_and_fifty_four_without_research():
+    c = city()
+    know(c, *D.ITEMS)
+    for i in range(11):
+        c.build("house", None, 20 + 7 * i, 100)
+    for i, item in enumerate(D.ITEMS):
+        c.build("research", item, 20 + 7 * i, 93)
+        c.build("factory", item, 20 + 7 * i, 107)
+    assert all(b.housed for b in c.buildings.values()) and c.income == 32
+    for b in [b for b in c.buildings.values() if b.kind == "research"]:
+        c.lose(b.id)
+    assert c.income == 54
+
+
+def test_coins_stop_at_nothing_and_research_waits():
+    c = city()
+    know(c, "laser", "base")
+    c.build("house", None, 100, 100)
+    c.build("house", None, 60, 100)
+    for i, item in enumerate(("laser", "medkit", "dfg", "bomb", "base", "wall")):
+        c.build("research", item, 60 + 8 * i, 92)
+    c.coins = 0.0
+    assert c.income == -2 and run(c, 30) == [] and c.coins == 0
+
+
+def test_a_factory_stops_without_its_research_but_still_earns():
+    c = city()
+    lab = c.build("research", "laser", 90, 80)
+    run(c, 20.1)
+    f = c.build("factory", "laser", 66, 84)
+    c.lose(lab.id)
+    assert run(c, 20) == [] and f.stock == 0 and c.income == 14 and "laser" in c.known
+    c.build("research", "laser", 90, 80)
+    assert run(c, 19) == [] and ("item", "laser") in run(c, 7)
+
+
+def test_a_bay_fills_up_and_a_player_takes_what_they_can_carry():
+    c = city()
+    c.build("research", "medkit", 90, 80).done = True
+    f = c.build("factory", "medkit", 66, 84)
+    run(c, 100)
+    assert f.stock == 4 and c.take(f, 1) == 1 and c.take(f, 2) == 0 and f.stock == 3
+
+
+def test_one_orb_at_a_time():
+    c = city()
+    c.build("research", "orb", 90, 80).done = True
+    f = c.build("factory", "orb", 66, 84)
+    assert run(c, 200) == [("item", "orb")] and c.take(f, 0) == 1
+    assert run(c, 100, held=("orb",)) == [] and run(c, 60.1) == [("item", "orb")]
+
+
+def test_what_a_lost_factory_made_goes_dark_until_twenty_seconds_after_it_is_rebuilt():
+    c = city()
+    know(c, "base")
+    assert c.works("base")
+    f = c.build("factory", "base", 66, 84)
+    assert c.works("base") and c.lose(f.id) == "base" and not c.works("base")
+    run(c, 60)
+    assert not c.works("base")
+    c.build("factory", "base", 66, 84)
+    run(c, 19.8)
+    assert not c.works("base")
+    run(c, 0.4)
+    assert c.works("base")
+
+
+def test_a_city_can_be_orbed_from_nine_works_or_its_orb_research_and_stays_so():
+    c = city()
+    know(c, *D.ITEMS)
+    ids = [c.build("research", item, 20 + 7 * i, 93).id for i, item in enumerate(D.ITEMS[:9]) if item != "orb"]
+    assert not c.orbable
+    ids.append(c.build("factory", "laser", 20, 107).id)
+    assert c.orbable
+    for i in ids:
+        c.lose(i)
+    assert c.orbable
+    d = city()
+    know(d, "bomb")
+    d.build("research", "orb", 90, 80)
+    run(d, 60.1)
+    assert d.orbable

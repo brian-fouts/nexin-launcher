@@ -45,3 +45,43 @@ QUEUE_MAX = 5  # steps waiting before the oldest are skipped
 HOLD_STEPS = 6  # steps without word from the page during which the last keys still count
 
 TEAMS = ("Red", "Blue", "Green", "Yellow", "Purple", "Cyan", "Pink", "White")
+
+# ---------------------------------------------------------------- cities (build 2)
+ITEMS = ("laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine")
+TURRETS = ("base", "plasma", "sleeper")
+NEEDS = {"laser": None, "medkit": "laser", "dfg": "laser", "bomb": "laser", "orb": "bomb", "rocket": "orb",
+         "base": "laser", "plasma": "base", "sleeper": "base", "wall": "base", "mine": "base"}
+CARRY = {"laser": 15, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 10, "base": 2, "plasma": 1, "sleeper": 2, "wall": 5,
+         "mine": 3, "dfg": 2}
+MAKE = {"laser": 5.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 8.0, "base": 20.0, "plasma": 40.0,
+        "sleeper": 20.0, "wall": 8.0, "mine": 15.0, "dfg": 15.0}
+STOCK = 2  # a bay holds this many full loads of its item (the orb: one)
+
+BUILD = 6  # a building is this many tiles wide and high
+BAY = 2  # its bay: the bottom rows
+REACH = 60.0  # a city is built within this of its command centre, along each axis
+START_COINS = 600
+COST = {"house": 100, "research": 300, "factory": 300, "hospital": 500}
+ORB_COST = {"research": 1800, "factory": 2700}
+INCOME, EARNS, UPKEEP = 10.0, 4.0, 2.0  # command centre, a working factory, a research facility: coins a second
+RESEARCH_SECONDS, ORB_RESEARCH_SECONDS = 20.0, 60.0
+HOUSES_PER_BUILDING = 0.5  # the owner's multiplier; may go up to 3
+HOUSE_RANGE = 30.0
+HOUSES_MAX = 20
+ORBABLE_WORKS = 9  # research facilities and factories that make a city big enough to orb
+WHOLE_CITY = 36  # buildings in a complete city
+REARM = 20.0  # what a lost factory made works again this long after it is rebuilt
+RAID = {"kill": 50, "building": 100}
+HEAL = 20.0  # a hospital's bay, health a second
+
+# damage, health, every type: 10 tiles of range, a shot per half second, 20 tiles/s
+TURRET = {"base": (10, 200), "plasma": (20, 400), "sleeper": (5, 100)}
+TURRET_RANGE, TURRET_EVERY, TURRET_SPEED, TURRET_FLIES = 10.0, 0.5, 20.0, 15.0
+TURRET_NEAR = 12.0  # of the middle of one of your own buildings
+TURRETS_MAX, WALLS_MAX, MINES_MAX, DFGS_MAX = 20, 60, 20, 10
+SLEEPER_SHOWS = 3.0
+WALL_HP, WALL_LONG = 300, 3
+LASER = {"dmg": 25, "every": 0.5, "range": 13.0, "speed": 28.0}
+MINE_DMG, MINE_R = 60, 1.2
+FREEZE, FREEZE_FREE = 3.0, 3.0
+BOMB_FUSE, BOMB_HITS, BOMB_REACH = 5.0, 3, 1.5
