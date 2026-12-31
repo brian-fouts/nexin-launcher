@@ -36,6 +36,7 @@ HELD = {  # what the one who drops out was holding or had ordered when the line 
     "capture-the-flag": [{"mx": 0, "my": 0, "go": [900, 500], "ax": 900, "ay": 500, "fire": True}],
     "skimmer-skirmish": [{"mx": 1, "my": 0, "ax": 900, "ay": 500, "fire": True, "fire2": True}],
     "nexin-nebula": [{"mx": 0, "my": 0}, {"mx": 1, "my": 0, "aim": 0.5, "fire": True}],
+    "nexin-tanks": [{"n": 0, "k": [17, 17, 17]}],
     "of-fire-and-fang": [{"t": "move", "dx": 1, "dy": 0}],
     "ice-shenanigans": [{"kx": 1, "ky": 0}],
     "polar-pickup": [{"kx": 1, "ky": 0}],
@@ -67,6 +68,8 @@ def record(g, pid):
 def spot(g, pid):
     """Where a person's character is (None: the game has none)."""
     r = record(g, pid)
+    if "tank" in r:  # Nexin Tanks: in their tank, or on foot in the holding cell
+        return tuple((r["tank"] or r["foot"])[:2])
     return (r["x"], r["y"]) if "x" in r else None
 
 

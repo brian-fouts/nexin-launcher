@@ -1,0 +1,326 @@
+"""Nexin Tanks, build 1: the map, driving, the cannon, the holding cell and what a page is told."""
+import json
+import math
+import time
+from collections import deque
+from pathlib import Path
+
+import pytest
+
+from arcade import catalog
+from arcade.games import tanks_data as D
+from arcade.games import tanks_drive as drive
+from arcade.games import tanks_map
+from arcade.games.tanks import Game, cell_walls
+
+FRONT = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games"
+
+
+class Open:
+    """Ground without end."""
+    def at(self, x, y):
+        return 0
+
+
+def game(n=2):
+    g = Game({})
+    for i in range(n):
+        assert g.add_player(f"p{i + 1}", f"Ann {i + 1}")
+    g.begin()
+    return g
+
+
+def put(g, pid, x, y, a=0.0):
+    g.players[pid].tank[:] = [float(x), float(y), a, 0.0]
+
+
+def run(g, seconds, **keys):
+    """Steps the game while each named player's page sends its keys, one per step."""
+    for _ in range(round(seconds * D.TICK)):
+        for pid, k in keys.items():
+            if pid in g.players:
+                g.command(pid, {"n": g.players[pid].last + 1, "k": [k]})
+        g.step(D.DT)
+
+
+# -------------------------------------------------------------------- map
+def test_every_site_has_the_same_ground_and_neighbours_are_a_minute_apart():
+    m = tanks_map.load()
+    a = m.sites[0]
+    for cx, cy, sx, sy in m.sites[1:]:
+        for dy in range(-60, 60, 3):
+            for dx in range(-60, 60, 3):
+                assert m.at(cx + sx * (dx + 0.5), cy + sy * (dy + 0.5)) == m.at(a[0] + dx + 0.5, a[1] + dy + 0.5)
+    assert (m.sites[1][0] - a[0]) / D.SPEED == 60
+
+
+def test_nothing_stands_close_to_a_centre_and_there_is_lava_and_rock():
+    m = tanks_map.load()
+    for cx, cy, _, _ in m.sites:
+        assert not any(m.at(cx + x + 0.5, cy + y + 0.5) for x in range(-6, 6) for y in range(-6, 6))
+        x, y, w, h = drive.cell_box((cx, cy, *next(s[2:] for s in m.sites if s[:2] == (cx, cy))))
+        assert not any(m.at(x + i, y + j) for i in range(-1, int(w) + 2) for j in range(-1, int(h) + 2))
+    assert m.tiles.count(1) > 5000 and m.tiles.count(2) > 5000
+
+
+def test_a_tank_reaches_every_city_and_all_open_ground():
+    m = tanks_map.load()
+    w = m.w
+    free = bytearray(w * w)
+    for y in range(1, w - 1):
+        for x in range(1, w - 1):
+            free[y * w + x] = not any(m.tiles[(y + j) * w + x + i] for j in (-1, 0, 1) for i in (-1, 0, 1))
+    seen, q = bytearray(w * w), deque([m.sites[0][:2]])
+    seen[m.sites[0][1] * w + m.sites[0][0]] = 1
+    while q:
+        x, y = q.popleft()
+        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            k = (y + b) * w + x + a
+            if free[k] and not seen[k]:
+                seen[k] = 1
+                q.append((x + a, y + b))
+    assert all(seen[s[1] * w + s[0]] for s in m.sites)
+    # ground no tank can get near would look like a place to go
+    lost = sum(1 for y in range(2, w - 2) for x in range(2, w - 2) if not m.tiles[y * w + x]
+               and not any(seen[(y + j) * w + x + i] for j in (-1, 0, 1) for i in (-1, 0, 1)))
+    assert lost < w * w * 0.002
+
+
+def test_the_page_has_the_same_map_and_the_drives_are_current():
+    if not FRONT.exists():
+        pytest.skip("no frontend beside this backend")
+    from arcade.tools import tanks_drive_record
+    assert (FRONT / "tanksMap.json").read_text() == tanks_map.FILE.read_text()
+    assert json.loads((FRONT / "tanksDrive.fixture.json").read_text()) == json.loads(json.dumps(tanks_drive_record.record()))
+
+
+# -------------------------------------------------------------------- driving
+def test_full_speed_in_half_a_second_and_a_stop_as_fast():
+    s = (0.0, 0.0, 0.0, 0.0)
+    for _ in range(15):
+        s = drive.drive(Open(), *s, D.FWD)
+    assert s[3] == pytest.approx(6.0)
+    for _ in range(15):
+        s = drive.drive(Open(), *s, 0)
+    assert s[3] == pytest.approx(0.0)
+    for _ in range(30):
+        s = drive.drive(Open(), *s, D.BACK)
+    assert s[3] == pytest.approx(-3.0)
+
+
+def test_it_never_moves_sideways_and_turns_half_a_circle_a_second():
+    s = (0.0, 0.0, 0.0, 0.0)
+    for _ in range(30):
+        s = drive.drive(Open(), *s, D.RIGHT)
+    assert (s[0], s[1]) == (0.0, 0.0) and abs(abs(s[2]) - math.pi) < 1e-9
+    for _ in range(60):
+        x, y, a, v = s
+        s = drive.drive(Open(), *s, D.FWD | D.LEFT)
+        off = (s[0] - x) * -math.sin(s[2]) + (s[1] - y) * math.cos(s[2])
+        assert abs(off) < 1e-9
+
+
+def test_lava_rock_and_walls_stop_a_tank():
+    m = tanks_map.load()
+    for k in range(40):
+        a = k * math.pi / 20
+        cx, cy = m.sites[0][0], m.sites[0][1] + 6
+        walls = cell_walls(m.sites[0])
+        s = (float(cx), float(cy), a, 0.0)
+        for _ in range(400):
+            s = drive.drive(m, *s, D.FWD, walls)
+            assert m.at(s[0], s[1]) == 0
+            for x, y, w, h in walls:
+                assert not (x < s[0] < x + w and y < s[1] < y + h)
+
+
+def test_sending_more_steps_never_drives_faster():
+    g = game(1)
+    put(g, "p1", 76, 90)
+    x = g.players["p1"].tank[0]
+    for i in range(30):
+        g.command("p1", {"n": i * 30, "k": [D.FWD] * 30})
+        g.step(D.DT)
+    assert g.players["p1"].tank[0] - x <= 6.0
+    assert g.players["p1"].ack <= g.players["p1"].last
+
+
+def test_a_silent_page_stops_its_tank():
+    g = game(1)
+    put(g, "p1", 76, 90)
+    run(g, 1, p1=D.FWD)
+    run(g, 1)
+    assert g.players["p1"].tank[3] == 0
+
+
+@pytest.mark.parametrize("msg", [{}, {"n": "1", "k": [1]}, {"n": 1, "k": "x"}, {"n": True, "k": [1]}, {"n": -1, "k": [1]},
+                                 {"n": 1, "k": ["a"]}, {"n": 1, "k": [None]}, {"n": 1e9, "k": [1]}, {"act": 5}])
+def test_nonsense_is_ignored(msg):
+    g = game(1)
+    g.command("p1", msg)
+    g.step(D.DT)
+    assert g.players["p1"].keys == 0
+
+
+# -------------------------------------------------------------------- the cannon
+def test_five_hits_in_two_seconds_destroy_a_tank():
+    g = game(2)
+    put(g, "p1", 60, 90)
+    put(g, "p2", 66, 90)
+    t = 0
+    while g.players["p2"].tank and t < 200:
+        run(g, D.DT, p1=D.FIRE)
+        t += 1
+    assert g.players["p2"].tank is None
+    assert 2.0 <= t * D.DT <= 2.4  # two seconds between the first shot and the fifth, and the flight
+    assert (g.players["p1"].kills, g.players["p2"].deaths) == (1, 1)
+
+
+def test_the_cannon_reaches_twelve_tiles_from_the_muzzle_and_no_further():
+    for gap, hit in ((D.CANNON["range"] + D.MUZZLE + D.SHOT_HIT_R - 0.05, True), (D.CANNON["range"] + D.MUZZLE + D.SHOT_HIT_R + 0.05, False)):
+        g = game(2)
+        put(g, "p1", 60, 90)
+        put(g, "p2", 60 + gap, 90)
+        run(g, 0.1, p1=D.FIRE)
+        run(g, 1)
+        assert (g.players["p2"].hp < 100) is hit
+
+
+def test_shots_fly_straight_over_lava_and_stop_at_rock():
+    m = tanks_map.load()
+    lava = next((x, y) for y in range(60, 250) for x in range(20, 240)
+                if all(m.at(x + i, y) == 0 for i in (-3, -2, -1, 5, 6)) and all(m.at(x + i, y) == 1 for i in range(5)))
+    assert drive.rock_ahead(m, lava[0] - 2, lava[1] + 0.5, 1, 0, 8) == 8
+    rock = next((x, y) for y in range(60, 250) for x in range(20, 240)
+                if all(m.at(x - i, y) != 2 for i in (1, 2, 3)) and m.at(x, y) == 2)
+    assert drive.rock_ahead(m, rock[0] - 2, rock[1] + 0.5, 1, 0, 8) == pytest.approx(2)
+
+
+def test_friendly_fire_counts_but_earns_nothing():
+    g = game(5)  # the fifth joins the first one's city
+    a, b = g.players["p1"], g.players["p5"]
+    assert a.team == b.team
+    put(g, "p1", 60, 90)
+    put(g, "p5", 66, 90)
+    run(g, 2.5, p1=D.FIRE)
+    assert b.tank is None and a.kills == 0
+
+
+def test_a_shot_hits_the_first_tank_in_its_way():
+    g = game(3)
+    put(g, "p1", 60, 90)
+    put(g, "p2", 65, 90)
+    put(g, "p3", 69, 90)
+    run(g, 0.1, p1=D.FIRE)
+    run(g, 1)
+    assert g.players["p2"].hp == 80 and g.players["p3"].hp == 100
+
+
+# -------------------------------------------------------------------- the holding cell
+def test_the_cell_holds_a_person_on_foot_for_fifteen_seconds():
+    g = game(2)
+    p = g.players["p2"]
+    g._hurt(p, 100, "p1")
+    x, y, w, h = drive.cell_box(g.map.sites[p.team])
+    run(g, 14.9, p2=D.FWD | D.LEFT | D.FIRE)
+    assert p.tank is None and x < p.foot[0] < x + w and y < p.foot[1] < y + h
+    assert not g.shots
+    run(g, 0.2)
+    assert p.foot is None and p.hp == 100
+    assert not any(bx < p.tank[0] < bx + bw and by < p.tank[1] < by + bh for bx, by, bw, bh in g.walls)
+
+
+def test_nobody_in_the_cell_can_be_hit():
+    g = game(2)
+    p = g.players["p2"]
+    g._hurt(p, 100, "p1")
+    put(g, "p1", p.foot[0], p.foot[1] + 8, -math.pi / 2)
+    run(g, 5, p1=D.FIRE)
+    assert p.deaths == 1
+
+
+# -------------------------------------------------------------------- people
+def test_four_cities_of_four_and_no_more():
+    g = game(16)
+    assert not g.add_player("p17", "Late")
+    assert sorted(sum(p.team == t for p in g.players.values()) for t in range(4)) == [4, 4, 4, 4]
+    spots = [tuple(p.tank[:2]) for p in g.players.values()]
+    assert all(math.dist(a, b) >= 2 * D.TANK_R for i, a in enumerate(spots) for b in spots[i + 1:])
+
+
+def test_a_place_is_kept_for_a_minute_and_the_tank_stands_still():
+    g = game(2)
+    put(g, "p1", 60, 90)
+    run(g, 1, p1=D.FWD)
+    g.set_connected("p1", False)
+    run(g, 1)
+    at = list(g.players["p1"].tank)
+    run(g, 58)
+    assert g.players["p1"].tank == at
+    g.set_connected("p1", True)
+    run(g, 5)
+    assert "p1" in g.players
+    g.set_connected("p1", False)
+    run(g, 60.1)
+    assert "p1" not in g.players and "p1" not in g.names
+    assert g.add_player("p1", "Ann")
+
+
+def test_leaving_frees_the_place_at_once():
+    g = game(2)
+    g.command("p1", {"act": "leave"})
+    assert "p1" not in g.players
+
+
+# -------------------------------------------------------------------- what a page is told
+def test_a_page_knows_only_what_is_on_its_screen():
+    g = game(2)
+    put(g, "p1", 60, 90)
+    put(g, "p2", 60 + D.VIEW_W / 2 + D.VIEW_PAD + 1, 90)
+    assert g.view("p1")["tanks"] == []
+    put(g, "p2", 70, 90)
+    v = g.view("p1")
+    assert [r[0] for r in v["tanks"]] == [g.players["p2"].n]
+    assert "hp" not in json.dumps(v["tanks"]) and len(v["tanks"][0]) == 5  # a rival's health stays its own
+
+
+def test_sounds_and_shots_far_away_are_not_told_either():
+    g = game(3)
+    put(g, "p1", 60, 90)
+    put(g, "p2", 66, 90)
+    run(g, 0.05, p1=D.FIRE)
+    shot = next(e for e in g.fx if e["k"] == "shot")
+    assert g.fx_visible("p1", shot) and g.fx_visible("p2", shot)
+    assert not g.fx_visible("p3", shot) and not g.fx_visible(None, shot)
+
+
+def test_a_watcher_sees_nothing_of_the_map():
+    assert set(game(2).view(None)) == {"t", "bv", "board"}
+
+
+def test_the_player_list_goes_out_only_when_it_changed():
+    g = game(2)
+    v = g.view("p1")
+    assert "board" in v and "board" not in g.view("p1", v["bv"])
+
+
+def test_an_update_is_small_and_a_step_quick():
+    g = game(16)
+    for i, p in enumerate(g.players.values()):
+        p.tank[:] = [60.0 + i % 4 * 3, 84.0 + i // 4 * 3, i * 0.4, 0.0]
+        p.hp = 10 ** 9
+    took = []
+    for _ in range(300):
+        for pid, p in g.players.items():
+            g.command(pid, {"n": p.last + 1, "k": [D.FIRE | (D.LEFT if p.n % 2 else D.FWD)]})
+        t0 = time.perf_counter()
+        g.step(D.DT)
+        took.append(time.perf_counter() - t0)
+    assert len(json.dumps(g.view("p1", g.board_v), separators=(",", ":"))) < 2000
+    assert sorted(took)[150] < 0.004
+
+
+def test_it_is_in_the_catalog():
+    s = catalog.GAMES["nexin-tanks"]
+    assert s.lobby["seats"] == 16 and s.roster == "unlocked" and not s.roster_locked
+    assert s.game_class() is Game
