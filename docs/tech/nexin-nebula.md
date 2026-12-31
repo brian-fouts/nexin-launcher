@@ -317,7 +317,9 @@ C1 Before the run: the branch contains the newest origin/main (including its las
    would apply older images or unreviewed manifests. Check origin/main again right before the real run.
 C2 `DRY_RUN=1` is not read-only: it already writes the new id and secret into the main checkout's `arcade.env`. That is
    harmless (a later run keeps them), but expect it.
-C3 Gate on the dry run's output: only `arcade-backend-secret` and `nexin-deploy` may say "configured". Any other Secret or a
+C3 "configured" proves nothing (2026-12-31): every Secret, `game-backend` and `build-docker` always say it. Gate on `kubectl diff` of
+   `render_secrets` (print object and key names only) and of `kubectl kustomize infra/k8s`: no difference in the second, and in the
+   first only `arcade-backend-secret` (the two new names) and `nexin-deploy` (`arcade.env`). Any other Secret or a
    Deployment means the Mac's files or the branch differ from the cluster: stop and report.
 C4 `nexin-deploy` holds whole files. The names to look for are inside its `arcade.env` entry: decode it on the server and print
    the part before `=` only. If `circleci.env` is missing on the Mac, `apply.sh` silently skips this Secret, so this check

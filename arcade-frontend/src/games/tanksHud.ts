@@ -51,7 +51,7 @@ export class TanksHud {
     this.shell.goal(me ? TEAM_NAMES[me.team] : "", me ? "Your city:" : "");
     this.shell.resources(me ? [{ key: "kills", icon: "Kills", value: me.kills, title: "Rival tanks you destroyed" }] : []);
     const cell: number | undefined = g.me?.cell, hp = g.me ? Math.max(0, g.me.hp) : 0;
-    this.shell.select(!g.me ? { title: "Watching" } : cell !== undefined ? { title: "In the holding cell", text: `A new tank in ${Math.ceil(cell)} s` } : { title: "In your tank", text: "W drive · S back · A D turn · Space or click fires" });
+    this.shell.select(!g.me ? { title: "Watching" } : cell !== undefined ? { title: "Holding cell", text: `A new tank in ${Math.ceil(cell)} s` } : { title: "In your tank", text: "W drive · S back · A D turn · Space or click fires" });
     const key = g.me ? `${hp}/${stat.health}` : "";
     if (key !== this.lifeKey) { this.lifeKey = key; this.num.textContent = key.replace("/", " / "); this.fill.style.width = `${(hp / stat.health) * 100}%`; this.life.style.visibility = key ? "" : "hidden"; }
   }

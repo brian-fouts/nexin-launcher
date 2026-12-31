@@ -52,6 +52,7 @@ try {
   await sleep(500); const cell = await ed.me(); await sleep(14500); const again = await ed.me(); check("a new tank after 15 seconds", Math.hypot(again.x - cell.x, again.y - cell.y) > 3); await ed.shot("7-new-tank");
   await face(ann, -Math.PI / 4); await ann.key("w", true); for (let i = 0; i < 4; i++) { await sleep(1500); await ann.shot(`8-drive-${i}`); } await ann.key("w", false);
   const f0 = (await ann.perf()).f; await sleep(2000); const q = await ann.perf(); console.log(`frames a second ${(q.f - f0) / 2}; drawing: median ${q.ms[q.ms.length >> 1].toFixed(1)} ms, 95% ${q.ms[Math.floor(q.ms.length * 0.95)].toFixed(1)} ms, longest ${q.ms.at(-1).toFixed(1)} ms; ${q.ppt.toFixed(1)} px a tile`);
+  check("every city's players fit in the score list", await ann.js("[...document.querySelectorAll('.hud-team b')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth; })"));
   for (const p of [ann, bo, cy, di, ed]) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
 } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);

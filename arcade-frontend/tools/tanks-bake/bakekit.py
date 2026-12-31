@@ -22,6 +22,10 @@ def lin(h):
 # colour, photo grain, how strong it is, wear on edges 0..1, roughness
 MATS = {
     "paint": ("#8c8b88", "PaintedMetal006", 0.10, 0.85, 0.85),
+    "paint-cloth": ("#8c8b88", None, 0, 0.0, 0.95),
+    "skin": ("#a87c5e", None, 0, 0.0, 0.8),
+    "boot": ("#54483a", None, 0, 0.0, 0.85),
+    "leather": ("#35302a", None, 0, 0.0, 0.85),
     "steel": ("#6d6f70", "Metal032", 0.45, 0.6, 0.7),
     "gun": ("#565859", "Metal032", 0.45, 0.8, 0.65),
     "dark": ("#2b2a29", "MetalPlates013", 0.5, 0.35, 0.85),
@@ -38,6 +42,7 @@ MATS = {
     "ash": ("#6d6862", "Concrete034", 0.6, 0.0, 0.95),
     "concrete": ("#85827b", "Concrete034", 0.6, 0.35, 0.95),
     "yard": ("#6f6c66", "Concrete034", 0.9, 0.0, 0.95),
+    "crack": ("#38352f", None, 0, 0.0, 0.95),
     "line": ("#8f8a78", "Concrete034", 0.9, 0.0, 0.95),
 }
 _mats = {}
@@ -113,7 +118,8 @@ def material(name):
     p = N("ShaderNodeBsdfDiffuse"); p.name = "paint"; L(_mix(nt, 1.0, (1, 1, 1), dirt, "MULTIPLY"), p.inputs[0])
     # mask
     e = N("ShaderNodeEmission"); e.name = "mask"
-    if name == "paint":
+    if name == "paint-cloth": e.inputs[0].default_value = (1, 1, 1, 1)
+    elif name == "paint":
         hole = _math(nt, "MAXIMUM", edge, chips); L(_mix(nt, hole, (1, 1, 1), (0, 0, 0)), e.inputs[0])
     else: e.inputs[0].default_value = (0, 0, 0, 1)
     out = N("ShaderNodeOutputMaterial"); out.name = "out"

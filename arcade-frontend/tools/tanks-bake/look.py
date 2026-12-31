@@ -90,6 +90,18 @@ if __name__ == "__main__":
         d = ground(200 * 9, 200); tank(d, 100, 100, 0, TEAMS[4][1], 4)
         for i in range(8): put(d, cut("tank-wreck", i), 96, 96, 300 + 200 * i, 100)
         im = stack([d, size(d, 39), size(d, 24)])
+    if what == "cell":
+        d = ground(1340, 540); m = META()
+        for k in (0, 1):
+            x, y = 40 + 650 * k, 46; h = TEAMS[(1, 3)[k]][1]; d.alpha_composite(team("cell", k, h), (x - 32, y - 32)); gx, gy = m["cell"]["gate"][k]
+            d.alpha_composite(team("cell-gate", (0, 4)[k], h), (x + gx - 16, y + gy - 96))
+            if "driver" in m:
+                for j in range(8): put(d, team("driver", j * 12 + 4 + j, h), m["driver"]["ax"], m["driver"]["ay"], x + 110 + 100 * (j % 4), y + 150 + 130 * (j // 4))
+        im = stack([d, size(d, 39), size(d, 24)])
+    if what == "driver":
+        d = ground(80 * 12, 80 * 8)
+        for i in range(96): d.alpha_composite(team("driver", i, TEAMS[i // 12][1]), (80 * (i % 12), 80 * (i // 12)))
+        im = stack([d.resize((d.width * 2, d.height * 2), Image.LANCZOS), size(d, 39), size(d, 24)])
     if what == "effects": im = effects()
     if what == "angles":
         d = ground(230 * 6, 230)

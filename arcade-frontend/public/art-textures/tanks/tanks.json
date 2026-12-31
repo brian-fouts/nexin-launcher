@@ -9,5 +9,8 @@
   "fx-muzzle": {"file": "fx-muzzle.webp", "w": 96, "h": 64, "frames": 4, "cols": 4, "ax": 0, "ay": 32, "fps": 40, "add": 2},
   "fx-hit": {"file": "fx-hit.webp", "w": 96, "h": 96, "frames": 24, "cols": 8, "ax": 48, "ay": 48, "fps": 24, "rows": ["metal", "stone", "ground"]},
   "fx-explosion": {"file": "fx-explosion.webp", "w": 256, "h": 256, "frames": 16, "cols": 4, "ax": 128, "ay": 128, "fps": 20, "add": 2, "wreckAt": 4},
-  "tank-wreck": {"file": "tank-wreck.webp", "w": 192, "h": 192, "frames": 8, "cols": 4, "ax": 96, "ay": 96}
+  "tank-wreck": {"file": "tank-wreck.webp", "w": 192, "h": 192, "frames": 8, "cols": 4, "ax": 96, "ay": 96},
+  "cell": {"file": "cell.webp", "w": 640, "h": 512, "frames": 2, "cols": 1, "ax": 32, "ay": 32, "paint": "cell-paint.webp", "gate": [[560, 224], [16, 224]]},
+  "cell-gate": {"file": "cell-gate.webp", "w": 32, "h": 192, "frames": 6, "cols": 6, "ax": 16, "ay": 96, "paint": "cell-gate-paint.webp"},
+  "driver": {"file": "driver.webp", "w": 80, "h": 80, "frames": 96, "cols": 12, "ax": 40, "ay": 40, "paint": "driver-paint.webp", "perHeading": 12, "stand": [0, 4], "walk": [4, 8], "stride": 1.3}
 }

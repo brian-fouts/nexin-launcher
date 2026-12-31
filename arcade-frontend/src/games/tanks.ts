@@ -17,6 +17,7 @@ const HIT_R = 1, SEND_EVERY = 1 / 15, WRECK_S = 4, RETRY = [2, 4, 8, 15];
 const FX = { muzzle: [4, 40], hit: [8, 24], explosion: [16, 20] } as const; // frames, and how many a second
 interface Shot { id: number; mine: boolean; team: number; x: number; y: number; a: number; from: number; far: number; stone: boolean; t0: number }
 interface Puff { kind: "muzzle" | "hit" | "explosion"; row: number; x: number; y: number; a: number; t0: number; who: number }
+const STRIDE = 1.3; // tiles the driver covers in one round of walking frames (tanks.json `stride`), so the boots don't slide
 /** What a tank does that nobody sends: its tracks, its barrel's kick, its weight. */
 interface Moves { left: number; right: number; a: number; v: number; push: number; fired: number; x: number; y: number; seen: number; stride: number }
 export interface TanksPerf { ready: boolean; frames: number; ms: number[]; me: Body | null; shots: number; tanks: number; ppt: number }
@@ -115,9 +116,9 @@ export default function tanks(c: GameCtx): GameClient {
   const T: TankLook = { x: 0, y: 0, a: 0, turret: 0, team: 0, left: 0, right: 0, speed: 0, gun: 0, lean: 0 };
   const walker = (n: number, s: Body, dt: number) => {
     const m = moveOf(n, s), d = Math.hypot(s.x - m.x, s.y - m.y); m.x = s.x; m.y = s.y; m.seen = last;
-    const goes = d / Math.max(dt, 1e-3) > 0.4, feet = ((m.stride % 0.8) + 0.8) % 0.8 < 0.12; // stands still only with the feet together
+    const goes = d / Math.max(dt, 1e-3) > 0.4, feet = m.stride % (STRIDE / 2) < 0.1; // stands still only with the feet together
     if (goes || !feet) m.stride += goes ? d : 2.5 * dt;
-    return goes || !feet ? 4 + (Math.floor((m.stride / 1.6) * 8) % 8) : Math.floor((last * 2 + n) % 4);
+    return goes || !feet ? 4 + (Math.floor((m.stride / STRIDE) * 8) % 8) : Math.floor((last * 2 + n) % 4);
   };
   const draw = (dt: number, now: number) => {
     const q = c.g2, A = art!, [w, h] = canvasSize(c.canvas);

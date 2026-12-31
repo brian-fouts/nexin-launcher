@@ -17,7 +17,6 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'New game: Nexin Tanks',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
@@ -215,7 +214,7 @@ export const UPDATES: Record<string, Updates> = {
   Checkers: {
     next: [],
     new: [
-      { date: '2026-12-31', items: ['Updates no longer end running games'] },
+      { date: '2026-12-31', items: ['New game: Nexin Tanks', 'Updates no longer end running games'] },
       { date: '2026-12-13', items: ['Lobby: play a bot or a friend'] },
       { date: '2026-11-28', items: ['Moved to the new launcher'] },
     ],

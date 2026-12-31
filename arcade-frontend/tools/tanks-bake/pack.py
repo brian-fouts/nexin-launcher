@@ -45,6 +45,11 @@ def cast(alpha, reach, soft, strength=SHADE):
     for d in range(0, reach + 1): s = np.maximum(s, move(alpha, d, d))
     s = blur(s, soft) * strength; return np.concatenate([np.broadcast_to(np.float32(SHADOW) / 255, (*s.shape, 3)), s[..., None]], -1)
 
+def cast_in(alpha, reach, soft):
+    """The same, ending softly inside the frame, so no frame cuts it off."""
+    s = cast(alpha, reach, soft); h, w = alpha.shape; y, x = np.mgrid[0:h, 0:w]; e = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)) / 9
+    return np.concatenate([s[..., :3], s[..., 3:] * np.clip(e, 0, 1)[..., None]], -1)
+
 def meta(name, **k):
     f = OUT / "tanks.json"; d = json.loads(f.read_text()) if f.exists() else {}
     d[name] = {"file": f"{name}.webp", **k}
@@ -120,9 +125,26 @@ def emblems():
 
 def wreck():
     F = [frame(f"tank-wreck.{i:02d}", False)[0] for i in range(8)]
-    save("tank-wreck", [over(f, cast(f[..., 3], 13, 2.2)) for f in F], 4, 96, 96)
+    save("tank-wreck", [over(f, cast_in(f[..., 3], 13, 2.2)) for f in F], 4, 96, 96)
 
-ALL = [hull, turret, barrel, track, shadow, emblems, wreck]
+def cell():
+    B, P = [], []
+    for i in range(2):
+        b, p = frame(f"cell.{i:02d}"); box = np.zeros((512, 640), np.float32); box[32:480, 32:608] = 1; gate = slice(576, 608) if i == 0 else slice(32, 64); box[160:352, gate] = 0
+        if i == 1: box[160:352, 64:96] = 0
+        s = cast(box, 26, 1.6); B.append(over(b, s)); P.append(p)
+    save("cell", B, 1, 32, 32, P, gate=[[560, 224], [16, 224]])
+
+def gate():
+    F = [frame(f"cell-gate.{i:02d}") for i in range(6)]
+    save("cell-gate", [over(b, cast(b[..., 3], 14, 1.4)) for b, _ in F], 6, 16, 96, [p for _, p in F], quality=92)
+
+def driver():
+    F = [frame(f"driver.{h}.{i:02d}") for h in range(8) for i in range(12)]
+    n = F[0][0].shape[0]  # 80: room for the shadow, which would be cut off at 64
+    save("driver", [over(b, cast_in(b[..., 3], 8, 1.6)) for b, _ in F], 12, n // 2, n // 2, [p for _, p in F], quality=90, perHeading=12, stand=[0, 4], walk=[4, 8], stride=1.3)
+
+ALL = [hull, turret, barrel, track, shadow, emblems, wreck, cell, gate, driver]
 if __name__ == "__main__":
     RAW = Path(sys.argv[1]); want = sys.argv[2:]
     for f in ALL:
