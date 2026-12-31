@@ -9,7 +9,9 @@ DT = 1.0 / TICK
 # --- map
 CITIES = 4
 PER_CITY = 4
-VIEW_W, VIEW_H = 42.0, 24.0  # what a player sees, whatever their screen
+# Everyone sees the same area, 42 x 24 tiles, in the shape of their own window (docs/art/nexin-tanks.md "Open points")
+VIEW_AREA = 1008
+ASPECT_MIN, ASPECT_MAX, ASPECT_DEFAULT = 1.0, 3.0, 2.4
 VIEW_PAD = 3.0  # sent beyond the edge of it, so things are in place as they come in
 
 # --- tank

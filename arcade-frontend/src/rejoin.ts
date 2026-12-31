@@ -11,9 +11,9 @@ import type { Store } from "./storage";
  *  Left out on purpose: Bounty Hunters, Ice Shenanigans, Polar Pickup and Shroom World. Anyone may drop in there (owner Q1), so the
  *  matchmaker gives no way straight back in: a leaver presses Join in the launcher. */
 export const ROSTER_LOCKED = new Set(["castle-squabble", "chonk-sticks", "capture-the-flag", "skimmer-skirmish", "bling-my-grunt", "of-fire-and-fang", "een"]);
-/** Games a page without a ticket goes back into through the launcher's /rejoin: those, and Nexin Nebula, whose roster is
- *  open: a leaver's seat frees in seconds, and the matchmaker gives them a new ticket while a seat is free. */
-export const REJOINS = new Set([...ROSTER_LOCKED, "nexin-nebula"]);
+/** Games a page without a ticket goes back into through the launcher's /rejoin: those, and Nexin Nebula and Nexin Tanks,
+ *  whose roster is open: a leaver's seat frees in seconds, and the matchmaker gives them a new ticket while a seat is free. */
+export const REJOINS = new Set([...ROSTER_LOCKED, "nexin-nebula", "nexin-tanks"]);
 export const CLICK_HASH = "#click";
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const HOP_GUARD_MS = 30_000;

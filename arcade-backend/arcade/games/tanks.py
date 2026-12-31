@@ -29,6 +29,7 @@ class Player:
         self.cell_t = 0.0
         self.gone_at = None
         self.kills = self.deaths = 0
+        self.wide, self.high = view_box(D.ASPECT_DEFAULT)
 
 
 class Game(BaseGame):
@@ -114,6 +115,9 @@ class Game(BaseGame):
         if msg.get("act") == "leave":
             self._remove(p)
             return
+        shape = msg.get("aspect")
+        if type(shape) in (int, float) and math.isfinite(shape):
+            p.wide, p.high = view_box(shape)
         first, keys = msg.get("n"), msg.get("k")
         if type(first) is not int or not isinstance(keys, list) or not 0 <= first < 1 << 40:
             return
@@ -239,11 +243,11 @@ class Game(BaseGame):
         if p is None:
             return None
         q = p.tank or p.foot
-        return q[0], q[1]
+        return q[0], q[1], p.wide / 2 + D.VIEW_PAD, p.high / 2 + D.VIEW_PAD
 
     @staticmethod
     def _sees(eye, x, y):
-        return eye is not None and abs(x - eye[0]) <= D.VIEW_W / 2 + D.VIEW_PAD and abs(y - eye[1]) <= D.VIEW_H / 2 + D.VIEW_PAD
+        return eye is not None and abs(x - eye[0]) <= eye[2] and abs(y - eye[1]) <= eye[3]
 
     def fx_visible(self, pid, e):
         if "x" not in e:
@@ -280,9 +284,15 @@ class Game(BaseGame):
 
     def static(self):
         c = D.CANNON
-        return {"sites": self.map.sites, "teams": list(D.TEAMS), "view": [D.VIEW_W, D.VIEW_H], "cell": D.CELL,
+        return {"sites": self.map.sites, "teams": list(D.TEAMS), "viewArea": D.VIEW_AREA, "aspect": [D.ASPECT_MIN, D.ASPECT_MAX], "cell": D.CELL,
                 "wall": D.CELL_WALL, "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE,
                 "cannon": {"every": c["every"], "range": c["range"], "speed": c["speed"]}}
+
+
+def view_box(aspect) -> tuple:
+    """How wide and high a window of this shape (width / height) shows the map, in tiles."""
+    a = min(D.ASPECT_MAX, max(D.ASPECT_MIN, aspect))
+    return math.sqrt(D.VIEW_AREA * a), math.sqrt(D.VIEW_AREA / a)
 
 
 def cell_walls(site) -> list:

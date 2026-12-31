@@ -117,6 +117,17 @@ export const GAMES: GameInfo[] = [
       "Fly off one side of the map and you come in on the other. First team to the kill limit wins"],
     fun: "Everything drifts, so every shot is a guess about where someone will be. And the station keeps changing hands: get together, break it open, and hold it until the next wave comes: every second it is yours, it pays for your next upgrade.",
   },
+  {
+    slug: "nexin-tanks", name: "Nexin Tanks", accent: "#72b84c",
+    tagline: "Drive a tank for one of four cities on one big map full of rock and lava. Join and leave whenever you like: it never ends.",
+    controls: ["W drives, S brakes and backs up, A and D turn · Space or the left mouse button fires straight ahead",
+      "Your gun points where your tank points, so turn to aim. Hold the button to keep firing",
+      "Nothing drives through rock or lava. Shots fly over lava, but rock stops them",
+      "Five hits destroy a tank. Then you wait 15 seconds in your city's holding cell, on foot, for a new one",
+      "Careful: your shots hit teammates too",
+      "This is the first part of the game: cities, factories and orbs come next"],
+    fun: "Every shot flies straight, so it is all about driving: lead your target, slip behind a rock, and shoot across the lava at someone who can't get to you.",
+  },
 ];
 
 export function infoFor(slug: string): GameInfo | undefined {

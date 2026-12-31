@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import mapFile from "./tanksMap.json";
+import { FIRE, FWD, LEFT, TankMap } from "./tanksDrive";
+import { miniature } from "./tanksHud";
+import { columns, firstTouch, Gun, heading, Held, killLine, rowsOf, TEAM_HEX, trackFrame } from "./tanksLogic";
+import { TANKS_CLIPS, TANKS_SOUNDS } from "./tanksSounds";
+import { FILES } from "../audio";
+
+const rows = rowsOf([[1, "Ann", 0, 2, 1, 1], [2, "Bo", 1, 0, 2, 1], [3, "Cy", 0, 4, 0, 0]]);
+
+describe("Nexin Tanks: keys", () => {
+  it("counts a tap that is over before the next step, once", () => {
+    const h = new Held(); h.press("Space"); h.release("Space");
+    expect(h.take()).toBe(FIRE); expect(h.take()).toBe(0);
+  });
+  it("adds the keys up, arrows too, and forgets them all when the window loses the keyboard", () => {
+    const h = new Held(); h.press("KeyW"); h.press("ArrowLeft"); h.click();
+    expect(h.take()).toBe(FWD | LEFT | FIRE); expect(h.take()).toBe(FWD | LEFT | FIRE);
+    h.clear(); expect(h.take()).toBe(0); expect(h.press("KeyQ")).toBe(false);
+  });
+});
+
+describe("Nexin Tanks: your gun", () => {
+  it("fires at once and then twice a second while you hold it", () => {
+    const g = new Gun(0.5), at: number[] = [];
+    for (let i = 0; i < 46; i++) if (g.step(FIRE)) at.push(i);
+    expect(at).toEqual([0, 15, 30, 45]);
+  });
+  it("takes the server's word and adds the steps it hasn't used", () => {
+    const g = new Gun(0.5); g.view(0.2, [0, 0, 0]); expect(g.left).toBeCloseTo(0.1);
+    g.view(0, [FIRE]); expect(g.left).toBeCloseTo(0.5);
+  });
+});
+
+describe("Nexin Tanks: what the page works out", () => {
+  it("finds where a shot first touches a tank", () => {
+    expect(firstTouch(0, 0, 1, 0, 5, 0, 1)).toBeCloseTo(4); expect(firstTouch(0, 0, 1, 0, -5, 0, 1)).toBeNull(); expect(firstTouch(0, 0, 1, 0, 5, 1.1, 1)).toBeNull();
+  });
+  it("picks the nearest heading and turns the rest", () => {
+    for (let k = -40; k < 40; k++) { const a = k * 0.17, [i, r] = heading(a, 32); expect(i).toBeGreaterThanOrEqual(0); expect(i).toBeLessThan(32); expect(Math.abs(r)).toBeLessThanOrEqual(Math.PI / 32 + 1e-9); expect(Math.cos(i * Math.PI / 16 + r)).toBeCloseTo(Math.cos(a)); }
+  });
+  it("runs a track with the ground, backwards too, and blurs it at speed", () => {
+    expect([0, 0.07, 0.13, 0.2, 0.26].map((d) => trackFrame(d, 1))).toEqual([0, 1, 2, 3, 0]); expect(trackFrame(-0.01, -1)).toBe(3); expect(trackFrame(0, 5)).toBe(4);
+  });
+  it("lists players by city, best first, the ones who dropped out dim", () => {
+    const c = columns(rows, 4, 1);
+    expect(c.map((t) => [t.name, t.score, t.rows.map((r) => r.name)])).toEqual([["Red", 6, ["Cy", "Ann"]], ["Blue", 0, ["Bo"]], ["Green", 0, []], ["Yellow", 0, []]]);
+    expect(c[0].rows[0].dead).toBe(true); expect(c[0].rows[1].me).toBe(true);
+  });
+  it("tells who destroyed whom, and owns up to your own teammate", () => {
+    expect(killLine(rows[1], rows[0], 1)).toEqual({ text: "You destroyed Bo", kind: "good" });
+    expect(killLine(rows[2], rows[0], 1)).toEqual({ text: "You destroyed Cy, your own teammate", kind: "warn" });
+    expect(killLine(rows[0], rows[1], 1)).toEqual({ text: "Bo destroyed you", kind: "warn" });
+    expect(killLine(rows[1], undefined, 1)!.text).toBe("Bo's tank was destroyed"); expect(killLine(undefined, rows[0], 1)).toBeNull();
+  });
+  it("draws the whole map small, lava and rock in it", () => {
+    const px = miniature(new TankMap(mapFile), 146); expect(px.length).toBe(146 * 146 * 4);
+    const reds = new Set<number>(); for (let i = 0; i < px.length; i += 4) reds.add(px[i] >> 4); expect(reds.size).toBeGreaterThan(4);
+  });
+  it("has a colour per team, and only its own recorded sounds, loaded for this game alone", () => {
+    expect(new Set(TEAM_HEX).size).toBe(8); for (const c of TANKS_CLIPS) expect(FILES).not.toContain(c);
+    expect(Math.max(...Object.values(TANKS_SOUNDS).map((s) => s.vol))).toBe(TANKS_SOUNDS.explosion.vol);
+  });
+});

@@ -1,0 +1,74 @@
+// Nexin Tanks: what the page works out by itself, without a canvas (docs/arcade/nexin-tanks.md, docs/art/nexin-tanks.md).
+import type { TeamCol } from "./hudLogic";
+import { FIRE, FWD, BACK, LEFT, RIGHT, DT } from "./tanksDrive";
+
+export const TEAM_NAMES = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan", "Pink", "White"] as const;
+export const TEAM_HEX = ["#cc2b30", "#2560dc", "#72b84c", "#f0de2c", "#b07ae2", "#46d8e4", "#f28fb4", "#eceeea"] as const;
+
+const KEYS: Record<string, number> = { KeyW: FWD, ArrowUp: FWD, KeyS: BACK, ArrowDown: BACK, KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT, Space: FIRE };
+
+/** The keys held now, as the bits the server takes. A tap shorter than one step still counts for one. */
+export class Held {
+  private down = new Set<string>(); private taps = 0; mouse = false;
+  press(code: string): boolean { const k = KEYS[code]; if (!k) return false; this.down.add(code); this.taps |= k; return true; }
+  release(code: string) { this.down.delete(code); }
+  click() { this.mouse = true; this.taps |= FIRE; }
+  clear() { this.down.clear(); this.mouse = false; this.taps = 0; }
+  /** This step's keys. */
+  take(): number {
+    let k = this.taps | (this.mouse ? FIRE : 0); this.taps = 0;
+    for (const c of this.down) k |= KEYS[c];
+    return k;
+  }
+}
+
+/** When the gun may fire again: the server's word plus the steps it hasn't used yet. */
+export class Gun {
+  left = 0;
+  constructor(public every = 0.5) {}
+  /** One step; true when this step fires. */
+  step(keys: number): boolean {
+    this.left = Math.max(0, this.left - DT);
+    if (!(keys & FIRE) || this.left > 1e-3) return false;
+    this.left = this.every; return true;
+  }
+  view(left: number, pending: Iterable<number>) { this.left = left; for (const k of pending) this.step(k); }
+}
+
+/** How far along its line a shot at (x, y) first comes within r of (cx, cy); null if it never does. */
+export function firstTouch(x: number, y: number, ux: number, uy: number, cx: number, cy: number, r: number): number | null {
+  const fx = x - cx, fy = y - cy, c = fx * fx + fy * fy - r * r;
+  if (c <= 0) return 0;
+  const b = fx * ux + fy * uy, d = b * b - c;
+  return b >= 0 || d < 0 ? null : -b - Math.sqrt(d);
+}
+
+export interface Row { n: number; name: string; team: number; kills: number; deaths: number; here: boolean }
+export const rowsOf = (board: any[]): Row[] => board.map((r) => ({ n: r[0], name: String(r[1]), team: r[2], kills: r[3], deaths: r[4], here: !!r[5] }));
+
+/** The player list: a column per city, best score first; who lost the connection is dim. */
+export function columns(rows: readonly Row[], cities: number, me: number): TeamCol[] {
+  return Array.from({ length: cities }, (_, t) => {
+    const of = rows.filter((r) => r.team === t).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.n - b.n);
+    return { name: TEAM_NAMES[t], color: TEAM_HEX[t], score: of.reduce((s, r) => s + r.kills, 0),
+      rows: of.map((r) => ({ name: r.name, color: TEAM_HEX[t], score: `${r.kills}/${r.deaths}`, me: r.n === me, dead: !r.here })) };
+  });
+}
+
+/** A kill as the message log tells it. */
+export function killLine(v: Row | undefined, by: Row | undefined, me: number): { text: string; kind: string } | null {
+  if (!v) return null;
+  const own = !!by && by.team === v.team, whom = v.n === me ? "you" : v.name;
+  if (!by) return { text: `${v.n === me ? "Your" : `${v.name}'s`} tank was destroyed`, kind: v.n === me ? "warn" : "normal" };
+  if (by.n === me) return { text: own ? `You destroyed ${v.name}, your own teammate` : `You destroyed ${v.name}`, kind: own ? "warn" : "good" };
+  return { text: `${by.name} destroyed ${whom}${own && v.n !== me ? ", a teammate" : ""}`, kind: v.n === me ? "warn" : "normal" };
+}
+
+/** Which of `n` headings is nearest to angle `a` (0 = right, clockwise), and how far the picture must still turn. */
+export function heading(a: number, n: number): [number, number] {
+  const step = (2 * Math.PI) / n, i = Math.round(a / step);
+  return [((i % n) + n) % n, a - i * step];
+}
+
+/** A track's picture: 4 steps of one link as the ground goes by, or the blurred one at speed. `d`: tiles driven by that side. */
+export const trackFrame = (d: number, speed: number) => (Math.abs(speed) > 3 ? 4 : ((Math.floor(d / 0.0625) % 4) + 4) % 4);

@@ -113,7 +113,7 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
     expect(ROSTER_LOCKED.has("nexin-nebula")).toBe(false);
     expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 5)).toEqual({ kind: "hop", url: hopUrl(LAUNCHER, SID) });
     expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) + "#click" });
-    expect([...REJOINS].filter((g) => !ROSTER_LOCKED.has(g))).toEqual(["nexin-nebula"]);
+    expect([...REJOINS].filter((g) => !ROSTER_LOCKED.has(g))).toEqual(["nexin-nebula", "nexin-tanks"]);
   });
 
   it("the roster-locked games are the ones that hop", () => {
@@ -136,7 +136,7 @@ describe("leaving the page closes its line at once (Nexin Nebula: the seat frees
   it("every game you can go back into does it, only Nebula gives the seat up, and the reload asks nothing", () => {
     const lines = read("./main.ts").split("\n").filter((l: string) => l.includes("freeSeatOnLeave("));
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/if \(REJOINS\.has\(gi\.slug\)\).*if \(leaving && gi\.slug === "nexin-nebula"\) sendRaw\(\{ type: "input", act: "leave" \}\); ws\.close\(\).*guard\.leave\(\); location\.reload\(\)/);
+    expect(lines[0]).toMatch(/if \(REJOINS\.has\(gi\.slug\)\).*if \(leaving && !ROSTER_LOCKED\.has\(gi\.slug\)\) sendRaw\(\{ type: "input", act: "leave" \}\); ws\.close\(\).*guard\.leave\(\); location\.reload\(\)/);
   });
 });
 

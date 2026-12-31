@@ -55,6 +55,9 @@ export class Own {
     if (Math.hypot(dx, dy) < SNAP) { this.off.x = dx; this.off.y = dy; this.off.a = angle(was.a - now.a); }
   }
 
+  /** The keys of the steps the server hasn't used yet, oldest first. */
+  *pending() { for (const e of this.log) yield e.k; }
+
   /** Where to show it, between the last two steps. */
   draw(): Body {
     const f = this.clock / DT, a = this.before, b = this.at;

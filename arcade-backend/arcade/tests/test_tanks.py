@@ -11,7 +11,7 @@ from arcade import catalog
 from arcade.games import tanks_data as D
 from arcade.games import tanks_drive as drive
 from arcade.games import tanks_map
-from arcade.games.tanks import Game, cell_walls
+from arcade.games.tanks import Game, cell_walls, view_box
 
 FRONT = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games"
 
@@ -276,7 +276,7 @@ def test_leaving_frees_the_place_at_once():
 def test_a_page_knows_only_what_is_on_its_screen():
     g = game(2)
     put(g, "p1", 60, 90)
-    put(g, "p2", 60 + D.VIEW_W / 2 + D.VIEW_PAD + 1, 90)
+    put(g, "p2", 60 + view_box(D.ASPECT_DEFAULT)[0] / 2 + D.VIEW_PAD + 1, 90)
     assert g.view("p1")["tanks"] == []
     put(g, "p2", 70, 90)
     v = g.view("p1")
@@ -324,3 +324,18 @@ def test_it_is_in_the_catalog():
     s = catalog.GAMES["nexin-tanks"]
     assert s.lobby["seats"] == 16 and s.roster == "unlocked" and not s.roster_locked
     assert s.game_class() is Game
+
+
+def test_every_window_shows_the_same_area_in_its_own_shape():
+    for a in (0.2, 1, 1.75, 2.9, 50):
+        w, h = view_box(a)
+        assert w * h == pytest.approx(D.VIEW_AREA)
+    g = game(2)
+    put(g, "p1", 60, 90)
+    put(g, "p2", 60, 90 + 14)
+    assert g.view("p1")["tanks"] == []  # a wide window doesn't reach that far down
+    g.command("p1", {"aspect": 1.0})
+    assert len(g.view("p1")["tanks"]) == 1
+    for bad in ("2", None, True, float("nan"), [1]):
+        g.command("p1", {"aspect": bad})
+    assert len(g.view("p1")["tanks"]) == 1

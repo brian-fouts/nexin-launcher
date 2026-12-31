@@ -34,17 +34,18 @@ import skimmer from "./games/skimmer";
 import fang from "./games/fang";
 import een from "./games/een";
 import nebula from "./games/nebula";
+import tanks from "./games/tanks";
 import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
-import { LOST_TEXT, REJOINS, afterNoTicket, backUrl, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
+import { LOST_TEXT, REJOINS, ROSTER_LOCKED, afterNoTicket, backUrl, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
 import { EarlyKeys } from "./earlyKeys";
 import { installNavGuard } from "./navGuard";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
   "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape, "capture-the-flag": flintlock,
-  "skimmer-skirmish": skimmer, "of-fire-and-fang": fang, een, "nexin-nebula": nebula,
+  "skimmer-skirmish": skimmer, "of-fire-and-fang": fang, een, "nexin-nebula": nebula, "nexin-tanks": tanks,
 };
 
 const app = document.getElementById("app")!;
@@ -170,7 +171,7 @@ function playPage(gi: GameInfo) {
   // its ship back; the Launcher link says that you go (and if you then stay after all, that is forgotten)
   let leaving = false;
   bar.querySelector("a")?.addEventListener("click", () => { leaving = true; setTimeout(() => { leaving = false; }, 5000); });
-  if (REJOINS.has(gi.slug)) freeSeatOnLeave(window, () => { if (leaving && gi.slug === "nexin-nebula") sendRaw({ type: "input", act: "leave" }); ws.close(); }, () => { guard.leave(); location.reload(); });
+  if (REJOINS.has(gi.slug)) freeSeatOnLeave(window, () => { if (leaving && !ROSTER_LOCKED.has(gi.slug)) sendRaw({ type: "input", act: "leave" }); ws.close(); }, () => { guard.leave(); location.reload(); });
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
   // ping every second (also keeps the seat alive); the server answers with a pong at once. The round trip shows next
   // to the framerate (fpsMeter.ts; owner 2026-12-13: "just put ping next to framerate on the hud", no lag messages)

@@ -742,3 +742,8 @@
 .cmdbar.news.narrow .cmdtile .act-ic[data-frame="ord-village"] { zoom: 1; } /* 28 px, over a one-line name */
 .cmdbar.news.narrow .cmdtile .nm { letter-spacing: -.2px; } /* "Creatures" inside its 50 px tile */
 @media (max-width: 380px) { .cmdbar.news.narrow .cmdtile { padding: 2px 0; } .cmdbar.news.narrow .cmdtile .nm { font-size: 9px; letter-spacing: -.4px; } } /* 43 px tiles */
+
+/* ---- Nexin Tanks (tanksHud.ts): the tank's health on the status strip's first line, the minimap between the log and the players */
+.cmdbar.tk-bar .cmdbar-status-box > .tk-life { position: absolute; right: 8px; top: 3px; width: 58%; display: flex; align-items: stretch; height: 16px; box-sizing: border-box; border-radius: 2px; overflow: hidden;
+  background: linear-gradient(#5d6065, #3b3d41 30%, #2a2c2f 75%, #17181a); box-shadow: 0 1px 2px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.14); }
+.cmdbar.tk-bar > .tk-map { align-self: center; }
