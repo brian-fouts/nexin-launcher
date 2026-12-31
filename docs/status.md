@@ -550,3 +550,6 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-30: **Owner feedback 4832b484**, Skimmer Skirmish power-ups: EMP, gas and gravity are one shot each (gone after 30 s
   unused, no refill), and taking the enemy flag loses every power-up. Bots throw their one gas at any enemy in range.
   Rules: `docs/arcade/skimmer-skirmish.md`, last section, "One use".
+- 2026-12-31: **Owner feedback 6660c761 (freezes)**, Of Fire and Fang: every shader is built and drawn once behind the loading
+  screen, and there are 57 instead of 82 (human's page) and 134 (vampire's). `docs/tech/of-fire-and-fang.md`, "The rehearsal";
+  check with `arcade-frontend/scripts/fang-firsts.mjs`. Open: the load time on Windows with Firefox has not been measured.
