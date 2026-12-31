@@ -14,7 +14,7 @@ from . import tanks_drive as drive
 from . import tanks_map
 from .base import BaseGame, r1
 from .tanks_city import BuildingKinds as KINDS
-from .tanks_city import City
+from .tanks_city import City, research_seconds
 from .tanks_field import Field, box_gap
 from .tanks_teams import Member, Team
 
@@ -72,6 +72,8 @@ class Game(BaseGame):
         self.steps = 0
         self.board_v = 0
         self.walls = [w for s in self.map.sites for w in cell_walls(s)]
+        for i, w in enumerate(self.walls):
+            self.field.block(i - len(self.walls), w)  # below every other id: the page drives against them first too
 
     # ---------------------------------------------------------------- people
     def add_player(self, pid, name):
@@ -297,7 +299,7 @@ class Game(BaseGame):
         if not got or not isinstance(kind, str) or not (item is None or isinstance(item, str)):
             return
         c = got[1]
-        why = c.why_not(kind, item)
+        why = "nonsense" if item in D.SOON else c.why_not(kind, item)
         if why is None and not c.fits(self.map, x, y, self._taken(p.team, x, y)):
             why = "room"
         if why == "nonsense":
@@ -670,7 +672,8 @@ class Game(BaseGame):
         return {"inc": round(c.income), "known": sorted(D.ITEMS.index(i) for i in c.known), "orbable": c.orbable, "succ": t.successor or 0,
                 "off": sorted(D.ITEMS.index(i) for i in c.off), "asks": [[a[0], q.name] for a in t.asks if (q := self._by_n(a[0]))],
                 "bots": t.bots_ok, "b": [[b.id, KINDS.index(b.kind), D.ITEMS.index(b.item) if b.item else -1, b.x, b.y,
-                                          (1 if b.housed else 0) | (2 if b.done else 0)] for b in c.buildings.values()]}
+                                          (1 if b.housed else 0) | (2 if b.done else 0),
+                                          int(10 * b.work / research_seconds(b.item)) if b.kind == "research" else 0] for b in c.buildings.values()]}
 
     def view(self, pid, since=None):
         me = self.players.get(pid)
@@ -721,7 +724,7 @@ class Game(BaseGame):
         return {"sites": self.map.sites, "teams": list(D.TEAMS), "viewArea": D.VIEW_AREA, "aspect": [D.ASPECT_MIN, D.ASPECT_MAX], "cell": D.CELL,
                 "wall": D.CELL_WALL, "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE, "cannon": gun,
                 "laser": {k: D.LASER[k] for k in ("every", "range", "speed")}, "turret": {"range": D.TURRET_RANGE, "speed": D.TURRET_SPEED},
-                "perCity": D.PER_CITY, "items": list(D.ITEMS), "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
+                "perCity": D.PER_CITY, "items": list(D.ITEMS), "soon": list(D.SOON), "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
                 "orbCost": D.ORB_COST, "reach": D.REACH, "kept": [kept(s) for s in self.map.sites], "houseRange": D.HOUSE_RANGE,
                 "houses": D.HOUSES_PER_BUILDING, "turretNear": D.TURRET_NEAR,
                 "limits": {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}

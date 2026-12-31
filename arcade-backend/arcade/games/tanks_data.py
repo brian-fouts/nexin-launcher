@@ -55,6 +55,7 @@ CARRY = {"laser": 15, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 10, "base": 2,
          "mine": 3, "dfg": 2}
 MAKE = {"laser": 5.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 8.0, "base": 20.0, "plasma": 40.0,
         "sleeper": 20.0, "wall": 8.0, "mine": 15.0, "dfg": 15.0}
+SOON = ("orb", "rocket")  # nobody can build these yet (build 3)
 STOCK = 2  # a bay holds this many full loads of its item (the orb: one)
 
 BUILD = 6  # a building is this many tiles wide and high

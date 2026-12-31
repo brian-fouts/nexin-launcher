@@ -361,3 +361,21 @@ def test_a_full_game_with_big_cities_is_quick_and_small():
             sizes += [len(json.dumps(g.view(pid, g.board_v), separators=(",", ":"))) for pid in ("p1", "p9")]
         took.append(time.perf_counter() - t0)
     assert sorted(took)[120] < 0.008 and sorted(sizes)[len(sizes) // 2] < 2600
+
+
+def test_orbs_and_rockets_wait_for_the_next_build():
+    g = game(1)
+    rich(g)
+    for i in D.SOON:
+        assert build(g, "research", i) is None
+
+
+def test_the_holding_cell_stops_tanks_and_shots():
+    g = game(2)
+    x, y, w, h = g.walls[1]  # its lower wall
+    put(g, "p1", x + w / 2, y + 4, -math.pi / 2)
+    run(g, 2, p1=D.FWD)
+    assert g.players["p1"].tank[1] >= y + h + D.TANK_R - 1e-6
+    act(g, "p1", "here")
+    run(g, 0.1, p1=D.FIRE)
+    assert heard(g, "shot")[-1]["d"] < 3
