@@ -8,5 +8,6 @@
   "shot-cannon": {"file": "shot-cannon.webp", "w": 40, "h": 16, "frames": 1, "cols": 1, "ax": 40, "ay": 8, "paint": "shot-cannon-paint.webp"},
   "fx-muzzle": {"file": "fx-muzzle.webp", "w": 96, "h": 64, "frames": 4, "cols": 4, "ax": 0, "ay": 32, "fps": 40, "add": 2},
   "fx-hit": {"file": "fx-hit.webp", "w": 96, "h": 96, "frames": 24, "cols": 8, "ax": 48, "ay": 48, "fps": 24, "rows": ["metal", "stone", "ground"]},
-  "fx-explosion": {"file": "fx-explosion.webp", "w": 256, "h": 256, "frames": 16, "cols": 4, "ax": 128, "ay": 128, "fps": 20, "add": 2, "wreckAt": 4}
+  "fx-explosion": {"file": "fx-explosion.webp", "w": 256, "h": 256, "frames": 16, "cols": 4, "ax": 128, "ay": 128, "fps": 20, "add": 2, "wreckAt": 4},
+  "tank-wreck": {"file": "tank-wreck.webp", "w": 192, "h": 192, "frames": 8, "cols": 4, "ax": 96, "ay": 96}
 }

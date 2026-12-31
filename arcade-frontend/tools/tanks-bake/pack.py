@@ -118,7 +118,11 @@ def emblems():
         out.append(np.concatenate([np.broadcast_to(rgb, (32, 32, 3)), a[..., None]], -1))
     save("emblems", out, 8, 16, 16, quality=95, teams=[t for t, _, _ in TEAMS])
 
-ALL = [hull, turret, barrel, track, shadow, emblems]
+def wreck():
+    F = [frame(f"tank-wreck.{i:02d}", False)[0] for i in range(8)]
+    save("tank-wreck", [over(f, cast(f[..., 3], 13, 2.2)) for f in F], 4, 96, 96)
+
+ALL = [hull, turret, barrel, track, shadow, emblems, wreck]
 if __name__ == "__main__":
     RAW = Path(sys.argv[1]); want = sys.argv[2:]
     for f in ALL:

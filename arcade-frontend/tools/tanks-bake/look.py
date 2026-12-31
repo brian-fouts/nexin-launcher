@@ -86,6 +86,10 @@ if __name__ == "__main__":
     if what == "close": im = close()
     if what == "wheel": big = stack([wheel(39, False), wheel(39, True), wheel(24, False), wheel(24, False).convert("L").convert("RGBA")]); im = big
     if what == "teams": im = stack([teams(64), teams(39), teams(24)])
+    if what == "wreck":
+        d = ground(200 * 9, 200); tank(d, 100, 100, 0, TEAMS[4][1], 4)
+        for i in range(8): put(d, cut("tank-wreck", i), 96, 96, 300 + 200 * i, 100)
+        im = stack([d, size(d, 39), size(d, 24)])
     if what == "effects": im = effects()
     if what == "angles":
         d = ground(230 * 6, 230)
