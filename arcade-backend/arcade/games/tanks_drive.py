@@ -3,7 +3,7 @@
 made there too and the fixture is written again (arcade/tools/tanks_drive_record.py)."""
 import math
 
-from .tanks_data import (ACCEL, BACK, CELL, DT, FWD, LEFT, REVERSE, RIGHT, SPEED, TANK_R, TURN, WALK, WALK_R)
+from .tanks_data import (SPAWN, CELL_WALL, ACCEL, BACK, CELL, DT, FWD, LEFT, REVERSE, RIGHT, SPEED, TANK_R, TURN, WALK, WALK_R)
 from .tanks_map import ROCK
 
 
@@ -77,6 +77,15 @@ def walk(site, x: float, y: float, a: float, keys: int) -> tuple:
     x = min(max(x + dx * k, bx + WALK_R), bx + bw - WALK_R)
     y = min(max(y + dy * k, by + WALK_R), by + bh - WALK_R)
     return x, y, math.atan2(dy, dx), WALK
+
+
+def kept(site) -> list:
+    """Ground of a site nobody may build on: where tanks arrive, the holding cell, and the way out of its gate."""
+    cx, cy, sx, sy = site
+    x, y, w, h = cell_box(site)
+    k = CELL_WALL
+    y0 = cy + SPAWN[1] * sy
+    return [(cx - 5.0, y0 - 1.5, 10.0, 3.0), (x - k - (0 if sx > 0 else 2.0), y - k, w + 2 * k + 2.0, h + 2 * k)]
 
 
 def cell_box(site) -> tuple:

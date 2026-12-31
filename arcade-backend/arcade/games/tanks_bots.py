@@ -1,0 +1,587 @@
+"""Nexin Tanks: bots (docs/arcade/nexin-tanks.md "Bots", docs/tech/nexin-tanks.md "Bots"). Each is a player of its own, with its own
+tank and name; it never plays for a person. It decides 5 times a second from what is on its own screen and what it remembers of
+earlier looks, and acts through the same commands as a page. The way there: tanks_nav.py. What a city needs: tanks_mayor.py."""
+import math
+import random
+
+from . import tanks_data as D
+from . import tanks_mayor as mayor
+from . import tanks_plans
+from .tanks_drive import kept
+from .tanks_field import lead, overlap
+from .tanks_nav import FAR, Nav
+
+NAMES = ("Rivet", "Diesel", "Bolt", "Tracks", "Grizzly", "Copper", "Flint", "Badger", "Gasket", "Anvil", "Mortar", "Pepper", "Ranger",
+         "Tinker", "Boulder", "Sarge", "Hatch", "Clutch", "Ember", "Moss", "Dozer", "Cinder", "Wrench", "Tundra", "Piston", "Kodiak")
+THINK = 6  # steps between two decisions
+ARRIVE = (3.0, 6.0)  # seconds between two bots that come
+MOURN = (14.0, 22.0)  # seconds in the main menu after losing a city: the winners get their moment
+QUIET = 90.0  # seconds a fallen city's ground is left to people while another site is free
+PEACE = 240.0  # bots leave a city alone for this long after it was started
+NUDGE = 0.45  # a block goes exactly on its drawn place when it would land this close to it
+STAND_OFF = 10.9  # from here the cannon reaches a turret that can't reach back
+
+
+def turn(want, a):
+    return math.atan2(math.sin(want - a), math.cos(want - a))
+
+
+class Brain:
+    def __init__(self, rng):
+        self.rng = rng
+        self.job = None  # [what, ...]
+        self.until = 0.0  # the job is given up then
+        self.way: list = []  # squares still to drive
+        self.goal = None  # the square the way was looked for
+        self.asked = False  # a search is under way
+        self.looked = -9.0
+        self.foe = None  # (player's number, when first seen)
+        self.off = 0.0  # how far its aim is off now
+        self.off_at = 0.0
+        self.aim = None  # (heading to turn to, fire when there)
+        self.drive = 0  # 1 forward, -1 backward, along `head`
+        self.head = None
+        self.at = (0.0, 0.0, 0.0)  # where it was when it last got anywhere
+        self.fine = 0  # a careful bit forward or back
+        self.back = 0.0  # backs out until then
+        self.known: dict = {}  # id -> row of what it has seen of rivals
+        self.menu_at = None
+
+
+class Bots:
+    def __init__(self, g):
+        self.g = g
+        self.rng = random.Random(g.rng.random())
+        self.on = False  # from the first building a person places
+        self.nav = None
+        self.next = 0.0
+        self.brains: dict = {}
+        self.plans: dict = {}  # team -> (the City, plan or None, Slots)
+        self.fell: dict = {}  # site -> when its last city fell
+        self.styles = list(tanks_plans.STYLES)
+        self.rng.shuffle(self.styles)
+        self.started = 0
+        self.names = list(NAMES)
+        self.rng.shuffle(self.names)
+
+    # ---------------------------------------------------------------- coming and choosing
+    def wake(self):
+        if not self.on:
+            self.on, self.nav = True, Nav(self.g.map)
+            self.next = self.g.t + 2.0
+
+    def step(self):
+        if not self.on:
+            return
+        g = self.g
+        self.nav.step()
+        if g.t >= self.next:
+            self.next = g.t + self.rng.uniform(*ARRIVE)
+            sites = len(g.map.sites)
+            idle = any(q.team < 0 for q in g.players.values() if q.pid in g.bots)  # one who finds no city waits; no more come
+            if len(g.players) < sites * D.PER_CITY - sites // 2 and not idle and self._seats():
+                pid = g.seat_bot(self.names[len(g.bots) % len(self.names)])
+                if pid:
+                    self.brains[pid] = Brain(random.Random(self.rng.random()))
+        for pid, b in list(self.brains.items()):
+            p = g.players.get(pid)
+            if p is None:
+                del self.brains[pid]
+                continue
+            if p.team < 0:
+                if (g.steps + p.n) % THINK == 0:
+                    self._choose(p, b)
+                continue
+            b.menu_at = None
+            if p.tank is None:
+                p.keys, b.job, b.way = 0, None, []
+                continue
+            if (g.steps + p.n) % THINK == 0 and self.nav.ready:
+                self._think(p, b)
+            p.keys = self._keys(p, b)
+
+    def _seats(self):
+        """Is there anywhere for a bot to go?"""
+        g = self.g
+        return len(g.teams) < len(g.map.sites) - 1 or any(t.bots_ok and len(g._of(t.team)) < D.PER_CITY for t in g.teams.values())
+
+    def _choose(self, p, b):
+        """In the main menu: a new city while more than one site is free, or the city with the fewest players."""
+        g = self.g
+        if b.menu_at is None:
+            b.menu_at, b.known, b.job, b.way, b.foe = g.t + (b.rng.uniform(*MOURN) if p.news else b.rng.uniform(2.0, 5.0)), {}, None, [], None
+        if g.t < b.menu_at:
+            return
+        free = [i for i in range(len(g.map.sites)) if i not in g.teams]
+        seats = [(len(g._of(t.team)), t.team) for t in g.teams.values()
+                 if t.bots_ok and len(g._of(t.team)) < D.PER_CITY and t.no.get(p.n, 0) <= g.t]
+        if len(free) > 1 and (not seats or min(seats)[0] >= 2 or len(g.teams) < 2):
+            quiet = [i for i in free if g.t - self.fell.get(i, -999.0) > QUIET]
+            team = b.rng.choice(quiet or free)
+            g.command(p.pid, {"act": "start", "site": team})
+            if p.team == team:
+                style = self.styles[self.started % len(self.styles)]
+                self.started += 1
+                self._take_over(team, tanks_plans.plan(style, g.map.sites[team]))
+        elif seats:
+            g.join_bot(p, min(seats)[1])
+
+    def _take_over(self, team, plan):
+        c = self.g.cities[team]
+        self.plans[team] = (c, plan, mayor.Slots(c, plan))
+
+    def touched(self, team):
+        """A person built or tore down here: the drawing no longer holds."""
+        c = self.g.cities.get(team)
+        if c is not None and team in self.plans and self.plans[team][1]:
+            self._take_over(team, None)
+
+    def city(self, team):
+        got = self.plans.get(team)
+        if got is None or got[0] is not self.g.cities.get(team):
+            self._take_over(team, None)
+        return self.plans[team]
+
+    # ---------------------------------------------------------------- deciding
+    def _think(self, p, b):
+        g, (x, y, a, _) = self.g, p.tank
+        eye = g._eye(p.pid)
+        self._look(p, b, eye)
+        c, plan, slots = self.city(p.team)
+        t = g.teams[p.team]
+        people = any(q.pid not in g.bots for q in g._of(p.team))
+        boss = t.mayor == p.n and not people
+        if boss:
+            r = mayor.burden(c)
+            if r:
+                g.command(p.pid, {"act": "raze", "id": r.id})
+            for n, _ in list(t.asks):
+                g.command(p.pid, {"act": "answer", "n": n, "yes": True})
+        if p.hp <= 45 and p.bag.get("medkit"):
+            g.command(p.pid, {"act": "use", "item": "medkit"})
+        b.aim, b.head, b.drive, b.fine = None, None, 0, 0
+        home = math.hypot(x - c.site[0], y - c.site[1]) < 45
+        self._grab(p, c, people)
+        if b.job and g.t > b.until:
+            if b.job[0] == "put":
+                slots.bad[b.job[2]] = g.t + 90.0
+            b.job = None
+        if b.job is None or b.job[0] in ("guard", "raid") and boss and (g.steps // THINK) % 5 == 0:
+            new = self._pick(p, b, c, plan, slots, boss, people, home)
+            if b.job is None or new[0][0] not in ("guard", "raid"):
+                b.job, b.until = new[0], g.t + new[1]
+                b.way, b.goal = [], None
+        carrier = bool(p.bag.get("orb"))
+        if self._fight(p, b, carrier):
+            return
+        getattr(self, f"_{b.job[0]}")(p, b, c, slots)
+
+    def _look(self, p, b, eye):
+        """What its screen shows, exactly as a page would be told; it forgets what it sees is gone."""
+        rows = self.g._rows(p, eye)
+        for i, r in list(b.known.items()):
+            if i not in rows and self.g._sees(eye, *self._mid(r)):
+                del b.known[i]
+        for i, r in rows.items():
+            if r[6 if self._is_building(r) else 4] != p.team:
+                b.known[i] = r
+
+    @staticmethod
+    def _is_building(r):
+        return r[1] == "b" and len(r) > 5
+
+    def _mid(self, r):
+        return (r[4] + 3, r[5] + 3) if self._is_building(r) else (r[2], r[3])
+
+    def _grab(self, p, c, people):
+        """Takes what lies on the bay under its tank. The team's orb is left for a person to carry."""
+        for f in c.buildings.values():
+            if f.kind == "factory" and f.stock and f.on_bay(p.tank[0], p.tank[1]) and p.bag.get(f.item, 0) < D.CARRY[f.item] \
+                    and not (f.item == "orb" and people):
+                self.g.command(p.pid, {"act": "grab"})
+                return
+
+    def _pick(self, p, b, c, plan, slots, boss, people, home):
+        """Its next job: (job, seconds until it gives up)."""
+        g = self.g
+        turrets = g.field.count(p.team, "turret")
+        if boss:
+            w = mayor.next_building(c, plan, turrets, [s for s, until in slots.bad.items() if until > g.t])
+            if w and w[2] is None:
+                spot = mayor.place(c, g.map, w[0], w[1], lambda x, y: g._taken(p.team, x, y), b.rng)
+                w = spot and (w[0], w[1], *spot)
+            if w:
+                return ("build", *w), 40.0
+        if p.bag.get("orb"):
+            to = self._orbable(p)
+            if to is not None:
+                return ("orb", to), 400.0
+        for i in ("base", "plasma", "sleeper", "wall", "mine", "dfg"):
+            if p.bag.get(i):
+                s = self._slot(p, c, slots, i)
+                if s:
+                    return ("put", i, s), 45.0
+        mates = [q for q in g._of(p.team) if q is not p]
+        jobs = [self.brains[q.pid].job for q in mates if q.pid in self.brains and self.brains[q.pid].job]
+        busy = {j[1] for j in jobs if j[0] == "fetch"}
+        want = []
+        for f in c.buildings.values():
+            if f.kind != "factory" or not f.stock or p.bag.get(f.item, 0) >= D.CARRY[f.item] or f.item in busy:
+                continue
+            if f.item == "orb":
+                if not people and self._orbable(p) is not None:
+                    want.append((9, f))
+            elif f.item in D.TURRETS or f.item in ("wall", "mine", "dfg"):
+                full = g.field.count(p.team, "turret") >= D.TURRETS_MAX if f.item in D.TURRETS else False
+                if not full and self._slot(p, c, slots, f.item):
+                    want.append((8 if f.item in D.TURRETS else 6, f))
+            else:
+                want.append((3 + 3 * (p.bag.get(f.item, 0) == 0), f))
+        if want:
+            k, f = max(want, key=lambda q: (q[0], q[1].stock, -q[1].id))
+            if k >= 6 or b.rng.random() < 0.4:
+                return ("fetch", f.item), 40.0
+        if p.hp < 60 and (h := c.find("hospital")) and h.housed:
+            return ("heal",), 30.0
+        away = sum(j[0] in ("raid", "orb") for j in jobs)
+        old = g.t - c.born
+        if not boss and old > PEACE and away < max(1, len(mates) // 2) and p.hp >= 70 and (p.bag.get("laser") or p.bag.get("bomb") or b.rng.random() < 0.3):
+            to = self._victim(p)
+            if to is not None:
+                return ("raid", to), 260.0
+        return ("guard", self._post(p, b, c)), b.rng.uniform(6.0, 14.0)
+
+    def _slot(self, p, c, slots, item):
+        """Where this bot could put such an item: a place that no mate is on the way to, on ground that is free."""
+        g = self.g
+        mates = [self.brains[q.pid].job for q in g._of(p.team) if q is not p and q.pid in self.brains]
+        taken = [j[2] for j in mates if j and j[0] == "put"]
+        keep = kept(c.site)
+
+        def fits(s, kind):
+            if any(math.hypot(s[0] - o[0], s[1] - o[1]) < 2.5 for o in taken) and kind != "wall" or s in taken:
+                return False
+            if kind == "trap":
+                return not g.map.at(*s) and not any(x < s[0] < x + w and y < s[1] < y + h for x, y, w, h in g.field.around(*s))
+            box = (s[0] - 0.96, s[1] - 0.96, 1.92, 1.92)
+            return not any(overlap(box, q) for q in (*keep, *g.field.around(*s))) and not any(
+                g.map.at(s[0] + i, s[1] + j) for i in (-0.95, 0, 0.95) for j in (-0.95, 0, 0.95))
+        return slots.free(c, g.field.things.values(), item, g.t, fits)
+
+    def _victim(self, p):
+        """A rival city to raid: where a mate is already, or any that isn't brand new."""
+        g = self.g
+        can = [t for t, r in g.cities.items() if t != p.team and g.t - r.born > PEACE]
+        for q in g._of(p.team):
+            j = self.brains[q.pid].job if q.pid in self.brains else None
+            if j and j[0] in ("raid", "orb") and j[1] in can:
+                return j[1]
+        return self.rng.choice(can) if can else None
+
+    def _orbable(self, p):
+        """The nearest city the pointers at the screen's edge lead to."""
+        g, (hx, hy) = self.g, self.g.map.sites[p.team][:2]
+        can = [(math.hypot(r.site[0] - hx, r.site[1] - hy), t) for t, r in g.cities.items() if t != p.team and r.orbable and g.t - r.born > PEACE]
+        return min(can)[1] if can else None
+
+    def _post(self, p, b, c):
+        """Somewhere to stand guard: near a building or in front of the command centre, not on a bay."""
+        o = b.rng.choice(list(c.buildings.values()))
+        a = b.rng.uniform(-math.pi, math.pi)
+        return o.middle[0] + 7 * math.cos(a), o.middle[1] + 7 * math.sin(a)
+
+    # ---------------------------------------------------------------- jobs
+    def _build(self, p, b, c, slots):
+        _, kind, item, x, y = b.job
+        near = abs(p.tank[0] - x - 3) < p.wide / 2 - 4 and abs(p.tank[1] - y - 3) < p.high / 2 - 4
+        inside = abs(p.tank[0] - x - 3) < 4.2 and abs(p.tank[1] - y - 3) < 4.2
+        if near and not inside:
+            self.g.command(p.pid, {"act": "build", "kind": kind, "item": item, "x": x, "y": y})
+            if self.g.cities[p.team].buildings and any((q.x, q.y) == (x, y) for q in c.buildings.values()):
+                b.job = None
+            else:
+                slots.bad[(x, y)] = self.g.t + 12.0  # somebody stands there, perhaps: something else meanwhile
+                b.way, b.job = [], None
+            return
+        if inside:  # off the ground it wants to build on
+            self._go(p, b, x + 3 + (8 if p.tank[0] > x + 3 else -8), y + 3)
+        else:
+            self._go(p, b, x + 3, y + 3)
+
+    def _fetch(self, p, b, c, slots):
+        f = c.find("factory", b.job[1])
+        if f is None or not f.stock or p.bag.get(f.item, 0) >= D.CARRY[f.item]:
+            b.job = None
+            return
+        self._go(p, b, f.x + 3, f.y + 5)
+
+    def _heal(self, p, b, c, slots):
+        h = c.find("hospital")
+        if h is None or not h.housed or p.hp >= D.HEALTH:
+            b.job = None
+        elif not h.on_bay(p.tank[0], p.tank[1]) or p.tank[1] < h.y + 4.3:
+            self._go(p, b, h.x + 3, h.y + 5)
+
+    def _put(self, p, b, c, slots):
+        """Puts a turret or wall just ahead of the tank, or a mine or DFG behind it, on its place."""
+        _, item, (sx, sy) = b.job
+        g, (x, y, a, _) = self.g, p.tank
+        if not p.bag.get(item):
+            b.job = None
+            return
+        reach = 2.7 if item in D.TURRETS or item == "wall" else 0.0
+        d = math.hypot(sx - x, sy - y)
+        if not reach:
+            if d > 1.6:
+                self._go(p, b, sx, sy)
+                return
+        elif not 2.2 <= d <= 3.4 or not g.field.clear(x, y, sx, sy):
+            if d < 2.2 and not b.way:
+                b.head, b.drive = math.atan2(sy - y, sx - x), -1
+                return
+            nav, best = self.nav, None
+            for k in range(8):  # the open square beside the place that is nearest to here
+                t = nav.cell(sx + 2.8 * math.cos(k * math.pi / 4), sy + 2.8 * math.sin(k * math.pi / 4))
+                m = nav.middle(t)
+                if nav.shut[t] or not 2.0 < math.hypot(m[0] - sx, m[1] - sy) < 3.7 or any(
+                        bx - 0.9 < m[0] < bx + bw + 0.9 and by - 0.9 < m[1] < by + bh + 0.9 for bx, by, bw, bh in g.field.around(*m)):
+                    continue
+                far = math.hypot(m[0] - x, m[1] - y)
+                if best is None or far < best[0]:
+                    best = far, m
+            if best is None or best[0] < 0.9 and not 2.2 <= d <= 3.4:
+                slots.bad[(sx, sy)] = g.t + 60.0
+                b.job = None
+            else:
+                self._go(p, b, *best[1])
+            return
+        elif abs(turn(math.atan2(sy - y, sx - x), a)) > 0.12:
+            b.aim = (math.atan2(sy - y, sx - x), 0)
+            return
+        if reach:
+            if abs(d - 2.7) > 0.3:  # a little on or back, so that it lands where it belongs
+                b.fine = 1 if d > 2.7 else -1
+                return
+            _, px, py, _, _ = g.field.spot(item, p.tank)
+            if math.hypot(px - sx, py - sy) > NUDGE:
+                b.aim = (math.atan2(sy - y, sx - x), 0)
+                return
+        before = p.bag[item]
+        g.use(p, item, (sx, sy) if reach else None)
+        if p.bag.get(item, 0) == before:
+            slots.bad[(sx, sy)] = g.t + 25.0
+        b.job = None
+
+    def _guard(self, p, b, c, slots):
+        self._go(p, b, *b.job[1])
+
+    def _orb(self, p, b, c, slots):
+        r = self.g.cities.get(b.job[1])
+        if r is None or not p.bag.get("orb"):
+            b.job = None
+            return
+        if r.centre.on_bay(p.tank[0], p.tank[1]):
+            self.g.command(p.pid, {"act": "use", "item": "orb"})
+            return
+        self._go(p, b, r.site[0], r.site[1] + 2)
+
+    def _raid(self, p, b, c, slots):
+        """Into a rival city: whatever it knows of there that can be destroyed, the nearest first, else on to the centre."""
+        g, (x, y, a, _) = self.g, p.tank
+        r = g.cities.get(b.job[1])
+        if r is None or p.hp < 40 and not p.bag.get("medkit") and (c.find("hospital") or c.find("factory", "medkit")):
+            b.job = None
+            if r is not None:
+                b.job, b.until = ("guard", (c.site[0], c.site[1] + 8)), g.t + 70.0
+            return
+        best = None
+        for q in b.known.values():
+            mx, my = self._mid(q)
+            d = math.hypot(mx - x, my - y)
+            if self._is_building(q):
+                if q[6] != b.job[1] or q[2] == 0:
+                    continue
+                open_ = not q[7] & 1 and q[2] != 1  # without housing one shot does it
+                if not open_ and not p.bag.get("bomb"):
+                    continue
+                k = d - (12 if open_ else 0)
+            elif q[1] == "t" and q[4] == b.job[1]:
+                k = d - 14 if q[6] else d + 20
+            else:
+                continue
+            if best is None or k < best[0]:
+                best = k, d, q, mx, my
+        if best is None or best[0] > 45:
+            self._go(p, b, r.site[0], r.site[1] + 6)
+            return
+        _, d, q, mx, my = best
+        if self._is_building(q) and q[7] & 1 or self._is_building(q) and q[2] == 1:
+            gap = max(abs(mx - x), abs(my - y)) - 3
+            if gap < 2.6:
+                want = math.atan2(my - y, mx - x)
+                if abs(turn(want, a)) < 0.25:
+                    g.command(p.pid, {"act": "use", "item": "bomb"})
+                    b.back = g.t + 1.6
+                    b.known.pop(q[0], None)  # it goes on to something else and comes back if this one still stands
+                else:
+                    b.aim = (want, 0)
+                return
+            self._go(p, b, mx, my)
+            return
+        reach = STAND_OFF if q[1] == "t" else 11.0
+        if d < reach + 0.4 and g.field.clear(x, y, *self._edge(q, x, y), q[0]):
+            b.aim = (math.atan2(my - y, mx - x), 1)
+            if q[1] == "t" and d < STAND_OFF - 0.5 and q[6]:
+                b.head, b.drive = b.aim[0], -1
+            return
+        self._go(p, b, mx, my)
+
+    def _edge(self, q, x, y):
+        return self._mid(q)
+
+    # ---------------------------------------------------------------- fighting
+    def _fight(self, p, b, carrier):
+        """Rival tanks on its screen. True: it is busy with one. Somebody with the orb only shoots what is in front of them."""
+        g, (x, y, a, _) = self.g, p.tank
+        eye = g._eye(p.pid)
+        foes = [(math.hypot(q.tank[0] - x, q.tank[1] - y) - (6 if q.bag.get("orb") else 0), q) for q in g.players.values()
+                if q.tank and q.team != p.team and g._sees(eye, q.tank[0], q.tank[1], -D.VIEW_PAD)]
+        foes = [(d, q) for d, q in foes if d < 17]
+        if not foes:
+            b.foe = None
+            return False
+        d, q = min(foes, key=lambda f: (f[0], f[1].n))
+        if b.foe is None or b.foe[0] != q.n:
+            b.foe = (q.n, g.t)
+        if g.t >= b.off_at:
+            b.off, b.off_at = b.rng.gauss(0.0, 0.07), g.t + b.rng.uniform(0.6, 1.4)
+        tx, ty, ta, tv = q.tank
+        d = math.hypot(tx - x, ty - y)
+        w = D.ROCKETS if p.bag.get("rocket") else D.LASER if p.bag.get("laser") else D.CANNON
+        want = lead(x, y, tx, ty, tv * math.cos(ta), tv * math.sin(ta), w["speed"]) + b.off
+        clear = g.field.clear(x, y, tx, ty) and not self._mate_in_line(p, x, y, want, d)
+        ready = g.t - b.foe[1] > 0.45
+        if carrier or b.job and b.job[0] == "orb":
+            if clear and ready and abs(turn(want, a)) < 0.12 and d < 12:
+                b.aim = (a, 1)
+            return False
+        if not clear:
+            if b.job and b.job[0] in ("raid", "put", "build", "fetch", "heal"):
+                return False
+            self._go(p, b, tx, ty)
+            return True
+        b.aim = (want, 1 if ready and d < w["range"] + 1 else 0)
+        if d > 9.5:
+            b.head, b.drive = want, 1
+        elif d < 5:
+            b.head, b.drive = want, -1
+        return True
+
+    def _mate_in_line(self, p, x, y, a, d):
+        ux, uy = math.cos(a), math.sin(a)
+        for q in self.g._of(p.team):
+            if q is not p and q.tank:
+                fx, fy = q.tank[0] - x, q.tank[1] - y
+                k = fx * ux + fy * uy
+                if 0 < k < d and abs(fx * uy - fy * ux) < 1.3:
+                    return True
+        return False
+
+    # ---------------------------------------------------------------- driving
+    def _go(self, p, b, x, y):
+        """On towards a place: along the way it has, or a new one when that is used up or old."""
+        g, nav = self.g, self.nav
+        here, goal = nav.cell(p.tank[0], p.tank[1]), nav.cell(x, y)
+        if math.hypot(x - p.tank[0], y - p.tank[1]) < 1.2:
+            b.way = []
+            return
+        stale = g.t - b.looked > (2.5 if len(b.way) > 2 else 0.8)
+        if not b.asked and (not b.way or stale or b.goal != goal):
+            to = goal
+            if math.hypot(x - p.tank[0], y - p.tank[1]) > 60:  # the chart of the nearest city site leads most of the way
+                site = min(range(len(g.map.sites)), key=lambda s: math.hypot(g.map.sites[s][0] - x, g.map.sites[s][1] - y))
+                if nav.charts[site][here] != FAR:
+                    to = nav.ahead(site, here, 24)
+            blocked, dear = self._obstacles(p, b)
+            blocked.discard(here)
+
+            def done(way):
+                b.asked = False
+                b.way = way[1:]
+            b.asked, b.looked, b.goal = True, g.t, goal
+            nav.search(here, to, blocked, dear, done)
+
+    def _obstacles(self, p, b):
+        """Squares it knows to be taken: its own city's, and what it has seen of others'. Rivals' turrets make squares dear."""
+        g, nav, blocked, dear = self.g, self.nav, set(), {}
+        for i, w in enumerate(g.walls):
+            blocked.update(nav.cells(*w))
+        for f in g.cities[p.team].buildings.values():
+            blocked.update(nav.cells(*f.solid))
+        for q in g.field.things.values():
+            if q.team == p.team and q.w:
+                blocked.update(nav.cells(*q.box))
+        kinds = ("centre", "house", "research", "factory", "hospital")
+        for r in b.known.values():
+            if self._is_building(r):
+                bay = D.BAY if kinds[r[2]] in ("centre", "factory", "hospital") else 0
+                blocked.update(nav.cells(r[4], r[5], D.BUILD, D.BUILD - bay))
+            elif r[1] in "tw":
+                blocked.update(nav.cells(r[2] - 1, r[3] - 1, 2, 2))
+                if r[1] == "t" and r[6]:
+                    c = nav.cell(r[2], r[3])
+                    for j in range(-5, 6):
+                        for i in range(-5, 6):
+                            if i * i + j * j <= 25:
+                                k = c + i + j * nav.n
+                                dear[k] = dear.get(k, 0.0) + 1.2
+        return blocked, dear
+
+    def _keys(self, p, b):
+        """This step's keys: every step, so it steers as smoothly as a person."""
+        g, (x, y, a, v) = self.g, p.tank
+        if p.frozen > 0:
+            return 0
+        if g.t < b.back:
+            return D.BACK
+        if b.fine:
+            return (D.FWD if b.fine > 0 else D.BACK) if abs(v) < 0.9 else 0
+        want, go, fire = None, 0, 0
+        if b.aim is not None:
+            want = b.aim[0]
+            if b.drive:
+                go = b.drive
+            if b.aim[1] and abs(turn(want, a)) < 0.09:
+                fire = D.ROCKET if p.bag.get("rocket") else D.BEAM if p.bag.get("laser") else D.FIRE
+        elif b.head is not None:
+            want, go = b.head, b.drive
+        if want is None or b.aim is not None and b.aim[0] == a:
+            while b.way:
+                mx, my = self.nav.middle(b.way[0])
+                near = math.hypot(mx - x, my - y)
+                if near < (0.8 if len(b.way) > 1 else 0.5) or len(b.way) > 1 and math.hypot(
+                        self.nav.middle(b.way[1])[0] - x, self.nav.middle(b.way[1])[1] - y) < near:
+                    b.way.pop(0)
+                    continue
+                want = math.atan2(my - y, mx - x)
+                go = 1
+                break
+        if want is None:
+            b.at = (x, y, g.t)
+            return fire
+        off = turn(want, a)
+        k = fire
+        if abs(off) > 0.055:
+            k |= D.RIGHT if off > 0 else D.LEFT
+        if go > 0 and abs(off) < 0.5:
+            k |= D.FWD
+        elif go < 0 and abs(off) < 0.6:
+            k |= D.BACK
+        if go > 0 and b.aim is None:
+            if math.hypot(x - b.at[0], y - b.at[1]) > 0.7:
+                b.at = (x, y, g.t)
+            elif g.t - b.at[2] > 1.6:  # it gets nowhere: back a little and look again
+                b.back, b.way, b.at = g.t + b.rng.uniform(0.4, 0.9), [], (x, y, g.t + 1.0)
+        else:
+            b.at = (x, y, g.t)
+        return k

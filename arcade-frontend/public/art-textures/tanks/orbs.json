@@ -1,0 +1,8 @@
+{
+  "orb": {"file": "orb.webp", "w": 96, "h": 96, "frames": 12, "cols": 6, "ax": 48, "ay": 48, "fps": 8},
+  "orb-carried": {"file": "orb-carried.webp", "w": 64, "h": 64, "frames": 12, "cols": 6, "ax": 32, "ay": 32, "fps": 8},
+  "pointers": {"file": "pointers.webp", "w": 72, "h": 56, "frames": 1, "cols": 1, "ax": 28, "ay": 28, "paint": "pointers-paint.webp"},
+  "shot-rocket": {"file": "shot-rocket.webp", "w": 64, "h": 20, "frames": 4, "cols": 4, "ax": 63, "ay": 10, "fps": 16},
+  "fx-rocket-hit": {"file": "fx-rocket-hit.webp", "w": 128, "h": 128, "frames": 10, "cols": 5, "ax": 64, "ay": 64, "fps": 20, "add": 2},
+  "blast-city": {"file": "blast-city.webp", "w": 512, "h": 512, "frames": 24, "cols": 6, "ax": 256, "ay": 256, "fps": 12, "scale": 4}
+}

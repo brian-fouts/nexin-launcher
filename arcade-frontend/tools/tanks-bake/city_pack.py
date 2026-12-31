@@ -71,7 +71,7 @@ def turrets():
     save("turret-head", H, 8, 56, 56, Q, headings=16)
     R, S = [], []
     for t in range(3):
-        b, _ = frame(f"turret-barrel.{t:02d}", False); x = np.arange(80)[None, :, None] / 64.0; end = (1.22, 1.23, 1.0)[t]; heat = np.clip(1 - (end - x) / 0.55, 0, 1) ** 1.6 * (x <= end + 0.02)
+        b, _ = frame(f"turret-barrel.{t:02d}", False); x = np.arange(80)[None, :, None] / 64.0; end = 0.99; heat = np.clip(1 - (end - x) / 0.55, 0, 1) ** 1.6 * (x <= end + 0.02)
         hot = b.copy(); lum = b[..., :3].mean(-1, keepdims=True); glow = np.float32([1.0, 0.42, 0.14]) * (0.45 + 1.1 * lum) + np.float32([0.10, 0.22, 0.12]) * heat ** 2; hot[..., :3] = np.clip(b[..., :3] * (1 - 0.85 * heat) + glow * 0.85 * heat, 0, 1); R += [b, hot]
         a = np.pad(b[..., 3], ((6, 6), (0, 8))); S.append(np.concatenate([np.broadcast_to(np.float32(SHADOW) / 255, (*a.shape, 3)), (blur(a, 1.5) * SHADE)[..., None]], -1))
     save("turret-barrel", R, 2, 0, 12, quality=92, hot=1); save("turret-barrel-shadow", S, 1, 0, 18, fall=[8, 10, 3])

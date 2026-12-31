@@ -2,8 +2,8 @@
 // Nexin Tanks played for real on this machine: the game's own server (arcade.tools.local_game), this checkout's dev server
 // and one headless Chrome (muted) with a page per player. Ann's city starts as a complete town (arcade/tools/tanks_demo.py).
 // Without --raid: main menu, joining, building, driving, the holding cell. With --raid: items, traps, turrets, a city's end,
-// tearing down. Pictures and numbers go to --out. Local only.
-// Usage: node scripts/tanks-play.mjs --out DIR [--raid] [--python PATH] [--w 1920 --h 1080]
+// tearing down. With --orb: bots have built cities; Ann flattens one with the orb. Pictures and numbers go to --out. Local only.
+// Usage: node scripts/tanks-play.mjs --out DIR [--raid | --orb] [--python PATH] [--w 1920 --h 1080]
 import { spawnSync as harnessSpawn } from "node:child_process";
 import { realpathSync as harnessReal } from "node:fs";
 import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
@@ -19,13 +19,13 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1920)), H = Number(opt("--h", 1080)), port = 8100 + Math.floor(Math.random() * 800);
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const RAID = process.argv.includes("--raid"); // the second scenario: an attack on the demo town
+const ORB = process.argv.includes("--orb"), RAID = process.argv.includes("--raid"); // the second scenario: an attack on the demo town
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
-const back = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-tanks", String(port)], { cwd: path.join(root, "arcade-backend"), env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), TANKS_DEMO: RAID ? "raid" : "1" }, stdio: ["ignore", "ignore", "inherit"] });
+const back = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-tanks", String(port)], { cwd: path.join(root, "arcade-backend"), env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), TANKS_DEMO: ORB ? "orb" : RAID ? "raid" : "1" }, stdio: ["ignore", "ignore", "inherit"] });
 const dev = await devServer(), c = chrome();
 let bad = 0; const check = (what, ok, more = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what} ${more}`); if (!ok) bad++; };
-const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", " ": "Space", e: "KeyE", f: "KeyF", b: "KeyB", t: "KeyT", x: "Escape", 1: "Digit1", 2: "Digit2", 3: "Digit3", 4: "Digit4", 5: "Digit5", 6: "Digit6", 7: "Digit7" };
+const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", " ": "Space", e: "KeyE", f: "KeyF", b: "KeyB", q: "KeyQ", t: "KeyT", x: "Escape", 1: "Digit1", 2: "Digit2", 3: "Digit3", 4: "Digit4", 5: "Digit5", 6: "Digit6", 7: "Digit7", 9: "Digit9" };
 async function page(name) {
   const { targetId } = await c.send("Target.createTarget", { url: "about:blank", newWindow: true }), { sessionId } = await c.send("Target.attachToTarget", { targetId, flatten: true });
   const s = (m, p) => c.send(m, p, sessionId), js = async (expression) => { const r = await s("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails)); return r.result.value; };
@@ -59,14 +59,26 @@ async function raid() {
   const n = (await ann.perf()).buildings; await ann.key("b", true); await ann.key("b", false); await sleep(200); await ann.press(".tk-build .shop-cell", 2); await ann.shot("r6-raze"); await ann.at(W * 0.65, H * 0.22); await sleep(350); await ann.shot("r7-falling"); await sleep(900); await ann.shot("r8-rubble"); console.log("buildings on screen", n, (await ann.perf()).buildings);
   for (const p of [ann, bo]) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
 }
+async function orb() {
+  const ann = await page("Test Ann"); await until(() => ann.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await ann.press(".tk-city button");
+  check("bots have built while Ann waited", await until(() => ann.js("!!__tanks.me&&__tanks.buildings>3"), 60000)); await ann.shot("o1-on-the-bay"); const n = (await ann.perf()).buildings; check("a bots' city is on the screen", n > 5, String(n));
+  await ann.key("9", true); await sleep(50); await ann.key("9", false);
+  for (let i = 0; i < 9; i++) { await sleep(180); await ann.shot(`o4-blast-${i}`); }
+  await sleep(1200); await ann.shot("o5-after"); check("the city is gone", /orbed \w+'s city/.test(await ann.text()) && (await ann.perf()).buildings === 0, String((await ann.perf()).buildings));
+  check("points for it", /[1-9]\d{2}/.test(await ann.js("document.querySelector('.tk-score,.hud-score,#hud')?.innerText ?? document.body.innerText")));
+  await ann.key("q", true); await sleep(350); await ann.shot("o2-rocket"); await sleep(300); await ann.shot("o3-rocket"); await ann.key("q", false);
+  await ann.key("t", true); await ann.key("t", false); await sleep(400); await ann.shot("o6-people"); await ann.key("x", true); await ann.key("x", false);
+  const f0 = (await ann.perf()).f; await sleep(3000); const q = await ann.perf(); console.log(`frames a second ${((q.f - f0) / 3).toFixed(0)}; drawing: median ${q.ms[q.ms.length >> 1].toFixed(1)} ms, longest ${q.ms.at(-1).toFixed(1)} ms`);
+  check("no errors on the page", !(await ann.js("window.__errors.length")), String(await ann.js("window.__errors.slice(0,3)")));
+}
 try {
-  if (RAID) await raid(); else {
+  if (ORB) await orb(); else if (RAID) await raid(); else {
   const ann = await page("Test Ann"); await sleep(300); const bo = await page("Test Bo"), cy = await page("Test Cy"), all = [ann, bo, cy];
   for (const p of all) { const ok = await until(() => p.js("!!(window.__tanks&&__tanks.ready&&__tanks.menu)"), 30000); check(`${p.name} arrives in the main menu`, ok); if (!ok) { console.log(await p.text(), await p.js("window.__errors")); await p.shot("not-loaded"); throw new Error("not loaded"); } }
   await until(() => ann.js("!!document.elementFromPoint(innerWidth/2, innerHeight*0.4)?.closest('.tk-menu')")); await ann.shot("1-menu"); await ann.press(".tk-city button"); check("Ann starts a city", await until(() => ann.js("!!__tanks.me"))); await sleep(900); await ann.shot("2-city");
   await bo.press(".tk-city button", 1); check("Bo starts another", await until(() => bo.js("!!__tanks.me")));
   await cy.press(".tk-city button"); check("Cy waits for the mayor", await until(async () => /Waiting for the mayor/.test(await cy.text()))); await cy.shot("3-asking");
-  await ann.key("t", true); await ann.key("t", false); await sleep(400); await ann.shot("4-people"); await ann.press(".tk-person.ask .tk-btn"); check("the mayor lets Cy in", await until(() => cy.js("!!__tanks.me"))); await ann.key("x", true); await ann.key("x", false);
+  await ann.key("t", true); await ann.key("t", false); await sleep(400); await ann.shot("4-people"); check("the bots switch", /Bots may join/.test(await ann.text())); await ann.press(".tk-person.ask .tk-btn"); check("the mayor lets Cy in", await until(() => cy.js("!!__tanks.me"))); await ann.key("x", true); await ann.key("x", false);
   await ann.key("b", true); await ann.key("b", false); await sleep(400); await ann.shot("5-build"); await ann.press(".tk-build .shop-cell"); await ann.over(W * 0.62, H * 0.3); await sleep(300); await ann.shot("6-placing"); await ann.key("x", true); await ann.key("x", false);
   await ann.shot("7-town"); const n = (await ann.perf()).buildings; check("a town is on the screen", n > 3, String(n));
   await ann.key("s", true); await sleep(900); await ann.key("s", false);

@@ -23,7 +23,9 @@ class Open:
 
 
 def game(n=2):
+    """Without bots; test_tanks_bots.py has them."""
     g = Game({})
+    g.ai.wake = lambda: None
     for i in range(n):
         pid = f"p{i + 1}"
         assert g.add_player(pid, f"Ann {i + 1}")

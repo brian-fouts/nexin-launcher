@@ -58,14 +58,32 @@ def raid(g, p):
     g.field.put("dfg", (x, y + 3.0 + D.TANK_R * 2, math.pi / 2, 0.0), c.team, "demo")
 
 
+def orb(g, p, minutes=8.5):
+    """Bots have built their cities for a while; the founder stands on the command centre bay of one, with the orb."""
+    g.ai.wake()
+    for i in range(round(minutes * 60 * D.TICK)):
+        g.step(D.DT)
+        if i % 30 == 0:
+            g.command(p.pid, {"act": "here"})
+            p.hp = D.HEALTH
+    g.fx.clear()
+    c = max((c for t, c in g.cities.items() if t != p.team and c.orbable), key=lambda c: len(c.buildings))
+    p.tank = [c.site[0], c.site[1] + 2.5, -math.pi / 2, 0.0]
+    p.foot, p.hp, p.bag = None, D.HEALTH, {"orb": 1, "rocket": D.CARRY["rocket"], "laser": D.CARRY["laser"], "medkit": 1}
+
+
 def install():
     real, on = Game._start, os.environ.get("TANKS_DEMO")
 
     def start(self, p, team):
+        if on != "orb":
+            self.ai.wake = lambda: None  # the other scenarios are about people
         real(self, p, team)
         if team == 0:
             fill(self, team)
             p.bag = {i: D.CARRY[i] for i in D.ITEMS if i != "orb"}
+            if on == "orb":
+                orb(self, p)
         elif on == "raid":
             raid(self, p)
     Game._start = start

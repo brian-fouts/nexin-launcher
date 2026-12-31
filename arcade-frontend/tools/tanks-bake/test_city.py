@@ -41,4 +41,13 @@ class City(unittest.TestCase):
         for i, f in enumerate(frames("wall")):
             a = f[..., 3] > 200; self.assertFalse(a[:, :x - 1].any() or a[:, x + 129:].any() or a[:y - 1].any() or a[y + 129:].any(), i)
             if i < 2: self.assertGreater(a[y:y + 128, x:x + 128].mean(), 0.975); self.assertGreater(min(a[y, x:x + 128].mean(), a[y + 127, x:x + 128].mean(), a[y:y + 128, x].mean(), a[y:y + 128, x + 127].mean()), 0.9)
+    def test_turrets_stay_on_their_square(self):
+        """Foot, head, barrel at any heading, and switched off: nothing solid further than 1.0 tile from the middle along x or y."""
+        for n in ("turret-base", "turret-head", "turret-barrel", "turret-off"):
+            m = CITY[n]; far = np.hypot if n in ("turret-head", "turret-barrel") else (lambda x, y: np.maximum(abs(x), abs(y)))
+            for i, f in enumerate(frames(n)): y, x = np.where(f[..., 3] > 200); self.assertLessEqual(far(x + 0.5 - m["ax"], y + 0.5 - m["ay"]).max(), 65, f"{n} {i}")
+    def test_a_switched_off_turret_is_darker_without_its_colour(self):
+        """In grey, off is at least a quarter darker than on (white paint)."""
+        def grey(b, p): a = p[..., 3:] / 255; return (b[..., :3] * (1 - a) + p[..., :3] * a).mean(-1)[b[..., 3] > 250]
+        for t in range(3): on = grey(frames("turret-head")[t * 16], frames("turret-head", True)[t * 16]).mean(); off = grey(frames("turret-off")[t], frames("turret-off", True)[t]).mean(); self.assertLess(off, 0.75 * on, t)
 if __name__ == "__main__": unittest.main()

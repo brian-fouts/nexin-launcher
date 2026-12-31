@@ -73,7 +73,7 @@ export class PeoplePanel extends Panel {
   constructor(host: HTMLElement, close: () => void, private act: (m: Record<string, unknown>) => void) { super(host, "Your city", "tk-people", close); }
   view(own: Own, rows: readonly Row[], team: number, me: number, mayor: number, max: number) {
     if (!this.open) return;
-    const mine = rows.filter((r) => r.team === team), boss = me === mayor, key = JSON.stringify([own.asks, own.succ, mine.map((r) => [r.n, r.name, r.here]), mayor, me]);
+    const mine = rows.filter((r) => r.team === team), boss = me === mayor, key = JSON.stringify([own.asks, own.succ, own.bots, mine.map((r) => [r.n, r.name, r.here]), mayor, me]);
     if (key === this.key) return; this.key = key; this.head(`${TEAM_NAMES[team]} city, ${mine.length} of ${max} players`);
     const list = el("div", "tk-list"), button = (t: string, m: Record<string, unknown>, title = "") => { const b = el("button", "tk-btn", t); b.title = title; b.onclick = () => this.act(m); return b; };
     for (const [n, name] of own.asks) { const r = el("div", "tk-person ask"); r.append(el("span", "nm", name), el("span", "is", "asks to join")); if (boss) r.append(button("Let in", { act: "answer", n, yes: true }), button("Decline", { act: "answer", n, yes: false })); list.append(r); }
@@ -82,6 +82,7 @@ export class PeoplePanel extends Panel {
       if (boss && p.n !== me) r.append(p.n === own.succ ? button("No successor", { act: "name", n: null }) : button("Successor", { act: "name", n: p.n }, "Becomes mayor if your tank is destroyed"), button("Remove", { act: "fire", n: p.n }, "Sends them to the main menu"));
       list.append(r);
     }
+    if (boss) { const r = el("div", "tk-person"); r.append(el("span", "nm", "Bots may join"), el("span", "is", own.bots ? "They take free places by themselves" : "Those who are here stay until you remove them"), button(own.bots ? "On" : "Off", { act: "bots", yes: !own.bots }, own.bots ? "Click to keep new bots out" : "Click to let bots in")); list.append(r); }
     if (!boss) list.append(el("div", "tk-note", "The mayor builds the city and lets people in."));
     this.body.replaceChildren(list);
   }

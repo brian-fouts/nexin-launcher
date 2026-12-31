@@ -55,15 +55,15 @@ def gun(m, t, z=None, start=0.0):
     """The barrel from the turret's middle along +x."""
     z = (0.47, 0.62, 0.235)[t] if z is None else z
     if t == 0:
-        m.add(rod((start, 0, z), (1.12, 0, z), 0.055, 20), "gun", smooth=True); m.add(rod((0.45, 0, z), (0.74, 0, z), 0.085, 20), "steel", 0.008)
-        for x in (0.50, 0.57, 0.64, 0.71): m.add(rod((x - 0.012, 0, z), (x + 0.012, 0, z), 0.098, 20), "dark")
-        m.add(tube((1.05, 0, z), (1.22, 0, z), 0.083, 0.045, 20), "dark", 0.006)
+        m.add(rod((start, 0, z), (0.90, 0, z), 0.060, 20), "gun", smooth=True); m.add(rod((0.45, 0, z), (0.70, 0, z), 0.090, 20), "steel", 0.008)
+        for x in (0.54, 0.60, 0.66): m.add(rod((x - 0.012, 0, z), (x + 0.012, 0, z), 0.103, 20), "dark")
+        m.add(tube((0.83, 0, z), (0.99, 0, z), 0.090, 0.048, 20), "dark", 0.006)
     if t == 1:
-        m.add(rod((start, 0, z), (1.08, 0, z), 0.095, 24), "gun", smooth=True)
-        for k in range(6): x = 0.62 + k * 0.078; m.add(tube((x, 0, z), (x + 0.045, 0, z), 0.165, 0.09, 24), "copper", 0.008)
-        m.add(tube((1.07, 0, z), (1.23, 0, z), 0.150, 0.085, 24, r2=0.170), "steel", 0.008); m.both(lambda s: rod((0.60, s * 0.135, z + 0.08), (1.12, s * 0.135, z + 0.08), 0.016, 8), "steel")
+        m.add(rod((start, 0, z), (0.90, 0, z), 0.095, 24), "gun", smooth=True)
+        for k in range(3): x = 0.635 + k * 0.070; m.add(tube((x, 0, z), (x + 0.042, 0, z), 0.165, 0.09, 24), "copper", 0.008)
+        m.add(tube((0.86, 0, z), (0.99, 0, z), 0.150, 0.085, 24, r2=0.172), "steel", 0.008); m.both(lambda s: rod((0.60, s * 0.135, z + 0.08), (0.90, s * 0.135, z + 0.08), 0.016, 8), "steel")
     if t == 2:
-        for s in (1, -1): m.add(rod((max(start, 0.1), s * 0.095, z), (0.94, s * 0.095, z), 0.045, 16), "gun", smooth=True); m.add(tube((0.88, s * 0.095, z), (1.00, s * 0.095, z), 0.062, 0.032, 16), "dark", 0.005)
+        for s in (1, -1): m.add(rod((max(start, 0.1), s * 0.095, z), (0.93, s * 0.095, z), 0.045, 16), "gun", smooth=True); m.add(tube((0.88, s * 0.095, z), (0.99, s * 0.095, z), 0.062, 0.032, 16), "dark", 0.005)
         m.add(box(0.60, 0, z - 0.03, 0.06, 0.26, 0.07), "steel", 0.008)
 
 # --------------------------------------------------------------------------------------------------------------- items
@@ -235,12 +235,20 @@ if __name__ == "__main__":
         if w == "off":
             for t in range(3):
                 setup(spp); m = City("o"); a = math.radians((-62, -118, -40)[t])
-                with m.at(turn=a):
-                    with m.at(turn=math.radians(38), z=0, tilt=(0, 0)):
-                        z = (0.47, 0.62, 0.20)[t]
-                        with m.at(0.30, 0, z - 0.02, 0.0, 1.0, (0, (0.42, 0.40, 0.10)[t])):
-                            with m.at(-0.30, 0, -z): gun(m, t, start=0.30)
-                    with m.at(tilt=(0.05, 0.05)): sentry(m, t, off=True)
+                if t == 2:  # its lid stands open and leaves a black hole; the two barrels have sunk into it
+                    m.add(disc(0, 0, 0.115, 0.50, 0.02, 48), "scope"); m.add(tube((0, 0, 0.11), (0, 0, 0.17), 0.54, 0.47, 48), "steel", 0.006)
+                    with m.at(turn=a):
+                        with m.at(-0.04, 0.02, 0.20, 0.30, 1.0, (0, 0.13)): gun(m, 2, z=0.0, start=0.0)
+                        for k in range(3): m.add(rod((-0.10, -0.16 + 0.16 * k, 0.14), (0.10, -0.20 + 0.16 * k, 0.16), 0.018, 8), "copper")
+                        with m.at(-0.42, 0, 0.17, 0, 1.0, (0, -0.95)):  # on its hinge at the back
+                            with m.at(0.52, 0, -0.13): sentry(m, 2, off=True)
+                else:
+                    with m.at(turn=a):
+                        with m.at(turn=math.radians(38)):
+                            z = (0.47, 0.62)[t]
+                            with m.at(0.30, 0, z - 0.02, 0.0, 1.0, (0, (0.42, 0.40)[t])):
+                                with m.at(-0.30, 0, -z): gun(m, t, start=0.30)
+                        with m.at(tilt=(0.05, 0.05)): sentry(m, t, off=True)
                 m.done(); shoot(f"turret-off.{t:02d}", 160, 160); extra(f"turret-off.{t:02d}", 160, 160, lit=False)
         if w == "walls":
             for s in range(3): setup(spp); m = City("w"); block(m, s); m.done(); c = (12 / 64, -12 / 64); shoot(f"wall.{s:02d}", 160, 160, centre=c); extra(f"wall.{s:02d}", 160, 160, centre=c, lit=False)

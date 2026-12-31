@@ -1,0 +1,13 @@
+Nexin Tanks: orbs, rockets, the blast that ends a city, and the pointers
+(the sheets listed in orbs.json).
+Look guide: docs/art/nexin-tanks.md. Tools: arcade-frontend/tools/tanks-bake (orbs.py, orbs_fx.py, orbs_pack.py).
+
+orb, orb-carried, pointers and the rocket in shot-rocket: our own designs, built by script in Blender. No kit parts, no downloaded models.
+blast-city, fx-rocket-hit, and the rocket's flame and smoke: made by script for Nexin (orbs_fx.py), own work, no outside source.
+
+Metal grain, dirt and paint wear come from these photo textures by ambientCG (Lennart Demes), all CC0 1.0
+(https://docs.ambientcg.com/license/, https://creativecommons.org/publicdomain/zero/1.0/). Credited anyway.
+  Metal032 (bare steel, iron): https://ambientcg.com/view?id=Metal032
+  MetalPlates013 (dark parts, dirt, soot): https://ambientcg.com/view?id=MetalPlates013
+  PaintedMetal006 (paint grain): https://ambientcg.com/view?id=PaintedMetal006
+  Changed: brightness only (no colour kept), scaled and wrapped round our own models.

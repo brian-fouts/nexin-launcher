@@ -118,9 +118,10 @@ class Field:
         back = 1.7 if item in ("mine", "dfg") else -1.7  # behind you; a bomb ahead
         return item, round(x - ux * back, 2), round(y - uy * back, 2), 0, 0
 
-    def why_not(self, item, tank, city, tanks, kept=()):
-        """Why this can't be put down from this tank; None if it can. `kept`: boxes that must stay free."""
+    def why_not(self, item, tank, city, tanks, kept=(), at=None):
+        """Why this can't be put down from this tank; None if it can. `kept`: boxes that must stay free. `at`: see `put`."""
         kind, x, y, w, h = self.spot(item, tank)
+        x, y = at or (x, y)
         box = (x - w / 2, y - h / 2, w, h)
         limit = {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX}.get(kind)
         if limit is not None and self.count(city.team, kind) >= limit:
@@ -133,16 +134,19 @@ class Field:
         if not w:
             return None if not self.ground.at(x, y) and not any(box_gap(x, y, s) <= 0 for s in self.around(x, y)) \
                 else "room"
-        tiles = [(i, j) for j in range(math.floor(box[1]), math.ceil(box[1] + h)) for i in range(math.floor(box[0]), math.ceil(box[0] + w))]
+        e = 0.02  # right against something isn't in it
+        box = (box[0] + e, box[1] + e, w - 2 * e, h - 2 * e)
+        tiles = [(i, j) for j in range(math.floor(box[1]), math.ceil(box[1] + box[3])) for i in range(math.floor(box[0]), math.ceil(box[0] + box[2]))]
         if any(self.ground.at(*t) for t in tiles) or any(overlap(box, k) for k in kept) \
                 or any(overlap(box, s) for s in self.around(x, y)) \
                 or any(box_gap(t[0], t[1], box) < D.TANK_R - 0.05 for t in tanks):
             return "room"
         return None
 
-    def put(self, item, tank, team, by):
-        """The place is checked already. An eleventh DFG makes the city's oldest disappear: returned second."""
+    def put(self, item, tank, team, by, at=None):
+        """The place is checked already. `at`: the exact place, for a bot that aims at one its tank is as good as in line with. An eleventh DFG makes the city's oldest disappear: returned second."""
         kind, x, y, w, h = self.spot(item, tank)
+        x, y = at or (x, y)
         old = None
         if kind == "dfg" and self.count(team, "dfg") >= D.DFGS_MAX:
             old = min(t.id for t in self.things.values() if t.kind == "dfg" and t.team == team)

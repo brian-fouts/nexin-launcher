@@ -13,6 +13,8 @@ from . import tanks_data as D
 from . import tanks_drive as drive
 from . import tanks_map
 from .base import BaseGame, r1
+from .tanks_bots import Bots
+from .tanks_drive import kept  # noqa: F401 (the tools and tests take it from here)
 from .tanks_city import BuildingKinds as KINDS
 from .tanks_city import City, research_seconds
 from .tanks_field import Field, box_gap
@@ -72,6 +74,7 @@ class Game(BaseGame):
         self._n = self._joined = 0
         self.steps = 0
         self.board_v = 0
+        self.ai = Bots(self)
         self.walls = [w for s in self.map.sites for w in cell_walls(s)]
         for i, w in enumerate(self.walls):
             self.field.block(i - len(self.walls), w)  # below every other id: the page drives against them first too
@@ -81,7 +84,7 @@ class Game(BaseGame):
         """Everybody arrives in the main menu."""
         if pid in self.players:
             return True
-        if len(self.players) >= D.CITIES * D.PER_CITY:
+        if len(self.players) - len(self.bots) >= D.CITIES * D.PER_CITY:  # bots don't keep a person out
             return False
         self._n += 1
         p = self.players[pid] = Player(pid, self._n, str(name)[:NAME_MAX])
@@ -92,7 +95,21 @@ class Game(BaseGame):
         return True
 
     def add_bot(self, *_):
-        return None  # none before the first building a person places (build 3)
+        return None  # nobody adds bots from outside: they come by themselves (tanks_bots.py)
+
+    def seat_bot(self, name):
+        """A bot arrives in the main menu, like anybody."""
+        pid = f"bot-{self._n + 1}"
+        if not self.add_player(pid, f"{name} (bot)"):
+            return None
+        self.bots.add(pid)
+        return pid
+
+    def join_bot(self, p, team):
+        """A bot joins without asking: the mayor's "Bots may join" is on."""
+        t = self.teams.get(team)
+        if p.team == MENU and p.pid in self.bots and t and t.bots_ok and len(self._of(team)) < D.PER_CITY:
+            self._join(p, team)
 
     def set_connected(self, pid, connected):
         super().set_connected(pid, connected)
@@ -127,6 +144,7 @@ class Game(BaseGame):
     def _remove(self, p):
         self._to_menu(p, None)
         del self.players[p.pid]
+        self.bots.discard(p.pid)
         self.names.pop(p.pid, None)
         self.connected.pop(p.pid, None)
         self.board_v += 1
@@ -152,6 +170,7 @@ class Game(BaseGame):
     def _start(self, p, team):
         """A new city on a free site, with its founder as mayor."""
         c = self.cities[team] = City(team, self.map.sites[team], self.next_id)
+        c.born = self.t
         for b in c.buildings.values():
             self._clear(b)
             self.field.block(b.id, b.solid)
@@ -166,6 +185,7 @@ class Game(BaseGame):
     def _fall(self, team, how, by=None, points=0):
         """A city is gone, with everything it built. Its people choose again in the main menu."""
         c, t = self.cities.pop(team), self.teams.pop(team)
+        self.ai.fell[team] = self.t
         for b in c.buildings.values():
             self.field.unblock(b.id)
         for q in [q for q in self.field.things.values() if q.team == team]:
@@ -286,6 +306,12 @@ class Game(BaseGame):
         if got and (n is None or type(n) is int):
             got[0].name(p.n, n, self._members(p.team))
 
+    def _do_bots(self, p, msg):
+        """The mayor lets bots join, or not. Those who are there stay until they are fired."""
+        got = self._mayor(p)
+        if got and isinstance(msg.get("yes"), bool):
+            got[0].bots_ok = msg["yes"]
+
     def _do_fire(self, p, msg):
         got, n = self._mayor(p), msg.get("n")
         if got and type(n) is int and got[0].may_fire(p.n, n, self._members(p.team)):
@@ -311,6 +337,9 @@ class Game(BaseGame):
         self._clear(b)
         self.field.block(b.id, b.solid)
         self.emit("built", i=b.id, x=b.x + 3, y=b.y + 3)
+        if p.pid not in self.bots:
+            self.ai.wake()
+            self.ai.touched(p.team)
 
     def _taken(self, team, x, y):
         """Boxes a new building here may not touch: what stands, tanks, and the ground where tanks arrive."""
@@ -324,6 +353,8 @@ class Game(BaseGame):
         got, i = self._mayor(p), msg.get("id")
         if got and type(i) is int and i in got[1].buildings and got[1].buildings[i].kind != "centre":
             self._ruin(got[1], i, None)
+            if p.pid not in self.bots:
+                self.ai.touched(p.team)
 
     def _do_grab(self, p, msg):
         c = self.cities.get(p.team)
@@ -367,7 +398,11 @@ class Game(BaseGame):
         self.board_v += 1
 
     def _do_use(self, p, msg):
-        item, c = msg.get("item"), self.cities.get(p.team)
+        self.use(p, msg.get("item"))
+
+    def use(self, p, item, at=None):
+        """`at`: only from a bot, never from a page: the exact place it means, within NUDGE of where the item would land."""
+        c = self.cities.get(p.team)
         if not p.tank or p.frozen or not c or not isinstance(item, str) or p.bag.get(item, 0) <= 0:
             return
         if item == "orb":
@@ -379,10 +414,10 @@ class Game(BaseGame):
                 return self._no(p, "healthy")
             p.hp = D.HEALTH
         elif item in D.TURRETS or item in ("wall", "mine", "dfg", "bomb"):
-            why = self.field.why_not(item, p.tank, c, [q.tank for q in self.players.values() if q.tank], kept(c.site))
+            why = self.field.why_not(item, p.tank, c, [q.tank for q in self.players.values() if q.tank], kept(c.site), at)
             if why:
                 return self._no(p, why)
-            self.field.put(item, p.tank, p.team, p.pid)
+            self.field.put(item, p.tank, p.team, p.pid, at)
         else:
             return
         p.bag[item] -= 1
@@ -392,10 +427,12 @@ class Game(BaseGame):
             self.fx[-1]["own"] = 1  # rivals are told nothing of what is hidden
 
     ACTS = {"leave": _do_leave, "here": _do_here, "start": _do_start, "ask": _do_ask, "unask": _do_unask, "answer": _do_answer,
-            "name": _do_name, "fire": _do_fire, "build": _do_build, "raze": _do_raze, "grab": _do_grab, "use": _do_use}
+            "name": _do_name, "bots": _do_bots, "fire": _do_fire, "build": _do_build, "raze": _do_raze, "grab": _do_grab, "use": _do_use}
 
     def _keys(self, p):
         """This step's keys: one step the page sent per step here, so nobody drives faster by sending more."""
+        if p.pid in self.bots:
+            return p.keys
         if p.queue:
             p.ack, p.keys = p.queue.popleft()
             p.held = 0
@@ -409,6 +446,7 @@ class Game(BaseGame):
     def step(self, dt):
         self.t += dt
         self.steps += 1
+        self.ai.step()
         for p in list(self.players.values()):
             if self._away(p):
                 continue
@@ -793,15 +831,6 @@ class Game(BaseGame):
                 "houses": D.HOUSES_PER_BUILDING, "turretNear": D.TURRET_NEAR,
                 "orbable": D.ORBABLE_WORKS,
                 "limits": {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}
-
-
-def kept(site) -> list:
-    """Ground of a site nobody may build on: where tanks arrive, the holding cell, and the way out of its gate."""
-    cx, cy, sx, sy = site
-    x, y, w, h = drive.cell_box(site)
-    k = D.CELL_WALL
-    y0 = cy + D.SPAWN[1] * sy
-    return [(cx - 5.0, y0 - 1.5, 10.0, 3.0), (x - k - (0 if sx > 0 else 2.0), y - k, w + 2 * k + 2.0, h + 2 * k)]
 
 
 def view_box(aspect) -> tuple:

@@ -74,9 +74,9 @@ export function shareHouses(houses: readonly At[], works: readonly At[], per: nu
 }
 
 /** Your own city, from the server's `own`. */
-export interface Own { inc: number; known: Set<string>; off: Set<string>; orbable: boolean; asks: [number, string][]; succ: number; b: { id: number; kind: Kind; item: string | null; x: number; y: number; housed: boolean; done: boolean; tenths: number }[] }
+export interface Own { inc: number; known: Set<string>; off: Set<string>; orbable: boolean; asks: [number, string][]; succ: number; bots: boolean; b: { id: number; kind: Kind; item: string | null; x: number; y: number; housed: boolean; done: boolean; tenths: number }[] }
 export const ownOf = (o: any, stat: { kinds: Kind[]; items: string[] }): Own => ({
-  inc: o.inc, known: new Set(o.known.map((i: number) => stat.items[i])), off: new Set(o.off.map((i: number) => stat.items[i])), orbable: !!o.orbable, asks: o.asks, succ: o.succ,
+  inc: o.inc, known: new Set(o.known.map((i: number) => stat.items[i])), off: new Set(o.off.map((i: number) => stat.items[i])), orbable: !!o.orbable, asks: o.asks, succ: o.succ, bots: o.bots !== false,
   b: o.b.map((r: number[]) => ({ id: r[0], kind: stat.kinds[r[1]], item: r[2] < 0 ? null : stat.items[r[2]], x: r[3], y: r[4], housed: !!(r[5] & 1), done: !!(r[5] & 2), tenths: r[6] })) });
 
 export type Why = "research" | "have" | "coins" | "full" | null;
