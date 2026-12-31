@@ -34,7 +34,9 @@ describe('character dye (the hero sash in the player colour)', () => {
     const sh = { uniforms: {} as Record<string, unknown>, vertexShader: '', fragmentShader: '#include <common>\n#include <map_fragment>' }
     m.onBeforeCompile(sh as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer)
     expect(sh.uniforms.uDye).toBe(m.userData.uDye)
-    expect(sh.fragmentShader).toContain('uniform vec3 uDye;')
-    expect(sh.fragmentShader).toContain('vMapUv.y >= 0.8750')
+    const r = DYE_RECTS['fang-hero']
+    expect((sh.uniforms.uDyeRect as { value: THREE.Vector3 }).value.toArray()).toEqual([r.u0, r.u1, r.v0])
+    expect(sh.fragmentShader).toContain('uniform vec3 uDye; uniform vec3 uDyeRect;')
+    expect(sh.fragmentShader).toContain('vMapUv.x >= uDyeRect.x && vMapUv.x < uDyeRect.y && vMapUv.y >= uDyeRect.z')
   })
 })
