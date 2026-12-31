@@ -565,5 +565,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   `docs/art/nexin-tanks.md`), built in small steps the owner plays along the way. Build 1: four sites on a 512 x 512 map of rock and
   lava, driving, the cannon, the holding cell; up to 16 people, no bots. Build 2: cities with
   coins, research, factories, housing, turrets, traps, mayors and joining (live, looked at on the site).
-  Build 3: orbs, rockets, pointers, scores, and bots that start, build, defend and raid cities (tested and played here; on the site with
-  the next deploy). Next: its own servers, saved scores, saving a running game. Open: no engine sound yet.
+  Build 3: orbs, rockets, pointers, scores, and bots that start, build, defend and raid cities (live as
+  e602c092, bots seen arriving on the site). Next: its own servers, saved scores (needs a Discord application from the owner), saving a
+  running game. Engine sound: recordings chosen, not downloaded yet (Epidemic Sound, military vehicles: "Tank, T-72, Exterior, Engine
+  Idle, 1400 Rpm, Close" and "Tank, BMP 1, 31, Exterior, Normal Movement, RPM, Tracks").
