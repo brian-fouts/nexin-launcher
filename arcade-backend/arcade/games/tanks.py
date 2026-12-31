@@ -1,8 +1,11 @@
 """Nexin Tanks (docs/arcade/nexin-tanks.md; how it is built: docs/tech/nexin-tanks.md): tanks from up to four cities on one
-large map. Build 1: driving, the cannon and the holding cell. There is no end: a game runs until its last player leaves.
+large map. There is no end: a game runs until its last person leaves.
 
-Players and tanks are separate: a player in the holding cell is a person on foot and has no tank. A tank has a turret that
+This file ties the parts together: tanks_drive.py (driving), tanks_city.py (one city's buildings and coins), tanks_teams.py
+(mayors, requests), tanks_field.py (turrets, walls, mines, bombs, everything solid). Players and tanks are separate: somebody
+in the main menu has neither tank nor city, somebody in the holding cell is a person on foot. A tank has a turret that
 always points where the hull does (a second player may get it one day)."""
+import itertools
 import math
 from collections import deque
 
@@ -10,13 +13,19 @@ from . import tanks_data as D
 from . import tanks_drive as drive
 from . import tanks_map
 from .base import BaseGame, r1
+from .tanks_city import BuildingKinds as KINDS
+from .tanks_city import City
+from .tanks_field import Field, box_gap
+from .tanks_teams import Member, Team
 
 NAME_MAX = 24
+MENU = -1
 
 
 class Player:
-    def __init__(self, pid, n, name, team):
-        self.pid, self.n, self.name, self.team = pid, n, name, team
+    def __init__(self, pid, n, name):
+        self.pid, self.n, self.name, self.team = pid, n, name, MENU
+        self.since = 0  # their place in the order of joining this team
         self.keys = 0
         self.queue = deque()  # (step number, keys) the page has sent and no step has used
         self.last = -1  # the newest step number taken in
@@ -28,7 +37,18 @@ class Player:
         self.foot = None  # the same, in the holding cell
         self.cell_t = 0.0
         self.gone_at = None
-        self.kills = self.deaths = 0
+        self.bag: dict = {}  # item -> how many
+        self.frozen = 0.0  # seconds a DFG still holds this tank
+        self.thaw = 0.0  # seconds until it can be frozen again
+        self.hit_by = None  # (shooter's player number or None, was it a rival's doing) of the blow that destroyed it
+        self.active = 0.0  # when they last touched a key or the mouse
+        self.warned = False
+        self.kick_at = None
+        self.asked = None  # the city they ask to join
+        self.news = None  # why they are in the main menu, or what became of their request
+        self.kills = self.deaths = self.razed = 0
+        self.told: dict = {}  # id -> what their page knows of a building or thing
+        self.told_city = None
         self.wide, self.high = view_box(D.ASPECT_DEFAULT)
 
 
@@ -43,27 +63,28 @@ class Game(BaseGame):
         super().__init__(settings, rng)
         self.map = tanks_map.load()
         self.players: dict = {}
-        self.shots: list = []  # [id, x, y, ux, uy, left, flown, shooter pid, damage]
-        self._shot = 0
-        self._n = 0
+        self.shots: list = []  # [id, x, y, ux, uy, far, flown, by, damage, speed, team, fired from (id), aimed at]
+        self.next_id = itertools.count(1).__next__
+        self.field = Field(self.map, self.next_id)
+        self.cities: dict = {}  # team -> City; a team is its site's number
+        self.teams: dict = {}  # team -> Team
+        self._n = self._joined = 0
         self.steps = 0
         self.board_v = 0
         self.walls = [w for s in self.map.sites for w in cell_walls(s)]
-        self.by_site = [[w for w in self.walls if abs(w[0] - s[0]) < 40 and abs(w[1] - s[1]) < 40] for s in self.map.sites]
 
     # ---------------------------------------------------------------- people
     def add_player(self, pid, name):
+        """Everybody arrives in the main menu."""
         if pid in self.players:
             return True
         if len(self.players) >= D.CITIES * D.PER_CITY:
             return False
-        have = [sum(p.team == t for p in self.players.values()) for t in range(D.CITIES)]
-        team = min(range(D.CITIES), key=lambda t: (have[t], t))
         self._n += 1
-        p = self.players[pid] = Player(pid, self._n, str(name)[:NAME_MAX], team)
+        p = self.players[pid] = Player(pid, self._n, str(name)[:NAME_MAX])
+        p.active = self.t
         self.names[pid] = p.name
         self.connected[pid] = True
-        self._arrive(p)
         self.board_v += 1
         return True
 
@@ -77,8 +98,10 @@ class Game(BaseGame):
             return
         if connected:
             p.gone_at = None
+            p.active = self.t
             p.queue.clear()
             p.last = p.ack = -1  # a fresh page counts its steps from 0
+            p.told, p.told_city = {}, None
         elif p.gone_at is None:
             p.gone_at = self.t
         self.board_v += 1
@@ -89,31 +112,105 @@ class Game(BaseGame):
             p.queue.clear()
             p.keys = 0
 
+    def _by_n(self, n):
+        return next((p for p in self.players.values() if p.n == n), None)
+
+    def _of(self, team):
+        return [p for p in self.players.values() if p.team == team] if team != MENU else []
+
+    def _members(self, team):
+        return [Member(p.n, p.pid in self.bots, p.since, p.tank is not None, p.gone_at is None) for p in self._of(team)]
+
     def _remove(self, p):
+        self._to_menu(p, None)
         del self.players[p.pid]
         self.names.pop(p.pid, None)
         self.connected.pop(p.pid, None)
         self.board_v += 1
 
+    def _to_menu(self, p, news):
+        """Out of their city, with nothing."""
+        for t in self.teams.values():
+            t.forget(p.n)
+        p.team, p.tank, p.foot, p.bag, p.asked, p.news = MENU, None, None, {}, None, news
+        p.keys, p.frozen, p.thaw, p.hit_by = 0, 0.0, 0.0, None
+        p.queue.clear()
+        p.told, p.told_city = {}, None
+        self.board_v += 1
+
+    def _join(self, p, team):
+        for t in self.teams.values():
+            t.forget(p.n)
+        self._joined += 1
+        p.team, p.since, p.asked, p.news, p.bag, p.hp = team, self._joined, None, None, {}, D.HEALTH
+        self._arrive(p)
+        self.board_v += 1
+
+    def _start(self, p, team):
+        """A new city on a free site, with its founder as mayor."""
+        c = self.cities[team] = City(team, self.map.sites[team], self.next_id)
+        for b in c.buildings.values():
+            self._clear(b)
+            self.field.block(b.id, b.solid)
+        self.teams[team] = Team(team, p.n)
+        self._join(p, team)
+
+    def _clear(self, b):
+        """What lies on the ground where a building goes up is gone."""
+        for q in [q for q in self.field.things.values() if not q.w and box_gap(q.x, q.y, (b.x, b.y, D.BUILD, D.BUILD)) <= 0]:
+            self.field.remove(q.id)
+
+    def _fall(self, team, how, by=None):
+        """A city is gone, with everything it built. Its people choose again in the main menu."""
+        c, t = self.cities.pop(team), self.teams.pop(team)
+        for b in c.buildings.values():
+            self.field.unblock(b.id)
+        for q in [q for q in self.field.things.values() if q.team == team]:
+            self.field.remove(q.id)
+        self.emit("fell", tm=team, how=how, by=by.n if by else 0)
+        for p in self._of(team):
+            self._to_menu(p, [how, by.name if by else ""])
+        for n, _ in t.asks:
+            q = self._by_n(n)
+            if q:
+                q.asked, q.news = None, ["gone", ""]
+        self.board_v += 1
+
     def _arrive(self, p):
-        """A fresh tank in front of the city, beside any that stand there."""
-        cx, cy, sx, sy = self.map.sites[p.team]
-        x0, y0 = cx + D.SPAWN[0], cy + D.SPAWN[1] * sy
-        for k in range(9):  # the middle first, then to either side
-            x = x0 + (k + 1) // 2 * (1 if k % 2 else -1) * D.SPAWN_GAP
-            if all(q.tank is None or math.hypot(q.tank[0] - x, q.tank[1] - y0) >= 2 * D.TANK_R
-                   for q in self.players.values()):
+        """A fresh tank in front of the command centre, beside any that stand there."""
+        cx, cy, _, sy = self.map.sites[p.team]
+        spot = None
+        for row in range(4):
+            y = cy + (D.SPAWN[1] + 3 * row) * sy
+            for k in range(9):  # the middle first, then to either side
+                x = cx + D.SPAWN[0] + (k + 1) // 2 * (1 if k % 2 else -1) * D.SPAWN_GAP
+                if self._free(x, y):
+                    spot = spot or (x, y)
+                    break
+            if spot:
                 break
-        p.tank, p.foot = [x, y0, math.pi / 2 * sy, 0.0], None
-        p.hp, p.cd, p.cell_t = D.HEALTH, 0.0, 0.0
+        x, y = spot or (cx, cy + D.SPAWN[1] * sy)
+        p.tank, p.foot = [x, y, math.pi / 2 * sy, 0.0], None
+        p.hp, p.cd, p.cell_t, p.frozen, p.thaw = D.HEALTH, 0.0, 0.0, 0.0, 0.0
+        p.hit_by = None
+
+    def _free(self, x, y):
+        r = D.TANK_R
+        return all(q.tank is None or math.hypot(q.tank[0] - x, q.tank[1] - y) >= 2 * r for q in self.players.values()) \
+            and all(box_gap(x, y, b) >= r for b in self.field.around(x, y)) \
+            and not any(self.map.at(x + i, y + j) for i in (-r, 0, r) for j in (-r, 0, r))
 
     # ---------------------------------------------------------------- the page's word
     def command(self, pid, msg):
         p = self.players.get(pid)
         if p is None:
             return
-        if msg.get("act") == "leave":
-            self._remove(p)
+        act = msg.get("act")
+        if act is not None:
+            f = self.ACTS.get(act) if isinstance(act, str) else None
+            if f:
+                p.active, p.warned = self.t, False
+                f(self, p, msg)
             return
         shape = msg.get("aspect")
         if type(shape) in (int, float) and math.isfinite(shape):
@@ -129,6 +226,140 @@ class Game(BaseGame):
                 p.queue.append((first + i, k & D.KEYS))
         while len(p.queue) > D.QUEUE_MAX:  # it fell behind: those steps were driven on the keys it had
             p.ack = p.queue.popleft()[0]
+
+    def _no(self, p, why, **more):
+        """Why something they asked for didn't happen: for them alone."""
+        self.emit("no", to=p.pid, why=why, **more)
+
+    def _mayor(self, p):
+        """Their city's (Team, City) if they are its mayor now, else None."""
+        t = self.teams.get(p.team)
+        return (t, self.cities[p.team]) if t and t.mayor == p.n else None
+
+    def _do_leave(self, p, msg):
+        self._remove(p)
+
+    def _do_here(self, p, msg):
+        pass  # their page saw a key, a click or the mouse move
+
+    def _do_start(self, p, msg):
+        team = msg.get("site")
+        if p.team != MENU or type(team) is not int or not 0 <= team < len(self.map.sites):
+            return
+        if team in self.teams:
+            return self._no(p, "taken")
+        self._start(p, team)
+
+    def _do_ask(self, p, msg):
+        t = self.teams.get(msg.get("team")) if type(msg.get("team")) is int else None
+        if p.team != MENU or t is None:
+            return
+        self._do_unask(p, msg)
+        why = t.ask(p.n, self.t, len(self._of(t.team)))
+        if why:
+            p.news = [why, ""]
+        else:
+            p.asked, p.news = t.team, None
+
+    def _do_unask(self, p, msg):
+        for t in self.teams.values():
+            t.forget(p.n)
+        p.asked = None
+
+    def _do_answer(self, p, msg):
+        got, n = self._mayor(p), msg.get("n")
+        if not got or type(n) is not int or not isinstance(msg.get("yes"), bool):
+            return
+        q = self._by_n(n)
+        if q is None or q.team != MENU:
+            return got[0].forget(n)
+        if got[0].answer(p.n, n, msg["yes"], self.t, len(self._of(p.team))):
+            self._join(q, p.team)
+        elif not msg["yes"]:
+            q.asked, q.news = None, ["declined", ""]
+
+    def _do_name(self, p, msg):
+        got, n = self._mayor(p), msg.get("n")
+        if got and (n is None or type(n) is int):
+            got[0].name(p.n, n, self._members(p.team))
+
+    def _do_fire(self, p, msg):
+        got, n = self._mayor(p), msg.get("n")
+        if got and type(n) is int and got[0].may_fire(p.n, n, self._members(p.team)):
+            q = self._by_n(n)
+            got[0].refuse(n, self.t)
+            self.emit("fired", tm=p.team, v=n)
+            self._to_menu(q, ["fired", ""])
+
+    def _do_build(self, p, msg):
+        got = self._mayor(p)
+        kind, item, x, y = (msg.get(k) for k in ("kind", "item", "x", "y"))
+        if not got or not isinstance(kind, str) or not (item is None or isinstance(item, str)):
+            return
+        c = got[1]
+        why = c.why_not(kind, item)
+        if why is None and not c.fits(self.map, x, y, self._taken(p.team, x, y)):
+            why = "room"
+        if why == "nonsense":
+            return
+        if why:
+            return self._no(p, why)
+        b = c.build(kind, item, x, y)
+        self._clear(b)
+        self.field.block(b.id, b.solid)
+        self.emit("built", i=b.id, x=b.x + 3, y=b.y + 3)
+
+    def _taken(self, team, x, y):
+        """Boxes a new building here may not touch: what stands, tanks, and the ground where tanks arrive."""
+        if type(x) is not int or type(y) is not int or abs(x) > 1 << 20 or abs(y) > 1 << 20:
+            return []
+        n, r = D.BUILD, D.TANK_R
+        return [*kept(self.map.sites[team]), *(self.field.solids[i] for i in self.field.near(x, y, n, n)),
+                *((q.tank[0] - r, q.tank[1] - r, 2 * r, 2 * r) for q in self.players.values() if q.tank)]
+
+    def _do_raze(self, p, msg):
+        got, i = self._mayor(p), msg.get("id")
+        if got and type(i) is int and i in got[1].buildings and got[1].buildings[i].kind != "centre":
+            self._ruin(got[1], i, None)
+
+    def _do_grab(self, p, msg):
+        c = self.cities.get(p.team)
+        if not p.tank or p.frozen or not c:
+            return
+        for b in c.buildings.values():
+            if b.kind == "factory" and b.on_bay(p.tank[0], p.tank[1]):
+                have = p.bag.get(b.item, 0)
+                n = c.take(b, have)
+                if n:
+                    p.bag[b.item] = have + n
+                    self.emit("took", to=p.pid, it=b.item, c=n)
+                else:
+                    self._no(p, "carry" if b.stock else "empty")
+                return
+
+    def _do_use(self, p, msg):
+        item, c = msg.get("item"), self.cities.get(p.team)
+        if not p.tank or p.frozen or not c or not isinstance(item, str) or p.bag.get(item, 0) <= 0:
+            return
+        if item == "medkit":
+            if p.hp >= D.HEALTH:
+                return self._no(p, "healthy")
+            p.hp = D.HEALTH
+        elif item in D.TURRETS or item in ("wall", "mine", "dfg", "bomb"):
+            why = self.field.why_not(item, p.tank, c, [q.tank for q in self.players.values() if q.tank], kept(c.site))
+            if why:
+                return self._no(p, why)
+            self.field.put(item, p.tank, p.team, p.pid)
+        else:
+            return
+        p.bag[item] -= 1
+        self.emit("used", o=p.n, it=item, x=0, y=0, tm=p.team)
+        self.fx[-1].update(x=round(p.tank[0], 1), y=round(p.tank[1], 1))
+        if item in ("mine", "dfg", "sleeper"):
+            self.fx[-1]["own"] = 1  # rivals are told nothing of what is hidden
+
+    ACTS = {"leave": _do_leave, "here": _do_here, "start": _do_start, "ask": _do_ask, "unask": _do_unask, "answer": _do_answer,
+            "name": _do_name, "fire": _do_fire, "build": _do_build, "raze": _do_raze, "grab": _do_grab, "use": _do_use}
 
     def _keys(self, p):
         """This step's keys: one step the page sent per step here, so nobody drives faster by sending more."""
@@ -146,28 +377,78 @@ class Game(BaseGame):
         self.t += dt
         self.steps += 1
         for p in list(self.players.values()):
-            if p.gone_at is not None and self.t - p.gone_at >= D.GONE_SECONDS:
-                self._remove(p)
+            if self._away(p):
                 continue
             keys = self._keys(p)
             if p.tank is not None:
-                p.cd = max(0.0, p.cd - dt)
-                p.tank[:] = drive.drive(self.map, *p.tank, keys, self._near_walls(p.tank))
-                if keys & D.FIRE and p.cd <= 1e-9:
-                    self._fire(p)
-            else:
+                p.cd, p.frozen, p.thaw = max(0.0, p.cd - dt), max(0.0, p.frozen - dt), max(0.0, p.thaw - dt)
+                if p.frozen > 1e-9:
+                    p.tank[3] = 0.0
+                    continue
+                p.tank[:] = drive.drive(self.map, *p.tank, keys, self.field.around(p.tank[0], p.tank[1]))
+                if p.cd <= 1e-9 and keys & (D.FIRE | D.BEAM):
+                    beam = keys & D.BEAM and p.bag.get("laser", 0) > 0
+                    if beam or keys & D.FIRE:
+                        self._fire(p, bool(beam))
+            elif p.foot is not None:
                 p.foot[:] = drive.walk(self.map.sites[p.team], p.foot[0], p.foot[1], p.foot[2], keys)
                 p.cell_t -= dt
                 if p.cell_t <= 1e-9:
                     self._arrive(p)
         self._apart()
+        self._defend(dt)
         self._fly(dt)
+        self._ground(dt)
+        self._deaths()
+        for team, c in list(self.cities.items()):
+            for what, item in c.step(dt, self._orbs(team)):
+                if what == "research":
+                    self.emit("known", it=item, tm=team, own=1)
+            self._heal(c, dt)
+        self._mayors()
+        for t in self.teams.values():
+            for n in t.tidy(self.t):
+                q = self._by_n(n)
+                if q:
+                    q.asked, q.news = None, ["silent", ""]
 
-    def _near_walls(self, tank):
-        for s, walls in zip(self.map.sites, self.by_site):
-            if abs(tank[0] - s[0]) < 20 and abs(tank[1] - s[1]) < 20:
-                return walls
-        return ()
+    def _away(self, p):
+        """Who is gone for a minute, or hasn't touched anything for ten, loses their place. True: skip them."""
+        if p.gone_at is not None and self.t - p.gone_at >= D.GONE_SECONDS or p.kick_at is not None and self.t >= p.kick_at:
+            self._remove(p)
+            return True
+        idle = self.t - p.active
+        if p.pid not in self.bots and p.gone_at is None:
+            if idle >= D.AWAY_SECONDS and p.kick_at is None:
+                p.kick_at = self.t + 0.5  # their page hears it first
+                self.emit("away", to=p.pid)
+            elif idle >= D.AWAY_WARNING and not p.warned:
+                p.warned = True
+                self.emit("idle", to=p.pid)
+        return False
+
+    def _orbs(self, team):
+        return ("orb",) if any(p.bag.get("orb") for p in self._of(team)) else ()
+
+    def _heal(self, c, dt):
+        h = c.find("hospital")
+        if h and h.housed:
+            for p in self._of(c.team):
+                if p.tank and p.hp < D.HEALTH and h.on_bay(p.tank[0], p.tank[1]):
+                    p.hp = min(D.HEALTH, p.hp + D.HEAL * dt)
+
+    def _mayors(self):
+        """Settled once a step, after every death in it, so two at once can't leave a dead mayor."""
+        for team, t in list(self.teams.items()):
+            was = t.mayor
+            if t.settle(self._members(team)):
+                self.board_v += 1
+                if t.mayor is None:
+                    last = max((p for p in self._of(team) if p.hit_by), key=lambda p: p.deaths, default=None)
+                    by = last and last.hit_by[1] and self._by_n(last.hit_by[0]) or None
+                    self._fall(team, "wiped" if self._of(team) else "left", by)
+                elif was is not None:
+                    self.emit("mayor", tm=team, n=t.mayor, own=1)
 
     def _apart(self):
         """Tanks can't overlap: two that touch each give way by half, but never into rock, lava or a wall."""
@@ -183,79 +464,213 @@ class Game(BaseGame):
                     continue
                 ux, uy = (dx / d, dy / d) if d else (1.0, 0.0)
                 for q, k in ((a, -gap / 2), (b, gap / 2)):
-                    q[0], q[1] = drive.push_out(self.map, q[0] + ux * k, q[1] + uy * k, D.TANK_R, self._near_walls(q))
+                    q[0], q[1] = drive.push_out(self.map, q[0] + ux * k, q[1] + uy * k, D.TANK_R, self.field.around(q[0], q[1]))
 
-    def _fire(self, p):
-        x, y, a, _ = p.tank
+    # ---------------------------------------------------------------- shots
+    def _shoot(self, x, y, a, reach, dmg, speed, team, by, src=None, aimed=None, kind=0):
+        """`by`: the player number of who fired (0: a turret). The shot starts in the middle of the tank or turret, so a barrel
+        pushed past a wall can't shoot over it."""
         ux, uy = math.cos(a), math.sin(a)
-        p.cd = D.CANNON["every"]
-        far = drive.rock_ahead(self.map, x, y, ux, uy, D.CANNON["range"] + D.MUZZLE, self._near_walls(p.tank))
-        self._shot += 1
-        # it starts in the middle of the tank, so a barrel pushed past a wall can't shoot over it
-        self.shots.append([self._shot, x, y, ux, uy, far, 0.0, p.pid, D.CANNON["dmg"]])
-        self.emit("shot", i=self._shot, o=p.n, x=round(x, 2), y=round(y, 2), a=round(a, 3), d=round(far, 2),
-                  st=far < D.CANNON["range"] + D.MUZZLE)
+        rock = drive.rock_ahead(self.map, x, y, ux, uy, reach)
+        far, what = self.field.ahead(x, y, ux, uy, rock, src)
+        id_ = self.next_id()
+        self.shots.append([id_, x, y, ux, uy, rock, 0.0, by, dmg, speed, team, src, aimed])
+        self.emit("shot", i=id_, o=by, tm=team, st=what is not None or rock < reach, **({"w": kind} if kind else {}))
         self.fx[-1].update(x=round(x, 2), y=round(y, 2), a=round(a, 3), d=round(far, 2))
+
+    def _fire(self, p, beam):
+        w = D.LASER if beam else D.CANNON
+        p.cd = w["every"]
+        if beam:
+            p.bag["laser"] -= 1
+        self._shoot(p.tank[0], p.tank[1], p.tank[2], w["range"] + D.MUZZLE, w["dmg"], w["speed"], p.team, p.n, kind=1 if beam else 0)
+
+    def _works(self, team, type_):
+        c = self.cities.get(team)
+        return c is not None and c.works(type_)
+
+    def _tanks(self):
+        return [(p.n, p.team, p.tank[0], p.tank[1], p.tank[3] * math.cos(p.tank[2]), p.tank[3] * math.sin(p.tank[2]))
+                for p in self.players.values() if p.tank is not None]
+
+    def _defend(self, dt):
+        for q, a in self.field.turrets(dt, self.steps, self._tanks(), self._works):
+            self._shoot(q.x, q.y, a, D.TURRET_FLIES, D.TURRET[q.type][0], D.TURRET_SPEED, q.team, 0, q.id, q.target, 2)
 
     def _fly(self, dt):
         keep = []
         for s in self.shots:
-            i, x, y, ux, uy, far, flown, pid, dmg = s
-            go = min(D.CANNON["speed"] * dt + (D.MUZZLE if flown == 0 else 0.0), far - flown)
-            hit, at = None, go
+            i, x, y, ux, uy, far, flown, by, dmg, speed, team, src, aimed = s
+            go = min(speed * dt + (D.MUZZLE if flown == 0 else 0.0), far - flown)
+            at, what = self.field.ahead(x, y, ux, uy, go, src)
+            hit = None
             for q in self.players.values():
-                if q.tank is None or q.pid == pid:
+                if q.tank is None or q.n == by:
                     continue
                 t = first_touch(x, y, ux, uy, q.tank[0], q.tank[1], D.SHOT_HIT_R)
                 if t is not None and t <= at:
                     hit, at = q, t
+            for b in self.field.things.values():  # a bomb lies there to be shot at
+                if b.kind == "bomb" and b.team != team and hit is None:
+                    t = first_touch(x, y, ux, uy, b.x, b.y, 0.6)
+                    if t is not None and t <= at:
+                        what, at = b.id, t
             s[1], s[2], s[6] = x + ux * at, y + uy * at, flown + at
             if hit is not None:
-                self._hurt(hit, dmg, pid)
-                self.emit("hit", i=i)
+                self._hurt(hit, dmg, by, team, aimed)
+            elif what is not None:
+                self._struck(what, dmg, team, by)
+            if hit is not None or what is not None:
+                self.emit("hit", i=i, **({} if hit is not None else {"r": 1}))
                 self.fx[-1].update(x=round(s[1], 2), y=round(s[2], 2))
             elif s[6] < far - 1e-9:
                 keep.append(s)
         self.shots = keep
 
-    def _hurt(self, p, dmg, by):
-        p.hp -= dmg
-        if p.hp > 0:
+    def _struck(self, id_, dmg, team, by):
+        """A shot ended on something solid."""
+        if id_ in self.field.things:
+            q = self.field.things[id_]
+            if self.field.hurt(id_, dmg, team):
+                self._burst(q)
             return
-        x, y, a, _ = p.tank
-        p.tank, p.hp, p.queue = None, 0, deque()
-        bx, by_, bw, bh = drive.cell_box(self.map.sites[p.team])
-        p.foot = [bx + bw / 2, by_ + bh / 2, math.pi / 2, 0.0]
-        p.cell_t = D.CELL_SECONDS
-        p.deaths += 1
-        k = self.players.get(by)
-        if k is not None and k.team != p.team:
-            k.kills += 1
-        self.board_v += 1
-        self.emit("boom", o=p.n, tm=p.team)
-        self.fx[-1].update(x=round(x, 2), y=round(y, 2), a=round(a, 3))
-        # who did it, for everyone's message log; no place in it
-        self.emit("kill", v=p.n, by=k.n if k else 0)
+        for c in self.cities.values():
+            b = c.buildings.get(id_)
+            if b and c.team != team and b.kind != "house" and not b.housed:  # without housing one hit is enough
+                self._ruin(c, id_, self._by_n(by), team)
+
+    def _burst(self, q):
+        self.emit("burst", th=q.kind, i=q.id)
+        self.fx[-1].update(x=q.x, y=q.y)
+
+    def _ruin(self, c, id_, by, raiders=None):
+        """A building is gone, by a rival (`raiders`: their team) or by its own mayor."""
+        b = c.buildings[id_]
+        self.field.unblock(id_)
+        item = c.lose(id_)
+        self.emit("ruin", i=id_)
+        self.fx[-1].update(x=b.x + 3, y=b.y + 3)
+        if item:
+            for p in self._of(c.team):
+                p.bag.pop(item, None)
+            self.emit("lost", it=item, tm=c.team, own=1)
+        if raiders is not None and raiders in self.cities:
+            self.cities[raiders].coins += D.RAID["building"]
+            if by:
+                by.razed += 1
+
+    def _ground(self, dt):
+        """Mines, DFGs and bombs."""
+        def held(n):
+            return self._by_n(n).thaw > 0
+        for q, n in self.field.traps(self._tanks(), self._works, held):
+            p = self._by_n(n)
+            self._burst(q)
+            if q.kind == "mine":
+                owner = self.players.get(q.by)
+                self._hurt(p, D.MINE_DMG, owner.n if owner else 0, q.team, None)
+            else:
+                p.frozen, p.thaw = D.FREEZE, D.FREEZE + D.FREEZE_FREE
+        soft = [(b.id, c.team, (b.x, b.y, D.BUILD, D.BUILD), b.kind != "centre") for c in self.cities.values()
+                for b in c.buildings.values()] if any(q.kind == "bomb" for q in self.field.things.values()) else []
+        for q, ids in self.field.bombs(dt, soft):
+            self._burst(q)
+            for i in ids:
+                if i in self.field.things:
+                    self._burst(self.field.remove(i))
+                    continue
+                c = next(c for c in self.cities.values() if i in c.buildings)
+                self._ruin(c, i, self.players.get(q.by), q.team)
+
+    def _hurt(self, p, dmg, by, team, aimed=None):
+        """`by`: who fired (0: a turret of `team`). When a turret shoots its own teammate, the rival it aimed at did it."""
+        if p.hp <= 0 or p.tank is None:
+            return
+        p.hp -= dmg
+        if p.hp <= 1e-9:
+            p.hp = 0
+            if not by and team == p.team and aimed is not None:
+                by = aimed
+                k = self._by_n(by)
+                team = k.team if k else team
+            p.hit_by = (by, team != p.team, team)
+
+    def _deaths(self):
+        """Everybody destroyed in this step, together."""
+        for p in [p for p in self.players.values() if p.tank is not None and p.hp <= 0]:
+            x, y, a, _ = p.tank
+            by, rival, team = p.hit_by
+            p.tank, p.bag, p.queue, p.frozen = None, {}, deque(), 0.0
+            bx, by_, bw, bh = drive.cell_box(self.map.sites[p.team])
+            p.foot = [bx + bw / 2, by_ + bh / 2, math.pi / 2, 0.0]
+            p.cell_t = D.CELL_SECONDS
+            p.deaths += 1
+            k = self._by_n(by) if by else None
+            if rival:
+                if k:
+                    k.kills += 1
+                if team in self.cities:
+                    self.cities[team].coins += D.RAID["kill"]
+            self.board_v += 1
+            self.emit("boom", o=p.n, tm=p.team)
+            self.fx[-1].update(x=round(x, 2), y=round(y, 2), a=round(a, 3))
+            # who did it, for everyone's message log; no place in it. by 0: a turret or mine of team `bt`
+            self.emit("kill", v=p.n, by=k.n if k else 0, bt=team)
 
     # ---------------------------------------------------------------- what a page is told
     def _eye(self, pid):
         p = self.players.get(pid)
-        if p is None:
+        q = p and (p.tank or p.foot)
+        if not q:
             return None
-        q = p.tank or p.foot
         return q[0], q[1], p.wide / 2 + D.VIEW_PAD, p.high / 2 + D.VIEW_PAD
 
     @staticmethod
-    def _sees(eye, x, y):
-        return eye is not None and abs(x - eye[0]) <= eye[2] and abs(y - eye[1]) <= eye[3]
+    def _sees(eye, x, y, r=0.0):
+        return eye is not None and abs(x - eye[0]) <= eye[2] + r and abs(y - eye[1]) <= eye[3] + r
 
     def fx_visible(self, pid, e):
+        p = self.players.get(pid)
+        if p is None or "to" in e:
+            return p is not None
+        if e.get("own") and e["tm"] != p.team:
+            return False
         if "x" not in e:
-            return pid in self.players
-        eye = self._eye(pid)
-        if self._sees(eye, e["x"], e["y"]):
             return True
-        return e["k"] == "shot" and self._sees(eye, e["x"] + math.cos(e["a"]) * e["d"], e["y"] + math.sin(e["a"]) * e["d"])
+        eye = self._eye(pid)
+        return self._sees(eye, e["x"], e["y"]) or e["k"] == "shot" and self._sees(
+            eye, e["x"] + math.cos(e["a"]) * e["d"], e["y"] + math.sin(e["a"]) * e["d"])
+
+    def _rows(self, me, eye):
+        """What stands or lies on this player's screen: id -> row. Rivals' hidden things are left out entirely."""
+        out = {}
+        for c in self.cities.values():
+            for b in c.buildings.values():
+                if self._sees(eye, b.x + 3, b.y + 3, 4):
+                    out[b.id] = [b.id, "b", KINDS.index(b.kind), D.ITEMS.index(b.item) if b.item else -1, b.x, b.y, c.team,
+                                 (1 if b.housed else 0) | (2 if b.done else 0), b.stock]
+        for q in self.field.things.values():
+            if not self._sees(eye, q.x, q.y, 2):
+                continue
+            mine = q.team == me.team
+            if not mine and (q.kind in ("mine", "dfg") or q.type == "sleeper" and q.shown <= 0):
+                continue
+            row = out[q.id] = [q.id, q.kind[0], q.x, q.y, q.team]
+            if q.kind == "turret":
+                full = D.TURRET[q.type][1]
+                row += [D.TURRETS.index(q.type), 1 if self._works(q.team, q.type) else 0, q.target or 0, min(2, int(3 * (1 - q.hp / full)))]
+            elif q.kind == "wall":
+                row += [q.w, q.h, min(2, int(3 * (1 - q.hp / D.WALL_HP)))]
+            elif q.kind in ("mine", "dfg"):
+                row += [1 if self._works(q.team, q.type) else 0]
+        return out
+
+    def _own_city(self, c, t):
+        """What a city's own people know of it, wherever they are."""
+        return {"inc": round(c.income), "known": sorted(D.ITEMS.index(i) for i in c.known), "orbable": c.orbable, "succ": t.successor or 0,
+                "off": sorted(D.ITEMS.index(i) for i in c.off), "asks": [[a[0], q.name] for a in t.asks if (q := self._by_n(a[0]))],
+                "bots": t.bots_ok, "b": [[b.id, KINDS.index(b.kind), D.ITEMS.index(b.item) if b.item else -1, b.x, b.y,
+                                          (1 if b.housed else 0) | (2 if b.done else 0)] for b in c.buildings.values()]}
 
     def view(self, pid, since=None):
         me = self.players.get(pid)
@@ -263,30 +678,62 @@ class Game(BaseGame):
         if since != self.board_v:
             out["board"] = [[p.n, p.name, p.team, p.kills, p.deaths, 1 if p.gone_at is None else 0]
                             for p in self.players.values()]
+            out["teams"] = [[t.team, t.mayor or 0] for t in self.teams.values()]
         if me is None:  # nobody watches: it would show places no player of yours is
             return out
+        if since is None:
+            me.told, me.told_city = {}, None
         eye = self._eye(pid)
+        if eye is None:  # the main menu: nothing of the map
+            out["menu"] = {"n": me.n, "asked": -1 if me.asked is None else me.asked, "news": me.news}
+            return out
         q = me.tank or me.foot
+        c, t = self.cities[me.team], self.teams[me.team]
         out["me"] = {"n": me.n, "ack": me.ack, "x": round(q[0], 4), "y": round(q[1], 4), "a": round(q[2], 5),
-                     "v": round(q[3], 3), "hp": me.hp, "cd": round(me.cd, 3),
-                     **({"cell": r1(max(0.0, me.cell_t))} if me.foot else {})}
+                     "v": round(q[3], 3), "hp": math.ceil(me.hp), "cd": round(me.cd, 3), "coins": int(c.coins),
+                     **({"cell": r1(max(0.0, me.cell_t))} if me.foot else {}), **({"fz": r1(me.frozen)} if me.frozen else {}),
+                     **({"bag": {i: k for i, k in me.bag.items() if k}} if any(me.bag.values()) else {})}
+        rows = self._rows(me, eye)
+        new = [r for i, r in rows.items() if me.told.get(i) != r]
+        gone = [i for i in me.told if i not in rows]
+        me.told = rows
+        if new:
+            out["th"] = new
+        if gone:
+            out["un"] = gone
+        own = self._own_city(c, t)
+        if own != me.told_city:
+            out["own"] = me.told_city = own
         tanks, feet = [], []
         for p in self.players.values():
             if p is me:
                 continue
             for q, to in ((p.tank, tanks), (p.foot, feet)):
                 if q is not None and self._sees(eye, q[0], q[1]):
-                    to.append([p.n, round(q[0], 2), round(q[1], 2), round(q[2], 3), round(q[3], 1)])
+                    to.append([p.n, round(q[0], 2), round(q[1], 2), round(q[2], 3), round(q[3], 1), *([1] if p.frozen else [])])
         out["tanks"], out["feet"] = tanks, feet
         out["team"] = [[p.n, round(q[0]), round(q[1])] for p in self.players.values()  # for the minimap
                        if p is not me and p.team == me.team and (q := p.tank or p.foot)]
         return out
 
     def static(self):
-        c = D.CANNON
+        gun = {k: D.CANNON[k] for k in ("every", "range", "speed")}
         return {"sites": self.map.sites, "teams": list(D.TEAMS), "viewArea": D.VIEW_AREA, "aspect": [D.ASPECT_MIN, D.ASPECT_MAX], "cell": D.CELL,
-                "wall": D.CELL_WALL, "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE,
-                "cannon": {"every": c["every"], "range": c["range"], "speed": c["speed"]}}
+                "wall": D.CELL_WALL, "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE, "cannon": gun,
+                "laser": {k: D.LASER[k] for k in ("every", "range", "speed")}, "turret": {"range": D.TURRET_RANGE, "speed": D.TURRET_SPEED},
+                "perCity": D.PER_CITY, "items": list(D.ITEMS), "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
+                "orbCost": D.ORB_COST, "reach": D.REACH, "kept": [kept(s) for s in self.map.sites], "houseRange": D.HOUSE_RANGE,
+                "houses": D.HOUSES_PER_BUILDING, "turretNear": D.TURRET_NEAR,
+                "limits": {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}
+
+
+def kept(site) -> list:
+    """Ground of a site nobody may build on: where tanks arrive, the holding cell, and the way out of its gate."""
+    cx, cy, sx, sy = site
+    x, y, w, h = drive.cell_box(site)
+    k = D.CELL_WALL
+    y0 = cy + D.SPAWN[1] * sy
+    return [(cx - 5.0, y0 - 1.5, 10.0, 3.0), (x - k - (0 if sx > 0 else 2.0), y - k, w + 2 * k + 2.0, h + 2 * k)]
 
 
 def view_box(aspect) -> tuple:

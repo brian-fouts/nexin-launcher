@@ -39,8 +39,8 @@ SHOT_HIT_R = 1.0  # a shot whose path comes this close to a tank's middle hits i
 GONE_SECONDS = 60.0  # a disconnected player's tank stands still this long, then their place is free
 
 # --- keys, as bits of one step's input
-FWD, BACK, LEFT, RIGHT, FIRE = 1, 2, 4, 8, 16
-KEYS = 31
+FWD, BACK, LEFT, RIGHT, FIRE, BEAM = 1, 2, 4, 8, 16, 32  # BEAM: fire the laser you carry
+KEYS = 63
 QUEUE_MAX = 5  # steps waiting before the oldest are skipped
 HOLD_STEPS = 6  # steps without word from the page during which the last keys still count
 

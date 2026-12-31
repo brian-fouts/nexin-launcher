@@ -4,6 +4,8 @@ import math
 
 from . import tanks_data as D
 
+BuildingKinds = ("centre", "house", "research", "factory", "hospital")
+
 
 class Building:
     __slots__ = ("id", "kind", "item", "x", "y", "housed", "done", "work", "stock", "v")
