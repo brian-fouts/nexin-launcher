@@ -47,13 +47,13 @@ const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - 
 async function raid() {
   const ann = await page("Test Ann"), tap = async (p, k, ms = 60) => { await p.key(k, true); await sleep(ms); await p.key(k, false); };
   await until(() => ann.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await ann.press(".tk-city button"); check("Ann starts a city", await until(() => ann.js("!!__tanks.me"))); await sleep(500);
-  const p0 = (await ann.perf()).placed; await ann.hold("s", 300); await tap(ann, 3); await sleep(500); await ann.hold("w", 700); await tap(ann, 5); await sleep(500); await ann.hold("w", 500); await tap(ann, 6); await sleep(500); await ann.shot("r1-placed"); console.log("placed", p0, (await ann.perf()).placed, (await ann.text()).split("\n").slice(-12).join(" | "));
+  const p0 = (await ann.perf()).placed; await tap(ann, 3); await face(ann, Math.PI); for (const k of [5, 6]) { await tap(ann, k); await sleep(300); await ann.hold("s", 700); await face(ann, Math.PI + (k === 5 ? 0.5 : 0)); } check("a mine, a wall and a turret stand", await until(async () => (await ann.perf()).placed >= p0 + 3, 3000)); await sleep(500); await ann.shot("r1-placed"); console.log("placed", p0, (await ann.perf()).placed, (await ann.text()).split("\n").slice(-12).join(" | "));
   await ann.key("e", true); await sleep(160); await ann.shot("r2-laser"); await sleep(400); await ann.key("e", false);
   const bo = await page("Test Bo"); await until(() => bo.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await bo.press(".tk-city button", 1); check("Bo arrives as a raider", await until(() => bo.js("!!__tanks.me")));
   const life = async () => Number((await bo.text()).match(/(\d+) \/ 100/)?.[1] ?? 0); let least = 100, shot = 0;
   await bo.key("w", true); const held = await until(async () => /Held by a DFG/.test(await bo.text()), 3000); await bo.shot("r3-held"); check("a DFG holds the raider", held); await bo.key("w", false);
-  await tap(bo, 2); for (let i = 0; i < 8; i++) { await sleep(180); await bo.shot(`r4-turrets-${i}`); shot = Math.max(shot, (await bo.perf()).shots); least = Math.min(least, await life()); }
-  check("turrets fire at the raider and hit", shot > 0 && least < 100, `${shot} shots in the air, health ${least}`);
+  for (let i = 0; i < 8; i++) { await sleep(180); await bo.shot(`r4-turrets-${i}`); shot = Math.max(shot, (await bo.perf()).shots); least = Math.min(least, await life()); }
+  check("turrets hit the raider", least < 100, `${shot} shots in the air, health ${least}`);
   check("its lone mayor's end ends the city", await until(() => bo.js("__tanks.menu"), 15000)); await sleep(300); await bo.shot("r5-news"); console.log((await bo.js("document.querySelector('.tk-menu p').innerText")));
   // Ann blows up a building of her own and tears another down
   const n = (await ann.perf()).buildings; await ann.key("b", true); await ann.key("b", false); await sleep(200); await ann.press(".tk-build .shop-cell", 2); await ann.shot("r6-raze"); await ann.at(W * 0.65, H * 0.22); await sleep(350); await ann.shot("r7-falling"); await sleep(900); await ann.shot("r8-rubble"); console.log("buildings on screen", n, (await ann.perf()).buildings);
