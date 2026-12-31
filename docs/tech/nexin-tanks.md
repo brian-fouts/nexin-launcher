@@ -188,3 +188,17 @@ Until then a long game can hold up a Pi's restart, and a crash ends that game.
 | Shared-code changes break another game | Every change is off by default; the other games' tests run with each |
 | Python and TypeScript driving drift apart | The shared recorded drives fail the build |
 | Real bots cost far more than the prototype's | Their time is measured separately, with a limit per step |
+
+## As built
+
+- **Build 1 runs on the ordinary arcade servers**, not on its own Deployment (step 2 above): the owner wanted something to play early,
+  and moving the arcade to one server per game is its own job. An arcade update drains as for every other game.
+- Code: `arcade-backend/arcade/games/tanks*.py`, `arcade-frontend/src/games/tanks*.ts`, `src/art/tanks*.ts`. The map comes from
+  `arcade.tools.tanks_map_make`; after a change to it or to the driving, run `arcade.tools.tanks_drive_record` as well.
+- The page sends its keys for each of 30 steps a second, 15 messages a second; the server uses one step per step and says which it
+  used last. So sending more never drives faster, and the page can drive the unused steps again from the server's word.
+- Your own shot flies at once and ends where it touches a tank on your screen; the server alone decides hits. Everybody else, and what
+  happens to them, is shown 4 steps (0.13 s) late.
+- Play it here without the launcher: `node scripts/tanks-play.mjs --out DIR --python PATH` (five pages, pictures and frame times).
+- To settle before build 2: a turret's range of 10 tiles reaches just past the top and bottom of a 1280 x 720 screen (9.3 tiles). The
+  look guide proposes 9. Placed turrets are 2 x 2 tiles.

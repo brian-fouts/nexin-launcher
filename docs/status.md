@@ -561,3 +561,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   holds one game, an autoscaler keeps two with room ready, and an update or a Pi drain lets games finish on the old servers while
   new games start on the new version. Replaces the plan to move more backends to release files. The first deploy of this still ends
   running games once (the old servers don't know how to drain). Next: Hold'em, Tower Defense, the arcade.
+- 2026-12-31: **Nexin Tanks** (owner's design: `docs/arcade/nexin-tanks.md`; plan: `docs/tech/nexin-tanks.md`; look:
+  `docs/art/nexin-tanks.md`), built in small steps the owner plays along the way. Build 1: four sites on a 512 x 512 map of rock and
+  lava, driving, the cannon, the holding cell; up to 16 people, no bots. Next: build 2 (cities, money, factories, turrets), then
+  build 3 (orbs, mayors, bots). Open: no engine sound yet.

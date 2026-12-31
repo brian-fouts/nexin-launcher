@@ -260,7 +260,7 @@ before step 2.
 
 ### What you can see
 
-- **Only what is on your screen** (owner), about 42 x 24 tiles, as in Skimmer Skirmish. Your buildings don't watch for you, so
+- **Only what is on your screen** (owner): everyone sees the same area, 1,008 tiles (42 x 24), in the shape of their own window, as in Skimmer Skirmish (54 x 18.5 at 1280 x 720). Your buildings don't watch for you, so
   a city needs people at home or a warning from a teammate. A bigger monitor doesn't show more of the map.
 - The camera always follows your tank. There is no free camera, because it would show places you aren't.
 - **Pointers at the edge of the screen show the way to every orb-able rival city** (owner: "indicators at the edge of your
