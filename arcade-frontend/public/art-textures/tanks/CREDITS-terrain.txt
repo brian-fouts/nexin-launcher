@@ -1,0 +1,24 @@
+Nexin Tanks terrain: ground, dressing, rocks, lava. All sources are CC0 (public domain), checked 2026-12-31.
+Poly Haven licence: https://polyhaven.com/license   ambientCG licence: https://docs.ambientcg.com/license/
+
+ground.webp, ground-dressing.webp
+  Burned Ground 01, Rob Tuytel, Poly Haven, CC0. https://polyhaven.com/a/burned_ground_01
+  Gravel 022, ambientCG (Lennart Demes), CC0. https://ambientcg.com/view?id=Gravel022
+  Changed: straw and the photo's own light taken out, many small shifted copies blended, regraded; relief, stones and cracks are our own.
+rock.webp
+  Namaqualand Boulder 02, Greg Zaal and Rico Cilliers. https://polyhaven.com/a/namaqualand_boulder_02
+  Namaqualand Boulder 03, Jenelle van Heerden and Dario Barresi. https://polyhaven.com/a/namaqualand_boulder_03
+  Namaqualand Boulder 04, Jenelle van Heerden. https://polyhaven.com/a/namaqualand_boulder_04
+  Namaqualand Boulder 05, Jenelle van Heerden and Dario Barresi. https://polyhaven.com/a/namaqualand_boulder_05
+  Namaqualand Boulder 06, Greg Zaal and Jenelle van Heerden. https://polyhaven.com/a/namaqualand_boulder_06
+  Rock 07, Jenelle van Heerden. https://polyhaven.com/a/rock_07
+  Boulder 01, Rico Cilliers. https://polyhaven.com/a/boulder_01
+  All Poly Haven, CC0. Changed: bent to fill their tiles, cut to flat broken faces, regraded from brown to grey, rendered from above.
+lava-melt.webp
+  Lava 004, ambientCG (Lennart Demes), CC0. https://ambientcg.com/view?id=Lava004. Changed: evened out and regraded.
+lava-crust.webp, and the rubble under the rocks
+  Rock 035, ambientCG (Lennart Demes), CC0. https://ambientcg.com/view?id=Rock035. Changed: darkened, our own cracks cut into it.
+lava-shore.webp
+  Our own, by script.
+
+Made by arcade-frontend/tools/tanks-bake/terrain.py. How the pieces go together: terrain_preview.py beside it.
