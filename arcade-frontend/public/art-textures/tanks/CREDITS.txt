@@ -1,0 +1,14 @@
+Nexin Tanks: tank, emblems, shot, effects, holding cell and driver (public/art-textures/tanks; the ground, rocks and lava are in
+CREDITS-terrain.txt). Look guide: docs/art/nexin-tanks.md. Tools: arcade-frontend/tools/tanks-bake.
+
+tank-*.webp: our own design and model, built by script in Blender (tank.py, wreck.py). No kit parts, no downloaded models.
+emblems.webp: drawn by script for Nexin (pack.py), own work.
+shot-cannon, fx-muzzle, fx-hit, fx-explosion: made by script for Nexin (fx.py), own work, no outside source.
+
+Metal grain, dirt and paint wear come from these photo textures by ambientCG, all CC0 1.0
+(https://docs.ambientcg.com/license/, https://creativecommons.org/publicdomain/zero/1.0/). Credited anyway.
+  Metal032 (bare steel): https://ambientcg.com/view?id=Metal032
+  MetalPlates013 (dirt, dark parts, rust): https://ambientcg.com/view?id=MetalPlates013
+  PaintedMetal006 (paint grain): https://ambientcg.com/view?id=PaintedMetal006
+  Concrete034 (canvas, ash, concrete): https://ambientcg.com/view?id=Concrete034
+  Changed: brightness only (no colour kept), scaled and wrapped round our own models.

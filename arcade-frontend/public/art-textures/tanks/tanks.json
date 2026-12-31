@@ -1,0 +1,12 @@
+{
+  "tank-hull": {"file": "tank-hull.webp", "w": 176, "h": 176, "frames": 32, "cols": 8, "ax": 88, "ay": 88, "paint": "tank-hull-paint.webp", "turret": [-6.4, 0], "track": [0, 38], "emblem": [-14, 0]},
+  "tank-turret": {"file": "tank-turret.webp", "w": 112, "h": 112, "frames": 32, "cols": 8, "ax": 56, "ay": 56, "paint": "tank-turret-paint.webp"},
+  "tank-barrel": {"file": "tank-barrel.webp", "w": 90, "h": 16, "frames": 1, "cols": 1, "ax": 0, "ay": 8, "paint": "tank-barrel-paint.webp"},
+  "tank-track": {"file": "tank-track.webp", "w": 128, "h": 26, "frames": 5, "cols": 1, "ax": 64, "ay": 13, "step": 4},
+  "tank-shadow": {"file": "tank-shadow.webp", "w": 144, "h": 118, "frames": 3, "cols": 3, "ax": 72, "ay": 59, "parts": ["hull", "turret", "barrel"], "pivots": [[72, 59], [72, 59], [24, 59]]},
+  "emblems": {"file": "emblems.webp", "w": 32, "h": 32, "frames": 8, "cols": 8, "ax": 16, "ay": 16, "teams": ["red", "blue", "green", "yellow", "purple", "cyan", "pink", "white"]},
+  "shot-cannon": {"file": "shot-cannon.webp", "w": 40, "h": 16, "frames": 1, "cols": 1, "ax": 40, "ay": 8, "paint": "shot-cannon-paint.webp"},
+  "fx-muzzle": {"file": "fx-muzzle.webp", "w": 96, "h": 64, "frames": 4, "cols": 4, "ax": 0, "ay": 32, "fps": 40, "add": 2},
+  "fx-hit": {"file": "fx-hit.webp", "w": 96, "h": 96, "frames": 24, "cols": 8, "ax": 48, "ay": 48, "fps": 24, "rows": ["metal", "stone", "ground"]},
+  "fx-explosion": {"file": "fx-explosion.webp", "w": 256, "h": 256, "frames": 16, "cols": 4, "ax": 128, "ay": 128, "fps": 20, "add": 2, "wreckAt": 4}
+}
