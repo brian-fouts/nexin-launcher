@@ -801,7 +801,7 @@ margin ≥ 1.2.
 - Vampires see **40 m at night** (night vision = the human day range; was 30 m) and lit pools from 50 m. By day a
   vampire's own eyes see 30 m from shade; the player also sees through its creatures: bear 25 m, boar 20 m, wolf 35 m.
   Shade and darkness never hide humans from vampires.
-- Bell: rung when a villager within 20 m sees a vampire or creature; heard by humans within 120 m (village-wide).
+- Bell: rung when a villager within 20 m sees a vampire or creature (by day only one that attacks or stands within 20 m of the bell, "Feedback 2026-12-31"); heard by humans within 120 m (village-wide).
 - **Knowledge numbers (step 7 review, game-designer 2026-12-18; all x speed factor where timed):**
   - Built sight matches the table above: humans 40 / 8 / 30 m (day / night unlit / lit pool), vampires 30 / 40 / 50 m;
     a manned tower eye sits at 8.2 + 1.6 m and adds 15 m.
@@ -2878,7 +2878,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
 6c. **Followers do the hero's work** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner 2026-12-18
    (Owner answers). Replaces step 5's "orders reach every villager within COMMAND_R" with a follower model. cto
    FO1-FO4 (docs/tech/of-fire-and-fang.md):
-   - **F** (never WASD) sends `follow` with the villager under the cursor, or none (then the nearest free one).
+   - **F** (never WASD) sends `follow` with the villager under the cursor. With nobody there it takes nobody and asks who (owner 2026-12-31).
      **FO1** checks: the id is an int, a living human-side worker or soldier, within COMMAND_R (30 m) of the
      player's living hero, and in that player's current view (own-side rows today, the K1 rule from step 7); anything
      else is the same silent no-op as a missing id (S3). A villager follows at most one hero. *Default (shared
@@ -2910,7 +2910,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      formation slot. At most 1 follow path request per hero per think; the group shares the leader's path, each
      with its slot offset.
    - Bots: human bots keep assigning jobs directly (no hero needed); untouched until step 9.
-   Tests: `test_fang_village.py`: F by id picks that villager, F with none picks the nearest free one; each FO1 bad
+   Tests: `test_fang_village.py`: F by id picks that villager, F with none picks nobody; each FO1 bad
    case (non-int, dead, vampire-side, beyond 30 m, dead hero, not in view) is a no-op identical to a missing id;
    F on another hero's follower is a no-op and Shift+F skips it (shared-control default pinned); H frees only own
    followers; the 5th follow/hold act in a second is dropped; the 21st follower is refused; an act with followers
@@ -3973,7 +3973,7 @@ the map to another is NOT WHAT YOU BUILT".
   `settlement_share` (0.10, 0.30) read per settlement, nest tiers near 30-40 s / mid 50-60 s / far 75-90 s, clearing
   r 34 m, quarry/herds 30-40 s, dens 40-70 s. Hand-placed nest occluders, baked shade (`fang_shade_fang-vale.bin`),
   client copies (`fangMap.json`, `fangShadeMask.json`, crown samples). Sight: humans 40 m by day (`fang.SIGHT`).
-- Village (`fang_village.py`): F follows the nearest free villager (or one by id), H lets all go, G/T/E act at the
+- Village (`fang_village.py`): F follows the nearest free villager (or one by id; since 2026-12-31 only by id), H lets all go, G/T/E act at the
   cursor through a free worker follower. Placing a site needs a worker follower (`_no_worker`, FO2). The server sends
   every refusal (`refused`, `noorder`, `armno`) and `fangHud.answer` routes it, yet the owner saw no reason and a "No
   worker follows you" with 4 followers: a client or count bug to reproduce first.
@@ -4503,7 +4503,8 @@ Nothing new to learn for players: every verb and building rule already exists.
   then the brightest. Recomputed when a light is built, destroyed, lit or put out, never per villager.
 - Who: every villager with no order given after dusk start (FN2 timestamp): default jobs, orders from the day,
   guards outside the light. Followers stay with their hero (hero's choice, unchanged). An order given after dusk
-  start is obeyed all night and on into the day.
+  start is obeyed all night and on into the day. (Since 2026-12-31: until its load is home or its site is built, then the
+  villager comes in; see "Feedback 2026-12-31".)
 - When: each leaves at T = nightfall - clamp(1.2 x walk_s + 5, 20, 45) s, walk_s = its path to its lit spot (laden
   speed if carrying; the load is delivered, never dropped). Worst job on the vale, the quarry laden 39 m / 2.1 = 18.6 s
   -> leaves 27 s before nightfall, in by ~8 s before. Everyone is in the light by nightfall.
@@ -7680,6 +7681,37 @@ LS4. **Frontend + art** (game-dev + artist): renderer shadows matching the serve
      dynamic-light cap), night-vision shadow gaps in the vampire view, status slot hidden/visible from occluded light, art-director review of night village reads (dark corners readable as danger).
 LS5. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live); "What's next"
      -> "What's new".
+
+## Feedback 2026-12-31 (the owner's night with one vampire bot)
+All of it beside a person; a village run by bots alone keeps its rules (the bell's and the missing's change for both).
+- **"civilians should come into the town at night and stay there".** They stayed out when the torches were unpaid (no light, so
+  nowhere to go: all worked on in the dark) and when an order was given from 45 s before nightfall on (obeyed all night).
+  Now: with no light, or no lit spot free, each takes a dark spot by the village's middle, inside a finished wall. An order given
+  then is obeyed **once**: the load is brought home, the site is built, then the villager comes in; at dawn the job goes on.
+  Guard and followers are as before. Without a finished wall the lit spots within the ring's radius go before a brazier outside it.
+  With one, nobody waits at a light outside it any more.
+- **"i never saw it", "isn't aggressive enough, doesn't even try to attack the town".** The bot came once or twice by second 130
+  and was done: its aim was met, or the longest walk home there is (51-71 s) was kept free. Now, on Normal and Hard, it reckons
+  its real way home after its first blow too, and comes back after each 30 s breath until then. With tonight's aim met or claimed
+  it strikes a building at the edge of the light. **The aim is unchanged, so it kills no more than before.** Easy is unchanged.
+  Measured, 1v1 Normal, 4 seeds, nobody playing: blows at about seconds 65, 115 and 170 (before: 60 and, from night 2, 105);
+  people killed 1, 2, 3 in nights 1 to 3 = the aim; the storehouse at 380 of 400 HP after three nights.
+- **"someone is ringing the bell during the day time".** Two causes: the bell rang for any vampire or enchanted beast in sight up
+  to 60 m off, also one resting in the shade, and a hero bot rang by hand for each missing person. By day it now rings for a foe
+  that goes for somebody or stands within 20 m of the bell; a hero bot goes to search instead of ringing. Nights are as before.
+- **"i shouldn't get random people following me by pressing follow".** F took the nearest person of any kind, soldiers too. Now it
+  takes the picked villagers, else the one under the cursor, else nobody, and the message line asks who. Shift+F still calls everybody.
+- **"archers should be in the watchtowers not under them".** They were drawn on the ground inside the tower: the page now draws
+  a posted bowman on the platform (5.8 m), and he is picked there. And only a bowman told to guard within 6 m climbed: now a
+  finished tower nobody stands on gets the nearest free bowman. Never one who follows a hero or whom a person placed.
+- **"i should be able to lock the door at night".** Gates always stop vampires (unless the bar is broken); what was missing is
+  keeping the villagers in. **L / "Lock gates"** (dusk and night, with a finished gate; Burn nest's place on the bar, which works by
+  day only): every villager without a hero comes in, whatever was ordered, and an order to a place outside is refused with the
+  reason. The leaves open only for somebody who goes through: heroes and their followers still pass, and whoever is outside gets
+  in. The same key opens them; dawn does too, so the day's work never stops. One lock for the whole village; any hero may use it.
+  The vampires' side is told nothing. It doesn't make the gate stronger.
+- Code: `fang_night.py` (`_dark_spot`, `order_done`, `lock_act`), `fang_village.py` (`_archers_up`, `_means_harm`, `follow`),
+  `fang_visit.py` (`again`), `fang_nightgame.py` (`blow_home_s`), `fangTowers.ts`. Tests: `test_fang_1231.py`, `fangTowers.test.ts`.
 
 ## Workshop build plan (planned 2026-12-25)
 
