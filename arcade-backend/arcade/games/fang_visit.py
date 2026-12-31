@@ -1105,7 +1105,10 @@ class BotVisit:
         wait = first and self.lunge_waits(u)  # VB4 item 8: beasts before the blow
         v["last"] = v["last"] and first and not wait
         full = self.night_kills.get(self.day, 0) >= self.aim_tonight()
-        show = not first and not v["shown"] and (full or left <= SHOW_LEFT_S * f)
+        # beside a person (Normal, Hard) it keeps coming back all night (owner 2026-12-31: "isn't aggressive enough"): with the
+        # aim met or claimed it strikes the town's buildings, so the people it kills stay the aim's
+        again = self.pairs() and not first
+        show = not first and (not v["shown"] and (full or left <= SHOW_LEFT_S * f) or again and not room)
         if not room and not first and not show:
             if full:
                 self._visit_end(u, v, blood)  # the coven has enough for tonight, and the town saw it
@@ -1152,7 +1155,7 @@ class BotVisit:
             if pick is None and not self.beside_person():  # (VB4 item 10: `edge_blow` looked that deep already)
                 pick = self._visit_building(u, humans, v, False, self.deep_reach())
             wound = pick is not None
-        elif pick is None and (lunge or first and not opens and not wait and self.t - v["since"] >= NO_PREY_S * f) and self.beside_person():
+        elif pick is None and (lunge or (again or first and not opens and not wait) and self.t - v["since"] >= NO_PREY_S * f) and self.beside_person():
             kind = "lunge"  # VB4 item 10: somebody at the edge, else one blow where the dark is nearest
             if v["edge"] is None and room and not show:
                 pick = self._visit_prey(u, humans, lunge=True)
@@ -1405,7 +1408,7 @@ class BotVisit:
         f = self._f()
         u.flee, u.goal, u.hits_taken, u.blows_taken, u.engage_blood = None, None, 0, 0, blood
         self._halt(u)
-        if not v["clean"]:
+        if not v["clean"] or v["kind"] == "lunge" and v["bid"] is not None and self.pairs():  # (one blow at a building, then a breath)
             calm = CALM_S if v["contact"] else CALM_FIRST_S
             u.calm = (u.x, u.y, self.t + calm * f)
             v["next"] = self.t + calm * f

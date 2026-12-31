@@ -257,7 +257,7 @@ def test_it_leaves_at_its_line_and_for_the_walk_home():
     assert go(g, 1.0, lambda: outs) and outs == [("lurk", "blood")]
     g, v, w = lurk()
     _vis, outs = wait_there(g, v)
-    g.home_need_s = lambda u: 1e9
+    g.blow_home_s = lambda u, v, need: 1e9
     assert go(g, 1.0, lambda: outs) and outs == [("lurk", "home")]
 
 

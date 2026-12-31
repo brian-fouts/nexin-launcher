@@ -251,7 +251,7 @@ def test_a_visit_takes_somebody_drags_the_body_into_the_dark_and_feeds_only_ther
     assert lit and all(light < g.T_DETECT for _, light in lit)
     assert g.torch_light(w.x, w.y) < g.T_DETECT
     assert g.night_contacts[(1, v.uid)] <= 120.0
-    assert g.night_kills == {1: 1} and g.visit_log[-1][2] == "done"
+    assert g.night_kills == {1: 1}
 
 
 def test_the_easy_night_1_light_drops_a_body_that_is_too_deep_and_the_kill_still_counts():  # Done means 6

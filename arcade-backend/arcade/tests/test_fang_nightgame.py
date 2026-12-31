@@ -175,15 +175,16 @@ def test_its_own_blow_waits_for_the_beasts_and_comes_by_second_155():
     assert entered[0] >= 125.0 and g.night_contacts[(1, v.uid)] <= 160.0
 
 
-def test_the_pairs_blow_is_the_nights_contact_and_no_blow_of_its_own_follows():
+def test_the_pairs_blow_is_the_nights_contact_and_its_own_come_after():
     g, v, cs = village("hard", 2)
     kinds = []
     out = g._visit_stage
     g._visit_stage = lambda vis, stage: (kinds.append(vis["kind"]) if stage == "contact" else None, out(vis, stage))[1]
     assert run(g, 60, lambda: (2, v.uid) in g.night_contacts)
     assert g.pair is not None and g.pair["blow"] is not None and g.visit_of(v)["shown"]
+    assert "lunge" not in kinds
     run(g, 100)
-    assert "lunge" not in kinds and not g.bn(v)["feints"]
+    assert not g.bn(v)["feints"]
 
 
 def test_an_arrow_where_it_waits_sends_it_to_another_dark_spot():
@@ -226,7 +227,7 @@ def at_the_edge(hp, bows=3):
     return g, v
 
 
-def test_at_80_one_blow_where_the_dark_is_nearest_and_out_again_and_none_after_it():
+def test_at_80_one_blow_where_the_dark_is_nearest_and_out_again_and_the_next_after_a_breath():
     g, v = at_the_edge(80)
     assert v.max == 210
     blows, lit = [], []
@@ -238,7 +239,7 @@ def test_at_80_one_blow_where_the_dark_is_nearest_and_out_again_and_none_after_i
     assert vis["depth"] <= max(sides[0][0] + 6.0, fvi.LUNGE_MAX_M)
     assert run(g, 6, lambda: vis["stage"] != "out" and not v.in_pool, lambda: lit.append(v.in_pool))
     assert sum(lit) * 0.05 <= 5.2 and len(blows) == 1
-    run(g, 60)
+    run(g, fvi.CALM_S - 6)
     assert len(blows) == 1
 
 
@@ -295,7 +296,8 @@ def test_a_gap_early_and_late_in_the_night_is_used_too():
     vis.update(stage="approach", home_t=-math.inf)
     assert g.blow_home_s(v, vis, need) < need - 5.0
     g.vgaps.clear()
-    assert g.blow_home_s(v, vis, need) == need
+    vis["contact"] = True  # owner 2026-12-31: the same after its first blow, gap or not
+    assert g.blow_home_s(v, vis, need) < need - 5.0
 
 
 def test_it_goes_in_through_the_gap_for_somebody_it_sees_there():
