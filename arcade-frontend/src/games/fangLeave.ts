@@ -3,6 +3,7 @@
 // materials learn the door when the figure is made, so the copies a leaving one wears need no new shader program. One that
 // comes into view gets the same door the other way round (a body at the edge of a phone's view no longer pops in whole).
 import * as THREE from "three";
+import { withLook } from "../art/fangBodyShader";
 
 /** Seconds a figure takes to go once its row is gone. */
 export const LEAVE_S = 0.2;
@@ -14,23 +15,25 @@ export function addLeave(m: THREE.Material): THREE.Material {
   if (m.userData.fangLeave) return m;
   m.userData.fangLeave = true;
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
-  m.onBeforeCompile = (sh, r) => {
-    prev(sh, r);
-    Object.assign(sh.uniforms, SOLID);
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uLeave;").replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-  if (uLeave > 0.004) {
-    const float leaveDoor[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-    int leaveI = int(mod(gl_FragCoord.x, 4.0)) + 4 * int(mod(gl_FragCoord.y, 4.0));
-    if ((leaveDoor[leaveI] + 0.5) / 16.0 >= 1.0 - uLeave) discard;
-  }`);
-  };
+  m.onBeforeCompile = (sh, r) => { prev(sh, r); Object.assign(sh.uniforms, SOLID); leaveShader(sh); };
   m.customProgramCacheKey = () => key() + "|fang-leave";
   m.needsUpdate = true;
   return m;
 }
 
+export function leaveShader(sh: { fragmentShader: string }) {
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uLeave;").replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+  if (uLeave > 0.004) {
+    const float leaveDoor[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    int leaveI = int(mod(gl_FragCoord.x, 4.0)) + 4 * int(mod(gl_FragCoord.y, 4.0));
+    if ((leaveDoor[leaveI] + 0.5) / 16.0 >= 1.0 - uLeave) discard;
+  }`);
+}
+
 /** A copy of `m` with its own door `u`: the same program, so it never compiles on a frame. */
 export function leavingMaterial(m: THREE.Material, u: LeaveU): THREE.Material {
+  const own = withLook(m, u);
+  if (own) return own;
   const t = m.clone();
   t.onBeforeCompile = (sh, r) => { m.onBeforeCompile.call(m, sh, r); Object.assign(sh.uniforms, u); };
   t.customProgramCacheKey = () => m.customProgramCacheKey();

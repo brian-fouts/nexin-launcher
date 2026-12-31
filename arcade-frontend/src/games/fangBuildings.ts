@@ -670,6 +670,21 @@ export class VillageView {
     }
   }
 
+  /** For the rehearsal behind the loading screen (fangRehearsal): a batch for every material and the shadows', each with one
+   *  piece in it from now on, far under the map, and the placement ghost's mesh, so that the first building compiles nothing. */
+  rehearse() {
+    const dot = new THREE.BufferGeometry(), m = new THREE.Matrix4().makeTranslation(0, -500, 0);
+    for (const [k, n] of [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]] as const) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n));
+    dot.setIndex([0, 1, 2]);
+    for (const k of Object.keys(this.kit.mats) as PartKey[]) if (k !== "flame") this.batch(`${k}:0`, this.kit.mats[k]).set("rehearsal", dot, m);
+    this.shade.set("rehearsal", dot, m);
+    dot.dispose();
+    this.setGhost("wall", { x0: 0, y0: 0, x1: 2, y1: 2 });
+    this.setGhost(null, null);
+  }
+  /** It is over: the pieces go, the batches stay. */
+  rehearsed() { for (const b of this.batches.values()) b.remove("rehearsal"); }
+
   /** The placement ghost: the real model of `kind` (wood, built, moving parts at rest), see-through, on the snapped
    *  footprint at facing `face` (null hides it); `poor`: tinted "can't afford" (step 6b). */
   setGhost(kind: Kind | null, f: { x0: number; y0: number; x1: number; y1: number } | null, face = 0, poor = false) {

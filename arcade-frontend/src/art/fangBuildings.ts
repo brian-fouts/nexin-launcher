@@ -12,6 +12,7 @@
 // (an open band under the roof) cast with a hidden proxy of the box instead (SHADOW_MODE 'proxy').
 // Shared copy: arcade-frontend/src/art/fangBuildings.ts (scripts/tests/test_shared_art.sh).
 import * as THREE from 'three'
+import { TEXEL } from './fangBodyShader'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { noise2 } from './terrainLogic'
 import { TORCH } from './fangLogic'
@@ -1098,7 +1099,7 @@ export function buildingMaterials(tex: TexCache): BuildingMaterials {
     stone,
     roof: roofMaterial(photoMaterial(tex, 'oak_bark_diff.jpg', 'oak_bark_nor.jpg', { vertexColors: true, tint: '#c9c0b4' })),
     iron, bronze,
-    pitch: photoMaterial(tex, 'pine_bark_diff.jpg', null, { vertexColors: true, tint: '#2c241e', roughness: 0.97 }),
+    pitch: Object.assign(photoMaterial(tex, 'pine_bark_diff.jpg', null, { vertexColors: true, tint: '#2c241e', roughness: 0.97 }), { normalMap: TEXEL.normal }), // smooth, in the bark's own program
     flame: flameMaterial(),
   }
 }

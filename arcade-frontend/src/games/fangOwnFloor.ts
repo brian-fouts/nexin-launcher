@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { withLook } from "../art/fangBodyShader";
 import type { LightKey } from "../art/fangLogic";
 import { NV, SCREEN, VAMP_FLOOR, lightAt, onScreen } from "./fangLogic";
 
@@ -25,19 +26,20 @@ export type OwnFloorU = { uOwnFloor: { value: number } };
 
 /** A copy of `m` with the floor (keeps the material's own patches: pools, scorch, night vision, hidden look). */
 export function ownFloorMaterial(m: THREE.Material, u: OwnFloorU): THREE.Material {
+  const own = withLook(m, u);
+  if (own) return own;
   const t = m.clone(), prev = m.onBeforeCompile.bind(m);
-  t.onBeforeCompile = (sh, r) => {
-    prev(sh, r);
-    sh.uniforms.uOwnFloor = u.uOwnFloor;
-    sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uOwnFloor;")
-      .replace("#include <aomap_fragment>", `{ // own-unit light floor (art 17 B): never below its own sky light x uOwnFloor
+  t.onBeforeCompile = (sh, r) => { prev(sh, r); sh.uniforms.uOwnFloor = u.uOwnFloor; ownFloorShader(sh); };
+  t.customProgramCacheKey = () => `fang-own-${m.name}-${m.customProgramCacheKey?.() ?? ""}`;
+  return t;
+}
+export function ownFloorShader(sh: { fragmentShader: string }) {
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", "#include <common>\nuniform float uOwnFloor;")
+    .replace("#include <aomap_fragment>", `{ // own-unit light floor (art 17 B): never below its own sky light x uOwnFloor
     vec3 fangSky = reflectedLight.indirectDiffuse * uOwnFloor;
     reflectedLight.indirectDiffuse += max(fangSky - reflectedLight.indirectDiffuse - reflectedLight.directDiffuse, vec3(0.0)); }
 #include <aomap_fragment>`);
-  };
-  t.customProgramCacheKey = () => `fang-own-${m.name}-${m.customProgramCacheKey?.() ?? ""}`;
-  return t;
 }
 
 /** Swaps the floor into every material of `root` (once per material; `made` collects the copies to dispose). */

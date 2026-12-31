@@ -349,8 +349,12 @@ vec3 fangPoolLight(vec3 wp) {
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
   // only the lights that reach this square of the map, and a look at the table only where one may be cut
   uvec4 here = texelFetch(gPoolCell, ivec2(floor(vec2(wp.x, -wp.z) * ${f5(1 / LIGHT.cell)})) & ${LIGHT.cells - 1}, 0);
-  for (int n = 0; n < ${POOL_SLOTS}; n++) { // a loop of a known length: one without costs half as much again
+#ifdef FANG_OPEN_LOOP
+  for (int n = 0; here.x != 0u; n++) {
+#else
+  for (int n = 0; n < ${POOL_SLOTS}; n++) { // a loop of a known length: one without costs half as much again (measured on a Mac)
     if (here.x == 0u) break;
+#endif
     int i = n == 0 ? int(here.w) : int(floatBitsToUint(float(here.x & (~here.x + 1u))) >> 23) - 127; // the square's likely strongest first, then the lowest bit left (its power of two)
     here.x &= ~(1u << uint(i));
     vec4 pp = gPoolPos[i];
@@ -428,13 +432,19 @@ export function torchShadows(pools: GroundPools, on: boolean): boolean {
 }
 const lsDefine = (pools: GroundPools) => (SHADOWED.has(pools) ? '#define FANG_LS\n' : '')
 const lsKey = (pools: GroundPools) => (SHADOWED.has(pools) ? '|ls' : '')
+/** Where three's light chunk goes over the point lights. In a match (torchShadows on) the pools stand for all of them
+ *  (gPointScale 0): their share of the shader is left out, not worked out and multiplied by 0. */
+export const POINTS_IF = '#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )'
+/** On Windows a browser hands the shader to Microsoft's compiler, which writes a loop of a known length out, pass by pass:
+ *  seconds for the one over the lights. There its end is the last light that reaches the spot, which it can't foresee. */
+const openLoop = () => (typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent) ? '#define FANG_OPEN_LOOP\n' : '')
 /** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light;
  *  the directional shadow lifted inside a cut nest (gLift); `scale` multiplies the pool light (a building's height fade). */
 function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string, scale = '1.0', own = '') {
   Object.assign(shader.uniforms, pools)
   const house = own.includes('FANG_BUILDING')
-  shader.fragmentShader = own + lsDefine(pools) + POOL_GLSL + shader.fragmentShader
-    .replace('#include <lights_fragment_begin>', `float fangLiftK = fangLiftAt(${wp});\n` + liftDirShadow(THREE.ShaderChunk.lights_fragment_begin).replace(
+  shader.fragmentShader = own + lsDefine(pools) + openLoop() + POOL_GLSL + shader.fragmentShader
+    .replace('#include <lights_fragment_begin>', `float fangLiftK = fangLiftAt(${wp});\n` + liftDirShadow(THREE.ShaderChunk.lights_fragment_begin).replace(POINTS_IF, POINTS_IF + ' && ! defined( FANG_LS )').replace(
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
       'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color *= gPointScale;'))
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -636,7 +646,8 @@ export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metr
   vec3 nW = normalize(Nw + vec3(0.0, nx.y, nx.x) * bw.x + vec3(ny.x, 0.0, ny.y) * bw.y + vec3(nz.x, nz.y, 0.0) * bw.z);
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);`)
   }
-  m.customProgramCacheKey = () => 'fang-tri-' + (opts.key ?? diff) + (opts.stones ? '-stones' : '') + (opts.litter ? '-litter' : '')
+  m.name = opts.key ?? diff
+  m.customProgramCacheKey = () => 'fang-tri' + (opts.stones ? '-stones' : '') + (opts.litter ? `-litter${opts.litter}` : '') // what is in the shader, not whose it is: rock and crypt share one
   return m
 }
 /** The root mound's leaf litter (section 19): where the vertex colour is under ~0.85 (the mound; the plate is white),
@@ -773,18 +784,17 @@ export function flameMaterial(): THREE.ShaderMaterial {
 export const NV_FLOOR = { keep: 0.5, add: 0.03 }
 export type NvLiftU = { uNvLift: { value: number } }
 export const nvLifted = (d: number, k: number) => Math.max(d, d + (d * NV_FLOOR.keep + NV_FLOOR.add - d) * k)
+export function nvFloorShader(sh: { fragmentShader: string }) {
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uNvLift;')
+    .replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb = max(diffuseColor.rgb, mix(diffuseColor.rgb, diffuseColor.rgb * ${NV_FLOOR.keep.toFixed(3)} + vec3(${NV_FLOOR.add.toFixed(4)}), uNvLift));`)
+}
 export function addNvFloor(m: THREE.Material, u: NvLiftU): THREE.Material {
   if (m.userData.fangNvFloor) return m
   m.userData.fangNvFloor = true
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
-  m.onBeforeCompile = (sh, r) => {
-    prev(sh, r)
-    Object.assign(sh.uniforms, u)
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNvLift;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-  diffuseColor.rgb = max(diffuseColor.rgb, mix(diffuseColor.rgb, diffuseColor.rgb * ${NV_FLOOR.keep.toFixed(3)} + vec3(${NV_FLOOR.add.toFixed(4)}), uNvLift));`)
-  }
+  m.onBeforeCompile = (sh, r) => { prev(sh, r); Object.assign(sh.uniforms, u); nvFloorShader(sh) }
   m.customProgramCacheKey = () => key() + '|fang-nvfloor'
   m.needsUpdate = true
   return m

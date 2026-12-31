@@ -17,6 +17,22 @@ export const DYE_DESAT = 0.3
 /** The undyed wool strip's mean lightness is ~0.62: this brings a dyed fold back to the swatch's own lightness. */
 export const DYE_GAIN = 1.5
 
+/** The dye in a material's shader: `uDyeRect` is its rect (u0, u1, v0), `uDye` the colour. */
+export function dyeShader(sh: { fragmentShader: string }) {
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec3 uDye; uniform vec3 uDyeRect;')
+    .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_MAP
+  if (vMapUv.x >= uDyeRect.x && vMapUv.x < uDyeRect.y && vMapUv.y >= uDyeRect.z) {
+    float wool = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 dyed = uDye * min(wool * ${DYE_GAIN.toFixed(2)}, 1.15);
+    diffuseColor.rgb = mix(dyed, vec3(dot(dyed, vec3(0.2126, 0.7152, 0.0722))), ${DYE_DESAT.toFixed(2)} * (0.5 + 0.5 * smoothstep(0.6, 1.0, wool)));
+  }
+#endif`)
+}
+/** No dye: a rect nothing lies in. */
+export const DYE_NONE = { uDye: { value: new THREE.Color(1, 1, 1) }, uDyeRect: { value: new THREE.Vector3(2, 2, 2) } }
+
 export const inDyeRect = (r: DyeRect, u: number, v: number) => u >= r.u0 && u < r.u1 && v >= r.v0
 
 /** Clones every material of `root` that has a dye rect, dyed `css`; returns the clones (the caller disposes them).
@@ -34,22 +50,10 @@ export function dyeMaterials(root: THREE.Object3D, css: string, done = new Map<T
       let t = done.get(mat)
       if (!t) {
         t = mat.clone()
-        const uDye = { value: c.clone() }
+        const uDye = { value: c.clone() }, uDyeRect = { value: new THREE.Vector3(r.u0, r.u1, r.v0) }
         t.userData.uDye = uDye
-        t.onBeforeCompile = (sh) => {
-          sh.uniforms.uDye = uDye
-          sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform vec3 uDye;')
-            .replace('#include <map_fragment>', `#include <map_fragment>
-#ifdef USE_MAP
-  if (vMapUv.x >= ${r.u0.toFixed(4)} && vMapUv.x < ${r.u1.toFixed(4)} && vMapUv.y >= ${r.v0.toFixed(4)}) {
-    float wool = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 dyed = uDye * min(wool * ${DYE_GAIN.toFixed(2)}, 1.15);
-    diffuseColor.rgb = mix(dyed, vec3(dot(dyed, vec3(0.2126, 0.7152, 0.0722))), ${DYE_DESAT.toFixed(2)} * (0.5 + 0.5 * smoothstep(0.6, 1.0, wool)));
-  }
-#endif`)
-        }
-        t.customProgramCacheKey = () => `dye-${mat.name}`
+        t.onBeforeCompile = (sh) => { sh.uniforms.uDye = uDye; sh.uniforms.uDyeRect = uDyeRect; dyeShader(sh) }
+        t.customProgramCacheKey = () => 'dye'
         done.set(mat, t)
       }
       return t

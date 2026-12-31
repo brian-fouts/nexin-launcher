@@ -137,12 +137,11 @@ describe("12.7 in the match: the bite strip on the body", () => {
     expect(made.n).toBe(0);
   });
 
-  it("the scene: the strip on each body, grown by the feeders found once a frame, its program warmed with the drain's", () => {
+  it("the scene: the strip on each body, grown by the feeders found once a frame", () => {
     const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string;
     expect(src).toContain("const bite = makeBite(a.model, a.root, this.biteTex(), this.biteGroundTex());");
     expect(src).toContain("if (bite?.ground) a.mats.push(bite.ground.material as THREE.Material);");
     expect(src).toContain("b.stain.visible = !b.bite && b.swapped && b.u.uDrain.value > 0;"); // the old blob only without a strip
     expect(src).toMatch(/u\.kind === KIND\.vampire && u\.state === STATE\.feeding/);
-    expect(src).toMatch(/warmDrain\(key: string[^]*?biteStain\(/);
   });
 });

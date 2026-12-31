@@ -112,7 +112,7 @@ describe("section 18 a: the Hollow's floor reads as a cave floor", () => {
     const sh = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} as Record<string, unknown> };
     m.onBeforeCompile(sh as any, {} as any);
     expect(sh.fragmentShader).toContain(STONES_GLSL);
-    expect(m.customProgramCacheKey()).toBe("fang-tri-rock-floor-stones");
+    expect(m.customProgramCacheKey()).toBe("fang-tri-stones");
     const g = new THREE.Group();
     nestParts("hollow", tex, nestSink(g, () => new THREE.MeshStandardMaterial()), rand(9), true);
     const floors = g.children.filter((c) => (c as THREE.Mesh).geometry.userData.drape !== undefined) as THREE.Mesh[];
@@ -127,11 +127,11 @@ describe("section 18 b / 19: the root hollow reads as an earth bank among roots 
   const g = new THREE.Group();
   const shape = nestParts("deepwood", tex, nestSink(g, () => new THREE.MeshStandardMaterial()), rand(8 * 31 + 7), true);
   const meshes = g.children as THREE.Mesh[];
-  const plate = meshes.find((c) => (c.material as THREE.Material).customProgramCacheKey?.().startsWith("fang-tri-soil-litter"))!;
+  const plate = meshes.find((c) => (c.material as THREE.Material).customProgramCacheKey?.().startsWith("fang-tri-litter"))!;
   const col = plate.geometry.attributes.color as THREE.BufferAttribute, p = plate.geometry.attributes.position as THREE.BufferAttribute;
   const moundIdx = [...Array(p.count).keys()].filter((i) => col.getX(i) < 0.9);
   it("rides in the root plate's mesh (no draw call of its own), outside the roof span, casting nothing", () => {
-    expect(meshes.filter((c) => (c.material as THREE.Material).customProgramCacheKey?.().includes("soil")).length).toBe(1);
+    expect(meshes.filter((c) => (c.material as THREE.Material).customProgramCacheKey?.().includes("litter")).length).toBe(1);
     expect(meshes.length).toBe(4); // trunk, plate + mound, roots, den bowl: nothing more
     expect(moundIdx.length).toBeGreaterThan(500);
     const [[start, count]] = plate.userData.roof as [number, number][];

@@ -103,7 +103,8 @@ export class DragView {
 
   constructor(private ground: (x: number, y: number) => number, private load: (url: string) => Promise<THREE.Object3D>,
     private compile?: (o: THREE.Object3D) => Promise<unknown>, private stainMap: () => THREE.Texture | null = () => null,
-    private pooled: (m: THREE.Material) => THREE.Material = (m) => m) { // LS-R13: the torches' light from the pools
+    private pooled: (m: THREE.Material) => THREE.Material = (m) => m, // LS-R13: the torches' light from the pools
+    private figure: (m: THREE.Material) => THREE.Material = pooled) { // the same for a body, with every look it can have
     this.group.name = "fang-drag";
   }
 
@@ -124,7 +125,7 @@ export class DragView {
     root.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh; });
     if (!mesh) { this.kits.set(id, "missing"); return; }
     const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
-    const mat = this.pooled(Array.isArray(mesh.material) ? mesh.material[0] : mesh.material);
+    const mat = this.figure(Array.isArray(mesh.material) ? mesh.material[0] : mesh.material);
     const make = (m: THREE.Material, g: THREE.BufferGeometry = geo) => {
       const im = new THREE.InstancedMesh(g, m, DRAG_CAP);
       im.count = 0; im.visible = false; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
@@ -144,9 +145,11 @@ export class DragView {
     }
     const kit: Kit = { pose: dragPose(geo), mesh: own, drained, stain };
     const ready = () => { if (!this.disposed) this.kits.set(id, kit); };
-    if (this.compile) this.compile(this.group).then(ready, ready); else ready(); // compiled off the frame (R4)
+    if (this.compile) this.compile(this.group).then(ready, ready); else ready(); // a match compiles it in the scene's rehearsal (fangRehearsal, R4)
   }
 
+  /** Is a pose still on its way? */
+  get loading() { return [...this.kits.values()].includes("loading"); }
   ready(id: DragId | null) { const k = id && this.kits.get(id); return !!k && typeof k !== "string"; }
   pose(id: DragId) { const k = this.kits.get(id); return k && typeof k !== "string" ? k.pose : null; }
 

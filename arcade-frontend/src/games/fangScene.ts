@@ -12,12 +12,14 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
 import { pairOrder, pairStats } from "./fangShadowProbe";
-import { TexCache, addNvFloor, setCrownFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, torchShadows, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
+import { TexCache, addNvFloor, nvFloorShader, setCrownFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, torchShadows, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, batchCutMaterial, cutawayMaterial, cylOf } from "../art/fangCutaway";
-import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
+import { addBody, withLook, type LookPatch } from "../art/fangBodyShader";
+import { Rehearsal, cast } from "./fangRehearsal";
+import { applyOwnFloor, ownFloor, ownFloorShader, type OwnFloorU } from "./fangOwnFloor";
 import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
-import { Arrivals, addLeave, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
+import { Arrivals, addLeave, leaveShader, enterStart, enterStep, leaveEnd, leaveStep, type Leaving } from "./fangLeave";
 import { ActorPool, DyeCache } from "./fangActors";
 import { BodyLists, FAR_BODY, FAR_HERO, Crowd, shadeFar, skinOf, type Dressed } from "./fangCrowd";
 import { Shrinker } from "./fangShrinkLater";
@@ -26,11 +28,12 @@ import { color } from "../util";
 import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
 import { nestParts, rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
 import { nestPlaces, sleepFacing, type NestModel, type NestPlace } from "./fangNests";
-import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
+import { HEMI_UNITS, LIGHT_KEYS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
+import { Beast } from "../art/fangBeasts";
 import {
-  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, modelsFor, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName, VAMPIRE_S3_MODEL,
+  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, modelsFor, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName, VAMPIRE_S3_CODE, WEAPONS, WEAPON_CODE,
   STATE, WORKING, CHOP_NONE, ChopClaims, chopStand, chopTrees, clipOrFallback, clipTf, CLIP_FROM, isBody, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
@@ -41,10 +44,9 @@ import { buildingRows, type BuildingRow } from "./fangVillage";
 import { LightShadows, lightsKey, type Box } from "./fangLight";
 import { POSE, REPAIR_NIGHT, WORK_CONTACT, WORK_NONE, newRest, placeStep, smithStand, type Rest, blowStep, mendClip, workBuilding, workStand } from "./fangRepair";
 import { sunScene } from "./fangSun";
-import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
-import { BITE_GROUND, BODY, biteGround, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
+import { BURN_ANCHOR, SunBurnFx, addScorch, scorchShader, scorchStep, type ScorchU } from "../art/fangBurn";
+import { BITE_GROUND, BODY, biteMap, drainShader, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
 import { bodyGeometries, fedAt, makeBite, stepBite, type BodyBite } from "./fangBite";
-import BITES from "../art/fangBiteStain.json";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { AnimFsm, smithWays } from "../art/animGraph";
 import { BuildingCut, type CutBox } from "./fangBuildingCut";
@@ -281,24 +283,47 @@ void main() {
 const RIM = new THREE.Color(VAMP_FLOOR.rimColor);
 const RIM_LUM = 0.2126 * RIM.r + 0.7152 * RIM.g + 0.0722 * RIM.b; // three keeps Color linear
 type HideU = { uHide: { value: number }; uDark: { value: number }; uRim: { value: number } };
-function hideMaterial(m: THREE.Material, u: HideU): THREE.Material {
+export function hideMaterial(m: THREE.Material, u: HideU): THREE.Material {
+  const own = withLook(m, u as unknown as Record<string, { value: unknown }>);
+  if (own) return own;
   const t = m.clone(), prev = m.onBeforeCompile.bind(m); // keeps the material's own patches (sun scorch, torch pools)
-  t.onBeforeCompile = (sh, r) => {
-    prev(sh, r);
-    Object.assign(sh.uniforms, u);
-    sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uHide; uniform float uDark; uniform float uRim;")
+  t.onBeforeCompile = (sh, r) => { prev(sh, r); Object.assign(sh.uniforms, u); hideShader(sh); };
+  t.customProgramCacheKey = () => `fang-hide-${m.name}-${m.customProgramCacheKey?.() ?? ""}`;
+  return t;
+}
+function hideShader(sh: { fragmentShader: string }) {
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", "#include <common>\nuniform float uHide; uniform float uDark; uniform float uRim;")
       // after the colour patches (scorch, night vision's albedo floor), so the hidden look darkens the lifted cloth too
-      .replace("#include <color_fragment>", `#include <color_fragment>
+    .replace("#include <color_fragment>", `#include <color_fragment>
   { float hl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     diffuseColor.rgb = (vec3(hl) + (diffuseColor.rgb - vec3(hl)) * (1.0 - ${(1 - HIDE.sat).toFixed(2)} * uHide)) * (1.0 - (1.0 - uDark) * uHide);
     diffuseColor.rgb *= vec3(1.0 - 0.08 * uHide, 1.0, 1.0 + 0.08 * uHide); }`)
-      .replace("#include <opaque_fragment>", `{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0);
+    .replace("#include <opaque_fragment>", `{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0);
     outgoingLight += vec3(${(RIM.r / RIM_LUM).toFixed(3)}, ${(RIM.g / RIM_LUM).toFixed(3)}, ${(RIM.b / RIM_LUM).toFixed(3)}) * uRim * fr * uHide; }
 #include <opaque_fragment>`);
-  };
-  t.customProgramCacheKey = () => `fang-hide-${m.name}-${m.customProgramCacheKey?.() ?? ""}`;
-  return t;
+}
+/** One flame, for the rehearsal. */
+function flameSample(m: THREE.Material): THREE.Mesh {
+  const { flame, ...rest } = torchParts();
+  Object.values(rest).forEach((g) => g.dispose());
+  flame.setAttribute("aPhase", new THREE.Float32BufferAttribute(new Array(flame.attributes.position.count).fill(0), 1));
+  return new THREE.Mesh(flame, m);
+}
+/** Every look a figure can have, in the order they lie over each other (fangBodyShader): one program for all of them. */
+const LOOKS: LookPatch[] = [
+  { patch: leaveShader, none: { uLeave: { value: 0 } } },
+  { patch: scorchShader, none: { uScorch: { value: 0 } } },
+  { patch: nvFloorShader, none: { uNvLift: { value: 0 } } },
+  { patch: ownFloorShader, none: { uOwnFloor: { value: 1 } } },
+  { patch: hideShader, none: { uHide: { value: 0 }, uDark: { value: 1 }, uRim: { value: 0 } } },
+  { patch: drainShader, none: { uDrain: { value: 0 } } },
+];
+/** `m` with all of them, before the pools (tests). */
+export function figureMaterial<M extends THREE.Material>(m: M): M {
+  addBody(m, LOOKS);
+  if (m.userData.fangBody) m.userData.fangLeave = true; // it has the way in and out (fangLeave)
+  return m;
 }
 /** Puts `one(material)` on every mesh under `root`, once for each material; the new ones go into `made`. */
 function wear(root: THREE.Object3D, one: (m: THREE.Material) => THREE.Material, made: THREE.Material[]) {
@@ -315,6 +340,7 @@ export class FangScene {
   readonly rig = makeRig();
   /** "loading" until the textures are in and the far trees are baked (the HUD status line says so; held messages). */
   status: "loading" | "ready" = "loading";
+  private treesIn = false;
   private tex = new TexCache();
   private owned: { dispose(): void }[] = [];
   private forest: Forest | null = null;
@@ -329,6 +355,7 @@ export class FangScene {
   private flame = flameMaterial();
   /** vampires' sun burn smoke + embers (art 6.2): one pooled points draw, no light */
   private burnFx = new SunBurnFx();
+  private readonly flameSample = flameSample(this.flame); // the rehearsal's: a match starts with no torch lit
   private water = waterMaterial();
   private torchGroup = new THREE.Group();
   private buildGroup = new THREE.Group();
@@ -378,7 +405,7 @@ export class FangScene {
   drags: readonly number[][] = [];
   /** F6: the dragged bodies (the victims' drag poses at the vampires' hands; G1-G6) */
   readonly drag = new DragView(ground, (url) => new GLTFLoader().loadAsync(url).then((g) => g.scene),
-    (o) => this.prebuild(o), () => this.biteTex(), (m) => this.pooled(m));
+    undefined, () => this.biteTex(), (m) => this.pooled(m), (m) => this.pooled(figureMaterial(m)));
 
   /** `m` with the pools' torchlight in place of the 4 point lights', which know no building's shadow (LS-R13: else it glows in one). */
   private pooled<M extends THREE.Material | THREE.Material[]>(m: M): M {
@@ -393,7 +420,7 @@ export class FangScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // what three.js makes of PCFSoft at its first shadow pass: said at once, or all that was built before that is built again
     this.renderer.shadowMap.autoUpdate = false; // SH9: re-rendered only when needed (ShadowGate)
     this.renderer.info.autoReset = false; // B1 counts the whole frame: shadow pass (when it runs), scene, grade pass
     this.gradeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.gradeMat));
@@ -428,10 +455,11 @@ export class FangScene {
       this.forest.group.traverse((o) => { o.castShadow = false; }); // the visible trees cast nothing: their proxies do (SH7)
       this.scene.add(this.forest.group);
       this.casters++;
-      this.status = "ready";
+      this.treesIn = true;
     });
     this.loadModels(false);
     this.scene.add(this.beasts.group, this.drag.group);
+    this.drag.start();
   }
 
   /** The match's models (modelsFor): the base set at start; the S3 vampire once the static says the wings are on (cto
@@ -803,7 +831,6 @@ export class FangScene {
       const skin = CROWD_MODELS.has(name) ? skinOf(c.model) : null, lists = skin && BodyLists.of(skin);
       this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit, lists });
       if (lists) void this.shrinker.far(lists, name === MODEL[KIND.hero] ? FAR_HERO : FAR_BODY); // never rejects
-      if (name === MODEL[KIND.vampire] || name === VAMPIRE_S3_MODEL) this.vampires.push({ model: c.model, seen: false, own: false });
     }, () => { this.models.set(name, "missing"); if (FALLBACK[name]) this.loadModel(FALLBACK[name]); }); // not landed yet: its stand-in
   }
 
@@ -833,6 +860,7 @@ export class FangScene {
     return m === "loading" || m === undefined ? "loading" : m === "missing" ? "missing" : "ready";
   }
 
+  /** The unit's actor, made at its first sight and kept. */
   private actor(u: UnitRow): Actor | null {
     const had = this.actors.all.get(u.uid);
     if (had && u.kind === KIND.vampire && (u.code ?? u.kind) !== had.code) {
@@ -844,111 +872,103 @@ export class FangScene {
       setWeapon(had.props, u.w);
       had.clip = ""; // the next play() picks the new weapon's clip
     }
-    return this.actors.get(u.uid, () => {
-      const [name, m] = this.modelFor(u.kind, u.uid, u.code);
-      if (!m) return null; // not in yet: nothing drawn (never a grey box)
-      const root = SkeletonUtils.clone(m.model);
-      root.scale.setScalar(heightFor(u.kind, name) / (m.unit || 1));
-      this.scene.add(root);
-      const dye = dyeFor(u.kind, name, this.dyes.get(u.uid));
-      if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
-      const pools = this.groundMat?.userData.pools as GroundPools | undefined;
-      if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
-      if (isTownsfolk(u.kind)) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach(addLeave); }); // UD1: before the drained copies are warmed
-      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, fsm: new AnimFsm(graphOf(u.kind)), gaps: viaGaps(graphOf(u.kind), (c) => m.clips.has(c)), gait: "walk", seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
-      const skin = m.lists && skinOf(root);
-      if (skin) { a.dressed = { lists: m.lists!, mesh: skin, mask: -1 }; shadeFar(skin); }
-      setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
-      if (u.kind !== KIND.vampire) this.warmDrain(`${name}|${dye ? 1 : 0}|${pools ? 1 : 0}`, root); // AS6: before any drain
-      if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
-        const anchors: THREE.Object3D[] = [], bu = this.vampireLook(root, a.mats);
-        root.traverse((o) => { if (BURN_ANCHOR.test(o.name)) anchors.push(o); });
-        const burn = m.clips.get("burn");
-        a.burn = { u: bu, anchors, pts: anchors.map(() => new THREE.Vector3()), layer: burn ? a.mixer.clipAction(burn) : null, on: false };
-      }
-      return a;
-    });
+    return this.actors.get(u.uid, () => this.makeActor(u, this.scene));
+  }
+
+  private makeActor(u: UnitRow, into: THREE.Object3D): Actor | null {
+    const [name, m] = this.modelFor(u.kind, u.uid, u.code);
+    if (!m) return null; // not in yet: nothing drawn (never a grey box)
+    const root = SkeletonUtils.clone(m.model);
+    root.scale.setScalar(heightFor(u.kind, name) / (m.unit || 1));
+    into.add(root);
+    const dye = dyeFor(u.kind, name, this.dyes.get(u.uid));
+    if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
+    const pools = this.groundMat?.userData.pools as GroundPools | undefined;
+    root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) [me.material].flat().forEach(figureMaterial); }); // every look in one program, before the pools
+    if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
+    if (isTownsfolk(u.kind)) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach(addLeave); }); // UD1: before the drained copies are warmed
+    const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, fsm: new AnimFsm(graphOf(u.kind)), gaps: viaGaps(graphOf(u.kind), (c) => m.clips.has(c)), gait: "walk", seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
+    const skin = m.lists && skinOf(root);
+    if (skin) { a.dressed = { lists: m.lists!, mesh: skin, mask: -1 }; shadeFar(skin); }
+    setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
+    if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
+      const anchors: THREE.Object3D[] = [], bu = this.vampireLook(root, a.mats);
+      root.traverse((o) => { if (BURN_ANCHOR.test(o.name)) anchors.push(o); });
+      const burn = m.clips.get("burn");
+      a.burn = { u: bu, anchors, pts: anchors.map(() => new THREE.Vector3()), layer: burn ? a.mixer.clipAction(burn) : null, on: false };
+    }
+    return a;
   }
 
   /** A vampire's own material copies: the sun's scorch and night vision's albedo floor (step 11) on what its model wears. */
   private vampireLook(root: THREE.Object3D, made: THREE.Material[]): ScorchU {
     const bu: ScorchU = { uScorch: { value: 0 } };
     wear(root, (x) => { // clone() drops the patches (pools, dye): carried over, then the scorch chained on
+      const both = withLook(x, { ...bu, ...this.nvLift });
+      if (both) return both;
       const k = x.clone(); k.onBeforeCompile = x.onBeforeCompile; k.customProgramCacheKey = x.customProgramCacheKey;
       return addNvFloor(addScorch(k, bu), this.nvLift);
     }, made);
     return bu;
   }
 
-  /** The first vampire of a match compiles nothing on the frame: 9 programs and its textures cost 54 to 60 ms on a Mac (cto,
-   *  2026-12-27). Every page does this once per vampire model as soon as it is in, near a vampire or not. A vampire's page
-   *  also draws its own one (floor, hidden) and all of them into night vision's target, each with programs of its own. The
-   *  poses of dragged bodies (F6, 0.5 MB) load right after the trees, on every page too: they made the other 8 programs. */
-  private vampires: { model: THREE.Object3D; seen: boolean; own: boolean }[] = [];
-  private side = HUMANS;
-  private readonly warmDraws = new Set<THREE.Object3D>(); // vampires far under the ground, in the scene until one frame has drawn them
-  private warmVampires(side: number) {
-    this.side = side;
-    if (this.status === "ready") this.drag.start();
-    for (const o of this.warmDraws) if (o.userData.drawn) { this.scene.remove(o); this.warmDraws.delete(o); }
-    for (const v of this.vampires) {
-      if (!v.seen) { v.seen = true; this.warmVampire(v.model, false); }
-      if (side === VAMPIRES && !v.own) { v.own = true; this.warmVampire(v.model, true); }
-    }
+  /** The rehearsal behind the loading screen (fangRehearsal): everything this page can show is drawn once before `status` is
+   *  "ready". It starts when all files are in and the first static has come (programs depend on the lights and on where the
+   *  picture is drawn). What it made stays, out of the scene, so that no program it built is ever let go. */
+  private rehearsal: Rehearsal | null = null;
+  private readonly offstage = new THREE.Group(); // the figures it made, far under the ground
+  private readonly pen = new THREE.Group(); // its creatures: they bring parts that a match never shows
+  private readonly extras: Actor[] = [];
+  private readonly herd: Beast[] = [];
+  private herdIn = false;
+  private rehearse(side: number) {
+    if (this.status === "ready" || this.frameNo < 2) return;
+    try {
+      if (!this.rehearsal) {
+        if (!this.treesIn || this.tex.pending || this.drag.loading || [...this.models.values()].includes("loading")) return;
+        if (!this.extras.length) { this.castFigures(side); return; }
+        if (!this.herdIn) return;
+        this.village.rehearse();
+        this.offstage.updateMatrixWorld(true); this.pen.updateMatrixWorld(true);
+        this.rehearsal = new Rehearsal(cast([this.scene, this.offstage, this.flameSample], [this.pen]), this.rig.group, this.scene);
+      }
+      const r = this.renderer, canvas = side !== VAMPIRES, view = r.getViewport(new THREE.Vector4()), was = r.getRenderTarget();
+      if (!canvas && !this.nightRT) this.owned.push(this.nightRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+      if (canvas) r.setViewport(0, 0, 1, 1); else r.setRenderTarget(this.nightRT);
+      let done = false;
+      try { done = this.rehearsal.step(r, this.camera, performance.now()); } finally { r.setRenderTarget(was); r.setViewport(view); }
+      this.casters++; // the shadow map is this frame's again
+      if (!done) return;
+    } catch (e) { console.error("fang rehearsal", e); } // a match without it is better than none
+    this.village.rehearsed();
+    this.status = "ready";
   }
-  /** The nests' rock, crypt and soil: 6 programs that were built when the first cave came into the picture, 30 to 65 ms on
-   *  the way through town. Built at the second frame instead (the first one sets the side and which sky light casts, and
-   *  programs depend on both), and drawn in one picture once their textures are in, wherever they stand: that uploads
-   *  their geometry and textures too. */
-  private nestWarm: "no" | "building" | "built" | "drawing" | "done" = "no";
-  private warmNests() {
-    if (this.frameNo < 2 || this.nestWarm === "done" || this.nestWarm === "building") return;
-    const parts: THREE.Mesh[] = [];
-    this.scene.getObjectByName("nests")?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.userData.caster) parts.push(m); });
-    if (this.nestWarm === "no") {
-      this.nestWarm = "building";
-      const probe = new THREE.Group(), one = new Set<unknown>(); // one mesh per material: the clones share theirs
-      for (const m of parts) if (!one.has(m.material)) { one.add(m.material); const p = new THREE.Mesh(m.geometry, m.material); p.receiveShadow = m.receiveShadow; probe.add(p); }
-      const built = () => { this.nestWarm = "built"; };
-      this.prebuild(probe).then(built, built);
-    } else if (this.nestWarm === "built") {
-      if (this.status !== "ready" || this.tex.pending) return;
-      this.nestWarm = "drawing"; // this frame draws them all
-      for (const m of parts) m.frustumCulled = false;
-    } else { this.nestWarm = "done"; for (const m of parts) m.frustumCulled = true; }
-  }
-  private warmVampire(model: THREE.Object3D, own: boolean) {
-    const made: THREE.Material[] = [], probe = new THREE.Group(), base = SkeletonUtils.clone(model);
-    wear(base, (x) => this.pooled(x), []);
-    this.vampireLook(base, made);
-    probe.add(base);
-    if (own) {
-      const lit = SkeletonUtils.clone(base); applyOwnFloor(lit, this.ownU, made);
-      const hid = SkeletonUtils.clone(lit); wear(hid, (x) => hideMaterial(x, { uHide: { value: 0 }, uDark: { value: HIDE.lum }, uRim: { value: 0 } }), made);
-      probe.add(lit, hid);
-    } else for (const x of made) for (const t of Object.values(x)) if ((t as THREE.Texture | null)?.isTexture) this.renderer.initTexture(t as THREE.Texture);
-    this.warmProbes.push(probe); this.owned.push(...made); // kept: their programs stay
-    // Then drawn once, 50 m under the ground, in the picture and in the shadow pass: that one has a program of its own, which
-    // compileAsync never builds, and the graphics driver finishes its part at a first draw.
-    probe.traverse((o) => { o.frustumCulled = false; o.onAfterShadow = () => { probe.userData.drawn = true; }; });
-    probe.position.set(this.look.x, -50, this.look.z);
-    this.prebuild(probe).then(() => {
-      if (this.disposed) return;
-      this.scene.add(probe); this.warmDraws.add(probe);
-      this.casters++; // a shadow pass this frame
-    }).catch(() => {});
-  }
-  /** Builds o's programs off the frame, on a vampire's page also those for night vision's target: a program depends on where it draws. */
   private nightRT: THREE.WebGLRenderTarget | null = null;
-  private prebuild(o: THREE.Object3D): Promise<unknown> {
-    const day = this.renderer.compileAsync(o, this.camera, this.scene);
-    if (this.side !== VAMPIRES) return day;
-    if (!this.nightRT) this.owned.push(this.nightRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
-    const was = this.renderer.getRenderTarget();
-    this.renderer.setRenderTarget(this.nightRT);
-    const night = this.renderer.compileAsync(o, this.camera, this.scene);
-    this.renderer.setRenderTarget(was);
-    return Promise.all([day, night]);
+  /** One of every figure, as it stands and as a drained body, your own one with its floor (and hidden), and the creatures. */
+  private castFigures(side: number) {
+    this.offstage.position.set(this.look.x, -50, this.look.z);
+    const look = { key: LIGHT_KEYS.night } as unknown as Look, add = (kind: number, uid: number, code: number, w: Weapon | undefined, own: boolean, body: boolean) => {
+      const u = { uid, kind, code, w, x: 0, y: 0, a: 0, state: body ? STATE.drained : STATE.idle, hp: 1 } as unknown as UnitRow, a = this.makeActor(u, this.offstage);
+      if (!a) return;
+      if (own) applyOwnFloor(a.root, this.ownU, a.mats);
+      if (own && kind === KIND.vampire) this.hideLook(a, true, 1, look);
+      if (body) this.bodyLook(a, STATE.drained, 1, true);
+      a.mixer.update(0);
+      this.extras.push(a);
+    };
+    for (const body of [false, true]) {
+      add(KIND.hero, -1, KIND.hero, undefined, false, body);
+      if (side !== VAMPIRES) add(KIND.hero, -1, KIND.hero, undefined, true, body);
+      for (const uid of [-2, -3]) add(KIND.villager, uid, KIND.villager, undefined, false, body);
+      for (const w of WEAPONS) add(KIND.soldier, -4, WEAPON_CODE[w], w, false, body);
+      add(KIND.stag, -5, KIND.stag, undefined, false, body); add(KIND.hind, -6, KIND.hind, undefined, false, body);
+    }
+    for (const code of [KIND.vampire, VAMPIRE_S3_CODE]) for (const own of side === VAMPIRES ? [false, true] : [false]) add(KIND.vampire, -7, code, undefined, own, false);
+    void Promise.allSettled((["bear", "boar", "wolf"] as const).map((k) => Beast.create(k, { position: new THREE.Vector3(), ground: () => 0 }).then((b) => {
+      if (this.disposed) { b.dispose(); return; }
+      b.animal.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      this.pen.add(b.animal.object); this.herd.push(b);
+    }))).then(() => { this.herdIn = true; });
   }
 
   /** Player colours by seat (static.players: [uid, name, side, kind]): heroes wear their seat's colour. */
@@ -991,31 +1011,9 @@ export class FangScene {
     this.burnFx.emit(uid, b.pts, t, dt);
   }
 
-  /** AS6 re-review: the drained look's programs for each body kind (model, dyed or not, pool-lit or not), compiled off
-   *  the frame when its first actor is made (match load), so the first drain compiles no shader on the frame. The
-   *  warm copies are kept (their programs stay cached) and freed with the scene. */
-  private warmed = new Set<string>();
-  readonly warmProbes: THREE.Object3D[] = [];
-  private warmDrain(key: string, root: THREE.Object3D) {
-    if (this.warmed.has(key)) return;
-    this.warmed.add(key);
-    const u: DrainU = { uDrain: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>();
-    const probe = drainProbe(root, (x) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); this.owned.push(c); } return c; });
-    if (!this.warmProbes.length) { // the neck stain's, the bite strip's and the ground pool's programs too (once: one kind for every body)
-      const st = neckStain(), bt = biteStain(Object.values(BITES)[0], this.biteTex()), gd = biteGround(this.biteGroundTex());
-      this.pooled(st.material); this.pooled(bt.material);
-      bt.visible = true; gd.visible = true; // compiled only when drawn (alpha test above 0: the program it keeps as it grows)
-      probe.add(st, bt, gd); // the pool is unlit, its own program (cto, 4b449e7b: it compiled on its first frame)
-      this.owned.push(st.geometry, st.material as THREE.Material, bt.geometry, bt.material as THREE.Material, gd.geometry, gd.material as THREE.Material);
-    }
-    this.warmProbes.push(probe);
-    this.renderer.compileAsync(probe, this.camera, this.scene).catch(() => {});
-  }
-
   /** Bodies (art 6.3): fed on = the drained look (desaturated, ashen) eased in plus the small neck stain; under a hide
-   *  it sinks BODY.sink into the litter at BODY.sink / BODY.sinkS m/s. The drained copies are compiled off the frame
-   *  (compileAsync) on a skinned copy before they are swapped in; their programs were built when the actor was made
-   *  (warmDrain), so a drain never compiles on the frame (R4, AS6 re-review). */
+   *  it sinks BODY.sink into the litter at BODY.sink / BODY.sinkS m/s. The drained copies are the
+   *  figure's own program with other values (fangBodyShader), so a drain never compiles on the frame (R4, AS6). */
   private bodyLook(a: Actor, state: number, dt: number, fed: boolean) {
     if (!a.body) {
       let neck: THREE.Object3D | undefined;
@@ -1028,13 +1026,12 @@ export class FangScene {
       const done = new Map<THREE.Material, THREE.Material>(), swaps: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
       const one = (x: THREE.Material) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); a.mats.push(c); } return c; };
       a.root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) swaps.push([me, Array.isArray(me.material) ? me.material.map(one) : one(me.material)]); });
-      const probe = drainProbe(a.root, one); // a skinned copy: the drawn body's exact programs (warmDrain built them)
       stain.visible = false;
       stain.scale.divideScalar(a.root.scale.x || 1); // a child of the body (hidden with it), at world size
       a.root.add(stain);
       a.mats.push(this.pooled(stain.material as THREE.Material));
-      const swap = () => { if (!this.disposed && a.body === b) { swaps.forEach(([me, m]) => { me.material = m; }); b.swapped = true; } };
-      this.renderer.compileAsync(probe, this.camera, this.scene).then(swap, swap);
+      swaps.forEach(([me, m]) => { me.material = m; }); // the same program, so at once
+      b.swapped = true;
     }
     const b = a.body;
     // only a body fed on pales (art-director round 2: a never-fed body under a hide keeps its own colours)
@@ -1264,8 +1261,6 @@ export class FangScene {
     this.flame.uniforms.fTime.value = now / 1000;
     this.water.userData.time.value = now / 1000;
     this.beasts.update(units, dt, this.enchanted, this.camera, this.look, this.torchCut, this.rig.pool.length); // step 8: the creatures (procedural-animals bakes)
-    this.warmVampires(viewer.side);
-    this.warmNests();
     CHOP_CLAIMS.reset();
     this.drag.begin(units, this.drags, dt); // F6: drags from the view, let-goes timed
     const human = viewer.side === HUMANS; // the townspeople's way in and out: on a human's page only, never a vampire's figure
@@ -1346,7 +1341,9 @@ export class FangScene {
     this.liftNest();
     this.nvLift.uNvLift.value = look.grade;
     this.ownU.uOwnFloor.value = ownFloor(look.key);
-    if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }
+    if (this.status !== "ready") { this.rehearse(viewer.side); if ((this.status as string) !== "ready") return; } // nothing is drawn, behind the loading screen, until everything can be
+    // a vampire's page takes the second way by day too: where a picture is drawn decides its programs, so one way, one set
+    if (look.grade <= 0.01 && viewer.side !== VAMPIRES) { this.renderer.render(this.scene, this.camera); return; }
     // night vision (art 1.4b): the frame into a linear target, then graded after tone mapping, onto the canvas
     const size = this.renderer.getDrawingBufferSize(SIZE); // A2: a module scratch, no allocation a frame
     if (!this.gradeRT || this.gradeRT.width !== size.x || this.gradeRT.height !== size.y) {
@@ -1515,6 +1512,8 @@ export class FangScene {
     this.disposeGroup(this.torchGroup); this.disposeGroup(this.buildGroup); this.village.dispose(); this.kit.dispose();
     this.forest?.dispose();
     this.beasts.dispose();
+    this.extras.forEach((a) => { a.mats.forEach((m) => m.dispose()); bodyGeometries(a.body).forEach((g) => g.dispose()); });
+    this.herd.forEach((b) => b.dispose()); this.flameSample.geometry.dispose();
     this.drag.dispose();
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();

@@ -55,20 +55,21 @@ export function emitCount(rate: number, dt: number, carry: { v: number }): numbe
 
 export type ScorchU = { uScorch: { value: number } }
 
+export function scorchShader(sh: { fragmentShader: string }) {
+  const c = new THREE.Color(BURN.scorch)
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uScorch;')
+    .replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}), uScorch);`)
+}
+
 /** Patches `m` in place (once) so its albedo lerps toward BURN.scorch by u.uScorch; keeps the material's own
  *  onBeforeCompile (dye, torch pools). Albedo only: no emissive. */
 export function addScorch(m: THREE.Material, u: ScorchU): THREE.Material {
   if (m.userData.fangScorch) return m
   m.userData.fangScorch = true
-  const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m), c = new THREE.Color(BURN.scorch)
-  m.onBeforeCompile = (sh, r) => {
-    prev(sh, r)
-    Object.assign(sh.uniforms, u)
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uScorch;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}), uScorch);`)
-  }
+  const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
+  m.onBeforeCompile = (sh, r) => { prev(sh, r); Object.assign(sh.uniforms, u); scorchShader(sh) }
   m.customProgramCacheKey = () => key() + '|fang-scorch'
   m.needsUpdate = true
   return m

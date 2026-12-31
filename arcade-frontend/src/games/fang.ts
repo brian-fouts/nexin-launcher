@@ -177,7 +177,6 @@ export default function fang(c: GameCtx): GameClient {
   const ghosts = isPlayer ? new PlanGhosts((x, z) => ground(x, -z)) : null;
   if (ghosts) {
     scene.scene.add(ghosts.mesh);
-    void scene.renderer.compileAsync?.(ghosts.mesh, scene.camera, scene.scene)?.catch(() => {}); // with the load, so the first ghosts compile nothing on the frame
   }
   const person = () => isPlayer && me?.side === HUMANS;
   const nameOf = (uid: number): string => String((st?.players ?? []).find((p: any) => p[0] === uid)?.[1] ?? "");
@@ -594,6 +593,8 @@ export default function fang(c: GameCtx): GameClient {
   // Harness hooks, set once (CA7: never a new closure a frame); __fangScreen maps with the last frame's canvas size.
   let viewW = 1, viewH = 1;
   (window as any).__fangShadowProbe = (n?: number, mode?: "pairs" | "seq") => scene.shadowProbe(n, mode); // B1/SH9: the shadow pass alone
+  let benchKind: Kind | null = null, benchGhost: ReturnType<typeof footprint> | null = null;
+  (window as any).__fangGhost = (kind: Kind | null, x: number, y: number) => { benchGhost = kind && footprint(kind, x, y, true, MAP); benchKind = kind; }; // the first-sight check: a placement ghost without a mouse
   (window as any).__fangDrag = () => scene.drag.probe(); // F6: the drags in hand (review harness)
   (window as any).__fangModels = () => scene.modelStates(); // WC3: the models' load states (bench harness)
   (window as any).__fangTex = () => scene.texState(); // art 20: { asked, pending } texture files (bench waits for 0)
@@ -858,7 +859,7 @@ export default function fang(c: GameCtx): GameClient {
       scene.resize(w, h, dpr);
       const s = bm.picked ? site() : null;
       const poor = !!trouble(s) || !!s && !!buildItems(st, village).find((i) => i.key === bm.picked)?.poor;
-      scene.village.setGhost(s ? bm.picked : null, s?.f ?? null, bm.f, poor);
+      scene.village.setGhost(benchKind ?? (s ? bm.picked : null), benchGhost ?? s?.f ?? null, bm.f, poor);
       ghosts?.setNight(look.night);
       marks.update(units, sel.ids, now / 1000, ground, drawnOf); // step 9: before the draw, where they are drawn
       labels.update(units, human() || me?.side === HUMANS && isPlayer ? crew.titles : null, sel.ids, hero, { camera: scene.camera, ground, drawn: drawnOf, w, h, night: look.night, dt, now });
