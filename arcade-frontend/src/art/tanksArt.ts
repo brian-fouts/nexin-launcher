@@ -4,7 +4,7 @@ import { artUrl } from "../artVersion";
 import { heading, TEAM_HEX, trackFrame } from "../games/tanksLogic";
 
 export const MASTER = 64;
-export interface Sheet { file: string; w: number; h: number; frames: number; cols: number; ax: number; ay: number }
+export interface Sheet { file: string; w: number; h: number; frames: number; cols: number; ax: number; ay: number; /** where a frame has a pivot of its own */ pivots?: [number, number][] }
 type Pic = CanvasImageSource & { width: number; height: number };
 const DIR = "/art-textures/tanks/";
 /** Sheets with a layer of paint that takes the team's colour. */
@@ -55,9 +55,9 @@ export class TanksArt {
 
   /** One frame, its pivot at (x, y), turned by `a`. */
   put(g: CanvasRenderingContext2D, name: string, frame: number, x: number, y: number, a = 0, team = -1, flip = false) {
-    const s = this.data[name], p = this.of(name, team), i = Math.max(0, Math.min(s.frames - 1, frame));
+    const s = this.data[name], p = this.of(name, team), i = Math.max(0, Math.min(s.frames - 1, frame)), [ax, ay] = s.pivots?.[i] ?? [s.ax, s.ay];
     g.save(); g.translate(x, y); if (a) g.rotate(a); g.scale(1 / MASTER, (flip ? -1 : 1) / MASTER);
-    g.drawImage(p, (i % s.cols) * s.w, Math.floor(i / s.cols) * s.h, s.w, s.h, -s.ax, -s.ay, s.w, s.h);
+    g.drawImage(p, (i % s.cols) * s.w, Math.floor(i / s.cols) * s.h, s.w, s.h, -ax, -ay, s.w, s.h);
     g.restore();
   }
 
