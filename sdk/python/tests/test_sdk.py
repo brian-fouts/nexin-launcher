@@ -296,7 +296,7 @@ def test_write_status_lists_live_sessions(tmp_path):
     srv.write_status(str(out), [gs], release="abc123def456", draining=True, clock=lambda: 5.0)
     import json
     data = json.loads(out.read_text())
-    assert data == {"release": "abc123def456", "draining": True, "updated": 5.0, "sessions": [
+    assert data == {"release": "abc123def456", "draining": True, "updated": 5.0, "busy": True, "sessions": [
         {"game": "Chonk Sticks", "session_id": sid, "state": "waiting", "players": ["Ann"], "connected": 1}]}
     assert not (tmp_path / "status.json.tmp").exists()
 

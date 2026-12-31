@@ -10,9 +10,12 @@ TIMEOUT = 5
 
 
 class ControlError(Exception):
-    def __init__(self, message: str, status: int = 503):
+    """`elsewhere`: this server can't take the game, another server of its fleet may (placement.py)."""
+
+    def __init__(self, message: str, status: int = 503, elsewhere: bool = False):
         super().__init__(message)
         self.status = status
+        self.elsewhere = elsewhere
 
 
 def create_session(server, *, settings: dict, watchers_allowed: bool, creator: dict, lineup: list | None = None) -> dict:
@@ -32,14 +35,15 @@ def create_session(server, *, settings: dict, watchers_allowed: bool, creator: d
             data = json.loads(resp.read().decode() or "{}")
     except urllib.error.HTTPError as e:
         try:
-            reason = json.loads(e.read().decode() or "{}").get("reason")
-        except ValueError:
-            reason = None
+            answer = json.loads(e.read().decode() or "{}")
+            reason, full = answer.get("reason"), answer.get("full") is True
+        except (ValueError, AttributeError):
+            reason, full = None, False
         if e.code == 409:
-            raise ControlError(reason or "The game can't start a session right now.", 409) from e
-        raise ControlError("The game server isn't responding.") from e
+            raise ControlError(reason or "The game can't start a session right now.", 409, elsewhere=full) from e
+        raise ControlError("The game server isn't responding.", elsewhere=True) from e
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise ControlError("The game server isn't responding.") from e
+        raise ControlError("The game server isn't responding.", elsewhere=True) from e
     if not data.get("session_id"):
         raise ControlError("The game server gave no session id.")
     connect = data.get("connect") or {}

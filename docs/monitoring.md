@@ -26,7 +26,7 @@ Apps can add their own metrics: annotate the pod `prometheus.io/scrape: "true"` 
 - **Backend CPU per pod (cores):** a game backend is one Python process, so it can use at most ~1 core. A line
   pinned at 1.0 (red dashed) means that backend is saturated and every match it hosts lags.
 - **CPU throttling per pod:** only pods with a CPU limit can be throttled. Today only checkers `game-backend` has
-  one (1 core); arcade, holdem and towerdefense backends have none, so for them watch the CPU panel instead.
+  one (1 core; one pod per game, `docs/game-servers.md`, so there are several and they come and go); arcade, holdem and towerdefense backends have none, so for them watch the CPU panel instead.
 - **HTTP latency p95 / requests per second:** from Traefik. WebSocket game traffic is one long request there, so
   in-game tick lag is not visible here; that needs app metrics (tick duration, bot think time).
 - **Busiest single core, SoC temperature, CPU clock:** a Pi slows its clock at 80 °C or on low voltage, which

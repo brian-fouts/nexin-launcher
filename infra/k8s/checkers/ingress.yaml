@@ -1,4 +1,5 @@
 # checkers.loki-console.com (game.loki-console.com still served for old links): API and WebSockets go to the backend, everything else to the SPA (same origin, so no CORS).
+# /p/<address>/ws is the one server that holds a game (router.yaml). Plain /ws reaches any server: only links from before the fleet.
 # CloudFront -> proxy HAProxy -> Traefik NodePort 30080 on the workers -> here.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -13,6 +14,9 @@ spec:
           - path: /api
             pathType: Prefix
             backend: { service: { name: game-backend, port: { number: 8001 } } }
+          - path: /p/  # with the slash: Traefik would match "/p" on /pieces.png too
+            pathType: Prefix
+            backend: { service: { name: game-router, port: { number: 80 } } }
           - path: /ws
             pathType: Prefix
             backend: { service: { name: game-backend, port: { number: 8001 } } }
@@ -25,6 +29,9 @@ spec:
           - path: /api
             pathType: Prefix
             backend: { service: { name: game-backend, port: { number: 8001 } } }
+          - path: /p/  # with the slash: Traefik would match "/p" on /pieces.png too
+            pathType: Prefix
+            backend: { service: { name: game-router, port: { number: 80 } } }
           - path: /ws
             pathType: Prefix
             backend: { service: { name: game-backend, port: { number: 8001 } } }

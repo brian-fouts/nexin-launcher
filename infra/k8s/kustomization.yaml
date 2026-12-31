@@ -8,6 +8,7 @@ resources:
   - towerdefense
   - holdem
   - arcade
+  - fleet
   - circleci
   - monitoring
   - no-api-tokens.yaml

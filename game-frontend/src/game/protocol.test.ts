@@ -16,6 +16,13 @@ describe('websocketUrl', () => {
     expect(websocketUrl(loc, new URLSearchParams('ticket=t1&session_id=s1'))).toBe(
       'wss://game.loki-console.com/ws/checkers/?ticket=t1&session_id=s1')
   })
+  it('goes to the server that holds this game (?p=), and ignores anything that is not an address', () => {
+    expect(websocketUrl(loc, new URLSearchParams('ticket=t&session_id=s&p=10-42-1-5'))).toBe(
+      'wss://game.loki-console.com/p/10-42-1-5/ws/checkers/?ticket=t&session_id=s')
+    for (const p of ['../x', '10-42-1', 'evil.example', '10-42-1-5/..'])
+      expect(websocketUrl(loc, new URLSearchParams({ ticket: 't', p }))).toBe(
+        'wss://game.loki-console.com/ws/checkers/?ticket=t')
+  })
   it('is null without a ticket (no anonymous play)', () => {
     expect(websocketUrl(loc, new URLSearchParams(''))).toBeNull()
   })

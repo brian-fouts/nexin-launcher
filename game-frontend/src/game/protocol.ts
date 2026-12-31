@@ -28,6 +28,8 @@ export type ServerMessage =
 export const LAUNCHER_URL: string =
   (import.meta.env?.VITE_LAUNCHER_URL as string | undefined)?.trim() || 'https://matchmaker.loki-console.com/'
 
+const SERVER = /^\d{1,3}(-\d{1,3}){3}$/
+
 /** WebSocket URL for the ticket in the page URL, or null when the page was opened without one. */
 export function websocketUrl(
   location: { protocol: string; host: string },
@@ -42,7 +44,10 @@ export function websocketUrl(
   const q = new URLSearchParams({ ticket })
   const sessionId = search.get('session_id')
   if (sessionId) q.set('session_id', sessionId)
-  return `${base}/ws/checkers/?${q.toString()}`
+  // Every game runs on its own server (docs/game-servers.md): the launcher's ?p= names it. Without it: any server.
+  const server = search.get('p') ?? ''
+  const route = SERVER.test(server) ? `/p/${server}` : ''
+  return `${base}${route}/ws/checkers/?${q.toString()}`
 }
 
 export function parseMessage(raw: string): ServerMessage | null {

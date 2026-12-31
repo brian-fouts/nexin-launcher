@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fleet
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fleet-scaler
+  namespace: fleet
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-scaler
+  namespace: fleet
+  labels: { app: fleet-scaler }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: fleet-scaler }
+  template:
+    metadata:
+      labels: { app: fleet-scaler }
+    spec:
+      serviceAccountName: fleet-scaler
+      terminationGracePeriodSeconds: 5
+      nodeSelector:
+        workload-type: pi
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: scaler
+          image: python:3.15-slim
+          command: [python, -u, /scaler/scaler.py]
+          env:
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          livenessProbe:  # it touches this file after every round
+            exec: { command: [python, -c, "import os,time; assert time.time() - os.path.getmtime('/tmp/alive') < 60"] }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 96Mi }
+          volumeMounts:
+            - { name: scaler, mountPath: /scaler, readOnly: true }
+      volumes:
+        - name: scaler
+          configMap: { name: fleet-scaler }
+---
+# Per game namespace: how many servers, and removing one whose games are over. Nothing cluster-wide.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: fleet-scaler
+  namespace: checkers
+rules:
+  - { apiGroups: [apps], resources: [deployments/scale], resourceNames: [game-backend], verbs: [get, patch] }
+  - { apiGroups: [""], resources: [pods], verbs: [list, delete] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: fleet-scaler
+  namespace: checkers
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: fleet-scaler }
+subjects: [{ kind: ServiceAccount, name: fleet-scaler, namespace: fleet }]

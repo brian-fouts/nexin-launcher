@@ -15,6 +15,7 @@ from ..playstats import PLAYSTATS
 from .guards import foreign_origin
 from . import control, identity as ident, layouts, tickets
 from .game_settings import SettingsError, resolve, validate_schema
+from .placement import place
 from .registry import (HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
 from .throttles import (AliasThrottle, CreateSessionThrottle, MySessionsThrottle, SessionInfoThrottle,
                         SessionsOpenThrottle, TicketIdentityThrottle, TicketThrottle)
@@ -89,6 +90,7 @@ def register(request):
             raise ValueError("roster_locked must be true or false.")
         lineup_drop_in = d.get("lineup_drop_in") is True  # newer SDKs (R3): a lobby for non-roster-locked games
         draining = d.get("draining") is True
+        capacity = _int(d.get("capacity", 0), "capacity", 0, 1000)
         pre_lobby = (lobby is None and by_setting is None and mode == "creatable"
                      and getattr(settings, "NEXIN_REQUIRE_LOBBY", True))
         if pre_lobby and not draining:
@@ -102,7 +104,7 @@ def register(request):
         control_token=control_token, mode=mode, roster=roster, players_min=pmin, players_max=pmax,
         watchers_max=wmax, settings_schema=schema, now=_now(), release=release, draining=draining,
         lobby=lobby, layout_by_setting=by_setting, roster_locked=roster_locked, drain_only=pre_lobby,
-        lineup_drop_in=lineup_drop_in,
+        lineup_drop_in=lineup_drop_in, capacity=capacity,
     )
     return Response({"server_id": server.server_id, "heartbeat_seconds": HEARTBEAT_SECONDS},
                     status=status.HTTP_201_CREATED)
@@ -164,8 +166,7 @@ def _connect_url(server, session, ticket):
 def _create(server, *, creator, settings_, watchers_allowed, now, reserved_for=None, reserve_seconds=0.0,
             lineup=None):
     extra = {"lineup": lineup} if lineup is not None else {}
-    created = control.create_session(server, settings=settings_, watchers_allowed=watchers_allowed, creator=creator,
-                                     **extra)
+    server, created = place(server, now, settings=settings_, watchers_allowed=watchers_allowed, creator=creator, **extra)
     return REGISTRY.add_created_session(
         server=server, session_id=created["session_id"], settings=settings_, watchers_allowed=watchers_allowed,
         creator=creator["identity_id"], now=now, connect=created["connect"], reserved_for=reserved_for,

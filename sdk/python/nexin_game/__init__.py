@@ -14,9 +14,11 @@ Nexin game-server SDK (docs/matchmaker-spec.md §4, §7). Standard library only.
 
 Release-based deploys (several releases side by side, docs/deploys.md): pass release=<image tag> and
 draining=draining_from_file(release, "/etc/nexin-release/current"); call write_status(...) every few seconds.
+Autoscaled fleets (a pod per game, docs/game-servers.md): pass **fleet_from_env() and serve gs.load() in-cluster.
 """
 from .client import MatchmakerClient, MatchmakerError
-from .server import GameServer, Seat, SeatError, Session, SessionRefused, draining_from_file, write_status
+from .server import (GameServer, Seat, SeatError, Session, SessionRefused, draining_from_file, fleet_from_env,
+                     start_status_writer, write_status)
 
 __all__ = ["GameServer", "MatchmakerClient", "MatchmakerError", "Seat", "SeatError", "Session", "SessionRefused",
-           "draining_from_file", "write_status"]
+           "draining_from_file", "fleet_from_env", "start_status_writer", "write_status"]

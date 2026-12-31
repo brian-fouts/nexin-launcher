@@ -124,6 +124,40 @@ spec:
           podSelector: { matchLabels: { app: db } }
       ports: [{ protocol: TCP, port: 5432 }]
 ---
+# The router takes a browser to the server that holds its game: those pods and nothing else, whatever address it is given.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: game-router-outgoing
+  namespace: checkers
+spec:
+  podSelector: { matchLabels: { app: game-router } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: game-backend } } }]
+      ports: [{ protocol: TCP, port: 8001 }]
+---
+# The autoscaler: the Kubernetes API and the game servers it counts.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleet-scaler-outgoing
+  namespace: fleet
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to: [{ ipBlock: { cidr: 10.100.0.1/32 } }]
+      ports: [{ protocol: TCP, port: 6443 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: checkers } }
+          podSelector: { matchLabels: { app: game-backend } }
+      ports: [{ protocol: TCP, port: 8001 }]
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -228,7 +262,7 @@ spec:
     - to:
         - namespaceSelector:
             matchExpressions: [{ key: kubernetes.io/metadata.name, operator: In, values: [matchmaker, checkers, towerdefense, holdem, arcade] }]
-      ports: [{ protocol: TCP, port: 80 }, { protocol: TCP, port: 8000 }, { protocol: TCP, port: 8001 }, { protocol: TCP, port: 8010 }, { protocol: TCP, port: 8020 }, { protocol: TCP, port: 8030 }]
+      ports: [{ protocol: TCP, port: 80 }, { protocol: TCP, port: 8000 }, { protocol: TCP, port: 8001 }, { protocol: TCP, port: 8010 }, { protocol: TCP, port: 8020 }, { protocol: TCP, port: 8030 }, { protocol: TCP, port: 8080 }]
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
           podSelector: { matchLabels: { app: grafana } }

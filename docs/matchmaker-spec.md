@@ -112,7 +112,7 @@ Auth: as today, `POST /api/v1/auth/app-token/ {app_id, app_secret}` → JWT; mov
 
 | Call | Body → Response |
 |---|---|
-| `POST /api/v2/server/register` | `{name, frontend_url, control_url, control_token, mode, roster, players: {min, max}, watchers: {max}, settings_schema}` → `{server_id, heartbeat_seconds: 5}`. Singleton: the same game registering again **replaces** its previous server. |
+| `POST /api/v2/server/register` | `{name, frontend_url, control_url, control_token, mode, roster, players: {min, max}, watchers: {max}, settings_schema}` → `{server_id, heartbeat_seconds: 5}`. Singleton: the same game registering again **replaces** its previous server. Optional `capacity`: games this server holds at once (0 or absent = no limit); new games go to a server with room (`game-servers.md`). |
 | `POST /api/v2/server/heartbeat` | `{server_id, sessions: [SessionSnapshot]}` → `{close: [{session_id, reason}]}`; `404` = unknown server → re-register. |
 | `POST /api/v2/server/sessions/<id>/complete` | `{reason}` → `204`. Final. |
 | `POST /api/v2/server/sessions/<id>/rematch` | `{proposer, settings, watchers_allowed}` → `{offer_id, expires_at}` (multiplayer offer; single-player Play again creates at once) |
@@ -123,7 +123,7 @@ Auth: as today, `POST /api/v1/auth/app-token/ {app_id, app_secret}` → JWT; mov
 
 | Call | Body → Response |
 |---|---|
-| `POST <control_url>sessions` | `{settings, watchers_allowed, creator: {identity_id, name}}` → `201 {session_id, connect: {path, params}}` (how a client reaches this session, e.g. path `/checkers`), or `409 {reason}` if the game can't create one now (e.g. at its own limit). Creatable games only. |
+| `POST <control_url>sessions` | `{settings, watchers_allowed, creator: {identity_id, name}}` → `201 {session_id, connect: {path, params}}` (how a client reaches this session, e.g. path `/checkers`), or `409 {reason}` if the game can't create one now (e.g. at its own limit); `409 {reason, full: true}`: this server is full, the matchmaker tries another of the game's servers. Creatable games only. |
 
 The matchmaker builds the user's connection instructions from it: `frontend_url + connect.path` with
 `ticket` (and `connect.params`) in the query string.

@@ -557,3 +557,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   dusk and night; archers are drawn on the tower platform and free ones man empty towers; villagers come in at night, also with no
   torch lit; vampire bots on Normal and Hard keep coming back all night; by day the bell rings only for a foe that attacks or is in
   town; F takes only the villager you chose. Rules: `docs/arcade/of-fire-and-fang.md`.
+- 2026-12-31: **One server per game, autoscaled and drained** (owner's design, `docs/game-servers.md`), Checkers first: each pod
+  holds one game, an autoscaler keeps two with room ready, and an update or a Pi drain lets games finish on the old servers while
+  new games start on the new version. Replaces the plan to move more backends to release files. The first deploy of this still ends
+  running games once (the old servers don't know how to drain). Next: Hold'em, Tower Defense, the arcade.

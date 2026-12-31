@@ -26,6 +26,7 @@ LINEUP_BOT_KEYS = {"team", "seat", "bot"}
 ACTIVE_SECONDS = 60  # a player counts as active this long after their last WebSocket message
 CLOSED_KEEP_SECONDS = 3600  # finished sessions stay known this long (Play again, rematch, late messages)
 ABANDONED = "game abandoned"
+LINGER_SECONDS = 600  # after a game, a server with a capacity stays up this long for people still on the result screen
 
 
 def draining_from_file(release: str, path: str):
@@ -44,11 +45,42 @@ def draining_from_file(release: str, path: str):
     return draining
 
 
+def draining_when_exists(path: str):
+    """Servers with a capacity (docs/game-servers.md): the pod's preStop hook (nexin_game.drain) creates `path`."""
+    return lambda: bool(path) and os.path.exists(path)
+
+
+def fleet_from_env(env=None) -> dict:
+    """GameServer arguments for a pod of an autoscaled fleet (docs/game-servers.md). Nothing set: no limit, as before.
+    NEXIN_CAPACITY: games this pod holds at once; NEXIN_POD_IP: its address, for the /p/<address>/ws route;
+    NEXIN_DRAIN_FILE: exists once the pod was told to stop."""
+    env = os.environ if env is None else env
+    capacity = int(env.get("NEXIN_CAPACITY") or 0)
+    if not capacity:
+        return {}
+    return {"capacity": capacity, "route": env.get("NEXIN_POD_IP", "").replace(".", "-"),
+            "draining": draining_when_exists(env.get("NEXIN_DRAIN_FILE", ""))}
+
+
+def start_status_writer(write, seconds: float = 5) -> threading.Thread:
+    """Call `write()` (a write_status) now and every few seconds in the background. It never takes the game down."""
+    def loop():
+        while True:
+            try:
+                write()
+            except Exception as e:
+                log.warning("status file: %s", e)
+            time.sleep(seconds)
+    t = threading.Thread(target=loop, name="nexin-status", daemon=True)
+    t.start()
+    return t
+
+
 def write_status(path: str, servers, release: str = "", draining: bool = False, clock=time.time) -> None:
     """Write the live sessions of `servers` to a local JSON file (atomically). deploy.sh reads it with kubectl exec
     to decide whether a draining release is empty and to log which sessions a forced stop ends. A file, not an
     endpoint: nothing new is reachable over the network (CTO X3)."""
-    data = {"release": release, "draining": bool(draining), "updated": clock(),
+    data = {"release": release, "draining": bool(draining), "updated": clock(), "busy": any(s.busy() for s in servers),
             "sessions": [e for s in servers for e in s.status_entries()]}
     tmp = f"{path}.tmp"
     with open(tmp, "w") as f:
@@ -181,7 +213,7 @@ class GameServer:
                  players: tuple, watchers_max: int = 0, mode: str = "creatable", roster: str = "locked",
                  settings_schema=None, connect_path: str = "", on_create=None, on_close=None, clock=time.time,
                  release: str = "", draining=None, lobby: dict | None = None, layout_by_setting: dict | None = None,
-                 roster_locked: bool = True):
+                 roster_locked: bool = True, capacity: int = 0, route: str = ""):
         self.client = client
         self.name = name
         self.frontend_url = frontend_url
@@ -209,6 +241,12 @@ class GameServer:
             raise ValueError("singleton games can't use release-based deploys yet (matchmaker Registry.register)")
         self.release = release  # image tag: new sessions' connect URLs carry it (?r=<tag>) so players reach this pod
         self._draining = draining  # () -> bool, e.g. draining_from_file(...); None = never drains
+        # Autoscaled fleets (docs/game-servers.md): games held at once, 0 = no limit. A server with a capacity is
+        # ephemeral: once its games are over it takes no more and is removed, so every game starts on a fresh pod.
+        self.capacity = capacity
+        self.route = route  # connect URLs carry it (?p=<address>) so players reach this very pod
+        self._starting = 0  # sessions being created right now: they already hold their place
+        self._hosted = False
         self.control_token = secrets.token_urlsafe(32)
         self.server_id = None
         self.heartbeat_seconds = 5
@@ -219,11 +257,39 @@ class GameServer:
 
     # ------------------------------------------------------------------ registration + heartbeat
     def is_draining(self) -> bool:
-        """A newer release took over: keep serving the sessions we have, take no new ones."""
+        """A newer release took over, the pod was told to stop, or (with a capacity) its games are over: keep serving
+        the sessions we have, take no new ones."""
+        if self.retired():
+            return True
         try:
             return bool(self._draining and self._draining())
         except Exception:  # a broken drain check must never stop a live game
             return False
+
+    def retired(self) -> bool:
+        """A server with a capacity that has hosted its games: none left, and it takes no more."""
+        with self._lock:
+            return bool(self.capacity and self._hosted and not self._starting and not self.live_sessions())
+
+    def has_room(self) -> bool:
+        with self._lock:
+            return not self.capacity or (not self.is_draining()
+                                         and len(self.live_sessions()) + self._starting < self.capacity)
+
+    def busy(self) -> bool:
+        """Stopping this server now would end a game, or cut off people still looking at a result."""
+        now = self.clock()
+        with self._lock:
+            return bool(self._starting or self.live_sessions()) or any(
+                now - (s.completed_at or 0) < LINGER_SECONDS
+                and any(n > 0 for n in [*s.connections.values(), *s.watchers.values()])
+                for s in self.sessions.values() if s.state == "complete")
+
+    def load(self) -> dict:
+        """For the autoscaler (infra/k8s/fleet/scaler.py), served in-cluster only. Counts, never names."""
+        with self._lock:
+            return {"capacity": self.capacity, "live": len(self.live_sessions()), "room": self.has_room(),
+                    "busy": self.busy(), "draining": self.is_draining()}
 
     def live_sessions(self) -> list:
         with self._lock:
@@ -245,6 +311,7 @@ class GameServer:
             # this SDK takes a lobby lineup for a non-roster-locked game and still lets players drop in (spec §13 Q1,
             # feedback 2026-12-17 step 3): the matchmaker opens a lobby for such a game only when this says so (R3)
             "lineup_drop_in": True,
+            "capacity": self.capacity,
         }
         if self.lobby is not None:
             body["lobby"] = self.lobby
@@ -367,14 +434,22 @@ class GameServer:
             s.roster = [e["identity_id"] for e in s.lineup if not e.get("bot")]
             s.names = {e["identity_id"]: e["name"] for e in s.lineup if not e.get("bot")}
             s.state, s.roster_locked = "in_progress", self.roster_locked
+        with self._lock:  # two starts at once: only one gets the last place, the matchmaker takes the other elsewhere
+            if not self.has_room():
+                return 409, {"reason": "This server is full.", "full": True}
+            self._starting += 1
         try:
             if self.on_create:
                 self.on_create(s)
+            with self._lock:
+                self.sessions[s.session_id] = s
+                self._hosted = True
         except SessionRefused as e:
             return 409, {"reason": str(e) or "The game can't start a session right now."}
-        with self._lock:
-            self.sessions[s.session_id] = s
-        params = {"r": self.release} if self.release else {}
+        finally:
+            with self._lock:
+                self._starting -= 1
+        params = {**({"r": self.release} if self.release else {}), **({"p": self.route} if self.route else {})}
         return 201, {"session_id": s.session_id, "connect": {"path": self.connect_path, "params": params}}
 
     def open_world(self, session_id: str = "world") -> Session:

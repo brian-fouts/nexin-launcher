@@ -1,20 +1,25 @@
-# Exactly one replica, replaced not rolled: game state lives in process memory.
+# An autoscaled fleet (docs/game-servers.md): each pod holds NEXIN_CAPACITY games in its memory and goes away after them.
+# No `replicas` here: the autoscaler (infra/k8s/fleet) sets it, and a deploy must not reset it.
+# An update starts new pods beside the old ones. An old pod takes no new game and stops when its last one is over.
 # daphne registers with the matchmaker on start and heartbeats every 5 s (nexin_game SDK); after a matchmaker
-# restart it re-registers by itself. The matchmaker creates sessions via CONTROL_URL (/internal/, in-cluster only).
+# restart it re-registers by itself. The matchmaker creates sessions on each pod's own address (/internal/, in-cluster only).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: game-backend
   labels: { app: game-backend }
 spec:
-  replicas: 1
-  strategy: { type: Recreate }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 2, maxUnavailable: 0 }
   selector:
     matchLabels: { app: game-backend }
   template:
     metadata:
       labels: { app: game-backend }
     spec:
+      # How long a stopping pod may wait for its games (preStop below): a week, so in practice until they are over.
+      terminationGracePeriodSeconds: 604800
       nodeSelector:
         workload-type: pi
       imagePullSecrets:
@@ -37,6 +42,16 @@ spec:
           ports:
             - { containerPort: 8001, name: http }
           envFrom: *env
+          env:
+            - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+            - { name: NEXIN_POD_IP, value: "$(POD_IP)" }
+            - { name: NEXIN_CAPACITY, value: "1" }
+            - { name: NEXIN_DRAIN_FILE, value: /tmp/nexin-drain }
+            - { name: NEXIN_STATUS_FILE, value: /tmp/nexin-status.json }
+            - { name: CONTROL_URL, value: "http://$(POD_IP):8001/internal/" }
+            - { name: ALLOWED_HOSTS, value: "checkers.loki-console.com,game.loki-console.com,localhost,$(POD_IP)" }
+          lifecycle:
+            preStop: { exec: { command: [python, -m, nexin_game.drain] } }
           securityContext: *sec
           readinessProbe:
             httpGet: { path: /api/v1/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
@@ -46,6 +61,7 @@ spec:
             initialDelaySeconds: 20
             periodSeconds: 10
             timeoutSeconds: 5
+            terminationGracePeriodSeconds: 30  # a hung server: no waiting for its games
           resources:
             requests: { cpu: 100m, memory: 192Mi }
             limits: { cpu: 1000m, memory: 512Mi }  # cpu: the bot search can't starve the node (CTO R1)

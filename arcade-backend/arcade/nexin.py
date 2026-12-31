@@ -6,14 +6,12 @@ ConfigMap naming the newest release (another tag = this release drains), NEXIN_S
 are written for deploy.sh. All unset = the old single-Deployment behaviour."""
 import logging
 import os
-import threading
 
 from django.conf import settings
 
-from nexin_game import GameServer, MatchmakerClient, draining_from_file, write_status
+from nexin_game import GameServer, MatchmakerClient, draining_from_file, start_status_writer, write_status
 
 log = logging.getLogger(__name__)
-STATUS_SECONDS = 5
 
 from . import catalog
 
@@ -46,15 +44,6 @@ def build(spec: catalog.GameSpec, client: MatchmakerClient) -> GameServer:
 
 def write_status_once(path: str) -> None:
     write_status(path, list(_servers.values()), release=release(), draining=draining()())
-
-
-def _status_loop(path: str, stop: threading.Event) -> None:
-    while not stop.is_set():
-        try:
-            write_status_once(path)
-        except Exception as e:  # never let the status file take the game down
-            log.warning("status file: %s", e)
-        stop.wait(STATUS_SECONDS)
 
 
 def credentials(spec: catalog.GameSpec) -> tuple:
@@ -90,4 +79,4 @@ def start_if_configured() -> None:
             s.start()
     path = os.environ.get("NEXIN_STATUS_FILE", "")
     if path:
-        threading.Thread(target=_status_loop, args=(path, threading.Event()), name="nexin-status", daemon=True).start()
+        start_status_writer(lambda: write_status_once(path))

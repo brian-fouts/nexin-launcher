@@ -31,7 +31,8 @@ otherwise it runs at the next start). That task only checks and reports; the upg
   every build, so a rebuild also picks up OS fixes. A service nobody changes is not rebuilt: when the check lists OS
   packages in one, put today's date in its Dockerfile's `# rebuilt:` line (add one if it has none) and push.
 - **Pis:** security updates install themselves (unattended-upgrades, set up by `infra/nodes/checks/updates.sh`); they
-  never reboot themselves. One Pi at a time: drain, reboot, uncordon, wait for Ready.
+  never reboot themselves. One Pi at a time: drain, reboot, wait for Ready, uncordon
+  (`docs/game-servers.md` "Restarting a Pi": which games a drain waits for and which it ends).
 - **Ask the owner first:** a new major version of Postgres (its data must be converted), and rebooting the Orange Pi
   (everything is down for a few minutes) or the proxy.
 

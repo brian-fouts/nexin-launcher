@@ -33,12 +33,12 @@ has() { grep -c -- "$1" "$LOG"; }
 move A=1; check "a good copy: ends well" 0 $?
 check "a good copy: switches once" 1 "$(has switch-doc)"
 check "switches only after the copy is compared" "yes" "$(awk '/exec -i db-load/{c=NR} /switch-doc/{s=NR} END{print (c && s && c < s) ? "yes" : "no"}' "$LOG")"
-check "the backends start again" 4 "$(has 'replicas=1')"
+check "the backends and the autoscaler start again" 5 "$(has 'replicas=1')"
 check "never deletes a volume" 0 "$(grep -ciE 'delete (pvc|pv|persistent)' "$LOG")"
 for bad in COPY=other "LOAD_ERR=ERROR:  relation broken" DUMP_END=cut; do
   move "$bad"; check "$bad: fails" 1 $?
   check "$bad: never switches" 0 "$(has switch-doc)"
-  check "$bad: the backends start again" 4 "$(has 'replicas=1')"
+  check "$bad: the backends and the autoscaler start again" 5 "$(has 'replicas=1')"
 done
 for wait in PLAYING=2 BUILD=1; do move "$wait"; check "$wait: refuses" 1 $?; check "$wait: stops nothing" 0 "$(has 'replicas=0')"; done
 move OLD=/new; check "already moved: does nothing" "0 0" "$? $(has 'replicas=0')"

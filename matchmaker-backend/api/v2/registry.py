@@ -93,6 +93,7 @@ class GameServer:
     # the game's SDK plays a lobby lineup for a non-roster-locked game and still takes drop-ins (feedback 2026-12-17
     # step 3). Without it (an older SDK would lock the roster to the lineup) such a game launches at Create (R3).
     lineup_drop_in: bool = False
+    capacity: int = 0  # games it holds at once (an autoscaled fleet, docs/game-servers.md); 0 = no limit
 
     @property
     def lobby_capable(self) -> bool:
@@ -303,7 +304,8 @@ class Registry:
     # ---------------------------------------------------------------- servers
     def register(self, *, game_id, name, frontend_url, control_url, control_token, mode, roster, players_min,
                  players_max, watchers_max, settings_schema, now, release="", draining=False, lobby=None,
-                 layout_by_setting=None, roster_locked=True, drain_only=False, lineup_drop_in=False) -> GameServer:
+                 layout_by_setting=None, roster_locked=True, drain_only=False, lineup_drop_in=False,
+                 capacity=0) -> GameServer:
         with self._lock:
             if mode == "singleton":
                 # One world per singleton game: a new registration replaces the old server (covers restarts).
@@ -318,6 +320,7 @@ class Registry:
                 settings_schema=settings_schema, last_heartbeat=now, release=release, draining=bool(draining),
                 registered_at=now, lobby=lobby, layout_by_setting=layout_by_setting, roster_locked=roster_locked,
                 drain_only=bool(drain_only), lineup_drop_in=bool(lineup_drop_in),
+                capacity=capacity,
             )
             self.servers[server.server_id] = server
             return server
@@ -356,6 +359,17 @@ class Registry:
         live = [s for _, s in sorted(enumerate(self.live_servers(game_id, now)),
                                      key=lambda p: (p[1].registered_at, p[0]), reverse=True)]
         return [s for s in live if not s.draining] or [s for s in live if not s.drain_only][:1]
+
+    def with_room(self, game_id: str, now: float) -> list[GameServer]:
+        """The fleet servers that can take another game: the fullest first (so the others empty and can go), then the
+        newest. Empty when every one is full: the autoscaler is adding one."""
+        with self._lock:
+            servers = [s for s in self.serving_servers(game_id, now) if s.capacity and not s.draining]
+            live = {s.server_id: 0 for s in servers}
+            for x in self.sessions.values():
+                if x.server_id in live:
+                    live[x.server_id] += 1
+            return sorted((s for s in servers if live[s.server_id] < s.capacity), key=lambda s: -live[s.server_id])
 
     def game_slugs(self, now: float) -> dict[str, str]:
         """{game_id: slug} for every live game. The slug is the newest server's name, slugified; two games with the

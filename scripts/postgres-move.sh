@@ -35,7 +35,7 @@ Y
 remote() { cat <<'R'
 set -euo pipefail
 K="sudo k3s kubectl"; M="$K -n matchmaker"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-BACKENDS="matchmaker/matchmaker-backend checkers/game-backend holdem/holdem-backend towerdefense/tower-defense-backend"
+BACKENDS="fleet/fleet-scaler matchmaker/matchmaker-backend checkers/game-backend holdem/holdem-backend towerdefense/tower-defense-backend"
 say() { echo "$(date +%T) $*"; }
 scale() { local b; for b in $BACKENDS; do $K -n "${b%/*}" scale deploy "${b#*/}" --replicas="$1" > /dev/null; done; }
 up() { local b; for b in $BACKENDS; do $K -n "${b%/*}" rollout status deploy "${b#*/}" --timeout=180s | tail -1; done; }
