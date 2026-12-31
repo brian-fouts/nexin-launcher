@@ -693,8 +693,14 @@ enough players so everyone will have their own tank".
 
 ## As built
 
-- **No bots, orbs or rockets yet** (build 3), so a city ends only when nobody in it has a tank left.
-- **Every item has its own tile** (owner: every item is usable by each player): 6 x 2 tiles. `E` or the right button fires a laser,
+- **Bots** (build 3) come from the first building a person places. They leave a city alone for its first 4 minutes, wait 14 to 22 s in the
+  main menu after losing theirs, and leave its ground to people for 90 s while another site is free. A bot reacts after about half a
+  second and its aim is a little off.
+- **Bot cities:** three styles (fortress, raider, rush), each drawn twice, by a program that tries hundreds of layouts and keeps one
+  that passes all seven checks. In a city that people built in, a bot mayor adds buildings and turrets, but no walls.
+- **Scores** last as long as the game does; keeping them between games comes later.
+- **No warning yet** when a building would close the last way to a bay.
+- **Every item has its own tile** (owner: every item is usable by each player): 7 x 2 tiles. `E` or the right button fires a laser, `Q` a rocket, `9` drops the orb,
   `1`-`8` use medkit, bomb, mine, DFG, wall, base, plasma and sleeper turret at once; `F` takes what lies on the bay, `B` builds, `T` shows the city.
 - **People panel** (`T`) instead of `Y`/`N` and a clickable player list: let in, decline, successor, remove. The tile lights up when somebody asks.
 - **Grid** (owner 2026-12-31): buildings stand on a grid and are 3 x 3 of its squares; a square is 2 tiles, lined up with the command centre.
@@ -703,7 +709,8 @@ enough players so everyone will have their own tank".
   marked). Shift + click places more. Tear down: click a building; no coins back.
 - When your city's last tank goes up you see it for 1.6 s before the main menu comes.
 - Numbers of our own, open to change after playing: at most 20 houses, a bay holds 2 loads, a hospital heals 20 a second, lasers fly 28 tiles a
-  second, 50 coins for a rival tank and 100 for a building, 2 minutes before you may ask a mayor who said no again.
+  second, 50 coins for a rival tank and 100 for a building, 2 minutes before you may ask a mayor who said no again, rockets fly 24 tiles a second.
+- Walls are square blocks of 2 x 2 tiles, one per use.
 
 ## Build steps
 

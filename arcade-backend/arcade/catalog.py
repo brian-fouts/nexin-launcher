@@ -180,8 +180,8 @@ GAMES = {g.slug: g for g in [
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
     ], lobby={"teams": ["Players"], "seats": 12, "bots": "none"}, roster_locked=False, roster="unlocked"),
-    # 2026-12-31 (docs/arcade/nexin-tanks.md): cities of up to 4 people on one large map, no end and no bots yet. The game
-    # puts each arrival in the city with the fewest people
+    # 2026-12-31 (docs/arcade/nexin-tanks.md): cities of up to 4 people on one large map, no end. Bots
+    # come by themselves (games/tanks_bots.py), so the lobby has none
     GameSpec("nexin-tanks", "Nexin Tanks", "tanks", (1, 16), [],
              lobby={"teams": ["Players"], "seats": 16, "bots": "none"}, roster_locked=False, roster="unlocked"),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS], lobby=_MAZE, roster_locked=False),

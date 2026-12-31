@@ -564,5 +564,6 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-31: **Nexin Tanks** (owner's design: `docs/arcade/nexin-tanks.md`; plan: `docs/tech/nexin-tanks.md`; look:
   `docs/art/nexin-tanks.md`), built in small steps the owner plays along the way. Build 1: four sites on a 512 x 512 map of rock and
   lava, driving, the cannon, the holding cell; up to 16 people, no bots. Build 2: cities with
-  coins, research, factories, housing, turrets, traps, mayors and joining (server, page and local play test done; on the site with the
-  next deploy). Next: build 3 (orbs, rockets, bots with bot mayors, saved scores). Open: no engine sound yet.
+  coins, research, factories, housing, turrets, traps, mayors and joining (live, looked at on the site).
+  Build 3: orbs, rockets, pointers, scores, and bots that start, build, defend and raid cities (tested and played here; on the site with
+  the next deploy). Next: its own servers, saved scores, saving a running game. Open: no engine sound yet.

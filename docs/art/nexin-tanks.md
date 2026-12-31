@@ -20,7 +20,7 @@
 
 | | |
 |---|---|
-| Camera | orthographic, **straight down** (90 degrees). No tilt: a tilted tank can't turn freely, and 3 x 1 walls would hide things |
+| Camera | orthographic, **straight down** (90 degrees). No tilt: a tilted tank can't turn freely, and walls would hide things |
 | Master scale | **64 px per tile.** 1 tile is about 2.5 m |
 | On screen | about 24 px per tile at 1280 x 720, 39 to 46 at 1920 x 1080, 54 to 61 at 2560 x 1440 |
 | Sharp screens | the page renders at `min(devicePixelRatio x zoom, 64)` px per tile and lets the browser enlarge beyond that. Sprites themselves are never drawn above 64 |
@@ -40,7 +40,7 @@ lava, fire and the orb. Depth comes from shading in seams, worn edges and the on
 | Driver on foot | shoulders 0.6 wide (code radius 0.35). About 2.5x life size, so he reads as a person | 38 |
 | Holding cell | yard 8 x 6 inside walls 0.5 thick: 9 x 7 outside | 576 x 448 |
 | Building | 6 x 6, bay = the bottom 2 rows, 1.5 to 2.5 high | 384 x 384 |
-| Wall piece | 3 x 1, 0.6 high | 192 x 64 |
+| Wall piece | 2 x 2 block (owner 2026-12-31: as big as a tank), 0.6 high | 128 x 128 |
 | Placed turret (build 2) | 2 x 2, proposed: the design doc gives no size | 128 x 128 |
 
 ## Palette

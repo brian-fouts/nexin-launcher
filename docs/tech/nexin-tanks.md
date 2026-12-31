@@ -206,5 +206,11 @@ Until then a long game can hold up a Pi's restart, and a crash ends that game.
 - `Things.around` hands out solids in the server's order (cell walls first, then by number): driving gives the same result in both only then.
 - **Play it here:** `scripts/tanks-play.mjs` starts with a complete demo town (`arcade/tools/tanks_demo.py`, never loaded by the live
   game). Without `--raid`: menu, joining, building, cell. With `--raid`: trap, turrets, a city's end, tearing down.
+- **Build 3.** `tanks_bots.py` (bots: coming, choosing, looking, jobs, fighting, driving), `tanks_nav.py` (a chart per site, made in slices
+  when the first bot wakes; near ways by search, 150 squares a step for all bots), `tanks_mayor.py` (what to build next, where defences
+  go), `tanks_plans.py` and `.json` (the drawn cities; formulas for what a raid costs), `arcade.tools.tanks_plan_make` (draws them: 1 to 3
+  minutes; `test_tanks_plans.py` holds the seven checks). Eleven bots take about 1 ms of a step on the Mac, 2 to 3 ms at worst.
+- `tanks-play.mjs --orb`: bots have built for 8 minutes, then a city is orbed.
+- A bot puts a turret or wall exactly on its drawn place when it would land within 0.45 tiles of it; a page can't ask for that.
 - To settle after playing: a turret's range of 10 tiles reaches just past the top and bottom of a 1280 x 720 screen (9.3 tiles). The
   look guide proposes 9. Placed turrets are 2 x 2 tiles.
