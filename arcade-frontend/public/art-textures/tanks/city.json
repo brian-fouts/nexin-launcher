@@ -1,5 +1,5 @@
 {
-  "b-command": {"file": "b-command.webp", "w": 448, "h": 448, "frames": 1, "cols": 1, "ax": 200, "ay": 200, "paint": "b-command-paint.webp", "emblem": [[0, -62.7]], "damage": [[[140.8, -19.2], [-134.4, -57.6]]], "bay": [0, 131.8]},
+  "b-command": {"file": "b-command.webp", "w": 448, "h": 448, "frames": 1, "cols": 1, "ax": 200, "ay": 200, "paint": "b-command-paint.webp", "emblem": [[124.8, -110.1]], "damage": [[[147.2, -6.4], [96.0, 19.2]]], "bay": [0, 131.8]},
   "b-command-dark": {"file": "b-command-dark.webp", "w": 392, "h": 264, "frames": 1, "cols": 1, "ax": 196, "ay": 196},
   "b-house": {"file": "b-house.webp", "w": 448, "h": 448, "frames": 2, "cols": 2, "ax": 200, "ay": 200, "paint": "b-house-paint.webp", "swap": 1, "emblem": [[-86.4, 133.1], [-102.4, -110.1]], "damage": [[[-19.2, -108.8], [108.8, 115.2]], [[-102.4, 108.8], [96.0, -96.0]]], "bits": [[[-148.5, 133.1], [86.4, 153.6]], [[124.8, 135.7], [-70.4, -147.2]]]},
   "b-house-dark": {"file": "b-house-dark.webp", "w": 392, "h": 392, "frames": 2, "cols": 2, "ax": 196, "ay": 196},

@@ -1,7 +1,7 @@
 // Nexin Tanks' panels, all opened by the player: what the mayor can build (B), the city's people (T), and the main menu
 // for whoever has no city. The menu has no game behind it, so it may cover the view; the others sit above the bottom bar.
 import type { TanksArt } from "../art/tanksArt";
-import { costOf, ITEM_DOES, ITEM_NAMES, newsLine, opensToOrbs, whyNot, type Kind, type Own } from "./tanksCity";
+import { canShow, costOf, ITEM_DOES, ITEM_NAMES, newsLine, opensToOrbs, underWay, whyNot, type Kind, type Own } from "./tanksCity";
 import { TEAM_HEX, TEAM_NAMES, type Row } from "./tanksLogic";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -24,44 +24,43 @@ class Panel {
 }
 
 export class BuildPanel extends Panel {
-  private cells: { b: HTMLButtonElement; plan: Plan; price: HTMLElement; state: HTMLElement; key: string }[] = []; private tip = el("div", "tk-tip"); private over: Plan | null = null; private last: [Own, any, number] | null = null; private tipKey = "";
+  private cells: { b: HTMLButtonElement; plan: Plan; price: HTMLElement; key: string }[] = []; private tip = el("div", "tk-tip"); private over: Plan | null = null; private last: [Own, any, number] | null = null; private tipKey = "";
   constructor(host: HTMLElement, close: () => void, private pick: (p: Plan) => void) { super(host, "Build", "tk-build", close); }
   /** The pictures are the game's own, so the panel is made once they are there. */
   fill(art: TanksArt, stat: any, team: number) {
     const items = (stat.items as string[]).filter((i) => !stat.soon.includes(i)), grid = el("div", "tk-grid"); this.cells = [];
-    grid.style.gridTemplateColumns = `88px repeat(${items.length}, var(--shop-cell))`;
     const cell = (plan: Plan, pic: HTMLCanvasElement | null) => {
-      const b = el("button", "shop-cell"), price = el("span", "cost"), state = el("span", "tk-state"); b.setAttribute("aria-label", planName(plan));
+      const b = el("button", "shop-cell"), price = el("span", "cost"); b.setAttribute("aria-label", planName(plan));
       if (pic) { pic.className = "pic"; b.append(pic); } else b.append(el("span", "tk-raze", "Tear down"));
-      b.append(price, state); b.onclick = () => { if (!b.classList.contains("off")) this.pick(plan); };
+      b.append(price); b.onclick = () => { if (!b.classList.contains("off")) this.pick(plan); };
       b.onpointerenter = () => { this.over = plan; this.paintTip(); }; b.onpointerleave = () => { this.over = null; this.paintTip(); };
-      this.cells.push({ b, plan, price, state, key: "" }); return b;
+      this.cells.push({ b, plan, price, key: "" }); return b;
     };
-    const px = 128, first = el("div", "tk-row-name", "City"); grid.append(first, cell({ kind: "house", item: null }, art.portrait("house", null, team, px)), cell({ kind: "hospital", item: null }, art.portrait("hospital", null, team, px)), cell("raze", null));
-    for (let i = 3; i < items.length; i++) grid.append(el("i"));
-    for (const kind of ["research", "factory"] as const) { grid.append(el("div", "tk-row-name", KIND_NAMES[kind])); for (const i of items) grid.append(cell({ kind, item: i }, art.portrait(kind, i, team, px))); }
+    const px = 128, row = (name: string, cells: HTMLElement[]) => { const r = el("div", "tk-row"); r.append(el("div", "tk-row-name", name), ...cells); grid.append(r); };
+    row("City", [cell({ kind: "house", item: null }, art.portrait("house", null, team, px)), cell({ kind: "hospital", item: null }, art.portrait("hospital", null, team, px)), cell("raze", null)]);
+    for (const kind of ["research", "factory"] as const) row(KIND_NAMES[kind], items.map((i) => cell({ kind, item: i }, art.portrait(kind, i, team, px))));
     this.body.replaceChildren(grid, this.tip); this.last = null; this.tipKey = "";
   }
   view(own: Own, stat: any, coins: number) {
     this.last = [own, stat, coins]; if (!this.open) return;
     for (const c of this.cells) {
-      const p = c.plan, why = p === "raze" ? null : whyNot(own, stat, coins, p.kind, p.item), at = p === "raze" ? undefined : own.b.find((b) => p.item && b.kind === p.kind && b.item === p.item);
-      const state = at ? (p !== "raze" && p.kind === "research" ? (at.done ? "Done" : at.housed ? `${at.tenths * 10}%` : "No housing") : at.housed ? "Running" : "No housing") : "", key = `${why}|${state}`;
+      const p = c.plan, why = p === "raze" ? null : whyNot(own, stat, coins, p.kind, p.item), key = `${why}`;
       if (key === c.key) continue; c.key = key;
-      c.b.classList.toggle("off", !!why); c.b.classList.toggle("poor", why === "coins"); c.b.classList.toggle("max", why === "have");
-      c.price.textContent = p === "raze" || why === "have" ? "" : String(costOf(stat, p.kind, p.item)); c.state.textContent = state; c.b.classList.toggle("stuck", state === "No housing");
+      c.b.hidden = !canShow(why); c.b.classList.toggle("off", !!why); c.b.classList.toggle("poor", why === "coins");
+      c.price.textContent = p === "raze" ? "" : String(costOf(stat, p.kind, p.item));
+      if (c.b.hidden && this.over === p) this.over = null;
+      const row = c.b.parentElement!; row.hidden = ![...row.children].some((q) => q instanceof HTMLButtonElement && !q.hidden);
     }
     this.paintTip();
   }
   private paintTip() {
     if (!this.last) return;
-    const [own, stat, coins] = this.last, p = this.over; let title = "Pick a building, then click where it goes", line = "Every research facility, factory and hospital needs housing. One house serves two.";
+    const [own, stat] = this.last, p = this.over, busy = underWay(own); let title = "Pick a building, then click where it goes", line = "Every research facility, factory and hospital needs housing. One house serves two.";
+    if (busy) { title = busy; line = "You get a message when it is done. It opens the factory and the next research."; }
     if (p === "raze") { title = "Tear down"; line = "Click one of your buildings to remove it. No coins back. A lost factory takes its items with it."; }
     else if (p) {
-      const why = whyNot(own, stat, coins, p.kind, p.item), need = p.kind === "hospital" ? "medkit" : p.kind === "factory" ? p.item! : p.item ? stat.needs[p.item] : null;
       title = planName(p); line = p.kind === "house" ? "Housing for two buildings nearby, closest first" : p.kind === "hospital" ? "Drive onto its bay to be repaired" : p.kind === "research" ? `${ITEM_DOES[p.item!]}. Costs 2 coins a second while it stands` : `${ITEM_DOES[p.item!]}. Makes them on its bay, earns 4 coins a second`;
-      if (why === "research") line = `First research: ${ITEM_NAMES[need!]}`; else if (why === "full") line = "Your city has all the houses it may have";
-      else if (opensToOrbs(own, stat, p.kind, p.item)) line += ". Rivals can orb your city after this";
+      if (opensToOrbs(own, stat, p.kind, p.item)) line += ". Rivals can orb your city after this";
     }
     const key = title + line; if (key === this.tipKey) return; this.tipKey = key; this.tip.replaceChildren(el("b", "", title), el("span", "", line));
   }

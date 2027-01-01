@@ -48,7 +48,7 @@ async function raid() {
   const ann = await page("Test Ann"), tap = async (p, k, ms = 60) => { await p.key(k, true); await sleep(ms); await p.key(k, false); };
   await until(() => ann.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await ann.press(".tk-city button"); check("Ann starts a city", await until(() => ann.js("!!__tanks.me"))); await sleep(500);
   const p0 = (await ann.perf()).placed; await tap(ann, 3); await face(ann, Math.PI); await ann.hold("w", 3200); /* off the ground kept free for arrivals */ for (const k of [5]) { await tap(ann, k); await sleep(300); await ann.hold("s", 700); await face(ann, Math.PI + (k === 5 ? 0.5 : 0)); } check("the wall is used up", /Wall/.test(await ann.text()) && await until(async () => (await ann.perf()).placed > 0, 3000)); await sleep(500); await ann.shot("r1-placed"); console.log("placed", p0, (await ann.perf()).placed, (await ann.text()).split("\n").slice(-12).join(" | "));
-  await ann.key("e", true); await sleep(160); await ann.shot("r2-laser"); await sleep(400); await ann.key("e", false);
+  await ann.key(" ", true); await sleep(160); await ann.shot("r2-laser"); await sleep(400); await ann.key(" ", false);
   const bo = await page("Test Bo"); await until(() => bo.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await bo.press(".tk-city button", 1); check("Bo arrives as a raider", await until(() => bo.js("!!__tanks.me")));
   const life = async () => Number((await bo.text()).match(/(\d+) \/ 100/)?.[1] ?? 0); let least = 100, shot = 0;
   await bo.key("w", true); const held = await until(async () => /Held by a DFG/.test(await bo.text()), 3000); await bo.shot("r3-held"); check("a DFG holds the raider", held); await bo.key("w", false);
@@ -77,17 +77,24 @@ try {
   for (const p of all) { const ok = await until(() => p.js("!!(window.__tanks&&__tanks.ready&&__tanks.menu)"), 30000); check(`${p.name} arrives in the main menu`, ok); if (!ok) { console.log(await p.text(), await p.js("window.__errors")); await p.shot("not-loaded"); throw new Error("not loaded"); } }
   await until(() => ann.js("!!document.elementFromPoint(innerWidth/2, innerHeight*0.4)?.closest('.tk-menu')")); await ann.shot("1-menu"); await ann.press(".tk-city button"); check("Ann starts a city", await until(() => ann.js("!!__tanks.me"))); await sleep(900); await ann.shot("2-city");
   await bo.press(".tk-city button", 1); check("Bo starts another", await until(() => bo.js("!!__tanks.me")));
+  // Bo opens as a real player does: no gun, a house, then laser research; 30 seconds later its factory is on offer
+  const offer = () => bo.js("[...document.querySelectorAll('.tk-build .shop-cell')].filter((b)=>b.offsetParent).map((b)=>b.getAttribute('aria-label')).join(', ')");
+  await bo.key(" ", true); await sleep(500); await bo.key(" ", false); check("no gun at the start", (await bo.perf()).shots === 0 && /No gun yet/.test(await bo.text())); await bo.shot("2b-bo-starts");
+  await bo.key("b", true); await bo.key("b", false); await sleep(300); await bo.shot("2c-first-menu"); check("only what can be built is on offer", (await offer()) === "House, Tear down, Laser research, Turret research", await offer());
+  await bo.press(".tk-build .shop-cell", 0); await bo.at(W * 0.68, H * 0.5); check("Bo's house stands", await until(async () => (await bo.perf()).buildings === 2));
+  if (!(await offer())) { await bo.key("b", true); await bo.key("b", false); await sleep(300); } await bo.press(".tk-build .shop-cell", 3); await bo.at(W * 0.36, H * 0.3); check("Bo's research stands where he clicked", await until(async () => (await bo.perf()).buildings === 3)); const began = Date.now(); await sleep(400); await bo.shot("9-first-research");
   await cy.press(".tk-city button"); check("Cy waits for the mayor", await until(async () => /Waiting for the mayor/.test(await cy.text()))); await cy.shot("3-asking");
   await ann.key("t", true); await ann.key("t", false); await sleep(400); await ann.shot("4-people"); check("the bots switch", /Bots may join/.test(await ann.text())); await ann.press(".tk-person.ask .tk-btn"); check("the mayor lets Cy in", await until(() => cy.js("!!__tanks.me"))); await ann.key("x", true); await ann.key("x", false);
   await ann.key("b", true); await ann.key("b", false); await sleep(400); await ann.shot("5-build"); await ann.press(".tk-build .shop-cell"); await ann.over(W * 0.62, H * 0.3); await sleep(300); await ann.shot("6-placing"); await ann.key("x", true); await ann.key("x", false);
   await ann.shot("7-town"); const n = (await ann.perf()).buildings; check("a town is on the screen", n > 3, String(n));
   await ann.key("s", true); await sleep(900); await ann.key("s", false);
   await face(ann, 0); await ann.key("w", true); for (let i = 0; i < 3; i++) { await sleep(1300); await ann.shot(`8-drive-${i}`); } await ann.key("w", false);
-  // Bo builds as a real player does: research, then a tank fight between teammates to try the cell
-  await bo.key("b", true); await bo.key("b", false); await sleep(300); await bo.press(".tk-build .shop-cell", 3); await bo.at(W * 0.5, H * 0.72); check("Bo's research stands where he clicked", await until(async () => (await bo.perf()).buildings === 3)); await bo.shot("9-first-research");
+  // a tank fight between teammates to try the cell
   const c0 = await cy.me(), a1 = await ann.me(); await cy.key("s", true); await sleep(200); await cy.key("s", false);
   await ann.js("0"); let shots = 0; for (; shots < 14 && !/holding cell/i.test(await cy.text()); shots++) { const e = await cy.me(), n = await ann.me(); if (!e || !n) break; const far = Math.hypot(e.x - n.x, e.y - n.y); await face(ann, Math.atan2(e.y - n.y, e.x - n.x)); if (far > 9) await ann.hold("w", 500); else { await ann.key(" ", true); await sleep(1100); await ann.key(" ", false); } }
   check("a teammate's tank goes to the cell", /holding cell/i.test(await cy.text()), JSON.stringify([c0, a1])); await cy.hold("d", 400); await cy.shot("10-cell");
+  const told = await until(async () => /Laser research complete/.test(await bo.text()), 40000); await bo.shot("11-research-done"); check("the mayor is told that the research is done", told, `${((Date.now() - began) / 1000).toFixed(0)} s after building it`);
+  if (!(await offer())) { await bo.key("b", true); await bo.key("b", false); } await until(async () => /Laser factory/.test(await offer()), 3000); await bo.shot("12-menu-after"); check("its factory and the next research are on offer", /Medkit research.*Laser factory/.test(await offer()) && !/Laser research/.test(await offer()), await offer());
   const f0 = (await ann.perf()).f; await sleep(2000); const q = await ann.perf(); console.log(`frames a second ${(q.f - f0) / 2}; drawing: median ${q.ms[q.ms.length >> 1].toFixed(1)} ms, 95% ${q.ms[Math.floor(q.ms.length * 0.95)].toFixed(1)} ms, longest ${q.ms.at(-1).toFixed(1)} ms; ${q.ppt.toFixed(1)} px a tile, ${q.buildings} buildings, ${q.placed} placed`);
   for (const p of all) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
   }

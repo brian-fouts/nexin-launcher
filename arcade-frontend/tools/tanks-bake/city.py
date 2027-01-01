@@ -3,6 +3,7 @@ blender -b --factory-startup -P city.py -- [draft] command house research factor
 import os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from citykit import *
+from cell import crack, wall
 
 def base(m, bottom=-1.0):
     """The foot under the solid part: a kerb to the edge of its tiles."""
@@ -135,38 +136,51 @@ def hospital(v):
     for x, y in ((-2.74, -0.80), (2.74, 2.74), (-1.46, 2.72), (1.46, 2.72), (2.74, 0.25)): lamp(m, x, y, z + 0.10, 0.10)
     return m, dict(emblem=X, damage=[(2.1, 1.8), (-2.1, 0.7)], bits=[(-2.14, 1.0), (2.14, -0.34)])
 
+def yard(m):
+    """The holding cell: an open yard of 3 x 3 tiles in the left of the command centre, its gate (cell.py) at the bay."""
+    rng = random.Random(12)
+    with m.at(-1, 1, 0.18):
+        m.add(rect(-1.9, -1.9, 1.9, 1.9, -0.10, 0.06), "grille"); e = (-1.5, -0.5, 0.5, 1.5)
+        for x0, x1 in zip(e, e[1:]):
+            for y0, y1 in zip(e, e[1:]): m.add(rect(x0 + 0.012, y0 + 0.012, x1 - 0.012, y1 - 0.012, -0.05, 0.05), "yard", 0.006)
+        m.add(rect(-1.0, -2.0, 1.0, -1.5, -0.05, 0.045), "yard", 0.006)
+        for x, y, a, n, w in ((-1.3, 0.9, -0.5, 11, 0.016), (1.2, -0.9, 2.3, 9, 0.014)): crack(m, rng, x, y, a, n, w)
+        for a in ((-1.25, 1.20, 1.25, 1.27), (-1.27, -1.25, -1.20, 1.27), (1.20, -1.25, 1.27, 1.27)): m.add(rect(*a, -0.02, 0.0215), "line")  # a worn line along the walls
+        m.add(rect(0.28, -0.72, 0.62, -0.38, -0.02, 0.022), "steel", 0.004)  # a drain
+        for k in range(5): m.add(rect(0.32, -0.69 + k * 0.064, 0.58, -0.66 + k * 0.064, -0.01, 0.0135), "grille")
+        wall(m, -1.96, 1.75, 1.5, 1.75, rng, 0.40); wall(m, -1.75, -1.96, -1.75, 1.5, rng, 0.40); wall(m, 1.75, -1.5, 1.75, 1.96, rng, 0.40)
+        wall(m, -1.5, -1.75, -1.10, -1.75, rng, 0.40); wall(m, 1.10, -1.75, 1.96, -1.75, rng, 0.40)
+        for k in range(2): m.add(rect(0.98 + k * 0.13, -0.55, 1.09 + k * 0.13, 0.95, 0.20, 0.03), "wood", 0.008)  # a bench
+        for y in (-0.45, 0.2, 0.85): m.add(box(1.10, y, 0, 0.22, 0.06, 0.20), "steel", 0.006)
+        for s in (1, -1): m.add(box(s * 1.05, -1.75, 0, 0.10, 0.5, 0.82), "steel", 0.012)  # gate posts
+        m.add(rect(-1.0, -1.80, 1.0, -1.70, -0.02, 0.022), "dark")  # the gate's rail in the ground
+        for x, y in ((-1.75, 1.75), (1.75, 1.75), (-1.75, -1.75)): lamp(m, x, y, 0.80, 0.09)
+
 def command(v):
-    m = City("command"); base(m); bay(m); z = 1.45
-    block(m, -2.90, -0.94, 2.90, 2.90, z, "roof", "concrete", "concrete", 0.16, 0.14)
-    # the raised command deck: eight-sided, painted, stepped
-    o = lambda r, c: [(-r, -r + c), (-r + c, -r), (r - c, -r), (r, -r + c), (r, r - c), (r - c, r), (-r + c, r), (-r, r - c)]; at = lambda P: [(x, y + 0.98) for x, y in P]
-    m.add(prism(at(o(1.62, 0.55)), z - 0.05, z + 0.30), "concrete", 0.03); m.add(prism(at(o(1.52, 0.51)), z + 0.10, z + 0.42), "paneoff"); m.add(prism(at(o(1.60, 0.54)), z + 0.40, z + 0.50), "dark", 0.015)
-    # deck plates: a ring of eight round one large middle plate
+    m = City("command"); base(m); bay(m); z = 1.45; yard(m); cx, cy = 1.95, 1.72
+    block(m, 1.02, -0.94, 2.90, 2.90, z, "roof", "concrete", "concrete", 0.16, 0.12)
+    # the raised command deck in the right half: eight-sided, painted, stepped
+    o = lambda r, c: [(x + cx, y + cy) for x, y in [(-r, -r + c), (-r + c, -r), (r - c, -r), (r, -r + c), (r, r - c), (r - c, r), (-r + c, r), (-r, r - c)]]
+    m.add(prism(o(0.86, 0.34), z - 0.05, z + 0.30), "concrete", 0.03); m.add(prism(o(0.81, 0.32), z + 0.10, z + 0.42), "paneoff"); m.add(prism(o(0.85, 0.335), z + 0.40, z + 0.50), "dark", 0.015)
     q = 2 * math.pi / 8
     for k in range(8):
-        a, b = q * (k + 0.5) + 0.012, q * (k + 1.5) - 0.012; R0, R1 = 0.98, 1.60
-        m.add(prism([(R1 * math.cos(a), 0.98 + R1 * math.sin(a)), (R1 * math.cos(b), 0.98 + R1 * math.sin(b)), (R0 * math.cos(b), 0.98 + R0 * math.sin(b)), (R0 * math.cos(a), 0.98 + R0 * math.sin(a))], z + 0.49, z + 0.54), "paint", 0.012)
-    m.add(prism([(0.96 * math.cos(q * (k + 0.5)), 0.98 + 0.96 * math.sin(q * (k + 0.5))) for k in range(8)], z + 0.49, z + 0.56), "paint", 0.014)
-    m.bolts([(1.28 * math.cos(q * k + d), 0.98 + 1.28 * math.sin(q * k + d)) for k in range(8) for d in (-0.22, 0.22)], z + 0.54, 0.022)
-    # lit slits of the watch room, just under the deck's edge
-    for k in range(8): t = q * k; m.add(box(0, 0, 0, 0.05, 0.62, 0.05), "lamp", xf=Matrix.Translation((1.545 * math.cos(t), 0.98 + 1.545 * math.sin(t), z + 0.30)) @ Matrix.Rotation(t, 4, "Z"))
-    # corners: mast, dish, generators, hatch; painted plates between
-    mast(m, 2.22, 2.22, z + 0.05, 1.55, 0.22); m.add(box(2.22, 2.22, z, 0.72, 0.72, 0.08), "concrete", 0.02)
-    for a in (1.35, 2.62): p = (2.22 + 0.62 * math.cos(a * 2), 2.22 + 0.62 * math.sin(a * 2), z); m.add(rod((2.22, 2.22, z + 1.3), p, 0.008, 5), "steel")
-    dish(m, -2.26, 2.28, z, 0.50, 2.2, 0.5)
-    for y in (-0.42, 0.18): aircon(m, 2.30, y, z, 0, 1.0, 2)
-    hatch(m, -2.36, -0.35, z, 0.50); drum(m, -1.88, -0.55, z, 0.12); drum(m, -1.88, -0.27, z, 0.12)
-    panels(m, -2.74, 0.10, -1.72, 1.62, z, 1, 3, h=0.05); panels(m, 1.72, 0.55, 2.74, 1.62, z, 1, 2, h=0.05); panels(m, -1.45, -0.80, 1.45, -0.62, z, 5, 1, h=0.05); panels(m, -1.0, 2.62, 1.4, 2.75, z, 5, 1, h=0.05)
-    # armoured front: two bastions and a heavy gate
-    m.both(lambda s: rect(s * 2.05 - 0.45, -1.0, s * 2.05 + 0.45, -0.80, 0, z + 0.28), "concrete", 0.03); m.both(lambda s: rect(s * 2.05 - 0.36, -0.97, s * 2.05 + 0.36, -0.83, z + 0.27, 0.04), "paint", 0.012)
-    m.add(rect(-1.5, -1.20, 1.5, -1.0, 0, 0.04), "steel", 0.008)
+        a, b = q * (k + 0.5) + 0.015, q * (k + 1.5) - 0.015; R0, R1 = 0.76, 0.91
+        m.add(prism([(cx + R * math.cos(t), cy + R * math.sin(t)) for R, t in ((R1, a), (R1, b), (R0, b), (R0, a))], z + 0.49, z + 0.54), "paint", 0.012)
+    m.add(prism([(cx + 0.745 * math.cos(q * (k + 0.5)), cy + 0.745 * math.sin(q * (k + 0.5))) for k in range(8)], z + 0.49, z + 0.56), "paint", 0.014)
+    for k in range(8): t = q * k; m.add(box(0, 0, 0, 0.05, 0.36, 0.05), "lamp", xf=Matrix.Translation((cx + 0.825 * math.cos(t), cy + 0.825 * math.sin(t), z + 0.30)) @ Matrix.Rotation(t, 4, "Z"))
+    # mast, dish and generators in front of it, painted plates between
+    m.add(box(1.42, 0.42, z, 0.50, 0.50, 0.08), "concrete", 0.02); mast(m, 1.42, 0.42, z + 0.05, 1.45, 0.18)
+    dish(m, 2.38, 0.28, z, 0.42, 2.2, 0.5); aircon(m, 2.34, -0.48, z, 0, 0.95, 2)
+    panels(m, 1.16, -0.80, 1.84, 0.12, z, 2, 2, h=0.05); panels(m, 1.16, 2.62, 2.74, 2.76, z, 4, 1, h=0.05)
+    # armoured front with the crew's door onto the bay
+    m.add(rect(1.10, -1.0, 2.90, -0.86, 0, z + 0.26), "concrete", 0.03); panels(m, 1.16, -0.985, 2.84, -0.875, z + 0.25, 4, 1, h=0.04)
     # the plate an orb is dropped on: a heavy steel square, bolted down, with a round seat
     m.add(rect(-0.86, -2.82, 0.86, -1.30, 0.015, 0.03), "grille"); m.add(prism(offset([(-0.82, -2.60), (-0.64, -2.78), (0.64, -2.78), (0.82, -2.60), (0.82, -1.52), (0.64, -1.34), (-0.64, -1.34), (-0.82, -1.52)], 0), 0.02, 0.07), "steel", 0.015)
     m.add(tube((0, -2.06, 0.06), (0, -2.06, 0.085), 0.50, 0.40, 36), "gun", 0.006); m.add(tube((0, -2.06, 0.06), (0, -2.06, 0.078), 0.24, 0.17, 28), "gun", 0.005)
     for a in range(4): m.add(box(0.60 * math.cos(a * 1.5708 + 0.7854), -2.06 + 0.60 * math.sin(a * 1.5708 + 0.7854), 0.065, 0.22, 0.05, 0.012, rot=a * 1.5708 + 0.7854), "gun", 0.003)
     m.bolts([(x, y) for x in (-0.70, -0.25, 0.25, 0.70) for y in (-2.66, -1.46)] + [(x, y) for x in (-0.72, 0.72) for y in (-2.3, -1.85)], 0.068, 0.030, "dark")
-    for x, y in ((-2.74, 1.80), (2.74, -0.72), (-2.74, -0.72), (1.55, 2.70), (-1.55, 2.70)): lamp(m, x, y, z + 0.10, 0.10)
-    return m, dict(emblem=(0, 0.98), damage=[(2.2, 0.3), (-2.1, 0.9)], out=(0, -2.06), mast=1)
+    for x, y in ((2.74, -0.72), (1.18, 2.74), (2.74, 2.74)): lamp(m, x, y, z + 0.10, 0.09)
+    return m, dict(emblem=(cx, cy), damage=[(2.3, 0.1), (1.5, -0.3)], out=(0, -2.06), mast=1)
 
 def chunk(rng, r, h):
     """A broken piece of slab: a crooked outline with a crumbled top."""

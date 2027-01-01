@@ -1,4 +1,4 @@
-"""Nexin Tanks, build 1: the map, driving, the cannon, the holding cell and what a page is told."""
+"""Nexin Tanks, build 1: the map, driving, shooting, the holding cell and what a page is told."""
 import json
 import math
 import time
@@ -11,7 +11,7 @@ from arcade import catalog
 from arcade.games import tanks_data as D
 from arcade.games import tanks_drive as drive
 from arcade.games import tanks_map
-from arcade.games.tanks import Game, cell_walls, view_box
+from arcade.games.tanks import Game, kept, view_box
 
 FRONT = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games"
 
@@ -23,7 +23,7 @@ class Open:
 
 
 def game(n=2):
-    """Without bots; test_tanks_bots.py has them."""
+    """Without bots; test_tanks_bots.py has them. Every city has a house already, beside its command centre."""
     g = Game({})
     g.ai.wake = lambda: None
     for i in range(n):
@@ -33,8 +33,18 @@ def game(n=2):
             g.command(pid, {"act": "start", "site": i})
         else:
             g._join(g.players[pid], i % 4)
+    for c in g.cities.values():
+        b = c.build("house", None, c.site[0] + (7 if c.site[2] > 0 else -13), c.site[1] - 3)
+        g.field.block(b.id, b.solid)
+        c.coins = float(D.START_COINS)
     g.begin()
     return g
+
+
+def arm(g, *pids, n=D.CARRY["laser"]):
+    """Lasers for these, as if they had been to their factory."""
+    for pid in pids:
+        g.players[pid].bag["laser"] = n
 
 
 def put(g, pid, x, y, a=0.0):
@@ -132,7 +142,7 @@ def test_lava_rock_and_walls_stop_a_tank():
     for k in range(40):
         a = k * math.pi / 20
         cx, cy = m.sites[0][0], m.sites[0][1] + 6
-        walls = cell_walls(m.sites[0])
+        walls = [(cx - 3, cy - 9, D.BUILD, D.BUILD - D.BAY)]  # the command centre
         s = (float(cx), float(cy), a, 0.0)
         for _ in range(400):
             s = drive.drive(m, *s, D.FWD, walls)
@@ -169,9 +179,22 @@ def test_nonsense_is_ignored(msg):
     assert g.players["p1"].keys == 0
 
 
-# -------------------------------------------------------------------- the cannon
-def test_five_hits_in_two_seconds_destroy_a_tank():
+# -------------------------------------------------------------------- shooting
+def test_you_start_without_a_gun_and_shoot_only_what_you_picked_up():
     g = game(2)
+    put(g, "p1", 60, 90)
+    put(g, "p2", 66, 90)
+    assert g.players["p1"].bag == {}
+    run(g, 2, p1=D.FIRE | D.ROCKET)
+    assert not any(e["k"] == "shot" for e in g.fx) and g.players["p2"].hp == 100
+    arm(g, "p1", n=2)
+    run(g, 2, p1=D.FIRE)
+    assert sum(e["k"] == "shot" for e in g.fx) == 2 and g.players["p2"].hp == 50 and not g.players["p1"].bag["laser"]
+
+
+def test_four_lasers_in_one_and_a_half_seconds_destroy_a_tank():
+    g = game(2)
+    arm(g, "p1")
     put(g, "p1", 60, 90)
     put(g, "p2", 66, 90)
     t = 0
@@ -179,15 +202,16 @@ def test_five_hits_in_two_seconds_destroy_a_tank():
         run(g, D.DT, p1=D.FIRE)
         t += 1
     assert g.players["p2"].tank is None
-    assert 2.0 <= t * D.DT <= 2.4  # two seconds between the first shot and the fifth, and the flight
+    assert 1.5 <= t * D.DT <= 1.8  # the time between the first shot and the fourth, and the flight
     assert (g.players["p1"].kills, g.players["p2"].deaths) == (1, 1)
 
 
-def test_the_cannon_reaches_twelve_tiles_from_the_muzzle_and_no_further():
-    for gap, hit in ((D.CANNON["range"] + D.MUZZLE + D.SHOT_HIT_R - 0.05, True), (D.CANNON["range"] + D.MUZZLE + D.SHOT_HIT_R + 0.05, False)):
+def test_a_laser_reaches_thirteen_tiles_from_the_muzzle_and_no_further():
+    for gap, hit in ((D.LASER["range"] + D.MUZZLE + D.SHOT_HIT_R - 0.05, True), (D.LASER["range"] + D.MUZZLE + D.SHOT_HIT_R + 0.05, False)):
         g = game(2)
         put(g, "p1", 60, 90)
         put(g, "p2", 60 + gap, 90)
+        arm(g, "p1")
         run(g, 0.1, p1=D.FIRE)
         run(g, 1)
         assert (g.players["p2"].hp < 100) is hit
@@ -209,6 +233,7 @@ def test_friendly_fire_counts_but_earns_nothing():
     assert a.team == b.team
     put(g, "p1", 60, 90)
     put(g, "p5", 66, 90)
+    arm(g, "p1")
     run(g, 2.5, p1=D.FIRE)
     assert b.tank is None and a.kills == 0
 
@@ -218,9 +243,10 @@ def test_a_shot_hits_the_first_tank_in_its_way():
     put(g, "p1", 60, 90)
     put(g, "p2", 65, 90)
     put(g, "p3", 69, 90)
+    arm(g, "p1")
     run(g, 0.1, p1=D.FIRE)
     run(g, 1)
-    assert g.players["p2"].hp == 80 and g.players["p3"].hp == 100
+    assert g.players["p2"].hp == 75 and g.players["p3"].hp == 100
 
 
 # -------------------------------------------------------------------- the holding cell
@@ -235,7 +261,17 @@ def test_the_cell_holds_a_person_on_foot_for_fifteen_seconds():
     assert not g.shots
     run(g, 0.2)
     assert p.foot is None and p.hp == 100
-    assert not any(bx < p.tank[0] < bx + bw and by < p.tank[1] < by + bh for bx, by, bw, bh in g.walls)
+    assert not any(bx < p.tank[0] < bx + bw and by < p.tank[1] < by + bh for bx, by, bw, bh in g.field.solids.values())
+
+
+@pytest.mark.parametrize("i", range(4))
+def test_the_cell_is_inside_the_command_centre_on_every_site(i):
+    g = game(4)
+    c = g.cities[i]
+    x, y, w, h = drive.cell_box(c.site)
+    bx, by, bw, bh = c.centre.solid
+    assert bx < x and by < y and x + w < bx + bw and y + h < by + bh
+    assert not any(k[0] < x + w and x < k[0] + k[2] and k[1] < y + h and y < k[1] + k[3] for k in kept(c.site))  # its ground is the building's own
 
 
 def test_nobody_in_the_cell_can_be_hit():
@@ -244,6 +280,7 @@ def test_nobody_in_the_cell_can_be_hit():
     g._hurt(p, 100, 1, 0)
     g.step(D.DT)
     put(g, "p1", p.foot[0], p.foot[1] + 8, -math.pi / 2)
+    arm(g, "p1")
     run(g, 5, p1=D.FIRE)
     assert p.deaths == 1
 
@@ -297,6 +334,7 @@ def test_sounds_and_shots_far_away_are_not_told_either():
     g = game(3)
     put(g, "p1", 60, 90)
     put(g, "p2", 66, 90)
+    arm(g, "p1")
     run(g, 0.05, p1=D.FIRE)
     shot = next(e for e in g.fx if e["k"] == "shot")
     assert g.fx_visible("p1", shot) and g.fx_visible("p2", shot)
@@ -318,6 +356,7 @@ def test_an_update_is_small_and_a_step_quick():
     for i, p in enumerate(g.players.values()):
         p.tank[:] = [60.0 + i % 4 * 3, 84.0 + i // 4 * 3, i * 0.4, 0.0]
         p.hp = 10 ** 9
+        p.bag["laser"] = 10 ** 6
     took = []
     for _ in range(300):
         for pid, p in g.players.items():

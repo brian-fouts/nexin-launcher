@@ -1,11 +1,11 @@
 // Nexin Tanks: what the page works out by itself, without a canvas (docs/arcade/nexin-tanks.md, docs/art/nexin-tanks.md).
 import type { TeamCol } from "./hudLogic";
-import { BEAM, ROCKET, FIRE, FWD, BACK, LEFT, RIGHT, DT } from "./tanksDrive";
+import { ROCKET, FIRE, FWD, BACK, LEFT, RIGHT, DT } from "./tanksDrive";
 
 export const TEAM_NAMES = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan", "Pink", "White"] as const;
 export const TEAM_HEX = ["#cc2b30", "#2560dc", "#72b84c", "#f0de2c", "#b07ae2", "#46d8e4", "#f28fb4", "#eceeea"] as const;
 
-const KEYS: Record<string, number> = { KeyW: FWD, ArrowUp: FWD, KeyS: BACK, ArrowDown: BACK, KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT, Space: FIRE, KeyE: BEAM, KeyQ: ROCKET };
+const KEYS: Record<string, number> = { KeyW: FWD, ArrowUp: FWD, KeyS: BACK, ArrowDown: BACK, KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT, Space: FIRE, KeyQ: ROCKET };
 
 /** The keys held now, as the bits the server takes. A tap shorter than one step still counts for one. */
 export class Held {
@@ -13,29 +13,29 @@ export class Held {
   press(code: string): boolean { const k = KEYS[code]; if (!k) return false; this.down.add(code); this.taps |= k; return true; }
   release(code: string) { this.down.delete(code); }
   click() { this.mouse = true; this.taps |= FIRE; }
-  beam(once = false) { if (!once) this.right = true; this.taps |= BEAM; }
-  rocket() { this.taps |= ROCKET; }
+  /** One laser, by its tile. */
+  laser() { this.taps |= FIRE; }
+  rocket(once = false) { if (!once) this.right = true; this.taps |= ROCKET; }
   clear() { this.down.clear(); this.mouse = this.right = false; this.taps = 0; }
   /** This step's keys. */
   take(): number {
-    let k = this.taps | (this.mouse ? FIRE : 0) | (this.right ? BEAM : 0); this.taps = 0;
+    let k = this.taps | (this.mouse ? FIRE : 0) | (this.right ? ROCKET : 0); this.taps = 0;
     for (const c of this.down) k |= KEYS[c];
     return k;
   }
 }
 
-/** When the gun may fire again: the server's word plus the steps it hasn't used yet. */
+/** When you may fire again, and what with: the server's word plus the steps it hasn't used yet. Without a laser or a rocket, nothing. */
 export class Gun {
   left = 0; lasers = 0; rockets = 0;
-  constructor(public every = 0.5, public beamEvery = 0.5, public rocketEvery = 0.6) {}
-  /** One step; 1 when this step fires the cannon, 2 a laser, 4 a rocket: one more than the kind of shot. */
-  step(keys: number): 0 | 1 | 2 | 4 {
+  constructor(public every = 0.5, public rocketEvery = 0.6) {}
+  /** One step; 2 when this step fires a laser, 4 a rocket: one more than the kind of shot. */
+  step(keys: number): 0 | 2 | 4 {
     this.left = Math.max(0, this.left - DT);
     if (this.left > 1e-3) return 0;
     if (keys & ROCKET && this.rockets > 0) { this.rockets--; this.left = this.rocketEvery; return 4; }
-    if (keys & BEAM && this.lasers > 0) { this.lasers--; this.left = this.beamEvery; return 2; }
-    if (!(keys & FIRE)) return 0;
-    this.left = this.every; return 1;
+    if (keys & FIRE && this.lasers > 0) { this.lasers--; this.left = this.every; return 2; }
+    return 0;
   }
   view(left: number, pending: Iterable<number>, lasers = 0, rockets = 0) { this.left = left; this.lasers = lasers; this.rockets = rockets; for (const k of pending) this.step(k); }
 }

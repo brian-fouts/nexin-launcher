@@ -14,7 +14,10 @@ class Open:
 
 
 def city(coins=1e6):
+    """A city with its first house built."""
     c = City(0, (76, 76, 1, 1), itertools.count(1).__next__)
+    c.coins = 1e6
+    c.build("house", None, 83, 73)
     c.coins = coins
     return c
 
@@ -66,9 +69,10 @@ def test_the_mayor_hears_what_a_place_would_do_to_the_housing():
 
 
 # ------------------------------------------------------------------ building
-def test_a_city_starts_with_a_command_centre_a_house_and_six_hundred_coins():
+def test_a_city_starts_with_only_a_command_centre_and_coins_for_its_first_lasers():
     c = City(0, (76, 76, 1, 1), itertools.count(1).__next__)
-    assert sorted(b.kind for b in c.buildings.values()) == ["centre", "house"] and c.coins == 600 and c.income == 10
+    assert sorted(b.kind for b in c.buildings.values()) == ["centre"] and c.income == 10
+    assert c.coins == D.COST["house"] + D.COST["research"] + D.COST["factory"]
 
 
 def test_on_every_site_the_starter_city_stands_on_open_ground():
@@ -78,11 +82,11 @@ def test_on_every_site_the_starter_city_stands_on_open_ground():
             assert not any(m.at(b.x + i + 0.5, b.y + j + 0.5) for i in range(6) for j in range(6))
 
 
-def test_lasers_come_first_and_each_research_needs_the_one_before():
+def test_lasers_and_base_turrets_come_first_and_each_research_needs_the_one_before():
     c = city()
-    assert c.why_not("house") is None and c.why_not("research", "laser") is None
-    for item in D.ITEMS[1:]:
-        assert c.why_not("research", item) == "research"
+    assert c.why_not("house") is None
+    assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "base"}
+    assert all(c.why_not("factory", i) == "research" for i in D.ITEMS)
     assert c.why_not("factory", "laser") == "research" == c.why_not("hospital")
     know(c, "laser")
     assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "medkit", "dfg", "bomb", "base"}
@@ -121,13 +125,14 @@ def test_a_building_needs_open_ground_inside_the_city():
 
 
 # ------------------------------------------------------------------ time and money
-def test_the_first_laser_is_there_after_twenty_five_seconds():
+def test_the_first_lasers_are_there_soon_after_thirty_seconds_of_research():
     c = City(0, (76, 76, 1, 1), itertools.count(1).__next__)
+    c.build("house", None, 83, 73)
     c.build("research", "laser", 90, 80)
-    assert run(c, 19.9) == [] and run(c, 0.2) == [("research", "laser")]
+    assert run(c, 29.9) == [] and run(c, 0.2) == [("research", "laser")]
     f = c.build("factory", "laser", 66, 84)
     assert f.housed and c.income == 12
-    assert run(c, 5.1) == [("item", "laser")] and f.stock == 1
+    assert run(c, 2.1) == [("item", "laser")] and f.stock == 1
 
 
 def test_a_whole_city_earns_thirty_two_and_fifty_four_without_research():
@@ -158,12 +163,12 @@ def test_coins_stop_at_nothing_and_research_waits():
 def test_a_factory_stops_without_its_research_but_still_earns():
     c = city()
     lab = c.build("research", "laser", 90, 80)
-    run(c, 20.1)
+    run(c, D.RESEARCH_SECONDS + 0.1)
     f = c.build("factory", "laser", 66, 84)
     c.lose(lab.id)
     assert run(c, 20) == [] and f.stock == 0 and c.income == 14 and "laser" in c.known
     c.build("research", "laser", 90, 80)
-    assert run(c, 19) == [] and ("item", "laser") in run(c, 7)
+    assert run(c, D.RESEARCH_SECONDS - 1) == [] and ("item", "laser") in run(c, 4)
 
 
 def test_a_bay_fills_up_and_a_player_takes_what_they_can_carry():

@@ -1,6 +1,6 @@
 // Nexin Tanks: one step of driving, walking and of a shot, exactly as the server does it (arcade-backend/arcade/games/
 // tanks_drive.py), so your own tank answers at once. tanksDrive.fixture.json holds drives both must reproduce.
-export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, BEAM = 32, ROCKET = 64;
+export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, ROCKET = 64;
 export const DT = 1 / 30;
 export const TANK_R = 0.95, SPEED = 6, REVERSE = 3, ACCEL = 12, TURN = Math.PI, WALK = 2.5, WALK_R = 0.35;
 export const LAVA = 1, ROCK = 2;
@@ -67,15 +67,9 @@ export function drive(m: Ground, s: Body, keys: number, boxes: readonly Box[], p
   if (s.v > 0) s.v = Math.max(0, Math.min(s.v, along)); else if (s.v < 0) s.v = Math.min(0, Math.max(s.v, along));
 }
 
-/** The yard of a site's holding cell on the map, mirrored with the site. */
+/** The yard of a city's holding cell on the map, inside its command centre: the same on every site. */
 export function cellBox(site: Site, cell: Box): Box {
-  const [cx, cy, sx, sy] = site, [x, y, w, h] = cell;
-  return [cx + (sx > 0 ? x : -x - w), cy + (sy > 0 ? y : -y - h), w, h];
-}
-/** Its four walls, outside the yard. */
-export function cellWalls(site: Site, cell: Box, k: number): Box[] {
-  const [x, y, w, h] = cellBox(site, cell);
-  return [[x - k, y - k, w + 2 * k, k], [x - k, y + h, w + 2 * k, k], [x - k, y, k, h], [x + w, y, k, h]];
+  return [site[0] + cell[0], site[1] + cell[1], cell[2], cell[3]];
 }
 
 /** One step of a person in the holding cell, in place. */

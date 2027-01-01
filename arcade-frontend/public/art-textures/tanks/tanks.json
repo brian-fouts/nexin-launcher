@@ -5,12 +5,14 @@
   "tank-track": {"file": "tank-track.webp", "w": 128, "h": 26, "frames": 5, "cols": 1, "ax": 64, "ay": 13, "step": 4},
   "tank-shadow": {"file": "tank-shadow.webp", "w": 144, "h": 118, "frames": 3, "cols": 3, "ax": 72, "ay": 59, "parts": ["hull", "turret", "barrel"], "pivots": [[72, 59], [72, 59], [24, 59]]},
   "emblems": {"file": "emblems.webp", "w": 32, "h": 32, "frames": 8, "cols": 8, "ax": 16, "ay": 16, "teams": ["red", "blue", "green", "yellow", "purple", "cyan", "pink", "white"]},
-  "shot-cannon": {"file": "shot-cannon.webp", "w": 40, "h": 16, "frames": 1, "cols": 1, "ax": 40, "ay": 8, "paint": "shot-cannon-paint.webp"},
   "fx-muzzle": {"file": "fx-muzzle.webp", "w": 96, "h": 64, "frames": 4, "cols": 4, "ax": 0, "ay": 32, "fps": 40, "add": 2},
   "fx-hit": {"file": "fx-hit.webp", "w": 96, "h": 96, "frames": 24, "cols": 8, "ax": 48, "ay": 48, "fps": 24, "rows": ["metal", "stone", "ground"]},
   "fx-explosion": {"file": "fx-explosion.webp", "w": 256, "h": 256, "frames": 16, "cols": 4, "ax": 128, "ay": 128, "fps": 20, "add": 2, "wreckAt": 4},
   "tank-wreck": {"file": "tank-wreck.webp", "w": 192, "h": 192, "frames": 8, "cols": 4, "ax": 96, "ay": 96},
-  "cell": {"file": "cell.webp", "w": 640, "h": 512, "frames": 2, "cols": 1, "ax": 32, "ay": 32, "paint": "cell-paint.webp", "gate": [[560, 224], [16, 224]]},
-  "cell-gate": {"file": "cell-gate.webp", "w": 32, "h": 192, "frames": 6, "cols": 6, "ax": 16, "ay": 96, "paint": "cell-gate-paint.webp"},
-  "driver": {"file": "driver.webp", "w": 80, "h": 80, "frames": 96, "cols": 12, "ax": 40, "ay": 40, "paint": "driver-paint.webp", "perHeading": 12, "stand": [0, 4], "walk": [4, 8], "stride": 1.3}
+  "cell-gate": {"file": "cell-gate.webp", "w": 128, "h": 32, "frames": 6, "cols": 6, "ax": 64, "ay": 16, "paint": "cell-gate-paint.webp"},
+  "driver": {"file": "driver.webp", "w": 80, "h": 80, "frames": 96, "cols": 12, "ax": 40, "ay": 40, "paint": "driver-paint.webp", "perHeading": 12, "stand": [0, 4], "walk": [4, 8], "stride": 1.3},
+  "mayor-hull": {"file": "mayor-hull.webp", "w": 176, "h": 176, "frames": 32, "cols": 8, "ax": 88, "ay": 88, "paint": "mayor-hull-paint.webp"},
+  "mayor-turret": {"file": "mayor-turret.webp", "w": 112, "h": 112, "frames": 32, "cols": 8, "ax": 56, "ay": 56, "paint": "mayor-turret-paint.webp"},
+  "mayor-barrel": {"file": "mayor-barrel.webp", "w": 90, "h": 48, "frames": 1, "cols": 1, "ax": 0, "ay": 24, "paint": "mayor-barrel-paint.webp"},
+  "mayor-shadow": {"file": "mayor-shadow.webp", "w": 144, "h": 118, "frames": 3, "cols": 3, "ax": 72, "ay": 59, "parts": ["hull", "turret", "barrel"], "pivots": [[72, 59], [72, 59], [24, 59]]}
 }

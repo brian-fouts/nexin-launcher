@@ -24,7 +24,7 @@ def start(seed=1, build=True):
 def house(g):
     cx, cy = g.map.sites[0][:2]
     g.command("ann", {"act": "build", "kind": "house", "item": None, "x": cx + 13, "y": cy - 3})
-    assert g.cities[0].count("house") == 2
+    assert g.cities[0].count("house") == 1
 
 
 def run(g, seconds, each=None):
@@ -96,7 +96,7 @@ def test_a_full_house_of_bots_never_keeps_a_person_out_of_the_game(played):
 def test_nobody_plays_for_a_person_who_stands_still(played):
     g, seen = played
     assert {(k, n) for k, n, _ in seen["ann"]} == {(0, 0)}  # not a key pressed, nothing picked up
-    assert g.cities[0].count("house") <= 2 and not g.cities[0].known  # and nothing built or researched with their coins
+    assert g.cities[0].count("house") <= 1 and not g.cities[0].known  # and nothing built or researched with their coins
     assert g.teams[0].mayor == g.players["ann"].n or g.players["ann"].tank is None
 
 
@@ -263,3 +263,15 @@ def test_bot_names_say_that_they_are_bots():
     names = [g.players[b].name for b in g.bots]
     assert all(n.endswith("(bot)") for n in names) and len(set(names)) == len(names)
     assert len(tanks_bots.NAMES) >= 14
+
+
+def test_a_bot_without_a_gun_neither_fights_nor_raids():
+    g = start()
+    run(g, 20)
+    pid, b = next((q, b) for q, b in g.ai.brains.items() if g.players[q].tank and g.players[q].team != 0)
+    p, foe = g.players[pid], g.players["ann"]
+    p.bag.clear()
+    foe.tank[:] = [p.tank[0] + 5, p.tank[1], 0.0, 0.0]
+    assert not tanks_bots.armed(p) and not g.ai._fight(p, b, False) and b.foe is None
+    p.bag["laser"] = 3
+    assert tanks_bots.armed(p) and g.ai._fight(p, b, False) and b.foe[0] == foe.n

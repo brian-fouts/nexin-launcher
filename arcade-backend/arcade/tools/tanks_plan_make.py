@@ -26,8 +26,8 @@ FIRST = {"fortress": 10, "raider": 8, "rush": 7}  # turrets that stand before th
 
 
 def queue(style):
-    """[kind, item] in building order, with a house before every pair that needs one. The starter city has a house already."""
-    out, room = [], 2
+    """[kind, item] in building order, with a house before every pair that needs one."""
+    out, room = [], 0
     for i in ORDER[style]:
         for k in ([("hospital", None)] if i == "hospital" else [("research", i), ("factory", i)]):
             if not room:
@@ -58,10 +58,7 @@ def draw(style, sy, seed):
         s.x0, s.y0, s.at = sheet.x0, sheet.y0, free
         s.box(x, y, w, h, 3)
     sheet.building("centre", cx - 3, cy - 3)
-    x0, y0, w, h = kept(site)[1]
-    sheet.box(x0, y0, w, h)  # the holding cell
-    placed = [("centre", None, 0, 0), ("house", None, 5, 0)]
-    sheet.building("house", cx + 7, cy - 3)
+    placed = [("centre", None, 0, 0)]
     # the rush has its centre at the edge of the town, its back to the lava at the right or below
     lean = {"fortress": (0, 0), "raider": (rng.choice((-2, 2)), 4 * rng.choice((-1, 1))), "rush": rng.choice(((-6, -3), (-6, 3), (-5, -5)))}[style]
     where = lambda i, j: (cx - 3 + G * i, cy - 3 + G * j)
@@ -89,8 +86,8 @@ def draw(style, sy, seed):
             score = abs(d - near) * 0.6 - 2.2 * min(touch, 2) - 1.5 * rock + rng.random() * 3 + (1.5 if touch and any(
                 q[2] == i or q[3] == j for q in placed if max(abs(q[2] - i), abs(q[3] - j)) == 3) else 0)  # out of line
             if item == "orb":  # other buildings on every side of it
-                score += 5 * sum(not any(o) for o in ([q[2] < i - 1 for q in placed[2:]], [q[2] > i + 1 for q in placed[2:]],
-                                                      [q[3] < j - 1 for q in placed[2:]], [q[3] > j + 1 for q in placed[2:]]))
+                score += 5 * sum(not any(o) for o in ([q[2] < i - 1 for q in placed[1:]], [q[2] > i + 1 for q in placed[1:]],
+                                                      [q[3] < j - 1 for q in placed[1:]], [q[3] > j + 1 for q in placed[1:]]))
             found.append((score, i, j))
         for best in sorted(found)[:80]:
             _, i, j = best
@@ -108,7 +105,7 @@ def draw(style, sy, seed):
             return None
         placed.append((kind, item, best[1], best[2]))
 
-    if bare({"build": [[k, i, G * x, G * y] for k, i, x, y in placed[2:]]}):
+    if bare({"build": [[k, i, G * x, G * y] for k, i, x, y in placed[1:]]}):
         return None
 
     # walls close gaps between two things that stand, as long as every bay keeps its way out
@@ -158,10 +155,9 @@ def draw(style, sy, seed):
     middles = [(cx + G * i, cy + G * j) for _, _, i, j in placed]
     bays = {(HALF + q[3] + 2 + b) * N + HALF + q[2] + a for q in placed if q[0] in ("centre", "factory", "hospital") for a in range(-1, 4) for b in range(3)}
     young = P.Sheet(m, site)
-    early = placed[:2 + ninth({"build": placed[2:]}) + 1]
+    early = placed[:1 + ninth({"build": placed[1:]}) + 1]
     for k, _, a, b in early:
         young.building(k, *where(a, b))
-    young.box(x0, y0, w, h)
     for view, types, near in ((young, TYPES[:FIRST[style]], middles[:len(early)]), (sheet, TYPES[FIRST[style]:], middles)):
         fire = [0.0] * (N * N)
         for q in tiles:
@@ -210,7 +206,7 @@ def draw(style, sy, seed):
         if len(use) == 26:
             break
     traps = [(s % N - HALF, s // N - HALF) for s in use]
-    p = {"build": [[k, i, x, y] for k, i, x, y in placed[2:]], "walls": walls, "turrets": turrets, "traps": traps, "first": FIRST[style]}
+    p = {"build": [[k, i, x, y] for k, i, x, y in placed[1:]], "walls": walls, "turrets": turrets, "traps": traps, "first": FIRST[style]}
     return p
 
 
@@ -238,7 +234,7 @@ def wide(sheet, placed):
 
 def one_house_less(q, site):
     """The most buildings that stop when any one house is lost, or 9 when that takes both orb buildings."""
-    all_ = [["house", None, site[0] + 7 * site[2] - (0 if site[2] > 0 else D.BUILD), site[1] - 3], *q["build"]]
+    all_ = q["build"]
     works = [(n, b[2], b[3]) for n, b in enumerate(all_) if b[0] != "house"]
     houses = [(n, b[2], b[3]) for n, b in enumerate(all_) if b[0] == "house"]
     worst = 0
@@ -307,7 +303,7 @@ def show(p, sy):
     site = next(s for s in m.sites if s[2] == 1 and s[3] == sy)
     s = P.Sheet(m, site)
     text = {k: ".~#"[v] for k, v in enumerate(s.at)}
-    for k, item, i, j in [["centre", None, 0, 0], ["house", None, 5, 0], *p["build"]]:
+    for k, item, i, j in [["centre", None, 0, 0], *p["build"]]:
         for b in range(3):
             for a in range(3):
                 text[(HALF + j + b) * N + HALF + i + a] = "_" if b == 2 and k in ("centre", "factory", "hospital") else {"centre": "C", "house": "h", "research": "r", "factory": "F", "hospital": "+"}[k]

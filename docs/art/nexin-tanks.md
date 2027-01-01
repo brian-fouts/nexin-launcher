@@ -38,7 +38,6 @@ lava, fire and the orb. Depth comes from shading in seams, worn edges and the on
 | Turret head | about 1.05 x 0.95, roof 0.75 high | 67 x 61 |
 | Gun | ends 1.30 ahead of the tank's middle (the shot appears at 1.5) | see build 1 |
 | Driver on foot | shoulders 0.6 wide (code radius 0.35). About 2.5x life size, so he reads as a person | 38 |
-| Holding cell | yard 8 x 6 inside walls 0.5 thick: 9 x 7 outside | 576 x 448 |
 | Building | 6 x 6, bay = the bottom 2 rows, 1.5 to 2.5 high | 384 x 384 |
 | Wall piece | 2 x 2 block (owner 2026-12-31: as big as a tank), 0.6 high | 128 x 128 |
 | Placed turret (build 2) | 2 x 2, proposed: the design doc gives no size | 128 x 128 |
@@ -109,7 +108,6 @@ at draw time, because their light doesn't visibly change.
 | Tank source sheets: hull 2 x 3.8, turret 2 x 1.5 | 10.6 |
 | Tank sheets per team, 5.3 x 4 teams | 21.3 |
 | Driver: source 3.0, per team 1.5 x 4 | 9.0 |
-| Holding cell: source 5.0, per team 1.25 x 4 | 10.0 |
 | Wreck 1.1, explosion 4.0, hits 0.8, small parts 0.5 | 6.4 |
 | Ground 4.0, rocks 8.0, lava 2.0, shore 0.5 | 14.5 |
 | Baked ground pieces around the camera at 2560 x 1440 (17 at 1920 x 1080) | about 48 |
@@ -151,13 +149,12 @@ All in `public/art-textures/tanks/`. "+ paint" means a second file `<name>-paint
 | `tank-shadow.webp` | 144 x 118 | 3, facing right | soft shadows of hull, turret and barrel, each centred on its own pivot |
 | `tank-wreck.webp` | 192 x 192 | 8 headings | burnt-out tank, no team colour |
 | `emblems.webp` | 32 x 32 | 8 | one per team, in the order of the team table |
-| `shot-cannon.webp` + paint | 40 x 16 | 1, facing right | the shell, nose at x 40 |
 | `fx-muzzle.webp` | 96 x 64 | 4, facing right | flash, starts at x 0, y 32 |
 | `fx-hit.webp` | 96 x 96 | 3 rows of 8 | row 0 metal, 1 stone, 2 ground |
 | `fx-explosion.webp` | 256 x 256 | 16 | tank explosion |
 | `driver.webp` + paint | 64 x 64 | 8 headings x 12 | frames 0 to 3 standing, 4 to 11 walking |
-| `cell.webp` + paint | 640 x 512 | 2 | holding cell with the gate opening in its right wall, and in its left. The outside corner sits at 32,32 |
-| `cell-gate.webp` + paint | 32 x 192 | 6 | gate closed to open, sliding along the wall |
+| `cell-gate.webp` + paint | 128 x 32 | 6 | the two leaves of the holding cell's gate, closed to open, in the wall between the cell and the bay. Middle at 64,16 |
+| `mayor-hull.webp`, `mayor-turret.webp`, `mayor-barrel.webp` + paint, `mayor-shadow.webp` | as the tank's (turret 112 x 112) | as the tank's | the mayor's own tank (`mayor.py`): solid brass skirts over the tracks, brass trim, eight-sided turret, two guns. It must read as another vehicle at game size, in every team colour and heading |
 | `ground.webp` | 1024 x 1024 | 1, tiles | 16 x 16 tiles of ground |
 | `ground-dressing.webp` | up to 1024 x 512 | 12 to 16 | flat stones, cracks, ash patches |
 | `rock.webp` | up to 2048 x 1024 | see Rocks | boulders and rock slabs with shadows |
@@ -222,7 +219,7 @@ askew, one track off, no emblem or team colour, so nobody shoots at it. It block
 - Walk: 8 frames, one full stride = 1.6 tiles, driven by distance (2.5 tiles/s in the code). Hands swing past the shoulders, boots show front and back.
   Standing: 4 frames over 2 s, breathing and a small turn of the head. Change between the two only with both feet together.
 - 8 headings, the rest by rotation (22 degrees at most).
-- **Holding cell:** a hard concrete yard with cracks, a drain and a faded painted line; walls of concrete slabs with a steel cap in team colour,
+- **Holding cell:** inside the command centre (owner). A hard concrete yard with cracks, a drain and a faded painted line; walls of concrete slabs with a steel cap in team colour,
   small lamps at the corners (not lit), a bench along one wall inside the 0.5 tile wall zone. Nothing in the yard blocks walking, so nothing may look as if it does.
 - Gate: a steel sliding gate, 3 tiles, no hazard stripes, half painted. It is on the side facing the city's centre: right for two
   sites, left for the mirrored two. It opens in 0.4 s when time is up, then the tank appears at the spawn point.
@@ -299,7 +296,7 @@ Team colour on 35% or more of the roof as large panels, plus the bay's border an
 
 | File | What it must say |
 |---|---|
-| `b-command` | the tallest: antenna mast, flat command roof, widest emblem. The bay has a heavy steel plate where an orb is dropped |
+| `b-command` | an open yard on the left, the holding cell (3 x 3 tiles, walls 0.33), and the command deck with antenna mast and the widest emblem on the right. The gate opens onto the bay, which has a heavy steel plate where an orb is dropped |
 | `b-house` | small, no bay: a block of flats with 3 roofs, water tank, air conditioners |
 | `b-research` | glass roof lights, white lab ducts, dish. No bay: all 6 rows solid |
 | `b-factory` | sawtooth roof, chimney, pipes, roller door onto the bay |

@@ -84,8 +84,6 @@ class City:
         self.buildings: dict = {}
         cx, cy = site[0], site[1]
         self.centre = self._add("centre", None, cx - 3, cy - 3)
-        # one house beside it, on the side away from the holding cell
-        self._add("house", None, cx + (7 if site[2] > 0 else -13), cy - 3)
 
     # ---------------------------------------------------------------- what stands
     def _add(self, kind, item, x, y):

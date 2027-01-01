@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import mapFile from "./tanksMap.json";
 import fixture from "./tanksDrive.fixture.json";
-import { drive, rockAhead, TankMap, walk, cellBox, cellWalls, FWD, LEFT, type Body, type Box, type Site } from "./tanksDrive";
+import { drive, rockAhead, TankMap, walk, cellBox, FWD, LEFT, type Body, type Box, type Site } from "./tanksDrive";
 import { Clock, Other, Own } from "./tanksPredict";
 
 const map = new TankMap(mapFile);
 const body = (s: number[]): Body => ({ x: s[0], y: s[1], a: s[2], v: s[3] });
-const CELL: Box = [-14, -3, 8, 6];
+const CELL: Box = [-2.5, -2.5, 3, 3];
 const near = (s: Body, want: number[]) => [s.x, s.y, s.a, s.v].forEach((v, i) => expect(Math.abs(v - want[i])).toBeLessThan(2e-6));
 
 describe("Nexin Tanks: the page drives as the server does", () => {
@@ -25,9 +25,11 @@ describe("Nexin Tanks: the page drives as the server does", () => {
   it("stops shots where the server does", () => {
     for (const [x, y, a, d] of fixture.rays) expect(rockAhead(map, x, y, Math.cos(a), Math.sin(a), 13.5, [])).toBeCloseTo(d, 5);
   });
-  it("builds the cell's walls in the same places", () => {
-    const first = fixture.drives.find((d) => d.walls.length)!;
-    expect(cellWalls([76, 76, 1, 1], CELL, 0.5)).toEqual(first.walls);
+  it("keeps the cell inside the command centre, the same on every site", () => {
+    for (const site of [[76, 76, 1, 1], [436, 436, -1, -1]] as Site[]) {
+      const [x, y, w, h] = cellBox(site, CELL);
+      expect(x).toBeGreaterThan(site[0] - 3); expect(x + w).toBeLessThan(site[0] + 3); expect(y).toBeGreaterThan(site[1] - 3); expect(y + h).toBeLessThan(site[1] + 1);
+    }
   });
 });
 

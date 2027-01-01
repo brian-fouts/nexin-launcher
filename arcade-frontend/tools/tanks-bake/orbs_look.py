@@ -23,7 +23,7 @@ def orbs():
 def flight():
     d = ground(1000, 260)
     for i in range(4): draw(d, "shot-rocket", i, 120 + 90 * i, 30)
-    for i in range(8): draw(d, "shot-rocket", i % 4, 90 + 115 * i, 90, None, i * math.pi / 4); draw(d, "shot-laser", 0, 90 + 115 * i, 150, i, 0.4); draw(d, "shot-cannon", 0, 90 + 115 * i, 200, i, 0.4); draw(d, "shot-turret", 0, 90 + 115 * i, 240, None, 0.4)
+    for i in range(8): draw(d, "shot-rocket", i % 4, 90 + 115 * i, 90, None, i * math.pi / 4); draw(d, "shot-laser", 0, 90 + 115 * i, 150, i, 0.4); draw(d, "shot-turret", 0, 90 + 115 * i, 240, None, 0.4)
     return stack([d.resize((2000, 520), Image.LANCZOS), size(d, 39), size(d, 24), grey(size(d, 39))])
 def hit():
     d = ground(1280, 256 + 100)

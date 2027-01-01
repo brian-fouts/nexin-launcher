@@ -83,7 +83,7 @@ def strip(n, cols, light=0, under=None):
 def shots():
     d = ground(960, 200); tank(d, 100, 100, 0, TEAMS[0][1], 0)
     for i in range(8): draw(d, "shot-laser", 0, 260 + 80 * i, 40, i, 0.0); draw(d, "shot-laser", 0, 260 + 80 * i, 100, i, 0.7); draw(d, "shot-turret", 0, 250 + 80 * i, 160, None, i * 0.4)
-    draw(d, "shot-cannon", 0, 930, 40, 1); return d.resize((1920, 400), Image.LANCZOS)
+    return d.resize((1920, 400), Image.LANCZOS)
 def frozen(d, i, x, y): tank(d, x, y, 0.5, TEAMS[1][1], 1)
 def fall(d, i, x, y): draw(d, "b-rubble", 0, x, y) if i >= CITY["fx-building"]["rubbleAt"] else building(d, "house", 0, x, y, 1)
 def fx(): return stack([shots(), strip("fx-laser-hit", 8), strip("fx-dfg", 12, under=frozen), strip("fx-chimney", 12), strip("fx-damage", 12)])

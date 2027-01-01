@@ -85,19 +85,19 @@ def track():
     F.append(straight(np.mean([premul(frame(f"tank-trackblur.{i:02d}", False)[0]) for i in range(8)], 0)))
     save("tank-track", F, 1, 64, 13, step=4)
 
-def shadow():
+def shadow(who="tank", tracks=38):
     W, H = 144, 118; out = []
     def put(a, ax, ay, cx, cy, c):
         y, x = cy - ay, cx - ax; h, w = a.shape; y0, x0 = max(y, 0), max(x, 0)
         c[y0:min(y + h, H), x0:min(x + w, W)] = np.maximum(c[y0:min(y + h, H), x0:min(x + w, W)], a[y0 - y:H - y, x0 - x:W - x])
-    hullc = np.zeros((H, W), np.float32); put(frame("tank-hull.00", False)[0][..., 3], 88, 88, 72, 59, hullc)
+    hullc = np.zeros((H, W), np.float32); put(frame(f"{who}-hull.00", False)[0][..., 3], 88, 88, 72, 59, hullc)
     t = frame("tank-track.00", False)[0][..., 3]
-    for s in (-38, 38): put(t, 64, 13, 72, 59 + s, hullc)
-    tur = np.zeros((H, W), np.float32); put(frame("tank-turret.00", False)[0][..., 3], 56, 56, 72, 59, tur)
-    bar = np.zeros((H, W), np.float32); put(frame("tank-barrel.00", False)[0][..., 3], 0, 8, 24, 59, bar)
+    for s in (-tracks, tracks): put(t, 64, 13, 72, 59 + s, hullc)
+    tur = np.zeros((H, W), np.float32); put(frame(f"{who}-turret.00", False)[0][..., 3], 56, 56, 72, 59, tur)
+    bar = np.zeros((H, W), np.float32); gun = frame(f"{who}-barrel.00", False)[0][..., 3]; put(gun, 0, gun.shape[0] // 2, 24, 59, bar)
     for a, s in ((hullc, 2.2), (tur, 2.0), (bar, 1.6)):
         out.append(np.concatenate([np.broadcast_to(np.float32(SHADOW) / 255, (H, W, 3)), (blur(a, s) * SHADE)[..., None]], -1))
-    save("tank-shadow", out, 3, 72, 59, parts=["hull", "turret", "barrel"], pivots=[[72, 59], [72, 59], [24, 59]])
+    save(f"{who}-shadow", out, 3, 72, 59, parts=["hull", "turret", "barrel"], pivots=[[72, 59], [72, 59], [24, 59]])
 
 def emblems():
     S = 16; n = 32 * S; c = n / 2; R = 14 * S; rng = np.random.default_rng(5); out = []
@@ -127,24 +127,22 @@ def wreck():
     F = [frame(f"tank-wreck.{i:02d}", False)[0] for i in range(8)]
     save("tank-wreck", [over(f, cast_in(f[..., 3], 13, 2.2)) for f in F], 4, 96, 96)
 
-def cell():
-    B, P = [], []
-    for i in range(2):
-        b, p = frame(f"cell.{i:02d}"); box = np.zeros((512, 640), np.float32); box[32:480, 32:608] = 1; gate = slice(576, 608) if i == 0 else slice(32, 64); box[160:352, gate] = 0
-        if i == 1: box[160:352, 64:96] = 0
-        s = cast(box, 26, 1.6); B.append(over(b, s)); P.append(p)
-    save("cell", B, 1, 32, 32, P, gate=[[560, 224], [16, 224]])
-
 def gate():
     F = [frame(f"cell-gate.{i:02d}") for i in range(6)]
-    save("cell-gate", [over(b, cast(b[..., 3], 14, 1.4)) for b, _ in F], 6, 16, 96, [p for _, p in F], quality=92)
+    save("cell-gate", [over(b, cast(b[..., 3], 14, 1.4)) for b, _ in F], 6, 64, 16, [p for _, p in F], quality=92)
 
 def driver():
     F = [frame(f"driver.{h}.{i:02d}") for h in range(8) for i in range(12)]
     n = F[0][0].shape[0]  # 80: room for the shadow, which would be cut off at 64
     save("driver", [over(b, cast_in(b[..., 3], 8, 1.6)) for b, _ in F], 12, n // 2, n // 2, [p for _, p in F], quality=90, perHeading=12, stand=[0, 4], walk=[4, 8], stride=1.3)
 
-ALL = [hull, turret, barrel, track, shadow, emblems, wreck, cell, gate, driver]
+def mayor():
+    """The mayor's tank (mayor.py), its parts as the other tanks'; the same tracks run under its skirts."""
+    f = [frame(f"mayor-hull.{i:02d}") for i in range(32)]; save("mayor-hull", [a for a, _ in f], 8, 88, 88, [p for _, p in f])
+    f = [frame(f"mayor-turret.{i:02d}") for i in range(32)]; save("mayor-turret", [over(a, cast(a[..., 3], 9, 1.3)) for a, _ in f], 8, 56, 56, [p for _, p in f])
+    b, p = frame("mayor-barrel.00"); save("mayor-barrel", [b], 1, 0, 24, [p]); shadow("mayor")
+
+ALL = [hull, turret, barrel, track, shadow, emblems, wreck, gate, driver, mayor]
 if __name__ == "__main__":
     RAW = Path(sys.argv[1]); want = sys.argv[2:]
     for f in ALL:

@@ -203,7 +203,7 @@ Until then a long game can hold up a Pi's restart, and a crash ends that game.
 - **Build 2.** Server: `tanks_city.py` (buildings, housing, coins, research), `tanks_field.py` (solids, turrets, walls, traps),
   `tanks_teams.py` (mayor, successor, requests), `tanks_data.py` (every number). Page: `tanksCity.ts` (what stands, housing and room worked
   out like the server does), `tanksPanels.ts` (main menu, build, people), `src/art/tanksArt.ts` (one sheet per team made on first sight).
-- `Things.around` hands out solids in the server's order (cell walls first, then by number): driving gives the same result in both only then.
+- `Things.around` hands out solids in the server's order (by number): driving gives the same result in both only then.
 - **Play it here:** `scripts/tanks-play.mjs` starts with a complete demo town (`arcade/tools/tanks_demo.py`, never loaded by the live
   game). Without `--raid`: menu, joining, building, cell. With `--raid`: trap, turrets, a city's end, tearing down.
 - **Build 3.** `tanks_bots.py` (bots: coming, choosing, looking, jobs, fighting, driving), `tanks_nav.py` (a chart per site, made in slices

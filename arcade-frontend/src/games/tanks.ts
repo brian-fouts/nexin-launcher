@@ -5,8 +5,8 @@ import { audioCtx, loadClips, play } from "../audio";
 import { TanksArt, type TankLook } from "../art/tanksArt";
 import { TanksGround } from "../art/tanksGround";
 import mapFile from "./tanksMap.json";
-import { fits, onGrid, housingIf, ITEM_KEYS, ITEM_NAMES, NO, ownOf, Things, type Building, type Own as City } from "./tanksCity";
-import { cellBox, cellWalls, drive, rockAhead, TankMap, walk, LAVA, type Body, type Box, type Site } from "./tanksDrive";
+import { opened, fits, onGrid, housingIf, ITEM_KEYS, ITEM_NAMES, NO, ownOf, Things, type Building, type Own as City } from "./tanksCity";
+import { cellBox, drive, rockAhead, TankMap, walk, LAVA, type Body, type Box } from "./tanksDrive";
 import { TanksHud } from "./tanksHud";
 import { atEdge, firstTouch, Gun, Held, TEAM_NAMES } from "./tanksLogic";
 import { BuildPanel, MainMenu, PeoplePanel, planName, type Plan } from "./tanksPanels";
@@ -51,7 +51,7 @@ export default function tanks(c: GameCtx): GameClient {
     if (!player || !g?.me) return;
     if (k === "build") { if (mayor() === meN) show("build"); else hud.shell.message("Only the mayor builds", undefined, "no", "now"); }
     else if (k === "people") show("people"); else if (k === "grab") say({ act: "grab" });
-    else if (k === "laser") held.beam(true); else if (k === "rocket") held.rocket(); else if (g.me.bag?.[k]) say({ act: "use", item: k });
+    else if (k === "laser") held.laser(); else if (k === "rocket") held.rocket(true); else if (g.me.bag?.[k]) say({ act: "use", item: k });
   }
 
   const teamOf = (n: number) => hud.rows.find((r) => r.n === n)?.team ?? -1;
@@ -80,15 +80,15 @@ export default function tanks(c: GameCtx): GameClient {
 
   // ---------------------------------------------------------------------------------------- shots
   const puff = (kind: Puff["kind"], x: number, y: number, a = 0, row = 0, who = 0) => { puffs.push({ kind, row, x, y, a, t0: last, who }); if (puffs.length > 60) puffs.shift(); };
-  const speedOf = (kind: number): number => [stat.cannon, stat.laser, stat.turret, stat.rocket][kind].speed;
+  const speedOf = (kind: number): number => (kind === 3 ? stat.rocket : kind === 2 ? stat.turret : stat.laser).speed;
   const fire = (s: Body, n: number, id: number, mine: boolean, far: number, stone: boolean, t0: number, kind: number, tm: number) => {
     shots.push({ id, mine, team: tm, x: s.x, y: s.y, a: s.a, from: Math.min(far, stat.muzzle), far, stone, t0, kind });
     if (kind === 2) { for (const p of things.placed.values()) if (p.kind === "turret" && Math.abs(p.x - s.x) < 0.1 && Math.abs(p.y - s.y) < 0.1) heads.set(p.id, { a: s.a, fired: last }); sfx("turret", s.x, s.y); return; }
-    moveOf(n, s).fired = last; if (kind !== 1) puff("muzzle", s.x, s.y, s.a, 0, n); sfx(kind === 3 ? "rocket" : kind ? "laser" : "cannon", s.x, s.y);
+    moveOf(n, s).fired = last; if (kind !== 1) puff("muzzle", s.x, s.y, s.a, 0, n); sfx(kind === 3 ? "rocket" : "laser", s.x, s.y);
   };
   const took = (keys: number) => {
     const what = foot || frozen ? 0 : gun.step(keys); if (!what) return;
-    const s = own.at, most = (what === 4 ? stat.rocket : what === 2 ? stat.laser : stat.cannon).range + stat.muzzle, far = rockAhead(map, s.x, s.y, Math.cos(s.a), Math.sin(s.a), most, near(s, most + 1));
+    const s = own.at, most = (what === 4 ? stat.rocket : stat.laser).range + stat.muzzle, far = rockAhead(map, s.x, s.y, Math.cos(s.a), Math.sin(s.a), most, near(s, most + 1));
     fire({ ...s }, meN, 0, true, far, far < most, last, what - 1, team);
   };
   /** A shot is over: what it struck shows where it struck. */
@@ -119,7 +119,7 @@ export default function tanks(c: GameCtx): GameClient {
     else if (e.k === "used") sfx("placed", e.x, e.y);
     else if (e.k === "took") { hud.shell.log(`You took ${e.c} × ${ITEM_NAMES[e.it]}`, "good"); sfx("placed", eye.x, eye.y); }
     else if (e.k === "no") hud.shell.message(NO[e.why] ?? "That isn't possible now", undefined, "no", "now");
-    else if (e.k === "known") hud.shell.log(`Research done: ${ITEM_NAMES[e.it]}`, "good");
+    else if (e.k === "known") { hud.shell.message(`${ITEM_NAMES[e.it]} research complete`); for (const line of opened(e.it, stat)) hud.shell.log(line, "good"); }
     else if (e.k === "lost") hud.shell.log(`The ${ITEM_NAMES[e.it]} factory is gone, and everything it made`, "warn");
     else if (e.k === "mayor") { const m = hud.rows.find((r) => r.n === e.n); hud.shell.message(e.n === meN ? "You are the mayor now" : `${m?.name ?? "Somebody"} is the mayor now`); }
     else if (e.k === "fell") { const by = hud.rows.find((r) => r.n === e.by); const ours = e.bt === team && team >= 0; hud.shell.log(`${by && e.how === "orbed" ? `${by.name} orbed ${TEAM_NAMES[e.tm]}'s city` : `${TEAM_NAMES[e.tm]}'s city is gone${by ? `: ${by.name} destroyed its last tank` : ""}`}${ours && e.pts ? `. ${e.pts} points for each of you` : ""}`, ours ? "good" : "normal"); }
@@ -153,7 +153,7 @@ export default function tanks(c: GameCtx): GameClient {
   const ku = (e: KeyboardEvent) => held.release(e.code);
   const pd = (e: PointerEvent) => {
     move(e); if (plan) { if (e.button === 0) put(e.shiftKey && plan !== "raze"); else drop(); return; }
-    if (e.button === 0) held.click(); else if (e.button === 2) held.beam();
+    if (e.button === 0) held.click(); else if (e.button === 2) held.rocket();
   };
   const pu = (e: PointerEvent) => { if (e.button === 0) held.mouse = false; else if (e.button === 2) held.right = false; };
   const blur = () => held.clear(), menu = (e: Event) => e.preventDefault();
@@ -174,11 +174,11 @@ export default function tanks(c: GameCtx): GameClient {
     m.push += (Math.max(-1, Math.min(1, (m.v - v) / Math.max(dt, 1e-3) / 12)) - m.push) * Math.min(1, dt / 0.08); m.v += (v - m.v) * Math.min(1, dt / 0.05);
     m.x = s.x; m.y = s.y; m.a = s.a; m.seen = last;
     const f = last - m.fired, kick = f < 0.03 ? f / 0.03 : f < 0.28 ? 1 - (f - 0.03) / 0.25 : 0;
-    out.x = s.x; out.y = s.y; out.a = out.turret = s.a; out.team = teamOf(n); out.left = m.left; out.right = m.right; out.speed = v;
+    out.x = s.x; out.y = s.y; out.a = out.turret = s.a; out.team = teamOf(n); out.mayor = teams.some((q) => q[1] === n); out.left = m.left; out.right = m.right; out.speed = v;
     out.gun = (kick * 7) / 64; out.lean = (m.push * 2 - kick * 2) / 64;
     return out;
   };
-  const T: TankLook = { x: 0, y: 0, a: 0, turret: 0, team: 0, left: 0, right: 0, speed: 0, gun: 0, lean: 0 };
+  const T: TankLook = { x: 0, y: 0, a: 0, turret: 0, team: 0, mayor: false, left: 0, right: 0, speed: 0, gun: 0, lean: 0 };
   const walker = (n: number, s: Body, dt: number) => {
     const m = moveOf(n, s), d = Math.hypot(s.x - m.x, s.y - m.y); m.x = s.x; m.y = s.y; m.seen = last;
     const goes = d / Math.max(dt, 1e-3) > 0.4, feet = m.stride % (STRIDE / 2) < 0.1; // stands still only with the feet together
@@ -221,13 +221,6 @@ export default function tanks(c: GameCtx): GameClient {
     if (me) { if (foot) feet.push({ n: meN, s: me, team }); else cars.push({ n: meN, s: me }); }
     fly(at); perf.tanks = cars.length; perf.shots = shots.length;
 
-    stat.sites.forEach((s: Site, i: number) => {
-      if (!seen(s[0], s[1], 20)) return;
-      const y = cellBox(s, stat.cell), left = s[2] < 0, k = stat.wall;
-      A.put(q, "cell", left ? 1 : 0, y[0] - k, y[1] - k, 0, i);
-      const opens = last - (gates[i] ?? -9), open = opens < 0.4 ? opens / 0.4 : opens < 1.6 ? 1 : opens < 2 ? (2 - opens) / 0.4 : 0; // its gate, beside the yard
-      A.put(q, "cell-gate", Math.round(open * 5), left ? y[0] - k / 2 : y[0] + y[2] + k / 2, y[1] + y[3] / 2, 0, i);
-    });
     for (let i = wrecks.length - 1; i >= 0; i--) {
       const r = wrecks[i], age = last - r.t0; if (age > WRECK_S) { wrecks.splice(i, 1); continue; }
       if (age < 0) { continue; } q.globalAlpha = Math.min(1, WRECK_S - age); A.wreck(q, r.x, r.y, r.a); q.globalAlpha = 1;
@@ -240,6 +233,10 @@ export default function tanks(c: GameCtx): GameClient {
     // shadows are part of the pictures and fall down and right, so what stands further that way comes later
     const stand = [...[...things.buildings.values()].map((b) => ({ z: b.x + b.y + 6, b, p: null })), ...[...things.placed.values()].filter((p) => p.kind === "wall").map((p) => ({ z: p.x + p.y, b: null, p }))].sort((m, n) => m.z - n.z);
     for (const { b, p } of stand) if (b) { A.city(b.team); A.building(q, b, b.kind === "centre" || b.housed, last); } else A.wall(q, p!);
+    for (const b of things.buildings.values()) if (b.kind === "centre" && seen(b.x + 3, b.y + 3, 6)) { // the gate between its holding cell and its bay
+      const y = cellBox(stat.sites[b.team], stat.cell), opens = last - (gates[b.team] ?? -9), open = opens < 0.4 ? opens / 0.4 : opens < 1.6 ? 1 : opens < 2 ? (2 - opens) / 0.4 : 0;
+      A.put(q, "cell-gate", Math.round(open * 5), y[0] + y[2] / 2, y[1] + y[3] + 0.25, 0, b.team);
+    }
     for (let i = doomed.length - 1; i >= 0; i--) {
       const { b, t: at } = doomed[i]; if (last < at) { A.building(q, b, false, last); continue; }
       const x = b.x + 3, y = b.y + 3; doomed.splice(i, 1); puff("building", x, y); rubble.push({ x, y, bay: b.kind !== "house" && b.kind !== "research", t0: last + 9 / FX.building[1] });
@@ -257,7 +254,7 @@ export default function tanks(c: GameCtx): GameClient {
       if (o && !foot && last - h.fired > 0.15) { const want = Math.atan2(o.y - p.y, o.x - p.x), d = Math.atan2(Math.sin(want - h.a), Math.cos(want - h.a)); h.a += d * Math.min(1, dt * 10); }
       q.globalAlpha = p.type === 2 && p.team === team ? 0.5 : 1; A.head(q, p, h.a, last - h.fired, last); q.globalAlpha = 1;
     }
-    for (const s of shots) { const d = Math.min(s.far, s.from + (last - s.t0) * speedOf(s.kind)); if (s.kind === 2) A.put(q, "shot-turret", 0, s.x + Math.cos(s.a) * d, s.y + Math.sin(s.a) * d, s.a); else if (s.kind === 3) A.put(q, "shot-rocket", Math.floor(last * 16) % 4, s.x + Math.cos(s.a) * d, s.y + Math.sin(s.a) * d, s.a); else A.put(q, s.kind ? "shot-laser" : "shot-cannon", 0, s.x + Math.cos(s.a) * d, s.y + Math.sin(s.a) * d, s.a, s.team); }
+    for (const s of shots) { const d = Math.min(s.far, s.from + (last - s.t0) * speedOf(s.kind)); if (s.kind === 2) A.put(q, "shot-turret", 0, s.x + Math.cos(s.a) * d, s.y + Math.sin(s.a) * d, s.a); else if (s.kind === 3) A.put(q, "shot-rocket", Math.floor(last * 16) % 4, s.x + Math.cos(s.a) * d, s.y + Math.sin(s.a) * d, s.a); else A.put(q, "shot-laser", 0, s.x + Math.cos(s.a) * d, s.y + Math.sin(s.a) * d, s.a, s.team); }
     for (let i = puffs.length - 1; i >= 0; i--) {
       const p = puffs[i], [n, fps] = FX[p.kind], f = Math.floor((last - p.t0) * fps); if (f >= n) { puffs.splice(i, 1); continue; }
       let { x, y, a } = p;
@@ -276,7 +273,7 @@ export default function tanks(c: GameCtx): GameClient {
 
   return {
     state(view: any, fx: any[], s: any | undefined, now: number) {
-      if (s) { stat = s; gun.every = s.cannon.every; gun.beamEvery = s.laser.every; gun.rocketEvery = s.rocket.every; things = new Things(s.sites.flatMap((q: Site) => cellWalls(q, s.cell, s.wall))); hud.map(map); load(); }
+      if (s) { stat = s; gun.every = s.laser.every; gun.rocketEvery = s.rocket.every; things = new Things(); hud.map(map); load(); }
       if (!stat) return;
       g = view; clock.view(view.t, now);
       const m = view.me ?? null, menu = view.menu;
@@ -305,7 +302,7 @@ export default function tanks(c: GameCtx): GameClient {
       }
       onBay = !!m && !foot && [...things.buildings.values()].some((b) => b.team === team && b.kind === "factory" && b.stock > 0 && m.x >= b.x && m.x <= b.x + 6 && m.y >= b.y + 4 && m.y <= b.y + 6);
       if (plan && mayor() !== meN) drop();
-      hud.view(view, stat, meN, city, mayor(), onBay);
+      hud.view(view, stat, meN, city, mayor(), onBay, [...things.buildings.values()].some((b) => b.team === team && b.kind === "factory" && b.item === "laser"));
       start.view(player && last >= fallT ? menu : undefined, hud.rows, teams, stat);
       if (city && m) { if (art && filled !== team) { filled = team; build.fill(art, stat, team); } build.view(city, stat, m.coins); people.view(city, hud.rows, team, meN, mayor(), stat.perCity); }
       const here = new Set<number>(); orbs.clear();

@@ -75,9 +75,6 @@ class Game(BaseGame):
         self.steps = 0
         self.board_v = 0
         self.ai = Bots(self)
-        self.walls = [w for s in self.map.sites for w in cell_walls(s)]
-        for i, w in enumerate(self.walls):
-            self.field.block(i - len(self.walls), w)  # below every other id: the page drives against them first too
 
     # ---------------------------------------------------------------- people
     def add_player(self, pid, name):
@@ -457,13 +454,11 @@ class Game(BaseGame):
                     p.tank[3] = 0.0
                     continue
                 p.tank[:] = drive.drive(self.map, *p.tank, keys, self.field.around(p.tank[0], p.tank[1]), D.ORB_SLOW if p.bag.get("orb") else 1.0)
-                if p.cd <= 1e-9 and keys & (D.FIRE | D.BEAM | D.ROCKET):
+                if p.cd <= 1e-9 and keys & (D.FIRE | D.ROCKET):
                     if keys & D.ROCKET and p.bag.get("rocket", 0) > 0:
                         self._fire(p, "rocket")
-                    elif keys & D.BEAM and p.bag.get("laser", 0) > 0:
+                    elif keys & D.FIRE and p.bag.get("laser", 0) > 0:
                         self._fire(p, "laser")
-                    elif keys & D.FIRE:
-                        self._fire(p, None)
             elif p.foot is not None:
                 p.foot[:] = drive.walk(self.map.sites[p.team], p.foot[0], p.foot[1], p.foot[2], keys)
                 p.cell_t -= dt
@@ -562,12 +557,11 @@ class Game(BaseGame):
         self.fx[-1].update(x=round(x, 2), y=round(y, 2), a=round(a, 3), d=round(far, 2))
 
     def _fire(self, p, item):
-        """The cannon, or a carried "laser" or "rocket"."""
-        w = {"laser": D.LASER, "rocket": D.ROCKETS}.get(item, D.CANNON)
+        """One "laser" or "rocket" of those they carry."""
+        w = D.LASER if item == "laser" else D.ROCKETS
         p.cd = w["every"]
-        if item:
-            p.bag[item] -= 1
-        self._shoot(p.tank[0], p.tank[1], p.tank[2], w["range"] + D.MUZZLE, w["dmg"], w["speed"], p.team, p.n, kind={"laser": 1, "rocket": 3}.get(item, 0))
+        p.bag[item] -= 1
+        self._shoot(p.tank[0], p.tank[1], p.tank[2], w["range"] + D.MUZZLE, w["dmg"], w["speed"], p.team, p.n, kind=1 if item == "laser" else 3)
 
     def _works(self, team, type_):
         c = self.cities.get(team)
@@ -822,9 +816,8 @@ class Game(BaseGame):
         return out
 
     def static(self):
-        gun = {k: D.CANNON[k] for k in ("every", "range", "speed")}
         return {"sites": self.map.sites, "teams": list(D.TEAMS), "viewArea": D.VIEW_AREA, "aspect": [D.ASPECT_MIN, D.ASPECT_MAX], "cell": D.CELL,
-                "wall": D.CELL_WALL, "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE, "cannon": gun,
+                "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE,
                 "laser": {k: D.LASER[k] for k in ("every", "range", "speed")}, "rocket": {k: D.ROCKETS[k] for k in ("every", "range", "speed")}, "orbSlow": D.ORB_SLOW, "turret": {"range": D.TURRET_RANGE, "speed": D.TURRET_SPEED},
                 "perCity": D.PER_CITY, "items": list(D.ITEMS), "soon": [], "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
                 "orbCost": D.ORB_COST, "reach": D.REACH, "grid": D.GRID, "kept": [kept(s) for s in self.map.sites], "houseRange": D.HOUSE_RANGE,
@@ -837,13 +830,6 @@ def view_box(aspect) -> tuple:
     """How wide and high a window of this shape (width / height) shows the map, in tiles."""
     a = min(D.ASPECT_MAX, max(D.ASPECT_MIN, aspect))
     return math.sqrt(D.VIEW_AREA * a), math.sqrt(D.VIEW_AREA / a)
-
-
-def cell_walls(site) -> list:
-    """The four walls round a site's holding cell, outside its yard (x, y, w, h)."""
-    x, y, w, h = drive.cell_box(site)
-    k = D.CELL_WALL
-    return [(x - k, y - k, w + 2 * k, k), (x - k, y + h, w + 2 * k, k), (x - k, y, k, h), (x + w, y, k, h)]
 
 
 def first_touch(x, y, ux, uy, cx, cy, r):

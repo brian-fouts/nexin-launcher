@@ -3,7 +3,7 @@
 made there too and the fixture is written again (arcade/tools/tanks_drive_record.py)."""
 import math
 
-from .tanks_data import (SPAWN, CELL_WALL, ACCEL, BACK, CELL, DT, FWD, LEFT, REVERSE, RIGHT, SPEED, TANK_R, TURN, WALK, WALK_R)
+from .tanks_data import (SPAWN, ACCEL, BACK, CELL, DT, FWD, LEFT, REVERSE, RIGHT, SPEED, TANK_R, TURN, WALK, WALK_R)
 from .tanks_map import ROCK
 
 
@@ -80,19 +80,16 @@ def walk(site, x: float, y: float, a: float, keys: int) -> tuple:
 
 
 def kept(site) -> list:
-    """Ground of a site nobody may build on: where tanks arrive, the holding cell, and the way out of its gate."""
-    cx, cy, sx, sy = site
-    x, y, w, h = cell_box(site)
-    k = CELL_WALL
+    """Ground of a site nobody may build on: where tanks arrive."""
+    cx, cy, _, sy = site
     y0 = cy + SPAWN[1] * sy
-    return [(cx - 5.0, y0 - 1.5, 10.0, 3.0), (x - k - (0 if sx > 0 else 2.0), y - k, w + 2 * k + 2.0, h + 2 * k)]
+    return [(cx - 5.0, y0 - 1.5, 10.0, 3.0)]
 
 
 def cell_box(site) -> tuple:
-    """The yard of a site's holding cell on the map (x, y, w, h), mirrored with the site."""
-    cx, cy, sx, sy = site
+    """The yard of a city's holding cell on the map (x, y, w, h): in its command centre, which looks the same on every site."""
     x, y, w, h = CELL
-    return cx + (x if sx > 0 else -x - w), cy + (y if sy > 0 else -y - h), w, h
+    return site[0] + x, site[1] + y, w, h
 
 
 def rock_ahead(m, x: float, y: float, ux: float, uy: float, far: float, boxes=()) -> float:

@@ -7,7 +7,7 @@ from pathlib import Path
 from arcade.games import tanks_data as D
 from arcade.games import tanks_drive as drive
 from arcade.games import tanks_map
-from arcade.games.tanks import cell_walls
+from arcade.games.tanks_data import BAY, BUILD
 
 FILE = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/tanksDrive.fixture.json"
 
@@ -16,10 +16,10 @@ def record() -> dict:
     m = tanks_map.load()
     rng = random.Random(7)
     drives = []
-    # past the cell's walls, into lava and rock, over a mirrored corner, and at the edge of the world
+    # past command centres, into lava and rock, over a mirrored corner, and at the edge of the world
     for x, y in ((76, 82), (70, 80), (88, 66), (440, 80), (440, 430), (60, 430), (256, 250), (5, 200), (112, 92), (46, 66)):
         x, y = drive.push_out(m, float(x), float(y), D.TANK_R)
-        walls = [w for s in m.sites for w in cell_walls(s) if abs(w[0] - x) < 40 and abs(w[1] - y) < 40]
+        walls = [w for s in m.sites for w in [(s[0] - 3, s[1] - 3, BUILD, BUILD - BAY)] if abs(w[0] - x) < 40 and abs(w[1] - y) < 40]
         s, keys, out, k = (x, y, rng.uniform(-3, 3), 0.0), [], [], 0
         start = s
         for i in range(300):

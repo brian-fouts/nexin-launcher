@@ -9,8 +9,8 @@ export interface Sheet { emblem?: [number, number][]; smoke?: [number, number][]
 type Pic = CanvasImageSource & { width: number; height: number };
 const DIR = "/art-textures/tanks/";
 /** Sheets with a layer of paint that takes the team's colour. */
-export const PAINTED = ["tank-hull", "tank-turret", "tank-barrel", "shot-cannon", "driver", "cell", "cell-gate"] as const;
-export const PLAIN = ["tank-track", "tank-shadow", "tank-wreck", "emblems", "fx-muzzle", "fx-hit", "fx-explosion"] as const;
+export const PAINTED = ["tank-hull", "tank-turret", "tank-barrel", "mayor-hull", "mayor-turret", "mayor-barrel", "driver", "cell-gate"] as const;
+export const PLAIN = ["tank-track", "tank-shadow", "mayor-shadow", "tank-wreck", "emblems", "fx-muzzle", "fx-hit", "fx-explosion"] as const;
 /** The same for cities (city.json): buildings, turrets, walls, and what lies about. */
 export const CITY_PAINTED = ["b-command", "b-house", "b-research", "b-factory", "b-hospital", "turret-base", "turret-head", "turret-off", "wall", "shot-laser"] as const;
 export const CITY_PLAIN = ["b-command-dark", "b-house-dark", "b-research-dark", "b-factory-dark", "b-hospital-dark", "b-rubble", "emblems-roof", "emblems-command", "items-roof", "items-bay", "mine", "dfg", "bomb",
@@ -44,7 +44,7 @@ export function painted(base: Pic, paint: Pic, hex: string): HTMLCanvasElement {
 }
 
 /** How a tank stands: `gun` is how far its barrel is pushed back (tiles), `lean` how far the body sits off its tracks. */
-export interface TankLook { x: number; y: number; a: number; turret: number; team: number; left: number; right: number; speed: number; gun: number; lean: number }
+export interface TankLook { x: number; y: number; a: number; turret: number; team: number; /** the mayor's own model */ mayor: boolean; left: number; right: number; speed: number; gun: number; lean: number }
 
 export class TanksArt {
   private teams = new Map<string, Pic>();
@@ -79,18 +79,19 @@ export class TanksArt {
   }
 
   tank(g: CanvasRenderingContext2D, t: TankLook) {
+    const kind = t.mayor ? "mayor" : "tank";
     const c = Math.cos(t.a), s = Math.sin(t.a), side = 0.72; // the middle of a track, from the tank's
     const at = (f: number, r: number): [number, number] => [t.x + c * f - s * r, t.y + s * f + c * r];
-    this.put(g, "tank-shadow", 0, t.x + SHADE.hull, t.y + SHADE.hull, t.a);
+    this.put(g, `${kind}-shadow`, 0, t.x + SHADE.hull, t.y + SHADE.hull, t.a);
     this.put(g, "tank-track", trackFrame(t.left, t.speed), ...at(0, -side), t.a);
     this.put(g, "tank-track", trackFrame(t.right, t.speed), ...at(0, side), t.a, -1, true);
-    const [hx, hy] = at(t.lean, 0), [hi, hr] = heading(t.a, this.data["tank-hull"].frames);
-    this.put(g, "tank-hull", hi, hx, hy, hr, t.team);
-    const [px, py] = at(PIVOT + t.lean, 0), [ti, tr] = heading(t.turret, this.data["tank-turret"].frames);
+    const [hx, hy] = at(t.lean, 0), [hi, hr] = heading(t.a, this.data[`${kind}-hull`].frames);
+    this.put(g, `${kind}-hull`, hi, hx, hy, hr, t.team);
+    const [px, py] = at(PIVOT + t.lean, 0), [ti, tr] = heading(t.turret, this.data[`${kind}-turret`].frames);
     const gx = px - Math.cos(t.turret) * t.gun, gy = py - Math.sin(t.turret) * t.gun;
-    this.put(g, "tank-shadow", 2, gx + SHADE.barrel, gy + SHADE.barrel, t.turret);
-    this.put(g, "tank-barrel", 0, gx, gy, t.turret, t.team);
-    this.put(g, "tank-turret", ti, px, py, tr, t.team);
+    this.put(g, `${kind}-shadow`, 2, gx + SHADE.barrel, gy + SHADE.barrel, t.turret);
+    this.put(g, `${kind}-barrel`, 0, gx, gy, t.turret, t.team);
+    this.put(g, `${kind}-turret`, ti, px, py, tr, t.team);
     const back = 0.2; // the emblem lies on the rear half of the roof
     this.put(g, "emblems", t.team, px - Math.cos(t.turret) * back, py - Math.sin(t.turret) * back, t.turret);
   }

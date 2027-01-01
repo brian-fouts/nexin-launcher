@@ -6,7 +6,7 @@ import pytest
 
 from arcade.games import tanks_data as D
 from arcade.games.tanks import MENU, Game, kept
-from arcade.tests.test_tanks import game, put, run
+from arcade.tests.test_tanks import arm, game, put, run
 
 
 def act(g, pid, name, **more):
@@ -45,6 +45,7 @@ def test_everybody_arrives_in_the_main_menu_and_starts_a_city():
     assert v["menu"]["news"] is None and "me" not in v and "th" not in v
     act(g, "a", "start", site=2)
     p = g.players["a"]
+    assert [b.kind for b in g.cities[2].buildings.values()] == ["centre"] and p.bag == {}
     assert p.team == 2 and p.tank and g.teams[2].mayor == p.n and g.cities[2].coins == D.START_COINS
     g.add_player("b", "Bo")
     act(g, "b", "start", site=2)
@@ -149,14 +150,14 @@ def test_nonsense_builds_nothing(bad):
     assert len(city(g).buildings) == 2
 
 
-def test_nobody_builds_over_the_cell_the_arrival_ground_or_a_tank():
+def test_nobody_builds_over_the_arrival_ground_or_a_tank():
     g = game(1)
     rich(g)
     for x, y, w, h in kept(city(g).site):
         build(g, "house", x=int(x) + (int(x) - 73) % 2, y=int(y) + (int(y) - 73) % 2)
     put(g, "p1", 94, 74)
     build(g, "house")
-    assert city(g).count("house") == 1 and len(heard(g, "no", why="room")) == 3
+    assert city(g).count("house") == 1 and len(heard(g, "no", why="room")) == 2
 
 
 def test_a_building_stops_tanks_but_its_bay_lets_them_in():
@@ -184,7 +185,7 @@ def test_research_then_a_factory_makes_items_and_a_tank_takes_them_from_the_bay(
     act(g, "p1", "grab")
     assert g.players["p1"].bag == {"laser": 3} and f.stock == 0
     put(g, "p1", 94, 91)
-    run(g, 0.05, p1=D.BEAM)
+    run(g, 0.05, p1=D.FIRE)
     assert g.players["p1"].bag["laser"] == 2 and heard(g, "shot", w=1)
 
 
@@ -239,6 +240,7 @@ def test_a_building_without_housing_falls_to_one_shot_and_a_housed_one_does_not(
     b = build(g, "factory", "wall")
     assert b.housed
     put(g, "p2", 94, 83, -math.pi / 2)
+    arm(g, "p2")
     run(g, 1, p2=D.FIRE)
     assert b.id in c.buildings
     act(g, "p1", "raze", id=c.find("house").id)
@@ -278,6 +280,7 @@ def test_a_dfg_holds_a_rival_for_three_seconds():
     act(g, "p1", "use", item="dfg")
     put(g, "p1", 100, 80)
     put(g, "p2", 98.3, 92)
+    arm(g, "p2")
     run(g, 0.1, p2=D.FWD)
     x = g.players["p2"].tank[0]
     run(g, D.FREEZE - 0.3, p2=D.FWD | D.FIRE)
@@ -353,7 +356,7 @@ def test_a_full_game_with_big_cities_is_quick_and_small():
     took, sizes = [], []
     for k in range(240):
         for pid, p in g.players.items():
-            p.hp = 10 ** 9
+            p.hp, p.bag["laser"] = 10 ** 9, 99
             g.command(pid, {"n": p.last + 1, "k": [D.FIRE | (D.LEFT if p.n % 2 else D.FWD)]})
         t0 = time.perf_counter()
         g.step(D.DT)
@@ -372,12 +375,12 @@ def test_rockets_wait_for_the_orb_research():
     assert build(g, "research", "rocket") is not None
 
 
-def test_the_holding_cell_stops_tanks_and_shots():
+def test_the_command_centre_with_its_cell_stops_tanks_and_shots():
     g = game(2)
-    x, y, w, h = g.walls[1]  # its lower wall
-    put(g, "p1", x + w / 2, y + 4, -math.pi / 2)
+    x, y, w, h = city(g).centre.solid
+    put(g, "p1", x + 2, y + h + 3, -math.pi / 2)
     run(g, 2, p1=D.FWD)
     assert g.players["p1"].tank[1] >= y + h + D.TANK_R - 1e-6
-    act(g, "p1", "here")
+    arm(g, "p1")
     run(g, 0.1, p1=D.FIRE)
     assert heard(g, "shot")[-1]["d"] < 3

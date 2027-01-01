@@ -86,27 +86,6 @@ def blaze(w, h, cx, cy, spikes, reach, seed, cone=None):
 
 def on(top, under): return top + under * (1 - top[..., 3:])
 
-# -------------------------------------------------------------------------------------------------------------- shell
-def shell():
-    S = 8; W, H = 40 * S, 16 * S; y, x = np.mgrid[0:H, 0:W].astype(F); x = (x + 0.5) / S; y = (y + 0.5) / S - 8
-    t = np.clip((40 - x) / 8.5, 0, 1); r = np.where(x > 31.5, 3.6 * np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1)), 3.6); r = np.where((x > 22) & (x < 24.2), 4.0, r)  # ogive nose, driving band
-    body = (x >= 20) & (x <= 39.9); u = y / np.maximum(r, 0.05)
-    grey = 0.27 + 0.42 * np.exp(-((u + 0.40) / 0.30) ** 2) - 0.10 * smooth(0.2, 1.0, u); col = np.repeat(grey[..., None], 3, -1) * F([1.0, 1.01, 1.03])
-    band = (x > 22) & (x < 24.2); col = np.where(band[..., None], col * F([1.45, 1.05, 0.62]), col); col = np.where(((x > 31.2) & (x < 31.8))[..., None], col * 0.55, col)
-    n = sample(noise(7), np.arange(W) / S * 3.2, np.arange(H) / S * 3.2, np.zeros(1))[:, :, 0]
-    b = np.clip((20.5 - x) / 19.5, 0, 1); outer = 3.7 * (1 - b) ** 0.55 * (0.80 + 0.42 * n); core = 1.9 * (1 - b * 1.25).clip(0) ** 0.8
-    tail = (x < 20.5) & (np.abs(y) < outer); mid = tail & (np.abs(y) < core)
-    solid = (body & (np.abs(y) < r)) | tail
-    # 1 px dark edge round everything
-    edge = np.zeros_like(solid); k = S
-    for a in range(24): edge |= np.roll(solid, (round(k * math.sin(a * math.pi / 12)), round(k * math.cos(a * math.pi / 12))), (0, 1)) if a % 1 == 0 else edge
-    edge[:, -1:] = False
-    base = np.zeros((H, W, 4), F); base[edge] = (0.055, 0.050, 0.047, 0.85); base[tail] = (0.62, 0.60, 0.56, 1)
-    base[mid] = (1.0, 0.965, 0.86, 1); m = body & (np.abs(y) < r); base[m] = np.concatenate([col, np.ones((H, W, 1), F)], -1)[m]
-    paint = np.zeros((H, W, 4), F); paint[..., :3] = 1; paint[..., 3] = (tail & ~mid).astype(F)
-    f = lambda a: straight(premul(a).reshape(16, S, 40, S, 4).mean((1, 3)))
-    save("shot-cannon", [f(base)], 1, 40, 8, [f(paint)], quality=95)
-
 # ------------------------------------------------------------------------------------------------------------- muzzle
 def muzzle():
     W, H = 96, 64; at = (0, 0.5); out = []
@@ -168,4 +147,4 @@ def explosion():
     save("fx-explosion", out, 4, 128, 128, fps=20, add=2, wreckAt=4)
 
 if __name__ == "__main__":
-    for f in sys.argv[1:] or ["shell", "muzzle", "hit", "explosion"]: globals()[f]()
+    for f in sys.argv[1:] or ["muzzle", "hit", "explosion"]: globals()[f]()

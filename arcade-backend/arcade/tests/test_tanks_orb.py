@@ -5,7 +5,7 @@ import pytest
 
 from arcade.games import tanks_data as D
 from arcade.games.tanks import MENU, Game
-from arcade.tests.test_tanks import game, put, run
+from arcade.tests.test_tanks import arm, game, put, run
 from arcade.tests.test_tanks_game import act, build, city, give, heard, rich
 
 
@@ -89,6 +89,7 @@ def test_losing_the_factory_takes_the_orb_out_of_your_hands():
 def test_three_rival_shots_destroy_an_orb_on_its_bay_and_your_own_do_not():
     g = game(5)
     c, b = orb_factory(g)
+    arm(g, "p5", "p2")
     put(g, "p5", b.x + 3, b.y + 12, -math.pi / 2)
     run(g, 2, p5=D.FIRE)
     assert b.stock == 1 and c.orb_hits == 0

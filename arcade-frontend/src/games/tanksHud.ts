@@ -2,7 +2,7 @@
 // health, the minimap, and a column of players per city. Fixed size, nothing over the play view.
 import { Hud } from "./hud";
 import type { TanksArt } from "../art/tanksArt";
-import { ITEM_DOES, ITEM_KEYS, ITEM_NAMES, type Own } from "./tanksCity";
+import { ITEM_DOES, ITEM_KEYS, ITEM_NAMES, noGun, type Own } from "./tanksCity";
 import { columns, killLine, rowsOf, shortColumns, TEAM_HEX, TEAM_NAMES, type Row } from "./tanksLogic";
 import { LAVA, ROCK, type Box, type TankMap } from "./tanksDrive";
 import type { GameCtx } from "./types";
@@ -56,7 +56,7 @@ export class TanksHud {
     this.shell.bar.picture("build", art.portrait("house", null, -1, 96)); this.shell.bar.picture("people", art.portrait("centre", null, -1, 96)); this.shell.bar.picture("grab", art.portrait("factory", null, -1, 96));
   }
 
-  view(g: any, stat: any, meN: number, own: Own | null, mayor: number, onBay: boolean) {
+  view(g: any, stat: any, meN: number, own: Own | null, mayor: number, onBay: boolean, lasers = false) {
     const wide = (this.shell.bar.el.clientWidth || 1920) >= 1600, team = this.rows.find((r) => r.n === meN)?.team ?? -1;
     if (g.board || wide !== this.wide) {
       if (g.board) this.rows = rowsOf(g.board); this.wide = wide; const t = this.rows.find((r) => r.n === meN)?.team ?? team;
@@ -67,7 +67,9 @@ export class TanksHud {
     this.shell.resources(home ? [{ key: "coins", icon: "Coins", value: g.me.coins, title: "Your city's coins" }, ...(own ? [{ key: "inc", icon: "Income", value: `${own.inc > 0 ? "+" : ""}${own.inc} a second`, title: "Coins your city earns each second" }] : []), { key: "score", icon: "Score", value: home.score, title: "Your score in this game" }, { key: "kills", icon: "Kills", value: home.kills, title: "Rival tanks you destroyed" }] : []);
     const cell: number | undefined = g.me?.cell, hp = g.me ? Math.max(0, g.me.hp) : 0;
     this.shell.select(g.menu ? { title: "Main menu", text: "Choose a city" } : !g.me ? { title: "Watching" } : cell !== undefined ? { title: "Holding cell", text: `A new tank in ${Math.ceil(cell)} s` }
-      : g.me.fz ? { title: "Held by a DFG", text: `Free in ${Math.ceil(g.me.fz)} s` } : g.me.bag?.orb ? { title: "Orb on board", text: "9 drops it on a rival's command centre" } : onBay ? { title: "In your tank", text: "F takes what lies on this bay" } : { title: "In your tank", text: "WASD drive · Space fires · E laser · F take" });
+      : g.me.fz ? { title: "Held by a DFG", text: `Free in ${Math.ceil(g.me.fz)} s` } : g.me.bag?.orb ? { title: "Orb on board", text: "9 drops it on a rival's command centre" } : onBay ? { title: "In your tank", text: "F takes what lies on this bay" }
+      : !g.me.bag?.laser && !g.me.bag?.rocket ? { title: "No gun yet", text: noGun(own, lasers, mayor === meN) }
+      : { title: "In your tank", text: "WASD drive · Space fires · Q rocket · F take" });
     const key = g.me ? `${hp}/${stat.health}` : "";
     if (key !== this.lifeKey) { this.lifeKey = key; this.num.textContent = key.replace("/", " / "); this.fill.style.width = `${(hp / stat.health) * 100}%`; this.life.style.visibility = key ? "" : "hidden"; }
     const bag = g.me?.bag ?? {}, tank = !!g.me && cell === undefined;

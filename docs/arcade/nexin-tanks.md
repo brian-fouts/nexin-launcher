@@ -1,6 +1,6 @@
 # Nexin Tanks
 
-Status: **being built in small steps** (2026-12-31). Build 1: driving, the cannon, the holding cell. Build 2: cities, coins, research,
+Status: **being built in small steps** (2026-12-31). Build 1: driving, shooting, the holding cell. Build 2: cities, coins, research,
 factories, turrets, traps, mayors and joining. Build 3: orbs, rockets, city pointers, bots, scores. Where the game differs from the
 plan below, [As built](#as-built) says so.
 
@@ -280,17 +280,25 @@ before step 2.
 | Thing | Value | What it means |
 |---|---|---|
 | Tank health | 100 | When it runs out you wait 15 s in the holding cell |
-| Cannon | 20 damage, one shot per 0.5 s, 12-tile range, unlimited | Kills a tank in 5 hits, 2.0 s |
+| No gun | You start defenseless, and every time you leave the holding cell too | Drive away, or back to your laser factory |
 | Laser | 25 damage, one per 0.5 s, 13-tile range, carried | Kills a tank in 4 hits, 1.5 s |
 | Rocket | 40 damage, one per 0.6 s, 14-tile range, carried | Kills a tank in 3 hits, 1.2 s |
 | Base turret | 200 health, 10 damage per 0.5 s, fires at tanks within 10 tiles | Kills a tank that doesn't dodge in 4.5 s, and takes as long to destroy; two turrets beat one tank |
-| Plasma turret | 400 health, 20 damage per 0.5 s, fires at tanks within 10 tiles | Kills a tank that doesn't dodge in 2 s, and takes 9.5 s of cannon fire to destroy |
-| Sleeper turret | 100 health, 5 damage per 0.5 s, fires at tanks within 10 tiles, invisible until it fires | Kills a tank that doesn't dodge in 9.5 s, and takes 2 s of cannon fire to destroy |
-| Wall | A block of 2 x 2 tiles, 300 health | 7 s of cannon fire, or one bomb |
+| Plasma turret | 400 health, 20 damage per 0.5 s, fires at tanks within 10 tiles | Kills a tank that doesn't dodge in 2 s, and takes 16 lasers, 7.5 s, to destroy |
+| Sleeper turret | 100 health, 5 damage per 0.5 s, fires at tanks within 10 tiles, invisible until it fires | Kills a tank that doesn't dodge in 9.5 s, and takes 4 lasers, 1.5 s, to destroy |
+| Wall | A block of 2 x 2 tiles, 300 health | 12 lasers, 5.5 s, or one bomb |
+
+**No free gun** (owner: "if i haven't built a laser factory and picked up an item it produces, then i cannot shoot. eventually i can
+build a bazooka factory and get better guns. but you start off defenseless"): a tank fires only what it carries, lasers first and
+rockets much later. Bots live by the same rule: an unarmed bot doesn't fight or raid, and goes for lasers first.
+
+**The mayor's tank** (owner: "the model of the mayor needs to be quite distinctive compared to the other tanks") is a model of its own:
+brass skirts over the tracks, an eight-sided turret and two guns. Whoever is mayor drives it, a bot too, and it changes the
+moment the post does. It drives, shoots and takes hits exactly like any other tank, so it only tells everybody who to go for.
 
 **Holding cell** (owner: "in the original, dying meant re-applying to join the city. lets say instead there is a holding cell
-in your city ... where you are stuck there for like 15 seconds"): a small walled yard beside the command centre, like Skimmer
-Skirmish's holding pen. **In the cell you are a person on foot, not a tank**
+in your city ... where you are stuck there for like 15 seconds"): a small walled yard **inside the command centre** (owner: "the
+holding cell is part of the city center, not a seperate building"), its gate opening onto the centre's bay. **In the cell you are a person on foot, not a tank**
 (owner: "when you are in the holding cell, you are a human - not a tank"). You can walk around inside, in any direction and at
 walking pace, but you can't shoot, use items or be hit. After 15 s the gate opens and you are back in a tank beside it.
 A mayor who dies hands the
@@ -298,19 +306,19 @@ city to a teammate still in a tank; see [Roles](#roles). If the whole team ends 
 
 **Driving and shooting** (owner: "there is no strafing. tanks drive straight ahead, and they shoot straight ahead"):
 
-- A tank moves only along the way it is facing, and its cannon, lasers and rockets fire only that way. To shoot at something you
+- A tank moves only along the way it is facing, and its lasers and rockets fire only that way. To shoot at something you
   have to point the whole tank at it.
 - It turns half a circle per second, on the spot or while driving, reaches 6 tiles/s or stops in half a second, and
   reverses at half speed. Turning at full speed takes a circle about 4 tiles across.
 
 **Every projectile flies in a straight line** (owner: "there is no such thing as guided missiles or anything like that"):
-cannon shots, laser bolts, rockets and turret bullets. Nothing homes in, curves or changes course after it is fired, and this holds for
+laser bolts, rockets and turret bullets. Nothing homes in, curves or changes course after it is fired, and this holds for
 any weapon added later. Players point their tank ahead of a moving target themselves; only turrets
 work out the lead.
 
 **Friendly fire is on** (owner: "you can shoot your allies and trick enemy turrets to shoot their own team"):
 
-- Cannon shots, laser bolts, rockets and turret bullets hit the first tank in their path, whoever it belongs to, for full damage.
+- Laser bolts, rockets and turret bullets hit the first tank in their path, whoever it belongs to, for full damage.
 - Turrets only ever aim at rivals, but they don't care who is in between. Drive so that a defender is between you and their
   turret, and the turret shoots its own teammate. A bullet that misses you can hit a defender behind you too.
 - If a turret kills its own teammate, the rival it was aiming at gets the kill, with its score and coins.
@@ -356,7 +364,7 @@ should be precisely 100%"):
 - Hits are checked along the bullet's whole path each step, so a fast bullet can't skip past a tank.
 - Nothing makes a tank unseen: there is no cloaking (owner). Only sleepers, mines and DFGs hide. A turret sees every rival tank in its range.
 
-The cannon outranges every turret on purpose: an undefended turret line can be picked apart, so defenders still matter.
+Lasers outrange every turret on purpose: an undefended turret line can be picked apart, so defenders still matter.
 
 ### Buildings
 
@@ -370,21 +378,21 @@ items lie on the factory's bay.
 |---|---|---|
 | Command centre | free, one | Spawn point, 10 coins/s. An orb on its bay destroys the city |
 | House | 100 | Housing for the buildings around it, closest first |
-| Research facility (one per item) | 300 (orb 1,800) | Researches its item in 20 s (orb 60 s), which its factory depends on. **Costs 2 coins/s** as long as it stands |
+| Research facility (one per item) | 300 (orb 1,800) | Researches its item in 30 s (orb 60 s), which its factory depends on. **Costs 2 coins/s** as long as it stands |
 | Factory (one per item) | 300 (orb 2,700) | Makes the item, and **earns 4 coins/s**, also when its research is gone |
 | Hospital | 500 | Heals tanks on its bay. Needs the medkit research, and housing: without it, it doesn't heal (owner) |
 
 - **Research, then factory** (owner: "research allows the factory to be complete, and the factory doesn't produce the item
   without research"): a factory can be built once its research is finished. It makes items only while its research facility
   stands and has housing. If that facility is destroyed, the factory stops until it is rebuilt and has researched again.
-- **Housing:** every research facility, factory and hospital needs housing to operate. Without it they stop, and **one cannon
-  hit destroys them**. So houses are the soft target worth protecting.
+- **Housing:** every research facility, factory and hospital needs housing to operate. Without it they stop, and **one hit
+  destroys them**. So houses are the soft target worth protecting.
 - A building with housing can only be destroyed by a bomb.
 - **Money** (owner: "research costs money over time and factories generate money. there is a base income rate, so you can just
   destroy your research to start making money faster"): income = 10 for the command centre + 4 per working factory - 2 per
   research facility. The mayor sees it next to the coins, with an arrow down when it is negative.
   - **Demolishing a research facility** saves its 2 coins/s and its housing, but its factory stops making the item. The factory
-    still earns. Whatever was unlocked stays unlocked. To make the item again, build the research again: 300 coins and 20 s
+    still earns. Whatever was unlocked stays unlocked. To make the item again, build the research again: 300 coins and 30 s
     (orb: 1,800 and 60 s). Demolishing gives no money back.
   - A complete city earns 32/s, and 54/s with all research gone, but then it makes no new items at all.
   - Too much research too early eats the base income: with five facilities and no factories, a city earns nothing.
@@ -422,23 +430,28 @@ are well placed. A badly spread city needs more.
 
 - At 0.5, losing one house can stop two buildings. At 3 it stops one, but there are far more houses to guard.
 - A higher number also fills out the city: 93 buildings instead of 36 in the same space.
-- Everything that depends on it follows by itself: the starter city gets enough houses for the first two buildings, and the
+- Everything that depends on it follows by itself: one house always serves the first two buildings, and the
   orb-able size and city score scale along (below). All other numbers in this doc are for 0.5.
 
 **Unlock order** (a research facility needs the one before it):
 
 ```
-Laser ─┬─ Medkit (also unlocks the Hospital)
-       ├─ DFG
-       ├─ Bomb ─── Orb ─── Rocket
-       └─ Base turret ─┬─ Plasma turret
-                       ├─ Sleeper turret
-                       ├─ Wall
-                       └─ Mine
+Laser ───────┬─ Medkit (also unlocks the Hospital)
+             ├─ DFG
+             └─ Bomb ─── Orb ─── Rocket
+Base turret ─┬─ Plasma turret
+             ├─ Sleeper turret
+             ├─ Wall
+             └─ Mine
 ```
 
-- **Lasers are the first thing you can build** (owner: "lasers are the first thing you can build, rockets are upgradable later
-  after orbs"). Until laser research is finished, the only other thing a mayor can place is a house.
+- **A mayor starts with two choices: laser or base turret research** (owner: "you start being able to research lasers and base
+  turrets, and then after those research buildings have run their course (about 30 seconds) the user is notified that reseach is
+  complete. at this time, they can build the factory for the searched building or the next research building in the tech tree").
+  The notice is a line in the message bar, and the log says what it opened.
+- **The build menu shows only what can be built now** (owner: "i don't want to see items in the shop i cant build"). Locked
+  things and things the city already has are not in it. Something that only costs too much stays, greyed, with its price. The
+  line below the menu tells how far the running research is.
 - **Rockets are the late upgrade:** a stronger laser, unlocked by orb research. So every city with rockets is orb-able.
 
 ### Items
@@ -452,7 +465,7 @@ Items are free once the factory stands. They wait on its bay until someone from 
 - **Lose the factory, lose the item** (owner: "if a factory gets destroyed for any reason, the item it produced will disappear
   entirely from the team. it is removed from your inventory. so if you have the orb, and the factory gets destroyed.. you no
   longer have an orb"). Every teammate loses that item at once, wherever they are, and so does the factory's bay.
-  - "Any reason" includes a rival's bomb, a cannon hit on a factory without housing, and the mayor demolishing it.
+  - "Any reason" includes a rival's bomb, a hit on a factory without housing, and the mayor demolishing it.
   - The message line tells the whole team: "Orb factory destroyed: your orb is gone".
   - A factory that only stops (no housing, or its research is gone) isn't destroyed, so everyone keeps what they carry.
   - **What was already placed is switched off** (owner: "Switch them off"; "recovering from a destroyed turret factory might be
@@ -467,16 +480,16 @@ Items are free once the factory stands. They wait on its bay until someone from 
 - **Only one orb per team** (owner: "there is only 1 orb per team"), whether it is waiting on the bay or being carried. The
   factory starts the next one, 60 s of work, only after the last one is gone:
   - it was used on a city,
-  - it was destroyed: three cannon hits while it waits on the bay,
+  - it was destroyed: three hits while it waits on the bay,
   - the orb factory was destroyed, wherever the orb was (a new factory costs 2,700 coins),
   - or the player holding it died, was fired, left or didn't come back in time.
 - An orb can only be released on the command centre of an orb-able rival city. Anywhere else nothing happens and you keep it.
 
 | Item | Made every | Carry | Use |
 |---|---|---|---|
-| Laser | 5 s | 15 | Fires a straight bolt, stronger than the cannon |
+| Laser | 2 s | 30 | The first gun: fires a straight bolt |
 | Medkit | 15 s | 2 | Full health at once |
-| Bomb | 20 s | 2 | 5 s fuse, destroys the building it touches. Three cannon hits disarm it |
+| Bomb | 20 s | 2 | 5 s fuse, destroys the building it touches. Three hits disarm it |
 | Orb | 60 s, one per team | 1 | Drop on a rival's command centre bay to destroy the city |
 | Rocket | 8 s | 10 | Flies straight ahead, stronger than the laser |
 | Base turret | 20 s | 2 | Place within 12 tiles of one of your own buildings, see below. At most 20 turrets per city, all types together |
@@ -508,11 +521,11 @@ them ... its nice to use if you are getting chased"):
 
 ### Pacing check
 
-- **Starter city:** command centre and one house, 600 coins, income 10/s. That pays for laser research and the laser factory at
-  once: 20 s of research, then income 12/s and the first laser after about 25 s. The nearest rival is a minute's drive away.
+- **Starter city:** only the command centre, 700 coins, income 10/s (owner: no free house). That pays for a house, laser research
+  and the laser factory: 30 s of research, then income 12/s and the first laser after about 35 s, a full load of 30 a minute later. The nearest rival is a minute's drive away.
 - **First turrets:** a second house, base turret research and its factory cost 700 coins after that. First turret after
-  about **90 s**.
-- **Fastest possible orb:** about **7 minutes** for a mayor who demolishes each research as soon as it has done its job, about
+  about **two minutes**, or sooner for a mayor who starts with turrets instead of lasers.
+- **Fastest possible orb:** about **7.5 minutes** for a mayor who demolishes each research as soon as it has done its job, about
   8 for one who keeps it. That is with no defences at all. Carrying it to the nearest city (80 s) makes the first possible hit
   about **8 minutes** into the game. A normal city should take 10 or more.
 - **Everything built:** 12,100 coins, so about 9 minutes for a mayor who never waits, and longer for anyone else.
@@ -523,10 +536,10 @@ them ... its nice to use if you are getting chased"):
   factory. Either way the orb is gone, so the attackers
   need at least another 60 s to make one and 80 s to bring it: 140 s of relief. From the city's edge to the centre is 60
   tiles, 13 s at a carrier's 4.5 tiles/s. Driving straight past one turret takes 4.4 s and costs 90 of 100 health, so **two
-  base turrets on the route stop a lone carrier** who has no medkit, and so does a single plasma turret. Dodging helps only at the edge of their range. Walls on the bay buy time: each takes 7 s of cannon fire or a
+  base turrets on the route stop a lone carrier** who has no medkit, and so does a single plasma turret. Dodging helps only at the edge of their range. Walls on the bay buy time: each takes 12 lasers or a
   bomb. Raiders are 60 s away and can't get back, so **someone has to stay home**.
-- **No farming a beaten team:** a new city can't be orbed until it is orb-able. 15 buildings means 13 more than the starter
-  city, 3,100 coins, so **about 3 minutes at the very fastest**, and the mayor decides
+- **No farming a beaten team:** a new city can't be orbed until it is orb-able. 15 buildings means 14 more than the starter
+  city, 3,200 coins, so **about 3 minutes at the very fastest**, and the mayor decides
   when. It can still be wiped out. (This replaces a fixed 4 minutes of protection.)
 - **Old cities don't run away:** building and defence limits mean a city is complete after 9 minutes or more. A city that has
   stood for hours is no stronger than that.
@@ -592,8 +605,8 @@ The same parts as every other Nexin arcade game. Nothing new is invented where a
 
 At 1280 px wide this fits: log 340 + tiles 374 + minimap 174 leaves two 168 px player columns.
 
-**Controls:** `W` drives forward, `S` reverses, `A` and `D` turn. `Space` or left click fires straight ahead. `1`-`8` picks an
-item, `E` or right click uses it. The mouse is only for the build menu, placing buildings and the player list.
+**Controls:** `W` drives forward, `S` reverses, `A` and `D` turn. `Space` or left click fires a laser straight ahead, `Q` or right click a
+rocket. `1`-`8` uses an item. The mouse is only for the build menu, placing buildings and the player list.
 `F` grabs from a bay, `Y`/`N` answers a join request, `B` opens the build menu, `Esc` closes or cancels. No Stop key, because there
 are no move orders. The build menu never opens by itself. Everything else is on a tile, and the hint row shows `F` or `E` when
 you are on a bay where it works, so no key has to be memorised.
@@ -718,7 +731,7 @@ Each step ships with its tests. The game stays unlisted until step 3 is live and
 Accounts are a separate piece of launcher work that can happen alongside; Discord accounts can already keep scores without it.
 
 1. **Numbers and art brief.** Game-designer checks the tables above by arithmetic; art-director writes the look guide.
-2. **Drive and shoot.** Map, tanks, cannon, holding cell, prediction, HUD, main menu, its own server
+2. **Drive and shoot.** Map, tanks, shooting, holding cell, prediction, HUD, main menu, its own server
    per game, 4 city sites, first styled sprites.
    *Tests: collisions, damage, input checks, HUD size never changes, an update leaves a running game alone.*
 3. **A city worth raiding.** Coins, houses, research, factories, build popover, laser, turret, wall, bomb, orb,
@@ -750,7 +763,7 @@ way: nothing covers the play view except the city pointers, the HUD never change
 | Only the mayor builds, so others feel left out | Everyone places defences and raiding funds the city. Watch for it in step 4 |
 | Shut out: every site taken, and every mayor says no | Wait in the menu until a site opens, or create or join another game, perhaps a bigger one |
 | **A maze is too hard for one person with three bots** | Cities start open and close up over 9 minutes or more, so early raids are easier. Check in step 4 whether someone alone can still break a complete one; the plans can leave out turrets |
-| Turtling behind 20 turrets | Cannon outranges turrets, bombs clear walls, and a turtling city scores nothing |
+| Turtling behind 20 turrets | Lasers outrange turrets, bombs clear walls, and a turtling city scores nothing |
 | **A city without teammates is fragile:** one death ends it, however new it is | Bots join by default and can hold the mayor's post, so this only hits mayors who switch them off or are very quick to die. Try it as written in step 4. If it feels unfair, the smallest fix is that a city can't be wiped out before it is orb-able, or that the rule needs 2 or more players |
 | Staying small forever to avoid orbs | A small city can't make orbs, has few items, and can still be wiped out |
 | **15 s in the cell makes wipe-outs easier:** two players only have to die within 15 s of each other | Check in step 4 how often small teams lose a city this way. The wait is one number to change |

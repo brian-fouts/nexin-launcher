@@ -26,20 +26,18 @@ HEALTH = 100
 WALK_R = 0.35
 WALK = 2.5
 CELL_SECONDS = 15.0
-CELL = (-14.0, -3.0, 8.0, 6.0)  # x, y, w, h from the city's centre: the yard inside its walls
-CELL_WALL = 0.5
+CELL = (-2.5, -2.5, 3.0, 3.0)  # x, y, w, h from the city's centre: an open yard inside the command centre, its gate at the bay
 SPAWN = (0.0, 6.0)  # a tank arrives here, from the city's centre, facing down
 SPAWN_GAP = 3.0  # teammates arrive side by side
 
-# --- weapons: damage, seconds between two shots, range, tiles/s
-CANNON = {"dmg": 20, "every": 0.5, "range": 12.0, "speed": 20.0}
+# --- weapons. A tank has no gun of its own: it fires only the lasers and rockets it picked up (owner: "you start off defenseless")
 MUZZLE = 1.5  # the shot appears this far ahead of the tank's middle
 SHOT_HIT_R = 1.0  # a shot whose path comes this close to a tank's middle hits it
 
 GONE_SECONDS = 60.0  # a disconnected player's tank stands still this long, then their place is free
 
 # --- keys, as bits of one step's input
-FWD, BACK, LEFT, RIGHT, FIRE, BEAM, ROCKET = 1, 2, 4, 8, 16, 32, 64  # BEAM, ROCKET: fire the laser or rocket you carry
+FWD, BACK, LEFT, RIGHT, FIRE, ROCKET = 1, 2, 4, 8, 16, 64  # FIRE, ROCKET: fire a laser or a rocket you carry
 KEYS = 127
 QUEUE_MAX = 5  # steps waiting before the oldest are skipped
 HOLD_STEPS = 6  # steps without word from the page during which the last keys still count
@@ -50,10 +48,10 @@ TEAMS = ("Red", "Blue", "Green", "Yellow", "Purple", "Cyan", "Pink", "White")
 ITEMS = ("laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine")
 TURRETS = ("base", "plasma", "sleeper")
 NEEDS = {"laser": None, "medkit": "laser", "dfg": "laser", "bomb": "laser", "orb": "bomb", "rocket": "orb",
-         "base": "laser", "plasma": "base", "sleeper": "base", "wall": "base", "mine": "base"}
-CARRY = {"laser": 15, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 10, "base": 2, "plasma": 1, "sleeper": 2, "wall": 5,
+         "base": None, "plasma": "base", "sleeper": "base", "wall": "base", "mine": "base"}
+CARRY = {"laser": 30, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 10, "base": 2, "plasma": 1, "sleeper": 2, "wall": 5,
          "mine": 3, "dfg": 2}
-MAKE = {"laser": 5.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 8.0, "base": 20.0, "plasma": 40.0,
+MAKE = {"laser": 2.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 8.0, "base": 20.0, "plasma": 40.0,
         "sleeper": 20.0, "wall": 8.0, "mine": 15.0, "dfg": 15.0}
 STOCK = 2  # a bay holds this many full loads of its item (the orb: one)
 
@@ -61,11 +59,11 @@ GRID = 2  # buildings stand on a grid of squares this many tiles wide, lined up 
 BUILD = 3 * GRID  # a building is 3 x 3 of them. Nothing else snaps: tanks and what they put down stand anywhere
 BAY = 2  # its bay: the bottom rows
 REACH = 60.0  # a city is built within this of its command centre, along each axis
-START_COINS = 600
+START_COINS = 700  # a house, and research and a factory for the laser
 COST = {"house": 100, "research": 300, "factory": 300, "hospital": 500}
 ORB_COST = {"research": 1800, "factory": 2700}
 INCOME, EARNS, UPKEEP = 10.0, 4.0, 2.0  # command centre, a working factory, a research facility: coins a second
-RESEARCH_SECONDS, ORB_RESEARCH_SECONDS = 20.0, 60.0
+RESEARCH_SECONDS, ORB_RESEARCH_SECONDS = 30.0, 60.0
 HOUSES_PER_BUILDING = 0.5  # the owner's multiplier; may go up to 3
 HOUSE_RANGE = 30.0
 HOUSES_MAX = 20
@@ -87,7 +85,7 @@ LASER = {"dmg": 25, "every": 0.5, "range": 13.0, "speed": 28.0}
 ROCKETS = {"dmg": 40, "every": 0.6, "range": 14.0, "speed": 24.0}
 ORB_SLOW = 0.75  # a tank that carries the orb drives this fast, forwards and backwards
 ORB_R = 0.9
-ORB_HITS = 3  # rival cannon hits that destroy an orb waiting on its bay
+ORB_HITS = 3  # rival hits that destroy an orb waiting on its bay
 MINE_DMG, MINE_R = 60, 1.2
 FREEZE, FREEZE_FREE = 3.0, 3.0
 BOMB_FUSE, BOMB_HITS, BOMB_REACH = 5.0, 3, 1.5

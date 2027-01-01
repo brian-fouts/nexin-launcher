@@ -11,10 +11,10 @@ export const hasBay = (k: Kind) => k === "centre" || k === "factory" || k === "h
 export const solidOf = (b: { kind: Kind; x: number; y: number }): Box => [b.x, b.y, BUILD, BUILD - (hasBay(b.kind) ? BAY : 0)];
 export const ITEM_NAMES: Record<string, string> = { laser: "Laser", medkit: "Medkit", dfg: "DFG", bomb: "Bomb", orb: "Orb", rocket: "Rocket", base: "Turret", plasma: "Plasma turret", sleeper: "Sleeper turret", wall: "Wall", mine: "Mine" };
 export const ITEM_DOES: Record<string, string> = {
-  laser: "Fires faster and further than your cannon", medkit: "Repairs your tank anywhere", dfg: "Hidden. Holds a rival tank for 3 s", bomb: "5 s fuse. Destroys a building",
+  laser: "Your first gun: a load of 30 shots", medkit: "Repairs your tank anywhere", dfg: "Hidden. Holds a rival tank for 3 s", bomb: "5 s fuse. Destroys a building",
   orb: "Drop it on a rival's command centre: the whole city is gone", rocket: "Your strongest shot", base: "Shoots rivals near your buildings", plasma: "Hits harder and lasts longer", sleeper: "Hidden until it shoots", wall: "Blocks tanks and shots", mine: "Hidden. Blows up under rivals" };
 /** The keys of what you carry, in the order of the tiles. */
-export const ITEM_KEYS: readonly [string, string][] = [["laser", "E"], ["rocket", "Q"], ["medkit", "1"], ["bomb", "2"], ["mine", "3"], ["dfg", "4"], ["wall", "5"], ["base", "6"], ["plasma", "7"], ["sleeper", "8"], ["orb", "9"]];
+export const ITEM_KEYS: readonly [string, string][] = [["laser", "Space"], ["rocket", "Q"], ["medkit", "1"], ["bomb", "2"], ["mine", "3"], ["dfg", "4"], ["wall", "5"], ["base", "6"], ["plasma", "7"], ["sleeper", "8"], ["orb", "9"]];
 
 const LETTER = { t: "turret", w: "wall", m: "mine", d: "dfg" } as const;
 export class Things {
@@ -130,3 +130,17 @@ export const newsLine = (n: [string, string] | null): string => {
 /** Would this building make the city one that rivals can orb? */
 export const opensToOrbs = (own: Own, stat: any, kind: Kind, item: string | null): boolean =>
   !own.orbable && ((kind === "research" && item === "orb") || ((kind === "research" || kind === "factory") && own.b.filter((b) => b.kind === "research" || b.kind === "factory").length + 1 >= stat.orbable));
+
+/** The build menu shows only what can be built now; what is merely too dear stays, with its price to save for. */
+export const canShow = (why: Why): boolean => why === null || why === "coins";
+/** The research that is running, for the build menu's line; "" without any. */
+export const underWay = (own: Own): string => own.b.filter((b) => b.kind === "research" && !b.done).map((b) => `${ITEM_NAMES[b.item!]} research ${b.housed ? `${b.tenths * 10}%` : "waits for a house"}`).join(" · ");
+
+/** What a finished research opens, a log line each: its own building, and the next research in the tree. */
+export function opened(item: string, stat: { items: string[]; needs: Record<string, string | null> }): string[] {
+  const next = stat.items.filter((i) => stat.needs[i] === item).map((i) => ITEM_NAMES[i]);
+  return [`${ITEM_NAMES[item]} factory${item === "medkit" ? " and hospital" : ""} can be built now`, ...(next.length ? [`New research: ${next.join(", ")}`] : [])];
+}
+/** The next step towards lasers, for somebody without a gun. */
+export const noGun = (own: Own | null, factory: boolean, mayor: boolean): string => factory ? "F takes lasers at your laser factory" : !mayor ? "Your city needs a laser factory"
+  : own?.known.has("laser") ? "Build your laser factory (B)" : own?.b.some((b) => b.kind === "research" && b.item === "laser") ? "Laser research is running" : "Research lasers first (B)";

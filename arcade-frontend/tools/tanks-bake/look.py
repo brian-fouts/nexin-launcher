@@ -22,17 +22,17 @@ def put(dst, im, ax, ay, x, y, turn=0.0, alpha=1.0):
     u, v = x0 - x, y0 - y; t = im.transform((n, n), Image.AFFINE, (c, s, c * u + s * v + ax, -s, c, -s * u + c * v + ay), Image.BICUBIC)
     if alpha < 1: a = np.asarray(t).copy(); a[..., 3] = a[..., 3] * alpha; t = Image.fromarray(a)
     dst.alpha_composite(t, (max(x0, 0), max(y0, 0)), (max(-x0, 0), max(-y0, 0)))
-def tank(dst, x, y, a, hexa, emblem=None, ta=None, turret=True, step=0, recoil=0):
-    m = META(); ta = a if ta is None else ta; c, s = math.cos(a), math.sin(a); H, T = m["tank-hull"], m["tank-turret"]; at = lambda u, v: (x + u * c - v * s, y + u * s + v * c)
-    put(dst, cut("tank-shadow", 0), 72, 59, x + 14, y + 14, a)
+def tank(dst, x, y, a, hexa, emblem=None, ta=None, turret=True, step=0, recoil=0, who="tank"):
+    m = META(); ta = a if ta is None else ta; c, s = math.cos(a), math.sin(a); H = m["tank-hull"]; at = lambda u, v: (x + u * c - v * s, y + u * s + v * c)
+    put(dst, cut(f"{who}-shadow", 0), 72, 59, x + 14, y + 14, a)
     for v in (-38, 38): put(dst, cut("tank-track", step), 64, 13, *at(0, v), a)
     def near(name, ang):
         i = round(ang / (2 * math.pi) * 32) % 32; return i, (ang - i * 2 * math.pi / 32 + math.pi) % (2 * math.pi) - math.pi
-    i, r = near("tank-hull", a); put(dst, team("tank-hull", i, hexa), 88, 88, x, y, r)
+    i, r = near(f"{who}-hull", a); put(dst, team(f"{who}-hull", i, hexa), 88, 88, x, y, r)
     if not turret: return
-    px, py = at(*H["turret"]); put(dst, cut("tank-shadow", 2), 24, 59, px + 5, py + 5, ta); cc, ss = math.cos(ta), math.sin(ta)
-    put(dst, team("tank-barrel", 0, hexa), 0, 8, px - recoil * cc, py - recoil * ss, ta)
-    i, r = near("tank-turret", ta); put(dst, team("tank-turret", i, hexa), 56, 56, px, py, r)
+    px, py = at(*H["turret"]); put(dst, cut(f"{who}-shadow", 2), 24, 59, px + 5, py + 5, ta); cc, ss = math.cos(ta), math.sin(ta)
+    put(dst, team(f"{who}-barrel", 0, hexa), 0, m[f"{who}-barrel"]["ay"], px - recoil * cc, py - recoil * ss, ta)
+    i, r = near(f"{who}-turret", ta); put(dst, team(f"{who}-turret", i, hexa), 56, 56, px, py, r)
     if emblem is not None: ex = H["emblem"][0]; put(dst, cut("emblems", emblem), 16, 16, px + ex * cc, py + ex * ss, ta)
 def ground(w, h, seed=1):
     f = OUT / "ground.webp"
@@ -72,7 +72,6 @@ def effects():
         d.alpha_composite(im, (x, y)); return d
     d = ground(96 * 8, 64 + 288)
     for i in range(4): d = lay(d, "fx-muzzle", i, 100 * i, 0)
-    for k, (_, h, _) in enumerate(TEAMS[:7]): put(d, team("shot-cannon", 0, h), 40, 8, 450 + 45 * k, 32, 0)
     for i in range(24): d.alpha_composite(cut("fx-hit", i), (96 * (i % 8), 64 + 96 * (i // 8)))
     rows.append(d.resize((d.width * 2, d.height * 2), Image.LANCZOS)); e = ground(256 * 8, 512)
     for i in range(16):
@@ -90,14 +89,10 @@ if __name__ == "__main__":
         d = ground(200 * 9, 200); tank(d, 100, 100, 0, TEAMS[4][1], 4)
         for i in range(8): put(d, cut("tank-wreck", i), 96, 96, 300 + 200 * i, 100)
         im = stack([d, size(d, 39), size(d, 24)])
-    if what == "cell":
-        d = ground(1340, 540); m = META()
-        for k in (0, 1):
-            x, y = 40 + 650 * k, 46; h = TEAMS[(1, 3)[k]][1]; d.alpha_composite(team("cell", k, h), (x - 32, y - 32)); gx, gy = m["cell"]["gate"][k]
-            d.alpha_composite(team("cell-gate", (0, 4)[k], h), (x + gx - 16, y + gy - 96))
-            if "driver" in m:
-                for j in range(8): put(d, team("driver", j * 12 + 4 + j, h), m["driver"]["ax"], m["driver"]["ay"], x + 110 + 100 * (j % 4), y + 150 + 130 * (j // 4))
-        im = stack([d, size(d, 39), size(d, 24)])
+    if what == "mayor":  # every team's mayor over its plain tank, then the whole turn, at the sizes players see
+        d = ground(190 * 8, 380)
+        for i, (_, h, _) in enumerate(TEAMS): tank(d, 95 + 190 * i, 95, i * 0.8, h, i, ta=i * 0.8 + 0.4 * (i % 3), who="mayor"); tank(d, 95 + 190 * i, 285, i * 0.8, h, i, ta=i * 0.8 + 0.4 * (i % 3))
+        im = stack([d, size(d, 39), size(d, 24), size(d, 39).convert("L").convert("RGBA")])
     if what == "driver":
         d = ground(80 * 12, 80 * 8)
         for i in range(96): d.alpha_composite(team("driver", i, TEAMS[i // 12][1]), (80 * (i % 12), 80 * (i // 12)))

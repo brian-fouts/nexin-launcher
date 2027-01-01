@@ -25,7 +25,7 @@ def fill(g, team):
     c.coins, c.known = 20000.0, set(D.ITEMS)
     free = spots(g, c)
     for kind, item in PLAN:
-        at = next((p for p in free if c.fits(g.map, *p, [*kept(c.site), *g.walls])), None)
+        at = next((p for p in free if c.fits(g.map, *p, kept(c.site))), None)
         if at is None:
             break
         b = c.build(kind, item, *at)

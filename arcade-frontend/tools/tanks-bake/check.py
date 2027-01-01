@@ -1,7 +1,7 @@
 """Numbers for the look guide's limits: python check.py"""
 import numpy as np
 from look import *
-TURNS = {"tank-hull": (32, 1), "tank-turret": (32, 1), "tank-wreck": (8, 1), "driver": (8, 12)}  # headings, frames per heading
+TURNS = {"tank-hull": (32, 1), "tank-turret": (32, 1), "mayor-hull": (32, 1), "mayor-turret": (32, 1), "tank-wreck": (8, 1), "driver": (8, 12)}  # headings, frames per heading
 def drafts():
     """Names the sheets whose neighbouring headings are (nearly) the same picture: a draft with repeated headings."""
     bad = []

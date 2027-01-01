@@ -19,11 +19,16 @@ MOURN = (14.0, 22.0)  # seconds in the main menu after losing a city: the winner
 QUIET = 90.0  # seconds a fallen city's ground is left to people while another site is free
 PEACE = 240.0  # bots leave a city alone for this long after it was started
 NUDGE = 0.45  # a block goes exactly on its drawn place when it would land this close to it
-STAND_OFF = 10.9  # from here the cannon reaches a turret that can't reach back
+STAND_OFF = 10.9  # from here a laser reaches a turret that can't reach back
 
 
 def turn(want, a):
     return math.atan2(math.sin(want - a), math.cos(want - a))
+
+
+def armed(p):
+    """Does it carry something to shoot with?"""
+    return p.bag.get("laser", 0) > 0 or p.bag.get("rocket", 0) > 0
 
 
 class Brain:
@@ -245,7 +250,7 @@ class Bots:
             return ("heal",), 30.0
         away = sum(j[0] in ("raid", "orb") for j in jobs)
         old = g.t - c.born
-        if not boss and old > PEACE and away < max(1, len(mates) // 2) and p.hp >= 70 and (p.bag.get("laser") or p.bag.get("bomb") or b.rng.random() < 0.3):
+        if not boss and old > PEACE and away < max(1, len(mates) // 2) and p.hp >= 70 and armed(p):
             to = self._victim(p)
             if to is not None:
                 return ("raid", to), 260.0
@@ -389,7 +394,7 @@ class Bots:
         """Into a rival city: whatever it knows of there that can be destroyed, the nearest first, else on to the centre."""
         g, (x, y, a, _) = self.g, p.tank
         r = g.cities.get(b.job[1])
-        if r is None or p.hp < 40 and not p.bag.get("medkit") and (c.find("hospital") or c.find("factory", "medkit")):
+        if r is None or not armed(p) and not p.bag.get("bomb") or p.hp < 40 and not p.bag.get("medkit") and (c.find("hospital") or c.find("factory", "medkit")):
             b.job = None
             if r is not None:
                 b.job, b.until = ("guard", (c.site[0], c.site[1] + 8)), g.t + 70.0
@@ -402,10 +407,10 @@ class Bots:
                 if q[6] != b.job[1] or q[2] == 0:
                     continue
                 open_ = not q[7] & 1 and q[2] != 1  # without housing one shot does it
-                if not open_ and not p.bag.get("bomb"):
+                if not (open_ and armed(p)) and not p.bag.get("bomb"):
                     continue
                 k = d - (12 if open_ else 0)
-            elif q[1] == "t" and q[4] == b.job[1]:
+            elif q[1] == "t" and q[4] == b.job[1] and armed(p):
                 k = d - 14 if q[6] else d + 20
             else:
                 continue
@@ -415,7 +420,7 @@ class Bots:
             self._go(p, b, r.site[0], r.site[1] + 6)
             return
         _, d, q, mx, my = best
-        if self._is_building(q) and q[7] & 1 or self._is_building(q) and q[2] == 1:
+        if self._is_building(q) and (q[7] & 1 or q[2] == 1 or not armed(p)):
             gap = max(abs(mx - x), abs(my - y)) - 3
             if gap < 2.6:
                 want = math.atan2(my - y, mx - x)
@@ -442,6 +447,9 @@ class Bots:
     # ---------------------------------------------------------------- fighting
     def _fight(self, p, b, carrier):
         """Rival tanks on its screen. True: it is busy with one. Somebody with the orb only shoots what is in front of them."""
+        if not armed(p):  # nothing to fight with: it goes on with what it was doing
+            b.foe = None
+            return False
         g, (x, y, a, _) = self.g, p.tank
         eye = g._eye(p.pid)
         foes = [(math.hypot(q.tank[0] - x, q.tank[1] - y) - (6 if q.bag.get("orb") else 0), q) for q in g.players.values()
@@ -457,7 +465,7 @@ class Bots:
             b.off, b.off_at = b.rng.gauss(0.0, 0.07), g.t + b.rng.uniform(0.6, 1.4)
         tx, ty, ta, tv = q.tank
         d = math.hypot(tx - x, ty - y)
-        w = D.ROCKETS if p.bag.get("rocket") else D.LASER if p.bag.get("laser") else D.CANNON
+        w = D.ROCKETS if p.bag.get("rocket") else D.LASER
         want = lead(x, y, tx, ty, tv * math.cos(ta), tv * math.sin(ta), w["speed"]) + b.off
         clear = g.field.clear(x, y, tx, ty) and not self._mate_in_line(p, x, y, want, d)
         ready = g.t - b.foe[1] > 0.45
@@ -514,8 +522,6 @@ class Bots:
     def _obstacles(self, p, b):
         """Squares it knows to be taken: its own city's, and what it has seen of others'. Rivals' turrets make squares dear."""
         g, nav, blocked, dear = self.g, self.nav, set(), {}
-        for i, w in enumerate(g.walls):
-            blocked.update(nav.cells(*w))
         for f in g.cities[p.team].buildings.values():
             blocked.update(nav.cells(*f.solid))
         for q in g.field.things.values():
@@ -552,7 +558,7 @@ class Bots:
             if b.drive:
                 go = b.drive
             if b.aim[1] and abs(turn(want, a)) < 0.09:
-                fire = D.ROCKET if p.bag.get("rocket") else D.BEAM if p.bag.get("laser") else D.FIRE
+                fire = D.ROCKET if p.bag.get("rocket") else D.FIRE
         elif b.head is not None:
             want, go = b.head, b.drive
         if want is None or b.aim is not None and b.aim[0] == a:
