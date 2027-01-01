@@ -8,7 +8,7 @@ from . import tanks_data as D
 from . import tanks_mayor as mayor
 from . import tanks_plans
 from .tanks_drive import kept
-from .tanks_field import lead, overlap
+from .tanks_field import box_gap, lead, overlap
 from .tanks_nav import FAR, Nav
 
 NAMES = ("Rivet", "Diesel", "Bolt", "Tracks", "Grizzly", "Copper", "Flint", "Badger", "Gasket", "Anvil", "Mortar", "Pepper", "Ranger",
@@ -177,6 +177,8 @@ class Bots:
                 b.job, b.until = new[0], g.t + new[1]
                 b.way, b.goal = [], None
         carrier = bool(p.bag.get("orb"))
+        if self._make_way(p, b, c):
+            return
         if self._fight(p, b, carrier):
             return
         getattr(self, f"_{b.job[0]}")(p, b, c, slots)
@@ -290,10 +292,33 @@ class Bots:
         return min(can)[1] if can else None
 
     def _post(self, p, b, c):
-        """Somewhere to stand guard: near a building or in front of the command centre, not on a bay."""
-        o = b.rng.choice(list(c.buildings.values()))
-        a = b.rng.uniform(-math.pi, math.pi)
-        return o.middle[0] + 7 * math.cos(a), o.middle[1] + 7 * math.sin(a)
+        """The next stop of its round: on open ground outside the built-up part, so that the mayor has room to build."""
+        cx, cy = c.site[0], c.site[1]
+        edge = max(math.hypot(o.middle[0] - cx, o.middle[1] - cy) for o in c.buildings.values())
+        now = math.atan2(p.tank[1] - cy, p.tank[0] - cx)
+        for k in range(8):
+            a, d = now + b.rng.choice((-1, 1)) * b.rng.uniform(0.5, 1.4), min(edge + b.rng.uniform(12.0, 20.0), 52.0)
+            at = cx + d * math.cos(a), cy + d * math.sin(a)
+            if self.g._free(*at):
+                return at
+        return cx + b.rng.uniform(-20.0, 20.0), cy + 14.0
+
+    def _make_way(self, p, b, c):
+        """Off the ground where the mayor is about to build. True: it is busy with that."""
+        if c.plan is None or self.g.t > c.plan[2]:
+            return False
+        box = (c.plan[0], c.plan[1], D.BUILD, D.BUILD)
+        if box_gap(p.tank[0], p.tank[1], box) >= D.TANK_R + 0.6:
+            if any(box_gap(*self.nav.middle(s), box) < D.TANK_R for s in b.way[:12]):
+                b.way, b.looked = [], -9.0  # round it, not across
+            return False
+        at = self.g._near(p.tank[0], p.tank[1], (box[0] - 2, box[1] - 2, D.BUILD + 4, D.BUILD + 4))
+        if at is None:
+            return False
+        b.aim = None
+        b.foe = None
+        self._go(p, b, *at)
+        return True
 
     # ---------------------------------------------------------------- jobs
     def _build(self, p, b, c, slots):
@@ -378,6 +403,9 @@ class Bots:
         b.job = None
 
     def _guard(self, p, b, c, slots):
+        """Its round of the city: from stop to stop without parking anywhere."""
+        if math.hypot(b.job[1][0] - p.tank[0], b.job[1][1] - p.tank[1]) < 3.0:
+            b.job = ("guard", self._post(p, b, c))
         self._go(p, b, *b.job[1])
 
     def _orb(self, p, b, c, slots):
@@ -524,6 +552,9 @@ class Bots:
         g, nav, blocked, dear = self.g, self.nav, set(), {}
         for f in g.cities[p.team].buildings.values():
             blocked.update(nav.cells(*f.solid))
+        plan = g.cities[p.team].plan
+        if plan and g.t <= plan[2] and box_gap(p.tank[0], p.tank[1], (plan[0], plan[1], D.BUILD, D.BUILD)) >= D.TANK_R:
+            blocked.update(nav.cells(plan[0], plan[1], D.BUILD, D.BUILD))
         for q in g.field.things.values():
             if q.team == p.team and q.w:
                 blocked.update(nav.cells(*q.box))

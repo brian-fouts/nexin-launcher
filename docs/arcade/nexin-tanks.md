@@ -306,6 +306,8 @@ city to a teammate still in a tank; see [Roles](#roles). If the whole team ends 
 
 **Driving and shooting** (owner: "there is no strafing. tanks drive straight ahead, and they shoot straight ahead"):
 
+- **Tanks drive through each other** (owner: "tanks dont collide with eith other or push each other simply by moving"). Only rock, lava,
+  buildings, walls and turrets stop a tank.
 - A tank moves only along the way it is facing, and its lasers and rockets fire only that way. To shoot at something you
   have to point the whole tank at it.
 - It turns half a circle per second, on the spot or while driving, reaches 6 tiles/s or stops in half a second, and
@@ -432,6 +434,15 @@ are well placed. A badly spread city needs more.
 - A higher number also fills out the city: 93 buildings instead of 36 in the same space.
 - Everything that depends on it follows by itself: one house always serves the first two buildings, and the
   orb-able size and city score scale along (below). All other numbers in this doc are for 0.5.
+
+**Where a building may stand** (owner: "i should be able to put houses just about wherever i want near my city center"): on any open ground
+within 60 tiles of the centre, next to other buildings too. Only rock, lava, what already stands there, a tank, and one tank's
+place in front of the command centre refuse it, and the red outline says which. Without a free house nearby the outline is
+still green, with "Runs once it has a house nearby".
+
+**Bots keep out of the mayor's way** (owner: "these bots just stand where im trying to build"): a bot on guard drives rounds outside
+the built-up part instead of parking, and drives off the ground the mayor is pointing at. One that is still there when the
+mayor clicks is set beside the new building, so a teammate bot never refuses a place.
 
 **Unlock order** (a research facility needs the one before it):
 

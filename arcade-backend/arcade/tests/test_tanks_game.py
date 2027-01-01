@@ -384,3 +384,44 @@ def test_the_command_centre_with_its_cell_stops_tanks_and_shots():
     arm(g, "p1")
     run(g, 0.1, p1=D.FIRE)
     assert heard(g, "shot")[-1]["d"] < 3
+
+
+def test_a_house_goes_on_all_open_ground_near_the_centre():
+    g = game(1)
+    c = city(g)
+    g.players["p1"].tank[:] = [c.site[0], c.site[1] + 30.0, 0.0, 0.0]
+    for b in [b for b in c.buildings.values() if b.kind == "house"]:
+        c.buildings.pop(b.id)
+        g.field.unblock(b.id)
+    cx, cy = c.site[:2]
+    no = []
+    for x in range(cx - 19, cx + 15, 2):
+        for y in range(cy - 19, cy + 15, 2):
+            own = abs(x + 3 - cx) < 6 and abs(y + 3 - cy) < 6
+            rock = any(g.map.at(x + i + 0.5, y + j + 0.5) for i in range(6) for j in range(6))
+            if not own and not rock and not c.fits(g.map, x, y, g._taken(0, x, y)):
+                no.append((x - cx, y - cy))
+    assert all(-9 < x < 3 and 2 < y < 8 for x, y in no)  # only the one tank's place in front of the centre
+
+
+def test_a_tank_arrives_beside_the_city_when_its_front_is_built_up():
+    g = game(1)
+    c = rich(g)
+    p = g.players["p1"]
+    for x in range(c.site[0] - 21, c.site[0] + 20, 6):
+        for y in range(c.site[1] + 9, c.site[1] + 30, 6):
+            p.tank[:] = [c.site[0], c.site[1] + 50.0, 0.0, 0.0]
+            build(g, "house", x=x, y=y)
+    g._arrive(p)
+    assert not any(a < p.tank[0] < a + w and b < p.tank[1] < b + h for a, b, w, h in g.field.solids.values())
+
+
+@pytest.mark.parametrize("x,y", [(-9, 3), (3, 3), (-9, -3), (3, -3), (-9, 5), (3, 5)])
+def test_buildings_stand_wall_to_wall_with_the_centre_and_beside_its_front(x, y):
+    """The owner's spot was the first: left of the centre's front, refused by an invisible strip kept for arriving tanks."""
+    g = game(1)
+    c = city(g)
+    for b in [b for b in c.buildings.values() if b.kind == "house"]:
+        c.buildings.pop(b.id)
+        g.field.unblock(b.id)
+    assert build(g, "house", x=c.site[0] + x, y=c.site[1] + y) is not None

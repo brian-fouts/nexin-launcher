@@ -91,13 +91,15 @@ export function whyNot(own: Own, stat: any, coins: number, kind: Kind, item: str
 }
 
 const cross = (a: Box, b: Box) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
-/** Is there room for a building with its corner here, as far as this page can see? */
-export function fits(own: Own, stat: any, map: Ground, site: Site, blocked: readonly Box[], x: number, y: number): boolean {
+/** What stands in the way of a building with its corner here, as far as this page can see; "" when there is room.
+ *  `blocked`: boxes with what they are. */
+export function inTheWay(own: Own, stat: any, map: Ground, site: Site, blocked: readonly [string, Box][], x: number, y: number): string {
   const n = BUILD, me: Box = [x, y, n, n], r = stat.reach;
-  if (x < site[0] - r || y < site[1] - r || x + n > site[0] + r || y + n > site[1] + r) return false;
-  if (own.b.some((b) => cross(me, [b.x, b.y, n, n])) || blocked.some((b) => cross(me, b))) return false;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (map.at(x + i + 0.5, y + j + 0.5)) return false;
-  return true;
+  if (x < site[0] - r || y < site[1] - r || x + n > site[0] + r || y + n > site[1] + r) return "Too far from your centre";
+  if (own.b.some((b) => cross(me, [b.x, b.y, n, n]))) return "Another building is here";
+  const hit = blocked.find(([, b]) => cross(me, b)); if (hit) return hit[0];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const g = map.at(x + i + 0.5, y + j + 0.5); if (g) return g === 1 ? "Lava here" : "Rock here"; }
+  return "";
 }
 
 /** The corner of the building whose middle is nearest to (x, y): buildings stand on a grid lined up with the command centre. */

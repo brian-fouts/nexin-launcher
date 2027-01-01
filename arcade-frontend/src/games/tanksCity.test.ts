@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canShow, fits, housingIf, newsLine, noGun, onGrid, opened, ownOf, shareHouses, solidOf, Things, underWay, whyNot } from "./tanksCity";
+import { canShow, housingIf, inTheWay, newsLine, noGun, onGrid, opened, ownOf, shareHouses, solidOf, Things, underWay, whyNot } from "./tanksCity";
 import type { Site } from "./tanksDrive";
 
 const stat: any = { kinds: ["centre", "house", "research", "factory", "hospital"], items: ["laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine"],
@@ -59,11 +59,11 @@ describe("Nexin Tanks: building", () => {
   });
   it("knows where there is room", () => {
     const c = city();
-    expect(fits(c, stat, open, site, [], 88, 73)).toBe(true); // wall to wall with the house
-    expect(fits(c, stat, open, site, [], 87, 73)).toBe(false);
-    expect(fits(c, stat, open, site, [[90, 78, 1, 1]], 88, 73)).toBe(false);
-    expect(fits(c, stat, open, site, [], 131, 73)).toBe(false);
-    expect(fits(c, stat, { at: (x) => (x > 93 ? 1 : 0) }, site, [], 88, 73)).toBe(false);
+    expect(inTheWay(c, stat, open, site, [], 88, 73)).toBe(""); // wall to wall with the house
+    expect(inTheWay(c, stat, open, site, [], 87, 73)).toBe("Another building is here");
+    expect(inTheWay(c, stat, open, site, [["A tank is in the way", [90, 78, 1, 1]]], 88, 73)).toBe("A tank is in the way");
+    expect(inTheWay(c, stat, open, site, [], 131, 73)).toBe("Too far from your centre");
+    expect(inTheWay(c, stat, { at: (x) => (x > 93 ? 1 : 0) }, site, [], 88, 73)).toBe("Lava here");
   });
   it("shares houses like the server: closest first, and what can't be completed takes nothing", () => {
     const h = [{ id: 1, x: 0, y: 0 }], w = [{ id: 2, x: 6, y: 0 }, { id: 3, x: 12, y: 0 }, { id: 4, x: 18, y: 0 }];

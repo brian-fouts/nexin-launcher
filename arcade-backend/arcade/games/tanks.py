@@ -209,10 +209,20 @@ class Game(BaseGame):
                     break
             if spot:
                 break
-        x, y = spot or (cx, cy + D.SPAWN[1] * sy)
+        x, y = spot or self._near(cx, cy + D.SPAWN[1] * sy) or (cx, cy + D.SPAWN[1] * sy)
         p.tank, p.foot = [x, y, math.pi / 2 * sy, 0.0], None
         p.hp, p.cd, p.cell_t, p.frozen, p.thaw = D.HEALTH, 0.0, 0.0, 0.0, 0.0
         p.hit_by = None
+
+    def _near(self, x, y, out=None):
+        """The closest place to (x, y) where a tank fits, `out` (a box) left free. None: nowhere within 40 tiles."""
+        for r in range(1, 41):
+            n = 8 + 4 * r
+            for k in range(n):
+                q = x + r * math.cos(k * 2 * math.pi / n), y + r * math.sin(k * 2 * math.pi / n)
+                if (out is None or box_gap(*q, out) >= D.TANK_R) and self._free(*q):
+                    return q
+        return None
 
     def _free(self, x, y):
         r = D.TANK_R
@@ -330,6 +340,12 @@ class Game(BaseGame):
             return
         if why:
             return self._no(p, why)
+        for q in self._parked(p.team, x, y):  # a teammate bot that hasn't driven off yet is moved aside, never in the way
+            at = self._near(q.tank[0], q.tank[1], (x, y, D.BUILD, D.BUILD))
+            if at is None:
+                return self._no(p, "room")
+            q.tank[:] = [*at, q.tank[2], 0.0]
+        c.plan = None
         b = c.build(kind, item, x, y)
         self._clear(b)
         self.field.block(b.id, b.solid)
@@ -338,13 +354,25 @@ class Game(BaseGame):
             self.ai.wake()
             self.ai.touched(p.team)
 
+    def _do_plan(self, p, msg):
+        """Where the mayor is about to build: the bots of the city drive off it."""
+        got, x, y = self._mayor(p), msg.get("x"), msg.get("y")
+        if got and type(x) is int and type(y) is int and abs(x) < 1 << 20 and abs(y) < 1 << 20:
+            got[1].plan = (x, y, self.t + D.PLAN_SECONDS)
+
+    def _parked(self, team, x, y):
+        """Bots of this city whose tank touches the ground of a building here."""
+        return [q for q in self._of(team) if q.pid in self.bots and q.tank and box_gap(q.tank[0], q.tank[1], (x, y, D.BUILD, D.BUILD)) < D.TANK_R]
+
     def _taken(self, team, x, y):
-        """Boxes a new building here may not touch: what stands, tanks, and the ground where tanks arrive."""
+        """Boxes a new building here may not touch: what stands, tanks (not the city's own bots: they make way), and the
+        ground where tanks arrive."""
         if type(x) is not int or type(y) is not int or abs(x) > 1 << 20 or abs(y) > 1 << 20:
             return []
         n, r = D.BUILD, D.TANK_R
         return [*kept(self.map.sites[team]), *(self.field.solids[i] for i in self.field.near(x, y, n, n)),
-                *((q.tank[0] - r, q.tank[1] - r, 2 * r, 2 * r) for q in self.players.values() if q.tank)]
+                *((q.tank[0] - r, q.tank[1] - r, 2 * r, 2 * r) for q in self.players.values()
+                  if q.tank and not (q.team == team and q.pid in self.bots))]
 
     def _do_raze(self, p, msg):
         got, i = self._mayor(p), msg.get("id")
@@ -424,7 +452,7 @@ class Game(BaseGame):
             self.fx[-1]["own"] = 1  # rivals are told nothing of what is hidden
 
     ACTS = {"leave": _do_leave, "here": _do_here, "start": _do_start, "ask": _do_ask, "unask": _do_unask, "answer": _do_answer,
-            "name": _do_name, "bots": _do_bots, "fire": _do_fire, "build": _do_build, "raze": _do_raze, "grab": _do_grab, "use": _do_use}
+            "name": _do_name, "bots": _do_bots, "fire": _do_fire, "build": _do_build, "plan": _do_plan, "raze": _do_raze, "grab": _do_grab, "use": _do_use}
 
     def _keys(self, p):
         """This step's keys: one step the page sent per step here, so nobody drives faster by sending more."""
@@ -464,7 +492,6 @@ class Game(BaseGame):
                 p.cell_t -= dt
                 if p.cell_t <= 1e-9:
                     self._arrive(p)
-        self._apart()
         self._defend(dt)
         self._fly(dt)
         self._ground(dt)
@@ -527,22 +554,6 @@ class Game(BaseGame):
                     self._fall(team, "wiped" if self._of(team) else "left", by, points)
                 elif was is not None:
                     self.emit("mayor", tm=team, n=t.mayor, own=1)
-
-    def _apart(self):
-        """Tanks can't overlap: two that touch each give way by half, but never into rock, lava or a wall."""
-        ts = [p.tank for p in self.players.values() if p.tank is not None]
-        for i, a in enumerate(ts):
-            for b in ts[i + 1:]:
-                dx, dy = b[0] - a[0], b[1] - a[1]
-                if abs(dx) >= 2 * D.TANK_R or abs(dy) >= 2 * D.TANK_R:
-                    continue
-                d = math.hypot(dx, dy)
-                gap = 2 * D.TANK_R - d
-                if gap <= 0:
-                    continue
-                ux, uy = (dx / d, dy / d) if d else (1.0, 0.0)
-                for q, k in ((a, -gap / 2), (b, gap / 2)):
-                    q[0], q[1] = drive.push_out(self.map, q[0] + ux * k, q[1] + uy * k, D.TANK_R, self.field.around(q[0], q[1]))
 
     # ---------------------------------------------------------------- shots
     def _shoot(self, x, y, a, reach, dmg, speed, team, by, src=None, aimed=None, kind=0):

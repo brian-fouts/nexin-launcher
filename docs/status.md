@@ -568,6 +568,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   Build 3: orbs, rockets, pointers, scores, and bots that start, build, defend and raid cities (live as
   e602c092, bots seen arriving on the site). First owner feedback (2027-01-01): the holding cell is inside the command centre, no free house, no gun until you
   pick up lasers from your own factory (bots too), the mayor drives a tank model of their own, laser and base turret research first, 30 s
-  each with a notice, and the build menu shows only what can be built. Next: its own servers, saved scores (needs a Discord application from the owner), saving a
+  each with a notice, and the build menu shows only what can be built. Second round (same day): buildings fit on all
+  open ground near the centre and a refusal says why, bots drive rounds and make way for the mayor, tanks no longer push each other. Next: its own servers, saved scores (needs a Discord application from the owner), saving a
   running game. Engine sound: recordings chosen, not downloaded yet (Epidemic Sound, military vehicles: "Tank, T-72, Exterior, Engine
   Idle, 1400 Rpm, Close" and "Tank, BMP 1, 31, Exterior, Normal Movement, RPM, Tracks").

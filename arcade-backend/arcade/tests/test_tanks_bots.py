@@ -275,3 +275,58 @@ def test_a_bot_without_a_gun_neither_fights_nor_raids():
     assert not tanks_bots.armed(p) and not g.ai._fight(p, b, False) and b.foe is None
     p.bag["laser"] = 3
     assert tanks_bots.armed(p) and g.ai._fight(p, b, False) and b.foe[0] == foe.n
+
+
+# ------------------------------------------------------------------ out of the mayor's way
+def mates(g):
+    return [g.players[q] for q in g.bots if g.players[q].team == 0 and g.players[q].tank]
+
+
+def test_bots_of_a_city_keep_moving_outside_its_built_up_part():
+    g = start()
+    run(g, 40)
+    assert mates(g)
+    still, spots, near = {}, 0, 0
+
+    def look():
+        nonlocal spots, near
+        for p in mates(g):
+            spots += 1
+            near += math.dist(p.tank[:2], (g.cities[0].site[0], g.cities[0].site[1])) < 12
+            at, t = still.get(p.pid, ((-99, -99), 0.0))
+            if math.dist(at, p.tank[:2]) > 1.5:
+                still[p.pid] = (tuple(p.tank[:2]), g.t)
+            else:
+                assert g.t - t < 5, "it parks"
+    run(g, 40, look)
+    assert near < spots * 0.25
+
+
+def test_bots_drive_off_the_ground_the_mayor_points_at():
+    g = start()
+    run(g, 40)
+    p = mates(g)[0]
+    cx, cy = g.map.sites[0][:2]
+    x, y = cx + 7, cy + 7
+    p.tank[:] = [x + 3.0, y + 3.0, 0.0, 0.0]
+
+    def point():
+        g.command("ann", {"act": "plan", "x": x, "y": y})
+    run(g, 4, point)
+    assert not g._parked(0, x, y)
+
+
+def test_a_teammate_bot_never_stops_a_building_but_any_other_tank_does():
+    g = start()
+    run(g, 40)
+    p, ann = mates(g)[0], g.players["ann"]
+    cx, cy = g.map.sites[0][:2]
+    x, y = cx + 7, cy + 7
+    ann.tank[:] = [x + 3.0, y + 3.0, 0.0, 0.0]
+    g.command("ann", {"act": "build", "kind": "house", "item": None, "x": x, "y": y})
+    assert g.cities[0].count("house") == 1
+    ann.tank[:] = [cx, cy + 25.0, 0.0, 0.0]
+    p.tank[:] = [x + 3.0, y + 3.0, 0.0, 0.0]
+    g.command("ann", {"act": "build", "kind": "house", "item": None, "x": x, "y": y})
+    assert g.cities[0].count("house") == 2 and not g._parked(0, x, y)
+    assert not any(a < p.tank[0] < a + w and b < p.tank[1] < b + h for a, b, w, h in g.field.solids.values())

@@ -5,7 +5,7 @@ import { audioCtx, loadClips, play } from "../audio";
 import { TanksArt, type TankLook } from "../art/tanksArt";
 import { TanksGround } from "../art/tanksGround";
 import mapFile from "./tanksMap.json";
-import { opened, fits, onGrid, housingIf, ITEM_KEYS, ITEM_NAMES, NO, ownOf, Things, type Building, type Own as City } from "./tanksCity";
+import { opened, inTheWay, onGrid, housingIf, ITEM_KEYS, ITEM_NAMES, NO, ownOf, Things, type Building, type Own as City } from "./tanksCity";
 import { cellBox, drive, rockAhead, TankMap, walk, LAVA, type Body, type Box } from "./tanksDrive";
 import { TanksHud } from "./tanksHud";
 import { atEdge, firstTouch, Gun, Held, TEAM_NAMES } from "./tanksLogic";
@@ -137,7 +137,13 @@ export default function tanks(c: GameCtx): GameClient {
   const corner = () => { const p = spot(); return onGrid(stat.sites[team], stat.grid, p.x, p.y); };
   const under = () => { const p = spot(); return city?.b.find((b) => b.kind !== "centre" && p.x >= b.x && p.x < b.x + 6 && p.y >= b.y && p.y < b.y + 6); };
   /** Ground nobody may build on, as far as this page sees: arrivals, the cell, tanks, turrets and walls. */
-  const taken = (): Box[] => [...stat.kept[team], ...things.around(eye.x, eye.y, 60), ...[...others.values()].filter((o) => !o.foot).map((o) => { const s = o.o.draw(clock.at(performance.now())); return [s.x - 0.95, s.y - 0.95, 1.9, 1.9] as const; }), ...(foot ? [] : [[own.at.x - 0.95, own.at.y - 0.95, 1.9, 1.9] as const])];
+  /** What a building may not touch, each with the words for it. The city's own bots aren't in it: they drive off. */
+  const taken = (): [string, Box][] => {
+    const at = clock.at(performance.now()), tank = (x: number, y: number): Box => [x - 0.95, y - 0.95, 1.9, 1.9], bots = new Set(hud.rows.filter((r) => r.team === team && r.name.endsWith("(bot)")).map((r) => r.n));
+    return [...(stat.kept[team] as Box[]).map((b): [string, Box] => ["Tanks arrive here", b]), ...things.around(eye.x, eye.y, 60).map((b): [string, Box] => ["Something stands here", b]),
+      ...[...others].filter(([n, o]) => !o.foot && !bots.has(n)).map(([, o]): [string, Box] => { const s = o.o.draw(at); return ["A tank is in the way", tank(s.x, s.y)]; }),
+      ...(foot ? [] : [["Your tank is in the way", tank(own.at.x, own.at.y)] as [string, Box]])];
+  };
   const put = (more: boolean) => {
     if (plan === "raze") { const b = under(); if (b) say({ act: "raze", id: b.id }); if (!more) drop(); return; }
     if (plan) { const p = corner(); say({ act: "build", kind: plan.kind, item: plan.item, x: p.x, y: p.y }); if (!more) drop(); }
@@ -185,7 +191,8 @@ export default function tanks(c: GameCtx): GameClient {
     if (goes || !feet) m.stride += goes ? d : 2.5 * dt;
     return goes || !feet ? 4 + (Math.floor((m.stride / STRIDE) * 8) % 8) : Math.floor((last * 2 + n) % 4);
   };
-  /** What the mayor is about to build, where the mouse is: green fits, red doesn't, amber stays without housing or takes another's. */
+  /** What the mayor is about to build, where the mouse is: green fits, red doesn't and says why, amber is what would lose its housing. */
+  let pointed = { x: 0, y: 0, at: -9 };
   const ghost = (q: CanvasRenderingContext2D) => {
     if (!city || !plan) return;
     const frame = (x: number, y: number, hex: string, text = "") => {
@@ -193,10 +200,11 @@ export default function tanks(c: GameCtx): GameClient {
       if (text) { q.font = "700 0.62px system-ui, sans-serif"; q.textAlign = "center"; q.lineWidth = 0.16; q.strokeStyle = "#0b0b0c"; q.strokeText(text, x + 3, y - 0.5); q.fillStyle = "#f3ecd8"; q.fillText(text, x + 3, y - 0.5); }
     };
     if (plan === "raze") { const b = under(); if (b) frame(b.x, b.y, "#e0452f", "Tear down"); return; }
-    const p = corner(), ok = fits(city, stat, map, stat.sites[team], taken(), p.x, p.y), h = ok ? housingIf(city, stat, plan.kind, p.x, p.y) : null;
+    const p = corner(), no = inTheWay(city, stat, map, stat.sites[team], taken(), p.x, p.y), h = no ? null : housingIf(city, stat, plan.kind, p.x, p.y);
+    if (pointed.x !== p.x || pointed.y !== p.y || last - pointed.at > 1) { if (last - pointed.at > 0.15) { pointed = { x: p.x, y: p.y, at: last }; say({ act: "plan", x: p.x, y: p.y }); } } // so its bots make room
     q.globalAlpha = 0.65; art!.building(q, { id: 0, kind: plan.kind, item: plan.item, x: p.x, y: p.y, team, housed: true, done: false, stock: 0 }, true, 0); q.globalAlpha = 1;
     if (h) for (const b of city.b) if (h.lose.includes(b.id)) frame(b.x, b.y, "#f0a030", "Loses housing");
-    frame(p.x, p.y, !ok ? "#e0452f" : h!.has ? "#6fce5a" : "#f0a030", !ok ? "" : h!.has ? "" : "No housing here");
+    frame(p.x, p.y, no ? "#e0452f" : "#6fce5a", no || (h!.has ? "" : "Runs once it has a house nearby"));
   };
   const draw = (dt: number, now: number) => {
     const q = c.g2, A = art!, [w, h] = canvasSize(c.canvas);

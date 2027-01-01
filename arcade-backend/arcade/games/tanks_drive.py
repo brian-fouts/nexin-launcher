@@ -80,10 +80,10 @@ def walk(site, x: float, y: float, a: float, keys: int) -> tuple:
 
 
 def kept(site) -> list:
-    """Ground of a site nobody may build on: where tanks arrive."""
+    """Ground of a site nobody may build on: one tank's place to arrive, no wider than the command centre."""
     cx, cy, _, sy = site
     y0 = cy + SPAWN[1] * sy
-    return [(cx - 5.0, y0 - 1.5, 10.0, 3.0)]
+    return [(cx - 3.0, y0 - 1.5, 6.0, 3.0)]
 
 
 def cell_box(site) -> tuple:

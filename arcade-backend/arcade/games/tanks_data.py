@@ -28,6 +28,7 @@ WALK = 2.5
 CELL_SECONDS = 15.0
 CELL = (-2.5, -2.5, 3.0, 3.0)  # x, y, w, h from the city's centre: an open yard inside the command centre, its gate at the bay
 SPAWN = (0.0, 6.0)  # a tank arrives here, from the city's centre, facing down
+PLAN_SECONDS = 2.5  # bots keep off the ground a mayor is about to build on, this long after the page last named it
 SPAWN_GAP = 3.0  # teammates arrive side by side
 
 # --- weapons. A tank has no gun of its own: it fires only the lasers and rockets it picked up (owner: "you start off defenseless")

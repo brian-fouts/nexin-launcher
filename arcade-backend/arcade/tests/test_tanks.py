@@ -151,6 +151,17 @@ def test_lava_rock_and_walls_stop_a_tank():
                 assert not (x < s[0] < x + w and y < s[1] < y + h)
 
 
+@pytest.mark.parametrize("other", ["p2", "p5"])  # a rival, a teammate
+def test_tanks_drive_through_each_other_and_push_nobody(other):
+    g = game(5)
+    put(g, "p1", 66, 90)
+    put(g, other, 60, 90)
+    run(g, 3, **{other: D.FWD})
+    assert g.players["p1"].tank[:2] == [66.0, 90.0]
+    x, y = g.players[other].tank[:2]
+    assert x > 75 and y == 90.0  # as far as on empty ground, and straight on
+
+
 def test_sending_more_steps_never_drives_faster():
     g = game(1)
     put(g, "p1", 76, 90)

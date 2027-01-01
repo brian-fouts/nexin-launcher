@@ -79,6 +79,7 @@ class City:
         self.most = 0  # buildings standing at once, the most there ever were
         self.orbable = False
         self.told_orbable = False
+        self.plan = None  # (x, y, until when): where its mayor is about to build
         self.born = 0.0  # the game's time when it was started
         self.orb_hits = 0  # on the orb that waits on its bay
         self.buildings: dict = {}
