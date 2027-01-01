@@ -1,0 +1,100 @@
+# Infantry remake (DRAFT, no name yet)
+
+Status: **design questions open (0/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+and stand only until the owner answers the matching question. Nothing is built before the questions are done.
+
+## Owner's brief (verbatim, 2027-01-02)
+
+> "we're going to build another game. lets start with the design doc. this is a remake of Infantry, which was/is an
+> online game hosted by Sony from like 20 years ago"
+
+Said earlier about the same game (2026-12-31, [nexin-tanks.md](nexin-tanks.md)):
+
+> "there was a mechanic in the game Infantry where you could join another person's tank as a gunner that can shoot in
+> other directions. i really liked that mechanic and we should design for that possibility later"
+
+## The inspiration: Infantry Online
+
+**Confirmed by the pages we read** (sources at the end):
+- Made in the late 1990s by Harmless Games, formed by people from the SubSpace team. Sony Online Entertainment bought
+  it in October 2000 and shut it down in March 2012. Fans run it today as FreeInfantry, free on Steam.
+- Seen from above at an angle, with sprite soldiers, ground vehicles and space ships on detailed terrain.
+- You pick a **zone**, and each zone is its own game: big vehicle battles (Mechanized Skirmish, over 100 players),
+  squad against squad, capture the flag (Twin Peaks), co-op against aliens (Bug Hunt), boarding ships (Fleet).
+- Momentum matters, bullets and shrapnel ricochet, and fog of war lets you ambush from the dark.
+- Today's fan zones have medics, engineers who build turrets, jump troopers and infiltrators, and pay cash and experience.
+
+**Remembered, not confirmed:** the original's class list, weapons, armour, energy, carry limits, controls and vehicle
+seats. The pages that might describe them were unreachable. Where the owner's memory and this doc differ, the owner wins.
+
+**Originality:** our own name, classes, weapons, maps, art, sounds, text and numbers. FreeInfantry's code and zone files
+show no licence we could find, so nobody building this opens them. "Infantry" is not the launcher name.
+
+## What makes it fun (*proposal*)
+
+- **A squad of different jobs.** You win because the medic, the engineer and the heavy each did their part.
+- **Ground you can read.** Walls, corners, darkness and a turret's reach decide fights before aim does.
+- **Shots are real objects.** They travel, bounce and can be dodged, and grenades go over what bullets can't.
+- **Climbing into a friend's vehicle.** One drives, one shoots, and both are in trouble when it burns.
+
+## Why it isn't a game we already have
+
+| | Capture the Flag | Nexin Tanks | This game |
+|---|---|---|---|
+| You are | a Gunner; everyone is the same | a tank | a soldier with a job |
+| Fight over | flags | cities you build | Q1 |
+| Teamwork | escort and defend | builder and raiders | classes that need each other |
+| Vehicles | none | everyone has one | shared, with seats |
+| Setting | black powder | tanks and cities | future war (*proposal*) |
+
+Test for every new rule: if it would fit Capture the Flag just as well, it probably isn't what makes this game worth making.
+
+## The loop (*proposal*)
+
+1. Pick a class and gear at your base.
+2. Move out with your squad, on foot or in a vehicle.
+3. Fight over the objective; engineers dig in, medics keep people up.
+4. Earn money, go back in better equipped or as a different class.
+
+## Open questions (fixed list of 10, asked in order, shown as "n/10")
+
+The list does not grow. Follow-ups get a default written here (marked *default*) unless they block the build.
+
+1. **Which Infantry?** The zone or kind of battle to remake first, and the moments that must be in it.
+2. **Winning and match length.** What ends a match, and after how long?
+3. **Players.** Team sizes, number of teams, bots, and joining a match already running.
+4. **Classes.** Which jobs, and what can each do that nobody else can?
+5. **Gear and money.** What you buy, and whether anything is kept between matches.
+6. **Moving and shooting.** Mouse aim or the original's feel, momentum, energy, bouncing shots.
+7. **Getting shot.** How fast you die, whether medics revive, where and when you come back.
+8. **Vehicles, gunner seats and turrets.** Which ones, and which belong in the first version.
+9. **Look.** Setting, camera angle, and how dark the dark is.
+10. **Name.**
+
+## Owner answers
+
+None yet.
+
+## House rules that already apply
+
+- **Bots** see only what a player in that seat would see, and never take over a person's decisions.
+- **Screen:** the shared HUD at its fixed size, a view that fills the screen, messages in the HUD and never over the
+  play area, buying in a separate shop popover.
+- **Camera** keeps your soldier centred; the world's edge never shows.
+- **Keys:** WASD is movement only.
+- **Fog** shows things as you last saw them.
+- **Art and sound:** styled, licensed art from the first playable build, and recorded sounds only.
+- **Launcher:** teams are filled in the lobby. Bots, settings and rejoining work as in the other arcade games.
+
+## After the questions
+
+1. Write the rules and first numbers (by formula, no simulation).
+2. Art style guide and technical requirements.
+3. A step-by-step plan for version 1, each step playable on its own.
+
+## Sources (read 2027-01-02)
+
+- [Wikipedia: Infantry (video game)](https://en.wikipedia.org/wiki/Infantry_(video_game))
+- [FreeInfantry: development history](https://freeinfantry.com/history/infantry/devhistory.html)
+- [FreeInfantry](https://www.freeinfantry.com/) and [its Steam page](https://store.steampowered.com/app/2830720/FreeInfantry/)
+- [Zone-Assets](https://github.com/RunDLL32-Steve/Zone-Assets): README only, no zone files opened
