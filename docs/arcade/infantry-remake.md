@@ -1,6 +1,6 @@
 # Infantry remake (DRAFT, no name yet)
 
-Status: **design questions open (4/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (5/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -64,7 +64,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 2. ~~Winning and match length~~ answered 2027-01-02: hold every flag for a set time; 20 minutes at most.
 3. ~~Players~~ answered 2027-01-02: about 50 in a match, any number of teams, 1 to about 10 in each.
 4. ~~Classes~~ answered 2027-01-02: rifleman, heavy, medic, engineer, infiltrator; jump trooper later.
-5. **Gear and money.** What you buy, and whether anything is kept between matches.
+5. ~~Gear and money~~ answered 2027-01-02: money and gear reset every match; your score is kept for good.
 6. **Moving and shooting.** Mouse aim or the original's feel, momentum, energy, bouncing shots.
 7. **Getting shot.** How fast you die, whether medics revive, where and when you come back.
 8. **Vehicles, gunner seats and turrets.** Which ones, and which belong in the first version.
@@ -82,6 +82,19 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > alone, or you can have a team of at most like 10"
 - 2027-01-02, Q4/10 classes:
   > "Those five. Start with rifleman, heavy, medic, engineer and infiltrator; jump trooper comes later"
+- 2027-01-02, Q5/10 gear and money:
+  > "lets say resources reset but your score isnt. veterens earn credibility through their score over many games"
+
+## Rules: money and score
+
+- **Money and gear last one match.** Everyone starts with the same basic kit for their class.
+- You earn money for kills, taking and holding flags, healing, building and repairing (*default*). It buys weapons,
+  armour, ammo, grenades and turret parts in the shop (*default*).
+- **Your score is kept for good**, added up over all your matches. It shows experience and **never makes you stronger**.
+- Everyone can see it: next to your name on the scoreboard, and when you ask to join a team (*default*).
+- Score comes from the same deeds as money, so medics and engineers earn it too, plus a bonus for winning (*default*).
+  It never goes down (*default*). Leaving early keeps what you earned (*default*).
+- Kills and heals on bots count for less than on people, so nobody builds a score in an empty match (*default*).
 
 ## Rules: classes
 
