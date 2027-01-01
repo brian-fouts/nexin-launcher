@@ -1,6 +1,6 @@
 # Infantry remake (DRAFT, no name yet)
 
-Status: **design questions open (3/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (4/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -51,7 +51,7 @@ Test for every new rule: if it would fit Capture the Flag just as well, it proba
 
 ## The loop (*proposal*)
 
-1. Pick a class and gear at your base.
+1. Pick a class and gear in the safe area.
 2. Move out with your squad, on foot or in a vehicle.
 3. Fight over the objective; engineers dig in, medics keep people up.
 4. Earn money, go back in better equipped or as a different class.
@@ -63,7 +63,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 1. ~~Which Infantry?~~ answered 2027-01-02: Twin Peaks first, the other modes through the map selector.
 2. ~~Winning and match length~~ answered 2027-01-02: hold every flag for a set time; 20 minutes at most.
 3. ~~Players~~ answered 2027-01-02: about 50 in a match, any number of teams, 1 to about 10 in each.
-4. **Classes.** Which jobs, and what can each do that nobody else can?
+4. ~~Classes~~ answered 2027-01-02: rifleman, heavy, medic, engineer, infiltrator; jump trooper later.
 5. **Gear and money.** What you buy, and whether anything is kept between matches.
 6. **Moving and shooting.** Mouse aim or the original's feel, momentum, energy, bouncing shots.
 7. **Getting shot.** How fast you die, whether medics revive, where and when you come back.
@@ -80,6 +80,23 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, Q3/10 players:
   > "there aren't 2 sides. there can be like 50 people in the match and there isn't a fixed team size. you can go it
   > alone, or you can have a team of at most like 10"
+- 2027-01-02, Q4/10 classes:
+  > "Those five. Start with rifleman, heavy, medic, engineer and infiltrator; jump trooper comes later"
+
+## Rules: classes
+
+| Class | Job |
+|---|---|
+| Rifleman | the all-rounder, and the best choice when playing alone |
+| Heavy | slow and armoured; big guns and rockets against turrets and vehicles |
+| Medic | heals teammates and gets them back up (how: Q7) |
+| Engineer | builds and repairs turrets and barricades, which is how a base gets held |
+| Infiltrator | hard to see, good at slipping past a defence |
+| Jump trooper (later) | hops over walls |
+
+- You can change class each time you respawn (*default*). No limit on how many of one class a team has (*default*).
+- **Every class must be playable alone**, since playing alone is a normal way to play. A medic can heal themselves, more
+  slowly than a teammate (*default*).
 
 ## Rules: players and teams
 
