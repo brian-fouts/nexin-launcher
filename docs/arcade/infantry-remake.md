@@ -1,6 +1,6 @@
 # Infantry remake (DRAFT, no name yet)
 
-Status: **design questions open (0/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (1/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -42,7 +42,7 @@ show no licence we could find, so nobody building this opens them. "Infantry" is
 | | Capture the Flag | Nexin Tanks | This game |
 |---|---|---|---|
 | You are | a Gunner; everyone is the same | a tank | a soldier with a job |
-| Fight over | flags | cities you build | Q1 |
+| Fight over | flags | cities you build | flags and fortified bases first; each map has its own mode |
 | Teamwork | escort and defend | builder and raiders | classes that need each other |
 | Vehicles | none | everyone has one | shared, with seats |
 | Setting | black powder | tanks and cities | future war (*proposal*) |
@@ -60,7 +60,7 @@ Test for every new rule: if it would fit Capture the Flag just as well, it proba
 
 The list does not grow. Follow-ups get a default written here (marked *default*) unless they block the build.
 
-1. **Which Infantry?** The zone or kind of battle to remake first, and the moments that must be in it.
+1. ~~Which Infantry?~~ answered 2027-01-02: Twin Peaks first, the other modes through the map selector.
 2. **Winning and match length.** What ends a match, and after how long?
 3. **Players.** Team sizes, number of teams, bots, and joining a match already running.
 4. **Classes.** Which jobs, and what can each do that nobody else can?
@@ -73,7 +73,21 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 
 ## Owner answers
 
-None yet.
+- 2027-01-02, Q1/10 which Infantry:
+  > "lets start with twin peaks, but i want the other modes available through the map selector"
+
+## Rules: maps and modes
+
+- **The map decides the mode.** Whoever creates the game picks a map, and the map brings its mode, teams and objective.
+  There is no separate mode setting (*default*).
+- **First: the Twin Peaks kind.** Two teams, each with a base to fortify and defend, playing capture the flag.
+- **Later, each as its own map:** squad against squad on foot (Skirmish), big vehicle battles (Mechanized Skirmish),
+  co-op against aliens (Bug Hunt), boarding ships (Fleet). Order not decided. The selector lists only maps that can be
+  played (*default*).
+- **One set of soldiers, weapons and vehicles** shared by all modes (*default*). So the first version must not build
+  "two teams" or "flags" into the soldier rules: those belong to the map's mode.
+- **Our own map names and layouts**; the Infantry zone names are only used in this doc.
+- Capture the Flag already exists here, so base building, turrets and classes have to carry this mode, not the flag alone.
 
 ## House rules that already apply
 
