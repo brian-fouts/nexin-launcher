@@ -1,6 +1,6 @@
 # Infantry remake (DRAFT, no name yet)
 
-Status: **design questions open (2/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (3/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -62,7 +62,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 
 1. ~~Which Infantry?~~ answered 2027-01-02: Twin Peaks first, the other modes through the map selector.
 2. ~~Winning and match length~~ answered 2027-01-02: hold every flag for a set time; 20 minutes at most.
-3. **Players.** Team sizes, number of teams, bots, and joining a match already running.
+3. ~~Players~~ answered 2027-01-02: about 50 in a match, any number of teams, 1 to about 10 in each.
 4. **Classes.** Which jobs, and what can each do that nobody else can?
 5. **Gear and money.** What you buy, and whether anything is kept between matches.
 6. **Moving and shooting.** Mouse aim or the original's feel, momentum, energy, bouncing shots.
@@ -77,13 +77,30 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > "lets start with twin peaks, but i want the other modes available through the map selector"
 - 2027-01-02, Q2/10 winning and match length:
   > "Hold to win, 20 min. Holding every flag for a set time wins; 20-minute limit as backstop"
+- 2027-01-02, Q3/10 players:
+  > "there aren't 2 sides. there can be like 50 people in the match and there isn't a fixed team size. you can go it
+  > alone, or you can have a team of at most like 10"
+
+## Rules: players and teams
+
+- **Up to about 50 people in one match**, on any number of teams. There are no two sides.
+- **A team is 1 to about 10 people**, and teams needn't be equal. Playing alone is a normal way to play.
+- Everyone outside your team is an enemy (*default*).
+- **Teams are made inside the match** (*default*): start one, ask to join one, or leave one. Friends who come from the
+  launcher together start on the same team.
+- **People join and leave at any time** during the match (*default*).
+- **Bases belong to the map, not to a team** (*default*, follows from having no sides): they stand around the flags, and
+  whoever holds one fortifies it. Everyone starts from a safe area where nobody can be shot.
+- **Bots** (*default*): the host picks how many; they form teams of their own, and make room when people join.
+- **To check in the technical plan:** 50 is about double our largest game today (Skimmer Skirmish, 24 seats). Server
+  load, network traffic and the launcher lobby must be measured before the number is promised.
 
 ## Rules: winning (first map)
 
 - There are several flags on the map. A team that holds **all of them** for a set time wins at once.
 - The set time is 60 s (*default*, tuned later). Losing any one flag stops the count and it starts again from the
   full time (*default*).
-- The HUD shows both teams the count as soon as it starts (*default*).
+- The HUD shows everyone the count and which team it is for as soon as it starts (*default*).
 - After **20 minutes** the match ends. Whoever holds more flags wins; if equal, whoever held flags longest in total;
   if still equal, a draw (*default*).
 - Other maps can have their own way to win.
@@ -92,12 +109,12 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 
 - **The map decides the mode.** Whoever creates the game picks a map, and the map brings its mode, teams and objective.
   There is no separate mode setting (*default*).
-- **First: the Twin Peaks kind.** Two teams, each with a base to fortify and defend, fighting over the flags (see Rules: winning).
+- **First: the Twin Peaks kind.** Any number of teams fight over the flags and the bases around them (see Rules: winning).
 - **Later, each as its own map:** squad against squad on foot (Skirmish), big vehicle battles (Mechanized Skirmish),
   co-op against aliens (Bug Hunt), boarding ships (Fleet). Order not decided. The selector lists only maps that can be
   played (*default*).
 - **One set of soldiers, weapons and vehicles** shared by all modes (*default*). So the first version must not build
-  "two teams" or "flags" into the soldier rules: those belong to the map's mode.
+  flags or team rules into the soldier rules: those belong to the map's mode.
 - **Our own map names and layouts**; the Infantry zone names are only used in this doc.
 - Capture the Flag already exists here, so base building, turrets and classes have to carry this mode, not the flag alone.
 
@@ -110,7 +127,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - **Keys:** WASD is movement only.
 - **Fog** shows things as you last saw them.
 - **Art and sound:** styled, licensed art from the first playable build, and recorded sounds only.
-- **Launcher:** teams are filled in the lobby. Bots, settings and rejoining work as in the other arcade games.
+- **Launcher:** settings and rejoining work as in the other arcade games.
 
 ## After the questions
 
