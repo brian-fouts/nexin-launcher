@@ -1,6 +1,6 @@
 # Infantry remake (DRAFT, no name yet)
 
-Status: **design questions open (8/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (9/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -33,7 +33,7 @@ show no licence we could find, so nobody building this opens them. "Infantry" is
 ## What makes it fun (*proposal*)
 
 - **A squad of different jobs.** You win because the medic, the engineer and the heavy each did their part.
-- **Ground you can read.** Walls, corners, darkness and a turret's reach decide fights before aim does.
+- **Ground you can read.** Walls, corners and a turret's reach decide fights before aim does.
 - **Shots are real objects.** They travel, bounce and can be dodged, and grenades go over what bullets can't.
 - **Climbing into a friend's vehicle.** One drives, one shoots, and both are in trouble when it burns.
 
@@ -68,7 +68,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 6. ~~Moving and shooting~~ answered 2027-01-02: mouse aim, strafing to dodge, a small amount of momentum, energy bar.
 7. ~~Getting shot~~ answered 2027-01-02: dead at once, back after about 10 seconds, no reviving.
 8. ~~Vehicles, gunner seats and turrets~~ answered 2027-01-02: vehicles are in, and players have to build them.
-9. **Look.** Setting, camera angle, and how dark the dark is.
+9. ~~Look~~ answered 2027-01-02: infiltrators turn invisible, they don't hide in shadows; the rest of the look is our default.
 10. **Name.**
 
 ## Owner answers
@@ -91,6 +91,30 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > "Dead at once. You respawn after about 10 seconds; medics only heal the living"
 - 2027-01-02, Q8/10 vehicles and turrets:
   > "vehicles sound good. we need a process for building them though. they shouldn't just appear out of nowhere"
+- 2027-01-02, Q9/10 look (our offer had infiltrators hiding in dark bases; the owner corrected that and said nothing
+  against the setting, camera or walls blocking sight):
+  > "infiltrators dont hide in shadows. they have invisibility. they can sneak up and attack from behind without being
+  > seen, and they can snipe a plasma weapon from very far away"
+
+## Rules: the infiltrator
+
+- **Invisibility, not shadows.** Light and dark never hide anyone. An invisible infiltrator is unseen by enemies
+  anywhere, in the open too; teammates still see them (*default*).
+- **From behind:** they can walk up to someone unseen and attack from behind, for much more damage than from the
+  front (*default*).
+- **Plasma sniper:** reaches much further than any other weapon, and fires slowly (*default*). The bolt can be seen in
+  flight, so it can still be dodged by strafing (*default*).
+- Attacking ends the invisibility for a moment (*default*). Staying invisible drains the energy bar (*default*), so it
+  has to be planned. Being hit also shows them briefly (*default*).
+- Turrets and bots can't see an invisible infiltrator either (*default*).
+
+## Look
+
+All *default*, offered with Q9 and not objected to:
+- **Setting:** a gritty future war; armoured soldiers, worn metal bases, a rocky frontier planet.
+- **Camera:** real 3D from above at an angle, your soldier always centred.
+- **Sight:** walls block it, so you don't see enemies behind them. Lighting is for mood only and must never make an
+  enemy hard to see.
 
 ## Rules: vehicles and turrets
 
@@ -153,7 +177,7 @@ our *proposal*:
 | Heavy | slow and armoured; big guns and rockets against turrets and vehicles |
 | Medic | heals living teammates; can't bring back the dead |
 | Engineer | builds and repairs turrets, barricades and vehicles, which is how a base gets held |
-| Infiltrator | hard to see, good at slipping past a defence |
+| Infiltrator | turns invisible; attacks from behind unseen, or snipes with a plasma weapon from very far away |
 | Jump trooper (later) | hops over walls |
 
 - You can change class each time you respawn (*default*). No limit on how many of one class a team has (*default*).
