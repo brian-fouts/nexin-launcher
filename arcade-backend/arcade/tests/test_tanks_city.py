@@ -89,7 +89,17 @@ def test_lasers_and_base_turrets_come_first_and_each_research_needs_the_one_befo
     assert all(c.why_not("factory", i) == "research" for i in D.ITEMS)
     assert c.why_not("factory", "laser") == "research"
     know(c, "laser")
-    assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "medkit", "dfg", "bomb", "base"}
+    assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "medkit", "bomb", "base"}
+    know(c, "base")
+    assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "medkit", "bomb", "base", "plasma", "wall", "mine"}
+
+
+def test_the_dfg_is_the_last_of_the_turrets_branch():
+    c = city()
+    for item in ("base", "mine", "sleeper"):
+        assert c.why_not("research", "dfg") == "research"
+        know(c, item)
+    assert c.why_not("research", "dfg") is None
 
 
 def test_a_hospital_can_always_be_built_and_more_than_one():

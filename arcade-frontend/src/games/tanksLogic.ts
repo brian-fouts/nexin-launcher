@@ -5,21 +5,22 @@ import { ROCKET, FIRE, FWD, BACK, LEFT, RIGHT, DT } from "./tanksDrive";
 export const TEAM_NAMES = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan", "Pink", "White"] as const;
 export const TEAM_HEX = ["#cc2b30", "#2560dc", "#72b84c", "#f0de2c", "#b07ae2", "#46d8e4", "#f28fb4", "#eceeea"] as const;
 
-const KEYS: Record<string, number> = { KeyW: FWD, ArrowUp: FWD, KeyS: BACK, ArrowDown: BACK, KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT, Space: FIRE, KeyQ: ROCKET };
+/** One fire key (owner): the server takes it as a rocket while you carry any, else as the laser. */
+const SHOOT = FIRE | ROCKET;
+const KEYS: Record<string, number> = { KeyW: FWD, ArrowUp: FWD, KeyS: BACK, ArrowDown: BACK, KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT, Space: SHOOT };
 
 /** The keys held now, as the bits the server takes. A tap shorter than one step still counts for one. */
 export class Held {
   private down = new Set<string>(); private taps = 0; mouse = false;
   press(code: string): boolean { const k = KEYS[code]; if (!k) return false; this.down.add(code); this.taps |= k; return true; }
   release(code: string) { this.down.delete(code); }
-  click() { this.mouse = true; this.taps |= FIRE; }
-  /** One laser, by its tile. */
-  laser() { this.taps |= FIRE; }
-  rocket() { this.taps |= ROCKET; }
+  click() { this.mouse = true; this.fire(); }
+  /** One shot, by the tile of a laser or a rocket. */
+  fire() { this.taps |= SHOOT; }
   clear() { this.down.clear(); this.mouse = false; this.taps = 0; }
   /** This step's keys. */
   take(): number {
-    let k = this.taps | (this.mouse ? FIRE : 0); this.taps = 0;
+    let k = this.taps | (this.mouse ? SHOOT : 0); this.taps = 0;
     for (const c of this.down) k |= KEYS[c];
     return k;
   }

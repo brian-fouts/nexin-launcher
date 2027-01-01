@@ -455,18 +455,23 @@ mayor clicks is set beside the new building, so a teammate bot never refuses a p
 
 ```
 Laser ───────┬─ Medkit
-             ├─ DFG
              └─ Bomb ─── Orb ─── Rocket
 Base turret ─┬─ Plasma turret
-             ├─ Sleeper turret
              ├─ Wall
-             └─ Mine
+             └─ Mine ─── Sleeper turret ─── DFG
 ```
 
 - **A mayor starts with two choices: laser or base turret research** (owner: "you start being able to research lasers and base
   turrets, and then after those research buildings have run their course (about 30 seconds) the user is notified that reseach is
   complete. at this time, they can build the factory for the searched building or the next research building in the tech tree").
   The notice is a line in the message bar, and the log says what it opened.
+- **The DFG comes last on the turrets' branch** (owner: "dfg should be towards the end of the tech tree"): four researches deep,
+  as deep as the rocket. What is hidden gets better step by step: mine, sleeper turret, DFG.
+- **How close this is to the original** (owner: "make ours similar"): looked up on 2027-01-01. The publisher's page
+  (codemallet.com/battlecity.html) calls the laser the first weapon and the missile the secondary one; the players' guide of 2006
+  (battlecity.wordpress.com) says a research opens its own factory, a house serves two buildings, and the one fire key fires laser
+  or missile. No page found gives the order of the research. Only the GPL remakes' code has it, which we don't open. So the two
+  branches are ours, from the owner's words.
 - **The build menu shows only what can be built now** (owner: "i don't want to see items in the shop i cant build"). Locked
   things and things the city already has are not in it. Something that only costs too much stays, greyed, with its price. The
   lines below the list tell how far the running research is.
@@ -623,7 +628,7 @@ The same parts as every other Nexin arcade game. Nothing new is invented where a
 
 At 1280 px wide this fits: log 340 + tiles 374 + minimap 174 leaves two 168 px player columns.
 
-**Controls:** `W` drives forward, `S` reverses, `A` and `D` turn. `Space` or left click fires a laser straight ahead, `Q` a rocket.
+**Controls:** `W` drives forward, `S` reverses, `A` and `D` turn. `Space` or left click fires straight ahead: a rocket if you carry any, else the laser (owner: "make spacebar fire the weapon").
 Right click opens the build list where the mouse is (owner). `1`-`8` uses an item. The mouse is only for the build menu, placing buildings and the player list.
 `F` grabs from a bay, `Y`/`N` answers a join request, `B` opens the build menu, `Esc` closes or cancels. No Stop key, because there
 are no move orders. The build menu never opens by itself. Everything else is on a tile, and the hint row shows `F` or `E` when
@@ -731,7 +736,7 @@ enough players so everyone will have their own tank".
   that passes all seven checks. In a city that people built in, a bot mayor adds buildings and turrets, but no walls.
 - **Scores** last as long as the game does; keeping them between games comes later.
 - **No warning yet** when a building would close the last way to a bay.
-- **Every item has its own tile** (owner: every item is usable by each player): 7 x 2 tiles. `E` or the right button fires a laser, `Q` a rocket, `9` drops the orb,
+- **Every item has its own tile** (owner: every item is usable by each player): 7 x 2 tiles. `Space` or the left button fires what you have, rockets first, `9` drops the orb,
   `1`-`8` use medkit, bomb, mine, DFG, wall, base, plasma and sleeper turret at once; `F` takes what lies on the bay, `B` builds, `T` shows the city.
 - **People panel** (`T`) instead of `Y`/`N` and a clickable player list: let in, decline, successor, remove. The tile lights up when somebody asks.
 - **Grid** (owner 2026-12-31): buildings stand on a grid and are 3 x 3 of its squares; a square is 2 tiles, lined up with the command centre.

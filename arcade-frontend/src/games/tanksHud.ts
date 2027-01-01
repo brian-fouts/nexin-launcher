@@ -69,7 +69,7 @@ export class TanksHud {
     this.shell.select(g.menu ? { title: "Main menu", text: "Choose a city" } : !g.me ? { title: "Watching" } : cell !== undefined ? { title: "Holding cell", text: `A new tank in ${Math.ceil(cell)} s` }
       : g.me.fz ? { title: "Held by a DFG", text: `Free in ${Math.ceil(g.me.fz)} s` } : g.me.bag?.orb ? { title: "Orb on board", text: "9 drops it on a rival's command centre" } : onBay ? { title: "In your tank", text: "F takes what lies on this bay" }
       : !g.me.bag?.laser && !g.me.bag?.rocket ? { title: "No gun yet", text: noGun(own, lasers, mayor === meN) }
-      : { title: "In your tank", text: "WASD drive · Space fires · Q rocket · F take" });
+      : { title: "In your tank", text: "WASD drive · Space fires · F take" });
     const key = g.me ? `${hp}/${stat.health}` : "";
     if (key !== this.lifeKey) { this.lifeKey = key; this.num.textContent = key.replace("/", " / "); this.fill.style.width = `${(hp / stat.health) * 100}%`; this.life.style.visibility = key ? "" : "hidden"; }
     const bag = g.me?.bag ?? {}, tank = !!g.me && cell === undefined;

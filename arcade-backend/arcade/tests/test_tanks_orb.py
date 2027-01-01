@@ -123,6 +123,18 @@ def test_a_rocket_flies_straight_and_takes_forty():
     assert heard(g, "shot", w=3) and g.players["p2"].hp == 60 and g.players["p1"].bag["rocket"] == 0
 
 
+def test_the_fire_key_fires_rockets_first_and_then_the_laser():
+    g = game(2)
+    put(g, "p1", 200, 60)
+    put(g, "p2", 210, 60)
+    give(g, "p1", "laser", 1)
+    give(g, "p1", "rocket", 1)
+    run(g, 0.1, p1=D.FIRE | D.ROCKET)
+    assert heard(g, "shot", w=3) and g.players["p1"].bag["rocket"] == 0
+    run(g, 1.0, p1=D.FIRE | D.ROCKET)
+    assert heard(g, "shot", w=1) and g.players["p1"].bag["laser"] == 1
+
+
 def test_pointers_show_only_the_way_to_orbable_rivals_off_your_screen():
     g = game(3)
     assert "to" not in g.view("p1")

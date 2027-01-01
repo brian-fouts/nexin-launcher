@@ -17,8 +17,8 @@ HALF, N, G = P.HALF, P.N, P.G
 STREET = 3  # squares: 6 tiles, three tanks side by side
 # what each style works towards; the ninth research facility or factory makes a city that can be orbed
 ORDER = {
-    "fortress": ["laser", "base", "wall", "plasma", "medkit", "mine", "hospital", "dfg", "sleeper", "bomb", "orb", "rocket"],
-    "raider": ["laser", "medkit", "base", "plasma", "bomb", "wall", "hospital", "dfg", "mine", "sleeper", "orb", "rocket"],
+    "fortress": ["laser", "base", "wall", "plasma", "medkit", "mine", "hospital", "sleeper", "dfg", "bomb", "orb", "rocket"],
+    "raider": ["laser", "medkit", "base", "plasma", "bomb", "wall", "hospital", "mine", "sleeper", "dfg", "orb", "rocket"],
     "rush": ["laser", "base", "bomb", "plasma", "orb", "wall", "medkit", "hospital", "mine", "sleeper", "dfg", "rocket"]}
 TYPES = ["base", "base", "plasma", "base", "plasma", "base", "plasma", "sleeper", "base", "plasma", "sleeper", "base", "plasma", "sleeper",
          "base", "plasma", "sleeper", "base", "plasma", "sleeper"]

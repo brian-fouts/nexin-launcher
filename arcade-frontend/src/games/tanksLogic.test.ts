@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import mapFile from "./tanksMap.json";
-import { FIRE, FWD, LEFT, TankMap } from "./tanksDrive";
+import { FIRE, FWD, LEFT, ROCKET, TankMap } from "./tanksDrive";
 import { miniature } from "./tanksHud";
 import { atEdge, columns, firstTouch, Gun, heading, Held, killLine, rowsOf, TEAM_HEX, trackFrame, shortColumns } from "./tanksLogic";
 import { TANKS_CLIPS, TANKS_SOUNDS } from "./tanksSounds";
@@ -12,16 +12,21 @@ const rows = rowsOf([[1, "Ann", 0, 2, 1, 1, 2], [2, "Bo", 1, 0, 2, 1, 0], [3, "C
 describe("Nexin Tanks: keys", () => {
   it("counts a tap that is over before the next step, once", () => {
     const h = new Held(); h.press("Space"); h.release("Space");
-    expect(h.take()).toBe(FIRE); expect(h.take()).toBe(0);
+    expect(h.take()).toBe(FIRE | ROCKET); expect(h.take()).toBe(0);
   });
   it("adds the keys up, arrows too, and forgets them all when the window loses the keyboard", () => {
     const h = new Held(); h.press("KeyW"); h.press("ArrowLeft"); h.click();
-    expect(h.take()).toBe(FWD | LEFT | FIRE); expect(h.take()).toBe(FWD | LEFT | FIRE);
+    expect(h.take()).toBe(FWD | LEFT | FIRE | ROCKET); expect(h.take()).toBe(FWD | LEFT | FIRE | ROCKET);
     h.clear(); expect(h.take()).toBe(0); expect(h.press("KeyZ")).toBe(false);
   });
 });
 
 describe("Nexin Tanks: your gun", () => {
+  it("has one fire key: rockets while you carry any, then the laser", () => {
+    const h = new Held(), g = new Gun(0.5, 0.6), shots: number[] = []; g.lasers = 1; g.rockets = 2; h.press("Space");
+    for (let i = 0; i < 52; i++) { const s = g.step(h.take()); if (s) shots.push(s); }
+    expect(shots).toEqual([4, 4, 2, 2]); expect(new Held().press("KeyQ")).toBe(false);
+  });
   it("fires at once and then twice a second while you hold it", () => {
     const g = new Gun(0.5), at: number[] = []; g.lasers = 9;
     for (let i = 0; i < 46; i++) if (g.step(FIRE)) at.push(i);

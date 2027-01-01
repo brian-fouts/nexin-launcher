@@ -80,7 +80,10 @@ async function orb() {
   for (let i = 0; i < 9; i++) { await sleep(180); await ann.shot(`o4-blast-${i}`); }
   await sleep(1200); await ann.shot("o5-after"); check("the city is gone", /orbed \w+'s city/.test(await ann.text()) && (await ann.perf()).buildings === 0, String((await ann.perf()).buildings));
   check("points for it", /[1-9]\d{2}/.test(await ann.js("document.querySelector('.tk-score,.hud-score,#hud')?.innerText ?? document.body.innerText")));
-  await ann.key("q", true); await sleep(350); await ann.shot("o2-rocket"); await sleep(300); await ann.shot("o3-rocket"); await ann.key("q", false);
+  const rockets = () => ann.js("__tanks.bag?.rocket ?? 0"), r0 = await rockets();
+  await ann.press(".tk-bar .cmdtile"); await ann.press(".tk-bar .cmdtile"); // the Build tile, open and shut: Space must not press it again
+  await ann.key(" ", true); await sleep(350); await ann.shot("o2-rocket"); await sleep(300); await ann.shot("o3-rocket"); await ann.key(" ", false); await sleep(200);
+  check("Space fires a rocket first, also after a click on a tile", r0 > 0 && (await rockets()) < r0 && await ann.js("document.querySelector('.tk-build').hidden"), `${r0} rockets, then ${await rockets()}`);
   await ann.key("t", true); await ann.key("t", false); await sleep(400); await ann.shot("o6-people"); await ann.key("x", true); await ann.key("x", false);
   const f0 = (await ann.perf()).f; await sleep(3000); const q = await ann.perf(); console.log(`frames a second ${((q.f - f0) / 3).toFixed(0)}; drawing: median ${q.ms[q.ms.length >> 1].toFixed(1)} ms, longest ${q.ms.at(-1).toFixed(1)} ms`);
   check("no errors on the page", !(await ann.js("window.__errors.length")), String(await ann.js("window.__errors.slice(0,3)")));

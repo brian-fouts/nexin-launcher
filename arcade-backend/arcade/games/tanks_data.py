@@ -38,7 +38,7 @@ SHOT_HIT_R = 1.0  # a shot whose path comes this close to a tank's middle hits i
 GONE_SECONDS = 60.0  # a disconnected player's tank stands still this long, then their place is free
 
 # --- keys, as bits of one step's input
-FWD, BACK, LEFT, RIGHT, FIRE, ROCKET = 1, 2, 4, 8, 16, 64  # FIRE, ROCKET: fire a laser or a rocket you carry
+FWD, BACK, LEFT, RIGHT, FIRE, ROCKET = 1, 2, 4, 8, 16, 64  # a page sends both for its one fire key: a rocket if you carry one, else the laser
 KEYS = 127
 QUEUE_MAX = 5  # steps waiting before the oldest are skipped
 HOLD_STEPS = 6  # steps without word from the page during which the last keys still count
@@ -48,8 +48,9 @@ TEAMS = ("Red", "Blue", "Green", "Yellow", "Purple", "Cyan", "Pink", "White")
 # ---------------------------------------------------------------- cities (build 2)
 ITEMS = ("laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine")
 TURRETS = ("base", "plasma", "sleeper")
-NEEDS = {"laser": None, "medkit": "laser", "dfg": "laser", "bomb": "laser", "orb": "bomb", "rocket": "orb",
-         "base": None, "plasma": "base", "sleeper": "base", "wall": "base", "mine": "base"}
+# the tech tree: what hides is the turrets' late branch, with the DFG at its end (owner)
+NEEDS = {"laser": None, "medkit": "laser", "bomb": "laser", "orb": "bomb", "rocket": "orb",
+         "base": None, "plasma": "base", "wall": "base", "mine": "base", "sleeper": "mine", "dfg": "sleeper"}
 CARRY = {"laser": 1, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 10, "base": 2, "plasma": 1, "sleeper": 2, "wall": 5,
          "mine": 3, "dfg": 2}
 MAKE = {"laser": 10.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 8.0, "base": 20.0, "plasma": 40.0,

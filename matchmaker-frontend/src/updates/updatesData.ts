@@ -84,8 +84,8 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Nexin Tanks': {
-    next: ['Space fires your best weapon', 'New research order; DFGs come late', 'Scores kept between games', 'Engine sounds'],
-    new: [{ date: '2027-01-01', items: ['Right-click for a simple build list', 'Hospitals always buildable; cheaper research', 'One laser for life; ten turrets each', 'Build almost anywhere near your centre', 'Bots make way; tanks pass through'] },
+    next: ['Scores kept between games', 'Engine sounds'],
+    new: [{ date: '2027-01-01', items: ['Space fires your best weapon', 'New research order; DFGs come late', 'Right-click for a simple build list', 'Hospitals always buildable; cheaper research', 'Build nearly anywhere; bots make way'] },
       { date: '2026-12-31', items: ['Orbs that blow up a whole city', 'Bot teammates, rivals and mayors', 'Rockets, scores, arrows to rival cities', 'Build cities; be mayor or join one', 'New game! Drive and shoot; first part'] }],
   },
   'Of Fire and Fang': {

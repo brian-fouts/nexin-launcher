@@ -572,6 +572,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   open ground near the centre and a refusal says why, bots drive rounds and make way for the mayor, tanks no longer push each other,
   and arrive on the command centre's bay, so no ground is reserved. Third round: hospitals need no research and have no limit, a lab costs 0.5/s,
   the laser is a gun (4 per city), 10 turrets of each kind, bots leave a new city alone. Fourth: the build menu is a plain dropdown on right click
-  (or B) that never resizes; rockets are on Q only. Next: its own servers, saved scores (needs a Discord application from the owner), saving a
+  (or B) that never resizes; one fire key (Space or left click: rockets first, then
+  the laser); DFG research is last, after mine and sleeper. Next: its own servers, saved scores (needs a Discord application from the owner), saving a
   running game. Engine sound: recordings chosen, not downloaded yet (Epidemic Sound, military vehicles: "Tank, T-72, Exterior, Engine
   Idle, 1400 Rpm, Close" and "Tank, BMP 1, 31, Exterior, Normal Movement, RPM, Tracks").

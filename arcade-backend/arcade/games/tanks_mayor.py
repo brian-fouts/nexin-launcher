@@ -8,7 +8,7 @@ from . import tanks_plans
 from .tanks_city import cost, has_bay
 
 LIMIT = {"wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX}
-ORDER = ("laser", "base", "wall", "plasma", "medkit", "mine", "hospital", "dfg", "sleeper", "bomb", "orb", "rocket")
+ORDER = ("laser", "base", "wall", "plasma", "medkit", "mine", "hospital", "sleeper", "dfg", "bomb", "orb", "rocket")
 
 
 def works(c):

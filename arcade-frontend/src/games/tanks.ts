@@ -25,7 +25,7 @@ interface Puff { kind: keyof typeof FX; row: number; x: number; y: number; a: nu
 const STRIDE = 1.3; // tiles the driver covers in one round of walking frames (tanks.json `stride`), so the boots don't slide
 /** What a tank does that nobody sends: its tracks, its barrel's kick, its weight. */
 interface Moves { left: number; right: number; a: number; v: number; push: number; fired: number; x: number; y: number; seen: number; stride: number }
-export interface TanksPerf { ready: boolean; frames: number; ms: number[]; me: Body | null; buildings: number; placed: number; menu: boolean; shots: number; tanks: number; ppt: number }
+export interface TanksPerf { ready: boolean; frames: number; ms: number[]; me: Body | null; buildings: number; placed: number; menu: boolean; bag?: Record<string, number>; shots: number; tanks: number; ppt: number }
 
 export default function tanks(c: GameCtx): GameClient {
   const map = new TankMap(mapFile), hud = new TanksHud(c, (k) => press(k)), player = c.role === "player", held = new Held(), gun = new Gun();
@@ -52,7 +52,7 @@ export default function tanks(c: GameCtx): GameClient {
     if (!player || !g?.me) return;
     if (k === "build") { if (mayor() === meN) show("build"); else hud.shell.message("Only the mayor builds", undefined, "no", "now"); }
     else if (k === "people") show("people"); else if (k === "grab") say({ act: "grab" });
-    else if (k === "laser") held.laser(); else if (k === "rocket") held.rocket(); else if (g.me.bag?.[k]) say({ act: "use", item: k });
+    else if (k === "laser" || k === "rocket") held.fire(); else if (g.me.bag?.[k]) say({ act: "use", item: k });
   }
 
   const teamOf = (n: number) => hud.rows.find((r) => r.n === n)?.team ?? -1;
@@ -157,7 +157,7 @@ export default function tanks(c: GameCtx): GameClient {
     stay(); if (!typing(e) && !e.repeat && HOT[e.code]) { press(HOT[e.code]); return; }
     if (e.code === "Escape") { show(null); drop(); return; }
      if (!typing(e) && held.press(e.code)) e.preventDefault(); else if (e.code === "Space" && !typing(e)) e.preventDefault(); };
-  const ku = (e: KeyboardEvent) => held.release(e.code);
+  const ku = (e: KeyboardEvent) => { if (e.code === "Space" && !typing(e)) e.preventDefault(); held.release(e.code); }; // or a tile you clicked before is pressed again
   const pd = (e: PointerEvent) => {
     move(e); if (plan) { if (e.button === 0) put(e.shiftKey && plan !== "raze"); else drop(); return; }
     if (e.button === 2) { build.hide(); press("build"); } else if (build.open) build.hide(); else if (e.button === 0) held.click();
@@ -299,7 +299,7 @@ export default function tanks(c: GameCtx): GameClient {
       } else fallT = 0;
       if (view.own) city = ownOf(view.own, stat);
       for (const e of fx) if (e.k === "blast" && m) orbed(e.tm, e.x, e.y); // before its buildings go from the list
-      if (last >= fallT) things.view(view.th, view.un, stat); frozen = !!m?.fz; perf.menu = !!menu && last >= fallT;
+      if (last >= fallT) things.view(view.th, view.un, stat); frozen = !!m?.fz; perf.menu = !!menu && last >= fallT; perf.bag = m?.bag;
       if (m) {
         const wasFoot = foot, fresh = !own.on || wasFoot !== (m.cell !== undefined) || m.n !== meN;
         meN = m.n; foot = m.cell !== undefined;
