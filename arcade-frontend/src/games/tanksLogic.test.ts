@@ -5,6 +5,7 @@ import { miniature } from "./tanksHud";
 import { atEdge, columns, firstTouch, Gun, heading, Held, killLine, rowsOf, TEAM_HEX, trackFrame, shortColumns } from "./tanksLogic";
 import { TANKS_CLIPS, TANKS_SOUNDS } from "./tanksSounds";
 import { FILES } from "../audio";
+import { infoFor } from "../info";
 
 const rows = rowsOf([[1, "Ann", 0, 2, 1, 1, 2], [2, "Bo", 1, 0, 2, 1, 0], [3, "Cy", 0, 4, 0, 0, 4]]);
 
@@ -83,5 +84,8 @@ describe("Nexin Tanks: what the page works out", () => {
   it("has a colour per team, and only its own recorded sounds, loaded for this game alone", () => {
     expect(new Set(TEAM_HEX).size).toBe(8); for (const c of TANKS_CLIPS) expect(FILES).not.toContain(c);
     expect(Math.max(...Object.values(TANKS_SOUNDS).map((s) => s.vol))).toBe(TANKS_SOUNDS.explosion.vol);
+  });
+  it("says in How to play that the right button builds, and fires nothing", () => {
+    const how = infoFor("nexin-tanks")!.controls.join("\n"); expect(how).toContain("right-clicks (or presses B) for the build list"); expect(how).not.toContain("right button");
   });
 });
