@@ -1,6 +1,6 @@
 # Infantry remake (DRAFT, no name yet)
 
-Status: **design questions open (7/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (8/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -67,7 +67,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 5. ~~Gear and money~~ answered 2027-01-02: money and gear reset every match; your score is kept for good.
 6. ~~Moving and shooting~~ answered 2027-01-02: mouse aim, strafing to dodge, a small amount of momentum, energy bar.
 7. ~~Getting shot~~ answered 2027-01-02: dead at once, back after about 10 seconds, no reviving.
-8. **Vehicles, gunner seats and turrets.** Which ones, and which belong in the first version.
+8. ~~Vehicles, gunner seats and turrets~~ answered 2027-01-02: vehicles are in, and players have to build them.
 9. **Look.** Setting, camera angle, and how dark the dark is.
 10. **Name.**
 
@@ -89,6 +89,28 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > momentum, so without any user input, they will stop gradually over about 1 second"
 - 2027-01-02, Q7/10 getting shot:
   > "Dead at once. You respawn after about 10 seconds; medics only heal the living"
+- 2027-01-02, Q8/10 vehicles and turrets:
+  > "vehicles sound good. we need a process for building them though. they shouldn't just appear out of nowhere"
+
+## Rules: vehicles and turrets
+
+**Vehicles are built on the map by players; they never just appear** (owner). Which vehicles and how they are built is
+our *proposal*:
+
+1. **Workshop:** some bases have one. Whoever holds that base's flag can use it.
+2. **Start:** an engineer picks a vehicle at the workshop and pays for it with match money. Teammates can chip in.
+3. **Build:** a frame appears in the bay and the vehicle takes shape in visible stages, about 45 seconds of work for
+   one engineer. It only moves forward while an engineer is working on it; a second engineer makes it faster.
+4. **Risk:** everyone nearby can see and hear it. Enemies can shoot the unfinished vehicle to pieces, or take the base
+   and finish it for themselves.
+5. **Done:** it stands in the bay until someone drives it out. One vehicle per workshop bay at a time.
+
+- **First vehicle: an armoured car** with a driver's seat and a gunner's seat. The gunner turns the gun on top in any
+  direction. One person can drive or shoot, not both at once.
+- **Any class can drive or shoot**, and an empty vehicle can be taken by anyone, enemies included.
+- Engineers repair it. Heavies and rocket turrets are the answer to it. When it is destroyed, those inside die.
+- **Turrets**, also built by engineers in visible stages: a machine gun against soldiers, a rocket turret against vehicles.
+- Seats, building and workshops are made so that a tank, a bike and others can be added later.
 
 ## Rules: health and dying
 
@@ -130,7 +152,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 | Rifleman | the all-rounder, and the best choice when playing alone |
 | Heavy | slow and armoured; big guns and rockets against turrets and vehicles |
 | Medic | heals living teammates; can't bring back the dead |
-| Engineer | builds and repairs turrets and barricades, which is how a base gets held |
+| Engineer | builds and repairs turrets, barricades and vehicles, which is how a base gets held |
 | Infiltrator | hard to see, good at slipping past a defence |
 | Jump trooper (later) | hops over walls |
 
