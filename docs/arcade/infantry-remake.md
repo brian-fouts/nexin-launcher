@@ -1,6 +1,6 @@
 # Infantry remake (DRAFT, no name yet)
 
-Status: **design questions open (1/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (2/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -61,7 +61,7 @@ Test for every new rule: if it would fit Capture the Flag just as well, it proba
 The list does not grow. Follow-ups get a default written here (marked *default*) unless they block the build.
 
 1. ~~Which Infantry?~~ answered 2027-01-02: Twin Peaks first, the other modes through the map selector.
-2. **Winning and match length.** What ends a match, and after how long?
+2. ~~Winning and match length~~ answered 2027-01-02: hold every flag for a set time; 20 minutes at most.
 3. **Players.** Team sizes, number of teams, bots, and joining a match already running.
 4. **Classes.** Which jobs, and what can each do that nobody else can?
 5. **Gear and money.** What you buy, and whether anything is kept between matches.
@@ -75,12 +75,24 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 
 - 2027-01-02, Q1/10 which Infantry:
   > "lets start with twin peaks, but i want the other modes available through the map selector"
+- 2027-01-02, Q2/10 winning and match length:
+  > "Hold to win, 20 min. Holding every flag for a set time wins; 20-minute limit as backstop"
+
+## Rules: winning (first map)
+
+- There are several flags on the map. A team that holds **all of them** for a set time wins at once.
+- The set time is 60 s (*default*, tuned later). Losing any one flag stops the count and it starts again from the
+  full time (*default*).
+- The HUD shows both teams the count as soon as it starts (*default*).
+- After **20 minutes** the match ends. Whoever holds more flags wins; if equal, whoever held flags longest in total;
+  if still equal, a draw (*default*).
+- Other maps can have their own way to win.
 
 ## Rules: maps and modes
 
 - **The map decides the mode.** Whoever creates the game picks a map, and the map brings its mode, teams and objective.
   There is no separate mode setting (*default*).
-- **First: the Twin Peaks kind.** Two teams, each with a base to fortify and defend, playing capture the flag.
+- **First: the Twin Peaks kind.** Two teams, each with a base to fortify and defend, fighting over the flags (see Rules: winning).
 - **Later, each as its own map:** squad against squad on foot (Skirmish), big vehicle battles (Mechanized Skirmish),
   co-op against aliens (Bug Hunt), boarding ships (Fleet). Order not decided. The selector lists only maps that can be
   played (*default*).
