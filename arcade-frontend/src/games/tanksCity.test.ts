@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canShow, housingIf, inTheWay, newsLine, noGun, onGrid, opened, ownOf, shareHouses, solidOf, Things, underWay, whyNot } from "./tanksCity";
+import { canShow, doesLine, dropAt, housingIf, inTheWay, newsLine, noGun, offers, onGrid, opened, ownOf, planName, shareHouses, solidOf, Things, underWay, whyNot } from "./tanksCity";
 import type { Site } from "./tanksDrive";
 
 const stat: any = { kinds: ["centre", "house", "research", "factory", "hospital"], items: ["laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine"],
@@ -43,6 +43,16 @@ describe("Nexin Tanks: building", () => {
     expect(shown(city(), 0)).toEqual(["research laser", "research base"]);
     expect(shown(city([[3, 2, 0, 90, 70, 3, 10]], [0]), 1000)).toEqual(["research base", "research medkit", "factory laser"]);
     expect(shown(city([[3, 2, 0, 90, 70, 3, 10], [4, 3, 0, 90, 80, 1, 0]], [0]), 1000)).toEqual(["research base", "research medkit"]);
+  });
+  it("lists what can be built as rows, and says what each does", () => {
+    const s = { ...stat, needs: { ...stat.needs, base: null }, items: ["laser", "medkit"], soon: [], upkeep: 0.5, earns: 4, orbable: 9 }, c = city([[3, 2, 0, 90, 70, 3, 10]], [0]);
+    expect(offers(c, s, 0).map(planName)).toEqual(["House", "Hospital", "Medkit research", "Laser factory", "Tear down"]);
+    expect(doesLine(c, s, null)).toMatch(/^Pick a building/); expect(doesLine(city([[3, 2, 0, 90, 70, 1, 4]]), s, null)).toBe("Laser research 40%");
+    expect(doesLine(c, s, { kind: "factory", item: "laser" })).toContain("earns 4 coins a second"); expect(doesLine(c, s, { kind: "research", item: "orb" })).toContain("Rivals can orb your city");
+  });
+  it("opens the list at the mouse, and keeps all of it on the play view", () => {
+    const area = [4, 44, 996, 500];
+    expect(dropAt(300, 100, 264, 300, area)).toEqual({ x: 300, y: 100 }); expect(dropAt(990, 490, 264, 300, area)).toEqual({ x: 732, y: 200 }); expect(dropAt(0, 700, 264, 600, area)).toEqual({ x: 4, y: 44 });
   });
   it("tells what runs in the labs, and what a finished research opens", () => {
     expect(underWay(city())).toBe(""); expect(underWay(city([[3, 2, 0, 90, 70, 1, 4], [4, 2, 6, 90, 80, 0, 0], [5, 2, 1, 90, 90, 3, 10]]))).toBe("Laser research 40% · Turret research waits for a house");

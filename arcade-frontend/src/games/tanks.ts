@@ -5,11 +5,12 @@ import { audioCtx, loadClips, play } from "../audio";
 import { TanksArt, type TankLook } from "../art/tanksArt";
 import { TanksGround } from "../art/tanksGround";
 import mapFile from "./tanksMap.json";
-import { opened, inTheWay, onGrid, housingIf, ITEM_KEYS, ITEM_NAMES, NO, ownOf, Things, type Building, type Own as City } from "./tanksCity";
+import { opened, inTheWay, onGrid, housingIf, ITEM_KEYS, ITEM_NAMES, NO, ownOf, planName, Things, type Building, type Own as City, type Plan } from "./tanksCity";
 import { cellBox, drive, rockAhead, TankMap, walk, LAVA, type Body, type Box } from "./tanksDrive";
 import { TanksHud } from "./tanksHud";
 import { atEdge, firstTouch, Gun, Held, TEAM_NAMES } from "./tanksLogic";
-import { BuildPanel, MainMenu, PeoplePanel, planName, type Plan } from "./tanksPanels";
+import { BuildMenu, MainMenu, PeoplePanel } from "./tanksPanels";
+import { TOP_H } from "./hud";
 import { Clock, Other, Own } from "./tanksPredict";
 import { TANKS_CLIPS, TANKS_SOUNDS } from "./tanksSounds";
 import { viewBox } from "./nebulaLogic";
@@ -35,23 +36,23 @@ export default function tanks(c: GameCtx): GameClient {
   (window as unknown as { __tanks: TanksPerf }).__tanks = perf;
   let stat: any = null, g: any = null, art: TanksArt | null = null, ground: TanksGround | null = null, loading = false, gone = false, misses = 0, settled = false;
   let foot = false, yard: Box = [0, 0, 1, 1], team = -1, meN = 0, sentAt = 0, last = 0, clips = false, gates: number[] = [], aspect = 0, told = 0;
-  let things = new Things(), city: City | null = null, teams: number[][] = [], frozen = false, plan: Plan | null = null, onBay = false, hereAt = 0, filled = -1, fallT = 0;
+  let things = new Things(), city: City | null = null, teams: number[][] = [], frozen = false, plan: Plan | null = null, onBay = false, hereAt = 0, fallT = 0;
   const mouse = { x: 0, y: 0, on: false }, rubble: { x: number; y: number; bay: boolean; t0: number }[] = [], heads = new Map<number, { a: number; fired: number }>(), fuses = new Map<number, number>();
   const blasts: { x: number; y: number; t0: number }[] = [], doomed: { b: Building; t: number }[] = []; const orbs = new Set<number>(); let pace = 1;
   const say = (m: Record<string, unknown>) => { if (player) c.send(m); };
   const mayor = () => teams.find((q) => q[0] === team)?.[1] ?? 0;
-  const build = new BuildPanel(c.hud, () => show(null), (p) => { plan = p; show(null); hud.shell.hint(p === "raze" ? "Click a building of your city to tear it down. Esc: stop" : `Click where the ${planName(p).toLowerCase()} goes. Shift + click: place more. Esc: stop`); });
+  const build = new BuildMenu(c.hud, (p) => { plan = p; show(null); hud.shell.hint(p === "raze" ? "Click a building of your city to tear it down. Esc: stop" : `Click where the ${planName(p).toLowerCase()} goes. Shift + click: place more. Esc: stop`); });
   const people = new PeoplePanel(c.hud, () => show(null), say), start = new MainMenu(c.hud, say);
   const drop = () => { plan = null; hud.shell.hint(""); };
   function show(k: "build" | "people" | null) {
-    build.show(k === "build" && !build.open, hud.shell.bottomH); people.show(k === "people" && !people.open, hud.shell.bottomH);
-    if (k) drop(); if (city && g?.me) { build.view(city, stat, g.me.coins); people.view(city, hud.rows, team, meN, mayor(), stat.perCity); }
+    const on = k === "build" && !build.open; build.hide(); people.show(k === "people" && !people.open, hud.shell.bottomH);
+    if (k) drop(); if (city && g?.me) { if (on) build.show(mouse.x, mouse.y, TOP_H, hud.shell.bottomH, city, stat, g.me.coins); people.view(city, hud.rows, team, meN, mayor(), stat.perCity); }
   }
   function press(k: string) {
     if (!player || !g?.me) return;
     if (k === "build") { if (mayor() === meN) show("build"); else hud.shell.message("Only the mayor builds", undefined, "no", "now"); }
     else if (k === "people") show("people"); else if (k === "grab") say({ act: "grab" });
-    else if (k === "laser") held.laser(); else if (k === "rocket") held.rocket(true); else if (g.me.bag?.[k]) say({ act: "use", item: k });
+    else if (k === "laser") held.laser(); else if (k === "rocket") held.rocket(); else if (g.me.bag?.[k]) say({ act: "use", item: k });
   }
 
   const teamOf = (n: number) => hud.rows.find((r) => r.n === n)?.team ?? -1;
@@ -159,9 +160,9 @@ export default function tanks(c: GameCtx): GameClient {
   const ku = (e: KeyboardEvent) => held.release(e.code);
   const pd = (e: PointerEvent) => {
     move(e); if (plan) { if (e.button === 0) put(e.shiftKey && plan !== "raze"); else drop(); return; }
-    if (e.button === 0) held.click(); else if (e.button === 2) held.rocket();
+    if (e.button === 2) { build.hide(); press("build"); } else if (build.open) build.hide(); else if (e.button === 0) held.click();
   };
-  const pu = (e: PointerEvent) => { if (e.button === 0) held.mouse = false; else if (e.button === 2) held.right = false; };
+  const pu = (e: PointerEvent) => { if (e.button === 0) held.mouse = false; };
   const blur = () => held.clear(), menu = (e: Event) => e.preventDefault();
   const hide = () => { if (document.hidden) held.clear(); };
   if (player) { window.addEventListener("keydown", kd); window.addEventListener("keyup", ku); window.addEventListener("blur", blur); window.addEventListener("pointerup", pu); c.canvas.addEventListener("pointerdown", pd); window.addEventListener("pointermove", move); }
@@ -309,10 +310,10 @@ export default function tanks(c: GameCtx): GameClient {
         own.view({ x: m.x, y: m.y, a: m.a, v: m.v }, m.ack, step, fresh); gun.view(m.cd, own.pending(), m.bag?.laser ?? 0, m.bag?.rocket ?? 0);
       }
       onBay = !!m && !foot && [...things.buildings.values()].some((b) => b.team === team && b.kind === "factory" && b.stock > 0 && m.x >= b.x && m.x <= b.x + 6 && m.y >= b.y + 4 && m.y <= b.y + 6);
-      if (plan && mayor() !== meN) drop();
+      if (mayor() !== meN) { if (plan) drop(); build.hide(); }
       hud.view(view, stat, meN, city, mayor(), onBay, [...things.buildings.values()].some((b) => b.team === team && b.kind === "factory" && b.item === "laser"));
       start.view(player && last >= fallT ? menu : undefined, hud.rows, teams, stat);
-      if (city && m) { if (art && filled !== team) { filled = team; build.fill(art, stat, team); } build.view(city, stat, m.coins); people.view(city, hud.rows, team, meN, mayor(), stat.perCity); }
+      if (city && m) { build.view(city, stat, m.coins); people.view(city, hud.rows, team, meN, mayor(), stat.perCity); }
       const here = new Set<number>(); orbs.clear();
       for (const [list, onFoot] of [[view.tanks ?? [], false], [view.feet ?? [], true]] as const) for (const r of list) {
         here.add(r[0]); if (!onFoot && r[5] & 2) orbs.add(r[0]); let o = others.get(r[0]);

@@ -41,6 +41,20 @@ async function page(name) {
     press: async (sel, n = 0) => { for (let i = 0; i < 60 && !(await js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})][${n}];if(!e)return false;const r=e.getBoundingClientRect(),o=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!o&&(o===e||e.contains(o))})()`)); i++) await sleep(100); const b = await js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})][${n}];if(!e)return null;const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`); if (!b) throw new Error(`${name}: no ${sel}`); await s("Input.dispatchMouseEvent", { type: "mouseMoved", ...b }); await s("Input.dispatchMouseEvent", { type: "mousePressed", ...b, button: "left", clickCount: 1 }); await s("Input.dispatchMouseEvent", { type: "mouseReleased", ...b, button: "left", clickCount: 1 }); await sleep(250); },
     text: () => js("document.body.innerText") };
 }
+const pick = (name) => `.tk-opt[aria-label="${name}"]`;
+/** The build list opens where the right button goes down, and hovering its rows changes neither its place nor its size. */
+async function dropdown(p) {
+  const box = () => p.js("(()=>{const e=document.querySelector('.tk-build');if(e.hidden)return null;const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)})()"), shots = (await p.perf()).shots;
+  await p.at(W - 3, H * 0.6, "right"); await sleep(250); const edge = await box(), bar = await p.js("document.querySelector('.tk-bar').getBoundingClientRect().y");
+  check(`${p.name}: the list stays on the play view at its edge`, edge && edge[0] + edge[2] <= W && edge[1] >= 40 && edge[1] + edge[3] <= bar, `${edge}, bar at ${bar}`); await p.at(W * 0.3, H * 0.3); await sleep(150);
+  check(`${p.name}: a click beside the list closes it, without a shot`, !(await box()) && (await p.perf()).shots <= shots);
+  await p.at(W * 0.45, 100, "right"); await sleep(250); const first = await box(); check(`${p.name}: a right click opens the list at the mouse`, first && Math.abs(first[0] - W * 0.45) < 2 && Math.abs(first[1] - 100) < 2, String(first));
+  const rows = await p.js("[...document.querySelectorAll('.tk-opt')].map((b)=>{const r=b.getBoundingClientRect();return [r.x+r.width-20,r.y+r.height/2]})"), odd = [];
+  for (const [x, y] of rows) { await p.over(x, y); await sleep(60); const now = await box(), cut = await p.js("(()=>{const t=document.querySelector('.tk-does');return t.scrollHeight>t.clientHeight||[...document.querySelectorAll('.tk-opt')].some((b)=>b.scrollWidth>b.clientWidth)?t.textContent:''})()"); if (String(now) !== String(first) || cut) odd.push(`${now} ${cut}`); }
+  check(`${p.name}: the list keeps its size and shows all its words over each of ${rows.length} rows`, !!first && rows.length > 3 && !odd.length, odd.join(" | ")); await p.shot(`5-list-${p.name.slice(5)}`);
+  const long = "Drop it on a rival's command centre: the whole city is gone. Makes them on its bay, earns 4 coins a second. Rivals can orb your city after this"; // the longest there is
+  check(`${p.name}: the longest description fits`, await p.js(`(()=>{const t=document.querySelector('.tk-does'),was=t.textContent;t.textContent=${JSON.stringify(long)};const ok=t.scrollHeight<=t.clientHeight;t.textContent=was;return ok})()`));
+}
 const turn = (to, a) => Math.atan2(Math.sin(to - a), Math.cos(to - a));
 async function face(p, a) { for (let i = 0; i < 12; i++) { const m = await p.me(), d = turn(a, m.a); if (Math.abs(d) < 0.04) return; await p.hold(d > 0 ? "d" : "a", Math.max(8, Math.abs(d) / Math.PI * 1000 - 25)); await sleep(60); } }
 const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(120)) if (await f()) return true; return false; };
@@ -56,7 +70,7 @@ async function raid() {
   check("turrets hit the raider", least < 100, `${shot} shots in the air, health ${least}`);
   check("its lone mayor's end ends the city", await until(() => bo.js("__tanks.menu"), 15000)); await sleep(300); await bo.shot("r5-news"); console.log((await bo.js("document.querySelector('.tk-menu p').innerText")));
   // Ann blows up a building of her own and tears another down
-  const n = (await ann.perf()).buildings; await ann.key("b", true); await ann.key("b", false); await sleep(200); await ann.press(".tk-build .shop-cell", 2); await ann.shot("r6-raze"); await ann.at(W * 0.65, H * 0.22); await sleep(350); await ann.shot("r7-falling"); await sleep(900); await ann.shot("r8-rubble"); console.log("buildings on screen", n, (await ann.perf()).buildings);
+  const n = (await ann.perf()).buildings; await ann.key("b", true); await ann.key("b", false); await sleep(200); await dropdown(ann); await ann.press(pick("Tear down")); await ann.shot("r6-raze"); await ann.at(W * 0.65, H * 0.22); await sleep(350); await ann.shot("r7-falling"); await sleep(900); await ann.shot("r8-rubble"); console.log("buildings on screen", n, (await ann.perf()).buildings);
   for (const p of [ann, bo]) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
 }
 async function orb() {
@@ -78,15 +92,15 @@ try {
   await until(() => ann.js("!!document.elementFromPoint(innerWidth/2, innerHeight*0.4)?.closest('.tk-menu')")); await ann.shot("1-menu"); await ann.press(".tk-city button"); check("Ann starts a city", await until(() => ann.js("!!__tanks.me"))); await sleep(900); await ann.shot("2-city");
   await bo.press(".tk-city button", 1); check("Bo starts another", await until(() => bo.js("!!__tanks.me")));
   // Bo opens as a real player does: no gun, a house, then laser research; 30 seconds later its factory is on offer
-  const offer = () => bo.js("[...document.querySelectorAll('.tk-build .shop-cell')].filter((b)=>b.offsetParent).map((b)=>b.getAttribute('aria-label')).join(', ')");
+  const offer = () => bo.js("[...document.querySelectorAll('.tk-build .tk-opt')].filter((b)=>b.offsetParent).map((b)=>b.getAttribute('aria-label')).join(', ')");
   await bo.key(" ", true); await sleep(500); await bo.key(" ", false); check("no gun at the start", (await bo.perf()).shots === 0 && /No gun yet/.test(await bo.text())); await bo.shot("2b-bo-starts");
-  await bo.key("b", true); await bo.key("b", false); await sleep(300); await bo.shot("2c-first-menu"); { const bad = await bo.js(`[...document.querySelectorAll(".tk-bar .cmdtile")].filter((t)=>{const i=t.querySelector(".ic img"),n=t.querySelector(".nm");if(!i||!n)return false;const a=i.getBoundingClientRect(),b=n.getBoundingClientRect(),c=t.getBoundingClientRect();return a.bottom>b.top+1||b.bottom>c.bottom}).map((t)=>t.innerText.trim()).join()`); check("every item's name is clear of its picture", !bad, bad); } check("only what can be built is on offer", (await offer()) === "House, Hospital, Tear down, Laser research, Turret research", await offer());
-  await bo.press(".tk-build .shop-cell", 3); await bo.over(W * 0.36, H * 0.3); await sleep(300); await bo.shot("2d-no-house-yet"); await bo.over(W * 0.5, H * 0.3); await sleep(300); await bo.shot("2e-refused"); await bo.key("x", true); await bo.key("x", false); await bo.key("b", true); await bo.key("b", false); await sleep(300);
-  await bo.press(".tk-build .shop-cell", 0); await bo.at(W * 0.68, H * 0.5); check("Bo's house stands", await until(async () => (await bo.perf()).buildings === 2));
-  if (!(await offer())) { await bo.key("b", true); await bo.key("b", false); await sleep(300); } await bo.press(".tk-build .shop-cell", 3); await bo.at(W * 0.36, H * 0.3); check("Bo's research stands where he clicked", await until(async () => (await bo.perf()).buildings === 3)); const began = Date.now(); await sleep(400); await bo.shot("9-first-research");
+  await bo.key("b", true); await bo.key("b", false); await sleep(300); await bo.shot("2c-first-menu"); { const bad = await bo.js(`[...document.querySelectorAll(".tk-bar .cmdtile")].filter((t)=>{const i=t.querySelector(".ic img"),n=t.querySelector(".nm");if(!i||!n)return false;const a=i.getBoundingClientRect(),b=n.getBoundingClientRect(),c=t.getBoundingClientRect();return a.bottom>b.top+1||b.bottom>c.bottom}).map((t)=>t.innerText.trim()).join()`); check("every item's name is clear of its picture", !bad, bad); } check("only what can be built is on offer", (await offer()) === "House, Hospital, Laser research, Turret research, Tear down", await offer());
+  await bo.press(pick("Laser research")); await bo.over(W * 0.36, H * 0.3); await sleep(300); await bo.shot("2d-no-house-yet"); await bo.over(W * 0.5, H * 0.3); await sleep(300); await bo.shot("2e-refused"); await bo.key("x", true); await bo.key("x", false); await bo.key("b", true); await bo.key("b", false); await sleep(300);
+  await bo.press(pick("House")); await bo.at(W * 0.68, H * 0.5); check("Bo's house stands", await until(async () => (await bo.perf()).buildings === 2));
+  if (!(await offer())) { await bo.key("b", true); await bo.key("b", false); await sleep(300); } await bo.press(pick("Laser research")); await bo.at(W * 0.36, H * 0.3); check("Bo's research stands where he clicked", await until(async () => (await bo.perf()).buildings === 3)); const began = Date.now(); await sleep(400); await bo.shot("9-first-research");
   await cy.press(".tk-city button"); check("Cy waits for the mayor", await until(async () => /Waiting for the mayor/.test(await cy.text()))); await cy.shot("3-asking");
   await ann.key("t", true); await ann.key("t", false); await sleep(400); await ann.shot("4-people"); check("the bots switch", /Bots may join/.test(await ann.text())); await ann.press(".tk-person.ask .tk-btn"); check("the mayor lets Cy in", await until(() => cy.js("!!__tanks.me"))); await ann.key("x", true); await ann.key("x", false);
-  await ann.key("b", true); await ann.key("b", false); await sleep(400); await ann.shot("5-build"); await ann.press(".tk-build .shop-cell"); await ann.over(W * 0.62, H * 0.3); await sleep(300); await ann.shot("6-placing"); await ann.key("x", true); await ann.key("x", false);
+  await dropdown(ann); await ann.shot("5-build"); await ann.press(pick("House")); await ann.over(W * 0.62, H * 0.3); await sleep(300); await ann.shot("6-placing"); await ann.key("x", true); await ann.key("x", false);
   await ann.shot("7-town"); const n = (await ann.perf()).buildings; check("a town is on the screen", n > 3, String(n));
   await ann.key("s", true); await sleep(900); await ann.key("s", false);
   await face(ann, 0); await ann.key("w", true); for (let i = 0; i < 3; i++) { await sleep(1300); await ann.shot(`8-drive-${i}`); } await ann.key("w", false);
@@ -96,6 +110,7 @@ try {
   check("a teammate's tank goes to the cell", /holding cell/i.test(await cy.text()), JSON.stringify([c0, a1])); await cy.hold("d", 400); await cy.shot("10-cell");
   const told = await until(async () => /Laser research complete/.test(await bo.text()), 40000); await bo.shot("11-research-done"); check("the mayor is told that the research is done", told, `${((Date.now() - began) / 1000).toFixed(0)} s after building it`);
   if (!(await offer())) { await bo.key("b", true); await bo.key("b", false); } await until(async () => /Laser factory/.test(await offer()), 3000); await bo.shot("12-menu-after"); check("its factory and the next research are on offer", /Medkit research.*Laser factory/.test(await offer()) && !/Laser research/.test(await offer()), await offer());
+  await dropdown(bo);
   const f0 = (await ann.perf()).f; await sleep(2000); const q = await ann.perf(); console.log(`frames a second ${(q.f - f0) / 2}; drawing: median ${q.ms[q.ms.length >> 1].toFixed(1)} ms, 95% ${q.ms[Math.floor(q.ms.length * 0.95)].toFixed(1)} ms, longest ${q.ms.at(-1).toFixed(1)} ms; ${q.ppt.toFixed(1)} px a tile, ${q.buildings} buildings, ${q.placed} placed`);
   for (const p of all) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
   }

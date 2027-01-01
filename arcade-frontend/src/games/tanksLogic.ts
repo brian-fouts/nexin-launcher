@@ -9,17 +9,17 @@ const KEYS: Record<string, number> = { KeyW: FWD, ArrowUp: FWD, KeyS: BACK, Arro
 
 /** The keys held now, as the bits the server takes. A tap shorter than one step still counts for one. */
 export class Held {
-  private down = new Set<string>(); private taps = 0; mouse = false; right = false;
+  private down = new Set<string>(); private taps = 0; mouse = false;
   press(code: string): boolean { const k = KEYS[code]; if (!k) return false; this.down.add(code); this.taps |= k; return true; }
   release(code: string) { this.down.delete(code); }
   click() { this.mouse = true; this.taps |= FIRE; }
   /** One laser, by its tile. */
   laser() { this.taps |= FIRE; }
-  rocket(once = false) { if (!once) this.right = true; this.taps |= ROCKET; }
-  clear() { this.down.clear(); this.mouse = this.right = false; this.taps = 0; }
+  rocket() { this.taps |= ROCKET; }
+  clear() { this.down.clear(); this.mouse = false; this.taps = 0; }
   /** This step's keys. */
   take(): number {
-    let k = this.taps | (this.mouse ? FIRE : 0) | (this.right ? ROCKET : 0); this.taps = 0;
+    let k = this.taps | (this.mouse ? FIRE : 0); this.taps = 0;
     for (const c of this.down) k |= KEYS[c];
     return k;
   }

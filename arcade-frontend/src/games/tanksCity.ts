@@ -146,3 +146,24 @@ export function opened(item: string, stat: { items: string[]; needs: Record<stri
 /** The next step towards lasers, for somebody without a gun. */
 export const noGun = (own: Own | null, factory: boolean, mayor: boolean): string => factory ? "F takes a laser at your laser factory" : !mayor ? "Your city needs a laser factory"
   : own?.known.has("laser") ? "Build your laser factory (B)" : own?.b.some((b) => b.kind === "research" && b.item === "laser") ? "Laser research is running" : "Research lasers first (B)";
+
+export type Plan = { kind: Kind; item: string | null } | "raze";
+const KIND_NAMES: Record<Kind, string> = { centre: "Command centre", house: "House", research: "Research", factory: "Factory", hospital: "Hospital" };
+export const planName = (p: Plan) => (p === "raze" ? "Tear down" : p.item ? `${ITEM_NAMES[p.item]} ${p.kind}` : KIND_NAMES[p.kind]);
+/** The rows of the build list, top to bottom. */
+export function offers(own: Own, stat: any, coins: number): Plan[] {
+  const items = (stat.items as string[]).filter((i) => !stat.soon.includes(i));
+  const all: { kind: Kind; item: string | null }[] = [{ kind: "house", item: null }, { kind: "hospital", item: null }, ...(["research", "factory"] as const).flatMap((kind) => items.map((item) => ({ kind, item })))];
+  return [...all.filter((p) => canShow(whyNot(own, stat, coins, p.kind, p.item))), "raze"];
+}
+/** The line under the build list: what the row under the mouse does, else how the research goes. */
+export function doesLine(own: Own, stat: any, p: Plan | null): string {
+  if (!p) return underWay(own) || "Pick a building, then click where it goes. One house serves two buildings nearby.";
+  if (p === "raze") return "Click one of your buildings to remove it. No coins back. A lost factory takes its items with it.";
+  const line = p.kind === "house" ? "Housing for two buildings nearby, closest first" : p.kind === "hospital" ? "Drive onto its bay to be repaired. Needs a house nearby. Build as many as you like"
+    : p.kind === "research" ? `${ITEM_DOES[p.item!]}. Costs ${stat.upkeep} coins a second while it stands` : `${ITEM_DOES[p.item!]}. Makes them on its bay, earns ${stat.earns} coins a second`;
+  return line + (opensToOrbs(own, stat, p.kind, p.item) ? ". Rivals can orb your city after this" : "");
+}
+/** Where a list of w by h opens for a mouse at (x, y), inside `area` (left, top, right, bottom). */
+export const dropAt = (x: number, y: number, w: number, h: number, area: readonly number[]): { x: number; y: number } =>
+  ({ x: Math.max(area[0], Math.min(x, area[2] - w)), y: Math.max(area[1], Math.min(y, area[3] - h)) });

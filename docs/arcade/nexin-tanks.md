@@ -469,7 +469,7 @@ Base turret ─┬─ Plasma turret
   The notice is a line in the message bar, and the log says what it opened.
 - **The build menu shows only what can be built now** (owner: "i don't want to see items in the shop i cant build"). Locked
   things and things the city already has are not in it. Something that only costs too much stays, greyed, with its price. The
-  line below the menu tells how far the running research is.
+  lines below the list tell how far the running research is.
 - **Rockets are the late upgrade:** a stronger laser, unlocked by orb research. So every city with rockets is orb-able.
 
 ### Items
@@ -617,14 +617,14 @@ The same parts as every other Nexin arcade game. Nothing new is invented where a
 | Players | `hud.teams` / `hud.board` | City colour, names, score this visit. Rows that don't fit become "+N more" |
 | Bots may join | A switch at the top of the player list, mayor only | On or off |
 | Your team | The player list, made clickable for the mayor | Click a teammate to name them successor or fire them (firing asks once to confirm). "Successor" shows beside the name |
-| Build menu | `Shop` popover | House, 11 research facilities, 11 factories, Hospital, Demolish: 25 cells, no scrolling |
+| Build list | A plain dropdown at the mouse, on right click or `B` (owner: "it should just be a dropdown when you right click instead of these huge icons") | A row per building that can be built now, with its price, and Tear down. Four lines below say what the row under the mouse does. It never resizes while open |
 | Minimap | Skimmer's bottom-panel minimap, made shareable | Terrain, you, your city and teammates. Never rivals |
 | City pointers | The arcade's edge markers (iron plaques) | Direction to each orb-able rival city, with its emblem. The only thing drawn over the play view, because the owner asked for it there |
 
 At 1280 px wide this fits: log 340 + tiles 374 + minimap 174 leaves two 168 px player columns.
 
-**Controls:** `W` drives forward, `S` reverses, `A` and `D` turn. `Space` or left click fires a laser straight ahead, `Q` or right click a
-rocket. `1`-`8` uses an item. The mouse is only for the build menu, placing buildings and the player list.
+**Controls:** `W` drives forward, `S` reverses, `A` and `D` turn. `Space` or left click fires a laser straight ahead, `Q` a rocket.
+Right click opens the build list where the mouse is (owner). `1`-`8` uses an item. The mouse is only for the build menu, placing buildings and the player list.
 `F` grabs from a bay, `Y`/`N` answers a join request, `B` opens the build menu, `Esc` closes or cancels. No Stop key, because there
 are no move orders. The build menu never opens by itself. Everything else is on a tile, and the hint row shows `F` or `E` when
 you are on a bay where it works, so no key has to be memorised.

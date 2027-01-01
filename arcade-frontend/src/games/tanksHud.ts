@@ -32,7 +32,7 @@ export class TanksHud {
 
   constructor(c: GameCtx, press: (key: string) => void) {
     this.shell = new Hud(c, { game: "nexin-tanks", log: true, grid: { cols: 7, rows: 2, tile: 70, narrow: { below: 1200, minLeft: 540 } } });
-    this.shell.setTiles([{ key: "build", hot: "B", label: "Build", icon: "", desc: "What your city can build. Only the mayor builds.", onClick: () => press("build") },
+    this.shell.setTiles([{ key: "build", hot: "B", label: "Build", icon: "", desc: "What your city can build. Or right-click the ground. Only the mayor builds.", onClick: () => press("build") },
       ...ITEM_KEYS.map(([k, hot]) => ({ key: k, hot, label: ITEM_NAMES[k].replace(" turret", ""), icon: "", desc: ITEM_DOES[k], onClick: () => press(k) })),
       { key: "grab", hot: "F", label: "Take", icon: "", desc: "Takes what lies ready on the factory bay under your tank", onClick: () => press("grab") }, { key: "people", hot: "T", label: "City", icon: "", desc: "Who is in your city, and who asks to join", onClick: () => press("people") }]);
     const bar = this.shell.bar.el, k = Math.min(2, window.devicePixelRatio || 1);

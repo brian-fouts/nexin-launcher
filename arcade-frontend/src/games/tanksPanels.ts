@@ -1,13 +1,9 @@
-// Nexin Tanks' panels, all opened by the player: what the mayor can build (B), the city's people (T), and the main menu
-// for whoever has no city. The menu has no game behind it, so it may cover the view; the others sit above the bottom bar.
-import type { TanksArt } from "../art/tanksArt";
-import { canShow, costOf, ITEM_DOES, ITEM_NAMES, newsLine, opensToOrbs, underWay, whyNot, type Kind, type Own } from "./tanksCity";
+// Nexin Tanks' panels, all opened by the player: what the mayor can build (right click or B), the city's people (T), and the main menu
+// for whoever has no city. The menu has no game behind it, so it may cover the view; the others stay between the two bars.
+import { costOf, doesLine, dropAt, newsLine, offers, planName, whyNot, type Own, type Plan } from "./tanksCity";
 import { TEAM_HEX, TEAM_NAMES, type Row } from "./tanksLogic";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-export type Plan = { kind: Kind; item: string | null } | "raze";
-const KIND_NAMES: Record<Kind, string> = { centre: "Command centre", house: "House", research: "Research", factory: "Factory", hospital: "Hospital" };
-export const planName = (p: Plan) => (p === "raze" ? "Tear down" : p.item ? `${ITEM_NAMES[p.item]} ${p.kind}` : KIND_NAMES[p.kind]);
 
 /** The frame of a panel: a head with a close button, over the play view only while it is open. */
 class Panel {
@@ -23,47 +19,42 @@ class Panel {
   head(t: string) { if (this.title.textContent !== t) this.title.textContent = t; }
 }
 
-export class BuildPanel extends Panel {
-  private cells: { b: HTMLButtonElement; plan: Plan; price: HTMLElement; key: string }[] = []; private tip = el("div", "tk-tip"); private over: Plan | null = null; private last: [Own, any, number] | null = null; private tipKey = "";
-  constructor(host: HTMLElement, close: () => void, private pick: (p: Plan) => void) { super(host, "Build", "tk-build", close); }
-  /** The pictures are the game's own, so the panel is made once they are there. */
-  fill(art: TanksArt, stat: any, team: number) {
-    const items = (stat.items as string[]).filter((i) => !stat.soon.includes(i)), grid = el("div", "tk-grid"); this.cells = [];
-    const cell = (plan: Plan, pic: HTMLCanvasElement | null) => {
-      const b = el("button", "shop-cell"), price = el("span", "cost"); b.setAttribute("aria-label", planName(plan));
-      if (pic) { pic.className = "pic"; b.append(pic); } else b.append(el("span", "tk-raze", "Tear down"));
-      b.append(price); b.onclick = () => { if (!b.classList.contains("off")) this.pick(plan); };
-      b.onpointerenter = () => { this.over = plan; this.paintTip(); }; b.onpointerleave = () => { this.over = null; this.paintTip(); };
-      this.cells.push({ b, plan, price, key: "" }); return b;
-    };
-    const px = 128, row = (name: string, cells: HTMLElement[]) => { const r = el("div", "tk-row"); r.append(el("div", "tk-row-name", name), ...cells); grid.append(r); };
-    row("City", [cell({ kind: "house", item: null }, art.portrait("house", null, team, px)), cell({ kind: "hospital", item: null }, art.portrait("hospital", null, team, px)), cell("raze", null)]);
-    for (const kind of ["research", "factory"] as const) row(KIND_NAMES[kind], items.map((i) => cell({ kind, item: i }, art.portrait(kind, i, team, px))));
-    this.body.replaceChildren(grid, this.tip); this.last = null; this.tipKey = "";
+/** The build list: a plain dropdown where the mouse is. Its width never changes, and neither do its rows while it is open:
+ *  what research opens meanwhile is there the next time. */
+export class BuildMenu {
+  readonly el = el("div", "tk-build"); private rows: { b: HTMLButtonElement; plan: Plan; price: HTMLElement; key: string }[] = [];
+  private list = el("div", "tk-opts"); private tip = el("div", "tk-does"); private over: Plan | null = null; private tipText = "";
+  constructor(private host: HTMLElement, private pick: (p: Plan) => void) {
+    this.el.hidden = true; this.el.append(this.list, this.tip); host.append(this.el);
+    for (const k of ["pointerdown", "contextmenu"]) this.el.addEventListener(k, (e) => { e.stopPropagation(); if (k === "contextmenu") e.preventDefault(); });
+  }
+  get open() { return !this.el.hidden; }
+  hide() { this.el.hidden = true; }
+  /** Opens with its corner at a place on the page, moved only as far as it must to stay between the two bars. */
+  show(x: number, y: number, top: number, bottom: number, own: Own, stat: any, coins: number) {
+    this.over = null; this.rows = [];
+    let was = "";
+    this.list.replaceChildren(...offers(own, stat, coins).map((plan) => {
+      const b = el("button", "tk-opt"), price = el("span", "cost"), group = plan === "raze" ? "raze" : plan.item ? plan.kind : "city"; b.setAttribute("aria-label", planName(plan));
+      if (was && was !== group) b.classList.add("first"); was = group;
+      b.append(el("span", "nm", planName(plan)), price); b.onclick = () => { if (!b.classList.contains("off")) this.pick(plan); };
+      b.onpointerenter = () => { this.over = plan; this.paint(own, stat); }; b.onpointerleave = () => { if (this.over === plan) this.over = null; this.paint(own, stat); };
+      this.rows.push({ b, plan, price, key: "-" }); return b;
+    }));
+    this.el.hidden = false; this.list.scrollTop = 0;
+    const r = this.host.getBoundingClientRect(); this.el.style.maxHeight = `${r.height - top - bottom - 8}px`; this.view(own, stat, coins);
+    const at = dropAt(x - r.left, y - r.top, this.el.offsetWidth, this.el.offsetHeight, [4, top + 4, r.width - 4, r.height - bottom - 4]);
+    this.el.style.left = `${at.x}px`; this.el.style.top = `${at.y}px`;
   }
   view(own: Own, stat: any, coins: number) {
-    this.last = [own, stat, coins]; if (!this.open) return;
-    for (const c of this.cells) {
+    if (!this.open) return;
+    for (const c of this.rows) {
       const p = c.plan, why = p === "raze" ? null : whyNot(own, stat, coins, p.kind, p.item), key = `${why}`;
-      if (key === c.key) continue; c.key = key;
-      c.b.hidden = !canShow(why); c.b.classList.toggle("off", !!why); c.b.classList.toggle("poor", why === "coins");
-      c.price.textContent = p === "raze" ? "" : String(costOf(stat, p.kind, p.item));
-      if (c.b.hidden && this.over === p) this.over = null;
-      const row = c.b.parentElement!; row.hidden = ![...row.children].some((q) => q instanceof HTMLButtonElement && !q.hidden);
+      if (key === c.key) continue; c.key = key; c.b.classList.toggle("off", !!why); c.price.textContent = p === "raze" ? "" : String(costOf(stat, p.kind, p.item));
     }
-    this.paintTip();
+    this.paint(own, stat);
   }
-  private paintTip() {
-    if (!this.last) return;
-    const [own, stat] = this.last, p = this.over, busy = underWay(own); let title = "Pick a building, then click where it goes", line = "Every research facility, factory and hospital needs housing. One house serves two.";
-    if (busy) { title = busy; line = "You get a message when it is done. It opens the factory and the next research."; }
-    if (p === "raze") { title = "Tear down"; line = "Click one of your buildings to remove it. No coins back. A lost factory takes its items with it."; }
-    else if (p) {
-      title = planName(p); line = p.kind === "house" ? "Housing for two buildings nearby, closest first" : p.kind === "hospital" ? "Drive onto its bay to be repaired. Needs a house nearby. Build as many as you like" : p.kind === "research" ? `${ITEM_DOES[p.item!]}. Costs ${stat.upkeep} coins a second while it stands` : `${ITEM_DOES[p.item!]}. Makes them on its bay, earns ${stat.earns} coins a second`;
-      if (opensToOrbs(own, stat, p.kind, p.item)) line += ". Rivals can orb your city after this";
-    }
-    const key = title + line; if (key === this.tipKey) return; this.tipKey = key; this.tip.replaceChildren(el("b", "", title), el("span", "", line));
-  }
+  private paint(own: Own, stat: any) { const t = doesLine(own, stat, this.over); if (t !== this.tipText) this.tip.textContent = this.tipText = t; }
 }
 
 /** Who asks to join and who is in the city; the mayor's buttons only for the mayor. */
