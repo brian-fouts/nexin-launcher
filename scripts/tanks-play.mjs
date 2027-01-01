@@ -19,7 +19,7 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1920)), H = Number(opt("--h", 1080)), port = 8100 + Math.floor(Math.random() * 800);
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ORB = process.argv.includes("--orb"), RAID = process.argv.includes("--raid"); // the second scenario: an attack on the demo town
+const GRID = process.argv.includes("--grid"), ORB = process.argv.includes("--orb"), RAID = process.argv.includes("--raid"); // the second scenario: an attack on the demo town
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 const back = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-tanks", String(port)], { cwd: path.join(root, "arcade-backend"), env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), TANKS_DEMO: ORB ? "orb" : RAID ? "raid" : "1" }, stdio: ["ignore", "ignore", "inherit"] });
@@ -73,6 +73,16 @@ async function raid() {
   const n = (await ann.perf()).buildings; await ann.key("b", true); await ann.key("b", false); await sleep(200); await dropdown(ann); await ann.press(pick("Tear down")); await ann.shot("r6-raze"); await ann.at(W * 0.65, H * 0.22); await sleep(350); await ann.shot("r7-falling"); await sleep(900); await ann.shot("r8-rubble"); console.log("buildings on screen", n, (await ann.perf()).buildings);
   for (const p of [ann, bo]) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
 }
+/** Drives down to the rocks below the command centre and holds a house beside them and over them: pictures to look at the grid. */
+async function grid() {
+  const bo = await page("Test Bo"); await until(() => bo.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await bo.press(".tk-city button", 1); check("Bo starts a city", await until(() => bo.js("!!__tanks.me"))); await sleep(500);
+  for (let n = 0; n < 25 && (await bo.me()).y < 91; n++) await bo.hold("w", 150); await sleep(1500);
+  const m = await bo.me(), ppt = (await bo.perf()).ppt, r = await bo.js("(()=>{const r=document.querySelector('canvas').getBoundingClientRect();return [r.y,r.height]})()");
+  const x = W / 2 + (424 - m.x) * ppt, y = r[0] + r[1] / 2 + (100 - m.y) * ppt;
+  await bo.shot("g0-rocks"); await bo.key("b", true); await bo.key("b", false); await bo.press(pick("House"));
+  for (const [i, dx, dy] of [[1, 0, 0], [2, 0, -4], [3, 7, 0], [4, 5, 2]]) { await bo.over(x + dx * ppt, y + dy * ppt); await sleep(250); await bo.shot(`g${i}-house`); }
+  check("no errors on the page", !(await bo.js("window.__errors.length")));
+}
 async function orb() {
   const ann = await page("Test Ann"); await until(() => ann.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await ann.press(".tk-city button");
   check("bots have built while Ann waited", await until(() => ann.js("!!__tanks.me&&__tanks.buildings>3"), 60000)); await ann.shot("o1-on-the-bay"); const n = (await ann.perf()).buildings; check("a bots' city is on the screen", n > 5, String(n));
@@ -89,7 +99,7 @@ async function orb() {
   check("no errors on the page", !(await ann.js("window.__errors.length")), String(await ann.js("window.__errors.slice(0,3)")));
 }
 try {
-  if (ORB) await orb(); else if (RAID) await raid(); else {
+  if (GRID) await grid(); else if (ORB) await orb(); else if (RAID) await raid(); else {
   const ann = await page("Test Ann"); await sleep(300); const bo = await page("Test Bo"), cy = await page("Test Cy"), all = [ann, bo, cy];
   for (const p of all) { const ok = await until(() => p.js("!!(window.__tanks&&__tanks.ready&&__tanks.menu)"), 30000); check(`${p.name} arrives in the main menu`, ok); if (!ok) { console.log(await p.text(), await p.js("window.__errors")); await p.shot("not-loaded"); throw new Error("not loaded"); } }
   await until(() => ann.js("!!document.elementFromPoint(innerWidth/2, innerHeight*0.4)?.closest('.tk-menu')")); await ann.shot("1-menu"); await ann.press(".tk-city button"); check("Ann starts a city", await until(() => ann.js("!!__tanks.me"))); await sleep(900); await ann.shot("2-city");

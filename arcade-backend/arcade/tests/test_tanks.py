@@ -71,6 +71,15 @@ def test_every_site_has_the_same_ground_and_neighbours_are_a_minute_apart():
     assert (m.sites[1][0] - a[0]) / D.SPEED == 60
 
 
+def test_rock_and_lava_fill_whole_squares_of_every_citys_building_grid():
+    m = tanks_map.load()
+    for cx, cy, _, _ in m.sites:
+        x0, y0 = (cx - D.BUILD // 2) % D.GRID, (cy - D.BUILD // 2) % D.GRID
+        for y in range(y0, m.h - 1, D.GRID):
+            for x in range(x0, m.w - 1, D.GRID):
+                assert len({m.at(x + a, y + b) for a in range(D.GRID) for b in range(D.GRID)}) == 1, (x, y)
+
+
 def test_nothing_stands_close_to_a_centre_and_there_is_lava_and_rock():
     m = tanks_map.load()
     for cx, cy, _, _ in m.sites:
@@ -231,7 +240,7 @@ def test_a_laser_reaches_thirteen_tiles_from_the_muzzle_and_no_further():
 def test_shots_fly_straight_over_lava_and_stop_at_rock():
     m = tanks_map.load()
     lava = next((x, y) for y in range(60, 250) for x in range(20, 240)
-                if all(m.at(x + i, y) == 0 for i in (-3, -2, -1, 5, 6)) and all(m.at(x + i, y) == 1 for i in range(5)))
+                if all(m.at(x + i, y) == 0 for i in (-3, -2, -1, 4, 5)) and all(m.at(x + i, y) == 1 for i in range(4)))
     assert drive.rock_ahead(m, lava[0] - 2, lava[1] + 0.5, 1, 0, 8) == 8
     rock = next((x, y) for y in range(60, 250) for x in range(20, 240)
                 if all(m.at(x - i, y) != 2 for i in (1, 2, 3)) and m.at(x, y) == 2)

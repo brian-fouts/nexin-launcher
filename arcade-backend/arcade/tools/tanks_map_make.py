@@ -53,16 +53,21 @@ def roads():
             curve((s + 4, s + 4), (HALF + 1, HALF + 1), 22), curve((HALF + 1, 150), (150, HALF + 1), 10)]
 
 
+# Rock and lava fill whole squares of the buildings' grid (owner: "terrain needs to snap to the grid"). Its lines are the odd
+# tiles at every city, so square c covers tiles 2c - 1 and 2c, its middle is at 2c, and square 128 lies across the mirror.
+CELLS = HALF // 2 + 1
+
+
 def make(seed=20261231) -> bytes:
     rng = random.Random(seed)
     big, mid, small = noise(rng, 26), noise(rng, 11), noise(rng, 5)
     kind = noise(rng, 34)
     way = roads()
-    t = bytearray(HALF * HALF)
-    sx, sy = SITE
-    for y in range(HALF):
-        for x in range(HALF):
-            dx, dy = x + 0.5 - sx, y + 0.5 - sy
+    t = bytearray(CELLS * CELLS)
+    for j in range(CELLS):
+        for i in range(CELLS):
+            x, y = 2 * i, 2 * j
+            dx, dy = x - SITE[0], y - SITE[1]
             v = GROUND
             if max(abs(dx), abs(dy)) > 58:
                 n = big(x, y) * 0.55 + mid(x, y) * 0.33 + small(x, y) * 0.12
@@ -75,44 +80,44 @@ def make(seed=20261231) -> bytes:
                     v = LAVA
                 if any(a <= dx < a + w and b <= dy < b + h for a, b, w, h in SITE_ROCK):
                     v = ROCK
-            if x < 2 or y < 2:
+            if i < 2 or j < 2:
                 v = ROCK  # the edge of the world
-            t[y * HALF + x] = v
+            t[j * CELLS + i] = v
     tidy(t)
-    return bytes(t)
+    return tiles(t)
+
+
+def tiles(t) -> bytes:
+    return bytes(t[(y + 1) // 2 * CELLS + (x + 1) // 2] for y in range(HALF) for x in range(HALF))
 
 
 def tidy(t):
-    """No crumbs: a tile stands only in a 2 x 2 block of its kind. No pockets a tank can't reach; no gap narrower than it."""
+    """No crumbs: a square stands only beside another of its kind. No pockets a tank can't reach; no gap narrower than two squares."""
     def get(x, y):
-        return t[min(y, HALF - 1) * HALF + min(x, HALF - 1)] if x >= 0 and y >= 0 else ROCK
+        x, y = min(x, 2 * CELLS - 2 - x), min(y, 2 * CELLS - 2 - y)
+        return t[y * CELLS + x] if x >= 0 and y >= 0 else ROCK
     for _ in range(3):
         keep = bytearray(len(t))
-        for y in range(HALF):
-            for x in range(HALF):
+        for y in range(CELLS):
+            for x in range(CELLS):
                 k = get(x, y)
-                if k and any(all(get(x + a + i, y + b + j) == k for i in (0, 1) for j in (0, 1))
-                             for a in (0, -1) for b in (0, -1)):
-                    keep[y * HALF + x] = k
+                if k and any(get(x + a, y + b) == k for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    keep[y * CELLS + x] = k
         t[:] = keep
-        # open ground stands only where a block of 3 x 3 fits (a tank is 2 wide), the rest is filled
-        openb = bytearray(len(t))
-        for y in range(HALF):
-            for x in range(HALF):
-                if not get(x, y) and any(all(not get(x + a + i, y + b + j) for i in range(3) for j in range(3))
-                                         for a in (0, -1, -2) for b in (0, -1, -2)):
-                    openb[y * HALF + x] = 1
-        for y in range(HALF):
-            for x in range(HALF):
-                if not get(x, y) and not openb[y * HALF + x]:
+        # open ground stands only where a block of 2 x 2 squares fits (a tank is one wide), the rest is filled
+        fill = {}
+        for y in range(CELLS):
+            for x in range(CELLS):
+                if not get(x, y) and not any(all(not get(x + a + i, y + b + j) for i in (0, 1) for j in (0, 1)) for a in (0, -1) for b in (0, -1)):
                     near = [get(x + a, y + b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
-                    t[y * HALF + x] = LAVA if near.count(LAVA) >= near.count(ROCK) else ROCK
-    seen = flood(t, 1)
-    for y in range(HALF):
-        for x in range(HALF):
-            if not t[y * HALF + x] and not any(
-                    0 <= x + a < HALF and 0 <= y + b < HALF and seen[(y + b) * HALF + x + a] for a in (-1, 0, 1) for b in (-1, 0, 1)):
-                t[y * HALF + x] = LAVA
+                    fill[y * CELLS + x] = LAVA if near.count(LAVA) >= near.count(ROCK) else ROCK
+        for k, v in fill.items():
+            t[k] = v
+    seen = flood(tiles(t), 1)
+    for y in range(CELLS):
+        for x in range(CELLS):
+            if not t[y * CELLS + x] and not any(0 <= u < HALF and 0 <= v < HALF and seen[v * HALF + u] for u in range(2 * x - 2, 2 * x + 2) for v in range(2 * y - 2, 2 * y + 2)):
+                t[y * CELLS + x] = LAVA
 
 
 def flood(t, room, start=SITE):

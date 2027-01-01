@@ -440,6 +440,10 @@ are well placed. A badly spread city needs more.
 - Everything that depends on it follows by itself: one house always serves the first two buildings, and the
   orb-able size and city score scale along (below). All other numbers in this doc are for 0.5.
 
+**Rock and lava are on the same grid** (owner: "terrain needs to snap to the grid"): each fills whole squares of 2 x 2 tiles, lined up
+with the buildings of every city. So a building stands wall to wall with a rock or is refused for a whole square of it, never for
+a sliver. `arcade/tools/tanks_map_make.py` draws the map square by square.
+
 **Where a building may stand** (owner: "i should be able to put houses just about wherever i want near my city center"): on any open ground
 within 60 tiles of the centre, next to other buildings too. Only rock, lava, what already stands there, and a tank
 refuse it, and the red outline says which. Without a free house nearby the outline is

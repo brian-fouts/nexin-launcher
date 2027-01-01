@@ -150,7 +150,7 @@ def test_bot_mayors_build_their_drawn_city_with_turrets_before_it_can_be_orbed(p
         assert plan and n >= 13, n
         have = {(b.kind, b.item, b.x, b.y) for b in c.buildings.values()}
         assert have <= {tuple(b) for b in plan["build"]} | {(b.kind, b.item, b.x, b.y) for b in list(c.buildings.values())[:2]}
-        assert g.field.count(t, "turret") >= 6
+        assert g.field.count(t, "turret") >= plan["first"]
         spots = {(x, y) for _, x, y in plan["turrets"]}
         assert all((q.x, q.y) in spots for q in g.field.things.values() if q.kind == "turret" and q.team == t)
 

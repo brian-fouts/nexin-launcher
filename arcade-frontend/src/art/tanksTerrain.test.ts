@@ -10,7 +10,7 @@ const w = new Terrain({ size: map.size, tiles: map.tiles, site: mapFile.site as 
 describe("Nexin Tanks' ground", () => {
   it("draws the same lots as the artist's preview", () => {
     expect([[0, 0, 0], [1, 2, 3], [-5, 7, 11], [511, 300, 7]].map(([a, b, c]) => chance(a, b, c))).toEqual([0, 1051857117, 919820142, 3412642706]);
-    expect(w.rocks.length).toBe(10658);
+    expect(w.rocks.length).toBe(9932);
   });
   it("covers every rock tile with a boulder, and nothing else", () => {
     const n = w.wide, got = new Uint8Array(n * n), K = info.rock.kinds;
