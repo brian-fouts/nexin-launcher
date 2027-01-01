@@ -88,3 +88,8 @@ def test_a_full_city_takes_nobody_even_after_a_request():
     assert t.ask(7, 0, 4) == "full"
     t.ask(7, 0, 3)
     assert not t.answer(1, 7, True, 1, 4) and t.asks
+
+
+def test_a_bot_on_its_way_with_the_orb_is_mayor_only_when_nobody_else_is_there():
+    orb, other = Member(1, True, 1, True, True, True), Member(2, True, 2, True, True)
+    assert next_mayor([orb, other], 1, None) == 2 and next_mayor([orb], 2, None) == 1

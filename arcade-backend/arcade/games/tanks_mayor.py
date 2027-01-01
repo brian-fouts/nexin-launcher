@@ -9,6 +9,7 @@ from .tanks_city import cost, has_bay
 
 LIMIT = {"wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX}
 ORDER = ("laser", "base", "mine", "plasma", "wall", "bomb", "medkit", "hospital", "sleeper", "orb", "rocket", "dfg")
+RICH = 1200  # with this many coins a city doesn't wait for its first turrets any longer: somebody may keep destroying them
 
 
 def opens(c, kind, item):
@@ -45,11 +46,18 @@ def burden(c):
 
 
 def next_building(c, plan, turrets, skip=()):
-    """What to build now, or None: nothing is left, the coins aren't there, or defences come first."""
-    w = wanted(c, plan, skip)
-    if w is None or c.why_not(w[0], w[1]) is not None or c.coins < cost(w[0], w[1]):
-        return None
-    if opens(c, w[0], w[1]) and turrets < (plan["first"] if plan else 6):
+    """What to build now, or None: nothing is left, the coins aren't there, or defences come first. What has to wait for
+    research is passed over for the next one of the plan, so that coins don't lie idle."""
+    skip = list(skip)
+    while True:
+        w = wanted(c, plan, skip)
+        why = w and c.why_not(w[0], w[1])
+        if not w or not why:
+            break
+        if why == "coins" or w[2] is None:
+            return None
+        skip.append((w[2], w[3]))
+    if w is None or opens(c, w[0], w[1]) and turrets < (plan["first"] if plan else 6) and c.coins < RICH:
         return None
     return w
 

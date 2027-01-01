@@ -165,7 +165,19 @@ def test_no_orbable_city_without_its_first_turrets():
         c.buildings[1000 + i] = type(c.centre)(1000 + i, "house" if i % 3 else "factory", None if i % 3 else tanks_mayor.ORDER[i // 3], 60 + 6 * i, 40)
     w = tanks_mayor.wanted(c, None)
     assert tanks_mayor.opens(c, *w[:2]) and not c.orbable
+    c.coins = tanks_mayor.RICH - 1
     assert tanks_mayor.next_building(c, None, 0) is None and tanks_mayor.next_building(c, None, 6)
+    c.coins = tanks_mayor.RICH  # its turrets may be shot down as fast as it places them: it doesn't wait for ever
+    assert tanks_mayor.next_building(c, None, 0)
+
+
+def test_a_mayor_passes_over_what_still_waits_for_research():
+    g = start()
+    c = g.cities[0]
+    c.coins, c.known = 5000, {"laser"}
+    x, y = c.site[0], c.site[1]
+    plan = {"first": 0, "build": [("factory", "orb", x + 20, y), ("house", None, x + 30, y), ("house", None, x + 40, y)]}
+    assert tanks_mayor.next_building(c, plan, 0) == ("house", None, x + 30, y)
 
 
 def test_a_bot_mayor_without_income_gives_up_research_that_has_no_factory(monkeypatch):
@@ -184,7 +196,7 @@ def test_raiders_go_home_when_a_new_city_rises_where_they_destroyed_one():
     g = start(5)
     run(g, 30)
     ann = g.players["ann"]
-    b = next(p for p in g.players.values() if p.pid in g.bots and p.team not in (ann.team, -1))
+    b = next(p for p in g.players.values() if p.pid in g.bots and p.team not in (ann.team, -1) and g.teams[p.team].mayor != p.n)
     brain = g.ai.brains[b.pid]
     b.bag["laser"] = 1
     b.tank[:] = [ann.tank[0] + 8, ann.tank[1] + 3, math.pi, 0.0]
@@ -216,7 +228,7 @@ def test_a_bot_only_knows_of_rivals_what_was_on_its_own_screen(monkeypatch):
                     ok.append(abs(x - p.tank[0]) <= p.wide / 2 + edge and abs(y - p.tank[1]) <= p.high / 2 + edge)
                     q = g.field.things.get(i)
                     assert q is None or q.kind not in ("mine", "dfg")  # hidden things stay hidden
-    run(g, 200, each)
+    run(g, 300, each)
     assert ok and all(ok)
 
 
@@ -292,9 +304,9 @@ def test_a_bot_without_a_gun_neither_fights_nor_raids():
     p, foe = g.players[pid], g.players["ann"]
     p.bag.clear()
     foe.tank[:] = [p.tank[0] + 5, p.tank[1], 0.0, 0.0]
-    assert not tanks_bots.armed(p) and not g.ai._fight(p, b, False) and b.foe is None
+    assert not tanks_bots.armed(p) and not g.ai._fight(p, b) and b.foe is None
     p.bag["laser"] = 3
-    assert tanks_bots.armed(p) and g.ai._fight(p, b, False) and b.foe[0] == foe.n
+    assert tanks_bots.armed(p) and g.ai._fight(p, b) and b.foe[0] == foe.n
 
 
 # ------------------------------------------------------------------ out of the mayor's way
@@ -350,3 +362,50 @@ def test_a_teammate_bot_never_stops_a_building_but_any_other_tank_does():
     g.command("ann", {"act": "build", "kind": "house", "item": None, "x": x, "y": y})
     assert g.cities[0].count("house") == 2 and not g._parked(0, x, y)
     assert not any(a < p.tank[0] < a + w and b < p.tank[1] < b + h for a, b, w, h in g.field.solids.values())
+
+
+# ------------------------------------------------------------------ the orb
+def strike(people=False):
+    """A full bot team whose orb lies on its bay, and a rival city that can be orbed."""
+    g = start(2)
+    run(g, 60)
+    team = next(t for t in g.teams if t != 0)
+    c, rival = g.cities[team], g.cities[0]
+    run(g, 20)
+    for r, item in ((c, "orb"), (rival, "orb")):
+        i = g.next_id()
+        x, y = r.site[0] + 9, r.site[1] + 5
+        r.buildings[i] = type(r.centre)(i, "factory", item, x, y)
+    f = c.find("factory", "orb")
+    f.stock = 1
+    rival.born = -999.0
+    bots = [p for p in g._of(team) if p.pid in g.bots]
+    for p in bots:
+        p.bag.update(laser=1, medkit=2)
+    return g, team, bots, f
+
+
+def test_a_bot_takes_the_orb_to_a_rival_and_its_mates_go_along_but_never_the_mayor():
+    g, team, bots, _ = strike()
+    who = set()
+    far = []
+
+    def each():
+        m = g._by_n(g.teams[team].mayor)
+        if m and m.tank and m in bots:
+            far.append(math.hypot(m.tank[0] - g.cities[team].site[0], m.tank[1] - g.cities[team].site[1]))
+            assert not m.bag.get("orb")
+        who.update((p.pid, g.ai.brains[p.pid].job[0]) for p in bots if g.ai.brains[p.pid].job)
+    run(g, 90, each)
+    jobs = {j for _, j in who}
+    assert {"orb", "escort"} <= jobs and max(far) < 75
+
+
+def test_a_person_gets_the_first_chance_at_the_orb():
+    g, team, bots, f = strike()
+    g.ai.orbs.clear()
+    assert g.ai._may_take(team, False) and not g.ai._may_take(team, True)
+    g.t += tanks_bots.ORB_WAIT
+    assert g.ai._may_take(team, True)
+    f.stock = 0
+    assert not g.ai._may_take(team, False) and team not in g.ai.orbs

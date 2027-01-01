@@ -9,10 +9,10 @@ export interface Placed { id: number; kind: "turret" | "wall" | "mine" | "dfg" |
 export const hasBay = (k: Kind) => k === "centre" || k === "factory" || k === "hospital";
 /** What stops tanks and shots: all of a building, or all but its bay. */
 export const solidOf = (b: { kind: Kind; x: number; y: number }): Box => [b.x, b.y, BUILD, BUILD - (hasBay(b.kind) ? BAY : 0)];
-export const ITEM_NAMES: Record<string, string> = { laser: "Laser", medkit: "Medkit", dfg: "DFG", bomb: "Bomb", orb: "Orb", rocket: "Rocket", base: "Turret", plasma: "Plasma turret", sleeper: "Sleeper turret", wall: "Wall", mine: "Mine" };
+export const ITEM_NAMES: Record<string, string> = { laser: "Laser", medkit: "Medkit", dfg: "DFG", bomb: "Bomb", orb: "Orb", rocket: "Bazooka", base: "Turret", plasma: "Plasma turret", sleeper: "Sleeper turret", wall: "Wall", mine: "Mine" };
 export const ITEM_DOES: Record<string, string> = {
   laser: "Your gun. Fires until your tank is destroyed", medkit: "Repairs your tank anywhere", dfg: "Hidden. Holds a rival tank for 3 s", bomb: "5 s fuse. Destroys a building",
-  orb: "Drop it on a rival's command centre: the whole city is gone", rocket: "Your strongest shot. Fires before the laser", base: "Shoots rivals near your buildings", plasma: "Hits harder and lasts longer", sleeper: "Hidden until it shoots", wall: "Blocks tanks and shots", mine: "Hidden. Blows up under rivals" };
+  orb: "Drop it on a rival's command centre: the whole city is gone", rocket: "An upgraded laser. Yours until your tank is destroyed", base: "Shoots rivals near your buildings", plasma: "Hits harder and lasts longer", sleeper: "Hidden until it shoots", wall: "Blocks tanks and shots", mine: "Hidden. Blows up under rivals" };
 /** The keys of what you carry, in the order of the tiles. */
 export const ITEM_KEYS: readonly [string, string][] = [["laser", "Space"], ["rocket", "Space"], ["medkit", "1"], ["bomb", "2"], ["mine", "3"], ["dfg", "4"], ["wall", "5"], ["base", "6"], ["plasma", "7"], ["sleeper", "8"], ["orb", "9"]];
 

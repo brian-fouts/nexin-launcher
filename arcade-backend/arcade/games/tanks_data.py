@@ -52,13 +52,13 @@ TURRETS = ("base", "plasma", "sleeper")
 ATTACK = ("laser", "bomb", "medkit", "orb", "rocket", "dfg")
 DEFENCE = ("base", "mine", "plasma", "wall", "sleeper")
 NEEDS = {item: before for line in (ATTACK, DEFENCE) for before, item in zip((None, *line), line)}
-CARRY = {"laser": 1, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 10, "base": 2, "plasma": 1, "sleeper": 2, "wall": 5,
+CARRY = {"laser": 1, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 1, "base": 2, "plasma": 1, "sleeper": 2, "wall": 5,
          "mine": 3, "dfg": 2}
-MAKE = {"laser": 10.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 8.0, "base": 20.0, "plasma": 40.0,
+MAKE = {"laser": 10.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 10.0, "base": 20.0, "plasma": 40.0,
         "sleeper": 20.0, "wall": 8.0, "mine": 15.0, "dfg": 15.0}
 STOCK = 2  # a bay holds this many full loads of its item
 # of these a city has no more than this many at once: on the bay, carried and placed together. A lost one is made again
-EXIST = {"orb": 1, "laser": PER_CITY, "base": 10, "plasma": 10, "sleeper": 10}
+EXIST = {"orb": 1, "laser": PER_CITY, "rocket": PER_CITY, "base": 10, "plasma": 10, "sleeper": 10}
 
 GRID = 2  # buildings stand on a grid of squares this many tiles wide, lined up with the city's command centre
 BUILD = 3 * GRID  # a building is 3 x 3 of them. Nothing else snaps: tanks and what they put down stand anywhere

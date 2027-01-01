@@ -5,20 +5,20 @@ from . import tanks_data as D
 
 class Member:
     """What the mayor rules need to know of somebody: `since` = their place in the order of joining."""
-    __slots__ = ("n", "bot", "since", "in_tank", "here")
+    __slots__ = ("n", "bot", "since", "in_tank", "here", "orb")
 
-    def __init__(self, n, bot, since, in_tank, here):
-        self.n, self.bot, self.since, self.in_tank, self.here = n, bot, since, in_tank, here
+    def __init__(self, n, bot, since, in_tank, here, orb=False):
+        self.n, self.bot, self.since, self.in_tank, self.here, self.orb = n, bot, since, in_tank, here, orb
 
 
 def next_mayor(members, mayor, successor):
     """Who is mayor now, or None: nobody is in a tank, so the team has lost. People come before bots, connected people before
-    those whose page is gone; the mayor stays unless somebody of a better kind is there; then the named successor, then
+    those whose page is gone, a bot with the orb last (it is on its way out); the mayor stays unless somebody of a better kind is there; then the named successor, then
     whoever joined first."""
     can = [m for m in members if m.in_tank]
     if not can:
         return None
-    kind = {m.n: 2 if m.bot else 0 if m.here else 1 for m in can}
+    kind = {m.n: (3 if m.orb else 2) if m.bot else 0 if m.here else 1 for m in can}
     best = min(kind.values())
     first = [m for m in can if kind[m.n] == best]
     for n in (mayor, successor):

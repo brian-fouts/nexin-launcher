@@ -575,6 +575,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   (or B) that never resizes; one fire key (Space or left click: rockets first, then
   the laser); two research lines in the owner's order (laser, bomb,
   medkit, orb, rocket, DFG; turret, mine, plasma, wall, sleeper); a city can be orbed with 11 buildings or an orb factory.
-  Rock and lava fill whole squares of the building grid (map redrawn). Next: its own servers, saved scores (needs a Discord application from the owner), saving a
+  Rock and lava fill whole squares of the building grid (map redrawn). Bots make orb runs as a team (1 in 4 succeeds in
+  simulated games), mayors stay home, bot cities no longer stall; bazookas are guns (4 a city); pages are told nothing of rivals they have not met. Next: its own servers, saved scores (needs a Discord application from the owner), saving a
   running game. Engine sound: recordings chosen, not downloaded yet (Epidemic Sound, military vehicles: "Tank, T-72, Exterior, Engine
   Idle, 1400 Rpm, Close" and "Tank, BMP 1, 31, Exterior, Normal Movement, RPM, Tracks").

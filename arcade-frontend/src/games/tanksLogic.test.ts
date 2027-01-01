@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import mapFile from "./tanksMap.json";
 import { FIRE, FWD, LEFT, ROCKET, TankMap } from "./tanksDrive";
 import { miniature } from "./tanksHud";
-import { atEdge, columns, firstTouch, Gun, heading, Held, killLine, rowsOf, TEAM_HEX, trackFrame, shortColumns } from "./tanksLogic";
+import { atEdge, firstTouch, Gun, heading, Held, killLine, mates, rowsOf, TEAM_HEX, trackFrame } from "./tanksLogic";
 import { TANKS_CLIPS, TANKS_SOUNDS } from "./tanksSounds";
 import { FILES } from "../audio";
 import { infoFor } from "../info";
@@ -22,10 +22,10 @@ describe("Nexin Tanks: keys", () => {
 });
 
 describe("Nexin Tanks: your gun", () => {
-  it("has one fire key: rockets while you carry any, then the laser", () => {
-    const h = new Held(), g = new Gun(0.5, 0.6), shots: number[] = []; g.lasers = 1; g.rockets = 2; h.press("Space");
+  it("has one fire key: the bazooka when you have one, else the laser", () => {
+    const h = new Held(), g = new Gun(0.5, 0.6), shots: number[] = []; g.lasers = 1; h.press("Space");
     for (let i = 0; i < 52; i++) { const s = g.step(h.take()); if (s) shots.push(s); }
-    expect(shots).toEqual([4, 4, 2, 2]); expect(new Held().press("KeyQ")).toBe(false);
+    expect(shots).toEqual([2, 2, 2, 2]); shots.length = 0; g.rockets = 1; for (let i = 0; i < 52; i++) { const s = g.step(h.take()); if (s) shots.push(s); } expect(shots).toEqual([4, 4, 4]); expect(new Held().press("KeyQ")).toBe(false);
   });
   it("fires at once and then twice a second while you hold it", () => {
     const g = new Gun(0.5), at: number[] = []; g.lasers = 9;
@@ -43,18 +43,16 @@ describe("Nexin Tanks: lasers and the short score list", () => {
     const g = new Gun(); expect(g.step(16 | 64)).toBe(0); expect(g.left).toBe(0);
     g.lasers = 1; expect(g.step(16)).toBe(2); g.left = 0; expect(g.step(16)).toBe(2); // one laser keeps firing
   });
-  it("fires a rocket before anything else, and waits longer after it", () => {
-    const g = new Gun(); g.view(0, [], 1, 1); expect(g.step(16 | 64)).toBe(4); expect(g.left).toBeCloseTo(0.6); g.left = 0; expect(g.step(16 | 64)).toBe(2);
+  it("fires the bazooka before the laser, keeps it, and waits longer after it", () => {
+    const g = new Gun(); g.view(0, [], 1, 1); expect(g.step(16 | 64)).toBe(4); expect(g.left).toBeCloseTo(0.6); g.left = 0; expect(g.step(16 | 64)).toBe(4);
   });
   it("points to a city from the screen's edge, on the straight line there", () => {
     expect(atEdge({ x: 100, y: 100 }, 40, 20, 460, 100, 1)).toEqual({ x: 119, y: 100, a: 0 });
     const p = atEdge({ x: 100, y: 100 }, 40, 20, 200, 300, 1); expect(p.y).toBeCloseTo(109); expect(p.x).toBeCloseTo(104.5);
   });
-  it("counts the rockets of steps the server hasn't used yet", () => { const g = new Gun(); g.view(0, [64], 1, 3); expect([g.lasers, g.rockets]).toEqual([1, 2]); });
-  it("shows your own city and one line per rival when there is little room", () => {
-    const rows = rowsOf([[1, "Ann", 0, 2, 0, 1], [2, "Bo", 1, 0, 2, 1]]), c = shortColumns(rows, 4, 1, 0);
-    expect(c.map((q) => q.name)).toEqual(["Red", "Rivals"]); expect(c[1].rows.map((r) => r.name)).toEqual(["Blue (1)", "Green (0)", "Yellow (0)"]);
-    expect(shortColumns(rows, 4, 1, -1)).toHaveLength(4);
+  it("lists your own city and nothing of any rival", () => {
+    const rows = rowsOf([[1, "Ann", 0, 2, 0, 1, 9], [2, "Bo", 1, 0, 2, 1, 0]]), c = mates(rows, 0, 1);
+    expect(c.map((q) => [q.name, q.rows.map((r) => r.name)])).toEqual([["Red", ["Ann"]]]); expect(mates(rows, -1, 1)).toEqual([]);
   });
   it("names the city whose turrets destroyed you", () => {
     const [ann] = rowsOf([[1, "Ann", 0, 0, 0, 1]]); expect(killLine(ann, undefined, 1, 1)?.text).toBe("Blue's defences destroyed you");
@@ -71,10 +69,10 @@ describe("Nexin Tanks: what the page works out", () => {
   it("runs a track with the ground, backwards too, and blurs it at speed", () => {
     expect([0, 0.07, 0.13, 0.2, 0.26].map((d) => trackFrame(d, 1))).toEqual([0, 1, 2, 3, 0]); expect(trackFrame(-0.01, -1)).toBe(3); expect(trackFrame(0, 5)).toBe(4);
   });
-  it("lists players by city, best first, the ones who dropped out dim", () => {
-    const c = columns(rows, 4, 1);
-    expect(c.map((t) => [t.name, t.score, t.rows.map((r) => r.name)])).toEqual([["Red", 6, ["Cy", "Ann"]], ["Blue", 0, ["Bo"]], ["Green", 0, []], ["Yellow", 0, []]]);
-    expect(c[0].rows[0].dead).toBe(true); expect(c[0].rows[1].me).toBe(true);
+  it("lists your teammates, best first, the ones who dropped out dim", () => {
+    const [c] = mates(rows, 0, 1);
+    expect([c.name, c.score, c.rows.map((r) => r.name)]).toEqual(["Red", 6, ["Cy", "Ann"]]);
+    expect(c.rows[0].dead).toBe(true); expect(c.rows[1].me).toBe(true);
   });
   it("tells who destroyed whom, and owns up to your own teammate", () => {
     expect(killLine(rows[1], rows[0], 1)).toEqual({ text: "You destroyed Bo", kind: "good" });

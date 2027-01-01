@@ -118,27 +118,29 @@ def test_a_carrier_is_slower_and_everybody_sees_the_orb():
     assert g.players["p1"].tank[3] == pytest.approx(D.SPEED * D.ORB_SLOW) and g.players["p1"].tank[0] > x
 
 
-def test_a_rocket_flies_straight_and_takes_forty():
+def test_a_bazooka_shot_flies_straight_and_takes_forty():
     g = game(2)
     put(g, "p1", 200, 60)
     put(g, "p2", 210, 60)
     run(g, 0.1, p1=D.ROCKET)
     assert not heard(g, "shot")
-    give(g, "p1", "rocket", 2)
-    run(g, 0.7, p1=D.ROCKET)
-    assert heard(g, "shot", w=3) and g.players["p2"].hp == 60 and g.players["p1"].bag["rocket"] == 0
+    give(g, "p1", "rocket", 1)
+    run(g, 1.1, p1=D.ROCKET)
+    assert heard(g, "shot", w=3) and g.players["p2"].hp == 20 and g.players["p1"].bag["rocket"] == 1  # a gun: it stays
 
 
-def test_the_fire_key_fires_rockets_first_and_then_the_laser():
+def test_the_fire_key_fires_the_bazooka_when_you_have_one():
     g = game(2)
     put(g, "p1", 200, 60)
     put(g, "p2", 210, 60)
     give(g, "p1", "laser", 1)
     give(g, "p1", "rocket", 1)
     run(g, 0.1, p1=D.FIRE | D.ROCKET)
-    assert heard(g, "shot", w=3) and g.players["p1"].bag["rocket"] == 0
+    assert heard(g, "shot", w=3) and not heard(g, "shot", w=1)
+    g.players["p1"].bag["rocket"] = 0
     run(g, 1.0, p1=D.FIRE | D.ROCKET)
     assert heard(g, "shot", w=1) and g.players["p1"].bag["laser"] == 1
+    assert D.CARRY["rocket"] == 1 and D.EXIST["rocket"] == D.PER_CITY  # one for each player
 
 
 def test_pointers_show_only_the_way_to_orbable_rivals_off_your_screen():
@@ -185,3 +187,19 @@ def test_wiping_a_city_out_pays_a_quarter_to_the_whole_team():
     g._hurt(g.players["p2"], 100, g.players["p5"].n, 0)
     run(g, 0.05)
     assert 1 not in g.cities and g.players["p1"].score == 46 and g.players["p5"].score == 48
+
+
+def test_a_page_learns_of_rivals_only_by_meeting_them():
+    g = game(3)
+    a, b = g.players["p1"], g.players["p2"]
+    put(g, "p1", 200, 60)
+    put(g, "p2", 300, 60)
+    v = g.view("p1")
+    assert [r[0] for r in v["board"]] == [a.n] and [t[0] for t in v["teams"]] == [a.team]
+    g.emit("kill", v=b.n, by=0, bt=2, tm=b.team)
+    g.emit("fell", tm=b.team, how="wiped", by=0, bt=2, pts=0)
+    assert not any(g.fx_visible("p1", e) for e in g.fx[-2:])
+    b.score, b.kills = 7, 3
+    put(g, "p2", 206, 60)
+    v = g.view("p1", v["bv"])  # sent at once, though nobody's score changed
+    assert [b.n, b.name, b.team, 0, 0, 1, 0] in v["board"] and len(v["board"]) == 2

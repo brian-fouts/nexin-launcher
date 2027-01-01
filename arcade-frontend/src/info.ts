@@ -121,7 +121,7 @@ export const GAMES: GameInfo[] = [
     slug: "nexin-tanks", name: "Nexin Tanks", accent: "#72b84c",
     tagline: "Build a city, arm it and raid the others, by tank, on one big map full of rock and lava. Join and leave whenever you like: it never ends.",
     controls: ["Start a city and be its mayor, or ask a mayor to let you into theirs. A city has up to 4 players",
-      "W drives, S brakes and backs up, A and D turn · Space or the left mouse button fires straight ahead: a rocket if you carry any, else your laser",
+      "W drives, S brakes and backs up, A and D turn · Space or the left mouse button fires straight ahead: your bazooka if you have one, else your laser",
       "You start without a gun. Lasers come first: research them, build their factory and pick them up there. Rockets come much later",
       "The mayor right-clicks (or presses B) for the build list, which shows only what can be built now. Finished research opens that item's factory and the next research. Research costs coins as long as it stands, factories earn coins",
       "Research, factories and the hospital each need housing: one house serves the two closest",

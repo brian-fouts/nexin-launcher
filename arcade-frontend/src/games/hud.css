@@ -752,7 +752,6 @@
 /* the shared bar doesn't count the minimap: the players take exactly what is left */
 .cmdbar.tk-bar > .cmdbar-grid:empty, .cmdbar.tk-bar:not(.items) > .cmdbar-grid { display: none; } /* until there are items to carry */
 .cmdbar.tk-bar > .hud-board { flex: 1 1 0; width: auto !important; min-width: 0; }
-.cmdbar.tk-bar.short > .hud-board .hud-team:first-child { flex: 1.3 1 0; }
 .shop.tk-panel { max-width: calc(100% - 20px); overflow: auto; }
 .shop.tk-people { width: 460px; }
 .tk-build { position: absolute; z-index: 3; width: 276px; box-sizing: border-box; display: flex; flex-direction: column; padding: 4px; color: var(--hud-text); text-shadow: var(--hud-text-shadow); background: var(--hud-stone);

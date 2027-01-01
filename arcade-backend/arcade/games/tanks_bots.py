@@ -19,6 +19,12 @@ MOURN = (14.0, 22.0)  # seconds in the main menu after losing a city: the winner
 QUIET = 90.0  # seconds a fallen city's ground is left to people while another site is free
 PEACE = 240.0  # bots leave a city alone for this long after it was started, also one that rises where they just destroyed one
 PEACE_R = 45.0  # and its tanks too, this close to its command centre
+MAYOR_R = 55.0  # a mayor goes after nobody who is further from its command centre
+ORB_WAIT = 20.0  # an orb lies this long on the bay for a person on the team before a bot takes it
+MUSTER = 45.0  # whoever carries the orb waits this long at home for its mates
+ESCORT = 9.0  # and they stay this close to it
+HOLD, LEAD = 12.0, 20.0  # there it waits this long at most, until its mates are this far ahead
+DASH = 45.0  # this close to the command centre whoever carries the orb only drives
 NUDGE = 0.45  # a block goes exactly on its drawn place when it would land this close to it
 STAND_OFF = 10.9  # from here a laser reaches a turret that can't reach back
 
@@ -50,6 +56,7 @@ class Brain:
         self.at = (0.0, 0.0, 0.0)  # where it was when it last got anywhere
         self.fine = 0  # a careful bit forward or back
         self.back = 0.0  # backs out until then
+        self.wait = 0.0  # since when it holds outside a rival city with the orb; None: it goes in
         self.known: dict = {}  # id -> row of what it has seen of rivals
         self.menu_at = None
 
@@ -63,6 +70,7 @@ class Bots:
         self.next = 0.0
         self.brains: dict = {}
         self.plans: dict = {}  # team -> (the City, plan or None, Slots)
+        self.orbs: dict = {}  # team -> since when its orb lies on the bay
         self.fell: dict = {}  # site -> when its last city fell
         self.styles = list(tanks_plans.STYLES)
         self.rng.shuffle(self.styles)
@@ -163,24 +171,26 @@ class Bots:
                 g.command(p.pid, {"act": "raze", "id": r.id})
             for n, _ in list(t.asks):
                 g.command(p.pid, {"act": "answer", "n": n, "yes": True})
-        if p.hp <= 45 and p.bag.get("medkit"):
+        if p.hp <= (65 if p.bag.get("orb") else 45) and p.bag.get("medkit"):
             g.command(p.pid, {"act": "use", "item": "medkit"})
         b.aim, b.head, b.drive, b.fine = None, None, 0, 0
         home = math.hypot(x - c.site[0], y - c.site[1]) < 45
-        self._grab(p, c, people)
+        self._may_take(p.team, people)  # the wait runs while nobody is near
+        self._grab(p, c, people, t.mayor == p.n)
         if b.job and g.t > b.until:
             if b.job[0] == "put":
                 slots.bad[b.job[2]] = g.t + 90.0
             b.job = None
+        if b.job and b.job[0] in ("guard", "raid", "put") and self._carrier(p):
+            b.job = None  # the orb goes out: everybody but the mayor goes along
         if b.job is None or b.job[0] in ("guard", "raid") and boss and (g.steps // THINK) % 5 == 0:
             new = self._pick(p, b, c, plan, slots, boss, people, home)
             if b.job is None or new[0][0] not in ("guard", "raid"):
                 b.job, b.until = new[0], g.t + new[1]
                 b.way, b.goal = [], None
-        carrier = bool(p.bag.get("orb"))
         if self._make_way(p, b, c):
             return
-        if self._fight(p, b, carrier):
+        if self._fight(p, b):
             return
         getattr(self, f"_{b.job[0]}")(p, b, c, slots)
 
@@ -201,13 +211,40 @@ class Bots:
     def _mid(self, r):
         return (r[4] + 3, r[5] + 3) if self._is_building(r) else (r[2], r[3])
 
-    def _grab(self, p, c, people):
+    def _grab(self, p, c, people, mayor_):
         """Takes what lies on the bay under its tank. The team's orb is left for a person to carry."""
         for f in c.buildings.values():
             if f.kind == "factory" and f.stock and f.on_bay(p.tank[0], p.tank[1]) and p.bag.get(f.item, 0) < D.CARRY[f.item] \
-                    and not (f.item == "orb" and people):
+                    and not (f.item == "orb" and (mayor_ or not self._may_take(p.team, people))):
                 self.g.command(p.pid, {"act": "grab"})
                 return
+
+    def _may_take(self, team, people):
+        """May a bot take the team's orb? A person in a tank gets the first chance."""
+        f = self.g.cities[team].find("factory", "orb")
+        if f is None or not f.stock:
+            self.orbs.pop(team, None)
+            return False
+        since = self.orbs.setdefault(team, self.g.t)
+        return not people or self.g.t - since >= ORB_WAIT
+
+    def _carrier(self, p):
+        """The bot of this city that sets off with the orb, for its mates who go along, or None. The mayor stays at home."""
+        if self.g.teams[p.team].mayor == p.n:
+            return None
+        for q in self.g._of(p.team):
+            b = self.brains.get(q.pid)
+            if q is not p and q.tank and b and b.job and b.job[0] == "orb":
+                return q
+        return None
+
+    def _ready(self, p, c):
+        """What somebody who carries the orb still does at home first, or None: a gun, medkits, whole again."""
+        for i in ("laser", "rocket", "medkit"):
+            f = c.find("factory", i)
+            if f and f.stock and p.bag.get(i, 0) < min(D.CARRY[i], 6):
+                return ("fetch", i), 40.0
+        return (("heal",), 30.0) if p.hp < 90 and self._hospital(p, c) else None
 
     def _pick(self, p, b, c, plan, slots, boss, people, home):
         """Its next job: (job, seconds until it gives up)."""
@@ -220,10 +257,16 @@ class Bots:
                 w = spot and (w[0], w[1], *spot)
             if w:
                 return ("build", *w), 40.0
-        if p.bag.get("orb"):
+        stays = g.teams[p.team].mayor == p.n  # a mayor never leaves the city (owner): nobody else could rebuild it
+        if p.bag.get("orb") and not stays:
             to = self._orbable(p)
             if to is not None:
-                return ("orb", to), 400.0
+                home = math.hypot(p.tank[0] - c.site[0], p.tank[1] - c.site[1]) < 60
+                return home and self._ready(p, c) or (("orb", to), 600.0)
+        q = self._carrier(p)
+        if q and (armed(p) or c.find("factory", "laser")):
+            home = math.hypot(p.tank[0] - c.site[0], p.tank[1] - c.site[1]) < 60
+            return home and self._ready(p, c) or (("escort", q.pid), 120.0)
         for i in ("base", "plasma", "sleeper", "wall", "mine", "dfg"):
             if p.bag.get(i):
                 s = self._slot(p, c, slots, i)
@@ -237,7 +280,7 @@ class Bots:
             if f.kind != "factory" or not f.stock or p.bag.get(f.item, 0) >= D.CARRY[f.item] or f.item in busy:
                 continue
             if f.item == "orb":
-                if not people and self._orbable(p) is not None:
+                if not stays and self._may_take(p.team, people) and self._orbable(p) is not None:
                     want.append((9, f))
             elif f.item in D.TURRETS or f.item in ("wall", "mine", "dfg"):
                 if self._slot(p, c, slots, f.item):
@@ -252,7 +295,7 @@ class Bots:
             return ("heal",), 30.0
         away = sum(j[0] in ("raid", "orb") for j in jobs)
         old = g.t - c.born
-        if not boss and old > PEACE and away < max(1, len(mates) // 2) and p.hp >= 70 and armed(p):
+        if not stays and old > PEACE and away < max(1, len(mates) // 2) + any(j[0] == "orb" for j in jobs) and p.hp >= 70 and armed(p):
             to = self._victim(p)
             if to is not None:
                 return ("raid", to), 260.0
@@ -422,14 +465,80 @@ class Bots:
         self._go(p, b, *b.job[1])
 
     def _orb(self, p, b, c, slots):
-        r = self.g.cities.get(b.job[1])
-        if r is None or not r.orbable or not p.bag.get("orb"):
+        """To the rival's command centre. It doesn't run past turrets: it shoots those in its way from where they can't reach it."""
+        g, (x, y, _, _) = self.g, p.tank
+        r = g.cities.get(b.job[1])
+        if r is None or not r.orbable or not p.bag.get("orb") or g.teams[p.team].mayor == p.n:
             b.job = None
             return
-        if r.centre.on_bay(p.tank[0], p.tank[1]):
-            self.g.command(p.pid, {"act": "use", "item": "orb"})
+        if r.centre.on_bay(x, y):
+            g.command(p.pid, {"act": "use", "item": "orb"})
             return
+        far = math.hypot(r.site[0] - x, r.site[1] + 2 - y)
+        if p.hp < 55 and not p.bag.get("medkit") and far > 35 and self._hospital(p, c):
+            b.job, b.until = ("heal",), g.t + 90.0  # home first, then again
+            return
+        mates = [q for q in g._of(p.team) if q is not p and q.pid in self.brains and g.teams[p.team].mayor != q.n]
+        late = [math.hypot(q.tank[0] - x, q.tank[1] - y) if q.tank else 999.0 for q in mates]
+        if math.hypot(x - c.site[0], y - c.site[1]) < 60:
+            b.wait = 0.0
+            if g.t < b.until - 600 + MUSTER and any(d > ESCORT + 3 for d in late):
+                return  # everybody gathers first, also who is on the way back from the cell
+        elif far > DASH:
+            if any(ESCORT + 3 < d < 50 for d in late):
+                return
+            if late and min(late) >= 50 and math.hypot(x - c.site[0], y - c.site[1]) < far:
+                b.until = g.t + 600.0  # alone it has no chance: home, and once more with the others
+                self._go(p, b, c.site[0], c.site[1] + 8)
+                return
+        elif far > DASH - 4 and b.wait is not None:  # the escort goes in first and draws the fire
+            b.wait = b.wait or g.t
+            ahead = [far - math.hypot(q.tank[0] - r.site[0], q.tank[1] - r.site[1]) for q in mates if q.tank]
+            if g.t - b.wait < HOLD and any(-10 < k < LEAD for k in ahead):
+                return
+            b.wait = None
+        if armed(p) and far > DASH:
+            way = [(x, y), *(self.nav.middle(s) for s in b.way[:9])]
+            guns = [(math.hypot(q[2] - x, q[3] - y), q) for q in b.known.values() if q[1] == "t" and q[6] and q[4] == r.team
+                    and any(math.hypot(q[2] - u, q[3] - v) < D.TURRET_RANGE + 1 for u, v in way)]
+            if guns:
+                d, q = min(guns, key=lambda k: (k[0], k[1][0]))
+                self._snipe(p, b, q, d)
+                return
         self._go(p, b, r.site[0], r.site[1] + 2)
+
+    def _escort(self, p, b, c, slots):
+        """Beside the mate with the orb. It fights who comes near, and shoots the turrets in the way."""
+        q = self.g.players.get(b.job[1])
+        if q is None or q.tank is None or self._carrier(p) is not q:
+            b.job = None
+            return
+        x, y = p.tank[:2]
+        d = math.hypot(q.tank[0] - x, q.tank[1] - y)
+        r = self.g.cities.get(self.brains[q.pid].job[1])
+        if r and math.hypot(r.site[0] - q.tank[0], r.site[1] + 2 - q.tank[1]) < DASH + 1 and d < DASH:
+            self._go(p, b, r.site[0], r.site[1] + 2)  # in ahead of the orb: the turrets take the nearest
+            return
+        if d > ESCORT:
+            self._go(p, b, q.tank[0], q.tank[1])
+            return
+        guns = [(math.hypot(k[2] - x, k[3] - y), k) for k in b.known.values() if k[1] == "t" and k[6] and k[4] != p.team]
+        guns = [k for k in guns if k[0] < STAND_OFF + 5]
+        if guns and armed(p):
+            k = min(guns, key=lambda k: (k[0], k[1][0]))
+            self._snipe(p, b, k[1], k[0])
+        elif d > 4:
+            self._go(p, b, q.tank[0], q.tank[1])
+
+    def _snipe(self, p, b, q, d):
+        """Shoots a turret from just outside its range, and keeps that far from it."""
+        x, y = p.tank[:2]
+        if d < STAND_OFF + 0.4 and self.g.field.clear(x, y, q[2], q[3], q[0]):
+            b.aim = (math.atan2(q[3] - y, q[2] - x), 1)
+            if d < STAND_OFF - 0.5:
+                b.head, b.drive = b.aim[0], -1
+        else:
+            self._go(p, b, q[2], q[3])
 
     def _raid(self, p, b, c, slots):
         """Into a rival city: whatever it knows of there that can be destroyed, the nearest first, else on to the centre."""
@@ -486,16 +595,19 @@ class Bots:
         return self._mid(q)
 
     # ---------------------------------------------------------------- fighting
-    def _fight(self, p, b, carrier):
-        """Rival tanks on its screen. True: it is busy with one. Somebody with the orb only shoots what is in front of them."""
+    def _fight(self, p, b):
+        """Rival tanks on its screen. True: it is busy with one. Close to the centre it means to orb it only shoots what is in front of it."""
         if not armed(p):  # nothing to fight with: it goes on with what it was doing
             b.foe = None
             return False
         g, (x, y, a, _) = self.g, p.tank
         eye = g._eye(p.pid)
-        foes = [(math.hypot(q.tank[0] - x, q.tank[1] - y) - (6 if q.bag.get("orb") else 0), q) for q in g.players.values()
+        foes = [(math.hypot(q.tank[0] - x, q.tank[1] - y) - (0 if q.bag.get("orb") else 0), q) for q in g.players.values()
                 if q.tank and q.team != p.team and g._sees(eye, q.tank[0], q.tank[1], -D.VIEW_PAD)]
         foes = [(d, q) for d, q in foes if d < 17 and not self._new_here(q)]
+        if g.teams[p.team].mayor == p.n:  # it fights at home and lets them go beyond
+            sx, sy = g.cities[p.team].site[:2]
+            foes = [(d, q) for d, q in foes if math.hypot(q.tank[0] - sx, q.tank[1] - sy) < MAYOR_R]
         if not foes:
             b.foe = None
             return False
@@ -510,7 +622,7 @@ class Bots:
         want = lead(x, y, tx, ty, tv * math.cos(ta), tv * math.sin(ta), w["speed"]) + b.off
         clear = g.field.clear(x, y, tx, ty) and not self._mate_in_line(p, x, y, want, d)
         ready = g.t - b.foe[1] > 0.45
-        if carrier or b.job and b.job[0] == "orb":
+        if b.job and b.job[0] == "orb" and math.hypot(self.g.map.sites[b.job[1]][0] - x, self.g.map.sites[b.job[1]][1] - y) < DASH:
             if clear and ready and abs(turn(want, a)) < 0.12 and d < 12:
                 b.aim = (a, 1)
             return False

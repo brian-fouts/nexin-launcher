@@ -123,7 +123,13 @@ make room. the room should emerge naturally through the progression of the game"
 - **Bots never leave to make room.** Seats and sites open up when cities are destroyed, people leave or a mayor fires someone.
   Bots from a destroyed city go through the main menu like everyone else.
 - **People come before bots.** A bot is mayor only while no person on the team is in a tank, can't be named successor, and
-  leaves the team's one orb for a person to carry.
+  leaves the team's one orb on its bay for 20 s, so that a person can take it. Then a bot does (owner: "my bots arent orbing other cities").
+- **An orb run is a team's work:** whoever carries the orb takes a gun, medkits and full health, waits for its mates, and shoots the
+  turrets on the way from where they can't reach it. At the rival city the mates go in first. Alone it turns back for them.
+- **A mayor stays home** (owner: "the mayor generally doesn't leave the base. there would be no one to rebuild after an attack"): bot
+  mayors don't raid, carry the orb or chase anyone far.
+- **Nothing makes a bot city wait for ever:** it builds its first turrets before it can be orbed, but not once it has 1200 coins, and it
+  passes over what still waits for research.
 - **A bot mayor in a city with people** only holds the post, so that the city isn't lost. It doesn't spend coins, fire anyone
   or answer join requests.
 - **A bot mayor names a person as successor immediately** whenever there is one on the team (owner: "they should assign human
@@ -283,7 +289,7 @@ before step 2.
 | Tank health | 100 | When it runs out you wait 15 s in the holding cell |
 | No gun | You start defenseless, and every time you leave the holding cell too | Drive away, or back to your laser factory |
 | Laser | 25 damage, one per 0.5 s, 13-tile range, carried | Kills a tank in 4 hits, 1.5 s |
-| Rocket | 40 damage, one per 0.6 s, 14-tile range, carried | Kills a tank in 3 hits, 1.2 s |
+| Bazooka | 40 damage, one per 0.6 s, 14-tile range | Kills a tank in 3 hits, 1.2 s |
 | Base turret | 200 health, 10 damage per 0.5 s, fires at tanks within 10 tiles | Kills a tank that doesn't dodge in 4.5 s, and takes as long to destroy; two turrets beat one tank |
 | Plasma turret | 400 health, 20 damage per 0.5 s, fires at tanks within 10 tiles | Kills a tank that doesn't dodge in 2 s, and takes 16 lasers, 7.5 s, to destroy |
 | Sleeper turret | 100 health, 5 damage per 0.5 s, fires at tanks within 10 tiles, invisible until it fires | Kills a tank that doesn't dodge in 9.5 s, and takes 4 lasers, 1.5 s, to destroy |
@@ -291,9 +297,9 @@ before step 2.
 
 **No free gun** (owner: "if i haven't built a laser factory and picked up an item it produces, then i cannot shoot. eventually i can
 build a bazooka factory and get better guns. but you start off defenseless"): a tank fires only what it carries, lasers first and
-rockets much later. **The laser is a gun, not ammunition:** you pick one up and it fires until your tank is destroyed (owner: "there
-are only 4 people per team. there isn't a reason for the factory to create more than 4 lasers - one for each player"). Rockets are
-still used up one by one. Bots live by the same rule: an unarmed bot doesn't fight or raid, and goes for lasers first.
+a bazooka much later. **The laser is a gun, not ammunition:** you pick one up and it fires until your tank is destroyed (owner: "there
+are only 4 people per team. there isn't a reason for the factory to create more than 4 lasers - one for each player"). The
+bazooka works the same way. Bots live by the same rule: an unarmed bot doesn't fight or raid, and goes for lasers first.
 
 **The mayor's tank** (owner: "the model of the mayor needs to be quite distinctive compared to the other tanks") is a model of its own:
 brass skirts over the tracks, an eight-sided turret and two guns. Whoever is mayor drives it, a bot too, and it changes the
@@ -478,7 +484,7 @@ Defence:  Base turret ─── Mine ─── Plasma turret ─── Wall ─�
 - **The build menu shows only what can be built now** (owner: "i don't want to see items in the shop i cant build"). Locked
   things and things the city already has are not in it. Something that only costs too much stays, greyed, with its price. The
   lines below the list tell how far the running research is.
-- **Rockets are the late upgrade:** a stronger laser, unlocked by orb research.
+- **Bazookas are the late upgrade** (owner: "bazookas are upgraded lasers", "there should be 4"): a gun like the laser, one per player, unlocked by orb research.
 
 ### Items
 
@@ -517,7 +523,7 @@ Items are free once the factory stands. They wait on its bay until someone from 
 | Medkit | 15 s | 2 | Full health at once |
 | Bomb | 20 s | 2 | 5 s fuse, destroys the building it touches. Three hits disarm it |
 | Orb | 60 s, one per team | 1 | Drop on a rival's command centre bay to destroy the city |
-| Rocket | 8 s | 10 | Flies straight ahead, stronger than the laser |
+| Bazooka | 10 s, four per city | 1 | An upgraded laser (owner): a gun you keep until your tank is destroyed |
 | Base turret | 20 s | 2 | Place within 12 tiles of one of your own buildings, see below. At most 10 of each type per city (owner), counting those on the bay, carried and placed; a lost one is made again |
 | Plasma turret | 40 s | 1 | The same, with more health and damage. Counts towards the same 20 |
 | Sleeper turret | 20 s | 2 | The same, but weaker and invisible until it fires. Counts towards the same 20 |
@@ -621,7 +627,7 @@ The same parts as every other Nexin arcade game. Nothing new is invented where a
 | Top bar | `hud.goal`, `hud.resources`, message line | Your score; coins with income, buildings with housing/buildings that need it; "Your city can now be orbed" |
 | Bottom left | `Hud({ log: true })`, `hud.select` | What happened; your health and load, or the building under the cursor; holding cell countdown |
 | Tiles | `CommandBar`, fixed 5 x 2 grid of 70 px (Chonk's) | Laser, Rocket, Medkit, Bomb, Mine, DFG, Turret and Wall with counts, and Build: 9 of 10 cells. **One Turret tile for all three types:** its key again switches between base, plasma and sleeper. Two things have no tile, to save cells: grabbing (`F`), and the orb, which shows in the panel at the left while you carry it and is dropped with `E` on a rival's command centre bay. Item you can't use yet = dimmed |
-| Players | `hud.teams` / `hud.board` | City colour, names, score this visit. Rows that don't fit become "+N more" |
+| Players | `hud.teams` | Your own city only: names and score this visit. Nothing of rivals (owner: "you learn about a city by visiting and observing it"): a page is never sent their players, score, kills or falls, except names it has met |
 | Bots may join | A switch at the top of the player list, mayor only | On or off |
 | Your team | The player list, made clickable for the mayor | Click a teammate to name them successor or fire them (firing asks once to confirm). "Successor" shows beside the name |
 | Build list | A plain dropdown at the mouse, on right click or `B` (owner: "it should just be a dropdown when you right click instead of these huge icons") | A row per building that can be built now, with its price, and Tear down. Four lines below say what the row under the mouse does. It never resizes while open |
@@ -630,7 +636,7 @@ The same parts as every other Nexin arcade game. Nothing new is invented where a
 
 At 1280 px wide this fits: log 340 + tiles 374 + minimap 174 leaves two 168 px player columns.
 
-**Controls:** `W` drives forward, `S` reverses, `A` and `D` turn. `Space` or left click fires straight ahead: a rocket if you carry any, else the laser (owner: "make spacebar fire the weapon").
+**Controls:** `W` drives forward, `S` reverses, `A` and `D` turn. `Space` or left click fires straight ahead: your bazooka if you have one, else the laser (owner: "make spacebar fire the weapon").
 Right click opens the build list where the mouse is (owner). `1`-`8` uses an item. The mouse is only for the build menu, placing buildings and the player list.
 `F` grabs from a bay, `Y`/`N` answers a join request, `B` opens the build menu, `Esc` closes or cancels. No Stop key, because there
 are no move orders. The build menu never opens by itself. Everything else is on a tile, and the hint row shows `F` or `E` when

@@ -52,6 +52,8 @@ class Player:
         self.beat: dict = {}  # rival's number -> when destroying them last scored
         self.told: dict = {}  # id -> what their page knows of a building or thing
         self.told_city = None
+        self.met: dict = {}  # number -> what their page knows of a rival: name and city, as last seen
+        self.met_new = False
         self.wide, self.high = view_box(D.ASPECT_DEFAULT)
 
 
@@ -136,7 +138,7 @@ class Game(BaseGame):
         return [p for p in self.players.values() if p.team == team] if team != MENU else []
 
     def _members(self, team):
-        return [Member(p.n, p.pid in self.bots, p.since, p.tank is not None, p.gone_at is None) for p in self._of(team)]
+        return [Member(p.n, p.pid in self.bots, p.since, p.tank is not None, p.gone_at is None, p.bag.get("orb", 0) > 0) for p in self._of(team)]
 
     def _remove(self, p):
         self._to_menu(p, None)
@@ -569,11 +571,9 @@ class Game(BaseGame):
         self.fx[-1].update(x=round(x, 2), y=round(y, 2), a=round(a, 3), d=round(far, 2))
 
     def _fire(self, p, item):
-        """The laser is a gun: it fires for as long as they have it. A rocket is used up."""
+        """Both are guns: they fire for as long as somebody has them. The bazooka is the better one (owner: "upgraded lasers")."""
         w = D.LASER if item == "laser" else D.ROCKETS
         p.cd = w["every"]
-        if item == "rocket":
-            p.bag[item] -= 1
         self._shoot(p.tank[0], p.tank[1], p.tank[2], w["range"] + D.MUZZLE, w["dmg"], w["speed"], p.team, p.n, kind=1 if item == "laser" else 3)
 
     def _works(self, team, type_):
@@ -721,8 +721,12 @@ class Game(BaseGame):
             self.board_v += 1
             self.emit("boom", o=p.n, tm=p.team)
             self.fx[-1].update(x=round(x, 2), y=round(y, 2), a=round(a, 3))
-            # who did it, for everyone's message log; no place in it. by 0: a turret or mine of team `bt`
-            self.emit("kill", v=p.n, by=k.n if k else 0, bt=team)
+            # who did it, for the message logs of both teams; no place in it. by 0: a turret or mine of team `bt`
+            self.emit("kill", v=p.n, by=k.n if k else 0, bt=team, tm=p.team)
+            for q in self.players.values():
+                if q.team in (p.team, team):
+                    for o in (p, k):
+                        self._meet(q, o)
 
     # ---------------------------------------------------------------- what a page is told
     def _eye(self, pid):
@@ -742,6 +746,8 @@ class Game(BaseGame):
             return p is not None
         if e.get("own") and e["tm"] != p.team:
             return False
+        if e["k"] in ("kill", "fell"):  # you learn of other cities by going there (owner): only what your own team did or suffered
+            return p.team >= 0 and p.team in (e["tm"], e["bt"])
         if "x" not in e:
             return True
         eye = self._eye(pid)
@@ -780,19 +786,30 @@ class Game(BaseGame):
                                           (1 if b.housed else 0) | (2 if b.done else 0),
                                           int(10 * b.work / research_seconds(b.item)) if b.kind == "research" else 0] for b in c.buildings.values()]}
 
+    @staticmethod
+    def _board_row(p):
+        return [p.n, p.name, p.team, p.kills, p.deaths, 1 if p.gone_at is None else 0, p.score]
+
+    @staticmethod
+    def _meet(me, p):
+        """This rival was on their screen, or fought them: their page may know the name now, and nothing more."""
+        if p is not None and p.team != me.team and p.team >= 0 and me.met.get(p.n) != (r := [p.n, p.name, p.team, 0, 0, 1, 0]):
+            me.met[p.n] = r
+            me.met_new = True
+
     def view(self, pid, since=None):
         me = self.players.get(pid)
         out = {"t": self.steps, "bv": self.board_v}
-        if since != self.board_v:
-            out["board"] = [[p.n, p.name, p.team, p.kills, p.deaths, 1 if p.gone_at is None else 0, p.score]
-                            for p in self.players.values()]
-            out["teams"] = [[t.team, t.mayor or 0] for t in self.teams.values()]
         if me is None:  # nobody watches: it would show places no player of yours is
-            return out
+            return {**out, "board": [], "teams": []}
         if since is None:
             me.told, me.told_city = {}, None
         eye = self._eye(pid)
         if eye is None:  # the main menu: nothing of the map
+            if since != self.board_v:  # to choose from: who is where, and no scores
+                out["board"] = [self._board_row(p) if p is me else [p.n, p.name, p.team, 0, 0, 1, 0] for p in self.players.values()]
+                out["teams"] = [[t.team, t.mayor or 0] for t in self.teams.values()]
+            me.met = {}
             out["menu"] = {"n": me.n, "asked": -1 if me.asked is None else me.asked, "news": me.news}
             return out
         q = me.tank or me.foot
@@ -818,8 +835,13 @@ class Game(BaseGame):
                 continue
             for q, to in ((p.tank, tanks), (p.foot, feet)):
                 if q is not None and self._sees(eye, q[0], q[1]):
+                    self._meet(me, p)
                     to.append([p.n, round(q[0], 2), round(q[1], 2), round(q[2], 3), round(q[3], 1), *([f] if (f := (1 if p.frozen else 0) | (2 if p.tank and p.bag.get("orb") else 0)) else [])])
         out["tanks"], out["feet"] = tanks, feet
+        if since != self.board_v or me.met_new:  # your own team, and the names of the rivals you have come across
+            me.met_new = False
+            out["board"] = [self._board_row(p) for p in self._of(me.team)] + [r for r in me.met.values() if (q := self._by_n(r[0])) and q.team != me.team]
+            out["teams"] = [[t.team, t.mayor or 0]]
         points = [[r.team, round(math.atan2(r.site[1] - eye[1], r.site[0] - eye[0]), 2)] for r in self.cities.values()
                   if r is not c and r.orbable and not self._sees((*eye[:2], me.wide / 2, me.high / 2), *r.site[:2])]
         if points:  # the way to every rival city an orb can destroy: a direction, never a place

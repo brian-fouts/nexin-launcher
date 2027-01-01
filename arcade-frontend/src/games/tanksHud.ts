@@ -3,7 +3,7 @@
 import { Hud } from "./hud";
 import type { TanksArt } from "../art/tanksArt";
 import { ITEM_DOES, ITEM_KEYS, ITEM_NAMES, noGun, type Own } from "./tanksCity";
-import { columns, killLine, rowsOf, shortColumns, TEAM_HEX, TEAM_NAMES, type Row } from "./tanksLogic";
+import { killLine, mates, rowsOf, TEAM_HEX, TEAM_NAMES, type Row } from "./tanksLogic";
 import { LAVA, ROCK, type Box, type TankMap } from "./tanksDrive";
 import type { GameCtx } from "./types";
 
@@ -60,7 +60,7 @@ export class TanksHud {
     const wide = (this.shell.bar.el.clientWidth || 1920) >= 1600, team = this.rows.find((r) => r.n === meN)?.team ?? -1;
     if (g.board || wide !== this.wide) {
       if (g.board) this.rows = rowsOf(g.board); this.wide = wide; const t = this.rows.find((r) => r.n === meN)?.team ?? team;
-      this.shell.bar.el.classList.toggle("short", !wide); this.shell.teams(wide ? columns(this.rows, stat.sites.length, meN) : shortColumns(this.rows, stat.sites.length, meN, t));
+      this.shell.teams(mates(this.rows, t, meN));
     }
     const me = this.rows.find((r) => r.n === meN), home = me && me.team >= 0 && g.me ? me : null;
     this.shell.goal(home ? TEAM_NAMES[home.team] : "", home ? (mayor === meN ? "Mayor of" : "Your city:") : "");

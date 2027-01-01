@@ -57,7 +57,7 @@ describe("Nexin Tanks: building", () => {
   });
   it("tells what runs in the labs, and what a finished research opens", () => {
     expect(underWay(city())).toBe(""); expect(underWay(city([[3, 2, 0, 90, 70, 1, 4], [4, 2, 6, 90, 80, 0, 0], [5, 2, 1, 90, 90, 3, 10]]))).toBe("Laser research 40% · Turret research waits for a house");
-    expect(opened("laser", stat)).toEqual(["Laser factory can be built now", "New research: Medkit, Turret"]); expect(opened("medkit", stat)).toEqual(["Medkit factory can be built now"]); expect(opened("rocket", stat)).toEqual(["Rocket factory can be built now"]);
+    expect(opened("laser", stat)).toEqual(["Laser factory can be built now", "New research: Medkit, Turret"]); expect(opened("medkit", stat)).toEqual(["Medkit factory can be built now"]); expect(opened("rocket", stat)).toEqual(["Bazooka factory can be built now"]);
   });
   it("tells somebody without a gun what comes next", () => {
     const lab = [3, 2, 0, 90, 70, 1, 4];
