@@ -1,6 +1,6 @@
 # Infantry remake (DRAFT, no name yet)
 
-Status: **design questions open (5/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (6/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -65,7 +65,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 3. ~~Players~~ answered 2027-01-02: about 50 in a match, any number of teams, 1 to about 10 in each.
 4. ~~Classes~~ answered 2027-01-02: rifleman, heavy, medic, engineer, infiltrator; jump trooper later.
 5. ~~Gear and money~~ answered 2027-01-02: money and gear reset every match; your score is kept for good.
-6. **Moving and shooting.** Mouse aim or the original's feel, momentum, energy, bouncing shots.
+6. ~~Moving and shooting~~ answered 2027-01-02: mouse aim, strafing to dodge, a small amount of momentum, energy bar.
 7. **Getting shot.** How fast you die, whether medics revive, where and when you come back.
 8. **Vehicles, gunner seats and turrets.** Which ones, and which belong in the first version.
 9. **Look.** Setting, camera angle, and how dark the dark is.
@@ -84,6 +84,22 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > "Those five. Start with rifleman, heavy, medic, engineer and infiltrator; jump trooper comes later"
 - 2027-01-02, Q5/10 gear and money:
   > "lets say resources reset but your score isnt. veterens earn credibility through their score over many games"
+- 2027-01-02, Q6/10 moving and shooting (A = mouse aim with a little weight, bouncing bullets, energy bar):
+  > "A. you can strafe with A and D, which is the main way that bullets are dodged. the players have a small amount of
+  > momentum, so without any user input, they will stop gradually over about 1 second"
+
+## Rules: moving and shooting
+
+- **The mouse aims**, and your soldier faces the cursor.
+- **A and D strafe**: sideways to the way you face. W goes forward, S goes back (*default*: all four follow your facing,
+  not the screen).
+- **Strafing is the main way to dodge.** So bullets must be slow enough to see and sidestep at normal fighting range,
+  and a soldier must change strafe direction fast enough for it to work. Both numbers are set together, by formula.
+- **A small amount of momentum:** let go of the keys and you slow to a stop over about 1 second. Pressing the
+  opposite key turns you round sooner than that (*default*).
+- **Bullets travel and bounce off walls.** Each weapon says how many times (*default*). Grenades go over low cover.
+- **Energy bar:** sprinting and special gear drain it, and it refills when you don't (*default*). Ordinary strafing
+  costs nothing, so dodging is always possible (*default*).
 
 ## Rules: money and score
 
