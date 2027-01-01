@@ -25,10 +25,16 @@ def on_bay(g, pid, team):
     put(g, pid, x, y + 2)
 
 
+def open_up(c):
+    """Makes a city one that can be orbed: an orb factory, out of everybody's way."""
+    c.build("factory", "orb", c.site[0] + 30, c.site[1] + 30)
+
+
 def test_an_orb_on_a_rivals_command_centre_destroys_the_city_at_once():
     g = game(6)  # p1 and p5 are Red, p2 and p6 Blue
     blue = g.cities[1]
-    blue.orbable, blue.most = True, 20
+    open_up(blue)
+    blue.most = 20
     give(g, "p1", "orb")
     give(g, "p1", "laser", 3)
     on_bay(g, "p1", 1)
@@ -47,7 +53,7 @@ def test_a_small_city_your_own_and_open_ground_keep_the_orb():
     on_bay(g, "p1", 1)
     act(g, "p1", "grab")
     assert 1 in g.cities and heard(g, "no", to="p1", why="small")
-    g.cities[0].orbable = True
+    open_up(g.cities[0])
     on_bay(g, "p1", 0)
     act(g, "p1", "grab")
     put(g, "p1", 200, 60)
@@ -138,7 +144,8 @@ def test_the_fire_key_fires_rockets_first_and_then_the_laser():
 def test_pointers_show_only_the_way_to_orbable_rivals_off_your_screen():
     g = game(3)
     assert "to" not in g.view("p1")
-    g.cities[0].orbable = g.cities[1].orbable = True
+    open_up(g.cities[0])
+    open_up(g.cities[1])
     (team, a), = g.view("p1")["to"]
     assert team == 1 and a == pytest.approx(0, abs=0.1)
     on_bay(g, "p1", 1)
@@ -147,7 +154,7 @@ def test_pointers_show_only_the_way_to_orbable_rivals_off_your_screen():
 
 def test_your_own_team_hears_when_it_can_be_orbed():
     g = game(2)
-    g.cities[0].orbable = True
+    open_up(g.cities[0])
     run(g, 0.1)
     e, = heard(g, "orbable", tm=0)
     assert g.fx_visible("p1", e) and not g.fx_visible("p2", e)

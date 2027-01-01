@@ -159,12 +159,13 @@ def test_no_orbable_city_without_its_first_turrets():
     g = start()
     c = g.cities[0]
     c.coins, c.known = 1e6, set(D.ITEMS)
-    for i in range(D.ORBABLE_WORKS - 1):
-        c.buildings[1000 + i] = type(c.centre)(1000 + i, "factory", D.ITEMS[i], 60 + 6 * i, 40)
+    assert tanks_mayor.opens(c, "factory", "orb") and not tanks_mayor.opens(c, "research", "orb")
+    while len(c.buildings) < D.ORBABLE:
+        i = len(c.buildings)
+        c.buildings[1000 + i] = type(c.centre)(1000 + i, "house" if i % 3 else "factory", None if i % 3 else tanks_mayor.ORDER[i // 3], 60 + 6 * i, 40)
     w = tanks_mayor.wanted(c, None)
-    assert tanks_mayor.opens(c, "factory", "orb") and w
-    if w[0] != "house":
-        assert tanks_mayor.next_building(c, None, 0) is None and tanks_mayor.next_building(c, None, 6)
+    assert tanks_mayor.opens(c, *w[:2]) and not c.orbable
+    assert tanks_mayor.next_building(c, None, 0) is None and tanks_mayor.next_building(c, None, 6)
 
 
 def test_a_bot_mayor_without_income_gives_up_research_that_has_no_factory(monkeypatch):

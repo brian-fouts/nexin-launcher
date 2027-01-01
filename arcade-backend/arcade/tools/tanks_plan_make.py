@@ -15,14 +15,14 @@ from arcade.games.tanks_city import share_houses
 
 HALF, N, G = P.HALF, P.N, P.G
 STREET = 3  # squares: 6 tiles, three tanks side by side
-# what each style works towards; the ninth research facility or factory makes a city that can be orbed
+# what each style works towards; the eleventh building makes a city that can be orbed
 ORDER = {
-    "fortress": ["laser", "base", "wall", "plasma", "medkit", "mine", "hospital", "sleeper", "dfg", "bomb", "orb", "rocket"],
-    "raider": ["laser", "medkit", "base", "plasma", "bomb", "wall", "hospital", "mine", "sleeper", "dfg", "orb", "rocket"],
-    "rush": ["laser", "base", "bomb", "plasma", "orb", "wall", "medkit", "hospital", "mine", "sleeper", "dfg", "rocket"]}
-TYPES = ["base", "base", "plasma", "base", "plasma", "base", "plasma", "sleeper", "base", "plasma", "sleeper", "base", "plasma", "sleeper",
-         "base", "plasma", "sleeper", "base", "plasma", "sleeper"]
-FIRST = {"fortress": 10, "raider": 8, "rush": 7}  # turrets that stand before the city can be orbed
+    "fortress": ["laser", "base", "mine", "plasma", "wall", "sleeper", "hospital", "bomb", "medkit", "orb", "rocket", "dfg"],
+    "raider": ["laser", "base", "mine", "plasma", "bomb", "medkit", "wall", "hospital", "orb", "sleeper", "rocket", "dfg"],
+    "rush": ["laser", "base", "mine", "plasma", "bomb", "medkit", "orb", "wall", "hospital", "rocket", "sleeper", "dfg"]}
+# turrets that stand before the city can be orbed: base ones, for no other is researched by then
+FIRST = {"fortress": 6, "raider": 5, "rush": 5}
+LATER = ["plasma", "base", "plasma", "sleeper", "plasma", "base", "sleeper", "plasma", "base", "sleeper", "plasma", "sleeper", "plasma", "sleeper", "plasma"]
 
 
 def queue(style):
@@ -155,10 +155,10 @@ def draw(style, sy, seed):
     middles = [(cx + G * i, cy + G * j) for _, _, i, j in placed]
     bays = {(HALF + q[3] + 2 + b) * N + HALF + q[2] + a for q in placed if q[0] in ("centre", "factory", "hospital") for a in range(-1, 4) for b in range(3)}
     young = P.Sheet(m, site)
-    early = placed[:1 + ninth({"build": placed[1:]}) + 1]
+    early = placed[:1 + opening({"build": placed[1:]}) + 1]
     for k, _, a, b in early:
         young.building(k, *where(a, b))
-    for view, types, near in ((young, TYPES[:FIRST[style]], middles[:len(early)]), (sheet, TYPES[FIRST[style]:], middles)):
+    for view, types, near in ((young, ["base"] * FIRST[style], middles[:len(early)]), (sheet, LATER, middles)):
         fire = [0.0] * (N * N)
         for q in tiles:
             view.at[q] = 2
@@ -259,7 +259,7 @@ def judge(style, sy, p):
     full, ts = P.stand(m, site, q)
     whole, way = P.cheapest(full, ts)
     off = min(P.cheapest(full, [t for t in ts if t[0] != k])[0] for k in D.TURRETS)
-    early, few = P.stand(m, site, q, buildings=ninth(q) + 1, walls=0, turrets=p["first"])
+    early, few = P.stand(m, site, q, buildings=opening(q) + 1, walls=0, turrets=p["first"])
     start = P.cheapest(early, few)[0]
     ends = P.dead_ends(full)
     xs, ys = [b[2] for b in q["build"]], [b[3] for b in q["build"]]
@@ -280,13 +280,9 @@ def place(p, site):
             "turrets": [[t, *mid(x, y)] for t, x, y in p["turrets"]], "traps": [mid(*t) for t in p["traps"]], "first": p["first"]}
 
 
-def ninth(q):
-    n = 0
-    for i, b in enumerate(q["build"]):
-        n += b[0] in ("research", "factory")
-        if n == D.ORBABLE_WORKS or b[1] == "orb" and b[0] == "research":
-            return i
-    return len(q["build"]) - 1
+def opening(q):
+    """The place in the building order of the one that makes the city orbable."""
+    return next(n for n, b in enumerate(q["build"]) if n + 1 >= D.ORBABLE or b[0] == "factory" and b[1] == "orb")
 
 
 def attempt(job):

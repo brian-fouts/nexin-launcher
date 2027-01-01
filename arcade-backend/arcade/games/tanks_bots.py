@@ -423,7 +423,7 @@ class Bots:
 
     def _orb(self, p, b, c, slots):
         r = self.g.cities.get(b.job[1])
-        if r is None or not p.bag.get("orb"):
+        if r is None or not r.orbable or not p.bag.get("orb"):
             b.job = None
             return
         if r.centre.on_bay(p.tank[0], p.tank[1]):

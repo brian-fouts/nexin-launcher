@@ -131,7 +131,7 @@ export const newsLine = (n: [string, string] | null): string => {
 
 /** Would this building make the city one that rivals can orb? */
 export const opensToOrbs = (own: Own, stat: any, kind: Kind, item: string | null): boolean =>
-  !own.orbable && ((kind === "research" && item === "orb") || ((kind === "research" || kind === "factory") && own.b.filter((b) => b.kind === "research" || b.kind === "factory").length + 1 >= stat.orbable));
+  !own.orbable && ((kind === "factory" && item === "orb") || own.b.filter((b) => b.kind !== "centre").length + 1 >= stat.orbable);
 
 /** The build menu shows only what can be built now; what is merely too dear stays, with its price to save for. */
 export const canShow = (why: Why): boolean => why === null || why === "coins";

@@ -494,9 +494,10 @@ class Game(BaseGame):
                 elif item == "orb":
                     c.orb_hits = 0
                     self.emit("orb", tm=team, own=1)
-            if c.orbable and not c.told_orbable:
-                c.told_orbable = True
-                self.emit("orbable", tm=team, own=1)
+            if c.orbable != c.told_orbable:
+                c.told_orbable = c.orbable
+                if c.orbable:
+                    self.emit("orbable", tm=team, own=1)
             self._heal(c, dt)
         self._mayors()
         for t in self.teams.values():
@@ -834,7 +835,7 @@ class Game(BaseGame):
                 "perCity": D.PER_CITY, "items": list(D.ITEMS), "soon": [], "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
                 "orbCost": D.ORB_COST, "reach": D.REACH, "grid": D.GRID, "houseRange": D.HOUSE_RANGE, "upkeep": D.UPKEEP, "earns": D.EARNS,
                 "houses": D.HOUSES_PER_BUILDING, "turretNear": D.TURRET_NEAR,
-                "orbable": D.ORBABLE_WORKS,
+                "orbable": D.ORBABLE,
                 "limits": {"wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}
 
 

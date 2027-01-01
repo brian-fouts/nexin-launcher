@@ -28,10 +28,12 @@ def built(style, i):
 def test_a_city_can_be_built_in_its_order_by_the_games_own_rules(style, i):
     site, p, _, _ = built(style, i)
     c = City(i, site, iter(range(1, 999)).__next__)
-    c.known, c.coins = set(D.ITEMS), 1e9
+    c.coins = 1e9
     for k, item, x, y in p["build"]:
         assert c.why_not(k, item) is None and c.fits(M_, x, y, front(site)), (k, item)
         b = c.build(k, item, x, y)
+        if k == "research":
+            c.known.add(item)  # so the plan keeps to the tech tree too
         assert all(q.housed for q in c.buildings.values()), (k, item, b)
     assert len(c.buildings) == D.WHOLE_CITY
 
@@ -62,8 +64,8 @@ def test_nobody_can_just_drive_through(style, i):
     assert P.cheapest(sheet, turrets)[0] > 300
     for off in D.TURRETS:  # one turret factory lost, and all its turrets dark
         assert P.cheapest(sheet, [t for t in turrets if t[0] != off])[0] > 100, off
-    young, first = P.stand(M_, site, p, buildings=M.ninth(p) + 1, walls=0, turrets=p["first"])
-    assert P.cheapest(young, first)[0] > 100
+    young, first = P.stand(M_, site, p, buildings=M.opening(p) + 1, walls=0, turrets=p["first"])
+    assert P.cheapest(young, first)[0] > 100 and {t[0] for t in first} == {"base"}  # all that is researched by then
 
 
 @pytest.mark.parametrize("style,i", DRAWN)

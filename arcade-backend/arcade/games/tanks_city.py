@@ -77,7 +77,6 @@ class City:
         self.known: set = set()  # researched at some time: stays unlocked
         self.off: dict = {}  # item -> seconds until what it made works again (None: its factory is gone)
         self.most = 0  # buildings standing at once, the most there ever were
-        self.orbable = False
         self.told_orbable = False
         self.plan = None  # (x, y, until when): where its mayor is about to build
         self.born = 0.0  # the game's time when it was started
@@ -104,8 +103,11 @@ class City:
                 b.housed = b.id in got
                 b.v += 1
         self.most = max(self.most, len(self.buildings))
-        if sum(b.kind != "hospital" for b in works) >= D.ORBABLE_WORKS:
-            self.orbable = True
+
+    @property
+    def orbable(self):
+        """Can rivals orb it as it stands now?"""
+        return len(self.buildings) - 1 >= D.ORBABLE or self.find("factory", "orb") is not None
 
     def find(self, kind, item=None):
         return next((b for b in self.buildings.values() if b.kind == kind and b.item == item), None)
@@ -189,8 +191,6 @@ class City:
                     b.done = True
                     b.v += 1
                     self.known.add(b.item)
-                    if b.item == "orb":
-                        self.orbable = True
                     out.append(("research", b.item))
             elif b.kind == "factory":
                 left = self.off.get(b.item, 0.0)

@@ -45,10 +45,11 @@ describe("Nexin Tanks: building", () => {
     expect(shown(city([[3, 2, 0, 90, 70, 3, 10], [4, 3, 0, 90, 80, 1, 0]], [0]), 1000)).toEqual(["research base", "research medkit"]);
   });
   it("lists what can be built as rows, and says what each does", () => {
-    const s = { ...stat, needs: { ...stat.needs, base: null }, items: ["laser", "medkit"], soon: [], upkeep: 0.5, earns: 4, orbable: 9 }, c = city([[3, 2, 0, 90, 70, 3, 10]], [0]);
+    const s = { ...stat, needs: { ...stat.needs, base: null }, items: ["laser", "medkit"], soon: [], upkeep: 0.5, earns: 4, orbable: 11 }, c = city([[3, 2, 0, 90, 70, 3, 10]], [0]);
     expect(offers(c, s, 0).map(planName)).toEqual(["House", "Hospital", "Medkit research", "Laser factory", "Tear down"]);
     expect(doesLine(c, s, null)).toMatch(/^Pick a building/); expect(doesLine(city([[3, 2, 0, 90, 70, 1, 4]]), s, null)).toBe("Laser research 40%");
-    expect(doesLine(c, s, { kind: "factory", item: "laser" })).toContain("earns 4 coins a second"); expect(doesLine(c, s, { kind: "research", item: "orb" })).toContain("Rivals can orb your city");
+    expect(doesLine(c, s, { kind: "factory", item: "laser" })).toContain("earns 4 coins a second"); expect(doesLine(c, s, { kind: "factory", item: "orb" })).toContain("Rivals can orb your city"); expect(doesLine(c, s, { kind: "research", item: "orb" })).not.toContain("Rivals");
+    const ten = city(Array.from({ length: 9 }, (_, i) => [10 + i, 1, -1, 0, 9 * i, 1, 0])); expect(doesLine(ten, s, { kind: "house", item: null })).toContain("Rivals can orb your city"); // the eleventh, whatever it is
   });
   it("opens the list at the mouse, and keeps all of it on the play view", () => {
     const area = [4, 44, 996, 500];

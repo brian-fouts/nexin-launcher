@@ -48,9 +48,10 @@ TEAMS = ("Red", "Blue", "Green", "Yellow", "Purple", "Cyan", "Pink", "White")
 # ---------------------------------------------------------------- cities (build 2)
 ITEMS = ("laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine")
 TURRETS = ("base", "plasma", "sleeper")
-# the tech tree: what hides is the turrets' late branch, with the DFG at its end (owner)
-NEEDS = {"laser": None, "medkit": "laser", "bomb": "laser", "orb": "bomb", "rocket": "orb",
-         "base": None, "plasma": "base", "wall": "base", "mine": "base", "sleeper": "mine", "dfg": "sleeper"}
+# the tech tree: two lines, each research opening the next (owner): what it takes to orb a city, and what defends one
+ATTACK = ("laser", "bomb", "medkit", "orb", "rocket", "dfg")
+DEFENCE = ("base", "mine", "plasma", "wall", "sleeper")
+NEEDS = {item: before for line in (ATTACK, DEFENCE) for before, item in zip((None, *line), line)}
 CARRY = {"laser": 1, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 10, "base": 2, "plasma": 1, "sleeper": 2, "wall": 5,
          "mine": 3, "dfg": 2}
 MAKE = {"laser": 10.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 8.0, "base": 20.0, "plasma": 40.0,
@@ -71,7 +72,7 @@ RESEARCH_SECONDS, ORB_RESEARCH_SECONDS = 30.0, 60.0
 HOUSES_PER_BUILDING = 0.5  # the owner's multiplier; may go up to 3
 HOUSE_RANGE = 30.0
 HOUSES_MAX = 20
-ORBABLE_WORKS = 9  # research facilities and factories that make a city big enough to orb
+ORBABLE = 11  # a city with this many buildings beside its command centre can be orbed; one with an orb factory always (owner)
 WHOLE_CITY = 36  # buildings in a complete city
 REARM = 20.0  # what a lost factory made works again this long after it is rebuilt
 RAID = {"kill": 50, "building": 100}

@@ -8,16 +8,12 @@ from . import tanks_plans
 from .tanks_city import cost, has_bay
 
 LIMIT = {"wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX}
-ORDER = ("laser", "base", "wall", "plasma", "medkit", "mine", "hospital", "sleeper", "dfg", "bomb", "orb", "rocket")
-
-
-def works(c):
-    return sum(b.kind in ("research", "factory") for b in c.buildings.values())
+ORDER = ("laser", "base", "mine", "plasma", "wall", "bomb", "medkit", "hospital", "sleeper", "orb", "rocket", "dfg")
 
 
 def opens(c, kind, item):
     """Would this make the city one that can be orbed?"""
-    return not c.orbable and (kind == "research" and item == "orb" or kind in ("research", "factory") and works(c) + 1 >= D.ORBABLE_WORKS)
+    return not c.orbable and (kind == "factory" and item == "orb" or len(c.buildings) >= D.ORBABLE)
 
 
 def wanted(c, plan, skip=()):

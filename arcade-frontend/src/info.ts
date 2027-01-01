@@ -127,7 +127,7 @@ export const GAMES: GameInfo[] = [
       "Research, factories and the hospital each need housing: one house serves the two closest",
       "Drive onto a factory's bay and press F to take what it made. Keys 1 to 8 use it",
       "The orb is the last thing to research. Carry it onto the bay of a rival's command centre and press 9: the whole city blows up, and everyone on your team scores",
-      "Arrows at the edge of your screen point to rival cities that are big enough to be orbed",
+      "Arrows at the edge of your screen point to rival cities that can be orbed: those with 11 buildings beside the command centre, or an orb factory",
       "The mayor of a city drives a tank of its own kind, with brass sides and two guns",
       "Bots join once you place your first building. As mayor you can keep them out of your city (T)",
       "Turrets go near your own buildings and shoot at any rival in range. Keep moving: their shots fly straight and can miss",

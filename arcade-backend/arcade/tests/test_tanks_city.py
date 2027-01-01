@@ -88,18 +88,11 @@ def test_lasers_and_base_turrets_come_first_and_each_research_needs_the_one_befo
     assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "base"}
     assert all(c.why_not("factory", i) == "research" for i in D.ITEMS)
     assert c.why_not("factory", "laser") == "research"
-    know(c, "laser")
-    assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "medkit", "bomb", "base"}
-    know(c, "base")
-    assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "medkit", "bomb", "base", "plasma", "wall", "mine"}
-
-
-def test_the_dfg_is_the_last_of_the_turrets_branch():
-    c = city()
-    for item in ("base", "mine", "sleeper"):
-        assert c.why_not("research", "dfg") == "research"
-        know(c, item)
-    assert c.why_not("research", "dfg") is None
+    for line in (("laser", "bomb", "medkit", "orb", "rocket", "dfg"), ("base", "mine", "plasma", "wall", "sleeper")):  # the owner's order
+        for item, after in zip(line, (*line[1:], None)):
+            assert c.why_not("research", item) is None and (after is None or c.why_not("research", after) == "research"), item
+            know(c, item)
+    assert set(D.NEEDS) == set(D.ITEMS)
 
 
 def test_a_hospital_can_always_be_built_and_more_than_one():
@@ -247,18 +240,21 @@ def test_what_a_lost_factory_made_goes_dark_until_twenty_seconds_after_it_is_reb
     assert c.works("base")
 
 
-def test_a_city_can_be_orbed_from_nine_works_or_its_orb_research_and_stays_so():
+def test_a_city_can_be_orbed_with_eleven_buildings_or_an_orb_factory():
     c = city()
     know(c, *D.ITEMS)
-    ids = [c.build("research", item, 20 + 7 * i, 93).id for i, item in enumerate(D.ITEMS[:9]) if item != "orb"]
+    ids = [c.build("house", None, 20 + 7 * i, 100).id for i in range(9)]  # and the one it has
     assert not c.orbable
-    ids.append(c.build("factory", "laser", 20, 107).id)
-    assert c.orbable
-    for i in ids:
-        c.lose(i)
-    assert c.orbable
+    ids.append(c.build("hospital", None, 20, 107).id)  # any building counts, the command centre doesn't
+    assert len(c.buildings) == 12 and c.orbable
+    c.lose(ids[0])
+    assert not c.orbable
     d = city()
-    know(d, "bomb")
+    know(d, *D.ITEMS)
     d.build("research", "orb", 90, 80)
     run(d, 60.1)
+    assert not d.orbable  # its research alone opens nothing
+    f = d.build("factory", "orb", 66, 84)
     assert d.orbable
+    d.lose(f.id)
+    assert not d.orbable

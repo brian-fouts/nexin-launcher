@@ -201,8 +201,8 @@ builder"). Nobody has to: a city must keep working when the next mayor builds di
    factory is the best defended building after the command centre: losing it ends an orb run. Neither it nor the orb research is
    ever in the outermost clumps.
 7. **No single factory holds up the whole defence.** With any one factory gone, and everything it made switched off, every way in still costs
-   a carrier more than 100 damage. So a city that can be orbed uses at least two types of turret, and their factories stand
-   well apart.
+   a carrier more than 100 damage. So a complete city uses at least two types of turret, and their factories stand
+   well apart. When it can first be orbed, at 11 buildings, it has only base turrets: bot mayors place 5 or 6 of them before the 11th building.
 
 These are for drawn plans. A plan that fails is not used. The plans can be looked at on a preview page, each at a few stages of building.
 
@@ -223,13 +223,13 @@ Owner: "scores need to be persisted between play sessions".
 
 | City | Buildings | Orb | Wipe-out |
 |---|---|---|---|
-| Orb-able through its **orb research**, built as early as possible | 7 | 7 | 2 |
-| Orb-able through its **size**, with no orb research | 15 | 32 | 8 |
+| Orb-able through its **orb factory**, built as early as possible | 9 | 12 | 3 |
+| Orb-able through its **size**, with no orb factory | 12 | 21 | 5 |
 | Medium | 20 | 57 | 14 |
 | Complete | 36 | 185 | 46 |
 
-- The 7 buildings are the command centre, 2 houses, laser research, laser factory, bomb research and orb research. That city is tiny but
-  can soon make orbs, which is why it can be orbed so early. It just isn't worth much yet.
+- The 9 buildings are the command centre, 3 houses, laser, bomb, medkit and orb research and the orb factory. That city is small but
+  can already orb others, which is why it can be orbed so early. It just isn't worth much yet.
 - The deaths caused by an orb don't count as tank kills.
 - Score only goes up. Dying or losing your city costs none, so nobody is punished for playing.
 - Killing the same player again within 5 minutes scores nothing, so two friends can't farm each other.
@@ -267,9 +267,10 @@ before step 2.
 - The camera always follows your tank. There is no free camera, because it would show places you aren't.
 - **Pointers at the edge of the screen show the way to every orb-able rival city** (owner: "indicators at the edge of your
   screen that point to cities that are orb-able"). They give direction only, and go away once that city is on your screen.
-- **A city becomes orb-able** when it finishes its own orb research, or has 9 research facilities
-  and factories. With their 5 houses and the command centre that is 15 buildings. Until then an orb can't be
-  used there and nobody gets a pointer to it. Once orb-able, it stays so until it is destroyed: demolishing doesn't undo it.
+- **A city is orb-able** with 11 buildings or more, not counting the command centre, or as soon as it has an orb factory (owner:
+  "orbable cities must have 11 buildings not including city center. unless they have an orb factory, then they are immediately
+  orbable"). Every kind of building counts. Until then an orb can't be used there and nobody gets a pointer to it. It goes by what
+  stands now: a city that loses buildings below 11, without an orb factory, is safe from orbs again until it has rebuilt.
 - **When no rival city is orb-able yet,** the message line at the top says so once, when you pick up an orb: "No rival city is
   big enough to orb yet". Otherwise missing pointers look like a fault. (From one of the owner's screenshots.)
 - The city's own team is told the moment it becomes orb-able, and the build menu says so before the building that does it.
@@ -454,28 +455,26 @@ mayor clicks is set beside the new building, so a teammate bot never refuses a p
 **Unlock order** (a research facility needs the one before it):
 
 ```
-Laser ───────┬─ Medkit
-             └─ Bomb ─── Orb ─── Rocket
-Base turret ─┬─ Plasma turret
-             ├─ Wall
-             └─ Mine ─── Sleeper turret ─── DFG
+Attack:   Laser ─── Bomb ─── Medkit ─── Orb ─── Rocket ─── DFG
+Defence:  Base turret ─── Mine ─── Plasma turret ─── Wall ─── Sleeper turret
 ```
 
 - **A mayor starts with two choices: laser or base turret research** (owner: "you start being able to research lasers and base
   turrets, and then after those research buildings have run their course (about 30 seconds) the user is notified that reseach is
   complete. at this time, they can build the factory for the searched building or the next research building in the tech tree").
   The notice is a line in the message bar, and the log says what it opened.
-- **The DFG comes last on the turrets' branch** (owner: "dfg should be towards the end of the tech tree"): four researches deep,
-  as deep as the rocket. What is hidden gets better step by step: mine, sleeper turret, DFG.
+- **Two straight lines** (owner: "the main weapons for orbing are laser -> time bomb -> medpack -> orb -> bazooka -> dfg / the
+  defensive items should be something like this: turret -> land mine -> plasma turret -> wall -> sleeper turret"). So a mayor never
+  has more than two researches to choose from, and every city with rockets or DFGs had orbs first.
 - **How close this is to the original** (owner: "make ours similar"): looked up on 2027-01-01. The publisher's page
   (codemallet.com/battlecity.html) calls the laser the first weapon and the missile the secondary one; the players' guide of 2006
   (battlecity.wordpress.com) says a research opens its own factory, a house serves two buildings, and the one fire key fires laser
-  or missile. No page found gives the order of the research. Only the GPL remakes' code has it, which we don't open. So the two
-  branches are ours, from the owner's words.
+  or missile. No page found gives the order of the research. Only the GPL remakes' code has it, which we don't open. The two
+  lines are the owner's, from memory of the game.
 - **The build menu shows only what can be built now** (owner: "i don't want to see items in the shop i cant build"). Locked
   things and things the city already has are not in it. Something that only costs too much stays, greyed, with its price. The
   lines below the list tell how far the running research is.
-- **Rockets are the late upgrade:** a stronger laser, unlocked by orb research. So every city with rockets is orb-able.
+- **Rockets are the late upgrade:** a stronger laser, unlocked by orb research.
 
 ### Items
 
@@ -561,9 +560,8 @@ them ... its nice to use if you are getting chased"):
   tiles, 13 s at a carrier's 4.5 tiles/s. Driving straight past one turret takes 4.4 s and costs 90 of 100 health, so **two
   base turrets on the route stop a lone carrier** who has no medkit, and so does a single plasma turret. Dodging helps only at the edge of their range. Walls on the bay buy time: each takes 12 lasers or a
   bomb. Raiders are 60 s away and can't get back, so **someone has to stay home**.
-- **No farming a beaten team:** a new city can't be orbed until it is orb-able. 15 buildings means 14 more than the starter
-  city, 3,200 coins, so **about 3 minutes at the very fastest**, and the mayor decides
-  when. It can still be wiped out. (This replaces a fixed 4 minutes of protection.)
+- **No farming a beaten team:** a new city can't be orbed until it is orb-able. That takes 11 buildings or an
+  orb factory, and the mayor decides when. It can still be wiped out. (This replaces a fixed 4 minutes of protection.)
 - **Old cities don't run away:** building and defence limits mean a city is complete after 9 minutes or more. A city that has
   stood for hours is no stronger than that.
 
