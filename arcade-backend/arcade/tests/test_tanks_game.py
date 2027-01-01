@@ -189,14 +189,19 @@ def test_research_then_a_factory_makes_items_and_a_tank_takes_them_from_the_bay(
     run(g, D.RESEARCH_SECONDS + 0.1, p1=D.FWD * 0)
     assert "laser" in c.known
     f = build(g, "factory", "laser", 91, 81)
-    run(g, D.MAKE["laser"] * 3 + 0.2)
-    assert f.stock == 3
+    run(g, D.MAKE["laser"] * 6)
+    assert f.stock == 4
     put(g, "p1", 94, 86)
     act(g, "p1", "grab")
-    assert g.players["p1"].bag == {"laser": 3} and f.stock == 0
+    assert g.players["p1"].bag == {"laser": 1} and f.stock == 3
+    run(g, D.MAKE["laser"] * 2)
+    assert f.stock == 3  # the fourth is in their tank
     put(g, "p1", 94, 91)
     run(g, 0.05, p1=D.FIRE)
-    assert g.players["p1"].bag["laser"] == 2 and heard(g, "shot", w=1)
+    assert g.players["p1"].bag["laser"] == 1 and heard(g, "shot", w=1)
+    g.players["p1"].bag.clear()  # as when a tank is destroyed
+    run(g, D.MAKE["laser"] * 2)
+    assert f.stock == 4  # lost with the tank, and made again
 
 
 def test_dying_loses_everything_you_carry():
@@ -238,6 +243,12 @@ def test_a_medkit_and_the_hospital_repair():
     h = build(g, "hospital")
     assert h.housed
     put(g, "p1", 94, 76)
+    p.hp = 50
+    run(g, 1)
+    assert p.hp == pytest.approx(70, abs=1)
+    second = build(g, "hospital", x=h.x, y=h.y + 8)
+    assert second and second.housed
+    put(g, "p1", second.x + 3, second.y + 5)
     p.hp = 50
     run(g, 1)
     assert p.hp == pytest.approx(70, abs=1)
@@ -359,8 +370,8 @@ def test_a_full_game_with_big_cities_is_quick_and_small():
         for b in c.buildings.values():
             g.field.unblock(b.id)
             g.field.block(b.id, b.solid)
-        for k in range(D.TURRETS_MAX):
-            g.field.put("base", (x0 - 30 + k * 3, y0 + 45, math.pi / 2, 0), t, "p1")
+        for k in range(30):  # ten of each kind
+            g.field.put(D.TURRETS[k % 3], (x0 - 30 + k * 3, y0 + 45, math.pi / 2, 0), t, "p1")
     for i, p in enumerate(g.players.values()):
         p.tank[:] = [46.0 + i * 3, 128.0, i * 0.4, 0.0]
     took, sizes = [], []

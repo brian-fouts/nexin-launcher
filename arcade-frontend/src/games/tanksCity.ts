@@ -11,7 +11,7 @@ export const hasBay = (k: Kind) => k === "centre" || k === "factory" || k === "h
 export const solidOf = (b: { kind: Kind; x: number; y: number }): Box => [b.x, b.y, BUILD, BUILD - (hasBay(b.kind) ? BAY : 0)];
 export const ITEM_NAMES: Record<string, string> = { laser: "Laser", medkit: "Medkit", dfg: "DFG", bomb: "Bomb", orb: "Orb", rocket: "Rocket", base: "Turret", plasma: "Plasma turret", sleeper: "Sleeper turret", wall: "Wall", mine: "Mine" };
 export const ITEM_DOES: Record<string, string> = {
-  laser: "Your first gun: a load of 30 shots", medkit: "Repairs your tank anywhere", dfg: "Hidden. Holds a rival tank for 3 s", bomb: "5 s fuse. Destroys a building",
+  laser: "Your gun. Fires until your tank is destroyed", medkit: "Repairs your tank anywhere", dfg: "Hidden. Holds a rival tank for 3 s", bomb: "5 s fuse. Destroys a building",
   orb: "Drop it on a rival's command centre: the whole city is gone", rocket: "Your strongest shot", base: "Shoots rivals near your buildings", plasma: "Hits harder and lasts longer", sleeper: "Hidden until it shoots", wall: "Blocks tanks and shots", mine: "Hidden. Blows up under rivals" };
 /** The keys of what you carry, in the order of the tiles. */
 export const ITEM_KEYS: readonly [string, string][] = [["laser", "Space"], ["rocket", "Q"], ["medkit", "1"], ["bomb", "2"], ["mine", "3"], ["dfg", "4"], ["wall", "5"], ["base", "6"], ["plasma", "7"], ["sleeper", "8"], ["orb", "9"]];
@@ -84,9 +84,9 @@ export const costOf = (stat: any, kind: Kind, item: string | null): number => (i
 /** Why the mayor can't build this now, whatever the place. */
 export function whyNot(own: Own, stat: any, coins: number, kind: Kind, item: string | null): Why {
   if (kind === "house" && own.b.filter((b) => b.kind === "house").length >= stat.limits.house) return "full";
-  if ((kind === "hospital" && !own.known.has("medkit")) || (kind === "factory" && !own.known.has(item!))) return "research";
+  if (kind === "factory" && !own.known.has(item!)) return "research";
   if (kind === "research" && stat.needs[item!] && !own.known.has(stat.needs[item!])) return "research";
-  if (kind !== "house" && own.b.some((b) => b.kind === kind && b.item === item)) return "have";
+  if ((kind === "research" || kind === "factory") && own.b.some((b) => b.kind === kind && b.item === item)) return "have";
   return coins < costOf(stat, kind, item) ? "coins" : null;
 }
 
@@ -141,8 +141,8 @@ export const underWay = (own: Own): string => own.b.filter((b) => b.kind === "re
 /** What a finished research opens, a log line each: its own building, and the next research in the tree. */
 export function opened(item: string, stat: { items: string[]; needs: Record<string, string | null> }): string[] {
   const next = stat.items.filter((i) => stat.needs[i] === item).map((i) => ITEM_NAMES[i]);
-  return [`${ITEM_NAMES[item]} factory${item === "medkit" ? " and hospital" : ""} can be built now`, ...(next.length ? [`New research: ${next.join(", ")}`] : [])];
+  return [`${ITEM_NAMES[item]} factory can be built now`, ...(next.length ? [`New research: ${next.join(", ")}`] : [])];
 }
 /** The next step towards lasers, for somebody without a gun. */
-export const noGun = (own: Own | null, factory: boolean, mayor: boolean): string => factory ? "F takes lasers at your laser factory" : !mayor ? "Your city needs a laser factory"
+export const noGun = (own: Own | null, factory: boolean, mayor: boolean): string => factory ? "F takes a laser at your laser factory" : !mayor ? "Your city needs a laser factory"
   : own?.known.has("laser") ? "Build your laser factory (B)" : own?.b.some((b) => b.kind === "research" && b.item === "laser") ? "Laser research is running" : "Research lasers first (B)";

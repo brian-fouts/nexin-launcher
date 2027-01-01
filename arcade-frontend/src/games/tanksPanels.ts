@@ -59,7 +59,7 @@ export class BuildPanel extends Panel {
     if (busy) { title = busy; line = "You get a message when it is done. It opens the factory and the next research."; }
     if (p === "raze") { title = "Tear down"; line = "Click one of your buildings to remove it. No coins back. A lost factory takes its items with it."; }
     else if (p) {
-      title = planName(p); line = p.kind === "house" ? "Housing for two buildings nearby, closest first" : p.kind === "hospital" ? "Drive onto its bay to be repaired" : p.kind === "research" ? `${ITEM_DOES[p.item!]}. Costs 2 coins a second while it stands` : `${ITEM_DOES[p.item!]}. Makes them on its bay, earns 4 coins a second`;
+      title = planName(p); line = p.kind === "house" ? "Housing for two buildings nearby, closest first" : p.kind === "hospital" ? "Drive onto its bay to be repaired. Needs a house nearby. Build as many as you like" : p.kind === "research" ? `${ITEM_DOES[p.item!]}. Costs ${stat.upkeep} coins a second while it stands` : `${ITEM_DOES[p.item!]}. Makes them on its bay, earns ${stat.earns} coins a second`;
       if (opensToOrbs(own, stat, p.kind, p.item)) line += ". Rivals can orb your city after this";
     }
     const key = title + line; if (key === this.tipKey) return; this.tipKey = key; this.tip.replaceChildren(el("b", "", title), el("span", "", line));

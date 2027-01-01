@@ -73,7 +73,7 @@ export class TanksHud {
     const key = g.me ? `${hp}/${stat.health}` : "";
     if (key !== this.lifeKey) { this.lifeKey = key; this.num.textContent = key.replace("/", " / "); this.fill.style.width = `${(hp / stat.health) * 100}%`; this.life.style.visibility = key ? "" : "hidden"; }
     const bag = g.me?.bag ?? {}, tank = !!g.me && cell === undefined;
-    for (const [k] of ITEM_KEYS) this.shell.bar.update(k, { cost: bag[k] ? `${bag[k]}` : "", disabled: !tank || !bag[k] });
+    for (const [k] of ITEM_KEYS) this.shell.bar.update(k, { cost: bag[k] && k !== "laser" ? `${bag[k]}` : "", disabled: !tank || !bag[k] });
     this.shell.bar.update("build", { disabled: !g.me || mayor !== meN }); this.shell.bar.update("people", { disabled: !g.me, on: !!own?.asks.length && mayor === meN, cost: own?.asks.length ? `${own.asks.length} new` : "" }); this.shell.bar.update("grab", { disabled: !tank, on: onBay });
   }
 

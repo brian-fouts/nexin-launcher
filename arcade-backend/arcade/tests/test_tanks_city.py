@@ -22,8 +22,8 @@ def city(coins=1e6):
     return c
 
 
-def run(c, seconds, **k):
-    return [e for _ in range(round(seconds * D.TICK)) for e in c.step(D.DT, **k)]
+def run(c, seconds, out_there=None):
+    return [e for _ in range(round(seconds * D.TICK)) for e in c.step(D.DT, out_there)]
 
 
 def know(c, *items):
@@ -87,11 +87,18 @@ def test_lasers_and_base_turrets_come_first_and_each_research_needs_the_one_befo
     assert c.why_not("house") is None
     assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "base"}
     assert all(c.why_not("factory", i) == "research" for i in D.ITEMS)
-    assert c.why_not("factory", "laser") == "research" == c.why_not("hospital")
+    assert c.why_not("factory", "laser") == "research"
     know(c, "laser")
     assert {i for i in D.ITEMS if c.why_not("research", i) is None} == {"laser", "medkit", "dfg", "bomb", "base"}
-    know(c, "medkit")
+
+
+def test_a_hospital_can_always_be_built_and_more_than_one():
+    c = city()
+    assert not c.known and c.why_not("hospital") is None
+    c.build("hospital", None, 90, 80)
     assert c.why_not("hospital") is None
+    c.coins = 499
+    assert c.why_not("hospital") == "coins"
 
 
 @pytest.mark.parametrize("ask", [("centre", None), ("house", "laser"), ("research", None), ("research", "gun"), (None, None), ("x", [])])
@@ -131,11 +138,11 @@ def test_the_first_lasers_are_there_soon_after_thirty_seconds_of_research():
     c.build("research", "laser", 90, 80)
     assert run(c, 29.9) == [] and run(c, 0.2) == [("research", "laser")]
     f = c.build("factory", "laser", 66, 84)
-    assert f.housed and c.income == 12
-    assert run(c, 2.1) == [("item", "laser")] and f.stock == 1
+    assert f.housed and c.income == 13.5
+    assert run(c, D.MAKE["laser"] + 0.1) == [("item", "laser")] and f.stock == 1
 
 
-def test_a_whole_city_earns_thirty_two_and_fifty_four_without_research():
+def test_a_whole_city_earns_well_and_a_little_more_without_research():
     c = city()
     know(c, *D.ITEMS)
     for i in range(11):
@@ -143,13 +150,24 @@ def test_a_whole_city_earns_thirty_two_and_fifty_four_without_research():
     for i, item in enumerate(D.ITEMS):
         c.build("research", item, 20 + 7 * i, 93)
         c.build("factory", item, 20 + 7 * i, 107)
-    assert all(b.housed for b in c.buildings.values()) and c.income == 32
+    assert all(b.housed for b in c.buildings.values()) and c.income == 48.5
     for b in [b for b in c.buildings.values() if b.kind == "research"]:
         c.lose(b.id)
     assert c.income == 54
 
 
-def test_coins_stop_at_nothing_and_research_waits():
+def test_labs_leave_a_young_city_nearly_all_its_income():
+    """The owner: "having just 2 research facilities up reduces my income to the point where i cant really build anymore"."""
+    c = city()
+    for i, item in enumerate(D.ITEMS):
+        c.build("research", item, 20 + 7 * i, 93)
+        if i == 1:
+            assert c.income >= 0.9 * D.INCOME
+    assert c.income > 0  # even every lab at once, without one factory
+
+
+def test_coins_stop_at_nothing_and_research_waits(monkeypatch):
+    monkeypatch.setattr(D, "UPKEEP", 2.0)  # dear enough for a loss
     c = city()
     know(c, "laser", "base")
     c.build("house", None, 100, 100)
@@ -168,7 +186,7 @@ def test_a_factory_stops_without_its_research_but_still_earns():
     c.lose(lab.id)
     assert run(c, 20) == [] and f.stock == 0 and c.income == 14 and "laser" in c.known
     c.build("research", "laser", 90, 80)
-    assert run(c, D.RESEARCH_SECONDS - 1) == [] and ("item", "laser") in run(c, 4)
+    assert run(c, D.RESEARCH_SECONDS - 1) == [] and ("item", "laser") in run(c, 1 + D.MAKE["laser"] + 1)
 
 
 def test_a_bay_fills_up_and_a_player_takes_what_they_can_carry():
@@ -179,12 +197,29 @@ def test_a_bay_fills_up_and_a_player_takes_what_they_can_carry():
     assert f.stock == 4 and c.take(f, 1) == 1 and c.take(f, 2) == 0 and f.stock == 3
 
 
+def test_a_laser_for_each_of_the_four_players_and_ten_of_each_turret():
+    """The owner: "there isn't a reason for the factory to create more than 4 lasers - one for each player"; "there should be 10 turrets"."""
+    c = city()
+    for k, (item, most) in enumerate([("laser", 4), ("base", 10), ("plasma", 10), ("sleeper", 10)]):
+        c.build("house", None, 40 + 10 * k, 100)
+        c.build("research", item, 40 + 10 * k, 93).done = True
+        f = c.build("factory", item, 40 + 10 * k, 107)
+        run(c, D.MAKE[item] * 12)
+        assert f.stock == most
+        f.stock = 0
+        run(c, D.MAKE[item] * 12, {item: most - 1})
+        assert f.stock == 1  # only what was lost is made again
+        f.stock = 0
+        run(c, D.MAKE[item] * 3, {item: most})
+        assert f.stock == 0
+
+
 def test_one_orb_at_a_time():
     c = city()
     c.build("research", "orb", 90, 80).done = True
     f = c.build("factory", "orb", 66, 84)
     assert run(c, 200) == [("item", "orb")] and c.take(f, 0) == 1
-    assert run(c, 100, held=("orb",)) == [] and run(c, 60.1) == [("item", "orb")]
+    assert run(c, 100, {"orb": 1}) == [] and run(c, 60.1) == [("item", "orb")]
 
 
 def test_what_a_lost_factory_made_goes_dark_until_twenty_seconds_after_it_is_rebuilt():

@@ -105,8 +105,8 @@ class Field:
         return self.ahead(x, y, ux, uy, d, skip)[1] is None and drive.rock_ahead(self.ground, x, y, ux, uy, d) >= d
 
     # ---------------------------------------------------------------- putting things down
-    def count(self, team, kind):
-        return sum(t.team == team and t.kind == kind for t in self.things.values())
+    def count(self, team, kind, type_=None):
+        return sum(t.team == team and t.kind == kind and (type_ is None or t.type == type_) for t in self.things.values())
 
     def spot(self, item, tank):
         """Where this item goes when used from this tank: (kind, x, y, w, h), its middle and size. To the hundredth of a tile,
@@ -123,8 +123,8 @@ class Field:
         kind, x, y, w, h = self.spot(item, tank)
         x, y = at or (x, y)
         box = (x - w / 2, y - h / 2, w, h)
-        limit = {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX}.get(kind)
-        if limit is not None and self.count(city.team, kind) >= limit:
+        limit = D.EXIST[item] if kind == "turret" else {"wall": D.WALLS_MAX, "mine": D.MINES_MAX}.get(kind)
+        if limit is not None and self.count(city.team, kind, item if kind == "turret" else None) >= limit:
             return "limit"
         if kind == "turret" and not any(math.hypot(x - b.middle[0], y - b.middle[1]) <= D.TURRET_NEAR
                                         for b in city.buildings.values()):

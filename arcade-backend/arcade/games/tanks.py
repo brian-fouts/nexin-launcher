@@ -488,7 +488,7 @@ class Game(BaseGame):
         self._ground(dt)
         self._deaths()
         for team, c in list(self.cities.items()):
-            for what, item in c.step(dt, self._orbs(team)):
+            for what, item in c.step(dt, self._out_there(team)):
                 if what == "research":
                     self.emit("known", it=item, tm=team, own=1)
                 elif item == "orb":
@@ -520,14 +520,23 @@ class Game(BaseGame):
                 self.emit("idle", to=p.pid)
         return False
 
-    def _orbs(self, team):
-        return ("orb",) if any(p.bag.get("orb") for p in self._of(team)) else ()
+    def _out_there(self, team):
+        """How many of each limited item this city's people carry or have placed."""
+        n = dict.fromkeys(D.EXIST, 0)
+        for p in self._of(team):
+            for i, k in p.bag.items():
+                if i in n:
+                    n[i] += k
+        for q in self.field.things.values():
+            if q.kind == "turret" and q.team == team:
+                n[q.type] += 1
+        return n
 
     def _heal(self, c, dt):
-        h = c.find("hospital")
-        if h and h.housed:
+        hospitals = [b for b in c.buildings.values() if b.kind == "hospital" and b.housed]
+        if hospitals:
             for p in self._of(c.team):
-                if p.tank and p.hp < D.HEALTH and h.on_bay(p.tank[0], p.tank[1]):
+                if p.tank and p.hp < D.HEALTH and any(h.on_bay(p.tank[0], p.tank[1]) for h in hospitals):
                     p.hp = min(D.HEALTH, p.hp + D.HEAL * dt)
 
     def _mayors(self):
@@ -559,10 +568,11 @@ class Game(BaseGame):
         self.fx[-1].update(x=round(x, 2), y=round(y, 2), a=round(a, 3), d=round(far, 2))
 
     def _fire(self, p, item):
-        """One "laser" or "rocket" of those they carry."""
+        """The laser is a gun: it fires for as long as they have it. A rocket is used up."""
         w = D.LASER if item == "laser" else D.ROCKETS
         p.cd = w["every"]
-        p.bag[item] -= 1
+        if item == "rocket":
+            p.bag[item] -= 1
         self._shoot(p.tank[0], p.tank[1], p.tank[2], w["range"] + D.MUZZLE, w["dmg"], w["speed"], p.team, p.n, kind=1 if item == "laser" else 3)
 
     def _works(self, team, type_):
@@ -763,7 +773,7 @@ class Game(BaseGame):
 
     def _own_city(self, c, t):
         """What a city's own people know of it, wherever they are."""
-        return {"inc": round(c.income), "known": sorted(D.ITEMS.index(i) for i in c.known), "orbable": c.orbable, "succ": t.successor or 0,
+        return {"inc": round(c.income, 1), "known": sorted(D.ITEMS.index(i) for i in c.known), "orbable": c.orbable, "succ": t.successor or 0,
                 "off": sorted(D.ITEMS.index(i) for i in c.off), "asks": [[a[0], q.name] for a in t.asks if (q := self._by_n(a[0]))],
                 "bots": t.bots_ok, "b": [[b.id, KINDS.index(b.kind), D.ITEMS.index(b.item) if b.item else -1, b.x, b.y,
                                           (1 if b.housed else 0) | (2 if b.done else 0),
@@ -822,10 +832,10 @@ class Game(BaseGame):
                 "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE,
                 "laser": {k: D.LASER[k] for k in ("every", "range", "speed")}, "rocket": {k: D.ROCKETS[k] for k in ("every", "range", "speed")}, "orbSlow": D.ORB_SLOW, "turret": {"range": D.TURRET_RANGE, "speed": D.TURRET_SPEED},
                 "perCity": D.PER_CITY, "items": list(D.ITEMS), "soon": [], "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
-                "orbCost": D.ORB_COST, "reach": D.REACH, "grid": D.GRID, "houseRange": D.HOUSE_RANGE,
+                "orbCost": D.ORB_COST, "reach": D.REACH, "grid": D.GRID, "houseRange": D.HOUSE_RANGE, "upkeep": D.UPKEEP, "earns": D.EARNS,
                 "houses": D.HOUSES_PER_BUILDING, "turretNear": D.TURRET_NEAR,
                 "orbable": D.ORBABLE_WORKS,
-                "limits": {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}
+                "limits": {"wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}
 
 
 def view_box(aspect) -> tuple:

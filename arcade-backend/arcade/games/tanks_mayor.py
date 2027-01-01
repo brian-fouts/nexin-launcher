@@ -7,7 +7,7 @@ from . import tanks_data as D
 from . import tanks_plans
 from .tanks_city import cost, has_bay
 
-LIMIT = {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX}
+LIMIT = {"wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX}
 ORDER = ("laser", "base", "wall", "plasma", "medkit", "mine", "hospital", "dfg", "sleeper", "bomb", "orb", "rocket")
 
 
@@ -99,7 +99,10 @@ class Slots:
         """The first place for this item where nothing of the kind stands yet and it fits, or None."""
         kind = "turret" if item in D.TURRETS else "wall" if item == "wall" else "trap"
         mine = [q for q in things if q.team == c.team and (q.kind == kind or kind == "trap" and q.kind in ("mine", "dfg"))]
-        if len([q for q in mine if q.kind == (item if kind == "trap" else kind)]) >= LIMIT[item if kind == "trap" else kind]:
+        if kind == "turret":
+            if sum(q.type == item for q in mine) >= D.EXIST[item]:
+                return None
+        elif len([q for q in mine if q.kind == item]) >= LIMIT[item]:
             return None
         near = [b.middle for b in c.buildings.values()] if kind == "turret" else ()
         for s in self._list(c, item, kind):

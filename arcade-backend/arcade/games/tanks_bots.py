@@ -17,7 +17,8 @@ THINK = 6  # steps between two decisions
 ARRIVE = (3.0, 6.0)  # seconds between two bots that come
 MOURN = (14.0, 22.0)  # seconds in the main menu after losing a city: the winners get their moment
 QUIET = 90.0  # seconds a fallen city's ground is left to people while another site is free
-PEACE = 240.0  # bots leave a city alone for this long after it was started
+PEACE = 240.0  # bots leave a city alone for this long after it was started, also one that rises where they just destroyed one
+PEACE_R = 45.0  # and its tanks too, this close to its command centre
 NUDGE = 0.45  # a block goes exactly on its drawn place when it would land this close to it
 STAND_OFF = 10.9  # from here a laser reaches a turret that can't reach back
 
@@ -239,8 +240,7 @@ class Bots:
                 if not people and self._orbable(p) is not None:
                     want.append((9, f))
             elif f.item in D.TURRETS or f.item in ("wall", "mine", "dfg"):
-                full = g.field.count(p.team, "turret") >= D.TURRETS_MAX if f.item in D.TURRETS else False
-                if not full and self._slot(p, c, slots, f.item):
+                if self._slot(p, c, slots, f.item):
                     want.append((8 if f.item in D.TURRETS else 6, f))
             else:
                 want.append((3 + 3 * (p.bag.get(f.item, 0) == 0), f))
@@ -248,7 +248,7 @@ class Bots:
             k, f = max(want, key=lambda q: (q[0], q[1].stock, -q[1].id))
             if k >= 6 or b.rng.random() < 0.4:
                 return ("fetch", f.item), 40.0
-        if p.hp < 60 and (h := c.find("hospital")) and h.housed:
+        if p.hp < 60 and self._hospital(p, c):
             return ("heal",), 30.0
         away = sum(j[0] in ("raid", "orb") for j in jobs)
         old = g.t - c.born
@@ -275,10 +275,18 @@ class Bots:
                 g.map.at(s[0] + i, s[1] + j) for i in (-0.95, 0, 0.95) for j in (-0.95, 0, 0.95))
         return slots.free(c, g.field.things.values(), item, g.t, fits)
 
+    def _new(self, c):
+        return self.g.t - c.born <= PEACE
+
+    def _new_here(self, q):
+        """Somebody at home in a city that is still left alone."""
+        c = self.g.cities.get(q.team)
+        return c is not None and self._new(c) and math.hypot(q.tank[0] - c.site[0], q.tank[1] - c.site[1]) < PEACE_R
+
     def _victim(self, p):
         """A rival city to raid: where a mate is already, or any that isn't brand new."""
         g = self.g
-        can = [t for t, r in g.cities.items() if t != p.team and g.t - r.born > PEACE]
+        can = [t for t, r in g.cities.items() if t != p.team and not self._new(r)]
         for q in g._of(p.team):
             j = self.brains[q.pid].job if q.pid in self.brains else None
             if j and j[0] in ("raid", "orb") and j[1] in can:
@@ -288,7 +296,7 @@ class Bots:
     def _orbable(self, p):
         """The nearest city the pointers at the screen's edge lead to."""
         g, (hx, hy) = self.g, self.g.map.sites[p.team][:2]
-        can = [(math.hypot(r.site[0] - hx, r.site[1] - hy), t) for t, r in g.cities.items() if t != p.team and r.orbable and g.t - r.born > PEACE]
+        can = [(math.hypot(r.site[0] - hx, r.site[1] - hy), t) for t, r in g.cities.items() if t != p.team and r.orbable and not self._new(r)]
         return min(can)[1] if can else None
 
     def _post(self, p, b, c):
@@ -345,9 +353,14 @@ class Bots:
             return
         self._go(p, b, f.x + 3, f.y + 5)
 
+    def _hospital(self, p, c):
+        """The nearest one that heals, or None."""
+        return min((b for b in c.buildings.values() if b.kind == "hospital" and b.housed),
+                   key=lambda b: math.hypot(b.x + 3 - p.tank[0], b.y + 5 - p.tank[1]), default=None)
+
     def _heal(self, p, b, c, slots):
-        h = c.find("hospital")
-        if h is None or not h.housed or p.hp >= D.HEALTH:
+        h = self._hospital(p, c)
+        if h is None or p.hp >= D.HEALTH:
             b.job = None
         elif not h.on_bay(p.tank[0], p.tank[1]) or p.tank[1] < h.y + 4.3:
             self._go(p, b, h.x + 3, h.y + 5)
@@ -422,7 +435,7 @@ class Bots:
         """Into a rival city: whatever it knows of there that can be destroyed, the nearest first, else on to the centre."""
         g, (x, y, a, _) = self.g, p.tank
         r = g.cities.get(b.job[1])
-        if r is None or not armed(p) and not p.bag.get("bomb") or p.hp < 40 and not p.bag.get("medkit") and (c.find("hospital") or c.find("factory", "medkit")):
+        if r is None or self._new(r) or not armed(p) and not p.bag.get("bomb") or p.hp < 40 and not p.bag.get("medkit") and (c.find("hospital") or c.find("factory", "medkit")):
             b.job = None
             if r is not None:
                 b.job, b.until = ("guard", (c.site[0], c.site[1] + 8)), g.t + 70.0
@@ -482,7 +495,7 @@ class Bots:
         eye = g._eye(p.pid)
         foes = [(math.hypot(q.tank[0] - x, q.tank[1] - y) - (6 if q.bag.get("orb") else 0), q) for q in g.players.values()
                 if q.tank and q.team != p.team and g._sees(eye, q.tank[0], q.tank[1], -D.VIEW_PAD)]
-        foes = [(d, q) for d, q in foes if d < 17]
+        foes = [(d, q) for d, q in foes if d < 17 and not self._new_here(q)]
         if not foes:
             b.foe = None
             return False

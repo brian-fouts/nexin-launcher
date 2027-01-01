@@ -290,7 +290,9 @@ before step 2.
 
 **No free gun** (owner: "if i haven't built a laser factory and picked up an item it produces, then i cannot shoot. eventually i can
 build a bazooka factory and get better guns. but you start off defenseless"): a tank fires only what it carries, lasers first and
-rockets much later. Bots live by the same rule: an unarmed bot doesn't fight or raid, and goes for lasers first.
+rockets much later. **The laser is a gun, not ammunition:** you pick one up and it fires until your tank is destroyed (owner: "there
+are only 4 people per team. there isn't a reason for the factory to create more than 4 lasers - one for each player"). Rockets are
+still used up one by one. Bots live by the same rule: an unarmed bot doesn't fight or raid, and goes for lasers first.
 
 **The mayor's tank** (owner: "the model of the mayor needs to be quite distinctive compared to the other tanks") is a model of its own:
 brass skirts over the tracks, an eight-sided turret and two guns. Whoever is mayor drives it, a bot too, and it changes the
@@ -381,9 +383,9 @@ items lie on the factory's bay.
 |---|---|---|
 | Command centre | free, one | Spawn point, 10 coins/s. An orb on its bay destroys the city |
 | House | 100 | Housing for the buildings around it, closest first |
-| Research facility (one per item) | 300 (orb 1,800) | Researches its item in 30 s (orb 60 s), which its factory depends on. **Costs 2 coins/s** as long as it stands |
+| Research facility (one per item) | 300 (orb 1,800) | Researches its item in 30 s (orb 60 s), which its factory depends on. **Costs 0.5 coins/s** as long as it stands |
 | Factory (one per item) | 300 (orb 2,700) | Makes the item, and **earns 4 coins/s**, also when its research is gone |
-| Hospital | 500 | Heals tanks on its bay. Needs the medkit research, and housing: without it, it doesn't heal (owner) |
+| Hospital, as many as you like | 500 | Heals tanks on its bay. Needs no research (owner: "i should always be able to build hospitals"), but it does need housing: without it, it doesn't heal (owner) |
 
 - **Research, then factory** (owner: "research allows the factory to be complete, and the factory doesn't produce the item
   without research"): a factory can be built once its research is finished. It makes items only while its research facility
@@ -392,13 +394,14 @@ items lie on the factory's bay.
   destroys them**. So houses are the soft target worth protecting.
 - A building with housing can only be destroyed by a bomb.
 - **Money** (owner: "research costs money over time and factories generate money. there is a base income rate, so you can just
-  destroy your research to start making money faster"): income = 10 for the command centre + 4 per working factory - 2 per
-  research facility. The mayor sees it next to the coins, with an arrow down when it is negative.
-  - **Demolishing a research facility** saves its 2 coins/s and its housing, but its factory stops making the item. The factory
+  destroy your research to start making money faster"): income = 10 for the command centre + 4 per working factory - 0.5 per
+  research facility (it was 2; owner: "having just 2 research facilities up reduces my income to the point where i cant really build
+  anymore"). Two labs in a new city now leave 9 of the 10. The mayor sees it next to the coins, with an arrow down when it is negative.
+  - **Demolishing a research facility** saves its 0.5 coins/s and its housing, but its factory stops making the item. The factory
     still earns. Whatever was unlocked stays unlocked. To make the item again, build the research again: 300 coins and 30 s
     (orb: 1,800 and 60 s). Demolishing gives no money back.
-  - A complete city earns 32/s, and 54/s with all research gone, but then it makes no new items at all.
-  - Too much research too early eats the base income: with five facilities and no factories, a city earns nothing.
+  - A complete city earns 48.5/s, and 54/s with all research gone, but then it makes no new items at all.
+  - Even all eleven labs at once without one factory leave 4.5/s, so research never stops a city from building.
   - **Coins never go below 0.** At 0 with a negative income, research in progress pauses. The way out is to demolish some.
   - Dying costs no coins.
   - Bot mayors build a factory right after each research. A bot demolishes research only if income is 0 or less, starting with
@@ -441,6 +444,9 @@ within 60 tiles of the centre, next to other buildings too. Only rock, lava, wha
 refuse it, and the red outline says which. Without a free house nearby the outline is
 still green, with "Runs once it has a house nearby".
 
+**Bots leave a new city alone** for its first 4 minutes: they don't raid it, and don't shoot its tanks within 45 tiles of its
+centre. That includes a city that rises where they have just destroyed one; otherwise raiders would wait there for its mayor.
+
 **Bots keep out of the mayor's way** (owner: "these bots just stand where im trying to build"): a bot on guard drives rounds outside
 the built-up part instead of parking, and drives off the ground the mayor is pointing at. One that is still there when the
 mayor clicks is set beside the new building, so a teammate bot never refuses a place.
@@ -448,7 +454,7 @@ mayor clicks is set beside the new building, so a teammate bot never refuses a p
 **Unlock order** (a research facility needs the one before it):
 
 ```
-Laser ───────┬─ Medkit (also unlocks the Hospital)
+Laser ───────┬─ Medkit
              ├─ DFG
              └─ Bomb ─── Orb ─── Rocket
 Base turret ─┬─ Plasma turret
@@ -499,12 +505,12 @@ Items are free once the factory stands. They wait on its bay until someone from 
 
 | Item | Made every | Carry | Use |
 |---|---|---|---|
-| Laser | 2 s | 30 | The first gun: fires a straight bolt |
+| Laser | 10 s | 1 | The first gun: fires straight bolts, without running out, until its tank is destroyed. At most 4 per city, one for each player (owner) |
 | Medkit | 15 s | 2 | Full health at once |
 | Bomb | 20 s | 2 | 5 s fuse, destroys the building it touches. Three hits disarm it |
 | Orb | 60 s, one per team | 1 | Drop on a rival's command centre bay to destroy the city |
 | Rocket | 8 s | 10 | Flies straight ahead, stronger than the laser |
-| Base turret | 20 s | 2 | Place within 12 tiles of one of your own buildings, see below. At most 20 turrets per city, all types together |
+| Base turret | 20 s | 2 | Place within 12 tiles of one of your own buildings, see below. At most 10 of each type per city (owner), counting those on the bay, carried and placed; a lost one is made again |
 | Plasma turret | 40 s | 1 | The same, with more health and damage. Counts towards the same 20 |
 | Sleeper turret | 20 s | 2 | The same, but weaker and invisible until it fires. Counts towards the same 20 |
 | Wall | 8 s | 5 | A block of 2 x 2 tiles, as big as a turret. Place in your own build area, the command centre's bay included, at most 60 pieces per city. Buildings, lava and rocks shape most of the streets, and walls close the gaps that matter. All 60 take one factory 8 minutes |
@@ -534,7 +540,7 @@ them ... its nice to use if you are getting chased"):
 ### Pacing check
 
 - **Starter city:** only the command centre, 700 coins, income 10/s (owner: no free house). That pays for a house, laser research
-  and the laser factory: 30 s of research, then income 12/s and the first laser after about 35 s, a full load of 30 a minute later. The nearest rival is a minute's drive away.
+  and the laser factory: 30 s of research, then income 13.5/s and the first laser after about 45 s, one for all four players 30 s later. The nearest rival is a minute's drive away.
 - **First turrets:** a second house, base turret research and its factory cost 700 coins after that. First turret after
   about **two minutes**, or sooner for a mayor who starts with turrets instead of lasers.
 - **Fastest possible orb:** about **7.5 minutes** for a mayor who demolishes each research as soon as it has done its job, about
@@ -543,7 +549,7 @@ them ... its nice to use if you are getting chased"):
 - **Everything built:** 12,100 coins, so about 9 minutes for a mayor who never waits, and longer for anyone else.
 - **Does it fit?** Easily: 36 buildings cover 1,296 tiles of a 120 x 120 area, 9%, and the 93 of the highest multiplier 23%. A city built like
   the owner's pictures is about 80 tiles across with its turrets, a 14 s drive. One that uses the whole area takes 20 s, but
-  its 20 turrets are spread thinner.
+  its turrets (20 in a bot's city, 30 at most) are spread thinner.
 - **Can an orb be stopped?** Only before it is dropped, by killing the carrier or destroying the attackers' orb
   factory. Either way the orb is gone, so the attackers
   need at least another 60 s to make one and 80 s to bring it: 140 s of relief. From the city's edge to the centre is 60
@@ -775,7 +781,7 @@ way: nothing covers the play view except the city pointers, the HUD never change
 | Only the mayor builds, so others feel left out | Everyone places defences and raiding funds the city. Watch for it in step 4 |
 | Shut out: every site taken, and every mayor says no | Wait in the menu until a site opens, or create or join another game, perhaps a bigger one |
 | **A maze is too hard for one person with three bots** | Cities start open and close up over 9 minutes or more, so early raids are easier. Check in step 4 whether someone alone can still break a complete one; the plans can leave out turrets |
-| Turtling behind 20 turrets | Lasers outrange turrets, bombs clear walls, and a turtling city scores nothing |
+| Turtling behind 30 turrets | Lasers outrange turrets, bombs clear walls, and a turtling city scores nothing |
 | **A city without teammates is fragile:** one death ends it, however new it is | Bots join by default and can hold the mayor's post, so this only hits mayors who switch them off or are very quick to die. Try it as written in step 4. If it feels unfair, the smallest fix is that a city can't be wiped out before it is orb-able, or that the rule needs 2 or more players |
 | Staying small forever to avoid orbs | A small city can't make orbs, has few items, and can still be wiped out |
 | **15 s in the cell makes wipe-outs easier:** two players only have to die within 15 s of each other | Check in step 4 how often small teams lose a city this way. The wait is one number to change |

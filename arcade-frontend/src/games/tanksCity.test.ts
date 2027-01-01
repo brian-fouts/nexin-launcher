@@ -34,7 +34,7 @@ describe("Nexin Tanks: building", () => {
     expect(whyNot(c, stat, 299, "research", "laser")).toBe("coins");
     expect(whyNot(c, stat, 1000, "research", "medkit")).toBe("research");
     expect(whyNot(c, stat, 1000, "factory", "laser")).toBe("research");
-    expect(whyNot(c, stat, 1000, "hospital", null)).toBe("research");
+    expect([whyNot(c, stat, 1000, "hospital", null), whyNot(c, stat, 499, "hospital", null), whyNot(city([[3, 4, -1, 90, 70, 1, 0]]), stat, 1000, "hospital", null)]).toEqual([null, "coins", null]); // no research, no limit
     expect(whyNot(city([[3, 2, 0, 90, 70, 1, 10]]), stat, 1000, "research", "laser")).toBe("have");
     expect(whyNot(city([[3, 1, -1, 0, 0, 1, 0], [4, 1, -1, 0, 9, 1, 0]]), stat, 1000, "house", null)).toBe("full");
   });
@@ -46,12 +46,12 @@ describe("Nexin Tanks: building", () => {
   });
   it("tells what runs in the labs, and what a finished research opens", () => {
     expect(underWay(city())).toBe(""); expect(underWay(city([[3, 2, 0, 90, 70, 1, 4], [4, 2, 6, 90, 80, 0, 0], [5, 2, 1, 90, 90, 3, 10]]))).toBe("Laser research 40% · Turret research waits for a house");
-    expect(opened("laser", stat)).toEqual(["Laser factory can be built now", "New research: Medkit, Turret"]); expect(opened("rocket", stat)).toEqual(["Rocket factory can be built now"]);
+    expect(opened("laser", stat)).toEqual(["Laser factory can be built now", "New research: Medkit, Turret"]); expect(opened("medkit", stat)).toEqual(["Medkit factory can be built now"]); expect(opened("rocket", stat)).toEqual(["Rocket factory can be built now"]);
   });
   it("tells somebody without a gun what comes next", () => {
     const lab = [3, 2, 0, 90, 70, 1, 4];
     expect([noGun(city(), false, true), noGun(city([lab]), false, true), noGun(city([lab], [0]), false, true), noGun(city(), true, true), noGun(null, false, false)])
-      .toEqual(["Research lasers first (B)", "Laser research is running", "Build your laser factory (B)", "F takes lasers at your laser factory", "Your city needs a laser factory"]);
+      .toEqual(["Research lasers first (B)", "Laser research is running", "Build your laser factory (B)", "F takes a laser at your laser factory", "Your city needs a laser factory"]);
   });
   it("puts a building on the city's grid, lined up with the command centre", () => {
     expect(onGrid(site, 2, 76.4, 75.8)).toEqual({ x: 73, y: 73 }); expect(onGrid(site, 2, 85.9, 77.2)).toEqual({ x: 83, y: 75 });

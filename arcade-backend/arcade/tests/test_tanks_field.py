@@ -145,6 +145,9 @@ def test_a_turret_stands_exactly_ahead_of_the_tank_and_never_reaches_into_rock()
 
 def test_limits():
     f, c = field(), city()
+    for i in range(10):
+        f.put("base", (60.0 + 3 * i, 40.0, 0.0, 0.0), 0, "a")
+    assert f.why_not("base", (90.0, 82.0, 0.0, 0.0), c, []) == "limit" != f.why_not("plasma", (90.0, 82.0, 0.0, 0.0), c, [])  # ten of each kind
     for i in range(D.MINES_MAX):
         f.put("mine", (90.0 + i, 90.0, 0.0, 0.0), 0, "a")
     assert f.why_not("mine", (90.0, 95.0, 0.0, 0.0), c, []) == "limit"

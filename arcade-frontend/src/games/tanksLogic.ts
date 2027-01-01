@@ -25,7 +25,7 @@ export class Held {
   }
 }
 
-/** When you may fire again, and what with: the server's word plus the steps it hasn't used yet. Without a laser or a rocket, nothing. */
+/** When you may fire again, and what with (a laser stays, a rocket is used up): the server's word plus the steps it hasn't used yet. Without a laser or a rocket, nothing. */
 export class Gun {
   left = 0; lasers = 0; rockets = 0;
   constructor(public every = 0.5, public rocketEvery = 0.6) {}
@@ -34,7 +34,7 @@ export class Gun {
     this.left = Math.max(0, this.left - DT);
     if (this.left > 1e-3) return 0;
     if (keys & ROCKET && this.rockets > 0) { this.rockets--; this.left = this.rocketEvery; return 4; }
-    if (keys & FIRE && this.lasers > 0) { this.lasers--; this.left = this.every; return 2; }
+    if (keys & FIRE && this.lasers > 0) { this.left = this.every; return 2; }
     return 0;
   }
   view(left: number, pending: Iterable<number>, lasers = 0, rockets = 0) { this.left = left; this.lasers = lasers; this.rockets = rockets; for (const k of pending) this.step(k); }

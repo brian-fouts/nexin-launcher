@@ -35,7 +35,7 @@ describe("Nexin Tanks: your gun", () => {
 describe("Nexin Tanks: lasers and the short score list", () => {
   it("has no gun until you carry lasers", () => {
     const g = new Gun(); expect(g.step(16 | 64)).toBe(0); expect(g.left).toBe(0);
-    g.lasers = 1; expect(g.step(16)).toBe(2); expect(g.lasers).toBe(0); g.left = 0; expect(g.step(16)).toBe(0);
+    g.lasers = 1; expect(g.step(16)).toBe(2); g.left = 0; expect(g.step(16)).toBe(2); // one laser keeps firing
   });
   it("fires a rocket before anything else, and waits longer after it", () => {
     const g = new Gun(); g.view(0, [], 1, 1); expect(g.step(16 | 64)).toBe(4); expect(g.left).toBeCloseTo(0.6); g.left = 0; expect(g.step(16 | 64)).toBe(2);
@@ -44,7 +44,7 @@ describe("Nexin Tanks: lasers and the short score list", () => {
     expect(atEdge({ x: 100, y: 100 }, 40, 20, 460, 100, 1)).toEqual({ x: 119, y: 100, a: 0 });
     const p = atEdge({ x: 100, y: 100 }, 40, 20, 200, 300, 1); expect(p.y).toBeCloseTo(109); expect(p.x).toBeCloseTo(104.5);
   });
-  it("counts the lasers of steps the server hasn't used yet", () => { const g = new Gun(); g.view(0, [16], 3); expect(g.lasers).toBe(2); });
+  it("counts the rockets of steps the server hasn't used yet", () => { const g = new Gun(); g.view(0, [64], 1, 3); expect([g.lasers, g.rockets]).toEqual([1, 2]); });
   it("shows your own city and one line per rival when there is little room", () => {
     const rows = rowsOf([[1, "Ann", 0, 2, 0, 1], [2, "Bo", 1, 0, 2, 1]]), c = shortColumns(rows, 4, 1, 0);
     expect(c.map((q) => q.name)).toEqual(["Red", "Rivals"]); expect(c[1].rows.map((r) => r.name)).toEqual(["Blue (1)", "Green (0)", "Yellow (0)"]);

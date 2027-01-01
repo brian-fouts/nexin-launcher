@@ -129,11 +129,11 @@ class City:
             return "nonsense"
         if kind == "house" and self.count("house") >= D.HOUSES_MAX:
             return "full"
-        if kind == "hospital" and "medkit" not in self.known or kind == "factory" and item not in self.known:
+        if kind == "factory" and item not in self.known:
             return "research"
         if kind == "research" and D.NEEDS[item] is not None and D.NEEDS[item] not in self.known:
             return "research"
-        if kind != "house" and self.find(kind, item):
+        if kind in ("research", "factory") and self.find(kind, item):  # houses and hospitals: as many as they like
             return "have"
         return "coins" if self.coins < cost(kind, item) else None
 
@@ -173,8 +173,8 @@ class City:
         """Does what this item's factory made (turrets, mines, DFGs) still work?"""
         return item not in self.off
 
-    def step(self, dt, held=()):
-        """One step. `held`: items of which there may be no second (the orb, while somebody has it). What was finished:
+    def step(self, dt, out_there=None):
+        """One step. `out_there`: how many of each item in D.EXIST the city has carried or placed. What was finished:
         a list of ("research" | "item", item)."""
         out = []
         income = self.income
@@ -199,7 +199,8 @@ class City:
                     if left - dt <= 1e-9:
                         del self.off[b.item]
                 lab = self.find("research", b.item)
-                full = b.stock >= (1 if b.item == "orb" else D.STOCK * D.CARRY[b.item]) or b.item in held
+                most = D.EXIST[b.item] - (out_there or {}).get(b.item, 0) if b.item in D.EXIST else D.STOCK * D.CARRY[b.item]
+                full = b.stock >= most
                 if full or lab is None or not lab.done or not lab.housed:
                     continue
                 b.work += dt

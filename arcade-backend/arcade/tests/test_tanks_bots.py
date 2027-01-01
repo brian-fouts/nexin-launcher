@@ -167,7 +167,8 @@ def test_no_orbable_city_without_its_first_turrets():
         assert tanks_mayor.next_building(c, None, 0) is None and tanks_mayor.next_building(c, None, 6)
 
 
-def test_a_bot_mayor_without_income_gives_up_research_that_has_no_factory():
+def test_a_bot_mayor_without_income_gives_up_research_that_has_no_factory(monkeypatch):
+    monkeypatch.setattr(D, "UPKEEP", 2.0)  # dear enough for a loss
     g = start()
     c = g.cities[0]
     assert tanks_mayor.burden(c) is None
@@ -176,6 +177,24 @@ def test_a_bot_mayor_without_income_gives_up_research_that_has_no_factory():
         c.buildings[1000 + i].housed = True
     c.coins = 0
     assert c.income < 0 and tanks_mayor.burden(c).kind == "research"
+
+
+def test_raiders_go_home_when_a_new_city_rises_where_they_destroyed_one():
+    g = start(5)
+    run(g, 30)
+    ann = g.players["ann"]
+    b = next(p for p in g.players.values() if p.pid in g.bots and p.team not in (ann.team, -1))
+    brain = g.ai.brains[b.pid]
+    b.bag["laser"] = 1
+    b.tank[:] = [ann.tank[0] + 8, ann.tank[1] + 3, math.pi, 0.0]
+    brain.job, brain.until = ("raid", ann.team), g.t + 200
+    hp = ann.hp
+    run(g, 12)
+    assert ann.tank and ann.hp == hp and (not brain.job or brain.job[0] != "raid")
+    g.cities[ann.team].born = -999.0  # an old city gets no such mercy
+    b.tank[:] = [ann.tank[0] + 8, ann.tank[1] + 3, math.pi, 0.0]
+    run(g, 6)
+    assert ann.tank is None or ann.hp < hp
 
 
 # ------------------------------------------------------------------ eyes and ways

@@ -50,11 +50,13 @@ ITEMS = ("laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "s
 TURRETS = ("base", "plasma", "sleeper")
 NEEDS = {"laser": None, "medkit": "laser", "dfg": "laser", "bomb": "laser", "orb": "bomb", "rocket": "orb",
          "base": None, "plasma": "base", "sleeper": "base", "wall": "base", "mine": "base"}
-CARRY = {"laser": 30, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 10, "base": 2, "plasma": 1, "sleeper": 2, "wall": 5,
+CARRY = {"laser": 1, "medkit": 2, "bomb": 2, "orb": 1, "rocket": 10, "base": 2, "plasma": 1, "sleeper": 2, "wall": 5,
          "mine": 3, "dfg": 2}
-MAKE = {"laser": 2.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 8.0, "base": 20.0, "plasma": 40.0,
+MAKE = {"laser": 10.0, "medkit": 15.0, "bomb": 20.0, "orb": 60.0, "rocket": 8.0, "base": 20.0, "plasma": 40.0,
         "sleeper": 20.0, "wall": 8.0, "mine": 15.0, "dfg": 15.0}
-STOCK = 2  # a bay holds this many full loads of its item (the orb: one)
+STOCK = 2  # a bay holds this many full loads of its item
+# of these a city has no more than this many at once: on the bay, carried and placed together. A lost one is made again
+EXIST = {"orb": 1, "laser": PER_CITY, "base": 10, "plasma": 10, "sleeper": 10}
 
 GRID = 2  # buildings stand on a grid of squares this many tiles wide, lined up with the city's command centre
 BUILD = 3 * GRID  # a building is 3 x 3 of them. Nothing else snaps: tanks and what they put down stand anywhere
@@ -63,7 +65,7 @@ REACH = 60.0  # a city is built within this of its command centre, along each ax
 START_COINS = 700  # a house, and research and a factory for the laser
 COST = {"house": 100, "research": 300, "factory": 300, "hospital": 500}
 ORB_COST = {"research": 1800, "factory": 2700}
-INCOME, EARNS, UPKEEP = 10.0, 4.0, 2.0  # command centre, a working factory, a research facility: coins a second
+INCOME, EARNS, UPKEEP = 10.0, 4.0, 0.5  # command centre, a working factory, a research facility: coins a second
 RESEARCH_SECONDS, ORB_RESEARCH_SECONDS = 30.0, 60.0
 HOUSES_PER_BUILDING = 0.5  # the owner's multiplier; may go up to 3
 HOUSE_RANGE = 30.0
@@ -78,7 +80,7 @@ HEAL = 20.0  # a hospital's bay, health a second
 TURRET = {"base": (10, 200), "plasma": (20, 400), "sleeper": (5, 100)}
 TURRET_RANGE, TURRET_EVERY, TURRET_SPEED, TURRET_FLIES = 10.0, 0.5, 20.0, 15.0
 TURRET_NEAR = 12.0  # of the middle of one of your own buildings
-TURRETS_MAX, WALLS_MAX, MINES_MAX, DFGS_MAX = 20, 60, 20, 10
+WALLS_MAX, MINES_MAX, DFGS_MAX = 60, 20, 10  # the turrets: see EXIST
 SLEEPER_SHOWS = 3.0
 WALL_HP = 300
 BLOCK = 2  # turrets and walls are square, this many tiles wide: one square of the buildings' grid, though they stand on none

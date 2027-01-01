@@ -198,9 +198,9 @@ def test_you_start_without_a_gun_and_shoot_only_what_you_picked_up():
     assert g.players["p1"].bag == {}
     run(g, 2, p1=D.FIRE | D.ROCKET)
     assert not any(e["k"] == "shot" for e in g.fx) and g.players["p2"].hp == 100
-    arm(g, "p1", n=2)
-    run(g, 2, p1=D.FIRE)
-    assert sum(e["k"] == "shot" for e in g.fx) == 2 and g.players["p2"].hp == 50 and not g.players["p1"].bag["laser"]
+    arm(g, "p1")
+    run(g, 1.4, p1=D.FIRE)
+    assert sum(e["k"] == "shot" for e in g.fx) == 3 and g.players["p1"].bag["laser"] == 1  # one laser keeps firing
 
 
 def test_four_lasers_in_one_and_a_half_seconds_destroy_a_tank():

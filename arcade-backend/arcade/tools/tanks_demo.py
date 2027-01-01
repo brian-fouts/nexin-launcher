@@ -31,7 +31,7 @@ def fill(g, team):
         b = c.build(kind, item, *at)
         b.done = kind == "research"
         if kind == "factory":
-            b.stock = D.CARRY[item]
+            b.stock = min(D.CARRY[item], 4)
         g.field.block(b.id, b.solid)
     for k, b in enumerate([b for b in c.buildings.values() if b.kind in ("factory", "house")][:9]):
         item = D.TURRETS[k % 3]
