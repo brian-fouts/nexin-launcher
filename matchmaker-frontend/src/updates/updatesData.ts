@@ -85,7 +85,7 @@ export const UPDATES: Record<string, Updates> = {
   },
   'Nexin Tanks': {
     next: ['Scores kept between games', 'Engine sounds'],
-    new: [{ date: '2027-01-01', items: ['Build almost anywhere near your centre', 'Bot teammates keep out of your way', 'Tanks drive through each other', 'Start unarmed; research lasers, then build', "Mayor's brass tank; cell in city centre"] },
+    new: [{ date: '2027-01-01', items: ['Build almost anywhere near your centre', 'Bot teammates keep out of your way', 'Tanks drive through each other', 'Start unarmed; mayors drive brass tanks', 'City centre holds cell and new tanks'] },
       { date: '2026-12-31', items: ['Orbs that blow up a whole city', 'Bot teammates, rivals and mayors', 'Rockets, scores, arrows to rival cities', 'Build cities; be mayor or join one', 'New game! Drive and shoot; first part'] }],
   },
   'Of Fire and Fang': {

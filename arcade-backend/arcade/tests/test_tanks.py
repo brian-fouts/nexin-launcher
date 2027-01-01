@@ -11,7 +11,7 @@ from arcade import catalog
 from arcade.games import tanks_data as D
 from arcade.games import tanks_drive as drive
 from arcade.games import tanks_map
-from arcade.games.tanks import Game, kept, view_box
+from arcade.games.tanks import Game, front, view_box
 
 FRONT = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games"
 
@@ -282,7 +282,7 @@ def test_the_cell_is_inside_the_command_centre_on_every_site(i):
     x, y, w, h = drive.cell_box(c.site)
     bx, by, bw, bh = c.centre.solid
     assert bx < x and by < y and x + w < bx + bw and y + h < by + bh
-    assert not any(k[0] < x + w and x < k[0] + k[2] and k[1] < y + h and y < k[1] + k[3] for k in kept(c.site))  # its ground is the building's own
+    assert not any(k[0] < x + w and x < k[0] + k[2] and k[1] < y + h and y < k[1] + k[3] for k in front(c.site))  # its ground is the building's own
 
 
 def test_nobody_in_the_cell_can_be_hit():
@@ -301,8 +301,7 @@ def test_four_cities_of_four_and_no_more():
     g = game(16)
     assert not g.add_player("p17", "Late")
     assert sorted(sum(p.team == t for p in g.players.values()) for t in range(4)) == [4, 4, 4, 4]
-    spots = [tuple(p.tank[:2]) for p in g.players.values()]
-    assert all(math.dist(a, b) >= 2 * D.TANK_R for i, a in enumerate(spots) for b in spots[i + 1:])
+    assert all(g.cities[p.team].centre.on_bay(*p.tank[:2]) for p in g.players.values())  # there is room for three; a fourth joins them
 
 
 def test_a_place_is_kept_for_a_minute_and_the_tank_stands_still():

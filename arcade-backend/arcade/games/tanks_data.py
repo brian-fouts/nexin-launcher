@@ -27,9 +27,9 @@ WALK_R = 0.35
 WALK = 2.5
 CELL_SECONDS = 15.0
 CELL = (-2.5, -2.5, 3.0, 3.0)  # x, y, w, h from the city's centre: an open yard inside the command centre, its gate at the bay
-SPAWN = (0.0, 6.0)  # a tank arrives here, from the city's centre, facing down
+SPAWN = (0.0, 2.0)  # a tank arrives here, from the city's centre, facing down: on its bay, where orbs are dropped too
 PLAN_SECONDS = 2.5  # bots keep off the ground a mayor is about to build on, this long after the page last named it
-SPAWN_GAP = 3.0  # teammates arrive side by side
+SPAWN_GAP = 2.0  # from there to the other places on the bay
 
 # --- weapons. A tank has no gun of its own: it fires only the lasers and rockets it picked up (owner: "you start off defenseless")
 MUZZLE = 1.5  # the shot appears this far ahead of the tank's middle

@@ -7,7 +7,7 @@ import random
 from . import tanks_data as D
 from . import tanks_mayor as mayor
 from . import tanks_plans
-from .tanks_drive import kept
+from .tanks_drive import front
 from .tanks_field import box_gap, lead, overlap
 from .tanks_nav import FAR, Nav
 
@@ -215,7 +215,7 @@ class Bots:
         if boss:
             w = mayor.next_building(c, plan, turrets, [s for s, until in slots.bad.items() if until > g.t])
             if w and w[2] is None:
-                spot = mayor.place(c, g.map, w[0], w[1], lambda x, y: g._taken(p.team, x, y), b.rng)
+                spot = mayor.place(c, g.map, w[0], w[1], lambda x, y: [*g._taken(p.team, x, y), *front(c.site)], b.rng)
                 w = spot and (w[0], w[1], *spot)
             if w:
                 return ("build", *w), 40.0
@@ -263,7 +263,7 @@ class Bots:
         g = self.g
         mates = [self.brains[q.pid].job for q in g._of(p.team) if q is not p and q.pid in self.brains]
         taken = [j[2] for j in mates if j and j[0] == "put"]
-        keep = kept(c.site)
+        keep = [] if self.city(p.team)[1] else front(c.site)  # a drawn city has its streets already
 
         def fits(s, kind):
             if any(math.hypot(s[0] - o[0], s[1] - o[1]) < 2.5 for o in taken) and kind != "wall" or s in taken:

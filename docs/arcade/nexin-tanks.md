@@ -300,7 +300,8 @@ moment the post does. It drives, shoots and takes hits exactly like any other ta
 in your city ... where you are stuck there for like 15 seconds"): a small walled yard **inside the command centre** (owner: "the
 holding cell is part of the city center, not a seperate building"), its gate opening onto the centre's bay. **In the cell you are a person on foot, not a tank**
 (owner: "when you are in the holding cell, you are a human - not a tank"). You can walk around inside, in any direction and at
-walking pace, but you can't shoot, use items or be hit. After 15 s the gate opens and you are back in a tank beside it.
+walking pace, but you can't shoot, use items or be hit. After 15 s the gate opens and you are back in a tank on the command centre's bay,
+where every tank of the city arrives (owner: "the tanks spawn on the city center building. it's the same place where orbs are dropped").
 A mayor who dies hands the
 city to a teammate still in a tank; see [Roles](#roles). If the whole team ends up in the cell, it has lost and the city is destroyed.
 
@@ -436,8 +437,8 @@ are well placed. A badly spread city needs more.
   orb-able size and city score scale along (below). All other numbers in this doc are for 0.5.
 
 **Where a building may stand** (owner: "i should be able to put houses just about wherever i want near my city center"): on any open ground
-within 60 tiles of the centre, next to other buildings too. Only rock, lava, what already stands there, a tank, and one tank's
-place in front of the command centre refuse it, and the red outline says which. Without a free house nearby the outline is
+within 60 tiles of the centre, next to other buildings too. Only rock, lava, what already stands there, and a tank
+refuse it, and the red outline says which. Without a free house nearby the outline is
 still green, with "Runs once it has a house nearby".
 
 **Bots keep out of the mayor's way** (owner: "these bots just stand where im trying to build"): a bot on guard drives rounds outside

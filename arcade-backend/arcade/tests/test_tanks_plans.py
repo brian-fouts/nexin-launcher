@@ -7,7 +7,7 @@ import pytest
 from arcade.games import tanks_data as D
 from arcade.games import tanks_map
 from arcade.games import tanks_plans as P
-from arcade.games.tanks import kept
+from arcade.games.tanks import front
 from arcade.games.tanks_city import City
 from arcade.games.tanks_field import overlap
 from arcade.tools import tanks_plan_make as M
@@ -30,7 +30,7 @@ def test_a_city_can_be_built_in_its_order_by_the_games_own_rules(style, i):
     c = City(i, site, iter(range(1, 999)).__next__)
     c.known, c.coins = set(D.ITEMS), 1e9
     for k, item, x, y in p["build"]:
-        assert c.why_not(k, item) is None and c.fits(M_, x, y, kept(site)), (k, item)
+        assert c.why_not(k, item) is None and c.fits(M_, x, y, front(site)), (k, item)
         b = c.build(k, item, x, y)
         assert all(q.housed for q in c.buildings.values()), (k, item, b)
     assert len(c.buildings) == D.WHOLE_CITY
@@ -39,7 +39,7 @@ def test_a_city_can_be_built_in_its_order_by_the_games_own_rules(style, i):
 @pytest.mark.parametrize("style,i", ALL)
 def test_walls_and_turrets_have_room_and_keep_to_the_limits(style, i):
     site, p, _, _ = built(style, i)
-    boxes = [(x, y, 6, 6) for _, _, x, y in p["build"]] + list(kept(site))
+    boxes = [(x, y, 6, 6) for _, _, x, y in p["build"]]
     pieces = [(x - 1, y - 1, 2, 2) for x, y in p["walls"]] + [(x - 1, y - 1, 2, 2) for _, x, y in p["turrets"]]
     for n, q in enumerate(pieces):
         assert not any(overlap(q, b) for b in boxes) and not any(overlap(q, o) for o in pieces[n + 1:])

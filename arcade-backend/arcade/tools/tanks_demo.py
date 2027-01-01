@@ -4,7 +4,7 @@ import math
 import os
 
 from ..games import tanks_data as D
-from ..games.tanks import Game, kept
+from ..games.tanks import Game, front
 
 PLAN = [("house", None), ("research", "laser"), ("factory", "laser"), ("research", "base"), ("factory", "base"), ("house", None),
         ("research", "wall"), ("factory", "wall"), ("research", "medkit"), ("hospital", None), ("house", None), ("factory", "medkit"),
@@ -25,7 +25,7 @@ def fill(g, team):
     c.coins, c.known = 20000.0, set(D.ITEMS)
     free = spots(g, c)
     for kind, item in PLAN:
-        at = next((p for p in free if c.fits(g.map, *p, kept(c.site))), None)
+        at = next((p for p in free if c.fits(g.map, *p, front(c.site))), None)
         if at is None:
             break
         b = c.build(kind, item, *at)
@@ -37,7 +37,7 @@ def fill(g, team):
         item = D.TURRETS[k % 3]
         for dx, a in ((-1.5, math.pi), (7.5, 0.0)):
             me = (b.x + dx - 2.7 * math.cos(a), b.y + 3.0, a, 0.0)
-            if g.field.why_not(item, me, c, [], kept(c.site)) is None:
+            if g.field.why_not(item, me, c, [], front(c.site)) is None:
                 g.field.put(item, me, team, "demo")
                 break
 

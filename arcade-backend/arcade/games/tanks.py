@@ -14,7 +14,7 @@ from . import tanks_drive as drive
 from . import tanks_map
 from .base import BaseGame, r1
 from .tanks_bots import Bots
-from .tanks_drive import kept  # noqa: F401 (the tools and tests take it from here)
+from .tanks_drive import front  # noqa: F401 (the tools and tests take it from here)
 from .tanks_city import BuildingKinds as KINDS
 from .tanks_city import City, research_seconds
 from .tanks_field import Field, box_gap
@@ -197,20 +197,12 @@ class Game(BaseGame):
         self.board_v += 1
 
     def _arrive(self, p):
-        """A fresh tank in front of the command centre, beside any that stand there."""
-        cx, cy, _, sy = self.map.sites[p.team]
-        spot = None
-        for row in range(4):
-            y = cy + (D.SPAWN[1] + 3 * row) * sy
-            for k in range(9):  # the middle first, then to either side
-                x = cx + D.SPAWN[0] + (k + 1) // 2 * (1 if k % 2 else -1) * D.SPAWN_GAP
-                if self._free(x, y):
-                    spot = spot or (x, y)
-                    break
-            if spot:
-                break
-        x, y = spot or self._near(cx, cy + D.SPAWN[1] * sy) or (cx, cy + D.SPAWN[1] * sy)
-        p.tank, p.foot = [x, y, math.pi / 2 * sy, 0.0], None
+        """A fresh tank on the command centre's bay, whoever else is there; beside the city if walls have filled the bay."""
+        x, y = self.map.sites[p.team][0] + D.SPAWN[0], self.map.sites[p.team][1] + D.SPAWN[1]
+        bay = [(x + k * D.SPAWN_GAP, y) for k in (0, -1, 1)]
+        bay = [q for q in bay if all(box_gap(*q, b) >= D.TANK_R for b in self.field.around(*q))]
+        x, y = next((q for q in bay if self._free(*q)), None) or (bay[0] if bay else self._near(x, y) or (x, y))
+        p.tank, p.foot = [x, y, math.pi / 2, 0.0], None
         p.hp, p.cd, p.cell_t, p.frozen, p.thaw = D.HEALTH, 0.0, 0.0, 0.0, 0.0
         p.hit_by = None
 
@@ -365,12 +357,11 @@ class Game(BaseGame):
         return [q for q in self._of(team) if q.pid in self.bots and q.tank and box_gap(q.tank[0], q.tank[1], (x, y, D.BUILD, D.BUILD)) < D.TANK_R]
 
     def _taken(self, team, x, y):
-        """Boxes a new building here may not touch: what stands, tanks (not the city's own bots: they make way), and the
-        ground where tanks arrive."""
+        """Boxes a new building here may not touch: what stands, and tanks (not the city's own bots: they make way)."""
         if type(x) is not int or type(y) is not int or abs(x) > 1 << 20 or abs(y) > 1 << 20:
             return []
         n, r = D.BUILD, D.TANK_R
-        return [*kept(self.map.sites[team]), *(self.field.solids[i] for i in self.field.near(x, y, n, n)),
+        return [*(self.field.solids[i] for i in self.field.near(x, y, n, n)),
                 *((q.tank[0] - r, q.tank[1] - r, 2 * r, 2 * r) for q in self.players.values()
                   if q.tank and not (q.team == team and q.pid in self.bots))]
 
@@ -439,7 +430,7 @@ class Game(BaseGame):
                 return self._no(p, "healthy")
             p.hp = D.HEALTH
         elif item in D.TURRETS or item in ("wall", "mine", "dfg", "bomb"):
-            why = self.field.why_not(item, p.tank, c, [q.tank for q in self.players.values() if q.tank], kept(c.site), at)
+            why = self.field.why_not(item, p.tank, c, [q.tank for q in self.players.values() if q.tank], at=at)
             if why:
                 return self._no(p, why)
             self.field.put(item, p.tank, p.team, p.pid, at)
@@ -831,7 +822,7 @@ class Game(BaseGame):
                 "cellSeconds": D.CELL_SECONDS, "health": D.HEALTH, "muzzle": D.MUZZLE,
                 "laser": {k: D.LASER[k] for k in ("every", "range", "speed")}, "rocket": {k: D.ROCKETS[k] for k in ("every", "range", "speed")}, "orbSlow": D.ORB_SLOW, "turret": {"range": D.TURRET_RANGE, "speed": D.TURRET_SPEED},
                 "perCity": D.PER_CITY, "items": list(D.ITEMS), "soon": [], "kinds": list(KINDS), "needs": D.NEEDS, "carry": D.CARRY, "cost": D.COST,
-                "orbCost": D.ORB_COST, "reach": D.REACH, "grid": D.GRID, "kept": [kept(s) for s in self.map.sites], "houseRange": D.HOUSE_RANGE,
+                "orbCost": D.ORB_COST, "reach": D.REACH, "grid": D.GRID, "houseRange": D.HOUSE_RANGE,
                 "houses": D.HOUSES_PER_BUILDING, "turretNear": D.TURRET_NEAR,
                 "orbable": D.ORBABLE_WORKS,
                 "limits": {"turret": D.TURRETS_MAX, "wall": D.WALLS_MAX, "mine": D.MINES_MAX, "dfg": D.DFGS_MAX, "house": D.HOUSES_MAX}}

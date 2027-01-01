@@ -3,7 +3,7 @@
 made there too and the fixture is written again (arcade/tools/tanks_drive_record.py)."""
 import math
 
-from .tanks_data import (SPAWN, ACCEL, BACK, CELL, DT, FWD, LEFT, REVERSE, RIGHT, SPEED, TANK_R, TURN, WALK, WALK_R)
+from .tanks_data import (ACCEL, BACK, CELL, DT, FWD, LEFT, REVERSE, RIGHT, SPEED, TANK_R, TURN, WALK, WALK_R)
 from .tanks_map import ROCK
 
 
@@ -79,11 +79,9 @@ def walk(site, x: float, y: float, a: float, keys: int) -> tuple:
     return x, y, math.atan2(dy, dx), WALK
 
 
-def kept(site) -> list:
-    """Ground of a site nobody may build on: one tank's place to arrive, no wider than the command centre."""
-    cx, cy, _, sy = site
-    y0 = cy + SPAWN[1] * sy
-    return [(cx - 3.0, y0 - 1.5, 6.0, 3.0)]
+def front(site) -> list:
+    """The ground before a command centre's bay. People may build there; bots leave it open, so that tanks get out."""
+    return [(site[0] - 3.0, site[1] + 3.0, 6.0, 3.0)]
 
 
 def cell_box(site) -> tuple:

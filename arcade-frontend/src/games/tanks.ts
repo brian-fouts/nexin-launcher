@@ -140,7 +140,7 @@ export default function tanks(c: GameCtx): GameClient {
   /** What a building may not touch, each with the words for it. The city's own bots aren't in it: they drive off. */
   const taken = (): [string, Box][] => {
     const at = clock.at(performance.now()), tank = (x: number, y: number): Box => [x - 0.95, y - 0.95, 1.9, 1.9], bots = new Set(hud.rows.filter((r) => r.team === team && r.name.endsWith("(bot)")).map((r) => r.n));
-    return [...(stat.kept[team] as Box[]).map((b): [string, Box] => ["Tanks arrive here", b]), ...things.around(eye.x, eye.y, 60).map((b): [string, Box] => ["Something stands here", b]),
+    return [...things.around(eye.x, eye.y, 60).map((b): [string, Box] => ["Something stands here", b]),
       ...[...others].filter(([n, o]) => !o.foot && !bots.has(n)).map(([, o]): [string, Box] => { const s = o.o.draw(at); return ["A tank is in the way", tank(s.x, s.y)]; }),
       ...(foot ? [] : [["Your tank is in the way", tank(own.at.x, own.at.y)] as [string, Box]])];
   };

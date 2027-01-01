@@ -5,7 +5,7 @@ import math
 import pytest
 
 from arcade.games import tanks_data as D
-from arcade.games.tanks import MENU, Game, kept
+from arcade.games.tanks import MENU, Game, front
 from arcade.tests.test_tanks import arm, game, put, run
 
 
@@ -150,14 +150,24 @@ def test_nonsense_builds_nothing(bad):
     assert len(city(g).buildings) == 2
 
 
-def test_nobody_builds_over_the_arrival_ground_or_a_tank():
-    g = game(1)
+def test_nobody_builds_over_a_tank_of_their_own_or_a_rival():
+    g = game(2)
     rich(g)
-    for x, y, w, h in kept(city(g).site):
-        build(g, "house", x=int(x) + (int(x) - 73) % 2, y=int(y) + (int(y) - 73) % 2)
-    put(g, "p1", 94, 74)
-    build(g, "house")
-    assert city(g).count("house") == 1 and len(heard(g, "no", why="room")) == 2
+    for pid in ("p1", "p2"):
+        put(g, pid, 94, 74)
+        assert build(g, "hospital") is None
+        put(g, pid, 200, 60)
+    assert build(g, "hospital") is not None
+
+
+def test_tanks_arrive_together_on_the_command_centres_bay():
+    g = game(8)
+    for p in g.players.values():
+        c = g.cities[p.team]
+        g._arrive(p)
+        assert c.centre.on_bay(*p.tank[:2]) and p.tank[2] == math.pi / 2
+    a, b = (p for p in g.players.values() if p.team == 0)
+    assert a.tank != b.tank  # side by side while there is room
 
 
 def test_a_building_stops_tanks_but_its_bay_lets_them_in():
@@ -401,23 +411,20 @@ def test_a_house_goes_on_all_open_ground_near_the_centre():
             rock = any(g.map.at(x + i + 0.5, y + j + 0.5) for i in range(6) for j in range(6))
             if not own and not rock and not c.fits(g.map, x, y, g._taken(0, x, y)):
                 no.append((x - cx, y - cy))
-    assert all(-9 < x < 3 and 2 < y < 8 for x, y in no)  # only the one tank's place in front of the centre
+    assert not no
 
 
-def test_a_tank_arrives_beside_the_city_when_its_front_is_built_up():
+def test_a_tank_arrives_beside_the_bay_when_walls_fill_it():
     g = game(1)
-    c = rich(g)
-    p = g.players["p1"]
-    for x in range(c.site[0] - 21, c.site[0] + 20, 6):
-        for y in range(c.site[1] + 9, c.site[1] + 30, 6):
-            p.tank[:] = [c.site[0], c.site[1] + 50.0, 0.0, 0.0]
-            build(g, "house", x=x, y=y)
+    c, p = city(g), g.players["p1"]
+    for k in range(3):
+        g.field.put("wall", (0, 0, 0, 0), 0, "p1", at=(c.site[0] - 2 + 2 * k, c.site[1] + 2.0))
     g._arrive(p)
     assert not any(a < p.tank[0] < a + w and b < p.tank[1] < b + h for a, b, w, h in g.field.solids.values())
 
 
-@pytest.mark.parametrize("x,y", [(-9, 3), (3, 3), (-9, -3), (3, -3), (-9, 5), (3, 5)])
-def test_buildings_stand_wall_to_wall_with_the_centre_and_beside_its_front(x, y):
+@pytest.mark.parametrize("x,y", [(-9, 3), (3, 3), (-9, -3), (3, -3), (-3, 3), (-5, 3), (-3, -9)])
+def test_buildings_stand_wall_to_wall_with_the_centre_and_before_its_bay(x, y):
     """The owner's spot was the first: left of the centre's front, refused by an invisible strip kept for arriving tanks."""
     g = game(1)
     c = city(g)

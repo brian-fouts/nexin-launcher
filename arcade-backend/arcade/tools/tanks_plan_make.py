@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 from arcade.games import tanks_data as D
 from arcade.games import tanks_map
 from arcade.games import tanks_plans as P
-from arcade.games.tanks import kept
+from arcade.games.tanks import front
 from arcade.games.tanks_city import share_houses
 
 HALF, N, G = P.HALF, P.N, P.G
@@ -53,7 +53,7 @@ def draw(style, sy, seed):
     sheet = P.Sheet(m, site)
     ground = bytes(sheet.at)
     free = bytearray(ground)  # what nothing may be built on
-    for x, y, w, h in kept(site):
+    for x, y, w, h in front(site):
         s = P.Sheet.__new__(P.Sheet)
         s.x0, s.y0, s.at = sheet.x0, sheet.y0, free
         s.box(x, y, w, h, 3)
