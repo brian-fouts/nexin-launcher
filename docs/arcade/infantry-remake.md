@@ -1,6 +1,6 @@
 # Infantry remake (DRAFT, no name yet)
 
-Status: **design questions open (6/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (7/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -53,7 +53,7 @@ Test for every new rule: if it would fit Capture the Flag just as well, it proba
 
 1. Pick a class and gear in the safe area.
 2. Move out with your squad, on foot or in a vehicle.
-3. Fight over the objective; engineers dig in, medics keep people up.
+3. Fight over the objective; engineers dig in, medics keep people alive.
 4. Earn money, go back in better equipped or as a different class.
 
 ## Open questions (fixed list of 10, asked in order, shown as "n/10")
@@ -66,7 +66,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 4. ~~Classes~~ answered 2027-01-02: rifleman, heavy, medic, engineer, infiltrator; jump trooper later.
 5. ~~Gear and money~~ answered 2027-01-02: money and gear reset every match; your score is kept for good.
 6. ~~Moving and shooting~~ answered 2027-01-02: mouse aim, strafing to dodge, a small amount of momentum, energy bar.
-7. **Getting shot.** How fast you die, whether medics revive, where and when you come back.
+7. ~~Getting shot~~ answered 2027-01-02: dead at once, back after about 10 seconds, no reviving.
 8. **Vehicles, gunner seats and turrets.** Which ones, and which belong in the first version.
 9. **Look.** Setting, camera angle, and how dark the dark is.
 10. **Name.**
@@ -87,6 +87,17 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, Q6/10 moving and shooting (A = mouse aim with a little weight, bouncing bullets, energy bar):
   > "A. you can strafe with A and D, which is the main way that bullets are dodged. the players have a small amount of
   > momentum, so without any user input, they will stop gradually over about 1 second"
+- 2027-01-02, Q7/10 getting shot:
+  > "Dead at once. You respawn after about 10 seconds; medics only heal the living"
+
+## Rules: health and dying
+
+- At zero health you are **dead at once**. There is no downed state and no reviving.
+- You come back after **about 10 seconds**, in the safe area (*default*), and can change class and shop while you wait
+  (*default*).
+- You keep your money and bought gear when you die; used ammo and grenades stay used (*default*).
+- About 2 to 3 seconds of steady hits kill a rifleman (*default*), so there is time to dodge, fall back or be healed.
+- Health doesn't come back on its own in a fight. A medic is the quick way; the safe area also heals (*default*).
 
 ## Rules: moving and shooting
 
@@ -118,7 +129,7 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 |---|---|
 | Rifleman | the all-rounder, and the best choice when playing alone |
 | Heavy | slow and armoured; big guns and rockets against turrets and vehicles |
-| Medic | heals teammates and gets them back up (how: Q7) |
+| Medic | heals living teammates; can't bring back the dead |
 | Engineer | builds and repairs turrets and barricades, which is how a base gets held |
 | Infiltrator | hard to see, good at slipping past a defence |
 | Jump trooper (later) | hops over walls |
