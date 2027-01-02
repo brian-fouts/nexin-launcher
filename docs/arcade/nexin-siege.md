@@ -135,6 +135,9 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > instantly but it does happen quite fast. anywhere from a few seconds for something small like a barricade to about a
   > minute for a vehicle. they can walk away from a partially built item, which will be very easy to destroy if attacked,
   > but will not lose build progress"
+- 2027-01-02, grenades:
+  > "grenades are extremely important. this is how you attack around corners (by bouncing grenades off a wall), and how
+  > you damage most things the engineer builds"
 - 2027-01-02, last questions 1/3, holding a flag:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
 - 2027-01-02, last questions 2/3, catching an infiltrator:
