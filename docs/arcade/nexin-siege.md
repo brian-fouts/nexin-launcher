@@ -141,6 +141,10 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, two kinds of grenades (their blast hurts your own side and yourself):
   > "there are 2 types of grenades: frag grenades (as described) and smoke grenades that do damage over time and limit
   > visibility. grenades will damage yourself and your allies if in range of the blast"
+- 2027-01-02, the repelling pulse:
+  > "each player is able to hold 1 or 2 charges of a repelling pulse. heavies get 2, everyone else gets 1. this will fling
+  > any enemy projectile away that is within its area of effect. when used effectively, this can basically kill an enemy
+  > with their own grenade that they threw at you"
 - 2027-01-02, last questions 1/3, holding a flag:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
 - 2027-01-02, last questions 2/3, catching an infiltrator:
@@ -472,7 +476,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6 | **Infiltrator** | Invisibility, shimmer, the engineer's sensor, the blade from behind, the plasma sniper and its scope | game-dev, artist | same |
 | 6b | **Ballistic and energy weapons** | Buy ammo; energy core; plasma sniper without ammo; then the plasma rifle and carbine, once their models and sounds are made | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
-| 6c | **Grenades** | Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
+| 6c | **Grenades and the pulse** | A repelling pulse (heavies hold 2 charges, everyone else 1) that flings enemy projectiles away, grenades too. Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
 | 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; replaces the four safe areas | game-designer, game-dev, artist | same |
 | 7c | **Minerals and ammo packs** | Scarce minerals in a handful of places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs | game-designer, game-dev, artist | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
