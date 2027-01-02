@@ -7,15 +7,16 @@ import { SHIMMERS, FORGET_S, EASE_S, SiegeShimmers } from "./siegeKitShimmer";
 import { SCOPE_M, SCOPE_V, ScopeView } from "./siegeArtScope";
 import { LANDS_S, UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, SMALLS, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import type { MapPicture } from "./siegeMapArt";
-import { BURNS, MARKS, STAIN_S, SiegeMarks } from "./siegeMarks";
+import { BURNS, MARKS, SCORCHES, STAIN_S, SiegeMarks } from "./siegeMarks";
 import { CLASSES, ENERGY_GUNS, GUNS, isEnergy } from "./siegeArtGuns";
 import { CAMERA_DOWN, SUN } from "./siegeKit";
 import { PIECE, SHOT_Y, SiegeScene } from "./siegeScene";
-import { PART_NAMES, assembleBuilt } from "./siegeKitBuilt";
+import { PART_NAMES, ROCK, SiegeBuilts, assembleBuilt } from "./siegeKitBuilt";
 import { stickArt } from "./siegeStickMan.fixture";
 
 const DT = 1 / 60, art = stickArt(), bones = art.names.length;
 const man = (x: number, y: number, o: Partial<SoldierView> = {}): SoldierView => ({ x, y, vx: 0, vy: 0, a: 0, enemy: false, ...o });
+const parts = () => { const g = new THREE.Group(); for (const n of PART_NAMES) { const b = new THREE.BoxGeometry(); b.setAttribute("uv1", b.getAttribute("uv")); const k = new THREE.Mesh(b, new THREE.MeshStandardMaterial()); k.name = n; g.add(k); } return g; };
 const crowd = (): SiegeCrowd => { const c = new SiegeCrowd(art); c.view(50, 50, 20, 13); return c; };
 const batches = (c: SiegeCrowd) => c.root.children.filter((o) => !(o as THREE.BatchedMesh).isBatchedMesh).map((o) => (o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry);
 const drawn = (c: SiegeCrowd) => batches(c).map((g) => g.instanceCount);
@@ -307,5 +308,17 @@ describe("grenades, smoke and the pulse", () => {
     c.view(0, 0, 50, 50); const step = () => { c.set("a", man(0, 0)); c.set("h", man(3, 0, { cls: "heavy" })); c.update(DT); };
     step(); expect(on(-SMALLS)).toBe(3); c.threw("a", "grenade-smoke"); step(); step(); expect(on(-SMALLS)).toBe(4); for (let i = 0; i < 20; i++) step(); expect(on(-SMALLS)).toBe(3);
     c.pulses("a"); for (let i = 0; i < 30; i++) step(); c.dispose();
+  });
+  it("lets a blast answer: what stands near rocks and settles, a wall spares it, plates come off where it gets worse", () => {
+    const b = new SiegeBuilts(assembleBuilt(parts()), { puff: () => {} }), m = new THREE.Matrix4(), up = new THREE.Vector3(), plates = vi.fn(); b.onPlate = plates; b.view(0, 0, 20, 20);
+    const lean = () => { b.update(DT); b.root.getMatrixAt(0, m); up.setFromMatrixColumn(m, 1).normalize(); return up.angleTo(new THREE.Vector3(0, 1, 0)); };
+    b.set("a", { kind: "gun", x: 2, y: 0, a: 0, enemy: false, health: 0.9 }); expect(lean()).toBeLessThan(1e-6);
+    b.shake(0, 0, 3, () => 0.5); expect(lean()).toBeLessThan(1e-6); // behind a wall
+    b.shake(0, 0, 3); let top = 0, away = 0; for (let i = 0; i < 24; i++) { const l = lean(); if (l > top) { top = l; away = up.x; } } expect(top).toBeGreaterThan(0.02); expect(top).toBeLessThanOrEqual(ROCK); expect(away).toBeGreaterThan(0); for (let i = 0; i < 4; i++) lean(); expect(lean()).toBeLessThan(1e-6);
+    b.set("a", { kind: "gun", x: 2, y: 0, a: 0, enemy: false, health: 0.6 }); b.set("a", { kind: "gun", x: 2, y: 0, a: 0, enemy: false, health: 0.55 }); expect(plates).toHaveBeenCalledTimes(1); b.dispose();
+  });
+  it("keeps the newest two dozen scorches for a minute, and no stain is lost to them", () => {
+    const k = new SiegeMarks(), n = () => { const h = (k.mesh.geometry.getAttribute("how") as THREE.BufferAttribute).array; let c = 0; for (let i = 0; i < h.length; i += 4) if (h[i + 1] > 0) c++; return c; };
+    k.stain(0, 0, 1, 0); for (let i = 0; i < 40; i++) k.scorch(i, 0, 1.9, () => 1); k.update(DT); expect(n()).toBe(2 + SCORCHES); for (let i = 0; i < 50; i++) k.update(1); expect(n()).toBe(SCORCHES); for (let i = 0; i < 12; i++) k.update(1); expect(n()).toBe(0); k.dispose();
   });
 });

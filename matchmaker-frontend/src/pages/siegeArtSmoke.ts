@@ -68,9 +68,9 @@ float inside(int i, vec2 g, float rough) { vec2 d = g - uC[i].xy; float l = leng
  return min(uC[i].z - rough * min(1., uC[i].z), mix(texelFetch(uWays, ivec2(j, i), 0).r, texelFetch(uWays, ivec2((j + 1) % ${WAYS}, i), 0).r, f)) - l; }
 void main() {
  int me = int(vH.x + .5); bool sheet = vH.y < -.5; vec4 own = uE[me]; // holes, pale, bulge, seed
- float big = n2(vG * 1.5 + vec2(uT * .16, -uT * .11)), fine = n2(vG * 4.3 - vec2(uT * .12, uT * .2)), rough = .0 + .24 * big + .2 * fine - own.z * .25, e = -1., up = 0.;
+ float big = n2(vG * 1.5 + vec2(uT * .16, -uT * .11)), fine = n2(vG * 4.3 - vec2(uT * .12, uT * .2)), rough = .0 + .24 * big + .2 * fine - own.z * .25, e = -1., up = 0., mine = -1., other = -1.;
  for (int i = 0; i < ${CLOUDS}; i++) { if (i >= uN) break; if (uE[i].x > 0. && i != me) continue;
-  float q = inside(i, vG, rough); e = max(e, q); if (q > -.05) { vec2 d = vG - uC[i].xy; up = max(up, sqrt(max(0., uC[i].z * uC[i].z - d.x * d.x)) - d.y); } }
+  float q = inside(i, vG, rough); e = max(e, q); if (i == me) mine = q; else if (uE[i].x <= 0.) other = max(other, q); if (q > -.05) { vec2 d = vG - uC[i].xy; up = max(up, sqrt(max(0., uC[i].z * uC[i].z - d.x * d.x)) - d.y); } }
  if (e <= 0.) discard;
  up = clamp(up * ${f(1 / ASIDE)}, 0., ${f(SMOKE_H)}); gl_FragDepth = (vD.x + vD.y * up) * .5 + .5;
  vec3 s; float a, fold; // its slope, its cover, how open its folds are
@@ -85,10 +85,10 @@ void main() {
  lit += lip * (.02 + .3 * fine) - under * .3 - (1. - smoothstep(.55, 1.15, e)) * smoothstep(.42, .8, e) * .14;
  vec3 c = mix(uFold * .8, uFold, smoothstep(-.1, .2, lit)); c = mix(c, uMean, smoothstep(.16, .52, lit)); c = mix(c, uTop, smoothstep(.56, 1.02, lit)); c = mix(c, uPale, own.y * .65);
  a *= mix(.25, 1., smoothstep(0., ${f(RIM)}, e + (fine - .5) * .3)) * smoothstep(0., .1, e);
- if (own.x > 0.) { mat2 m = mat2(.8, .6, -.6, .8); vec2 g = m * vG + (vec2(n2(vG * 2.3 + 5.), n2(vG * 2.3 - 8.)) - .5) * .9; float h = n2(g * 1.3 + own.w * 5.) * .5 + n2(m * g * 3.1 - own.w * 3.) * .3 + n2(g * 7.3) * .2; a *= smoothstep(own.x, own.x + .34, h + .17 * (1. - own.x)); } // at its end it is torn open all over
- if (uSight.w > 0.) { // from inside: wisps drift over him and who is near, and the smoke closes in rags beyond
-  float wisp = n2(vG * 1.1 + vec2(uT * .5, uT * .28)) * .6 + n2(vG * 2.9 - vec2(uT * .3, uT * .55)) * .4, rag = smoothstep(.0, 1., (length(vG - uSight.xy) - uSight.z) / ${f(CLEAR_RIM)} - (wisp - .25) * 1.1 + .1);
-  a *= mix(1., mix(sheet ? .1 + .5 * smoothstep(.35, .8, wisp) : .03 + .12 * smoothstep(.4, .8, wisp), 1., rag * step(uSight.z, length(vG - uSight.xy))), uSight.w); }
+ if (own.x > 0.) { mat2 m = mat2(.8, .6, -.6, .8); vec2 g = m * vG + (vec2(n2(vG * 2.3 + 5.), n2(vG * 2.3 - 8.)) - .5) * .9; float h = n2(g * 1.3 + own.w * 5.) * .5 + n2(m * g * 3.1 - own.w * 3.) * .3 + n2(g * 7.3) * .2; a *= smoothstep(own.x - .06, own.x + .5, h + .2 * (1. - own.x)) * (1. - .35 * own.x); } // at its end it is torn open all over
+ a *= smoothstep(-1.7, -.9, mine - other); // well inside another cloud that one's lumps are enough
+ a = min(1., (a - .14) * 1.2); if (a <= 0.) discard; // the last faint fringe of a lump costs a layer and can't be seen
+ if (uSight.w > 0.) { float far = clamp((length(vG - uSight.xy) + (big - .5) * .3 - 1.) / (uSight.z + ${f(CLEAR_RIM)} - 1.), 0., 1.); a *= mix(1., sheet ? .2 + .8 * far : .05 + .95 * far * far, uSight.w); } // from inside: the same smoke, a quarter at his feet and thicker with every step; the sheet under the lumps keeps it without holes
  if (a < .01) discard; gl_FragColor = vec4(c, a);
 #include <colorspace_fragment>
 }` }))

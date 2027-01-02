@@ -214,7 +214,7 @@ const SINK = 0.06, MAX_SINK = 0.18
 
 const ARM_STATES = ['aim', 'fire', 'low', 'reload', 'hit', 'throw', 'heal', 'knife', 'recharge'] as const
 /** rad: how far the gun dips while his arm throws the pulse, how far he bows in the smoke and how far a cough jerks him; how big a grenade is in his hand (siegeArtBlasts.ts) */
-const SHOVE_DIP = 0.5, BOW = Math.PI / 15, JERK = 0.17, IN_HAND = 1.7
+const SHOVE_DIP = 0.5, BOW = Math.PI / 15, JERK = 0.3, IN_HAND = 1.7
 /** parts of a reload between which the left hand leaves the gun for the magazine */
 const MAG_OUT = [0.14, 0.75] as const
 /** a recharge: how far the barrel goes down, when his left hand leaves for the lever, has it, has pulled it, lets go and is
