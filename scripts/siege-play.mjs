@@ -364,7 +364,7 @@ async function plasma() {
 async function pulse() {
   const ann = await page("Test Ann"), bo = await page("Test Bo"); await arrive(ann, bo); await sleep(600); const b0 = await box(ann), Y = 31.5, N = (await ann.now()).n, B = (await bo.now()).n;
   const sees = (p, n) => p.js(`(()=>{const m=__siege.others().men.get(${n});return m?(m.ghost?'ghost':'seen'):''})()`), left = (p) => p.js("[__siege.me.s.grenades,__siege.me.s.smokes,__siege.me.s.pulses]"), log = (p) => p.js("document.querySelector('.sg-bar').innerText.replace(/\\s+/g,' ')");
-  await tap(ann, "c"); await click(ann, ".sg-job", "Heavy"); await tap(ann, "b"); await click(ann, ".sg-card", "Smoke"); await tap(ann, "b"); await sleep(400); check("a heavy has two frags, the smoke grenade he bought and two pulses", (await left(ann)).join() === "2,1,2", (await left(ann)).join());
+  await tap(ann, "c"); await click(ann, ".sg-job", "Heavy"); await until(async () => (await left(ann))[2] === 2, 5000); await sleep(300); await tap(ann, "b"); await click(ann, ".sg-card", "Smoke"); await until(async () => (await left(ann))[1] === 1, 5000); await tap(ann, "b"); await sleep(400); check("a heavy has two frags, the smoke grenade he bought and two pulses", (await left(ann)).join() === "2,1,2", (await left(ann)).join());
   await tap(bo, "b"); await click(bo, ".sg-card", "Frag"); await click(bo, ".sg-card", "Frag"); await bo.shot("p0-shop"); const cut = await fits(bo, ".sg-shop"); check("the shop fits", !cut, cut); await tap(bo, "b"); await tap(ann, " "); check("no pulse inside a safe area", (await left(ann))[2] === 2);
   const meet = async () => { await Promise.all([go(ann, 47, Y), go(bo, 54, Y)]); await face(ann, 54, Y); await face(bo, 47, Y); await sleep(500); };
   await meet(); check("they see each other", (await sees(ann, B)) === "seen" && (await sees(bo, N)) === "seen");
@@ -386,7 +386,7 @@ async function pulse() {
     // she presses as she sees it lie before her, about a second after the throw
     const near = await until(() => ann.js("__siege.flights().list.some(f=>!f.ours&&f.w.n===9&&f.left<17)"), 3000); await ann.key(" ", true); await sleep(30); await ann.shot(`p5-pulse-${k}`); await ann.key(" ", false); if (near) flung += await ann.js("__siege.perf.flung");
     await sleep(350); await ann.shot(`p6-flung-${k}`); await sleep(900); await ann.shot(`p7-boom-${k}`); await bo.shot(`p7-boom-bo-${k}`); won = /blew up Test Bo/.test(await ann.js("document.querySelector('.hud-log').innerText"));
-    console.log(`try ${k}: Bo had ${n.hp}, now ${(await bo.now()).hp}; Ann ${(await ann.now()).hp}, at ${Math.hypot((await ann.now()).x - n.x, (await ann.now()).y - n.y).toFixed(1)} m; flung ${flung}; ${(await log(ann)).slice(0, 200)}`);
+    console.log(`try ${k} at ${await ann.js("document.body.innerText.match(/(\\d+) ms/)?.[1]")} ms: Bo had ${n.hp}, now ${(await bo.now()).hp}; Ann ${(await ann.now()).hp}, at ${Math.hypot((await ann.now()).x - n.x, (await ann.now()).y - n.y).toFixed(1)} m; flung ${flung}; ${(await log(ann)).slice(0, 200)}`);
     if (!won) await sleep(300);
   }
   check("a grenade she flung back killed who threw it", won && flung > 0); const kills = await ann.js(`[__siege.people.get(${N}).kills,__siege.people.get(${B}).deaths]`); check("and the kill is hers", kills[0] >= 1, kills.join());

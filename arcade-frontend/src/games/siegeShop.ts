@@ -7,7 +7,7 @@ export type Order = { act: "buy"; what: string[] } | { act: "take" | "put"; what
 /** The picture of a thing. */
 const PICTURES: Record<string, string> = { grenade: "grenade-frag", smoke: "grenade-smoke" };
 /** "" while there is no picture of it yet. */
-export const pictureOf = (k: string): string => { const p = PICTURES[k] ?? k, has = (q: string): q is SiegeItem => (SIEGE_ITEMS as readonly string[]).includes(q); return has(p) ? siegeItemUrl(p) : k in PICTURES ? siegeItemUrl("grenade") : ""; };
+export const pictureOf = (k: string): string => { const p = PICTURES[k] ?? k, has = (q: string): q is SiegeItem => (SIEGE_ITEMS as readonly string[]).includes(q); return has(p) ? siegeItemUrl(p) : ""; };
 const el = (tag: string, cls: string, ...kids: HTMLElement[]): HTMLElement => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 const say = (e: HTMLElement, t: string): void => { if (e.textContent !== t) e.textContent = t; };
 /** A press is this popover's alone: never a shot in the game under it. */

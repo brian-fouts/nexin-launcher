@@ -363,7 +363,7 @@ class Field:
             self.tell("pulse", s.x, s.y, n=s.n)
         elif did in (THREW, SMOKED):
             self.lobs.append(Lob(self.next_id(), s, s.a, D.GRENADE if did == THREW else D.SMOKE))
-            self.tell("throw", s.x, s.y, n=s.n)
+            self.tell("throw", s.x, s.y, n=s.n, **({"smoke": 1} if did == SMOKED else {}))
 
     def _stab(self, s: Soldier, w) -> None:
         """A blade: the nearest enemy right before him is hit at once, far harder from behind; else what an enemy built there. As a shot, it

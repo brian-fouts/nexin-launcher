@@ -34,8 +34,7 @@ const CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http:/
 /** What is flung, as its picture is called. */
 type Kind = "bullet" | "plasma" | "rocket" | "frag" | "smoke";
 const kindOf = (f: Flight): Kind => (f.w.n === GRENADE_N ? "frag" : f.w.n === SMOKE_N ? "smoke" : f.w.blast || f.w === TURRET_ROCKET ? "rocket" : f.w.energy ? "plasma" : "bullet");
-/** Pictures and sounds of smoke and the pulse. TODO(art 6c): part of SiegeScene and SiegeSounds once the artist's are in. */
-interface SmokeArt { smoke(id: string, c: { x: number; y: number; r: number; age: number; left: number }): void; inSmoke(sight: number | null): void; pulse(id: string, x: number, y: number, r: number, seconds: number): void; flung(kind: Kind, x: number, y: number, dx: number, dy: number): void }
+/** TODO(art 6c): part of SiegeSounds once the artist's are in. */
 interface SmokeSounds { smoke(x: number, y: number): void; pulse(x: number, y: number): void; cough(x: number, y: number): void; clank(x: number, y: number, kind: Kind): void }
 
 export default function siege(c: GameCtx): GameClient {
@@ -44,7 +43,7 @@ export default function siege(c: GameCtx): GameClient {
   let stat: any = null, gone = false, opening = false, failed = false, last = 0, acc = 0, heard = 0, lastU = 0, saidU = 0, toldAspect = 0;
   let M: SiegeMap | null = null, scene: SiegeScene | null = null, fog: Fog | null = null, others: Others | null = null, flights: Flights | null = null, smokes: Smokes | null = null, works: Works | null = null, cars: Cars | null = null, renderer: THREE.WebGLRenderer | null = null;
   let match: Match = { flags: [], holder: -1, count: 0, need: 0 }, start: [number, number][] = [], serverS = 0, serverAt = 0, reloading = false, hudDue = 0;
-  const more = (): Partial<SmokeArt> => scene as unknown as Partial<SmokeArt>, noise = sounds as unknown as Partial<SmokeSounds>;
+  const noise = sounds as unknown as Partial<SmokeSounds>;
   const early: [any, any][] = [], people = new Map<number, Person>(), teams = new Map<number, string>(), known = new Set<number>();
   const mouse = { x: 0, y: 0, on: false }, cam = { x: 50, y: 50 }, aim = { x: 0, y: 0 };
   let paid = 0, pushed = 0, reach = 8, facing = 0, batch: { n: number; k: number[]; a: number[] } | null = null, aimed = { reach: 0, till: -1 }, view = { half: 23, aspect: 2, px: 28 }, W = 1280, H = 486;
@@ -121,7 +120,7 @@ export default function siege(c: GameCtx): GameClient {
   };
   /** These were flung away just now. */
   const fling = (of: readonly Flight[]): void => {
-    for (const f of of) { const v = Math.hypot(f.q.vx, f.q.vy) || 1, kind = kindOf(f); more().flung?.(kind, f.q.x, f.q.y, f.q.vx / v, f.q.vy / v); noise.clank?.(f.q.x, f.q.y, kind); perf.flung++; }
+    for (const f of of) { const v = Math.hypot(f.q.vx, f.q.vy) || 1, kind = kindOf(f); scene?.flung(kind, f.q.x, f.q.y, f.q.vx / v, f.q.vy / v); noise.clank?.(f.q.x, f.q.y, kind); perf.flung++; }
   };
   const nearest = (x: number, y: number): string => {
     let best = "", d = 1.5 * 1.5;
@@ -142,7 +141,7 @@ export default function siege(c: GameCtx): GameClient {
     if (e[0] === "wreck") { wrecked(e[1] / 100, e[2] / 100); return; }
     if (e[0] === "clang") { sounds.at("plate", e[1] / 100, e[2] / 100); return; }
     if (e[0] === "stab") { if (String(e[3]) !== id) { S.stabbed(String(e[3])); sounds.at("blade", e[1] / 100, e[2] / 100); } return; }
-    if (e[0] === "throw") { if (String(e[3]) !== id) { S.threw(String(e[3])); sounds.at("throw", e[1] / 100, e[2] / 100); } return; }
+    if (e[0] === "throw") { if (String(e[3]) !== id) { S.threw(String(e[3]), e[4] ? "smoke" : "frag"); sounds.at("throw", e[1] / 100, e[2] / 100); } return; }
     if (e[0] === "pulse") { if (String(e[3]) !== id) pulsed(String(e[3]), e[1] / 100, e[2] / 100, JOBS[others!.men.has(e[3]) ? looks(others!.men.get(e[3])!.look).cls : "rifleman"].r); return; }
     if (e[0] !== "hit" && e[0] !== "dead") return;
     const who = String(e[3]), a = e[4] / 100, x = e[1] / 100, y = e[2] / 100, own = who === id;
@@ -151,7 +150,7 @@ export default function siege(c: GameCtx): GameClient {
     S.died(who, Math.cos(a), Math.sin(a)); sounds.at("die", x, y, own);
     if (!own) others!.gone(e[3]);
   };
-  const pulsed = (id: string, x: number, y: number, r: number): void => { more().pulse?.(id, x, y, PULSE_R + r, PULSE_STEPS * DT); noise.pulse?.(x, y); perf.pulses++; };
+  const pulsed = (id: string, x: number, y: number, r: number): void => { scene?.pulse(id, x, y, PULSE_R + r, PULSE_STEPS * DT); noise.pulse?.(x, y); perf.pulses++; };
   /** vehicles that are told of no more, and the step that was: one that blew up is gone from the same update as the news of it */
   const lately = new Map<number, number>();
   const wrecked = (x: number, y: number): void => {
@@ -231,7 +230,7 @@ export default function siege(c: GameCtx): GameClient {
       }
       if (did === PULSED) { F.pulse(me.s.x, me.s.y, me.s.r, facing); pulsed(String(me.num), me.s.x, me.s.y, me.s.r); }
       fling(F.push(me.n));
-      if (did === THREW || did === SMOKED) { S.threw(String(me.num)); sounds.at("throw", me.s.x, me.s.y, true); }
+      if (did === THREW || did === SMOKED) { S.threw(String(me.num), did === SMOKED ? "smoke" : "frag"); sounds.at("throw", me.s.x, me.s.y, true); }
       if (me.alive && me.s.reload > 0 && !wasLoading && !reloading) { S.reload(String(me.num)); sounds.reload(me.s.w.reload, art(gunOf(me.s.w.n))); }
       if (reloading && !(me.alive && me.s.reload > 0) && !(me.alive && me.s.w === w && me.s.ammo >= w.magazine - 1)) sounds.cut();
       if (me.alive && w.energy && !me.s.ammo && k & 16 && !(was & 16)) sounds.empty();
@@ -319,10 +318,10 @@ export default function siege(c: GameCtx): GameClient {
       const q = f.q, v = Math.hypot(q.vx, q.vy) || 1, m = part * (f.behind > 0 ? 2 : 1) * DT, x = q.x + q.vx * m, y = q.y + q.vy * m;
       if (M!.at(Math.floor(x), Math.floor(y)) === 1) continue;
       if (!f.ours && !fog!.open(x, y) && !f.bounced) continue; // through smoke you see it
-      if (isLob(f.w.n)) (S.grenade as (id: string, x: number, y: number, height: number, kind: Kind) => void).call(S, f.key, x, y, f.late || !(q.vx || q.vy) ? 0 : lobHeight(q.over - part * (f.behind > 0 ? 2 : 1), f.of), kindOf(f)); else if (f.w.blast || f.w === TURRET_ROCKET) S.rocket(f.key, x, y, q.vx / v, q.vy / v); else if (f.w.energy) S.plasma(x, y, q.vx / v, q.vy / v, f.run + f.w.speed * m, energy(f.w.n)); else S.bullet(x, y, q.vx / v, q.vy / v, f.run + f.w.speed * m, f.bounced);
+      if (isLob(f.w.n)) S.grenade(f.key, x, y, f.late || !(q.vx || q.vy) ? 0 : lobHeight(q.over - part * (f.behind > 0 ? 2 : 1), f.of), f.w.n === SMOKE_N ? "smoke" : "frag"); else if (f.w.blast || f.w === TURRET_ROCKET) S.rocket(f.key, x, y, q.vx / v, q.vy / v); else if (f.w.energy) S.plasma(x, y, q.vx / v, q.vy / v, f.run + f.w.speed * m, energy(f.w.n)); else S.bullet(x, y, q.vx / v, q.vy / v, f.run + f.w.speed * m, f.bounced);
     }
-    for (const q of smokes!.list) more().smoke?.(q.key, { x: q.c.x, y: q.c.y, r: q.c.r, age: (q.c.age + part) * DT, left: (SMOKE_STEPS - q.c.age - part) * DT });
-    more().inSmoke?.(choking() ? SMOKE_SEES : null);
+    for (const q of smokes!.list) S.smoke(q.key, { x: q.c.x, y: q.c.y, r: q.c.r, age: (q.c.age + part) * DT, left: (SMOKE_STEPS - q.c.age - part) * DT });
+    S.inSmoke(choking() ? SMOKE_SEES : null);
     match.flags.forEach((f, i) => S.flag(i + 1, { state: f[3] ? "carried" : start.some(([x, y]) => Math.abs(x - f[0]) < 0.2 && Math.abs(y - f[1]) < 0.2) ? "planted" : "dropped", x: f[0], y: f[1], by: f[3] ? String(f[3]) : undefined }));
     S.update(dt);
     sounds.ear(cam.x, cam.y, view.half, H / 2 / view.px / SIN); sounds.update(dt);

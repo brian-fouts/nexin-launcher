@@ -395,6 +395,18 @@ def test_bullets_hardly_scratch_what_is_built_and_grenades_break_it():
     assert D.on_car(D.GRENADE) == 1 and D.on_car(W["launcher"]) == 2.5
 
 
+def test_a_page_is_told_which_grenade_somebody_throws():
+    g = game(2, teams=[0, 1])
+    s = put(g, "p1", 46, Y)
+    s.smokes = s.grenades = 1
+    for key, tail in ((D.SMOKES, [s.n, 1]), (D.THROW, [s.n])):
+        g.events.clear()
+        g.event_steps.clear()
+        hold(g, "p1", key, 0.0, 12)
+        assert [json.loads(e[3])[3:] for e in g.events if '"throw"' in e[3]] == [tail]
+        hold(g, "p1", 0, 0.0, 20)
+
+
 def test_the_oldest_cloud_makes_room():
     g = game(2)
     a = put(g, "p1", 46, Y)

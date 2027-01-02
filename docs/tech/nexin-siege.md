@@ -298,7 +298,7 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Who sees what is decided in one place:** `Eyes.sees(x, y)` in `siege_sight.py`: box, walls or scope, then smoke, asked only of clouds that reach into the view. Pages, bots, turrets and sensors ask it; a test fails if another file reads a field or asks for smoke.
   `Eyes.open` is the same without smoke, for what flies and for the smoke itself. Facing and the team's eyes (6c2) go in there.
 - **On the wire:** `me` has three more numbers at its end: smoke grenades, charges, steps until the next charge. `o` is a cloud, once, when its edge or middle comes into view: `[id, x, y, age, the input it was thrown on if it is yours]`. `z` is a shot or grenade that a pulse turned round,
-  once a turn: `[id, x, y, vx, vy, bounces, over, left, your side's]`. Event `pulse` `[x, y, who]`. A soldier's `doing` has 256 in smoke. A grenade's `over` is the steps it still flies.
+  once a turn: `[id, x, y, vx, vy, bounces, over, left, your side's]`. Event `pulse` `[x, y, who]`; `throw` ends in 1 for a smoke grenade. A soldier's `doing` has 256 in smoke. A grenade's `over` is the steps it still flies.
 - **Own things ahead of the server:** the page sends the reach of a throw with the input and keeps sending it for 20 steps, so both fly the same. The server's row takes over the page's by the input's number; over 0.3 m off, its flight is taken. A pulse's flings are kept with what flew before, and
   flown on as if nothing had been, once the server used that input and told of none.
 - **Fair at 180 ms:** see "Step 6c as built" in the plan. The server looks back at most 4 steps, only in the step of the press, and only at projectiles.
