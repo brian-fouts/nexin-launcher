@@ -583,4 +583,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   running game. Engine sound: recordings chosen, not downloaded yet (Epidemic Sound, military vehicles: "Tank, T-72, Exterior, Engine
   Idle, 1400 Rpm, Close" and "Tank, BMP 1, 31, Exterior, Normal Movement, RPM, Tracks").
 - 2027-01-02: **Hold'em and Tower Defense: one server per game too** (`docs/game-servers.md`). Updates and Pi drains let their games
-  finish; a server also waits until the last hand or play is saved. One shared router base (`infra/k8s/game-router`). Left: the arcade.
+  finish; a server also waits until the last hand or play is saved. One shared router base (`infra/k8s/game-router`). Left: the arcade. Live since 03:10; a Checkers
+  game went through its own update, a Hold'em and a Tower Defense game were played and saved. Two mistakes on the way: new games of
+  both were unreliable 01:31-01:50 (settings applied before the images; the autoscaler now handles that), and two shared copies of
+  `protocol.ts` weren't updated, which failed the launcher and arcade builds until fixed.
