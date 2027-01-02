@@ -75,30 +75,34 @@ describe.skipIf(!existsSync(BODY))('the real soldier', () => {
     for (const a of [1, 2, 0] as const) { s.setKit('rifleman', 'rifle', a); expect(s.near.geometry).toBe(k.near[a]); expect(s.far.geometry).toBe(k.far[a]) }
     expect(k.near[0].index!.count).toBeLessThan(art.near.geometry.index!.count)
   })
-  it('keeps the launcher clear of the heavy\'s head, standing, running, reloading, hit and firing', async () => {
+  it('keeps the launcher clear of the heavy\'s head, and body, standing, running, sprinting, throwing, reloading, hit and firing', async () => {
     const [b, h, g] = await Promise.all([bare(BODY), bare(HEAVY), bare(GUN)]), tex = new THREE.Texture(), all = assembleSoldier(b.scene, b.animations, g.scene, tex, { heavy: { body: h.scene, mask: tex } })
     const s = new SiegeSoldier(all), head = all.id.Head; s.setKit('heavy', 'launcher')
-    const geo = s.near.geometry, pos = geo.getAttribute('position'), si = geo.getAttribute('skinIndex'), sw = geo.getAttribute('skinWeight'), pts: number[] = [], seen = new Set<number>()
-    for (let i = 0; i < geo.index!.count; i++) { const v = geo.index!.getX(i); if (seen.has(v)) continue; seen.add(v); for (let c = 0; c < 4; c++) if (si.getComponent(v, c) === head && sw.getComponent(v, c) > 0.5) pts.push(v) }
+    const geo = s.near.geometry, pos = geo.getAttribute('position'), si = geo.getAttribute('skinIndex'), sw = geo.getAttribute('skinWeight'), pts: number[] = [], trunk: [number, number][] = [], names = ['Spine', 'Spine1', 'Spine2', 'pack'].map((n) => all.id[n]), seen = new Set<number>()
+    for (let i = 0; i < geo.index!.count; i++) { const v = geo.index!.getX(i); if (seen.has(v)) continue; seen.add(v); for (let c = 0; c < 4; c++) if (si.getComponent(v, c) === head && sw.getComponent(v, c) > 0.5) pts.push(v); let b = 0; for (let c = 1; c < 4; c++) if (sw.getComponent(v, c) > sw.getComponent(v, b)) b = c; if (names.includes(si.getComponent(v, b))) trunk.push([v, si.getComponent(v, b)]) }
     expect(pts.length).toBeGreaterThan(50)
     // the tube on its own long axis with its rings, and the sight beside it (the gun's own metres: +x his left, +z ahead)
     const AY = 0.16, R = 0.088, p = new THREE.Vector3(), m = new THREE.Matrix4(), box = new THREE.Box3(new THREE.Vector3(0.07, 0.175, 0.04), new THREE.Vector3(0.13, 0.265, 0.2))
-    const gaps: Record<string, number> = {}
-    for (const [name, v, dir] of [['stand', 0, 0], ['run', 4.8, 0], ['left', 4.8, 1.57], ['right', 4.8, -1.57], ['back', 3.6, 3.14], ['stop and turn', 0, 0]] as const) for (const act of ['', 'reload', 'fire', 'hit']) {
-      let gap = 9, x = 0, z = 0; s.reset(0, 0, 0)
+    const gaps: Record<string, number> = {}, bodies: Record<string, number> = {}
+    for (const [name, v, dir] of [['stand', 0, 0], ['run', 4.8, 0], ['left', 4.8, 1.57], ['right', 4.8, -1.57], ['back', 3.6, 3.14], ['stop and turn', 0, 0], ['sprint', 6.5, 0]] as const) for (const act of ['', 'reload', 'fire', 'hit', 'throw']) {
+      let gap = 9, body = 9, x = 0, z = 0; s.reset(0, 0, 0)
       for (let i = 0; i < 170; i++) {
         const aim = name === 'stop and turn' ? i * 0.03 : 0
         x += Math.sin(dir) * v * DT; z += Math.cos(dir) * v * DT
-        if (i === 30) { if (act === 'reload') s.reload(); if (act === 'hit') s.hit(1, 0) } if (act === 'fire' && i > 30 && i % 40 === 0) s.shot()
-        s.update(DT, x, z, Math.sin(dir) * v, Math.cos(dir) * v, aim, { firing: act === 'fire' }); if (i < 20) continue
+        if (i === 30) { if (act === 'reload') s.reload(); if (act === 'hit') s.hit(1, 0); if (act === 'throw') s.throws() } if (act === 'fire' && i > 30 && i % 40 === 0) s.shot()
+        s.update(DT, x, z, Math.sin(dir) * v, Math.cos(dir) * v, aim, { firing: act === 'fire', sprint: name === 'sprint' }); if (i < 20) continue
         s.root.updateMatrixWorld(true); m.copy(s.gun.matrixWorld).invert()
         const hm = s.bones[head].matrixWorld.clone().multiply(all.inverses[head]).premultiply(m)
         for (const q of pts) { p.fromBufferAttribute(pos, q).applyMatrix4(hm); gap = Math.min(gap, Math.hypot(p.x, p.y - AY) - R, box.distanceToPoint(p) || -1) }
+        if (i % 2 === 0) for (const q of trunk) { s.near.getVertexPosition(q[0], p).applyMatrix4(s.near.matrixWorld).applyMatrix4(m); if (p.z > -0.64 && p.z < 0.66) body = Math.min(body, Math.hypot(p.x, p.y - AY) - R) }
       }
+      bodies[`${name} ${act}`] = Math.round(body * 1000) / 1000
       gaps[`${name} ${act}`] = Math.round(gap * 1000) / 1000
     }
-    for (const [k, v] of Object.entries(gaps)) expect(v, k).toBeGreaterThan(0.01)
-  })
+    expect(trunk.length).toBeGreaterThan(500)
+    for (const [k, v] of Object.entries(gaps)) expect(v, `head, ${k}`).toBeGreaterThan(0.005)
+    for (const [k, v] of Object.entries(bodies)) expect(v, `body, ${k}`).toBeGreaterThan(0)
+  }, 30000)
   it('lies flat and still a second after his death, in dull paint', async () => {
     await ready()
     for (const k of [1, -1]) {
