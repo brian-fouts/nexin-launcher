@@ -173,6 +173,10 @@ def start_if_configured() -> bool:
     times = GcTimes()
     REGISTRY.register(times)
     gc.callbacks.append(times)
+    from .catalog import GAMES  # here, not above: it loads the games' list only where it is needed
+    for slug in GAMES:  # listed at 0 from the start: a counter that first appears at 1 never counts as an increase
+        CRASHED.labels(slug)
+        DROPPED.labels(slug)
     start_http_server(int(port))
     _started = True
     log.info("metrics on :%s/metrics", port)

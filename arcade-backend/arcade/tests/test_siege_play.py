@@ -63,7 +63,7 @@ def test_what_the_launcher_offers():
     assert Game({"map": "Cinder Basin"}).map.id == "cinder-basin"
 
 
-def test_people_start_as_riflemen_and_no_squad_of_bots_has_two_medics_or_two_heavies():
+def test_people_start_as_riflemen_and_no_squad_of_bots_has_two_of_a_special_class():
     for seed in range(6):
         g = game(4, seed, teams=[0, 0, 0, 0], soldiers=20)
         assert len(g.soldiers) == 20 and {s.job for p, s in g.soldiers.items() if p not in g.bots} == {"rifleman"}
@@ -72,7 +72,8 @@ def test_people_start_as_riflemen_and_no_squad_of_bots_has_two_medics_or_two_hea
             squads.setdefault(g.soldiers[p].team, []).append(g.soldiers[p].job)
         assert any(len(j) > 1 for j in squads.values())
         for jobs in squads.values():
-            assert jobs.count("medic") < 2 and jobs.count("heavy") < 2 and "rifleman" in jobs
+            assert all(jobs.count(j) < 2 for j in ("heavy", "medic", "engineer")) and "rifleman" in jobs
+            assert len(set(jobs)) == min(len(jobs), 4)  # four have one of each
 
 
 # ------------------------------------------------------------------ holding the flag

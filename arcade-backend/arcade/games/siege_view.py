@@ -106,7 +106,7 @@ class Views:
                    f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{max(0, me.back) * D.TICK:.0f},'
                    f'{me.energy * 100:.0f},{me.rest},{1 if me.tired else 0},{int(max(0, me.cool) * 1000)},{me.up},'
                    f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad},{me.w.n},{me.spare},{me.grenades},{me.pack.kits},{me.kitting},'
-                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)}]')
+                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)}]')
         if v.pack != me.pack.v:
             v.pack = me.pack.v
             me.stow()

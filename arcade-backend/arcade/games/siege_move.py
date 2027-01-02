@@ -91,16 +91,20 @@ def swap(s, loaded: bool = False) -> bool:
         if i != s.hold and (not loaded or g.ammo or g.spare):
             s.stow()
             s.draw(i)
-            s.reload, s.up, s.cool = 0, SWAP_STEPS, 0.0
+            s.reload, s.up = 0, SWAP_STEPS
+            # changing guns to and fro is no way to shoot sooner: what the other one still had to wait, it waits; a rocket doesn't hold up the next gun
+            s.cool, s.away = min(s.away, 1 / s.w.rate), max(s.away, s.cool)
             return True
     return False
 
 
 def hands(s, keys: int, haven: bool) -> int:
-    """One step of the hands: `cool` s until the gun can fire again, `reload`, `up` and `thrown` in steps. FIRED, THREW (a grenade), or 0."""
+    """One step of the hands: `cool` s until the gun can fire again, `away` the same of those put away, `reload`, `up` and `thrown` in steps. FIRED, THREW (a grenade), or 0."""
     w = s.w
     if s.cool > 0:
         s.cool -= DT
+    if s.away > 0:
+        s.away -= DT
     if s.firing > 0:
         s.firing -= 1
     if s.up > 0:

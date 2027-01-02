@@ -280,7 +280,7 @@ export default function siege(c: GameCtx): GameClient {
     const size = [...people.values()].filter((p) => p.team === mine).length;
     hud.view({ people: [...people.values()], teams, match, me: me.num, mine, t, time: rules.time, unlock: rules.unlock, energy: me.on ? me.s.energy : 100, tired: me.s.tired, need: 30 + 3 * Math.max(1, size), pack: me.pack, other: nextGun(), thrown: me.s.thrown, kitting: me.kitting, lays: next(),
       self: { player: player && me.on, alive: me.alive, back: me.back * DT, pad: me.pad, haven: !!M?.isHaven(Math.floor(me.s.x), Math.floor(me.s.y)), carries: me.num > 0 ? match.flags.filter((f) => f[3] === me.num).length : 0, health: me.health, ammo: me.s.ammo, reload: me.s.reload,
-        cls: me.pack.j.name, most: me.pack.j.health, kg: me.pack.kg, limit: me.pack.j.limit, money: me.pack.money, set: me.pack.ready()?.price ?? 0, heal: healing() || working() ? me.s.heal : 0, ...crafts() } });
+        cls: me.pack.j.name, most: me.pack.j.health, kg: me.pack.kg, limit: me.pack.j.limit, money: me.pack.money, set: me.pack.ready()?.price ?? 0, heal: healing() || working() ? me.s.heal : 0, spent: !!(heldKeys & 512) && me.s.tired && me.pack.j.tool > 0 && !me.pack.j.builds, ...crafts() } });
     if (M && others) {
       const mates: { x: number; y: number }[] = [], foes: { x: number; y: number }[] = [];
       for (const q of others.men.values()) if (!q.ghost) (q.mate ? mates : foes).push({ x: q.x, y: q.y });

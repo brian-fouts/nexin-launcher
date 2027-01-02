@@ -28,7 +28,7 @@ def armed(key, n=2, teams=None):
 
 
 # ------------------------------------------------------------------ guns
-@pytest.mark.parametrize("key, shots, harm", [("rifle", 12, 8.5), ("battle", 5, 22.95), ("smg", 20, 5.1), ("hmg", 12, 8.5), ("pistol", 15, 6.8)])
+@pytest.mark.parametrize("key, shots, harm", [("rifle", 12, 8.5), ("battle", 5, 22.95), ("smg", 19, 5.525), ("hmg", 12, 8.5), ("pistol", 15, 6.8)])
 def test_how_many_hits_kill_a_rifleman_with_a_vest(key, shots, harm):
     g, s = armed(key)
     o = put(g, "p2", 49, 56.5)
@@ -51,7 +51,7 @@ def test_a_shotgun_kills_in_three_close_shots_and_is_weak_far_away():
         hold(g, "p1", D.FIRE, 0.0, 1)
         hold(g, "p1", 0, 0.0, 25)
         got[gap] = 100 - o.hp
-    assert got[1.5] == pytest.approx(7 * 8 * 0.85) and 0 < got[5.5] < got[1.5] / 1.5
+    assert got[1.5] == pytest.approx(7 * 7 * 0.85) and 0 < got[5.5] < got[1.5] / 1.5
 
 
 def test_every_gun_shoots_as_fast_as_it_should_and_empties_into_the_next():
@@ -70,6 +70,28 @@ def test_every_gun_shoots_as_fast_as_it_should_and_empties_into_the_next():
     s.ammo, s.spare = 1, 0
     hold(g, "p1", D.FIRE, math.pi / 2, 20)
     assert s.w.name == "Machine gun"  # nothing left: the next gun that has something
+
+
+def test_changing_guns_to_and_fro_is_no_way_to_shoot_sooner():
+    g = game(1)
+    s = put(g, "p1", 48, 56.5)
+    s.pack.money = 999
+    assert s.pack.buy("shotgun")
+    s.dress()
+    gun, fired, shoot = D.WEAPONS["shotgun"], [], g.field.shoot
+    g.field.shoot = lambda x, y, a, w, *r: (fired.append((g.field.steps, w.name)), shoot(x, y, a, w, *r))
+    while s.w is not gun:
+        hold(g, "p1", D.SWAP)
+        hold(g, "p1", 0, 0.0, 15)
+    for _ in range(6):  # shoots, changes, shoots, changes back, as fast as it goes
+        hold(g, "p1", D.FIRE, 0.0, 1)
+        hold(g, "p1", D.SWAP)
+        hold(g, "p1", D.FIRE, 0.0, 13)
+        hold(g, "p1", D.SWAP)
+        hold(g, "p1", D.FIRE, 0.0, 13)
+    at = sorted({n for n, name in fired if name == gun.name})
+    assert len(at) > 3 and min(b - a for a, b in zip(at, at[1:])) >= int(30 / gun.rate)
+    assert any(name != gun.name and n - at[0] < 30 / gun.rate for n, name in fired if n > at[0])  # the next gun itself isn't held up
 
 
 def test_a_shot_hurts_no_teammate_and_the_machine_gun_slows_who_fires_it():
@@ -331,3 +353,38 @@ def test_a_bot_heavy_takes_the_launcher_at_a_distance_and_the_machine_gun_close_
     b.s.dress()
     b.s.draw(1)
     assert b._gun(9.0) == "hmg"
+
+
+def test_a_bot_draws_the_shotgun_close_up_and_keeps_it_a_little_longer():
+    g = game(2)
+    b = brain(g, "p1", "rifleman")
+    b.s.pack.money = 999
+    b.s.pack.buy("shotgun")
+    b.s.dress()
+    b.s.draw(b.s.pack.carried.index("rifle"))
+    assert [b._gun(d) for d in (3.0, 4.0)] == ["shotgun", "rifle"]
+    b.s.draw(b.s.pack.carried.index("shotgun"))
+    assert [b._gun(d) for d in (4.0, 5.0)] == ["shotgun", "rifle"]
+
+
+def test_a_bot_pauses_as_much_with_a_slow_gun_as_with_a_fast_one():
+    """A slow gun gets ready in the pauses between bursts; fired like that it would lose nothing by them."""
+    k = D.BOT_SKILL["normal"]
+    part = sum(k["on"]) / (sum(k["on"]) + sum(k["off"]))
+    g, s = armed("shotgun")
+    o = put(g, "p2", 48.5, 56.5)
+    b = siege_bots.Brain(s, g.rng, k)
+    b._see = lambda field, t: (b.memory.saw(o.n, t, o.x, o.y, 0.0, 0.0, first=-9.0, safe=False), setattr(b, "foe", o.n))
+    shots, steps = 0, 40 * 30
+    for i in range(steps):
+        s.x, s.y, s.vx, s.vy, s.ammo, o.hp, o.alive = 46, 56.5, 0.0, 0.0, 6, 100, True
+        t = i / 30
+        if i % 6 == 0:
+            b.think(g.field, t, None)
+            b.want, b.miss = "shotgun", 0.0
+        b.steer(g.field, t)
+        if s.keys & D.FIRE and s.cool <= 0:
+            shots += 1
+            s.cool = 1 / s.w.rate
+        s.cool -= 1 / 30
+    assert shots / (steps / 30) == pytest.approx(s.w.rate * part, rel=0.15)

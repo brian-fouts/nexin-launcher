@@ -13,11 +13,11 @@ export function stock(job: JobName = "rifleman", o: { money?: number; armour?: s
 /** A soldier to drive, with these guns on him. */
 export function man(x: number, y: number, job: JobName = "rifleman", o: Partial<Driven> = {}): Driven {
   const j = JOBS[job], w = WEAPONS[j.gun as GunKey], free = w.free * w.magazine;
-  return { x, y, vx: 0, vy: 0, energy: 100, rest: 0, tired: false, up: 0, cool: 0, reload: 0, ammo: w.magazine, cap: 0, top: j.top, r: j.r, load: 1, w, spare: free,
+  return { x, y, vx: 0, vy: 0, energy: 100, rest: 0, tired: false, up: 0, cool: 0, away: 0, reload: 0, ammo: w.magazine, cap: 0, top: j.top, r: j.r, load: 1, w, spare: free,
     guns: [[w.n, w.magazine, free], [WEAPONS.pistol.n, 12, -1]], hold: 0, grenades: j.grenades, thrown: 0, firing: 0, heal: 0, ...o };
 }
 /** His `me` row. */
 export const row = (s: Driven, o: { alive?: number; health?: number; kg?: number; money?: number; kits?: number } = {}): number[] =>
   [7, o.alive ?? 1, s.x * 1000, s.y * 1000, s.vx * 1000, s.vy * 1000, 0, o.health ?? 100, s.ammo, s.reload, 0, s.energy * 100, s.rest, s.tired ? 1 : 0, Math.floor(Math.max(0, s.cool) * 1000), s.up, s.cap * 100, -1,
-    s.w.n, s.spare, s.grenades, o.kits ?? 0, 0, (o.kg ?? 16) * 100, o.money ?? 400, s.heal, s.thrown, s.firing].map(Math.round);
+    s.w.n, s.spare, s.grenades, o.kits ?? 0, 0, (o.kg ?? 16) * 100, o.money ?? 400, s.heal, s.thrown, s.firing, Math.floor(Math.max(0, s.away) * 1000)].map(Math.round);
 export const told = (s: Driven): any[] => [1, 0, s.hold, s.guns.map((g) => [...g]), []];

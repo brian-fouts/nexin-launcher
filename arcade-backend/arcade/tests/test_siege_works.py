@@ -406,11 +406,12 @@ def test_a_bot_shoots_a_turret_down_from_where_it_cannot_shoot_back():
     g = game(1, soldiers=2, bot_skill="hard")
     (p,) = g.bots
     put(g, "p1", *HAVEN)
-    s, b = put(g, p, 42.5, 47.0), built(g, "p1", "turret-gun", 55, 46)
-    g.brains[p].shop_at = None
+    s, b = put(g, p, 42.5, 46.6), built(g, "p1", "turret-gun", 55, 46)
+    g.brains[p].shop_at, g.bot_goal = None, lambda s: None  # nowhere else to be
     for _ in range(25 * D.TICK):
         g.step(D.DT)
         if not b.alive:
+            assert s.hp == s.j.health and not s.deaths
             return
     raise AssertionError((b.hp, s.x, s.y, s.hp))
 

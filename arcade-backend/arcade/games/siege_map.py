@@ -77,6 +77,7 @@ class SiegeMap:
         self._ways: dict = {}
         self._ways_far: dict = {}  # to places that come and go (`ask`), the latest WAYS_KEPT
         self._asked: dict = {}  # goal -> the flood that is under way
+        self._steps: list = []
         self._spots: dict = {}  # square -> the cell that stands for it
 
     def _free(self, stops) -> bytes:
@@ -93,10 +94,10 @@ class SiegeMap:
 
     # ---------------------------------------------------------------- one match's own copy, which changes as people build
     def match(self) -> "SiegeMap":
-        m, n = copy.copy(self), self.size
+        d = self.way(tuple(int(v) for v in self.starts[0]))
+        m, n = copy.copy(self), self.size  # after that, so that what it worked out is shared
         m.cells, m.free_feet, m.free_shot = bytearray(self.cells), bytearray(self.free_feet), bytearray(self.free_shot)
         m._ways_far, m._asked = {}, {}
-        d = self.way(tuple(int(v) for v in self.starts[0]))
         rows = ("".join("1" if d[y * n + x] >= 0 else "0" for x in range(n - 1, -1, -1)) for y in range(n - 1, -1, -1))
         m.ground = int("0".join(rows), 2)  # bit y * (n + 1) + x
         return m
@@ -163,14 +164,14 @@ class SiegeMap:
         """Steps on foot from every cell to this one (-1: no way), worked out once."""
         d = self._ways.get(goal)
         if d is None:
-            d = self._ways[goal] = self._flood([goal], lambda c: c in (OPEN, SILL))
+            d = self._ways[goal] = next(d for d in self._walked(goal) if d is not None)
         return d
 
     def ask(self, goal: tuple):
         """As `way`, for a goal that turned up in the middle of a match: None until `work` has worked it out."""
         d = self._ways.get(goal) or self._ways_far.get(goal)
         if d is None and goal not in self._asked:
-            self._asked[goal] = self._flooding([goal], lambda c: c in (OPEN, SILL))
+            self._asked[goal] = self._walked(goal)
         return d
 
     def work(self, rounds: int = 1) -> None:
@@ -185,6 +186,35 @@ class SiegeMap:
                 while len(self._ways_far) >= WAYS_KEPT:
                     del self._ways_far[next(iter(self._ways_far))]
                 self._ways_far[goal] = array("h", d)
+
+    def _beside(self) -> list:
+        """Of every cell those you can step to from it, worked out once: most of a flood's time went into that."""
+        if not self._steps:
+            n = self.size
+            free = [c in (OPEN, SILL) for c in self.plain]
+            for i in range(n * n):
+                x, y = i % n, i // n
+                self._steps.append(tuple(
+                    b * n + a for a, b in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1), (x - 1, y - 1), (x + 1, y - 1), (x - 1, y + 1), (x + 1, y + 1))
+                    if 0 <= a < n and 0 <= b < n and free[b * n + a] and free[y * n + a] and free[b * n + x]) if free[i] else ())
+        return self._steps
+
+    def _walked(self, goal: tuple):
+        """`_flooding` on foot, with the steps known."""
+        n, near = self.size, self._beside()
+        d, line = [-1] * (n * n), [goal[1] * n + goal[0]]
+        if self.plain[line[0]] in (OPEN, SILL):
+            d[line[0]] = 0
+            add = line.append
+            for at, c in enumerate(line, 1):
+                k = d[c] + 1
+                for o in near[c]:
+                    if d[o] < 0:
+                        d[o] = k
+                        add(o)
+                if at % FLOOD_CELLS == 0:
+                    yield None
+        yield d
 
     def spot(self, x: float, y: float) -> tuple:
         """The cell that stands for the 4 m square around here, so that something on the move is few goals: the one nearest to its middle

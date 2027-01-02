@@ -43,7 +43,7 @@ class Soldier(Body):
         self.idle = 0  # steps since anything was touched
         self.may_place = 0  # the step from which it can put something down again
         self.reach = D.LOB_REACH  # m to where it points: as far as a grenade is thrown
-        self.cool = 0.0
+        self.cool = self.away = 0.0
         self.reload = self.up = self.rest = self.thrown = 0  # steps (siege_move.py)
         self.energy, self.tired = D.ENERGY, False
         self.heal = 0  # whom its tool can reach: 1 a teammate, 2 only itself, 3 something to build or repair, 0 nothing to do
@@ -170,6 +170,7 @@ class Field:
         s.vx = s.vy = 0.0
         s.fresh()
         s.alive, s.back, s.cool, s.firing, s.owed, s.hurt = True, 0.0, 0.0, 0, 0, None
+        s.away = 0.0
         self.tell("back", s.x, s.y, n=s.n)
 
     def _room(self, s: Soldier) -> list:

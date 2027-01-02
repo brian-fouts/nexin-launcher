@@ -17,10 +17,10 @@ export interface Shot extends Body { bounces: number; over: number }
 /** A grenade; left: steps until it goes off. */
 export interface Lob extends Shot { left: number }
 
-/** All of your own soldier that an input changes (siege_field.py Soldier). `cool` in s; `rest`, `up`, `reload`, `thrown` and `firing` in steps; `cap` the
+/** All of your own soldier that an input changes (siege_field.py Soldier). `cool` in s, `away` the same of the guns put away; `rest`, `up`, `reload`, `thrown` and `firing` in steps; `cap` the
  *  speed it may not pass (0: none); `top`, `r` and `load` from its class and weight. `guns`: [weapon, rounds in it, rounds kept (-1: endless)] of
  *  each gun on it, `hold` the one in hand, whose rounds are `ammo` and `spare`. `heal`: its tool has somebody to heal (the server's word). */
-export interface Driven extends Body { energy: number; rest: number; tired: boolean; up: number; cool: number; reload: number; ammo: number; cap: number;
+export interface Driven extends Body { energy: number; rest: number; tired: boolean; up: number; cool: number; away: number; reload: number; ammo: number; cap: number;
   top: number; r: number; load: number; w: Weapon; spare: number; guns: number[][]; hold: number; grenades: number; thrown: number; firing: number; heal: number }
 export const FIRED = 1, THREW = 2;
 /** `heal`: the tool has something to build or repair, which costs no energy */
@@ -56,7 +56,8 @@ function swap(s: Driven, loaded: boolean): boolean {
     const k = loaded ? i : (s.hold + 1) % n, g = s.guns[k];
     if (k === s.hold || (loaded && !g[1] && !g[2])) continue;
     s.guns[s.hold] = [s.guns[s.hold][0], s.ammo, s.spare]; draw(s, k);
-    s.reload = 0; s.up = SWAP_STEPS; s.cool = 0;
+    s.reload = 0; s.up = SWAP_STEPS;
+    const was = s.away; s.away = Math.max(s.away, s.cool); s.cool = Math.min(was, 1 / s.w.rate);
     return true;
   }
   return false;
@@ -66,6 +67,7 @@ function swap(s: Driven, loaded: boolean): boolean {
 function hands(s: Driven, keys: number, haven: boolean): number {
   const w = s.w;
   if (s.cool > 0) s.cool -= DT;
+  if (s.away > 0) s.away -= DT;
   if (s.firing > 0) s.firing--;
   if (s.up > 0) s.up--;
   if (s.thrown > 0) s.thrown--;

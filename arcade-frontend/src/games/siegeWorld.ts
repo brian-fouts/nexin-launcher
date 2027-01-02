@@ -11,11 +11,14 @@ export const AHEAD = 7; // steps others are carried on along their way, at most 
 const LATE = 4; // and this many more while the next update is late
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** What a match still running on the first release's server tells of you: no weapon, weight or money. Everybody has the rifle there. */
+const OLD_ROW = 18;
+
 /** Your own soldier, ahead of the server. */
 export class Me {
   on = false; alive = false; n = -1; health = 0; back = 0; pad = -1; num = 0; kitting = 0;
   readonly pack = new Pack();
-  readonly s: Driven = { x: 0, y: 0, vx: 0, vy: 0, energy: 100, rest: 0, tired: false, up: 0, cool: 0, reload: 0, ammo: WEAPONS.rifle.magazine, cap: 0,
+  readonly s: Driven = { x: 0, y: 0, vx: 0, vy: 0, energy: 100, rest: 0, tired: false, up: 0, cool: 0, away: 0, reload: 0, ammo: WEAPONS.rifle.magazine, cap: 0,
     top: JOBS.rifleman.top, r: JOBS.rifleman.r, load: 1, w: WEAPONS.rifle, spare: 0, guns: [], hold: 0, grenades: 0, thrown: 0, firing: 0, heal: 0 };
   /** the last correction, which fades, so that the picture never jumps */
   private ex = 0; private ey = 0; private px = 0; private py = 0;
@@ -43,9 +46,10 @@ export class Me {
   }
 
   /** The server's word: where you are after input `ack` ([number, alive, x, y, vx, vy, facing, health, ammo, reload, back, energy, rest, tired,
-   *  cool, up, cap, pad, weapon, spare, grenades, medkits, medkit at work, weight, money, heal, thrown, firing]), and what you have (`w`), when it
+   *  cool, up, cap, pad, weapon, spare, grenades, medkits, medkit at work, weight, money, heal, thrown, firing, wait of the guns put away]), and what you have (`w`), when it
    *  changed. The inputs after it are walked again from there. */
   told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[]): void {
+    if (r.length < OLD_ROW + 1) { w ??= [1, 0, 0, [[1, r[8], -1]], []]; r = [...r.slice(0, OLD_ROW), 1, -1, 0, 0, 0, 1600, 0, 0, 0, 0]; }
     const s = this.s, was = { x: s.x, y: s.y }, lived = this.alive, first = !this.on;
     this.on = true; this.num = r[0]; this.alive = r[1] > 0; this.health = r[7]; this.back = r[10]; this.pad = r[17];
     s.x = r[2] / 1000; s.y = r[3] / 1000; s.vx = r[4] / 1000; s.vy = r[5] / 1000; s.ammo = r[8]; s.reload = r[9];
@@ -53,7 +57,7 @@ export class Me {
     const p = this.pack; if (w) p.told(w);
     s.guns = p.guns.map((g) => [...g]); if (s.guns.length) draw(s, p.hold);
     s.w = weaponOf(r[18]); s.ammo = r[8]; s.spare = r[19]; if (p.guns[p.hold]) { p.guns[p.hold][1] = s.ammo; p.guns[p.hold][2] = s.spare; }
-    s.grenades = p.grenades = r[20]; p.kits = r[21]; this.kitting = r[22]; p.kg = r[23] / 100; p.money = r[24]; s.heal = r[25]; s.thrown = r[26]; s.firing = r[27];
+    s.grenades = p.grenades = r[20]; p.kits = r[21]; this.kitting = r[22]; p.kg = r[23] / 100; p.money = r[24]; s.heal = r[25]; s.thrown = r[26]; s.firing = r[27]; s.away = (r[28] ?? 0) / 1000;
     s.top = p.j.top; s.r = p.j.r; s.load = loadFactor(p.kg, p.j.limit);
     while (this.sent.length && this.sent[0].n <= ack) this.sent.shift();
     if (this.alive) for (const i of this.sent) drive(m, s, i.k, i.a);

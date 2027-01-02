@@ -168,9 +168,10 @@ class Game(BaseGame):
         return pid
 
     def _bot_job(self, team) -> str:
-        """A squad of bots starts with a rifleman; then one of each other class at most."""
+        """A squad starts with a rifleman, then gets one heavy, one medic and one engineer, then riflemen."""
         have = [s.job for s in self.soldiers.values() if s.team == team]
-        return self.rng.choice([j for j in ("heavy", "medic", "engineer") if j not in have] + ["rifleman"]) if have else "rifleman"
+        lacks = [j for j in ("heavy", "medic", "engineer") if j not in have]
+        return self.rng.choice(lacks) if have and lacks else "rifleman"
 
     def _bot_shop(self, b):
         """It buys what the shop puts together for its class, with its own money, a few seconds after it came to a safe area or died."""
@@ -183,7 +184,7 @@ class Game(BaseGame):
             b.shop_at = None
             for _ in range(3):
                 want = s.pack.missing()
-                if not want or not self.shop(s, "buy", want):
+                if not want or "shotgun" in want and not b.close or not self.shop(s, "buy", want):
                     break
 
     def set_connected(self, pid, connected):

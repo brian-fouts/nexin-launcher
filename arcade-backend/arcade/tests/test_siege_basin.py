@@ -224,6 +224,11 @@ def test_the_edge_never_shows():
     assert all(b["x"] >= 2 and b["y"] >= 2 and b["x"] + b["w"] <= 98 and b["y"] + b["h"] <= 98 for b in M.bases)
 
 
+def test_a_way_is_the_same_however_it_is_worked_out():
+    for goal in ((50, 50), (46, 61), (80, 20)):
+        assert M.way(goal) == M._flood([goal], lambda c: c in (0, 3))
+
+
 def test_a_match_starts_on_it():
     from arcade.games.siege import Game
     g = Game({"flags": 5})

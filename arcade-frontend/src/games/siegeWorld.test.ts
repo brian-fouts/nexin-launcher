@@ -63,6 +63,19 @@ describe("your own soldier", () => {
     for (let i = 0; i < 200; i++) { me.step(M, 0, 0); if (i > 20 && i % 2) got.push(me.ahead(i - 2, i - 6 + (i % 4 === 1 ? 1 : -1))); } // the input used now and then one early or late
     const late = got.slice(40); expect(Math.max(...late) - Math.min(...late)).toBeLessThan(0.2); expect(late[0]).toBeGreaterThan(4); expect(late[0]).toBeLessThan(8);
   });
+  it("plays a match that still runs on the first release's server", () => {
+    const me = new Me(), srv = new Server(), old = () => srv.row().slice(0, 18); me.told(M, -1, old());
+    expect(me.pack.guns).toEqual([[1, srv.s.ammo, -1]]);
+    let fired = 0;
+    for (let i = 0; i < 200; i++) {
+      const k = i < 60 ? FWD : [FIRE, RELOAD, SWAP, THROW][Math.floor(i / 35) % 4];
+      const d = me.step(M, k, 1); if (d === FIRED) fired++;
+      srv.take(me.n, k & (FWD | FIRE | RELOAD), 1); if (i % 2) me.told(M, srv.ack, old());
+      const p = me.at(1); expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+      if (i === 59) expect(Math.hypot(p.x - HALL[0], p.y - HALL[1])).toBeGreaterThan(3);
+    }
+    expect(fired).toBeGreaterThan(3); expect(me.s.w.n).toBe(1);
+  });
   it("does nothing while dead", () => {
     const me = new Me(), srv = new Server(); srv.alive = 0; me.told(M, -1, srv.row());
     for (let i = 0; i < 9; i++) expect(me.step(M, FWD | FIRE, 0)).toBe(0);
