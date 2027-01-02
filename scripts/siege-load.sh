@@ -8,7 +8,7 @@
 #   scripts/siege-load.sh down                        deletes the namespace and shows that it is gone
 #
 # A run is VOID when a CI job comes to one of its nodes meanwhile. SIEGE_MAP: another map than Cinder Basin. SIEGE_MATCHES: the namespaces that must have no match (default: all).
-# The clients have the smallest CPU share, so everything else on their node goes first, and stop when it passes 75%.
+# The clients have the smallest CPU share, so everything else on their node goes first. A run ends at once when a live match starts or a node passes 75%.
 #
 # The pods run the public Python image the arcade image is built on, so they need no registry key. The packages come from the arcade's
 # test image on this machine (scripts/test-backend.sh builds it), the code under test from this checkout.
@@ -23,23 +23,26 @@ ci_on() { # which of these nodes run a CI job now
   k get pods -n circleci --no-headers -o wide 2> /dev/null | awk -v want=" $* " '$1 ~ /^ccita-/ && $3 != "Succeeded" && $3 != "Completed" && index(want, " " $7 " ") { print $7 }' | sort -u | xargs
 }
 
-watch() { # file, server node, clients node, clients pod: writes down what spoils a run; stops the clients when their node gets too busy
-  local jobs cpu
+watch() { # file, server node, clients node, clients pod: writes down what spoils a run; ends the run when somebody starts to play or a node gets too busy
+  local jobs cpu why
   while sleep 5; do
     jobs=$(ci_on "$2" "$3")
     [[ -z "$jobs" ]] || echo "a CI job came to $jobs" >> "$1"
+    why=$(matches)
+    cpu=$(k top node "$2" --no-headers 2> /dev/null | awk '{ sub("%", "", $3); print $3 }')
+    (( ${cpu:-0} <= 75 )) || why="the server's node is at $cpu%"
     cpu=$(k top node "$3" --no-headers 2> /dev/null | awk '{ sub("%", "", $3); print $3 }')
-    if (( ${cpu:-0} > 75 )); then
-      echo "the clients' node is at $cpu%" >> "$1"
+    (( ${cpu:-0} <= 75 )) || why="the clients' node is at $cpu%"
+    if [[ -n "$why" ]]; then
+      echo "stopped: $why" >> "$1"
+      k exec -n $NS server -- sh -c 'kill $(grep -l siege_server /proc/[0-9]*/cmdline | cut -d/ -f3) 2> /dev/null' || true
       k exec -n $NS "$4" -- sh -c 'kill $(grep -l siege_clients /proc/[0-9]*/cmdline | cut -d/ -f3) 2> /dev/null' || true
     fi
   done
 }
 
-check() { # the workers to look at; fails with the reason
-  local bad=0 n cpu live jobs ns pod
-  jobs=$(ci_on "$@")
-  [[ -z "$jobs" ]] || { echo "busy: CI job(s) on $jobs"; bad=1; }
+matches() { # says which live matches have somebody in them; nothing: none
+  local ns pod live
   for ns in ${SIEGE_MATCHES:-arcade checkers holdem towerdefense}; do
     while read -r pod; do
       [[ -n "$pod" ]] || continue
@@ -51,9 +54,17 @@ try: print(sum(1 for s in json.loads(t)["sessions"] if s.get("connected", 1)))
 except ValueError:  # open both times: not a health check
   a, b = ({" ".join(l.split()[1:3]) for l in x.splitlines() if l.split()[3:4] == ["01"]} for x in (t.split("again") + [""])[:2])
   print(len(a & b))')
-      [[ "${live:-0}" == 0 ]] || { echo "busy: $live session(s) or connection(s) in $ns/$pod"; bad=1; }
+      [[ "${live:-0}" == 0 ]] || { echo "busy: $live session(s) or connection(s) in $ns/$pod"; }
     done < <(k get pods -n "$ns" --no-headers --field-selector=status.phase=Running 2> /dev/null | awk '$1 ~ /backend/ { print $1 }')
   done
+}
+
+check() { # the workers to look at; fails with the reason
+  local bad=0 n cpu live jobs
+  jobs=$(ci_on "$@")
+  [[ -z "$jobs" ]] || { echo "busy: CI job(s) on $jobs"; bad=1; }
+  live=$(matches)
+  [[ -z "$live" ]] || { echo "$live"; bad=1; }
   for n in "$@"; do
     cpu=$(k top node "$n" --no-headers | awk '{ sub("%", "", $3); print $3 }')
     (( cpu <= BUSY )) || { echo "busy: $n at $cpu% CPU"; bad=1; }

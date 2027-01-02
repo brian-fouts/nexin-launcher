@@ -85,6 +85,7 @@ def open_hall(m) -> None:
 def game_class(args):
     from arcade.games import siege, siege_data as D
     from arcade.games.siege_field import Body
+    from arcade.games.siege_bots import Goal
     from arcade.games.siege_move import move
     D.PEOPLE_MAX = max(D.PEOPLE_MAX, args.people)
     FOES = 900  # a team nobody is on
@@ -123,6 +124,7 @@ def game_class(args):
     class Game(siege.Game):
         def __init__(self, settings, rng=None):
             super().__init__(settings, random.Random(args.seed))
+            self.used: dict = {}  # what people and bots did while it was measured: bought, throw, boom, rocket
             self.mode.unlock, self.mode.need = 0, lambda team: 9999  # the match must not end while it is measured
             f, m = self.field, self.map
             if args.scene == "spread":
@@ -132,6 +134,7 @@ def game_class(args):
             b = m.bases[0]
             f.starts = [(x + 0.5, y + 0.5) for x in range(b["x"] + 1, b["x"] + b["w"] - 1) for y in range(b["y"] + 1, b["y"] + b["h"] - 1)
                         if not m.at(x, y)]
+            f._room = lambda s: f.starts  # every cell is one: looking for a free one among hundreds would be the test's own cost
             f.respawn_s = 0.1  # nobody is missing from the fight for long
             if args.scene == "walkers":
                 f._ask = lambda team: {FOES} if team == FOES else set(range(FOES))
@@ -141,19 +144,50 @@ def game_class(args):
                 for i in range(8):  # two teams of four turrets, everybody's enemies
                     f.add_turret(FOES + 1 + i // 4, *f.starts[(i * 2 + 1) * len(f.starts) // 16])
 
+        def _use(self, what, n=1):
+            if Recorder.on:
+                self.used[what] = self.used.get(what, 0) + n
+
         def add_player(self, pid, name):
+            """Half of them heavies, as in step 2, which fire most; the rest riflemen and medics."""
             n = len(self.soldiers) - len(self.bots)
-            return self._enter(pid, name, n // args.team, "heavy" if n % 2 else "rifleman")
+            return self._enter(pid, name, n // args.team, ("rifleman", "heavy", "medic", "heavy")[n % 4])
 
         def add_bot(self, team=None):
-            return super().add_bot(500 + len(self.bots) // 4)
+            pid = super().add_bot(500 + len(self.bots) // 4)
+            s = self.soldiers[pid]
+            super().shop(s, "buy", s.pack.missing())  # as in a safe area, where a match starts
+            return pid
+
+        def safe(self, s):
+            """People shop where they stand: in this scene nobody sees a safe area. What a purchase costs the server is the same."""
+            return s.pid not in self.bots or super().safe(s)
+
+        def shop(self, s, act, what):
+            v = s.pack.v
+            done = super().shop(s, act, what)
+            if done:
+                self._use("shop_" + act, s.pack.v - v)
+            return done
+
+        def _tell(self, kind, x, y, hit=None, **who):
+            self._use(kind)
+            super()._tell(kind, x, y, hit, **who)
 
         def bot_goal(self, s):
             """Somewhere else every 15 s, so that bots keep fighting where the scene is."""
             spots = self.field.starts if args.scene != "spread" else self.map.places
             x, y = spots[(int(self.t / 15) * 7 + s.n * 13) % len(spots)]
-            return (int(x), int(y)) if args.scene == "spread" else self.map.named("centre")
+            return Goal(*(x, y) if args.scene == "spread" else (v + 0.5 for v in self.map.named("centre")), 6.0)
     return Game
+
+
+def guns(game) -> dict:
+    """Which weapons are in hand at the end."""
+    out: dict = {}
+    for s in game.soldiers.values():
+        out[s.w.name] = out.get(s.w.name, 0) + 1
+    return out
 
 
 def main():
@@ -253,7 +287,8 @@ def main():
                "mbit_s": round(sum(sizes) * 8 / took / 1e6, 2), "join_bytes_max": big[0], "rss_idle_mb": idle, "rss_mb": rss_mb(),
                "shots": {"median": sorted(shots)[len(shots) // 2], "max": max(shots)}, "shots_dropped": f.dropped,
                "in_the_base": sorted(near)[len(near) // 2], "deaths": sum(s.deaths for s in f.bodies.values()), "phase": r.phase,
-               "gc": [g["collections"] for g in gc.get_stats()], "python": sys.version.split()[0]}
+               "used": game.used, "guns": guns(game), "money": sorted(s.money for s in game.soldiers.values())[len(game.soldiers) // 2],
+               "over_limit": sum(s.load < 1 for s in game.soldiers.values()), "gc": [g["collections"] for g in gc.get_stats()], "python": sys.version.split()[0]}
         print("RESULT " + json.dumps(out), flush=True)
         time.sleep(1)
         os._exit(0)

@@ -1,5 +1,5 @@
 """Nexin Siege under load, the players' side (tech G1): one real WebSocket connection per person. Each plays from what its own updates say:
-it walks, strafes, aims at the nearest enemy it sees, shoots, sends its held keys 15 times a second and confirms every update.
+it walks, strafes, aims at the nearest enemy it sees, shoots, throws grenades, changes guns, heals, uses medkits, shops every few seconds, sends its held keys 15 times a second and confirms every update.
 
   python -m loadtest.siege_clients --host 127.0.0.1 --port 8040 --people 24 --scene base
 
@@ -17,6 +17,7 @@ import time
 
 from arcade.games import siege_data as D
 from arcade.games import siege_map
+from arcade.games.siege_gear import AMMO
 from arcade.games.siege_bots import keys_toward
 
 
@@ -26,6 +27,12 @@ def frame(op: int, data: bytes) -> bytes:
     head = bytes((0x80 | op, 0x80 | n)) if n < 126 else bytes((0x80 | op, 0x80 | 126)) + struct.pack(">H", n)
     key = int.from_bytes((mask * (n // 4 + 1))[:n], "big")
     return head + mask + (int.from_bytes(data, "big") ^ key).to_bytes(n, "big")
+
+
+JOBS = {j.n: k for k, j in D.JOBS.items()}
+GUNS = {w.n: k for k, w in D.WEAPONS.items()}
+AMMO_OF = {k: a for a, k in AMMO.items()}
+WANTS = {"rifleman": ("combat", "shotgun", "battle"), "heavy": ("launcher", "plate", "smg"), "medic": ("shotgun", "combat", "smg")}
 
 
 class Player:
@@ -42,6 +49,9 @@ class Player:
         self.last = 0.0
         self.late: list = []
         self.error = ""
+        self.pack = None  # [class, armour, gun in hand, guns, bought]
+        self.swap_at = self.throw_at = self.shop_at = 0.0
+        self.job = None  # the class it goes back to after trying another
 
     async def run(self):
         try:
@@ -90,6 +100,7 @@ class Player:
         if not g or "me" not in g:
             return
         self.u, self.me, self.foes = g["u"], g["me"], g.get("e", [])
+        self.pack = g.get("w", self.pack)
         self.bytes += size
         self.updates += 1
         if self.last:
@@ -109,10 +120,53 @@ class Player:
             msg = {"type": "input", "n": self.n, "k": [k, k], "a": [a, a], "c": self.u}
             if self.n == 0:
                 msg["aspect"] = self.rng.choice((1.6, 1.78, 2.1, 2.3))
+            if self.foes:
+                msg["d"] = round(self.far, 2)
             self.n += 2
             self.say(msg)
+            self.shop(time.monotonic())
             if self.n % 60 == 0:
                 self.say({"type": "ping", "t": int(time.monotonic() * 1000)})
+
+    def shop(self, now):
+        """Every 3 to 7 s it buys what its class lacks, as far as the money goes; now and then it is another class for one round."""
+        if self.pack is None or now < self.shop_at:
+            return
+        first, self.shop_at = not self.shop_at, now + self.rng.uniform(3, 7)
+        job = JOBS[self.pack[0]]
+        if self.job:
+            self.say({"type": "input", "act": "job", "what": self.job})
+            self.job = None
+            return
+        if not first and self.rng.random() < 0.1:
+            self.job = job
+            self.say({"type": "input", "act": "job", "what": self.rng.choice([j for j in D.JOBS if j != job])})
+            return
+        bought = set(self.pack[4])
+        want = [g for g in WANTS[job] if g not in bought][:1]
+        for n, _, spare in self.pack[3]:
+            k = GUNS[n]
+            if k in AMMO_OF and 0 <= spare < 3 * D.WEAPONS[k].magazine:
+                want += [AMMO_OF[k]] * 2
+        want += ["grenade"] * max(0, 4 - self.me[20]) + ["medkit"] * max(0, 2 - self.me[21])
+        if want:
+            self.say({"type": "input", "act": "buy", "what": want[:D.STACK_MAX]})
+
+    def hands(self, keys, now, d):
+        """Grenades at whoever is in reach, guns in turn, a medkit when hurt, and the medic's tool."""
+        if d is not None and 2 < d < D.LOB_REACH and self.me[20] and now >= self.throw_at:
+            self.throw_at = now + self.rng.uniform(1.5, 4)
+            return keys | D.THROW
+        if now >= self.swap_at:
+            self.swap_at = now + self.rng.uniform(2, 5)
+            return keys | D.SWAP
+        if self.pack and self.me[1]:
+            j = D.JOBS[JOBS[self.pack[0]]]
+            if self.me[7] < 0.5 * j.health and self.me[21] and not self.me[22]:
+                keys |= D.KIT
+            if j.tool and self.me[25] and self.rng.random() < 0.5:
+                keys = keys & ~D.FIRE | D.HEAL
+        return keys
 
     def decide(self, now):
         x, y, alive = self.me[2] / 1000, self.me[3] / 1000, self.me[1]
@@ -131,10 +185,12 @@ class Player:
                         break
                 self.goal = c
         always = self.args.scene != "spread"
+        d = None
         if self.foes:
             f = min(self.foes, key=lambda f: (f[1] / 100 - x) ** 2 + (f[2] / 100 - y) ** 2)
             dx, dy = f[1] / 100 - x, f[2] / 100 - y
             a, d = math.atan2(dy, dx), math.hypot(dx, dy)
+            self.far = d
             keys = self.side | (D.FWD if d > 9 else D.BACK if d < 4 else 0)
             if always or d < 12:
                 keys |= D.FIRE
@@ -145,7 +201,7 @@ class Player:
             keys = (keys_toward(tx - x, ty - y, a) if math.hypot(tx - x, ty - y) > 0.4 else self.side) | (D.FIRE if always else 0)
         else:
             a, keys = 0.0, 0
-        return keys, round(a, 3)
+        return self.hands(keys, now, d), round(a, 3)
 
 
 def q(values, p):
