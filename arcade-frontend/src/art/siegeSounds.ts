@@ -25,9 +25,9 @@ export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5
   work: 0.6, carstart: 0.5, cargun: 0.6, skid: 0.4, hatch: 0.4, carwreck: 1,
   pulse: 0.7, smoke: 0.55, cough: 0.4, fuse: 0.25, dirtfall: 0.4, metalfall: 0.4, boomfar: 0.6, ballsteel: 0.34, ballearth: 0.3, cansteel: 0.34, flung: 0.4, takeammo: 0.35, takefrag: 0.35, takesmoke: 0.35, takepulse: 0.35 };
 /** what each gun fires with */
-export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "burner", "plasma-carbine": "torch" };
+export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "burner", "plasma-carbine": "torch", "plasma-cannon": "plasma" /* until its own is cut (step 6f) */ };
 /** what plasma of each gun sounds like where it lands */
-export const LANDS: Partial<Record<GunName, SiegeSound>> = { plasma: "burst", "plasma-rifle": "sizzle", "plasma-carbine": "sizzle" };
+export const LANDS: Partial<Record<GunName, SiegeSound>> = { plasma: "burst", "plasma-rifle": "sizzle", "plasma-carbine": "sizzle", "plasma-cannon": "burst" };
 /** seconds others' longer sounds hold one of the voices */
 const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1, work: 0.9, carstart: 1.6, skid: 1, carwreck: 2, smoke: 2, cough: 0.9, boomfar: 1.5, dirtfall: 1, metalfall: 1 };
 /** s between two coughs of one man; coughs at once; m: who coughs again this near is the same man; m: farther than this a blast is only its weight */

@@ -11,6 +11,7 @@ import { SiegeDebris } from "./siegeArtDebris";
 import { CLASSES, GUNS, GUN_ART, isEnergy } from "./siegeArtGuns";
 import { SiegePulses } from "./siegeArtPulse";
 import { SiegeSmoke } from "./siegeArtSmoke";
+import { SiegePlasma } from "./siegeArtPlasma";
 import { SPLASH, SiegeShots, type EnergyGun } from "./siegeArtShots";
 import { NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import { FLAME, HULL_TOP, OVER_HULL, SiegeCars, loadCar, type CarArt, type CarView } from "./siegeArtCar";
@@ -76,6 +77,8 @@ const SCORCHED = 0.63;
 const THROWN_S = 0.25;
 /** the height shots fly at; aim the cursor on this plane (`under`), or a shot passes beside what you point at */
 export const SHOT_Y = 1.25;
+/** m a wall goes on above that */
+const WALL_UP = 0.6;
 /** a spent can on its side */
 const CAN = { p: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(GRENADE, GRENADE, GRENADE) };
 /** the last shots' muzzles, where their plasma sets out from */
@@ -110,6 +113,8 @@ export class SiegeScene {
   readonly men: SiegeCrowd;
   readonly shots = new SiegeShots();
   readonly marks = new SiegeMarks();
+  /** the energy cannon's ball, the light in its mouth and its splash */
+  readonly plasmas = new SiegePlasma();
   readonly blasts = new SiegeBlasts();
   readonly builts: SiegeBuilts | null;
   readonly cars: SiegeCars | null;
@@ -139,7 +144,7 @@ export class SiegeScene {
     const m = new SiegeMap(map);
     this.men.solid = (x, y) => { const c = m.at(Math.floor(x), Math.floor(y)); return c !== OPEN && c !== SILL; };
     this.floors = map.floors ? atob(map.floors) : "";
-    this.scene.add(this.land, this.men.root, this.shots.root, this.marks.mesh, this.blasts.root, this.clouds.root, this.pulses.root, this.debris.root);
+    this.scene.add(this.land, this.men.root, this.shots.root, this.marks.mesh, this.plasmas.root, this.blasts.root, this.clouds.root, this.pulses.root, this.debris.root);
     this.flyers.onBounce = (x, y, z, dx, dz) => { const steel = this.steel(x, z); this.debris.chip(x, y, z, dx, dz, steel); this.blasts.puff(x, y, z, 0.16, steel ? 0.6 : 1.1, 0.4, 0.3, true); };
   }
   /** Everything is made and compiled now, behind the loading screen, the first shot and the first fall included. */
@@ -155,8 +160,8 @@ export class SiegeScene {
     this.flag(1, { state: "planted", x, y });
     this.look(x, y, 1280, 720, 28); this.update(1 / 60);
     for (let i = 0; i < 4; i++) { this.fired("warm0"); this.struck("warm1", 1, 0); this.bounced(x, y, 0, 1); }
-    this.threw("warm3"); this.stabbed("warm4"); this.plasma(x, y, 1, 0, 3); this.plasma(x, y, 1, 0, 3, "plasma-rifle"); this.burst(x, y, 1, 0); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); r.compile?.(this.scene, this.camera); this.render(r); this.update(1 / 60); this.drawAll(r);
-    this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.shimmers.clear(); this.clouds.clear(); this.pulses.clear(); this.debris.clear(); this.inSmoke(null); this.supplies?.clear(); this.builts?.clear(); this.cars?.clear(); this.noFlags();
+    this.threw("warm3"); this.stabbed("warm4"); this.plasma(x, y, 1, 0, 3, "plasma-cannon"); this.burst(x, y, 1, 0, "plasma-cannon"); this.plasma(x, y, 1, 0, 3); this.plasma(x, y, 1, 0, 3, "plasma-rifle"); this.burst(x, y, 1, 0); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); r.compile?.(this.scene, this.camera); this.render(r); this.update(1 / 60); this.drawAll(r);
+    this.men.clear(); this.shots.clear(); this.marks.clear(); this.plasmas.clear(); this.blasts.clear(); this.flyers.clear(); this.shimmers.clear(); this.clouds.clear(); this.pulses.clear(); this.debris.clear(); this.inSmoke(null); this.supplies?.clear(); this.builts?.clear(); this.cars?.clear(); this.noFlags();
   }
 
   /** Draws every mesh there is once, the whole map and what nobody has used yet included, with its shadow. What is first drawn
@@ -192,13 +197,26 @@ export class SiegeScene {
   }
   /** he throws a grenade now (start telling grenade() at once, or THROW_OUT later) */
   threw(id: string, kind: NadeKind = "frag"): void { this.men.threw(id, `grenade-${kind}`); }
-  /** one blow with the blade (it lands STAB_HIT after this); tell struck() or died() for whom it hits */
+  /** one blow with the knife, anybody's: it lands STAB_HIT after this, straight ahead. Tell cut() then */
   stabbed(id: string): void { this.men.stabs(id); }
+  /** His blow lands now. `on`: a body (`who`, unless he dies of it: tell died() along the same way, `knife` true), steel, stone or nothing
+   *  but air; (x, y): where. An unseen enemy's blow is told of without an `id`. */
+  cut(id: string | null, on: "body" | "steel" | "stone" | "miss", x = 0, y = 0, who?: string): void {
+    const at = id ? this.men.place(id) : null, b = id ? this.men.barrel(id) : null; if (id) this.men.lands(id, on === "body" ? "body" : on === "miss" ? "miss" : "stop");
+    const v = who ? this.men.place(who) : null; let fx = at ? x - at.x : 0, fy = at ? y - at.z : 0; if (v && at) { fx = v.x - at.x; fy = v.z - at.z; } else if (!at && v) { fx = v.x - x; fy = v.z - y; }
+    if (!fx && !fy && b) { fx = b.x; fy = b.z; } const l = Math.hypot(fx, fy) || 1, dx = fy / l, dy = -fx / l; // from his right to his left
+    if (who) this.men.cut(who, dx + (fx / l) * 0.5, dy + (fy / l) * 0.5);
+    if (on === "miss" || !this.sees(x, y)) return;
+    if (on === "steel") { this.shots.spray(x, SHOT_Y, y, dx - fx / l, dy - fy / l, "spark"); return; }
+    if (on === "body") this.shots.spray(x, SHOT_Y, y, dx, dy, "cloth");
+    for (let i = 0; i < 2; i++) this.blasts.puff(x + dx * 0.14 * i, SHOT_Y, y + dy * 0.14 * i, on === "stone" ? 0.17 : 0.12, 1.15, on === "stone" ? 0.6 : 0.4, 0.2, true);
+  }
   /** a plasma shot in the air now: its point at (x, y), flying along (dx, dy), `run` metres from the muzzle. `gun`: whose;
    *  the sniper's is a long lance, the rifle's and the carbine's a plump drop */
   plasma(x: number, y: number, dx: number, dy: number, run: number, gun: EnergyGun = "plasma"): void {
     if (!this.sees(x, y, 6)) return;
-    const p = this.lane(x, y, dx, dy, run); if (gun === "plasma") this.shots.bolt(p.x, p.y, p.z, dx, dy, run); else this.shots.drop(p.x, p.y, p.z, dx, dy, run, gun);
+    const p = this.lane(x, y, dx, dy, run); if (gun === "plasma-cannon") { this.plasmas.ball(p.x, p.y, p.z, dx, dy, run); return; }
+    if (gun === "plasma") this.shots.bolt(p.x, p.y, p.z, dx, dy, run); else this.shots.drop(p.x, p.y, p.z, dx, dy, run, gun);
   }
   /** where a shot is drawn: out of the muzzle as it is drawn, of a man on one knee or a gun on a roof, and after a few metres on its real line */
   private lane(x: number, y: number, dx: number, dy: number, run: number): { x: number; y: number; z: number } {
@@ -212,9 +230,17 @@ export class SiegeScene {
   /** the muzzle of a shot fired just now nearest to where this one came from */
   private muzzle(x: number, y: number): { x: number; y: number; z: number } | null { let b: { x: number; y: number; z: number } | null = null, d = 1.6; for (const q of this.low) { const e = Math.hypot(q.x - x, q.z - y); if (this.t - q.t < 0.5 && e < d) { b = q; d = e; } } return b; }
   private low: { x: number; y: number; z: number; t: number }[] = Array.from({ length: LOWS }, () => ({ x: 0, y: 0, z: 0, t: -9 })); private lows = 0;
-  /** a plasma shot that flew along (dx, dy) ended at (x, y), in somebody or on a wall (which it burns a little) */
-  burst(x: number, y: number, dx: number, dy: number, gun: EnergyGun = "plasma"): void {
-    if (!this.sees(x, y)) return;
+  /** a plasma shot that flew along (dx, dy) ended at (x, y), in somebody or on a wall (which it burns a little). The cannon's
+   *  ball runs out flat over the floor to the `r` metres it hurts, as far as no wall stands in its way */
+  burst(x: number, y: number, dx: number, dy: number, gun: EnergyGun = "plasma", r = 2): void {
+    if (!this.sees(x, y, gun === "plasma-cannon" ? r + 1 : 2)) return;
+    if (gun === "plasma-cannon") {
+      const l = Math.hypot(dx, dy) || 1, ox = x - (dx / l) * 0.2, oy = y - (dy / l) * 0.2, way = (a: number, b: number, max: number) => this.open(ox, oy, a, b, max), steel = this.steel(ox, oy);
+      this.plasmas.splash(ox, oy, r, way, steel); if (!steel) this.marks.scorch(ox, oy, r * 0.6, way); this.men.jolt(ox, oy, r);
+      const n = this.map.size, row = Math.floor(y - 0.1); if (dy < 0 && this.solid(row * n + Math.floor(x))) for (let i = -2; i <= 2; i++) if (this.solid(row * n + Math.floor(x + i * 0.3))) { this.marks.burn(x + i * 0.3, row + 1, SHOT_Y + (i % 2 ? -0.35 : 0.1), 0.42 - Math.abs(i) * 0.08); }
+      if (dy < 0 && this.solid(row * n + Math.floor(x))) this.plasmas.splash(x, row + 1.12, 1.4, (a, b, max) => Math.min(max, b < -0.01 ? 1.2 / -b : b > 0.01 ? WALL_UP / b : max, Math.abs(a) > 0.01 ? this.face(x, row, Math.sign(a), max) / Math.abs(a) : max), steel, SHOT_Y);
+      return;
+    }
     this.shots.flares(x, SHOT_Y, y, -dx, -dy, SPLASH[gun]);
     const up = Math.floor(y - 0.1) * this.map.size + Math.floor(x); // a face that looks south, just north of here
     if (dy < 0 && this.solid(up)) this.marks.burn(x, Math.floor(y - 0.1) + 1, SHOT_Y, SPLASH[gun] * 0.3);
@@ -299,6 +325,8 @@ export class SiegeScene {
   private last = Array.from({ length: 4 }, () => ({ x: 0, y: 0, r: 0, t: -9 })); private lasts = 0;
   /** what lies on the floor there, for the dust a blast drives out */
   private ground(x: number, y: number): "steel" | "earth" { return this.steel(x, y) ? "steel" : "earth"; }
+  /** metres the face of a wall that looks south goes on to one side of x */
+  private face(x: number, row: number, way: number, max: number): number { const n = this.map.size; for (let d = 0; d < max; d += 0.1) { const c = Math.floor(x + way * d); if (!this.solid(row * n + c) || this.solid((row + 1) * n + c)) return d; } return max; }
   /** metres from (x, y) along (dx, dy) to the first wall, at most `max` */
   private open(x: number, y: number, dx: number, dy: number, max: number): number {
     const n = this.map.size;
@@ -317,9 +345,9 @@ export class SiegeScene {
   /** hit by a shot flying along (dx, dy) */
   struck(id: string, dx: number, dy: number): void { const p = this.men.place(id); if (!p) return; this.men.hit(id, dx, dy); const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.z - (dy / l) * 0.2, dx, dy, "blood"); }
   /** he falls the way the shot flew; or, when something went off beside him just now, away from that */
-  died(id: string, dx: number, dy: number): void {
+  died(id: string, dx: number, dy: number, knife = false): void {
     const at = this.men.place(id); if (at) for (const b of this.last) { const a = at.x - b.x, c = at.z - b.y; if (this.t - b.t < THROWN_S && Math.hypot(a, c) < b.r + 0.5 && Math.hypot(a, c) > 0.1) { dx = a; dy = c; } }
-    const p = this.men.die(id, dx, dy); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.toX, p.toY, dx, dy, p.lands); } }
+    const p = this.men.die(id, dx, dy); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; if (!knife) this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.toX, p.toY, dx, dy, knife ? Math.max(0.6, p.lands) : p.lands); } }
   flag(n: number, v: FlagView): void { let q = this.flags.get(n); if (!q) { q = { f: new SiegeFlag(this.art.kit, n), v }; this.flags.set(n, q); this.scene.add(q.f.root); } q.v = v; }
   noFlags(): void { for (const q of this.flags.values()) q.f.dispose(); this.flags.clear(); }
 
@@ -343,7 +371,7 @@ export class SiegeScene {
     this.builts?.update(dt); this.cars?.update(dt); this.supplies?.update(dt);
     const cars = this.cars?.count ?? 0; this.men.full = Math.max(cars > 3 ? 1 : cars > 2 ? 2 : cars ? 3 : 5, NEAR_MEN - Math.floor((this.builts?.count ?? 0) / 2.8 + cars * 1.3)); // one budget for all
     this.clouds.sight(this.sight === null ? null : { x: this.x, z: this.y, r: this.sight }); this.clouds.eachCan((x, z, turn) => this.men.flyer("grenade-smoke", this.m4.compose(CAN.p.set(x, 0.11, z), CAN.q.setFromEuler(CAN.e.set(Math.PI / 2, 0, turn)), CAN.s)));
-    this.shimmers.update(dt); this.men.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update(dt); this.clouds.update(dt); this.pulses.update(dt); this.debris.update(dt);
+    this.shimmers.update(dt); this.men.update(dt); this.men.eachCharge((k, m, w, spent) => this.plasmas.mouth(m.x, m.y, m.z, w.x, w.z, k, spent)); this.plasmas.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update(dt); this.clouds.update(dt); this.pulses.update(dt); this.debris.update(dt);
     for (const q of this.flags.values()) {
       const { f, v } = q, s = this.spot, on = v.state === "carried" ? !!v.by && this.men.back(v.by, s) : this.sees(v.x, v.y, 4);
       f.root.visible = on;
@@ -367,7 +395,7 @@ export class SiegeScene {
     if (n !== 2) this.shots.spray(p.x, p.y, p.z, -d.x + (n - 1) * 0.8, -d.z, "spark");
   };
   render(r: THREE.WebGLRenderer): void { r.render(this.scene, this.camera); }
-  dispose(): void { this.noFlags(); this.shimmers.clear(); this.men.dispose(); this.supplies?.dispose(); this.builts?.dispose(); this.cars?.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); this.clouds.dispose(); this.pulses.dispose(); this.debris.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
+  dispose(): void { this.noFlags(); this.shimmers.clear(); this.men.dispose(); this.supplies?.dispose(); this.builts?.dispose(); this.cars?.dispose(); this.shots.dispose(); this.marks.dispose(); this.plasmas.dispose(); this.blasts.dispose(); this.clouds.dispose(); this.pulses.dispose(); this.debris.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
 }
 
 /** The ground is seen at two sizes and turns at once, so nobody sees its ten-metre tile come round again. */

@@ -4,7 +4,7 @@
 import { existsSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { COILS, type GunName } from './siegeArtGuns'
+import { COILS, type GunName, type SoldierClass } from './siegeArtGuns'
 import { PALM, SHOT_S, SiegeSoldier, assembleSoldier, type SoldierArt } from './siegeSoldier'
 import { bare } from './siegeBareGlb.fixture'
 import { MOVE, TWIST_MAX, WHIP, walkStep, wrap } from './siegeSoldierMotion'
@@ -51,6 +51,28 @@ describe.skipIf(!existsSync(BODY))('the real soldier', () => {
         if (i > 5) for (const f of [0, 1]) { if (!(f ? s.motion.right : s.motion.left).planted) { from[f] = null; continue } const v = new THREE.Vector3().setFromMatrixPosition(s.bones[art.id[f ? 'RightToeBase' : 'LeftToeBase']].matrixWorld); from[f] ??= v.clone(); expect(Math.hypot(v.x - from[f]!.x, v.z - from[f]!.z), `${gun} foot ${f}`).toBeLessThan(0.05) }
       }
     }
+  })
+  it('cuts with the same blow whatever he holds: ahead of him at 0.40 s, his left hand on the gun, no planted foot slides', async () => {
+    const [b, h, g] = await Promise.all([bare(BODY), bare(HEAVY), bare(GUN)]), tex = new THREE.Texture(), all = assembleSoldier(b.scene, b.animations, g.scene, tex, { heavy: { body: h.scene, mask: tex } }), v = new THREE.Vector3()
+    for (const [cls, gun, vz, busy] of [['rifleman', 'rifle', 0, ''], ['rifleman', 'rifle', MOVE.top, ''], ['rifleman', 'rifle', MOVE.sprint, 'sprint'], ['rifleman', 'battle', 0, 'reload'], ['infiltrator', 'plasma', 0, 'reload'], ['medic', 'smg', 0, 'heal'], ['heavy', 'hmg', 0, ''], ['heavy', 'launcher', 0, ''], ['heavy', 'plasma-cannon', 0, ''], ['heavy', 'plasma-cannon', 3, '']] as [SoldierClass, GunName, number, string][]) {
+      const s = new SiegeSoldier(all), name = `${cls} ${gun} ${vz} ${busy}`, from: (THREE.Vector3 | null)[] = [null, null]; s.setKit(cls, gun); s.reset(0, 0, 0); let z = 0, far = 0, was = new THREE.Vector3()
+      for (let i = 0; i < 110; i++) {
+        if (i === 20 && busy === 'reload') s.reload()
+        if (i === 40) s.stabs()
+        z += vz * DT; s.update(DT, 0, z, 0, vz, 0, { sprint: busy === 'sprint', heal: busy === 'heal' ? 'injector' : null }); s.root.updateMatrixWorld(true); const t = (i - 40) * DT
+        const hand = new THREE.Vector3().setFromMatrixPosition(s.bones[all.id.RightHand].matrixWorld).sub(v.set(0, 0, z)); if (i > 20) expect(hand.distanceTo(was), `${name}: his hand at ${t.toFixed(2)}`).toBeLessThan(0.34); was = hand
+        if (i >= 40) expect(s.held, name).toBe(busy === 'heal' ? 'injector' : gun) // nothing he holds is put away
+        if (Math.abs(t - 0.4) < 1e-6) { expect(Math.abs(Math.atan2(hand.x, hand.z)) * 57.3, `${name} at the hit`).toBeLessThan(18); expect(hand.z, name).toBeGreaterThan(0.45) }
+        if (t > 0.13 && t < 0.58) far = Math.max(far, PALM.clone().applyMatrix4(s.bones[all.id.LeftHand].matrixWorld).distanceTo(new THREE.Line3(...([0, gun === 'launcher' ? -0.36 : 0].map((d) => all.arms[s.held]!.support.clone().add(v.set(0, 0, d)).applyMatrix4(s.bones[all.id.weapon].matrixWorld)) as [THREE.Vector3, THREE.Vector3])).closestPointToPoint(PALM.clone().applyMatrix4(s.bones[all.id.LeftHand].matrixWorld), true, new THREE.Vector3())))
+        if (i > 5) for (const f of [0, 1]) { if (!(f ? s.motion.right : s.motion.left).planted) { from[f] = null; continue } const q = new THREE.Vector3().setFromMatrixPosition(s.bones[all.id[f ? 'RightToeBase' : 'LeftToeBase']].matrixWorld); from[f] ??= q.clone(); expect(Math.hypot(q.x - from[f]!.x, q.z - from[f]!.z), `${name} foot at ${t.toFixed(2)}`).toBeLessThan(0.05) }
+      }
+      expect(far, `${name}: left hand off the gun`).toBeLessThan(0.1); expect(s.armed).toBe(false)
+    }
+  }, 60000)
+  it('takes his reload up again after the blow, where it would be by then', async () => {
+    await ready(); const s = new SiegeSoldier(art); s.reset(0, 0, 0); let over = 0
+    for (let i = 0; i < 240; i++) { if (i === 10) s.reload(); if (i === 40) s.stabs(); s.update(DT, 0, 0, 0, 0, 0); if (i > 20 && !over && s.ready) over = (i - 10) * DT }
+    expect(over).toBeGreaterThan(s.reloadS); expect(over).toBeLessThan(s.reloadS + 0.35)
   })
   it('points the gun at once and never twists his spine past 100 degrees', async () => {
     await ready()

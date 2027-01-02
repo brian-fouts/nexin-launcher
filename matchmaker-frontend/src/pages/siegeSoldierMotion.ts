@@ -233,10 +233,10 @@ export class SoldierMotion {
   }
 
   /** The leg can't reach its planted foot any more (only the real body knows): it leaves the ground now. */
-  release(f: 0 | 1): void {
+  release(f: 0 | 1, dur = 0.15, lift = 0.08): void {
     const F = f ? this.right : this.left
     if (!F.planted) return
-    F.planted = false; F.u = 0; F.ox = F.x - F.qx; F.oz = F.z - F.qz; F.oyaw = wrap(F.at - this.body); F.dur = 0.15; F.lift = 0.08; F.forced = true
+    F.planted = false; F.u = 0; F.ox = F.x - F.qx; F.oz = F.z - F.qz; F.oyaw = wrap(F.at - this.body); F.dur = dur; F.lift = lift; F.forced = true
   }
 }
 

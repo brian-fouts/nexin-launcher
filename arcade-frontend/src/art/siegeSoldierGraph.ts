@@ -41,7 +41,8 @@ export const ARMS_DEF: AnimGraphDef = {
     { from: 'aim', to: 'low', fade: 0.2 }, { from: 'low', to: 'aim', fade: 0.2 }, // the gun is up 0.2 s after a sprint
     { from: 'aim', to: 'reload', fade: 0.15 }, { from: 'reload', to: 'aim', fade: 0.2 },
     { from: 'aim', to: 'throw', fade: 0.05 }, { from: 'fire', to: 'throw', fade: 0.05 }, { from: 'throw', to: 'aim', fade: 0.15 },
-    { from: 'aim', to: 'knife', fade: 0.04 }, { from: 'fire', to: 'knife', fade: 0.04 }, { from: 'knife', to: 'aim', fade: 0.12 }, // one blow, then the gun again
+    // one blow with the knife from whatever he does but a throw, then the gun again; a reload goes on after it
+    { from: 'aim', to: 'knife', fade: 0.04 }, { from: 'fire', to: 'knife', fade: 0.04 }, { from: 'low', to: 'knife', fade: 0.06 }, { from: 'reload', to: 'knife', fade: 0.06 }, { from: 'recharge', to: 'knife', fade: 0.06 }, { from: 'heal', to: 'knife', fade: 0.08 }, { from: 'hit', to: 'knife', fade: 0.06 }, { from: 'knife', to: 'aim', fade: 0.16 },
     { from: 'aim', to: 'heal', fade: 0.18 }, { from: 'heal', to: 'aim', fade: 0.18 }, { from: 'hit', to: 'heal', fade: 0.18 },
     { from: '*', to: 'hit', fade: 0.06 }, { from: 'hit', to: 'aim', fade: 0.15 }, { from: 'hit', to: 'fire', fade: 0.15 }, { from: 'hit', to: 'low', fade: 0.2 }, { from: 'hit', to: 'reload', fade: 0.15 },
     { from: 'aim', to: 'recharge', fade: 0.2 }, { from: 'recharge', to: 'aim', fade: 0.2 }, { from: 'recharge', to: 'low', fade: 0.2 }, { from: 'hit', to: 'recharge', fade: 0.15 },

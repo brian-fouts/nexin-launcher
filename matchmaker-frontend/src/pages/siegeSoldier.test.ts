@@ -2,6 +2,8 @@
 // (docs/art/nexin-siege.md "Movement", checks 4 and 5). No model needed: the feet come from the clips' own contact table.
 import { describe, expect, it } from 'vitest'
 import { AnimFsm, route } from './animGraph'
+import { STAB_HIT, STAB_S } from './siegeArtGuns'
+import { KNIFE_IN, KNIFE_OUT, blowChest, blowGrip, blowHand } from './siegeSoldier'
 import { ARMS, ARMS_DEF, BODY, BODY_DEF, CLIPS, POINTS } from './siegeSoldierGraph'
 import { CLIP_INFO, GAITS, MOVE, OVERSTRETCH, SoldierMotion, TURN_AT, cadence, walkStep, wrap, type Foot } from './siegeSoldierMotion'
 
@@ -170,5 +172,25 @@ describe('throwing and healing', () => {
   it('bring the gun back to the shoulder before it fires, and a hit ends either', () => {
     for (const s of ['throw', 'heal']) { expect(route(ARMS, s, 'fire'), s).toEqual([s, 'aim', 'fire']); expect(route(ARMS, s, 'hit').length, s).toBe(2) }
     expect(route(BODY, 'kneel', 'move')[0]).toBe('kneel'); expect(route(BODY, 'strain', 'sprint')).not.toEqual(['strain', 'sprint'])
+  })
+})
+describe('a blow with the knife', () => {
+  it('comes straight out of everything but a throw, and goes back to the gun on aim', () => {
+    for (const s of ['aim', 'fire', 'low', 'reload', 'recharge', 'heal', 'hit']) expect(route(ARMS, s, 'knife'), s).toEqual([s, 'knife'])
+    expect(route(ARMS, 'throw', 'knife')[1]).toBe('aim')
+    for (const s of ['reload', 'recharge', 'low', 'heal', 'fire']) expect(route(ARMS, 'knife', s), s).toEqual(['knife', 'aim', s])
+    expect(route(ARMS, 'knife', 'limp')).toEqual(['knife', 'limp'])
+  })
+  it('goes wide round him from his right, straight ahead at 0.40 s, and further on a miss than in a body', () => {
+    expect(STAB_HIT).toBe(0.4)
+    const at = (t: number, e: 'body' | 'miss' | 'stop' = 'body') => blowHand(t, e)[0] * 57.3
+    expect(at(0.31)).toBeLessThan(-95); expect(Math.abs(at(STAB_HIT))).toBeLessThan(1); expect(at(0.53) - at(0.31)).toBeGreaterThan(120)
+    expect(at(0.53, 'miss') - at(0.53)).toBeGreaterThan(18); expect(at(0.5, 'stop')).toBeLessThan(5)
+    for (let t = 0.33; t < 0.53; t += 0.01) expect(at(t), `${t}`).toBeGreaterThanOrEqual(at(t - 0.01) - 1e-6) // never back on the way
+    expect(blowChest(0.28, 'body') * 57.3).toBeLessThan(-48); expect(blowChest(STAB_HIT, 'body')).toBeGreaterThan(0.4)
+  })
+  it('begins and ends with his hand on the gun and the knife put away', () => {
+    for (const t of [0, STAB_S]) { expect(blowGrip(t)).toBe(0); expect(Math.abs(blowChest(t, 'miss'))).toBeLessThan(1e-9) }
+    expect(KNIFE_OUT).toBeGreaterThan(0); expect(KNIFE_IN).toBeLessThan(STAB_S); for (const t of [KNIFE_OUT, KNIFE_IN]) expect(blowHand(t, 'body')[1]).toBeLessThan(0.3) // at the sheath
   })
 })

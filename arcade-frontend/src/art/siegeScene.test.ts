@@ -63,7 +63,7 @@ describe("a crowd of soldiers", () => {
   it("hangs an energy core on whoever carries an energy gun, and on nobody else, with no draw call more; it falls with him", () => {
     const c = crowd(), cores = () => { let n = 0; const g = c as unknown as { copies: { on: boolean }[] }; g.copies.slice(-(MEN + BODIES + SMALLS), -SMALLS).forEach((q) => { if (q.on) n++; }); return n; }, calls = c.root.children.length;
     for (const g of GUNS) { c.set("a", man(50, 50, { gun: g })); c.update(DT); expect(cores(), g).toBe(isEnergy(g) ? 1 : 0); }
-    expect(ENERGY_GUNS).toEqual(["plasma", "plasma-rifle", "plasma-carbine"]);
+    expect(ENERGY_GUNS).toEqual(["plasma", "plasma-rifle", "plasma-carbine", "plasma-cannon"]);
     c.set("a", man(50, 50, { gun: "pistol", core: true })); c.update(DT); expect(cores()).toBe(1);
     for (const o of [{ heal: "medkit" }, { build: true }, { blade: true }] as const) { c.set("a", man(50, 50, { gun: "plasma-carbine", ...o })); for (let i = 0; i < 30; i++) c.update(DT); expect(cores()).toBe(1); }
     c.die("a", 1, 0); for (let i = 0; i < 90; i++) c.update(DT); expect(cores()).toBe(1); // it lies there with him

@@ -465,6 +465,22 @@ Both grenades, the smoke, the pulse, the blast's answers and the sounds.
 - **Measured** with 40 men, 4 clouds, 2 blasts, 2 pulses and these on screen, 1920 x 1080: 60 frames a second, also with 4x slowdown
   (19 ms at the slowest twentieth), 91 draw calls.
 
+## Step 6f's art as built (first look)
+
+**The blow.** One for every class and every gun: `SiegeScene.stabbed(id)` at the press, `cut(id, on, x, y, who?)` 0.4 s later with what it met (`body`, `steel`, `stone`, `miss`); who dies of it: `died(id, dx, dy, true)`. An unseen man's blow on somebody: `cut(null, "body", x, y, who)`, so nothing of him shows.
+- We have no clip of a wide one-handed cut, so it is made in code over the aim pose: hips, shoulders, arm and one step of the front foot. His hand goes round 165 degrees, 185 on a miss, and stops short on steel or stone.
+- The gun stays in his left hand, muzzle down and out to the left; machine gun and energy cannon stay at the hip, the launcher on the shoulder (his left hand slides back along the tube). Nothing in his hands disappears. A reload or a recharge goes on and is taken up again where it would be by then.
+- Ways in: aim, fire, sprint, reload, recharge, healing or building, a hit. Not from a throw, a scope or a seat. Out through aim. A man hit in the middle of his blow still lands it (*default*).
+- The knife: 0.35 m, in a sheath on everybody's chest, its place found from what he wears there. Drawn on near men only.
+
+**The energy cannon** (`plasma-cannon`): at the hip as the brief says (the rules' step 6f still say shoulder). `soldier()` takes `charging` while the button is held; `fired(id)`; `plasma(..., "plasma-cannon")` each frame; `burst(x, y, dx, dy, "plasma-cannon", r)`.
+- `r` is 2 m until the rules name one (*default*); the splash always runs out to the `r` it is given and stops at walls.
+- After a pulse, count `run` from there: the ball is pressed flat for 0.1 s and its tail comes round by itself.
+- The heavy's core hangs on his right hip now, beside the cannon's cable.
+- 792 triangles near, 286 far. Ball, mouth and splash are three draw calls while there is one.
+
+**Still to do:** the sounds (until then it fires with the sniper's), the other weapon hanging on him, the feet set wider behind the cannon, the Menagerie entry, taking the blade's picture out of the shop.
+
 ## Hand to hand and the energy cannon (step 6f), brief for the artist
 Rules and numbers: [the designer's](../arcade/nexin-siege.md), "Rules: primary and secondary weapons". The ballistic cannon is today's launcher, unchanged. New are one blow for everybody and one gun.
 

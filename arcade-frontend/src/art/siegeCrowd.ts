@@ -7,7 +7,7 @@ import type { CarSeat } from "./siegeArtCar";
 import { castPlain, plainBody, withPlain } from "./siegeKitShade";
 import { FLY, flyStep } from "./siegeKitFlag";
 import { ARM_NAMES, CLASSES, START_ARMOUR, START_GUN, isEnergy, type ArmName, type FlyerName, type GrenadeName, type GunName, type SoldierClass, type ToolName } from "./siegeArtGuns";
-import { COIL_DARK, SIEGE_TEAM, SiegeSoldier, coilPaint, type SoldierArt, type SoldierKit, type SoldierSeat } from "./siegeSoldier";
+import { COIL_DARK, SIEGE_TEAM, SiegeSoldier, coilPaint, type BlowEnd, type SoldierArt, type SoldierKit, type SoldierSeat } from "./siegeSoldier";
 import { smooth } from "./siegeSoldierMotion";
 
 type Seat = { at: THREE.Vector3; yaw: number; lean: THREE.Quaternion; beside: readonly [number, number, number] };
@@ -22,7 +22,9 @@ export interface SoldierView { x: number; y: number; vx: number; vy: number; a: 
   heal?: "injector" | "medkit" | null;
   /** he builds or repairs: the build tool in his hands, on one knee while he stands still, sparks at its tip */
   build?: boolean;
-  /** he holds his blade, not his gun (stabs() is a blow with it; it is drawn for that by itself too) */
+  /** he holds the button with the energy cannon in his hands: it charges (CHARGE_S), or goes out again when this ends */
+  charging?: boolean;
+  /** not drawn any more: everybody's knife is on his chest, and stabs() takes it out */
   blade?: boolean;
   /** he looks through his scope: on one knee while he stands still, the long gun up on its legs */
   scope?: boolean;
@@ -30,7 +32,7 @@ export interface SoldierView { x: number; y: number; vx: number; vy: number; a: 
    *  who is (SiegeScene.shimmer); told anyway, nothing of him is drawn */
   hidden?: boolean;
   /** the energy core on his belt. Left out: there with an energy gun in his hands. Say true as well while he holds his
-   *  pistol, blade or a tool and carries an energy gun */
+   *  pistol or a tool and carries an energy gun */
   core?: boolean;
   /** he stands in the smoke: bent over and coughing, his gun still up */
   choking?: boolean;
@@ -43,8 +45,8 @@ export const LIE_S = 10, FADE_S = 1;
 export const MEN = 64, BODIES = 24;
 /** grenades and rockets drawn at once */
 export const FLYERS = 56;
-/** the cuffs on the near men's arms and the grenades in hands, drawn at once */
-export const SMALLS = 32;
+/** the cuffs on the near men's arms and the grenades in hands, the knives on their chests, drawn at once */
+export const SMALLS = 64;
 /** the men nearest the middle get the full model (2.9k triangles), the rest the far one (0.8k) */
 export const NEAR_MEN = 10;
 /** s to go invisible and to be solid again; how much of him his own side still sees */
@@ -67,7 +69,7 @@ const SKIN = 0.14, FALL = 0.8;
 const yaw = (a: number) => Math.PI / 2 - a; // the soldier's own: 0 is south (+z), a quarter turn is east
 
 class Man {
-  ride: { car: string; seat: CarSeat } | null = null; climb = 0; high = 0; offX = 0; offZ = 0; blade = false; scope = false; core = false; hidden = false; veil = 0;
+  ride: { car: string; seat: CarSeat } | null = null; climb = 0; high = 0; offX = 0; offZ = 0; charging = false; scope = false; core = false; hidden = false; veil = 0;
   on = false; id = ""; seen = false; dead = false; age = 0; enemy = false; far = false; still = false;
   x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; over = 0; pushX = 0; pushZ = 0; heal: ToolName | null = null; choking = false; cls: SoldierClass = "rifleman"; gun: GunName = "rifle"; armour: 0 | 1 | 2 = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
   readonly feet = [true, true];
@@ -141,7 +143,7 @@ export class SiegeCrowd {
   /** the infiltrator's two bodies once more, see-through, and the guns of who is: made when the first goes invisible */
   private ghosts: { b: [Batch, Batch]; meshes: THREE.Mesh[]; arms: THREE.BatchedMesh; shape: Map<string, number>; n: number; was: number } | null = null; private grey = new THREE.Color();
   /** every gun, tool, grenade and rocket; one copy a man and one a flyer */
-  private arms: THREE.BatchedMesh; private shape = new Map<string, number>(); private copies: { shape: number; on: boolean; dim: number }[] = []; private flying = 0; private smalls = 0; private smallsWas = 0;
+  private arms: THREE.BatchedMesh; private shape = new Map<string, number>(); private copies: { shape: number; on: boolean; dim: number; charge: number }[] = []; private flying = 0; private smalls = 0; private smallsWas = 0;
   private cx = 0; private cz = 0; private hw = 1e9; private hh = 1e9; private tick = 0; private round = 0; private drawn = new Int32Array(MEN + BODIES); private time = 0;
   private lie = new Map<string, number[]>(); private ranked: Man[] = [];
 
@@ -162,7 +164,7 @@ export class SiegeCrowd {
     this.arms = new THREE.BatchedMesh(rows * 2 + FLYERS + SMALLS, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), coilPaint((art.arms.rifle.near.material as THREE.Material).clone()));
     this.arms.perObjectFrustumCulled = this.arms.sortObjects = false; this.arms.frustumCulled = false; this.arms.castShadow = this.arms.receiveShadow = true;
     for (const [n, g] of shapes) this.shape.set(n, this.arms.addGeometry(g));
-    for (let i = 0; i < rows * 2 + FLYERS + SMALLS; i++) { const k = this.shape.get("rifle")!; this.arms.addInstance(k); this.arms.setVisibleAt(i, false); this.copies.push({ shape: k, on: false, dim: 0 }); }
+    for (let i = 0; i < rows * 2 + FLYERS + SMALLS; i++) { const k = this.shape.get("rifle")!; this.arms.addInstance(k); this.arms.setVisibleAt(i, false); this.copies.push({ shape: k, on: false, dim: 0, charge: 0 }); }
     this.arms.setColorAt(0, this.grey.setRGB(1, 1, 1)); // its table of tints is there from the start
     this.root.add(this.arms);
   }
@@ -195,7 +197,7 @@ export class SiegeCrowd {
     if (g.n >= GHOSTS * 2 - 1) return;
     a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + m.s.armour * 2; a[o + 2] = 0; a[o + 3] = gone; b.n++;
     const put = (n: ArmName, at: THREE.Matrix4): void => { const i = g.n++; g.arms.setGeometryIdAt(i, g.shape.get(n) ?? g.shape.get("rifle")!); g.arms.setMatrixAt(i, at); g.arms.setColorAt(i, this.grey.setRGB(1 - gone, 1, 1)); g.arms.setVisibleAt(i, true); };
-    put(m.s.held, m.s.gunAt); if (m.s.core) put("energy-core", m.s.coreAt);
+    put(m.s.held, m.s.gunAt); if (m.s.core) put("energy-core", m.s.coreAt); if (m.s.armed) put("blade", m.s.knifeAt);
   }
   private haunted(): void {
     const g = this.ghosts; if (!g || (!g.n && !g.was)) return;
@@ -208,11 +210,11 @@ export class SiegeCrowd {
     g.arms.visible = g.n > 0; g.was = g.n; g.n = 0;
   }
   /** copy `i` of the guns' batch is this shape, here */
-  private arm(i: number, name: string, m: THREE.Matrix4, dim = 0): void {
+  private arm(i: number, name: string, m: THREE.Matrix4, dim = 0, charge = 0): void {
     const c = this.copies[i], k = this.shape.get(name) ?? this.shape.get("rifle")!;
     if (c.shape !== k) { c.shape = k; this.arms.setGeometryIdAt(i, k); }
     if (!c.on) { c.on = true; this.arms.setVisibleAt(i, true); }
-    if (c.dim !== dim) { c.dim = dim; this.arms.setColorAt(i, this.grey.setRGB(1 - dim * COIL_DARK, 1, 1)); } // his gun's coil goes dark while it is charged
+    if (c.dim !== dim || c.charge !== charge) { c.dim = dim; c.charge = charge; this.arms.setColorAt(i, this.grey.setRGB(1 - dim * COIL_DARK, 1, 1 - charge)); } // his gun's coil goes dark while it is charged
     this.arms.setMatrixAt(i, m);
   }
   /** his energy core's copy: the last `rows` of the batch */
@@ -230,7 +232,7 @@ export class SiegeCrowd {
     m.x = o.x; m.z = o.y; m.vx = o.vx; m.vz = o.vy; m.aim = yaw(o.a); m.sprint = !!o.sprint; m.firing = !!o.firing; m.carries = o.carries ?? 0;
     m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.build ? "welder" : o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
     m.ride = o.ride ?? null;
-    m.blade = !!o.blade; m.choking = !!o.choking; m.scope = !!o.scope; m.hidden = !!o.hidden; m.core = o.core ?? isEnergy(m.gun);
+    m.charging = !!o.charging; m.choking = !!o.choking; m.scope = !!o.scope; m.hidden = !!o.hidden; m.core = o.core ?? isEnergy(m.gun);
     if (m.enemy !== o.enemy) m.enemy = o.enemy;
   }
   /** out of sight, or gone from the match: nothing is left of him (a body stays) */
@@ -245,10 +247,14 @@ export class SiegeCrowd {
   pulses(id: string): void { this.byId.get(id)?.s.pulses(); }
   /** air from (x, y) goes past everybody within `r` metres but `but` */
   jolt(x: number, y: number, r: number, but = ""): void { for (const m of this.men) if (m.on && m.seen && !m.dead && m.id !== but) { const dx = m.x - x, dz = m.z - y; if (dx * dx + dz * dz < r * r) m.s.jolt(dx, dz); } }
-  /** one blow with the blade, straight ahead */
+  /** one blow with the knife, and what it met; and who is cut by one along (dx, dy) */
   stabs(id: string): void { this.byId.get(id)?.s.stabs(); }
+  lands(id: string, on: BlowEnd): void { this.byId.get(id)?.s.lands(on); }
+  cut(id: string, dx: number, dy: number): void { this.byId.get(id)?.s.cut(dx, dy); }
+  /** every cannon that glows, in view: how much, where its mouth is and the way it points */
+  eachCharge(f: (power: number, mouth: THREE.Vector3, way: THREE.Vector3, spent: boolean) => void): void { for (const m of this.men) if (m.on && m.seen && !m.dead && m.s.power > 0.01) f(m.s.power, m.s.muzzle, m.s.barrel, !m.charging); }
   /** the tip of every build tool at work in view, and the way it points */
-  eachWelder(f: (tip: THREE.Vector3, way: THREE.Vector3) => void): void { for (const m of this.men) if (m.on && m.seen && !m.dead && m.heal === "welder" && m.s.held === "welder") f(m.s.muzzle, m.s.barrel); }
+  eachWelder(f: (tip: THREE.Vector3, way: THREE.Vector3) => void): void { for (const m of this.men) if (m.on && m.seen && !m.dead && m.heal === "welder" && m.s.held === "welder" && !m.s.striking) f(m.s.muzzle, m.s.barrel); }
   /** the gun in his hands */
   gun(id: string): GunName { return this.byId.get(id)?.gun ?? "rifle"; }
   /** the way his barrel points, and where he is */
@@ -339,7 +345,7 @@ export class SiegeCrowd {
       if (m.veil > 0) { this.ghost(m, m.enemy ? m.veil : m.veil * GHOST); continue; } // his own gun is in the see-through batch too
       const b = (this.batch[s.cls] ?? this.batch.rifleman)[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
       a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + s.armour * 2; a[o + 2] = s.dull; a[o + 3] = m.dead ? Math.max(0, (m.age - LIE_S) / FADE_S) : 0;
-      if (a[o + 3] < 0.5 && !(m.ride && m.climb > 0.3)) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt, s.dim); this.core(m, s.core); if (!m.far && !m.dead) for (let k = 0; k < s.cuffCount; k++) this.small("cuff", s.cuffAt[k]); if (s.holdsNade) this.small(s.nade, s.nadeAt); this.drawn[m.slot] = this.round; }
+      if (a[o + 3] < 0.5 && !(m.ride && m.climb > 0.3)) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt, s.dim, s.power); this.core(m, s.core); if (!m.far && !m.dead) for (let k = 0; k < s.cuffCount; k++) this.small("cuff", s.cuffAt[k]); if (s.tied) { this.small("strap", s.strapAt); this.small("cable", s.cableAt); } if (!m.far && !m.dead) { this.small(s.armed ? "sheath-empty" : "sheath", s.sheathAt); if (s.armed) this.small("blade", s.knifeAt); } if (s.holdsNade) this.small(s.nade, s.nadeAt); this.drawn[m.slot] = this.round; }
       b.n++;
     }
     for (let i = this.smalls; i < this.smallsWas; i++) this.disarm((MEN + BODIES) * 2 + FLYERS + i);

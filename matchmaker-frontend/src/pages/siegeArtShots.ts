@@ -11,13 +11,13 @@ export const LANCE = { length: 1.5, width: 0.1, speed: 13, tail: 0.3 } as const
 /** the plasma rifle's and carbine's drops: metres, metres a second. Short and plump, round at both ends and without a tail */
 export const DROP = { 'plasma-rifle': { length: 0.45, width: 0.22 }, 'plasma-carbine': { length: 0.32, width: 0.17 }, speed: 11 } as const
 /** how big plasma's blot is, beside the sniper's at his muzzle: where a shot of each gun lands */
-export const SPLASH = { plasma: 1.5, 'plasma-rifle': 0.62, 'plasma-carbine': 0.47 } as const
+export const SPLASH = { plasma: 1.5, 'plasma-rifle': 0.62, 'plasma-carbine': 0.47, 'plasma-cannon': 1.6 } as const
 export type EnergyGun = keyof typeof SPLASH
 export const DROPS = 160, FLARES = 48
 const LANCES = 16, FLARE_S = 0.12
 const BULLETS = 256, BITS = 360, FLASHES = 36
 
-const SPARK = new THREE.Color('#ffdb95'), HOT = new THREE.Color('#ff9a3c')
+const SPARK = new THREE.Color('#ffdb95'), HOT = new THREE.Color('#ff9a3c'), CLOTH = new THREE.Color('#4b4a3c')
 
 export class SiegeShots {
   readonly root = new THREE.Group()
@@ -79,13 +79,14 @@ export class SiegeShots {
     const l = Math.hypot(dx, dz) || 1, o = this.on++ * 7, q = this.o
     q[o] = x; q[o + 1] = y; q[o + 2] = z; q[o + 3] = dx / l; q[o + 4] = dz / l; q[o + 5] = bounces; q[o + 6] = run
   }
-  /** sparks off steel, or a few small dark drops out of a soldier's far side: (x, z) is where the shot went in, (dx, dz)
+  /** sparks off steel, a knife's chips of cloth, or a few small dark drops out of a soldier's far side: (x, z) is where the shot went in, (dx, dz)
    *  the way it flies */
-  spray(x: number, y: number, z: number, dx: number, dz: number, kind: 'spark' | 'blood'): void {
+  spray(x: number, y: number, z: number, dx: number, dz: number, kind: 'spark' | 'blood' | 'cloth'): void {
+    const cloth = kind === 'cloth'
     const l = Math.hypot(dx, dz) || 1, way = Math.atan2(dx, dz), ux = dx / l, uz = dz / l, blood = kind === 'blood', n = blood ? 7 : 6
     for (let i = 0; i < n; i++) {
       const o = (this.pi++ % BITS) * 10, a = way + (this.r() - 0.5) * (blood ? 1 : 2.4), v = blood ? 1.2 + this.r() * 2.2 : 3 * (0.4 + this.r()), out = blood ? 0.46 + this.r() * 0.14 : 0, side = blood ? ((i + 0.5) / n - 0.5) * 0.34 : 0
-      this.p.set([x + ux * out + uz * side, y - (blood ? this.r() * 0.25 : 0), z + uz * out - ux * side, Math.sin(a) * v, blood ? 0.3 + this.r() * 1.2 : 1 + this.r() * 1.6, Math.cos(a) * v, 0, (blood ? 0.36 : 0.16) * (0.6 + this.r() * 0.6), blood ? 0.045 + this.r() * 0.04 : 0.06, blood ? 2 : 1], o)
+      this.p.set([x + ux * out + uz * side, y - (blood ? this.r() * 0.25 : 0), z + uz * out - ux * side, Math.sin(a) * v, blood ? 0.3 + this.r() * 1.2 : 1 + this.r() * 1.6, Math.cos(a) * v, 0, (blood ? 0.36 : 0.16) * (0.6 + this.r() * 0.6), blood ? 0.045 + this.r() * 0.04 : 0.06, blood ? 2 : cloth ? 4 : 1], o)
     }
   }
   /** hot splinters of a blast: each flies as far as the blast hurts that way, and no farther */
@@ -137,7 +138,7 @@ export class SiegeShots {
       p[o] += p[o + 3] * dt; p[o + 1] = Math.max(0.03, p[o + 1] + p[o + 4] * dt); p[o + 2] += p[o + 5] * dt; p[o + 4] -= 9 * dt
       const s = p[o + 8] * (1 - 0.5 * (p[o + 6] / p[o + 7])), hot = p[o + 9] === 3
       this.m.compose(this.v.set(p[o], p[o + 1], p[o + 2]), this.q.setFromEuler(this.e.set(0, Math.atan2(p[o + 3], p[o + 5]), 0)), this.s.set(s, 1, s * (blood ? 1.5 : hot ? 4 : 2.2)))
-      if (blood) this.drops.setMatrixAt(w++, this.m); else { this.bits.setMatrixAt(k, this.m); this.bits.setColorAt(k++, hot ? HOT : SPARK) }
+      if (blood) this.drops.setMatrixAt(w++, this.m); else { this.bits.setMatrixAt(k, this.m); this.bits.setColorAt(k++, hot ? HOT : p[o + 9] === 4 ? CLOTH : SPARK) }
     }
     if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = k > 0
     this.bits.count = k; this.drops.count = w; this.bits.instanceMatrix.needsUpdate = this.drops.instanceMatrix.needsUpdate = true

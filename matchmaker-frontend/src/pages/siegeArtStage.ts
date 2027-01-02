@@ -192,7 +192,7 @@ export class SiegeStage {
       const top = (k.sprint ? MOVE.sprint * (heavy ? 0.8 : 1) : MOVE.top * (heavy ? 0.8 : 1)) * (heal ? 0.6 : 1) * (over ? Math.max(0, 0.5 - over) : 1)
       walkStep(m, dt, top ? k.x : 0, top ? k.z : 0, k.aim, top)
       if (fire) m.s.shot()
-      m.s.update(dt, m.x, m.z, m.vx, m.vz, k.aim, { sprint: k.sprint, firing: shooting, scope: this.acting === 'scope' && this.actT < 3, blade: this.acting === 'stab', heal, over, pushX: k.x, pushZ: k.z })
+      m.s.update(dt, m.x, m.z, m.vx, m.vz, k.aim, { sprint: k.sprint, firing: shooting, scope: this.acting === 'scope' && this.actT < 3, heal, over, pushX: k.x, pushZ: k.z })
       m.s.glow()
       if (heal === 'welder') this.sparks(m, dt)
       if (fire) this.launch(m)
