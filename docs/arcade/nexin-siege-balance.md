@@ -159,7 +159,7 @@ medic combat armour and a medkit (340). Every gun brings its standard spares onc
 
 | Deed | Money | | Deed | Money |
 |---|---|---|---|---|
-| Steady pay, always | 1.25/s | | Destroy a turret | 60 |
+| Steady pay, always | 2.5/s (1.25 until 7b) | | Destroy a turret | 60 |
 | Kill | 100 | | Destroy a sensor / barricade | 40 / 10 |
 | Assist (25% of the damage) | 50 each | | Destroy a car | 200, shared by damage |
 | Kill a flag carrier | +50 | | Finish a turret / sensor / barricade | 30 / 25 / 5 |
@@ -183,7 +183,7 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - An engineer spends about 30 a minute on replacements and keeps about 140: the kit includes one free gun turret per life.
 - A car costs 800: five teammates pay 160 each at the start, so the earliest one drives at about **1 min** (5 s walk, 45 s work).
 - A full kit (1,200 to 1,500) is done after 6 to 8 minutes; after that money goes into cars, turrets and grenades.
-- Dying takes no money and no bought gear. Someone with no kill at all still gets 75 a minute. Ammo takes about 15 a minute of it, a heavy's rockets up to 34.
+- Dying takes no money and no bought gear. Someone with no kill at all still gets 150 a minute (75 until 7b). Ammo takes about 15 a minute of it, a heavy's rockets up to 34.
 
 ## 7. Engineer, workshop and armoured car
 | | Price | kg | Build | Health | Reach | Does | Limit |

@@ -82,7 +82,7 @@ export class Me {
    *  changed. The inputs after it are walked again from there. `r`: [the vehicle you sit in, your seat, x, y, facing, speed]. `at`: see Place. In another
    *  place than before, what you pressed on the way counts no more, there as here. */
   told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[], v?: readonly number[], at?: readonly number[]): void {
-    const moved = !!at && at[0] !== this.place?.area; this.place = at ? { area: at[0], aboard: at[1] > 0, gate: at[2], falls: at[3], rises: at[4], wait: at[5] } : null;
+    const moved = !!at && (at[0] !== this.place?.area || at[1] > 0 !== this.aboard); this.place = at ? { area: at[0], aboard: at[1] > 0, gate: at[2], falls: at[3], rises: at[4], wait: at[5] } : null;
     if (moved) { this.sent = []; this.gap = NaN; } this.gate = at?.[2] ?? 0; this.light = (at?.[3] ?? 0) > 0;
     if (r.length < OLD_ROW + 1) { w ??= [1, 0, 0, [[1, r[8], -1]], []]; r = [...r.slice(0, OLD_ROW), 1, -1, 0, 0, 0, 1600, 0, 0, 0, 0]; }
     const s = this.s, was = { x: s.x, y: s.y }, lived = this.alive, first = !this.on;

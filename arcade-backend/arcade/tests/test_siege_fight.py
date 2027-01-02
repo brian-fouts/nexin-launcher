@@ -208,11 +208,11 @@ def test_a_medic_heals_a_teammate_beside_him_and_is_paid_only_for_what_enemies_d
     o.hp = 50.0  # by himself: nobody pays for that
     was = s.pack.money
     hold(g, "p1", D.HEAL, 0.0, 30)
-    assert o.hp == pytest.approx(58, abs=0.4) and s.pack.money - was <= 1.26 and s.energy == pytest.approx(92, abs=0.5)
+    assert o.hp == pytest.approx(58, abs=0.4) and s.pack.money - was <= D.PAY + 0.01 and s.energy == pytest.approx(92, abs=0.5)
     g.field.harm(o, 10, 0.0, foe, o.x, o.y)
     was, hp = s.pack.money, o.hp
     hold(g, "p1", D.HEAL, 0.0, 30)
-    assert s.pack.money - was == pytest.approx((o.hp - hp) * 0.8, abs=1.3)
+    assert s.pack.money - was == pytest.approx((o.hp - hp) * 0.8, abs=D.PAY + 0.05)
 
 
 def test_he_heals_the_living_only_and_nobody_comes_back():

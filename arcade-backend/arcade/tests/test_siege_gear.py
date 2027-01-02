@@ -153,7 +153,7 @@ def test_who_comes_back_loads_what_he_has_and_buys_the_rest_if_he_wants_that():
     g, s = shopper(money=0)
     s.ammo, s.spare = 4, 40
     dies(g, s)
-    assert (s.ammo, s.spare, s.pack.spent) == (30, 14 + 30, 10)  # it earns while it waits: one magazine
+    assert (s.ammo, s.spare, s.pack.spent) == (30, 14 + 2 * 30, 20)  # it earns while it waits: two magazines
     g.command("p1", {"act": "auto", "what": False})
     s.pack.money, s.ammo, s.spare = 500, 0, 0
     dies(g, s)
@@ -422,7 +422,7 @@ def test_steady_pay_stops_for_who_touches_nothing():
             g.command("p1", {"n": a.last + 1, "k": [D.LEFT if i % 300 < 150 else D.RIGHT, 0], "a": [0.0, 0.0]})
             g.command("p2", {"n": b.last + 1, "k": [0, 0], "a": [0.0, 0.0]})  # an open page, nobody at it
         g.step(D.DT)
-    assert 73 <= a.money - D.MONEY <= 76 and 36 <= b.money - D.MONEY <= 39
+    assert 58.5 * D.PAY <= a.money - D.MONEY <= 60.5 * D.PAY and 28.5 * D.PAY <= b.money - D.MONEY <= 31 * D.PAY
 
 
 # ------------------------------------------------------------------ bots

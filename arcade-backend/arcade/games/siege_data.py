@@ -238,7 +238,7 @@ SETS = {
 
 # money (balance 6)
 MONEY = 400
-PAY, IDLE_S = 1.25, 30  # a second; it stops for who touches nothing for this long
+PAY, IDLE_S = 2.5, 30  # a second: 1.25 before the dropship, where a life begins later and pays less in the same time; it stops for who touches nothing for this long
 KILL, ASSIST, ASSIST_PART, CARRIER = 100, 50, 0.25, 50  # a kill, a part in one (this much of the health), on top for who carried a flag
 FLAG_TAKEN, FLAG_AGAIN_S = 50, 60  # a flag that others had, at most so often
 HOLDS, HOLDS_NEAR, NEAR_M = 2, 1, 20  # a second while you carry a flag, and for teammates so near to it

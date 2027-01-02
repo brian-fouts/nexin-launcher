@@ -11,6 +11,7 @@ from .siege_map import OPEN
 from .siege_move import gap
 from .siege_sight import FH, FW, SPAN
 
+RINGS = sorted({*D.LAND_FOES, D.LAND_TURRET, D.LAND_FLAG, D.LAND_TEAM})
 TRIES = 12  # places drawn and looked at before the distance to enemies shrinks
 
 
@@ -33,19 +34,24 @@ class Landings:
         self.spots = self.spots[:D.LANDS]
         self.all = (1 << len(self.spots)) - 1
         self.likes = [2 - (math.hypot(x - self.mid, y - self.mid) - self.near) / (self.far - self.near) for x, y in self.spots]
-        self._beyond: dict = {}
+        squares = range((n + 3) >> 2)  # all at once as the map is read: worked out in a match, a choice would take ten times as long
+        self._beyond: dict = {(i, j): self._rings(i * 4, j * 4) for j in squares for i in squares}
 
     def beyond(self, x: float, y: float, r: float) -> int:
         """The places at least `r` m from wherever one can stand in the 4 m square around here."""
-        k = int(x) >> 2, int(y) >> 2, r
-        got = self._beyond.get(k)
-        if got is None:
-            x0, y0, got = k[0] * 4, k[1] * 4, 0
-            for i, (u, v) in enumerate(self.spots):
-                if math.hypot(max(x0 - u, 0, u - x0 - 4), max(y0 - v, 0, v - y0 - 4)) >= r:
-                    got |= 1 << i
-            self._beyond[k] = got
-        return got
+        return self._beyond[int(x) >> 2, int(y) >> 2][r]
+
+    def _rings(self, x0: int, y0: int) -> dict:
+        out = dict.fromkeys(RINGS, 0)
+        for i, (u, v) in enumerate(self.spots):
+            a = x0 - u if u < x0 else u - x0 - 4 if u > x0 + 4 else 0
+            b = y0 - v if v < y0 else v - y0 - 4 if v > y0 + 4 else 0
+            d, bit = math.sqrt(a * a + b * b), 1 << i
+            for r in RINGS:
+                if d < r:
+                    break
+                out[r] |= bit
+        return out
 
     # ---------------------------------------------------------------- one choice
     def pick(self, f, s, flags, falling, rng) -> tuple:

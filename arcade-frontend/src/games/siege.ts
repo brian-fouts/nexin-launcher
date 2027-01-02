@@ -90,7 +90,7 @@ export default function siege(c: GameCtx): GameClient {
     if (g.k) for (const [n, k, d, price] of g.k) { const p = people.get(n); if (p) { p.kills = k; p.deaths = d; p.price = price ?? 0; } }
     if (g.m) matched(g.m);
     if (!g.me) return;
-    const went = deck && g.at && g.at[0] !== me.place?.area, fell = me.place?.falls; if (went) enter(g.at[1] > 0);
+    const went = deck && g.at && (g.at[0] !== me.place?.area || g.at[1] > 0 !== me.aboard), fell = me.place?.falls; if (went) enter(g.at[1] > 0);
     const wasAlive = me.alive, before = me.at(1);
     const money = me.pack.money, had = me.pack.bought.size + me.pack.kg; paid = 0;
     const rode = me.ride; for (const i of cars!.told(g.s, g.c, g.r?.[0] ?? -1, others!.clock)) { if (!(g.f ?? []).some((e: any[]) => e[0] === "wreck")) S.uncar(`c${i}`); else lately.set(i, g.s); }

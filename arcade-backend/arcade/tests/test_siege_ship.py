@@ -174,7 +174,7 @@ def test_nobody_lands_in_sight_or_near_an_enemy(bot):
         assert 20 <= math.hypot(x - 50, y - 50) <= 48 and g.map.base_at(x, y) is None and g.map.at(int(x), int(y)) == 0
     assert len(used) >= 30 and near < 50
     spent.sort()
-    assert spent[len(spent) // 2] < 1 * perf_scale()
+    assert spent[round(len(spent) * 0.95)] < 1 * perf_scale()
 
 
 def test_the_rule_shrinks_the_distance_and_keeps_off_turrets_and_flags():

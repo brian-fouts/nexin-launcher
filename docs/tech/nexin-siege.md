@@ -293,6 +293,27 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
 - **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
 
+## Step 7b as built: the dropship (2027-01-02)
+
+- **Two fields, one soldier.** `siege_ship.Ship` holds the ship's own map (`siege_map_ship.json`) and its own `Field` (`calm`: keys are masked to walking, loading and changing guns). `_move` takes a soldier out of the one
+  and puts him into the other between two steps, raises `area`, and drops his queued inputs. `Field.aloft` keeps who is aboard for what hangs on a team being in the match (built things, cars).
+- **The plan is data.** `python -m arcade.tools.siege_map_ship` writes the server's file and the page's hashed one from the rows of the artist's SHIP_PLAN, DECK, PIT and ARRIVE. When the plan moves: copy it there, run the tool, keep the old hashed
+  file while a server with it may be live. The tests find the newest plan through the tool.
+- **On the wire:** `at` = [area, aboard, steps until the pit takes him, steps he still falls, steps until he is up, steps until he may go up]; `g` = numbers of team-mates aboard, on the map only; `l` = [x, y] to 2 m of somebody going up within 12 m; bit 512 of
+  what a soldier does = going up or down (6c uses 256 for smoke). `w` has two more entries: what he can sell, and the number of his last order. Inputs carry `area`; shop orders carry `i`. Static: `ship` = {map, hash}. Aboard an update has no row, shot, built thing
+  or event of the battle: two battles with the same public state give the same bytes, and the other way round (tests).
+- **The pit:** 30 steps, always; the point is chosen in the last 12, at most 4 a step, and checked once more in the last one. Who lands hears of it with the landing.
+- **Landing** (`siege_land.py`): `Landings` keeps about 150 points a map and, for each square of 4 m, which of them lie further than r from it as one big number, so a choice is a few ANDs. Flags may leave nothing (5 flags on today's map): then first the flag rule goes, then the turrets';
+  out of sight of every enemy always stays. One choice takes 0.1 ms, 0.2 in 95 of 100 and 1.0 at most of 1,000 on this Mac with 12 soldiers; all distances are worked out as the map is read (0.35 s).
+- **Money:** `Pack.paid` counts the single things he paid for, `bought` the guns and armour; `sold()` is the one list of what can be sold, `sell()` removes and pays in one call. The free ones are used up first. Coming up alive keeps of the free things what was left (`kept`);
+  the free turret comes with a new life only (`owed`).
+- **The page:** two worlds (map, scene, fog, others, shots, built things, cars), one shown at a time; `enter()` swaps them and forgets all of the old one. `Me` foretells the walk into the pit: a game recorded from the server (`siege_move_record._ship`) is replayed 4 steps ahead and never more than 1 cm off.
+  The pit is a plain white glow in 2D until the art comes. No hum is played yet: `l` is there, the sound (`rises`, `ship`) is on work/siege-ship-art.
+- **Older page, new server:** it sends no `area`, so it is told that it is dead until it lands (5 s at the start, 10 s after a death), may shop meanwhile, and the pit takes it by itself. **New page, older server:** no `ship`, so safe areas, keys 1 to 4 and the old texts stay. Both played in a browser.
+- **Measured** (this Mac, process time): 32 people, half of them aboard: a step 0.8 ms, 1.2 in 95 of 100, with all updates 3.3 (on a Pi about 8). With 16 bots more: 3.2, with updates 5.5. 48 aboard at once: step 1.1, with updates 4.2; an update aboard 1.4 KB in 95 of 100, 1.6 at most (asked: 4 and 8).
+- **For the merge with 6c:** the pulse and a thrown cloud must set `Soldier.fought` when they are fired, smoke that hurts counts through `harm`; bit 256 is theirs, 512 ours.
+- Browser check: `scripts/siege-play.mjs --ship`.
+
 ## Step 6e as built: bounties (2027-01-02)
 
 - **One table,** `siege_data.BOUNTIES`. `Soldier.streak` is the set of the numbers he killed in this life, `price` reads the table: nothing else holds the amount, so none can be paid twice. `Game._bounties` runs once for each death, whatever killed

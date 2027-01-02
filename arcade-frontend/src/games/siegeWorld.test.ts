@@ -287,5 +287,11 @@ describe("the dropship", () => {
     me.told(M, a1, r1, undefined, undefined, at1); expect([me.aboard, me.falls, me.lead, me.place!.area]).toEqual([false, false, 0, at1[0]]); expect(me.at(0)).toEqual({ x: r1[2] / 1000, y: r1[3] / 1000 }); expect(me.rose).toBe(false);
     me.step(M, FWD, 0); expect(me.at(1).x).toBeGreaterThan(r1[2] / 1000);
   });
+  it("forgets the steps of the map on coming aboard, also when the area number is the same", () => {
+    const me = new Me(), srv = new Server(), at = (aboard: number) => [3, aboard, 0, 0, 0, 0]; me.told(M, -1, srv.row(), undefined, undefined, at(0));
+    for (let i = 0; i < 12; i++) me.step(M, FWD, 0);
+    srv.s.x += 1; me.told(M, -1, srv.row(), undefined, undefined, at(1));
+    expect(me.aboard).toBe(true); expect(me.at(0).x).toBeCloseTo(srv.s.x, 3); expect(me.at(0).y).toBeCloseTo(srv.s.y, 3);
+  });
   it("takes a server of before it as ever", () => { const me = new Me(), srv = new Server(); me.told(M, -1, srv.row()); expect([me.place, me.aboard, me.falls]).toEqual([null, false, false]); });
 });

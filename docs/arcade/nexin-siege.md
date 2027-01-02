@@ -462,7 +462,7 @@ primaries 40 to 55% of the kills, secondaries 20 to 35%, no gun over 35%, shotgu
 ## Rules: the dropship (steps 7b and 7c)
 
 Owner's words: [Owner answers](#owner-answers), 2027-01-02. Only the lines marked (owner) are his. Numbers and sums: balance doc, "Dropship and minerals".
-Until 7b is live, the four safe areas below stay as they are.
+Until 7b is live, the four safe areas below stay as they are. Built 2027-01-02: see "Step 7b as built".
 
 - **One neutral place outside the play area** where all players and bots start, and where they go when they die (owner). All teams share it. Nobody can
   be hurt: no shot, blade, grenade, building or invisibility works there (*default*). You arrive with full health.
@@ -1023,7 +1023,7 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 
 - **Ammo costs money.** A gun brings its standard spares once in a match; safe areas and coming back give none for nothing. Your own spares load the guns first, then ammo is bought up to the standard, the start gun's first, as far as the money
   goes. The shop has a button for it, "Fill up ammo for 40", and a switch, "Buy ammo when I come back". Ready-made sets start with the ammo you lack.
-- **Nobody is stuck:** the pistol never runs out, 1.25 money a second pays a magazine in 6 to 16 s, and the status box says what to do when the ammo is out.
+- **Nobody is stuck:** the pistol never runs out, 1.25 money a second (2.5 since 7b) pays a magazine in 6 to 16 s, and the status box says what to do when the ammo is out.
 - **Energy:** the plasma sniper has a charge of 5 that comes back for nothing in 4 s. The first energy gun is sold with the energy core (5 kg, 100), which then shows in the shop and in your weight while you carry an energy gun.
 - **Plasma rifle and carbine** are sold: the rifleman's shop offers "More punch" or "Never runs dry", medics, engineers and infiltrators find the carbine among the guns. Half the bot riflemen take the rifle and a third of the bot medics and engineers the
   carbine. `OFF` in `siege_data.py` takes a gun out of the shop again. A recharge that is cut short (another gun, death) falls silent in 0.15 s, so its closing switch always means "ready". A sprint and the scope don't
@@ -1057,6 +1057,17 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 
 - Bounties are **15% of all kill money** (4 to 24% in a single match; asked: 5 to 25) and add 7% to all incomes: 5% for the soldier in the middle, over 14% for one in ten, nothing for a third. The best earner of 16 has 9.5% of all money instead of 9.1%: they spread about, and nobody gets less.
 - **Bots rarely get far** (they fight on until they die), so the huge payout is rare among them. People who hold a room well should reach seven more often; look at it again with real matches.
+
+### Step 7b as built (2027-01-02)
+- **Everything in the rules above**, with today's simple drawing: the room is the artist's plan, the pit a white glow. Keys: B and C aboard, U on the map.
+- **Texts of the status box:** "Dropship: Rifleman. B: shop. Then walk into the light", "The light opens in 9 s", "Into the light", "Dropship in 5 s. Stand still", "Dropship in 11 s. Not within 15 s of a hit on you or an attack of yours", "Not with a flag", "Not from a seat",
+  and with an empty gun "U: to the dropship". A team-mate aboard stands as "Ann (ship)" in "Your team".
+- **Selling** sits on each card beside "Leave": "Sell: 150". Single grenades, medkits and magazines only sell. Changing the class doesn't bring new free grenades or medkits while you live.
+- **The calm first minute isn't there on today's map.** Counted in 24 bot matches (16 bots, 1, 3 and 5 flags, 213 minutes): from the pit to the first shot or hit it is **6 s** in the middle for the first drop (9 in 10 within 15 s) and 9 s for later ones. 95% of 6,532 landings had an enemy within 50 m, half within 34 m; 78 were nearer than 25 m, where no such place was left.
+  Six teams on a ring of 20 to 48 m can't be 50 m apart, and bots run to the flag at once. The larger map (7c) has to bring it; look again then.
+- **Money:** a life begins 1 to 2 s later than before and lasts longer, so bots earned 13% less in the same time (424 a minute for each instead of 488). Steady pay therefore goes from 1.25 to **2.5 a second**: on the same ten matches 482 before, 420 with the ship, 499 with the new pay.
+- **Bots** go up once in 11 minutes each. Bot engineers now nearly always carry their new free turret, which leaves no weight for a sensor: they buy sensors only when they come up alive without it. To look at with the plans and minerals of 7c.
+- **Not there yet:** the ship's picture, its windows and its sounds (artist). Points near minerals (7c).
 
 ### Main risks
 
