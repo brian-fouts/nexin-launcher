@@ -36,7 +36,7 @@ class Built:
 
     def changed(self) -> None:
         """Is there something new to show?"""
-        now = int(self.done * 20), math.ceil(self.hp / self.b.health * 20), self.a
+        now = int(self.done * 20), int(self.hp / self.b.health * 20 + 1e-6), self.a  # 20 only when it is whole: the page must hear of that
         if now[:2] != self.shown[:2] or abs(math.remainder(now[2] - self.shown[2], math.tau)) > 0.1:
             self.shown, self.v = now, self.v + 1
 

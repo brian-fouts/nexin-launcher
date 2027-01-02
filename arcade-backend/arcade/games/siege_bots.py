@@ -249,7 +249,8 @@ class Brain:
                 if self.hides or going:
                     keys = keys_toward(dx, dy, s.a, self.walks)
                 else:
-                    keys = (0 if m is not None and self.foe < 0 and close <= d <= far_off else self.side) | (D.BACK if d < close else D.FWD if d > far_off or self.blocked else 0)
+                    still = self.foe < 0 and d > close - 1.5 and field.clear(s.x, s.y, x, y)  # out of a turret's reach, or nearly: no need to dodge
+                    keys = (0 if still else self.side) | (D.BACK if d < close else D.FWD if d > far_off or self.blocked else 0)
                 if t - m["first"] >= self.skill["react"] and self._ready(t) and not self.blocked and not self.hides \
                         and d <= D.reach(s.w, math.sin(want)) and abs(off(s.a, want)) < 0.12:
                     keys |= D.FIRE

@@ -351,6 +351,19 @@ def test_an_enemy_only_hears_how_damaged_it_looks_and_its_own_side_hears_it_anyw
     assert [rows[p][5:] for p in rows] == [[1, 100, 57], [1, 100, 57], [0, 100, 50]]
 
 
+def test_the_page_hears_when_it_is_whole_again():
+    g = game(2)
+    put(g, "p2", 20, 50)
+    engineer(g)
+    b, v, last = built(g, "p1", "turret-gun", 52, 56), Viewer("p1"), []
+    g.field.works.harm(b, 60, None)
+    for _ in range(4 * D.TICK):
+        hold(g, "p1", D.HEAL)
+        last += json.loads(g.view_text(v)).get("q", [])
+        v.confirm(v.seq)
+    assert b.hp == pytest.approx(250) and last[0][7] < 80 and last[-1][7] == 100
+
+
 def test_an_enemy_that_did_not_see_it_go_keeps_it_as_last_seen():
     g = game(2)
     put(g, "p1", 20, 50)
