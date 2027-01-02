@@ -34,7 +34,7 @@
 | Surge 3 | 1:00 | from three sides, all kinds | the mix | 0.76 |
 | The Delver | 2:30 | the boss walks to the generator with a last wave | **boss** | 0.76 |
 
-- **Times are targets.** A push ends when the nest is shut; 15 s of visible digging comes before each surge. Sum: 16:10. That leaves 3:50 for slow pushes. **A surge ends** when all it sent are dead. With 12 or more people surge 1 takes about 1:45 (section 7).
+- **Times are targets.** A push ends when the nest is shut; 15 s of visible digging comes before each surge. Sum: 16:10. That leaves 3:50 for slow pushes. **A surge ends** when all it sent are dead. With 12 or more people a surge takes about 1:20 (section 7).
 - **Win:** the Delver dies while the generator stands. **Lose:** the generator breaks, or 20:00 passes. There are no lives to run out of: dying costs you time, as on the first map. **Losing is readable:** the HUD says where a surge comes from and what the generator has left; the result names the stage, what did most damage to the generator, and one thing to try.
 - **Nest:** 3 mouths (holes creatures climb out of) and a core that opens when all 3 are shut. Shutting a mouth removes its share of the creatures still to come, so a fast crew fights fewer.
 - **Generator:** 900 health x strength (section 3). Creature bodies and lumps hurt it, people can't. It regains 25% of full in each quiet; an engineer repairs 20/s, as anything else.
@@ -208,7 +208,7 @@ Push loads rose (0.75, 0.75, 0.76), so surges 2 and 3 and the Delver came down (
 | Ways | stored distance maps to generator, nests and camp; chasing in sight is a straight line; one shared detour search | tech C3 |
 | Shots | 24 x 6.5 + 10 turrets x 4.5 + 4 lumps = 205 | T6: 300 |
 
-**Still a swarm with 40:** dead ones are replaced from the budget within a second, so numbers feel endless. `surge time = creatures x 10 s life / alive limit`: 24 people meet about 270 in surge 1 in 80 s (in H1, Scuttlers only, 556 in 146 s, measured with bots), 204 heavier ones in surge 2 in 51 s. Big groups are split by two or three directions at once, about 13 creatures each. If the load test gives less, lower the limit first and raise the Plateback share; never raise creature health.
+**Still a swarm with 40:** dead ones are replaced from the budget within a second, so numbers feel endless. `surge time = creatures x 10 s life / alive limit`: 24 people meet about 270 in surge 1 in 80 s (H1, Scuttlers only: 297, see "Decided while building H1", 22), 204 heavier ones in surge 2 in 51 s. Big groups are split by two or three directions at once, about 13 creatures each. If the load test gives less, lower the limit first and raise the Plateback share; never raise creature health.
 
 ## 8. Money and lasting score
 | Deed | Money | | Deed | Money |
@@ -363,6 +363,12 @@ Start after the first map's step 7 at the earliest, by default after step 10. Ea
 | 19 | How many creature sounds at once | four voices, nearest first, and two for what comes out of the ground |
 | 20 | How to play, on the loading card | the map has its own, and it says nothing of what comes after H1 |
 
+| 21 | How H1 ends | after surge 1 a quiet of 45 s and surge 2: load 0.68, g 1.25, Scuttlers only (31 per S), from all three holes, alone from west and north. Push 2 comes between them with H3 |
+| 22 | Large squads in a surge of one kind | no more creatures from S 12.7 on (297 in surge 1, 389 in surge 2), each pays S / 12.7 times as much. With a second kind (H2) the heavier mix of section 6 takes over |
+| 23 | The tip after losing | "Try a turret" only if somebody was within 14 m of the generator for half of the surge; else "Be at the generator when the ground shakes" |
+| 24 | The result | covers the picture 2 s after the end, so that the generator is seen breaking |
+| 25 | How many people | 1 to 12 through the launcher until H2 |
+
 **Going to change:** the owner wants a dropship outside the play area for starting, coming back, class and shop, and ammo packs made by engineers from minerals (2027-01-02). The game-designer writes the brief. H1's camp and crates stay until then.
 
 **To watch** (ordinary bots, three matches each, 2027-01-02, after the nest and the bites were made harder; the push counts from when it wakes, of its 145 s):
@@ -374,6 +380,10 @@ Start after the first map's step 7 at the earliest, by default after step 10. Ea
 | 12 | 71 to 101 s | 23 | 17 to 28 | none | 12 to 18, 100% |
 
 About 6 bites in 10 land. A push under 60 s, or one in which nobody is hurt, is still too easy. From 4 soldiers on nothing gets to the generator in surge 1, as worked out in section 6. With nobody at home it breaks after 36 s (alone), 52 s (4 people), 130 s (12) and 139 s (24): only 14 find room around it.
+
+**More distance between Scuttlers** (art-director: a swarm is one heap) is left for H2. Tried with 1.15 m instead of 0.95: surges and the step cost the same, but fewer find room at the generator: with nobody at home it breaks after 81 s instead of 52 (4 people), 200 instead of 130 (12). It needs a distance of its own for those who bite the generator.
+
+**Surge 2 from the east:** 31 m on foot from the hole to the generator, 29 from the west, 26 from the north: the first ones arrive within 1 s of each other.
 
 ## 13. Done means
 1. A test computes sections 5 and 6 from the data: no load above 0.85, the loads of the pushes never fall from one to the next, nor those of the surges, at most one new creature kind per stage (two in push 1, apart in time).

@@ -75,7 +75,7 @@ export const freePort = () => new Promise((ok, ko) => {
 
 /** Starts a server with `start(port)` on a free port, and takes it only when that very process says that it listens there: whatever else
  *  answers on the port is somebody else's. Should another program be quicker to the port, it tries the next one. */
-export async function ownServer(start, { ms = 30000, tries = 3 } = {}) {
+export async function ownServer(start, { ms = 90000, tries = 3 } = {}) {
   for (let i = 0; i < tries; i++) {
     const port = await freePort(), p = start(port)
     let said = ''

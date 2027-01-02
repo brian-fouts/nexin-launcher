@@ -287,14 +287,15 @@ in its environment (`siege_map.HUNT`). The page is there ("The page, as built" b
 - **Files:** `siege_hunt_data.py` numbers; `siege_hunt.py` the mode (stages, nests, packs, strength, pay); `siege_creatures.py` creatures. The engine only got hooks in `siege_modes.Mode`, which the flag mode leaves empty, and no soldier rule knows
   what a creature is. Another stage is another line in `siege_hunt_data.MATCH`, another creature another `Kind`.
 - **Ways:** to the generator and back home creatures walk down a table made once per map. Anything else, and ways round something built, is searched for a bit at a time: 200 cells a step for all of them together (C3 allows 400). A built cell
-  counts as 15 steps, so they go round if that is no more than 15 m longer, and else bite through.
+  counts as 15 steps, so they go round if that is no more than 15 m longer, and else bite through. They don't use `siege_ways.py`, which bots do: there a goal is one cell and what is built is either closed or not,
+  while they go to the nearest of many cells, keep out of safe areas and weigh what is built. The tables cost nothing while a match runs.
 - **What they know** (V, C2): only what they see or hear themselves, or one within 10 m calls out. They know a turret or barricade once they saw it.
 
 ### What the page is told
 All of it in the same updates, `static` and events as the flag mode; `siege_view.py` has the whole list.
 | Where | What |
 |---|---|
-| `static.rules` | `{"mode":"hunt","time":1200,"stages":[[kind,name],...]}` |
+| `static.rules` | `{"mode":"hunt","time":1200,"stages":[[kind,name,nest (-1: none)],...]}` |
 | `m` | `[stage (index into stages), kind, step it ends (-1: when it is done), nest (0 west, -1 none), what is shut, holes, what is left of the surge (%, in fives; -1 none), 10 x strength]`. Kind: 0 ready, 1 push, 2 digging, 3 surge, 4 quiet. Shut, bits: 1, 2, 4 the mouths, 8 the core can be hurt, 16 the core is broken. Holes, bits: 1 west, 2 north, 4 east |
 | `z` | creatures in view, each update: `[number, x, y (cm), facing (1/100 rad), 8 x kind + state]`. Kind 1: Scuttler. State: 0 on its feet, 1 climbing out (1 s), 2 standing still before a bite (0.4 s: the warning; it still turns with you), 3 leaping and biting (it lands and bites after 4 steps, 0.13 s, up to 1.5 m on; clip `hop_bite`), 4 getting its feet back, 5 gnawing at something built. Numbers are 1000 to 9999 at random. Who is no longer listed is out of sight or dead; no health |
 | `q` | the match's own things, as rows like turrets: kind 20 generator, 21 mouth, 22 core, at their middles. "Built" is 0 while a core is closed, else 100. Health in % for the generator, which you are told of wherever it is; in quarters for the nest, when seen; 0: broken, and it stays there |
@@ -311,6 +312,7 @@ Shots at creatures look back like those at bots (up to 15 steps), so creatures a
   `art/siegeHuntSounds.ts` lets them be heard. The last two are a file of their own, `siegeDig-*.js`, fetched only when `static.rules.mode` is `hunt`. Everything is drawn once behind the loading card (`SiegeDig.warm`).
 - **Creatures run through a second `Others`** (siegeWorld.ts), the class that people run through: 3 steps behind, along their real way. Their state comes from the same moment, and a warning or a leap is begun once.
 - **Camp, crates, coming back:** the words are `CAMP` in `siegeHudLogic.ts`, the place is `Places.crate`, the key is where siegeHud.ts asks `this.crate`. The dropship takes over from these.
+- **The end:** `GameClient.ended` says how long the game-over card waits on a page that saw the match end: 2 s here, 0 in every other game. The room has ended by then: no step, no input, no pay.
 - **Measured** (Chrome without a window, 1920x1080, 24 soldiers and 40 tough Scuttlers in the picture): 60 frames a second, no frame later than 17 ms; page work 3.9 ms a frame (95%: 4.6), at most 90 draw calls and 158k triangles. Two people
   at 180 ms: corrections of your own place 0.001 m (95%) while the server keeps its pace.
 - **Play test:** `scripts/siege-play.mjs --hunt` (`--two`, `--lose`, `--stage 2`, `--swarm`, with `--ping 180` and `--w`, `--h` as ever). `local_game.py` reads `SIEGE_STAGE` and `SIEGE_SWARM`.
@@ -323,8 +325,21 @@ Processor time on this Mac, median / 95% / most, in the worst that H1 allows (`t
 | All views, a step | 1.2 / 1.6 / 1.8 ms | 7 / 10 / 15 ms | 2.8 / 4 / 6 ms |
 | An update | 1.8 / 2.5 / 2.8 KB | 2 / 4 / 8 KB | the same |
 
-A real surge 1 at S 23.8 (23 bots, 556 Scuttlers in 146 s, 37 alive at most, 23 pages): step 1.3 / 1.9 / 4.8 ms, views 0.6 / 0.9 / 1.8 ms, update 0.9 / 1.3 / 1.9 KB. Whole matches with 4 bots: step 0.2 / 0.5 / 3.2 ms, with 12 bots 0.6 / 1.2 / 4.0. The first match on the map works its tables out once: 0.36 s before it starts. **Not measured on a Pi.**
+Before surges stopped growing at S 12.7: a real surge 1 at S 23.8 (23 bots, 556 Scuttlers in 146 s, 37 alive at most, 23 pages): step 1.3 / 1.9 / 4.8 ms, views 0.6 / 0.9 / 1.8 ms, update 0.9 / 1.3 / 1.9 KB. Whole matches with 4 bots: step 0.2 / 0.5 / 3.2 ms, with 12 bots 0.6 / 1.2 / 4.0. The first match on the map works its tables out once: 0.36 s before it starts. **Not measured on a Pi.**
 The first map costs and does what it did: 80 s of a match with 16 bots give the same soldiers and the same updates, byte for byte, as before, on Cinder Basin and Twin Ridge.
+
+### With one server per match (docs/game-servers.md)
+- **The switch** goes into `env` of `infra/k8s/arcade/arcade-backend.title.yaml`: the announcement and every match are made from that one template, so the launcher's form and the servers always agree. Not set there yet.
+- **At most 12 people through the launcher**, like the flag map: `players` and the lobby hold for the whole title, whatever the map. Bots make it 24 soldiers. So the form says "1 to 12"; 24 people need a lobby by map, a part of H2.
+- **Tried on this Mac as the cluster does it** (`NEXIN_GAME`, `NEXIN_CAPACITY=1`, a stand-in for the launcher, real sockets, a load of 20 from other work): registers 1.2 to 2.5 s after its start, takes one match, and ends by itself 90 s after the last page has gone.
+
+| Surge 2 at S 23.8 (389 Scuttlers, the largest there is) | Processor, of one core | Highest 5 s | Memory |
+|---|---|---|---|
+| 24 people with a page each | 20% | 23% | 90 MB |
+| 12 people and 12 bots | 13% | 14% | 89 MB |
+| 1 person, nothing attacks yet | 3% | 3% | 87 MB (78 before the match) |
+
+  A Pi takes about 2.5 times as long: some 50 to 60% of a core with 24 people, 35% with 12 and 12 bots. The title reserves 200m for a Siege match and 160 MB: enough memory; of the processor it is less than a large surge uses. It is a reservation, not a limit. Measure on a Pi first.
 
 ## Step 6 as built (2027-01-02)
 - **Who is hidden** is asked in one place, `Field.hides(body, teams)`: rows, shimmer, turrets, bots, and what may be put down where he stands. `Field._veils` works out once a step who is found by a sensor and who could notice a

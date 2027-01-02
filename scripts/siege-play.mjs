@@ -30,7 +30,7 @@ import { realpathSync as harnessReal } from "node:fs";
 import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
 if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: nothing outlives this script
   const h = harnessPath(new URL("harness.sh", import.meta.url));
-  process.exit(harnessSpawn(h, ["--max", process.argv.includes("--hunt") ? "9m" : "6m", "--", process.execPath, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+  process.exit(harnessSpawn(h, ["--max", process.argv.includes("--hunt") ? "15m" : "6m", "--", process.execPath, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
 }
 import { spawn } from "node:child_process";
 import fs from "node:fs";

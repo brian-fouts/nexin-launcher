@@ -1224,3 +1224,19 @@ def test_modes_that_are_not_this_one_get_none_of_it():
     g.begin()
     assert isinstance(g.mode, siege_modes.Flags) and g.field.noise is None and not g.field.supplies and g.field.works.most is None and not g.field.works.all
     assert siege_modes.ground(siege_map.load()) is siege_map.load()
+
+
+def test_no_corner_of_the_map_holds_them():
+    """From every free cell people can walk to there is a way to the generator, and from the four corners they really get there."""
+    g = game(2)
+    m = calm(g, "surge")
+    G, reached, n = m.lair.g, g.map.ways.floor.reached, g.map.size
+    lost = [(c % n, c // n) for c in range(n * n) if G.free[c] and reached[c] and m.lair.to_generator[c] < 0]
+    assert lost == []
+    put(g, "p1", 44.4, 97.3)
+    put(g, "p2", 46, 97.3)
+    wild = []
+    for cx, cy in ((0, 0), (n, 0), (0, n), (n, n)):
+        cells = sorted((c for c in range(n * n) if G.room[c] and reached[c]), key=lambda c: math.dist((c % n, c // n), (cx, cy)))
+        wild += [creature(g, c % n + 0.5, c // n + 0.5, raids=True) for c in cells[:40:20]]
+    assert run(g, 45, lambda: all(math.dist((c.x, c.y), (m.generator.x, m.generator.y)) < 6 for c in wild)), [(c.x, c.y) for c in wild]
