@@ -300,9 +300,11 @@ def roll(m, c, keys: int, still: bool = False) -> None:
         ca, sa = math.cos(way), math.sin(way)
         at = fit(m, c, c.x + ca * v * DT, c.y + sa * v * DT, way)
         if at is not None:
-            went = ((at[0] - c.x) * ca + (at[1] - c.y) * sa) / DT  # a wall takes its part of the speed
+            went = ((at[0] - c.x) * ca + (at[1] - c.y) * sa) / (v * DT)  # the part of its way that a wall leaves it
             c.x, c.y, c.a = at[0], at[1], way
-            c.v = v if abs(went) >= abs(v) - 1e-6 and went * v > 0 else max(0.0, went) if v > 0 else min(0.0, went)
+            if went < 1 - 1e-6:  # along a wall it slides at that part of its top speed: a touch costs little, head on it stops
+                v = min(v, d.top * max(0.0, went)) if v > 0 else max(v, -d.back * max(0.0, went))
+            c.v = v
             return
     c.v = 0.0
 

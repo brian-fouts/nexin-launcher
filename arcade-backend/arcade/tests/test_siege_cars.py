@@ -7,7 +7,7 @@ import pytest
 
 from arcade.games import siege_data as D
 from arcade.games.siege_cars import DRIVE, GUN, NORTH, Car
-from arcade.games.siege_move import fit, gap, push_out, roll, shove
+from arcade.games.siege_move import FWD, fit, gap, push_out, roll, shove
 from arcade.games.siege_view import Viewer
 
 from .test_siege_play import game, hold, put
@@ -255,6 +255,27 @@ def test_how_fast_it_goes_brakes_and_turns():
     a = c.a
     roll(m, c, D.BACK | D.RIGHT)
     assert (c.a - a) / D.DT == pytest.approx(-0.75), "backwards it turns the other way, as a car does"
+
+
+def test_a_wall_slows_a_car_that_slides_along_it_and_stops_one_head_on():
+    m = game(2).field.m  # the northern wall of the western base: row 40, from cell 10 to 25
+    for off, least, most in ((0.15, 7.5, 8.25), (0.5, 4.0, 7.0), (math.pi / 2, 0.0, 0.3)):
+        c = Car(1, "car", 0, 19.0, 37.5)
+        c.a = off
+        for _ in range(90):
+            roll(m, c, FWD)
+            if c.x > 24:
+                break
+        assert least <= c.v <= most, (off, c.v, c.x, c.y)
+
+
+def test_the_corner_of_a_crate_does_not_hold_a_car():
+    m = game(2).field.m
+    c = Car(1, "car", 0, 69.8, 38.2)  # crates to the right of its way, 0.4 m into it
+    c.a = 1.6
+    for _ in range(75):
+        roll(m, c, FWD)
+    assert c.y > 48
 
 
 def test_it_drives_out_of_both_gates_and_into_no_hall():

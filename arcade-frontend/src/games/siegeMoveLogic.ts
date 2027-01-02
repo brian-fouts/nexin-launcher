@@ -246,9 +246,10 @@ export function roll(m: SiegeMap, c: Wheels, keys: number): void {
   for (const way of side ? [a, c.a] : [a]) {
     const ca = Math.cos(way), sa = Math.sin(way), p = fit(m, c.x + ca * v * DT, c.y + sa * v * DT, way);
     if (!p) continue;
-    const went = ((p.x - c.x) * ca + (p.y - c.y) * sa) / DT; // a wall takes its part of the speed
+    const went = ((p.x - c.x) * ca + (p.y - c.y) * sa) / (v * DT); // the part of its way that a wall leaves it
     c.x = p.x; c.y = p.y; c.a = way;
-    c.v = Math.abs(went) >= Math.abs(v) - 1e-6 && went * v > 0 ? v : v > 0 ? Math.max(0, went) : Math.min(0, went);
+    if (went < 1 - 1e-6) v = v > 0 ? Math.min(v, CAR.top * Math.max(0, went)) : Math.max(v, -CAR.back * Math.max(0, went)); // along a wall it slides at that part of its top speed: a touch costs little, head on it stops
+    c.v = v;
     return;
   }
   c.v = 0;
