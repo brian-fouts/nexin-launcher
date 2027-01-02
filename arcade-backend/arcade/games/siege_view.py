@@ -8,16 +8,19 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
   me  [number, alive, x, y, vx, vy, facing (your own, in mm, mm/s, 1/1000 rad), health, ammo, reload in steps, steps until you come back,
       energy (1/100), steps until it refills, run dry, ms until the gun can fire, steps until it is up again after a sprint, the speed you
       may not pass (cm/s, 0: none), the safe area you come back in (-1: any), weapon in hand, rounds kept for it (-1: endless), grenades,
-      medkits, steps the medkit still works, weight (10 g), money, whom your tool can heal (1 a teammate, 2 you), steps until the next
-      grenade, steps the gun still counts as firing]: all that siege_move.drive needs to go on from here
+      medkits, steps the medkit still works, weight (10 g), money, what your tool can do (1 heal a teammate, 2 you, 3 build or repair), steps until the next
+      grenade, steps the gun still counts as firing, ms the guns put away still wait, top speed (cm/s)]: all that siege_move.drive needs to go on from here
   w   what you have, when it changed: see siege_gear.Pack.told;  p: money for deeds, once: [what for, how much]
   t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, doing, health]; look: class + 8 x weapon + 128 x (armour + 1);
-      doing: 1 shooting, 2 healing, 4 a medkit
+      doing: 1 shooting, 2 healing, 4 a medkit, 8 building
   e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen
   b   shots that just came into view, once: [id, x, y, vx, vy (cm), weapon, bounces left, steps it crosses low cover, steps left, your side's];
       one of your own ends with the input it was fired on and which pellet of it it is. A grenade's steps left are those until it goes off
   x   ids of shots that ended where the page can't work it out
-  q   turrets that came into view or changed: [id, x, y, team, health, facing]
+  q   what is built, when it came into view or changed, your side's wherever it is: [id, kind, x, y, facing, your side's, built (%), health (%)]. Of an
+      enemy's only how damaged it looks: 100, 50 or 20
+  y   what of it is gone, as soon as you see the place: [id, 0 gone, 1 destroyed just now, 2 fell apart just now]
+  p can hold ["no", why] too: what you wanted to put down wasn't (siege_works.Works.place)
   f   what happened in view: [kind, x, y, body], and news without a place: [kind, killer, killed, weapon]
   m   the match, as its mode tells everybody, when it changed;  k: with it, everybody's [number, kills, deaths]
 
@@ -27,6 +30,7 @@ import json
 
 from . import siege_data as D
 from .siege_sight import FH, FW, SPAN
+from .siege_works import LATELY
 
 UNCONFIRMED_MAX = 8  # updates on their way: 0.53 s. With more, the page gets none until it confirms (tech T9)
 PRUNE_EVERY = 16
@@ -38,7 +42,7 @@ class Viewer:
         self.pid = pid
         self.seq = self.confirmed = 0
         self.known: dict = {}  # shot -> its number for this page
-        self.things: dict = {}  # turret -> [its number for this page, the version it has]
+        self.things: dict = {}  # what is built -> [its number for this page, the version it has, x, y, your side's]
         self.next_id = 1
         self.since = None  # the last event it was asked about
         self.match = -1  # the version of `m` it has
@@ -101,7 +105,7 @@ class Views:
                    f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{max(0, me.back) * D.TICK:.0f},'
                    f'{me.energy * 100:.0f},{me.rest},{1 if me.tired else 0},{int(max(0, me.cool) * 1000)},{me.up},'
                    f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad},{me.w.n},{me.spare},{me.grenades},{me.pack.kits},{me.kitting},'
-                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)}]')
+                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)},{me.j.top * 100:.0f}]')
         if v.pack != me.pack.v:
             v.pack = me.pack.v
             me.stow()
@@ -141,7 +145,7 @@ class Views:
                 if at != steps:
                     row = f"{q.x * 100:.0f},{q.y * 100:.0f},{q.vx * 100:.0f},{q.vy * 100:.0f},{q.w.n},{q.bounces},{q.over},{q.left}"
                     q.row = (steps, row)
-                rows.append(f"[{n},{row},{1 if q.team in mates else 0}{f',{q.n},{q.p}' if q.by is me else ''}]")
+                rows.append(f"[{n},{row},{1 if q.team in mates else 0}{f',{q.n},{q.p}' if q.by is me and q.n >= 0 else ''}]")
             out.append(f',"b":[{",".join(rows)}]')
         gone = [str(known.pop(i)) for _, i, ex, ey in f.ended if i in known and x0 <= ex <= x1 and y0 <= ey <= y1
                 and sees[int(ey) * SPAN + int(ex) + base]]
@@ -156,17 +160,27 @@ class Views:
             live.update([q.id for q in f.spent])
             live.update([q.id for q in f.lobs])
             v.known = {k: n for k, n in known.items() if k in live}
-        if f.turrets:
-            rows = []
-            for t in f.turrets.values():
-                has = v.things.get(t.id)
-                if (has is None or has[1] != t.v) and x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * SPAN + int(t.x) + base]:
+        works = f.works
+        if works.all or v.things:
+            rows, things, lately = [], v.things, steps - LATELY
+            for t in works.all.values():
+                has, ours = things.get(t.id), t.team in mates
+                if (has is None or has[1] != t.v) and (ours or x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * SPAN + int(t.x) + base]):
                     if has is None:
-                        has = v.things[t.id] = [v.number(), t.v]
+                        has = things[t.id] = [v.number(), t.v, t.x, t.y, ours]
                     has[1] = t.v
-                    rows.append(f"[{has[0]},{t.x * 100:.0f},{t.y * 100:.0f},{t.team},{t.hp:.0f},{t.a * 100:.0f}]")
+                    rows.append(f"[{has[0]},{t.row(ours)}]")
             if rows:
                 out.append(f',"q":[{",".join(rows)}]')
+            rows = []
+            for i in [i for i in things if i not in works.all]:
+                n, _, tx, ty, ours = things[i]
+                if ours or x0 <= tx <= x1 and y0 <= ty <= y1 and sees[int(ty) * SPAN + int(tx) + base]:
+                    del things[i]
+                    step, how = works.gone.get(i, (-99, 0))
+                    rows.append(f"[{n},{how if step >= lately else 0}]")
+            if rows:
+                out.append(f',"y":[{",".join(rows)}]')
         if since is not None:
             seen = []
             for n, ex, ey, text, hit in reversed(events):

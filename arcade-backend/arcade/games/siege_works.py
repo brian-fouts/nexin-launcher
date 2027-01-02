@@ -1,0 +1,259 @@
+"""Nexin Siege: what engineers build: turrets and barricades (docs/arcade/nexin-siege-balance.md 7, tech B1, B2, B4).
+
+Everything built takes whole cells of this match's own map (siege_map.SiegeMap.match): a turret one cell that stops feet only, a barricade
+two that stop feet, and shots as low cover does. Nothing may be put down that cuts any piece of floor off from the rest: so nobody is ever
+walled in, no base is ever closed and whatever lies on the floor can always be walked to."""
+import math
+
+from . import siege_data as D
+from .siege_map import KERB, OPEN, SILL, WORKS
+from .siege_sight import SHIFT, WIDE
+
+LATELY = 15  # steps: who sees the place by then sees it come down, later only that it is gone
+
+
+class Built:
+    """One turret or barricade. It is hit by the same shots as a body (siege_field.py _struck)."""
+    def __init__(self, id_: int, key: str, by, team: int, cells: tuple, a: float, free: bool = False):
+        self.id, self.key, self.by, self.team, self.cells, self.a, self.free = id_, key, by, team, cells, a, free
+        self.n = -id_  # as others remember it: never a soldier's number
+        self.b = b = D.BUILDS[key]
+        self.x = sum(c[0] + 0.5 for c in cells) / len(cells)
+        self.y = sum(c[1] + 0.5 for c in cells) / len(cells)
+        self.r, self.alive = D.POST_R, True
+        self.done, self.hp = 0.0, b.health * D.BUILD_START
+        self.wound = 0.0  # what enemies took and nobody repaired yet: only that is paid for
+        self.target = None
+        self.lock = self.cool = 0.0
+        self.mended = (-1, 0.0)  # the last step somebody repaired it, and how much in it
+        self.left = None  # s until it falls apart, once its engineer is gone
+        self.v = 0  # goes up when what is shown of it changes (tech N4)
+        self.was: dict = {}  # cell -> what the floor there is without it
+        self.shown = (0, 0, a)
+        self.rows = (-1, "", "")  # its text for the views, as others and as its own side get it, and the version that is from
+
+    @property
+    def needs(self) -> bool:
+        return self.done < 1 or self.hp < self.b.health - 1e-6
+
+    def row(self, ours: bool) -> str:
+        """What a page is told of it, all but its number. An enemy only hears how damaged it looks."""
+        if self.rows[0] != self.v:
+            k = self.hp / self.b.health
+            head = f"{self.b.n},{self.x * 100:.0f},{self.y * 100:.0f},{self.a * 100:.0f}"
+            self.rows = (self.v, f"{head},0,{int(self.done * 100)},{100 if k >= 0.66 else 50 if k >= 0.33 else 20}",
+                         f"{head},1,{int(self.done * 100)},{math.ceil(k * 100)}")
+        return self.rows[2 if ours else 1]
+
+    def changed(self) -> None:
+        """Is there something new to show?"""
+        now = int(self.done * 20), int(self.hp / self.b.health * 20 + 1e-6), self.a  # 20 only when it is whole: the page must hear of that
+        if now[:2] != self.shown[:2] or abs(math.remainder(now[2] - self.shown[2], math.tau)) > 0.1:
+            self.shown, self.v = now, self.v + 1
+
+
+class Works:
+    def __init__(self, field, keeps=None):
+        self.f = field
+        self.keeps = keeps or (lambda: ())  # (x, y, r): places the match wants free
+        self.all: dict = {}  # id -> Built
+        self.at: dict = {}  # cell -> Built
+        self.posts: dict = {}  # square of the grid -> the turrets a shot there can touch
+        self.gone: dict = {}  # id -> (step, 1 destroyed or 2 fell apart)
+        self.deeds: list = []  # (soldier, what for, money): the game pays
+
+    # ---------------------------------------------------------------- putting down
+    def mine(self, s, group: str) -> list:
+        return [b for b in self.all.values() if b.by is s and b.b.group == group]
+
+    def place(self, s, key, x: float, y: float) -> str:
+        """He puts down something he carries, near (x, y) and within his reach. "": done, else why not: `job`, `none`, `team`, `camp`, `keep`,
+        `way` (it would close the last way somewhere) or `room`."""
+        b = D.BUILDS.get(key) if isinstance(key, str) else None
+        if b is None or not s.j.builds or not s.alive:
+            return "job"
+        if s.pack.count(key) <= 0:
+            return "none"
+        mine = self.mine(s, b.group)
+        team = sum(o.team == s.team and o.b.group == b.group for o in self.all.values())
+        if team >= b.team and not mine or len(self.all) >= D.WORKS_MAX:
+            return "team"
+        dx, dy = x - s.x, y - s.y
+        d = math.hypot(dx, dy)
+        a = math.atan2(dy, dx) if d > 1e-6 else s.a
+        d = min(max(d, D.BUILD_NEAR), D.BUILD_FAR)
+        x, y, why = s.x + math.cos(a) * d, s.y + math.sin(a) * d, ""
+        for cells in self._spots(s, b, x, y, a):
+            no = self._why_not(s, b, cells)
+            if not no:
+                break
+            why = why or no
+        else:
+            return why or "room"
+        if len(mine) >= b.most or team >= b.team:  # his oldest makes room for it
+            self.raze(mine[0], 2)
+        self._set(Built(self.f.next_id(), key, s, s.team, cells, _square(a) if len(cells) > 1 else a, s.pack.use(key)))
+        s.weigh()
+        return ""
+
+    def _spots(self, s, b, x, y, a) -> list:
+        """The cells it could take, the nearest to the place he points at first."""
+        out = []
+        if b.cells == 1:
+            for j in range(int(y) - 2, int(y) + 3):
+                for i in range(int(x) - 2, int(x) + 3):
+                    out.append((((i, j),), i + 0.5, j + 0.5))
+        else:
+            tall = abs(math.cos(a)) > abs(math.sin(a))  # across the way he looks
+            for j in range(round(y) - 3, round(y) + 3):
+                for i in range(round(x) - 3, round(x) + 3):
+                    out.append((((i, j), (i, j + 1)), i + 0.5, j + 1.0) if tall else (((i, j), (i + 1, j)), i + 1.0, j + 0.5))
+        far = (D.BUILD_FAR + 0.3) ** 2
+        near = [(round((u - x) ** 2 + (v - y) ** 2, 6), c) for c, u, v in out if (u - s.x) ** 2 + (v - s.y) ** 2 <= far]
+        return [c for _, c in sorted(near)[:12]]
+
+    def _why_not(self, s, b, cells) -> str:
+        m = self.f.m
+        x, y = sum(c[0] + 0.5 for c in cells) / len(cells), sum(c[1] + 0.5 for c in cells) / len(cells)
+        if any(c in self.at or m.at(*c) != OPEN and (b.cells == 1 or m.at(*c) != SILL) or not m.ground >> c[1] * (m.size + 1) + c[0] & 1
+               for c in cells) or not all(
+                self.f.clear(s.x, s.y, c[0] + 0.5, c[1] + 0.5) for c in cells):
+            return "room"
+        if any(math.hypot(max(u - x, 0, x - u - w), max(v - y, 0, y - v - h)) < b.camp for u, v, w, h in m.safe):
+            return "camp"
+        if any(_far(cells, u, v) < r for u, v, r in self.keeps()):
+            return "keep"
+        if any(o.alive and _far(cells, o.x, o.y) < o.r + 0.02 for o in self.f.bodies.values()):
+            return "room"
+        return "way" if m.cuts(cells) else ""
+
+    def _set(self, b: Built) -> Built:
+        m = self.f.m
+        self.all[b.id] = b
+        for c in b.cells:
+            b.was[c] = m.at(*c)
+            self.at[c] = b
+            m.put(*c, WORKS if b.b.cells > 1 else KERB)
+        self._posts()
+        return b
+
+    def _posts(self):
+        self.posts = {}
+        pad = D.POST_R + D.SHOT_R + 11 * D.DT + 0.01
+        for b in self.all.values():
+            if b.b.cells == 1:
+                for j in range(int(b.y - pad) >> SHIFT, (int(b.y + pad) >> SHIFT) + 1):
+                    for i in range(int(b.x - pad) >> SHIFT, (int(b.x + pad) >> SHIFT) + 1):
+                        self.posts.setdefault(j * WIDE + i, []).append(b)
+
+    def raze(self, b: Built, how: int) -> None:
+        """It is gone. `how`: 1 destroyed, 2 fell apart."""
+        if self.all.pop(b.id, None) is None:
+            return
+        b.alive = False
+        for c in b.cells:
+            del self.at[c]
+            self.f.m.put(*c, b.was[c])
+        self._posts()
+        self.gone[b.id] = self.f.steps, how
+
+    # ---------------------------------------------------------------- work
+    def job(self, s):
+        """What an engineer's tool works on from here: the nearest thing of his team that isn't finished or whole."""
+        best, what, mates = D.BUILD_REACH ** 2, None, self.f.friends(s.team)
+        for b in self.all.values():
+            if b.team in mates and b.needs:
+                d = (b.x - s.x) ** 2 + (b.y - s.y) ** 2
+                if d <= best and self.f.clear(s.x, s.y, b.x, b.y):
+                    best, what = d, b
+        return what
+
+    def work(self, s, b: Built) -> None:
+        """One step of it. Building gives it health too; repairs are paid as far as an enemy did the damage."""
+        full = b.b.health
+        if b.done < 1:
+            by = D.DT / b.b.work_s
+            b.done = min(1.0, b.done + by)
+            b.hp = min(full, b.hp + by * full * (1 - D.BUILD_START))
+            if b.done >= 1 - 1e-9:
+                b.done, b.lock = 1.0, D.TURRET_LOCK
+                if b.by is not None and not b.free:
+                    self.deeds.append((b.by, "built", b.b.pay))
+        else:
+            step, got = b.mended
+            got = got if step == self.f.steps else 0.0
+            by = max(0.0, min(D.REPAIR, D.REPAIR_MOST - got, full - b.hp))
+            b.mended = self.f.steps, got + by
+            paid = min(by, b.wound)
+            b.hp += by
+            b.wound -= paid
+            s.pack.money += paid * D.REPAIRED
+        b.changed()
+
+    def harm(self, b: Built, damage: float, by) -> None:
+        if not b.alive:
+            return
+        b.wound += min(damage, b.hp)
+        b.hp -= damage
+        if b.hp > 1e-9:
+            b.changed()
+            return
+        self.raze(b, 1)
+        if by is not None:
+            self.deeds.append((by, "wreck", b.b.wreck))
+
+    # ---------------------------------------------------------------- one step
+    def step(self) -> None:
+        f = self.f
+        if f.steps % D.TICK == 0:
+            for b in [b for b in self.all.values() if b.by is not None]:
+                if f.soldiers.get(b.by.n) is b.by and b.by.j.builds:
+                    b.left = None
+                    continue
+                b.left = (D.ORPHAN_S if b.left is None else b.left) - 1
+                if b.left <= 0:
+                    self.raze(b, 2)
+        for b in list(self.all.values()):
+            if b.b.cells == 1 and b.done >= 1:
+                self._turret(b)
+
+    def _sees(self, t: Built, o) -> bool:
+        """Is this in its reach and sight? As a soldier's sight: nothing through a wall, and nobody in a safe area."""
+        w = t.b.gun
+        return o.alive and abs(o.y - t.y) <= t.b.up and (o.x - t.x) ** 2 + (o.y - t.y) ** 2 <= w.reach * w.reach \
+            and self.f.sight.sees(t.x, t.y, o.x, o.y) and not self.f.m.is_haven(o.x, o.y)
+
+    def _turret(self, t: Built) -> None:
+        f, w = self.f, t.b.gun
+        if t.cool > 0:
+            t.cool -= D.DT
+        if t.target is not None and not self._sees(t, t.target):
+            t.target = None
+        if (f.steps + t.id) % D.TURRET_LOOK == 0:
+            mates, best, who = f.friends(t.team), 1e9, None
+            for o in self.all.values() if t.b.things else f.grid.near(t.x - w.reach, t.y - t.b.up, t.x + w.reach, t.y + t.b.up):
+                if o.team not in mates and self._sees(t, o):
+                    d = ((o.x - t.x) ** 2 + (o.y - t.y) ** 2) * (0.5 if o is t.target else 1.0)  # it stays on the one it has
+                    if d < best:
+                        best, who = d, o
+            if who is not t.target:
+                t.target, t.lock = who, D.TURRET_LOCK
+        o = t.target
+        if o is None:
+            return
+        fly = math.hypot(o.x - t.x, o.y - t.y) / w.speed
+        t.a = math.atan2(o.y + getattr(o, "vy", 0.0) * fly - t.y, o.x + getattr(o, "vx", 0.0) * fly - t.x)
+        t.lock -= D.DT
+        if t.lock <= 0 and t.cool <= 1e-9:
+            t.cool += 1 / w.rate
+            f.shoot(t.x, t.y, t.a, w, t.team, t.by, own=False)
+        t.changed()
+
+
+def _square(a: float) -> float:
+    return round(a / (math.pi / 2)) * (math.pi / 2)
+
+
+def _far(cells, x: float, y: float) -> float:
+    """m from the nearest of these cells to a place."""
+    return min(math.hypot(max(i - x, 0, x - i - 1), max(j - y, 0, y - j - 1)) for i, j in cells)

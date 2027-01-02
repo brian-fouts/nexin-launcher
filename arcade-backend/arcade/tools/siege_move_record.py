@@ -22,7 +22,8 @@ def gear() -> dict:
     def rows(table, *without):
         return {k: {f: round(v, 12) if isinstance(v, float) else v for f, v in dataclasses.asdict(r).items() if f not in without and v not in ("", ())}
                 for k, r in table.items()}
-    return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS), "jobs": rows(D.JOBS), "sets": D.SETS,
+    return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS), "turrets": rows({"gun": D.TURRET_GUN, "rocket": D.TURRET_ROCKET}),
+            "builds": rows(D.BUILDS, "gun", "things"), "build": {"reach": D.BUILD_REACH}, "jobs": rows(D.JOBS), "sets": D.SETS,
             "ammo": siege_gear.AMMO, "stack": D.STACK_MAX,
             "pay": {"start": D.MONEY, "kill": D.KILL, "assist": D.ASSIST, "carrier": D.CARRIER, "flag": D.FLAG_TAKEN}}
 
@@ -70,7 +71,7 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "hands": _hands(), "lobs": _lobs(), "aims": _aims()}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works()}
 
 
 def _drives(rng) -> list:
@@ -106,7 +107,8 @@ def _hands() -> list:
     """Whole inputs of every class with a full pack: every gun emptied and changed for the next, grenades, healing, and too much weight."""
     m, out, rng = siege_map.load("cinder-basin"), [], random.Random(12)
     for job, more, cap in (("rifleman", ("battle", "shotgun"), None), ("heavy", ("launcher",), None), ("medic", ("shotgun",), None),
-                           ("rifleman", ("battle", "shotgun", "smg", "plate"), None), ("heavy", ("smg",), 5.5)):
+                           ("rifleman", ("battle", "shotgun", "smg", "plate"), None), ("heavy", ("smg",), 5.5),
+                           ("engineer", ("shotgun", "barricade"), None)):
         s = Soldier(1, "p1", "Ann", 0, job)
         s.pack.money = 9999
         for k in (*more, "grenade", "grenade"):
@@ -120,7 +122,7 @@ def _hands() -> list:
         for i in range(1500):
             if i % 15 == 0:
                 k = rng.choice((17, 16, 16, 20, 24, 128, 256, 16 | 256, 64, 1 | 512, 512, 4 | 512, 33, 0))
-                s.heal = rng.choice((0, 1, 2)) if s.j.tool else 0
+                s.heal = rng.choice((0, D.BUILDING) if s.j.builds else (0, 1, 2)) if s.j.tool else 0
             if i in (400, 900):
                 s.guns[1].spare = s.guns[1].ammo = 0  # the next one is empty
             if i % 5 == 0:
@@ -138,6 +140,40 @@ def _hands() -> list:
                     "faces": faces, "heal": heal, "at": at, "did": did})
         assert {r for _, r in did} == {FIRED, THREW}
     return out
+
+
+def _works() -> dict:
+    """In the southern hall of Cinder Basin with turrets and barricades in it: somebody who runs about, and shots from all over it."""
+    m, rng, j = siege_map.load("cinder-basin").match(), random.Random(14), D.JOBS["engineer"]
+    cells = [[46, 60, siege_map.KERB], [52, 61, siege_map.KERB], [44, 59, siege_map.WORKS], [44, 60, siege_map.WORKS], [49, 59, siege_map.WORKS],
+             [50, 59, siege_map.WORKS], [55, 60, siege_map.WORKS], [55, 61, siege_map.WORKS]]
+    for c in cells:
+        assert m.at(*c[:2]) == siege_map.OPEN
+        m.put(*c)
+    s = SimpleNamespace(x=47.5, y=61.5, vx=0.0, vy=0.0)
+    a, k, keys, faces, at, shots = 0.0, 0, [], [], [], []
+    for i in range(1200):
+        if i % 12 == 0:
+            k = rng.choice((0, 1, 1, 1, 2, 4, 8, 5, 9))
+        if i % 5 == 0:
+            a += rng.uniform(-0.8, 0.8)
+        keys.append(k)
+        faces.append(round(a, 3))
+        move(m, s, k, faces[-1], j.top, 1.0, j.r)
+        if i % 10 == 9:
+            at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy)])
+    for i in range(80):
+        x, y = rng.uniform(42.1, 57.9), rng.uniform(58.1, 62.9)
+        if m.at(int(x), int(y)) != siege_map.OPEN:
+            continue
+        a = rng.uniform(-math.pi, math.pi)
+        q = SimpleNamespace(x=x, y=y, vx=math.cos(a) * 11, vy=math.sin(a) * 11, bounces=1, over=rng.choice((0, 5)))
+        start, n = [q.x, q.y, q.vx, q.vy, 1, q.over], 0
+        while n < 33 and fly(m, q):
+            n += 1
+        shots.append([start, [round(q.x, 6), round(q.y, 6)], n, int(m.at(int(q.x + math.copysign(1e-4, q.vx)), int(q.y + math.copysign(1e-4, q.vy))) == siege_map.WORKS)])
+    assert sum(q[3] for q in shots) > 5
+    return {"cells": cells, "start": [47.5, 61.5], "top": j.top, "r": j.r, "keys": keys, "faces": faces, "at": at, "shots": shots}
 
 
 def _lobs() -> list:

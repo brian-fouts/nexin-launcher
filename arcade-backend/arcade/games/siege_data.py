@@ -14,6 +14,9 @@ QUEUE_MAX = 6  # inputs waiting; older ones are dropped
 HOLD_STEPS = 15  # no input came: the last keys count on for this long (tech P1), then the soldier stands still
 WAIT_STEPS = 6  # ... but for the first of them it waits, and walks the late inputs two a step when they are here
 SPARE = 2  # inputs kept in hand against a wobbly line
+# A page shows the others a moment late, where they really were, and says which moment. Its shots meet them as it saw them, at most this many
+# steps back: bots and creatures, and people, who must still be able to sidestep what they see coming
+PAST_MOST, PAST_PEOPLE = 15, 4
 
 # movement (balance 2)
 ACCEL = 6.0  # times the top speed, a second
@@ -26,6 +29,7 @@ ENERGY, SPRINT_X = 100.0, 8.1 / 6.0  # the full bar; how much faster a sprint is
 SPRINT_COST, REFILL = 20 * DT, 12.5 * DT  # a step
 REST_STEPS = 30  # from the last use until it refills
 FRESH = 20.0  # run dry, you sprint again from here
+BUILDING = 3  # Soldier.heal: the tool has something to build or repair
 GUN_UP_STEPS = 6  # from the end of a sprint until you can shoot
 
 SAFE_HEAL = 25 * DT  # a step, in a safe area
@@ -74,6 +78,7 @@ class Weapon:
     spare_price: int = 0
     free: int = 0  # so many magazines are filled up for nothing when you come back and in a safe area
     main: bool = False  # you carry one of these; the others come on top
+    built: float = 1.0  # times the damage against what engineers build
     line: str = ""
 
 
@@ -89,7 +94,8 @@ class Job:
     armour: str
     grenades: int = 0
     kits: int = 0
-    tool: float = 0.0  # kg of the medic's tool: with one he heals
+    tool: float = 0.0  # kg of the tool that E works with: a medic heals with it
+    builds: int = 0  # an engineer: he builds and repairs with it, and has so many gun turrets for nothing in each life
     line: str = ""
 
 
@@ -111,7 +117,29 @@ class Item:
     line: str
 
 
-ALL = ("rifleman", "heavy", "medic")
+@dataclass(frozen=True)
+class Build:
+    """Something an engineer puts down and builds (balance 7)."""
+    n: int  # its number on the wire
+    name: str
+    group: str  # what counts together for the limits
+    price: int
+    kg: float
+    work_s: float  # for one engineer
+    health: float
+    cells: int  # 1 m each
+    most: int  # standing at once for each engineer, and for a team
+    team: int
+    pay: int  # for finishing it, and for destroying it
+    wreck: int
+    camp: float  # m it stays away from a safe area
+    gun: Weapon | None = None
+    up: float = 0.0  # m its gun looks up and down the screen
+    things: bool = False  # it aims at what is built (and at vehicles, step 7), never at people
+    line: str = ""
+
+
+ALL = ("rifleman", "heavy", "medic", "engineer")
 WEAPONS = {
     "pistol": Weapon(8, 8, 3, 11, 8, 1, 12, 1.2, name="Pistol", who=ALL, kg=1, line="Never runs out"),
     "rifle": Weapon(1, 10, 5, 11, 12, 1, 30, 2.0, name="Assault rifle", who=("rifleman",), kg=5, spare_kg=0.5, spare_price=5, free=4, main=True,
@@ -120,12 +148,12 @@ WEAPONS = {
                      main=True, line="Hits hard, far"),
     "smg": Weapon(5, 6.5, 7, 11, 9, 1, 35, 1.8, math.radians(3), name="Submachine gun", who=ALL, price=100, kg=3, spare_kg=0.5, spare_price=5,
                   free=4, line="Light and fast"),
-    "shotgun": Weapon(6, 7, 1.1, 11, 6, 1, 6, 2.5, math.radians(8), pellets=7, name="Shotgun", who=("rifleman", "medic"), price=300, kg=4,
+    "shotgun": Weapon(6, 7, 1.1, 11, 6, 1, 6, 2.5, math.radians(8), pellets=7, name="Shotgun", who=("rifleman", "medic", "engineer"), price=300, kg=4,
                       spare_kg=0.5, spare_price=10, free=3, line="Wins up close"),
     "hmg": Weapon(2, 10, 6, 11, 12, 1, 80, 4.0, math.radians(3), 3.4 / 4.8, name="Machine gun", who=("heavy",), kg=12, spare_kg=2, spare_price=10,
                   free=3, main=True, line="80 shots, slows you"),
     "launcher": Weapon(7, 80, 0.5, 10, 14, 0, 1, 2.0, blast=(2.5, 60, 20), name="Rocket launcher", who=("heavy",), price=400, kg=10, spare_kg=2,
-                       spare_price=20, free=2, line="Blasts a group"),
+                       spare_price=20, free=2, built=2.5, line="Blasts a group"),
 }
 GRENADE = Weapon(9, 0, 1, 0, LOB_REACH, 9, 1, 0, blast=(3.0, 60, 20))
 ARMOUR = {
@@ -138,9 +166,10 @@ ITEMS = {
     "medkit": Item("Medkit", 1, 40, "F: 40 health"),
 }
 JOBS = {
-    "rifleman": Job(1, "Rifleman", 6.0, 100, 0.4, 35, "rifle", "vest", grenades=2, line="Fast and good at everything. Best alone"),
-    "heavy": Job(2, "Heavy", 4.8, 130, 0.5, 50, "hmg", "combat", line="Slow and tough. Machine gun, rockets"),
-    "medic": Job(3, "Medic", 6.2, 100, 0.4, 30, "smg", "vest", kits=2, tool=3, line="Hold E to heal a teammate beside you, or yourself"),
+    "rifleman": Job(1, "Rifleman", 4.5, 100, 0.4, 35, "rifle", "vest", grenades=2, line="Fast and good at everything. Best alone"),
+    "heavy": Job(2, "Heavy", 3.6, 130, 0.5, 50, "hmg", "combat", line="Slow and tough. Machine gun, rockets"),
+    "medic": Job(3, "Medic", 4.65, 100, 0.4, 30, "smg", "vest", kits=2, tool=3, line="Hold E to heal a teammate beside you, or yourself"),
+    "engineer": Job(4, "Engineer", 4.2, 100, 0.4, 35, "smg", "vest", tool=3, builds=1, line="T puts down a turret, hold E to build it. Holds a room"),
 }
 STACK_MAX = 12  # of one thing you can have
 # What the shop puts together for each class, one after the other: what it would buy next with one click. Nobody is over the limit with all of it.
@@ -148,6 +177,7 @@ SETS = {
     "rifleman": (("Ready to go", {"combat": 1, "grenade": 4, "medkit": 1}), ("More punch", {"battle": 1}), ("Close quarters", {"shotgun": 1})),
     "heavy": (("Ready to go", {"launcher": 1}), ("More rockets", {"rocket": 4})),
     "medic": (("Ready to go", {"combat": 1, "medkit": 3}), ("Close quarters", {"shotgun": 1})),
+    "engineer": (("Ready to go", {"combat": 1, "barricade": 1}), ("Another turret", {"turret-gun": 1}), ("Close quarters", {"shotgun": 1})),
 }
 
 # money (balance 6)
@@ -158,8 +188,22 @@ FLAG_TAKEN, FLAG_AGAIN_S = 50, 60  # a flag that others had, at most so often
 HOLDS, HOLDS_NEAR, NEAR_M = 2, 1, 20  # a second while you carry a flag, and for teammates so near to it
 HEALED = 0.8  # for each health of a teammate that an enemy had taken
 BODY_MAX = max(j.r for j in JOBS.values())
-TURRET_GUN = Weapon(3, 8, 5, 11, 10, 1, 1 << 30, 0.0)
-TURRET_UP, TURRET_LOCK, TURRET_LOOK, TURRET_HEALTH = 7.0, 0.5, 6, 250  # reach up and down, s to lock on, steps between looks
+FASTEST = max(j.top for j in JOBS.values()) * SPRINT_X
+
+# what engineers build (balance 7)
+TURRET_GUN = Weapon(3, 8, 5, 11, 10, 1, 1 << 30, 0.0, name="Gun turret")
+TURRET_ROCKET = Weapon(10, 200, 0.4, 10, 13, 0, 1 << 30, 0.0, name="Rocket turret", built=1.0)
+TURRET_LOCK, TURRET_LOOK = 0.5, 6  # s to lock on, steps between looks
+POST_R = 0.45  # m: a turret, for who shoots at it
+BUILDS = {
+    "turret-gun": Build(1, "Gun turret", "turret", 120, 10, 8, 250, 1, 2, 4, 30, 60, 12.0, TURRET_GUN, 7.0, line="Hits people, 10 m"),
+    "turret-rocket": Build(2, "Rocket turret", "turret", 200, 14, 12, 250, 1, 2, 4, 30, 60, 12.0, TURRET_ROCKET, 8.0, True, line="Breaks turrets, 13 m"),
+    "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 250, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
+}
+BUILD_REACH, BUILD_NEAR, BUILD_FAR, BUILD_START = 2.6, 1.1, 2.2, 0.2  # m the tool reaches; m from him it is put down; its health at first, a part
+REPAIR, REPAIR_MOST, REPAIRED, ORPHAN_S = 20 * DT, 30 * DT, 0.5, 60  # health a step, and from several engineers together; money for each that an enemy took; s it stands once its engineer is gone
+WORKS_MAX = 120  # in a match (tech B2); far more than the rules of play come to
+PLACE_STEPS = 8  # from one try to put something down to the next
 TEAM_MAX = 10
 RESPAWN_S = 10.0
 AWAY_S = 10.0  # a person who is gone this long has left the match

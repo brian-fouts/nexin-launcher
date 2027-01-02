@@ -48,6 +48,20 @@ run's, max is the worst of the three. ms; limits are T2's.
 - Memory: 76 MB for the empty server, and 6 MB more at 24 people, 10 at 50, 20 at 100 (T8: 40). Flat over 20 minutes isn't shown by 60 s runs.
 - The pod was never held back by its CPU limit, and the clients kept time (p95 at most 2.8 ms late), so the numbers are the server's.
 
+**The same with step 5** (engineers, turrets, barricades; ebeac66a, 2027-01-02, 3 runs of 60 s, none void; step 4 in brackets; ms are median / 95% / worst):
+
+| People | Step | Sending | Core | Update bytes | Mbit/s |
+|---|---|---|---|---|---|
+| 24 | 3.4 / 4.7 / 10.4 (3.2 / 4.1 / 7.2) | 3.3 / 4.1 / 8.8 (2.6 / 3.2 / 8.4) | 40% (37) | 751 / 1212 / 2951 | 2.3 |
+| 32 | 3.5 / 4.7 / 8.0 (3.0 / 4.1 / 6.4) | 4.0 / 4.9 / 12.1 (3.2 / 4.2 / 15.2) | 45% (42) | 830 / 1371 / 3175 | 3.3 |
+| 50 | 4.1 / 5.4 / 9.2 (3.6 / 4.6 / 8.6) | **7.0** / 8.4 / **15.2** (5.9 / 7.0 / 12.5) | 65% (60) | 1072 / 1825 / 3788 | 6.8 |
+| 2 matches of 24, each | 3.1 / 4.1 / 9.8 | 2.9 / 3.6 / 7.9 | 67% both | 728 / 1186 / 2792 | 4.4 both |
+
+- **32 passes every limit with room.** 50 just misses on sending (7.00, 7.03 and 7.09 ms against 7; one worst of 15.15 against 15), still 30 steps a second.
+- **Two matches of 24 fit in one pod, a third doesn't** (estimate: about a full core).
+- About 30 to 35 turrets and 33 to 46 barricades stood: near the most the rules allow at 24 people, not at 32 (40 and 60) or 50.
+- Measured before the review's fixes (repair limit, bot engineers, rocket turret damage), which change no message and hardly any work.
+
 | Other scenes (+ 16 bots unless noted) | Step | Views and sending | Core | Update, bytes | Mbit/s |
 |---|---|---|---|---|---|
 | Spread over the map, 24 / 32 / 50 people, one run each, medians | 0.9 / 0.9 / 1.1 | 1.6 / 2.0 / 3.0 | 26 / 31 / 44% | 432 / 464 / 536 | 1.3 / 1.8 / 3.2 |
@@ -153,7 +167,13 @@ Round trip to the live site: about 185 ms [M, `docs/arcade/skimmer-skirmish.md:1
 P1 Your soldier moves at once and is corrected from the last input the server used, at most 15 steps back. Momentum, weight and walls are in the shared step. A file of recorded runs must give the same result in Python and TypeScript (as Tanks and Skimmer do).
 P2 **One timeline** (Nebula P1, `docs/tech/nexin-nebula.md`): other soldiers and all shots are drawn at the moment your own soldier is at, moved on by
    at most 250 ms. Without it a shot you dodge on screen still hits you. A strafing enemy who reverses will be drawn wrongly for a moment: limit 0.5 m at 200 ms.
-P3 Your own shot leaves the muzzle at once and takes over the server's shot by number. The server alone decides hits; it doesn't rewind time.
+P3 Your own shot leaves the muzzle at once and takes over the server's shot by number. The server alone decides hits.
+P3a **Others move smoothly (2027-01-02; replaces carrying them on, P2).** The owner saw enemies skip. Carried on by 7 steps, a guess was up to
+3 m wrong at every turn: 16 skips a second for each visible enemy at 190 ms, and the aim hardly gained (1.0 m off instead of 1.26 m). Now the
+page shows others where they really were, 3 steps behind the newest update (`Others.clock`): 0.04 skips a second. It sends that step as `v`
+with its inputs, and the server checks that person's shots against where the others stood then: at most 15 steps back for bots and creatures,
+4 (0.13 s) for people, so that a sidestep still saves them. At a high ping a shot at a moving person can therefore look like a hit and miss. Turrets' and
+other people's shots aren't looked back for. Nothing about whom you may see changed.
 P4 **Dodging, for the balance numbers:** flight time at normal fighting range must be at least `0.25 s reaction + 0.2 s round trip + 0.07 s update gap + time to strafe one body width`. With 0.2 s for the last: **0.72 s**, so at 12 m a bullet may fly at most about 17 m/s.
    Up and down the screen shots come from 8 m at most, so the balance numbers set every bullet to **11 m/s**.
 P5 Bounces are worked out the same way on both sides; the shared fixture covers corners, doorways, glancing hits and 3 bounces. An unpredicted barricade or vehicle ends the drawn shot by the server's word.
@@ -260,6 +280,21 @@ balance doc's (at least 19.5 x 10 m), not V1's constant area. A shot that ends i
 it comes back into view. Shots in the air peaked at about 210 with 50 people, 297 with 100 (T6: 300); none was dropped.
 
 Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.
+
+## Step 5 as built (2027-01-02)
+- **Each match has its own copy of the map's cells** (`SiegeMap.match`): a turret takes one cell that stops feet only, a barricade two that stop feet, and end shots that low cover would stop. Whatever sees, walks or shoots asks that copy.
+  Nothing built hides anybody, so the sight tables stay shared.
+  The copy also has its own queue of bots' ways. Until step 5 all matches in a process shared one, first come first served: five ways asked for by one match were enough to leave another's medic standing for 6 s.
+- **B1, no way closed:** `SiegeMap.cuts` keeps the floor as one large number, a bit a cell, and spreads from one neighbour of the new thing until it has met the others. That is exact and bounded, so it needs no search over several steps.
+- **Bots' ways** are still worked out on the bare map. A bot looks 5 steps ahead for something built that it can see, and searches 9 cells each way for a way round, 5 times a second at most.
+- **On the wire:** `q` is what is built, when it came into view or changed: `[id, kind, x, y, facing, your side's, built %, health %]`; of an enemy's only 100, 50 or 20 health. `y` is what is gone, as soon as you see the place. `w` has the
+  turrets and barricades on you, `me` one more number (the wait of the guns put away), `p` can say `["no", why]`. From the page: `{act: "place", what, x, y}`, checked again on the server.
+- **The live release's updates:** `siegeLive.fixture.json` holds what step 4's server told a player for 9 s, recorded from its own code, and `siegeLive.test.ts` plays it with the new page. **Record it again before changing updates in the next step**
+  (`arcade/tools/siege_live_record.py` says how).
+- **Cost,** the same scene as before, step 4 to step 5, median / 95%: a step with 32 people 0.22 / 0.30 ms to 0.25 / 0.34; with 16 bots besides 0.50 / 0.78 to 0.53 / 0.61. Building all views once 0.68 / 0.92 to 0.72 / 1.00 (with bots
+  0.87 / 1.13 to 0.86 / 1.11). An update 573 / 1235 bytes to 575 / 1237. With 24 turrets and 24 barricades in that one hall: step 0.35 / 0.47, views 1.00 / 1.26, update 814 / 1558 bytes; with 16 bots besides 0.85 / 1.39, 1.27 / 1.55 and 1042 / 1774.
+  Real matches with 24 bots and 3 flags, processor time a step: median 0.68 to 0.31 ms, 99% 1.47 to 0.67 ms.
+  One whole way for a bot 8.8 ms to 1.6 ms. All on this Mac. **Not measured on a Pi.**
 
 ## Step 4 as built (2027-01-02)
 - **Who decides:** the server, as before. `siege_gear.py` holds what somebody has, `siege_field.py` blasts and healing. The page predicts its own shots, changes of gun and throws with the same

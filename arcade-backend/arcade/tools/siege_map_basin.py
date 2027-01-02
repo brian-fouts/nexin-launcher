@@ -336,7 +336,7 @@ def build() -> dict:
         "places": [[b["at"][0] + b["flag"][0], b["at"][1] + b["flag"][1]] for b in BASES],
         # the map's own mode (siege_modes.py). teams.count 0: any number of them
         "mode": {"kind": "flags", "teams": {"max_size": 10, "count": 0}, "flags": 1, "hold_s": 60, "time_s": 1200,
-                 "win": "hold all", "tiebreaks": ["flags", "longest"], "settings": {"unlock_s": 20, "late_s": 10, "carrier_top": 5.5}}}
+                 "win": "hold all", "tiebreaks": ["flags", "longest"], "settings": {"unlock_s": 20, "late_s": 10, "carrier_top": 4.1}}}
 
 
 def text() -> str:

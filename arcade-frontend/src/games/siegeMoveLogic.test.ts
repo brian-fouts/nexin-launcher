@@ -69,7 +69,7 @@ describe("Nexin Siege: the page moves as the server does", () => {
     }
   });
   it("reproduces whole packs: every gun, changing them, grenades, healing and too much weight", () => {
-    expect(fixture.hands.length).toBe(5); let heavy = 0;
+    expect(fixture.hands.length).toBe(6); let heavy = 0;
     for (const run of fixture.hands) {
       const w = Object.values(WEAPONS).find((q) => q.n === run.guns[0][0])!, j = JOBS[jobOf(run.job)];
       const s: Driven = man(run.start[0], run.start[1], jobOf(run.job), { cap: run.cap, load: run.load, w, ammo: run.guns[0][1], spare: run.guns[0][2], guns: run.guns.map((g) => [...g]), grenades: run.grenades + 0, top: j.top });
@@ -83,6 +83,12 @@ describe("Nexin Siege: the page moves as the server does", () => {
       expect(did).toEqual(run.did);
     }
     expect(heavy).toBeGreaterThan(0);
+  });
+  it("walks and shoots round turrets and barricades as the server does", () => {
+    const run = fixture.works, m = new SiegeMap(JSON.parse(readFileSync("public/siege/cinder-basin.json", "utf8"))), s: Body = { x: run.start[0], y: run.start[1], vx: 0, vy: 0 };
+    for (const [x, y, c] of run.cells) m.put(x, y, c);
+    run.keys.forEach((k, i) => { move(m, s, k, run.faces[i], run.top, 1, run.r); if (i % 10 === 9) near([s.x, s.y, s.vx, s.vy], run.at[(i - 9) / 10]); });
+    for (const [[x, y, vx, vy, bounces, over], end, steps] of run.shots as [number[], number[], number, number][]) { const q: Shot = { x, y, vx, vy, bounces, over }; let n = 0; while (n < 33 && fly(m, q)) n++; expect(n).toBe(steps); near([q.x, q.y], end); }
   });
   it("throws grenades the way the server does, off walls at half the speed", () => {
     for (const run of fixture.lobs) { const [x, y, vx, vy] = run.start, q: Lob = { x, y, vx, vy, bounces: 9, over: LOB_FUSE, left: LOB_FUSE }; let k = 0; while (lob(basin, q)) if (q.left % 4 === 0) near([q.x, q.y, q.vx, q.vy], run.at[k++]); expect(k).toBe(run.at.length); }

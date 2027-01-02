@@ -44,11 +44,11 @@ export function flagLine(m: Match, me: number, mine: number, teams: ReadonlyMap<
 }
 
 /** A kill as the log tells it. */
-export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0): Line | null {
+export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false): Line | null {
   if (!who) return null;
   if (by && by.n === who.n) return { text: who.n === me ? "You blew yourself up" : `${plain(who.name)} went up with a blast`, kind: who.team === mine ? "warn" : "normal" };
-  const a = by ? (by.n === me ? "You" : plain(by.name)) : "Somebody", b = who.n === me ? "you" : plain(who.name);
-  return { text: `${a} ${blast ? "blew up" : "shot"} ${b}${paid ? `: +${paid}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
+  const a = by ? (by.n === me ? "You" : plain(by.name)) : "Somebody", of = turret ? (by?.n === me ? "Your turret" : `${a}'s turret`) : a, b = who.n === me ? "you" : plain(who.name);
+  return { text: `${of} ${blast ? "blew up" : "shot"} ${b}${paid ? `: +${paid}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
 }
 
 /** The teams for the HUD: whoever holds most first, always with yours, `cap` of them. Each row: its name, flags and kills. */
@@ -68,22 +68,36 @@ export function squad(people: readonly Person[], mine: number, me: number): Team
 }
 
 export interface Self { player: boolean; alive: boolean; back: number; pad: number; haven: boolean; carries: number; health: number; ammo: number; reload: number;
-  /** your class, its full health, what you weigh and may weigh, your money, what the shop's first button costs (0: nothing left), whom you heal (1 a teammate, 2 you) */
-  cls: string; most: number; kg: number; limit: number; money: number; set: number; heal: number }
+  /** your class, its full health, what you weigh and may weigh, your money, what the shop's first button costs (0: nothing left), what your tool does (1 heals a teammate, 2 you, 3 builds) */
+  cls: string; most: number; kg: number; limit: number; money: number; set: number; heal: number;
+  /** an engineer's: what stands unfinished or damaged beside you, and what T puts down */
+  job?: { name: string; done: number; health: number }; next?: string;
+  /** a medic who holds E without the energy for it */
+  spent?: boolean }
 /** What a deed paid, for the log. The kill itself is told with its line. */
-export const payLine = (kind: string, n: number): string => `${{ kill: "A kill", assist: "Helped with a kill", carrier: "Stopped who carried a flag", flag: "Took their flag" }[kind] ?? "Well done"}: +${n}`;
+export const payLine = (kind: string, n: number): string => `${{ kill: "A kill", assist: "Helped with a kill", carrier: "Stopped who carried a flag", flag: "Took their flag", built: "Built it", wreck: "Destroyed what they built" }[kind] ?? "Well done"}: +${n}`;
+/** Why nothing was put down there. */
+export const whyNot = (why: string): string => ({ job: "Only an engineer builds", none: "You have none left. The shop sells more", team: "Your team has all the turrets or barricades it may have",
+  camp: "Too close to a safe area", keep: "Too close to a flag", way: "That would close the only way through" } as Record<string, string>)[why] ?? "No room for it there";
 export const PADS = ["north west", "north east", "south west", "south east"];
 /** The status box: what you are doing, and one line on what you can do. */
 export function statusOf(s: Self, need: number, all = 1, have = 0): { title: string; text: string } {
   if (!s.player) return { title: "Watching", text: "" };
-  if (!s.alive) return { title: `Back in ${Math.max(1, Math.ceil(s.back))} s`, text: `${PADS[s.pad] ? PADS[s.pad].replace(/^./, (c) => c.toUpperCase()) : "Nearest"} camp; click the map to change. B: shop, C: class` };
+  if (!s.alive) return { title: `Back in ${Math.max(1, Math.ceil(s.back))} s`, text: `${PADS[s.pad] ? PADS[s.pad].replace(/^./, (c) => c.toUpperCase()) : "Nearest"} camp (1-4: another). B: shop, C: class` };
   const over = (s.kg - s.limit) / s.limit, kg = `${Math.round(s.kg * 10) / 10} of ${s.limit} kg`;
   if (over >= 0.5 - 1e-6) return { title: "Too heavy to move", text: s.haven ? `${kg}. Press B and leave something here` : `${kg}. Throw or use up what you can` };
   if (over > 1e-6 && (s.haven || !s.carries)) return { title: `Too heavy: ${Math.max(1, Math.round((0.5 - over) * 100))}% speed`, text: `${kg}, no sprint. ${s.haven ? "Press B and leave something" : "Leave something at a shop"}` };
   if (s.carries) return { title: all === 1 ? "You have the flag" : `You carry ${s.carries === all ? "all" : `${s.carries} of`} ${all} flags`,
     text: have < all ? `Your team needs all ${all}. You can shoot, but not sprint` : "Stay alive. You can shoot, but not sprint" };
   if (s.haven) return { title: `Safe area: ${s.cls}`, text: s.set && s.money >= s.set ? "Press B: one click buys all you need. C changes your class" : s.health < s.most ? "You heal here. Nobody can shoot in or out" : "B: shop, C: class. Nobody can shoot in or out" };
-  if (s.heal) return { title: s.heal === 1 ? "Healing a teammate" : "Healing yourself", text: s.heal === 1 ? "Stay within 3 m. It uses energy" : "Half as fast as a teammate. It uses energy" };
+  const pc = (v: number) => `${Math.floor(v * 100 + 1e-6)}%`;
+  if (s.job) {
+    const { name, done, health } = s.job, text = done < 1 ? "It doesn't work until it is finished. Stay beside it" : "Damaged. A repair pays when an enemy did it";
+    return { title: s.heal === 3 ? (done < 1 ? `Building: ${pc(done)}` : `Repairing: ${pc(health)}`) : `Hold E to ${done < 1 ? "build" : "repair"}: ${name.toLowerCase()} ${pc(done < 1 ? done : health)}`, text };
+  }
+  if (s.spent) return { title: "Out of energy", text: "You can't heal until it has filled up a little" };
+  if (s.heal === 1 || s.heal === 2) return { title: s.heal === 1 ? "Healing a teammate" : "Healing yourself", text: s.heal === 1 ? "Stay within 3 m. It uses energy" : "Half as fast as a teammate. It uses energy" };
   if (s.reload > 0) return { title: "Reloading", text: "Strafe with A and D until it's done" };
+  if (s.next) return { title: s.cls, text: `T puts down a ${s.next.toLowerCase()}, hold E to build it` };
   return { title: s.cls, text: `Hold ${all > 1 ? `all ${all} flags` : "the flag"} for ${need} s to win${all > 1 ? `. Your team has ${have}` : ""}` };
 }

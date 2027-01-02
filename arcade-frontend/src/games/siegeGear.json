@@ -16,7 +16,8 @@
    "who": [
     "rifleman",
     "heavy",
-    "medic"
+    "medic",
+    "engineer"
    ],
    "price": 0,
    "kg": 1,
@@ -24,6 +25,7 @@
    "spare_price": 0,
    "free": 0,
    "main": false,
+   "built": 1.0,
    "line": "Never runs out"
   },
   "rifle": {
@@ -48,6 +50,7 @@
    "spare_price": 5,
    "free": 4,
    "main": true,
+   "built": 1.0,
    "line": "Good at any range"
   },
   "battle": {
@@ -72,6 +75,7 @@
    "spare_price": 10,
    "free": 3,
    "main": true,
+   "built": 1.0,
    "line": "Hits hard, far"
   },
   "smg": {
@@ -90,7 +94,8 @@
    "who": [
     "rifleman",
     "heavy",
-    "medic"
+    "medic",
+    "engineer"
    ],
    "price": 100,
    "kg": 3,
@@ -98,6 +103,7 @@
    "spare_price": 5,
    "free": 4,
    "main": false,
+   "built": 1.0,
    "line": "Light and fast"
   },
   "shotgun": {
@@ -115,7 +121,8 @@
    "name": "Shotgun",
    "who": [
     "rifleman",
-    "medic"
+    "medic",
+    "engineer"
    ],
    "price": 300,
    "kg": 4,
@@ -123,6 +130,7 @@
    "spare_price": 10,
    "free": 3,
    "main": false,
+   "built": 1.0,
    "line": "Wins up close"
   },
   "hmg": {
@@ -147,6 +155,7 @@
    "spare_price": 10,
    "free": 3,
    "main": true,
+   "built": 1.0,
    "line": "80 shots, slows you"
   },
   "launcher": {
@@ -176,6 +185,7 @@
    "spare_price": 20,
    "free": 2,
    "main": false,
+   "built": 2.5,
    "line": "Blasts a group"
   },
   "grenade": {
@@ -200,7 +210,8 @@
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
-   "main": false
+   "main": false,
+   "built": 1.0
   }
  },
  "armour": {
@@ -243,11 +254,111 @@
    "line": "F: 40 health"
   }
  },
+ "turrets": {
+  "gun": {
+   "n": 3,
+   "damage": 8,
+   "rate": 5,
+   "speed": 11,
+   "reach": 10,
+   "bounces": 1,
+   "magazine": 1073741824,
+   "reload": 0.0,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Gun turret",
+   "price": 0,
+   "kg": 0.0,
+   "spare_kg": 0.0,
+   "spare_price": 0,
+   "free": 0,
+   "main": false,
+   "built": 1.0
+  },
+  "rocket": {
+   "n": 10,
+   "damage": 200,
+   "rate": 0.4,
+   "speed": 10,
+   "reach": 13,
+   "bounces": 0,
+   "magazine": 1073741824,
+   "reload": 0.0,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Rocket turret",
+   "price": 0,
+   "kg": 0.0,
+   "spare_kg": 0.0,
+   "spare_price": 0,
+   "free": 0,
+   "main": false,
+   "built": 1.0
+  }
+ },
+ "builds": {
+  "turret-gun": {
+   "n": 1,
+   "name": "Gun turret",
+   "group": "turret",
+   "price": 120,
+   "kg": 10,
+   "work_s": 8,
+   "health": 250,
+   "cells": 1,
+   "most": 2,
+   "team": 4,
+   "pay": 30,
+   "wreck": 60,
+   "camp": 12.0,
+   "up": 7.0,
+   "line": "Hits people, 10 m"
+  },
+  "turret-rocket": {
+   "n": 2,
+   "name": "Rocket turret",
+   "group": "turret",
+   "price": 200,
+   "kg": 14,
+   "work_s": 12,
+   "health": 250,
+   "cells": 1,
+   "most": 2,
+   "team": 4,
+   "pay": 30,
+   "wreck": 60,
+   "camp": 12.0,
+   "up": 8.0,
+   "line": "Breaks turrets, 13 m"
+  },
+  "barricade": {
+   "n": 3,
+   "name": "Barricade",
+   "group": "barricade",
+   "price": 30,
+   "kg": 4,
+   "work_s": 3,
+   "health": 250,
+   "cells": 2,
+   "most": 3,
+   "team": 6,
+   "pay": 5,
+   "wreck": 10,
+   "camp": 4.0,
+   "up": 0.0,
+   "line": "Stops people, shots"
+  }
+ },
+ "build": {
+  "reach": 2.6
+ },
  "jobs": {
   "rifleman": {
    "n": 1,
    "name": "Rifleman",
-   "top": 6.0,
+   "top": 4.5,
    "health": 100,
    "r": 0.4,
    "limit": 35,
@@ -256,12 +367,13 @@
    "grenades": 2,
    "kits": 0,
    "tool": 0.0,
+   "builds": 0,
    "line": "Fast and good at everything. Best alone"
   },
   "heavy": {
    "n": 2,
    "name": "Heavy",
-   "top": 4.8,
+   "top": 3.6,
    "health": 130,
    "r": 0.5,
    "limit": 50,
@@ -270,12 +382,13 @@
    "grenades": 0,
    "kits": 0,
    "tool": 0.0,
+   "builds": 0,
    "line": "Slow and tough. Machine gun, rockets"
   },
   "medic": {
    "n": 3,
    "name": "Medic",
-   "top": 6.2,
+   "top": 4.65,
    "health": 100,
    "r": 0.4,
    "limit": 30,
@@ -284,7 +397,23 @@
    "grenades": 0,
    "kits": 2,
    "tool": 3,
+   "builds": 0,
    "line": "Hold E to heal a teammate beside you, or yourself"
+  },
+  "engineer": {
+   "n": 4,
+   "name": "Engineer",
+   "top": 4.2,
+   "health": 100,
+   "r": 0.4,
+   "limit": 35,
+   "gun": "smg",
+   "armour": "vest",
+   "grenades": 0,
+   "kits": 0,
+   "tool": 3,
+   "builds": 1,
+   "line": "T puts down a turret, hold E to build it. Holds a room"
   }
  },
  "sets": {
@@ -330,6 +459,27 @@
     {
      "combat": 1,
      "medkit": 3
+    }
+   ],
+   [
+    "Close quarters",
+    {
+     "shotgun": 1
+    }
+   ]
+  ],
+  "engineer": [
+   [
+    "Ready to go",
+    {
+     "combat": 1,
+     "barricade": 1
+    }
+   ],
+   [
+    "Another turret",
+    {
+     "turret-gun": 1
     }
    ],
    [

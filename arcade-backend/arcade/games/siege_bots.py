@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from . import siege_data as D
 from .base import Sightings
-from .siege_map import LOW
+from .siege_map import LOW, OPEN, SILL
 
 THINK_EVERY = 6  # steps between two decisions: 5 a second
 DECISIONS_A_STEP = 4  # at most (tech C2); the others decide a step later
@@ -17,6 +17,10 @@ THERE = 12.0  # m from where it is going: until then it shoots on the move and d
 HURT, WELL = 35, 90  # health at which it leaves for a safe area, and comes back; but not when what it came for is near
 LAG = 0.35  # s an enemy just gone is still shot at
 NEEDS, BADLY, FETCH = 0.85, 0.5, 12.0  # a medic heals who has less health than this; also under fire; and walks so far (m) to them
+TURRET_FAR = 10.4  # m: a gun turret can't reach it from here, a rifle can
+BUILDS_FROM = 30.0  # m from where it is going: from there on an engineer builds, if nobody is about
+KEEPS_ON = 7.0  # m: an enemy further off than this, who isn't hitting it, doesn't keep it from its work
+AROUND = 9  # cells each way it looks for a way round something built
 SWAP_S = 0.6  # between two of its hand's reaches for another gun
 WALK, HOLD = D.FWD | D.BACK | D.LEFT | D.RIGHT, 6  # steps it keeps walking one way at least
 
@@ -76,6 +80,10 @@ class Brain:
         self.mends = self.throws = self.takes = False  # it means to heal, throw a grenade, use a medkit
         self.want, self.swap_at = "", 0.0  # the gun it means to have in hand
         self.died = 0  # how often, when it last thought of the shop
+        self.build_at = 0.0  # when it next thinks of putting something down
+        self.straight = False  # nothing between it and what it works on: it walks there without asking for a way
+        self.stop = None  # what is built across its way, with no way round in sight
+        self.round, self.round_at = [], -99  # the cells of a way round, and the step it found it
         self.shop_at = 0.0  # when it has made up its mind what to buy; None: done for this life
 
     # ---------------------------------------------------------------- deciding, 5 times a second
@@ -107,8 +115,10 @@ class Brain:
         self.takes = part < 55 and not sure and s.pack.kits > 0 and not s.kitting
         self.throws = m is not None and s.grenades > 0 and 3.5 < d < D.LOB_REACH and t - m["first"] >= k["react"] \
             and t - m["t"] < 1.5 and rng.random() < k["throws"] * (4 if self.blocked or not sure else 1)
-        self.mends = False
-        if s.j.tool:
+        self.mends = self.straight = False
+        if s.j.builds:
+            self._tinker(field, t, sure, goal)
+        elif s.j.tool:
             self._nurse(field, sure)
 
     def _nurse(self, field, sure: bool) -> None:
@@ -127,6 +137,38 @@ class Brain:
             self.goal = Goal(who.x, who.y, 1.8 if near else 0.9)
         elif who is None and not sure and s.hp < s.j.health * NEEDS:
             self.mends = not s.tired
+
+    def _tinker(self, field, t: float, sure: bool, goal) -> None:
+        """An engineer finishes and repairs what its team has built near by, and puts down what it carries where it was going to. Not with
+        an enemy before its eyes."""
+        s, works = self.s, field.works
+        hit = s.hurt is not None and field.steps - s.hurt[0] < D.TICK
+        if self.hides or sure and (hit or math.hypot(self.memory.seen[self.foe]["x"] - s.x, self.memory.seen[self.foe]["y"] - s.y) < KEEPS_ON):
+            return
+        best, job, mates = FETCH * FETCH, None, field.friends(s.team)
+        for b in works.all.values():
+            d = (b.x - s.x) ** 2 + (b.y - s.y) ** 2
+            if b.team in mates and b.needs and d < best:
+                best, job = d, b
+        if job is not None:
+            near = best < (D.BUILD_REACH - 0.2) ** 2 and field.clear(s.x, s.y, job.x, job.y)
+            self.mends = near
+            if s.cap == math.inf:
+                self.goal = Goal(job.x, job.y, 1.9 if near else 1.2)
+                self.straight = best < 36 and field.clear(s.x, s.y, job.x, job.y) and not self._behind_cover(field.m, job.x, job.y)
+            return
+        if goal is None or t < self.build_at or self.foe is not None or math.hypot(goal.x - s.x, goal.y - s.y) > BUILDS_FROM:
+            return
+        self.build_at = t + self.rng.uniform(1.5, 4)
+        for key in ("turret-gun", "turret-rocket", "barricade"):
+            b = D.BUILDS[key]
+            if s.pack.count(key) and len(works.mine(s, b.group)) < b.most:
+                a = self.look if key != "barricade" else self.look + 0.8
+                if b.cells > 1 and field.m.at(int(s.x + 2 * math.cos(a)), int(s.y + 2 * math.sin(a))) == SILL:
+                    continue  # its own team walks through that door too
+                if not works.place(s, key, s.x + 2 * math.cos(a), s.y + 2 * math.sin(a)):
+                    self._tinker(field, t, sure, goal)  # and now it builds that, before it thinks of walking on
+                    return
 
     def _gun(self, d: float) -> str:
         """The gun for somebody `d` m away; 0: nobody is there, so the one that wants loading, else the large one."""
@@ -159,6 +201,15 @@ class Brain:
             d = (dx * dx + dy * dy) * (0.5 if o.n == self.foe else 1.0)  # it stays on the one it fights
             if d < best and not self.memory.seen[o.n]["safe"]:
                 best, foe = d, o.n
+        for b in field.works.all.values():  # a turret it sees is an enemy like another; a barricade only when it is in the way
+            if b.team in mates or b.b.cells > 1 and b is not self.stop or abs(b.x - s.x) > D.VIEW_W or abs(b.y - s.y) > D.VIEW_H \
+                    or not field.sight.sees(s.x, s.y, b.x, b.y):
+                continue
+            was = self.memory.seen.get(b.n)
+            self.memory.saw(b.n, t, b.x, b.y, 0.0, 0.0, first=was["first"] if was and t - was["t"] < 1.0 else t, safe=False)
+            d = ((b.x - s.x) ** 2 + (b.y - s.y) ** 2) * (0.5 if b.n == self.foe else 1.0) * 1.7  # people first
+            if d < best:
+                best, foe = d, b.n
         self.push = px, py
         self.memory.prune(t)
         if foe is None:  # nobody: the one it saw last, until it stands where he was
@@ -184,8 +235,10 @@ class Brain:
         s, m = self.s, self.memory.seen.get(self.foe)
         s.dry = s.idle = 0
         far_off, close = min(FAR, s.w.reach * 0.75), min(CLOSE, s.w.reach * 0.5)
+        if self.foe is not None and self.foe < 0 and s.w.reach > TURRET_FAR + 0.5:  # a turret: from where it can't shoot back
+            far_off, close = s.w.reach - 0.5, TURRET_FAR
         goal = self._pad(field.m) if self.hides else self.goal
-        dx, dy, far = self._way(field.m, goal)
+        dx, dy, far = self._way(field, goal)
         keys, want, sure = 0, None, False
         if m is not None:
             k = t - m["t"]
@@ -199,7 +252,8 @@ class Brain:
                 if self.hides or going:
                     keys = keys_toward(dx, dy, s.a, self.walks)
                 else:
-                    keys = self.side | (D.BACK if d < close else D.FWD if d > far_off or self.blocked else 0)
+                    still = self.foe < 0 and d > close - 1.5 and field.clear(s.x, s.y, x, y)  # out of a turret's reach, or nearly: no need to dodge
+                    keys = (0 if still else self.side) | (D.BACK if d < close else D.FWD if d > far_off or self.blocked else 0)
                 if t - m["first"] >= self.skill["react"] and self._ready(t) and not self.blocked and not self.hides \
                         and d <= D.reach(s.w, math.sin(want)) and abs(off(s.a, want)) < 0.12:
                     keys |= D.FIRE
@@ -243,21 +297,67 @@ class Brain:
         s.a = math.remainder(s.a + max(-by, min(by, off(s.a, want if want is not None else s.a))), math.tau)
         s.keys = keys
 
-    def _way(self, m, goal) -> tuple:
+    def _way(self, field, goal) -> tuple:
         """The direction to walk in now, and how far off the goal is."""
-        s = self.s
+        s, m = self.s, field.m
         if goal is None:
             return 0.0, 0.0, 0.0
         far = math.hypot(goal.x - s.x, goal.y - s.y)
-        if far < 1.2:
+        if far < 1.2 or self.straight:
             return goal.x - s.x, goal.y - s.y, far
         cell = (int(goal.x), int(goal.y)) if goal.slack < 1 else m.spot(goal.x, goal.y)
         self.table = m.ask(cell) or self.table  # until the new way is worked out, on along the old one
         if self.table is None:
             return 0.0, 0.0, far
         x, y = m.toward(cell, s.x, s.y, self.table)
+        if field.works.at:
+            x, y = self._past(field, cell, x, y)
         px, py = self.push
         return x - s.x + 0.4 * px, y - s.y + 0.4 * py, far
+
+    def _past(self, field, cell, x: float, y: float) -> tuple:
+        """Its ways are worked out on the bare map. Where something built that it can see stands on the next few metres, it looks for a way
+        round near by; an enemy's with no way round it shoots down (`stop`)."""
+        s, m, at, table = self.s, field.m, field.works.at, self.table
+        here, n = (int(s.x), int(s.y)), m.size
+        if field.steps - self.round_at < THINK_EVERY:  # it looks around as often as it decides
+            if not self.round:
+                return x, y
+            while len(self.round) > 1 and here == self.round[0]:
+                self.round.pop(0)
+            return self.round[0][0] + 0.5, self.round[0][1] + 0.5
+        self.round_at = field.steps
+        px, py, what = x, y, None
+        for _ in range(5):
+            what = at.get((int(px), int(py)))
+            if what is not None or (int(px), int(py)) == cell:
+                break
+            px, py = m.toward(cell, px, py, table)
+        if what is None or not field.sight.sees(s.x, s.y, what.x, what.y):
+            self.stop, self.round = None, []
+            return x, y
+        # every free cell near by, by the steps to it: on to the one from where it is shortest in all
+        left = table[here[1] * n + here[0]]
+        back, steps, line, to, best = {here: None}, {here: 0}, [here], None, 1 << 30
+        for c in line:
+            if to is not None and steps[c] > steps[to] + 4:
+                break  # no better one will come
+            k = table[c[1] * n + c[0]]
+            if 0 <= k < left and steps[c] + k < best:
+                to, best = c, steps[c] + k
+            for o in ((c[0] + 1, c[1]), (c[0] - 1, c[1]), (c[0], c[1] + 1), (c[0], c[1] - 1)):
+                if o not in back and abs(o[0] - here[0]) <= AROUND and abs(o[1] - here[1]) <= AROUND and m.at(*o) in (OPEN, SILL):
+                    back[o], steps[o] = c, steps[c] + 1
+                    line.append(o)
+        if to is None:
+            self.stop, self.round = what if what.team not in field.friends(s.team) else None, []
+            return x, y
+        self.stop, way = None, []
+        while to != here:
+            way.append(to)
+            to = back[to]
+        self.round = way[::-1]
+        return self.round[0][0] + 0.5, self.round[0][1] + 0.5
 
     def _pad(self, m):
         """The nearest safe area."""

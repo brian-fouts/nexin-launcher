@@ -140,14 +140,15 @@ YAML
     [[ -n "$clients" ]] || exit 3
     ip=$(k get pod -n $NS server -o jsonpath='{.status.podIP}')
     py='cd /tmp/src/arcade-backend && PYTHONPATH=/tmp/src/sdk/python:/tmp/packs:. exec python -m'
-    out=$(mktemp); spoilt=$(mktemp)
+    out=$(mktemp); spoilt=$(mktemp); two=""
+    [[ ! "$*" =~ --matches\ [0-9]+ ]] || two=${BASH_REMATCH[0]}
     k exec -n $NS server -- sh -c "$py loadtest.siege_server --host 0.0.0.0 --people $people --bots $bots --scene $scene ${SIEGE_MAP:+--map $SIEGE_MAP} $*" > "$out" 2>&1 &
     job=$!
     for _ in $(seq 60); do grep -q '^Listening' "$out" && break; kill -0 $job 2> /dev/null || break; sleep 1; done
     grep -q '^Listening' "$out" || { cat "$out" >&2; exit 1; }
     watch "$spoilt" "${nodes[@]}" "$clients" & eye=$!
     trap 'kill $eye 2> /dev/null; rm -f "$out" "$spoilt"' EXIT
-    k exec -n $NS "$clients" -- sh -c "$py loadtest.siege_clients --host $ip --people $people --scene $scene ${SIEGE_MAP:+--map $SIEGE_MAP}" | grep '^CLIENTS' || true
+    k exec -n $NS "$clients" -- sh -c "$py loadtest.siege_clients --host $ip --people $people --scene $scene $two ${SIEGE_MAP:+--map $SIEGE_MAP}" | grep '^CLIENTS' || true
     wait $job || true
     [[ -z "$(ci_on "${nodes[@]}")" ]] || echo "a CI job came at the end" >> "$spoilt"
     if [[ -s "$spoilt" ]]; then echo "VOID $(sort -u "$spoilt" | xargs)"; fi

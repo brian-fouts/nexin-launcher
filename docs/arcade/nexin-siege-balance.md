@@ -40,19 +40,23 @@ Sized for version 1 (24 people, up to 40 soldiers with bots) and checked at 50.
 - Soldiers in an average view (`soldiers x 840 / 10,000`): 2 with 24, 3.4 with 40, 4.2 with 50. The flag on everyone's map pulls small matches together.
 
 ## 2. Movement and energy
+**25% slower since 2027-01-02** (owner, after playing: "move speed is too fast"). Times and distances further down that were worked out with a
+rifleman at 6 m/s are a third longer on foot: safe area to centre 9.6 s, a heavy 12.5 s. A sidestep takes 0.19 s instead of 0.17, so the safe
+distance from a rifle grows by 0.3 m. Who carries a flag runs 4.1 m/s.
+
 | Class | Top speed, m/s | Sprint (forward only) | Health |
 |---|---|---|---|
-| Rifleman | 6.0 | 8.1 | 100 |
-| Heavy | 4.8 (3.4 while firing the machine gun) | 6.5 | 130 |
-| Medic | 6.2 | 8.4 | 100 |
-| Engineer | 5.6 | 7.6 | 100 |
-| Infiltrator | 6.6 | 8.9 | 90 |
+| Rifleman | 4.5 | 6.1 | 100 |
+| Heavy | 3.6 (2.55 while firing the machine gun) | 4.9 | 130 |
+| Medic | 4.65 | 6.3 | 100 |
+| Engineer | 4.2 | 5.7 | 100 |
+| Infiltrator | 4.95 | 6.7 | 90 |
 
 - Strafing and diagonals: full speed. Backwards: 75%.
-- **Keys down:** `A = 6 x top speed` (rifleman 36 m/s²), full speed after 0.17 s.
-- **Keys up:** `v(t) = v0 x e^(-3t)`, 0 below 5% of top speed: `ln(20) / 3` = **1.0 s** to stop for every class, coasting 1.9 m.
+- **Keys down:** `A = 6 x top speed` (rifleman 27 m/s²), full speed after 0.17 s.
+- **Keys up:** `v(t) = v0 x e^(-3t)`, 0 below 5% of top speed: `ln(20) / 3` = **1.0 s** to stop for every class, coasting 1.4 m.
 - **Opposite key:** stopped after 0.17 s, full speed the other way after 0.33 s: six times sooner than letting go.
-- **Energy: 100.** Sprint costs 20/s (5 s, 40 m). Refill 12.5/s, from 1 s after the last use (empty to full 9 s). No shooting while sprinting; the gun is
+- **Energy: 100.** Sprint costs 20/s (5 s, 30 m). Refill 12.5/s, from 1 s after the last use (empty to full 9 s). No shooting while sprinting; the gun is
   up again after 0.2 s. Strafing costs nothing.
 
 ## 3. Dodging
@@ -193,6 +197,7 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - Repair: 20 health a second. What you built stands for 60 s after you leave the match or the class, then falls apart.
 - **Start kits break every defence:** rifle and heavy machine gun (12 and 8) outreach the gun turret (10 and 7): 5 s, or 8 s while it is repaired. Two rockets do it
   too. Every rifle outreaches the sensor (1.6 s).
+- **As built (step 5):** the rocket turret also shoots at enemy turrets and barricades until there are cars, 100 damage a rocket; hand-held rockets do 2.5 times their damage to both. Repairs pay 0.5 for each health an enemy took.
 - Two barricades close a 4 m doorway; a rifle opens one in 5 s. The last way into a base can never be closed (technical plan, B1).
 - Enemies walk through each other, so a body never blocks a door and a bump never gives an infiltrator away. Barricades stop everyone.
 
@@ -291,7 +296,7 @@ Duel value: `(hit chance x damage per second x share let through / health)` of t
 - **Strafing when overloaded** slows more than speed does (`m²` on acceleration): with speed alone you could still dodge at 25% over.
 - **Reach up and down** ends at 8 m for every weapon but the sniper, so that whoever shoots you is on your screen.
 - **Used ammo:** the start kit's ammo comes back free at respawn, so nobody is ever unarmed or broke. Bought ammo and grenades stay used.
-- **Carrier:** top speed 5.5, no sprint. **Flag:** unlocks at 0:20 (1:30 before the shop was built). **Time limit:** holding the flag at 20:00 counts only after 10 s. Reasons in section 9.
+- **Carrier:** top speed 4.1, no sprint. **Flag:** unlocks at 0:20 (1:30 before the shop was built). **Time limit:** holding the flag at 20:00 counts only after 10 s. Reasons in section 9.
 - **Safe area:** four places instead of one, against camping and long walks. **Money:** steady pay added to the list of deeds.
 - **Vehicles** can't enter halls (sill), or a car beside the flag would decide the match. **Team-mates' shots** don't hurt (section 4).
 
@@ -355,3 +360,11 @@ tables above are from before this change.
 16 bot matches afterwards (12 soldiers, 10 with 3 flags, 6 with 1; 1712 kills): battle rifle 27%, shotgun 19%, assault rifle 15%,
 grenades 14%, submachine gun 10%, machine gun 8%, launcher 7%. After minute 4: battle rifle 40% (goal: 35% at most), shotgun 29%.
 **To watch:** the battle rifle late in a match. The 1-flag matches lasted 1 to 4 minutes, often too short for the shop to matter.
+
+## 2027-01-02: the engineer (game-designer's review of step 5)
+
+- Repairs: 20 health a second from one engineer, **30 at most on one thing** however many repair it. Before, one gun never broke what two repaired.
+- Rocket turret: 200 damage to turrets and barricades (was 100), as to a vehicle, so that it is worth its price before there are cars.
+- A bot engineer starts on what it has just put down and walks straight to it. Alone it now always finishes (it used to run off in 9 of 24 tries).
+  In 12 bot matches still only 21 of 58 turrets were finished (goal: half): 46% of an unfinished turret's time its engineer has an enemy in
+  sight, 21% he is dead. That is fighting, not a fault. **To watch:** 6 s instead of 8 s of building would help a little.

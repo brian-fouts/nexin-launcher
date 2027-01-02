@@ -60,10 +60,16 @@ describe("Nexin Siege's HUD", () => {
     (dom.hud.all("sg-put")[4] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
     expect(outside).toEqual([]); pack = stock("rifleman", { money: 0, bought: ["combat"], armour: "vest" }); show({ haven: true }); dom.dispatch(cell(/Combat/), "pointerdown"); expect(sent[2]).toEqual({ act: "take", what: "combat" });
   });
-  it("lets you choose one of three classes", () => {
-    show({ haven: true }); h.toggle("classes"); const jobs = dom.hud.all("sg-job"); expect(jobs.length).toBe(3); expect(jobs[0].classList.contains("max")).toBe(true); expect(words(jobs[1])).toMatch(/Heavy.*130 health.*50 kg/);
+  it("lets you choose one of four classes", () => {
+    show({ haven: true }); h.toggle("classes"); const jobs = dom.hud.all("sg-job"); expect(jobs.length).toBe(4); expect(jobs[0].classList.contains("max")).toBe(true); expect(words(jobs[1])).toMatch(/Heavy.*130 health.*50 kg/);
     dom.dispatch(jobs[2], "pointerdown"); expect(sent).toEqual([{ act: "job", what: "medic" }]); expect(h.classes.isOpen).toBe(false);
   });
   it("shows the medic the key he heals with", () => { pack = stock("medic"); show(); expect(words(dom.hud.all("cmdtile")[4])).toMatch(/Heal/); });
+  it("gives an engineer his tool and, away from the shop, what T puts down; why not is said in the status box", () => {
+    pack = stock("engineer", { builds: [1, 0, 2] }); const see = (o: object, s: Partial<Self> = {}) => { show(s); h.view({ ...last, ...o }); }; const last = { people, teams: new Map([[0, "Ann"]]), match, me: 1, mine: 0, t: 60, time: 1200, unlock: 20, self, energy: 40, tired: false, need: 33, pack, other: 1, thrown: 0, kitting: 0 };
+    see({ lays: "turret-gun" }); const tiles = dom.hud.all("cmdtile"); expect(words(tiles[4])).toMatch(/Build/); expect(words(tiles[5])).toMatch(/Gun turret/); dom.dispatch(tiles[5], "click"); expect(keys).toEqual(["KeyT"]);
+    h.paid("no", "way"); see({ lays: "turret-gun" }); expect(words(dom.hud.children[1])).toMatch(/would close the only way/); expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); // in the bar, not over the play view
+    see({ lays: "turret-gun", self: { ...self, haven: true } }); expect(words(tiles[5])).toMatch(/Shop/); dom.dispatch(tiles[5], "click"); expect(h.shop.isOpen).toBe(true);
+  });
   it("has no command on the keys you walk with", () => { expect(words(dom.hud)).not.toMatch(/class="k">[WASD]</); });
 });

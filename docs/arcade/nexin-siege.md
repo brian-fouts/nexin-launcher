@@ -1,6 +1,6 @@
 # Nexin Siege (DRAFT)
 
-Status: **step 3, the first playable, is live (2027-01-02); step 4 is being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
+Status: **steps 1 to 5 are live (2027-01-02); step 6, the infiltrator, is being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
 *proposal* are ours and stand until the owner says otherwise. Build steps: [Plan v1](#plan-v1).
 
 | Part | Where |
@@ -108,6 +108,11 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, carried weight:
   > "you can buy weapons, armor, consumables, etc. going over the weight limit for your class will cause you to move
   > considerably slower. exceed it by too much and you cant move at all"
+- 2027-01-02, after playing step 5:
+  > "move speed is too fast. and enemies are skipping around too much. feels very laggy"
+- 2027-01-02, two kinds of weapons:
+  > "there are 2 basic types of weapons: ballistic and energy. ballistic has ammo that you have to purchase. energy does
+  > not have ammo, but you do have to have an energy core which takes up some extra weight capacity"
 - 2027-01-02, last questions 1/3, holding a flag:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
 - 2027-01-02, last questions 2/3, catching an infiltrator:
@@ -284,6 +289,18 @@ our *proposal*:
   - the carrier can't sprint and is a little slower than most soldiers.
 - The carrier can still shoot, and the flag weighs nothing (*default*).
 
+## Rules: ballistic and energy weapons
+
+Owner 2027-01-02. Not built yet; comes after the fix for speed and skipping enemies.
+
+- **Ballistic** (rifles, submachine gun, shotgun, machine gun, rockets): uses ammo that you buy. Ammo has a price and a weight.
+- **Energy** (plasma): no ammo, ever. It only works while you carry an **energy core**, which takes up weight. One core
+  serves every energy weapon you carry (*default*).
+- So ballistic costs money again and again, and energy costs carrying capacity all the time.
+- This replaces the free magazines on coming back and in a safe area. The start kit brings its first magazines once, at the start of the
+  match (*default*). The pistol stays endless, so nobody is ever without a gun (*default*).
+- Limits for energy weapons other than weight, such as heat or a slow rate of fire: game-designer, with the core's weight and price.
+
 ## Rules: carried weight
 
 - Everything you buy and carry has a weight in kg: weapons, armour, ammo, grenades, consumables and turret parts.
@@ -371,14 +388,18 @@ None of these holds up the first steps.
 | 2 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
 | 3 | **How many bots?** | taken 2027-01-02: bots fill up to 12 soldiers, in their own teams of 2 or 3, never in yours; the host picks 0 to 24 and how good they are (easy, normal, hard) | when he has played |
 | 4 | **Lobby:** 4 squads of 3 for 12 people; with 20 or more we need more squads | as it is; who joins a running match plays alone | step 8 |
-| 5 | **Ammo** | taken 2027-01-02: magazines run out, the pistol never does. Every gun you carry, bought ones too, gets its first magazines back for nothing when you come back and in a safe area. Extra ones cost money and stay used | when he has played |
+| 5 | **Ammo** | **changed by the owner 2027-01-02: ballistic ammo is bought, see Rules: ballistic and energy weapons.** Until that is built, as taken 2027-01-02: magazines run out, the pistol never does. Every gun you carry, bought ones too, gets its first magazines back for nothing when you come back and in a safe area. Extra ones cost money and stay used | when he has played |
 | 6 | **Safe areas** | nobody shoots in or out, you heal 25 a second, and keys 1 to 4 pick where you come back | when he has played |
 | 7 | **Sprint** | straight ahead only, 35% faster, 5 s of energy, no shooting, not with the flag | when he has played |
 | 8 | **Somebody's connection drops** | the soldier stands still for 10 s and is then gone; whoever comes back gets the same team and score; nobody else, bots included, gets into that team meanwhile | when he has played |
 | 9 | **Several flags:** with one flag each, a team of 3 could never hold 4 or 5 | taken 2027-01-02: one soldier can carry any number, as slow as with one and without sprinting. Dying, leaving or entering a safe area drops them all, a step apart | when he has played |
 | 10 | **Flags at a safe area** | a dropped flag comes to rest at least 2 m from any safe area, and nobody inside can touch one | when he has played |
 | 11 | **The game open in two tabs** | the newest plays, the older one stops and says so | when he has played |
-| 12 | **The flag's wait at the start** | stays **20 s**. 90 s were meant for shopping, but one click buys a good set at second 0 and the centre is 7 s away (9 for a heavy): the other 80 s would be waiting, and with no built defences yet there is nothing to do in them. Looked at again with turrets (step 5) | step 5 |
+| 12 | **The flag's wait at the start** | stays **20 s**. 90 s were meant for shopping, but one click buys a good set at second 0 and the centre is 7 s away (9 for a heavy): the other 80 s would be waiting. **Looked at again with turrets (step 5): still 20 s.** Running there and building a turret takes an engineer 16 s at best, so one can just stand when the flag opens, and every rifle outreaches it | when he has played |
+| 19 | **Which keys build** | T puts down, X changes what, E builds and repairs: E is already the medic's tool, and none of them is a walking key | when he has played |
+| 20 | **How close to a safe area** | turrets 12 m (the gun turret reaches 10), barricades 4 m, so nobody is shot or shut in where he comes back | when he has played |
+| 21 | **The free turret** | one in each life, not paid for when built. The balance doc says one per life; the one more in a safe area, when you have none left, is new | when he has played |
+| 22 | **Rocket turrets before there are cars** | they shoot at enemy turrets and barricades (100 damage a rocket), never at people, so that they are worth buying before step 7 | step 7 |
 | 13 | **Money at the start** | 400 instead of 300, so that the first ready-made set of each class can be bought at once: more money rather than less | when he has played |
 | 14 | **Where you choose your class** | a popover of its own (key C), beside the shop (key B), since you asked for that split in Capture the Flag. Neither ever opens by itself; the status box says which key. Everybody starts as a rifleman | when he has played |
 | 15 | **No money back** | what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
@@ -451,6 +472,24 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - Played with `scripts/siege-play.mjs --shop`, `--heal`, `--blast` and `--throw` beside the earlier runs, at 1280x720 and 1920x1080.
 - **Watch first:** the shotgun makes 52% of the kills among bots with 1 flag and 56% with 3 (16 matches each), far over the balance doc's 35%. They fight at the flag, inside its 6 m, and it is their last set. Look again
   with people before its damage changes.
+
+### Step 5 as built (2027-01-02)
+
+- **The engineer:** T puts down what he carries at the cursor (2.2 m away at most), X changes what that is, E held beside it builds and repairs. Building costs no energy, he walks at 60% meanwhile and can't shoot. He has one
+  free gun turret in each life, and gets another in a safe area when he has none on him or standing. Numbers: balance doc 7, in `siege_data.py`; the rules sit in `siege_works.py`.
+- **HUD:** nothing new over the play view. His E tile says Build, the sixth tile is the shop where you may shop and what T puts down everywhere else. The status box counts ("Building: 41%", "Repairing: 80%") and says why
+  nothing was put down ("That would close the only way through").
+- **Nobody can be walled in:** nothing may be put down that cuts any piece of floor off from the rest. That covers every base, every camp, every flag and every person at once. A test puts down hundreds at random and in doorways and
+  walks the map each time. Besides that: turrets 12 m from a camp, barricades 4 m, nothing within 1 m of a flag or on top of somebody.
+- **Turrets are fair:** they see exactly what a soldier standing there would see, never into a camp, need half a second to lock on, and only work when finished. Their kills and pay are their engineer's.
+- **Out of sight:** you see an enemy's turret as you last saw it until you look again, and only how damaged it looks. Your own team's you always know.
+- **Breaking them:** every gun works, rockets do 2.5 times the damage, a rifle and the machine gun outreach the gun turret. A third turret of one engineer replaces his oldest.
+- **Bots:** each squad has one heavy, one medic and one engineer, then riflemen. Bot engineers build on their way to the flag, finish and repair; all bots shoot turrets, from out of their reach if their gun can, and walk round barricades
+  or shoot through them when there is no way round in sight.
+- **Also in this step:** changing guns no longer lets you shoot sooner; the status box tells a medic when he is out of energy, and fits while dead; bots' ways cost a fifth of what they did.
+- Played with `scripts/siege-play.mjs --build`: two engineers of one team and an enemy on three pages, at 1280x720 and 1920x1080.
+- **Watch first:** bot engineers finish about one turret in three, because fights come to them, and turrets make 1 to 2% of the kills among bots. With people it will be more. Teams of bots hold the flag 10 to 12 s on average, far from the
+  40 s at which the balance doc would take a turret away. The battle rifle makes 34% of the kills after minute 4 with 1 flag and 30% with 3 (40 matches each; goal 35% at most).
 
 ### Main risks
 
