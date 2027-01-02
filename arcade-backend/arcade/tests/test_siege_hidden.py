@@ -343,10 +343,14 @@ def test_a_turret_loses_him_when_he_turns_invisible():
 
 
 def test_building_on_an_invisible_enemy_says_nothing_and_moves_him_aside():
-    g = game(2)
-    spy(g, x=51.6)
-    s = engineer(g, x=50, y=Y, barricade=1)
-    assert g.field.works.place(s, "barricade", 51.6, Y) == ""
+    where = []
+    for x in (70, 51.6):  # he is elsewhere, he is right there: it stands in the same place
+        g = game(2)
+        spy(g, x=x)
+        s = engineer(g, x=50, y=Y, barricade=1)
+        assert g.field.works.place(s, "barricade", 51.6, Y) == ""
+        where.append([b.cells for b in g.field.works.all.values()])
+    assert where[0] == where[1]
     o = g.soldiers["p2"]
     for cx, cy in next(iter(g.field.works.all.values())).cells:
         assert math.hypot(o.x - min(max(o.x, cx), cx + 1), o.y - min(max(o.y, cy), cy + 1)) > o.r - 1e-6

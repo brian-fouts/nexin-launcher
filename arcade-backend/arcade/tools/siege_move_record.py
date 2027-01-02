@@ -71,7 +71,7 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works()}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works()}
 
 
 def _drives(rng) -> list:
@@ -206,6 +206,13 @@ def _sights() -> list:
             bits = "".join("1" if c else "0" for c in look.field(x, y, False))
             out.append([x, y, f"{int(bits, 2):x}"])
     return out
+
+
+def _fars() -> list:
+    """The same through a scope, over the whole map."""
+    m = siege_map.load("cinder-basin")
+    look, n = siege_sight.Sight(m), m.size * m.size
+    return [[x, y, f"{int(''.join('1' if look.far(x, y)[i] else '0' for i in range(n)), 2):0{n // 4}x}"] for x, y in ((40, 31), (50, 56), (20, 50))]
 
 
 def _kerbs(rng) -> list:

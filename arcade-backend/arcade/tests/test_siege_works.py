@@ -521,3 +521,39 @@ def test_a_match_holds_only_so_much(monkeypatch):
         s.pack.works["barricade"] = 1
         assert place(g, s, "barricade", 1.5, 0) == why
         put(g, "p1", s.x, s.y + 6)
+
+
+def test_bots_share_the_searches_for_a_way_round_in_one_step():
+    """Ten bots before two barricades each: no step pays for more than SEARCHES of them, the others walk on, and every one has its way in time."""
+    g = game(12, soldiers=12)
+    brains = []
+    for i in range(10):
+        b = siege_bots.Brain(put(g, f"p{i + 1}", 30.5 + 4 * i, 31.5), g.rng, D.BOT_SKILL["normal"])
+        for y in (29, 31):
+            built(g, "p12", "barricade", 32 + 4 * i, y)
+        b.cell = (34 + 4 * i, 31)
+        while b.table is None:
+            b.table = g.map.ask(b.cell)
+            g.map.work(50)
+        brains.append(b)
+    found = []
+    for _ in range(6):
+        g.step(D.DT)
+        was = len(found)
+        for b in brains:
+            x, y = b._past(g.field, b.cell, b.s.x + 1, b.s.y)
+            assert (x, y) == (b.s.x + 1, b.s.y) or b.round
+            if b.round and b not in found:
+                found.append(b)
+        assert len(found) - was <= D.SEARCHES
+    assert len(found) == 10
+
+
+def test_what_is_long_gone_is_forgotten():
+    from arcade.games.siege_works import LATELY
+    g = game(2)
+    b = built(g, "p1", "barricade", 50, 56)
+    g.field.works.harm(b, 9999, g.soldiers["p2"])
+    assert b.id in g.field.works.gone
+    run(g, LATELY / D.TICK + 1.1)
+    assert not g.field.works.gone and not g.field.works.all
