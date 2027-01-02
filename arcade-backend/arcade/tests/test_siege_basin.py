@@ -34,6 +34,8 @@ def test_the_file_is_what_its_script_makes_and_the_page_has_the_same():
     assert raw == basin.text()
     if PAGE.exists():  # CI sees only this folder
         assert (PAGE / f"{basin.ID}.json").read_text() == raw
+        assert (PAGE / f"{basin.ID}.{siege_map.load(basin.ID).hash}.json").read_text() == raw  # what the page asks for
+        assert (PAGE / f"{basin.ID}.ae0626dbece1.json").exists()  # live on 2027-01-02: while a release rolls out its servers still play on it
     assert len(gzip.compress(raw.encode())) < 10_000  # the limit is 400,000 (M5)
 
 

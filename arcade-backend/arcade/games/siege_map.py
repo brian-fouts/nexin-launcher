@@ -92,6 +92,8 @@ class SiegeMap:
                         out[j * n + k] = 0
         return bytes(out)
 
+    cars: list = []  # a match's own list of vehicles, which siege_cars.py puts here
+
     # ---------------------------------------------------------------- one match's own copy, which changes as people build
     def match(self) -> "SiegeMap":
         d = self.way(tuple(int(v) for v in self.starts[0]))
@@ -338,6 +340,10 @@ def _undressed(m: SiegeMap) -> list:
     return out
 
 
+def file_hash(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()[:12]
+
+
 def load(id_: str | None = None) -> SiegeMap:
     return _load(id_ or DEFAULT)
 
@@ -345,7 +351,7 @@ def load(id_: str | None = None) -> SiegeMap:
 @functools.lru_cache(maxsize=None)
 def _load(id_: str) -> SiegeMap:
     raw = (FOLDER / {**MAPS, **YARDS}[id_]).read_bytes()
-    m = SiegeMap(json.loads(raw), hashlib.sha256(raw).hexdigest()[:12])
+    m = SiegeMap(json.loads(raw), file_hash(raw))
     for goal in {*m.names.values(), *((int(x), int(y)) for x, y in [*m.places, m.starts[0]])}:  # now, not in the middle of a match
         m.way(goal)
     return m

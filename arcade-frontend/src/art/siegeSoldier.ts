@@ -227,6 +227,9 @@ const CORE: Record<SoldierClass, readonly [number, number, number]> = { rifleman
 const CORE_LIE = 0.1
 const BACK: Record<SoldierClass, number> = { rifleman: 0, heavy: 0.13, medic: 0.12, engineer: 0.17, infiltrator: 0 }
 
+/** in a car: how high his feet are, how the car leans, and where his hands hold on (to his left and right, up, ahead); `bare`: nothing on his back, where a roof is close over him */
+export type SoldierSeat = { lift: number; lean: THREE.Quaternion; hands: readonly [number, number, number]; bare?: boolean }
+
 export class SiegeSoldier {
   readonly root = new THREE.Group()
   readonly motion = new SoldierMotion()
@@ -257,7 +260,7 @@ export class SiegeSoldier {
   private chargeT = 0; private charging: GunName = 'rifle'; private own: THREE.MeshStandardMaterial | null = null
   private asked: 'recharge' | 'reload' | 'hit' | 'throw' | 'knife' | null = null
   private throwT = 9; private stabT = 9; private kneel = 0; private healT = 0
-  private x = 0; private z = 0
+  private x = 0; private z = 0; private sits = false
   private legLen: [number, number][]
   private armLen: [number, number]
 
@@ -332,12 +335,13 @@ export class SiegeSoldier {
   }
 
   /** One frame: where he is, how fast he really moves, where he points. */
-  update(dt: number, x: number, z: number, vx: number, vz: number, aim: number, o: { sprint?: boolean; firing?: boolean; heal?: ToolName | null; blade?: boolean; scope?: boolean } & Burden = {}): void {
+  update(dt: number, x: number, z: number, vx: number, vz: number, aim: number, o: { sprint?: boolean; firing?: boolean; heal?: ToolName | null; blade?: boolean; scope?: boolean; seat?: SoldierSeat | null } & Burden = {}): void {
     this.t += dt; this.x = x; this.z = z
     const m = this.motion, { art } = this, id = art.id
     this.hitT += dt; this.fireT += dt; this.throwT += dt; this.stabT += dt
+    const seat = this.dead ? null : o.seat ?? null; this.sits = !!seat
     if (!this.dead) {
-      m.update(dt, x, z, vx, vz, aim, o.sprint, o, this.cls === 'heavy' ? 1 : 0)
+      if (seat) m.reset(x, z, aim); else m.update(dt, x, z, vx, vz, aim, o.sprint, o, this.cls === 'heavy' ? 1 : 0)
       this.wish = m.state === 'sprint' ? 'low' : o.heal ? 'heal' : o.firing ? 'fire' : 'aim'
       const a = this.arms, done = ARMS.names[a.s] === 'reload' ? this.reloadT >= this.reloadS : ARMS.names[a.s] === 'throw' ? this.throwT >= THROW_S : ARMS.names[a.s] === 'knife' ? this.stabT >= STAB_S : this.hitT >= 0.3
       const charging = ARMS.names[a.target] === 'recharge' && (!this.asked || this.asked === 'recharge')
@@ -404,7 +408,7 @@ export class SiegeSoldier {
     const hq = M.q[id.Hips].copy(L.q[id.Hips]).premultiply(q2)
     // legs and feet: planted feet stay where they are in the world
     M.mq[id.Hips].copy(hq); M.mp[id.Hips].copy(M.hips)
-    if (!this.dead) {
+    if (!this.dead && !seat) {
       let sink = 0
       for (const f of [0, 1] as const) { const toe = id[f ? 'RightToeBase' : 'LeftToeBase'], ball = L.mp[toe]; m.plant(f, dt, ball.x, ball.z, Math.max(0, ball.y - art.flat[f])); const s = this.reach(f, c, n); if (s > SINK && (m.moving || s > MAX_SINK || (f ? m.left : m.right).planted)) m.release(f); sink = Math.max(sink, Math.min(s, MAX_SINK)) }
       M.hips.y -= sink; M.mp[id.Hips].copy(M.hips) // a planted leg at full stretch takes the hips down, as a runner's does
@@ -456,12 +460,15 @@ export class SiegeSoldier {
     else if (this.held === 'blade') this.stab(v1.add(v2.set(jab * 0.13, back * 0.06 + jab * 0.1, jab * 0.46 - back * 0.2)), wind, hold)
     else if (v1.lengthSq() > 1e-8) { M.mp[id.weapon].add(v1.applyQuaternion(M.mq[id.weapon])); if (hold > 0.02) this.rightArm(hold); this.localPos(id.weapon) } else this.bones[id.weapon].position.copy(art.restP[id.weapon])
     const r = this.reloadT / this.reloadS, away = ga.mag ? w(3) * smooth(r, MAG_OUT[0], MAG_OUT[0] + 0.08) * (1 - smooth(r, MAG_OUT[1], MAG_OUT[1] + 0.1)) : 0
-    if (this.held !== 'blade') this.leftArm((1 - away) * load * (tube ? 1 : (1 - w(2) * 0.15) * (1 - w(5))), tip)
+    if (seat) for (const s of ['Left', 'Right'] as const) this.reachFor(s, v1.set(s === 'Left' ? seat.hands[0] : -seat.hands[0], seat.hands[1], seat.hands[2]), M.mq[id[`${s}Hand`]], 0, 1)
+    else if (this.held !== 'blade') this.leftArm((1 - away) * load * (tube ? 1 : (1 - w(2) * 0.15) * (1 - w(5))), tip)
     if (this.dead) this.fall()
     // to the bones
     for (let b = 0; b < M.q.length; b++) this.bones[b].quaternion.copy(M.q[b])
     this.bones[id.Hips].position.copy(M.hips); this.bones[id.pack].position.copy(M.pack)
-    this.root.position.set(this.x, 0, this.z); this.root.rotation.y = m.body
+    this.bones[id.pack].scale.setScalar(seat?.bare ? 1e-4 : 1) // what he has on his back hangs on this bone alone: shrunk to nothing it is gone
+    this.root.position.set(this.x, 0, this.z); this.root.rotation.set(0, m.body, 0)
+    if (seat) { this.root.position.y = seat.lift; this.root.quaternion.premultiply(seat.lean) }
     // for the checks and the shots
     v1.set(0, 0, 1).applyQuaternion(M.mq[id.weapon]); this.barrel.set(v1.x * c + v1.z * n, v1.y, -v1.x * n + v1.z * c)
     v1.copy(this.arm.muzzle).applyQuaternion(M.mq[id.weapon]).add(M.mp[id.weapon]); this.muzzle.set(this.x + v1.x * c + v1.z * n, v1.y, this.z - v1.x * n + v1.z * c)
@@ -477,7 +484,7 @@ export class SiegeSoldier {
     for (let b = 0; b < this.bones.length; b++) {
       const o = this.bones[b], p = parent[b], pq = p < 0 ? this.root.quaternion : M.mq[p], pp = p < 0 ? this.root.position : M.mp[p]
       M.mp[b].copy(o.position).applyQuaternion(pq).add(pp); M.mq[b].multiplyQuaternions(pq, o.quaternion) // parents come first
-      bm.compose(M.mp[b], M.mq[b], ONE)
+      bm.compose(M.mp[b], M.mq[b], o.scale)
       if (b === id.weapon) this.gunAt.copy(bm)
       if (b === id.Hips && this.core) this.coreAt.multiplyMatrices(bm, this.corePlace)
       const e = bm.multiply(inverses[b]).elements, k = at + b * 12
@@ -537,7 +544,7 @@ export class SiegeSoldier {
   private leg(f: 0 | 1, c: number, n: number): void {
     const { id, flat, parent } = this.art, M = this.mix, L = this.legs, s = f ? 'Right' : 'Left'
     const up = id[s + 'UpLeg'], kn = id[s + 'Leg'], an = id[s + 'Foot'], toe = id[s + 'ToeBase']
-    if (this.dead) { for (const b of [up, kn, an, toe]) { M.q[b].copy(L.q[b]); M.mq[b].multiplyQuaternions(M.mq[parent[b]], M.q[b]) } return }
+    if (this.dead || this.sits) { for (const b of [up, kn, an, toe]) { M.q[b].copy(L.q[b]); M.mq[b].multiplyQuaternions(M.mq[parent[b]], M.q[b]) } return }
     const F = f ? this.motion.right : this.motion.left, [a, b] = this.legLen[f], max = (a + b) * 0.992
     const hip = this.hipOf(f, v1)
     this.ankle(f, c, n, hip)
@@ -653,7 +660,7 @@ const ONCE = new Set(['reload', 'throw', 'knife'])
 export const PALM = V(0.0, 0.085, 0.03)
 const LEGS = new Set(['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase', 'Hips', 'pack', 'gear_l', 'gear_r'])
 const UPPER: Record<string, boolean> = Object.fromEntries([...LEGS].map((n) => [n, false]))
-const bm = new THREE.Matrix4(), ONE = V(1, 1, 1)
+const bm = new THREE.Matrix4()
 const bq = Q(), sq1 = Q(), sq2 = Q(), sq3 = Q(), sq4 = Q(), sq5 = Q(), sq6 = Q(), sq7 = Q(), sq8 = Q(), sq9 = Q(), lq1 = Q(), lq2 = Q(), lq3 = Q(), v4q = Q(), av = V(), av2 = V(), av3 = V()
 
 /** how dark a coil goes while the gun is charged: this part of its paint is taken away */

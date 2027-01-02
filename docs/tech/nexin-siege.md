@@ -128,7 +128,7 @@ T9 A slow connection never piles up: a viewer with more than 8 unconfirmed updat
 ## N: what goes over the wire
 
 N1 One person's update: median 2 KB, p95 4 KB, at most 8 KB, with 40 soldiers and 300 shots in one base. Joining: at most 48 KB.
-N2 The map file is a page asset fetched once; the game sends only its id and hash.
+N2 The map file is a page asset fetched once; the game sends only its id and hash. The page asks for `/siege/<id>.<hash>.json`, and `siege_map_basin.py` writes that file beside the one without a hash. **No map that was live is ever deleted from `public/siege`:** during a rollout a server of the release before still plays on its own map, and its people must see that one. nginx gives pages of before (`?v=<hash>`) the same file.
 N3 **A shot is sent once**, when it first becomes visible to that viewer: id, place, velocity, weapon, bounces left, time. The browser flies it with the server's formula. It is sent again only when it ends, or when something not in the browser's map changes its path.
 N4 Walls, turrets, sensors, vehicles on blocks and dropped gear are sent when they come into sight or change, not every update.
 N5 From the browser: one message per 2 steps with held keys, aim and a running number, plus single actions. At most 20 a second; the shared limiter allows 30 (`ratelimit.py`). Test: 100 fire messages in one step fire one shot.
@@ -192,8 +192,8 @@ M5 Lobby settings: map, flags 1-5 (default 1), bots, bot skill. Checked on the s
 B1 A building job is state on the server: kind, place, work done, who works on it. It moves on only while an engineer is in reach. Placing checks money, weight, free ground, and that no way into a base or safe area is closed (a bounded search, 400 cells a step).
 B2 Hard limits for the server (the balance numbers allow far fewer, and those are the rules of play): 8 turrets, sensors and barricades per team member, 24 per team, 120 per room; 6 vehicles per room. Turrets look for a target 5 times a second, spread over the steps.
 B3 A vehicle is its own record with a list of seats, each with its person and controls. Driver steers; gunner aims and fires. One person per seat, one seat
-   per person; two people pressing at once: the first wins. Driver movement is predicted (P1); the gunner's aim is predicted, the ride is not. Leaving, disconnecting or dying empties the seat; a bot never takes controls a person holds.
-B4 Everything that moves steps at most half a cell, else the step is split. Soldiers are circles, vehicles a turned box of circles. Nobody is ever left inside a wall, a finished building or a vehicle (test: build, drive and leave seats against walls).
+   per person; two people pressing at once: the first wins. Driver movement is predicted (P1); the gunner's aim is predicted, the ride is not (he is shown where the car is shown: in the past with the others). Leaving, disconnecting or dying empties the seat; a bot never takes controls a person holds.
+B4 Everything that moves steps at most half a cell, else the step is split. Soldiers are circles, vehicles a row of three circles against walls and a turned box for shots and people. Nobody is ever left inside a wall, a finished building or a vehicle (test: build, drive and leave seats against walls).
 
 ## C: bots
 
@@ -292,6 +292,19 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Look-back.** The blade and the plasma bolt meet others where the attacker's page showed them (`Field.ago`, `Body.was`), as every shot does: 4 steps for people. Nothing of it is told to a page; the leak tests send `v` throughout.
 - **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
 - **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
+
+## Step 7 as built (2027-01-02)
+- **Files:** `siege_cars.py` (building, seats, driving, damage), the shared driving step `roll`, `gap`, `shove` in `siege_move.py` and `siegeMoveLogic.ts` (same fixture), `siegeCars.ts` (others' cars, what V does), `Me.ride` in `siegeWorld.ts` (the one you drive).
+- **On the wire:** `c` is the cars in sight and your team's: `[id, kind, x, y (cm), facing (1/1000), gun (1/100), your side's, built %, paid, health %, driver, gunner]`; of an enemy's health only 100, 50, 25 or 15. `r` is your seat, exactly:
+  `[car, seat, x, y (mm), facing (1/10000), speed (mm/s)]`, and is left out on foot. Events `dent` (place, direction, hard or not) and `wreck` (place). The match tells `cars` (how many bays) and `sells` (what its shop has). From the page: `{act: "car"}` is V,
+  `{act: "seat"}` is Q; the walking keys drive.
+- **Shots at cars** look back as far as for people (4 steps) along the car's own trail. Nothing new may be known: who sits in a car in sight is in sight.
+- **Older page, new server:** it doesn't know `c`, `r` and the two events and ignores them; a car's shot looks like a rifle's, riders walk along. It can't get in, since it has no V. **New page, older server:** no `cars` in the match: V does nothing and
+  the status box doesn't offer it. No `sells`: the shop leaves out the plasma rifle and carbine when that server has no energy core.
+- **Walls:** a car that touches one slides along it at the part of its top speed that the wall leaves (20 degrees: 88%), and stops head on. Without that a corner held it at 0.2 m/s.
+- **Cost on the Mac, 32 people shooting, median/95%:** step 0.8/1.4 ms, with 4 cars that drive and shoot 2.7/3.6; with 16 bots as well 2.9/3.7 and 4.5/5.6. All updates of one round 2.7/4.8 ms, with cars 4.7/7.5; one update 1.1/2.4 KB, with cars 1.4/2.3. Not measured on a Pi.
+- **Maps by hash (N2):** both geometries are served, so a page and a server of different releases agree.
+- **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 97540896 (step 6b). Record it again before the next change.
 
 ## Step 6b as built (2027-01-02)
 - **On the wire:** `w` has four more entries at its end: ammo is bought by itself (1 or 0), what that cost the last time, the guns he had and hasn't on him `[gun, rounds, spare]`, and for which guns he wants fewer magazines. An energy gun is a

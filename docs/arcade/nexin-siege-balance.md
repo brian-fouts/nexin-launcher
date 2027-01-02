@@ -34,7 +34,7 @@ Sized for version 1 (24 people, up to 40 soldiers with bots) and checked at 50.
 | Rifleman | 7.0 s | 4.7 s | 5.5 s | 8.4 s |
 | Heavy | 9.2 s | 6.1 s | 7.3 s | 11.0 s |
 | Infiltrator | 6.2 s | 4.2 s | 4.8 s | 7.5 s |
-| Armoured car, 11 m/s | 4.8 s | 3.4 s | 3.9 s | 5.6 s |
+| Armoured car, 8.25 m/s, with the start | 7.2 s | 5.4 s | 6.0 s | 8.1 s |
 
 - While dead you pick one of the four safe areas, so nobody can lock you in.
 - Soldiers in an average view (`soldiers x 840 / 10,000`): 2 with 24, 3.4 with 40, 4.2 with 50. The flag on everyone's map pulls small matches together.
@@ -193,7 +193,7 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 | Sensor | 100 | 6 | 5 s | 80 | 7.5 | shows infiltrators to the whole team | 1 an engineer, 2 a team |
 | Barricade | 30 | 4 | 3 s | 250 | 2 m wide, 1.1 high | stops people and shots; someone right behind it shoots over, grenades fly over | 3 an engineer, 6 a team |
 
-- Repair: 20 health a second. What you built stands for 60 s after you leave the match or the class, then falls apart.
+- Repair: 20 health a second for each engineer, at most 30 for all of them together, turrets and cars alike. What you built stands for 60 s after you leave the match or the class, then falls apart.
 - **Start kits break every defence:** rifle and heavy machine gun (12 and 8) outreach the gun turret (10 and 7): 5 s, or 8 s while it is repaired. Two rockets do it
   too. Every rifle outreaches the sensor (1.6 s).
 - **As built (step 5):** the rocket turret also shoots at enemy turrets and barricades until there are cars, 100 damage a rocket; hand-held rockets do 2.5 times their damage to both. Repairs pay 0.5 for each health an enemy took.
@@ -201,10 +201,11 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - Enemies walk through each other, so a body never blocks a door and a bump never gives an infiltrator away. Barricades stop everyone.
 
 **Armoured car:** 800 money, 45 s for one engineer, 28 s for two (a third doesn't help). The frame starts at 150 health and grows to 600.
-- **Size and speed:** 4.6 x 2.2 m, 11 m/s. Only the 6 m workshop gate lets it in: other doorways have a **raised sill** that stops vehicles. 1 a team, 4 on the map.
-- **Health** 600, repair 20 a second. **Top gun** 12 damage, 6/s = 72/s, range 12, up/down 8: a vested rifleman in 1.5 s of steady hits. Running someone over: 50, once a second.
-- **Counters:** one heavy, 3 rockets, 4 s (60 money, launcher 400). One rocket turret, 3 hits, 5 s (200 money). Rifles do 25%: one needs 48 s, five need 10 s, for nothing.
-- It can turn away from a rocket only from about 10 m on, and can't go into the halls where a flag is best held. So it opens the ground around a base but doesn't win alone.
+- **Size and speed:** 4.6 x 2.2 m. Top speed 8.25 m/s, in reverse 3; it picks up 5.5 m/s² and brakes 11. It turns `speed / 4` rad/s, at most 1.6, and not at all standing still
+  (game-designer, after people became 25% slower; it was 11 m/s). Only the 6 m workshop gate lets it in: other doorways have a **raised sill** that stops vehicles. 1 a team, 4 on the map.
+- **Health** 600, repair 20 a second, 30 for two or more. **Top gun** 12 damage, 6/s = 72/s, range 12, up/down 8: a vested rifleman in 1.5 s of steady hits. Running someone over: 50, once a second, only above 4 m/s.
+- **Counters:** one heavy, 3 hand-held rockets of 200 (45 money, launcher 400). One rocket turret, 3 hits, 5 s (200 money); driving past one costs 2 hits, 400 of the 600. Rifles **and plasma guns** do 25%: one rifle needs 8 magazines and 62 s.
+- A rocket can be dodged by braking when the car crosses its way, from about 12 m; head on never. It can't go into the halls where a flag is best held. So it opens the ground around a base but doesn't win alone.
 
 ## 8. Infiltrator
 - **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 49 m) and 5/s standing still (20 s). Using the scope ends it.

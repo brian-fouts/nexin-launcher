@@ -34,6 +34,16 @@ describe("what you have and what the shop sells", () => {
   it("reads the server of the release before, where ammo is free and nobody has a core", () => {
     const p = stock("infiltrator", { guns: ["plasma", "blade", "pistol"], old: true }); expect([p.auto, p.cored, p.lacks()]).toEqual([null, false, []]); expect(cards(stock("infiltrator", { old: true, money: 900 }))[0].find((c) => c.key === "plasma")).toMatchObject({ tag: "500", adds: 8 });
   });
+  it("shows only what this server sells", () => {
+    const keys = (p: ReturnType<typeof stock>) => cards(p).flat().map((c) => c.key), old = stock("rifleman", { old: true, money: 2000, bought: ["combat", "shotgun"], armour: "combat" });
+    expect(keys(old)).not.toContain("plasma-rifle"); expect(old.sells("plasma-rifle")).toBe(false); expect(old.offers().some((o) => o.keys.includes("plasma-rifle"))).toBe(false);
+    const p = stock("rifleman", { money: 2000 }); expect(keys(p)).toContain("plasma-rifle"); p.shop = new Set(["pistol", "rifle", "battle", "vest", "combat", "grenade"]);
+    expect(keys(p).sort()).toEqual(["ammo-rifle", "battle", "combat", "grenade", "rifle", "vest"]); expect(p.sells("medkit")).toBe(false); expect(p.offers().flatMap((o) => o.keys)).not.toContain("plasma-rifle");
+  });
+  it("fills in one click all that fits, for rounds in a gun weigh nothing", () => {
+    const p = stock("infiltrator", { guns: ["smg", "plasma", "blade", "pistol"], money: 2000 }); p.guns[0] = [WEAPONS.smg.n, 0, 0]; p.kg = 21.5;
+    expect(p.lacks()).toEqual(["ammo-smg", "ammo-smg"]); p.kg = 22; expect(p.lacks()).toEqual(["ammo-smg"]);
+  });
   it("leaves out what you have or wear better", () => {
     expect(stock("rifleman", { armour: "plate", bought: ["plate"] }).ready()!.keys).toEqual(["grenade"]); // with plate there is 1 kg left
   });

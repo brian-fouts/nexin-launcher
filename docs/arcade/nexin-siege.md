@@ -824,6 +824,12 @@ None of these holds up the first steps.
 | 28 | **Buying ammo by itself** | "Buy ammo when I come back" is on from the start, and the log in the bottom bar says what it cost. It buys whole magazines up to the standard and never more than you left yourself in the shop | when he has played |
 | 29 | **Ammo and your weight limit** | ammo bought by itself never puts you over your limit, except one magazine when all your guns are empty | when he has played |
 | 30 | **The sniper and the submachine gun** | the ready-made set leaves the submachine gun behind, since both with the core are too heavy. It stays yours | when he has played |
+| 31 | **The key of the workshop and the car** | V starts a car, pays, gets in and gets out; Q changes the seat. One press pays 200 | when he has played |
+| 32 | **Whose car an empty one is** | anybody's. It belongs to who sits in it, an unfinished one to who builds it once its own team has left it for a second | when he has played |
+| 33 | **Bots and cars** | bots never build or ride one. They walk round cars, jump out of a fast one's way and shoot at cars with people in them | when he has played |
+| 34 | **A driver's connection drops** | his seat is empty at once and he stands beside the car | when he has played |
+| 35 | **Shots of team-mates and your own car** | fly through it | when he has played |
+| 36 | **The way out of a workshop** | nothing can be built in it, so nobody shuts a car in | when he has played |
 | 13 | **Money at the start** | 400 instead of 300, so that the first ready-made set of each class can be bought at once: more money rather than less | when he has played |
 | 14 | **Where you choose your class** | a popover of its own (key C), beside the shop (key B), since you asked for that split in Capture the Flag. Neither ever opens by itself; the status box says which key. Everybody starts as a rifleman | when he has played |
 | 15 | **No money back** | **changed by the owner 2027-01-02: selling gives 50% back, at the dropship (step 7b).** Until then: what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
@@ -1026,6 +1032,17 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 - **The free gun turret waits** while it would put an engineer over his weight (an unplaced sensor or a second turret on him): he gets it in the next safe area where it fits.
 - **Watched** in 24 bot matches: the battle rifle makes 26% of the kills, infiltrators 1.2 to 1.4 kills a minute alive against 2.4 for riflemen. The plasma sniper is still rare with bots (0.4 to 0.7%). In 6 more, looked at every second, no bot was without ammo.
 - **Bots** pay for ammo like everybody. With only the pistol left one fights on with it, and goes to a safe area once it can pay three magazines. Before, it hid for good.
+
+### Step 7 as built (2027-01-02)
+
+- **The workshop:** two bases have one, west and east. An engineer beside it presses V: a frame stands in the bay. It costs 800, paid in parts of 200 by anybody of the team, and it is built only as far as it is paid. E builds, a second
+  engineer makes it faster (45 s alone, 28 s for two), and everybody who sees it sees and hears every stage. One car a team, four on the map.
+- **Driving:** V gets in, W and S drive, A and D turn. The driver's own car answers his keys at once and runs ahead of the server like his soldier does. Others see it a moment later on the way it really went, as they see people.
+- **The gun:** the second seat, turns any way, never runs out. Q changes the seat when the other one is free. The status box says what each key does, and the health bar shows the car's health.
+- **Damage:** rockets and grenades in full, rifles and plasma guns a quarter. Shots look back for cars as for people. Engineers repair it with E. When it is destroyed, those in it die. It pays who destroyed it 200 among those who did it.
+- **Where it can go:** only the workshop's gate is open for it, every other doorway has its sill. It slides along walls, is never in two places, and people are pushed aside, never into a wall. Above 4 m/s it runs enemies over: 50, once a second.
+- **Crew:** leaving, dying, a lost connection: the seat is free at once. Who gets out stands beside it, where there is room. Nobody who carries a flag can ride, and who rides can't pick one up.
+- Played with `scripts/siege-play.mjs --car`: two people build, one drives and one shoots, a third watches, shoots at it and steals it.
 
 ### Main risks
 

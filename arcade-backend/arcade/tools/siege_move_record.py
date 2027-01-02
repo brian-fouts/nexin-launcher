@@ -10,8 +10,9 @@ from types import SimpleNamespace
 
 from arcade.games import siege_data as D
 from arcade.games import siege_gear, siege_map, siege_sight
+from arcade.games.siege_cars import Car
 from arcade.games.siege_field import Soldier
-from arcade.games.siege_move import FIRED, THREW, aims, drive, fly, lob, move
+from arcade.games.siege_move import FIRED, THREW, aims, drive, fly, lob, move, roll
 
 FILE = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/siegeMove.fixture.json"
 GEAR = FILE.with_name("siegeGear.json")
@@ -23,7 +24,8 @@ def gear() -> dict:
         return {k: {f: round(v, 12) if isinstance(v, float) else v for f, v in dataclasses.asdict(r).items() if f not in without and v not in ("", ())}
                 for k, r in table.items()}
     return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS),
-            "core": {"key": D.CORE, **rows(D.CORES)[D.CORE]}, "off": sorted(D.OFF), "turrets": rows({"gun": D.TURRET_GUN, "rocket": D.TURRET_ROCKET}),
+            "core": {"key": D.CORE, **rows(D.CORES)[D.CORE]}, "off": sorted(D.OFF), "turrets": rows({"gun": D.TURRET_GUN, "rocket": D.TURRET_ROCKET, "car": D.CAR_GUN}), "cars": rows(D.VEHICLES, "gun"),
+            "car": {"pay": D.CAR_PAY, "reach": D.CAR_REACH, "door": D.CAR_DOOR, "most": D.CARS_MAX, "team": D.CARS_TEAM, "ran": D.RAN_OVER},
             "builds": rows(D.BUILDS, "gun", "things"), "build": {"reach": D.BUILD_REACH}, "jobs": rows(D.JOBS), "sets": D.SETS,
             "ammo": siege_gear.AMMO, "stack": D.STACK_MAX,
             "pay": {"start": D.MONEY, "kill": D.KILL, "assist": D.ASSIST, "carrier": D.CARRIER, "flag": D.FLAG_TAKEN}}
@@ -72,7 +74,7 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works(), "packs": _packs()}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works(), "cars": _cars(), "packs": _packs()}
 
 
 def _packs() -> list:
@@ -128,6 +130,41 @@ def _drives(rng) -> list:
                 at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy, s.energy, s.cool)] + [s.rest, int(s.tired), s.up, s.reload, s.ammo])
         out.append({"start": [x, y], "cap": cap or 0, "keys": keys, "faces": faces, "at": at, "fired": fired})
     return out
+
+
+def _cars() -> dict:
+    """Cars driven about on Cinder Basin, out of both workshops, against walls and each other, and somebody who walks among parked ones."""
+    m, rng, out = siege_map.load("cinder-basin").match(), random.Random(15), []
+
+    def car(x, y, a):
+        c = Car(0, "car", 0, x, y)
+        c.a = a
+        return c
+    for x, y, a in ((6.5, 50.5, -math.pi / 2), (90.5, 50.5, -math.pi / 2), (30.0, 34.0, 0.0), (70.0, 66.0, 2.0)):
+        c = car(x, y, a)
+        m.cars = [c, car(30, 39.5, 0.4), car(70.0, 61.0, 0.0)]
+        k, keys, at = 0, [], []
+        for i in range(900):
+            if i % 20 == 0:
+                k = rng.choice((1, 1, 1, 2, 0)) | rng.choice((0, 0, 4, 8))
+            keys.append(k)
+            roll(m, c, k)
+            if i % 10 == 9:
+                at.append([round(v, 6) for v in (c.x, c.y, c.a, c.v)])
+        out.append({"start": [x, y, a], "others": [[q.x, q.y, q.a] for q in m.cars[1:]], "keys": keys, "at": at})
+    s, j = SimpleNamespace(x=33.0, y=34.0, vx=0.0, vy=0.0), D.JOBS["rifleman"]
+    m.cars = [car(30, 33.8, 0.3), car(35.4, 33.8, 1.3)]
+    a, k, keys, faces, at = 0.0, 0, [], [], []
+    for i in range(900):
+        if i % 12 == 0:
+            k = rng.choice((1, 1, 1, 5, 9, 4, 8))
+            a = math.atan2(33.8 - s.y, 32.7 - s.x) + rng.uniform(-1.2, 1.2)  # back to them
+        keys.append(k)
+        faces.append(round(a, 3))
+        move(m, s, k, faces[-1], j.top, 1.0, j.r)
+        if i % 10 == 9:
+            at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy)])
+    return {"rolls": out, "walk": {"cars": [[q.x, q.y, q.a] for q in m.cars], "start": [33.0, 34.0], "top": j.top, "r": j.r, "keys": keys, "faces": faces, "at": at}}
 
 
 def _hands() -> list:

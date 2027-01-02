@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from . import siege_data as D
 from .base import Sightings
 from .siege_map import LOW, OPEN, SILL
+from .siege_move import beside, gap
 
 THINK_EVERY = 6  # steps between two decisions: 5 a second
 DECISIONS_A_STEP = 4  # at most (tech C2); the others decide a step later
@@ -163,7 +164,7 @@ class Brain:
         elif not self.veils:
             self.veils = s.energy > 70 and not hit and (near or self.hides)
         o = field.bodies.get(self.foe) if sure and not self.hides else None
-        if o is None or not s.pack.count("blade"):
+        if o is None or o.rides or not s.pack.count("blade"):
             return
         if s.veiled and d < STALK:
             self.want = "blade"
@@ -341,6 +342,10 @@ class Brain:
         if s.guns[s.hold].key != self.want and t >= self.swap_at and len(s.guns) > 1 and s.reload <= 0:
             self.swap_at = t + SWAP_S
             keys |= D.SWAP
+        if field.m.cars:
+            flees = self._flees(field)
+            if flees:
+                keys = keys & ~WALK & ~D.SPRINT | keys_toward(*flees, s.a)
         by = self.skill["turn"] * D.DT
         go = keys & WALK
         if go != self.walks:  # fingers, not a machine: a direction is held a moment, or everybody else sees it tremble
@@ -368,7 +373,48 @@ class Brain:
         if field.works.at:
             x, y = self._past(field, cell, x, y)
         px, py = self.push
+        if m.cars:
+            x, y = self._round_cars(field, x, y)
         return x - s.x + 0.4 * px, y - s.y + 0.4 * py, far
+
+    def _round_cars(self, field, x: float, y: float) -> tuple:
+        """A vehicle before it that it can see: it walks by the corner that is the shorter way. It never builds or rides one itself."""
+        s = self.s
+        d = math.hypot(x - s.x, y - s.y) or 1.0
+        dx, dy = (x - s.x) / d, (y - s.y) / d
+        for c in field.m.cars:
+            if (c.x - s.x) ** 2 + (c.y - s.y) ** 2 > 36 or not any(gap(c, s.x + dx * k, s.y + dy * k) < s.r + 0.1 for k in (0.3, 0.8, 1.4)):
+                continue
+            if not field.sight.sees(s.x, s.y, c.x, c.y):
+                continue
+            u, v = beside(c, s.x, s.y)
+            ca, sa, l, w = math.cos(c.a), math.sin(c.a), c.hl + s.r + 0.25, c.hw + s.r + 0.25
+            best, to = 1e9, None
+            for cu, cv in ((l, w), (l, -w), (-l, w), (-l, -w)):
+                px, py = c.x + cu * ca - cv * sa, c.y + cu * sa + cv * ca
+                near = math.hypot(cu - u, cv - v)
+                across = abs(u) < c.hl and cv * v < 0 or abs(v) < c.hw and cu * u < 0  # through the vehicle
+                if near < 0.35 or across or field.m.at(int(px), int(py)) not in (OPEN, SILL):
+                    continue
+                way = near + math.hypot(s.x + dx * 6 - px, s.y + dy * 6 - py)
+                if way < best:
+                    best, to = way, (px, py)
+            if to:
+                return to
+        return x, y
+
+    def _flees(self, field) -> tuple | None:
+        """Which way to jump from a vehicle that comes at it and that it sees, as a person would. None: no need."""
+        s = self.s
+        for c in field.m.cars:
+            dx, dy, v = s.x - c.x, s.y - c.y, math.hypot(c.vx, c.vy)
+            if v < D.BUMP_V or c.team in field.friends(s.team) or abs(dx) > D.VIEW_W or abs(dy) > D.VIEW_H:
+                continue
+            ahead, side = (dx * c.vx + dy * c.vy) / v, (dy * c.vx - dx * c.vy) / v
+            if 0 < ahead < 1.2 * v + c.hl and abs(side) < c.hw + s.r + 0.3 and field.sight.sees(s.x, s.y, c.x, c.y):
+                k = 1 if side >= 0 else -1
+                return -c.vy / v * k, c.vx / v * k
+        return None
 
     def _past(self, field, cell, x: float, y: float) -> tuple:
         """Its ways are worked out on the bare map. Where something built that it can see stands on the next few metres, it looks for a way
