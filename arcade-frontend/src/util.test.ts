@@ -6,7 +6,7 @@ import { GAMES } from "./info";
 describe("launch + urls", () => {
   it("parses the slug and ticket", () => {
     const l = parseLaunch("/chonk-sticks", "?ticket=abc&session_id=s1");
-    expect(l).toEqual({ slug: "chonk-sticks", ticket: "abc", sessionId: "s1", release: "", server: "" });
+    expect(l).toEqual({ slug: "chonk-sticks", ticket: "abc", sessionId: "s1", server: "" });
     expect(wsUrl({ protocol: "https:", host: "arcade.x.com" }, l)).toBe("wss://arcade.x.com/ws/arcade/chonk-sticks/?ticket=abc&session_id=s1");
   });
   it("routes the socket to the match's own server (?p=<address>)", () => {
