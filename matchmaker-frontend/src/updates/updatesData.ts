@@ -85,7 +85,7 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Nexin Siege': {
-    next: ['Cars you build; co-op bug hunt map', 'Frag and smoke grenades; repelling pulse', 'Ammo and grenades appear inside buildings', 'Dropship: shop, sell, teleport back up', 'Bigger map; scarce minerals for building'],
+    next: ['Cars you build; co-op bug hunt map', 'Frag and smoke grenades; repelling pulse', 'Supplies in buildings; bounties for kill streaks', 'Dropship: shop, sell, teleport back up', 'Bigger map; scarce minerals for building'],
     new: [{ date: '2027-01-02', items: ['Plasma guns with an energy core', 'Ballistic guns need bullets you buy', 'Invisible infiltrators and snipers', 'Slower running; enemies move smoothly', 'Engineer builds turrets and barricades'] }],
   },
   'Nexin Tanks': {
