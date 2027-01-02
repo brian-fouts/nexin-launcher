@@ -42,6 +42,22 @@ describe("Cinder Basin as drawn", () => {
     each((x, z) => { if (plan[z][x] !== "#" && plan[z][x] !== "k") return; let t = 0; for (let b = 0; b < 5; b++) for (let a = 0; a < 5; a++) t = Math.max(t, h[(z * 5 + b) * w + x * 5 + a]); if (t < 1) low.push(`${x},${z}`); });
     expect(low.sort()).toEqual(f.kerbs!.map((k) => k.join(",")).sort());
   });
+  it("breaks every low boulder off level at 1.1 m, and no tall one: you see which ones stop a shot", () => {
+    for (const [x, z, r, tall] of f.rocks!) { if (tall) continue; let at = 0, all = 0; for (let a = 0; a < 12; a++) { all++; if (Math.abs(high(x + Math.cos(a) * r * 0.45, z + Math.sin(a) * r * 0.45) - 1.1) < 0.02) at++; } expect(at, `${x},${z}`).toBe(all); }
+  });
+  it("closes the edge: no gap between its boulders is wider than 0.7 m", () => {
+    const g = kit.ground.pos, P = 400, seen = Array.from({ length: 4 }, () => new Uint8Array(P * 10)); // every 0.025 m along each side
+    for (let i = 0; i < g.length; i += 9) {
+      const ys = [g[i + 1], g[i + 4], g[i + 7]]; if (Math.max(...ys) < 0.5) continue;
+      for (let s = 0; s < 4; s++) {
+        const along = s % 2 ? 2 : 0, out = [0, 3, 6].map((k) => { const x = g[i + k], z = g[i + k + 2]; return [-z, x - n, z - n, -x][s]; });
+        if (Math.min(...out) < -0.5 || Math.max(...out) > 3.2 || Math.max(...out) - Math.min(...out) > 2.3) continue; // the boulders of the row, not the slope
+        const a = [0, 3, 6].filter((k) => g[i + k + 1] > 0.3).map((k) => g[i + k + along]);
+        for (let q = Math.max(0, Math.ceil(Math.min(...a) * 40)); q <= Math.min(n * 40 - 1, Math.max(...a) * 40); q++) seen[s][q] = 1;
+      }
+    }
+    for (const row of seen) { let run = 0, worst = 0; for (let q = 0; q < n * 40; q++) { run = row[q] ? 0 : run + 1; worst = Math.max(worst, run); } expect(worst / 40).toBeLessThanOrEqual(0.7); }
+  });
   it("hides no one above mid-thigh who stands against anything to his south", () => {
     const bad: string[] = [], up = Math.tan(Math.PI / 3);
     each((x, z, c) => {

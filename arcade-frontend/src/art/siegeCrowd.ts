@@ -17,11 +17,16 @@ export const NEAR_MEN = 12;
 
 /** s: no man's steps are told of closer together */
 const STEP_GAP = 0.2;
+/** the cloth on a back flies up the screen or to a side, never down it over the man who carries it: at most this far
+ *  from straight up (radians), turning over from one side to the other in SWING s */
+const FLY = Math.atan2(1, 0.2), SWING = 0.12;
+/** metres kept free round each bone of a body on the ground, and the seconds in which he falls to that place */
+const SKIN = 0.14, FALL = 0.8;
 const yaw = (a: number) => Math.PI / 2 - a; // the soldier's own: 0 is south (+z), a quarter turn is east
 
 class Man {
   on = false; id = ""; seen = false; dead = false; age = 0; enemy = false; far = false; still = false;
-  x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; stepped = 0;
+  x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
   readonly feet = [true, true];
   constructor(readonly s: SiegeSoldier, readonly slot: number) {}
 }
@@ -72,13 +77,15 @@ export class SiegeCrowd {
   readonly root = new THREE.Group();
   /** a foot comes down: where, whose, and whether he is sprinting */
   onStep: ((x: number, y: number, id: string, sprint: boolean) => void) | null = null;
+  /** what a body can't lie in (walls, slabs, crates), by the map's place */
+  solid: ((x: number, y: number) => boolean) | null = null;
   /** for the checks: how many were posed and how many drawn near */
   posed = 0; near = 0;
   private men: Man[] = []; private byId = new Map<string, Man>();
   private bones: THREE.DataTexture; private data: Float32Array; private wide: number;
   private batch: [Batch, Batch];
   private cx = 0; private cz = 0; private hw = 1e9; private hh = 1e9; private tick = 0; private time = 0;
-  private ranked: Man[] = [];
+  private lie = new Map<string, number[]>(); private ranked: Man[] = [];
 
   constructor(readonly art: SoldierArt) {
     const rows = MEN + BODIES; this.wide = art.names.length * 3;
@@ -115,24 +122,34 @@ export class SiegeCrowd {
   place(id: string): { x: number; z: number } | null { return this.byId.get(id) ?? null; }
   /** hit by something flying along (dx, dy) */
   hit(id: string, dx: number, dy: number): void { this.byId.get(id)?.s.hit(dx, dy); }
-  /** He falls away from the shot. His body is its own from now on: the same name may stand up again somewhere else. */
-  die(id: string, dx: number, dy: number): { x: number; y: number } | null {
+  /** He falls away from the shot, to (toX, toY) when a wall is in the way of where he stood. His body is its own from now on: the same name may stand up again somewhere else. */
+  die(id: string, dx: number, dy: number): { x: number; y: number; toX: number; toY: number } | null {
     const m = this.byId.get(id);
     if (!m) return null;
     this.byId.delete(id);
     if (!m.seen) { m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
-    m.dead = true; m.age = 0; m.still = false; m.id = ""; m.s.die(dx, dy);
+    m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy); const to = this.room(m); m.toX = to.x; m.toZ = to.z;
     let old: Man | null = null, n = 0;
     for (const q of this.men) if (q.on && q.dead) { n++; if (!old || q.age > old.age) old = q; }
     if (n > BODIES && old) old.on = false;
-    return { x: m.x, y: m.z };
+    return { x: m.x, y: m.z, toX: to.x, toY: to.z };
   }
   /** where a flag on his back stands and which way its cloth flies; false when he isn't drawn */
   back(id: string, out: { x: number; y: number; dx: number; dy: number }): boolean {
     const m = this.byId.get(id);
     if (!m || !m.seen) return false;
     const a = m.s.motion.body, bx = -Math.sin(a), bz = -Math.cos(a), run = Math.hypot(m.vx, m.vz) > 0.5;
-    out.x = m.x + bx * 0.26; out.y = m.z + bz * 0.26; out.dx = run ? -m.vx : bx + 0.4; out.dy = run ? -m.vz : bz;
+    let dx = run ? -m.vx : bx + 0.4, dy = run ? -m.vz : bz;
+    const l = Math.hypot(dx, dy) || 1, fresh = this.time - m.flew > 0.1;
+    dx /= l; dy /= l;
+    if (fresh) m.fly = FLY;
+    // to the side the wind has it; straight down the screen, to the side it was on. It swings over the top, never below
+    const side = Math.abs(dx) > 0.25 ? Math.sign(dx) : Math.sign(m.fly) || 1, want = dy > -0.2 ? side * FLY : Math.atan2(dx, -dy), step = ((this.time - m.flew) * 2 * FLY) / SWING;
+    m.fly = fresh ? m.fly : m.fly + Math.max(-step, Math.min(step, want - m.fly)); m.flew = this.time;
+    out.dx = Math.sin(m.fly); out.dy = -Math.cos(m.fly);
+    // and its pole stands by the shoulder on that side, so the cloth starts clear of his helmet
+    const aside = (m.fly / FLY) * 0.2 * Math.max(0, bz);
+    out.x = m.x + bx * 0.26 + aside; out.y = m.z + bz * 0.26;
     return true;
   }
   private free(): Man | null {
@@ -141,7 +158,7 @@ export class SiegeCrowd {
     const m = new Man(new SiegeSoldier(this.art), this.men.length); this.men.push(m); return m;
   }
   /** makes `n` men now, behind the loading screen, so nobody waits for one later */
-  warm(n: number): void { while (this.men.length < Math.min(n, MEN + BODIES)) this.men.push(new Man(new SiegeSoldier(this.art), this.men.length)); }
+  warm(n: number): void { if (!this.lie.size) this.warmFalls(); while (this.men.length < Math.min(n, MEN + BODIES)) this.men.push(new Man(new SiegeSoldier(this.art), this.men.length)); }
 
   /** what the camera sees: its middle and half its width and depth on the ground, metres */
   view(x: number, y: number, halfW: number, halfH: number): void { this.cx = x; this.cz = y; this.hw = halfW + 2.5; this.hh = halfH + 2.5; }
@@ -166,10 +183,11 @@ export class SiegeCrowd {
         if (!m.seen) { s.setTeam(m.enemy); s.reset(m.x, m.z, m.aim); m.seen = true; m.feet[0] = m.feet[1] = true; }
         // a far man who only stands is posed every other frame
         if (!(m.far && !m.dead && s.motion.state === "idle" && !m.firing && (this.tick + m.slot) % 2)) {
+          if (m.dead) { const k = Math.min(1, m.age / FALL), e = k * k * (3 - 2 * k); m.x = m.fromX + (m.toX - m.fromX) * e; m.z = m.fromZ + (m.toZ - m.fromZ) * e; }
           s.update(m.dead ? dt : Math.min(dt, 0.1), m.x, m.z, m.dead ? 0 : m.vx, m.dead ? 0 : m.vz, m.aim, m);
           s.writeBones(this.data, m.slot * this.wide * 4); this.posed++;
-          if (m.dead && m.age > 1.3) m.still = true;
-          else if (!m.dead) for (const f of [0, 1] as const) {
+          if (m.dead) { if (m.age > 1.3) m.still = true; }
+          else for (const f of [0, 1] as const) {
             const down = (f ? s.motion.right : s.motion.left).planted;
             if (down && !m.feet[f] && s.motion.moving && this.time - m.stepped > STEP_GAP) { m.stepped = this.time; this.onStep?.(m.x, m.z, m.id, m.sprint); } // a foot set right again isn't a step
             m.feet[f] = down;
@@ -183,6 +201,41 @@ export class SiegeCrowd {
     }
     this.bones.needsUpdate = this.posed > 0;
     for (const b of this.batch) { b.geo.instanceCount = b.gun.count = b.n; b.mesh.visible = b.gun.visible = b.n > 0; if (b.n) { b.man.needsUpdate = b.gun.instanceMatrix.needsUpdate = true; } }
+  }
+  /** Where a body can lie: he falls toward a wall, so he comes down just beside it instead of in it. `lie` is the pose each
+   *  fall ends in, seen from his feet, worked out once. */
+  private room(m: Man): { x: number; z: number } {
+    const at = { x: m.x, z: m.z };
+    if (!this.solid) return at;
+    let p = this.lie.get(m.s.falls);
+    if (!p) { this.warmFalls(); p = this.lie.get(m.s.falls)!; }
+    const a = m.s.motion.body, c = Math.cos(a), s = Math.sin(a);
+    for (let n = 0; n < 12; n++) {
+      let px = 0, pz = 0;
+      for (let b = 0; b < p.length; b += 2) {
+        const x = at.x + p[b] * c + p[b + 1] * s, z = at.z - p[b] * s + p[b + 1] * c, sx = Math.sign(m.x - x) || 1, sz = Math.sign(m.z - z) || 1;
+        for (const [qx, qz] of [[x - sx * SKIN, z], [x, z - sz * SKIN]]) {
+          if (!this.solid(qx, qz)) continue;
+          // out through the nearer of the two faces that look back to him, if there is room behind it
+          const cx = Math.floor(qx), cz = Math.floor(qz), fx = sx > 0 ? cx + 1 - qx : qx - cx, fz = sz > 0 ? cz + 1 - qz : qz - cz, ox = !this.solid(cx + 0.5 + sx, qz), oz = !this.solid(qx, cz + 0.5 + sz);
+          if (ox && (!oz || fx <= fz)) { if (fx > Math.abs(px)) px = sx * fx; } else if (oz) { if (fz > Math.abs(pz)) pz = sz * fz; } else { px ||= sx * 0.1; pz ||= sz * 0.1; }
+        }
+      }
+      if (!px && !pz) break;
+      at.x += px + Math.sign(px) * 0.01; at.z += pz + Math.sign(pz) * 0.01;
+    }
+    return at;
+  }
+  private warmFalls(): void {
+    const s = new SiegeSoldier(this.art), d = new Float32Array(this.wide * 4);
+    for (const way of [1, -1]) {
+      s.reset(0, 0, 0); s.update(1 / 60, 0, 0, 0, 0, 0); s.die(0, way);
+      for (let i = 0; i < 90; i++) s.update(1 / 60, 0, 0, 0, 0, 0);
+      s.writeBones(d, 0);
+      const a = s.motion.body, c = Math.cos(a), n = Math.sin(a), p: number[] = [];
+      for (let b = 0; b < d.length; b += 12) { const x = d[b + 3], z = d[b + 11]; p.push(x * c - z * n, x * n + z * c); }
+      this.lie.set(s.falls, p);
+    }
   }
   dispose(): void { this.bones.dispose(); for (const b of this.batch) { b.geo.dispose(); b.gun.dispose(); } (this.batch[0].mesh.material as THREE.Material).dispose(); this.batch[0].mesh.customDepthMaterial!.dispose(); this.root.removeFromParent(); }
 }

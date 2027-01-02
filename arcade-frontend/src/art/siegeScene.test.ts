@@ -38,13 +38,31 @@ describe("a crowd of soldiers", () => {
   it("leaves a dull body for ten seconds while the same man stands up elsewhere, then it goes", () => {
     const c = crowd();
     c.set("a", man(50, 50)); c.update(DT);
-    expect(c.die("a", 1, 0)).toEqual({ x: 50, y: 50 });
+    expect(c.die("a", 1, 0)).toEqual({ x: 50, y: 50, toX: 50, toY: 50 });
     c.set("a", man(56, 50));
     const run = (s: number) => { for (let i = 0; i < s / DT; i++) c.update(DT); };
     run(2);
     expect(drawn(c)).toEqual([2, 0]); expect(rows(c, 0).map((r) => r[2]).sort()).toEqual([0, 1]); expect(c.posed).toBe(1); // the body is still: no work
     run(LIE_S - 2 + FADE_S / 2); expect(rows(c, 0).some((r) => r[3] > 0.3)).toBe(true);
     run(FADE_S); expect(drawn(c)).toEqual([1, 0]);
+  });
+  it("flies a carried flag up the screen or to a side, turned over the top, in every heading, standing and running", () => {
+    for (const v of [0, 6]) for (let h = 0; h < 8; h++) for (let to = 0; to < 8; to++) {
+      const c = crowd(), o = { x: 0, y: 0, dx: 0, dy: 0 }; let was = 0;
+      for (let i = 0; i < 90; i++) {
+        const a = ((i < 45 ? h : to) * Math.PI) / 4;
+        c.set("a", man(50, 50, { a, vx: Math.cos(a) * v, vy: Math.sin(a) * v })); c.update(DT); expect(c.back("a", o)).toBe(true);
+        expect(o.dy, `${h} to ${to}`).toBeLessThan(-0.15); expect(Math.hypot(o.dx, o.dy)).toBeCloseTo(1, 5);
+        const now = Math.atan2(o.dx, -o.dy); if (i) expect(Math.abs(now - was)).toBeLessThan(0.45); was = now;
+      }
+    }
+  });
+  it("lets no body lie in a wall: he comes down beside it", () => {
+    for (let h = 0; h < 8; h++) {
+      const c = crowd(), a = (h * Math.PI) / 4; c.solid = (x) => x >= 51 && x < 52; c.set("a", man(50.64, 50, { a })); c.update(DT); c.die("a", 1, 0);
+      for (let i = 0; i < 200; i++) c.update(DT);
+      const d = (c as unknown as { data: Float32Array }).data; for (let b = 0; b < bones; b++) expect(d[b * 12 + 3], `heading ${h}`).toBeLessThan(51.02);
+    }
   });
   it("never holds more men or bodies than it has room for", () => {
     const c = crowd();

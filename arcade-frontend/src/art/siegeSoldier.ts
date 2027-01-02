@@ -221,6 +221,8 @@ export class SiegeSoldier {
   setTeam(enemy: boolean): void { this.foe = enemy; this.near.material = this.far.material = enemy ? this.art.enemy : this.art.own }
   setFar(far: boolean): void { this.near.visible = this.gun.visible = !far; this.far.visible = this.gunFar.visible = far }
   get dead(): boolean { return this.dieT >= 0 }
+  /** the clip he falls by */
+  get falls(): string { return this.dieClip }
   /** the gun may fire: up at the cursor, nothing else in hand */
   get ready(): boolean { const s = ARMS.names[this.arms.s]; return !this.dead && (s === 'aim' || s === 'fire') && this.aw[0] + this.aw[1] > 0.75 }
 
