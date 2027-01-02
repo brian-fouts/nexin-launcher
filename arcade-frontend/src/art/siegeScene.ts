@@ -162,7 +162,11 @@ export class SiegeScene {
       const { f, v } = q, s = this.spot, on = v.state === "carried" ? !!v.by && this.men.back(v.by, s) : this.sees(v.x, v.y, 4);
       f.root.visible = on;
       if (!on) continue;
-      if (v.state === "carried") f.update("carried", s.x, 0.98, s.y, s.dx, s.dy, this.t, dt);
+      if (v.state === "carried") {
+        let i = 0, k = 0;
+        for (const o of this.flags.values()) if (o.v.state === "carried" && o.v.by === v.by) { k++; if (o.f.n < f.n) i++; }
+        f.update("carried", s.x, 0.98, s.y, s.dx, s.dy, this.t, dt, i, k);
+      }
       else f.update(v.state, v.x, v.state === "planted" ? 0.2 : 0, v.y, 1, 0.25, this.t, dt);
     }
   }

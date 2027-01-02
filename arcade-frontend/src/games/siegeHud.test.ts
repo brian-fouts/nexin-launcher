@@ -4,7 +4,7 @@ import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import type { Match, Person, Self } from "./siegeHudLogic";
 
 const people: Person[] = [{ n: 1, name: "Ann", team: 0, bot: false, kills: 2, deaths: 1 }, { n: 2, name: "Turbo (bot)", team: 1, bot: true, kills: 3, deaths: 0 }];
-const self: Self = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: false, health: 100, ammo: 30, reload: 0 };
+const self: Self = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 30, reload: 0 };
 const match: Match = { flags: [[50, 50, 1, 2]], holder: 1, count: 3, need: 33 };
 const words = (e: MiniEl): string => [e.textContent, e.innerHTML, ...e.children.map(words)].join(" ");
 

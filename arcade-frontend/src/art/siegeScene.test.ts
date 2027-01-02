@@ -1,5 +1,6 @@
 // Nexin Siege's scene as the game uses it: who is drawn, from which batch, what shots and falls leave behind, and that
 // nothing grows while it runs (docs/tech/nexin-siege.md F2, F3, F5). The soldier is a stick figure: the real one is private.
+import { FAN_LEAN, clothAt, fanAngle } from "./siegeKitFlag";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
@@ -76,6 +77,23 @@ describe("a crowd of soldiers", () => {
     const c = crowd(), at: string[] = []; c.onStep = (_x, _y, id) => { at.push(id); };
     for (let i = 0; i < 120; i++) { c.set("run", man(44 + i * 0.1, 50, { vx: 6 })); c.set("stand", man(50, 52)); c.update(DT); }
     expect(at.every((i) => i === "run")).toBe(true); expect(at.length).toBeGreaterThan(5); expect(at.length).toBeLessThan(16);
+  });
+});
+
+describe("several flags on one back", () => {
+  it("fan out with room between them, above and beside the helmet, whichever way he looks", () => {
+    for (let k = 2; k <= 5; k++) {
+      const tips: [number, number][] = [];
+      for (let i = 0; i < k; i++) {
+        const a = fanAngle(i, k), p = { state: "carried" as const, x: Math.sign(a) * 0.16, y: 0.98, z: 0, dx: Math.sin(a), dz: -Math.cos(a), t: 0.3, side: Math.sign(a), lean: a * FAN_LEAN };
+        for (let u = 0; u <= 1; u += 0.1) for (let v = 0; v <= 1; v += 0.1) { // on the screen: x, and up (y * cos 60 - z * sin 60)
+          const q = clothAt(p, u, v), up = q[1] * 0.5 - q[2] * 0.866; expect(Math.hypot(q[0], up - 0.85), `${i} of ${k}`).toBeGreaterThan(0.42); // helmet and shoulders
+          expect(q[1], `${i} of ${k}`).toBeGreaterThan(1.95); // about the walls' height (2.2 m), so they hide no number
+        }
+        const m = clothAt(p, 0.5, 0.5); tips.push([m[0], m[1] * 0.5 - m[2] * 0.866]);
+      }
+      for (let i = 0; i < k; i++) for (let j = 0; j < i; j++) expect(Math.hypot(tips[i][0] - tips[j][0], tips[i][1] - tips[j][1]), `${j} and ${i} of ${k}`).toBeGreaterThan(0.75);
+    }
   });
 });
 

@@ -246,6 +246,8 @@ class Room:
             self.watched = True
             if self.phase == "starting" and self._ready():
                 self._play()
+        if role == "player" and self.game.ONE_PAGE:
+            await self._retire(consumer, seat)
         self.dirty = True
         await consumer.send_json({"type": "hello", "game": self.spec.slug, "name": self.spec.name,
                                   "you": {"id": pid, "name": seat.name, "role": role}})
@@ -255,6 +257,16 @@ class Room:
         else:
             await self._send(consumer)
         return role
+
+    async def _retire(self, consumer, seat):
+        """The same player opened the game again: their older pages end, and say why."""
+        for old in [c for c, s in self.sockets.items() if c is not consumer and s.role == "player" and s.identity_id == seat.identity_id]:
+            await self.disconnect(old)
+            try:
+                await old.send_json({"type": "replaced"})
+                await old.close()
+            except Exception as e:  # closed meanwhile
+                log.info("send failed: %s", e)
 
     async def disconnect(self, consumer):
         seat = self.sockets.pop(consumer, None)
@@ -453,7 +465,7 @@ class Room:
                 shares = [v[0] for v in self.viewers.values()]
                 share = had[0] if had else min(range(self.game.SEND_EVERY), key=shares.count)
                 had = self.viewers[consumer] = [share, self.game.viewer(pid)]
-            g = self.game.view_text(had[1])
+            g = self.game.view_text(had[1], self.phase != "playing")  # the next update replaces one left out; the end has no next
             if g is None:
                 return
             if self.static_sent.get(consumer) != self.game.static_version:

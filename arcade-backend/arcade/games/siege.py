@@ -34,6 +34,7 @@ class Game(BaseGame):
     TICK = D.TICK
     SEND_EVERY = D.SEND_EVERY
     STAGGERED = True  # the room sends half of the pages each step, and every page what it lacks (room.py)
+    ONE_PAGE = True  # two pages would both steer
     MAX_BOTS = D.BOTS_MAX  # fewer than there are names
     BOT_NAMES = [*BaseGame.BOT_NAMES, "Pepper", "Bolt", "Marble", "Cricket", "Domino", "Radish", "Comet", "Button", "Walnut", "Tango"]
 
@@ -46,7 +47,8 @@ class Game(BaseGame):
         self.field = Field(self.map, self.rng, self._tell, self.mode.friends)
         self.field.starts = self.mode.starts()
         self.views = Views(self.field)
-        self.events: deque = deque()  # (number, x, y, text); x None: news without a place
+        self.events: deque = deque()  # (number, x, y, text, who it hit: (x, y, team, number, text without them) or None)
+        self.news: list = []  # (number, text): what everybody hears wherever they are, kept for pages that were away
         self.event_steps: deque = deque()
         self.event_n = 0
         self.soldiers: dict = {}  # pid -> Soldier
@@ -60,13 +62,13 @@ class Game(BaseGame):
         self.skill = D.BOT_SKILL.get(str(self.settings.get("bot_skill")), D.BOT_SKILL["normal"])
         self.fill_at = 0.0
         self.numbers = 0
-        self.bot_team = None  # the team the next bot joins
         self.match_v, self.match = 0, self._match()
         self.static_version = 0
 
     # ---------------------------------------------------------------- who plays
     def _free_team(self) -> int:
-        taken = {s.team for s in self.soldiers.values()}
+        """A team of nobody here, nor of anybody who left and may come back."""
+        taken = {s.team for s in [*self.soldiers.values(), *self.saved.values()]}
         return next(t for t in range(len(taken) + 1) if t not in taken)
 
     def _enter(self, pid, name, team, job=None) -> bool:
@@ -78,6 +80,8 @@ class Game(BaseGame):
         most = self.map.mode["teams"]["max_size"]
         if team is None or sum(s.team == team for s in self.soldiers.values()) >= most:
             team = self._free_team()
+        if pid.startswith("bot-") and any(s.team == team and p not in self.bots for p, s in [*self.soldiers.items(), *self.saved.items()]):
+            team = self._free_team()  # never in a person's team
         self.numbers += 1
         s = Soldier(self.numbers, pid, name, team, job or "rifleman")
         self.names[pid] = name
@@ -144,20 +148,23 @@ class Game(BaseGame):
                 self._leave(min(spare, key=lambda b: (self.soldiers[b].alive, sizes[self.soldiers[b].team], -self.soldiers[b].n)))
 
     def add_player(self, pid, name):
-        return self._enter(pid, name, self.bot_team if pid.startswith("bot-") else None)
+        return self._enter(pid, name, None)
 
     def seat(self, pid, name, team):
         return self._enter(pid, name, team)
 
     def add_bot(self, team=None):
-        self.bot_team = team
-        here, n = {s.name for s in self.soldiers.values()}, getattr(self, "_bot_seq", 0)
-        while f"bot-{n + 1}" in self.names or f"{self.BOT_NAMES[n % len(self.BOT_NAMES)]} (bot)" in here:  # no two of a name
+        """One more bot, by a name nobody here has: people may well be called "Rusty (bot)"."""
+        here, n = {s.name for s in self.soldiers.values()}, getattr(self, "_bot_seq", 0) + 1
+        while f"bot-{n}" in self.names:
             n += 1
-        self._bot_seq = n
-        pid = super().add_bot()
-        if pid is not None:
-            self.brains[pid] = Brain(self.soldiers[pid], self.rng, self.skill)
+        self._bot_seq, pid = n, f"bot-{n}"
+        k = len(self.BOT_NAMES)
+        names = [*(self.BOT_NAMES[(n - 1 + i) % k] for i in range(k)), *(f"Bot {i + 1}" for i in range(len(here) + 1))]
+        if not self._enter(pid, next(f"{w} (bot)" for w in names if f"{w} (bot)" not in here), team):
+            return None
+        self.bots.add(pid)
+        self.brains[pid] = Brain(self.soldiers[pid], self.rng, self.skill)
         return pid
 
     def set_connected(self, pid, connected):
@@ -236,12 +243,13 @@ class Game(BaseGame):
         f = self.field
         for s, by in f.step():
             self.mode.death(s, by)
-            self._tell("kill", None, None, by=0 if by is None else by.n, n=s.n)
+            self.event_n += 1
+            self.news.append((self.event_n, f'["kill",{0 if by is None else by.n},{s.n}]'))
         for key, x, y, r in self.mode.spots():
             for s in f.grid.near(x - r, y - r, x + r, y + r):
                 if s.alive and s.n in f.soldiers and (s.x - x) ** 2 + (s.y - y) ** 2 <= r * r:
-                    self.mode.touch(s, key)
-                    break
+                    if self.mode.touch(s, key):
+                        break
         self.mode.step(dt)
         if self.mode.news or f.steps % siege_modes.PUBLIC_EVERY == 0:
             self.mode.news = False
@@ -277,11 +285,13 @@ class Game(BaseGame):
         mid = [(x + w / 2, y + h / 2) for x, y, w, h in self.map.safe]
         return min(two, key=lambda i: (mid[i][0] - goal.x) ** 2 + (mid[i][1] - goal.y) ** 2) if goal else two[0]
 
-    def _tell(self, kind, x, y, **who):
-        """Something happened: at a place, for who can see it, or news for all."""
+    def _tell(self, kind, x, y, hit=None, **who):
+        """Something happened at a place, for who can see it. `hit`: who it happened to, unnamed (0) for those who see the place but not them."""
         self.event_n += 1
-        rest = [kind, *([] if x is None else [round(x * 100), round(y * 100)]), *who.values()]
-        self.events.append((self.event_n, x, y, json.dumps(rest, separators=(",", ":"))))
+
+        def text(n):
+            return json.dumps([kind, round(x * 100), round(y * 100), *({**who, "n": n} if hit else who).values()], separators=(",", ":"))
+        self.events.append((self.event_n, x, y, text(hit.n if hit else 0), hit and (hit.x, hit.y, hit.team, hit.n, text(0))))
         self.event_steps.append(self.field.steps if hasattr(self, "field") else 0)
 
     def _match(self) -> str:
@@ -293,8 +303,9 @@ class Game(BaseGame):
     def viewer(self, pid) -> Viewer:
         return Viewer(pid)
 
-    def view_text(self, v: Viewer) -> str | None:
-        return self.views.text(v, self.soldiers.get(v.pid), self.events, self.match_v, self.match)
+    def view_text(self, v: Viewer, must: bool = False) -> str | None:
+        """`must`: also for a page that hasn't confirmed the last ones."""
+        return self.views.text(v, self.soldiers.get(v.pid), self.events, self.news, self.match_v, self.match, must)
 
     def view(self, pid):
         return json.loads(self.view_text(Viewer(pid)))

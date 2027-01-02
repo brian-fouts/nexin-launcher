@@ -39,10 +39,13 @@ describe("the log, the teams and the status", () => {
     expect(squad([man(1, 0, 1), man(2, 0, 4), man(3, 1, 9)], 0, 1).rows.map((q) => q.name)).toEqual(["M2", "M1"]);
   });
   it("says one thing at a time", () => {
-    const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: false, health: 100, ammo: 30, reload: 0 };
+    const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 30, reload: 0 };
     expect(statusOf(s, 33)).toEqual({ title: "Rifleman", text: "Hold the flag for 33 s to win" });
     expect(statusOf({ ...s, alive: false, back: 7.2, pad: 2 }, 33)).toEqual({ title: "Back in 8 s", text: "In the south west safe area. Keys 1 to 4 pick another" });
-    expect(statusOf({ ...s, carries: true }, 33).title).toBe("You have the flag"); expect(statusOf({ ...s, haven: true, health: 40 }, 33).text).toMatch(/You heal here/);
+    expect(statusOf({ ...s, carries: 1 }, 33).title).toBe("You have the flag"); expect(statusOf({ ...s, haven: true, health: 40 }, 33).text).toMatch(/You heal here/);
+    expect(statusOf(s, 33, 3, 1).text).toBe("Hold all 3 flags for 33 s to win. Your team has 1");
+    expect(statusOf({ ...s, carries: 2 }, 33, 3, 2)).toEqual({ title: "You carry 2 of 3 flags", text: "Your team needs all 3. You can shoot, but not sprint" });
+    expect(statusOf({ ...s, carries: 3 }, 33, 3, 3)).toEqual({ title: "You carry all 3 flags", text: "Stay alive. You can shoot, but not sprint" });
     expect(statusOf({ ...s, player: false }, 33).title).toBe("Watching");
   });
 });

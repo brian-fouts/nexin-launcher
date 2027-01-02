@@ -71,10 +71,10 @@ class Views:
                 enemy[s.n] = row + "]"
                 own.append((s.team, s.n, f"{row},{s.hp:.0f}]"))
 
-    def text(self, v: Viewer, me, events, match_v: int, match: str):
+    def text(self, v: Viewer, me, events, news, match_v: int, match: str, must: bool = False):
         """This page's next update, or None while it hasn't confirmed the last ones. `me`: its soldier, None before it has one.
-        `events`: (number, x, y, text); `match`: the mode's part and its version."""
-        if v.waits():
+        `events` at a place and `news` for all: see siege.py; `match`: the mode's part and its version; `must`: confirmed or not."""
+        if v.waits() and not must:
             return None
         self.rows()
         f = self.field
@@ -84,7 +84,7 @@ class Views:
         if v.match != match_v:
             v.match = match_v
             out.append(f',"m":{match}')
-        since, v.since = v.since, events[-1][0] if events else v.since or 0
+        since, v.since = v.since, max(events[-1][0] if events else 0, news[-1][0] if news else 0, v.since or 0)
         if me is None:
             return "".join(out) + "}"
         x, y, w, h = me.x, me.y, me.half_w + D.VIEW_MARGIN, me.half_h + D.VIEW_MARGIN
@@ -150,13 +150,22 @@ class Views:
                 out.append(f',"q":[{",".join(rows)}]')
         if since is not None:
             seen = []
-            for n, ex, ey, text in reversed(events):
+            for n, ex, ey, text, hit in reversed(events):
                 if n <= since:
                     break
-                if ex is None or x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * SPAN + int(ex) + base]:
-                    seen.append(text)
+                if x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * SPAN + int(ex) + base]:
+                    if hit is not None:  # the place is in view: is the body too?
+                        hx, hy, team, who, bare = hit
+                        if who != me.n and team not in mates and not (x0 <= hx <= x1 and y0 <= hy <= y1 and sees[int(hy) * SPAN + int(hx) + base]):
+                            text = bare
+                    seen.append((n, text))
+            for n, text in reversed(news):
+                if n <= since:
+                    break
+                seen.append((n, text))
             if seen:
-                out.append(f',"f":[{",".join(reversed(seen))}]')
+                seen.sort()
+                out.append(f',"f":[{",".join([text for _, text in seen])}]')
         return "".join(out) + "}"
 
 

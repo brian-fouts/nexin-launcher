@@ -282,7 +282,7 @@ class Field:
         s.hp -= q.w.damage * s.armour * (1.0 if q.fresh else 0.7)
         way = math.atan2(q.vy, q.vx)
         s.hurt = (self.steps, math.atan2(-q.vy, -q.vx))
-        self.tell("hit", q.x, q.y, n=s.n, a=round(way * 100))
+        self.tell("hit", q.x, q.y, hit=s, n=s.n, a=round(way * 100))
         if s.hp > 1e-9:
             return False
         s.alive, s.back, s.keys, s.hp = False, self.respawn_s, 0, 0.0

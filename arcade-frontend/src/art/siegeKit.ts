@@ -2,7 +2,7 @@
 // (so a whole base is a handful of draw calls), the game's one light set-up and its camera (docs/art/nexin-siege.md
 // "Camera and scale").
 import * as THREE from 'three'
-import { buildFlag, flagSide, type FlagPose, type FlagState } from './siegeKitFlag'
+import { buildFlag, FAN_LEAN, fanAngle, flagSide, type FlagPose, type FlagState } from './siegeKitFlag'
 import { MATS, Mesh as Tris, type Kit, type Mat } from './siegeKitGeometry'
 
 export const TEXTURES = '/art-textures/siege/'
@@ -37,17 +37,20 @@ export function kitMeshes(kit: Kit, m: KitMaterials): THREE.Group {
 export class SiegeFlag {
   readonly root = new THREE.Group()
   private pole = new THREE.BufferGeometry(); private sheet = new THREE.BufferGeometry()
-  private side = 1; private dx = 1; private dz = 0
+  private side = 1; private dx = 1; private dz = 0; private lean = 0
   readonly n: number
   constructor(m: KitMaterials, n: number) {
     this.n = n
     for (const [g, k] of [[this.pole, m.steel], [this.sheet, m.cloth]] as const) { const o = new THREE.Mesh(g, k); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.root.add(o) }
   }
-  /** (dx, dz): where the cloth streams; it swings round rather than jumping */
-  update(state: FlagState, x: number, y: number, z: number, dx: number, dz: number, t: number, dt: number): void {
+  /** (dx, dz): where the cloth streams; it swings round rather than jumping. The i-th of the k flags on one back: they fan out instead */
+  update(state: FlagState, x: number, y: number, z: number, dx: number, dz: number, t: number, dt: number, i = 0, k = 1): void {
+    const fan = state === 'carried' && k > 1 ? fanAngle(i, k) : 0
+    if (fan) { dx = Math.sin(fan); dz = -Math.cos(fan); x += Math.sign(fan) * 0.16 }
+    this.lean += (fan * FAN_LEAN - this.lean) * (1 - Math.exp(-dt * 9))
     const l = Math.hypot(dx, dz) || 1, a = Math.atan2(this.dx, this.dz), w = Math.atan2(dx / l, dz / l), d = Math.atan2(Math.sin(w - a), Math.cos(w - a)), b = a + d * (1 - Math.exp(-dt * 9))
     this.dx = Math.sin(b); this.dz = Math.cos(b); this.side = flagSide(this.side, this.dx, dt)
-    const p: FlagPose = { state, x, y, z, dx: this.dx, dz: this.dz, t, side: this.side }, f = buildFlag(p, this.n)
+    const p: FlagPose = { state, x, y, z, dx: this.dx, dz: this.dz, t, side: this.side, lean: k > 1 ? this.lean : 0 }, f = buildFlag(p, this.n)
     fill(this.pole, f.steel.steel); fill(this.sheet, f.cloth.glow)
   }
   dispose(): void { this.pole.dispose(); this.sheet.dispose(); this.root.removeFromParent() }

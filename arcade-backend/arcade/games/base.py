@@ -10,8 +10,9 @@ class BaseGame:
     SEND_EVERY = 2  # send a view every N steps (15 Hz)
     # True (Nexin Siege): each step the room sends 1/SEND_EVERY of the pages theirs instead of all of them every SEND_EVERY
     # steps. Such a game has `viewer(pid)` (what one page already got; `confirm(n)`: the page's last update) and
-    # `view_text(viewer)` (its next update as JSON text, events included; None: none now), and never uses `fx`
+    # `view_text(viewer, must)` (its next update as JSON text, events included; None: none now, never with `must`), and never uses `fx`
     STAGGERED = False
+    ONE_PAGE = False  # a player has one page: opening another ends the first (room.py _retire)
     MAX_BOTS = 7
     # a player who arrives after the start joins the match (while add_player has room); False = they watch. Only
     # non-roster-locked games (no launcher-lobby lineup) take anyone after the start (room.py connect).

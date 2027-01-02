@@ -2,7 +2,7 @@
 
 A game's module used to load when its first room was made, on the event loop that all rooms share: every match in the pod
 stood still for it (all twelve games 2.4 s on the Mac, Fang alone 1.0 s). Now it happens at pod start: every game of the
-catalog, then one throwaway match of Fang, whose first `begin()` works out things of the map. Only in the server
+catalog, then one throwaway match of Fang and of Nexin Siege, whose first match works out things of the map. Only in the server
 (METRICS_PORT is set in the cluster only), never in tests or manage.py."""
 import gc
 import logging
@@ -14,7 +14,7 @@ import time
 from . import catalog, metrics
 
 log = logging.getLogger(__name__)
-FIRST_MATCH = ("of-fire-and-fang",)  # games that work something out in their first match of a process
+FIRST_MATCH = ("of-fire-and-fang", "nexin-siege")  # games that work something out in their first match of a process
 _done = False
 
 

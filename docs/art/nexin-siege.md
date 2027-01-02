@@ -126,7 +126,7 @@ No camera shake, screen flash, damage vignette, damage numbers, aim lines, range
 
 ## The flag
 - **Cloth is warm white `#e6dfcc`** with one dark number, 1 to 5, in every state. The carrier's own paint tells whose it is.
-- **At its start:** upright in a heavy steel socket; the empty socket stays visible. **Carried:** pole in a back bracket, 2.4 m high, cloth streaming, helmet uncovered. **Dropped:** the pole stuck in the floor at a slant, cloth hanging.
+- **At its start:** upright in a heavy steel socket; the empty socket stays visible. **Carried:** pole in a back bracket, 2.4 m high, cloth streaming, helmet uncovered. Several on one back fan out up the screen and to both sides, at the height of the walls, whichever way he turns (`fanAngle`). **Dropped:** the pole stuck in the floor at a slant, cloth hanging.
 - No beam, ring, glow, bounce or arrow. Finding it is the HUD map's job.
 
 ## Bases and things you build

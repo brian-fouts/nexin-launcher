@@ -3,6 +3,8 @@
 // headless Chrome (muted) with a page per player, who walk, aim and shoot with real keys and a real mouse. Local only.
 //   --look   one player among bots: pictures of everything, frame times
 //   --win    two players on different teams, no bots: one takes the flag and holds it to the win
+//            (with --flags 3: all of them, one after the other), while the other's page is hidden at the end
+//   --tabs   the same player opens the game a second time
 //   --limit  two players to the time limit (shortened), one of them leaving and coming back
 //   --again  the page is reloaded in a match, then the server dies and a new one starts
 //   --full   twelve players plus bots up to 24
@@ -22,7 +24,7 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) => (has(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const settings = { flags: Number(opt("--flags", 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") ? 0 : has("--full") ? 24 : 12 };
+const settings = { flags: Number(opt("--flags", 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") ? 0 : has("--full") ? 24 : 12 };
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 let session = "";
@@ -60,7 +62,7 @@ async function page(name, url) {
     go: (u) => leave(s("Page.navigate", { url: u })), reload: () => leave(s("Page.reload")), asked: async () => { const h = await soon(s("Page.getNavigationHistory")); return h ? h.entries[h.currentIndex].url : ""; },
     text: () => js("document.body.innerText"), ready: () => js("!!(window.__siege&&__siege.perf.ready&&__siege.me.on&&__siege.time()>0)"),
     close: () => c.send("Target.closeTarget", { targetId }),
-    now: () => js("(()=>{const q=__siege,p=q.pos(),f=[];for(const m of q.others().men.values())if(!m.mate&&!m.ghost)f.push([m.x,m.y,...q.screen(m.x,m.y)]);return {n:q.me.num,x:p.x,y:p.y,alive:q.me.alive,hp:q.me.health,t:q.time(),flag:q.match().flags[0],holder:q.match().holder,count:q.match().count,foes:f}})()") };
+    now: () => js("(()=>{const q=__siege,p=q.pos(),f=[];for(const m of q.others().men.values())if(!m.mate&&!m.ghost)f.push([m.x,m.y,...q.screen(m.x,m.y)]);return {n:q.me.num,x:p.x,y:p.y,alive:q.me.alive,hp:q.me.health,t:q.time(),flag:q.match().flags[0],flags:q.match().flags,holder:q.match().holder,count:q.match().count,foes:f}})()") };
   return p;
 }
 /** One thought of a stand-in for a person: shoots at the nearest enemy on the screen, else walks to (x, y). Tells where it is. */
@@ -102,13 +104,15 @@ const n0 = (p) => (p.flag ? [p.flag[0], p.flag[1]] : [50, 50]);
 async function win() {
   const ann = await page("Test Ann"); await sleep(300); const bo = await page("Test Bo"); await arrive(ann, bo); await ann.shot("w0-start");
   let n, took = 0, half = false; const t0 = Date.now();
-  while (Date.now() - t0 < 150000) {
-    n = await act(ann, ...(n && n.flag[3] === n.n ? [50, 58] : n0(ann)), { sprint: true }); ann.flag = n.flag; await act(bo, 40, 50, { fight: false });
-    if (n.flag[3] === n.n && !took) { took = Date.now(); check("Ann takes the flag only once it may be taken", n.t >= 20, `${n.t.toFixed(1)} s`); await sleep(500); await ann.shot("w1-ann-has-it"); await bo.shot("w1-bo-sees"); }
-    if (took && !half && n.count > 15) { half = true; await ann.shot("w2-count"); await bo.shot("w2-count-bo"); }
+  while (Date.now() - t0 < 240000) {
+    const next = n && n.flags.filter((f) => f[3] !== n.n).sort((a, b) => Math.hypot(a[0] - n.x, a[1] - n.y) - Math.hypot(b[0] - n.x, b[1] - n.y))[0];
+    n = await act(ann, ...(next ?? [50, 58]), { sprint: true }); await act(bo, 40, 50, { fight: false });
+    if (n.flags.every((f) => f[3] === n.n) && !took) { took = Date.now(); check("Ann takes the flag only once it may be taken", n.t >= 20, `${n.t.toFixed(1)} s`); await sleep(500); await ann.shot("w1-ann-has-it"); await bo.shot("w1-bo-sees"); }
+    if (took && !half && n.count > 15) { half = true; await ann.shot("w2-count"); await bo.shot("w2-count-bo"); await bo.js("(()=>{const r=requestAnimationFrame.bind(window),kept=[];window.requestAnimationFrame=f=>(kept.push(f),0);window.__back=()=>{window.requestAnimationFrame=r;kept.forEach(f=>r(f))}})()"); }
     if (/wins again|won/i.test(await ann.js("document.querySelector('.overlay:not(.hidden)')?.innerText ?? ''"))) break; await sleep(70);
   }
-  await sleep(600); const end = await ann.js("document.querySelector('.overlay:not(.hidden)')?.innerText ?? ''"); await ann.shot("w3-end"); await bo.shot("w3-end-bo");
+  await sleep(600); check("a page that is hidden when the match ends knows it", half && /won/i.test(await bo.js("document.querySelector('.overlay:not(.hidden)')?.innerText ?? ''"))); await bo.js("window.__back?.()"); await sleep(400);
+  const end = await ann.js("document.querySelector('.overlay:not(.hidden)')?.innerText ?? ''"); await ann.shot("w3-end"); await bo.shot("w3-end-bo");
   check("holding the flag wins the match", /won/i.test(end), `${((Date.now() - took) / 1000).toFixed(0)} s after taking it: ${end.replace(/\s+/g, " ").slice(0, 200)}`); await numbers(ann); await fine(ann); await fine(bo);
 }
 async function limit() {
@@ -119,6 +123,13 @@ async function limit() {
   await bo.close(); await sleep(11500); const left = await ann.js("__siege.people.size"); check("after ten seconds away the place is free", left === Math.max(1, settings.soldiers) || settings.soldiers > 1, String(left));
   bo = await page("Test Bo"); await arrive(bo); check("and the way in is still open", true); const over = await until(() => ann.js("!!document.querySelector('.overlay:not(.hidden)')"), 50000); await sleep(600); await ann.shot("l2-end");
   check("the match ends at its time limit", over, (await ann.js("document.querySelector('.overlay')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 200)); await fine(ann); await fine(bo);
+}
+async function tabs() {
+  const a = await page("Test Ann"); await arrive(a); await sleep(4000); const b = await page("Test Ann"); await arrive(b); await sleep(300); await b.over(W - 60, 300);
+  const p = await b.now(); await b.key("w", true); await sleep(1200); await b.key("w", false); const q = await b.now();
+  check("the new tab walks at once", Math.hypot(q.x - p.x, q.y - p.y) > 2, `${Math.hypot(q.x - p.x, q.y - p.y).toFixed(1)} m in 1.2 s`);
+  check("the old one says why it stopped", /another tab/.test(await a.text()), (await a.text()).replace(/\s+/g, " ").slice(0, 120)); await a.shot("t1-old"); await b.shot("t2-new");
+  await a.close(); await sleep(11000); const r = await b.now(); check("and stays in when the old one is closed", r.n === p.n && r.alive); await fine(b);
 }
 async function again() {
   await until(() => session); const at = (id) => `${dev.url}/nexin-siege?ticket=Test%20Ann&session_id=${id}`, ann = await page("Test Ann", at(session)); await arrive(ann);
@@ -139,5 +150,5 @@ async function full() {
   while (Date.now() < end) { await Promise.all(ps.map(async (p) => { p.flag = (await act(p, ...n0(p), { sprint: true })).flag; })); if (++k % 30 === 0) await ps[0].shot(`f-${String(k / 30).padStart(2, "0")}`); await sleep(40); }
   console.log("people", await ps[0].js("[...__siege.people.values()].map(p=>p.name+':'+p.team).join(' ')")); for (const p of ps.slice(0, 3)) await numbers(p); for (const p of ps) await fine(p);
 }
-try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--full")) await full(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
+try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);

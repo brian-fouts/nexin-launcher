@@ -19,6 +19,7 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export const HOP_GUARD_MS = 30_000;
 export const ENDED_TEXT = "This game has ended.";
 export const HOP_FAILED_TEXT = "Couldn't get you back into your game.";
+export const REPLACED_TEXT = "You opened this game in another tab. It goes on there.";
 export const LOST_TEXT = "Connection lost.";
 export const LAUNCHER_LINK = "Open the launcher";
 export const BACK_LINK = "Go back to your game";
