@@ -54,9 +54,8 @@ export class SiegeHud {
     const bar = this.shell.bar.el, k = Math.min(2, window.devicePixelRatio || 1);
     bar.classList.add("sg-bar"); this.shell.top.classList.add("sg-top");
     const meters = document.createElement("div"); meters.className = "sg-meters"; meters.append(this.health.el, this.energy.el);
-    bar.insertBefore(meters, this.shell.bar.status.closest(".cmdbar-left"));
     this.mini.className = "sg-map"; this.mini.width = this.mini.height = Math.round(MINI * k);
-    bar.append(this.mini);
+    bar.append(meters, this.mini); // hud.css puts them in their places
   }
 
   map(m: SiegeMap, floor: (x: number, y: number) => boolean, safe: readonly number[][], bases: readonly Base[]): void {

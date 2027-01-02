@@ -22,7 +22,7 @@ describe("Nexin Nebula results", () => {
     expect(readFileSync("src/art/nebulaScreens.css", "utf8")).toMatch(/\.neb-wait \{ background: #[0-9a-f]{6}; \}/); // opaque
     const main = readFileSync("src/main.ts", "utf8");
     for (const f of ["renderStarting", "renderLoading"]) expect(main.split(`function ${f}(`)[1].split("\n  }\n")[0]).toContain("dress?.(overlay, true)");
-    expect(main).toContain('worded && k === "d" ? ""'); expect(main).toContain('worded ? "Look at the map" : "Look at the board"'); // the most deaths is no best score
+    expect(main).toContain('(worded || even) && k === "d" ? ""'); expect(main).toContain('worded || gi.slug === "nexin-siege" ? "Look at the map" : "Look at the board"'); // the most deaths is no best score
   });
   it("no emoji or system glyph in any of this game's files, its texts or its page's shell", () => {
     const glyph = /[\u2190-\u21ff\u2300-\u27bf\u2b00-\u2bff]|\p{Extended_Pictographic}/u;
