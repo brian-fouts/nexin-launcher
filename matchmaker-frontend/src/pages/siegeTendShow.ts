@@ -2,10 +2,11 @@
 // mends, and the pack of 15 in which it must be found at a glance. Three packs of three draw calls, as in the game.
 import type * as THREE from 'three'
 import { CreaturePack, loadMoundjaw, loadScuttler, loadSlinger, type CreatureArt } from './siegeCreaturePack'
+import { MEND_AT } from './siegeTender'
 import { drive, packPlace, spread, type Mover } from './siegeNestScript'
 
 /** the ones it goes round to: where they stand, where they face, how near it comes (m from middle to middle) */
-export const HURT = [{ kind: 'slinger', x: -2.1, z: 3.1, a: 0.9, near: 1.10 }, { kind: 'moundjaw', x: 1.9, z: 2.7, a: -0.7, near: 1.30 }, { kind: 'scuttler', x: 0.1, z: 5.2, a: 2.4, near: 0.95 }] as const
+export const HURT = [{ kind: 'slinger', x: -2.1, z: 3.1, a: 0.9, near: MEND_AT.slinger }, { kind: 'moundjaw', x: 1.9, z: 2.7, a: -0.7, near: MEND_AT.moundjaw }, { kind: 'scuttler', x: 0.1, z: 5.2, a: 2.4, near: MEND_AT.scuttler }] as const
 /** s with each, and of those s on its way, the rest it mends */
 export const TEND_S = 6.4, WALK_S = 2.2
 /** 15 of them: one Tender, three Slingers, a Moundjaw, ten Scuttlers */

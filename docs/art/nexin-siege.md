@@ -394,7 +394,7 @@ By the sound rules above: real recordings, CC0 first, Epidemic second, **low and
 | Slinger | wet heave with the tail, heavy splat where the lump lands | "Gore, Splat, Impact, Drop, Loose, Bloody, Flesh, Guts, Fish 01", with a shovel of wet soil under it |
 | Moundjaw | earth moving, louder through the 1.0 s, then one thud | "Tools, Garden, Large Shovel, On Dirt, Digging"; BigSoundBank [Fall of stone](https://bigsoundbank.com/fall-of-stone-s1022.html), CC0, checked |
 | Plateback | stone dragged three times = the scrape; heavy hooves; wall hit a dull boom | "Rocks, Movement, Heavy Stone, Drag Along Hard Floor"; "Animals, Horse, Foley Stage, Horse Galloping Dirt 01", pitched down |
-| Tender | slow deep breathing, only within 8 m | "Animals, Horse, Breathing, Heavy"; "Animals, Farm, Pig, Breathing 01" |
+| Tender | none of its own | |
 | Delver | each footfall a rockfall; slow bellow once per stage; plough a long slide | "Rocks, Crash & Debris, Heavy Rock Rolling, Tumbling"; "Animals, Farm, Cow, Exterior, Close, Moo 02", slowed by half |
 | Mouth, core, surge hole | stones trickling; shutting a full rock slide. Digging grows for 15 s and is the surge's alarm: no siren | "Rocks, Crash & Debris, Rock Stone, Debris Rolling Down Avalanche" |
 | Generator | steady diesel within 15 m, rough below 66%, stumbling below 33%; dies with a collapse. **You hear how home is doing** | "Motors, Combustion, Generator, Diesel Machine, Engine Idle"; "Metal, Crash & Debris, Big Pylon Falls Over, Huge Collapse, Ground Impact" |
@@ -580,10 +580,11 @@ See it: Menagerie, "Nexin Siege: tender" (`/menagerie?pick=siege-tender`): walk,
 - **Movement** `siegeTender.ts` + `siegeTenderClips.json` (10 clips, 6 gaits), on the same method. 1.0 m a round at 3.75 m/s; numbers in `TENDER_KIND`, page speeds in `TENDER_SPEED`.
 - **The wave** is worked out every frame beside the clips (`WAVE_HZ`), so no change of state can stop it; only death does. Speed, turns and steps push the arms, and they swing on and settle after it stands.
 - **Mending:** `set(id, { mend: { x, y } })` with the place of the one it mends. Standing, it turns to that one, leans in, and all four arms swing round to it; the front ones stroke in turn. Flakes and a little dust come off the other one's shell at each stroke (`onDust("mend")`). Nothing else marks who is mended.
-- **For the server:** let it come within about 1.1 m of the one it mends where it can (Scuttler 0.95, Moundjaw 1.3). From further off it still points at the right one, but doesn't touch it.
-- **Hit:** only its mending breaks off (`flinch`, 0.5 s: the arms shut like a bud, then open). `set(id, { flee: true })` makes it run with its arms laid back. `strike()` does nothing: it has no weapon.
+- **Rule for the game's code:** it mends from a fixed distance between the two middles (`MEND_AT`): Scuttler 0.95 m, Slinger 1.1, Moundjaw 1.3, Plateback PLATE. It starts only within that plus 0.2 m (`MEND_MORE`), and otherwise keeps walking. While it mends, the game keeps turning it to its patient. Send `mend: { x, y, near }` with that distance: dust falls only while it faces and touches the patient (`touches()`).
+- **Hit:** only its mending breaks off (`flinch`, 0.5 s: the arms shut like a bud in a little over 0.1 s, then open). `set(id, { flee: true })` makes it run with its arms laid back. `strike()` does nothing: it has no weapon.
 - **Standing feet** that come nearer than `close` to their hip step again: in tight turns its knee whirled round. Off for the other kinds.
-- **No sound yet:** its slow breathing needs a CC0 recording, and none of those at hand fits.
+- **Death:** it keeps its colour until its arms are shut (0.6 s), then dulls over 0.4 s (`dull` in its kind).
+- **No sound of its own.**
 - **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts`, `siegeCreaturePack.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, credits list. New beside them: `siegeTendShow.ts` (the page's other creatures).
 
 ### Creature speeds and warnings (set by the game-designer, 2027-01-02, for soldiers 25% slower)

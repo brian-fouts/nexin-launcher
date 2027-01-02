@@ -36,6 +36,8 @@ export type CreatureKind = {
   oval: readonly [number, number]
   /** m from the hip: a foot on its way stays between these, and `soft` more at most */
   near: number; far: number; soft: number
+  /** s after its death between which its colour goes dull (0.1 to 0.8 without it) */
+  dull?: readonly [number, number]
   /** m from the hip: a standing foot nearer than this steps, or its knee would whirl round it in a tight turn */
   close?: number
   /** m/s a swinging foot may go at a ground speed, and rounds of steps a second */
@@ -163,7 +165,7 @@ export abstract class CreatureMotion {
   private seen: Float64Array // where each foot was last drawn
   protected c: Float64Array; private was: Float64Array; private gap: Float64Array; private gapT = 1; private gapS = 0.1
   protected striking = false; private dieClip: 'die_front' | 'die_back' | null = null; private clipX = 0; private clipZ = 0; private clipYaw = 0
-  private hitT = 9; private hitClip: ClipData; private hitSide = 0; private hitK = 1
+  private hitT = 9; private hitClip: ClipData; private hitSide = 0; protected hitK = 1
   private by = 0.3; private vy = 0; protected ay = 0; private leanP = 0; private leanR = 0
   private reachK: Float64Array
 

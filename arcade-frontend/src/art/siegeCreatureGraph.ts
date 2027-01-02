@@ -121,7 +121,7 @@ export const TENDER_DEF: AnimGraphDef = {
     { from: 'idle', to: 'look', fade: 0.25 }, { from: 'look', to: 'idle', fade: 0.25 },
     { from: 'idle', to: 'reach', fade: 0.08 }, { from: 'turn_l', to: 'reach', fade: 0.1 }, { from: 'turn_r', to: 'reach', fade: 0.1 }, { from: 'brake', to: 'reach', fade: 0.12 },
     { from: 'reach', to: 'mend', fade: 0.02 }, { from: 'reach', to: 'idle', fade: 0.3 }, { from: 'mend', to: 'idle', fade: 0.35 },
-    { from: 'reach', to: 'flinch', fade: 0.03 }, { from: 'mend', to: 'flinch', fade: 0.03 }, { from: 'flinch', to: 'idle', fade: 0.2 },
+    { from: 'reach', to: 'flinch', fade: 0.06 }, { from: 'mend', to: 'flinch', fade: 0.06 }, { from: 'flinch', to: 'idle', fade: 0.2 },
     { from: '*', to: 'die_front', fade: 0.1 }, { from: '*', to: 'die_back', fade: 0.1 },
   ],
 }

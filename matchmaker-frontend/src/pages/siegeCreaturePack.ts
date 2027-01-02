@@ -12,13 +12,13 @@ import tenderData from './siegeTenderClips.json'
 import { SCUTTLER_KIND, ScuttlerMotion } from './siegeScuttler'
 import { SLINGER_KIND, SlingerMotion } from './siegeSlinger'
 import { DIG_AHEAD, MOUNDJAW_KIND, MoundjawMotion } from './siegeMoundjaw'
-import { STROKES, TENDER_KIND, TenderMotion } from './siegeTender'
+import { MEND_AT, STROKES, TENDER_KIND, TenderMotion, touches } from './siegeTender'
 import type { SiegeMounds } from './siegeMounds'
 import { makeRig, smooth, type CreatureClips, type CreatureKind, type CreatureMotion, type CreatureRig } from './siegeCreatureMotion'
 
 export type CreatureArt = { rig: CreatureRig; make: (rig: CreatureRig, seed: number) => CreatureMotion; near: THREE.BufferGeometry; far: THREE.BufferGeometry; shadow: THREE.BufferGeometry; map: THREE.Texture; normal: THREE.Texture }
 /** what the game knows of one this frame. `a`: where it faces; `up`: metres the ground under it is higher (a doorstep) */
-export type CreatureView = { x: number; y: number; vx: number; vy: number; a: number; look?: boolean; gnaw?: boolean; /** it goes, or stays, under the earth */ under?: boolean; /** it mends the one that stands here (x, y): turn `a` toward it */ mend?: { x: number; y: number } | null; /** it runs for its life */ flee?: boolean; up?: number }
+export type CreatureView = { x: number; y: number; vx: number; vy: number; a: number; look?: boolean; gnaw?: boolean; /** it goes, or stays, under the earth */ under?: boolean; /** it mends the one that stands here (x, y): turn `a` toward it; `near`: MEND_AT of its kind */ mend?: { x: number; y: number; near?: number } | null; /** it runs for its life */ flee?: boolean; up?: number }
 
 /** alive and on the ground at most; the ones nearest the middle that get the full model */
 export const CREATURES = 48, CARCASSES = 10, NEAR_CREATURES = 12
@@ -77,7 +77,7 @@ ${normals ? '#include <beginnormal_vertex>\n objectNormal = mat3(skinM) * object
 
 class Beast {
   on = false; id = ''; seen = false; dead = false; far = false; lying = false; age = 0; x = 0; z = 0; vx = 0; vz = 0; face = 0; up = 0; rank = 0; size = 1; light = 1; chip = 0
-  readonly o = { look: false, gnaw: false, under: false, mend: false, flee: false }; climbing = false; mx = 0; mz = 0
+  readonly o = { look: false, gnaw: false, under: false, mend: false, flee: false }; climbing = false; mx = 0; mz = 0; near = 0
   constructor(readonly m: CreatureMotion, readonly slot: number) {}
 }
 type Batch = { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; at: THREE.InstancedBufferAttribute; n: number }
@@ -124,7 +124,7 @@ export class CreaturePack {
   set(id: string, v: CreatureView): void {
     const b = this.byId.get(id) ?? this.take(id)
     if (!b) return
-    b.x = v.x; b.z = v.y; b.vx = v.vx; b.vz = v.vy; b.face = facing(v.a); b.o.look = !!v.look; b.o.gnaw = !!v.gnaw; b.o.under = !!v.under; b.o.flee = !!v.flee; b.o.mend = !!v.mend; if (v.mend) { b.mx = v.mend.x; b.mz = v.mend.y } b.up = v.up ?? 0
+    b.x = v.x; b.z = v.y; b.vx = v.vx; b.vz = v.vy; b.face = facing(v.a); b.o.look = !!v.look; b.o.gnaw = !!v.gnaw; b.o.under = !!v.under; b.o.flee = !!v.flee; b.o.mend = !!v.mend; if (v.mend) { b.mx = v.mend.x; b.mz = v.mend.y; b.near = v.mend.near ?? MEND_AT.slinger } b.up = v.up ?? 0
   }
   /** it comes up out of a hole now, and will stand at (x, y) facing `a`, `art.rig.clips.hole` metres from the hole's middle */
   climb(id: string, x: number, y: number, a: number): void { const b = this.byId.get(id) ?? this.take(id); if (!b) return; b.x = x; b.z = y; b.vx = b.vz = 0; b.face = facing(a); b.seen = true; b.climbing = true; b.m.climb(x / b.size, y / b.size, b.face) }
@@ -176,7 +176,7 @@ export class CreaturePack {
         else this.told(b, t, was)
       }
       if (m.below && !b.dead) continue
-      const gone = smooth(b.age, LIE_S + 0.25, LIE_S + SINK_S) * (b.dead ? 1 : 0), light = b.light * (b.dead ? 1 - 0.42 * smooth(b.age, 0.1, 0.8) : 1)
+      const gone = smooth(b.age, LIE_S + 0.25, LIE_S + SINK_S) * (b.dead ? 1 : 0), light = b.light * (b.dead ? 1 - 0.42 * smooth(b.age, ...(this.art.rig.kind.dull ?? [0.1, 0.8])) : 1)
       this.put(this.batch[b.far ? 1 : 0], b, light, gone); if (sinking < 0.3) this.put(this.batch[2], b, light, gone)
     }
     this.bones.needsUpdate = this.posed > 0
@@ -189,7 +189,7 @@ export class CreaturePack {
     if (m.state === 'lie_open' && t < 0.27 && m.t >= 0.27) this.onDust?.('drop', b.x, b.z, m.yaw)
     if (m.state === 'lie_open' && t < 3.72 && m.t >= 3.72) this.onDust?.('shake', b.x, b.z, m.yaw)
     if (m.state === 'reload' && was === 'reload') for (const at of [0.17, 0.31, 0.5]) if (t < at && m.t >= at) this.onDust?.('rake', b.x, b.z, m.yaw)
-    if (m.state === 'mend' && was === 'mend') for (const at of STROKES) if (t % 1.2 < at && (m.t % 1.2 >= at || m.t % 1.2 < t % 1.2)) this.onDust?.('mend', b.mx, b.mz, m.yaw)
+    if (m.state === 'mend' && was === 'mend' && touches(b.mx - b.x, b.mz - b.z, m.yaw, b.near)) for (const at of STROKES) if (t % 1.2 < at && (m.t % 1.2 >= at || m.t % 1.2 < t % 1.2)) this.onDust?.('mend', b.mx, b.mz, m.yaw)
     if (b.climbing) { if (t < 0.16 && m.t >= 0.16) this.onDust?.('rim', b.x, b.z, m.yaw); if (t < 0.82 && m.t >= 0.82) { this.onDust?.('shake', b.x, b.z, m.yaw); b.climbing = false } }
     if (m.state === 'brake' && was === 'run') this.onDust?.('brake', b.x, b.z, m.yaw)
     if (m.landed && m.state !== 'climb_out') { let n = 0; for (let l = m.landed; l; l &= l - 1) n++; this.onStep?.(b.x, b.z, m.speed * b.size, n, b.id) }

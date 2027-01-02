@@ -11,7 +11,7 @@ export const TENDER_KIND: CreatureKind = {
   footV: (v) => 8 + 1.35 * v,
   cadence: (v) => (v < 1.5 ? 1.1 + 0.8 * v : v < 3.75 ? 2.3 + 0.644 * (v - 1.5) : Math.min(5, v)), // 1.0 m a round at its 3.75 m/s
   run: 2.5, fast: 3.65, strike: ['', '', ''], at: 9, // it has no weapon
-  held: ['flinch', 'climb_out'], aim: { mend: 2.5, reach: 5 }, hard: 1.8, sink: 0.62, drop: 0.43,
+  held: ['flinch', 'climb_out'], aim: { mend: 2.5, reach: 5 }, hard: 1.8, sink: 0.62, drop: 0.43, dull: [0.6, 1.0], // its colour goes once its arms are shut
 }
 // its own curves: front arms raised, curled up, turned forward; the rear ones; how much they wave; left front arm against right
 const FR = 11, RR = 14, WAVE = 17, ALT = 18
@@ -23,8 +23,11 @@ const LATER = 0.16
 const UP = [0.13, 0.21, 0.27], ACROSS = [0.17, 0.12, 0.10], QUICK = [17, 13, 10.5]
 /** s into a round of `mend` at which a comb comes down the other one's shell: dust falls then */
 export const STROKES = [0.3, 0.9] as const
-/** m: how near the one it mends the combs reach */
-export const MEND_REACH = 1.1
+/** m between the two middles at which it mends each kind, so that its combs lie on the other one's shell; and how much more the
+ *  game allows before it must walk on. The game sends it there and keeps it turned to the one it mends. */
+export const MEND_AT = { scuttler: 0.95, slinger: 1.1, moundjaw: 1.3, plateback: 1.3 } as const, MEND_MORE = 0.2
+/** does it touch and face the one at (dx, dz) from it, `near` the distance for that kind? `yaw`: where its body points */
+export const touches = (dx: number, dz: number, yaw: number, near: number): boolean => Math.hypot(dx, dz) <= near + MEND_MORE + 1e-6 && Math.abs(wrap(Math.atan2(dx, dz) - yaw)) < 0.4
 
 export class TenderMotion extends CreatureMotion {
   private joint = Array.from({ length: 12 }, () => new Spring()); private side = Array.from({ length: 12 }, () => new Spring()); private sRp = new Spring(); private sRy = new Spring(); private sHy = new Spring()
@@ -40,7 +43,7 @@ export class TenderMotion extends CreatureMotion {
   protected looseReset(): void { this.fresh = true; this.hurt = false; this.wave = frac(this.seed * 5.31); this.wa = 1 }
   override strike(): void { /* it never does */ }
   /** Only its mending breaks off when it is hit. */
-  override hit(dx: number, dz: number): void { super.hit(dx, dz); if (this.state === 'mend' || this.state === 'reach') this.hurt = true }
+  override hit(dx: number, dz: number): void { super.hit(dx, dz); if (this.state === 'mend' || this.state === 'reach') { this.hurt = true; this.hitK = 0.5 } } // the flinch itself shows the hit
 
   protected goal(name: string, v: number, along: number, go: boolean, off: number, o: CreatureOrders): string {
     if (this.hurt) { if (name !== 'flinch') return 'flinch'; this.hurt = false }
@@ -59,7 +62,7 @@ export class TenderMotion extends CreatureMotion {
     // the wave runs on by itself, a little quicker while it goes; dead, it dies away with the clip
     this.wave = frac(this.wave + WAVE_HZ * (0.92 + 0.16 * this.seed) * (1 + 0.09 * Math.min(v, 4)) * dt); this.wa += (c[WAVE] - this.wa) * e
     const ahead = (this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)) * live, wind = clamp(ahead * 0.055, -0.3, 0.3)
-    const shut = this.state === 'flinch', damp = shut ? 0.8 : 0.34, snap = shut ? 1.5 : 1 // shutting, they don't swing through
+    const shut = this.state === 'flinch', damp = shut ? 0.85 : 0.34, snap = shut ? 1.6 : 1 // shutting, they don't swing through
     for (let a = 0; a < 4; a++) {
       const rear = a > 1, left = a % 2 ? -1 : 1, k = rear ? RR : FR, beat = this.wave + [0, 0.42, 0.71, 0.21][a]
       for (let i = 0; i < 3; i++) {

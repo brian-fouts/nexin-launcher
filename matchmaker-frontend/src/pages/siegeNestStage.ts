@@ -131,7 +131,7 @@ export class SiegeNestStage {
       this.many.forEach((q, i) => { const g = packPlace(i, this.t); drive(q, dt, g.x, g.z, g.top, true) }); spread(this.many, dt); this.many.forEach((q) => { around(q, MAN, 0.7); around(q, CRATE, 1.0); around(q, HOLE, 1.45) })
       this.many.forEach((q, i) => p.set(`p${i}`, { x: q.x, y: q.z, vx: q.vx, vy: q.vz, a: Math.PI / 2 - q.face }))
     } else if (!this.dead) {
-      let look = false, gnaw = false, under = false, mend: { x: number; y: number } | null = null; const flee = !a && this.gait === 'flee', of = (n: number) => ({ x: HURT[n % 3].x, y: HURT[n % 3].z })
+      let look = false, gnaw = false, under = false, mend: { x: number; y: number; near: number } | null = null; const flee = !a && this.gait === 'flee', of = (n: number) => ({ x: HURT[n % 3].x, y: HURT[n % 3].z, near: HURT[n % 3].near })
       const sling = this.kind === 'slinger' ? (p.motion('me') as SlingerMotion | null) : null
       if (a === 'bite') {
         const d = Math.hypot(MAN.x - m.x, MAN.z - m.z)

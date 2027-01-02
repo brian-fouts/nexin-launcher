@@ -8,7 +8,7 @@ import { TENDER_CLIPS, TENDER_GAITS } from './siegeCreatureGraph'
 import { makeRig, type CreatureClips, type CreatureOrders } from './siegeCreatureMotion'
 import { ACTION_S, TENDER_SHOW } from './siegeNestScript'
 import { CROWD, HURT, TEND_S, WALK_S, besideHurt, placeOf, tending } from './siegeTendShow'
-import { STROKES, TENDER_KIND, TenderMotion } from './siegeTender'
+import { MEND_AT, STROKES, TENDER_KIND, TenderMotion, touches } from './siegeTender'
 
 const C = clips as unknown as CreatureClips, RIG = makeRig(C, TENDER_KIND), K = TENDER_KIND, DT = 1 / 240, B = (n: string) => C.rig.bones.indexOf(n) * 3
 const TIPS = ['a3_lf', 'a3_rf', 'a3_lr', 'a3_rr'].map(B)
@@ -80,6 +80,13 @@ describe('the Tender', () => {
     play(n, 0.45, still(0), o, () => { seen = n.state; shut = Math.min(shut, wide()) }); expect(seen).toBe('flinch'); expect(shut).toBeLessThan(open * 0.62); play(n, 0.8, still(0), o); expect(n.state).toBe('mend')
     const r = made(); play(r, 1, straight(3.75, 0)); r.hit(0, -1); play(r, 0.1, (t) => straight(3.75, 0)(1 + t)); expect(r.state).toBe('run')
   })
+  it('shuts over about 0.1 s, not in one frame', () => {
+    const o = { mend: true }, n = made(); play(n, 1, still(0), o); n.hit(0, -1); const was = Float64Array.from(n.P); let most = 0
+    for (let i = 0; i < 24; i++) { n.update(1 / 60, 0, 0, 0, 0, 0, o); for (const b of TIPS) most = Math.max(most, Math.hypot(n.P[b] - was[b], n.P[b + 1] - was[b + 1], n.P[b + 2] - was[b + 2])); was.set(n.P) }
+    expect(most).toBeLessThan(0.15)
+  })
+  it('dust falls only from one it touches and faces', () => { expect(touches(0, 1.1, 0, MEND_AT.slinger)).toBe(true); expect(touches(0, 1.29, 0.3, MEND_AT.slinger)).toBe(true); expect(touches(0, 1.4, 0, MEND_AT.slinger)).toBe(false); expect(touches(0, 1, 0.6, MEND_AT.slinger)).toBe(false) })
+  it('dulls only once its arms are shut', () => expect(K.dull).toEqual([0.6, 1]))
   it('has no weapon: told to strike, it does nothing', () => { const m = made(); m.strike(); play(m, 1, still()); expect(m.state).toBe('idle'); expect(m.struck).toBe(false) })
   it('climbs out, and dies from any state for good, its arms shut and still', () => {
     const c = made(); c.climb(0, 0, 0); const r = play(c, 1.05, still()); expect(c.state).toBe('idle'); expect([...c.planted]).toEqual([1, 1, 1, 1]); expect(r.pop, r.where).toBeLessThan(0.04)
