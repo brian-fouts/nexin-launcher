@@ -15,7 +15,7 @@ from arcade.games import siege_map
 from arcade.games.siege import Game
 from arcade.games.siege_map import LOW, OPEN, SILL, WALL, SiegeMap, problems
 from arcade.tools import siege_map_diggings as dig
-from arcade.tools.siege_map_check import CAR, Check, draw, nearest_copy, seconds, twins
+from arcade.tools.siege_map_check import CAR, TURNS, Check, draw, nearest_copy, seconds, twins
 
 PAGE = Path(__file__).resolve().parents[3] / "arcade-frontend/public/siege"
 M = siege_map.load(dig.ID)
@@ -170,6 +170,8 @@ def test_the_map_is_no_mirror_image_of_itself():
     assert nearest_copy(nests, middle, own=False, turns=("a half turn", "a mirror, left for right", "a mirror, top for bottom"))[0] >= 10
     assert nearest_copy([M.marks[k] for k in HOLES], middle)[0] >= 10
     assert twins(M.rocks, N) <= 0.1 * len(M.rocks)
+    for turn in TURNS:  # the rows of boulders that are seen at a glance, more loosely
+        assert twins(dig.RIDGE, N, 3, turn) <= 0.25 * len(dig.RIDGE), turn
     even = [(14, 50), (86, 50), (50, 16)]  # as it was: two nests are each other's mirror image
     assert nearest_copy(even, middle, own=False)[0] == 0 and twins([[20, 30, 1, 1], [80, 31, 1, 1], [50, 5, 1, 1]], N) == 3
 
@@ -307,7 +309,7 @@ def test_cover_and_edge():
     cover = [C.cover[y * N + x] for x, y in C.free if not M.haven[y * N + x]]
     assert max(cover) < 6 and sum(cover) / len(cover) < 2.5
     assert M.landscape >= math.ceil(D.VIEW_W_MAX + D.VIEW_MARGIN)
-    assert not any((x, y) in set(C.free) for x in (0, N - 1) for y in (0, N - 1))  # the empty corners are closed
+    assert all(c in free or M.at(*c) != OPEN for free in [set(C.free)] for c in ((x, y) for y in range(N) for x in range(N)))  # no open ground is out of reach, the corners too
     assert sum(c == LOW for c in M.cells) > 100
 
 

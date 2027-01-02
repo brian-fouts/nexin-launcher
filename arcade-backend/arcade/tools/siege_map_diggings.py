@@ -159,11 +159,13 @@ def chain(*points) -> list:
     return list(dict.fromkeys(out))
 
 
-# the corners nobody needs are closed by a ridge of boulders: straight ones in the west, the eastern ones each in a bend of its own
-RIDGE = ([(2 + k, 28 - k) for k in [*range(0, 25, 3), 26]] + [(2 + k, 74 + k) for k in [*range(0, 22, 3), 23]]
-         + chain((76, 1), (83, 4), (88, 12), (97, 16)) + chain((97, 83), (91, 88), (90, 93), (84, 97)))
+# rows of boulders, every corner its own: a short hook in the north-west, loose boulders only in the north-east, a bent row further in in the
+# south-west that one can walk behind, a flat one in the south-east. Nobody is shut out of a corner
+ROWS = [chain((8, 16), (14, 11), (16, 2)), chain((9, 82), (16, 83), (21, 89)), chain((83, 88), (90, 91), (97, 90))]
+RIDGE = [c for row in ROWS for c in row]
 GEAR = [("crates", 37, 57), ("barricrate", 28, 54), ("crates", 72, 57), ("barricrate", 37, 33), ("barricrate", 37, 79), ("crates", 62, 88), ("tanks", 66, 89)]
-NO_TWIN = [(65, 44), (65, 45), (92, 2), (91, 1), (91, 0), (90, 0), (94, 77), (93, 76), (95, 7), (94, 6), (98, 1), (99, 1), (81, 78), (90, 80), (98, 75)]  # where a boulder would stand just as its twin does across the map
+NO_TWIN = [(65, 44), (65, 45), (92, 2), (91, 1), (91, 0), (90, 0), (94, 77), (93, 76), (95, 7), (94, 6), (98, 1), (99, 1), (81, 78), (90, 80), (98, 75),
+           (0, 9), (1, 9), (0, 10), *((x, y) for x in range(4) for y in range(3, 8))]  # where a boulder would stand just as its twin does across the map, or shut a corner
 FOOT = {"generator": (4, 3), "mouth": (2, 2), "core": (3, 3), "crate": (1, 1)}  # metres they will fill once the mode stands them there
 HEAR = 4  # m from a doorway without soft earth (section 4)
 

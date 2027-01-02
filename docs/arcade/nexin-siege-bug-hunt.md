@@ -264,8 +264,9 @@ until the mode exists (H1), then it moves to `MAPS`.
 
 - **First seconds:** the generator after 2.8 s, the workshop after 3.9 s, the first pack wakes after less than 4 s of walking.
 - **Surge holes** west (21, 72), north (63, 57), east (77, 62): 32, 29 and 34 m from the generator, more than 20 m from the safe area and never seen from it.
-- **No mirror image:** the east nest lies 12 m further north than the west one and the north nest 6 m west of the middle; the eastern ridges bend, the
-  western ones are straight. 8 of 110 boulders have a twin (54 of 115 before). The camp, the west nest, the west and the north hole are where they were.
+- **No mirror image:** the east nest lies 12 m further north than the west one and the north nest 6 m west of the middle; every corner has
+  its own ground: a hook of boulders in the north-west, loose ones in the north-east, a bent row further in in the south-west, a flat one in the
+  south-east; all four can be walked into. 10 of 111 boulders have a twin (54 of 115 before). The camp, the west nest, the west and the north hole are where they were.
 - **Creatures:** something 3 m wide gets from every hole and mouth to the generator, every mouth and every core, also with all of them built; the
   Delver without entering a hall. Nobody can stand outside the safe area where creatures can't come. Closing one way into the yard makes their
   way at most 15 m longer, so barricades steer them.
@@ -279,7 +280,7 @@ until the mode exists (H1), then it moves to `MAPS`.
 | 1 | Where is soft earth? | All open ground is, from 4 m of any doorway on. Metal is safe. One rule, readable from the floor alone |
 | 2 | Safe area beside the yard? | Yes: back in the fight in 3 s, two doorways into the yard and two outside. It closes the yard's south side, since creatures can't cross it |
 | 3 | A metal way to the east nest too, whose approach should be soft earth? | Yes, up to a strip of metal inside the gate (6 x 8 m) that leads into the hall. Mouth 2 and the silo stand on earth |
-| 4 | Corners of the map | closed by ridges of boulders: nothing is there |
+| 4 | Corners of the map | open, each with a row of boulders of its own or none; nothing is there |
 | 5 | Camp 5 m north of the plan's (0, -36) | the generator at (0, -31), so that the safe area fits behind it; walks are measured from the safe area |
 | 6 | Names | The Diggings, The Camp, Fallen Crane, Split Silo, Leaning Drill, The Wheelhouse |
 
