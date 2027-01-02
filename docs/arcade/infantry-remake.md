@@ -1,6 +1,6 @@
-# Infantry remake (DRAFT, no name yet)
+# Infantry remake (DRAFT, working name: Nexin Frontier)
 
-Status: **design questions open (9/10 answered), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+Status: **design questions open (9/10 answered; Q10 runs on a working name), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
 and stand only until the owner answers the matching question. Nothing is built before the questions are done.
 
 ## Owner's brief (verbatim, 2027-01-02)
@@ -24,8 +24,8 @@ Said earlier about the same game (2026-12-31, [nexin-tanks.md](nexin-tanks.md)):
 - Momentum matters, bullets and shrapnel ricochet, and fog of war lets you ambush from the dark.
 - Today's fan zones have medics, engineers who build turrets, jump troopers and infiltrators, and pay cash and experience.
 
-**Remembered, not confirmed:** the original's class list, weapons, armour, energy, carry limits, controls and vehicle
-seats. The pages that might describe them were unreachable. Where the owner's memory and this doc differ, the owner wins.
+**Remembered, not confirmed:** the original's class list, weapons, armour, controls and vehicle seats. (Energy, carried
+weight and teams ranked by kills are confirmed by the owner's screenshots, see Look.) The pages that might describe them were unreachable. Where the owner's memory and this doc differ, the owner wins.
 
 **Originality:** our own name, classes, weapons, maps, art, sounds, text and numbers. FreeInfantry's code and zone files
 show no licence we could find, so nobody building this opens them. "Infantry" is not the launcher name.
@@ -69,7 +69,8 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 7. ~~Getting shot~~ answered 2027-01-02: dead at once, back after about 10 seconds, no reviving.
 8. ~~Vehicles, gunner seats and turrets~~ answered 2027-01-02: vehicles are in, and players have to build them.
 9. ~~Look~~ answered 2027-01-02: infiltrators turn invisible, they don't hide in shadows; the rest of the look is our default.
-10. **Name.**
+10. **Name.** Offered 2027-01-02: Nexin Frontier (our pick), Nexin Outpost, Boots and Plasma. The owner sent screenshots
+    instead of choosing, so **Nexin Frontier** is the working name (*default*).
 
 ## Owner answers
 
@@ -112,9 +113,34 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 
 All *default*, offered with Q9 and not objected to:
 - **Setting:** a gritty future war; armoured soldiers, worn metal bases, a rocky frontier planet.
-- **Camera:** real 3D from above at an angle, your soldier always centred.
+- **Camera:** real 3D from above, your soldier always centred. Steep, as in the screenshots: you look down on heads and
+  floors and see only a low strip of the walls that face you. Things don't shrink with distance.
 - **Sight:** walls block it, so you don't see enemies behind them. Lighting is for mood only and must never make an
   enemy hard to see.
+
+### The owner's screenshots of Infantry (5, sent 2027-01-02, no comment with them)
+
+The reference for the look, described here because the pictures are other people's work and stay out of the repo.
+
+| # | What it shows |
+|---|---|
+| 1 | Brown, rocky open ground. Bases are outlined by thick green walls with olive floors, gaps as entrances, and paths running through. Top right: both teams' scores and the time left. Map bottom right, chat along the bottom |
+| 2 | The same ground in a fight: boulders, explosions, a group of soldiers outside a base corner around a larger machine (too blurred to name) |
+| 3 | Inside a metal base: a wide doorway between two rooms. One side pours through while the other holds it. A long blue lightning shot, rockets, bullets, smoke |
+| 4 | Holding a room: a cluster of tripod guns and crewed guns behind a doorway, consoles, stacked crates as cover. Each gun shows its health |
+| 5 | A large hall with doors, consoles and two big blasts throwing shrapnel in all directions. 109 players, "Flags 0/5", a ranking of teams by kills, a detailed map of the base with dots on it |
+
+What we take from them (*default*, in our own designs):
+- **Bases are buildings you fight inside:** metal halls, corridors and doorways, standing in rough open country.
+  **The doorway is where the fight happens**, and a defended room with guns behind one is the thing to break.
+- **Colour tells sides apart at a glance.** Your team in one colour and enemies in another, soldiers and names alike.
+- **Names under soldiers**, with health shown for your own team and for your team's guns, not for enemies.
+- **Busy but readable fights:** dark floors, small bright bullets, blasts with flying shrapnel, smoke, blood and bodies.
+- **A map of the base** in the HUD corner, and a list of who killed whom in the HUD's log.
+
+Seen but not decided:
+- A carried weight ("kg") next to energy and health: heavier gear could slow you down.
+- Shots 1 and 2 show two named teams. The owner's answer stands: no fixed sides, teams of 1 to about 10.
 
 ## Rules: vehicles and turrets
 
@@ -200,7 +226,7 @@ our *proposal*:
 
 ## Rules: winning (first map)
 
-- There are several flags on the map. A team that holds **all of them** for a set time wins at once.
+- There are **5 flags** on the map (*default*, from the owner's screenshot 5: "Flags 0/5"). A team that holds **all of them** for a set time wins at once.
 - The set time is 60 s (*default*, tuned later). Losing any one flag stops the count and it starts again from the
   full time (*default*).
 - The HUD shows everyone the count and which team it is for as soon as it starts (*default*).
