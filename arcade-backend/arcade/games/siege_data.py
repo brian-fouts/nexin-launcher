@@ -83,7 +83,8 @@ class Weapon:
     kg: float = 0.0
     spare_kg: float = 0.0  # a magazine, belt or rocket
     spare_price: int = 0
-    free: int = 0  # so many magazines are filled up for nothing when you come back and in a safe area
+    free: int = 0  # the standard spares: so many magazines come with it, once in a match, and ammo is bought up to as many
+    energy: bool = False  # it has no ammo: `magazine` is its charge and `reload` the time it takes to recharge, for nothing. It wants the core
     up: float = 8.0  # m it shoots up and down the screen at most
     far: float = 0.0  # its reach through a scope, every way; 0: it has none
     aim: float = 0.0  # s to aim before each shot
@@ -157,22 +158,29 @@ class Build:
 ALL = ("rifleman", "heavy", "medic", "engineer", "infiltrator")
 WEAPONS = {
     "pistol": Weapon(8, 8, 3, 11, 8, 1, 12, 1.2, name="Pistol", who=ALL, kg=1, line="Never runs out"),
-    "rifle": Weapon(1, 10, 5, 11, 12, 1, 30, 2.0, name="Assault rifle", who=("rifleman",), kg=5, spare_kg=0.5, spare_price=5, free=4, main=True,
+    "rifle": Weapon(1, 10, 5, 11, 12, 1, 30, 2.0, name="Assault rifle", who=("rifleman",), kg=5, spare_kg=0.5, spare_price=10, free=4, main=True,
                     line="Good at any range"),
-    "battle": Weapon(4, 27, 2, 11, 14, 0, 15, 2.0, name="Battle rifle", who=("rifleman",), price=500, kg=6, spare_kg=0.5, spare_price=10, free=3,
+    "battle": Weapon(4, 27, 2, 11, 14, 0, 15, 2.0, name="Battle rifle", who=("rifleman",), price=500, kg=6, spare_kg=0.5, spare_price=12, free=3,
                      main=True, line="Hits hard, far"),
-    "smg": Weapon(5, 6.5, 7, 11, 9, 1, 35, 1.8, math.radians(3), name="Submachine gun", who=ALL, price=100, kg=3, spare_kg=0.5, spare_price=5,
+    "smg": Weapon(5, 6.5, 7, 11, 9, 1, 35, 1.8, math.radians(3), name="Submachine gun", who=ALL, price=100, kg=3, spare_kg=0.5, spare_price=8,
                   free=4, line="Light and fast"),
     "shotgun": Weapon(6, 7, 1.1, 11, 6, 1, 6, 2.5, math.radians(8), pellets=7, name="Shotgun", who=("rifleman", "medic", "engineer", "infiltrator"), price=300, kg=4,
                       spare_kg=0.5, spare_price=10, free=3, line="Wins up close"),
-    "hmg": Weapon(2, 10, 6, 11, 12, 1, 80, 4.0, math.radians(3), 3.4 / 4.8, name="Machine gun", who=("heavy",), kg=12, spare_kg=2, spare_price=10,
+    "hmg": Weapon(2, 10, 6, 11, 12, 1, 80, 4.0, math.radians(3), 3.4 / 4.8, name="Machine gun", who=("heavy",), kg=12, spare_kg=2, spare_price=20,
                   free=3, main=True, line="80 shots, slows you"),
     "launcher": Weapon(7, 80, 0.5, 10, 14, 0, 1, 2.0, blast=(2.5, 60, 20), name="Rocket launcher", who=("heavy",), price=400, kg=10, spare_kg=2,
-                       spare_price=20, free=2, built=2.5, line="Blasts a group"),
-    "plasma": Weapon(11, 85, 0.4, 13, 19, 0, 5, 3.0, name="Plasma sniper", who=("infiltrator",), price=500, kg=8, spare_kg=0.5, spare_price=15, free=2, main=True,
+                       spare_price=15, free=2, built=2.5, line="Blasts a group"),
+    "plasma": Weapon(11, 85, 0.4, 13, 19, 0, 5, 4.0, name="Plasma sniper", who=("infiltrator",), price=400, kg=8, energy=True, main=True,
                      up=9.5, far=35, aim=0.6, line="19 m, scope 35 m"),
     "blade": Weapon(12, 34, 1.5, 11, 1.2, 0, 1, 0.0, name="Blade", who=("infiltrator",), kg=1, melee=True, behind=85, line="Deadly from behind"),
+    "plasma-rifle": Weapon(13, 18, 3, 11, 12, 0, 18, 2.5, name="Plasma rifle", who=("rifleman",), price=400, kg=5, energy=True, main=True, built=1.5,
+                           line="Breaks turrets"),
+    "plasma-carbine": Weapon(14, 9, 5, 11, 10, 0, 25, 2.5, name="Plasma carbine", who=("medic", "engineer", "infiltrator"), price=200, kg=3, energy=True,
+                             built=1.5, line="Breaks turrets"),
 }
+# Not in the shop yet: their models and sounds aren't there. Take a name out of here and it is sold, and bots buy it (step 6b).
+OFF: frozenset = frozenset()  # guns not on sale yet: none
+CORE = "energy-core"  # one serves every energy gun. It is sold with the first one, and on you exactly while you carry one
 GRENADE = Weapon(9, 0, 1, 0, LOB_REACH, 9, 1, 0, blast=(3.0, 60, 20))
 ARMOUR = {
     "vest": Armour(0, "Light vest", 0.85, 6, 100, "15% less harm"),
@@ -183,6 +191,7 @@ ITEMS = {
     "grenade": Item("Grenade", 1, 30, "G throws it"),
     "medkit": Item("Medkit", 1, 40, "F: 40 health"),
 }
+CORES = {CORE: Item("Energy core", 5, 100, "For all energy guns")}
 JOBS = {
     "rifleman": Job(1, "Rifleman", 4.5, 100, 0.4, 35, "rifle", "vest", grenades=2, line="Fast and good at everything. Best alone"),
     "heavy": Job(2, "Heavy", 3.6, 130, 0.5, 50, "hmg", "combat", line="Slow and tough. Machine gun, rockets"),
@@ -191,18 +200,19 @@ JOBS = {
     "infiltrator": Job(5, "Infiltrator", 4.95, 90, 0.4, 22, "smg", "", cloak=3, extra=("blade",), line="E makes you invisible. Blade from behind, or snipe"),
 }
 STACK_MAX = 12  # of one thing you can have
-# What the shop puts together for each class, one after the other: what it would buy next with one click. Nobody is over the limit with all of it.
+# What the shop puts together for each class, one after the other: what it would buy next with one click, after the ammo that is missing. Nobody is
+# over the limit with all of it. 0: that stays behind. A third word: of the sets with the same one you choose, and have one of them.
 SETS = {
-    "rifleman": (("Ready to go", {"combat": 1, "grenade": 4, "medkit": 1}), ("More punch", {"battle": 1}), ("Close quarters", {"shotgun": 1})),
+    "rifleman": (("Ready to go", {"combat": 1, "grenade": 4, "medkit": 1}), ("More punch", {"battle": 1}, "gun"), ("Never runs dry", {"plasma-rifle": 1}, "gun"), ("Close quarters", {"shotgun": 1})),
     "heavy": (("Ready to go", {"launcher": 1}), ("More rockets", {"rocket": 4})),
     "medic": (("Ready to go", {"combat": 1, "medkit": 3}), ("Close quarters", {"shotgun": 1})),
     "engineer": (("Ready to go", {"combat": 1, "barricade": 1}), ("Find the invisible", {"sensor": 1}), ("Another turret", {"turret-gun": 1}), ("Close quarters", {"shotgun": 1})),
-    "infiltrator": (("Ready to go", {"grenade": 2, "medkit": 1}), ("Shoot from afar", {"plasma": 1})),
+    "infiltrator": (("Ready to go", {"grenade": 2, "medkit": 1}), ("Shoot from afar", {"smg": 0, "plasma": 1})),
 }
 
 # money (balance 6)
 MONEY = 400
-PAY, IDLE_S = 1, 30  # a second; it stops for who touches nothing for this long
+PAY, IDLE_S = 1.25, 30  # a second; it stops for who touches nothing for this long
 KILL, ASSIST, ASSIST_PART, CARRIER = 100, 50, 0.25, 50  # a kill, a part in one (this much of the health), on top for who carried a flag
 FLAG_TAKEN, FLAG_AGAIN_S = 50, 60  # a flag that others had, at most so often
 HOLDS, HOLDS_NEAR, NEAR_M = 2, 1, 20  # a second while you carry a flag, and for teammates so near to it
@@ -231,6 +241,7 @@ TEAM_MAX = 10
 RESPAWN_S = 10.0
 AWAY_S = 10.0  # a person who is gone this long has left the match
 PEOPLE_MAX, BOTS_MAX, BOT_TEAM = 24, 16, 3
+RESTOCK = 3  # a bot without ammo goes to a safe area for it when it can pay so many magazines; else it fights on with its pistol
 
 # Bots (only what a person could do): `react` s from first sight to the first shot, never under 0.3 (test_bot_reaction.py), `aim` the usual
 # miss in radians, `turn` radians a second, `on` and `off` s of firing and pausing, `dodge` s between changes of the strafe,

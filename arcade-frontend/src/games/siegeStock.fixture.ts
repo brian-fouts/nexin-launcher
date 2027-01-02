@@ -3,11 +3,11 @@ import { ARMOUR, BUILDS, BUILD_KEYS, JOBS, Pack, WEAPONS, type GunKey, type JobN
 import type { Driven } from "./siegeMoveLogic";
 
 /** The start kit of a class, with what was bought on top. */
-export function stock(job: JobName = "rifleman", o: { money?: number; armour?: string; guns?: GunKey[]; bought?: string[]; grenades?: number; kits?: number; builds?: number[] } = {}): Pack {
+export function stock(job: JobName = "rifleman", o: { money?: number; armour?: string; guns?: GunKey[]; bought?: string[]; grenades?: number; kits?: number; builds?: number[]; auto?: boolean; left?: GunKey[]; old?: boolean } = {}): Pack {
   const p = new Pack(), j = JOBS[job], guns = (o.guns ?? [j.gun as GunKey, ...((j.extra ?? []) as GunKey[]), "pistol"]).map((k) => WEAPONS[k]), armour = (o.armour ?? j.armour) as "vest", worn = ARMOUR[armour];
-  p.told([j.n, worn?.n ?? -1, 0, guns.map((w) => [w.n, w.magazine, w.spare_kg ? w.free * w.magazine : -1]), o.bought ?? [], o.builds ?? [j.builds, 0, 0, 0]]);
+  p.told([j.n, worn?.n ?? -1, 0, guns.map((w) => [w.n, w.magazine, w.spare_kg ? w.free * w.magazine : -1]), o.bought ?? [], o.builds ?? [j.builds, 0, 0, 0], ...(o.old ? [] : [Number(o.auto ?? true), 0, (o.left ?? []).map((k) => [WEAPONS[k].n, WEAPONS[k].magazine, 0]), []])]);
   p.money = o.money ?? 400; p.grenades = o.grenades ?? j.grenades; p.kits = o.kits ?? j.kits;
-  p.kg = j.tool + j.cloak + (worn?.kg ?? 0) + p.grenades + p.kits + guns.reduce((s, w) => s + w.kg + w.spare_kg * w.free, 0) + BUILD_KEYS.reduce((s, k, i) => s + p.builds[i] * BUILDS[k].kg, 0);
+  p.kg = (p.cored ? 5 : 0) + j.tool + j.cloak + (worn?.kg ?? 0) + p.grenades + p.kits + guns.reduce((s, w) => s + w.kg + w.spare_kg * w.free, 0) + BUILD_KEYS.reduce((s, k, i) => s + p.builds[i] * BUILDS[k].kg, 0);
   return p;
 }
 /** A soldier to drive, with these guns on him. */

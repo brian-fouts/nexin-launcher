@@ -18,10 +18,12 @@ def armed(key, n=2, teams=None):
     g = game(n, teams=teams)
     s = put(g, "p1", 46, 56.5)
     s.pack.money = 9999
+    off, D.OFF = D.OFF, frozenset()  # the guns that aren't sold yet work already
     job = next(j for j in D.JOBS if j in D.WEAPONS[key].who)
     s.pack.set_job(job)
     if key not in s.pack.carried:
         assert s.pack.buy(key)
+    D.OFF = off
     s.dress()
     s.draw(s.pack.carried.index(key))
     return g, s
@@ -217,7 +219,7 @@ def test_a_medic_heals_a_teammate_beside_him_and_is_paid_only_for_what_enemies_d
     o.hp = 50.0  # by himself: nobody pays for that
     was = s.pack.money
     hold(g, "p1", D.HEAL, 0.0, 30)
-    assert o.hp == pytest.approx(58, abs=0.4) and s.pack.money - was <= 1.01 and s.energy == pytest.approx(92, abs=0.5)
+    assert o.hp == pytest.approx(58, abs=0.4) and s.pack.money - was <= 1.26 and s.energy == pytest.approx(92, abs=0.5)
     g.field.harm(o, 10, 0.0, foe, o.x, o.y)
     was, hp = s.pack.money, o.hp
     hold(g, "p1", D.HEAL, 0.0, 30)

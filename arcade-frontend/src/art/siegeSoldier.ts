@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { AnimFsm } from './animGraph'
 import { ARMS, BODY, CLIPS } from './siegeSoldierGraph'
-import { ARM_NAMES, GUN_ART, PUMP_S, STAB_S, START_ARMOUR, START_GUN, THROW_S, type ArmName, type GunName, type SoldierClass, type ToolName } from './siegeArtGuns'
+import { ARM_NAMES, GUN_ART, COILS, COIL_S, PUMP_S, STAB_S, isEnergy, START_ARMOUR, START_GUN, THROW_S, type ArmName, type GunName, type SoldierClass, type ToolName } from './siegeArtGuns'
 import { CLIP_INFO, GAITS, SoldierMotion, TOPS, smooth, wrap, type Burden } from './siegeSoldierMotion'
 
 /** rad his head leans to the left beside a launcher; how high the tube's middle is over the grip; how far it stays from the middle of his head */
@@ -135,6 +135,7 @@ export function assembleSoldier(body: THREE.Object3D, anims: THREE.AnimationClip
     const at = (k: string) => (m.children.find((c) => c.name === k || c.name.startsWith(`${n}${k}`) || c.name === `${n}.${k}`)?.position ?? V()).clone()
     arms[n] = { near: m, far: (gun.getObjectByName(`${n}-far`) as THREE.Mesh | undefined) ?? m, support: at('support'), muzzle: at('muzzle') }
     for (const c of [...m.children]) m.remove(c)
+    for (const o of [arms[n]!.near, arms[n]!.far]) coilOf(o.geometry, COILS[n]?.from)
   }
   const rifle = arms.rifle.near, rifleFar = arms.rifle.far, { support, muzzle } = arms.rifle, { base, own, enemy, fallen } = kits.rifleman
   const gm = rifle.material as THREE.MeshStandardMaterial
@@ -211,12 +212,19 @@ const q1 = Q(), q2 = Q(), q3 = Q(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 =
 /** m the hips may sink to keep a planted foot where it is; past SINK that foot lifts */
 const SINK = 0.06, MAX_SINK = 0.18
 
-const ARM_STATES = ['aim', 'fire', 'low', 'reload', 'hit', 'throw', 'heal', 'knife'] as const
+const ARM_STATES = ['aim', 'fire', 'low', 'reload', 'hit', 'throw', 'heal', 'knife', 'recharge'] as const
 /** parts of a reload between which the left hand leaves the gun for the magazine */
 const MAG_OUT = [0.14, 0.75] as const
+/** a recharge: how far the barrel goes down, when his left hand leaves for the lever, has it, has pulled it, lets go and is
+ *  back under the gun (parts of it), and how far it pulls */
+const TIP = Math.PI / 9, LEVER = [0.06, 0.16, 0.26, 0.8, 0.92] as const, PULL = 0.055
 /** the throw clip's second at which his arm is back, and how fast it plays */
 const THROW_FROM = 0.28, THROW_RATE = 1.35
 /** m: what he carries on his back keeps a class off the ground when he lies on it */
+/** where the energy core hangs, standing still: metres to his left, up and behind, on the belt under what he has on his back */
+const CORE: Record<SoldierClass, readonly [number, number, number]> = { rifleman: [0.19, 0.98, -0.22], heavy: [0.19, 0.98, -0.24], medic: [0.19, 0.98, -0.22], engineer: [0.19, 0.98, -0.22], infiltrator: [0.19, 0.98, -0.19] }
+/** m: how far it holds his hips off the floor when he lies on it */
+const CORE_LIE = 0.1
 const BACK: Record<SoldierClass, number> = { rifleman: 0, heavy: 0.13, medic: 0.12, engineer: 0.17, infiltrator: 0 }
 
 export class SiegeSoldier {
@@ -232,6 +240,9 @@ export class SiegeSoldier {
   readonly far: THREE.SkinnedMesh
   readonly gun: THREE.Mesh
   readonly gunFar: THREE.Mesh
+  /** the energy core on his belt: there exactly while he carries a gun that needs it */
+  core = false
+  private coreNear: THREE.Mesh | null = null; private coreFar: THREE.Mesh | null = null; private farNow = false; private readonly corePlace = new THREE.Matrix4()
   readonly bones: THREE.Bone[]
   /** read back by the check harness: the balls of both feet, the barrel's direction and the muzzle, world space */
   readonly feet = [V(), V()]
@@ -243,7 +254,8 @@ export class SiegeSoldier {
   private reloadT = 0; private hitT = 9; private fireT = 9; private dieT = -1; private dieClip = 'die_back'
   private hx = 0; private hz = 1
   private wish: 'aim' | 'fire' | 'low' | 'heal' = 'aim'
-  private asked: 'reload' | 'hit' | 'throw' | 'knife' | null = null
+  private chargeT = 0; private charging: GunName = 'rifle'; private own: THREE.MeshStandardMaterial | null = null
+  private asked: 'recharge' | 'reload' | 'hit' | 'throw' | 'knife' | null = null
   private throwT = 9; private stabT = 9; private kneel = 0; private healT = 0
   private x = 0; private z = 0
   private legLen: [number, number][]
@@ -260,6 +272,8 @@ export class SiegeSoldier {
     this.near = mesh(this.kit.worn.near[this.armour]); this.far = mesh(this.kit.worn.far[this.armour]) // never the bare file: it holds all three sets of plates at once
     const g = (m: THREE.Mesh) => { const s = new THREE.Mesh(m.geometry, m.material); s.castShadow = true; this.bones[art.id.weapon].add(s); return s }
     this.gun = g(art.rifle); this.gunFar = g(art.rifleFar)
+    const c = art.arms['energy-core']
+    if (c) [this.coreNear, this.coreFar] = [c.near, c.far].map((m) => { const s = new THREE.Mesh(m.geometry, m.material); s.castShadow = true; s.visible = s.matrixAutoUpdate = false; this.bones[art.id.Hips].add(s); return s })
     const len = (n: string) => art.restP[art.id[n]].length()
     this.legLen = [[len('LeftLeg'), len('LeftFoot')], [len('RightLeg'), len('RightFoot')]]
     this.armLen = [len('LeftForeArm'), len('LeftHand')]
@@ -269,16 +283,20 @@ export class SiegeSoldier {
   private foe = false
   private get kit(): SoldierKit { return this.art.kits[this.cls] ?? this.art.kits.rifleman }
   setTeam(enemy: boolean): void { this.foe = enemy; this.near.material = this.far.material = enemy ? this.kit.enemy : this.kit.own }
-  /** His class, the gun he carries and the armour he wears: what he starts with, unless told. */
-  setKit(cls: SoldierClass, gun: GunName = START_GUN[cls], armour: 0 | 1 | 2 = START_ARMOUR[cls]): void {
+  /** His class, the gun he carries and the armour he wears: what he starts with, unless told. `core`: an energy core on
+   *  his belt; say so when the gun in his hands needs none but another one he carries does. */
+  setKit(cls: SoldierClass, gun: GunName = START_GUN[cls], armour: 0 | 1 | 2 = START_ARMOUR[cls], core = isEnergy(gun)): void {
     this.motion.top = TOPS[cls]
     if (cls !== this.cls || armour !== this.armour) { this.cls = cls; this.armour = armour; this.near.geometry = this.kit.worn.near[armour]; this.far.geometry = this.kit.worn.far[armour]; this.setTeam(this.foe) }
-    this.gunName = gun; this.hold(gun)
+    this.gunName = gun; this.hold(gun); this.core = core
+    this.corePlace.copy(this.art.inverses[this.art.id.Hips]).multiply(bm.makeTranslation(...CORE[cls]))
+    for (const m of [this.coreNear, this.coreFar]) m?.matrix.copy(this.corePlace)
+    this.setFar(this.farNow)
   }
   private hold(n: GunName | ToolName): void { if (n === this.held) return; this.held = n; const a = this.arm; this.gun.geometry = a.near.geometry; this.gunFar.geometry = a.far.geometry }
   private get arm(): ArmArt { return this.art.arms[this.held] ?? this.art.arms.rifle }
   get reloadS(): number { return GUN_ART[this.gunName].reload }
-  setFar(far: boolean): void { this.near.visible = this.gun.visible = !far; this.far.visible = this.gunFar.visible = far }
+  setFar(far: boolean): void { this.farNow = far; if (this.coreNear && this.coreFar) { this.coreNear.visible = this.core && !far; this.coreFar.visible = this.core && far } this.near.visible = this.gun.visible = !far; this.far.visible = this.gunFar.visible = far }
   get dead(): boolean { return this.dieT >= 0 }
   /** the clip he falls by */
   get falls(): string { return this.dieClip }
@@ -290,7 +308,16 @@ export class SiegeSoldier {
     this.aw.fill(0); this.aw[0] = 1; this.hitT = this.fireT = 9; this.dieT = -1; this.reloadT = 0; this.throwT = this.stabT = 9; this.kneel = this.healT = 0; this.asked = null; this.hold(this.gunName); this.setTeam(this.foe)
   }
   shot(): void { this.fireT = 0 }
-  reload(): void { if (!this.dead) this.asked = 'reload' }
+  /** a new magazine; an energy gun is charged from the core on his belt instead */
+  reload(): void { if (!this.dead) this.asked = isEnergy(this.gunName) ? 'recharge' : 'reload' }
+  /** how far his gun's coil is out: 1 dark, 0 pale */
+  get dim(): number { return this.dead || !COILS[this.held] ? 0 : smooth(this.chargeT, 0, 0.12) * (1 - smooth(this.chargeT, this.reloadS - COIL_S, this.reloadS)) * Math.min(1, this.aw[8] * 1.5) }
+  /** that, on the gun in his own hands (the Menagerie's man; siegeCrowd.ts tints its batch instead) */
+  glow(): void {
+    const d = this.dim; if (!this.own && !d) return
+    if (!this.own) { this.own = coilPaint((this.gun.material as THREE.MeshStandardMaterial).clone(), true); this.gun.material = this.gunFar.material = this.own }
+    this.own.userData.coil.value = 1 - d * COIL_DARK
+  }
   /** throws a grenade where he points: it leaves his hand THROW_OUT later */
   throws(): void { if (!this.dead) this.asked = 'throw' }
   /** one blow with the blade, straight ahead: it lands STAB_HIT later */
@@ -313,10 +340,15 @@ export class SiegeSoldier {
       m.update(dt, x, z, vx, vz, aim, o.sprint, o, this.cls === 'heavy' ? 1 : 0)
       this.wish = m.state === 'sprint' ? 'low' : o.heal ? 'heal' : o.firing ? 'fire' : 'aim'
       const a = this.arms, done = ARMS.names[a.s] === 'reload' ? this.reloadT >= this.reloadS : ARMS.names[a.s] === 'throw' ? this.throwT >= THROW_S : ARMS.names[a.s] === 'knife' ? this.stabT >= STAB_S : this.hitT >= 0.3
-      if (this.asked) { a.request(ARMS.ids[this.asked], this.t); this.asked = null }
+      const charging = ARMS.names[a.target] === 'recharge' && (!this.asked || this.asked === 'recharge')
+      if (charging) { this.asked = null // until it is charged, he runs or he takes another gun
+        if (this.wish === 'low') a.request(ARMS.ids.low, this.t)
+        else if (ARMS.names[a.s] === 'recharge' && (this.chargeT >= this.reloadS || this.charging !== this.gunName)) a.request(ARMS.ids.aim, this.t)
+      } else if (this.asked) { if (this.asked === 'recharge' && ARMS.names[a.target] !== 'recharge') { this.chargeT = 0; this.charging = this.gunName } a.request(ARMS.ids[this.asked], this.t); this.asked = null }
       else if (ARMS.names[a.target] !== 'hit' && !(ONCE.has(ARMS.names[a.target]) && !(ONCE.has(ARMS.names[a.s]) && done))) a.request(ARMS.ids[this.wish], this.t)
       const was = a.s
       a.step(this.t, 0, done)
+      this.chargeT += dt
       if (a.s !== was && ARMS.names[a.s] === 'reload' && ARMS.names[was] !== 'hit') this.reloadT = 0
       if (ARMS.names[a.s] === 'reload') this.reloadT += dt
       if (a.s !== was && ARMS.names[a.s] === 'throw') this.throwT = 0
@@ -346,7 +378,7 @@ export class SiegeSoldier {
     const st = ARMS.names[this.arms.s], fade = Math.max(0.03, this.arms.fade || 0.1)
     for (let i = 0; i < ARM_STATES.length; i++) { const on = ARM_STATES[i] === st ? 1 : 0, d = dt / fade; this.aw[i] = on ? Math.min(1, this.aw[i] + d) : Math.max(0, this.aw[i] - d); sum += this.aw[i] }
     if (sum < 1e-6) { this.aw[0] = 1; sum = 1 }
-    const w = (i: number) => this.aw[i] / sum, aimW = w(0) + w(1) + w(6) + w(7), sway = (1 - m.still) * 0.3
+    const w = (i: number) => this.aw[i] / sum, aimW = w(0) + w(1) + w(6) + w(7) + w(8), sway = (1 - m.still) * 0.3
     U.clear()
     if (aimW) U.add(art.clips.idle, this.t, aimW * (1 - sway))
     if (w(3)) U.add(art.clips.reload, (this.reloadT / this.reloadS) * art.clips.reload.dur, w(3))
@@ -365,8 +397,8 @@ export class SiegeSoldier {
     M.hips.copy(L.hips); M.pack.copy(L.pack)
     M.hips.y -= m.drop * load
     // a blow with the blade: the arm goes back with the shoulder, then all of him goes in behind it
-    const cut = w(7) * load, back = cut * smooth(this.stabT, 0, 0.09) * (1 - smooth(this.stabT, 0.09, 0.17)), jab = cut * smooth(this.stabT, 0.09, 0.18) * (1 - smooth(this.stabT, 0.28, STAB_S)), wind = jab * 0.7 - back * 0.65, lunge = jab * 0.3 - back * 0.05
-    M.hips.x += Math.sin(twist) * lunge; M.hips.z += Math.cos(twist) * lunge; M.hips.y -= Math.abs(jab) * 0.07
+    const cut = w(7) * load, back = cut * smooth(this.stabT, 0, 0.09) * (1 - smooth(this.stabT, 0.09, 0.17)), jab = cut * smooth(this.stabT, 0.09, 0.18) * (1 - smooth(this.stabT, 0.28, STAB_S)), tug = w(8) * load * this.pull, wind = jab * 0.7 - back * 0.65 + tug * 0.16, lunge = jab * 0.3 - back * 0.05
+    M.hips.x += Math.sin(twist) * lunge; M.hips.z += Math.cos(twist) * lunge; M.hips.y -= Math.abs(jab) * 0.07 + tug * 0.02 // his shoulder goes back with the lever, and his weight down
     M.hips.x += lx * 0.3 + hc * kick * 0.05; M.hips.z += lz * 0.3 + hs * kick * 0.05
     for (let b = 0; b < M.q.length; b++) M.q[b].copy(UPPER[art.names[b]] ?? true ? U.q[b] : L.q[b])
     const hq = M.q[id.Hips].copy(L.q[id.Hips]).premultiply(q2)
@@ -399,6 +431,12 @@ export class SiegeSoldier {
       q3.premultiply(q2.setFromAxisAngle(v2.set(Math.cos(yaw), 0, -Math.sin(yaw)), pitch * 0.9 * pw)) // about his own right
       q3.premultiply(q2.setFromAxisAngle(UP, wrap(twist + wind - yaw) * pw))
     }
+    // he charges an energy gun: the barrel goes down in his right hand
+    const tip = w(8) * load
+    if (tip > 1e-3) {
+      const h = id.RightHand; v1.set(0, 0, 1).applyQuaternion(M.mq[id.weapon]); const yaw = Math.atan2(v1.x, v1.z)
+      M.mq[h].premultiply(q2.setFromAxisAngle(v2.set(Math.cos(yaw), 0, -Math.sin(yaw)), TIP * tip)); M.q[h].copy(lq1.copy(M.mq[art.parent[h]]).invert()).multiply(M.mq[h]); this.holdGun()
+    }
     const tube = this.held === 'launcher' && !this.dead
     // the head looks where he aims
     const hd = id.Head, nk = id.Neck
@@ -418,7 +456,7 @@ export class SiegeSoldier {
     else if (this.held === 'blade') this.stab(v1.add(v2.set(jab * 0.13, back * 0.06 + jab * 0.1, jab * 0.46 - back * 0.2)), wind, hold)
     else if (v1.lengthSq() > 1e-8) { M.mp[id.weapon].add(v1.applyQuaternion(M.mq[id.weapon])); if (hold > 0.02) this.rightArm(hold); this.localPos(id.weapon) } else this.bones[id.weapon].position.copy(art.restP[id.weapon])
     const r = this.reloadT / this.reloadS, away = ga.mag ? w(3) * smooth(r, MAG_OUT[0], MAG_OUT[0] + 0.08) * (1 - smooth(r, MAG_OUT[1], MAG_OUT[1] + 0.1)) : 0
-    if (this.held !== 'blade') this.leftArm((1 - away) * load * (tube ? 1 : (1 - w(2) * 0.15) * (1 - w(5))))
+    if (this.held !== 'blade') this.leftArm((1 - away) * load * (tube ? 1 : (1 - w(2) * 0.15) * (1 - w(5))), tip)
     if (this.dead) this.fall()
     // to the bones
     for (let b = 0; b < M.q.length; b++) this.bones[b].quaternion.copy(M.q[b])
@@ -431,7 +469,7 @@ export class SiegeSoldier {
 
   /** how dull his paint is, 0 alive to 1 a corpse, and where the gun is: for a batch (siegeCrowd.ts), set by writeBones */
   get dull(): number { const f = this.dead ? Math.floor(smooth(this.dieT, 0.1, 0.8) * DULL.length) : 0; return f ? DULL[f - 1] : 0 }
-  readonly gunAt = new THREE.Matrix4()
+  readonly gunAt = new THREE.Matrix4(); readonly coreAt = new THREE.Matrix4()
   /** This frame's bones in the world, three rows of four numbers a bone from out[at]: a batch draws many men at once
    *  from them, without a scene object each. */
   writeBones(out: Float32Array, at: number): void {
@@ -441,6 +479,7 @@ export class SiegeSoldier {
       M.mp[b].copy(o.position).applyQuaternion(pq).add(pp); M.mq[b].multiplyQuaternions(pq, o.quaternion) // parents come first
       bm.compose(M.mp[b], M.mq[b], ONE)
       if (b === id.weapon) this.gunAt.copy(bm)
+      if (b === id.Hips && this.core) this.coreAt.multiplyMatrices(bm, this.corePlace)
       const e = bm.multiply(inverses[b]).elements, k = at + b * 12
       out[k] = e[0]; out[k + 1] = e[4]; out[k + 2] = e[8]; out[k + 3] = e[12]; out[k + 4] = e[1]; out[k + 5] = e[5]; out[k + 6] = e[9]; out[k + 7] = e[13]; out[k + 8] = e[2]; out[k + 9] = e[6]; out[k + 10] = e[10]; out[k + 11] = e[14]
     }
@@ -571,11 +610,17 @@ export class SiegeSoldier {
     const M = this.mix, { id, gripP } = this.art, hd = id.RightHand
     this.reachFor('Right', v2.copy(M.mp[id.weapon]).sub(v3.copy(gripP).applyQuaternion(M.mq[hd])), M.mq[hd], 1, k)
   }
-  /** the left hand on the gun's fore-end */
-  private leftArm(k: number): void {
+  /** how far the lever is pulled now */
+  private get pull(): number { const r = this.chargeT / this.reloadS; return smooth(r, LEVER[1], LEVER[2]) * (1 - 0.35 * smooth(r, LEVER[2], LEVER[2] + 0.12)) * (1 - smooth(r, LEVER[3], LEVER[3] + 0.06)) }
+  /** the left hand on the gun's fore-end, or on its lever */
+  private leftArm(k: number, tip = 0): void {
     if (k < 1e-3) return
-    const M = this.mix, { id, leftQ } = this.art, g = id.weapon, hq = lq1.copy(M.mq[g]).multiply(leftQ), palm = v2.copy(PALM).applyQuaternion(hq)
-    this.reachFor('Left', v1.copy(this.arm.support).applyQuaternion(M.mq[g]).add(M.mp[g]).sub(palm).lerpVectors(M.mp[id.LeftHand], v3.copy(v1), k), hq, k, 1)
+    const M = this.mix, { id, leftQ } = this.art, g = id.weapon, at = COILS[this.held]?.lever, r = this.chargeT / this.reloadS, on = at ? smooth(r, LEVER[0], LEVER[1]) * (1 - smooth(r, LEVER[3], LEVER[4])) * Math.min(1, tip * 1.3) : 0
+    const hq = lq1.copy(M.mq[g]); if (on) hq.multiply(lq2.setFromAxisAngle(av.set(0, 0, 1), on * 1.2)) // palm up under the gun, then flat on its side
+    hq.multiply(leftQ)
+    const palm = v2.copy(PALM).applyQuaternion(hq); v1.copy(this.arm.support)
+    if (at && on) { v1.lerp(v3.set(at[0], at[1], at[2] - PULL * this.pull), on); v1.x += Math.sin(on * Math.PI) * 0.05 } // round the gun's side, not through it
+    this.reachFor('Left', v1.applyQuaternion(M.mq[g]).add(M.mp[g]).sub(palm).lerpVectors(M.mp[id.LeftHand], v3.copy(v1), k), hq, k, 1)
   }
   private reachFor(side: 'Left' | 'Right', t: THREE.Vector3, hq: THREE.Quaternion, k: number, down: number): void {
     const M = this.mix, { id } = this.art, sh = id[`${side}Arm`], el = id[`${side}ForeArm`], hd = id[`${side}Hand`], [a, b] = this.armLen
@@ -598,15 +643,32 @@ export class SiegeSoldier {
     const c = this.art.clips[this.dieClip], D = this.legs, M = this.mix, k = smooth(this.dieT, 0, 0.16)
     D.clear(); D.add(c, Math.min(1, this.dieT / DIE_S) * c.dur, 1); D.normalize()
     for (let b = 0; b < M.q.length; b++) if (b !== this.art.id.weapon) M.q[b].slerp(D.q[b], k)
-    if (this.dieClip === 'die_back') D.hips.y += BACK[this.cls] * smooth(this.dieT, 0.5, 0.9) // what he has on his back is under him
+    if (this.dieClip === 'die_back') D.hips.y += Math.max(BACK[this.cls], this.core ? CORE_LIE : 0) * smooth(this.dieT, 0.5, 0.9) // what he has on his back is under him
     M.hips.lerp(D.hips, k); M.pack.lerp(D.pack, k)
     M.fk(0); this.holdGun(); this.bones[this.art.id.weapon].position.copy(this.art.restP[this.art.id.weapon])
   }
 }
 const ONCE = new Set(['reload', 'throw', 'knife'])
 /** the left palm from its wrist, in the hand's own frame */
-const PALM = V(0.0, 0.085, 0.03)
+export const PALM = V(0.0, 0.085, 0.03)
 const LEGS = new Set(['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase', 'Hips', 'pack', 'gear_l', 'gear_r'])
 const UPPER: Record<string, boolean> = Object.fromEntries([...LEGS].map((n) => [n, false]))
 const bm = new THREE.Matrix4(), ONE = V(1, 1, 1)
 const bq = Q(), sq1 = Q(), sq2 = Q(), sq3 = Q(), sq4 = Q(), sq5 = Q(), sq6 = Q(), sq7 = Q(), sq8 = Q(), sq9 = Q(), lq1 = Q(), lq2 = Q(), lq3 = Q(), v4q = Q(), av = V(), av2 = V(), av3 = V()
+
+/** how dark a coil goes while the gun is charged: this part of its paint is taken away */
+export const COIL_DARK = 0.86
+/** marks the corners of an arm's shape that are its coil (a number for each: 1 there, 0 elsewhere) */
+function coilOf(g: THREE.BufferGeometry, from = Infinity): void { const p = g.getAttribute('position'), o = new Float32Array(p.count); for (let i = 0; i < p.count; i++) o[i] = p.getZ(i) >= from ? 1 : 0; g.setAttribute('coil', new THREE.BufferAttribute(o, 1)) }
+/** The guns' paint when a coil can go dark: by each copy's colour in a batch, or (`one`) by userData.coil, 1 pale. */
+export function coilPaint<T extends THREE.Material>(m: T, one = false): T {
+  m.userData = { coil: { value: 1 } }
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uCoil = m.userData.coil
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float coil; varying float vCoil; uniform float uCoil;')
+      .replace('#include <color_vertex>', one ? 'vCoil = mix(1., uCoil, coil);' : '#include <color_vertex>\nvCoil = mix(1., vColor.r, coil); vColor.rgb = vec3(1.);')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCoil;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vCoil;')
+  }
+  m.customProgramCacheKey = () => `siege-coil${one}`
+  return m
+}

@@ -1,4 +1,5 @@
-"""Nexin Siege, plan step 4: money, the shop, carried weight and classes (docs/arcade/nexin-siege-balance.md 4 to 6)."""
+"""Nexin Siege, plan steps 4 and 6b: money, the shop, carried weight, classes, ammo that costs money and energy guns with their core
+(docs/arcade/nexin-siege-balance.md 4 to 6 and its last section)."""
 import asyncio
 import json
 
@@ -6,7 +7,7 @@ import pytest
 from prometheus_client import REGISTRY
 
 from arcade.games import siege_data as D
-from arcade.games.siege_gear import AMMO, Pack, price
+from arcade.games.siege_gear import AMMO, Pack, price, sets
 from arcade.tools import siege_move_record
 
 from .conftest import Clock, Sock, lineup, make_room, seat
@@ -39,11 +40,11 @@ def test_the_start_kits_weigh_what_the_numbers_say():
 @pytest.mark.parametrize("job, more, kg", [
     ("rifleman", ["battle", "plate"], 34.5), ("rifleman", ["battle", "plate", "shotgun"], 40), ("heavy", ["launcher", "rocket", "rocket"], 49),
     ("heavy", ["launcher", "plate"], 57), ("medic", ["combat", "shotgun"], 28.5),
-    ("infiltrator", ["plasma", "vest"], 25), ("infiltrator", ["grenade", "grenade", "medkit", "plasma"], 22)])
+    ("infiltrator", ["plasma", "vest"], 29), ("infiltrator", ["grenade", "grenade", "medkit", "plasma", "-smg"], 21), ("infiltrator", ["plasma", "-smg"], 18)])
 def test_full_kits_weigh_what_the_numbers_say(job, more, kg):
     p = Pack(job)
     p.money = 9999
-    assert all(p.buy(k) for k in more)
+    assert all(p.put(k[1:]) if k[0] == "-" else p.buy(k) for k in more)
     assert p.weight() == pytest.approx(kg)
 
 
@@ -73,7 +74,7 @@ def test_the_first_click_is_possible_at_second_zero_for_every_class_and_overload
         p.money = 9999
         for _ in range(9):  # and all the sets after it
             for k in p.missing():
-                assert p.buy(k)
+                assert p.put(k[1:]) if k[0] == "-" else p.buy(k)
         assert p.missing() == [] and p.weight() <= p.j.limit
 
 
@@ -104,7 +105,7 @@ def test_a_large_gun_takes_the_others_place_and_everything_bought_stays_yours():
     assert s.alive and s.pack.carried == ["rifle", "shotgun", "pistol"] and {"battle", "smg"} <= s.pack.bought and s.money >= was
 
 
-def test_the_start_kits_ammo_comes_back_for_nothing_but_what_you_bought_and_used_is_gone():
+def test_grenades_come_back_for_nothing_and_ammo_only_for_money():
     g, s = shopper(money=500)
     assert g.shop(s, "buy", ["grenade", "ammo-rifle"])
     assert (s.grenades, s.spare) == (3, 150)
@@ -116,7 +117,166 @@ def test_the_start_kits_ammo_comes_back_for_nothing_but_what_you_bought_and_used
     put(g, "p1", *HAVEN)
     for _ in range(20):
         g.step(D.DT)
-    assert (s.ammo, s.spare, s.grenades) == (30, 120, 2)
+    assert (s.ammo, s.spare, s.grenades) == (3, 0, 2)  # the safe area gives no ammo
+    s.pack.money = 25
+    g.command("p1", {"act": "fill"})
+    assert (s.ammo, s.spare, s.money) == (30, 33, 5)  # as far as the money goes
+    s.pack.money = 500
+    g.command("p1", {"act": "fill"})
+    assert (s.ammo, s.spare, s.money) == (30, 93, 480)  # and no magazine more than it takes
+    g.command("p1", {"act": "fill"})
+    assert s.money == 480
+    put(g, "p1", *FIELD)
+    s.spare = 0
+    g.command("p1", {"act": "fill"})
+    assert s.spare == 0
+
+
+def dies(g, s, steps=round(10.5 * 30)):
+    s.hp = 0.1
+    g.field.harm(s, 5, 0.0, None, s.x, s.y)
+    assert not s.alive
+    for _ in range(steps):
+        g.step(D.DT)
+    assert s.alive
+
+
+def test_who_comes_back_loads_what_he_has_and_buys_the_rest_if_he_wants_that():
+    g, s = shopper(money=0)
+    s.ammo, s.spare = 4, 40
+    dies(g, s)
+    assert (s.ammo, s.spare, s.pack.spent) == (30, 14 + 30, 10)  # it earns while it waits: one magazine
+    g.command("p1", {"act": "auto", "what": False})
+    s.pack.money, s.ammo, s.spare = 500, 0, 0
+    dies(g, s)
+    assert (s.ammo, s.spare, s.pack.spent) == (0, 0, 0) and s.money >= 500 and s.pack.told()[6:8] == [0, 0]
+    g.command("p1", {"act": "auto", "what": True})
+    dies(g, s)
+    assert (s.ammo, s.spare, s.pack.spent) == (30, 120, 50) and s.pack.told()[6:8] == [1, 50]
+
+
+def test_the_start_gun_is_filled_first_and_nobody_is_slowed_down_by_it():
+    p = Pack("heavy")
+    p.money = 999
+    assert p.buy("launcher")
+    for g in p.guns.values():
+        g.ammo = 0
+        g.spare = min(g.spare, 0)
+    assert p.lacks() == ["ammo-hmg"] * 4 + ["rocket"] * 3
+    p.money = 70
+    assert p.fill() == 60 and p.guns["hmg"].spare == 160 and p.guns["launcher"].ammo == 0 and p.money == 10
+    p.money = 999
+    assert p.fill() == 65 and p.weight() == 45
+    p.grenades = 5
+    for g in p.guns.values():
+        g.ammo = 0
+        g.spare = min(g.spare, 0)
+    assert p.weight() == 40
+    p.grenades = 13  # 48: room for one belt
+    assert p.lacks() == ["ammo-hmg"]
+    p.grenades = 15  # not even for that, but he has nothing to shoot with
+    assert p.lacks() == ["ammo-hmg"]
+    p.guns["launcher"].ammo = 1
+    assert p.lacks() == []
+    p.grenades = 16  # he wants to be too heavy
+    assert len(p.lacks()) == 6
+
+
+def test_a_gun_comes_with_its_standard_spares_once_in_a_match():
+    g, s = shopper(money=5000)
+    assert g.shop(s, "buy", "battle") and s.spare == 45
+    s.ammo = s.spare = 0
+    for _ in range(3):
+        assert g.shop(s, "take", "rifle") and g.shop(s, "take", "battle")
+    assert (s.ammo, s.spare) == (0, 0)
+    g.shop(s, "job", "heavy")
+    s.spare = 0
+    for job in ("medic", "heavy", "rifleman", "heavy"):
+        g.shop(s, "job", job)
+    assert s.w.name == "Machine gun" and s.spare == 0
+
+
+# ------------------------------------------------------------------ energy guns and the core
+def test_the_first_energy_gun_brings_the_core_which_weighs_only_beside_one(monkeypatch):
+    monkeypatch.setattr(D, "OFF", frozenset())
+    p = Pack("infiltrator")
+    p.money = 499
+    assert p.cost("plasma") == 500 and not p.buy("plasma")
+    p.money = 1000
+    assert p.adds("plasma") == 13 and p.buy("plasma") and p.money == 500 and D.CORE in p.bought and p.cored and p.weight() == 23
+    assert p.cost("plasma-carbine") == 200 and p.adds("plasma-carbine") == 3 and p.buy("plasma-carbine") and p.weight() == 26  # one core for both
+    assert not p.buy(D.CORE) and not p.take(D.CORE) and not p.put(D.CORE)
+    assert p.put("plasma") and p.weight() == 18 and p.put("plasma-carbine") and p.weight() == 10 and not p.cored
+    p.set_job("rifleman")
+    assert p.cost("plasma-rifle") == 400 and p.weight() == 16  # the core is kept, through death too
+    p.back()
+    assert D.CORE in p.bought
+
+
+def test_an_energy_gun_has_a_charge_that_comes_back_for_nothing():
+    g, s = shopper("infiltrator", money=500)
+    assert g.shop(s, "buy", ["-smg", "plasma"]) and s.money == 0 and s.pack.carried == ["plasma", "blade", "pistol"]
+    assert (s.ammo, s.spare) == (5, -1) and not [a for a in AMMO if AMMO[a] == "plasma"] and s.pack.lacks() == []
+    put(g, "p1", *FIELD)
+    s.ammo = 1
+    hold(g, "p1", D.RELOAD, 0.0, 2)
+    hold(g, "p1", 0, 0.0, 117)
+    assert s.reload > 0 and s.ammo == 1
+    hold(g, "p1", 0, 0.0, 3)
+    assert s.ammo == 5 and s.spare == -1
+    hold(g, "p1", D.SWAP, 0.0, 2)
+    assert s.doing & 128  # everybody who sees him sees the core, whatever is in his hand
+    assert g.soldiers["p2"].doing & 128 == 0
+
+
+def test_what_makes_room_stays_if_the_money_is_short():
+    g, s = shopper("infiltrator", money=450)
+    assert not g.shop(s, "buy", ["-smg", "plasma"]) and "smg" in s.pack.carried
+    s.pack.grenades, s.pack.kits, s.pack.money = 2, 1, 500
+    assert s.pack.offers() == [("Shoot from afar", ["-smg", "plasma"])]
+
+
+def test_a_gun_can_be_kept_out_of_the_shop_and_a_rifleman_chooses_between_two(monkeypatch):
+    assert not D.OFF
+    monkeypatch.setattr(D, "OFF", frozenset({"plasma-rifle", "plasma-carbine"}))
+    g, s = shopper(money=5000)
+    assert not g.shop(s, "buy", "plasma-rifle") and "plasma-rifle" not in s.pack.told()[4]
+    assert all("Never runs dry" != name for name, *_ in sets("rifleman"))
+    assert g.shop(s, "buy", s.pack.missing()) and [name for name, _ in s.pack.offers()] == ["More punch"]
+    monkeypatch.setattr(D, "OFF", frozenset())
+    assert s.pack.offers() == [("More punch", ["battle"]), ("Never runs dry", ["plasma-rifle"])]
+    assert g.shop(s, "buy", ["plasma-rifle"]) and [name for name, _ in s.pack.offers()] == ["Close quarters"]  # chosen
+
+
+def test_no_ammo_is_sold_for_the_gun_that_the_new_one_replaces():
+    g, s = shopper(money=5000)
+    assert g.shop(s, "buy", s.pack.missing())
+    s.ammo = s.spare = 0
+    s.stow()
+    assert s.pack.offers() == [("More punch", ["battle"]), ("Never runs dry", ["plasma-rifle"])] and s.pack.lacks() == ["ammo-rifle"] * 5
+    g, s = shopper("infiltrator", money=5000)
+    s.grenades, s.pack.kits, s.ammo, s.spare = 2, 1, 0, 0
+    s.stow()
+    assert s.pack.offers() == [("Shoot from afar", ["-smg", "plasma"])]
+
+
+def test_the_free_turret_waits_until_he_can_carry_it():
+    g, s = shopper("engineer", money=5000)
+    for what in ("combat", "sensor"):
+        assert g.shop(s, "buy", what)
+    s.pack.works["turret-gun"] = s.pack.gift = 0
+    s.pack.out = 1  # his turret stands, and he dies with the sensor
+    kg = s.pack.weight()
+    assert kg <= s.pack.j.limit < kg + 10
+    s.pack.back()
+    assert s.pack.count("turret-gun") == 0 and s.pack.weight() <= s.pack.j.limit and not s.pack.short()
+    s.pack.use("sensor")
+    assert s.pack.short()
+    s.pack.refill()
+    assert s.pack.count("turret-gun") == 1 == s.pack.gift and not s.pack.short()
+    s.pack.use("turret-gun")
+    s.pack.refill()
+    assert s.pack.count("turret-gun") == 0  # one a life
 
 
 def test_what_you_leave_behind_does_not_come_back_by_itself():
@@ -124,8 +284,18 @@ def test_what_you_leave_behind_does_not_come_back_by_itself():
     assert g.shop(s, "put", "grenade") and g.shop(s, "put", "grenade") and g.shop(s, "put", "ammo-rifle")
     for _ in range(40):
         g.step(D.DT)
-    assert s.grenades == 0 and s.spare == 90
+    assert s.grenades == 0 and s.spare == 90 and s.pack.lacks() == []  # nor is it bought for him
+    s.spare = 30
+    assert s.pack.lacks() == [] or s.pack.weight() and (s.stow() or s.pack.lacks() == ["ammo-rifle"] * 2)
     assert g.shop(s, "buy", "grenade") and s.grenades == 1
+
+
+@pytest.mark.parametrize("what", ("take", "put", "buy"))
+def test_nothing_happens_for_an_empty_name(what):
+    g, s = shopper("infiltrator")  # without armour, whose name is empty then
+    s.pack.armour = ""
+    was = s.pack.money, list(s.pack.carried)
+    assert not g.shop(s, what, "") and (s.pack.money, list(s.pack.carried)) == was
 
 
 # ------------------------------------------------------------------ classes
@@ -207,7 +377,7 @@ def test_steady_pay_stops_for_who_touches_nothing():
             g.command("p1", {"n": a.last + 1, "k": [D.LEFT if i % 300 < 150 else D.RIGHT, 0], "a": [0.0, 0.0]})
             g.command("p2", {"n": b.last + 1, "k": [0, 0], "a": [0.0, 0.0]})  # an open page, nobody at it
         g.step(D.DT)
-    assert 58 <= a.money - D.MONEY <= 61 and 28 <= b.money - D.MONEY <= 31
+    assert 73 <= a.money - D.MONEY <= 76 and 36 <= b.money - D.MONEY <= 39
 
 
 # ------------------------------------------------------------------ bots
@@ -230,13 +400,68 @@ def test_only_bots_that_like_it_buy_a_shotgun():
     for likes in (True, False):
         g = game(1, soldiers=12)
         b = next(b for b in g.brains.values() if b.s.job == "rifleman")
-        b.close, b.s.pack.money = likes, 5000
+        b.close, b.likes, b.s.pack.money = likes, 0, 5000
         for _ in range(8):  # as many visits to the shop
             b.shop_at = g.t - 1 if g.t > 1 else 0.001
             b.s.x, b.s.y = next((x + w / 2, y + h / 2) for x, y, w, h in g.map.safe)
             g.t += 10
             g._bot_shop(b)
         assert "battle" in b.s.pack.bought and ("shotgun" in b.s.pack.bought) is likes
+
+
+def drained(money, job="rifleman"):
+    """A bot in the field with only the pistol left."""
+    g = game(1, soldiers=12)
+    b = next(iter(g.brains.values()))
+    b.s.pack = Pack(job)
+    b.s.dress()
+    b.shop_at, b.s.alive, b.s.hp, b.s.reload = None, True, b.s.j.health, 0
+    put(g, b.s.pid, *FIELD)
+    b.s.pack.money = money
+    for gun in b.s.guns:
+        gun.ammo = gun.w.magazine if gun.key == "pistol" else 0
+        gun.spare = min(gun.spare, 0)
+    b.s.draw(0)
+    return g, b
+
+
+def test_a_bot_with_only_its_pistol_left_fights_on_and_fetches_ammo_when_it_can_pay():
+    g, b = drained(5)
+    for _ in range(4):
+        b.think(g.field, 50.0, None)
+        assert not b.hides and b.want == "pistol"
+    b.s.draw(len(b.s.guns) - 1)
+    b.think(g.field, 51.0, None)
+    assert not b.hides
+    b.s.pack.money = 200
+    b.think(g.field, 52.0, None)
+    assert b.hides and b.broke  # also with the pistol in its hand
+    put(g, b.s.pid, *HAVEN)
+    for _ in range(6 * 30):
+        g._bot()
+        g.t += D.DT
+        g.field.steps += 1
+    assert b.s.pack.guns["rifle"].ammo == 30 and b.s.pack.guns["rifle"].spare == 120 and not b.hides
+
+
+def test_bots_pay_for_their_ammo_and_half_the_riflemen_take_the_plasma_rifle(monkeypatch):
+    monkeypatch.setattr(D, "OFF", frozenset())
+    got = []
+    for likes in (0, 1):
+        g, b = drained(5000)
+        b.likes, b.close, b.light = likes, False, True
+        put(g, b.s.pid, *HAVEN)
+        b.shop_at = g.t = 1.0
+        g._bot_shop(b)
+        got.append(b.s.pack.carried[0])
+        assert b.s.pack.guns["rifle"].spare == 120 and b.s.money <= 5000 - 50 - 400 - 360
+    assert got == ["battle", "plasma-rifle"]
+    g, b = drained(5000, "medic")
+    b.light, b.close = True, False
+    put(g, b.s.pid, *HAVEN)
+    b.shop_at = g.t = 1.0
+    g._bot_shop(b)
+    assert "plasma-carbine" in b.s.pack.carried
 
 
 def test_money_and_gear_last_one_match():
@@ -249,17 +474,17 @@ def test_the_page_is_told_what_it_has_only_when_that_changed():
     from arcade.games.siege_view import Viewer
     g, s = shopper(money=1000)
     v = Viewer("p1")
-    assert json.loads(g.view_text(v))["w"] == [1, 0, 0, [[1, 30, 120], [8, 12, -1]], [], [0, 0, 0, 0]]
+    assert json.loads(g.view_text(v))["w"] == [1, 0, 0, [[1, 30, 120], [8, 12, -1]], [], [0, 0, 0, 0], 1, 0, [], []]
     g.step(D.DT)
     assert "w" not in json.loads(g.view_text(v))
     g.command("p1", {"act": "buy", "what": ["battle"]})
     got = json.loads(g.view_text(v))
-    assert got["w"] == [1, 0, 0, [[4, 15, 45], [8, 12, -1]], ["battle"], [0, 0, 0, 0]] and got["me"][18] == 4 and got["me"][24] == 500
+    assert got["w"] == [1, 0, 0, [[4, 15, 45], [8, 12, -1]], ["battle"], [0, 0, 0, 0], 1, 0, [[1, 30, 120]], []] and got["me"][18] == 4 and got["me"][24] == 500
     assert "w" not in told(g, "p2").get("e", [{}])[0]
 
 
 def test_every_ammo_has_a_gun():
-    assert set(AMMO.values()) == {k for k in D.WEAPONS if k not in ("pistol", "blade")}
+    assert set(AMMO.values()) == {k for k, w in D.WEAPONS.items() if k not in ("pistol", "blade") and not w.energy}
 
 
 @pytest.mark.asyncio

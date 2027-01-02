@@ -5,9 +5,10 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { ALL } from './menagerieLogic'
 import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, HAS_FLAG, SOLDIER_ACTIONS, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, clearAt, keysAt, shotWay, solidAt, tourKeys } from './siegeArtScript'
-import { STREAK, SiegeShots } from './siegeArtShots'
+import { DROPS, FLARES, STREAK, SiegeShots } from './siegeArtShots'
 import { CLOTH_H, CLOTH_W, buildFlag, clothAt, flagSide, hangDir, type FlagPose } from './siegeKitFlag'
-import { DIE_S, RELOAD_S, SiegeSoldier } from './siegeSoldier'
+import { ARM_NAMES, COILS } from './siegeArtGuns'
+import { DIE_S, PALM, RELOAD_S, SiegeSoldier } from './siegeSoldier'
 import { stickArt } from './siegeStickMan.fixture'
 
 const DT = 1 / 60, off = (s: SiegeSoldier, aim: number) => { const d = Math.atan2(s.barrel.x, s.barrel.z) - aim; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * (180 / Math.PI) }
@@ -110,7 +111,7 @@ describe('a hit on a soldier', () => {
 describe('the Menagerie\'s Siege entries', () => {
   it('are both there for review, and every button has a name and a length', () => {
     const c = ALL.filter((x) => x.vehicle === 'siege')
-    expect(c.map((x) => x.siege).sort()).toEqual(['built', 'engineer', 'heavy', 'infiltrator', 'medic', 'room', 'soldier'])
+    expect(c.map((x) => x.siege).sort()).toEqual(['built', 'engineer', 'heavy', 'infiltrator', 'medic', 'room', 'soldier', 'soldier'])
     for (const x of c) expect(x.review!.length).toBeGreaterThan(1)
     for (const k of [...SOLDIER_GAITS, ...SOLDIER_ACTIONS]) expect(SOLDIER_LABELS[k]).toBeTruthy()
     for (const k of ['turn', 'idle', ...BUILT_ACTIONS]) expect(BUILT_LABELS[k]).toBeTruthy()
@@ -125,4 +126,48 @@ describe('the Menagerie\'s Siege entries', () => {
     expect(laps).toBe(2); expect(flag).toBe(true)
   })
   it('stop shots at walls', () => { expect(solidAt(-10.5, 0)).toBe(true); expect(solidAt(0, 0)).toBe(false); expect(shotWay(0, 0, -1, 0, 30)).toBeCloseTo(10, 0) })
+})
+
+describe('the guns\' file', () => {
+  it('has every gun, tool and the energy core, near and far, and the plasma arms within their triangles', async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node)
+    const fs = await import('node:fs')
+    const b = fs.readFileSync(new URL('../../public/models/siege/arms.glb', import.meta.url)) as Uint8Array, v = new DataView(b.buffer, b.byteOffset)
+    const g = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + v.getUint32(12, true)))) as { nodes: { name: string; mesh?: number }[]; meshes: { primitives: { indices: number }[] }[]; accessors: { count: number }[] }
+    const tris = (n: string) => { const o = g.nodes.find((q) => q.name === n); return o?.mesh === undefined ? 0 : g.meshes[o.mesh].primitives.reduce((s, p) => s + g.accessors[p.indices].count / 3, 0) }
+    for (const n of ARM_NAMES) expect(tris(n), n).toBeGreaterThan(0)
+    for (const [n, near, far] of [['plasma-rifle', 600, 110], ['plasma-carbine', 450, 90], ['energy-core', 200, 40]] as const) { expect(tris(n), n).toBeLessThanOrEqual(near); expect(tris(`${n}-far`), n).toBeLessThanOrEqual(far); expect(tris(`${n}-far`), n).toBeGreaterThan(0) }
+  })
+})
+
+describe('an energy gun', () => {
+  const art = stickArt(), local = (s: SiegeSoldier, n: string) => { s.root.updateMatrixWorld(true); return s.bones[art.names.indexOf(n)].getWorldPosition(new THREE.Vector3()) }
+  const charge = (gun: 'plasma' | 'plasma-rifle' | 'plasma-carbine', vx = 0) => { const s = new SiegeSoldier(art); s.setKit('infiltrator', gun); s.reset(0, 0, 0); let z = 0; const run = (sec: number, o: { sprint?: boolean } = {}, f?: () => void) => { for (let i = 0; i < sec / DT; i++) { z += vx * DT; s.update(DT, 0, z, 0, vx, 0, o); f?.() } }; run(0.5); s.reload(); return { s, run } }
+  it('is charged with a hand on its lever, its barrel down and its coil dark, and is back on aim in time', () => {
+    for (const [gun, S] of [['plasma-rifle', 2.5], ['plasma-carbine', 2.5], ['plasma', 4]] as const) for (const v of [0, MOVE.top]) {
+      const { s, run } = charge(gun, v), lever = COILS[gun]!.lever, hand = () => { s.root.updateMatrixWorld(true); const m = s.bones[art.names.indexOf('weapon')].matrixWorld, h = PALM.clone().applyMatrix4(s.bones[art.names.indexOf('LeftHand')].matrixWorld); return h.distanceTo(new THREE.Vector3(...lever).applyMatrix4(m)) }
+      expect(s.dim).toBe(0)
+      run(0.45); expect(s.dim, gun).toBeGreaterThan(0.9); expect(s.ready).toBe(false)
+      const at: number[] = []; run(S * 0.5, {}, () => at.push(hand())); expect(Math.max(...at) - Math.min(...at), gun).toBeLessThan(0.05); expect(s.barrel.y).toBeLessThan(-0.25)
+      run(S - 0.45 - S * 0.5 - 0.1); expect(s.dim).toBeLessThan(0.35)
+      run(0.5); expect(s.dim).toBe(0); expect(s.ready, gun).toBe(true); expect(off(s, 0)).toBeLessThan(10)
+    }
+  })
+  it('never jumps while it is charged, and a sprint or another gun ends it within 0.2 s', () => {
+    for (const how of ['full', 'sprint', 'pistol'] as const) {
+      const { s, run } = charge('plasma-rifle', how === 'sprint' ? MOVE.sprint : 0); let was: THREE.Vector3 | null = null, most = 0
+      const look = () => { const h = local(s, 'LeftHand').sub(local(s, 'Spine2')); if (was) most = Math.max(most, h.distanceTo(was)); was = h }
+      run(1, {}, look); expect(s.dim).toBeGreaterThan(0.9)
+      if (how === 'pistol') { s.setKit('infiltrator', 'pistol'); was = null }
+      run(0.3, { sprint: how === 'sprint' }, look); if (how !== 'full') expect(s.dim, how).toBe(0)
+      run(2, { sprint: how === 'sprint' }, look); expect(most, how).toBeLessThan(0.12)
+    }
+  })
+  it('fills the air with drops and blots without running out: 32 men, one draw call more', () => {
+    const S = new SiegeShots(); for (let i = 0; i < 300; i++) S.drop(i, 1, 0, 1, 0, 3, i % 2 ? 'plasma-rifle' : 'plasma-carbine'); for (let i = 0; i < 90; i++) S.flares(i, 1, 0, 1, 0)
+    S.update(DT); const n = S.root.children.map((o) => (o as THREE.InstancedMesh).count)
+    expect(DROPS).toBeGreaterThanOrEqual(130); expect(FLARES).toBeGreaterThanOrEqual(48); expect(n).toContain(DROPS); expect(n).toContain(FLARES)
+    const g = S.root.children.find((o) => (o as THREE.InstancedMesh).count === DROPS) as THREE.InstancedMesh; expect(g.geometry.getAttribute('position').count / 3).toBeLessThanOrEqual(40)
+    S.update(DT); expect(g.count).toBe(0)
+  })
 })

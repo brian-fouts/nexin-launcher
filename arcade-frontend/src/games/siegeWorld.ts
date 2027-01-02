@@ -85,7 +85,7 @@ export interface Man {
   n: number; mate: boolean; x: number; y: number;
   /** how he moves where he is shown */
   vx: number; vy: number; a: number; ta: number; firing: boolean; hp: number;
-  /** class, weapon and armour as one number (siegeGear.ts looks); 1 he heals, 2 he uses a medkit, 4 he builds, 8 he turns invisible (a mate: or is), 16 he looks through a scope, 32 a sensor finds him */
+  /** class, weapon and armour as one number (siegeGear.ts looks); 1 he heals, 2 he uses a medkit, 4 he builds, 8 he turns invisible (a mate: or is), 16 he looks through a scope, 32 a sensor finds him, 64 he has an energy core on him */
   look: number; heals: number;
   /** where he was, by the server's steps, the newest last */
   way: { s: number; x: number; y: number }[];

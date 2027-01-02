@@ -57,8 +57,22 @@ describe("Nexin Siege's HUD", () => {
     dom.dispatch(cell(/Battle rifle/), "pointerdown"); expect(sent.length).toBe(2); // 500, and he has 400
     dom.dispatch(cell(/Combat/), "pointerdown", { button: 2 }); expect(sent.length).toBe(2);
     dom.dispatch(cell(/Combat/), "pointerenter"); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 \+ 6 = 22 of 35 kg. Full speed/); // the effect, before you buy
-    (dom.hud.all("sg-put")[4] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
+    (dom.hud.all("sg-put")[5] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
     expect(outside).toEqual([]); pack = stock("rifleman", { money: 0, bought: ["combat"], armour: "vest" }); show({ haven: true }); dom.dispatch(cell(/Combat/), "pointerdown"); expect(sent[2]).toEqual({ act: "take", what: "combat" });
+  });
+  it("fills up your ammo with one click, says what it costs, and lets you switch buying by itself off", () => {
+    show({ haven: true }); h.toggle("shop"); const load = dom.hud.all("sg-load")[0], auto = dom.hud.all("sg-auto")[0]; expect(words(load)).toMatch(/Ammo is full/); dom.dispatch(load, "pointerdown"); expect(sent).toEqual([]);
+    pack.guns[0] = [1, 7, 103]; show({ haven: true }); expect(words(dom.hud.all("sg-card")[1])).toMatch(/\+0\.8 kg/);
+    pack.guns[0] = [1, 0, 30]; pack.money = 15; show({ haven: true }); expect(words(load)).toMatch(/Fill up ammo: 10 of 40/); pack.money = 400; show({ haven: true }); expect(words(load)).toMatch(/Fill up ammo for 40/); expect(words(dom.hud.all("sg-set")[0])).toMatch(/4 magazines/); dom.dispatch(load, "pointerdown"); expect(sent).toEqual([{ act: "fill" }]);
+    expect(words(auto)).toMatch(/Buy ammo when I come back/); expect(auto.classList.contains("on")).toBe(true); dom.dispatch(auto, "pointerdown"); expect(sent[1]).toEqual({ act: "auto", what: false });
+    pack = stock("infiltrator", { guns: ["plasma", "blade", "pistol"] }); show({ haven: true }); expect(words(load)).toMatch(/You need no ammo/);
+    pack = stock("rifleman", { old: true }); show({ haven: true }); expect((dom.hud.all("sg-ammo")[0] as any).hidden).toBe(true); // the server of the release before knows neither
+  });
+  it("says in the HUD that the ammo is out, what it cost, and that an energy gun recharges", () => {
+    show({ dry: 10 }); expect(words(dom.hud.children[1])).toMatch(/Out of ammo.*pistol never runs out/); show({ dry: 10, haven: true, money: 50 }); expect(words(dom.hud.children[1])).toMatch(/fill up your ammo/); show({ dry: 10, haven: true, money: 2 }); expect(words(dom.hud.children[1])).toMatch(/You earn money all the time/);
+    h.paid("ammo", -40); show(); expect(words(dom.hud.children[1])).toMatch(/Ammo: -40/);
+    pack = stock("infiltrator", { guns: ["plasma", "blade", "pistol"] }); show({ cls: "Infiltrator", reload: 60, charges: true }); expect(words(dom.hud.children[1])).toMatch(/Recharging/); expect(words(dom.hud.all("cmdtile")[0])).toMatch(/charging/); show({ ammo: 4 }); expect(words(dom.hud.all("cmdtile")[0])).not.toMatch(/\d \/ /);
+    expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); // in the bars, not over the play view
   });
   it("lets you choose one of five classes", () => {
     show({ haven: true }); h.toggle("classes"); const jobs = dom.hud.all("sg-job"); expect(jobs.length).toBe(5); expect(jobs[0].classList.contains("max")).toBe(true); expect(words(jobs[1])).toMatch(/Heavy.*130 health.*50 kg/);

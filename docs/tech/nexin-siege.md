@@ -292,6 +292,14 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Look-back.** The blade and the plasma bolt meet others where the attacker's page showed them (`Field.ago`, `Body.was`), as every shot does: 4 steps for people. Nothing of it is told to a page; the leak tests send `v` throughout.
 - **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
 - **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
+
+## Step 6b as built (2027-01-02)
+- **On the wire:** `w` has four more entries at its end: ammo is bought by itself (1 or 0), what that cost the last time, the guns he had and hasn't on him `[gun, rounds, spare]`, and for which guns he wants fewer magazines. An energy gun is a
+  gun with spare -1, as the pistol, so an older page shows its charge and recharges it. `doing` has bit 128: an energy core on him, for the model on his belt. From the page: `{act: "fill"}`, `{act: "auto", what: true or false}`, and `-smg` in a `buy` list: that
+  stays behind, if the money is enough for all of it.
+- **Older page, new server:** it shows old prices and its set button sends what it knows; the server charges the real ones. **New page, older server:** `w` ends after the builds, so the page hides the ammo buttons and counts no core.
+- **Same answers on both sides:** `siegeMove.fixture.json` has 80 packs with what the server would offer, its price and weight; `siegeGear.test.ts` must get the same.
+- `siegeLive.fixture.json` is main's server at d7719a78 (step 6 as released).
 - **Cost.** Step 5's table below says 32 people, but a match seats 24: it was 24 soldiers and 8 pages without one. Measured anew with a real 32 (the cap lifted in the measuring script only), processor time, median / 95%, main at 7593d2ee to step 6:
   a step 0.33 / 0.45 to 0.35 / 0.47 ms, all views 1.13 / 1.50 to 1.15 / 1.56 ms, an update 727 / 1428 to 736 / 1437 bytes. With 16 bots besides: 0.65 / 0.80 to 0.66 / 0.81, 1.40 / 1.83 to 1.39 / 1.76, 906 / 1632 to 915 / 1641. Ten of the 32
   invisible, six sensors and eight scopes up cost no more: 0.34 / 0.44, 0.83 / 1.06, 478 / 846. All on this Mac. **Not measured on a Pi.**

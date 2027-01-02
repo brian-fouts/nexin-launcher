@@ -26,7 +26,7 @@ class Body:
         self.x = self.y = self.vx = self.vy = self.a = 0.0
         self.alive = False
         self.firing = 0  # steps it still shows as attacking
-        self.doing = 0  # what else it shows: 2 it heals, 4 it uses a medkit, 8 it builds, 16 it is or turns invisible, 32 it looks through a scope
+        self.doing = 0  # what else it shows: 2 it heals, 4 it uses a medkit, 8 it builds, 16 it is or turns invisible, 32 it looks through a scope, 128 the energy core is on it
         self.tends = False  # whom it heals is invisible: enemies aren't shown that it heals
         self.kills = self.deaths = 0
         self.past = D.PAST_MOST  # how many steps back a shot may meet it
@@ -47,6 +47,7 @@ class Soldier(Body):
         super().__init__(n, team, j.n, j.r, j.health)
         self.pid, self.name = pid, name
         self.pack = Pack(job)
+        self.guns: list = []
         self.back = 0.0  # s until it comes back
         self.keys = 0
         self.queue: deque = deque()  # (number, keys, facing) from the page, one used per step
@@ -82,7 +83,9 @@ class Soldier(Body):
 
     def fresh(self):
         """As it comes to life: whole, rested, loaded."""
-        self.pack.refill(True)
+        if self.guns:
+            self.stow()
+        self.pack.back()
         self.pack.hold = 0
         self.dress()
         self.hp, self.energy, self.rest, self.tired, self.up, self.reload, self.thrown = self.j.health, D.ENERGY, 0, False, 0, 0, 0
@@ -110,6 +113,7 @@ class Soldier(Body):
         self.r, self.hp = self.j.r, min(self.hp, self.j.health)
         self.armour = D.ARMOUR[p.armour].lets if p.armour else 1.0
         self.guns = [p.guns[k] for k in p.carried]
+        self.core = 128 if p.cored else 0
         self.draw(p.hold)
         self.weigh()
 
@@ -302,7 +306,7 @@ class Field:
         had = s.spare, s.grenades
         works = who is not None and heals(s, keys)
         did = drive(self.m, s, keys, s.a)
-        s.doing = (0 if not works else 8 if s.j.builds else 2) | (4 if s.kitting else 0) | (16 if s.veil else 0) | (32 if s.scope else 0)
+        s.doing = (0 if not works else 8 if s.j.builds else 2) | (4 if s.kitting else 0) | (16 if s.veil else 0) | (32 if s.scope else 0) | s.core
         s.tends = works and who.veiled
         s.veiled = s.veil >= D.VEIL_STEPS
         if works and s.j.builds:
@@ -415,7 +419,7 @@ class Field:
         s.pack.money += self.mend(who, by) * D.HEALED
 
     def _supply(self, s: Soldier):
-        """In a safe area the start kit's ammo and things are filled up."""
+        """In a safe area the start kit's things are filled up, and what needs no ammo."""
         s.stow()
         s.pack.out = sum(b.key == "turret-gun" for b in self.works.mine(s, "turret")) if s.j.builds else 0
         if s.reload <= 0 and s.pack.short():

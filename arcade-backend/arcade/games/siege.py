@@ -182,11 +182,14 @@ class Game(BaseGame):
         if not b.shop_at:
             b.shop_at = self.t + self.rng.uniform(2, 5)
         elif self.t >= b.shop_at:
-            b.shop_at = None
+            b.shop_at, b.broke = None, False
+            self.shop(s, "fill", None)  # ammo first
             for _ in range(3):
-                want = s.pack.missing()
-                if not want or "shotgun" in want and not b.close or not self.shop(s, "buy", want):
+                offers = [keys for _, keys in s.pack.offers() if b.close or "shotgun" not in keys]
+                if not offers or not self.shop(s, "buy", offers[b.likes % len(offers)]):
                     break
+                if b.light and s.pack.sells("plasma-carbine"):
+                    self.shop(s, "buy", "plasma-carbine")
 
     def set_connected(self, pid, connected):
         super().set_connected(pid, connected)
@@ -215,8 +218,8 @@ class Game(BaseGame):
         return not s.alive or self.map.is_haven(s.x, s.y)
 
     def shop(self, s, act: str, what) -> bool:
-        """`buy`: each of these, one after the other, as long as the money lasts; `take` and `put`: wear or pick up something of its own, or
-        leave it behind; `job`: another class. True: something changed."""
+        """`buy`: each of these, one after the other, as long as the money lasts ("-smg": that stays behind); `take` and `put`: wear or pick up something of its own, or
+        leave it behind; `job`: another class; `fill`: ammo up to the standard. True: something changed."""
         if not self.safe(s):
             return False
         s.stow()
@@ -228,8 +231,16 @@ class Game(BaseGame):
                 s.dress()
                 s.hp = part * s.j.health if s.alive else 0.0
         elif act == "buy":
-            for k in (what if isinstance(what, list) else [what])[:D.STACK_MAX]:
-                p.buy(k)
+            keys = [k for k in (what if isinstance(what, list) else [what])[:2 * D.STACK_MAX] if isinstance(k, str)]
+            pays = sum(p.cost(k) for k in keys if p.sells(k)) <= p.money
+            for k in keys:
+                if k[:1] == "-":  # it stays behind, if he gets what it makes room for
+                    if pays:
+                        p.put(k[1:])
+                else:
+                    p.buy(k)
+        elif act == "fill":
+            p.fill()
         else:
             (p.take if act == "take" else p.put)(what)
         if p.v == was:
@@ -267,7 +278,7 @@ class Game(BaseGame):
     def command(self, pid, msg):
         """{n: number of the first step, k: [keys per step], a: [facing per step], aspect}: one message for two steps (tech N5).
         `d`: m to where it points. `o`: m its view should go out through the scope.
-        {act: "pad", to: number}: the safe area to come back in. {act: "buy" | "take" | "put" | "job", what}: see `shop`.
+        {act: "pad", to: number}: the safe area to come back in. {act: "buy" | "take" | "put" | "job" | "fill", what}: see `shop`. {act: "auto", what: true or false}.
         {act: "place", what, x, y}: an engineer puts something down near there."""
         s = self.soldiers.get(pid)
         if s is None:
@@ -279,7 +290,11 @@ class Game(BaseGame):
             if type(msg.get("to")) is int and 0 <= msg["to"] < len(self.map.safe):
                 s.pad = msg["to"]
             return
-        if msg.get("act") in ("buy", "take", "put", "job"):
+        if msg.get("act") == "auto":  # buy ammo when he comes back?
+            s.pack.auto = msg.get("what") is True
+            s.pack.v += 1
+            return
+        if msg.get("act") in ("buy", "take", "put", "job", "fill"):
             self.shop(s, msg["act"], msg.get("what"))
             return
         if msg.get("act") == "place":
@@ -370,6 +385,8 @@ class Game(BaseGame):
                 if b.s.back < 1 and self.fill:  # it picks a safe area as a person does
                     b.s.pad = self._pad_near(self.bot_goal(b.s), b.s)
                 continue
+            if b.hides and b.broke and b.shop_at is None and self.safe(b.s):  # it came for ammo
+                b.shop_at = 0.0
             if b.shop_at is not None and self.safe(b.s):  # it shops before it walks out, as at the start of a match
                 self._bot_shop(b)
                 continue

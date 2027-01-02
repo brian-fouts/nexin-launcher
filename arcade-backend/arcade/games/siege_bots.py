@@ -75,6 +75,8 @@ class Brain:
         self.burst, self.burst_until = True, 0.0
         self.next_shot = 0.0  # with a slow gun, which it fires shot by shot instead of in bursts
         self.close = rng.random() < 0.5  # it likes a shotgun: not every bot buys the same
+        self.likes, self.light = rng.randrange(2), rng.random() < 1 / 3  # of two guns to choose from it takes this one; it wants a plasma carbine
+        self.broke = False  # only the pistol is left to shoot with, and it can pay for ammo
         self.miss = 0.0  # radians its aim is off now
         self.look, self.look_at = s.a, 0.0  # which way it watches while it waits
         self.hides = self.runs = self.blocked = False
@@ -107,7 +109,10 @@ class Brain:
             self.burst_until = t + rng.uniform(*k["on" if self.burst else "off"])
         self.miss += -0.35 * self.miss + 0.76 * k["aim"] * rng.gauss(0, 1)  # its spread over time: `aim`
         part = 100 * s.hp / s.j.health
-        empty = not any(g.ammo or g.spare > 0 for g in s.guns if g.key != "pistol") and not s.ammo
+        s.stow()
+        empty = not any(g.ammo or g.spare for g in s.guns if g.key != "pistol" and not g.w.melee)
+        # for ammo it goes to a safe area only if it can pay for some. Else the pistol, which never runs out, must do
+        self.broke = empty = empty and s.pack.money >= D.RESTOCK * min((g.w.spare_price for g in s.guns if g.w.spare_kg), default=math.inf)
         if s.cap == math.inf and (part < HURT or empty) and not (goal is not None and goal.press and math.hypot(goal.x - s.x, goal.y - s.y) < 2 * THERE):
             self.hides = True
         elif part >= WELL and not empty or s.cap < math.inf:
