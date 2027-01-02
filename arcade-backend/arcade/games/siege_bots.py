@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from . import siege_data as D
 from .base import Sightings
 from .siege_map import LOW, OPEN, SILL
-from .siege_move import beside, gap
+from .siege_move import gap
 from .siege_ways import Walker
 
 THINK_EVERY = 6  # steps between two decisions: 5 a second
@@ -93,6 +93,7 @@ class Brain:
         self.straight = False  # nothing between it and what it works on: it walks there without asking for a way
         self.stop = None  # what is built across its way, with no way round in sight
         self.round, self.round_at = [], -99  # the cells of a way round, and the step it found it
+        self.plug = None  # the vehicle that closed its way, and where it stood
         self.veils = False  # it means to be invisible
         self.back = None  # the place behind whom it stalks
         self.shop_at = 0.0  # when it has made up its mind what to buy; None: done for this life
@@ -371,46 +372,41 @@ class Brain:
             return goal.x - s.x, goal.y - s.y, far
         cell = (int(goal.x), int(goal.y)) if goal.slack < 1 else m.spot(goal.x, goal.y)
         w = self.walker
-        if w.shut and any(c not in field.works.at for c in w.shut):  # its team took that away again
+        if self.plug and (self.plug[0] not in m.cars or math.hypot(self.plug[0].x - self.plug[1], self.plug[0].y - self.plug[2]) > 1):
+            self.plug, w.shut = None, frozenset(c for c in w.shut if c in field.works.at)  # that vehicle is gone from the passage
+        if w.shut and not self.plug and any(c not in field.works.at for c in w.shut):  # its team took that away again
             w.shut = frozenset(c for c in w.shut if c in field.works.at)
         to = m.ways.toward(w, cell, s.x, s.y)  # until a new way is worked out, on along the old one
         if to is None:
             return 0.0, 0.0, far
         x, y = to
-        if field.works.at:
+        if field.works.at or m.cars:
             x, y = self._past(field, cell, x, y)
         px, py = self.push
-        if m.cars:
-            x, y = self._round_cars(field, x, y)
         return x - s.x + 0.4 * px, y - s.y + 0.4 * py, far
 
-    def _round_cars(self, field, x: float, y: float) -> tuple:
-        """A vehicle before it that it can see: it walks by the corner that is the shorter way. It never builds or rides one itself."""
-        s = self.s
-        d = math.hypot(x - s.x, y - s.y) or 1.0
-        dx, dy = (x - s.x) / d, (y - s.y) / d
+    @staticmethod
+    def _meets(m, w, c: tuple, cars: dict) -> bool:
+        """Its way on from this cell leads into a vehicle again: not a place to go round to."""
+        x, y = c[0] + 0.5, c[1] + 0.5
+        for _ in range(6):
+            x, y = m.ways.ahead(w, x, y)
+            if (int(x), int(y)) in cars:
+                return True
+        return False
+
+    def _parked(self, field) -> dict:
+        """The cells it can't walk through for a vehicle near by that it can see -> that vehicle."""
+        s, found = self.s, {}
         for c in field.m.cars:
-            if (c.x - s.x) ** 2 + (c.y - s.y) ** 2 > 36 or not any(gap(c, s.x + dx * k, s.y + dy * k) < s.r + 0.1 for k in (0.3, 0.8, 1.4)):
+            if (c.x - s.x) ** 2 + (c.y - s.y) ** 2 > (AROUND + 3) ** 2 or not field.sight.sees(s.x, s.y, c.x, c.y):
                 continue
-            if not field.sight.sees(s.x, s.y, c.x, c.y):
-                continue
-            u, v = beside(c, s.x, s.y)
-            ca, sa, l, w = math.cos(c.a), math.sin(c.a), c.hl + s.r + 0.25, c.hw + s.r + 0.25
-            best, to, on = 1e9, None, (x, y)
-            for _ in range(6):  # where its way goes on behind the vehicle: the next cell alone would have it turn to and fro before it
-                on = field.m.ways.ahead(self.walker, *on)
-            for cu, cv in ((l, w), (l, -w), (-l, w), (-l, -w)):
-                px, py = c.x + cu * ca - cv * sa, c.y + cu * sa + cv * ca
-                near = math.hypot(cu - u, cv - v)
-                across = abs(u) < c.hl and cv * v < 0 or abs(v) < c.hw and cu * u < 0  # through the vehicle
-                if near < 0.35 or across or field.m.at(int(px), int(py)) not in (OPEN, SILL):
-                    continue
-                way = near + math.hypot(on[0] - px, on[1] - py)
-                if way < best:
-                    best, to = way, (px, py)
-            if to:
-                return to
-        return x, y
+            k = c.hl + 1.0
+            for y in range(int(c.y - k), int(c.y + k) + 1):
+                for x in range(int(c.x - k), int(c.x + k) + 1):
+                    if gap(c, x + 0.5, y + 0.5) < s.r + 0.1:
+                        found[x, y] = c
+        return found
 
     def _flees(self, field) -> tuple | None:
         """Which way to jump from a vehicle that comes at it and that it sees, as a person would. None: no need."""
@@ -426,8 +422,8 @@ class Brain:
         return None
 
     def _past(self, field, cell, x: float, y: float) -> tuple:
-        """Its ways are worked out on the bare map. Where something built that it can see stands on the next few metres, it looks for a way
-        round near by; an enemy's with no way round it shoots down (`stop`)."""
+        """Its ways are worked out on the bare map. Where something built or a vehicle that it can see stands on the next few metres, it looks
+        for a way round near by; an enemy's with no way round it shoots down (`stop`)."""
         s, m, at, w = self.s, field.m, field.works.at, self.walker
         here = int(s.x), int(s.y)
         if field.steps - self.round_at < THINK_EVERY:  # it looks around as often as it decides
@@ -439,9 +435,10 @@ class Brain:
         if field.searches <= 0:  # the other bots have looked around in this step: it walks on as it was
             return (self.round[0][0] + 0.5, self.round[0][1] + 0.5) if self.round else (x, y)
         self.round_at = field.steps
+        cars = self._parked(field) if m.cars else {}
         px, py, what = x, y, None
         for _ in range(5):
-            what = at.get((int(px), int(py)))
+            what = at.get((int(px), int(py))) or cars.get((int(px), int(py)))
             if what is not None or (int(px), int(py)) == cell:
                 break
             px, py = m.ways.ahead(w, px, py)
@@ -457,17 +454,20 @@ class Brain:
             if to is not None and steps[c] > steps[to] + 4:
                 break  # no better one will come
             k = w.left(*c)
-            if k is not None and k < left and 5 * steps[c] + k < best:
+            if k is not None and k < left and 5 * steps[c] + k < best and not (cars and c != here and self._meets(m, w, c, cars)):
                 to, best = c, 5 * steps[c] + k
             for o in ((c[0] + 1, c[1]), (c[0] - 1, c[1]), (c[0], c[1] + 1), (c[0], c[1] - 1)):
-                if o not in back and abs(o[0] - here[0]) <= AROUND and abs(o[1] - here[1]) <= AROUND and m.at(*o) in (OPEN, SILL):
+                if o not in back and abs(o[0] - here[0]) <= AROUND and abs(o[1] - here[1]) <= AROUND and m.at(*o) in (OPEN, SILL) and o not in cars:
                     back[o], steps[o] = c, steps[c] + 1
                     line.append(o)
         if to is None:
-            mine = what.team in field.friends(s.team)
+            car = what in m.cars
+            mine, cells = car or what.team in field.friends(s.team), [c for c, q in cars.items() if q is what] if car else what.cells
             self.stop, self.round = None if mine else what, []
-            if mine and not w.shut.issuperset(what.cells):  # its own team closed this one: it looks for another way altogether
-                m.ways.shut(w, w.shut.union(what.cells))
+            if mine and not w.shut.issuperset(cells):  # its own team closed this one, or a vehicle stands in it: it looks for another way altogether
+                if car:
+                    self.plug = what, what.x, what.y
+                m.ways.shut(w, w.shut.union(cells))
             return x, y
         self.stop, way = None, []
         while to != here:
