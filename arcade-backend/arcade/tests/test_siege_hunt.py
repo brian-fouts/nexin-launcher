@@ -15,6 +15,7 @@ from arcade.games import siege_map, siege_modes
 from arcade.games.siege import Game
 from arcade.games.siege_view import Viewer
 from arcade.games.siege_works import Built
+from arcade.tools import siege_hunt_record
 
 from .timing import perf_scale, tickwise_min
 
@@ -128,6 +129,11 @@ def test_no_soldier_rule_knows_about_it():
     for name in ("data", "move", "sight", "gear", "view", "bots"):
         code = re.sub(r'""".*?"""|#.*', "", (GAMES / f"siege_{name}.py").read_text(), flags=re.S)
         assert not re.search(r"siege_hunt|siege_creatures|scuttler", code, re.I), name
+
+
+def test_the_pages_fixture_is_up_to_date():
+    if siege_hunt_record.FILE.exists():  # not in the container: the page is not there
+        assert json.loads(siege_hunt_record.FILE.read_text()) == json.loads(json.dumps(siege_hunt_record.record()))
 
 
 # ------------------------------------------------------------------ the stages

@@ -22,14 +22,9 @@ export const pillarsOf = (f: MapFile): [number, number][] => ((f.mode as { pilla
 export const isPillar = (f: MapFile, x: number, z: number): boolean => pillarsOf(f).some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.6);
 /** gates a car goes through: x, z, width, depth of the opening */
 export const gatesOf = (f: MapFile): number[][] => ((f as DigFile).bases ?? []).flatMap((b) => b.doors ?? []).filter((d) => Math.max(d[2], d[3]) >= 6);
-/** The ammunition box of each nest: x, z, and whether it brings its own steel plate to stand on. Just outside the nest's car
- *  gate (the north nest: its south one), at the edge of the way. Only the north nest has bare firm ground there. */
-export const ammoOf = (f: MapFile, land = landOf(f)): [number, number, boolean][] => ((f as DigFile).bases ?? []).filter((b) => b.id?.endsWith("-nest")).flatMap((b) => {
-  const g = (b.doors ?? []).filter((d) => Math.max(d[2], d[3]) >= 6).sort((p, q) => q[1] - p[1])[0]; if (!g) return [];
-  if (g[2] > g[3]) return [[g[0] - 1.1, g[1] + 2.5, true] as [number, number, boolean]];
-  const x = g[0] + 0.5 + (g[0] < b.x! + b.w! / 2 ? -2 : 2); let z = g[1]; while (!land.metal(Math.floor(x), z) && z < g[1] + g[3]) z++;
-  return [[x, z + 0.65, false] as [number, number, boolean]];
-});
+/** The ammunition boxes: x, z, and whether it brings its own steel plate to stand on. They stand where the map file says (the
+ *  game sells there), on the way outside each nest's car gate; the north nest has bare firm ground there. */
+export const ammoOf = (f: MapFile, land = landOf(f)): [number, number, boolean][] => Object.entries((f as DigFile).names ?? {}).filter(([k]) => k.endsWith(" crate")).map(([, [x, z]]) => [x, z, !land.metal(Math.floor(x), Math.floor(z))]);
 /** where each thing to hit stands */
 export const placesOf = (f: MapFile): Record<string, [number, number]> => (f as DigFile).names ?? {};
 
