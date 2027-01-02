@@ -302,7 +302,7 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Own things ahead of the server:** the page sends the reach of a throw with the input and keeps sending it for 20 steps, so both fly the same. The server's row takes over the page's by the input's number; over 0.3 m off, its flight is taken. A pulse's flings are kept with what flew before, and
   flown on as if nothing had been, once the server used that input and told of none.
 - **Fair at 180 ms:** see "Step 6c as built" in the plan. The server looks back at most 4 steps, only in the step of the press, and only at projectiles.
-- **Cost on a busy Mac, 32 people shooting, median/95%:** all updates of one round 4.3/7.4 ms before, 4.6/7.3 without smoke, 16.0/19.8 with everybody inside four clouds (43 before `hidden` learned to stop early). The step stays at 1.1 to 1.3 ms. Not measured on a Pi.
+- **Cost on a busy Mac, 32 people shooting, median/95%:** all updates of one round 4.3/7.4 ms before, 4.6/7.3 without smoke, 16 to 22 (95%: 20 to 26) with everybody inside four clouds (43 before `hidden` learned to stop early). The step: 1.46/2.17, as in step 7. Not measured on a Pi.
 - **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server with step 7 (the live release before this one). Record it again before the next change.
 - **Older page, new server:** it ignores `o` and `z`, throws with G up to 8 m, and sees flung shots fly on until they end; people in smoke vanish for it as in any place it doesn't see. **New page, older server:** fewer numbers in `me`: no smoke, no pulse, both tiles empty, grenades fly as that server flies them.
 
