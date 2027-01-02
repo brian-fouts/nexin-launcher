@@ -128,7 +128,7 @@ T9 A slow connection never piles up: a viewer with more than 8 unconfirmed updat
 ## N: what goes over the wire
 
 N1 One person's update: median 2 KB, p95 4 KB, at most 8 KB, with 40 soldiers and 300 shots in one base. Joining: at most 48 KB.
-N2 The map file is a page asset fetched once; the game sends only its id and hash.
+N2 The map file is a page asset fetched once; the game sends only its id and hash. The page asks for `/siege/<id>.<hash>.json`, and `siege_map_basin.py` writes that file beside the one without a hash. **No map that was live is ever deleted from `public/siege`:** during a rollout a server of the release before still plays on its own map, and its people must see that one. nginx gives pages of before (`?v=<hash>`) the same file.
 N3 **A shot is sent once**, when it first becomes visible to that viewer: id, place, velocity, weapon, bounces left, time. The browser flies it with the server's formula. It is sent again only when it ends, or when something not in the browser's map changes its path.
 N4 Walls, turrets, sensors, vehicles on blocks and dropped gear are sent when they come into sight or change, not every update.
 N5 From the browser: one message per 2 steps with held keys, aim and a running number, plus single actions. At most 20 a second; the shared limiter allows 30 (`ratelimit.py`). Test: 100 fire messages in one step fire one shot.
@@ -192,8 +192,8 @@ M5 Lobby settings: map, flags 1-5 (default 1), bots, bot skill. Checked on the s
 B1 A building job is state on the server: kind, place, work done, who works on it. It moves on only while an engineer is in reach. Placing checks money, weight, free ground, and that no way into a base or safe area is closed (a bounded search, 400 cells a step).
 B2 Hard limits for the server (the balance numbers allow far fewer, and those are the rules of play): 8 turrets, sensors and barricades per team member, 24 per team, 120 per room; 6 vehicles per room. Turrets look for a target 5 times a second, spread over the steps.
 B3 A vehicle is its own record with a list of seats, each with its person and controls. Driver steers; gunner aims and fires. One person per seat, one seat
-   per person; two people pressing at once: the first wins. Driver movement is predicted (P1); the gunner's aim is predicted, the ride is not. Leaving, disconnecting or dying empties the seat; a bot never takes controls a person holds.
-B4 Everything that moves steps at most half a cell, else the step is split. Soldiers are circles, vehicles a turned box of circles. Nobody is ever left inside a wall, a finished building or a vehicle (test: build, drive and leave seats against walls).
+   per person; two people pressing at once: the first wins. Driver movement is predicted (P1); the gunner's aim is predicted, the ride is not (he is shown where the car is shown: in the past with the others). Leaving, disconnecting or dying empties the seat; a bot never takes controls a person holds.
+B4 Everything that moves steps at most half a cell, else the step is split. Soldiers are circles, vehicles a row of three circles against walls and a turned box for shots and people. Nobody is ever left inside a wall, a finished building or a vehicle (test: build, drive and leave seats against walls).
 
 ## C: bots
 
@@ -293,6 +293,19 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
 - **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
 
+## Step 7 as built (2027-01-02)
+- **Files:** `siege_cars.py` (building, seats, driving, damage), the shared driving step `roll`, `gap`, `shove` in `siege_move.py` and `siegeMoveLogic.ts` (same fixture), `siegeCars.ts` (others' cars, what V does), `Me.ride` in `siegeWorld.ts` (the one you drive).
+- **On the wire:** `c` is the cars in sight and your team's: `[id, kind, x, y (cm), facing (1/1000), gun (1/100), your side's, built %, paid, health %, driver, gunner]`; of an enemy's health only 100, 50, 25 or 15. `r` is your seat, exactly:
+  `[car, seat, x, y (mm), facing (1/10000), speed (mm/s)]`, and is left out on foot. Events `dent` (place, direction, hard or not) and `wreck` (place). The match tells `cars` (how many bays) and `sells` (what its shop has). From the page: `{act: "car"}` is V,
+  `{act: "seat"}` is Q; the walking keys drive.
+- **Shots at cars** look back as far as for people (4 steps) along the car's own trail. Nothing new may be known: who sits in a car in sight is in sight.
+- **Older page, new server:** it doesn't know `c`, `r` and the two events and ignores them; a car's shot looks like a rifle's, riders walk along. It can't get in, since it has no V. **New page, older server:** no `cars` in the match: V does nothing and
+  the status box doesn't offer it. No `sells`: the shop leaves out the plasma rifle and carbine when that server has no energy core.
+- **Walls:** a car that touches one slides along it at the part of its top speed that the wall leaves (20 degrees: 88%), and stops head on. Without that a corner held it at 0.2 m/s.
+- **Cost on the Mac, 32 people shooting, median/95%:** step 0.8/1.4 ms, with 4 cars that drive and shoot 2.7/3.6; with 16 bots as well 2.9/3.7 and 4.5/5.6. All updates of one round 2.7/4.8 ms, with cars 4.7/7.5; one update 1.1/2.4 KB, with cars 1.4/2.3. Not measured on a Pi.
+- **Maps by hash (N2):** both geometries are served, so a page and a server of different releases agree.
+- **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 97540896 (step 6b). Record it again before the next change.
+
 ## Step 6b as built (2027-01-02)
 - **On the wire:** `w` has four more entries at its end: ammo is bought by itself (1 or 0), what that cost the last time, the guns he had and hasn't on him `[gun, rounds, spare]`, and for which guns he wants fewer magazines. An energy gun is a
   gun with spare -1, as the pistol, so an older page shows its charge and recharges it. `doing` has bit 128: an energy core on him, for the model on his belt. From the page: `{act: "fill"}`, `{act: "auto", what: true or false}`, and `-smg` in a `buy` list: that
@@ -380,3 +393,32 @@ map load 25 -> 103 ms; `match()` 1.6 -> 6.6 ms; `cuts` 0.06 -> 3.3 ms; map file 
 12. Devices, piles and half-built things go like built things: only when in sight or changed. Own devices out of sight: place and fill in quarters, once a second. Enemies see that a device or pile is there, never an amount, its owner's load or carried weight. 1 device a place, 40 piles (near ones merge), 24 half-built. Update stays 2/4/8 KB, joining 48.
 13. Minerals: whole units on the server, each in exactly one of place, device, pile, soldier, building or spent; the sum is checked in every test step. Pick up, drop and build are numbered orders as in 7. Two people after the last unit: one gets it. The full cost is taken once at the start; breaking or leaving never returns more than was paid. 10,000 random orders from 4 soldiers, with death, leaving and landing.
 14. Bots know a mineral place from the map, but a device, pile or amount only from sight.
+
+## Requirements for sight to the front, shared in a team (6c2), cto 2027-01-02
+
+Measured on work/siege-6c a8efab23 with a prototype: 32 people in teams of 10/10/10/2, 16 bots, a loaded Mac. Not run in a browser or on a Pi (estimate: 2.5 times as long).
+1. **Facing:** the newest one received (end of `s.queue`), not the one the step uses. In front: `dx*cos + dy*sin >= 0` is 180 degrees; the designer sets the angle. At 180 ms a turn shows about 250 ms later. The page shades the ground by the facing the server confirmed (`a`), so a place never looks empty before the server has looked there.
+2. **Spinning:** a page that flips its facing every update would see all round. A separate sight facing, as `gaze` does: 180 degrees at once, refilled at 360 a second (design: eyes turn at most 460 a second; build that, if the spinning test holds). Aim and shots stay instant.
+3. **Coming into view:** the first row carries the real places of the last 3 steps, only those in which he could be seen and was not invisible. In within 0.1 s, out within 0.2, then last seen. The server sends 10 degrees more on each side than the page shows.
+4. **Shared sight:** once a step and team, a list of eyes (place, facing, box, field) and a memo of places asked. Sent if any eye sees it and it lies inside the viewer's own screen. Eyes: living members in the same field, bots, crews, the team's finished turrets. Dead, aboard or gone: no eyes from that very step. Shimmer stays personal; an invisible enemy comes through an ally only if a sensor finds him.
+5. **Cost of all views in a step, median/p95 in a crowded base:** today 1.6/2.4 ms, front only 1.7/2.4, team 2.4/3.3; with 4 clouds 3.0/5.5, 2.5/3.8, 3.9/6.7. Required: at most 2.8/4.0 on the Mac with 4 clouds. Order: box, angle, wall table, smoke last; eyes with no cloud near the line first. Confirm on a Pi.
+6. **Update:** crowded median 880 bytes, p95 1.6 KB, most 2.7 KB. The limits of 2/4/8 KB stay.
+7. **Shots, built things:** the same test. Your own and your team's are always told. A hit on you keeps its direction, nothing more. Sounds of unseen enemies are not sent unless the design says which, then the direction in steps of 45 degrees and no number.
+8. **Last seen:** the server says when the place is seen empty; the page can't work out its allies' boxes.
+9. **Bots** use their team's eyes within their own screen, with the same turning limit, and look round now and then. Automatic turrets and sensors see all round; creatures get an angle of their own.
+10. **One place:** `siege_sight.py` gets `Eyes.sees(x, y)` with walls, angle, box, scope and smoke; views, bots, turrets, sensors and creatures ask only that. A test fails if another file reads `field(...)` or `hidden(...)`.
+11. **Tests:** changing an enemy behind everybody changes no byte; the same with an ally who just died, went aboard or left, and for an enemy an ally sees outside your screen; spinning, flipping every update, a flick of 180 degrees at 180 ms, smoke between one of two allies and the enemy.
+
+## Requirements for the scope of 3 screens, 117 m (with 6f), cto 2027-01-02
+
+Measured on work/siege-6c a8efab23 on a loaded Mac; the 200 m map is today's laid 2x2. 117 m is the far edge of the picture: the view's middle goes out up to 98 m (`SCOPE_M` 25 -> 98), and stays inside the map.
+1. **Free lines** between two random places: 10-35 m 26-28%, 35-60 m 6-7%, 60-90 m 2%, 90-117 m about 1%. The far part is worth something only with long lanes in the map (7c).
+2. **Lines of sight:** fields stay as they are; `siege_sight.Far` covers the whole map (10 KB a place, 40 at 200 m, 40 kept). One open line of 110 m takes 26 us.
+3. **Cost:** at most 40 new lines a sniper and update: people, then built things, then shots; the rest waits for the next update and counts as not seen. 6 snipers add at most 1.5 ms (p95) to a step on the Mac. Never fill a whole window on the server.
+4. **Moving the window:** by the server, never enlarged, 40 m/s (60 at most). Everything in it needs its own free line, smoke and the front angle too. The page shades what isn't confirmed. The blind 10 m stay.
+5. **Page:** `SCOPE_M` in `siegeArtScope.ts` also sets `FAR`, the land beyond the edge: separate them, `FAR` stays 25. Shading at most 300 cells a frame, from the middle outward.
+6. **Fairness:** looking back stays at 4 steps at any distance. Whoever is hit learns the direction, not the distance.
+7. **Tests:** sweep at 40 m/s past walls with a hidden enemy behind each, no byte changes; 6 snipers within the limit, again on a Pi; scope at the edge and in a corner; a wall built on his line while he watches.
+
+**Decided (2027-01-02, reversible):** the shot reaches as far as the scope sees, at the design's 26 m/s, although an enemy then sees it for less than the 0.72 s that every other shot gives him: it never kills anybody at full health, comes every 2.5 s, and misses whoever moves sideways. To be watched in matches.
+It comes with 6f on today's map, since the owner wants snipers to see far off their screen; if point 3 isn't met by then, 6f ships with 35 m and this follows by itself.

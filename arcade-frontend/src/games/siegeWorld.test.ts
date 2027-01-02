@@ -79,6 +79,10 @@ describe("your own soldier", () => {
     }
     expect(fired).toBeGreaterThan(3); expect(me.s.w.n).toBe(1);
   });
+  it("tells a return to life from a page opened in the middle of one", () => {
+    const srv = new Server(), me = new Me(); me.told(M, -1, srv.row()); expect(me.rose).toBe(false); // opened again: what the ammo cost was told before
+    srv.alive = 0; me.told(M, -1, srv.row()); expect(me.rose).toBe(false); srv.alive = 1; me.told(M, -1, srv.row()); expect(me.rose).toBe(true); me.told(M, -1, srv.row()); expect(me.rose).toBe(false);
+  });
   it("does nothing while dead", () => {
     const me = new Me(), srv = new Server(); srv.alive = 0; me.told(M, -1, srv.row());
     for (let i = 0; i < 9; i++) expect(me.step(M, FWD | FIRE, 0)).toBe(0);

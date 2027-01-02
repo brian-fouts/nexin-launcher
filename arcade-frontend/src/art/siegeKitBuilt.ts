@@ -52,7 +52,7 @@ export function loadBuilt(): Promise<BuiltArt> { return (cache ??= new GLTFLoade
 
 /** Steel with team paint where the model says so (uv1: 1 where painted, 0 where the enemy's dark bars go). The copy's colour: x whose
  *  paint (0 none yet, 1 own, 2 enemy), y how scorched, z how dull (0 to 1), and two more for every twentieth it has gone. */
-function paint(base: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+export function paint(base: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   const m = base.clone(); m.metalness = 0.4; m.roughness = 1; m.side = THREE.FrontSide
   m.onBeforeCompile = (s) => {
     s.uniforms.uOwn = { value: new THREE.Color(SIEGE_TEAM.own) }; s.uniforms.uFoe = { value: new THREE.Color(SIEGE_TEAM.enemy) }

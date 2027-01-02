@@ -30,12 +30,12 @@ void main() { float r = length(vP), a = atan(vP.y, vP.x), e = .8 + .13 * sin(2. 
     });
     this.mesh = new THREE.Mesh(this.geo, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
   }
-  private put(x: number, y: number, z: number, size: number, life: number, opacity: number, chip: number, wall: number): void {
+  private put(x: number, y: number, z: number, size: number, life: number, opacity: number, chip: number, wall: number, wait = 0): void {
     const i = life === BURN_S ? MARKS + (this.n++ % BURNS) : this.i++ % MARKS, o = i * 4;
-    this.at.array.set([x, y, z, ((this.i + this.n) * 2.399) % 6.283], o); this.how.array.set([size, opacity, chip, wall], o); this.life.set([0, life, opacity], i * 3); this.at.needsUpdate = true;
+    this.at.array.set([x, y, z, ((this.i + this.n) * 2.399) % 6.283], o); this.how.array.set([size, wait ? 0 : opacity, chip, wall], o); this.life.set([-wait, life, opacity], i * 3); this.at.needsUpdate = true;
   }
-  /** under a man who fell at (x, y), on the side the shot went out */
-  stain(x: number, y: number, dx: number, dy: number): void { const l = Math.hypot(dx, dy) || 1; for (const [d, r] of [[0.45, 0.42], [0.95, 0.2]]) this.put(x + (dx / l) * d, 0.02, y + (dy / l) * d, r, STAIN_S, 0.85, 0, 0); }
+  /** under a man who fell at (x, y), on the side the shot went out; `wait` s until he is there */
+  stain(x: number, y: number, dx: number, dy: number, wait = 0): void { const l = Math.hypot(dx, dy) || 1; for (const [d, r] of [[0.45, 0.42], [0.95, 0.2]]) this.put(x + (dx / l) * d, 0.02, y + (dy / l) * d, r, STAIN_S, 0.85, 0, 0, wait); }
   /** where a bullet met steel: shown on faces that look south, the only ones the camera sees */
   chip(x: number, y: number, height: number): void { this.put(x, height, y + 0.02, 0.05, CHIP_S, 1, 1, 1); }
   /** where plasma met a wall: a faint dark burn, on faces that look south, gone in three seconds */
@@ -44,7 +44,7 @@ void main() { float r = length(vP), a = atan(vP.y, vP.x), e = .8 + .13 * sin(2. 
   scorch(x: number, y: number, r: number): void { this.put(x, 0.015, y, r, STAIN_S, 0.72, 2, 0); }
   update(dt: number): void {
     const l = this.life, h = this.how.array as Float32Array;
-    for (let i = 0; i < ALL; i++) { const o = i * 3; if (l[o + 1] <= 0) continue; l[o] += dt; const left = l[o + 1] - l[o]; h[i * 4 + 1] = l[o + 2] * Math.max(0, Math.min(1, left / (l[o + 1] * 0.3))); if (left <= 0) l[o + 1] = 0; }
+    for (let i = 0; i < ALL; i++) { const o = i * 3; if (l[o + 1] <= 0) continue; l[o] += dt; const left = l[o + 1] - l[o]; h[i * 4 + 1] = l[o + 2] * (l[o] < 0 ? 0 : Math.max(0, Math.min(1, left / (l[o + 1] * 0.3)))); if (left <= 0) l[o + 1] = 0; }
     this.how.needsUpdate = true;
   }
   clear(): void { this.life.fill(0); (this.how.array as Float32Array).fill(0); this.how.needsUpdate = true; }

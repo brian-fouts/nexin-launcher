@@ -7,7 +7,7 @@ import math
 
 from . import siege_data as D
 from .siege_map import KERB, OPEN, SILL, WORKS
-from .siege_move import push_out
+from .siege_move import gap, push_out, shove
 from .siege_sight import SHIFT, WIDE
 
 LATELY = 15  # steps: who sees the place by then sees it come down, later only that it is gone
@@ -17,7 +17,7 @@ class Built:
     """One turret or barricade. It is hit by the same shots as a body (siege_field.py _struck)."""
     def __init__(self, id_: int, key: str, by, team: int, cells: tuple, a: float, free: bool = False):
         self.id, self.key, self.by, self.team, self.cells, self.a, self.free = id_, key, by, team, cells, a, free
-        self.veiled, self.found = False, frozenset()  # as a body: nothing built is ever invisible
+        self.veiled, self.found, self.rides = False, frozenset(), None  # as a body: nothing built is ever invisible
         self.n = -id_  # as others remember it: never a soldier's number
         self.b = b = D.BUILDS[key]
         self.x = sum(c[0] + 0.5 for c in cells) / len(cells)
@@ -70,7 +70,7 @@ class Works:
 
     def place(self, s, key, x: float, y: float) -> str:
         """He puts down something he carries, near (x, y) and within his reach. "": done, else why not: `job`, `none`, `team`, `camp`, `keep`,
-        `way` (it would close the last way somewhere) or `room`."""
+        `way` (it would close the last way somewhere), `lane` (a vehicle couldn't get out) or `room`."""
         b = D.BUILDS.get(key) if isinstance(key, str) else None
         if b is None or not s.j.builds or not s.alive:
             return "job"
@@ -115,7 +115,9 @@ class Works:
         return [c for _, c in sorted(near)[:12]]
 
     def _why_not(self, s, b, cells) -> str:
-        m = self.f.m
+        m, cars = self.f.m, self.f.cars
+        if any(c in cars.lanes for c in cells):
+            return "lane"
         x, y = sum(c[0] + 0.5 for c in cells) / len(cells), sum(c[1] + 0.5 for c in cells) / len(cells)
         if any(c in self.at or m.at(*c) != OPEN and (b.cells == 1 or m.at(*c) != SILL) or not m.ground >> c[1] * (m.size + 1) + c[0] & 1
                for c in cells) or not all(
@@ -126,7 +128,9 @@ class Works:
         if any(_far(cells, u, v) < r for u, v, r in self.keeps()):
             return "keep"
         mates = self.f.friends(s.team)
-        if any(o.alive and _far(cells, o.x, o.y) < o.r + 0.02 and not self.f.hides(o, mates) for o in self.f.bodies.values()):
+        if any(gap(c, u + 0.5, v + 0.5) < 0.75 for c in cars.all for u, v in cells):
+            return "room"
+        if any(o.alive and not o.rides and _far(cells, o.x, o.y) < o.r + 0.02 and not self.f.hides(o, mates) for o in self.f.bodies.values()):
             return "room"  # an invisible enemy stands there: nothing may tell him of that, so `_set` moves that one aside
         return "way" if m.cuts(cells) else ""
 
@@ -139,12 +143,12 @@ class Works:
             m.put(*c, WORKS if b.b.cells > 1 else KERB)
         for o in self.f.bodies.values():
             if o.veiled and _far(b.cells, o.x, o.y) < o.r:
-                o.x, o.y = self._beside(o)
+                o.x, o.y = self.beside(o)
         self._posts()
         return b
 
-    def _beside(self, o) -> tuple:
-        """The nearest free place on the floor for somebody something was built on, with no wall between, if there is one; else any, further and
+    def beside(self, o) -> tuple:
+        """The nearest free place on the floor for somebody something was built on or drove over, with no wall between, if there is one; else any, further and
         further out."""
         m = self.f.m
         for clear, k in ((True, 2), (True, 4), (False, 4), (False, 10), (False, m.size)):
@@ -155,7 +159,7 @@ class Works:
                         continue
                     for x, y in ((min(max(o.x, cx + o.r), cx + 1 - o.r), min(max(o.y, cy + o.r), cy + 1 - o.r)), (cx + 0.5, cy + 0.5)):
                         d = (x - o.x) ** 2 + (y - o.y) ** 2
-                        if (best is None or d < best[0]) and push_out(m, x, y, o.r) == (x, y) and (not clear or self.f.clear(o.x, o.y, x, y)):
+                        if (best is None or d < best[0]) and push_out(m, x, y, o.r) == (x, y) and shove(m, x, y, o.r) == (x, y) and (not clear or self.f.clear(o.x, o.y, x, y)):
                             best = d, x, y
             if best:
                 return best[1:]
@@ -190,7 +194,7 @@ class Works:
                 d = (b.x - s.x) ** 2 + (b.y - s.y) ** 2
                 if d <= best and self.f.clear(s.x, s.y, b.x, b.y):
                     best, what = d, b
-        return what
+        return self.f.cars.job(s, math.sqrt(best)) or what
 
     def work(self, s, b: Built) -> None:
         """One step of it. Building gives it health too; repairs are paid as far as an enemy did the damage."""
@@ -250,7 +254,7 @@ class Works:
     def _sees(self, t: Built, o) -> bool:
         """Is this in its reach and sight? As a soldier's sight: nothing through a wall, and nobody in a safe area."""
         w = t.b.gun
-        return o.alive and not self.f.hides(o, self.f.friends(t.team)) and abs(o.y - t.y) <= t.b.up and (o.x - t.x) ** 2 + (o.y - t.y) ** 2 <= w.reach * w.reach \
+        return o.alive and not o.rides and not self.f.hides(o, self.f.friends(t.team)) and abs(o.y - t.y) <= t.b.up and (o.x - t.x) ** 2 + (o.y - t.y) ** 2 <= w.reach * w.reach \
             and self.f.sight.sees(t.x, t.y, o.x, o.y) and not self.f.m.is_haven(o.x, o.y)
 
     def _turret(self, t: Built) -> None:
@@ -261,8 +265,8 @@ class Works:
             t.target = None
         if (f.steps + t.id) % D.TURRET_LOOK == 0:
             mates, best, who = f.friends(t.team), 1e9, None
-            for o in self.all.values() if t.b.things else f.grid.near(t.x - w.reach, t.y - t.b.up, t.x + w.reach, t.y + t.b.up):
-                if o.team not in mates and self._sees(t, o):
+            for o in (*self.all.values(), *f.cars.all) if t.b.things else f.grid.near(t.x - w.reach, t.y - t.b.up, t.x + w.reach, t.y + t.b.up):
+                if o.team not in mates and o.team >= 0 and self._sees(t, o):
                     d = ((o.x - t.x) ** 2 + (o.y - t.y) ** 2) * (0.5 if o is t.target else 1.0)  # it stays on the one it has
                     if d < best:
                         best, who = d, o

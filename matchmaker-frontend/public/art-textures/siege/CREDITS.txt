@@ -6,5 +6,5 @@ floor, floor-n: Metal Plate 02, Rob Tuytel, Poly Haven https://polyhaven.com/a/m
 steel, steel-n: PaintedMetal006, ambientCG https://ambientcg.com/view?id=PaintedMetal006
 ground, ground-n: Rocky Trail, Amal Kumar, Poly Haven https://polyhaven.com/a/rocky_trail
 
-The walls, furniture, rocks, flag, turrets, sensor, barricade, every gun, tool, grenade, rocket, kit, armour and ammunition box are our own models, and the
+The walls, furniture, rocks, flag, turrets, sensor, barricade, armoured car and its workshop, every gun, tool, grenade, rocket, kit, armour and ammunition box are our own models, and the
   shop pictures (siege/items) are renders of them.

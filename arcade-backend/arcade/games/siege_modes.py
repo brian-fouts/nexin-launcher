@@ -8,6 +8,7 @@ import math
 from . import siege_data as D
 from .siege_bots import Goal
 from .siege_map import OPEN, SILL
+from .siege_move import gap
 
 PUBLIC_EVERY = 15  # steps between two looks at what everybody is told: twice a second (tech V4)
 HOLD_S, HOLD_MEMBER_S, SIZE_S = 30, 3, 300  # s to hold the flags: 30 and 3 for each member, by the team's largest size in the last 5 minutes
@@ -140,7 +141,11 @@ class Flags(Mode):
         return min(self.hold, HOLD_S + HOLD_MEMBER_S * max(1, self.sizes.most(team)))
 
     def spots(self):
-        return [] if self.game.t < self.unlock else [(i, f.x, f.y, 0.9) for i, f in enumerate(self.flags) if f.by is None]
+        """Where a flag can be taken, and from how far: under a car from beside it, since the car keeps everybody out."""
+        if self.game.t < self.unlock:
+            return []
+        over = lambda f: max((c.hw + 0.6 for c in self.game.field.cars.all if gap(c, f.x, f.y) <= 0), default=0.9)  # noqa: E731
+        return [(i, f.x, f.y, over(f)) for i, f in enumerate(self.flags) if f.by is None]
 
     def keeps(self):
         return [(*f.home, 1.0) for f in self.flags] + [(f.x, f.y, 1.0) for f in self.flags if f.by is None]

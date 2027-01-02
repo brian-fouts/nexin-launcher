@@ -493,7 +493,71 @@
    "behind": 0.0,
    "main": false,
    "built": 1.0
+  },
+  "car": {
+   "n": 15,
+   "damage": 12,
+   "rate": 6,
+   "speed": 11,
+   "reach": 12,
+   "bounces": 1,
+   "magazine": 1073741824,
+   "reload": 0.0,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Car gun",
+   "price": 0,
+   "kg": 0.0,
+   "spare_kg": 0.0,
+   "spare_price": 0,
+   "free": 0,
+   "energy": false,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
+   "main": false,
+   "built": 1.0
   }
+ },
+ "cars": {
+  "car": {
+   "n": 1,
+   "name": "Armoured car",
+   "price": 800,
+   "work_s": 45,
+   "pair_s": 28,
+   "health": 600,
+   "start": 150,
+   "half_l": 2.3,
+   "half_w": 1.1,
+   "rings": [
+    1.2,
+    0.0,
+    -1.2
+   ],
+   "top": 8.25,
+   "back": 3.0,
+   "accel": 5.5,
+   "brake": 11.0,
+   "rolls": 2.5,
+   "turns": 1.6,
+   "bend": 4.0,
+   "bump": 50,
+   "gun_at": -0.25,
+   "finish": 150,
+   "wreck": 200
+  }
+ },
+ "car": {
+  "pay": 200,
+  "reach": 2.0,
+  "door": 1.5,
+  "most": 4,
+  "team": 1,
+  "ran": 16
  },
  "builds": {
   "turret-gun": {

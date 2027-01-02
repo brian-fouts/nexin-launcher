@@ -24,6 +24,8 @@ export const BUILDS = tables.builds as Record<BuildKey, { n: number; name: strin
 export const BUILD_KEYS = Object.keys(BUILDS) as BuildKey[], BUILD_REACH = tables.build.reach;
 /** the turrets' own guns, by their numbers on the wire */
 export const TURRET_GUN = tables.turrets.gun as Weapon, TURRET_ROCKET = tables.turrets.rocket as Weapon;
+/** what a team builds in a workshop: m, m/s and s (siege_data.py Vehicle) */
+export const CAR = tables.cars.car, CAR_GUN = tables.turrets.car as Weapon, CARS = tables.car;
 /** what the shop calls a gun's magazines -> the gun */
 export const AMMO = tables.ammo as Record<string, GunKey>;
 export const PAY = tables.pay;
@@ -31,7 +33,7 @@ export const GUN_KEYS = Object.keys(WEAPONS).filter((k) => k !== "grenade") as G
 export const weaponOf = (n: number): Weapon => BY_N.get(n) ?? WEAPONS.rifle;
 export const gunOf = (n: number): GunKey => KEY_N.get(n) ?? "rifle";
 export const jobOf = (n: number): JobName => JOB_NAMES.find((k) => JOBS[k].n === n) ?? "rifleman";
-const BY_N = new Map([...Object.values(WEAPONS), TURRET_GUN, TURRET_ROCKET].map((w) => [w.n, w])), KEY_N = new Map(GUN_KEYS.map((k) => [WEAPONS[k].n, k]));
+const BY_N = new Map([...Object.values(WEAPONS), TURRET_GUN, TURRET_ROCKET, CAR_GUN].map((w) => [w.n, w])), KEY_N = new Map(GUN_KEYS.map((k) => [WEAPONS[k].n, k]));
 const isGun = (k: string): k is GunKey => k in WEAPONS && k !== "grenade", isArmour = (k: string): k is ArmourKey => k in ARMOUR, isBuild = (k: string): k is BuildKey => k in BUILDS;
 
 /** What somebody looks like, from the number in his row: class + 8 x weapon + 128 x (armour + 1). */
@@ -44,6 +46,9 @@ export class Pack {
   money = 0; grenades = 0; kits = 0; kg = 0; /** null: the server is of the release before, and ammo costs nothing there */ auto: boolean | null = null; spent = 0; left: number[][] = []; fewer: number[][] = [];
   told(w: readonly any[]): void { this.job = jobOf(w[0]); this.armour = ARMOURS.find((k) => ARMOUR[k].n === w[1]) ?? null; this.hold = w[2]; this.guns = w[3].map((g: number[]) => [...g]); this.bought = new Set(w[4]); this.builds = BUILD_KEYS.map((_, i) => w[5]?.[i] ?? 0); // the release before this one knows of fewer
     this.auto = w.length > 6 ? w[6] > 0 : null; this.spent = w[7] ?? 0; this.left = w[8] ?? []; this.fewer = w[9] ?? []; }
+  /** What this server sells, when it says so. One of the release before says nothing and has no ammo for money: it hasn't the plasma rifle and carbine either. */
+  shop: ReadonlySet<string> | null = null;
+  stocks(k: string): boolean { return !OFF.includes(k) && (this.shop ? this.shop.has(k) || k in AMMO || k === CORE : this.auto !== null || (k !== "plasma-rifle" && k !== "plasma-carbine")); }
   get j(): Job { return JOBS[this.job]; }
   /** part of the limit he is over it: 0.1 is 10% */
   get over(): number { return overOf(this.kg, this.j.limit); }
@@ -58,7 +63,8 @@ export class Pack {
     return k === "grenade" ? this.grenades : k === "medkit" ? this.kits : this.carries(k) ? 1 : 0;
   }
   sells(k: string): boolean {
-    if (isGun(k)) return !OFF.includes(k) && !!WEAPONS[k].who?.includes(this.job) && !this.has(k);
+    if (!this.stocks(k)) return false;
+    if (isGun(k)) return !!WEAPONS[k].who?.includes(this.job) && !this.has(k);
     if (isArmour(k)) return !this.has(k);
     if (k in AMMO) return this.carries(AMMO[k]) && this.count(k) < tables.stack;
     return (k in ITEMS || (isBuild(k) && this.j.builds > 0)) && this.count(k) < tables.stack;
@@ -83,17 +89,22 @@ export class Pack {
   }
   /** what you pay for it: with your first energy gun comes the core */
   cost(k: string): number { return priceOf(k) + (isGun(k) && WEAPONS[k].energy && !this.has(CORE) ? tables.core.price : 0); }
+  /** What you weigh with this ammo on top once all your guns are loaded: rounds in a gun weigh nothing. */
+  loaded(more: readonly string[] = []): number {
+    let kg = this.kg;
+    for (const [n, ammo, spare] of this.guns) { const w = weaponOf(n); if (w.spare_kg) kg += (w.spare_kg * (Math.max(0, ammo + spare + more.filter((a) => AMMO[a] === gunOf(n)).length * w.magazine - w.magazine) - spare)) / w.magazine; }
+    return kg;
+  }
   /** The magazines missing for a full gun and its standard spares, the start gun's first. None that would put you over
    *  your limit, but one if all your guns are empty; who is over it already gets them all. */
   lacks(): string[] {
     if (this.auto === null) return [];
     const out: string[] = [], w = (g: number[]) => weaponOf(g[0]), most = this.j.limit + 1e-9;
-    let kg = this.kg; for (const g of this.guns) kg -= (w(g).spare_kg * Math.max(0, Math.min(w(g).magazine - g[1], g[2]))) / w(g).magazine;
     const mine = this.guns.filter((g) => w(g).spare_kg > 0).sort((a, b) => Number(gunOf(b[0]) === this.j.gun) - Number(gunOf(a[0]) === this.j.gun));
-    const over = kg > most; let armed = mine.some((g) => g[1] || g[2] > 0);
+    const over = this.loaded() > most; let armed = mine.some((g) => g[1] || g[2] > 0);
     for (const g of mine) {
       const a = Object.keys(AMMO).find((k) => AMMO[k] === gunOf(g[0]))!, free = Math.min(w(g).free, this.fewer.find((f) => f[0] === g[0])?.[1] ?? Infinity), want = free * w(g).magazine - g[1] - g[2];
-      for (let i = 0; i < (want < 0 ? 0 : Math.floor(want / w(g).magazine) + 1); i++) { if (armed && !over && kg + w(g).spare_kg > most) break; kg += w(g).spare_kg; armed = true; out.push(a); }
+      for (let i = 0; i < (want < 0 ? 0 : Math.floor(want / w(g).magazine) + 1); i++) { if (armed && !over && this.loaded([...out, a]) > most) break; armed = true; out.push(a); }
     }
     return out;
   }
@@ -110,7 +121,7 @@ export class Pack {
   /** What one click buys now, or leaves behind ("-smg"): the first ready-made set that isn't complete, or those of it you choose from, each after
    *  the ammo you lack for the guns you keep. Nothing in it puts you over your limit. */
   offers(): Offer[] {
-    const ammo = this.lacks(), out: Offer[] = [], sets = SETS[this.job].filter(([, want]) => !Object.keys(want).some((k) => OFF.includes(k))), owns = (want: Record<string, number>) => Object.keys(want).some((k) => this.bought.has(k));
+    const ammo = this.lacks(), out: Offer[] = [], sets = SETS[this.job].filter(([, want]) => Object.keys(want).every((k) => this.stocks(k))), owns = (want: Record<string, number>) => Object.keys(want).some((k) => this.bought.has(k));
     const offer = (name: string, keys: string[]): Offer => ({ name, keys, price: keys.reduce((s, k) => s + (k[0] === "-" ? 0 : this.cost(k)), 0), words: inWords(keys, !this.has(CORE)) });
     let of: string | undefined;
     for (const [name, want, group] of sets) {
@@ -118,7 +129,7 @@ export class Pack {
       if (group && !owns(want) && sets.some(([, o, g]) => g === group && owns(o))) continue; // you have chosen
       // no ammo for a gun that this replaces or leaves behind
       const swaps = Object.entries(want).some(([k, n]) => n > 0 && isGun(k) && WEAPONS[k].main && this.sells(k)), need = ammo.filter((a) => want[AMMO[a]] !== 0 && !(swaps && WEAPONS[AMMO[a]].main));
-      const keys: string[] = []; let kg = this.kg + need.reduce((s, k) => s + this.adds(k), 0);
+      const keys: string[] = []; let kg = this.auto === null ? this.kg : this.loaded(need);
       for (const [k, n] of Object.entries(want)) {
         if (isArmour(k) && this.armour && ARMOUR[this.armour].n > ARMOUR[k].n) continue;
         if (!n && this.count(k)) { kg -= this.drops(k); keys.push(`-${k}`); }
@@ -155,9 +166,9 @@ export function cards(p: Pack): [Card[], Card[]] {
     const line = k in AMMO ? WEAPONS[AMMO[k]].name! : isGun(k) ? (cost > priceOf(k) && p.auto !== null ? `With ${tables.core.name.toLowerCase()}` : WEAPONS[k].line!) : isArmour(k) ? ARMOUR[k].line : isBuild(k) ? BUILDS[k].line : k === CORE ? tables.core.line : ITEMS[k as "grenade"].line;
     return { key: k, pic: k, name: nameOf(k), line, tag: on ? "On you" : yours ? "Yours" : `${cost}`, state, adds, heavy: adds > 0 && p.kg + adds > p.j.limit + 1e-9, put: n > 0 && k !== "pistol" && k !== CORE };
   };
-  const guns = GUN_KEYS.filter((k) => k !== "pistol" && !OFF.includes(k) && WEAPONS[k].who?.includes(p.job));
-  const supplies = [...Object.keys(AMMO).filter((k) => p.carries(AMMO[k])), ...Object.keys(ITEMS), ...(p.j.builds ? BUILD_KEYS : [])];
-  return [[...guns, ...ARMOURS].map(card), [...(p.cored ? [card(CORE)] : []), ...supplies.map((k) => { const c = card(k); return { ...c, name: `${c.name} x${p.count(k)}` }; })]];
+  const guns = GUN_KEYS.filter((k) => k !== "pistol" && p.stocks(k) && WEAPONS[k].who?.includes(p.job));
+  const supplies = [...Object.keys(AMMO).filter((k) => p.carries(AMMO[k])), ...Object.keys(ITEMS).filter((k) => p.stocks(k)), ...(p.j.builds ? BUILD_KEYS.filter((k) => p.stocks(k)) : [])];
+  return [[...guns, ...ARMOURS.filter((k) => p.stocks(k))].map(card), [...(p.cored ? [card(CORE)] : []), ...supplies.map((k) => { const c = card(k); return { ...c, name: `${c.name} x${p.count(k)}` }; })]];
 }
 /** What you would weigh, in words: "16 kg of 35" or "16 + 6 = 22 kg of 35. Full speed". */
 export function weightLine(p: Pack, adds: number): { text: string; over: number } {

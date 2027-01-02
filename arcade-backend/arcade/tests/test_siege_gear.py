@@ -172,12 +172,12 @@ def test_the_start_gun_is_filled_first_and_nobody_is_slowed_down_by_it():
         g.ammo = 0
         g.spare = min(g.spare, 0)
     assert p.weight() == 40
-    p.grenades = 13  # 48: room for one belt
-    assert p.lacks() == ["ammo-hmg"]
-    p.grenades = 15  # not even for that, but he has nothing to shoot with
-    assert p.lacks() == ["ammo-hmg"]
+    p.grenades = 13  # 48: room for one belt, and for what goes into the guns
+    assert p.lacks() == ["ammo-hmg"] * 2 + ["rocket"]
+    p.grenades = 15  # not even for that: only into the guns, where it weighs nothing
+    assert p.lacks() == ["ammo-hmg", "rocket"]
     p.guns["launcher"].ammo = 1
-    assert p.lacks() == []
+    assert p.lacks() == ["ammo-hmg"]
     p.grenades = 16  # he wants to be too heavy
     assert len(p.lacks()) == 6
 
@@ -288,6 +288,44 @@ def test_what_you_leave_behind_does_not_come_back_by_itself():
     s.spare = 30
     assert s.pack.lacks() == [] or s.pack.weight() and (s.stow() or s.pack.lacks() == ["ammo-rifle"] * 2)
     assert g.shop(s, "buy", "grenade") and s.grenades == 1
+
+
+def test_a_set_keeps_to_what_you_left_behind_and_only_buying_more_lifts_it():
+    g, s = shopper()
+    s.pack.money = 5000
+    for _ in range(2):
+        assert g.shop(s, "put", "ammo-rifle")
+    s.ammo = s.spare = 0
+    (name, keys), = s.pack.offers() if s.stow() is None else ()
+    assert name == "Ready to go" and keys.count("ammo-rifle") == 3
+    assert g.shop(s, "buy", keys)
+    assert (s.ammo, s.spare) == (30, 60) and s.pack.fewer["ammo-rifle"] == 2
+    s.ammo = s.spare = 0
+    s.stow()
+    s.pack.back()
+    assert s.pack.guns["rifle"].spare == 60, "two, as he said, in his next life too"
+    s.dress()
+    assert g.shop(s, "buy", ["ammo-rifle"]) and s.pack.fewer["ammo-rifle"] == 3
+    assert g.shop(s, "buy", ["ammo-rifle"]) and "ammo-rifle" not in s.pack.fewer
+
+
+def test_one_click_fills_as_much_as_he_can_carry():
+    for job in D.JOBS:
+        for guns in (("plasma",), ("launcher",), ("shotgun",), ("battle",), ("battle", "shotgun")):
+            for stones in range(0, 30, 3):
+                p = Pack(job)
+                p.money = 9999
+                if not all(p.buy(k) for k in guns):
+                    continue
+                p.grenades = stones / 2
+                for k in p.carried:
+                    if p.guns[k].w.spare_kg:
+                        p.guns[k].ammo = p.guns[k].spare = 0
+                light = p.weight() <= p.j.limit
+                p.fill()
+                was = p.weight()
+                assert p.lacks() == [] and p.fill() == 0, (job, guns, stones)
+                assert not light or was <= p.j.limit + 1e-6
 
 
 @pytest.mark.parametrize("what", ("take", "put", "buy"))

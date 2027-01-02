@@ -137,27 +137,33 @@ class Pack:
     def lacks(self) -> list:
         """The magazines that are missing for a full gun and its standard spares, the start gun's first. None that would put him over
         his limit, but one if all his guns are empty; who is over it already gets them all."""
-        out, kg, armed = [], self.weight(), any(g.ammo or g.spare > 0 for g in (self.guns[k] for k in self.carried) if g.w.spare_kg)
-        for g in (self.guns[k] for k in self.carried):  # rounds in the gun weigh nothing
-            kg -= g.w.spare_kg * max(0, min(g.w.magazine - g.ammo, g.spare)) / g.w.magazine
-        over = kg > self.j.limit
+        out, armed = [], any(g.ammo or g.spare > 0 for g in (self.guns[k] for k in self.carried) if g.w.spare_kg)
+        over = self.loaded() > self.j.limit + 1e-9
         for k in sorted((k for k in self.carried if k in SPARES), key=lambda k: k != self.j.gun):
             g, a = self.guns[k], SPARES[k]
             want = self.free(a) * g.w.magazine - g.ammo - g.spare
             for _ in range(want // g.w.magazine + 1 if want >= 0 else 0):
-                if armed and not over and kg + g.w.spare_kg > self.j.limit:
+                if armed and not over and self.loaded([*out, a]) > self.j.limit + 1e-9:
                     break
-                kg, armed = kg + g.w.spare_kg, True
+                armed = True
                 out.append(a)
         return out
+
+    def loaded(self, more=()) -> float:
+        """What he weighs with this ammo on top once all his guns are loaded: rounds in a gun weigh nothing."""
+        kg = self.weight()
+        for g in (self.guns[k] for k in self.carried):
+            if g.w.spare_kg:
+                rounds = g.ammo + g.spare + sum(AMMO[a] == g.key for a in more) * g.w.magazine
+                kg += g.w.spare_kg * (max(0, rounds - g.w.magazine) - g.spare) / g.w.magazine
+        return kg
 
     def fill(self) -> int:
         """Ammo up to the standard, as far as his money goes. What it cost."""
         self.load()
-        was, left = self.money, dict(self.fewer)
+        was = self.money
         for a in self.lacks():
             self.buy(a)
-        self.fewer = left  # he still wants no more of it than he said
         self.load()
         self.v += 1
         return round(was - self.money)
@@ -208,7 +214,6 @@ class Pack:
         self.money -= self.cost(key)
         if key in D.WEAPONS and D.WEAPONS[key].energy:
             self.bought.add(D.CORE)
-        self.fewer.pop(key, None)
         if key in D.WEAPONS or key in D.ARMOUR:
             self.bought.add(key)
             self.take(key)
@@ -221,6 +226,13 @@ class Pack:
             self.grenades += 1
         else:
             self.kits += 1
+        if key in self.fewer:  # he wants no more of it than he left himself, unless he now buys more
+            g = self.guns.get(AMMO.get(key, ""))
+            has = self.count(key) if g is None else -(-max(0, g.ammo + g.spare - g.w.magazine) // g.w.magazine)
+            if has > self.fewer[key]:
+                del self.fewer[key]
+                if has < (1 if key in D.BUILDS else self.free(key)):
+                    self.fewer[key] = has
         self.v += 1
         return True
 
@@ -297,7 +309,7 @@ class Pack:
             # no ammo for a gun that this replaces or leaves behind
             swaps = any(n and k in D.WEAPONS and D.WEAPONS[k].main and self.sells(k) for k, n in want.items())
             need = [a for a in ammo if not (want.get(AMMO[a]) == 0 or swaps and D.WEAPONS[AMMO[a]].main)]
-            new, kg = [], self.weight() + sum(map(self.adds, need))
+            new, kg = [], self.loaded(need)
             for k, n in want.items():
                 if k in D.ARMOUR and self.armour and D.ARMOUR[self.armour].n > D.ARMOUR[k].n:
                     continue  # he wears better

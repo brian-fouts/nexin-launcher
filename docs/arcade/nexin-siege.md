@@ -172,6 +172,12 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > "to be clear, anyone can sneak up from behind and not be seen. attacking breaks invisibility. the infiltrator is able
   > to get behind a person more easily because they move fast and have stealth. but in general if an enemy is behind you,
   > then you don't see them"
+  >
+  > "you see allies behind you. and if an ally sees the enemy, lets say that you do too"
+- 2027-01-02, the sniper's scope, a firm rule for whoever holds a sniper rifle:
+  > "anyone using a sniper rifle needs to be able to see far off of their screen with the scope"
+  >
+  > "lets say the cap is 3 screens of scope distance"
 - 2027-01-02, two types of turrets:
   > "there are 2 types of turrets: automatic and player controlled. automatic turrets will fight enemies within range and
   > line of sight. player controlled are basically vehicles that cannot move. they only control the direction and when to
@@ -323,6 +329,40 @@ Owner's words: [Owner answers](#owner-answers), 2027-01-02. Numbers and sums: ba
 **Who makes what:** game-dev all numbers, sight through smoke, the pulse, bots, texts. Artist: as the art guide says, its bench values hold (3.5 m, 10 s, 1 s, 2 m; 3 m all round). cto: cost of sight through clouds; 24 clouds at most, the oldest goes first.
 If the art takes longer, the frag's numbers and the damage to built things can go live first.
 
+## Rules: no eyes in the back (step 6c2)
+
+**Owner:** if an enemy is behind you, you don't see him; anyone can sneak up from behind. You see allies behind you, and **if an ally sees an enemy, you do too**. All else here is *default*.
+- **You see 220 degrees:** 110 to each side of where you point, the same for every class. So running sideways you still see where you go; the 140 behind you are blind at **every** distance, down to somebody at your back.
+- **Your eyes follow the mouse at 460 degrees a second at most** (today's limit for the shimmer); your gun turns at once, as now. Who is straight behind you comes into sight after 0.15 s. Without that limit a jittering mouse would see all round.
+- **What counts:** enemy soldiers, creatures, cars, turrets and other built things, harvesters, supplies, bodies, **and enemy shots and grenades**. Turned away from, they stay as last seen, like behind a wall.
+  Your own side and its things and shots you always see.
+- **The team sees together** (owner): what one living team-mate sees, all of the team see, behind them and behind walls too, as far as it lies within their own screen. Any team size, any distance. Until now everybody saw only for himself.
+  - **Eyes are** also the team's automatic turrets (all round, within their reach), whoever sits in its cars and manned turrets, and sensors for the invisible, as now. Not eyes: the dead, and who is aboard.
+  - **What a sniper sees through his scope** counts too; it is rarely on anybody else's screen.
+  - **A shimmer** only shows to whoever is near enough himself: it is a doubt, not a sighting.
+  - **Bots** both share and use it, with their reaction time from when it comes onto their screen. They still can't shoot through walls; they may bank a grenade.
+- **The screen:** what nobody of the team sees gets the usual shade. Nobody's view is marked; no line, cone or marker, and the camera stays centred on you.
+- **You hear what nobody sees,** with its side and roughly how near, never a picture of it:
+
+| | Walking | Sprinting | Blow, grenade bouncing | Building | Guns, blasts |
+|---|---|---|---|---|---|
+| Heard within | **3 m** | **10 m** | 12 m, 6 m | 12 m | 20 m |
+
+  So walking is sneaking, and sprinting gives you away 1.4 s before you arrive. No key for it. Invisible men sound the same. Your team's steps are clearly softer, so that a loud one is an enemy's.
+- **A hit from behind** shows its direction as now. The pulse also flings what you can't see.
+- **Running away** you choose: look ahead, sprint, and only hear them; or point back at them, walk (at full walking speed) and not see the way. The same for the flag carrier, who can't sprint anyway; his escort looks back for him.
+- **Scope:** it always sees far off the screen (owner), see [the sniper rifle's scope](#the-sniper-rifles-scope-step-6f). The blind area never shortens it, since he looks where he points. What the team sees within his scoped view he sees too.
+- Everybody in a car or manned turret sees 220 degrees round where he points. Landing points and supplies still keep away from anybody's sight all round.
+- **A man alone** has only his own eyes. He gets nothing for it (see the sums): he is heard less, lands away from everybody, and picks his fights. His own turret watches his back.
+- **Bots** have the same blind area and the same ears. With no enemy in sight they look round for 0.4 s every 3 to 6 s (easy ones 6 to 10), and turn to a hit or a sound after their reaction time. Two who hold a room face different doors.
+- **Bug Hunt:** the same, the squad sees together. Creatures come from behind unseen, so they must be heard: each kind has its own steps, within 8 m. Creatures see only their front half already and don't share it beyond the call within 10 m they have. The 4 m they notice behind them become hearing: who is slowed by his load or stands isn't noticed beyond 2 m.
+
+**Done means (6c2):** 1. Nothing of an enemy that nobody of the team sees is in any message, except a sound with one of 8 directions and near or far; test with 16 soldiers turning at random. 2. What a team-mate sees on your screen reaches you in the same update as him. 3. Somebody straight
+behind is drawn within 0.35 s of the mouse coming round, at 180 ms. 4. Mouse jitter of any kind shows nobody more than the 460 degrees a second would. 5. In 24 bot matches 10 to 30% of the kills start unseen from behind, and the one attacked wins at least 20% of those fights. 6. Median hold of a flag falls by a quarter at most, and
+loners win at least three quarters of what they win now.
+
+**Who makes what:** game-dev sight, ears, bots. Artist: steps walking and sprinting, for soldiers and each creature, low recorded ones. cto: who sees whom is worked out once a step for each team, not for each page; sounds must not give away places.
+
 ## Rules: supplies in buildings (step 6d)
 
 - **Ammo, grenades and pulse charges appear at random inside buildings, only there, and never while a building is occupied** (owner). Seldom, but regularly, so that nobody stays without ammo for long.
@@ -388,6 +428,19 @@ All but the owner's words above is *default*:
 - **Bots:** two in three take the special weapon first. Shotgun within 6 m, cannon at built things, cars and two or more people together, sniper at people standing still beyond 12 m, tool when nobody is in sight.
 - **Supplies, packs and bought ammo** fill the gun in your hands; with a tool, an energy gun or a full one there, the other.
 
+### The sniper rifle's scope (step 6f)
+
+**Owner:** anyone with a sniper rifle can see far off his screen with the scope, up to **3 screens** away. It belongs to the rifle, not to the class. All else here is *default*.
+- **3 screens are 117 m, the same in every direction** (3 times a screen's width of 39 m). By height it would be 60 m to the north and worth half.
+- **The cursor pushes the view:** near an edge of the screen it moves that way, up to 40 m a second, in the middle it stands still and you aim with it. So you can aim to the pixel at any distance, and search sideways too. 117 m take 3 s. T brings you back at once.
+  Until now the cursor's place set the distance: over 117 m one pixel would be a quarter of a metre.
+- **The shot reaches as far as you see.** Through the scope the bolt flies at **26 m/s** (13 without, as now): 0.8 s for 20 m, 1.3 for 35, 4.5 for 117.
+  Somebody who strafes from 16 m on isn't hit; who stands still is; who walks straight on can be led.
+- **Who is hit** loses 85 less his armour, so nobody at full health dies of one, and the next comes after 2.5 s. He feels the direction, as with every hit, and hears nothing of the gun beyond 20 m. If he looks that way, he sees the bolt for 0.75 s: just enough to step aside.
+- **As now:** 0.6 s of aiming before each shot; he can't move or be invisible, sees nothing within 10 m, and walls block. So does smoke. Shooting shows him.
+- **Ships with 6f** on today's map: walls end most lines there at 35 m, and the rule is the same later. If the cto's limit for what a page gets needs more time, 6f goes without waiting for it, and the scope follows by itself.
+- **Bots** use it up to 40, 60 or 80 m by skill, at people standing still whom they see in the view.
+
 **Hand to hand** (owner: every class has the same, with the same damage, and nobody a special blade; in a 135 degree cone before him, mostly facing is enough)
 - **Right mouse button**, for every class. The scope of the sniper, until now on that button too, is on T alone. No other key changes.
 - It hits **the nearest enemy** within **1.5 m** (from your middle to his edge), up to 67.5 degrees to each side, in your sight. A wall or a closed barricade between stops it.
@@ -396,18 +449,15 @@ All but the owner's words above is *default*:
 - **When:** the gun is empty or reloading, somebody comes round a door, or he has one hit left. A reload goes on meanwhile. It beats the pistol; a loaded gun beats it.
 - Works with a flag, with heavy minerals and with a tool in hand; building stops for it. Not from a seat, through the scope or aboard. It counts as firing for going up (7b). It can't be flung by the pulse. Never hurts your own side.
 - **Built things** take a quarter, as from bullets; unfinished ones all of it: one blow, a car's frame three. Creatures take all of it.
-- **A careful strike keeps him invisible** (owner: from behind and not seen if they are careful). Careful (*default*) is all of this: he is invisible, not sprinting, strikes **from behind, and hits**. It costs **25 of his 100 energy**; with less left it shows him.
-  The next careful one comes after 1 s. From the front, a miss, sprinting, any gun or grenade shows him for 2 s, and being hit for 1 s, all as now.
-- **The others' chance:** the blow is heard and its victim feels which side it came from, no more: no name, no place. He has 57 of 100 health left in a vest and 1 s to turn round; he then sees the shimmer within 6 m, and the next strike from the front shows the man.
-  If he doesn't answer, he is dead 2 s after the first blow: that is the threat. The engineer's sensor shows him as ever, and a cloud of smoke too. The log names him after a kill, never where.
-  One full bar buys two careful strikes: enough for somebody already hurt, never for a healthy man, and never for a room.
-- **What he lives from now:** a strike from behind, then the gun in his hand. Invisibility costs 8 energy a second on the move instead of 10: 12.5 s instead of 10.
-- **Bots** strike within 1.3 m after their reaction time, at 50, 70 or 85% of the chances by skill, and when empty they go for it if the enemy is within 4 m. Bot infiltrators strike carefully, and walk away afterwards.
+- **The infiltrator: every attack shows him for 2 s** (owner), a strike from behind too; being hit for 1 s. He lives from getting there: the fastest legs, and unseen from the front as well. His way: a strike from behind, then the gun in his hand.
+  Invisibility costs 8 energy a second on the move instead of 10: 12.5 s instead of 10.
+- **Bots** strike within 1.3 m after their reaction time, at 50, 70 or 85% of the chances by skill, and when empty they go for it if the enemy is within 4 m.
 
-**Done means (6f):** 0. Hand to hand makes 3 to 12% of the kills, no kill by a careful strike sends anything of the infiltrator to an enemy's page but sound, direction and, by the old rules, shimmer and sensor; no infiltrator kills a healthy man with one bar unseen; infiltrators make at least 1.2 kills a minute alive, as before. 1. Every class has its secondary in use within 60 s of its first drop, if it is bought. 2. No order of buying and changing puts two guns into one slot. 3. Every pair with its start armour is at most at the weight limit. 4. In 24 bot matches:
+**Done means (6f):** 0. Hand to hand makes 3 to 12% of the kills; any attack of an invisible man shows him to all who can see the place, in the same step; infiltrators make at least 1.2 kills a minute alive, as before. 1. Every class has its secondary in use within 60 s of its first drop, if it is bought. 2. No order of buying and changing puts two guns into one slot. 3. Every pair with its start armour is at most at the weight limit. 4. In 24 bot matches:
 primaries 40 to 55% of the kills, secondaries 20 to 35%, no gun over 35%, shotgun at most 25%, sniper at least 2%. 5. The energy cannon misses a strafing man beyond 4 m in the open.
+6. Through the scope you see and hit a standing target at 117 m on an empty test map, in all 8 directions; a strafing one at 20 m and more is never hit in 1,000 shots aimed at where he is.
 
-**Who makes what:** game-dev slots, prices, hand to hand, cannon, bots, shop in two headings "Primary" and "Secondary". Artist: **one new gun**, the energy cannon, on the shoulder, clearly bigger than any rifle, its ball and sound (low, heavy, recorded); for hand to hand one blow with the knife for everybody, arm back 0.4 s first, and a dull recorded thud; everything else exists. Until it is there the heavy's choice is the ballistic one alone.
+**Who makes what:** game-dev slots, prices, hand to hand, cannon, bots, shop in two headings "Primary" and "Secondary". Artist: **one new gun**, the energy cannon, carried at the hip (the shoulder is the rocket launcher's), clearly bigger than any rifle, its ball and sound (low, heavy, recorded); for hand to hand one wide cut with the same knife for every class, arm back 0.4 s first, and a dull recorded thud; everything else exists. Until it is there the heavy's choice is the ballistic one alone.
 
 ## Rules: the dropship (steps 7b and 7c)
 
@@ -665,7 +715,7 @@ Every number below is computed and held by `test_siege_basin.py`; nothing was pl
 - **From each of the four safe areas** to Keystone's flag: 49.9 to 50.3 m, 6.6 s for a rifleman. To the nearest workshop base 3.8 to 4.4 s, to the
   nearest other base 3.8 to 4.8 s. Each has three ways out, and one enemy with a rifle covers at most one of them.
 - **Open ground:** cover at most 6 m away, a doorway or a safe area at most 3.5 s. Roads 4 m wide for the car go round Keystone and through both workshops, and into no hall.
-- **Snipers** get lines of 35 m. Whoever they see from 20 m or more is out of sight again within 8.1 m, 1 s of sprinting; the bolt alone needs 1.5 s.
+- **Snipers** get lines of 35 m; on the larger map also two to four of 60 to 90 m in different directions, with cover every 8 m along them, and never over a landing point or a mineral place. Whoever they see from 20 m or more is out of sight again within 8.1 m, 1 s of sprinting; the bolt alone needs 1.5 s.
 - **Doorways in walls that run north to south:** the first wall cell south of the doorstep is only a **kerb**, 0.3 m high: it stops feet and wheels, not
   sight or shots. A full wall there would hide whoever stands in the doorway. The map test refuses a map without it.
 - The layout the engine is tested on, Twin Ridge, stays in the code and is never offered.
@@ -726,11 +776,11 @@ even if nobody looks for a fight. At 200 m it is about 67 and 30 s. A full minut
 |---|---|
 | Size | 200 x 200, landscape outside as now |
 | Bases | the same five plans. Keystone stays in the centre; the outer four move from 36 to 60 m from it: 14 s on foot, about 9 s by car |
-| Mineral places | five, 35 to 65 m from the centre, at least 45 m apart and 15 m from any base's door, never on a road. Low rocks on two sides, two ways off |
+| Mineral places | five, 35 to 78 m from the centre (two near, three far), at least 45 m apart, never on a road, 15 m from any base's door or well inside an outer building (the Warren). Seen from beyond 60 m by 80 m² of ground at most, with a way in that is in such a sniper's sight for 8 m at most. Low rocks on two sides, two ways off |
 | Landing points | about 150, 30 to 75 m from the centre, at least 20 m from a mineral place, 4 m from roads; cover within 6 m of each |
 | Never empty | from any landing point a mineral place or a base within 40 m; cover at most 6 m away everywhere; landmarks, so that each side is known without text |
 | Safe areas | none. Their yards go |
-| **No symmetry** (owner) | no mirrored or turned copies. Balanced all the same: no side has all of one thing |
+| **No symmetry** (owner) | no mirrored or turned copies, in the plan as a whole too: turn or mirror it about Keystone or the middle, and every base, workshop and mineral place is at least 20 m from the nearest of its kind. Balanced all the same: no side has all of one thing |
 | Nothing else | no loot outside: supplies lie only in buildings (6d). Minerals, the way to the flag and building fill the first minute |
 
 ## House rules that already apply
@@ -774,6 +824,12 @@ None of these holds up the first steps.
 | 28 | **Buying ammo by itself** | "Buy ammo when I come back" is on from the start, and the log in the bottom bar says what it cost. It buys whole magazines up to the standard and never more than you left yourself in the shop | when he has played |
 | 29 | **Ammo and your weight limit** | ammo bought by itself never puts you over your limit, except one magazine when all your guns are empty | when he has played |
 | 30 | **The sniper and the submachine gun** | the ready-made set leaves the submachine gun behind, since both with the core are too heavy. It stays yours | when he has played |
+| 31 | **The key of the workshop and the car** | V starts a car, pays, gets in and gets out; Q changes the seat. One press pays 200 | when he has played |
+| 32 | **Whose car an empty one is** | anybody's. It belongs to who sits in it, an unfinished one to who builds it once its own team has left it for a second | when he has played |
+| 33 | **Bots and cars** | bots never build or ride one. They walk round cars, jump out of a fast one's way and shoot at cars with people in them | when he has played |
+| 34 | **A driver's connection drops** | his seat is empty at once and he stands beside the car | when he has played |
+| 35 | **Shots of team-mates and your own car** | fly through it | when he has played |
+| 36 | **The way out of a workshop** | nothing can be built in it, so nobody shuts a car in | when he has played |
 | 13 | **Money at the start** | 400 instead of 300, so that the first ready-made set of each class can be bought at once: more money rather than less | when he has played |
 | 14 | **Where you choose your class** | a popover of its own (key C), beside the shop (key B), since you asked for that split in Capture the Flag. Neither ever opens by itself; the status box says which key. Everybody starts as a rifleman | when he has played |
 | 15 | **No money back** | **changed by the owner 2027-01-02: selling gives 50% back, at the dropship (step 7b).** Until then: what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
@@ -808,8 +864,11 @@ None of these holds up the first steps.
 | 51 | **Manned turret** | one kind; anybody may sit in it, enemies too; its ammo comes from your magazines or a pack |
 | 52 | **Before you can pay the secondary** | an empty slot, but the 400 at the start pay any of them |
 | 53 | **The heavy's guns** | machine gun as primary; rocket launcher as the ballistic cannon; a new energy cannon |
-| 54 | **Hand to hand** | right mouse button; 1.5 m, 50 damage after 0.4 s, the same for all. Careful from behind he stays invisible, for 25 energy |
+| 54 | **Hand to hand** | right mouse button; 1.5 m, 50 damage after 0.4 s, the same for all. Every attack shows an invisible man (owner) |
 | 55 | **Who loses a gun** | the shotgun is the rifleman's alone; medics and engineers can buy the assault rifle instead |
+| 56 | **How much you see** | 220 degrees, for every class; eyes turn at most 460 degrees a second; walking is heard within 3 m, sprinting within 10 |
+| 57 | **Whose eyes you share** | the whole team's, its turrets' and crews', within your own screen; not the shimmer, not the dead |
+| 58 | **The scope's 3 screens** | 117 m in every direction; the shot reaches as far, at 26 m/s through the scope; the cursor at the edge moves the view |
 
 ## Plan v1
 
@@ -841,7 +900,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6b | **Ballistic and energy weapons** | Buy ammo; energy core; plasma sniper without ammo; then the plasma rifle and carbine, once their models and sounds are made | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
 | 6c | **Grenades and the pulse** | A repelling pulse (heavies hold 2 charges, everyone else 1) that flings enemy projectiles away, grenades too. Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
-| 6c2 | **No eyes in the back** | You see enemies only in front of you and to your sides, not behind; everybody can be sneaked up on. Right after 6c | game-designer, cto, game-dev | same |
+| 6c2 | **No eyes in the back** | You see enemies only in front of you and to your sides, not behind; everybody can be sneaked up on. Allies are always seen, and what one of them sees, you see too. Right after 6c | game-designer, cto, game-dev | same |
 | 6d | **Supplies in buildings** | Ammo, grenades and pulse charges appear at random inside buildings nobody is in: seldom, but regularly | game-designer, game-dev, artist | same |
 | 6e | **Bounties** | A kill streak puts a price on your head that grows exponentially; the killing blow takes all of it | game-designer, game-dev | same |
 | 6f | **Weapon slots and hand to hand** | Everybody can hit in a 135 degree cone in front of him. A basic primary gun for each class; secondaries are the special ones: sniper (infiltrator), shotgun (rifleman), big cannon, ballistic or energy (heavy), and for now healing people (medic) and repairing what is built (engineer) | game-designer, game-dev, artist | same |
@@ -949,7 +1008,7 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
   plain sight, it gets a shimmer: a place rounded to half a metre and one of three strengths. Tests read every message of whole matches with 16 soldiers, and the browser run keeps and reads the enemy page's messages.
 - **The sensor:** an engineer's fourth thing to build (100 money, 6 kg, 5 s). Within 7.5 m and where no wall is between, his team sees infiltrators as anybody else, and its turrets may shoot them.
 - **The blade:** 34 from the front, 85 from behind, 1.5 blows a second, 1.2 m. It also breaks what enemies built.
-- **The plasma sniper and its scope:** 0.6 s of aiming before each shot. T or the right mouse button: the view moves up to 25 m along the aim, by where the cursor is on the screen, never faster than 40 m/s. Lines of sight start at the
+- **The plasma sniper and its scope:** 0.6 s of aiming before each shot. T or the right mouse button: the view moves up to 25 m (from 6f up to 117 m) along the aim, by where the cursor is on the screen, never faster than 40 m/s. Lines of sight start at the
   soldier. He can't walk or be invisible, and sees nothing within 10 m of himself.
 - **HUD:** nothing new over the play view. His E tile says Invisible, the sixth tile is Scope while he holds the plasma sniper, and the status box says what goes on ("Invisible", "They can see you", "Aiming", "Looking through your scope").
 - **Bots** see what a page would be told: a shimmer they notice only sometimes (8 to 45% a look, by its strength) and after their reaction time, and then know a place, not a person. Bot infiltrators turn invisible near enemies, go for backs
@@ -973,6 +1032,17 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 - **The free gun turret waits** while it would put an engineer over his weight (an unplaced sensor or a second turret on him): he gets it in the next safe area where it fits.
 - **Watched** in 24 bot matches: the battle rifle makes 26% of the kills, infiltrators 1.2 to 1.4 kills a minute alive against 2.4 for riflemen. The plasma sniper is still rare with bots (0.4 to 0.7%). In 6 more, looked at every second, no bot was without ammo.
 - **Bots** pay for ammo like everybody. With only the pistol left one fights on with it, and goes to a safe area once it can pay three magazines. Before, it hid for good.
+
+### Step 7 as built (2027-01-02)
+
+- **The workshop:** two bases have one, west and east. An engineer beside it presses V: a frame stands in the bay. It costs 800, paid in parts of 200 by anybody of the team, and it is built only as far as it is paid. E builds, a second
+  engineer makes it faster (45 s alone, 28 s for two), and everybody who sees it sees and hears every stage. One car a team, four on the map.
+- **Driving:** V gets in, W and S drive, A and D turn. The driver's own car answers his keys at once and runs ahead of the server like his soldier does. Others see it a moment later on the way it really went, as they see people.
+- **The gun:** the second seat, turns any way, never runs out. Q changes the seat when the other one is free. The status box says what each key does, and the health bar shows the car's health.
+- **Damage:** rockets and grenades in full, rifles and plasma guns a quarter. Shots look back for cars as for people. Engineers repair it with E. When it is destroyed, those in it die. It pays who destroyed it 200 among those who did it.
+- **Where it can go:** only the workshop's gate is open for it, every other doorway has its sill. It slides along walls, is never in two places, and people are pushed aside, never into a wall. Above 4 m/s it runs enemies over: 50, once a second.
+- **Crew:** leaving, dying, a lost connection: the seat is free at once. Who gets out stands beside it, where there is room. Nobody who carries a flag can ride, and who rides can't pick one up.
+- Played with `scripts/siege-play.mjs --car`: two people build, one drives and one shoots, a third watches, shoots at it and steals it.
 
 ### Main risks
 
