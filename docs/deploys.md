@@ -109,7 +109,7 @@ A backend opts in by having `infra/k8s/<ns>/<service>.release.yaml` (a template;
 `<service>-releases.yaml` in the kustomization, and removes the old Deployment once the new release is up (that one
 deploy still ends the old pod's matches: it has no per-release route). Enabled: **arcade-backend**.
 No other backend will be moved to this: the owner chose one server per game, autoscaled and drained (2026-12-31,
-`docs/game-servers.md`). Checkers runs that way; Hold'em, Tower Defense and the arcade follow, and then this section goes.
+`docs/game-servers.md`). Checkers, Hold'em and Tower Defense run that way; the arcade follows, and then this section goes.
 
 Singleton games (one persistent world) can't opt in yet: the matchmaker's `Registry.register` replaces every other
 server of a singleton game, which would drop a draining release's world. The SDK raises if `release=` is set for one.

@@ -18,7 +18,7 @@ Autoscaled fleets (a pod per game, docs/game-servers.md): pass **fleet_from_env(
 """
 from .client import MatchmakerClient, MatchmakerError
 from .server import (GameServer, Seat, SeatError, Session, SessionRefused, draining_from_file, fleet_from_env,
-                     start_status_writer, write_status)
+                     start_from_env, start_status_writer, write_status)
 
 __all__ = ["GameServer", "MatchmakerClient", "MatchmakerError", "Seat", "SeatError", "Session", "SessionRefused",
-           "draining_from_file", "fleet_from_env", "start_status_writer", "write_status"]
+           "draining_from_file", "fleet_from_env", "start_from_env", "start_status_writer", "write_status"]

@@ -3,15 +3,14 @@ resources:
   - namespace.yaml
   - backend.yaml
   - frontend.yaml
+  - ../game-router
   - ingress.yaml
 configMapGenerator:
   - name: holdem-backend-config
     literals:
       - DEBUG=false
-      - ALLOWED_HOSTS=holdem.loki-console.com,holdem-backend,holdem-backend.holdem,holdem-backend.holdem.svc,holdem-backend.holdem.svc.cluster.local,localhost
       - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
       - GAME_FRONTEND_URL=https://holdem.loki-console.com
-      - CONTROL_URL=http://holdem-backend.holdem:8020/internal/
       - SERVER_NAME=Texas Hold'em
       - POSTGRES_HOST=db.matchmaker.svc.cluster.local
       - POSTGRES_PORT=5432

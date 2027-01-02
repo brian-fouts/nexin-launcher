@@ -3,15 +3,14 @@ resources:
   - namespace.yaml
   - backend.yaml
   - frontend.yaml
+  - ../game-router
   - ingress.yaml
 configMapGenerator:
   - name: tower-defense-backend-config
     literals:
       - DEBUG=false
-      - ALLOWED_HOSTS=towerdefense.loki-console.com,tower-defense-backend,tower-defense-backend.towerdefense,tower-defense-backend.towerdefense.svc,tower-defense-backend.towerdefense.svc.cluster.local,localhost
       - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
       - GAME_FRONTEND_URL=https://towerdefense.loki-console.com
-      - CONTROL_URL=http://tower-defense-backend.towerdefense:8010/internal/
       - SERVER_NAME=Tower Defense
       - POSTGRES_HOST=db.matchmaker.svc.cluster.local
       - POSTGRES_PORT=5432

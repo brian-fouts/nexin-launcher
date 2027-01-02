@@ -1,3 +1,5 @@
 [
-  {"namespace": "checkers", "deployment": "game-backend", "port": 8001, "spare": 2, "max": 12}
+  {"namespace": "checkers", "deployment": "game-backend", "port": 8001, "spare": 2, "max": 12},
+  {"namespace": "holdem", "deployment": "holdem-backend", "port": 8020, "spare": 2, "max": 8},
+  {"namespace": "towerdefense", "deployment": "tower-defense-backend", "port": 8010, "spare": 2, "max": 12}
 ]

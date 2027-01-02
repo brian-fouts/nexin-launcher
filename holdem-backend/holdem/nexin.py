@@ -6,7 +6,7 @@ import threading
 
 from django.conf import settings
 
-from nexin_game import GameServer, MatchmakerClient, SessionRefused
+from nexin_game import GameServer, MatchmakerClient, SessionRefused, fleet_from_env, start_from_env
 
 from .game import Game
 from .options import SCHEMA, resolve
@@ -34,11 +34,17 @@ def _on_close(session, reason):
         g.dirty = True
 
 
+def _saving() -> bool:
+    """Hands or results still on their way to the database (actor.py `_later`)."""
+    from .actor import ACTORS
+    return any(a.saving() for a in list(ACTORS.values()))
+
+
 def build(client: MatchmakerClient) -> GameServer:
     return GameServer(client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL,
                       control_url=settings.CONTROL_URL, players=(2, 9), watchers_max=WATCHERS_MAX, roster="locked",
                       connect_path="/", on_create=_on_create, on_close=_on_close, settings_schema=SCHEMA,
-                      lobby=LOBBY)
+                      lobby=LOBBY, saving=_saving, **fleet_from_env())
 
 
 def get() -> GameServer:
@@ -58,4 +64,4 @@ def set_for_tests(server):
 def start_if_configured() -> None:
     if os.environ.get("NEXIN_HEARTBEAT", "1") != "1" or not settings.MATCHMAKING_APP_ID:
         return
-    get().start()
+    start_from_env(get())

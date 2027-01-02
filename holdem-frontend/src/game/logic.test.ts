@@ -52,6 +52,11 @@ describe("protocol", () => {
     // rematch through the launcher lobby (matchmaker-spec §13)
     expect(isSafeRedirect("https://matchmaker.loki-console.com/join/0b6a1f2e-0000-4000-8000-000000000001", own)).toBe(true);
   });
+  it("goes to the one server that holds the game, and only to an address", () => {
+    const url = (p: string) => websocketUrl({ protocol: "https:", host: "h" }, new URLSearchParams({ ticket: "t", p }));
+    expect(url("10-42-1-5")).toBe("wss://h/p/10-42-1-5/ws/holdem/?ticket=t");
+    for (const bad of ["", "evil.com", "../x", "10-42-1"]) expect(url(bad)).toBe("wss://h/ws/holdem/?ticket=t");
+  });
   it("redirects only to the launcher or Hold'em's own host, not any *.loki-console.com", () => {
     const own = "holdem.loki-console.com";
     for (const bad of [

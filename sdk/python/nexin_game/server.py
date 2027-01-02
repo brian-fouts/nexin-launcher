@@ -76,6 +76,15 @@ def start_status_writer(write, seconds: float = 5) -> threading.Thread:
     return t
 
 
+def start_from_env(server, env=None) -> None:
+    """Start a fleet game's server (registration, heartbeats) and, when NEXIN_STATUS_FILE is set, the status file its
+    pod's stop hook waits on (nexin_game.drain)."""
+    path = (os.environ if env is None else env).get("NEXIN_STATUS_FILE", "")
+    server.start()
+    if path:
+        start_status_writer(lambda: write_status(path, [server], draining=server.is_draining()), seconds=2)
+
+
 def write_status(path: str, servers, release: str = "", draining: bool = False, clock=time.time) -> None:
     """Write the live sessions of `servers` to a local JSON file (atomically). deploy.sh reads it with kubectl exec
     to decide whether a draining release is empty and to log which sessions a forced stop ends. A file, not an
@@ -213,7 +222,7 @@ class GameServer:
                  players: tuple, watchers_max: int = 0, mode: str = "creatable", roster: str = "locked",
                  settings_schema=None, connect_path: str = "", on_create=None, on_close=None, clock=time.time,
                  release: str = "", draining=None, lobby: dict | None = None, layout_by_setting: dict | None = None,
-                 roster_locked: bool = True, capacity: int = 0, route: str = ""):
+                 roster_locked: bool = True, capacity: int = 0, route: str = "", saving=None):
         self.client = client
         self.name = name
         self.frontend_url = frontend_url
@@ -245,6 +254,7 @@ class GameServer:
         # ephemeral: once its games are over it takes no more and is removed, so every game starts on a fresh pod.
         self.capacity = capacity
         self.route = route  # connect URLs carry it (?p=<address>) so players reach this very pod
+        self._saving = saving  # () -> bool: results still being written in the background; stopping now would lose them
         self._starting = 0  # sessions being created right now: they already hold their place
         self._hosted = False
         self.control_token = secrets.token_urlsafe(32)
@@ -277,7 +287,9 @@ class GameServer:
                                          and len(self.live_sessions()) + self._starting < self.capacity)
 
     def busy(self) -> bool:
-        """Stopping this server now would end a game, or cut off people still looking at a result."""
+        """Stopping this server now would end a game, lose its last saves, or cut off people still looking at a result."""
+        if self._saving and self._saving():
+            return True
         now = self.clock()
         with self._lock:
             return bool(self._starting or self.live_sessions()) or any(

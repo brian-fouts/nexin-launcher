@@ -56,6 +56,9 @@ class TableActor:
         self._background.add(task)
         task.add_done_callback(self._background.discard)
 
+    def saving(self) -> bool:
+        return bool(self._background)
+
     async def _run(self):
         idle_since = None
         while True:

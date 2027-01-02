@@ -1,22 +1,23 @@
-# One replica, replaced not rolled: sessions live in process memory. Postgres (database holdem on the cluster's
-# server) only holds hand history (holdem/models.py); the game never waits on it.
-# daphne registers with the matchmaker and heartbeats (nexin_game SDK); sessions are created via CONTROL_URL.
+# An autoscaled fleet, like Checkers (docs/game-servers.md): each pod holds NEXIN_CAPACITY games in its memory and goes away
+# after them. No `replicas` here: the autoscaler (infra/k8s/fleet) sets it. An old pod finishes its game during an update.
+# Postgres (database holdem) only holds hand history (holdem/models.py); the game never waits on it.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: holdem-backend
   labels: { app: holdem-backend }
 spec:
-  replicas: 1
-  strategy: { type: Recreate }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 2, maxUnavailable: 0 }
   selector:
     matchLabels: { app: holdem-backend }
   template:
     metadata:
       labels: { app: holdem-backend }
     spec:
-      # Deploys end every running game (in-memory tables): give hands a moment to finish.
-      terminationGracePeriodSeconds: 90
+      # How long a stopping pod may wait for its game (preStop below): a week, so in practice until it is over.
+      terminationGracePeriodSeconds: 604800
       nodeSelector:
         workload-type: pi
       imagePullSecrets:
@@ -41,6 +42,16 @@ spec:
           envFrom:
             - configMapRef: { name: holdem-backend-config }
             - secretRef: { name: holdem-backend-secret }
+          env:
+            - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+            - { name: NEXIN_POD_IP, value: "$(POD_IP)" }
+            - { name: NEXIN_CAPACITY, value: "1" }
+            - { name: NEXIN_DRAIN_FILE, value: /tmp/nexin-drain }
+            - { name: NEXIN_STATUS_FILE, value: /tmp/nexin-status.json }
+            - { name: CONTROL_URL, value: "http://$(POD_IP):8020/internal/" }
+            - { name: ALLOWED_HOSTS, value: "holdem.loki-console.com,localhost,$(POD_IP)" }
+          lifecycle:
+            preStop: { exec: { command: [python, -m, nexin_game.drain] } }
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: ["ALL"] }
@@ -52,6 +63,7 @@ spec:
             initialDelaySeconds: 20
             periodSeconds: 10
             timeoutSeconds: 5
+            terminationGracePeriodSeconds: 30  # a hung server: no waiting for its game
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { memory: 384Mi }

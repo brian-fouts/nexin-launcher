@@ -3,7 +3,7 @@ resources:
   - namespace.yaml
   - backend.yaml
   - frontend.yaml
-  - router.yaml
+  - ../game-router
   - ingress.yaml
 configMapGenerator:
   - name: game-backend-config
@@ -16,8 +16,6 @@ configMapGenerator:
       - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
       - GAME_FRONTEND_URL=https://checkers.loki-console.com
       - SERVER_NAME=Checkers
-  - name: game-router-config
-    files: [nginx.conf=router.conf]
 images:
   - name: game-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-backend

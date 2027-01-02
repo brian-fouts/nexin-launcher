@@ -12,6 +12,9 @@ spec:
           - path: /api
             pathType: Prefix
             backend: { service: { name: tower-defense-backend, port: { number: 8010 } } }
+          - path: /p/  # with the slash: Traefik would match "/p" on /pieces.png too
+            pathType: Prefix
+            backend: { service: { name: game-router, port: { number: 80 } } }
           - path: /ws
             pathType: Prefix
             backend: { service: { name: tower-defense-backend, port: { number: 8010 } } }

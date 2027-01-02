@@ -273,8 +273,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   "Texas Hold'em": {
-    next: ['Real card table sounds', 'Human taunts: kiss, yawn, snore', 'Updates no longer end running games'],
+    next: ['Real card table sounds', 'Human taunts: kiss, yawn, snore'],
     new: [
+      { date: '2027-01-02', items: ['Updates no longer end running games'] },
       { date: '2026-12-20', items: ['Sounds off until new ones picked'] },
       { date: '2026-12-19', items: ['New blinds level-up sound'] },
       { date: '2026-12-13', items: ['Messages moved off the table'] },
@@ -283,8 +284,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Tower Defense': {
-    next: ['Updates no longer end running games'],
+    next: [],
     new: [
+      { date: '2027-01-02', items: ['Updates no longer end running games'] },
       { date: '2026-12-29', items: ['B opens the build menu'] },
       { date: '2026-12-20', items: ['Fuller build, frost, oil, countdown sounds', 'Wrench build sound removed'] },
       { date: '2026-12-19', items: ['War drum waves', 'Tesla tower fires laser pews', 'Even deeper anvil clang'] },

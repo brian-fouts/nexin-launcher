@@ -4,8 +4,7 @@ import threading
 
 from django.conf import settings
 
-from nexin_game import (GameServer, MatchmakerClient, SessionRefused, fleet_from_env, start_status_writer,
-                        write_status)
+from nexin_game import GameServer, MatchmakerClient, SessionRefused, fleet_from_env, start_from_env
 
 from .checkers import initial_board
 
@@ -78,8 +77,4 @@ def start_if_configured() -> None:
     """Called from AppConfig.ready under daphne: register + heartbeat. Off in tests and management commands."""
     if os.environ.get("NEXIN_HEARTBEAT", "1") != "1" or not settings.MATCHMAKING_APP_ID:
         return
-    gs = get()
-    gs.start()
-    path = os.environ.get("NEXIN_STATUS_FILE", "")
-    if path:  # what the pod's stop hook waits on (nexin_game.drain)
-        start_status_writer(lambda: write_status(path, [gs], draining=gs.is_draining()), seconds=2)
+    start_from_env(get())

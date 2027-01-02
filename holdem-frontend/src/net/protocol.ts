@@ -51,6 +51,8 @@ export type ClientMessage =
   | { type: "act"; hand_id: number; seq: number; action: Action; amount?: number }
   | { type: "chat"; text: string } | { type: "tease"; sound: string } | { type: "emote"; id: string };
 
+const SERVER = /^\d{1,3}(-\d{1,3}){3}$/;
+
 /** WebSocket URL for the ticket in the page URL, or null when opened without one (start from the launcher). */
 export function websocketUrl(location: { protocol: string; host: string }, search: URLSearchParams): string | null {
   const ticket = search.get("ticket");
@@ -58,7 +60,10 @@ export function websocketUrl(location: { protocol: string; host: string }, searc
   const q = new URLSearchParams({ ticket });
   const sessionId = search.get("session_id");
   if (sessionId) q.set("session_id", sessionId);
-  return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/holdem/?${q.toString()}`;
+  // Every game runs on its own server (docs/game-servers.md): the launcher's ?p= names it. Without it: any server.
+  const server = search.get("p") ?? "";
+  const route = SERVER.test(server) ? `/p/${server}` : "";
+  return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${route}/ws/holdem/?${q.toString()}`;
 }
 
 /** Only follow redirects (rematch) to the launcher (its lobby) or Hold'em's own host: never any other

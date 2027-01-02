@@ -582,3 +582,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   its own outline and colour. Next: its own servers, saved scores (needs a Discord application from the owner), saving a
   running game. Engine sound: recordings chosen, not downloaded yet (Epidemic Sound, military vehicles: "Tank, T-72, Exterior, Engine
   Idle, 1400 Rpm, Close" and "Tank, BMP 1, 31, Exterior, Normal Movement, RPM, Tracks").
+- 2027-01-02: **Hold'em and Tower Defense: one server per game too** (`docs/game-servers.md`). Updates and Pi drains let their games
+  finish; a server also waits until the last hand or play is saved. One shared router base (`infra/k8s/game-router`). Left: the arcade.

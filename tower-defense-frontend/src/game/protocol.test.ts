@@ -8,6 +8,13 @@ describe("websocketUrl", () => {
     expect(websocketUrl(loc, new URLSearchParams("ticket=t&session_id=s"))).toBe(
       "wss://towerdefense.loki-console.com/ws/tower-defense/?ticket=t&session_id=s");
   });
+  it("goes to the one server that holds the game, and only to an address", () => {
+    const url = (p: string) => websocketUrl(loc, new URLSearchParams({ ticket: "t", p }));
+    expect(url("10-42-1-5")).toBe("wss://towerdefense.loki-console.com/p/10-42-1-5/ws/tower-defense/?ticket=t");
+    for (const bad of ["", "evil.com", "../x", "10-42-1"]) {
+      expect(url(bad)).toBe("wss://towerdefense.loki-console.com/ws/tower-defense/?ticket=t");
+    }
+  });
   it("is null without a ticket", () => {
     expect(websocketUrl(loc, new URLSearchParams("room=dev"))).toBeNull();
   });

@@ -4,7 +4,7 @@ import threading
 
 from django.conf import settings
 
-from nexin_game import GameServer, MatchmakerClient
+from nexin_game import GameServer, MatchmakerClient, fleet_from_env, start_from_env
 
 from .sim import Game, load_config
 
@@ -44,10 +44,17 @@ def _on_create(session):
     session.data["watchers"] = {}  # channel name -> watcher name (shown as "spectating")
 
 
+def _saving() -> bool:
+    """Plays still on their way to the database (consumers.py `_save_play`)."""
+    from .consumers import _saves
+    return bool(_saves)
+
+
 def build(client: MatchmakerClient) -> GameServer:
     return GameServer(client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL,
                       control_url=settings.CONTROL_URL, players=(1, 1), watchers_max=WATCHERS_MAX, roster="locked",
-                      connect_path="/", on_create=_on_create, settings_schema=settings_schema(), lobby=LOBBY)
+                      connect_path="/", on_create=_on_create, settings_schema=settings_schema(), lobby=LOBBY,
+                      saving=_saving, **fleet_from_env())
 
 
 def get() -> GameServer:
@@ -67,4 +74,4 @@ def set_for_tests(server):
 def start_if_configured() -> None:
     if os.environ.get("NEXIN_HEARTBEAT", "1") != "1" or not settings.MATCHMAKING_APP_ID:
         return
-    get().start()
+    start_from_env(get())

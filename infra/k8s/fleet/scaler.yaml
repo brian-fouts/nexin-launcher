@@ -69,3 +69,37 @@ metadata:
   namespace: checkers
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: fleet-scaler }
 subjects: [{ kind: ServiceAccount, name: fleet-scaler, namespace: fleet }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: fleet-scaler
+  namespace: holdem
+rules:
+  - { apiGroups: [apps], resources: [deployments/scale], resourceNames: [holdem-backend], verbs: [get, patch] }
+  - { apiGroups: [""], resources: [pods], verbs: [list, delete] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: fleet-scaler
+  namespace: holdem
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: fleet-scaler }
+subjects: [{ kind: ServiceAccount, name: fleet-scaler, namespace: fleet }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: fleet-scaler
+  namespace: towerdefense
+rules:
+  - { apiGroups: [apps], resources: [deployments/scale], resourceNames: [tower-defense-backend], verbs: [get, patch] }
+  - { apiGroups: [""], resources: [pods], verbs: [list, delete] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: fleet-scaler
+  namespace: towerdefense
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: fleet-scaler }
+subjects: [{ kind: ServiceAccount, name: fleet-scaler, namespace: fleet }]

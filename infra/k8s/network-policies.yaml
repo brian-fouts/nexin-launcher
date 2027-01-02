@@ -137,6 +137,30 @@ spec:
     - to: [{ podSelector: { matchLabels: { app: game-backend } } }]
       ports: [{ protocol: TCP, port: 8001 }]
 ---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: game-router-outgoing
+  namespace: holdem
+spec:
+  podSelector: { matchLabels: { app: game-router } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: holdem-backend } } }]
+      ports: [{ protocol: TCP, port: 8020 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: game-router-outgoing
+  namespace: towerdefense
+spec:
+  podSelector: { matchLabels: { app: game-router } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: tower-defense-backend } } }]
+      ports: [{ protocol: TCP, port: 8010 }]
+---
 # The autoscaler: the Kubernetes API and the game servers it counts.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -157,6 +181,14 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: checkers } }
           podSelector: { matchLabels: { app: game-backend } }
       ports: [{ protocol: TCP, port: 8001 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: holdem } }
+          podSelector: { matchLabels: { app: holdem-backend } }
+      ports: [{ protocol: TCP, port: 8020 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: towerdefense } }
+          podSelector: { matchLabels: { app: tower-defense-backend } }
+      ports: [{ protocol: TCP, port: 8010 }]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

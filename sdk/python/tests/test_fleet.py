@@ -2,7 +2,7 @@
 import json
 import threading
 
-from nexin_game import GameServer, MatchmakerClient, SessionRefused, drain, fleet_from_env, write_status
+from nexin_game import GameServer, MatchmakerClient, SessionRefused, drain, fleet_from_env, start_from_env, write_status
 from test_sdk import Clock, FakeMatchmaker, create
 
 
@@ -93,6 +93,29 @@ def test_people_on_the_result_screen_keep_it_up_for_ten_minutes():
     clock.t -= 300
     gs.disconnect(seat)
     assert not gs.busy()
+
+
+def test_saves_still_being_written_keep_it_up():
+    saving = [1]
+    _, gs, _ = fleet(saving=lambda: bool(saving))
+    gs.complete(create(gs), "A won")
+    assert gs.busy() and gs.load()["draining"] is True
+    saving.clear()
+    assert not gs.busy()
+
+
+def test_start_from_env_writes_the_status_the_stop_hook_reads(tmp_path):
+    _, gs, _ = fleet()
+    started = []
+    gs.start = lambda: started.append(1)
+    start_from_env(gs, {})
+    path = tmp_path / "s"
+    start_from_env(gs, {"NEXIN_STATUS_FILE": str(path)})
+    for _i in range(100):
+        if path.exists():
+            break
+        threading.Event().wait(0.05)
+    assert len(started) == 2 and json.loads(path.read_text())["busy"] is False
 
 
 def test_without_a_capacity_nothing_changes():

@@ -1,20 +1,23 @@
-# One replica, replaced not rolled: sessions live in process memory. Postgres (database towerdefense on the cluster's
-# server) only holds finished games for balancing (tower/models.py); the game never waits on it.
-# daphne registers with the matchmaker and heartbeats (nexin_game SDK); sessions are created via CONTROL_URL.
+# An autoscaled fleet, like Checkers (docs/game-servers.md): each pod holds NEXIN_CAPACITY games in its memory and goes away
+# after them. No `replicas` here: the autoscaler (infra/k8s/fleet) sets it. An old pod finishes its game during an update.
+# Postgres (database towerdefense) only holds games for balancing (tower/models.py); the game never waits on it.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: tower-defense-backend
   labels: { app: tower-defense-backend }
 spec:
-  replicas: 1
-  strategy: { type: Recreate }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 2, maxUnavailable: 0 }
   selector:
     matchLabels: { app: tower-defense-backend }
   template:
     metadata:
       labels: { app: tower-defense-backend }
     spec:
+      # How long a stopping pod may wait for its game (preStop below): a week, so in practice until it is over.
+      terminationGracePeriodSeconds: 604800
       nodeSelector:
         workload-type: pi
       imagePullSecrets:
@@ -39,6 +42,16 @@ spec:
           envFrom:
             - configMapRef: { name: tower-defense-backend-config }
             - secretRef: { name: tower-defense-backend-secret }
+          env:
+            - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+            - { name: NEXIN_POD_IP, value: "$(POD_IP)" }
+            - { name: NEXIN_CAPACITY, value: "1" }
+            - { name: NEXIN_DRAIN_FILE, value: /tmp/nexin-drain }
+            - { name: NEXIN_STATUS_FILE, value: /tmp/nexin-status.json }
+            - { name: CONTROL_URL, value: "http://$(POD_IP):8010/internal/" }
+            - { name: ALLOWED_HOSTS, value: "towerdefense.loki-console.com,localhost,$(POD_IP)" }
+          lifecycle:
+            preStop: { exec: { command: [python, -m, nexin_game.drain] } }
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: ["ALL"] }
@@ -50,6 +63,7 @@ spec:
             initialDelaySeconds: 20
             periodSeconds: 10
             timeoutSeconds: 5
+            terminationGracePeriodSeconds: 30  # a hung server: no waiting for its game
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { memory: 384Mi }
