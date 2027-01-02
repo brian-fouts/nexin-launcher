@@ -10,6 +10,7 @@
 //   --shop   opens the shop and the classes, buys with real clicks, changes class
 //            (with --money 3000: loads up until it can't move, and leaves something)
 //   --heal   a medic heals itself; with a medkit too
+//   --throw  a rifleman alone throws his two grenades
 //   --blast  a heavy with its rockets and grenades, and a rifleman's grenades, among bots
 //   --full   twelve players plus bots up to 24
 // Usage: node scripts/siege-play.mjs --look --out DIR [--python PATH] [--w 1920 --h 1080] [--ping 100] [--flags 3]
@@ -28,7 +29,7 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) => (has(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") ? 0 : has("--full") ? 24 : 12 };
+const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") || has("--throw") ? 0 : has("--full") ? 24 : 12 };
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 let session = "";
@@ -193,6 +194,13 @@ async function heal() {
   }
   check("E heals", healed > 0, `${healed}`); check("F uses a medkit", kit > 0, `${kit}`); await fine(ann);
 }
+async function lob() {
+  const ann = await page("Test Ann"); await arrive(ann); await sleep(400); const was = await have(ann);
+  await tap(ann, "g"); check("no grenade is thrown inside a safe area", (await have(ann)).grenades === was.grenades);
+  await ann.key("w", true); for (let i = 0, out = false; i < 200 && !out; i++) { await act(ann, 50, 50, { fight: false }); out = !(await ann.js("__siege.M().isHaven(Math.floor(__siege.pos().x),Math.floor(__siege.pos().y))")); await sleep(50); } await sleep(700); await ann.key("w", false); await sleep(900);
+  for (const i of [1, 2]) { await tap(ann, "g"); await ann.shot(`t${i}-thrown`); await sleep(1050); await ann.shot(`t${i}-blast`); await sleep(500); const h = await have(ann); check(`grenade ${i} is thrown and goes off`, h.grenades === was.grenades - i && h.booms >= i, `${h.grenades} left, ${h.booms} blasts, ${h.kg} kg of ${was.kg}`); }
+  const last = await have(ann); await tap(ann, "g"); await sleep(1800); check("with none left G does nothing", (await have(ann)).booms === last.booms); await fine(ann);
+}
 async function blast() {
   const ann = await page("Test Ann"); await arrive(ann); await sleep(400); await tap(ann, "c"); await click(ann, ".sg-job", "Heavy"); await tap(ann, "b"); await click(ann, ".sg-set"); await click(ann, ".sg-set"); await click(ann, ".sg-card", "Medkit"); let h = await have(ann); console.log(JSON.stringify(h)); await ann.shot("b0-pack"); await tap(ann, "b"); await tap(ann, "q"); await ann.shot("b0-launcher");
   const end = Date.now() + Number(opt("--secs", 100)) * 1000; let i = 0, threw = 0, rockets = 0;
@@ -212,5 +220,5 @@ async function full() {
   while (Date.now() < end) { await Promise.all(ps.map(async (p) => { p.flag = (await act(p, ...n0(p), { sprint: true })).flag; })); if (++k % 30 === 0) await ps[0].shot(`f-${String(k / 30).padStart(2, "0")}`); await sleep(40); }
   console.log("people", await ps[0].js("[...__siege.people.values()].map(p=>p.name+':'+p.team).join(' ')")); for (const p of ps.slice(0, 3)) await numbers(p); for (const p of ps) await fine(p);
 }
-try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--blast")) await blast(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
+try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--throw")) await lob(); else if (has("--blast")) await blast(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);

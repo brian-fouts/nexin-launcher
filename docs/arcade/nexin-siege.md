@@ -447,7 +447,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
   what you would weigh and how fast you would be before you buy.
 - **Blasts** stop at walls: you are hurt if a straight line reaches your middle or a side. Team-mates are never hurt, you half. Healing works on the living only and pays for enemy damage only.
 - **Bots** buy the same sets with the same money, in the safe area or while dead. A squad has at most one heavy and one medic. Medics go to hurt team-mates, and grenades go only at somebody the bot has seen.
-- Played with `scripts/siege-play.mjs --shop`, `--heal` and `--blast` beside the earlier runs, at 1280x720 and 1920x1080.
+- Played with `scripts/siege-play.mjs --shop`, `--heal`, `--blast` and `--throw` beside the earlier runs, at 1280x720 and 1920x1080.
 - **Watch first:** the shotgun makes 52% of the kills among bots with 1 flag and 56% with 3 (16 matches each), far over the balance doc's 35%. They fight at the flag, inside its 6 m, and it is their last set. Look again
   with people before its damage changes.
 
