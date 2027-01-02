@@ -11,7 +11,7 @@ import { ARM_NAMES, GUN_ART, PUMP_S, START_ARMOUR, START_GUN, THROW_S, type ArmN
 import { CLIP_INFO, GAITS, SoldierMotion, smooth, wrap, type Burden } from './siegeSoldierMotion'
 
 /** rad his head leans to the left beside a launcher; how high the tube's middle is over the grip; how far it stays from the middle of his head */
-const TILT = 0.2, TUBE_Y = 0.16, CLEAR = 0.3
+const TILT = 0.2, TUBE_Y = 0.16, CLEAR = 0.318, LIFT = 0.12, DIP = 0.2, AHEAD = 0.1
 export const SIEGE_TEAM = { own: '#58b4f0', enemy: '#ff834e' } as const
 const FPS = 30
 const UP = new THREE.Vector3(0, 1, 0)
@@ -390,23 +390,25 @@ export class SiegeSoldier {
       q3.premultiply(q2.setFromAxisAngle(v2.set(Math.cos(yaw), 0, -Math.sin(yaw)), pitch * 0.9 * pw)) // about his own right
       q3.premultiply(q2.setFromAxisAngle(UP, wrap(twist - yaw) * pw))
     }
+    const tube = this.held === 'launcher' && !this.dead
+    // the head looks where he aims
+    const hd = id.Head, nk = id.Neck
+    q2.setFromAxisAngle(UP, wrap(aim - m.body) * free + 0).premultiply(q1).multiply(this.headRest(hd))
+    if (tube) q2.premultiply(lq1.setFromAxisAngle(v1.set(Math.sin(wrap(aim - m.body)), 0, Math.cos(wrap(aim - m.body))), -TILT)) // his cheek leaves room for the tube
+    M.mq[hd].slerp(q2, 0.75 * load)
+    if (kick > 1e-3) M.mq[hd].premultiply(q2.setFromAxisAngle(v1.set(hs, 0, -hc), kick * 0.5))
+    M.q[hd].copy(M.mq[nk]).invert().multiply(M.mq[hd])
     // recoil: the gun jumps back into the shoulder, twice a frame's worth at most
     const ga = GUN_ART[this.held], hold = (1 - w(2) - w(5)) * load
     const rec = Math.exp(-this.fireT * (ga.kick > 1.5 ? 12 : 22)) * (this.fireT < 0.5 ? 1 : 0)
     v1.set(ga.off[0] * hold, ga.off[1] * hold, (ga.off[2] + pump * 0.1) * hold)
     if (rec > 0.01) v1.add(v2.set(0, 0.006 * ga.kick, -0.045 * rec * ga.kick))
-    if (w(5) > 0.01) this.sling(w(5)) // while he throws, his left hand keeps the gun
-    else if (v1.lengthSq() > 1e-8) { M.mp[id.weapon].add(v1.applyQuaternion(M.mq[id.weapon])); if (this.held === 'launcher') this.besideHead(hold); if (hold > 0.02) this.rightArm(hold); this.localPos(id.weapon) } else this.bones[id.weapon].position.copy(art.restP[id.weapon])
+    const carry = Math.min(1, w(2) + w(3) + w(5))
+    if (tube) this.shoulder(v1, carry, w(5), wrap(aim - m.body)) // the tube never leaves his shoulder, whatever his arms do
+    else if (w(5) > 0.01) this.sling(w(5)) // while he throws, his left hand keeps the gun
+    else if (v1.lengthSq() > 1e-8) { M.mp[id.weapon].add(v1.applyQuaternion(M.mq[id.weapon])); if (hold > 0.02) this.rightArm(hold); this.localPos(id.weapon) } else this.bones[id.weapon].position.copy(art.restP[id.weapon])
     const r = this.reloadT / this.reloadS, away = ga.mag ? w(3) * smooth(r, MAG_OUT[0], MAG_OUT[0] + 0.08) * (1 - smooth(r, MAG_OUT[1], MAG_OUT[1] + 0.1)) : 0
-    this.leftArm((1 - away) * load * (1 - w(2) * 0.15) * (1 - w(5)))
-    // the head looks where he aims
-    const hd = id.Head, nk = id.Neck
-    q2.setFromAxisAngle(UP, wrap(aim - m.body) * free + 0).premultiply(q1).multiply(this.headRest(hd))
-    if (this.held === 'launcher') q2.premultiply(lq1.setFromAxisAngle(v1.set(Math.sin(wrap(aim - m.body)), 0, Math.cos(wrap(aim - m.body))), -TILT * hold)) // his cheek leaves room for the tube
-    M.mq[hd].slerp(q2, 0.75 * load)
-    if (kick > 1e-3) M.mq[hd].premultiply(q2.setFromAxisAngle(v1.set(hs, 0, -hc), kick * 0.5))
-    M.q[hd].copy(M.mq[nk]).invert().multiply(M.mq[hd])
-
+    this.leftArm((1 - away) * load * (tube ? 1 : (1 - w(2) * 0.15) * (1 - w(5))))
     if (this.dead) this.fall()
     // to the bones
     for (let b = 0; b < M.q.length; b++) this.bones[b].quaternion.copy(M.q[b])
@@ -526,10 +528,24 @@ export class SiegeSoldier {
     M.mq[g].slerp(lq1, k); v2.copy(PALM).applyQuaternion(M.mq[hd]).add(M.mp[hd]).sub(v3.copy(this.arm.support).applyQuaternion(M.mq[g])); M.mp[g].lerp(v2, k)
     M.q[g].copy(lq3.copy(M.mq[id.RightHand]).invert()).multiply(M.mq[g]); this.localPos(g)
   }
+  /** a launcher: lies on his right shoulder, pointing where he looks, while he sprints, reloads or throws (carry);
+   *  `off`: its place over the rifle's when he aims. The throwing hand lets go of it, the other holds on. */
+  private shoulder(off: THREE.Vector3, carry: number, thrown: number, yaw: number): void {
+    const M = this.mix, { id, gunQ } = this.art, g = id.weapon, s = id.Neck
+    M.mp[g].add(off.applyQuaternion(M.mq[g]))
+    if (carry > 0.01) { // in his own heading: a little over where it is as he aims, its nose low, its tail clear of his pack
+      const turn = lq3.setFromAxisAngle(UP, yaw), dip = lq2.copy(turn).multiply(lq1.setFromAxisAngle(av.set(1, 0, 0), DIP))
+      M.mq[g].slerp(dip, carry); M.mp[g].lerp(v2.set(-0.276, 0.005 + LIFT, 0.27).applyQuaternion(turn).add(M.mp[s]).add(av2.set(0, 0, AHEAD).applyQuaternion(dip)), carry)
+    }
+    this.besideHead(1)
+    const hd = id.RightHand, k = 1 - thrown
+    if (k > 0.02) { const hq = lq1.copy(M.mq[g]).multiply(lq2.copy(gunQ).invert()); this.reachFor('Right', v1.copy(M.mp[g]).sub(v3.copy(this.art.gripP).applyQuaternion(hq)).lerpVectors(M.mp[hd], v3.copy(v1), k), hq.clone(), k, k) }
+    M.q[g].copy(lq3.copy(M.mq[hd]).invert()).multiply(M.mq[g]); this.localPos(g)
+  }
   /** the tube goes out to his right as far as it must to clear his head, whatever his arms are doing */
   private besideHead(k: number): void {
     const M = this.mix, { id } = this.art, q = M.mq[id.weapon], d = av.set(0, 0, 1).applyQuaternion(q), side = av2.set(-d.z, 0, d.x).normalize()
-    const w = av3.set(0, TUBE_Y, 0).applyQuaternion(q).add(M.mp[id.weapon]).sub(M.mp[id.Head]); w.y -= 0.1; w.addScaledVector(d, -w.dot(d))
+    const w = av3.set(0, TUBE_Y, 0).applyQuaternion(q).add(M.mp[id.weapon]).sub(M.mp[id.Head]).sub(v5.set(0, 0.1, 0).applyQuaternion(lq3.copy(this.headRest(id.Head)).invert()).applyQuaternion(M.mq[id.Head])); w.addScaledVector(d, -w.dot(d))
     const out = w.dot(side), high2 = w.lengthSq() - out * out
     M.mp[id.weapon].addScaledVector(side, Math.max(0, Math.sqrt(Math.max(0, CLEAR * CLEAR - high2)) - out) * k)
   }
