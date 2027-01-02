@@ -283,7 +283,7 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 
 ## Bug Hunt H1 as built: the server (2027-01-02)
 Rules and numbers: [nexin-siege-bug-hunt.md](../arcade/nexin-siege-bug-hunt.md). **Nobody can pick it yet:** the launcher's form offers "The Diggings" and its "bots" (auto, 0 to 12) only if the server has `SIEGE_HUNT=1`
-in its environment (`siege_map.HUNT`). For building the page: `SIEGE_HUNT=1` locally. Take the switch out when the page is there.
+in its environment (`siege_map.HUNT`). The page is there ("The page, as built" below); take the switch out when the reviews have passed.
 - **Files:** `siege_hunt_data.py` numbers; `siege_hunt.py` the mode (stages, nests, packs, strength, pay); `siege_creatures.py` creatures. The engine only got hooks in `siege_modes.Mode`, which the flag mode leaves empty, and no soldier rule knows
   what a creature is. Another stage is another line in `siege_hunt_data.MATCH`, another creature another `Kind`.
 - **Ways:** to the generator and back home creatures walk down a table made once per map. Anything else, and ways round something built, is searched for a bit at a time: 200 cells a step for all of them together (C3 allows 400). A built cell
@@ -305,6 +305,13 @@ All of it in the same updates, `static` and events as the flag mode; `siege_view
 **What the page must do:** draw the generator, mouths, cores, holes, crates, creatures (with the 0.4 s warning), the stage with its clock, the generator's health and what is left of the surge, all in the HUD's slots; the result text comes with the end as always.
 For its own prediction the cells under the generator, mouths, cores and crates are **kerbs** (stop feet, not shots or sight): the map file's `mode.foot` gives each width and depth, `names` the place: the cells from `floor(x) - width // 2` and `floor(y) - depth // 2` on.
 Shots at creatures look back like those at bots (up to 15 steps), so creatures are drawn like bots.
+
+### The page, as built
+- **Files:** `games/siegeHunt.ts` reads the stages, places and creatures and has all words (tested without a screen, against updates recorded from the server: `python -m arcade.tools.siege_hunt_record`); `art/siegeDig.ts` draws them as one `ScenePart` of `siegeScene.ts`;
+  `art/siegeHuntSounds.ts` lets them be heard. The last two are a file of their own, `siegeDig-*.js`, fetched only when `static.rules.mode` is `hunt`. Everything is drawn once behind the loading card (`SiegeDig.warm`).
+- **Creatures run through a second `Others`** (siegeWorld.ts), the class that people run through: 3 steps behind, along their real way. Their state comes from the same moment, and a warning or a leap is begun once.
+- **Camp, crates, coming back:** the words are `CAMP` in `siegeHudLogic.ts`, the place is `Places.crate`, the key is where siegeHud.ts asks `this.crate`. The dropship takes over from these.
+- **Play test:** `scripts/siege-play.mjs --hunt` (`--two`, `--lose`, `--stage 2`, `--swarm`, with `--ping 180` and `--w`, `--h` as ever). `local_game.py` reads `SIEGE_STAGE` and `SIEGE_SWARM`.
 
 ### Cost
 Processor time on this Mac, median / 95% / most, in the worst that H1 allows (`test_the_largest_swarm_fits_the_step_and_the_wire`): 24 people shooting and moving, 40 Scuttlers leaping and biting, and two turrets in the yard, 24 pages:

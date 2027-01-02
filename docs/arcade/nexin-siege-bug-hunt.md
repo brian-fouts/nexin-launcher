@@ -1,5 +1,5 @@
 # Nexin Siege: Bug Hunt (second map)
-2027-01-02, game-designer. **H1's server side is built** ([as built](../tech/nexin-siege.md#bug-hunt-h1-as-built-the-server-2027-01-02)), its page is not: players can't pick the map yet. Soldier rules: [nexin-siege.md](nexin-siege.md); soldier numbers:
+2027-01-02, game-designer. **H1 is built**, server and page ([as built](../tech/nexin-siege.md#bug-hunt-h1-as-built-the-server-2027-01-02)), and waits for its reviews: players can't pick the map yet. Soldier rules: [nexin-siege.md](nexin-siege.md); soldier numbers:
 [nexin-siege-balance.md](nexin-siege-balance.md) ("Balance"); limits: [technical plan](../tech/nexin-siege.md); look: [art guide](../art/nexin-siege.md).
 
 - **Owner:** "i want the other modes available through the map selector"; "start with twin peaks, and then move onto bug hunt"; no approvals or questions while away.
@@ -351,6 +351,15 @@ Start after the first map's step 7 at the earliest, by default after step 10. Ea
 | 11 | Strength when somebody leaves or touches nothing for 30 s | falls at once; who comes counts from the next stage on. Never below 0.8 |
 | 12 | Kills of creatures | count as kills and pay, shared by damage, but make no line in the kill news |
 | 13 | No way to somebody it saw | it leaves him alone for 3 s and goes on with what it was doing |
+| 14 | Key at an ammo crate | B, as for the shop: it is all there is to buy there |
+| 15 | Creatures out of sight | shown grey where they were last seen, the last 8 of them; gone when you look there and it has left |
+| 16 | The top bar | the stage and what it wants ("West nest: 1 of 3 holes shut", "Surge in 12 s: west"); the generator has a box of its own |
+| 17 | The ground begins to shake | the shake is heard; the flag mode's count-down sound calls everybody back. The earth opens at the holes that will be used |
+| 18 | Money for many kills | one line in five seconds, not one each |
+| 19 | How many creature sounds at once | four voices, nearest first, and two for what comes out of the ground |
+| 20 | How to play, on the loading card | the map has its own, and it says nothing of what comes after H1 |
+
+**Going to change:** the owner wants a dropship outside the play area for starting, coming back, class and shop, and ammo packs made by engineers from minerals (2027-01-02). The game-designer writes the brief. H1's camp and crates stay until then.
 
 **To watch** (ordinary bots, three matches each, 2027-01-02, after the nest and the bites were made harder; the push counts from when it wakes, of its 145 s):
 
