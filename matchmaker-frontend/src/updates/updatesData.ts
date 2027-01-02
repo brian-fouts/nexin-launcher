@@ -19,10 +19,9 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
-      'New game: Nexin Siege',
     ],
     new: [
-      { date: '2027-01-02', items: ['Menagerie: Nexin Siege soldier and room'] },
+      { date: '2027-01-02', items: ['New game: Nexin Siege', 'Menagerie: Nexin Siege soldiers and base'] },
       { date: '2026-12-29', items: ['Opera: accidental Back keeps you playing'] },
       { date: '2026-12-26', items: ['One click back into your game', 'Arcade games start with browser storage blocked', 'Review a forge, titles, anvil sound', 'Review town plan outlines and pictures'] },
       { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },
@@ -86,8 +85,8 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Nexin Siege': {
-    next: ['New game! Hold the flag to win', 'Three classes: rifleman, heavy, medic', 'Shop: guns, armour, rockets; mind the weight', 'One to five flags, bots fill up', 'Co-op bug hunt map'],
-    new: [],
+    next: ['Money, shop, heavy and medic', 'Engineers build turrets', 'Invisible infiltrators and snipers', 'Cars you build yourself', 'Co-op bug hunt map'],
+    new: [{ date: '2027-01-02', items: ['New game! Hold the flag to win', 'Play alone or as a team', 'Pick one to five flags', 'Bots fill every match'] }],
   },
   'Nexin Tanks': {
     next: ['Engine sounds, and scores that stay'],

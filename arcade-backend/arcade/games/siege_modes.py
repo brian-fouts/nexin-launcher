@@ -171,7 +171,7 @@ class Flags(Mode):
         m = self.game.map
 
         def free(px, py):
-            return m.at(int(px), int(py)) in (OPEN, SILL)
+            return m.at(math.floor(px), math.floor(py)) in (OPEN, SILL)  # int() would count just outside as inside
 
         def good(px, py):
             return free(px, py) and all((px - ox) ** 2 + (py - oy) ** 2 >= APART ** 2 for ox, oy in others) and not any(
