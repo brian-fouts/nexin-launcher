@@ -174,6 +174,8 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > then you don't see them"
   >
   > "you see allies behind you. and if an ally sees the enemy, lets say that you do too"
+- 2027-01-02, the sniper's scope, a firm rule for whoever holds a sniper rifle:
+  > "anyone using a sniper rifle needs to be able to see far off of their screen with the scope"
 - 2027-01-02, two types of turrets:
   > "there are 2 types of turrets: automatic and player controlled. automatic turrets will fight enemies within range and
   > line of sight. player controlled are basically vehicles that cannot move. they only control the direction and when to
