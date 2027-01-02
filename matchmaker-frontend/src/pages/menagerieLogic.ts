@@ -301,7 +301,7 @@ export const VEHICLES: Creature[] = [
   { id: 'siege-engineer', species: 'vehicle', name: 'Nexin Siege: engineer', vehicle: 'siege', siege: 'engineer', seed: 1, labels: SIEGE_LABELS,
     review: ['Hard hat, folded tripod on his back: clear from the others at real size?', 'Kneeling to build and repair, with sparks from his tool', 'Every weapon he can buy'] },
   { id: 'siege-built', species: 'vehicle', name: 'Nexin Siege: turrets and barricade', vehicle: 'siege', siege: 'built', seed: 1, labels: SIEGE_BUILT,
-    review: ['Building: can you always tell unfinished from finished? The team colour comes last', 'Turning and firing', 'Damaged: dents, then a plate missing and thin smoke', 'Destroyed: one blast, then a dark wreck', 'Yours in front, the enemy behind: can you tell them apart at real size?'] },
+    review: ['Building: can you tell unfinished from finished? The team colour comes last', 'Turning and firing', 'Damaged: dents, then a plate missing and thin smoke', 'Destroyed: one blast, then a dark wreck', 'Yours in front, the enemy behind: can you tell them apart at real size?'] },
   { id: 'siege-room', species: 'vehicle', name: 'Nexin Siege: first base room', vehicle: 'siege', siege: 'room', seed: 1, labels: { tour: 'Walk through at game size' },
     review: ['Walls, doorways, floors, crates and machines of the first base', 'The flag standing, carried and dropped: it no longer covers who carries it', 'Boulders: a flat top means you can shoot over it', 'Is it easy to see everyone on every floor?'] },
 ]
