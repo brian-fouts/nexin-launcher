@@ -155,7 +155,7 @@ export class SiegeBuilts {
     this.drawn = this.n; this.root.visible = this.n > 0
   }
   private n = 0
-  /** paint comes on a part once it is in its place for good: two of the floor flaps first, each plate of a barricade, a turret's roof last */
+  /** paint comes on a part once it is in its place for good: two of the floor flaps first (a sensor's from the start: it is small), each plate of a barricade, a turret's roof last */
   private ready = true; private bare = new THREE.Color()
   /** thin smoke from a badly damaged one, and from a wreck while it is hot */
   private smoke(t: Thing, dt: number): void {
@@ -186,7 +186,7 @@ export class SiegeBuilts {
     this.put(null, this.m1.identity(), t.x, 0, t.z, t.stand, 0, 0, 1, 1, b)
     this.put('plate', b, 0, 0, 0)
     const open = smooth(d, 0.04, 0.22)
-    for (let i = 0; i < 4; i++) { const u = Math.min(1, Math.max(0, open * 1.6 - i * 0.2)), s = Math.sin(i * HALF), c = Math.cos(i * HALF); this.put('flap', b, s * 0.26, 0, c * 0.26, i * HALF, -(1 - u) * HALF * 0.97 - f * 0.5 * (i === 1 ? 1 : 0), 0, 1, 1, this.m2, u >= 1 && i % 2 > 0) }
+    for (let i = 0; i < 4; i++) { const u = Math.min(1, Math.max(0, open * 1.6 - i * 0.2)), s = Math.sin(i * HALF), c = Math.cos(i * HALF); this.put('flap', b, s * 0.26, 0, c * 0.26, i * HALF, -(1 - u) * HALF * 0.97 - f * 0.5 * (i === 1 ? 1 : 0), 0, 1, 1, this.m2, (u >= 1 || t.kind === 'sensor') && i % 2 > 0) }
     const packed = 1 - smooth(d, 0.25, 0.36)
     if (packed > 0.02 && !dead) this.put('bundle', b, 0, 0, 0, 0, 0, 0, packed)
     const up = smooth(d, 0.25, 0.46); if (up <= 0) return
