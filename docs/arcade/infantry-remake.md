@@ -147,8 +147,8 @@ Also seen:
 **Vehicles are built on the map by players; they never just appear** (owner). Which vehicles and how they are built is
 our *proposal*:
 
-1. **Workshop:** some bases have one. Whoever holds that base's flag can use it; in a base without a flag,
-   any engineer who gets there can.
+1. **Workshop:** some bases have one. Any engineer who gets there can use it, so a team has to hold
+   the base to keep it.
 2. **Start:** an engineer picks a vehicle at the workshop and pays for it with match money. Teammates can chip in.
 3. **Build:** a frame appears in the bay and the vehicle takes shape in visible stages, about 45 seconds of work for
    one engineer. It only moves forward while an engineer is working on it; a second engineer makes it faster.
@@ -219,7 +219,7 @@ our *proposal*:
 - **Teams are made inside the match** (*default*): start one, ask to join one, or leave one. Friends who come from the
   launcher together start on the same team.
 - **People join and leave at any time** during the match (*default*).
-- **Bases belong to the map, not to a team** (*default*, follows from having no sides): some have a flag in them, and
+- **Bases belong to the map, not to a team** (*default*, follows from having no sides): flags start in some of them, and
   anyone can fortify a base they have taken. Everyone starts from a safe area where nobody can be shot.
 - **Bots** (*default*): the host picks how many; they form teams of their own, and make room when people join.
 - **To check in the technical plan:** 50 is about double our largest game today (Skimmer Skirmish, 24 seats). Server
@@ -229,6 +229,22 @@ our *proposal*:
 - 2027-01-02, carried weight:
   > "you can buy weapons, armor, consumables, etc. going over the weight limit for your class will cause you to move
   > considerably slower. exceed it by too much and you cant move at all"
+- 2027-01-02, last questions 1/3, holding a flag:
+  > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
+
+## Rules: carrying a flag
+
+- Touch a flag to pick it up, and take it anywhere (owner). Your team **has** it while one of you carries it.
+- **The count runs while your team has every flag, even on the move** (owner). There is no need to bring it to a base;
+  a base is simply a good place to defend the carrier.
+- **It drops where the carrier dies** (owner), or leaves the match. Anyone can pick it up at once (*default*).
+- While it lies on the ground the count pauses. It goes on if the same team picks it up again and starts over when
+  another team does (*default*).
+- So that running away isn't the best plan (all *default*):
+  - everyone sees where each flag is on the map, carried or not;
+  - a carrier can't ride in a vehicle or turn invisible;
+  - a flag can't be taken into the safe area.
+- The carrier can still shoot, and the flag weighs nothing (*default*).
 
 ## Rules: carried weight
 
@@ -249,12 +265,12 @@ our *proposal*:
 - **The number of flags is a setting** when the match is created, **1 by default** (owner). It goes up to 5 (*default*,
   the number in the owner's screenshot 5).
 - A team that holds **all of them** for a set time wins at once. With 1 flag: take it and keep it.
-- The map has 5 bases whatever the setting (*default*). With 1 flag it is always in the most central base; more flags
-  fill the other bases in a fixed order.
-- The set time is 60 s (*default*, tuned later). Losing any one flag stops the count and it starts again from the
-  full time (*default*).
+- The map has 5 bases whatever the setting (*default*). With 1 flag it always starts in the most central base; more flags
+  start in the other bases in a fixed order.
+- The set time is 60 s (*default*, tuned later). Dropping or losing a flag: see Rules: carrying a
+  flag.
 - The HUD shows everyone the count and which team it is for as soon as it starts (*default*).
-- After **20 minutes** the match ends. Whoever holds more flags wins (with 1 flag, whoever holds it); if equal, whoever held flags longest in total;
+- After **20 minutes** the match ends. Whoever has more flags wins (with 1 flag, whoever has it); if equal, whoever held flags longest in total;
   if still equal, a draw (*default*).
 - Other maps can have their own way to win.
 
