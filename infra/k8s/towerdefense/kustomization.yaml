@@ -2,9 +2,6 @@ namespace: towerdefense
 resources:
   - namespace.yaml
   - tower-defense-backend.title.yaml
-  - frontend.yaml
-  - ../game-router
-  - ingress.yaml
 configMapGenerator:
   - name: tower-defense-backend-config
     literals:
@@ -19,7 +16,4 @@ configMapGenerator:
 images:
   - name: tower-defense-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/tower-defense-backend
-    newTag: "319b5605ef9e"
-  - name: tower-defense-frontend
-    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/tower-defense-frontend
     newTag: "319b5605ef9e"

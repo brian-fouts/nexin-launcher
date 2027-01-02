@@ -1,0 +1,26 @@
+# What browsers reach of the games: their pages and the way to the server of a match (docs/game-servers.md). In the
+# launcher's namespace: Traefik would need a restart, which cuts every open game, to watch another one (traefik.yaml).
+namespace: matchmaker
+resources:
+  - web.yaml
+  - router.yaml
+  - ingress.yaml
+configurations: [image-volumes.yaml]
+configMapGenerator:
+  - name: game-router-config
+    files: [nginx.conf=router.conf]
+  - name: games-web-config
+    files: [web.sh, web.conf]
+images:
+  - name: game-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-frontend
+    newTag: "a12a3d718fe1"
+  - name: holdem-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/holdem-frontend
+    newTag: "319b5605ef9e"
+  - name: tower-defense-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/tower-defense-frontend
+    newTag: "319b5605ef9e"
+  - name: arcade-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-frontend
+    newTag: "319b5605ef9e"

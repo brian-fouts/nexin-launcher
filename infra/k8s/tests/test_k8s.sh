@@ -92,9 +92,9 @@ check "titles: one match on the pod's own address, and a stopping server waits f
   "$(tq '[$e.NEXIN_CAPACITY, $e.NEXIN_POD_IP, ($e.CONTROL_URL | sub(":[0-9]+/"; "/")), $c.lifecycle.preStop.exec.command[], $s.terminationGracePeriodSeconds, $c.livenessProbe.terminationGracePeriodSeconds] | map(tostring) | join(" ")')"
 check "titles: players reach a server only through its own address" "" \
   "$(q --argjson t "$TITLES" '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.backend.service.name | IN($t[].deployment)) | .path')"
-for h in "game game-frontend" "checkers game-frontend" "holdem holdem-frontend" "towerdefense tower-defense-frontend" "arcade arcade-frontend"; do
-  read -r host fe <<< "$h"; host=$host.loki-console.com
-  check "ingress $host: /p/ -> the match's server, / -> $fe" "/p/=game-router /=$fe" \
+for host in game checkers holdem towerdefense arcade; do
+  host=$host.loki-console.com
+  check "ingress $host: /p/ -> the match's server, / -> the games' pages" "/p/=game-router /=games-web" \
     "$(q ".[] | select(.kind == \"Ingress\") | .spec.rules[] | select(.host == \"$host\") | [.http.paths[] | \"\(.path)=\(.backend.service.name)\"] | join(\" \")")"
 done
 START_NS=$(q '.[] | select(.kind == "Deployment" and .metadata.name == "starter") | .spec.template.spec.containers[0].env[] | select(.name == "NAMESPACES") | .value')
@@ -106,13 +106,30 @@ check "starter: cluster-wide it may only list nodes" '[{"apiGroups":[""],"resour
 check "starter: only the launcher reaches it" '["matchmaker","matchmaker-backend",8080]' \
   "$(q -c '.[] | select(.kind == "NetworkPolicy" and .metadata.name == "starter") | .spec.ingress[] | [.from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], .from[0].podSelector.matchLabels.app, .ports[0].port]')"
 check "starter: the launcher may reach it" 1 "$(q '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "matchmaker-backend-outgoing") | .spec.egress[] | select(.to[0].podSelector.matchLabels.app == "starter")] | length')"
-check "titles: each has its router, two of them, that keeps open games when it is stopped" "$(jq -r '.[].namespace + " 604800 2"' <<< "$TITLES" | sort)" \
-  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "game-router") | "\(.metadata.namespace) \(.spec.template.spec.terminationGracePeriodSeconds) \(.spec.replicas)"' | sort)"
-check "titles: a router reaches its own game's servers only" \
-  "$(jq -c '.[] | [.namespace, [{ports: [{port, protocol: "TCP"}], to: [{podSelector: {matchLabels: {app: .deployment}}}]}]]' <<< "$TITLES" | sort)" \
-  "$(q -c '.[] | select(.kind == "NetworkPolicy" and .metadata.name == "game-router-outgoing") | [.metadata.namespace, .spec.egress]' | sort)"
+check "router: one for all games, two of them, that keep open games when they are stopped" "matchmaker 604800 2" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "game-router") | "\(.metadata.namespace) \(.spec.template.spec.terminationGracePeriodSeconds) \(.spec.replicas)"')"
+check "router: reaches the game servers, each on its own port, and nothing else" \
+  "$(jq -c '.[] | {to: [{namespaceSelector: {matchLabels: {"kubernetes.io/metadata.name": .namespace}}, podSelector: {matchLabels: {app: .deployment}}}], ports: [{protocol: "TCP", port}]}' <<< "$TITLES" | jq -Sc . | sort)" \
+  "$(q -c '.[] | select(.kind == "NetworkPolicy" and .metadata.name == "game-router-outgoing") | .spec.egress[]' | jq -Sc . | sort)"
 check "titles: the router knows every game's port" "$(jq -r '.[].port' <<< "$TITLES" | sort)" \
-  "$(sed -n 's#^ *~/ws/.* \([0-9]*\);$#\1#p' "$K/game-router/router.conf" | sort)"
+  "$(sed -n 's#^ *~/ws/.* \([0-9]*\);$#\1#p' "$K/games/router.conf" | sort)"
+# One web server for the pages of all games: each game's image is a read-only folder of it, and web.sh takes the game's own nginx.conf
+WEB='.[] | select(.kind == "Deployment" and .metadata.name == "games-web") | .spec.template.spec'
+check "web: every game's page, pinned to a build" "4 0" \
+  "$(q "$WEB | [.volumes[] | select(.image) | .image.reference] | \"\(length) \(map(select(test(\":[0-9a-f]{12}\$\") | not)) | length)\"")"
+check "web: needs no rights, can't write its files" "true false" "$(q "$WEB | \"\(.securityContext.runAsNonRoot) \(.containers[0].securityContext.allowPrivilegeEscalation)\"")"
+check "web: no game has a page server or a way in of its own" "" \
+  "$(q '.[] | select(.kind == "Deployment" or .kind == "Ingress") | select(.metadata.namespace | IN("checkers", "holdem", "towerdefense", "arcade")) | .metadata.name')"
+WG="$T/games"; for g in checkers:game holdem:holdem towerdefense:tower-defense arcade:arcade; do
+  mkdir -p "$WG/${g%:*}/etc/nginx/conf.d"; cp "$K/../../${g#*:}-frontend/nginx.conf" "$WG/${g%:*}/etc/nginx/conf.d/default.conf"; done
+GAMES="$WG" OUT="$T/sites" RENDER_ONLY=1 sh "$K/games/web.sh"; check "web: takes every game's nginx.conf as it is" 0 $?
+check "web: each under its hosts, on the one port" "arcade.loki-console.com checkers.loki-console.com game.loki-console.com holdem.loki-console.com towerdefense.loki-console.com 4" \
+  "$(cat "$T/sites/"*.conf | sed -n 's/^ *server_name \(.*\);/\1/p' | xargs -n1 | sort | xargs) $(grep -c '^ *listen 8080;' "$T/sites/"*.conf | grep -c ':1$')"
+check "web: the same hosts as the Ingress" "$(q '.[] | select(.kind == "Ingress" and .metadata.name == "games") | .spec.rules[].host' | sort | xargs)" \
+  "$(cat "$T/sites/"*.conf | sed -n 's/^ *server_name \(.*\);/\1/p' | xargs -n1 | sort | xargs)"
+check "web: nothing of the single images' paths is left" "" "$(grep -hE 'root /usr/share|include /etc/nginx' "$T/sites/"*.conf)"
+sed -i.bak 's/listen 80 default_server/listen 80/' "$WG/holdem/etc/nginx/conf.d/default.conf"
+GAMES="$WG" OUT="$T/sites2" RENDER_ONLY=1 sh "$K/games/web.sh" 2> /dev/null; check "web: a game's conf it can't place stops the start, so the old pod goes on" 1 $?
 check "checkers players are sent to checkers.loki-console.com" "https://checkers.loki-console.com" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.GAME_FRONTEND_URL')"
 check "no Ingress routes /internal (control API stays in-cluster)" "" \
@@ -185,10 +202,11 @@ WATCHED=$(jq -r '.providers.kubernetesIngress.namespaces | sort | join(" ")' <<<
 check "Traefik: the chart's cluster-wide role is off, no custom resources watched" "false false" "$(jq -r '"\(.rbac.enabled) \(.providers.kubernetesCRD.enabled)"' <<< "$TV")"
 check "Traefik: may read every namespace it watches, and no other" "$WATCHED" \
   "$(q '[.[] | select(.kind == "RoleBinding" and .roleRef.name == "traefik-namespace") | .metadata.namespace] | sort | join(" ")')"
-check "Traefik: watches every namespace with an Ingress, plus itself and Venue" "$WATCHED" \
-  "$(q '[.[] | select(.kind == "Ingress") | .metadata.namespace] + ["traefik", "venue"] | unique | join(" ")')"
+# more than it needs: a shorter list restarts Traefik, which cuts every open game
+check "Traefik: watches every namespace with an Ingress, plus itself and Venue" "" \
+  "$(q '[.[] | select(.kind == "Ingress") | .metadata.namespace] + ["traefik", "venue"] | unique[]' | grep -vxF "$(tr ' ' '\n' <<< "$WATCHED")")"
 check "Traefik: no Secrets cluster-wide" "" "$(q '. as $all | .[] | select(.kind == "ClusterRoleBinding" and any(.subjects[]?; .namespace == "traefik")) | .roleRef.name as $r | $all[] | select(.kind == "ClusterRole" and .metadata.name == $r) | .rules[].resources[] | select(. == "secrets")')"
-check "websites: nginx keeps only what port 80 and its own user need" "5 CHOWN,NET_BIND_SERVICE,SETGID,SETUID" \
+check "websites: nginx keeps only what port 80 and its own user need" "1 CHOWN,NET_BIND_SERVICE,SETGID,SETUID" \
   "$(q '[.[] | select(.kind == "Deployment" and (.metadata.name | endswith("frontend"))) | .spec.template.spec.containers[].securityContext.capabilities | select(.drop == ["ALL"]) | .add | sort | join(",")] | "\(length) \(unique | join(" "))"')"
 check "apps: no Kubernetes token in their pods" "arcade checkers holdem matchmaker towerdefense" \
   "$(q '[.[] | select(.kind == "ServiceAccount" and .metadata.name == "default" and .automountServiceAccountToken == false) | .metadata.namespace] | sort | join(" ")')"

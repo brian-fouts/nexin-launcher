@@ -1,0 +1,65 @@
+# The pages of every game, from one small nginx (docs/game-servers.md). Each game's image is mounted read-only, so a game's
+# page is still built, pinned and deployed by itself. An update starts a new pod first; a page that can't be served fails the
+# deploy and the old pod goes on.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: games-web
+  labels: { app: games-web }
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: games-web }
+  template:
+    metadata:
+      labels: { app: games-web }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101 }
+      containers:
+        - name: nginx
+          image: nginx:1.31.11-alpine
+          command: [sh, /etc/nexin/web.sh]
+          ports:
+            - { containerPort: 8080, name: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/nexin, readOnly: true }
+            - { name: checkers, mountPath: /games/checkers, readOnly: true }
+            - { name: holdem, mountPath: /games/holdem, readOnly: true }
+            - { name: towerdefense, mountPath: /games/towerdefense, readOnly: true }
+            - { name: arcade, mountPath: /games/arcade, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: games-web-config }
+        - name: checkers
+          image: { reference: game-frontend, pullPolicy: IfNotPresent }
+        - name: holdem
+          image: { reference: holdem-frontend, pullPolicy: IfNotPresent }
+        - name: towerdefense
+          image: { reference: tower-defense-frontend, pullPolicy: IfNotPresent }
+        - name: arcade
+          image: { reference: arcade-frontend, pullPolicy: IfNotPresent }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: games-web
+spec:
+  selector: { app: games-web }
+  ports:
+    - { port: 80, targetPort: http, name: http }

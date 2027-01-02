@@ -627,3 +627,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   (Easy 3) by one of two lanes, one grabs, the others fight, then escort. 10-minute Normal bot matches, seeds 1-4, both teams grabbing in
   each: Orbital 18-25 grabs, 1-2 captures; Relay 14-29 and 1-3 (before: 0-3 grabs, no capture). 3-4 teams: the rally check holds on
   seeds 1-12. Bots no longer know a stolen flag's place outside the minimap box. Rules: `docs/arcade/skimmer-skirmish.md`, "Bots attack together".
+  arcade's releases. All live since 15:20 (Hold'em 5.2 s, Nexin Tanks 4.6 s, Een 4.0 s to start). Then one web server and one
+  router for all games' pages (`infra/k8s/games`).

@@ -71,12 +71,24 @@ PHASE="" PHASE_T0=0 PHASES=() DEPLOY_T0=$(date +%s) DEPLOY_RESULT=failed DEPLOY_
 namespace_for() {
   case "$1" in
     matchmaker-backend | matchmaker-frontend) echo matchmaker ;;
-    game-backend | game-frontend) echo checkers ;;
-    tower-defense-backend | tower-defense-frontend) echo towerdefense ;;
-    holdem-backend | holdem-frontend) echo holdem ;;
-    arcade-backend | arcade-frontend) echo arcade ;;
+    game-backend) echo checkers ;;
+    tower-defense-backend) echo towerdefense ;;
+    holdem-backend) echo holdem ;;
+    arcade-backend) echo arcade ;;
+    *-frontend) [[ "$(deployment_of "$1")" == games-web ]] && echo matchmaker || { echo "unknown service: $1" >&2; return 1; } ;;
     *) echo "unknown service: $1" >&2; return 1 ;;
   esac
+}
+
+deployment_of() { # service -> the Deployment that runs it: one web server has the pages of all games (infra/k8s/games/web.yaml)
+  case "$1" in
+    game-frontend | tower-defense-frontend | holdem-frontend | arcade-frontend) echo games-web ;;
+    *) echo "$1" ;;
+  esac
+}
+
+folder_of() { # service -> its folder in infra/k8s, whose kustomization pins its image
+  [[ "$(deployment_of "$1")" == games-web ]] && echo games || namespace_for "$1"
 }
 
 tests_for() { # the command that tests a service
@@ -334,7 +346,7 @@ run_origin_copy() { # args...: if this copy of deploy.sh isn't origin/main's, ex
 verify_art() { scripts/verify-art.sh "$@"; }  # seam for tests
 
 rollback_service() { # service: undo its last rollout and wait for it (a verify-art failure must not stay live)
-  local ns name; ns=$(namespace_for "$1"); name=$1
+  local ns name; ns=$(namespace_for "$1"); name=$(deployment_of "$1")
   echo "rolling back $1: kubectl -n $ns rollout undo deploy/$name" >&2
   if run ssh -n "$SERVER" "sudo k3s kubectl -n $ns rollout undo deploy/$name && sudo k3s kubectl -n $ns rollout status deploy/$name --timeout=300s"; then
     echo "ROLLED BACK $1 to its previous rollout (main still names the new tag: fix the art, then deploy again)" >&2
@@ -347,7 +359,7 @@ rollback_service() { # service: undo its last rollout and wait for it (a verify-
 # check fails is rolled back (2026-12-17: a 403-for-all-art image stayed live after verify-art failed); returns 1 if
 # any failed, so `stable` never moves to it.
 verify_art_step() { # entry...
-  local entry s failed=()
+  local entry s failed=() undone=""
   for entry in "$@"; do
     s=${entry%% *}
     [[ -f "$s/art.lock" ]] || continue
@@ -358,7 +370,10 @@ verify_art_step() { # entry...
   done
   (( ${#failed[@]} )) || return 0
   echo "art check failed for: ${failed[*]}" >&2
-  for s in "${failed[@]}"; do lock_check "roll back $s"; rollback_service "$s"; done
+  for s in "${failed[@]}"; do
+    [[ " $undone " != *" $(deployment_of "$s") "* ]] || continue  # a second undo would bring the bad version back
+    undone="$undone $(deployment_of "$s")"; lock_check "roll back $s"; rollback_service "$s"
+  done
   return 1
 }
 
@@ -395,7 +410,7 @@ ship() { # service...
     s=${entry%% *}; line=${entry#* }
     tag=${line##*:}
     [[ "$tag" != *dirty* ]] || { echo "$s built from a dirty tree ($tag): refusing" >&2; rm -f "$pinned"; exit 1; }
-    ns=$(namespace_for "$s")
+    ns=$(folder_of "$s")
     cur=$(current_tag "infra/k8s/$ns/kustomization.yaml" "$s")
     if tag_is_older "$tag" "$cur"; then
       echo "skip $s: origin/main already pins a newer build ($cur, ours $tag)" >&2; skipped+=("$s"); continue
@@ -428,7 +443,7 @@ ship() { # service...
   for s in "$@"; do
     lock_check "rollout $s"
     if on_demand "$s"; then run wait_published "$s"; continue; fi
-    run ssh "$SERVER" "sudo k3s kubectl -n $(namespace_for "$s") rollout status deploy/$s --timeout=300s"
+    run ssh "$SERVER" "sudo k3s kubectl -n $(namespace_for "$s") rollout status deploy/$(deployment_of "$s") --timeout=300s"
   done
   phase finish
   entries=()

@@ -22,8 +22,9 @@ commit=$(git rev-parse -q --verify "$want^{commit}") || { echo "unknown commit: 
 
 running() { # "<image> <1 if its rollout is done>" for every Deployment; fails when the cluster can't be read
   command -v kubectl > /dev/null || return 1
-  kubectl get deploy -A --request-timeout=10s -o jsonpath='{range .items[*]}{.spec.template.spec.containers[0].image}{" "}{.metadata.generation}{" "}{.status.observedGeneration}{" "}{.spec.replicas}{" "}{.status.updatedReplicas}{" "}{.status.availableReplicas}{"\n"}{end}' 2> /dev/null |
-    awk 'NF { print $1, (NF == 6 && $2 == $3 && $5 >= $4 && $6 >= $4) ? 1 : 0 }'
+  kubectl get deploy -A --request-timeout=10s -o jsonpath='{range .items[*]}{.spec.template.spec.containers[0].image}{" "}{.metadata.generation}{" "}{.status.observedGeneration}{" "}{.spec.replicas}{" "}{.status.updatedReplicas}{" "}{.status.availableReplicas}{"|"}{.spec.template.spec.volumes[*].image.reference}{"\n"}{end}' 2> /dev/null |
+    awk -F'|' 'NF { n = split($1, a, " "); ok = (n == 6 && a[2] == a[3] && a[5] >= a[4] && a[6] >= a[4]) ? 1 : 0; print a[1], ok
+      m = split($2, v, " "); for (i = 1; i <= m; i++) print v[i], ok }'  # after |: the games' pages, mounted in one web server
   # games that start on demand (docs/game-servers.md) have no Deployment: the version new matches use
   kubectl get cronjob -A -l nexin.io/title --request-timeout=10s -o jsonpath='{range .items[*]}{.spec.jobTemplate.spec.template.spec.containers[0].image}{" "}{.metadata.annotations.nexin\.io/ready-image}{"\n"}{end}' 2> /dev/null |
     awk 'NF { print $1, ($1 == $2) ? 1 : 0 }'
