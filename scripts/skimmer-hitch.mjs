@@ -40,11 +40,11 @@ export function analyse(log) {
   }
 }
 
-export function chrome() {
+export function chrome(extra = []) {
   const exe = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'skimmer-hitch-'))
   const p = spawn(exe, ['--headless=new', '--mute-audio', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check',
-    `--user-data-dir=${prof}`, '--window-size=1280,720', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
+    `--user-data-dir=${prof}`, '--window-size=1280,720', ...extra, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
   p.stderr.on('data', () => {})
   const out = p.stdio[3], inp = p.stdio[4], waiting = new Map()
   let next = 1, buf = ''

@@ -267,5 +267,10 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Measured** (Mac, Chrome without a window, 12 soldiers): 60 frames a second at 1280x720 and 1920x1080, page work 0.5 ms a frame (95%: 1.0),
   75 draw calls, 200k triangles at most; corrections of your own place at 100 ms of ping under 1 mm (95%), 0.27 m at worst. Server step 0.3 to 0.6 ms (95%:
   1.1) with 11 bots, 1.3 ms (95%: 2.9) with 12 people and 12 bots while 12 pages were drawn on the same machine; an update 0.04 ms.
-- **Play tests:** `scripts/siege-play.mjs --look | --win | --limit | --full`, local only. Not tested: a weak graphics chip, real distance and loss.
+- **What step 3 adds to the load test's engine** (same scripted scene on this Mac, `2a44632c` against step 3, median / 95%): building all views once takes 0.63 / 0.88 ms at 32 people
+  (was 0.63 / 0.83) and 0.19 / 0.28 at 12 (0.19 / 0.27); an update is 2% smaller in the middle and 10 to 14% larger at the 95%; a step 0.20 / 0.26 ms (0.18 / 0.23), with 16 bots
+  0.45 / 0.55 (0.38 / 0.45). Writing to sockets isn't in it, and G1 wasn't run again on a Pi.
+- **Reload and restart** (`--again`): a reload goes to the launcher's `/rejoin`, and a new ticket gives the same soldier in the same match. An update leaves running matches on
+  the old version (`docs/deploys.md`); a server that dies takes its match with it: the page stops, says "Connection lost" in the top bar and links back.
+- **Play tests:** `scripts/siege-play.mjs --look | --win | --limit | --again | --full`, local only: its browser can't reach any other machine. Not tested: a weak graphics chip, real distance and loss.
 - **Watchers** get no soldiers, as V9 asks: only the map, the flags and the scores.

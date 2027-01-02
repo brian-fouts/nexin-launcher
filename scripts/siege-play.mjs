@@ -4,6 +4,7 @@
 //   --look   one player among bots: pictures of everything, frame times
 //   --win    two players on different teams, no bots: one takes the flag and holds it to the win
 //   --limit  two players to the time limit (shortened), one of them leaving and coming back
+//   --again  the page is reloaded in a match, then the server dies and a new one starts
 //   --full   twelve players plus bots up to 24
 // Usage: node scripts/siege-play.mjs --look --out DIR [--python PATH] [--w 1920 --h 1080] [--ping 100] [--flags 3]
 import { spawnSync as harnessSpawn } from "node:child_process";
@@ -21,12 +22,15 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) => (has(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const settings = { flags: Number(opt("--flags", 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") ? 0 : has("--full") ? 24 : 12 };
+const settings = { flags: Number(opt("--flags", 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") ? 0 : has("--full") ? 24 : 12 };
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
-const back = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-siege", String(port)], { cwd: path.join(root, "arcade-backend"),
-  env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), LOCAL_SETTINGS: JSON.stringify(settings), SIEGE_TIME_S: has("--limit") ? "45" : "" }, stdio: ["ignore", "inherit", "inherit"] });
-const dev = await devServer(), c = chrome();
+let session = "";
+const serve = () => { const b = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-siege", String(port)], { cwd: path.join(root, "arcade-backend"),
+  env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), LOCAL_SETTINGS: JSON.stringify(settings), SIEGE_TIME_S: has("--limit") ? "45" : "" }, stdio: ["ignore", "pipe", "inherit"] });
+  b.stdout.on("data", (d) => { process.stdout.write(d); session = /session ([0-9a-f-]{36})/.exec(String(d))?.[1] ?? session; }); return b; };
+let back = serve();
+const dev = await devServer(), c = chrome(["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost"]); // no name resolves: a way back leads to the live launcher, and nothing here may reach it
 let bad = 0; const check = (what, ok, more = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what} ${more}`); if (!ok) bad++; };
 const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (await f()) return true; return false; };
 const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", r: "KeyR", S: "ShiftLeft", 1: "Digit1", 2: "Digit2", 3: "Digit3", 4: "Digit4" };
@@ -39,17 +43,21 @@ const INSIDE = `window.__errors=[];addEventListener('error',e=>__errors.push(Str
 window.__way=(x,y)=>{const q=__siege,m=q.M(),p=q.pos(),n=m.size,at=(a,b)=>b*n+a,free=(a,b)=>{const k=m.at(a,b);return k===0||k===3},from=at(Math.floor(p.x),Math.floor(p.y)),to=at(Math.floor(x),Math.floor(y)),was=new Int32Array(n*n).fill(-1);
  const line=[to];was[to]=to;for(let i=0;i<line.length&&was[from]<0;i++){const k=line[i],a=k%n,b=(k-a)/n;for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){const g=a+u,h=b+v,j=at(g,h);if(g<0||h<0||g>=n||h>=n||was[j]>=0||!free(g,h)||u&&v&&(!free(a,h)||!free(g,b)))continue;was[j]=k;line.push(j)}}
  if(was[from]<0)return null;let k=from;for(let i=0;i<3&&k!==to;i++)k=was[k];const g=k===to?[x,y]:[k%n+.5,Math.floor(k/n)+.5];return {far:Math.hypot(x-p.x,y-p.y),at:q.screen(g[0],g[1])}};`;
+const soon = (q, ms = 1500) => Promise.race([q.catch(() => null), sleep(ms).then(() => null)]); // a page on its way out may never answer
 async function page(name, url) {
   const { targetId } = await c.send("Target.createTarget", { url: "about:blank", newWindow: true }), { sessionId } = await c.send("Target.attachToTarget", { targetId, flatten: true });
   const s = (m, p) => c.send(m, p, sessionId), js = async (expression) => { const r = await s("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails)); return r.result.value; };
   await s("Page.enable"); await s("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false }); await s("Emulation.setFocusEmulationEnabled", { enabled: true });
   await s("Page.addScriptToEvaluateOnNewDocument", { source: INSIDE });
   await s("Page.navigate", { url: url ?? `${dev.url}/nexin-siege?ticket=${encodeURIComponent(name)}` });
+  // in a match the page asks before you leave it: say yes, as somebody who means it does
+  const leave = async (going) => { going.catch(() => {}); for (let i = 0; i < 10; i++) { await sleep(150); await soon(s("Page.handleJavaScriptDialog", { accept: true }), 400); } }; // the question may come after the answer to the command
   const p = { name, js, down: new Set(), x: W / 2, y: H / 2,
     key: (k, on) => { if (on === p.down.has(k)) return; if (on) p.down.add(k); else p.down.delete(k); return s("Input.dispatchKeyEvent", { type: on ? "rawKeyDown" : "keyUp", code: CODES[k], key: k }); },
     over: (x, y) => { p.x = Math.max(2, Math.min(W - 2, x)); p.y = Math.max(95, Math.min(H - 200, y)); return s("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y, buttons: p.fires ? 1 : 0 }); },
     fire: (on) => { if (!!p.fires === on) return; p.fires = on; return s("Input.dispatchMouseEvent", { type: on ? "mousePressed" : "mouseReleased", x: p.x, y: p.y, button: "left", buttons: on ? 1 : 0, clickCount: 1 }); },
     shot: async (f) => fs.writeFileSync(path.join(out, `${f}.png`), Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64")),
+    go: (u) => leave(s("Page.navigate", { url: u })), reload: () => leave(s("Page.reload")), asked: async () => { const h = await soon(s("Page.getNavigationHistory")); return h ? h.entries[h.currentIndex].url : ""; },
     text: () => js("document.body.innerText"), ready: () => js("!!(window.__siege&&__siege.perf.ready&&__siege.me.on&&__siege.time()>0)"),
     close: () => c.send("Target.closeTarget", { targetId }),
     now: () => js("(()=>{const q=__siege,p=q.pos(),f=[];for(const m of q.others().men.values())if(!m.mate&&!m.ghost)f.push([m.x,m.y,...q.screen(m.x,m.y)]);return {n:q.me.num,x:p.x,y:p.y,alive:q.me.alive,hp:q.me.health,t:q.time(),flag:q.match().flags[0],holder:q.match().holder,count:q.match().count,foes:f}})()") };
@@ -112,11 +120,24 @@ async function limit() {
   bo = await page("Test Bo"); await arrive(bo); check("and the way in is still open", true); const over = await until(() => ann.js("!!document.querySelector('.overlay:not(.hidden)')"), 50000); await sleep(600); await ann.shot("l2-end");
   check("the match ends at its time limit", over, (await ann.js("document.querySelector('.overlay')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 200)); await fine(ann); await fine(bo);
 }
+async function again() {
+  await until(() => session); const at = (id) => `${dev.url}/nexin-siege?ticket=Test%20Ann&session_id=${id}`, ann = await page("Test Ann", at(session)); await arrive(ann);
+  for (let i = 0; i < 60; i++) { await act(ann, 50, 50, { fight: false }); await sleep(70); }
+  const was = await ann.now(); await ann.reload(); await until(async () => /rejoin/.test(await ann.asked())); const to = await ann.asked(); if (!/rejoin/.test(to)) console.log("the page now:", await soon(ann.js("location.href+' '+document.body.innerText.slice(0,200)")));
+  check("a reload asks the launcher for the way back to this match", to.endsWith(`/rejoin/${session}`), to); // no launcher here: what it does then is open the page with a new ticket
+  ann.down.clear(); const t0 = Date.now(); await ann.go(at(session)); await arrive(ann); const is = await ann.now();
+  check("and it is the same soldier in the same match", is.n === was.n && is.t > was.t && (!was.alive || !is.alive || Math.hypot(is.x - was.x, is.y - was.y) < 4), `${was.n} ${is.n}, ${Math.hypot(is.x - was.x, is.y - was.y).toFixed(1)} m, ${was.t.toFixed(0)} s ${is.t.toFixed(0)} s, back in ${((Date.now() - t0) / 1000).toFixed(1)} s`); await ann.shot("a1-reloaded");
+  for (let i = 0; i < 20; i++) { await act(ann, 50, 50, { fight: false }); await sleep(70); }
+  const gone = new Promise((r) => back.once("exit", r)); back.kill("SIGKILL"); await gone; await sleep(1500); const p1 = await ann.now(); await ann.key("w", true); await sleep(1500); const p2 = await ann.now();
+  check("the page says that the line is gone, and how to go back", /Connection lost/.test(await ann.text()) && /Go back to your game/.test(await ann.text())); await ann.shot("a2-server-gone");
+  check("nobody walks on in a match that is gone", p1.alive && Math.hypot(p2.x - p1.x, p2.y - p1.y) < 0.05, `${Math.hypot(p2.x - p1.x, p2.y - p1.y).toFixed(2)} m`); await fine(ann);
+  const old = session; back = serve(); await until(() => session !== old, 20000); await sleep(1500); ann.down.clear(); await ann.go(at(session)); await arrive(ann); check("a new match on the new server works", (await ann.now()).t < 15); await ann.shot("a3-new-match"); await fine(ann);
+}
 async function full() {
   const ps = []; for (let i = 0; i < 12; i++) ps.push(await page(i ? `Test ${["", "Bo", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ida", "Jon", "Kim", "Lee"][i]}` : "Test Ann"));
   await arrive(...ps); const end = Date.now() + Number(opt("--secs", 60)) * 1000; let k = 0;
   while (Date.now() < end) { await Promise.all(ps.map(async (p) => { p.flag = (await act(p, ...n0(p), { sprint: true })).flag; })); if (++k % 30 === 0) await ps[0].shot(`f-${String(k / 30).padStart(2, "0")}`); await sleep(40); }
   console.log("people", await ps[0].js("[...__siege.people.values()].map(p=>p.name+':'+p.team).join(' ')")); for (const p of ps.slice(0, 3)) await numbers(p); for (const p of ps) await fine(p);
 }
-try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--full")) await full(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
+try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--full")) await full(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);
