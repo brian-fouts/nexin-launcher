@@ -17,6 +17,7 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
+      'Game servers start only when you play',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
