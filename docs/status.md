@@ -623,4 +623,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   anything"). A game announces itself at its deploy; Start makes a server for that one match (Checkers live: 3.3 to 3.9 s), which stops
   when the match is over. Checkers live since 12:29, then Hold'em, Tower Defense and the arcade. Gone: spare servers, the autoscaler, the
   arcade's releases. All live since 15:20 (Hold'em 5.2 s, Nexin Tanks 4.6 s, Een 4.0 s to start). Then one web server and one
-  router for all games' pages (`infra/k8s/games`).
+  router for all games' pages (`infra/k8s/games`), live since 15:36. What runs for the games while nobody plays reserves 100m CPU and 128 MB
+  (before: 1,620m and 1.4 GB).
