@@ -474,14 +474,8 @@ def test_a_bot_holds_a_direction_as_long_as_a_hand_would():
     assert n > 300 and short < n * 0.05  # only a life that begins or ends cuts one short
 
 
-def test_a_new_goal_is_worked_out_a_bit_a_step():
-    m = siege_map.SiegeMap(json.loads((siege_map.FOLDER / siege_map.MAPS["cinder-basin"]).read_text()))
-    assert m.ask((30, 30)) is None
-    steps = 0
-    while m.ask((30, 30)) is None:
-        m.work()
-        steps += 1
-    assert 10 < steps < 60 and list(m.ask((30, 30))) == m.way((30, 30))
+def test_a_place_on_the_move_is_few_goals():
+    m = siege_map.load()
     for x, y in ((50, 50), (14, 50), (62.2, 45.1)):
         c = m.spot(x, y)
         assert m.at(*c) in (siege_map.OPEN, siege_map.SILL) and abs(c[0] - x) < 5 and abs(c[1] - y) < 5

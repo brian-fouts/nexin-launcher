@@ -40,9 +40,8 @@ def laid(m):
                 c[y * n + x] = KERB
     out.cells = out.plain = bytes(c)
     out.free_feet = out._free(lambda i: out.cells[i] in (WALL, LOW, KERB, WORKS))
-    out._ways, out._ways_far, out._asked, out._steps, out._spots = {}, {}, {}, [], {}
-    for x, y in (out.starts[0], *(c for name, c in out.marks.items() if " hole" not in name)):  # the bots' ways, now and not in the middle of a match
-        out.way(out.spot(x, y))
+    out._ways, out._floor = {}, None
+    out.floor  # the bots' ways, now and not in the middle of a match
     return out
 
 

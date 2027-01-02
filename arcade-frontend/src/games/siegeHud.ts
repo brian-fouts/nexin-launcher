@@ -4,7 +4,7 @@
 import { Hud } from "./hud";
 import { BUILDS, CAR_GUN, JOBS, WEAPONS, gunOf, slowWord, weaponOf, type BuildKey, type JobName, type Pack } from "./siegeGear";
 import { SiegeClasses, SiegeShop, pictureOf, type Order } from "./siegeShop";
-import { FOE, OWN, clock, flagLine, killLine, payLine, plain, noTitle, ranking, squad, statusOf, whyNot, type Base, type Line, type Match, type Person, type Self } from "./siegeHudLogic";
+import { FOE, OWN, clock, flagLine, killLine, payLine, plain, noTitle, ranking, squad, statusOf, streakLine, whyNot, type Base, type Line, type Match, type Person, type Self } from "./siegeHudLogic";
 import type { TeamCol } from "./hudLogic";
 import { KERB, LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 import type { GameCtx } from "./types";
@@ -99,7 +99,8 @@ export class SiegeHud {
   pictures(run: string, men: Record<JobName, string>): void { this.runs = run; this.tiles = ""; this.classes.pictures(men); }
 
   paid(kind: string, n: number | string): void { if (typeof n === "string") { this.cant = { title: noTitle(n), text: whyNot(n, this.hunts), till: performance.now() + 2500 }; return; } this.shell.log(payLine(kind, n), n < 0 ? "info" : "good"); }
-  kill(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false, ran = false): void { const l = killLine(by, who, me, mine, blast, paid, turret, blade, ran); if (l) this.shell.log(l.text, l.kind); }
+  kill(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false, ran = false, bounty = 0): void { const l = killLine(by, who, me, mine, blast, paid, turret, blade, ran, bounty); if (l) this.shell.log(l.text, l.kind); }
+  streak(p: Person | undefined, kills: number, price: number, me: number, mine: number): void { if (p) { const l = streakLine(p, kills, price, me, mine); this.shell.log(l.text, l.kind); } }
 
   /** a line of the match's own for the log */
   note(l: Line): void { this.shell.log(l.text, l.kind); }
