@@ -175,7 +175,7 @@ const isOpen = (p, sel) => p.js(`!document.querySelector(${JSON.stringify(sel)})
 async function shop() {
   const ann = await page("Test Ann"); await arrive(ann); await sleep(700); const b0 = await box(ann); check("nothing opens by itself", !(await isOpen(ann, ".sg-shop")) && !(await isOpen(ann, ".sg-classes")));
   check("the HUD says what to do first", /one click buys all you need/.test(await ann.text())); const h0 = await have(ann); await tap(ann, "b"); check("B opens the shop", await isOpen(ann, ".sg-shop")); await ann.shot("s1-shop"); let cut = await fits(ann, ".sg-shop"); check("the shop fits", !cut, cut);
-  check("a click lands on the ready-made set", await click(ann, ".sg-set")); await sleep(300); let h = await have(ann); check("one click buys the set", h.armour === "combat" && h.grenades === 4 && h.kits === 1 && h.money < 20, JSON.stringify(h)); await ann.shot("s2-bought"); const ammo = h.guns[0][1];
+  check("a click lands on the ready-made set", await click(ann, ".sg-set")); await sleep(300); let h = await have(ann); check("one click buys the set", h.armour === "combat" && h.grenades === 5 && h.kits === 1 && h.money < 50, JSON.stringify(h)); await ann.shot("s2-bought"); const ammo = h.guns[0][1];
   await ann.js("__siege.me.pack.money"); check("no shot was fired by that click", ammo === 30);
   await tap(ann, "c"); check("C changes to the classes", (await isOpen(ann, ".sg-classes")) && !(await isOpen(ann, ".sg-shop"))); await ann.shot("s3-classes"); cut = await fits(ann, ".sg-classes"); check("the classes fit", !cut, cut);
   await click(ann, ".sg-job", "Heavy"); await sleep(300); h = await have(ann); check("a click makes you a heavy who keeps his armour", h.job === "heavy" && h.armour === "combat", JSON.stringify(h)); await ann.shot("s4-heavy"); await tap(ann, "b"); await ann.shot("s5-heavy-shop"); cut = await fits(ann, ".sg-shop"); check("the heavy's shop fits", !cut, cut); await tap(ann, "b"); check("B closes it", !(await isOpen(ann, ".sg-shop")));
@@ -223,7 +223,7 @@ async function lob() {
   const ann = await page("Test Ann"); await arrive(ann); await sleep(400); const was = await have(ann);
   await tap(ann, "g"); check("no grenade is thrown inside a safe area", (await have(ann)).grenades === was.grenades);
   await ann.key("w", true); for (let i = 0, out = false; i < 200 && !out; i++) { await act(ann, 50, 50, { fight: false }); out = !(await ann.js("__siege.M().isHaven(Math.floor(__siege.pos().x),Math.floor(__siege.pos().y))")); await sleep(50); } await sleep(700); await ann.key("w", false); await sleep(900);
-  for (const i of [1, 2]) { await tap(ann, "g"); await ann.shot(`t${i}-thrown`); await sleep(1050); await ann.shot(`t${i}-blast`); await sleep(500); const h = await have(ann); check(`grenade ${i} is thrown and goes off`, h.grenades === was.grenades - i && h.booms >= i, `${h.grenades} left, ${h.booms} blasts, ${h.kg} kg of ${was.kg}`); }
+  for (const i of [1, 2, 3]) { await tap(ann, "g"); await ann.shot(`t${i}-thrown`); await sleep(1050); await ann.shot(`t${i}-blast`); await sleep(500); const h = await have(ann); check(`grenade ${i} is thrown and goes off`, h.grenades === was.grenades - i && h.booms >= i, `${h.grenades} left, ${h.booms} blasts, ${h.kg} kg of ${was.kg}`); }
   const last = await have(ann); await tap(ann, "g"); await sleep(1800); check("with none left G does nothing", (await have(ann)).booms === last.booms); await fine(ann);
 }
 async function blast() {
@@ -306,7 +306,7 @@ async function car() {
 }
 /** Reads every message the enemy's page got: nothing in one may have this soldier's number or place, but news of a kill. With `her`, rows from
  *  steps in which the server had her in sight (her own messages say so: her energy ran out) are counted in `open`, not in `bad`. */
-const veils = (p) => p.js("(()=>{const l=[];for(const d of __said){if(d==='?')continue;const find=(o)=>{if(!o||typeof o!=='object')return;if(Array.isArray(o.me)&&o.u){l.push([o.s,o.me.at(-3),o.me[11]]);return}for(const v of Object.values(o))find(v)};find(JSON.parse(d))}return l})()");
+const veils = (p) => p.js("(()=>{const l=[];for(const d of __said){if(d==='?')continue;const find=(o)=>{if(!o||typeof o!=='object')return;if(Array.isArray(o.me)&&o.u){l.push([o.s,o.me[31],o.me[11]]);return}for(const v of Object.values(o))find(v)};find(JSON.parse(d))}return l})()");
 const leaks = async (p, n, her = null) => { const l = await told(p, n); if (!her) return l; const v = await veils(her), at = (s) => [v.filter((q) => q[0] <= s).at(-1), v.find((q) => q[0] >= s)].filter(Boolean);
   const shown = (r) => at(r.s).some((q) => q[1] < 15); return { ...l, open: l.bad.filter(shown).length, unseen: v.filter((q) => q[1] === 15).length, bad: l.bad.filter((r) => !shown(r)) }; };
 const told = (p, n) => p.js(`(()=>{const bad=[];let h=0;for(const d of __said){if(d==='?'){bad.push({s:0,r:'not text'});continue}const find=(o)=>{if(!o||typeof o!=='object')return;if(Array.isArray(o.me)&&o.u){for(const r of o.e||[])if(r[0]===${n})bad.push({s:o.s,r:'e '+r});for(const e of o.f||[])if(e[0]!=='kill'&&e[3]===${n})bad.push({s:o.s,r:'f '+e});h+=(o.h||[]).length;for(const r of o.h||[])if(r.length!==4||r[1]%50||r[2]%50)bad.push({s:0,r:'h '+r});return}for(const v of Object.values(o))find(v)};find(JSON.parse(d))}return {n:__said.length,bad,h}})()`);
@@ -380,7 +380,7 @@ async function pulse() {
   for (let k = 0; k < 8 && !won; k++) {
     await meet(); let n = await bo.now(); if (!n.alive) { await until(async () => (await bo.now()).alive, 20000); continue; }
     if (!(await ann.now()).alive) { await until(async () => (await ann.now()).alive, 20000); continue; }
-    for (let i = 0; i < 60 && (await bo.now()).hp > 22; i++) { await face(ann, ...(await bo.js("[__siege.pos().x,__siege.pos().y]"))); await ann.fire(true); await sleep(60); } await ann.fire(false); await sleep(300); n = await bo.now(); if (!n.alive) { await until(async () => (await bo.now()).alive, 20000); await sleep(400); continue; }
+    for (let i = 0; i < 60 && (await bo.now()).hp > 27; i++) { await face(ann, ...(await bo.js("[__siege.pos().x,__siege.pos().y]"))); await ann.fire(true); await sleep((await bo.now()).hp > 60 ? 250 : 40); await ann.fire(false); await sleep(700); } await ann.fire(false); await sleep(300); n = await bo.now(); if (!n.alive) { await until(async () => (await bo.now()).alive, 20000); await sleep(400); continue; }
     if (!(await left(ann))[2]) { console.log("no pulse left: Ann has to come back first"); break; }
     await face(bo, ...(await ann.js("[__siege.pos().x,__siege.pos().y]"))); await tap(bo, "g");
     // she presses as she sees it lie before her, about a second after the throw
