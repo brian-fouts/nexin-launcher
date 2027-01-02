@@ -285,9 +285,40 @@ function bay(kit: Kit, b: Base): void {
   }
   const ends = gates.map((d) => d[1] + 0.5), z0 = Math.min(z - 4, ...ends) + 0.7, z1 = Math.max(z + 4, ...ends) - 0.7;
   for (const s of [-1, 1]) { box(kit, x + s * 1.45, 0, (z0 + z1) / 2, 0.3, 0.012, z1 - z0, PAINT.dark); for (const q of [-0.07, 0.07]) box(kit, x + s * 1.45 + q, 0, (z0 + z1) / 2, 0.05, 0.035, z1 - z0, PAINT.metal, { top: PAINT.edge }); }
+  shop(kit, x, z, gates.some((d) => d[1] < z), gates.some((d) => d[1] > z));
   for (const [gx, gz, w] of gates) for (const px of [gx - 0.18, gx + w + 0.18]) {
     box(kit, px, 0, gz + 0.78, 0.36, WALL_H + 0.14, 0.52, PAINT.dado, { bevel: 0.04, foot: 0.6, top: Y, edge: Y });
     for (let i = 0; i < 3; i++) box(kit, px, 0.5 + i * 0.55, gz + 1.052, 0.26, 0.24, 0.024, i === 1 ? mul(Y, 0.8) : Y);
+  }
+}
+
+/** What makes the hall a workshop: the floor lifts the car's parts come up on, oil, tools laid out on mats, and a cogwheel with a
+ *  spanner painted on the floor inside each gate. All of it flat, so the car and everybody else walks over it. */
+function shop(kit: Kit, x: number, z: number, north: boolean, south: boolean): void {
+  const Y = mul(PAINT.trim, 0.9), flat = (px: number, pz: number, w: number, d: number, c: RGB, h = 0.01) => box(kit, px, 0, pz, w, h, d, c);
+  const lift = (px: number, pz: number, w: number, d: number) => { // two dark leaves in a bright frame
+    flat(px, pz, w, d, PAINT.edge, 0.008); const wide = w > d;
+    for (const s of [-1, 1]) { const lx = px + (wide ? (s * w) / 4 : 0), lz = pz + (wide ? 0 : (s * d) / 4); flat(lx, lz, wide ? w / 2 - 0.07 : w - 0.1, wide ? d - 0.1 : d / 2 - 0.07, mul(PAINT.dark, 0.8), 0.014); flat(lx - (wide ? s * 0.1 : 0), lz - (wide ? 0 : s * 0.1), wide ? 0.06 : w * 0.3, wide ? d * 0.3 : 0.06, Y, 0.018); }
+  };
+  lift(x, z - 2.88, 3.6, 0.95); lift(x, z + 2.88, 3.6, 0.95); lift(x - 1.78, z, 0.55, 4.5); lift(x + 1.78, z, 0.55, 4.5);
+  for (let i = 0; i < 9; i++) { // oil under where the car stands
+    const a = rnd(i, 1, 51) * 6.28, r = Math.sqrt(rnd(i, 2, 51)) * 1.1, s = 0.12 + rnd(i, 3, 51) * 0.3, px = x + Math.cos(a) * r * 0.8, pz = z + Math.sin(a) * r * 1.6, n = 9;
+    for (let k = 0; k < n; k++) { const u = (k / n) * 6.283, v = ((k + 1) / n) * 6.283, e = (q: number) => s * (0.75 + 0.4 * rnd(i, q % n, 52)); tri(kit, "steel", [px, 0.009, pz], [px + Math.cos(v) * e(k + 1), 0.009, pz + Math.sin(v) * e(k + 1)], [px + Math.cos(u) * e(k), 0.009, pz + Math.sin(u) * e(k)], [0.012, 0.011, 0.01]); }
+  }
+  for (const s of [north ? -1 : 0, south ? 1 : 0]) {
+    if (!s) continue;
+    const cz = z + s * 6.1, N = 10, R = 0.92; // the cogwheel: a ring and its teeth, with a spanner across it
+    for (let k = 0; k < N * 2; k++) {
+      const a = (k / (N * 2)) * 6.2832, b = ((k + 1) / (N * 2)) * 6.2832, out = k % 2 ? R : R * 1.24, at = (q: number, r: number): V3 => [x + Math.cos(q) * r, 0.012, cz + Math.sin(q) * r];
+      quad(kit, "steel", at(b, R * 0.7), at(b, out), at(a, out), at(a, R * 0.7), mul(Y, 0.8 + 0.25 * rnd(k, 5, 53)));
+    }
+    const bar = (u0: number, u1: number, v0: number, v1: number) => { const c = 0.7071, at = (u: number, v: number): V3 => [x + (u - v) * c, 0.013, cz + (u + v) * c]; quad(kit, "steel", at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0), Y); };
+    bar(-0.34, 0.34, -0.09, 0.09); for (const e of [-1, 1]) { bar(Math.min(e * 0.34, e * 0.46), Math.max(e * 0.34, e * 0.46), -0.19, 0.19); for (const q of [-1, 1]) bar(Math.min(e * 0.46, e * 0.58), Math.max(e * 0.46, e * 0.58), Math.min(q * 0.08, q * 0.19), Math.max(q * 0.08, q * 0.19)); }
+  }
+  for (const [mx, mz, n] of [[x + 2.75, z + 2.6, 0], [x + 2.75, z - 4.3, 7]]) { // spanners, a hammer and a box of bolts on a mat
+    flat(mx, mz, 0.8, 1.15, [0.02, 0.022, 0.024], 0.012);
+    for (let i = 0; i < 4; i++) { const pz = mz - 0.42 + i * 0.2, l = 0.34 + i * 0.06; box(kit, mx - 0.05, 0.01, pz, l, 0.03, 0.05, PAINT.metal, { top: PAINT.edge }); for (const e of [-1, 1]) box(kit, mx - 0.05 + (e * l) / 2, 0.01, pz, 0.09, 0.035, 0.12, PAINT.metal, { top: PAINT.edge }); }
+    box(kit, mx - 0.08, 0.01, mz + 0.42, 0.46, 0.04, 0.05, mul(Y, 0.9)); box(kit, mx - 0.3, 0.01, mz + 0.42, 0.1, 0.08, 0.2, PAINT.metal, { top: PAINT.edge }); box(kit, mx + 0.24, 0.01, mz + 0.36 - n * 0.01, 0.2, 0.1, 0.26, mul(Y, 0.9), { top: PAINT.dark });
   }
 }
 

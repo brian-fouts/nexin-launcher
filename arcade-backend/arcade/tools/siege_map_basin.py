@@ -73,7 +73,7 @@ BASES = [
         "#,,,,,,,,#,,,,,,,,,,,,,#",
         "##      ###########====#",
     ], "props": [
-        ("barricrate", 1, 7), ("barricrate", 1, 9), ("tanks", 7, 8), ("crates", 7, 10), ("rack", 1, 12),
+        ("barricrate", 1, 7), ("barricrate", 1, 9), ("tanks", 7, 8), ("crates", 7, 10), ("crate", 1, 14),
         ("tanks", 14, 13), ("tanks", 16, 13), ("crates", 11, 7), ("crate", 15, 3), ("crate", 21, 7), ("crates", 20, 15), ("barricrate", 12, 16)]},
     {"id": "east", "name": "The Dynamo", "landmark": "the generator wall", "mark": (5, 1, 3, 13), "at": (75, 40), "flag": (3, 11), "shop": (15.5, 10.5), "plan": [
         "########====##      ##",

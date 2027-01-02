@@ -10,17 +10,22 @@ import { FLY, flyStep, socket } from './siegeKitFlag'
 import { GUN_ART, THROW_OUT, type FlyerName, type SoldierClass } from './siegeArtGuns'
 import { SiegeBlasts, SiegeFlyers } from './siegeArtBlasts'
 import { BUILT_KINDS, SiegeBuilts, loadBuilt } from './siegeKitBuilt'
-import { FLAG_AT, buildBase, buildRoom, ground, newKit } from './siegeKitGeometry'
+import { FLAME, HULL_TOP, OVER_HULL, SiegeCars, loadCar, type CarSeat } from './siegeArtCar'
+import { FLAG_AT, PAINT, box, buildBase, buildRoom, ground, newKit } from './siegeKitGeometry'
 import { SiegeShots } from './siegeArtShots'
 import { SiegeShimmers, bends } from './siegeKitShimmer'
-import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, BUILT_S, builtAt, CLASS_GUNS, HAS_FLAG, OVER, actionsOf, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, keysAt, shotWay, tourKeys, type BuiltAction, type SoldierAction, type SoldierGait } from './siegeArtScript'
+import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, BUILT_S, builtAt, CLASS_GUNS, HAS_FLAG, OVER, actionsOf, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, keysAt, shotWay, tourKeys, type BuiltAction, type SoldierAction, type SoldierGait, CAR_ACTIONS, CAR_GAITS, CAR_LABELS, CAR_S, carAt, carStep, lapKeys, type CarAction, type Driven } from './siegeArtScript'
 
-export type SiegeView = 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'room'
+export type SiegeView = 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'car' | 'room'
 const STEP = 1 / 60
 const CLOSE = 118 // px a metre in the close-up
 const APART = 2.6 // m between the two soldiers
 /** the built things stand in two rows, yours in front; how much wider than the soldiers' close-up that is */
 const COLS = [-4, -1.1, 1.6, 4], ROWS = [1.3, -1.2], BUILT_WIDE = 2.15
+/** the car's close-up; the bay it is built in, on steel; earth starts at x 0 */
+const CAR_WIDE = 2.7, BAY = [-6, 0] as const
+/** s: getting in or out (siegeCrowd.ts CLIMB_S) */
+const CLIMB = 0.5
 type Man = { s: SiegeSoldier; x: number; z: number; vx: number; vz: number; flag: SiegeFlag; side: number; fly: number; air: Partial<Record<FlyerName, THREE.Mesh>> }
 
 export class SiegeStage {
@@ -37,6 +42,8 @@ export class SiegeStage {
   private mats: KitMaterials | null = null
   private men: Man[] = []
   private builts: SiegeBuilts | null = null
+  private cars: SiegeCars | null = null
+  private car: Driven = { x: BAY[0], y: BAY[1], a: 0.35, v: 0 }
   private extra: { flag: SiegeFlag; x: number; z: number; dx: number; dz: number; state: 'planted' | 'dropped' }[] = []
   private raf = 0
   private last = 0
@@ -60,13 +67,14 @@ export class SiegeStage {
     this.canvas = this.r.domElement
     this.scene.background = new THREE.Color('#4a3e34')
     this.light = new SiegeLight(this.scene, view === 'room' ? 24 : 14)
-    this.cls = view === 'heavy' || view === 'medic' || view === 'engineer' || view === 'infiltrator' ? view : view === 'built' ? 'engineer' : 'rifleman'
+    this.cls = view === 'heavy' || view === 'medic' || view === 'engineer' || view === 'infiltrator' ? view : view === 'built' || view === 'car' ? 'engineer' : 'rifleman'
     this.scene.add(this.shots.root, this.blasts.root)
     host.prepend(this.canvas)
   }
 
   async load(): Promise<void> {
-    const [art, mats, built] = await Promise.all([loadSoldier(), loadKit(), this.view === 'built' ? loadBuilt() : null])
+    const [art, mats, built, car] = await Promise.all([loadSoldier(), loadKit(), this.view === 'built' ? loadBuilt() : null, this.view === 'car' ? loadCar() : null])
+    if (car) { const c = new SiegeCars(car, this.blasts); this.cars = c; c.steel = (x) => x < 0; c.flame = (x, y, z) => this.shots.flame(x, y, z, 0.15, 1, FLAME); c.bays = [BAY]; this.scene.add(c.root); this.wide = CAR_WIDE }
     if (built) { this.builts = new SiegeBuilts(built, this.blasts); this.scene.add(this.builts.root); this.wide = BUILT_WIDE }
     this.art = art; this.mats = mats; if (this.cls === 'infiltrator') for (const k of ['ground', 'floor', 'steel'] as const) bends(mats[k])
     if (this.view === 'room') {
@@ -74,8 +82,10 @@ export class SiegeStage {
       this.add(TOUR[0][0], TOUR[0][1], false, 1); this.add(9.2, 2.6, true, 2); this.add(-8, 0.8, false, 3)
       this.extra.push({ flag: this.flag(1), x: FLAG_AT.x, z: FLAG_AT.z, dx: 1, dz: 0.25, state: 'planted' }, { flag: this.flag(4), x: 3.6, z: 5.6, dx: 0.9, dz: 0.45, state: 'dropped' })
     } else {
-      const k = newKit(); ground(k, -60, -50, 60, 50); buildBase(k, Array.from({ length: 72 }, () => '.'.repeat(90)), [], -45, -36); this.scene.add(kitMeshes(k, mats))
-      this.add(-APART / 2, 0, false, 1); this.add(APART / 2, 0, true, 2)
+      const k = newKit(); ground(k, -60, -50, 60, 50); buildBase(k, Array.from({ length: 72 }, () => (this.cars ? '.'.repeat(45) + ' '.repeat(45) : '.'.repeat(90))), [], -45, -36)
+      if (this.cars) for (const s of [-1, 1]) box(k, BAY[0] + s * 1.45, 0, 0, 0.16, 0.035, 13, PAINT.metal, { top: PAINT.edge })
+      this.scene.add(kitMeshes(k, mats))
+      this.add(-APART / 2, 0, false, 1); this.add(APART / 2, 0, true, 2); if (this.cars) this.add(0, 2, false, 3)
     }
     this.restart(); this.last = this.clock()
     this.loop()
@@ -92,15 +102,16 @@ export class SiegeStage {
   actor() {
     const s = this.men[0].s, tris = (this.far ? [s.far, s.gunFar] : [s.near, s.gun]).reduce((n, m) => n + (m.geometry.index?.count ?? 0) / 3, 0)
     return {
-      gaits: this.view === 'room' ? ['tour'] : this.builts ? ['turn'] : ([...SOLDIER_GAITS] as string[]), actions: this.view === 'room' ? [] : this.builts ? ([...BUILT_ACTIONS] as string[]) : (actionsOf(this.cls) as string[]),
-      labels: this.builts ? BUILT_LABELS : SOLDIER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: this.art!.names.length },
-      note: this.builts ? `your side in front, the enemy behind · ${Math.round(this.r.info.render.triangles / 1000)}k triangles · game camera; real game sizes along the bottom` : this.view === 'room' ? `${Math.round(this.r.info.render.triangles / 1000)}k triangles · game camera` : `${Math.round(tris).toLocaleString()} triangles with his gun · ${this.art!.names.length} bones · game camera; real game sizes along the bottom`,
+      gaits: this.view === 'room' ? ['tour'] : this.cars ? ([...CAR_GAITS] as string[]) : this.builts ? ['turn'] : ([...SOLDIER_GAITS] as string[]), actions: this.view === 'room' ? [] : this.cars ? ([...CAR_ACTIONS] as string[]) : this.builts ? ([...BUILT_ACTIONS] as string[]) : (actionsOf(this.cls) as string[]),
+      labels: this.cars ? CAR_LABELS : this.builts ? BUILT_LABELS : SOLDIER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: this.art!.names.length },
+      note: this.cars ? 'half the floor is steel, half is earth · game camera; real game sizes along the bottom' : this.builts ? `your side in front, the enemy behind · ${Math.round(this.r.info.render.triangles / 1000)}k triangles · game camera; real game sizes along the bottom` : this.view === 'room' ? `${Math.round(this.r.info.render.triangles / 1000)}k triangles · game camera` : `${Math.round(tris).toLocaleString()} triangles with his gun · ${this.art!.names.length} bones · game camera; real game sizes along the bottom`,
     }
   }
   setTeam(_i: number): void { /* both sides are always on show */ }
 
   private restart(): void {
     this.t = 0; this.dead = false; this.next = 1; this.shots.clear(); this.blasts.clear(); this.flyers.clear()
+    this.cars?.clear(); this.car = { x: BAY[0], y: BAY[1], a: 0.35, v: 0 }; this.sat.fill(0)
     this.men.forEach((m, i) => {
       m.vx = m.vz = 0; m.s.setKit(this.cls)
       if (this.builts) { m.x = COLS[0] + 1.15; m.z = ROWS[i] - 0.1 } else if (this.view !== 'room') { m.x = (m.side * APART) / 2; m.z = 0 } else if (i === 0) { [m.x, m.z] = TOUR[0] }
@@ -109,12 +120,17 @@ export class SiegeStage {
   }
   setGait(g: string): void {
     this.finish('interrupted')
-    this.gait = (this.view === 'room' ? ['tour'] : this.builts ? ['turn'] : (SOLDIER_GAITS as readonly string[])).includes(g) ? g : 'idle'
+    this.gait = (this.view === 'room' ? ['tour'] : this.cars ? [...CAR_GAITS] : this.builts ? ['turn'] : (SOLDIER_GAITS as readonly string[])).includes(g) ? g : 'idle'
     if (this.dead) this.restart()
     this.t = 0; this.next = 1
     this.onState()
   }
   act(verb: string): Promise<string> {
+    if (this.cars) {
+      if (!(CAR_ACTIONS as readonly string[]).includes(verb)) return Promise.resolve('refused')
+      this.finish('interrupted'); this.restart(); if (verb === 'build') this.car.a = -Math.PI / 2; this.acting = verb; this.actT = 0; this.shotAt = 0; this.onState()
+      return new Promise((ok) => { this.done = ok })
+    }
     if (this.builts) {
       if (!(BUILT_ACTIONS as readonly string[]).includes(verb)) return Promise.resolve('refused')
       this.finish('interrupted'); this.acting = verb; this.actT = 0; this.shotAt = 0; this.onState()
@@ -150,6 +166,7 @@ export class SiegeStage {
 
   private step(dt: number): void {
     this.t += dt
+    if (this.cars) return this.stepCar(dt)
     if (this.builts) return this.stepBuilt(dt)
     const shooting = this.acting === 'attack'
     if (this.acting) {
@@ -230,6 +247,40 @@ export class SiegeStage {
     if (a && this.actT >= BUILT_S[a]) { this.finish('done'); this.onState() }
   }
   private age = [9, 9]
+  /** how far each man is into his seat; the seat he was last in */
+  private sat = [0, 0, 0]; private chair: CarSeat[] = ['drive', 'gun', 'gun']
+  private seat = { at: new THREE.Vector3(), yaw: 0, lean: new THREE.Quaternion(), beside: [0, 0, 0] as readonly [number, number, number] }
+  /** the car: driven round by itself, or built, entered, stolen, hit and blown up */
+  private stepCar(dt: number): void {
+    const C = this.cars!, c = this.car, a = this.acting as CarAction | null, was = this.actT; if (a) this.actT += dt
+    const o = carAt(a, this.actT), b = carAt(a, was), t = this.t
+    if (!a && this.gait === 'drive') { const k = lapKeys(c, this.next); this.next = k.next; carStep(c, dt, k.gas, k.steer) }
+    else if (!a && this.gait === 'reverse') { const u = t % 5.4, s = Math.sin(Math.floor(t / 5.4) * 2 + 1); carStep(c, dt, u < 1.7 ? 1 : u < 2.5 ? -0.01 : u < 4.4 ? -1 : 0.01, u < 1.7 ? s * 0.35 : u > 2.9 ? -s * 0.8 : 0) }
+    else c.v = 0
+    const gun = c.a + (a === 'fire' ? (this.actT < 0.6 ? 0 : this.actT < 2.4 ? 1.9 : -1.2) : a ? 0 : Math.sin(t * 0.7) * 1.5)
+    if (o.dead && !b.dead) {
+      C.wreck('c'); for (let i = 0; i < 7; i++) this.shots.blaze(c.x + Math.cos(i * 2.4) * 0.7, 1.4, c.y + Math.sin(i * 2.4) * 0.7, Math.cos(i * 0.9), Math.sin(i * 0.9), 3.2)
+      this.blasts.blast(c.x, c.y, 2.8); this.blasts.blast(c.x, c.y, 2.8 * OVER_HULL, undefined, HULL_TOP); this.shots.splinters(c.x, c.y, 2.8)
+    }
+    if (!o.dead) C.set('c', { x: c.x, y: c.y, a: c.a, gun, crew: o.crew, done: o.done, paid: o.paid, health: o.health })
+    if (a === 'fire' && this.actT > 1 && (this.actT < 2.2 || this.actT > 2.9) && this.actT < 4.2 && Math.floor(this.actT * 6) !== Math.floor(was * 6)) { const m = C.fired('c'); if (m) { this.shots.blaze(m.x, m.y, m.z, m.dx, m.dz, 1.45); this.shots.fire(m.x, m.y, m.z, m.dx, m.dz, 8) } }
+    C.update(dt)
+    // 0 drives, 1 is the thief, 2 stands at the gun; on foot they wait beside it
+    this.men.forEach((m, i) => {
+      const rides = [o.driver, o.thief, o.gunner][i], work = o.work && i !== 1, p = this.seat, [side, ahead] = [[1.8, 0.5], [-2.2, 1.2], [-1.8, -0.6]][i], foot = [c.x + Math.sin(c.a) * side + Math.cos(c.a) * ahead, c.y - Math.cos(c.a) * side + Math.sin(c.a) * ahead]
+      if (i === 1 && !rides && this.sat[1] <= 0) m.s.root.visible = a === 'steal'; else m.s.root.visible = !o.dead
+      m.flag.root.visible = false; if (rides) this.chair[i] = i === 2 ? 'gun' : 'drive'
+      if (this.t <= dt * 1.5 && rides) this.sat[i] = 1
+      this.sat[i] = Math.min(1, Math.max(0, this.sat[i] + (rides ? dt : -dt) / CLIMB))
+      const k = this.sat[i], e = k * k * (3 - 2 * k), on = C.seat('c', this.chair[i], p); m.s.gun.visible = m.s.gunFar.visible = k < 0.3 && m.s.root.visible; if (k < 0.3) m.s.setFar(this.far)
+      if (k >= 1 && on) { m.s.update(dt, p.at.x, p.at.z, 0, 0, p.yaw, { seat: { lift: p.at.y, lean: p.lean, hands: this.chair[i] === 'gun' ? [0.13, 1.23, 0.36] : [0.17, 1.02, 0.36], bare: this.chair[i] === 'drive' } }); m.s.gun.visible = m.s.gunFar.visible = false; return }
+      const x = foot[0] + (on ? (p.at.x - foot[0]) * e : 0), z = foot[1] + (on ? (p.at.z - foot[1]) * e : 0), v = k > 0 ? 3 : 0, way = Math.atan2(c.x - x, c.y - z)
+      m.s.update(dt, x, z, Math.sin(way) * v, Math.cos(way) * v, way, { heal: work ? 'welder' : null }); if (k > 0) m.s.root.position.y = p.at.y * e + Math.sin(k * Math.PI) * 0.5
+      if (work) this.sparks(m, dt)
+    })
+    this.shots.update(dt); this.blasts.update(dt)
+    if (a && this.actT >= CAR_S[a]) { this.finish('done'); if (a === 'destroy') this.restart(); this.onState() }
+  }
 
   /** the launcher's flash and the smoke behind him */
   private launch(m: Man): void {
@@ -289,12 +340,12 @@ export class SiegeStage {
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) { r.setPixelRatio(dpr); r.setSize(w, h) }
     const room = this.view === 'room', whole = room && this.gait !== 'tour', a = this.men[0]
     // the camera stays on the soldier, as in the game; the whole room stands still
-    const x = this.builts ? 0 : whole ? 3 : room ? a.x : (a.x + this.men[1].x) / 2, z = this.builts ? 0.05 : whole ? 0 : room ? a.z : (a.z + this.men[1].z) / 2
+    const x = this.cars ? this.car.x : this.builts ? 0 : whole ? 3 : room ? a.x : (a.x + this.men[1].x) / 2, z = this.cars ? this.car.y - 0.5 : this.builts ? 0.05 : whole ? 0 : room ? a.z : (a.z + this.men[1].z) / 2
     this.cx = x; this.cz = z; this.light.follow(x, z)
     r.setScissorTest(true); r.clear()
     const shot = (X: number, Y: number, W: number, H: number, px: number, ox = 0, oz = 0) => { r.setViewport(X, Y, W, H); r.setScissor(X, Y, W, H); aimCamera(this.cam, this.cx + ox, this.cz + oz, W, H, px); r.render(this.scene, this.cam) }
     if (room) { shot(0, 0, w, h, whole ? Math.min(w / 31, h / 20) : GAME_PX[1]); return }
-    const row = Math.round(Math.min(130, h * 0.26)), half = Math.floor(w / 2)
+    const row = Math.round(Math.min(this.cars ? 210 : 130, h * (this.cars ? 0.44 : 0.26))), half = Math.floor(w / 2)
     r.shadowMap.autoUpdate = true; shot(0, row + 2, w, h - row - 2, Math.min(CLOSE, w / 6.5) / this.wide, this.offX, this.offZ)
     r.shadowMap.autoUpdate = false; shot(0, 0, half - 1, row, GAME_PX[0]); shot(half + 1, 0, w - half - 1, row, GAME_PX[1], 0, this.builts ? ROWS[0] - 0.1 : 0) // the larger size holds one row: yours
     r.shadowMap.autoUpdate = true
@@ -303,7 +354,7 @@ export class SiegeStage {
   dispose(): void {
     cancelAnimationFrame(this.raf)
     this.finish('interrupted')
-    this.shots.dispose(); this.blasts.dispose(); this.builts?.dispose()
+    this.shots.dispose(); this.blasts.dispose(); this.builts?.dispose(); this.cars?.dispose()
     this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && !Object.values(this.art?.arms ?? {}).some((a) => a.near.geometry === m.geometry || a.far.geometry === m.geometry)) m.geometry.dispose() })
     if (this.mats) for (const m of Object.values(this.mats)) { const k = m as THREE.MeshStandardMaterial; k.map?.dispose(); k.normalMap?.dispose(); k.dispose() }
     this.r.dispose()

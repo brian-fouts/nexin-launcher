@@ -44,6 +44,15 @@ SOURCES = {
     "415960": "high-voltage-discharge-1.wav, follytowers",
     "855840": "Whoosh - 60cm ish stick Best-of - Multitake Stereo, Sadiquecat",
     "701647": "Fabric Flapping, IENBA",
+    # plan step 7: the workshop and the armoured car
+    "616811": "121031 Truck engine start, pull away on urban residential street, Toronto.wav, TRP",
+    "435656": "FORD LTL 9000_engine start and idle.wav, YellowJacketStudios",
+    "187676": "Driving Tank Engine.flac, qubodup",
+    "637161": "auto car or van stop brake skid gravel short.flac, kyles",
+    "637162": "auto car driving on gravel ext deep bassy.flac, kyles",
+    "397932": "Impact wrench in the open air, jacekksiazek",
+    "273722": "Angle Grinder, lextrack",
+    "496264": "Hammer, metal, 16GPanskaToman_Kristian",
 }
 
 
@@ -179,6 +188,25 @@ CLIPS.update({
     "ns_burst1": plasma(26.56, 1.28, 0.5, ("516914", 0.31, 1.2, 0.8, (50, 800), 0, 0)), "ns_burst2": plasma(9.56, 0.6, 0.48, ("516914", 0.31, 1.2, 0.7, (50, 800), 0, 0)),
     "ns_blade1": blade(18.85, 0.62, 1.25), "ns_blade2": blade(9.58, 0.68, 6.66),
     "ns_veil1": cloth(3.82, 4.57, 0.7), "ns_unveil1": cloth(5.6, 6.3, 0.78),
+})
+
+# plan step 7. The car: a big diesel starting, standing and pulling (the last two run on without a seam), its gun, tyres
+# tearing at the gravel, its doors, and its end. The workshop is loud on purpose: it tells everybody a car is on its way.
+def work(tool, k):  # a tool, and the plate it works on
+    return dict(layers=[tool, ("675951", k, k + 0.4, 0.32, (80, 800), -4, 0.05), ("406197", 0.3, 0.9, 0.7, (60, 320), -4, 0.05)], eq=[(100, 260, 5), (900, None, -8)], max=0.95, fade=0.3, lufs=-21, rate=64000)
+
+
+CLIPS.update({
+    "ns_carstart1": dict(layers=[("616811", 0.1, 2.2, 0.9, (40, 1500), 0, 0), ("435656", 1.9, 3.6, 0.85, (60, 1200), -3, 0.2)], eq=[(130, 420, 4)], max=1.9, fade=0.7, lufs=-21, rate=64000),
+    "ns_caridle": dict(layers=[("616811", 1.6, 5.2, 0.95, (40, 900), 0, 0), ("435656", 21.0, 25.0, 0.8, (60, 900), -2, 0)], eq=[(120, 360, 5)], max=9, fade=0, loop=0.6, lufs=-25, rate=64000),
+    "ns_cardrive": dict(layers=[("187676", 0.2, 5.2, 0.8, (45, 620), 0, 0), ("637162", 9.0, 15.0, 0.9, (60, 900), -5, 0)], eq=[(100, 300, 3), (600, None, -8)], max=9, fade=0, loop=0.6, lufs=-22, rate=64000),
+    "ns_cargun1": gun("b2853", 0.05, 0.52, BLAST, -6, 2200, 0.46, 0.22, lufs=-18, eq=THUMP), "ns_cargun2": gun("b2854", 0.05, 0.5, BLAST, -6, 2200, 0.46, 0.22, lufs=-18, eq=THUMP),
+    "ns_skid1": dict(layers=[("637161", 0.02, 1.1, 0.62, (70, 1100), 0, 0), ("637162", 21.7, 23.4, 0.8, (60, 1200), 2, 0)], eq=[(520, 720, -6), (90, 260, 5)], max=1.3, fade=0.6, lufs=-23, rate=64000),
+    "ns_hatch1": dict(layers=[("406197", 0.28, 1.0, 0.95, (60, 1300), 0, 0), ("749711", 8.57, 8.95, 0.8, (80, 1000), -3, 0.02)], eq=[], max=0.6, fade=0.25, lufs=-23, rate=64000),
+    "ns_carwreck1": dict(layers=[("516914", 0.31, 2.6, 0.78, (40, 1800), 0, 0), ("249298", 0.1, 1.6, 0.5, (80, 1300), -2, 0), ("675850", 0.61, 2.6, 0.75, (60, 1500), -3, 0.25), ("406197", 0.28, 1.5, 0.6, (50, 900), -3, 0.8)],
+                         eq=[(40, 75, -6), (150, 600, 4), (1500, None, -5)], max=2.3, fade=1.2, lufs=-15, rate=80000),
+    "ns_work1": work(("397932", 3.36, 4.0, 0.62, (80, 1500), 0, 0), 1.62), "ns_work2": work(("273722", 5.7, 6.0, 0.16, (70, 900), 0, 0), 29.17),
+    "ns_work3": dict(layers=[("496264", 4.22, 4.4, 0.75, (70, 1300), 0, 0), ("675951", 5.34, 5.8, 0.32, (80, 900), -4, 0), ("406197", 0.3, 0.7, 0.75, (60, 320), -4, 0), ("406197", 0.3, 0.8, 0.7, (60, 320), -4, 0.42), ("496264", 8.83, 9.0, 0.75, (70, 1300), 0, 0.42), ("675951", 1.62, 2.1, 0.32, (80, 900), -4, 0.42)], eq=[(100, 260, 6), (700, None, -8)], max=0.95, fade=0.3, lufs=-21, rate=64000),
 })
 
 if __name__ == "__main__":
