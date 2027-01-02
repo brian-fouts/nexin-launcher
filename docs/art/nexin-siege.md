@@ -574,6 +574,18 @@ See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): w
 - **Slinger, two fixes:** it picks up its lump about 0.7 m ahead of its middle, and the dry splat shrinks into the ground instead of fading in dots.
 - **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts` (size per leg, a late foot comes down without a jump), `siegeCreaturePack.ts`, `siegeLumps.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
 
+### A8 Tender (2027-01-02)
+See it: Menagerie, "Nexin Siege: tender" (`/menagerie?pick=siege-tender`): walk, run, flee, stop, turn, "Mend one after the other", "Find it in a pack of 15", climb out, mend, hit while it mends, search, hit, two deaths.
+- **Model** `models/siege/tender.glb`: near 1,712 triangles, far 462, shadow 192, 28 bones. Ours, made by script. About 1.2 m across with its arms. The arms are its palest part and the dome a tone darker, so a pale feathered cross stands out of a grey pack.
+- **Movement** `siegeTender.ts` + `siegeTenderClips.json` (10 clips, 6 gaits), on the same method. 1.0 m a round at 3.75 m/s; numbers in `TENDER_KIND`, page speeds in `TENDER_SPEED`.
+- **The wave** is worked out every frame beside the clips (`WAVE_HZ`), so no change of state can stop it; only death does. Speed, turns and steps push the arms, and they swing on and settle after it stands.
+- **Mending:** `set(id, { mend: { x, y } })` with the place of the one it mends. Standing, it turns to that one, leans in, and all four arms swing round to it; the front ones stroke in turn. Flakes and a little dust come off the other one's shell at each stroke (`onDust("mend")`). Nothing else marks who is mended.
+- **For the server:** let it come within about 1.1 m of the one it mends where it can (Scuttler 0.95, Moundjaw 1.3). From further off it still points at the right one, but doesn't touch it.
+- **Hit:** only its mending breaks off (`flinch`, 0.5 s: the arms shut like a bud, then open). `set(id, { flee: true })` makes it run with its arms laid back. `strike()` does nothing: it has no weapon.
+- **Standing feet** that come nearer than `close` to their hip step again: in tight turns its knee whirled round. Off for the other kinds.
+- **No sound yet:** its slow breathing needs a CC0 recording, and none of those at hand fits.
+- **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts`, `siegeCreaturePack.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, credits list. New beside them: `siegeTendShow.ts` (the page's other creatures).
+
 ### Creature speeds and warnings (set by the game-designer, 2027-01-02, for soldiers 25% slower)
 | Creature | Speed, m/s | Warning, s | Where |
 |---|---|---|---|
@@ -581,7 +593,7 @@ See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): w
 | Slinger | 3.4, backing off 3.0 | 0.7 | `SLINGER_SPEED`, `SLINGER_KIND` |
 | Moundjaw | 3.75, under earth 2.6 | 1.0, bites 0.14 after it | `MOUNDJAW_SPEED`, `UNDER`, `WARN_S`, clip `bulge` |
 | Plateback | 2.4, charge 6.75, turns 65 degrees a second | scrape 1.1; stuck 2.5 | to be made |
-| Tender | 3.75 | none | to be made |
+| Tender | 3.75 | none | done |
 | Delver | 2.25, plough 7.5 | sweep 1.6, scrape 1.3, comes up 1.8 | to be made |
 
 Every speed is a value and the steps follow it. A new warning time means baking that one clip again.

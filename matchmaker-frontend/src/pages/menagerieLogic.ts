@@ -3,7 +3,7 @@ import type { BeastKind } from './fangBeasts'
 import type { SoldierWeapon } from './soldierWeapon'
 import { POWER_LABELS, SKIMMER_LABELS } from './menagerieSkimmerLogic'
 import { BUILT_LABELS as SIEGE_BUILT, CAR_LABELS as SIEGE_CAR, SOLDIER_LABELS as SIEGE_LABELS } from './siegeArtScript'
-import { MOUNDJAW_LABELS, SCUTTLER_LABELS, SLINGER_LABELS } from './siegeNestScript'
+import { MOUNDJAW_LABELS, TENDER_LABELS, SCUTTLER_LABELS, SLINGER_LABELS } from './siegeNestScript'
 import { DIG_LABELS } from './siegeDiggingsScript'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
@@ -104,7 +104,7 @@ export type Creature = {
   /** Nexin Siege's art from the game's own camera (siegeArtStage.ts): the rifleman, or the first base room. */
   siege?: 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'car' | 'room'
   /** a creature of Nexin Siege's second map (siegeNestStage.ts) */
-  siegeNest?: 'scuttler' | 'slinger' | 'moundjaw' | 'diggings'
+  siegeNest?: 'scuttler' | 'slinger' | 'moundjaw' | 'tender' | 'diggings'
   /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, the platform, or the power-ups. */
   skimmer?: 'eye' | 'geo' | 'platform' | 'power'
   /** It carries its owner's colour in the game: the page offers the player colours. */
@@ -319,6 +319,8 @@ export const VEHICLES: Creature[] = [
     review: ['A thin clay body on four long legs, its tail a cup with a wet lump', 'Walking, trotting and backing away: do the legs carry it?', 'Before it throws, the tail swings out straight behind it: clear in time?', 'The lump in the air: easy to see on steel, on earth and through a blast?', 'Empty cup: it rakes up a new lump before it can throw again', 'Its sounds: they start after you press a button'] },
   { id: 'siege-moundjaw', species: 'vehicle', name: 'Nexin Siege: moundjaw', vehicle: 'siege', siegeNest: 'moundjaw', seed: 1, labels: MOUNDJAW_LABELS,
     review: ['A wedge of dried mud: its whole head is a clamp that opens sideways', 'Walking and running: heavy, hands slapping, the soft rear dragging?', 'The ground lifts and cracks before it snaps: seen in time at real size?', 'Then it lies in the open for 4 seconds, panting: clearly your chance?', 'Hidden, only bent ground gives it away, and only within 6 m', 'Digging in, coming up, and both deaths', 'Its sounds: they start after you press a button'] },
+  { id: 'siege-tender', species: 'vehicle', name: 'Nexin Siege: tender', vehicle: 'siege', siegeNest: 'tender', seed: 1, labels: TENDER_LABELS,
+    review: ['Four feathered arms that never stop waving', 'Can you find it at once in the pack of 15?', 'Can you tell which one it is mending?', 'Hit while it mends, its arms snap shut', 'It has no weapon; when it flees its arms lie back', 'Out of its hole with closed arms, then it opens', 'Dying: its arms close for good'] },
   { id: 'siege-diggings', species: 'vehicle', name: 'Nexin Siege: ground and nests', vehicle: 'siege', siegeNest: 'diggings', seed: 1, labels: DIG_LABELS,
     review: ['Soft earth is dark, firm ground pale and cracked', 'Can you tell at once where something can dig through?', 'The metal causeway lies on the earth', 'Holes: whole, cracked, half fallen in, shut', 'The core opens when its holes are shut', 'The generator: running, limping, nearly dead, burnt out', 'The ground before a new hole opens: 15 seconds of warning', 'The rock pillar sheds slabs but never breaks', 'The sounds: they start after you press a button'] },
 ]
