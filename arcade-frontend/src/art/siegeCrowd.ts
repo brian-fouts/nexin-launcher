@@ -26,6 +26,8 @@ export interface SoldierView { x: number; y: number; vx: number; vy: number; a: 
   blade?: boolean;
   /** he looks through his scope: on one knee while he stands still, the long gun up on its legs */
   scope?: boolean;
+  /** nobody fights here: his gun hangs low, 45 degrees down, and he can't raise it (the dropship) */
+  calm?: boolean;
   /** he is invisible: to himself and his team half there, without a shadow or a footstep. The page is never told of an enemy
    *  who is (SiegeScene.shimmer); told anyway, nothing of him is drawn */
   hidden?: boolean;
@@ -63,7 +65,7 @@ const SKIN = 0.14, FALL = 0.8;
 const yaw = (a: number) => Math.PI / 2 - a; // the soldier's own: 0 is south (+z), a quarter turn is east
 
 class Man {
-  ride: { car: string; seat: CarSeat } | null = null; climb = 0; high = 0; offX = 0; offZ = 0; blade = false; scope = false; core = false; hidden = false; veil = 0;
+  ride: { car: string; seat: CarSeat } | null = null; climb = 0; high = 0; offX = 0; offZ = 0; blade = false; scope = false; calm = false; core = false; hidden = false; veil = 0;
   on = false; id = ""; seen = false; dead = false; age = 0; enemy = false; far = false; still = false;
   x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; over = 0; pushX = 0; pushZ = 0; heal: ToolName | null = null; cls: SoldierClass = "rifleman"; gun: GunName = "rifle"; armour: 0 | 1 | 2 = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
   readonly feet = [true, true];
@@ -141,7 +143,8 @@ export class SiegeCrowd {
   private cx = 0; private cz = 0; private hw = 1e9; private hh = 1e9; private tick = 0; private round = 0; private drawn = new Int32Array(MEN + BODIES); private time = 0;
   private lie = new Map<string, number[]>(); private ranked: Man[] = [];
 
-  constructor(readonly art: SoldierArt) {
+  /** `lit`: what else falls on them where they stand (the dropship's pit) */
+  constructor(readonly art: SoldierArt, lit?: (m: THREE.Material) => void) {
     const rows = MEN + BODIES; this.wide = art.names.length * 3;
     this.data = new Float32Array(this.wide * rows * 4);
     this.bones = new THREE.DataTexture(this.data, this.wide, rows, THREE.RGBAFormat, THREE.FloatType); this.bones.needsUpdate = true;
@@ -151,7 +154,7 @@ export class SiegeCrowd {
       const mesh = new THREE.Mesh(geo, paint); mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; castPlain(mesh, eye); this.root.add(mesh);
       const b = { mesh, geo, man, n: 0 }; this.all.push(b); return b;
     };
-    for (const c of CLASSES) { const k = art.kits[c]; if (!k) continue; const m = batchMaterial(k, this.bones), plain = plainBody(k.far.geometry); this.batch[c] = [make(k.near, m, plain, k.far), make(k.far, m, plain, k.far)]; }
+    for (const c of CLASSES) { const k = art.kits[c]; if (!k) continue; const m = batchMaterial(k, this.bones); lit?.(m.paint); const plain = plainBody(k.far.geometry); this.batch[c] = [make(k.near, m, plain, k.far), make(k.far, m, plain, k.far)]; }
     // the guns: three's own batch of many shapes, one call for all of them
     const shapes: [string, THREE.BufferGeometry][] = ARM_NAMES.flatMap((n) => { const a = art.arms[n]; return a ? [[n, plain(a.near.geometry)], [`${n}-far`, plain(a.far.geometry)]] as [string, THREE.BufferGeometry][] : []; });
     const sum = (f: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, [, g]) => n + f(g), 0);
@@ -224,7 +227,7 @@ export class SiegeCrowd {
     m.x = o.x; m.z = o.y; m.vx = o.vx; m.vz = o.vy; m.aim = yaw(o.a); m.sprint = !!o.sprint; m.firing = !!o.firing; m.carries = o.carries ?? 0;
     m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.build ? "welder" : o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
     m.ride = o.ride ?? null;
-    m.blade = !!o.blade; m.scope = !!o.scope; m.hidden = !!o.hidden; m.core = o.core ?? isEnergy(m.gun);
+    m.blade = !!o.blade; m.scope = !!o.scope; m.calm = !!o.calm; m.hidden = !!o.hidden; m.core = o.core ?? isEnergy(m.gun);
     if (m.enemy !== o.enemy) m.enemy = o.enemy;
   }
   /** out of sight, or gone from the match: nothing is left of him (a body stays) */

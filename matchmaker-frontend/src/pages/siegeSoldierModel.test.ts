@@ -32,6 +32,15 @@ describe.skipIf(!existsSync(BODY))('the real soldier', () => {
     for (let i = 0; i < secs * 60; i++) { const k = key(i * DT); walkStep(p, DT, k.x ?? 0, k.z ?? 0, k.aim, k.sprint ? MOVE.sprint : undefined); s.update(DT, p.x, p.z, p.vx, p.vz, k.aim, { sprint: k.sprint }); s.root.updateMatrixWorld(true); each(s, i * DT, k) }
     return s
   }
+  it('lets his gun hang 45 degrees down aboard the dropship, whichever way he looks, and lifts it again after', async () => {
+    await ready()
+    for (let d = 0; d < 8; d++) {
+      const s = new SiegeSoldier(art), aim = (d * Math.PI) / 4; s.reset(0, 0, aim)
+      const down = () => (Math.asin(-s.barrel.y) * 180) / Math.PI, go = (calm: boolean) => { for (let i = 0; i < 60; i++) s.update(DT, 0, 0, 0, 0, aim, { calm, firing: true }) }
+      go(true); expect(down(), `${d}`).toBeGreaterThan(38); expect(down(), `${d}`).toBeLessThan(52); expect(Math.abs(wrap(Math.atan2(s.barrel.x, s.barrel.z) - aim))).toBeLessThan(0.2); expect(s.muzzle.y).toBeGreaterThan(0.25)
+      go(false); expect(Math.abs(down())).toBeLessThan(8)
+    }
+  })
   it('never drags a planted foot more than 5 cm', async () => {
     await ready()
     const v = new THREE.Vector3()

@@ -218,6 +218,8 @@ const MAG_OUT = [0.14, 0.75] as const
 /** a recharge: how far the barrel goes down, when his left hand leaves for the lever, has it, has pulled it, lets go and is
  *  back under the gun (parts of it), and how far it pulls */
 const TIP = Math.PI / 9, LEVER = [0.06, 0.16, 0.26, 0.8, 0.92] as const, PULL = 0.055
+/** aboard the dropship: how far the barrel hangs, and where his grip goes: up, ahead, to his right, metres */
+const LOW = Math.PI / 4, LOW_AT = [-0.2, 0.04, -0.02] as const
 /** the throw clip's second at which his arm is back, and how fast it plays */
 const THROW_FROM = 0.28, THROW_RATE = 1.35
 /** m: what he carries on his back keeps a class off the ground when he lies on it */
@@ -259,7 +261,7 @@ export class SiegeSoldier {
   private wish: 'aim' | 'fire' | 'low' | 'heal' = 'aim'
   private chargeT = 0; private charging: GunName = 'rifle'; private own: THREE.MeshStandardMaterial | null = null
   private asked: 'recharge' | 'reload' | 'hit' | 'throw' | 'knife' | null = null
-  private throwT = 9; private stabT = 9; private kneel = 0; private healT = 0
+  private calmK = 0; private throwT = 9; private stabT = 9; private kneel = 0; private healT = 0
   private x = 0; private z = 0; private sits = false
   private legLen: [number, number][]
   private armLen: [number, number]
@@ -335,14 +337,14 @@ export class SiegeSoldier {
   }
 
   /** One frame: where he is, how fast he really moves, where he points. */
-  update(dt: number, x: number, z: number, vx: number, vz: number, aim: number, o: { sprint?: boolean; firing?: boolean; heal?: ToolName | null; blade?: boolean; scope?: boolean; seat?: SoldierSeat | null } & Burden = {}): void {
+  update(dt: number, x: number, z: number, vx: number, vz: number, aim: number, o: { sprint?: boolean; firing?: boolean; heal?: ToolName | null; blade?: boolean; scope?: boolean; calm?: boolean; seat?: SoldierSeat | null } & Burden = {}): void {
     this.t += dt; this.x = x; this.z = z
     const m = this.motion, { art } = this, id = art.id
     this.hitT += dt; this.fireT += dt; this.throwT += dt; this.stabT += dt
     const seat = this.dead ? null : o.seat ?? null; this.sits = !!seat
     if (!this.dead) {
       if (seat) m.reset(x, z, aim); else m.update(dt, x, z, vx, vz, aim, o.sprint, o, this.cls === 'heavy' ? 1 : 0)
-      this.wish = m.state === 'sprint' ? 'low' : o.heal ? 'heal' : o.firing ? 'fire' : 'aim'
+      this.wish = m.state === 'sprint' ? 'low' : o.heal ? 'heal' : o.firing && !o.calm ? 'fire' : 'aim'
       const a = this.arms, done = ARMS.names[a.s] === 'reload' ? this.reloadT >= this.reloadS : ARMS.names[a.s] === 'throw' ? this.throwT >= THROW_S : ARMS.names[a.s] === 'knife' ? this.stabT >= STAB_S : this.hitT >= 0.3
       const charging = ARMS.names[a.target] === 'recharge' && (!this.asked || this.asked === 'recharge')
       if (charging) { this.asked = null // until it is charged, he runs or he takes another gun
@@ -441,6 +443,13 @@ export class SiegeSoldier {
       const h = id.RightHand; v1.set(0, 0, 1).applyQuaternion(M.mq[id.weapon]); const yaw = Math.atan2(v1.x, v1.z)
       M.mq[h].premultiply(q2.setFromAxisAngle(v2.set(Math.cos(yaw), 0, -Math.sin(yaw)), TIP * tip)); M.q[h].copy(lq1.copy(M.mq[art.parent[h]]).invert()).multiply(M.mq[h]); this.holdGun()
     }
+    // nobody fights aboard: the gun hangs low across him, the butt at his elbow
+    this.calmK += Math.max(-dt * 4, Math.min(dt * 4, (o.calm && !this.dead ? 1 : 0) - this.calmK))
+    const calm = this.calmK * this.calmK * (3 - 2 * this.calmK) * (this.held === 'blade' ? 0 : w(0) + w(1) + w(4)) * load
+    if (calm > 1e-3) {
+      const h = id.RightHand; v1.set(0, 0, 1).applyQuaternion(M.mq[id.weapon]); const yaw = Math.atan2(v1.x, v1.z)
+      M.mq[h].premultiply(q2.setFromAxisAngle(v2.set(Math.cos(yaw), 0, -Math.sin(yaw)), LOW * calm)); M.q[h].copy(lq1.copy(M.mq[art.parent[h]]).invert()).multiply(M.mq[h]); this.holdGun()
+    }
     const tube = this.held === 'launcher' && !this.dead
     // the head looks where he aims
     const hd = id.Head, nk = id.Neck
@@ -458,7 +467,7 @@ export class SiegeSoldier {
     if (tube) this.shoulder(v1, carry, w(5), wrap(aim - m.body)) // the tube never leaves his shoulder, whatever his arms do
     else if (w(5) > 0.01) this.sling(w(5)) // while he throws, his left hand keeps the gun
     else if (this.held === 'blade') this.stab(v1.add(v2.set(jab * 0.13, back * 0.06 + jab * 0.1, jab * 0.46 - back * 0.2)), wind, hold)
-    else if (v1.lengthSq() > 1e-8) { M.mp[id.weapon].add(v1.applyQuaternion(M.mq[id.weapon])); if (hold > 0.02) this.rightArm(hold); this.localPos(id.weapon) } else this.bones[id.weapon].position.copy(art.restP[id.weapon])
+    else if (v1.lengthSq() > 1e-8 || calm > 1e-3) { M.mp[id.weapon].add(v1.applyQuaternion(M.mq[id.weapon])); if (calm > 1e-3) M.mp[id.weapon].add(v1.set(Math.sin(twist) * LOW_AT[1] - Math.cos(twist) * LOW_AT[2], LOW_AT[0], Math.cos(twist) * LOW_AT[1] + Math.sin(twist) * LOW_AT[2]).multiplyScalar(calm)); if (hold > 0.02) this.rightArm(hold); this.localPos(id.weapon) } else this.bones[id.weapon].position.copy(art.restP[id.weapon])
     const r = this.reloadT / this.reloadS, away = ga.mag ? w(3) * smooth(r, MAG_OUT[0], MAG_OUT[0] + 0.08) * (1 - smooth(r, MAG_OUT[1], MAG_OUT[1] + 0.1)) : 0
     if (seat) for (const s of ['Left', 'Right'] as const) this.reachFor(s, v1.set(s === 'Left' ? seat.hands[0] : -seat.hands[0], seat.hands[1], seat.hands[2]), M.mq[id[`${s}Hand`]], 0, 1)
     else if (this.held !== 'blade') this.leftArm((1 - away) * load * (tube ? 1 : (1 - w(2) * 0.15) * (1 - w(5))), tip)

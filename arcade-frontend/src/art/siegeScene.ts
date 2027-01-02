@@ -16,6 +16,7 @@ import type { FlagState } from "./siegeKitFlag";
 import { MATS, type Kit } from "./siegeKitGeometry";
 import { bends, SiegeShimmers } from "./siegeKitShimmer";
 import { buildMap, type MapPicture } from "./siegeMapArt";
+import type { SiegeShip } from "./siegeArtShip";
 import { SiegeMarks } from "./siegeMarks";
 import { loadSoldier, type SoldierArt } from "./siegeSoldier";
 
@@ -102,11 +103,13 @@ export class SiegeScene {
   private flags = new Map<number, { f: SiegeFlag; v: FlagView }>();
   private t = 0; private x = 0; private y = 0; private hw = 30; private hh = 20; private spot = { x: 0, y: 0, dx: 1, dy: 0 };
   private floors: string;
-  constructor(readonly map: MapPicture, readonly art: SiegeArt) {
+  /** `ship`: this is the dropship (siegeArtShip.ts), not a battle map: its own hull, pit and sky instead of ground */
+  constructor(readonly map: MapPicture, readonly art: SiegeArt, readonly ship: SiegeShip | null = null) {
     this.scene.background = new THREE.Color("#4a3e34");
     this.light = new SiegeLight(this.scene, 24);
-    this.land = pieces(buildMap(map), art.kit);
-    this.men = new SiegeCrowd(art.soldier);
+    this.land = ship ? pieces(ship.kit(), ship.materials(art.kit), 1e4) : pieces(buildMap(map), art.kit);
+    this.men = new SiegeCrowd(art.soldier, ship ? (m) => ship.shine(m) : undefined);
+    if (ship) this.scene.add(ship.root);
     this.builts = art.built ? new SiegeBuilts(art.built, this.blasts) : null;
     if (this.builts) this.scene.add(this.builts.root);
     this.cars = art.car ? new SiegeCars(art.car, this.blasts) : null;
@@ -272,7 +275,7 @@ export class SiegeScene {
   /** the camera over (x, y) for a view of w by h pixels at `px` pixels a metre (28 at 1280 x 720, 49 at 1920 x 1080) */
   look(x: number, y: number, w: number, h: number, px: number): void {
     this.x = x; this.y = y; this.hw = w / px / 2; this.hh = h / px / 2 / Math.sin(CAMERA_DOWN);
-    this.builts?.view(x, y, this.hw, this.hh); this.cars?.view(x, y, this.hw, this.hh); this.light.follow(x, y); aimCamera(this.camera, x, y, w, h, px); this.men.view(x, y, this.hw, this.hh);
+    this.builts?.view(x, y, this.hw, this.hh); this.cars?.view(x, y, this.hw, this.hh); this.light.follow(x, y); aimCamera(this.camera, x, y, w, h, px); this.ship?.view(x, y, this.hw, this.hh); this.men.view(x, y, this.hw, this.hh);
   }
   /** the map's place under a point of the view (0..1 from its top left), at the height shots fly */
   under(u: number, v: number, out: { x: number; y: number }, height = SHOT_Y): void {
@@ -286,7 +289,7 @@ export class SiegeScene {
 
   update(dt: number): void {
     this.t += dt;
-    this.builts?.update(dt); this.cars?.update(dt);
+    this.builts?.update(dt); this.cars?.update(dt); this.ship?.update(dt);
     const cars = this.cars?.count ?? 0; this.men.full = Math.max(cars > 3 ? 1 : cars > 2 ? 2 : cars ? 3 : 5, NEAR_MEN - Math.floor((this.builts?.count ?? 0) / 2.8 + cars * 1.3)); // one budget for all
     this.shimmers.update(dt); this.men.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update();
     for (const q of this.flags.values()) {
@@ -312,7 +315,7 @@ export class SiegeScene {
     if (n !== 2) this.shots.spray(p.x, p.y, p.z, -d.x + (n - 1) * 0.8, -d.z, "spark");
   };
   render(r: THREE.WebGLRenderer): void { r.render(this.scene, this.camera); }
-  dispose(): void { this.noFlags(); this.shimmers.clear(); this.men.dispose(); this.builts?.dispose(); this.cars?.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
+  dispose(): void { this.noFlags(); this.ship?.dispose(); this.shimmers.clear(); this.men.dispose(); this.builts?.dispose(); this.cars?.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
 }
 
 /** The ground is seen at two sizes and turns at once, so nobody sees its ten-metre tile come round again. */
