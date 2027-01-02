@@ -25,17 +25,20 @@ def record() -> dict:
     s, v, rng = g.soldiers["p1"], Viewer("p1"), random.Random(5)
     s.pack.money = 9999
     g.command("p1", {"act": "buy", "what": ["shotgun", "combat", "medkit"]})
+    g.command("p1", {"act": "job", "what": "engineer"})
     bots = [o for o in g.soldiers.values() if o is not s]
     for i, o in enumerate([s, *bots]):  # all in the hall of the flag, so that there is something to tell
         o.x, o.y = 43.5 + 2.5 * i, 61.5 if i else 59.5
     inputs, told, k, a = [], [], 0, 0.0
     for i in range(SECONDS * D.TICK):
         if i % 12 == 0:
-            k = rng.choice((1, 1, 17, 16, 24, 20, 128, 256, 64, 1024, 33, 0))
+            k = rng.choice((1, 1, 17, 16, 24, 20, 128, 256, 64, 1024, 33, 0)) if not 24 <= i < 80 else 512
         if i % 5 == 0:
             a = round(a + rng.uniform(-0.5, 0.5), 3)
         inputs.append([k, a])
         g.command("p1", {"type": "input", "n": i, "k": [k], "a": [a]})
+        if i == 20:  # a turret of his own, half built when he dies
+            g.command("p1", {"act": "place", "what": "turret-gun", "x": s.x + 1.5, "y": s.y})
         g.step(D.DT)
         if i == 200:  # he dies and waits
             g.field.harm(s, 999, 0.0, bots[0], s.x, s.y)

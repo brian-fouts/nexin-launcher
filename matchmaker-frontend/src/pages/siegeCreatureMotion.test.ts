@@ -46,14 +46,14 @@ describe('the Scuttler moves', () => {
     expect(C.rig.bones.length).toBeLessThanOrEqual(30)
     expect([C.clips.crouch.dur, C.clips.hop_bite.dur, C.clips.settle.dur, C.clips.climb_out.dur, C.clips.hit_front.dur]).toEqual([0.4, 0.25, 0.3, 1, 0.25])
   })
-  it('takes 1.4 m a round at 7 m/s, five rounds a second', () => { expect(cadence(7)).toBeCloseTo(5, 1); expect(7 / cadence(7)).toBeCloseTo(1.4, 1) })
-  for (const v of [1, 2, 3.5, 5, 7]) it(`keeps planted feet still at ${v} m/s`, () => {
+  it('takes 1.2 m a round at 5.25 m/s, four rounds a second', () => { expect(cadence(5.25)).toBeCloseTo(4.27, 1); expect(5.25 / cadence(5.25)).toBeCloseTo(1.23, 1) })
+  for (const v of [1, 2, 3.5, 4, 5.25, 7]) it(`keeps planted feet still at ${v} m/s`, () => {
     const a = play(made(), 3, straight(v)); expect(a.slide, 'straight').toBeLessThan(0.05); expect(a.low).toBeGreaterThan(-0.02); expect(a.jump, a.where).toBeLessThan(0.03)
     const b = play(made(), 3, circle(v, Math.max(0.8, v * 0.35))); expect(b.slide, 'turning').toBeLessThan(0.05); expect(b.jump, b.where).toBeLessThan(0.03)
     expect(play(made(), 3, circle(v, Math.max(0.8, v * 0.35)), undefined, FRAME).slide, 'at 60 frames a second').toBeLessThan(0.05)
   })
   it('stops and turns on the spot on feet that stand still', () => {
-    for (const v of [2, 5, 7]) { const a = play(made(), 2.5, stop(v, 1)); expect(a.slide, `stop from ${v}`).toBeLessThan(0.05); expect(a.jump, a.where).toBeLessThan(0.03) }
+    for (const v of [2, 4, 5.25, 7]) { const a = play(made(), 2.5, stop(v, 1)); expect(a.slide, `stop from ${v}`).toBeLessThan(0.05); expect(a.jump, a.where).toBeLessThan(0.03) }
     const m = made(), b = play(m, 4, (t) => ({ ...still()(), a: t * 2 })); expect(b.slide).toBeLessThan(0.05); expect(Math.abs(Math.sin(m.yaw - 8))).toBeLessThan(0.3)
   })
   it('ends a stand with all feet in their places', () => { const m = made(); play(m, 3, stop(7, 1)); for (let l = 0; l < LEGS; l++) { const f = C.rig.foot[l], c = Math.cos(m.yaw), n = Math.sin(m.yaw), q = stop(7, 1)(3); expect(m.planted[l]).toBe(1); expect(Math.hypot(m.fx[l] - q.x - f[0] * c - f[2] * n, m.fz[l] - q.z + f[0] * n - f[2] * c)).toBeLessThan(0.07) } })
@@ -84,7 +84,7 @@ describe('the Scuttler moves', () => {
   })
   it('the warning waits until it stands', () => { const m = made(); let v = 0, was = ''; play(m, 2.5, stop(7, 1), (t) => { if (Math.abs(t - 1) < DT / 2) m.strike(); if (m.state === 'crouch' && was !== 'crouch') v = m.speed; was = m.state }); expect(v).toBeLessThan(0.3); const r = made(); play(r, 1, straight(7)); r.strike(); play(r, 1, (t) => straight(3)(t)); expect(r.state).toBe('brake') })
   it('no leg crosses head or shell on a sharp turn, and no foot jumps', () => {
-    for (const [name, turn] of [['about', Math.PI], ['square', Math.PI / 2], ['square right', -Math.PI / 2], ['sharp', 2.4]] as const) for (const v of [3.5, 5, 7]) for (const seed of [0.1, 0.3, 0.62, 0.9]) {
+    for (const [name, turn] of [['about', Math.PI], ['square', Math.PI / 2], ['square right', -Math.PI / 2], ['sharp', 2.4]] as const) for (const v of [2, 4, 5.25, 7]) for (const seed of [0.1, 0.3, 0.62, 0.9]) {
       // it runs, and in a fifth of a second it runs the other way, as the game's creatures do
       const m = made(seed), q = new Float64Array(3); let x = 0, z = 0, vx = 0, vz = v, t0 = 0, deep = 0, fast = 0, at = ''; const was = new Float64Array(LEGS * 2)
       for (let t = 0; t < 2.4; t += FRAME) {

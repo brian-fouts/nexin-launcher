@@ -73,7 +73,7 @@ export class SiegeNestStage {
     this.pack = new CreaturePack(art); if (this.far) this.pack.nearMost = 0
     this.pack.warm(PACK); this.scene.add(this.pack.root)
     if (this.kind === 'moundjaw') { this.mounds = new SiegeMounds(mats.ground, this.grit); this.scene.add(this.mounds.mesh); this.pack.mounds = this.mounds; this.mounds.onEvent = (what, x, z) => this.sounds.mound(what, x - this.cx, z - this.cz) }
-    this.pack.onStep = (x, z, v, n) => { this.sounds.step(x - this.cx, z - this.cz, onSteel(x), v); if (v > 4 && n > 1 && !onSteel(x)) this.grit.puff(x, z + 0.05, 0.20, 0.20, 0.45) }
+    this.pack.onStep = (x, z, v, n) => { this.sounds.step(x - this.cx, z - this.cz, onSteel(x), v); if (v > 3 && n > 1 && !onSteel(x)) this.grit.puff(x, z + 0.05, 0.20, 0.20, 0.45) }
     this.lumps.onLand = (_id, x, z) => { this.sounds.splat(x - this.cx, z - this.cz); this.grit.puff(x, z, 0.3, 0.2, 0.5); if (Math.hypot(x - MAN.x, z - MAN.z) < 0.5) this.man?.hit(MAN.x - this.me.x, MAN.z - this.me.z) }
     this.sounds.heavy = this.kind === 'plateback'
     this.pack.onDust = (what, x, z, a) => this.dust(what, x, z, a)
@@ -138,7 +138,7 @@ export class SiegeNestStage {
       let look = false, gnaw = false, under = false; const sling = this.kind === 'slinger' ? (p.motion('me') as SlingerMotion | null) : null
       if (a === 'bite') {
         const d = Math.hypot(MAN.x - m.x, MAN.z - m.z)
-        if (this.actT < 0.5) drive(m, dt, MAN.x - ((MAN.x - m.x) / d) * 0.95, MAN.z - ((MAN.z - m.z) / d) * 0.95, 6, true)
+        if (this.actT < 0.5) drive(m, dt, MAN.x - ((MAN.x - m.x) / d) * 0.95, MAN.z - ((MAN.z - m.z) / d) * 0.95, 4.5, true)
         else { m.vx *= 0.7; m.vz *= 0.7; if (Math.hypot(m.vx, m.vz) < 0.1) m.vx = m.vz = 0 }
         if (was < 0.45 && this.actT >= 0.45) p.strike('me')
         const q = p.motion('me')
@@ -147,7 +147,7 @@ export class SiegeNestStage {
         if (was < 0.5 && this.actT >= 0.5) this.draw1()
         if (a === 'blast') for (const [i, t] of [1.55, 1.8, 2.05].entries()) if (was < t && this.actT >= t) this.blasts.blast(m.x + (this.foe.x - m.x) * (0.28 + i * 0.24), m.z + [-0.35, 0.3, -0.1][i], 1.6)
       } else if (a === 'snap') {
-        under = this.actT < 6.1; this.toMan(m, dt, this.actT > 0.2 && this.actT < 1.3); if (was < 1.3 && this.actT >= 1.3) { m.vx = m.vz = 0; this.bitten = false; p.strike('me') }
+        under = this.actT < 6.4; this.toMan(m, dt, this.actT > 0.2 && this.actT < 1.5); if (was < 1.5 && this.actT >= 1.5) { m.vx = m.vz = 0; this.bitten = false; p.strike('me') }
       } else if (a === 'wall' || a === 'miss') {
         if (was < 0.4 && this.actT >= 0.4) { p.strike('me'); this.from = { x: m.x, z: m.z } } const s = this.actT - 0.42 - SCRAPE_S; if (s > 0 && s < 3 && charge(m, dt, s, this.from, a === 'wall')) p.wall('me')
       } else if (a === 'ram') gnaw = this.actT < 3.4
@@ -202,10 +202,10 @@ export class SiegeNestStage {
   private draw1(): void { this.pack!.strike('me'); this.bitten = false; this.sounds.heave(this.me.x - this.cx, this.me.z - this.cz) }
   /** as the game will have it: it comes to throwing distance, throws, backs off when he is near, and goes on round him */
   private duel(m: Mover, dt: number): void {
-    const u = this.t % 7.5, n = Math.floor(this.t / 7.5), was = (this.t - dt) % 7.5, dx = MAN.x - m.x, dz = MAN.z - m.z, d = Math.hypot(dx, dz), a = (n % 2 ? -1 : 1) * (Math.PI / 2 + 0.3 * Math.sin(n * 1.9)) // east and west of him, where the view is wide
-    if (u < 1.5) drive(m, dt, MAN.x + Math.sin(a) * (TOO_NEAR - 0.6), MAN.z + Math.cos(a) * (TOO_NEAR - 0.6), this.show.speed.trot, true)
-    else if (u < 2.6) { const v = this.show.speed.back, k = d < 6.2 ? 1 : 0; for (const [i, w] of [-dx / d, -dz / d].entries()) { const c = i ? m.vz : m.vx, g = w * v * k - c, s = Math.sign(g) * Math.min(Math.abs(g), BRAKE * dt); if (i) m.vz += s; else m.vx += s } m.x += m.vx * dt; m.z += m.vz * dt; m.face = Math.atan2(dx, dz) }
-    else { m.vx = m.vz = 0; m.face = Math.atan2(dx, dz); for (const t of [2.9, 5.4]) if (was < t && u >= t) { this.aimAt(MAN.x, MAN.z); this.draw1() } }
+    const u = this.t % 8.6, n = Math.floor(this.t / 8.6), was = (this.t - dt) % 8.6, dx = MAN.x - m.x, dz = MAN.z - m.z, d = Math.hypot(dx, dz), a = (n % 2 ? -1 : 1) * (Math.PI / 2 + 0.3 * Math.sin(n * 1.9)) // east and west of him, where the view is wide
+    if (u < 2.2) drive(m, dt, MAN.x + Math.sin(a) * (TOO_NEAR - 0.6), MAN.z + Math.cos(a) * (TOO_NEAR - 0.6), this.show.speed.trot, true)
+    else if (u < 3.6) { const v = this.show.speed.back, k = d < 6.2 ? 1 : 0; for (const [i, w] of [-dx / d, -dz / d].entries()) { const c = i ? m.vz : m.vx, g = w * v * k - c, s = Math.sign(g) * Math.min(Math.abs(g), BRAKE * dt); if (i) m.vz += s; else m.vx += s } m.x += m.vx * dt; m.z += m.vz * dt; m.face = Math.atan2(dx, dz) }
+    else { m.vx = m.vz = 0; m.face = Math.atan2(dx, dz); for (const t of [3.9, 6.4]) if (was < t && u >= t) { this.aimAt(MAN.x, MAN.z); this.draw1() } }
   }
   private dust(what: string, x: number, z: number, a: number): void {
     const s = Math.sin(a), c = Math.cos(a), d = this.art!.rig.clips.hole

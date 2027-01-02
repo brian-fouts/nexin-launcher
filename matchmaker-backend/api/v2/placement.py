@@ -4,7 +4,7 @@ A game's servers may be an autoscaled fleet: each holds `capacity` games, and a 
 A server without a capacity (0) holds any number, and the caller's choice of server stands, as before fleets."""
 import logging
 
-from . import control
+from . import control, launch
 from .registry import REGISTRY
 
 log = logging.getLogger(__name__)
@@ -18,7 +18,15 @@ class NoRoom(control.ControlError):
 
 def place(server, now: float, **kwargs) -> tuple:
     """Create the session on `server`, or on any server of its fleet with room: (the server that took it, its answer).
+    An on-demand game gets a new server, made for this session.
     A fleet server that is full after all (two starts at once) or doesn't answer (it just stopped) is skipped."""
+    title = REGISTRY.title(server.game_id)
+    if title:
+        try:
+            return launch.create(title, **kwargs)
+        except control.ControlError as e:
+            log.warning("no server for a match of %s: %s", title.title, e)
+            raise
     if not server.capacity:
         return server, control.create_session(server, **kwargs)
     for s in REGISTRY.with_room(server.game_id, now):

@@ -46,7 +46,7 @@ class Pack:
 
     def has(self, key: str) -> bool:
         """His, bought or from the start kit of his class."""
-        return key in self.bought or key in (self.j.gun, self.j.armour, "pistol")
+        return key in self.bought or key in (self.j.gun, self.j.armour, "pistol", *self.j.extra)
 
     def count(self, key: str) -> int:
         """How many of this he has: whole magazines for ammo, 1 for a gun or armour that he carries."""
@@ -70,8 +70,9 @@ class Pack:
         self.job, j = job, D.JOBS[job]
         self.grenades += self.free("grenade")
         self.kits += self.free("medkit")
-        self.carried = self.left.get(job) or [j.gun, "pistol"]
-        self.guns.setdefault(j.gun, Gun(j.gun))
+        self.carried = self.left.get(job) or [j.gun, *j.extra, "pistol"]
+        for k in (j.gun, *j.extra):
+            self.guns.setdefault(k, Gun(k))
         if self.armour not in self.bought:
             self.armour = j.armour
         self.hold = 0
@@ -113,7 +114,7 @@ class Pack:
             g.ammo < g.w.magazine or 0 <= g.spare < self.free(SPARES[g.key]) * g.w.magazine for g in (self.guns[k] for k in self.carried))
 
     def weight(self) -> float:
-        kg = self.j.tool + (D.ARMOUR[self.armour].kg if self.armour else 0) + self.grenades * D.ITEMS["grenade"].kg + self.kits * D.ITEMS["medkit"].kg
+        kg = self.j.tool + self.j.cloak + (D.ARMOUR[self.armour].kg if self.armour else 0) + self.grenades * D.ITEMS["grenade"].kg + self.kits * D.ITEMS["medkit"].kg
         if self.j.builds:
             kg += sum(n * D.BUILDS[k].kg for k, n in self.works.items())
         for k in self.carried:
@@ -229,7 +230,7 @@ class Pack:
         return []
 
     def told(self) -> list:
-        """For the page: class, armour (-1: none), which gun is in hand, the guns on him with their rounds, what he bought, and the turrets and barricades on him."""
+        """For the page: class, armour (-1: none), which gun is in hand, the guns on him with their rounds, what he bought, and what he could build on him."""
         return [self.j.n, D.ARMOUR[self.armour].n if self.armour else -1, self.hold,
                 [[g.w.n, g.ammo, g.spare] for g in (self.guns[k] for k in self.carried)], sorted(self.bought),
                 [self.count(k) for k in D.BUILDS]]

@@ -156,7 +156,8 @@ def test_no_floor_is_ever_cut_off_however_much_is_built(seed, monkeypatch):
     rng, m = random.Random(seed), g.map
     floor, spots = _whole(m), [(x, y) for y in range(m.size) for x in range(m.size) if m.at(x, y) == OPEN]
     s = engineer(g)
-    ways = put_down = 0
+    ways, put_down, ask = [], 0, g.field.works._why_not
+    g.field.works._why_not = lambda *a: (ways.append(ask(*a)), ways[-1])[1]
     for k in range(700):
         if k % 2:  # doors and corridors, where it matters
             x, y = rng.choice([c for c in rng.sample(spots, 40)])
@@ -170,11 +171,10 @@ def test_no_floor_is_ever_cut_off_however_much_is_built(seed, monkeypatch):
         key = rng.choice(list(D.BUILDS))
         s.pack.works[key] = 1
         why = place(g, s, key, rng.uniform(-2, 2), rng.uniform(-2, 2))
-        ways += why == "way"
         for b in g.field.works.all.values():
             b.by, b.team = None, 99  # no limits here
         put_down += not why
-    assert put_down > 200 and ways
+    assert put_down > 200 and "way" in ways
     taken = sum(len(b.cells) for b in g.field.works.all.values())
     assert _whole(m) == floor - taken
     for b in list(g.field.works.all.values()):
@@ -521,3 +521,77 @@ def test_a_match_holds_only_so_much(monkeypatch):
         s.pack.works["barricade"] = 1
         assert place(g, s, "barricade", 1.5, 0) == why
         put(g, "p1", s.x, s.y + 6)
+
+
+def test_bots_share_the_searches_for_a_way_round_in_one_step():
+    """Ten bots before two barricades each: no step pays for more than SEARCHES of them, the others walk on, and every one has its way in time."""
+    g = game(12, soldiers=12)
+    brains = []
+    for i in range(10):
+        b = siege_bots.Brain(put(g, f"p{i + 1}", 30.5 + 4 * i, 31.5), g.rng, D.BOT_SKILL["normal"])
+        for y in (29, 31):
+            built(g, "p12", "barricade", 32 + 4 * i, y)
+        b.cell = (34 + 4 * i, 31)
+        while b.table is None:
+            b.table = g.map.ask(b.cell)
+            g.map.work(50)
+        brains.append(b)
+    found = []
+    for _ in range(6):
+        g.step(D.DT)
+        was = len(found)
+        for b in brains:
+            x, y = b._past(g.field, b.cell, b.s.x + 1, b.s.y)
+            assert (x, y) == (b.s.x + 1, b.s.y) or b.round
+            if b.round and b not in found:
+                found.append(b)
+        assert len(found) - was <= D.SEARCHES
+    assert len(found) == 10
+
+
+def test_what_is_long_gone_is_forgotten():
+    from arcade.games.siege_works import LATELY
+    g = game(2)
+    b = built(g, "p1", "barricade", 50, 56)
+    g.field.works.harm(b, 9999, g.soldiers["p2"])
+    assert b.id in g.field.works.gone
+    run(g, LATELY / D.TICK + 1.1)
+    assert not g.field.works.gone and not g.field.works.all
+
+
+def test_a_flag_never_lands_in_a_nook_that_was_closed_in():
+    """A turret in a nook, a barricade across it, the turret destroyed: an empty cell that touches the floor only by its corners."""
+    g = game(2)
+    nook, near = (50, 31), ((49, 31), (51, 31), (50, 30), (50, 32))
+    for c in near:
+        g.map.put(*c, WORKS)
+    f, landed = g.mode.flags[0], set()
+    for i in range(48):
+        for r in (0.8, 1.0, 1.2, 1.4):
+            x, y = nook[0] + 0.5 + r * math.cos(i * math.tau / 48), nook[1] + 0.5 + r * math.sin(i * math.tau / 48)
+            if g.map.at(int(x), int(y)) != OPEN or (int(x), int(y)) == nook:
+                continue
+            for others in ([], [(x, y)], [(x - 1, y), (x + 1, y)], [(x, y), (x, y - 1.2), (x, y + 1.2)]):
+                at = g.mode._rest(x, y, others, f)
+                landed.add((int(at[0]), int(at[1])))
+    assert len(landed) > 4 and nook not in landed
+
+
+def test_a_turret_waits_while_a_walls_corner_is_in_its_line():
+    """Sight goes from cell to cell, a shot doesn't: nothing is fired that would only hit the corner."""
+    import random
+    g, rng, blocked, fired = game(2), random.Random(7), 0, 0
+    b, o = built(g, "p1", "turret-gun", 50, 56), g.soldiers["p2"]
+    f = g.field
+    for _ in range(6000):
+        f.sight.step()  # it works out a few new places a step
+        b.x, b.y = rng.randrange(20, 80) + 0.5, rng.randrange(20, 80) + 0.5
+        put(g, "p2", b.x + rng.uniform(-9, 9), b.y + rng.uniform(-6, 6))
+        if g.map.at(int(b.x), int(b.y)) != OPEN or g.map.at(int(o.x), int(o.y)) != OPEN or not f.works._sees(b, o):
+            continue
+        b.target, b.lock, b.cool, f.shots[:] = o, 0.0, 0.0, []
+        f.works._turret(b)
+        clear = f.clear(b.x, b.y, o.x, o.y)
+        assert bool(f.shots) == clear
+        blocked, fired = blocked + (not clear), fired + clear
+    assert blocked and fired > 100

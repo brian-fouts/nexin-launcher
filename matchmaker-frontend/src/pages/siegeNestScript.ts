@@ -2,23 +2,23 @@
 // creature is judged on real movement. Every routine turns as it goes, so a minute shows every heading. Pure numbers, tested.
 export const SCUTTLER_GAITS_SHOWN = ['walk', 'trot', 'run', 'stop', 'spin', 'pack'] as const
 export const SCUTTLER_ACTIONS = ['climb', 'bite', 'gnaw', 'look', 'hit', 'death', 'fall'] as const
-export const SCUTTLER_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Half speed, 5 m/s', run: 'Full speed, 7 m/s', stop: 'Run and stop', spin: 'Turn on the spot', pack: 'A pack of 20', idle: 'Stand', climb: 'Climb out of its hole', bite: 'Bite, with its warning', gnaw: 'Gnaw at a crate', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
+export const SCUTTLER_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Trot, 4 m/s', run: 'Full speed, 5.25 m/s', stop: 'Run and stop', spin: 'Turn on the spot', pack: 'A pack of 20', idle: 'Stand', climb: 'Climb out of its hole', bite: 'Bite, with its warning', gnaw: 'Gnaw at a crate', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
 /** s each button lasts */
-export const ACTION_S: Record<string, number> = { climb: 2.6, bite: 2.2, gnaw: 4, look: 4.8, hit: 2.2, death: 6, fall: 6, throw: 3.4, far: 4.6, blast: 4.6, snap: 6.9, dig: 4 }
+export const ACTION_S: Record<string, number> = { climb: 2.6, bite: 2.2, gnaw: 4, look: 4.8, hit: 2.2, death: 6, fall: 6, throw: 3.4, far: 4.6, blast: 4.6, snap: 7.2, dig: 4 }
 /** one creature's page: its routines, its buttons, and its speeds, m/s (the game's own; change them here when the game does) */
 export type NestShow = { gaits: readonly string[]; actions: readonly string[]; labels: Record<string, string>; speed: Record<string, number>; top: number; note: string }
-export const SPEED: Record<string, number> = { walk: 2, trot: 5, run: 7 }
+export const SPEED: Record<string, number> = { walk: 2, trot: 4, run: 5.25 }
 export const SCUTTLER_SHOW: NestShow = { gaits: SCUTTLER_GAITS_SHOWN, actions: SCUTTLER_ACTIONS, labels: SCUTTLER_LABELS, speed: SPEED, top: SPEED.run, note: '' }
-export const SLINGER_SPEED: Record<string, number> = { walk: 2, trot: 4.5, back: 4 }
-export const SLINGER_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Trot, 4.5 m/s', back: 'Back away, 4 m/s', stop: 'Trot and stop', spin: 'Turn on the spot', duel: 'Keep its distance and throw', idle: 'Stand', climb: 'Climb out of its hole', throw: 'Throw at the soldier', far: 'Throw as far as it can, 13 m', blast: 'Throw through a blast', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
+export const SLINGER_SPEED: Record<string, number> = { walk: 2, trot: 3.4, back: 3 }
+export const SLINGER_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Trot, 3.4 m/s', back: 'Back away, 3 m/s', stop: 'Trot and stop', spin: 'Turn on the spot', duel: 'Keep its distance and throw', idle: 'Stand', climb: 'Climb out of its hole', throw: 'Throw at the soldier', far: 'Throw as far as it can, 13 m', blast: 'Throw through a blast', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
 export const SLINGER_SHOW: NestShow = { gaits: ['walk', 'trot', 'back', 'stop', 'spin', 'duel'], actions: ['climb', 'throw', 'far', 'blast', 'look', 'hit', 'death', 'fall'], labels: SLINGER_LABELS, speed: SLINGER_SPEED, top: SLINGER_SPEED.trot, note: 'the lump flies 10 m/s' }
-export const MOUNDJAW_SPEED: Record<string, number> = { walk: 2, trot: 5 }
+export const MOUNDJAW_SPEED: Record<string, number> = { walk: 2, trot: 3.75 }
 /** m/s under the earth, and m from its prey at which it stops and the warning starts */
-export const UNDER = 3.5, SNAP_AT = 0.7
-export const MOUNDJAW_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Run, 5 m/s', stop: 'Run and stop', spin: 'Turn on the spot', hunt: 'Hunt: dig in, come near, snap, flee', idle: 'Stand', climb: 'Climb out of its hole', snap: 'Snap from below, with its warning', dig: 'Dig in and come up again', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
-export const MOUNDJAW_SHOW: NestShow = { gaits: ['walk', 'trot', 'stop', 'spin', 'hunt'], actions: ['climb', 'snap', 'dig', 'look', 'hit', 'death', 'fall'], labels: MOUNDJAW_LABELS, speed: MOUNDJAW_SPEED, top: MOUNDJAW_SPEED.trot, note: 'the warning lasts 0.9 s' }
+export const UNDER = 2.6, SNAP_AT = 0.7
+export const MOUNDJAW_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Run, 3.75 m/s', stop: 'Run and stop', spin: 'Turn on the spot', hunt: 'Hunt: dig in, come near, snap, flee', idle: 'Stand', climb: 'Climb out of its hole', snap: 'Snap from below, with its warning', dig: 'Dig in and come up again', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
+export const MOUNDJAW_SHOW: NestShow = { gaits: ['walk', 'trot', 'stop', 'spin', 'hunt'], actions: ['climb', 'snap', 'dig', 'look', 'hit', 'death', 'fall'], labels: MOUNDJAW_LABELS, speed: MOUNDJAW_SPEED, top: MOUNDJAW_SPEED.trot, note: 'the warning lasts 1 s' }
 /** One round of its hunt, s: it digs in, goes under the earth, warns, and after 4 s in the open runs off */
-export const HUNT = { dig: 0.5, go: 1.6, strike: 3.2, flee: 8.5, round: 10.4 } as const
+export const HUNT = { dig: 0.5, go: 1.6, strike: 3.3, flee: 8.7, round: 11.2 } as const
 /** how strong the bent ground over a hidden one is for a soldier `d` metres away, as for a hidden soldier: nothing beyond 6 m */
 export const shimmerAt = (d: number): 0 | 1 | 2 | 3 => (d > 6 ? 0 : d > 4 ? 1 : d > 2 ? 2 : 3)
 /** m: it throws from this far, and backs off when its prey is nearer */
@@ -49,7 +49,7 @@ export const leg = (n: number): number => (n * 3 * Math.PI) / 4
 export const PACK = 20
 export function packPlace(i: number, t: number): { x: number; z: number; top: number } {
   const n = Math.floor(t / 2.6 + (i % 5) * 0.09), a = n * 2.3, g = i * 2.39996, r = 0.62 * Math.sqrt(i + 0.6)
-  return { x: Math.sin(a) * 4.2 + Math.cos(g + n * 0.6) * r, z: Math.cos(a) * 1.7 + Math.sin(g + n * 0.6) * r, top: 5.4 + ((i * 7) % 5) * 0.4 }
+  return { x: Math.sin(a) * 4.2 + Math.cos(g + n * 0.6) * r, z: Math.cos(a) * 1.7 + Math.sin(g + n * 0.6) * r, top: 4.05 + ((i * 7) % 5) * 0.3 }
 }
 /** keeps them from running into each other, as the server will: each gives way, sideways or back, before they touch */
 export function spread(all: readonly Mover[], dt: number): void {

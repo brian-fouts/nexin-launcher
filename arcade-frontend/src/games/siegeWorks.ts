@@ -1,4 +1,4 @@
-// Nexin Siege: the turrets and barricades this page knows of (the server's: arcade-backend/arcade/games/siege_works.py). Your side's are always
+// Nexin Siege: the turrets, barricades and sensors this page knows of (the server's: arcade-backend/arcade/games/siege_works.py). Your side's are always
 // known; an enemy's from when you saw it, and as you saw it last until you see its place again. They stand in the page's own copy of the
 // map too, so that your soldier and the shots stop at them at once.
 import { BUILDS, BUILD_REACH, type BuildKey } from "./siegeGear";
@@ -50,7 +50,7 @@ export class Works {
 
   step(dt: number): void { const k = 1 - Math.exp(-dt * 14); for (const w of this.all.values()) w.a += wrap(w.ta - w.a) * k; }
   /** The turret a shot that starts here came from. */
-  from(x: number, y: number): Work | undefined { for (const w of this.all.values()) if (w.cells.length < 2 && (w.x - x) ** 2 + (w.y - y) ** 2 < 1) return w; return undefined; }
+  from(x: number, y: number): Work | undefined { for (const w of this.all.values()) if (w.key.startsWith("turret") && (w.x - x) ** 2 + (w.y - y) ** 2 < 1) return w; return undefined; }
   /** What an engineer's tool would work on from here. */
   job(x: number, y: number): Work | undefined {
     let best = BUILD_REACH ** 2, job: Work | undefined;

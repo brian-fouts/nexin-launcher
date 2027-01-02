@@ -37,11 +37,12 @@ varying vec3 vAt; varying float vUp; uniform sampler2D uMask;${earth ? ' uniform
  vec4 eK = texture2D(uMask, eM); float eWay = (eK.b - .5) * ${(REACH.cut * 2).toFixed(1)};
  if (eFlat && (eK.g < .5${earth ? ` || (eWay > -.02 && eWay < ${TRENCH.toFixed(2)})` : ''})) discard;`)
       if (!earth) return
+      const bent = s.fragmentShader.includes('shimPx') // the land's shimmer (siegeKitShimmer.ts) bends this picture too, by as many pixels
       s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
- vec2 eUv = vec2(vAt.x, -vAt.z) * .1; vec3 eFn = texture2D(uFirmN, eUv).xyz, eSn = texture2D(uSoftN, eUv).xyz; float eD = (eK.r - .5) * ${(REACH.crust * 2).toFixed(1)};
+ vec2 eUv = vec2(vAt.x, -vAt.z) * .1;${bent ? ' eUv += dFdx(eUv) * shimPx.x + dFdy(eUv) * shimPx.y;' : ''} vec3 eFn = texture2D(uFirmN, eUv).xyz, eSn = texture2D(uSoftN, eUv).xyz; float eD = (eK.r - .5) * ${(REACH.crust * 2).toFixed(1)};
  // each shard of the crust breaks off in its own turn; just beside it the earth lies in its shade, and its rim is lit
  float eCrust = smoothstep(-.02, .02, eD + (eFn.b - .5) * .62), eOver = smoothstep(-.02, .02, (texture2D(uMask, eM - vec2(.05, .06) / ${size}).r - .5) * ${(REACH.crust * 2).toFixed(1)} + (texture2D(uFirmN, eUv - vec2(.005, -.006)).b - .5) * .62);
- float eOn = eFlat ? 1. : eFar > 0. && vMapUv.x > 40. ? 1. - smoothstep(-.12, .12, eFar / 7. - .5 + (eSn.b - .5) * .9) : 0.; if (eOn > 0.) { vec3 eC = mix(texture2D(uSoft, eUv).rgb * .80 * mix(1., .42, eOver * step(eFar, 0.)), texture2D(uFirm, eUv).rgb * 1.05 * mix(1.28, 1., eOver), eCrust); diffuseColor.rgb = mix(diffuseColor.rgb, eC * (eFlat ? vColor.rgb : vec3(1.)), eOn); }`)
+ float eOn = eFlat ? 1. : eFar > 0. && vMapUv.x > 40. ? 1. - smoothstep(-.12, .12, eFar / 7. - .5 + (eSn.b - .5) * .9) : 0.; if (eOn > 0.) { vec3 eC = mix(texture2D(uSoft, eUv).rgb * .80 * mix(1., .42, eOver * step(eFar, 0.)), texture2D(uFirm, eUv).rgb * 1.05 * mix(1.28, 1., eOver), eCrust)${bent ? ' * shimLight' : ''}; diffuseColor.rgb = mix(diffuseColor.rgb, eC * (eFlat ? vColor.rgb : vec3(1.)), eOn); }`)
         .replace('#include <normal_fragment_maps>', `if (eFlat) { vec2 eS = mix((eSn.xy * 2. - 1.) * 1.15, (eFn.xy * 2. - 1.) * 1.1, eCrust); normal = normalize((viewMatrix * vec4(eS.x, 1., -eS.y, 0.)).xyz); } else {
 #include <normal_fragment_maps>
 }`)

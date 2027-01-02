@@ -174,7 +174,8 @@ class Flags(Mode):
 
     def _rest(self, x, y, others, f) -> tuple:
         """The nearest place to (x, y) for a flag: in the open, a step away from the other flags, and too far from a safe area to be reached
-        or guarded from inside. Nothing solid lies between, so it never ends up behind a wall."""
+        or guarded from inside. Nothing solid lies between, nor two corners that touch, so it never ends up behind a wall or in a cell that only
+        has corners in common with where anybody can walk (a turret stood in a nook behind a barricade, say)."""
         m = self.game.map
 
         def free(px, py):
@@ -183,12 +184,20 @@ class Flags(Mode):
         def good(px, py):
             return free(px, py) and all((px - ox) ** 2 + (py - oy) ** 2 >= APART ** 2 for ox, oy in others) and not any(
                 a - CLEAR < px < a + w + CLEAR and b - CLEAR < py < b + h + CLEAR for a, b, w, h in m.safe)
+        def walks(px, py, steps):
+            cx, cy = math.floor(x), math.floor(y)
+            for k in range(1, steps + 1):
+                qx, qy = math.floor(x + (px - x) * k / steps), math.floor(y + (py - y) * k / steps)
+                if not free(qx, qy) or qx != cx and qy != cy and not (free(qx, cy) or free(cx, qy)):
+                    return False
+                cx, cy = qx, qy
+            return True
         if good(x, y):
             return x, y
         for r in range(1, 31):
             for i in range(24):
                 dx, dy = math.cos(i * math.tau / 24) * r * 0.25, math.sin(i * math.tau / 24) * r * 0.25
-                if good(x + dx, y + dy) and all(free(x + dx * k / (2 * r), y + dy * k / (2 * r)) for k in range(1, 2 * r)):
+                if good(x + dx, y + dy) and walks(x + dx, y + dy, 2 * r):
                     return x + dx, y + dy
         return f.home
 

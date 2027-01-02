@@ -9,6 +9,7 @@ All public methods take `now` (seconds, float) so tests control time. Thread-saf
 """
 from __future__ import annotations
 
+import logging
 import re
 import secrets
 import threading
@@ -17,9 +18,11 @@ from dataclasses import dataclass, field
 
 from . import layouts
 
+log = logging.getLogger(__name__)
+
 HEARTBEAT_SECONDS = 5
 SERVER_TTL_SECONDS = 3 * HEARTBEAT_SECONDS  # missed 3 heartbeats -> gone
-GRACE_SECONDS = 15 * 60  # creatable session with no connected players for this long -> complete
+GRACE_SECONDS = 5 * 60  # creatable session with no connected players for this long -> complete
 PENDING_TICKET_SECONDS = 60  # issued, unused player tickets hold a seat this long
 # unlocked roster (Nexin Nebula): a lobby player who hasn't connected keeps their seat this long after the launch (or
 # after the first heartbeat a restarted matchmaker sees); then it is free for anyone (docs/tech/nexin-nebula.md J3)
@@ -94,6 +97,11 @@ class GameServer:
     # step 3). Without it (an older SDK would lock the roster to the lineup) such a game launches at Create (R3).
     lineup_drop_in: bool = False
     capacity: int = 0  # games it holds at once (an autoscaled fleet, docs/game-servers.md); 0 = no limit
+    # On demand (docs/game-servers.md): a title is no server but what the game announced about itself ("checkers/
+    # game-backend": the template its servers are made from). It is always listed and never holds a session.
+    title: str = ""
+    empty_seconds: int = GRACE_SECONDS  # a match nobody is connected to ends after this; 0 = never
+    start_id: str = ""  # a server started for one match: the start that asked for it (launch.py)
 
     @property
     def lobby_capable(self) -> bool:
@@ -293,7 +301,10 @@ def lineup_humans(lineup) -> list:
 
 
 class Registry:
+    load_titles = None  # titles.py: () -> the announced titles in the database, read once (they survive a restart)
+
     def __init__(self):
+        self._titles_loaded = False
         self._lock = threading.RLock()
         self.servers: dict[str, GameServer] = {}
         self.sessions: dict[str, Session] = {}
@@ -305,7 +316,7 @@ class Registry:
     def register(self, *, game_id, name, frontend_url, control_url, control_token, mode, roster, players_min,
                  players_max, watchers_max, settings_schema, now, release="", draining=False, lobby=None,
                  layout_by_setting=None, roster_locked=True, drain_only=False, lineup_drop_in=False,
-                 capacity=0) -> GameServer:
+                 capacity=0, start_id="", empty_seconds=GRACE_SECONDS) -> GameServer:
         with self._lock:
             if mode == "singleton":
                 # One world per singleton game: a new registration replaces the old server (covers restarts).
@@ -320,10 +331,42 @@ class Registry:
                 settings_schema=settings_schema, last_heartbeat=now, release=release, draining=bool(draining),
                 registered_at=now, lobby=lobby, layout_by_setting=layout_by_setting, roster_locked=roster_locked,
                 drain_only=bool(drain_only), lineup_drop_in=bool(lineup_drop_in),
-                capacity=capacity,
+                capacity=capacity, start_id=start_id, empty_seconds=empty_seconds,
             )
             self.servers[server.server_id] = server
             return server
+
+    def put_title(self, *, game_id, title, now, **declared) -> GameServer:
+        """A game announced itself (once per deploy): replaces what it said before."""
+        with self._lock:
+            sid = f"title-{game_id}"
+            old = self.servers.get(sid)
+            t = GameServer(server_id=sid, game_id=str(game_id), title=title, control_url="", control_token="", capacity=1,
+                           last_heartbeat=float("inf"), registered_at=old.registered_at if old else now, **declared)
+            self.servers[sid] = t
+            return t
+
+    def title(self, game_id: str) -> GameServer | None:
+        self._ensure_titles()
+        return self.servers.get(f"title-{game_id}")
+
+    def started(self, start_id: str) -> GameServer | None:
+        """The server that start made, once it has registered."""
+        return next((s for s in list(self.servers.values()) if s.start_id == start_id), None)
+
+    def _ensure_titles(self) -> None:
+        if self._titles_loaded or self.load_titles is None:
+            return
+        try:
+            rows = self.load_titles()
+        except Exception as e:  # the database isn't there yet: the next request tries again
+            log.warning("titles not loaded: %s", e)
+            return
+        with self._lock:
+            self._titles_loaded = True
+            for row in rows:
+                if f"title-{row['game_id']}" not in self.servers:  # announced again meanwhile: newer
+                    self.put_title(**row)
 
     def _drop_server(self, server_id: str) -> None:
         self.servers.pop(server_id, None)
@@ -332,6 +375,7 @@ class Registry:
 
     def prune(self, now: float) -> None:
         """Forget servers that stopped heartbeating, expired tickets, offers and old closed-session memory."""
+        self._ensure_titles()
         with self._lock:
             for sid in [s.server_id for s in self.servers.values() if now - s.last_heartbeat > SERVER_TTL_SECONDS]:
                 self._drop_server(sid)
@@ -350,12 +394,16 @@ class Registry:
 
     def live_servers(self, game_id: str, now: float) -> list[GameServer]:
         self.prune(now)
-        return [s for s in self.servers.values() if s.game_id == str(game_id)]
+        mine = [s for s in self.servers.values() if s.game_id == str(game_id)]
+        return sorted(mine, key=lambda s: bool(s.title))  # the title last: callers describe the game by the last one
 
     def serving_servers(self, game_id: str, now: float) -> list[GameServer]:
         """Servers that take new sessions, newest first: every live one that isn't draining. If all are draining
         (a new release that crashed), the newest of them, so the game stays playable; never a pre-lobby server that was
-        only let in to drain (spec §13 step 8)."""
+        only let in to drain (spec §13 step 8). An on-demand game: its title, which starts a server per match."""
+        title = self.title(game_id)
+        if title:
+            return [title]
         live = [s for _, s in sorted(enumerate(self.live_servers(game_id, now)),
                                      key=lambda p: (p[1].registered_at, p[0]), reverse=True)]
         return [s for s in live if not s.draining] or [s for s in live if not s.drain_only][:1]
@@ -375,6 +423,7 @@ class Registry:
         """{game_id: slug} for every live game. The slug is the newest server's name, slugified; two games with the
         same slug: the one registered first keeps it, the next gets '-2' and so on. No full prune (cheap enough
         for the invite page): dead servers are skipped."""
+        self._ensure_titles()
         first: dict[str, float] = {}
         newest: dict[str, GameServer] = {}
         for s in [s for s in list(self.servers.values()) if self._alive(s, now)]:
@@ -442,11 +491,11 @@ class Registry:
                     self._close(session, snap.get("complete_reason") or ABANDONED, now)
                     close.append({"session_id": sid, "reason": self.closed[sid].reason})
                     continue
-                # 15-minute rule: creatable sessions only; watchers never count.
-                if server.mode == "creatable" and not session.connected_players:
+                # 5-minute rule, unless the game says otherwise: creatable sessions only; watchers never count.
+                if server.mode == "creatable" and server.empty_seconds and not session.connected_players:
                     if session.empty_since is None:
                         session.empty_since = now
-                    elif now - session.empty_since >= GRACE_SECONDS:
+                    elif now - session.empty_since >= server.empty_seconds:
                         self._close(session, ABANDONED, now)
                         close.append({"session_id": sid, "reason": ABANDONED})
                         continue

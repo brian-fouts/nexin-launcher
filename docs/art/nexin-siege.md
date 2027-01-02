@@ -100,7 +100,7 @@ One body and rig, **five outlines**. A class must read in black on white at 35 p
 
 ## The infiltrator's invisibility
 - **Enemies see nothing:** no shadow, name, dot, dust or footstep sound.
-- **Shimmer** (owner: faint, up close, for everyone): an upright, soft body shape in which the floor's texture is **bent by 2 to 4 px** and flows slowly, with up to 8% brighter and darker ripples so it also shows on a plain floor. Colourless; no outline, sparkle or glow. The page gets only a rough place and three strengths (tech V5), so the shape has no class, gun or facing, and it drifts between places instead of jumping. It looks the same on every graphics setting: it is a rule, not decoration.
+- **Shimmer** (owner: faint, up close, for everyone): an upright, soft body shape in which the floor's texture is **bent by up to 6 px** and flows slowly, a quarter lighter, with ripples up to 70% brighter and darker (8% could not be seen at all on the dark earth, test of 2027-01-02 at 1.5 to 4.5 m) so it also shows on a plain floor. Colourless; no outline, sparkle or glow. The page gets only a rough place and three strengths (tech V5), so the shape has no class, gun or facing, and it drifts between places instead of jumping. It looks the same on every graphics setting: it is a rule, not decoration.
 - **Teammates and the player himself** see the soldier at about half strength, with his paint and name. That look is unlike the shimmer.
 - **Coming out** (attack or hit): solid within 0.15 s, no flash. **Going in:** 0.4 s fade. **Shown by a sensor:** an ordinary solid enemy.
 
@@ -264,12 +264,12 @@ Sizes are body sizes without feelers. Pixels at 28 / 49 px per metre. Contrast =
 
 | | Gait | Stride at full speed | Body |
 |---|---|---|---|
-| Scuttler, 7 m/s | tripod at a walk; at a run it **bounds**, front and middle pair then rear pair | 1.4 m, 5 a second | dips 5 cm on each landing, pitches nose-down on braking |
-| Slinger, 4.5 | four-leg trot; backs off with its own backward walk | 1.3 m | hangs between the legs and sways; tail lags 0.1 s behind every turn |
-| Moundjaw, 5 | heavy diagonal trot, hands slap down | 1.2 m | head swings against the step, rear drags |
-| Plateback, 3.2; charge 9 | slow wave of six legs; the charge is a gallop | 1.1 m; 2.4 m | each step sinks 6 cm and the plate nods a beat later |
-| Tender, 5 | smooth four-leg walk, hurries when it flees | 1.0 m | body level, arms drift and settle after it stops |
-| Delver, 3; plough 10 | wave through eight legs, one pair after the other | 2.4 m; 4.0 m | three rings swing one after the other; dust at every footfall |
+| Scuttler, 5.25 m/s | tripod at a walk; at a run it **bounds**, front and middle pair then rear pair | 1.2 m, 4 a second | dips 5 cm on each landing, pitches nose-down on braking |
+| Slinger, 3.4; backs off 3.0 | four-leg trot; backs off with its own backward walk | 1.1 m | hangs between the legs and sways; tail lags 0.1 s behind every turn |
+| Moundjaw, 3.75; under earth 2.6 | heavy diagonal trot, hands slap down | 1.1 m | head swings against the step, rear drags |
+| Plateback, 2.4; charge 6.75; turns 65 degrees a second | slow wave of six legs; the charge is a gallop | 1.1 m; 2.4 m | each step sinks 6 cm and the plate nods a beat later |
+| Tender, 3.75 | smooth four-leg walk, hurries when it flees | 1.0 m | body level, arms drift and settle after it stops |
+| Delver, 2.25; plough 7.5 | wave through eight legs, one pair after the other | 2.4 m; 4.0 m | three rings swing one after the other; dust at every footfall |
 
 - **Feet:** a planted foot slides 5 cm at most, straight and in turns. On the spot they turn with their own stepping clip (left and right). Turning while running leans the body in and shortens the inner steps.
 - **Always alive:** body sinks and rises with the steps, feelers and tail follow 0.1 to 0.2 s late and settle with one overswing, shell slabs shift against each other, breathing when still. A rigid body over busy legs is a FAIL. Neighbours never step in time: each starts at its own point in the cycle.
@@ -281,10 +281,10 @@ Sizes are body sizes without feelers. Pixels at 28 / 49 px per metre. Contrast =
 |---|---|---|
 | Scuttler | `crouch`, `hop_bite`, `settle`, `gnaw` (at buildings) | 0.4, 0.25, 0.3, loop |
 | Slinger | `back_off`, `draw`, `throw`, `reload` | loop, 0.7, 0.2, 1.0 |
-| Moundjaw | `bulge` (under earth), `burst_snap`, `lie_open`, `dig_in` | 0.9, 0.25, 4.0, 1.0 |
-| Plateback | `scrape`, `charge`, `hit_wall`, `stuck`, `free`, `ram` (at buildings) | 1.0, loop, 0.3, 2.0, 0.5, 1.2 |
+| Moundjaw | `bulge` (under earth), `burst_snap`, `lie_open`, `dig_in` | 1.0, 0.25, 4.0, 1.0 |
+| Plateback | `scrape`, `charge`, `hit_wall`, `stuck`, `free`, `ram` (at buildings) | 1.1, loop, 0.3, 2.5, 0.5, 1.2 |
 | Tender | `reach`, `mend`, `flinch`, `flee` | 0.4, loop, 0.5, loop |
-| Delver | `sweep_wind`, `sweep`, `scrape`, `plough`, `stuck`, `free`, `dig_under`, `bulge`, `rise`, `open_back`, `bite_generator`, `wound_1`, `wound_2`, `die` | 1.2, 0.4, 1.2, loop, 4.0, 0.8, 1.5, 1.5, 0.6, 3.0, loop of 8, 1.5, 1.5, 4.0 |
+| Delver | `sweep_wind`, `sweep`, `scrape`, `plough`, `stuck`, `free`, `dig_under`, `bulge`, `rise`, `open_back`, `bite_generator`, `wound_1`, `wound_2`, `die` | 1.6, 0.4, 1.3, loop, 4.0, 0.8, 1.5, 1.8, 0.6, 3.0, loop of 8, 1.5, 1.5, 4.0 |
 
 **State changes,** in `animGraph.ts` with a test per creature, as the soldiers have:
 - `climb_out` ends in `idle` with all feet down; only then `walk`. `idle` > `walk` > `run` and back only through `brake`.
@@ -392,7 +392,7 @@ By the sound rules above: real recordings, CC0 first, Epidemic second, **low and
 |---|---|---|
 | Scuttler | a pack is **one** dry patter on earth or dull patter on steel, not one per leg; bite a low crunch; death a short crack and drop | "Footsteps, Animal, Insect, Scuttle, Undergrowth, Leaves, Dirt 01" to "03", slowed and darkened; "Gore, Bone, Crush, Break, Crunch" |
 | Slinger | wet heave with the tail, heavy splat where the lump lands | "Gore, Splat, Impact, Drop, Loose, Bloody, Flesh, Guts, Fish 01", with a shovel of wet soil under it |
-| Moundjaw | earth moving, louder through the 0.9 s, then one thud | "Tools, Garden, Large Shovel, On Dirt, Digging"; BigSoundBank [Fall of stone](https://bigsoundbank.com/fall-of-stone-s1022.html), CC0, checked |
+| Moundjaw | earth moving, louder through the 1.0 s, then one thud | "Tools, Garden, Large Shovel, On Dirt, Digging"; BigSoundBank [Fall of stone](https://bigsoundbank.com/fall-of-stone-s1022.html), CC0, checked |
 | Plateback | stone dragged three times = the scrape; heavy hooves; wall hit a dull boom | "Rocks, Movement, Heavy Stone, Drag Along Hard Floor"; "Animals, Horse, Foley Stage, Horse Galloping Dirt 01", pitched down |
 | Tender | slow deep breathing, only within 8 m | "Animals, Horse, Breathing, Heavy"; "Animals, Farm, Pig, Breathing 01" |
 | Delver | each footfall a rockfall; slow bellow once per stage; plough a long slide | "Rocks, Crash & Debris, Heavy Rock Rolling, Tumbling"; "Animals, Farm, Cow, Exterior, Close, Moo 02", slowed by half |
@@ -407,7 +407,7 @@ Each step: artist, then an art-director review **in motion from the game camera 
 
 | # | Step | The review looks at |
 |---|---|---|
-| A1 | **Scuttler, look and motion,** in the Menagerie beside a rifleman: near and far model, all clips, state graph. Sets shell, colours and gait method for all others | outline at 8 headings, grey, feet at 2, 5 and 7 m/s and in turns, climb, bite, death, 20 at once |
+| A1 | **Scuttler, look and motion,** in the Menagerie beside a rifleman: near and far model, all clips, state graph. Sets shell, colours and gait method for all others | outline at 8 headings, grey, feet at 2, 4 and 5.25 m/s and in turns, climb, bite, death, 20 at once |
 | A2 | **Ground and things to hit:** soft earth, border, causeway edges, mouth, core, generator, surge hole, pillar, gate posts, every state | earth or firm in grey; open or shut; damage steps; cover rule |
 | A3 | **Five landmarks and their relatives.** All of them before the first playable: the whole map can be walked from H1 on, and a plain block would be a placeholder | 25 stills, every place named; no soldier hidden |
 | A4 | **H1 complete:** Scuttler in the game, dust, hits, bodies, its sounds and the places' | 24 soldiers and 40 Scuttlers filmed; budget; the surge's 15 s |
@@ -556,19 +556,19 @@ See it: Menagerie, "Nexin Siege: slinger" (`/menagerie?pick=siege-slinger`): wal
 - **Drawing:** the same `CreaturePack`, with `await loadSlinger()`; `strike(id)` starts the 0.7 s warning after its brake. `pack.motion(id).struck` turns true 0.12 s into the throw: the lump leaves at `motion.spot`, about 2 m up.
 - **The cup:** `loaded` is false from the throw until 0.56 s into the next rake. An empty Slinger never warns. If it has to run before that, the cup stays empty until it stands and rakes for a whole second.
 - **The lump** `SiegeLumps` (`siegeLumps.ts`): each frame `set(id, x, z, height, vx, vz)`, then `land(id, x, z, height)`; or `fly()` to let it go by itself. At most 16 in the air, 24 splats, two draw calls. Pale clay with a dark edge that stays visible over a blast; its shadow falls below it; the splat dries and is gone after 5 s.
-- **For the server (rules):** start the 0.7 s at the standstill; fix the aim when the lump leaves, 0.82 s after that; 10 m/s, height from `lumpHeight()` (2 m falling to 0.2 m, so low cover stops it only near its end). Next warning no sooner than 1.1 s after the throw, and only if it stood for 0.6 s of that: send the page whether the cup is full. It turns at most 3 rad/s while it warns, and not while it throws or rakes. When someone is within 4 m it walks backwards, facing him, up to 4 m/s.
+- **For the server (rules):** start the 0.7 s at the standstill; fix the aim when the lump leaves, 0.82 s after that; 10 m/s, height from `lumpHeight()` (2 m falling to 0.2 m, so low cover stops it only near its end). Next warning no sooner than 1.1 s after the throw, and only if it stood for 0.6 s of that: send the page whether the cup is full. It turns at most 3 rad/s while it warns, and not while it throws or rakes. When someone is within 4 m it walks backwards, facing him, up to 3 m/s.
 - **Sounds:** 5 new `nb_*` (heave 2, splat 3), CC0, all inside the bar; nobody has listened to them yet.
 - **Shared files touched:** `siegeCreatureMotion.ts` (a body may turn slowly during a warning; a bone may turn round any axis), `siegeCreatureGraph.ts`, `siegeCreaturePack.ts` (wet parts shine, `rake` dust), `siegeNestStage.ts` (one page for both creatures), `siegeNestScript.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
 
 ### A6 Moundjaw (2027-01-02)
 See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): walk, run, stop, turn, "Hunt: dig in, come near, snap, flee", climb out, snap, dig in and out, search, hit, two deaths.
 - **Model** `models/siege/moundjaw.glb`: near 1,992 triangles, far 526, shadow 272, 28 bones. Ours, made by script. Measured in the game's light at 28 px/m: steel 3.3 to 3.9, earth 2.6 to 3.2 (far 3.1 to 3.7 and 2.5 to 3.1). The wedge is clear in plain black at all 8 headings.
-- **Movement** `siegeMoundjaw.ts` + `siegeMoundjawClips.json` (13 clips, 5 gaits), on the same method. Numbers in `MOUNDJAW_KIND`, page speeds in `MOUNDJAW_SPEED` and `UNDER`; no speed is baked into a clip. 1.2 m a round at 5 m/s.
-- **Under the earth:** `set(id, { under: true })` makes it brake, dig for 1 s and vanish (`motion.below`; it is not drawn). `strike(id)` works from below only: 0.9 s of lifted earth, snap 0.14 s after that (`motion.struck`), then 4 s in the open that nothing shortens but death.
-- **My default, for the game-designer:** when it has to come up without a strike (hit while hidden, or at the edge of soft earth) it surfaces in 0.7 s, with no warning and no damage (`surface`).
-- **The earth** `SiegeMounds` (`siegeMounds.ts`), one draw call, at most 10: a dome 1 m round and 0.25 m high, pale cracks between dark plates, still for the last 0.15 s. Broken open it lies for 1.2 s and sinks in 2.2 s. Set `pack.mounds` and the pack runs it. Without it there is no warning to see.
+- **Movement** `siegeMoundjaw.ts` + `siegeMoundjawClips.json` (13 clips, 5 gaits), on the same method. Numbers in `MOUNDJAW_KIND`, page speeds in `MOUNDJAW_SPEED` and `UNDER`; no speed is baked into a clip. 1.1 m a round at 3.75 m/s.
+- **Under the earth:** `set(id, { under: true })` makes it brake, dig for 1 s and vanish (`motion.below`; it is not drawn). `strike(id)` works from below only: 1.0 s of lifted earth, snap 0.14 s after that (`motion.struck`), then 4 s in the open that nothing shortens but death.
+- **Forced up** (hit while hidden, or at the edge of soft earth): it surfaces in 0.7 s, with no warning and no damage (`surface`), and then stays up at least 2 s (`UP_S`), whatever it is told.
+- **The earth** `SiegeMounds` (`siegeMounds.ts`), one draw call, at most 10: a dome 1 m round and 0.25 m high, pale cracks between dark plates, still for the last 0.15 s. It begins as whole ground: no pale in the first frame, then the cracks open from the middle out, all there after 0.15 s. Broken open it lies for 1.2 s and sinks in 2.2 s. Set `pack.mounds` and the pack runs it. Without it there is no warning to see.
 - **Hidden:** nothing is drawn but the bent ground of `SiegeShimmers`, strength from `shimmerAt(metres)`: nothing beyond 6 m. The game must also check that the soldier faces it.
-- **For the server (rules):** start the 0.9 s when it has stopped under its prey, and fix the aim then; only on soft earth, never within 4 m of a doorway. Count the second of digging in before it can strike.
+- **For the server (rules):** start the 1.0 s when it has stopped under its prey, and fix the aim then; only on soft earth, never within 4 m of a doorway. Count the second of digging in before it can strike.
 - **Sounds:** 6 new `nb_*` (bulge 2, breach 2, scoop 2), CC0, all inside the bar; nobody has listened to them yet. The breach was first called "thud", a name kept for a sound the owner banned; its recordings are others.
 - **Slinger, two fixes:** it picks up its lump about 0.7 m ahead of its middle, and the dry splat shrinks into the ground instead of fading in dots.
 - **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts` (size per leg, a late foot comes down without a jump), `siegeCreaturePack.ts`, `siegeLumps.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
@@ -583,16 +583,19 @@ See it: Menagerie, "Nexin Siege: plateback" (`/menagerie?pick=siege-plateback`):
 - **Sounds:** 7 new `nb_*` (scrape 2, hoof 3, boom 2), CC0, all inside the bar; nobody has listened to them yet.
 - **Shared files touched, in single lines:** `siegeCreatureMotion.ts` (`turn`, `dust`, `wall()`), `siegeCreaturePack.ts`, `siegeNestStage.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
 
-### Creature speeds and warnings, now that soldiers run 25% slower (for the game-designer; nothing is changed)
-A warning is 0.52 s of delay plus the time to get clear, so only the part after 0.52 s grows when soldiers are slower: `0.52 + (t - 0.52) / 0.75`.
+### Creature speeds and warnings (set by the game-designer, 2027-01-02, for soldiers 25% slower)
+| Creature | Speed, m/s | Warning, s | Where |
+|---|---|---|---|
+| Scuttler | 5.25 | bite 0.4 | `SPEED`, `SCUTTLER_KIND` |
+| Slinger | 3.4, backing off 3.0 | 0.7 | `SLINGER_SPEED`, `SLINGER_KIND` |
+| Moundjaw | 3.75, under earth 2.6 | 1.0, bites 0.14 after it | `MOUNDJAW_SPEED`, `UNDER`, `WARN_S`, clip `bulge` |
+| Plateback | 2.4, charge 6.75, turns 65 degrees a second | scrape 1.1; stuck 2.5 | `PLATEBACK_SPEED`, `PLATEBACK_TURN`, `PLATEBACK_KIND`, `SCRAPE_S`, `STUCK_S` |
+| Tender | 3.75 | none | to be made |
+| Delver | 2.25, plough 7.5 | sweep 1.6, scrape 1.3, comes up 1.8 | to be made |
 
-| Creature | Speed now, m/s | At 75% | Warning now, s | Same room to get clear |
-|---|---|---|---|---|
-| Scuttler | 7.0 | 5.25 | 0.4 (bite) | 0.4 (shorter than the delay already) |
-| Slinger | 4.5, backing off 4, lump 10 | 3.4, 3.0, 7.5 | 0.7 | 0.76 |
-| Moundjaw | 5.0, under the earth 3.5 | 3.75, 2.6 | 0.9 | 1.03 |
-| Plateback | 3.2, charge 9 | 2.4, 6.75 | 1.0 | 1.16 |
-| Tender | 5.0 | 3.75 | none | none |
-| Delver | 3, plough 10 | 2.25, 7.5 | plough 1.2, comes up 1.5, sweep 1.2 | 1.43, 1.83, 1.43 |
+Every speed is a value and the steps follow it. A new warning time means baking that one clip again.
 
-Every speed is a value and the steps follow it. A new warning time means baking that one clip again (Slinger `draw`, Moundjaw `bulge` and `WARN_S`), a few minutes each.
+### Ammunition box (2027-01-02)
+One at each nest, just outside its car gate, at the edge of the way: a long low box in our crate green, lid ends in the soldiers' blue gone dull, three rounds stencilled on the lid. 0.58 x 1.04 m and 0.40 m high: no cover. It does not shine or move.
+- **Places** come from the map (`ammoOf()` in `siegeDiggings.ts`): (28.5, 47.65) west, (71.5, 52.65) east, (45.9, 27.5) north. The ground outside the north nest's south gate is bare firm earth, so that box lies on a steel plate of its own. Nothing can dig through there either.
+- `ammoBox()` in `siegeKitPlant.ts`, about 100 triangles, part of the land: no draw call. See it in the Menagerie, "Nexin Siege: ground and nests", "Big gate".

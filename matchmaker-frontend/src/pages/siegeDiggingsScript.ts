@@ -34,7 +34,7 @@ export const DIG_VIEW: Record<DigPlace, [number, number, number]> = { ground: [2
 /** the rifleman's round over soft earth, crust and metal, at his run; it turns both ways */
 const WAY = [[20, 12], [29, 12], [30.5, 19], [27, 21], [26, 12.5], [25, 7], [20, 7]] as const
 const LEN = WAY.map((p, i) => { const q = WAY[(i + 1) % WAY.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) }), ALL = LEN.reduce((a, b) => a + b, 0)
-export const RUN_V = 5
+export const RUN_V = 4.5
 /** where he is after `s` metres */
 export function runAt(s: number): { x: number; z: number } {
   let d = ((s % ALL) + ALL) % ALL, i = 0; while (d > LEN[i]) d -= LEN[i++]

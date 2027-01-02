@@ -11,21 +11,31 @@ from .siege_move import FIRED, THREW, aims, drive, fly, heals, lob
 from .siege_sight import SHIFT, WIDE, Grid, Sight
 from .siege_works import Built, Works
 
-HIT_PAD = D.BODY_MAX + D.SHOT_R + 11 * D.DT + 0.01
+HIT_PAD = D.BODY_MAX + D.SHOT_R + D.FASTEST_SHOT * D.DT + 0.01
 PAST_PAD = HIT_PAD + D.PAST_MOST * D.DT * D.FASTEST
+NOBODY: frozenset = frozenset()
 
 
 class Body:
     """Something alive: it stands in the grid, is seen by the same sight and is hit by the same shots, whoever moves it."""
+    veiled = False  # invisible: whoever asks who is there asks Field.hides first
+    found = NOBODY  # the teams whose sensors find it all the same
+
     def __init__(self, n: int, team: int, look: int, r: float, hp: float, armour: float = 1.0):
         self.n, self.team, self.look, self.r, self.hp, self.armour = n, team, look, r, hp, armour
         self.x = self.y = self.vx = self.vy = self.a = 0.0
         self.alive = False
         self.firing = 0  # steps it still shows as attacking
-        self.doing = 0  # what else it shows: 2 it heals, 4 it uses a medkit, 8 it builds
+        self.doing = 0  # what else it shows: 2 it heals, 4 it uses a medkit, 8 it builds, 16 it is or turns invisible, 32 it looks through a scope
+        self.tends = False  # whom it heals is invisible: enemies aren't shown that it heals
         self.kills = self.deaths = 0
         self.past = D.PAST_MOST  # how many steps back a shot may meet it
         self.trail: deque = deque(maxlen=D.PAST_MOST + 1)  # where it was after each step, the newest last
+
+    def was(self, past: int) -> tuple:
+        """Where it stood so many steps ago, or as many as anybody may look back for it."""
+        back = min(past, self.past, len(self.trail) - 1)
+        return self.trail[-1 - back] if back > 0 else (self.x, self.y)
 
     def act(self, field) -> None:
         """One step of something no player moves."""
@@ -48,7 +58,10 @@ class Soldier(Body):
         self.may_place = 0  # the step from which it can put something down again
         self.reach = D.LOB_REACH  # m to where it points: as far as a grenade is thrown
         self.cool = self.away = 0.0
-        self.reload = self.up = self.rest = self.thrown = 0  # steps (siege_move.py)
+        self.reload = self.up = self.rest = self.thrown = self.scope = self.veil = self.shown = self.aim = 0  # steps (siege_move.py)
+        self.out, self.ox, self.oy = 0.0, 0.0, 0.0  # m his view should go out through the scope, and where its middle is now, from him
+        self.gaze = 0.0  # the way he looked, for the shimmer only: it turns no faster than a person looks round
+        self.glints: dict = {}  # number of an invisible enemy near before him -> steps that he could be noticed
         self.energy, self.tired = D.ENERGY, False
         self.heal = 0  # whom its tool can reach: 1 a teammate, 2 only itself, 3 something to build or repair, 0 nothing to do
         self.kitting = 0  # steps its medkit still works
@@ -74,8 +87,21 @@ class Soldier(Body):
         self.dress()
         self.hp, self.energy, self.rest, self.tired, self.up, self.reload, self.thrown = self.j.health, D.ENERGY, 0, False, 0, 0, 0
         self.heal = self.kitting = 0
+        self.plain()
         self.wound = 0.0
         self.harm.clear()
+
+    def plain(self):
+        """Nothing of an infiltrator's arts is at work."""
+        self.scope = self.veil = self.shown = self.aim = 0
+        self.ox = self.oy = 0.0
+        self.veiled, self.found = False, NOBODY
+        self.glints = {}
+
+    def show(self, steps: int):
+        """He is seen again, for so long at least."""
+        self.shown, self.veil, self.veiled = max(self.shown, steps), 0, False
+        self.doing &= ~16
 
     def dress(self):
         """What is in the pack changed: what it can do, its looks and its weight follow."""
@@ -108,11 +134,11 @@ class Soldier(Body):
 class Shot:
     __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "fresh", "row", "n", "p", "past")
 
-    def __init__(self, id_, x, y, a, w, team, by):
+    def __init__(self, id_, x, y, a, w, team, by, far=False):
         c, s = math.cos(a), math.sin(a)
         self.id, self.x, self.y, self.vx, self.vy = id_, x, y, c * w.speed, s * w.speed
         self.bounces, self.team, self.by, self.w = w.bounces, team, by, w
-        self.left = int(D.reach(w, s) / w.speed * D.TICK)  # steps it still flies
+        self.left = int(D.reach(w, s, far) / w.speed * D.TICK)  # steps it still flies
         self.over = math.ceil(D.LOW_OVER / w.speed * D.TICK)
         self.fresh = True  # it has not bounced: full damage
         self.row = (-1, "")  # its text for the views, and the step that is from
@@ -146,6 +172,9 @@ class Field:
         self.ended: deque = deque()  # (step, id, x, y): shots that ended where the page can't know
         self.spent: list = []  # those shots, still flying for the pages that couldn't see them end (siege_view.py)
         self.steps = 0
+        self.searches = D.SEARCHES  # ways round something that bots may still look for in this step
+        self.fallen: list = []  # who died by a blade in this step
+        self.glinted: list = []  # who could notice somebody invisible in the last one
         self.ids = 0
         self.respawn_s, self.starts = D.RESPAWN_S, m.starts
         self.dropped = 0  # shots there was no room for (tech T6: none, ever)
@@ -161,6 +190,10 @@ class Field:
             f = self._friends[team] = frozenset(self._ask(team))
         return f
 
+    def hides(self, o, mates) -> bool:
+        """Is this one invisible for these teams? His own side always sees him, and who has a sensor that finds him."""
+        return o.veiled and o.team not in mates and not o.found & mates
+
     def add(self, b: Body):
         self.bodies[b.n] = b
         if isinstance(b, Soldier):
@@ -175,14 +208,14 @@ class Field:
         s.vx = s.vy = 0.0
         s.fresh()
         s.alive, s.back, s.cool, s.firing, s.owed, s.hurt = True, 0.0, 0.0, 0, 0, None
-        s.away = 0.0
+        s.away, s.gaze = 0.0, s.a
         s.trail.clear()
         self.tell("back", s.x, s.y, n=s.n)
 
     def _room(self, s: Soldier) -> list:
         """The starting places of its safe area, those with nobody on them if there are any."""
         mine = [p for p in self.starts if s.pad is not None and self.m.pad_at(*p) == s.pad] or self.starts
-        return [p for p in mine if not any(o.alive and abs(o.x - p[0]) < 1 and abs(o.y - p[1]) < 1 for o in self.soldiers.values())] or mine
+        return [p for p in mine if not any(o.alive and not o.veiled and abs(o.x - p[0]) < 1 and abs(o.y - p[1]) < 1 for o in self.soldiers.values())] or mine
 
     def remove(self, b: Body):
         self.bodies.pop(b.n, None)
@@ -193,6 +226,7 @@ class Field:
     def step(self) -> list:
         """Everybody moves, aims and shoots. Who died: (body, the soldier who did it or None, the number of the weapon)."""
         self.steps += 1
+        self.searches = D.SEARCHES
         self.sight.step()
         for s in self.bodies.values():
             if type(s) is not Soldier:
@@ -200,6 +234,8 @@ class Field:
                 continue
             self._input(s)
             if s.alive:
+                if s.scope or s.ox or s.oy:
+                    self._glide(s)
                 if s.kitting:
                     s.kitting -= 1
                     self.mend(s, D.KIT_HEALTH / D.KIT_STEPS)
@@ -217,9 +253,11 @@ class Field:
         for s in live:
             s.trail.append((s.x, s.y))
         self.grid.rebuild(live, HIT_PAD)
-        if self.works.all:
+        self._veils()
+        if self.works.all or self.works.gone:
             self.works.step()
-        dead = self._fly()
+        dead, self.fallen = self.fallen, []
+        dead += self._fly()
         if self.lobs:
             self._lobs(dead)
         self.air.rebuild(self.shots + self.lobs if self.lobs else self.shots)
@@ -263,8 +301,10 @@ class Field:
             s.weigh()
         had = s.spare, s.grenades
         works = who is not None and heals(s, keys)
-        s.doing = (0 if not works else 8 if s.j.builds else 2) | (4 if s.kitting else 0)
         did = drive(self.m, s, keys, s.a)
+        s.doing = (0 if not works else 8 if s.j.builds else 2) | (4 if s.kitting else 0) | (16 if s.veil else 0) | (32 if s.scope else 0)
+        s.tends = works and who.veiled
+        s.veiled = s.veil >= D.VEIL_STEPS
         if works and s.j.builds:
             self.works.work(s, who)
         elif works:
@@ -273,11 +313,79 @@ class Field:
             s.weigh()
         if did == FIRED:
             w = s.w
+            if w.melee:
+                self._stab(s, w)
+                return
             for i, a in enumerate(aims(w, s.a, s.ack if s.ack >= 0 else self.steps * 31 + s.n)):
-                self.shoot(s.x, s.y, a, w, s.team, s, i)
+                self.shoot(s.x, s.y, a, w, s.team, s, i, far=s.scope >= D.SCOPE_STEPS)
         elif did == THREW:
             self.lobs.append(Lob(self.next_id(), s, s.a))
             self.tell("throw", s.x, s.y, n=s.n)
+
+    def _stab(self, s: Soldier, w) -> None:
+        """A blade: the nearest enemy right before him is hit at once, far harder from behind; else what an enemy built there. As a shot, it
+        meets them where his page showed them."""
+        mates, past = self.friends(s.team), self.ago(s)
+        r = w.reach + D.BODY_MAX + past * D.DT * D.FASTEST
+        self.tell("stab", s.x, s.y, n=s.n)
+
+        def before(x, y):
+            return abs(math.remainder(math.atan2(y - s.y, x - s.x) - s.a, math.tau)) <= D.STAB_ARC and self.clear(s.x, s.y, x, y)
+        near = []
+        for o in self.grid.near(s.x - r, s.y - r, s.x + r, s.y + r):
+            if o.alive and o.team not in mates and not self.m.is_haven(o.x, o.y):
+                x, y = o.was(past)
+                near.append((math.hypot(x - s.x, y - s.y) - o.r, o.n, o, x, y))
+        for d, _, o, x, y in sorted(near, key=lambda q: q[:2]):
+            if d <= w.reach and before(x, y):
+                back = abs(math.remainder(math.atan2(s.y - y, s.x - x) - o.a - math.pi, math.tau)) <= D.BACK_ARC
+                if self.harm(o, w.behind if back else w.damage, s.a, s, o.x, o.y):
+                    self.fallen.append((o, s, w.n))
+                return
+        for b in self.works.all.values():
+            if b.team not in mates and math.hypot(b.x - s.x, b.y - s.y) - b.r <= w.reach and before(b.x, b.y):
+                self.tell("clang", b.x, b.y)
+                self.works.harm(b, w.damage, s)
+                return
+
+    def _glide(self, s: Soldier) -> None:
+        """The view through a scope goes out along his aim and comes back, never faster than SCOPE_V (tech V10)."""
+        out = s.out if s.scope and s.w.far and s.keys & D.SCOPE else 0.0
+        dx, dy = math.cos(s.a) * out - s.ox, math.sin(s.a) * out - s.oy
+        d = math.hypot(dx, dy)
+        k = min(1.0, D.SCOPE_V / d) if d else 0.0
+        s.ox, s.oy = s.ox + dx * k, s.oy + dy * k
+        if not out and math.hypot(s.ox, s.oy) < 1e-6:
+            s.ox = s.oy = 0.0
+
+    def _veils(self) -> None:
+        """Who is invisible, whose sensors find him, and who could notice his shimmer: near, before them, in sight, for SHIMMER_STEPS."""
+        men = [s for s in self.soldiers.values() if s.j.cloak and s.alive]
+        if not men:
+            for s in self.glinted:
+                s.glints = {}
+            self.glinted = []
+            return
+        for s in self.soldiers.values():
+            by = math.remainder(s.a - s.gaze, math.tau)
+            s.gaze += max(-D.GAZE_TURN, min(D.GAZE_TURN, by))
+        now, r = {}, D.SHIMMER_M
+        for o in men:
+            o.found = NOBODY
+            if not o.veiled:
+                continue
+            o.found = self.works.finds(o)
+            for s in self.grid.near(o.x - r, o.y - r, o.x + r, o.y + r):
+                if type(s) is not Soldier or not s.alive or s.scope or not self.hides(o, self.friends(s.team)):
+                    continue
+                dx, dy = o.x - s.x, o.y - s.y
+                if dx * dx + dy * dy <= r * r and dx * math.cos(s.gaze) + dy * math.sin(s.gaze) > 0 and self.sight.sees(s.x, s.y, o.x, o.y):
+                    now.setdefault(s.n, (s, {}))[1][o.n] = s.glints.get(o.n, 0) + 1
+        for s in self.glinted:
+            s.glints = {}
+        for s, glints in now.values():
+            s.glints = glints
+        self.glinted = [s for s, _ in now.values()]
 
     # ---------------------------------------------------------------- health
     def mend(self, s: Soldier, by: float) -> float:
@@ -320,17 +428,21 @@ class Field:
         n = max(1, math.ceil(math.hypot(dx, dy) * 8))
         return not any(m.at(math.floor(x + dx * i / n), math.floor(y + dy * i / n)) == WALL for i in range(n + 1))
 
-    def shoot(self, x, y, a, w, team, by, pellet=0, own=True):
+    def ago(self, s: Soldier) -> int:
+        """How many steps ago the others were where his page shows them now."""
+        return max(0, min(D.PAST_MOST, self.steps - s.shows - s.ack)) if s.shows is not None and s.ack >= 0 else 0
+
+    def shoot(self, x, y, a, w, team, by, pellet=0, own=True, far=False):
         """`own`: `by` pulled the trigger himself; else his turret did."""
         if len(self.shots) >= self.shots_max():
             self.dropped += 1
             return
-        q = Shot(self.next_id(), x, y, a, w, team, by)
+        q = Shot(self.next_id(), x, y, a, w, team, by, far)
         q.p = pellet
         if not own:
             q.n = -1
-        elif by.shows is not None and by.ack >= 0:
-            q.past = max(0, min(D.PAST_MOST, self.steps - by.shows - by.ack))
+        else:
+            q.past = self.ago(by)
         self.shots.append(q)
 
     def _fly(self) -> list:
@@ -406,11 +518,7 @@ class Field:
         for s in bodies:
             if s.team in mates or not s.alive:
                 continue
-            sx, sy = s.x, s.y
-            if past and type(s) is not Built:  # where it stood when who fired saw it
-                back = min(past, s.past, len(s.trail) - 1)
-                if back > 0:
-                    sx, sy = s.trail[-1 - back]
+            sx, sy = s.was(past) if past and type(s) is not Built else (s.x, s.y)  # where it stood when who fired saw it
             fx, fy, r = sx - x0, sy - y0, s.r + D.SHOT_R
             t = (fx * dx + fy * dy) / ll if ll else 0.0
             t = 0.0 if t < 0 else 1.0 if t > 1 else t
@@ -437,6 +545,7 @@ class Field:
         damage *= s.armour
         if type(s) is Soldier:
             s.kitting = 0
+            s.show(D.SHOWN_HIT)
             if by is not s:
                 s.wound += damage
                 if by is not None:
@@ -447,6 +556,8 @@ class Field:
         if s.hp > 1e-9:
             return False
         s.alive, s.back, s.keys, s.hp = False, self.respawn_s, 0, 0.0
+        if type(s) is Soldier:
+            s.plain()
         s.deaths += 1
         if by is not None and by is not s:
             by.kills += 1

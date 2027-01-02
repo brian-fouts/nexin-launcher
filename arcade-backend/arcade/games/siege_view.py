@@ -9,11 +9,15 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
       energy (1/100), steps until it refills, run dry, ms until the gun can fire, steps until it is up again after a sprint, the speed you
       may not pass (cm/s, 0: none), the safe area you come back in (-1: any), weapon in hand, rounds kept for it (-1: endless), grenades,
       medkits, steps the medkit still works, weight (10 g), money, what your tool can do (1 heal a teammate, 2 you, 3 build or repair), steps until the next
-      grenade, steps the gun still counts as firing, ms the guns put away still wait, top speed (cm/s)]: all that siege_move.drive needs to go on from here
+      grenade, steps the gun still counts as firing, ms the guns put away still wait, top speed (cm/s), then an infiltrator's steps: how far the
+      scope is up, how far he is invisible, how long he is still shown, how long he has aimed]: all that siege_move.drive needs to go on from here
   w   what you have, when it changed: see siege_gear.Pack.told;  p: money for deeds, once: [what for, how much]
   t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, doing, health]; look: class + 8 x weapon + 128 x (armour + 1);
-      doing: 1 shooting, 2 healing, 4 a medkit, 8 building
-  e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen
+      doing: 1 shooting, 2 healing, 4 a medkit, 8 building, 16 invisible or turning so, 32 looking through a scope,
+      64 (an enemy) only a sensor of yours finds him: as with one who turned invisible, he is gone from the page at once when he is told of no more
+  e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen.
+      An invisible one isn't here, nor in anything else of this (V5), unless a sensor of your side finds him: then as anybody else
+  h   a shimmer close before you: [a number, new each time, x, y to half a metre, how strong: 1 to 3]. Nothing tells who it is, or that it was there before
   b   shots that just came into view, once: [id, x, y, vx, vy (cm), weapon, bounces left, steps it crosses low cover, steps left, your side's];
       one of your own ends with the input it was fired on and which pellet of it it is. A grenade's steps left are those until it goes off
   x   ids of shots that ended where the page can't work it out
@@ -25,8 +29,12 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
   m   the match, as its mode tells everybody, when it changed;  k: with it, everybody's [number, kills, deaths]
 
 A shot that ends in a body nobody on this page can see flies on there, in the fog: telling the page would give the body away. It ends (x)
-when the place it would be at by now comes into view."""
+when the place it would be at by now comes into view.
+
+Through a scope (V10) the box is as large as ever, but out along his aim; lines of sight still start at his soldier, and nothing near him
+is told of (siege_sight.Far)."""
 import json
+import math
 
 from . import siege_data as D
 from .siege_sight import FH, FW, SPAN
@@ -44,6 +52,7 @@ class Viewer:
         self.known: dict = {}  # shot -> its number for this page
         self.things: dict = {}  # what is built -> [its number for this page, the version it has, x, y, your side's]
         self.next_id = 1
+        self.glints: dict = {}  # a shimmer it is shown -> its number for this page
         self.since = None  # the last event it was asked about
         self.match = -1  # the version of `m` it has
         self.pack = None  # the version of what you have
@@ -79,9 +88,13 @@ class Views:
         self.enemy, self.own, self.sides = enemy, own, _ = {}, [], {}
         for s in f.bodies.values():
             if s.alive:
-                row = f"[{s.n},{s.x * 100:.0f},{s.y * 100:.0f},{s.a * 100:.0f},{s.look},{s.doing if s.firing <= 0 else s.doing | 1}"
-                enemy[s.n] = row + "]"
-                own.append((s.team, s.n, f"{row},{s.hp:.0f}]"))
+                row, doing = f"[{s.n},{s.x * 100:.0f},{s.y * 100:.0f},{s.a * 100:.0f},{s.look},", s.doing if s.firing <= 0 else s.doing | 1
+                own.append((s.team, s.n, f"{row}{doing},{s.hp:.0f}]"))
+                if s.veiled:  # only who found him gets this: he stands there like anybody
+                    doing = doing & ~16 | 64
+                elif doing & 2 and s.tends:
+                    doing &= ~2
+                enemy[s.n] = f"{row}{doing}]"
 
     def text(self, v: Viewer, me, events, news, match_v: int, match: str, must: bool = False):
         """This page's next update, or None while it hasn't confirmed the last ones. `me`: its soldier, None before it has one.
@@ -105,7 +118,7 @@ class Views:
                    f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{max(0, me.back) * D.TICK:.0f},'
                    f'{me.energy * 100:.0f},{me.rest},{1 if me.tired else 0},{int(max(0, me.cool) * 1000)},{me.up},'
                    f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad},{me.w.n},{me.spare},{me.grenades},{me.pack.kits},{me.kitting},'
-                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)},{me.j.top * 100:.0f}]')
+                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)},{me.j.top * 100:.0f},{me.scope},{me.veil},{me.shown},{me.aim}]')
         if v.pack != me.pack.v:
             v.pack = me.pack.v
             me.stow()
@@ -122,20 +135,33 @@ class Views:
         mine = [r for n, r in rows if n != me.n]
         if mine:
             out.append(f',"t":[{",".join(mine)}]')
-        sees = f.sight.field(int(x), int(y))
+        if me.ox or me.oy or me.scope:
+            sees, span, base = f.sight.far(int(x), int(y)), f.sight.n, 0
+            x0, x1, y0, y1 = x0 + me.ox, x1 + me.ox, y0 + me.oy, y1 + me.oy
+        else:  # field[(cy - y + FH) * SPAN + cx - x + FW], with what stays the same taken together
+            sees, span, base = f.sight.field(int(x), int(y)), SPAN, (FH - int(y)) * SPAN + FW - int(x)
         if sees is None:  # too many new places to look from this step: nothing new until the next
             v.since = since
             return "".join(out) + "}"
-        # field[(cy - y + FH) * SPAN + cx - x + FW], with what stays the same taken together
-        base, enemy = (FH - int(y)) * SPAN + FW - int(x), self.enemy
+        enemy = self.enemy
         foes = [(o.n, enemy[o.n]) for o in f.grid.near(x0, y0, x1, y1) if o.team not in mates and x0 <= o.x <= x1
-                and y0 <= o.y <= y1 and sees[int(o.y) * SPAN + int(o.x) + base] and o.alive]
+                and y0 <= o.y <= y1 and sees[int(o.y) * span + int(o.x) + base] and o.alive
+                and (not o.veiled or o.found & mates)]
         if foes:
             foes.sort()
             out.append(f',"e":[{",".join([r for _, r in foes])}]')
+        if me.glints or v.glints:
+            rows, had, v.glints = [], v.glints, {}
+            for n, steps_ in me.glints.items():
+                o = f.soldiers.get(n)
+                if steps_ >= D.SHIMMER_STEPS and o is not None and o.veiled and me.alive:
+                    k = v.glints[n] = had.get(n) or v.number()
+                    rows.append(f"[{k},{round(o.x * 2) * 50},{round(o.y * 2) * 50},{D.glint(math.hypot(o.x - x, o.y - y))}]")
+            if rows:
+                out.append(f',"h":[{",".join(rows)}]')
         known = v.known
         new = [q for q in f.air.near(x0, y0, x1, y1) if q.id not in known and x0 <= q.x <= x1 and y0 <= q.y <= y1
-               and sees[int(q.y) * SPAN + int(q.x) + base]]
+               and sees[int(q.y) * span + int(q.x) + base]]
         if new:
             new.sort(key=_by_id)
             rows = []
@@ -148,10 +174,10 @@ class Views:
                 rows.append(f"[{n},{row},{1 if q.team in mates else 0}{f',{q.n},{q.p}' if q.by is me and q.n >= 0 else ''}]")
             out.append(f',"b":[{",".join(rows)}]')
         gone = [str(known.pop(i)) for _, i, ex, ey in f.ended if i in known and x0 <= ex <= x1 and y0 <= ey <= y1
-                and sees[int(ey) * SPAN + int(ex) + base]]
+                and sees[int(ey) * span + int(ex) + base]]
         if f.spent:
             gone += [str(known.pop(q.id)) for q in f.spent if q.id in known and x0 <= q.x <= x1 and y0 <= q.y <= y1
-                     and sees[int(q.y) * SPAN + int(q.x) + base]]
+                     and sees[int(q.y) * span + int(q.x) + base]]
         if gone:
             out.append(f',"x":[{",".join(gone)}]')
         if v.seq % PRUNE_EVERY == 0 and known:
@@ -165,7 +191,7 @@ class Views:
             rows, things, lately = [], v.things, steps - LATELY
             for t in works.all.values():
                 has, ours = things.get(t.id), t.team in mates
-                if (has is None or has[1] != t.v) and (ours or x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * SPAN + int(t.x) + base]):
+                if (has is None or has[1] != t.v) and (ours or x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * span + int(t.x) + base]):
                     if has is None:
                         has = things[t.id] = [v.number(), t.v, t.x, t.y, ours]
                     has[1] = t.v
@@ -175,7 +201,7 @@ class Views:
             rows = []
             for i in [i for i in things if i not in works.all]:
                 n, _, tx, ty, ours = things[i]
-                if ours or x0 <= tx <= x1 and y0 <= ty <= y1 and sees[int(ty) * SPAN + int(tx) + base]:
+                if ours or x0 <= tx <= x1 and y0 <= ty <= y1 and sees[int(ty) * span + int(tx) + base]:
                     del things[i]
                     step, how = works.gone.get(i, (-99, 0))
                     rows.append(f"[{n},{how if step >= lately else 0}]")
@@ -186,10 +212,10 @@ class Views:
             for n, ex, ey, text, hit in reversed(events):
                 if n <= since:
                     break
-                if x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * SPAN + int(ex) + base]:
+                if hit is not None and hit[3] == me.n or x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * span + int(ex) + base]:
                     if hit is not None:  # the place is in view: is the body too?
                         hx, hy, team, who, bare = hit
-                        if who != me.n and team not in mates and not (x0 <= hx <= x1 and y0 <= hy <= y1 and sees[int(hy) * SPAN + int(hx) + base]):
+                        if who != me.n and team not in mates and not (x0 <= hx <= x1 and y0 <= hy <= y1 and sees[int(hy) * span + int(hx) + base]):
                             text = bare
                     seen.append((n, text))
             for n, text in reversed(news):
