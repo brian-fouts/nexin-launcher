@@ -105,7 +105,7 @@ const LAST = "Last magazine. A safe area sells more";
 export function statusOf(s: Self, need: number, all = 1, have = 0): { title: string; text: string } {
   if (!s.player) return { title: "Watching", text: "" };
   if (!s.alive) return { title: `Back in ${Math.max(1, Math.ceil(s.back))} s${s.auto && s.fill ? ` with ammo for ${s.fill}` : ""}`, text: `${PADS[s.pad] ? PADS[s.pad].replace(/^./, (c) => c.toUpperCase()) : "Nearest"} camp (1-4: another). B: shop, C: class` };
-  if (s.ride) return s.ride.seat ? { title: "You have the car's gun", text: `It never runs out.${s.ride.free ? " Q: to the wheel." : ""} V: get out` } : { title: "You drive the car", text: `W and S: on and back, A and D turn.${s.ride.free ? " Q: to the gun." : ""} V: get out` };
+  if (s.ride) return s.ride.seat ? { title: "You have the car's gun", text: `It never runs out.${s.ride.free ? " Q: to the wheel." : ""} V: get out` } : { title: "You drive the car", text: `WASD drives.${s.ride.free ? " Q: to the gun." : ""} V: get out` };
   if (s.smoked) return { title: "In smoke: get out", text: "It hurts. Nobody in it sees further than 2 m" };
   const over = (s.kg - s.limit) / s.limit, kg = `${Math.round(s.kg * 10) / 10} of ${s.limit} kg`;
   if (over >= 0.5 - 1e-6) return { title: "Too heavy to move", text: s.haven ? `${kg}. Press B and leave something here` : `${kg}. Throw or use up what you can` };
