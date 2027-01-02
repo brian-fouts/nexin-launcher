@@ -637,3 +637,5 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     a boot on steel slowed to 0.66-0.7, a door's weight and grit; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_knock2.mp3: "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
     a boot on steel slowed to 0.66-0.7, a door's weight and grit; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_recharge_full.mp3: "Gym Lights Powering Up" by OBXJohn, https://freesound.org/s/262510/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    a hall's lamps powering up slowed to 0.8-1.2, their switch and a boot on steel at the end; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)

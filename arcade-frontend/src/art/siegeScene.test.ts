@@ -61,7 +61,7 @@ describe("a crowd of soldiers", () => {
     expect(c.gun("m3")).toBe(GUNS[3]);
   });
   it("hangs an energy core on whoever carries an energy gun, and on nobody else, with no draw call more; it falls with him", () => {
-    const c = crowd(), cores = () => { let n = 0; const g = c as unknown as { copies: { on: boolean }[] }; g.copies.slice(-(MEN + BODIES + SMALLS), -SMALLS).forEach((q) => { if (q.on) n++; }); return n; }, calls = c.root.children.length;
+    const c = crowd(), cores = () => { let n = 0; const g = c as unknown as { copies: { on: boolean }[] }; g.copies.slice(-((MEN + BODIES) * 2 + SMALLS), -(MEN + BODIES + SMALLS)).forEach((q) => { if (q.on) n++; }); return n; }, calls = c.root.children.length;
     for (const g of GUNS) { c.set("a", man(50, 50, { gun: g })); c.update(DT); expect(cores(), g).toBe(isEnergy(g) ? 1 : 0); }
     expect(ENERGY_GUNS).toEqual(["plasma", "plasma-rifle", "plasma-carbine", "plasma-cannon"]);
     c.set("a", man(50, 50, { gun: "pistol", core: true })); c.update(DT); expect(cores()).toBe(1);
@@ -70,6 +70,16 @@ describe("a crowd of soldiers", () => {
     for (let i = 0; i < (LIE_S + FADE_S) / DT; i++) c.update(DT); expect(cores()).toBe(0);
     c.set("b", man(50, 50, { gun: "plasma" })); c.update(DT); c.gone("b"); c.update(DT); expect(cores()).toBe(0);
     expect(c.root.children.length).toBe(calls);
+  });
+  it("hangs the gun of his other slot on him, changes them over when he takes it, and leaves it on him when he dies", () => {
+    const c = crowd(), on = () => (c as unknown as { copies: { on: boolean }[] }).copies.slice(-(MEN + BODIES)).filter((q) => q.on).length, calls = c.root.children.length, m = () => (c as unknown as { men: { s: { held: string; hung: string | null; ready: boolean } }[] }).men[0].s;
+    c.set("a", man(50, 50, { cls: "heavy" })); c.update(DT); expect(on()).toBe(0);
+    for (const cls of CLASSES) { const q = crowd(); q.set("a", man(50, 50, { cls, other: "shotgun" })); q.update(DT); expect((q as unknown as { men: { s: { hung: string } }[] }).men[0].s.hung).toBe("shotgun"); }
+    c.set("a", man(50, 50, { cls: "heavy", gun: "hmg", other: "launcher" })); c.update(DT); expect(on()).toBe(1); expect([m().held, m().hung]).toEqual(["hmg", "launcher"]);
+    c.set("a", man(50, 50, { cls: "heavy", gun: "launcher", other: "hmg" })); c.update(DT); expect([m().held, m().hung]).toEqual(["hmg", "launcher"]); expect(m().ready).toBe(false); // it is still on its way down
+    for (let i = 0; i < 30; i++) c.update(DT); expect([m().held, m().hung, m().ready]).toEqual(["launcher", "hmg", true]);
+    c.die("a", 1, 0); for (let i = 0; i < 90; i++) c.update(DT); expect(on()).toBe(1); expect(c.root.children.length).toBe(calls);
+    c.set("b", man(52, 50, { cls: "medic", other: "injector", heal: "injector" })); for (let i = 0; i < 40; i++) c.update(DT); expect(on()).toBe(2); // his gun hangs while he heals
   });
   it("works out nobody outside the view, and a man who comes in again stands where he is now", () => {
     const c = crowd();
@@ -304,7 +314,7 @@ it("has a bone row as wide as the rig", () => expect(bones).toBe(art.restP.lengt
 describe("grenades, smoke and the pulse", () => {
   it("puts a cuff on the near men, two on a heavy, and the grenade in a hand until it leaves", () => {
     const own = stickArt(); for (const n of ["cuff", "grenade-frag", "grenade-smoke"] as const) own.arms[n] = own.arms.rifle;
-    const c = new SiegeCrowd(own), on = (from: number) => { const g = c as unknown as { copies: { on: boolean }[] }; let n = 0; g.copies.slice(from).forEach((q) => { if (q.on) n++; }); return n; };
+    const c = new SiegeCrowd(own), on = (from: number) => { const g = c as unknown as { copies: { on: boolean }[] }; let n = 0; g.copies.slice(from - MEN - BODIES, -(MEN + BODIES)).forEach((q) => { if (q.on) n++; }); return n; };
     c.view(0, 0, 50, 50); const step = () => { c.set("a", man(0, 0)); c.set("h", man(3, 0, { cls: "heavy" })); c.update(DT); };
     step(); expect(on(-SMALLS)).toBe(3); c.threw("a", "grenade-smoke"); step(); step(); expect(on(-SMALLS)).toBe(4); for (let i = 0; i < 20; i++) step(); expect(on(-SMALLS)).toBe(3);
     c.pulses("a"); for (let i = 0; i < 30; i++) step(); c.dispose();

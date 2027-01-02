@@ -34,6 +34,8 @@ export interface SoldierView { x: number; y: number; vx: number; vy: number; a: 
   /** the energy core on his belt. Left out: there with an energy gun in his hands. Say true as well while he holds his
    *  pistol or a tool and carries an energy gun */
   core?: boolean;
+  /** what he carries in his other slot (primary or secondary): it hangs on him. The day `gun` is that one, he changes over (SWAP_S) */
+  other?: GunName | "injector" | "welder" | null;
   /** he stands in the smoke: bent over and coughing, his gun still up */
   choking?: boolean;
   /** he sits in a car (SiegeScene.car): at the wheel, or standing at its gun. He climbs in and out by himself as this changes */
@@ -71,7 +73,7 @@ const yaw = (a: number) => Math.PI / 2 - a; // the soldier's own: 0 is south (+z
 class Man {
   ride: { car: string; seat: CarSeat } | null = null; climb = 0; high = 0; offX = 0; offZ = 0; charging = false; scope = false; core = false; hidden = false; veil = 0;
   on = false; id = ""; seen = false; dead = false; age = 0; enemy = false; far = false; still = false;
-  x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; over = 0; pushX = 0; pushZ = 0; heal: ToolName | null = null; choking = false; cls: SoldierClass = "rifleman"; gun: GunName = "rifle"; armour: 0 | 1 | 2 = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
+  x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; over = 0; pushX = 0; pushZ = 0; heal: ToolName | null = null; other: GunName | ToolName | null = null; choking = false; cls: SoldierClass = "rifleman"; gun: GunName = "rifle"; armour: 0 | 1 | 2 = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
   readonly feet = [true, true];
   constructor(readonly s: SiegeSoldier, readonly slot: number) {}
 }
@@ -161,10 +163,10 @@ export class SiegeCrowd {
     // the guns: three's own batch of many shapes, one call for all of them
     const shapes: [string, THREE.BufferGeometry][] = ARM_NAMES.flatMap((n) => { const a = art.arms[n]; return a ? [[n, plain(a.near.geometry)], [`${n}-far`, plain(a.far.geometry)]] as [string, THREE.BufferGeometry][] : []; });
     const sum = (f: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, [, g]) => n + f(g), 0);
-    this.arms = new THREE.BatchedMesh(rows * 2 + FLYERS + SMALLS, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), coilPaint((art.arms.rifle.near.material as THREE.Material).clone()));
+    this.arms = new THREE.BatchedMesh(rows * 3 + FLYERS + SMALLS, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), coilPaint((art.arms.rifle.near.material as THREE.Material).clone()));
     this.arms.perObjectFrustumCulled = this.arms.sortObjects = false; this.arms.frustumCulled = false; this.arms.castShadow = this.arms.receiveShadow = true;
     for (const [n, g] of shapes) this.shape.set(n, this.arms.addGeometry(g));
-    for (let i = 0; i < rows * 2 + FLYERS + SMALLS; i++) { const k = this.shape.get("rifle")!; this.arms.addInstance(k); this.arms.setVisibleAt(i, false); this.copies.push({ shape: k, on: false, dim: 0, charge: 0 }); }
+    for (let i = 0; i < rows * 3 + FLYERS + SMALLS; i++) { const k = this.shape.get("rifle")!; this.arms.addInstance(k); this.arms.setVisibleAt(i, false); this.copies.push({ shape: k, on: false, dim: 0, charge: 0 }); }
     this.arms.setColorAt(0, this.grey.setRGB(1, 1, 1)); // its table of tints is there from the start
     this.root.add(this.arms);
   }
@@ -184,20 +186,20 @@ export class SiegeCrowd {
     const mat = (this.art.arms.rifle.near.material as THREE.MeshStandardMaterial).clone(); mat.transparent = true;
     mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <color_fragment>", "diffuseColor.a *= vColor.r;"); }; mat.customProgramCacheKey = () => "siege-ghost-gun";
     const shapes = (Object.keys(this.art.arms) as ArmName[]).filter((n) => !n.startsWith("grenade") && n !== "rocket" && n !== "cuff").map((n) => [n, plain(this.art.arms[n]!.near.geometry)] as const), sum = (f: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, [, g]) => n + f(g), 0);
-    const arms = new THREE.BatchedMesh(GHOSTS * 2, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), mat), shape = new Map<string, number>();
+    const arms = new THREE.BatchedMesh(GHOSTS * 4, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), mat), shape = new Map<string, number>();
     arms.perObjectFrustumCulled = arms.sortObjects = false; arms.frustumCulled = false; arms.receiveShadow = true; arms.renderOrder = 12; arms.visible = false;
     for (const [n, g] of shapes) shape.set(n, arms.addGeometry(g));
-    for (let i = 0; i < GHOSTS * 2; i++) { arms.addInstance(shape.get("rifle")!); arms.setColorAt(i, this.grey.setRGB(1, 1, 1)); arms.setVisibleAt(i, false); }
+    for (let i = 0; i < GHOSTS * 4; i++) { arms.addInstance(shape.get("rifle")!); arms.setColorAt(i, this.grey.setRGB(1, 1, 1)); arms.setVisibleAt(i, false); }
     this.root.add(arms);
     return (this.ghosts = { b, meshes, arms, shape, n: 0, was: 0 });
   }
   /** a man who is invisible, or on his way in or out: `gone` 0 to 1 */
   private ghost(m: Man, gone: number): void {
     const g = this.haunt(), b = g.b[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
-    if (g.n >= GHOSTS * 2 - 1) return;
+    if (g.n >= GHOSTS * 4 - 3) return;
     a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + m.s.armour * 2; a[o + 2] = 0; a[o + 3] = gone; b.n++;
     const put = (n: ArmName, at: THREE.Matrix4): void => { const i = g.n++; g.arms.setGeometryIdAt(i, g.shape.get(n) ?? g.shape.get("rifle")!); g.arms.setMatrixAt(i, at); g.arms.setColorAt(i, this.grey.setRGB(1 - gone, 1, 1)); g.arms.setVisibleAt(i, true); };
-    put(m.s.held, m.s.gunAt); if (m.s.core) put("energy-core", m.s.coreAt); if (m.s.armed) put("blade", m.s.knifeAt);
+    put(m.s.held, m.s.gunAt); if (m.s.core) put("energy-core", m.s.coreAt); if (m.s.armed) put("blade", m.s.knifeAt); if (m.s.hung) put(m.s.hung, m.s.hungAt);
   }
   private haunted(): void {
     const g = this.ghosts; if (!g || (!g.n && !g.was)) return;
@@ -219,6 +221,8 @@ export class SiegeCrowd {
   }
   /** his energy core's copy: the last `rows` of the batch */
   private core(m: Man, on: boolean): void { const i = MEN + BODIES + FLYERS + m.slot; if (on) this.arm(i, m.far ? FAR_NAME["energy-core"] : "energy-core", m.s.coreAt); else this.disarm(i); }
+  /** the weapon that hangs on him: the far model, the batch's very last `rows` */
+  private hang(m: Man): void { const i = (MEN + BODIES) * 2 + FLYERS + SMALLS + m.slot, n = m.s.hung; if (n) this.arm(i, FAR_NAME[n], m.s.hungAt); else this.disarm(i); }
   private disarm(i: number): void { const c = this.copies[i]; if (c.on) { c.on = false; this.arms.setVisibleAt(i, false); } }
   /** what is small on a man: his cuffs, the grenade in his hand */
   private small(name: ArmName, at: THREE.Matrix4): void { if (this.smalls < SMALLS && this.shape.has(name)) this.arm((MEN + BODIES) * 2 + FLYERS + this.smalls++, name, at); }
@@ -232,7 +236,7 @@ export class SiegeCrowd {
     m.x = o.x; m.z = o.y; m.vx = o.vx; m.vz = o.vy; m.aim = yaw(o.a); m.sprint = !!o.sprint; m.firing = !!o.firing; m.carries = o.carries ?? 0;
     m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.build ? "welder" : o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
     m.ride = o.ride ?? null;
-    m.charging = !!o.charging; m.choking = !!o.choking; m.scope = !!o.scope; m.hidden = !!o.hidden; m.core = o.core ?? isEnergy(m.gun);
+    m.charging = !!o.charging; m.choking = !!o.choking; m.scope = !!o.scope; m.hidden = !!o.hidden; m.other = o.other ?? null; m.core = o.core ?? (isEnergy(m.gun) || (m.other !== null && isEnergy(m.other as GunName)));
     if (m.enemy !== o.enemy) m.enemy = o.enemy;
   }
   /** out of sight, or gone from the match: nothing is left of him (a body stays) */
@@ -268,7 +272,7 @@ export class SiegeCrowd {
     if (!m) return null;
     this.byId.delete(id);
     const sat = m.climb > 0 && m.ride && this.seat?.(m.ride.car, m.ride.seat, this.sit);
-    if (!m.seen) { m.s.setKit(m.cls, m.gun, m.armour, m.core); m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
+    if (!m.seen) { m.s.setKit(m.cls, m.gun, m.armour, m.core, m.other); m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
     m.hidden = false; m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy, cut); if (sat) { m.fromX = m.x = this.sit.at.x; m.fromZ = m.z = this.sit.at.z; m.high = this.sit.at.y; } const to = this.room(m, sat ? this.sit.beside : null); m.toX = to.x; m.toZ = to.z;
     let old: Man | null = null, n = 0;
     for (const q of this.men) if (q.on && q.dead) { n++; if (!old || q.age > old.age) old = q; }
@@ -325,7 +329,7 @@ export class SiegeCrowd {
       const m = r[i], s = m.s;
       m.far = i >= this.full;
       if (!m.still) { // a body that lies still is never worked out again
-        if (!m.dead && (s.cls !== m.cls || s.gunName !== m.gun || s.armour !== m.armour || s.core !== m.core)) s.setKit(m.cls, m.gun, m.armour, m.core);
+        if (!m.dead && (s.cls !== m.cls || s.gunName !== m.gun || s.armour !== m.armour || s.core !== m.core || s.other !== m.other)) s.setKit(m.cls, m.gun, m.armour, m.core, m.other);
         if (!m.seen) { s.setTeam(m.enemy); s.reset(m.x, m.z, m.aim); m.seen = true; m.feet[0] = m.feet[1] = true; }
         // a far man who only stands is posed every other frame
         const rides = !m.dead && this.riding(m, Math.min(dt, 0.1));
@@ -345,14 +349,14 @@ export class SiegeCrowd {
       if (m.veil > 0) { this.ghost(m, m.enemy ? m.veil : m.veil * GHOST); continue; } // his own gun is in the see-through batch too
       const b = (this.batch[s.cls] ?? this.batch.rifleman)[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
       a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + s.armour * 2; a[o + 2] = s.dull; a[o + 3] = m.dead ? Math.max(0, (m.age - LIE_S) / FADE_S) : 0;
-      if (a[o + 3] < 0.5 && !(m.ride && m.climb > 0.3)) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt, s.dim, s.power); this.core(m, s.core); if (!m.far && !m.dead) for (let k = 0; k < s.cuffCount; k++) this.small("cuff", s.cuffAt[k]); if (s.tied) { this.small("strap", s.strapAt); this.small("cable", s.cableAt); } if (!m.far && !m.dead) { this.small(s.armed ? "sheath-empty" : "sheath", s.sheathAt); if (s.armed) this.small("blade", s.knifeAt); } if (s.holdsNade) this.small(s.nade, s.nadeAt); this.drawn[m.slot] = this.round; }
+      if (a[o + 3] < 0.5 && !(m.ride && m.climb > 0.3)) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt, s.dim, s.power); this.core(m, s.core); this.hang(m); if (!m.far && !m.dead) for (let k = 0; k < s.cuffCount; k++) this.small("cuff", s.cuffAt[k]); if (s.tied) { this.small("strap", s.strapAt); this.small("cable", s.cableAt); } if (!m.far && !m.dead) { this.small(s.armed ? "sheath-empty" : "sheath", s.sheathAt); if (s.armed) this.small("blade", s.knifeAt); } if (s.holdsNade) this.small(s.nade, s.nadeAt); this.drawn[m.slot] = this.round; }
       b.n++;
     }
     for (let i = this.smalls; i < this.smallsWas; i++) this.disarm((MEN + BODIES) * 2 + FLYERS + i);
     this.smallsWas = this.smalls; this.smalls = 0;
     this.haunted();
     this.bones.needsUpdate = this.posed > 0;
-    for (let i = 0; i < this.drawn.length; i++) if (this.drawn[i] !== this.round) { this.disarm(i); this.disarm(MEN + BODIES + FLYERS + i); }
+    for (let i = 0; i < this.drawn.length; i++) if (this.drawn[i] !== this.round) { this.disarm(i); this.disarm(MEN + BODIES + FLYERS + i); this.disarm((MEN + BODIES) * 2 + FLYERS + SMALLS + i); }
     for (const b of this.all) { b.geo.instanceCount = b.n; b.mesh.visible = b.n > 0; if (b.n) b.man.needsUpdate = true; }
   }
   /** In a car, or on his way in or out: poses him there and says so. Halfway he runs and jumps; in the seat he sits. */

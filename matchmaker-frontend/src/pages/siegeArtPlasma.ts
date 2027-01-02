@@ -5,6 +5,8 @@ import * as THREE from 'three'
 
 /** the ball: metres across, its tail's length, metres a second */
 export const BALL = { width: 0.5, tail: 0.5, speed: 7.5 } as const
+/** m: how far the cannon's splash hurts, where the game doesn't say (docs/arcade/nexin-siege-balance.md, step 6f) */
+export const CANNON_R = 2.5
 /** s: the splash is out at its edge; it has gone dull and out; its torn edge glows on steel */
 export const SPLASH_OUT = 0.1, SPLASH_S = 0.4, EMBER_S = 1
 /** m across: the light in the mouth when it is charged */

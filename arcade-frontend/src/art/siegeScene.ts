@@ -11,7 +11,7 @@ import { SiegeDebris } from "./siegeArtDebris";
 import { CLASSES, GUNS, GUN_ART, isEnergy } from "./siegeArtGuns";
 import { SiegePulses } from "./siegeArtPulse";
 import { SiegeSmoke } from "./siegeArtSmoke";
-import { SiegePlasma } from "./siegeArtPlasma";
+import { CANNON_R, SiegePlasma } from "./siegeArtPlasma";
 import { SPLASH, SiegeShots, type EnergyGun } from "./siegeArtShots";
 import { NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import { FLAME, HULL_TOP, OVER_HULL, SiegeCars, loadCar, type CarArt, type CarView } from "./siegeArtCar";
@@ -232,11 +232,11 @@ export class SiegeScene {
   private low: { x: number; y: number; z: number; t: number }[] = Array.from({ length: LOWS }, () => ({ x: 0, y: 0, z: 0, t: -9 })); private lows = 0;
   /** a plasma shot that flew along (dx, dy) ended at (x, y), in somebody or on a wall (which it burns a little). The cannon's
    *  ball runs out flat over the floor to the `r` metres it hurts, as far as no wall stands in its way */
-  burst(x: number, y: number, dx: number, dy: number, gun: EnergyGun = "plasma", r = 2): void {
+  burst(x: number, y: number, dx: number, dy: number, gun: EnergyGun = "plasma", r = CANNON_R): void {
     if (!this.sees(x, y, gun === "plasma-cannon" ? r + 1 : 2)) return;
     if (gun === "plasma-cannon") {
       const l = Math.hypot(dx, dy) || 1, ox = x - (dx / l) * 0.2, oy = y - (dy / l) * 0.2, way = (a: number, b: number, max: number) => this.open(ox, oy, a, b, max), steel = this.steel(ox, oy);
-      this.plasmas.splash(ox, oy, r, way, steel); if (!steel) this.marks.scorch(ox, oy, r * 0.6, way); this.men.jolt(ox, oy, r);
+      this.plasmas.splash(ox, oy, r, way, steel); this.marks.scorch(ox, oy, r * (steel ? 0.4 : 0.48), way); this.men.jolt(ox, oy, r); this.builts?.shake(ox, oy, r, way); this.cars?.shake(ox, oy, r);
       const n = this.map.size, row = Math.floor(y - 0.1); if (dy < 0 && this.solid(row * n + Math.floor(x))) for (let i = -2; i <= 2; i++) if (this.solid(row * n + Math.floor(x + i * 0.3))) { this.marks.burn(x + i * 0.3, row + 1, SHOT_Y + (i % 2 ? -0.35 : 0.1), 0.42 - Math.abs(i) * 0.08); }
       if (dy < 0 && this.solid(row * n + Math.floor(x))) this.plasmas.splash(x, row + 1.12, 1.4, (a, b, max) => Math.min(max, b < -0.01 ? 1.2 / -b : b > 0.01 ? WALL_UP / b : max, Math.abs(a) > 0.01 ? this.face(x, row, Math.sign(a), max) / Math.abs(a) : max), steel, SHOT_Y);
       return;

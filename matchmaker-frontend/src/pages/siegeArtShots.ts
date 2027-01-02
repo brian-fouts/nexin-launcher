@@ -137,7 +137,7 @@ export class SiegeShots {
       if (p[o + 7] <= 0 || (p[o + 6] += dt) > p[o + 7]) continue
       p[o] += p[o + 3] * dt; p[o + 1] = Math.max(0.03, p[o + 1] + p[o + 4] * dt); p[o + 2] += p[o + 5] * dt; p[o + 4] -= 9 * dt
       const s = p[o + 8] * (1 - 0.5 * (p[o + 6] / p[o + 7])), hot = p[o + 9] === 3
-      this.m.compose(this.v.set(p[o], p[o + 1], p[o + 2]), this.q.setFromEuler(this.e.set(0, Math.atan2(p[o + 3], p[o + 5]), 0)), this.s.set(s, 1, s * (blood ? 1.5 : hot ? 4 : 2.2)))
+      this.m.compose(this.v.set(p[o], p[o + 1], p[o + 2]), this.q.setFromEuler(this.e.set(0, Math.atan2(p[o + 3], p[o + 5]), 0)), this.s.set(s, 1, s * (blood ? 1.5 : hot ? 4 : p[o + 9] === 4 ? 1.1 : 2.2)))
       if (blood) this.drops.setMatrixAt(w++, this.m); else { this.bits.setMatrixAt(k, this.m); this.bits.setColorAt(k++, hot ? HOT : p[o + 9] === 4 ? CLOTH : SPARK) }
     }
     if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = k > 0

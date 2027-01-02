@@ -16,7 +16,7 @@ export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
 export type SiegeSound = keyof typeof TAKES;
 const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
 /** Never in audio.ts FILES: loaded by SiegeSounds.load. */
-export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_reload_short", "ns_reload_long", "ns_recharge", "ns_recharge_long", "ns_buy", "ns_count", "ns_caridle", "ns_cardrive", "ns_ballair"];
+export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_reload_short", "ns_reload_long", "ns_recharge", "ns_recharge_long", "ns_recharge_full", "ns_buy", "ns_count", "ns_caridle", "ns_cardrive", "ns_ballair"];
 const ANY = Object.fromEntries((Object.keys(TAKES) as SiegeSound[]).map((k) => [k, takes(k).join("|")])) as Record<SiegeSound, string>;
 /** loudness of each beside the shot */
 export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5, die: 0.55, steel: 0.2, dirt: 0.2,
@@ -150,7 +150,7 @@ export class SiegeSounds {
   /** a grenade strikes a wall or the floor at (x, y): a ball or a can, on steel or on earth */
   bounce(x: number, y: number, kind: "frag" | "smoke" = "frag", steel = false): void { this.at(kind === "smoke" ? (steel ? "cansteel" : "bounce") : steel ? "ballsteel" : "ballearth", x, y); }
   /** your own reload, as long as the hands take (`s`, GUN_ART[gun].reload); say which gun, and an energy gun is heard charging */
-  reload(s = 2, g?: GunName): void { if (g && isEnergy(g)) return this.out(s > 3 ? "ns_recharge_long" : "ns_recharge", { vol: 0.4, group: HANDS, exact: true }); this.out(s < 1.6 ? "ns_reload_short" : s > 3 ? "ns_reload_long" : "ns_reload", { vol: 0.45, group: HANDS }); }
+  reload(s = 2, g?: GunName): void { if (g && isEnergy(g)) return this.out(s > 4.5 ? "ns_recharge_full" : s > 3 ? "ns_recharge_long" : "ns_recharge", { vol: 0.4, group: HANDS, exact: true }); this.out(s < 1.6 ? "ns_reload_short" : s > 3 ? "ns_reload_long" : "ns_reload", { vol: 0.45, group: HANDS }); }
   /** it ended before its time: you ran, took another gun, looked through the scope or died */
   cut(): void { this.hush(HANDS, CUT_S); }
   /** something bought: you alone hear it */

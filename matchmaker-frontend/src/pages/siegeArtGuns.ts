@@ -43,7 +43,7 @@ export const GUN_ART: Record<GunName | ToolName, GunArt> = {
   'plasma-rifle': { off: [0, 0, 0], kick: 0.9, flash: 0.75, reload: 2.5, mag: false }, // half the sniper's blot
   'plasma-carbine': { off: [0, 0, 0.02], kick: 0.5, flash: 0.53, reload: 2.5, mag: false },
   'plasma-scoped': { off: [0, 0, 0], kick: 1.9, flash: 1.5, reload: 4, mag: false },
-  'plasma-cannon': { off: [-0.1, -0.36, 0.06], kick: 2.7, flash: 1.6, reload: 2.5, mag: false },
+  'plasma-cannon': { off: [-0.1, -0.36, 0.06], kick: 2.7, flash: 1.6, reload: 5, mag: false },
   injector: { off: [0.06, -0.1, 0.24], kick: 0, flash: 0, reload: 2, mag: false },
   medkit: { off: [0.1, -0.22, 0.14], kick: 0, flash: 0, reload: 2, mag: false },
   welder: { off: [0.08, -0.26, 0.24], kick: 0, flash: 0, reload: 2, mag: false },
@@ -70,5 +70,7 @@ export const PULSE_S = 0.35, PULSE_OUT = 0.08
 export const COUGH_S = 1
 /** s: one blow with the knife, and when it lands, straight ahead: the same for every class and every gun */
 export const STAB_S = 0.85, STAB_HIT = 0.4
+/** s: to the gun of his other slot: this one down, across to where that one hung, and up */
+export const SWAP_S = 0.4
 /** s: one squeeze of the injector after another */
 export const PUMP_S = 0.9
