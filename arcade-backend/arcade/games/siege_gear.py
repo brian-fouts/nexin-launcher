@@ -219,7 +219,7 @@ class Pack:
 
     def take(self, key) -> bool:
         """He puts on, or picks up, something that is his. Of the large guns he carries one: the other stays behind."""
-        if not isinstance(key, str) or not self.has(key):
+        if not isinstance(key, str) or not key or not self.has(key):
             return False
         if key in D.ARMOUR:
             self.armour = key
@@ -236,7 +236,7 @@ class Pack:
 
     def put(self, key) -> bool:
         """He leaves something behind: a gun or armour stays his, one grenade, medkit or magazine is gone."""
-        if not isinstance(key, str) or not self.count(key) or key == "pistol":
+        if not isinstance(key, str) or not key or not self.count(key) or key == "pistol":
             return False
         if key == self.armour:
             self.armour = ""

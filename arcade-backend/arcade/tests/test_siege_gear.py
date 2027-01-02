@@ -258,6 +258,14 @@ def test_what_you_leave_behind_does_not_come_back_by_itself():
     assert g.shop(s, "buy", "grenade") and s.grenades == 1
 
 
+@pytest.mark.parametrize("what", ("take", "put", "buy"))
+def test_nothing_happens_for_an_empty_name(what):
+    g, s = shopper("infiltrator")  # without armour, whose name is empty then
+    s.pack.armour = ""
+    was = s.pack.money, list(s.pack.carried)
+    assert not g.shop(s, what, "") and (s.pack.money, list(s.pack.carried)) == was
+
+
 # ------------------------------------------------------------------ classes
 def test_a_class_changes_what_you_are_and_keeps_what_you_bought():
     g, s = shopper(money=800)
