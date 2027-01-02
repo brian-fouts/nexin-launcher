@@ -106,7 +106,7 @@ is a coin toss (a Normal bot does 22.5 damage a second to a hull of 100).
 4. **Lone bots.** Score `grab` by the distance to the gather spot until the wave goes, not to the flag (else the 4th
    attacker's 35 points sit next to hunt's 30 and it wanders off). Waiting bots still take `intruder`, so they help defend.
    Hunters stay within 18 tiles of our stand. So nobody crosses midfield alone.
-5. **On the way.** The wave flies and shoots but takes no `fight` or `chase` job. Down to one while still more than 16
+5. **On the way.** The wave flies and shoots but takes no `fight` or `chase` job (power-ups mode: one within 6 tiles it does pick up). Down to one while still more than 16
    tiles from the enemy stand: it turns back to gather. Nearer than that it presses on.
 6. **On arrival** (11 tiles out) one goes for the flag, the rest fight, at the same time. The guards fall in 2.4 s, the
    grabber needs 3.7 s, a killed guard is back after 5 s: clearing first would waste the gap. The grabber is the one with

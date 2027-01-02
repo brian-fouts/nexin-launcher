@@ -3635,7 +3635,9 @@ class Game(BaseGame):
         me, out = s.team, [("hunt", None)]
         if self._in_wave(s):  # on its way with the others: it shoots, but nothing calls it off
             t = self._pack(me)["t"]
-            return [("grab", t)] + ([("take", t)] if self._in_reach(s, self.flags[t]) else [])
+            on_way = [("power", i) for i, k in enumerate(self.pads) if self.power and self._pw_bot_worth(s, i)
+                      and dist(s.x, s.y, k["x"], k["y"]) <= TAKE_R]
+            return [("grab", t)] + ([("take", t)] if self._in_reach(s, self.flags[t]) else []) + on_way
         if self.obelisks:
             out += [("guard" if o["own"] == me else "claim", i) for i, o in enumerate(self.obelisks)]
         elif self.flags:
@@ -3820,7 +3822,10 @@ class Game(BaseGame):
             p["first"] = None  # whoever waited there is gone: the wait starts over with the next one
         elif p["first"] is None:
             p["first"] = self.t
-        if there and (len(there) == len(runners) >= 2 or self.t - p["first"] >= RALLY_WAIT):
+        # one alone waits for company, unless its team has no other attacker to send
+        bots = sum(1 for o in self.skiffs.values() if o.team == me and o.ai is not None)
+        least = min(2, bots, self._shape(me)[0])
+        if there and (len(there) == len(runners) >= least or self.t - p["first"] >= RALLY_WAIT):
             p.update(go=True, wave=tuple(r.pid for r in there))
             if s.pid in p["wave"]:
                 return f["x"], f["y"]

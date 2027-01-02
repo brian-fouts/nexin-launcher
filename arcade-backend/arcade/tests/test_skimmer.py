@@ -4899,6 +4899,15 @@ def test_a_wave_is_not_called_off_and_its_last_ship_turns_back():
     assert g._wave_goal(red[0], 1, []) == (g.flags[1]["x"], g.flags[1]["y"])
 
 
+def test_a_wave_picks_up_a_power_up_on_its_way_but_makes_no_detour():
+    g, red, _, _ = gathered(at=4)
+    g._wave_goal(red[0], 1, [])
+    s = red[0]
+    g.power, g._pw_bot_worth = True, lambda *_: 70
+    g.pads = [{"x": s.x + 3 * TILE, "y": s.y}, {"x": s.x + 9 * TILE, "y": s.y}]
+    assert [j for j in g._jobs(s, []) if j[0] == "power"] == [("power", 0)]
+
+
 def test_a_wave_ends_when_its_flag_is_home_again_or_its_bots_are_gone():
     g, red, _, _ = gathered(at=4)
     g._wave_goal(red[0], 1, [])
