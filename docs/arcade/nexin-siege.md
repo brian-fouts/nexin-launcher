@@ -141,6 +141,9 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, two kinds of grenades (their blast hurts your own side and yourself):
   > "there are 2 types of grenades: frag grenades (as described) and smoke grenades that do damage over time and limit
   > visibility. grenades will damage yourself and your allies if in range of the blast"
+- 2027-01-02, going back up to the dropship alive:
+  > "there should be some kind of ability to teleport back to the dropship. you should not be able to do this while in
+  > combat. if you have taken damage or fired your weapon within the past 15 seconds, you are unable to teleport back."
 - 2027-01-02, the larger map (after seeing the first plan):
   > "the map should not be symmetrical. each corner should offer something unique"
   > "i said corners but it was just a callout about symetry. there shouldn't be any symetry in the map design. perhaps a
@@ -487,7 +490,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
 | 6c | **Grenades and the pulse** | A repelling pulse (heavies hold 2 charges, everyone else 1) that flings enemy projectiles away, grenades too. Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
 | 6d | **Supplies in buildings** | Ammo, grenades and pulse charges appear at random inside buildings nobody is in: seldom, but regularly | game-designer, game-dev, artist | same |
-| 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; replaces the four safe areas | game-designer, game-dev, artist | same |
+| 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; you can teleport back up alive, 15 s after the last damage taken or shot fired; replaces the four safe areas | game-designer, game-dev, artist | same |
 | 7c | **Minerals and ammo packs** | Scarce minerals in a handful of places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs | game-designer, game-dev, artist | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
 | 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |
