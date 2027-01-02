@@ -35,7 +35,7 @@ function play(m: DelverMotion, s: number, at: (t: number) => Step, o: CreatureOr
 const straight = (v: number, a = 0.4) => (t: number): Step => ({ x: Math.sin(a) * v * t, z: Math.cos(a) * v * t, vx: Math.sin(a) * v, vz: Math.cos(a) * v, a })
 /** tons get going in 0.7 s, as on the page */
 const sets = (v: number, a = 0.4) => (t: number): Step => { const q = Math.min(v, t * 3.2), s = t * 3.2 < v ? (q * t) / 2 : v * t - (v * v) / 6.4; return { x: Math.sin(a) * s, z: Math.cos(a) * s, vx: Math.sin(a) * q, vz: Math.cos(a) * q, a } }
-const circle = (v: number, r: number) => (t: number): Step => { const a = (v / r) * t; return { x: r - r * Math.cos(a), z: r * Math.sin(a), vx: v * Math.sin(a), vz: v * Math.cos(a), a } }
+const circle = (top: number, r: number) => (t: number): Step => { const v = Math.min(top, t * 3.2), a = (t * 3.2 < top ? (v * t) / 2 : top * t - (top * top) / 6.4) / r; return { x: r - r * Math.cos(a), z: r * Math.sin(a), vx: v * Math.sin(a), vz: v * Math.cos(a), a } }
 const still = (): Step => ({ x: 0, z: 0, vx: 0, vz: 0, a: 0 })
 
 describe('the Delver', () => {
@@ -55,6 +55,21 @@ describe('the Delver', () => {
     play(m, 6, straight(DELVER_SPEED.walk), {}, (t) => { if (t < 2) return; for (let l = 0; l < 8; l++) if ((m.landed >> l) & 1) down.push(l); for (let l = 0; l < 6; l++) { m.tip(l, a); m.tip(l + 2, b); close = Math.min(close, (a[0] - b[0]) * Math.sin(0.4) + (a[2] - b[2]) * Math.cos(0.4)) /* the one ahead stays ahead */ } })
     const left = down.filter((l) => l % 2 === 0).map((l) => l / 2); for (let i = 1; i < left.length; i++) expect((left[i - 1] + 1) % 4).toBe(left[i])
     expect(close).toBeGreaterThan(0.25)
+  })
+  it('never lifts both feet of a pair, stands on each for two thirds of a round, and lifts them 0.35 m at most', () => {
+    const m = made(), down = new Float64Array(8); let n = 0, both = 0, high = 0
+    play(m, 12, straight(DELVER_SPEED.walk), {}, (t) => { if (t < 3) return; n++; for (let l = 0; l < 8; l++) { down[l] += m.planted[l]; high = Math.max(high, m.fy[l]) } for (let l = 0; l < 8; l += 2) if (!m.planted[l] && !m.planted[l + 1]) both++ })
+    expect(both).toBe(0); expect(high).toBeLessThan(0.35); for (const d of down) { expect(d / n).toBeGreaterThan(0.6); expect(d / n).toBeLessThan(0.7) }
+  })
+  it('steps once a round with every foot in a bend too, to either side', () => {
+    for (const r of [ROUND.r, -ROUND.r]) { const m = made(), n = new Float64Array(8); let rounds = 0, was = 0; play(m, 12, circle(DELVER_SPEED.walk, r), {}, (t) => { if (t > 2) { rounds += (m.phase - was + 1) % 1; for (let l = 0; l < 8; l++) n[l] += (m.landed >> l) & 1 } was = m.phase }); for (const k of n) expect(Math.abs(k - rounds)).toBeLessThan(1.5) }
+  })
+  it('carries its weight: each ring goes about 10 cm up and down, 0.1 s after the one before it', () => {
+    const m = made(), AT = [[1, 0], [2, -0.45], [5, -0.45]] as const, y: number[][] = [[], [], []], ph: number[] = [] // a place in the middle of each ring
+    play(m, 12, straight(DELVER_SPEED.walk), {}, (t) => { if (t < 4) return; ph.push(m.phase); AT.forEach(([b, z], i) => y[i].push(m.P[b * 3 + 1] + m.R[b * 9 + 5] * z)) })
+    const low = y.map((v) => { const mid = (Math.max(...v) + Math.min(...v)) / 2; let c = 0, s = 0; v.forEach((w, i) => { const q = w - mid; c -= q * Math.cos(4 * Math.PI * ph[i]); s -= q * Math.sin(4 * Math.PI * ph[i]) }); return Math.atan2(s, c) / (4 * Math.PI) / K.cadence(DELVER_SPEED.walk) }), round = 0.5 / K.cadence(DELVER_SPEED.walk)
+    for (const v of y) { const d = Math.max(...v) - Math.min(...v); expect(d).toBeGreaterThan(0.08); expect(d).toBeLessThan(0.13) }
+    for (const i of [1, 2]) expect((((low[i] - low[i - 1]) % round) + round) % round).toBeCloseTo(0.1, 1)
   })
   it('its rings swing one after the other', () => {
     const m = made(), top = [0, 0, 0], when = [0, 0, 0], yaw = (b: number) => Math.atan2(m.R[b * 9 + 2], m.R[b * 9 + 8]), turn = (t: number): Step => ({ ...still(), a: Math.min(2.4, t) })

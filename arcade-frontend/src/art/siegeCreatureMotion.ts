@@ -29,6 +29,12 @@ export type CreatureKind = {
   legOn?: readonly number[]; beat?: number
   /** how many times bigger its steps on the spot are than a small creature's, and so their time */
   big?: number
+  /** 0..1: how far a swinging foot cuts straight through instead of going round its hip, where nothing is in its way */
+  chord?: number
+  /** 0..1: how far a foot's place moves along with its own ring, where the body bends under the legs */
+  follow?: number
+  /** rounds a second more for each rad/s it turns on the way: the outer legs have further to go */
+  bend?: number
   /** how much higher than the others each foot swings, where they differ */
   high?: readonly number[]
   /** the two halves of a walk: which one each foot steps with */
@@ -248,7 +254,7 @@ export abstract class CreatureMotion {
     const now = this.state, gait = now in C.gaits
     this.run += ((now === 'run' ? 1 : 0) - this.run) * ease(now === 'run' ? 0.07 : 0.05)
     this.haste += ((now === 'brake' ? 1.25 : 1) - this.haste) * ease(0.04)
-    const beat = (v > STAND ? K.cadence(v) : (K.beat ?? 1.6) + Math.min(K.beat ?? 1.6, Math.abs(this.om) * 0.35)) * (0.96 + 0.08 * this.seed) * this.haste
+    const beat = (v > STAND ? K.cadence(v) + (K.bend ?? 0) * Math.abs(this.om) : (K.beat ?? 1.6) + Math.min(K.beat ?? 1.6, Math.abs(this.om) * 0.35)) * (0.96 + 0.08 * this.seed) * this.haste
     if (gait) this.phase = frac(this.phase + beat * dt)
     this.curves(dt)
     this.gapT += dt
@@ -309,7 +315,7 @@ export abstract class CreatureMotion {
         const big = K.big ?? 1; let go = false, dur = 0.12 * big, high = 0.06 * big
         if (gait) { if (!down) { go = true; dur = Math.max(0.045, (1 - ph) / beat); high = lift } }
         else { // standing: a foot out of its place steps back, three at a time at most
-          const c = Math.cos(yaw), n = Math.sin(yaw), d = Math.hypot(this.fx[l] - this.x - rx * c - rz * n, this.fz[l] - this.z + rx * n - rz * c)
+          const c = Math.cos(yaw), n = Math.sin(yaw), d = Math.hypot(this.fx[l] - this.x - rx * c - rz * n - this.off(l, 0, rx, rz), this.fz[l] - this.z + rx * n - rz * c - this.off(l, 2, rx, rz))
           if (d > TIDY * big) { go = true; for (let j = 0; j < LEGS; j++) if (!this.planted[j] && K.group[j] !== K.group[l]) go = false }
         }
         if (!go && this.across(l)) { go = true; dur = 0.075 * big; high = 0.085 * big } // it would cross head or shell
@@ -321,15 +327,23 @@ export abstract class CreatureMotion {
         const left = this.d[l] * (1 - this.u[l]), stay = gait ? len / beat : 0, t = left + stay / 2
         const sx = this.vx + clamp(this.ax * left, -Math.abs(this.vx), Math.abs(this.vx)) * 0.5, sz = this.vz + clamp(this.az * left, -Math.abs(this.vz), Math.abs(this.vz)) * 0.5
         const y = yaw + this.om * t, c = Math.cos(y), n = Math.sin(y)
-        this.swing(l, dt, this.x + sx * t + rx * c + rz * n, 0, this.z + sz * t - rx * n + rz * c)
+        this.swing(l, dt, this.x + sx * t + rx * c + rz * n + this.off(l, 0, rx, rz), 0, this.z + sz * t - rx * n + rz * c + this.off(l, 2, rx, rz))
       }
     }
   }
+  /** how far the place of leg `l` has gone with its ring, along x (0) or z (2), for a foot at (fx, fz) in the rest pose: its hip swung (0.6 m at most), and the way from hip to foot turned */
+  private off(l: number, k: 0 | 2, fx = 0, fz = 0): number {
+    const K = this.kind, b = (K.leg0 + l * 3) * 3, c = Math.cos(this.yaw), n = Math.sin(this.yaw), ax = this.rig.rest[b], az = this.rig.rest[b + 2]; if (!K.follow || this.first) return 0
+    const y = this.turned(l), d = fx || fz ? 1 : 0, rx = (fx - ax) * d, rz = (fz - az) * d, C = Math.cos(y) - c, N = Math.sin(y) - n
+    return K.follow * (k ? clamp(this.P[b + 2] - this.z + ax * n - az * c, -0.6, 0.6) - rx * N + rz * C : clamp(this.P[b] - this.x - ax * c - az * n, -0.6, 0.6) + rx * C + rz * N)
+  }
+  /** which way the ring of leg `l` points (the body's way where nothing bends under the legs) */
+  private turned(l: number): number { const o = (this.kind.legOn?.[l] ?? 1) * 9; return this.kind.follow && !this.first ? Math.atan2(this.R[o + 2], this.R[o + 8]) : this.yaw }
   private lift(l: number, dur: number, high: number): void { this.planted[l] = 0; this.u[l] = 0; this.d[l] = dur; this.lx[l] = this.fx[l]; this.ly[l] = this.fy[l]; this.lz[l] = this.fz[l]; this.up[l] = high * (this.kind.high?.[l] ?? 1) }
   /** where (x, z) lies for leg `l`: HIP[0] rad off its rest direction (above 0: toward the body's middle line), HIP[1] m from its hip; the answer: is it in the oval? */
   private seenFromHip(l: number, x: number, z: number): boolean {
-    const K = this.kind, c = Math.cos(this.yaw), n = Math.sin(this.yaw), wx = x - this.x, wz = z - this.z, bx = wx * c - wz * n, bz = wx * n + wz * c, b = (K.leg0 + l * 3) * 3, o = this.rig.legs[l].out
-    const hx = bx - this.rig.rest[b], hz = bz - this.rig.rest[b + 2]
+    const K = this.kind, c = Math.cos(this.yaw), n = Math.sin(this.yaw), wx = x - this.x - this.off(l, 0), wz = z - this.z - this.off(l, 2), bx = wx * c - wz * n, bz = wx * n + wz * c, b = (K.leg0 + l * 3) * 3, o = this.rig.legs[l].out
+    const q = this.turned(l) - this.yaw, ux = bx - this.rig.rest[b], uz = bz - this.rig.rest[b + 2], hx = ux * Math.cos(q) - uz * Math.sin(q), hz = ux * Math.sin(q) + uz * Math.cos(q)
     HIP[0] = Math.atan2(o[0] * hz - o[1] * hx, o[0] * hx + o[1] * hz) * K.inward[l]; HIP[1] = Math.hypot(hx, hz)
     return (bx / K.oval[0]) ** 2 + (bz / K.oval[1]) ** 2 < 1
   }
@@ -341,8 +355,9 @@ export abstract class CreatureMotion {
     if (round) {
       this.seenFromHip(l, this.lx[l], this.lz[l]); const a0 = HIP[0], r0 = HIP[1]; this.seenFromHip(l, tx, tz)
       const a1 = clamp(HIP[0], -K.legOut, K.legIn * 0.9), a = clamp(a0 + (a1 - a0) * k, -K.legOut - 0.1, K.legIn + 0.05) * K.inward[l], r = within(K, r0 + (HIP[1] - r0) * k, this.rig.legs[l].size)
-      const o = this.rig.legs[l].out, b = (K.leg0 + l * 3) * 3, ca = Math.cos(a), sa = Math.sin(a), bx = this.rig.rest[b] + (o[0] * ca - o[1] * sa) * r, bz = this.rig.rest[b + 2] + (o[1] * ca + o[0] * sa) * r, c = Math.cos(this.yaw), n = Math.sin(this.yaw)
-      x = this.x + bx * c + bz * n; z = this.z - bx * n + bz * c
+      const o = this.rig.legs[l].out, b = (K.leg0 + l * 3) * 3, ca = Math.cos(a), sa = Math.sin(a), q = this.turned(l) - this.yaw, ex = (o[0] * ca - o[1] * sa) * r, ez = (o[1] * ca + o[0] * sa) * r, bx = this.rig.rest[b] + ex * Math.cos(q) + ez * Math.sin(q), bz = this.rig.rest[b + 2] - ex * Math.sin(q) + ez * Math.cos(q), c = Math.cos(this.yaw), n = Math.sin(this.yaw)
+      const cut = K.chord ?? 0, rx = this.x + bx * c + bz * n + this.off(l, 0), rz = this.z - bx * n + bz * c + this.off(l, 2); x = rx + (x - rx) * cut; z = rz + (z - rz) * cut
+      if (cut) { const hx = this.x + this.rig.rest[b] * c + this.rig.rest[b + 2] * n + this.off(l, 0), hz = this.z - this.rig.rest[b] * n + this.rig.rest[b + 2] * c + this.off(l, 2), d = Math.hypot(x - hx, z - hz), f = within(K, d, this.rig.legs[l].size) / (d || 1); x = hx + (x - hx) * f; z = hz + (z - hz) * f } // never down where the leg can't hold it
     }
     const dx = x - this.fx[l], dz = z - this.fz[l], d = Math.hypot(dx, dz), most = K.footV(this.speed) * dt, q = d > most ? most / d : 1
     this.fx[l] += dx * q; this.fz[l] += dz * q

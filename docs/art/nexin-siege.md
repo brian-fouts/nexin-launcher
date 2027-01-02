@@ -253,7 +253,7 @@ Sizes are body sizes without feelers. Pixels at 28 / 49 px per metre. Contrast =
 - **Plateback:** the front plate is one cracked slab with old bullet scars; behind it soft folds without any plate. **Front is dark with a pale frame, back is plain and pale:** where to shoot is readable without a word. Six pillar legs.
 - **Tender:** low dome on four short legs, four arms of feathered combs, no weapon. Gentle, a little sad; never cute.
 - **Delver:** the head a worn ploughshare; plate on head and shoulders, hide showing at flanks and rear. Ore lumps jammed in its seams fall off as it is wounded.
-- **Enemy orange `#ff834e`:** one chipped patch on the rear slab, at most 5% of what the camera sees. It says "not yours"; shape says the rest. No bars, rings or outlines.
+- **Enemy orange `#ff834e`:** one chipped patch, at most 5% of what the camera sees. On the Plateback and the Delver it sits on the bare rump, where they can be hurt, never on plate; on the small kinds on the rear slab. It says "not yours"; shape says the rest. No bars, rings or outlines.
 
 **Told apart from soldiers:** soldiers are upright and taller than wide, with blue helmet and shoulders; creatures are wider than high (Slinger and Tender stand up, but on four visible legs), never hold anything, never stand on two legs. In greyscale the check is: 24 soldiers and 40 creatures in one still, every one sorted right at 28 px per metre.
 
@@ -587,9 +587,10 @@ See it: Menagerie, "Nexin Siege: plateback" (`/menagerie?pick=siege-plateback`):
 ### A9 Delver, its look and its walk (2027-01-02)
 Menagerie: "Nexin Siege: delver". It stands, walks, stops and turns beside a soldier and a Scuttler; its attacks, wounds and death come next.
 - **Head and share are one thing:** the boards are worn bright only at the cutting edge, bone is grown from their top back to the brow.
-- **Plate:** a middle piece and two round shoulder shields that lie loose on it (each can be shot away), then two narrower rings. **Hide** stands out pale under the rings on both flanks, and the rump lies bare.
+- **Plate:** a middle piece and two round shoulder shields that lie loose on it (each can be shot away), then two rings. All three are thick arched shells whose rear corners stand out halfway between two knees, so they step out of the outline. **Hide**, the palest large area, bulges out of an arch between the legs on both flanks; the rump lies bare and carries the orange patch.
+- **Legs:** heavy at the hip, a broad foot with three blunt digging claws, worn pale only at the tips; the front pair is a fifth heavier.
 - **30 bones:** root, three rings, head, share, 24 in the legs. `siegeDelver.ts`, `siegeDelverClips.json`, `siegeDelverScript.ts`.
-- **Walk:** the wave runs from the front pair to the rear, so no leg ever crosses the one ahead of it; 2.4 m a round at 2.25 m/s. Each ring sinks as its own pair takes the weight.
+- **Walk:** the wave runs from the front pair to the rear, so no leg ever crosses the one ahead of it; 2.4 m a round at 2.25 m/s. Left and right are half a round apart, each foot is down 65% of it and is lifted 0.2 m. The body drops 10 cm as a front foot lands, each ring 0.1 s after the one before, and rolls a little to the loaded side. In a bend the feet follow their own ring and it steps a little quicker, so the outer legs need no extra steps.
 - **Default of ours:** it turns at 0.9 radians (52 degrees) a second, until the game-designer says another number.
 
 ### Hits on the big creatures (`siegePlateHits.ts`, 2027-01-02)
