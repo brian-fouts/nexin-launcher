@@ -3254,6 +3254,8 @@ class Game(BaseGame):
         self._bot_dodge(s)
         if self.power:
             self._pw_bot_zones(s)
+        if self.flags and self.nteams > 2:
+            self._bot_hold(s)
         # fight: the carrier first, else the nearest enemy in sight that the shield doesn't protect
         targets = [e for e in foes if e.shield <= 0]
         s.fire = s.fire2 = False
@@ -3734,16 +3736,41 @@ class Game(BaseGame):
         spot = self.rally_spot(me, t)
         if spot is None:
             return f["x"], f["y"]
-        there = [r for r in runners if dist(r.x, r.y, *spot) <= RALLY_AT * TILE]
-        if there and p["first"] is None:
+        there = [r for r in runners if self._at_rally(r, spot, ar.stand[t])]
+        if not there:
+            p["first"] = None  # whoever waited there is gone: the wait starts over with the next one
+        elif p["first"] is None:
             p["first"] = self.t
-        if runners and (len(there) == len(runners) or
-                        (p["first"] is not None and self.t - p["first"] >= RALLY_WAIT)):
+        if there and (len(there) == len(runners) >= 2 or self.t - p["first"] >= RALLY_WAIT):
             p.update(go=True, wave=tuple(r.pid for r in there))
             if s.pid in p["wave"]:
                 return f["x"], f["y"]
         s.ai["wait"] = ar.stand[t]
+        if s in there:
+            return s.x, s.y  # also from another side of the base: crossing it to the spot would be going in alone
         return spot
+
+    @staticmethod
+    def _at_rally(r, spot, stand) -> bool:
+        """At the rally spot, or held up at the edge of the base on another side of it (`_bot_hold`)."""
+        return dist(r.x, r.y, *spot) <= RALLY_AT * TILE or \
+            RALLY_R * TILE < dist(r.x, r.y, *stand) <= (RALLY_R + RALLY_AT) * TILE
+
+    def _bot_hold(self, s):
+        """A runner whose wave hasn't gone stops at the edge of the base, whatever moved it: the way to the rally spot, a
+        dodge, a flag that went home while it was after it. Every tick, O(1)."""
+        ai = s.ai
+        if (ai["job"] or ("",))[0] != "grab" or s.carry is not None:
+            return
+        p = self._pack(s.team)
+        t = p["t"]
+        if t is None or self.flags[t]["state"] != "home" or (p["go"] and s.pid in p["wave"]):
+            return
+        stand, edge = self.arena.stand[t], RALLY_R * TILE
+        step = 2 * V_MAX * DT
+        d = dist(s.x, s.y, *stand)
+        if d > edge and dist(s.x + s.mx * step, s.y + s.my * step, *stand) <= edge + 1:
+            s.mx, s.my = 0.0, 0.0
 
     def flag_cost(self, s, t) -> float:
         """A runner's cost (tiles) for team t's flag (step 9 brief "Bots"): the normal field cost from its tile to a
