@@ -50,6 +50,9 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
 **Lasting area effects** (2026-12-29, [skimmer-skirmish.md](skimmer-skirmish.md) "Power-ups"): the effect itself ends at the true radius from its first frame,
 with a soft thicker lip and no stroked circle. What hurts you is thick with a lip, your own side's thin without one, so it reads without colour.
 It is cut by walls only if its rule is. It lies under ships, flags and shots.
+**Smoke that hurts and hides** (2027-01-02, [nexin-siege.md](nexin-siege.md) "Grenades, smoke and the pulse"): lumpy, boiling, dirty yellow-green grey with a thick lip; fog stays thin, pale and flat.
+It covers what is in it, so the server must hide those people too, and a low graphics setting never thins it. Round your own character it is thin, never a veil over the screen.
+**A shock of air** (the same brief): dust and bent ground racing out to the true reach and gone in a third of a second. No ring, dome or glow.
 
 **Off-screen markers and camera buttons** (2026-12-13, [arcade-hud.md](arcade-hud.md) "Camera jump buttons"): pointers to off-screen things are forged iron plaques with a small enamel-muted emblem whose tint *and* shape carry the state (moss = good, brass = steady, rust = bad), never neon, never a team colour; only the castle alert keeps its red arrow. Camera buttons are icon-only iron switch plates on one recessed plate, fixed px size at every window size.
 
