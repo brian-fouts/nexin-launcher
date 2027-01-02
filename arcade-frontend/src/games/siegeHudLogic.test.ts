@@ -10,15 +10,16 @@ const man = (n: number, team: number, kills = 0, deaths = 0, name = `M${n}`): Pe
 describe("the top bar's line", () => {
   it("tells when the flag can be taken, where it lies and who wins when", () => {
     expect(line(at([50, 50, -1, 0]), 0, 12.2)).toEqual({ text: "The flag can be taken in 8 s", kind: "normal" });
-    expect(line(at([50, 50, -1, 0])).text).toBe("The flag is free at Keystone");
-    expect(line(at([10, 50, -1, 0])).text).toBe("The flag is free at the Cistern");
+    expect(line(at([50, 50, -1, 0])).text).toBe("Flag free: Keystone");
+    expect(line(at([10, 50, -1, 0])).text).toBe("Flag free: the Cistern");
     expect(line({ flags: [[50, 50, 0, 5]], holder: 0, count: 10, need: 36 })).toEqual({ text: "You win in 26 s", kind: "good" });
     expect(line({ flags: [[50, 50, 0, 6]], holder: 0, count: 10, need: 36 }).text).toBe("Your team wins in 26 s");
     expect(line({ flags: [[50, 50, 1, 9]], holder: 1, count: 3, need: 33 })).toEqual({ text: "Bo wins in 30 s", kind: "warn" });
-    expect(line({ flags: [[50, 50, 1, 0]], holder: 1, count: 3, need: 33 }).text).toBe("Bo: flag dropped at Keystone (30 s left)");
+    expect(flagLine({ flags: [[50, 50, 1, 7]], holder: 1, count: 3, need: 33 } as never, 1, 0, new Map([[1, "Bartholomew McFlagface"]]), [], 30, 20).text).toBe("Bartholomew ... wins in 30 s"); // the seconds stay in sight
+    expect(line({ flags: [[50, 50, 1, 0]], holder: 1, count: 3, need: 33 }).text).toBe("Flag down: Keystone, 30 s");
   });
   it("counts the flags when there are more", () => {
-    expect(line(at([1, 1, 0, 5], [2, 2, 1, 7], [3, 3, -1, 0])).text).toBe("You have 1 of 3 flags. Hold them all");
+    expect(line(at([1, 1, 0, 5], [2, 2, 1, 7], [3, 3, -1, 0])).text).toBe("You have 1 of 3 flags");
     expect(line(at([1, 1, 0, 5], [2, 2, 1, 7]), -1).text).toBe("Nobody has all the flags");
   });
   it("shows the time", () => { expect([clock(1200), clock(61.2), clock(-3)]).toEqual(["20:00", "1:02", "0:00"]); expect(placeName(bases, 90, 5)).toBe("the open"); });

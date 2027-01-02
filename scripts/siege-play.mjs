@@ -87,7 +87,8 @@ async function look() {
     if (i % 22 === 0) await ann.shot(`2-play-${String(shot++).padStart(2, "0")}`);
     await sleep(60);
   }
-  check("no box of the HUD moved or changed size", (await box(ann)) === b0, await box(ann)); await numbers(ann); await fine(ann);
+  const cut = await ann.js(`(()=>{const e=[...document.querySelectorAll('*')].filter(x=>!x.children.length&&/wins in|can be taken|free|down/.test(x.textContent)&&x.getClientRects().length)[0];if(!e)return 'no line found';const was=e.textContent,bad=[];for(const x of ["Flag down: Signal House, 60 s","Flag down: the Dynamo, 60 s","Flag free: Signal House","Flag free: the open","Sprocket's team wins in 60 s","Bartholomew ... wins in 60 s","You have 2 of 5 flags","Nobody has all the flags","Your team wins in 60 s","The flags can be taken in 20 s"]){e.textContent=x;let b=e;while(b&&getComputedStyle(b).overflow==='visible')b=b.parentElement;if(b.scrollWidth>b.clientWidth)bad.push(x+' '+b.scrollWidth+'>'+b.clientWidth)}e.textContent=was;return bad.join('; ')})()`);
+  check("every line fits the top bar", cut === "", cut); check("no box of the HUD moved or changed size", (await box(ann)) === b0, await box(ann)); await numbers(ann); await fine(ann);
 }
 const n0 = (p) => (p.flag ? [p.flag[0], p.flag[1]] : [50, 50]);
 async function win() {

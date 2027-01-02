@@ -31,13 +31,16 @@ export function flagLine(m: Match, me: number, mine: number, teams: ReadonlyMap<
   if (t < unlock) return { text: `${what} can be taken in ${Math.ceil(unlock - t)} s`, kind: "normal" };
   const left = Math.max(0, Math.ceil(m.need - m.count)), lost = m.flags.find((f) => f[3] === 0);
   if (m.holder >= 0) {
-    const we = ours && m.holder === mine, who = teams.get(m.holder) ?? "Somebody";
-    if (lost) return { text: `${we ? "Your flag lies" : `${who}: flag dropped`} at ${placeName(bases, lost[0], lost[1])} (${left} s left)`.replace("dropped at the open", "dropped"), kind: we ? "good" : "warn" };
+    const we = ours && m.holder === mine, name = teams.get(m.holder) ?? "Somebody", who = name.length > 16 ? `${name.slice(0, 12)}...` : name; // the seconds must stay in sight
+    if (lost) { // short: it has to fit the top bar at 1280; the team table says whose it is
+      const at = placeName(bases, lost[0], lost[1]);
+      return { text: `Flag down${at === "the open" ? "" : `: ${at}`}, ${left} s`, kind: we ? "good" : "warn" };
+    }
     return we ? { text: `${m.flags.some((f) => f[3] === me) ? "You win" : "Your team wins"} in ${left} s`, kind: "good" } : { text: `${who} wins in ${left} s`, kind: "warn" };
   }
-  if (n === 1) return { text: `The flag is free at ${placeName(bases, m.flags[0][0], m.flags[0][1])}`, kind: "normal" };
+  if (n === 1) return { text: `Flag free: ${placeName(bases, m.flags[0][0], m.flags[0][1])}`, kind: "normal" };
   const held = ours ? m.flags.filter((f) => f[2] === mine && f[3]).length : 0;
-  return { text: ours ? `You have ${held} of ${n} flags. Hold them all` : "Nobody has all the flags", kind: "normal" };
+  return { text: ours ? `You have ${held} of ${n} flags` : "Nobody has all the flags", kind: "normal" };
 }
 
 /** A kill as the log tells it. */
