@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL } from "./siegeSounds";
+
+type Said = { name: string; vol: number; pan?: number };
+const make = () => { const said: Said[] = [], s = new SiegeSounds((name, o) => { said.push({ name, ...o }); }, async () => {}); s.ear(50, 50, 20, 13); return { s, said }; };
+
+describe("Nexin Siege's sounds", () => {
+  it("are recorded files in the folder, one for every name, and no file is left over", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node)
+    const fs = await import("node:fs");
+    const dir = new URL("../../public/sfx/", import.meta.url), have = (fs.readdirSync(dir) as string[]).filter((f) => f.startsWith("ns_")).map((f) => f.slice(0, -4));
+    expect(have.sort()).toEqual([...SIEGE_CLIPS].sort());
+    let size = 0; for (const f of have) size += fs.statSync(new URL(`${f}.mp3`, dir)).size;
+    expect(size).toBeLessThan(1.5e6); // docs/tech/nexin-siege.md F: the whole game's sounds
+  });
+  it("are heard on screen only, quieter with distance, on the side they come from", () => {
+    const { s, said } = make();
+    s.at("shot", 90, 50); s.update(0.02); expect(said).toEqual([]);
+    s.at("shot", 52, 50); s.at("shot", 66, 50); s.update(0.02);
+    expect(said.length).toBe(2); expect(said[0].vol).toBe(VOL.shot); expect(said[1].vol).toBeLessThan(VOL.shot / 2); expect(said[1].pan).toBeGreaterThan(0.3);
+  });
+  it("lets yours through first, then the loudest, however many guns are going", () => {
+    const { s, said } = make();
+    for (let f = 0; f < 10; f++) { for (let i = 0; i < 20; i++) s.at("shot", 40 + i, 52); s.at("shot", 50, 50, true); s.update(1 / 60); }
+    expect(said.filter((a) => a.vol === VOL.shot && a.pan === 0).length).toBeGreaterThanOrEqual(10);
+    expect(said.length).toBeLessThanOrEqual(10 + AT_ONCE);
+    expect(said[0].pan).toBe(0);
+    expect(A_FRAME).toBeLessThan(AT_ONCE);
+    for (let f = 0; f < 60; f++) s.update(1 / 60);
+    const n = said.length; s.at("shot", 52, 50); s.update(1 / 60); expect(said.length).toBe(n + 1); // and room comes back
+  });
+  it("uses the flag the owner approved and its own clips for the rest", () => {
+    const { s, said } = make();
+    s.flag(); s.count(); s.reload(); s.step(50, 50, true, true); s.step(50, 50, false, true); s.update(0.02);
+    expect(said.map((a) => a.name.split("|")[0])).toEqual(["flag", "ns_count", "ns_reload", "ns_steel1", "ns_dirt1"]);
+  });
+});

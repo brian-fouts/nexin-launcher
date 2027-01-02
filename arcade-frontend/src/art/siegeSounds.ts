@@ -1,0 +1,57 @@
+// Nexin Siege's sounds (docs/art/nexin-siege.md "Sounds"): its own recorded clips, fetched when a match opens and by no
+// other game. Only what happens on screen is heard, louder when near; with many guns going, yours first, then the
+// loudest (audio.ts holds MAX_VOICES at once, and would otherwise drop the oldest). Places are map metres.
+import { audioCtx, loadClips, play } from "../audio";
+import { hear, type Rect } from "../games/escapeSound";
+
+/** name: how many takes there are of it */
+export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4 } as const;
+export type SiegeSound = keyof typeof TAKES;
+const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
+/** Never in audio.ts FILES: loaded by SiegeSounds.load. */
+export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_count"];
+const ANY = Object.fromEntries((Object.keys(TAKES) as SiegeSound[]).map((k) => [k, takes(k).join("|")])) as Record<SiegeSound, string>;
+/** loudness of each beside the shot */
+export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5, die: 0.55, steel: 0.2, dirt: 0.2 };
+/** units per "tile" of escapeSound: full within 6 m, silent past 36 m */
+const T = 1.5;
+/** others' sounds started in one frame, and sounding at once: the rest of the voices are for you and the flags */
+export const A_FRAME = 2, AT_ONCE = 5;
+type Ask = { k: SiegeSound; gain: number; pan: number; mine: boolean };
+type Play = (name: string, o: { vol: number; pan?: number; gap?: number }) => void;
+
+export class SiegeSounds {
+  private x = 0; private y = 0; private view: Rect = [0, 0, 0, 0]; private asks: Ask[] = []; private ends: number[] = [];
+  private t = 0; private asked = false;
+  constructor(private out: Play = play, private load: (n: readonly string[]) => Promise<void> = loadClips) {}
+  /** where you are and half of what you see, each frame (as SiegeScene.look) */
+  ear(x: number, y: number, halfW: number, halfH: number): void { this.x = x; this.y = y; this.view = [x - halfW, y - halfH, x + halfW, y + halfH]; }
+  /** something heard at (x, y); `mine`: you did it or it happened to you */
+  at(k: SiegeSound, x: number, y: number, mine = false): void {
+    const h = mine ? { gain: 1, pan: 0 } : hear(x, y, [this.x, this.y], this.view, T);
+    if (h) this.asks.push({ k, gain: h.gain * VOL[k], pan: h.pan, mine });
+  }
+  step(x: number, y: number, steel: boolean, mine = false): void { this.at(steel ? "steel" : "dirt", x, y, mine); }
+  /** your own reload: two seconds, as the hands do it */
+  reload(): void { this.out("ns_reload", { vol: 0.45 }); }
+  /** a flag taken or dropped, for everyone in the match: the shaken flag the owner approved */
+  flag(): void { this.out("flag", { vol: 0.7 }); }
+  /** a team holds every flag: once as the count-down starts, no ticking */
+  count(): void { this.out("ns_count", { vol: 0.7 }); }
+  /** once a frame, after everything that happened was told */
+  update(dt: number): void {
+    if (!this.asked && audioCtx()) { this.asked = true; void this.load(SIEGE_CLIPS); }
+    this.t += dt;
+    let live = 0;
+    for (const e of this.ends) if (e > this.t) this.ends[live++] = e;
+    this.ends.length = live;
+    if (!this.asks.length) return;
+    this.asks.sort((a, b) => Number(b.mine) - Number(a.mine) || b.gain - a.gain);
+    let others = 0;
+    for (const a of this.asks) {
+      if (!a.mine) { if (others >= A_FRAME || this.ends.length >= AT_ONCE) break; others++; this.ends.push(this.t + (a.k === "die" ? 1.6 : 0.4)); }
+      this.out(ANY[a.k], { vol: a.gain, pan: a.pan, gap: 0 });
+    }
+    this.asks.length = 0;
+  }
+}

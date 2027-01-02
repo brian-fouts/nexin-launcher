@@ -387,3 +387,45 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     40-43 s, its mains hum turned down, over the torch at 0.8, looped; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
   neb_focus.mp3: "G32-12-Arc Welding" by craigsmith, https://freesound.org/people/craigsmith/sounds/438496/, CC0 + BigSoundBank #0930 (blowtorch), Joseph Sardin, CC0
     52-54 s at 0.66 and 40-43 s at 0.9, over the torch at 0.55, looped; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  ns_shot1.mp3: BigSoundBank #2853 Rifle: Shot #1, Joseph Sardin, CC0
+    one shot, slowed to 0.96, short tail; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_shot2.mp3: BigSoundBank #2854 Rifle: Shot #2, Joseph Sardin, CC0
+    one shot, slowed to 0.94, short tail; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_shot3.mp3: BigSoundBank #2853 Rifle: Shot #1, Joseph Sardin, CC0
+    one shot, slowed to 0.88, short tail; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_plate1.mp3: "S31-15 Shooting gallery; hitting metal targets.wav" by craigsmith, https://freesound.org/s/675951/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a hit on a steel target slowed to 0.3 and low-passed at 900 Hz, a steel door far under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_plate2.mp3: "S31-15 Shooting gallery; hitting metal targets.wav" by craigsmith, https://freesound.org/s/675951/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a hit on a steel target slowed to 0.3 and low-passed at 900 Hz, a steel door far under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_plate3.mp3: "S31-15 Shooting gallery; hitting metal targets.wav" by craigsmith, https://freesound.org/s/675951/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a hit on a steel target slowed to 0.3 and low-passed at 900 Hz, a steel door far under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_hit1.mp3: "Power Kick, Body Impact, 7x" by Kinoton, https://freesound.org/s/586841/, CC0 + "Injured Grunts" by trettfilms, https://freesound.org/s/128227/, CC0
+    a body blow, a short grunt under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_hit2.mp3: "Power Kick, Body Impact, 7x" by Kinoton, https://freesound.org/s/586841/, CC0 + "Injured Grunts" by trettfilms, https://freesound.org/s/128227/, CC0
+    a body blow, a short grunt under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_die1.mp3: "Various Man Dying Grunts.mp3" by SnowFightStudios, https://freesound.org/s/643671/, CC0 + "BODY FALL - V HVY - DIRT" by leonelmail, https://freesound.org/s/504626/, CC0 + "Power Kick, Body Impact, 7x" by Kinoton, https://freesound.org/s/586841/, CC0
+    a short groan slowed to 0.9, then a body and its gear coming down; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_die2.mp3: "Various Man Dying Grunts.mp3" by SnowFightStudios, https://freesound.org/s/643671/, CC0 + "BODY FALL - V HVY - DIRT" by leonelmail, https://freesound.org/s/504626/, CC0 + "Power Kick, Body Impact, 7x" by Kinoton, https://freesound.org/s/586841/, CC0
+    a short groan slowed to 0.9, then a body and its gear coming down; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_die3.mp3: "Various Man Dying Grunts.mp3" by SnowFightStudios, https://freesound.org/s/643671/, CC0 + "BODY FALL - V HVY - DIRT" by leonelmail, https://freesound.org/s/504626/, CC0 + "Power Kick, Body Impact, 7x" by Kinoton, https://freesound.org/s/586841/, CC0
+    a short groan slowed to 0.9, then a body and its gear coming down; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_steel1.mp3: "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    one step, slowed to 0.94; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_steel2.mp3: "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    one step, slowed to 0.94; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_steel3.mp3: "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    one step, slowed to 0.94; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_steel4.mp3: "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    one step, slowed to 0.94; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_dirt1.mp3: "Foot Steps.WAV" by Joedozer, https://freesound.org/s/396424/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0
+    one step slowed to 0.92, grit slowed to 0.55 under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_dirt2.mp3: "Foot Steps.WAV" by Joedozer, https://freesound.org/s/396424/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0
+    one step slowed to 0.92, grit slowed to 0.55 under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_dirt3.mp3: "Foot Steps.WAV" by Joedozer, https://freesound.org/s/396424/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0
+    one step slowed to 0.92, grit slowed to 0.55 under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_dirt4.mp3: "Foot Steps.WAV" by Joedozer, https://freesound.org/s/396424/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0
+    one step slowed to 0.92, grit slowed to 0.55 under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_reload.mp3: "An M16 Rifle being reloaded while empty; full sequence" by seroutonin--deprived, https://freesound.org/s/725397/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    magazine out, magazine in, bolt, slowed to 0.55-0.62, low-passed at 1.5 kHz, steel weight under each; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_count.mp3: "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0 + "Door Smash 1" by qubodup, https://freesound.org/s/218890/, CC0
+    two steel doors slammed, slowed to 0.62-0.8, twice; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
