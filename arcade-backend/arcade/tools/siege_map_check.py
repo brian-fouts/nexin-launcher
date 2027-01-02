@@ -59,9 +59,10 @@ def nearest_copy(places, centres, own=True, turns=tuple(TURNS)) -> tuple:
                for cx, cy in centres for turn in turns for a, b, c, e in [TURNS[turn]] for x, y in places for u, v in places if own or (x, y) != (u, v))
 
 
-def twins(rocks, size, near=1.5) -> int:
-    """How many boulders have another standing where they would in a mirror, left for right."""
-    return sum(any(math.hypot(size - x - a, y - b) <= near for a, b, *_ in rocks) for x, y, *_ in rocks)
+def twins(rocks, size, near=1.5, turn="a mirror, left for right") -> int:
+    """How many boulders have another standing where they would with the map mirrored or turned."""
+    (a, b, c, e), k = TURNS[turn], size / 2
+    return sum(any(math.hypot(k + a * (x - k) + b * (y - k) - u, k + c * (x - k) + e * (y - k) - v) <= near for u, v, *_ in rocks) for x, y, *_ in rocks)
 
 
 class Check:
