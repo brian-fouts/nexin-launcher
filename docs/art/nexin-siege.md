@@ -583,6 +583,17 @@ See it: Menagerie, "Nexin Siege: plateback" (`/menagerie?pick=siege-plateback`):
 - **Sounds:** 7 new `nb_*` (scrape 2, hoof 3, boom 2), CC0, all inside the bar; nobody has listened to them yet.
 - **Shared files touched, in single lines:** `siegeCreatureMotion.ts` (`turn`, `dust`, `wall()`), `siegeCreaturePack.ts`, `siegeNestStage.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
 
+### A9 Delver, its look and its walk (2027-01-02)
+Menagerie: "Nexin Siege: delver". It stands, walks, stops and turns beside a soldier and a Scuttler; its attacks, wounds and death come next.
+- **Head and share are one thing:** the boards are worn bright only at the cutting edge, bone is grown from their top back to the brow.
+- **Plate:** a middle piece and two round shoulder shields that lie loose on it (each can be shot away), then two narrower rings. **Hide** stands out pale under the rings on both flanks, and the rump lies bare.
+- **30 bones:** root, three rings, head, share, 24 in the legs. `siegeDelver.ts`, `siegeDelverClips.json`, `siegeDelverScript.ts`.
+- **Walk:** the wave runs from the rear pair to the front; 2.4 m a round at 2.25 m/s. Each ring sinks as its own pair takes the weight.
+- **Default of ours:** it turns at 0.9 radians (52 degrees) a second, until the game-designer says another number.
+
+### Hits on the big creatures (`siegePlateHits.ts`, 2027-01-02)
+On plate: four short dull sparks (0.1 s) and six pale chips flying back at the shooter. On hide: seven dark drops that go on with the shot. `CreaturePack.plated(id, dx, dy)` says which. The Plateback's plate protects nothing until it stands after climbing out. One draw call, 96 bits at most.
+
 ### Creature speeds and warnings (set by the game-designer, 2027-01-02, for soldiers 25% slower)
 | Creature | Speed, m/s | Warning, s | Where |
 |---|---|---|---|

@@ -6,7 +6,8 @@ import { SiegeSoldier, loadSoldier } from './siegeSoldier'
 import { GAME_PX, SiegeLight, aimCamera, kitMeshes, loadKit, type KitMaterials } from './siegeKit'
 import { buildBase, ground, newKit } from './siegeKitGeometry'
 import { MOUTH, mouth } from './siegeKitNest'
-import { CreaturePack, loadPlateback, loadScuttler, loadMoundjaw, loadSlinger, type CreatureArt } from './siegeCreaturePack'
+import { CreaturePack, loadDelver, loadPlateback, loadScuttler, loadMoundjaw, loadSlinger, type CreatureArt } from './siegeCreaturePack'
+import { SiegePlateHits } from './siegePlateHits'
 import { SiegeGrit } from './siegeGrit'
 import { SiegeBlasts } from './siegeArtBlasts'
 import { SiegeLumps } from './siegeLumps'
@@ -17,6 +18,7 @@ import { NestSounds } from './siegeNestSounds'
 import { ACTION_S, BRAKE, HUNT, MOUNDJAW_SHOW, PACK, SCUTTLER_SHOW, SLINGER_SHOW, SNAP_AT, THROW, TOO_NEAR, UNDER, drive, eight, leg, loopR, packPlace, shimmerAt, spread, type Mover, type NestShow } from './siegeNestScript'
 import { PLATEBACK_ACTION_S, PLATEBACK_SHOW, WALL, charge, rush, turnTo } from './siegePlatebackScript'
 import { SCRAPE_S } from './siegePlateback'
+import { DELVER_SHOW, PAIR, goRound, paceAt, round, turnRound } from './siegeDelverScript'
 
 const STEP = 1 / 60, CLOSE = 190
 /** where things stand: the hole, the rifleman, a crate to eat */
@@ -31,7 +33,7 @@ export class SiegeNestStage {
   private scene = new THREE.Scene()
   private cam = new THREE.OrthographicCamera()
   private light: SiegeLight
-  private grit = new SiegeGrit(); private blasts = new SiegeBlasts(); private lumps = new SiegeLumps(); private show: NestShow; private mounds: SiegeMounds | null = null; private shimmers = new SiegeShimmers()
+  private grit = new SiegeGrit(); private plates = new SiegePlateHits(); private blasts = new SiegeBlasts(); private lumps = new SiegeLumps(); private show: NestShow; private mounds: SiegeMounds | null = null; private shimmers = new SiegeShimmers()
   private sounds = new NestSounds()
   private art: CreatureArt | null = null; private mats: KitMaterials | null = null; private pack: CreaturePack | null = null
   private man: SiegeSoldier | null = null
@@ -39,26 +41,26 @@ export class SiegeNestStage {
   private many: Mover[] = Array.from({ length: PACK }, () => ({ x: 0, z: 0, vx: 0, vz: 0, face: 0 }))
   private raf = 0; private last = 0; private owed = 0; private t = 0; private run = 0; private stopN = 0; private turn = 0
   private gait = ''; private acting: string | null = null; private actT = 0; private dead = false; private bitten = false; private thrown = 0; private foe = { x: 0, z: 0 }
-  private block: THREE.Object3D | null = null; private from = { x: 0, z: 0 }
+  private beside: CreaturePack | null = null; private block: THREE.Object3D | null = null; private from = { x: 0, z: 0 }
   private cx = 0; private cz = 0; private wide = 1; private presses = 0
   private done: ((r: string) => void) | null = null
   onState: () => void = () => {}
 
-  constructor(private host: HTMLElement, private kind: 'scuttler' | 'slinger' | 'moundjaw' | 'plateback', private far: boolean, private clock: () => number = () => performance.now()) {
-    this.show = kind === 'plateback' ? PLATEBACK_SHOW : kind === 'moundjaw' ? MOUNDJAW_SHOW : kind === 'slinger' ? SLINGER_SHOW : SCUTTLER_SHOW
+  constructor(private host: HTMLElement, private kind: 'scuttler' | 'slinger' | 'moundjaw' | 'plateback' | 'delver', private far: boolean, private clock: () => number = () => performance.now()) {
+    this.show = kind === 'delver' ? DELVER_SHOW : kind === 'plateback' ? PLATEBACK_SHOW : kind === 'moundjaw' ? MOUNDJAW_SHOW : kind === 'slinger' ? SLINGER_SHOW : SCUTTLER_SHOW
     this.r = new THREE.WebGLRenderer({ antialias: true })
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.r.toneMapping = THREE.NoToneMapping; this.r.autoClear = false
     this.canvas = this.r.domElement
     this.scene.background = new THREE.Color('#4a3e34')
     this.light = new SiegeLight(this.scene, 14)
-    this.scene.add(this.grit.root, this.blasts.root, this.lumps.root)
+    this.scene.add(this.grit.root, this.plates.mesh, this.blasts.root, this.lumps.root)
     this.grit.hole = (x, z) => Math.hypot(x - HOLE.x, z - HOLE.z) < MOUTH.hole
     host.prepend(this.canvas)
   }
 
   async load(): Promise<void> {
     // the rifleman is private art: without him the creature still stands here alone
-    const [art, mats, man] = await Promise.all([this.kind === 'plateback' ? loadPlateback() : this.kind === 'moundjaw' ? loadMoundjaw() : this.kind === 'slinger' ? loadSlinger() : loadScuttler(), loadKit(), loadSoldier().catch(() => null)])
+    const big = this.kind === 'delver', [art, mats, man, small] = await Promise.all([big ? loadDelver() : this.kind === 'plateback' ? loadPlateback() : this.kind === 'moundjaw' ? loadMoundjaw() : this.kind === 'slinger' ? loadSlinger() : loadScuttler(), loadKit(), loadSoldier().catch(() => null), big ? loadScuttler() : null])
     this.art = art; this.mats = mats
     // the earth, with a real hole in it: the sheet is left out over the pit
     const sheet = newKit(); ground(sheet, -60, -50, 60, 50)
@@ -73,11 +75,12 @@ export class SiegeNestStage {
     this.pack = new CreaturePack(art); if (this.far) this.pack.nearMost = 0
     this.pack.warm(PACK); this.scene.add(this.pack.root)
     if (this.kind === 'moundjaw') { this.mounds = new SiegeMounds(mats.ground, this.grit); this.scene.add(this.mounds.mesh); this.pack.mounds = this.mounds; this.mounds.onEvent = (what, x, z) => this.sounds.mound(what, x - this.cx, z - this.cz) }
-    this.pack.onStep = (x, z, v, n) => { this.sounds.step(x - this.cx, z - this.cz, onSteel(x), v); if (v > 3 && n > 1 && !onSteel(x)) this.grit.puff(x, z + 0.05, 0.20, 0.20, 0.45) }
+    this.pack.onStep = (x, z, v, n) => { if (big) { const m = this.pack!.motion('me')!; for (let l = 0; l < 8; l++) if ((m.landed >> l) & 1 && !onSteel(m.fx[l])) this.grit.puff(m.fx[l], m.fz[l], 0.34, 0.32, 0.7) } this.sounds.step(x - this.cx, z - this.cz, onSteel(x), v); if (v > 3 && n > 1 && !onSteel(x)) this.grit.puff(x, z + 0.05, 0.20, 0.20, 0.45) }
     this.lumps.onLand = (_id, x, z) => { this.sounds.splat(x - this.cx, z - this.cz); this.grit.puff(x, z, 0.3, 0.2, 0.5); if (Math.hypot(x - MAN.x, z - MAN.z) < 0.5) this.man?.hit(MAN.x - this.me.x, MAN.z - this.me.z) }
-    this.sounds.heavy = this.kind === 'plateback'
+    this.sounds.heavy = big || this.kind === 'plateback'
+    if (small) { this.beside = new CreaturePack(small); this.scene.add(this.beside.root) }
     this.pack.onDust = (what, x, z, a) => this.dust(what, x, z, a)
-    if (man) { this.man = new SiegeSoldier(man, false); this.man.setKit('rifleman'); this.man.setFar(this.far); this.scene.add(this.man.root); this.man.reset(MAN.x, MAN.z, -1.2) }
+    if (man) { this.man = new SiegeSoldier(man, false); this.man.setKit('rifleman'); this.man.setFar(this.far); this.scene.add(this.man.root); this.man.reset(big ? PAIR.man.x : MAN.x, big ? PAIR.man.z : MAN.z, -1.2) }
     this.restart(); this.last = this.clock(); this.loop()
   }
 
@@ -92,7 +95,7 @@ export class SiegeNestStage {
 
   private restart(): void {
     this.t = this.run = this.stopN = this.turn = 0; this.dead = this.bitten = false; this.pack!.clear(); this.grit.clear(); this.lumps.clear(); this.blasts.clear(); this.mounds?.clear(); this.shimmers.clear(); this.thrown = 0
-    Object.assign(this.me, { x: 0, z: 0, vx: 0, vz: 0, face: 0.6 })
+    Object.assign(this.me, { x: 0, z: 0, vx: 0, vz: 0, face: 0.6 }); if (this.kind === 'delver') { const q = round(0); Object.assign(this.me, { x: q.x, z: q.z, face: q.a }) }
     this.many.forEach((m, i) => { const p = packPlace(i, 0); Object.assign(m, { x: p.x, z: p.z, vx: 0, vz: 0, face: i }) })
   }
   setGait(g: string): void {
@@ -152,7 +155,7 @@ export class SiegeNestStage {
         if (was < 0.4 && this.actT >= 0.4) { p.strike('me'); this.from = { x: m.x, z: m.z } } const s = this.actT - 0.42 - SCRAPE_S; if (s > 0 && s < 3 && charge(m, dt, s, this.from, a === 'wall')) p.wall('me')
       } else if (a === 'ram') gnaw = this.actT < 3.4
       else if (a === 'dig') { under = this.actT > 0.4 && this.actT < 2.3 } else if (a === 'gnaw') { gnaw = this.actT < 3.6; const k = this.actT % 1; if (gnaw && this.actT > 0.4 && Math.abs(k - 0.4) < dt / 2) this.sounds.gnaw(0, 0) } else if (a === 'look') look = this.actT < 4.5
-      else if (a === 'hit') { for (const [t, q] of [[0.3, 0], [0.9, Math.PI], [1.5, Math.PI / 2]] as const) if (was < t && this.actT >= t) { const w = m.face + Math.PI + q, dx = Math.sin(w), dz = Math.cos(w); p.hit('me', dx, dz); this.grit.kick(m.x - dx * 0.2, m.z - dz * 0.2, dx, dz, 3, 1.2, 0.035) } }
+      else if (a === 'hit') { for (const [t, q] of [[0.3, 0], [0.9, Math.PI], [1.5, Math.PI / 2]] as const) if (was < t && this.actT >= t) { const w = m.face + Math.PI + q, dx = Math.sin(w), dz = Math.cos(w); if (this.kind === 'plateback') this.plates[p.plated('me', dx, dz) ? 'plate' : 'hide'](m.x - dx * (q ? 0.75 : 1), 0.75, m.z - dz * (q ? 0.75 : 1), dx, dz); else this.grit.kick(m.x - dx * 0.2, m.z - dz * 0.2, dx, dz, 3, 1.2, 0.035); p.hit('me', dx, dz) } }
       else if (a === 'death' || a === 'fall') {
         if (was < 0.35 && this.actT >= 0.35) { const k = a === 'death' ? -1 : 1, dx = Math.sin(m.face) * k, dz = Math.cos(m.face) * k; p.hit('me', dx, dz); p.die('me', dx, dz); this.dead = true; this.sounds.die(0, 0); this.grit.kick(m.x, m.z, dx, dz, 4, 1.3, 0.04) }
       } else if (!a) { if (this.gait === 'rush') { const w = rush(m, dt, this.t, this.from); if (w === 'strike') p.strike('me'); else if (w) p.wall('me') } else if (this.gait === 'hunt') under = this.hunt(m, dt); else this.roam(m, dt) }
@@ -163,18 +166,21 @@ export class SiegeNestStage {
       }
       if (!this.dead) p.set('me', { x: m.x, y: m.z, vx: m.vx, vy: m.vz, a: Math.PI / 2 - m.face, look, gnaw, under })
     }
-    this.man?.update(dt, MAN.x, MAN.z, 0, 0, this.gait === 'pack' && !a ? -1.2 : Math.atan2(m.x - MAN.x, m.z - MAN.z), { firing: false })
-    p.update(dt); this.mounds?.update(dt); this.shimmers.update(dt); this.grit.update(dt); this.lumps.update(dt); this.blasts.update(dt); this.sounds.update(dt)
+    const by = this.kind === 'delver' ? PAIR.man : MAN
+    if (this.beside) { const q = PAIR.scuttler; this.beside.set('s', { x: q.x, y: q.z, vx: 0, vy: 0, a: Math.PI / 2 - q.a }); this.beside.update(dt) }
+    this.man?.update(dt, by.x, by.z, 0, 0, this.gait === 'pack' && !a ? -1.2 : Math.atan2(m.x - by.x, m.z - by.z), { firing: false })
+    p.update(dt); this.mounds?.update(dt); this.shimmers.update(dt); this.grit.update(dt); this.plates.update(dt); this.lumps.update(dt); this.blasts.update(dt); this.sounds.update(dt)
     const e = 1 - Math.exp(-dt * 8), far = (this.gait === 'pack' || this.gait === 'duel' || this.gait === 'rush') && !a, wide = a === 'far' || a === 'blast' || a === 'wall' || a === 'miss', toMan = a === 'bite' || a === 'throw' || a === 'snap' || (this.gait === 'hunt' && !a), hole = a === 'climb'
     const tx = far || wide ? (this.gait === 'duel' && !a ? (MAN.x + m.x) / 2 : wide ? (a === 'wall' ? 2 : a === 'miss' ? m.x : 0) : this.gait === 'rush' ? 1.8 : 0.6) : hole ? (HOLE.x + m.x) / 2 : toMan ? (m.x + MAN.x) / 2 : m.x, tz = a === 'miss' ? m.z : a === 'wall' || (this.gait === 'rush' && !a) ? 1.3 : far || wide ? 0.7 : hole ? (HOLE.z + m.z) / 2 : toMan ? (m.z + MAN.z) / 2 : m.z
     if (!a && !far && !toMan) { this.cx = tx; this.cz = tz } else { this.cx += (tx - this.cx) * e; this.cz += (tz - this.cz) * e }
-    this.wide += ((this.kind === 'plateback' && (far || wide) ? 2.9 : a === 'far' ? 4.2 : far || wide ? 3.2 : a === 'throw' ? 2 + 1.3 * Math.abs(Math.cos(m.face)) : hole || a === 'bite' || a === 'snap' ? 1.6 : this.gait === 'hunt' && !a ? 1.8 : this.kind === 'plateback' ? 1.9 : this.kind === 'slinger' ? 1.4 : 1) - this.wide) * e
+    this.wide += ((this.kind === 'delver' ? 3.4 : this.kind === 'plateback' && (far || wide) ? 2.9 : a === 'far' ? 4.2 : far || wide ? 3.2 : a === 'throw' ? 2 + 1.3 * Math.abs(Math.cos(m.face)) : hole || a === 'bite' || a === 'snap' ? 1.6 : this.gait === 'hunt' && !a ? 1.8 : this.kind === 'plateback' ? 1.9 : this.kind === 'slinger' ? 1.4 : 1) - this.wide) * e
     if (this.block) this.block.visible = a === 'wall' || (this.gait === 'rush' && !a)
     if (a && this.actT >= ((this.kind === 'plateback' && PLATEBACK_ACTION_S[a]) || ACTION_S[a])) { this.finish('done'); if (this.dead) this.restart(); this.onState() }
   }
   private roam(m: Mover, dt: number): void {
     const g = this.gait
     if (g === 'duel') return this.duel(m, dt)
+    if (this.kind === 'delver') { if (g === 'spin') turnRound(m, this.t, dt); else if (g !== 'idle') { this.run += paceAt(this.t, g === 'stop') * dt; goRound(m, dt, this.run) } return }
     if (this.show.speed[g]) { // round a figure eight, exactly at the speed
       const v = this.show.speed[g] * Math.min(1, this.t / 0.35), r = loopR(this.show.speed[g]); this.run += v * dt; const q = eight(this.run, r), was = { x: m.x, z: m.z }
       m.x = q.x; m.z = q.z; m.vx = (m.x - was.x) / dt; m.vz = (m.z - was.z) / dt; m.face = g === 'back' ? q.a + Math.PI : q.a
@@ -215,6 +221,7 @@ export class SiegeNestStage {
     if (what === 'warn') { this.sounds.warn(x - this.cx, z - this.cz); return }
     if (what === 'wall') { this.sounds.boom(x - this.cx, z - this.cz); const r = 1.0; this.grit.puff(x + s * r, z + c * r, 0.7, 0.5, 0.9, 0.5); for (let i = 0; i < 9; i++) { const k = (i - 4) * 0.16; this.grit.stone(x + s * r + c * k, 0.5 + (i % 3) * 0.25, z + c * r - s * k, -s * (0.9 + (i % 3) * 0.5) + c * k, 1.1 + (i % 4) * 0.3, -c * (0.9 + (i % 3) * 0.5) - s * k, 0.03 + (i % 3) * 0.015) } }
     if (what === 'sink') for (let i = 0; i < 5; i++) this.grit.puff(x + Math.sin(i * 1.26) * 0.25, z + Math.cos(i * 1.26) * 0.25, 0.42, 0.34, 1.2)
+    if (what === 'rake' && this.kind === 'plateback') { if (!onSteel(x - s * 0.9)) { this.grit.kick(x - s * 0.9, z - c * 0.9, -s, -c, 6, 1.9, 0.05); for (const k of [0, 0.35]) this.grit.puff(x - s * (0.95 + k) + c * 0.25, z - c * (0.95 + k) - s * 0.25, 0.5, 0.5, 0.75, 0, -s * 1.3, -c * 1.3) } return }
     if (what === 'rake' && !onSteel(x)) { this.grit.kick(x + s * 0.75, z + c * 0.75, -s, -c, 4, 1.1, 0.035); this.grit.puff(x + s * 0.75, z + c * 0.75, 0.24, 0.22, 0.5) }
     if (what === 'brake' && !onSteel(x)) this.grit.kick(x + s * 0.35, z + c * 0.35, s, c, 3, 1.3, 0.035)
   }
@@ -230,7 +237,7 @@ export class SiegeNestStage {
   }
 
   dispose(): void {
-    cancelAnimationFrame(this.raf); this.finish('interrupted'); this.sounds.dispose(); this.shimmers.clear(); this.mounds?.dispose(); this.grit.dispose(); this.lumps.dispose(); this.blasts.dispose()
+    cancelAnimationFrame(this.raf); this.finish('interrupted'); this.sounds.dispose(); this.shimmers.clear(); this.mounds?.dispose(); this.beside?.dispose(); this.grit.dispose(); this.plates.dispose(); this.lumps.dispose(); this.blasts.dispose()
     if (this.man) this.man.root.removeFromParent()
     this.pack?.dispose()
     this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose() })

@@ -9,10 +9,12 @@ import clipData from './siegeScuttlerClips.json'
 import slingerData from './siegeSlingerClips.json'
 import moundjawData from './siegeMoundjawClips.json'
 import platebackData from './siegePlatebackClips.json'
+import delverData from './siegeDelverClips.json'
 import { SCUTTLER_KIND, ScuttlerMotion } from './siegeScuttler'
 import { SLINGER_KIND, SlingerMotion } from './siegeSlinger'
 import { DIG_AHEAD, MOUNDJAW_KIND, MoundjawMotion } from './siegeMoundjaw'
 import { PLATEBACK_KIND, PlatebackMotion } from './siegePlateback'
+import { DELVER_KIND, DelverMotion } from './siegeDelver'
 import type { SiegeMounds } from './siegeMounds'
 import { makeRig, smooth, type CreatureClips, type CreatureDust, type CreatureKind, type CreatureMotion, type CreatureRig } from './siegeCreatureMotion'
 
@@ -35,6 +37,7 @@ export const loadScuttler = (url: (u: string) => string = (u) => u): Promise<Cre
 export const loadSlinger = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'slinger', slingerData, SLINGER_KIND, (r, s) => new SlingerMotion(r, s))
 export const loadMoundjaw = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'moundjaw', moundjawData, MOUNDJAW_KIND, (r, s) => new MoundjawMotion(r, s))
 export const loadPlateback = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'plateback', platebackData, PLATEBACK_KIND, (r, s) => new PlatebackMotion(r, s))
+export const loadDelver = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'delver', delverData, DELVER_KIND, (r, s) => new DelverMotion(r, s))
 /** the loaded file's three shapes, their bones in the clips' order */
 export function assembleCreature(scene: THREE.Object3D, clips: CreatureClips, kind: CreatureKind, make: CreatureArt['make'], map: THREE.Texture, normal: THREE.Texture): CreatureArt {
   const shape = (n: string) => {
@@ -66,7 +69,7 @@ ${normals ? '#include <beginnormal_vertex>\n objectNormal = mat3(skinM) * object
   const paint = new THREE.MeshStandardMaterial({ map: art.map, normalMap: art.normal, normalScale: new THREE.Vector2(1, -1), vertexColors: true, roughness: 0.82, metalness: 0 })
   paint.onBeforeCompile = (s) => {
     skin(s, true)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBeast; varying float vWet;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .45, vWet);').replace('#include <map_fragment>', `${GRAIN}\n#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), (1. - smoothstep(.6, .95, vBeast.x)) * .7) * vBeast.x;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBeast; varying float vWet;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .45, vWet);').replace('#include <map_fragment>', `${GRAIN}\n#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), (1. - clamp((vBeast.x - .6) / .35, 0., 1.)) * .7) * vBeast.x;`)
   }
   paint.customProgramCacheKey = () => 'siege-creature'
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
@@ -133,6 +136,8 @@ export class CreaturePack {
   /** its charge met a wall, now */
   wall(id: string): void { this.byId.get(id)?.m.wall() }
   hit(id: string, dx: number, dy: number): void { this.byId.get(id)?.m.hit(dx, dy) }
+  /** does a shot that flew along (dx, dy) land on its plate (SiegePlateHits)? */
+  plated(id: string, dx: number, dy: number): boolean { return this.byId.get(id)?.m.plated(dx, dy) ?? false }
   gone(id: string): void { const b = this.byId.get(id); if (b) { this.byId.delete(id); b.on = false } }
   /** It falls away from the shot. The body is its own from now on. */
   die(id: string, dx: number, dy: number): void {
@@ -152,7 +157,7 @@ export class CreaturePack {
   /** makes `n` of them behind the loading screen */
   warm(n: number): void { for (let i = this.all.length; i < Math.min(n, CREATURES + CARCASSES); i++) this.all.push(new Beast(this.art.make(this.art.rig, (i * 0.618034) % 1), i)) }
   /** what the camera sees: its middle, and half its width and depth on the ground */
-  view(x: number, y: number, halfW: number, halfH: number): void { this.cx = x; this.cz = y; this.hw = halfW + 1.5; this.hh = halfH + 1.5 }
+  view(x: number, y: number, halfW: number, halfH: number): void { this.cx = x; this.cz = y; const more = 1.5 * (this.art.rig.kind.big ?? 1); this.hw = halfW + more; this.hh = halfH + more }
 
   update(dt: number): void {
     const r = this.ranked; r.length = 0
@@ -178,7 +183,7 @@ export class CreaturePack {
         else this.told(b, t, was)
       }
       if (m.below && !b.dead) continue
-      const gone = smooth(b.age, LIE_S + 0.25, LIE_S + SINK_S) * (b.dead ? 1 : 0), light = b.light * (b.dead ? 1 - 0.42 * smooth(b.age, 0.1, 0.8) : 1)
+      const gone = smooth(b.age, LIE_S + 0.25, LIE_S + SINK_S) * (b.dead ? 1 : 0), light = b.light * (b.dead ? 1 - 0.42 * smooth(b.age, 0.1, 1) : 1)
       this.put(this.batch[b.far ? 1 : 0], b, light, gone); if (sinking < 0.3) this.put(this.batch[2], b, light, gone)
     }
     this.bones.needsUpdate = this.posed > 0

@@ -56,6 +56,9 @@ export class PlatebackMotion extends CreatureMotion {
   /** its charge ends against something that holds: a wall, a rock, a closed gate */
   override wall(): void { if (this.state === 'charge' || this.state === 'skid') this.walled = true }
 
+  /** the front 120 degrees; not before it stands beside its hole */
+  override plated(dx: number, dz: number): boolean { return !this.dead && this.state !== 'climb_out' && -(dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw)) >= Math.hypot(dx, dz) * 0.5 }
+
   protected goal(name: string, v: number, along: number, go: boolean, off: number, o: CreatureOrders): string {
     if (name === 'scrape') { this.walled = false; return 'charge' } // once it scrapes it runs to its end
     if (name === 'charge' || name === 'skid') {

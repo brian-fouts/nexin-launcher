@@ -25,6 +25,10 @@ export type CreatureKind = {
   channels: number
   /** how many legs, the bone the first begins at (three bones a leg), the first leg that hangs on the rear (bone 2) */
   legs: number; leg0: number; rearLeg: number
+  /** the bone each leg hangs on, where there are more than two; rounds of steps a second on the spot, where it isn't 1.6 */
+  legOn?: readonly number[]; beat?: number
+  /** how many times bigger its steps on the spot are than a small creature's, and so their time */
+  big?: number
   /** how much higher than the others each foot swings, where they differ */
   high?: readonly number[]
   /** the two halves of a walk: which one each foot steps with */
@@ -200,6 +204,8 @@ export abstract class CreatureMotion {
   strike(): void { if (!this.dead) this.striking = true }
   /** it ran into something that holds (a Plateback's charge) */
   wall(): void { /* the others never do */ }
+  /** does a shot flying along (dx, dz) land on its plate? */
+  plated(_dx: number, _dz: number): boolean { return false }
   hit(dx: number, dz: number): void {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw)
     const front = dx * s + dz * c <= 0; this.hitClip = this.rig.clips.clips[front ? 'hit_front' : 'hit_back']; this.hitK = front && this.speed < STAND ? this.kind.hard : 1; // nothing else moves then: it must still be seen
@@ -240,7 +246,7 @@ export abstract class CreatureMotion {
     const now = this.state, gait = now in C.gaits
     this.run += ((now === 'run' ? 1 : 0) - this.run) * ease(now === 'run' ? 0.07 : 0.05)
     this.haste += ((now === 'brake' ? 1.25 : 1) - this.haste) * ease(0.04)
-    const beat = (v > STAND ? K.cadence(v) : 1.6 + Math.min(1.6, Math.abs(this.om) * 0.35)) * (0.96 + 0.08 * this.seed) * this.haste
+    const beat = (v > STAND ? K.cadence(v) : (K.beat ?? 1.6) + Math.min(K.beat ?? 1.6, Math.abs(this.om) * 0.35)) * (0.96 + 0.08 * this.seed) * this.haste
     if (gait) this.phase = frac(this.phase + beat * dt)
     this.curves(dt)
     this.gapT += dt
@@ -298,14 +304,14 @@ export abstract class CreatureMotion {
       const on = W.on[l] + run * (frac(Q.on[l] - W.on[l] + 0.5) - 0.5), ph = frac(this.phase - on), down = ph < len
       const F = W.feet[l], G = Q.feet[l], rx = gait ? F[0] + (G[0] - F[0]) * run : F[0], rz = gait ? F[1] + (G[1] - F[1]) * run : F[1]
       if (this.planted[l]) {
-        let go = false, dur = 0.12, high = 0.06
+        const big = K.big ?? 1; let go = false, dur = 0.12 * big, high = 0.06 * big
         if (gait) { if (!down) { go = true; dur = Math.max(0.045, (1 - ph) / beat); high = lift } }
         else { // standing: a foot out of its place steps back, three at a time at most
           const c = Math.cos(yaw), n = Math.sin(yaw), d = Math.hypot(this.fx[l] - this.x - rx * c - rz * n, this.fz[l] - this.z + rx * n - rz * c)
-          if (d > TIDY) { go = true; for (let j = 0; j < LEGS; j++) if (!this.planted[j] && K.group[j] !== K.group[l]) go = false }
+          if (d > TIDY * big) { go = true; for (let j = 0; j < LEGS; j++) if (!this.planted[j] && K.group[j] !== K.group[l]) go = false }
         }
-        if (!go && this.across(l)) { go = true; dur = 0.075; high = 0.085 } // it would cross head or shell
-        if (!go && this.reachK[l] > 1.0) { go = true; dur = 0.08; high = 0.07 } // the leg can't hold it any longer
+        if (!go && this.across(l)) { go = true; dur = 0.075 * big; high = 0.085 * big } // it would cross head or shell
+        if (!go && this.reachK[l] > 1.0) { go = true; dur = 0.08 * big; high = 0.07 * big } // the leg can't hold it any longer
         if (go) this.lift(l, dur, high)
       }
       if (!this.planted[l]) {
@@ -377,9 +383,9 @@ export abstract class CreatureMotion {
     for (let i = 0; i < 3; i++) P[b * 3 + i] = P[p * 3 + i] + R[o + i * 3] * x + R[o + i * 3 + 1] * y + R[o + i * 3 + 2] * z
   }
   private legs(): void {
-    const R = this.R, P = this.P, rig = this.rig, rest = rig.rest, { legs: LEGS, leg0: LEG0, rearLeg } = this.kind
+    const R = this.R, P = this.P, rig = this.rig, rest = rig.rest, { legs: LEGS, leg0: LEG0, rearLeg, legOn } = this.kind
     for (let l = 0; l < LEGS; l++) {
-      const b = LEG0 + l * 3, p = l >= rearLeg ? REAR : BODY, o = p * 9, hx = rest[b * 3] - rest[p * 3], hy = rest[b * 3 + 1] - rest[p * 3 + 1], hz = rest[b * 3 + 2] - rest[p * 3 + 2]
+      const b = LEG0 + l * 3, p = legOn ? legOn[l] : l >= rearLeg ? REAR : BODY, o = p * 9, hx = rest[b * 3] - rest[p * 3], hy = rest[b * 3 + 1] - rest[p * 3 + 1], hz = rest[b * 3 + 2] - rest[p * 3 + 2]
       const x = P[p * 3] + R[o] * hx + R[o + 1] * hy + R[o + 2] * hz, y = P[p * 3 + 1] + R[o + 3] * hx + R[o + 4] * hy + R[o + 5] * hz, z = P[p * 3 + 2] + R[o + 6] * hx + R[o + 7] * hy + R[o + 8] * hz
       let fx = this.fx[l], fy = this.fy[l], fz = this.fz[l]
       const k = this.tuck[l]
