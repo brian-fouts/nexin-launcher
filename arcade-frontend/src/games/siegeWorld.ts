@@ -96,6 +96,8 @@ export class Others {
   readonly men = new Map<number, Man>();
   /** the server's step that is shown now; runs evenly, whenever the messages come */
   clock = NaN;
+  /** how far somebody in view moved on the screen in each of the last steps (m), for the measurements */
+  readonly off: number[] = [];
   constructor(private m: SiegeMap) {}
 
   /** An update: your team (always all of it) and the enemies you see now. `seen(x, y)`: is this place on your screen and in plain sight? Who
@@ -122,7 +124,7 @@ export class Others {
     this.clock++;
     for (const q of this.men.values()) {
       const a = this.at(q), b = this.at(q, 1); q.a += wrap(q.ta - q.a) * 0.45;
-      if (q.ghost) q.vx = q.vy = 0; else { q.vx = (b.x - a.x) / DT; q.vy = (b.y - a.y) / DT; }
+      if (q.ghost) q.vx = q.vy = 0; else { this.off.push(Math.hypot(b.x - a.x, b.y - a.y)); if (this.off.length > 900) this.off.shift(); q.vx = (b.x - a.x) / DT; q.vy = (b.y - a.y) / DT; }
       this.fade(q);
     }
   }
