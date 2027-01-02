@@ -318,6 +318,8 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 
   Ways in metres: 6% shorter than before, 1.7% longer than the shortest there is. The worst of 200 was 8.6 m (17%) longer than before. A press of the key may ask `cuts` for up to 12 places.
   Bot matches, 16 bots, 2 or 3 minutes, before and now with the same seeds: standing 3 s or more with somewhere to go, 23 times in ten matches on today's two maps, now never; on the stand-in 10 times in two matches, now never.
+  With 8 cars parked about the map (ten matches, step 7 merged) it happened 9 times: beside a wall the straight line to the car's corner led into that wall, or the car filled the passage. Bots now go round a car they see as round
+  something built, by the cells near by and only to where the way on doesn't lead into it again, and look for another way altogether when it fills a passage. Now never; all bots a step 0.28 to 0.49 ms, 95% 0.87 to 1.35.
 
 ## Step 7 as built (2027-01-02)
 - **Files:** `siege_cars.py` (building, seats, driving, damage), the shared driving step `roll`, `gap`, `shove` in `siege_move.py` and `siegeMoveLogic.ts` (same fixture), `siegeCars.ts` (others' cars, what V does), `Me.ride` in `siegeWorld.ts` (the one you drive).

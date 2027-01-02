@@ -591,6 +591,25 @@ def test_a_bot_walks_round_a_parked_car_and_never_rides():
     assert not b.rides and c.seats == [None, None]
 
 
+def test_a_bot_gets_past_a_car_between_it_and_walls_from_every_side():
+    """Beside a wall the straight line to the vehicle's corner may lead through that wall: it stood there for good (found in ten matches with cars parked about)."""
+    from arcade.games.siege_bots import Goal
+    for x, y, goal in ((75.4, 26.7, (69, 30)), (75.0, 27.0, (66, 31)), (75.7, 26.4, (64, 28)), (69.5, 31.5, (76, 25))):
+        g = game(1, soldiers=2)
+        put(g, "p1", 20, 90)
+        (b,) = bots(g)
+        ready(g, 73.38, 29.87, math.pi / 2)
+        b.x, b.y, b.queue = x, y, type(b.queue)()
+        g.brains[b.pid].shop_at = None
+        g.bot_goal = lambda s: Goal(*goal)
+        for _ in range(8 * D.TICK):
+            g.step(D.DT)
+            if math.hypot(b.x - goal[0], b.y - goal[1]) < 1.5:
+                break
+        else:
+            raise AssertionError((x, y, goal, b.x, b.y))
+
+
 def test_a_bot_shoots_at_a_car_with_somebody_in_it_and_jumps_from_it():
     g = game(1, soldiers=2, bot_skill="hard")
     put(g, "p1", 30, 32)
