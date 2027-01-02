@@ -18,21 +18,6 @@ describe("launch + urls", () => {
       expect(wsUrl({ protocol: "http:", host: "h" }, bad)).toBe("ws://h/ws/arcade/een/?ticket=t&session_id=s");
     }
   });
-  it("routes the socket to the release that holds the session (?r=<tag>, step 16)", () => {
-    const l = parseLaunch("/castle-squabble", "?ticket=abc&session_id=s1&r=0123456789ab");
-    expect(l.release).toBe("0123456789ab");
-    expect(wsUrl({ protocol: "https:", host: "arcade.x.com" }, l))
-      .toBe("wss://arcade.x.com/r/0123456789ab/ws/arcade/castle-squabble/?ticket=abc&session_id=s1");
-  });
-  it("ignores a release that isn't an image tag", () => {
-    for (const r of ["../internal", "ABC123DEF456", "12", "0123456789ab/x"]) {
-      const l = parseLaunch("/chonk-sticks", `?ticket=t&session_id=s&r=${encodeURIComponent(r)}`);
-      expect(l.release).toBe("");
-      expect(wsUrl({ protocol: "http:", host: "h" }, l)).toBe("ws://h/ws/arcade/chonk-sticks/?ticket=t&session_id=s");
-    }
-    expect(wsUrl({ protocol: "http:", host: "h" }, { slug: "x", ticket: "t", sessionId: "s", release: "../x" }))
-      .toBe("ws://h/ws/arcade/x/?ticket=t&session_id=s");
-  });
   it("finds the launcher", () => {
     expect(launcherUrl("arcade.loki-console.com")).toBe("https://matchmaker.loki-console.com/");
     expect(launcherUrl("localhost:5300")).toBe("https://matchmaker.loki-console.com/");

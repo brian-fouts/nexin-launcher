@@ -86,7 +86,7 @@ class GameServer:
     watchers_max: int
     settings_schema: list
     last_heartbeat: float
-    release: str = ""  # the game's image tag (release-based deploys, feedback 2026-12-08 step 16)
+    release: str = ""  # the game's image tag, when a game tells it
     draining: bool = False  # a newer release took over: keeps its sessions, gets no new ones
     registered_at: float = 0.0
     drain_only: bool = False  # pre-lobby, let in only because it drained (spec §13 step 8): never serves again
@@ -96,7 +96,7 @@ class GameServer:
     # the game's SDK plays a lobby lineup for a non-roster-locked game and still takes drop-ins (feedback 2026-12-17
     # step 3). Without it (an older SDK would lock the roster to the lineup) such a game launches at Create (R3).
     lineup_drop_in: bool = False
-    capacity: int = 0  # games it holds at once (an autoscaled fleet, docs/game-servers.md); 0 = no limit
+    capacity: int = 0  # games it holds at once (docs/game-servers.md); 0 = no limit
     # On demand (docs/game-servers.md): a title is no server but what the game announced about itself ("checkers/
     # game-backend": the template its servers are made from). It is always listed and never holds a session.
     title: str = ""
@@ -320,8 +320,6 @@ class Registry:
         with self._lock:
             if mode == "singleton":
                 # One world per singleton game: a new registration replaces the old server (covers restarts).
-                # Not release-aware: a new release would drop a draining release's world. The SDK refuses release=
-                # for singleton games until this keeps draining servers (feedback 2026-12-08 step 16, CTO A3).
                 for sid in [s.server_id for s in self.servers.values() if s.game_id == game_id]:
                     self._drop_server(sid)
             server = GameServer(
@@ -409,8 +407,8 @@ class Registry:
         return [s for s in live if not s.draining] or [s for s in live if not s.drain_only][:1]
 
     def with_room(self, game_id: str, now: float) -> list[GameServer]:
-        """The fleet servers that can take another game: the fullest first (so the others empty and can go), then the
-        newest. Empty when every one is full: the autoscaler is adding one."""
+        """The servers that can take another game: the fullest first (so the others empty and can go), then the
+        newest. Empty when every one is full."""
         with self._lock:
             servers = [s for s in self.serving_servers(game_id, now) if s.capacity and not s.draining]
             live = {s.server_id: 0 for s in servers}

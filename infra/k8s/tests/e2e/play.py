@@ -18,7 +18,7 @@ MM = "http://matchmaker-backend.matchmaker:8000/api/v2/"
 NAMESPACE = {"checkers": "checkers", "holdem": "holdem", "tower-defense": "towerdefense"}
 STARTED = []  # how long Start took
 name, game = sys.argv[1], (sys.argv[2:] or ["checkers"])[0]
-ROUTER = (f"game-router.{NAMESPACE.get(game, 'arcade')}", 80)
+ROUTER = ("game-router.matchmaker", 80)
 PATH = game if game in NAMESPACE else f"arcade/{game}"
 
 

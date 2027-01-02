@@ -8,9 +8,13 @@ check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo 
 
 DEPLOY_LIB_ONLY=1 . "$DIR/deploy.sh"
 set +e +o pipefail
-check "namespace: tower defense" towerdefense "$(namespace_for tower-defense-frontend)"
+check "namespace: tower defense" towerdefense "$(namespace_for tower-defense-backend)"
 check "namespace: hold'em" holdem "$(namespace_for holdem-backend)"
-check "namespace: arcade" arcade "$(namespace_for arcade-frontend)"
+check "namespace: arcade" arcade "$(namespace_for arcade-backend)"
+for s in game-frontend holdem-frontend tower-defense-frontend arcade-frontend; do
+  check "$s: on the games' one web server" "matchmaker games games-web" "$(namespace_for "$s") $(folder_of "$s") $(deployment_of "$s")"
+done
+check "the launcher's page has its own" "matchmaker matchmaker matchmaker-frontend" "$(namespace_for matchmaker-frontend) $(folder_of matchmaker-frontend) $(deployment_of matchmaker-frontend)"
 check "namespace: checkers"      checkers     "$(namespace_for game-backend)"
 check "namespace: matchmaker"    matchmaker   "$(namespace_for matchmaker-backend)"
 namespace_for discord-bot > /dev/null 2>&1; check "namespace: undeployed service refused" 1 $?
@@ -170,6 +174,9 @@ check "verify-art fail: says it rolled back" 1 "$(grep -c 'ROLLED BACK matchmake
 check "verify-art: passes --since the replaced tag and --at the image's own; services without art.lock skipped" "--at a --since 111111111111 matchmaker-frontend|--at b --since  arcade-frontend" "$(paste -sd'|' - < "$T/verify.log")"
 : > "$SSH_LOG"; (cd "$V" && verify_art_step "arcade-frontend x/r:b" > /dev/null 2>&1); check "verify-art pass: step passes" 0 $?
 check "verify-art pass: nothing rolled back" 0 "$(grep -c 'rollout undo' "$SSH_LOG")"
+mkdir -p "$V/tower-defense-frontend" && touch "$V/tower-defense-frontend/art.lock"; verify_art() { return 1; }; : > "$SSH_LOG"
+(cd "$V" && verify_art_step "tower-defense-frontend x/r:a" "arcade-frontend x/r:b" > /dev/null 2>&1)
+check "verify-art fail on two game pages: their one web server is undone once, not back and forth" "1" "$(grep -c 'kubectl -n matchmaker rollout undo deploy/games-web' "$SSH_LOG")"
 ssh() { return 1; }
 out=$(cd "$V" && verify_art_step "matchmaker-frontend x/r:a" 2>&1); check "verify-art fail + failed undo: step still fails" 1 $?
 check "verify-art fail + failed undo: says to undo by hand" 1 "$(grep -c 'ROLLBACK OF matchmaker-frontend FAILED' <<< "$out")"

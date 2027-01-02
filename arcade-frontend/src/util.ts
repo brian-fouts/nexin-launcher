@@ -8,26 +8,22 @@ export const COLORS = ["#d62828", "#2f6fdf", "#1f8a3c", "#f2c230", "#f07a1a", "#
 export const color = (i: number) => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
 
 /** `server` = the server of this match, from the launcher's `?p=` (its address, docs/game-servers.md): the socket goes to
- *  /p/<address>/ws/.... `release` (until the last match started before 2027-01-02 is over) = the backend release (image tag) holding this session, from the launcher's `?r=` (release-based
- *  deploys, feedback 2026-12-08 step 16): the socket goes to /r/<tag>/ws/... so a reconnect reaches the same pod even
- *  after a newer release took over. Empty (old links, bad value) = /ws/..., the newest release. */
-export interface Launch { slug: string; ticket: string; sessionId: string; release?: string; server?: string }
+ *  /p/<address>/ws/.... Empty (local play, a bad value) = /ws/.... */
+export interface Launch { slug: string; ticket: string; sessionId: string; server?: string }
 
-const RELEASE = /^[0-9a-f]{7,40}$/;
 const SERVER = /^\d{1,3}(-\d{1,3}){3}$/;
 
 export function parseLaunch(pathname: string, search: string): Launch {
   const slug = (pathname.split("/").filter(Boolean)[0] || "").toLowerCase();
   const q = new URLSearchParams(search);
-  const r = q.get("r") || "", p = q.get("p") || "";
-  return { slug, ticket: q.get("ticket") || "", sessionId: q.get("session_id") || "", release: RELEASE.test(r) ? r : "", server: SERVER.test(p) ? p : "" };
+  const p = q.get("p") || "";
+  return { slug, ticket: q.get("ticket") || "", sessionId: q.get("session_id") || "", server: SERVER.test(p) ? p : "" };
 }
 
 export function wsUrl(loc: { protocol: string; host: string }, l: Launch): string {
   const proto = loc.protocol === "https:" ? "wss:" : "ws:";
   const q = new URLSearchParams({ ticket: l.ticket, session_id: l.sessionId });
-  const base = l.server && SERVER.test(l.server) ? `/p/${l.server}/ws`
-    : l.release && RELEASE.test(l.release) ? `/r/${l.release}/ws` : "/ws";
+  const base = l.server && SERVER.test(l.server) ? `/p/${l.server}/ws` : "/ws";
   return `${proto}//${loc.host}${base}/arcade/${encodeURIComponent(l.slug)}/?${q}`;
 }
 

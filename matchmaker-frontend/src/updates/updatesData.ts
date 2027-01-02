@@ -140,7 +140,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: [],
+    next: ['Every gun looks different in hands'],
     new: [
       { date: '2026-12-29', items: ['Hard bots react at human speed', 'Score only with your flag home', 'Same gadget keys always; new pictures', 'Guns stay in hands in fog', 'Start with the rapid-fire volley gun'] },
       { date: '2026-12-25', items: ['Bots never play for you'] },
@@ -166,7 +166,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: ['Bots team up to capture flags'],
     new: [
       { date: '2026-12-29', items: ['Hard bots react at human speed', 'Score only with your flag home', 'Lasers point where they fly', 'Framerate shows the slowest frame'] },
       { date: '2026-12-26', items: ['Bots switch jobs as the match changes', 'Bots dodge, better at higher difficulty', 'Bot weapon habits scale with difficulty', 'Allied ships block shots, lasers too', 'Pen: move to leave, laser works inside'] },

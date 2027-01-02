@@ -25,6 +25,11 @@ that needs more or less CPU than the others has its number in the title's `nexin
 `game-router` (nginx, two of them) passes to that pod. Its network rule allows game servers only. A restarted router keeps
 its open games until they are over, for up to a week (the preStop hook and `terminationGracePeriodSeconds`).
 
+**The pages** of all games come from one nginx, `games-web` (`infra/k8s/games`). Each game's page is still its own image, built
+and deployed by itself: it is mounted read-only, and `web.sh` takes the game's own `nginx.conf` with it. It lives in the
+launcher's namespace, as does the router: Traefik would need a restart, which cuts every open game, to watch a new one.
+A new page image, or one rolled back, restarts only this nginx, after the new one serves.
+
 ## When a match ends by itself, and long games
 
 | Rule | Default | A game sets it with |
@@ -46,8 +51,8 @@ moves, unless the game saves it.
    input and `on_idle=` for the warning (see `game-backend/games`). `RUN python -m compileall` in its Dockerfile.
 2. Frontend: the `?p=` route; keep the result up when the connection closes after it; show the idle warning.
 3. `<service>.title.yaml` next to its other manifests instead of the Deployment and Service; its namespace in `starter.yaml`
-   (`NAMESPACES`, Role, RoleBinding) and its pods in `game-router-outgoing` (`network-policies.yaml`); no `/api` and `/ws` in
-   the Ingress. `scripts/deploy.sh` sees the title file, waits for the publishing and removes the old Deployment.
+   (`NAMESPACES`, Role, RoleBinding) and its pods in `game-router-outgoing` (`network-policies.yaml`); its host in `games/ingress.yaml`
+   and its page in `games/web.yaml` and `web.sh`. `scripts/deploy.sh` sees the title file, waits for the publishing and removes the old Deployment.
 
 ## What still ends a game
 
