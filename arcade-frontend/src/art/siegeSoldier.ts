@@ -1,4 +1,4 @@
-// Nexin Siege's soldiers (docs/art/nexin-siege.md "Soldiers", "Movement"): three classes on one 38-bone rig, each near
+// Nexin Siege's soldiers (docs/art/nexin-siege.md "Soldiers", "Movement"): four classes on one 38-bone rig, each near
 // (3.3 to 3.8k triangles) and far (0.9k), and whatever gun they carry (siegeArtGuns.ts). The clips are baked into flat arrays once; each frame blends
 // the legs by the real velocity (siegeSoldierMotion.ts), lays the arms over them by the state graph
 // (siegeSoldierGraph.ts), turns the chest until the barrel points at the cursor, and holds planted feet where they
@@ -105,8 +105,8 @@ export function loadSoldier(url: (u: string) => string = (u) => u): Promise<Sold
 async function build(url: (u: string) => string): Promise<SoldierArt> {
   const gl = new GLTFLoader()
   const body = async (n: string) => { const [g, mask] = await Promise.all([gl.loadAsync(url(`/art/siege/${n}.glb`)), new THREE.TextureLoader().loadAsync(url(`/art/siege/${n}-mask.png`))]); mask.flipY = false; mask.colorSpace = THREE.NoColorSpace; mask.anisotropy = 4; return { ...g, mask } }
-  const [s, heavy, medic, arms] = await Promise.all([body('soldier'), body('heavy'), body('medic'), gl.loadAsync('/models/siege/arms.glb')])
-  return assembleSoldier(s.scene, s.animations, arms.scene, s.mask, { heavy: { body: heavy.scene, mask: heavy.mask }, medic: { body: medic.scene, mask: medic.mask } })
+  const [s, heavy, medic, engineer, arms] = await Promise.all([body('soldier'), body('heavy'), body('medic'), body('engineer').catch(() => null), gl.loadAsync('/models/siege/arms.glb')])
+  return assembleSoldier(s.scene, s.animations, arms.scene, s.mask, { heavy: { body: heavy.scene, mask: heavy.mask }, medic: { body: medic.scene, mask: medic.mask }, ...(engineer && { engineer: { body: engineer.scene, mask: engineer.mask } }) }) // no engineer in the art image yet: he is drawn as a rifleman
 }
 /** Puts the loaded parts together (the tests hand in a stick figure). */
 export function assembleSoldier(body: THREE.Object3D, anims: THREE.AnimationClip[], gun: THREE.Object3D, mask: THREE.Texture, more: Partial<Record<SoldierClass, { body: THREE.Object3D; mask: THREE.Texture }>> = {}): SoldierArt {
@@ -217,7 +217,7 @@ const MAG_OUT = [0.14, 0.75] as const
 /** the throw clip's second at which his arm is back, and how fast it plays */
 const THROW_FROM = 0.28, THROW_RATE = 1.35
 /** m: what he carries on his back keeps a class off the ground when he lies on it */
-const BACK: Record<SoldierClass, number> = { rifleman: 0, heavy: 0.13, medic: 0.12 }
+const BACK: Record<SoldierClass, number> = { rifleman: 0, heavy: 0.13, medic: 0.12, engineer: 0.17 }
 
 export class SiegeSoldier {
   readonly root = new THREE.Group()
@@ -401,7 +401,7 @@ export class SiegeSoldier {
     // recoil: the gun jumps back into the shoulder, twice a frame's worth at most
     const ga = GUN_ART[this.held], hold = (1 - w(2) - w(5)) * load
     const rec = Math.exp(-this.fireT * (ga.kick > 1.5 ? 12 : 22)) * (this.fireT < 0.5 ? 1 : 0)
-    v1.set(ga.off[0] * hold, ga.off[1] * hold, (ga.off[2] + pump * 0.1) * hold)
+    v1.set(ga.off[0] * hold, ga.off[1] * hold, (ga.off[2] + pump * (this.held === 'welder' ? 0.035 : 0.1)) * hold)
     if (rec > 0.01) v1.add(v2.set(0, 0.006 * ga.kick, -0.045 * rec * ga.kick))
     const carry = Math.min(1, w(2) + w(3) + w(5))
     if (tube) this.shoulder(v1, carry, w(5), wrap(aim - m.body)) // the tube never leaves his shoulder, whatever his arms do

@@ -1,23 +1,14 @@
 // Nexin Siege's soldier on his real skeleton: what a stick figure can't show (docs/art/nexin-siege.md checks 4 and 5).
 // The model is private art, so this runs wherever it has been fetched and is skipped elsewhere.
 // @ts-expect-error node only, as in favicon.test.ts
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import { SHOT_S, SiegeSoldier, assembleSoldier, type SoldierArt } from './siegeSoldier'
+import { bare } from './siegeBareGlb.fixture'
 import { MOVE, TWIST_MAX, WHIP, walkStep, wrap } from './siegeSoldierMotion'
 
 const BODY = 'public/art/siege/soldier.glb', GUN = 'public/models/siege/arms.glb', DT = 1 / 60
-/** a .glb without its pictures (node can't decode them) */
-async function bare(path: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
-  const b = new Uint8Array(readFileSync(path) as Uint8Array), n = new DataView(b.buffer).getUint32(12, true), j = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + n)))
-  for (const k of ['images', 'textures', 'samplers', 'materials', 'extensionsUsed', 'extensionsRequired']) delete j[k]
-  for (const m of j.meshes) for (const p of m.primitives) delete p.material
-  const t = new TextEncoder().encode(JSON.stringify(j)), len = Math.ceil(t.length / 4) * 4, rest = b.subarray(20 + n), all = new Uint8Array(20 + len + rest.length).fill(32), d = new DataView(all.buffer)
-  all.set(b.subarray(0, 20)); d.setUint32(8, all.length, true); d.setUint32(12, len, true); all.set(t, 20); all.set(rest, 20 + len)
-  return new GLTFLoader().parseAsync(all.buffer, '')
-}
 type Key = { x?: number; z?: number; aim: number; sprint?: boolean }
 const S = Math.sin, C = Math.cos
 const SCRIPTS: Record<string, (t: number) => Key> = {
