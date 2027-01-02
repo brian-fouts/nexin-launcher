@@ -73,6 +73,7 @@ def test_people_start_as_riflemen_and_no_squad_of_bots_has_two_medics_or_two_hea
         assert any(len(j) > 1 for j in squads.values())
         for jobs in squads.values():
             assert jobs.count("medic") < 2 and jobs.count("heavy") < 2 and "rifleman" in jobs
+            assert len(jobs) < 3 or {"heavy", "medic"} <= set(jobs)  # three have one of each
 
 
 # ------------------------------------------------------------------ holding the flag

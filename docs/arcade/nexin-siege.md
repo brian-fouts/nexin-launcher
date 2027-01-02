@@ -384,6 +384,7 @@ None of these holds up the first steps.
 | 15 | **No money back** | what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
 | 16 | **Choosing where you come back** | a click on the small map, or keys 1 to 4. The four tiles it had are now your second gun, grenades, medkits and the shop | when he has played |
 | 17 | **Large guns** | you carry one (assault or battle rifle, or the machine gun); launcher, shotgun and submachine gun come on top | when he has played |
+| 18 | **Length of a match with 1 flag** | bots win in 1 to 4 minutes: 33 s with the flag alone, 36 s for two. Holding for 50 s instead of 30 s would give about 4 minutes for pairs, but makes it harder to win alone | when you have played: longer, or good like this? |
 
 ## Plan v1
 

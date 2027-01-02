@@ -95,8 +95,8 @@ Up and down a shot comes from 8 m at most, so `8 / 0.72` = **11 m/s is the limit
 | Pistol | all, free | - | 1 | 8 | 3 | 24 | 8 | 1 | 12, 1.2 s | endless |
 | Assault rifle | rifleman, start | - | 5 | 10 | 5 | 50 | 12 | 1 | 30, 2 s | 0.5, 5 |
 | Battle rifle | rifleman | 500 | 6 | 27 | 2 | 54 | 14 | 0 | 15, 2 s | 0.5, 10 |
-| Submachine gun | all; start for medic, engineer, infiltrator | 100 | 3 | 6 | 7 | 42 | 9 | 1 | 35, 1.8 s | 0.5, 5 |
-| Shotgun | all but heavy | 300 | 4 | 8 x 7 | 1.1 | 62 | 6 | 1 | 6, 2.5 s | 0.5, 10 |
+| Submachine gun | all; start for medic, engineer, infiltrator | 100 | 3 | 6.5 | 7 | 45.5 | 9 | 1 | 35, 1.8 s | 0.5, 5 |
+| Shotgun | all but heavy | 300 | 4 | 7 x 7 | 1.1 | 54 | 6 | 1 | 6, 2.5 s | 0.5, 10 |
 | Heavy machine gun | heavy, start | - | 12 | 10 | 6 | 60 | 12 | 1 | 80, 4 s | 2, 10 |
 | Rocket launcher | heavy | 400 | 10 | 80; blast 60 to 20 within 2.5 m | 0.5 | 40 | 14 | 0 | 1, 2 s | 2 a rocket, 20 |
 | Plasma sniper | infiltrator | 500 | 8 | 85 | 0.4 | 34 | **19, up/down 9.5; scope 35** | 0 | 5, 3 s | 0.5, 15 |
@@ -343,3 +343,15 @@ and is cheap now. Both were tried on a scratch copy: no map problems, all 44 tes
 
 **Wait for real matches:** the hold time for small teams; whether the vault's four cells are too good once turrets come (step 5); whether the south-west corner of
 the Stacks (52 cells in all there that no doorway hits) becomes a hiding place; whether anyone goes to the outer bases with one flag; cover north and south of Keystone once the sniper exists.
+
+## 2027-01-02: the shotgun (game-designer's review of step 4)
+
+With step 4's first numbers the shotgun made 52 to 56% of bot kills. Partly the gun: three shots killed through every armour. Mostly the
+bots: nearly all bought one, drew it under 5 m, and their pauses between bursts cost a slow gun nothing. Changed: shotgun 8 -> 7 a pellet
+(plate takes 4 shots now), submachine gun 6 -> 6.5; bots draw the shotgun under 3.5 m and keep it to 4.5 m, pause as much with slow guns
+as with fast ones, half of them never buy one, and a squad gets one heavy and one medic before a second rifleman. The times to kill in the
+tables above are from before this change.
+
+16 bot matches afterwards (12 soldiers, 10 with 3 flags, 6 with 1; 1712 kills): battle rifle 27%, shotgun 19%, assault rifle 15%,
+grenades 14%, submachine gun 10%, machine gun 8%, launcher 7%. After minute 4: battle rifle 40% (goal: 35% at most), shotgun 29%.
+**To watch:** the battle rifle late in a match. The 1-flag matches lasted 1 to 4 minutes, often too short for the shop to matter.

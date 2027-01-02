@@ -224,6 +224,19 @@ def test_bots_buy_with_their_own_money_as_people_do():
     assert g.soldiers["p1"].job == "rifleman"
 
 
+def test_only_bots_that_like_it_buy_a_shotgun():
+    for likes in (True, False):
+        g = game(1, soldiers=12)
+        b = next(b for b in g.brains.values() if b.s.job == "rifleman")
+        b.close, b.s.pack.money = likes, 5000
+        for _ in range(8):  # as many visits to the shop
+            b.shop_at = g.t - 1 if g.t > 1 else 0.001
+            b.s.x, b.s.y = next((x + w / 2, y + h / 2) for x, y, w, h in g.map.safe)
+            g.t += 10
+            g._bot_shop(b)
+        assert "battle" in b.s.pack.bought and ("shotgun" in b.s.pack.bought) is likes
+
+
 def test_money_and_gear_last_one_match():
     g, s = shopper(money=2000)
     g.shop(s, "buy", ["plate"])

@@ -76,7 +76,7 @@
   },
   "smg": {
    "n": 5,
-   "damage": 6,
+   "damage": 6.5,
    "rate": 7,
    "speed": 11,
    "reach": 9,
@@ -102,7 +102,7 @@
   },
   "shotgun": {
    "n": 6,
-   "damage": 8,
+   "damage": 7,
    "rate": 1.1,
    "speed": 11,
    "reach": 6,

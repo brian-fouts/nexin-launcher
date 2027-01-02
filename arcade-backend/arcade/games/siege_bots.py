@@ -52,6 +52,10 @@ def off(a: float, b: float) -> float:
     return math.remainder(b - a, math.tau)
 
 
+def slow(w) -> bool:
+    return 1 < w.rate < 3
+
+
 class Brain:
     def __init__(self, s, rng, skill: dict | None = None):
         self.s, self.rng, self.skill = s, rng, skill or D.BOT_SKILL["normal"]
@@ -60,6 +64,8 @@ class Brain:
         self.goal = None
         self.side, self.turn_at = D.LEFT, 0.0
         self.burst, self.burst_until = True, 0.0
+        self.next_shot = 0.0  # with a slow gun, which it fires shot by shot instead of in bursts
+        self.close = rng.random() < 0.5  # it likes a shotgun: not every bot buys the same
         self.miss = 0.0  # radians its aim is off now
         self.look, self.look_at = s.a, 0.0  # which way it watches while it waits
         self.hides = self.runs = self.blocked = False
@@ -130,7 +136,7 @@ class Brain:
             return "launcher" if "launcher" in have and not rounds else next(iter(have))
         if rounds and 4.5 < d < 13:
             return "launcher"
-        if "shotgun" in have and d < 5:
+        if "shotgun" in have and d < (4.5 if self.s.w is D.WEAPONS["shotgun"] else 3.5):
             return "shotgun"
         return next((k for k in have if k not in ("launcher", "shotgun")), "pistol")
 
@@ -169,6 +175,10 @@ class Brain:
         d = math.hypot(x - s.x, y - s.y)
         return any(m.at(int(s.x + (x - s.x) * i / d), int(s.y + (y - s.y) * i / d)) == LOW for i in range(2, int(d)))
 
+    def _ready(self, t: float) -> bool:
+        """Its finger: bursts and pauses. A slow gun would load through the pauses for nothing, so it waits that part longer after every shot."""
+        return t >= self.next_shot if slow(self.s.w) else self.burst
+
     # ---------------------------------------------------------------- hands and feet, every step
     def steer(self, field, t: float) -> None:
         s, m = self.s, self.memory.seen.get(self.foe)
@@ -190,9 +200,12 @@ class Brain:
                     keys = keys_toward(dx, dy, s.a, self.walks)
                 else:
                     keys = self.side | (D.BACK if d < close else D.FWD if d > far_off or self.blocked else 0)
-                if t - m["first"] >= self.skill["react"] and self.burst and not self.blocked and not self.hides \
+                if t - m["first"] >= self.skill["react"] and self._ready(t) and not self.blocked and not self.hides \
                         and d <= D.reach(s.w, math.sin(want)) and abs(off(s.a, want)) < 0.12:
                     keys |= D.FIRE
+                    if slow(s.w) and s.ammo > 0 and s.cool <= 0 and s.up <= 0:
+                        on, pause = sum(self.skill["on"]), sum(self.skill["off"])
+                        self.next_shot = t + (on + pause) / on / s.w.rate
         elif s.hurt and field.steps - s.hurt[0] < 30 and field.steps - s.hurt[0] > self.skill["react"] * D.TICK:
             want = s.hurt[1]  # hit from somewhere: it turns to look
         if not sure:
