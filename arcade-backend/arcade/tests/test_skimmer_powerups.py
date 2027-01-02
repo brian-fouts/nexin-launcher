@@ -1791,7 +1791,7 @@ def test_view_size(settings):
 @pytest.mark.parametrize("mode", ["capture the flag", "deathmatch"])
 def test_the_worst_view_of_24_bots_in_play(mode):
     """PW21: 4 teams of 6 bots playing by themselves, nothing filled in: every view of 2 minutes within the normal game's 8192 B."""
-    g = sk.Game({"teams": 4, "powerups": True, "mode": mode}, random.Random(2))  # a seed with clouds or wells in both modes
+    g = sk.Game({"teams": 4, "powerups": True, "mode": mode}, random.Random(3 if mode == "deathmatch" else 2))  # seeds with clouds or wells
     for i in range(24):
         g.add_bot(i % 4)
     g.begin()
