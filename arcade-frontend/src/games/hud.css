@@ -769,7 +769,7 @@
 .sg-meter.en .sg-fill { background: linear-gradient(#e0bf6d, #a47d32); }
 .sg-meter.kg span { font-size: 14px; } .sg-meter.kg .sg-fill { background: linear-gradient(#a9adb3, #6f747b); }
 .cmdbar.sg-bar .cmdtile .nm { font-size: 10.5px; letter-spacing: -.2px; }
-.sg-bar .sg-tile { max-width: 50px; max-height: 100%; } .sg-tile.sg-ghost { opacity: .45; }
+.sg-bar .sg-tile { max-width: 50px; max-height: 100%; } .sg-tile.sg-ghost { opacity: .7; filter: brightness(1.5) saturate(.5); }
 /* the shop and the classes (siegeShop.ts): over the play view only while asked for; they fit the 437 px it has at 1280 x 720 */
 .sg-pop { padding: 9px 12px 10px; max-width: calc(100% - 20px); cursor: default; }
 .sg-pop .shop-head { height: 28px; align-items: center; justify-content: flex-start; margin-bottom: 6px; }

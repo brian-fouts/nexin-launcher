@@ -167,7 +167,7 @@ WEAPONS = {
     "launcher": Weapon(7, 80, 0.5, 10, 14, 0, 1, 2.0, blast=(2.5, 60, 20), name="Rocket launcher", who=("heavy",), price=400, kg=10, spare_kg=2,
                        spare_price=20, free=2, built=2.5, line="Blasts a group"),
     "plasma": Weapon(11, 85, 0.4, 13, 19, 0, 5, 3.0, name="Plasma sniper", who=("infiltrator",), price=500, kg=8, spare_kg=0.5, spare_price=15, free=2, main=True,
-                     up=9.5, far=35, aim=0.6, line="Very far. Has a scope"),
+                     up=9.5, far=35, aim=0.6, line="19 m, scope 35 m"),
     "blade": Weapon(12, 34, 1.5, 11, 1.2, 0, 1, 0.0, name="Blade", who=("infiltrator",), kg=1, melee=True, behind=85, line="Deadly from behind"),
 }
 GRENADE = Weapon(9, 0, 1, 0, LOB_REACH, 9, 1, 0, blast=(3.0, 60, 20))
