@@ -129,6 +129,17 @@ describe.skipIf(!existsSync(BODY))('the real soldier', () => {
     for (const [k, v] of Object.entries(gaps)) expect(v, `head, ${k}`).toBeGreaterThan(0.005)
     for (const [k, v] of Object.entries(bodies)) expect(v, `body, ${k}`).toBeGreaterThan(0)
   }, 30000)
+  it('goes with the knife that kills him within 0.1 s, whichever way he faces, and lies the way it went', async () => {
+    await ready()
+    for (let h = 0; h < 8; h++) {
+      const aim = (h * Math.PI) / 4, s = new SiegeSoldier(art, true); s.reset(0, 0, aim); for (let i = 0; i < 20; i++) s.update(DT, 0, 0, 0, 0, aim)
+      const head = () => { s.root.updateMatrixWorld(true); const e = s.bones[art.id.Head].matrixWorld.elements; return [e[12], e[13], e[14]] }, was = head()
+      s.die(1, 0, true); for (let i = 0; i < 6; i++) s.update(DT, 0, 0, 0, 0, aim)
+      expect(head()[0] - was[0], `heading ${h}`).toBeGreaterThan(0.25)
+      for (let i = 0; i < 60; i++) s.update(DT, 0, 0, 0, 0, aim)
+      const e = head(); expect(e[1]).toBeLessThan(0.5); expect(e[0], `heading ${h}`).toBeGreaterThan(0.2)
+    }
+  })
   it('lies flat and still a second after his death, in dull paint', async () => {
     await ready()
     for (const k of [1, -1]) {

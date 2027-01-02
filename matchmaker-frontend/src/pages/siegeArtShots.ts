@@ -17,7 +17,7 @@ export const DROPS = 160, FLARES = 48
 const LANCES = 16, FLARE_S = 0.12
 const BULLETS = 256, BITS = 360, FLASHES = 36
 
-const SPARK = new THREE.Color('#ffdb95'), HOT = new THREE.Color('#ff9a3c'), CLOTH = new THREE.Color('#4b4a3c')
+const SPARK = new THREE.Color('#ffdb95'), HOT = new THREE.Color('#ff9a3c'), CLOTH = new THREE.Color('#bdb398')
 
 export class SiegeShots {
   readonly root = new THREE.Group()
@@ -83,10 +83,10 @@ export class SiegeShots {
    *  the way it flies */
   spray(x: number, y: number, z: number, dx: number, dz: number, kind: 'spark' | 'blood' | 'cloth'): void {
     const cloth = kind === 'cloth'
-    const l = Math.hypot(dx, dz) || 1, way = Math.atan2(dx, dz), ux = dx / l, uz = dz / l, blood = kind === 'blood', n = blood ? 7 : 6
+    const l = Math.hypot(dx, dz) || 1, way = Math.atan2(dx, dz), ux = dx / l, uz = dz / l, blood = kind === 'blood', n = blood ? 7 : cloth ? 9 : 6
     for (let i = 0; i < n; i++) {
-      const o = (this.pi++ % BITS) * 10, a = way + (this.r() - 0.5) * (blood ? 1 : 2.4), v = blood ? 1.2 + this.r() * 2.2 : 3 * (0.4 + this.r()), out = blood ? 0.46 + this.r() * 0.14 : 0, side = blood ? ((i + 0.5) / n - 0.5) * 0.34 : 0
-      this.p.set([x + ux * out + uz * side, y - (blood ? this.r() * 0.25 : 0), z + uz * out - ux * side, Math.sin(a) * v, blood ? 0.3 + this.r() * 1.2 : 1 + this.r() * 1.6, Math.cos(a) * v, 0, (blood ? 0.36 : 0.16) * (0.6 + this.r() * 0.6), blood ? 0.045 + this.r() * 0.04 : 0.06, blood ? 2 : cloth ? 4 : 1], o)
+      const o = (this.pi++ % BITS) * 10, a = way + (this.r() - 0.5) * (blood ? 1 : cloth ? 1.7 : 2.4), v = blood ? 1.2 + this.r() * 2.2 : cloth ? 2 + this.r() * 2.4 : 3 * (0.4 + this.r()), out = blood ? 0.46 + this.r() * 0.14 : cloth ? (i / n) * 0.34 - 0.1 : 0, side = blood ? ((i + 0.5) / n - 0.5) * 0.34 : cloth ? (this.r() - 0.5) * 0.2 : 0
+      this.p.set([x + ux * out + uz * side, y - (blood ? this.r() * 0.25 : 0), z + uz * out - ux * side, Math.sin(a) * v, blood ? 0.3 + this.r() * 1.2 : 1 + this.r() * 1.6, Math.cos(a) * v, 0, (blood ? 0.36 : cloth ? 0.22 : 0.16) * (0.6 + this.r() * 0.6), blood ? 0.045 + this.r() * 0.04 : cloth ? 0.055 + this.r() * 0.05 : 0.06, blood ? 2 : cloth ? 4 : 1], o)
     }
   }
   /** hot splinters of a blast: each flies as far as the blast hurts that way, and no farther */

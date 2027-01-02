@@ -11,11 +11,12 @@ export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
   weld: 2, lock: 3, turn: 2, turret: 2, wreck: 2, crash: 1,
   plasma: 2, burst: 2, burner: 3, torch: 3, sizzle: 3, empty: 2, blade: 2, veil: 1, unveil: 1,
   work: 3, carstart: 1, cargun: 2, skid: 1, hatch: 1, carwreck: 1,
-  pulse: 2, smoke: 2, cough: 4, fuse: 1, dirtfall: 2, metalfall: 2, boomfar: 2, ballsteel: 2, ballearth: 2, cansteel: 2, flung: 2, takeammo: 1, takefrag: 1, takesmoke: 1, takepulse: 1 } as const;
+  pulse: 2, smoke: 2, cough: 4, fuse: 1, dirtfall: 2, metalfall: 2, boomfar: 2, ballsteel: 2, ballearth: 2, cansteel: 2, flung: 2, takeammo: 1, takefrag: 1, takesmoke: 1, takepulse: 1,
+  charge: 1, cannon: 2, splash: 2, cut: 2, stab: 2, knock: 2 } as const;
 export type SiegeSound = keyof typeof TAKES;
 const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
 /** Never in audio.ts FILES: loaded by SiegeSounds.load. */
-export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_reload_short", "ns_reload_long", "ns_recharge", "ns_recharge_long", "ns_buy", "ns_count", "ns_caridle", "ns_cardrive"];
+export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_reload_short", "ns_reload_long", "ns_recharge", "ns_recharge_long", "ns_buy", "ns_count", "ns_caridle", "ns_cardrive", "ns_ballair"];
 const ANY = Object.fromEntries((Object.keys(TAKES) as SiegeSound[]).map((k) => [k, takes(k).join("|")])) as Record<SiegeSound, string>;
 /** loudness of each beside the shot */
 export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5, die: 0.55, steel: 0.2, dirt: 0.2,
@@ -23,13 +24,14 @@ export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5
   weld: 0.3, lock: 0.4, turn: 0.3, turret: 0.42, wreck: 0.8, crash: 0.5,
   plasma: 0.6, burst: 0.45, burner: 0.46, torch: 0.36, sizzle: 0.3, empty: 0.4, blade: 0.45, veil: 0.35, unveil: 0.35,
   work: 0.6, carstart: 0.5, cargun: 0.6, skid: 0.4, hatch: 0.4, carwreck: 1,
-  pulse: 0.7, smoke: 0.55, cough: 0.4, fuse: 0.25, dirtfall: 0.4, metalfall: 0.4, boomfar: 0.6, ballsteel: 0.34, ballearth: 0.3, cansteel: 0.34, flung: 0.4, takeammo: 0.35, takefrag: 0.35, takesmoke: 0.35, takepulse: 0.35 };
+  pulse: 0.7, smoke: 0.55, cough: 0.4, fuse: 0.25, dirtfall: 0.4, metalfall: 0.4, boomfar: 0.6, ballsteel: 0.34, ballearth: 0.3, cansteel: 0.34, flung: 0.4, takeammo: 0.35, takefrag: 0.35, takesmoke: 0.35, takepulse: 0.35,
+  charge: 0.45, cannon: 0.8, splash: 0.7, cut: 0.4, stab: 0.55, knock: 0.45 };
 /** what each gun fires with */
-export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "burner", "plasma-carbine": "torch", "plasma-cannon": "plasma" /* until its own is cut (step 6f) */ };
+export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "burner", "plasma-carbine": "torch", "plasma-cannon": "cannon" };
 /** what plasma of each gun sounds like where it lands */
-export const LANDS: Partial<Record<GunName, SiegeSound>> = { plasma: "burst", "plasma-rifle": "sizzle", "plasma-carbine": "sizzle", "plasma-cannon": "burst" };
+export const LANDS: Partial<Record<GunName, SiegeSound>> = { plasma: "burst", "plasma-rifle": "sizzle", "plasma-carbine": "sizzle", "plasma-cannon": "splash" };
 /** seconds others' longer sounds hold one of the voices */
-const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1, work: 0.9, carstart: 1.6, skid: 1, carwreck: 2, smoke: 2, cough: 0.9, boomfar: 1.5, dirtfall: 1, metalfall: 1 };
+const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1, work: 0.9, carstart: 1.6, skid: 1, carwreck: 2, smoke: 2, cough: 0.9, boomfar: 1.5, dirtfall: 1, metalfall: 1, cannon: 1, splash: 1.2 };
 /** s between two coughs of one man; coughs at once; m: who coughs again this near is the same man; m: farther than this a blast is only its weight */
 export const COUGH_EVERY = 2, COUGHS = 3, FAR_BOOM = 16;
 const SAME = 2;
@@ -41,6 +43,8 @@ export const GIVES_AWAY = 14;
 export const ENGINES = 2, IDLE_VOL = 0.34, DRIVE_VOL = 0.5;
 /** m/s: a car at full speed; slower than this it stands */
 const FAST = 11, STANDS = 0.6;
+/** the cannon's balls heard flying at once, and how loud */
+const BALLS = 2, BALL_VOL = 0.5;
 /** s: between two tears of the same tyres */
 const SKID_S = 1.1;
 /** s: between two sounds of one engineer's tool */
@@ -74,6 +78,21 @@ export class SiegeSounds {
   gun(g: GunName, x: number, y: number, mine = false): void { this.at(SHOT[g], x, y, mine); }
   /** an energy gun's shot lands at (x, y) */
   lands(g: GunName, x: number, y: number, mine = false): void { this.at(LANDS[g] ?? "burst", x, y, mine); }
+  /** A cannon at (x, y) begins to charge (`id`: whose): a hum that grows for CHARGE_S. Tell uncharge() when he lets go; when it fires, gun() */
+  charge(id: string, x: number, y: number, mine = false): void { const h = mine ? { gain: 1, pan: 0 } : hear(x, y, [this.x, this.y], this.view, T); if (h) this.out(ANY.charge, { vol: h.gain * VOL.charge, pan: h.pan, gap: 0, group: `ns_charge_${id}` }); }
+  uncharge(id: string): void { this.hush(`ns_charge_${id}`, 0.12); }
+  /** the cannon's ball in the air at (x, y), every frame: a low rush that comes with it. Not told of for a moment, it is over */
+  ball(id: string, x: number, y: number): void {
+    const h = hear(x, y, [this.x, this.y], this.view, T); let b = this.balls.get(id);
+    if (!b) { if (!h || this.balls.size >= BALLS) return; b = { gain: 0, pan: 0, seen: 0, on: 0, v: null }; this.balls.set(id, b); }
+    b.gain = h?.gain ?? 0; b.pan = h?.pan ?? 0; b.seen = this.t;
+  }
+  private balls = new Map<string, { gain: number; pan: number; seen: number; on: number; v: LoopVoice | null }>();
+  private rush(dt: number): void { for (const [id, b] of this.balls) { const run = this.t - b.seen < 0.1; b.on = Math.max(0, Math.min(1, b.on + (run ? dt / 0.12 : -dt / 0.1))); if (run) b.v ??= this.loop("ns_ballair"); b.v?.set(b.on * b.gain * BALL_VOL, b.pan); if (!run && !b.on) { b.v?.stop(); this.balls.delete(id); } } }
+  /** somebody at (x, y) swings his knife */
+  swing(x: number, y: number, mine = false): void { this.at("cut", x, y, mine); }
+  /** and it meets a body, or steel or stone, there (nothing more is heard of a miss) */
+  knife(on: "body" | "steel" | "stone" | "miss", x: number, y: number, mine = false): void { if (on !== "miss") this.at(on === "body" ? "stab" : "knock", x, y, mine); }
   /** you pull the trigger and there is no charge left */
   empty(): void { this.at("empty", this.x, this.y, true); }
   /** an engineer at work on (x, y): call it every frame while he is, it repeats by itself (`id`: his) */
@@ -101,7 +120,7 @@ export class SiegeSounds {
     }
   }
   /** the match is over: no engine runs on */
-  stop(): void { for (const e of this.engines.values()) { e.idle?.stop(); e.drive?.stop(); } this.engines.clear(); }
+  stop(): void { for (const e of this.engines.values()) { e.idle?.stop(); e.drive?.stop(); } this.engines.clear(); for (const b of this.balls.values()) b.v?.stop(); this.balls.clear(); }
   /** you go invisible, or can be seen again: for your own ears only, nobody else is told */
   veil(on: boolean): void { this.at(on ? "veil" : "unveil", this.x, this.y, true); }
   /** A grenade or a rocket went off: near, the blast and what it threw up coming down on steel or earth; far off, and past
@@ -143,7 +162,7 @@ export class SiegeSounds {
   /** once a frame, after everything that happened was told */
   update(dt: number): void {
     if (!this.asked && audioCtx()) { this.asked = true; void this.load(SIEGE_CLIPS); }
-    this.t += dt; this.motors(dt);
+    this.t += dt; this.motors(dt); this.rush(dt);
     let live = 0;
     for (const e of this.ends) if (e > this.t) this.ends[live++] = e;
     this.ends.length = live;

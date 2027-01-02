@@ -209,7 +209,7 @@ export class SiegeScene {
     if (on === "miss" || !this.sees(x, y)) return;
     if (on === "steel") { this.shots.spray(x, SHOT_Y, y, dx - fx / l, dy - fy / l, "spark"); return; }
     if (on === "body") this.shots.spray(x, SHOT_Y, y, dx, dy, "cloth");
-    for (let i = 0; i < 2; i++) this.blasts.puff(x + dx * 0.14 * i, SHOT_Y, y + dy * 0.14 * i, on === "stone" ? 0.17 : 0.12, 1.15, on === "stone" ? 0.6 : 0.4, 0.2, true);
+    for (let i = 0; i < 2; i++) this.blasts.puff(x + dx * 0.14 * i, SHOT_Y, y + dy * 0.14 * i, on === "stone" ? 0.17 : 0.26 + i * 0.08, 1.35, on === "stone" ? 0.6 : 0.7, 0.24, true);
   }
   /** a plasma shot in the air now: its point at (x, y), flying along (dx, dy), `run` metres from the muzzle. `gun`: whose;
    *  the sniper's is a long lance, the rifle's and the carbine's a plump drop */
@@ -347,7 +347,7 @@ export class SiegeScene {
   /** he falls the way the shot flew; or, when something went off beside him just now, away from that */
   died(id: string, dx: number, dy: number, knife = false): void {
     const at = this.men.place(id); if (at) for (const b of this.last) { const a = at.x - b.x, c = at.z - b.y; if (this.t - b.t < THROWN_S && Math.hypot(a, c) < b.r + 0.5 && Math.hypot(a, c) > 0.1) { dx = a; dy = c; } }
-    const p = this.men.die(id, dx, dy); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; if (!knife) this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.toX, p.toY, dx, dy, knife ? Math.max(0.6, p.lands) : p.lands); } }
+    const p = this.men.die(id, dx, dy, knife); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; if (!knife) this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.toX, p.toY, dx, dy, knife ? Math.max(0.6, p.lands) : p.lands); } }
   flag(n: number, v: FlagView): void { let q = this.flags.get(n); if (!q) { q = { f: new SiegeFlag(this.art.kit, n), v }; this.flags.set(n, q); this.scene.add(q.f.root); } q.v = v; }
   noFlags(): void { for (const q of this.flags.values()) q.f.dispose(); this.flags.clear(); }
 

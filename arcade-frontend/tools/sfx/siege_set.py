@@ -306,6 +306,38 @@ CLIPS.update({
     "ns_takesmoke1": take(("320353", 8.26, 8.7, 0.6, (110, 900), 0, 0), -13), "ns_takepulse1": take(("383800", 1.0, 1.35, 0.8, (150, 1700), 0, 0), -14),
 })
 
+# step 6f. The energy cannon is the sniper's spark an octave down on a great blast's push: weight, not a crack. While it
+# charges a hall's lamps swell up from below, and stop the moment it goes off or is let go. Its ball comes with a low rush of
+# wind and hum (no seam); it lands in a deep roar that runs out. The knife is for everybody: a sleeve and the air it goes
+# through, a dull blow into a vest, a dull knock on steel or stone.
+def cannon(a, w, r, body, n):
+    return dict(layers=[("415960", a, a + 0.9, r, (60, 900), 0, 0), ("438496", w, w + 0.5, 0.4, (70, 800), -4, 0.02), ("516914", 0.31, 1.9, 0.6, (45, 420), 3, 0), body],
+                eq=[(40, 75, -6), (110, 420, 6), (900, None, -9)], max=n, fade=n * 0.65, lufs=-16, rate=80000)
+
+
+def splash(a, w, r):
+    return dict(layers=[("516914", 0.31, 2.2, r, (45, 600), 0, 0), ("551429", 0.1, 1.1, 0.34, (70, 700), -2, 0.03), ("438496", w, w + 0.7, 0.4, (90, 800), -5, 0.05), ("415960", a, a + 0.6, 0.42, (70, 800), -5, 0.0)],
+                eq=[(40, 75, -6), (120, 420, 5), (800, None, -8)], max=1.5, fade=1.0, lufs=-18, rate=80000)
+
+
+def stab(body, grit):  # into cloth and plates: no wet sound
+    return dict(layers=[body, ("504626", 0.34, 0.7, 1.05, (70, 600), -5, 0), ("701647", grit, grit + 0.3, 0.8, (80, 1100), -8, 0.01)], eq=[(40, 75, -8), (130, 480, 5), (1100, None, -8)], max=0.4, fade=0.22, lufs=-21, rate=64000)
+
+
+def cutting(a, r, c):
+    return dict(layers=[("855840", a, a + 0.3, r, (60, 1000), 0, 0.03), ("701647", c, c + 0.4, 0.68, (80, 1000), 2, 0)], eq=[(160, 215, -9), (260, 700, 6), (1000, None, -6)], max=0.45, fade=0.2, lufs=-24, rate=64000)
+
+
+CLIPS.update({
+    "ns_charge1": dict(layers=[("262510", 0.05, 0.75, 0.62, (70, 700), -12, 0), ("262510", 1.0, 1.7, 0.8, (80, 800), -7, 0.22), ("438496", 1.28, 1.7, 0.36, (100, 900), -6, 0.06), ("262510", 2.0, 2.7, 0.95, (80, 900), -2, 0.4), ("438496", 0.6, 0.9, 0.45, (100, 1000), 0, 0.3)], eq=[(95, 135, -6), (160, 480, 5), (900, None, -8)], max=0.68, fade=0.08, lufs=-22, rate=64000),
+    "ns_cannon1": cannon(9.56, 1.28, 0.36, ("249298", 7.86, 8.8, 0.6, (50, 500), 0, 0), 1.25), "ns_cannon2": cannon(13.1, 0.6, 0.33, ("249298", 3.95, 5.0, 0.58, (50, 500), 0, 0), 1.25),
+    "ns_ballair": dict(layers=[("438858", 5.0, 9.0, 1.1, (60, 620), 0, 0), ("262510", 1.0, 3.6, 0.6, (70, 600), -1, 0)], eq=[(110, 380, 5), (700, None, -8)], max=9, fade=0, loop=0.5, lufs=-24, rate=64000),
+    "ns_splash1": splash(26.56, 1.28, 0.6), "ns_splash2": splash(9.56, 0.6, 0.54),
+    "ns_cut1": cutting(18.85, 0.46, 1.25), "ns_cut2": cutting(9.58, 0.5, 6.66),
+    "ns_stab1": stab(("586841", 0.55, 1.05, 0.72, (70, 900), 0, 0), 1.25), "ns_stab2": stab(("586841", 12.45, 12.95, 0.72, (70, 900), 0, 0), 6.66),
+    "ns_knock1": knock(("749711", 8.57, 8.95, 0.66, (80, 900), 0, 0), 0.05, -14, -5), "ns_knock2": knock(("749711", 11.33, 11.7, 0.7, (80, 900), 0, 0), 1.08, -14, -5),
+})
+
 if __name__ == "__main__":
     nebula_set.CLIPS = CLIPS
     nebula_set.main(sys.argv[sys.argv.index("--") + 1:])

@@ -42,8 +42,17 @@ describe("Nexin Siege's sounds", () => {
     for (let f = 0; f < 60; f++) s.update(1 / 60);
     const n = said.length; s.at("shot", 52, 50); s.update(1 / 60); expect(said.length).toBe(n + 1); // and room comes back
   });
+  it("grows with a cannon's charge until he lets go, and goes with its ball while that flies", () => {
+    const said: Said[] = [], hushed: string[] = [], loops: { vol: number; off: boolean }[] = [];
+    const s = new SiegeSounds((name, o) => { said.push({ name, ...o }); }, async () => {}, () => { const v = { vol: 0, off: false }; loops.push(v); return { get vol() { return v.vol; }, set(x: number) { v.vol = x; }, stop() { v.off = true; } }; }, (g) => hushed.push(g)); s.ear(50, 50, 20, 13);
+    s.charge("a", 50, 50, true); expect(said[0].name).toBe("ns_charge1"); s.uncharge("a"); expect(hushed).toEqual(["ns_charge_a"]);
+    for (let i = 0; i < 20; i++) { s.ball("b", 52 + i * 0.1, 50); s.update(1 / 60); } expect(loops.length).toBe(1); expect(loops[0].vol).toBeGreaterThan(0.2);
+    for (let i = 0; i < 20; i++) s.update(1 / 60); expect(loops[0].off).toBe(true); // it has burst
+    s.ball("far", 90, 50); s.update(1 / 60); expect(loops.length).toBe(1);
+    said.length = 0; s.knife("miss", 50, 50); s.update(1 / 60); expect(said.length).toBe(0); s.knife("steel", 50, 50); s.update(1 / 60); expect(said[0].name).toContain("ns_knock1");
+  });
   it("gives every gun its own shot, a reload as long as the hands take, and keeps a blast over the gunfire", () => {
-    expect(new Set(Object.values(SHOT)).size).toBe(Object.keys(SHOT).length - 1); // the energy cannon borrows the sniper's until its own is cut
+    expect(new Set(Object.values(SHOT)).size).toBe(Object.keys(SHOT).length);
     const { s, said } = make();
     s.gun("shotgun", 50, 50, true); s.update(0.02); s.reload(1.2); s.reload(4); s.reload(1.8); s.buy();
     expect(said.map((a) => a.name.split("|")[0])).toEqual(["ns_shotgun1", "ns_reload_short", "ns_reload_long", "ns_reload", "ns_buy"]);

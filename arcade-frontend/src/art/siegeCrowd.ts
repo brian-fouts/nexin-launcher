@@ -263,13 +263,13 @@ export class SiegeCrowd {
   /** hit by something flying along (dx, dy) */
   hit(id: string, dx: number, dy: number): void { this.byId.get(id)?.s.hit(dx, dy); }
   /** He falls away from the shot, to (toX, toY) when a wall is in the way of where he stood. His body is its own from now on: the same name may stand up again somewhere else. */
-  die(id: string, dx: number, dy: number): { x: number; y: number; toX: number; toY: number; lands: number } | null {
+  die(id: string, dx: number, dy: number, cut = false): { x: number; y: number; toX: number; toY: number; lands: number } | null {
     const m = this.byId.get(id);
     if (!m) return null;
     this.byId.delete(id);
     const sat = m.climb > 0 && m.ride && this.seat?.(m.ride.car, m.ride.seat, this.sit);
     if (!m.seen) { m.s.setKit(m.cls, m.gun, m.armour, m.core); m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
-    m.hidden = false; m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy); if (sat) { m.fromX = m.x = this.sit.at.x; m.fromZ = m.z = this.sit.at.z; m.high = this.sit.at.y; } const to = this.room(m, sat ? this.sit.beside : null); m.toX = to.x; m.toZ = to.z;
+    m.hidden = false; m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy, cut); if (sat) { m.fromX = m.x = this.sit.at.x; m.fromZ = m.z = this.sit.at.z; m.high = this.sit.at.y; } const to = this.room(m, sat ? this.sit.beside : null); m.toX = to.x; m.toZ = to.z;
     let old: Man | null = null, n = 0;
     for (const q of this.men) if (q.on && q.dead) { n++; if (!old || q.age > old.age) old = q; }
     if (n > BODIES && old) old.on = false;
@@ -380,7 +380,7 @@ export class SiegeCrowd {
     if (!this.solid) return at;
     let p = this.lie.get(m.s.falls);
     if (!p) { this.warmFalls(); p = this.lie.get(m.s.falls)!; }
-    const a = m.s.motion.body, c = Math.cos(a), s = Math.sin(a);
+    const a = m.s.lies, c = Math.cos(a), s = Math.sin(a);
     for (let n = 0; n < 12; n++) {
       let px = 0, pz = 0;
       for (let b = 0; b < p.length; b += 2) {

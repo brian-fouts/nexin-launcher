@@ -333,6 +333,9 @@ export class SiegeSoldier {
   /** the grenade is still in his hand */
   get holdsNade(): boolean { return !this.dead && ARMS.names[this.arms.s] === 'throw' && this.throwT < THROW_OUT }
   get dead(): boolean { return this.dieT >= 0 }
+  /** the way he lies, as motion.body: where that was when he died, and how far a knife turned him */
+  get lies(): number { return this.motion.body + this.round }
+  private slain = false; private round = 0
   /** the clip he falls by */
   get falls(): string { return this.dieClip }
   /** the gun may fire: up at the cursor, nothing else in hand */
@@ -366,13 +369,15 @@ export class SiegeSoldier {
   private scoped = false
   /** somebody's knife went across him along (dx, dz), from its owner's right to his left: his shoulders and head go round with
    *  it and he catches himself with one step; his legs are free, and what his hands do goes on */
-  cut(dx: number, dz: number): void { if (this.dead) return; const l = Math.hypot(dx, dz) || 1; this.hx = dx / l; this.hz = dz / l; this.hitT = 0; this.joltK = 0.7; this.cutT = 0; this.steps((dx * Math.cos(this.motion.body) - dz * Math.sin(this.motion.body)) > 0 ? 0 : 1, (dx / l) * 0.2, (dz / l) * 0.2, 0.16) }
+  cut(dx: number, dz: number): void { if (this.dead) return; const l = Math.hypot(dx, dz) || 1; this.hx = dx / l; this.hz = dz / l; this.hitT = 0; this.joltK = 0.7; this.cutT = 0; this.steps((dx * Math.cos(this.motion.body) - dz * Math.sin(this.motion.body)) > 0 ? 0 : 1, (dx / l) * 0.34, (dz / l) * 0.34, 0.2) }
   /** hit by something flying along (dx, dz) */
   hit(dx: number, dz: number): void { if (this.dead) return; const l = Math.hypot(dx, dz) || 1; this.hx = dx / l; this.hz = dz / l; this.hitT = 0; this.joltK = 1; if (ARMS.names[this.arms.s] !== 'knife' && this.asked !== 'knife') this.asked = 'hit' } // a blow once begun lands
-  /** falls away from the shot: back when it comes from the front, on his face from behind */
-  die(dx: number, dz: number): void {
+  /** falls away from the shot: back when it comes from the front, on his face from behind. `cut`: by a knife that went along
+   *  (dx, dz): it takes him with it at once, and he turns as he goes down, so that he lies the way it went */
+  die(dx: number, dz: number, cut = false): void {
     if (this.dead) return
     this.dieClip = dx * Math.sin(this.motion.body) + dz * Math.cos(this.motion.body) > 0 ? 'die_front' : 'die_back'
+    this.slain = cut; this.round = cut ? Math.max(-1.1, Math.min(1.1, wrap(Math.atan2(dx, dz) - this.motion.body - (this.dieClip === 'die_front' ? 0 : Math.PI)))) : 0; if (cut) { const l = Math.hypot(dx, dz) || 1; this.hx = dx / l; this.hz = dz / l }
     this.body.request(BODY.ids[this.dieClip], this.t); this.arms.request(ARMS.ids.limp, this.t); this.dieT = 0
   }
 
@@ -457,12 +462,12 @@ export class SiegeSoldier {
     if (B > 0.5 && !this.strode && t7 >= 0.31) { this.strode = 1; this.steps(0, Math.sin(aim) * STEP, Math.cos(aim) * STEP, 0.3) }
     // charging, he leans in behind the gun with his feet planted, and its push goes into his hips
     const brace = this.power * load * (this.fireT < SPENT_S ? 0.5 : 1), shoved = gunned ? Math.exp(-this.fireT * 7) * (1 - Math.exp(-this.fireT * 60)) : 0
-    const spun = this.cutT < CUT_S ? load * smooth(this.cutT, 0, 0.07) * (1 - smooth(this.cutT, 0.1, CUT_S)) : 0
-    const wind = turn + tug * 0.16 - push * (this.cls === 'heavy' ? 0 : 0.3) - spun * 0.62, into_ = lunge + brace * 0.05 - shoved * 0.1
+    const spun = this.cutT < CUT_S ? load * smooth(this.cutT, 0, 0.06) * (1 - smooth(this.cutT, 0.16, CUT_S)) : 0
+    const wind = turn + tug * 0.16 - push * (this.cls === 'heavy' ? 0 : 0.3) - spun, into_ = lunge + brace * 0.05 - shoved * 0.1
     M.hips.x += Math.sin(twist) * into_; M.hips.z += Math.cos(twist) * into_; M.hips.y -= B * (back * 0.08 + drive * 0.06) + tug * 0.02 + brace * 0.05 + spun * 0.03
     M.hips.x += lx * 0.3 + hc * kick * 0.05; M.hips.z += lz * 0.3 + hs * kick * 0.05
     for (let b = 0; b < M.q.length; b++) M.q[b].copy(UPPER[art.names[b]] ?? true ? U.q[b] : L.q[b])
-    const hq = M.q[id.Hips].copy(L.q[id.Hips]).premultiply(lq1.setFromAxisAngle(UP, (turn * 0.45 - spun * 0.2) * still)).premultiply(q2)
+    const hq = M.q[id.Hips].copy(L.q[id.Hips]).premultiply(lq1.setFromAxisAngle(UP, (turn * 0.45 - spun * 0.35) * still)).premultiply(q2)
     { const k = this.stride; k.t += dt; if (k.on && k.t > k.until) { k.on = false; this.footing(k.f, 0.16) } if (m.moving) k.on = false }
     // legs and feet: planted feet stay where they are in the world
     M.mq[id.Hips].copy(hq); M.mp[id.Hips].copy(M.hips)
@@ -514,6 +519,7 @@ export class SiegeSoldier {
     if (tube) q2.premultiply(lq1.setFromAxisAngle(v1.set(Math.sin(wrap(aim - m.body)), 0, Math.cos(wrap(aim - m.body))), -TILT)) // his cheek leaves room for the tube
     M.mq[hd].slerp(q2, 0.75 * load)
     if (kick > 1e-3) M.mq[hd].premultiply(q2.setFromAxisAngle(v1.set(hs, 0, -hc), kick * 0.5))
+    if (spun) M.mq[hd].premultiply(q2.setFromAxisAngle(UP, -spun * 0.75)) // his face goes round with the cut, then back at who did it
     M.q[hd].copy(M.mq[nk]).invert().multiply(M.mq[hd])
     // recoil: the gun jumps back into the shoulder, twice a frame's worth at most
     const ga = GUN_ART[this.held], hold = (1 - w(2) - w(5)) * load
@@ -772,18 +778,22 @@ export class SiegeSoldier {
   private fall(): void {
     const fade = Math.floor(smooth(this.dieT, 0.1, 0.8) * DULL.length) // his paint goes dull as he falls: never taken for a living man
     if (fade) this.near.material = this.far.material = this.kit.fallen[this.foe ? 'enemy' : 'own'][fade - 1]
-    const c = this.art.clips[this.dieClip], D = this.legs, M = this.mix, k = smooth(this.dieT, 0, 0.16)
-    D.clear(); D.add(c, Math.min(1, this.dieT / DIE_S) * c.dur, 1); D.normalize()
+    const c = this.art.clips[this.dieClip], D = this.legs, M = this.mix, t = this.dieT, k = smooth(t, 0, this.slain ? 0.1 : 0.16), on = this.slain ? t * 0.9 + 0.34 * smooth(t, 0, 0.12) : t
+    D.clear(); D.add(c, Math.min(1, on / DIE_S) * c.dur, 1); D.normalize()
     for (let b = 0; b < M.q.length; b++) if (b !== this.art.id.weapon) M.q[b].slerp(D.q[b], k)
     if (this.dieClip === 'die_back') D.hips.y += Math.max(BACK[this.cls], this.core ? CORE_LIE : 0) * smooth(this.dieT, 0.5, 0.9) // what he has on his back is under him
     M.hips.lerp(D.hips, k); M.pack.lerp(D.pack, k)
+    if (this.slain) { // over his own feet along the cut, and round
+      const a = this.motion.body, c = Math.cos(a), n = Math.sin(a), over = 0.55 * smooth(t, 0, 0.1) * (1 - smooth(t, 0.18, 0.5)); q1.setFromAxisAngle(v1.set(this.hx * n + this.hz * c, 0, -(this.hx * c - this.hz * n)), over).multiply(q2.setFromAxisAngle(UP, this.round * smooth(t, 0, 0.4)))
+      M.q[this.art.id.Hips].premultiply(q1); M.hips.applyQuaternion(q1)
+    }
     M.fk(0); this.holdGun(); this.bones[this.art.id.weapon].position.copy(this.art.restP[this.art.id.weapon])
   }
 }
 export type BlowEnd = 'body' | 'miss' | 'stop'
 /** s: when the knife leaves its sheath and is back in it; a struck man's turn. m: the front foot's step in a cut */
 export const KNIFE_OUT = 0.07, KNIFE_IN = 0.71
-const CUT_S = 0.35, STEP = 0.25, LOW_DIP = 0.62, LOW_OUT = 0.85, SHEATH = [0.1, 1.36] as const
+const CUT_S = 0.45, STEP = 0.25, LOW_DIP = 0.62, LOW_OUT = 0.85, SHEATH = [0.1, 1.36] as const
 const HAND = new Float64Array(5), CHESTS = new WeakMap<SoldierKit, Record<string, THREE.Matrix4>>()
 const e1 = new THREE.Euler(), q4 = Q(), bv1 = V(), bv2 = V()
 /** rad his shoulders are turned to his left (negative: right, and back) at a blow's second t */
