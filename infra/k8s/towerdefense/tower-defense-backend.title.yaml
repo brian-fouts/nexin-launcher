@@ -1,0 +1,61 @@
+# Tower Defense's title, like Checkers' (infra/k8s/checkers/game-backend.title.yaml, docs/game-servers.md): what one server needs.
+# Nothing runs until a match starts. Postgres (database towerdefense) only holds games for balancing (tower/models.py); the game never waits on it.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tower-defense-backend
+  labels: { app: tower-defense-backend, nexin.io/title: "true" }
+  annotations:
+    nexin.io/publish: '["sh", "-c", "python manage.py migrate --noinput && python manage.py announce towerdefense/tower-defense-backend"]'
+spec:
+  suspend: true
+  schedule: "0 0 1 1 *"  # never: suspended
+  jobTemplate:
+    spec:
+      backoffLimit: 0  # a match that crashed can't be started again
+      podReplacementPolicy: Failed
+      ttlSecondsAfterFinished: 120
+      template:
+        metadata:
+          labels: { app: tower-defense-backend }
+        spec:
+          restartPolicy: Never
+          # How long a stopping pod (a Pi restart) may wait for its match (preStop below): a week, so until it is over.
+          terminationGracePeriodSeconds: 604800
+          nodeSelector:
+            workload-type: pi
+          imagePullSecrets:
+            - name: ecr-registry
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+          containers:
+            - name: tower-defense-backend
+              image: tower-defense-backend
+              ports:
+                - { containerPort: 8010, name: http }
+              envFrom:
+                - configMapRef: { name: tower-defense-backend-config }
+                - secretRef: { name: tower-defense-backend-secret }
+              env:
+                - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+                - { name: NEXIN_POD_IP, value: "$(POD_IP)" }
+                - { name: NEXIN_CAPACITY, value: "1" }
+                - { name: NEXIN_DRAIN_FILE, value: /tmp/nexin-drain }
+                - { name: NEXIN_STATUS_FILE, value: /tmp/nexin-status.json }
+                - { name: CONTROL_URL, value: "http://$(POD_IP):8010/internal/" }
+                - { name: ALLOWED_HOSTS, value: "towerdefense.loki-console.com,localhost,$(POD_IP)" }
+              lifecycle:
+                preStop: { exec: { command: [python, -m, nexin_game.drain] } }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: ["ALL"] }
+              livenessProbe:
+                httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+                initialDelaySeconds: 20
+                periodSeconds: 10
+                timeoutSeconds: 5
+                terminationGracePeriodSeconds: 30  # a hung server: no waiting for its match
+              resources:
+                requests: { cpu: 50m, memory: 192Mi }  # measured in 10 days: 11m while playing, 260 MiB once, mostly under 130
+                limits: { memory: 384Mi }

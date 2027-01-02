@@ -105,11 +105,11 @@ Up and down a shot comes from 8 m at most, so `8 / 0.72` = **11 m/s is the limit
 | Rocket launcher | heavy | 400 | 10 | 80; blast 60 to 20 within 2.5 m | 0.5 | 40 | 14 | 0 | 1, 2 s | 2 a rocket, 15 |
 | Plasma sniper | infiltrator | 400, and 100 for the core | 8, and 5 for the core | 85 | 0.4 | 34 | **19, up/down 9.5; scope 35** | 0 | charge 5, 4 s | no ammo |
 | Blade | infiltrator, start | - | 1 | 34, **from behind 85** | 1.5 | 51 | 1.2 | - | - | - |
-| Grenade | all | 30 | 1 | 60 to 20 within 3 m | - | - | 8 | off walls | 1.5 s fuse | - |
+| Grenade (from 6c: last section but one) | all | 30 | 1 | 60 to 20 within 3 m | - | - | 8 | off walls | 1.5 s fuse | - |
 
 - A bounced shot does 70%; range counts the whole path. Rockets do x 2.5 against vehicles, turrets and barricades; bullets do 25% against vehicles.
 - **Team-mates' shots pass through you and never hurt** (*default*): anyone can be let into a team, and ten people fight in one room, so accidents and spoilsports would decide more than enemies.
-  Your own rocket and grenade do half damage to you.
+  Your own rocket and grenade do half damage to you. From 6c grenades hurt you and your team in full (owner).
 - **The sniper's scope** (owner): reach **35 m in every direction**. The view moves up to 25 m toward the aim, and 10 m is visible past that. It takes 0.5 s to switch on and 0.5 s to
   switch off. Scoped, he can't move, strafe or be invisible, and sees nothing near himself. Walls block his sight as always.
   Dodging holds: a target sees at least 10 m up or down and 19.5 m sideways, and the bolt's safe distance is 9.3 m. At 35 m it flies 2.7 s, so it hits people who stand still.
@@ -407,3 +407,262 @@ them. Assumed: a life is 80 s + 17 s to get back, 150 damage dealt, 20% of shots
 - **Neither is simply better:** battle rifle 42.6 damage/s with reloads and 14 m, 22 money a life; plasma rifle 38.1 and 12 m, nothing a life, but
   2.5 kg more. Over 10 minutes energy saves about one kill's money.
 - **To watch:** the sniper with a core (18 of 22 kg) loses his vest; the heavy pays most (about 54 a life with rockets); turrets' life with two plasma riflemen.
+
+## Grenades and the pulse (2027-01-02, for step 6c)
+
+Rules: [nexin-siege.md](nexin-siege.md), "Rules: grenades and the pulse". Worked out with the game's own flight rule on Cinder Basin; no matches played.
+
+**In `siege_data.py`:** `LOB_REACH` 8 -> **10**, `LOB_FLY` 24 -> **30** steps, `LOB_BOUNCE` 0.5 -> **1.0**, `LOB_FUSE` stays 45, blast stays 3 m, 60 to 20, price 30 -> **20**. To built things: bullets and sniper x 1 -> **0.25**, plasma rifle and
+carbine 1.5 -> **0.75**, frag 1 -> **2**, launcher 2.5 and blade 1 stay. Barricade health 250 -> **150**. To a car: frag 1, all else as in step 7.
+
+**Bank shots.** 50 hidden places within 5 m behind doorways of all bases, thrower 1.5 to 7 m outside. Reached off a wall for 30 damage or more, with at least 8 degrees to spare, and not within his own blast:
+
+| Reach, speed kept at a wall | 8 m, half (now) | 8 m, 0.8 | 10 m, half | 10 m, 0.8 | **10 m, all** |
+|---|---|---|---|---|---|
+| Hidden places hit | 6% | 10% | 16% | 24% | **30%** |
+
+Three examples (map metres; he can't see the target; damage without armour, in the middle of the window):
+
+| | Thrower | Target | Points at | Lands | Damage | To spare: now -> new |
+|---|---|---|---|---|---|---|
+| Through Keystone's north door, off the slab wall, at who hides in the hall's corner | 45.5, 40.5 | 43.5, 45.5 | 52.2, 46.5 | 45.8, 46.5 | 32 | 8 -> 20 degrees |
+| From the west room round the doorpost, off the slab | 39.5, 51.5 | 42.5, 48.5 | 48.5, 50.9 | 43.5, 50.9 | 31 | 6 -> 26 |
+| Round the vault's slab to who stands between the two | 43.5, 55.5 | 47.5, 52.5 | 46.1, 60.9 | 46.1, 53.1 | 45 | 16 -> 30 |
+
+- Over low cover it flies as before, so a barricade protects nobody from it.
+- It can be dodged: in the open you see it for 1.5 s and need 1.1 to get 3 m away. Round a corner you see it for about 0.8 s and take the edge of it. That is its point.
+- Turrets reach 10 m as well: who throws from 10 to 12 m away hits with the blast's edge only.
+
+**To break something** (built things without repair; seconds of firing, reloads included):
+
+| | Health | Frags (landing within 0.5 m) | Assault rifle: now -> new | Plasma carbine | Rockets |
+|---|---|---|---|---|---|
+| Barricade | 150 | 2 | 5 -> 14 s, 2 magazines | 5 s | 1 |
+| Gun or rocket turret | 250 | 3 | 5 -> 26 s, 3.3 magazines | 10 s | 2 |
+| Sensor, harvester, ammo pack | 80 | 1 | 1.6 -> 8 s | 2.2 s | 1 |
+| Anything unfinished (7c) | 40 | 1 | 0.6 s: bullets in full | 0.6 s | 1 |
+| Car / its frame | 600 / 150 | 10 / 2 | 62 s / 3 s | 78 s / 3 s | 3 / 1 |
+
+- **A fair trade:** a turret is 120 money today, three frags are 60 and two seconds of throwing inside its reach. A barricade is 30, two frags 40. With minerals: 4 and 1.
+- **The engineer's work gains:** one rifle does 12.5 a second, one engineer repairs 20. So a turret with its engineer holds against any number of magazines from one man (a machine gun does 15),
+  and falls to three frags at once.
+- **Nothing is required:** everybody lands with a frag, every gun still works, only slowly.
+
+**Smoke against frag**
+
+| Test | Smoke | Frag |
+|---|---|---|
+| Flag between the slabs (4 x 6 m) | one cloud fills it: he leaves, or loses 80 in 10 s and sees 2 m. Keeping him out of it for a hold of 36 s takes 4 clouds, 120 money | two in the middle kill a vest if he stays; he steps out and comes back |
+| A 4 m doorway with a turret behind it | blind for 10 s: you get through it for 13 health | breaks it with three, under fire |
+| 12 m of open ground | hides 7 of them: a rifle has 1.1 s of sight instead of 2.7, and needs 2.2 to kill | no help |
+| Somebody behind a corner | drives him out | hurts him there |
+
+So smoke moves people and blinds guns, frags kill and break. One cloud never kills: 8 x 10 = 80, the weakest class has 90. A medic (8 a second) just holds one person in it, but not himself at the same time.
+
+**The pulse.** What one charge takes away: all that is within 3.4 m of your middle or comes into it during 0.2 s, half a second of fire.
+
+| Assault rifle | Battle rifle | Machine gun | Gun turret | Car's gun | Shotgun | Frag in the middle | Rocket | Sniper |
+|---|---|---|---|---|---|---|---|---|
+| 25 | 27 | 31 | 20 | 37 | 49 | 60 | 80 | 85 |
+
+- So it is for the one big thing, not a shield against fire.
+- **At 180 ms delay** a bullet is 2 m nearer than you see it. Pressed while it looks 2 to 5 m away, it is caught. A grenade on the floor doesn't move: any time before it goes off.
+
+A frag thrown to 1 m before you, flung when it has been under way for so long. Damage without armour, both standing still, thrower / you:
+
+| From | 0.5 s | 1.0 s | 1.2 s | 1.4 s |
+|---|---|---|---|---|
+| 5 m | 0 / 0 (flies past him) | 39 / 0 | **60** / 0 | 28 / 36 |
+| 6.5 m | not in reach yet | **59** / 0 | 40 / 0 | 0 / 36 |
+| 8 m | not in reach yet | **52** / 0 | 20 / 0 | 0 / 36 |
+
+- **That is the skill:** too soon saves only you, right on landing sends it home, too late hurts you still. It kills him if he is hurt already, or if two come back.
+- **Against somebody with a charge:** throw two, 0.7 s apart (the pulse lasts 0.2 s); throw off a wall, so that it lands late and "straight away from you" isn't toward you; fire a rocket to make him use it; smoke, since a cloud that stands can't be flung; the blade; or throw and step aside.
+- One charge a life (a heavy two) against the 2 or 3 grenades each enemy lands with: it wins a moment, not the fight, and is worth keeping for the right one.
+
+**Sets** (`SETS`): rifleman: combat armour, frags up to 5, medkit (380). Heavy: launcher. Medic: combat armour, medkits up to 3, smoke up to 2 (370). Engineer: as now; from 7c combat armour and the gun turret plan (400). Infiltrator: smoke 1, medkit (70).
+
+**Shares to aim for:** grenades 20 to 30% of the kills (14% now), no gun over 35%. Of the damage to built things: frags 40 to 60%, rockets 20 to 35%, bullets under 15%.
+
+| Watch first | If so |
+|---|---|
+| Nobody gets into a room with turrets: holds over 40 s on average | turret health 200, before anything else |
+| Grenades over 30% of the kills | 3 at most of each instead of 6, then price 30; never less damage |
+| Most people die with their charge unused | bots and tips first; then a second charge for everyone is the owner's call |
+| More than 5% of kills are on the own side | the log line in red first, then half damage to the team; the owner decides |
+
+## Primary and secondary (2027-01-02, for step 6f)
+
+All eleven weapons of today and the new one. Damage, reach and ammo stay as in sections 4 and "Ballistic and energy weapons".
+
+| Weapon | Slot | Class | Price | kg | Ammo |
+|---|---|---|---|---|---|
+| Pistol | reserve | all | start | 1 | endless |
+| Assault rifle | primary | rifleman / medic, engineer | start / 250 | 5 | ballistic |
+| Battle rifle | primary | rifleman | 500 | 6 | ballistic |
+| Plasma rifle | primary | rifleman | 400 | 5 | core |
+| Submachine gun | primary | medic, engineer, infiltrator | start | 3 | ballistic |
+| Plasma carbine | primary | medic, engineer, infiltrator | 200 | 3 | core |
+| Machine gun | primary | heavy | start | 12 | ballistic |
+| Shotgun | secondary | rifleman | 300 | 4 | ballistic |
+| Rocket launcher (ballistic cannon) | secondary | heavy | 400 | 10 | rockets |
+| **Energy cannon** | secondary | heavy | 300 | 10 | core |
+| Plasma sniper | secondary | infiltrator | 400 -> **300** | 8 | core |
+| Knife | hand to hand, right mouse button | all, the same | start | 0 | - |
+
+Tools (3 kg) are the secondary of medic and engineer. The core stays 100 money and 5 kg, one for all energy guns.
+
+**Energy cannon:** 70 for a hit, blast 50 to 15 within 2.5 m, 7.5 m/s (rocket 10), reach 13 m, no bounce, 0.6 s of charging, one shot in 2 s, 4 charges, then 5 s. To built things x 1.5, to a car x 1. Like rockets it spares your own side and does half to yourself.
+
+| | Man in a vest | In the open | Gun turret, 250 | Car, 600 | Costs |
+|---|---|---|---|---|---|
+| Rocket launcher | 2 hits | dodged from about 5 m | 2 shots | 3 | 15 a rocket |
+| Energy cannon | 2 hits | dodged from about 4 m | 3 | 9 | 5 kg, always |
+| Machine gun | 2 s | steady | 21 s | 41 s | 20 a belt |
+
+Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and the ball's), while the ball flies 3.9 m.
+
+**Hand to hand** against a man in a vest (100 health), every blow or shot hitting, in seconds:
+
+| Hand to hand | Pistol | Submachine gun | Assault rifle | the rifle's reload |
+|---|---|---|---|---|
+| 2.4 (3 blows of 42) | 4.7 | 2.6 | 2.2 | 2.0: two blows, 85 health |
+
+| Blows needed | Infiltrator, bare | Vest | Combat | Plate | Heavy, combat / plate |
+|---|---|---|---|---|---|
+| of 50 | 2 | 3 | 3 | 4 | 4 / 5 |
+
+- To see and dodge it at 180 ms delay: shown 0.09 s late, 0.25 to react, 0.09 back: 0.43 s, just over the 0.4. So standing still you take the first blow, moving you needn't.
+- **Infiltrator's bar:** 20 to turn invisible, 8 a second walking (10 until now), 25 a careful strike: 20 + 2.5 s of walking 20 + 25 + 1 s 8 + 25 = 98. Two strikes, 85 health in a vest.
+- **His fight now:** a strike from behind, then 57 health with the submachine gun in 1.4 s: the enemy is dead 1.9 s after the first blow. Turning round and shooting him (90 health, no armour) takes 0.5 + 1.6 = 2.1 s. He just wins, as until now only against somebody who doesn't look.
+- **His share:** the blade made 5 to 6% of all kills among bots, and infiltrators 1.2 to 1.5 a minute alive against 2.4 for riflemen. He loses damage at the first hit (72 -> 42) and his way to cut a turret down alone. He gets: staying hidden after a strike, a quarter more time unseen, the sniper for 400
+  with its core at once instead of 500, and 4 kg. I expect about as many kills as before **(assumed)**; count it in the bot matches.
+
+**Weight with the special weapon, standard ammo and the free grenades:** rifleman with vest and shotgun 22.5 of 35; heavy with combat armour and launcher 47, with the energy cannon 48 of 50; infiltrator with sniper and core 25 of 26.
+
+**First sets for 400:** rifleman shotgun, a medkit (340) or combat armour, 2 frags, a medkit (380). Heavy either cannon (400). Medic combat armour, medkit, smoke (370), later the assault rifle. Engineer as now, from 7c with the plan. Infiltrator sniper and core (400) or smoke and medkit (70).
+
+| Watch first | If so |
+|---|---|
+| Shotgun over 25% of the kills (it made 52% among bots while four classes had it) | 7 x 6 damage |
+| Medics and engineers all buy the assault rifle and heal less | 350 |
+| The energy cannon makes over 15% of the kills, or empties every room | blast 2 m; never less at a direct hit |
+| Snipers over 15% | price back to 400 |
+| Dying to someone you never saw: over 25% of deaths | a careful strike costs 35 |
+| Infiltrators under 1.2 kills a minute alive | a careful strike costs 15, then 6 energy a second; never more damage for him alone |
+| Hand to hand over 12% of the kills | 40 damage, for everybody |
+
+## Supplies, bounties, plans, manned turret (2027-01-02, for steps 6d, 6e, 7c)
+
+**Out of ammo.** A rifle brings 5 magazines, a fight uses 1.9 a minute, a life lasts 80 s on average, ending at random **(assumed)**. So 13% of the time somebody alive is dry, for 80 s: those who live long. With an item every `240 / soldiers` s,
+85% of them found, people with one magazine left going to look (small model, 90 minutes each; no game played):
+
+| Soldiers | Without | Ammo item of one magazine | **Of two** |
+|---|---|---|---|
+| 8 | 9% | 9% | **5%** |
+| 12 | 11% | 8% | **6%** |
+| 24 | 13% | 9% | **7%** |
+| 32 | 14% | 10% | **7%** |
+
+Dry for 45 to 49 s then, instead of 62 to 80. Two magazines are 15 s of firing without a pause. Per building on today's map (four besides Keystone): one item every 80 s with 12 soldiers, 40 with 24; on the larger map with about 12 buildings 4 and 2 minutes.
+A pack holds six magazines and is where its engineer wants it: three ammo items at once. Going up (7b) helps those who are dry and out of a fight, for 15 s and their place.
+
+**Bounties.** If each next event is as likely a kill as a death, one life in 8 reaches 3 kills, one in 32 five, one in 128 seven. Each step from 3 to 7 then adds about the same: together 37 money for each death, **22 a minute for each soldier, 13% more income**, and nobody gets less.
+For somebody who wins 7 of 10 fights it is 200 for each of his deaths. The shares of real streaks aren't measured yet: the verifier counts them in the first 24 bot matches.
+Feeding: with each victim counting once, two people can't raise one at all; seven helpers who each die once bring 1,600 for several minutes of eight people, less than honest pay.
+
+**Plans.** An engineer's 184 a minute loses nothing: the parts he bought (about 30 a minute) go. Gun turret plan at 0:00, sensor at about 1, rocket turret at 2, car at 4 to 6 minutes, when its 16 minerals are there too (3.5 to 5.5). The engineer's first set weighs 23 kg: with a car's load 39 kg, 38% speed.
+
+**Manned turret.** The car's gun (12 damage, 6 a second) with 14 m of reach, 120 shots. Against a man in a vest it needs 1.6 s, a rifle 2.4, a gun turret 2.9. 1,440 damage in a full drum, a dozen men at the very best, about four with usual misses **(assumed)**. 30 shots for a magazine (360 damage instead of 300): refilling is worth it, not a trick.
+Turning: a runner at 4.5 m/s at 2.8 m goes round at 92 degrees a second. From the front one rifle needs 31 s for its 300 health; from the side 2.4 s for the gunner.
+
+| Watch first | If so |
+|---|---|
+| Dry over 8% | every `200 / soldiers` s, then ammo 70%; never more in one item |
+| People camp beside buildings for supplies | fine, the owner wants it; only if flags stay untaken, ammo 50% |
+| One player gets over a third of all bounty money | top at 800 |
+| No car plan is bought in most matches | 400 |
+| Nobody mans a turret | shield over the front half; too strong: 60 degrees a second |
+
+## Dropship and minerals (2027-01-02, for steps 7b and 7c)
+
+Rules: [nexin-siege.md](nexin-siege.md), "Rules: the dropship" and "Rules: minerals". Formulas only, nothing played. Everything here is a *default* beyond the owner's words.
+
+**How long until you meet an enemy** if nobody looks for one. `meetings a second = enemy groups alive x 5.7 m/s (two walkers) x 20.9 m / (0.83 x map side²)`. 20.9 m is the gun range (12 x 8 m each way) as it is swept,
+times what Cinder Basin's walls leave in sight (67% of it). 80% of the others are alive **(assumed)**. Time = `ln 2 / meetings`, plus the walk from the landing distance. Median, seconds:
+
+| Soldiers, bots included | 100 m (today): teams of 3 / all alone | 160 m | **200 m** | 240 m | A full minute needs |
+|---|---|---|---|---|---|
+| 8 | 31 / 10 | 77 / 24 | **119 / 36** | 170 / 52 | 145 / 260 m |
+| 12 | 18 / 6 | 43 / 16 | **67 / 24** | 95 / 34 | 190 / 325 m |
+| 16 | 13 / 5 | 31 / 12 | **47 / 18** | 67 / 25 | 230 / 380 m |
+| 24 | 8 / 3 | 20 / 8 | **30 / 12** | 42 / 17 | 290 / 470 m |
+| 32 | 6 / 3 | 15 / 6 | **22 / 9** | 31 / 13 | 340 / 545 m |
+
+- **Recommended: 200 m.** Bots fill a match up to 12, so 12 is the usual number, and there the minute holds. With 24 and more it is half a minute or less; only a map too empty for everybody else would mend that.
+- People don't walk at random: the flag and the minerals draw them. So the real calm is longer away from those and shorter at them.
+- **Chance that a landing point has no enemy group within 40 m,** teams of 3: today 16% with 12 soldiers, 1% with 24, none with 32. At 200 m 63, 34 and 23%. That is why today's map often falls back to 25 m.
+- **Way to the centre** from 30 / 50 / 75 m: 6 / 12 / 18 s for a rifleman. Back at the flag after a death: 10 + 2 + 12 = 24 s, today 20.
+
+**The flag with a larger map.** Attackers come back later and live longer, so a hold lasts about 1.25 times as long **(assumed)**. Chance that a grab wins `e^(-T / h)`, all holding `h x (e^(T/h) - 1)`:
+
+| | Now, `30 + 3 x members` | Larger map, same time | **Larger map, `50 + 3 x members`** |
+|---|---|---|---|
+| Alone | 33 s: 6.4%, 2.9 min | 11.1%, 2.0 min | **53 s: 2.9%, 8.3 min** |
+| Team of 3 | 39 s: 11.5%, 2.3 min | 17.7%, 1.7 min | **59 s: 7.3%, 4.8 min** |
+| Team of 10 | 60 s: 9.9%, 3.9 min | 15.8%, 2.9 min | **80 s: 8.5%, 5.8 min** |
+
+The flag opens at 1:00. Earliest win 1:53 alone. In 7b, on today's map, both stay as they are.
+
+**Selling.** Whole pieces, half of what you paid, rounded down: combat armour 150, plate 350, battle rifle 250, plasma rifle 200, sniper 200, energy core 50 (once no energy gun is left), shotgun 150, launcher 200, medkit 20, grenade 15, a rifle magazine 5, rocket 7.
+- **No free money:** each pack counts how many of a thing were paid for, never more than it still has. Free ones are used up first. A sale takes one paid piece off, so every sale has its own purchase at twice the price.
+  The standard spares come once a match for each gun, also if it is sold and bought again. Free grenades and medkits come with each landing, not after each sale.
+- Nobody earns less than today; selling old armour and no longer paying for turrets (about 30 a minute) leaves everybody more.
+
+**What a full standard load lasts** (magazines with it, seconds of firing without a pause, and at 60% of the time):
+
+| Assault rifle | Battle rifle | Submachine gun | Shotgun | Machine gun | Launcher |
+|---|---|---|---|---|---|
+| 5: 38 / 63 s | 4: 36 / 60 s | 5: 32 / 53 s | 4: 29 / 48 s | 4 belts: 65 / 108 s | 3 rockets: 4 / 7 s |
+
+- An ordinary life uses half of it (2.5 magazines in 80 s). So ammo packs matter to those who live long: who holds the flag, a base or a mineral place runs dry after about a minute of fighting. That is where they belong.
+- Energy guns are the other answer: no ammo, for 500 and 5 kg. If they make over 35% of the kills once packs are in, raise the core to 6 kg first.
+
+**Minerals** (1 mineral = 1 kg)
+
+Speed is the carried-weight rule as it is: `0.5 - over`, limit 35 kg for an engineer. His harvester stands while he carries.
+
+| Engineer's kit | kg | Rocket turret, 5 | Car, 16 |
+|---|---|---|---|
+| Start kit with 2 frags | 17 | full | 33 kg: full |
+| First set: combat armour, medkit | 24 | full | 40 kg: **36%**, 1.5 m/s, 30 m in 20 s |
+| and a shotgun with 3 magazines | 29.5 | full | 45.5 kg: **20%**, 0.8 m/s |
+| First set with plate instead | 36, over already | 41 kg: 33% | 52 kg: 1%. The only kit that can't: plate stays aboard |
+
+- **A harvester** gives 4 a minute with 12 soldiers, 8 with 24, 10 from 30 on, and is full after 3, 1.5 and 1.2 minutes. Five places give each team of three about 5 a minute at any size if all work; about 3 when half of them are broken or full **(assumed)**.
+- **4 a minute is** a gun turret every 60 s, or an ammo pack every 45 s, which feeds four fighters (1.9 magazines a minute each), or a car in 4 minutes.
+- **First car:** two harvesters make 16 after 2 minutes, one after 4; then the walk and 60 s. It drives after 3.5 to 5.5 minutes; before it was 1. It matters more and is worth stopping.
+- **No runaway:** two harvesters a team, 12 minerals in each, 4 turrets a team. One frag (20 money) breaks a harvester and spills what it holds.
+- **Loners:** with 12 soldiers in four teams there are five places and about four engineers, so one is usually free; with 24 they are fought for, as the owner wants. That anybody can empty a harvester helps loners more than it hurts: a full one is 48 money
+  and three turrets for who sneaks up to it, and his own loses at most what it held.
+- **No loophole in what engineers bring** (4, then 2 a life of about 2 minutes): 1 a minute, a quarter of one harvester. It can't be dropped and doesn't fall, so dying on purpose feeds nobody.
+- **Pay:** 4 for each mineral taken out of a harvester, by friend or enemy, once: from the ground it pays nothing. At most 80 to 200 money a minute for the whole match together, about 7 for each soldier. Finishing things pays as now; breaking a harvester 10. None of the
+  mineral pay counts for the lasting score.
+
+**Bots**
+- Aboard: buy and sell as the sets say, wait at most 3 s for their team, walk into the pit. Hurt and out of medkits they look for their medic or cover; there is no safe area to run to any more.
+- They know where the places are, as every player does, and what is there only by seeing it. A bot engineer puts his harvester on the nearest place he hasn't seen taken, then his turret beside it, comes by every 60 to 90 s, and takes
+  what the next thing on his list costs. For a car he drops piles at the workshop. With an enemy in sight he never walks below 30% speed: he drops some first. One team-mate goes along and watches.
+- Other bots empty a harvester they pass within 10 m, an enemy's too, up to their weight limit, and drop it beside their engineer. An enemy's harvester gets a frag.
+- They take from a pack of their team within 15 m when under half of their standard load, and build one where the flag is held.
+
+**Watch first**
+
+| Worry | If so |
+|---|---|
+| Landing far from everything feels empty: over 20 s to the first thing to do | more weight on near points, then a sixth mineral place |
+| Engineers stand idle for want of minerals | faster harvesters (150 instead of 180), then bring 3 instead of 2; never money |
+| Harvesters are emptied by others more than half of the time | only the team may empty them, strangers must break them |
+| Nobody builds a car | 13 minerals, then 45 s |
+| The place nearest the flag belongs to whoever holds the flag | move it to 50 m or more from Keystone |
+| Everybody runs dry | 8 magazines in a pack |

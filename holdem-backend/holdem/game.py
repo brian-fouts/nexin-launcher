@@ -76,6 +76,7 @@ class Game:
         self.just_started = False  # the actor locks the roster
         self.records: list = []  # finished hands, for the history table
         self.rematch = None
+        self.idle = None  # minutes until the table closes because no person does anything (nexin.py)
         self._deck: list = []
         self._stacks_before: dict = {}
         self._recolor()
