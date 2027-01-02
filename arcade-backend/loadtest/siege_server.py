@@ -86,9 +86,10 @@ def open_hall(m) -> None:
 
 def game_class(args):
     from arcade.games import siege, siege_data as D
+    from arcade.games.siege_cars import Car
     from arcade.games.siege_field import Body
     from arcade.games.siege_bots import Goal
-    from arcade.games.siege_move import move
+    from arcade.games.siege_move import fit, move
     D.PEOPLE_MAX = max(D.PEOPLE_MAX, args.people)
     FOES = 900  # a team nobody is on
 
@@ -126,6 +127,7 @@ def game_class(args):
     class Game(siege.Game):
         def __init__(self, settings, rng=None):
             super().__init__(settings, random.Random(args.seed))
+            self.crew: dict = {}  # team -> who of it rides
             self.used: dict = {}  # what people and bots did while it was measured: bought, throw, boom, rocket
             self.mode.unlock, self.mode.need = 0, lambda team: 9999  # the match must not end while it is measured
             f, m = self.field, self.map
@@ -164,7 +166,36 @@ def game_class(args):
                     break
             return [(x, y)]
 
+        def _crews(self):
+            """One finished car for each of the first teams, with two of its people in it: a new one as soon as it is destroyed."""
+            f = self.field
+            for team in range(args.cars):
+                c = next((c for c in f.cars.all if c.team == team), None)
+                if c is None:
+                    spots = f.starts if args.scene != "spread" else self.map.places
+                    for _ in range(40):
+                        x, y = self.rng.choice(spots)
+                        new = Car(0, "car", team, int(x) + 0.5, int(y) + 0.5)
+                        new.a = self.rng.choice((0.0, math.pi / 2, math.pi, -math.pi / 2))
+                        if fit(f.m, new, new.x, new.y, new.a) == (new.x, new.y):
+                            break
+                    else:
+                        self._use("car_no_room")
+                        continue
+                    c = new
+                    c.id = f.next_id()
+                    c.n, c.done, c.paid, c.hp = -c.id, 1.0, c.spec.price, c.spec.health
+                    f.cars.all.append(c)
+                    self._use("car_new")
+                if None in c.seats:
+                    for pid in self.crew.get(team, ()):
+                        s = self.soldiers.get(pid)
+                        if s is not None and s.alive and not s.rides and None in c.seats:
+                            f.cars._board(s, c)
+
         def step(self, dt):
+            if args.cars:
+                self._crews()
             super().step(dt)
             if args.scene in ("base", "hall") and (self.field.steps % 3 == 0 or len(self.field.works.all) < 60):
                 self._stock()
@@ -206,10 +237,12 @@ def game_class(args):
 
         def add_player(self, pid, name):
             """Half of them heavies, as in step 2, which fire most; two engineers a team, so that it may have all it is allowed; the rest
-            riflemen and medics in turn."""
+            riflemen, medics and infiltrators in turn. One engineer and that last one are their team's car crew, if there are cars."""
             n = len(self.soldiers) - len(self.bots)
             team, k = n // args.team, n % args.team % 6
-            return self._enter(pid, name, team, ("heavy", "engineer", "heavy", "engineer", "heavy", ("rifleman", "medic")[team % 2])[k])
+            if args.cars and k in (3, 5):
+                self.crew.setdefault(team, []).append(pid)
+            return self._enter(pid, name, team, ("heavy", "engineer", "heavy", "engineer", "heavy", ("rifleman", "medic", "infiltrator")[team % 3])[k])
 
         def _bot_job(self, team):
             n = sum(s.team == team for s in self.soldiers.values())
@@ -267,6 +300,7 @@ def main():
     p.add_argument("--map", default="cinder-basin", help="twin-ridge: the layout the engine is tested on")
     p.add_argument("--scene", choices=("base", "hall", "spread", "walkers"), default="base")
     p.add_argument("--matches", type=int, default=1, help="so many at once in this one process, each with that many people and bots")
+    p.add_argument("--cars", type=int, default=0, help="finished cars with a crew of two, one for each of the first teams")
     p.add_argument("--team", type=int, default=6)
     p.add_argument("--seconds", type=float, default=60)
     p.add_argument("--warm", type=float, default=10)
@@ -337,13 +371,15 @@ def main():
             loop = r._task.get_loop()
             loop.call_soon_threadsafe(prof.enable)
         held, steps, shots, near, built = throttled(), f.steps, [], [], []
+        cars: list = []
         b = game.map.bases[0]
         Recorder.on, cpu, t0 = True, time.process_time(), time.monotonic()
         while time.monotonic() - t0 < args.seconds:
             time.sleep(0.25)
             shots.append(len(f.shots))
             works = list(f.works.all.values())
-            built.append((sum(w.b.cells == 1 for w in works), sum(w.b.cells == 1 and w.done >= 1 for w in works), sum(w.b.cells > 1 for w in works)))
+            cars.append([(abs(c.v), None not in c.seats) for c in list(f.cars.all)])
+            built.append((sum(w.b.group == "turret" for w in works), sum(w.b.group == "turret" and w.done >= 1 for w in works), sum(w.b.cells > 1 for w in works)))
             near.append(sum(s.alive and b["x"] <= s.x < b["x"] + b["w"] and b["y"] <= s.y < b["y"] + b["h"] for s in list(f.bodies.values())))
         Recorder.on = False
         took, cpu = time.monotonic() - t0, time.process_time() - cpu
@@ -364,6 +400,8 @@ def main():
                "in_the_base": sorted(near)[len(near) // 2], "deaths": sum(s.deaths for s in f.bodies.values()), "phase": r.phase,
                "turrets": sorted(v[0] for v in built)[len(built) // 2], "finished": sorted(v[1] for v in built)[len(built) // 2],
                "barricades": sorted(v[2] for v in built)[len(built) // 2], "jobs": {j: sum(s.job == j for s in game.soldiers.values()) for j in D.JOBS},
+               "cars": {"there": sum(map(len, cars)) / len(cars), "crewed": sum(k for c in cars for _, k in c) / len(cars),
+                        "m_s": round(sum(v for c in cars for v, _ in c) / max(1, sum(map(len, cars))), 2)},
                "used": game.used, "guns": guns(game), "money": sorted(s.money for s in game.soldiers.values())[len(game.soldiers) // 2],
                "over_limit": sum(s.load < 1 for s in game.soldiers.values()), "gc": [g["collections"] for g in gc.get_stats()], "python": sys.version.split()[0]}
         print("RESULT " + json.dumps(out), flush=True)

@@ -32,7 +32,8 @@ def frame(op: int, data: bytes) -> bytes:
 JOBS = {j.n: k for k, j in D.JOBS.items()}
 GUNS = {w.n: k for k, w in D.WEAPONS.items()}
 AMMO_OF = {k: a for a, k in AMMO.items()}
-WANTS = {"rifleman": ("combat", "shotgun", "battle"), "heavy": ("launcher", "plate", "smg"), "medic": ("shotgun", "combat", "smg"), "engineer": ("combat", "shotgun")}
+WANTS = {"rifleman": ("combat", "shotgun", "battle"), "heavy": ("launcher", "plate", "smg"), "medic": ("shotgun", "combat", "smg"), "engineer": ("combat", "shotgun"),
+         "infiltrator": ("plasma", "shotgun")}
 
 
 class Player:
@@ -41,6 +42,9 @@ class Player:
         self.n = self.u = 0
         self.me = None
         self.foes: list = []
+        self.ride = None  # the vehicle it sits in
+        self.cars: list = []  # others' in view
+        self.stuck = self.backs_until = self.cloak_at = 0.0
         self.works: dict = {}  # enemy turrets it knows of: id -> (x, y)
         self.tool_until = self.place_at = 0.0
         self.goal, self.goal_until = None, 0.0
@@ -103,6 +107,8 @@ class Player:
         if not g or "me" not in g:
             return
         self.u, self.me, self.foes = g["u"], g["me"], g.get("e", [])
+        self.ride = g.get("r")
+        self.cars = [c for c in g.get("c", ()) if not c[6]]
         self.pack = g.get("w", self.pack)
         for q in g.get("q", ()):
             if q[1] < 3 and not q[5]:
@@ -139,7 +145,7 @@ class Player:
 
     def place(self, now):
         """An engineer puts down what he carries, somewhere beside him."""
-        if self.pack is None or now < self.place_at or not self.me[1] or not any(self.pack[5]):
+        if self.pack is None or self.ride or now < self.place_at or not self.me[1] or not any(self.pack[5]):
             return
         self.place_at = now + self.rng.uniform(1.5, 4)
         a, key = self.rng.uniform(-math.pi, math.pi), self.rng.choice([k for k, n in zip(D.BUILDS, self.pack[5]) if n])
@@ -179,6 +185,9 @@ class Player:
         if now >= self.swap_at:
             self.swap_at = now + self.rng.uniform(2, 5)
             return keys | D.SWAP
+        if self.pack and JOBS[self.pack[0]] == "infiltrator" and now >= self.cloak_at:
+            self.cloak_at = now + self.rng.uniform(4, 9)
+            return keys & ~D.FIRE | D.CLOAK
         if self.pack and self.me[1]:
             j = D.JOBS[JOBS[self.pack[0]]]
             if self.me[7] < 0.5 * j.health and self.me[21] and not self.me[22]:
@@ -191,6 +200,26 @@ class Player:
                 if now < self.tool_until:
                     keys = keys & ~(D.FIRE | D.FWD | D.BACK | D.LEFT | D.RIGHT) | D.HEAL
         return keys
+
+    def steer(self, now, x, y):
+        """In a car: one drives to its goal, and backs off from what stops it; the other has the gun."""
+        _, seat, _, _, a, v = self.ride
+        a, v = a / 10000, v / 1000
+        if seat == 1:
+            near = [((ox - x) ** 2 + (oy - y) ** 2, ox, oy) for ox, oy in [(f[1] / 100, f[2] / 100) for f in self.foes] + [(c[2] / 100, c[3] / 100) for c in self.cars]]
+            if not near:
+                return D.FIRE if self.args.scene != "spread" else 0, round(now % math.tau - math.pi, 3)
+            _, tx, ty = min(near)
+            return D.FIRE, round(math.atan2(ty - y, tx - x), 3)
+        tx, ty = self.m.toward(self.goal, x, y) if self.args.scene == "spread" else (self.goal[0] + 0.5, self.goal[1] + 0.5)
+        if abs(v) > 0.5:
+            self.stuck = now
+        elif now > self.stuck + 0.7:
+            self.stuck, self.backs_until = now + 1, now + 1.2
+        off = math.remainder(math.atan2(ty - y, tx - x) - a, math.tau)
+        if now < self.backs_until:
+            return D.BACK | (D.LEFT if off > 0 else D.RIGHT), 0.0
+        return D.FWD | (D.RIGHT if off > 0.15 else D.LEFT if off < -0.15 else 0), 0.0
 
     def decide(self, now):
         x, y, alive = self.me[2] / 1000, self.me[3] / 1000, self.me[1]
@@ -208,10 +237,14 @@ class Player:
                     if not self.m.at(*c):
                         break
                 self.goal = c
+        if self.ride:
+            self.far = 0.0
+            return self.steer(now, x, y)
         always = self.args.scene != "spread"
         d = None
         near = [((f[1] / 100 - x) ** 2 + (f[2] / 100 - y) ** 2, f[1] / 100, f[2] / 100) for f in self.foes]
         near += [(1.7 * d, tx, ty) for tx, ty in self.works.values() if (d := (tx - x) ** 2 + (ty - y) ** 2) < 100]  # turrets too, people first
+        near += [((c[2] / 100 - x) ** 2 + (c[3] / 100 - y) ** 2, c[2] / 100, c[3] / 100) for c in self.cars]
         if near:
             _, tx, ty = min(near)
             dx, dy = tx - x, ty - y
