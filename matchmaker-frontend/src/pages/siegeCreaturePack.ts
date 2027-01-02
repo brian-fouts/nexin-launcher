@@ -8,11 +8,13 @@ import { TEXTURES } from './siegeKit'
 import clipData from './siegeScuttlerClips.json'
 import slingerData from './siegeSlingerClips.json'
 import moundjawData from './siegeMoundjawClips.json'
+import platebackData from './siegePlatebackClips.json'
 import { SCUTTLER_KIND, ScuttlerMotion } from './siegeScuttler'
 import { SLINGER_KIND, SlingerMotion } from './siegeSlinger'
 import { DIG_AHEAD, MOUNDJAW_KIND, MoundjawMotion } from './siegeMoundjaw'
+import { PLATEBACK_KIND, PlatebackMotion } from './siegePlateback'
 import type { SiegeMounds } from './siegeMounds'
-import { makeRig, smooth, type CreatureClips, type CreatureKind, type CreatureMotion, type CreatureRig } from './siegeCreatureMotion'
+import { makeRig, smooth, type CreatureClips, type CreatureDust, type CreatureKind, type CreatureMotion, type CreatureRig } from './siegeCreatureMotion'
 
 export type CreatureArt = { rig: CreatureRig; make: (rig: CreatureRig, seed: number) => CreatureMotion; near: THREE.BufferGeometry; far: THREE.BufferGeometry; shadow: THREE.BufferGeometry; map: THREE.Texture; normal: THREE.Texture }
 /** what the game knows of one this frame. `a`: where it faces; `up`: metres the ground under it is higher (a doorstep) */
@@ -32,6 +34,7 @@ const loadKind = async (url: (u: string) => string, name: string, clips: unknown
 export const loadScuttler = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'scuttler', clipData, SCUTTLER_KIND, (r, s) => new ScuttlerMotion(r, s))
 export const loadSlinger = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'slinger', slingerData, SLINGER_KIND, (r, s) => new SlingerMotion(r, s))
 export const loadMoundjaw = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'moundjaw', moundjawData, MOUNDJAW_KIND, (r, s) => new MoundjawMotion(r, s))
+export const loadPlateback = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'plateback', platebackData, PLATEBACK_KIND, (r, s) => new PlatebackMotion(r, s))
 /** the loaded file's three shapes, their bones in the clips' order */
 export function assembleCreature(scene: THREE.Object3D, clips: CreatureClips, kind: CreatureKind, make: CreatureArt['make'], map: THREE.Texture, normal: THREE.Texture): CreatureArt {
   const shape = (n: string) => {
@@ -85,7 +88,7 @@ export class CreaturePack {
   /** feet come down: where the creature is, how fast it goes, how many at once. Once a landing, not once a leg */
   onStep: ((x: number, y: number, speed: number, feet: number, id: string) => void) | null = null
   /** stones and dust: it shakes itself on the rim, its body hits the ground, its body is gone */
-  onDust: ((what: 'shake' | 'rim' | 'drop' | 'sink' | 'brake' | 'rake', x: number, y: number, a: number) => void) | null = null
+  onDust: ((what: CreatureDust, x: number, y: number, a: number) => void) | null = null
   /** the earth that one going under or coming up moves; the scene gives it, and keeps it up to date */
   mounds: SiegeMounds | null = null
   /** for the checks, and how many get the full model */
@@ -127,6 +130,8 @@ export class CreaturePack {
   climb(id: string, x: number, y: number, a: number): void { const b = this.byId.get(id) ?? this.take(id); if (!b) return; b.x = x; b.z = y; b.vx = b.vz = 0; b.face = facing(a); b.seen = true; b.climbing = true; b.m.climb(x / b.size, y / b.size, b.face) }
   /** the warning starts, then the strike */
   strike(id: string): void { this.byId.get(id)?.m.strike() }
+  /** its charge met a wall, now */
+  wall(id: string): void { this.byId.get(id)?.m.wall() }
   hit(id: string, dx: number, dy: number): void { this.byId.get(id)?.m.hit(dx, dy) }
   gone(id: string): void { const b = this.byId.get(id); if (b) { this.byId.delete(id); b.on = false } }
   /** It falls away from the shot. The body is its own from now on. */
@@ -186,6 +191,7 @@ export class CreaturePack {
     if (m.state === 'lie_open' && t < 0.27 && m.t >= 0.27) this.onDust?.('drop', b.x, b.z, m.yaw)
     if (m.state === 'lie_open' && t < 3.72 && m.t >= 3.72) this.onDust?.('shake', b.x, b.z, m.yaw)
     if (m.state === 'reload' && was === 'reload') for (const at of [0.17, 0.31, 0.5]) if (t < at && m.t >= at) this.onDust?.('rake', b.x, b.z, m.yaw)
+    if (m.kind.dust && m.state === was) for (const [s, at, what] of m.kind.dust) if (s === was && t < at && m.t >= at) this.onDust?.(what, b.x, b.z, m.yaw)
     if (b.climbing) { if (t < 0.16 && m.t >= 0.16) this.onDust?.('rim', b.x, b.z, m.yaw); if (t < 0.82 && m.t >= 0.82) { this.onDust?.('shake', b.x, b.z, m.yaw); b.climbing = false } }
     if (m.state === 'brake' && was === 'run') this.onDust?.('brake', b.x, b.z, m.yaw)
     if (m.landed && m.state !== 'climb_out') { let n = 0; for (let l = m.landed; l; l &= l - 1) n++; this.onStep?.(b.x, b.z, m.speed * b.size, n, b.id) }

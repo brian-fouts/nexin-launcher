@@ -573,6 +573,16 @@ See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): w
 - **Slinger, two fixes:** it picks up its lump about 0.7 m ahead of its middle, and the dry splat shrinks into the ground instead of fading in dots.
 - **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts` (size per leg, a late foot comes down without a jump), `siegeCreaturePack.ts`, `siegeLumps.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
 
+### A7 Plateback (2027-01-02)
+See it: Menagerie, "Nexin Siege: plateback" (`/menagerie?pick=siege-plateback`): "Hunt: come near, scrape, charge, hit the wall", walk, stop, turn, climb out, charge at a wall and at nothing, ram, search, hit, two deaths.
+- **Model** `models/siege/plateback.glb`: near 1,939 triangles, far 528, shadow 220, 28 bones; ours, made by script. Front: one dark cracked plate in a pale worn rim, wider than the body. Back: pale soft folds and the orange patch, no plate. Contrast in the game's light at 28 px/m: steel 3.7 to 4.4, earth 2.9 to 4.0, near and far.
+- **Movement** `siegePlateback.ts` + `siegePlatebackClips.json` (12 clips, 7 gaits), on the same method. Body in numbers `PLATEBACK_KIND`; page speeds `PLATEBACK_SPEED` (walk 2.4, charge 6.75) and `PLATEBACK_TURN` (65 degrees a second) in `siegePlatebackScript.ts`. 1.1 m a round walking, 2.4 m charging. The plate nods a beat after each step.
+- **Its charge:** `strike(id)` starts `scrape` (1.1 s: rears up, slams the plate flat on the floor, drags one foreleg three times, still for the last 0.15 s), then `charge`, then `hit_wall` or `skid`, `stuck` (2.5 s), `free` (0.5 s). Only death breaks it off. In the warning its outline is at least 25% longer at all 8 headings, near and far.
+- **For the game:** call `pack.wall(id)` in the step its plate meets something that holds; the plate's edge is `PLATE_AHEAD` = 1.05 m from its middle. `SCRAPE_S` and `STUCK_S` must equal the server's times; another time means baking that one clip again. It must stand still before the warning starts. `onDust` tells `warn`, `drop`, `rake` and `wall`.
+- **My defaults, for the game-designer:** a charge that hits nothing ends in a skid, and it is stuck 2.5 s all the same. Out of its hole it comes on its side, because the plate is wider than the hole.
+- **Sounds:** 7 new `nb_*` (scrape 2, hoof 3, boom 2), CC0, all inside the bar; nobody has listened to them yet.
+- **Shared files touched, in single lines:** `siegeCreatureMotion.ts` (`turn`, `dust`, `wall()`), `siegeCreaturePack.ts`, `siegeNestStage.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
+
 ### Creature speeds and warnings, now that soldiers run 25% slower (for the game-designer; nothing is changed)
 A warning is 0.52 s of delay plus the time to get clear, so only the part after 0.52 s grows when soldiers are slower: `0.52 + (t - 0.52) / 0.75`.
 

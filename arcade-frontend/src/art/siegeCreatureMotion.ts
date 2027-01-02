@@ -17,6 +17,7 @@ export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b
 export const smooth = (v: number, a: number, b: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
 export const frac = (v: number) => v - Math.floor(v)
 
+export type CreatureDust = 'shake' | 'rim' | 'drop' | 'sink' | 'brake' | 'rake' | 'wall' | 'warn'
 /** One kind of creature, in numbers: everything the moving below needs to know of its body. */
 export type CreatureKind = {
   graph: AnimGraph
@@ -44,6 +45,10 @@ export type CreatureKind = {
   strike: readonly [string, string, string]; at: number
   /** states in which it can't turn its body, and those in which it follows its target, no faster than this, rad/s */
   held: readonly string[]; aim?: Readonly<Record<string, number>>
+  /** rad/s it can turn, where it is slower than TURN */
+  turn?: number
+  /** what its feet or its weight throw up: in this state, s into it, which dust */
+  dust?: readonly (readonly [string, number, CreatureDust])[]
   /** the clips' hit, doubled while it stands: nothing else moves then */
   hard: number
   /** dead, its legs are drawn in to the belly (it lies on its side), not crumpled on the floor beside it */
@@ -191,6 +196,8 @@ export abstract class CreatureMotion {
   climb(x: number, z: number, yaw: number): void { this.reset(x, z, yaw); this.fsm.snap(this.graph.ids.climb_out, this.now); this.enter() }
   /** Brakes if it must, gives its warning, strikes. */
   strike(): void { if (!this.dead) this.striking = true }
+  /** it ran into something that holds (a Plateback's charge) */
+  wall(): void { /* the others never do */ }
   hit(dx: number, dz: number): void {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw)
     const front = dx * s + dz * c <= 0; this.hitClip = this.rig.clips.clips[front ? 'hit_front' : 'hit_back']; this.hitK = front && this.speed < STAND ? this.kind.hard : 1; // nothing else moves then: it must still be seen
@@ -217,7 +224,7 @@ export abstract class CreatureMotion {
     // the body turns as fast as it can, never at once; on the spot only when it must
     const was = this.state, held = K.held.includes(was) || this.dead
     const off = wrap(face - this.yaw), turning = was === 'turn_l' || was === 'turn_r', aim = K.aim?.[was], go = aim !== undefined || v > STAND || Math.abs(off) > (turning ? 0.04 : TURN_AT)
-    const want = held || !go ? 0 : clamp(off / 0.07, -(aim ?? TURN), aim ?? TURN) * (v > STAND ? 1 : 0.6)
+    const want = held || !go ? 0 : clamp(off / 0.07, -(aim ?? K.turn ?? TURN), aim ?? K.turn ?? TURN) * (v > STAND ? 1 : 0.6)
     this.om += (want - this.om) * ease(0.045); this.yaw = wrap(this.yaw + this.om * dt)
 
     // ---- which state (the graph decides the way there)
