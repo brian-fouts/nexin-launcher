@@ -129,7 +129,7 @@ def test_the_page_has_the_same_map_and_the_drives_are_current():
 
 
 # -------------------------------------------------------------------- driving
-def test_full_speed_in_half_a_second_and_a_stop_as_fast():
+def test_full_speed_in_half_a_second_a_stop_as_fast_and_backing_up_at_once():
     s = (0.0, 0.0, 0.0, 0.0)
     for _ in range(15):
         s = drive.drive(Open(), *s, D.FWD)
@@ -139,7 +139,11 @@ def test_full_speed_in_half_a_second_and_a_stop_as_fast():
     assert s[3] == pytest.approx(0.0)
     for _ in range(30):
         s = drive.drive(Open(), *s, D.BACK)
-    assert s[3] == pytest.approx(-3.0)
+    assert s[3] == pytest.approx(-D.REVERSE)
+    s = (0.0, 0.0, 0.0, D.SPEED)
+    for _ in range(8):  # from full speed it rolls back after a quarter of a second
+        s = drive.drive(Open(), *s, D.BACK)
+    assert s[3] <= 0 and s[0] < 1
 
 
 def test_it_never_moves_sideways_and_turns_half_a_circle_a_second():
@@ -234,7 +238,7 @@ def test_four_lasers_in_one_and_a_half_seconds_destroy_a_tank():
     assert (g.players["p1"].kills, g.players["p2"].deaths) == (1, 1)
 
 
-def test_a_laser_reaches_thirteen_tiles_from_the_muzzle_and_no_further():
+def test_a_laser_reaches_its_range_from_the_muzzle_and_no_further():
     for gap, hit in ((D.LASER["range"] + D.MUZZLE + D.SHOT_HIT_R - 0.05, True), (D.LASER["range"] + D.MUZZLE + D.SHOT_HIT_R + 0.05, False)):
         g = game(2)
         put(g, "p1", 60, 90)

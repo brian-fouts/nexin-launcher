@@ -23,6 +23,8 @@ export type View = {
            sb_seat: number; bb_seat: number; winners: Winner[] };
   to_act?: { seat: number; deadline: number | null; tease_at: number | null };
   draw?: Record<string, string> | null;
+  /** minutes until the table closes because nobody does anything; null while people play */
+  idle?: number | null;
 };
 export type LogLine = { n: number; t: number; hand_no: number | null; kind: string; seat: number | null; text: string };
 export type ChatLine = { n: number; t: number; name: string; role: string; color: string; text: string; emote?: string };
@@ -47,7 +49,7 @@ export type ServerMessage =
 export type Action = "fold" | "check" | "call" | "bet" | "raise" | "all_in";
 export type ClientMessage =
   | { type: "sit_in" } | { type: "sit_out" } | { type: "show" } | { type: "rematch" }
-  | { type: "ping"; t?: number }
+  | { type: "ping"; t?: number } | { type: "here" }
   | { type: "act"; hand_id: number; seq: number; action: Action; amount?: number }
   | { type: "chat"; text: string } | { type: "tease"; sound: string } | { type: "emote"; id: string };
 

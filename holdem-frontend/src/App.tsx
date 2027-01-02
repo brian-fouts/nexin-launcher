@@ -11,6 +11,7 @@ import { Starting } from "./ui/Starting";
 import { mainScreen } from "./game/screen";
 import { watchPing } from "./fpsMeter";
 import { MessageLine, pickMessage } from "./ui/MessageLine";
+import { idleText, watchHere } from "./net/here";
 import { afterNoTicket, dropTicket, nav } from "./net/rejoin";
 import { installNavGuard, type NavGuard } from "./navGuard";
 
@@ -122,6 +123,7 @@ export default function App({ notice = "" }: { notice?: string }) {
   // in a match: a seated player before the table ends (the starting screen counts) and the socket is up
   const inMatch = !!view && view.you.role === "player" && view.state !== "ended" && !store.fatal;
   useEffect(() => { guard.current?.setInMatch(inMatch); }, [inMatch]);
+  useEffect(() => inMatch ? watchHere(() => send({ type: "here" }), () => viewRef.current?.idle != null) : undefined, [inMatch, send]);
   // the table (<main>) is the play view
   const onTable = !!url && !!view && !!store.hello;
   useEffect(() => { guard.current?.setPlayView(onTable ? mainRef.current : null); }, [onTable]);
@@ -167,7 +169,7 @@ function Header({ view, store, muted, toggleMute, toggleSide, clearNotice, onLea
   const g = view.game;
   // errors, the fatal line, queued-clear reasons, incoming emotes/teases and notices: the top bar's message line,
   // never over the table
-  const msg = pickMessage(store);
+  const msg = pickMessage({ ...store, idle: idleText(view.idle, view.you.role === "player") });
   const left = secondsUntil(g?.next_level_at, store);
   return (
     <header className="top">

@@ -1,4 +1,4 @@
-# arcade.loki-console.com: API and WebSockets go to the backend, everything else to the SPA.
+# arcade.loki-console.com: WebSockets go to the server of that match (router.yaml), everything else to the SPA.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -9,12 +9,9 @@ spec:
     - host: arcade.loki-console.com
       http:
         paths:
-          - path: /api
+          - path: /p/  # with the slash: Traefik would match "/p" on /pieces.png too
             pathType: Prefix
-            backend: { service: { name: arcade-backend, port: { number: 8030 } } }
-          - path: /ws
-            pathType: Prefix
-            backend: { service: { name: arcade-backend, port: { number: 8030 } } }
+            backend: { service: { name: game-router, port: { number: 80 } } }
           - path: /
             pathType: Prefix
             backend: { service: { name: arcade-frontend, port: { number: 80 } } }

@@ -1,0 +1,74 @@
+# The arcade's title: 14 games in one image, each announced as arcade/arcade-backend/<game> (docs/game-servers.md).
+# Nothing runs until a match starts; its server then loads only that game (NEXIN_GAME). No database.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: arcade-backend
+  labels: { app: arcade-backend, nexin.io/title: "true" }
+  annotations:
+    nexin.io/publish: '["sh", "-c", "python manage.py announce arcade/arcade-backend"]'
+    # one image, 14 games: what a match of these needs; the others take the request below (measured: docs/game-servers.md)
+    nexin.io/games-cpu: '{"nexin-tanks": "200m", "of-fire-and-fang": "200m", "nexin-siege": "200m", "castle-squabble": "200m", "een": "50m"}'
+spec:
+  suspend: true
+  schedule: "0 0 1 1 *"  # never: suspended
+  jobTemplate:
+    spec:
+      backoffLimit: 0  # a match that crashed can't be started again
+      podReplacementPolicy: Failed
+      ttlSecondsAfterFinished: 120
+      template:
+        metadata:
+          labels: { app: arcade-backend }
+          # game-loop timing (arcade/metrics.py, docs/monitoring.md): Prometheus scrapes the pod; no Service/Ingress for it
+          annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9102" }
+        spec:
+          restartPolicy: Never
+          # How long a stopping pod (a Pi restart) may wait for its match (preStop below): a week, so until it is over.
+          terminationGracePeriodSeconds: 604800
+          nodeSelector:
+            workload-type: pi
+          imagePullSecrets:
+            - name: ecr-registry
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+          containers:
+            - name: arcade-backend
+              image: arcade-backend
+              ports:
+                - { containerPort: 8030, name: http }
+                - { containerPort: 9102, name: metrics }
+              envFrom:
+                - secretRef: { name: arcade-backend-secret }
+              env:
+                - { name: DEBUG, value: "false" }
+                - { name: BACKEND_URL, value: "http://matchmaker-backend.matchmaker:8000" }
+                - { name: ARCADE_FRONTEND_URL, value: "https://arcade.loki-console.com" }
+                - { name: METRICS_PORT, value: "9102" }
+                - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+                - { name: NEXIN_POD_IP, value: "$(POD_IP)" }
+                - { name: NEXIN_CAPACITY, value: "1" }
+                - { name: NEXIN_DRAIN_FILE, value: /tmp/nexin-drain }
+                - { name: NEXIN_STATUS_FILE, value: /tmp/nexin-status.json }
+                - { name: CONTROL_URL, value: "http://$(POD_IP):8030/internal/" }
+                - { name: ALLOWED_HOSTS, value: "arcade.loki-console.com,localhost,$(POD_IP)" }
+              lifecycle:
+                preStop: { exec: { command: [python, -m, nexin_game.drain] } }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: ["ALL"] }
+              # It loads its game before it answers (arcade/warm.py): up to 2 minutes, then it counts as hung.
+              startupProbe:
+                httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+                periodSeconds: 2
+                failureThreshold: 60
+              livenessProbe:
+                httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+                periodSeconds: 10
+                timeoutSeconds: 5
+                terminationGracePeriodSeconds: 30  # a hung server: no waiting for its match
+              resources:
+                # Never a CPU limit: a game loop that is throttled lags for everybody in the match.
+                requests: { cpu: 100m, memory: 160Mi }
+                limits: { memory: 384Mi }

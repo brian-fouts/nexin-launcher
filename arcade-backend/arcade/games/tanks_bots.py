@@ -26,7 +26,10 @@ ESCORT = 9.0  # and they stay this close to it
 HOLD, LEAD = 12.0, 20.0  # there it waits this long at most, until its mates are this far ahead
 DASH = 45.0  # this close to the command centre whoever carries the orb only drives
 NUDGE = 0.45  # a block goes exactly on its drawn place when it would land this close to it
-STAND_OFF = 10.9  # from here a laser reaches a turret that can't reach back
+# turrets outrange every gun: it drives in to here, fires one shot, and backs out to there (as good players do)
+PEEK, CLEAR = 13.3, 14.7
+FEAR = round(D.TURRET_RANGE / 2)  # squares around a rival's turret that they would rather drive around
+REACTS = 0.05, 0.3  # seconds between its shot and backing out
 
 
 def turn(want, a):
@@ -54,6 +57,8 @@ class Brain:
         self.drive = 0  # 1 forward, -1 backward, along `head`
         self.head = None
         self.at = (0.0, 0.0, 0.0)  # where it was when it last got anywhere
+        self.gun = None  # (x, y) of the turret it is shooting at that way
+        self.out = None  # since when it backs out from it: from then on, or later
         self.fine = 0  # a careful bit forward or back
         self.back = 0.0  # backs out until then
         self.wait = 0.0  # since when it holds outside a rival city with the orb; None: it goes in
@@ -173,7 +178,7 @@ class Bots:
                 g.command(p.pid, {"act": "answer", "n": n, "yes": True})
         if p.hp <= (65 if p.bag.get("orb") else 45) and p.bag.get("medkit"):
             g.command(p.pid, {"act": "use", "item": "medkit"})
-        b.aim, b.head, b.drive, b.fine = None, None, 0, 0
+        b.aim, b.head, b.drive, b.fine, b.gun = None, None, 0, 0, None
         home = math.hypot(x - c.site[0], y - c.site[1]) < 45
         self._may_take(p.team, people)  # the wait runs while nobody is near
         self._grab(p, c, people, t.mayor == p.n)
@@ -465,7 +470,7 @@ class Bots:
         self._go(p, b, *b.job[1])
 
     def _orb(self, p, b, c, slots):
-        """To the rival's command centre. It doesn't run past turrets: it shoots those in its way from where they can't reach it."""
+        """To the rival's command centre. It doesn't run past turrets: it shoots those in its way, one shot at a time."""
         g, (x, y, _, _) = self.g, p.tank
         r = g.cities.get(b.job[1])
         if r is None or not r.orbable or not p.bag.get("orb") or g.teams[p.team].mayor == p.n:
@@ -523,7 +528,7 @@ class Bots:
             self._go(p, b, q.tank[0], q.tank[1])
             return
         guns = [(math.hypot(k[2] - x, k[3] - y), k) for k in b.known.values() if k[1] == "t" and k[6] and k[4] != p.team]
-        guns = [k for k in guns if k[0] < STAND_OFF + 5]
+        guns = [k for k in guns if k[0] < CLEAR + 3]
         if guns and armed(p):
             k = min(guns, key=lambda k: (k[0], k[1][0]))
             self._snipe(p, b, k[1], k[0])
@@ -531,14 +536,32 @@ class Bots:
             self._go(p, b, q.tank[0], q.tank[1])
 
     def _snipe(self, p, b, q, d):
-        """Shoots a turret from just outside its range, and keeps that far from it."""
+        """Into the range of a turret, one shot, and out again before it answers (_peek does it step by step). One that is
+        switched off it just shoots."""
         x, y = p.tank[:2]
-        if d < STAND_OFF + 0.4 and self.g.field.clear(x, y, q[2], q[3], q[0]):
-            b.aim = (math.atan2(q[3] - y, q[2] - x), 1)
-            if d < STAND_OFF - 0.5:
-                b.head, b.drive = b.aim[0], -1
+        if d < CLEAR + 1.0 and self.g.field.clear(x, y, q[2], q[3], q[0]):
+            b.aim = (math.atan2(q[3] - y, q[2] - x), 1 if d < PEEK + 0.1 else 0)
+            if q[6]:
+                b.gun = (q[2], q[3])
+            elif d > PEEK:
+                b.head, b.drive = b.aim[0], 1
         else:
+            b.out = None
             self._go(p, b, q[2], q[3])
+
+    def _peek(self, p, b):
+        """This step's keys while it shoots at a turret that shoots back."""
+        g, (x, y, a, v) = self.g, p.tank
+        d, off = math.hypot(b.gun[0] - x, b.gun[1] - y), turn(math.atan2(b.gun[1] - y, b.gun[0] - x), a)
+        steer = 0 if abs(off) < 0.055 else D.RIGHT if off > 0 else D.LEFT
+        if b.out is not None and g.t >= b.out:
+            if d > CLEAR and p.cd <= 0.1 or g.t > b.out + 2.0:  # something behind it: then from here
+                b.out = None
+            return steer | (D.BACK if d <= CLEAR else 0)
+        if b.out is None and d <= PEEK and p.cd <= 0 and abs(off) < 0.07:
+            b.out = g.t + b.rng.uniform(*REACTS)
+            return D.ROCKET if p.bag.get("rocket") else D.FIRE
+        return steer | (D.FWD if d > PEEK - 0.5 and abs(off) < 0.1 and p.cd <= 0.2 else 0)
 
     def _raid(self, p, b, c, slots):
         """Into a rival city: whatever it knows of there that can be destroyed, the nearest first, else on to the centre."""
@@ -557,9 +580,9 @@ class Bots:
                 if q[6] != b.job[1] or q[2] == 0:
                     continue
                 open_ = not q[7] & 1 and q[2] != 1  # without housing one shot does it
-                if not (open_ and armed(p)) and not p.bag.get("bomb"):
+                if not armed(p) and not p.bag.get("bomb"):
                     continue
-                k = d - (12 if open_ else 0)
+                k = d - (12 if open_ else 0 if p.bag.get("bomb") else -8)  # a gun takes long over the others
             elif q[1] == "t" and q[4] == b.job[1] and armed(p):
                 k = d - 14 if q[6] else d + 20
             else:
@@ -570,7 +593,7 @@ class Bots:
             self._go(p, b, r.site[0], r.site[1] + 6)
             return
         _, d, q, mx, my = best
-        if self._is_building(q) and (q[7] & 1 or q[2] == 1 or not armed(p)):
+        if self._is_building(q) and p.bag.get("bomb") and (q[7] & 1 or q[2] == 1 or not armed(p)):
             gap = max(abs(mx - x), abs(my - y)) - 3
             if gap < 2.6:
                 want = math.atan2(my - y, mx - x)
@@ -583,11 +606,11 @@ class Bots:
                 return
             self._go(p, b, mx, my)
             return
-        reach = STAND_OFF if q[1] == "t" else 11.0
-        if d < reach + 0.4 and g.field.clear(x, y, *self._edge(q, x, y), q[0]):
+        if q[1] == "t":
+            self._snipe(p, b, q, d)
+            return
+        if d < 11.4 and g.field.clear(x, y, *self._edge(q, x, y), q[0]):
             b.aim = (math.atan2(my - y, mx - x), 1)
-            if q[1] == "t" and d < STAND_OFF - 0.5 and q[6]:
-                b.head, b.drive = b.aim[0], -1
             return
         self._go(p, b, mx, my)
 
@@ -692,9 +715,9 @@ class Bots:
                 blocked.update(nav.cells(r[2] - 1, r[3] - 1, 2, 2))
                 if r[1] == "t" and r[6]:
                     c = nav.cell(r[2], r[3])
-                    for j in range(-5, 6):
-                        for i in range(-5, 6):
-                            if i * i + j * j <= 25:
+                    for j in range(-FEAR, FEAR + 1):
+                        for i in range(-FEAR, FEAR + 1):
+                            if i * i + j * j <= FEAR * FEAR:
                                 k = c + i + j * nav.n
                                 dear[k] = dear.get(k, 0.0) + 1.2
         return blocked, dear
@@ -708,6 +731,9 @@ class Bots:
             return D.BACK
         if b.fine:
             return (D.FWD if b.fine > 0 else D.BACK) if abs(v) < 0.9 else 0
+        if b.gun is not None:
+            b.at = (x, y, g.t)
+            return self._peek(p, b)
         want, go, fire = None, 0, 0
         if b.aim is not None:
             want = b.aim[0]
