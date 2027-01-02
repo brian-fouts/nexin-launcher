@@ -85,19 +85,20 @@ def told(g, pid, v=None):
 # ------------------------------------------------------------------ the numbers (sections 3, 5, 6, 13)
 def test_strength_and_what_follows_from_it():
     """Section 3's table, for threat normal."""
-    for people, bots, s, alive, generator in ((1, 0, 0.8, 5, 720), (1, 3, 2.3, 7, 2070), (6, 0, 5.8, 13, 5220), (12, 0, 11.8, 22, 10620), (24, 0, 23.8, 40, 21420)):
-        assert H.strength(people, bots) == pytest.approx(s) and H.alive_most(s) == alive and H.GENERATOR * s == pytest.approx(generator)
+    for people, bots, s, alive, generator in ((1, 0, 0.8, 4, 720), (1, 3, 2.6, 9, 2340), (6, 0, 5.8, 19, 5220), (12, 0, 11.8, 37, 10620), (24, 0, 23.8, 40, 11430)):
+        assert H.strength(people, bots) == pytest.approx(s) and H.alive_most(s) == alive and H.generator(s) == pytest.approx(generator)
     assert H.strength(0, 0) == 0.8 and H.alive_most(99) == 40
     assert [H.turrets_most(s) for s in (0.8, 5.8, 23.8, 40)] == [2, 3, 9, 10]
 
 
 def test_how_much_comes():
     push, surge = (next(q for q in H.MATCH if q.kind == k) for k in ("push", "surge"))
-    assert push.budget(1) == pytest.approx(1350, rel=0.02) and push.health == 650 and surge.budget(1) == pytest.approx(700, rel=0.02)
-    assert push.creatures(1) * SCUTTLER.health + push.health == pytest.approx(push.budget(1))
-    assert push.health * 0.8 / 5 == 104 and push.health * 0.8 * 2 / 5 == 208  # alone: a mouth, the core
-    loads = [q.load for q in H.MATCH if q.load]
-    assert loads == sorted(loads) and loads[-1] <= 0.85
+    assert push.budget(1) == pytest.approx(1820, rel=0.02) and push.health == 1300 and push.creatures(1) == pytest.approx(39, abs=0.1) and surge.budget(1) == pytest.approx(700, rel=0.02)
+    assert push.creatures(1) * SCUTTLER.health + push.health / 2 == pytest.approx(push.budget(1))
+    assert push.health * 0.8 / 5 == 208 and push.health * 0.8 * 2 / 5 == 416  # alone: a mouth, the core
+    for kind in ("push", "surge"):
+        loads = [q.load for q in H.MATCH if q.kind == kind]
+        assert loads == sorted(loads) and loads[-1] <= 0.85
     assert [q.time for q in H.MATCH] == [25, 145, 15, 60] and H.QUIET.time == 45
 
 
@@ -145,7 +146,7 @@ def test_the_stages_follow_each_other_and_the_last_one_won_wins():
     assert m.view()[4] == 1 + 2 + 4 + 8 and m.core.open
     g.field.works.harm(m.core, 1e6, s)
     g.step(D.DT)
-    assert m.stage.kind == "dig" and m.view()[5] == 1 and s.pack.money == pytest.approx(money + 0.1 * (3 * 104 + 208) + 50, abs=3)
+    assert m.stage.kind == "dig" and m.view()[5] == 1 and s.pack.money == pytest.approx(money + 0.1 * (3 * 208 + 416) + 50, abs=3)
     assert ["nest", 50] in [[k, n] for _, k, n in s.paid]
     assert run(g, 15.1, lambda: m.stage.kind == "surge")
     assert m.view()[6] == 100 and m.sends == round(H.MATCH[3].creatures(0.8))
@@ -211,7 +212,7 @@ def test_a_mouth_takes_its_share_along_and_the_core_waits():
     s = put(g, "p1", *GATE)
     m.to_come = 30.0
     g.field.works.harm(m.core, 50, s)
-    assert m.core.hp == 208 and not m.core.open
+    assert m.core.hp == 416 and not m.core.open
     g.field.works.harm(m.mouths[1], 1e6, s)
     g.step(D.DT)
     assert m.to_come == pytest.approx(20) and m.view()[4] == 2 and not m.core.open
@@ -303,7 +304,7 @@ def test_a_shot_wakes_it_too():
 
 
 def test_packs():
-    """Half of what may be alive at a time, 5 s apart, never more alive than allowed, and none out of a mouth with somebody beside it."""
+    """In a push as many as may be alive, 4 s apart, never more alive than allowed, and none out of a mouth with somebody beside it."""
     g = game(6)
     m = to_stage(g, "push")
     for i in range(6):
@@ -314,10 +315,44 @@ def test_packs():
         now = {c.n for c in m.den.all}
         births += [(g.t, min(m.lair.mids, key=lambda k: math.dist(m.lair.mids[k], c.hole))) for c in m.den.all if c.n not in was]
         was |= now
-        assert len(m.den.all) <= H.alive_most(m.s) == 13
-    assert len(births) == 13 and {h for _, h in births} == {"west mouth 1", "west mouth 2"}
-    first = [t for t, _ in births if t < births[0][0] + 4]
-    assert len(first) == 7 and births[7][0] - births[0][0] >= 4.9
+        assert len(m.den.all) <= H.alive_most(m.s) == 19
+    assert len(births) == 19 and {h for _, h in births} == {"west mouth 1", "west mouth 2"}
+    assert births[-1][0] - births[0][0] < 3  # one pack
+    for c in list(m.den.all)[:5]:
+        g.field.harm(c, 99, 0.0, g.soldiers["p1"], c.x, c.y)
+        m.death(c, g.soldiers["p1"])
+    run(g, 4.3)
+    assert len(m.den.all) == 19
+
+
+def test_alone_a_push_comes_in_halves_too():
+    g = game()
+    m = to_stage(g, "push")
+    put(g, "p1", *GATE).hp = 1e9
+    run(g, 4.9)
+    assert m.sent == 2
+    run(g, 1)
+    assert m.sent == 4 == H.alive_most(m.s)
+
+
+def test_surges_come_in_halves():
+    g = game(6)
+    m = to_stage(g, "surge")
+    for i in range(6):
+        put(g, f"p{i + 1}", 44 + i * 0.5, 97.3)
+    run(g, 4.9)
+    assert m.sent == 10
+    run(g, 2)
+    assert m.sent == 19
+
+
+def test_nobody_switches_a_nest_off_by_standing_there():
+    g = game(3)
+    m = to_stage(g, "push")
+    for i, b in enumerate(m.mouths):
+        put(g, f"p{i + 1}", b.x + 2, b.y)
+    run(g, 2)
+    assert m.den.all
 
 
 def test_past_its_time_a_nest_goes_on_at_half_rate_without_pay():
@@ -342,11 +377,11 @@ def test_past_its_time_a_nest_goes_on_at_half_rate_without_pay():
             if c.state != C.CLIMBS:
                 g.field.harm(c, 99, 0.0, s, c.x, c.y)
                 m.death(c, s)
-    assert m.unpaid and max(gaps) >= 9.9 and len(gaps) >= 4 and not any(k == "bug" for _, k, _ in s.paid)
+    assert m.unpaid and max(gaps) >= 9.7 and len(gaps) >= 4 and not any(k == "bug" for _, k, _ in s.paid)
 
 
-def test_two_sides_from_strength_six_on_and_nobody_can_sit_on_the_way_in():
-    for people, holes in ((1, 1), (6, 1), (7, 3)):
+def test_two_sides_for_any_group_and_nobody_can_sit_on_the_way_in():
+    for people, holes in ((1, 1), (2, 1), (3, 3), (12, 3)):
         g = game(people)
         m = to_stage(g, "surge")
         assert m.view()[5] == holes, people
@@ -405,7 +440,7 @@ def test_who_touches_nothing_for_30_s_does_not_count():
 
 def test_bots_fill_up_to_four_and_make_room():
     g = game(1, bots="auto")
-    assert len(g.bots) == 3 and {g.soldiers[b].job for b in g.bots} == {"medic", "heavy", "engineer"} and g.mode.s == pytest.approx(2.3)
+    assert len(g.bots) == 3 and {g.soldiers[b].job for b in g.bots} == {"medic", "heavy", "engineer"} and g.mode.s == pytest.approx(2.6)
     g.add_player("p2", "Bob")
     g.set_connected("p2", True)
     run(g, 2)
@@ -597,7 +632,7 @@ def test_nothing_it_cannot_know_changes_what_it_does():
 
 
 # ------------------------------------------------------------------ biting
-def test_it_stands_still_warns_bites_and_waits():
+def test_it_stands_still_warns_leaps_bites_and_waits():
     g = game()
     calm(g)
     c = creature(g, *YARD, math.pi / 2)
@@ -610,22 +645,81 @@ def test_it_stands_still_warns_bites_and_waits():
     assert states[:6] == [C.WALKS, C.WARNS, C.STRIKES, C.SETTLES, C.WALKS, C.WARNS]
     i = next(i for i, q in enumerate(log) if q[0] == C.WARNS)
     warned = [q for q in log[i:i + 40] if q[0] in (C.WARNS, C.STRIKES, C.SETTLES)]
-    assert len({q[2:] for q in warned}) == 1 and [q[0] for q in log[i:i + 13]] == [C.WARNS] * 12 + [C.STRIKES]
+    assert len({q[2:] for q in log[i:i + 12]}) == 1 and [q[0] for q in log[i:i + 13]] == [C.WARNS] * 12 + [C.STRIKES]
     assert math.dist(log[i][2:], log[i - 2][2:]) < 0.2  # it had stopped before
     drops = [i for i in range(1, len(log)) if log[i][1] < log[i - 1][1]]
-    assert log[drops[0] - 1][1] - log[drops[0]][1] == pytest.approx(8 * 0.85) and {b - a for a, b in zip(drops, drops[1:])} <= {36, 37, 38}
+    assert log[drops[0] - 1][1] - log[drops[0]][1] == pytest.approx(8 * 0.85) and {b - a for a, b in zip(drops, drops[1:])} <= {35, 36, 37, 38}
 
 
-def test_a_step_aside_during_the_warning_saves_you():
+def test_who_is_gone_as_it_leaps_is_not_bitten():
     g = game()
     calm(g)
     c = creature(g, *YARD, math.pi / 2)
     s = put(g, "p1", YARD[0], YARD[1] + 4)
     assert run(g, 3, lambda: c.state == C.WARNS)
-    for _ in range(14):
-        s.x += 4.5 * D.DT
+    run(g, 11.5 * D.DT)
+    a = c.a
+    s.y += 1.7  # out of its reach
+    for _ in range(8):
         run(g, D.DT)
-    assert s.hp == 100 and c.state in (C.STRIKES, C.SETTLES)
+    assert s.hp == 100 and c.state in (C.STRIKES, C.SETTLES) and c.a == pytest.approx(a, abs=0.3)
+
+
+def test_it_turns_with_you_while_it_warns_and_not_after():
+    g = game()
+    calm(g)
+    c = creature(g, *YARD, math.pi / 2)
+    s = put(g, "p1", YARD[0], YARD[1] + 4)
+    assert run(g, 3, lambda: c.state == C.WARNS)
+    while c.state == C.WARNS:
+        s.x += 4 * D.DT
+        assert c.leaps == 0
+        run(g, D.DT)
+    assert math.remainder(math.atan2(s.y - c.y, s.x - c.x) - c.a, math.tau) == pytest.approx(0, abs=0.15) and c.a < math.pi / 2 - 0.2
+    a, x, y = c.a, c.x, c.y
+    while c.state == C.STRIKES:
+        s.x -= 8 * D.DT
+        run(g, D.DT)
+        assert c.a == a
+    assert math.hypot(c.x - x, c.y - y) > 0.2
+
+
+def leap(x, y, a, other=None):
+    """How far one leaps from there with nobody to bite, or with somebody at `other`; whether he is bitten."""
+    g = game()
+    calm(g)
+    s = put(g, "p1", *(other or (44.4, 97.3)))
+    c = creature(g, x, y, a)
+    c._think = lambda f: None
+    c.state, c.left, c.aim = C.WARNS, 1, a
+    steps = 0
+    while c.state in (C.WARNS, C.STRIKES):
+        run(g, D.DT)
+        steps += c.state == C.STRIKES and math.hypot(c.x - x, c.y - y) > 0
+    return math.hypot(c.x - x, c.y - y), s.hp < 100, g, c
+
+
+def test_how_far_it_leaps():
+    x, y = YARD
+    far, bit, *_ = leap(x, y, math.pi / 2)
+    assert far == pytest.approx(1.5) and not bit
+    far, bit, *_ = leap(x, y, math.pi / 2, (x, y + 1.7))  # it stops where it meets him
+    assert 0.5 <= far <= 1.0 and bit
+    assert leap(x, y, math.pi / 2, (x, y + 2.8))[1] and not leap(x, y, math.pi / 2, (x, y + 3.1))[1]
+    far, _, g, c = leap(50.5, 88.5, math.pi / 2)  # the safe area's edge
+    assert far < 1.5 and not g.map.is_haven(c.x, c.y)
+    for i in range(12):  # never into a wall
+        _, _, g, c = leap(18.5, 47.5, i * 0.52)
+        assert g.map.at(int(c.x), int(c.y)) in (siege_map.OPEN, siege_map.SILL)
+
+
+def test_who_it_had_before_it_it_keeps_to_two_metres():
+    for had, hit in ((False, False), (True, True)):
+        g = game()
+        calm(g)
+        c = creature(g, *YARD, math.pi / 2)
+        c.target, c.had = put(g, "p1", YARD[0], YARD[1] + 2.2), had  # 1.8 m to his edge
+        assert (c._prey(g.field) is not None) == hit
 
 
 def test_it_kills_and_the_page_hears_of_what():
@@ -686,6 +780,18 @@ def test_from_every_hole_and_mouth_they_get_to_the_generator():
         c.raids = True
         assert run(g, 30, lambda: c.state == C.GNAWS), name
         assert run(g, 2, lambda: m.generator.hp == m.generator.full - 8)
+
+
+def test_they_stand_all_round_the_generator():
+    """Not in a queue behind the first ones: 13 get to it, and the other side of it too."""
+    g = game(4)
+    m = to_stage(g, "surge")
+    for i in range(4):
+        put(g, f"p{i + 1}", 44.4 + i, 97.3)
+    run(g, 20)
+    at = [c for c in m.den.all if c.state == C.GNAWS]
+    assert len(m.den.all) == H.alive_most(m.s) == 13 and len(at) >= 12
+    assert min(c.x for c in at) < 48 and max(c.x for c in at) > 52 and min(c.y for c in at) < 80
 
 
 def test_in_a_surge_only_who_is_near_draws_them_off():

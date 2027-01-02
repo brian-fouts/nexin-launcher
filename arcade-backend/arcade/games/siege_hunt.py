@@ -51,7 +51,8 @@ class Lair:
     def __init__(self, m):
         g = self.g = ground(m)
         mid = lambda c: (sum(x for x, _ in c) / len(c) + 0.5, sum(y for _, y in c) / len(c) + 0.5)  # noqa: E731
-        self.to_generator = g.table(g.around(cells(m, "generator")))
+        self.ring = g.around(cells(m, "generator"))
+        self.to_generator = g.table(self.ring)
         self.rims, self.mids, self.home = {}, {}, {}
         for name in m.marks:
             if " mouth " in name:
@@ -106,8 +107,9 @@ class Hunt(Mode):
         self.den = Den(field, self.lair.g)
         field.noise = self.den.noise
         field.works.most = lambda group: H.turrets_most(self.s) if group == "turret" else None
-        self.generator = field.works.put(Place(field.next_id(), "generator", H.PLACES["generator"], 0, cells(m, "generator"), H.GENERATOR * self.s))
+        self.generator = field.works.put(Place(field.next_id(), "generator", H.PLACES["generator"], 0, cells(m, "generator"), H.generator(self.s)))
         self.den.generator, self.den.to_generator = self.generator, self.lair.to_generator
+        self.den.ring = self.lair.ring
         self.mouths: list = []
         self.core = None
         self._enter()
@@ -147,7 +149,7 @@ class Hunt(Mode):
         """The strength that this stage is made for."""
         was, self.s = self.s, self._strength()
         if self.s != was:
-            self.generator.resize(H.GENERATOR * self.s)
+            self.generator.resize(H.generator(self.s))
 
     def _shrink(self) -> None:
         """Somebody left, or has gone to sleep: what is still to come is less at once. Who comes counts from the next stage on."""
@@ -156,7 +158,9 @@ class Hunt(Mode):
             k, self.s = now / self.s, now
             self.to_come *= k
             self.sends = self.sent + round(self.to_come) if self.stage.kind == "surge" else self.sends
-            for b in (self.generator, *self.mouths, *([self.core] if self.core else [])):
+            if self.generator.alive:
+                self.generator.resize(H.generator(now))
+            for b in (*self.mouths, *([self.core] if self.core else [])):
                 if b.alive:
                     b.resize(b.full * k)
 
@@ -252,7 +256,7 @@ class Hunt(Mode):
         if not self.awake and self.field.steps % H.THINK == 0:
             self._wakes(q)
         if self.awake:
-            self._packs([b.name for b in self.mouths if b.alive], 2 * H.PACK_S if self.unpaid else H.PACK_S)
+            self._packs([b.name for b in self.mouths if b.alive], (2 if self.unpaid else 1) * (H.PACK_S if self.s < H.SMALL else H.PUSH_PACK_S))
 
     def _wakes(self, q) -> None:
         """Somebody is near, on foot and not through walls, or a shot is heard at a mouth."""
@@ -264,21 +268,19 @@ class Hunt(Mode):
         return [f"{k} hole" for k, least in q.holes if self.s >= least]
 
     def _packs(self, holes, gap: float) -> None:
-        """Half of what may be alive at a time, out of every hole that nobody stands at. In a surge a hole is used all the same if all are taken:
-        nobody can sit on the way in."""
+        """In a push as many as may be alive, in a surge, or a push with a squad as small as one, half of that at a time, out of every hole that nobody stands at. If all are taken they are
+        used all the same: nobody can switch a nest off, or close the way in, by standing there."""
         if self.game.t < self.next_pack or not holes:
             return
         most, here = H.alive_most(self.s), len(self.den.all) + len(self.coming)
-        n = min((most + 1) // 2, most - here, 1 << 30 if self.unpaid else round(self.to_come))
+        n = min((most + 1) // 2 if self.stage.kind == "surge" or self.s < H.SMALL else most, most - here, 1 << 30 if self.unpaid else round(self.to_come))
         if n <= 0:
             return
         free = [k for k in holes if not any(s.alive and math.dist((s.x, s.y), self.lair.mids[k]) < H.CROWDED for s in self.field.soldiers.values())]
-        if not free and self.stage.kind != "surge":
-            return
         free = free or holes
         self.next_pack = self.game.t + gap
         if not self.unpaid:
-            self.to_come -= n
+            self.to_come = max(0.0, self.to_come - n)
         first = self.game.rng.randrange(len(free))
         self.coming += [(self.field.steps + i // len(free) * H.PACK_GAP, free[(first + i) % len(free)]) for i in range(n)]
 

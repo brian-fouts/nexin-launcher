@@ -41,20 +41,20 @@
 - **During a push** 10% of its creatures raid the camp in small groups, so turrets at home earn their keep and one person can stay without being bored.
 
 ## 3. People, bots and difficulty
-`strength S = people + 0.5 x bots - 0.2`, set at the start of each stage. People without input for 30 s don't count.
+`strength S = people + 0.6 x bots - 0.2`, set at the start of each stage. People without input for 30 s don't count.
 
-| People | Bots (auto) | S | Creatures alive at most `floor(4.5 + 1.5 x S)` | Generator | Delver |
+| People | Bots (auto) | S | Creatures alive at most `floor(2 + 3 x S)`, at most `40` | Generator | Delver |
 |---|---|---|---|---|---|
-| 1, bots off | 0 | 0.8 | 5 | 720 | 1,240 |
-| 1 | 3 | 2.3 | 7 | 2,070 | 3,570 |
-| 6 | 0 | 5.8 | 13 | 5,220 | 8,990 |
-| 12 | 0 | 11.8 | 22 | 10,620 | 18,290 |
+| 1, bots off | 0 | 0.8 | 4 | 720 | 1,240 |
+| 1 | 3 | 2.6 | 9 | 2,340 | 4,030 |
+| 6 | 0 | 5.8 | 19 | 5,220 | 8,990 |
+| 12 | 0 | 11.8 | 37 | 10,620 | 18,290 |
 | 24 | 0 | 23.8 | 40 | 21,420 | 36,890 |
 
 - **Scales with S:** how many creatures come, how many at once, health of nest, generator and Delver. **Never scales:** a creature's health, speed or damage, so what you learned stays true. **From S 11 on** the Plateback share doubles from surge 2 on: more weight, not more bodies.
 - **Join** at any time: difficulty goes up only at the next stage. **Leave:** what is still to come shrinks at once; damage already done keeps its percentage.
 - **Bots are soldiers** under the first map's rules. Auto fills up to **4 soldiers**, one each of medic, heavy, engineer first (whichever jobs people lack), and makes room for people. Host may set 0 to 12. At most 24 soldiers in all: creatures use the server time that bots use on the first map.
-- **Alone** works with or without bots: 5 creatures at most, and no creature needs a second person (a rifleman can walk round a Plateback). Bots never decide for a person.
+- **Alone** works with or without bots: 4 creatures at most, and no creature needs a second person (a rifleman can walk round a Plateback). Bots never decide for a person.
 - **Lobby settings:** map, bots, bot skill, and **threat** (easy 0.8, normal 1, hard 1.2; multiplies creatures and health). No flag setting.
 - **Teams of up to 10 stay** as squads for friends: tag, team list, paying together. **All teams are allies**: shots pass through, medics heal anyone, everyone sees the whole side, sensors and turrets serve all. All are blue.
 - **Building limits for the whole side**, on top of the first map's per engineer and per team: turrets `2 + S / 3`, 10 at most; cars one per 8 people begun, 3 at most. Otherwise 24 people in tiny teams could pile up 48 turrets.
@@ -68,13 +68,14 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 | Outline from above | flat oval, 0.8 m, six legs | tall, narrow, long tail arched over its back | broad wedge head, short body, 1.6 m | wide slab, 2 m, like a walking door | round and pale, feathery arms, 1.2 m |
 | Health | 30 | 80 | 90 | 300; front third is plate | 120 |
 | Speed, m/s | 5.25 | 3.4; backing off 3.0 | 3.75; 2.6 under earth | 2.4; charge 6.75 | 3.75 |
-| Attack | bite 8, every 1.2 s | lump 18, every 2.5 s; 10 m/s, radius 0.2, reach 13 (8 up, down) | snap 35, then 4 s in the open | charge 45, 8 m straight; 100 to anything built | none; heals one creature 10/s within 5 m, standing still; stops 3 s when hit; flees soldiers within 8 m |
+| Attack | leaps 1.5 m and bites 8, every 1.2 s | lump 18, every 2.5 s; 10 m/s, radius 0.2, reach 13 (8 up, down) | snap 35, then 4 s in the open | charge 45, 8 m straight; 100 to anything built | none; heals one creature 10/s within 5 m, standing still; stops 3 s when hit; flees soldiers within 8 m |
 | Warning | 0.4 s crouch | 0.7 s tail draws back | 1.0 s earth bulges, 1 m round, seen by all; the snap comes 0.14 s later | 1.1 s lowers head and scrapes | - |
 | Beat it | shotgun, machine gun, gun turret, grenade | strafe; battle rifle outranges it (14) | sensor; stay on metal floor; grenade | go round it; rockets; bounce shots into its back; blade | sniper, blade, a flank |
 | Sees hidden | as a player | as a player | no, hears only | as a player | as a player |
 
 **Rules for all of them**
-- **Any hit above 10 damage is announced for at least** `0.52 s delay + time to get clear` (Balance section 3). Needed for a rifleman / heavy: Moundjaw 0.91 / 1.02, Plateback 0.86 / 0.95. Lumps: safe from 7.4 m, a heavy from 8.0 m. The aim is fixed when the warning starts (the Slinger's when the lump leaves, so its 0.7 s are no dodging time).
+- **Any hit above 10 damage is announced for at least** `0.52 s delay + time to get clear` (Balance section 3). Needed for a rifleman / heavy: Moundjaw 0.91 / 1.02, Plateback 0.86 / 0.95. Lumps: safe from 7.4 m, a heavy from 8.0 m. The aim is fixed when the warning starts (the Slinger's when the lump leaves, so its 0.7 s are no dodging time; a **Scuttler's when it leaps**).
+- **A Scuttler's bite:** it stops 1.25 m from your edge (2 m if it was already on you), crouches 0.4 s and keeps turning to you, then leaps up to 1.5 m straight ahead in 0.13 s and bites where it lands, 1 m far and 60 degrees to each side. Walls, safe areas and whoever it meets stop the leap. Walking sideways is not enough any more; killing it, or being gone, is.
 - **Plate:** bullets and bolts from the front 120 degrees and blades there do 25%. Blasts and rockets ignore it, and rockets do x 2.5 to a Plateback, as to vehicles: 2 rockets. It turns at 65 degrees/s; a rifleman circling at 3 m does 86, a heavy 69. After a charge it is stuck for 2.5 s. Rocket turrets aim at Platebacks and the Delver.
 - **Hidden Moundjaw = an invisible infiltrator, same rule:** shimmer within 6 m in front, sensors show it to all and let turrets fire; a hit brings it up. Only in soft earth, never under metal floor, never within 4 m of a doorway.
 - **A Moundjaw forced up** without a strike (hit while hidden, or at the edge of soft earth) surfaces in 0.7 s, with no warning and no damage. It stays up at least 2 s and can strike again only after digging in (1 s) and a full
@@ -123,11 +124,11 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 ## 6. How much comes
 `E = 50 damage/s x 0.75 reloads x 0.8 hits x 0.6 of the time firing` = **18 health a second per soldier** **(hits and firing time assumed)**.
 `budget = load x E x time x g x S`; `g` is what shopping, turrets and car add **(assumed)**. Creatures are bought from the budget by the mix.
-`time` is time to fight: 2:15 of a push's 2:25, the other 10 s are the longer walk since soldiers are slower. Budgets and loads stay as they were.
+`time` is time to fight: 2:15 of a push's 2:25, the other 10 s are the longer walk since soldiers are slower. Of a nest's health half counts in the budget, since the nest stands still and is hit by every shot.
 
 | Stage | g | Budget per S | of it nest or boss | Mix %: Scuttler / Slinger / Moundjaw / Plateback / Tender | Creatures per S | Damage taken per S |
 |---|---|---|---|---|---|---|
-| Push 1 | 1.00 | 1,350 | 650 | 80 / 20 / - / - / - | 17.5 | 104 |
+| Push 1 | 1.00 | 1,820 | 1,300, counted half | 80 / 20 / - / - / - (H1: Scuttlers only, 39) | 29 | 170 |
 | Surge 1 | 1.10 | 700 | - | 80 / 20 / - / - / - | 17.5 | 104 |
 | Push 2 | 1.10 | 1,750 | 850 | 70 / 18 / 12 / - / - | 19.5 | 137 |
 | Surge 2 | 1.25 | 950 | - | 74 / 18 / - / 8 / - | 12.7 | 82 |
@@ -136,17 +137,17 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 | Delver | 1.45 | 3,300 | 2,000 | 70 / 18 / - / 8 / 4 | 16.5 | 104 + boss |
 
 - **Pressure:** damage one creature does before it dies, through a vest **(assumed)**: Scuttler 5, Slinger 9, Moundjaw 15, Plateback 13. So each stage costs about one full health bar: one death or two to three medkits each, or a medic for 13 s. That is why medics matter and nobody is safe.
-- **Nest:** each mouth a fifth of the nest's health, the core two fifths. Alone in push 1: mouths of 104, core of 208.
-- **Packs:** half of the alive limit at a time, at least 5 s apart, and never from a mouth with someone within 3 m. In a push they start when somebody comes within 30 m **on foot** (length of the way, not the straight line) or a shot is heard. After 2:25 the nest goes on at half rate **without pay**. Budgets count a Plateback as 480 (half the hits land on plate: `300 / 0.625`) and the Delver as 2,000 x S (30% on plate).
+- **Nest:** each mouth a fifth of the nest's health, the core two fifths. Alone in push 1: mouths of 208, core of 416.
+- **Packs:** in a push the whole alive limit at a time, at least 4 s apart; in a surge half of it, 5 s apart. Never from a mouth or hole with someone within 3 m, unless all are taken: nobody can switch a nest off by standing there. In a push they start when somebody comes within 30 m **on foot** (length of the way, not the straight line) or a shot is heard. After 2:25 the nest goes on at half rate (8 s) **without pay**. Budgets count a Plateback as 480 (half the hits land on plate: `300 / 0.625`) and the Delver as 2,000 x S (30% on plate).
 - **Generator:** if 30% of a surge reach it and bite for 6 s each, it loses about 210 to 260 per S of 900. Three in a row are survivable without an engineer only because of the 25% it regains; a good defence lets 10% through.
 
-**Expected wins.** Chance to pass a stage `1 / (1 + (load x S / R)^8)`, `R` = the squad's real strength; all seven multiplied **(the power 8 and R are assumed)**. Target for normal: **50 to 65% at every size**. A first match with strangers will be lower. The formula is steep: 10% more strength is worth about 15 to 25 points, so correct the loads in steps of 0.05.
+**Expected wins.** Chance to pass a stage `1 / (1 + (load x S / R)^8)`, `R` = the squad's real strength; all seven multiplied **(the power 8 and R are assumed)**. Target for normal: **50 to 65% at every size**. A first match with strangers will be lower. The formula is steep: 10% more strength is worth about 15 to 25 points, so correct the loads in steps of 0.05. The table was worked out before push 1 got its load of 0.75 and is still to be redone.
 
 | Squad | S | R in pushes / at home | Easy | **Normal** | Hard |
 |---|---|---|---|---|---|
 | Alone, rifleman | 0.8 | 0.8 / 0.8 | 90% | **55%** | 12% |
 | Alone, engineer with turrets | 0.8 | 0.7 / 1.4 | 93% | **67%** | 26% |
-| 1 and 3 bots | 2.3 | 2.3 / 2.4 | 92% | **63%** | 18% |
+| 1 and 3 bots (S was 2.3) | 2.6 | 2.6 / 2.7 | 92% | **63%** | 18% |
 | 3 or 6 people | 2.8 / 5.8 | 2.9 / 6 | 92% | **63%** | 19% |
 | 12 people | 11.8 | 12 / 12 | 91% | **59%** | 15% |
 | 24 people | 23.8 | 23 / 23.5 | 89% | **51%** | 9% |
@@ -154,7 +155,7 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 ## 7. Server cost
 | | Limit | From |
 |---|---|---|
-| Creatures alive | **40**, boss included (5 + 1.5 per S) | with 24 soldiers: 64 bodies |
+| Creatures alive | **40**, boss included (2 + 3 per S) | with 24 soldiers: 64 bodies |
 | Views and sending per step | 24 viewers x (64 bodies + 148 shots) x 1.77 µs + 24 x 0.2 ms = 13.8 ms, half per step = **6.9 ms** | tech T2 allows 7; 1.77 µs is the tech table's own rate, before sending shots once (N3) |
 | Simulation | 24 soldiers 2.4 ms + 40 creatures x 0.075 ms = **5.4 ms** | T2 allows 6; 0.075 **(assumed)**, about half a bot |
 | Ways | stored distance maps to generator, nests and camp; chasing in sight is a straight line; one shared detour search | tech C3 |
@@ -169,6 +170,7 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 | Tender / Plateback | 15 / 40 | | Nest shut, surge beaten | 50 each to everyone active in the last 30 s |
 | Mouth, core, Delver | 0.1 per damage | | | |
 
+- **Push 1 pays per S:** Scuttlers 156, nest 130.
 - Creature pay is shared by damage done; a turret's share is its builder's. No pay for assists on top.
 - **Per minute:** `(1,167 deeds + 6 x 50) / 16.17 min` = 91, plus 75 steady pay = **166** (first map 166 to 192), less about 30 for ammo. Start 400, as always. Full kit after about 8 min, a shared car from surge 2.
 - **Ammo:** prices, standard spares and "Buy ammo when I come back" as on the first map (Balance, last section). Holding the trigger without a pause costs 1.15 to 1.26 a second, the steady pay is 1.25: **nobody runs dry for lack of money**.
@@ -288,21 +290,29 @@ Start after the first map's step 7 at the earliest, by default after step 10. Ea
 ### Decided while building H1 (*default*, until the owner says otherwise)
 | # | Question | *Default* |
 |---|---|---|
-| 1 | Push 1 and surge 1 have two kinds, H1 has one | Scuttlers only, as many as the same damage budget pays for |
+| 1 | Push 1 and surge 1 have two kinds, H1 has one | Scuttlers only, as many as the same damage budget pays for: 1,820 in push 1, so 39 per S |
 | 2 | Camp raids and threat | come with H2. Threat is normal |
 | 3 | Guns and rockets that do more to buildings | not to mouths, core: each does its plain damage, so section 6's times hold |
 | 4 | Soldiers' own shots and the generator | pass over it and do no harm |
 | 5 | What is left at the nest when it breaks | joins the surge |
-| 6 | Somebody stands on every way out | they come out all the same; otherwise nobody climbs out within 3 m of a person |
-| 7 | How many in a pack | half of what may be alive, rounded up |
-| 8 | A bite reaches | 0.75 m to start it, 1 m when it lands, measured to your edge, 60 degrees wide |
+| 6 | Somebody stands on every way out | they come out all the same, in pushes as in surges; otherwise nobody climbs out within 3 m of a person |
+| 7 | How many in a pack | in a push all that may be alive, in a surge half, rounded up |
+| 8 | A bite reaches | 1.25 m to start it (2 m if it was already on you; 0.75 m at something built), then a leap of up to 1.5 m, 1 m from where it lands, all measured to your edge; 60 degrees to each side |
 | 9 | Safe areas | no creature enters one or goes for somebody in one |
 | 10 | Ammo crate | fills up by itself within 2 m while you don't shoot (if you left "by itself" on), or with the key. It sells only ammo. Feet stop at it, shots and sight don't |
 | 11 | Strength when somebody leaves or touches nothing for 30 s | falls at once; who comes counts from the next stage on. Never below 0.8 |
 | 12 | Kills of creatures | count as kills and pay, shared by damage, but make no line in the kill news |
 | 13 | No way to somebody it saw | it leaves him alone for 3 s and goes on with what it was doing |
 
-**To watch:** in test matches four ordinary bots break the west nest in about 35 s of its 145 and lose nobody; all the numbers are as designed here. People or not, H1 is likely easier than planned: try it before drawing more.
+**To watch** (ordinary bots, three matches each, 2027-01-02, after the nest and the bites were made harder; the push counts from when it wakes, of its 145 s):
+
+| Bots | Push 1 | Alive at most | Damage each | Deaths | Surge 1: damage each, generator at its lowest |
+|---|---|---|---|---|---|
+| 1 | 151 to 176 s | 4 | 184 to 278 | 1 or 2 | 54 to 72, 60 to 92% |
+| 4 | 90 to 101 s | 8 | 46 to 74 | none | 4 to 14, 100% |
+| 12 | 71 to 101 s | 23 | 17 to 28 | none | 12 to 20, 100% |
+
+About 6 bites in 10 land. A push under 60 s, or one in which nobody is hurt, is still too easy. **Surge 1 is too easy from 4 soldiers on:** nothing gets to the generator.
 
 ## 13. Done means
 1. A test computes sections 5 and 6 from the data: no load above 0.85, each stage's load at least the one before, at most one new creature kind per stage (two in push 1, apart in time).

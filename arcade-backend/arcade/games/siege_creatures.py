@@ -171,9 +171,11 @@ class Den:
         self.all: list = []
         self.people: list = []  # who could be seen in this step at all: alive, and in no safe area
         self.noises: dict = {}  # square -> [the last step it was heard in, x, y, m it is heard, where (Ground.heard) or None]
+        self.seats: dict = {}  # a cell beside the generator -> who bites it from there, or is on the way
         self.searches: dict = {}  # what was asked for -> the Search that is under way or just done
         self.generator = None  # the Place a raid goes for, and its distance map
         self.to_generator = None
+        self.ring: list = []  # the cells beside it
         self.eaten: dict = {}  # name of a kind -> damage it did to the generator
         self.listens = False  # somebody may hear: noises are kept
 
@@ -257,6 +259,9 @@ class Creature(Body):
         self.chew = None  # what is built across its way
         self.stuck, self.was_at = 0, self.out
         self.bites = None  # what it gnaws at
+        self.seat = self.stands = None  # its cell beside the generator; until when it does without one
+        self.had = False  # somebody to bite at its last look
+        self.leaps = 0  # steps of its leap still to come
 
     def told(self) -> str:
         return f"[{self.n},{self.x * 100:.0f},{self.y * 100:.0f},{self.a * 100:.0f},{self.look * 8 + self.state}]"
@@ -282,10 +287,17 @@ class Creature(Body):
             self._gnaw(f)
         else:
             self.left -= 1
+            if self.state == WARNS:  # it still turns with whom it sees
+                t = self.target
+                if t is not None and t.alive and not t.built and not t.veiled:
+                    self.aim = math.atan2(t.y - self.y, t.x - self.x)
+                turn = math.remainder(self.aim - self.a, math.tau)
+                self.a = math.remainder(self.a + max(-H.TURN, min(H.TURN, turn)), math.tau)
+            elif self.leaps > 0:
+                self._leap(f)
             if self.left <= 0:
                 if self.state == WARNS:
-                    self.state, self.left = STRIKES, H.STRIKE
-                    self._strike(f)
+                    self.state, self.left, self.leaps = STRIKES, H.STRIKE, H.LEAP
                 elif self.state == STRIKES:
                     self.state, self.left = SETTLES, H.SETTLE
                 else:
@@ -330,6 +342,8 @@ class Creature(Body):
         if self.spot is not None and self.spot[2] < f.steps:
             self.spot = None
         self.target = who
+        if who is not None:
+            self.seat = None
         if who is not None:
             self.place, self.search = (who.x, who.y), 0
             if f.steps - self.called >= H.CALL_STEPS:
@@ -422,13 +436,23 @@ class Creature(Body):
             goal = d.to_generator if self.raids else self.home
             key = -1
             k = goal[here]
-            if k == 0 or not self.raids and 0 < k <= 2 + self.n % 3:
+            seat = self._seat(f, n) if self.raids and 0 <= k <= H.SEAT_M else None
+            if seat is not None:
+                goal = key = seat
+                x, y = seat % n + 0.5, seat // n + 0.5
+                if self._lane(x, y):
+                    self.route, self.to = [], (x, y)
+                    return
+            elif self.raids and 0 <= k <= H.WAIT_M and self.stands is None:  # no room: it waits where it is in nobody's way
+                self.to, self.route = None, []
+                return
+            elif k == 0 or not self.raids and 0 < k <= 2 + self.n % 3:
                 self.to, self.route = None, []
                 if self.raids and d.generator is not None:  # beside it: up to where it can bite
                     t = d.generator
                     self.to = min(max(self.x, t.x - 1.5), t.x + 1.5), min(max(self.y, t.y - 1), t.y + 1)
                 return
-            if k > 0 and not (self.route and self.route_to == key):  # on a way round it stays until the end of it
+            if seat is None and k > 0 and not (self.route and self.route_to == key):  # on a way round it stays until the end of it
                 way, c = [], here
                 for _ in range(6):
                     c = min(g.beside[c], key=goal.__getitem__)
@@ -463,6 +487,8 @@ class Creature(Body):
                     self.route.append(c)
             if not self.route:
                 self.sulks = self.target, f.steps + H.SULKS
+                if self.seat is not None:
+                    self.seat, self.stands = None, f.steps + H.SULKS
                 self.place = self.to = None
                 return
         for i in range(min(6, len(self.route) - 1) - 1, -1, -1):  # it cuts corners: what it has passed is behind it
@@ -479,6 +505,21 @@ class Creature(Body):
             self.to = self.chew.x, self.chew.y
         else:
             self.to = self._furthest(way)
+
+    def _seat(self, f, n: int):
+        """Its own cell beside the generator, so that they stand all round it and not in a queue on the side they came from. None: all are taken."""
+        d = self.den
+        taken = lambda c: (o := d.seats.get(c)) is not None and o is not self and o.alive and o.seat == c and o.target is None  # noqa: E731
+        if self.stands is not None:
+            if f.steps < self.stands:
+                return None
+            self.stands = None
+        if self.seat is None or self.seat in self.walls or taken(self.seat):
+            free = [c for c in d.ring if c not in self.walls and not taken(c)]
+            self.seat = min(free, key=lambda c: (c % n + 0.5 - self.x) ** 2 + (c // n + 0.5 - self.y) ** 2) if free else None
+            if free:
+                d.seats[self.seat] = self
+        return self.seat
 
     def _free_near(self, here: int):
         n, free = self.den.g.n, self.den.g.free
@@ -499,26 +540,30 @@ class Creature(Body):
     def _prey(self, f):
         """Whom or what it can attack from here: (it, x, y), or None."""
         x, y, t = self.x, self.y, self.target
+        reach = H.REACH_ON if self.had else H.REACH
         if t is not None and t.alive:
             if t.built:
-                if far_from(t.cells, x, y) <= H.REACH:
+                if far_from(t.cells, x, y) <= H.REACH_BUILT:
                     return t, t.x, t.y
-            elif math.hypot(t.x - x, t.y - y) - t.r <= H.REACH and not t.veiled and f.clear(x, y, t.x, t.y) and not f.m.is_haven(t.x, t.y):
+            elif math.hypot(t.x - x, t.y - y) - t.r <= reach and not t.veiled and f.clear(x, y, t.x, t.y) and not f.m.is_haven(t.x, t.y):
                 return t, t.x, t.y
             return None
         if self.spot is not None:
-            return (None, *self.spot[:2]) if math.hypot(self.spot[0] - x, self.spot[1] - y) <= H.REACH + 0.4 else None
+            return (None, *self.spot[:2]) if math.hypot(self.spot[0] - x, self.spot[1] - y) <= reach + 0.4 else None
         t = self.chew
-        if t is not None and t.alive and far_from(t.cells, x, y) <= H.REACH:
+        if t is not None and t.alive and far_from(t.cells, x, y) <= H.REACH_BUILT:
             return t, t.x, t.y
         t = self.den.generator
-        if self.raids and t is not None and t.alive and abs(t.x - x) < 4 and abs(t.y - y) < 4 and far_from(t.cells, x, y) <= H.REACH:
+        if self.seat is not None and (abs(self.seat % f.m.size + 0.5 - x) > 0.3 or abs(self.seat // f.m.size + 0.5 - y) > 0.3):
+            return None  # not there yet
+        if self.raids and t is not None and t.alive and abs(t.x - x) < 4 and abs(t.y - y) < 4 and far_from(t.cells, x, y) <= H.REACH_BUILT:
             return t, min(max(x, t.x - 1.5), t.x + 1.5), min(max(y, t.y - 1), t.y + 1)
         return None
 
     def _walk(self, f) -> None:
         d, kind, x, y = self.den, self.kind, self.x, self.y
         prey = self._prey(f)
+        self.had = prey is not None and (prey[0] is None or not prey[0].built)
         to = self.to
         t = self.target
         if to is not None and t is not None and not self.route and not t.built and t.alive and not t.veiled and f.sight.sees(t.x, t.y, x, y):
@@ -575,7 +620,7 @@ class Creature(Body):
             self._begin(prey[0])
 
     def _begin(self, what) -> None:
-        """It stands: the warning starts, and its aim is fixed."""
+        """It stands: the warning starts."""
         self.vx = self.vy = 0.0
         self.cool = self.kind.every
         if what is not None and what.built:
@@ -583,6 +628,29 @@ class Creature(Body):
         else:
             self.a = math.remainder(self.aim, math.tau)
             self.state, self.left = WARNS, self.kind.warning
+
+    def _leap(self, f) -> None:
+        """A step of it, straight along its aim, which is fixed by now. A wall, a safe area or whoever is in the way ends it, and where it ends it bites."""
+        m, x, y, ux, uy = f.m, self.x, self.y, math.cos(self.a), math.sin(self.a)
+        by = H.LEAP_M / H.LEAP
+        nx, ny = x + ux * by, y + uy * by
+        if not m.free_feet[int(ny) * m.size + int(nx)]:
+            nx, ny = push_out(m, nx, ny, self.kind.r)
+        meets = (nx - x) * ux + (ny - y) * uy < by / 2 or m.haven[int(ny) * m.size + int(nx)]
+        if not meets:
+            for o in f.grid.near(nx - 1, ny - 1, nx + 1, ny + 1):
+                if o is self or not o.alive or o.built:
+                    continue
+                far = math.hypot(o.x - nx, o.y - ny)
+                if far < self.r + o.r and far < math.hypot(o.x - x, o.y - y):
+                    meets = True
+                    break
+        self.leaps -= 1
+        if not meets:
+            self.x, self.y = nx, ny
+        if meets or self.leaps <= 0:
+            self.leaps = 0
+            self._strike(f)
 
     def _strike(self, f) -> None:
         """Whoever is before it now: the nearest, seen or not."""
