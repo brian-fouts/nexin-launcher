@@ -37,7 +37,7 @@ watch() { # file, server node, clients node, clients pod: writes down what spoil
 }
 
 check() { # the workers to look at; fails with the reason
-  local bad=0 n cpu live jobs
+  local bad=0 n cpu live jobs ns pod
   jobs=$(ci_on "$@")
   [[ -z "$jobs" ]] || { echo "busy: CI job(s) on $jobs"; bad=1; }
   for ns in ${SIEGE_MATCHES:-arcade checkers holdem towerdefense}; do
