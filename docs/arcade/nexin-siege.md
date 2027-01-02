@@ -816,7 +816,7 @@ None of these holds up the first steps.
 | 53 | **The heavy's guns** | machine gun as primary; rocket launcher as the ballistic cannon; a new energy cannon |
 | 54 | **Hand to hand** | right mouse button; 1.5 m, 50 damage after 0.4 s, the same for all. Careful from behind he stays invisible, for 25 energy |
 | 55 | **Who loses a gun** | the shotgun is the rifleman's alone; medics and engineers can buy the assault rifle instead |
-| 56 | **Two sets that no longer fit** (step 6c) | the free grenades made the kits heavier: the engineer's first button leaves out the barricade, the medic's second (shotgun) never shows. Nothing is over the limit. The designer may take 2 kg off somewhere | when he has played |
+| 59 | **Two sets that no longer fit** (step 6c) | the free grenades made the kits heavier: the engineer's first button leaves out the barricade, the medic's second (shotgun) never shows. Nothing is over the limit. The designer may take 2 kg off somewhere | when he has played |
 
 ## Plan v1
 
@@ -1000,7 +1000,7 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 - **How the pulse stays fair at 180 ms:** your page shows every shot where it will be when it can reach you. So what lies within 3 m of your edge on your screen is what is within it on the server when your press counts. What only just came into
   view is shown a little late: at the press the server therefore also counts what was within reach in the last 0.13 s. Played at 180 ms: a frag thrown from 7 m, flung back, killed who threw it, and the kill paid 100.
 - **HUD:** the same six boxes; two are split in half. Charges are slots under the pulse's picture. In smoke the status box says so. The log says when somebody killed his own side, and that pays nothing.
-- **Shop:** six of each grenade at most. Everybody's start kit is 1 to 2 kg heavier (17, 33, 19, 27, 12 kg). So an engineer's first button no longer fits the barricade (37 of 35 kg), and a medic's never offers the shotgun: see decision 56.
+- **Shop:** six of each grenade at most. Everybody's start kit is 1 to 2 kg heavier (17, 33, 19, 27, 12 kg). So an engineer's first button no longer fits the barricade (37 of 35 kg), and a medic's never offers the shotgun: see decision 59.
 - **Measured:** of 50 random hidden places behind doorways 32 to 34% can be hit off a wall with 8 degrees to spare (two draws). Every gun with bullets needs over 20 s to break a turret, reloads included. In 8 bot matches of 5 minutes (561 kills) frags made 23% of the kills and smoke 4%;
   4% were on his own side, himself included; 60 to 64% of the harm to built things came from frags, a little over the 40 to 60% aimed for. The 24 matches of "Done means" 6 were not played, and whether every turret still helps its side was not measured.
 - **Bots** throw as the rules say, out of what they saw. They walk out of smoke, wait outside it, and answer the one big thing with their pulse, later than a quick person would.
