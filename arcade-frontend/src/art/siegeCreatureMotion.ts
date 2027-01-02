@@ -17,7 +17,7 @@ export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b
 export const smooth = (v: number, a: number, b: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
 export const frac = (v: number) => v - Math.floor(v)
 
-export type CreatureDust = 'shake' | 'rim' | 'drop' | 'sink' | 'brake' | 'rake' | 'wall' | 'warn'
+export type CreatureDust = 'shake' | 'rim' | 'drop' | 'sink' | 'brake' | 'rake' | 'wall' | 'warn' | 'mend'
 /** One kind of creature, in numbers: everything the moving below needs to know of its body. */
 export type CreatureKind = {
   graph: AnimGraph
@@ -41,6 +41,8 @@ export type CreatureKind = {
   oval: readonly [number, number]
   /** m from the hip: a foot on its way stays between these, and `soft` more at most */
   near: number; far: number; soft: number
+  /** m from the hip: a standing foot nearer than this steps, or its knee would whirl round it in a tight turn */
+  close?: number
   /** m/s a swinging foot may go at a ground speed, and rounds of steps a second */
   footV: (v: number) => number; cadence: (v: number) => number
   /** m/s: above it runs; a brake is asked for below `fast` only */
@@ -139,7 +141,7 @@ export function euler(pitch: number, yaw: number, roll: number, m: Float64Array)
 /** A part on a spring: it lags behind, and swings past once. */
 export class Spring { x = 0; v = 0; step(to: number, dt: number, w: number, z: number, push = 0): number { this.v += (w * w * (to - this.x) - 2 * z * w * this.v + push) * dt; this.x += this.v * dt; return this.x } reset(x = 0): void { this.x = x; this.v = 0 } }
 
-export type CreatureOrders = { /** it searches: it lost whom it saw */ look?: boolean; /** it eats at a building */ gnaw?: boolean; /** it goes, or stays, under the earth */ under?: boolean }
+export type CreatureOrders = { /** it searches: it lost whom it saw */ look?: boolean; /** it eats at a building */ gnaw?: boolean; /** it goes, or stays, under the earth */ under?: boolean; /** it mends the one it faces */ mend?: boolean; /** it runs for its life */ flee?: boolean }
 const NONE: CreatureOrders = {}
 
 /** The moving itself. A kind adds what hangs loose on it (`loose`) and, if it must, another choice of state (`goal`). */
@@ -331,7 +333,7 @@ export abstract class CreatureMotion {
     HIP[0] = Math.atan2(o[0] * hz - o[1] * hx, o[0] * hx + o[1] * hz) * K.inward[l]; HIP[1] = Math.hypot(hx, hz)
     return (bx / K.oval[0]) ** 2 + (bz / K.oval[1]) ** 2 < 1
   }
-  private across(l: number): boolean { const on = this.seenFromHip(l, this.fx[l], this.fz[l]); return on || HIP[0] > this.kind.legIn || HIP[0] < -this.kind.legOut || (this.kind.big !== undefined && HIP[1] < this.kind.near) }
+  private across(l: number): boolean { const on = this.seenFromHip(l, this.fx[l], this.fz[l]); return on || HIP[0] > this.kind.legIn || HIP[0] < -this.kind.legOut || HIP[1] < (this.kind.close ?? 0) }
   /** On its way: round the hip, never across the body (`round`), and never faster than a leg can go. */
   private swing(l: number, dt: number, tx: number, ty: number, tz: number, round = true): void {
     const K = this.kind, u = this.u[l] = Math.min(1, this.u[l] + dt / this.d[l]), k = u * u * (3 - 2 * u), last = u >= 1

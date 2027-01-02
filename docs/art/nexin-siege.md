@@ -568,6 +568,7 @@ See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): w
 - **Forced up** (hit while hidden, or at the edge of soft earth): it surfaces in 0.7 s, with no warning and no damage (`surface`), and then stays up at least 2 s (`UP_S`), whatever it is told.
 - **The earth** `SiegeMounds` (`siegeMounds.ts`), one draw call, at most 10: a dome 1 m round and 0.25 m high, pale cracks between dark plates, still for the last 0.15 s. It begins as whole ground: no pale in the first frame, then the cracks open from the middle out, all there after 0.15 s. Broken open it lies for 1.2 s and sinks in 2.2 s. Set `pack.mounds` and the pack runs it. Without it there is no warning to see.
 - **Hidden:** nothing is drawn but the bent ground of `SiegeShimmers`, strength from `shimmerAt(metres)`: nothing beyond 6 m. The game must also check that the soldier faces it.
+- **The shimmer on soft earth and crust** (`SHIM` in `siegeEarth.ts`) bends the picture of the ground but never the edge of the crust, and changes no place by more than about 40 of 255, so the dark cracks don't jump about.
 - **For the server (rules):** start the 1.0 s when it has stopped under its prey, and fix the aim then; only on soft earth, never within 4 m of a doorway. Count the second of digging in before it can strike.
 - **Sounds:** 6 new `nb_*` (bulge 2, breach 2, scoop 2), CC0, all inside the bar; nobody has listened to them yet. The breach was first called "thud", a name kept for a sound the owner banned; its recordings are others.
 - **Slinger, two fixes:** it picks up its lump about 0.7 m ahead of its middle, and the dry splat shrinks into the ground instead of fading in dots.
@@ -594,6 +595,18 @@ Menagerie: "Nexin Siege: delver". It stands, walks, stops and turns beside a sol
 ### Hits on the big creatures (`siegePlateHits.ts`, 2027-01-02)
 On plate: four short dull sparks (0.1 s) and six pale chips flying back at the shooter. On hide: seven dark drops that go on with the shot. `CreaturePack.plated(id, dx, dy)` says which. The Plateback's plate protects nothing until it stands after climbing out. One draw call, 96 bits at most.
 
+### A8 Tender (2027-01-02)
+See it: Menagerie, "Nexin Siege: tender" (`/menagerie?pick=siege-tender`): walk, run, flee, stop, turn, "Mend one after the other", "Find it in a pack of 15", climb out, mend, hit while it mends, search, hit, two deaths.
+- **Model** `models/siege/tender.glb`: near 1,712 triangles, far 462, shadow 192, 28 bones. Ours, made by script. About 1.2 m across with its arms. The arms are its palest part and the dome a tone darker, so a pale feathered cross stands out of a grey pack. Measured in the game's light at 28 px/m: steel 3.3 to 3.6, earth 2.7 to 3.0 (far 3.1 to 3.4 and 2.6 to 2.9). 48 of them: 3 draw calls, 1.4 ms to pose on a processor slowed four times.
+- **Movement** `siegeTender.ts` + `siegeTenderClips.json` (10 clips, 6 gaits), on the same method. 1.0 m a round at 3.75 m/s; numbers in `TENDER_KIND`, page speeds in `TENDER_SPEED`.
+- **The wave** is worked out every frame beside the clips (`WAVE_HZ`), so no change of state can stop it; only death does. Speed, turns and steps push the arms, and they swing on and settle after it stands.
+- **Mending:** `set(id, { mend: { x, y } })` with the place of the one it mends. Standing, it turns to that one, leans in, and all four arms swing round to it; the front ones stroke in turn. Flakes and a little dust come off the other one's shell at each stroke (`onDust("mend")`). Nothing else marks who is mended.
+- **For the server:** let it come within about 1.1 m of the one it mends where it can (Scuttler 0.95, Moundjaw 1.3). From further off it still points at the right one, but doesn't touch it.
+- **Hit:** only its mending breaks off (`flinch`, 0.5 s: the arms shut like a bud, then open). `set(id, { flee: true })` makes it run with its arms laid back. `strike()` does nothing: it has no weapon.
+- **Standing feet** that come nearer than `close` to their hip step again: in tight turns its knee whirled round. Off for the other kinds.
+- **No sound yet:** its slow breathing needs a CC0 recording, and none of those at hand fits.
+- **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts`, `siegeCreaturePack.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, credits list. New beside them: `siegeTendShow.ts` (the page's other creatures).
+
 ### Creature speeds and warnings (set by the game-designer, 2027-01-02, for soldiers 25% slower)
 | Creature | Speed, m/s | Warning, s | Where |
 |---|---|---|---|
@@ -601,12 +614,12 @@ On plate: four short dull sparks (0.1 s) and six pale chips flying back at the s
 | Slinger | 3.4, backing off 3.0 | 0.7 | `SLINGER_SPEED`, `SLINGER_KIND` |
 | Moundjaw | 3.75, under earth 2.6 | 1.0, bites 0.14 after it | `MOUNDJAW_SPEED`, `UNDER`, `WARN_S`, clip `bulge` |
 | Plateback | 2.4, charge 6.75, turns 65 degrees a second | scrape 1.1; stuck 2.5 | `PLATEBACK_SPEED`, `PLATEBACK_TURN`, `PLATEBACK_KIND`, `SCRAPE_S`, `STUCK_S` |
-| Tender | 3.75 | none | to be made |
-| Delver | 2.25, plough 7.5 | sweep 1.6, scrape 1.3, comes up 1.8 | to be made |
+| Tender | 3.75 | none | done |
+| Delver | 2.25, plough 7.5 | sweep 1.6, scrape 1.3, comes up 1.8 | `DELVER_SPEED`, `DELVER_TURN`; its warnings to be made |
 
 Every speed is a value and the steps follow it. A new warning time means baking that one clip again.
 
 ### Ammunition box (2027-01-02)
 One at each nest, just outside its car gate, at the edge of the way: a long low box in our crate green, lid ends in the soldiers' blue gone dull, three rounds stencilled on the lid. 0.58 x 1.04 m and 0.40 m high: no cover. It does not shine or move.
-- **Places** come from the map (`ammoOf()` in `siegeDiggings.ts`): (28.5, 47.65) west, (71.5, 52.65) east, (45.9, 27.5) north. The ground outside the north nest's south gate is bare firm earth, so that box lies on a steel plate of its own. Nothing can dig through there either.
+- **Places** come from the map (`ammoOf()` in `siegeDiggings.ts`): (28.5, 47.65) west, (71.5, 52.65) east, (45.9, 27.5) north. The ground outside the north nest's south gate is bare firm earth, so that box lies on a plate of its own, a piece of the walkways' dark floor. Nothing can dig through there either.
 - `ammoBox()` in `siegeKitPlant.ts`, about 100 triangles, part of the land: no draw call. See it in the Menagerie, "Nexin Siege: ground and nests", "Big gate".

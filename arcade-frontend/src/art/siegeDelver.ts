@@ -23,7 +23,7 @@ export const DELVER_KIND: CreatureKind = {
   footV: (v) => 5 + 3.4 * v,
   cadence: (v) => (v < 2.6 ? 0.36 + 0.257 * v : Math.max(1.03, v / 4)), beat: 0.55, // 2.4 m a round at 2.25 m/s; 4 m when it ploughs
   run: 99, fast: 99, strike: ['brake', 'brake', 'idle'], at: 0,
-  held: [], turn: DELVER_TURN, big: 2.6, hard: 1.6, sink: 1.7, drop: 2,
+  held: [], turn: DELVER_TURN, big: 2.6, close: 0.34, hard: 1.6, sink: 1.7, drop: 2,
 }
 const TP = 11, TY = 12, TR = 13, PP = 14, RR = 15, HZ = 16
 const PLOUGH = 4, TAIL = 5

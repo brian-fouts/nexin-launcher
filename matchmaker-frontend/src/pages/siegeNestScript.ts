@@ -4,7 +4,7 @@ export const SCUTTLER_GAITS_SHOWN = ['walk', 'trot', 'run', 'stop', 'spin', 'pac
 export const SCUTTLER_ACTIONS = ['climb', 'bite', 'gnaw', 'look', 'hit', 'death', 'fall'] as const
 export const SCUTTLER_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Trot, 4 m/s', run: 'Full speed, 5.25 m/s', stop: 'Run and stop', spin: 'Turn on the spot', pack: 'A pack of 20', idle: 'Stand', climb: 'Climb out of its hole', bite: 'Bite, with its warning', gnaw: 'Gnaw at a crate', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
 /** s each button lasts */
-export const ACTION_S: Record<string, number> = { climb: 2.6, bite: 2.2, gnaw: 4, look: 4.8, hit: 2.2, death: 6, fall: 6, throw: 3.4, far: 4.6, blast: 4.6, snap: 7.2, dig: 4 }
+export const ACTION_S: Record<string, number> = { climb: 2.6, bite: 2.2, gnaw: 4, look: 4.8, hit: 2.2, death: 6, fall: 6, throw: 3.4, far: 4.6, blast: 4.6, snap: 7.2, dig: 4, mend: 6, flinch: 5 }
 /** one creature's page: its routines, its buttons, and its speeds, m/s (the game's own; change them here when the game does) */
 export type NestShow = { gaits: readonly string[]; actions: readonly string[]; labels: Record<string, string>; speed: Record<string, number>; top: number; note: string }
 export const SPEED: Record<string, number> = { walk: 2, trot: 4, run: 5.25 }
@@ -17,6 +17,9 @@ export const MOUNDJAW_SPEED: Record<string, number> = { walk: 2, trot: 3.75 }
 export const UNDER = 2.6, SNAP_AT = 0.7
 export const MOUNDJAW_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Run, 3.75 m/s', stop: 'Run and stop', spin: 'Turn on the spot', hunt: 'Hunt: dig in, come near, snap, flee', idle: 'Stand', climb: 'Climb out of its hole', snap: 'Snap from below, with its warning', dig: 'Dig in and come up again', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
 export const MOUNDJAW_SHOW: NestShow = { gaits: ['walk', 'trot', 'stop', 'spin', 'hunt'], actions: ['climb', 'snap', 'dig', 'look', 'hit', 'death', 'fall'], labels: MOUNDJAW_LABELS, speed: MOUNDJAW_SPEED, top: MOUNDJAW_SPEED.trot, note: 'the warning lasts 1 s' }
+export const TENDER_SPEED: Record<string, number> = { walk: 2, trot: 3.75, flee: 3.75 }
+export const TENDER_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Run, 3.75 m/s', flee: 'Flee, 3.75 m/s', stop: 'Run and stop', spin: 'Turn on the spot', tend: 'Mend one after the other', group: 'Find it in a pack of 15', idle: 'Stand', climb: 'Climb out of its hole', mend: 'Mend the one beside it', flinch: 'Get hit while it mends', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
+export const TENDER_SHOW: NestShow = { gaits: ['walk', 'trot', 'flee', 'stop', 'spin', 'tend', 'group'], actions: ['climb', 'mend', 'flinch', 'look', 'hit', 'death', 'fall'], labels: TENDER_LABELS, speed: TENDER_SPEED, top: TENDER_SPEED.trot, note: 'it has no weapon' }
 /** One round of its hunt, s: it digs in, goes under the earth, warns, and after 4 s in the open runs off */
 export const HUNT = { dig: 0.5, go: 1.6, strike: 3.3, flee: 8.7, round: 11.2 } as const
 /** how strong the bent ground over a hidden one is for a soldier `d` metres away, as for a hidden soldier: nothing beyond 6 m */

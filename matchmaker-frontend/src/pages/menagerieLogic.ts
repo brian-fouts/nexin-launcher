@@ -3,7 +3,7 @@ import type { BeastKind } from './fangBeasts'
 import type { SoldierWeapon } from './soldierWeapon'
 import { POWER_LABELS, SKIMMER_LABELS } from './menagerieSkimmerLogic'
 import { BUILT_LABELS as SIEGE_BUILT, CAR_LABELS as SIEGE_CAR, SOLDIER_LABELS as SIEGE_LABELS } from './siegeArtScript'
-import { MOUNDJAW_LABELS, SCUTTLER_LABELS, SLINGER_LABELS } from './siegeNestScript'
+import { MOUNDJAW_LABELS, TENDER_LABELS, SCUTTLER_LABELS, SLINGER_LABELS } from './siegeNestScript'
 import { PLATEBACK_LABELS } from './siegePlatebackScript'
 import { DELVER_LABELS } from './siegeDelverScript'
 import { DIG_LABELS } from './siegeDiggingsScript'
@@ -106,7 +106,7 @@ export type Creature = {
   /** Nexin Siege's art from the game's own camera (siegeArtStage.ts): the rifleman, or the first base room. */
   siege?: 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'car' | 'room'
   /** a creature of Nexin Siege's second map (siegeNestStage.ts) */
-  siegeNest?: 'scuttler' | 'slinger' | 'moundjaw' | 'plateback' | 'delver' | 'diggings'
+  siegeNest?: 'scuttler' | 'slinger' | 'moundjaw' | 'plateback' | 'tender' | 'delver' | 'diggings'
   /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, the platform, or the power-ups. */
   skimmer?: 'eye' | 'geo' | 'platform' | 'power'
   /** It carries its owner's colour in the game: the page offers the player colours. */
@@ -325,6 +325,8 @@ export const VEHICLES: Creature[] = [
     review: ['A door with legs: dark framed plate in front, soft pale back behind it', 'Front or back: clear at once from every side, at real size?', 'Walking: heavy, the plate nodding after each step?', 'It rears, slams the plate down, scrapes three times: time to step aside?', 'It hits the wall and is stuck, rump high: clearly your chance?', 'Getting hit on the plate and in the back look different?', 'Ramming, climbing out, both deaths'] },
   { id: 'siege-delver', species: 'vehicle', name: 'Nexin Siege: delver', vehicle: 'siege', siegeNest: 'delver', seed: 1, labels: DELVER_LABELS,
     review: ['The last creature: a living plough, 5 m long, on eight legs', 'Plate on head and shoulders, pale soft flanks and rear: clear at once?', 'Walking: tons of weight, one ring swinging after the other?', 'Yellow ore jammed in its seams', 'So far it stands, walks and turns; its attacks come next'] },
+  { id: 'siege-tender', species: 'vehicle', name: 'Nexin Siege: tender', vehicle: 'siege', siegeNest: 'tender', seed: 1, labels: TENDER_LABELS,
+    review: ['Four feathered arms that never stop waving', 'Can you find it at once in the pack of 15?', 'Can you tell which one it is mending?', 'Hit while it mends, its arms snap shut', 'It has no weapon; when it flees its arms lie back', 'Out of its hole with closed arms, then it opens', 'Dying: its arms close for good'] },
   { id: 'siege-diggings', species: 'vehicle', name: 'Nexin Siege: ground and nests', vehicle: 'siege', siegeNest: 'diggings', seed: 1, labels: DIG_LABELS,
     review: ['Soft earth is dark, firm ground pale and cracked', 'Can you tell at once where something can dig through?', 'The metal causeway lies on the earth', 'Holes: whole, cracked, half fallen in, shut', 'The core opens when its holes are shut', 'The generator: running, limping, nearly dead, burnt out', 'The ground before a new hole opens: 15 seconds of warning', 'The rock pillar sheds slabs but never breaks', 'The sounds: they start after you press a button'] },
 ]
