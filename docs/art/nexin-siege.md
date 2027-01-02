@@ -526,3 +526,11 @@ See it: Menagerie, "Nexin Siege: scuttler" (`/menagerie?pick=siege-scuttler`): a
 - **Loose stones and dust** `SiegeGrit`; **the open mouth** `mouth()` in `siegeKitNest.ts` (its other states come in A2). The ground needs a hole over it: see `holed()` in `siegeNestStage.ts`.
 - **Sounds**: 14 CC0 clips `nb_*`, 0.09 MB (`tools/sfx/siege_nest_set.py`), all inside the bar. Chosen and cut by measurement; nobody has listened to them yet. A pack is one patter, at most every 0.3 s.
 - **Our choices:** the pale shell is a little lighter than `#a6a59c` on paper, so that it reaches the contrast in the game's light. Each kind has its own 512 sheet for now; they go onto one 1024 sheet when all are made. Packs differ in size (10%), brightness (8%) and which corner is broken off.
+
+### A3 Landmarks: Fallen Crane and Split Silo (2027-01-02, first two of five)
+Code: `siegeLand.ts` (shared, no textures, no downloads: ours, made by script, nothing to credit). `siegeMapArt.ts` draws them from the map file's `mark` and place; the other three places keep plain blocks until they are made.
+- **Crane:** crushed house with its rope drum, a squashed cab, the boom with its dark wreck inside, then the boom's other half pressed flat on through the yard to the pulleys at its tip; block and hook beside it. **Silo:** two rounded halves torn open toward each other, half a roof each, ore inside and run out between them; legs in the corners the round back leaves, because a shot stops there.
+- **Relatives** (`STREW`, metres from the place's corner): lengths of boom flat, on walls and against them, slack rope that leads to the crane, pulley wheels, hooks, a bogie by mouth 3; ore spills, curved plates flat, leaning and over walls, two bent chutes in the hall. At least two within 9 m of every spot, one or more outside the gate.
+- **Rules held by tests** (`siegeLand.test.ts`): every solid cell shows 1.8 m or more; nobody behind a landmark is covered above mid-thigh; on the floor nothing is higher than an ankle.
+- **Colours:** boom yellow `#a07a33` and ore `#7c5c33` are duller than the brief's words: brighter, they came too near the enemy's orange. No round rust-red thing of helmet size.
+- **Triangles,** whole land with shadows, worst of 144 views: 78,000 at 1920 x 1080, 83,000 at 1280 x 720, of the 120,000 that the land, three more landmarks and the nest parts share.
