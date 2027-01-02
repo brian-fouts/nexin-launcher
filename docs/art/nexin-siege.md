@@ -75,9 +75,9 @@ One body and rig, **five outlines**. A class must read in black on white at 35 p
 | Heavy | **a third wider**: slab shoulders, high collar, twin ammo drums behind | thick machine gun at the hip; bought launcher = a 1.3 m tube on the shoulder with a wide mouth |
 | Medic | two upright **bone-white cylinders** on the back (no red cross: it is a protected sign) | short carbine, 0.6 m, and a hand-held injector when healing |
 | Engineer | a folded tripod **lying across the back, wider than the shoulders**; helmet with a brim and lamp | stubby wide shotgun; welding tool when building |
-| Infiltrator | narrow, hooded, **no pack**; hood ends in a point | **longest gun, 1.5 m**, thin, with a coil at the muzzle; long knife for attacks from behind |
-- **Medic, engineer and infiltrator all start with the same submachine gun** ([numbers](../arcade/nexin-siege-balance.md)); the shotgun and plasma gun are bought. So body, helmet and back must name the class without the gun.
-- No art for the jump trooper yet. Guns differ by length and mass, not by detail. Every bought gun has its own model in the hands and is dropped at death. One weapon in hand at a time.
+| Infiltrator | narrow, hooded, **no pack**; hood ends in a point | the plasma sniper, **longest gun, 1.5 m**, thin, with a pale coil at the muzzle; the energy core on his belt with it; long knife for attacks from behind |
+- **Medic, engineer and infiltrator all start with the same submachine gun** ([numbers](../arcade/nexin-siege-balance.md)); the shotgun and all energy guns are bought. So body, helmet and back must name the class without the gun.
+- No art for the jump trooper yet. Ballistic guns differ by length and mass, not by detail; an energy gun also has a thick pale coil at its end ([Energy weapons](#energy-weapons-step-6b-brief-for-the-artist)). Every bought gun has its own model in the hands and is dropped at death. One weapon in hand at a time.
 - Seasoned adults, real proportions (7 to 7.5 heads), worn kit, visors or faces; no skulls, no logos, no heroic poses, no glowing suits.
 - Armour bought in the shop shows as thicker plates inside the same class outline. Being overloaded shows by its slow gait and on the HUD, not by a marker.
 
@@ -95,7 +95,7 @@ One body and rig, **five outlines**. A class must read in black on white at 35 p
 - **Strafe reversal is the most seen move in the game:** the outside foot plants, hips drop, the body leans into the new direction. It may never lag behind the real position. Hips and pack react; a stiff torso over busy legs fails.
 - **Stopping takes about 1 s** (owner) and is drawn as **shortening, braking steps**, ending in one planted step into idle. Never a frozen pose gliding.
 - **Turning on the spot:** the upper body follows the cursor at once; the feet step round past 60 degrees.
-- **States:** idle, move, brake, reverse, fire (upper body, over any of these), reload, throw, hit (upper body), heal, build (kneeling), knife, shove off when stuck by weight, climb in and out, sit at the gun, die. Die leaves to nothing. Every state runs through `animGraph.ts` with a test; no cut from kneeling to running. Each gun's reload happens only if the gun has the part for it.
+- **States:** idle, move, brake, reverse, fire (upper body, over any of these), reload, throw, hit (upper body), heal, build (kneeling), knife, shove off when stuck by weight, climb in and out, sit at the gun, die. Die leaves to nothing. Every state runs through `animGraph.ts` with a test; no cut from kneeling to running. Each gun's reload happens only if the gun has the part for it. Energy guns recharge instead, and no magazine changes hands: [Energy weapons](#energy-weapons-step-6b-brief-for-the-artist), 9.
 - **Two deaths** (fall forward, fall back, picked by the hit direction), 1 s, then a still body.
 
 ## The infiltrator's invisibility
@@ -111,7 +111,8 @@ Shots are the same for every team: what counts is where they fly. Each has a bri
 |---|---|
 | Bullet | warm white-yellow `#ffe2a0` streak, at least 3 x 12 px at 720p. The streak's front is the real position |
 | Bounce | a few sparks and a small bright chip at the wall; the streak gets a third shorter per bounce, so you see how spent it is |
-| Plasma bolt | a **long lance, 1.5 m, white core, magenta `#e06cf0` skin**, with a thin tail gone in 0.3 s. Unlike a bullet in shape as well as colour. A travelling bolt, **never an instant beam or lightning** |
+| Plasma sniper's bolt | a **long lance, 1.5 m, white core, magenta `#e06cf0` skin**, with a thin tail gone in 0.3 s. Unlike a bullet in shape as well as colour. A travelling bolt, **never an instant beam or lightning** |
+| Plasma rifle's and carbine's bolt | a **short plump drop**, white and magenta, no tail: [Energy weapons](#energy-weapons-step-6b-brief-for-the-artist), 7 |
 | Rocket | visible body with fins, flame and a thin grey trail gone in 0.6 s |
 | Grenade | tumbling dark can with an ochre band, its shadow on the ground below to show height; bounces, rolls, lies still |
 | Blast | white-yellow core, torn orange edge, full size in 0.08 s, gone in 0.5 s. **Its edge is the true damage radius.** Leaves a scorch mark |
@@ -164,7 +165,7 @@ The shared stone-and-iron HUD, same size as in every game: top bar 40 px, bottom
 Real recordings only, by README.md "Sounds" and [sounds.md](sounds.md): low and full, credited, its own clip set `ns_*`, on-screen events only, louder when near.
 - Guns are told apart by weight: rifle crack, heavy's slow thump, shotgun boom. With 50 players, limit voices: yours first, then the nearest.
 - **Bounces are a dull hit on thick plate, not a whine:** a ricochet's ring is the high-pitched sound the owner rejects.
-- **Plasma:** welding arc and blowtorch recordings, as Nebula does; no synthesizer, no "sci-fi" library effects.
+- **Plasma:** welding arc and blowtorch recordings, as Nebula does; no synthesizer, no "sci-fi" library effects. Plasma rifle, carbine and recharge: [Energy weapons](#energy-weapons-step-6b-brief-for-the-artist), 11.
 - The count-down has **no ticking** and no alarm (house rule). Flag taken or dropped: the approved `flag`. Workshop: wrench, grinder and hammer, loud enough to give it away.
 - Invisible infiltrators make no sound. Deaths: short human grunts and a falling body. No radio chatter, no announcer.
 
@@ -194,7 +195,7 @@ Nothing was downloaded. "Checked" = page and licence read on 2027-01-02; "seen" 
 |---|---|---|
 | Other four kits, carbine, shotgun, machine gun, knife, injector | our own, from the rifle's parts and CC0 steel | no good CC0 set found |
 | Launcher | [Rocket Launcher M236](https://sketchfab.com/3d-models/rocket-launcher-m236-dfd9c2d294d54ccfa5350b42de3e26ad), sobivan, CC-BY, 9k faces | checked, seen |
-| Plasma gun | [Sci-fi rifle M13-Gaus](https://sketchfab.com/3d-models/sci-fi-rifle-m13-gaus-648847589fec4ecc9b91d7cdcc9c4d84), irons, CC-BY, 13k faces; remove its lights | checked, seen |
+| Plasma sniper (built by us in step 6; the new energy guns are our own too) | [Sci-fi rifle M13-Gaus](https://sketchfab.com/3d-models/sci-fi-rifle-m13-gaus-648847589fec4ecc9b91d7cdcc9c4d84), irons, CC-BY, 13k faces; remove its lights | checked, seen |
 | Grenade | our own; Poly Haven [stick_grenade](https://polyhaven.com/a/stick_grenade) is a 1940s shape: detail only | exists, CC0 |
 | Throw, knife, heal, reload clips | Mixamo | unverified per clip |
 | Rocket, grenade sounds | Epidemic "Rocket Launcher, Fire, Shoot, Hiss, No Explosion 04", "Explosion, Real, Grenade, Quarry, 50m" | titles exist; not listened to |
@@ -216,7 +217,7 @@ Judged from the **game camera**, at 1280 x 720 and 1920 x 1080, soldiers at **8 
 5. The gun is in both hands and points at the cursor within 10 degrees whenever it can fire.
 6. Pressed against each wall, crate and rock from the north, a soldier shows everything above mid-thigh; behind a vehicle, from the waist up.
 7. The same soldier in the darkest corner and in the open is equally easy to see.
-8. Every bullet, grenade and bolt can be followed on every floor and during a blast. Nothing but the plasma gun looks like energy; nothing is an instant line.
+8. Every bullet, grenade and bolt can be followed on every floor and during a blast. Nothing but the energy guns (sniper, plasma rifle, plasma carbine) looks like energy; nothing is an instant line.
 9. A blast's edge and its splinters match the damage in the code.
 10. Invisible: outside shimmer range a still has no trace. Inside it, the shimmer is found when looking and easily missed when not, on every floor and setting.
 11. The flag is recognised planted, carried and dropped, with its number, without any marker.
@@ -269,15 +270,54 @@ Judged from the **game camera**, at 1280 x 720 and 1920 x 1080, soldiers at **8 
 - His model is private art and reaches players with the next private art image; until then he is drawn as a rifleman. Turrets and barricades are our own and public.
 
 ## Step 6's art as built (artist, 2027-01-02)
-- **New for the game, all optional, earlier calls unchanged** (`SiegeScene`). `soldier()` takes `cls: "infiltrator"`, `gun: "plasma"`, `blade: true` while the blade is in his hand, `scope: true` while he looks through it, `hidden: true` while he is invisible. Each frame: `plasma(x, y, dx, dy, run)` for a bolt, `run` its metres from the muzzle; `shimmer(id, x, y, 1 | 2 | 3)` for a shimmer row (or whenever the row comes: it fades 0.3 s after the last one). Once: `stabbed(id)`, `burst(x, y, dx, dy)` where a bolt lands, `unshimmer(id)`. `fired(id)` knows the plasma rifle. `built()` takes `kind: "sensor"`.
+- **New for the game, all optional, earlier calls unchanged** (`SiegeScene`). `soldier()` takes `cls: "infiltrator"`, `gun: "plasma"`, `blade: true` while the blade is in his hand, `scope: true` while he looks through it, `hidden: true` while he is invisible. Each frame: `plasma(x, y, dx, dy, run)` for a bolt, `run` its metres from the muzzle; `shimmer(id, x, y, 1 | 2 | 3)` for a shimmer row (or whenever the row comes: it fades 0.3 s after the last one). Once: `stabbed(id)`, `burst(x, y, dx, dy)` where a bolt lands, `unshimmer(id)`. `fired(id)` knows it. (`plasma` here is the **plasma sniper**, not step 6b's plasma rifle.) `built()` takes `kind: "sensor"`.
 - **All an enemy page needs:** a shimmer row holds a place and a strength, nothing else. An infiltrator it is told of with `soldier()` is solid, found by a sensor or showing himself; he comes in over 0.15 s. Stop telling of him with `gone(id)`, or tell `hidden: true` once for the 0.4 s fade.
 - **The infiltrator:** a painted cloth hood drawn out to a point behind him and nothing on his back: one pointed shape, where the others are a helmet and packs. His outline overlaps theirs by 0.81 at most in seven headings; facing away to the left it is 0.87 with the medic (white tanks) and 0.86 with the rifleman (pack), so there the paint tells them apart.
 - **Invisible:** his own side sees him at half strength with his colour and his name, without a shadow or footsteps. Enemies within 6 m see the floor's own pattern bend by up to four pixels in a soft body shape and flow, up to 8% lighter and darker; on plain floor nearly nothing. It is part of the floor's material: no draw call, the same at every graphics setting. At most four at once.
 - **From behind:** he draws back, lunges and is back on guard in 0.55 s; the blade is furthest out at 0.18 s.
-- **Plasma:** a white lance 1.5 m long in a magenta skin with a thin tail, a soft blot at the muzzle and where it lands. Bullets are short and yellow, rockets have smoke and a shadow.
+- **Plasma (the sniper's):** a white lance 1.5 m long in a magenta skin with a thin tail, a soft blot at the muzzle and where it lands. Bullets are short and yellow, rockets have smoke and a shadow.
 - **The scope:** he kneels with the long gun's legs out, which is how everyone else sees it. For the sniper, `ScopeView` (siegeArtScope.ts) gives the offset to add to `look()`: 25 m at most, in half a second, never over 40 m a second. Same angle, same size, nothing laid over the view. The land past the edge now reaches 25 m further, so a scope never finds the end of it.
 - **The sensor:** foot plate, thin mast, then the dish hanging down, tipped up and painted last. It turns slowly all the while; broken it hardly moves. 1.7 m with the dish.
-- **Shop pictures:** `plasma`, `blade`, `sensor`, `ammo-plasma` (27 in all, 129 KB).
+- **Shop pictures:** `plasma`, `blade`, `sensor`, `ammo-plasma` (27 in all, 129 KB). Step 6b removes `ammo-plasma`, and the sniper's magazine swap with it: [Energy weapons](#energy-weapons-step-6b-brief-for-the-artist).
 - **Sounds** (`SiegeSounds`): plasma shot and burst, blade, `veil(on)` for his own ears only. 8 new CC0 recordings, 62 in all.
 - **Budget,** 40 men of five classes, 8 turrets, 2 sensors, barricades, plasma and four shimmers in view at 1920 x 1080: 110 calls, under 300,000 triangles, 60 frames a second with the processor slowed four times.
 - His model is private art and reaches players with the next private art image; until then he is drawn as a rifleman.
+
+## Energy weapons (step 6b), brief for the artist
+Plasma rifle, plasma carbine and energy core (art director, 2027-01-02). Who carries what, damage, range, charge, weight and price: [Ballistic and energy weapons](../arcade/nexin-siege-balance.md). Where an older line of this guide differs, this section wins.
+
+Filmed from the game camera at 28 px a metre, every ballistic gun is a thin dark line, and the plasma sniper is known only by the pale coil at its tip. So:
+
+1. **The rule: an energy gun ends in a thick, pale, ribbed coil; a ballistic gun is thin and dark to its tip.** In grey too. No ballistic gun ever gets a pale or thick muzzle.
+2. **Plasma rifle** (rifleman): 1.0 m, heavy. The front 0.35 m is the coil, 0.16 m thick (10 x 4 px at 28). Deep square body, no magazine hanging below.
+3. **Plasma carbine** (medic, engineer, infiltrator): 0.65 m, stubby. Coil 0.2 m long, 0.14 m thick, straight in front of the hand guard. Not a shrunken rifle: one short block with a folding stock.
+4. **Colours:** the sniper's coil colour and gun steel; body `#4a4d50`, worn edges. One magenta `#e06cf0` window, 0.12 m, on top of the gun; no other glow, no light on the ground. Team paint stays on the man, not the gun.
+5. **Energy core:** a squat drum lying on its side, 0.3 m wide, 0.22 m across: dark steel cage, pale end caps, one magenta slit. On the belt at the back, left of the middle, below the class's own kit, sticking out 0.15 m past the hip. Never upright and white (the medic's tanks), never across the back (the engineer's tripod). The same core for all four classes, the sniper included. Worn exactly while he carries an energy gun, also while the pistol is in his hand; it falls with the body.
+6. **Muzzle:** the sniper's soft blot at 0.5 (rifle) and 0.35 (carbine) of its size, 0.1 s. No orange flash, casings or smoke. Kick 0.9 and 0.5.
+7. **Bolt: a short plump drop, round at both ends, no tail.** Rifle 0.45 x 0.22 m, carbine 0.32 x 0.17 m; white core over half its width, magenta skin, 1 px dark edge. So: bullet = thin yellow needle, sniper = 1.5 m lance with a tail, rocket = dark body with smoke, these = fat drops. It travels at 11 m/s with its front at the real place; never a beam, never joined into a line.
+8. **Hit:** the same blot, 0.4 m (rifle) and 0.3 m (carbine), 0.12 s, thrown back off the wall, with a faint dark scorch for 3 s. No sparks and no bounce. On a soldier, the usual small dark red spray.
+9. **Recharge** (2.5 s; sniper 4 s): **no magazine changes hands**; the sniper loses its magazine swap too. He tips the gun down 20 degrees, pulls a lever on its side with the left hand, holds it, lets go and comes back on aim. The coil goes dark at the start and pale again over the last 0.5 s. Legs run on under it; a sprint or a gun change blends it out in 0.2 s. Through `animGraph.ts`, with a test.
+10. **Shop pictures,** 192 x 192 like the others: `plasma-rifle`, `plasma-carbine`, `energy-core`. `ammo-plasma` goes: energy has no ammo. The guns lie at the same angle as the rest, so the thick pale coil shows beside them.
+11. **Sounds,** CC0 recordings, two or three takes each, most of their weight below 1.5 kHz.
+    - Shot: a gas burner or blowtorch catching, over a soft low thump; rifle 0.25 s, carbine 0.15 s and lighter but **not higher**.
+    - Hit: a wet weld sizzle, 0.2 s. Recharge: a big transformer's hum swelling, ending in a heavy switch closing. Empty: the same switch, dull.
+    - Search "gas burner ignite", "blowtorch", "arc welding", "transformer hum", "breaker switch". Never zap1 or zap2, lasers, synthesizers, beeps or thin clicks.
+    - Judge ten seconds of four men firing at once: it must not buzz or tire.
+12. **Limits, near / far triangles:** rifle 600 / 110, carbine 450 / 90, core 200 / 40, a bolt 40. All new bolts in one batch; at most 4 more draw calls in all. Pools must grow: `siegeArtShots.ts` has 16 lances and 12 flares; 32 men firing need about 130 drops and 48 flares.
+13. **Source:** our own, by script, as the other guns; nothing to download.
+
+**Done means** (stills at 28 and 49 px a metre, in colour and grey; strips for anything that moves):
+1. A stranger sorts ten soldiers into energy and ballistic from 8 headings.
+2. The core shows in at least 6 of 8 headings, and no class is mistaken for another.
+3. Bullet, drop, lance and rocket side by side are told apart in grey and in the three colour-blind views.
+4. Recharge has no pop, the left hand stays on the lever, no magazine appears (the sniper too), and the coil goes dark and pale again.
+5. Planted feet don't slide while he fires or recharges.
+6. The core is there exactly while he carries an energy gun, and falls with the body.
+7. The three shop pictures are in, `ammo-plasma` is gone, and the thick pale coil shows at shop size.
+8. The sounds pass the ten-second test of 11; credits are in.
+9. Triangles and draw calls are within 12.
+
+**Files:** the sniper and its coil are on this branch already: `arcade-frontend/public/models/siege/arms.glb` (the same file as on `work/siege-scene`), `siegeArtGuns.ts`, `siegeArtShots.ts`. Nothing is missing for the coil. Not in git:
+- The script that builds `arms.glb`, coil included: `siege-art-tools/infil/tools/build_arms.py` in the session's scratchpad. Use that one; an older copy may lie in `art-work/siege/tools`.
+- The private soldiers, `arcade-frontend/public/art/siege/`, the infiltrator among them: put them in this checkout to look at the guns in hand, never commit them.
+- `work/siege-scene` also changes `siegeArtShots.ts` (more muzzle flashes), `siegeSoldier.ts` (men seated in the car, whose pack is shrunk away), `siegeItems.ts` and `siegeSounds.ts`. Keep edits there small, they will be merged. Hang the core on the hips, not on the pack, and hide it on a seated man as the pack is.
