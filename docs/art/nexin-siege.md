@@ -226,6 +226,217 @@ Judged from the **game camera**, at 1280 x 720 and 1920 x 1080, soldiers at **8 
 14. Nothing over the play area but names and own-side health. HUD sizes as in the table, no text cut off, weight and count-down readable in one look.
 15. No ring, arrow, glow or effect that isn't in this guide. Sounds pass the bar in [sounds-game-start.md](sounds-game-start.md#how-not-thin-is-measured-every-new-file-in-pass-a-and-b).
 
+## Bug Hunt (second map, "The Diggings")
+> Written 2027-01-02 (art-director), before any build step. Rules, numbers and map: [nexin-siege-bug-hunt.md](../arcade/nexin-siege-bug-hunt.md). Everything above holds here too: camera, light, walls, shots, HUD, sounds, "no placeholder". All of it is *default*. "Checked" = page and licence read on 2027-01-02. No model page's picture was judged, no sound was listened to, nothing was downloaded.
+
+### The look in short
+- **An abandoned ore mine that something is eating.** Same planet, same steel, but older: torn plates, spilled ore, cold machines. The soldiers' kit is unchanged, so their blue is the only clean colour on the map.
+- **The creatures are stone that walks.** Shells split like slate, pale worn edges, dust in every joint. They look like animals of weight and habit, not monsters with faces: no eyeless long heads, second jaws, mantis arms, slime, egg sacks or glowing eyes. Nothing recognisable from a film or game.
+- **Light shells, dark joints.** All floors are dark, so every creature carries a light upper side. What is dark on it (plates, joints, mouth) is framed by a pale edge.
+- **A new kind is known by its outline and its gait,** never by colour alone.
+
+### The six creatures
+Sizes are body sizes without feelers. Pixels at 28 / 49 px per metre. Contrast = light contrast of the main colour against steel floor / firm ground / soft earth, calculated on flat colours; **renders measure about a fifth lower**, so a main colour needs 3.0 on paper (the Moundjaw's and the Plateback's rim must still be lightened to that); 2.2 measured on a render is accepted. At least 2.5 everywhere (soldiers: 3.3).
+
+| | Body, height | Pixels, longest side | Main colour | Contrast | In black, from above |
+|---|---|---|---|---|---|
+| **Scuttler** | 0.8 x 0.5 m, back at 0.5 | 22 / 39 | pale slate `#a6a59c`, joints `#4a4740` | 4.9 / 3.1 / 5.5 | small flat oval, six short legs in a fan, two short feelers |
+| **Slinger** | 1.0 x 0.45 m; tail arches to 1.5 | 28 to 42 / 49 to 74 | dusty clay-brown `#cba178` | 5.2 / 3.2 / 5.7 | thin body on four long legs, **tail over the back ending in a cup** |
+| **Moundjaw** | 1.6 x 1.0 m, 0.7 | 45 / 78 | dry earth `#a8937a`, dark jaw line | 4.1 / 2.6 / 4.6 | **wedge**: head a third of the body and the widest part, short tapering rear, two digging hands |
+| **Plateback** | 2.0 x 1.5 m, 1.1 | 56 / 98 | pale hide `#c0ad90`; front plate `#22262b` with a worn rim `#8f969b` | hide 5.6 / 3.5 / 6.2, rim 4.0 / 2.5 / 4.5 | **a door with legs**: straight front edge wider than the body |
+| **Tender** | 1.2 m across with arms, 0.9 | 34 / 59 | bone `#d6ccb6` | 7.6 / 4.7 / 8.5 | round middle, **four feathery arms that never stop waving** |
+| **Delver** | 5.0 x 2.6 m, 1.6 | 140 / 245 | iron-blue `#5f6f7d`, ridges `#a3b0b8`, ochre ore `#c08f3c` in the seams | ridges 5.5 / 3.4 / 6.1 | plough head, eight legs, three shell rings |
+
+**Parts**
+- **Scuttler:** three overlapping shell slabs, small flat head, pincers that only show when it bites. Pale leg joints make the running legs readable. Packs differ by 10% in size, 8% in brightness and by which slab edge is chipped.
+- **Slinger:** narrow ribbed body, legs longer than it is wide, five tail joints, a cup of three fingers holding a wet lump. The lump is visible **before** the throw; an empty cup means it can't throw yet, and a new lump is raked up from the ground.
+- **Moundjaw:** wedge head with a split down the middle that opens sideways like a clamp, two broad hands, four small legs. Its soft belly rear is the one place without shell.
+- **Plateback:** the front plate is one cracked slab with old bullet scars; behind it soft folds without any plate. **Front is dark with a pale frame, back is plain and pale:** where to shoot is readable without a word. Six pillar legs.
+- **Tender:** low dome on four short legs, four arms of feathered combs, no weapon. Gentle, a little sad; never cute.
+- **Delver:** the head a worn ploughshare; plate on head and shoulders, hide showing at flanks and rear. Ore lumps jammed in its seams fall off as it is wounded.
+- **Enemy orange `#ff834e`:** one chipped patch on the rear slab, at most 5% of what the camera sees. It says "not yours"; shape says the rest. No bars, rings or outlines.
+
+**Told apart from soldiers:** soldiers are upright and taller than wide, with blue helmet and shoulders; creatures are wider than high (Slinger and Tender stand up, but on four visible legs), never hold anything, never stand on two legs. In greyscale the check is: 24 soldiers and 40 creatures in one still, every one sorted right at 28 px per metre.
+
+**Behind cover:** a crate hides what stands close north of it. So every back reaches at least 0.5 m: a Scuttler pressed against a crate still shows its back. No attack may start while less than the creature's back shows.
+
+### How they move
+**Gaits are made for these bodies, by our own script in Blender:** feet are placed on the ground first and the body follows, then the result is baked as clips. **Never a Mixamo or other human clip, never a beast clip stretched on.** Clip speed comes from the real speed, as with the soldiers.
+
+| | Gait | Stride at full speed | Body |
+|---|---|---|---|
+| Scuttler, 5.25 m/s | tripod at a walk; at a run it **bounds**, front and middle pair then rear pair | 1.2 m, 4 a second | dips 5 cm on each landing, pitches nose-down on braking |
+| Slinger, 3.4; backs off 3.0 | four-leg trot; backs off with its own backward walk | 1.1 m | hangs between the legs and sways; tail lags 0.1 s behind every turn |
+| Moundjaw, 3.75; under earth 2.6 | heavy diagonal trot, hands slap down | 1.1 m | head swings against the step, rear drags |
+| Plateback, 2.4; charge 6.75; turns 65 degrees a second | slow wave of six legs; the charge is a gallop | 1.1 m; 2.4 m | each step sinks 6 cm and the plate nods a beat later |
+| Tender, 3.75 | smooth four-leg walk, hurries when it flees | 1.0 m | body level, arms drift and settle after it stops |
+| Delver, 2.25; plough 7.5 | wave through eight legs, one pair after the other | 2.4 m; 4.0 m | three rings swing one after the other; dust at every footfall |
+
+- **Feet:** a planted foot slides 5 cm at most, straight and in turns. On the spot they turn with their own stepping clip (left and right). Turning while running leans the body in and shortens the inner steps.
+- **Always alive:** body sinks and rises with the steps, feelers and tail follow 0.1 to 0.2 s late and settle with one overswing, shell slabs shift against each other, breathing when still. A rigid body over busy legs is a FAIL. Neighbours never step in time: each starts at its own point in the cycle.
+- Legs bend at two joints, knees stay above the body line on the Scuttler and Slinger. No leg passes through the body or another leg. Feet follow a door sill by rising 0.15 m with the whole body, not by bending.
+
+**Clips.** Every creature: `idle`, `walk`, `run`, `brake`, `turn_l`, `turn_r`, `climb_out` (1.0 s), `hit_front`, `hit_back` (0.25 s, over the legs), `die` (two, by hit direction), `look` (searches when it lost you). Plus:
+
+| | Own clips | Seconds |
+|---|---|---|
+| Scuttler | `crouch`, `hop_bite`, `settle`, `gnaw` (at buildings) | 0.4, 0.25, 0.3, loop |
+| Slinger | `back_off`, `draw`, `throw`, `reload` | loop, 0.7, 0.2, 1.0 |
+| Moundjaw | `bulge` (under earth), `burst_snap`, `lie_open`, `dig_in` | 1.0, 0.25, 4.0, 1.0 |
+| Plateback | `scrape`, `charge`, `hit_wall`, `stuck`, `free`, `ram` (at buildings) | 1.1, loop, 0.3, 2.5, 0.5, 1.2 |
+| Tender | `reach`, `mend`, `flinch`, `flee` | 0.4, loop, 0.5, loop |
+| Delver | `sweep_wind`, `sweep`, `scrape`, `plough`, `stuck`, `free`, `dig_under`, `bulge`, `rise`, `open_back`, `bite_generator`, `wound_1`, `wound_2`, `die` | 1.6, 0.4, 1.3, loop, 4.0, 0.8, 1.5, 1.8, 0.6, 3.0, loop of 8, 1.5, 1.5, 4.0 |
+
+**State changes,** in `animGraph.ts` with a test per creature, as the soldiers have:
+- `climb_out` ends in `idle` with all feet down; only then `walk`. `idle` > `walk` > `run` and back only through `brake`.
+- **Every attack starts from planted feet:** `run` > `brake` (0.15 s at least) > warning > strike > recovery > `idle`. The warning can't be skipped or cut short by anything but death. The brake is before the warning time, not part of it.
+- Hits play over the legs and never stop a strike the server has begun; only the Tender's `mend` breaks off into `flinch`.
+- `charge` > `brake` or `hit_wall` > `stuck` > `free` > `idle`. `dig_in` > under earth > `bulge` > `burst_snap` > `lie_open` > `dig_in` or `walk`. `die` goes from anywhere, blends in over 0.1 s and leads nowhere.
+
+### Coming up, warning, dying
+**Out of a hole (1 s, can be hit from the first frame):** two forelegs hook over the rim (0 to 0.35 s), the body heaves up with stones rolling back in (to 0.75), one shake that throws dust, feet set (to 1.0). The hole is a real pit 1.2 m deep, so nothing fades in or slides up through a floor. On the next one 0.2 s apart they use another side of the rim.
+
+**Every strong attack is announced by a pose that changes the outline.** No ring, arrow, flash, glow or text. The pose holds still at its end for the last 0.15 s: stillness after motion is the cue.
+
+| Attack | What you see | Why it reads at 28 px |
+|---|---|---|
+| Scuttler bite | drops flat, legs spread, feelers back | the oval gets a third wider |
+| Slinger lump | tail swings from over the back to straight behind | the outline doubles in length, away from you; then it whips forward |
+| Moundjaw snap | **earth lifts to a cracked dome, 1 m round, 0.25 m high,** clods roll off | pale dry cracks on dark earth; seen by all |
+| Plateback charge | rear up, plate down to the floor, one foreleg scrapes three times, dust behind | the pale back vanishes behind the dark plate: a black bar pointing at you |
+| Delver plough | stops, plough digs in, hind legs push stones back | head drops 0.6 m, long dust fan behind: the line of the charge |
+| Delver sweep | bends its whole body to one side like a bow | a straight 5 m shape becomes a C; it strikes toward the open side |
+| Delver coming up | dome 3 m round, 0.5 m high, cracks running outward, stones jumping | its edge is the true damage edge |
+
+- **Hidden Moundjaw:** the soldiers' shimmer rule, unchanged: the same floor effect, nothing further than 6 m. Only the bulge is seen by everybody.
+- **The lump:** pale wet clay `#d2bd98` with a 1 px dark edge, 0.4 m, tumbling, its shadow below it, leaving a flat splat that dries in 5 s. Never confusable with a grenade (dark, ochre band) or a bullet.
+- **Plate hits** give sparks and a pale chip, hits on hide a small dark spray `#4d3a24`: you see at once whether you are hurting it. Blasts push the small kinds 0.3 m, in step with their feet.
+- **Mending:** the Tender's combs stroke the other one's shell and dust falls from it. No beam, plus sign or glow.
+- **Death:** legs fold inward one after another, the body drops and tips away from the shot, slabs slide apart; 0.8 s. Then dulled, still, gone after 4 s in a 1 s sink into dust. The **Moundjaw** rolls on its side. The **Plateback** falls on its plate. **Tender:** the arms close. At most 10 bodies lie at once; the oldest goes first.
+- **Delver:** wounded stages at 66% and 33% cost it a shoulder plate each (hide shows, where to shoot changes visibly) and ore drops out. Death in 4 s: front legs give way, the plough ploughs its last metre, the rings settle one by one, a long dust fall. It stays until the result.
+
+### Budget
+The page's limit stays 150 calls and 300,000 triangles, 60 frames a second. Estimates; the bench decides.
+
+| On screen at the worst moment | Triangles |
+|---|---|
+| Ground, buildings, landmarks, nest parts | 140,000 |
+| 24 soldiers, 10 near, with guns and shadows | 80,000 |
+| 10 turrets, 3 cars, barricades | 20,000 |
+| Shots, blasts, dust | 20,000 |
+| **40 creatures:** 12 near x 2,000, 28 far x 600, 40 shadows x 300 | **53,000** |
+| 10 bodies, far model, no own shadow | 6,000 |
+| **Sum** | **319,000** (the land's share was raised from 120,000 on 2027-01-02; the bench decides) |
+
+- **With the Delver** (8,000 near, 2,000 shadow) at most 8 others are near. If the bench shows more than 300,000, first fewer near creatures (12, 8, 5), then fewer near soldiers; **never fewer creatures, and never a changed outline**. The 600-triangle model passes the black-outline test too, and its shadow shape is its own.
+- **Bones:** 30 at most, three skeletons. *Low six-legged* (Scuttler, Moundjaw, Plateback): 18 leg bones, root, body, rear, head, two jaws, two feelers, two slabs = 28. *Tall four-legged* (Slinger, Tender): 12 leg bones, root, body, head, and 12 for tail and cup or arms = 27. *Delver:* 24 leg bones, root, three rings, head, plough = 30.
+- **Drawing:** poses worked out once into a texture, as the soldiers (`siegeCrowd.ts`). At most 16 calls for all creatures with shadows, 12 for nest parts and generator. Only what is in view is posed: at most 1.5 ms with the processor slowed four times.
+- **Download,** only with this map: 3 MB: models and clips 1.6, textures 0.9 (one 1024 sheet for the five small kinds, one for the Delver, one for the nest), sounds 0.5.
+
+### Sculpt or start from a model
+**Default: our own, sculpted by script in Blender, as the soldiers' kit was.** One search found no free rigged insect that fits: the realistic packs are paid, the CC0 ones (a spider, an ant) are low-poly toys; and the style needs one hand over all six. Museum scans are the reference for **how shells overlap, legs attach and joints fold**. They are far too heavy to ship (100,000 to 600,000 faces), have no bones, and a recognisable real beetle would break "our own creatures": look, don't copy the animal. All are CC0, checked:
+
+| For | Look at | From it |
+|---|---|---|
+| Scuttler | [Giant Isopod](https://sketchfab.com/3d-models/cc0-giant-isopod-b-doederleinii-3979c291d1f9454c90851efe291eab60), ffish.asia; [Flexicalymene trilobite](https://sketchfab.com/3d-models/trilobite-flexicalymene-meeki-pri-41460-f9196ab8802245988a3542f1eb1c0f3c), Digital Atlas of Ancient Life | overlapping slabs, legs under a rim |
+| Slinger | [Japanese Water Scorpion](https://sketchfab.com/3d-models/cc0-japanese-water-scorpion-aa71ef8982204af19a3a1c4ff3e7da2e), [Taiwan Whip Scorpion](https://sketchfab.com/3d-models/cc0-taiwan-whip-scorpion-f3032885d2cb47e58f8a55496d305faf), ffish.asia | thin body, jointed tail root. Not a scorpion: cup, not sting, and no pincers |
+| Moundjaw | [Oriental Mole Cricket](https://sketchfab.com/3d-models/cc0-oriental-mole-cricket-g-orientalis-acaa7ae41665434bb5abf76335c295db), ffish.asia | digging hands |
+| Plateback | [Horseshoe crab](https://sketchfab.com/3d-models/horseshoe-crab-limulus-polyphemus-pri-1e425587f84e4b66913dec45850bbdb3), Digital Atlas of Ancient Life | one-piece front shield and its hinge |
+| Tender | [Crinoid](https://sketchfab.com/3d-models/crinoid-111cc772c92a473f9fe5be459aaefc89), Virtual Museums of Malopolska | feathered arms |
+| Delver | [European stag beetle](https://sketchfab.com/3d-models/european-stag-beetle-05d5d69295644b9eadd4cd8a7ac5adca), same museum | how a heavy head meets the shoulders; no antlers |
+
+If a hand-made shell looks like plastic up close, the isopod scan may be cut down for surface detail only (baked bumps), credited. **Surfaces:** Poly Haven (CC0) [rock_face_03](https://polyhaven.com/a/rock_face_03) and [cliff_side](https://polyhaven.com/a/cliff_side) for shells, [rusty_metal_02](https://polyhaven.com/a/rusty_metal_02) and [corrugated_iron_02](https://polyhaven.com/a/corrugated_iron_02) for the machines. Roughness 0.8 on shells, 0.6 on worn ridges, 0.45 only in the Slinger's wet cup.
+
+### What the map lacks
+**Ground: can I be bitten from below here?** Answered by the floor alone, also in greyscale:
+
+| | Look | Source |
+|---|---|---|
+| **Soft earth** | dark, loose, `#3a2b22`; long churned furrows, clods, no stones. Boots sink 3 cm, leave prints for 4 s and kick up crumbs | Poly Haven [brown_mud_rocks_01](https://polyhaven.com/a/brown_mud_rocks_01), stones taken out |
+| **Firm ground** (4 m round every doorway) | pale, flat, stony, `#5f5244`, cracked like a dry pan | [dry_ground_rocks](https://polyhaven.com/a/dry_ground_rocks) |
+| The border | 0.5 m wide: firm crust broken off in flat shards over the dark earth. An edge you see, not a blend | our own strip |
+| **Causeway edge** | steel plates on cross-beams, 0.15 m above the earth: lit top edge, dark gap below, soil heaped against it. Straight, with a bent plate every 8 to 12 m. Same height for walking and shots as the floor | the floor kit; edge, end and two corner pieces |
+
+Light contrast of firm to soft is 1.8, and no floor mark inside soft earth may look like a bulge.
+
+**Things to hit.** Damage is shown by the thing itself in the four steps above (66%, 33%, destroyed). All at most 1.1 m high on their north edge, so nobody disappears behind them.
+
+| | Whole | Hurt | Broken or shut |
+|---|---|---|---|
+| **Generator,** 4 x 3 m, in front of its stack | twin diesel block, cable drum, big fan turning at an even speed, steel-grey with worn ochre corners; no team paint | 66%: panels bitten open, fan uneven, thin smoke. 33%: one block dead, fan crawling, housing leans, dark smoke (thin, by the smoke rule) | one blast, fan falls out, black hull. That is the match, so it lasts 2 s. Repair puts patches on, not a clean skin |
+| **Mouth,** 2 x 2 m | **black round hole in a pale ring of spoil,** 0.4 m high. On metal the plates are torn and bent up round it. Dust puffs out 1 s before something climbs | 66%: rim slabs cracked. 33%: one side fallen in, stones keep trickling | **a pale heap of slabs with no black left.** Open and shut are told apart in greyscale from across the screen |
+| **Core,** 3 x 3 m | shut: a fist of chewed metal and stone ribs, grey and plain. When the last mouth shuts, the ribs **spread in 1.5 s** and show a heart of packed ochre ore, slowly working like a chest | ribs snap off, ore spills | bursts into rubble and ore; the nest's dust settles. No glow, no eggs, no slime |
+| **Surge hole,** 3 m | always there as an old shallow dish of cracked earth, so players learn the three places | 15 s of digging: 0 to 5 cracks and jumping pebbles, 5 to 10 the dish heaves, 10 to 15 it sinks into a funnel | open: a black hole as the mouths. After the surge it falls in and is the dish again |
+
+**Landmarks** stand on the blocks the map has. Height rule, so that they cover no more than a wall does: a part `d` metres south of the block's north edge may be at most `2.2 + 1.7 x d` metres high. Nothing hangs over walkable floor.
+
+| Place | Landmark | Its small relatives, in every view of the place |
+|---|---|---|
+| **Fallen Crane,** west | 6 x 2 m: a dull yellow (`#a07a33`) lattice boom lying on its side, cab crushed at one end, hook and block beside it | broken lattice pieces along walls, slack steel cable on the floor, a wheel bogie by mouth 3 |
+| **Split Silo,** east | two 4 x 4 m halves of one round riveted tank, torn apart, torn edges facing each other, ore spilled between | curved tank plates leaning on walls, ore spills (`#7c5c33`), a bent chute in the hall |
+| **Leaning Drill,** north | 4 x 4 m: a four-legged tower on a sunken foot, leaning down the screen inside its own block, auger hanging in it | stacked drill pipe, auger bits, grey dried drill mud on the floor |
+| **The Wheelhouse,** centre | 6 x 6 m: one great spoked conveyor wheel lying flat on its hub, belt torn off it. It does not turn | belt strips across the floor, rollers, belt frames on the walls |
+| **The Camp,** south | 4 x 3 m: generator stack, two soot-black pipes and a cooler behind the generator, the only place where a fan runs and a lamp burns | thick cables from the generator to every room, sandbags, field cots and tins by the safe area |
+
+**A nest is taller than one screen,** so the landmark is often out of sight. Therefore: two or more relatives in every possible view (about 12 m apart), each place has the floor colours the map gives it, and the trail of cable, ore, pipe or belt leads toward the landmark. Relatives are flat or stand against walls: they never change where you can walk or shoot. Check: 5 random stills per place, a viewer names all five places.
+
+**Rock pillar,** 2 x 2 m, tall: a **square-shouldered column of upright slabs**, `#8a7d6c`, flat broken top, a dark ring of old scrapes at plough height. Boulders are round and lie, pillars are angular and stand: the one is scenery, the other stops the Delver. When he hits one, slabs crack and fall off its face; it never breaks. Surface: Poly Haven [namaqualand_cliff_02](https://polyhaven.com/a/namaqualand_cliff_02).
+
+**Gate posts** for the 6 m gates: a heavy square post 0.9 m wide at each end, 2.6 m, ochre worn to the steel, a folded gate leaf chained against the wall. No beam overhead, no sill: this is where the car and the Delver come through.
+
+**HUD,** in the slots it has, nothing over the play area: top bar left = time and stage, middle message line = "Surge from the west, 12 s", right = money. The flags' place shows the generator's health as a bar with a number. Map: generator and open mouths as small pictures, shut ones crossed out, creatures you can see orange. The selector's picture is a render of the real map.
+
+### Sounds
+By the sound rules above: real recordings, CC0 first, Epidemic second, **low and full**, nothing thin, high, ringing, no clicks, no gong, no gasp, no screech, hiss or chirp, nothing synthesised, no titles marked "Designed" or "Cartoon". Every file passes the bar in [sounds-game-start.md](sounds-game-start.md#how-not-thin-is-measured-every-new-file-in-pass-a-and-b). Clip set `nb_*`. One moment, one file. At most 6 voices for small creatures, 2 for the Delver, nearest first.
+
+| | What is heard | Start from (Epidemic titles exist, none listened to) |
+|---|---|---|
+| Scuttler | a pack is **one** dry patter on earth or dull patter on steel, not one per leg; bite a low crunch; death a short crack and drop | "Footsteps, Animal, Insect, Scuttle, Undergrowth, Leaves, Dirt 01" to "03", slowed and darkened; "Gore, Bone, Crush, Break, Crunch" |
+| Slinger | wet heave with the tail, heavy splat where the lump lands | "Gore, Splat, Impact, Drop, Loose, Bloody, Flesh, Guts, Fish 01", with a shovel of wet soil under it |
+| Moundjaw | earth moving, louder through the 1.0 s, then one thud | "Tools, Garden, Large Shovel, On Dirt, Digging"; BigSoundBank [Fall of stone](https://bigsoundbank.com/fall-of-stone-s1022.html), CC0, checked |
+| Plateback | stone dragged three times = the scrape; heavy hooves; wall hit a dull boom | "Rocks, Movement, Heavy Stone, Drag Along Hard Floor"; "Animals, Horse, Foley Stage, Horse Galloping Dirt 01", pitched down |
+| Tender | slow deep breathing, only within 8 m | "Animals, Horse, Breathing, Heavy"; "Animals, Farm, Pig, Breathing 01" |
+| Delver | each footfall a rockfall; slow bellow once per stage; plough a long slide | "Rocks, Crash & Debris, Heavy Rock Rolling, Tumbling"; "Animals, Farm, Cow, Exterior, Close, Moo 02", slowed by half |
+| Mouth, core, surge hole | stones trickling; shutting a full rock slide. Digging grows for 15 s and is the surge's alarm: no siren | "Rocks, Crash & Debris, Rock Stone, Debris Rolling Down Avalanche" |
+| Generator | steady diesel within 15 m, rough below 66%, stumbling below 33%; dies with a collapse. **You hear how home is doing** | "Motors, Combustion, Generator, Diesel Machine, Engine Idle"; "Metal, Crash & Debris, Big Pylon Falls Over, Huge Collapse, Ground Impact" |
+| Boots on soft earth, causeway | the map's `ns_dirt*`, softer; `ns_steel*` | in the project |
+
+Warnings are heard as well as seen, but never only heard.
+
+### Order of making
+Each step: artist, then an art-director review **in motion from the game camera at all headings**, then on. New creatures stand in the Menagerie (look and every clip) for the owner; nothing waits for him.
+
+| # | Step | The review looks at |
+|---|---|---|
+| A1 | **Scuttler, look and motion,** in the Menagerie beside a rifleman: near and far model, all clips, state graph. Sets shell, colours and gait method for all others | outline at 8 headings, grey, feet at 2, 4 and 5.25 m/s and in turns, climb, bite, death, 20 at once |
+| A2 | **Ground and things to hit:** soft earth, border, causeway edges, mouth, core, generator, surge hole, pillar, gate posts, every state | earth or firm in grey; open or shut; damage steps; cover rule |
+| A3 | **Five landmarks and their relatives.** All of them before the first playable: the whole map can be walked from H1 on, and a plain block would be a placeholder | 25 stills, every place named; no soldier hidden |
+| A4 | **H1 complete:** Scuttler in the game, dust, hits, bodies, its sounds and the places' | 24 soldiers and 40 Scuttlers filmed; budget; the surge's 15 s |
+| A5 | **Slinger** and lump (H2) | draw-back seen at 13 m; lump on every floor and through a blast |
+| A6 | **Moundjaw** (H3) | bulge in grey, never mistaken for ground; shimmer rule unchanged |
+| A7 | **Plateback** (H4) | front and back told apart at all headings; charge, wall, stuck |
+| A8 | **Tender** (H5) | found in a pack of 15 at a glance; who is mended |
+| A9 | **Delver, look and motion** in the Menagerie, then in the game (H6) | every warning, feet, digging under, both wounds, death |
+| A10 | **Whole match** at both sizes | the list below |
+
+A1 to A3 need no game code and can start now; A2 and A3 can be made side by side.
+
+### Done means
+1. No placeholder anywhere: no plain block, circle, stand-in sound or empty picture, in the match, HUD, selector or Menagerie. All credits present.
+2. In black at 28 px per metre a viewer names all six creatures at 8 headings, standing, running and in the far model.
+3. In one greyscale still of 24 soldiers and 40 creatures on each floor, nobody is taken for the other side.
+4. Every main colour (the Delver's ridges, the Plateback's hide and rim) has at least 2.5 light contrast on every floor in a real render, also in wall shade.
+5. Planted feet slide 5 cm at most at every speed and in turns; no leg through a body or the floor; no pop between any two states; no clip cuts straight into another.
+6. Body, tail, feelers and slabs react to steps, turns, stops and hits in every clip. Twenty Scuttlers never step in time.
+7. They climb out of a real hole; nothing fades in, slides up through a floor or appears.
+8. Each strong attack is named from its warning alone, without sound, 8 m away, at 28 px per metre; its picture lasts exactly as long as the server's warning.
+9. Where a Plateback and the Delver can be hurt is seen from the body; plate hits and flesh hits look different.
+10. Soft, firm and metal ground are told apart in greyscale; bulge, mouth open, mouth shut, core shut and core open at a glance.
+11. Generator, mouths and core show four steps; the generator's state is also heard.
+12. Each of the five places is named from any still inside it. Pillars are never taken for boulders. No soldier is hidden more than by a wall.
+13. 24 soldiers, 40 creatures (and again with the Delver), 10 turrets, a fight at 1920 x 1080: at most 150 calls and 300,000 triangles, 60 frames a second with the processor slowed four times.
+14. No ring, arrow, glow, beam, screen shake or message over the play area. Sounds pass the bar; none is high, thin, synthesised, a gong or a gasp.
+
 ## Step 1 as built (artist, 2027-01-02)
 - **Second round, after the first review (2027-01-02).** Measured on the real model in every script: planted feet 0 cm of slide, gun within 2.1 degrees, chest never more than 95 degrees from the hips (past that the hips jump round and the feet step after), enemy contrast 3.4 on the sunlit floor and 3.3 on sunlit olive. `siegeSoldierModel.test.ts` repeats the foot, twist and death checks on the real model; it is skipped where the private model isn't present.
 - **Enemy paint is `#ff834e`** (was `#f2643c`) with two narrow bars per part. Corpses lose almost all paint colour within 0.8 s and lie still 1 s after the hit.
@@ -342,3 +553,86 @@ Filmed from the game camera at 28 px a metre, every ballistic gun is a thin dark
 - **Where the triangles go** (40 men in one place, 4 cars, 8 turrets; drawn plus shadow; about 180,000 in all of the 300,000): men 71,000 (98,000 before their shadows got a plain body), the map 58,000 (122,000 before: it now holds only the sides the camera or the sun's shadow can see; not a pixel differs at 12 places), turrets 27,000, cars 12,000, guns and packs 8,000, shots and blasts 3,000.
 - **Shadows from a plain body** (`siegeKitShade.ts`): the corners of the far body that lie in one 12 cm square of one bone become one, and armour plates are left out; a man's shadow is about 500 triangles, not 1,000 to 3,800. It is made when the page loads, so the art image stays as it is, and it costs no extra draw call. For a creature: `plainBody(far.geometry)`, `withPlain()` into its own geometry, `castPlain()` on its mesh. Squares of 14 cm and more show at 49 px/m.
 - **A driver has nothing on his back** (`SoldierSeat.bare`): the kit hangs on the `pack` bone alone, which shrinks to nothing while he sits under the roof. So everything that belongs to the back kit must hang on `pack`. The gunner stands in the open and keeps his.
+
+## Bug Hunt, as built
+### A1 Scuttler (2027-01-02, second round after the art-director's film)
+See it: Menagerie, "Nexin Siege: scuttler" (`/menagerie?pick=siege-scuttler`): a rifleman, a crate and an open mouth beside it, the two real sizes along the bottom, detail "Low" = the far model. Code: `matchmaker-frontend/src/pages/`, byte-identical copies in `arcade-frontend/src/art/` (`test_shared_art.sh`).
+- **Model** `models/siege/scuttler.glb`, 184 KB: near 1,984 triangles, far 542, shadow 236, 28 bones. Paint and bumps 512 x 512 each, 80 KB together. Ours, made by script; only the stone's grain is from scans (credited). All in git: **nothing of it is private art**.
+- **Movement** (the method for every creature): the body's curves are baked (`siegeScuttlerClips.json`, 35 KB: 11 clips, 5 gaits); **the feet are worked out live** (`siegeCreatureMotion.ts`). A foot on the ground stays where it came down until it lifts, then swings to where the body will be. So it can't slide in a straight line, a turn or a stop. Feelers, head, rear and slabs hang on springs. States and the ways between them: `siegeCreatureGraph.ts`.
+- **Drawing** `CreaturePack` (`siegeCreaturePack.ts`): `set(id, view)` each frame, `climb`, `bite`, `hit`, `die`, `gone`, `view`, `update(dt)`; `onStep` and `onDust` say when to make sound and dust. `bite()` starts the 0.4 s warning by itself, after its brake. 48 in view: 3 draw calls with shadows, 54,648 triangles, posing 0.7 ms (95%: 1.2 ms) at 4x slowdown.
+- **Seen against the floor** (28 px/m, average of 8 headings, linear light): steel 3.4, earth 2.8. Worst heading on earth: near 2.50, far 2.21.
+- **The warning** is a pose the outline can't hide: body flat, all six legs thrown out straight, feelers back over the shell, and two pale pincers of 0.25 m, drawn in under the head until then (tips showing at a run), open in front of it. The longest side grows by 26% to 41% at all 8 headings at 28 px/m, near and far model.
+- **Rules every creature follows** (tests in `siegeCreatureMotion.test.ts`; the other five copy them):
+  - A standing foot lifts as soon as it is 45 degrees off its leg's rest direction toward the body's middle line (60 away from it) or inside the oval of shell and head. A swinging foot goes **round the hip**, never across the body.
+  - A swinging foot has a top speed: 8 m/s + 1.35 x the body's own.
+  - **A warning starts from a standstill**, never while braking: told too early, the creature brakes to the end first. So its warning then starts late.
+  - Every warning has a test of its outline: the longest side at least 25% longer at 8 headings. The render is measured too.
+  - A front hit shows twice as big while it stands.
+- **For the server (rules):** it stops a creature **before** it starts a warning, and starts the clock of the 0.4 s (and of every other warning) at the standstill. Creatures in a pack keep **0.9 to 1.0 m** between their middles; closer, the legs run into each other and the warning drowns.
+- **Loose stones and dust** `SiegeGrit`; **the open mouth** `mouth()` in `siegeKitNest.ts` (its other states come in A2). The ground needs a hole over it: see `holed()` in `siegeNestStage.ts`.
+- **Sounds**: 14 CC0 clips `nb_*`, 0.09 MB (`tools/sfx/siege_nest_set.py`), all inside the bar. Chosen and cut by measurement; nobody has listened to them yet. A pack is one patter, at most every 0.3 s.
+- **Our choices:** the pale shell is a little lighter than `#a6a59c` on paper, so that it reaches the contrast in the game's light. Each kind has its own 512 sheet for now; they go onto one 1024 sheet when all are made. Packs differ in size (10%), brightness (8%) and which corner is broken off.
+
+### A2 ground, nests, generator (2027-01-02)
+See it: Menagerie, "Nexin Siege: ground and nests": seven places, and for each "Damage it, one step", "Whole again" and "Let it work".
+- **Ground:** no triangle and no draw call more than before. `SiegeEarth(landOf(map), mats, await loadEarth())` paints the flat ground from a small picture of the map; draw the map with `earth.kit`, everything in a pit with the plain kit. The crust breaks off in whole shards at its edge. Firm to soft measures 1.8. `SoftPrints.step(x, z, yaw)` for each boot where `earth.depth(x, z) > 0.05`; lower that man by `SINK_IN`.
+- **Causeways and gate posts** come with the map (`diggings()` in `siegeDiggings.ts`, called by `buildMap`). Feet and shots stay at floor height: the 15 cm are looks.
+- **Things to hit:** `NestWorks(mats, earth, grit)`. Each frame, for what may be seen: `mouth(id, x, z, health, onMetal)`, `core(id, x, z, health, open)`, `generator(id, x, z, health)`, `surge(id, x, z, secondsDug, open)`, `pillar(id, x, z)`; health 0 to 1. Once: `stir(id)` a second before something climbs out, `rammed(id, dx, dz)`. `onEvent` says when to play a sound (`WORK_EVENT` in `siegeWorkSounds.ts`), `onBlast` is for the game's own blast. Health that comes back puts patches on the generator.
+- **Rock pillars** are also in the file's `rocks`, for collisions; the page doesn't draw those as boulders.
+- **Cost,** 1920 x 1080 at 28 px/m, worst place on the real map: all A2 parts in one view 9,800 triangles drawn, 14,900 with their shadows (ceiling 16,000, tested). The whole map with them 97,800 with shadows (137,000 before: faces the camera never sees are now left out, only on maps with soft earth). 120 calls there, 27 of them A2's; `pieces(kit, mats, 26)` brings the whole to 95 calls for 121,000 triangles if calls run short.
+- **Textures:** four of 1024, 620 KB. **Sounds:** 15 new `nb_*`, all CC0 recordings through the sound bar.
+- **Chosen:** a mouth falls in on its far side, because the camera never sees the near wall of a pit; its 66% step is a ring cracked open in five places. Smoke at 66% and 33% is dark against the pale housing.
+- **Shared files touched:** `siegeMapArt.ts` (three lines: pillars skipped, `diggings()`, unseen faces; the ground's picture moved by 64 whole tiles, which shows nowhere), `test_shared_art.sh`, both CREDITS, `creditsData.ts`, `sounds.json`, `menagerieLogic.ts`, `menagerieScene.ts` and their tests.
+- **Changes are seen happening** (second round): a side falls in over 0.25 s, a mouth shuts and a core bursts over 0.5 s (`FALL_S`, `SHUT_S`, `u` and `from` in `siegeKitNest.ts`); brown dust is thickest in the first 0.1 s. The pillar's north half is at most 1.6 m high, so whoever stands close behind it shows head and shoulders. Maps with soft earth are cut in squares of 26 m (`pieceOf`).
+
+### A3 Landmarks: all five (2027-01-02)
+Code: `siegeLand.ts` (crane, silo, the list of what lies where), `siegeLandWorks.ts` (drill, wheel, camp), `siegeLandParts.ts` (paints, lattices, ropes, plates). Shared, no textures, no downloads: ours, made by script, nothing to credit. `siegeMapArt.ts` draws them from the map file's `mark` and place.
+- **Crane:** crushed house with its rope drum, a squashed cab, the boom with its dark wreck inside, then the boom's other half pressed flat on through the yard to the gate; block and hook beside it. **Silo:** two rounded halves torn open toward each other, half a roof each, ore inside and run out between them; legs in the corners the round back leaves, because a shot stops there.
+- **Drill:** a pale auger 1.7 m thick leaning to the right over a dark sunken drill floor, its pointed bit in a heap of mud, one long green leg on each side and nothing in front of it. It lies far enough across the view to show its side: steeper, the camera looks along it and its turns read as stacked plates. Round it augers on and against walls only (pale on the floor they read as spike traps), drill pipe in stacks, grey mud without cracks (they read as mines). **Wheelhouse:** pale rim, six thick spokes with dark between, pale hub, the belt off its east side and out through the door. Round it belt strips, roller frames. **Camp:** two soot-black chimneys, the only lamp, a cooler with the only fan that runs (`siegeScene.ts` turns it; `SiegeScene.generator(health)` tells it when to stop: call it beside `NestWorks.generator`). The chimneys' top half is soot; the workshop's painted cogwheel is duller on this map only, so it doesn't outshine them. From it two black cables to every room and gate; sandbags along walls, cots, heaps of emptied tins.
+- **Ore:** one big spill between the silo's halves. Everything else is a dull ragged streak, 3 to 1, that points back to the silo: round and bright it reads as loot.
+- **Flat on the floor is 20% darker** than the same thing standing (`FLAT`): bright means it stops a shot. Loose wheels are dark steel, broken open and lie against a rope or a boom; no loose rings.
+- **Rules held by tests** (`siegeLand.test.ts`): every solid cell shows 1.8 m or more; nobody behind a landmark is covered above mid-thigh; on the floor nothing is higher than an ankle; two relatives or more within 9 m of every spot, one or more outside the gate.
+- **Cost,** the whole map with A2's ground, nests, generator and pillars in it and all shadows, no soldiers, 26 m squares, 144 places in four states: at most 95,500 triangles and 88 draw calls (limits 140,000 and 150).
+
+### A5 Slinger and its lump (2027-01-02)
+See it: Menagerie, "Nexin Siege: slinger" (`/menagerie?pick=siege-slinger`): walk, trot, back away, stop, turn, "Keep its distance and throw", and throws at a soldier, over 13 m and through a blast, over strips of steel and earth.
+- **Model** `models/siege/slinger.glb`: near 1,794 triangles, far 536, shadow 238, 26 bones; with its paint (512 x 512) 260 KB. Ours, made by script, nothing private. Main colour lightened to `#cba178`. Measured in the game's light at 28 px/m, average of 8 headings: steel 3.2, earth 2.7 (far model 3.0 and 2.5; worst heading 2.25).
+- **Movement** `siegeSlinger.ts` + `siegeSlingerClips.json` (43 KB: 10 clips, 6 gaits), on the Scuttler's method and rules. Its numbers (legs, body oval, step angles, foot speed, steps a second) are in `SLINGER_KIND`, its page speeds in `SLINGER_SPEED`; no speed is baked into a clip. The tail is five springs that follow where the body looked 0.1 s ago.
+- **The warning:** the tail goes up and over until it points straight behind, and is still from 0.55 s on. Longest side of the outline at 28 px/m: 1.35 to 1.88 times as long near, 1.28 to 1.88 far, all 8 headings.
+- **Drawing:** the same `CreaturePack`, with `await loadSlinger()`; `strike(id)` starts the 0.7 s warning after its brake. `pack.motion(id).struck` turns true 0.12 s into the throw: the lump leaves at `motion.spot`, about 2 m up.
+- **The cup:** `loaded` is false from the throw until 0.56 s into the next rake. An empty Slinger never warns. If it has to run before that, the cup stays empty until it stands and rakes for a whole second.
+- **The lump** `SiegeLumps` (`siegeLumps.ts`): each frame `set(id, x, z, height, vx, vz)`, then `land(id, x, z, height)`; or `fly()` to let it go by itself. At most 16 in the air, 24 splats, two draw calls. Pale clay with a dark edge that stays visible over a blast; its shadow falls below it; the splat dries and is gone after 5 s.
+- **For the server (rules):** start the 0.7 s at the standstill; fix the aim when the lump leaves, 0.82 s after that; 10 m/s, height from `lumpHeight()` (2 m falling to 0.2 m, so low cover stops it only near its end). Next warning no sooner than 1.1 s after the throw, and only if it stood for 0.6 s of that: send the page whether the cup is full. It turns at most 3 rad/s while it warns, and not while it throws or rakes. When someone is within 4 m it walks backwards, facing him, up to 3 m/s.
+- **Sounds:** 5 new `nb_*` (heave 2, splat 3), CC0, all inside the bar; nobody has listened to them yet.
+- **Shared files touched:** `siegeCreatureMotion.ts` (a body may turn slowly during a warning; a bone may turn round any axis), `siegeCreatureGraph.ts`, `siegeCreaturePack.ts` (wet parts shine, `rake` dust), `siegeNestStage.ts` (one page for both creatures), `siegeNestScript.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
+
+### A6 Moundjaw (2027-01-02)
+See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): walk, run, stop, turn, "Hunt: dig in, come near, snap, flee", climb out, snap, dig in and out, search, hit, two deaths.
+- **Model** `models/siege/moundjaw.glb`: near 1,992 triangles, far 526, shadow 272, 28 bones. Ours, made by script. Measured in the game's light at 28 px/m: steel 3.3 to 3.9, earth 2.6 to 3.2 (far 3.1 to 3.7 and 2.5 to 3.1). The wedge is clear in plain black at all 8 headings.
+- **Movement** `siegeMoundjaw.ts` + `siegeMoundjawClips.json` (13 clips, 5 gaits), on the same method. Numbers in `MOUNDJAW_KIND`, page speeds in `MOUNDJAW_SPEED` and `UNDER`; no speed is baked into a clip. 1.1 m a round at 3.75 m/s.
+- **Under the earth:** `set(id, { under: true })` makes it brake, dig for 1 s and vanish (`motion.below`; it is not drawn). `strike(id)` works from below only: 1.0 s of lifted earth, snap 0.14 s after that (`motion.struck`), then 4 s in the open that nothing shortens but death.
+- **Forced up** (hit while hidden, or at the edge of soft earth): it surfaces in 0.7 s, with no warning and no damage (`surface`), and then stays up at least 2 s (`UP_S`), whatever it is told.
+- **The earth** `SiegeMounds` (`siegeMounds.ts`), one draw call, at most 10: a dome 1 m round and 0.25 m high, pale cracks between dark plates, still for the last 0.15 s. It begins as whole ground: no pale in the first frame, then the cracks open from the middle out, all there after 0.15 s. Broken open it lies for 1.2 s and sinks in 2.2 s. Set `pack.mounds` and the pack runs it. Without it there is no warning to see.
+- **Hidden:** nothing is drawn but the bent ground of `SiegeShimmers`, strength from `shimmerAt(metres)`: nothing beyond 6 m. The game must also check that the soldier faces it.
+- **The shimmer on soft earth and crust** (`SHIM` in `siegeEarth.ts`) bends the picture of the ground but never the edge of the crust, and changes no place by more than about 40 of 255, so the dark cracks don't jump about.
+- **For the server (rules):** start the 1.0 s when it has stopped under its prey, and fix the aim then; only on soft earth, never within 4 m of a doorway. Count the second of digging in before it can strike.
+- **Sounds:** 6 new `nb_*` (bulge 2, breach 2, scoop 2), CC0, all inside the bar; nobody has listened to them yet. The breach was first called "thud", a name kept for a sound the owner banned; its recordings are others.
+- **Slinger, two fixes:** it picks up its lump about 0.7 m ahead of its middle, and the dry splat shrinks into the ground instead of fading in dots.
+- **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts` (size per leg, a late foot comes down without a jump), `siegeCreaturePack.ts`, `siegeLumps.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
+
+### Creature speeds and warnings (set by the game-designer, 2027-01-02, for soldiers 25% slower)
+| Creature | Speed, m/s | Warning, s | Where |
+|---|---|---|---|
+| Scuttler | 5.25 | bite 0.4 | `SPEED`, `SCUTTLER_KIND` |
+| Slinger | 3.4, backing off 3.0 | 0.7 | `SLINGER_SPEED`, `SLINGER_KIND` |
+| Moundjaw | 3.75, under earth 2.6 | 1.0, bites 0.14 after it | `MOUNDJAW_SPEED`, `UNDER`, `WARN_S`, clip `bulge` |
+| Plateback | 2.4, charge 6.75, turns 65 degrees a second | scrape 1.1; stuck 2.5 | to be made |
+| Tender | 3.75 | none | to be made |
+| Delver | 2.25, plough 7.5 | sweep 1.6, scrape 1.3, comes up 1.8 | to be made |
+
+Every speed is a value and the steps follow it. A new warning time means baking that one clip again.
+
+### Ammunition box (2027-01-02)
+One at each nest, just outside its car gate, at the edge of the way: a long low box in our crate green, lid ends in the soldiers' blue gone dull, three rounds stencilled on the lid. 0.58 x 1.04 m and 0.40 m high: no cover. It does not shine or move.
+- **Places** come from the map (`ammoOf()` in `siegeDiggings.ts`): (28.5, 47.65) west, (71.5, 52.65) east, (45.9, 27.5) north. The ground outside the north nest's south gate is bare firm earth, so that box lies on a plate of its own, a piece of the walkways' dark floor. Nothing can dig through there either.
+- `ammoBox()` in `siegeKitPlant.ts`, about 100 triangles, part of the land: no draw call. See it in the Menagerie, "Nexin Siege: ground and nests", "Big gate".

@@ -110,7 +110,7 @@ describe('a hit on a soldier', () => {
 
 describe('the Menagerie\'s Siege entries', () => {
   it('are both there for review, and every button has a name and a length', () => {
-    const c = ALL.filter((x) => x.vehicle === 'siege')
+    const c = ALL.filter((x) => x.vehicle === 'siege' && !x.siegeNest)
     expect(c.map((x) => x.siege).sort()).toEqual(['built', 'car', 'engineer', 'heavy', 'infiltrator', 'medic', 'room', 'soldier', 'soldier'])
     for (const x of c) expect(x.review!.length).toBeGreaterThan(1)
     for (const k of [...SOLDIER_GAITS, ...SOLDIER_ACTIONS]) expect(SOLDIER_LABELS[k]).toBeTruthy()
