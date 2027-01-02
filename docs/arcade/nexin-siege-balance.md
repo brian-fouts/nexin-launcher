@@ -479,7 +479,7 @@ A frag thrown to 1 m before you, flung when it has been under way for so long. D
 - **Against somebody with a charge:** throw two, 0.7 s apart (the pulse lasts 0.2 s); throw off a wall, so that it lands late and "straight away from you" isn't toward you; fire a rocket to make him use it; smoke, since a cloud that stands can't be flung; the blade; or throw and step aside.
 - One charge a life (a heavy two) against the 2 or 3 grenades each enemy lands with: it wins a moment, not the fight, and is worth keeping for the right one.
 
-**Sets** (`SETS`): rifleman: combat armour, frags up to 5, medkit (380). Heavy: launcher. Medic: combat armour, medkits up to 3, smoke up to 2 (370). Engineer: as now; from 7c combat armour and a medkit (340). Infiltrator: smoke 1, medkit (70).
+**Sets** (`SETS`): rifleman: combat armour, frags up to 5, medkit (380). Heavy: launcher. Medic: combat armour, medkits up to 3, smoke up to 2 (370). Engineer: as now; from 7c combat armour and the gun turret plan (400). Infiltrator: smoke 1, medkit (70).
 
 **Shares to aim for:** grenades 20 to 30% of the kills (14% now), no gun over 35%. Of the damage to built things: frags 40 to 60%, rockets 20 to 35%, bullets under 15%.
 
@@ -489,6 +489,38 @@ A frag thrown to 1 m before you, flung when it has been under way for so long. D
 | Grenades over 30% of the kills | 3 at most of each instead of 6, then price 30; never less damage |
 | Most people die with their charge unused | bots and tips first; then a second charge for everyone is the owner's call |
 | More than 5% of kills are on the own side | the log line in red first, then half damage to the team; the owner decides |
+
+## Supplies, bounties, plans, manned turret (2027-01-02, for steps 6d, 6e, 7c)
+
+**Out of ammo.** A rifle brings 5 magazines, a fight uses 1.9 a minute, a life lasts 80 s on average, ending at random **(assumed)**. So 13% of the time somebody alive is dry, for 80 s: those who live long. With an item every `240 / soldiers` s,
+85% of them found, people with one magazine left going to look (small model, 90 minutes each; no game played):
+
+| Soldiers | Without | Ammo item of one magazine | **Of two** |
+|---|---|---|---|
+| 8 | 9% | 9% | **5%** |
+| 12 | 11% | 8% | **6%** |
+| 24 | 13% | 9% | **7%** |
+| 32 | 14% | 10% | **7%** |
+
+Dry for 45 to 49 s then, instead of 62 to 80. Two magazines are 15 s of firing without a pause. Per building on today's map (four besides Keystone): one item every 80 s with 12 soldiers, 40 with 24; on the larger map with about 12 buildings 4 and 2 minutes.
+A pack holds six magazines and is where its engineer wants it: three ammo items at once. Going up (7b) helps those who are dry and out of a fight, for 15 s and their place.
+
+**Bounties.** If each next event is as likely a kill as a death, one life in 8 reaches 3 kills, one in 32 five, one in 128 seven. Each step from 3 to 7 then adds about the same: together 37 money for each death, **22 a minute for each soldier, 13% more income**, and nobody gets less.
+For somebody who wins 7 of 10 fights it is 200 for each of his deaths. The shares of real streaks aren't measured yet: the verifier counts them in the first 24 bot matches.
+Feeding: with each victim counting once, two people can't raise one at all; seven helpers who each die once bring 1,600 for several minutes of eight people, less than honest pay.
+
+**Plans.** An engineer's 184 a minute loses nothing: the parts he bought (about 30 a minute) go. Gun turret plan at 0:00, sensor at about 1, rocket turret at 2, car at 4 to 6 minutes, when its 16 minerals are there too (3.5 to 5.5). The engineer's first set weighs 23 kg: with a car's load 39 kg, 38% speed.
+
+**Manned turret.** The car's gun (12 damage, 6 a second) with 14 m of reach, 120 shots. Against a man in a vest it needs 1.6 s, a rifle 2.4, a gun turret 2.9. 1,440 damage in a full drum, a dozen men at the very best, about four with usual misses **(assumed)**. 30 shots for a magazine (360 damage instead of 300): refilling is worth it, not a trick.
+Turning: a runner at 4.5 m/s at 2.8 m goes round at 92 degrees a second. From the front one rifle needs 31 s for its 300 health; from the side 2.4 s for the gunner.
+
+| Watch first | If so |
+|---|---|
+| Dry over 8% | every `200 / soldiers` s, then ammo 70%; never more in one item |
+| People camp beside buildings for supplies | fine, the owner wants it; only if flags stay untaken, ammo 50% |
+| One player gets over a third of all bounty money | top at 800 |
+| No car plan is bought in most matches | 400 |
+| Nobody mans a turret | shield over the front half; too strong: 60 degrees a second |
 
 ## Dropship and minerals (2027-01-02, for steps 7b and 7c)
 
