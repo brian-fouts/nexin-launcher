@@ -273,7 +273,7 @@ export class SiegeStage {
       if (this.t <= dt * 1.5 && rides) this.sat[i] = 1
       this.sat[i] = Math.min(1, Math.max(0, this.sat[i] + (rides ? dt : -dt) / CLIMB))
       const k = this.sat[i], e = k * k * (3 - 2 * k), on = C.seat('c', this.chair[i], p); m.s.gun.visible = m.s.gunFar.visible = k < 0.3 && m.s.root.visible; if (k < 0.3) m.s.setFar(this.far)
-      if (k >= 1 && on) { m.s.update(dt, p.at.x, p.at.z, 0, 0, p.yaw, { seat: { lift: p.at.y, lean: p.lean, hands: this.chair[i] === 'gun' ? [0.13, 1.23, 0.36] : [0.17, 1.02, 0.36] } }); m.s.gun.visible = m.s.gunFar.visible = false; return }
+      if (k >= 1 && on) { m.s.update(dt, p.at.x, p.at.z, 0, 0, p.yaw, { seat: { lift: p.at.y, lean: p.lean, hands: this.chair[i] === 'gun' ? [0.13, 1.23, 0.36] : [0.17, 1.02, 0.36], bare: this.chair[i] === 'drive' } }); m.s.gun.visible = m.s.gunFar.visible = false; return }
       const x = foot[0] + (on ? (p.at.x - foot[0]) * e : 0), z = foot[1] + (on ? (p.at.z - foot[1]) * e : 0), v = k > 0 ? 3 : 0, way = Math.atan2(c.x - x, c.y - z)
       m.s.update(dt, x, z, Math.sin(way) * v, Math.cos(way) * v, way, { heal: work ? 'welder' : null }); if (k > 0) m.s.root.position.y = p.at.y * e + Math.sin(k * Math.PI) * 0.5
       if (work) this.sparks(m, dt)

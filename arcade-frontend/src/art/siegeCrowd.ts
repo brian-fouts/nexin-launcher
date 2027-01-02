@@ -335,7 +335,7 @@ export class SiegeCrowd {
     if (on) {
       if (m.climb <= 0) { m.offX = m.x; m.offZ = m.z; }
       if ((m.climb = Math.min(1, m.climb + dt / CLIMB_S)) >= 1) {
-        this.hold.lift = p.at.y; this.hold.hands = HANDS[m.ride!.seat];
+        this.hold.lift = p.at.y; this.hold.hands = HANDS[m.ride!.seat]; this.hold.bare = m.ride!.seat === "drive"; // the gunner stands in the open with his kit on
         m.high = p.at.y; m.offX = p.at.x; m.offZ = p.at.z; s.update(dt, p.at.x, p.at.z, 0, 0, p.yaw, { seat: this.hold }); return true;
       }
       const e = smooth(m.climb, 0, 1), vx = (p.at.x - m.offX) / CLIMB_S, vz = (p.at.z - m.offZ) / CLIMB_S;

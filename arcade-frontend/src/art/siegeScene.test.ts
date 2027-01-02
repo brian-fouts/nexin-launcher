@@ -33,6 +33,14 @@ describe("a crowd of soldiers", () => {
     step({ ride }, 60); const to = c.die("a", 1, 0)!; expect(to.toY).toBeCloseTo(52); expect(to.lands).toBe(LANDS_S); for (let i = 0; i < 60; i++) c.update(DT); expect(ys().y).toBe(0); expect(ys().z).toBeCloseTo(52);
     there = false; step({ ride }, 30); // a car the page doesn't know of: he stands where the game says
   });
+  it("takes the kit off a driver's back, where the roof is close over him, and gives it back when he gets out or is killed; a gunner keeps his", () => {
+    const c = crowd(); c.seat = (_id, _s, o) => { o.at.set(50, 0.4, 50); o.yaw = 1; o.lean.identity(); o.beside = [50, 0, 52]; return true; };
+    const step = (ride: SoldierView["ride"]) => { for (let i = 0; i < 60; i++) { c.set("a", man(48, 50, { ride })); c.update(DT); } };
+    const kit = () => { const d = (c as unknown as { data: Float32Array }).data, k = art.id.pack * 12; return Math.hypot(d[k], d[k + 4], d[k + 8]); }; // how big it is drawn
+    step(null); expect(kit()).toBeCloseTo(1); step({ car: "car", seat: "gun" }); expect(kit()).toBeCloseTo(1); step(null);
+    step({ car: "car", seat: "drive" }); expect(kit()).toBeLessThan(0.001); step(null); expect(kit()).toBeCloseTo(1);
+    step({ car: "car", seat: "drive" }); c.die("a", 1, 0); for (let i = 0; i < 30; i++) c.update(DT); expect(kit()).toBeCloseTo(1);
+  });
   it("draws forty riflemen in three calls: the ten nearest in full, the rest far, and all their guns", () => {
     const c = crowd();
     for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0 }));

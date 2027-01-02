@@ -219,8 +219,8 @@ const THROW_FROM = 0.28, THROW_RATE = 1.35
 /** m: what he carries on his back keeps a class off the ground when he lies on it */
 const BACK: Record<SoldierClass, number> = { rifleman: 0, heavy: 0.13, medic: 0.12, engineer: 0.17, infiltrator: 0 }
 
-/** in a car: how high his feet are, how the car leans, and where his hands hold on (to his left and right, up, ahead) */
-export type SoldierSeat = { lift: number; lean: THREE.Quaternion; hands: readonly [number, number, number] }
+/** in a car: how high his feet are, how the car leans, and where his hands hold on (to his left and right, up, ahead); `bare`: nothing on his back, where a roof is close over him */
+export type SoldierSeat = { lift: number; lean: THREE.Quaternion; hands: readonly [number, number, number]; bare?: boolean }
 
 export class SiegeSoldier {
   readonly root = new THREE.Group()
@@ -427,6 +427,7 @@ export class SiegeSoldier {
     // to the bones
     for (let b = 0; b < M.q.length; b++) this.bones[b].quaternion.copy(M.q[b])
     this.bones[id.Hips].position.copy(M.hips); this.bones[id.pack].position.copy(M.pack)
+    this.bones[id.pack].scale.setScalar(seat?.bare ? 1e-4 : 1) // what he has on his back hangs on this bone alone: shrunk to nothing it is gone
     this.root.position.set(this.x, 0, this.z); this.root.rotation.set(0, m.body, 0)
     if (seat) { this.root.position.y = seat.lift; this.root.quaternion.premultiply(seat.lean) }
     // for the checks and the shots
@@ -444,7 +445,7 @@ export class SiegeSoldier {
     for (let b = 0; b < this.bones.length; b++) {
       const o = this.bones[b], p = parent[b], pq = p < 0 ? this.root.quaternion : M.mq[p], pp = p < 0 ? this.root.position : M.mp[p]
       M.mp[b].copy(o.position).applyQuaternion(pq).add(pp); M.mq[b].multiplyQuaternions(pq, o.quaternion) // parents come first
-      bm.compose(M.mp[b], M.mq[b], ONE)
+      bm.compose(M.mp[b], M.mq[b], o.scale)
       if (b === id.weapon) this.gunAt.copy(bm)
       const e = bm.multiply(inverses[b]).elements, k = at + b * 12
       out[k] = e[0]; out[k + 1] = e[4]; out[k + 2] = e[8]; out[k + 3] = e[12]; out[k + 4] = e[1]; out[k + 5] = e[5]; out[k + 6] = e[9]; out[k + 7] = e[13]; out[k + 8] = e[2]; out[k + 9] = e[6]; out[k + 10] = e[10]; out[k + 11] = e[14]
@@ -613,5 +614,5 @@ const ONCE = new Set(['reload', 'throw', 'knife'])
 const PALM = V(0.0, 0.085, 0.03)
 const LEGS = new Set(['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase', 'Hips', 'pack', 'gear_l', 'gear_r'])
 const UPPER: Record<string, boolean> = Object.fromEntries([...LEGS].map((n) => [n, false]))
-const bm = new THREE.Matrix4(), ONE = V(1, 1, 1)
+const bm = new THREE.Matrix4()
 const bq = Q(), sq1 = Q(), sq2 = Q(), sq3 = Q(), sq4 = Q(), sq5 = Q(), sq6 = Q(), sq7 = Q(), sq8 = Q(), sq9 = Q(), lq1 = Q(), lq2 = Q(), lq3 = Q(), v4q = Q(), av = V(), av2 = V(), av3 = V()
