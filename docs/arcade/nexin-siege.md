@@ -113,6 +113,12 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, two kinds of weapons:
   > "there are 2 basic types of weapons: ballistic and energy. ballistic has ammo that you have to purchase. energy does
   > not have ammo, but you do have to have an energy core which takes up some extra weight capacity"
+- 2027-01-02, the dropship, selling and ammo packs (after step 6b; replaces the four safe areas as the place to start, come back and shop):
+  > "when you die, you are teleported to a "dropship" which is like a neutral area outside of the map's play area. this is
+  > where all players and bots start and this is where they all go when they die
+  > at the dropship. you can change your class and buy/sell your items (selling gives 50% return)
+  >
+  > ammo is limited, but engineers are able to build ammo packs using harvested minerals"
 - 2027-01-02, last questions 1/3, holding a flag:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
 - 2027-01-02, last questions 2/3, catching an infiltrator:
@@ -410,7 +416,7 @@ None of these holds up the first steps.
 | 30 | **The sniper and the submachine gun** | the ready-made set leaves the submachine gun behind, since both with the core are too heavy. It stays yours | when he has played |
 | 13 | **Money at the start** | 400 instead of 300, so that the first ready-made set of each class can be bought at once: more money rather than less | when he has played |
 | 14 | **Where you choose your class** | a popover of its own (key C), beside the shop (key B), since you asked for that split in Capture the Flag. Neither ever opens by itself; the status box says which key. Everybody starts as a rifleman | when he has played |
-| 15 | **No money back** | what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
+| 15 | **No money back** | **changed by the owner 2027-01-02: selling gives 50% back, at the dropship (step 7b).** Until then: what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
 | 16 | **Choosing where you come back** | a click on the small map, or keys 1 to 4. The four tiles it had are now your second gun, grenades, medkits and the shop | when he has played |
 | 17 | **Large guns** | you carry one (assault or battle rifle, or the machine gun); launcher, shotgun and submachine gun come on top | when he has played |
 | 18 | **Length of a match with 1 flag** | bots win in 1 to 4 minutes: 33 s with the flag alone, 36 s for two. Holding for 50 s instead of 30 s would give about 4 minutes for pairs, but makes it harder to win alone | when you have played: longer, or good like this? |
@@ -444,6 +450,8 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6 | **Infiltrator** | Invisibility, shimmer, the engineer's sensor, the blade from behind, the plasma sniper and its scope | game-dev, artist | same |
 | 6b | **Ballistic and energy weapons** | Buy ammo; energy core; plasma sniper without ammo; then the plasma rifle and carbine, once their models and sounds are made | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
+| 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; replaces the four safe areas | game-designer, game-dev, artist | same |
+| 7c | **Minerals and ammo packs** | Harvest minerals on the map; engineers build ammo packs from them; bullets in the field come only from there | game-designer, game-dev, artist | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
 | 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |
 | 10 | **Version 1** | Tuned from real matches, speed and download limits met, listing picture and how-to done | all | all touched |
