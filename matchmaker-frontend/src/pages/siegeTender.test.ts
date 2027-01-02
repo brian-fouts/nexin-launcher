@@ -96,8 +96,8 @@ describe('the Tender', () => {
       for (const b of TIPS) expect(Math.hypot(m.P[b] - m.P[B('body')], m.P[b + 2] - m.P[B('body') + 2]), go).toBeLessThan(0.42)
     }
   })
-  it('its page: one Tender among 15, and it goes round to three others from every side', () => {
+  it('its page: one Tender among 15, and it goes round to four others from every side', () => {
     expect(CROWD.length).toBe(15); expect(CROWD.filter((k) => k === 'tender').length).toBe(1); expect(new Set(CROWD.map((_, i) => placeOf(i))).size).toBe(15); expect(TEND_S).toBeGreaterThan(WALK_S + 2)
-    for (let n = 0; n < 6; n++) { const q = besideHurt(n), h = HURT[n % 3]; expect(Math.hypot(q.x - h.x, q.z - h.z)).toBeCloseTo(h.near); expect(Math.sin(q.a) * (h.x - q.x) + Math.cos(q.a) * (h.z - q.z)).toBeCloseTo(h.near); expect(tending(n * TEND_S + 1).n).toBe(n) }
+    for (let n = 0; n < 8; n++) { const q = besideHurt(n), h = HURT[n % HURT.length]; expect(Math.hypot(q.x - h.x, q.z - h.z)).toBeCloseTo(h.near); expect(Math.sin(q.a) * (h.x - q.x) + Math.cos(q.a) * (h.z - q.z)).toBeCloseTo(h.near); expect(tending(n * TEND_S + 1).n).toBe(n) }
   })
 })

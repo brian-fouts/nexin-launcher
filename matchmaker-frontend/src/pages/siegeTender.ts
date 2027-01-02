@@ -25,7 +25,7 @@ const UP = [0.13, 0.21, 0.27], ACROSS = [0.17, 0.12, 0.10], QUICK = [17, 13, 10.
 export const STROKES = [0.3, 0.9] as const
 /** m between the two middles at which it mends each kind, so that its combs lie on the other one's shell; and how much more the
  *  game allows before it must walk on. The game sends it there and keeps it turned to the one it mends. */
-export const MEND_AT = { scuttler: 0.95, slinger: 1.1, moundjaw: 1.3, plateback: 1.3 } as const, MEND_MORE = 0.2
+export const MEND_AT = { scuttler: 0.95, slinger: 1.1, moundjaw: 1.3, plateback: 1.4 } as const, MEND_MORE = 0.2
 /** does it touch and face the one at (dx, dz) from it, `near` the distance for that kind? `yaw`: where its body points */
 export const touches = (dx: number, dz: number, yaw: number, near: number): boolean => Math.hypot(dx, dz) <= near + MEND_MORE + 1e-6 && Math.abs(wrap(Math.atan2(dx, dz) - yaw)) < 0.4
 

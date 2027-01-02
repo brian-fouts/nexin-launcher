@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18); the bear's drop and get-up (AS5, 2026-12-19)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['fang-soldier-axe', 'fang-vampire', 'fang-vampire-s3', 'fang-worker', 'fang-worker-girl', 'siege-built', 'siege-car', 'siege-diggings', 'siege-engineer', 'siege-heavy', 'siege-infiltrator', 'siege-medic', 'siege-moundjaw', 'siege-rifleman', 'siege-room', 'siege-scuttler', 'siege-slinger', 'siege-tender', 'skimmer-power']) // + Skimmer's power-ups (2026-12-29)
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['fang-soldier-axe', 'fang-vampire', 'fang-vampire-s3', 'fang-worker', 'fang-worker-girl', 'siege-built', 'siege-car', 'siege-delver', 'siege-diggings', 'siege-engineer', 'siege-heavy', 'siege-infiltrator', 'siege-medic', 'siege-moundjaw', 'siege-plateback', 'siege-rifleman', 'siege-room', 'siege-scuttler', 'siege-slinger', 'siege-tender', 'skimmer-power']) // + Skimmer's power-ups (2026-12-29)
     // owner OK 2026-12-19: archer (e939819f), wolf (1d84f9b0), villager girl (29cf3f5d)
     // gunner: owner OK 2026-12-19 (hip strings), flag removed
     expect(ALL.find((c) => c.id === 'gunner')!.review).toBeUndefined()
