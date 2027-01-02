@@ -18,7 +18,7 @@ Sized for version 1 (24 people, up to 40 soldiers with bots) and checked at 50.
 | Unit | metre (1 m wall cells) | same as the technical plan |
 | Soldier, hit circle | radius 0.4 (heavy 0.5) | shoulders 0.6 m plus gun and pack |
 | View | 20 m top to bottom, 39 to 46 m wide | art guide. So 10 m up or down, 19.5 to 23 m sideways |
-| **Reach of every weapon** | its range sideways, and at most **8 m up or down** (plasma sniper 19 and 9.5) | whoever shoots you is on your screen, in any window shape |
+| **Reach of every weapon** | its range sideways, and at most **8 m up or down** (plasma sniper 19 and 9.5; 35 any way through its scope) | whoever shoots you is on your screen, in any window shape; only a scoped sniper isn't |
 | Playable map | 100 x 100, at least 24 m of landscape outside | the edge never shows (art guide asks for more) |
 | Bases | central (0, 0); outer (±36, 0) and (0, ±36) | 1 flag starts in the centre; workshops left and right |
 | 4 safe areas | (±31, ±31), 3 exits each | 44 from the centre, 31 from two bases, all the same view on the way in |
@@ -99,14 +99,17 @@ Up and down a shot comes from 8 m at most, so `8 / 0.72` = **11 m/s is the limit
 | Shotgun | all but heavy | 300 | 4 | 8 x 7 | 1.1 | 62 | 6 | 1 | 6, 2.5 s | 0.5, 10 |
 | Heavy machine gun | heavy, start | - | 12 | 10 | 6 | 60 | 12 | 1 | 80, 4 s | 2, 10 |
 | Rocket launcher | heavy | 400 | 10 | 80; blast 60 to 20 within 2.5 m | 0.5 | 40 | 14 | 0 | 1, 2 s | 2 a rocket, 20 |
-| Plasma sniper | infiltrator | 500 | 8 | 85 | 0.4 | 34 | **19, up/down 9.5** | 0 | 5, 3 s | 0.5, 15 |
+| Plasma sniper | infiltrator | 500 | 8 | 85 | 0.4 | 34 | **19, up/down 9.5; scope 35** | 0 | 5, 3 s | 0.5, 15 |
 | Blade | infiltrator, start | - | 1 | 34, **from behind 85** | 1.5 | 51 | 1.2 | - | - | - |
 | Grenade | all | 30 | 1 | 60 to 20 within 3 m | - | - | 8 | off walls | 1.5 s fuse | - |
 
 - A bounced shot does 70%; range counts the whole path. Rockets do x 2.5 against vehicles, turrets and barricades; bullets do 25% against vehicles.
 - **Team-mates' shots pass through you and never hurt** (*default*): anyone can be let into a team, and ten people fight in one room, so accidents and spoilsports would decide more than enemies.
   Your own rocket and grenade do half damage to you.
-- The sniper keeps the normal, centred view: no scope. It needs 0.6 s of aiming at 40% speed before each shot. Submachine gun and heavy machine gun spread ±3°.
+- **The sniper's scope** (owner): reach **35 m in every direction**. The view moves up to 25 m toward the aim, and 10 m is visible past that. It takes 0.5 s to switch on and 0.5 s to
+  switch off. Scoped, he can't move, strafe or be invisible, and sees nothing near himself. Walls block his sight as always.
+  Dodging holds: a target sees at least 10 m up or down and 19.5 m sideways, and the bolt's safe distance is 9.3 m. At 35 m it flies 2.7 s, so it hits people who stand still.
+- Without the scope the sniper needs 0.6 s of aiming at 40% speed before each shot; with it, 0.6 s after the scope is on. Submachine gun and heavy machine gun spread ±3°.
 - Shots in the air: a heavy machine gun has `6 x 12 / 11` = 6.5, the most. 40 of them make 262 of the allowed 300, which leaves room for **8 turrets firing at once** (4.5 each).
 
 **Armour** (hits do / kg / price): light vest 85% / 6 / 100, the start of rifleman, medic and engineer. Combat 75% / 12 / 300, the heavy's start. Plate 60% / 24 / 700. The infiltrator starts without.
@@ -198,7 +201,7 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - It can turn away from a rocket only from about 10 m on, and can't go into the halls where a flag is best held. So it opens the ground around a base but doesn't win alone.
 
 ## 8. Infiltrator
-- **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 66 m) and 5/s standing still (20 s, waiting with the sniper).
+- **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 66 m) and 5/s standing still (20 s). Using the scope ends it.
 - **Shown** for 2 s after attacking, 1 s after being hit. **Shimmer:** within 6 m, in the front half, in sight. **Sensor:** 7.5 m.
 - **Head on:** from 6 m to blade reach takes `4.8 / 6.6` = 0.73 s, less the 0.2 s the server waits before showing it: 0.53 s, just the 0.52 s a watcher needs. From behind there is no warning.
 - **Against a sensor:** `(7.5 - 1.2) / 6.6` = 0.95 s in full view before reaching someone beside it: enough to turn and shoot.
@@ -264,7 +267,7 @@ Duel value: `(hit chance x damage per second x share let through / health)` of t
 | Medic, start / shotgun + combat | 0.87 / 0.94 up to 6 m | 0.84 / 0.91 | healing 50 between fights: about two fights a trip |
 | Engineer, start / shotgun + combat | 0.78 / 0.85 up to 6 m | 0.84 / 0.91 | his turret: together 82 damage a second against 50 |
 | Infiltrator, from the front | 0.71 | 0.64 | choosing the fight: 0.67 s from behind |
-| Infiltrator with sniper | 0.36 | 0.52 | 12 to 19 m, where hardly anyone can answer |
+| Infiltrator with sniper | 0.36 | 0.52 | 12 to 19 m, or up to 35 scoped, where nobody can answer until they come to him |
 
 - Full rifleman here: battle rifle and plate, 1,200 money, 1.25 times a rifleman in combat armour. He is the best duelist in the open, as "the best choice when playing alone"
   should be, but can't heal, build, break a car or hide.
@@ -279,11 +282,11 @@ Duel value: `(hit chance x damage per second x share let through / health)` of t
 | 2 | Average hold `h` with the 60 s count | 3 s change halves or doubles the match | change the count in steps of 10 s; measure `h` per team size |
 | 3 | Blade from behind 85, shimmer 6 | dying to someone you never saw: over 25% of deaths | shimmer 7, then 75 damage |
 | 4 | 4 turrets a team, with medics in one room | nobody gets in: holds over 40 s on average | 3 turrets, then turret health 200 |
-| 5 | Sniper reach 19 / 9.5 | not "very far away" enough for the owner, or useless against anyone moving | a view that moves with the aim needs his yes (centred camera); else a wider bolt |
+| 5 | Scope reach 35 | builders and medics die to someone they can't find, or it never hits anyone moving | too strong: reach 30; too weak: a wider bolt, never a faster one |
 
 ## 13. Defaults of the design doc changed here
 - **Strafing when overloaded** slows more than speed does (`m²` on acceleration): with speed alone you could still dodge at 25% over.
-- **Plasma sniper's reach** ends at the screen: centred camera, and every shot must be visible. All other weapons end 8 m up or down for the same reason.
+- **Reach up and down** ends at 8 m for every weapon but the sniper, so that whoever shoots you is on your screen.
 - **Used ammo:** the start kit's ammo comes back free at respawn, so nobody is ever unarmed or broke. Bought ammo and grenades stay used.
 - **Carrier:** top speed 5.5, no sprint. **Flag:** unlocks at 1:30. **Time limit:** holding the flag at 20:00 counts only after 10 s. Reasons in section 9.
 - **Safe area:** four places instead of one, against camping and long walks. **Money:** steady pay added to the list of deeds.
@@ -292,7 +295,8 @@ Duel value: `(hit chance x damage per second x share let through / health)` of t
 ## 14. Done means (tests, then the first playtests)
 1. Every class stops in 1.0 s ± 0.05 without input, and in at most 0.2 s with the opposite key.
 2. A shot from 8 m at someone who starts strafing 0.52 s later misses, sideways and up or down (heavy included); from 1.5 m it hits.
-3. No shot hits anyone more than 19 m sideways or 9.5 m up or down from where it was fired.
+3. No shot hits anyone more than 19 m sideways or 9.5 m up or down from where it was fired, except a scoped one (35 m any way).
+   A bolt is on its target's screen for at least 0.7 s before it hits.
 4. Times to kill are computed from the weapon data: start rifle on start rifleman 2 to 3 s; no shot or stab kills at full health.
 5. Speed 100% at the limit, 50% just over, 0 from 50% over; start kits weigh at most 75% of the limit. Safe area to centre: rifleman at most 9 s, heavy 11.
 6. Building, repairing and healing between friends earn nothing without enemy damage, beyond the finish pay, which is less than the price.

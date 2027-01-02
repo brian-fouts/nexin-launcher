@@ -112,6 +112,9 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, last questions 2/3, catching an infiltrator:
   > "Shimmer and sensor. Faint shimmer up close for everyone, plus a sensor engineers can build"
 - 2027-01-02, last questions 3/3, name: > "something that sounds like a war game", then > "Nexin Siege"
+- 2027-01-02, the sniper's scope (after Plan v1; settles how far the sniper reaches):
+  > "snipers can activate their scope, which causes them to see beyond their current screen. they become very
+  > vulnerable, and if they dont have line of sight then they cant see the enemy"
 
 ## Rules: the infiltrator
 
@@ -119,9 +122,15 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   anywhere, in the open too, except by the shimmer and sensor below; teammates still see them (*default*).
 - **From behind:** they can walk up to someone unseen and attack from behind, for much more damage than from the
   front (*default*).
-- **Plasma sniper:** reaches much further than any other weapon, and fires slowly (*default*). In version 1 that
-  is to the edge of the screen, 19 m; see Open decisions. The bolt can be seen in
+- **Plasma sniper:** reaches much further than any other weapon, and fires slowly (*default*). Without
+  the scope that is to the edge of the screen; with it, far beyond. The bolt can be seen in
   flight, so it can still be dodged by strafing (*default*).
+- **Scope** (owner): switch it on and your view moves toward where you aim, past the edge of your normal screen.
+  - **Line of sight still counts** (owner): walls between your soldier and the enemy hide them, scope or not.
+  - **You are very vulnerable** (owner). How (*default*): you can't move or turn invisible, and you no longer see what
+    is around your own soldier. Switching it off takes half a second before you can move.
+  - It is the one exception to the camera staying centred on your soldier.
+  - The target still sees the bolt cross their own screen, so they can dodge it (*default*).
 - Attacking ends the invisibility for a moment (*default*). Staying invisible drains the energy bar (*default*), so it
   has to be planned. Being hit also shows them briefly (*default*).
 - **Shimmer:** up close, every player sees a faint shimmer where an invisible infiltrator is (owner). Only in front of
@@ -317,7 +326,7 @@ our *proposal*:
 - **Bots** see only what a player in that seat would see, and never take over a person's decisions.
 - **Screen:** the shared HUD at its fixed size, a view that fills the screen, messages in the HUD and never over the
   play area, buying in a separate shop popover.
-- **Camera** keeps your soldier centred; the world's edge never shows.
+- **Camera** keeps your soldier centred (except in the sniper's scope); the world's edge never shows.
 - **Keys:** WASD is movement only.
 - **Fog** shows things as you last saw them.
 - **Art and sound:** styled, licensed art from the first playable build, and recorded sounds only.
@@ -329,9 +338,8 @@ None of these holds up the first steps.
 
 | # | Decision | What we do until then | Needed by |
 |---|---|---|---|
-| 1 | **How far the sniper reaches.** "Very far away" is only 19 m sideways and 9.5 m up or down, because your soldier stays centred and every shot must be on the victim's screen. Further needs a view that moves toward your aim while sniping | ends at the edge of the screen | step 6 |
-| 2 | **Should small teams need less time with the flag?** With 60 s for all, someone alone wins about 1 match in 200 to 300 against teams of 10 (by formula, with assumed hold times). `30 + 3 x members` seconds makes that about 1 in 40 to 60 | 60 s for all | step 8 |
-| 3 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
+| 1 | **Should small teams need less time with the flag?** With 60 s for all, someone alone wins about 1 match in 200 to 300 against teams of 10 (by formula, with assumed hold times). `30 + 3 x members` seconds makes that about 1 in 40 to 60 | 60 s for all | step 8 |
+| 2 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
 
 ## Plan v1
 
@@ -356,7 +364,7 @@ Not started. Building begins when the owner says so.
 | 3 | **First playable** | Play from the launcher, alone or with friends: the whole map with five bases, rifleman, bouncing bullets, dying and coming back, the flag (1 to 5), winning, bots. Up to 12 people | game-builder, level-designer, artist | arcade-backend, arcade-frontend, matchmaker-frontend |
 | 4 | **Money, weight, heavy and medic** | Earn and spend, shop, overload yourself, grenades and rockets, healing | game-dev, artist | arcade-backend, arcade-frontend |
 | 5 | **Engineer** | Build and repair gun turrets, rocket turrets and barricades; hold a room | game-dev, artist | same |
-| 6 | **Infiltrator** | Invisibility, shimmer, the engineer's sensor, the blade from behind, the plasma sniper | game-dev, artist | same |
+| 6 | **Infiltrator** | Invisibility, shimmer, the engineer's sensor, the blade from behind, the plasma sniper and its scope | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 24 people; a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
 | 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |

@@ -99,8 +99,10 @@ V6 "In front" uses the facing the **server** holds, and the infiltrator must hav
 V7 Nothing else gives an invisible one away: soldiers of different teams don't block each other's way; a shot that hits one shows them (design rule), and only to those who can see the spot. Building, doors, shop, chat and kill lines carry no place.
 V8 Bots, turrets and effects go through the same test as people's views. `fx_visible` and `fx_strip` default to "everyone gets everything" (`base.py`): this game must override both.
 V9 No watchers (as in Nexin Tanks): a second window could scout.
-V10 **Plasma sniper:** it can only aim at what its player is sent, so a range past the screen needs a rule. Requirement: while scoped, the server moves the view box toward the aim by a set distance (walls still block it) and back after. The design must choose this or keep the range on the screen.
-V11 Tests, one per kind (soldier, shot, blast, sound, turret, vehicle, drop, flag, kill line, map dot, join state): changing something a viewer can't see changes **no byte** of their update. For shimmer: in front, behind, just outside, behind a wall, spinning round.
+V10 **Sniper's scope** (owner): while it is on, the server **moves** the view box toward the aim, up to 25 m, and back after. Moved, never enlarged, so an update
+   costs the same; what is around the sniper's own soldier isn't sent, his own row still is. Sight lines start at the soldier, never at the box. The
+   box follows the aim at a limited speed (*start: 40 m/s*), so sweeping it round can't show everything at once. It reaches no further than the map's edge scenery.
+V11 Tests, one per kind (soldier, shot, blast, sound, turret, vehicle, drop, flag, kill line, map dot, join state): changing something a viewer can't see changes **no byte** of their update. For shimmer: in front, behind, just outside, behind a wall, spinning round. For the scope: an enemy behind a wall, one beside the sniper's own soldier, switching on and off.
 
 ## A: server authority
 

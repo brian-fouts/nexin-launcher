@@ -32,6 +32,9 @@ Only things **south** of a soldier can cover him. Built into the shapes, so noth
 5. **Vehicles:** hull sides at most 1.4 m high, with the gun ring in the middle, so a soldier behind one shows from the waist up.
 6. **Shots, grenades, blasts and dropped flags are drawn over the kerb strip**, so nothing that can hurt or matter is covered there.
 
+**The sniper's scope** (owner) is the only time the view leaves your soldier: it glides toward the aim and back, same angle and size, no zoom, no black
+tube or cross-hair overlay. The scoped soldier kneels with the long gun up, plainly seen by everyone. That the scope is on is said in the HUD.
+
 ## Palette and materials
 | Thing | Colour (mean) | Material |
 |---|---|---|
