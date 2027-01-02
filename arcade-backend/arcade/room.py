@@ -72,6 +72,7 @@ class Room:
         self.completed = False
         self.halted = False  # the room stops its loop (a no-show "game abandoned": no session keeps ticking, F3)
         self.dirty = True
+        self.idle = None  # minutes until the match ends because nobody does anything (nexin._on_idle)
         self.created = clock()
         self.empty_since = None
         self.ended_at = None
@@ -398,7 +399,7 @@ class Room:
                              **({"loading": True} if p in loading else {})} for p in self.order],
                 "watchers": sorted(s.name for s in self.sockets.values() if s.role == "watcher"),
                 "rematch": self.rematch and {"from": self.rematch["from"], "names": self.rematch["names"]},
-                "result": self.result,
+                "result": self.result, **({} if self.idle is None else {"idle": self.idle}),
                 # a game's own end-of-game stats (Castle Squabble: winners, losers, damage...), when it has them
                 "summary": self.phase == "ended" and getattr(self.game, "summary", None) and self.game.summary() or None}
 

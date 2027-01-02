@@ -8,7 +8,7 @@ BuildingKinds = ("centre", "house", "research", "factory", "hospital")
 
 
 class Building:
-    __slots__ = ("id", "kind", "item", "x", "y", "housed", "done", "work", "stock", "v")
+    __slots__ = ("id", "kind", "item", "x", "y", "housed", "done", "work", "stock", "hp", "v")
 
     def __init__(self, id_, kind, item, x, y):
         self.id, self.kind, self.item, self.x, self.y = id_, kind, item, x, y
@@ -16,6 +16,7 @@ class Building:
         self.done = False  # research: finished
         self.work = 0.0  # seconds put into the research, or into the item being made
         self.stock = 0  # finished items on the bay
+        self.hp = D.BUILDING_HP
         self.v = 0  # goes up when something the page shows has changed
 
     @property

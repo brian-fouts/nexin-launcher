@@ -63,6 +63,7 @@ def view_for(game, conn) -> dict:
         "watchers": sorted({c.name for c in game.conns.values() if c.role == "watcher"}),
         "rematch": game.rematch and {k: game.rematch[k] for k in ("from", "expires_at", "accepted_names")},
         "result": game.result,
+        "idle": game.idle if game.state != "ended" else None,  # minutes until an idle table closes
     }
     if t is None:
         return view

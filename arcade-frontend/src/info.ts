@@ -125,6 +125,8 @@ export const GAMES: GameInfo[] = [
       "You start without a gun. Lasers come first: research them, build their factory and pick them up there. Rockets come much later",
       "The mayor right-clicks (or presses B) for the build list, which shows only what can be built now. Finished research opens that item's factory and the next research. Research costs coins as long as it stands, factories earn coins",
       "Research, factories and the hospital each need housing: one house serves the two closest",
+      "Turrets reach further than any gun. Look straight at one, drive into range, fire one shot and back out at once, before it answers",
+      "Guns destroy everything that was built or put down, your own team's too. Only the terrain and command centres take no damage",
       "Drive onto a factory's bay and press F to take what it made. Keys 1 to 8 use it",
       "The orb is the last thing to research. Carry it onto the bay of a rival's command centre and press 9: the whole city blows up, and everyone on your team scores",
       "Arrows at the edge of your screen point to rival cities that can be orbed: those with 11 buildings beside the command centre, or an orb factory",

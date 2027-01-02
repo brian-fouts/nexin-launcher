@@ -10,7 +10,7 @@ CELL = 8  # solid things are looked up by squares of this many tiles
 
 class Thing:
     """kind: turret, wall, mine, dfg or bomb. x, y: its middle."""
-    __slots__ = ("id", "kind", "type", "team", "by", "x", "y", "w", "h", "hp", "t", "cd", "target", "a", "shown", "v")
+    __slots__ = ("id", "kind", "type", "team", "by", "x", "y", "w", "h", "hp", "t", "cd", "target", "a", "far", "shown", "v")
 
     def __init__(self, id_, kind, type_, team, by, x, y, w=0.0, h=0.0, hp=0):
         self.id, self.kind, self.type, self.team, self.by = id_, kind, type_, team, by
@@ -19,6 +19,7 @@ class Thing:
         self.cd = 0.0
         self.target = None  # the player a turret aims at
         self.a = -math.pi / 2
+        self.far = 0.0  # how far its last shot flies
         self.shown = 0.0  # a sleeper: seconds it is still seen by rivals
         self.v = 0
 
@@ -27,12 +28,18 @@ class Thing:
         return self.x - self.w / 2, self.y - self.h / 2, self.w, self.h
 
 
-def lead(x, y, tx, ty, vx, vy, speed):
-    """Which way to shoot from (x, y) to meet something at (tx, ty) that keeps moving at (vx, vy)."""
+def meet(x, y, tx, ty, vx, vy, speed):
+    """Where a shot from (x, y) meets something at (tx, ty) that keeps moving at (vx, vy), seen from (x, y)."""
     dx, dy = tx - x, ty - y
     a, b, c = vx * vx + vy * vy - speed * speed, 2 * (dx * vx + dy * vy), dx * dx + dy * dy
     t = (-b - math.sqrt(max(0.0, b * b - 4 * a * c))) / (2 * a) if a else -c / b if b else 0.0  # a < 0: tanks are slower than shots
-    return math.atan2(dy + vy * t, dx + vx * t)
+    return dx + vx * t, dy + vy * t
+
+
+def lead(x, y, tx, ty, vx, vy, speed):
+    """Which way to shoot from (x, y) to meet it."""
+    dx, dy = meet(x, y, tx, ty, vx, vy, speed)
+    return math.atan2(dy, dx)
 
 
 def box_gap(x, y, box):
@@ -151,7 +158,7 @@ class Field:
         if kind == "dfg" and self.count(team, "dfg") >= D.DFGS_MAX:
             old = min(t.id for t in self.things.values() if t.kind == "dfg" and t.team == team)
             self.remove(old)
-        hp = D.TURRET[item][1] if kind == "turret" else D.WALL_HP if kind == "wall" else D.BOMB_HITS
+        hp = D.TURRET[item][1] if kind == "turret" else D.WALL_HP if kind == "wall" else D.BOMB_HITS if kind == "bomb" else 1
         id_ = self.next_id()
         t = self.things[id_] = Thing(id_, kind, item, team, by, x, y, w, h, hp)
         if w:
@@ -185,9 +192,14 @@ class Field:
                     for t in spots.get((a, b), ()) if t[1] != q.team]
             best = next((t for d, _, t in sorted(foes, key=lambda f: f[:2]) if d <= D.TURRET_RANGE
                          and self.clear(q.x, q.y, t[2], t[3], q.id)), None)
+            if best and q.target is None:  # it turns to somebody new in its range
+                q.cd = max(q.cd, D.TURRET_WAKES)
             q.target = best[0] if best else None
             if best:
-                q.a = lead(q.x, q.y, *best[2:6], D.TURRET_SPEED)
+                dx, dy = meet(q.x, q.y, *best[2:6], D.TURRET_SPEED)
+                q.a = math.atan2(dy, dx)
+                # to the edge of its range and no further, or to where the tank will be: backing out saves you, driving on doesn't
+                q.far = max(D.TURRET_RANGE - D.SHOT_HIT_R, math.hypot(dx, dy))
                 if q.cd <= 1e-9:
                     q.cd = D.TURRET_EVERY
                     if q.type == "sleeper":
@@ -224,12 +236,10 @@ class Field:
             out.append((q, hit))
         return out
 
-    def hurt(self, id_, dmg, team):
-        """A shot of `team` struck this turret, wall or bomb. True: it is destroyed, and gone from here."""
+    def hurt(self, id_, dmg):
+        """A shot struck this. True: it is destroyed, and gone from here."""
         q = self.things[id_]
-        if q.team == team:
-            return False
-        q.hp -= 1 if q.kind == "bomb" else dmg
+        q.hp -= dmg if q.w else 1
         q.v += 1
         if q.hp > 0:
             return False
