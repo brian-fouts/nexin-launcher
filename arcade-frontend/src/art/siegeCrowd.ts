@@ -4,6 +4,7 @@
 // In: the game's own map metres and angles (x east, y south, a = atan2(vy, vx)).
 import * as THREE from "three";
 import type { CarSeat } from "./siegeArtCar";
+import { castPlain, plainBody, withPlain } from "./siegeKitShade";
 import { FLY, flyStep } from "./siegeKitFlag";
 import { ARM_NAMES, CLASSES, START_ARMOUR, START_GUN, type ArmName, type FlyerName, type GunName, type SoldierClass, type ToolName } from "./siegeArtGuns";
 import { SIEGE_TEAM, SiegeSoldier, type SoldierArt, type SoldierKit, type SoldierSeat } from "./siegeSoldier";
@@ -141,14 +142,13 @@ export class SiegeCrowd {
     const rows = MEN + BODIES; this.wide = art.names.length * 3;
     this.data = new Float32Array(this.wide * rows * 4);
     this.bones = new THREE.DataTexture(this.data, this.wide, rows, THREE.RGBAFormat, THREE.FloatType); this.bones.needsUpdate = true;
-    const make = (body: THREE.SkinnedMesh, { paint, depth }: ReturnType<typeof batchMaterial>): Batch => {
-      const geo = new THREE.InstancedBufferGeometry(), g = body.geometry; geo.index = g.index;
-      for (const k of ["position", "normal", "uv", "uv1", "skinIndex", "skinWeight"]) if (g.getAttribute(k)) geo.setAttribute(k, g.getAttribute(k));
+    const make = (body: THREE.SkinnedMesh, { paint, depth }: ReturnType<typeof batchMaterial>, plain: ReturnType<typeof plainBody>, far: THREE.SkinnedMesh): Batch => {
+      const geo = new THREE.InstancedBufferGeometry(), eye = withPlain(body.geometry, geo, ["position", "normal", "uv", "uv1", "skinIndex", "skinWeight"], plain, far.geometry);
       const man = new THREE.InstancedBufferAttribute(new Float32Array(rows * 4), 4); man.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("aMan", man); geo.instanceCount = 0;
-      const mesh = new THREE.Mesh(geo, paint); mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.root.add(mesh);
+      const mesh = new THREE.Mesh(geo, paint); mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; castPlain(mesh, eye); this.root.add(mesh);
       const b = { mesh, geo, man, n: 0 }; this.all.push(b); return b;
     };
-    for (const c of CLASSES) { const k = art.kits[c]; if (!k) continue; const m = batchMaterial(k, this.bones); this.batch[c] = [make(k.near, m), make(k.far, m)]; }
+    for (const c of CLASSES) { const k = art.kits[c]; if (!k) continue; const m = batchMaterial(k, this.bones), plain = plainBody(k.far.geometry); this.batch[c] = [make(k.near, m, plain, k.far), make(k.far, m, plain, k.far)]; }
     // the guns: three's own batch of many shapes, one call for all of them
     const shapes: [string, THREE.BufferGeometry][] = ARM_NAMES.flatMap((n) => { const a = art.arms[n]; return a ? [[n, plain(a.near.geometry)], [`${n}-far`, plain(a.far.geometry)]] as [string, THREE.BufferGeometry][] : []; });
     const sum = (f: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, [, g]) => n + f(g), 0);
