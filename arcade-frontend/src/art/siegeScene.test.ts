@@ -8,7 +8,7 @@ import { SCOPE_M, SCOPE_V, ScopeView } from "./siegeArtScope";
 import { UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import type { MapPicture } from "./siegeMapArt";
 import { MARKS, STAIN_S } from "./siegeMarks";
-import { CLASSES, GUNS } from "./siegeArtGuns";
+import { CLASSES, ENERGY_GUNS, GUNS, isEnergy } from "./siegeArtGuns";
 import { PIECE, SHOT_Y, SiegeScene } from "./siegeScene";
 import { PART_NAMES, assembleBuilt } from "./siegeKitBuilt";
 import { stickArt } from "./siegeStickMan.fixture";
@@ -36,6 +36,17 @@ describe("a crowd of soldiers", () => {
     c.update(DT);
     expect(c.root.children.length).toBeLessThanOrEqual(11); expect(drawn(c).reduce((a, b) => a + b, 0)).toBe(40);
     expect(c.gun("m3")).toBe(GUNS[3]);
+  });
+  it("hangs an energy core on whoever carries an energy gun, and on nobody else, with no draw call more; it falls with him", () => {
+    const c = crowd(), cores = () => { let n = 0; const g = c as unknown as { copies: { on: boolean }[] }; g.copies.slice(-(MEN + BODIES)).forEach((q) => { if (q.on) n++; }); return n; }, calls = c.root.children.length;
+    for (const g of GUNS) { c.set("a", man(50, 50, { gun: g })); c.update(DT); expect(cores(), g).toBe(isEnergy(g) ? 1 : 0); }
+    expect(ENERGY_GUNS).toEqual(["plasma", "plasma-rifle", "plasma-carbine"]);
+    c.set("a", man(50, 50, { gun: "pistol", core: true })); c.update(DT); expect(cores()).toBe(1);
+    for (const o of [{ heal: "medkit" }, { build: true }, { blade: true }] as const) { c.set("a", man(50, 50, { gun: "plasma-carbine", ...o })); for (let i = 0; i < 30; i++) c.update(DT); expect(cores()).toBe(1); }
+    c.die("a", 1, 0); for (let i = 0; i < 90; i++) c.update(DT); expect(cores()).toBe(1); // it lies there with him
+    for (let i = 0; i < (LIE_S + FADE_S) / DT; i++) c.update(DT); expect(cores()).toBe(0);
+    c.set("b", man(50, 50, { gun: "plasma" })); c.update(DT); c.gone("b"); c.update(DT); expect(cores()).toBe(0);
+    expect(c.root.children.length).toBe(calls);
   });
   it("works out nobody outside the view, and a man who comes in again stands where he is now", () => {
     const c = crowd();

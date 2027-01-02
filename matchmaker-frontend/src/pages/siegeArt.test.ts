@@ -7,6 +7,7 @@ import { ALL } from './menagerieLogic'
 import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, HAS_FLAG, SOLDIER_ACTIONS, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, clearAt, keysAt, shotWay, solidAt, tourKeys } from './siegeArtScript'
 import { STREAK, SiegeShots } from './siegeArtShots'
 import { CLOTH_H, CLOTH_W, buildFlag, clothAt, flagSide, hangDir, type FlagPose } from './siegeKitFlag'
+import { ARM_NAMES } from './siegeArtGuns'
 import { DIE_S, RELOAD_S, SiegeSoldier } from './siegeSoldier'
 import { stickArt } from './siegeStickMan.fixture'
 
@@ -125,4 +126,16 @@ describe('the Menagerie\'s Siege entries', () => {
     expect(laps).toBe(2); expect(flag).toBe(true)
   })
   it('stop shots at walls', () => { expect(solidAt(-10.5, 0)).toBe(true); expect(solidAt(0, 0)).toBe(false); expect(shotWay(0, 0, -1, 0, 30)).toBeCloseTo(10, 0) })
+})
+
+describe('the guns\' file', () => {
+  it('has every gun, tool and the energy core, near and far, and the plasma arms within their triangles', async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node)
+    const fs = await import('node:fs')
+    const b = fs.readFileSync(new URL('../../public/models/siege/arms.glb', import.meta.url)) as Uint8Array, v = new DataView(b.buffer, b.byteOffset)
+    const g = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + v.getUint32(12, true)))) as { nodes: { name: string; mesh?: number }[]; meshes: { primitives: { indices: number }[] }[]; accessors: { count: number }[] }
+    const tris = (n: string) => { const o = g.nodes.find((q) => q.name === n); return o?.mesh === undefined ? 0 : g.meshes[o.mesh].primitives.reduce((s, p) => s + g.accessors[p.indices].count / 3, 0) }
+    for (const n of ARM_NAMES) expect(tris(n), n).toBeGreaterThan(0)
+    for (const [n, near, far] of [['plasma-rifle', 600, 110], ['plasma-carbine', 450, 90], ['energy-core', 200, 40]] as const) { expect(tris(n), n).toBeLessThanOrEqual(near); expect(tris(`${n}-far`), n).toBeLessThanOrEqual(far); expect(tris(`${n}-far`), n).toBeGreaterThan(0) }
+  })
 })

@@ -3,15 +3,20 @@
 // one file and one atlas, /models/siege/arms.glb.
 export type SoldierClass = 'rifleman' | 'heavy' | 'medic' | 'engineer' | 'infiltrator'
 export const CLASSES: readonly SoldierClass[] = ['rifleman', 'heavy', 'medic', 'engineer', 'infiltrator']
-export const GUNS = ['rifle', 'battle', 'smg', 'shotgun', 'hmg', 'launcher', 'pistol', 'plasma'] as const
+export const GUNS = ['rifle', 'battle', 'smg', 'shotgun', 'hmg', 'launcher', 'pistol', 'plasma', 'plasma-rifle', 'plasma-carbine'] as const
 export type GunName = (typeof GUNS)[number]
 /** what the hands hold in place of a gun: the medic's tool, the kit anybody can buy, the engineer's build tool,
  *  the infiltrator's blade, and his plasma rifle with its legs out while he looks through the scope */
 export type ToolName = 'injector' | 'medkit' | 'welder' | 'blade' | 'plasma-scoped'
+/** the guns that fire plasma: no magazine, a pale coil in front, and an energy core on the belt */
+export const ENERGY_GUNS: readonly GunName[] = ['plasma', 'plasma-rifle', 'plasma-carbine']
+export const isEnergy = (g: GunName): boolean => ENERGY_GUNS.includes(g)
+/** what hangs on his hips while he carries one of those, whatever he has in his hands: the same for every class */
+export type PackName = 'energy-core'
 /** drawn in flight or on the ground */
 export type FlyerName = 'grenade' | 'rocket'
-export type ArmName = GunName | ToolName | FlyerName
-export const ARM_NAMES: readonly ArmName[] = [...GUNS, 'injector', 'medkit', 'welder', 'blade', 'plasma-scoped', 'grenade', 'rocket']
+export type ArmName = GunName | ToolName | FlyerName | PackName
+export const ARM_NAMES: readonly ArmName[] = [...GUNS, 'injector', 'medkit', 'welder', 'blade', 'plasma-scoped', 'grenade', 'rocket', 'energy-core']
 /** the gun each class starts with */
 export const START_GUN: Record<SoldierClass, GunName> = { rifleman: 'rifle', heavy: 'hmg', medic: 'smg', engineer: 'smg', infiltrator: 'smg' }
 /** the armour each class starts with: 0 light vest, 1 combat, 2 plate (an infiltrator has none: 0 is how he looks without) */
@@ -29,6 +34,8 @@ export const GUN_ART: Record<GunName | ToolName, GunArt> = {
   launcher: { off: [-0.12, 0.1, 0.16], kick: 2, flash: 1.6, reload: 2, mag: true },
   pistol: { off: [0.06, 0.04, 0.24], kick: 0.9, flash: 0.7, reload: 1.2, mag: true },
   plasma: { off: [0, 0, 0], kick: 1.9, flash: 1.5, reload: 3, mag: true },
+  'plasma-rifle': { off: [0, 0, 0], kick: 0.9, flash: 0.75, reload: 2.5, mag: false }, // half the sniper's blot
+  'plasma-carbine': { off: [0, 0, 0.02], kick: 0.5, flash: 0.53, reload: 2.5, mag: false },
   'plasma-scoped': { off: [0, 0, 0], kick: 1.9, flash: 1.5, reload: 3, mag: true },
   blade: { off: [0.03, -0.16, 0.2], kick: 0, flash: 0, reload: 2, mag: false },
   injector: { off: [0.06, -0.1, 0.24], kick: 0, flash: 0, reload: 2, mag: false },
