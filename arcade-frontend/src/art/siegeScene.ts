@@ -88,8 +88,27 @@ export class SiegeScene {
     this.flag(1, { state: "planted", x, y });
     this.look(x, y, 1280, 720, 28); this.update(1 / 60);
     for (let i = 0; i < 4; i++) { this.fired("warm0"); this.struck("warm1", 1, 0); this.bounced(x, y, 0, 1); }
-    this.threw("warm3"); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); this.render(r);
+    this.threw("warm3"); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); r.compile?.(this.scene, this.camera); this.render(r); this.update(1 / 60); this.drawAll(r);
     this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.noFlags();
+  }
+
+  /** Draws every mesh there is once, the whole map and what nobody has used yet included, with its shadow. What is first drawn
+   *  in a match is compiled and sent to the graphics card in that frame: up to 0.1 s on a first visit. Never the first frame:
+   *  three.js makes the shadows' shaders again once it has seen the light. */
+  private drawAll(r: THREE.WebGLRenderer): void {
+    const back: (() => void)[] = [];
+    this.scene.traverse((o) => {
+      const { visible, castShadow, frustumCulled } = o, m = o as THREE.Mesh, g = m.geometry as THREE.InstancedBufferGeometry | undefined, k = o as THREE.InstancedMesh;
+      o.visible = true; back.push(() => { o.visible = visible; });
+      if (!m.isMesh) return;
+      const n = g!.instanceCount, count = k.count, range = { ...g!.drawRange };
+      o.frustumCulled = false; if (m.customDepthMaterial || (o as THREE.BatchedMesh).isBatchedMesh) o.castShadow = true;
+      if (g!.isInstancedBufferGeometry && n === 0) g!.instanceCount = 1;
+      if (k.isInstancedMesh && !count) k.count = 1;
+      if (!range.count) g!.setDrawRange(range.start, 3);
+      back.push(() => { o.castShadow = castShadow; o.frustumCulled = frustumCulled; if (g!.isInstancedBufferGeometry) g!.instanceCount = n; if (k.isInstancedMesh) k.count = count; g!.setDrawRange(range.start, range.count); });
+    });
+    this.render(r); for (const f of back) f();
   }
 
   soldier(id: string, o: SoldierView): void { this.men.set(id, o); }
