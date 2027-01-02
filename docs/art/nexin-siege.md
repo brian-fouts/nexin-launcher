@@ -321,3 +321,10 @@ Filmed from the game camera at 28 px a metre, every ballistic gun is a thin dark
 - The script that builds `arms.glb`, coil included: `siege-art-tools/infil/tools/build_arms.py` in the session's scratchpad. Use that one; an older copy may lie in `art-work/siege/tools`.
 - The private soldiers, `arcade-frontend/public/art/siege/`, the infiltrator among them: put them in this checkout to look at the guns in hand, never commit them.
 - `work/siege-scene` also changes `siegeArtShots.ts` (more muzzle flashes), `siegeSoldier.ts` (men seated in the car, whose pack is shrunk away), `siegeItems.ts` and `siegeSounds.ts`. Keep edits there small, they will be merged. Hang the core on the hips, not on the pack, and hide it on a seated man as the pack is.
+
+**As built (step 6b):** `arms.glb` holds both guns, the core and the sniper with the same paler, thicker coil. In code: names, kick, seconds, where each coil begins and its lever in `siegeArtGuns.ts` (`ENERGY_GUNS`, `COILS`); the core and the recharge (arm state `recharge`) in `siegeSoldier.ts`; drops and blots in `siegeArtShots.ts` (one more draw call); burns in `siegeMarks.ts`, with places of their own. For the game:
+- `soldier()` with `gun`, and `core: true` whenever he owns an energy gun but holds something else. `reload(id)` charges; it takes `GUN_ART[gun].reload` seconds (2.5, sniper 4). A sprint or another gun ends the movement.
+- `plasma(x, y, dx, dy, run, gun)` each frame and `burst(x, y, dx, dy, gun)` at the end; without `gun` they are the sniper's. `struck()` or `died()` as well when it hit a man.
+- Sounds: `gun(g, x, y, mine)`, `lands(g, x, y, mine)`, `reload(seconds, g)`, `empty()`. The recharge sound plays to its end by itself.
+- Shop pictures `plasma-rifle`, `plasma-carbine`, `energy-core`. `ammo-plasma` has no picture any more: take it out of `siegeGear.json`.
+- At the merge with the car: hide the core on a seated man.
