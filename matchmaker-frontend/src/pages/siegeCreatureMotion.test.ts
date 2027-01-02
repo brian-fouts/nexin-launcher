@@ -64,8 +64,9 @@ describe('the Scuttler moves', () => {
     expect(at.crouch - at.brake).toBeGreaterThanOrEqual(BRAKE_S - 0.001); expect(at.hop_bite - at.crouch).toBeGreaterThan(0.38); expect(at.hop_bite - at.crouch).toBeLessThan(0.45)
     expect(r.jump, r.where).toBeLessThan(0.03)
   })
-  // what the camera sees of it: the longest side of its outline, from every heading. Feet, pincers, feelers, head and shell
-  const PX = Math.sin(Math.PI / 3), TIPS = [['jaw_l', 0.052, -0.012, 0.125], ['jaw_l', 0, -0.02, 0.22], ['jaw_r', -0.052, -0.012, 0.125], ['jaw_r', 0, -0.02, 0.22], ['head', 0, 0.05, 0.16], ['slab_b', 0, 0, -0.30], ['slab_b', 0.2, -0.1, -0.05], ['slab_b', -0.2, -0.1, -0.05]] as const
+  // what the camera sees of it: the longer side of its outline, as a picture at 28 px a metre would measure it, feelers
+  // included. Standing it waves them about, so the warning must beat the longest it ever is while it stands.
+  const PX = Math.sin(Math.PI / 3), TIPS = [['jaw_l', 0.052, -0.012, 0.125], ['jaw_l', -0.03, -0.02, 0.235], ['jaw_r', -0.052, -0.012, 0.125], ['jaw_r', 0.03, -0.02, 0.235], ['feel_l', 0.215, 0.03, 0.3], ['feel_l', 0.105, 0.08, 0.15], ['feel_r', -0.215, 0.03, 0.3], ['feel_r', -0.105, 0.08, 0.15], ['head', 0, 0.05, 0.16], ['slab_b', 0, 0, -0.30], ['slab_b', 0.2, -0.1, -0.05], ['slab_b', -0.2, -0.1, -0.05]] as const
   const longest = (m: CreatureMotion) => {
     const p: [number, number][] = [], q = new Float64Array(3), see = (x: number, y: number, z: number) => p.push([x, z * PX - y * 0.5])
     for (let l = 0; l < LEGS; l++) { m.tip(l, q); see(q[0], q[1], q[2]) }
@@ -73,11 +74,13 @@ describe('the Scuttler moves', () => {
     return Math.max(...[0, 1].map((k) => Math.max(...p.map((v) => v[k])) - Math.min(...p.map((v) => v[k]))))
   }
   it('the warning makes its outline a quarter longer from all 8 headings, and it holds still at its end', () => {
+    const got: string[] = []
     for (let h = 0; h < 8; h++) {
-      const a = (h * Math.PI) / 4, m = made(); play(m, 0.02, still(a)); m.reset(0, 0, a); play(m, 1, still(a)); const before = longest(m), high = m.P[4]
-      m.strike(); play(m, 0.3, still(a)); expect(m.state).toBe('crouch'); expect(longest(m) / before, `heading ${h * 45}`).toBeGreaterThan(1.25); expect(high - m.P[4]).toBeGreaterThan(0.12)
+      const a = (h * Math.PI) / 4, m = made(); m.reset(0, 0, a); play(m, 0.3, still(a)); let before = 0; play(m, 3.2, still(a), () => { before = Math.max(before, longest(m)) }); const high = m.P[4]
+      m.strike(); play(m, 0.3, still(a)); expect(m.state).toBe('crouch'); got.push((longest(m) / before).toFixed(2)); expect(high - m.P[4]).toBeGreaterThan(0.12)
       const y = m.P[4]; play(m, 0.08, still(a)); expect(Math.abs(m.P[4] - y)).toBeLessThan(0.01)
     }
+    expect(Math.min(...got.map(Number)), got.join(' ')).toBeGreaterThanOrEqual(1.25)
   })
   it('the warning waits until it stands', () => { const m = made(); let v = 0, was = ''; play(m, 2.5, stop(7, 1), (t) => { if (Math.abs(t - 1) < DT / 2) m.strike(); if (m.state === 'crouch' && was !== 'crouch') v = m.speed; was = m.state }); expect(v).toBeLessThan(0.3); const r = made(); play(r, 1, straight(7)); r.strike(); play(r, 1, (t) => straight(3)(t)); expect(r.state).toBe('brake') })
   it('no leg crosses head or shell on a sharp turn, and no foot jumps', () => {
