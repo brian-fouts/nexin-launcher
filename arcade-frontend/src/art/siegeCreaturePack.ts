@@ -8,15 +8,21 @@ import { TEXTURES } from './siegeKit'
 import clipData from './siegeScuttlerClips.json'
 import slingerData from './siegeSlingerClips.json'
 import moundjawData from './siegeMoundjawClips.json'
+import platebackData from './siegePlatebackClips.json'
+import tenderData from './siegeTenderClips.json'
+import delverData from './siegeDelverClips.json'
 import { SCUTTLER_KIND, ScuttlerMotion } from './siegeScuttler'
 import { SLINGER_KIND, SlingerMotion } from './siegeSlinger'
 import { DIG_AHEAD, MOUNDJAW_KIND, MoundjawMotion } from './siegeMoundjaw'
+import { PLATEBACK_KIND, PlatebackMotion } from './siegePlateback'
+import { DELVER_KIND, DelverMotion } from './siegeDelver'
+import { MEND_AT, STROKES, TENDER_KIND, TenderMotion, touches } from './siegeTender'
 import type { SiegeMounds } from './siegeMounds'
-import { makeRig, smooth, type CreatureClips, type CreatureKind, type CreatureMotion, type CreatureRig } from './siegeCreatureMotion'
+import { makeRig, smooth, type CreatureClips, type CreatureDust, type CreatureKind, type CreatureMotion, type CreatureRig } from './siegeCreatureMotion'
 
 export type CreatureArt = { rig: CreatureRig; make: (rig: CreatureRig, seed: number) => CreatureMotion; near: THREE.BufferGeometry; far: THREE.BufferGeometry; shadow: THREE.BufferGeometry; map: THREE.Texture; normal: THREE.Texture }
 /** what the game knows of one this frame. `a`: where it faces; `up`: metres the ground under it is higher (a doorstep) */
-export type CreatureView = { x: number; y: number; vx: number; vy: number; a: number; look?: boolean; gnaw?: boolean; /** it goes, or stays, under the earth */ under?: boolean; up?: number }
+export type CreatureView = { x: number; y: number; vx: number; vy: number; a: number; look?: boolean; gnaw?: boolean; /** it goes, or stays, under the earth */ under?: boolean; /** it mends the one that stands here (x, y): turn `a` toward it; `near`: MEND_AT of its kind */ mend?: { x: number; y: number; near?: number } | null; /** it runs for its life */ flee?: boolean; up?: number }
 
 /** alive and on the ground at most; the ones nearest the middle that get the full model */
 export const CREATURES = 48, CARCASSES = 10, NEAR_CREATURES = 12
@@ -32,6 +38,9 @@ const loadKind = async (url: (u: string) => string, name: string, clips: unknown
 export const loadScuttler = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'scuttler', clipData, SCUTTLER_KIND, (r, s) => new ScuttlerMotion(r, s))
 export const loadSlinger = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'slinger', slingerData, SLINGER_KIND, (r, s) => new SlingerMotion(r, s))
 export const loadMoundjaw = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'moundjaw', moundjawData, MOUNDJAW_KIND, (r, s) => new MoundjawMotion(r, s))
+export const loadPlateback = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'plateback', platebackData, PLATEBACK_KIND, (r, s) => new PlatebackMotion(r, s))
+export const loadDelver = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'delver', delverData, DELVER_KIND, (r, s) => new DelverMotion(r, s))
+export const loadTender = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'tender', tenderData, TENDER_KIND, (r, s) => new TenderMotion(r, s))
 /** the loaded file's three shapes, their bones in the clips' order */
 export function assembleCreature(scene: THREE.Object3D, clips: CreatureClips, kind: CreatureKind, make: CreatureArt['make'], map: THREE.Texture, normal: THREE.Texture): CreatureArt {
   const shape = (n: string) => {
@@ -63,7 +72,7 @@ ${normals ? '#include <beginnormal_vertex>\n objectNormal = mat3(skinM) * object
   const paint = new THREE.MeshStandardMaterial({ map: art.map, normalMap: art.normal, normalScale: new THREE.Vector2(1, -1), vertexColors: true, roughness: 0.82, metalness: 0 })
   paint.onBeforeCompile = (s) => {
     skin(s, true)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBeast; varying float vWet;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .45, vWet);').replace('#include <map_fragment>', `${GRAIN}\n#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), (1. - smoothstep(.6, .95, vBeast.x)) * .7) * vBeast.x;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBeast; varying float vWet;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .45, vWet);').replace('#include <map_fragment>', `${GRAIN}\n#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), (1. - clamp((vBeast.x - .6) / .35, 0., 1.)) * .7) * vBeast.x;`)
   }
   paint.customProgramCacheKey = () => 'siege-creature'
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
@@ -74,7 +83,7 @@ ${normals ? '#include <beginnormal_vertex>\n objectNormal = mat3(skinM) * object
 
 class Beast {
   on = false; id = ''; seen = false; dead = false; far = false; lying = false; age = 0; x = 0; z = 0; vx = 0; vz = 0; face = 0; up = 0; rank = 0; size = 1; light = 1; chip = 0
-  readonly o = { look: false, gnaw: false, under: false }; climbing = false
+  readonly o = { look: false, gnaw: false, under: false, mend: false, flee: false }; climbing = false; mx = 0; mz = 0; near = 0
   constructor(readonly m: CreatureMotion, readonly slot: number) {}
 }
 type Batch = { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; at: THREE.InstancedBufferAttribute; n: number }
@@ -84,8 +93,8 @@ export class CreaturePack {
   readonly root = new THREE.Group()
   /** feet come down: where the creature is, how fast it goes, how many at once. Once a landing, not once a leg */
   onStep: ((x: number, y: number, speed: number, feet: number, id: string) => void) | null = null
-  /** stones and dust: it shakes itself on the rim, its body hits the ground, its body is gone */
-  onDust: ((what: 'shake' | 'rim' | 'drop' | 'sink' | 'brake' | 'rake', x: number, y: number, a: number) => void) | null = null
+  /** stones and dust: it shakes itself on the rim, its body hits the ground, its body is gone; `mend`: a comb strokes the one at (x, y) */
+  onDust: ((what: CreatureDust, x: number, y: number, a: number) => void) | null = null
   /** the earth that one going under or coming up moves; the scene gives it, and keeps it up to date */
   mounds: SiegeMounds | null = null
   /** for the checks, and how many get the full model */
@@ -121,13 +130,17 @@ export class CreaturePack {
   set(id: string, v: CreatureView): void {
     const b = this.byId.get(id) ?? this.take(id)
     if (!b) return
-    b.x = v.x; b.z = v.y; b.vx = v.vx; b.vz = v.vy; b.face = facing(v.a); b.o.look = !!v.look; b.o.gnaw = !!v.gnaw; b.o.under = !!v.under; b.up = v.up ?? 0
+    b.x = v.x; b.z = v.y; b.vx = v.vx; b.vz = v.vy; b.face = facing(v.a); b.o.look = !!v.look; b.o.gnaw = !!v.gnaw; b.o.under = !!v.under; b.o.flee = !!v.flee; b.o.mend = !!v.mend; if (v.mend) { b.mx = v.mend.x; b.mz = v.mend.y; b.near = v.mend.near ?? MEND_AT.slinger } b.up = v.up ?? 0
   }
   /** it comes up out of a hole now, and will stand at (x, y) facing `a`, `art.rig.clips.hole` metres from the hole's middle */
   climb(id: string, x: number, y: number, a: number): void { const b = this.byId.get(id) ?? this.take(id); if (!b) return; b.x = x; b.z = y; b.vx = b.vz = 0; b.face = facing(a); b.seen = true; b.climbing = true; b.m.climb(x / b.size, y / b.size, b.face) }
   /** the warning starts, then the strike */
   strike(id: string): void { this.byId.get(id)?.m.strike() }
+  /** its charge met a wall, now */
+  wall(id: string): void { this.byId.get(id)?.m.wall() }
   hit(id: string, dx: number, dy: number): void { this.byId.get(id)?.m.hit(dx, dy) }
+  /** does a shot that flew along (dx, dy) land on its plate (SiegePlateHits)? */
+  plated(id: string, dx: number, dy: number): boolean { return this.byId.get(id)?.m.plated(dx, dy) ?? false }
   gone(id: string): void { const b = this.byId.get(id); if (b) { this.byId.delete(id); b.on = false } }
   /** It falls away from the shot. The body is its own from now on. */
   die(id: string, dx: number, dy: number): void {
@@ -147,7 +160,7 @@ export class CreaturePack {
   /** makes `n` of them behind the loading screen */
   warm(n: number): void { for (let i = this.all.length; i < Math.min(n, CREATURES + CARCASSES); i++) this.all.push(new Beast(this.art.make(this.art.rig, (i * 0.618034) % 1), i)) }
   /** what the camera sees: its middle, and half its width and depth on the ground */
-  view(x: number, y: number, halfW: number, halfH: number): void { this.cx = x; this.cz = y; this.hw = halfW + 1.5; this.hh = halfH + 1.5 }
+  view(x: number, y: number, halfW: number, halfH: number): void { this.cx = x; this.cz = y; const more = 1.5 * (this.art.rig.kind.big ?? 1); this.hw = halfW + more; this.hh = halfH + more }
 
   update(dt: number): void {
     const r = this.ranked; r.length = 0
@@ -173,7 +186,7 @@ export class CreaturePack {
         else this.told(b, t, was)
       }
       if (m.below && !b.dead) continue
-      const gone = smooth(b.age, LIE_S + 0.25, LIE_S + SINK_S) * (b.dead ? 1 : 0), light = b.light * (b.dead ? 1 - 0.42 * smooth(b.age, 0.1, 0.8) : 1)
+      const gone = smooth(b.age, LIE_S + 0.25, LIE_S + SINK_S) * (b.dead ? 1 : 0), light = b.light * (b.dead ? 1 - 0.42 * smooth(b.age, ...(this.art.rig.kind.dull ?? [0.1, 1])) : 1)
       this.put(this.batch[b.far ? 1 : 0], b, light, gone); if (sinking < 0.3) this.put(this.batch[2], b, light, gone)
     }
     this.bones.needsUpdate = this.posed > 0
@@ -186,6 +199,8 @@ export class CreaturePack {
     if (m.state === 'lie_open' && t < 0.27 && m.t >= 0.27) this.onDust?.('drop', b.x, b.z, m.yaw)
     if (m.state === 'lie_open' && t < 3.72 && m.t >= 3.72) this.onDust?.('shake', b.x, b.z, m.yaw)
     if (m.state === 'reload' && was === 'reload') for (const at of [0.17, 0.31, 0.5]) if (t < at && m.t >= at) this.onDust?.('rake', b.x, b.z, m.yaw)
+    if (m.kind.dust && m.state === was) for (const [s, at, what] of m.kind.dust) if (s === was && t < at && m.t >= at) this.onDust?.(what, b.x, b.z, m.yaw)
+    if (m.state === 'mend' && was === 'mend' && touches(b.mx - b.x, b.mz - b.z, m.yaw, b.near)) for (const at of STROKES) if (t % 1.2 < at && (m.t % 1.2 >= at || m.t % 1.2 < t % 1.2)) this.onDust?.('mend', b.mx, b.mz, m.yaw)
     if (b.climbing) { if (t < 0.16 && m.t >= 0.16) this.onDust?.('rim', b.x, b.z, m.yaw); if (t < 0.82 && m.t >= 0.82) { this.onDust?.('shake', b.x, b.z, m.yaw); b.climbing = false } }
     if (m.state === 'brake' && was === 'run') this.onDust?.('brake', b.x, b.z, m.yaw)
     if (m.landed && m.state !== 'climb_out') { let n = 0; for (let l = m.landed; l; l &= l - 1) n++; this.onStep?.(b.x, b.z, m.speed * b.size, n, b.id) }

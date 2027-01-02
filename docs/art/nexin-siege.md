@@ -395,7 +395,7 @@ By the sound rules above: real recordings, CC0 first, Epidemic second, **low and
 | Slinger | wet heave with the tail, heavy splat where the lump lands | "Gore, Splat, Impact, Drop, Loose, Bloody, Flesh, Guts, Fish 01", with a shovel of wet soil under it |
 | Moundjaw | earth moving, louder through the 1.0 s, then one thud | "Tools, Garden, Large Shovel, On Dirt, Digging"; BigSoundBank [Fall of stone](https://bigsoundbank.com/fall-of-stone-s1022.html), CC0, checked |
 | Plateback | stone dragged three times = the scrape; heavy hooves; wall hit a dull boom | "Rocks, Movement, Heavy Stone, Drag Along Hard Floor"; "Animals, Horse, Foley Stage, Horse Galloping Dirt 01", pitched down |
-| Tender | slow deep breathing, only within 8 m | "Animals, Horse, Breathing, Heavy"; "Animals, Farm, Pig, Breathing 01" |
+| Tender | none of its own | |
 | Delver | each footfall a rockfall; slow bellow once per stage; plough a long slide | "Rocks, Crash & Debris, Heavy Rock Rolling, Tumbling"; "Animals, Farm, Cow, Exterior, Close, Moo 02", slowed by half |
 | Mouth, core, surge hole | stones trickling; shutting a full rock slide. Digging grows for 15 s and is the surge's alarm: no siren | "Rocks, Crash & Debris, Rock Stone, Debris Rolling Down Avalanche" |
 | Generator | steady diesel within 15 m, rough below 66%, stumbling below 33%; dies with a collapse. **You hear how home is doing** | "Motors, Combustion, Generator, Diesel Machine, Engine Idle"; "Metal, Crash & Debris, Big Pylon Falls Over, Huge Collapse, Ground Impact" |
@@ -620,15 +620,50 @@ See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): w
 - **Slinger, two fixes:** it picks up its lump about 0.7 m ahead of its middle, and the dry splat shrinks into the ground instead of fading in dots.
 - **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts` (size per leg, a late foot comes down without a jump), `siegeCreaturePack.ts`, `siegeLumps.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
 
+### A7 Plateback (2027-01-02)
+See it: Menagerie, "Nexin Siege: plateback" (`/menagerie?pick=siege-plateback`): "Hunt: come near, scrape, charge, hit the wall", walk, stop, turn, climb out, charge at a wall and at nothing, ram, search, hit, two deaths.
+- **Model** `models/siege/plateback.glb`: near 1,939 triangles, far 528, shadow 220, 28 bones; ours, made by script. Front: one dark cracked plate in a pale worn rim, wider than the body. Back: pale soft folds and the orange patch, no plate. Contrast in the game's light at 28 px/m: steel 3.7 to 4.4, earth 2.9 to 4.0, near and far.
+- **Movement** `siegePlateback.ts` + `siegePlatebackClips.json` (12 clips, 7 gaits), on the same method. Body in numbers `PLATEBACK_KIND`; page speeds `PLATEBACK_SPEED` (walk 2.4, charge 6.75) and `PLATEBACK_TURN` (65 degrees a second) in `siegePlatebackScript.ts`. 1.1 m a round walking, 2.4 m charging. The plate nods a beat after each step.
+- **Its charge:** `strike(id)` starts `scrape` (1.1 s: rears up, slams the plate flat on the floor, drags one foreleg three times, still for the last 0.15 s), then `charge`, then `hit_wall` or `skid`, `stuck` (2.5 s), `free` (0.5 s). Only death breaks it off. In the warning its outline is at least 25% longer at all 8 headings, near and far.
+- **For the game:** call `pack.wall(id)` in the step its plate meets something that holds; the plate's edge is `PLATE_AHEAD` = 1.05 m from its middle. `SCRAPE_S` and `STUCK_S` must equal the server's times; another time means baking that one clip again. It must stand still before the warning starts. `onDust` tells `warn`, `drop`, `rake` and `wall`.
+- **My defaults, for the game-designer:** a charge that hits nothing ends in a skid, and it is stuck 2.5 s all the same. Out of its hole it comes on its side, because the plate is wider than the hole.
+- **Sounds:** 7 new `nb_*` (scrape 2, hoof 3, boom 2), CC0, all inside the bar; nobody has listened to them yet.
+- **Shared files touched, in single lines:** `siegeCreatureMotion.ts` (`turn`, `dust`, `wall()`), `siegeCreaturePack.ts`, `siegeNestStage.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
+
+### A9 Delver, its look and its walk (2027-01-02)
+Menagerie: "Nexin Siege: delver". It stands, walks, stops and turns beside a soldier and a Scuttler; its attacks, wounds and death come next.
+- **Head and share are one thing:** the boards are worn bright only at the cutting edge, bone is grown from their top back to the brow.
+- **Plate:** a middle piece and two round shoulder shields that lie loose on it (each can be shot away), then two narrower rings. **Hide** stands out pale under the rings on both flanks, and the rump lies bare.
+- **30 bones:** root, three rings, head, share, 24 in the legs. `siegeDelver.ts`, `siegeDelverClips.json`, `siegeDelverScript.ts`.
+- **Walk:** the wave runs from the front pair to the rear, so no leg ever crosses the one ahead of it; 2.4 m a round at 2.25 m/s. Each ring sinks as its own pair takes the weight.
+- **Default of ours:** it turns at 0.9 radians (52 degrees) a second, until the game-designer says another number.
+
+### Hits on the big creatures (`siegePlateHits.ts`, 2027-01-02)
+On plate: four short dull sparks (0.1 s) and six pale chips flying back at the shooter. On hide: seven dark drops that go on with the shot. `CreaturePack.plated(id, dx, dy)` says which. The Plateback's plate protects nothing until it stands after climbing out. One draw call, 96 bits at most.
+
+### A8 Tender (2027-01-02)
+See it: Menagerie, "Nexin Siege: tender" (`/menagerie?pick=siege-tender`): walk, run, flee, stop, turn, "Mend one after the other", "Find it in a pack of 15", climb out, mend, hit while it mends, search, hit, two deaths.
+- **Model** `models/siege/tender.glb`: near 1,712 triangles, far 462, shadow 192, 28 bones. Ours, made by script. About 1.2 m across with its arms. The arms are its palest part and the dome a tone darker, so a pale feathered cross stands out of a grey pack. Measured in the game's light at 28 px/m: steel 3.3 to 3.6, earth 2.7 to 3.0 (far 3.1 to 3.4 and 2.6 to 2.9). 48 of them: 3 draw calls, 1.4 ms to pose on a processor slowed four times.
+- **Movement** `siegeTender.ts` + `siegeTenderClips.json` (10 clips, 6 gaits), on the same method. 1.0 m a round at 3.75 m/s; numbers in `TENDER_KIND`, page speeds in `TENDER_SPEED`.
+- **The wave** is worked out every frame beside the clips (`WAVE_HZ`), so no change of state can stop it; only death does. Speed, turns and steps push the arms, and they swing on and settle after it stands.
+- **Mending:** `set(id, { mend: { x, y } })` with the place of the one it mends. Standing, it turns to that one, leans in, and all four arms swing round to it; the front ones stroke in turn. Flakes and a little dust come off the other one's shell at each stroke (`onDust("mend")`). Nothing else marks who is mended.
+- **Rule for the game's code:** it mends from a fixed distance between the two middles (`MEND_AT`): Scuttler 0.95 m, Slinger 1.1, Moundjaw 1.3, Plateback 1.4. It starts only within that plus 0.2 m (`MEND_MORE`), and otherwise keeps walking. While it mends, the game keeps turning it to its patient. Send `mend: { x, y, near }` with that distance: dust falls only while it faces and touches the patient (`touches()`).
+- **The five kinds together** (Scuttler, Slinger, Moundjaw, Plateback, Tender): 48 in view are 80,900 triangles with shadows and 11 draw calls, 15 at most; 15 in view are 32,400 and 10. Posing 48 takes 1.9 ms on a processor slowed four times.
+- **Hit:** only its mending breaks off (`flinch`, 0.5 s: the arms shut like a bud in a little over 0.1 s, then open). `set(id, { flee: true })` makes it run with its arms laid back. `strike()` does nothing: it has no weapon.
+- **Standing feet** that come nearer than `close` to their hip step again: in tight turns its knee whirled round. Off for the other kinds.
+- **Death:** it keeps its colour until its arms are shut (0.6 s), then dulls over 0.4 s (`dull` in its kind).
+- **No sound of its own.**
+- **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts`, `siegeCreaturePack.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, credits list. New beside them: `siegeTendShow.ts` (the page's other creatures).
+
 ### Creature speeds and warnings (set by the game-designer, 2027-01-02, for soldiers 25% slower)
 | Creature | Speed, m/s | Warning, s | Where |
 |---|---|---|---|
 | Scuttler | 5.25 | bite 0.4 | `SPEED`, `SCUTTLER_KIND` |
 | Slinger | 3.4, backing off 3.0 | 0.7 | `SLINGER_SPEED`, `SLINGER_KIND` |
 | Moundjaw | 3.75, under earth 2.6 | 1.0, bites 0.14 after it | `MOUNDJAW_SPEED`, `UNDER`, `WARN_S`, clip `bulge` |
-| Plateback | 2.4, charge 6.75, turns 65 degrees a second | scrape 1.1; stuck 2.5 | to be made |
-| Tender | 3.75 | none | to be made |
-| Delver | 2.25, plough 7.5 | sweep 1.6, scrape 1.3, comes up 1.8 | to be made |
+| Plateback | 2.4, charge 6.75, turns 65 degrees a second | scrape 1.1; stuck 2.5 | `PLATEBACK_SPEED`, `PLATEBACK_TURN`, `PLATEBACK_KIND`, `SCRAPE_S`, `STUCK_S` |
+| Tender | 3.75 | none | `TENDER_SPEED`, `TENDER_KIND` |
+| Delver | 2.25, plough 7.5 | sweep 1.6, scrape 1.3, comes up 1.8 | `DELVER_SPEED`, `DELVER_TURN`; its warnings to be made |
 
 Every speed is a value and the steps follow it. A new warning time means baking that one clip again.
 

@@ -310,7 +310,7 @@ No soldier rule changes. Asked of the first map's steps, so that it isn't rebuil
 | Slinger | rust-brown, tail is its whole outline | draw back, throw, back off | wet heave, heavy splat |
 | Moundjaw | earth-coloured, wedge head | moving earth, bulge, burst out, snap, dig in | deep earth rumble, one thud |
 | Plateback | dark plate in front, soft pale back, plain from above | scrape, charge, hit wall, stuck | stone drag, heavy hooves |
-| Tender | bone-pale, slow waving arms | reach and mend, flee | low breathing |
+| Tender | bone-pale, slow waving arms | reach and mend, flee | none of its own |
 | Delver | dark iron-blue, ochre ore stuck in its plates | sweep, scrape, plough, stuck, dig under, rise, 2 wounded stages, death | bass steps, rockfall, slow bellow |
 
 - **Original:** no eyeless long heads, second jaws, face-clinging things, mantis arms, queens or egg halls; nothing recognisable from any film or game. Each kind known in black at 35 px from 8 headings. **Generator, mouths, core:** four damage steps each, as buildings. A shut mouth is a collapsed hole.

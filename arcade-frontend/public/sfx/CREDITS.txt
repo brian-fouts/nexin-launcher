@@ -639,3 +639,17 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     boots shuffling and stepping in soil, slowed to 0.66-0.82, a low slide under them; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
   nb_scoop2.mp3: "soil_17b_boots_shuffle_tap" by sturmankin, https://freesound.org/s/278923/, CC0 + "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0 + "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0
     boots shuffling and stepping in soil, slowed to 0.66-0.82, a low slide under them; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_scrape1.mp3: "soil_17b_boots_shuffle_tap" by sturmankin, https://freesound.org/s/278923/, CC0 + "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0
+    a bag of rubble, boots shuffling in soil and a rock slide cut in three, slowed to 0.56-1.0; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_scrape2.mp3: "soil_17b_boots_shuffle_tap" by sturmankin, https://freesound.org/s/278923/, CC0 + "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0
+    a bag of rubble, boots shuffling in soil and a rock slide cut in three, slowed to 0.56-1.0; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_hoof1.mp3: "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0
+    a bag of rubble and boots in soil, slowed to 0.52-0.88; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_hoof2.mp3: "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0
+    a bag of rubble and boots in soil, slowed to 0.52-0.88; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_hoof3.mp3: "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0
+    a bag of rubble and boots in soil, slowed to 0.52-0.88; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_boom1.mp3: "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0 + "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0 + "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0
+    a bag of rubble and a full metal box slowed to 0.42-0.50, stones after it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_boom2.mp3: "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0 + "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0
+    a bag of rubble and a full metal box slowed to 0.42-0.50, stones after it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)

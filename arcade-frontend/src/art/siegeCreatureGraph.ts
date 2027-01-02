@@ -98,3 +98,33 @@ export const MOUNDJAW_DEF: AnimGraphDef = {
 export const MOUNDJAW: AnimGraph = compile(MOUNDJAW_DEF)
 export const MOUNDJAW_CLIPS = ['climb_out', 'idle', 'look', 'dig_in', 'under', 'bulge', 'burst_snap', 'lie_open', 'surface', 'die_front', 'die_back', 'hit_front', 'hit_back'] as const
 export const MOUNDJAW_GAITS = ['walk', 'run', 'brake', 'turn_l', 'turn_r'] as const
+
+/** The Tender: on top of the shared ones it runs for its life with its arms laid back (`flee`), and mends: `reach`, then
+ *  `mend` for as long as it is told. It has no weapon and no warning. Only a hit breaks its mending off, into `flinch`. */
+export const TENDER_DEF: AnimGraphDef = {
+  name: 'siege-tender', entry: 'climb_out', terminal: ['die_front', 'die_back'],
+  states: [
+    { name: 'climb_out', mode: 'once' },
+    { name: 'idle' }, { name: 'look' }, { name: 'turn_l' }, { name: 'turn_r' },
+    { name: 'walk' }, { name: 'run' }, { name: 'flee' }, { name: 'brake', exit: [BRAKE_S, 1e9] },
+    { name: 'reach', mode: 'hold' }, { name: 'mend' }, { name: 'flinch', mode: 'once' },
+    { name: 'die_front', mode: 'once' }, { name: 'die_back', mode: 'once' },
+  ],
+  edges: [
+    { from: 'climb_out', to: 'idle', fade: 0.1 },
+    { from: 'idle', to: 'turn_l', fade: 0.1 }, { from: 'turn_l', to: 'idle', fade: 0.15 },
+    { from: 'idle', to: 'turn_r', fade: 0.1 }, { from: 'turn_r', to: 'idle', fade: 0.15 },
+    { from: 'idle', to: 'walk', fade: 0.12 }, { from: 'turn_l', to: 'walk', fade: 0.12 }, { from: 'turn_r', to: 'walk', fade: 0.12 },
+    { from: 'walk', to: 'run', fade: 0.2 }, { from: 'walk', to: 'flee', fade: 0.18 }, { from: 'run', to: 'flee', fade: 0.18 }, { from: 'flee', to: 'run', fade: 0.3 },
+    { from: 'run', to: 'brake', fade: 0.1 }, { from: 'walk', to: 'brake', fade: 0.12 }, { from: 'flee', to: 'brake', fade: 0.12 },
+    { from: 'brake', to: 'walk', fade: 0.15 }, { from: 'brake', to: 'idle', fade: 0.2 },
+    { from: 'idle', to: 'look', fade: 0.25 }, { from: 'look', to: 'idle', fade: 0.25 },
+    { from: 'idle', to: 'reach', fade: 0.08 }, { from: 'turn_l', to: 'reach', fade: 0.1 }, { from: 'turn_r', to: 'reach', fade: 0.1 }, { from: 'brake', to: 'reach', fade: 0.12 },
+    { from: 'reach', to: 'mend', fade: 0.02 }, { from: 'reach', to: 'idle', fade: 0.3 }, { from: 'mend', to: 'idle', fade: 0.35 },
+    { from: 'reach', to: 'flinch', fade: 0.06 }, { from: 'mend', to: 'flinch', fade: 0.06 }, { from: 'flinch', to: 'idle', fade: 0.2 },
+    { from: '*', to: 'die_front', fade: 0.1 }, { from: '*', to: 'die_back', fade: 0.1 },
+  ],
+}
+export const TENDER: AnimGraph = compile(TENDER_DEF)
+export const TENDER_CLIPS = ['climb_out', 'idle', 'look', 'reach', 'mend', 'flinch', 'die_front', 'die_back', 'hit_front', 'hit_back'] as const
+export const TENDER_GAITS = ['walk', 'run', 'flee', 'brake', 'turn_l', 'turn_r'] as const

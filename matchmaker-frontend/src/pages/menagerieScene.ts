@@ -302,9 +302,9 @@ export class MenagerieScene {
     return this.openStage(token, new SiegeStage(this.host, view, far, () => this.clock.ms()), view === 'room' ? 'tour' : view === 'built' ? 'turn' : view === 'car' ? 'drive' : 'strafe')
   }
   /** the creatures of Nexin Siege's The Diggings (siegeNestStage.ts) */
-  private async showSiegeNest(token: number, kind: 'scuttler' | 'slinger' | 'moundjaw', far: boolean) {
+  private async showSiegeNest(token: number, kind: 'scuttler' | 'slinger' | 'moundjaw' | 'plateback' | 'tender' | 'delver', far: boolean) {
     const { SiegeNestStage } = await import('./siegeNestStage')
-    return this.openStage(token, new SiegeNestStage(this.host, kind, far, () => this.clock.ms()), kind === 'moundjaw' ? 'hunt' : kind === 'slinger' ? 'trot' : 'run')
+    return this.openStage(token, new SiegeNestStage(this.host, kind, far, () => this.clock.ms()), kind === 'tender' ? 'tend' : kind === 'delver' ? 'walk' : kind === 'plateback' ? 'rush' : kind === 'moundjaw' ? 'hunt' : kind === 'slinger' ? 'trot' : 'run')
   }
   /** its ground, nests and generator (siegeDiggingsStage.ts) */
   private async showDiggings(token: number, far: boolean) {
