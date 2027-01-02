@@ -34,6 +34,7 @@ export const ARMS_DEF: AnimGraphDef = {
   name: 'siege-arms', entry: 'aim', terminal: ['limp'],
   states: [
     { name: 'aim' }, { name: 'fire' }, { name: 'low' }, { name: 'reload', mode: 'once' }, { name: 'throw', mode: 'once' }, { name: 'knife', mode: 'once', clip: 'idle' }, { name: 'heal', clip: 'idle' }, { name: 'hit', ret: true }, { name: 'limp', mode: 'hold' },
+    { name: 'recharge', clip: 'idle' }, // an energy gun charges from his belt: no magazine, and a sprint or another gun ends it
   ],
   edges: [
     { from: 'aim', to: 'fire', fade: 0.03 }, { from: 'fire', to: 'aim', fade: 0.1 },
@@ -43,6 +44,7 @@ export const ARMS_DEF: AnimGraphDef = {
     { from: 'aim', to: 'knife', fade: 0.04 }, { from: 'fire', to: 'knife', fade: 0.04 }, { from: 'knife', to: 'aim', fade: 0.12 }, // one blow, then the gun again
     { from: 'aim', to: 'heal', fade: 0.18 }, { from: 'heal', to: 'aim', fade: 0.18 }, { from: 'hit', to: 'heal', fade: 0.18 },
     { from: '*', to: 'hit', fade: 0.06 }, { from: 'hit', to: 'aim', fade: 0.15 }, { from: 'hit', to: 'fire', fade: 0.15 }, { from: 'hit', to: 'low', fade: 0.2 }, { from: 'hit', to: 'reload', fade: 0.15 },
+    { from: 'aim', to: 'recharge', fade: 0.2 }, { from: 'recharge', to: 'aim', fade: 0.2 }, { from: 'recharge', to: 'low', fade: 0.2 }, { from: 'hit', to: 'recharge', fade: 0.15 },
     { from: '*', to: 'limp', fade: 0.1 },
   ],
 }

@@ -30,12 +30,17 @@ describe("Nexin Siege's sounds", () => {
     const n = said.length; s.at("shot", 52, 50); s.update(1 / 60); expect(said.length).toBe(n + 1); // and room comes back
   });
   it("gives every gun its own shot, a reload as long as the hands take, and keeps a blast over the gunfire", () => {
-    expect(new Set(Object.values(SHOT)).size).toBe(Object.keys(SHOT).length - 2) /* the plasma rifle and carbine borrow the sniper's until theirs are in */;
+    expect(new Set(Object.values(SHOT)).size).toBe(Object.keys(SHOT).length);
     const { s, said } = make();
     s.gun("shotgun", 50, 50, true); s.update(0.02); s.reload(1.2); s.reload(4); s.reload(1.8); s.buy();
     expect(said.map((a) => a.name.split("|")[0])).toEqual(["ns_shotgun1", "ns_reload_short", "ns_reload_long", "ns_reload", "ns_buy"]);
     said.length = 0; for (let i = 0; i < 9; i++) s.at("shot", 51, 50); s.at("boom", 52, 50); s.update(0.02);
     expect(said[0].name).toContain("ns_boom");
+  });
+  it("charges an energy gun with its own hum, as long as it takes, and lands each plasma with its own sound", () => {
+    const { s, said } = make();
+    s.reload(2.5, "plasma-rifle"); s.reload(4, "plasma"); s.reload(2, "rifle"); s.lands("plasma-carbine", 51, 50); s.update(0.02); s.lands("plasma", 51, 50); s.update(0.02); s.empty(); s.update(0.02);
+    expect(said.map((a) => a.name.split("|")[0])).toEqual(["ns_recharge", "ns_recharge_long", "ns_reload", "ns_sizzle1", "ns_burst1", "ns_empty1"]);
   });
   it("keeps an engineer's tool going without piling up", () => {
     const { s, said } = make();

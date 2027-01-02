@@ -33,15 +33,23 @@ export const GUN_ART: Record<GunName | ToolName, GunArt> = {
   hmg: { off: [-0.1, -0.34, 0.02], kick: 0.9, flash: 1.45, reload: 4, mag: true },
   launcher: { off: [-0.12, 0.1, 0.16], kick: 2, flash: 1.6, reload: 2, mag: true },
   pistol: { off: [0.06, 0.04, 0.24], kick: 0.9, flash: 0.7, reload: 1.2, mag: true },
-  plasma: { off: [0, 0, 0], kick: 1.9, flash: 1.5, reload: 3, mag: true },
+  plasma: { off: [0, 0, 0], kick: 1.9, flash: 1.5, reload: 4, mag: false },
   'plasma-rifle': { off: [0, 0, 0], kick: 0.9, flash: 0.75, reload: 2.5, mag: false }, // half the sniper's blot
   'plasma-carbine': { off: [0, 0, 0.02], kick: 0.5, flash: 0.53, reload: 2.5, mag: false },
-  'plasma-scoped': { off: [0, 0, 0], kick: 1.9, flash: 1.5, reload: 3, mag: true },
+  'plasma-scoped': { off: [0, 0, 0], kick: 1.9, flash: 1.5, reload: 4, mag: false },
   blade: { off: [0.03, -0.16, 0.2], kick: 0, flash: 0, reload: 2, mag: false },
   injector: { off: [0.06, -0.1, 0.24], kick: 0, flash: 0, reload: 2, mag: false },
   medkit: { off: [0.1, -0.22, 0.14], kick: 0, flash: 0, reload: 2, mag: false },
   welder: { off: [0.08, -0.26, 0.24], kick: 0, flash: 0, reload: 2, mag: false },
 }
+/** An energy gun's own parts, metres in the gun's frame (left, up, ahead): where its coil begins, and the lever on its left
+ *  side he pulls to charge it */
+export const COILS: Partial<Record<ArmName, { from: number; lever: readonly [number, number, number] }>> = {
+  plasma: { from: 1.09, lever: [0.06, 0.045, 0.32] }, 'plasma-scoped': { from: 1.09, lever: [0.06, 0.045, 0.32] },
+  'plasma-rifle': { from: 0.431, lever: [0.085, 0.05, 0.29] }, 'plasma-carbine': { from: 0.301, lever: [0.08, 0.05, 0.23] },
+}
+/** s: the coil is dark from the start of a recharge and comes back over this long at its end */
+export const COIL_S = 0.5
 /** s: a throw from the swing to the gun back in both hands, and when the grenade leaves the hand */
 export const THROW_S = 0.7, THROW_OUT = 0.13
 /** s: one blow with the blade, and when it lands */

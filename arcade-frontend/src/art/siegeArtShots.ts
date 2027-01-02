@@ -8,7 +8,13 @@ export const STREAK = { length: 0.62, width: 0.115, speed: 11 } as const
 export const FLASH_S = 2 / 60
 /** the plasma rifle's: metres, metres a second, and the seconds its tail hangs in the air */
 export const LANCE = { length: 1.5, width: 0.1, speed: 13, tail: 0.3 } as const
-const LANCES = 16, FLARES = 12, FLARE_S = 0.12
+/** the plasma rifle's and carbine's drops: metres, metres a second. Short and plump, round at both ends and without a tail */
+export const DROP = { 'plasma-rifle': { length: 0.45, width: 0.22 }, 'plasma-carbine': { length: 0.32, width: 0.17 }, speed: 11 } as const
+/** how big plasma's blot is, beside the sniper's at his muzzle: where a shot of each gun lands */
+export const SPLASH = { plasma: 1.5, 'plasma-rifle': 0.62, 'plasma-carbine': 0.47 } as const
+export type EnergyGun = keyof typeof SPLASH
+export const DROPS = 160, FLARES = 48
+const LANCES = 16, FLARE_S = 0.12
 const BULLETS = 256, BITS = 360, FLASHES = 24
 
 const SPARK = new THREE.Color('#ffdb95'), HOT = new THREE.Color('#ff9a3c')
@@ -26,6 +32,8 @@ export class SiegeShots {
   private f = new Float32Array(FLASHES * 6).fill(9); private fi = 0
   // plasma bolts told of this frame (x, y, z, dx, dz, run), and their flares: x, y, z, angle, age, size
   private lance: THREE.InstancedMesh; private tail: THREE.InstancedMesh; private flare: THREE.InstancedMesh
+  // the other two guns' drops told of this frame: x, y, z, dx, dz, run, 0 rifle / 1 carbine
+  private plump: THREE.InstancedMesh; private d = new Float32Array(DROPS * 7); private dn = 0
   private l = new Float32Array(LANCES * 6); private ln = 0; private g = new Float32Array(FLARES * 6).fill(9); private gi = 0
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private s = new THREE.Vector3(); private v = new THREE.Vector3()
   private seed = 1
@@ -45,10 +53,12 @@ export class SiegeShots {
       f.renderOrder = 22; f.frustumCulled = false; f.count = 0; this.root.add(f); this.flash.push(f)
     }
     const glow = (g: THREE.BufferGeometry, n: number, order: number) => { const i = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }), n); i.renderOrder = order; i.frustumCulled = false; i.count = 0; this.root.add(i); return i }
-    this.tail = glow(strips([[[0, 0.5, 0.55], [-1, 0.12, 0]]], ['#c04fd6']), LANCES, 20); this.lance = glow(strips(LANCE_SHAPE, LANCE_PAINT), LANCES, 21); this.flare = glow(burst(), FLARES, 22)
+    this.tail = glow(strips([[[0, 0.5, 0.55], [-1, 0.12, 0]]], ['#c04fd6']), LANCES, 20); this.lance = glow(strips(LANCE_SHAPE, LANCE_PAINT), LANCES, 21); this.flare = glow(burst(), FLARES, 22); this.plump = glow(plump(), DROPS, 21)
   }
   /** a plasma bolt this frame: its point at (x, z), flying along (dx, dz), `run` metres from the muzzle */
   bolt(x: number, y: number, z: number, dx: number, dz: number, run: number): void { if (this.ln < LANCES) { const d = Math.hypot(dx, dz) || 1; this.l.set([x, y, z, dx / d, dz / d, run], this.ln++ * 6) } }
+  /** the same for the plasma rifle and the carbine: one drop, its front at (x, z) */
+  drop(x: number, y: number, z: number, dx: number, dz: number, run: number, gun: keyof typeof SPLASH = 'plasma-rifle'): void { if (this.dn < DROPS) { const d = Math.hypot(dx, dz) || 1; this.d.set([x, y, z, dx / d, dz / d, run, gun === 'plasma-carbine' ? 1 : 0], this.dn++ * 7) } }
   /** plasma leaves a muzzle, or bursts where it hit (then it flies back along (dx, dz)) */
   flares(x: number, y: number, z: number, dx: number, dz: number, size = 1): void { this.g.set([x, y, z, Math.atan2(dx, dz), 0, size], (this.gi++ % FLARES) * 6) }
   private r(): number { this.seed = (Math.imul(this.seed, 1103515245) + 12345) & 0x7fffffff; return this.seed / 0x7fffffff }
@@ -87,7 +97,7 @@ export class SiegeShots {
   }
   /** a rocket's flame, short and ragged, this frame only */
   flame(x: number, y: number, z: number, dx: number, dz: number): void { const f = this.f, o = (this.fi++ % FLASHES) * 6; f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = Math.atan2(-dx, -dz); f[o + 4] = FLASH_S * 0.99; f[o + 5] = 1.1 + this.r() * 0.5 }
-  clear(): void { this.b.fill(0); this.p.fill(0); this.f.fill(9); this.g.fill(9); this.on = this.ln = 0; this.update(0) }
+  clear(): void { this.b.fill(0); this.p.fill(0); this.f.fill(9); this.g.fill(9); this.on = this.ln = this.dn = 0; this.update(0) }
 
   /** `onHit` is told where a bullet ended */
   update(dt: number, onHit?: (x: number, y: number, z: number, dx: number, dz: number) => void): void {
@@ -110,6 +120,13 @@ export class SiegeShots {
     }
     if (this.ln) this.lance.instanceMatrix.needsUpdate = this.tail.instanceMatrix.needsUpdate = true
     this.ln = 0
+    this.plump.count = this.dn
+    for (let i = 0; i < this.dn; i++) {
+      const o = i * 7, a = this.d, k = DROP[a[o + 6] ? 'plasma-carbine' : 'plasma-rifle'], len = Math.min(k.length, Math.max(k.width, a[o + 5])) // it comes out of the muzzle
+      this.plump.setMatrixAt(i, this.m.compose(this.v.set(a[o] - (a[o + 3] * len) / 2, a[o + 1], a[o + 2] - (a[o + 4] * len) / 2), this.q.setFromEuler(this.e.set(0, Math.atan2(a[o + 3], a[o + 4]), 0)), this.s.set(k.width, 1, len)))
+    }
+    if (this.dn) this.plump.instanceMatrix.needsUpdate = true
+    this.dn = 0
     let u = 0
     for (let i = 0; i < FLARES; i++) { const o = i * 6, a = this.g, t = a[o + 4] / FLARE_S; if (t >= 1) continue; const s = a[o + 5] * (0.55 + 0.6 * Math.sqrt(t)) * (t > 0.6 ? (1 - t) * 2.5 : 1); this.flare.setMatrixAt(u++, this.m.compose(this.v.set(a[o], a[o + 1], a[o + 2]), this.q.setFromEuler(this.e.set(0, a[o + 3], 0)), this.s.set(i % 2 ? s : -s, 1, s))); a[o + 4] += dt }
     this.flare.count = u; if (u) this.flare.instanceMatrix.needsUpdate = true
@@ -146,6 +163,16 @@ const LANCE_SHAPE = [[[0.06, 0], [-0.2, 0.15, 0.8], [-1.05, 0.13, 0.7], [-1.6, 0
 function strips(shapes: number[][][], paint: string[]): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], c = new THREE.Color()
   shapes.forEach((s, i) => { c.set(paint[i]); for (let k = 0; k + 1 < s.length; k++) { const [a, w, o = 1] = s[k], [b, v, p = 1] = s[k + 1]; for (const [x, z, t] of [[-w, a, o], [w, a, o], [v, b, p], [-w, a, o], [v, b, p], [-v, b, p]]) { pos.push(x, 0, z); col.push(c.r, c.g, c.b, t) } } })
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); return g
+}
+/** the plump drop, one long and one wide: a dark edge, its magenta skin and a white core over half as wide, 36 triangles */
+function plump(): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], c = new THREE.Color()
+  for (const [paint, w, l] of [['#33123c', 0.68, 0.59], ['#e06cf0', 0.5, 0.5], ['#ffffff', 0.3, 0.36]] as const) {
+    c.set(paint)
+    const N = 14, at = (i: number) => { const a = ((i + 0.5) / N) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); return [Math.sign(x) * Math.abs(x) ** 0.75 * w, 0, Math.sign(z) * Math.abs(z) ** 0.9 * l] }
+    for (let i = 1; i + 1 < N; i++) for (const k of [0, i, i + 1]) { pos.push(...at(k)); col.push(c.r, c.g, c.b, 1) }
+  }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); return g
 }
 /** plasma at a muzzle or where it hit: a soft uneven blot thrown forward, white in the middle, gone to nothing at its edge */
