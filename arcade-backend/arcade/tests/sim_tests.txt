@@ -329,6 +329,7 @@ arcade/tests/test_skimmer.py::test_bot_match_builds_only_the_fixed_fields[crossi
 arcade/tests/test_skimmer.py::test_bot_match_builds_only_the_fixed_fields[orbital]
 arcade/tests/test_skimmer.py::test_bot_match_builds_only_the_fixed_fields[relay-neutral]
 arcade/tests/test_skimmer.py::test_bot_match_builds_only_the_fixed_fields[relay-switches]
+arcade/tests/test_skimmer.py::test_better_bots_judge_faster_and_better_and_nobody_dithers
 arcade/tests/test_skimmer.py::test_bots_get_round_wall_corners[Orbital Yards]
 arcade/tests/test_skimmer.py::test_bots_get_round_wall_corners[Relay Station]
 arcade/tests/test_skimmer.py::test_bots_never_drop

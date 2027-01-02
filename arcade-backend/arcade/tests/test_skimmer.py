@@ -5020,7 +5020,7 @@ def test_better_bots_judge_faster_and_better_and_nobody_dithers():
     for skill in sk.SKILLS:
         g = six_a_side({"arena": "Orbital Yards", "bot_skill": skill}, 2)
         kinds, changes, last, alive = set(), 0, {}, 0
-        for _ in range(60 * 30):  # the first wave lands after some 25 s: a minute shows the other jobs too
+        for _ in range(90 * 30):  # waves of bots that gather first: 90 s shows the other jobs too
             g.step(DT)
             for s in g.skiffs.values():
                 if not s.alive:
