@@ -2,7 +2,6 @@
 // match the server recorded: siegeHunt.fixture.json). Which stage it is, what stands on the map and how whole it is, and the creatures: shown as
 // people are, three steps behind on the way they really went (siegeWorld.ts Others), with what each was doing at that moment.
 import { KERB, type MapFile, type SiegeMap } from "./siegeMapLogic";
-import type { Selection } from "./hudLogic";
 import type { TeamCol } from "./hudLogic";
 import { OWN, clock, plain, type Line, type Person } from "./siegeHudLogic";
 import { BUILD_REACH } from "./siegeGear";
@@ -85,6 +84,12 @@ export class Places {
   }
   /** What your shots end at here. */
   foes(s: Stage | null): Foe[] { const out: Foe[] = []; if (s?.nest) for (const p of this.all.values()) if (p.side === s.nest && (p.kind === "mouth" || p.kind === "core") && p.health > 0) out.push({ x: p.x, y: p.y, r: p.r, thing: true }); return out; }
+  /** Did a shot that ended at (x, y) hit a mouth or a core? */
+  near(x: number, y: number): boolean { for (const p of this.all.values()) if ((p.kind === "mouth" || p.kind === "core") && Math.hypot(p.x - x, p.y - y) < p.r + 0.5) return true; return false; }
+  /** What the small map shows: the generator, and what this stage is about. */
+  marks(s: Stage | null): Place[] {
+    return [...this.all.values()].filter((p) => p.kind === "generator" || (s?.nest === p.side && ((p.kind === "mouth" && p.health > 0) || (p.kind === "core" && p.open && p.health > 0))) || (p.kind === "hole" && !!s?.holes.includes(p.side)));
+  }
   /** Is there an ammo crate to buy at? */
   crate(x: number, y: number): boolean { for (const p of this.all.values()) if (p.kind === "crate" && (p.x - x) ** 2 + (p.y - y) ** 2 <= CRATE_M ** 2) return true; return false; }
   /** What an engineer could repair from here. */
@@ -153,19 +158,18 @@ const STAND = 0.3;
 const climbed = (h: Place, p: { x: number; y: number }): number => Math.min(CLIMB, CLIMB * Math.max(Math.abs(p.x - h.x), Math.abs(p.y - h.y)) / (h.kind === "mouth" ? 1.5 : 1));
 
 // ------------------------------------------------------------------ the words
-/** What the top bar says, all match long. `t`: now, s. */
-export function stageLine(s: Stage, rules: HuntRules, f: MapFile, t: number): Line {
-  const left = Math.max(0, Math.ceil(s.ends * DT - t)), from = s.holes.length === 3 ? "from three sides" : `from the ${list(s.holes)}`;
-  if (s.kind === PUSH) return s.open || s.broken ? { text: `${s.name}: the core is open, destroy it`, kind: "good" } : { text: `${s.name}, ${s.nest} nest: ${shutOf(s.shut)} of 3 mouths shut`, kind: "normal" };
-  if (s.kind === DIG) return { text: `They dig in ${from} in ${left} s`, kind: "warn" };
-  if (s.kind === SURGE) return { text: `${s.name} ${from}: ${s.left}% left`, kind: "warn" };
-  const next = rules.stages[s.at + 1], nest = modeOf(f).nests[rules.stages.slice(0, s.at + 1).filter(([k]) => k === PUSH).length];
-  return { text: next ? `${next[1]} in ${left} s${next[0] === PUSH ? `: the ${nest} nest` : ""}` : `${s.name}: ${clock(left)}`, kind: "normal" };
+/** What the top bar says, all match long. `t`: now, s. At 1280 there is room for 28 letters. */
+export function stageLine(s: Stage, rules: HuntRules, _f: MapFile, t: number): Line {
+  const left = Math.max(0, Math.ceil(s.ends * DT - t)), from = s.holes.length > 2 ? "all sides" : list(s.holes), next = rules.stages[s.at + 1];
+  if (s.kind === PUSH) return s.open || s.broken ? { text: "The core is open: destroy it", kind: "good" } : { text: `${s.nest![0].toUpperCase()}${s.nest!.slice(1)} nest: ${shutOf(s.shut)} of 3 holes shut`, kind: "normal" };
+  if (s.kind === DIG) return { text: `Surge in ${left} s: ${from}`, kind: "warn" };
+  if (s.kind === SURGE) return { text: `${s.name}, ${from}: ${s.left}%${s.holes.length > 1 ? "" : " left"}`, kind: "warn" };
+  return { text: next ? `${next[1]} in ${left} s` : `${s.name}: ${clock(left)}`, kind: "normal" };
 }
 /** The status box while you have nothing else to do: what to do now. */
-export function huntHint(s: Stage | null, cls: string): Selection & { title: string; text: string } {
-  const text = !s ? "" : s.kind === PUSH ? (s.open ? "Shoot the core of the nest until it breaks" : `Shoot the mouths of the ${s.nest} nest: creatures climb out of them`)
-    : s.kind === DIG ? "Go back to the generator. It must not break" : s.kind === SURGE ? "Keep the creatures away from the generator" : "Get ready at the camp. The generator must not break";
+export function huntHint(s: Stage | null, cls: string): { title: string; text: string } {
+  const text = !s ? "" : s.kind === PUSH ? (s.open ? "Shoot the core of the nest until it breaks" : "Shoot the holes that the creatures climb out of")
+    : s.kind === DIG ? "Go back to the generator. It must not break" : s.kind === SURGE ? "Keep the creatures off the generator" : "Get ready. The generator must not break";
   return { title: cls, text };
 }
 /** Somebody that a creature killed, as the log tells it. */
@@ -180,9 +184,9 @@ export function crew(people: readonly Person[], me: number, cap: number): TeamCo
   const col = (rows: Person[], name: string): TeamCol => ({ name, color: OWN, score: "Kills  Deaths", rows: rows.map((p) => ({ name: plain(p.name), color: OWN, score: `${p.kills}  ${String(p.deaths).padStart(4, "\u2007")}`, me: p.n === me })) });
   return [col(top.slice(0, cap), all.length > 1 ? "Your side" : "You"), ...(top.length > cap ? [col(top.slice(cap), "")] : [])];
 }
-/** Money for creatures comes with every one of them: one line in the log every two seconds says how much. */
+/** Money for creatures comes with every one of them: one line in the log every five seconds says how much. */
 export class Purse {
   private sum = 0; private due = 0;
-  add(n: number, t: number): void { if (!this.sum) this.due = t + 2; this.sum += n; }
+  add(n: number, t: number): void { if (!this.sum) this.due = t + 5; this.sum += n; }
   take(t: number): number { if (!this.sum || t < this.due) return 0; const n = this.sum; this.sum = 0; return n; }
 }

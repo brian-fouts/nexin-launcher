@@ -26,9 +26,9 @@ describe("Bug Hunt, as the server tells it", () => {
     expect(rec.stages.map((_, i) => st(i)).map((s) => [s.name, s.nest, shutOf(s.shut), s.open, s.holes.join()])).toEqual([["Ready", null, 0, false, ""], ["Push 1", "west", 0, false, ""], ["Push 1", "west", 1, false, ""], ["Push 1", "west", 2, false, ""],
       ["Push 1", "west", 3, true, ""], ["Surge 1", null, 0, false, "west"], ["Surge 1", null, 0, false, "west"]]);
     const say = (i: number, t: number) => stageLine(st(i), rules, file, t).text;
-    expect([say(0, 20), say(1, 30), say(3, 30), say(4, 30), say(5, 12), say(6, 30)]).toEqual(["Push 1 in 5 s: the west nest", "Push 1, west nest: 0 of 3 mouths shut", "Push 1, west nest: 2 of 3 mouths shut", "Push 1: the core is open, destroy it", "They dig in from the west in 11 s", "Surge 1 from the west: 100% left"]);
-    expect(stageLine({ ...st(6), holes: ["west", "north"], left: 40 }, rules, file, 30).text).toBe("Surge 1 from the west and north: 40% left");
-    for (let i = 0; i < 7; i++) { expect(say(i, 0).length).toBeLessThan(46); expect(huntHint(st(i), "Rifleman").text.length).toBeGreaterThan(10); expect(huntHint(st(i), "Rifleman").text).not.toMatch(/flag/i); }
+    expect([say(0, 20), say(1, 30), say(3, 30), say(4, 30), say(5, 12), say(6, 30)]).toEqual(["Push 1 in 5 s", "West nest: 0 of 3 holes shut", "West nest: 2 of 3 holes shut", "The core is open: destroy it", "Surge in 11 s: west", "Surge 1, west: 100% left"]);
+    const two = { ...st(6), holes: ["west", "north"], left: 100 }, all = { ...two, holes: ["west", "north", "east"] }; expect(stageLine(two, rules, file, 30).text).toBe("Surge 1, west and north: 100%"); expect(stageLine(all, rules, file, 30).text).toBe("Surge 1, all sides: 100%");
+    for (let i = 0; i < 7; i++) { expect(say(i, 0).length).toBeLessThan(29); const h = huntHint(st(i), "Rifleman").text; expect(h.length).toBeGreaterThan(10); expect(h.length).toBeLessThan(50); expect(h).not.toMatch(/flag/i); }
   });
   it("knows how whole everything is that stands there", () => {
     const p = new Places(file), at = (n: string) => p.all.get(n)!; for (const u of updates) p.told(u.q);
@@ -78,5 +78,5 @@ describe("the words", () => {
   it("show everybody on one side, always with you", () => {
     expect(crew([p(1, 2)], 1, 5).map((c) => c.name)).toEqual(["You"]); const c = crew(Array.from({ length: 24 }, (_, i) => p(i + 1, 24 - i)), 24, 5); expect(c.map((q) => q.rows.length)).toEqual([5, 5]); expect(c[1].rows.at(-1)!.me).toBe(true); expect(c[0].rows[0].name).toBe("Ann 1");
   });
-  it("add up the money for creatures for two seconds", () => { const q = new Purse(); q.add(4, 1); q.add(4, 2); expect(q.take(2.5)).toBe(0); expect(q.take(3)).toBe(8); expect(q.take(9)).toBe(0); });
+  it("add up the money for creatures for five seconds", () => { const q = new Purse(); q.add(4, 1); q.add(4, 2); expect(q.take(5.5)).toBe(0); expect(q.take(6)).toBe(8); expect(q.take(9)).toBe(0); });
 });

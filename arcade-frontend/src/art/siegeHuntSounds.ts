@@ -55,7 +55,7 @@ export class SiegeHuntSounds implements DigEars {
     if (!this.asks.length) return;
     this.asks.sort((a, b) => Number(b.mine) - Number(a.mine) || b.gain - a.gain);
     for (const a of this.asks) {
-      const small = SMALL.has(a.k); if (this.ends.filter((e) => e.small === small).length >= (small ? CREATURE_VOICES : LAND_VOICES)) continue;
+      const small = SMALL.has(a.k); if (!a.mine && this.ends.filter((e) => e.small === small).length >= (small ? CREATURE_VOICES : LAND_VOICES)) continue;
       this.ends.push({ small, till: this.t + (HOLD[a.k] ?? 0.4) }); this.out(HUNT_CLIPS[a.k].join("|"), { vol: a.gain, pan: a.pan, gap: 0 });
     }
     this.asks.length = 0;

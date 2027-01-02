@@ -13,6 +13,7 @@ import { stepOf } from "./siegeKitNest";
 import type { Land } from "./siegeKitEarth";
 import type { MapPicture } from "./siegeMapArt";
 import { NestWorks, type NestEvent } from "./siegeNestWorks";
+export { SiegeHuntSounds } from "./siegeHuntSounds"; // one download with this file
 import type { ScenePart, SiegeScene } from "./siegeScene";
 
 export interface DigArt { earth: EarthArt; scuttler: CreatureArt }

@@ -1,7 +1,7 @@
 """One game on this machine without the launcher, for local play tests (scripts/tanks-play.mjs):
 `python -m arcade.tools.local_game nexin-tanks 8035`. The ticket is the player's name. Listens on 127.0.0.1 only.
 LOCAL_SETTINGS='{"flags": 2}' are the match's settings, LOCAL_MATES="Test Bo" who is in Test Ann's team. For Nexin Siege, SIEGE_TIME_S=60 shortens the match, SIEGE_MONEY is what
-everybody starts with, and what a step and an
+everybody starts with, SIEGE_STAGE=2 begins a Bug Hunt (SIEGE_HUNT=1) at that stage, SIEGE_SWARM=1 fills it with bots to 24 soldiers and sends as many creatures as there may be; what a step and an
 update cost is printed every ten seconds."""
 import json
 import os
@@ -36,6 +36,7 @@ def siege_local(limit: float | None):
         if limit:
             self.time = limit
     siege_modes.Flags.__init__ = init
+    hunt_local(limit)
 
     def timed(name, f):
         def run(self, *a):
@@ -50,6 +51,24 @@ def siege_local(limit: float | None):
             return out
         return run
     siege.Game.step, siege.Game.view_text = timed("step", step), timed("update", text)
+
+
+def hunt_local(limit: float | None):
+    """Bug Hunt for a play test."""
+    from arcade.games import siege_hunt, siege_hunt_data
+    begin, strength, stage, swarm = siege_hunt.Hunt.start, siege_hunt.Hunt._strength, int(os.environ.get("SIEGE_STAGE") or 0), bool(os.environ.get("SIEGE_SWARM"))
+
+    def start(self):
+        begin(self)
+        if limit:
+            self.time = limit
+        while self.at < stage:
+            self._next()
+    siege_hunt.Hunt.start = start
+    if swarm:
+        siege_hunt.Hunt.fill = lambda self, soldiers: siege_hunt_data.CROWD
+        siege_hunt.Hunt.bots = lambda self, people: siege_hunt_data.CROWD - people
+        siege_hunt.Hunt._strength = lambda self: max(strength(self), 23.8)
 
 
 def main(slug: str, port: int):

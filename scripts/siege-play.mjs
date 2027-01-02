@@ -21,13 +21,15 @@
 //   --plasma a rifleman buys the plasma rifle with its core, shoots at an enemy, his gun turret and a wall, runs dry and recharges, once cut
 //            short by the pistol; then a medic shoots with the carbine
 //   --full   twelve players plus bots up to 24
+//   --hunt   Bug Hunt (docs/arcade/nexin-siege-bug-hunt.md): one player, or two with --two, play it to the win; with --lose they stay away from
+//            the generator; --stage 2 begins there; --bots 3; --swarm: 24 soldiers and all the creatures there may be, for --secs, for the frame times
 // Usage: node scripts/siege-play.mjs --look --out DIR [--python PATH] [--w 1920 --h 1080] [--ping 100] [--flags 3]
 import { spawnSync as harnessSpawn } from "node:child_process";
 import { realpathSync as harnessReal } from "node:fs";
 import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
 if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: nothing outlives this script
   const h = harnessPath(new URL("harness.sh", import.meta.url));
-  process.exit(harnessSpawn(h, ["--max", "6m", "--", process.execPath, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+  process.exit(harnessSpawn(h, ["--max", process.argv.includes("--hunt") ? "9m" : "6m", "--", process.execPath, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
 }
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -38,11 +40,12 @@ const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) 
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") || has("--throw") || has("--build") || has("--hide") || has("--ammo") || has("--plasma") ? 0 : has("--full") ? 24 : 12 };
+if (has("--hunt")) Object.assign(settings, { map: "The Diggings", bots: opt("--bots", "0") });
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 let session = "";
 const serve = () => { const b = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-siege", String(port)], { cwd: path.join(root, "arcade-backend"),
-  env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), LOCAL_SETTINGS: JSON.stringify(settings), SIEGE_TIME_S: has("--limit") ? "45" : "", LOCAL_MATES: has("--build") || has("--hide") ? "Test Bo" : "", SIEGE_MONEY: opt("--money", has("--blast") || has("--plasma") ? "3000" : has("--hide") || has("--ammo") ? "1000" : "") }, stdio: ["ignore", "pipe", "inherit"] });
+  env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), LOCAL_SETTINGS: JSON.stringify(settings), SIEGE_TIME_S: has("--limit") ? "45" : "", ...(has("--hunt") ? { SIEGE_HUNT: "1", SIEGE_STAGE: opt("--stage", ""), SIEGE_SWARM: has("--swarm") ? "1" : "" } : {}), LOCAL_MATES: has("--two") || has("--build") || has("--hide") ? "Test Bo" : "", SIEGE_MONEY: opt("--money", has("--blast") || has("--plasma") ? "3000" : has("--hide") || has("--ammo") ? "1000" : "") }, stdio: ["ignore", "pipe", "inherit"] });
   b.stdout.on("data", (d) => { process.stdout.write(d); session = /session ([0-9a-f-]{36})/.exec(String(d))?.[1] ?? session; }); return b; };
 let back = serve();
 const dev = await devServer(), c = chrome(["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost"]); // no name resolves: a way back leads to the live launcher, and nothing here may reach it
@@ -329,5 +332,35 @@ async function full() {
   while (Date.now() < end) { await Promise.all(ps.map(async (p) => { p.flag = (await act(p, ...n0(p), { sprint: true })).flag; })); if (++k % 30 === 0) await ps[0].shot(`f-${String(k / 30).padStart(2, "0")}`); await sleep(40); }
   console.log("people", await ps[0].js("[...__siege.people.values()].map(p=>p.name+':'+p.team).join(' ')")); for (const p of ps.slice(0, 3)) await numbers(p); for (const p of ps) await fine(p);
 }
-try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--throw")) await lob(); else if (has("--blast")) await blast(); else if (has("--build")) await build(); else if (has("--hide")) await hide(); else if (has("--ammo")) await ammo(); else if (has("--plasma")) await plasma(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
+/** One thought of somebody in a Bug Hunt: shoots at the creature nearest to him, or at a mouth or the core; else goes where the stage wants him. */
+async function hunter(p) {
+  const n = await p.js(`(()=>{const q=__siege,h=q.hunt(),p=q.pos(),s=h.stage,at=(o)=>[o.x,o.y,...q.screen(o.x,o.y),Math.hypot(o.x-p.x,o.y-p.y),q.fog().sees(o.x,o.y)];return {x:p.x,y:p.y,t:q.time(),alive:q.me.alive,hp:q.me.health,spare:q.me.s.spare,kind:s?.kind,bugs:h.beasts.dots().map(at),targets:h.places.foes(s).filter(f=>{const c=[...h.places.all.values()].find(a=>a.x===f.x&&a.y===f.y);return c.open}).map(at),gen:h.places.generator.health,line:document.querySelector('.hud-msg')?.innerText}})()`);
+  if (!n.alive || n.kind === undefined) { for (const k of ["w", "a", "d", "s", "S"]) await p.key(k, false); await p.fire(false); return n; }
+  const near = (l, m) => l.filter((b) => b[4] < m && b[5]).sort((a, b) => a[4] - b[4])[0], bug = near(n.bugs, 11), foe = bug ?? (n.kind === 1 ? near(n.targets, 9) : null), flip = Math.floor(n.t * 1.2) % 2 === 0;
+  if (foe && !has("--lose")) { await p.key("S", false); await p.over(foe[2], foe[3]); await p.fire(true); const back = bug && foe[4] < 4; await p.key("w", !bug && foe[4] > 6); await p.key("s", !!back); await p.key("d", !!bug && flip); await p.key("a", !!bug && !flip); return n; }
+  for (const k of ["a", "d", "s"]) await p.key(k, false); await p.fire(false);
+  const mouth = [...n.targets].sort((a, b) => a[4] - b[4])[0], to = has("--lose") ? [14, 50] : n.kind === 1 ? (n.spare === 0 ? [28.5, 46.2] : mouth) : n.kind === 0 ? [44, 76] : [46.5, 79.5], w = to && await p.js(`__way(${to[0]},${to[1]})`);
+  if (!w || w.far < 0.6) { await p.key("w", false); await p.key("S", false); return n; }
+  const cx = W / 2, cy = 91 + (H - 285) / 2, d = Math.hypot(w.at[0] - cx, w.at[1] - cy) || 1; await p.over(cx + ((w.at[0] - cx) / d) * 190, cy + ((w.at[1] - cy) / d) * 190); await p.key("w", true); await p.key("S", w.far > 8); return n;
+}
+const ending = (p) => p.js("document.querySelector('.overlay:not(.hidden)')?.innerText ?? ''");
+async function bugHunt() {
+  const ps = [await page("Test Ann")]; await sleep(300); await ps[0].shot("h0-loading"); if (has("--two")) ps.push(await page("Test Bo")); await arrive(...ps); await sleep(500); const ann = ps[0], b0 = await box(ann); await ann.shot("h1-start");
+  const pics = Object.fromEntries(Object.entries({ climb: "q.state===1", warns: "q.state===2", leaps: "q.state===3", gnaws: "q.state===5", many: "false" }).map(([k, v]) => [k, v])), took = new Set(), lines = new Set(), t0 = Date.now(), most = Number(opt("--secs", 480)) * 1000; const cuts = new Set(); let was = -1, k = 0, low = 1, deaths = 0, alive = true, end = "", swarm = 0;
+  if (has("--swarm")) await ann.js("__siege.perf.ms.length=__siege.perf.gap.length=0");
+  while (Date.now() - t0 < most && !end) {
+    const ns = await Promise.all(ps.map(hunter)), n = ns[0]; lines.add((n.line ?? "").replace(/\d+/g, "N")); low = Math.min(low, n.gen ?? 1); if (alive && !n.alive) { deaths++; await sleep(200); await ann.shot(`h-dead-${deaths}`); } alive = n.alive;
+    if (n.kind !== was) { was = n.kind; console.log(`${n.t.toFixed(0)} s: ${n.line}`); await sleep(250); await ann.shot(`h2-stage-${was}`); }
+    const seen = await ann.js(`(()=>{const c=__siege.pos(),b=[...__siege.hunt().beasts.others.men.values()].filter(m=>!m.ghost&&Math.hypot(m.x-c.x,m.y-c.y)<9);return [b.map(m=>m.n).length,...[1,2,3,5].map(s=>b.some(m=>__siege.hunt().dig.pack.state(String(m.n))===({1:'climb_out',2:'crouch',3:'hop_bite',5:'gnaw'})[s]))]})()`); swarm = Math.max(swarm, seen[0]);
+    for (const [i, name] of ["climb", "warns", "leaps", "gnaws"].entries()) if (seen[i + 1] && !took.has(name)) { took.add(name); await ann.shot(`h3-${name}`); } if (seen[0] >= 4 && !took.has("many")) { took.add("many"); await ann.shot("h3-many"); }
+    for (const t of await ann.js(`[...document.querySelectorAll('.hud-msg,.hud-msg *,.cmdbar *')].filter(x=>!x.children.length&&x.textContent.trim()&&x.scrollWidth>x.clientWidth+1&&getComputedStyle(x).textOverflow==='ellipsis').map(x=>x.textContent)`)) cuts.add(t);
+    if (++k % 90 === 0) await ann.shot(`h4-play-${String(k / 90).padStart(2, "0")}`); end = (await ending(ann)).replace(/\s+/g, " ").trim(); await sleep(50);
+  }
+  for (const p of ps) { for (const q of [...p.down]) await p.key(q, false); await p.fire(false); } await sleep(500); await ann.shot("h5-end");
+  console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s, ${deaths} deaths, generator at its lowest ${Math.round(low * 100)}%, near him at most ${swarm}, pictures of ${[...took]}; the bar said: ${[...lines].join(" / ")}`);
+  check("every line fits its place", !cuts.size, [...cuts].join(" / "));
+  if (!has("--swarm")) check(has("--lose") ? "the generator breaks and the match is lost" : "the match is won", has("--lose") ? /lost|lose|generator/i.test(end) && !/won/i.test(end) : /won|win|quiet/i.test(end), end.slice(0, 220));
+  check("no box of the HUD moved or changed size", (await box(ann)) === b0, `${b0} -> ${await box(ann)}`); for (const p of ps) { await numbers(p); await fine(p); }
+}
+try { if (has("--hunt")) await bugHunt(); else if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--throw")) await lob(); else if (has("--blast")) await blast(); else if (has("--build")) await build(); else if (has("--hide")) await hide(); else if (has("--ammo")) await ammo(); else if (has("--plasma")) await plasma(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);

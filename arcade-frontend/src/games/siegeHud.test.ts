@@ -36,6 +36,19 @@ describe("Nexin Siege's HUD", () => {
     const tiles = dom.hud.all("cmdtile"); expect(tiles.length).toBe(6); dom.dispatch(tiles[1], "click"); expect(keys).toEqual(["KeyQ"]); h.mini.getBoundingClientRect = () => ({ left: 0, top: 0, width: 146, height: 146 }); dom.dispatch(h.mini, "click", { clientX: 130, clientY: 12 }); expect(picked).toEqual([1]);
     expect(words(dom.hud)).not.toMatch(/share|invite/i);
   });
+  it("says everything about a Bug Hunt in the bars: the stage, the generator, what to do, and everybody's kills", () => {
+    const sizes = () => dom.hud.children.filter((c) => !c.hidden).map((c) => c.className.split(" ")[0]);
+    const hunt = (o: any = {}) => ({ line: { text: "Push 1, west nest: 1 of 3 mouths shut", kind: "normal" }, generator: 0.734, hint: { title: "Rifleman", text: "Shoot the mouths of the west nest" }, crew: [{ name: "Your side", color: "", score: "Kills  Deaths", rows: [{ name: "Ann", color: "", score: "7  1", me: true }] }], ...o });
+    const see = (q: any, me: any = {}) => { h.view({ people, teams: new Map(), match: { flags: [], holder: -1, count: 0, need: 0 }, me: 1, mine: 0, t: 60, time: 1200, unlock: 0, self: { ...self, ...me }, energy: 40, tired: false, need: 33, pack, other: 1, thrown: 0, kitting: 0, hunt: q }); h.shell.fit(); };
+    see(hunt()); const [top, bar] = dom.hud.children; expect(words(top)).toMatch(/1 of 3 mouths shut/); expect(words(top)).toMatch(/Generator.*74%/); expect(words(top)).toMatch(/19:00/); expect(words(dom.hud)).not.toMatch(/flag/i);
+    expect(words(bar)).toMatch(/Shoot the mouths of the west nest/); expect(words(bar)).toMatch(/Your side/); expect(sizes()).toEqual(["hud-top", "cmdbar"]);
+    h.note({ text: "A Scuttler got you", kind: "warn" }); h.paid("bug", 12); h.paid("nest", 50); see(hunt(), { alive: false, back: 7, health: 0 }); expect(words(bar)).toMatch(/A Scuttler got you/); expect(words(bar)).toMatch(/Creatures: \+12/); expect(words(bar)).toMatch(/Nest shut: \+50/); expect(words(bar)).toMatch(/Back in 7 s.*at the camp/); expect(words(bar)).not.toMatch(/1-4|corner/);
+    expect(sizes()).toEqual(["hud-top", "cmdbar"]);
+  });
+  it("sells ammo at a crate with B, and only there", () => {
+    h.toggle("shop"); expect(sent).toEqual([]); show({ crate: true, fill: 40 }); expect(words(dom.hud.children[1])).toMatch(/Ammo crate.*B: fill up your ammo for 40/); h.toggle("shop"); expect(sent).toEqual([{ act: "fill" }]); expect(h.shop.isOpen).toBe(false);
+    show({ crate: true }); expect(words(dom.hud.children[1])).toMatch(/Your ammo is full/); show(); h.toggle("shop"); expect(sent.length).toBe(1);
+  });
   it("says in the HUD that you are too heavy", () => {
     pack = stock("rifleman", { armour: "plate", guns: ["battle", "shotgun", "pistol"] }); pack.kg = 42; show({ kg: 42 });
     expect(dom.hud.all("kg")[0].children[1].textContent).toBe("42 / 35 kg"); expect(dom.hud.all("kg")[0].classList.contains("low")).toBe(true); expect(words(dom.hud.children[1])).toMatch(/Too heavy: 30% speed/);

@@ -4,7 +4,8 @@
 import { Hud } from "./hud";
 import { BUILDS, CAR_GUN, JOBS, WEAPONS, gunOf, slowWord, weaponOf, type BuildKey, type JobName, type Pack } from "./siegeGear";
 import { SiegeClasses, SiegeShop, pictureOf, type Order } from "./siegeShop";
-import { FOE, OWN, clock, flagLine, killLine, payLine, plain, noTitle, ranking, squad, statusOf, whyNot, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
+import { FOE, OWN, clock, flagLine, killLine, payLine, plain, noTitle, ranking, squad, statusOf, whyNot, type Base, type Line, type Match, type Person, type Self } from "./siegeHudLogic";
+import type { TeamCol } from "./hudLogic";
 import { KERB, LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 import type { GameCtx } from "./types";
 
@@ -28,7 +29,10 @@ export function miniature(m: SiegeMap, floor: (x: number, y: number) => boolean,
   return out;
 }
 
-export interface Dots { me: { x: number; y: number; a: number } | null; mates: readonly { x: number; y: number }[]; foes: readonly { x: number; y: number }[]; match: Match; mine: number; pad: number }
+export interface Dots { me: { x: number; y: number; a: number } | null; mates: readonly { x: number; y: number }[]; foes: readonly { x: number; y: number }[]; match: Match; mine: number; pad: number;
+  /** Bug Hunt: your generator, and the mouths, the core and the holes that matter now */ marks?: readonly { kind: string; x: number; y: number }[] }
+/** What the bars say of a Bug Hunt instead of flags: the stage, what the generator has left (0 to 1), what to do, and everybody's kills. */
+export interface HuntWords { line: Line; generator: number; hint: { title: string; text: string }; crew: TeamCol[] }
 
 class Meter {
   readonly el = document.createElement("div"); private fill = document.createElement("div"); private num = document.createElement("span"); private key = "";
@@ -46,11 +50,11 @@ export class SiegeHud {
   readonly shell: Hud;
   private mini = document.createElement("canvas"); private land: HTMLCanvasElement | null = null; private miniKey = "";
   private health = new Meter("Health", "hp"); private energy = new Meter("Energy", "en"); private weight = new Meter("Weight", "kg"); private runs = ""; private tiles = ""; private safe: readonly number[][] = []; private size = 1;
-  readonly shop: SiegeShop; readonly classes: SiegeClasses; private may = false; private pack: Pack | null = null; private asked = 0; private lays: BuildKey | null = null; private lens = false; private last = ""; private cant = { title: "", text: "", till: 0 };
+  readonly shop: SiegeShop; readonly classes: SiegeClasses; private may = false; private pack: Pack | null = null; private asked = 0; private lays: BuildKey | null = null; private lens = false; private last = ""; private crate = false; private hunts = false; private cant = { title: "", text: "", till: 0 };
   bases: readonly Base[] = [];
 
   /** `hand`: a key's work by a click on its tile. */
-  constructor(c: GameCtx, pick: (pad: number) => void, hand: (code: string) => void, order: (o: Order) => void) {
+  constructor(c: GameCtx, pick: (pad: number) => void, hand: (code: string) => void, private order: (o: Order) => void) {
     this.shell = new Hud(c, { game: "nexin-siege", log: true, grid: { cols: 1, rows: 2, tile: 70 }, split: { lead: { cols: 3, rows: 2, tile: 70 } } });
     this.shell.setTiles([
       { key: "gun", hot: "R", label: "Rifle", icon: "", desc: "", onClick: () => hand("KeyR") },
@@ -65,6 +69,7 @@ export class SiegeHud {
     const meters = document.createElement("div"); meters.className = "sg-meters"; meters.append(this.health.el, this.energy.el, this.weight.el);
     this.mini.className = "sg-map"; this.mini.width = this.mini.height = Math.round(MINI * k); this.mini.title = "Click a corner to come back there. Keys 1 to 4 do the same";
     this.mini.onclick = (e) => { // the corner nearest to the click
+      if (this.safe.length < 2) return;
       const b = this.mini.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * this.size, y = ((e.clientY - b.top) / b.height) * this.size;
       const far = this.safe.map(([u, v, w, h]) => Math.hypot(u + w / 2 - x, v + h / 2 - y)), i = far.indexOf(Math.min(...far)); if (i >= 0) pick(i);
     };
@@ -77,6 +82,7 @@ export class SiegeHud {
     const p = which === "shop" ? this.shop : this.classes, other = which === "shop" ? this.classes : this.shop;
     if (p.isOpen) { p.close(); return; }
     if (!this.pack) return;
+    if (!this.may && this.crate && which === "shop") { this.order({ act: "fill" }); return; } // all there is to buy at a crate
     if (!this.may) { this.asked = performance.now() + 2500; return; } // the status box says where
     other.close(); p.open(this.pack, this.shell.bar.fit());
   }
@@ -87,24 +93,27 @@ export class SiegeHud {
     const c = this.land = document.createElement("canvas"); c.width = c.height = this.mini.width;
     const g = c.getContext("2d"); if (!g) return;
     const d = g.createImageData(c.width, c.height); d.data.set(miniature(m, floor, c.width)); g.putImageData(d, 0, 0);
-    this.safe = safe; this.size = m.size;
+    this.safe = safe; this.size = m.size; if (safe.length < 2) this.mini.title = "You come back at the camp";
   }
   /** Pictures made from the models: somebody at a run, and one of each class. */
   pictures(run: string, men: Record<JobName, string>): void { this.runs = run; this.tiles = ""; this.classes.pictures(men); }
 
-  paid(kind: string, n: number | string): void { if (typeof n === "string") { this.cant = { title: noTitle(n), text: whyNot(n), till: performance.now() + 2500 }; return; } this.shell.log(payLine(kind, n), n < 0 ? "info" : "good"); }
+  paid(kind: string, n: number | string): void { if (typeof n === "string") { this.cant = { title: noTitle(n), text: whyNot(n, this.hunts), till: performance.now() + 2500 }; return; } this.shell.log(payLine(kind, n), n < 0 ? "info" : "good"); }
   kill(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false, ran = false): void { const l = killLine(by, who, me, mine, blast, paid, turret, blade, ran); if (l) this.shell.log(l.text, l.kind); }
 
-  view(v: { people: readonly Person[]; teams: ReadonlyMap<number, string>; match: Match; me: number; mine: number; t: number; time: number; unlock: number; self: Self; energy: number; tired: boolean; need: number; pack: Pack; other: number; thrown: number; kitting: number; lays?: BuildKey | null; cloak?: boolean; scope?: boolean }): void {
-    const s = this.shell, { match: m, self } = v, line = flagLine(m, v.me, v.mine, v.teams, this.bases, v.t, v.unlock);
+  /** a line of the match's own for the log */
+  note(l: Line): void { this.shell.log(l.text, l.kind); }
+
+  view(v: { people: readonly Person[]; teams: ReadonlyMap<number, string>; match: Match; me: number; mine: number; t: number; time: number; unlock: number; self: Self; energy: number; tired: boolean; need: number; pack: Pack; other: number; thrown: number; kitting: number; lays?: BuildKey | null; cloak?: boolean; scope?: boolean; hunt?: HuntWords }): void {
+    const s = this.shell, { match: m, self } = v, h = v.hunt, line = h ? h.line : flagLine(m, v.me, v.mine, v.teams, this.bases, v.t, v.unlock); this.hunts = !!h; this.crate = !!self.crate && self.alive;
     s.goal(clock(v.time - v.t), "Time left");
     const held = m.flags.filter((f) => f[2] === v.mine && f[3]).length;
-    s.resources(self.player ? [{ key: "flags", icon: "Your flags", value: `${held} / ${m.flags.length}`, title: "Flags your team has now" }, { key: "money", icon: "Money", value: Math.floor(v.pack.money), title: "For kills, flags, healing and time" }] : []);
+    s.resources(self.player ? [h ? { key: "generator", icon: "Generator", value: `${Math.ceil(h.generator * 100)}%`, title: "When it breaks, the match is lost" } : { key: "flags", icon: "Your flags", value: `${held} / ${m.flags.length}`, title: "Flags your team has now" }, { key: "money", icon: "Money", value: Math.floor(v.pack.money), title: "For kills, flags, healing and time" }] : []);
     s.message(line.text, line.kind, "flag", true);
     const p = this.pack = v.pack, j = JOBS[p.job], on = self.player; this.may = on && (!self.alive || self.haven);
     if (this.may) { if (this.shop.isOpen) this.shop.show(p); if (this.classes.isOpen) this.classes.show(p); } else this.close();
     const now = performance.now(); this.lays = this.may ? null : (v.lays ?? null);
-    const st = now < this.cant.till && self.alive ? this.cant : !this.may && performance.now() < this.asked ? { title: "No shop here", text: "Only in a safe area, or while you wait to come back" } : statusOf(self, v.need, m.flags.length, held);
+    const st = now < this.cant.till && self.alive ? this.cant : !this.may && performance.now() < this.asked ? { title: "No shop here", text: "Only in a safe area, or while you wait to come back" } : statusOf(self, v.need, m.flags.length, held, h?.hint);
     s.select({ title: st.title, text: st.text });
     if (self.ride) this.health.show(self.ride.health, 1, self.ride.health <= 0.35, `Car ${Math.ceil(self.ride.health * 100)}%`); else this.health.show(self.alive ? Math.max(1, self.health) : 0, j.health, self.health <= j.health * 0.35); this.energy.show(v.energy, 100, v.tired);
     const over = p.over; this.weight.show(p.kg, j.limit, over > 1e-6, `${Math.round(p.kg * 10) / 10} / ${j.limit} kg`); this.weight.el.title = slowWord(over) || "Full speed";
@@ -118,7 +127,7 @@ export class SiegeHud {
     s.bar.update("legs", { disabled: !on || !!self.ride, on: (p.j.tool > 0 && self.heal > 0) || !!v.cloak, dim: (v.tired && !p.j.builds) || (p.j.builds > 0 && !self.job) || (!p.j.tool && (self.carries > 0 || over > 1e-6)), cool: v.tired ? 1 - v.energy / 20 : 0 });
     this.sixth(p); s.bar.update("shop", { cost: this.lays ? `${p.count(this.lays)}` : "", on: this.shop.isOpen || (this.lens && !!v.scope), dim: !this.may && !this.lays && !this.lens, disabled: !on });
     const wide = (s.bar.width || 1280) >= 1100;
-    s.teams([ranking(v.people, m, v.teams, v.mine, 6), ...(wide && v.mine >= 0 ? [squad(v.people, v.mine, v.me)] : [])]);
+    s.teams(h ? h.crew.slice(0, wide ? 2 : 1) : [ranking(v.people, m, v.teams, v.mine, 6), ...(wide && v.mine >= 0 ? [squad(v.people, v.mine, v.me)] : [])]);
   }
 
   /** The last tile: the shop where you may shop; elsewhere what an engineer puts down with T, or an infiltrator's scope. */
@@ -150,11 +159,15 @@ export class SiegeHud {
   minimap(d: Dots, size: number): void {
     const g = this.mini.getContext("2d"); if (!g || !this.land) return;
     const W = this.mini.width, k = W / size, u = W / MINI, at = (p: { x: number; y: number }) => `${Math.round(p.x * k)},${Math.round(p.y * k)}`;
-    const key = `${d.me ? `${at(d.me)},${Math.round(d.me.a * 8)}` : ""}|${d.mates.map(at).join(" ")}|${d.foes.map(at).join(" ")}|${d.match.flags.join(" ")}|${d.mine}|${d.pad}`;
+    const key = `${d.me ? `${at(d.me)},${Math.round(d.me.a * 8)}` : ""}|${d.mates.map(at).join(" ")}|${d.foes.map(at).join(" ")}|${d.match.flags.join(" ")}|${d.mine}|${d.pad}|${(d.marks ?? []).map((q) => q.kind + at(q)).join(" ")}`;
     if (key === this.miniKey) return; this.miniKey = key;
     g.drawImage(this.land, 0, 0);
     const home = this.safe[d.pad]; if (home) { g.lineWidth = 2 * u; g.strokeStyle = "#d2ad5a"; g.strokeRect(home[0] * k, home[1] * k, home[2] * k, home[3] * k); } // where you come back
     g.lineWidth = u; g.strokeStyle = "#0b0b0c";
+    for (const q of d.marks ?? []) { // a square for your generator, rings for holes, a full one for an open core
+      const x = q.x * k, y = q.y * k; g.beginPath(); if (q.kind === "generator") g.rect(x - 4 * u, y - 3 * u, 8 * u, 6 * u); else g.arc(x, y, (q.kind === "mouth" ? 3.4 : 4.6) * u, 0, 7);
+      if (q.kind === "generator" || q.kind === "core") { g.fillStyle = q.kind === "core" ? FOE : OWN; g.fill(); g.stroke(); } else { g.lineWidth = 3.4 * u; g.stroke(); g.lineWidth = 1.8 * u; g.strokeStyle = FOE; g.stroke(); g.lineWidth = u; g.strokeStyle = "#0b0b0c"; }
+    }
     g.fillStyle = FOE; for (const p of d.foes) { const x = p.x * k, y = p.y * k; g.beginPath(); g.moveTo(x, y - 4 * u); g.lineTo(x + 3.6 * u, y + 2.8 * u); g.lineTo(x - 3.6 * u, y + 2.8 * u); g.closePath(); g.fill(); g.stroke(); }
     g.fillStyle = OWN; for (const p of d.mates) { g.beginPath(); g.arc(p.x * k, p.y * k, 2.7 * u, 0, 7); g.fill(); g.stroke(); }
     if (d.me) {
