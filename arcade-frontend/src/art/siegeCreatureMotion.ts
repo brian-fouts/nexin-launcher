@@ -40,8 +40,8 @@ export type CreatureKind = {
   run: number; fast: number
   /** the warning, the strike, what follows; s into the strike that it lands or leaves */
   strike: readonly [string, string, string]; at: number
-  /** states in which it can't turn its body */
-  held: readonly string[]
+  /** states in which it can't turn its body, and those in which it follows its target, no faster than this, rad/s */
+  held: readonly string[]; aim?: Readonly<Record<string, number>>
   /** the clips' hit, doubled while it stands: nothing else moves then */
   hard: number
   /** m a dead one goes down into the dust, and s after which it hits the ground */
@@ -146,7 +146,7 @@ export abstract class CreatureMotion {
   dead = false
   /** each bone's turn (rows) and its joint's place, world */
   readonly R: Float64Array; readonly P: Float64Array
-  private now = 0; private x = 0; private z = 0; private vx = 0; private vz = 0; private ax = 0; private az = 0; protected om = 0; protected face = 0; private first = true
+  private now = 0; private x = 0; private z = 0; protected vx = 0; protected vz = 0; private ax = 0; private az = 0; protected om = 0; protected face = 0; private first = true
   private u: Float64Array; private d: Float64Array; private lx: Float64Array; private ly: Float64Array; private lz: Float64Array; private up: Float64Array
   private stepAt: Int8Array // the clip's step this foot is on, -1 none
   private tuck: Float64Array // folded in under the body, 0..1
@@ -205,8 +205,8 @@ export abstract class CreatureMotion {
     const v = this.speed, along = v > 0.1 ? (this.ax * vx + this.az * vz) / v : 0
     // the body turns as fast as it can, never at once; on the spot only when it must
     const was = this.state, held = K.held.includes(was) || this.dead
-    const off = wrap(face - this.yaw), turning = was === 'turn_l' || was === 'turn_r', go = v > STAND || Math.abs(off) > (turning ? 0.04 : TURN_AT)
-    const want = held || !go ? 0 : clamp(off / 0.07, -TURN, TURN) * (v > STAND ? 1 : 0.6)
+    const off = wrap(face - this.yaw), turning = was === 'turn_l' || was === 'turn_r', aim = K.aim?.[was], go = aim !== undefined || v > STAND || Math.abs(off) > (turning ? 0.04 : TURN_AT)
+    const want = held || !go ? 0 : clamp(off / 0.07, -(aim ?? TURN), aim ?? TURN) * (v > STAND ? 1 : 0.6)
     this.om += (want - this.om) * ease(0.045); this.yaw = wrap(this.yaw + this.om * dt)
 
     // ---- which state (the graph decides the way there)
@@ -339,8 +339,17 @@ export abstract class CreatureMotion {
     this.legs()
   }
   protected bone(b: number, p: number, pitch: number, yaw: number, roll: number, dx: number, dy: number, dz: number): void {
-    const R = this.R, P = this.P, rest = this.rig.rest, o = p * 9
-    euler(pitch, yaw, roll, E); mul(R, p, E, b)
+    euler(pitch, yaw, roll, E); this.place(b, p, dx, dy, dz)
+  }
+  /** round an axis (a unit one, of the rest shape) through its joint */
+  protected hinge(b: number, p: number, x: number, y: number, z: number, a: number): void {
+    const c = Math.cos(a), s = Math.sin(a), k = 1 - c
+    E[0] = c + x * x * k; E[1] = x * y * k - z * s; E[2] = x * z * k + y * s; E[3] = y * x * k + z * s; E[4] = c + y * y * k; E[5] = y * z * k - x * s; E[6] = z * x * k - y * s; E[7] = z * y * k + x * s; E[8] = c + z * z * k
+    this.place(b, p, 0, 0, 0)
+  }
+  /** bone `b` on its parent, turned by E */
+  private place(b: number, p: number, dx: number, dy: number, dz: number): void {
+    const R = this.R, P = this.P, rest = this.rig.rest, o = p * 9; mul(R, p, E, b)
     const x = rest[b * 3] - rest[p * 3] + dx, y = rest[b * 3 + 1] - rest[p * 3 + 1] + dy, z = rest[b * 3 + 2] - rest[p * 3 + 2] + dz
     for (let i = 0; i < 3; i++) P[b * 3 + i] = P[p * 3 + i] + R[o + i * 3] * x + R[o + i * 3 + 1] * y + R[o + i * 3 + 2] * z
   }

@@ -170,7 +170,7 @@ export class MenagerieScene {
     if (this.orbitFrozen) this.frozen = this.orbitFrozen = false // leaving a reported frame: the next pick plays
     if (c.vehicle === 'skimmer') return this.showSkimmer(token, c.skimmer ?? 'eye')
     if (c.siegeNest === 'diggings') return this.showDiggings(token, quality === 'low')
-    if (c.siegeNest) return this.showSiegeNest(token, quality === 'low')
+    if (c.siegeNest) return this.showSiegeNest(token, c.siegeNest, quality === 'low')
     if (c.vehicle === 'siege') return this.showSiege(token, c.siege ?? 'soldier', quality === 'low')
     this.closeSkimmer()
     const start = new THREE.Vector3(CIRCLE, 0, 0)
@@ -302,9 +302,9 @@ export class MenagerieScene {
     return this.openStage(token, new SiegeStage(this.host, view, far, () => this.clock.ms()), view === 'room' ? 'tour' : 'strafe')
   }
   /** the creatures of Nexin Siege's The Diggings (siegeNestStage.ts) */
-  private async showSiegeNest(token: number, far: boolean) {
+  private async showSiegeNest(token: number, kind: 'scuttler' | 'slinger', far: boolean) {
     const { SiegeNestStage } = await import('./siegeNestStage')
-    return this.openStage(token, new SiegeNestStage(this.host, far, () => this.clock.ms()), 'run')
+    return this.openStage(token, new SiegeNestStage(this.host, kind, far, () => this.clock.ms()), kind === 'slinger' ? 'trot' : 'run')
   }
   /** its ground, nests and generator (siegeDiggingsStage.ts) */
   private async showDiggings(token: number, far: boolean) {

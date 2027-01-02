@@ -26,6 +26,9 @@ SOURCES = {
     "606933": "large diesel emergency generator is running, Garuda1982",
     "516759": "Small Diesel Generator, jameswrowles",
     "886830": "Machine Shutdown, Qvantor",
+    "847272": "wet clay thud, HighWaistedPants",
+    "546089": "wet splat squish 01.wav, 45t",
+    "543775": "walking through thick wet mud.wav, walthamstow_walker",
 }
 
 
@@ -59,6 +62,12 @@ CLIPS = {
     "nb_stones2": dict(layers=[("567251", 1.00, 3.0, 0.68, (90, 2400), 0, 0), ("381547", 18.3, 19.2, 0.5, (70, 900), -6, 0.3)], eq=[(700, 1600, 4)], max=1.6, fade=0.85, lufs=-23, rate=64000),
     # boots in soft earth
     "nb_soft1": soil(8.08), "nb_soft2": soil(9.47, 0.95), "nb_soft3": soil(9.94), "nb_soft4": soil(10.40, 0.96),
+    # the Slinger: its tail heaves a lump of wet clay out behind it; the lump lands: mud, a thud of clay, wet soil under it
+    "nb_heave1": dict(layers=[("543775", 2.70, 3.3, 0.62, (70, 1500), 0, 0), ("278923", 24.16, 24.8, 0.7, (80, 1200), 2, 0.05)], eq=[(250, 900, 4)], max=0.75, fade=0.3, lufs=-25, rate=64000),
+    "nb_heave2": dict(layers=[("543775", 2.72, 3.3, 0.56, (70, 1500), 0, 0), ("543775", 10.62, 11.2, 0.56, (70, 1100), -3, 0.09), ("278923", 24.16, 24.8, 0.6, (80, 1200), 1, 0.0)], eq=[(250, 900, 4)], max=0.75, fade=0.3, lufs=-25, rate=64000),
+    "nb_splat1": dict(layers=[("847272", 0.10, 0.6, 0.9, (55, 1400), 1, 0), ("546089", 74.78, 75.4, 0.8, (80, 2200), -1, 0.01), ("208102", 8.02, 8.5, 0.7, (80, 1600), -2, 0.05)], eq=[(300, 1100, 5)], max=0.7, fade=0.3, lufs=-20, rate=64000),
+    "nb_splat2": dict(layers=[("847272", 0.10, 0.6, 0.82, (55, 1400), 1, 0), ("543775", 10.62, 11.1, 0.7, (80, 2200), -1, 0), ("208102", 9.41, 9.9, 0.7, (80, 1600), -2, 0.05)], eq=[(300, 1100, 5)], max=0.7, fade=0.3, lufs=-20, rate=64000),
+    "nb_splat3": dict(layers=[("847272", 0.10, 0.6, 0.97, (55, 1400), 1, 0), ("546089", 74.78, 75.4, 0.68, (80, 2200), -2, 0.01), ("543775", 11.84, 12.3, 0.66, (80, 1800), -3, 0.02), ("208102", 9.88, 10.3, 0.7, (80, 1600), -3, 0.05)], eq=[(300, 1100, 5)], max=0.7, fade=0.3, lufs=-20, rate=64000),
     # the generator: two diesels at work, one of them hunting, hardly turning over, and its end
     "nb_diesel": dict(layers=[("606933", 10.0, 14.5, 1.0, (55, 900), 0, 0), ("516759", 40.0, 44.5, 0.8, (90, 1400), -4, 0)], eq=[(200, 700, 5), (1200, None, -4)], max=9, fade=0, loop=0.6, rate=64000, lufs=-24),
     "nb_rough": dict(layers=[("516759", 2.45, 5.9, 0.72, (70, 1400), 0, 0), ("606933", 10.0, 14.5, 0.85, (55, 600), -5, 0)], eq=[(200, 700, 5), (1200, None, -4)], max=9, fade=0, loop=0.5, rate=64000, lufs=-24),

@@ -529,3 +529,13 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     a bag of rubble at 0.6, rocks tumbling; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
   nb_dig.mp3: "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0
     a rock slide slowed to 0.62, low-passed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_heave1.mp3: "walking through thick wet mud" by walthamstow_walker, https://freesound.org/s/543775/, CC0 + "soil_17b_boots_shuffle_tap.wav" by sturmankin, https://freesound.org/s/278923/, CC0
+    a step pulled out of thick mud, slowed to 0.53-0.62, a shuffle in soil under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_heave2.mp3: "walking through thick wet mud" by walthamstow_walker, https://freesound.org/s/543775/, CC0 + "soil_17b_boots_shuffle_tap.wav" by sturmankin, https://freesound.org/s/278923/, CC0
+    a step pulled out of thick mud, slowed to 0.53-0.62, a shuffle in soil under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_splat1.mp3: "wet clay thud" by HighWaistedPants, https://freesound.org/s/847272/, CC0 + "wet splat squish 01" by 45t, https://freesound.org/s/546089/, CC0 + "walking through thick wet mud" by walthamstow_walker, https://freesound.org/s/543775/, CC0 + "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0
+    a thud of wet clay, mud and a boot in wet soil, slowed to 0.66-0.97; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_splat2.mp3: "wet clay thud" by HighWaistedPants, https://freesound.org/s/847272/, CC0 + "wet splat squish 01" by 45t, https://freesound.org/s/546089/, CC0 + "walking through thick wet mud" by walthamstow_walker, https://freesound.org/s/543775/, CC0 + "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0
+    a thud of wet clay, mud and a boot in wet soil, slowed to 0.66-0.97; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_splat3.mp3: "wet clay thud" by HighWaistedPants, https://freesound.org/s/847272/, CC0 + "wet splat squish 01" by 45t, https://freesound.org/s/546089/, CC0 + "walking through thick wet mud" by walthamstow_walker, https://freesound.org/s/543775/, CC0 + "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0
+    a thud of wet clay, mud and a boot in wet soil, slowed to 0.66-0.97; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)

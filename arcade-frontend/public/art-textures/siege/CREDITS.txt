@@ -5,7 +5,7 @@ floor, floor-n: Metal Plate 02, Rob Tuytel, Poly Haven https://polyhaven.com/a/m
   DiamondPlate008C, ambientCG https://ambientcg.com/view?id=DiamondPlate008C
 steel, steel-n: PaintedMetal006, ambientCG https://ambientcg.com/view?id=PaintedMetal006
 ground, ground-n: Rocky Trail, Amal Kumar, Poly Haven https://polyhaven.com/a/rocky_trail
-scuttler, scuttler-n: painted by our own script; the stone's grain from
+scuttler, scuttler-n, slinger, slinger-n: painted by our own script; the stone's grain from
   Rock Face 03, Dario Barresi and Rico Cilliers, Poly Haven https://polyhaven.com/a/rock_face_03
   Cliff Side, James Ray Cock, Dario Barresi and Jenelle van Heerden, Poly Haven https://polyhaven.com/a/cliff_side
 
@@ -16,5 +16,6 @@ soft, soft-n: the soft earth of The Diggings. firm, firm-n: its cracked crust. R
   Dry Ground Rocks, Rob Tuytel, Poly Haven https://polyhaven.com/a/dry_ground_rocks
   License: CC0 1.0
 
-The Scuttler (models/siege/scuttler.glb), its movements and its hole are our own, made by script. So are the causeways, holes,
+The Scuttler and the Slinger (models/siege/scuttler.glb, slinger.glb), their movements, the Slinger's lump of clay and the
+hole they climb out of are our own, made by script. So are the causeways, holes,
 cores, rock pillars, gate posts and the generator of The Diggings.

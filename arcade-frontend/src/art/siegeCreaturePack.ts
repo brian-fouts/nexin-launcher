@@ -6,7 +6,9 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { TEXTURES } from './siegeKit'
 import clipData from './siegeScuttlerClips.json'
+import slingerData from './siegeSlingerClips.json'
 import { SCUTTLER_KIND, ScuttlerMotion } from './siegeScuttler'
+import { SLINGER_KIND, SlingerMotion } from './siegeSlinger'
 import { makeRig, smooth, type CreatureClips, type CreatureKind, type CreatureMotion, type CreatureRig } from './siegeCreatureMotion'
 
 export type CreatureArt = { rig: CreatureRig; make: (rig: CreatureRig, seed: number) => CreatureMotion; near: THREE.BufferGeometry; far: THREE.BufferGeometry; shadow: THREE.BufferGeometry; map: THREE.Texture; normal: THREE.Texture }
@@ -25,6 +27,7 @@ const loadKind = async (url: (u: string) => string, name: string, clips: unknown
   return assembleCreature(g.scene, clips as CreatureClips, kind, make, map, normal)
 }
 export const loadScuttler = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'scuttler', clipData, SCUTTLER_KIND, (r, s) => new ScuttlerMotion(r, s))
+export const loadSlinger = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'slinger', slingerData, SLINGER_KIND, (r, s) => new SlingerMotion(r, s))
 /** the loaded file's three shapes, their bones in the clips' order */
 export function assembleCreature(scene: THREE.Object3D, clips: CreatureClips, kind: CreatureKind, make: CreatureArt['make'], map: THREE.Texture, normal: THREE.Texture): CreatureArt {
   const shape = (n: string) => {
@@ -44,10 +47,10 @@ function materials(art: CreatureArt, bones: THREE.DataTexture): { paint: THREE.M
     s.uniforms.uBones = { value: bones }
     // aBeast: row in the texture, which corner is broken, brightness, how far gone
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-uniform highp sampler2D uBones; attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec4 aBeast; attribute vec2 uv1; varying vec2 vBeast;
+uniform highp sampler2D uBones; attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec4 aBeast; attribute vec2 uv1; varying vec2 vBeast; varying float vWet;
 mat4 boneAt(float b) { int i = int(b) * 3, r = int(aBeast.x); vec4 x = texelFetch(uBones, ivec2(i, r), 0), y = texelFetch(uBones, ivec2(i + 1, r), 0), z = texelFetch(uBones, ivec2(i + 2, r), 0);
   return mat4(x.x, y.x, z.x, 0., x.y, y.y, z.y, 0., x.z, y.z, z.z, 0., x.w, y.w, z.w, 1.); }`)
-    s.vertexShader = s.vertexShader.replace(normals ? '#include <beginnormal_vertex>' : '#include <begin_vertex>', `mat4 skinM = boneAt(skinIndex.x) * skinWeight.x + boneAt(skinIndex.y) * skinWeight.y; vBeast = aBeast.zw;
+    s.vertexShader = s.vertexShader.replace(normals ? '#include <beginnormal_vertex>' : '#include <begin_vertex>', `mat4 skinM = boneAt(skinIndex.x) * skinWeight.x + boneAt(skinIndex.y) * skinWeight.y; vBeast = aBeast.zw; vWet = step(7.5, uv1.x);
 ${normals ? '#include <beginnormal_vertex>\n objectNormal = mat3(skinM) * objectNormal;' : '#include <begin_vertex>'}`)
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
  if (abs(uv1.x - aBeast.y) < .5) transformed -= vec3(normalize(transformed.xz + vec2(1e-4)) * uv1.y, uv1.y * .25).xzy;
@@ -56,7 +59,7 @@ ${normals ? '#include <beginnormal_vertex>\n objectNormal = mat3(skinM) * object
   const paint = new THREE.MeshStandardMaterial({ map: art.map, normalMap: art.normal, normalScale: new THREE.Vector2(1, -1), vertexColors: true, roughness: 0.82, metalness: 0 })
   paint.onBeforeCompile = (s) => {
     skin(s, true)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBeast;').replace('#include <map_fragment>', `${GRAIN}\n#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), (1. - smoothstep(.6, .95, vBeast.x)) * .7) * vBeast.x;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBeast; varying float vWet;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .45, vWet);').replace('#include <map_fragment>', `${GRAIN}\n#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), (1. - smoothstep(.6, .95, vBeast.x)) * .7) * vBeast.x;`)
   }
   paint.customProgramCacheKey = () => 'siege-creature'
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
@@ -78,7 +81,7 @@ export class CreaturePack {
   /** feet come down: where the creature is, how fast it goes, how many at once. Once a landing, not once a leg */
   onStep: ((x: number, y: number, speed: number, feet: number, id: string) => void) | null = null
   /** stones and dust: it shakes itself on the rim, its body hits the ground, its body is gone */
-  onDust: ((what: 'shake' | 'rim' | 'drop' | 'sink' | 'brake', x: number, y: number, a: number) => void) | null = null
+  onDust: ((what: 'shake' | 'rim' | 'drop' | 'sink' | 'brake' | 'rake', x: number, y: number, a: number) => void) | null = null
   /** for the checks, and how many get the full model */
   posed = 0; near = 0; nearMost = NEAR_CREATURES
   private all: Beast[] = []; private byId = new Map<string, Beast>(); private ranked: Beast[] = []
@@ -171,6 +174,7 @@ export class CreaturePack {
   /** what the dust and the sounds want to know */
   private told(b: Beast, t: number, was: string): void {
     const m = b.m
+    if (m.state === 'reload' && was === 'reload') for (const at of [0.17, 0.31, 0.5]) if (t < at && m.t >= at) this.onDust?.('rake', b.x, b.z, m.yaw)
     if (b.climbing) { if (t < 0.16 && m.t >= 0.16) this.onDust?.('rim', b.x, b.z, m.yaw); if (t < 0.82 && m.t >= 0.82) { this.onDust?.('shake', b.x, b.z, m.yaw); b.climbing = false } }
     if (m.state === 'brake' && was === 'run') this.onDust?.('brake', b.x, b.z, m.yaw)
     if (m.landed && m.state !== 'climb_out') { let n = 0; for (let l = m.landed; l; l &= l - 1) n++; this.onStep?.(b.x, b.z, m.speed * b.size, n, b.id) }

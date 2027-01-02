@@ -56,7 +56,7 @@ drag_py; check "fangDragMath.ts DRAG_SPEED / DRAG_TURN_DPS equal fang_vampire.py
 cmp -s "$ROOT/matchmaker-frontend/src/pages/animGraph.ts" "$ROOT/arcade-frontend/src/art/animGraph.ts"; check "arcade-frontend/src/art/animGraph.ts is the shared copy" 0 $?
 # Nexin Siege's soldier, base kit and shots (docs/art/nexin-siege.md step 1): the Menagerie's original, the game's copy
 for f in siegeSoldier.ts siegeSoldierGraph.ts siegeSoldierMotion.ts siegeSoldierClips.json siegeKit.ts siegeKitFlag.ts siegeKitGeometry.ts siegeArtShots.ts siegeArtGuns.ts siegeArtBlasts.ts siegeStickMan.fixture.ts \
-         siegeCreatureGraph.ts siegeCreatureMotion.ts siegeScuttler.ts siegeCreaturePack.ts siegeScuttlerClips.json siegeGrit.ts siegeKitNest.ts \
+         siegeCreatureGraph.ts siegeCreatureMotion.ts siegeScuttler.ts siegeSlinger.ts siegeCreaturePack.ts siegeScuttlerClips.json siegeSlingerClips.json siegeLumps.ts siegeGrit.ts siegeKitNest.ts \
          siegeKitEarth.ts siegeKitPlant.ts siegeEarth.ts siegeNestWorks.ts; do # the second line: Bug Hunt's creatures (step A1), the third its ground, nests and generator (A2)
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
