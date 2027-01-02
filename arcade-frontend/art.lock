@@ -58,6 +58,8 @@
 #   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
 #   922bf5159424b34e1fa423996da64a88dc6db1f1d46d9c4632450e54a9d36f72  characters/guns/game/blunderbuss.glb
 #   f8f9361beae15f90e03ab4897607ee7f7f85d95c6a1f12dffde9b8873407ed56  parked/game/fae-sorceress.glb
+#   99aea7bb5ab6b606b1111c76820b148e95de4e461c5b15961cb43b80732418a1  siege/engineer-mask.png
+#   e62a2f498cf64b1aa65950f86c2a39c9d4b5b7e3a3627de92c79628c82957158  siege/engineer.glb
 #   98904a260c4e1572eed7ad2920e801b48eca6fea1eac496072bafba03c5eee60  siege/heavy-mask.png
 #   99b3f6f1124e873f26e3bb39fb1c92dec6f0a552357019edb92cea025bf575ae  siege/heavy.glb
 #   eec1538c93949fd57d445545e087e6daeaef83f25e69b74170fe14a26ca82283  siege/medic-mask.png
@@ -73,4 +75,4 @@
 #   9f4356773eae3dcbffc19005172cf772fa2af7a26133340b17d28de057b3c369  textures/flintlock/quarry/rock_ground_diff_512.jpg
 #   d325af294129768aa6115fbaa706b51daadb52d54b57b7f0fa9f1e950b04413a  textures/flintlock/quarry/rocks_ground_01_diff.jpg
 #   2243ef1fda7b39c40358faffad1bd60ff6ed00c02c04de9b14f8d03772bfed62  textures/flintlock/quarry/rocks_ground_01_nor_gl.jpg
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:8bbaa87cbe8229de13560f85cbd8f2f951c1dfd8719ec0d596ccaeffef651cf8
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:faba4bbce507edab43404eee91a08683d074398328b9470b5aeda8cdc9eb08c8
