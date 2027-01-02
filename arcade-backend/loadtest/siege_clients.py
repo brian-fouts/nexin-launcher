@@ -37,17 +37,26 @@ WANTS = {"rifleman": ("combat", "shotgun", "battle"), "heavy": ("launcher", "pla
          "infiltrator": ("plasma", "shotgun")}
 
 
-def roads(m) -> set:
-    """Cells where a car fits whichever way it is turned."""
+def roads(m, room: int = 1) -> set:
+    """Cells with so many free cells to each side: 1, a car can pass; 2, it can turn round."""
     n = m.size
     free = {(x, y) for x in range(n) for y in range(n) if not m.at(x, y) and not m.is_haven(x + 0.5, y + 0.5)}
-    return {(x, y) for x, y in free if all((x + i, y + j) in free for i in (-1, 0, 1) for j in (-1, 0, 1))}
+    return {(x, y) for x, y in free if all((x + i, y + j) in free for i in range(-room, room + 1) for j in range(-room, room + 1))}
 
 
 def open_ground(m, size: int = 40) -> list:
-    """The part of the map with the most room to drive: its cells."""
-    wide, n = roads(m), m.size
-    return max(([c for c in wide if x <= c[0] < x + size and y <= c[1] < y + size] for x in range(0, n - size + 1, 4) for y in range(0, n - size + 1, 4)), key=len)
+    """The part of the map with the most room to drive: its cells that are connected."""
+    left, wide, n = roads(m, 2), set(), m.size
+    while left:
+        piece, todo = set(), [left.pop()]
+        while todo:
+            x, y = todo.pop()
+            piece.add((x, y))
+            more = {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)} & left
+            left -= more
+            todo += more
+        wide = max(wide, piece, key=len)
+    return max((sorted(c for c in wide if x <= c[0] < x + size and y <= c[1] < y + size) for x in range(0, n - size + 1, 4) for y in range(0, n - size + 1, 4)), key=len)
 
 
 class Player:
@@ -317,7 +326,7 @@ def q(values, p):
 
 async def crowd(first, count, args):
     m = siege_map.load(args.map)
-    args.wide = roads(m) if args.scene in ("spread", "open") else None
+    args.wide = set(open_ground(m)) if args.scene == "open" else roads(m) if args.scene == "spread" else None
     players = [Player(first + i, args, m) for i in range(count)]
 
     async def later(i, p):

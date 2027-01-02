@@ -443,7 +443,7 @@ def main():
                "turrets": sorted(v[0] for v in built)[len(built) // 2], "finished": sorted(v[1] for v in built)[len(built) // 2],
                "barricades": sorted(v[2] for v in built)[len(built) // 2], "jobs": {j: sum(s.job == j for s in game.soldiers.values()) for j in D.JOBS},
                "cars": {"there": sum(map(len, cars)) / len(cars), "crewed": sum(k for c in cars for _, k in c) / len(cars),
-                        "m_s": round(sum(v for c in cars for v, _ in c) / max(1, sum(map(len, cars))), 2)},
+                        "over_4": round(sum(v >= 4 for c in cars for v, _ in c) / max(1, sum(map(len, cars))), 2), "m_s": round(sum(v for c in cars for v, _ in c) / max(1, sum(map(len, cars))), 2)},
                "cpu_5s": round(max([(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(used_cpu, used_cpu[20:])] or [0]), 3),
                "clouds": sorted(clouds)[len(clouds) // 2], "in_smoke": sorted(smoked)[len(smoked) // 2], "creatures": [sorted(wild)[len(wild) // 2], max(wild)],
                "used": game.used, "guns": guns(game), "money": sorted(s.money for s in game.soldiers.values())[len(game.soldiers) // 2],
