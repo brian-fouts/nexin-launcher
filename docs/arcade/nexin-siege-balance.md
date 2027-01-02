@@ -208,6 +208,8 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - **Shown** for 2 s after attacking, 1 s after being hit. **Shimmer:** within 6 m, in the front half, in sight. **Sensor:** 7.5 m.
 - **Head on:** from 6 m to blade reach takes `4.8 / 6.6` = 0.73 s, less the 0.2 s the server waits before showing it: 0.53 s, just the 0.52 s a watcher needs. From behind there is no warning.
 - **Against a sensor:** `(7.5 - 1.2) / 6.6` = 0.95 s in full view before reaching someone beside it: enough to turn and shoot.
+- **As built (step 6):** all numbers as here. The blade reaches 1.2 m from his middle to the other's edge, within 60° of where he points; "behind" is within 60° of straight behind. First ready-made set: 2 grenades and a medkit (100), then the
+  plasma sniper (500): exactly 22 kg.
 - Crossing a rifle's whole reach unseen costs 1.6 s, a sixth of the bar. The way out costs the rest.
 
 ## 9. The flag, match length and who can win

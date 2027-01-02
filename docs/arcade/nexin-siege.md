@@ -383,6 +383,11 @@ None of these holds up the first steps.
 | 20 | **How close to a safe area** | turrets 12 m (the gun turret reaches 10), barricades 4 m, so nobody is shot or shut in where he comes back | when he has played |
 | 21 | **The free turret** | one in each life, not paid for when built. The balance doc says one per life; the one more in a safe area, when you have none left, is new | when he has played |
 | 22 | **Rocket turrets before there are cars** | they shoot at enemy turrets and barricades (100 damage a rocket), never at people, so that they are worth buying before step 7 | step 7 |
+| 23 | **Invisible with a flag** | not possible: who carries one is seen | when he has played |
+| 24 | **Keys of the infiltrator** | E invisible on and off, T or the right mouse button the scope on and off. Neither has to be held | when he has played |
+| 25 | **How little a sniper sees near him** | nothing within 10 m while the scope is up, not even a shimmer; he still hears that he is hit | when he has played |
+| 26 | **Sensors and walls** | a sensor doesn't see through walls, and stands at least 8 m from a camp. It fits an engineer's weight with armour only without the barricade or once his turret stands | when he has played |
+| 27 | **Bots and the scope** | bots shoot the plasma sniper without its scope for now | when he has played |
 | 13 | **Money at the start** | 400 instead of 300, so that the first ready-made set of each class can be bought at once: more money rather than less | when he has played |
 | 14 | **Where you choose your class** | a popover of its own (key C), beside the shop (key B), since you asked for that split in Capture the Flag. Neither ever opens by itself; the status box says which key. Everybody starts as a rifleman | when he has played |
 | 15 | **No money back** | what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
@@ -473,6 +478,24 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - Played with `scripts/siege-play.mjs --build`: two engineers of one team and an enemy on three pages, at 1280x720 and 1920x1080.
 - **Watch first:** bot engineers finish about one turret in three, because fights come to them, and turrets make 1 to 2% of the kills among bots. With people it will be more. Teams of bots hold the flag 10 to 12 s on average, far from the
   40 s at which the balance doc would take a turret away. The battle rifle makes 34% of the kills after minute 4 with 1 flag and 30% with 3 (40 matches each; goal 35% at most).
+
+### Step 6 as built (2027-01-02)
+
+- **The infiltrator:** 90 health, the fastest, carries 22 kg. E makes him invisible and back. It takes 0.5 s and uses energy (10 s of it on the move, 20 s standing). An attack shows him for 2 s, a hit for 1 s; after that he turns
+  invisible again by himself while he still wants to be. His own team always sees him, at half strength.
+- **Nobody is told of him:** an enemy's page gets no row, place, name, sound or map dot of an invisible soldier, and no hint by other ways (a turret's aim, an enemy medic at work, "no room" where he stands). Within 6 m, in front and in
+  plain sight, it gets a shimmer: a place rounded to half a metre and one of three strengths. Tests read every message of whole matches with 16 soldiers, and the browser run keeps and reads the enemy page's messages.
+- **The sensor:** an engineer's fourth thing to build (100 money, 6 kg, 5 s). Within 7.5 m and where no wall is between, his team sees infiltrators as anybody else, and its turrets may shoot them.
+- **The blade:** 34 from the front, 85 from behind, 1.5 blows a second, 1.2 m. It also breaks what enemies built.
+- **The plasma sniper and its scope:** 0.6 s of aiming before each shot. T or the right mouse button: the view moves up to 25 m along the aim, by where the cursor is on the screen, never faster than 40 m/s. Lines of sight start at the
+  soldier. He can't walk or be invisible, and sees nothing within 10 m of himself.
+- **HUD:** nothing new over the play view. His E tile says Invisible, the sixth tile is Scope while he holds the plasma sniper, and the status box says what goes on ("Invisible", "They can see you", "Aiming", "Looking through your scope").
+- **Bots** see what a page would be told: a shimmer they notice only sometimes (8 to 45% a look, by its strength) and after their reaction time, and then know a place, not a person. Bot infiltrators turn invisible near enemies, go for backs
+  and fight on with the gun. Bot engineers bring a sensor once their turret stands.
+- **Also in this step:** all bots together look for two ways round a barricade a step at most; wrecks are forgotten after a while.
+- Played with `scripts/siege-play.mjs --hide`: the infiltrator, a teammate and an enemy engineer on three pages, at 1280x720 and 1920x1080.
+- **Watch first:** among bots (32 matches each with 1 and 3 flags) infiltrators make 1.4 kills a minute alive against 2.2 to 2.3 for riflemen, and the blade 7% of all kills. Bots hardly use the plasma sniper (0.2%), so only people
+  will show whether it is too strong. The battle rifle makes 29% of the kills after minute 4 (goal 35% at most).
 
 ### Main risks
 

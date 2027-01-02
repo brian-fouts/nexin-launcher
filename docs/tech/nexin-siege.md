@@ -261,6 +261,19 @@ it comes back into view. Shots in the air peaked at about 210 with 50 people, 29
 
 Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.
 
+## Step 6 as built (2027-01-02)
+- **Who is hidden** is asked in one place, `Field.hides(body, teams)`: rows, shimmer, turrets, bots, and what may be put down where he stands. `Field._veils` works out once a step who is found by a sensor and who could notice a
+  shimmer; it does nothing in a match without infiltrators. The way a soldier looks for a shimmer turns 8 rad/s at most (V6).
+- **Invisible, scope and aiming are part of the shared step** (`siege_move.py`, `siegeMoveLogic.ts`, same fixture), so his own page shows them at once.
+- **On the wire:** `h` is shimmers, `[number, x, y, strength]`, a new number each time one appears. `me` has four more numbers (scope, invisible, still shown, aimed, in steps), `w` one more count (sensors), `doing` two more bits (16
+  turning invisible, 32 scope up). An enemy medic's healing bit is left out while his patient is invisible. Event `stab` has the place and who did it. From the page: bits 2048 (wants to be invisible) and 4096 (wants the scope), and `o`,
+  the metres the view should go out.
+- **The scope (V10):** the box stays as large and moves; `siege_sight.Far` works out each line of sight when it is first asked for and keeps 40 places, 10 KB each. A hit on himself is always told.
+- **The live release's updates:** `siegeLive.fixture.json` holds 9 s of step 5's server, an engineer with a turret. **Record it again before the next change.**
+- **Cost.** Step 5's table below says 32 people, but a match seats 24: it was 24 soldiers and 8 pages without one. Measured anew with a real 32 (the cap lifted in the measuring script only), processor time, median / 95%, step 5 to step 6:
+  a step 0.67 / 1.21 to 0.79 / 1.30 ms, all views 2.44 / 3.81 to 2.75 / 4.05 ms, an update 726 / 1432 to 735 / 1441 bytes. With 16 bots besides: 1.22 / 2.11 to 1.54 / 2.36, 2.78 / 4.27 to 3.33 / 4.70, 894 / 1617 to 903 / 1626. Ten of the 32
+  invisible, six sensors and eight scopes up cost less: 0.71 / 1.15, 1.77 / 2.53, 473 / 874. All on this Mac while other work ran on it. **Not measured on a Pi.**
+
 ## Step 5 as built (2027-01-02)
 - **Each match has its own copy of the map's cells** (`SiegeMap.match`): a turret takes one cell that stops feet only, a barricade two that stop feet, and end shots that low cover would stop. Whatever sees, walks or shoots asks that copy.
   Nothing built hides anybody, so the sight tables stay shared.
