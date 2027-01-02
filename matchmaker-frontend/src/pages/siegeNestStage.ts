@@ -1,0 +1,195 @@
+// The creatures of The Diggings in the Menagerie, seen by the game's own camera in the game's own light, beside a
+// rifleman for size (docs/art/nexin-siege.md "Bug Hunt", step A1). It takes the 3D view's place on the page as
+// siegeArtStage.ts does; the two real game sizes run along the bottom. Detail "Low" shows the far model.
+import * as THREE from 'three'
+import { SiegeSoldier, loadSoldier } from './siegeSoldier'
+import { GAME_PX, SiegeLight, aimCamera, kitMeshes, loadKit, type KitMaterials } from './siegeKit'
+import { buildBase, ground, newKit } from './siegeKitGeometry'
+import { MOUTH, mouth } from './siegeKitNest'
+import { CreaturePack, loadScuttler, type CreatureArt } from './siegeCreaturePack'
+import { SiegeGrit } from './siegeGrit'
+import { NestSounds } from './siegeNestSounds'
+import { ACTION_S, PACK, SCUTTLER_ACTIONS, SCUTTLER_GAITS_SHOWN, SCUTTLER_LABELS, SPEED, drive, eight, leg, loopR, packPlace, spread, type Mover, type NestAction, type NestGait } from './siegeNestScript'
+
+const STEP = 1 / 60, CLOSE = 190
+/** where things stand: the hole, the rifleman, a crate to eat */
+const HOLE = { x: 0.6, z: -3.9 }, MAN = { x: 1.25, z: -0.1 }, CRATE = { x: -1.5, z: 0.35 }
+/** steel floor west of here and earth east of it, in strips: it must be seen on both */
+const strip = (x: number) => (((Math.floor(x / 6) % 2) + 2) % 2 === 0 ? ' ' : '.')
+export const onSteel = (x: number): boolean => strip(Math.floor(x + 2)) === '.'
+
+export class SiegeNestStage {
+  readonly canvas: HTMLCanvasElement
+  private r: THREE.WebGLRenderer
+  private scene = new THREE.Scene()
+  private cam = new THREE.OrthographicCamera()
+  private light: SiegeLight
+  private grit = new SiegeGrit()
+  private sounds = new NestSounds()
+  private art: CreatureArt | null = null; private mats: KitMaterials | null = null; private pack: CreaturePack | null = null
+  private man: SiegeSoldier | null = null
+  private me: Mover = { x: 0, z: 0, vx: 0, vz: 0, face: 0 }
+  private many: Mover[] = Array.from({ length: PACK }, () => ({ x: 0, z: 0, vx: 0, vz: 0, face: 0 }))
+  private raf = 0; private last = 0; private owed = 0; private t = 0; private run = 0; private stopN = 0; private turn = 0
+  private gait: NestGait = 'run'; private acting: NestAction | null = null; private actT = 0; private dead = false; private bitten = false
+  private cx = 0; private cz = 0; private wide = 1; private presses = 0
+  private done: ((r: string) => void) | null = null
+  onState: () => void = () => {}
+
+  constructor(private host: HTMLElement, private far: boolean, private clock: () => number = () => performance.now()) {
+    this.r = new THREE.WebGLRenderer({ antialias: true })
+    this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.r.toneMapping = THREE.NoToneMapping; this.r.autoClear = false
+    this.canvas = this.r.domElement
+    this.scene.background = new THREE.Color('#4a3e34')
+    this.light = new SiegeLight(this.scene, 14)
+    this.scene.add(this.grit.root)
+    this.grit.hole = (x, z) => Math.hypot(x - HOLE.x, z - HOLE.z) < MOUTH.hole
+    host.prepend(this.canvas)
+  }
+
+  async load(): Promise<void> {
+    // the rifleman is private art: without him the creature still stands here alone
+    const [art, mats, man] = await Promise.all([loadScuttler(), loadKit(), loadSoldier().catch(() => null)])
+    this.art = art; this.mats = mats
+    // the earth, with a real hole in it: the sheet is left out over the pit
+    const sheet = newKit(); ground(sheet, -60, -50, 60, 50)
+    const under = kitMeshes(sheet, mats); under.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = holed(m.material as THREE.MeshStandardMaterial) }); this.scene.add(under)
+    const k = newKit()
+    buildBase(k, Array.from({ length: 72 }, () => Array.from({ length: 90 }, (_, i) => strip(i - 45 + 2)).join('')), [{ kind: 'crate', x: 0, z: 0 }].map((o) => ({ ...o, kind: 'crate' as const, x: 200, z: 200 })), -45, -36)
+    const box = newKit(); buildBase(box, [' '], [{ kind: 'crate', x: 0, z: 0 }], CRATE.x - 0.5, CRATE.z - 0.5)
+    mouth(box, HOLE.x, HOLE.z, 3)
+    const floor = kitMeshes(k, mats); for (const o of [...floor.children]) if (o.name !== 'floor') o.removeFromParent()
+    this.scene.add(floor, kitMeshes(box, mats))
+    this.pack = new CreaturePack(art); if (this.far) this.pack.nearMost = 0
+    this.pack.warm(PACK); this.scene.add(this.pack.root)
+    this.pack.onStep = (x, z, v, n) => { this.sounds.step(x - this.cx, z - this.cz, onSteel(x), v); if (v > 4 && n > 1 && !onSteel(x)) this.grit.puff(x, z + 0.05, 0.20, 0.20, 0.45) }
+    this.pack.onDust = (what, x, z, a) => this.dust(what, x, z, a)
+    if (man) { this.man = new SiegeSoldier(man, false); this.man.setKit('rifleman'); this.man.setFar(this.far); this.scene.add(this.man.root); this.man.reset(MAN.x, MAN.z, -1.2) }
+    this.restart(); this.last = this.clock(); this.loop()
+  }
+
+  actor() {
+    const n = (g: THREE.BufferGeometry) => Math.round((g.index?.count ?? 0) / 3)
+    return {
+      gaits: [...SCUTTLER_GAITS_SHOWN] as string[], actions: [...SCUTTLER_ACTIONS] as string[], labels: SCUTTLER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: this.art!.rig.n },
+      note: `${n(this.far ? this.art!.far : this.art!.near).toLocaleString()} triangles · ${this.art!.rig.n} bones · game camera; real game sizes along the bottom`,
+    }
+  }
+  setTeam(_i: number): void { /* creatures have no side */ }
+
+  private restart(): void {
+    this.t = this.run = this.stopN = this.turn = 0; this.dead = this.bitten = false; this.pack!.clear(); this.grit.clear()
+    Object.assign(this.me, { x: 0, z: 0, vx: 0, vz: 0, face: 0.6 })
+    this.many.forEach((m, i) => { const p = packPlace(i, 0); Object.assign(m, { x: p.x, z: p.z, vx: 0, vz: 0, face: i }) })
+  }
+  setGait(g: string): void {
+    this.finish('interrupted'); this.gait = (SCUTTLER_GAITS_SHOWN as readonly string[]).includes(g) ? (g as NestGait) : 'idle'
+    this.restart(); this.onState()
+  }
+  act(verb: string): Promise<string> {
+    if (!(SCUTTLER_ACTIONS as readonly string[]).includes(verb)) return Promise.resolve('refused')
+    this.sounds.wake(); this.finish('interrupted'); this.acting = verb as NestAction; this.actT = 0; this.bitten = false
+    const m = this.me, turn = (this.presses++ * 3 * Math.PI) / 4
+    if (this.dead || this.gait === 'pack') { this.pack!.clear(); this.dead = false }
+    m.vx = m.vz = 0; this.t = 0
+    if (verb === 'climb') { // out over another side of the rim each time
+      const d = this.art!.rig.clips.hole, a = turn + 0.3; this.pack!.clear(); Object.assign(m, { x: HOLE.x + Math.sin(a) * d, z: HOLE.z + Math.cos(a) * d, face: a }); this.pack!.climb('me', m.x, m.z, Math.PI / 2 - a)
+    } else if (verb === 'bite') { const a = turn; Object.assign(m, { x: MAN.x - Math.sin(a) * 2.6, z: MAN.z - Math.cos(a) * 2.6, face: a }); this.pack!.clear() } // it comes running at him
+    else if (verb === 'gnaw') { const a = [Math.PI / 2, 0, -Math.PI / 2, Math.PI][this.presses % 4]; Object.assign(m, { x: CRATE.x - Math.sin(a) * 1.02, z: CRATE.z - Math.cos(a) * 1.02, face: a }); this.pack!.clear() }
+    else { Object.assign(m, { x: 0, z: 0, face: turn }); this.pack!.clear() }
+    this.onState()
+    return new Promise((ok) => { this.done = ok })
+  }
+  private finish(r: string): void { const d = this.done; this.done = null; this.acting = null; d?.(r) }
+  get state() { return { gait: this.gait, acting: this.acting, dead: this.dead } }
+
+  private loop = () => { this.raf = requestAnimationFrame(this.loop); this.frame(this.clock()) }
+  frame(now: number): void {
+    this.owed = Math.min(0.25, this.owed + Math.max(0, (now - this.last) / 1000)); this.last = now
+    for (; this.owed > STEP - 1e-4; this.owed -= STEP) this.step(STEP)
+    this.draw()
+  }
+
+  private step(dt: number): void {
+    const m = this.me, p = this.pack!, a = this.acting, was = this.actT
+    this.t += dt; if (a) this.actT += dt
+    if (!a && this.gait === 'pack') {
+      this.many.forEach((q, i) => { const g = packPlace(i, this.t); drive(q, dt, g.x, g.z, g.top, true) }); spread(this.many, dt); this.many.forEach((q) => { around(q, MAN, 0.7); around(q, CRATE, 1.0); around(q, HOLE, 1.45) })
+      this.many.forEach((q, i) => p.set(`p${i}`, { x: q.x, y: q.z, vx: q.vx, vy: q.vz, a: Math.PI / 2 - q.face }))
+    } else if (!this.dead) {
+      let look = false, gnaw = false
+      if (a === 'bite') {
+        const d = Math.hypot(MAN.x - m.x, MAN.z - m.z)
+        if (this.actT < 0.5) drive(m, dt, MAN.x - ((MAN.x - m.x) / d) * 0.95, MAN.z - ((MAN.z - m.z) / d) * 0.95, 6, true)
+        else { m.vx *= 0.7; m.vz *= 0.7; if (Math.hypot(m.vx, m.vz) < 0.1) m.vx = m.vz = 0 }
+        if (was < 0.45 && this.actT >= 0.45) p.bite('me')
+        const q = p.motion('me')
+        if (q?.bites && !this.bitten) { this.bitten = true; this.sounds.bite(0, 0); this.man?.hit((MAN.x - m.x) / d, (MAN.z - m.z) / d) }
+      } else if (a === 'gnaw') { gnaw = this.actT < 3.6; const k = this.actT % 1; if (gnaw && this.actT > 0.4 && Math.abs(k - 0.4) < dt / 2) this.sounds.gnaw(0, 0) } else if (a === 'look') look = this.actT < 4.5
+      else if (a === 'hit') { for (const [t, q] of [[0.3, 0], [0.9, Math.PI], [1.5, Math.PI / 2]] as const) if (was < t && this.actT >= t) { const w = m.face + Math.PI + q, dx = Math.sin(w), dz = Math.cos(w); p.hit('me', dx, dz); this.grit.kick(m.x - dx * 0.2, m.z - dz * 0.2, dx, dz, 3, 1.2, 0.035) } }
+      else if (a === 'death' || a === 'fall') {
+        if (was < 0.35 && this.actT >= 0.35) { const k = a === 'death' ? -1 : 1, dx = Math.sin(m.face) * k, dz = Math.cos(m.face) * k; p.hit('me', dx, dz); p.die('me', dx, dz); this.dead = true; this.sounds.die(0, 0); this.grit.kick(m.x, m.z, dx, dz, 4, 1.3, 0.04) }
+      } else if (!a) this.roam(m, dt)
+      if (!this.dead) p.set('me', { x: m.x, y: m.z, vx: m.vx, vy: m.vz, a: Math.PI / 2 - m.face, look, gnaw })
+    }
+    this.man?.update(dt, MAN.x, MAN.z, 0, 0, this.gait === 'pack' && !a ? -1.2 : Math.atan2(m.x - MAN.x, m.z - MAN.z), { firing: false })
+    p.update(dt); this.grit.update(dt); this.sounds.update(dt)
+    const e = 1 - Math.exp(-dt * 8), far = this.gait === 'pack' && !a, hole = a === 'climb'
+    const tx = far ? 0.6 : hole ? (HOLE.x + m.x) / 2 : a === 'bite' ? (m.x + MAN.x) / 2 : m.x, tz = far ? 0.7 : hole ? (HOLE.z + m.z) / 2 : a === 'bite' ? (m.z + MAN.z) / 2 : m.z
+    if (!a && !far) { this.cx = tx; this.cz = tz } else { this.cx += (tx - this.cx) * e; this.cz += (tz - this.cz) * e }
+    this.wide += ((far ? 3.2 : hole || a === 'bite' ? 1.6 : 1) - this.wide) * e
+    if (a && this.actT >= ACTION_S[a]) { this.finish('done'); if (this.dead) this.restart(); this.onState() }
+  }
+  private roam(m: Mover, dt: number): void {
+    const g = this.gait
+    if (g === 'walk' || g === 'trot' || g === 'run') { // round a figure eight, exactly at the speed
+      const v = SPEED[g] * Math.min(1, this.t / 0.35), r = loopR(SPEED[g]); this.run += v * dt; const q = eight(this.run, r), was = { x: m.x, z: m.z }
+      m.x = q.x; m.z = q.z; m.vx = (m.x - was.x) / dt; m.vz = (m.z - was.z) / dt; m.face = q.a
+    } else if (g === 'stop') {
+      const u = this.t % 2.2; if (this.t / 2.2 >= this.stopN + 1) this.stopN++
+      const a = leg(this.stopN); if (u < 0.75) { m.vx += (Math.sin(a) * 7 - m.vx) * Math.min(1, dt * 9); m.vz += (Math.cos(a) * 7 - m.vz) * Math.min(1, dt * 9) } else { const s = Math.hypot(m.vx, m.vz), k = Math.max(0, s - 22 * dt) / (s || 1); m.vx *= k; m.vz *= k }
+      m.x += m.vx * dt; m.z += m.vz * dt; if (Math.hypot(m.vx, m.vz) > 0.25) m.face = Math.atan2(m.vx, m.vz)
+    } else if (g === 'spin') { const n = Math.floor(this.t / 1.1); if (n !== this.turn) { this.turn = n; m.face += n % 4 === 3 ? -2.4 : Math.PI / 2 } }
+    else if (g === 'idle') m.face = 0.6 + Math.floor(this.t / 4) * (Math.PI / 4)
+  }
+  private dust(what: string, x: number, z: number, a: number): void {
+    const s = Math.sin(a), c = Math.cos(a), d = this.art!.rig.clips.hole
+    if (what === 'rim') { const hx = x - s * (d - 0.7), hz = z - c * (d - 0.7); this.sounds.stones(hx - this.cx, hz - this.cz); this.grit.puff(hx, hz, 0.5, 0.45, 0.8, 0.2); for (let i = 0; i < 9; i++) { const k = (i - 4) * 0.09; this.grit.stone(hx + c * k, 0.32, hz - s * k, -s * (0.3 + i % 3 * 0.25), 0.7 + (i % 4) * 0.3, -c * (0.3 + i % 3 * 0.25), 0.04 + (i % 3) * 0.018) } }
+    if (what === 'shake') { for (let i = 0; i < 4; i++) this.grit.puff(x + Math.sin(i * 1.6) * 0.3, z + Math.cos(i * 1.6) * 0.3, 0.34, 0.36, 0.75, 0.3); for (let i = 0; i < 8; i++) this.grit.stone(x, 0.45, z, Math.sin(i * 0.8) * 1.3, 0.8, Math.cos(i * 0.8) * 1.3, 0.025 + (i % 3) * 0.008, 0.9) }
+    if (what === 'drop') { this.grit.puff(x, z, 0.55, 0.42, 0.9); this.grit.kick(x, z, 0, 0, 4, 0.9, 0.04) }
+    if (what === 'sink') for (let i = 0; i < 5; i++) this.grit.puff(x + Math.sin(i * 1.26) * 0.25, z + Math.cos(i * 1.26) * 0.25, 0.42, 0.34, 1.2)
+    if (what === 'brake' && !onSteel(x)) this.grit.kick(x + s * 0.35, z + c * 0.35, s, c, 3, 1.3, 0.035)
+  }
+
+  private draw(): void {
+    const w = this.host.clientWidth || 800, h = this.host.clientHeight || 500, dpr = Math.min(2, window.devicePixelRatio || 1), r = this.r
+    if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) { r.setPixelRatio(dpr); r.setSize(w, h) }
+    this.light.follow(this.cx, this.cz); r.setScissorTest(true); r.clear()
+    const shot = (X: number, Y: number, W: number, H: number, px: number) => { r.setViewport(X, Y, W, H); r.setScissor(X, Y, W, H); aimCamera(this.cam, this.cx, this.cz, W, H, px, 0.35); r.render(this.scene, this.cam) }
+    const row = Math.round(Math.min(150, h * 0.28)), half = Math.floor(w / 2)
+    r.shadowMap.autoUpdate = true; shot(0, row + 2, w, h - row - 2, Math.min(CLOSE, w / 4) / this.wide)
+    r.shadowMap.autoUpdate = false; shot(0, 0, half - 1, row, GAME_PX[0]); shot(half + 1, 0, w - half - 1, row, GAME_PX[1]); r.shadowMap.autoUpdate = true
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.raf); this.finish('interrupted'); this.sounds.dispose(); this.grit.dispose()
+    if (this.man) this.man.root.removeFromParent()
+    this.pack?.dispose()
+    this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose() })
+    if (this.art) { for (const g of [this.art.near, this.art.far, this.art.shadow]) g.dispose(); this.art.map.dispose(); this.art.normal.dispose() }
+    if (this.mats) for (const m of Object.values(this.mats)) { const k = m as THREE.MeshStandardMaterial; k.map?.dispose(); k.normalMap?.dispose(); k.dispose() }
+    this.r.dispose(); this.canvas.remove()
+  }
+}
+/** a thing in the way: round it, not through it */
+function around(q: Mover, o: { x: number; z: number }, r: number): void { const dx = q.x - o.x, dz = q.z - o.z, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { const k = (r - d) / d * 0.35; q.x += dx * k; q.z += dz * k } }
+/** the ground's paint, left out over the pit */
+function holed(m: THREE.MeshStandardMaterial): THREE.Material {
+  const k = m.clone()
+  k.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPit;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vPit = position.xz;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPit;').replace('#include <map_fragment>', `if (distance(vPit, vec2(${HOLE.x.toFixed(2)}, ${HOLE.z.toFixed(2)})) < ${(MOUTH.out - 0.06).toFixed(2)}) discard;\n#include <map_fragment>`)
+  }
+  k.customProgramCacheKey = () => 'siege-holed'
+  return k
+}

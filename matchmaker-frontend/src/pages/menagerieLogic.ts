@@ -3,6 +3,7 @@ import type { BeastKind } from './fangBeasts'
 import type { SoldierWeapon } from './soldierWeapon'
 import { POWER_LABELS, SKIMMER_LABELS } from './menagerieSkimmerLogic'
 import { SOLDIER_LABELS as SIEGE_LABELS } from './siegeArtScript'
+import { SCUTTLER_LABELS } from './siegeNestScript'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import { GAME_TILT } from './menagerieFrames'
@@ -101,6 +102,8 @@ export type Creature = {
   vehicle?: 'wagon' | 'skimmer' | 'siege'
   /** Nexin Siege's art from the game's own camera (siegeArtStage.ts): the rifleman, or the first base room. */
   siege?: 'soldier' | 'heavy' | 'medic' | 'room'
+  /** a creature of Nexin Siege's second map (siegeNestStage.ts) */
+  siegeNest?: 'scuttler'
   /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, the platform, or the power-ups. */
   skimmer?: 'eye' | 'geo' | 'platform' | 'power'
   /** It carries its owner's colour in the game: the page offers the player colours. */
@@ -300,6 +303,9 @@ export const VEHICLES: Creature[] = [
     review: ['Two white tanks on the back: can you tell him from the others at real size?', 'Healing with the injector, standing and walking', 'Every weapon he can buy'] },
   { id: 'siege-room', species: 'vehicle', name: 'Nexin Siege: first base room', vehicle: 'siege', siege: 'room', seed: 1, labels: { tour: 'Walk through at game size' },
     review: ['Walls, doorways, floors, crates and machines of the first base', 'The flag standing, carried and dropped: it no longer covers who carries it', 'Boulders: a flat top means you can shoot over it', 'Is it easy to see everyone on every floor?'] },
+  // its second map, The Diggings (docs/art/nexin-siege.md "Bug Hunt")
+  { id: 'siege-scuttler', species: 'vehicle', name: 'Nexin Siege: scuttler', vehicle: 'siege', siegeNest: 'scuttler', seed: 1, labels: SCUTTLER_LABELS,
+    review: ['A small stone creature: split slate shells on six quick legs', 'Walking, half speed and full speed: does it run like an animal?', 'Climbing out of its hole', 'It drops flat before it bites: is that warning clear?', 'Both deaths, and a pack of 20', 'Its sounds: they start after you press a button'] },
 ]
 
 export { GEO_TEAMS } from './menagerieSkimmerLogic'

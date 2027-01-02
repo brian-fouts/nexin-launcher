@@ -20,6 +20,7 @@ import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './menagerieLevels'
 import type { SkimmerStage } from './menagerieSkimmer'
 import type { SiegeStage } from './siegeArtStage'
+import type { SiegeNestStage } from './siegeNestStage'
 import { Beast, type BeastLook } from './fangBeasts'
 import { LIE_FADE } from './fangBeastClips'
 import { PENDING_VIA, VIA_FALLBACK_S } from './animGraph'
@@ -167,6 +168,7 @@ export class MenagerieScene {
     this.titled = !!c.titles
     if (this.orbitFrozen) this.frozen = this.orbitFrozen = false // leaving a reported frame: the next pick plays
     if (c.vehicle === 'skimmer') return this.showSkimmer(token, c.skimmer ?? 'eye')
+    if (c.siegeNest) return this.showSiegeNest(token, quality === 'low')
     if (c.vehicle === 'siege') return this.showSiege(token, c.siege ?? 'soldier', quality === 'low')
     this.closeSkimmer()
     const start = new THREE.Vector3(CIRCLE, 0, 0)
@@ -286,7 +288,7 @@ export class MenagerieScene {
 
   /** Skimmer Skirmish's art is 2D (the game's own canvas code, menagerieSkimmer.ts): it replaces the 3D view, so the
    *  page keeps exactly one canvas (art-motion.py films `.mng-view canvas`). */
-  private skimmer: SkimmerStage | SiegeStage | null = null
+  private skimmer: SkimmerStage | SiegeStage | SiegeNestStage | null = null
   private async showSkimmer(token: number, view: 'eye' | 'geo' | 'platform' | 'power') {
     const { SkimmerStage } = await import('./menagerieSkimmer')
     const st = new SkimmerStage(this.host, view, this.skimmerTeam, () => this.clock.ms())
@@ -297,7 +299,12 @@ export class MenagerieScene {
     const { SiegeStage } = await import('./siegeArtStage')
     return this.openStage(token, new SiegeStage(this.host, view, far, () => this.clock.ms()), view === 'room' ? 'tour' : 'strafe')
   }
-  private async openStage(token: number, st: SkimmerStage | SiegeStage, gait: string) {
+  /** the creatures of Nexin Siege's The Diggings (siegeNestStage.ts) */
+  private async showSiegeNest(token: number, far: boolean) {
+    const { SiegeNestStage } = await import('./siegeNestStage')
+    return this.openStage(token, new SiegeNestStage(this.host, far, () => this.clock.ms()), 'run')
+  }
+  private async openStage(token: number, st: SkimmerStage | SiegeStage | SiegeNestStage, gait: string) {
     try { await st.load() } catch (e) { st.dispose(); throw e }
     if (token !== this.token) { st.dispose(); return null }
     this.closeSkimmer()
