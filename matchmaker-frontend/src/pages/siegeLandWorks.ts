@@ -11,17 +11,16 @@ const own = (p: readonly V2[], draw: Own['draw']): Own => ({ k: 'own', p, draw }
 
 const GREEN = S('#566b5e'), PALE = S('#8c9c90'), MOSS = S('#47574d'), FLIGHT = S('#8f938e'), FLIGHT2 = S('#b3b6af'), PIPE = S('#5c615f'), MUD = G('#77705f'), MUD2 = G('#625b4d')
 /** A spiral auger from `a` to `b`: a shaft and the steel ribbon wound round it. */
-function auger(kit: Kit, a: V3, b: V3, r: number, pitch: number, r2 = r, flatY = 1): void {
+function auger(kit: Kit, a: V3, b: V3, r: number, pitch: number, r2 = r): void {
   const d = unit(sub(b, a)), u = unit(cross(Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], d)), v = cross(d, u), l = Math.hypot(...sub(b, a)), n = Math.round((l / pitch) * 8), lip = pitch * 0.13
   rod(kit, a, b, r * 0.24, 6, PIPE, PALE)
-  const P = (i: number, q: number, o = 0): V3 => { const t = i / n + o / l, w = (i / 8) * 6.283, c = lerp(a, b, t), e = q * (r + (r2 - r) * t); return [0, 1, 2].map((j) => c[j] + (u[j] * Math.cos(w) + v[j] * Math.sin(w)) * e * (j === 1 ? flatY : 1)) as unknown as V3 }
+  const P = (i: number, q: number, o = 0): V3 => { const t = i / n + o / l, w = (i / 8) * 6.283, c = lerp(a, b, t), e = q * (r + (r2 - r) * t); return [0, 1, 2].map((j) => c[j] + (u[j] * Math.cos(w) + v[j] * Math.sin(w)) * e) as unknown as V3 }
   for (let i = 0; i < n; i++) { const c = rnd(i, 5, 3) < 0.12 ? RUST : FLIGHT, e = FLIGHT2, A = P(i, 0.2), B = P(i + 1, 0.2), C = P(i + 1, 1, -lip), D = P(i, 1, -lip), E = P(i + 1, 1, lip), F = P(i, 1, lip), k = mul(c, 0.5); quad(kit, 'steel', A, B, C, D, k, k, c, c); quad(kit, 'steel', B, A, F, E, k, k, c, c); quad(kit, 'steel', D, C, E, F, e) }
 }
-/** Dried drill mud: a low grey crust that cracked into a few crooked plates. */
+/** Dried drill mud: a low grey spill, uneven, no lines in it (cracks read as a mine or a blast mark). */
 function mud(kit: Kit, x: number, z: number, r: number, seed: number): void {
-  const n = 7, ox = (rnd(seed, 1, 24) - 0.5) * r * 0.9, oz = (rnd(seed, 2, 24) - 0.5) * r * 0.6, turn = rnd(seed, 3, 24) * 6
-  const A = (i: number) => turn + ((i + 0.7 * (rnd(seed, i % n, 20) - 0.5)) / n) * 6.283, P = (i: number, q: number, g: number): V3 => { const a = A(i) + (A(i + 1) - A(i)) * g, e = r * (0.65 + 0.55 * rnd(seed, Math.round(i + g) % n, 21)); return [x + ox * (1 - q) + Math.cos(a) * e * q * 1.35, 0.02, z + oz * (1 - q) + Math.sin(a) * e * q * 0.95] }
-  for (let i = 0; i < n; i++) { const c = mul(MUD, 0.42 + 0.14 * rnd(seed, i, 23)), e = mul(MUD2, 0.42), M = P(i, 0.94, 0.5), cut = 0.4 + 0.25 * rnd(seed, i, 25); quad(kit, 'ground', P(i, 1, 0.97), M, P(i, cut, 0.5), P(i, cut, 0.94), e, e, c, c); quad(kit, 'ground', M, P(i, 1, 0.03), P(i, cut, 0.06), P(i, cut, 0.5), e, e, c, c); tri(kit, 'ground', P(i, cut - 0.03, 0.9), P(i, cut - 0.03, 0.1), P(i, 0.08, 0.5), mul(c, 0.9)) }
+  const n = 11, turn = rnd(seed, 3, 24) * 6, P = (i: number, q: number): V3 => { const a = turn + (i / n) * 6.283, e = r * q * (0.6 + 0.6 * rnd(seed, i % n, 21)); return [x + Math.cos(a) * e * 1.35, 0.02, z + Math.sin(a) * e * 0.95] }, C = (i: number, k: number) => mul(MUD, k * (0.85 + 0.3 * rnd(seed, i % n, 23))), mid = mul(MUD, 0.46)
+  for (let i = 0; i < n; i++) { quad(kit, 'ground', P(i + 1, 1), P(i, 1), P(i, 0.6), P(i + 1, 0.6), C(i + 1, 0.3), C(i, 0.3), C(i, 0.44), C(i + 1, 0.44)); tri(kit, 'ground', P(i + 1, 0.6), P(i, 0.6), [x, 0.02, z], C(i + 1, 0.44), C(i, 0.44), mid) }
 }
 /** The tower has gone over to the east on its sunken floor; the auger still hangs down its middle, its side to the sky. */
 export function drill(kit: Kit, [x, z, w, d]: Rect): void {
@@ -57,14 +56,13 @@ const pipeFloor = (a: V2, l: number, yaw: number): Own => own([a], (k, X, Z, s) 
 /** pipes stood up against a wall, shoulder to shoulder */
 const pipeLean = (a: V2, n: number): Own => own([a], (k, X, Z, s) => { for (let i = 0; i < n; i++) { const x = X + a[0] + i * 0.17, h = 1.7 + 0.5 * rnd(s, i), e = (rnd(s, i, 2) - 0.5) * 0.1, q = mul(rnd(s, i, 3) < 0.3 ? RUST : PIPE, 0.9 + 0.35 * rnd(s, i, 4)); rod(k, [x, 0, Z + a[1] + 0.24], [x + e, h, Z + a[1] + 0.08], 0.075, 5, q, PAINT.dark); rod(k, [x, 0.02, Z + a[1] + 0.24], [x + e * 0.1, 0.18, Z + a[1] + 0.225], 0.095, 5, mul(q, 1.3)) } })
 const augerTop = (a: V2, b: V2): Own => own([a, b], (k, X, Z) => auger(k, [X + a[0], WALL_H + 0.2, Z + a[1]], [X + b[0], WALL_H + 0.2, Z + b[1]], 0.3, 0.52))
-const augerFloor = (a: V2, b: V2): Own => own([a, b], (k, X, Z) => flat(k, (q) => auger(q, [X + a[0], 0.1, Z + a[1]], [X + b[0], 0.08, Z + b[1]], 0.32, 0.52, 0.26, 0.3)))
 const augerLean = (a: V2, l: number): Own => own([a], (k, X, Z) => auger(k, [X + a[0], 0.2, Z + a[1] + 0.2], [X + a[0] + l, 1.9, Z + a[1] + 0.18], 0.19, 0.42))
 const crust = (x: number, z: number, r: number): Own => own([[x, z]], (k, X, Z, s) => mud(k, X + x, Z + z, r, s))
 export const DRILL: readonly Own[] = [
   pipeTop([2.2, 0.8], 4.2), pipeTop([18.6, 23.8], 4.4), pipeTop([0.5, 2.6], 4.4, Math.PI / 2), pipeTop([15.3, 12.8], 3.9),
   augerTop([9.6, 0.8], [13.2, 0.8]), augerTop([3.0, 23.8], [6.8, 23.8]), augerTop([26.5, 19.7], [26.5, 22.7]), augerTop([26.5, 3.4], [26.5, 7.0]), augerTop([7.5, 8.4], [7.5, 11.6]),
   pipeLean([14.2, 1], 9), pipeLean([7.7, 13], 8), pipeLean([1.5, 1], 8), pipeLean([23.2, 1], 9), augerLean([16.2, 13], 1.9), augerLean([11.2, 1], 1.8),
-  augerFloor([3.2, 17.6], [6.4, 18.5]), augerFloor([12.9, 21.1], [9.6, 21.9]), augerFloor([22.4, 14.6], [25.0, 13.9]), augerFloor([8.9, 4.2], [11.2, 3.3]), augerFloor([23.3, 21.9], [21.2, 20.9]),
+  pipeFloor([3.0, 17.7], 2.8, 0.25), pipeFloor([9.7, 21.9], 3.0, -0.2), pipeFloor([22.4, 14.5], 2.4, -0.25), pipeFloor([9.0, 4.1], 2.2, -0.35),
   pipeFloor([12.4, 16.6], 3.0, 0.5), pipeFloor([2.0, 14.2], 2.8, 0.15), pipeFloor([21.1, 9.3], 2.4, 1.2), pipeFloor([13.0, 10.9], 2.6, -0.3),
   crust(15.2, 19.3, 1.2), crust(19.2, 21.7, 1.3), crust(22.9, 17.5, 1.1), crust(14.0, 14.5, 1.0), crust(8.6, 16.2, 0.9), crust(1.4, 16.1, 0.8), crust(-1.7, 15.6, 0.8), crust(12.7, 24.7, 0.9), crust(11.4, 7.3, 0.8), crust(3.0, 9.2, 0.8), crust(24.2, 8.4, 0.7),
 ]
