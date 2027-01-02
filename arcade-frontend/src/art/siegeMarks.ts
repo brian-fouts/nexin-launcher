@@ -3,7 +3,6 @@
 import * as THREE from "three";
 
 export const MARKS = 60, STAIN_S = 20, CHIP_S = 6;
-const N = 11;
 
 export class SiegeMarks {
   readonly mesh: THREE.Mesh;
@@ -13,19 +12,17 @@ export class SiegeMarks {
   private life = new Float32Array(MARKS * 3); // age, life, opacity
   private i = 0;
   constructor() {
-    // a ragged blot: a middle and two rings, clear at the rim
-    const p: number[] = [], k: number[] = [], h = (i: number, s: number) => { const v = Math.sin((i % N) * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
-    const P = (i: number, r: number) => { const a = (i / N) * 2 * Math.PI, q = r * (0.5 + 0.75 * h(i, 1)); return [Math.cos(a) * q, Math.sin(a) * q]; };
-    for (let i = 0; i < N; i++) for (const t of [[[i, 0, 1], [i + 1, 0.8, 1], [i, 0.8, 1]], [[i, 0.8, 1], [i + 1, 0.8, 1], [i + 1, 1, 0]], [[i, 0.8, 1], [i + 1, 1, 0], [i, 1, 0]]]) for (const [j, r, a] of t) { const [x, y] = P(j, r); p.push(x, y, 0); k.push(a); }
-    this.geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); this.geo.setAttribute("k", new THREE.Float32BufferAttribute(k, 1));
+    this.geo.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
     this.geo.setAttribute("at", this.at); this.geo.setAttribute("how", this.how); this.geo.instanceCount = MARKS;
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       uniforms: { stain: { value: new THREE.Color("#3a1210") }, chip: { value: new THREE.Color("#c9c6ba") } },
-      vertexShader: `attribute float k; attribute vec4 at; attribute vec4 how; varying float vA; varying float vC;
-void main() { float c = cos(at.w), s = sin(at.w); vec2 p = mat2(c, s, -s, c) * position.xy * how.x; vec3 w = at.xyz + (how.w > .5 ? vec3(p.x, p.y, 0.) : vec3(p.x, 0., p.y)); vA = k * how.y; vC = how.z; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-      fragmentShader: `uniform vec3 stain; uniform vec3 chip; varying float vA; varying float vC;
-void main() { if (vA < .01) discard; gl_FragColor = vec4(mix(stain, chip, vC), vA);
+      vertexShader: `attribute vec4 at; attribute vec4 how; varying vec2 vP; varying float vS; varying float vA; varying float vC;
+void main() { float c = cos(at.w), s = sin(at.w); vP = position.xy * 1.25; vS = at.w; vec2 p = mat2(c, s, -s, c) * vP * how.x; vec3 w = at.xyz + (how.w > .5 ? vec3(p.x, p.y, 0.) : vec3(p.x, 0., p.y)); vA = how.y; vC = how.z; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
+      // a blot with a round, uneven outline, each its own, and a soft rim; worked out per pixel, so it has no corners
+      fragmentShader: `uniform vec3 stain; uniform vec3 chip; varying vec2 vP; varying float vS; varying float vA; varying float vC;
+void main() { float r = length(vP), a = atan(vP.y, vP.x), e = .8 + .13 * sin(2. * a + vS * 3.1) + .09 * sin(3. * a + vS * 5.3) + .06 * sin(5. * a - vS * 7.7) + .03 * sin(9. * a + vS * 11.);
+ float in_ = 1. - smoothstep(e - .09, e + .03, r), k = in_ * vA; if (k < .01) discard; gl_FragColor = vec4(mix(stain * (.85 + .3 * smoothstep(e - .35, e, r)), chip, vC), k);
 #include <colorspace_fragment>
 }`,
     });

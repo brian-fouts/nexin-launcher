@@ -4,6 +4,7 @@
 // docs/tech/nexin-siege.md F. Loaded only when a match opens (siegeFiles.ts).
 import * as THREE from "three";
 import { artUrl } from "../artVersion";
+import { OPEN, SILL, SiegeMap } from "../games/siegeMapLogic";
 import { SiegeShots } from "./siegeArtShots";
 import { SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import { CAMERA_DOWN, SiegeFlag, SiegeLight, aimCamera, loadKit, type KitMaterials } from "./siegeKit";
@@ -67,6 +68,8 @@ export class SiegeScene {
     this.light = new SiegeLight(this.scene, 24);
     this.land = pieces(buildMap(map), art.kit);
     this.men = new SiegeCrowd(art.soldier);
+    const m = new SiegeMap(map);
+    this.men.solid = (x, y) => { const c = m.at(Math.floor(x), Math.floor(y)); return c !== OPEN && c !== SILL; };
     this.floors = map.floors ? atob(map.floors) : "";
     this.scene.add(this.land, this.men.root, this.shots.root, this.marks.mesh);
   }
@@ -98,7 +101,7 @@ export class SiegeScene {
   }
   /** hit by a shot flying along (dx, dy) */
   struck(id: string, dx: number, dy: number): void { const p = this.men.place(id); if (!p) return; this.men.hit(id, dx, dy); const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.z - (dy / l) * 0.2, dx, dy, "blood"); }
-  died(id: string, dx: number, dy: number): void { const p = this.men.die(id, dx, dy); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.x, p.y, dx, dy); } }
+  died(id: string, dx: number, dy: number): void { const p = this.men.die(id, dx, dy); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.toX, p.toY, dx, dy); } }
   flag(n: number, v: FlagView): void { let q = this.flags.get(n); if (!q) { q = { f: new SiegeFlag(this.art.kit, n), v }; this.flags.set(n, q); this.scene.add(q.f.root); } q.v = v; }
   noFlags(): void { for (const q of this.flags.values()) q.f.dispose(); this.flags.clear(); }
 

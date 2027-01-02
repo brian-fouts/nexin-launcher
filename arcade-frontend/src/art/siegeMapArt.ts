@@ -76,7 +76,7 @@ export function planOf(f: MapPicture, m = new SiegeMap(f), rocks = rockCells(f, 
 /** how high a boulder stands: a tall one is a wall, a low one is cover */
 export const ROCK_H = [COVER_H, 2.3] as const;
 /** A cracked boulder that fills the cells it stops you in: `reach` is how far it goes each way. */
-function boulder(kit: Kit, x: number, z: number, reach: (a: number) => number, high: number, seed: number, steps = 2): void {
+function boulder(kit: Kit, x: number, z: number, reach: (a: number) => number, high: number, seed: number, steps = 2, flat = 0): void {
   const [dir, f] = ball(steps), col = hex("#786c60", GROUND);
   const cuts = Array.from({ length: 8 }, (_, i) => { const a = rnd(seed, i, 1) * 6.283, y = 0.25 + rnd(seed, i, 2) * 0.9; return { n: unit([Math.cos(a), y, Math.sin(a)]), d: 0.78 + rnd(seed, i, 3) * 0.14 }; });
   const cut = dir.map((p, i) => { let k = 1; for (const q of cuts) { const o = p[0] * q.n[0] + p[1] * q.n[1] + p[2] * q.n[2]; if (o * k > q.d) k = q.d / o; } k *= 0.975 + rnd(seed, i, 7) * 0.05; return [p[0] * k, p[1] * k, p[2] * k] as V3; });
@@ -85,9 +85,27 @@ function boulder(kit: Kit, x: number, z: number, reach: (a: number) => number, h
     const h = Math.min(1, Math.hypot(p[0], p[2])), y = p[1] / top, k = (reach(Math.atan2(p[2], p[0])) * h ** 0.6) / (h || 1);
     return [x + p[0] * k, y < 0 ? y * 0.3 : y ** 0.6 * high, z + p[2] * k];
   });
+  const shade = (p: V3, ny: number, k: number) => mul(col, (0.55 + 0.45 * Math.min(1, Math.max(0, p[1] / 0.8))) * (0.9 + 0.18 * Math.max(0, ny)) * k);
+  if (flat) { // cover you can shoot over: its top broken off level, the break pale with dust
+    const rim: [V3, V3][] = [], pale = hex("#948775", GROUND);
+    for (const [a, b, c] of f) {
+      const p = [v[a], v[b], v[c]], n = unit(cross(sub(p[1], p[0]), sub(p[2], p[0]))), k = 0.94 + rnd(seed, a, b) * 0.1, keep: V3[] = [], on: V3[] = [];
+      for (let i = 0; i < 3; i++) {
+        const s = p[i], e = p[(i + 1) % 3];
+        if (s[1] <= flat) keep.push(s);
+        if (s[1] <= flat !== e[1] <= flat) { const t = (flat - s[1]) / (e[1] - s[1]), q: V3 = [s[0] + (e[0] - s[0]) * t, flat, s[2] + (e[2] - s[2]) * t]; keep.push(q); on.push(q); }
+      }
+      if (keep.every((q) => q[1] < -0.04)) continue;
+      for (let i = 1; i + 1 < keep.length; i++) tri(kit, "ground", keep[0], keep[i], keep[i + 1], shade(keep[0], n[1], k), shade(keep[i], n[1], k), shade(keep[i + 1], n[1], k));
+      if (on.length === 2) rim.push(on as [V3, V3]);
+    }
+    const at = (i: number) => rim.reduce((t, q) => t + q[0][i] + q[1][i], 0) / (2 * rim.length), mid: V3 = [at(0), flat, at(2)];
+    for (const [p, q] of rim) { const up = (p[2] - mid[2]) * (q[0] - mid[0]) - (p[0] - mid[0]) * (q[2] - mid[2]) > 0, [s, e] = up ? [p, q] : [q, p], k = 0.95 + 0.08 * rnd(seed, Math.round(p[0] * 50), Math.round(p[2] * 50)); tri(kit, "ground", mid, s, e, pale, mul(pale, k), mul(pale, k)); }
+    return;
+  }
   for (const [a, b, c] of f) {
     if (v[a][1] < -0.04 && v[b][1] < -0.04 && v[c][1] < -0.04) continue;
-    const n = unit(cross(sub(v[b], v[a]), sub(v[c], v[a]))), sh = (p: V3) => mul(col, (0.55 + 0.45 * Math.min(1, Math.max(0, p[1] / 0.8))) * (0.9 + 0.18 * Math.max(0, n[1])) * (0.94 + rnd(seed, a, b) * 0.1));
+    const n = unit(cross(sub(v[b], v[a]), sub(v[c], v[a]))), k = 0.94 + rnd(seed, a, b) * 0.1, sh = (p: V3) => shade(p, n[1], k);
     tri(kit, "ground", v[a], v[b], v[c], sh(v[a]), sh(v[b]), sh(v[c]));
   }
 }
@@ -97,7 +115,7 @@ function boulders(kit: Kit, f: MapPicture, m: SiegeMap, cells: Map<number, numbe
     const way = Array.from({ length: N }, (_, k) => { const a = (k / N) * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a); let d = 0; while (d < r * 1.3) { const x = Math.floor(cx + c * (d + 0.05)), z = Math.floor(cz + s * (d + 0.05)); if (x >= 0 && z >= 0 && x < n && z < n && !cells.has(z * n + x)) break; d += 0.05; } return d; });
     // rounded, but never more than a hand's breadth outside its cells
     const soft = way.map((d, k) => Math.min(d + 0.12, (way[(k + N - 1) % N] + 2 * d + way[(k + 1) % N]) / 4 + 0.05));
-    boulder(kit, cx, cz, (a) => { const k = ((a / (2 * Math.PI)) * N + 2 * N) % N, j = Math.floor(k); return soft[j % N] + (soft[(j + 1) % N] - soft[j % N]) * (k - j); }, ROCK_H[tall ? 1 : 0], i * 7 + 3, r > 1 ? 2 : 1);
+    boulder(kit, cx, cz, (a) => { const k = ((a / (2 * Math.PI)) * N + 2 * N) % N, j = Math.floor(k); return soft[j % N] + (soft[(j + 1) % N] - soft[j % N]) * (k - j); }, tall ? ROCK_H[1] : ROCK_H[0] * 1.8, i * 7 + 3, r > 1 || !tall ? 2 : 1, tall ? 0 : ROCK_H[0]);
   });
 }
 
@@ -125,10 +143,11 @@ function terrain(kit: Kit, n: number, out: number): void {
     for (const c of [[[x, z + st], [x + st, z + st], [x + st, z]], [[x, z + st], [x + st, z], [x, z]]] as const) for (const [a, b] of c) { const p = P(a, b), q = N(a, b), t = tone(a, b); g.pos.push(p[0], p[1], p[2]); g.nor.push(q[0], q[1], q[2]); g.uv.push(a / 10, -b / 10); g.col.push(t[0], t[1], t[2]); }
   }
   // the edge itself: a broken row of boulders, so you stop at stone, then loose ones up the slope
-  for (let side = 0; side < 4; side++) for (let t = -1; t < n + 1;) {
-    const r = 1 + rnd(side, Math.round(t * 10), 1) * 1.5, d = r * (0.85 + 0.35 * rnd(side, Math.round(t * 10), 2)) + 0.1, [x, z] = [[t, -d], [n + d, t], [t, n + d], [-d, t]][side];
+  for (let side = 0; side < 4; side++) for (let t = -1, i = 0, r = 1.4; t < n + 1; i++) {
+    const d = r * (0.85 + 0.2 * rnd(side, i, 2)) + 0.1, [x, z] = [[t, -d], [n + d, t], [t, n + d], [-d, t]][side];
     boulder(kit, x, z, (a) => r * (0.86 + 0.14 * Math.cos(2 * a + r * 9)), land(x, z, n) + r * 0.75, 900 + side * 200 + Math.round(t * 3), 1);
-    t += r * (1.15 + 0.6 * rnd(side, Math.round(t * 10), 3));
+    const next = 1 + rnd(side, i, 1) * 1.5;
+    t += (r + next) * (0.55 + 0.17 * rnd(side, i, 3)); r = next; // shoulder to shoulder: nothing to squeeze through
   }
   for (let i = 0; i < 330; i++) {
     const x = a0 + rnd(i, 1, 60) * (a1 - a0), z = a0 + rnd(i, 2, 60) * (a1 - a0), d = Math.hypot(Math.max(-x, 0, x - n), Math.max(-z, 0, z - n));
@@ -268,19 +287,20 @@ function stacks(kit: Kit, at: Rect, seed: number): void {
 
 /** Signal House: a dish on a mast at each inner corner of the H, on the wall tops. */
 export const mastsOf = ([x, z, w, d]: Rect): [number, number][] => [[x, z - 2], [x + w - 1, z - 2], [x, z + d + 1], [x + w - 1, z + d + 1]];
-function masts(kit: Kit, at: Rect): void {
+function masts(kit: Kit, at: Rect, m: SiegeMap): void {
   mastsOf(at).forEach(([cx, cz], i) => {
-    const x = cx + 0.5, z = cz + 0.5, H = WALL_H, y = H + 0.95, a = [2.4, 0.8, 2.0, 1.1][i], n = 14, R = 0.56;
+    // it leans out over the walls beside it, not over where you walk
+    const w = (i: number, j: number) => Number(m.at(cx + i, cz + j) === WALL), x = cx + 0.5 + 0.16 * (w(1, 0) - w(-1, 0)), z = cz + 0.5 + 0.16 * (w(0, 1) - w(0, -1)), H = WALL_H, y = H + 0.95, a = [2.4, 0.8, 2.0, 1.1][i], n = 20, R = 0.82;
     box(kit, x, H, z, 0.56, 0.16, 0.9, PAINT.dado, { bevel: 0.03, top: PAINT.metal });
     rod(kit, [x, H + 0.1, z], [x, y + 0.1, z], 0.075, 8, PAINT.metal, PAINT.edge); rod(kit, [x, H + 0.16, z + 0.34], [x, y - 0.35, z], 0.03, 5, PAINT.metal);
     // the dish looks up and out, its hollow toward the camera
-    const f = unit([Math.cos(a) * 0.62, 0.72, Math.sin(a) * 0.62]), u = unit(cross([0, 1, 0], f)), v = cross(f, u), c: V3 = [x, y + 0.12, z];
+    const f = unit([Math.cos(a) * 0.62, 0.72, Math.sin(a) * 0.62]), u = unit(cross([0, 1, 0], f)), v = cross(f, u), c: V3 = [x - f[0] * 0.3, y + 0.12, z - f[2] * 0.3];
     const P = (k: number, r: number, h: number): V3 => { const q = (k / n) * 6.28319, s = Math.cos(q) * r, t = Math.sin(q) * r; return [c[0] + u[0] * s + v[0] * t + f[0] * h, c[1] + u[1] * s + v[1] * t + f[1] * h, c[2] + u[2] * s + v[2] * t + f[2] * h]; };
     const C = S("#a5a89f"), D = S("#7e827c");
-    for (let k = 0; k < n; k++) for (const [r0, h0, r1, h1, p] of [[0, 0, R * 0.55, 0.07, D], [R * 0.55, 0.07, R, 0.22, C]] as [number, number, number, number, RGB][]) {
+    for (let k = 0; k < n; k++) for (const [r0, h0, r1, h1, p] of [[0, 0, R * 0.55, 0.1, D], [R * 0.55, 0.1, R * 0.93, 0.31, C], [R * 0.93, 0.31, R, 0.36, S("#cfccc0")]] as [number, number, number, number, RGB][]) {
       quad(kit, "steel", P(k, r0, h0), P(k, r1, h1), P(k + 1, r1, h1), P(k + 1, r0, h0), p); quad(kit, "steel", P(k + 1, r0, h0 - 0.03), P(k + 1, r1, h1 - 0.03), P(k, r1, h1 - 0.03), P(k, r0, h0 - 0.03), PAINT.dado);
     }
-    rod(kit, P(0, 0, 0), P(0, 0, 0.42), 0.03, 5, PAINT.metal, PAINT.trim); rod(kit, P(0, 0, 0.36), P(0, 0, 0.46), 0.075, 8, PAINT.trim, PAINT.dark);
+    rod(kit, P(0, 0, 0), P(0, 0, 0.62), 0.035, 5, PAINT.metal, PAINT.trim); rod(kit, P(0, 0, 0.54), P(0, 0, 0.7), 0.11, 8, PAINT.trim, PAINT.dark);
   });
 }
 
@@ -316,7 +336,7 @@ export function buildMap(f: MapPicture, out = Math.max(f.landscape, 28) + 12): K
     else if (k.kind === "cistern") cistern(kit, k.at);
     else if (k.kind === "dynamo") dynamo(kit, k.at);
     else if (k.kind === "stacks") stacks(kit, k.at, i);
-    else masts(kit, k.at);
+    else masts(kit, k.at, m);
     // a thin wall that runs into the block from the north closes up to it over the kerb
     if (k.kind !== "masts") for (let x = k.at[0]; x < k.at[0] + k.at[2]; x++) if (m.at(x, k.at[1] - 1) === WALL) box(kit, x + 0.5, KERB_H, k.at[1] + 0.3, 0.6, WALL_H - KERB_H, 0.62, PAINT.face, { foot: 0.7, top: PAINT.top });
   });
