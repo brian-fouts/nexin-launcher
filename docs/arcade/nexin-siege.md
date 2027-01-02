@@ -349,6 +349,38 @@ or in sight. 3. No message tells of an item out of sight. 4. At least 10% of kil
 
 **Done means (6e):** amounts come from one table; the sum paid in 24 bot matches is 5 to 25% of all kill money, and nobody earns less than before; 1,000 random orders of kill, death, class change, leaving and going up never pay one bounty twice.
 
+## Rules: primary and secondary weapons (step 6f)
+
+- **Every class has a primary and a secondary weapon. The primary is a basic gun, the secondary the special one** (owner). The infiltrator's is a sniper rifle, the rifleman's a shotgun, the heavy's a big cannon, ballistic or energy by what he bought.
+  Medic and engineer: healing people and repairing what is built, for now (owner).
+- **R** takes the primary, or reloads it if it is in your hands. **Q** the same for the secondary. The wheel changes between them.
+
+| | Primary, in the start kit | Primaries he can buy | Secondary (Q) |
+|---|---|---|---|
+| **Rifleman** | Assault rifle | Battle rifle 500; plasma rifle 400 + core | **Shotgun** 300 |
+| **Heavy** | Machine gun | - | **Cannon:** ballistic, today's rocket launcher, 400; **or energy, new,** 300 + core |
+| **Medic** | Submachine gun | Assault rifle 250 (new for him); plasma carbine 200 + core | **Heal tool**, free |
+| **Engineer** | Submachine gun | Assault rifle 250 (new for him); plasma carbine 200 + core | **Build and repair tool**, free |
+| **Infiltrator** | Submachine gun | Plasma carbine 200 + core | **Plasma sniper** 300 (until now 400) + core |
+
+All but the owner's words above is *default*:
+- **Special from the first minute:** the slot is empty until you buy, but the 400 you start with pays any of them, core (100) included. "Ready to go" offers two first sets: the special weapon, or armour; the other follows after about 2 minutes.
+- **One gun in each slot.** A new one puts the old one into your locker aboard; you can take it again or sell it. Everybody keeps the choice between ammo and energy.
+- **The pistol is no weapon of choice any more, but the reserve:** when your primary has no round left, R draws it. Endless, 1 kg, no slot.
+- **Heavy:** the machine gun stays his primary: free as today, and without it he would be the weakest at the start. The **ballistic cannon** is for cars, turrets and barricades. The **energy cannon** is for rooms: a fat, slow ball of plasma, no ammo.
+  Hold the button for 0.6 s with a growing low hum, then it goes off; he can't sprint meanwhile. From 4 m on, who sees it can step aside, but not if a wall is right behind him. The pulse sends it back.
+- **Medic and engineer:** with the tool in hand (Q) the mouse button heals, repairs or builds what you point at, at today's reach and speed. **E does the same as now** and takes the tool out and away by itself. So no key loses its meaning.
+- **The infiltrator's blade** ("sneak up and attack from behind", owner) needs no slot and no key: **if he fires with an enemy within 1.2 m in front of him, he strikes with the blade instead**, whatever he holds: 85 from behind, 34 otherwise. It never strikes by itself.
+  T looks through the scope, as now. He may carry 26 kg instead of 22, so that the sniper doesn't cost him his primary.
+- **What goes:** the shotgun for medic, engineer and infiltrator; the submachine gun for rifleman and heavy; a second primary on you. Purchases only last one match, so nobody loses anything he has.
+- **Bots:** two in three take the special weapon first. Shotgun within 6 m, cannon at built things, cars and two or more people together, sniper at people standing still beyond 12 m, tool when nobody is in sight.
+- **Supplies, packs and bought ammo** fill the gun in your hands; with a tool, an energy gun or a full one there, the other.
+
+**Done means (6f):** 1. Every class has its secondary in use within 60 s of its first drop, if it is bought. 2. No order of buying and changing puts two guns into one slot. 3. Every pair with its start armour is at most at the weight limit. 4. In 24 bot matches:
+primaries 40 to 55% of the kills, secondaries 20 to 35%, no gun over 35%, shotgun at most 25%, sniper at least 2%. 5. The energy cannon misses a strafing man beyond 4 m in the open.
+
+**Who makes what:** game-dev slots, prices, blade, cannon, bots, shop in two headings "Primary" and "Secondary". Artist: **one new gun**, the energy cannon, on the shoulder, clearly bigger than any rifle, its ball and sound (low, heavy, recorded); everything else exists. Until it is there the heavy's choice is the ballistic one alone.
+
 ## Rules: the dropship (steps 7b and 7c)
 
 Owner's words: [Owner answers](#owner-answers), 2027-01-02. Only the lines marked (owner) are his. Numbers and sums: balance doc, "Dropship and minerals".
@@ -746,6 +778,10 @@ None of these holds up the first steps.
 | 49 | **Bounties** | from the third kill 100, doubling to 1,600 at seven; the same victim counts once |
 | 50 | **Plans** | gun turret 100, sensor 100, manned turret 150, rocket turret 200, car 600, for the whole match, from 7c |
 | 51 | **Manned turret** | one kind; anybody may sit in it, enemies too; its ammo comes from your magazines or a pack |
+| 52 | **Before you can pay the secondary** | an empty slot, but the 400 at the start pay any of them |
+| 53 | **The heavy's guns** | machine gun as primary; rocket launcher as the ballistic cannon; a new energy cannon |
+| 54 | **The blade** | firing at somebody within 1.2 m strikes with it; no slot, no key |
+| 55 | **Who loses a gun** | the shotgun is the rifleman's alone; medics and engineers can buy the assault rifle instead |
 
 ## Plan v1
 

@@ -490,6 +490,48 @@ A frag thrown to 1 m before you, flung when it has been under way for so long. D
 | Most people die with their charge unused | bots and tips first; then a second charge for everyone is the owner's call |
 | More than 5% of kills are on the own side | the log line in red first, then half damage to the team; the owner decides |
 
+## Primary and secondary (2027-01-02, for step 6f)
+
+All eleven weapons of today and the new one. Damage, reach and ammo stay as in sections 4 and "Ballistic and energy weapons".
+
+| Weapon | Slot | Class | Price | kg | Ammo |
+|---|---|---|---|---|---|
+| Pistol | reserve | all | start | 1 | endless |
+| Assault rifle | primary | rifleman / medic, engineer | start / 250 | 5 | ballistic |
+| Battle rifle | primary | rifleman | 500 | 6 | ballistic |
+| Plasma rifle | primary | rifleman | 400 | 5 | core |
+| Submachine gun | primary | medic, engineer, infiltrator | start | 3 | ballistic |
+| Plasma carbine | primary | medic, engineer, infiltrator | 200 | 3 | core |
+| Machine gun | primary | heavy | start | 12 | ballistic |
+| Shotgun | secondary | rifleman | 300 | 4 | ballistic |
+| Rocket launcher (ballistic cannon) | secondary | heavy | 400 | 10 | rockets |
+| **Energy cannon** | secondary | heavy | 300 | 10 | core |
+| Plasma sniper | secondary | infiltrator | 400 -> **300** | 8 | core |
+| Blade | with every gun | infiltrator | start | 1 | - |
+
+Tools (3 kg) are the secondary of medic and engineer. The core stays 100 money and 5 kg, one for all energy guns.
+
+**Energy cannon:** 70 for a hit, blast 50 to 15 within 2.5 m, 7.5 m/s (rocket 10), reach 13 m, no bounce, 0.6 s of charging, one shot in 2 s, 4 charges, then 5 s. To built things x 1.5, to a car x 1. Like rockets it spares your own side and does half to yourself.
+
+| | Man in a vest | In the open | Gun turret, 250 | Car, 600 | Costs |
+|---|---|---|---|---|---|
+| Rocket launcher | 2 hits | dodged from about 5 m | 2 shots | 3 | 15 a rocket |
+| Energy cannon | 2 hits | dodged from about 4 m | 3 | 9 | 5 kg, always |
+| Machine gun | 2 s | steady | 21 s | 41 s | 20 a belt |
+
+Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and the ball's), while the ball flies 3.9 m.
+
+**Weight with the special weapon, standard ammo and the free grenades:** rifleman with vest and shotgun 22.5 of 35; heavy with combat armour and launcher 47, with the energy cannon 48 of 50; infiltrator with sniper and core 25 of 26.
+
+**First sets for 400:** rifleman shotgun, a medkit (340) or combat armour, 2 frags, a medkit (380). Heavy either cannon (400). Medic combat armour, medkit, smoke (370), later the assault rifle. Engineer as now, from 7c with the plan. Infiltrator sniper and core (400) or smoke and medkit (70).
+
+| Watch first | If so |
+|---|---|
+| Shotgun over 25% of the kills (it made 52% among bots while four classes had it) | 7 x 6 damage |
+| Medics and engineers all buy the assault rifle and heal less | 350 |
+| The energy cannon makes over 15% of the kills, or empties every room | blast 2 m; never less at a direct hit |
+| Snipers over 15% | price back to 400 |
+
 ## Supplies, bounties, plans, manned turret (2027-01-02, for steps 6d, 6e, 7c)
 
 **Out of ammo.** A rifle brings 5 magazines, a fight uses 1.9 a minute, a life lasts 80 s on average, ending at random **(assumed)**. So 13% of the time somebody alive is dry, for 80 s: those who live long. With an item every `240 / soldiers` s,
