@@ -8,7 +8,7 @@ import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, HAS_FLAG, SOLDIER_ACTIONS, SOLDI
 import { DROPS, FLARES, STREAK, SiegeShots } from './siegeArtShots'
 import { CLOTH_H, CLOTH_W, buildFlag, clothAt, flagSide, hangDir, type FlagPose } from './siegeKitFlag'
 import { ARM_NAMES, COILS } from './siegeArtGuns'
-import { DIE_S, RELOAD_S, SiegeSoldier } from './siegeSoldier'
+import { DIE_S, PALM, RELOAD_S, SiegeSoldier } from './siegeSoldier'
 import { stickArt } from './siegeStickMan.fixture'
 
 const DT = 1 / 60, off = (s: SiegeSoldier, aim: number) => { const d = Math.atan2(s.barrel.x, s.barrel.z) - aim; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * (180 / Math.PI) }
@@ -145,10 +145,10 @@ describe('an energy gun', () => {
   const charge = (gun: 'plasma' | 'plasma-rifle' | 'plasma-carbine', vx = 0) => { const s = new SiegeSoldier(art); s.setKit('infiltrator', gun); s.reset(0, 0, 0); let z = 0; const run = (sec: number, o: { sprint?: boolean } = {}, f?: () => void) => { for (let i = 0; i < sec / DT; i++) { z += vx * DT; s.update(DT, 0, z, 0, vx, 0, o); f?.() } }; run(0.5); s.reload(); return { s, run } }
   it('is charged with a hand on its lever, its barrel down and its coil dark, and is back on aim in time', () => {
     for (const [gun, S] of [['plasma-rifle', 2.5], ['plasma-carbine', 2.5], ['plasma', 4]] as const) for (const v of [0, MOVE.top]) {
-      const { s, run } = charge(gun, v), lever = COILS[gun]!.lever, hand = () => { s.root.updateMatrixWorld(true); const m = s.bones[art.names.indexOf('weapon')].matrixWorld, h = local(s, 'LeftHand'); return h.distanceTo(new THREE.Vector3(...lever).applyMatrix4(m)) }
+      const { s, run } = charge(gun, v), lever = COILS[gun]!.lever, hand = () => { s.root.updateMatrixWorld(true); const m = s.bones[art.names.indexOf('weapon')].matrixWorld, h = PALM.clone().applyMatrix4(s.bones[art.names.indexOf('LeftHand')].matrixWorld); return h.distanceTo(new THREE.Vector3(...lever).applyMatrix4(m)) }
       expect(s.dim).toBe(0)
       run(0.45); expect(s.dim, gun).toBeGreaterThan(0.9); expect(s.ready).toBe(false)
-      const at: number[] = []; run(S * 0.5, {}, () => at.push(hand())); expect(Math.max(...at) - Math.min(...at), gun).toBeLessThan(0.05); expect(Math.max(...at)).toBeLessThan(0.26) /* his wrist: the palm is a hand ahead of it, the lever pulled back */; expect(s.barrel.y).toBeLessThan(-0.25)
+      const at: number[] = []; run(S * 0.5, {}, () => at.push(hand())); expect(Math.max(...at) - Math.min(...at), gun).toBeLessThan(0.05); expect(s.barrel.y).toBeLessThan(-0.25)
       run(S - 0.45 - S * 0.5 - 0.1); expect(s.dim).toBeLessThan(0.35)
       run(0.5); expect(s.dim).toBe(0); expect(s.ready, gun).toBe(true); expect(off(s, 0)).toBeLessThan(10)
     }

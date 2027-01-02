@@ -4,7 +4,8 @@
 import { existsSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { SHOT_S, SiegeSoldier, assembleSoldier, type SoldierArt } from './siegeSoldier'
+import { COILS, type GunName } from './siegeArtGuns'
+import { PALM, SHOT_S, SiegeSoldier, assembleSoldier, type SoldierArt } from './siegeSoldier'
 import { bare } from './siegeBareGlb.fixture'
 import { MOVE, TWIST_MAX, WHIP, walkStep, wrap } from './siegeSoldierMotion'
 
@@ -37,6 +38,18 @@ describe.skipIf(!existsSync(BODY))('the real soldier', () => {
     for (const [name, key] of Object.entries(SCRIPTS)) {
       const from: (THREE.Vector3 | null)[] = [null, null]
       play(key, 3, (s, t) => { for (const f of [0, 1]) { if (!(f ? s.motion.right : s.motion.left).planted) { from[f] = null; continue } v.setFromMatrixPosition(s.bones[art.id[f ? 'RightToeBase' : 'LeftToeBase']].matrixWorld); from[f] ??= v.clone(); expect(Math.hypot(v.x - from[f]!.x, v.z - from[f]!.z), `${name}, foot ${f} at ${t.toFixed(2)}`).toBeLessThan(0.05) } })
+    }
+  })
+  it('charges an energy gun with his palm on its lever, standing and running, and no planted foot slides', async () => {
+    await ready()
+    for (const gun of ['plasma-rifle', 'plasma-carbine', 'plasma'] as GunName[]) for (const vz of [0, MOVE.top]) {
+      const s = new SiegeSoldier(art); s.setKit('infiltrator', gun); s.reset(0, 0, 0); const w = s.bones[art.id.weapon], l = s.bones[art.id.LeftHand], from: (THREE.Vector3 | null)[] = [null, null]; let z = 0
+      for (let i = 0; i < (s.reloadS + 1) * 60; i++) {
+        if (i === 30) s.reload()
+        z += vz * DT; s.update(DT, 0, z, 0, vz, 0); s.root.updateMatrixWorld(true); const r = (i - 30) * DT / s.reloadS
+        if (r > 0.3 && r < 0.75) expect(PALM.clone().applyMatrix4(l.matrixWorld).distanceTo(new THREE.Vector3(...COILS[gun]!.lever).applyMatrix4(w.matrixWorld)), `${gun} at ${r.toFixed(2)}`).toBeLessThan(0.08) // the lever comes back 5.5 cm
+        if (i > 5) for (const f of [0, 1]) { if (!(f ? s.motion.right : s.motion.left).planted) { from[f] = null; continue } const v = new THREE.Vector3().setFromMatrixPosition(s.bones[art.id[f ? 'RightToeBase' : 'LeftToeBase']].matrixWorld); from[f] ??= v.clone(); expect(Math.hypot(v.x - from[f]!.x, v.z - from[f]!.z), `${gun} foot ${f}`).toBeLessThan(0.05) }
+      }
     }
   })
   it('points the gun at once and never twists his spine past 100 degrees', async () => {

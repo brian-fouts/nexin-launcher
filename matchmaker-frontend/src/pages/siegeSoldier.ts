@@ -650,7 +650,7 @@ export class SiegeSoldier {
 }
 const ONCE = new Set(['reload', 'throw', 'knife'])
 /** the left palm from its wrist, in the hand's own frame */
-const PALM = V(0.0, 0.085, 0.03)
+export const PALM = V(0.0, 0.085, 0.03)
 const LEGS = new Set(['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase', 'Hips', 'pack', 'gear_l', 'gear_r'])
 const UPPER: Record<string, boolean> = Object.fromEntries([...LEGS].map((n) => [n, false]))
 const bm = new THREE.Matrix4(), ONE = V(1, 1, 1)
