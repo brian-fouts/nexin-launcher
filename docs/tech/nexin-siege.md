@@ -311,6 +311,8 @@ Shots at creatures look back like those at bots (up to 15 steps), so creatures a
   `art/siegeHuntSounds.ts` lets them be heard. The last two are a file of their own, `siegeDig-*.js`, fetched only when `static.rules.mode` is `hunt`. Everything is drawn once behind the loading card (`SiegeDig.warm`).
 - **Creatures run through a second `Others`** (siegeWorld.ts), the class that people run through: 3 steps behind, along their real way. Their state comes from the same moment, and a warning or a leap is begun once.
 - **Camp, crates, coming back:** the words are `CAMP` in `siegeHudLogic.ts`, the place is `Places.crate`, the key is where siegeHud.ts asks `this.crate`. The dropship takes over from these.
+- **Measured** (Chrome without a window, 1920x1080, 24 soldiers and up to 39 tough Scuttlers in the picture): page work 4.5 ms a frame (95%: 5.7), at most 84 draw calls and 172k triangles. 60 frames a second in the middle, 5% of them one frame late, on a Mac
+  that other work kept at a load of 90 to 140; with 16 to 22 Scuttlers none were late. Two people at 180 ms: corrections of your own place 0.001 m (95%) while the server kept its pace. Measure the full swarm again on a quiet machine.
 - **Play test:** `scripts/siege-play.mjs --hunt` (`--two`, `--lose`, `--stage 2`, `--swarm`, with `--ping 180` and `--w`, `--h` as ever). `local_game.py` reads `SIEGE_STAGE` and `SIEGE_SWARM`.
 
 ### Cost
