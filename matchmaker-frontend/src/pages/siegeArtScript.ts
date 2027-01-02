@@ -3,12 +3,21 @@
 // every heading. Pure numbers, tested.
 import { ROCKS, ROOM, ROOM_AT, FLAG_AT } from './siegeKitGeometry'
 
-export const SOLDIER_GAITS = ['run', 'strafe', 'brake', 'sprint', 'spin'] as const
+import type { GunName, SoldierClass } from './siegeArtGuns'
+
+export const SOLDIER_GAITS = ['run', 'strafe', 'brake', 'sprint', 'spin', 'loaded', 'stuck'] as const
 export type SoldierGait = (typeof SOLDIER_GAITS)[number] | 'idle'
-export const SOLDIER_ACTIONS = ['attack', 'reload', 'hit', 'carry', 'death', 'fall'] as const
+export const SOLDIER_ACTIONS = ['attack', 'guns', 'reload', 'throw', 'rocket', 'heal', 'hit', 'carry', 'death', 'fall'] as const
 export type SoldierAction = (typeof SOLDIER_ACTIONS)[number]
-export const SOLDIER_LABELS: Record<string, string> = { run: 'Run, all directions', strafe: 'Strafe left and right', brake: 'Run and stop', sprint: 'Sprint and stop', spin: 'Turn on the spot', attack: 'Shoot', reload: 'Reload', hit: 'Get hit', carry: 'Carry the flag', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
-export const ACTION_S: Record<SoldierAction, number> = { attack: 2, reload: 2.3, hit: 1.6, carry: 6, death: 1.6, fall: 1.6 }
+export const SOLDIER_LABELS: Record<string, string> = { run: 'Run, all directions', strafe: 'Strafe left and right', brake: 'Run and stop', sprint: 'Sprint and stop', spin: 'Turn on the spot', loaded: 'Carrying too much', stuck: 'Far too much: stuck', guns: 'Every weapon and armour', throw: 'Throw a grenade', rocket: 'Fire a rocket', heal: 'Heal', attack: 'Shoot', reload: 'Reload', hit: 'Get hit', carry: 'Carry the flag', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
+export const ACTION_S: Record<SoldierAction, number> = { attack: 2, guns: 8, reload: 4.3, throw: 2.6, rocket: 2.4, heal: 4, hit: 1.6, carry: 6, death: 1.6, fall: 1.6 }
+
+/** what the buttons show for each class: only the heavy has the launcher */
+export const actionsOf = (c: SoldierClass): SoldierAction[] => SOLDIER_ACTIONS.filter((a) => a !== 'rocket' || c === 'heavy')
+/** the weapons each class can buy or starts with, as "Every weapon" shows them */
+export const CLASS_GUNS: Record<SoldierClass, readonly GunName[]> = { rifleman: ['rifle', 'battle', 'smg', 'shotgun', 'pistol'], heavy: ['hmg', 'launcher', 'battle', 'smg', 'pistol'], medic: ['smg', 'shotgun', 'rifle', 'battle', 'pistol'] }
+/** how far over his limit, and how fast he still goes: m = 0.5 - over, nothing from half over (docs/arcade/nexin-siege-balance.md) */
+export const OVER = { loaded: 0.15, stuck: 0.6 } as const
 
 export type Keys = { x: number; z: number; aim: number; sprint?: boolean }
 const E = Math.PI / 4
@@ -19,6 +28,8 @@ export function keysAt(g: SoldierGait, t: number): Keys {
   if (g === 'strafe') { const c = 3.6, n = Math.floor(t / c), u = t % c, aim = n * E; return u < 2.4 ? go(Math.floor(u / 0.6) % 2 ? Math.PI / 2 : -Math.PI / 2, aim) : { x: 0, z: 0, aim } }
   if (g === 'brake') { const c = 2.5, n = Math.floor(t / c), u = t % c, aim = n * 3 * E; return u < 1 ? go(0, aim) : { x: 0, z: 0, aim } }
   if (g === 'sprint') { const c = 3, n = Math.floor(t / c), u = t % c, aim = n * 3 * E; return u < 1.4 ? go(0, aim, true) : { x: 0, z: 0, aim } }
+  if (g === 'loaded') { const c = 4.8, n = Math.floor(t / c), u = t % c, aim = n * 3 * E; return u < 3.6 ? go(0, aim) : { x: 0, z: 0, aim } }
+  if (g === 'stuck') { const aim = Math.floor(t / 3.2) * 3 * E; return t % 3.2 < 2.6 ? go(0, aim) : { x: 0, z: 0, aim } }
   if (g === 'spin') return { x: 0, z: 0, aim: t * 1.9 }
   return { x: 0, z: 0, aim: Math.floor(t / 2.5) * E }
 }

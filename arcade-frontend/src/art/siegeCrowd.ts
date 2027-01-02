@@ -3,6 +3,7 @@
 // one) draw everybody from it: team paint, armour and dulling per man. All guns, and what flies, are one batch. Only men in view are posed.
 // In: the game's own map metres and angles (x east, y south, a = atan2(vy, vx)).
 import * as THREE from "three";
+import { FLY, flyStep } from "./siegeKitFlag";
 import { ARM_NAMES, CLASSES, START_ARMOUR, START_GUN, type ArmName, type FlyerName, type GunName, type SoldierClass, type ToolName } from "./siegeArtGuns";
 import { SIEGE_TEAM, SiegeSoldier, type SoldierArt, type SoldierKit } from "./siegeSoldier";
 
@@ -26,9 +27,6 @@ export const NEAR_MEN = 12;
 
 /** s: no man's steps are told of closer together */
 const STEP_GAP = 0.2;
-/** the cloth on a back flies up the screen or to a side, never down it over the man who carries it: at most this far
- *  from straight up (radians), turning over from one side to the other in SWING s */
-const FLY = Math.atan2(1, 0.2), SWING = 0.12;
 /** metres kept free round each bone of a body on the ground, and the seconds in which he falls to that place */
 const SKIN = 0.14, FALL = 0.8;
 const yaw = (a: number) => Math.PI / 2 - a; // the soldier's own: 0 is south (+z), a quarter turn is east
@@ -178,9 +176,8 @@ export class SiegeCrowd {
     const l = Math.hypot(dx, dy) || 1, fresh = this.time - m.flew > 0.1;
     dx /= l; dy /= l;
     if (fresh) m.fly = FLY;
-    // to the side the wind has it; straight down the screen, to the side it was on. It swings over the top, never below
-    const side = Math.abs(dx) > 0.25 ? Math.sign(dx) : Math.sign(m.fly) || 1, want = dy > -0.2 ? side * FLY : Math.atan2(dx, -dy), step = ((this.time - m.flew) * 2 * FLY) / SWING;
-    m.fly = fresh ? m.fly : m.fly + Math.max(-step, Math.min(step, want - m.fly)); m.flew = this.time;
+    if (!fresh) m.fly = flyStep(m.fly, dx, dy, this.time - m.flew);
+    m.flew = this.time;
     out.dx = Math.sin(m.fly); out.dy = -Math.cos(m.fly);
     // and its pole stands by the shoulder on that side, so the cloth starts clear of his helmet
     const aside = (m.fly / FLY) * 0.2 * Math.max(0, bz);

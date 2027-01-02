@@ -293,7 +293,7 @@ export class MenagerieScene {
     return this.openStage(token, st, view === 'platform' ? 'idle' : 'move')
   }
   /** Nexin Siege's own stage: its game camera and light (siegeArtStage.ts). */
-  private async showSiege(token: number, view: 'soldier' | 'room', far: boolean) {
+  private async showSiege(token: number, view: 'soldier' | 'heavy' | 'medic' | 'room', far: boolean) {
     const { SiegeStage } = await import('./siegeArtStage')
     return this.openStage(token, new SiegeStage(this.host, view, far, () => this.clock.ms()), view === 'room' ? 'tour' : 'strafe')
   }

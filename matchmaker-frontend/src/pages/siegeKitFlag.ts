@@ -14,6 +14,16 @@ const CLOTH = hex('#e6dfcc'), INK = hex('#26231f'), HEM = hex('#b3aa94')
 export type FlagPose = { state: FlagState; x: number; y: number; z: number; /** level direction the cloth streams to */ dx: number; dz: number; t: number; /** which way a cloth flying straight up or down the screen tips, -1 to 1 (flagSide) */ side?: number; /** one of several on a back: how far its pole leans to the right of the screen */ lean?: number }
 
 const CAM: V3 = [0, Math.sin(Math.PI / 3), Math.cos(Math.PI / 3)] // toward the camera
+/** How far over a carried cloth flies at most, as an angle from straight up the screen: to a side and a little up, never down over his body. */
+export const FLY = Math.atan2(1, 0.2)
+/** s to swing over the top from one side to the other */
+const SWING = 0.12
+/** The next angle of a carried cloth that the wind blows along (dx, dz), level and of length 1: to the side the wind has it; blown
+ *  straight down the screen, to the side it was on. It turns over the top, never below. */
+export function flyStep(fly: number, dx: number, dz: number, dt: number): number {
+  const side = Math.abs(dx) > 0.25 ? Math.sign(dx) : Math.sign(fly) || 1, want = dz > -0.2 ? side * FLY : Math.atan2(dx, -dz), step = (dt * 2 * FLY) / SWING
+  return fly + Math.max(-step, Math.min(step, want - fly))
+}
 /** Keeps the cloth's tip steady while he runs north or south, and swings it over in a quarter second when he turns. */
 export function flagSide(side: number, dx: number, dt: number): number {
   const want = Math.abs(dx) > 0.25 ? Math.sign(dx) : side < 0 ? -1 : 1

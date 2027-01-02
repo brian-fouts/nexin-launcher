@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import type { MapPicture } from "./siegeMapArt";
 import { MARKS, STAIN_S } from "./siegeMarks";
+import { CLASSES, GUNS } from "./siegeArtGuns";
 import { PIECE, SHOT_Y, SiegeScene } from "./siegeScene";
 import { stickArt } from "./siegeStickMan.fixture";
 
@@ -25,6 +26,13 @@ describe("a crowd of soldiers", () => {
     expect(drawn(c)).toEqual([NEAR_MEN, 40 - NEAR_MEN]);
     expect(rows(c, 0).concat(rows(c, 1)).filter((r) => r[1] === 1).length).toBe(20);
     expect(new Set(rows(c, 0).concat(rows(c, 1)).map((r) => r[0])).size).toBe(40); // everyone his own bones
+  });
+  it("draws men of three classes with every gun in one call more a class and body, and holds no more than twelve near", () => {
+    const c = crowd();
+    for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0, cls: CLASSES[i % 3], gun: GUNS[i % GUNS.length], armour: (i % 3) as 0 | 1 | 2 }));
+    c.update(DT);
+    expect(c.root.children.length).toBeLessThanOrEqual(7); expect(drawn(c).reduce((a, b) => a + b, 0)).toBe(40);
+    expect(c.gun("m3")).toBe(GUNS[3]);
   });
   it("works out nobody outside the view, and a man who comes in again stands where he is now", () => {
     const c = crowd();
@@ -128,6 +136,19 @@ describe("the scene of a match", () => {
       S.update(DT);
     }
     expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 30);
+  });
+  it("flies grenades and rockets, and cuts a blast off where a wall stands, with nothing new made", () => {
+    S.look(50, 50, 1280, 720, 28); S.update(DT);
+    const count = () => { let n = 0; S.scene.traverse(() => { n++; }); return n; }, was = count();
+    const fan = (S.blasts.root.children[0] as THREE.Mesh).geometry.getAttribute("position") as THREE.BufferAttribute;
+    let wall: [number, number] | null = null; // a place a metre or so south of a wall
+    for (let y = 34; y < 66 && !wall; y++) for (let x = 34; x < 66 && !wall; x++) if (S["solid"]((y - 1) * 100 + x) && !S["solid"](y * 100 + x) && !S["solid"]((y + 1) * 100 + x)) wall = [x + 0.5, y + 1];
+    for (let i = 0; i < 300; i++) { S.grenade("g", 48 + i * 0.01, 50, Math.max(0, 1 - i * 0.02)); S.rocket("r", 46 + i * 0.01, 50, 1, 0); if (i % 25 === 0) S.blast(48, 52, 3); S.update(DT); }
+    expect(count()).toBe(was);
+    S.blasts.clear(); fan.array.fill(0); S.blast(wall![0], wall![1], 3);
+    let up = 0, far = 0;
+    for (let i = 0; i < fan.count; i++) if (fan.getY(i)) { const dx = fan.getX(i) - wall![0], dz = fan.getZ(i) - wall![1]; far = Math.max(far, Math.hypot(dx, dz)); if (Math.abs(dx) < 0.05) up = Math.min(up, dz); }
+    expect(far).toBeLessThan(3.05); expect(far).toBeGreaterThan(2); expect(up).toBeGreaterThan(-1.2); S.blasts.clear();
   });
   it("lets stains fade away", () => {
     const op = () => { const h = (S.marks.mesh.geometry as THREE.InstancedBufferGeometry).getAttribute("how") as THREE.BufferAttribute; let n = 0; for (let i = 0; i < MARKS; i++) if (h.getY(i) > 0.01) n++; return n; };

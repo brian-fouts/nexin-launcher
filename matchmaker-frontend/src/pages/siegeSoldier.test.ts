@@ -152,3 +152,23 @@ describe('the game\'s own movement numbers', () => {
     expect(cadence(6)).toBeGreaterThan(cadence(1))
   })
 })
+
+describe('a man who carries too much', () => {
+  const run = (over: number, v: number, push = true) => { const m = new SoldierMotion(); m.reset(0, 0, 0); let steps = 0, was = 0, lean = 0, least = 9, z = 0; for (let i = 0; i < 240; i++) { z += v * DT; m.update(DT, 0, z, 0, v, 0, false, { over, pushX: 0, pushZ: push ? 1 : 0 }); if (m.phase < was) steps++; was = m.phase; if (i > 120) { lean = Math.max(lean, m.leanZ); least = Math.min(least, m.leanZ) } } return { m, steps, lean, least } }
+  it('walks bent and slowly, more so the more he carries', () => {
+    const free = run(0, 2), some = run(0.1, 2), much = run(0.3, 2)
+    expect(some.lean).toBeGreaterThan(free.lean + 0.03); expect(much.lean).toBeGreaterThan(some.lean)
+    expect(some.steps).toBeLessThan(free.steps); expect(much.m.drop).toBeGreaterThan(free.m.drop + 0.01)
+  })
+  it('stands stuck far over his limit: heaves the way he wants to go, sags back, and gets nowhere', () => {
+    const q = run(0.6, 0); expect(q.m.state).toBe('strain'); expect(q.steps).toBe(0); expect(q.lean - q.least).toBeGreaterThan(0.1)
+    expect(run(0.6, 0, false).m.state).toBe('idle') // and rests when nobody pushes
+  })
+  it('is himself again when he drops it', () => { const { m } = run(0.3, 2); for (let i = 0; i < 90; i++) m.update(DT, 0, 0, 0, 0, 0); expect(m.load).toBe(0); expect(Math.abs(m.leanZ)).toBeLessThan(0.02) })
+})
+describe('throwing and healing', () => {
+  it('bring the gun back to the shoulder before it fires, and a hit ends either', () => {
+    for (const s of ['throw', 'heal']) { expect(route(ARMS, s, 'fire'), s).toEqual([s, 'aim', 'fire']); expect(route(ARMS, s, 'hit').length, s).toBe(2) }
+    expect(route(BODY, 'kneel', 'move')[0]).toBe('kneel'); expect(route(BODY, 'strain', 'sprint')).not.toEqual(['strain', 'sprint'])
+  })
+})

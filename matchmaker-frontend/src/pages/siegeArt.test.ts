@@ -110,13 +110,13 @@ describe('a hit on a soldier', () => {
 describe('the Menagerie\'s Siege entries', () => {
   it('are both there for review, and every button has a name and a length', () => {
     const c = ALL.filter((x) => x.vehicle === 'siege')
-    expect(c.map((x) => x.siege).sort()).toEqual(['room', 'soldier'])
+    expect(c.map((x) => x.siege).sort()).toEqual(['heavy', 'medic', 'room', 'soldier'])
     for (const x of c) expect(x.review!.length).toBeGreaterThan(1)
     for (const k of [...SOLDIER_GAITS, ...SOLDIER_ACTIONS]) expect(SOLDIER_LABELS[k]).toBeTruthy()
     for (const a of SOLDIER_ACTIONS) expect(ACTION_S[a]).toBeGreaterThan(1)
   })
   it('show all eight headings within a minute', () => {
-    for (const g of ['run', 'strafe', 'brake', 'sprint', 'idle'] as const) { const s = new Set<number>(); for (let t = 0; t < 60; t += 0.5) s.add(Math.round((((keysAt(g, t).aim % 6.2831853) + 6.2831853) % 6.2831853) / (Math.PI / 4)) % 8); expect(s.size, g).toBe(8) }
+    for (const g of ['run', 'strafe', 'brake', 'sprint', 'loaded', 'stuck', 'idle'] as const) { const s = new Set<number>(); for (let t = 0; t < 60; t += 0.5) s.add(Math.round((((keysAt(g, t).aim % 6.2831853) + 6.2831853) % 6.2831853) / (Math.PI / 4)) % 8); expect(s.size, g).toBe(8) }
   })
   it('walk the tour through both doorways without touching a wall, a crate or a rock', () => {
     const p = { x: TOUR[0][0], z: TOUR[0][1], vx: 0, vz: 0 }; let next = 1, laps = 0, flag = false

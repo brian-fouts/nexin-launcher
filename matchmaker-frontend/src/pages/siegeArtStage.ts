@@ -1,4 +1,4 @@
-// Nexin Siege in the Menagerie: the rifleman, and the first finished base room, seen by the game's own camera
+// Nexin Siege in the Menagerie: the rifleman, the heavy and the medic, and the first finished base room, seen by the game's own camera
 // (orthographic, 60 degrees down, never turning) in the game's own light. It takes the 3D view's place on the page the
 // way Skimmer's stage does (menagerieScene.ts). The soldier's entry shows your own and an enemy soldier side by side,
 // close up, with both again at the two real game sizes along the bottom. Detail "Low" shows the far model.
@@ -6,16 +6,18 @@ import * as THREE from 'three'
 import { MOVE, walkStep } from './siegeSoldierMotion'
 import { SHOT_S, SiegeSoldier, loadSoldier, type SoldierArt } from './siegeSoldier'
 import { GAME_PX, SiegeFlag, SiegeLight, aimCamera, kitMeshes, loadKit, type KitMaterials } from './siegeKit'
-import { socket } from './siegeKitFlag'
+import { FLY, flyStep, socket } from './siegeKitFlag'
+import { GUN_ART, THROW_OUT, type FlyerName, type SoldierClass } from './siegeArtGuns'
+import { SiegeBlasts, SiegeFlyers } from './siegeArtBlasts'
 import { FLAG_AT, buildBase, buildRoom, ground, newKit } from './siegeKitGeometry'
 import { SiegeShots } from './siegeArtShots'
-import { ACTION_S, HAS_FLAG, SOLDIER_ACTIONS, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, keysAt, shotWay, tourKeys, type SoldierAction, type SoldierGait } from './siegeArtScript'
+import { ACTION_S, CLASS_GUNS, HAS_FLAG, OVER, actionsOf, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, keysAt, shotWay, tourKeys, type SoldierAction, type SoldierGait } from './siegeArtScript'
 
-export type SiegeView = 'soldier' | 'room'
+export type SiegeView = 'soldier' | 'heavy' | 'medic' | 'room'
 const STEP = 1 / 60
 const CLOSE = 118 // px a metre in the close-up
 const APART = 2.6 // m between the two soldiers
-type Man = { s: SiegeSoldier; x: number; z: number; vx: number; vz: number; flag: SiegeFlag; side: number }
+type Man = { s: SiegeSoldier; x: number; z: number; vx: number; vz: number; flag: SiegeFlag; side: number; fly: number; air: Partial<Record<FlyerName, THREE.Mesh>> }
 
 export class SiegeStage {
   readonly canvas: HTMLCanvasElement
@@ -24,6 +26,9 @@ export class SiegeStage {
   private cam = new THREE.OrthographicCamera()
   private light: SiegeLight
   private shots = new SiegeShots()
+  private blasts = new SiegeBlasts()
+  private flyers = new SiegeFlyers(this.blasts)
+  private cls: SoldierClass
   private art: SoldierArt | null = null
   private mats: KitMaterials | null = null
   private men: Man[] = []
@@ -50,7 +55,8 @@ export class SiegeStage {
     this.canvas = this.r.domElement
     this.scene.background = new THREE.Color('#4a3e34')
     this.light = new SiegeLight(this.scene, view === 'room' ? 24 : 10)
-    this.scene.add(this.shots.root)
+    this.cls = view === 'heavy' || view === 'medic' ? view : 'rifleman'
+    this.scene.add(this.shots.root, this.blasts.root)
     host.prepend(this.canvas)
   }
 
@@ -70,25 +76,27 @@ export class SiegeStage {
   }
   private flag(n: number): SiegeFlag { const f = new SiegeFlag(this.mats!, n); this.scene.add(f.root); return f }
   private add(x: number, z: number, enemy: boolean, n: number): void {
-    const s = new SiegeSoldier(this.art!, enemy); s.setFar(this.far); this.scene.add(s.root)
-    this.men.push({ s, x, z, vx: 0, vz: 0, flag: this.flag(n), side: enemy ? 1 : -1 })
+    const s = new SiegeSoldier(this.art!, enemy); s.setKit(this.cls); s.setFar(this.far); this.scene.add(s.root)
+    const air: Man['air'] = {}
+    for (const n of ['grenade', 'rocket'] as const) { const a = this.art!.arms[n]?.near; if (a) { const g = new THREE.Mesh(a.geometry, a.material); g.matrixAutoUpdate = false; g.visible = false; g.castShadow = true; this.scene.add(g); air[n] = g } }
+    this.men.push({ s, x, z, vx: 0, vz: 0, flag: this.flag(n), side: enemy ? 1 : -1, fly: FLY, air })
   }
 
   actor() {
-    const tris = (this.far ? [this.art!.far, this.art!.rifleFar] : [this.art!.near, this.art!.rifle]).reduce((n, m) => n + (m.geometry.index?.count ?? 0) / 3, 0)
+    const s = this.men[0].s, tris = (this.far ? [s.far, s.gunFar] : [s.near, s.gun]).reduce((n, m) => n + (m.geometry.index?.count ?? 0) / 3, 0)
     return {
-      gaits: this.view === 'room' ? ['tour'] : ([...SOLDIER_GAITS] as string[]), actions: this.view === 'room' ? [] : ([...SOLDIER_ACTIONS] as string[]),
+      gaits: this.view === 'room' ? ['tour'] : ([...SOLDIER_GAITS] as string[]), actions: this.view === 'room' ? [] : (actionsOf(this.cls) as string[]),
       labels: SOLDIER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: this.art!.names.length },
-      note: this.view === 'room' ? `${Math.round(this.r.info.render.triangles / 1000)}k triangles · game camera` : `${Math.round(tris).toLocaleString()} triangles with rifle · ${this.art!.names.length} bones · game camera; real game sizes along the bottom`,
+      note: this.view === 'room' ? `${Math.round(this.r.info.render.triangles / 1000)}k triangles · game camera` : `${Math.round(tris).toLocaleString()} triangles with his gun · ${this.art!.names.length} bones · game camera; real game sizes along the bottom`,
     }
   }
   setTeam(_i: number): void { /* both sides are always on show */ }
 
   private restart(): void {
-    this.t = 0; this.dead = false; this.next = 1; this.shots.clear()
+    this.t = 0; this.dead = false; this.next = 1; this.shots.clear(); this.blasts.clear(); this.flyers.clear()
     this.men.forEach((m, i) => {
-      m.vx = m.vz = 0
-      if (this.view === 'soldier') { m.x = (m.side * APART) / 2; m.z = 0 } else if (i === 0) { [m.x, m.z] = TOUR[0] }
+      m.vx = m.vz = 0; m.s.setKit(this.cls)
+      if (this.view !== 'room') { m.x = (m.side * APART) / 2; m.z = 0 } else if (i === 0) { [m.x, m.z] = TOUR[0] }
       m.s.reset(m.x, m.z, this.view === 'room' ? [Math.PI, -2.2, 0.9][i] : keysAt(this.gait as SoldierGait, 0).aim)
     })
   }
@@ -100,13 +108,15 @@ export class SiegeStage {
     this.onState()
   }
   act(verb: string): Promise<string> {
-    if (this.view === 'room' || !(SOLDIER_ACTIONS as readonly string[]).includes(verb)) return Promise.resolve('refused')
+    if (this.view === 'room' || !(actionsOf(this.cls) as string[]).includes(verb)) return Promise.resolve('refused')
     if (this.dead) this.restart()
     this.finish('interrupted')
     this.acting = verb; this.actT = 0; this.shotAt = 0
     for (const m of this.men) {
+      m.s.setKit(this.cls, verb === 'rocket' ? 'launcher' : undefined)
       const a = m.s.motion.aim, fx = Math.sin(a), fz = Math.cos(a)
       if (verb === 'reload') m.s.reload()
+      if (verb === 'throw') m.s.throws()
       if (verb === 'hit') this.strike(m, -fx, -fz)
       if (verb === 'death' || verb === 'fall') { const k = verb === 'death' ? -1 : 1; this.strike(m, fx * k, fz * k); m.s.die(fx * k, fz * k); this.dead = true }
     }
@@ -132,26 +142,70 @@ export class SiegeStage {
       const was = this.actT; this.actT += dt
       if (this.acting === 'hit' && was < 0.8 && this.actT >= 0.8) for (const m of this.men) { const a = m.s.motion.aim + Math.PI / 2; this.strike(m, Math.sin(a), Math.cos(a)) } // then one from the side
     }
-    const fire = shooting && this.actT >= this.shotAt && this.actT < ACTION_S.attack - 0.3 && this.men[0].s.ready
-    if (fire) this.shotAt = this.actT + SHOT_S
+    // every weapon, one after another, in each armour: a few shots from each
+    const all = CLASS_GUNS[this.cls], each = ACTION_S.guns / all.length, g = Math.min(all.length - 1, Math.floor(this.actT / each))
+    if (this.acting === 'guns') for (const m of this.men) m.s.setKit(this.cls, all[g], (g % 3) as 0 | 1 | 2)
+    const until = this.acting === 'rocket' ? 0.7 : this.acting === 'guns' ? (g + 1) * each - 0.35 : ACTION_S.attack - 0.3
+    const fire = (shooting || this.acting === 'rocket' || (this.acting === 'guns' && this.actT > g * each + 0.45)) && this.actT >= Math.max(this.shotAt, this.acting === 'rocket' ? 0.5 : 0) && this.actT < until && this.men[0].s.ready
+    if (fire) this.shotAt = this.actT + (this.acting === 'rocket' ? 9 : this.cls === 'heavy' || this.men[0].s.gunName === 'pistol' ? 0.25 : this.men[0].s.gunName === 'shotgun' || this.men[0].s.gunName === 'launcher' ? 1.1 : this.men[0].s.gunName === 'battle' ? 0.4 : SHOT_S)
     this.men.forEach((m, i) => {
       let k = { x: 0, z: 0, aim: m.s.motion.aim, sprint: false as boolean | undefined }
       if (!this.dead) {
-        if (this.view === 'soldier') k = { sprint: false, ...keysAt(this.gait as SoldierGait, this.t) }
+        if (this.view !== 'room') k = { sprint: false, ...keysAt(this.gait as SoldierGait, this.t) }
         else if (i === 0 && this.gait === 'tour') { const q = tourKeys(m.x, m.z, this.next); this.next = q.next; const a = m.s.motion.aim, d = Math.atan2(Math.sin(q.keys.aim - a), Math.cos(q.keys.aim - a)); k = { ...q.keys, aim: a + d * (1 - Math.exp(-dt * 7)), sprint: false } }
         else if (i === 1) { const h = this.men[0]; if (Math.hypot(h.x - m.x, h.z - m.z) < 9) k.aim = Math.atan2(h.x - m.x, h.z - m.z) }
       }
-      walkStep(m, dt, k.x, k.z, k.aim, k.sprint ? MOVE.sprint : undefined)
+      const over = this.gait === 'loaded' || this.gait === 'stuck' ? OVER[this.gait] : 0, heal = this.acting === 'heal' ? (this.cls === 'medic' && i === 0 ? 'injector' as const : 'medkit' as const) : null, heavy = this.cls === 'heavy'
+      const top = (k.sprint ? MOVE.sprint * (heavy ? 0.8 : 1) : MOVE.top * (heavy ? 0.8 : 1)) * (heal ? 0.6 : 1) * (over ? Math.max(0, 0.5 - over) : 1)
+      walkStep(m, dt, top ? k.x : 0, top ? k.z : 0, k.aim, top)
       if (fire) m.s.shot()
-      m.s.update(dt, m.x, m.z, m.vx, m.vz, k.aim, { sprint: k.sprint, firing: shooting })
-      if (fire) { const b = m.s.barrel, p = m.s.muzzle; this.shots.fire(p.x, p.y, p.z, b.x, b.z, this.view === 'room' ? shotWay(p.x, p.z, b.x, b.z, 12) : 7) }
+      m.s.update(dt, m.x, m.z, m.vx, m.vz, k.aim, { sprint: k.sprint, firing: shooting, heal, over, pushX: k.x, pushZ: k.z })
+      if (fire) this.launch(m)
+      this.fly(m, i)
+      if (fire && m.s.gunName !== 'launcher') { const b = m.s.barrel, p = m.s.muzzle; this.shots.fire(p.x, p.y, p.z, b.x, b.z, this.view === 'room' ? shotWay(p.x, p.z, b.x, b.z, 12) : 7) }
       const carry = this.view === 'room' ? (i === 0 ? this.gait === 'tour' && HAS_FLAG(this.next) : i === 2) : this.acting === 'carry'
       m.flag.root.visible = carry
-      if (carry) { const a = m.s.motion.body, v = Math.hypot(m.vx, m.vz), bx = -Math.sin(a), bz = -Math.cos(a); m.flag.update('carried', m.x + bx * 0.26, 0.98, m.z + bz * 0.26, v > 0.5 ? -m.vx : bx + 0.4, v > 0.5 ? -m.vz : bz, this.t, dt) }
+      if (carry) { // as the game flies it (siegeCrowd.ts): to a side or up the screen, never down over him
+        const a = m.s.motion.body, v = Math.hypot(m.vx, m.vz), bx = -Math.sin(a), bz = -Math.cos(a), wx = v > 0.5 ? -m.vx : bx + 0.4, wz = v > 0.5 ? -m.vz : bz, l = Math.hypot(wx, wz) || 1, far = this.cls === 'rifleman' ? 0.26 : 0.4
+        m.fly = flyStep(m.fly, wx / l, wz / l, dt)
+        m.flag.update('carried', m.x + bx * far + (m.fly / FLY) * 0.2 * Math.max(0, bz), 0.98, m.z + bz * far, Math.sin(m.fly), -Math.cos(m.fly), this.t, dt)
+      }
     })
     for (const e of this.extra) { e.flag.root.visible = e.state !== 'planted' || !(this.gait === 'tour' && HAS_FLAG(this.next)); e.flag.update(e.state, e.x, e.state === 'planted' ? 0.2 : 0, e.z, e.dx, e.dz, this.t, dt) }
     this.shots.update(dt, (x, y, z, dx, dz) => { if (this.view === 'room') this.shots.spray(x, y, z, -dx, -dz, 'spark') })
+    this.blasts.update(dt); this.flyers.update()
     if (this.acting && this.actT >= ACTION_S[this.acting as SoldierAction]) { this.finish('done'); this.onState() }
+  }
+
+  /** the launcher's flash and the smoke behind him */
+  private launch(m: Man): void {
+    if (m.s.gunName !== 'launcher') return
+    const b = m.s.barrel, p = m.s.muzzle; this.shots.blaze(p.x, p.y, p.z, b.x, b.z, GUN_ART.launcher.flash)
+    for (let i = 0; i < 4; i++) this.blasts.puff(p.x - b.x * (1.5 + i * 0.3), p.y, p.z - b.z * (1.5 + i * 0.3), 0.2 + i * 0.05, 0.6, 0.4)
+  }
+  private from = new Map<string, { x: number; z: number; dx: number; dz: number }>()
+  /** a thrown grenade or a rocket on its way, and where it goes off */
+  private fly(m: Man, i: number): void {
+    const r = m.air.rocket, g = m.air.grenade
+    if (g) {
+      const t = this.acting === 'throw' ? this.actT - THROW_OUT - 0.1 : -1, key = `g${i}`; g.visible = t >= 0 && t < 1.5
+      if (t < 0) this.from.delete(key)
+      else if (!this.from.has(key)) { const a = m.s.motion.aim; this.from.set(key, { x: m.x + Math.sin(a) * 0.5, z: m.z + Math.cos(a) * 0.5, dx: Math.sin(a), dz: Math.cos(a) }) }
+      const f = this.from.get(key)
+      if (f && t >= 0) { const d = Math.min(t, 0.8) * 7 + Math.max(0, Math.min(0.5, t - 0.8)) * 2, h = t < 0.8 ? 1.5 + 3 * t - 6.1 * t * t : t < 1.04 ? 1.4 * (t - 0.8) - 5.8 * (t - 0.8) ** 2 : 0; this.end(g, `g${i}`, t < 1.5, f.x + f.dx * d, f.z + f.dz * d, Math.max(0, h), f, 3) }
+    }
+    if (r) {
+      const t = this.acting === 'rocket' && this.shotAt > 1 ? this.actT - (this.shotAt - 9) : -1, key = `r${i}`; r.visible = t >= 0 && t < 0.7
+      if (t < 0) this.from.delete(key)
+      else if (!this.from.has(key)) { const b = m.s.barrel, p = m.s.muzzle; this.from.set(key, { x: p.x, z: p.z, dx: b.x, dz: b.z }) }
+      const f = this.from.get(key)
+      if (f && t >= 0) this.end(r, key, t < 0.7, f.x + f.dx * (0.5 + Math.min(t, 0.7) * 10), f.z + f.dz * (0.5 + Math.min(t, 0.7) * 10), 1.25, f, 2.5)
+    }
+  }
+  private gone = new Set<string>()
+  private end(o: THREE.Mesh, key: string, flying: boolean, x: number, z: number, y: number, f: { dx: number; dz: number }, r: number): void {
+    if (flying) { this.gone.delete(key); if (key[0] === 'g') this.flyers.grenade(key, x, y, z, o.matrix); else { this.flyers.rocket(key, x, y, z, f.dx, f.dz, o.matrix); this.shots.flame(x - f.dx * 0.88, y, z - f.dz * 0.88, f.dx, f.dz) } }
+    else if (!this.gone.has(key)) { this.gone.add(key); this.blasts.blast(x, z, r); this.shots.splinters(x, z, r) }
   }
 
   private draw(): void {
@@ -173,8 +227,8 @@ export class SiegeStage {
   dispose(): void {
     cancelAnimationFrame(this.raf)
     this.finish('interrupted')
-    this.shots.dispose()
-    this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && this.art && m.geometry !== this.art.rifle.geometry && m.geometry !== this.art.rifleFar.geometry) m.geometry.dispose() })
+    this.shots.dispose(); this.blasts.dispose()
+    this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && !Object.values(this.art?.arms ?? {}).some((a) => a.near.geometry === m.geometry || a.far.geometry === m.geometry)) m.geometry.dispose() })
     if (this.mats) for (const m of Object.values(this.mats)) { const k = m as THREE.MeshStandardMaterial; k.map?.dispose(); k.normalMap?.dispose(); k.dispose() }
     this.r.dispose()
     this.canvas.remove()

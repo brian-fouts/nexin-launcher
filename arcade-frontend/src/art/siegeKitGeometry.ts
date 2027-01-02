@@ -338,6 +338,41 @@ export function ball(steps: number): [V3[], number[][]] {
   for (let s = 0; s < steps; s++) { const mid = new Map<string, number>(), m = (a: number, b: number) => { const k = a < b ? `${a},${b}` : `${b},${a}`; let i = mid.get(k); if (i === undefined) { i = v.length; v.push(unit([v[a][0] + v[b][0], v[a][1] + v[b][1], v[a][2] + v[b][2]])); mid.set(k, i) } return i }; f = f.flatMap(([a, b, c]) => { const p = m(a, b), q = m(b, c), w = m(c, a); return [[a, p, w], [b, q, p], [c, w, q], [p, q, w]] }) }
   return [v, f]
 }
+/** A cracked boulder that fills the cells it stops you in: `reach` is how far it goes each way. */
+export function boulder(kit: Kit, x: number, z: number, reach: (a: number) => number, high: number, seed: number, steps = 2, flat = 0): void {
+  const [dir, f] = ball(steps), col = hex('#786c60', GROUND_AVG)
+  const cuts = Array.from({ length: 8 }, (_, i) => { const a = rnd(seed, i, 1) * 6.283, y = 0.25 + rnd(seed, i, 2) * 0.9; return { n: unit([Math.cos(a), y, Math.sin(a)]), d: 0.78 + rnd(seed, i, 3) * 0.14 }; })
+  const cut = dir.map((p, i) => { let k = 1; for (const q of cuts) { const o = p[0] * q.n[0] + p[1] * q.n[1] + p[2] * q.n[2]; if (o * k > q.d) k = q.d / o; } k *= 0.975 + rnd(seed, i, 7) * 0.05; return [p[0] * k, p[1] * k, p[2] * k] as V3; })
+  const top = Math.max(...cut.map((p) => p[1]))
+  const v = cut.map((p): V3 => {
+    const h = Math.min(1, Math.hypot(p[0], p[2])), y = p[1] / top, k = (reach(Math.atan2(p[2], p[0])) * h ** 0.6) / (h || 1)
+    return [x + p[0] * k, y < 0 ? y * 0.3 : y ** 0.6 * high, z + p[2] * k]
+  })
+  const shade = (p: V3, ny: number, k: number) => mul(col, (0.55 + 0.45 * Math.min(1, Math.max(0, p[1] / 0.8))) * (0.9 + 0.18 * Math.max(0, ny)) * k)
+  if (flat) { // cover you can shoot over: its top broken off level, the break pale with dust
+    const rim: [V3, V3][] = [], pale = hex('#948775', GROUND_AVG)
+    for (const [a, b, c] of f) {
+      const p = [v[a], v[b], v[c]], n = unit(cross(sub(p[1], p[0]), sub(p[2], p[0]))), k = 0.94 + rnd(seed, a, b) * 0.1, keep: V3[] = [], on: V3[] = []
+      for (let i = 0; i < 3; i++) {
+        const s = p[i], e = p[(i + 1) % 3]
+        if (s[1] <= flat) keep.push(s)
+        if (s[1] <= flat !== e[1] <= flat) { const t = (flat - s[1]) / (e[1] - s[1]), q: V3 = [s[0] + (e[0] - s[0]) * t, flat, s[2] + (e[2] - s[2]) * t]; keep.push(q); on.push(q); }
+      }
+      if (keep.every((q) => q[1] < -0.04)) continue
+      for (let i = 1; i + 1 < keep.length; i++) tri(kit, 'ground', keep[0], keep[i], keep[i + 1], shade(keep[0], n[1], k), shade(keep[i], n[1], k), shade(keep[i + 1], n[1], k))
+      if (on.length === 2) rim.push(on as [V3, V3])
+    }
+    const at = (i: number) => rim.reduce((t, q) => t + q[0][i] + q[1][i], 0) / (2 * rim.length), mid: V3 = [at(0), flat, at(2)]
+    for (const [p, q] of rim) { const up = (p[2] - mid[2]) * (q[0] - mid[0]) - (p[0] - mid[0]) * (q[2] - mid[2]) > 0, [s, e] = up ? [p, q] : [q, p], k = 0.95 + 0.08 * rnd(seed, Math.round(p[0] * 50), Math.round(p[2] * 50)); tri(kit, 'ground', mid, s, e, pale, mul(pale, k), mul(pale, k)); }
+    return
+  }
+  for (const [a, b, c] of f) {
+    if (v[a][1] < -0.04 && v[b][1] < -0.04 && v[c][1] < -0.04) continue
+    const n = unit(cross(sub(v[b], v[a]), sub(v[c], v[a]))), k = 0.94 + rnd(seed, a, b) * 0.1, sh = (p: V3) => shade(p, n[1], k)
+    tri(kit, 'ground', v[a], v[b], v[c], sh(v[a]), sh(v[b]), sh(v[c]))
+  }
+}
+
 /** A cracked boulder: a ball cut flat by a few planes, sunk in the ground, lighter than the dirt. */
 export function rock(kit: Kit, x: number, z: number, r: number, seed: number): void {
   let [v, f] = ball(2)
@@ -397,7 +432,7 @@ export const ROCKS: readonly (readonly [number, number, number])[] = [
 export function buildRoom(): Kit {
   const k = newKit()
   ground(k, -70, -55, 70, 55)
-  ROCKS.forEach(([x, z, r], i) => { rock(k, x, z, r, i * 7 + 3); rock(k, x + r * 1.15, z + r * 0.5, r * 0.4, i * 7 + 4); rock(k, x - r * 0.5, z + r * 1.1, r * 0.28, i * 7 + 5) })
+  ROCKS.forEach(([x, z, r], i) => { boulder(k, x, z, (a) => r * (0.94 + 0.08 * Math.cos(2 * a + i)), i % 2 ? 2.3 : COVER_H * 1.8, i * 7 + 3, 2, i % 2 ? 0 : COVER_H); rock(k, x + r * 1.15, z + r * 0.5, r * 0.4, i * 7 + 4); rock(k, x - r * 0.5, z + r * 1.1, r * 0.28, i * 7 + 5) })
   for (let i = 0; i < 90; i++) { const a = rnd(i, 1) * 6.283, d = 30 + rnd(i, 2) * 24; rock(k, Math.cos(a) * d * 1.25, Math.sin(a) * d, 1.2 + rnd(i, 3) * 2.4, 500 + i) } // the land beyond: never an empty edge
   return buildBase(k, ROOM, ROOM_PROPS, ROOM_AT.x, ROOM_AT.z)
 }

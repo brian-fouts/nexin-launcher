@@ -100,7 +100,7 @@ export type Creature = {
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
   vehicle?: 'wagon' | 'skimmer' | 'siege'
   /** Nexin Siege's art from the game's own camera (siegeArtStage.ts): the rifleman, or the first base room. */
-  siege?: 'soldier' | 'room'
+  siege?: 'soldier' | 'heavy' | 'medic' | 'room'
   /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, the platform, or the power-ups. */
   skimmer?: 'eye' | 'geo' | 'platform' | 'power'
   /** It carries its owner's colour in the game: the page offers the player colours. */
@@ -293,9 +293,13 @@ export const VEHICLES: Creature[] = [
     review: ['Six power-ups, each with its own shape', 'The pad they wait on, also on a wall post', 'EMP, gas and gravity in use', "An enemy's gas and gravity look different from your side's"] },
   // Nexin Siege, step 1 (docs/art/nexin-siege.md)
   { id: 'siege-rifleman', species: 'vehicle', name: 'Nexin Siege: rifleman', vehicle: 'siege', siege: 'soldier', seed: 1, labels: SIEGE_LABELS,
-    review: ['The soldier and his rifle: blue is your side, orange with dark bars is the enemy', 'Strafing, stopping and turning: do the feet and body look right?', 'Shooting, reloading, getting hit and both deaths', 'The small pictures at the bottom are the real game sizes'] },
+    review: ['The soldier and his rifle: blue is your side, orange with dark bars is the enemy', 'Strafing, stopping and turning: do the feet and body look right?', 'Shooting, reloading, throwing, getting hit and both deaths', 'Carrying too much: slow and bent, then stuck', 'The small pictures at the bottom are the real game sizes'] },
+  { id: 'siege-heavy', species: 'vehicle', name: 'Nexin Siege: heavy', vehicle: 'siege', siege: 'heavy', seed: 1, labels: SIEGE_LABELS,
+    review: ['Big shoulders and two ammo drums: can you tell him from the others at real size?', 'The big machine gun at his hip, the rocket launcher on his shoulder', 'The rocket, its smoke and its explosion', 'His heavier step, and carrying too much'] },
+  { id: 'siege-medic', species: 'vehicle', name: 'Nexin Siege: medic', vehicle: 'siege', siege: 'medic', seed: 1, labels: SIEGE_LABELS,
+    review: ['Two white tanks on the back: can you tell him from the others at real size?', 'Healing with the injector, standing and walking', 'Every weapon he can buy'] },
   { id: 'siege-room', species: 'vehicle', name: 'Nexin Siege: first base room', vehicle: 'siege', siege: 'room', seed: 1, labels: { tour: 'Walk through at game size' },
-    review: ['Walls, doorways, floors, crates and machines of the first base', 'The flag standing, carried and dropped', 'Is it easy to see everyone on every floor?'] },
+    review: ['Walls, doorways, floors, crates and machines of the first base', 'The flag standing, carried and dropped: it no longer covers who carries it', 'Boulders: a flat top means you can shoot over it', 'Is it easy to see everyone on every floor?'] },
 ]
 
 export { GEO_TEAMS } from './menagerieSkimmerLogic'
