@@ -1,7 +1,13 @@
 # Nexin Siege (DRAFT)
 
-Status: **design questions done (10/10), no plan or numbers yet, nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
-and stand only until the owner answers the matching question. Next: see After the questions.
+Status: **designed and planned, nothing built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
+*proposal* are ours and stand until the owner says otherwise. Build steps: [Plan v1](#plan-v1).
+
+| Part | Where |
+|---|---|
+| Every number (health, damage, prices, weights, times) | [nexin-siege-balance.md](nexin-siege-balance.md), which wins over numbers here |
+| Technical requirements | [docs/tech/nexin-siege.md](../tech/nexin-siege.md) |
+| Art guide | [docs/art/nexin-siege.md](../art/nexin-siege.md) |
 
 ## Owner's brief (verbatim, 2027-01-02)
 
@@ -96,6 +102,16 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   against the setting, camera or walls blocking sight):
   > "infiltrators dont hide in shadows. they have invisibility. they can sneak up and attack from behind without being
   > seen, and they can snipe a plasma weapon from very far away"
+- 2027-01-02, number of flags (after the screenshots):
+  > "the number of flags should be configurable when you start the match. i think 1 is fine for now"
+- 2027-01-02, carried weight:
+  > "you can buy weapons, armor, consumables, etc. going over the weight limit for your class will cause you to move
+  > considerably slower. exceed it by too much and you cant move at all"
+- 2027-01-02, last questions 1/3, holding a flag:
+  > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
+- 2027-01-02, last questions 2/3, catching an infiltrator:
+  > "Shimmer and sensor. Faint shimmer up close for everyone, plus a sensor engineers can build"
+- 2027-01-02, last questions 3/3, name: > "something that sounds like a war game", then > "Nexin Siege"
 
 ## Rules: the infiltrator
 
@@ -103,7 +119,8 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   anywhere, in the open too, except by the shimmer and sensor below; teammates still see them (*default*).
 - **From behind:** they can walk up to someone unseen and attack from behind, for much more damage than from the
   front (*default*).
-- **Plasma sniper:** reaches much further than any other weapon, and fires slowly (*default*). The bolt can be seen in
+- **Plasma sniper:** reaches much further than any other weapon, and fires slowly (*default*). In version 1 that
+  is to the edge of the screen, 19 m; see Open decisions. The bolt can be seen in
   flight, so it can still be dodged by strafing (*default*).
 - Attacking ends the invisibility for a moment (*default*). Staying invisible drains the energy bar (*default*), so it
   has to be planned. Being hit also shows them briefly (*default*).
@@ -166,6 +183,7 @@ our *proposal*:
 - **First vehicle: an armoured car** with a driver's seat and a gunner's seat. The gunner turns the gun on top in any
   direction. One person can drive or shoot, not both at once.
 - **Any class can drive or shoot**, and an empty vehicle can be taken by anyone, enemies included.
+- Vehicles can't enter the halls: doorways have a raised sill, only the workshop gate is open (*default*).
 - Engineers repair it. Heavies and rocket turrets are the answer to it. When it is destroyed, those inside die.
 - **Turrets**, also built by engineers in visible stages: a machine gun against soldiers, a rocket turret against vehicles.
 - Seats, building and workshops are made so that a tank, a bike and others can be added later.
@@ -173,9 +191,10 @@ our *proposal*:
 ## Rules: health and dying
 
 - At zero health you are **dead at once**. There is no downed state and no reviving.
-- You come back after **about 10 seconds**, in the safe area (*default*), and can change class and shop while you wait
+- You come back after **about 10 seconds**, in a safe area (*default*), and can change class and shop while you wait
   (*default*).
-- You keep your money and bought gear when you die; used ammo and grenades stay used (*default*).
+- You keep your money and bought gear when you die; bought ammo and grenades you used stay used, the
+  start kit's ammo comes back free (*default*).
 - About 2 to 3 seconds of steady hits kill a rifleman (*default*), so there is time to dodge, fall back or be healed.
 - Health doesn't come back on its own in a fight. A medic is the quick way; the safe area also heals (*default*).
 
@@ -227,20 +246,13 @@ our *proposal*:
   launcher together start on the same team.
 - **People join and leave at any time** during the match (*default*).
 - **Bases belong to the map, not to a team** (*default*, follows from having no sides): flags start in some of them, and
-  anyone can fortify a base they have taken. Everyone starts from a safe area where nobody can be shot.
+  anyone can fortify a base they have taken. There are four safe areas where nobody can be
+  shot; you pick one each time you come back.
 - **Bots** (*default*): the host picks how many; they form teams of their own, and make room when people join.
-- **To check in the technical plan:** 50 is about double our largest game today (Skimmer Skirmish, 24 seats). Server
-  load, network traffic and the launcher lobby must be measured before the number is promised.
-- 2027-01-02, number of flags (after the screenshots):
-  > "the number of flags should be configurable when you start the match. i think 1 is fine for now"
-- 2027-01-02, carried weight:
-  > "you can buy weapons, armor, consumables, etc. going over the weight limit for your class will cause you to move
-  > considerably slower. exceed it by too much and you cant move at all"
-- 2027-01-02, last questions 1/3, holding a flag:
-  > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
-- 2027-01-02, last questions 2/3, catching an infiltrator:
-  > "Shimmer and sensor. Faint shimmer up close for everyone, plus a sensor engineers can build"
-- 2027-01-02, last questions 3/3, name: > "something that sounds like a war game", then > "Nexin Siege"
+- **Version 1 promises 24 people, 40 soldiers with bots.** About 50 stays the goal: on paper 50 people in one fight fill
+  96% of a Pi core, 24 fill 37%. Step 2 measures it; 32 comes next if that goes well (technical requirements, Verdict).
+- Changing teams has a 60 s wait and drops a carried flag (*default*). Team-mates' shots don't hurt (*default*).
+- Enemies don't block each other's way, so a bump never gives an infiltrator away (*default*).
 
 ## Rules: carrying a flag
 
@@ -253,7 +265,8 @@ our *proposal*:
 - So that running away isn't the best plan (all *default*):
   - everyone sees where each flag is on the map, carried or not;
   - a carrier can't ride in a vehicle or turn invisible;
-  - a flag can't be taken into the safe area.
+  - a flag can't be taken into a safe area;
+  - the carrier can't sprint and is a little slower than most soldiers.
 - The carrier can still shoot, and the flag weighs nothing (*default*).
 
 ## Rules: carried weight
@@ -280,8 +293,10 @@ our *proposal*:
 - The set time is 60 s (*default*, tuned later). Dropping or losing a flag: see Rules: carrying a
   flag.
 - The HUD shows everyone the count and which team it is for as soon as it starts (*default*).
-- After **20 minutes** the match ends. Whoever has more flags wins (with 1 flag, whoever has it); if equal, whoever held flags longest in total;
+- After **20 minutes** the match ends. Whoever has more flags wins (with 1 flag, whoever has it), counting only flags held for
+  at least 10 s, so a last-second grab can't undo the match (*default*); if equal, whoever held flags longest in total;
   if still equal, a draw (*default*).
+- The flag unlocks 1:30 into the match, so everyone can shop first (*default*).
 - Other maps can have their own way to win.
 
 ## Rules: maps and modes
@@ -308,11 +323,67 @@ our *proposal*:
 - **Art and sound:** styled, licensed art from the first playable build, and recorded sounds only.
 - **Launcher:** settings and rejoining work as in the other arcade games.
 
-## After the questions
+## Open decisions (owner)
 
-1. Write the rules and first numbers (by formula, no simulation).
-2. Art style guide and technical requirements.
-3. A step-by-step plan for version 1, each step playable on its own.
+None of these holds up the first steps.
+
+| # | Decision | What we do until then | Needed by |
+|---|---|---|---|
+| 1 | **How far the sniper reaches.** "Very far away" is only 19 m sideways and 9.5 m up or down, because your soldier stays centred and every shot must be on the victim's screen. Further needs a view that moves toward your aim while sniping | ends at the edge of the screen | step 6 |
+| 2 | **Should small teams need less time with the flag?** With 60 s for all, someone alone wins about 1 match in 200 to 300 against teams of 10 (by formula, with assumed hold times). `30 + 3 x members` seconds makes that about 1 in 40 to 60 | 60 s for all | step 8 |
+| 3 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
+
+## Plan v1
+
+Not started. Building begins when the owner says so.
+
+### Rules for every step
+
+- Built on `work/siege-<step>` branches; only finished, tested work reaches `main`, which deploys it.
+- Each step ships its art and sound with it. No placeholder graphics: a feature without finished art waits.
+- Tests come with the code; the other arcade games' tests stay green. Load is only ever run on our own machines, never
+  on the live site. Live check: one short pass.
+- Every step moves its line from "What's next" to "What's new".
+- Review after each step: cto against the technical requirements (its step table uses these numbers), art-director from
+  the game camera, game-designer against the numbers.
+
+### Steps
+
+| # | Step | What you can do when it's done | Who | Ships |
+|---|---|---|---|---|
+| 1 | **The soldier and one room** | See the rifleman run, strafe, reverse, brake, shoot and die in a finished base room, on the Menagerie page | art-director, artist, game-dev | arcade-frontend |
+| 2 | **Engine and load test** | Nothing to play yet. Map file with its mode, movement that matches in server and browser, sight through walls, then 24, 32 and 50 scripted players on one Pi and the home uplink measured. **The result sets the promised player count** | game-dev, cto | nothing |
+| 3 | **First playable** | Play from the launcher, alone or with friends: the whole map with five bases, rifleman, bouncing bullets, dying and coming back, the flag (1 to 5), winning, bots. Up to 12 people | game-builder, level-designer, artist | arcade-backend, arcade-frontend, matchmaker-frontend |
+| 4 | **Money, weight, heavy and medic** | Earn and spend, shop, overload yourself, grenades and rockets, healing | game-dev, artist | arcade-backend, arcade-frontend |
+| 5 | **Engineer** | Build and repair gun turrets, rocket turrets and barricades; hold a room | game-dev, artist | same |
+| 6 | **Infiltrator** | Invisibility, shimmer, the engineer's sensor, the blade from behind, the plasma sniper | game-dev, artist | same |
+| 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
+| 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 24 people; a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
+| 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |
+| 10 | **Version 1** | Tuned from real matches, speed and download limits met, listing picture and how-to done | all | all touched |
+
+- Step 3 is the first real test of the fun: does strafing beat aiming, and is holding the room exciting? If not, we
+  change it before building classes on top.
+- Steps 4 to 7 can change order after step 3, except that the sensor needs the engineer (5 before 6).
+- Until step 8, friends play together by sitting in the same squad in the launcher lobby (4 squads of 6).
+
+### Main risks
+
+1. **Bullets may feel slow.** At 11 m/s they are dodgeable, as asked, but less than twice running speed. Step 3 shows it.
+   The fix is more damage per hit, not faster bullets.
+2. **Telling class and side apart** on a soldier 35 to 60 pixels tall. Step 1 tests it before anything else is drawn.
+3. **The server numbers are estimates** until step 2. Never more than 2 people at once were in an arcade game in the
+   two weeks before 2027-01-02.
+4. **Turrets may make a room impossible to take.** Watched in step 5: at most 4 a team, fewer if needed.
+
+### Done means (live, step 10)
+
+- Two people on different connections and bots play a whole match: shop, hold the flag for 60 s, win.
+- Each class does its own job in that match, and each can be played alone.
+- A car is built, driven and shot from by two people.
+- An invisible infiltrator is never in what an enemy's page receives, except by shimmer or sensor.
+- 24 scripted players plus 16 bots stay within the server limits on a Pi (run at home, not on the live site).
+- An update during a match doesn't end it.
 
 ## Sources (read 2027-01-02)
 

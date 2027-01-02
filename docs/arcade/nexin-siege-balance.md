@@ -1,0 +1,300 @@
+# Nexin Siege: Balance v1 (game-designer)
+
+2027-01-02. Rules: [nexin-siege.md](nexin-siege.md). Limits: [technical plan](../tech/nexin-siege.md), [art guide](../art/nexin-siege.md). By formula only:
+nothing here is simulated or playtested. Every number is a *default*; the owner's answers are untouched. **(assumed)** = a guess the first playtest must replace.
+Sized for version 1 (24 people, up to 40 soldiers with bots) and checked at 50.
+
+**In short**
+- Bullets fly 11 m/s, not quite twice running speed. You can see and sidestep one from **8 m** in every direction, also up and down the screen, at 200 ms delay.
+- 12 rifle hits kill a starting rifleman: **2.2 s** of steady hits. No shot or stab kills a healthy soldier in one hit.
+- Safe area to the central base in **7 s**; back in the fight about 17 s after dying.
+- Everyone earns about **150 to 180 money a minute**. The first purchase is possible at second 0.
+- Running with the flag fails: with 4 enemies hunting you it lasts about 5 s. A held room with turrets can last 60 s.
+- **Open problem:** with 60 s for everybody, someone alone almost never wins a match that has teams of 10. Suggested fix in section 9.
+
+## 1. Units, view and map
+| | Value | Why |
+|---|---|---|
+| Unit | metre (1 m wall cells) | same as the technical plan |
+| Soldier, hit circle | radius 0.4 (heavy 0.5) | shoulders 0.6 m plus gun and pack |
+| View | 20 m top to bottom, 39 to 46 m wide | art guide. So 10 m up or down, 19.5 to 23 m sideways |
+| **Reach of every weapon** | its range sideways, and at most **8 m up or down** (plasma sniper 19 and 9.5) | whoever shoots you is on your screen, in any window shape |
+| Playable map | 100 x 100, at least 24 m of landscape outside | the edge never shows (art guide asks for more) |
+| Bases | central (0, 0); outer (±36, 0) and (0, ±36) | 1 flag starts in the centre; workshops left and right |
+| 4 safe areas | (±31, ±31), 3 exits each | 44 from the centre, 31 from two bases, all the same view on the way in |
+| Doorway | 4 m, at least 3 entrances a base | |
+
+- The view must show at least 19.5 x 10 m each way in every window; an odd shape shows more of the other direction, never less. Bots get exactly 19.5 x 10.
+- Up and down are equal for both sides of a fight: if he is 8 m above you, you are 8 m below him.
+
+`travel = 1.2 x straight line (walls) / speed`, sprinting while the energy lasts:
+
+| | Safe area to centre (53 m) | To an outer base (38) | Outer base to centre (43) | Base to next base (61) |
+|---|---|---|---|---|
+| Rifleman | 7.0 s | 4.7 s | 5.5 s | 8.4 s |
+| Heavy | 9.2 s | 6.1 s | 7.3 s | 11.0 s |
+| Infiltrator | 6.2 s | 4.2 s | 4.8 s | 7.5 s |
+| Armoured car, 11 m/s | 4.8 s | 3.4 s | 3.9 s | 5.6 s |
+
+- While dead you pick one of the four safe areas, so nobody can lock you in.
+- Soldiers in an average view (`soldiers x 840 / 10,000`): 2 with 24, 3.4 with 40, 4.2 with 50. The flag on everyone's map pulls small matches together.
+
+## 2. Movement and energy
+| Class | Top speed, m/s | Sprint (forward only) | Health |
+|---|---|---|---|
+| Rifleman | 6.0 | 8.1 | 100 |
+| Heavy | 4.8 (3.4 while firing the machine gun) | 6.5 | 130 |
+| Medic | 6.2 | 8.4 | 100 |
+| Engineer | 5.6 | 7.6 | 100 |
+| Infiltrator | 6.6 | 8.9 | 90 |
+
+- Strafing and diagonals: full speed. Backwards: 75%.
+- **Keys down:** `A = 6 x top speed` (rifleman 36 m/s²), full speed after 0.17 s.
+- **Keys up:** `v(t) = v0 x e^(-3t)`, 0 below 5% of top speed: `ln(20) / 3` = **1.0 s** to stop for every class, coasting 1.9 m.
+- **Opposite key:** stopped after 0.17 s, full speed the other way after 0.33 s: six times sooner than letting go.
+- **Energy: 100.** Sprint costs 20/s (5 s, 40 m). Refill 12.5/s, from 1 s after the last use (empty to full 9 s). No shooting while sprinting; the gun is
+  up again after 0.2 s. Strafing costs nothing.
+
+## 3. Dodging
+- `delay = 0.25 s reaction + 0.20 s round trip + 0.07 s update gap` = 0.52 s
+- `sidestep time = √(2 x (soldier radius + shot radius) / A)` = √(2 x 0.5 / 36) = **0.167 s**
+- `safe distance = shot speed x (delay + sidestep time)`
+
+The sidestep time also holds for someone already strafing: what counts is how far you end up from where the shooter expected you. Reversing does that just as fast.
+
+**Against the technical plan's 0.72 s:** it allows 0.2 s for the sidestep, this formula 0.167 s (0.69 s). The plan's 17 m/s holds only for a shot from 12 m, sideways.
+Up and down a shot comes from 8 m at most, so `8 / 0.72` = **11 m/s is the limit, and every bullet flies 11**. That passes both formulas.
+
+| Shot | Speed | Radius | Safe distance at 200 ms | At 50 ms | At 300 ms | Nobody can dodge inside | Reach: sideways / up, down |
+|---|---|---|---|---|---|---|---|
+| Every bullet | 11 | 0.1 | **7.6 m** | 5.9 | 8.7 | 1.8 | 6 to 14 / 8 |
+| Rocket, direct hit | 10 | 0.2 | 7.0 | 5.5 | 8.0 | 1.8 | 14 / 8 |
+| Plasma sniper | 13 | 0.25 | 9.3 | 7.3 | 10.6 | 2.5 | 19 / 9.5 |
+
+- **Normal fighting range: 8 to 12 m sideways, about 8 m up and down.** There, strafing beats aim. A heavy needs 8.0 m, other classes 7.5 to 7.6.
+- At 300 ms it works from 8.7 m sideways; up and down it is 0.7 m short. Those players still dodge by being unpredictable, like everyone closer in:
+
+`hit chance = (soldier radius + shot radius) / how far the target can get during the flight`
+
+| Distance, m | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 12 |
+|---|---|---|---|---|---|---|---|---|
+| Strafing rifleman | 85% | 44% | 30% | 22% | 18% | 13% | 10% | 8% |
+| Heavy, firing | 100% | 94% | 64% | 48% | 39% | 28% | 22% | 18% |
+| Someone just over the weight limit | 100% | 100% | 85% | 58% | 44% | 30% | 22% | 18% |
+
+- **Dodging stops working** inside 2 m, standing still, and where there is no room: a doorway leaves 1.6 m to each side (31% hits at best), one narrowed by a barricade 0.6 m (83%).
+- **Overloaded:** speed times `m`, acceleration times `m²` (section 5), so a sidestep takes `0.167 / m`. Safe distance: 9.4 m just over the limit, 11 at 15% over,
+  13.1 at 25% over. That is beyond the rifle's 12 m: no dodging at all.
+- **Plasma sniper:** it always starts on your screen, 1.5 s away at full reach. Strafing beats it from 9.3 m, up and down too (9.5). So it hunts people who stand still: building, healing, aiming.
+
+## 4. Weapons, armour and time to kill
+`time to kill = (health / (damage x (1 - armour)), rounded up, - 1) / shots per second`, every shot hitting. Range = sideways; the up and down limit is 8 for all but the sniper.
+
+| Weapon | Who | Price | kg | Damage | Shots/s | Per s | Range | Bounces | Magazine, reload | Spare: kg, price |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Pistol | all, free | - | 1 | 8 | 3 | 24 | 8 | 1 | 12, 1.2 s | endless |
+| Assault rifle | rifleman, start | - | 5 | 10 | 5 | 50 | 12 | 1 | 30, 2 s | 0.5, 5 |
+| Battle rifle | rifleman | 500 | 6 | 27 | 2 | 54 | 14 | 0 | 15, 2 s | 0.5, 10 |
+| Submachine gun | all; start for medic, engineer, infiltrator | 100 | 3 | 6 | 7 | 42 | 9 | 1 | 35, 1.8 s | 0.5, 5 |
+| Shotgun | all but heavy | 300 | 4 | 8 x 7 | 1.1 | 62 | 6 | 1 | 6, 2.5 s | 0.5, 10 |
+| Heavy machine gun | heavy, start | - | 12 | 10 | 6 | 60 | 12 | 1 | 80, 4 s | 2, 10 |
+| Rocket launcher | heavy | 400 | 10 | 80; blast 60 to 20 within 2.5 m | 0.5 | 40 | 14 | 0 | 1, 2 s | 2 a rocket, 20 |
+| Plasma sniper | infiltrator | 500 | 8 | 85 | 0.4 | 34 | **19, up/down 9.5** | 0 | 5, 3 s | 0.5, 15 |
+| Blade | infiltrator, start | - | 1 | 34, **from behind 85** | 1.5 | 51 | 1.2 | - | - | - |
+| Grenade | all | 30 | 1 | 60 to 20 within 3 m | - | - | 8 | off walls | 1.5 s fuse | - |
+
+- A bounced shot does 70%; range counts the whole path. Rockets do x 2.5 against vehicles, turrets and barricades; bullets do 25% against vehicles.
+- **Team-mates' shots pass through you and never hurt** (*default*): anyone can be let into a team, and ten people fight in one room, so accidents and spoilsports would decide more than enemies.
+  Your own rocket and grenade do half damage to you.
+- The sniper keeps the normal, centred view: no scope. It needs 0.6 s of aiming at 40% speed before each shot. Submachine gun and heavy machine gun spread ±3°.
+- Shots in the air: a heavy machine gun has `6 x 12 / 11` = 6.5, the most. 40 of them make 262 of the allowed 300, which leaves room for **8 turrets firing at once** (4.5 each).
+
+**Armour** (hits do / kg / price): light vest 85% / 6 / 100, the start of rifleman, medic and engineer. Combat 75% / 12 / 300, the heavy's start. Plate 60% / 24 / 700. The infiltrator starts without.
+
+Seconds to kill with every shot hitting:
+
+| | Infiltrator, none | **Rifleman, medic, engineer: vest** | same, combat | same, plate | Heavy, combat | Heavy, plate |
+|---|---|---|---|---|---|---|
+| Assault rifle | 1.6 | **2.2** | 2.6 | 3.2 | 3.4 | 4.2 |
+| Battle rifle | 1.5 | 2.0 | 2.0 | 3.0 | 3.0 | 4.0 |
+| Submachine gun | 2.0 | 2.7 | 3.1 | 3.9 | 4.0 | 5.1 |
+| Shotgun | 0.9 | 1.8 | 1.8 | 1.8 | 2.7 | 2.7 |
+| Heavy machine gun | 1.3 | 1.8 | 2.2 | 2.7 | 2.8 | 3.5 |
+| Rocket, direct | 2.0 | 2.0 | 2.0 | 4.0 | 4.0 | 4.0 |
+| Plasma sniper | 2.5 | 2.5 | 2.5 | 2.5 | 5.0 | 5.0 |
+| Blade, front | 1.3 | 2.0 | 2.0 | 2.7 | 3.3 | 4.0 |
+
+- **From behind** = within 60° of straight behind. The first hit leaves a vested rifleman at 28; a second from any side (29) kills 0.67 s later. He can still
+  turn or strafe away. A starting heavy is left at 66 and has time to turn round.
+
+**Healing**, health per second:
+- Medic on a teammate **8**, within 3 m, at 60% speed, not shooting; 8 energy/s, so 100 health a bar. On themselves **4** at the same cost: 50 a bar. Several medics on one person: 12 at most.
+- Medkit (any class, 40 money, 1 kg): 40 health over 4 s, ended by a hit. Safe area: 25, free.
+- A medic stretches 2.4 s under a rifle to `100 / (42.5 - 8)` = 2.9 s. A strafing patient at 8 m takes about `42.5 x 0.13` = 5.5 a second from one rifle: a medic
+  cancels one shooter for a full bar (12.5 s), not two.
+
+## 5. Carried weight
+`over = (weight - limit) / limit`; up to the limit `m = 1`; above it **`m = 0.5 - over`**; 0 from 50% over. No sprinting when over.
+
+Speed just over the limit 50%, at 10% over 40%, at 25% over 25%, at 40% over 10%. Safe area to centre for a rifleman: 7 s, then 18, 22, 35 and 88 s.
+
+| Class | Limit | Start kit | Full kits that just fit | Too much |
+|---|---|---|---|---|
+| Rifleman | 35 | rifle, pistol, vest, 4 magazines, 2 grenades: **16** | battle rifle, pistol, plate, 3 magazines, 2 grenades: 34.5. Or battle rifle, shotgun, pistol, combat, 6 spares, 6 grenades, 3 medkits: 35 | plate kit plus shotgun: 38.5, speed 40% |
+| Heavy | 50 | machine gun, pistol, combat, 3 belts: **31** | add launcher and 4 rockets: 49. Or plate instead, 7 grenades: 50 | plate with both guns: 61, speed 28% |
+| Medic | 30 | submachine gun, pistol, heal tool (3), vest, 4 magazines, 2 medkits: **17** | shotgun, pistol, tool, combat, 4 spares, 5 medkits: 27 | the same with plate: 39, speed 20% |
+| Engineer | 35 | submachine gun, pistol, build tool (3), vest, 4 magazines, 1 gun turret (10): **25** | add a sensor (6) and a barricade (4): 35 | two gun turrets and a rocket turret: 49, speed 10% |
+| Infiltrator | 22 | submachine gun, pistol, blade, cloak (3), 4 magazines: **10** | sniper, 2 spares, blade, cloak, pistol, vest, 2 grenades: 22 | sniper, submachine gun and vest: 25, speed 36% |
+
+## 6. Money
+Everyone starts with **300** and the class kit. The kit's own ammo comes back free at every respawn and in the safe area.
+
+| Deed | Money | | Deed | Money |
+|---|---|---|---|---|
+| Steady pay, always | 1/s | | Destroy a turret | 60 |
+| Kill | 100 | | Destroy a sensor / barricade | 40 / 10 |
+| Assist (25% of the damage) | 50 each | | Destroy a car | 200, shared by damage |
+| Kill a flag carrier | +50 | | Finish a turret / sensor / barricade | 30 / 25 / 5 |
+| Pick up a flag another team had | 50, once a minute | | Finish a car | 150, shared by work |
+| While your team holds: carrier / teammates within 20 m | 2/s / 1/s | | Repair enemy damage | 0.5 per health |
+| Heal a teammate's enemy damage | 0.8 per health | | Your turret's kill | as your own |
+
+- Steady pay stops after 30 s without input. Building pays less than it costs (the free turret pays nothing) and only enemy damage counts, so none of it can be farmed.
+- Bots pay full money, since a quiet match must not be a poor one. They count less for the lasting score only.
+
+Typical income per minute, with one kill and one death about every 100 s **(assumed)**:
+
+| | Pay | Kills | Assists | Job | Flag | **Total** | First purchase |
+|---|---|---|---|---|---|---|---|
+| Rifleman alone | 60 | 60 | 15 | - | 16 | **151** | combat armour at once, or battle rifle at 1.3 min |
+| Medic | 60 | 20 | 25 | 90 health = 72 | - | **177** | shotgun at once |
+| Engineer | 60 | 50 | 15 | build 14, repair 30 | - | **169** | sensor at once; a whole car alone at 3.0 min |
+| Raider (infiltrator) | 60 | 60 | 10 | turrets 9 | 25 | **164** | sniper at 1.2 min |
+| Heavy | 60 | 50 | 15 | turrets 18, car 10 | - | **153** | launcher at 0.7 min |
+
+- An engineer spends about 30 a minute on replacements and keeps about 140: the kit includes one free gun turret per life.
+- A car costs 800: five teammates pay 160 each at the start, so the earliest one drives at about **1 min** (5 s walk, 45 s work).
+- A full kit (1,200 to 1,500) is done after 6 to 8 minutes; after that money goes into cars, turrets and grenades.
+- Dying takes no money and no bought gear. Someone with no kill at all still gets 60 a minute.
+
+## 7. Engineer, workshop and armoured car
+| | Price | kg | Build | Health | Reach | Does | Limit |
+|---|---|---|---|---|---|---|---|
+| Gun turret | 120 | 10 | 8 s | 250 | 10, up/down 7 | 8 damage, 5/s = 40/s; 0.5 s to lock on | 2 an engineer, 4 a team |
+| Rocket turret | 200 | 14 | 12 s | 250 | 13, up/down 8 | 200 to a vehicle every 2.5 s; ignores soldiers | counts as a turret |
+| Sensor | 100 | 6 | 5 s | 80 | 7.5 | shows infiltrators to the whole team | 1 an engineer, 2 a team |
+| Barricade | 30 | 4 | 3 s | 250 | 2 m wide, 1.1 high | stops people and shots; someone right behind it shoots over, grenades fly over | 3 an engineer, 6 a team |
+
+- Repair: 20 health a second. What you built stands for 60 s after you leave the match or the class, then falls apart.
+- **Start kits break every defence:** rifle and heavy machine gun (12 and 8) outreach the gun turret (10 and 7): 5 s, or 8 s while it is repaired. Two rockets do it
+  too. Every rifle outreaches the sensor (1.6 s).
+- Two barricades close a 4 m doorway; a rifle opens one in 5 s. The last way into a base can never be closed (technical plan, B1).
+- Enemies walk through each other, so a body never blocks a door and a bump never gives an infiltrator away. Barricades stop everyone.
+
+**Armoured car:** 800 money, 45 s for one engineer, 28 s for two (a third doesn't help). The frame starts at 150 health and grows to 600.
+- **Size and speed:** 4.6 x 2.2 m, 11 m/s. Only the 6 m workshop gate lets it in: other doorways have a **raised sill** that stops vehicles. 1 a team, 4 on the map.
+- **Health** 600, repair 20 a second. **Top gun** 12 damage, 6/s = 72/s, range 12, up/down 8: a vested rifleman in 1.5 s of steady hits. Running someone over: 50, once a second.
+- **Counters:** one heavy, 3 rockets, 4 s (60 money, launcher 400). One rocket turret, 3 hits, 5 s (200 money). Rifles do 25%: one needs 48 s, five need 10 s, for nothing.
+- It can turn away from a rocket only from about 10 m on, and can't go into the halls where a flag is best held. So it opens the ground around a base but doesn't win alone.
+
+## 8. Infiltrator
+- **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 66 m) and 5/s standing still (20 s, waiting with the sniper).
+- **Shown** for 2 s after attacking, 1 s after being hit. **Shimmer:** within 6 m, in the front half, in sight. **Sensor:** 7.5 m.
+- **Head on:** from 6 m to blade reach takes `4.8 / 6.6` = 0.73 s, less the 0.2 s the server waits before showing it: 0.53 s, just the 0.52 s a watcher needs. From behind there is no warning.
+- **Against a sensor:** `(7.5 - 1.2) / 6.6` = 0.95 s in full view before reaching someone beside it: enough to turn and shoot.
+- Crossing a rifle's whole reach unseen costs 1.6 s, a sixth of the bar. The way out costs the rest.
+
+## 9. The flag, match length and who can win
+60 s of holding; a dropped flag can be taken at once; the count goes on for the same team and starts over for another. Changing teams drops it and has a 60 s wait.
+- **New:** the carrier can't sprint and runs at most **5.5 m/s**. He shoots normally and the flag weighs nothing.
+- **New:** the flag unlocks at **1:30**, shown on the clock from the start. Otherwise a team of 10 could win at 1:07, before others have bought anything.
+- **Changed:** at 20:00 the flag decides only for a team that has held it for at least 10 s; otherwise the longest total time wins. A grab in the last second can't undo 20 minutes, one last raid can.
+
+**Running with it.** Everyone sees him. 60 s is 330 m, over three map widths. Alive at any moment: `80 / (80 + 17)` = 82% of the others **(80 s life assumed)**.
+Chance meetings: `18 m wide x 5.5 x enemies / 10,000` a second, each about 14 health (2.5 s of rifle at 13%). Hunted: `42.5 x 0.13` = 5.5 health a second from each.
+
+| Enemies | Alive | Health lost in 60 s by chance meetings alone | Seconds he lives once all living ones hunt him |
+|---|---|---|---|
+| 1 | 0.8 | 7 | 22 |
+| 4 | 3.3 | 27 | 5.5 |
+| 9 | 7 | 61 | 2.4 |
+| 39 | 32 | 263: dead twice | 0.6 |
+
+They find him fast: two people running at each other close the 38 m an enemy is from the centre on average in 3.5 s, and every sprint gains on him (8.1 against 5.5). These hit rates are for someone dodging; running straight, he is hit far more.
+
+**Holding a room.** `kills per second = (50 x soldiers + 40 x turrets) x 0.35 hits x 0.85 / 100`; each attacker is back after 17 s and 8 s of fighting **(35% and 8 s assumed)**.
+
+10 soldiers with 4 turrets: 1.96 a second, enough for **49** attackers at best. 3 with 4 turrets (two engineers): 0.92, **23**. 3 with 2 turrets: 0.68, **17**. 1 engineer with 2 turrets: 0.39, **10**.
+It counts no losses among the defenders, so it is a ceiling. It shows the order: **holding beats running from 4 enemies up.** Against a single enemy either works.
+
+**Match length.** If a team keeps the flag `h` seconds on average, a grab wins with `e^(-60 / h)`, and all holding adds up to about `h x (e^(60/h) - 1)`:
+
+| Average hold `h` | 12 s | 15 s | 18 s | 20 s | 26 s | 30 s |
+|---|---|---|---|---|---|---|
+| A grab wins | 0.7% | 1.8% | 3.6% | 5% | 10% | 14% |
+| Holding until someone wins | 30 min | 13 min | 8 min | 6 min | 4 min | 3 min |
+
+Very steep: 3 s more or less nearly halves or doubles the match. Aim for 15 to 20 s.
+
+**Who wins**, with grabs in step with people and holds of 26, 18 and 12 s for teams of 10, 3 and 1 **(assumed)**. Wins per team:
+
+| | 40 soldiers: 2 of 10, 4 of 3, 8 alone | 24 soldiers: 1 of 10, 3 of 3, 5 alone | 40, with `30 + 3 x members` s | 24, same |
+|---|---|---|---|---|
+| Team of 10 | 40% | 74% | 26% (60 s) | 42% |
+| Team of 3 | 4.3% | 7.9% | 8.9% (39 s) | 15% |
+| Alone | **0.3%** | **0.5%** | **1.7%** (33 s) | **2.7%** |
+| Average match | 8 min | 8.5 min | 5.6 min | 5.4 min |
+
+- **With 60 s for all, going alone almost never wins against a full team.** A fair share would be 7% and 11%.
+- **Suggested, for the owner to decide:** the time to hold grows with the team, `30 + 3 x members` s, counting its largest size in the last 5 minutes. Until then v1 stays at 60 s for all.
+- What small teams have today: steal while big teams fight each other; the last raid (take it by 19:50 and keep it); and matches without full teams, where one engineer with 2 turrets can hold off up to 10.
+
+## 10. Lasting score
+`score = money from deeds / 10`, without the steady pay: kill 10, assist 5, 100 health healed 8, turret destroyed 6, car built 15, 60 s carrying 12.
+- **Win:** `50 + 150 / team size`: alone 200, each of 3 gets 100, each of 10 gets 65, times the share of people among your opponents. Beating only bots gives 0.
+- **Bots count 25%** for kills, assists, heals and destroyed things.
+- A normal 10 minutes: `(151 - 60) x 10 / 10` = 91 alone, 117 as a medic, 109 as an engineer. Winning alone is worth two good matches.
+
+## 11. Does every class work, and does none dominate?
+Duel value: `(hit chance x damage per second x share let through / health)` of the one over the same of the other. 1 = even. "No room" = nobody can dodge (corridor, packed doorway).
+
+| Against a rifleman of the same stage | Open, 4 to 8 m | No room | Lives alone from |
+|---|---|---|---|
+| Heavy, start / plate | 0.83 / 0.67 | **1.77 / 1.44** | corridors, turrets, cars |
+| Medic, start / shotgun + combat | 0.87 / 0.94 up to 6 m | 0.84 / 0.91 | healing 50 between fights: about two fights a trip |
+| Engineer, start / shotgun + combat | 0.78 / 0.85 up to 6 m | 0.84 / 0.91 | his turret: together 82 damage a second against 50 |
+| Infiltrator, from the front | 0.71 | 0.64 | choosing the fight: 0.67 s from behind |
+| Infiltrator with sniper | 0.36 | 0.52 | 12 to 19 m, where hardly anyone can answer |
+
+- Full rifleman here: battle rifle and plate, 1,200 money, 1.25 times a rifleman in combat armour. He is the best duelist in the open, as "the best choice when playing alone"
+  should be, but can't heal, build, break a car or hide.
+- **No weapon is best everywhere.** For a rifleman the shotgun beats the battle rifle inside 6 m (1.14), past that it doesn't reach. The battle rifle beats the free assault rifle by only 1.08 plus 2 m, but doesn't bounce.
+- **Nothing is required:** start guns break turrets, sensors and barricades. Only the car asks for rockets, a rocket turret or five rifles.
+- **Possible traps:** rockets against soldiers outdoors, plate on a medic or infiltrator (the shop warns), the sniper indoors.
+
+## 12. Watch first
+| | Number | Worry | If so |
+|---|---|---|---|
+| 1 | Bullet speed 11 | fights in the open drag (18% hits at 6 m: about 12 s), or shots feel slow | more damage per hit, never faster bullets: above 11 breaks dodging up and down |
+| 2 | Average hold `h` with the 60 s count | 3 s change halves or doubles the match | change the count in steps of 10 s; measure `h` per team size |
+| 3 | Blade from behind 85, shimmer 6 | dying to someone you never saw: over 25% of deaths | shimmer 7, then 75 damage |
+| 4 | 4 turrets a team, with medics in one room | nobody gets in: holds over 40 s on average | 3 turrets, then turret health 200 |
+| 5 | Sniper reach 19 / 9.5 | not "very far away" enough for the owner, or useless against anyone moving | a view that moves with the aim needs his yes (centred camera); else a wider bolt |
+
+## 13. Defaults of the design doc changed here
+- **Strafing when overloaded** slows more than speed does (`m²` on acceleration): with speed alone you could still dodge at 25% over.
+- **Plasma sniper's reach** ends at the screen: centred camera, and every shot must be visible. All other weapons end 8 m up or down for the same reason.
+- **Used ammo:** the start kit's ammo comes back free at respawn, so nobody is ever unarmed or broke. Bought ammo and grenades stay used.
+- **Carrier:** top speed 5.5, no sprint. **Flag:** unlocks at 1:30. **Time limit:** holding the flag at 20:00 counts only after 10 s. Reasons in section 9.
+- **Safe area:** four places instead of one, against camping and long walks. **Money:** steady pay added to the list of deeds.
+- **Vehicles** can't enter halls (sill), or a car beside the flag would decide the match. **Team-mates' shots** don't hurt (section 4).
+
+## 14. Done means (tests, then the first playtests)
+1. Every class stops in 1.0 s ± 0.05 without input, and in at most 0.2 s with the opposite key.
+2. A shot from 8 m at someone who starts strafing 0.52 s later misses, sideways and up or down (heavy included); from 1.5 m it hits.
+3. No shot hits anyone more than 19 m sideways or 9.5 m up or down from where it was fired.
+4. Times to kill are computed from the weapon data: start rifle on start rifleman 2 to 3 s; no shot or stab kills at full health.
+5. Speed 100% at the limit, 50% just over, 0 from 50% over; start kits weigh at most 75% of the limit. Safe area to centre: rifleman at most 9 s, heavy 11.
+6. Building, repairing and healing between friends earn nothing without enemy damage, beyond the finish pay, which is less than the price.
+7. First 20 matches with people: median life 60 to 100 s; each class 10 to 35% of play time; average hold 15 to 20 s; median match 8 to 15 min; no
+   class or gun makes over 35% of kills; income per class within 25% of the average.

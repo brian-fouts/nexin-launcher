@@ -1,0 +1,221 @@
+# Technical requirements: Nexin Siege (version 1)
+
+Rules: [docs/arcade/nexin-siege.md](../arcade/nexin-siege.md), which win over this file. Owner: cto. Written 2027-01-02 against
+`a4d4b532`. **Nothing is built.** Every item is numbered and testable; each build review marks the items its step touches
+PASS or FAIL. Numbers are labelled **[M]** measured, **[D]** documented, **[E]** estimated.
+
+## Verdict on 50 players
+
+| | Promise |
+|---|---|
+| **Version 1** | **24 people**, 40 soldiers in all with bots. The launcher's limit today, and it fits on paper with room to spare |
+| **Next** | 32, if gates G1-G4 pass at 32. Needs a raised seat limit, nothing else new |
+| **50** | A goal, not a promise. As the arcade works today it fills a whole Pi core and nearly the whole proxy |
+
+Nobody has run more than 2 people at once in any arcade game in the last 14 days [M, Prometheus], so every number above 2 real
+connections is an estimate until G1 is done. The design can keep "about 50" as the goal; the launcher must show the real limit.
+
+### Server time (30 steps a second = 33.3 ms a step, one Python thread)
+
+| People / soldiers / shots, all in one fight | Views, Mac [M] | Views on a Pi, x2.5 [E] | + 0.2 ms a socket [E] | Half of it per step | + simulation and bots [E] | Core used |
+|---|---|---|---|---|---|---|
+| 24 / 40 / 144 | 3.1 ms | 7.8 ms | 12.6 ms | 6.3 ms | 6 ms | **37%** |
+| 32 / 48 / 192 | 4.9 ms | 12.3 ms | 18.7 ms | 9.3 ms | 7.5 ms | **51%** |
+| 50 / 60 / 300 | 12.7 ms | 31.8 ms | 41.8 ms | 20.9 ms | 11 ms | **96%** |
+
+- Views: a throwaway script on the owner's Mac (Python 3.11), everyone within 38 x 24 m, one sight line per viewer and thing, compact JSON. Spread over the map it is a quarter of that. It is not the game: gate G1 replaces it.
+- x2.5 for a Pi: `docs/tech/skimmer-skirmish.md:47` [D]. Simulation: Skimmer with 24 ships takes 2.45 ms median, 11.1 ms worst on a Pi [M, `docs/tech/nexin-nebula.md:10`]; walls, classes, turrets and bots are assumed to cost 2.5 times that.
+- Socket: live games with 1-2 people take 0.3-0.65 ms a send, view included, on a Pi [M, `arcade_broadcast_seconds`, 14 days].
+
+### Traffic (15 updates a second, +15% for packet and tunnel headers [E])
+
+| People | 2 KB each | 4 KB each | 8 KB each | Per hour at 2 KB | CloudFront beyond the free 1 TB |
+|---|---|---|---|---|---|
+| 24 | 6.6 Mbit/s | 13.2 | 26.5 | 3.0 GB | $0.31 an hour |
+| 32 | 8.8 | 17.7 | 35.3 | 4.0 GB | $0.41 |
+| 50 | 13.8 | **27.6** | **55.2** | 6.2 GB | $0.64 |
+
+- Test views with 50 people, shots resent every time: 1.6 KB median, 2.5 KB worst; 6.3 and 10.5 KB if walls hid nothing [M, same script]. Walls are what keeps traffic down.
+- One person at 2 KB: 2,000 B x 15 x 1.15 = 34.5 KB/s = 0.28 Mbit/s.
+- **Home uplink: not measured anywhere in the repo.** It carries the whole table.
+- **Proxy (t4g.nano):** 32 Mbit/s baseline, bursts to 5 Gbit/s on credits, best effort [D, AWS instance tables]. Everything crosses it once in and once out. 50 people in one fight use 86% of the baseline at 4 KB; two such matches don't fit.
+- **CloudFront:** 1 TB out and 10 million requests a month free, then $0.085 per GB (US, Europe); AWS origin to CloudFront is free; browser to origin $0.02 per GB [D, AWS pricing]. Prices above include 21% VAT. The free TB is shared with everything else we serve: it
+  was half used by 16 December (`docs/status.md:419`). 400 GB a month for this game is 134 full hours at 24 people, 64 at 50.
+- Money: inside the free TB it costs nothing extra. Beyond it, what is left of EUR 10 a month buys roughly 10 hours of 50-player matches [E].
+
+### What 50 would take, in this order
+1. Shots sent once instead of every update (N3), shared row text and cached sight (T4, T5). Required in version 1 anyway.
+2. Views built outside the simulation's Python thread: 2 worker processes, or the sight and row code compiled. Decide from G1.
+3. Binary or compressed updates: level-1 compression cut the test views to about 40% [M], at a CPU cost not yet measured on a Pi. Updates go out uncompressed today (`docs/tech/castle-squabble.md:17`).
+4. A larger proxy (t4g.micro has twice the baseline [D]). It costs more: owner's OK first, inside the EUR 10.
+
+### Gates, measured locally before any number is raised
+- **G1** 24, 32 and 50 scripted clients on real WebSockets through daphne on one Pi 5, no CloudFront, 60 s, everyone in one base: step, send, loop delay, bytes, memory. At step 2 with stand-in soldiers, again at step 6 with the real game. On a worker with no match running and outside CI builds.
+- **G2** Home uplink, sustained for 60 s, off-peak, by wire. Pass: at least 3 times the match's 4 KB column.
+- **G3** Proxy: read its allowance counters and CPU credits over one real evening. It may not fall below half of its network credits.
+- **G4** Browser: the frame budget below with 50 soldiers on screen, local page with made-up states.
+
+## T: server step
+
+T1 `TICK = 30`, `SEND_EVERY = 2` (`arcade/games/base.py`). Fixed time step, no wall clock in the simulation.
+T2 Limits on a Pi 5, 24 people + 16 bots in one base, every weapon firing:
+
+   | | Median | p95 | Max |
+   |---|---|---|---|
+   | Step, bots included | 6 ms | 12 ms | 25 ms |
+   | Views and sending, per step after T3 | 7 ms | 10 ms | 15 ms |
+   | Loop delay (`arcade_loop_lag_seconds`) | - | 10 ms | - |
+
+   A pytest asserts the step limits divided by 2.5 on the Mac with `tests/timing.py`; one Pi number in each step's commit.
+T3 Half of the viewers are sent each step, so a send never lands whole in one step. Today `Room.broadcast` (`room.py:432`) sends to everyone in one go and clears the shared effects list: effects need a number per viewer, as Skimmer's events have
+   (`skimmer.py:_event`, `_events_for`). Opt-in per game; the other games' tests stay unchanged.
+T4 Cost grows with things nearby, never with pairs: one spatial grid (4 m cells) rebuilt each step serves shots, splash, turrets, sensors, shimmer, views and bots. Test: a soldier alone on the map causes 0 pair checks.
+T5 Sight is worked out on wall cells of 1 m and cached by (viewer cell, target cell), cleared around a wall, door, barricade or vehicle that changes. Views, bots and turrets read the same table. Miss budget: 2 ms per step; the rest waits a step, hidden until known.
+T6 Shots: at most 300 live in a room. A test computes the peak from the weapon table and 40 soldiers and fails above 300, so none is ever dropped. At most 12 pieces of flying shrapnel that hurt per blast; the rest is decoration in the browser.
+T7 A shot's whole path in a step is swept against walls and bodies; each bounce splits the step, at most 3 per step. An exact corner hit turns both directions round. Each weapon states its bounces (0-3) and its range over all bounces.
+T8 Memory: at most 40 MB a match, flat over 20 minutes.
+T9 A slow connection never piles up: a viewer with more than 2 unconfirmed updates gets none until it confirms, then a fresh one.
+
+## N: what goes over the wire
+
+N1 One person's update: median 2 KB, p95 4 KB, at most 8 KB, with 40 soldiers and 300 shots in one base. Joining: at most 48 KB.
+N2 The map file is a page asset fetched once; the game sends only its id and hash.
+N3 **A shot is sent once**, when it first becomes visible to that viewer: id, place, velocity, weapon, bounces left, time. The browser flies it with the server's formula. It is sent again only when it ends, or when something not in the browser's map changes its path.
+N4 Walls, turrets, sensors, vehicles on blocks and dropped gear are sent when they come into sight or change, not every update.
+N5 From the browser: one message per 2 steps with held keys, aim and a running number, plus single actions. At most 20 a second; the shared limiter allows 30 (`ratelimit.py`). Test: 100 fire messages in one step fire one shot.
+N6 The server counts bytes sent per game in Prometheus. A note at 200 GB in a month, and 400 GB is this game's share; running matches are never cut off.
+
+## V: who may know what (decided on the server, never by the page)
+
+V1 Your **view** is a box of constant area around your soldier (width follows the window's shape, clamped as in `skimmer.view_boxes`) plus a margin for prediction. Enemies, shots, effects and sounds outside it, or behind a wall, are not sent.
+V2 Walls block sight; light and dark never do. Your team is always sent. Something you saw stays as you last saw it, from a copy kept per viewer, never from live state.
+V3 Enemy rows hold: a row id, place, facing, class look, weapon, team, name. Never health, energy, money, weight or ammo.
+V4 **Flags** are public: where each is, and which team has it, to everyone, whole metres, twice a second. The carrier's own row still follows V1-V2.
+V5 **An invisible infiltrator** isn't in an enemy's update at all: no row, name, map dot, sound, footprint, or hint in the roster. Two exceptions:
+   - **Sensor:** that team gets the normal row, and its turrets may aim, while the sensor stands and reaches.
+   - **Shimmer:** a viewer within the shimmer distance, with the infiltrator **in front** and in sight, gets a shimmer row: place rounded
+     to 0.5 m and strength in 3 steps. No id, name, class, team, health or facing; its number is new each time it appears.
+V6 "In front" uses the facing the **server** holds, and the infiltrator must have been inside that cone for 0.2 s. The server limits how fast that facing turns **for shimmer only**; shooting stays instant. Otherwise a page could look all round itself 15 times a second.
+V7 Nothing else gives an invisible one away: soldiers of different teams don't block each other's way; a shot that hits one shows them (design rule), and only to those who can see the spot. Building, doors, shop, chat and kill lines carry no place.
+V8 Bots, turrets and effects go through the same test as people's views. `fx_visible` and `fx_strip` default to "everyone gets everything" (`base.py`): this game must override both.
+V9 No watchers (as in Nexin Tanks): a second window could scout.
+V10 **Plasma sniper:** it can only aim at what its player is sent, so a range past the screen needs a rule. Requirement: while scoped, the server moves the view box toward the aim by a set distance (walls still block it) and back after. The design must choose this or keep the range on the screen.
+V11 Tests, one per kind (soldier, shot, blast, sound, turret, vehicle, drop, flag, kill line, map dot, join state): changing something a viewer can't see changes **no byte** of their update. For shimmer: in front, behind, just outside, behind a wall, spinning round.
+
+## A: server authority
+
+A1 The server decides speed, weight, energy, ammo, money, fire rate, range, hits, building, seats and score. The browser sends wishes.
+A2 All input is checked for type, range and finite numbers; junk never raises. Shop and build messages hold an id and a place only. 100 purchases in one step can't overspend.
+A3 Weight is recomputed when the load changes. Full, slowed and stuck speeds come from one function, in Python and TypeScript.
+A4 Names are drawn as text only. No address, account id or session id of another person is ever sent.
+
+## P: movement, shots and delay
+
+Round trip to the live site: about 185 ms [M, `docs/arcade/skimmer-skirmish.md:1184`]. Design for 200, stay playable at 300.
+
+P1 Your soldier moves at once and is corrected from the last input the server used, at most 15 steps back. Momentum, weight and walls are in the shared step. A file of recorded runs must give the same result in Python and TypeScript (as Tanks and Skimmer do).
+P2 **One timeline** (Nebula P1, `docs/tech/nexin-nebula.md`): other soldiers and all shots are drawn at the moment your own soldier is at, moved on by
+   at most 250 ms. Without it a shot you dodge on screen still hits you. A strafing enemy who reverses will be drawn wrongly for a moment: limit 0.5 m at 200 ms.
+P3 Your own shot leaves the muzzle at once and takes over the server's shot by number. The server alone decides hits; it doesn't rewind time.
+P4 **Dodging, for the balance numbers:** flight time at normal fighting range must be at least `0.25 s reaction + 0.2 s round trip + 0.07 s update gap + time to strafe one body width`. With 0.2 s for the last: **0.72 s**, so at 12 m a bullet may fly at most about 17 m/s.
+   Up and down the screen shots come from 8 m at most, so the balance numbers set every bullet to **11 m/s**.
+P5 Bounces are worked out the same way on both sides; the shared fixture covers corners, doorways, glancing hits and 3 bounces. An unpredicted barricade or vehicle ends the drawn shot by the server's word.
+P6 Explosions, hits, deaths, picking up a flag and entering a seat always wait for the server.
+
+## M: maps that carry their mode
+
+M1 One file per map: size, wall cells, heights of cover, bases, workshops, safe areas, starting places, flag places in order, and a `mode` block: `{kind, teams: {max_size, count}, flags, hold_s, time_s, win, tiebreaks, settings}`.
+M2 Soldier, weapon, building and vehicle code never reads `mode` or mentions flags. The mode is an object with hooks: start, step, death, touch, leave, view, result. A source scan enforces it, and a test plays a second dummy mode (most kills) with no flags.
+M3 "May not ride" or "may not turn invisible" is a tag the mode puts on a soldier (`no_ride`, `no_cloak`), not a flag check.
+M4 The selector lists maps that pass the map test: every base reachable on foot and by vehicle, safe areas closed to shots, every doorway wide enough, edge never shown.
+M5 Lobby settings: map, flags 1-5 (default 1), bots, bot skill. Checked on the server; bad values fall back. Made by a script and committed, like `tanks_map.json`. At most 400 KB compressed.
+
+## B: building, vehicles and collision
+
+B1 A building job is state on the server: kind, place, work done, who works on it. It moves on only while an engineer is in reach. Placing checks money, weight, free ground, and that no way into a base or safe area is closed (a bounded search, 400 cells a step).
+B2 Hard limits for the server (the balance numbers allow far fewer, and those are the rules of play): 8 turrets, sensors and barricades per team member, 24 per team, 120 per room; 6 vehicles per room. Turrets look for a target 5 times a second, spread over the steps.
+B3 A vehicle is its own record with a list of seats, each with its person and controls. Driver steers; gunner aims and fires. One person per seat, one seat
+   per person; two people pressing at once: the first wins. Driver movement is predicted (P1); the gunner's aim is predicted, the ride is not. Leaving, disconnecting or dying empties the seat; a bot never takes controls a person holds.
+B4 Everything that moves steps at most half a cell, else the step is split. Soldiers are circles, vehicles a turned box of circles. Nobody is ever left inside a wall, a finished building or a vehicle (test: build, drive and leave seats against walls).
+
+## C: bots
+
+C1 A bot is a player of its own, sends the same commands through the same checks and sees only its own view box, sight and shimmer (V1-V6) plus its memory (`Sightings`, `base.py`).
+C2 It decides 5 times a second, spread out, at most 4 decisions a step; between them it only steers and aims. All bots: 2 ms median, 5 ms p95 a step on a Pi.
+C3 Long ways come from distance maps stored with the map, one per base and workshop. Detours around new buildings: one shared search, 400 cells a step, resumable.
+C4 The brain runs through `_bot`, or `arcade_bot_seconds` misses it (`metrics.py`).
+C5 At most 16 bots, 40 soldiers in all. One goes home when a person needs the place, never the flag carrier while another bot can go. An idle, late or gone person's soldier stands still.
+
+## L: lobby, joining and teams
+
+What exists, and what it means here:
+
+| Need | Today | Gap |
+|---|---|---|
+| About 50 seats | `MAX_SEATS = 24` in the matchmaker (`api/v2/layouts.py:12`) and SDK (`sdk/python/nexin_game/server.py:23`); a larger layout is refused | Fine for version 1. Raise both, matchmaker first, after G1 |
+| Any number of teams | `MAX_TEAMS = 4` lobby columns (same lines) | None: teams live in the match |
+| Friends on one team | A lineup keeps each person's column and the room seats them in it (`room.py:136`) | **None for version 1**, see L1 |
+| Friends who come later | A ticket doesn't say who you came with | They ask to join inside the match (L3) |
+| Drop in, leave, come back | `roster="unlocked"`, `roster_locked=False` (Nebula, Tanks in `catalog.py`; `registry.py:554`) | A dropped person's seat is free at once, so a full match can lose you your place |
+
+L1 Lobby: 4 squads of 6, seats empty by choice, `bots: none` (the setting fills them in `begin()`). A squad with people becomes a team; someone alone in one plays alone. No matchmaker change. Inside the match a team can grow to 10.
+L2 `seat(pid, name, team)` must exist, as in Skimmer (`skimmer.py:1218`), or the room ignores the columns.
+L3 In the match: start a team, ask, accept (any member), leave. At most 10, checked at the moment of accepting. Asks expire after 30 s, one open per person.
+   Changing teams drops a carried flag and takes 60 s before the next change, so nobody hops to the winning side. Buildings stay with the old team.
+L4 **Seat hold of 60 s** after a dropped connection, in SDK, heartbeat and matchmaker: planned in `docs/tech/nexin-tanks.md` ("seat hold"), not built. Build it once for both. Off by default; leaving on purpose frees the seat at once.
+
+## S: score kept for good
+
+S1 **Nothing exists yet:** no score table and no score address in the matchmaker (`api/v2/urls.py`); Tanks keeps scores only inside a match.
+S2 Use the Tanks plan unchanged (`docs/tech/nexin-tanks.md`, Scores): one row per session and account, totals not increases, sent every 30 s in a thread and at the end before the game is reported over. Add the game's id to the row. Whichever game comes first builds it, for both.
+S3 Only the game's own server, for its own session, may write; values are checked and capped per match. Reads are paged and give name and totals only.
+S4 Only signed-in accounts keep a score. An alias lives in a cookie, and Discord sign-in is switched off on the live site (`infra/k8s/network-policies.yaml:5`); it needs a Discord application from the owner. Until then the page says the score lasts one visit.
+
+## F: browser
+
+Gate: Chrome, 1920 x 1080, CPU slowed 4 times, 10 s of 50 soldiers in one base: median 30 fps, p95 33 ms. No slowdown: 60 fps.
+
+| Part of a frame (slowed 4x) | Limit |
+|---|---|
+| Network, prediction, shots | 4 ms |
+| Soldiers: poses, lists | 4 ms |
+| Blasts, smoke, shrapnel, marks | 3 ms |
+| Render submit | 8 ms |
+| HUD, names, map | 2 ms |
+
+F1 At most 150 draw calls and 300k triangles on screen: ground and bases 120k, soldiers 90k, vehicles and turrets 50k, effects 20k, spare 20k. Capture the Flag runs 12 soldiers at 45 calls and 79k triangles [M, `docs/tech/flintlock-flags.md:193`].
+F2 Soldiers: at most 3.5k triangles near, 900 far; at most 12 near at once, the rest far, drawn in batches by class with the team colour as a per-soldier value (`fangCrowd.ts` does 12 near and 900 far today). One skeleton for all classes, at most 40 bones.
+F3 At most 400 particles, 60 decals, 4 moving lights, 1 shadow light with a 1024 map that only soldiers, vehicles and walls cast into.
+F4 Shimmer: one shared material, no copy of the screen, at most 4 at once. It must be visible with effects set low, or that setting decides fights.
+F5 Names are one drawn layer, rebuilt only on change, not 50 page elements. No allocation per frame in prediction and drawing.
+F6 First visit at most 8 MB (models 3, textures 3, sounds 1.5, map and code 0.5); graphics memory at most 96 MB. Files carry a version so they are cached.
+F7 Everything is compiled behind the loading screen: no frame over 100 ms in the first 3 s, first blast included.
+
+## D: servers, updates and coming back
+
+D1 **A server of its own per match**, as decided for Nexin Tanks (A1, A4 there): arcade image, own Deployment and namespace on the fleet (`docs/game-servers.md`). One full match takes more than a third of a core, and arcade rooms share one thread. The fleet runs Checkers only
+   today, so the arcade's move to it comes first. Early tests up to 12 people may run on the ordinary arcade servers.
+D2 Request 1 CPU and 192 Mi, memory limit 384 Mi, no CPU limit; 1 spare, at most 3 servers, set again after G1. The three workers have 3.5 of 12 cores requested [M, 2027-01-02],
+   so 3 more fit with one worker down. CI builds filled two workers during this check [M: 87% and 99%]: builds need a lower priority than a match.
+D3 An update never ends a match: old servers take no new match and stop when empty. The ordinary arcade keeps at most 3 releases and a 4th deploy can end a running game (`docs/deploys.md:103`), one more reason for D1.
+D4 A reload or dropped line: back in the same match, same soldier, team, money and gear. Add the game to `REJOINS` (`arcade-frontend/src/rejoin.ts`). A dropped person's soldier stands still and can be shot; after 10 s it leaves, a flag drops, and the record is kept until the match ends.
+D5 A crash ends that one match in version 1; scores already sent survive. Nobody there for 90 s ends it too (`room.py:36`).
+
+## Steps and their tests
+
+Step numbers are those of Plan v1 in the design doc.
+
+| Step | Adds | Must pass |
+|---|---|---|
+| 1 | Soldier and one room, shown on the Menagerie page | F2 |
+| 2 | Map file with its mode, movement in both languages, sight, scripted clients | M1-M5, P1, T1-T5, N1, V1, V2, V11, **G1, G2** |
+| 3 | First playable: rifleman, flag, winning, bots | T6, T7, N2, N3, N5, P2-P6, V3, V4, V8, V9, C1-C5, L1, L2; hold, drop, tie and time-out rules |
+| 4 | Money, weight, heavy, medic | A1-A4 |
+| 5 | Turrets, barricades, repairing | B1, B2, B4, N4 |
+| 6 | Infiltrator, sensor | V5-V7, V10 with every V11 shimmer case |
+| 7 | Workshop, armoured car | B3, B4, **G1 again, G4** |
+| 8 | Teams in the match, own servers, seat hold, coming back | L3, L4, D1-D5; update a server during a match, a match with a lost line |
+| 9 | Lasting score | S1-S4; repeated, late and foreign messages |
+| 10 | Version 1 | T8, T9, F1-F7, N6, **G3**; one short live pass |
+
+Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.

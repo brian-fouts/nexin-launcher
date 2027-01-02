@@ -1,0 +1,223 @@
+# Art style guide: Nexin Siege
+
+> Written 2027-01-02 (art-director), before any build step. Rules: [docs/arcade/nexin-siege.md](../arcade/nexin-siege.md). House rules: [README.md](README.md), [arcade-hud.md](arcade-hud.md), [sounds.md](sounds.md). Everything here is *default* unless marked (owner). Ranges, speeds and times belong to the numbers doc; where this guide needs one it says so.
+
+## The look
+- **Gritty future war** on a rocky frontier planet: armoured soldiers, worn steel bases, brown open ground. Realistic and matte, used and repaired, never clean white sci-fi and never neon. An exception to the fantasy house style, as Nexin Tanks is.
+- **You fight inside metal bases.** No roofs. A doorway with a defended room behind it is the picture of this game.
+- **Steep camera from above, nothing shrinks with distance, your soldier centred.** The map edge never shows: at least one full view of rock nobody can walk on surrounds the playable ground.
+- Dark floors, small bright shots, big short blasts. Soldiers and shots carry the picture.
+- **No placeholder graphics, ever.** What counts as one: the list in [nexin-nebula.md](nexin-nebula.md#hard-rule-no-dev-graphics). If a piece isn't finished, the feature that shows it isn't in the build.
+- **Original:** the owner's five screenshots set mood, camera and readability only. No wall, console, soldier, icon or colour pattern is traced from them.
+
+## Camera and scale
+| | |
+|---|---|
+| Camera | orthographic, 60 degrees down from the horizon, never turns. Screen up is map north |
+| View | about 20 m of ground from top to bottom at every window size, filling the screen: 46 m wide at 1280 x 720, 39 m at 1920 x 1080. The tech doc (V1) fixes the exact area |
+| Scale on screen | 28 px per metre at 1280 x 720, 49 at 1920 x 1080 |
+| Soldier | 1.8 m tall, shoulders 0.6 m. **About 35 px tall on screen at 720p, 60 at 1080p.** You see helmet, shoulders, pack and gun; legs are foreshortened |
+| Sun | upper left, 55 degrees, pale and slightly warm. One real cast shadow per object, short. Inside bases the same light, a little cooler |
+
+Guns are drawn 1.25 x life size and grenades 2 x, or they vanish. Everything else is true to scale.
+
+**Light never hides anyone** (owner). No darkness, no flickering lamps over fights, no light cones. Floors stay within one narrow brightness band, and a soldier's contrast is the same in a corner as in the open. Out-of-sight ground follows the fog look in README.md.
+
+### Walls never hide a soldier unfairly
+Only things **south** of a soldier can cover him. Built into the shapes, so nothing fades, turns see-through or gets an outline:
+1. **Walls are 2.2 m high** and 0.6 m thick. The strip facing you shows as 1.1 m: panels, vents, pipes, signs.
+2. **The north side of every wall has a solid kerb, 0.6 m deep and 0.3 m high** (cable tray, pipe run), part of the wall for walking. A soldier pressed against it is covered only to just above the knee (0.64 m). **This is a collision rule, so the map and server must have it.**
+3. **Doorways have side posts, a raised sill that stops vehicles, and no beam overhead.** Only the workshop gate has no sill. Nothing ever crosses above a walkable floor.
+4. **Crates are 1.1 m high.** Double stacks stand only where nobody can walk just north of them. Boulders follow the kerb rule.
+5. **Vehicles:** hull sides at most 1.4 m high, with the gun ring in the middle, so a soldier behind one shows from the waist up.
+6. **Shots, grenades, blasts and dropped flags are drawn over the kerb strip**, so nothing that can hurt or matter is covered there.
+
+## Palette and materials
+| Thing | Colour (mean) | Material |
+|---|---|---|
+| Base floor | `#33363a`, allowed `#2a2d30` to `#3d4145` | worn tread plate and grating, scuffed paths, oil, old scorch. Roughness 0.7 or more |
+| Floor variants | olive `#3a3b2e`, rust `#3d322c` | tells rooms apart; same brightness band |
+| Wall face / top | `#6f7475` / `#8b8f90` | chipped paint over steel. **The top is the lightest large surface**: it draws the floor plan |
+| Trim | ochre `#9a7430` | doorway posts and floor edges only, worn to 60% cover |
+| Ground | `#4a3e34`, patches to `#5a4b3e` | packed dirt and gravel; rock `#6d6257`, clearly lighter and standing up |
+| Soldier armour | `#4a4e50`, cloth `#35362f` | matte ceramic and webbing, pale worn edges |
+| Bare metal | `#6d6f70` | roughness 0.5 or more, no mirror shine |
+
+Textures repeat at true size, without a visible grid. Only screens, muzzle flashes, shots and fire give off light. Small floor marks may not look like a bullet or a grenade.
+
+## Team colours
+**Recommended: two colours, seen from your own seat.** Your team is **blue `#58b4f0`**, everyone else **orange-red `#f2643c`**. With any number of teams no palette stays readable, and the only question in a fight is "mine or not". It is always the same pair, whoever you join.
+- **Where:** helmet top, both shoulder plates and a band across the pack: 30 to 40% of what the camera sees of a soldier, from every heading. Painted armour, never a ring, outline, disc or glow.
+- **Also on** turrets, sensors, barricades and the car (roof panel), and in names, map dots and the log's swatches.
+- **Not by colour alone:** own team paint is **solid**, enemy paint has **two dark bars** across helmet and shoulders. Own names have health behind them; enemy names have none.
+- **Which enemy team:** the short team tag in front of the name, never a third colour.
+- **Nobody's:** an empty vehicle, a flag and base parts have no team paint.
+
+**Calculated** (CIEDE2000 on flat colours, with simulated red-, green- and blue-blindness; 20 or more is plain to see). Repeat it on real renders.
+
+| Pair | Normal | Red / green / blue-blind | Light contrast |
+|---|---|---|---|
+| Own and enemy | 51 | 48 / 52 / 63 | 1.4: **in greyscale only the bars tell them apart** |
+| Own on the lightest floor / ground | 47 / 48 | 44 or more | 4.5 / 3.7 |
+| Enemy on the lightest floor / ground | 43 / 35 | 33 / 23 or more | 3.3 / 2.7 |
+| Bullet on the lightest floor / ground | 61 / 51 | 49 or more | 8.2 / 6.6 |
+| Plasma and own blue | 41 | 12 / **2** / 62 | 1.2: **the bolt's shape and white core must do the work** |
+
+## Soldiers
+One body and rig, **five outlines**. A class must read in black on white at 35 px from all 8 headings. Recolouring is not a class.
+
+| Class | Outline from above | Its own gun |
+|---|---|---|
+| Rifleman | the plain one: round helmet, small flat pack | compact rifle, 0.9 m, straight magazine |
+| Heavy | **a third wider**: slab shoulders, high collar, twin ammo drums behind | thick machine gun at the hip; bought launcher = a 1.3 m tube on the shoulder with a wide mouth |
+| Medic | two upright **bone-white cylinders** on the back (no red cross: it is a protected sign) | short carbine, 0.6 m, and a hand-held injector when healing |
+| Engineer | a folded tripod **lying across the back, wider than the shoulders**; helmet with a brim and lamp | stubby wide shotgun; welding tool when building |
+| Infiltrator | narrow, hooded, **no pack**; hood ends in a point | **longest gun, 1.5 m**, thin, with a coil at the muzzle; long knife for attacks from behind |
+- **Medic, engineer and infiltrator all start with the same submachine gun** ([numbers](../arcade/nexin-siege-balance.md)); the shotgun and plasma gun are bought. So body, helmet and back must name the class without the gun.
+- No art for the jump trooper yet. Guns differ by length and mass, not by detail. Every bought gun has its own model in the hands and is dropped at death. One weapon in hand at a time.
+- Seasoned adults, real proportions (7 to 7.5 heads), worn kit, visors or faces; no skulls, no logos, no heroic poses, no glowing suits.
+- Armour bought in the shop shows as thicker plates inside the same class outline. Being overloaded shows by its slow gait and on the HUD, not by a marker.
+
+### What we can reuse
+| In the project | Use |
+|---|---|
+| **The Gunner's rifle clips** (Mixamo Pro Rifle Pack, [flintlock-flags.md](flintlock-flags.md#gunner-directional-legs-plan-player-feedback-88f19bce-d09785f7-89006b01-step-2-ad5-art-director-2026-12-13)): idle, aim, fire, run and walk in 4 directions, hit, die, kneel | **Yes: the base of all five.** Re-fit to the new body; same long-gun hold, same legs-and-upper-body split |
+| `flintlockAnim.ts`: 4-way leg blend, shared step phase, firing over moving legs | the method, and its contact table |
+| `longGuns.ts` anchors `grip`, `support`, `muzzle`, `butt`; `animGraph.ts` | yes, as they are. Mixamo source files stay out of git |
+| Gunner, Fang soldier, knight bodies | **No:** leather, cloaks and medieval kit. Nothing of them may show |
+| Nebula's and the arcade's particles; Nexin Tanks' rocks and scripted Blender pipeline | as a starting point |
+
+### Movement
+- The body faces the cursor; the legs follow the **real velocity**: forward, back, left, right and blends between. Never forward legs on a sideways move. Feet on the ground don't slide: the clip's rate comes from the speed, in every class and load.
+- **Strafe reversal is the most seen move in the game:** the outside foot plants, hips drop, the body leans into the new direction. It may never lag behind the real position. Hips and pack react; a stiff torso over busy legs fails.
+- **Stopping takes about 1 s** (owner) and is drawn as **shortening, braking steps**, ending in one planted step into idle. Never a frozen pose gliding.
+- **Turning on the spot:** the upper body follows the cursor at once; the feet step round past 60 degrees.
+- **States:** idle, move, brake, reverse, fire (upper body, over any of these), reload, throw, hit (upper body), heal, build (kneeling), knife, shove off when stuck by weight, climb in and out, sit at the gun, die. Die leaves to nothing. Every state runs through `animGraph.ts` with a test; no cut from kneeling to running. Each gun's reload happens only if the gun has the part for it.
+- **Two deaths** (fall forward, fall back, picked by the hit direction), 1 s, then a still body.
+
+## The infiltrator's invisibility
+- **Enemies see nothing:** no shadow, name, dot, dust or footstep sound.
+- **Shimmer** (owner: faint, up close, for everyone): an upright, soft body shape in which the floor's texture is **bent by 2 to 4 px** and flows slowly, with up to 8% brighter and darker ripples so it also shows on a plain floor. Colourless; no outline, sparkle or glow. The page gets only a rough place and three strengths (tech V5), so the shape has no class, gun or facing, and it drifts between places instead of jumping. It looks the same on every graphics setting: it is a rule, not decoration.
+- **Teammates and the player himself** see the soldier at about half strength, with his paint and name. That look is unlike the shimmer.
+- **Coming out** (attack or hit): solid within 0.15 s, no flash. **Going in:** 0.4 s fade. **Shown by a sensor:** an ordinary solid enemy.
+
+## Shots and effects
+Shots are the same for every team: what counts is where they fly. Each has a bright core and a 1 px dark edge, and is drawn over everything on the ground.
+
+| Thing | Look |
+|---|---|
+| Bullet | warm white-yellow `#ffe2a0` streak, at least 3 x 12 px at 720p. The streak's front is the real position |
+| Bounce | a few sparks and a small bright chip at the wall; the streak gets a third shorter per bounce, so you see how spent it is |
+| Plasma bolt | a **long lance, 1.5 m, white core, magenta `#e06cf0` skin**, with a thin tail gone in 0.3 s. Unlike a bullet in shape as well as colour. A travelling bolt, **never an instant beam or lightning** |
+| Rocket | visible body with fins, flame and a thin grey trail gone in 0.6 s |
+| Grenade | tumbling dark can with an ochre band, its shadow on the ground below to show height; bounces, rolls, lies still |
+| Blast | white-yellow core, torn orange edge, full size in 0.08 s, gone in 0.5 s. **Its edge is the true damage radius.** Leaves a scorch mark |
+| Shrapnel | hot orange splinters. Every splinter drawn can hurt, and every one that can hurt is drawn |
+| Muzzle flash, casings | 1 to 2 frames; casings fade after 2 s, 60 on screen at most |
+| Smoke | thin, **under soldiers and shots**, gone within 0.8 s. It never hides anything |
+| Hit on a soldier | small dark red spray away from the shot; on metal, sparks |
+| Blood and bodies | flat dark stain `#4a1512`, fades in 20 s. The body lies 10 s and fades in 1 s; dulled paint so it is never taken for a living soldier. No severed parts |
+| Healing | the injector and the medic's hands. No glow, plus signs or beams |
+
+No camera shake, screen flash, damage vignette, damage numbers, aim lines, range circles, blast rings or arrows. The mouse pointer is a small bone-coloured cross with a dark edge.
+
+## The flag
+- **Cloth is warm white `#e6dfcc`** with one dark number, 1 to 5, in every state. The carrier's own paint tells whose it is.
+- **At its start:** upright in a heavy steel socket; the empty socket stays visible. **Carried:** pole in a back bracket, 2.4 m high, cloth streaming, helmet uncovered. **Dropped:** the pole stuck in the floor at a slant, cloth hanging.
+- No beam, ring, glow, bounce or arrow. Finding it is the HUD map's job.
+
+## Bases and things you build
+- **Kit:** wall, corner, end, T-piece and doorway on a 2 m grid, joining with no gaps or overlaps. Doorways 4 m wide, workshop gate 6 m.
+- **Rooms must be told apart without a sign:** floor colour plus one large thing each, such as a console desk, generator, tanks, racks or overturned tables. Five bases, each with its own plan and one landmark that is part of its wall line.
+- **Consoles** (desk 1.1 m, dim green-grey screen) are furniture, **crates** are cover. Anything you can use looks worked at: lit work lamp, tools. No floating key prompt: the HUD says it.
+- **Workshop:** open hall, gantry rails at floor level, yellow-edged bay, tool racks, parts that run out as the vehicle grows.
+- **Safe area:** a landing pad with a painted white border and low barriers. Its edge is a line on the floor, so you see where protection ends.
+
+| Built by players | Stages (each a new outline, not a fade-in) | Finished |
+|---|---|---|
+| Machine-gun turret | case unfolds to a foot plate; legs and column; bare gun; shield and paint | tripod, 1.3 m, one long barrel, ammo box |
+| Rocket turret | the same foot plate; thick column; empty rack; four tubes and paint | squat, square rack of four, 1.4 m |
+| Sensor | foot plate; mast; slowly turning dish and paint | thin mast, 1.6 m. No sweep line or circle |
+| Barricade | folded plates; struts up; plates locked | 2 m wide, 1.1 m high, so soldiers shoot over it |
+| Armoured car (in the bay) | axles and frame; open hull; wheels and plates; gun ring, gun and paint | 4.6 x 2.2 m, four wheels, sloped nose, gunner visible in the ring |
+- Team paint appears only at the last stage, so unfinished never looks ready. Welding sparks only while someone works on it.
+- **Damage, the same four steps for all:** clean; below 66% dents and scorch; below 33% a plate missing, thin smoke; destroyed: one blast, then a dark wreck for 6 s.
+- Turrets and the car's gun visibly turn to their target before firing; the gunner turns with the gun. Wheels roll and steer.
+
+## HUD
+The shared stone-and-iron HUD, same size as in every game: top bar 40 px, bottom panel 194 px, 70 px tiles. **Nothing is drawn over the play area** except names (with health for your own side), and the shop popover and final results when open.
+
+| Place, at 1280 (x) | Contents |
+|---|---|
+| Top bar | left: time left and flags held. Middle message line (380 px): **the count-down with the team's name**, in brass for you and rust for an enemy, steady, no flashing. Right: money |
+| 10 to 232 | 3 x 2 tiles: weapon, grenade, class ability, build, heal item, shop; picture, name, key, count |
+| 242 to 412 | **health, energy, weight**: three bars with words and numbers. Weight reads `23.4 / 30 kg`, a notch at the limit; past it the bar turns rust and says "Slow", then "Too heavy to move" |
+| 422 to 762 | log of who killed whom with what (5 rows, newest at the bottom); under it status: respawn time, build progress, what you can use here |
+| 772 to 1114 | the top teams with flags and kills, always including yours; your score |
+| 1124 to 1270 | **map of the base, 146 px square**, always shown: walls light, floors dark, your side blue dots, enemies you can see orange triangles, flags white with their number, you a bone arrow |
+- Wider windows widen only the log and the team list. **Shop:** the shared popover, 96 px cards: picture, name, price, kg, one line on use. A weight bar at the bottom shows what you would weigh before you buy, and the warning in words. Pictures are renders of the real models, one light, clear at 70 px. The code's stand-in pictures (`drawPlaceholders` in `shop.ts`) never ship.
+
+## Sounds
+Real recordings only, by README.md "Sounds" and [sounds.md](sounds.md): low and full, credited, its own clip set `ns_*`, on-screen events only, louder when near.
+- Guns are told apart by weight: rifle crack, heavy's slow thump, shotgun boom. With 50 players, limit voices: yours first, then the nearest.
+- **Bounces are a dull hit on thick plate, not a whine:** a ricochet's ring is the high-pitched sound the owner rejects.
+- **Plasma:** welding arc and blowtorch recordings, as Nebula does; no synthesizer, no "sci-fi" library effects.
+- The count-down has **no ticking** and no alarm (house rule). Flag taken or dropped: the approved `flag`. Workshop: wrench, grinder and hammer, loud enough to give it away.
+- Invisible infiltrators make no sound. Deaths: short human grunts and a falling body. No radio chatter, no announcer.
+
+## Assets, in build order
+Nothing was downloaded. "Checked" = page and licence read on 2027-01-02; "seen" = its picture too. Every Sketchfab model still needs its originality confirmed before use (README.md, rule 17). Build order follows the planner's steps; each row is briefed, made, then reviewed.
+
+**1. First playable (walk, strafe, shoot, die, one base, one flag). All of it, or the build waits.**
+
+| Asset | Source | Status |
+|---|---|---|
+| Soldier body | [Sci-Fi Soldier](https://sketchfab.com/3d-models/sci-fi-soldier-futuristic-combat-trooper-de876bfdce1c47a4aa67670faee7208e), evgenytvidov, CC-BY, 31k faces, arms out | checked, seen. Right style. **Remove the skull mask.** Rig and originality unverified |
+| Second choice | a plain Mixamo body wearing armour we build | body to be picked; unverified |
+| Class kits | our own, built in Blender on that body | no source needed. **First playable: rifleman only**, unless the plan shows others |
+| Clips | Mixamo Pro Rifle Pack, as the Gunner | in the project. **Whether Mixamo has fitting brake, reverse and turn steps is unverified** |
+| Rifle | [AR-H470](https://sketchfab.com/3d-models/ar-h470-4b38c160243743d681d6fdaf3bd77ddb), Frostoise, CC-BY, 5k faces | checked, seen |
+| Floors, walls | ambientCG [MetalPlates006](https://ambientcg.com/view?id=MetalPlates006), [DiamondPlate008C](https://ambientcg.com/view?id=DiamondPlate008C), [MetalWalkway012](https://ambientcg.com/view?id=MetalWalkway012), [PaintedMetal006](https://ambientcg.com/view?id=PaintedMetal006); Poly Haven [metal_plate_02](https://polyhaven.com/a/metal_plate_02), [rusty_metal_grid](https://polyhaven.com/a/rusty_metal_grid) | exist; both sites CC0, checked. Look not seen |
+| Wall kit shapes | our own; small parts from [Modular Sci-Fi MegaKit](https://quaternius.com/packs/modularscifimegakit.html), Quaternius, CC0 | checked, seen. Too clean and white as it is: shapes only, our materials |
+| Ground, rocks | Poly Haven [rocky_terrain_02](https://polyhaven.com/a/rocky_terrain_02), [rocky_trail](https://polyhaven.com/a/rocky_trail), [boulder_01](https://polyhaven.com/a/boulder_01), [namaqualand_boulder_02](https://polyhaven.com/a/namaqualand_boulder_02) | exist, CC0. Look not seen |
+| Crates, pipes, clutter | Poly Haven [old_military_crate](https://polyhaven.com/a/old_military_crate), [ammo_box](https://polyhaven.com/a/ammo_box), [modular_industrial_pipes_01](https://polyhaven.com/a/modular_industrial_pipes_01), [portable_generator](https://polyhaven.com/a/portable_generator) | same |
+| Console | [Old Nasa Style Computer Console](https://sketchfab.com/3d-models/old-nasa-style-computer-console-2250dde29597458a809ca96757afdc8c), SUrquh613, CC-BY | checked, seen. Repaint from white |
+| Flag, shots, sparks, blood, HUD pictures | our own, rendered by script; shared HUD | no source needed |
+| Sounds | `turret`, `flag`, `boom1` to `3` and BigSoundBank in the project (CC0). Epidemic: "Guns, Rifle, Assault Rifle, Single Fire, Close", "Bullets, Impact, Hit, Metal 01", "Footsteps, Human, Boots, Walking, Metal, Resonance 01" | titles exist; **not listened to** |
+
+**2. Classes, grenades, shop**
+
+| Asset | Source | Status |
+|---|---|---|
+| Other four kits, carbine, shotgun, machine gun, knife, injector | our own, from the rifle's parts and CC0 steel | no good CC0 set found |
+| Launcher | [Rocket Launcher M236](https://sketchfab.com/3d-models/rocket-launcher-m236-dfd9c2d294d54ccfa5350b42de3e26ad), sobivan, CC-BY, 9k faces | checked, seen |
+| Plasma gun | [Sci-fi rifle M13-Gaus](https://sketchfab.com/3d-models/sci-fi-rifle-m13-gaus-648847589fec4ecc9b91d7cdcc9c4d84), irons, CC-BY, 13k faces; remove its lights | checked, seen |
+| Grenade | our own; Poly Haven [stick_grenade](https://polyhaven.com/a/stick_grenade) is a 1940s shape: detail only | exists, CC0 |
+| Throw, knife, heal, reload clips | Mixamo | unverified per clip |
+| Rocket, grenade sounds | Epidemic "Rocket Launcher, Fire, Shoot, Hiss, No Explosion 04", "Explosion, Real, Grenade, Quarry, 50m" | titles exist; not listened to |
+
+**3. Turrets, sensor, barricades:** our own (rigid parts moved by code), with [MetalPlates013](https://ambientcg.com/view?id=MetalPlates013) for wear. Clip: kneel and weld (Mixamo, unverified).
+
+**4. Workshop and armoured car:** our own hull; parts from [Military Landvehicle Kit](https://sketchfab.com/3d-models/military-landvehicle-kit-12-cc0-91f495435f624d8b97a768f692aa6ce9), britdawgmasterfunk, marked CC-BY while its text says CC0: credit it. Checked, seen; 3.5 million faces, so single parts only. [Tool chest](https://polyhaven.com/a/metal_tool_chest), [welding cart](https://polyhaven.com/a/portable_welding_cart), CC0. Engine: no fitting recording picked. Climbing in and sitting at the gun: unverified.
+
+**Don't use:** fan art and game copies (Halo, Star Wars, Team Fortress, Portal, Doom), the "Heavy Trooper" (after Command & Conquer), "Hazard Unit" (its text says personal projects only), AI-made models, Epidemic titles marked "Designed" or "Scifi". Credits go in CREDITS.txt and on /credits with what was changed.
+
+**Budgets:** [tech doc](../tech/nexin-siege.md) F1 to F6: a soldier is at most 3.5k triangles near and 900 far, 40 bones shared by all classes. **The 900-triangle one must pass checks 2 and 3 too.**
+
+## Pass or fail
+Judged from the **game camera**, at 1280 x 720 and 1920 x 1080, soldiers at **8 headings**, in motion (`scripts/art-motion.py`) and in a real 20-player fight. One FAIL fails the step. New motion is also shown to the owner on the website.
+1. No placeholder anywhere, shop and map included. Nothing recognisable from another game. All credits present.
+2. In black outline at 35 px, a viewer names every class at all 8 headings.
+3. Own side and enemy are told apart at a glance at every heading, also in greyscale and in the three colour-blind simulations.
+4. Strafe left-right-left, backwards, diagonals, a full stop and a cursor spin: planted feet slide 5 cm at most, no pop, no crossed legs; torso, pack and gun react. The stop takes about 1 s and reads as braking steps.
+5. The gun is in both hands and points at the cursor within 10 degrees whenever it can fire.
+6. Pressed against each wall, crate and rock from the north, a soldier shows everything above mid-thigh; behind a vehicle, from the waist up.
+7. The same soldier in the darkest corner and in the open is equally easy to see.
+8. Every bullet, grenade and bolt can be followed on every floor and during a blast. Nothing but the plasma gun looks like energy; nothing is an instant line.
+9. A blast's edge and its splinters match the damage in the code.
+10. Invisible: outside shimmer range a still has no trace. Inside it, the shimmer is found when looking and easily missed when not, on every floor and setting.
+11. The flag is recognised planted, carried and dropped, with its number, without any marker.
+12. Each build stage and damage step is told apart at a glance; unfinished is never mistaken for finished.
+13. Walls join without gaps; no repeating grid; each of the five bases is known from one screenshot; the map edge never shows.
+14. Nothing over the play area but names and own-side health. HUD sizes as in the table, no text cut off, weight and count-down readable in one look.
+15. No ring, arrow, glow or effect that isn't in this guide. Sounds pass the bar in [sounds-game-start.md](sounds-game-start.md#how-not-thin-is-measured-every-new-file-in-pass-a-and-b).

@@ -293,6 +293,11 @@ Worn, painted 3D warships and one dark round station seen from straight above, o
 classes, each with its own hull and outline; team paint is blue, orange, yellow and green, each with its own emblem shape
 for color-blind players. What counts as a dev graphic, and the screenshot checklist: [nexin-nebula.md](nexin-nebula.md).
 
+## Nexin Siege: future war (2027-01-02)
+
+Another exception to the fantasy direction: soldiers and metal bases on a frontier planet, after the owner's screenshots.
+Brief: [nexin-siege.md](nexin-siege.md). Its guns are modern, so the black-powder rule for long guns doesn't apply there.
+
 ## Fliers never land except to die (owner, 2026-12-10)
 
 Owner on the Harpy: "the harpy seems misunderstood. this is supposed to be a class that never lands. the animation lands
