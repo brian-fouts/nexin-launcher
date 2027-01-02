@@ -35,6 +35,24 @@ SOURCES = {
     "383800": "Metal Latch Sound Effect 2",
     "740045": "Syringe Pop, Chaos-Kid",
     "554445": "Bag Sounds, Movement, Searching, Zipper,.wav, The_Runner_01",
+    # plan step 5: the engineer and what he builds
+    "438496": "G32-12-Arc Welding.wav, craigsmith",
+    "637811": "scissor lifts machines up down hydraulic movements2.flac, kyles",
+    "675850": "S37-27 Various side swipes and metallic crashes; fire or steam.wav, craigsmith",
+    "866648": "Hydraulic press working and shut down, Andriejus",
+    # plan step 6: the infiltrator
+    "415960": "high-voltage-discharge-1.wav, follytowers",
+    "855840": "Whoosh - 60cm ish stick Best-of - Multitake Stereo, Sadiquecat",
+    "701647": "Fabric Flapping, IENBA",
+    # plan step 7: the workshop and the armoured car
+    "616811": "121031 Truck engine start, pull away on urban residential street, Toronto.wav, TRP",
+    "435656": "FORD LTL 9000_engine start and idle.wav, YellowJacketStudios",
+    "187676": "Driving Tank Engine.flac, qubodup",
+    "637161": "auto car or van stop brake skid gravel short.flac, kyles",
+    "637162": "auto car driving on gravel ext deep bassy.flac, kyles",
+    "397932": "Impact wrench in the open air, jacekksiazek",
+    "273722": "Angle Grinder, lextrack",
+    "496264": "Hammer, metal, 16GPanskaToman_Kristian",
 }
 
 
@@ -118,6 +136,77 @@ CLIPS.update({
     "ns_reload_short": dict(layers=[("725397", 0.4, 0.75, 0.7, (90, 1500), 0, 0), ("749711", 8.57, 8.9, 0.95, (80, 900), -4, 0), ("725397", 3.1, 3.5, 0.68, (90, 1500), -2, 0.62), ("749711", 11.33, 11.7, 0.85, (80, 900), 0, 0.64)], eq=[(1200, None, -6)], max=1.2, fade=0.25, lufs=-23, rate=64000),
     "ns_reload_long": dict(layers=[("383800", 1.0, 1.35, 0.62, (80, 1300), 0, 0), ("320353", 7.23, 7.6, 0.8, (80, 900), -3, 0.5), ("320353", 5.88, 6.3, 0.8, (70, 900), 0, 1.7), ("749711", 8.57, 8.95, 0.8, (80, 900), -2, 1.72), ("725397", 4.1, 4.5, 0.5, (90, 1300), 0, 2.7), ("383800", 1.0, 1.35, 0.58, (80, 1200), 1, 3.35), ("749711", 5.22, 5.6, 0.8, (80, 900), 0, 3.37)], eq=[(1200, None, -6)], max=3.95, fade=0.35, lufs=-23, rate=64000),
     "ns_buy": dict(layers=[("320353", 8.26, 8.7, 0.85, (70, 1000), 0, 0), ("749711", 8.57, 8.95, 0.9, (80, 1200), -4, 0.02), ("383800", 1.0, 1.35, 0.72, (90, 1300), -3, 0.2)], eq=[], max=0.65, fade=0.25, lufs=-22, rate=64000),
+})
+
+# plan step 5. Work on steel: an arc burning low with the knock of a tool on plate; a part locked home; a turret swinging
+# round on its ring; its gun, drier and more iron than a soldier's; and a turret or a barricade going down.
+def weld(a, b, k, kr):
+    return dict(layers=[("438496", a, b, 0.8, (70, 1700), 0, 0), ("675951", k, k + 0.35, 0.34, (80, 800), -5, 0.12), ("675850", 37.0, 38.0, 0.6, (90, 1100), -10, 0)],
+                eq=[(300, 420, -6), (100, 260, 7)], max=0.8, fade=0.3, lufs=-25, rate=64000)
+
+
+def locks(box, d, k):  # a steel part set down, then its clamp thrown
+    return dict(layers=[("320353", box, box + 0.42, 0.72, (70, 1000), 0, 0), ("866648", 7.01, 7.3, d, (60, 1000), -4, 0.02), ("383800", 1.0, 1.35, k, (80, 1100), -3, 0.26)],
+                eq=[(120, 260, 3)], max=0.75, fade=0.28, lufs=-23, rate=64000)
+
+
+def falls(a, b, r, blast):
+    boom = [("516914", 0.31, 2.0, 0.95, (40, 1900), 0, 0), ("249298", 3.95, 5.2, 0.6, (90, 1300), -5, 0)] if blast else []
+    return dict(layers=[*boom, ("675850", a, b, r, (60, 1700), -3 if blast else 0, 0.12 if blast else 0), ("406197", 0.28, 1.3, 0.75, (50, 900), -6, 0.45)],
+                eq=[(40, 75, -5), (150, 500, 3), (1500, None, -5)], max=1.8, fade=0.9, lufs=-17 if blast else -21, rate=80000)
+
+
+CLIPS.update({
+    "ns_weld1": weld(1.28, 1.72, 1.62, 1), "ns_weld2": weld(0.58, 0.98, 29.17, 1),
+    "ns_lock1": locks(5.88, 0.8, 0.66), "ns_lock2": locks(7.23, 0.72, 0.6), "ns_lock3": locks(8.26, 0.66, 0.7),
+    "ns_turn1": dict(layers=[("637811", 4.2, 4.5, 0.42, (70, 700), 0, 0), ("749711", 8.57, 8.95, 0.7, (70, 800), -2, 0)], eq=[(430, 500, -6)], max=0.6, fade=0.3, lufs=-27, rate=64000),
+    "ns_turn2": dict(layers=[("637811", 9.72, 10.0, 0.5, (70, 700), 0, 0), ("749711", 11.33, 11.7, 0.66, (70, 800), -2, 0)], eq=[], max=0.6, fade=0.3, lufs=-27, rate=64000),
+    "ns_turret1": dict(layers=[("b2853", 0.05, 0.5, 0.8, (80, 2400), 0, 0), ("675951", 1.62, 2.0, 0.5, (90, 900), -5, 0.01), DEEP + ((45, 420), -3, 0)], eq=[(1800, None, -5)], max=0.32, fade=0.16, lufs=-20, rate=64000),
+    "ns_turret2": dict(layers=[("b2854", 0.05, 0.5, 0.77, (80, 2400), 0, 0), ("675951", 5.34, 5.7, 0.5, (90, 900), -5, 0.01), DEEP + ((45, 420), -3, 0)], eq=[(1800, None, -5)], max=0.32, fade=0.16, lufs=-20, rate=64000),
+    "ns_wreck1": falls(0.61, 2.4, 0.9, True), "ns_wreck2": falls(19.53, 20.6, 0.8, True), "ns_crash1": falls(17.85, 20.5, 1.0, False),
+})
+
+# plan step 6. Plasma: a great spark and an arc, slowed until they growl, on a deep push; where it lands, the same with a blast
+# under it. The blade: the air it goes through and his sleeve. Going unseen and coming back: heavy cloth, for his own ears.
+
+
+def plasma(a, w, r, body):
+    return dict(layers=[("415960", a, a + 0.6, r, (80, 1500), 0, 0), ("438496", w, w + 0.42, 0.55, (90, 1300), -3, 0.02), body],
+                eq=[(40, 80, -6), (150, 600, 4), (1600, None, -6)], max=0.75, fade=0.45, lufs=-18, rate=80000)
+
+
+def blade(a, r, c):
+    return dict(layers=[("855840", a, a + 0.3, r, (70, 1500), 0, 0), ("701647", c, c + 0.4, 0.8, (80, 1400), 1, 0.0)], eq=[(140, 190, -4), (350, 900, 4)], max=0.5, fade=0.2, lufs=-23, rate=64000)
+
+
+def cloth(a, b, r):
+    return dict(layers=[("701647", a, b, r, (70, 1300), 0, 0), ("554445", 0.5, 1.0, 0.6, (70, 900), -6, 0.05)], eq=[(100, 260, 4), (1500, None, -6)], max=0.9, fade=0.4, lufs=-27, rate=64000)
+
+
+CLIPS.update({
+    "ns_plasma1": plasma(9.56, 1.28, 0.6, ("249298", 7.86, 8.7, 0.8, (50, 600), 0, 0)), "ns_plasma2": plasma(13.1, 0.6, 0.55, ("249298", 3.95, 4.9, 0.75, (50, 600), 0, 0)),
+    "ns_burst1": plasma(26.56, 1.28, 0.5, ("516914", 0.31, 1.2, 0.8, (50, 800), 0, 0)), "ns_burst2": plasma(9.56, 0.6, 0.48, ("516914", 0.31, 1.2, 0.7, (50, 800), 0, 0)),
+    "ns_blade1": blade(18.85, 0.62, 1.25), "ns_blade2": blade(9.58, 0.68, 6.66),
+    "ns_veil1": cloth(3.82, 4.57, 0.7), "ns_unveil1": cloth(5.6, 6.3, 0.78),
+})
+
+# plan step 7. The car: a big diesel starting, standing and pulling (the last two run on without a seam), its gun, tyres
+# tearing at the gravel, its doors, and its end. The workshop is loud on purpose: it tells everybody a car is on its way.
+def work(tool, k):  # a tool, and the plate it works on
+    return dict(layers=[tool, ("675951", k, k + 0.4, 0.32, (80, 800), -4, 0.05), ("406197", 0.3, 0.9, 0.7, (60, 320), -4, 0.05)], eq=[(100, 260, 5), (900, None, -8)], max=0.95, fade=0.3, lufs=-21, rate=64000)
+
+
+CLIPS.update({
+    "ns_carstart1": dict(layers=[("616811", 0.1, 2.2, 0.9, (40, 1500), 0, 0), ("435656", 1.9, 3.6, 0.85, (60, 1200), -3, 0.2)], eq=[(130, 420, 4)], max=1.9, fade=0.7, lufs=-21, rate=64000),
+    "ns_caridle": dict(layers=[("616811", 1.6, 5.2, 0.95, (40, 900), 0, 0), ("435656", 21.0, 25.0, 0.8, (60, 900), -2, 0)], eq=[(120, 360, 5)], max=9, fade=0, loop=0.6, lufs=-25, rate=64000),
+    "ns_cardrive": dict(layers=[("187676", 0.2, 5.2, 0.8, (45, 620), 0, 0), ("637162", 9.0, 15.0, 0.9, (60, 900), -5, 0)], eq=[(100, 300, 3), (600, None, -8)], max=9, fade=0, loop=0.6, lufs=-22, rate=64000),
+    "ns_cargun1": gun("b2853", 0.05, 0.52, BLAST, -6, 2200, 0.46, 0.22, lufs=-18, eq=THUMP), "ns_cargun2": gun("b2854", 0.05, 0.5, BLAST, -6, 2200, 0.46, 0.22, lufs=-18, eq=THUMP),
+    "ns_skid1": dict(layers=[("637161", 0.02, 1.1, 0.62, (70, 1100), 0, 0), ("637162", 21.7, 23.4, 0.8, (60, 1200), 2, 0)], eq=[(520, 720, -6), (90, 260, 5)], max=1.3, fade=0.6, lufs=-23, rate=64000),
+    "ns_hatch1": dict(layers=[("406197", 0.28, 1.0, 0.95, (60, 1300), 0, 0), ("749711", 8.57, 8.95, 0.8, (80, 1000), -3, 0.02)], eq=[], max=0.6, fade=0.25, lufs=-23, rate=64000),
+    "ns_carwreck1": dict(layers=[("516914", 0.31, 2.6, 0.78, (40, 1800), 0, 0), ("249298", 0.1, 1.6, 0.5, (80, 1300), -2, 0), ("675850", 0.61, 2.6, 0.75, (60, 1500), -3, 0.25), ("406197", 0.28, 1.5, 0.6, (50, 900), -3, 0.8)],
+                         eq=[(40, 75, -6), (150, 600, 4), (1500, None, -5)], max=2.3, fade=1.2, lufs=-15, rate=80000),
+    "ns_work1": work(("397932", 3.36, 4.0, 0.62, (80, 1500), 0, 0), 1.62), "ns_work2": work(("273722", 5.7, 6.0, 0.16, (70, 900), 0, 0), 29.17),
+    "ns_work3": dict(layers=[("496264", 4.22, 4.4, 0.75, (70, 1300), 0, 0), ("675951", 5.34, 5.8, 0.32, (80, 900), -4, 0), ("406197", 0.3, 0.7, 0.75, (60, 320), -4, 0), ("406197", 0.3, 0.8, 0.7, (60, 320), -4, 0.42), ("496264", 8.83, 9.0, 0.75, (70, 1300), 0, 0.42), ("675951", 1.62, 2.1, 0.32, (80, 900), -4, 0.42)], eq=[(100, 260, 6), (700, None, -8)], max=0.95, fade=0.3, lufs=-21, rate=64000),
 })
 
 if __name__ == "__main__":

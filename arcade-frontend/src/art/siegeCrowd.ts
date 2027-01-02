@@ -1,11 +1,16 @@
-// Nexin Siege: every soldier on screen in at most fourteen draw calls (docs/tech/nexin-siege.md F2). Each man is a
+// Nexin Siege: every soldier on screen in at most eighteen draw calls (docs/tech/nexin-siege.md F2). Each man is a
 // SiegeSoldier that works out his pose; his bones go into one texture, and two batches a class (the near model, the far
 // one) draw everybody from it: team paint, armour and dulling per man. All guns, and what flies, are one batch. Only men in view are posed.
 // In: the game's own map metres and angles (x east, y south, a = atan2(vy, vx)).
 import * as THREE from "three";
+import type { CarSeat } from "./siegeArtCar";
+import { castPlain, plainBody, withPlain } from "./siegeKitShade";
 import { FLY, flyStep } from "./siegeKitFlag";
 import { ARM_NAMES, CLASSES, START_ARMOUR, START_GUN, type ArmName, type FlyerName, type GunName, type SoldierClass, type ToolName } from "./siegeArtGuns";
-import { SIEGE_TEAM, SiegeSoldier, type SoldierArt, type SoldierKit } from "./siegeSoldier";
+import { SIEGE_TEAM, SiegeSoldier, type SoldierArt, type SoldierKit, type SoldierSeat } from "./siegeSoldier";
+import { smooth } from "./siegeSoldierMotion";
+
+type Seat = { at: THREE.Vector3; yaw: number; lean: THREE.Quaternion; beside: readonly [number, number, number] };
 
 /** What the game knows of a man this frame. `a`: where he points. `carries`: the flag's number, 0 for none. */
 export interface SoldierView { x: number; y: number; vx: number; vy: number; a: number; enemy: boolean; sprint?: boolean; firing?: boolean; carries?: number;
@@ -14,7 +19,18 @@ export interface SoldierView { x: number; y: number; vx: number; vy: number; a: 
   /** how far over his weight limit he is, as a part of it (0.1: 10% over; from 0.5 he can't move), and the way he tries to go when stuck */
   over?: number; pushX?: number; pushY?: number;
   /** he heals with the medic's tool, or uses a medkit; on one knee while he stands still */
-  heal?: "injector" | "medkit" | null }
+  heal?: "injector" | "medkit" | null;
+  /** he builds or repairs: the build tool in his hands, on one knee while he stands still, sparks at its tip */
+  build?: boolean;
+  /** he holds his blade, not his gun (stabs() is a blow with it; it is drawn for that by itself too) */
+  blade?: boolean;
+  /** he looks through his scope: on one knee while he stands still, the long gun up on its legs */
+  scope?: boolean;
+  /** he is invisible: to himself and his team half there, without a shadow or a footstep. The page is never told of an enemy
+   *  who is (SiegeScene.shimmer); told anyway, nothing of him is drawn */
+  hidden?: boolean;
+  /** he sits in a car (SiegeScene.car): at the wheel, or standing at its gun. He climbs in and out by himself as this changes */
+  ride?: { car: string; seat: CarSeat } | null }
 
 /** s: a body lies, then fades (docs/art/nexin-siege.md "Blood and bodies") */
 export const LIE_S = 10, FADE_S = 1;
@@ -24,7 +40,19 @@ export const MEN = 64, BODIES = 24;
 export const FLYERS = 40;
 /** the men nearest the middle get the full model (2.9k triangles), the rest the far one (0.8k) */
 export const NEAR_MEN = 10;
+/** s to go invisible and to be solid again; how much of him his own side still sees */
+export const VEIL_S = 0.4, UNVEIL_S = 0.15, GHOST = 0.5;
 
+/** s: to climb into a car and out of it; how high over a straight line he goes */
+export const CLIMB_S = 0.5;
+/** s: until whoever was in a car that blew up lies beside it */
+export const LANDS_S = 0.7;
+const OVER = 0.5;
+/** where the hands are in each seat: on the gun's grips, or down at the wheel */
+const HANDS: Record<CarSeat, readonly [number, number, number]> = { gun: [0.13, 1.23, 0.36], drive: [0.17, 1.02, 0.36] };
+
+/** invisible at once at most, of those the page may see */
+const GHOSTS = 24;
 /** s: no man's steps are told of closer together */
 const STEP_GAP = 0.2;
 /** metres kept free round each bone of a body on the ground, and the seconds in which he falls to that place */
@@ -32,6 +60,7 @@ const SKIN = 0.14, FALL = 0.8;
 const yaw = (a: number) => Math.PI / 2 - a; // the soldier's own: 0 is south (+z), a quarter turn is east
 
 class Man {
+  ride: { car: string; seat: CarSeat } | null = null; climb = 0; high = 0; offX = 0; offZ = 0; blade = false; scope = false; hidden = false; veil = 0;
   on = false; id = ""; seen = false; dead = false; age = 0; enemy = false; far = false; still = false;
   x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; over = 0; pushX = 0; pushZ = 0; heal: ToolName | null = null; cls: SoldierClass = "rifleman"; gun: GunName = "rifle"; armour: 0 | 1 | 2 = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
   readonly feet = [true, true];
@@ -39,7 +68,7 @@ class Man {
 }
 
 /** The soldier's paint for a batch: bones from a texture, team, dullness and fading per man. */
-function batchMaterial(art: SoldierKit, bones: THREE.DataTexture): { paint: THREE.Material; depth: THREE.Material } {
+function batchMaterial(art: SoldierKit, bones: THREE.DataTexture, ghost = false): { paint: THREE.Material; depth: THREE.Material } {
   const plates = !!art.near.geometry.getAttribute("uv1");
   const skin = (s: { vertexShader: string; uniforms: Record<string, THREE.IUniform> }, normals: boolean) => {
     s.uniforms.uBones = { value: bones };
@@ -58,6 +87,8 @@ ${at}`);
   // a body goes by coming apart into fine grain, so it needs no sorting and no see-through pass
   const grain = "if (vMan.z > 0. && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) < vMan.z) discard;";
   const paint = art.base.clone();
+  // one who is invisible: the man's fourth number is how much of him is gone, and only his nearest side shows
+  if (ghost) { paint.transparent = true; paint.depthWrite = false; }
   paint.metalness = 0.35; paint.roughness = 1; paint.side = THREE.FrontSide;
   paint.onBeforeCompile = (s) => {
     skin(s, true);
@@ -65,7 +96,7 @@ ${at}`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform sampler2D uMask; uniform vec3 uOwn; uniform vec3 uFoe; varying vec3 vMan;")
       // the same sum as siegeSoldier.ts paint(), the team from the man
-      .replace("#include <map_fragment>", `${grain}
+      .replace("#include <map_fragment>", `${ghost ? "diffuseColor.a = 1. - vMan.z;" : grain}
 #include <map_fragment>
   vec2 tm = texture2D(uMask, vMapUv).rg;
   float wearL = dot(diffuseColor.rgb, vec3(.3, .6, .1));
@@ -75,7 +106,7 @@ ${at}`);
   diffuseColor.rgb = diffuseColor.rgb * (1. - tm.r) + pc * (tm.r - bar) + vec3(.012, .011, .012) * bar;
   diffuseColor.rgb *= 1. - .86 * vMan.y * smoothstep(.1, .35, wearL); // nothing bright stays on a body`);
   };
-  paint.customProgramCacheKey = () => `siege-crowd${plates}`;
+  paint.customProgramCacheKey = () => `siege-crowd${plates}${ghost}`;
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   depth.onBeforeCompile = (s) => { skin(s, false); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vMan;").replace("#include <clipping_planes_fragment>", `${grain}\n#include <clipping_planes_fragment>`); };
   depth.customProgramCacheKey = () => `siege-crowd-depth${plates}`;
@@ -90,11 +121,18 @@ export class SiegeCrowd {
   onStep: ((x: number, y: number, id: string, sprint: boolean) => void) | null = null;
   /** what a body can't lie in (walls, slabs, crates), by the map's place */
   solid: ((x: number, y: number) => boolean) | null = null;
+  /** where a seat is (siegeArtCar.ts seat()) */
+  seat: ((id: string, seat: CarSeat, out: Seat) => boolean) | null = null;
+  private sit: Seat = { at: new THREE.Vector3(), yaw: 0, lean: new THREE.Quaternion(), beside: [0, 0, 0] }; private hold: SoldierSeat = { lift: 0, lean: this.sit.lean, hands: HANDS.drive };
   /** for the checks: how many were posed and how many drawn near */
   posed = 0; near = 0;
+  /** how many may be drawn in full now: fewer where turrets and barricades fill the view too (siegeScene.ts) */
+  full = NEAR_MEN;
   private men: Man[] = []; private byId = new Map<string, Man>();
   private bones: THREE.DataTexture; private data: Float32Array; private wide: number;
   private batch = {} as Record<SoldierClass, [Batch, Batch]>; private all: Batch[] = [];
+  /** the infiltrator's two bodies once more, see-through, and the guns of who is: made when the first goes invisible */
+  private ghosts: { b: [Batch, Batch]; meshes: THREE.Mesh[]; arms: THREE.BatchedMesh; shape: Map<string, number>; n: number; was: number } | null = null; private grey = new THREE.Color();
   /** every gun, tool, grenade and rocket; one copy a man and one a flyer */
   private arms: THREE.BatchedMesh; private shape = new Map<string, number>(); private copies: { shape: number; on: boolean }[] = []; private flying = 0;
   private cx = 0; private cz = 0; private hw = 1e9; private hh = 1e9; private tick = 0; private round = 0; private drawn = new Int32Array(MEN + BODIES); private time = 0;
@@ -104,14 +142,13 @@ export class SiegeCrowd {
     const rows = MEN + BODIES; this.wide = art.names.length * 3;
     this.data = new Float32Array(this.wide * rows * 4);
     this.bones = new THREE.DataTexture(this.data, this.wide, rows, THREE.RGBAFormat, THREE.FloatType); this.bones.needsUpdate = true;
-    const make = (body: THREE.SkinnedMesh, { paint, depth }: ReturnType<typeof batchMaterial>): Batch => {
-      const geo = new THREE.InstancedBufferGeometry(), g = body.geometry; geo.index = g.index;
-      for (const k of ["position", "normal", "uv", "uv1", "skinIndex", "skinWeight"]) if (g.getAttribute(k)) geo.setAttribute(k, g.getAttribute(k));
+    const make = (body: THREE.SkinnedMesh, { paint, depth }: ReturnType<typeof batchMaterial>, plain: ReturnType<typeof plainBody>, far: THREE.SkinnedMesh): Batch => {
+      const geo = new THREE.InstancedBufferGeometry(), eye = withPlain(body.geometry, geo, ["position", "normal", "uv", "uv1", "skinIndex", "skinWeight"], plain, far.geometry);
       const man = new THREE.InstancedBufferAttribute(new Float32Array(rows * 4), 4); man.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("aMan", man); geo.instanceCount = 0;
-      const mesh = new THREE.Mesh(geo, paint); mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.root.add(mesh);
+      const mesh = new THREE.Mesh(geo, paint); mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; castPlain(mesh, eye); this.root.add(mesh);
       const b = { mesh, geo, man, n: 0 }; this.all.push(b); return b;
     };
-    for (const c of CLASSES) { const k = art.kits[c]; if (!k) continue; const m = batchMaterial(k, this.bones); this.batch[c] = [make(k.near, m), make(k.far, m)]; }
+    for (const c of CLASSES) { const k = art.kits[c]; if (!k) continue; const m = batchMaterial(k, this.bones), plain = plainBody(k.far.geometry); this.batch[c] = [make(k.near, m, plain, k.far), make(k.far, m, plain, k.far)]; }
     // the guns: three's own batch of many shapes, one call for all of them
     const shapes: [string, THREE.BufferGeometry][] = ARM_NAMES.flatMap((n) => { const a = art.arms[n]; return a ? [[n, plain(a.near.geometry)], [`${n}-far`, plain(a.far.geometry)]] as [string, THREE.BufferGeometry][] : []; });
     const sum = (f: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, [, g]) => n + f(g), 0);
@@ -120,6 +157,46 @@ export class SiegeCrowd {
     for (const [n, g] of shapes) this.shape.set(n, this.arms.addGeometry(g));
     for (let i = 0; i < rows + FLYERS; i++) { const k = this.shape.get("rifle")!; this.arms.addInstance(k); this.arms.setVisibleAt(i, false); this.copies.push({ shape: k, on: false }); }
     this.root.add(this.arms);
+  }
+  private haunt(): NonNullable<SiegeCrowd["ghosts"]> {
+    if (this.ghosts) return this.ghosts;
+    const k = this.art.kits.infiltrator ?? this.art.kits.rifleman, { paint, depth } = batchMaterial(k, this.bones, true), pre = new THREE.MeshBasicMaterial({ colorWrite: false }), meshes: THREE.Mesh[] = [];
+    pre.transparent = true; pre.customProgramCacheKey = () => "siege-ghost-depth"; // his nearest surface first, so his own far side never shows through him
+    pre.onBeforeCompile = (s, r) => { depth.onBeforeCompile.call(depth, s, r); s.fragmentShader = s.fragmentShader.replace(/if \(vMan\.z > 0\.[^;]*discard;/, ""); };
+    const b = [k.near, k.far].map((body) => {
+      const geo = new THREE.InstancedBufferGeometry(), g = body.geometry; geo.index = g.index;
+      for (const n of ["position", "normal", "uv", "uv1", "skinIndex", "skinWeight"]) if (g.getAttribute(n)) geo.setAttribute(n, g.getAttribute(n));
+      const man = new THREE.InstancedBufferAttribute(new Float32Array(GHOSTS * 4), 4); man.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("aMan", man); geo.instanceCount = 0;
+      const first = new THREE.Mesh(geo, pre), mesh = new THREE.Mesh(geo, paint); first.renderOrder = 10; mesh.renderOrder = 11; mesh.customDepthMaterial = depth; mesh.receiveShadow = true;
+      for (const m of [first, mesh]) { m.frustumCulled = false; m.visible = false; this.root.add(m); meshes.push(m); }
+      return { mesh, geo, man, n: 0 };
+    }) as unknown as [Batch, Batch];
+    const mat = (this.art.arms.rifle.near.material as THREE.MeshStandardMaterial).clone(); mat.transparent = true;
+    mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <color_fragment>", "diffuseColor.a *= vColor.r;"); }; mat.customProgramCacheKey = () => "siege-ghost-gun";
+    const shapes = (Object.keys(this.art.arms) as ArmName[]).filter((n) => n !== "grenade" && n !== "rocket").map((n) => [n, plain(this.art.arms[n]!.near.geometry)] as const), sum = (f: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, [, g]) => n + f(g), 0);
+    const arms = new THREE.BatchedMesh(GHOSTS, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), mat), shape = new Map<string, number>();
+    arms.perObjectFrustumCulled = arms.sortObjects = false; arms.frustumCulled = false; arms.receiveShadow = true; arms.renderOrder = 12; arms.visible = false;
+    for (const [n, g] of shapes) shape.set(n, arms.addGeometry(g));
+    for (let i = 0; i < GHOSTS; i++) { arms.addInstance(shape.get("rifle")!); arms.setColorAt(i, this.grey.setRGB(1, 1, 1)); arms.setVisibleAt(i, false); }
+    this.root.add(arms);
+    return (this.ghosts = { b, meshes, arms, shape, n: 0, was: 0 });
+  }
+  /** a man who is invisible, or on his way in or out: `gone` 0 to 1 */
+  private ghost(m: Man, gone: number): void {
+    const g = this.haunt(), b = g.b[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
+    if (g.n >= GHOSTS) return;
+    a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + m.s.armour * 2; a[o + 2] = 0; a[o + 3] = gone; b.n++;
+    const i = g.n++; g.arms.setGeometryIdAt(i, g.shape.get(m.s.held) ?? g.shape.get("rifle")!); g.arms.setMatrixAt(i, m.s.gunAt); g.arms.setColorAt(i, this.grey.setRGB(1 - gone, 1, 1)); g.arms.setVisibleAt(i, true);
+  }
+  private haunted(): void {
+    const g = this.ghosts; if (!g || (!g.n && !g.was)) return;
+    g.b.forEach((b, k) => {
+      b.geo.instanceCount = b.n; b.man.needsUpdate = true; g.meshes[k * 2].visible = g.meshes[k * 2 + 1].visible = b.n > 0;
+      let solid = false; for (let i = 0; i < b.n; i++) if (b.man.array[i * 4 + 3] < GHOST * 0.9) solid = true;
+      b.mesh.castShadow = solid; b.n = 0; // his shadow thins out with him, and then there is none
+    });
+    for (let i = g.n; i < g.was; i++) g.arms.setVisibleAt(i, false);
+    g.arms.visible = g.n > 0; g.was = g.n; g.n = 0;
   }
   /** copy `i` of the guns' batch is this shape, here */
   private arm(i: number, name: string, m: THREE.Matrix4): void {
@@ -135,9 +212,11 @@ export class SiegeCrowd {
   /** Everybody the page may show, every frame. A new name stands up where he is. */
   set(id: string, o: SoldierView): void {
     let m = this.byId.get(id);
-    if (!m) { const f = this.free(); if (!f) return; m = f; m.id = id; m.on = true; m.dead = m.seen = m.still = false; m.age = 0; m.carries = 0; this.byId.set(id, m); }
+    if (!m) { const f = this.free(); if (!f) return; m = f; m.id = id; m.on = true; m.dead = m.seen = m.still = false; m.age = 0; m.carries = 0; m.ride = o.ride ?? null; m.climb = o.ride ? 1 : 0; m.high = 0; m.veil = o.hidden || (o.enemy && o.cls === "infiltrator") ? 1 : 0; this.byId.set(id, m); } // an infiltrator who comes into view may have been invisible: he is there within UNVEIL_S, without a flash
     m.x = o.x; m.z = o.y; m.vx = o.vx; m.vz = o.vy; m.aim = yaw(o.a); m.sprint = !!o.sprint; m.firing = !!o.firing; m.carries = o.carries ?? 0;
-    m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
+    m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.build ? "welder" : o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
+    m.ride = o.ride ?? null;
+    m.blade = !!o.blade; m.scope = !!o.scope; m.hidden = !!o.hidden;
     if (m.enemy !== o.enemy) m.enemy = o.enemy;
   }
   /** out of sight, or gone from the match: nothing is left of him (a body stays) */
@@ -148,6 +227,10 @@ export class SiegeCrowd {
   shot(id: string): THREE.Vector3 | null { const m = this.byId.get(id); if (!m || !m.seen) return null; m.s.shot(); return m.s.muzzle; }
   /** he throws a grenade: the arm swings, the gun waits in his other hand */
   threw(id: string): void { this.byId.get(id)?.s.throws(); }
+  /** one blow with the blade, straight ahead */
+  stabs(id: string): void { this.byId.get(id)?.s.stabs(); }
+  /** the tip of every build tool at work in view, and the way it points */
+  eachWelder(f: (tip: THREE.Vector3, way: THREE.Vector3) => void): void { for (const m of this.men) if (m.on && m.seen && !m.dead && m.heal === "welder" && m.s.held === "welder") f(m.s.muzzle, m.s.barrel); }
   /** the gun in his hands */
   gun(id: string): GunName { return this.byId.get(id)?.gun ?? "rifle"; }
   /** the way his barrel points, and where he is */
@@ -156,16 +239,17 @@ export class SiegeCrowd {
   /** hit by something flying along (dx, dy) */
   hit(id: string, dx: number, dy: number): void { this.byId.get(id)?.s.hit(dx, dy); }
   /** He falls away from the shot, to (toX, toY) when a wall is in the way of where he stood. His body is its own from now on: the same name may stand up again somewhere else. */
-  die(id: string, dx: number, dy: number): { x: number; y: number; toX: number; toY: number } | null {
+  die(id: string, dx: number, dy: number): { x: number; y: number; toX: number; toY: number; lands: number } | null {
     const m = this.byId.get(id);
     if (!m) return null;
     this.byId.delete(id);
+    const sat = m.climb > 0 && m.ride && this.seat?.(m.ride.car, m.ride.seat, this.sit);
     if (!m.seen) { m.s.setKit(m.cls, m.gun, m.armour); m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
-    m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy); const to = this.room(m); m.toX = to.x; m.toZ = to.z;
+    m.hidden = false; m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy); if (sat) { m.fromX = m.x = this.sit.at.x; m.fromZ = m.z = this.sit.at.z; m.high = this.sit.at.y; } const to = this.room(m, sat ? this.sit.beside : null); m.toX = to.x; m.toZ = to.z;
     let old: Man | null = null, n = 0;
     for (const q of this.men) if (q.on && q.dead) { n++; if (!old || q.age > old.age) old = q; }
     if (n > BODIES && old) old.on = false;
-    return { x: m.x, y: m.z, toX: to.x, toY: to.z };
+    return { x: m.x, y: m.z, toX: to.x, toY: to.z, lands: sat ? LANDS_S : 0 };
   }
   /** where a flag on his back stands and which way its cloth flies; false when he isn't drawn */
   back(id: string, out: { x: number; y: number; dx: number; dy: number }): boolean {
@@ -181,7 +265,7 @@ export class SiegeCrowd {
     out.dx = Math.sin(m.fly); out.dy = -Math.cos(m.fly);
     // and its pole stands by the shoulder on that side, so the cloth starts clear of his helmet
     const aside = (m.fly / FLY) * 0.2 * Math.max(0, bz);
-    const far = m.cls === "rifleman" ? 0.26 : 0.4; // behind what he has on his back
+    const far = m.cls === "rifleman" ? 0.26 : m.cls === "infiltrator" ? 0.3 : 0.4; // behind what he has on his back
     out.x = m.x + bx * far + aside; out.y = m.z + bz * far;
     return true;
   }
@@ -201,48 +285,72 @@ export class SiegeCrowd {
     const r = this.ranked; r.length = 0;
     for (const m of this.men) {
       if (!m.on) continue;
+      m.veil = m.hidden ? Math.min(1, m.veil + dt / VEIL_S) : Math.max(0, m.veil - dt / UNVEIL_S);
+      if (m.hidden && m.enemy && m.veil >= 1) continue; // nothing of him at all
       if (m.dead && (m.age += dt) > LIE_S + FADE_S) { m.on = false; continue; }
       if (Math.abs(m.x - this.cx) > this.hw || Math.abs(m.z - this.cz) > this.hh) { if (!m.dead) m.seen = false; continue; }
-      m.rank = (m.x - this.cx) ** 2 + (m.z - this.cz) ** 2 - (m.far ? 0 : 4) + (m.dead ? 200 : 0); // who is near stays near, unless plainly passed; bodies come last
+      m.rank = (m.x - this.cx) ** 2 + (m.z - this.cz) ** 2 - (m.far ? 0 : 4) + (m.dead ? 200 : m.ride ? 100 : 0); // who is near stays near, unless plainly passed; then who sits in a car, half hidden by it; bodies come last
       r.push(m);
     }
     r.sort(byRank);
     for (const b of this.all) b.n = 0;
     for (let i = this.flying; i < FLYERS; i++) this.disarm(MEN + BODIES + i);
     this.flying = 0; this.round++;
-    this.posed = 0; this.near = Math.min(r.length, NEAR_MEN);
+    this.posed = 0; this.near = Math.min(r.length, this.full);
     for (let i = 0; i < r.length; i++) {
       const m = r[i], s = m.s;
-      m.far = i >= NEAR_MEN;
+      m.far = i >= this.full;
       if (!m.still) { // a body that lies still is never worked out again
         if (!m.dead && (s.cls !== m.cls || s.gunName !== m.gun || s.armour !== m.armour)) s.setKit(m.cls, m.gun, m.armour);
         if (!m.seen) { s.setTeam(m.enemy); s.reset(m.x, m.z, m.aim); m.seen = true; m.feet[0] = m.feet[1] = true; }
         // a far man who only stands is posed every other frame
-        if (!(m.far && !m.dead && s.motion.state === "idle" && !m.firing && !m.heal && !m.over && (this.tick + m.slot) % 2)) {
+        const rides = !m.dead && this.riding(m, Math.min(dt, 0.1));
+        if (rides || !(m.far && !m.dead && s.motion.state === "idle" && !m.firing && !m.heal && !m.over && (this.tick + m.slot) % 2)) {
           if (m.dead) { const k = Math.min(1, m.age / FALL), e = k * k * (3 - 2 * k); m.x = m.fromX + (m.toX - m.fromX) * e; m.z = m.fromZ + (m.toZ - m.fromZ) * e; }
-          s.update(m.dead ? dt : Math.min(dt, 0.1), m.x, m.z, m.dead ? 0 : m.vx, m.dead ? 0 : m.vz, m.aim, m);
+          if (!rides) s.update(m.dead ? dt : Math.min(dt, 0.1), m.x, m.z, m.dead ? 0 : m.vx, m.dead ? 0 : m.vz, m.aim, m);
+          if (m.dead && m.high > 0) s.root.position.y = m.high * (1 - smooth(m.age, 0.05, 0.45)); // out of a car he falls to the floor
           s.writeBones(this.data, m.slot * this.wide * 4); this.posed++;
           if (m.dead) { if (m.age > 1.3) m.still = true; }
           else for (const f of [0, 1] as const) {
             const down = (f ? s.motion.right : s.motion.left).planted;
-            if (down && !m.feet[f] && s.motion.moving && this.time - m.stepped > STEP_GAP) { m.stepped = this.time; this.onStep?.(m.x, m.z, m.id, m.sprint); } // a foot set right again isn't a step
+            if (down && !m.feet[f] && s.motion.moving && this.time - m.stepped > STEP_GAP && !m.hidden && !rides) { m.stepped = this.time; this.onStep?.(m.x, m.z, m.id, m.sprint); } // a foot set right again isn't a step
             m.feet[f] = down;
           }
         }
       }
+      if (m.veil > 0) { this.ghost(m, m.enemy ? m.veil : m.veil * GHOST); continue; } // his own gun is in the see-through batch too
       const b = (this.batch[s.cls] ?? this.batch.rifleman)[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
       a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + s.armour * 2; a[o + 2] = s.dull; a[o + 3] = m.dead ? Math.max(0, (m.age - LIE_S) / FADE_S) : 0;
-      if (a[o + 3] < 0.5) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt); this.drawn[m.slot] = this.round; }
+      if (a[o + 3] < 0.5 && !(m.ride && m.climb > 0.3)) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt); this.drawn[m.slot] = this.round; }
       b.n++;
     }
+    this.haunted();
     this.bones.needsUpdate = this.posed > 0;
     for (let i = 0; i < this.drawn.length; i++) if (this.drawn[i] !== this.round) this.disarm(i);
     for (const b of this.all) { b.geo.instanceCount = b.n; b.mesh.visible = b.n > 0; if (b.n) b.man.needsUpdate = true; }
   }
+  /** In a car, or on his way in or out: poses him there and says so. Halfway he runs and jumps; in the seat he sits. */
+  private riding(m: Man, dt: number): boolean {
+    const p = this.sit, s = m.s, on = m.ride && this.seat?.(m.ride.car, m.ride.seat, p);
+    if (on) {
+      if (m.climb <= 0) { m.offX = m.x; m.offZ = m.z; }
+      if ((m.climb = Math.min(1, m.climb + dt / CLIMB_S)) >= 1) {
+        this.hold.lift = p.at.y; this.hold.hands = HANDS[m.ride!.seat]; this.hold.bare = m.ride!.seat === "drive"; // the gunner stands in the open with his kit on
+        m.high = p.at.y; m.offX = p.at.x; m.offZ = p.at.z; s.update(dt, p.at.x, p.at.z, 0, 0, p.yaw, { seat: this.hold }); return true;
+      }
+      const e = smooth(m.climb, 0, 1), vx = (p.at.x - m.offX) / CLIMB_S, vz = (p.at.z - m.offZ) / CLIMB_S;
+      s.update(dt, m.offX + (p.at.x - m.offX) * e, m.offZ + (p.at.z - m.offZ) * e, vx, vz, Math.atan2(vx, vz)); m.high = p.at.y * e + Math.sin(m.climb * Math.PI) * OVER; s.root.position.y = m.high; return true;
+    }
+    if (m.climb <= 0) return false;
+    if (m.climb >= 1) m.fromX = m.high; // how high the seat was
+    if ((m.climb -= dt / CLIMB_S) <= 0) { m.climb = m.high = 0; return false; }
+    const e = smooth(1 - m.climb, 0, 1), vx = (m.x - m.offX) / CLIMB_S, vz = (m.z - m.offZ) / CLIMB_S;
+    s.update(dt, m.offX + (m.x - m.offX) * e, m.offZ + (m.z - m.offZ) * e, vx, vz, m.aim); s.root.position.y = m.fromX * (1 - e) + Math.sin(m.climb * Math.PI) * OVER; return true;
+  }
   /** Where a body can lie: he falls toward a wall, so he comes down just beside it instead of in it. `lie` is the pose each
    *  fall ends in, seen from his feet, worked out once. */
-  private room(m: Man): { x: number; z: number } {
-    const at = { x: m.x, z: m.z };
+  private room(m: Man, beside: readonly number[] | null = null): { x: number; z: number } {
+    const at = beside ? { x: beside[0], z: beside[2] } : { x: m.x, z: m.z };
     if (!this.solid) return at;
     let p = this.lie.get(m.s.falls);
     if (!p) { this.warmFalls(); p = this.lie.get(m.s.falls)!; }
@@ -274,7 +382,7 @@ export class SiegeCrowd {
       this.lie.set(s.falls, p);
     }
   }
-  dispose(): void { this.bones.dispose(); this.arms.dispose(); for (const b of this.all) { b.geo.dispose(); (b.mesh.material as THREE.Material).dispose(); b.mesh.customDepthMaterial!.dispose(); } this.root.removeFromParent(); }
+  dispose(): void { this.bones.dispose(); this.arms.dispose(); if (this.ghosts) { const g = this.ghosts; g.arms.dispose(); (g.arms.material as THREE.Material).dispose(); for (const m of g.meshes) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.customDepthMaterial?.dispose(); } } for (const b of this.all) { b.geo.dispose(); (b.mesh.material as THREE.Material).dispose(); b.mesh.customDepthMaterial!.dispose(); } this.root.removeFromParent(); }
 }
 const byRank = (a: Man, b: Man) => a.rank - b.rank;
 const FAR_NAME = Object.fromEntries(ARM_NAMES.map((n) => [n, `${n}-far`])) as Record<ArmName, string>;

@@ -9,7 +9,7 @@ scuttler, scuttler-n, slinger, slinger-n: painted by our own script; the stone's
   Rock Face 03, Dario Barresi and Rico Cilliers, Poly Haven https://polyhaven.com/a/rock_face_03
   Cliff Side, James Ray Cock, Dario Barresi and Jenelle van Heerden, Poly Haven https://polyhaven.com/a/cliff_side
 
-The walls, furniture, rocks, flag, every gun, grenade, rocket, kit, armour and ammunition box are our own models, and the
+The walls, furniture, rocks, flag, turrets, sensor, barricade, armoured car and its workshop, every gun, tool, grenade, rocket, kit, armour and ammunition box are our own models, and the
   shop pictures (siege/items) are renders of them.
 soft, soft-n: the soft earth of The Diggings. firm, firm-n: its cracked crust. Regraded and redrawn by our own script from
   Brown Mud Rocks 01, Rob Tuytel, Poly Haven https://polyhaven.com/a/brown_mud_rocks_01

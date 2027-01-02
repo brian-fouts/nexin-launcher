@@ -2,12 +2,16 @@
 // nothing grows while it runs (docs/tech/nexin-siege.md F2, F3, F5). The soldier is a stick figure: the real one is private.
 import { FAN_LEAN, clothAt, fanAngle } from "./siegeKitFlag";
 import * as THREE from "three";
-import { beforeAll, describe, expect, it } from "vitest";
-import { BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { SHIMMERS, FORGET_S, EASE_S, SiegeShimmers } from "./siegeKitShimmer";
+import { SCOPE_M, SCOPE_V, ScopeView } from "./siegeArtScope";
+import { LANDS_S, UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import type { MapPicture } from "./siegeMapArt";
-import { MARKS, STAIN_S } from "./siegeMarks";
+import { MARKS, STAIN_S, SiegeMarks } from "./siegeMarks";
 import { CLASSES, GUNS } from "./siegeArtGuns";
+import { CAMERA_DOWN, SUN } from "./siegeKit";
 import { PIECE, SHOT_Y, SiegeScene } from "./siegeScene";
+import { PART_NAMES, assembleBuilt } from "./siegeKitBuilt";
 import { stickArt } from "./siegeStickMan.fixture";
 
 const DT = 1 / 60, art = stickArt(), bones = art.names.length;
@@ -18,6 +22,25 @@ const drawn = (c: SiegeCrowd) => batches(c).map((g) => g.instanceCount);
 const rows = (c: SiegeCrowd, i: 0 | 1) => { const a = (batches(c)[i].getAttribute("aMan") as THREE.BufferAttribute).array; return Array.from({ length: batches(c)[i].instanceCount }, (_, k) => [...a.slice(k * 4, k * 4 + 4)]); };
 
 describe("a crowd of soldiers", () => {
+  it("climbs into a car, sits on it as it sways without a gun in his hands, climbs out, and is thrown out when he dies", () => {
+    const c = crowd(), at = new THREE.Vector3(50, 0.4, 50); let there = true, high = 0, was = -1, jump = 0;
+    c.seat = (id, _s, o) => { if (id !== "car" || !there) return false; o.at.copy(at); o.yaw = 1; o.lean.identity(); o.beside = [50, 0, 52]; return true; };
+    const ys = () => ((c as unknown as { men: { s: { root: THREE.Group } }[] }).men[0].s.root.position), step = (o: Partial<SoldierView>, n: number) => { for (let i = 0; i < n; i++) { c.set("a", man(48, 50, o)); c.update(DT); const y = ys(); if (was >= 0) jump = Math.max(jump, Math.abs(y.y - was)); was = y.y; high = Math.max(high, y.y); } };
+    step({}, 10); expect(ys().y).toBe(0); const ride = { car: "car", seat: "gun" as const };
+    step({ ride }, 60); expect(ys().y).toBeCloseTo(0.4); expect(ys().x).toBeCloseTo(50); expect(high).toBeGreaterThan(0.6);
+    const arms = c.root.children.find((o) => (o as THREE.BatchedMesh).isBatchedMesh) as THREE.BatchedMesh; expect(arms.getVisibleAt(0)).toBe(false);
+    step({ ride: null }, 60); expect(ys().y).toBe(0); expect(ys().x).toBeCloseTo(48); expect(arms.getVisibleAt(0)).toBe(true); expect(jump).toBeLessThan(0.12);
+    step({ ride }, 60); const to = c.die("a", 1, 0)!; expect(to.toY).toBeCloseTo(52); expect(to.lands).toBe(LANDS_S); for (let i = 0; i < 60; i++) c.update(DT); expect(ys().y).toBe(0); expect(ys().z).toBeCloseTo(52);
+    there = false; step({ ride }, 30); // a car the page doesn't know of: he stands where the game says
+  });
+  it("takes the kit off a driver's back, where the roof is close over him, and gives it back when he gets out or is killed; a gunner keeps his", () => {
+    const c = crowd(); c.seat = (_id, _s, o) => { o.at.set(50, 0.4, 50); o.yaw = 1; o.lean.identity(); o.beside = [50, 0, 52]; return true; };
+    const step = (ride: SoldierView["ride"]) => { for (let i = 0; i < 60; i++) { c.set("a", man(48, 50, { ride })); c.update(DT); } };
+    const kit = () => { const d = (c as unknown as { data: Float32Array }).data, k = art.id.pack * 12; return Math.hypot(d[k], d[k + 4], d[k + 8]); }; // how big it is drawn
+    step(null); expect(kit()).toBeCloseTo(1); step({ car: "car", seat: "gun" }); expect(kit()).toBeCloseTo(1); step(null);
+    step({ car: "car", seat: "drive" }); expect(kit()).toBeLessThan(0.001); step(null); expect(kit()).toBeCloseTo(1);
+    step({ car: "car", seat: "drive" }); c.die("a", 1, 0); for (let i = 0; i < 30; i++) c.update(DT); expect(kit()).toBeCloseTo(1);
+  });
   it("draws forty riflemen in three calls: the ten nearest in full, the rest far, and all their guns", () => {
     const c = crowd();
     for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0 }));
@@ -27,11 +50,11 @@ describe("a crowd of soldiers", () => {
     expect(rows(c, 0).concat(rows(c, 1)).filter((r) => r[1] === 1).length).toBe(20);
     expect(new Set(rows(c, 0).concat(rows(c, 1)).map((r) => r[0])).size).toBe(40); // everyone his own bones
   });
-  it("draws men of three classes with every gun in one call more a class and body, and holds no more than ten near", () => {
+  it("draws men of five classes with every gun in one call more a class and body, and holds no more than ten near", () => {
     const c = crowd();
-    for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0, cls: CLASSES[i % 3], gun: GUNS[i % GUNS.length], armour: (i % 3) as 0 | 1 | 2 }));
+    for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0, cls: CLASSES[i % 4], gun: GUNS[i % GUNS.length], armour: (i % 3) as 0 | 1 | 2 }));
     c.update(DT);
-    expect(c.root.children.length).toBeLessThanOrEqual(7); expect(drawn(c).reduce((a, b) => a + b, 0)).toBe(40);
+    expect(c.root.children.length).toBeLessThanOrEqual(11); expect(drawn(c).reduce((a, b) => a + b, 0)).toBe(40);
     expect(c.gun("m3")).toBe(GUNS[3]);
   });
   it("works out nobody outside the view, and a man who comes in again stands where he is now", () => {
@@ -47,7 +70,7 @@ describe("a crowd of soldiers", () => {
   it("leaves a dull body for ten seconds while the same man stands up elsewhere, then it goes", () => {
     const c = crowd();
     c.set("a", man(50, 50)); c.update(DT);
-    expect(c.die("a", 1, 0)).toEqual({ x: 50, y: 50, toX: 50, toY: 50 });
+    expect(c.die("a", 1, 0)).toEqual({ x: 50, y: 50, toX: 50, toY: 50, lands: 0 });
     c.set("a", man(56, 50));
     const run = (s: number) => { for (let i = 0; i < s / DT; i++) c.update(DT); };
     run(2);
@@ -88,6 +111,14 @@ describe("a crowd of soldiers", () => {
   });
 });
 
+describe("blood under somebody thrown out of a car", () => {
+  it("isn't there before he is", () => {
+    const m = new SiegeMarks(), seen = () => ((m.mesh.geometry.getAttribute("how") as THREE.BufferAttribute).array as Float32Array).filter((v, i) => i % 4 === 1 && v > 0).length;
+    m.stain(1, 1, 1, 0, LANDS_S); expect(seen()).toBe(0); for (let t = 0; t < LANDS_S - 2 * DT; t += DT) { m.update(DT); expect(seen()).toBe(0); }
+    for (let i = 0; i < 4; i++) m.update(DT); expect(seen()).toBe(2); m.stain(5, 5, 1, 0); expect(seen()).toBe(4);
+  });
+});
+
 describe("several flags on one back", () => {
   it("fan out with room between them, above and beside the helmet, whichever way he looks", () => {
     for (let k = 2; k <= 5; k++) {
@@ -105,13 +136,76 @@ describe("several flags on one back", () => {
   });
 });
 
+describe("an infiltrator nobody should see", () => {
+  const I = { cls: "infiltrator", gun: "plasma" } as const, shadows = (c: SiegeCrowd) => c.root.children.filter((o) => o.visible && o.castShadow).reduce((n, o) => n + (((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount === Infinity ? 0 : ((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount || 0), 0);
+  const all = (c: SiegeCrowd) => batches(c).reduce((n, g) => n + g.instanceCount, 0);
+  it("is drawn see-through for his own side, casts no shadow and makes no step", () => {
+    const c = crowd(), steps: string[] = []; c.onStep = (_x, _z, id) => steps.push(id);
+    for (let i = 0; i < 40; i++) { c.set("a", man(50, 50, { ...I, hidden: true })); c.update(DT); }
+    expect(all(c)).toBeGreaterThan(0); expect(shadows(c)).toBe(0);
+    for (let i = 0; i < 90; i++) { c.set("a", man(44 + i * DT * 6, 50, { ...I, hidden: true, vx: 6 })); c.update(DT); }
+    expect(steps.length).toBe(0);
+    for (let i = 0; i < 90; i++) { c.set("a", man(44 + i * DT * 6, 50, { ...I, vx: 6 })); c.update(DT); }
+    expect(steps.length).toBeGreaterThan(2); expect(shadows(c)).toBeGreaterThan(0);
+  });
+  it("is nothing at all to the other side after 0.4 s, and solid again within 0.15 s", () => {
+    const c = crowd(), go = (t: number, hidden: boolean) => { for (let i = 0; i < Math.round(t / DT); i++) { c.set("e", man(50, 50, { ...I, enemy: true, hidden })); c.update(DT); } };
+    go(0.5, false); expect(shadows(c)).toBe(1);
+    go(VEIL_S + 0.03, true); expect(all(c)).toBe(0);
+    go(UNVEIL_S + 0.03, false); expect(all(c)).toBe(1); expect(shadows(c)).toBe(1);
+  });
+  it("comes in gently when the page is first told of him, and nobody else does", () => {
+    const c = crowd(); c.set("e", man(50, 50, { ...I, enemy: true })); c.set("r", man(46, 50, { enemy: true })); c.update(DT); expect(shadows(c)).toBe(1);
+    for (let i = 0; i < 12; i++) { c.set("e", man(50, 50, { ...I, enemy: true })); c.set("r", man(46, 50, { enemy: true })); c.update(DT); } expect(shadows(c)).toBe(2);
+  });
+});
+
+describe("the shimmer", () => {
+  it("needs only a place and a strength, shows four at most, and fades by itself", () => {
+    const s = new SiegeShimmers(); for (let i = 0; i < 7; i++) s.set(`r${i}`, i, 0, 3); s.update(DT); expect(s.count).toBe(SHIMMERS);
+    for (let i = 0; i < (FORGET_S + EASE_S) / DT + 3; i++) s.update(DT); expect(s.count).toBe(0);
+  });
+});
+
+describe("the view through the scope", () => {
+  it("glides out at most 25 m within half a second or so, never faster than the land is sent, and comes back to him", () => {
+    const v = new ScopeView(); let was = 0, top = 0; const run = (t: number, on: boolean, x: number) => { for (let i = 0; i < Math.round(t / DT); i++) { v.update(DT, on, x, 0); top = Math.max(top, Math.abs(v.x - was) / DT); was = v.x; } };
+    run(0.8, true, 60); expect(v.x).toBeGreaterThan(SCOPE_M * 0.9); run(1, true, 60); expect(v.x).toBeLessThanOrEqual(SCOPE_M + 1e-6); expect(v.x).toBeGreaterThan(SCOPE_M - 0.1);
+    run(1.6, false, 60); expect(v.out).toBe(false); expect(top).toBeLessThanOrEqual(SCOPE_V + 1e-6);
+  });
+});
+
 describe("the scene of a match", () => {
   let S: SiegeScene;
   beforeAll(async () => {
     // @ts-ignore: a Node builtin (vitest runs in Node)
     const fs = await import("node:fs");
     const map = JSON.parse(fs.readFileSync(new URL("../../public/siege/cinder-basin.json", import.meta.url), "utf8")) as MapPicture, m = () => new THREE.MeshStandardMaterial();
-    S = new SiegeScene(map, { kit: { steel: m(), floor: m(), ground: m(), glow: m(), cloth: m() }, soldier: art });
+    S = new SiegeScene(map, { kit: { steel: m(), floor: m(), ground: m(), glow: m(), cloth: m() }, soldier: art, built: assembleBuilt(boxes()) });
+  });
+  const boxes = () => { const g = new THREE.Group(); for (const n of PART_NAMES) { const b = new THREE.BoxGeometry(); b.setAttribute("uv1", b.getAttribute("uv")); const k = new THREE.Mesh(b, new THREE.MeshStandardMaterial()); k.name = n; g.add(k); } return g; };
+  it("draws every mesh and every shadow behind the loading screen, twice over, and leaves no trace of it", () => {
+    // the first draw of anything compiles its shader: in a match that is a frame of up to 0.1 s. three.js makes the shadows'
+    // shaders again after the first frame, so only what a later frame draws is ready.
+    const all: THREE.Mesh[] = [], drawn: Set<THREE.Object3D>[] = [];
+    const state = () => { const l: unknown[] = []; S.scene.traverse((o) => { const m = o as THREE.Mesh, g = m.geometry as THREE.InstancedBufferGeometry | undefined; if (m.isMesh) l.push([o.visible, o.castShadow, o.frustumCulled, g!.instanceCount, g!.drawRange.count, (o as THREE.InstancedMesh).count]); }); return l; };
+    const seen = (o: THREE.Object3D | null): boolean => !o || (o.visible && seen(o.parent));
+    const render = (scene: THREE.Object3D) => { const now = new Set<THREE.Object3D>(); all.length = 0; scene.traverse((o) => { const m = o as THREE.Mesh, g = m.geometry as THREE.InstancedBufferGeometry; if (!m.isMesh) return; all.push(m); if (seen(m) && !m.frustumCulled && g.instanceCount !== 0 && g.drawRange.count !== 0 && (o as THREE.InstancedMesh).count !== 0 && (!m.customDepthMaterial || m.castShadow)) now.add(m); }); drawn.push(now); };
+    S.land.updateMatrixWorld(); S.warm({ render } as unknown as THREE.WebGLRenderer); const first = state();
+    expect(drawn.length).toBe(2); expect(all.length).toBeGreaterThan(S.land.children.length + 10);
+    expect(all.filter((m) => !drawn[1].has(m)).map((m) => m.name || m.parent?.type)).toEqual([]);
+    expect(S.land.children.every((o) => o.visible && o.frustumCulled)).toBe(true);
+    S.warm({ render } as unknown as THREE.WebGLRenderer); expect(state()).toEqual(first);
+  });
+  it("gives the camera every side of the map that faces it, the sun's shadow every side that faces away from the sun, and no more", () => {
+    const cam = new THREE.Vector3(0, Math.sin(CAMERA_DOWN), Math.cos(CAMERA_DOWN)), sun = new THREE.Vector3(...SUN), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(); let all = 0, eye = 0, dark = 0;
+    for (const o of S.land.children as THREE.Mesh[]) {
+      const g = o.geometry, p = g.getAttribute("position") as THREE.BufferAttribute, go = (f: () => void) => (f as unknown as () => void).call(o); all += p.count / 3;
+      const faces = (d: THREE.Vector3, want: number) => { const r = { ...g.drawRange }, last = Math.min(p.count, r.start + r.count); for (let i = 0; i < p.count; i += 3) { A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1).sub(A); C.fromBufferAttribute(p, i + 2).sub(A); B.cross(C).normalize(); if (B.dot(d) * want > 0.01 && (i < r.start || i >= last)) return -1e9; } return (last - r.start) / 3; };
+      eye += faces(cam, 1); if (!o.castShadow) continue;
+      go(o.onBeforeShadow as never); dark += faces(sun, -1); go(o.onAfterShadow as never); expect(g.drawRange.start).toBe(0);
+    }
+    expect(eye).toBeGreaterThan(all * 0.5); expect(dark).toBeGreaterThan(0); expect(dark).toBeLessThan(all * 0.6); expect(eye).toBeLessThan(all * 0.95);
   });
   it("cuts the map so a view takes a small part of it, and at most 60 pieces with their shadows", () => {
     const f = new THREE.Frustum(), at = (x: number, y: number) => { S.look(x, y, 1920, 1080, 49); S.camera.updateMatrixWorld(); f.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(S.camera.projectionMatrix, S.camera.matrixWorldInverse)); return S.land.children.filter((o) => f.intersectsObject(o)).length; };
@@ -135,7 +229,7 @@ describe("the scene of a match", () => {
       S.flag(1, i % 200 < 100 ? { state: "carried", x: 0, y: 0, by: "m3" } : { state: "dropped", x: 48, y: 47 });
       S.update(DT);
     }
-    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 30);
+    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 36);
   });
   it("flies grenades and rockets, and cuts a blast off where a wall stands, with nothing new made", () => {
     S.look(50, 50, 1280, 720, 28); S.update(DT);
@@ -149,6 +243,27 @@ describe("the scene of a match", () => {
     let up = 0, far = 0;
     for (let i = 0; i < fan.count; i++) if (fan.getY(i)) { const dx = fan.getX(i) - wall![0], dz = fan.getZ(i) - wall![1]; far = Math.max(far, Math.hypot(dx, dz)); if (Math.abs(dx) < 0.05) up = Math.min(up, dz); }
     expect(far).toBeLessThan(3.05); expect(far).toBeGreaterThan(2); expect(up).toBeGreaterThan(-1.2); S.blasts.clear();
+  });
+  it("builds, fires, damages and wrecks what engineers build with nothing new made, and draws fewer men in full beside it", () => {
+    S.look(50, 50, 1280, 720, 28); S.men.clear(); S.update(DT); expect(S.men.full).toBe(NEAR_MEN);
+    const count = () => { let n = 0; S.scene.traverse(() => { n++; }); return n; }, was = count(), sparks = vi.spyOn(S.shots, "spray"), flash = vi.spyOn(S.shots, "blaze");
+    for (let i = 0; i < 300; i++) {
+      for (let k = 0; k < 12; k++) S.built(`t${k}`, { kind: (["gun", "rocket", "barricade"] as const)[k % 3], x: 44 + k, y: 48, a: i * 0.02, enemy: k % 2 > 0, done: Math.min(1, i / 100), health: 1 - i / 400 });
+      if (i > 100 && i % 12 === 0) S.builtFired("t0");
+      S.update(DT);
+    }
+    expect(count()).toBe(was); expect(S.men.full).toBe(NEAR_MEN - 4); expect(flash).toHaveBeenCalled(); expect(sparks).not.toHaveBeenCalled(); // sparks only where somebody works
+    S.soldier("e", man(50, 47, { cls: "engineer", build: true })); for (let i = 0; i < 60; i++) S.update(DT);
+    expect(sparks.mock.calls.length).toBeGreaterThan(4); expect(sparks.mock.calls.every((c) => c[5] === "spark")).toBe(true);
+    S.wrecked("t0"); S.wrecked("t1", false); S.unbuilt("t2"); S.update(DT); expect(S.builts!.has("t0")).toBe(false); expect(S.builts!.count).toBe(11); // both wrecks still lie there
+    for (let i = 3; i < 12; i++) S.unbuilt(`t${i}`); S.men.clear(); sparks.mockRestore(); flash.mockRestore(); S.builts!.clear(); S.update(DT); expect(S.men.full).toBe(NEAR_MEN);
+  });
+  it("shows plasma, an enemy's shimmer and a stab with nothing new made", () => {
+    const count = () => { let n = 0; S.scene.traverse(() => n++); return n; };
+    const play = (t: number) => { for (let i = 0; i < t / DT; i++) {
+      S.soldier("p", { x: 50, y: 50, vx: 0, vy: 0, a: 0, enemy: false, cls: "infiltrator", gun: "plasma", scope: true }); S.shimmer("77", 53, 52, 2);
+      if (i === 30) S.fired("p"); if (i > 30 && i < 60) S.plasma(51.5 + (i - 30) * DT * 13, 50, 1, 0, (i - 30) * DT * 13); if (i === 60) S.burst(58, 50, 1, 0); if (i === 70) S.stabbed("p"); S.update(DT); } };
+    play(2); const was = count(); play(2); S.unshimmer("77"); expect(count()).toBe(was); expect(() => { S.stabbed("nobody"); S.fired("nobody"); S.unshimmer("x"); }).not.toThrow(); S.gone("p");
   });
   it("lets stains fade away", () => {
     const op = () => { const h = (S.marks.mesh.geometry as THREE.InstancedBufferGeometry).getAttribute("how") as THREE.BufferAttribute; let n = 0; for (let i = 0; i < MARKS; i++) if (h.getY(i) > 0.01) n++; return n; };

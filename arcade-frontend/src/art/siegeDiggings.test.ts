@@ -34,5 +34,5 @@ describe("The Diggings", () => {
     expect(worst).toBeLessThanOrEqual(16000); expect(worst).toBeGreaterThan(3000);
   });
   it("is cut in bigger squares than a map without earth", () => { expect(pieceOf(f)).toBe(26); expect(pieceOf({})).toBe(PIECE); });
-  it("the whole map leaves out what the camera never sees, and pillars stand by themselves", () => { const k = buildMap(f); expect(n(k)).toBeLessThan(110_000); expect(n(seenOnly(k))).toBe(n(k)); });
+  it("the whole map leaves out what the camera never sees, and pillars stand by themselves", () => { const k = buildMap(f); expect(n(k)).toBeLessThan(150_000); expect(n(seenOnly(k))).toBe(n(k)); });
 });

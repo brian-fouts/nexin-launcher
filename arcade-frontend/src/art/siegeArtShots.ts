@@ -1,11 +1,15 @@
 // Nexin Siege's rifle fire (docs/art/nexin-siege.md "Shots and effects"): a warm streak with a bright core and a dark
 // edge, at least 3 x 12 px at 1280 x 720, whose front is the bullet's real place; a muzzle flash of two frames; sparks on
-// metal, a small dark spray on a soldier. Everything from two fixed pools: nothing is allocated while it runs.
+// metal, a small dark spray on a soldier. A plasma bolt is a long white lance in a magenta skin with a thin tail: a
+// different shape and length, not only a different colour. Everything from fixed pools: nothing is allocated while it runs.
 import * as THREE from 'three'
 
 export const STREAK = { length: 0.62, width: 0.115, speed: 11 } as const
 export const FLASH_S = 2 / 60
-const BULLETS = 256, BITS = 360, FLASHES = 24
+/** the plasma rifle's: metres, metres a second, and the seconds its tail hangs in the air */
+export const LANCE = { length: 1.5, width: 0.1, speed: 13, tail: 0.3 } as const
+const LANCES = 16, FLARES = 12, FLARE_S = 0.12
+const BULLETS = 256, BITS = 360, FLASHES = 36
 
 const SPARK = new THREE.Color('#ffdb95'), HOT = new THREE.Color('#ff9a3c')
 
@@ -20,6 +24,9 @@ export class SiegeShots {
   private p = new Float32Array(BITS * 10); private pi = 0
   // x, y, z, angle, age, size
   private f = new Float32Array(FLASHES * 6).fill(9); private fi = 0
+  // plasma bolts told of this frame (x, y, z, dx, dz, run), and their flares: x, y, z, angle, age, size
+  private lance: THREE.InstancedMesh; private tail: THREE.InstancedMesh; private flare: THREE.InstancedMesh
+  private l = new Float32Array(LANCES * 6); private ln = 0; private g = new Float32Array(FLARES * 6).fill(9); private gi = 0
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private s = new THREE.Vector3(); private v = new THREE.Vector3()
   private seed = 1
 
@@ -37,7 +44,13 @@ export class SiegeShots {
       const f = new THREE.InstancedMesh(blaze(i), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }), FLASHES)
       f.renderOrder = 22; f.frustumCulled = false; f.count = 0; this.root.add(f); this.flash.push(f)
     }
+    const glow = (g: THREE.BufferGeometry, n: number, order: number) => { const i = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }), n); i.renderOrder = order; i.frustumCulled = false; i.count = 0; this.root.add(i); return i }
+    this.tail = glow(strips([[[0, 0.5, 0.55], [-1, 0.12, 0]]], ['#c04fd6']), LANCES, 20); this.lance = glow(strips(LANCE_SHAPE, LANCE_PAINT), LANCES, 21); this.flare = glow(burst(), FLARES, 22)
   }
+  /** a plasma bolt this frame: its point at (x, z), flying along (dx, dz), `run` metres from the muzzle */
+  bolt(x: number, y: number, z: number, dx: number, dz: number, run: number): void { if (this.ln < LANCES) { const d = Math.hypot(dx, dz) || 1; this.l.set([x, y, z, dx / d, dz / d, run], this.ln++ * 6) } }
+  /** plasma leaves a muzzle, or bursts where it hit (then it flies back along (dx, dz)) */
+  flares(x: number, y: number, z: number, dx: number, dz: number, size = 1): void { this.g.set([x, y, z, Math.atan2(dx, dz), 0, size], (this.gi++ % FLARES) * 6) }
   private r(): number { this.seed = (Math.imul(this.seed, 1103515245) + 12345) & 0x7fffffff; return this.seed / 0x7fffffff }
 
   /** fires from the muzzle along (dx, dz), `way` metres until it hits something */
@@ -73,8 +86,8 @@ export class SiegeShots {
     }
   }
   /** a rocket's flame, short and ragged, this frame only */
-  flame(x: number, y: number, z: number, dx: number, dz: number): void { const f = this.f, o = (this.fi++ % FLASHES) * 6; f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = Math.atan2(-dx, -dz); f[o + 4] = FLASH_S * 0.99; f[o + 5] = 1.1 + this.r() * 0.5 }
-  clear(): void { this.b.fill(0); this.p.fill(0); this.f.fill(9); this.on = 0; this.update(0) }
+  flame(x: number, y: number, z: number, dx: number, dz: number, size = 1): void { const f = this.f, o = (this.fi++ % FLASHES) * 6; f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = Math.atan2(-dx, -dz); f[o + 4] = FLASH_S * 0.99; f[o + 5] = (1.1 + this.r() * 0.5) * size }
+  clear(): void { this.b.fill(0); this.p.fill(0); this.f.fill(9); this.g.fill(9); this.on = this.ln = 0; this.update(0) }
 
   /** `onHit` is told where a bullet ended */
   update(dt: number, onHit?: (x: number, y: number, z: number, dx: number, dz: number) => void): void {
@@ -89,6 +102,17 @@ export class SiegeShots {
     for (let i = 0; i < this.on && n < BULLETS; i++) this.streak(n++, this.o, i * 7, (2 / 3) ** this.o[i * 7 + 5])
     this.on = 0
     this.edge.count = this.core.count = n; this.edge.instanceMatrix.needsUpdate = this.core.instanceMatrix.needsUpdate = true
+    this.lance.count = this.tail.count = this.ln
+    for (let i = 0; i < this.ln; i++) {
+      const o = i * 6, a = this.l, run = a[o + 5], len = Math.min(LANCE.length, Math.max(0.3, run)), tail = Math.min(LANCE.speed * LANCE.tail, Math.max(0, run - len * 0.8))
+      this.q.setFromEuler(this.e.set(0, Math.atan2(a[o + 3], a[o + 4]), 0)); this.lance.setMatrixAt(i, this.m.compose(this.v.set(a[o], a[o + 1], a[o + 2]), this.q, this.s.set(1, 1, len / LANCE.length)))
+      this.v.x -= a[o + 3] * len * 0.8; this.v.z -= a[o + 4] * len * 0.8; this.tail.setMatrixAt(i, this.m.compose(this.v, this.q, this.s.set(0.1, 1, tail)))
+    }
+    if (this.ln) this.lance.instanceMatrix.needsUpdate = this.tail.instanceMatrix.needsUpdate = true
+    this.ln = 0
+    let u = 0
+    for (let i = 0; i < FLARES; i++) { const o = i * 6, a = this.g, t = a[o + 4] / FLARE_S; if (t >= 1) continue; const s = a[o + 5] * (0.55 + 0.6 * Math.sqrt(t)) * (t > 0.6 ? (1 - t) * 2.5 : 1); this.flare.setMatrixAt(u++, this.m.compose(this.v.set(a[o], a[o + 1], a[o + 2]), this.q.setFromEuler(this.e.set(0, a[o + 3], 0)), this.s.set(i % 2 ? s : -s, 1, s))); a[o + 4] += dt }
+    this.flare.count = u; if (u) this.flare.instanceMatrix.needsUpdate = true
     let k = 0, w = 0
     for (let i = 0; i < BITS; i++) {
       const o = i * 10, p = this.p, blood = p[o + 9] === 2
@@ -114,6 +138,22 @@ export class SiegeShots {
     this.core.setMatrixAt(n, this.m.compose(this.v, this.q, this.s.set(STREAK.width, 1, len)))
   }
   dispose(): void { for (const o of this.root.children) { const m = o as THREE.Mesh; m.geometry.dispose(); (m.material as THREE.Material).dispose() } this.root.removeFromParent() }
+}
+
+/** the lance, point first: a dark edge, its magenta skin and the white core, each as [place along it, half its width] */
+const LANCE_SHAPE = [[[0.06, 0], [-0.2, 0.15, 0.8], [-1.05, 0.13, 0.7], [-1.6, 0]], [[0.02, 0], [-0.22, 0.105], [-1.0, 0.09], [-1.55, 0]], [[-0.05, 0], [-0.25, 0.052], [-0.9, 0.045], [-1.3, 0]]], LANCE_PAINT = ['#33123c', '#e06cf0', '#ffffff']
+/** flat shapes one over the other, drawn with their width across the screen's ground; each place: along, half width, how solid */
+function strips(shapes: number[][][], paint: string[]): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], c = new THREE.Color()
+  shapes.forEach((s, i) => { c.set(paint[i]); for (let k = 0; k + 1 < s.length; k++) { const [a, w, o = 1] = s[k], [b, v, p = 1] = s[k + 1]; for (const [x, z, t] of [[-w, a, o], [w, a, o], [v, b, p], [-w, a, o], [v, b, p], [-v, b, p]]) { pos.push(x, 0, z); col.push(c.r, c.g, c.b, t) } } })
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); return g
+}
+/** plasma at a muzzle or where it hit: a soft uneven blot thrown forward, white in the middle, gone to nothing at its edge */
+function burst(): THREE.BufferGeometry {
+  const N = 20, pos: number[] = [], col: number[] = [], C = [[1, 1, 1, 1], [0.96, 0.62, 1, 0.9], [0.74, 0.16, 0.86, 0.5], [0.6, 0.08, 0.72, 0]], R = [0, 0.3, 0.62, 1]
+  const at = (i: number, k: number): number[] => { const a = ((i % N) / N) * Math.PI * 2, r = (0.17 + 0.3 * Math.max(0, Math.cos(a)) ** 2) * (1 + 0.16 * Math.sin(a * 3 + 1) + 0.13 * Math.sin(a * 5 + 2.4)) * R[k]; return [Math.sin(a) * r, 0, Math.cos(a) * r] }
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) for (const [a, b] of [[i, k], [i, k + 1], [i + 1, k + 1], [i, k], [i + 1, k + 1], [i + 1, k]]) { pos.push(...at(a, b)); col.push(...C[b]) }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); return g
 }
 
 /** A muzzle flash: a small ragged tongue of light, hot at the muzzle and gone to nothing at its edge; no two alike. */

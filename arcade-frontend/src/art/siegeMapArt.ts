@@ -2,21 +2,23 @@
 // siegeKitGeometry.ts, each base's own landmark, the safe areas' pads, the boulders, and the basin's rim past the edge.
 // No three.js. siegeScene.ts cuts it into pieces and draws them. docs/art/nexin-siege.md "Bases", "Walls never hide a
 // soldier unfairly". World metres: x east, z south (the map's y), y up; the map's corner is at 0, 0.
+import { SCOPE_M } from "./siegeArtScope";
 import { KERB, LOW, OPEN, SILL, SiegeMap, WALL, type MapFile } from "../games/siegeMapLogic";
 import { COVER_H, KERB_H, PAINT, PROP_SIZE, WALL_H, boulder, box, buildBase, cross, hex, mul, newKit, quad, rnd, rock, rod, tri, unit, type Kit, type Prop, type PropKind, type RGB, type V3 } from "./siegeKitGeometry";
 import { socket } from "./siegeKitFlag";
+import { STREW, landmark, relatives, type LandKind } from "./siegeLand";
 import { diggings, isPillar } from "./siegeDiggings";
 import { seenOnly } from "./siegeKitEarth";
 
-export interface Base { id: string; mark: number[]; doors?: number[][]; workshop?: number[] }
+export interface Base { id: string; x?: number; y?: number; mark: number[]; doors?: number[][]; workshop?: number[] }
 /** the map file with what only the art reads */
 export interface MapPicture extends MapFile { bases?: Base[]; places?: number[][] }
 /** x, z, width, depth in cells */
 export type Rect = [number, number, number, number];
-export type Landmark = { kind: "vault" | "cistern" | "dynamo" | "stacks" | "masts"; at: Rect };
+export type Landmark = { kind: "vault" | "cistern" | "dynamo" | "stacks" | "masts" | LandKind; at: Rect };
 
 /** which landmark each base is known by; a base that isn't here keeps plain walls */
-const KNOWN: Record<string, Landmark["kind"]> = { centre: "vault", west: "cistern", east: "dynamo", south: "stacks", north: "masts" };
+const KNOWN: Record<string, Landmark["kind"]> = { centre: "vault", west: "cistern", east: "dynamo", south: "stacks", north: "masts", "west-nest": "crane", "east-nest": "silo", "north-nest": "drill", wheelhouse: "wheel", camp: "stack" };
 const inside = (x: number, z: number, [a, b, w, d]: readonly number[]) => x >= a && z >= b && x < a + w && z < b + d;
 const S = (h: string) => hex(h, 0.61);
 
@@ -56,7 +58,7 @@ export function landmarks(f: MapPicture, m = new SiegeMap(f)): Landmark[] {
   return (f.bases ?? []).flatMap((b): Landmark[] => {
     const kind = KNOWN[b.id];
     if (!kind) return [];
-    return kind === "masts" ? [{ kind, at: b.mark as Rect }] : blocks(m, b.mark).filter((r) => r[2] * r[3] >= 10).map((at) => ({ kind, at }));
+    return kind === "masts" || kind === "wheel" ? [{ kind, at: b.mark as Rect }] : blocks(m, b.mark).filter((r) => r[2] * r[3] >= 10).map((at) => ({ kind, at }));
   });
 }
 
@@ -102,6 +104,8 @@ function soft(x: number, z: number, c: number): number {
   const i = Math.floor(x / c), j = Math.floor(z / c), e = (v: number) => v * v * (3 - 2 * v), u = e(x / c - i), v = e(z / c - j);
   return (rnd(i, j, c) * (1 - u) + rnd(i + 1, j, c) * u) * (1 - v) + (rnd(i, j + 1, c) * (1 - u) + rnd(i + 1, j + 1, c) * u) * v;
 }
+/** m: how much further a scope looks past the edge (siegeArtScope.ts) */
+const FAR = SCOPE_M;
 function terrain(kit: Kit, n: number, out: number): void {
   const st = 2.5, a0 = -Math.ceil(out / st) * st, a1 = n - a0, g = kit.ground, e = 0.3;
   // (its picture is moved by 64 whole tiles: nothing to see, but siegeEarth.ts knows the soil from the stones by it)
@@ -118,9 +122,11 @@ function terrain(kit: Kit, n: number, out: number): void {
     const next = 1 + rnd(side, i, 1) * 1.5;
     t += (r + next) * (0.55 + 0.17 * rnd(side, i, 3)); r = next; // shoulder to shoulder: nothing to squeeze through
   }
-  for (let i = 0; i < 330; i++) {
-    const x = a0 + rnd(i, 1, 60) * (a1 - a0), z = a0 + rnd(i, 2, 60) * (a1 - a0), d = Math.hypot(Math.max(-x, 0, x - n), Math.max(-z, 0, z - n));
-    if (d < 4) continue;
+  // the far belt is only ever seen through a scope: half as many stones for its size, and the near ones stay where they are
+  const b0 = Math.min(0, a0 + FAR), b1 = n - b0, more = Math.round(330 * (((a1 - a0) / (b1 - b0)) ** 2 - 1));
+  for (let i = 0; i < 330 + more; i++) {
+    const near = i < 330, lo = near ? b0 : a0, w = near ? b1 - b0 : a1 - a0, x = lo + rnd(i, 1, 60) * w, z = lo + rnd(i, 2, 60) * w, d = Math.hypot(Math.max(-x, 0, x - n), Math.max(-z, 0, z - n));
+    if (d < 4 || (!near && x > b0 && x < b1 && z > b0 && z < b1)) continue;
     const r = 0.7 + rnd(i, 3, 60) * 2.2;
     const k = newKit(); rock(k, 0, 0, r, 3000 + i);
     const y = land(x, z, n) - 0.15, p = k.ground.pos; // the kit's boulder, lifted onto the slope
@@ -274,7 +280,7 @@ function masts(kit: Kit, at: Rect, m: SiegeMap): void {
 }
 
 /** A workshop's bay: rails for the gantry, an edge of yellow bars, posts at both gates. */
-function bay(kit: Kit, b: Base): void {
+function bay(kit: Kit, b: Base, sign = 1): void {
   const [x, z] = b.workshop!, Y = PAINT.trim, hx = 2.1, hz = 3.4, gates = (b.doors ?? []).filter((d) => d[2] === 6 && Math.abs(d[0] + 3 - x) < 2);
   for (let i = 0; i < 26; i++) { // bars all the way round
     const side = i < 9 ? 0 : i < 18 ? 1 : i < 22 ? 2 : 3, k = side < 2 ? (i % 9) - 4 : ((i - 18) % 4) - 1.5;
@@ -284,14 +290,45 @@ function bay(kit: Kit, b: Base): void {
   }
   const ends = gates.map((d) => d[1] + 0.5), z0 = Math.min(z - 4, ...ends) + 0.7, z1 = Math.max(z + 4, ...ends) - 0.7;
   for (const s of [-1, 1]) { box(kit, x + s * 1.45, 0, (z0 + z1) / 2, 0.3, 0.012, z1 - z0, PAINT.dark); for (const q of [-0.07, 0.07]) box(kit, x + s * 1.45 + q, 0, (z0 + z1) / 2, 0.05, 0.035, z1 - z0, PAINT.metal, { top: PAINT.edge }); }
+  shop(kit, x, z, gates.some((d) => d[1] < z), gates.some((d) => d[1] > z), sign);
   for (const [gx, gz, w] of gates) for (const px of [gx - 0.18, gx + w + 0.18]) {
     box(kit, px, 0, gz + 0.78, 0.36, WALL_H + 0.14, 0.52, PAINT.dado, { bevel: 0.04, foot: 0.6, top: Y, edge: Y });
     for (let i = 0; i < 3; i++) box(kit, px, 0.5 + i * 0.55, gz + 1.052, 0.26, 0.24, 0.024, i === 1 ? mul(Y, 0.8) : Y);
   }
 }
 
+/** What makes the hall a workshop: the floor lifts the car's parts come up on, oil, tools laid out on mats, and a cogwheel with a
+ *  spanner painted on the floor inside each gate. All of it flat, so the car and everybody else walks over it. */
+function shop(kit: Kit, x: number, z: number, north: boolean, south: boolean, sign = 1): void {
+  const Y = mul(PAINT.trim, 0.9), C = mul(Y, sign), flat = (px: number, pz: number, w: number, d: number, c: RGB, h = 0.01) => box(kit, px, 0, pz, w, h, d, c);
+  const lift = (px: number, pz: number, w: number, d: number) => { // two dark leaves in a bright frame
+    flat(px, pz, w, d, PAINT.edge, 0.008); const wide = w > d;
+    for (const s of [-1, 1]) { const lx = px + (wide ? (s * w) / 4 : 0), lz = pz + (wide ? 0 : (s * d) / 4); flat(lx, lz, wide ? w / 2 - 0.07 : w - 0.1, wide ? d - 0.1 : d / 2 - 0.07, mul(PAINT.dark, 0.8), 0.014); flat(lx - (wide ? s * 0.1 : 0), lz - (wide ? 0 : s * 0.1), wide ? 0.06 : w * 0.3, wide ? d * 0.3 : 0.06, Y, 0.018); }
+  };
+  lift(x, z - 2.88, 3.6, 0.95); lift(x, z + 2.88, 3.6, 0.95); lift(x - 1.78, z, 0.55, 4.5); lift(x + 1.78, z, 0.55, 4.5);
+  for (let i = 0; i < 9; i++) { // oil under where the car stands
+    const a = rnd(i, 1, 51) * 6.28, r = Math.sqrt(rnd(i, 2, 51)) * 1.1, s = 0.12 + rnd(i, 3, 51) * 0.3, px = x + Math.cos(a) * r * 0.8, pz = z + Math.sin(a) * r * 1.6, n = 9;
+    for (let k = 0; k < n; k++) { const u = (k / n) * 6.283, v = ((k + 1) / n) * 6.283, e = (q: number) => s * (0.75 + 0.4 * rnd(i, q % n, 52)); tri(kit, "steel", [px, 0.009, pz], [px + Math.cos(v) * e(k + 1), 0.009, pz + Math.sin(v) * e(k + 1)], [px + Math.cos(u) * e(k), 0.009, pz + Math.sin(u) * e(k)], [0.012, 0.011, 0.01]); }
+  }
+  for (const s of [north ? -1 : 0, south ? 1 : 0]) {
+    if (!s) continue;
+    const cz = z + s * 6.1, N = 10, R = 0.92; // the cogwheel: a ring and its teeth, with a spanner across it
+    for (let k = 0; k < N * 2; k++) {
+      const a = (k / (N * 2)) * 6.2832, b = ((k + 1) / (N * 2)) * 6.2832, out = k % 2 ? R : R * 1.24, at = (q: number, r: number): V3 => [x + Math.cos(q) * r, 0.012, cz + Math.sin(q) * r];
+      quad(kit, "steel", at(b, R * 0.7), at(b, out), at(a, out), at(a, R * 0.7), mul(C, 0.8 + 0.25 * rnd(k, 5, 53)));
+    }
+    const bar = (u0: number, u1: number, v0: number, v1: number) => { const c = 0.7071, at = (u: number, v: number): V3 => [x + (u - v) * c, 0.013, cz + (u + v) * c]; quad(kit, "steel", at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0), C); };
+    bar(-0.34, 0.34, -0.09, 0.09); for (const e of [-1, 1]) { bar(Math.min(e * 0.34, e * 0.46), Math.max(e * 0.34, e * 0.46), -0.19, 0.19); for (const q of [-1, 1]) bar(Math.min(e * 0.46, e * 0.58), Math.max(e * 0.46, e * 0.58), Math.min(q * 0.08, q * 0.19), Math.max(q * 0.08, q * 0.19)); }
+  }
+  for (const [mx, mz, n] of [[x + 2.75, z + 2.6, 0], [x + 2.75, z - 4.3, 7]]) { // spanners, a hammer and a box of bolts on a mat
+    flat(mx, mz, 0.8, 1.15, [0.02, 0.022, 0.024], 0.012);
+    for (let i = 0; i < 4; i++) { const pz = mz - 0.42 + i * 0.2, l = 0.34 + i * 0.06; box(kit, mx - 0.05, 0.01, pz, l, 0.03, 0.05, PAINT.metal, { top: PAINT.edge }); for (const e of [-1, 1]) box(kit, mx - 0.05 + (e * l) / 2, 0.01, pz, 0.09, 0.035, 0.12, PAINT.metal, { top: PAINT.edge }); }
+    box(kit, mx - 0.08, 0.01, mz + 0.42, 0.46, 0.04, 0.05, mul(Y, 0.9)); box(kit, mx - 0.3, 0.01, mz + 0.42, 0.1, 0.08, 0.2, PAINT.metal, { top: PAINT.edge }); box(kit, mx + 0.24, 0.01, mz + 0.36 - n * 0.01, 0.2, 0.1, 0.26, mul(Y, 0.9), { top: PAINT.dark });
+  }
+}
+
 /** The whole map. `out`: metres of land drawn past the edge; the file says how much can ever be seen. */
-export function buildMap(f: MapPicture, out = Math.max(f.landscape, 28) + 12): Kit {
+export function buildMap(f: MapPicture, out = Math.max(f.landscape, 28) + 12 + FAR): Kit {
   const kit = newKit(), m = new SiegeMap(f), rocks = rockCells(f, m), marks = landmarks(f, m), safe = (p: readonly [string, number, number]) => f.safe.find((s) => inside(p[1], p[2], s));
   terrain(kit, m.size, out);
   boulders(kit, f, m, rocks);
@@ -305,11 +342,12 @@ export function buildMap(f: MapPicture, out = Math.max(f.landscape, 28) + 12): K
     else if (k.kind === "cistern") cistern(kit, k.at);
     else if (k.kind === "dynamo") dynamo(kit, k.at);
     else if (k.kind === "stacks") stacks(kit, k.at, i);
-    else masts(kit, k.at, m);
+    else if (k.kind === "masts") masts(kit, k.at, m);
+    else landmark(kit, k.kind, k.at, marks.findIndex((q) => q.kind === k.kind) === i);
     // a thin wall that runs into the block from the north closes up to it over the kerb
     if (k.kind !== "masts") for (let x = k.at[0]; x < k.at[0] + k.at[2]; x++) if (m.at(x, k.at[1] - 1) === WALL) box(kit, x + 0.5, KERB_H, k.at[1] + 0.3, 0.6, WALL_H - KERB_H, 0.62, PAINT.face, { foot: 0.7, top: PAINT.top });
   });
-  for (const b of f.bases ?? []) if (b.workshop) bay(kit, b);
+  for (const b of f.bases ?? []) { if (b.workshop) bay(kit, b, f.earth ? 0.41 : 1); const k = KNOWN[b.id]; if (k in STREW) relatives(kit, k as LandKind, b.x!, b.y!); }
   diggings(kit, f, m);
   const flags = Number((f.mode as { flags?: number }).flags ?? 0);
   for (const [x, z] of (f.places ?? []).slice(0, flags)) socket(kit, x, z);

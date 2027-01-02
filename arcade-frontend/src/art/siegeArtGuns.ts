@@ -1,20 +1,21 @@
 // Nexin Siege: every gun and carried thing a soldier can have in his hands, as the art needs it (docs/art/nexin-siege.md
 // "Classes"; names and seconds from docs/arcade/nexin-siege-balance.md section 4). Numbers only. The shapes are ours:
 // one file and one atlas, /models/siege/arms.glb.
-export type SoldierClass = 'rifleman' | 'heavy' | 'medic'
-export const CLASSES: readonly SoldierClass[] = ['rifleman', 'heavy', 'medic']
-export const GUNS = ['rifle', 'battle', 'smg', 'shotgun', 'hmg', 'launcher', 'pistol'] as const
+export type SoldierClass = 'rifleman' | 'heavy' | 'medic' | 'engineer' | 'infiltrator'
+export const CLASSES: readonly SoldierClass[] = ['rifleman', 'heavy', 'medic', 'engineer', 'infiltrator']
+export const GUNS = ['rifle', 'battle', 'smg', 'shotgun', 'hmg', 'launcher', 'pistol', 'plasma'] as const
 export type GunName = (typeof GUNS)[number]
-/** what the hands hold in place of a gun: the medic's tool and the kit anybody can buy */
-export type ToolName = 'injector' | 'medkit'
+/** what the hands hold in place of a gun: the medic's tool, the kit anybody can buy, the engineer's build tool,
+ *  the infiltrator's blade, and his plasma rifle with its legs out while he looks through the scope */
+export type ToolName = 'injector' | 'medkit' | 'welder' | 'blade' | 'plasma-scoped'
 /** drawn in flight or on the ground */
 export type FlyerName = 'grenade' | 'rocket'
 export type ArmName = GunName | ToolName | FlyerName
-export const ARM_NAMES: readonly ArmName[] = [...GUNS, 'injector', 'medkit', 'grenade', 'rocket']
+export const ARM_NAMES: readonly ArmName[] = [...GUNS, 'injector', 'medkit', 'welder', 'blade', 'plasma-scoped', 'grenade', 'rocket']
 /** the gun each class starts with */
-export const START_GUN: Record<SoldierClass, GunName> = { rifleman: 'rifle', heavy: 'hmg', medic: 'smg' }
-/** the armour each class starts with: 0 light vest, 1 combat, 2 plate */
-export const START_ARMOUR: Record<SoldierClass, 0 | 1 | 2> = { rifleman: 0, heavy: 1, medic: 0 }
+export const START_GUN: Record<SoldierClass, GunName> = { rifleman: 'rifle', heavy: 'hmg', medic: 'smg', engineer: 'smg', infiltrator: 'smg' }
+/** the armour each class starts with: 0 light vest, 1 combat, 2 plate (an infiltrator has none: 0 is how he looks without) */
+export const START_ARMOUR: Record<SoldierClass, 0 | 1 | 2> = { rifleman: 0, heavy: 1, medic: 0, engineer: 0, infiltrator: 0 }
 
 /** off: where the grip is held, metres to the left, up and ahead of the rifle's at the shoulder; kick: the gun's jump
  *  over the rifle's; flash: the muzzle's over the rifle's; reload: seconds; mag: the left hand leaves for the magazine */
@@ -27,10 +28,16 @@ export const GUN_ART: Record<GunName | ToolName, GunArt> = {
   hmg: { off: [-0.1, -0.34, 0.02], kick: 0.9, flash: 1.45, reload: 4, mag: true },
   launcher: { off: [-0.12, 0.1, 0.16], kick: 2, flash: 1.6, reload: 2, mag: true },
   pistol: { off: [0.06, 0.04, 0.24], kick: 0.9, flash: 0.7, reload: 1.2, mag: true },
+  plasma: { off: [0, 0, 0], kick: 1.9, flash: 1.5, reload: 3, mag: true },
+  'plasma-scoped': { off: [0, 0, 0], kick: 1.9, flash: 1.5, reload: 3, mag: true },
+  blade: { off: [0.03, -0.16, 0.2], kick: 0, flash: 0, reload: 2, mag: false },
   injector: { off: [0.06, -0.1, 0.24], kick: 0, flash: 0, reload: 2, mag: false },
   medkit: { off: [0.1, -0.22, 0.14], kick: 0, flash: 0, reload: 2, mag: false },
+  welder: { off: [0.08, -0.26, 0.24], kick: 0, flash: 0, reload: 2, mag: false },
 }
 /** s: a throw from the swing to the gun back in both hands, and when the grenade leaves the hand */
 export const THROW_S = 0.7, THROW_OUT = 0.13
+/** s: one blow with the blade, and when it lands */
+export const STAB_S = 0.55, STAB_HIT = 0.18
 /** s: one squeeze of the injector after another */
 export const PUMP_S = 0.9

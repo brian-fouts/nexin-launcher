@@ -107,10 +107,14 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
+#   99aea7bb5ab6b606b1111c76820b148e95de4e461c5b15961cb43b80732418a1  siege/engineer-mask.png
+#   e62a2f498cf64b1aa65950f86c2a39c9d4b5b7e3a3627de92c79628c82957158  siege/engineer.glb
 #   98904a260c4e1572eed7ad2920e801b48eca6fea1eac496072bafba03c5eee60  siege/heavy-mask.png
 #   99b3f6f1124e873f26e3bb39fb1c92dec6f0a552357019edb92cea025bf575ae  siege/heavy.glb
+#   8e0ec894ec0a59cbade336c439942d5a3a69392cc378a34874e372e4f09a67ee  siege/infiltrator-mask.png
+#   bd49d455cf0bc1303d2fa60079744c866eaecdf3829853e819546e61b7c6264c  siege/infiltrator.glb
 #   eec1538c93949fd57d445545e087e6daeaef83f25e69b74170fe14a26ca82283  siege/medic-mask.png
 #   bf78b2d8501dc942f98d4a4d36c45e6dfefa4e86a3aa7b5d63a0213363f401cc  siege/medic.glb
 #   77a54bf9adf9f83a3fbbd8f48716c33fbc2b04e44b1d3a5c722d341cbae9d484  siege/soldier-mask.png
 #   f5ed6553a879a3937cf807b70ab84ec860ad1bd0aafaf74dcca42b10889f34d5  siege/soldier.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:6131d4688d80f55d67e030702cc9ce016ce8bc305872364c22e592dedcdd5b3e
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:07f7839ce141a60c492c2087b4e319bfa5fb5b78dcac70f03569ba72a56f0d6b

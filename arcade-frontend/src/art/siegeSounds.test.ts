@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL, SHOT } from "./siegeSounds";
+import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL, SHOT, WELD_S, WORK_S, GIVES_AWAY, ENGINES } from "./siegeSounds";
 
 type Said = { name: string; vol: number; pan?: number };
 const make = () => { const said: Said[] = [], s = new SiegeSounds((name, o) => { said.push({ name, ...o }); }, async () => {}); s.ear(50, 50, 20, 13); return { s, said }; };
@@ -36,6 +36,23 @@ describe("Nexin Siege's sounds", () => {
     expect(said.map((a) => a.name.split("|")[0])).toEqual(["ns_shotgun1", "ns_reload_short", "ns_reload_long", "ns_reload", "ns_buy"]);
     said.length = 0; for (let i = 0; i < 9; i++) s.at("shot", 51, 50); s.at("boom", 52, 50); s.update(0.02);
     expect(said[0].name).toContain("ns_boom");
+  });
+  it("keeps an engineer's tool going without piling up", () => {
+    const { s, said } = make();
+    for (let i = 0; i < 180; i++) { s.weld("e", 50, 50, true); s.update(1 / 60); }
+    expect(said.length).toBe(Math.ceil(3 / WELD_S)); expect(said.every((a) => a.name.startsWith("ns_weld1"))).toBe(true);
+  });
+  it("lets a workshop and an engine be heard past the edge of the view, and nothing else", () => {
+    const { s, said } = make(), x = 70 + GIVES_AWAY * 0.7;
+    for (let i = 0; i < 120; i++) { s.work("c", x, 50); s.at("shot", x, 50); s.update(1 / 60); }
+    expect(said.length).toBe(Math.ceil(2 / WORK_S)); expect(said.every((a) => a.name.startsWith("ns_work1"))).toBe(true);
+  });
+  it("runs an engine while somebody drives, louder with speed, two cars at most, and stops it after", () => {
+    const loops: { n: string; vol: number; off: boolean }[] = [], s = new SiegeSounds(() => {}, async () => {}, (n) => { const l = { n, vol: 0, off: false }; loops.push(l); return { set: (v: number) => { l.vol = v; }, stop: () => { l.off = true; }, get vol() { return l.vol; } }; });
+    s.ear(50, 50, 20, 13); const go = (t: number, v: number) => { for (let i = 0; i < t * 60; i++) { for (let k = 0; k < 4; k++) s.engine(`c${k}`, 50 + k * 4, 50, v); s.update(1 / 60); } }, sum = (n: string) => loops.filter((l) => l.n === n).reduce((a, l) => a + l.vol, 0);
+    go(1, 0); expect(loops.length).toBe(ENGINES * 2); expect(sum("ns_cardrive")).toBe(0); const idle = sum("ns_caridle"); expect(idle).toBeGreaterThan(0.2);
+    go(1, 11); expect(sum("ns_cardrive")).toBeGreaterThan(idle); expect(sum("ns_caridle")).toBeLessThan(idle);
+    for (let i = 0; i < 180; i++) s.update(1 / 60); expect(loops.every((l) => l.off)).toBe(true);
   });
   it("uses the flag the owner approved and its own clips for the rest", () => {
     const { s, said } = make();
