@@ -172,6 +172,8 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > "to be clear, anyone can sneak up from behind and not be seen. attacking breaks invisibility. the infiltrator is able
   > to get behind a person more easily because they move fast and have stealth. but in general if an enemy is behind you,
   > then you don't see them"
+  >
+  > "you see allies behind you. and if an ally sees the enemy, lets say that you do too"
 - 2027-01-02, two types of turrets:
   > "there are 2 types of turrets: automatic and player controlled. automatic turrets will fight enemies within range and
   > line of sight. player controlled are basically vehicles that cannot move. they only control the direction and when to
@@ -841,7 +843,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6b | **Ballistic and energy weapons** | Buy ammo; energy core; plasma sniper without ammo; then the plasma rifle and carbine, once their models and sounds are made | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
 | 6c | **Grenades and the pulse** | A repelling pulse (heavies hold 2 charges, everyone else 1) that flings enemy projectiles away, grenades too. Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
-| 6c2 | **No eyes in the back** | You see enemies only in front of you and to your sides, not behind; everybody can be sneaked up on. Right after 6c | game-designer, cto, game-dev | same |
+| 6c2 | **No eyes in the back** | You see enemies only in front of you and to your sides, not behind; everybody can be sneaked up on. Allies are always seen, and what one of them sees, you see too. Right after 6c | game-designer, cto, game-dev | same |
 | 6d | **Supplies in buildings** | Ammo, grenades and pulse charges appear at random inside buildings nobody is in: seldom, but regularly | game-designer, game-dev, artist | same |
 | 6e | **Bounties** | A kill streak puts a price on your head that grows exponentially; the killing blow takes all of it | game-designer, game-dev | same |
 | 6f | **Weapon slots and hand to hand** | Everybody can hit in a 135 degree cone in front of him. A basic primary gun for each class; secondaries are the special ones: sniper (infiltrator), shotgun (rifleman), big cannon, ballistic or energy (heavy), and for now healing people (medic) and repairing what is built (engineer) | game-designer, game-dev, artist | same |
