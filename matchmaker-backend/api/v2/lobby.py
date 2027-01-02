@@ -25,6 +25,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from . import control, identity as ident, tickets
+from .launch import BUSY
 from .placement import NO_ROOM, NoRoom, place
 from .registry import REGISTRY, RuleError
 from .throttles import LobbyIdentityThrottle, LobbyIPThrottle, LobbyWriteThrottle
@@ -133,9 +134,10 @@ def _launch(lobby_id: str, token: str, now: float) -> str | None:
     except NoRoom:
         REGISTRY.finish_lobby_start(lobby_id, token, _now(), message=NO_ROOM)
         return NO_ROOM
-    except control.ControlError:
-        REGISTRY.finish_lobby_start(lobby_id, token, _now(), message=START_FAILED)
-        return START_FAILED
+    except control.ControlError as e:
+        message = BUSY if str(e) == BUSY else START_FAILED
+        REGISTRY.finish_lobby_start(lobby_id, token, _now(), message=message)
+        return message
     done = _now()
     REGISTRY.add_created_session(server=server, session_id=created["session_id"], settings=info["settings"],
                                  watchers_allowed=info["watchers_allowed"], creator=info["creator"]["identity_id"],

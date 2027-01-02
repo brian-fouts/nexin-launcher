@@ -234,6 +234,26 @@ check "gc: logs the sessions a stop ends" "stopping arcade-backend: its sessions
 unset -f ssh
 cd "$DIR/.."
 
+# Games that start on demand (docs/game-servers.md): no rollout; wait until new matches use the version
+on_demand game-backend; check "on demand: checkers" 0 $?
+on_demand arcade-backend; check "on demand: not the arcade" 1 $?
+SSH_LOG="$T/ssh-od.log"; N="$T/od"; export PUBLISH_POLL=0 PUBLISH_TRIES=4
+ssh() { echo "$*" >> "$SSH_LOG"; [[ "$*" != *"get cronjob"* ]] || { echo x >> "$N"; eval "$ANSWER"; }; }
+: > "$SSH_LOG"; : > "$N"; ANSWER='(( $(wc -l < "$N") < 3 )) && echo "i:2,i:1," || echo "i:2,i:2,"'
+out=$(wait_published game-backend 2>&1); check "on demand: waits until the new version is published" "0 3" "$? $(wc -l < "$N" | tr -d ' ')"
+check "on demand: then the always-running servers go, without waiting for their games" 1 \
+  "$(grep -c -- '-n checkers delete deploy/game-backend svc/game-backend --ignore-not-found --wait=false' "$SSH_LOG")"
+: > "$SSH_LOG"; : > "$N"; ANSWER='echo "i:2,i:1,i:2"'
+out=$(wait_published game-backend 2>&1); check "on demand: a version that can't be published fails the deploy at once" "1 1" "$? $(wc -l < "$N" | tr -d ' ')"
+: > "$N"; ANSWER='echo "i:2,,"'
+wait_published game-backend > /dev/null 2>&1; check "on demand: gives up when it takes too long" "1 4" "$? $(wc -l < "$N" | tr -d ' ')"
+: > "$N"; ANSWER='return 1'
+wait_published game-backend > /dev/null 2>&1; check "on demand: a cluster that doesn't answer is no success" 1 $?
+check "on demand: ... and nothing was removed" 0 "$(grep -c delete "$SSH_LOG")"
+cmd=$(grep -m1 'get cronjob' "$SSH_LOG"); mkdir -p "$T/kb"; printf '#!/bin/sh\nexit 0\n' > "$T/kb/kubectl"; chmod +x "$T/kb/kubectl"
+PATH="$T/kb:$PATH" "$DIR/ci/bin/ssh" -n x "${cmd#*orangepi@* }" > /dev/null 2>&1; check "on demand: the CI job's ssh takes the question" 0 $?
+unset -f ssh; unset PUBLISH_POLL PUBLISH_TRIES
+
 out=$("$DIR/deploy.sh" matchmaker-frontend 2>&1); check "from the Mac: refused, deploys run in CircleCI" 2 $?
 check "... and says how to deploy" 1 "$(grep -c 'deploys run in CircleCI' <<< "$out")"
 out=$(DEPLOY_LOCAL=1 "$DIR/deploy.sh" 2>&1); check "usage without services" 2 $?

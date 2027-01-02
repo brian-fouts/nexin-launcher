@@ -71,21 +71,47 @@ check "app pods pull with ecr-registry" "" \
   "$(q "$PODS | select(.spec.containers[0].image | test(\"dkr.ecr\")) | select((.spec.imagePullSecrets // []) | map(.name) | index(\"ecr-registry\") | not) | .name")"
 # A backend is <name>-backend, or one release of it: <name>-backend-<tag> (release-based deploys, docs/deploys.md)
 BACKEND='test("backend(-[0-9a-f]{7,40})?$")'
-check "backends: 5 of them; launcher, checkers, tower defense, holdem, arcade" "5" \
+check "backends that always run: launcher, tower defense, holdem, arcade" "4" \
   "$(q "[.[] | select(.kind == \"Deployment\" and (.metadata.name | $BACKEND)) | .metadata.labels.app // .metadata.name] | unique | length")"
 check "backends that aren't a fleet: single replica, replaced not rolled" "2 1 Recreate" \
   "$(q "[.[] | select(.kind == \"Deployment\" and (.metadata.name | $BACKEND) and (.metadata.name | IN($FLEETS) | not))] | \"\([map(.metadata.labels.app // .metadata.name) | unique[]] | length) \(map(\"\(.spec.replicas) \(.spec.strategy.type)\") | unique | join(\"|\"))\"")"
 check "backend probes send Host: localhost (ALLOWED_HOSTS)" "" \
-  "$(q "$PODS | select(.name | $BACKEND) | .spec.containers[0] | (.readinessProbe, .livenessProbe) | select(.httpGet.httpHeaders[0].value != \"localhost\") | .httpGet.path")"
-check "game-backend: only migrate runs before it starts (it registers itself)" "migrate" \
-  "$(q "$PODS | select(.name == \"game-backend\") | [.spec.initContainers[].name] | join(\" \")")"
-check "game-backend: CPU limit 1000m (bot search), requests 100m/192Mi, memory limit 512Mi (checkers-lobby R1)" \
-  "1000m 512Mi 100m 192Mi" \
+  "$(q "$PODS | select(.name | $BACKEND) | .spec.containers[0] | (.readinessProbe, .livenessProbe) | select(.) | select(.httpGet.httpHeaders[0].value != \"localhost\") | .httpGet.path")"
+check "game-backend: CPU limit 1000m (bot search), requests 100m/128Mi (one match: 73Mi measured), memory limit 512Mi (checkers-lobby R1)" \
+  "1000m 512Mi 100m 128Mi" \
   "$(q "$PODS | select(.name == \"game-backend\") | .spec.containers[0].resources | \"\\(.limits.cpu) \\(.limits.memory) \\(.requests.cpu) \\(.requests.memory)\"")"
 FLEET_POD='.[] | select(.kind == "Deployment" and (.metadata.name | IN('$FLEETS'))) | .spec.template.spec as $s | $s.containers[0] as $c | ($c.env | map({(.name): .value}) | add) as $e'
 fq() { q "$FLEET_POD | $1" | sort -u; }  # $s: the pod, $c: its server, $e: its settings
 check "fleets: new games are started on the pod's own address, in-cluster" "$(jq -r '.[] | "http://$(POD_IP):\(.port)/internal/ $(POD_IP) yes"' "$K/fleet/fleets.json" | sort)" \
   "$(fq '[$e.CONTROL_URL, $e.NEXIN_POD_IP, (if ($e.ALLOWED_HOSTS | endswith(",$(POD_IP)")) then "yes" else "no" end)] | join(" ")')"
+# Games that start on demand (docs/game-servers.md): a suspended CronJob is the template of their servers
+TITLES=$(jq -c '[.[] | select(.kind == "CronJob" and .metadata.labels["nexin.io/title"]) | {namespace: .metadata.namespace, deployment: .metadata.name, port: .spec.jobTemplate.spec.template.spec.containers[0].ports[0].containerPort}]' "$J")
+SERVED=$(jq -c --argjson t "$TITLES" '. + $t' "$K/fleet/fleets.json")  # every game with a router
+TITLE_POD='.[] | select(.kind == "CronJob" and .metadata.labels["nexin.io/title"]) | .metadata as $m | .spec as $cj | $cj.jobTemplate.spec as $j | $j.template.spec as $s | $s.containers[0] as $c | ($c.env | map({(.name): .value}) | add) as $e'
+tq() { q "$TITLE_POD | $1" | sort -u; }
+check "titles: checkers" "checkers/game-backend" "$(jq -r '.[] | "\(.namespace)/\(.deployment)"' <<< "$TITLES")"
+check "titles: never run by themselves" "true" "$(tq '$cj.suspend')"
+check "titles: a crashed match is not started again, a finished one is cleaned up" "0 Never Failed 120" "$(tq '"\($j.backoffLimit) \($s.restartPolicy) \($j.podReplacementPolicy) \($j.ttlSecondsAfterFinished)"')"
+check "titles: no time limit on a match (they may last for days)" "null null" "$(tq '"\($j.activeDeadlineSeconds) \($s.activeDeadlineSeconds)"')"
+check "titles: nothing runs before the server at each start (migrate is in the publish command)" "null yes" \
+  "$(tq '"\($s.initContainers) \(if ($m.annotations["nexin.io/publish"] | fromjson | join(" ") | contains("migrate --noinput && python manage.py announce " + $m.namespace + "/" + $m.name)) then "yes" else "no" end)"')"
+check "titles: one match on the pod's own address, and a stopping server waits for it" "1 \$(POD_IP) http://\$(POD_IP)/internal/ python -m nexin_game.drain 604800 30" \
+  "$(tq '[$e.NEXIN_CAPACITY, $e.NEXIN_POD_IP, ($e.CONTROL_URL | sub(":[0-9]+/"; "/")), $c.lifecycle.preStop.exec.command[], $s.terminationGracePeriodSeconds, $c.livenessProbe.terminationGracePeriodSeconds] | map(tostring) | join(" ")')"
+check "titles: players reach a server only through its own address" "" \
+  "$(q --argjson t "$TITLES" '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.backend.service.name | IN($t[].deployment)) | .path')"
+for host in game.loki-console.com checkers.loki-console.com; do
+  check "ingress $host: /p/ -> the match's server, / -> game-frontend" "/p/=game-router /=game-frontend" \
+    "$(q ".[] | select(.kind == \"Ingress\") | .spec.rules[] | select(.host == \"$host\") | [.http.paths[] | \"\(.path)=\(.backend.service.name)\"] | join(\" \")")"
+done
+START_NS=$(q '.[] | select(.kind == "Deployment" and .metadata.name == "starter") | .spec.template.spec.containers[0].env[] | select(.name == "NAMESPACES") | .value')
+check "starter: knows every title's namespace" "$(jq -r '[.[].namespace] | unique | join(",")' <<< "$TITLES")" "$START_NS"
+check "starter: two of them" 2 "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "starter") | .spec.replicas')"
+check "starter: may only start and remove servers, in those namespaces" "$(tr , '\n' <<< "$START_NS" | sed 's/$/ batch:cronjobs:get,list,patch batch:jobs:list,create,delete :pods:list/')" \
+  "$(q '.[] | select(.kind == "Role" and .metadata.name == "starter") | .metadata.namespace + " " + ([.rules[] | "\(.apiGroups[0]):\(.resources | join("+")):\(.verbs | join(","))"] | join(" "))')"
+check "starter: cluster-wide it may only list nodes" '[{"apiGroups":[""],"resources":["nodes"],"verbs":["list"]}]' "$(q -c '.[] | select(.kind == "ClusterRole" and .metadata.name == "starter-nodes") | .rules')"
+check "starter: only the launcher reaches it" '["matchmaker","matchmaker-backend",8080]' \
+  "$(q -c '.[] | select(.kind == "NetworkPolicy" and .metadata.name == "starter") | .spec.ingress[] | [.from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], .from[0].podSelector.matchLabels.app, .ports[0].port]')"
+check "starter: the launcher may reach it" 1 "$(q '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "matchmaker-backend-outgoing") | .spec.egress[] | select(.to[0].podSelector.matchLabels.app == "starter")] | length')"
 check "fleets: one game per server" "1" "$(fq '$e.NEXIN_CAPACITY')"
 check "fleets: a stopping server waits for its game, up to a week" "python -m nexin_game.drain 604800 /tmp/nexin-drain /tmp/nexin-status.json" \
   "$(fq '[$c.lifecycle.preStop.exec.command[], $s.terminationGracePeriodSeconds, $e.NEXIN_DRAIN_FILE, $e.NEXIN_STATUS_FILE] | join(" ")')"
@@ -94,12 +120,12 @@ check "fleets: a deploy never sets how many there are, and starts new ones befor
   "$(q '.[] | select(.kind == "Deployment" and (.metadata.name | IN('"$FLEETS"'))) | "\(.spec.replicas) \(.spec.strategy.type) \(.spec.strategy.rollingUpdate.maxUnavailable)"' | sort -u)"
 check "fleets: the autoscaler may scale each one and remove its pods, nothing else" "" \
   "$(q --slurpfile f "$K/fleet/fleets.json" '($f[0][] | {ns: .namespace, d: .deployment}) as $x | [.[] | select(.kind == "Role" and .metadata.name == "fleet-scaler" and .metadata.namespace == $x.ns) | .rules] | select(. != [[{apiGroups: ["apps"], resources: ["deployments/scale"], resourceNames: [$x.d], verbs: ["get", "patch"]}, {apiGroups: [""], resources: ["pods"], verbs: ["list", "delete"]}]]) | $x.ns')"
-check "fleets: each has its router, two of them, that keeps open games when it is stopped" "$(jq -r '.[].namespace + " 604800 2"' "$K/fleet/fleets.json" | sort)" \
+check "fleets: each has its router, two of them, that keeps open games when it is stopped" "$(jq -r '.[].namespace + " 604800 2"' <<< "$SERVED" | sort)" \
   "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "game-router") | "\(.metadata.namespace) \(.spec.template.spec.terminationGracePeriodSeconds) \(.spec.replicas)"' | sort)"
 check "fleets: a router reaches its own game's servers only" \
-  "$(jq -c '.[] | [.namespace, [{ports: [{port, protocol: "TCP"}], to: [{podSelector: {matchLabels: {app: .deployment}}}]}]]' "$K/fleet/fleets.json" | sort)" \
+  "$(jq -c '.[] | [.namespace, [{ports: [{port, protocol: "TCP"}], to: [{podSelector: {matchLabels: {app: .deployment}}}]}]]' <<< "$SERVED" | sort)" \
   "$(q -c '.[] | select(.kind == "NetworkPolicy" and .metadata.name == "game-router-outgoing") | [.metadata.namespace, .spec.egress]' | sort)"
-check "fleets: the router knows every game's port" "$(jq -r '.[].port' "$K/fleet/fleets.json" | sort)" \
+check "fleets: the router knows every game's port" "$(jq -r '.[].port' <<< "$SERVED" | sort)" \
   "$(sed -n 's#^ *~/ws/.* \([0-9]*\);$#\1#p' "$K/game-router/router.conf" | sort)"
 check "fleets: the autoscaler reaches every game's servers" "$(jq -c '.[] | [.namespace, .deployment, .port]' "$K/fleet/fleets.json" | sort)" \
   "$(q -c '.[] | select(.kind == "NetworkPolicy" and .metadata.name == "fleet-scaler-outgoing") | .spec.egress[] | select(.to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"] // "kube-system" | . != "kube-system") | [.to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], .to[0].podSelector.matchLabels.app, .ports[0].port]' | sort)"
@@ -107,7 +133,7 @@ check "checkers players are sent to checkers.loki-console.com" "https://checkers
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.GAME_FRONTEND_URL')"
 check "no Ingress routes /internal (control API stays in-cluster)" "" \
   "$(q '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.path | startswith("/internal")) | .path')"
-for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "game.loki-console.com game-backend game-frontend" "checkers.loki-console.com game-backend game-frontend" "towerdefense.loki-console.com tower-defense-backend tower-defense-frontend" "holdem.loki-console.com holdem-backend holdem-frontend" "arcade.loki-console.com arcade-backend arcade-frontend"; do
+for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "towerdefense.loki-console.com tower-defense-backend tower-defense-frontend" "holdem.loki-console.com holdem-backend holdem-frontend" "arcade.loki-console.com arcade-backend arcade-frontend"; do
   read -r host be fe <<< "$h"
   p=; [[ ",$FLEETS," != *",\"$be\","* ]] || p="/p/=game-router "
   check "ingress $host: /api /ws -> $be, / -> $fe${p:+, /p/ -> its own server}" "/api=$be $p/ws=$be /=$fe" \
@@ -123,7 +149,7 @@ check "per-release routes are only /r/<tag>/ws, each to its own release" "" \
 check "game-backend talks to matchmaker in-cluster" "http://matchmaker-backend.matchmaker:8000" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.BACKEND_URL')"
 # DEBUG of each backend Deployment: its own env, else its generated config (release-based ones have no config)
-check "debug off in all backends" "5 false" \
+check "debug off in all backends" "4 false" \
   "$(q "(INDEX(.[] | select(.kind == \"ConfigMap\"); .metadata.name)) as \$cm | [.[] | select(.kind == \"Deployment\" and (.metadata.name | $BACKEND)) | .spec.template.spec.containers[0] | ((.env // []) | map(select(.name == \"DEBUG\") | .value) | first) // ([.envFrom[]? | .configMapRef.name // empty | \$cm[.].data.DEBUG] | first) // \"unset\"] as \$v | \"\([.[] | select(.kind == \"Deployment\" and (.metadata.name | $BACKEND)) | .metadata.labels.app // .metadata.name] | unique | length) \(\$v | unique | join(\",\"))\"")"
 check "ALLOWED_HOSTS has the in-cluster name game-backend uses" "yes" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("matchmaker-backend-config"))) | .data.ALLOWED_HOSTS | split(",") | if index("matchmaker-backend.matchmaker") then "yes" else "no" end')"
@@ -169,7 +195,7 @@ check "network: of what the internet reaches, only Traefik has a rule by address
   "$(q '.[] | select(.kind == "NetworkPolicy" and (.metadata.namespace | IN("circleci", "ecr-refresh", "monitoring", "fleet") | not)) | . as $p | .spec.egress[]? | select(any(.to[]?; .ipBlock)) | "\($p.metadata.namespace)/\($p.metadata.name) \(.to[0].ipBlock.cidr) \([.ports[].port] | join(","))"')"
 check "network: no rule anywhere allows the home network" "" \
   "$(q '.[] | select(.kind == "NetworkPolicy") | . as $p | .spec.egress[]?.to[]?.ipBlock | select(. != null) | select(((.cidr == "0.0.0.0/0" and ((.except // []) | index("192.168.0.0/16"))) or (.cidr | startswith("10."))) | not) | $p.metadata.name')"
-check "network: builds, the ECR job and monitoring are limited too (owner 2026-12-28)" "circleci-outgoing ecr-refresh-outgoing fleet-scaler-outgoing kube-state-metrics-outgoing prometheus-outgoing" \
+check "network: builds, the ECR job and monitoring are limited too (owner 2026-12-28)" "circleci-outgoing ecr-refresh-outgoing fleet-scaler-outgoing kube-state-metrics-outgoing prometheus-outgoing starter" \
   "$(q '[.[] | select(.kind == "NetworkPolicy" and (.metadata.namespace | IN("circleci", "ecr-refresh", "monitoring", "fleet"))) | .metadata.name | select(. != "grafana-egress")] | sort | join(" ")')"
 check "network: Traefik reaches of Venue only its page and API" "frontend:80 backend:8000" \
   "$(q '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "traefik-to-venue") | .spec.egress[] | "\(.to[0].podSelector.matchLabels.app):\(.ports | map(.port) | join(","))"] | join(" ")')"
@@ -402,6 +428,8 @@ for t in $(cd "$K" && ls */*.release.yaml 2> /dev/null); do
   fi
 done
 
+python3 "$K/tests/test_starter.py" > "$T/starter" 2>&1; check "starter: its own tests (test_starter.py)" "0" "$?"
+grep -E '^(FAIL|ERROR|Assert)' "$T/starter"
 python3 "$K/tests/test_scaler.py" > "$T/scaler" 2>&1; check "autoscaler: its own tests (test_scaler.py)" "0" "$?"
 grep -E '^(FAIL|ERROR|Assert)' "$T/scaler"
 

@@ -1,7 +1,7 @@
 namespace: checkers
 resources:
   - namespace.yaml
-  - backend.yaml
+  - game-backend.title.yaml
   - frontend.yaml
   - ../game-router
   - ingress.yaml

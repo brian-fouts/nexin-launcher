@@ -13,7 +13,7 @@ spec:
     agent:
       # Build jobs (one per changed service) and the deploy share this runner. One deploy at a time comes from the
       # deploy serial group (scripts/ci/plan.sh); one pipeline's builds at a time from the build job group.
-      maxConcurrentTasks: 12
+      maxConcurrentTasks: 6  # 250m each: builds wait for each other, not games for builds (owner 2027-01-02)
       customSecret: circleci-runner-token
       nodeSelector:
         workload-type: pi

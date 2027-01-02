@@ -160,7 +160,7 @@ check "superseded: the wait counts from landing on main, not from the branch com
 check "superseded: unknown commit, or a service with no pin and no newer push: builds" "1 1" "$(rc arcade-frontend deadbeef) $(rc holdem-frontend HEAD)"
 
 # --- live.sh: is a commit live? (a skipped build shows green in CircleCI)
-KB="$T/kbin"; mkdir -p "$KB"; printf '#!/bin/sh\ncat "%s/pods"\n' "$T" > "$KB/kubectl"; chmod +x "$KB/kubectl"
+KB="$T/kbin"; mkdir -p "$KB"; printf '#!/bin/sh\n[ "$2" != cronjob ] || { cat "%s/titles" 2> /dev/null; exit 0; }\ncat "%s/pods"\n' "$T" "$T" > "$KB/kubectl"; chmod +x "$KB/kubectl"
 ALL=$(PLAN_LIB_ONLY=1 . "$L/scripts/ci/plan.sh"; echo "$SERVICES")
 now 60; la=$(land base arcade-frontend/b); for s in $ALL; do pinl "$s" "$la"; done
 pods() { local s; for s in $ALL; do echo "reg/$s:${la:0:12} 5 5 1 1 1"; done > "$T/pods"; }
@@ -174,6 +174,10 @@ check "live: the commit before it still is" "rc=0" "$(live "$la" | tail -1)"
 row "${la:0:12} 6 6 1 1 0"; check "live: a rollout that isn't done is not live" 1 "$(live "$la" | grep -c 'arcade-frontend: NOT live yet .* is rolling out')"
 row "${la:0:12} 7 6 1 1 1"; check "live: a rollout the cluster hasn't started is not live" "rc=1" "$(live "$la" | tail -1)"
 row "000000000000 7 7 1 1 1"; check "live: a rolled-back service is not live, though main pins its tag" 1 "$(live "$la" | grep -c "arcade-frontend: NOT live .*cluster doesn't run it")"
+pods; sed -i.bak '/^reg.game-backend:/d' "$T/pods"; i="reg/game-backend:${la:0:12}"
+echo "$i $i" > "$T/titles"; check "live: a game that starts on demand is live once it is published" "rc=0" "$(live "$la" | tail -1)"
+echo "$i reg/game-backend:000000000000" > "$T/titles"; check "live: ... not while new matches use the version before" 1 "$(live "$la" | grep -c 'game-backend: NOT live yet')"
+echo "$i " > "$T/titles"; check "live: ... nor before its first publishing" 1 "$(live "$la" | grep -c 'game-backend: NOT live yet')"; rm "$T/titles"
 (sleep 2; pods) & check "live: --wait returns as soon as it is live" "rc=0" "$(live --wait 1 "$la" | tail -1)"; wait
 : > "$T/pods"; check "live: no cluster access: goes by the pins and says so" 1 "$(live "$la" | grep -c 'the cluster was not checked')"
 check "live: unknown commit or option: usage error" "rc=2 rc=2" "$(live nosuch | tail -1) $(live --bogus | tail -1)"
@@ -251,7 +255,7 @@ check "sfx push: a private file never ships over a committed one of the same nam
 # --- infra/k8s/circleci: the runner
 kubectl kustomize "$TOP/infra/k8s/circleci" | ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(STDIN.read).compact)' > "$T/k.json"
 vals=$(jq -r '.[] | select(.kind == "HelmChart") | .spec.valuesContent' "$T/k.json" | yaml2json)
-check "runner: room for a pipeline's builds and its deploy (one deploy at a time comes from the serial group)" 12 "$(jq .agent.maxConcurrentTasks <<< "$vals")"
+check "runner: room for a pipeline's builds and its deploy (one deploy at a time comes from the serial group); the rest is for games" 6 "$(jq .agent.maxConcurrentTasks <<< "$vals")"
 check "runner: job pods ask for little CPU, so the deploy never waits behind build pods" '"250m"' "$(jq '.agent.resourceClasses[].spec.containers[0].resources.requests.cpu' <<< "$vals")"
 check "runner: job pods reach their Pi's build engine" '"unix:///var/lib/nexin-build/run/docker.sock" "/var/lib/nexin-build"' \
   "$(jq '.agent.resourceClasses[].spec.containers[0].env[] | select(.name == "DOCKER_HOST") | .value' <<< "$vals") $(jq '.agent.resourceClasses[].spec.volumes[0].hostPath.path' <<< "$vals")"
