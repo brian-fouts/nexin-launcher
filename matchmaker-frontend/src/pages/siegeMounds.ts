@@ -28,6 +28,8 @@ export const domeAt = (r: number, up: number): number => DOME_H * up * Math.max(
 export type MoundPose = { /** dome 0..1 */ up: number; /** s since it broke, below 0: not yet */ open: number; /** s between the first and the last plate thrown aside */ spread: number; /** 0..1 sunk in */ gone: number; seed: number; /** s since it began: the cracks open over the first OPEN_S */ age?: number }
 /** s: by then the pattern of cracks is there; it comes from the middle out, hair-thin first */
 export const OPEN_S = 0.15
+/** the soil's own brightness, as the ground round it is drawn */
+export const WHOLE = 0.83
 type V = [number, number, number]
 const blend = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
 /** the loose heap `r` metres from its middle: a low wall round a shallow middle */
@@ -65,7 +67,7 @@ export function pose(q: MoundPose, P: Float32Array, N: Float32Array, C: Float32A
     // (along: out from the middle, across, height) in the plate's own measure, to the world
     const world = (e: number, c: number, y: number): V => { const c1 = c * cs - y * ss, y1 = c * ss + y * cs, e1 = e * ct + y1 * st, y2 = -e * st + y1 * ct; return [cx + sn * e1 + cn * c1, cy + y2 + sunk, cz + cn * e1 - sn * c1] }
     const flat = out.map(([x, z]): [number, number] => { const X = (x - mx) * shrink, Z = (z - mz) * shrink; return [X * Math.sin(am) + Z * Math.cos(am), X * Math.cos(am) - Z * Math.sin(am)] })
-    const tone = 1.38 + (0.6 * (h(12) - 0.5) + 0.2 * crack) * seen, top = mul(EARTH, tone), rim = mul(EARTH, tone * (1 + 0.25 * seen)), skirt: RGB = broke ? mul(EARTH, tone * 0.8) : blend(top, [(dry[0] + EARTH[0] * 2) / 3, (dry[1] + EARTH[1] * 2) / 3, (dry[2] + EARTH[2] * 2) / 3], seen)
+    const tone = WHOLE + (1.38 - WHOLE + 0.6 * (h(12) - 0.5) + 0.2 * crack) * seen, top = mul(EARTH, tone), rim = mul(EARTH, tone * (1 + 0.25 * seen)), skirt: RGB = broke ? mul(EARTH, tone * 0.8) : blend(top, [(dry[0] + EARTH[0] * 2) / 3, (dry[1] + EARTH[1] * 2) / 3, (dry[2] + EARTH[2] * 2) / 3], seen)
     // the top has a low middle line, so it isn't a tile
     const mid = world(0, 0, 0.012 + 0.018 * crack * h(13)), ts = flat.map(([e, c], j) => world(e, c, -0.010 * crack * rnd(seed, n, 20 + j))), lows = flat.map(([e, c]) => world(e * 0.78, c * 0.78, -thick))
     for (let e = 0; e < 4; e++) { const b = (e + 1) % 4; put(mid, ts[e], ts[b], top, rim, rim) }
@@ -80,7 +82,7 @@ export function pose(q: MoundPose, P: Float32Array, N: Float32Array, C: Float32A
   }
   // broken, the pale dry crust is gone at once; what the hands dig up was never dry
   const t = broke ? (q.spread ? 1 : smooth(q.open, 0, 0.07)) : 0
-  const shade = (k: number, i: number): RGB => { const w = rnd(seed, i % BED_N, 60 + k), l = mul(k > 3 ? dark : loose, 0.75 + 0.5 * w); return broke ? blend(dry, l, t) : blend(mul(EARTH, 1.38), dry, shows(BED_R[k] * 0.58)) }
+  const shade = (k: number, i: number): RGB => { const w = rnd(seed, i % BED_N, 60 + k), l = mul(k > 3 ? dark : loose, 0.75 + 0.5 * w); return broke ? blend(dry, l, t) : blend(mul(EARTH, WHOLE), dry, shows(BED_R[k] * 0.58)) }
   for (let k = 0; k + 1 < BED_R.length; k++) for (let i = 0; i < BED_N; i++) {
     const o = k % 2, A = bed(k, i), B = bed(k, i + 1), D = bed(k + 1, i + o), E = bed(k + 1, i + 1 + o), D0 = o ? bed(k + 1, i + 1) : D, c = shade(k, i)
     if (o) { put(A, D0, B, c); put(B, D0, E, shade(k + 1, i + 1)) } else { put(A, D, B, c); put(B, D, E, shade(k + 1, i)) }

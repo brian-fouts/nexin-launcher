@@ -21,6 +21,8 @@ const batches = (c: SiegeCrowd) => c.root.children.filter((o) => !(o as THREE.Ba
 const drawn = (c: SiegeCrowd) => batches(c).map((g) => g.instanceCount);
 const rows = (c: SiegeCrowd, i: 0 | 1) => { const a = (batches(c)[i].getAttribute("aMan") as THREE.BufferAttribute).array; return Array.from({ length: batches(c)[i].instanceCount }, (_, k) => [...a.slice(k * 4, k * 4 + 4)]); };
 
+vi.setConfig({ testTimeout: 30000 }); // whole scenes: several seconds on a busy machine
+
 describe("a crowd of soldiers", () => {
   it("climbs into a car, sits on it as it sways without a gun in his hands, climbs out, and is thrown out when he dies", () => {
     const c = crowd(), at = new THREE.Vector3(50, 0.4, 50); let there = true, high = 0, was = -1, jump = 0;

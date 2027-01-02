@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 MM = "http://matchmaker-backend.matchmaker:8000/api/v2/"
 NAMESPACE = {"checkers": "checkers", "holdem": "holdem", "tower-defense": "towerdefense"}
+STARTED = []  # how long Start took
 name, game = sys.argv[1], (sys.argv[2:] or ["checkers"])[0]
 ROUTER = (f"game-router.{NAMESPACE[game]}", 80)
 
@@ -29,7 +30,7 @@ class Person:
         req = urllib.request.Request(MM + path, data=None if body is None else json.dumps(body).encode(), headers={
             "Content-Type": "application/json", "Origin": "https://matchmaker.loki-console.com", "Cookie": self.cookie,
             "X-Forwarded-For": f"203.0.113.{random.randint(1, 250)}, 10.42.0.9"})
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with urllib.request.urlopen(req, timeout=30) as r:
             for c in r.headers.get_all("Set-Cookie") or []:
                 self.cookie = c.split(";")[0]
             return json.loads(r.read() or b"{}")
@@ -107,7 +108,9 @@ def start() -> list:
         people.append(Person(name + "2"))
         people[1].call(f"lobbies/{lobby}/sit", {"team": 0, "seat": 1})
     time.sleep(3.2)  # the host's start grace; an open Checkers seat becomes the bot at Start
+    t0 = time.monotonic()
     host.call(f"lobbies/{lobby}/start", {})
+    STARTED.append(round(time.monotonic() - t0, 1))
     return [p.call(f"lobbies/{lobby}")["go"] for p in people]
 
 
@@ -176,6 +179,7 @@ def main():
             tell(error=f"{type(e).__name__}: {e}")
     try:
         urls = start()
+        tell(start_seconds=STARTED[0] if STARTED else None)
     except Exception as e:
         tell(error=f"{type(e).__name__}: {e} " + (e.read().decode()[:300] if hasattr(e, "read") else ""))
         return

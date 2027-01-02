@@ -6,6 +6,8 @@ import {
   LAUNCHER_URL,
   canMove as canMoveIn,
   closeOnPagehide,
+  boardUp,
+  idleText,
   isSafeRedirect,
   parseMessage,
   rematchButton,
@@ -152,7 +154,27 @@ export default function Checkers() {
   }, [])
 
   const canMove = !!state && canMoveIn(state)
-  const rematch = state ? rematchButton(state) : null
+  const rematch = state && status === 'connected' ? rematchButton(state) : null
+  const over = !!state?.result
+  const idle = state && status === 'connected' ? idleText(state) : null
+
+  // somebody is at the table: a click or key anywhere tells the server, at most once a minute (or at once when it warned)
+  const hereAt = useRef(0)
+  const playing = state?.role === 'player' && status === 'connected' && !over
+  useEffect(() => {
+    if (!playing) return
+    const here = () => {
+      if (!idle && Date.now() - hereAt.current < 60_000) return
+      hereAt.current = Date.now()
+      wsRef.current?.send(JSON.stringify({ type: 'here' }))
+    }
+    window.addEventListener('pointerdown', here)
+    window.addEventListener('keydown', here)
+    return () => {
+      window.removeEventListener('pointerdown', here)
+      window.removeEventListener('keydown', here)
+    }
+  }, [playing, idle])
 
   const tryMove = useCallback(
     (from: [number, number], toRow: number, toCol: number) => {
@@ -435,8 +457,9 @@ export default function Checkers() {
           : <>Start or join a game from the <a href={LAUNCHER_URL}>game launcher</a>.</>)}
         {error && <><span className="badge badge-error">{error}</span> <a href={LAUNCHER_URL}>{LAUNCHER_LINK}</a></>}
         {url && !error && status === 'connecting' && <span style={{ color: 'var(--text-muted)' }}>Connecting…</span>}
-        {navHint && !error && status === 'connected' && <span className="badge" data-testid="nav-hint">{navHint}</span>}
-        {url && !error && status === 'disconnected' && (
+        {navHint && !idle && !error && status === 'connected' && <span className="badge" data-testid="nav-hint">{navHint}</span>}
+        {idle && !error && <span className="badge badge-error" data-testid="idle">{idle}</span>}
+        {url && !error && status === 'disconnected' && !over && (
           <><span className="badge badge-error">{LOST_TEXT}</span> <a href={LAUNCHER_URL}>{LAUNCHER_LINK}</a></>
         )}
       </p>
@@ -450,7 +473,7 @@ export default function Checkers() {
         </div>
       )}
 
-      {state && screen === 'board' && status === 'connected' && (
+      {state && boardUp(state, status === 'connected') && (
         <>
           <div
             style={{

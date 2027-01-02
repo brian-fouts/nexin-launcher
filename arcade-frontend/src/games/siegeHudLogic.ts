@@ -44,11 +44,11 @@ export function flagLine(m: Match, me: number, mine: number, teams: ReadonlyMap<
 }
 
 /** A kill as the log tells it. */
-export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false): Line | null {
+export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false): Line | null {
   if (!who) return null;
   if (by && by.n === who.n) return { text: who.n === me ? "You blew yourself up" : `${plain(who.name)} went up with a blast`, kind: who.team === mine ? "warn" : "normal" };
   const a = by ? (by.n === me ? "You" : plain(by.name)) : "Somebody", of = turret ? (by?.n === me ? "Your turret" : `${a}'s turret`) : a, b = who.n === me ? "you" : plain(who.name);
-  return { text: `${of} ${blast ? "blew up" : "shot"} ${b}${paid ? `: +${paid}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
+  return { text: `${of} ${blast ? "blew up" : blade ? "stabbed" : "shot"} ${b}${paid ? `: +${paid}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
 }
 
 /** The teams for the HUD: whoever holds most first, always with yours, `cap` of them. Each row: its name, flags and kills. */
@@ -73,11 +73,13 @@ export interface Self { player: boolean; alive: boolean; back: number; pad: numb
   /** an engineer's: what stands unfinished or damaged beside you, and what T puts down */
   job?: { name: string; done: number; health: number }; next?: string;
   /** a medic who holds E without the energy for it */
-  spent?: boolean }
+  spent?: boolean;
+  /** an infiltrator's: he wants to be invisible, how far he is (0 to 1), s he is still seen; his scope is up; he holds the gun that has one, and aims it without */
+  arts?: { wants: boolean; veil: number; shown: number; scope: boolean; far: boolean; aims: boolean } }
 /** What a deed paid, for the log. The kill itself is told with its line. */
 export const payLine = (kind: string, n: number): string => `${{ kill: "A kill", assist: "Helped with a kill", carrier: "Stopped who carried a flag", flag: "Took their flag", built: "Built it", wreck: "Destroyed what they built" }[kind] ?? "Well done"}: +${n}`;
 /** Why nothing was put down there. */
-export const whyNot = (why: string): string => ({ job: "Only an engineer builds", none: "You have none left. The shop sells more", team: "Your team has all the turrets or barricades it may have",
+export const whyNot = (why: string): string => ({ job: "Only an engineer builds", none: "You have none left. The shop sells more", team: "Your team has all of these it may have",
   camp: "Too close to a safe area", keep: "Too close to a flag", way: "That would close the only way through" } as Record<string, string>)[why] ?? "No room for it there";
 export const PADS = ["north west", "north east", "south west", "south east"];
 /** The status box: what you are doing, and one line on what you can do. */
@@ -92,12 +94,21 @@ export function statusOf(s: Self, need: number, all = 1, have = 0): { title: str
   if (s.haven) return { title: `Safe area: ${s.cls}`, text: s.set && s.money >= s.set ? "Press B: one click buys all you need. C changes your class" : s.health < s.most ? "You heal here. Nobody can shoot in or out" : "B: shop, C: class. Nobody can shoot in or out" };
   const pc = (v: number) => `${Math.floor(v * 100 + 1e-6)}%`;
   if (s.job) {
-    const { name, done, health } = s.job, text = done < 1 ? "It doesn't work until it is finished. Stay beside it" : "Damaged. A repair pays when an enemy did it";
+    const { name, done, health } = s.job, text = done < 1 ? (name === "Barricade" ? "It blocks already, but it breaks easily until finished" : "It doesn't work until it is finished. Stay beside it") : "Damaged. A repair pays when an enemy did it";
     return { title: s.heal === 3 ? (done < 1 ? `Building: ${pc(done)}` : `Repairing: ${pc(health)}`) : `Hold E to ${done < 1 ? "build" : "repair"}: ${name.toLowerCase()} ${pc(done < 1 ? done : health)}`, text };
   }
   if (s.spent) return { title: "Out of energy", text: "You can't heal until it has filled up a little" };
   if (s.heal === 1 || s.heal === 2) return { title: s.heal === 1 ? "Healing a teammate" : "Healing yourself", text: s.heal === 1 ? "Stay within 3 m. It uses energy" : "Half as fast as a teammate. It uses energy" };
   if (s.reload > 0) return { title: "Reloading", text: "Strafe with A and D until it's done" };
+  if (s.arts) {
+    const { wants, veil, shown, scope, far, aims } = s.arts;
+    if (scope) return { title: "Looking through your scope", text: "You can't move or see who is near. T: put it away" };
+    if (aims) return { title: "Aiming", text: "Keep the button down and it fires by itself" };
+    if (wants && shown > 0) return { title: "They can see you", text: `Invisible again in ${Math.ceil(shown)} s` };
+    if (wants && veil > 0) return veil < 1 ? { title: "Turning invisible", text: "It uses energy, less when you stand still" } : { title: "Invisible", text: "Within 6 m they may notice a shimmer. Attacks show you" };
+    if (wants) return { title: "You can't be invisible yet", text: "It needs a fifth of your energy" };
+    return { title: s.cls, text: far ? "T or right button: the scope. E: invisible" : "E: invisible. The blade is deadly from behind" };
+  }
   if (s.next) return { title: s.cls, text: `T puts down a ${s.next.toLowerCase()}, hold E to build it` };
   return { title: s.cls, text: `Hold ${all > 1 ? `all ${all} flags` : "the flag"} for ${need} s to win${all > 1 ? `. Your team has ${have}` : ""}` };
 }

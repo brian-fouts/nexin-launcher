@@ -208,11 +208,13 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - It can turn away from a rocket only from about 10 m on, and can't go into the halls where a flag is best held. So it opens the ground around a base but doesn't win alone.
 
 ## 8. Infiltrator
-- **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 66 m) and 5/s standing still (20 s). Using the scope ends it.
+- **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 49 m) and 5/s standing still (20 s). Using the scope ends it.
 - **Shown** for 2 s after attacking, 1 s after being hit. **Shimmer:** within 6 m, in the front half, in sight. **Sensor:** 7.5 m.
-- **Head on:** from 6 m to blade reach takes `4.8 / 6.6` = 0.73 s, less the 0.2 s the server waits before showing it: 0.53 s, just the 0.52 s a watcher needs. From behind there is no warning.
-- **Against a sensor:** `(7.5 - 1.2) / 6.6` = 0.95 s in full view before reaching someone beside it: enough to turn and shoot.
-- Crossing a rifle's whole reach unseen costs 1.6 s, a sixth of the bar. The way out costs the rest.
+- **Head on:** from 6 m to blade reach takes `4.8 / 4.95` = 0.97 s, less the 0.24 s before a watcher is shown it: 0.73 s walking, and 0.53 s if he sprints to about 2.5 m. A watcher needs 0.52 s, so he can just answer. From behind there is no warning.
+- **Against a sensor:** `(7.5 - 1.2) / 4.95` = 1.27 s in full view before reaching someone beside it: enough to turn and shoot.
+- **As built (step 6):** all numbers as here. The blade reaches 1.2 m from his middle to the other's edge, within 60° of where he points; "behind" is within 60° of straight behind. First ready-made set: 2 grenades and a medkit (100), then the
+  plasma sniper (500): exactly 22 kg.
+- Crossing a rifle's whole reach unseen takes 2.1 s and 21% of the bar. The way out costs the rest.
 
 ## 9. The flag, match length and who can win
 60 s of holding; a dropped flag can be taken at once; the count goes on for the same team and starts over for another. Changing teams drops it and has a 60 s wait.
@@ -368,3 +370,40 @@ grenades 14%, submachine gun 10%, machine gun 8%, launcher 7%. After minute 4: b
 - A bot engineer starts on what it has just put down and walks straight to it. Alone it now always finishes (it used to run off in 9 of 24 tries).
   In 12 bot matches still only 21 of 58 turrets were finished (goal: half): 46% of an unfinished turret's time its engineer has an enemy in
   sight, 21% he is dead. That is fighting, not a fault. **To watch:** 6 s instead of 8 s of building would help a little.
+
+## Ballistic and energy weapons (2027-01-02, to be built as step 6b)
+
+Owner: "ballistic has ammo that you have to purchase. energy does not have ammo, but you do have to have an energy core which takes up some extra
+weight capacity". The numbers are the game-designer's *defaults*, by formula; where they differ from sections 4, 5, 6, 8 and 13, these win
+once step 6b is built. Assumed: a life is 80 s + 17 s to get back, 150 damage dealt, 20% of shots hit.
+
+**Ballistic:** assault, battle, submachine gun, shotgun, machine gun, launcher. **Energy:** plasma sniper and two new guns. **Neither:** pistol
+(endless), blade, turrets.
+
+| Energy gun | Who | Damage x rate | Range (up/down) | Charge, recharge | kg | Price |
+|---|---|---|---|---|---|---|
+| Plasma rifle (new) | rifleman | 18 x 3 = 54/s | 12 (8) | 18, 2.5 s | 5 | 400 |
+| Plasma carbine (new) | medic, engineer, infiltrator | 9 x 5 = 45/s | 10 (8) | 25, 2.5 s | 3 | 200 |
+| Plasma sniper | infiltrator | 85 x 0.4 | 19 (9.5), scope 35 | 5, 4 s | 8 | 400 |
+
+- New guns: 11 m/s, no bounce, no spread, x1.5 against turrets and barricades (not the sniper). Their use: long holds and raids on turrets.
+- **Energy core:** one size, 5 kg, 100 money, kept through death, serves every energy gun. On you exactly while you carry an energy gun; the
+  first one is sold together with it. Otherwise only the charge limits an energy gun: recharging is free. No heat, and not the energy bar.
+
+| Ammo | Rifle | Battle | SMG | Shotgun | Machine gun | Rocket |
+|---|---|---|---|---|---|---|
+| Price (before) | 10 (5) | 12 (10) | 8 (5) | 10 (10) | 20 (10) | 15 (20) |
+| kg | 0.5 | 0.5 | 0.5 | 0.5 | 2 | 2 |
+| Money a life | 25 | 22 | 26 | 15 | 23 | 56, rockets only |
+| Standard spares | 4 | 3 | 4 | 3 | 3 | 2 |
+
+- Firing without a pause costs 1.15 to 1.26 a second, about the steady pay, which goes **from 1 to 1.25 a second**: nobody's shopping gets slower.
+- The standard spares come once for each gun in a match. No free magazines after that. Grenades, medkits and the free turret still refill.
+- Coming back: your own spares load the gun first; then "Buy ammo when I come back" (on; can be switched off) fills up to standard, the start
+  gun first, as far as the money goes. In a safe area one button does the same. Empty and broke: the pistol, and 10 s of waiting pays a magazine.
+- Sets buy ammo first. After "Ready to go": "More punch" (battle rifle) **or** "Never runs dry" (plasma rifle and core).
+- Bots pay the same; half the riflemen take the plasma rifle, a third of medics and engineers the carbine. A bot with only the pistol left
+  must go on fighting: today it hides until a gun has ammo.
+- **Neither is simply better:** battle rifle 42.6 damage/s with reloads and 14 m, 22 money a life; plasma rifle 38.1 and 12 m, nothing a life, but
+  2.5 kg more. Over 10 minutes energy saves about one kill's money.
+- **To watch:** the sniper with a core (18 of 22 kg) loses his vest; the heavy pays most (about 54 a life with rockets); turrets' life with two plasma riflemen.

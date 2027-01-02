@@ -20,6 +20,8 @@ COPY . .
 COPY --from=sdk nexin_game /opt/nexin-sdk/nexin_game
 ENV PYTHONPATH=/opt/nexin-sdk
 # Numeric UID so Kubernetes runAsNonRoot can verify it.
+# Compiled once here, not at every start: a server starts while its players wait (docs/game-servers.md).
+RUN python -m compileall -q /app /opt/nexin-sdk
 RUN useradd --system --no-create-home --uid 10001 app
 USER 10001
 

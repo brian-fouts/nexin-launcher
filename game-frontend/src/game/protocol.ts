@@ -18,6 +18,8 @@ export interface GameView {
   result: { reason: string; winner: string | null } | null
   rematch: { from: string; mine: boolean; expiresAt: number } | null
   watchers: number
+  /** seconds until the match ends because nobody has done anything for a while; null while people play */
+  idle?: number | null
 }
 
 export type ServerMessage =
@@ -97,6 +99,18 @@ export function statusText(v: GameView): string {
   if (v.role === 'watcher') return `Watching: ${turnName} (${v.currentTurn}) to move`
   if (canMove(v)) return v.mustContinue ? 'Continue jumping!' : 'Your turn'
   return `${turnName}'s turn`
+}
+
+/** The warning before an idle match ends, for the status line; null while people play. */
+export function idleText(v: GameView): string | null {
+  if (v.idle == null || v.result) return null
+  const min = Math.ceil(v.idle / 60)
+  return `Nobody is playing: this game ends in ${min} ${min === 1 ? 'minute' : 'minutes'}. ${v.role === 'player' ? 'Click to keep it going.' : ''}`.trim()
+}
+
+/** The board stays up after the game, also once its server has gone (it stops a minute later). */
+export function boardUp(v: GameView, connected: boolean): boolean {
+  return screenFor(v) === 'board' && (connected || v.result !== null)
 }
 
 export type RematchButton = 'propose' | 'waiting' | 'accept' | null

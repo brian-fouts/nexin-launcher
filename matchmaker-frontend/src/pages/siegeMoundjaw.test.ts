@@ -10,7 +10,7 @@ import { BRAKE_S, MOUNDJAW, MOUNDJAW_CLIPS, MOUNDJAW_GAITS } from './siegeCreatu
 import { makeRig, type CreatureClips, type CreatureOrders } from './siegeCreatureMotion'
 import { UP_S, MOUNDJAW_KIND, MoundjawMotion } from './siegeMoundjaw'
 import { EARTH } from './siegeKitEarth'
-import { DOME_H, DOME_R, LIE_S, MOUNDS, MOUND_V, OPEN_S, RISEN_S, SINK_S, SiegeMounds, WARN_S, domeAt, pose, rise } from './siegeMounds'
+import { DOME_H, DOME_R, LIE_S, MOUNDS, MOUND_V, OPEN_S, RISEN_S, SINK_S, SiegeMounds, WARN_S, WHOLE, domeAt, pose, rise } from './siegeMounds'
 import { ACTION_S, HUNT, MOUNDJAW_SHOW, shimmerAt } from './siegeNestScript'
 
 const C = clips as unknown as CreatureClips, RIG = makeRig(C, MOUNDJAW_KIND), K = MOUNDJAW_KIND, DT = 1 / 240, B = (n: string) => C.rig.bones.indexOf(n) * 3
@@ -107,7 +107,7 @@ describe('the earth over it', () => {
   })
   it('opens from the middle out: nothing pale in its first frame, all of it after 0.15 s', () => {
     const pale = (age: number) => { const { P, Q } = draw({ up: rise(age), open: -1, spread: 0, gone: 0, seed: 3, age }); let most = 0, out = 0; for (let i = 0; i < MOUND_V; i++) { const l = Q[i * 3] * 0.21 + Q[i * 3 + 1] * 0.72 + Q[i * 3 + 2] * 0.07; most = Math.max(most, l); if (Math.hypot(P[i * 3], P[i * 3 + 2]) > 0.35) out = Math.max(out, l) } return [most, out] }
-    const soil = (EARTH[0] * 0.21 + EARTH[1] * 0.72 + EARTH[2] * 0.07) * 1.38, full = pale(OPEN_S)[0]; expect(pale(0)[0]).toBeCloseTo(soil, 5); expect(pale(1 / 60)[0]).toBeCloseTo(soil, 5); expect(full).toBeGreaterThan(soil * 2); expect(full).toBeCloseTo(pale(1)[0], 5)
+    const soil = (EARTH[0] * 0.21 + EARTH[1] * 0.72 + EARTH[2] * 0.07) * WHOLE, full = pale(OPEN_S)[0]; expect(pale(0)[0]).toBeCloseTo(soil, 5); expect(pale(1 / 60)[0]).toBeCloseTo(soil, 5); expect(full).toBeGreaterThan(soil * 2); expect(full).toBeCloseTo(pale(1)[0], 5)
     expect(pale(0.06)[0]).toBeGreaterThan(pale(0.06)[1] * 1.15)
   })
   it('thrown open it lies low, and sunk in nothing of it is left above the ground', () => {
