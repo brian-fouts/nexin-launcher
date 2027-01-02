@@ -46,7 +46,9 @@ export class SiegeDig implements ScenePart {
     const map = scene.map as MapPicture;
     this.land = landOf(map); this.earth = new SiegeEarth(this.land, scene.art.kit, art.earth);
     this.works = new NestWorks(scene.art.kit, this.earth, this.grit); this.pack = new CreaturePack(art.scuttler);
-    this.works.onEvent = (w, x, z) => { if (this.t - this.born > 0.5) this.ears?.event(w, x, z); }; // what was broken before you came is not heard breaking this.works.onBlast = (x, z, r) => scene.blast(x, z, r);
+    // what was broken before you came neither sounds nor blows up
+    this.works.onEvent = (w, x, z) => { if (this.t - this.born > 0.5) this.ears?.event(w, x, z); };
+    this.works.onBlast = (x, z, r) => { if (this.t - this.born > 0.5) scene.blast(x, z, r); };
     this.pack.onStep = (x, y, v, n) => { const steel = this.land.metal(Math.floor(x), Math.floor(y)); this.ears?.step(x, y, v, steel); if (v > 3 && n > 1 && !steel) this.grit.puff(x, y + 0.05, 0.2, 0.2, 0.45); };
     this.pack.onDust = (what, x, y, a) => this.dust(what, x, y, a);
     for (const [i, [x, z]] of pillarsOf(map).entries()) this.works.pillar(`pillar${i}`, x, z);

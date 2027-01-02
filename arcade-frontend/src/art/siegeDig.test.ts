@@ -38,6 +38,8 @@ describe("The Diggings in a match", () => {
   it("shows what the game knows of each place", () => {
     const p = new Places(map); d.places(p.all.values(), { holes: [], dug: 0, open: false }); expect(d.works.things).toBe(10 + 1 + 9 + 3 + 3); s.update(0.6);
     p.all.get("west mouth 1")!.health = 0; p.generator.health = 0.5; heard.length = 0; d.places(p.all.values(), { holes: ["west"], dug: 7, open: false }); expect(heard).toEqual(expect.arrayContaining(["slide", "bitten", "engine 1", "dig"]));
+    const blast = vi.spyOn(s, "blast"), g = p.generator; g.health = 0; for (let i = 0; i < 3; i++) d.places(p.all.values(), { holes: [], dug: 0, open: false });
+    expect(blast.mock.calls).toEqual([[g.x, g.y, 3]]); blast.mockRestore(); // it blows up in the game's own fire, once
   });
   it("lets a creature climb out at the rim and then run where it really is, without a jump", () => {
     const hole = { name: "west mouth 1", x: 50, y: 60 }, at: number[] = [], id = "1234"; d.pack.clear();
