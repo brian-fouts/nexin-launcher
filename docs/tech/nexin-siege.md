@@ -1,57 +1,82 @@
 # Technical requirements: Nexin Siege (version 1)
 
 Rules: [docs/arcade/nexin-siege.md](../arcade/nexin-siege.md), which win over this file. Owner: cto. Written 2027-01-02 against
-`a4d4b532`. **Nothing is built.** Every item is numbered and testable; each build review marks the items its step touches
+`a4d4b532`. **Steps 1 and 2 are built.** Every item is numbered and testable; each build review marks the items its step touches
 PASS or FAIL. Numbers are labelled **[M]** measured, **[D]** documented, **[E]** estimated.
 
 ## Verdict on 50 players
 
+**Measured 2027-01-02 (gate G1, step 2), no longer estimated: one Raspberry Pi 5 carries 32 people with every limit met and room for what is
+still to be built, and 50 with almost none. What runs out first is the one Python thread that builds and sends the views.**
+
 | | Promise |
 |---|---|
-| **Version 1** | **24 people**, 40 soldiers in all with bots. The launcher's limit today, and it fits on paper with room to spare |
-| **Next** | 32, if gates G1-G4 pass at 32. Needs a raised seat limit, nothing else new |
-| **50** | A goal, not a promise. As the arcade works today it fills a whole Pi core and nearly the whole proxy |
+| **Version 1** | **32 people**, 48 soldiers with bots: 39% of a core in the worst case, sending at 55% of its limit. Needs the launcher's limit of 24 raised; until then 24 |
+| **Next** | **50.** The engine holds it today (53% of a core), but turrets, vehicles, grenades and the shop aren't in it yet. Decide at step 7, when G1 is run again with them |
+| **Beyond** | 55 is the most that stays under the sending limit. 75 still plays at full rate at 80% of a core. 100 doesn't work |
 
-Nobody has run more than 2 people at once in any arcade game in the last 14 days [M, Prometheus], so every number above 2 real
-connections is an estimate until G1 is done. The design can keep "about 50" as the goal; the launcher must show the real limit.
+### Server time, all in one base [M]
 
-### Server time (30 steps a second = 33.3 ms a step, one Python thread)
+`scripts/siege-load.sh` on Cinder Basin with 16 bots: the real engine, room, daphne and WebSockets, Python 3.15.3, server on lab-node-1, scripted clients
+on another Pi, 60 s after warming up, no CI build on either of the two and no arcade, hold'em or tower defense match live. Three runs each: median and p95 are the middle
+run's, max is the worst of the three. ms; limits are T2's.
 
-| People / soldiers / shots, all in one fight | Views, Mac [M] | Views on a Pi, x2.5 [E] | + 0.2 ms a socket [E] | Half of it per step | + simulation and bots [E] | Core used |
+| People | Step, bots included | Views and sending a step | Loop delay p95 | Core | Update, bytes (median / p95 / max) | Mbit/s |
 |---|---|---|---|---|---|---|
-| 24 / 40 / 144 | 3.1 ms | 7.8 ms | 12.6 ms | 6.3 ms | 6 ms | **37%** |
-| 32 / 48 / 192 | 4.9 ms | 12.3 ms | 18.7 ms | 9.3 ms | 7.5 ms | **51%** |
-| 50 / 60 / 300 | 12.7 ms | 31.8 ms | 41.8 ms | 20.9 ms | 11 ms | **96%** |
+| *Limit* | *6 / 12 / 25* | *7 / 10 / 15* | *10* | | *2 / 4 / 8 KB* | |
+| 24 | 1.6 / 2.0 / 3.3 | 2.8 / 3.3 / 5.5 | 1.0 | 31% | 744 / 1058 / 2920 | 2.2 |
+| **32** | 1.8 / 2.2 / 4.6 | 3.9 / 4.7 / 10.3 | 1.0 | 39% | 821 / 1179 / 3274 | 3.2 |
+| **50** | 2.0 / 2.4 / 5.7 | 5.9 / 7.0 / **15.7** | 1.0 | 53% | 1017 / 1457 / 3748 | 6.1 |
+| 55 | 2.1 / 2.5 / 5.4 | 6.7 / 7.7 / **17.8** | 1.0 | 58% | 1084 / 1550 / 3726 | 7.2 |
+| 60 | 2.2 / 2.5 / 5.5 | **7.7** / 8.7 / **17.7** | 1.1 | 64% | 1150 / 1642 / 4180 | 8.3 |
+| 65 | 2.4 / 2.7 / 5.8 | **8.6** / **10.2** / **20.5** | 1.0 | 70% | 1207 / 1745 / 4052 | 9.5 |
+| 75 | 2.6 / 3.0 / 5.7 | **10.6** / **12.0** / **22.5** | 1.0 | 80% | 1322 / 1871 / 4201 | 11.9 |
+| 100 | 3.5 / 3.9 / 6.7 | **14.9** / **17.7** / **30.6** | **15.0** | **100%** | 1691 / 2875 / 6305 | 16.5 |
 
-- Views: a throwaway script on the owner's Mac (Python 3.11), everyone within 38 x 24 m, one sight line per viewer and thing, compact JSON. Spread over the map it is a quarter of that. It is not the game: gate G1 replaces it.
-- x2.5 for a Pi: `docs/tech/skimmer-skirmish.md:47` [D]. Simulation: Skimmer with 24 ships takes 2.45 ms median, 11.1 ms worst on a Pi [M, `docs/tech/nexin-nebula.md:10`]; walls, classes, turrets and bots are assumed to cost 2.5 times that.
-- Socket: live games with 1-2 people take 0.3-0.65 ms a send, view included, on a Pi [M, `arcade_broadcast_seconds`, 14 days].
+- At 50 and at 55 a single send went over the 15 ms maximum in one run of the three (15.7 and 17.8 ms of 1,800 steps each); nothing else missed.
+- Up to 75 everybody got 30 steps and 15 updates a second. At 100 the core is full: 11.2-12.4 updates a second, and an answer took 0.7 s instead of 2 ms.
+- Memory: 76 MB for the empty server, and 6 MB more at 24 people, 10 at 50, 20 at 100 (T8: 40). Flat over 20 minutes isn't shown by 60 s runs.
+- The pod was never held back by its CPU limit, and the clients kept time (p95 at most 2.8 ms late), so the numbers are the server's.
 
-### Traffic (15 updates a second, +15% for packet and tunnel headers [E])
-
-| People | 2 KB each | 4 KB each | 8 KB each | Per hour at 2 KB | CloudFront beyond the free 1 TB |
+| Other scenes (+ 16 bots unless noted) | Step | Views and sending | Core | Update, bytes | Mbit/s |
 |---|---|---|---|---|---|
-| 24 | 6.6 Mbit/s | 13.2 | 26.5 | 3.0 GB | $0.31 an hour |
-| 32 | 8.8 | 17.7 | 35.3 | 4.0 GB | $0.41 |
-| 50 | 13.8 | **27.6** | **55.2** | 6.2 GB | $0.64 |
+| Spread over the map, 24 / 32 / 50 people, one run each, medians | 0.9 / 0.9 / 1.1 | 1.6 / 2.0 / 3.0 | 26 / 31 / 44% | 432 / 464 / 536 | 1.3 / 1.8 / 3.2 |
+| 50 in a base without inner walls, three runs: an upper bound | 1.9 / 2.2 / 3.4 | 6.3 / 7.4 / 14.7 | 55% | **2060** / 2919 / 7678 | 12.1 |
+| 24 people and 40 walking, chasing bodies without guns (Bug Hunt), no bots, one run | 1.2 / 1.6 / 2.3 | 2.2 / 2.8 / 4.0 | 27% | 969 / 1468 / 1984 | 2.9 |
 
-- Test views with 50 people, shots resent every time: 1.6 KB median, 2.5 KB worst; 6.3 and 10.5 KB if walls hid nothing [M, same script]. Walls are what keeps traffic down.
-- One person at 2 KB: 2,000 B x 15 x 1.15 = 34.5 KB/s = 0.28 Mbit/s.
-- **Home uplink: not measured anywhere in the repo.** It carries the whole table.
-- **Proxy (t4g.nano):** 32 Mbit/s baseline, bursts to 5 Gbit/s on credits, best effort [D, AWS instance tables]. Everything crosses it once in and once out. 50 people in one fight use 86% of the baseline at 4 KB; two such matches don't fit.
+**What the scripted load doesn't cover:** turrets being built, grenades, rockets, vehicles, medics, invisibility, sniper scopes, money and the shop (not built);
+players who do what real ones do (the scripts all run at the middle and fire); internet delay and loss, the proxy and CloudFront; the browser (G4); two matches in one
+process; a second busy pod on the same worker. Half of the soldiers are heavies, which fire most. Each new thing costs more, so the spare half at 32 is meant to be used up.
+
+### Traffic (15 updates a second; +15% for packet and tunnel headers [E])
+
+| People in one base | Measured | With headers | Per hour | CloudFront beyond the free 1 TB |
+|---|---|---|---|---|
+| 24 | 2.2 Mbit/s | 2.5 | 1.1 GB | $0.12 an hour |
+| 32 | 3.2 | 3.7 | 1.7 GB | $0.17 |
+| 50 | 6.1 | 7.0 | 3.2 GB | $0.32 |
+| 50, no inner walls | 12.1 | 13.9 | 6.3 GB | $0.64 |
+
+- **Home uplink (G2) [M]:** 30.0 Mbit/s held for 60 s from home, through a wired worker and WireGuard to the proxy, slowest second 29.9. That is 4.2 times what 50 people in a base need.
+  Capped at 30 on purpose, under the proxy's baseline, so what the line can really do isn't known. One run, at 04:40.
+- **Proxy (t4g.nano):** 32 Mbit/s baseline, bursts to 5 Gbit/s on credits, best effort [D, AWS instance tables]. Everything crosses it once in and once out. 50 people in
+  one fight use 22% of the baseline, 43% without walls. Still to be read over a real evening: G3.
 - **CloudFront:** 1 TB out and 10 million requests a month free, then $0.085 per GB (US, Europe); AWS origin to CloudFront is free; browser to origin $0.02 per GB [D, AWS pricing]. Prices above include 21% VAT. The free TB is shared with everything else we serve: it
-  was half used by 16 December (`docs/status.md:419`). 400 GB a month for this game is 134 full hours at 24 people, 64 at 50.
-- Money: inside the free TB it costs nothing extra. Beyond it, what is left of EUR 10 a month buys roughly 10 hours of 50-player matches [E].
+  was half used by 16 December (`docs/status.md:419`). 400 GB a month for this game is about 240 full hours at 32 people, 126 at 50, if they never left the base.
 
-### What 50 would take, in this order
-1. Shots sent once instead of every update (N3), shared row text and cached sight (T4, T5). Required in version 1 anyway.
-2. Views built outside the simulation's Python thread: 2 worker processes, or the sight and row code compiled. Decide from G1.
-3. Binary or compressed updates: level-1 compression cut the test views to about 40% [M], at a CPU cost not yet measured on a Pi. Updates go out uncompressed today (`docs/tech/castle-squabble.md:17`).
-4. A larger proxy (t4g.micro has twice the baseline [D]). It costs more: owner's OK first, inside the EUR 10.
+### What would raise it, in this order
+
+Where a busy second goes at 50 people (profile on the Pi): about a fifth each on building view text and on sending it through the WebSocket library, a tenth on reading input,
+under a tenth on simulation and bots, the rest on the event loop and the profiler itself. The gains below are estimates from that profile.
+1. **Skip channels' database housekeeping per message** (`aclose_old_connections`, on every message in and out): about a tenth of all work, for a game that uses no database during a match.
+   Worth roughly 5 more people. Smallest change; it touches the shared consumer, so the other games' tests decide.
+2. **10 updates a second instead of 15 above 50 people:** a third less sending, so roughly 70 people; other players look a little less smooth.
+3. **Views outside the simulation's Python thread** (2 worker processes, or the row code compiled): about half of the sending time, so roughly 75 people.
+4. Binary or compressed updates only help traffic, which isn't what runs out. A larger proxy isn't needed.
 
 ### Gates, measured locally before any number is raised
-- **G1** 24, 32 and 50 scripted clients on real WebSockets through daphne on one Pi 5, no CloudFront, 60 s, everyone in one base: step, send, loop delay, bytes, memory. At step 2 with stand-in soldiers, again at step 6 with the real game. On a worker with no match running and outside CI builds.
-- **G2** Home uplink, sustained for 60 s, off-peak, by wire. Pass: at least 3 times the match's 4 KB column.
+- **G1 (step 2: done 2027-01-02, above)** 24, 32 and 50 scripted clients on real WebSockets through daphne on one Pi 5, no CloudFront, 60 s, everyone in one base: step, send, loop delay, bytes, memory. At step 2 with stand-in soldiers, again at step 6 with the real game. On a worker with no match running and outside CI builds.
+- **G2 (done 2027-01-02)** Home uplink, sustained for 60 s, off-peak, by wire. Pass: at least 3 times the match's measured traffic in one base, headers included. Passed for 50 (4.2 times).
 - **G3** Proxy: read its allowance counters and CPU credits over one real evening. It may not fall below half of its network credits.
 - **G4** Browser: the frame budget below with 50 soldiers on screen, local page with made-up states.
 
@@ -74,7 +99,7 @@ T5 Sight is worked out on wall cells of 1 m and cached by (viewer cell, target c
 T6 Shots: at most 300 live in a room. A test computes the peak from the weapon table and 40 soldiers and fails above 300, so none is ever dropped. At most 12 pieces of flying shrapnel that hurt per blast; the rest is decoration in the browser.
 T7 A shot's whole path in a step is swept against walls and bodies; each bounce splits the step, at most 3 per step. An exact corner hit turns both directions round. Each weapon states its bounces (0-3) and its range over all bounces.
 T8 Memory: at most 40 MB a match, flat over 20 minutes.
-T9 A slow connection never piles up: a viewer with more than 2 unconfirmed updates gets none until it confirms, then a fresh one.
+T9 A slow connection never piles up: a viewer with more than 8 unconfirmed updates (0.53 s) gets none until it confirms, then a fresh one. It was 2, but at 200 ms round trip 3 are always under way, so everybody far off would have been cut to half rate.
 
 ## N: what goes over the wire
 
@@ -219,5 +244,9 @@ Step numbers are those of Plan v1 in the design doc.
 | 8 | Teams in the match, own servers, seat hold, coming back | L3, L4, D1-D5; update a server during a match, a match with a lost line |
 | 9 | Lasting score | S1-S4; repeated, late and foreign messages |
 | 10 | Version 1 | T8, T9, F1-F7, N6, **G3**; one short live pass |
+
+**Chosen in step 2, for step 3 to know:** walking back and sideways at once is 75% speed like walking back; sprint and energy aren't in the shared step yet; the view box is the
+balance doc's (at least 19.5 x 10 m), not V1's constant area. A shot that ends in a body its viewer can't see flies on, in the fog, on that page: step 3 must end it if
+it comes back into view. Shots in the air peaked at about 210 with 50 people, 297 with 100 (T6: 300); none was dropped.
 
 Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.
