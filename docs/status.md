@@ -596,3 +596,9 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   shotgun's share of bot kills went from over 50% to 19%. First build failed on a test that read a page file the server image doesn't have; for 25 min the new
   page ran with the old server (matches worked, the shop sold nothing). Crash counters and their
   Grafana panels came with the deploy. Next: step 5 (engineer), then 6 (infiltrator, art done), 7 (car). Bug Hunt: map and art brief approved on `work/siege-bughunt-map`.
+- 2027-01-02: **Nexin Siege step 5, the engineer, live** (31cf386b, 10:12): gun and rocket turrets, barricades, repairs; everything is drawn
+  once behind the loading screen. Measured on a Pi: 32 people with room, 50 just misses the sending limit, two matches of 24 fit in one pod
+  (`docs/tech/nexin-siege.md`). Checked on the site: became an engineer, bought the set, put down a barricade, 60 FPS, no errors. **Not yet
+  seen on the site:** a turret built to the end (the spot was too near the camp); it worked locally. Do it with step 6's check.
+  Next: step 6 (in review soon), 7 (car; art done on `work/siege-scene`), 8 (teams, 32 people). Bug Hunt art: Scuttler done, ground and
+  landmarks in progress (`work/siege-bughunt-art`, `work/siege-bughunt-land`).

@@ -1,6 +1,6 @@
 # Nexin Siege (DRAFT)
 
-Status: **steps 1 to 4 are live (2027-01-02); step 5, the engineer, is being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
+Status: **steps 1 to 5 are live (2027-01-02); step 6, the infiltrator, is being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
 *proposal* are ours and stand until the owner says otherwise. Build steps: [Plan v1](#plan-v1).
 
 | Part | Where |
