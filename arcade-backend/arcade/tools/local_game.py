@@ -1,8 +1,9 @@
 """One game on this machine without the launcher, for local play tests (scripts/tanks-play.mjs):
 `python -m arcade.tools.local_game nexin-tanks 8035`. The ticket is the player's name. Listens on 127.0.0.1 only.
 LOCAL_SETTINGS='{"flags": 2}' are the match's settings, LOCAL_MATES="Test Bo" who is in Test Ann's team. For Nexin Siege, SIEGE_TIME_S=60 shortens the match, SIEGE_MONEY is what
-everybody starts with, SIEGE_STAGE=2 begins a Bug Hunt (SIEGE_HUNT=1) at that stage, SIEGE_SWARM=1 fills it with bots to 24 soldiers and sends as many creatures as there may be; what a step and an
+everybody starts with, SIEGE_STAGE=2 begins a Bug Hunt (SIEGE_HUNT=1) at that stage, SIEGE_SWARM=1 fills it with bots to 24 soldiers and sends as many creatures as there may be, all hard to kill; what a step and an
 update cost is printed every ten seconds."""
+import dataclasses
 import json
 import os
 import sys
@@ -69,6 +70,8 @@ def hunt_local(limit: float | None):
         siege_hunt.Hunt.fill = lambda self, soldiers: siege_hunt_data.CROWD
         siege_hunt.Hunt.bots = lambda self, people: siege_hunt_data.CROWD - people
         siege_hunt.Hunt._strength = lambda self: max(strength(self), 23.8)
+        siege_hunt_data.KINDS = {k: dataclasses.replace(v, health=v.health * 40, damage=1) for k, v in siege_hunt_data.KINDS.items()}  # so that all of them stay in the picture
+        siege_hunt_data.GENERATOR *= 1000
 
 
 def main(slug: str, port: int):
