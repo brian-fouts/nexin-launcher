@@ -1054,8 +1054,8 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
   view is shown a little late: at the press the server therefore also counts what was within reach in the last 0.13 s. Played at 180 ms: a frag thrown from 7 m, flung back, killed who threw it, and the kill paid 100.
 - **HUD:** the same six boxes; two are split in half. Charges are slots under the pulse's picture. In smoke the status box says so. The log says when somebody killed his own side, and that pays nothing.
 - **Shop:** six of each grenade at most. Everybody's start kit is 1 to 2 kg heavier (17, 33, 19, 27, 12 kg). So an engineer's first button no longer fits the barricade (37 of 35 kg), and a medic's never offers the shotgun: see decision 59.
-- **Measured:** of 50 random hidden places behind doorways 32 to 34% can be hit off a wall with 8 degrees to spare (two draws). Every gun with bullets needs over 20 s to break a turret, reloads included. In 8 bot matches of 5 minutes (561 kills) frags made 23% of the kills and smoke 4%;
-  4% were on his own side, himself included; 60 to 64% of the harm to built things came from frags, a little over the 40 to 60% aimed for. The 24 matches of "Done means" 6 were not played, and whether every turret still helps its side was not measured.
+- **Measured:** of 50 random hidden places behind doorways 32 to 34% can be hit off a wall with 8 degrees to spare (two draws). Every gun with bullets needs over 20 s to break a turret, reloads included. In 24 bot matches of 5 minutes (1671 kills) frags made 22% of the kills and smoke 4%;
+  4.4% were on his own side, himself included. Frags did 60 to 82% of the harm to built things, more than the 40 to 60% aimed for: bots hardly bring rockets. Whether every turret still helps its side was not measured.
 - **Bots** throw as the rules say, out of what they saw. They walk out of smoke, wait outside it, and answer the one big thing with their pulse, later than a quick person would.
 
 ### Main risks
