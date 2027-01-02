@@ -26,6 +26,8 @@ export type SoldierArt = {
   rifle: THREE.Mesh; rifleFar: THREE.Mesh
   support: THREE.Vector3; muzzle: THREE.Vector3
   own: THREE.Material; enemy: THREE.Material
+  /** his own look and the paint mask over it, for a batch's shader */
+  base: THREE.MeshStandardMaterial; mask: THREE.Texture
   /** the same paints going dull, step by step, on a corpse */
   fallen: { own: THREE.Material[]; enemy: THREE.Material[] }
   /** the gun's turn in the right hand, the left hand's turn in the gun's frame, both balls' height standing flat */
@@ -108,7 +110,7 @@ export function assembleSoldier(body: THREE.Object3D, anims: THREE.AnimationClip
     names, id, parent: Int16Array.from(order.map((b) => (b.parent && id[b.parent.name] !== undefined ? id[b.parent.name] : -1))),
     restQ: order.map((b) => b.quaternion.clone()), restP: order.map((b) => b.position.clone()), clips, near, far,
     inverses: names.map((n) => near.skeleton.boneInverses[bones.findIndex((b) => b.name === n)].clone()),
-    rifle, rifleFar, support, muzzle, own: paint(base, mask, SIEGE_TEAM.own, false), enemy: paint(base, mask, SIEGE_TEAM.enemy, true),
+    rifle, rifleFar, support, muzzle, base, mask, own: paint(base, mask, SIEGE_TEAM.own, false), enemy: paint(base, mask, SIEGE_TEAM.enemy, true),
     fallen: { own: DULL.map((d) => paint(base, mask, SIEGE_TEAM.own, false, d)), enemy: DULL.map((d) => paint(base, mask, SIEGE_TEAM.enemy, true, d)) },
     gunQ: Q(), gripP: V(), leftQ: Q(), flat: [0, 0], flatQ: [Q(), Q()],
   }

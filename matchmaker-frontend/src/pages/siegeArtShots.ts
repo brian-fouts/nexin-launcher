@@ -5,16 +5,19 @@ import * as THREE from 'three'
 
 export const STREAK = { length: 0.62, width: 0.115, speed: 11 } as const
 export const FLASH_S = 2 / 60
-const BULLETS = 48, BITS = 160
+const BULLETS = 256, BITS = 360, FLASHES = 24
 
 export class SiegeShots {
   readonly root = new THREE.Group()
-  private edge: THREE.InstancedMesh; private core: THREE.InstancedMesh; private bits: THREE.InstancedMesh; private drops: THREE.InstancedMesh; private flash: THREE.Mesh[] = []
+  private edge: THREE.InstancedMesh; private core: THREE.InstancedMesh; private bits: THREE.InstancedMesh; private drops: THREE.InstancedMesh; private flash: THREE.InstancedMesh[] = []
   // x, y, z, dx, dz, way left, way gone
   private b = new Float32Array(BULLETS * 7); private bn = 0
+  // the same for bullets somebody else moves (put), this frame only; the last number: how far spent
+  private o = new Float32Array(BULLETS * 7); private on = 0
   // x, y, z, vx, vy, vz, age, life, size, colour
   private p = new Float32Array(BITS * 10); private pi = 0
-  private flashes: { x: number; y: number; z: number; a: number; t: number }[] = []
+  // x, y, z, angle, age, size
+  private f = new Float32Array(FLASHES * 6).fill(9); private fi = 0
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private s = new THREE.Vector3(); private v = new THREE.Vector3()
   private seed = 1
 
@@ -28,9 +31,9 @@ export class SiegeShots {
     for (const k of [this.edge, this.core]) (k.material as THREE.Material).side = THREE.DoubleSide
     ;(this.bits.material as THREE.MeshBasicMaterial).color.set('#ffdb95')
     this.drops = inst(drop, '#4a1512', BITS, 18); (this.drops.material as THREE.Material).depthTest = true // behind him, not over him
-    for (let i = 0; i < 4; i++) {
-      const f = new THREE.Mesh(blaze(i), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }))
-      f.renderOrder = 22; f.visible = false; this.root.add(f); this.flash.push(f)
+    for (let i = 0; i < 2; i++) {
+      const f = new THREE.InstancedMesh(blaze(i), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }), FLASHES)
+      f.renderOrder = 22; f.frustumCulled = false; f.count = 0; this.root.add(f); this.flash.push(f)
     }
   }
   private r(): number { this.seed = (Math.imul(this.seed, 1103515245) + 12345) & 0x7fffffff; return this.seed / 0x7fffffff }
@@ -38,7 +41,18 @@ export class SiegeShots {
   /** fires from the muzzle along (dx, dz), `way` metres until it hits something */
   fire(x: number, y: number, z: number, dx: number, dz: number, way: number): void {
     const l = Math.hypot(dx, dz) || 1, o = (this.bn++ % BULLETS) * 7
-    this.b.set([x, y, z, dx / l, dz / l, way, 0], o); this.flashes.push({ x, y, z, a: Math.atan2(dx, dz), t: 0 }); if (this.flashes.length > 4) this.flashes.shift()
+    this.b.set([x, y, z, dx / l, dz / l, way, 0], o); this.blaze(x, y, z, dx, dz)
+  }
+  /** only the muzzle's flash */
+  blaze(x: number, y: number, z: number, dx: number, dz: number): void {
+    const f = this.f, o = (this.fi++ % FLASHES) * 6; f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = Math.atan2(dx, dz); f[o + 4] = 0; f[o + 5] = 0.85 + this.r() * 0.3
+  }
+  /** A bullet the game itself moves: call it every frame for each one in the air, before update(). `run`: metres since
+   *  the muzzle or its last bounce; `bounces`: how many it has made (each takes a third off its streak). */
+  put(x: number, y: number, z: number, dx: number, dz: number, run: number, bounces = 0): void {
+    if (this.on >= BULLETS) return
+    const l = Math.hypot(dx, dz) || 1, o = this.on++ * 7, q = this.o
+    q[o] = x; q[o + 1] = y; q[o + 2] = z; q[o + 3] = dx / l; q[o + 4] = dz / l; q[o + 5] = bounces; q[o + 6] = run
   }
   /** sparks off steel, or a few small dark drops out of a soldier's far side: (x, z) is where the shot went in, (dx, dz)
    *  the way it flies */
@@ -49,7 +63,7 @@ export class SiegeShots {
       this.p.set([x + ux * out + uz * side, y - (blood ? this.r() * 0.25 : 0), z + uz * out - ux * side, Math.sin(a) * v, blood ? 0.3 + this.r() * 1.2 : 1 + this.r() * 1.6, Math.cos(a) * v, 0, (blood ? 0.36 : 0.16) * (0.6 + this.r() * 0.6), blood ? 0.045 + this.r() * 0.04 : 0.06, blood ? 2 : 1], o)
     }
   }
-  clear(): void { this.b.fill(0); this.p.fill(0); this.flashes.length = 0; this.update(0) }
+  clear(): void { this.b.fill(0); this.p.fill(0); this.f.fill(9); this.on = 0; this.update(0) }
 
   /** `onHit` is told where a bullet ended */
   update(dt: number, onHit?: (x: number, y: number, z: number, dx: number, dz: number) => void): void {
@@ -59,11 +73,10 @@ export class SiegeShots {
       if (b[o + 5] <= 0) continue
       const d = Math.min(STREAK.speed * dt, b[o + 5]); b[o] += b[o + 3] * d; b[o + 2] += b[o + 4] * d; b[o + 5] -= d; b[o + 6] += d
       if (b[o + 5] <= 1e-6) { b[o + 5] = 0; onHit?.(b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4]); continue }
-      const len = Math.min(STREAK.length, Math.max(0.12, b[o + 6])), x = b[o] - (b[o + 3] * len) / 2, z = b[o + 2] - (b[o + 4] * len) / 2 // the front is the real place
-      this.q.setFromEuler(this.e.set(0, Math.atan2(b[o + 3], b[o + 4]), 0))
-      this.edge.setMatrixAt(n, this.m.compose(this.v.set(x, b[o + 1], z), this.q, this.s.set(STREAK.width + 0.07, 1, len + 0.08)))
-      this.core.setMatrixAt(n, this.m.compose(this.v, this.q, this.s.set(STREAK.width, 1, len))); n++
+      this.streak(n++, b, o, 1)
     }
+    for (let i = 0; i < this.on && n < BULLETS; i++) this.streak(n++, this.o, i * 7, (2 / 3) ** this.o[i * 7 + 5])
+    this.on = 0
     this.edge.count = this.core.count = n; this.edge.instanceMatrix.needsUpdate = this.core.instanceMatrix.needsUpdate = true
     let k = 0, w = 0
     for (let i = 0; i < BITS; i++) {
@@ -75,8 +88,18 @@ export class SiegeShots {
       if (blood) this.drops.setMatrixAt(w++, this.m); else this.bits.setMatrixAt(k++, this.m)
     }
     this.bits.count = k; this.drops.count = w; this.bits.instanceMatrix.needsUpdate = this.drops.instanceMatrix.needsUpdate = true
-    this.flash.forEach((f, i) => { const q = this.flashes[i]; f.visible = !!q && q.t < FLASH_S; if (!q) return; f.position.set(q.x, q.y, q.z); f.rotation.y = q.a; f.scale.setScalar(q.t ? 0.75 : 1); q.t += dt })
-    while (this.flashes.length && this.flashes[0].t > FLASH_S) this.flashes.shift()
+    const f = this.f
+    this.flash.forEach((m, v) => {
+      let c = 0
+      for (let i = v; i < FLASHES; i += 2) { const o = i * 6; if (f[o + 4] >= FLASH_S) continue; const s = f[o + 5] * (f[o + 4] ? 0.75 : 1); m.setMatrixAt(c++, this.m.compose(this.v.set(f[o], f[o + 1], f[o + 2]), this.q.setFromEuler(this.e.set(0, f[o + 3], 0)), this.s.set(i % 4 < 2 ? s : -s, 1, s))); f[o + 4] += dt }
+      m.count = c; m.instanceMatrix.needsUpdate = true
+    })
+  }
+  private streak(n: number, b: Float32Array, o: number, left: number): void {
+    const len = Math.min(STREAK.length * left, Math.max(0.12, b[o + 6])), x = b[o] - (b[o + 3] * len) / 2, z = b[o + 2] - (b[o + 4] * len) / 2 // the front is the real place
+    this.q.setFromEuler(this.e.set(0, Math.atan2(b[o + 3], b[o + 4]), 0))
+    this.edge.setMatrixAt(n, this.m.compose(this.v.set(x, b[o + 1], z), this.q, this.s.set(STREAK.width + 0.07, 1, len + 0.08)))
+    this.core.setMatrixAt(n, this.m.compose(this.v, this.q, this.s.set(STREAK.width, 1, len)))
   }
   dispose(): void { for (const o of this.root.children) { const m = o as THREE.Mesh; m.geometry.dispose(); (m.material as THREE.Material).dispose() } this.root.removeFromParent() }
 }
