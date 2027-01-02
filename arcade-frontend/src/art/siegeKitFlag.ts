@@ -11,7 +11,7 @@ const NU = 14, NV = 7
 const CLOTH = hex('#e6dfcc'), INK = hex('#26231f'), HEM = hex('#b3aa94')
 
 /** Where the pole starts, which way it points, and the way the cloth flies (unit, level). */
-export type FlagPose = { state: FlagState; x: number; y: number; z: number; /** level direction the cloth streams to */ dx: number; dz: number; t: number; /** which way a cloth flying straight up or down the screen tips, -1 to 1 (flagSide) */ side?: number }
+export type FlagPose = { state: FlagState; x: number; y: number; z: number; /** level direction the cloth streams to */ dx: number; dz: number; t: number; /** which way a cloth flying straight up or down the screen tips, -1 to 1 (flagSide) */ side?: number; /** one of several on a back: how far its pole leans to the right of the screen */ lean?: number }
 
 const CAM: V3 = [0, Math.sin(Math.PI / 3), Math.cos(Math.PI / 3)] // toward the camera
 /** Keeps the cloth's tip steady while he runs north or south, and swings it over in a quarter second when he turns. */
@@ -26,9 +26,16 @@ export function hangDir(p: FlagPose): V3 {
 }
 /** the pole's direction: upright; leaning a little back on a soldier; slanted when dropped */
 export function poleDir(p: FlagPose): V3 {
+  if (p.state === 'carried' && p.lean) { const q = Math.cos(p.lean); return [Math.sin(p.lean), q * Math.cos(0.12), -q * Math.sin(0.12)] }
   const a = p.state === 'dropped' ? 0.62 : p.state === 'carried' ? 0.12 : 0
   return [-p.dx * Math.sin(a) * (p.state === 'carried' ? -1 : 1), Math.cos(a), -p.dz * Math.sin(a) * (p.state === 'carried' ? -1 : 1)]
 }
+/** Several flags on one back stand in a fan, up the screen and to both sides, whichever way he turns: the i-th of k, from the left, as an
+ *  angle from straight up the screen. None stands straight up, where its pole would cross his helmet when he walks away from the camera. */
+export function fanAngle(i: number, k: number): number { return (FAN[Math.min(k, 5)] ?? FAN[1])[i] ?? 0 }
+/** how far a pole leans for that: little, so the cloths fly over the walls */
+export const FAN_LEAN = 0.42
+const FAN: readonly (readonly number[])[] = [[], [0], [-0.7, 0.7], [-1.1, 0.15, 1.1], [-1.25, -0.42, 0.42, 1.25], [-1.4, -0.63, 0.15, 0.8, 1.42]]
 /** a place on the cloth: u 0..1 away from the pole, v 0..1 down from the top */
 export function clothAt(p: FlagPose, u: number, v: number): V3 {
   const d = poleDir(p), limp = p.state === 'dropped', L = POLE - 0.08, top = [p.x + d[0] * L, p.y + d[1] * L, p.z + d[2] * L], w = CLOTH_W * u, h = CLOTH_H * v

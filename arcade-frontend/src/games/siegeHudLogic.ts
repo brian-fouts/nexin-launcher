@@ -66,14 +66,15 @@ export function squad(people: readonly Person[], mine: number, me: number): Team
   return { name: of.length > 1 ? "Your team" : "You", color: OWN, score: "Kills  Deaths", rows: of.map((p) => ({ name: plain(p.name), color: OWN, score: `${p.kills}  ${String(p.deaths).padStart(4, "\u2007")}`, me: p.n === me })) };
 }
 
-export interface Self { player: boolean; alive: boolean; back: number; pad: number; haven: boolean; carries: boolean; health: number; ammo: number; reload: number }
+export interface Self { player: boolean; alive: boolean; back: number; pad: number; haven: boolean; carries: number; health: number; ammo: number; reload: number }
 export const PADS = ["north west", "north east", "south west", "south east"];
 /** The status box: what you are doing, and one line on what you can do. */
-export function statusOf(s: Self, need: number): { title: string; text: string } {
+export function statusOf(s: Self, need: number, all = 1, have = 0): { title: string; text: string } {
   if (!s.player) return { title: "Watching", text: "" };
   if (!s.alive) return { title: `Back in ${Math.max(1, Math.ceil(s.back))} s`, text: `In the ${PADS[s.pad] ?? "nearest"} safe area. Keys 1 to 4 pick another` };
-  if (s.carries) return { title: "You have the flag", text: "Stay alive. You can shoot, but not sprint" };
-  if (s.haven) return { title: "Safe area", text: s.health < 100 ? "You heal here. Nobody can shoot in or out" : "Nobody can shoot in or out. Go and get the flag" };
+  if (s.carries) return { title: all === 1 ? "You have the flag" : `You carry ${s.carries === all ? "all" : `${s.carries} of`} ${all} flags`,
+    text: have < all ? `Your team needs all ${all}. You can shoot, but not sprint` : "Stay alive. You can shoot, but not sprint" };
+  if (s.haven) return { title: "Safe area", text: s.health < 100 ? "You heal here. Nobody can shoot in or out" : `Nobody can shoot in or out. Go and get the flag${all > 1 ? "s" : ""}` };
   if (s.reload > 0) return { title: "Reloading", text: "Strafe with A and D until it's done" };
-  return { title: "Rifleman", text: `Hold the flag for ${need} s to win` };
+  return { title: "Rifleman", text: `Hold ${all > 1 ? `all ${all} flags` : "the flag"} for ${need} s to win${all > 1 ? `. Your team has ${have}` : ""}` };
 }

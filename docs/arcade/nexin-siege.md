@@ -374,7 +374,10 @@ None of these holds up the first steps.
 | 5 | **Ammo** | the rifle holds 30 and takes 2 s to load; magazines never run out until there is a shop | step 4 |
 | 6 | **Safe areas** | nobody shoots in or out, you heal 25 a second, and keys 1 to 4 pick where you come back | when he has played |
 | 7 | **Sprint** | straight ahead only, 35% faster, 5 s of energy, no shooting, not with the flag | when he has played |
-| 8 | **Somebody's connection drops** | the soldier stands still for 10 s and is then gone; whoever comes back gets the same team and score | when he has played |
+| 8 | **Somebody's connection drops** | the soldier stands still for 10 s and is then gone; whoever comes back gets the same team and score; nobody else, bots included, gets into that team meanwhile | when he has played |
+| 9 | **Several flags:** with one flag each, a team of 3 could never hold 4 or 5 | taken 2027-01-02: one soldier can carry any number, as slow as with one and without sprinting. Dying, leaving or entering a safe area drops them all, a step apart | when he has played |
+| 10 | **Flags at a safe area** | a dropped flag comes to rest at least 2 m from any safe area, and nobody inside can touch one | when he has played |
+| 11 | **The game open in two tabs** | the newest plays, the older one stops and says so | when he has played |
 
 ## Plan v1
 
@@ -413,12 +416,19 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - Steps 4 to 7 can change order after step 3, except that the sensor needs the engineer (5 before 6).
 - Until step 8, friends play together by sitting in the same squad in the launcher lobby (4 squads of 6).
 
+### Left by the review of step 3
+
+- **With step 4:** count crashed rooms and dropped messages, with a Grafana panel; run G1 again on a Pi.
+- **Before the map first changes:** the page compares the map file's hash with the server's, so old maps have to stay, by hash, while old servers run.
+- **With step 8:** a limit on Siege matches in one pod: about 3 full ones fill the thread they share.
+
 ### Step 3 as built (2027-01-02)
 
 - In the arcade for up to 12 people, alone or in lobby squads, with bots. Riflemen only, map Cinder Basin, one to five flags.
 - Played on this Mac with `scripts/siege-play.mjs` (stand-ins with real keys and mouse): a win by holding the flag for 33 s, a match to
   its (shortened) time limit, a player who leaves and comes back, 12 players with 12 bots, 1280x720 and 1920x1080, 100 ms of ping.
 - 14 matches of bots: 2 to 20 minutes, 2 of them to the limit, about 20 deaths a minute, the flag changing hands every 10 to 25 seconds.
+- With several flags (12 bots, 18 matches each): a team holds all 3 long enough in 14 of 18 matches, all 5 in 12 of 18; the rest go to the time limit.
 - **For the owner to judge:** whether slow bullets feel right, and whether a match that bots win within a minute or two is too short.
 
 ### Main risks

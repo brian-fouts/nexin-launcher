@@ -270,7 +270,11 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **What step 3 adds to the load test's engine** (same scripted scene on this Mac, `2a44632c` against step 3, median / 95%): building all views once takes 0.63 / 0.88 ms at 32 people
   (was 0.63 / 0.83) and 0.19 / 0.28 at 12 (0.19 / 0.27); an update is 2% smaller in the middle and 10 to 14% larger at the 95%; a step 0.20 / 0.26 ms (0.18 / 0.23), with 16 bots
   0.45 / 0.55 (0.38 / 0.45). Writing to sockets isn't in it, and G1 wasn't run again on a Pi.
+- **A page that is away** (hidden, or a hiccup) gets no updates after 8 without an answer, but always the start, the end and what follows it (`room.py _send_text`:
+  only updates during play may be left out). Kills are kept for the whole match, so its next update has all it missed.
+- **One page a player** (`ONE_PAGE`): a new one ends the older (`{"type": "replaced"}`), which never asks its way back in by itself.
+- **Hits** name who was hit only to those who can see them.
 - **Reload and restart** (`--again`): a reload goes to the launcher's `/rejoin`, and a new ticket gives the same soldier in the same match. An update leaves running matches on
   the old version (`docs/deploys.md`); a server that dies takes its match with it: the page stops, says "Connection lost" in the top bar and links back.
-- **Play tests:** `scripts/siege-play.mjs --look | --win | --limit | --again | --full`, local only: its browser can't reach any other machine. Not tested: a weak graphics chip, real distance and loss.
+- **Play tests:** `scripts/siege-play.mjs --look | --win | --limit | --again | --tabs | --full`, local only: its browser can't reach any other machine. Not tested: a weak graphics chip, real distance and loss.
 - **Watchers** get no soldiers, as V9 asks: only the map, the flags and the scores.

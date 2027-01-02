@@ -190,6 +190,8 @@ describe("the notice lands in the HUD status slot, nothing over the play area", 
     expect(refusedFn).toContain("statusNotice(status");
     expect(refusedFn).not.toContain("overlay");
     expect(LOST_TEXT).toBe("Connection lost.");
+    // opened again elsewhere: this page stops and says so, and never asks its way back in (the two would throw each other out for ever)
+    expect(main).toMatch(/m\.type === "replaced"\) \{[^}]*?fatal = true;[^}]*statusNotice\(status, REPLACED_TEXT, LAUNCHER\);\n/);
   });
 });
 

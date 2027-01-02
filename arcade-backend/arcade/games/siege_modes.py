@@ -6,9 +6,13 @@ A hook may put tags on a soldier (no_ride, no_cloak) and cap its speed (M3)."""
 import math
 
 from .siege_bots import Goal
+from .siege_map import OPEN, SILL
 
 PUBLIC_EVERY = 15  # steps between two looks at what everybody is told: twice a second (tech V4)
 HOLD_S, HOLD_MEMBER_S, SIZE_S = 30, 3, 300  # s to hold the flags: 30 and 3 for each member, by the team's largest size in the last 5 minutes
+
+APART = 1.1  # m between two flags on the ground
+CLEAR = 2.0  # m from a safe area to the nearest flag on the ground: nobody inside can touch it or stand in its way
 
 
 class Mode:
@@ -37,7 +41,8 @@ class Mode:
         return []
 
     def touch(self, s, key):
-        """A living soldier stands on a spot."""
+        """A living soldier stands on a spot. Whether that used it up: if not, the next one there is asked."""
+        return False
 
     def death(self, s, by):
         """This body died; `by`: the soldier who did it, or None."""
@@ -80,6 +85,7 @@ def whole(v, default: int, lo: int, hi: int) -> int:
 class Flag:
     def __init__(self, x, y):
         self.x, self.y = x, y
+        self.home = x, y
         self.by = None  # the soldier who carries it
         self.team = None  # who had it last
         self.since = 0.0
@@ -132,23 +138,47 @@ class Flags(Mode):
 
     def touch(self, s, key):
         f = self.flags[key]
-        if f.by is not None or any(o.by is s for o in self.flags):
-            return
+        if f.by is not None or self.game.map.is_haven(s.x, s.y):
+            return False
         if f.team != s.team:
             f.since = self.game.t
+        other = next((o for o in self.flags if o.by is s), None)
         f.by, f.team = s, s.team
-        f.den = self.game.rng.choice(self.game.map.places)
+        f.den = other.den if other else self.game.rng.choice(self.game.map.places)
         self.news = True
         s.tags |= {"no_ride", "no_cloak"}
         s.cap = self.top
+        return True
 
     def _drop(self, s):
+        """All that this soldier carries comes to rest around him."""
         for f in self.flags:
             if f.by is s:
-                f.by, f.x, f.y = None, s.x, s.y
+                f.by = None
+                f.x, f.y = self._rest(s.x, s.y, [(o.x, o.y) for o in self.flags if o is not f and o.by is None], f)
                 self.news = True
                 s.tags -= {"no_ride", "no_cloak"}
                 s.cap = math.inf
+
+    def _rest(self, x, y, others, f) -> tuple:
+        """The nearest place to (x, y) for a flag: in the open, a step away from the other flags, and too far from a safe area to be reached
+        or guarded from inside. Nothing solid lies between, so it never ends up behind a wall."""
+        m = self.game.map
+
+        def free(px, py):
+            return m.at(int(px), int(py)) in (OPEN, SILL)
+
+        def good(px, py):
+            return free(px, py) and all((px - ox) ** 2 + (py - oy) ** 2 >= APART ** 2 for ox, oy in others) and not any(
+                a - CLEAR < px < a + w + CLEAR and b - CLEAR < py < b + h + CLEAR for a, b, w, h in m.safe)
+        if good(x, y):
+            return x, y
+        for r in range(1, 31):
+            for i in range(24):
+                dx, dy = math.cos(i * math.tau / 24) * r * 0.25, math.sin(i * math.tau / 24) * r * 0.25
+                if good(x + dx, y + dy) and all(free(x + dx * k / (2 * r), y + dy * k / (2 * r)) for k in range(1, 2 * r)):
+                    return x + dx, y + dy
+        return f.home
 
     def death(self, s, by):
         self._drop(s)
@@ -163,11 +193,8 @@ class Flags(Mode):
             self.sizes.note(self.game.t, self.game.team_sizes())
         for f in self.flags:
             if f.by is not None:
-                if m.is_haven(f.by.x, f.by.y):  # it can't be taken into a safe area: it stays at the door
-                    s, f.by = f.by, None
-                    self.news = True
-                    s.tags -= {"no_ride", "no_cloak"}
-                    s.cap = math.inf
+                if m.is_haven(f.by.x, f.by.y):  # they can't be taken into a safe area: they stay outside
+                    self._drop(f.by)
                     continue
                 f.x, f.y = f.by.x, f.by.y
                 self.held[f.team] = self.held.get(f.team, 0.0) + dt
@@ -202,10 +229,12 @@ class Flags(Mode):
                 -1 if h is None else h, int(self.count), 0 if h is None else round(self.need(h))]
 
     def goal(self, s):
-        """The carrier takes it to a base and stands there, its team goes along, everybody else goes where the flag was last told to be."""
+        """A team that has them all goes to a base with them and stands there; until then everybody goes where the nearest flag it lacks was
+        last told to be, carriers too."""
         mine = next((f for f in self.flags if f.by is s), None)
-        if mine is not None:
-            return Goal(mine.den[0], mine.den[1], 4.0, True)
+        if mine is not None and all(f.by is not None and f.team == s.team for f in self.flags):
+            den = self.flags[0].den  # the same one for all of them
+            return Goal(den[0], den[1], 4.0, True)
         foreign = [f for f in self.flags if f.by is None or f.team != s.team]
         if not foreign:
             f = self.flags[s.n % len(self.flags)]
@@ -222,7 +251,7 @@ class Flags(Mode):
         return None if self.over is None or self.over < 0 else self.over
 
     def scores(self):
-        return {"cols": [["held", "Flag held"]], "teams": {s.team: {"held": _clock(self.held.get(s.team, 0))}
+        return {"cols": [["held", "Flag held" if len(self.flags) == 1 else "Flags held"]], "teams": {s.team: {"held": _clock(self.held.get(s.team, 0))}
                                                            for s in [*self.game.soldiers.values(), *self.game.saved.values()]}}
 
     def result(self):

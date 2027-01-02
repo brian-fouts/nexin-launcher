@@ -216,7 +216,7 @@ export default function siege(c: GameCtx): GameClient {
     const rules = stat?.rules ?? { time: 1200, unlock: 20 }, t = serverS * DT + Math.min(1, (now - serverAt) / 1000);
     const size = [...people.values()].filter((p) => p.team === mine).length;
     hud.view({ people: [...people.values()], teams, match, me: me.num, mine, t, time: rules.time, unlock: rules.unlock, energy: me.on ? me.s.energy : 100, tired: me.s.tired, need: 30 + 3 * Math.max(1, size),
-      self: { player: player && me.on, alive: me.alive, back: me.back * DT, pad: me.pad, haven: !!M?.isHaven(Math.floor(me.s.x), Math.floor(me.s.y)), carries: match.flags.some((f) => f[3] === me.num && me.num > 0), health: me.health, ammo: me.s.ammo, reload: me.s.reload } });
+      self: { player: player && me.on, alive: me.alive, back: me.back * DT, pad: me.pad, haven: !!M?.isHaven(Math.floor(me.s.x), Math.floor(me.s.y)), carries: me.num > 0 ? match.flags.filter((f) => f[3] === me.num).length : 0, health: me.health, ammo: me.s.ammo, reload: me.s.reload } });
     if (M && others) {
       const mates: { x: number; y: number }[] = [], foes: { x: number; y: number }[] = [];
       for (const q of others.men.values()) if (!q.ghost) (q.mate ? mates : foes).push({ x: q.x, y: q.y });

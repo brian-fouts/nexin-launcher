@@ -81,11 +81,11 @@ export class SiegeHud {
     const held = m.flags.filter((f) => f[2] === v.mine && f[3]).length;
     s.resources(self.player ? [{ key: "flags", icon: "Your flags", value: `${held} / ${m.flags.length}`, title: "Flags your team has now" }] : []);
     s.message(line.text, line.kind, "flag", true);
-    const st = statusOf(self, v.need); s.select({ title: st.title, text: st.text });
+    const st = statusOf(self, v.need, m.flags.length, held); s.select({ title: st.title, text: st.text });
     this.health.show(self.alive ? Math.max(1, self.health) : 0, 100, self.health <= 35); this.energy.show(v.energy, 100, v.tired);
     const on = self.player;
     s.bar.update("rifle", { cost: self.reload > 0 ? "loading" : `${self.ammo} / 30`, disabled: !on, cool: self.reload / 60 });
-    s.bar.update("sprint", { disabled: !on, dim: v.tired || self.carries, cool: v.tired ? 1 - v.energy / 20 : 0 });
+    s.bar.update("sprint", { disabled: !on, dim: v.tired || self.carries > 0, cool: v.tired ? 1 - v.energy / 20 : 0 });
     for (let i = 0; i < 4; i++) s.bar.update(`pad${i}`, { on: self.pad === i, disabled: !on });
     const wide = (s.bar.width || 1280) >= 1100;
     s.teams([ranking(v.people, m, v.teams, v.mine, 6), ...(wide && v.mine >= 0 ? [squad(v.people, v.mine, v.me)] : [])]);

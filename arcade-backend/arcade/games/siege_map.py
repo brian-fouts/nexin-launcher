@@ -274,6 +274,6 @@ def load(id_: str | None = None) -> SiegeMap:
 def _load(id_: str) -> SiegeMap:
     raw = (FOLDER / {**MAPS, **YARDS}[id_]).read_bytes()
     m = SiegeMap(json.loads(raw), hashlib.sha256(raw).hexdigest()[:12])
-    for goal in {*m.names.values(), *((int(x), int(y)) for x, y in m.places)}:  # now, not in the middle of a match
+    for goal in {*m.names.values(), *((int(x), int(y)) for x, y in [*m.places, m.starts[0]])}:  # now, not in the middle of a match
         m.way(goal)
     return m

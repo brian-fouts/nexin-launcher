@@ -39,7 +39,7 @@ import { lazyGame } from "./games/lazyGame";
 import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
-import { LOST_TEXT, REJOINS, ROSTER_LOCKED, afterNoTicket, backUrl, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
+import { LOST_TEXT, REPLACED_TEXT, REJOINS, ROSTER_LOCKED, afterNoTicket, backUrl, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
 import { EarlyKeys } from "./earlyKeys";
 import { installNavGuard } from "./navGuard";
 
@@ -202,6 +202,10 @@ function playPage(gi: GameInfo) {
     } else if (m.type === "error") {
       if (m.fatal) { fatal = true; refused(String(m.message || "")); }
       else toast(m.message, "warn"); // the HUD message line, never a popup over the play view
+    } else if (m.type === "replaced") { // the same player opened the game again: that page plays on, this one never asks its way back in
+      fatal = true;
+      guard.setInMatch(false);
+      statusNotice(status, REPLACED_TEXT, LAUNCHER);
     } else if (m.type === "redirect") {
       guard.leave();
       location.href = m.url;

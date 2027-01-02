@@ -317,6 +317,12 @@ arcade/tests/test_icegen.py::test_generated_levels_meet_the_owners_limits[15]
 arcade/tests/test_rejoin.py::test_away_below_the_abandon_window_keeps_the_seat[of-fire-and-fang]
 arcade/tests/test_rejoin.py::test_late_ticket_after_the_end_is_refused_and_nothing_revives[of-fire-and-fang]
 arcade/tests/test_shroom_levels.py::test_generation_is_fast_and_never_runs_in_a_tick
+arcade/tests/test_siege.py::test_a_full_fight_fits_the_step_and_the_wire
+arcade/tests/test_siege_play.py::test_a_bot_holds_a_direction_as_long_as_a_hand_would
+arcade/tests/test_siege_play.py::test_bots_take_the_flag_and_fight_over_it
+arcade/tests/test_siege_play.py::test_no_two_bots_have_the_same_name
+arcade/tests/test_siege_release.py::test_bots_win_matches_with_several_flags_by_holding_them[3]
+arcade/tests/test_siege_release.py::test_bots_win_matches_with_several_flags_by_holding_them[5]
 arcade/tests/test_skimmer.py::test_bot_match_builds_only_the_fixed_fields[courtyard]
 arcade/tests/test_skimmer.py::test_bot_match_builds_only_the_fixed_fields[crossing-neutral]
 arcade/tests/test_skimmer.py::test_bot_match_builds_only_the_fixed_fields[crossing-switches]
