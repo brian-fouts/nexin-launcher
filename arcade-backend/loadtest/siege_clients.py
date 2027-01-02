@@ -1,0 +1,194 @@
+"""Nexin Siege under load, the players' side (tech G1): one real WebSocket connection per person. Each plays from what its own updates say:
+it walks, strafes, aims at the nearest enemy it sees, shoots, sends its held keys 15 times a second and confirms every update.
+
+  python -m loadtest.siege_clients --host 127.0.0.1 --port 8040 --people 24 --scene base
+
+Runs until the server closes, then prints one line of JSON (CLIENTS {...}). Keep it off the server's machine."""
+import argparse
+import asyncio
+import base64
+import json
+import math
+import multiprocessing
+import os
+import random
+import struct
+import time
+
+from arcade.games import siege_data as D
+from arcade.games import siege_map
+from arcade.games.siege_bots import keys_toward
+
+
+def frame(op: int, data: bytes) -> bytes:
+    """A client's frame: masked, as the protocol wants."""
+    mask, n = os.urandom(4), len(data)
+    head = bytes((0x80 | op, 0x80 | n)) if n < 126 else bytes((0x80 | op, 0x80 | 126)) + struct.pack(">H", n)
+    key = int.from_bytes((mask * (n // 4 + 1))[:n], "big")
+    return head + mask + (int.from_bytes(data, "big") ^ key).to_bytes(n, "big")
+
+
+class Player:
+    def __init__(self, i, args, m):
+        self.i, self.args, self.m, self.rng = i, args, m, random.Random(i)
+        self.n = self.u = 0
+        self.me = None
+        self.foes: list = []
+        self.goal, self.goal_until = None, 0.0
+        self.side, self.turn_at = D.LEFT, 0.0
+        self.bytes = self.updates = 0
+        self.gaps: list = []
+        self.trips: list = []
+        self.last = 0.0
+        self.late: list = []
+        self.error = ""
+
+    async def run(self):
+        try:
+            self.r, self.w = await asyncio.open_connection(self.args.host, self.args.port)
+            key = base64.b64encode(os.urandom(16)).decode()
+            self.w.write((f"GET /ws/arcade/nexin-siege/?ticket=load-{self.i} HTTP/1.1\r\nHost: {self.args.host}\r\nUpgrade: websocket\r\n"
+                          f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+            head = await self.r.readuntil(b"\r\n\r\n")
+            if b" 101 " not in head.split(b"\r\n")[0]:
+                raise ConnectionError(head[:60])
+            self.say({"type": "loaded"})
+            hands = asyncio.create_task(self.play())
+            try:
+                await self.listen()
+            finally:
+                hands.cancel()
+        except (ConnectionError, asyncio.IncompleteReadError, OSError) as e:
+            self.error = type(e).__name__
+        return self
+
+    def say(self, msg):
+        self.w.write(frame(1, json.dumps(msg, separators=(",", ":")).encode()))
+
+    async def listen(self):
+        while True:
+            a, b = await self.r.readexactly(2)
+            n = b & 127
+            size = 2
+            if n == 126:
+                n, size = struct.unpack(">H", await self.r.readexactly(2))[0], 4
+            elif n == 127:
+                n, size = struct.unpack(">Q", await self.r.readexactly(8))[0], 10
+            data = await self.r.readexactly(n)
+            if a & 15 == 9:
+                self.w.write(frame(10, data))
+            elif a & 15 == 8:
+                return
+            elif a & 15 == 1:
+                self.hear(json.loads(data), n + size)
+
+    def hear(self, msg, size):
+        now = time.monotonic()
+        if msg["type"] == "pong":
+            self.trips.append(now * 1000 - msg["t"])
+        g = msg.get("g")
+        if not g or "me" not in g:
+            return
+        self.u, self.me, self.foes = g["u"], g["me"], g.get("e", [])
+        self.bytes += size
+        self.updates += 1
+        if self.last:
+            self.gaps.append(now - self.last)
+        self.last = now
+
+    async def play(self):
+        await asyncio.sleep(self.rng.random() / 15)
+        nxt = time.monotonic()
+        while True:
+            nxt += 1 / 15
+            await asyncio.sleep(max(0, nxt - time.monotonic()))
+            self.late.append(time.monotonic() - nxt)
+            if self.me is None:
+                continue
+            k, a = self.decide(time.monotonic())
+            msg = {"type": "input", "n": self.n, "k": [k, k], "a": [a, a], "c": self.u}
+            if self.n == 0:
+                msg["aspect"] = self.rng.choice((1.6, 1.78, 2.1, 2.3))
+            self.n += 2
+            self.say(msg)
+            if self.n % 60 == 0:
+                self.say({"type": "ping", "t": int(time.monotonic() * 1000)})
+
+    def decide(self, now):
+        x, y, alive = self.me[2] / 1000, self.me[3] / 1000, self.me[1]
+        if now >= self.turn_at:
+            self.side ^= D.LEFT | D.RIGHT
+            self.turn_at = now + self.rng.uniform(0.25, 0.9)
+        if now >= self.goal_until:
+            self.goal_until = now + self.rng.uniform(4, 12)
+            if self.args.scene == "spread":
+                self.goal = self.rng.choice(list(self.m.names.values()))
+            else:
+                b = self.m.bases[0]
+                while True:
+                    c = self.rng.randrange(b["x"] + 1, b["x"] + b["w"] - 1), self.rng.randrange(b["y"] + 1, b["y"] + b["h"] - 1)
+                    if not self.m.at(*c):
+                        break
+                self.goal = c
+        always = self.args.scene != "spread"
+        if self.foes:
+            f = min(self.foes, key=lambda f: (f[1] / 100 - x) ** 2 + (f[2] / 100 - y) ** 2)
+            dx, dy = f[1] / 100 - x, f[2] / 100 - y
+            a, d = math.atan2(dy, dx), math.hypot(dx, dy)
+            keys = self.side | (D.FWD if d > 9 else D.BACK if d < 4 else 0)
+            if always or d < 12:
+                keys |= D.FIRE
+        elif alive:
+            # in one base: along the straight line (walls turn them); over the map: the known way
+            tx, ty = self.m.toward(self.goal, x, y) if not always else (self.goal[0] + 0.5, self.goal[1] + 0.5)
+            a = math.atan2(ty - y, tx - x)
+            keys = (keys_toward(tx - x, ty - y, a) if math.hypot(tx - x, ty - y) > 0.4 else self.side) | (D.FIRE if always else 0)
+        else:
+            a, keys = 0.0, 0
+        return keys, round(a, 3)
+
+
+def q(values, p):
+    v = sorted(values)
+    return v[min(len(v) - 1, int(len(v) * p))] if v else 0
+
+
+async def crowd(first, count, args):
+    m = siege_map.load()
+    players = [Player(first + i, args, m) for i in range(count)]
+
+    async def later(i, p):
+        await asyncio.sleep(i * 0.05)
+        return await p.run()
+    await asyncio.gather(*(later(i, p) for i, p in enumerate(players)))
+    return [(p.bytes, p.updates, p.gaps, p.trips, p.late, p.error) for p in players]
+
+
+def process(job):
+    return asyncio.run(crowd(*job))
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8040)
+    p.add_argument("--people", type=int, default=24)
+    p.add_argument("--scene", choices=("base", "hall", "spread", "walkers"), default="base")
+    p.add_argument("--procs", type=int, default=2)
+    args = p.parse_args()
+    each = [len(range(i, args.people, args.procs)) for i in range(args.procs)]
+    jobs = [(sum(each[:i]), n, args) for i, n in enumerate(each) if n]
+    with multiprocessing.get_context("spawn").Pool(len(jobs)) as pool:
+        rows = [r for part in pool.map(process, jobs) for r in part]
+    gaps, trips, late = ([v for r in rows for v in r[i]] for i in (2, 3, 4))
+    print("CLIENTS " + json.dumps({
+        "people": len(rows), "updates": sum(r[1] for r in rows), "bytes_per_update": round(sum(r[0] for r in rows) / max(1, sum(r[1] for r in rows))),
+        "gap_ms": {"median": round(1000 * q(gaps, 0.5), 1), "p95": round(1000 * q(gaps, 0.95), 1), "p99": round(1000 * q(gaps, 0.99), 1),
+                   "max": round(1000 * q(gaps, 1), 1)},
+        "round_trip_ms": {"median": round(q(trips, 0.5), 1), "p95": round(q(trips, 0.95), 1), "max": round(q(trips, 1), 1)},
+        "client_late_ms": {"p95": round(1000 * q(late, 0.95), 1), "max": round(1000 * q(late, 1), 1)},
+        "ended_by": sorted({r[5] for r in rows})}), flush=True)
+
+
+if __name__ == "__main__":
+    main()

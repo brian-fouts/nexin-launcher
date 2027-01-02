@@ -1,0 +1,264 @@
+"""Nexin Siege under load, the server's side (tech G1): one match in a process of its own, with the arcade's real room, consumer and daphne,
+and exact timings instead of Prometheus' buckets. Nothing here is registered anywhere: the game is in this process' catalog only.
+
+  python -m loadtest.siege_server --people 24 --bots 16 --scene base --seconds 60 --port 8040
+
+It waits for all people, lets them fight for --warm seconds, measures --seconds, prints one line of JSON (RESULT {...}) and stops.
+Scenes: `base`, everybody and 8 turrets in the central base, back at once; `hall`, the same with the base's inner walls and crates
+taken away, so that everybody sees everybody (worse than any real map); `spread`, over the whole map with the real waits;
+`walkers`, people on one side and --walkers chasing bodies without guns in the central base (a stand-in for Bug Hunt).
+Run it with scripts/siege-load.sh, never on a worker with a match."""
+import argparse
+import gc
+import json
+import math
+import os
+import random
+import resource
+import sys
+import threading
+import time
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+os.environ["NEXIN_HEARTBEAT"] = "0"
+os.environ.pop("METRICS_PORT", None)
+
+
+class Recorder:
+    """Stands in for one of metrics.py's histograms: every value, while the match is measured."""
+    on = False
+
+    def __init__(self):
+        self.values: list = []
+
+    def labels(self, *_):
+        return self
+
+    def observe(self, v):
+        if Recorder.on:
+            self.values.append(v)
+
+    def ms(self) -> dict:
+        v = sorted(self.values) or [0.0]
+        return {"median": round(1000 * v[len(v) // 2], 2), "p95": round(1000 * v[int(len(v) * 0.95)], 2),
+                "p99": round(1000 * v[int(len(v) * 0.99)], 2), "max": round(1000 * v[-1], 2), "mean": round(1000 * sum(v) / len(v), 3), "n": len(v)}
+
+
+class Matchmaker:
+    """Every ticket is good and says who you are."""
+    session = ""
+
+    def post(self, path, body):
+        if path == "tickets/validate":
+            name = str(body["ticket"])[:24]
+            return {"session_id": self.session, "identity_id": name, "name": name, "role": "player", "kind": "alias"}
+        return {}
+
+
+def rss_mb() -> float:
+    try:
+        with open("/proc/self/status") as f:
+            return round(next(int(line.split()[1]) for line in f if line.startswith("VmRSS")) / 1024, 1)
+    except OSError:
+        return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20, 1)
+
+
+def throttled() -> int:
+    """Microseconds the pod's CPU limit held it back: must not grow, or the limit was measured instead of the Pi."""
+    try:
+        with open("/sys/fs/cgroup/cpu.stat") as f:
+            return next(int(line.split()[1]) for line in f if line.startswith("throttled_usec"))
+    except (OSError, StopIteration):
+        return 0
+
+
+def open_hall(m) -> None:
+    """Takes everything inside the central base away."""
+    b, cells = m.bases[0], bytearray(m.cells)
+    for y in range(b["y"] + 1, b["y"] + b["h"] - 1):
+        cells[y * m.size + b["x"] + 1:y * m.size + b["x"] + b["w"] - 1] = bytes(b["w"] - 2)
+    m.cells = bytes(cells)
+    m.free_feet = m._free(lambda i: m.cells[i] in (1, 2))
+    m.free_shot = m._free(lambda i: m.cells[i] in (1, 2) or m.haven[i])
+
+
+def game_class(args):
+    from arcade.games import siege, siege_data as D
+    from arcade.games.siege_field import Body
+    from arcade.games.siege_move import move
+    D.PEOPLE_MAX = max(D.PEOPLE_MAX, args.people)
+    FOES = 900  # a team nobody is on
+
+    class Walker(Body):
+        """Runs at the nearest soldier it knows of and hits it. No gun."""
+        def __init__(self, n):
+            super().__init__(n, FOES, 9, 0.4, 100)
+            self.target, self.wait, self.back = None, 0.0, 0.0
+
+        def act(self, field):
+            if not self.alive:
+                self.back -= D.DT
+                if self.back <= 0:
+                    self.x, self.y = field.rng.choice(field.starts)
+                    self.vx = self.vy = 0.0
+                    self.hp, self.alive, self.back = 100, True, 1.0
+                return
+            if (field.steps + self.n) % 6 == 0:
+                best, self.target = 1e9, None
+                for s in field.grid.near(self.x - 19.5, self.y - 10, self.x + 19.5, self.y + 10):
+                    d = (s.x - self.x) ** 2 + (s.y - self.y) ** 2
+                    if s.team != FOES and d < best and field.sight.sees(self.x, self.y, s.x, s.y):
+                        best, self.target = d, s
+            s = self.target
+            x, y = (s.x, s.y) if s is not None and s.alive else field.m.toward(field.m.named("centre"), self.x, self.y)
+            self.a = math.atan2(y - self.y, x - self.x)
+            move(field.m, self, D.FWD, self.a, 5.0, 1.0, self.r)
+            self.wait -= D.DT
+            if s is not None and s.alive and self.wait <= 0 and math.hypot(x - self.x, y - self.y) < 1.2:
+                self.wait, self.firing = 1.0, 8
+                s.hp = max(1, s.hp - 10)  # nobody dies of it here: all 24 stay in the fight
+            elif self.firing > 0:
+                self.firing -= 1
+
+    class Game(siege.Game):
+        def __init__(self, settings, rng=None):
+            super().__init__(settings, random.Random(args.seed))
+            self.mode.unlock, self.mode.hold = 0, math.inf  # the match must not end while it is measured
+            f, m = self.field, self.map
+            if args.scene == "spread":
+                for i, b in enumerate(m.bases + m.bases[:3]):
+                    f.add_turret(FOES + 1 + i, b["middle"][0] + 1.5 - 3 * (i > 4), b["middle"][1] + 2.5)
+                return
+            b = m.bases[0]
+            f.starts = [(x + 0.5, y + 0.5) for x in range(b["x"] + 1, b["x"] + b["w"] - 1) for y in range(b["y"] + 1, b["y"] + b["h"] - 1)
+                        if not m.at(x, y)]
+            f.respawn_s = 0.1  # nobody is missing from the fight for long
+            if args.scene == "walkers":
+                f._ask = lambda team: {FOES} if team == FOES else set(range(FOES))
+                for i in range(args.walkers):
+                    f.add(Walker(2000 + i))
+            else:
+                for i in range(8):  # two teams of four turrets, everybody's enemies
+                    f.add_turret(FOES + 1 + i // 4, *f.starts[(i * 2 + 1) * len(f.starts) // 16])
+
+        def add_player(self, pid, name):
+            n = len(self.soldiers) - len(self.bots)
+            return self._enter(pid, name, n // args.team, "heavy" if n % 2 else "rifleman")
+
+        def add_bot(self, team=None):
+            return super().add_bot(500 + len(self.bots) // 4)
+
+        def bot_goal(self, s):
+            """Somewhere else every 15 s, so that bots keep fighting where the scene is."""
+            spots = self.field.starts if args.scene != "spread" else self.map.places
+            x, y = spots[(int(self.t / 15) * 7 + s.n * 13) % len(spots)]
+            return (int(x), int(y)) if args.scene == "spread" else self.map.named("centre")
+    return Game
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--people", type=int, default=24)
+    p.add_argument("--bots", type=int, default=16)
+    p.add_argument("--walkers", type=int, default=40)
+    p.add_argument("--scene", choices=("base", "hall", "spread", "walkers"), default="base")
+    p.add_argument("--team", type=int, default=6)
+    p.add_argument("--seconds", type=float, default=60)
+    p.add_argument("--warm", type=float, default=10)
+    p.add_argument("--port", type=int, default=8040)
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--profile", default="", help="write a cProfile of the measured time here; its numbers are slower than the real ones")
+    args = p.parse_args()
+
+    from config.asgi import application
+    from daphne.endpoints import build_endpoint_description_strings
+    from daphne.server import Server
+
+    from arcade import catalog, consumers, metrics, nexin, room, warm
+    rec = {"step": Recorder(), "bots": Recorder(), "send": Recorder(), "late": Recorder()}
+    metrics.TICK, metrics.BOT, metrics.SEND, metrics.LAG = rec["step"], rec["bots"], rec["send"], rec["late"]
+    inputs, sizes, big = Recorder(), [], [0]
+    receive, send = consumers.ArcadeConsumer.receive, consumers.ArcadeConsumer.send
+
+    async def timed_receive(self, *a, **k):
+        t0 = time.perf_counter()
+        await receive(self, *a, **k)
+        inputs.observe(time.perf_counter() - t0)
+
+    async def counted_send(self, text_data=None, *a, **k):
+        if Recorder.on and text_data:
+            sizes.append(len(text_data))
+        elif text_data:
+            big[0] = max(big[0], len(text_data))  # before the measured time: joining
+        await send(self, text_data, *a, **k)
+    consumers.ArcadeConsumer.receive, consumers.ArcadeConsumer.send = timed_receive, counted_send
+
+    cls = game_class(args)
+
+    class Spec(catalog.GameSpec):
+        def game_class(self):
+            return cls
+    spec = Spec("nexin-siege", "Nexin Siege", "siege", (1, args.people), [{"key": "bots", "type": "number", "default": args.bots}],
+                roster_locked=False)
+    catalog.GAMES[spec.slug] = spec
+    from arcade.games import siege_map
+    if args.scene == "hall":
+        open_hall(siege_map.load())
+    siege_map.load()
+    mm = Matchmaker()
+    srv = nexin.build(spec, mm)
+    status, made = srv.handle_control({"authorization": f"Bearer {srv.control_token}"}, {"settings": {"bots": args.bots if args.scene != "walkers" else 0}})
+    assert status == 201, made
+    mm.session = made["session_id"]
+    nexin.set_for_tests(spec.slug, srv)
+    warm.freeze()  # as the live server does once everything is loaded
+    idle = rss_mb()
+
+    def watch():
+        while not (room.ROOMS and len(next(iter(room.ROOMS.values())).humans_connected()) >= args.people):
+            time.sleep(0.2)
+        r = next(iter(room.ROOMS.values()))
+        time.sleep(args.warm)
+        game, f = r.game, r.game.field
+        prof = None
+        if args.profile:
+            import cProfile
+            prof = cProfile.Profile()
+            loop = r._task.get_loop()
+            loop.call_soon_threadsafe(prof.enable)
+        held, steps, shots, near = throttled(), f.steps, [], []
+        b = game.map.bases[0]
+        Recorder.on, cpu, t0 = True, time.process_time(), time.monotonic()
+        while time.monotonic() - t0 < args.seconds:
+            time.sleep(0.25)
+            shots.append(len(f.shots))
+            near.append(sum(s.alive and b["x"] <= s.x < b["x"] + b["w"] and b["y"] <= s.y < b["y"] + b["h"] for s in list(f.bodies.values())))
+        Recorder.on = False
+        took, cpu = time.monotonic() - t0, time.process_time() - cpu
+        if prof:
+            loop.call_soon_threadsafe(prof.disable)
+            time.sleep(0.5)
+            prof.dump_stats(args.profile)
+        sizes.sort()
+        people = len(r.humans_connected())
+        out = {"scene": args.scene, "people": people, "bots": len(game.bots), "others": len(f.bodies) - len(f.soldiers),
+               "seconds": round(took, 1), "steps_per_s": round((f.steps - steps) / took, 2), **{f"{k}_ms": v.ms() for k, v in rec.items()},
+               "input_ms": inputs.ms(), "input_ms_per_step": round(1000 * sum(inputs.values) / max(1, f.steps - steps), 2),
+               "cpu_cores": round(cpu / took, 3), "throttled_ms": (throttled() - held) // 1000,
+               "update_bytes": {"median": sizes[len(sizes) // 2], "p95": sizes[int(len(sizes) * 0.95)], "max": sizes[-1]},
+               "updates_per_person_s": round(len(sizes) / people / took, 2), "bytes_per_person_s": round(sum(sizes) / people / took),
+               "mbit_s": round(sum(sizes) * 8 / took / 1e6, 2), "join_bytes_max": big[0], "rss_idle_mb": idle, "rss_mb": rss_mb(),
+               "shots": {"median": sorted(shots)[len(shots) // 2], "max": max(shots)}, "shots_dropped": f.dropped,
+               "in_the_base": sorted(near)[len(near) // 2], "deaths": sum(s.deaths for s in f.bodies.values()), "phase": r.phase,
+               "gc": [g["collections"] for g in gc.get_stats()], "python": sys.version.split()[0]}
+        print("RESULT " + json.dumps(out), flush=True)
+        time.sleep(1)
+        os._exit(0)
+    threading.Thread(target=watch, daemon=True).start()
+    print(f"ready on {args.host}:{args.port}", flush=True)
+    Server(application, endpoints=build_endpoint_description_strings(host=args.host, port=args.port)).run()
+
+
+if __name__ == "__main__":
+    main()
