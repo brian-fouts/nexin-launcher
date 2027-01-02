@@ -576,7 +576,7 @@ See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): w
 
 ### A8 Tender (2027-01-02)
 See it: Menagerie, "Nexin Siege: tender" (`/menagerie?pick=siege-tender`): walk, run, flee, stop, turn, "Mend one after the other", "Find it in a pack of 15", climb out, mend, hit while it mends, search, hit, two deaths.
-- **Model** `models/siege/tender.glb`: near 1,712 triangles, far 462, shadow 192, 28 bones. Ours, made by script. About 1.2 m across with its arms. The arms are its palest part and the dome a tone darker, so a pale feathered cross stands out of a grey pack.
+- **Model** `models/siege/tender.glb`: near 1,712 triangles, far 462, shadow 192, 28 bones. Ours, made by script. About 1.2 m across with its arms. The arms are its palest part and the dome a tone darker, so a pale feathered cross stands out of a grey pack. Measured in the game's light at 28 px/m: steel 3.3 to 3.6, earth 2.7 to 3.0 (far 3.1 to 3.4 and 2.6 to 2.9). 48 of them: 3 draw calls, 1.4 ms to pose on a processor slowed four times.
 - **Movement** `siegeTender.ts` + `siegeTenderClips.json` (10 clips, 6 gaits), on the same method. 1.0 m a round at 3.75 m/s; numbers in `TENDER_KIND`, page speeds in `TENDER_SPEED`.
 - **The wave** is worked out every frame beside the clips (`WAVE_HZ`), so no change of state can stop it; only death does. Speed, turns and steps push the arms, and they swing on and settle after it stands.
 - **Mending:** `set(id, { mend: { x, y } })` with the place of the one it mends. Standing, it turns to that one, leans in, and all four arms swing round to it; the front ones stroke in turn. Flakes and a little dust come off the other one's shell at each stroke (`onDust("mend")`). Nothing else marks who is mended.

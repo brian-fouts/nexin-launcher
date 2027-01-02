@@ -151,7 +151,7 @@ export class SiegeNestStage {
         if (was < 0.35 && this.actT >= 0.35) { const k = a === 'death' ? -1 : 1, dx = Math.sin(m.face) * k, dz = Math.cos(m.face) * k; p.hit('me', dx, dz); p.die('me', dx, dz); this.dead = true; this.sounds.die(0, 0); this.grit.kick(m.x, m.z, dx, dz, 4, 1.3, 0.04) }
       } else if (a === 'mend' || a === 'flinch') { // beside one of the three
         this.cast!.wait(); if (this.actT > 0.5 && this.actT < (a === 'mend' ? 5 : 1.9)) mend = of(this.presses); if (a === 'flinch' && was < 1.9 && this.actT >= 1.9) { const w = m.face + Math.PI; p.hit('me', Math.sin(w), Math.cos(w)); this.grit.kick(m.x, m.z, Math.sin(w), Math.cos(w), 3, 1.2, 0.035) }
-      } else if (!a && this.gait === 'tend') { const { n, u } = tending(this.t), q = besideHurt(n); this.cast!.wait(); if (this.t <= dt * 1.5) { Object.assign(m, { x: q.x, z: q.z, face: q.a }); p.clear() } if (u < WALK_S) drive(m, dt, q.x, q.z, this.show.top, true); else { m.vx = m.vz = 0; m.face = q.a; mend = of(n) }
+      } else if (!a && this.gait === 'tend') { const { n, u } = tending(this.t), q = besideHurt(n); this.cast!.wait(); if (this.t <= dt * 1.5) { Object.assign(m, { x: q.x, z: q.z, face: q.a }); p.clear() } if (u < WALK_S) { drive(m, dt, q.x, q.z, this.show.top, true); HURT.forEach((h, i) => { if (i !== n % 3) around(m, h, 0.95) }) } else { m.vx = m.vz = 0; m.face = q.a; mend = of(n) }
       } else if (!a && this.gait === 'group') Object.assign(m, this.cast!.crowd(this.t, dt))
       else if (!a) { if (this.gait === 'hunt') under = this.hunt(m, dt); else this.roam(m, dt) }
       if (sling?.struck && !this.bitten) { this.bitten = true; const q = sling.spot; this.lumps.fly(`l${this.thrown++}`, q.x, q.y, q.z, this.foe.x, this.foe.z) } // the aim is fixed as the lump leaves
@@ -163,10 +163,11 @@ export class SiegeNestStage {
     }
     this.man?.update(dt, MAN.x, MAN.z, 0, 0, this.gait === 'pack' && !a ? -1.2 : Math.atan2(m.x - MAN.x, m.z - MAN.z), { firing: false })
     p.update(dt); this.cast?.update(dt); this.mounds?.update(dt); this.shimmers.update(dt); this.grit.update(dt); this.lumps.update(dt); this.blasts.update(dt); this.sounds.update(dt)
-    const e = 1 - Math.exp(-dt * 8), far = (this.gait === 'pack' || this.gait === 'duel' || this.gait === 'group' || this.gait === 'tend') && !a, wide = a === 'far' || a === 'blast', toMan = a === 'bite' || a === 'throw' || a === 'snap' || (this.gait === 'hunt' && !a), hole = a === 'climb'
-    const tx = far || wide ? (this.gait === 'duel' && !a ? (MAN.x + m.x) / 2 : wide ? 0 : 0.6) : hole ? (HOLE.x + m.x) / 2 : toMan ? (m.x + MAN.x) / 2 : m.x, tz = far || wide ? 0.7 : hole ? (HOLE.z + m.z) / 2 : toMan ? (m.z + MAN.z) / 2 : m.z
-    if (!a && !far && !toMan) { this.cx = tx; this.cz = tz } else { this.cx += (tx - this.cx) * e; this.cz += (tz - this.cz) * e }
-    this.wide += ((this.gait === 'tend' && !a ? 2 : a === 'mend' || a === 'flinch' ? 1.3 : a === 'far' ? 4.2 : far || wide ? 3.2 : a === 'throw' ? 2 + 1.3 * Math.abs(Math.cos(m.face)) : hole || a === 'bite' || a === 'snap' ? 1.6 : this.gait === 'hunt' && !a ? 1.8 : this.kind === 'slinger' ? 1.4 : 1) - this.wide) * e
+    const e = 1 - Math.exp(-dt * 8), far = (this.gait === 'pack' || this.gait === 'duel') && !a, crowd = this.gait === 'group' && !a ? this.cast!.middle() : null, wide = a === 'far' || a === 'blast', toMan = a === 'bite' || a === 'throw' || a === 'snap' || (this.gait === 'hunt' && !a), hole = a === 'climb'
+    if (this.man) this.man.root.visible = !(this.cast && ((this.gait === 'tend' || this.gait === 'group') && !a)) // he'd only stand in the way
+    const tx = crowd ? crowd.x : far || wide ? (this.gait === 'duel' && !a ? (MAN.x + m.x) / 2 : wide ? 0 : 0.6) : hole ? (HOLE.x + m.x) / 2 : toMan ? (m.x + MAN.x) / 2 : m.x, tz = crowd ? crowd.z : far || wide ? 0.7 : hole ? (HOLE.z + m.z) / 2 : toMan ? (m.z + MAN.z) / 2 : m.z
+    if (!a && !far && !toMan && !crowd && this.gait !== 'tend') { this.cx = tx; this.cz = tz } else { this.cx += (tx - this.cx) * e; this.cz += (tz - this.cz) * e }
+    this.wide += ((this.gait === 'tend' && !a ? 1.6 : crowd ? 3.2 : a === 'mend' || a === 'flinch' ? 1.3 : a === 'far' ? 4.2 : far || wide ? 3.2 : a === 'throw' ? 2 + 1.3 * Math.abs(Math.cos(m.face)) : hole || a === 'bite' || a === 'snap' ? 1.6 : this.gait === 'hunt' && !a ? 1.8 : this.kind === 'slinger' ? 1.4 : 1) - this.wide) * e
     if (a && this.actT >= ACTION_S[a]) { this.finish('done'); if (this.dead) this.restart(); this.onState() }
   }
   private roam(m: Mover, dt: number): void {

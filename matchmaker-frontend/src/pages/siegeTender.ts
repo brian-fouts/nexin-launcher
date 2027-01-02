@@ -59,6 +59,7 @@ export class TenderMotion extends CreatureMotion {
     // the wave runs on by itself, a little quicker while it goes; dead, it dies away with the clip
     this.wave = frac(this.wave + WAVE_HZ * (0.92 + 0.16 * this.seed) * (1 + 0.09 * Math.min(v, 4)) * dt); this.wa += (c[WAVE] - this.wa) * e
     const ahead = (this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw)) * live, wind = clamp(ahead * 0.055, -0.3, 0.3)
+    const shut = this.state === 'flinch', damp = shut ? 0.8 : 0.34, snap = shut ? 1.5 : 1 // shutting, they don't swing through
     for (let a = 0; a < 4; a++) {
       const rear = a > 1, left = a % 2 ? -1 : 1, k = rear ? RR : FR, beat = this.wave + [0, 0.42, 0.71, 0.21][a]
       for (let i = 0; i < 3; i++) {
@@ -69,7 +70,7 @@ export class TenderMotion extends CreatureMotion {
         s -= wind * (rear ? 0.55 : 1) * (i === 0 ? 1 : 0.45); u -= Math.abs(wind) * (i === 0 ? 0.30 : 0.16) // they stream back as it goes
         const push = live * out, su = this.joint[n], ss = this.side[n]
         if (first) { su.reset(u); ss.reset(s) }
-        su.step(u, dt, QUICK[i], 0.34, -this.ay * 0.55 * push); ss.step(s, dt, QUICK[i], 0.34, -af * 0.3 * push)
+        su.step(u, dt, QUICK[i] * snap, damp, -this.ay * 0.55 * push); ss.step(s, dt, QUICK[i] * snap, damp, -af * 0.3 * push)
         const turn = -this.om * 0.035 * live * out // the tips are late in a turn
         const x = this.axis[a * 2] * su.x, z = this.axis[a * 2 + 1] * su.x, y = -left * ss.x + turn, l = Math.hypot(x, y, z)
         const b = ARM + n, p = i ? b - 1 : rear ? REAR : BODY

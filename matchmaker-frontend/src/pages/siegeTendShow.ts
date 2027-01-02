@@ -5,9 +5,9 @@ import { CreaturePack, loadMoundjaw, loadScuttler, loadSlinger, type CreatureArt
 import { drive, packPlace, spread, type Mover } from './siegeNestScript'
 
 /** the ones it goes round to: where they stand, where they face, how near it comes (m from middle to middle) */
-export const HURT = [{ kind: 'slinger', x: -2.1, z: 0.2, a: 0.9, near: 1.10 }, { kind: 'moundjaw', x: 1.5, z: -1.6, a: -0.7, near: 1.30 }, { kind: 'scuttler', x: 1.3, z: 1.7, a: 2.4, near: 0.95 }] as const
+export const HURT = [{ kind: 'slinger', x: -2.1, z: 3.1, a: 0.9, near: 1.10 }, { kind: 'moundjaw', x: 1.9, z: 2.7, a: -0.7, near: 1.30 }, { kind: 'scuttler', x: 0.1, z: 5.2, a: 2.4, near: 0.95 }] as const
 /** s with each, and of those s on its way, the rest it mends */
-export const TEND_S = 6.4, WALK_S = 1.9
+export const TEND_S = 6.4, WALK_S = 2.2
 /** 15 of them: one Tender, three Slingers, a Moundjaw, ten Scuttlers */
 export const CROWD = ['tender', 'slinger', 'slinger', 'slinger', 'moundjaw', ...Array.from({ length: 10 }, () => 'scuttler')] as readonly string[]
 /** the Tender's own place in the crowd: it changes, so it isn't always the one in the middle */
@@ -33,6 +33,8 @@ export class TendCast {
     this.movers.forEach((m, i) => { const g = packPlace(placeOf(i), t); drive(m, dt, g.x * 1.15, g.z * 1.25, Math.min(3.4, g.top), true) }); spread(this.movers, dt); spread(this.movers, dt)
     CROWD.forEach((k, i) => { const m = this.movers[i]; if (i) this.packs.get(k)?.set(`c${i}`, { x: m.x, y: m.z, vx: m.vx, vy: m.vz, a: Math.PI / 2 - m.face }) }); return this.movers[0]
   }
+  /** the middle of the crowd: what the camera looks at */
+  middle(): { x: number; z: number } { let x = 0, z = 0; for (const m of this.movers) { x += m.x / CROWD.length; z += m.z / CROWD.length } return { x, z } }
   update(dt: number): void { for (const p of this.packs.values()) p.update(dt) }
   dispose(): void { for (const p of this.packs.values()) p.dispose(); for (const a of this.arts) { for (const g of [a.near, a.far, a.shadow]) g.dispose(); a.map.dispose(); a.normal.dispose() } }
 }
