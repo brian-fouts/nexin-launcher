@@ -776,11 +776,11 @@ even if nobody looks for a fight. At 200 m it is about 67 and 30 s. A full minut
 |---|---|
 | Size | 200 x 200, landscape outside as now |
 | Bases | the same five plans. Keystone stays in the centre; the outer four move from 36 to 60 m from it: 14 s on foot, about 9 s by car |
-| Mineral places | five, 35 to 65 m from the centre, at least 45 m apart and 15 m from any base's door, never on a road. Low rocks on two sides, two ways off |
+| Mineral places | five, 35 to 78 m from the centre (two near, three far), at least 45 m apart, never on a road, 15 m from any base's door or well inside an outer building (the Warren). Seen from beyond 60 m by 80 m² of ground at most, with a way in that is in such a sniper's sight for 8 m at most. Low rocks on two sides, two ways off |
 | Landing points | about 150, 30 to 75 m from the centre, at least 20 m from a mineral place, 4 m from roads; cover within 6 m of each |
 | Never empty | from any landing point a mineral place or a base within 40 m; cover at most 6 m away everywhere; landmarks, so that each side is known without text |
 | Safe areas | none. Their yards go |
-| **No symmetry** (owner) | no mirrored or turned copies. Balanced all the same: no side has all of one thing |
+| **No symmetry** (owner) | no mirrored or turned copies, in the plan as a whole too: turn or mirror it about Keystone or the middle, and every base, workshop and mineral place is at least 20 m from the nearest of its kind. Balanced all the same: no side has all of one thing |
 | Nothing else | no loot outside: supplies lie only in buildings (6d). Minerals, the way to the flag and building fill the first minute |
 
 ## House rules that already apply
