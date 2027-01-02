@@ -3731,11 +3731,11 @@ def six_a_side(settings, seed=1):
     return g
 
 
-@pytest.mark.parametrize("settings,need", [pytest.param(V2_ROOMS[0], 7, marks=ARENA_GAP), (V2_ROOMS[1], 7)],
+@pytest.mark.parametrize("settings,need", [(V2_ROOMS[0], 7), (V2_ROOMS[1], 7)],
                          ids=["orbital", "relay-neutral"])
 def test_v2_six_a_side_grabs(settings, need):
     """Brief v2 gate 11: 6v6 matches have flag grabs. Over seeds 1-8 at MATCH_TICKS (owner rule 25: relay-neutral 3-5
-    a seed; Orbital none: ARENA_GAP), at least `need` of the 8 have a grab. (Switches has no flags since open-work
+    a seed; Orbital since its bots cross in waves, 2027-01-02), at least `need` of the 8 have a grab. (Switches has no flags since open-work
     2026-12-14 step 7: its bots claim switches, test_skimmer_switches.py.)"""
     counts = [len(match_grabs(six_a_side(settings, seed), MATCH_TICKS)) for seed in range(1, 9)]
     print(f"\n6v6 {settings}: grabs per seed 1-8 {counts}")
@@ -4984,6 +4984,10 @@ def test_easy_bots_come_in_smaller_waves_by_one_lane():
             g.gather_spot(0, 1)
             seen.add(g._pack(0)["lane"])
         assert seen == lanes
+    g, _, _, _ = gathered(skill="easy")
+    while g.gather_spot(1, 0) is None:
+        g.arena.pump(10 ** 6)
+    assert g._pack(1)["lane"] == 1  # the other team's easy bots: the other lane
     for _ in range(10):  # hard: never the lane its last wave fell in
         g._wave_over(g._pack(0), avoid=1)
         g.gather_spot(0, 1)
@@ -5016,7 +5020,7 @@ def test_better_bots_judge_faster_and_better_and_nobody_dithers():
     for skill in sk.SKILLS:
         g = six_a_side({"arena": "Orbital Yards", "bot_skill": skill}, 2)
         kinds, changes, last, alive = set(), 0, {}, 0
-        for _ in range(30 * 30):
+        for _ in range(60 * 30):  # the first wave lands after some 25 s: a minute shows the other jobs too
             g.step(DT)
             for s in g.skiffs.values():
                 if not s.alive:

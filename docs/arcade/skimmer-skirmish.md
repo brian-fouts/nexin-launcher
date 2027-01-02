@@ -76,12 +76,13 @@ every fixed role split below (`bot_roles`, `team_bot_roles`, "runner / hunter / 
 - Points: the job's worth, less the way there, less what mates already on it leave to do. Its own job counts 8 extra, so it
   doesn't dither (measured: a new job every 11-15 s). An empty base is worth 15 more to guard. Two bots at most go for one
   intruder, one for a flag within reach.
-- `team_shape` only says when a job has enough bots (6: 3 attack, 2 guard; at 3-4 teams 4 and 2). In the last 2 minutes a
+- `team_shape` only says when a job has enough bots (6: 4 attack, 2 guard). In the last 2 minutes a
   team that is behind attacks with one more, one that is ahead guards with one more.
 - Badly hit bots (under 40) start fewer fights; ones with a special ready start more.
 - Packs (3-4 teams) are whoever is going for the flag at that moment. A waiting bot doesn't weave, and dodges only away
   from the base it waits outside of. One already inside after a fight goes straight for the flag.
-- Fair: flags, switches and team-mates are on every HUD; an enemy counts only when seen or remembered.
+- Fair: switches, team-mates and whether a flag is home are on every HUD; a stolen or dropped flag's place only inside the
+  minimap box (`_flag_seen`; else a chaser searches); an enemy counts only when seen or remembered.
 - Message size: a burst sends 0 for a shrapnel piece's full reach, and the board no longer carries `bot` (nothing read it).
 
 ### Bots attack together (2027-01-02)
@@ -126,7 +127,7 @@ is a coin toss (a Normal bot does 22.5 damage a second to a hull of 100).
 |---|---|---|---|
 | wave of 6 / smallest that goes | 3 / 2 | 4 / 3 | 4 / 3 |
 | escorts | 1 | 2 | 3 |
-| lane | always the upper one | random | random, never the one its last wave died in |
+| lane | always the same: Red the upper, Green the lower | random | random, never the one its last wave died in |
 
 Aim, reaction and dodging stay as in `BOT_SKILL`. An Easy bot the smaller wave leaves over guards or hunts at home.
 
@@ -150,6 +151,22 @@ weapons, respawn or reaction.
 (2) at least 80% of attackers that come within 12 tiles of the enemy stand came in a wave of 3 or more; (3) deaths 18+ tiles out on
 Orbital at least halved (95 / 102 now); (4) some carriers die or score within 28 tiles of home (none now); (5) no standoff with both flags
 out lasts over 60 s; (6) a test that a chaser doesn't know a flag's place outside its minimap box; (7) Easy has fewer captures than Hard.
+
+**Built and measured (2027-01-02).** `_wave_goal`, `gather_spot`, `_escort_goal`, `_seek_flag` in `skimmer.py`. Cause: every attacker
+flew alone down the one shortest lane, which is the same lane for both teams. 10 minutes, 6v6 Normal bots, seeds 1-4, both teams
+grabbing in every match (before: 0 grabs on Orbital, 2-3 on Relay, no capture):
+
+| | grabs | taken from the stand | captures |
+|---|---|---|---|
+| Orbital Yards | 25 / 18 / 19 / 23 | 17 / 13 / 15 / 18 | 1 / 1 / 2 / 2 |
+| Relay Station | 29 / 29 / 28 / 14 | 25 / 21 / 25 / 14 | 3 / 2 / 2 / 1 |
+
+Both flags out at once: 14 s at most. Easy's two teams each keep their own lane: both in the upper one only ever met each other
+(no grab on Orbital). Kept by `test_bots_take_and_capture_flags_in_whole_matches` (a sim test).
+
+**3-4 teams, the rally (2027-01-02).** Half of seeds 1-12 had a bot enter the base alone. Now a runner whose wave hasn't gone stops at the
+edge (`_bot_hold`), and the edge counts as the rally, on any side of the base (one back from a fight flew through the ring to its
+spot); a lone runner waits RALLY_WAIT for company; a wave never goes empty. The check runs on all 12 seeds.
 
 ## Owner feedback edfd9d5d (2026-12-26): shots reach the screen edge, no belts on the default map
 

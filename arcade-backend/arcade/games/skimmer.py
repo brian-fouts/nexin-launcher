@@ -3909,7 +3909,8 @@ class Game(BaseGame):
         if p["lane"] is None:
             sk = self.skill
             pick = [i for i in range(len(lanes)) if sk != "hard" or i != p["avoid"] or len(lanes) == 1]
-            p["lane"] = 0 if sk == "easy" else pick[self.rng.randrange(len(pick))]
+            # easy: always the same one, the other team's easy bots the other (both in one lane only ever met each other)
+            p["lane"] = team % len(lanes) if sk == "easy" else pick[self.rng.randrange(len(pick))]
         return lanes[p["lane"] % len(lanes)]
 
     def _wave_goal(self, s, t, foes):
