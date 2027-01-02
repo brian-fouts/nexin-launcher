@@ -8,8 +8,8 @@ export const MOUNDJAW_KIND: CreatureKind = {
   high: [1.5, 1.5, 1, 1, 1, 1], // the hands are lifted higher, and slap
   group: [0, 1, 1, 0, 0, 1], inward: [1, -1, 1, -1, -1, 1], legIn: 0.78, legOut: 1.05, oval: [0.30, 0.62], near: 0.2, far: 0.46, soft: 0.06,
   footV: (v) => 8 + 1.35 * v,
-  cadence: (v) => (v < 1.5 ? 1.1 + 0.8 * v : v < 5 ? 2.3 + 0.533 * (v - 1.5) : Math.min(4.6, v / 1.2)), // 1.2 m a round at 5 m/s
-  run: 2.8, fast: 4.9, strike: ['bulge', 'burst_snap', 'lie_open'], at: 0.14,
+  cadence: (v) => (v < 1.5 ? 1.1 + 0.8 * v : v < 5 ? 2.3 + 0.533 * (v - 1.5) : Math.min(4.6, v / 1.2)), // 1.1 m a round at its 3.75 m/s
+  run: 2.5, fast: 3.65, strike: ['bulge', 'burst_snap', 'lie_open'], at: 0.14,
   held: ['dig_in', 'bulge', 'burst_snap', 'lie_open', 'surface', 'climb_out'], hard: 1.9, curls: true, sink: 0.62, drop: 0.46,
 }
 /** rad: the clamp wide open. m: where its head goes into the earth, ahead of its middle */
@@ -17,6 +17,9 @@ const JAW_WIDE = 0.74
 export const DIG_AHEAD = 0.52
 const JAW = 11, FP = 12, FS = 13, SA = 14, SB = 15, SPLIT = 16
 const JAW_L = 4, TAIL_L = 6, SLAB_A = 8, SLAB_B = 9
+
+/** s it stays up once it had to come up without a strike */
+export const UP_S = 2
 
 export class MoundjawMotion extends CreatureMotion {
   private sRp = new Spring(); private sRy = new Spring(); private sHy = new Spring(); private sJ = new Spring(); private sA = new Spring(); private sB = new Spring(); private sFp = new Spring(); private sFl = new Spring(); private sFr = new Spring()
@@ -28,12 +31,16 @@ export class MoundjawMotion extends CreatureMotion {
   /** it is under the earth now, without having dug itself in (the page first hears of it there) */
   sunk(): void { this.fsm.snap(this.graph.ids.under, this.clock); this.begin() }
 
+  /** when it last came up without a strike: it stays up UP_S at least, whatever it is told */
+  private rose = -9
   protected goal(name: string, v: number, along: number, go: boolean, off: number, o: CreatureOrders): string {
+    if (name === 'surface') this.rose = this.clock
     if (name === 'bulge' || name === 'burst_snap') return 'lie_open' // once the earth lifts it runs to its end
     if (name === 'lie_open') { this.striking = false; if (this.t < this.rig.clips.clips.lie_open.dur - 1e-6) return 'lie_open' }
     if (this.striking && name === 'under') return 'lie_open'
     if (name === 'under') return o.under ? 'under' : 'surface'
     if (name === 'dig_in') return 'under'
+    if (this.clock - this.rose < UP_S) return super.goal(name, v, along, go, off, { ...o, under: false })
     if (o.under || this.striking) return v > STAND && name !== 'lie_open' ? 'brake' : 'under' // it strikes from below only
     return super.goal(name, v, along, go, off, o)
   }

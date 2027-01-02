@@ -53,8 +53,8 @@ describe('the Slinger', () => {
     expect(['draw', 'throw', 'reload', 'climb_out', 'hit_front', 'die_front'].map((n) => C.clips[n].dur)).toEqual([0.7, 0.2, 1, 1, 0.25, 0.8])
   })
   it('every button has a name and a length', () => { for (const k of [...SLINGER_SHOW.gaits, ...SLINGER_SHOW.actions]) expect(SLINGER_SHOW.labels[k], k).toBeTruthy(); for (const a of SLINGER_SHOW.actions) expect(ACTION_S[a]).toBeGreaterThan(1) })
-  it('takes 1.3 m a round at 4.5 m/s', () => expect(4.5 / K.cadence(4.5)).toBeCloseTo(1.3, 1))
-  for (const v of [1, 2, 3.4, 4.5, 5.6, -2, -4]) it(`keeps planted feet still at ${v} m/s`, () => {
+  it('takes 1.1 m a round at 3.4 m/s', () => expect(3.4 / K.cadence(3.4)).toBeCloseTo(1.12, 1))
+  for (const v of [1, 2, 3.4, 4.5, 5.6, -2, -3, -4]) it(`keeps planted feet still at ${v} m/s`, () => {
     const a = play(made(), 3, straight(v)); expect(a.slide, 'straight').toBeLessThan(0.05); expect(a.low).toBeGreaterThan(-0.03); expect(a.pop, a.where).toBeLessThan(0.03)
     if (v > 0) { const b = play(made(), 3, circle(v, Math.max(0.9, v * 0.4))); expect(b.slide, 'turning').toBeLessThan(0.05); expect(b.pop, b.where).toBeLessThan(0.03) }
   })
@@ -64,7 +64,7 @@ describe('the Slinger', () => {
   })
   it('never throws out of a trot: it brakes, draws back for all of 0.7 s, throws, and rakes up a new lump', () => {
     const m = made(), seen: string[] = [], at: Record<string, number> = {}; let hit = -1, back = -1
-    const r = play(m, 3.6, stop(4.5, 1), (t) => { if (Math.abs(t - 1) < DT / 2) m.strike(); if (seen[seen.length - 1] !== m.state) { seen.push(m.state); at[m.state] = t } if (m.struck && hit < 0) hit = t; if (hit > 0 && back < 0 && m.loaded && t > hit + 0.1) back = t })
+    const r = play(m, 3.6, stop(3.4, 1), (t) => { if (Math.abs(t - 1) < DT / 2) m.strike(); if (seen[seen.length - 1] !== m.state) { seen.push(m.state); at[m.state] = t } if (m.struck && hit < 0) hit = t; if (hit > 0 && back < 0 && m.loaded && t > hit + 0.1) back = t })
     expect(seen).toEqual(['walk', 'run', 'brake', 'draw', 'throw', 'reload', 'idle'])
     expect(at.draw - at.brake).toBeGreaterThanOrEqual(BRAKE_S - 0.001); expect(at.throw - at.draw).toBeCloseTo(0.7, 1); expect(hit - at.throw).toBeCloseTo(0.12, 1); expect(back - at.reload).toBeCloseTo(SCOOP_S, 1); expect(r.slide).toBeLessThan(0.05)
     expect(route(SLINGER, 'run', 'draw')).toContain('brake'); for (const s of ['idle', 'brake', 'walk']) expect(route(SLINGER, s, 'reload'), 'no throw on the way to a new lump').not.toContain('draw')

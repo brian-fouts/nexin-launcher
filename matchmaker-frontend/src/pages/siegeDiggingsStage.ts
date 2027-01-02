@@ -6,7 +6,7 @@ import { SiegeSoldier, loadSoldier } from './siegeSoldier'
 import { GAME_PX, SiegeLight, aimCamera, kitMeshes, loadKit, type KitMaterials } from './siegeKit'
 import { buildBase, ground, newKit } from './siegeKitGeometry'
 import { causeways, seenOnly } from './siegeKitEarth'
-import { gatePosts } from './siegeKitPlant'
+import { ammoBox, gatePosts } from './siegeKitPlant'
 import { SINK_IN, SiegeEarth, SoftPrints, loadEarth, type EarthArt } from './siegeEarth'
 import { DIG_S as SURGE_S, NestWorks } from './siegeNestWorks'
 import { CreaturePack, loadScuttler, type CreatureArt } from './siegeCreaturePack'
@@ -39,7 +39,7 @@ export class SiegeDiggingsStage {
     const [mats, earth, art, man] = await Promise.all([loadKit(), loadEarth(), loadScuttler(), loadSoldier().catch(() => null)])
     this.mats = mats; this.earthArt = earth; this.art = art; this.earth = new SiegeEarth(DIG_LAND, mats, earth)
     const k = newKit(); ground(k, -30, -30, 80, 80); buildBase(k, DIG_PLAN, [{ kind: 'crate', x: 13, z: 9 }, { kind: 'crate', x: 35, z: 22 }, { kind: 'tanks', x: 41, z: 16 }])
-    causeways(k, DIG_LAND); gatePosts(k, ...DIG_GATE); seenOnly(k); this.tris = Math.round(Object.values(k).reduce((a, m) => a + m.pos.length / 9, 0)); this.scene.add(kitMeshes(k, this.earth.kit))
+    causeways(k, DIG_LAND); gatePosts(k, ...DIG_GATE); ammoBox(k, 18.6, 4.65); seenOnly(k); this.tris = Math.round(Object.values(k).reduce((a, m) => a + m.pos.length / 9, 0)); this.scene.add(kitMeshes(k, this.earth.kit))
     this.works = new NestWorks(mats, this.earth, this.grit); this.works.onEvent = (w, x, z) => this.sounds.event(w, x - this.cx, z - this.cz); this.scene.add(this.works.root)
     this.works.onBlast = (x, z, r) => this.blasts.blast(x, z, r)
     this.pack = new CreaturePack(art); if (this.far) this.pack.nearMost = 0

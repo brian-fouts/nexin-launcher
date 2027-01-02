@@ -8,8 +8,8 @@ export const SLINGER_KIND: CreatureKind = {
   group: [0, 1, 1, 0], // crossed pairs
   inward: [1, -1, -1, 1], legIn: 0.74, legOut: 1.05, oval: [0.21, 0.50], near: 0.26, far: 0.82, soft: 0.12,
   footV: (v) => 8 + 1.35 * v,
-  cadence: (v) => (v < 1.5 ? 1.2 + 0.75 * v : v < 4.5 ? 2.325 + 0.378 * (v - 1.5) : Math.min(4.6, v / 1.3)), // 1.3 m a round at 4.5 m/s
-  run: 2.6, fast: 4.4, strike: ['draw', 'throw', 'reload'], at: 0.12,
+  cadence: (v) => (v < 1.5 ? 1.2 + 0.75 * v : v < 4.5 ? 2.325 + 0.378 * (v - 1.5) : Math.min(4.6, v / 1.3)), // 1.1 m a round at its 3.4 m/s
+  run: 2.4, fast: 3.3, strike: ['draw', 'throw', 'reload'], at: 0.12,
   held: ['throw', 'reload', 'climb_out'], aim: { draw: 3 }, hard: 1.8, sink: 0.6, drop: 0.42,
 }
 const T1 = 11, CUP_C = 16, GRIP = 17, SIDE = 18

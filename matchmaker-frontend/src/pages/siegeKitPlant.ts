@@ -64,6 +64,22 @@ export function generator(step: Step, worst: Step = step): { still: Kit; block: 
   return { still, block: second, fan }
 }
 
+/** A long low box of ammunition of ours, its lid's ends in the soldiers' blue, gone dull, three rounds stencilled on it; its
+ *  long side runs north to south. Knee high: no cover. Nothing of it shines or moves, so it doesn't read as loot. */
+export const AMMO_BOX = { w: 0.58, h: 0.40, l: 1.04 } as const
+const TEAM = S('#3c6079'), LIDS = mul(PAINT.crateLid, 1.06)
+export function ammoBox(kit: Kit, x: number, z: number, plate = false, yaw = 0): void {
+  const { w, h, l } = AMMO_BOX, c = Math.cos(yaw), s = Math.sin(yaw), P = (a: number, b: number): [number, number] => [x + a * c + b * s, z - a * s + b * c]
+  const at = (a: number, b: number, y: number, W: number, H: number, D: number, k: RGB, o: { bevel?: number; top?: RGB; foot?: number } = {}) => { const q = P(a, b); box(kit, q[0], y, q[1], W, H, D, k, { yaw, ...o }) }
+  if (plate) { at(0, 0, 0, 1.5, 0.03, 1.9, PAINT.metal, { bevel: 0.012, top: mul(PAINT.metal, 0.9) }); for (const a of [-0.64, 0.64]) for (const b of [-0.84, 0.84]) at(a, b, 0.03, 0.07, 0.012, 0.07, PAINT.dark) } // on bare ground it brings its own, bolted down
+  for (const b of [-0.34, 0.34]) at(0, b, 0, w * 0.96, 0.05, 0.1, PAINT.dark) // it stands on two slats
+  at(0, 0, 0.05, w, h - 0.14, l, PAINT.crate, { foot: 0.6 }); at(0, 0, h - 0.10, w + 0.05, 0.10, l + 0.05, LIDS, { bevel: 0.03, foot: 0.7 })
+  for (const e of [-1, 1]) { at(0, e * (l / 2 - 0.09), h - 0.095, w + 0.07, 0.105, 0.13, TEAM, { top: mul(TEAM, 1.1) }); at(0, e * (l / 2 + 0.04), 0.16, 0.26, 0.05, 0.05, PAINT.dark) } // painted ends, and a handle at each
+  for (const b of [-0.16, 0.16]) at(w / 2 + 0.03, b, 0.2, 0.03, 0.12, 0.07, PAINT.metal) // latches
+  const y = h + 0.006, k = mul(PAINT.crate, 0.45), up = (...v: [number, number][]) => v.map(([a, b]): V3 => { const q = P(a, b); return [q[0], y, q[1]] })
+  for (const b of [-0.18, 0, 0.18]) { const q = up([0.17, b + 0.05], [0.17, b - 0.05], [-0.07, b - 0.05], [-0.07, b + 0.05]); quad(kit, 'steel', q[0], q[1], q[2], q[3], k); const t = up([-0.07, b + 0.05], [-0.07, b - 0.05], [-0.19, b]); tri(kit, 'steel', t[0], t[1], t[2], k) } // three rounds
+}
+
 /** Both ends of a big gate of `w` x `d` cells from (x, z), its wall running along the long side: a post a cell outside each
  *  end, and its leaf folded back flat on the wall, chained. No beam, no sill. */
 export function gatePosts(kit: Kit, x: number, z: number, w: number, d: number): void {

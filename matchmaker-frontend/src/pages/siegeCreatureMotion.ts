@@ -142,6 +142,8 @@ export abstract class CreatureMotion {
   speed = 0
   /** 0 walks, 1 runs */
   run = 0
+  /** quicker steps while it brakes: eased, or a foot nearly down would jump to a new place */
+  private haste = 1
   /** each foot: where it is, on the ground or not */
   readonly fx: Float64Array; readonly fy: Float64Array; readonly fz: Float64Array
   readonly planted: Uint8Array
@@ -181,7 +183,7 @@ export abstract class CreatureMotion {
 
   /** Stands at a place at once (first seen). */
   reset(x: number, z: number, yaw: number): void {
-    this.x = x; this.z = z; this.yaw = this.face = yaw; this.vx = this.vz = this.ax = this.az = this.om = this.speed = this.run = 0; this.phase = frac(this.seed * 7.13); this.t = this.seed * 3; this.dead = this.striking = false; this.dieClip = null
+    this.x = x; this.z = z; this.yaw = this.face = yaw; this.vx = this.vz = this.ax = this.az = this.om = this.speed = this.run = 0; this.haste = 1; this.phase = frac(this.seed * 7.13); this.t = this.seed * 3; this.dead = this.striking = false; this.dieClip = null
     this.fsm.snap(this.graph.ids.idle, this.now); this.gapT = this.gapS = 1; this.hitT = 9; this.first = true; this.by = this.rig.rest[4]; this.vy = this.ay = this.leanP = this.leanR = 0
     this.looseReset()
     const c = Math.cos(yaw), n = Math.sin(yaw)
@@ -230,7 +232,8 @@ export abstract class CreatureMotion {
     } else this.t += dt
     const now = this.state, gait = now in C.gaits
     this.run += ((now === 'run' ? 1 : 0) - this.run) * ease(now === 'run' ? 0.07 : 0.05)
-    const beat = (v > STAND ? K.cadence(v) : 1.6 + Math.min(1.6, Math.abs(this.om) * 0.35)) * (0.96 + 0.08 * this.seed) * (now === 'brake' ? 1.25 : 1)
+    this.haste += ((now === 'brake' ? 1.25 : 1) - this.haste) * ease(0.04)
+    const beat = (v > STAND ? K.cadence(v) : 1.6 + Math.min(1.6, Math.abs(this.om) * 0.35)) * (0.96 + 0.08 * this.seed) * this.haste
     if (gait) this.phase = frac(this.phase + beat * dt)
     this.curves(dt)
     this.gapT += dt
