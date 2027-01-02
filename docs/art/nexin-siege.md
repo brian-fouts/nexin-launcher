@@ -100,7 +100,7 @@ One body and rig, **five outlines**. A class must read in black on white at 35 p
 
 ## The infiltrator's invisibility
 - **Enemies see nothing:** no shadow, name, dot, dust or footstep sound.
-- **Shimmer** (owner: faint, up close, for everyone): an upright, soft body shape in which the floor's texture is **bent by 2 to 4 px** and flows slowly, with up to 8% brighter and darker ripples so it also shows on a plain floor. Colourless; no outline, sparkle or glow. The page gets only a rough place and three strengths (tech V5), so the shape has no class, gun or facing, and it drifts between places instead of jumping. It looks the same on every graphics setting: it is a rule, not decoration.
+- **Shimmer** (owner: faint, up close, for everyone): an upright, soft body shape in which the floor's texture is **bent by up to 6 px** and flows slowly, a quarter lighter, with ripples up to 70% brighter and darker (8% could not be seen at all on the dark earth, test of 2027-01-02 at 1.5 to 4.5 m) so it also shows on a plain floor. Colourless; no outline, sparkle or glow. The page gets only a rough place and three strengths (tech V5), so the shape has no class, gun or facing, and it drifts between places instead of jumping. It looks the same on every graphics setting: it is a rule, not decoration.
 - **Teammates and the player himself** see the soldier at about half strength, with his paint and name. That look is unlike the shimmer.
 - **Coming out** (attack or hit): solid within 0.15 s, no flash. **Going in:** 0.4 s fade. **Shown by a sensor:** an ordinary solid enemy.
 

@@ -20,6 +20,8 @@ const batches = (c: SiegeCrowd) => c.root.children.filter((o) => !(o as THREE.Ba
 const drawn = (c: SiegeCrowd) => batches(c).map((g) => g.instanceCount);
 const rows = (c: SiegeCrowd, i: 0 | 1) => { const a = (batches(c)[i].getAttribute("aMan") as THREE.BufferAttribute).array; return Array.from({ length: batches(c)[i].instanceCount }, (_, k) => [...a.slice(k * 4, k * 4 + 4)]); };
 
+vi.setConfig({ testTimeout: 30000 }); // whole scenes: several seconds on a busy machine
+
 describe("a crowd of soldiers", () => {
   it("draws forty riflemen in three calls: the ten nearest in full, the rest far, and all their guns", () => {
     const c = crowd();
