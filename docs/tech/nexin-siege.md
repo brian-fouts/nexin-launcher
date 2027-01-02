@@ -299,7 +299,7 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
   stays behind, if the money is enough for all of it.
 - **Older page, new server:** it shows old prices and its set button sends what it knows; the server charges the real ones. **New page, older server:** `w` ends after the builds, so the page hides the ammo buttons and counts no core.
 - **Same answers on both sides:** `siegeMove.fixture.json` has 80 packs with what the server would offer, its price and weight; `siegeGear.test.ts` must get the same.
-- `siegeLive.fixture.json` is step 6's server at fb5ffee8.
+- `siegeLive.fixture.json` is main's server at d7719a78 (step 6 as released).
 - **Cost.** Step 5's table below says 32 people, but a match seats 24: it was 24 soldiers and 8 pages without one. Measured anew with a real 32 (the cap lifted in the measuring script only), processor time, median / 95%, main at 7593d2ee to step 6:
   a step 0.33 / 0.45 to 0.35 / 0.47 ms, all views 1.13 / 1.50 to 1.15 / 1.56 ms, an update 727 / 1428 to 736 / 1437 bytes. With 16 bots besides: 0.65 / 0.80 to 0.66 / 0.81, 1.40 / 1.83 to 1.39 / 1.76, 906 / 1632 to 915 / 1641. Ten of the 32
   invisible, six sensors and eight scopes up cost no more: 0.34 / 0.44, 0.83 / 1.06, 478 / 846. All on this Mac. **Not measured on a Pi.**
