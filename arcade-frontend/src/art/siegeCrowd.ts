@@ -4,7 +4,7 @@
 // In: the game's own map metres and angles (x east, y south, a = atan2(vy, vx)).
 import * as THREE from "three";
 import { FLY, flyStep } from "./siegeKitFlag";
-import { ARM_NAMES, CLASSES, START_ARMOUR, START_GUN, type ArmName, type FlyerName, type GunName, type SoldierClass, type ToolName } from "./siegeArtGuns";
+import { ARM_NAMES, CLASSES, START_ARMOUR, START_GUN, isEnergy, type ArmName, type FlyerName, type GunName, type SoldierClass, type ToolName } from "./siegeArtGuns";
 import { SIEGE_TEAM, SiegeSoldier, type SoldierArt, type SoldierKit } from "./siegeSoldier";
 
 /** What the game knows of a man this frame. `a`: where he points. `carries`: the flag's number, 0 for none. */
@@ -23,7 +23,10 @@ export interface SoldierView { x: number; y: number; vx: number; vy: number; a: 
   scope?: boolean;
   /** he is invisible: to himself and his team half there, without a shadow or a footstep. The page is never told of an enemy
    *  who is (SiegeScene.shimmer); told anyway, nothing of him is drawn */
-  hidden?: boolean }
+  hidden?: boolean;
+  /** the energy core on his belt. Left out: there with an energy gun in his hands. Say true as well while he holds his
+   *  pistol, blade or a tool and carries an energy gun */
+  core?: boolean }
 
 /** s: a body lies, then fades (docs/art/nexin-siege.md "Blood and bodies") */
 export const LIE_S = 10, FADE_S = 1;
@@ -45,7 +48,7 @@ const SKIN = 0.14, FALL = 0.8;
 const yaw = (a: number) => Math.PI / 2 - a; // the soldier's own: 0 is south (+z), a quarter turn is east
 
 class Man {
-  blade = false; scope = false; hidden = false; veil = 0;
+  blade = false; scope = false; core = false; hidden = false; veil = 0;
   on = false; id = ""; seen = false; dead = false; age = 0; enemy = false; far = false; still = false;
   x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; over = 0; pushX = 0; pushZ = 0; heal: ToolName | null = null; cls: SoldierClass = "rifleman"; gun: GunName = "rifle"; armour: 0 | 1 | 2 = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
   readonly feet = [true, true];
@@ -135,10 +138,10 @@ export class SiegeCrowd {
     // the guns: three's own batch of many shapes, one call for all of them
     const shapes: [string, THREE.BufferGeometry][] = ARM_NAMES.flatMap((n) => { const a = art.arms[n]; return a ? [[n, plain(a.near.geometry)], [`${n}-far`, plain(a.far.geometry)]] as [string, THREE.BufferGeometry][] : []; });
     const sum = (f: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, [, g]) => n + f(g), 0);
-    this.arms = new THREE.BatchedMesh(rows + FLYERS, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), art.arms.rifle.near.material as THREE.Material);
+    this.arms = new THREE.BatchedMesh(rows * 2 + FLYERS, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), art.arms.rifle.near.material as THREE.Material);
     this.arms.perObjectFrustumCulled = this.arms.sortObjects = false; this.arms.frustumCulled = false; this.arms.castShadow = this.arms.receiveShadow = true;
     for (const [n, g] of shapes) this.shape.set(n, this.arms.addGeometry(g));
-    for (let i = 0; i < rows + FLYERS; i++) { const k = this.shape.get("rifle")!; this.arms.addInstance(k); this.arms.setVisibleAt(i, false); this.copies.push({ shape: k, on: false }); }
+    for (let i = 0; i < rows * 2 + FLYERS; i++) { const k = this.shape.get("rifle")!; this.arms.addInstance(k); this.arms.setVisibleAt(i, false); this.copies.push({ shape: k, on: false }); }
     this.root.add(this.arms);
   }
   private haunt(): NonNullable<SiegeCrowd["ghosts"]> {
@@ -157,19 +160,20 @@ export class SiegeCrowd {
     const mat = (this.art.arms.rifle.near.material as THREE.MeshStandardMaterial).clone(); mat.transparent = true;
     mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <color_fragment>", "diffuseColor.a *= vColor.r;"); }; mat.customProgramCacheKey = () => "siege-ghost-gun";
     const shapes = (Object.keys(this.art.arms) as ArmName[]).filter((n) => n !== "grenade" && n !== "rocket").map((n) => [n, plain(this.art.arms[n]!.near.geometry)] as const), sum = (f: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, [, g]) => n + f(g), 0);
-    const arms = new THREE.BatchedMesh(GHOSTS, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), mat), shape = new Map<string, number>();
+    const arms = new THREE.BatchedMesh(GHOSTS * 2, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), mat), shape = new Map<string, number>();
     arms.perObjectFrustumCulled = arms.sortObjects = false; arms.frustumCulled = false; arms.receiveShadow = true; arms.renderOrder = 12; arms.visible = false;
     for (const [n, g] of shapes) shape.set(n, arms.addGeometry(g));
-    for (let i = 0; i < GHOSTS; i++) { arms.addInstance(shape.get("rifle")!); arms.setColorAt(i, this.grey.setRGB(1, 1, 1)); arms.setVisibleAt(i, false); }
+    for (let i = 0; i < GHOSTS * 2; i++) { arms.addInstance(shape.get("rifle")!); arms.setColorAt(i, this.grey.setRGB(1, 1, 1)); arms.setVisibleAt(i, false); }
     this.root.add(arms);
     return (this.ghosts = { b, meshes, arms, shape, n: 0, was: 0 });
   }
   /** a man who is invisible, or on his way in or out: `gone` 0 to 1 */
   private ghost(m: Man, gone: number): void {
     const g = this.haunt(), b = g.b[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
-    if (g.n >= GHOSTS) return;
+    if (g.n >= GHOSTS * 2 - 1) return;
     a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + m.s.armour * 2; a[o + 2] = 0; a[o + 3] = gone; b.n++;
-    const i = g.n++; g.arms.setGeometryIdAt(i, g.shape.get(m.s.held) ?? g.shape.get("rifle")!); g.arms.setMatrixAt(i, m.s.gunAt); g.arms.setColorAt(i, this.grey.setRGB(1 - gone, 1, 1)); g.arms.setVisibleAt(i, true);
+    const put = (n: ArmName, at: THREE.Matrix4): void => { const i = g.n++; g.arms.setGeometryIdAt(i, g.shape.get(n) ?? g.shape.get("rifle")!); g.arms.setMatrixAt(i, at); g.arms.setColorAt(i, this.grey.setRGB(1 - gone, 1, 1)); g.arms.setVisibleAt(i, true); };
+    put(m.s.held, m.s.gunAt); if (m.s.core) put("energy-core", m.s.coreAt);
   }
   private haunted(): void {
     const g = this.ghosts; if (!g || (!g.n && !g.was)) return;
@@ -188,6 +192,8 @@ export class SiegeCrowd {
     if (!c.on) { c.on = true; this.arms.setVisibleAt(i, true); }
     this.arms.setMatrixAt(i, m);
   }
+  /** his energy core's copy: the last `rows` of the batch */
+  private core(m: Man, on: boolean): void { const i = MEN + BODIES + FLYERS + m.slot; if (on) this.arm(i, m.far ? FAR_NAME["energy-core"] : "energy-core", m.s.coreAt); else this.disarm(i); }
   private disarm(i: number): void { const c = this.copies[i]; if (c.on) { c.on = false; this.arms.setVisibleAt(i, false); } }
   /** something in the air, this frame only: call it before update() */
   flyer(kind: FlyerName, m: THREE.Matrix4): void { if (this.flying < FLYERS) this.arm(MEN + BODIES + this.flying++, kind, m); }
@@ -198,7 +204,7 @@ export class SiegeCrowd {
     if (!m) { const f = this.free(); if (!f) return; m = f; m.id = id; m.on = true; m.dead = m.seen = m.still = false; m.age = 0; m.carries = 0; m.veil = o.hidden || (o.enemy && o.cls === "infiltrator") ? 1 : 0; this.byId.set(id, m); } // an infiltrator who comes into view may have been invisible: he is there within UNVEIL_S, without a flash
     m.x = o.x; m.z = o.y; m.vx = o.vx; m.vz = o.vy; m.aim = yaw(o.a); m.sprint = !!o.sprint; m.firing = !!o.firing; m.carries = o.carries ?? 0;
     m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.build ? "welder" : o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
-    m.blade = !!o.blade; m.scope = !!o.scope; m.hidden = !!o.hidden;
+    m.blade = !!o.blade; m.scope = !!o.scope; m.hidden = !!o.hidden; m.core = o.core ?? isEnergy(m.gun);
     if (m.enemy !== o.enemy) m.enemy = o.enemy;
   }
   /** out of sight, or gone from the match: nothing is left of him (a body stays) */
@@ -225,7 +231,7 @@ export class SiegeCrowd {
     const m = this.byId.get(id);
     if (!m) return null;
     this.byId.delete(id);
-    if (!m.seen) { m.s.setKit(m.cls, m.gun, m.armour); m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
+    if (!m.seen) { m.s.setKit(m.cls, m.gun, m.armour, m.core); m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
     m.hidden = false; m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy); const to = this.room(m); m.toX = to.x; m.toZ = to.z;
     let old: Man | null = null, n = 0;
     for (const q of this.men) if (q.on && q.dead) { n++; if (!old || q.age > old.age) old = q; }
@@ -282,7 +288,7 @@ export class SiegeCrowd {
       const m = r[i], s = m.s;
       m.far = i >= this.full;
       if (!m.still) { // a body that lies still is never worked out again
-        if (!m.dead && (s.cls !== m.cls || s.gunName !== m.gun || s.armour !== m.armour)) s.setKit(m.cls, m.gun, m.armour);
+        if (!m.dead && (s.cls !== m.cls || s.gunName !== m.gun || s.armour !== m.armour || s.core !== m.core)) s.setKit(m.cls, m.gun, m.armour, m.core);
         if (!m.seen) { s.setTeam(m.enemy); s.reset(m.x, m.z, m.aim); m.seen = true; m.feet[0] = m.feet[1] = true; }
         // a far man who only stands is posed every other frame
         if (!(m.far && !m.dead && s.motion.state === "idle" && !m.firing && !m.heal && !m.over && (this.tick + m.slot) % 2)) {
@@ -300,12 +306,12 @@ export class SiegeCrowd {
       if (m.veil > 0) { this.ghost(m, m.enemy ? m.veil : m.veil * GHOST); continue; } // his own gun is in the see-through batch too
       const b = (this.batch[s.cls] ?? this.batch.rifleman)[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
       a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + s.armour * 2; a[o + 2] = s.dull; a[o + 3] = m.dead ? Math.max(0, (m.age - LIE_S) / FADE_S) : 0;
-      if (a[o + 3] < 0.5) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt); this.drawn[m.slot] = this.round; }
+      if (a[o + 3] < 0.5) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt); this.core(m, s.core); this.drawn[m.slot] = this.round; }
       b.n++;
     }
     this.haunted();
     this.bones.needsUpdate = this.posed > 0;
-    for (let i = 0; i < this.drawn.length; i++) if (this.drawn[i] !== this.round) this.disarm(i);
+    for (let i = 0; i < this.drawn.length; i++) if (this.drawn[i] !== this.round) { this.disarm(i); this.disarm(MEN + BODIES + FLYERS + i); }
     for (const b of this.all) { b.geo.instanceCount = b.n; b.mesh.visible = b.n > 0; if (b.n) b.man.needsUpdate = true; }
   }
   /** Where a body can lie: he falls toward a wall, so he comes down just beside it instead of in it. `lie` is the pose each

@@ -2,9 +2,9 @@
 // them, made to read at 70 px. Fetched when the shop is built, by this game only.
 import type { GunName } from "./siegeArtGuns";
 
-export type SiegeItem = GunName | "blade" | "grenade" | "vest" | "combat" | "plate" | "medkit" | "injector" | "welder" | "turret-gun" | "turret-rocket" | "barricade" | "sensor"
+export type SiegeItem = GunName | "energy-core" | "blade" | "grenade" | "vest" | "combat" | "plate" | "medkit" | "injector" | "welder" | "turret-gun" | "turret-rocket" | "barricade" | "sensor"
   | "ammo-rifle" | "ammo-battle" | "ammo-smg" | "ammo-shotgun" | "ammo-hmg" | "ammo-plasma" | "rocket";
-export const SIEGE_ITEMS: readonly SiegeItem[] = ["pistol", "rifle", "battle", "smg", "shotgun", "hmg", "launcher", "plasma", "blade", "grenade", "vest", "combat", "plate",
+export const SIEGE_ITEMS: readonly SiegeItem[] = ["pistol", "rifle", "battle", "smg", "shotgun", "hmg", "launcher", "plasma", "plasma-rifle", "plasma-carbine", "energy-core", "blade", "grenade", "vest", "combat", "plate",
   "medkit", "injector", "welder", "turret-gun", "turret-rocket", "barricade", "sensor", "ammo-rifle", "ammo-battle", "ammo-smg", "ammo-shotgun", "ammo-hmg", "ammo-plasma", "rocket"];
 /** the picture of an item, under the site's base path */
 export const siegeItemUrl = (i: SiegeItem, base = import.meta.env.BASE_URL): string => `${base}siege/items/${i}.webp`;

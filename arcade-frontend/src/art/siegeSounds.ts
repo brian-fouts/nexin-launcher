@@ -21,7 +21,7 @@ export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5
   weld: 0.3, lock: 0.4, turn: 0.3, turret: 0.42, wreck: 0.8, crash: 0.5,
   plasma: 0.6, burst: 0.45, blade: 0.45, veil: 0.35, unveil: 0.35 };
 /** what each gun fires with */
-export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma" };
+export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "plasma", "plasma-carbine": "plasma" };
 /** seconds others' longer sounds hold one of the voices */
 const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1 };
 /** s: between two sounds of one engineer's tool */
