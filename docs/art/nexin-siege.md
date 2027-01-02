@@ -477,7 +477,7 @@ Both grenades, the smoke, the pulse, the blast's answers and the sounds.
 - `r` is 2 m until the rules name one (*default*); the splash always runs out to the `r` it is given and stops at walls.
 - After a pulse, count `run` from there: the ball is pressed flat for 0.1 s and its tail comes round by itself.
 - The heavy's core hangs on his right hip now, beside the cannon's cable.
-- 792 triangles near, 286 far. Ball, mouth and splash are three draw calls while there is one.
+- 908 triangles near, 284 far. Ball, mouth and splash are three draw calls while there is one.
 
 **Still to do:** the sounds (until then it fires with the sniper's), the other weapon hanging on him, the feet set wider behind the cannon, the Menagerie entry, taking the blade's picture out of the shop.
 

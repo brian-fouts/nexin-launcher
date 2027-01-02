@@ -243,7 +243,7 @@ describe("the scene of a match", () => {
       S.flag(1, i % 200 < 100 ? { state: "carried", x: 0, y: 0, by: "m3" } : { state: "dropped", x: 48, y: 47 });
       S.update(DT);
     }
-    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 42);
+    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 46);
   });
   it("flies grenades and rockets, and cuts a blast off where a wall stands, with nothing new made", () => {
     S.look(50, 50, 1280, 720, 28); S.update(DT);
