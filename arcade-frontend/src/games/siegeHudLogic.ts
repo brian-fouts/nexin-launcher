@@ -1,5 +1,7 @@
 // Nexin Siege: the words of its HUD, DOM-free (tested alone; siegeHud.ts shows them).
 import type { TeamCol } from "./hudLogic";
+import type { CarOffer } from "./siegeCars";
+import { CAR, CARS } from "./siegeGear";
 
 /** Your team's colour and everybody else's, as on the soldiers (src/art/siegeSoldier.ts). */
 export const OWN = "#58b4f0", FOE = "#ff834e";
@@ -44,11 +46,11 @@ export function flagLine(m: Match, me: number, mine: number, teams: ReadonlyMap<
 }
 
 /** A kill as the log tells it. */
-export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false): Line | null {
+export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false, ran = false): Line | null {
   if (!who) return null;
   if (by && by.n === who.n) return { text: who.n === me ? "You blew yourself up" : `${plain(who.name)} went up with a blast`, kind: who.team === mine ? "warn" : "normal" };
   const a = by ? (by.n === me ? "You" : plain(by.name)) : "Somebody", of = turret ? (by?.n === me ? "Your turret" : `${a}'s turret`) : a, b = who.n === me ? "you" : plain(who.name);
-  return { text: `${of} ${blast ? "blew up" : blade ? "stabbed" : "shot"} ${b}${paid ? `: +${paid}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
+  return { text: `${of} ${blast ? "blew up" : blade ? "stabbed" : ran ? "ran over" : "shot"} ${b}${paid ? `: +${paid}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
 }
 
 /** The teams for the HUD: whoever holds most first, always with yours, `cap` of them. Each row: its name, flags and kills. */
@@ -70,6 +72,10 @@ export function squad(people: readonly Person[], mine: number, me: number): Team
 export interface Self { player: boolean; alive: boolean; back: number; pad: number; haven: boolean; carries: number; health: number; ammo: number; reload: number;
   /** your class, its full health, what you weigh and may weigh, your money, what the shop's first button costs (0: nothing left), what your tool does (1 heals a teammate, 2 you, 3 builds) */
   cls: string; most: number; kg: number; limit: number; money: number; set: number; heal: number;
+  /** he sits in a vehicle: his seat (0: he steers), how whole it is, and whether the other seat is free */
+  ride?: { seat: number; health: number; free: boolean };
+  /** what V does here, and whether he is an engineer */
+  car?: CarOffer | null; builds?: boolean;
   /** an engineer's: what stands unfinished or damaged beside you, and what T puts down */
   job?: { name: string; done: number; health: number }; next?: string;
   /** it is an energy gun that loads */
@@ -83,16 +89,21 @@ export interface Self { player: boolean; alive: boolean; back: number; pad: numb
   /** an infiltrator's: he wants to be invisible, how far he is (0 to 1), s he is still seen; his scope is up; he holds the gun that has one, and aims it without */
   arts?: { wants: boolean; veil: number; shown: number; scope: boolean; far: boolean; aims: boolean } }
 /** What a deed paid, or what your ammo cost, for the log. The kill itself is told with its line. */
-export const payLine = (kind: string, n: number): string => `${{ kill: "A kill", assist: "Helped with a kill", carrier: "Stopped who carried a flag", flag: "Took their flag", built: "Built it", wreck: "Destroyed what they built", ammo: "Ammo" }[kind] ?? "Well done"}: ${n < 0 ? "-" : "+"}${Math.abs(n)}`;
+export const payLine = (kind: string, n: number): string => `${{ kill: "A kill", assist: "Helped with a kill", carrier: "Stopped who carried a flag", flag: "Took their flag", built: "Built it", wreck: "Destroyed what they built", car: "Built a car", smash: "Destroyed a car", ammo: "Ammo" }[kind] ?? "Well done"}: ${n < 0 ? "-" : "+"}${Math.abs(n)}`;
 /** Why nothing was put down there. */
 export const whyNot = (why: string): string => ({ job: "Only an engineer builds", none: "You have none left. The shop sells more", team: "Your team has all of these it may have",
+  engineer: "Only an engineer starts one", cars: `There are ${CARS.most} of them already`, car: "Your team has one already", bay: "Something stands in the way", money: "You have no money left", paid: "It is paid for. An engineer builds it",
+  full: "Somebody sits there already", theirs: "Enemies sit in it", flag: "Who carries the flag can't ride", far: "No car and no workshop beside you", lane: "A car has to get out here",
   camp: "Too close to a safe area", keep: "Too close to a flag", way: "That would close the only way through" } as Record<string, string>)[why] ?? "No room for it there";
+/** and what didn't work */
+export const noTitle = (why: string): string => (["engineer", "cars", "car", "bay", "money", "paid"].includes(why) ? "No car from here" : ["full", "theirs", "flag", "far"].includes(why) ? "You can't get in" : "Can't build that here");
 export const PADS = ["north west", "north east", "south west", "south east"];
 const LAST = "Last magazine. A safe area sells more";
 /** The status box: what you are doing, and one line on what you can do. */
 export function statusOf(s: Self, need: number, all = 1, have = 0): { title: string; text: string } {
   if (!s.player) return { title: "Watching", text: "" };
   if (!s.alive) return { title: `Back in ${Math.max(1, Math.ceil(s.back))} s${s.auto && s.fill ? ` with ammo for ${s.fill}` : ""}`, text: `${PADS[s.pad] ? PADS[s.pad].replace(/^./, (c) => c.toUpperCase()) : "Nearest"} camp (1-4: another). B: shop, C: class` };
+  if (s.ride) return s.ride.seat ? { title: "You have the car's gun", text: `It never runs out.${s.ride.free ? " Q: to the wheel." : ""} V: get out` } : { title: "You drive the car", text: `W and S: on and back, A and D turn.${s.ride.free ? " Q: to the gun." : ""} V: get out` };
   const over = (s.kg - s.limit) / s.limit, kg = `${Math.round(s.kg * 10) / 10} of ${s.limit} kg`;
   if (over >= 0.5 - 1e-6) return { title: "Too heavy to move", text: s.haven ? `${kg}. Press B and leave something here` : `${kg}. Throw or use up what you can` };
   if (over > 1e-6 && (s.haven || !s.carries)) return { title: `Too heavy: ${Math.max(1, Math.round((0.5 - over) * 100))}% speed`, text: `${kg}, no sprint. ${s.haven ? "Press B and leave something" : "Leave something at a shop"}` };
@@ -102,8 +113,15 @@ export function statusOf(s: Self, need: number, all = 1, have = 0): { title: str
   if (s.haven && s.fill) return { title: `Safe area: ${s.cls}`, text: `Your ammo is low. Press B: fill up for ${s.fill}` };
   if (s.haven) return { title: `Safe area: ${s.cls}`, text: s.set && s.money >= s.set ? "Press B: one click buys all you need. C changes your class" : s.health < s.most ? "You heal here. Nobody can shoot in or out" : "B: shop, C: class. Nobody can shoot in or out" };
   const pc = (v: number) => `${Math.floor(v * 100 + 1e-6)}%`;
+  const car = s.car;
+  if (car?.what === "pay") {
+    const left = CAR.price - car.paid, pay = Math.min(CARS.pay, left, Math.floor(s.money)), part = pc(car.done), title = s.heal === 3 ? `Building: ${part}` : s.builds && s.job ? `Hold E to build: armoured car ${part}` : left ? `Armoured car: ${car.paid} of ${CAR.price} paid` : `Armoured car: ${part} built`;
+    return { title, text: left ? `${pay ? `V pays ${pay} of the ${left} left. ` : `${left} still to pay. `}It is built as far as it is paid` : s.builds ? "Two engineers are faster. It drives when it is finished" : "An engineer has to build it" };
+  }
+  if (car?.what === "start") return { title: "Workshop", text: s.builds ? `V starts an armoured car. It costs ${CAR.price}, paid in parts` : "An engineer can build an armoured car here" };
+  if (car?.what === "board" && !s.job) return { title: "Armoured car", text: car.seat ? "V: get in, to its gun" : "V: get in and drive. Q changes the seat" };
   if (s.job) {
-    const { name, done, health } = s.job, text = done < 1 ? (name === "Barricade" ? "It blocks already, but it breaks easily until finished" : "It doesn't work until it is finished. Stay beside it") : "Damaged. A repair pays when an enemy did it";
+    const { name, done, health } = s.job, text = name === CAR.name ? "V: get in. A repair pays when an enemy did it" : done < 1 ? (name === "Barricade" ? "It blocks already, but it breaks easily until finished" : "It doesn't work until it is finished. Stay beside it") : "Damaged. A repair pays when an enemy did it";
     return { title: s.heal === 3 ? (done < 1 ? `Building: ${pc(done)}` : `Repairing: ${pc(health)}`) : `Hold E to ${done < 1 ? "build" : "repair"}: ${name.toLowerCase()} ${pc(done < 1 ? done : health)}`, text };
   }
   if (s.spent) return { title: "Out of energy", text: "You can't heal until it has filled up a little" };

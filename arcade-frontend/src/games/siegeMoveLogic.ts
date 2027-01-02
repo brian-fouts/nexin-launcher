@@ -1,7 +1,7 @@
 // Nexin Siege: one step of a soldier and one of a shot, exactly as the server takes them (arcade-backend/arcade/games/siege_move.py), so your
 // own soldier answers at once and a shot is sent only once. siegeMove.fixture.json holds runs both must reproduce.
-import { WEAPONS, weaponOf, type Weapon } from "./siegeGear";
-import { KERB, LOW, WALL, WORKS, type SiegeMap } from "./siegeMapLogic";
+import { CAR, CAR_GUN, WEAPONS, weaponOf, type Weapon } from "./siegeGear";
+import { KERB, LOW, OPEN, WALL, WORKS, type SiegeMap } from "./siegeMapLogic";
 
 export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, SPRINT = 32, RELOAD = 64, SWAP = 128, THROW = 256, HEAL = 512, KIT = 1024, CLOAK = 2048, SCOPE = 4096;
 export const DT = 1 / 30;
@@ -169,6 +169,14 @@ export function move(m: SiegeMap, s: Body, keys: number, a: number, top: number,
   const x = x0 + vx * DT, y = y0 + vy * DT;
   s.x = x; s.y = y;
   pushOut(m, s, r);
+  if (m.cars.length) {
+    const px = s.x, py = s.y; shove(m.cars, s, r);
+    if (s.x !== px || s.y !== py) {
+      pushOut(m, s, r);
+      const qx = s.x, qy = s.y; shove(m.cars, s, r);
+      if ((s.x - qx) ** 2 + (s.y - qy) ** 2 > 1e-4) { s.x = x0; s.y = y0; } else { s.x = qx; s.y = qy; } // no room between it and a wall: he stays where he is
+    }
+  }
   if (s.x !== x || s.y !== y) { // what got in the way takes that part of the speed
     let wx = (s.x - x0) / DT, wy = (s.y - y0) / DT;
     const was = Math.sqrt(vx * vx + vy * vy), now = Math.sqrt(wx * wx + wy * wy);
@@ -177,15 +185,91 @@ export function move(m: SiegeMap, s: Body, keys: number, a: number, top: number,
   }
 }
 
-/** A circle out of every cell that stops feet. Two rounds, so a corner settles. */
-function pushOut(m: SiegeMap, p: { x: number; y: number }, r: number): void {
+/** A vehicle: where it stands, the way its nose points and how fast it goes along it (m/s). */
+export interface Wheels { x: number; y: number; a: number; v: number }
+type Place = { x: number; y: number };
+type Parked = Place & { a: number };
+/** m from its side to a place; 0 inside. */
+export function gap(c: Parked, x: number, y: number): number {
+  const ca = Math.cos(c.a), sa = Math.sin(c.a), dx = x - c.x, dy = y - c.y;
+  return Math.hypot(Math.max(Math.abs(dx * ca + dy * sa) - CAR.half_l, 0), Math.max(Math.abs(dy * ca - dx * sa) - CAR.half_w, 0));
+}
+/** Somebody out of every vehicle, by its nearest side. */
+export function shove(cars: readonly Parked[], p: Place, r: number): void {
+  const L = CAR.half_l, W = CAR.half_w;
+  for (const c of cars) {
+    const dx = p.x - c.x, dy = p.y - c.y;
+    if (dx * dx + dy * dy >= (L + W + r) ** 2) continue;
+    const ca = Math.cos(c.a), sa = Math.sin(c.a); let u = dx * ca + dy * sa, v = dy * ca - dx * sa;
+    const nu = Math.min(Math.max(u, -L), L), nv = Math.min(Math.max(v, -W), W), du = u - nu, dv = v - nv, d2 = du * du + dv * dv;
+    if (d2 >= r * r) continue;
+    if (d2 === 0) { if (W - Math.abs(v) <= L - Math.abs(u)) v = v >= 0 ? W + r : -W - r; else u = u >= 0 ? L + r : -L - r; }
+    else { const d = Math.sqrt(d2); u = nu + (du / d) * r; v = nv + (dv / d) * r; }
+    p.x = c.x + u * ca - v * sa; p.y = c.y + u * sa + v * ca;
+  }
+}
+const FIT = 6, FIT_FAR = 0.6, RINGS = CAR.rings, at: Place = { x: 0, y: 0 };
+/** Where a vehicle stands that wants to be here: out of everything that stops wheels, and of the others. Null: nowhere near. */
+function fit(m: SiegeMap, x: number, y: number, a: number): Place | null {
+  const ca = Math.cos(a), sa = Math.sin(a), W = CAR.half_w; let most = 0;
+  for (let round = 0; round < FIT; round++) {
+    let bx = 0, by = 0; most = 1e-12;
+    for (const o of RINGS) {
+      const x0 = x + ca * o, y0 = y + sa * o;
+      at.x = x0; at.y = y0; pushOut(m, at, W, true);
+      for (const q of m.cars) {
+        if ((q.x - at.x) ** 2 + (q.y - at.y) ** 2 >= (2 * CAR.half_l + W) ** 2) continue;
+        const cb = Math.cos(q.a), sb = Math.sin(q.a);
+        for (const k of RINGS) {
+          const dx = at.x - q.x - cb * k, dy = at.y - q.y - sb * k, d = Math.sqrt(dx * dx + dy * dy);
+          if (d > 0 && d < 2 * W) { at.x += (dx / d) * (2 * W - d); at.y += (dy / d) * (2 * W - d); }
+        }
+      }
+      const px = at.x - x0, py = at.y - y0, d = px * px + py * py;
+      if (d > most) { most = d; bx = px; by = py; }
+    }
+    if (most <= 1e-12) return { x, y };
+    if (most > FIT_FAR * FIT_FAR) return null;
+    x += bx; y += by;
+  }
+  return most < 1e-4 ? { x, y } : null;
+}
+/** One step of the vehicle you steer, in place (siege_move.py roll): W and S on and back, each brakes the other way; A and D turn its front
+ *  wheels. `m.cars`: the other vehicles, without this one. */
+export function roll(m: SiegeMap, c: Wheels, keys: number): void {
+  let v = c.v;
+  if (keys & FWD && !(keys & BACK)) v = v < 0 ? Math.min(0, v + CAR.brake * DT) : Math.min(CAR.top, v + CAR.accel * DT);
+  else if (keys & BACK && !(keys & FWD)) v = v > 0 ? Math.max(0, v - CAR.brake * DT) : Math.max(-CAR.back, v - CAR.accel * DT);
+  else v = v > 0 ? Math.max(0, v - CAR.rolls * DT) : Math.min(0, v + CAR.rolls * DT);
+  if (!v) { c.v = 0; return; }
+  const side = (keys & RIGHT ? 1 : 0) - (keys & LEFT ? 1 : 0), a = c.a + side * Math.max(-CAR.turns, Math.min(CAR.turns, v / CAR.bend)) * DT;
+  for (const way of side ? [a, c.a] : [a]) {
+    const ca = Math.cos(way), sa = Math.sin(way), p = fit(m, c.x + ca * v * DT, c.y + sa * v * DT, way);
+    if (!p) continue;
+    const went = ((p.x - c.x) * ca + (p.y - c.y) * sa) / DT; // a wall takes its part of the speed
+    c.x = p.x; c.y = p.y; c.a = way;
+    c.v = Math.abs(went) >= Math.abs(v) - 1e-6 && went * v > 0 ? v : v > 0 ? Math.max(0, went) : Math.min(0, went);
+    return;
+  }
+  c.v = 0;
+}
+/** One step of who is at a vehicle's gun: does it fire? */
+export function gunner(s: Driven, keys: number): boolean {
+  if (s.cool > 0) s.cool -= DT;
+  if (s.firing > 0) s.firing--;
+  if (!(keys & FIRE) || s.cool > 1e-9) return false;
+  s.cool += 1 / CAR_GUN.rate; s.firing = 8; return true;
+}
+
+/** A circle out of every cell that stops feet, or `wheels`: those stop at a doorway's sill and a safe area too. Two rounds, so a corner settles. */
+function pushOut(m: SiegeMap, p: { x: number; y: number }, r: number, wheels = false): void {
   for (let round = 0; round < 2; round++) {
     const y0 = Math.floor(p.y - r), y1 = Math.floor(p.y + r); // the rows are chosen once, the columns once a row
     for (let cy = y0; cy <= y1; cy++) {
       const x0 = Math.floor(p.x - r), x1 = Math.floor(p.x + r);
       for (let cx = x0; cx <= x1; cx++) {
         const c = m.at(cx, cy);
-        if (c !== WALL && c !== LOW && c !== KERB && c !== WORKS) continue;
+        if (wheels ? c === OPEN && !m.isHaven(cx, cy) : c !== WALL && c !== LOW && c !== KERB && c !== WORKS) continue;
         const nx = Math.min(Math.max(p.x, cx), cx + 1), ny = Math.min(Math.max(p.y, cy), cy + 1);
         const dx = p.x - nx, dy = p.y - ny, d2 = dx * dx + dy * dy;
         if (d2 >= r * r) continue;

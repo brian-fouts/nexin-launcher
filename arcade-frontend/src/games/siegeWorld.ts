@@ -3,7 +3,7 @@
 // the others are shown a moment late, on the way they really went (Others), and the server checks your shots against what you saw.
 import { GRENADE_N, JOBS, Pack, TURRET_ROCKET, WEAPONS, weaponOf, type Weapon } from "./siegeGear";
 import { SCOPE_M } from "../art/siegeArtScope";
-import { CLOAK, DT, LOW_OVER, SCOPE, aims, draw, drive, fly, loadFactor, lob, shot, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
+import { CLOAK, DT, FIRED, LOW_OVER, SCOPE, aims, draw, drive, fly, gap, gunner, loadFactor, lob, roll, shot, type Wheels, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
 import { LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 
 const KEPT = 60; // inputs the server hasn't used yet
@@ -27,6 +27,8 @@ export class Me {
   readonly pack = new Pack();
   readonly s: Driven = { x: 0, y: 0, vx: 0, vy: 0, energy: 100, rest: 0, tired: false, up: 0, cool: 0, away: 0, reload: 0, ammo: WEAPONS.rifle.magazine, cap: 0,
     top: JOBS.rifleman.top, r: JOBS.rifleman.r, load: 1, w: WEAPONS.rifle, spare: 0, guns: [], hold: 0, grenades: 0, thrown: 0, firing: 0, heal: 0, cloak: false, scope: 0, veil: 0, shown: 0, aim: 0 };
+  /** the vehicle you sit in: you steer it (seat 0), ahead of the server as your own legs are, or you have its gun (1) */
+  ride: { id: number; seat: number; c: Wheels } | null = null; private ea = 0; private pa = 0;
   /** the last correction, which fades, so that the picture never jumps */
   private ex = 0; private ey = 0; private px = 0; private py = 0;
   private sent: { n: number; k: number; a: number }[] = [];
@@ -38,8 +40,14 @@ export class Me {
     this.n++; this.px = this.s.x; this.py = this.s.y;
     this.sent.push({ n: this.n, k, a });
     if (this.sent.length > KEPT) this.sent.shift();
-    const f = Math.exp(-DT * 12); this.ex *= f; this.ey *= f;
+    const f = Math.exp(-DT * 12); this.ex *= f; this.ey *= f; this.ea *= f;
+    if (this.alive && this.ride) return this.sit(m, k) ? FIRED : 0;
     return this.alive ? drive(m, this.s, k, a) : 0;
+  }
+  /** One step in the vehicle. Does its gun fire? */
+  private sit(m: SiegeMap, k: number): boolean {
+    const { c, seat } = this.ride!, s = this.s; if (seat) return gunner(s, k);
+    this.pa = c.a; roll(m, c, k); s.x = c.x; s.y = c.y; s.vx = Math.cos(c.a) * c.v; s.vy = Math.sin(c.a) * c.v; return false;
   }
   /** Steps the page is ahead of the server. */
   get lead(): number { return this.sent.length; }
@@ -54,8 +62,8 @@ export class Me {
 
   /** The server's word: where you are after input `ack` ([number, alive, x, y, vx, vy, facing, health, ammo, reload, back, energy, rest, tired,
    *  cool, up, cap, pad, weapon, spare, grenades, medkits, medkit at work, weight, money, heal, thrown, firing, wait of the guns put away, top speed, scope, veil, shown, aimed]), and what you have (`w`), when it
-   *  changed. The inputs after it are walked again from there. */
-  told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[]): void {
+   *  changed. The inputs after it are walked again from there. `r`: [the vehicle you sit in, your seat, x, y, facing, speed]. */
+  told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[], v?: readonly number[]): void {
     if (r.length < OLD_ROW + 1) { w ??= [1, 0, 0, [[1, r[8], -1]], []]; r = [...r.slice(0, OLD_ROW), 1, -1, 0, 0, 0, 1600, 0, 0, 0, 0]; }
     const s = this.s, was = { x: s.x, y: s.y }, lived = this.alive, first = !this.on;
     this.on = true; this.num = r[0]; this.alive = r[1] > 0; this.health = r[7]; this.back = r[10]; this.pad = r[17];
@@ -68,12 +76,16 @@ export class Me {
     s.cloak = p.j.cloak > 0; s.scope = r[30] ?? 0; s.veil = r[31] ?? 0; s.shown = r[32] ?? 0; s.aim = r[33] ?? 0; // the release before this one has no infiltrators
     s.top = r.length > 29 ? r[29] / 100 : p.j.top * OLD_TOP; s.r = p.j.r; s.load = loadFactor(p.kg, p.j.limit);
     while (this.sent.length && this.sent[0].n <= ack) this.sent.shift();
-    if (this.alive) for (const i of this.sent) drive(m, s, i.k, i.a);
+    const had = this.ride, pa = this.pa; this.ride = v && this.alive ? { id: v[0], seat: v[1], c: { x: v[2] / 1000, y: v[3] / 1000, a: v[4] / 10000, v: v[5] / 1000 } } : null;
+    if (this.ride) for (const i of this.sent) this.sit(m, i.k); else if (this.alive) for (const i of this.sent) drive(m, s, i.k, i.a);
+    if (this.ride) { const a = this.ride.c.a; if (had?.id === this.ride.id && !had.seat) { const by = wrap(had.c.a - a); this.ea += by; this.pa = pa - by; } else { this.ea = 0; this.pa = a; } }
     const dx = was.x - s.x, dy = was.y - s.y, d = Math.hypot(dx, dy);
     if (first || !lived || !this.alive || d > FAR) { this.ex = this.ey = 0; this.px = s.x; this.py = s.y; return; }
     this.off.push(d); if (this.off.length > 900) this.off.shift();
     this.ex += dx; this.ey += dy; this.px -= dx; this.py -= dy;
   }
+  /** The vehicle you steer as it is shown. */
+  wheel(part: number): { x: number; y: number; a: number } { const a = this.ride!.c.a; return { ...this.at(part), a: this.pa + wrap(a - this.pa) * part + this.ea }; }
   /** Where you are shown, `part` of the way (0..1) from the step before to the last one. */
   at(part: number): { x: number; y: number } {
     return { x: this.px + (this.s.x - this.px) * part + this.ex, y: this.py + (this.s.y - this.py) * part + this.ey };
@@ -167,6 +179,8 @@ export interface Flight {
 /** What happened to a shot in a step: it bounced off something, or ended there. */
 export type Met = { x: number; y: number; dx: number; dy: number; on: boolean; w: Weapon; vx: number; vy: number };
 
+/** What a shot can end at: where it stands and how wide it is; something built, or a vehicle (`a`: the way it points), or a vehicle of yours. */
+export interface Foe { x: number; y: number; r: number; thing?: boolean; a?: number; ours?: boolean }
 export class Flights {
   readonly list: Flight[] = [];
   constructor(private m: SiegeMap) {}
@@ -194,8 +208,8 @@ export class Flights {
   }
   private drop(out: (f: Flight) => boolean): void { for (let i = this.list.length - 1; i >= 0; i--) if (out(this.list[i])) this.list.splice(i, 1); }
 
-  /** One step of all of them. `foes`: where enemies stand and how wide they are, and their turrets (`thing`), `me`: where you do (null: dead). */
-  step(foes: readonly { x: number; y: number; r: number; thing?: boolean }[], me: { x: number; y: number; r: number } | null, met: (m: Met) => void): void {
+  /** One step of all of them. `foes`: the enemies and what is theirs, and vehicles, `me`: where you do (null: dead). */
+  step(foes: readonly Foe[], me: { x: number; y: number; r: number } | null, met: (m: Met) => void): void {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const f = this.list[i];
       let over = false;
@@ -216,8 +230,8 @@ export class Flights {
       }
       if (f.behind > 0) f.behind--;
       if (over) { this.list.splice(i, 1); continue; }
-      const hit = (p: { x: number; y: number; r: number }) => (p.x - f.q.x) ** 2 + (p.y - f.q.y) ** 2 < (p.r + 0.1) ** 2;
-      if (!f.hidden && (f.ours ? foes.some((p) => (p.thing || f.w.n !== TURRET_ROCKET.n) && hit(p)) : !!me && f.w.n !== TURRET_ROCKET.n && hit(me))) f.hidden = 12;
+      const hit = (p: Foe) => (p.a !== undefined ? gap(p as { x: number; y: number; a: number }, f.q.x, f.q.y) < 0.1 : (p.x - f.q.x) ** 2 + (p.y - f.q.y) ** 2 < (p.r + 0.1) ** 2);
+      if (!f.hidden && (f.ours ? foes.some((p) => !p.ours && (p.thing || f.w.n !== TURRET_ROCKET.n) && hit(p)) : foes.some((p) => p.ours && hit(p)) || !!me && f.w.n !== TURRET_ROCKET.n && hit(me))) f.hidden = 12;
     }
   }
 }
@@ -260,7 +274,7 @@ export class Wishes {
 export function scopeOut(cx: number, cy: number): { x: number; y: number } { const d = Math.hypot(cx, cy), k = d ? Math.min(SCOPE_M / d, SCOPE_M / 8) : 0; return { x: cx * k, y: cy * k }; }
 
 /** The keys the game takes, so the page doesn't do something else with them. */
-export const GAME_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyR", "KeyQ", "KeyG", "KeyF", "KeyE", "ShiftLeft", "ShiftRight", "Space"]);
+export const GAME_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyR", "KeyQ", "KeyG", "KeyF", "KeyE", "KeyV", "ShiftLeft", "ShiftRight", "Space"]);
 
 const SIN = Math.sin(Math.PI / 3); // the camera looks down at 60 degrees: a metre up the screen is this much of one across
 /** Half of what a window of w by h px shows, in metres: as the server cuts it (siege.py view_half), from 19.5 m to 23 m across. */

@@ -33,6 +33,8 @@ export class SiegeMap {
     this.haven = new Uint8Array(n * n);
     for (const [x, y, w, h] of file.safe) for (let j = y; j < y + h; j++) this.haven.fill(1, j * n + x, j * n + x + w);
   }
+  /** The vehicles that feet and wheels stop at: as the server told of them last. Not the one you sit in. */
+  cars: { x: number; y: number; a: number }[] = [];
   /** What is in this cell. Past the edge is landscape: as wall. */
   at(cx: number, cy: number): number {
     return cx >= 0 && cy >= 0 && cx < this.size && cy < this.size ? this.cells[cy * this.size + cx] : WALL;

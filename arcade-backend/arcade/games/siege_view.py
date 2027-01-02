@@ -24,8 +24,12 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
   q   what is built, when it came into view or changed, your side's wherever it is: [id, kind, x, y, facing, your side's, built (%), health (%)]. Of an
       enemy's only how damaged it looks: 100, 50 or 20
   y   what of it is gone, as soon as you see the place: [id, 0 gone, 1 destroyed just now, 2 fell apart just now]
+  r   the vehicle you sit in: [its number, your seat (0 you steer, 1 you have its gun), x, y (mm), facing (1/10000 rad), speed along its nose (mm/s)]:
+      all that siege_move.roll needs to go on from here
+  c   vehicles, your side's wherever they are and others in view, finished or not, in every update as people are: [number, kind, x, y (cm), facing (1/1000 rad),
+      where its gun points (1/100 rad), your side's, built (%), money paid for it, health (%; of others only how damaged it looks: 100, 50, 25 or 15), who steers, who is at its gun (0: nobody)]
   p can hold ["no", why] too: what you wanted to put down wasn't (siege_works.Works.place)
-  f   what happened in view: [kind, x, y, body], and news without a place: [kind, killer, killed, weapon]
+  f   what happened in view: [kind, x, y, body]; a vehicle that is hit: ["dent", x, y, way, how hard], and that blows up: ["wreck", x, y], and news without a place: [kind, killer, killed, weapon]
   m   the match, as its mode tells everybody, when it changed;  k: with it, everybody's [number, kills, deaths]
 
 A shot that ends in a body nobody on this page can see flies on there, in the fog: telling the page would give the body away. It ends (x)
@@ -52,6 +56,7 @@ class Viewer:
         self.known: dict = {}  # shot -> its number for this page
         self.things: dict = {}  # what is built -> [its number for this page, the version it has, x, y, your side's]
         self.next_id = 1
+        self.cars: dict = {}  # vehicle -> its number for this page
         self.glints: dict = {}  # a shimmer it is shown -> its number for this page
         self.since = None  # the last event it was asked about
         self.match = -1  # the version of `m` it has
@@ -64,6 +69,12 @@ class Viewer:
 
     def waits(self) -> bool:
         return self.seq - self.confirmed > UNCONFIRMED_MAX
+
+    def car(self, c) -> int:
+        n = self.cars.get(c.id)
+        if n is None:
+            n = self.cars[c.id] = self.number()
+        return n
 
     def number(self) -> int:
         n = self.next_id
@@ -123,6 +134,9 @@ class Views:
             v.pack = me.pack.v
             me.stow()
             out.append(f',"w":{json.dumps(me.pack.told(), separators=(",", ":"))}')
+        if me.rides:
+            c, seat = me.rides
+            out.append(f',"r":[{v.car(c)},{seat},{c.x * 1000:.0f},{c.y * 1000:.0f},{math.remainder(c.a, math.tau) * 10000:.0f},{c.v * 1000:.0f}]')
         last = me.paid[-1][0] if me.paid else 0
         if v.paid != last:
             if v.paid is not None:
@@ -143,6 +157,14 @@ class Views:
         if sees is None:  # too many new places to look from this step: nothing new until the next
             v.since = since
             return "".join(out) + "}"
+        if f.cars.all:
+            rows = []
+            for c in f.cars.all:
+                ours = c.team in mates
+                if ours or any(x0 <= cx <= x1 and y0 <= cy <= y1 and sees[int(cy) * span + int(cx) + base] for cx, cy in c.ends()):
+                    rows.append(f"[{v.car(c)},{c.row(steps, ours)}]")
+            if rows:
+                out.append(f',"c":[{",".join(rows)}]')
         enemy = self.enemy
         foes = [(o.n, enemy[o.n]) for o in f.grid.near(x0, y0, x1, y1) if o.team not in mates and x0 <= o.x <= x1
                 and y0 <= o.y <= y1 and sees[int(o.y) * span + int(o.x) + base] and o.alive

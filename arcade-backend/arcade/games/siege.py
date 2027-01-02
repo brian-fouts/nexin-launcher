@@ -196,6 +196,8 @@ class Game(BaseGame):
         if pid in self.bots:
             return
         if not connected:
+            if pid in self.soldiers:
+                self.field.cars.leave(self.soldiers[pid])
             self.away[pid] = 0 if pid in self.left else D.AWAY_S
             return
         self.left.discard(pid)
@@ -279,6 +281,7 @@ class Game(BaseGame):
         """{n: number of the first step, k: [keys per step], a: [facing per step], aspect}: one message for two steps (tech N5).
         `d`: m to where it points. `o`: m its view should go out through the scope.
         {act: "pad", to: number}: the safe area to come back in. {act: "buy" | "take" | "put" | "job" | "fill", what}: see `shop`. {act: "auto", what: true or false}.
+        {act: "car"}: in or out of a vehicle, or pays for the one being built here, or starts one; {act: "seat"}: to the other seat (siege_cars.py).
         {act: "place", what, x, y}: an engineer puts something down near there."""
         s = self.soldiers.get(pid)
         if s is None:
@@ -304,6 +307,12 @@ class Game(BaseGame):
                 why = self.field.works.place(s, msg.get("what"), x, y)
                 if why:
                     self.pay(s, "no", 0, why)
+            return
+        if msg.get("act") in ("car", "seat"):
+            cars = self.field.cars
+            why = cars.press(s) if msg["act"] == "car" else cars.seat(s)
+            if why:
+                self.pay(s, "no", 0, why)
             return
         far = msg.get("d")
         if type(far) in (int, float) and 0 <= far < 1000:
@@ -359,7 +368,7 @@ class Game(BaseGame):
                     s.pack.money += D.PAY
         for key, x, y, r in self.mode.spots():
             for s in f.grid.near(x - r, y - r, x + r, y + r):
-                if s.alive and s.n in f.soldiers and (s.x - x) ** 2 + (s.y - y) ** 2 <= r * r:
+                if s.alive and not s.rides and s.n in f.soldiers and (s.x - x) ** 2 + (s.y - y) ** 2 <= r * r:
                     if self.mode.touch(s, key):
                         break
         self.mode.step(dt)
@@ -432,7 +441,7 @@ class Game(BaseGame):
 
     def static(self) -> dict:
         """The map by name (the page fetches the file itself, tech N2), the match's rules for the page to show, and who is who."""
-        return {"map": self.map.id, "hash": self.map.hash, "rules": self.mode.rules(), "teams": [[t, self.team_name(t)] for t in
+        return {"map": self.map.id, "hash": self.map.hash, "rules": self.mode.rules(), "cars": len(self.field.cars.bays), "teams": [[t, self.team_name(t)] for t in
                                                                                              sorted({s.team for s in self.soldiers.values()})],
                 "who": [[s.n, s.name, s.team, 1 if s.pid in self.bots else 0] for s in self.soldiers.values()]}
 

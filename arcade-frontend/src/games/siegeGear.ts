@@ -24,6 +24,8 @@ export const BUILDS = tables.builds as Record<BuildKey, { n: number; name: strin
 export const BUILD_KEYS = Object.keys(BUILDS) as BuildKey[], BUILD_REACH = tables.build.reach;
 /** the turrets' own guns, by their numbers on the wire */
 export const TURRET_GUN = tables.turrets.gun as Weapon, TURRET_ROCKET = tables.turrets.rocket as Weapon;
+/** what a team builds in a workshop: m, m/s and s (siege_data.py Vehicle) */
+export const CAR = tables.cars.car, CAR_GUN = tables.turrets.car as Weapon, CARS = tables.car;
 /** what the shop calls a gun's magazines -> the gun */
 export const AMMO = tables.ammo as Record<string, GunKey>;
 export const PAY = tables.pay;
@@ -31,7 +33,7 @@ export const GUN_KEYS = Object.keys(WEAPONS).filter((k) => k !== "grenade") as G
 export const weaponOf = (n: number): Weapon => BY_N.get(n) ?? WEAPONS.rifle;
 export const gunOf = (n: number): GunKey => KEY_N.get(n) ?? "rifle";
 export const jobOf = (n: number): JobName => JOB_NAMES.find((k) => JOBS[k].n === n) ?? "rifleman";
-const BY_N = new Map([...Object.values(WEAPONS), TURRET_GUN, TURRET_ROCKET].map((w) => [w.n, w])), KEY_N = new Map(GUN_KEYS.map((k) => [WEAPONS[k].n, k]));
+const BY_N = new Map([...Object.values(WEAPONS), TURRET_GUN, TURRET_ROCKET, CAR_GUN].map((w) => [w.n, w])), KEY_N = new Map(GUN_KEYS.map((k) => [WEAPONS[k].n, k]));
 const isGun = (k: string): k is GunKey => k in WEAPONS && k !== "grenade", isArmour = (k: string): k is ArmourKey => k in ARMOUR, isBuild = (k: string): k is BuildKey => k in BUILDS;
 
 /** What somebody looks like, from the number in his row: class + 8 x weapon + 128 x (armour + 1). */

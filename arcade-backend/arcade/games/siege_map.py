@@ -92,6 +92,8 @@ class SiegeMap:
                         out[j * n + k] = 0
         return bytes(out)
 
+    cars: list = []  # a match's own list of vehicles, which siege_cars.py puts here
+
     # ---------------------------------------------------------------- one match's own copy, which changes as people build
     def match(self) -> "SiegeMap":
         d = self.way(tuple(int(v) for v in self.starts[0]))

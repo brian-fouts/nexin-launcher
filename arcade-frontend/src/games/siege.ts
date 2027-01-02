@@ -12,14 +12,15 @@ import type { GunName } from "../art/siegeArtGuns";
 import type { EnergyGun } from "../art/siegeArtShots";
 import { SiegeScene, loadSiegeArt, type SiegeArt } from "../art/siegeScene";
 import { SiegeSounds } from "../art/siegeSounds";
-import { BUILDS, BUILD_KEYS, GRENADE_N, JOBS, JOB_NAMES, TURRET_GUN, TURRET_ROCKET, WEAPONS, gunOf, looks, type BuildKey, type GunKey, type JobName } from "./siegeGear";
+import { BUILDS, BUILD_KEYS, CAR, CARS, CAR_GUN, GRENADE_N, JOBS, JOB_NAMES, TURRET_GUN, TURRET_ROCKET, WEAPONS, gunOf, looks, type BuildKey, type GunKey, type JobName } from "./siegeGear";
+import { Cars } from "./siegeCars";
 import { SiegeHud } from "./siegeHud";
-import { plain, type Base, type Match, type Person } from "./siegeHudLogic";
+import { plain, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
 import { SiegeMap, mapUrl } from "./siegeMapLogic";
-import { BUILDING, FIRED, DT, LOW_OVER, SCOPE_STEPS, THREW, VEIL_STEPS, lobHeight, sprints } from "./siegeMoveLogic";
+import { BUILDING, FIRED, DT, LOW_OVER, SCOPE_STEPS, gap, THREW, VEIL_STEPS, lobHeight, sprints } from "./siegeMoveLogic";
 import { Fog } from "./siegeSight";
 import { Works } from "./siegeWorks";
-import { AHEAD, Flights, GAME_KEYS, Hands, Me, Others, Wishes, scopeOut, viewOf } from "./siegeWorld";
+import { AHEAD, type Foe, Flights, GAME_KEYS, Hands, Me, Others, Wishes, scopeOut, viewOf } from "./siegeWorld";
 import { sizeCanvas, type GameClient, type GameCtx } from "./types";
 
 const CATCH_UP = 8; // steps one picture makes up for, at most
@@ -33,12 +34,12 @@ export default function siege(c: GameCtx): GameClient {
   const player = c.role === "player", hands = new Hands(), me = new Me(), sounds = new SiegeSounds(), wishes = new Wishes(), lens = new ScopeView();
   const hud = new SiegeHud(c, (to) => { if (player) c.send({ act: "pad", to }); }, (code) => { if (!special(code)) { hands.press(code); hands.release(code); } }, (o) => { if (player) c.send(o); });
   let stat: any = null, gone = false, opening = false, failed = false, last = 0, acc = 0, heard = 0, lastU = 0, saidU = 0, toldAspect = 0;
-  let M: SiegeMap | null = null, scene: SiegeScene | null = null, fog: Fog | null = null, others: Others | null = null, flights: Flights | null = null, works: Works | null = null, renderer: THREE.WebGLRenderer | null = null;
+  let M: SiegeMap | null = null, scene: SiegeScene | null = null, fog: Fog | null = null, others: Others | null = null, flights: Flights | null = null, works: Works | null = null, cars: Cars | null = null, renderer: THREE.WebGLRenderer | null = null;
   let match: Match = { flags: [], holder: -1, count: 0, need: 0 }, start: [number, number][] = [], serverS = 0, serverAt = 0, reloading = false, hudDue = 0;
   const early: [any, any][] = [], people = new Map<number, Person>(), teams = new Map<number, string>(), known = new Set<number>();
   const mouse = { x: 0, y: 0, on: false }, cam = { x: 50, y: 50 }, aim = { x: 0, y: 0 };
   let paid = 0, pushed = 0, reach = 8, facing = 0, batch: { n: number; k: number[]; a: number[] } | null = null, view = { half: 23, aspect: 2, px: 28 }, W = 1280, H = 486;
-  const perf = { ready: false, frames: 0, ms: [] as number[], gap: [] as number[], calls: 0, tris: 0, kills: 0, booms: 0, shimmers: 0, seen: 0, ghosts: 0 };
+  const perf = { wrecks: 0, ready: false, frames: 0, ms: [] as number[], gap: [] as number[], calls: 0, tris: 0, kills: 0, booms: 0, shimmers: 0, seen: 0, ghosts: 0 };
 
   // ---- opening: the map, its pictures and the soldier, all behind the loading card
   const open = async (): Promise<void> => {
@@ -48,7 +49,7 @@ export default function siege(c: GameCtx): GameClient {
       if (gone) return;
       const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
       r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false;
-      renderer = r; M = new SiegeMap(file); fog = new Fog(M); others = new Others(M); flights = new Flights(M); works = new Works(M);
+      renderer = r; M = new SiegeMap(file); fog = new Fog(M); others = new Others(M); flights = new Flights(M); works = new Works(M); cars = new Cars(M, (file.bases ?? []).flatMap((b) => (b.workshop ? [b.workshop] : [])));
       const s = new SiegeScene(file, art); s.warm(r);
       const floors = file.floors ? atob(file.floors) : "", n = file.size;
       hud.map(M, (x, y) => { const i = y * n + x; return !!floors && ((floors.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3) > 0; }, file.safe, (file.bases ?? []) as unknown as Base[]);
@@ -65,7 +66,7 @@ export default function siege(c: GameCtx): GameClient {
   // ---- what the server says
   const take = (g: any, st: any): void => {
     if (st) roster(st);
-    if (g.u <= lastU) for (const i of works!.clear()) scene!.unbuilt(String(i)); // a new connection
+    if (g.u <= lastU) { for (const i of works!.clear()) scene!.unbuilt(String(i)); for (const i of cars!.clear()) scene!.uncar(`c${i}`); } // a new connection
     lastU = g.u; heard = performance.now();
     if (g.s > serverS) { serverS = g.s; serverAt = heard; }
     const S = scene!;
@@ -74,7 +75,9 @@ export default function siege(c: GameCtx): GameClient {
     if (!g.me) return;
     const wasAlive = me.alive, before = me.at(1);
     const money = me.pack.money, had = me.pack.bought.size + me.pack.kg; paid = 0;
-    me.told(M!, g.a, g.me, g.w);
+    const rode = me.ride; for (const i of cars!.told(g.s, g.c, g.r?.[0] ?? -1, others!.clock)) { if (!(g.f ?? []).some((e: any[]) => e[0] === "wreck")) S.uncar(`c${i}`); else lately.set(i, g.s); }
+    me.told(M!, g.a, g.me, g.w, g.r);
+    if (!!rode !== !!me.ride || rode?.seat !== me.ride?.seat) { sounds.at("hatch", me.s.x, me.s.y, true); if (me.ride && !me.ride.seat) sounds.at("carstart", me.s.x, me.s.y, true); hands.mouse = false; }
     if (g.w && me.pack.money < money && me.pack.bought.size + me.pack.kg !== had) sounds.buy();
     for (const [kind, n] of g.p ?? []) if (kind === "kill") paid += n; else hud.paid(kind, n);
     if (me.alive && !wasAlive && me.pack.spent) hud.paid("ammo", -me.pack.spent);
@@ -88,13 +91,15 @@ export default function siege(c: GameCtx): GameClient {
       S.wrecked(String(i), how === 1); sounds.at(how === 1 ? "wreck" : "crash", w.x, w.y);
     }
     if (me.alive) fog!.stand(me.s.x, me.s.y);
-    O.told(g.s, g.t, g.e, (x, y) => me.alive && Math.abs(x - me.s.x - lens.x) < view.half && Math.abs(y - me.s.y - lens.y) < H / 2 / view.px / SIN && fog!.sees(x, y));
+    const seen = (x: number, y: number): boolean => me.alive && Math.abs(x - me.s.x - lens.x) < view.half && Math.abs(y - me.s.y - lens.y) < H / 2 / view.px / SIN && fog!.sees(x, y);
+    O.told(g.s, g.t, g.e, seen); for (const i of cars!.look(seen)) S.uncar(`c${i}`);
     for (const [i, x, y, strength] of g.h ?? []) { S.shimmer(`h${i}`, x / 100, y / 100, strength); perf.shimmers++; } // somebody invisible, close by: no more than that
     for (const i of g.x ?? []) { const f = F.list.find((q) => q.id === i && q.w.energy); if (f) { S.burst(f.q.x, f.q.y, f.q.vx, f.q.vy, energy(f.w.n)); sounds.lands(energy(f.w.n), f.q.x, f.q.y); } }
     const shooters = new Set<string>();
     for (const f of F.told(g.b, g.x, g.a, Math.round(Math.min(lead, AHEAD)))) if (f.n < 0 && f.q.over >= 3) { // just fired
       const since = (Math.ceil((LOW_OVER / f.w.speed) * 30) - f.q.over) * DT, tower = f.w === TURRET_GUN || f.w === TURRET_ROCKET, tx = f.q.x - f.q.vx * since, ty = f.q.y - f.q.vy * since;
       if (tower) { const t = works!.from(tx, ty); if (t) S.builtFired(String(t.id)); sounds.at(f.w === TURRET_GUN ? "turret" : "launch", tx, ty); continue; }
+      if (f.w === CAR_GUN) { const k = cars!.near(tx, ty, 2.5, (q) => q.seats[1] > 0); if (k) S.carFired(`c${k.id}`); sounds.at("cargun", tx, ty); continue; }
       const by = nearest(tx, ty);
       if (f.w.n === GRENADE_N || shooters.has(by)) continue; // a shotgun is one shot
       shooters.add(by); if (by) S.fired(by);
@@ -111,11 +116,13 @@ export default function siege(c: GameCtx): GameClient {
     if (e[0] === "kill") { // [by, who]: everybody hears of it
       const mine = people.get(me.num)?.team ?? -1;
       const ours = e[1] === me.num && e[2] !== me.num && paid > 0, n = ours ? Math.min(paid, 100) : 0; paid -= n;
-      hud.kill(people.get(e[1]), people.get(e[2]), me.num, mine, e[3] === GRENADE_N || e[3] === WEAPONS.launcher.n, n, e[3] === TURRET_GUN.n, e[3] === WEAPONS.blade.n); perf.kills++;
+      hud.kill(people.get(e[1]), people.get(e[2]), me.num, mine, e[3] === GRENADE_N || e[3] === WEAPONS.launcher.n, n, e[3] === TURRET_GUN.n, e[3] === WEAPONS.blade.n, e[3] === CARS.ran); perf.kills++;
       if (e[2] !== me.num) { others!.gone(e[2]); S.gone(String(e[2])); }
       return;
     }
     if (e[0] === "boom") { S.blast(e[1] / 100, e[2] / 100, e[3] / 100); sounds.at("boom", e[1] / 100, e[2] / 100); perf.booms++; return; }
+    if (e[0] === "dent") { const k = cars!.near(e[1] / 100, e[2] / 100, 2.5); if (k) S.carHit(`c${k.id}`, e[1] / 100, e[2] / 100, Math.cos(e[3] / 100), Math.sin(e[3] / 100), e[4]); sounds.at("plate", e[1] / 100, e[2] / 100); return; }
+    if (e[0] === "wreck") { wrecked(e[1] / 100, e[2] / 100); return; }
     if (e[0] === "clang") { sounds.at("plate", e[1] / 100, e[2] / 100); return; }
     if (e[0] === "stab") { if (String(e[3]) !== id) { S.stabbed(String(e[3])); sounds.at("blade", e[1] / 100, e[2] / 100); } return; }
     if (e[0] === "throw") { if (String(e[3]) !== id) { S.threw(String(e[3])); sounds.at("throw", e[1] / 100, e[2] / 100); } return; }
@@ -125,6 +132,12 @@ export default function siege(c: GameCtx): GameClient {
     if (own) S.soldier(who, { x: mineAt.x, y: mineAt.y, vx: 0, vy: 0, a: facing, enemy: false });
     S.died(who, Math.cos(a), Math.sin(a)); sounds.at("die", x, y, own);
     if (!own) others!.gone(e[3]);
+  };
+  /** vehicles that are told of no more, and the step that was: one that blew up is gone from the same update as the news of it */
+  const lately = new Map<number, number>();
+  const wrecked = (x: number, y: number): void => {
+    const k = cars!.near(x, y, 3), id = k?.id ?? [...lately.keys()].at(-1); sounds.at("carwreck", x, y, !!me.ride); perf.wrecks++;
+    if (id === undefined) return; cars!.drop(id); lately.delete(id); scene!.carWrecked(`c${id}`);
   };
   const roster = (st: any): void => {
     teams.clear(); for (const [t, name] of st.teams) teams.set(t, name);
@@ -144,6 +157,8 @@ export default function siege(c: GameCtx): GameClient {
     const pad = /^(Digit|Numpad)([1-4])$/.exec(e.code);
     if (pad && !e.repeat) { c.send({ act: "pad", to: Number(pad[2]) - 1 }); e.preventDefault(); return; }
     if (SPECIAL.test(e.code) && (me.pack.j.builds || me.s.cloak) && (e.repeat || special(e.code))) { e.preventDefault(); return; }
+    if (e.code === "KeyV" && !e.repeat) { if (player && stat?.cars) c.send({ act: "car" }); e.preventDefault(); return; }
+    if (me.ride && /^Key[QTXERFG]$/.test(e.code)) { if (e.code === "KeyQ" && !e.repeat) c.send({ act: "seat" }); e.preventDefault(); return; }
     if ((e.code === "KeyB" || e.code === "KeyC") && !e.repeat) { hud.toggle(e.code === "KeyB" ? "shop" : "classes"); e.preventDefault(); return; }
     if (e.code === "Escape" && hud.close()) { e.preventDefault(); return; }
     if (!GAME_KEYS.has(e.code)) return;
@@ -168,7 +183,7 @@ export default function siege(c: GameCtx): GameClient {
   const pd = (e: PointerEvent): void => { move(e); if (e.button === 0) hands.click(); else if (e.button === 2) wishes.press("scope", me.s); };
   const pu = (e: PointerEvent): void => { if (e.button === 0) hands.mouse = false; };
   const move = (e: PointerEvent): void => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.on = true; };
-  const wheel = (e: WheelEvent): void => { e.preventDefault(); if (Math.abs(e.deltaY) > 2) { hands.press("KeyQ"); hands.release("KeyQ"); } };
+  const wheel = (e: WheelEvent): void => { e.preventDefault(); if (Math.abs(e.deltaY) > 2 && !me.ride) { hands.press("KeyQ"); hands.release("KeyQ"); } };
   const clear = (): void => hands.clear(), menu = (e: Event): void => e.preventDefault(), hide = (): void => { if (document.hidden) hands.clear(); };
   if (player) { window.addEventListener("keydown", kd); window.addEventListener("keyup", ku); window.addEventListener("blur", clear); window.addEventListener("pointerup", pu); window.addEventListener("pointermove", move); c.canvas.addEventListener("pointerdown", pd); c.canvas.addEventListener("wheel", wheel, { passive: false }); }
   c.canvas.addEventListener("contextmenu", menu); document.addEventListener("visibilitychange", hide);
@@ -182,9 +197,12 @@ export default function siege(c: GameCtx): GameClient {
   const step = (): void => {
     const F = flights!, S = scene!;
     if (me.on) {
-      const k = hands.take() | wishes.take(me.s, me.alive, M!.isHaven(Math.floor(me.s.x), Math.floor(me.s.y))), a = Math.round(facing * 1000) / 1000, wasLoading = me.s.reload > 0;
-      const w = me.s.w, unseen = me.s.veil > 0, was = heldKeys, did = me.step(M!, k, a); pushed = k & 15; heldKeys = k;
-      if (did === FIRED && w.melee) { S.stabbed(String(me.num)); sounds.at("blade", me.s.x, me.s.y, true); }
+      const k = hands.take() | wishes.take(me.s, me.alive && !me.ride, M!.isHaven(Math.floor(me.s.x), Math.floor(me.s.y))), a = Math.round(facing * 1000) / 1000, wasLoading = me.s.reload > 0;
+      const w = me.ride ? CAR_GUN : me.s.w, unseen = me.s.veil > 0, was = heldKeys, did = me.step(M!, k, a); pushed = k & 15; heldKeys = k;
+      if (did === FIRED && me.ride) { // from the gun on the roof, where this page shows it
+        const k = cars!.all.get(me.ride.id), p = k ? cars!.at(k, Math.round(others!.clock)) : me.ride.c, x = p.x + Math.cos(p.a) * CAR.gun_at, y = p.y + Math.sin(p.a) * CAR.gun_at;
+        F.mine(me.n, x, y, a, CAR_GUN); S.carFired(`c${me.ride.id}`); sounds.at("cargun", x, y, true);
+      } else if (did === FIRED && w.melee) { S.stabbed(String(me.num)); sounds.at("blade", me.s.x, me.s.y, true); }
       else if (did === FIRED) { F.mine(me.n, me.s.x, me.s.y, a, w, me.s.scope >= SCOPE_STEPS); S.fired(String(me.num)); sounds.gun(art(gunOf(w.n)), me.s.x, me.s.y, true); }
       if (me.s.veil > 0 !== unseen && me.alive) sounds.veil(!unseen);
       if (did === THREW) { S.threw(String(me.num)); sounds.at("throw", me.s.x, me.s.y, true); }
@@ -197,17 +215,26 @@ export default function siege(c: GameCtx): GameClient {
         c.send({ ...batch, c: lastU, ...(Number.isFinite(others!.clock) ? { v: Math.round(others!.clock) } : {}), ...(batch.k.some((q) => q & 256) ? { d: Math.round(reach * 100) / 100 } : {}), ...(me.s.scope > 0 ? { o: Math.round(Math.hypot(far.x, far.y) * 10) / 10 } : {}), ...(view.aspect !== toldAspect ? { aspect: view.aspect } : {}) }); toldAspect = view.aspect; saidU = lastU; batch = null;
       }
     }
-    others!.step();
-    const foes: { x: number; y: number; r: number; thing?: boolean }[] = [];
-    for (const q of others!.men.values()) if (!q.mate && !q.ghost && others!.shown(q)) foes.push({ ...others!.at(q), r: JOBS[looks(q.look).cls].r });
+    others!.step(); cars!.step(others!.clock);
+    const foes: Foe[] = [], sat = riders();
+    for (const k of cars!.all.values()) if (!k.ghost && k.id !== me.ride?.id) foes.push({ ...cars!.at(k, others!.clock), r: 0, thing: true, ours: k.ours }); else if (k.id === me.ride?.id) foes.push({ ...carAt(1)!, r: 0, thing: true, ours: true });
+    for (const q of others!.men.values()) if (!sat.has(q.n) && !q.mate && !q.ghost && others!.shown(q)) foes.push({ ...others!.at(q), r: JOBS[looks(q.look).cls].r });
     for (const w of works!.all.values()) if (!w.ours && w.cells.length < 2) foes.push({ x: w.x, y: w.y, r: 0.45, thing: true });
-    F.step(foes, me.alive ? me.s : null, (m) => {
+    F.step(foes, me.alive && !me.ride ? me.s : null, (m) => {
       if (m.w.n === GRENADE_N) sounds.at("bounce", m.x, m.y); else if (m.w.energy) { S.burst(m.x, m.y, m.vx, m.vy, energy(m.w.n)); sounds.lands(energy(m.w.n), m.x, m.y); } else if (!m.w.blast) { S.bounced(m.x, m.y, m.dx, m.dy); sounds.at("plate", m.x, m.y); }
     });
     if (--healDue <= 0) { // the tool is heard about once a second
       healDue = 27; if (me.alive && healing()) sounds.at("heal", me.s.x, me.s.y, true);
       for (const q of others!.men.values()) if (q.heals & 1 && !q.ghost) sounds.at("heal", q.x, q.y);
     }
+  };
+
+  /** Who sits in which vehicle, and where. */
+  const riders = (): Map<number, { car: number; seat: 0 | 1 }> => { const out = new Map<number, { car: number; seat: 0 | 1 }>(); for (const k of cars!.all.values()) k.seats.forEach((n, i) => { if (n) out.set(n, { car: k.id, seat: i as 0 | 1 }); }); return out; };
+  /** The vehicle you sit in as it is shown: ahead of the server when you steer it. */
+  const carAt = (part: number): { x: number; y: number; a: number } | null => {
+    if (!me.ride) return null; if (!me.ride.seat) return me.wheel(part);
+    const k = cars!.all.get(me.ride.id); return k ? cars!.at(k, others!.clock + part) : me.ride.c;
   };
 
   // ---- drawing
@@ -231,7 +258,7 @@ export default function siege(c: GameCtx): GameClient {
   let far = { x: 0, y: 0 };
   const draw = (dt: number): void => {
     const S = scene!, r = renderer!, part = acc / DT, g = c.g2, k = Math.min(1.5, window.devicePixelRatio || 1);
-    const at = me.on ? me.at(me.alive ? part : 1) : null, id = String(me.num);
+    const own = carAt(part), sat = riders(), at = own ?? (me.on ? me.at(me.alive ? part : 1) : null), id = String(me.num);
     const scoped = me.alive && me.s.scope > 0;
     if (at) { lens.update(dt, scoped && wishes.scope, far.x, far.y); if (!me.alive) lens.reset(); fog!.scoped(scoped || lens.out); cam.x = at.x + lens.x; cam.y = at.y + lens.y; } else if (match.flags.length && !player) { cam.x += (match.flags[0][0] - cam.x) * Math.min(1, dt * 2); cam.y += (match.flags[0][1] - cam.y) * Math.min(1, dt * 2); }
     S.look(cam.x, cam.y, W, H, view.px);
@@ -241,12 +268,18 @@ export default function siege(c: GameCtx): GameClient {
       else if ((aim.x - at.x) ** 2 + (aim.y - at.y) ** 2 > 0.04) facing = Math.atan2(aim.y - at.y, aim.x - at.x); reach = Math.hypot(aim.x - at.x, aim.y - at.y); }
     const carried = new Map<number, number>(); match.flags.forEach((f, i) => { if (f[3]) carried.set(f[3], i + 1); });
     const now = new Set<number>();
-    if (at && me.alive) { now.add(me.num); S.soldier(id, { x: at.x, y: at.y, vx: me.s.vx, vy: me.s.vy, a: facing, enemy: false, sprint: sprints(me.s), firing: me.s.firing > 0, hidden: me.s.veil > 0, scope: me.s.scope > 0, carries: carried.get(me.num) ?? 0, ...mine() }); }
+    if (at && me.alive) { now.add(me.num); S.soldier(id, { x: at.x, y: at.y, vx: me.s.vx, vy: me.s.vy, a: facing, enemy: false, sprint: sprints(me.s), firing: me.s.firing > 0, hidden: me.s.veil > 0, scope: me.s.scope > 0, carries: carried.get(me.num) ?? 0, ...mine(), ...(me.ride ? { ride: { car: `c${me.ride.id}`, seat: me.ride.seat ? "gun" : "drive" }, build: false, heal: null, sprint: false, firing: false } : {}) }); }
+    for (const k of cars!.all.values()) {
+      const mineIs = k.id === me.ride?.id, p = mineIs ? own! : cars!.at(k, others!.clock + part), id = `c${k.id}`, there = k.seats.some((n) => n) || mineIs;
+      S.car(id, { ...p, gun: mineIs && me.ride!.seat ? facing : k.gun, crew: there ? (k.ours ? "own" : "enemy") : null, done: k.done, paid: k.paid / CAR.price, health: k.health });
+      if (k.seats[0] || (mineIs && !me.ride!.seat)) { const go = S.cars?.going(id); sounds.engine(id, p.x, p.y, go?.speed ?? 0, go?.skid ?? 0, mineIs); }
+      if (k.done < 1 && !k.ghost && ((at && working() && gap(k, at.x, at.y) < CARS.reach) || [...others!.men.values()].some((q) => q.heals & 4 && !q.ghost && gap(k, q.x, q.y) < CARS.reach))) sounds.work(id, k.x, k.y);
+    }
     for (const q of others!.men.values()) {
       if (!others!.shown(q, part)) continue;
-      const p = others!.at(q, part), l = looks(q.look); now.add(q.n);
+      const in_ = sat.get(q.n), kar = in_ && cars!.all.get(in_.car), p = kar ? (kar.id === me.ride?.id ? own! : cars!.at(kar, others!.clock + part)) : others!.at(q, part), l = looks(q.look); now.add(q.n);
       const v = Math.hypot(q.vx, q.vy);
-      S.soldier(String(q.n), { x: p.x, y: p.y, vx: q.vx, vy: q.vy, a: q.a, enemy: !q.mate, sprint: v > JOBS[l.cls].top * 1.1, firing: q.firing, carries: carried.get(q.n) ?? 0, ...l, gun: art(l.gun), blade: l.gun === "blade", core: (q.heals & 64) > 0, hidden: (q.heals & 8) > 0, scope: (q.heals & 16) > 0, heal: q.heals & 1 ? "injector" : q.heals & 2 ? "medkit" : null, build: (q.heals & 4) > 0 });
+      S.soldier(String(q.n), { x: p.x, y: p.y, vx: q.vx, vy: q.vy, a: q.a, enemy: !q.mate, sprint: v > JOBS[l.cls].top * 1.1, firing: q.firing, carries: carried.get(q.n) ?? 0, ...l, gun: art(l.gun), blade: l.gun === "blade", core: (q.heals & 64) > 0, hidden: (q.heals & 8) > 0, scope: (q.heals & 16) > 0, heal: q.heals & 1 ? "injector" : q.heals & 2 ? "medkit" : null, build: (q.heals & 4) > 0, ride: in_ ? { car: `c${in_.car}`, seat: in_.seat ? "gun" : "drive" } : null });
     }
     works!.step(dt);
     for (const w of works!.all.values()) S.built(String(w.id), { kind: w.key === "turret-gun" ? "gun" : w.key === "turret-rocket" ? "rocket" : w.key, x: w.x, y: w.y, a: w.a, enemy: !w.ours, done: w.done, health: w.health });
@@ -282,8 +315,8 @@ export default function siege(c: GameCtx): GameClient {
       if (hp > 0) { g.fillStyle = "rgba(8,8,9,.85)"; g.fillRect(px - 19, py + h, 38, 5); g.fillStyle = hp <= most * 0.35 ? "#d9683f" : "#8fb37a"; g.fillRect(px - 18, py + h + 1, 36 * Math.min(1, hp / most), 3); }
     };
     perf.seen = perf.ghosts = 0;
-    for (const q of others!.men.values()) { if (q.ghost) { perf.ghosts++; continue; } if (!others!.shown(q, part)) continue; const p = others!.at(q, part); if (!q.mate) perf.seen++; if (S.sees(p.x, p.y, 1)) name(q.n, p.x, p.y, q.mate ? "#a9d8fb" : "#ffc2a2", q.mate ? q.hp : 0, JOBS[looks(q.look).cls].health); }
-    if (at && me.alive) name(me.num, at.x, at.y, "#f3ecd8", me.health, me.pack.j.health);
+    for (const q of others!.men.values()) { if (q.ghost) { perf.ghosts++; continue; } if (!others!.shown(q, part)) continue; const s = sat.get(q.n), k = s && cars!.all.get(s.car), on = k && (k.id === me.ride?.id ? own! : cars!.at(k, others!.clock + part)), p = on ? { x: on.x, y: on.y + 0.5 + s!.seat * 0.75 } : others!.at(q, part); if (!q.mate) perf.seen++; if (S.sees(p.x, p.y, 1)) name(q.n, p.x, p.y, q.mate ? "#a9d8fb" : "#ffc2a2", q.mate && !on ? q.hp : 0, JOBS[looks(q.look).cls].health); }
+    if (at && me.alive) name(me.num, at.x, at.y + (me.ride ? 0.5 + me.ride.seat * 0.75 : 0), "#f3ecd8", me.ride ? 0 : me.health, me.pack.j.health);
   };
   /** How your own soldier looks: what he has on him, how heavy it is, and where he heaves when it is too much. */
   const mine = (): Partial<SoldierView> => {
@@ -296,9 +329,15 @@ export default function siege(c: GameCtx): GameClient {
   const nextGun = (): number => (me.pack.guns.length > 1 ? (me.pack.hold + 1) % me.pack.guns.length : -1);
   /** What an engineer has to do here, and what he could put down. */
   const crafts = (): { job?: { name: string; done: number; health: number }; next?: string } => {
-    if (!me.pack.j.builds || !me.alive || !works) return {};
-    const w = works.job(me.s.x, me.s.y), k = next();
-    return { job: w && { name: BUILDS[w.key].name, done: w.done, health: w.health }, next: k ? BUILDS[k].name : undefined };
+    if (!me.pack.j.builds || !me.alive || !works || me.ride) return {};
+    const k = next(), b = cars!.job(me.s.x, me.s.y), w = b ? undefined : works.job(me.s.x, me.s.y);
+    return { job: b ? { name: CAR.name, done: b.done, health: b.health } : w && { name: BUILDS[w.key].name, done: w.done, health: w.health }, next: k ? BUILDS[k].name : undefined };
+  };
+  /** The vehicle he sits in, or what V does where he stands. */
+  const cabin = (): Partial<Self> => {
+    if (!cars || !stat?.cars || !me.alive) return {};
+    const k = me.ride && cars.all.get(me.ride.id); if (me.ride) return { ride: { seat: me.ride.seat, health: k?.health ?? 1, free: !k?.seats[1 - me.ride.seat] } };
+    return { car: cars.offer(me.s.x, me.s.y), builds: me.pack.j.builds > 0 };
   };
   const shown = (): void => {
     const mine = people.get(me.num)?.team ?? -1, now = performance.now();
@@ -307,12 +346,12 @@ export default function siege(c: GameCtx): GameClient {
     hud.view({ people: [...people.values()], teams, match, me: me.num, mine, t, time: rules.time, unlock: rules.unlock, energy: me.on ? me.s.energy : 100, tired: me.s.tired, need: 30 + 3 * Math.max(1, size), pack: me.pack, other: nextGun(), thrown: me.s.thrown, kitting: me.kitting, lays: next(),
       cloak: wishes.cloak, scope: wishes.scope,
       self: { player: player && me.on, alive: me.alive, back: me.back * DT, pad: me.pad, haven: !!M?.isHaven(Math.floor(me.s.x), Math.floor(me.s.y)), carries: me.num > 0 ? match.flags.filter((f) => f[3] === me.num).length : 0, health: me.health, ammo: me.s.ammo, reload: me.s.reload,
-        cls: me.pack.j.name, most: me.pack.j.health, kg: me.pack.kg, limit: me.pack.j.limit, money: me.pack.money, set: me.pack.ready()?.price ?? 0, charges: me.s.w.energy, dry: me.pack.dry(), fill: me.pack.refill().price, last: me.pack.last, auto: !!me.pack.auto, heal: healing() || working() ? me.s.heal : 0, spent: !!(heldKeys & 512) && me.s.tired && me.pack.j.tool > 0 && !me.pack.j.builds, ...crafts(),
+        cls: me.pack.j.name, most: me.pack.j.health, kg: me.pack.kg, limit: me.pack.j.limit, money: me.pack.money, set: me.pack.ready()?.price ?? 0, charges: me.s.w.energy, dry: me.pack.dry(), fill: me.pack.refill().price, last: me.pack.last, auto: !!me.pack.auto, heal: healing() || working() ? me.s.heal : 0, ...cabin(), spent: !!(heldKeys & 512) && me.s.tired && me.pack.j.tool > 0 && !me.pack.j.builds, ...crafts(),
         ...(me.s.cloak ? { arts: { wants: wishes.cloak, veil: me.s.veil / VEIL_STEPS, shown: me.s.shown * DT, scope: me.s.scope > 0, far: me.s.w.far > 0, aims: me.s.w.aim > 0 && me.s.scope <= 0 && me.s.aim > 0 && me.s.cool <= 0 } } : {}) } });
     if (M && others) {
       const mates: { x: number; y: number }[] = [], foes: { x: number; y: number }[] = [];
       for (const q of others.men.values()) if (!q.ghost) (q.mate ? mates : foes).push({ x: q.x, y: q.y });
-      hud.minimap({ me: me.on && me.alive ? { x: me.s.x, y: me.s.y, a: facing } : null, mates, foes, match, mine, pad: me.pad }, M.size);
+      hud.minimap({ me: me.on && me.alive ? { x: me.s.x, y: me.s.y, a: me.ride && !me.ride.seat ? me.ride.c.a : facing } : null, mates, foes, match, mine, pad: me.pad }, M.size);
     }
   };
 
@@ -346,10 +385,10 @@ export default function siege(c: GameCtx): GameClient {
       gone = true;
       window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", clear); window.removeEventListener("pointerup", pu); window.removeEventListener("pointermove", move);
       c.canvas.removeEventListener("pointerdown", pd); c.canvas.removeEventListener("wheel", wheel); c.canvas.removeEventListener("contextmenu", menu); document.removeEventListener("visibilitychange", hide); c.canvas.style.cursor = "";
-      scene?.dispose(); renderer?.dispose(); renderer?.forceContextLoss(); scene = null; hud.destroy();
+      sounds.stop(); scene?.dispose(); renderer?.dispose(); renderer?.forceContextLoss(); scene = null; hud.destroy();
     },
   };
-  if (import.meta.env.DEV) (window as any).__siege = { perf, me, match: () => match, people, others: () => others, flights: () => flights, wishes, lens, fog: () => fog, M: () => M, works: () => works, next: () => next(), scene: () => scene, time: () => serverS * DT, hands, cam, pos: () => me.at(1), screen: (x: number, y: number) => [X(x), Y(y) - (1.25 * Math.cos(CAMERA_DOWN)) * view.px + c.canvas.getBoundingClientRect().top] };
+  if (import.meta.env.DEV) (window as any).__siege = { perf, me, match: () => match, people, others: () => others, flights: () => flights, wishes, lens, fog: () => fog, M: () => M, works: () => works, cars: () => cars, carAt: () => carAt(1), next: () => next(), scene: () => scene, time: () => serverS * DT, hands, cam, pos: () => me.at(1), screen: (x: number, y: number) => [X(x), Y(y) - (1.25 * Math.cos(CAMERA_DOWN)) * view.px + c.canvas.getBoundingClientRect().top] };
   return client;
 }
 

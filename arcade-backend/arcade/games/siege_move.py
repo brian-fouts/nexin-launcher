@@ -3,10 +3,10 @@ and every shot (arcade-frontend/src/games/siegeMoveLogic.ts): siegeMove.fixture.
 made there too and the fixture is written again (python -m arcade.tools.siege_move_record)."""
 import math
 
-from .siege_data import (ACCEL, AIM_SLOW, BACK, BACKWARDS, BOUNCES_A_STEP, BUILDING, CLOAK, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, HEAL, HEAL_COST, HEAL_SLOW,
+from .siege_data import (ACCEL, CAR_GUN, AIM_SLOW, BACK, BACKWARDS, BOUNCES_A_STEP, BUILDING, CLOAK, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, HEAL, HEAL_COST, HEAL_SLOW,
                          LEFT, LOB_BOUNCE, LOB_FLY, LOB_FUSE, REFILL, RELOAD, REST_STEPS, RIGHT, SCOPE, SCOPE_STEPS, SHOWN_ATTACK, SPRINT, SPRINT_COST, SPRINT_X,
                          STOP, SWAP, SWAP_STEPS, THROW, THROW_STEPS, THROW_UP, TICK, VEIL_MOVING, VEIL_STEPS, VEIL_STILL)
-from .siege_map import KERB, LOW, WALL, WORKS
+from .siege_map import KERB, LOW, OPEN, WALL, WORKS
 
 HALF = math.sqrt(0.5)
 
@@ -39,14 +39,20 @@ def move(m, s, keys: int, a: float, top: float, load: float, r: float) -> None:
     x0, y0 = s.x, s.y
     x, y = x0 + vx * DT, y0 + vy * DT
     if not m.free_feet[int(y0) * m.size + int(x0)]:
-        px, py = push_out(m, x, y, r)
-        if px != x or py != y:  # what got in the way takes that part of the speed
-            x, y = px, py
-            wx, wy = (x - x0) / DT, (y - y0) / DT
-            was, now = math.sqrt(vx * vx + vy * vy), math.sqrt(wx * wx + wy * wy)
-            if now > was:
-                wx, wy = wx / now * was, wy / now * was
-            vx, vy = wx, wy
+        x, y = push_out(m, x, y, r)
+    if m.cars:
+        px, py = shove(m, x, y, r)
+        if px != x or py != y:
+            x, y = push_out(m, px, py, r)
+            px, py = shove(m, x, y, r)
+            if (px - x) ** 2 + (py - y) ** 2 > 1e-4:  # no room between it and a wall: he stays where he is
+                x, y = x0, y0
+    if x != x0 + vx * DT or y != y0 + vy * DT:  # what got in the way takes that part of the speed
+        wx, wy = (x - x0) / DT, (y - y0) / DT
+        was, now = math.sqrt(vx * vx + vy * vy), math.sqrt(wx * wx + wy * wy)
+        if now > was:
+            wx, wy = wx / now * was, wy / now * was
+        vx, vy = wx, wy
     s.x, s.y, s.vx, s.vy = x, y, vx, vy
 
 
@@ -203,13 +209,124 @@ def lob(m, q) -> bool:
     return q.left > 0
 
 
-def push_out(m, x: float, y: float, r: float) -> tuple:
-    """A circle out of every cell that stops feet. Two rounds, so a corner settles."""
+def beside(c, x: float, y: float) -> tuple:
+    """A place as the vehicle `c` has it: m along its nose, and to its right."""
+    ca, sa, dx, dy = math.cos(c.a), math.sin(c.a), x - c.x, y - c.y
+    return dx * ca + dy * sa, dy * ca - dx * sa
+
+
+def gap(c, x: float, y: float) -> float:
+    """m from its side to a place; 0 inside."""
+    u, v = beside(c, x, y)
+    du, dv = max(abs(u) - c.hl, 0.0), max(abs(v) - c.hw, 0.0)
+    return math.sqrt(du * du + dv * dv)
+
+
+def shove(m, x: float, y: float, r: float) -> tuple:
+    """Somebody out of every vehicle, by its nearest side."""
+    for c in m.cars:
+        dx, dy = x - c.x, y - c.y
+        if dx * dx + dy * dy >= (c.hl + c.hw + r) ** 2:
+            continue
+        u, v = beside(c, x, y)
+        nu, nv = min(max(u, -c.hl), c.hl), min(max(v, -c.hw), c.hw)
+        du, dv = u - nu, v - nv
+        d2 = du * du + dv * dv
+        if d2 >= r * r:
+            continue
+        if d2 == 0:
+            if c.hw - abs(v) <= c.hl - abs(u):
+                v = c.hw + r if v >= 0 else -c.hw - r
+            else:
+                u = c.hl + r if u >= 0 else -c.hl - r
+        else:
+            d = math.sqrt(d2)
+            u, v = nu + du / d * r, nv + dv / d * r
+        ca, sa = math.cos(c.a), math.sin(c.a)
+        x, y = c.x + u * ca - v * sa, c.y + u * sa + v * ca
+    return x, y
+
+
+FIT, FIT_FAR = 6, 0.6  # rounds until a vehicle stands free; m it is moved for that at most in one
+
+
+def fit(m, c, x: float, y: float, a: float):
+    """Where a vehicle stands that wants to be here: out of everything that stops wheels, and of other vehicles. None: nowhere near."""
+    ca, sa = math.cos(a), math.sin(a)
+    for _ in range(FIT):
+        most, bx, by = 1e-12, 0.0, 0.0
+        for o in c.rings:
+            x0, y0 = x + ca * o, y + sa * o
+            px, py = push_out(m, x0, y0, c.hw, True)
+            for q in m.cars:
+                if q is c or (q.x - px) ** 2 + (q.y - py) ** 2 >= (2 * q.hl + c.hw) ** 2:
+                    continue
+                cb, sb = math.cos(q.a), math.sin(q.a)
+                for k in q.rings:
+                    dx, dy = px - q.x - cb * k, py - q.y - sb * k
+                    d = math.sqrt(dx * dx + dy * dy)
+                    if 0 < d < c.hw + q.hw:
+                        px, py = px + dx / d * (c.hw + q.hw - d), py + dy / d * (c.hw + q.hw - d)
+            px, py = px - x0, py - y0
+            d = px * px + py * py
+            if d > most:
+                most, bx, by = d, px, py
+        if most <= 1e-12:
+            return x, y
+        if most > FIT_FAR * FIT_FAR:
+            return None
+        x, y = x + bx, y + by
+    return (x, y) if most < 1e-4 else None
+
+
+def roll(m, c, keys: int, still: bool = False) -> None:
+    """One step of a vehicle `c` (x, y, a, v: m/s along its nose). W and S: on and back, and each brakes the other way; A and D turn its
+    front wheels. `still`: nobody steers, it brakes."""
+    d, v = c.spec, c.v
+    if still:
+        v = max(0.0, v - d.brake * DT) if v > 0 else min(0.0, v + d.brake * DT)
+    elif keys & FWD and not keys & BACK:
+        v = min(0.0, v + d.brake * DT) if v < 0 else min(d.top, v + d.accel * DT)
+    elif keys & BACK and not keys & FWD:
+        v = max(0.0, v - d.brake * DT) if v > 0 else max(-d.back, v - d.accel * DT)
+    else:
+        v = max(0.0, v - d.rolls * DT) if v > 0 else min(0.0, v + d.rolls * DT)
+    if v == 0:
+        c.v = 0.0
+        return
+    side = 0 if still else (1 if keys & RIGHT else 0) - (1 if keys & LEFT else 0)
+    a = c.a + side * max(-d.turns, min(d.turns, v / d.bend)) * DT
+    for way in (a, c.a) if side else (a,):
+        ca, sa = math.cos(way), math.sin(way)
+        at = fit(m, c, c.x + ca * v * DT, c.y + sa * v * DT, way)
+        if at is not None:
+            went = ((at[0] - c.x) * ca + (at[1] - c.y) * sa) / DT  # a wall takes its part of the speed
+            c.x, c.y, c.a = at[0], at[1], way
+            c.v = v if abs(went) >= abs(v) - 1e-6 and went * v > 0 else max(0.0, went) if v > 0 else min(0.0, went)
+            return
+    c.v = 0.0
+
+
+def gunner(s, keys: int) -> bool:
+    """One step of who is at a vehicle's gun. Does it fire?"""
+    if s.cool > 0:
+        s.cool -= DT
+    if s.firing > 0:
+        s.firing -= 1
+    if not keys & FIRE or s.cool > 1e-9:
+        return False
+    s.cool += 1 / CAR_GUN.rate
+    s.firing = 8
+    return True
+
+
+def push_out(m, x: float, y: float, r: float, wheels: bool = False) -> tuple:
+    """A circle out of every cell that stops feet, or wheels: those stop at a doorway's sill and a safe area too. Two rounds, so a corner settles."""
     for _ in range(2):
         for cy in range(math.floor(y - r), math.floor(y + r) + 1):
             for cx in range(math.floor(x - r), math.floor(x + r) + 1):
                 c = m.at(cx, cy)
-                if c != WALL and c != LOW and c != KERB and c != WORKS:
+                if c == OPEN and not m.haven[cy * m.size + cx] if wheels else c != WALL and c != LOW and c != KERB and c != WORKS:
                     continue
                 nx, ny = min(max(x, cx), cx + 1), min(max(y, cy), cy + 1)
                 dx, dy = x - nx, y - ny
