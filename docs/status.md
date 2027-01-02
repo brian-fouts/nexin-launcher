@@ -594,5 +594,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2027-01-02: **Nexin Siege step 4, money, shop, weight, heavy and medic, live** (03594c18, 08:50). Checked on the site: one click buys the ready-made set,
   a class change gives its kit, no page errors. Load test again on a Pi: 32 people within the limits but for one send of 15.2 ms (42% of a core). The
   shotgun's share of bot kills went from over 50% to 19%. First build failed on a test that read a page file the server image doesn't have; for 25 min the new
-  page ran with the old server (matches worked, the shop sold nothing). Crash counters are in `/metrics`; the new Grafana panels need the next
-  `apply.sh`. Next: step 5 (engineer), then 6 (infiltrator, art done), 7 (car). Bug Hunt: map and art brief approved on `work/siege-bughunt-map`.
+  page ran with the old server (matches worked, the shop sold nothing). Crash counters and their
+  Grafana panels came with the deploy. Next: step 5 (engineer), then 6 (infiltrator, art done), 7 (car). Bug Hunt: map and art brief approved on `work/siege-bughunt-map`.
