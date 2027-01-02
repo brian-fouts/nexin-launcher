@@ -38,10 +38,13 @@ void main() { float t = vH.z / ${BLAST_S.toFixed(2)}, r = length(vH.xy), a = ata
  float grow = min(1., vH.z / ${FULL_S.toFixed(2)}); grow = 1. - (1. - grow) * (1. - grow);
  vec2 u = vH.xy / max(r, .001); // tongues of fire: long ragged ones, no two alike, a few of them out to where it hurts
  float big = n2(u * 2.6 + vH.w * 3.), fine = n2(u * 8.5 - vH.w * 5.), out_ = n2(u * 5.5 + vec2(r * 2.2 - t * 1.5, vH.w * 7.)), n = n2(vW * 3.2 + vH.w) * .6 + n2(vW * 9. - vH.w) * .4;
- float edge = grow * min(1., .66 + .5 * smoothstep(.2, .8, big * .55 + fine * .45)); if (r > edge) discard;
- float heat = 1. - r / edge, burn = smoothstep(.12, 1., t), lick = heat + (out_ - .5) * .75 + (n - .5) * .3; if (n * .55 + out_ * .35 + heat * .3 < burn * 1.15) discard;
- vec3 c = mix(vec3(.42, .09, .03), vec3(.95, .36, .06), smoothstep(-.05, .3, lick)); c = mix(c, vec3(1., .66, .22), smoothstep(.35, .7, lick)); c = mix(c, vec3(1., .92, .66), smoothstep(.72, 1., lick - burn * .5)); c = mix(c, vec3(.16, .11, .09), burn * .8 * (1. - heat));
- gl_FragColor = vec4(c, (1. - burn * .55) * (.72 + .28 * smoothstep(0., .5, lick)));
+ float ragged = min(1., .66 + .5 * smoothstep(.2, .8, big * .55 + fine * .45)), burn = smoothstep(.16, 1., t);
+ float edge = grow * ragged, fire = edge * (1. - .85 * burn); if (r > edge) discard; // the fire draws back to the middle; where it was, thin dark smoke thins out
+ float heat = 1. - r / max(fire, .01), lick = heat + (out_ - .5) * .75 + (n - .5) * .3, lit = burn > 0. ? smoothstep(-.12, .1, heat + (n - .5) * .3) : 1.;
+ vec3 c = mix(vec3(.42, .09, .03), vec3(.95, .36, .06), smoothstep(-.05, .3, lick)); c = mix(c, vec3(1., .66, .22), smoothstep(.35, .7, lick)); c = mix(c, vec3(1., .92, .66), smoothstep(.72, 1., lick - burn * .5)); c = mix(c, vec3(.75, .22, .04), burn * .6);
+ float smoke = .75 * (1. - burn * burn) * smoothstep(0., .25, 1. - r / edge) * smoothstep(.2, .75, n * .7 + out_ * .4);
+ float flame = (.72 + .28 * smoothstep(0., .5, lick)) * (1. - smoothstep(.75, 1., burn));
+ gl_FragColor = vec4(mix(vec3(.028, .024, .022), c, lit), mix(smoke, flame, lit)); if (gl_FragColor.a < .01) discard;
 #include <colorspace_fragment>
 }` }))
     this.fan.renderOrder = 4

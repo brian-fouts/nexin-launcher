@@ -73,7 +73,7 @@ ${at}`);
   vec3 pc = mix(uOwn, uFoe, vMan.x) * clamp(.76 + wearL * 3., .66, 1.12);
   pc = mix(pc, mix(vec3(dot(pc, vec3(.3, .6, .1))), pc, .35) * .13, vMan.y);
   diffuseColor.rgb = diffuseColor.rgb * (1. - tm.r) + pc * (tm.r - bar) + vec3(.012, .011, .012) * bar;
-  diffuseColor.rgb *= 1. - .6 * vMan.y * smoothstep(.12, .4, wearL); // nothing bright stays on a body`);
+  diffuseColor.rgb *= 1. - .86 * vMan.y * smoothstep(.1, .35, wearL); // nothing bright stays on a body`);
   };
   paint.customProgramCacheKey = () => `siege-crowd${plates}`;
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });

@@ -25,7 +25,7 @@ export const GUN_ART: Record<GunName | ToolName, GunArt> = {
   smg: { off: [0, 0, 0.02], kick: 0.6, flash: 0.75, reload: 1.8, mag: true },
   shotgun: { off: [0, 0, 0], kick: 2.4, flash: 1.7, reload: 2.5, mag: true },
   hmg: { off: [-0.1, -0.34, 0.02], kick: 0.9, flash: 1.45, reload: 4, mag: true },
-  launcher: { off: [0, 0.1, 0.16], kick: 2, flash: 1.6, reload: 2, mag: true },
+  launcher: { off: [-0.12, 0.1, 0.16], kick: 2, flash: 1.6, reload: 2, mag: true },
   pistol: { off: [0.06, 0.04, 0.24], kick: 0.9, flash: 0.7, reload: 1.2, mag: true },
   injector: { off: [0.06, -0.1, 0.24], kick: 0, flash: 0, reload: 2, mag: false },
   medkit: { off: [0.1, -0.22, 0.14], kick: 0, flash: 0, reload: 2, mag: false },

@@ -10,6 +10,8 @@ import { ARMS, BODY, CLIPS } from './siegeSoldierGraph'
 import { ARM_NAMES, GUN_ART, PUMP_S, START_ARMOUR, START_GUN, THROW_S, type ArmName, type GunName, type SoldierClass, type ToolName } from './siegeArtGuns'
 import { CLIP_INFO, GAITS, SoldierMotion, smooth, wrap, type Burden } from './siegeSoldierMotion'
 
+/** rad his head leans to the left beside a launcher; how high the tube's middle is over the grip; how far it stays from the middle of his head */
+const TILT = 0.2, TUBE_Y = 0.16, CLEAR = 0.3
 export const SIEGE_TEAM = { own: '#58b4f0', enemy: '#ff834e' } as const
 const FPS = 30
 const UP = new THREE.Vector3(0, 1, 0)
@@ -66,7 +68,7 @@ function paint(base: THREE.MeshStandardMaterial, mask: THREE.Texture, colour: st
   vec3 pc = uTeam * clamp(.76 + wearL * 3., .66, 1.12);
   pc = mix(pc, mix(vec3(dot(pc, vec3(.3, .6, .1))), pc, .35) * .13, uDull);
   diffuseColor.rgb = diffuseColor.rgb * (1. - tm.r) + pc * (tm.r - bar) + vec3(.012, .011, .012) * bar;
-  diffuseColor.rgb *= 1. - .6 * uDull * smoothstep(.12, .4, wearL); // nothing bright stays on a body`)
+  diffuseColor.rgb *= 1. - .86 * uDull * smoothstep(.1, .35, wearL); // nothing bright stays on a body`)
   }
   m.customProgramCacheKey = () => 'siege-paint'
   return m
@@ -254,8 +256,8 @@ export class SiegeSoldier {
     this.bones = art.names.map((n) => { const b = new THREE.Bone(); b.name = n; return b })
     this.bones.forEach((b, i) => { b.position.copy(art.restP[i]); b.quaternion.copy(art.restQ[i]); if (art.parent[i] >= 0) this.bones[art.parent[i]].add(b); else this.root.add(b) })
     const sk = new THREE.Skeleton(this.bones, art.inverses)
-    const mesh = (m: THREE.SkinnedMesh) => { const s = new THREE.SkinnedMesh(m.geometry, art.own); s.bind(sk, new THREE.Matrix4()); s.castShadow = true; s.receiveShadow = true; s.frustumCulled = false; this.root.add(s); return s }
-    this.near = mesh(art.near); this.far = mesh(art.far)
+    const mesh = (g: THREE.BufferGeometry) => { const s = new THREE.SkinnedMesh(g, art.own); s.bind(sk, new THREE.Matrix4()); s.castShadow = true; s.receiveShadow = true; s.frustumCulled = false; this.root.add(s); return s }
+    this.near = mesh(this.kit.worn.near[this.armour]); this.far = mesh(this.kit.worn.far[this.armour]) // never the bare file: it holds all three sets of plates at once
     const g = (m: THREE.Mesh) => { const s = new THREE.Mesh(m.geometry, m.material); s.castShadow = true; this.bones[art.id.weapon].add(s); return s }
     this.gun = g(art.rifle); this.gunFar = g(art.rifleFar)
     const len = (n: string) => art.restP[art.id[n]].length()
@@ -394,12 +396,13 @@ export class SiegeSoldier {
     v1.set(ga.off[0] * hold, ga.off[1] * hold, (ga.off[2] + pump * 0.1) * hold)
     if (rec > 0.01) v1.add(v2.set(0, 0.006 * ga.kick, -0.045 * rec * ga.kick))
     if (w(5) > 0.01) this.sling(w(5)) // while he throws, his left hand keeps the gun
-    else if (v1.lengthSq() > 1e-8) { M.mp[id.weapon].add(v1.applyQuaternion(M.mq[id.weapon])); if (hold > 0.02) this.rightArm(hold); this.localPos(id.weapon) } else this.bones[id.weapon].position.copy(art.restP[id.weapon])
+    else if (v1.lengthSq() > 1e-8) { M.mp[id.weapon].add(v1.applyQuaternion(M.mq[id.weapon])); if (this.held === 'launcher') this.besideHead(hold); if (hold > 0.02) this.rightArm(hold); this.localPos(id.weapon) } else this.bones[id.weapon].position.copy(art.restP[id.weapon])
     const r = this.reloadT / this.reloadS, away = ga.mag ? w(3) * smooth(r, MAG_OUT[0], MAG_OUT[0] + 0.08) * (1 - smooth(r, MAG_OUT[1], MAG_OUT[1] + 0.1)) : 0
     this.leftArm((1 - away) * load * (1 - w(2) * 0.15) * (1 - w(5)))
     // the head looks where he aims
     const hd = id.Head, nk = id.Neck
     q2.setFromAxisAngle(UP, wrap(aim - m.body) * free + 0).premultiply(q1).multiply(this.headRest(hd))
+    if (this.held === 'launcher') q2.premultiply(lq1.setFromAxisAngle(v1.set(Math.sin(wrap(aim - m.body)), 0, Math.cos(wrap(aim - m.body))), -TILT * hold)) // his cheek leaves room for the tube
     M.mq[hd].slerp(q2, 0.75 * load)
     if (kick > 1e-3) M.mq[hd].premultiply(q2.setFromAxisAngle(v1.set(hs, 0, -hc), kick * 0.5))
     M.q[hd].copy(M.mq[nk]).invert().multiply(M.mq[hd])
@@ -522,6 +525,13 @@ export class SiegeSoldier {
     lq1.copy(M.mq[hd]).multiply(lq2.copy(leftQ).invert()); lq1.slerp(lq3.setFromAxisAngle(av.set(1, 0, 0), 0.5), 0.5)
     M.mq[g].slerp(lq1, k); v2.copy(PALM).applyQuaternion(M.mq[hd]).add(M.mp[hd]).sub(v3.copy(this.arm.support).applyQuaternion(M.mq[g])); M.mp[g].lerp(v2, k)
     M.q[g].copy(lq3.copy(M.mq[id.RightHand]).invert()).multiply(M.mq[g]); this.localPos(g)
+  }
+  /** the tube goes out to his right as far as it must to clear his head, whatever his arms are doing */
+  private besideHead(k: number): void {
+    const M = this.mix, { id } = this.art, q = M.mq[id.weapon], d = av.set(0, 0, 1).applyQuaternion(q), side = av2.set(-d.z, 0, d.x).normalize()
+    const w = av3.set(0, TUBE_Y, 0).applyQuaternion(q).add(M.mp[id.weapon]).sub(M.mp[id.Head]); w.y -= 0.1; w.addScaledVector(d, -w.dot(d))
+    const out = w.dot(side), high2 = w.lengthSq() - out * out
+    M.mp[id.weapon].addScaledVector(side, Math.max(0, Math.sqrt(Math.max(0, CLEAR * CLEAR - high2)) - out) * k)
   }
   /** the right hand follows the grip to where this gun is held, its turn unchanged, so the barrel still points */
   private rightArm(k: number): void {

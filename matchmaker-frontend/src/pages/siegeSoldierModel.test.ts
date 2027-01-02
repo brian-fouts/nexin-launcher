@@ -29,6 +29,8 @@ const SCRIPTS: Record<string, (t: number) => Key> = {
   ...Object.fromEntries([0, 45, 90, 135, 180, 225, 270, 315].map((d) => [`run ${d} and stop`, (t: number): Key => (t < 1.6 ? { x: S((d * Math.PI) / 180), z: C((d * Math.PI) / 180), aim: 0 } : { aim: 0 })])),
 }
 
+const HEAVY = 'public/art/siege/heavy.glb'
+
 describe.skipIf(!existsSync(BODY))('the real soldier', () => {
   let art: SoldierArt
   const ready = async () => (art ??= await (async () => { const [b, g] = await Promise.all([bare(BODY), bare(GUN)]); return assembleSoldier(b.scene, b.animations, g.scene, new THREE.Texture()) })())
@@ -64,6 +66,38 @@ describe.skipIf(!existsSync(BODY))('the real soldier', () => {
     s.writeBones(out, 0)
     want.forEach((e, b) => { for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) expect(out[b * 12 + r * 4 + c]).toBeCloseTo(e[c * 4 + r], 4) })
     gun.elements.forEach((v, i) => expect(s.gunAt.elements[i]).toBeCloseTo(v, 4))
+  })
+  it('wears one set of armour from the start, whatever he is told first', async () => {
+    await ready()
+    const s = new SiegeSoldier(art), k = art.kits.rifleman!.worn
+    expect(s.near.geometry).toBe(k.near[0]); expect(s.far.geometry).toBe(k.far[0])
+    s.setKit('rifleman'); expect(s.near.geometry).toBe(k.near[0])
+    for (const a of [1, 2, 0] as const) { s.setKit('rifleman', 'rifle', a); expect(s.near.geometry).toBe(k.near[a]); expect(s.far.geometry).toBe(k.far[a]) }
+    expect(k.near[0].index!.count).toBeLessThan(art.near.geometry.index!.count)
+  })
+  it('keeps the launcher clear of the heavy\'s head, standing, running, reloading, hit and firing', async () => {
+    const [b, h, g] = await Promise.all([bare(BODY), bare(HEAVY), bare(GUN)]), tex = new THREE.Texture(), all = assembleSoldier(b.scene, b.animations, g.scene, tex, { heavy: { body: h.scene, mask: tex } })
+    const s = new SiegeSoldier(all), head = all.id.Head; s.setKit('heavy', 'launcher')
+    const geo = s.near.geometry, pos = geo.getAttribute('position'), si = geo.getAttribute('skinIndex'), sw = geo.getAttribute('skinWeight'), pts: number[] = [], seen = new Set<number>()
+    for (let i = 0; i < geo.index!.count; i++) { const v = geo.index!.getX(i); if (seen.has(v)) continue; seen.add(v); for (let c = 0; c < 4; c++) if (si.getComponent(v, c) === head && sw.getComponent(v, c) > 0.5) pts.push(v) }
+    expect(pts.length).toBeGreaterThan(50)
+    // the tube on its own long axis with its rings, and the sight beside it (the gun's own metres: +x his left, +z ahead)
+    const AY = 0.16, R = 0.088, p = new THREE.Vector3(), m = new THREE.Matrix4(), box = new THREE.Box3(new THREE.Vector3(0.07, 0.175, 0.04), new THREE.Vector3(0.13, 0.265, 0.2))
+    const gaps: Record<string, number> = {}
+    for (const [name, v, dir] of [['stand', 0, 0], ['run', 4.8, 0], ['left', 4.8, 1.57], ['right', 4.8, -1.57], ['back', 3.6, 3.14], ['stop and turn', 0, 0]] as const) for (const act of ['', 'reload', 'fire', 'hit']) {
+      let gap = 9, x = 0, z = 0; s.reset(0, 0, 0)
+      for (let i = 0; i < 170; i++) {
+        const aim = name === 'stop and turn' ? i * 0.03 : 0
+        x += Math.sin(dir) * v * DT; z += Math.cos(dir) * v * DT
+        if (i === 30) { if (act === 'reload') s.reload(); if (act === 'hit') s.hit(1, 0) } if (act === 'fire' && i > 30 && i % 40 === 0) s.shot()
+        s.update(DT, x, z, Math.sin(dir) * v, Math.cos(dir) * v, aim, { firing: act === 'fire' }); if (i < 20) continue
+        s.root.updateMatrixWorld(true); m.copy(s.gun.matrixWorld).invert()
+        const hm = s.bones[head].matrixWorld.clone().multiply(all.inverses[head]).premultiply(m)
+        for (const q of pts) { p.fromBufferAttribute(pos, q).applyMatrix4(hm); gap = Math.min(gap, Math.hypot(p.x, p.y - AY) - R, box.distanceToPoint(p) || -1) }
+      }
+      gaps[`${name} ${act}`] = Math.round(gap * 1000) / 1000
+    }
+    for (const [k, v] of Object.entries(gaps)) expect(v, k).toBeGreaterThan(0.01)
   })
   it('lies flat and still a second after his death, in dull paint', async () => {
     await ready()
