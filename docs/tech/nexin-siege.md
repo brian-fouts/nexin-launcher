@@ -366,3 +366,28 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
   the old version (`docs/deploys.md`); a server that dies takes its match with it: the page stops, says "Connection lost" in the top bar and links back.
 - **Play tests:** `scripts/siege-play.mjs --look | --win | --limit | --again | --tabs | --full`, local only: its browser can't reach any other machine. Not tested: a weak graphics chip, real distance and loss.
 - **Watchers** get no soldiers, as V9 asks: only the map, the flags and the scores.
+
+## Requirements for the dropship (7b) and the larger map with minerals (7c), cto 2027-01-02
+
+Measured on the Mac on step 7's code, with Cinder Basin laid 2x2 as a stand-in for 200 x 200 m. A Pi takes about 2.5 times as long (estimate).
+From 100 to 200 m: one full way 27 -> 108 steps (3.6 s), one after the other, so 16 bots at once would wait up to 58 s; kept ways 3.2 -> 12.8 MB; neighbour table 2.6 -> 10.8 MB;
+map load 25 -> 103 ms; `match()` 1.6 -> 6.6 ms; `cuts` 0.06 -> 3.3 ms; map file 13.1 -> 49.5 KB (gzip 3.5 -> 8.4). A sight field stays at 0.26 ms and 1.6 KB.
+
+**7b, on today's map**
+1. The ship is its own small map with its own `Field`, not a far-off place on the battle map. A soldier is in exactly one field; moving is remove and add in one step.
+2. Aboard, the page gets only ship rows, its own state, the public flags and scores; battle pages get "aboard" for a teammate, never a position. Test: two different battles with the same public state give byte-identical updates aboard, and the reverse.
+3. Updates and inputs carry an area number; inputs from the other area are dropped, and the page clears its prediction and battle picture on a change. Built things are told after landing, within 8 KB an update.
+4. 48 aboard: update p95 4 KB, most 8; step p95 12 ms on a Pi.
+5. Landing point: 1 ms at most on the Mac. Look up enemies in the 4 m grid, draw a point by weight, then test sight for that one only and redraw if it fails. At most 4 choices a step.
+6. You land exactly 30 steps after entering the pit; the point is chosen in the last 12 and sent only with the landing. The same message in every case: no reason, count or wait. The page never gets the list of points.
+7. Shop: only aboard and alive. Orders carry a rising number; the server handles only numbers above the last, keeps it over a reconnect and tells it on joining. Selling removes the piece and pays in one call, only for paid pieces. Test: 10,000 random orders with repeats, old numbers, leaving and dying; money plus half the value never exceeds what was earned.
+
+**Only in 7c**
+
+8. Ways: a coarse graph of 4 m squares (each split into its connected floor parts) for the far part, the fine flood within 24 m. First direction within 0.5 s, 16 asked at once within 1 s; 400 cells a step; kept ways 4 MB a match; bots 2 ms median, 5 p95. Built and measured first.
+9. Neighbour table 3 MB at most. `cuts` 1 ms at most on the Mac, spread over steps; the build waits for the answer.
+10. 40 MB a match, flat over 20 min; no copy above 5 ms on a Pi in one step. Before release on a Pi with 32 people and 16 bots: step 6/12/25 ms, sending 7/10/15, loop delay p95 10. If it fails, one match a pod.
+11. Map file 60 KB raw, 16 gzip; new hash, old files stay. Page: pieces of about 25 m, skipped out of view; 60,000 map triangles drawn, 150 draw calls, 1.5 s to build at 4x slowdown, no task over 200 ms.
+12. Devices, piles and half-built things go like built things: only when in sight or changed. Own devices out of sight: place and fill in quarters, once a second. Enemies see that a device or pile is there, never an amount, its owner's load or carried weight. 1 device a place, 40 piles (near ones merge), 24 half-built. Update stays 2/4/8 KB, joining 48.
+13. Minerals: whole units on the server, each in exactly one of place, device, pile, soldier, building or spent; the sum is checked in every test step. Pick up, drop and build are numbered orders as in 7. Two people after the last unit: one gets it. The full cost is taken once at the start; breaking or leaving never returns more than was paid. 10,000 random orders from 4 soldiers, with death, leaving and landing.
+14. Bots know a mineral place from the map, but a device, pile or amount only from sight.

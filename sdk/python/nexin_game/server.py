@@ -326,12 +326,6 @@ class GameServer:
             self._closing = self._closing or bool(self.start_id) and not self.busy() and (unused or self.retired())
             return self._closing
 
-    def load(self) -> dict:
-        """For the autoscaler (infra/k8s/fleet/scaler.py), served in-cluster only. Counts, never names."""
-        with self._lock:
-            return {"capacity": self.capacity, "live": len(self.live_sessions()), "room": self.has_room(),
-                    "busy": self.busy(), "draining": self.is_draining()}
-
     def live_sessions(self) -> list:
         with self._lock:
             return [s for s in self.sessions.values() if s.state != "complete"]
@@ -612,9 +606,10 @@ class GameServer:
                     s.last_active[seat.identity_id] = self.clock()
 
     def acted(self, seat: Seat) -> None:
-        """Call when a player really does something (a move, a click, a key), not on pings: keeps an idle match going."""
+        """Call when a player really does something (a move, a click, a key), not on pings: keeps an idle match going.
+        Somebody watching counts only while no player is connected (bots playing each other)."""
         s = self.sessions.get(seat.session_id)
-        if s is None or seat.role != "player":
+        if s is None or seat.role != "player" and any(n > 0 for n in s.connections.values()):
             return
         s.last_acted = self.clock()
         if s.idle_warned:

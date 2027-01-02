@@ -1,7 +1,7 @@
 namespace: holdem
 resources:
   - namespace.yaml
-  - backend.yaml
+  - holdem-backend.title.yaml
   - frontend.yaml
   - ../game-router
   - ingress.yaml

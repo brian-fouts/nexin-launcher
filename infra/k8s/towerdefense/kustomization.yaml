@@ -1,7 +1,7 @@
 namespace: towerdefense
 resources:
   - namespace.yaml
-  - backend.yaml
+  - tower-defense-backend.title.yaml
   - frontend.yaml
   - ../game-router
   - ingress.yaml

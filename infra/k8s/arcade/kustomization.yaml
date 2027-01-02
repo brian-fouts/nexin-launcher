@@ -1,13 +1,14 @@
 namespace: arcade
 resources:
   - namespace.yaml
-  - arcade-backend-releases.yaml
+  - arcade-backend.title.yaml
   - frontend.yaml
+  - ../game-router
   - ingress.yaml
 images:
   - name: arcade-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-backend
-    newTag: "a12a3d718fe1"
+    newTag: "5cc5074a0f4d"
   - name: arcade-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-frontend
-    newTag: "d7719a786460"
+    newTag: "5cc5074a0f4d"
