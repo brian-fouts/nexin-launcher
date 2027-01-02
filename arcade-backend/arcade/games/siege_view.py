@@ -7,18 +7,24 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
   s   the server's step;  a: the last of your inputs it used
   me  [number, alive, x, y, vx, vy, facing (your own, in mm, mm/s, 1/1000 rad), health, ammo, reload in steps, steps until you come back,
       energy (1/100), steps until it refills, run dry, ms until the gun can fire, steps until it is up again after a sprint, the speed you
-      may not pass (cm/s, 0: none), the safe area you come back in (-1: any)]: all that siege_move.drive needs to go on from here
-  t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, attacking, health]
+      may not pass (cm/s, 0: none), the safe area you come back in (-1: any), weapon in hand, rounds kept for it (-1: endless), grenades,
+      medkits, steps the medkit still works, weight (10 g), money, whom your tool can heal (1 a teammate, 2 you), steps until the next
+      grenade, steps the gun still counts as firing]: all that siege_move.drive needs to go on from here
+  w   what you have, when it changed: see siege_gear.Pack.told;  p: money for deeds, once: [what for, how much]
+  t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, doing, health]; look: class + 8 x weapon + 128 x (armour + 1);
+      doing: 1 shooting, 2 healing, 4 a medkit
   e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen
   b   shots that just came into view, once: [id, x, y, vx, vy (cm), weapon, bounces left, steps it crosses low cover, steps left, your side's];
-      one of your own ends with the input it was fired on
+      one of your own ends with the input it was fired on and which pellet of it it is. A grenade's steps left are those until it goes off
   x   ids of shots that ended where the page can't work it out
   q   turrets that came into view or changed: [id, x, y, team, health, facing]
-  f   what happened in view: [kind, x, y, body], and news without a place: [kind, killer, killed]
+  f   what happened in view: [kind, x, y, body], and news without a place: [kind, killer, killed, weapon]
   m   the match, as its mode tells everybody, when it changed;  k: with it, everybody's [number, kills, deaths]
 
 A shot that ends in a body nobody on this page can see flies on there, in the fog: telling the page would give the body away. It ends (x)
 when the place it would be at by now comes into view."""
+import json
+
 from . import siege_data as D
 from .siege_sight import FH, FW, SPAN
 
@@ -36,6 +42,8 @@ class Viewer:
         self.next_id = 1
         self.since = None  # the last event it was asked about
         self.match = -1  # the version of `m` it has
+        self.pack = None  # the version of what you have
+        self.paid = None  # the number of the last money it was told of
 
     def confirm(self, n) -> None:
         if type(n) is int and self.confirmed < n <= self.seq:
@@ -67,7 +75,7 @@ class Views:
         self.enemy, self.own, self.sides = enemy, own, _ = {}, [], {}
         for s in f.bodies.values():
             if s.alive:
-                row = f"[{s.n},{s.x * 100:.0f},{s.y * 100:.0f},{s.a * 100:.0f},{s.look},{1 if s.firing > 0 else 0}"
+                row = f"[{s.n},{s.x * 100:.0f},{s.y * 100:.0f},{s.a * 100:.0f},{s.look},{s.doing if s.firing <= 0 else s.doing | 1}"
                 enemy[s.n] = row + "]"
                 own.append((s.team, s.n, f"{row},{s.hp:.0f}]"))
 
@@ -92,7 +100,17 @@ class Views:
         out.append(f',"a":{me.ack},"me":[{me.n},{1 if me.alive else 0},{x * 1000:.0f},{y * 1000:.0f},{me.vx * 1000:.0f},{me.vy * 1000:.0f},'
                    f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{max(0, me.back) * D.TICK:.0f},'
                    f'{me.energy * 100:.0f},{me.rest},{1 if me.tired else 0},{int(max(0, me.cool) * 1000)},{me.up},'
-                   f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad}]')
+                   f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad},{me.w.n},{me.spare},{me.grenades},{me.pack.kits},{me.kitting},'
+                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)}]')
+        if v.pack != me.pack.v:
+            v.pack = me.pack.v
+            me.stow()
+            out.append(f',"w":{json.dumps(me.pack.told(), separators=(",", ":"))}')
+        last = me.paid[-1][0] if me.paid else 0
+        if v.paid != last:
+            if v.paid is not None:
+                out.append(f',"p":{json.dumps([[k, n] for i, k, n in me.paid if i > v.paid], separators=(",", ":"))}')
+            v.paid = last
         mates = f.friends(me.team)
         rows = self.sides.get(mates)
         if rows is None:
@@ -123,7 +141,7 @@ class Views:
                 if at != steps:
                     row = f"{q.x * 100:.0f},{q.y * 100:.0f},{q.vx * 100:.0f},{q.vy * 100:.0f},{q.w.n},{q.bounces},{q.over},{q.left}"
                     q.row = (steps, row)
-                rows.append(f"[{n},{row},{1 if q.team in mates else 0}{f',{q.n}' if q.by is me else ''}]")
+                rows.append(f"[{n},{row},{1 if q.team in mates else 0}{f',{q.n},{q.p}' if q.by is me else ''}]")
             out.append(f',"b":[{",".join(rows)}]')
         gone = [str(known.pop(i)) for _, i, ex, ey in f.ended if i in known and x0 <= ex <= x1 and y0 <= ey <= y1
                 and sees[int(ey) * SPAN + int(ex) + base]]
@@ -136,6 +154,7 @@ class Views:
             live = {q.id for q in f.shots}
             live.update([e[1] for e in f.ended])
             live.update([q.id for q in f.spent])
+            live.update([q.id for q in f.lobs])
             v.known = {k: n for k, n in known.items() if k in live}
         if f.turrets:
             rows = []

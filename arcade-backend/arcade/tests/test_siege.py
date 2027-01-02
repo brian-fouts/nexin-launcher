@@ -417,6 +417,9 @@ def hit(g):
     shoot, hit,  # a shot, a hit and its sound
     lambda g: g.field.add_turret(1, 46.5, 46.5),
     lambda g: g.command("p2", {"n": 0, "k": [D.LEFT | D.FIRE] * 2, "a": [0.0] * 2}),
+    lambda g: g.command("p2", {"n": 0, "k": [D.THROW] * 2, "a": [0.0] * 2, "d": 3}),  # a grenade
+    lambda g: (setattr(g.soldiers["p2"], "alive", False), g.shop(g.soldiers["p2"], "job", "medic"), g.shop(g.soldiers["p2"], "buy", ["shotgun"])),
+    lambda g: g.pay(g.soldiers["p2"], "flag", 50),
 ])
 def test_what_you_cannot_see_changes_no_byte_of_what_you_get(hidden):
     (a, va), (b, vb) = twins()
@@ -453,7 +456,7 @@ def test_news_has_no_place_and_the_mode_rounds_what_it_shows():
     for _ in range(20):
         g.step(D.DT)
     t = json.loads(g.view_text(v))
-    assert t["f"] == [["kill", 2, 1]] and t["m"][0][0][:2] == [50, 50] and "e" not in t
+    assert t["f"] == [["kill", 2, 1, 1]] and t["m"][0][0][:2] == [50, 50] and "e" not in t
 
 
 def test_a_shot_is_sent_once_and_again_only_when_a_body_stops_it():

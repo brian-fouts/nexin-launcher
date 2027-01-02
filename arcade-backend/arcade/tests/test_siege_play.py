@@ -63,9 +63,16 @@ def test_what_the_launcher_offers():
     assert Game({"map": "Cinder Basin"}).map.id == "cinder-basin"
 
 
-def test_everybody_is_a_rifleman():
-    g = game(4, soldiers=12)
-    assert len(g.soldiers) == 12 and {s.job for s in g.soldiers.values()} == {"rifleman"}
+def test_people_start_as_riflemen_and_no_squad_of_bots_has_two_medics_or_two_heavies():
+    for seed in range(6):
+        g = game(4, seed, teams=[0, 0, 0, 0], soldiers=20)
+        assert len(g.soldiers) == 20 and {s.job for p, s in g.soldiers.items() if p not in g.bots} == {"rifleman"}
+        squads = {}
+        for p in g.bots:
+            squads.setdefault(g.soldiers[p].team, []).append(g.soldiers[p].job)
+        assert any(len(j) > 1 for j in squads.values())
+        for jobs in squads.values():
+            assert jobs.count("medic") < 2 and jobs.count("heavy") < 2 and "rifleman" in jobs
 
 
 # ------------------------------------------------------------------ holding the flag
@@ -271,7 +278,7 @@ def test_your_own_shot_names_the_input_it_was_fired_on_and_nobody_elses_does():
     put(g, "p2", 34, 34)
     hold(g, "p1", 0, 0.0, 5)
     hold(g, "p1", D.FIRE)
-    assert [len(b) for b in told(g, "p1")["b"]] == [11] and told(g, "p1")["b"][0][-1] == 5
+    assert [len(b) for b in told(g, "p1")["b"]] == [12] and told(g, "p1")["b"][0][-2:] == [5, 0]
     assert [len(b) for b in told(g, "p2")["b"]] == [10]
 
 

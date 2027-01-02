@@ -602,6 +602,7 @@ class Room:
             pass
         except Exception:
             log.exception("room %s crashed", self.session.session_id)
+            metrics.CRASHED.labels(self.spec.slug).inc()
             self.phase, self.result = "ended", "the game crashed (sorry!)"
             await self.broadcast()
             if not self.completed:

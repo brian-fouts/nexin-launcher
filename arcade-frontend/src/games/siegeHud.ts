@@ -1,13 +1,18 @@
 // Nexin Siege's HUD: the shared arcade bars, fixed in size, with nothing over the play view (docs/art/nexin-siege.md "HUD"). Top: time
-// left, your flags, and what happens with the flag. Bottom, left to right: six tiles, your health and energy, who shot whom and what you
+// left, your flags and money, and what happens with the flag. Bottom, left to right: six tiles, your health, energy and weight, who shot whom and what you
 // can do, the teams, and the map.
 import { Hud } from "./hud";
-import { FOE, OWN, PADS, clock, flagLine, killLine, plain, ranking, squad, statusOf, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
+import { JOBS, WEAPONS, gunOf, slowWord, weaponOf, type JobName, type Pack } from "./siegeGear";
+import { SiegeClasses, SiegeShop, type Order } from "./siegeShop";
+import { siegeItemUrl, type SiegeItem } from "../art/siegeItems";
+import { FOE, OWN, clock, flagLine, killLine, payLine, plain, ranking, squad, statusOf, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
 import { KERB, LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 import type { GameCtx } from "./types";
 
 export const MINI = 146;
 const BONE = "#f3ecd8";
+const img = (k: string): string => `<img class="sg-tile" src="${siegeItemUrl(k as SiegeItem)}" alt="">`;
+const short = (name: string): string => name.replace("Assault rifle", "Rifle").replace("Submachine gun", "Light gun").replace("Rocket launcher", "Launcher"); // what fits a tile
 
 /** The map as a small picture: walls light, floors dark, open ground between. */
 export function miniature(m: SiegeMap, floor: (x: number, y: number) => boolean, px: number): Uint8ClampedArray {
@@ -32,63 +37,98 @@ class Meter {
     const b = document.createElement("b"), well = document.createElement("div");
     this.el.className = `sg-meter ${kind}`; b.textContent = name; well.className = "sg-well"; this.fill.className = "sg-fill"; well.append(this.fill); this.el.append(b, this.num, well);
   }
-  show(v: number, most: number, low: boolean): void {
-    const key = `${Math.ceil(v)}|${low}`; if (key === this.key) return; this.key = key;
-    this.num.textContent = `${Math.ceil(v)}`; this.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, v / most))})`; this.el.classList.toggle("low", low);
+  show(v: number, most: number, low: boolean, text = `${Math.ceil(v)}`): void {
+    const key = `${text}|${low}|${most}`; if (key === this.key) return; this.key = key;
+    this.num.textContent = text; this.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, v / most))})`; this.el.classList.toggle("low", low);
   }
 }
 
 export class SiegeHud {
   readonly shell: Hud;
   private mini = document.createElement("canvas"); private land: HTMLCanvasElement | null = null; private miniKey = "";
-  private health = new Meter("Health", "hp"); private energy = new Meter("Energy", "en"); private pictured = false;
+  private health = new Meter("Health", "hp"); private energy = new Meter("Energy", "en"); private weight = new Meter("Weight", "kg"); private runs = ""; private tiles = ""; private safe: readonly number[][] = []; private size = 1;
+  readonly shop: SiegeShop; readonly classes: SiegeClasses; private may = false; private pack: Pack | null = null; private asked = 0;
   bases: readonly Base[] = [];
 
-  constructor(c: GameCtx, pick: (pad: number) => void, reload: () => void) {
+  /** `hand`: a key's work by a click on its tile. */
+  constructor(c: GameCtx, pick: (pad: number) => void, hand: (code: string) => void, order: (o: Order) => void) {
     this.shell = new Hud(c, { game: "nexin-siege", log: true, grid: { cols: 1, rows: 2, tile: 70 }, split: { lead: { cols: 3, rows: 2, tile: 70 } } });
     this.shell.setTiles([
-      { key: "rifle", hot: "R", label: "Rifle", icon: "", desc: "Left mouse button shoots. Shots bounce off a wall once. R loads a full magazine in 2 seconds", onClick: reload },
-      { key: "sprint", hot: "Shift", label: "Sprint", icon: "", desc: "Hold Shift and W to run faster while you have energy. You can't shoot while you sprint", onClick: () => {} },
-      ...PADS.map((p, i) => ({ key: `pad${i}`, hot: `${i + 1}`, label: p.split(" ").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ").replace("North ", "N ").replace("South ", "S "), icon: "", desc: `Come back in the ${p} safe area the next time you die`, onClick: () => pick(i) })),
+      { key: "gun", hot: "R", label: "Rifle", icon: "", desc: "", onClick: () => hand("KeyR") },
+      { key: "other", hot: "Q", label: "Pistol", icon: "", desc: "", onClick: () => hand("KeyQ") },
+      { key: "grenade", hot: "G", label: "Grenade", icon: img("grenade"), desc: "G throws one to your cursor, 8 m at most. It goes off after a second and a half. Walls stop the blast", onClick: () => hand("KeyG") },
+      { key: "medkit", hot: "F", label: "Medkit", icon: img("medkit"), desc: "F gives you back 40 health in 4 seconds. A hit ends it", onClick: () => hand("KeyF") },
+      { key: "legs", hot: "Shift", label: "Sprint", icon: "", desc: "", onClick: () => {} },
+      { key: "shop", hot: "B", label: "Shop", icon: img("combat"), desc: "Guns, armour and supplies. Open in a safe area, and while you wait to come back", onClick: () => this.toggle("shop") },
     ]);
     const bar = this.shell.bar.el, k = Math.min(2, window.devicePixelRatio || 1);
     bar.classList.add("sg-bar"); this.shell.top.classList.add("sg-top");
-    const meters = document.createElement("div"); meters.className = "sg-meters"; meters.append(this.health.el, this.energy.el);
-    this.mini.className = "sg-map"; this.mini.width = this.mini.height = Math.round(MINI * k);
+    const meters = document.createElement("div"); meters.className = "sg-meters"; meters.append(this.health.el, this.energy.el, this.weight.el);
+    this.mini.className = "sg-map"; this.mini.width = this.mini.height = Math.round(MINI * k); this.mini.title = "Click a corner to come back there. Keys 1 to 4 do the same";
+    this.mini.onclick = (e) => { // the corner nearest to the click
+      const b = this.mini.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * this.size, y = ((e.clientY - b.top) / b.height) * this.size;
+      const far = this.safe.map(([u, v, w, h]) => Math.hypot(u + w / 2 - x, v + h / 2 - y)), i = far.indexOf(Math.min(...far)); if (i >= 0) pick(i);
+    };
     bar.append(meters, this.mini); // hud.css puts them in their places
+    this.shop = new SiegeShop(c.hud, order, () => this.toggle("classes")); this.classes = new SiegeClasses(c.hud, order, () => this.toggle("shop"));
   }
+
+  /** Opens or closes one of the two, never by itself: only for a key or a click. */
+  toggle(which: "shop" | "classes"): void {
+    const p = which === "shop" ? this.shop : this.classes, other = which === "shop" ? this.classes : this.shop;
+    if (p.isOpen) { p.close(); return; }
+    if (!this.pack) return;
+    if (!this.may) { this.asked = performance.now() + 2500; return; } // the status box says where
+    other.close(); p.open(this.pack, this.shell.bar.fit());
+  }
+  close(): boolean { const was = this.shop.isOpen || this.classes.isOpen; this.shop.close(); this.classes.close(); return was; }
 
   map(m: SiegeMap, floor: (x: number, y: number) => boolean, safe: readonly number[][], bases: readonly Base[]): void {
     this.bases = bases;
     const c = this.land = document.createElement("canvas"); c.width = c.height = this.mini.width;
     const g = c.getContext("2d"); if (!g) return;
     const d = g.createImageData(c.width, c.height); d.data.set(miniature(m, floor, c.width)); g.putImageData(d, 0, 0);
-    safe.forEach(([x, y, w, h], i) => { // each tile shows the map with its own corner lit
-      const t = document.createElement("canvas"), q = t.getContext("2d")!, u = 96 / m.size; t.width = t.height = 96;
-      q.drawImage(c, 0, 0, 96, 96); q.fillStyle = "#0a0a0b8c"; q.fillRect(0, 0, 96, 96);
-      q.drawImage(c, (x * c.width) / m.size, (y * c.width) / m.size, (w * c.width) / m.size, (h * c.width) / m.size, x * u, y * u, w * u, h * u);
-      q.fillStyle = "#d2ad5a"; q.fillRect(x * u, y * u, w * u, h * u);
-      this.shell.bar.picture(`pad${i}`, t);
-    });
+    this.safe = safe; this.size = m.size;
   }
-  pictures(rifle: HTMLCanvasElement, sprint: HTMLCanvasElement): void { if (this.pictured) return; this.pictured = true; this.shell.bar.picture("rifle", rifle); this.shell.bar.picture("sprint", sprint); }
+  /** Pictures made from the models: somebody at a run, and one of each class. */
+  pictures(run: string, men: Record<JobName, string>): void { this.runs = run; this.tiles = ""; this.classes.pictures(men); }
 
-  kill(by: Person | undefined, who: Person | undefined, me: number, mine: number): void { const l = killLine(by, who, me, mine); if (l) this.shell.log(l.text, l.kind); }
+  paid(kind: string, n: number): void { this.shell.log(payLine(kind, n), "good"); }
+  kill(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0): void { const l = killLine(by, who, me, mine, blast, paid); if (l) this.shell.log(l.text, l.kind); }
 
-  view(v: { people: readonly Person[]; teams: ReadonlyMap<number, string>; match: Match; me: number; mine: number; t: number; time: number; unlock: number; self: Self; energy: number; tired: boolean; need: number }): void {
+  view(v: { people: readonly Person[]; teams: ReadonlyMap<number, string>; match: Match; me: number; mine: number; t: number; time: number; unlock: number; self: Self; energy: number; tired: boolean; need: number; pack: Pack; other: number; thrown: number; kitting: number }): void {
     const s = this.shell, { match: m, self } = v, line = flagLine(m, v.me, v.mine, v.teams, this.bases, v.t, v.unlock);
     s.goal(clock(v.time - v.t), "Time left");
     const held = m.flags.filter((f) => f[2] === v.mine && f[3]).length;
-    s.resources(self.player ? [{ key: "flags", icon: "Your flags", value: `${held} / ${m.flags.length}`, title: "Flags your team has now" }] : []);
+    s.resources(self.player ? [{ key: "flags", icon: "Your flags", value: `${held} / ${m.flags.length}`, title: "Flags your team has now" }, { key: "money", icon: "Money", value: Math.floor(v.pack.money), title: "For kills, flags, healing and time" }] : []);
     s.message(line.text, line.kind, "flag", true);
-    const st = statusOf(self, v.need, m.flags.length, held); s.select({ title: st.title, text: st.text });
-    this.health.show(self.alive ? Math.max(1, self.health) : 0, 100, self.health <= 35); this.energy.show(v.energy, 100, v.tired);
-    const on = self.player;
-    s.bar.update("rifle", { cost: self.reload > 0 ? "loading" : `${self.ammo} / 30`, disabled: !on, cool: self.reload / 60 });
-    s.bar.update("sprint", { disabled: !on, dim: v.tired || self.carries > 0, cool: v.tired ? 1 - v.energy / 20 : 0 });
-    for (let i = 0; i < 4; i++) s.bar.update(`pad${i}`, { on: self.pad === i, disabled: !on });
+    const p = this.pack = v.pack, j = JOBS[p.job], on = self.player; this.may = on && (!self.alive || self.haven);
+    if (this.may) { if (this.shop.isOpen) this.shop.show(p); if (this.classes.isOpen) this.classes.show(p); } else this.close();
+    const st = !this.may && performance.now() < this.asked ? { title: "No shop here", text: "Only in a safe area, or while you wait to come back" } : statusOf(self, v.need, m.flags.length, held);
+    s.select({ title: st.title, text: st.text });
+    this.health.show(self.alive ? Math.max(1, self.health) : 0, j.health, self.health <= j.health * 0.35); this.energy.show(v.energy, 100, v.tired);
+    const over = p.over; this.weight.show(p.kg, j.limit, over > 1e-6, `${Math.round(p.kg * 10) / 10} / ${j.limit} kg`); this.weight.el.title = slowWord(over) || "Full speed";
+    this.look(p, v.other);
+    const g = p.guns[p.hold], w = weaponOf(g?.[0] ?? WEAPONS.rifle.n), o = p.guns[v.other];
+    s.bar.update("gun", { cost: self.reload > 0 ? "loading" : g && g[2] < 0 ? `${self.ammo}` : `${self.ammo} / ${g?.[2] ?? 0}`, disabled: !on, cool: self.reload / (w.reload * 30) });
+    s.bar.update("other", { cost: o ? (o[2] < 0 ? `${o[1]}` : `${o[1]} / ${o[2]}`) : "", disabled: !on || !o });
+    s.bar.update("grenade", { cost: `${p.grenades}`, disabled: !on || !p.grenades, cool: v.thrown / 21 });
+    s.bar.update("medkit", { cost: `${p.kits}`, disabled: !on || !p.kits && !v.kitting, on: v.kitting > 0, cool: v.kitting / 120 });
+    s.bar.update("legs", { disabled: !on, on: p.j.tool > 0 && self.heal > 0, dim: v.tired || (!p.j.tool && (self.carries > 0 || over > 1e-6)), cool: v.tired ? 1 - v.energy / 20 : 0 });
+    s.bar.update("shop", { on: this.shop.isOpen, dim: !this.may, disabled: !on });
     const wide = (s.bar.width || 1280) >= 1100;
     s.teams([ranking(v.people, m, v.teams, v.mine, 6), ...(wide && v.mine >= 0 ? [squad(v.people, v.mine, v.me)] : [])]);
+  }
+
+  /** The tiles show what you have: the gun in hand, the next one, and the medic's tool where the others sprint. */
+  private look(p: Pack, other: number): void {
+    const g = gunOf(p.guns[p.hold]?.[0] ?? 1), o = p.guns[other], key = `${g}|${o?.[0]}|${p.job}|${this.runs.length}`; if (key === this.tiles) return; this.tiles = key;
+    const bar = this.shell.bar, w = WEAPONS[g], k = o ? gunOf(o[0]) : null;
+    bar.relabel("gun", { icon: img(g), svg: true, label: short(w.name!), desc: `${w.line}. Left mouse button shoots, R loads ${w.magazine} in ${w.reload} seconds` });
+    bar.relabel("other", { icon: k ? img(k) : "", svg: true, label: k ? short(WEAPONS[k].name!) : "No other gun", desc: k ? `Q or the mouse wheel changes to your ${WEAPONS[k].name!.toLowerCase()}` : "The shop sells a second gun" });
+    const medic = p.j.tool > 0, hot = bar.tileEl("legs")?.querySelector(".hot"); if (hot) hot.textContent = medic ? "E" : "Shift";
+    bar.relabel("legs", medic ? { icon: img("injector"), svg: true, label: "Heal", desc: "Hold E beside a teammate, or alone to heal yourself. It uses energy. Shift sprints" }
+      : { icon: this.runs ? `<img class="sg-tile" src="${this.runs}" alt="">` : "", svg: true, label: "Sprint", desc: "Hold Shift and W to run faster while you have energy. You can't shoot while you sprint" });
   }
 
   /** You, your team, the enemies you see and every flag. Drawn only when something moved a pixel. */
@@ -97,7 +137,9 @@ export class SiegeHud {
     const W = this.mini.width, k = W / size, u = W / MINI, at = (p: { x: number; y: number }) => `${Math.round(p.x * k)},${Math.round(p.y * k)}`;
     const key = `${d.me ? `${at(d.me)},${Math.round(d.me.a * 8)}` : ""}|${d.mates.map(at).join(" ")}|${d.foes.map(at).join(" ")}|${d.match.flags.join(" ")}|${d.mine}|${d.pad}`;
     if (key === this.miniKey) return; this.miniKey = key;
-    g.drawImage(this.land, 0, 0); g.lineWidth = u; g.strokeStyle = "#0b0b0c";
+    g.drawImage(this.land, 0, 0);
+    const home = this.safe[d.pad]; if (home) { g.lineWidth = 2 * u; g.strokeStyle = "#d2ad5a"; g.strokeRect(home[0] * k, home[1] * k, home[2] * k, home[3] * k); } // where you come back
+    g.lineWidth = u; g.strokeStyle = "#0b0b0c";
     g.fillStyle = FOE; for (const p of d.foes) { const x = p.x * k, y = p.y * k; g.beginPath(); g.moveTo(x, y - 4 * u); g.lineTo(x + 3.6 * u, y + 2.8 * u); g.lineTo(x - 3.6 * u, y + 2.8 * u); g.closePath(); g.fill(); g.stroke(); }
     g.fillStyle = OWN; for (const p of d.mates) { g.beginPath(); g.arc(p.x * k, p.y * k, 2.7 * u, 0, 7); g.fill(); g.stroke(); }
     if (d.me) {
@@ -111,5 +153,5 @@ export class SiegeHud {
     });
   }
   names(p: Person | undefined): string { return p ? plain(p.name) : ""; }
-  destroy(): void { this.shell.destroy(); }
+  destroy(): void { this.shop.destroy(); this.classes.destroy(); this.shell.destroy(); }
 }

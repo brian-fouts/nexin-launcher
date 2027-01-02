@@ -77,7 +77,7 @@ async def test_a_page_that_comes_back_is_up_to_date_with_its_next_update():
     await steps(r, 2, [a])
     got = b.states()[-1]
     assert len(b.sent) == was + 1 and got["g"]["me"][2:4] == [round(me.x * 1000), round(me.y * 1000)] and got["g"]["m"][0][0][0] == 47.0
-    assert [e for e in got["g"]["f"] if e[0] == "kill"] == [["kill", 2, 1]] * 3
+    assert [e for e in got["g"]["f"] if e[0] == "kill"] == [["kill", 2, 1, 1]] * 3
     assert got["room"]["players"][0]["name"] == "New name"
 
 

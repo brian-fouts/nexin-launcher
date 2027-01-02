@@ -3,8 +3,9 @@ and every shot (arcade-frontend/src/games/siegeMoveLogic.ts): siegeMove.fixture.
 made there too and the fixture is written again (python -m arcade.tools.siege_move_record)."""
 import math
 
-from .siege_data import (ACCEL, BACK, BACKWARDS, BOUNCES_A_STEP, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, LEFT, REFILL, RELOAD,
-                         REST_STEPS, RIGHT, SPRINT, SPRINT_COST, SPRINT_X, STOP, TICK)
+from .siege_data import (ACCEL, BACK, BACKWARDS, BOUNCES_A_STEP, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, HEAL, HEAL_COST, HEAL_SLOW,
+                         LEFT, LOB_BOUNCE, LOB_FLY, LOB_FUSE, REFILL, RELOAD, REST_STEPS, RIGHT, SPRINT, SPRINT_COST, SPRINT_X, STOP, SWAP,
+                         SWAP_STEPS, THROW, THROW_STEPS, THROW_UP, TICK)
 from .siege_map import KERB, LOW, WALL
 
 HALF = math.sqrt(0.5)
@@ -49,9 +50,20 @@ def move(m, s, keys: int, a: float, top: float, load: float, r: float) -> None:
     s.x, s.y, s.vx, s.vy = x, y, vx, vy
 
 
+def heals(s, keys: int) -> bool:
+    """Does he heal somebody in this step? `s.heal`: there is somebody to heal (siege_field.py _patient)."""
+    return bool(keys & HEAL and s.heal and not keys & FIRE and not s.tired)
+
+
 def legs(s, keys: int) -> float:
-    """One step of the energy bar. What the top speed is times in this step: more than 1 in a sprint. Sprinting goes straight ahead only,
-    not with the trigger pulled, not overloaded and not with a capped speed (`cap`)."""
+    """One step of the energy bar. What the top speed is times in this step: more than 1 in a sprint, less while healing. Sprinting goes
+    straight ahead only, not with the trigger pulled, not overloaded and not with a capped speed (`cap`)."""
+    if heals(s, keys):
+        s.energy -= HEAL_COST
+        s.rest = REST_STEPS
+        if s.energy <= 1e-9:
+            s.energy, s.tired = 0.0, True
+        return HEAL_SLOW
     if keys & SPRINT and keys & (FWD | BACK | LEFT | RIGHT) == FWD and not keys & FIRE and not s.tired and s.load >= 1 and s.cap == math.inf:
         s.energy -= SPRINT_COST
         s.rest, s.up = REST_STEPS, GUN_UP_STEPS + 1  # this step's own included
@@ -67,8 +79,24 @@ def legs(s, keys: int) -> float:
     return 1.0
 
 
-def hands(s, keys: int, haven: bool) -> bool:
-    """One step of the weapon: `cool` s until it can fire again, `reload` and `up` in steps. True: it fires now."""
+FIRED, THREW = 1, 2
+
+
+def swap(s, loaded: bool = False) -> bool:
+    """The next gun on him in hand; `loaded`: the first one that can still shoot, the large one before the others."""
+    n = len(s.guns)
+    for i in range(n) if loaded else ((s.hold + 1) % n,):
+        g = s.guns[i]
+        if i != s.hold and (not loaded or g.ammo or g.spare):
+            s.stow()
+            s.draw(i)
+            s.reload, s.up, s.cool = 0, SWAP_STEPS, 0.0
+            return True
+    return False
+
+
+def hands(s, keys: int, haven: bool) -> int:
+    """One step of the hands: `cool` s until the gun can fire again, `reload`, `up` and `thrown` in steps. FIRED, THREW (a grenade), or 0."""
     w = s.w
     if s.cool > 0:
         s.cool -= DT
@@ -76,29 +104,67 @@ def hands(s, keys: int, haven: bool) -> bool:
         s.firing -= 1
     if s.up > 0:
         s.up -= 1
+    if s.thrown > 0:
+        s.thrown -= 1
+    if keys & SWAP and s.up <= 0 and swap(s):
+        return 0
+    if keys & THROW and s.grenades > 0 and s.thrown <= 0 and s.up <= 0 and not haven:
+        s.grenades -= 1
+        s.thrown, s.up = THROW_STEPS, THROW_UP
+        return THREW
     if s.reload > 0:
         s.reload -= 1
         if s.reload <= 0:
-            s.ammo = w.magazine
-        return False
-    if keys & RELOAD and s.ammo < w.magazine:
+            n = w.magazine - s.ammo if s.spare < 0 else min(w.magazine - s.ammo, s.spare)
+            s.ammo += n
+            if s.spare > 0:
+                s.spare -= n
+        return 0
+    if (keys & RELOAD and s.ammo < w.magazine or s.ammo <= 0) and s.spare:
         s.reload = round(w.reload * TICK)
-        return False
-    if not keys & FIRE or s.cool > 1e-9 or s.up > 0 or haven:
-        return False
+        return 0
+    if not keys & FIRE or s.up > 0 or haven:
+        return 0
+    if s.ammo <= 0:  # nothing left for this one
+        swap(s, True)
+        return 0
+    if s.cool > 1e-9:
+        return 0
     s.cool += 1 / w.rate  # what is left of a step isn't lost: 7 shots a second are 7
     s.firing = 8
     s.ammo -= 1
-    if s.ammo <= 0:
+    if s.ammo <= 0 and s.spare:
         s.reload = round(w.reload * TICK)
-    return True
+    return FIRED
 
 
-def drive(m, s, keys: int, a: float) -> bool:
-    """One input of a soldier, all of it. True: it fires, from where it now stands."""
+def drive(m, s, keys: int, a: float) -> int:
+    """One input of a soldier, all of it. What his hands did, from where he now stands."""
     top = s.j.top if s.firing <= 0 or s.w.slows == 1.0 else s.j.top * s.w.slows
     move(m, s, keys, a, min(top * legs(s, keys), s.cap), s.load, s.r)
     return hands(s, keys, m.is_haven(s.x, s.y))
+
+
+def aims(w, a: float, n: int) -> list:
+    """The ways the shots of one pull of the trigger fly. `n`: the number of the input it came with, so that the page knows them too."""
+    if w.pellets > 1:
+        return [a + w.spread * (2 * i / (w.pellets - 1) - 1) for i in range(w.pellets)]
+    return [a + w.spread * ((n * 7919 % 1000) / 499.5 - 1)] if w.spread else [a]
+
+
+def lob(m, q) -> bool:
+    """One step of a grenade (x, y, vx, vy, bounces, over, `left` steps until it goes off): it flies, off walls at half the speed, then lies
+    there. False: it goes off."""
+    if q.left > LOB_FUSE - LOB_FLY and (q.vx or q.vy):
+        vx, vy = q.vx, q.vy
+        if not fly(m, q):
+            q.vx = q.vy = 0.0
+        elif vx != q.vx or vy != q.vy:
+            q.vx, q.vy = q.vx * LOB_BOUNCE, q.vy * LOB_BOUNCE
+    else:
+        q.vx = q.vy = 0.0
+    q.left -= 1
+    return q.left > 0
 
 
 def push_out(m, x: float, y: float, r: float) -> tuple:

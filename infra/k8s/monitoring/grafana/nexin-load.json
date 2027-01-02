@@ -650,30 +650,168 @@
    ]
   },
   {
-   "type": "row",
-   "title": "Nodes",
-   "collapsed": false,
-   "gridPos": {
-    "x": 0,
-    "y": 42,
-    "w": 24,
-    "h": 1
-   },
-   "id": 12,
-   "panels": []
-  },
-  {
    "type": "timeseries",
-   "title": "Node CPU busy (%)",
-   "description": "All cores of the node together. Pi 5 = 4 cores.",
-   "id": 13,
+   "title": "Crashed matches by game (last 15 min)",
+   "description": "Matches that ended because the game raised an error. Should be empty: the pod's log has the error ('room ... crashed').",
+   "id": 12,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 0,
-    "y": 43,
+    "y": 42,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      },
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "max",
+      "mean"
+     ],
+     "sortBy": "Max",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (game) (increase(arcade_crashed_rooms_total[15m])) > 0",
+     "legendFormat": "{{game}}"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Lost messages by game (last 15 min)",
+   "description": "Players' messages that raised an error and were lost. The log has the first of each connection ('dropped a message').",
+   "id": 13,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 42,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      },
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "max",
+      "mean"
+     ],
+     "sortBy": "Max",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (game) (increase(arcade_dropped_messages_total[15m])) > 0",
+     "legendFormat": "{{game}}"
+    }
+   ]
+  },
+  {
+   "type": "row",
+   "title": "Nodes",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 50,
+    "w": 24,
+    "h": 1
+   },
+   "id": 14,
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Node CPU busy (%)",
+   "description": "All cores of the node together. Pi 5 = 4 cores.",
+   "id": 15,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 51,
     "w": 12,
     "h": 8
    },
@@ -736,14 +874,14 @@
    "type": "timeseries",
    "title": "Busiest single core per node (%)",
    "description": "The hottest core: one saturated core is what a pegged Python process looks like from the node's side.",
-   "id": 14,
+   "id": 16,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 12,
-    "y": 43,
+    "y": 51,
     "w": 12,
     "h": 8
    },
@@ -806,14 +944,14 @@
    "type": "timeseries",
    "title": "SoC temperature (°C)",
    "description": "A Pi 5 starts slowing its CPU clock at 80 °C (and on low supply voltage), which also adds latency.",
-   "id": 15,
+   "id": 17,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 0,
-    "y": 51,
+    "y": 59,
     "w": 12,
     "h": 8
    },
@@ -875,14 +1013,14 @@
    "type": "timeseries",
    "title": "CPU clock (GHz)",
    "description": "Falls when the node throttles itself for heat or power. Pi 5 full speed = 2.4 GHz.",
-   "id": 16,
+   "id": 18,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 12,
-    "y": 51,
+    "y": 59,
     "w": 12,
     "h": 8
    },
@@ -930,25 +1068,25 @@
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 59,
+    "y": 67,
     "w": 24,
     "h": 1
    },
-   "id": 17,
+   "id": 19,
    "panels": []
   },
   {
    "type": "timeseries",
    "title": "Memory per pod",
    "description": "Working set (what the memory limit is checked against).",
-   "id": 18,
+   "id": 20,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 0,
-    "y": 60,
+    "y": 68,
     "w": 12,
     "h": 8
    },
@@ -994,14 +1132,14 @@
    "type": "timeseries",
    "title": "Container restarts (last 15 min)",
    "description": "OOM kills and crashes show up here.",
-   "id": 19,
+   "id": 21,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 12,
-    "y": 60,
+    "y": 68,
     "w": 12,
     "h": 8
    },

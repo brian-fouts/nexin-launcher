@@ -1,5 +1,7 @@
 """Records runs of soldiers and shots for the page: `python -m arcade.tools.siege_move_record` writes siegeMove.fixture.json. The page's own
-steps must reproduce them (siegeMoveLogic.test.ts), and test_siege.py checks that the file is up to date."""
+steps must reproduce them (siegeMoveLogic.test.ts), and test_siege.py checks that the file is up to date. It writes siegeGear.json too: the tables of
+guns, armour, things, classes and ready-made sets, which the page reads from there."""
+import dataclasses
 import json
 import math
 import random
@@ -7,11 +9,22 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from arcade.games import siege_data as D
-from arcade.games import siege_map, siege_sight
+from arcade.games import siege_gear, siege_map, siege_sight
 from arcade.games.siege_field import Soldier
-from arcade.games.siege_move import drive, fly, move
+from arcade.games.siege_move import FIRED, THREW, aims, drive, fly, lob, move
 
 FILE = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/siegeMove.fixture.json"
+GEAR = FILE.with_name("siegeGear.json")
+
+
+def gear() -> dict:
+    """What the page knows of the tables in siege_data.py."""
+    def rows(table, *without):
+        return {k: {f: round(v, 12) if isinstance(v, float) else v for f, v in dataclasses.asdict(r).items() if f not in without and v not in ("", ())}
+                for k, r in table.items()}
+    return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS), "jobs": rows(D.JOBS), "sets": D.SETS,
+            "ammo": siege_gear.AMMO, "stack": D.STACK_MAX,
+            "pay": {"start": D.MONEY, "kill": D.KILL, "assist": D.ASSIST, "carrier": D.CARRIER, "flag": D.FLAG_TAKEN}}
 
 
 def record() -> dict:
@@ -57,7 +70,7 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights()}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "hands": _hands(), "lobs": _lobs(), "aims": _aims()}
 
 
 def _drives(rng) -> list:
@@ -81,12 +94,68 @@ def _drives(rng) -> list:
                 a += rng.uniform(-0.5, 0.5)
             keys.append(k)
             faces.append(round(a, 3))
-            if drive(m, s, k, faces[-1]):
+            if drive(m, s, k, faces[-1]) == FIRED:
                 fired.append(i)
             if i % 10 == 9:
                 at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy, s.energy, s.cool)] + [s.rest, int(s.tired), s.up, s.reload, s.ammo])
         out.append({"start": [x, y], "cap": cap or 0, "keys": keys, "faces": faces, "at": at, "fired": fired})
     return out
+
+
+def _hands() -> list:
+    """Whole inputs of every class with a full pack: every gun emptied and changed for the next, grenades, healing, and too much weight."""
+    m, out, rng = siege_map.load("cinder-basin"), [], random.Random(12)
+    for job, more, cap in (("rifleman", ("battle", "shotgun"), None), ("heavy", ("launcher",), None), ("medic", ("shotgun",), None),
+                           ("rifleman", ("battle", "shotgun", "smg", "plate"), None), ("heavy", ("smg",), 5.5)):
+        s = Soldier(1, "p1", "Ann", 0, job)
+        s.pack.money = 9999
+        for k in (*more, "grenade", "grenade"):
+            assert s.pack.buy(k)
+        s.dress()
+        s.x, s.y, s.alive, s.hp = 48.0, 56.5, True, 50.0
+        if cap:
+            s.cap = cap
+        start = [[g.w.n, g.ammo, g.spare] for g in s.guns]
+        a, k, keys, faces, at, did, heal, load = 0.0, 0, [], [], [], [], [], s.load
+        for i in range(1500):
+            if i % 15 == 0:
+                k = rng.choice((17, 16, 16, 20, 24, 128, 256, 16 | 256, 64, 1 | 512, 512, 4 | 512, 33, 0))
+                s.heal = rng.choice((0, 1, 2)) if s.j.tool else 0
+            if i in (400, 900):
+                s.guns[1].spare = s.guns[1].ammo = 0  # the next one is empty
+            if i % 5 == 0:
+                a += rng.uniform(-0.5, 0.5)
+            keys.append(k)
+            faces.append(round(a, 3))
+            heal.append(s.heal)
+            r = drive(m, s, k, faces[-1])
+            if r:
+                did.append([i, r])
+            if i % 10 == 9:
+                at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy, s.energy, s.cool)]
+                          + [s.rest, int(s.tired), s.up, s.reload, s.ammo, s.spare, s.hold, s.grenades, s.thrown, s.firing])
+        out.append({"job": s.j.n, "start": [48.0, 56.5], "guns": start, "grenades": 4 if job == "rifleman" else 2, "load": round(load, 9), "cap": cap or 0, "keys": keys,
+                    "faces": faces, "heal": heal, "at": at, "did": did})
+        assert {r for _, r in did} == {FIRED, THREW}
+    return out
+
+
+def _lobs() -> list:
+    """Grenades thrown in and around the halls."""
+    m, out, rng = siege_map.load("cinder-basin"), [], random.Random(13)
+    for x, y in ((48, 56.5), (50.5, 50.5), (36.5, 50.5), (30.5, 30.5), (19, 25), (14.5, 47.5)) * 6:
+        a, v = rng.uniform(-math.pi, math.pi), rng.uniform(1, 8) / (D.LOB_FLY * D.DT)
+        q = SimpleNamespace(x=x, y=y, vx=math.cos(a) * v, vy=math.sin(a) * v, bounces=D.GRENADE.bounces, over=D.LOB_FUSE, left=D.LOB_FUSE)
+        start, at = [x, y, q.vx, q.vy], []
+        while lob(m, q):
+            if q.left % 4 == 0:
+                at.append([round(n, 6) for n in (q.x, q.y, q.vx, q.vy)])
+        out.append({"start": start, "at": at})
+    return out
+
+
+def _aims() -> list:
+    return [[k, n, [round(a, 9) for a in aims(w, 0.5, n)]] for k, w in D.WEAPONS.items() for n in (0, 7, 1234)]
 
 
 def _sights() -> list:
@@ -122,3 +191,4 @@ def _kerbs(rng) -> list:
 
 if __name__ == "__main__":
     FILE.write_text(json.dumps(record(), separators=(",", ":")) + "\n")
+    GEAR.write_text(json.dumps(gear(), indent=1) + "\n")

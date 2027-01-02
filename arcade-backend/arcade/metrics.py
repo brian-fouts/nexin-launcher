@@ -10,6 +10,7 @@ Per game (label `game` = catalog slug):
   arcade_life_cut_total      lives that ended some other way: the match ended, or a person and a bot swapped seats
   arcade_dropped_messages_total   players' messages that raised an error and were lost. The log has only the first of
                              each connection: a count that goes on rising is a fault that goes on, maybe another one
+  arcade_crashed_rooms_total matches that ended because the game raised an error: everybody in them saw "the game crashed"
   arcade_rooms / arcade_bots / arcade_humans_connected   live counts, read from room.ROOMS at scrape time
   arcade_load_seconds        how long each game took to load at the pod's start (warm.py)
   arcade_gc_seconds          one garbage collection of Python's, by generation (2 = a full one); all rooms wait for it
@@ -42,6 +43,7 @@ LIFE = Histogram("arcade_life_seconds", "How long a ship lived, from launch to d
                  buckets=(10, 20, 30, 45, 60, 90, 120, 180, 300, 600))
 LIFE_CUT = Counter("arcade_life_cut", "Lives cut short by the match end or a change of pilot", ["game", "reason"])
 DROPPED = Counter("arcade_dropped_messages", "Players' messages that raised an error and were lost", ["game"])
+CRASHED = Counter("arcade_crashed_rooms", "Matches that ended because the game raised an error", ["game"])
 
 # the methods games run their bots through (bounty, castle, bling, chonk, flintlock, skimmer, fang: _bot; een: _brain;
 # fang's wild creatures: creature_ai)

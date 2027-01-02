@@ -1,6 +1,7 @@
 """One game on this machine without the launcher, for local play tests (scripts/tanks-play.mjs):
 `python -m arcade.tools.local_game nexin-tanks 8035`. The ticket is the player's name. Listens on 127.0.0.1 only.
-LOCAL_SETTINGS='{"flags": 2}' are the match's settings. For Nexin Siege, SIEGE_TIME_S=60 shortens the match, and what a step and an
+LOCAL_SETTINGS='{"flags": 2}' are the match's settings. For Nexin Siege, SIEGE_TIME_S=60 shortens the match, SIEGE_MONEY is what
+everybody starts with, and what a step and an
 update cost is printed every ten seconds."""
 import json
 import os
@@ -25,7 +26,8 @@ class Local:
 
 def siege_local(limit: float | None):
     """Nexin Siege for a play test: a shorter match, and its times."""
-    from arcade.games import siege, siege_modes
+    from arcade.games import siege, siege_data, siege_modes
+    siege_data.MONEY = float(os.environ.get("SIEGE_MONEY") or siege_data.MONEY)
     start, step, text = siege_modes.Flags.__init__, siege.Game.step, siege.Game.view_text
     spent = {"step": [], "update": []}
 

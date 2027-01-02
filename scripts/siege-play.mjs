@@ -7,6 +7,10 @@
 //   --tabs   the same player opens the game a second time
 //   --limit  two players to the time limit (shortened), one of them leaving and coming back
 //   --again  the page is reloaded in a match, then the server dies and a new one starts
+//   --shop   opens the shop and the classes, buys with real clicks, changes class
+//            (with --money 3000: loads up until it can't move, and leaves something)
+//   --heal   a medic heals itself; with a medkit too
+//   --blast  a heavy with its rockets and grenades, and a rifleman's grenades, among bots
 //   --full   twelve players plus bots up to 24
 // Usage: node scripts/siege-play.mjs --look --out DIR [--python PATH] [--w 1920 --h 1080] [--ping 100] [--flags 3]
 import { spawnSync as harnessSpawn } from "node:child_process";
@@ -24,18 +28,18 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) => (has(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const settings = { flags: Number(opt("--flags", 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") ? 0 : has("--full") ? 24 : 12 };
+const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") ? 0 : has("--full") ? 24 : 12 };
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 let session = "";
 const serve = () => { const b = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-siege", String(port)], { cwd: path.join(root, "arcade-backend"),
-  env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), LOCAL_SETTINGS: JSON.stringify(settings), SIEGE_TIME_S: has("--limit") ? "45" : "" }, stdio: ["ignore", "pipe", "inherit"] });
+  env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), LOCAL_SETTINGS: JSON.stringify(settings), SIEGE_TIME_S: has("--limit") ? "45" : "", SIEGE_MONEY: opt("--money", has("--blast") ? "3000" : "") }, stdio: ["ignore", "pipe", "inherit"] });
   b.stdout.on("data", (d) => { process.stdout.write(d); session = /session ([0-9a-f-]{36})/.exec(String(d))?.[1] ?? session; }); return b; };
 let back = serve();
 const dev = await devServer(), c = chrome(["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost"]); // no name resolves: a way back leads to the live launcher, and nothing here may reach it
 let bad = 0; const check = (what, ok, more = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what} ${more}`); if (!ok) bad++; };
 const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (await f()) return true; return false; };
-const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", r: "KeyR", S: "ShiftLeft", 1: "Digit1", 2: "Digit2", 3: "Digit3", 4: "Digit4" };
+const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", r: "KeyR", q: "KeyQ", g: "KeyG", f: "KeyF", e: "KeyE", b: "KeyB", c: "KeyC", S: "ShiftLeft", 1: "Digit1", 2: "Digit2", 3: "Digit3", 4: "Digit4" };
 // in the page: half the ping each way on its socket, its errors, and the next place on the way to (x, y)
 const INSIDE = `window.__errors=[];addEventListener('error',e=>__errors.push(String(e.message)));const ce=console.error;console.error=(...a)=>{__errors.push(a.map(String).join(' '));ce(...a)};
 {const W0=window.WebSocket,half=${ping / 2};if(half)window.WebSocket=class extends W0{constructor(...a){super(...a);this.__in=0}
@@ -57,6 +61,7 @@ async function page(name, url) {
   const p = { name, js, down: new Set(), x: W / 2, y: H / 2,
     key: (k, on) => { if (on === p.down.has(k)) return; if (on) p.down.add(k); else p.down.delete(k); return s("Input.dispatchKeyEvent", { type: on ? "rawKeyDown" : "keyUp", code: CODES[k], key: k }); },
     over: (x, y) => { p.x = Math.max(2, Math.min(W - 2, x)); p.y = Math.max(95, Math.min(H - 200, y)); return s("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y, buttons: p.fires ? 1 : 0 }); },
+    point: (x, y) => { p.x = x; p.y = y; return s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); }, press: async (x, y) => { for (const type of ["mousePressed", "mouseReleased"]) { await s("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 }); await sleep(50); } },
     fire: (on) => { if (!!p.fires === on) return; p.fires = on; return s("Input.dispatchMouseEvent", { type: on ? "mousePressed" : "mouseReleased", x: p.x, y: p.y, button: "left", buttons: on ? 1 : 0, clickCount: 1 }); },
     shot: async (f) => fs.writeFileSync(path.join(out, `${f}.png`), Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64")),
     go: (u) => leave(s("Page.navigate", { url: u })), reload: () => leave(s("Page.reload")), asked: async () => { const h = await soon(s("Page.getNavigationHistory")); return h ? h.entries[h.currentIndex].url : ""; },
@@ -144,11 +149,68 @@ async function again() {
   check("nobody walks on in a match that is gone", p1.alive && Math.hypot(p2.x - p1.x, p2.y - p1.y) < 0.05, `${Math.hypot(p2.x - p1.x, p2.y - p1.y).toFixed(2)} m`); await fine(ann);
   const old = session; back = serve(); await until(() => session !== old, 20000); await sleep(1500); ann.down.clear(); await ann.go(at(session)); await arrive(ann); check("a new match on the new server works", (await ann.now()).t < 15); await ann.shot("a3-new-match"); await fine(ann);
 }
+const have = (p) => p.js("(()=>{const q=__siege.me,k=q.pack;return {job:k.job,armour:k.armour,guns:k.guns.map(g=>[...g]),hold:k.hold,bought:[...k.bought],money:k.money,grenades:k.grenades,kits:k.kits,kg:k.kg,over:k.over,hp:q.health,heal:q.s.heal,energy:q.s.energy,booms:__siege.perf.booms}})()");
+const tap = async (p, k) => { await p.key(k, true); await sleep(70); await p.key(k, false); await sleep(250); };
+/** a real click on the middle of the first thing that matches, by the words in it */
+async function click(p, sel, words = "") {
+  const at = await p.js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(x=>x.getClientRects().length&&x.innerText.includes(${JSON.stringify(words)}));if(!e)return null;const b=e.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;return [x,y,e.contains(document.elementFromPoint(x,y))]})()`);
+  if (!at) return false; await p.point(at[0], at[1]); await sleep(120); await p.press(at[0], at[1]); await sleep(350); return at[2];
+}
+/** the popover lies whole over the play view, and nothing in it is cut off */
+const fits = (p, sel) => p.js(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}),b=e.getBoundingClientRect(),c=document.querySelector('canvas').getBoundingClientRect(),bad=[];if(b.top<c.top||b.bottom>c.bottom||b.left<c.left||b.right>c.right)bad.push('outside '+[b.top-c.top,c.bottom-b.bottom].map(Math.round));for(const x of e.querySelectorAll('*'))if(x.scrollWidth>x.clientWidth+1&&getComputedStyle(x).display!=='inline'&&x.clientWidth)bad.push(x.className+': '+x.textContent.slice(0,40)+' '+x.scrollWidth+'>'+x.clientWidth);if(e.scrollHeight>e.clientHeight+1)bad.push('too high');return bad.join('; ')})()`);
+const isOpen = (p, sel) => p.js(`!document.querySelector(${JSON.stringify(sel)}).hidden`);
+async function shop() {
+  const ann = await page("Test Ann"); await arrive(ann); await sleep(700); const b0 = await box(ann); check("nothing opens by itself", !(await isOpen(ann, ".sg-shop")) && !(await isOpen(ann, ".sg-classes")));
+  check("the HUD says what to do first", /one click buys all you need/.test(await ann.text())); const h0 = await have(ann); await tap(ann, "b"); check("B opens the shop", await isOpen(ann, ".sg-shop")); await ann.shot("s1-shop"); let cut = await fits(ann, ".sg-shop"); check("the shop fits", !cut, cut);
+  check("a click lands on the ready-made set", await click(ann, ".sg-set")); await sleep(300); let h = await have(ann); check("one click buys the set", h.armour === "combat" && h.grenades === 4 && h.kits === 1 && h.money < 20, JSON.stringify(h)); await ann.shot("s2-bought"); const ammo = h.guns[0][1];
+  await ann.js("__siege.me.pack.money"); check("no shot was fired by that click", ammo === 30);
+  await tap(ann, "c"); check("C changes to the classes", (await isOpen(ann, ".sg-classes")) && !(await isOpen(ann, ".sg-shop"))); await ann.shot("s3-classes"); cut = await fits(ann, ".sg-classes"); check("the classes fit", !cut, cut);
+  await click(ann, ".sg-job", "Heavy"); await sleep(300); h = await have(ann); check("a click makes you a heavy who keeps his armour", h.job === "heavy" && h.armour === "combat", JSON.stringify(h)); await ann.shot("s4-heavy"); await tap(ann, "b"); await ann.shot("s5-heavy-shop"); cut = await fits(ann, ".sg-shop"); check("the heavy's shop fits", !cut, cut); await tap(ann, "b"); check("B closes it", !(await isOpen(ann, ".sg-shop")));
+  check("no box of the HUD moved or changed size", (await box(ann)) === b0, await box(ann));
+  await tap(ann, "c"); await click(ann, ".sg-job", "Rifleman"); await tap(ann, "b"); const p0 = await ann.now(); void h0;
+  await ann.key("w", true); await sleep(200); const open = await isOpen(ann, ".sg-shop"); let out = false; for (let i = 0; i < 120 && !out; i++) { await act(ann, 50, 50, { fight: false }); out = !(await ann.js("__siege.M().isHaven(Math.floor(__siege.pos().x),Math.floor(__siege.pos().y))")); await sleep(50); } await sleep(300);
+  check("it closes when you walk out", open && out && !(await isOpen(ann, ".sg-shop")), JSON.stringify(p0)); await tap(ann, "b"); await sleep(200); check("outside B only tells you where", !(await isOpen(ann, ".sg-shop")) && /No shop here/.test(await ann.text())); await ann.shot("s6-outside"); await ann.key("w", false); await fine(ann);
+}
+async function rich() { // more than he can carry
+  const ann = await page("Test Ann"); await arrive(ann); await sleep(500); await tap(ann, "b"); for (const w of ["Plate armour", "Battle rifle", "Shotgun"]) { await click(ann, ".sg-card", w); if (w === "Shotgun") await ann.shot("r1-heavy-load"); }
+  for (let i = 0; i < 9; i++) await click(ann, ".sg-card", "Grenade"); let h = await have(ann); check("too much weight is allowed, and said plainly", h.over > 0.05 && /Too heavy/.test(await ann.text()), `${h.kg} kg`); await ann.shot("r2-too-heavy"); await tap(ann, "b"); await ann.over(W / 2 + 200, 300);
+  let p = await ann.now(); await ann.key("w", true); await sleep(1200); let q = await ann.now(); const slow = Math.hypot(q.x - p.x, q.y - p.y) / 1.2; await ann.shot("r3-walks-slowly"); check("he is clearly slower", slow < 3.4, `${slow.toFixed(1)} m/s`); await ann.key("w", false);
+  await tap(ann, "b"); for (let i = 0; i < 14 && (await have(ann)).over < 0.5; i++) { await click(ann, ".sg-card", "Medkit"); if ((await have(ann)).over < 0.5) await click(ann, ".sg-card", "Magazine"); if ((await have(ann)).over < 0.5) await click(ann, ".sg-card", "Submachine"); } h = await have(ann);
+  await tap(ann, "b"); if (await isOpen(ann, ".sg-shop")) await tap(ann, "b"); await sleep(900); p = await ann.now(); await ann.key("w", true); await sleep(1000); q = await ann.now(); await ann.shot("r4-stuck"); check("far over his limit he can't move", h.over >= 0.5 && Math.hypot(q.x - p.x, q.y - p.y) < 0.2 && /Too heavy to move/.test(await ann.text()), `${h.kg} kg, ${Math.hypot(q.x - p.x, q.y - p.y).toFixed(2)} m`); await ann.key("w", false);
+  await tap(ann, "b"); await ann.js("0"); const at = await ann.js("(()=>{const e=[...document.querySelectorAll('.sg-card')].find(x=>x.innerText.includes('Plate')),b=e.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()"); await ann.point(...at); await sleep(200); await ann.shot("r5-leave"); await click(ann, ".sg-card:hover .sg-put"); h = await have(ann); check("he can leave something behind", h.armour === null && h.over < 0.5, JSON.stringify(h)); await fine(ann);
+}
+async function heal() {
+  const ann = await page("Test Ann"); await arrive(ann); await sleep(400); await tap(ann, "c"); await click(ann, ".sg-job", "Medic"); await tap(ann, "b"); await click(ann, ".sg-set"); await tap(ann, "b"); let h = await have(ann); check("a medic with the set", h.job === "medic" && h.kits === 3, JSON.stringify(h)); await ann.shot("h1-medic");
+  const end = Date.now() + 110000; let healed = 0, kit = 0, was = 0;
+  while (Date.now() < end && (!healed || !kit)) {
+    const n = await act(ann, n0(ann)[0], n0(ann)[1]); ann.flag = n.flag; h = await have(ann);
+    if (n.alive && n.hp < 75 && !n.foes.length) {
+      await ann.fire(false); await ann.key("w", false); was = (await have(ann)).hp;
+      if (!healed) { await ann.key("e", true); await sleep(1100); h = await have(ann); if (h.hp > was + 1) { healed = h.hp - was; await ann.shot("h2-heals-itself"); check("the energy goes with it", h.energy < 99, String(h.energy)); } await ann.key("e", false); }
+      else { const k = h.kits; if (k) { await tap(ann, "f"); await sleep(900); h = await have(ann); if (h.kits < k && h.hp > was) { kit = h.hp - was; await ann.shot("h3-medkit"); } } }
+    }
+    await sleep(60);
+  }
+  check("E heals", healed > 0, `${healed} in 1.1 s`); check("F uses a medkit", kit > 0, `${kit} in 1.1 s`); await fine(ann);
+}
+async function blast() {
+  const ann = await page("Test Ann"); await arrive(ann); await sleep(400); await tap(ann, "c"); await click(ann, ".sg-job", "Heavy"); await tap(ann, "b"); await click(ann, ".sg-set"); await click(ann, ".sg-set"); await click(ann, ".sg-card", "Medkit"); let h = await have(ann); console.log(JSON.stringify(h)); await ann.shot("b0-pack"); await tap(ann, "b"); await tap(ann, "q"); await ann.shot("b0-launcher");
+  const end = Date.now() + Number(opt("--secs", 100)) * 1000; let i = 0, threw = 0, rockets = 0;
+  while (Date.now() < end && i < 14) {
+    const n = await act(ann, n0(ann)[0], n0(ann)[1]); ann.flag = n.flag; const g = await have(ann); if (n.alive && g.guns[g.hold]?.[0] === 2 && g.guns.some((q) => q[0] === 7 && q[1] + q[2] > 0)) await tap(ann, "q"); const b0 = (await have(ann)).booms, foe = n.foes.map((f) => Math.hypot(f[0] - n.x, f[1] - n.y)).sort((a, b) => a - b)[0];
+    if (n.alive && foe < 12) {
+      if (foe < 8 && (await have(ann)).grenades && threw <= rockets) { await ann.fire(false); await ann.key("g", true); await sleep(60); await ann.key("g", false); threw++; await sleep(480); await ann.shot(`b1-throw-${i}`); } else rockets++;
+      for (let t = 0; t < 34; t++) { const b = (await have(ann)).booms; if (b > b0) { await ann.shot(`b2-boom-${i++}`); break; } await sleep(45); }
+    }
+    await sleep(40);
+  }
+  check("rockets and grenades went off in view", (await have(ann)).booms > 4, `${(await have(ann)).booms}, thrown ${threw}`); await numbers(ann); await fine(ann);
+}
 async function full() {
   const ps = []; for (let i = 0; i < 12; i++) ps.push(await page(i ? `Test ${["", "Bo", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ida", "Jon", "Kim", "Lee"][i]}` : "Test Ann"));
   await arrive(...ps); const end = Date.now() + Number(opt("--secs", 60)) * 1000; let k = 0;
   while (Date.now() < end) { await Promise.all(ps.map(async (p) => { p.flag = (await act(p, ...n0(p), { sprint: true })).flag; })); if (++k % 30 === 0) await ps[0].shot(`f-${String(k / 30).padStart(2, "0")}`); await sleep(40); }
   console.log("people", await ps[0].js("[...__siege.people.values()].map(p=>p.name+':'+p.team).join(' ')")); for (const p of ps.slice(0, 3)) await numbers(p); for (const p of ps) await fine(p);
 }
-try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
+try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--blast")) await blast(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);
