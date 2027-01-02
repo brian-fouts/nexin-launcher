@@ -8,3 +8,4 @@ ground, ground-n: Rocky Trail, Amal Kumar, Poly Haven https://polyhaven.com/a/ro
 
 The walls, furniture, rocks, flag, turrets, sensor, barricade, armoured car and its workshop, every gun, tool, grenade, rocket, kit, armour and ammunition box are our own models, and the
   shop pictures (siege/items) are renders of them.
+smoke: our own. Four heaps of balls made and baked in Blender by our script; the smoke itself moves in the page.

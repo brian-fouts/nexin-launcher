@@ -423,6 +423,27 @@ Art director, 2027-01-02, after the owner's words of that day ([Owner answers](.
 11. Four clouds, two blasts, two pulses and 40 men: inside the limits above, 60 frames a second with the processor slowed four times, and at most 4 draw calls more than today.
 12. Nothing over the play area, HUD size unchanged, credits in.
 
+## Step 6c's art as built (artist, 2027-01-02)
+
+First part: both grenades, the smoke, the pulse. The blast and the sounds follow.
+
+- **Files.** `siegeArtSmoke.ts` (the cloud), `siegeArtPulse.ts` (the front), `siegeArtDebris.ts` (clods, flakes, grit, chips): shared, in
+  the `test_shared_art.sh` list. Small changes in `siegeKitShimmer.ts` (four places that bend the floor outward, `shove`),
+  `siegeArtBlasts.ts` (`SiegeFlyers`: kinds, bounces, the thread of smoke, `flung`), `siegeArtGuns.ts`, `siegeSoldier.ts`, `siegeCrowd.ts`.
+  Menagerie: "Nexin Siege: grenades, smoke and pulse" (`siegeArtNades.ts`).
+- **For the page** (`SiegeScene`): `grenade(id, x, y, height, "frag" | "smoke")`; `smoke(id, { x, y, r, age, left })` each frame and then no
+  more; `inSmoke(2 | null)` each frame; `pulse(id, x, y, r, seconds)`, r from his middle (the reach from his edge plus his own radius);
+  `flung(kind, x, y, dx, dy)`; `soldier()` takes `choking`; `threw(id, kind?)`: without a kind his hand holds a frag grenade.
+  Pictures: `grenade-frag`, `grenade-smoke`, `pulse`. The old `grenade` picture goes when the shop no longer asks for it.
+- **Cloud.** One draw call for all. 19 lumps each for the newest four clouds, a floor sheet for every one of up to eight. Each pixel
+  knows how far inside the true edge it is (64 ways, as `blast()` and the server), so the drawn edge is the edge that hides, walls
+  included. It writes the depth at which the eye leaves the cloud: men in it are covered, a man or wall on this side stands in
+  front. Muzzle flashes inside aren't drawn, shots are. Four clouds at 1920 x 1080: 2.7 layers a pixel on average, 0.27 screens in
+  all, 0.1 ms of script (0.6 at worst with 4x slowdown).
+- **Pulse.** Out in 0.12 s, hangs until `seconds`, gone 0.2 s later. It is laid over whatever his arms do, as recoil is, so a reload goes on.
+- **Differs from the brief.** The grenade is in his right hand until it leaves, because the throw clip throws with the right; the gun waits
+  in his left. A heavy pushes his gun out with both arms, since it needs both. Cuffs are drawn on the ten men nearest the middle only.
+
 ## The dropship (step 7b), brief for the artist
 Everybody starts here and comes back here when he dies. In the middle "a big glowing white pit that represents the teleporter" (owner). Rules: [Rules: the dropship](../arcade/nexin-siege.md); limits: [tech](../tech/nexin-siege.md). Same camera, scale and even light as the map.
 

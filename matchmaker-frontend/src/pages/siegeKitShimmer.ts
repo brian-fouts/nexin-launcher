@@ -9,6 +9,12 @@ export const SHIMMERS = 4, FORGET_S = 0.3, EASE_S = 0.25
 /** how strong each of the three steps is */
 const STEP = [0, 0.75, 0.88, 1] as const
 
+/** pulses that bend the floor at once (siegeArtPulse.ts), in places of their own: they never take a shimmer's away */
+export const SHOVES = 4
+const shoves = Array.from({ length: SHOVES }, () => new THREE.Vector4()), pushed = { value: 0 }
+/** place `i`: the air's front is `front` metres out from (x, z); `k` -1 to 1: how strongly the floor behind it is bent outward */
+export function shove(i: number, x: number, z: number, front: number, k: number): void { shoves[i].set(x, z, front, k); pushed.value = shoves.some((s) => s.w !== 0) ? SHOVES : 0 }
+
 // x, z, strength, a turn of its own. One set for the page: there is one match at a time
 const spots = Array.from({ length: SHIMMERS }, () => new THREE.Vector4()), now = { value: 0 }, many = { value: 0 }
 
@@ -17,11 +23,11 @@ export function bends(m: THREE.Material): void {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey()
   m.onBeforeCompile = (s, r) => {
     was.call(m, s, r)
-    s.uniforms.uShim = { value: spots }; s.uniforms.uShimT = now; s.uniforms.uShimN = many
+    s.uniforms.uShim = { value: spots }; s.uniforms.uShimT = now; s.uniforms.uShimN = many; s.uniforms.uShove = { value: shoves }; s.uniforms.uShoveN = pushed
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vShimW;').replace('#include <project_vertex>', '#include <project_vertex>\n vShimW = (modelMatrix * vec4(transformed, 1.)).xyz;')
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform vec4 uShim[${SHIMMERS}]; uniform float uShimT; uniform int uShimN; varying vec3 vShimW;
+uniform vec4 uShim[${SHIMMERS}]; uniform float uShimT; uniform int uShimN; uniform vec4 uShove[${SHOVES}]; uniform int uShoveN; varying vec3 vShimW;
 float shimLight; vec2 shimPx;
 void shimmer() {
   shimLight = 1.; shimPx = vec2(0.);
@@ -33,6 +39,10 @@ void shimmer() {
     float p = sin(v * 11. - t * 1.9 + sin(u * 9. + t) * 1.3), q = cos(u * 13. + t * 1.3 + sin(v * 7. - t * .8) * 1.6);
     shimPx += vec2(p, q) * 6. * a; shimLight += (.24 + clamp(p * .85 + q * .55, -1., 1.) * .7) * a;
   }
+  if (uShoveN > 0 && vShimW.y < .4) { float mPx = max(1e-4, length(vec2(dFdx(vShimW.x), dFdy(vShimW.x)))); // metres a pixel
+    for (int i = 0; i < ${SHOVES}; i++) { vec4 s = uShove[i]; vec2 d = vShimW.xz - s.xy; float l = length(d); if (s.w == 0. || l > s.z || l < .05) continue;
+      float a = smoothstep(0., .25, s.z - l) * smoothstep(.1, .9, l) * s.w, w = sin(l * 7. - s.z * 9.); // the pattern goes outward, in waves behind the front
+      shimPx += vec2(-d.x, d.y * .866) / l * (.24 + .12 * w) * a / mPx; shimLight += (.16 * w + .06) * a; } }
 }`)
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>
 #ifdef USE_MAP

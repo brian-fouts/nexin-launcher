@@ -102,3 +102,21 @@ export function clearAt(x: number, z: number, r = 0.35): boolean {
   for (let i = 0; i < 12; i++) { const a = (i / 12) * 2 * Math.PI; if (solidAt(x + Math.sin(a) * r, z + Math.cos(a) * r, true)) return false }
   return ROCKS.every(([a, b, q]) => Math.hypot(a - x, b - z) > q * 1.25 + r)
 }
+
+/** what the entry of the grenades, the smoke and the pulse plays (siegeArtNades.ts) */
+export const NADE_ACTIONS = ['frag', 'smoke', 'inside', 'pulse'] as const
+export type NadeAction = (typeof NADE_ACTIONS)[number]
+export const NADE_S: Record<NadeAction, number> = { frag: 3.6, smoke: 15, inside: 9, pulse: 3 }
+export const NADE_LABELS: Record<string, string> = { show: 'Both grenades, side by side', idle: 'Stand still', frag: 'Throw a frag grenade off a wall', smoke: 'Smoke grenade, start to end', inside: 'Your own view inside smoke', pulse: 'Throw a grenade back with the pulse' }
+/** the game's numbers: the cloud's radius, seconds and growth, your sight in it, the pulse's reach from his middle and its seconds */
+export const CLOUD = { r: 3.5, s: 10, grow: 1, sight: 2 } as const, PULSE = { r: 3.35, s: 0.2 } as const
+/** a cloud's radius `age` s after it began */
+export const cloudR = (age: number): number => CLOUD.r * Math.min(1, Math.max(0, age) / CLOUD.grow)
+/** the wall along the back of that stage */
+export const WALL_Z = -4
+/** where the thrown one is `t` s after it left the hand: into the wall, back off it, and rolling out. From his hand at (0, 2.6) */
+export function thrownAt(t: number, can: boolean): { x: number; y: number; z: number } {
+  const v = can ? 7.5 : 8, hit = (2.6 - (WALL_Z + 0.15)) / v, back = can ? 3.2 : 4.6, z = t < hit ? 2.6 - v * t : WALL_Z + 0.15 + back * (1 - Math.exp(-(t - hit) * 2.2)) / 2.2 * 1.9
+  const a = 1.5 + 2.9 * t - 4.9 * t * t, b = t - 0.95
+  return { x: 0.35 * t, y: Math.max(0, t < 0.95 ? a : b < 0.3 ? 1.5 * b - 5 * b * b : 0), z }
+}

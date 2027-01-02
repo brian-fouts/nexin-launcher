@@ -55,7 +55,7 @@ drag_py; check "fangDragMath.ts DRAG_SPEED / DRAG_TURN_DPS equal fang_vampire.py
 # the animation state graphs (plan "Animation state graphs", cto AG5): the Menagerie's original, the games' copy
 cmp -s "$ROOT/matchmaker-frontend/src/pages/animGraph.ts" "$ROOT/arcade-frontend/src/art/animGraph.ts"; check "arcade-frontend/src/art/animGraph.ts is the shared copy" 0 $?
 # Nexin Siege's soldier, base kit and shots (docs/art/nexin-siege.md step 1): the Menagerie's original, the game's copy
-for f in siegeSoldier.ts siegeSoldierGraph.ts siegeSoldierMotion.ts siegeSoldierClips.json siegeKit.ts siegeKitFlag.ts siegeKitGeometry.ts siegeArtShots.ts siegeArtGuns.ts siegeArtBlasts.ts siegeKitBuilt.ts siegeArtCar.ts siegeKitShimmer.ts siegeArtScope.ts siegeStickMan.fixture.ts; do
+for f in siegeSoldier.ts siegeSoldierGraph.ts siegeSoldierMotion.ts siegeSoldierClips.json siegeKit.ts siegeKitFlag.ts siegeKitGeometry.ts siegeArtShots.ts siegeArtGuns.ts siegeArtBlasts.ts siegeKitBuilt.ts siegeArtCar.ts siegeKitShimmer.ts siegeArtScope.ts siegeArtSmoke.ts siegeArtPulse.ts siegeArtDebris.ts siegeStickMan.fixture.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
 # (the arcade leaves these out of /preload.json: arcade-frontend/src/art/siegeFiles.ts)

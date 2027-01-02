@@ -2,11 +2,14 @@
 // it lies on the floor under the soldiers, so nobody is ever hidden by it, and a blast's torn edge is exactly as far as
 // it hurts, cut off where a wall stands. Fixed pools: nothing is made while it runs.
 import * as THREE from 'three'
+import type { GrenadeName } from './siegeArtGuns'
 
-export const BLASTS = 10, PUFFS = 160, BLAST_S = 0.5, FULL_S = 0.08, PUFF_S = 0.6
+export const BLASTS = 10, PUFFS = 224, BLAST_S = 0.5, FULL_S = 0.08, PUFF_S = 0.6
 const SEG = 64
+/** a puff's grey that means the smoke grenade's own yellow-green */
+export const SMOKE_GREY = 3
 /** a grenade is drawn this much over its model's size, which is twice life size: a dozen pixels, or nobody would see it */
-const GRENADE = 1.7
+export const GRENADE = 1.7
 /** how far a thing at a height above the floor is drawn up the screen by a camera 60 degrees down, metres of floor */
 const UP_SCREEN = 1 / Math.tan(Math.PI / 3)
 
@@ -56,7 +59,7 @@ void main() { float t = vH.z / ${BLAST_S.toFixed(2)}, r = length(vH.xy), a = ata
       transparent: true, depthWrite: false,
       vertexShader: 'attribute vec4 at; attribute vec2 look; varying vec2 vP; varying vec2 vL; varying float vS; void main() { vP = position.xz; vL = look; vS = at.x * 7. + at.z * 3.; gl_Position = projectionMatrix * viewMatrix * vec4(at.xyz + position * at.w, 1.); }',
       fragmentShader: `varying vec2 vP; varying vec2 vL; varying float vS; ${NOISE}
-void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard; gl_FragColor = vec4(vL.x > 1. ? vec3(.42, .29, .19) * (vL.x - .5) : vec3(vL.x), a);
+void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard; gl_FragColor = vec4(vL.x > 2.5 ? vec3(.30, .32, .15) : vL.x > 1. ? vec3(.42, .29, .19) * (vL.x - .5) : vec3(vL.x), a);
 #include <colorspace_fragment>
 }`.replace('void main()', 'float look_() { float r = length(vP); return vL.x < .03 ? 1. - smoothstep(.55, 1., r) : (1. - smoothstep(.25, .95, r + (n2(vP * 2.3 + vS) - .5) * .5)); }\nvoid main()') }))
     this.puffs.renderOrder = 3
@@ -77,7 +80,7 @@ void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard;
     this.pos.needsUpdate = this.how.needsUpdate = true
     for (let i = 0; i < 7; i++) { const a = this.r() * 6.283, d = Math.sqrt(this.r()) * r * 0.55; this.puff(x + Math.cos(a) * d, 0, z + Math.sin(a) * d, 0.4 + this.r() * 0.35, 0.16, 0.3, 0.8) }
   }
-  /** a little smoke at a height: seen where it is, but drawn on the floor, under everybody. A grey over 1 is dust, the earth's colour. `over`: really up there, so the car it rises from doesn't cover it */
+  /** a little smoke at a height: seen where it is, but drawn on the floor, under everybody. A grey over 1 is dust, the earth's colour; SMOKE_GREY the smoke grenade's. `over`: really up there, so the car it rises from doesn't cover it */
   puff(x: number, y: number, z: number, size: number, grey = 0.55, alpha = 0.4, life = PUFF_S, over = false): void { this.p.set([x, over ? z : z - y * UP_SCREEN, size, grey, alpha, 0, life, over ? y : 0.1], (this.pi++ % PUFFS) * 8) }
   /** the shadow straight under something in the air, this frame only: smaller and fainter the higher it is */
   under(x: number, z: number, height: number, size = 0.26): void { if (this.sn < 32) { const k = 1 / (1 + height * 0.35); this.shade.set([x, z, size * (0.55 + 0.45 * k), 0.62 * k + 0.1], this.sn++ * 4) } }
@@ -103,32 +106,44 @@ void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard;
   dispose(): void { for (const m of [this.fan, this.puffs]) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } this.root.removeFromParent() }
 }
 
+/** m and s a flung grenade hops over its way; s a flung rocket takes to come round */
+const HOP = 0.5, HOP_S = 0.35, KINK_S = 0.14
 /** How a thrown grenade turns and a rocket smokes, whoever moves them: tell it where each is every frame. */
 export class SiegeFlyers {
-  private of = new Map<string, { x: number; y: number; z: number; turn: number; way: number; left: number; seen: number }>()
+  private of = new Map<string, { x: number; y: number; z: number; turn: number; way: number; left: number; seen: number; dx: number; dz: number; trail: number; flung: number; fx: number; fz: number }>()
+  /** a grenade struck something and comes off it along (dx, dz) */
+  onBounce: (x: number, y: number, z: number, dx: number, dz: number, kind: GrenadeName) => void = () => {}
   private t = 0
   private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private e = new THREE.Euler(); private v = new THREE.Vector3(); private s = new THREE.Vector3()
   constructor(private fx: SiegeBlasts) {}
   /** a grenade `height` metres up: tumbles end over end in the air, rolls on the floor, lies still when it does */
-  grenade(id: string, x: number, height: number, z: number, out: THREE.Matrix4): THREE.Matrix4 {
-    const g = this.step(id, x, height, z), flat = height < 0.05
-    if (g.left > 1e-3) { g.way = Math.atan2(x - g.x, z - g.z); g.turn += flat ? g.left / 0.12 : g.left * 2.6 }
-    this.move(g, x, height, z); this.fx.under(x, z, height)
+  grenade(id: string, x: number, height: number, z: number, out: THREE.Matrix4, kind: GrenadeName = 'grenade-frag'): THREE.Matrix4 {
+    const g = this.step(id, x, height, z), flat = height < 0.05, can = kind === 'grenade-smoke', hop = g.flung < HOP_S ? HOP * Math.sin((g.flung / HOP_S) * Math.PI) : 0
+    if (g.left > 1e-3) {
+      const dx = (x - g.x) / g.left, dz = (z - g.z) / g.left
+      if (g.left > 0.03 && dx * g.dx + dz * g.dz < 0.5 && (g.dx || g.dz) && g.flung > 0.1) this.onBounce(g.x, height + 0.12, g.z, dx, dz, kind)
+      g.way = Math.atan2(dx, dz); g.dx = dx; g.dz = dz; g.turn += (flat ? g.left / 0.12 : g.left * (can ? 1.5 : 2.6)) * (g.flung < 0.5 ? 2 : 1)
+      if (can) for (g.trail += g.left; g.trail > 0.15; g.trail -= 0.15) this.fx.puff(x - dx * g.trail, height + 0.12, z - dz * g.trail, 0.1, SMOKE_GREY, 0.42, 0.4, true)
+    } else if (can && flat && (g.trail += 0.02) > 0.06) { g.trail = 0; this.fx.puff(x + Math.sin(g.way) * 0.25, 0.16, z + Math.cos(g.way) * 0.25, 0.16, SMOKE_GREY, 0.5, 0.35, true) } // it spits before it goes off
+    this.move(g, x, height, z); this.fx.under(x, z, height + hop, can ? 0.3 : 0.26); height += hop
     // on the floor it rolls on its side, across the way it goes; in the air it goes head over heels
-    this.q.setFromEuler(this.e.set(0, g.way, 0)); this.q2.setFromEuler(flat ? this.e.set(g.turn, 0, Math.PI / 2, 'XZY') : this.e.set(g.turn, 0, 0.35, 'XYZ')); this.e.order = 'XYZ'
+    this.q.setFromEuler(this.e.set(0, g.way, 0)); this.q2.setFromEuler(flat ? this.e.set(g.turn, 0, Math.PI / 2, 'XZY') : this.e.set(g.turn, 0, can ? 0.08 : 0.35, 'XYZ')); this.e.order = 'XYZ'
     return out.compose(this.v.set(x, height + 0.12, z), this.q.multiply(this.q2), this.s.setScalar(GRENADE))
   }
   /** a rocket at shot height, flying along (dx, dz) */
   rocket(id: string, x: number, y: number, z: number, dx: number, dz: number, out: THREE.Matrix4): THREE.Matrix4 {
-    const g = this.step(id, x, y, z), l = Math.hypot(dx, dz) || 1
+    const g = this.step(id, x, y, z); let l = Math.hypot(dx, dz) || 1
+    if (g.flung < KINK_S) { const k = 1 - g.flung / KINK_S, a = dx / l, b = dz / l; dx = a + (g.fx - a) * k; dz = b + (g.fz - b) * k; l = Math.hypot(dx, dz) || 1 } else { g.dx = dx / l; g.dz = dz / l } // flung: it comes round, not at once
     g.way += g.left; while (g.way > 0.16) { g.way -= 0.16; const b = 0.32 + g.way; this.fx.puff(x - (dx / l) * b, y, z - (dz / l) * b, 0.13, 0.62, 0.5) }
     g.turn += g.left * 0.8; this.move(g, x, y, z)
     this.q.setFromEuler(this.e.set(0, Math.atan2(dx, dz), 0)); this.q2.setFromEuler(this.e.set(0, 0, g.turn))
     return out.compose(this.v.set(x - (dx / l) * 0.58, y, z - (dz / l) * 0.58), this.q.multiply(this.q2), this.s.setScalar(1.45)) // its nose is the real place
   }
-  private step(id: string, x: number, y: number, z: number) { let g = this.of.get(id); if (!g) { g = { x, y, z, turn: 0, way: 0, left: 0, seen: 0 }; this.of.set(id, g) } g.left = Math.hypot(x - g.x, z - g.z); g.seen = this.t; return g }
+  /** a pulse threw the one nearest to (x, z) another way: it spins faster and a grenade hops */
+  flung(x: number, z: number): void { let b: { flung: number; fx: number; fz: number; dx: number; dz: number } | null = null, d = 1.5; for (const g of this.of.values()) { const e = Math.hypot(g.x - x, g.z - z); if (e < d) { d = e; b = g } } if (b) { b.flung = 0; b.fx = b.dx; b.fz = b.dz } }
+  private step(id: string, x: number, y: number, z: number) { let g = this.of.get(id); if (!g) { g = { x, y, z, turn: 0, way: 0, left: 0, seen: 0, dx: 0, dz: 0, trail: 0, flung: 9, fx: 0, fz: 0 }; this.of.set(id, g) } g.left = Math.hypot(x - g.x, z - g.z); g.seen = this.t; return g }
   private move(g: { x: number; y: number; z: number }, x: number, y: number, z: number): void { g.x = x; g.y = y; g.z = z }
   /** once a frame: who wasn't told of since is gone */
-  update(): void { for (const [k, g] of this.of) if (g.seen < this.t) this.of.delete(k); this.t++ }
+  update(dt = 1 / 60): void { for (const [k, g] of this.of) { g.flung += dt; if (g.seen < this.t) this.of.delete(k) } this.t++ }
   clear(): void { this.of.clear() }
 }
