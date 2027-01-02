@@ -654,13 +654,8 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
 | 6c | **Grenades and the pulse** | A repelling pulse (heavies hold 2 charges, everyone else 1) that flings enemy projectiles away, grenades too. Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
 | 6d | **Supplies in buildings** | Ammo, grenades and pulse charges appear at random inside buildings nobody is in: seldom, but regularly | game-designer, game-dev, artist | same |
-<<<<<<< HEAD
 | 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; the white pit puts you at a random quiet point of today's map; the four safe areas go | game-dev, artist | same |
 | 7c | **Larger map, minerals and ammo packs** | Cinder Basin at 200 x 200 m; scarce minerals in five places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs | level-designer first (can start now), game-dev, artist, cto | same |
-=======
-| 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; you can teleport back up alive, 15 s after the last damage taken or shot fired; replaces the four safe areas | game-designer, game-dev, artist | same |
-| 7c | **Minerals and ammo packs** | Scarce minerals in a handful of places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs | game-designer, game-dev, artist | same |
->>>>>>> origin/work/siege-step5-release
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
 | 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |
 | 10 | **Version 1** | Tuned from real matches, speed and download limits met, listing picture and how-to done | all | all touched |
