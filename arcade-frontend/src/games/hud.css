@@ -792,7 +792,7 @@
 .sg-pop .shop-cell .nm { max-width: 100%; white-space: nowrap; font: 700 11.5px/14px system-ui, sans-serif; } .sg-pop .shop-cell .ln { max-width: 100%; white-space: nowrap; font: 10px/13px system-ui, sans-serif; color: #c9c0ab; }
 .sg-card.shop-cell .hot { font-size: 11px; } .sg-card.shop-cell .cost { font-size: 12px; line-height: 14px; }
 .sg-card.heavy .hot { color: #ff9a6c; } .sg-card.poor .sg-pic { filter: grayscale(.6) brightness(.75); } .sg-card.full .sg-pic { filter: grayscale(1) brightness(.6); }
-.sg-put { position: absolute; left: 2px; right: 2px; bottom: 2px; display: none; padding: 0; text-align: center; font: 700 11px/14px system-ui, sans-serif; color: var(--hud-text); background: rgba(20, 16, 10, .9); border: 1px solid var(--hud-brass); border-radius: 2px; }
+.sg-put { position: absolute; left: 8px; right: 8px; top: 18px; /* not in the middle, where you click to buy */ display: none; padding: 0; text-align: center; font: 700 11px/14px system-ui, sans-serif; color: var(--hud-text); background: rgba(20, 16, 10, .9); border: 1px solid var(--hud-brass); border-radius: 2px; }
 .sg-card:hover .sg-put:not([hidden]) { display: block; } .sg-put:hover { border-color: var(--hud-brass-hi); color: var(--hud-gold); }
 .sg-pop-kg { height: 20px; font: 600 14px/18px system-ui, sans-serif; font-variant-numeric: tabular-nums; } .sg-pop-kg.over { color: #ff9a6c; }
 .sg-kg { position: relative; height: 10px; border-radius: 2px; overflow: hidden; background: #0c0d0e; box-shadow: inset 0 1px 3px #000; }

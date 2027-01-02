@@ -228,6 +228,8 @@ describe("an infiltrator's wishes and his scope", () => {
     expect(scopeOut(0, 0)).toEqual({ x: 0, y: 0 }); expect(scopeOut(4, 0).x).toBeCloseTo(12.5); expect(scopeOut(0, -8).y).toBeCloseTo(-25); expect(Math.hypot(...Object.values(scopeOut(20, 9)) as [number, number])).toBeCloseTo(25);
   });
   it("sees through the scope what the server sends: far off, nothing near him, and comes back", () => {
+    const e = new Fog(M); e.stand(50.5, 1.5); e.dark.fill(1); expect([e.shade(50, -3), e.shade(-1, 50)]).toEqual([1, 1]); // past the edge as at the edge
+    e.scoped(true); for (let i = 0; i < 90; i++) e.update(1 / 60, 3, 3); expect(e.shade(20, 0)).toBe(1); expect(e.shade(20, -1)).toBeCloseTo(0.5, 2); expect(e.shade(20, -2)).toBeCloseTo(0, 2); expect(e.shade(-4, -4)).toBeCloseTo(0, 2); // through a scope gone within 2 m
     const f = new Fog(M);
     for (const [x, y, hex] of fixture.fars as [number, number, string][]) {
       f.stand(x + 0.5, y + 0.5); f.scoped(true); let bits = ""; for (let i = 0; i < M.size * M.size; i++) bits += f.sees(i % M.size, Math.floor(i / M.size)) ? 1 : 0;

@@ -346,6 +346,91 @@ def test_a_turret_loses_him_when_he_turns_invisible():
     assert t.target is None
 
 
+def solid(m, s):
+    """Is any of him inside something, or off the map?"""
+    from arcade.games.siege_move import push_out
+    return not (s.r <= s.x <= m.size - s.r and s.r <= s.y <= m.size - s.r) or push_out(m, s.x, s.y, s.r) != (s.x, s.y)
+
+
+def test_whoever_something_is_built_on_ends_up_on_free_floor_wherever_he_stood():
+    rng, done, walls = random.Random(5), 0, 0
+    for seed in (1, 2, 3):
+        g = game(2, seed)
+        e, o = engineer(g, "p1", 50, 50), spy(g)
+        w, m = g.field.works, g.map
+        floor = [(x, y) for y in range(m.size) for x in range(m.size) if m.ground >> y * (m.size + 1) + x & 1 and not m.is_haven(x, y)]
+        edge = [c for c in floor if {*c} & {0, 1, 98, 99}]
+        from arcade.games.siege_works import Built
+        for i in range(700):
+            x, y = rng.choice(edge if i % 3 == 0 and edge else floor)
+            key = rng.choice(list(D.BUILDS))
+            cells = ((x, y),) if D.BUILDS[key].cells == 1 else ((x, y), rng.choice(((x + 1, y), (x, y + 1))))
+            beside = [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if rng.random() < 0.3]
+            if any(c not in floor for c in cells):
+                continue
+            o.x, o.y = x + rng.uniform(0, 1), y + rng.uniform(0, 1)
+            if solid(m, o):
+                continue
+            for c in beside:  # other things of theirs around him
+                if c in floor and c not in cells and c not in w.at and math.hypot(c[0] + 0.5 - o.x, c[1] + 0.5 - o.y) > 1.2:
+                    w._set(Built(g.field.next_id(), "turret-gun", e, 0, (c,), 0.0, False))
+            was = o.x, o.y
+            if solid(m, o):
+                continue
+            b = w._set(Built(g.field.next_id(), key, e, 0, cells, 0.0, False))
+            assert not solid(m, o) and m.ground >> int(o.y) * (m.size + 1) + int(o.x) & 1, (cells, was)
+            walls += not g.field.clear(*was, o.x, o.y)
+            done += (o.x, o.y) != was
+            g.field.sight.field(int(o.x), int(o.y), False)
+            for q in list(w.all.values()):
+                w.raze(q, 2)
+            assert b.id not in w.all
+    assert done > 600 and walls == 0
+
+
+def test_whoever_is_built_on_with_nothing_free_near_him_goes_further_out():
+    from arcade.games.siege_map import WORKS
+    g = game(2)
+    e, o = engineer(g, "p1", 50, 90), spy(g, x=50.5, y=Y)
+    for y in range(int(Y) - 5, int(Y) + 6):
+        for x in range(44, 57):
+            if g.map.ground >> y * (g.map.size + 1) + x & 1:
+                g.map.put(x, y, WORKS)
+    from arcade.games.siege_works import Built
+    g.field.works._set(Built(g.field.next_id(), "turret-gun", e, 0, ((50, int(Y)),), 0.0, False))
+    assert not solid(g.map, o) and math.hypot(o.x - 50.5, o.y - Y) > 5
+
+
+def test_a_place_off_the_map_is_dark_through_a_scope():
+    g = game(1)
+    far = g.field.sight.far(40, 31)
+    assert [far[i] for i in (-1, g.map.size ** 2, g.map.size ** 2 + 500)] == [0, 0, 0]
+
+
+def test_a_stalking_bot_sprints_after_somebody_who_walks_away_and_a_sniper_keeps_his_distance():
+    for vx, runs in ((3.0, True), (-3.0, False), (0.0, False)):
+        g = game(2)
+        b = brain(g, "p2", "infiltrator")
+        put(g, "p1", 56, Y)
+        s = put(g, "p2", 50, Y)
+        s.energy, b.foe, b.back, b.held = 90, g.soldiers["p1"].n, (55.1, Y), 99
+        b.memory.saw(b.foe, 5.0, 56.0, Y, vx, 0.0, first=1.0, safe=False)
+        b.steer(g.field, 5.0)
+        assert bool(s.keys & D.SPRINT) is runs and s.keys & D.FWD
+    for d, key in ((20, D.FWD), (13, 0), (8, D.BACK)):
+        g = game(2)
+        b = brain(g, "p2", "infiltrator")
+        s = put(g, "p2", 50, Y)
+        put(g, "p1", 50 + d, Y)
+        s.pack.money = 999
+        s.pack.buy("plasma")
+        s.dress()
+        b.foe, b.held = g.soldiers["p1"].n, 99
+        b.memory.saw(b.foe, 5.0, 50.0 + d, Y, 0.0, 0.0, first=1.0, safe=False)
+        b.steer(g.field, 5.0)
+        assert s.keys & (D.FWD | D.BACK) == key
+
+
 def test_building_on_an_invisible_enemy_says_nothing_and_moves_him_aside():
     where = []
     for x in (70, 51.6):  # he is elsewhere, he is right there: it stands in the same place

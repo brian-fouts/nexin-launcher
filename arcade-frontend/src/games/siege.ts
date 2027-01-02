@@ -266,8 +266,8 @@ export default function siege(c: GameCtx): GameClient {
     g.drawImage(r.domElement, 0, 0, W, H);
     if (me.on) { // what you can't see lies in shade
       fog!.update(dt, FW, FH, cam.x, cam.y);
-      const n = M!.size, x0 = Math.floor(cam.x) - FW, y0 = Math.floor(cam.y) - FH, d = fog!.dark;
-      for (let y = 0, i = 3; y < shade.height; y++) { const ry = Math.max(0, Math.min(n - 1, y0 + y)) * n; for (let x = 0; x < shade.width; x++, i += 4) sd.data[i] = d[ry + Math.max(0, Math.min(n - 1, x0 + x))] * SHADE * 255; }
+      const x0 = Math.floor(cam.x) - FW, y0 = Math.floor(cam.y) - FH, f = fog!;
+      for (let y = 0, i = 3; y < shade.height; y++) for (let x = 0; x < shade.width; x++, i += 4) sd.data[i] = f.shade(x0 + x, y0 + y) * SHADE * 255;
       sg.putImageData(sd, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
       g.drawImage(shade, X(x0), Y(y0), shade.width * view.px, shade.height * view.px * SIN);
     }

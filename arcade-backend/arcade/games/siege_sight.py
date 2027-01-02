@@ -57,6 +57,8 @@ class Far:
         self.known = bytearray(b"\2" * (m.size * m.size))
 
     def __getitem__(self, i: int) -> int:
+        if not 0 <= i < len(self.known):
+            return 0
         k = self.known[i]
         if k == 2:
             k = self.known[i] = self._line(i % self.m.size - self.cx, i // self.m.size - self.cy)
