@@ -5,6 +5,10 @@ import * as THREE from 'three'
 import type { GrenadeName } from './siegeArtGuns'
 
 export const BLASTS = 10, PUFFS = 224, BLAST_S = 0.5, FULL_S = 0.08, PUFF_S = 0.6
+/** s the dust a blast drives over the floor takes to the true edge, and until it has lain down; what it lies on */
+export const DUST_OUT = 0.25, DUST_S = 0.9
+export type Under = 'earth' | 'steel' | 'nothing'
+const UNDER: Record<Under, number> = { earth: 0, steel: 32, nothing: 64 }
 const SEG = 64
 /** a puff's grey that means the smoke grenade's own yellow-green */
 export const SMOKE_GREY = 3
@@ -35,19 +39,26 @@ export class SiegeBlasts {
     this.fan = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: 'attribute vec4 how; varying vec4 vH; varying vec2 vW; void main() { vH = how; vW = position.xz; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
-      // vH: x, z from the middle over the full reach, age, seed
+      // vH: x, z from the middle over the full reach, age, seed (+32 on steel, +64 without dust)
       fragmentShader: `varying vec4 vH; varying vec2 vW; ${NOISE}
-void main() { float t = vH.z / ${BLAST_S.toFixed(2)}, r = length(vH.xy), a = atan(vH.y, vH.x); if (t >= 1.) discard;
+vec4 dust(float r, vec2 u, float s, float on) { float q = vH.z / ${DUST_S.toFixed(2)}, k = min(1., vH.z / ${DUST_OUT.toFixed(2)}), far = 1. - (1. - k) * (1. - k); if (on > 1.5 || q >= 1. || r > far) return vec4(0.); float lobe = n2(u * 1.5 + s * 1.3) * .6 + n2(u * 3.9 - s) * .4; far *= .5 + .5 * smoothstep(.24, .54, lobe); if (r > far) return vec4(0.); // low rolls of dust, thickest just behind their front, torn open as they lie down
+ vec2 w = vH.xy * 2.9 / (.45 + .55 * k) + s * 3.; float b = n2(w * 1.7 + s) * .5 + n2(mat2(.8, .6, -.6, .8) * w * 4.1 - s) * .32 + n2(w * 9.) * .18, d = far - r, torn = (1. - b) * .34;
+ float a = smoothstep(torn - .06, torn + .2, d) * (.7 + .3 * exp(-d * 2.)) * smoothstep(.16 + q * .42, .42 + q * .42, b) * (1. - q) * (1. - .6 * smoothstep(.75, 1., r));
+ return vec4(mix(vec3(.27, .19, .125), vec3(.31, .32, .325), on) * (.62 + .8 * b), a * .8); }
+void main() { float t = vH.z / ${BLAST_S.toFixed(2)}, r = length(vH.xy), on = floor(vH.w / 32.), s = vH.w - on * 32.;
  float grow = min(1., vH.z / ${FULL_S.toFixed(2)}); grow = 1. - (1. - grow) * (1. - grow);
- vec2 u = vH.xy / max(r, .001); // tongues of fire: long ragged ones, no two alike, a few of them out to where it hurts
- float big = n2(u * 2.6 + vH.w * 3.), fine = n2(u * 8.5 - vH.w * 5.), out_ = n2(u * 5.5 + vec2(r * 2.2 - t * 1.5, vH.w * 7.)), n = n2(vW * 3.2 + vH.w) * .6 + n2(vW * 9. - vH.w) * .4;
- float ragged = min(1., .66 + .5 * smoothstep(.2, .8, big * .55 + fine * .45)), burn = smoothstep(.16, 1., t);
- float edge = grow * ragged, fire = edge * (1. - .85 * burn); if (r > edge) discard; // the fire draws back to the middle; where it was, thin dark smoke thins out
+ vec2 u = vH.xy / max(r, .001); vec4 du = dust(r, u, s, on); // tongues of fire: long ragged ones, no two alike, a few of them out to where it hurts
+ float big = n2(u * 2.6 + s * 3.), fine = n2(u * 8.5 - s * 5.), out_ = n2(u * 5.5 + vec2(r * 2.2 - t * 1.5, s * 7.)), n = n2(vW * 3.2 + s) * .6 + n2(vW * 9. - s) * .4;
+ float long_ = 0.; for (int i = 0; i < 3; i++) { float w = s * 2.4 + float(i) * 2.0944 + sin(s * 5.1 + float(i) * 2.7) * .55, q = dot(u, vec2(cos(w), sin(w))); long_ = max(long_, smoothstep(.9 + .035 * float(i), .995, q)); } // three reach the edge, the rest fall short of it, no two alike
+ float ragged = mix(.52 + .3 * smoothstep(.2, .8, big * .45 + fine * .55), .9 + .1 * fine, long_), burn = smoothstep(.16, 1., t);
+ float edge = grow * ragged, fire = edge * (1. - .85 * burn); if (r > edge || t >= 1.) { if (du.a < .01) discard; gl_FragColor = du;
+#include <colorspace_fragment>
+ return; } // the fire draws back to the middle; where it was, thin dark smoke thins out
  float heat = 1. - r / max(fire, .01), lick = heat + (out_ - .5) * .75 + (n - .5) * .3, lit = burn > 0. ? smoothstep(-.12, .1, heat + (n - .5) * .3) : 1.;
  vec3 c = mix(vec3(.42, .09, .03), vec3(.95, .36, .06), smoothstep(-.05, .3, lick)); c = mix(c, vec3(1., .66, .22), smoothstep(.35, .7, lick)); c = mix(c, vec3(1., .92, .66), smoothstep(.72, 1., lick - burn * .5)); c = mix(c, vec3(.75, .22, .04), burn * .6);
  float smoke = .75 * (1. - burn * burn) * smoothstep(0., .25, 1. - r / edge) * smoothstep(.2, .75, n * .7 + out_ * .4);
  float flame = (.72 + .28 * smoothstep(0., .5, lick)) * (1. - smoothstep(.75, 1., burn));
- gl_FragColor = vec4(mix(vec3(.028, .024, .022), c, lit), mix(smoke, flame, lit)); if (gl_FragColor.a < .01) discard;
+ float fa = mix(smoke, flame, lit); vec3 fc = mix(vec3(.028, .024, .022), c, lit); float al = fa + du.a * (1. - fa); gl_FragColor = vec4((fc * fa + du.rgb * du.a * (1. - fa)) / max(al, .001), al); if (gl_FragColor.a < .01) discard;
 #include <colorspace_fragment>
 }` }))
     this.fan.renderOrder = 4
@@ -67,9 +78,9 @@ void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard;
   }
   private r(): number { this.seed = (Math.imul(this.seed, 1103515245) + 12345) & 0x7fffffff; return this.seed / 0x7fffffff }
 
-  /** A blast at (x, z) that hurts within `r` metres; `way`: how far it gets in a direction before a wall; `y`: over the floor, for a part of it that bursts out of a hull. */
-  blast(x: number, z: number, r: number, way?: (dx: number, dz: number, max: number) => number, y = 0.09): void {
-    const b = this.bi++ % BLASTS, s = 1 + this.r() * 20, P = this.pos.array as Float32Array, H = this.how.array as Float32Array
+  /** A blast at (x, z) that hurts within `r` metres; `way`: how far it gets in a direction before a wall; `y`: over the floor, for a part of it that bursts out of a hull. `under`: what dust it drives out. */
+  blast(x: number, z: number, r: number, way?: (dx: number, dz: number, max: number) => number, y = 0.09, under: Under = 'earth'): void {
+    const b = this.bi++ % BLASTS, s = 1 + this.r() * 20 + UNDER[under], P = this.pos.array as Float32Array, H = this.how.array as Float32Array
     this.age[b] = 0
     const len = (i: number) => { const a = (i / SEG) * 2 * Math.PI; return way ? Math.min(r, way(Math.cos(a), Math.sin(a), r)) : r }
     for (let i = 0, was = len(0); i < SEG; i++) {
@@ -88,7 +99,7 @@ void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard;
   update(dt: number): void {
     let any = false
     const H = this.how.array as Float32Array
-    for (let b = 0; b < BLASTS; b++) { if (this.age[b] >= BLAST_S + 0.1) continue; this.age[b] += dt; any = true; for (let i = 0, o = b * SEG * 12; i < SEG * 3; i++) H[o + i * 4 + 2] = this.age[b] }
+    for (let b = 0; b < BLASTS; b++) { if (this.age[b] >= DUST_S + 0.1) continue; this.age[b] += dt; any = true; for (let i = 0, o = b * SEG * 12; i < SEG * 3; i++) H[o + i * 4 + 2] = this.age[b] }
     this.fan.visible = any; if (any) this.how.needsUpdate = true
     let n = 0
     const A = this.at.array as Float32Array, L = this.look.array as Float32Array, p = this.p

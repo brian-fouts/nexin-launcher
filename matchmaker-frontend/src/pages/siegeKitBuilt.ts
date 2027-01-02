@@ -17,6 +17,8 @@ export const DENTED = 0.66, BROKEN = 0.33
 export const WRECK_S = 6, GO_S = 0.6
 /** m over the floor: the middle of the gun's barrel, and of the rocket rack */
 export const GUN_Y = 1.07, RACK_Y = 0.98
+/** rad: as far as a blast rocks a turret back on its foot, and a barricade; s until it stands still again */
+export const ROCK = Math.PI / 30, SHUDDER = Math.PI / 60, ROCK_S = 0.4
 /** things and parts on screen at most */
 export const BUILTS = 48, PARTS = 560
 /** s: a tube is loaded again */
@@ -84,7 +86,7 @@ float bn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
 
 class Thing {
   on = false; id = ''; kind: BuiltKind = 'gun'; x = 0; z = 0; yaw = 0; aim = 0; stand = 0; enemy = false; done = 1; health = 1
-  fresh = true; seen = false; fireT = 9; tube = 0; readonly load = [9, 9, 9, 9]; dead = -1; smoke = 0; seed = 0; turn = 0
+  fresh = true; seen = false; fireT = 9; tube = 0; readonly load = [9, 9, 9, 9]; dead = -1; smoke = 0; seed = 0; turn = 0; rockT = 9; rx = 0; rz = 0
 }
 type Fx = { puff(x: number, y: number, z: number, size: number, grey?: number, alpha?: number, life?: number): void }
 const HALF = Math.PI / 2, TUBES = [[-0.15, 0.5], [0.15, 0.5], [-0.15, 0.22], [0.15, 0.22]] as const
@@ -94,6 +96,8 @@ export class SiegeBuilts {
   readonly root: THREE.BatchedMesh
   /** for the checks: parts drawn in the last frame */
   drawn = 0
+  /** plates come off it, at a height, on the side (dx, dz) */
+  onPlate: (x: number, y: number, z: number, dx: number, dz: number) => void = () => {}
   /** things in view */
   count = 0
   private shape = {} as Record<PartName, number>; private copy: { shape: number; on: boolean }[] = []
@@ -115,9 +119,18 @@ export class SiegeBuilts {
   /** one thing, every frame or whenever it changes: it stays as it was last told of */
   set(id: string, o: BuiltView): void {
     let t = this.byId.get(id)
-    if (!t) { const f = this.things.find((k) => !k.on); if (!f) return; t = f; t.on = t.fresh = true; t.id = id; t.dead = -1; t.fireT = 9; t.load.fill(9); t.tube = 0; t.smoke = 0; t.seed = this.r(); t.turn = t.seed * 6.28; this.byId.set(id, t) }
-    t.kind = o.kind; t.x = o.x; t.z = o.y; t.aim = HALF - o.a; t.enemy = o.enemy; t.done = o.done ?? 1; t.health = o.health ?? 1
+    if (!t) { const f = this.things.find((k) => !k.on); if (!f) return; t = f; t.on = t.fresh = true; t.id = id; t.dead = -1; t.fireT = 9; t.load.fill(9); t.tube = 0; t.smoke = 0; t.rockT = 9; t.seed = this.r(); t.turn = t.seed * 6.28; this.byId.set(id, t) }
+    t.kind = o.kind; t.x = o.x; t.z = o.y; t.aim = HALF - o.a; t.enemy = o.enemy; t.done = o.done ?? 1; const was = damageOf(t.health); t.health = o.health ?? 1; if (!t.fresh && t.seen && t.done >= 1 && damageOf(t.health) > was) { const a = t.rockT < ROCK_S ? Math.atan2(t.rx, t.rz) : t.seed * 6.28; this.onPlate(t.x, t.kind === 'barricade' ? 0.6 : 1, t.z, Math.sin(a), Math.cos(a)) }
     if (t.fresh) { t.yaw = t.stand = t.aim; t.fresh = false }
+  }
+  /** A blast at (x, z) hurts within `r` metres: what stands there rocks away from it on its foot, the nearer the harder, and
+   *  settles. `open`: how far the blast gets toward it before a wall. */
+  shake(x: number, z: number, r: number, open?: (dx: number, dz: number, max: number) => number): void {
+    for (const t of this.things) {
+      if (!t.on || t.dead >= 0) continue
+      const dx = t.x - x, dz = t.z - z, d = Math.hypot(dx, dz); if (d > r + 0.5 || (open && d > 0.6 && open(dx / d, dz / d, d) < d - 0.6)) continue
+      const k = (1 - 0.55 * Math.min(1, d / r)) * (t.kind === 'barricade' ? SHUDDER : ROCK); t.rockT = 0; t.rx = (dx / (d || 1)) * k; t.rz = (dz / (d || 1)) * k
+    }
   }
   /** out of sight, or taken away */
   gone(id: string): void { const t = this.byId.get(id); if (t) { t.on = false; this.byId.delete(id) } }
@@ -142,7 +155,7 @@ export class SiegeBuilts {
     for (const t of this.things) {
       if (!t.on) continue
       if (t.dead >= 0 && (t.dead += dt) > WRECK_S + GO_S) { t.on = false; continue }
-      t.fireT += dt; for (let i = 0; i < 4; i++) t.load[i] += dt
+      t.fireT += dt; t.rockT += dt; for (let i = 0; i < 4; i++) t.load[i] += dt
       t.seen = Math.abs(t.x - this.cx) < this.hw && Math.abs(t.z - this.cz) < this.hh
       if (!t.seen) { t.yaw = t.aim; continue }
       if (t.dead < 0) t.yaw += wrap(t.aim - t.yaw) * (1 - Math.exp(-dt * 11))
@@ -181,9 +194,15 @@ export class SiegeBuilts {
     return m
   }
 
+  /** where it stands, rocked back by a blast: once over and back a little less; a barricade shudders faster */
+  private foot(t: Thing, yaw: number, b: THREE.Matrix4): void {
+    let rx = 0, rz = 0
+    if (t.rockT < ROCK_S) { const u = t.rockT / ROCK_S, k = Math.exp(-3 * u) * (1 - u) * Math.sin(u * (t.kind === 'barricade' ? 26 : 11)) * 1.75, c = Math.cos(yaw), s = Math.sin(yaw); rx = (t.rx * s + t.rz * c) * k; rz = -(t.rx * c - t.rz * s) * k }
+    this.put(null, this.m1.identity(), t.x, 0, t.z, yaw, rx, rz, 1, 1, b)
+  }
   private turret(t: Thing): void {
     const b = this.m0, d = t.done, dead = t.dead >= 0, f = dead ? smooth(t.dead, 0, 0.4) : 0, hop = dead ? Math.sin(f * Math.PI) * 0.35 : 0, gun = t.kind === 'gun', k = t.seed < 0.5 ? 1 : -1
-    this.put(null, this.m1.identity(), t.x, 0, t.z, t.stand, 0, 0, 1, 1, b)
+    this.foot(t, t.stand, b)
     this.put('plate', b, 0, 0, 0)
     const open = smooth(d, 0.04, 0.22)
     for (let i = 0; i < 4; i++) { const u = Math.min(1, Math.max(0, open * 1.6 - i * 0.2)), s = Math.sin(i * HALF), c = Math.cos(i * HALF); this.put('flap', b, s * 0.26, 0, c * 0.26, i * HALF, -(1 - u) * HALF * 0.97 - f * 0.5 * (i === 1 ? 1 : 0), 0, 1, 1, this.m2, (u >= 1 || t.kind === 'sensor') && i % 2 > 0) }
@@ -231,7 +250,7 @@ export class SiegeBuilts {
   }
   private barricade(t: Thing): void {
     const b = this.m0, d = t.done, dead = t.dead >= 0, f = dead ? smooth(t.dead, 0, 0.45) : 0, k = t.seed < 0.5 ? 1 : -1
-    this.put(null, this.m1.identity(), t.x, 0, t.z, t.aim, 0, 0, 1, 1, b)
+    this.foot(t, t.aim, b)
     this.put('rail', b, 0, 0, 0)
     const up = smooth(d, 0.34, 0.5), part = dead ? 2 : d < 1 ? 0 : damageOf(t.health), lost = t.seed < 0.5 ? 0 : 2
     if (up > 0) for (const s of [-1, 1]) if (!(dead && s === k && f > 0.5)) this.put('strut', b, s * 0.5, 0.06, -0.06, 0, -f * 0.5, f * 0.4 * s, 0.1 + 0.9 * up)

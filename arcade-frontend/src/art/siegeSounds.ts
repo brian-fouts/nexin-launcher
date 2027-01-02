@@ -10,7 +10,8 @@ export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
   battle: 2, smg: 2, shotgun: 2, hmg: 2, pistol: 2, launch: 2, boom: 2, throw: 1, bounce: 2, heal: 1,
   weld: 2, lock: 3, turn: 2, turret: 2, wreck: 2, crash: 1,
   plasma: 2, burst: 2, burner: 3, torch: 3, sizzle: 3, empty: 2, blade: 2, veil: 1, unveil: 1,
-  work: 3, carstart: 1, cargun: 2, skid: 1, hatch: 1, carwreck: 1 } as const;
+  work: 3, carstart: 1, cargun: 2, skid: 1, hatch: 1, carwreck: 1,
+  pulse: 2, smoke: 2, cough: 4, fuse: 1, dirtfall: 2, metalfall: 2, boomfar: 2, ballsteel: 2, ballearth: 2, cansteel: 2, flung: 2 } as const;
 export type SiegeSound = keyof typeof TAKES;
 const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
 /** Never in audio.ts FILES: loaded by SiegeSounds.load. */
@@ -21,13 +22,17 @@ export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5
   battle: 0.55, smg: 0.36, shotgun: 0.6, hmg: 0.48, pistol: 0.4, launch: 0.6, boom: 0.85, throw: 0.25, bounce: 0.3, heal: 0.35,
   weld: 0.3, lock: 0.4, turn: 0.3, turret: 0.42, wreck: 0.8, crash: 0.5,
   plasma: 0.6, burst: 0.45, burner: 0.46, torch: 0.36, sizzle: 0.3, empty: 0.4, blade: 0.45, veil: 0.35, unveil: 0.35,
-  work: 0.6, carstart: 0.5, cargun: 0.6, skid: 0.4, hatch: 0.4, carwreck: 1 };
+  work: 0.6, carstart: 0.5, cargun: 0.6, skid: 0.4, hatch: 0.4, carwreck: 1,
+  pulse: 0.7, smoke: 0.55, cough: 0.4, fuse: 0.25, dirtfall: 0.4, metalfall: 0.4, boomfar: 0.6, ballsteel: 0.34, ballearth: 0.3, cansteel: 0.34, flung: 0.4 };
 /** what each gun fires with */
 export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "burner", "plasma-carbine": "torch" };
 /** what plasma of each gun sounds like where it lands */
 export const LANDS: Partial<Record<GunName, SiegeSound>> = { plasma: "burst", "plasma-rifle": "sizzle", "plasma-carbine": "sizzle" };
 /** seconds others' longer sounds hold one of the voices */
-const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1, work: 0.9, carstart: 1.6, skid: 1, carwreck: 2 };
+const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1, work: 0.9, carstart: 1.6, skid: 1, carwreck: 2, smoke: 2, cough: 0.9, boomfar: 1.5, dirtfall: 1, metalfall: 1 };
+/** s between two coughs of one man; coughs at once; m: who coughs again this near is the same man; m: farther than this a blast is only its weight */
+export const COUGH_EVERY = 2, COUGHS = 3, FAR_BOOM = 16;
+const SAME = 2;
 /** s: between two sounds of a workshop where a car is being built, however many work there */
 export const WORK_S = 1.15;
 /** m past the edge of the view that a workshop and an engine are still heard: they give themselves away */
@@ -99,6 +104,30 @@ export class SiegeSounds {
   stop(): void { for (const e of this.engines.values()) { e.idle?.stop(); e.drive?.stop(); } this.engines.clear(); }
   /** you go invisible, or can be seen again: for your own ears only, nobody else is told */
   veil(on: boolean): void { this.at(on ? "veil" : "unveil", this.x, this.y, true); }
+  /** A grenade or a rocket went off: near, the blast and what it threw up coming down on steel or earth; far off, and past
+   *  the edge of the view, only its weight. */
+  boom(x: number, y: number, steel = false, mine = false): void {
+    if (!mine && Math.hypot(x - this.x, y - this.y) > FAR_BOOM) return this.far("boomfar", x, y);
+    this.at("boom", x, y, mine); this.at(steel ? "metalfall" : "dirtfall", x, y, mine);
+  }
+  /** a smoke grenade's cloud begins at (x, y): a dull pop, a low rush, then only a rumble */
+  smoke(x: number, y: number): void { this.at("smoke", x, y); }
+  /** somebody presses his pulse at (x, y) */
+  pulse(x: number, y: number, mine = false): void { this.at("pulse", x, y, mine); }
+  /** a grenade leaves a hand at (x, y): its lever goes and the fuse burns */
+  fuse(x: number, y: number, mine = false): void { this.at("fuse", x, y, mine); }
+  /** somebody at (x, y) suffers in the smoke: every frame while he does, it repeats by itself */
+  cough(x: number, y: number): void {
+    const c = this.coughs, m = c.find((q) => this.t - q.seen < 1 && Math.hypot(q.x - x, q.y - y) < SAME), on = c.reduce((n, q) => n + (this.t - q.t < 0.9 ? 1 : 0), 0);
+    if (m) { m.x = x; m.y = y; m.seen = this.t; if (this.t - m.t < COUGH_EVERY || on >= COUGHS) return; m.t = this.t; return this.at("cough", x, y); }
+    for (let i = c.length - 1; i >= 0; i--) if (this.t - c[i].seen >= 1) c.splice(i, 1);
+    c.push({ x, y, seen: this.t, t: on < COUGHS ? this.t : -9 }); if (on < COUGHS) this.at("cough", x, y);
+  }
+  private coughs: { x: number; y: number; seen: number; t: number }[] = [];
+  /** a pulse threw something back at (x, y) */
+  clank(x: number, y: number, _kind?: string): void { this.at("flung", x, y); }
+  /** a grenade strikes a wall or the floor at (x, y): a ball or a can, on steel or on earth */
+  bounce(x: number, y: number, kind: "frag" | "smoke" = "frag", steel = false): void { this.at(kind === "smoke" ? (steel ? "cansteel" : "bounce") : steel ? "ballsteel" : "ballearth", x, y); }
   /** your own reload, as long as the hands take (`s`, GUN_ART[gun].reload); say which gun, and an energy gun is heard charging */
   reload(s = 2, g?: GunName): void { if (g && isEnergy(g)) return this.out(s > 3 ? "ns_recharge_long" : "ns_recharge", { vol: 0.4, group: HANDS, exact: true }); this.out(s < 1.6 ? "ns_reload_short" : s > 3 ? "ns_reload_long" : "ns_reload", { vol: 0.45, group: HANDS }); }
   /** it ended before its time: you ran, took another gun, looked through the scope or died */

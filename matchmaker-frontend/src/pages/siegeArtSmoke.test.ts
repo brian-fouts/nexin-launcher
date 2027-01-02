@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CAN_S, CLOUDS, LUMPS, RAGS_S, SMOKE_H, SiegeSmoke } from './siegeArtSmoke'
 import { FALL_S, FRONT_S, PULSES, SiegePulses } from './siegeArtPulse'
 import { CHUNKS, SiegeDebris } from './siegeArtDebris'
-import { SiegeBlasts, SiegeFlyers } from './siegeArtBlasts'
+import { BLASTS, DUST_S, SiegeBlasts, SiegeFlyers } from './siegeArtBlasts'
 import { SHOVES } from './siegeKitShimmer'
 import { CLOUD, NADE_S, NADE_ACTIONS, WALL_Z, cloudR, thrownAt } from './siegeArtScript'
 
@@ -49,6 +49,10 @@ describe('what flies', () => {
     const d = new SiegeDebris(), m = d.root.children[0] as THREE.InstancedMesh, a = new THREE.Matrix4(); let top = 0, far = 0; d.burst(0, 0, 3, false, (dx, _z, max) => (dx > 0 ? Math.min(max, 1 / dx) : max))
     for (let i = 0; i < 90; i++) { d.update(DT); for (let k = 0; k < m.count; k++) { m.getMatrixAt(k, a); top = Math.max(top, a.elements[13]); far = Math.max(far, Math.hypot(a.elements[12], a.elements[14])); expect(a.elements[12]).toBeLessThan(1.2) } }
     expect(top).toBeGreaterThan(1); expect(top).toBeLessThan(1.6); expect(far).toBeLessThan(3); expect(d.count).toBe(0); for (let i = 0; i < 40; i++) d.burst(i, 0, 3, true); d.update(DT); expect(d.count).toBeLessThanOrEqual(CHUNKS)
+  })
+  it('plates that come off lie a while and go', () => { const d = new SiegeDebris(); d.drop(0, 1, 0, 1, 0); for (let i = 0; i < 60; i++) d.update(DT); expect(d.count).toBe(4); for (let i = 0; i < 100; i++) d.update(DT); expect(d.count).toBe(0) })
+  it('a blast stays until its dust has lain down, and no longer', () => {
+    const b = new SiegeBlasts(), fan = b.root.children[0]; for (let i = 0; i < BLASTS + 2; i++) b.blast(i, 0, 3, undefined, 0.09, i % 2 ? 'steel' : 'earth'); let t = 0; do { b.update(DT); t += DT } while (fan.visible && t < 3); expect(t).toBeGreaterThan(DUST_S); expect(t).toBeLessThan(DUST_S + 0.2)
   })
   it('a grenade tells of its bounce once, and hops and spins when a pulse flings it', () => {
     const f = new SiegeFlyers(new SiegeBlasts()), m = new THREE.Matrix4(); let n = 0; f.onBounce = () => n++

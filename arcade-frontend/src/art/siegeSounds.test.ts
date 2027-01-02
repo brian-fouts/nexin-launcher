@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL, SHOT, CUT_S, WELD_S, WORK_S, GIVES_AWAY, ENGINES } from "./siegeSounds";
+import { A_FRAME, AT_ONCE, COUGHS, COUGH_EVERY, FAR_BOOM, SIEGE_CLIPS, SiegeSounds, VOL, SHOT, CUT_S, WELD_S, WORK_S, GIVES_AWAY, ENGINES } from "./siegeSounds";
 
 type Said = { name: string; vol: number; pan?: number };
 const make = () => { const said: Said[] = [], s = new SiegeSounds((name, o) => { said.push({ name, ...o }); }, async () => {}); s.ear(50, 50, 20, 13); return { s, said }; };
@@ -18,6 +18,18 @@ describe("Nexin Siege's sounds", () => {
     s.at("shot", 90, 50); s.update(0.02); expect(said).toEqual([]);
     s.at("shot", 52, 50); s.at("shot", 66, 50); s.update(0.02);
     expect(said.length).toBe(2); expect(said[0].vol).toBe(VOL.shot); expect(said[1].vol).toBeLessThan(VOL.shot / 2); expect(said[1].pan).toBeGreaterThan(0.3);
+  });
+  it("lets a blast near by throw up earth or steel, and a far one be only its weight", () => {
+    const { s, said } = make(), names = () => said.splice(0).map((a) => a.name.split("|")[0]);
+    s.boom(52, 50, true); s.update(0.02); expect(names()).toEqual(["ns_boom1", "ns_metalfall1"]);
+    for (let i = 0; i < 200; i++) s.update(0.02); s.boom(52, 50); s.update(0.02); expect(names()).toEqual(["ns_boom1", "ns_dirtfall1"]);
+    for (let i = 0; i < 200; i++) s.update(0.02); s.boom(50 + FAR_BOOM + 6, 50); s.update(0.02); expect(names()).toEqual(["ns_boomfar1"]);
+    for (let i = 0; i < 200; i++) s.update(0.02); s.bounce(51, 50, "smoke", true); s.update(0.02); s.bounce(51, 50, "frag"); s.update(0.02); s.clank(51, 50, "rocket"); s.update(0.02); expect(names()).toEqual(["ns_cansteel1", "ns_ballearth1", "ns_flung1"]);
+  });
+  it("lets each man in the smoke cough once in two seconds, three at a time at most", () => {
+    const { s, said } = make();
+    for (let i = 0; i < 240; i++) { s.cough(50 + i * 0.01, 50); s.update(1 / 60); } expect(said.length).toBe(Math.ceil(4 / COUGH_EVERY));
+    said.length = 0; for (let i = 0; i < 130; i++) s.update(1 / 60); for (let i = 0; i < 30; i++) { for (let k = 0; k < 6; k++) s.cough(40 + k * 4, 50); s.update(1 / 60); } expect(said.length).toBeLessThanOrEqual(COUGHS);
   });
   it("lets yours through first, then the loudest, however many guns are going", () => {
     const { s, said } = make();

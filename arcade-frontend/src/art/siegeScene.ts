@@ -69,6 +69,10 @@ export function loadSiegeArt(): Promise<SiegeArt> {
 
 /** m: a wreck's blast looks this big; it hurts nobody by itself */
 const WRECK_R = 1.5, CAR_WRECK_R = 2.8;
+/** parts of a blast's radius that stay burnt */
+const SCORCHED = 0.63;
+/** s after a blast in which who dies near it falls away from it */
+const THROWN_S = 0.25;
 /** the height shots fly at; aim the cursor on this plane (`under`), or a shot passes beside what you point at */
 export const SHOT_Y = 1.25;
 /** a spent can on its side */
@@ -126,6 +130,7 @@ export class SiegeScene {
       const c = this.cars; this.scene.add(c.root); c.steel = (x, z) => this.steel(x, z); c.flame = (x, y, z) => this.shots.flame(x, y, z, 0.15, 1, FLAME);
       c.bays = (map.bases ?? []).flatMap((b) => (b.workshop ? [b.workshop] : [])); this.men.seat = (id, seat, out) => c.seat(id, seat, out);
     }
+    if (this.builts) this.builts.onPlate = (x, y, z, dx, dz) => this.debris.drop(x, y, z, dx, dz);
     const m = new SiegeMap(map);
     this.men.solid = (x, y) => { const c = m.at(Math.floor(x), Math.floor(y)); return c !== OPEN && c !== SILL; };
     this.floors = map.floors ? atob(map.floors) : "";
@@ -254,7 +259,7 @@ export class SiegeScene {
   wrecked(id: string, loud = true): void {
     const p = this.builts?.wreck(id);
     if (!p || !this.sees(p.x, p.z)) return;
-    if (loud) { const way = (dx: number, dy: number, max: number) => this.open(p.x, p.z, dx, dy, max); this.blasts.blast(p.x, p.z, WRECK_R, way); this.marks.scorch(p.x, p.z, WRECK_R * 0.6); }
+    if (loud) { const way = (dx: number, dy: number, max: number) => this.open(p.x, p.z, dx, dy, max); this.blasts.blast(p.x, p.z, WRECK_R, way, 0.09, this.ground(p.x, p.z)); this.debris.drop(p.x, 0.8, p.z, 1, 0); this.debris.drop(p.x, 0.8, p.z, -1, 0); this.marks.scorch(p.x, p.z, WRECK_R * 0.8, way); }
     else for (let i = 0; i < 4; i++) this.blasts.puff(p.x + (i - 1.5) * 0.25, 0.2, p.z, 0.3, 0.3, 0.3, 0.7);
   }
   /** An armoured car, finished or not: where it and its gun point, how far it is built and paid, how whole it is, whose
@@ -271,14 +276,19 @@ export class SiegeScene {
     const p = this.cars?.wreck(id);
     if (!p || !this.sees(p.x, p.z, 4)) return;
     for (let i = 0; i < 7; i++) this.shots.blaze(p.x + Math.cos(i * 2.4) * 0.7, 1.4, p.z + Math.sin(i * 2.4) * 0.7, Math.cos(i * 0.9), Math.sin(i * 0.9), 3.2); // it goes up from inside
-    const way = (dx: number, dy: number, max: number) => this.open(p.x, p.z, dx, dy, max); this.blasts.blast(p.x, p.z, CAR_WRECK_R, way); this.blasts.blast(p.x, p.z, CAR_WRECK_R * OVER_HULL, way, HULL_TOP); this.shots.splinters(p.x, p.z, CAR_WRECK_R, way); this.marks.scorch(p.x, p.z, CAR_WRECK_R * 0.6);
+    const way = (dx: number, dy: number, max: number) => this.open(p.x, p.z, dx, dy, max); this.blasts.blast(p.x, p.z, CAR_WRECK_R, way, 0.09, this.ground(p.x, p.z)); this.blasts.blast(p.x, p.z, CAR_WRECK_R * OVER_HULL, way, HULL_TOP, "nothing"); this.shots.splinters(p.x, p.z, CAR_WRECK_R, way); this.marks.scorch(p.x, p.z, CAR_WRECK_R * 0.8, way);
   }
   /** something went off at (x, y) and hurt everybody within `r` metres whom no wall covers */
   blast(x: number, y: number, r: number): void {
     if (!this.sees(x, y, r + 1)) return;
-    const way = (dx: number, dy: number, max: number) => this.open(x, y, dx, dy, max);
-    this.blasts.blast(x, y, r, way); this.shots.splinters(x, y, r, way); this.marks.scorch(x, y, r * 0.42);
+    const way = (dx: number, dy: number, max: number) => this.open(x, y, dx, dy, max), steel = this.steel(x, y);
+    this.blasts.blast(x, y, r, way, 0.09, steel ? "steel" : "earth"); this.shots.splinters(x, y, r, way); this.marks.scorch(x, y, r * SCORCHED, way); this.debris.burst(x, y, r, steel, way);
+    if (steel) for (let i = 0; i < 3; i++) this.shots.spray(x, 0.2, y, Math.cos(i * 2.1 + x), Math.sin(i * 2.1 + x), "spark");
+    this.builts?.shake(x, y, r, way); this.cars?.shake(x, y, r); this.men.jolt(x, y, r); Object.assign(this.last[this.lasts++ % this.last.length], { x, y, r, t: this.t });
   }
+  private last = Array.from({ length: 4 }, () => ({ x: 0, y: 0, r: 0, t: -9 })); private lasts = 0;
+  /** what lies on the floor there, for the dust a blast drives out */
+  private ground(x: number, y: number): "steel" | "earth" { return this.steel(x, y) ? "steel" : "earth"; }
   /** metres from (x, y) along (dx, dy) to the first wall, at most `max` */
   private open(x: number, y: number, dx: number, dy: number, max: number): number {
     const n = this.map.size;
@@ -296,7 +306,10 @@ export class SiegeScene {
   }
   /** hit by a shot flying along (dx, dy) */
   struck(id: string, dx: number, dy: number): void { const p = this.men.place(id); if (!p) return; this.men.hit(id, dx, dy); const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.z - (dy / l) * 0.2, dx, dy, "blood"); }
-  died(id: string, dx: number, dy: number): void { const p = this.men.die(id, dx, dy); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.toX, p.toY, dx, dy, p.lands); } }
+  /** he falls the way the shot flew; or, when something went off beside him just now, away from that */
+  died(id: string, dx: number, dy: number): void {
+    const at = this.men.place(id); if (at) for (const b of this.last) { const a = at.x - b.x, c = at.z - b.y; if (this.t - b.t < THROWN_S && Math.hypot(a, c) < b.r + 0.5 && Math.hypot(a, c) > 0.1) { dx = a; dy = c; } }
+    const p = this.men.die(id, dx, dy); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.toX, p.toY, dx, dy, p.lands); } }
   flag(n: number, v: FlagView): void { let q = this.flags.get(n); if (!q) { q = { f: new SiegeFlag(this.art.kit, n), v }; this.flags.set(n, q); this.scene.add(q.f.root); } q.v = v; }
   noFlags(): void { for (const q of this.flags.values()) q.f.dispose(); this.flags.clear(); }
 

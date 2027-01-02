@@ -559,3 +559,49 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     an angle grinder slowed to 0.16 and low-passed at 900 Hz, a struck plate and a door's weight under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_work3.mp3: "Hammer, metal" by 16GPanskaToman_Kristian, https://freesound.org/s/496264/, CC0 + "S31-15 Shooting gallery; hitting metal targets.wav" by craigsmith, https://freesound.org/s/675951/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
     two hammer blows slowed to 0.75, each with a struck plate and a door's weight; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_pulse1.mp3: "Canvas Dropcloth Snap 1" by zembacraftworks, https://freesound.org/s/428337/, CC0 + "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0
+    a heavy canvas snapped, slowed to 0.8-0.9, a blast's first push and grit under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_pulse2.mp3: "Canvas Dropcloth Snap 2" by zembacraftworks, https://freesound.org/s/428336/, CC0 + "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0
+    a heavy canvas snapped, slowed to 0.8-0.9, a blast's first push and grit under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_smoke1.mp3: "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0 + "Gas Grenade.wav" by Themiwa100, https://freesound.org/s/551429/, CC0 + "Fire Extinguisher" by tranzfusion, https://freesound.org/s/642961/, CC0 + "G55-04-Cannon Wind.wav" by craigsmith, https://freesound.org/s/438858/, CC0
+    a gas grenade and an extinguisher slowed to 0.4, a wind low over the ground; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_smoke2.mp3: "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0 + "Gas Grenade.wav" by Themiwa100, https://freesound.org/s/551429/, CC0 + "Fire Extinguisher" by tranzfusion, https://freesound.org/s/642961/, CC0 + "G55-04-Cannon Wind.wav" by craigsmith, https://freesound.org/s/438858/, CC0
+    a gas grenade and an extinguisher slowed to 0.4, a wind low over the ground; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_cough1.mp3: "Cough" by giddster, https://freesound.org/s/336529/, CC0
+    a man's cough slowed a little, his chest lifted; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_cough2.mp3: "Man Coughing Sick Cough" by deleted_user_7146007, https://freesound.org/s/383781/, CC0
+    a man's cough slowed a little, his chest lifted; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_cough3.mp3: "Strong Double Cough" by qubodup, https://freesound.org/s/743360/, CC0
+    a man's cough slowed a little, his chest lifted; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_cough4.mp3: "Coughing Young Man (me).wav" by RutgerMuller, https://freesound.org/s/51136/, CC0
+    a man's cough slowed a little, his chest lifted; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_fuse1.mp3: "Metal Latch Sound Effect 2" by deleted_user_7146007, https://freesound.org/s/383800/, CC0 + "Gas Grenade.wav" by Themiwa100, https://freesound.org/s/551429/, CC0
+    a latch slowed to 0.62 and a gas grenade slowed to 0.36; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_dirtfall1.mp3: "S09-15 Falling rock & dirt debris.wav" by craigsmith, https://freesound.org/s/675728/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0 + "BODY FALL - V HVY - DIRT" by leonelmail, https://freesound.org/s/504626/, CC0
+    falling rock and dirt slowed to 0.55-0.6, gravel under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_dirtfall2.mp3: "S09-15 Falling rock & dirt debris.wav" by craigsmith, https://freesound.org/s/675728/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0 + "BODY FALL - V HVY - DIRT" by leonelmail, https://freesound.org/s/504626/, CC0
+    falling rock and dirt slowed to 0.55-0.6, gravel under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_metalfall1.mp3: "Big falling debris (crash)" by xkeril, https://freesound.org/s/703247/, CC0 + "Debris Falling on Tank 1.wav" by Richard27, https://freesound.org/s/530209/, CC0
+    falling debris slowed to 0.66-0.8, more on a tank; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_metalfall2.mp3: "Big falling debris (crash)" by xkeril, https://freesound.org/s/703247/, CC0 + "Debris Falling on Tank 1.wav" by Richard27, https://freesound.org/s/530209/, CC0
+    falling debris slowed to 0.66-0.8, more on a tank; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_boomfar1.mp3: "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0 + "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/, CC0
+    a blast and a launcher slowed to 0.5-0.72, low-passed at 420 Hz; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_boomfar2.mp3: "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0 + "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/, CC0
+    a blast and a launcher slowed to 0.5-0.72, low-passed at 420 Hz; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_ballsteel1.mp3: "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0
+    a boot on steel slowed to 0.72-0.78; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_ballsteel2.mp3: "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a boot on steel slowed to 0.72-0.78; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_ballearth1.mp3: "BODY FALL - V HVY - DIRT" by leonelmail, https://freesound.org/s/504626/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a heavy fall on dirt, gravel and a door's weight under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_ballearth2.mp3: "BODY FALL - V HVY - DIRT" by leonelmail, https://freesound.org/s/504626/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a heavy fall on dirt, gravel and a door's weight under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_cansteel1.mp3: "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a steel box struck, slowed to 0.72-0.78, a door's weight under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_cansteel2.mp3: "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0 + BigSoundBank #0085 Step on gravel, Joseph Sardin, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a steel box struck, slowed to 0.72-0.78, a door's weight under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_flung1.mp3: "Canvas Dropcloth Snap 2" by zembacraftworks, https://freesound.org/s/428336/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    a canvas snapped and a boot on steel; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_flung2.mp3: "Canvas Dropcloth Snap 1" by zembacraftworks, https://freesound.org/s/428337/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    a canvas snapped and a boot on steel; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)

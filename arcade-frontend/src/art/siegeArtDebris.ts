@@ -5,7 +5,7 @@ import * as THREE from 'three'
 
 export const CHUNKS = 160
 /** earth's clods, steel's flakes, and the paler grit the air takes along: two tones each */
-const PAINT = { clod: ['#4b3a2c', '#6a5541'], flake: ['#50565a', '#8c9294'], grit: ['#8d7c68', '#a39682'], scale: ['#8a8f90', '#b0b3b0'] } as const
+const PAINT = { clod: ['#4b3a2c', '#6a5541'], flake: ['#50565a', '#8c9294'], grit: ['#8d7c68', '#a39682'], scale: ['#8a8f90', '#b0b3b0'], plate: ['#4f5655', '#7d8482'] } as const
 export type Chunk = keyof typeof PAINT
 type Way = (dx: number, dz: number, max: number) => number
 /** heavier than the earth pulls, so that it is over in time */
@@ -25,7 +25,7 @@ export class SiegeDebris {
   }
   private r(): number { this.seed = (Math.imul(this.seed, 1103515245) + 12345) & 0x7fffffff; return this.seed / 0x7fffffff }
   private put(kind: Chunk, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number): void {
-    const i = this.i++ % CHUNKS; this.p.set([x, y, z, vx, vy, vz, 0, life, size, 6 + this.r() * 12, kind === 'flake' || kind === 'scale' ? 0.22 : 0.85, this.r() * 6.283], i * 12)
+    const i = this.i++ % CHUNKS; this.p.set([x, y, z, vx, vy, vz, 0, life, size, 6 + this.r() * 12, kind === 'flake' || kind === 'scale' || kind === 'plate' ? 0.22 : 0.85, this.r() * 6.283], i * 12)
     this.tone[i].set(PAINT[kind][0]).lerp(this.c.set(PAINT[kind][1]), this.r())
   }
   /** the ground goes up where a blast went off: 1 to 1.5 m high, down again in 0.6 s, inside its radius. `way`: how far it gets before a wall */
@@ -42,6 +42,8 @@ export class SiegeDebris {
       this.put(steel(x + c * far, z + n * far) ? 'scale' : 'grit', x + c * far * 0.25, 0.1, z + n * far * 0.25, (c * far * 0.75) / t, (G * t) / 2, (n * far * 0.75) / t, 0.05 + 0.05 * this.r(), 0.32)
     }
   }
+  /** torn plates come off something at (x, y, z) and fall by its foot, on the side (dx, dz) points to */
+  drop(x: number, y: number, z: number, dx: number, dz: number): void { for (let i = 0; i < 4; i++) { const a = (this.r() - 0.5) * 1.8, c = Math.cos(a), n = Math.sin(a), v = 0.9 + this.r() * 1.1; this.put(i ? 'plate' : 'flake', x, y + this.r() * 0.2, z, (dx * c - dz * n) * v, 1 + this.r() * 1.6, (dx * n + dz * c) * v, 0.16 + 0.14 * this.r(), 1.6 + this.r() * 0.8) } }
   /** a little chip where a grenade struck */
   chip(x: number, y: number, z: number, dx: number, dz: number, steel: boolean): void { for (let i = 0; i < 3; i++) this.put(steel ? 'scale' : 'grit', x, y, z, dx * 1.5 + (this.r() - 0.5) * 2.5, 1.5 + this.r() * 1.5, dz * 1.5 + (this.r() - 0.5) * 2.5, 0.05 + 0.04 * this.r(), 0.35) }
   get count(): number { return this.mesh.count }

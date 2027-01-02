@@ -59,6 +59,19 @@ SOURCES = {
     "397932": "Impact wrench in the open air, jacekksiazek",
     "273722": "Angle Grinder, lextrack",
     "496264": "Hammer, metal, 16GPanskaToman_Kristian",
+    # step 6c: grenades, smoke and the pulse
+    "428337": "Canvas Dropcloth Snap 1, zembacraftworks",
+    "428336": "Canvas Dropcloth Snap 2, zembacraftworks",
+    "438858": "G55-04-Cannon Wind.wav, craigsmith",
+    "551429": "Gas Grenade.wav, Themiwa100",
+    "642961": "Fire Extinguisher, tranzfusion",
+    "383781": "Man Coughing Sick Cough",
+    "336529": "Cough",
+    "743360": "Strong Double Cough, qubodup",
+    "51136": "Coughing Young Man (me).wav, RutgerMuller",
+    "675728": "S09-15 Falling rock & dirt debris.wav, craigsmith",
+    "703247": "Big falling debris (crash), xkeril",
+    "530209": "Debris Falling on Tank 1.wav, Richard27",
 }
 
 
@@ -243,6 +256,44 @@ CLIPS.update({
                          eq=[(40, 75, -6), (150, 600, 4), (1500, None, -5)], max=2.3, fade=1.2, lufs=-15, rate=80000),
     "ns_work1": work(("397932", 3.36, 4.0, 0.62, (80, 1500), 0, 0), 1.62), "ns_work2": work(("273722", 5.7, 6.0, 0.16, (70, 900), 0, 0), 29.17),
     "ns_work3": dict(layers=[("496264", 4.22, 4.4, 0.75, (70, 1300), 0, 0), ("675951", 5.34, 5.8, 0.32, (80, 900), -4, 0), ("406197", 0.3, 0.7, 0.75, (60, 320), -4, 0), ("406197", 0.3, 0.8, 0.7, (60, 320), -4, 0.42), ("496264", 8.83, 9.0, 0.75, (70, 1300), 0, 0.42), ("675951", 1.62, 2.1, 0.32, (80, 900), -4, 0.42)], eq=[(100, 260, 6), (700, None, -8)], max=0.95, fade=0.3, lufs=-21, rate=64000),
+})
+
+# step 6c. The pulse is a heavy canvas snapped full over a deep push, then grit coming down. The smoke grenade: a dull pop and
+# a slowed gas grenade's rush, then only a wind low over the ground. Men cough. A blast is followed by what it threw up, on
+# earth or on steel; from far off only its weight is left. Grenades knock on steel and on earth, the ball duller than the can.
+def pulse(c, r, g):
+    return dict(layers=[(c, 0.1, 0.6, r, (70, 1700), 0, 0), ("516914", 0.31, 0.75, 0.9, (55, 420), -3, 0), ("b0085", g, g + 0.35, 0.6, (120, 1500), -9, 0.17)], eq=[(40, 75, -8), (150, 600, 6)], max=0.62, fade=0.3, lufs=-19, rate=64000)
+
+
+def smokes(a, e, w):
+    return dict(layers=[("516914", 0.31, 0.6, 1.2, (80, 700), -8, 0), ("551429", a, a + 0.9, 0.42, (70, 900), 0, 0.02), ("642961", e, e + 0.8, 0.4, (70, 800), -2, 0.06), ("438858", w, w + 3.2, 0.9, (50, 420), 2, 0.3)],
+                eq=[(120, 500, 6), (900, None, -9)], max=3.0, fade=1.6, lufs=-23, rate=64000)
+
+
+def cough(k, a, b, r, low=5):  # a man's own cough, his chest more than his throat
+    return dict(layers=[(k, a, b, r, (90, 1800), 0, 0)], eq=[(100, 250, low), (120, 450, 4), (1400, None, -6)], max=0.95, fade=0.25, lufs=-24, rate=64000)
+
+
+def knock(body, grit, db, low=0):  # a grenade strikes: the blow itself, and what it lies on
+    return dict(layers=[body, ("b0085", grit, grit + 0.4, 0.55, (90, 900), db, 0.01), *([("406197", 0.3, 0.8, 0.8, (60, 400), low, 0)] if low else [])], eq=[(150, 500, 3), (1000, None, -8)], max=0.44, fade=0.24, lufs=-24, rate=64000)
+
+
+CLIPS.update({
+    "ns_pulse1": pulse("428337", 0.9, 1.08), "ns_pulse2": pulse("428336", 0.8, 3.88),
+    "ns_smoke1": smokes(0.1, 0.0, 5.0), "ns_smoke2": smokes(0.75, 1.5, 21.5),
+    "ns_cough1": cough("336529", 0.5, 1.3, 0.86, 8), "ns_cough2": cough("383781", 2.1, 2.9, 0.92), "ns_cough3": cough("743360", 0.2, 1.05, 0.9, 8), "ns_cough4": cough("51136", 1.3, 2.05, 0.68, 14),
+    "ns_fuse1": dict(layers=[("383800", 1.0, 1.35, 0.62, (80, 1100), 0, 0), ("551429", 0.1, 0.45, 0.36, (80, 800), -5, 0.1)], eq=[(120, 420, 4), (900, None, -8)], max=0.6, fade=0.32, lufs=-27, rate=64000),
+    "ns_dirtfall1": dict(layers=[("675728", 1.0, 2.0, 0.6, (70, 1500), 0, 0), ("b0085", 0.05, 0.7, 0.45, (70, 900), 2, 0.1), ("504626", 0.34, 0.8, 0.9, (60, 600), -6, 0.12)], eq=[(100, 400, 5), (1200, None, -7)], max=1.2, fade=0.6, lufs=-23, rate=64000),
+    "ns_dirtfall2": dict(layers=[("675728", 6.4, 7.4, 0.55, (70, 1500), 0, 0), ("b0085", 1.65, 2.3, 0.45, (70, 900), 2, 0.05), ("504626", 0.34, 0.8, 0.8, (60, 600), -6, 0.2)], eq=[(100, 400, 5), (1200, None, -7)], max=1.2, fade=0.6, lufs=-23, rate=64000),
+    "ns_metalfall1": dict(layers=[("703247", 0.0, 1.2, 0.8, (70, 1300), 0, 0), ("530209", 0.05, 0.9, 0.5, (80, 900), -5, 0.1)], eq=[(120, 420, 4), (1000, None, -8)], max=1.2, fade=0.6, lufs=-23, rate=64000),
+    "ns_metalfall2": dict(layers=[("703247", 0.05, 1.2, 0.66, (70, 1200), 0, 0), ("530209", 0.45, 1.3, 0.45, (80, 900), -4, 0.15)], eq=[(120, 420, 4), (1000, None, -8)], max=1.2, fade=0.6, lufs=-23, rate=64000),
+    "ns_boomfar1": dict(layers=[("516914", 0.31, 2.6, 0.72, (45, 420), 0, 0), ("249298", 3.95, 5.6, 0.5, (60, 380), 0, 0.03)], eq=[(40, 75, -6), (130, 350, 5)], max=1.9, fade=1.3, lufs=-20, rate=64000),
+    "ns_boomfar2": dict(layers=[("516914", 0.31, 2.6, 0.64, (45, 380), 0, 0), ("249298", 0.1, 1.8, 0.5, (60, 360), 0, 0.03)], eq=[(40, 75, -6), (130, 350, 5)], max=1.9, fade=1.3, lufs=-20, rate=64000),
+    "ns_ballsteel1": knock(("749711", 8.57, 8.95, 0.72, (80, 1000), 0, 0), 0.05, -16), "ns_ballsteel2": knock(("749711", 11.33, 11.7, 0.78, (80, 1000), 0, 0), 1.08, -16, -4),
+    "ns_ballearth1": knock(("504626", 0.34, 0.7, 0.9, (70, 700), 0, 0), 0.05, -5, -3), "ns_ballearth2": knock(("504626", 0.34, 0.7, 1.0, (70, 700), 0, 0), 1.65, -5, -3),
+    "ns_cansteel1": knock(("320353", 7.23, 7.6, 0.72, (110, 1100), 0, 0), 1.08, -18, -3), "ns_cansteel2": knock(("320353", 8.26, 8.7, 0.78, (110, 1100), 0, 0), 0.05, -18, -3),
+    "ns_flung1": dict(layers=[("428336", 0.1, 0.5, 1.15, (90, 1400), 0, 0), ("749711", 8.57, 8.9, 0.8, (90, 800), -6, 0.01)], eq=[(40, 80, -8), (150, 600, 6)], max=0.38, fade=0.2, lufs=-23, rate=64000),
+    "ns_flung2": dict(layers=[("428337", 0.1, 0.5, 1.25, (90, 1400), 0, 0), ("749711", 11.33, 11.7, 0.85, (90, 800), -6, 0.01)], eq=[(40, 80, -8), (150, 600, 6)], max=0.38, fade=0.2, lufs=-23, rate=64000),
 })
 
 if __name__ == "__main__":

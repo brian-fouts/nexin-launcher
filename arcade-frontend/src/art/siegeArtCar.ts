@@ -159,6 +159,8 @@ export class SiegeCars {
     const l = Math.hypot(dx, dz) || 1, k = Math.min(1.6, hard * 0.16), s = Math.sin(t.yaw), c = Math.cos(t.yaw)
     t.pitch.v += ((dx * s + dz * c) / l) * k; t.roll.v -= ((dx * c - dz * s) / l) * k
   }
+  /** a blast at (x, z) that hurts within `r` metres shoves every car near it on its springs, away from it */
+  shake(x: number, z: number, r: number): void { for (const t of this.cars) if (t.on && t.dead < 0) { const dx = t.x - x, dz = t.z - z, d = Math.hypot(dx, dz), k = 1 - d / (r + 1.6); if (k > 0) { this.hit(t.id, dx, dz, 3 + 7 * k); t.lift.v += 0.5 * k } } }
   /** it is destroyed: a dark wreck for WRECK_S. Where it stood */
   wreck(id: string): { x: number; z: number } | null { const t = this.byId.get(id); if (!t) return null; this.byId.delete(id); t.dead = 0; t.crew = null; t.lift.v = 2.4; t.roll.v = t.seed < 0.5 ? 1.2 : -1.2; return t }
   view(x: number, z: number, hw: number, hh: number): void { this.cx = x; this.cz = z; this.hw = hw + 3.5; this.hh = hh + 3.5 }
