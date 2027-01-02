@@ -7,11 +7,11 @@ export function watchHere(send: () => void, warned: () => boolean, target: Event
     last = now();
     send();
   };
-  target.addEventListener("pointerdown", here, true);
-  target.addEventListener("keydown", here, true);
+  target.addEventListener("pointerdown", here, { capture: true });
+  target.addEventListener("keydown", here, { capture: true });
   return () => {
-    target.removeEventListener("pointerdown", here, true);
-    target.removeEventListener("keydown", here, true);
+    target.removeEventListener("pointerdown", here, { capture: true });
+    target.removeEventListener("keydown", here, { capture: true });
   };
 }
 
