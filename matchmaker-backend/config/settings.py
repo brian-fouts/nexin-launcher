@@ -156,6 +156,8 @@ REST_FRAMEWORK = {
 # game./arcade. subdomains are same-site, so SameSite=Lax cookies alone don't stop them (docs/tech/player-feedback.md F2).
 # Spec §13 step 8: a creatable game server must register a launcher `lobby` (400 otherwise). Draining releases and
 # singletons are exempt, so an old pre-lobby release keeps its sessions while it drains (launcher-lobby.md D3).
+# Starts game servers on demand (api/v2/launch.py, infra/k8s/fleet/starter.py)
+NEXIN_STARTER_URL = os.environ.get("NEXIN_STARTER_URL", "http://starter.fleet:8080")
 # Kill switch: NEXIN_REQUIRE_LOBBY=0 accepts pre-lobby registrations again (today's flow for them).
 NEXIN_REQUIRE_LOBBY = os.environ.get("NEXIN_REQUIRE_LOBBY", "1") != "0"
 NEXIN_WRITE_ORIGINS = [

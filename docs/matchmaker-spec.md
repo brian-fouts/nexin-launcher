@@ -35,7 +35,7 @@
 - Buttons per viewer: rostered player who left → **Resume**; free seat → **Join**; no free seat → **(full)**;
   plus **Watch** when allowed.
 - A session is **complete** when (a) the game announces it, with a **reason** string ("Brian won", "stalemate",
-  "game abandoned"), or (b) **no players** have been connected for **15 minutes** (watchers don't count). During
+  "game abandoned"), or (b) **no players** have been connected for **5 minutes** (owner 2027-01-02, was 15; a game can set its own, docs/game-servers.md) (watchers don't count). During
   the grace period the session is still **active** and listed. Complete is final.
 - **Rematch** (multiplayer): a player opens the create dialog; the new session is offered to the other players for
   **60 s**; the first acceptance creates it (no session with fewer than 2 people), the old one closes for good,
@@ -136,7 +136,7 @@ active_players, watchers}`. The game sends it for **every** live session on ever
 - The game server checks them again **when the ticket connects** (race for the last seat: second one is refused
   with a "session is full" message).
 - The **15-minute grace timer** runs in the matchmaker, from `connected_players` in the snapshots: when
-  `connected_players == []` for 15 min, the next heartbeat response tells the game to close the session with reason
+  `connected_players == []` for 5 min (`empty_seconds`), the next heartbeat response tells the game to close the session with reason
   `"game abandoned"` *(design choice: one timer implementation for all games)*. Singleton sessions are exempt.
 - Game-specific endings (win, stalemate, "empty before start") are the game's call via `…/complete`.
 

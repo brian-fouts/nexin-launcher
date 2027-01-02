@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  canMove, closeOnPagehide, isSafeRedirect, parseMessage, rematchButton, screenFor, statusText, websocketUrl,
+  boardUp, canMove, closeOnPagehide, idleText, isSafeRedirect, parseMessage, rematchButton, screenFor, statusText, websocketUrl,
   type GameView,
 } from './protocol'
 
@@ -113,5 +113,21 @@ describe('closeOnPagehide', () => {
     off()
     target.dispatchEvent(new Event('pagehide'))
     expect(ws.close).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('servers that stop when nobody plays', () => {
+  it('says when an idle game ends, and nothing while people play', () => {
+    expect(idleText(base)).toBeNull()
+    expect(idleText({ ...base, idle: null })).toBeNull()
+    expect(idleText({ ...base, idle: 290 })).toBe('Nobody is playing: this game ends in 5 minutes. Click to keep it going.')
+    expect(idleText({ ...base, idle: 40, role: 'watcher' })).toBe('Nobody is playing: this game ends in 1 minute.')
+    expect(idleText({ ...base, idle: 40, result: { reason: 'A won', winner: 'black' } })).toBeNull()
+  })
+  it('keeps the board and the result up after the server has gone, not a game that was cut off', () => {
+    const over: GameView = { ...base, state: 'complete', phase: 'ended', result: { reason: 'A won', winner: 'black' } }
+    expect(boardUp(over, false)).toBe(true)
+    expect(boardUp(base, false)).toBe(false)
+    expect(boardUp(base, true)).toBe(true)
   })
 })

@@ -13,10 +13,10 @@ from rest_framework.response import Response
 from ..permissions import IsAppAuthenticated
 from ..playstats import PLAYSTATS
 from .guards import foreign_origin
-from . import control, identity as ident, layouts, tickets
+from . import control, identity as ident, layouts, tickets, titles
 from .game_settings import SettingsError, resolve, validate_schema
 from .placement import place
-from .registry import (HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
+from .registry import (GRACE_SECONDS, HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
 from .throttles import (AliasThrottle, CreateSessionThrottle, MySessionsThrottle, SessionInfoThrottle,
                         SessionsOpenThrottle, TicketIdentityThrottle, TicketThrottle)
 
@@ -44,55 +44,69 @@ def _int(v, name, lo=0, hi=1000):
 
 
 # ----------------------------------------------------------------------------------------------- game servers
+def _needs_lobby(declared) -> bool:
+    return (declared["lobby"] is None and declared["layout_by_setting"] is None and declared["mode"] == "creatable"
+            and getattr(settings, "NEXIN_REQUIRE_LOBBY", True))
+
+
+def _declared(d) -> dict:
+    """What a game says about itself, checked: registering and announcing share it. Raises ValueError/SettingsError."""
+    name = str(d.get("name") or "").strip()[:100]
+    if not name:
+        raise ValueError("name is required.")
+    frontend_url = str(d.get("frontend_url") or "")
+    pattern = getattr(settings, "NEXIN_FRONTEND_URL_PATTERN", DEFAULT_FRONTEND_URL_PATTERN)
+    if not re.match(pattern, frontend_url):
+        raise ValueError("frontend_url must be a public https URL on the game's own host.")
+    mode = d.get("mode")
+    if mode not in ("creatable", "singleton"):
+        raise ValueError("mode must be creatable or singleton.")
+    roster = d.get("roster", "locked")
+    if roster not in ("locked", "unlocked"):
+        raise ValueError("roster must be locked or unlocked.")
+    players = d.get("players") or {}
+    pmin = _int(players.get("min"), "players.min", 1)
+    pmax = _int(players.get("max"), "players.max", 1)
+    if pmin > pmax:
+        raise ValueError("players.min can't exceed players.max.")
+    wmax = _int((d.get("watchers") or {}).get("max", 0), "watchers.max", 0)
+    schema = validate_schema(d.get("settings_schema"))
+    # launcher lobby (spec §13, launcher-lobby.md D4): optional until step 8; bad -> 400
+    lobby = None if d.get("lobby") is None else layouts.validate_layout(
+        d["lobby"], schema=schema, players_max=pmax)
+    by_setting = layouts.validate_by_setting(d.get("layout_by_setting"), schema=schema, players_max=pmax)
+    if by_setting and lobby is None:
+        if not layouts.covers_every_choice(by_setting, schema):
+            raise ValueError("layout_by_setting needs a layout for every choice, or a lobby for the rest.")
+    roster_locked = d.get("roster_locked", True)
+    if not isinstance(roster_locked, bool):
+        raise ValueError("roster_locked must be true or false.")
+    lineup_drop_in = d.get("lineup_drop_in") is True  # newer SDKs (R3): a lobby for non-roster-locked games
+    empty_seconds = _int(d.get("empty_seconds", GRACE_SECONDS), "empty_seconds", 0)  # 0: an empty match stays
+    return {"name": name, "frontend_url": frontend_url, "mode": mode, "roster": roster, "players_min": pmin,
+            "players_max": pmax, "watchers_max": wmax, "settings_schema": schema, "lobby": lobby,
+            "layout_by_setting": by_setting, "roster_locked": roster_locked, "lineup_drop_in": lineup_drop_in,
+            "empty_seconds": empty_seconds}
+
+
 @api_view(["POST"])
 @permission_classes([IsAppAuthenticated])
 def register(request):
     d = request.data or {}
     try:
-        name = str(d.get("name") or "").strip()[:100]
-        if not name:
-            raise ValueError("name is required.")
-        frontend_url = str(d.get("frontend_url") or "")
-        pattern = getattr(settings, "NEXIN_FRONTEND_URL_PATTERN", DEFAULT_FRONTEND_URL_PATTERN)
-        if not re.match(pattern, frontend_url):
-            raise ValueError("frontend_url must be a public https URL on the game's own host.")
+        declared = _declared(d)
         control_url = str(d.get("control_url") or "")
         if not re.match(r"^https?://[^\s/]+(/\S*)?$", control_url):
             raise ValueError("control_url must be an http(s) URL.")
         control_token = str(d.get("control_token") or "")
         if len(control_token) < 32:
             raise ValueError("control_token must be at least 32 characters.")
-        mode = d.get("mode")
-        if mode not in ("creatable", "singleton"):
-            raise ValueError("mode must be creatable or singleton.")
-        roster = d.get("roster", "locked")
-        if roster not in ("locked", "unlocked"):
-            raise ValueError("roster must be locked or unlocked.")
-        players = d.get("players") or {}
-        pmin = _int(players.get("min"), "players.min", 1)
-        pmax = _int(players.get("max"), "players.max", 1)
-        if pmin > pmax:
-            raise ValueError("players.min can't exceed players.max.")
-        wmax = _int((d.get("watchers") or {}).get("max", 0), "watchers.max", 0)
-        schema = validate_schema(d.get("settings_schema"))
         release = str(d.get("release") or "")
         if not re.match(r"^[0-9a-f]{0,40}$", release):
             raise ValueError("release must be a git SHA (image tag).")
-        # launcher lobby (spec §13, launcher-lobby.md D4): optional until step 8; bad -> 400
-        lobby = None if d.get("lobby") is None else layouts.validate_layout(
-            d["lobby"], schema=schema, players_max=pmax)
-        by_setting = layouts.validate_by_setting(d.get("layout_by_setting"), schema=schema, players_max=pmax)
-        if by_setting and lobby is None:
-            if not layouts.covers_every_choice(by_setting, schema):
-                raise ValueError("layout_by_setting needs a layout for every choice, or a lobby for the rest.")
-        roster_locked = d.get("roster_locked", True)
-        if not isinstance(roster_locked, bool):
-            raise ValueError("roster_locked must be true or false.")
-        lineup_drop_in = d.get("lineup_drop_in") is True  # newer SDKs (R3): a lobby for non-roster-locked games
         draining = d.get("draining") is True
         capacity = _int(d.get("capacity", 0), "capacity", 0, 1000)
-        pre_lobby = (lobby is None and by_setting is None and mode == "creatable"
-                     and getattr(settings, "NEXIN_REQUIRE_LOBBY", True))
+        pre_lobby = _needs_lobby(declared)
         if pre_lobby and not draining:
             # spec §13 step 8: every game resolves its roster in the launcher lobby. A draining release (an old,
             # pre-lobby one finishing its matches) is exempt: it gets no new sessions anyway (launcher-lobby.md D3).
@@ -100,14 +114,33 @@ def register(request):
     except (ValueError, SettingsError) as e:
         return _err(e, status.HTTP_400_BAD_REQUEST)
     server = REGISTRY.register(
-        game_id=str(request.app.app_id), name=name, frontend_url=frontend_url, control_url=control_url,
-        control_token=control_token, mode=mode, roster=roster, players_min=pmin, players_max=pmax,
-        watchers_max=wmax, settings_schema=schema, now=_now(), release=release, draining=draining,
-        lobby=lobby, layout_by_setting=by_setting, roster_locked=roster_locked, drain_only=pre_lobby,
-        lineup_drop_in=lineup_drop_in, capacity=capacity,
+        game_id=str(request.app.app_id), control_url=control_url, control_token=control_token, now=_now(),
+        release=release, draining=draining, drain_only=pre_lobby, capacity=capacity,
+        start_id=str(d.get("start_id") or "")[:100], **declared,
     )
     return Response({"server_id": server.server_id, "heartbeat_seconds": HEARTBEAT_SECONDS},
                     status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([IsAppAuthenticated])
+def announce(request):
+    """A game's deploy: "I'm a game, these are my modes, my servers are made from this template" (docs/game-servers.md).
+    Kept in the database, so the game is offered with none of its servers running."""
+    d = request.data or {}
+    try:
+        declared = _declared(d)
+        title = str(d.get("title") or "")
+        if not titles.NAME.fullmatch(title):
+            raise ValueError("title must be <namespace>/<name> or <namespace>/<name>/<game>.")
+        if declared["mode"] != "creatable":
+            raise ValueError("only creatable games start on demand.")
+        if _needs_lobby(declared):
+            raise ValueError("lobby is required: update the game server SDK (spec §13).")
+    except (ValueError, SettingsError) as e:
+        return _err(e, status.HTTP_400_BAD_REQUEST)
+    titles.announce(request.app, title, declared, _now())
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["POST"])
@@ -424,7 +457,7 @@ def games(request):
     now = _now()
     REGISTRY.prune(now)
     by_game = {}
-    for server in REGISTRY.servers.values():
+    for server in sorted(list(REGISTRY.servers.values()), key=lambda s: bool(s.title)):  # a title describes its game
         by_game.setdefault(server.game_id, []).append(server)
     slugs = REGISTRY.game_slugs(now)
     out = [_game_summary(g, srv, REGISTRY.sessions_for_game(g, now), slugs[g]) for g, srv in by_game.items()]

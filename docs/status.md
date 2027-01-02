@@ -596,6 +596,10 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   shotgun's share of bot kills went from over 50% to 19%. First build failed on a test that read a page file the server image doesn't have; for 25 min the new
   page ran with the old server (matches worked, the shop sold nothing). Crash counters and their
   Grafana panels came with the deploy. Next: step 5 (engineer), then 6 (infiltrator, art done), 7 (car). Bug Hunt: map and art brief approved on `work/siege-bughunt-map`.
+- 2027-01-02: **Nexin Siege step 6, the infiltrator, live** (d7719a78, 12:00): invisibility, blade from behind, plasma sniper with a scope, the engineer's
+  sensor; your own soldier shows his sprint; the shimmer was too weak to see on dark earth and is stronger. Reviews: game-designer, cto (one fault: who
+  was built over could land in a wall or off the map, fixed), art-director, tester PASS. Live: infiltrator class, set, invisible, walking and back, 60 FPS,
+  ~180 ms, no page errors. Not seen live: a finished turret ("No room for it there", beside a rock), the sniper's scope, the sensor.
 - 2027-01-02: **Nexin Siege: smooth enemies, slower running, live 2027-01-02 10:57** (7593d2ee; owner: "move speed is too fast. and enemies are skipping around too much").
   Everybody runs 25% slower; others are shown where they really were, 3 steps behind, instead of guessed ahead: skips per visible enemy from 16 a second
   to 0.04 (recorded bot fights, 190 ms); shots are checked against what the shooter saw (at most 0.13 s back for people). Live: new release served,

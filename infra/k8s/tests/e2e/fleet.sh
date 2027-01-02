@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The game servers' fleet for real (docs/game-servers.md): the manifests of matchmaker, the fleet and its games, with their
-# network rules, in a throwaway Kubernetes (k3s, the live version) in Docker. Games are played while the servers are
-# updated, the router is updated and a server is evicted. Run it before changing the fleet, the drain or Kubernetes.
+# network rules, in a throwaway Kubernetes (k3s, the live version) in Docker. Checkers starts a server per match, the
+# others are fleets. Games are played while servers and router are updated, a server is evicted and the launcher restarts. Run it before changing the fleet, the drain or Kubernetes.
 # Usage: infra/k8s/tests/e2e/fleet.sh      (queued like all Docker work; ~5 min; touches nothing live)
 set -euo pipefail
 E="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$E/../../../.." && pwd)"
@@ -10,9 +10,10 @@ K3S="${K3S_IMAGE:-rancher/k3s:v1.37.4-k3s1}"  # what the cluster runs
 C=nexin-fleet-e2e-$$ T=$(mktemp -d) fails=0
 dump() { # why it failed, before the cluster is thrown away
   k get pods -A -o wide; k get events -A --sort-by=.lastTimestamp | grep -v Normal | tail -15
-  for d in matchmaker/db matchmaker/matchmaker-backend checkers/game-router checkers/game-backend holdem/holdem-backend towerdefense/tower-defense-backend fleet/fleet-scaler; do
+  for d in matchmaker/db matchmaker/matchmaker-backend checkers/game-router holdem/holdem-backend towerdefense/tower-defense-backend fleet/fleet-scaler fleet/starter; do
     echo "-- $d"; k -n "${d%/*}" logs "deploy/${d#*/}" --all-containers --tail=15; done
-  for p in ann bob cy hal tess; do echo "-- $p"; k -n e2e exec player -- sh -c "cat /tmp/$p.json /tmp/$p.log"; done
+  k -n checkers get jobs; k -n checkers logs -l app=game-backend --tail=15 --prefix
+  for p in ann bob cy dan eve fay hal tess; do echo "-- $p"; k -n e2e exec player -- sh -c "cat /tmp/$p.json /tmp/$p.log"; done
 }
 cleanup() { local rc=$?; if (( rc )) && docker inspect "$C" > /dev/null 2>&1; then dump 2>&1 || true; fi; docker rm -f -v "$C" > /dev/null 2>&1 || true; rm -rf "$T"; exit "$rc"; }
 trap cleanup EXIT
@@ -54,7 +55,7 @@ node_ip=$(k get nodes -o json | jq -r '.items[0].status.addresses[] | select(.ty
 kubectl kustomize "$ROOT/infra/k8s" | MM="$MM" GB="$GB" HE="$HE" TD="$TD" NODE="$node_ip" ruby -ryaml -e '
   docs = YAML.load_stream(STDIN.read).compact.select { |d|
     ns = d["kind"] == "Namespace" ? d["metadata"]["name"] : d["metadata"]["namespace"]
-    %w[matchmaker checkers holdem towerdefense fleet].include?(ns) && !%w[Ingress CronJob PersistentVolumeClaim].include?(d["kind"]) &&
+    (%w[matchmaker checkers holdem towerdefense fleet].include?(ns) || d["metadata"]["name"] == "starter-nodes") && !%w[Ingress PersistentVolumeClaim].include?(d["kind"]) && (d["kind"] != "CronJob" || d.dig("metadata", "labels", "nexin.io/title")) &&
       !(d["kind"] == "Deployment" && d["metadata"]["name"] =~ /^db$|frontend/) && !(d["kind"] == "RoleBinding" && d["metadata"]["name"] == "traefik") }
   docs.sort_by { |d| d["kind"] == "Namespace" ? 0 : 1 }.each { |d|
     puts d.to_yaml.gsub(%r{\S+/matchmaker-backend:\w+}, ENV["MM"]).gsub(%r{\S+/checkers-backend:\w+}, ENV["GB"]).gsub(%r{\S+/holdem-backend:\w+}, ENV["HE"]).gsub(%r{\S+/tower-defense-backend:\w+}, ENV["TD"]).gsub("10.100.0.1/32", ENV["NODE"] + "/32") }' > "$T/all.yaml"
@@ -105,44 +106,75 @@ k -n matchmaker rollout status deploy/matchmaker-backend --timeout=60s > /dev/nu
 each app
 k -n checkers rollout status deploy/game-router --timeout=60s > /dev/null
 
-echo "== scaling"
-until_is "two servers with room are kept ready" 90 2 fresh
-sleep 6  # registered with the launcher
-play ann; until_is "Ann plays" 30 1 see ann 'if .pongs > 0 then 1 else .error end'
-until_is "a third server starts beside hers" 40 3 fresh
-play bob; until_is "Bob plays" 30 1 see bob 'if .pongs > 0 then 1 else .error end'
+echo "== Checkers on demand"
+notes() { k -n checkers get cronjob game-backend -o json | jq -r ".metadata.annotations[\"nexin.io/$1\"] // \"-\""; }
+matches() { servers | jq '[.items[] | select(.metadata.labels["nexin.io/match"] == "true" and (.status.phase | IN("Pending", "Running")))] | length'; }
+published() { # the settings new matches get, E2E_UPDATE's value or "first"
+  notes ready | jq -r '.template.spec.containers[0].env | map(select(.name == "E2E_UPDATE") | .value) | first // "first"'; }
+env_of() { k -n checkers get pod "$1" -o json | jq -r '.spec.containers[0].env[] | select(.name == "E2E_UPDATE") | .value'; }
+change() { # E2E_UPDATE's new value: a deploy
+  k -n checkers patch cronjob game-backend --type=json -p "[{\"op\":\"add\",\"path\":\"/spec/jobTemplate/spec/template/spec/containers/0/env/0\",\"value\":{\"name\":\"E2E_UPDATE\",\"value\":\"$1\"}}]" < /dev/null > /dev/null; }
+plays() { until_is "$2" "${3:-30}" 1 see "$1" 'if .pongs > 0 then 1 else .error end'; echo "     $1's game started in $(see "$1" .start_seconds) s"; }
+until_is "the first version is published" 90 first published
+check "and nothing runs for it" 0 "$(matches)"
+play ann; plays ann "Ann plays"
+play bob; plays bob "Bob plays"
 check "Bob is on another server" different "$([[ "$(see ann .server)" != "$(see bob .server)" ]] && echo different)"
-until_is "and a fourth starts" 40 4 fresh
+check "one server per match, none spare" 2 "$(matches)"
 ann_pod=$(pod_of ann) bob_pod=$(pod_of bob)
 [[ -n "$ann_pod" && -n "$bob_pod" ]] || { echo "can't tell which servers Ann [$ann_pod] and Bob [$bob_pod] are on" >&2; exit 1; }
 
 echo "== an update while both play"
-k -n checkers set env deploy/game-backend -c game-backend E2E_UPDATE=1 > /dev/null
-t0=$(date +%s); k -n checkers rollout status deploy/game-backend --timeout=200s > /dev/null && rc=0 || rc=$?
-check "the update finishes without waiting for the games ($(( $(date +%s) - t0 )) s)" 0 "$rc"
-until_is "only the two servers with games are left of the old ones" 60 "$(printf '%s\n' "$ann_pod" "$bob_pod" | sort | xargs)" \
-  bash -c "docker exec $C kubectl -n checkers get pods -l app=game-backend -o json | jq -r '.items[] | select(.metadata.deletionTimestamp) | .metadata.name' | sort | xargs"
+t0=$(date +%s); change 1
+until_is "the update is published without waiting for the games" 90 1 published
+echo "     after $(( $(date +%s) - t0 )) s"
 k -n checkers rollout restart deploy/game-router > /dev/null; k -n checkers rollout status deploy/game-router --timeout=60s > /dev/null
-sleep 20  # longer than the launcher keeps a server it doesn't hear from
+k -n fleet rollout restart deploy/starter > /dev/null; k -n fleet rollout status deploy/starter --timeout=60s > /dev/null
+play cy; plays cy "Cy plays"
+cy_pod=$(pod_of cy)
+check "a new game gets the new version" 1 "$(env_of "$cy_pod")"
+check "Ann's server was not touched" "" "$(env_of "$ann_pod")"
 check "Ann's game goes on" playing "$(alive ann)"
 check "Bob's game goes on" playing "$(alive bob)"
-play cy; until_is "Cy plays" 30 1 see cy 'if .pongs > 0 then 1 else .error end'
-cy_pod=$(pod_of cy)
-check "a new game goes to the new version" 1 "$(k -n checkers get pod "$cy_pod" -o json | jq -r '.spec.containers[0].env[] | select(.name == "E2E_UPDATE") | .value')"
+
+echo "== a broken update"
+k -n checkers annotate --overwrite cronjob game-backend 'nexin.io/publish=["false"]' > /dev/null; change 2
+failed() { [[ "$(notes failed-image)" == "$GB" ]] && echo failed; }
+until_is "it is noticed" 120 failed failed
+play dan; plays dan "a game still starts"
+check "on the version before" 1 "$(env_of "$(pod_of dan)")"
+
+echo "== the launcher restarts"
+k -n matchmaker rollout restart deploy/matchmaker-backend > /dev/null; k -n matchmaker rollout status deploy/matchmaker-backend --timeout=60s > /dev/null
+play eve; plays eve "Checkers is still offered, and starts"
+check "Ann's game still goes on" playing "$(alive ann)"
 
 echo "== the end of a game"
 flag ann.play; until_is "moves still count on the old server: Ann's game ends" 240 true see ann '.over != null'
 flag ann.leave
-gone() { k -n checkers get pod "$1" > /dev/null 2>&1 && echo there || echo gone; }
-until_is "her server goes away" 40 gone gone "$ann_pod"
+stopped() { # namespace, pod: nothing of it runs any more (a finished Job's pod stays listed a while)
+  k -n "$1" get pod "$2" -o json 2> /dev/null | jq -r 'if (.status.phase | IN("Succeeded", "Failed")) then "stopped" else "runs" end' | grep . || echo stopped; }
+until_is "her server stops by itself" 40 stopped stopped checkers "$ann_pod"
 check "Bob's game still goes on" playing "$(alive bob)"
 
 echo "== a node drain (eviction) of Cy's server"
 echo "{\"apiVersion\":\"policy/v1\",\"kind\":\"Eviction\",\"metadata\":{\"name\":\"$cy_pod\",\"namespace\":\"checkers\"}}" |
   k create --raw "/api/v1/namespaces/checkers/pods/$cy_pod/eviction" -f - > /dev/null
 sleep 10; check "Cy's game goes on" playing "$(alive cy)"
-flag bob.leave
-until_is "two servers with room again" 40 2 fresh
+flag cy.leave
+
+echo "== no room, and a server nobody uses"
+before=$(matches)
+ask() { k -n matchmaker exec deploy/matchmaker-backend -c matchmaker-backend -- python -c 'import sys, urllib.request as u
+try: print(u.urlopen(u.Request("http://starter.fleet:8080/start", b"{\"title\": \"%s\"}" % sys.argv[1].encode()), timeout=10).status)
+except u.HTTPError as e: print(e.code)' "$1" < /dev/null; }
+check "only titles start" 404 "$(ask checkers/game-frontend)"
+check "a start nobody uses" 200 "$(ask checkers/game-backend)"
+until_is "stops after a minute" 110 "$before" matches
+k -n fleet set env deploy/starter CPU_BUDGET=100 > /dev/null; k -n fleet rollout status deploy/starter --timeout=60s > /dev/null
+play fay; until_is "Start says that all servers are busy" 30 true see fay '.error // "" | contains("All game servers are busy")'
+for p in bob cy dan eve; do flag $p.leave; done
+
 echo "== Hold'em and Tower Defense: an update during a game, then its end"
 until_is "Hold'em: two servers with room" 60 2 fresh holdem holdem-backend
 until_is "Tower Defense: two servers with room" 60 2 fresh towerdefense tower-defense-backend
@@ -171,7 +203,7 @@ sql() { k -n matchmaker exec deploy/db -- psql -U nexin -d "$1" -Atc "$2" < /dev
 hands="select (select count(*) from holdem_gamerecord where ended_at is not null), count(*) > 0 and count(*) = max(hand_no) from holdem_handrecord"
 check "Hal's result and every hand were saved" "1|t" "$(sql holdem "$hands")"
 check "Tess's game was saved as given up" conceded "$(sql towerdefense 'select outcome from tower_play')"
-echo "== autoscaler log"; k -n fleet logs deploy/fleet-scaler | tail -12
+echo "== autoscaler and starter log"; k -n fleet logs deploy/fleet-scaler | tail -6; k -n fleet logs deploy/starter | tail -12
 if (( fails )); then
   echo "$fails failed"; exit 1
 fi

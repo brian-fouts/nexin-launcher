@@ -148,6 +148,18 @@ class App(models.Model):
         self.save()
 
 
+class Title(models.Model):
+    """A game that starts on demand, as it announced itself at its last deploy (api/v2/titles.py)."""
+
+    app = models.OneToOneField(App, on_delete=models.CASCADE, primary_key=True, related_name="title")
+    name = models.CharField(max_length=200)  # <namespace>/<name> of its servers' template, and /<game> if that holds several
+    declared = models.JSONField()
+    announced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "api_title"
+
+
 class Server(models.Model):
     """An instance of an app that a user hosts. Created by a user; IP captured at creation."""
 

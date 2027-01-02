@@ -83,6 +83,10 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: arcade } }
           podSelector: { matchLabels: { app: arcade-backend } }
       ports: [{ protocol: TCP, port: 8030 }]
+    - to:  # starts a game's server (docs/game-servers.md)
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: fleet } }
+          podSelector: { matchLabels: { app: starter } }
+      ports: [{ protocol: TCP, port: 8080 }]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -168,7 +172,7 @@ metadata:
   name: fleet-scaler-outgoing
   namespace: fleet
 spec:
-  podSelector: {}
+  podSelector: { matchLabels: { app: fleet-scaler } }
   policyTypes: [Egress]
   egress:
     - to:
@@ -178,10 +182,6 @@ spec:
     - to: [{ ipBlock: { cidr: 10.100.0.1/32 } }]
       ports: [{ protocol: TCP, port: 6443 }]
     - to:
-        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: checkers } }
-          podSelector: { matchLabels: { app: game-backend } }
-      ports: [{ protocol: TCP, port: 8001 }]
-    - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: holdem } }
           podSelector: { matchLabels: { app: holdem-backend } }
       ports: [{ protocol: TCP, port: 8020 }]
@@ -189,6 +189,28 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: towerdefense } }
           podSelector: { matchLabels: { app: tower-defense-backend } }
       ports: [{ protocol: TCP, port: 8010 }]
+---
+# The starter: the Kubernetes API, and only the launcher may ask it for a server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: starter
+  namespace: fleet
+spec:
+  podSelector: { matchLabels: { app: starter } }
+  policyTypes: [Egress, Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: matchmaker-backend } }
+      ports: [{ protocol: TCP, port: 8080 }]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to: [{ ipBlock: { cidr: 10.100.0.1/32 } }]
+      ports: [{ protocol: TCP, port: 6443 }]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

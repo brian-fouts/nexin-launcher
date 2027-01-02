@@ -130,5 +130,5 @@ def test_a_restarted_matchmaker_starts_the_hold_again():
 def test_an_old_arcade_release_registers_locked_and_keeps_todays_rules():
     """J12, during the deploy: a new matchmaker with the draining release changes nothing for its matches."""
     w = World("locked")
-    w.pass_time(600, ["ann", "bob"], [])
+    w.pass_time(240, ["ann", "bob"], [])  # nobody there for 5 minutes ends the match
     assert w.taken() == {"ann", "bob"}
