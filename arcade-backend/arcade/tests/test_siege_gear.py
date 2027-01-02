@@ -33,12 +33,13 @@ def test_the_page_has_the_same_tables():
 
 
 def test_the_start_kits_weigh_what_the_numbers_say():
-    assert {j: Pack(j).weight() for j in D.JOBS} == {"rifleman": 16, "heavy": 31, "medic": 17, "engineer": 25}
+    assert {j: Pack(j).weight() for j in D.JOBS} == {"rifleman": 16, "heavy": 31, "medic": 17, "engineer": 25, "infiltrator": 10}
 
 
 @pytest.mark.parametrize("job, more, kg", [
     ("rifleman", ["battle", "plate"], 34.5), ("rifleman", ["battle", "plate", "shotgun"], 40), ("heavy", ["launcher", "rocket", "rocket"], 49),
-    ("heavy", ["launcher", "plate"], 57), ("medic", ["combat", "shotgun"], 28.5)])
+    ("heavy", ["launcher", "plate"], 57), ("medic", ["combat", "shotgun"], 28.5),
+    ("infiltrator", ["plasma", "vest"], 25), ("infiltrator", ["grenade", "grenade", "medkit", "plasma"], 22)])
 def test_full_kits_weigh_what_the_numbers_say(job, more, kg):
     p = Pack(job)
     p.money = 9999
@@ -220,7 +221,7 @@ def test_bots_buy_with_their_own_money_as_people_do():
         cost = sum(price(k) for k in s.pack.bought)
         spent[s.job] = cost
         assert s.pack.money >= 0 and s.pack.money + cost <= D.MONEY + 10 + 150 * (s.kills + 1) and s.kg <= s.j.limit  # nothing for nothing
-    assert all(spent.values())
+    assert all(c for j, c in spent.items() if j != "infiltrator")  # its first set is grenades and a medkit
     assert not g.soldiers["p1"].pack.bought  # nobody buys for a person
     assert g.soldiers["p1"].job == "rifleman"
 
@@ -248,17 +249,17 @@ def test_the_page_is_told_what_it_has_only_when_that_changed():
     from arcade.games.siege_view import Viewer
     g, s = shopper(money=1000)
     v = Viewer("p1")
-    assert json.loads(g.view_text(v))["w"] == [1, 0, 0, [[1, 30, 120], [8, 12, -1]], [], [0, 0, 0]]
+    assert json.loads(g.view_text(v))["w"] == [1, 0, 0, [[1, 30, 120], [8, 12, -1]], [], [0, 0, 0, 0]]
     g.step(D.DT)
     assert "w" not in json.loads(g.view_text(v))
     g.command("p1", {"act": "buy", "what": ["battle"]})
     got = json.loads(g.view_text(v))
-    assert got["w"] == [1, 0, 0, [[4, 15, 45], [8, 12, -1]], ["battle"], [0, 0, 0]] and got["me"][18] == 4 and got["me"][24] == 500
+    assert got["w"] == [1, 0, 0, [[4, 15, 45], [8, 12, -1]], ["battle"], [0, 0, 0, 0]] and got["me"][18] == 4 and got["me"][24] == 500
     assert "w" not in told(g, "p2").get("e", [{}])[0]
 
 
 def test_every_ammo_has_a_gun():
-    assert set(AMMO.values()) == {k for k in D.WEAPONS if k != "pistol"}
+    assert set(AMMO.values()) == {k for k in D.WEAPONS if k not in ("pistol", "blade")}
 
 
 @pytest.mark.asyncio

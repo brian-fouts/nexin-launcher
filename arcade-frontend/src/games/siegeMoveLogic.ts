@@ -3,14 +3,17 @@
 import { WEAPONS, weaponOf, type Weapon } from "./siegeGear";
 import { KERB, LOW, WALL, WORKS, type SiegeMap } from "./siegeMapLogic";
 
-export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, SPRINT = 32, RELOAD = 64, SWAP = 128, THROW = 256, HEAL = 512, KIT = 1024;
+export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, SPRINT = 32, RELOAD = 64, SWAP = 128, THROW = 256, HEAL = 512, KIT = 1024, CLOAK = 2048, SCOPE = 4096;
 export const DT = 1 / 30;
 const ACCEL = 6, COAST = Math.exp(-3 * DT), STOP = 0.05, BACKWARDS = 0.75, HALF = Math.sqrt(0.5), BOUNCES_A_STEP = 3;
 const SPRINT_X = 8.1 / 6, SPRINT_COST = 20 * DT, REFILL = 12.5 * DT, REST_STEPS = 30, FRESH = 20, GUN_UP_STEPS = 6;
 const SWAP_STEPS = 12, THROW_STEPS = 21, THROW_UP = 15, HEAL_COST = 8 * DT, HEAL_SLOW = 0.6;
+/** steps until nobody sees an infiltrator any more, and until his scope is up; steps he is seen once he attacked */
+export const VEIL_STEPS = 15, SCOPE_STEPS = 15;
+const SHOWN_ATTACK = 60, VEIL_MOVING = 10 * DT, VEIL_STILL = 5 * DT, AIM_SLOW = 0.4;
 /** a grenade: steps it flies, until it goes off, what a wall leaves of its speed, and m it is thrown at most */
 export const LOB_FLY = 24, LOB_FUSE = 45, LOB_BOUNCE = 0.5, LOB_REACH = 8;
-export const ENERGY = 100, LOW_OVER = 1.5, REACH_UP = 8;
+export const ENERGY = 100, LOW_OVER = 1.5;
 export interface Body { x: number; y: number; vx: number; vy: number }
 /** over: steps it still crosses low cover. */
 export interface Shot extends Body { bounces: number; over: number }
@@ -19,9 +22,10 @@ export interface Lob extends Shot { left: number }
 
 /** All of your own soldier that an input changes (siege_field.py Soldier). `cool` in s, `away` the same of the guns put away; `rest`, `up`, `reload`, `thrown` and `firing` in steps; `cap` the
  *  speed it may not pass (0: none); `top`, `r` and `load` from its class and weight. `guns`: [weapon, rounds in it, rounds kept (-1: endless)] of
- *  each gun on it, `hold` the one in hand, whose rounds are `ammo` and `spare`. `heal`: its tool has somebody to heal (the server's word). */
+ *  each gun on it, `hold` the one in hand, whose rounds are `ammo` and `spare`. `heal`: its tool has somebody to heal (the server's word). `cloak`: he can turn invisible;
+ *  `scope`, `veil`, `shown`, `aim`: steps, how far his scope is up, how far he is invisible, how long he is still seen, how long he has aimed. */
 export interface Driven extends Body { energy: number; rest: number; tired: boolean; up: number; cool: number; away: number; reload: number; ammo: number; cap: number;
-  top: number; r: number; load: number; w: Weapon; spare: number; guns: number[][]; hold: number; grenades: number; thrown: number; firing: number; heal: number }
+  top: number; r: number; load: number; w: Weapon; spare: number; guns: number[][]; hold: number; grenades: number; thrown: number; firing: number; heal: number; cloak: boolean; scope: number; veil: number; shown: number; aim: number }
 export const FIRED = 1, THREW = 2;
 /** `heal`: the tool has something to build or repair, which costs no energy */
 export const BUILDING = 3;
@@ -54,7 +58,7 @@ function swap(s: Driven, loaded: boolean): boolean {
   const n = s.guns.length;
   for (let i = 0; i < (loaded ? n : 1); i++) {
     const k = loaded ? i : (s.hold + 1) % n, g = s.guns[k];
-    if (k === s.hold || (loaded && !g[1] && !g[2])) continue;
+    if (k === s.hold || (loaded && (weaponOf(g[0]).melee || (!g[1] && !g[2])))) continue;
     s.guns[s.hold] = [s.guns[s.hold][0], s.ammo, s.spare]; draw(s, k);
     s.reload = 0; s.up = SWAP_STEPS;
     const was = s.away; s.away = Math.max(s.away, s.cool); s.cool = Math.min(was, 1 / s.w.rate);
@@ -71,6 +75,7 @@ function hands(s: Driven, keys: number, haven: boolean): number {
   if (s.firing > 0) s.firing--;
   if (s.up > 0) s.up--;
   if (s.thrown > 0) s.thrown--;
+  if (w.aim) s.aim = (keys & FIRE || s.scope >= SCOPE_STEPS) && s.up <= 0 && s.reload <= 0 && !haven ? s.aim + 1 : 0;
   if (keys & SWAP && s.up <= 0 && swap(s, false)) return 0;
   if (keys & THROW && s.grenades > 0 && s.thrown <= 0 && s.up <= 0 && !haven) { s.grenades--; s.thrown = THROW_STEPS; s.up = THROW_UP; return THREW; }
   const full = Math.round(w.reload * 30);
@@ -81,17 +86,32 @@ function hands(s: Driven, keys: number, haven: boolean): number {
   if (((keys & RELOAD && s.ammo < w.magazine) || s.ammo <= 0) && s.spare) { s.reload = full; return 0; }
   if (!(keys & FIRE) || s.up > 0 || haven) return 0;
   if (s.ammo <= 0) { swap(s, true); return 0; } // nothing left for this one
-  if (s.cool > 1e-9) return 0;
-  s.cool += 1 / w.rate; s.firing = 8;
+  if (s.cool > 1e-9 || (w.aim && s.aim < Math.round(w.aim * 30))) return 0;
+  s.cool += 1 / w.rate; s.firing = 8; s.aim = 0;
+  if (w.melee) return FIRED;
   if (--s.ammo <= 0 && s.spare) s.reload = full;
   return FIRED;
 }
 
+/** One step of invisibility: nobody sees him once `veil` is at VEIL_STEPS. */
+function veil(s: Driven, keys: number): void {
+  if (s.shown > 0) s.shown--;
+  if (!(keys & CLOAK && s.cloak && s.shown <= 0 && s.scope <= 0 && !s.cap && !s.tired && (s.veil || s.energy >= FRESH))) { s.veil = 0; return; }
+  s.veil = Math.min(VEIL_STEPS, s.veil + 1); s.energy -= s.vx || s.vy ? VEIL_MOVING : VEIL_STILL; s.rest = REST_STEPS;
+  if (s.energy <= 1e-9) { s.energy = 0; s.tired = true; s.veil = 0; }
+}
+
 /** One input of your soldier, all of it, in place: what its hands did, from where it now stands. */
 export function drive(m: SiegeMap, s: Driven, keys: number, a: number): number {
-  const top = (s.firing > 0 ? s.top * s.w.slows : s.top) * legs(s, keys);
+  if (keys & SCOPE && s.w.far && !s.cap && !m.isHaven(Math.floor(s.x), Math.floor(s.y))) s.scope = Math.min(SCOPE_STEPS, s.scope + 1); else if (s.scope) s.scope--;
+  if (s.scope) keys &= ~(FWD | BACK | LEFT | RIGHT | SPRINT); // on, or on its way: his feet stay where they are
+  let top = s.firing > 0 ? s.top * s.w.slows : s.top; if (s.w.aim && keys & FIRE) top *= AIM_SLOW;
+  top *= legs(s, keys);
   move(m, s, keys, a, s.cap ? Math.min(top, s.cap) : top, s.load, s.r);
-  return hands(s, keys, m.isHaven(Math.floor(s.x), Math.floor(s.y)));
+  const did = hands(s, keys, m.isHaven(Math.floor(s.x), Math.floor(s.y)));
+  if (did) { s.shown = SHOWN_ATTACK; s.veil = 0; }
+  veil(s, keys);
+  return did;
 }
 
 /** The ways the shots of one pull of the trigger fly. `n`: the input it came with. */
@@ -111,9 +131,9 @@ export function lob(m: SiegeMap, q: Lob): boolean {
 /** m over the floor: from the hand in a curve to the ground. */
 export function lobHeight(left: number): number { const t = Math.min(1, (LOB_FUSE - left) / LOB_FLY); return 1.3 * (1 - t) + 7 * t * (1 - t); }
 
-/** A shot as it leaves the gun, and the steps it flies. */
-export function shot(x: number, y: number, a: number, w: Weapon = WEAPONS.rifle): Shot & { left: number } {
-  const c = Math.cos(a), s = Math.sin(a), reach = s ? Math.min(w.reach, REACH_UP / Math.abs(s)) : w.reach;
+/** A shot as it leaves the gun, and the steps it flies. `far`: through its scope. */
+export function shot(x: number, y: number, a: number, w: Weapon = WEAPONS.rifle, far = false): Shot & { left: number } {
+  const c = Math.cos(a), s = Math.sin(a), reach = far ? w.far : s ? Math.min(w.reach, w.up / Math.abs(s)) : w.reach;
   return { x, y, vx: c * w.speed, vy: s * w.speed, bounces: w.bounces, over: Math.ceil((LOW_OVER / w.speed) * 30), left: Math.floor((reach / w.speed) * 30) };
 }
 

@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from arcade.games import siege_data as D, siege_map
+from arcade.games import siege_bots, siege_data as D, siege_map
 from arcade.games.siege_map import KERB, OPEN, SILL, WORKS
 from arcade.games.siege_view import Viewer
 
@@ -156,7 +156,8 @@ def test_no_floor_is_ever_cut_off_however_much_is_built(seed, monkeypatch):
     rng, m = random.Random(seed), g.map
     floor, spots = _whole(m), [(x, y) for y in range(m.size) for x in range(m.size) if m.at(x, y) == OPEN]
     s = engineer(g)
-    ways = put_down = 0
+    ways, put_down, ask = [], 0, g.field.works._why_not
+    g.field.works._why_not = lambda *a: (ways.append(ask(*a)), ways[-1])[1]
     for k in range(700):
         if k % 2:  # doors and corridors, where it matters
             x, y = rng.choice([c for c in rng.sample(spots, 40)])
@@ -170,11 +171,10 @@ def test_no_floor_is_ever_cut_off_however_much_is_built(seed, monkeypatch):
         key = rng.choice(list(D.BUILDS))
         s.pack.works[key] = 1
         why = place(g, s, key, rng.uniform(-2, 2), rng.uniform(-2, 2))
-        ways += why == "way"
         for b in g.field.works.all.values():
             b.by, b.team = None, 99  # no limits here
         put_down += not why
-    assert put_down > 200 and ways
+    assert put_down > 200 and "way" in ways
     taken = sum(len(b.cells) for b in g.field.works.all.values())
     assert _whole(m) == floor - taken
     for b in list(g.field.works.all.values()):
@@ -400,6 +400,39 @@ def test_bots_build_turrets_to_the_end():
         if "turret-gun" in done:
             return
     raise AssertionError(done)
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_a_bot_engineer_alone_finishes_what_it_puts_down(seed):
+    """It used to run on along its old way while the one to the new turret was worked out."""
+    g = game(1, seed, soldiers=2)
+    (p,) = g.bots
+    put(g, "p1", *HAVEN)
+    s = put(g, p, 50, 56.5)
+    s.pack.set_job("engineer")
+    s.dress()
+    g.brains[p].shop_at, g.bot_goal = None, lambda s: siege_bots.Goal(50, 52, 2.0)
+    for _ in range(30 * D.TICK):
+        g.step(D.DT)
+        if g.field.works.all:
+            break
+    (b,) = g.field.works.all.values()
+    for _ in range(round(1.15 * b.b.work_s * D.TICK)):
+        g.step(D.DT)
+        assert b.done >= 1 or math.hypot(s.x - b.x, s.y - b.y) < 3
+    assert b.done >= 1
+
+
+def test_however_many_repair_it_one_thing_gets_30_health_a_second_at_most():
+    for many, rate in ((1, 20), (2, 30), (3, 30)):
+        g = game(3, teams=[0, 0, 0])
+        b = built(g, "p1", "turret-gun", 50, 56)
+        g.field.works.harm(b, 200, None)
+        for _ in range(D.TICK):
+            for i in range(many):
+                g.field.works.work(g.soldiers[f"p{i + 1}"], b)
+            g.field.steps += 1
+        assert b.hp == pytest.approx(50 + rate)
 
 
 def test_a_bot_repairs_what_an_enemy_damaged():

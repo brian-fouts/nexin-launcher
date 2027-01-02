@@ -32,6 +32,7 @@ describe("the log, the teams and the status", () => {
     expect(killLine(b, a, 5, 0)).toEqual({ text: "Turbo shot you", kind: "warn" });
     expect(killLine(a, b, 5, 0, true, 100)?.text).toBe("You blew up Turbo: +100"); expect(killLine(a, a, 5, 0, true)).toEqual({ text: "You blew yourself up", kind: "warn" }); expect(payLine("flag", 50)).toBe("Took their flag: +50");
     expect([killLine(a, b, 5, 0, false, 100, true)?.text, killLine(b, a, 5, 0, false, 0, true)?.text]).toEqual(["Your turret shot Turbo: +100", "Turbo's turret shot you"]);
+    expect([killLine(a, b, 5, 0, false, 100, false, true)?.text, killLine(b, a, 5, 0, false, 0, false, true)?.text]).toEqual(["You stabbed Turbo: +100", "Turbo stabbed you"]);
     expect(killLine(undefined, b, 5, 0)?.text).toBe("Somebody shot Turbo"); expect(killLine(a, undefined, 5, 0)).toBeNull();
   });
   it("ranks by flags, then kills, and always shows yours", () => {
@@ -53,6 +54,10 @@ describe("the log, the teams and the status", () => {
     const job = { name: "Gun turret", done: 0.456, health: 0.5 };
     expect(statusOf({ ...s, job }, 33).title).toBe("Hold E to build: gun turret 45%"); expect(statusOf({ ...s, job, heal: 3 }, 33).title).toBe("Building: 45%"); expect(statusOf({ ...s, job: { ...job, done: 1 }, heal: 3 }, 33).title).toBe("Repairing: 50%");
     for (const q of [{ job }, { job: { ...job, done: 1 } }, { next: "Rocket turret" }]) expect(statusOf({ ...s, ...q }, 33).text.length).toBeLessThan(60);
+    const arts = { wants: false, veil: 0, shown: 0, scope: false, far: false, aims: false }, says = (o: object) => statusOf({ ...s, cls: "Infiltrator", arts: { ...arts, ...o } }, 33);
+    expect([{}, { far: true }, { wants: true }, { wants: true, veil: 0.4 }, { wants: true, veil: 1 }, { wants: true, shown: 1.2 }, { scope: true, far: true }, { far: true, aims: true }].map((o) => says(o).title)).toEqual(["Infiltrator", "Infiltrator", "You can't be invisible yet", "Turning invisible", "Invisible", "They can see you", "Looking through your scope", "Aiming"]);
+    for (const o of [{}, { far: true }, { wants: true }, { wants: true, veil: 0.4 }, { wants: true, veil: 1 }, { wants: true, shown: 1.2 }, { scope: true }, { aims: true }]) expect(says(o).text.length, says(o).text).toBeLessThan(60);
+    expect(statusOf({ ...s, carries: 1, arts: { ...arts, wants: true } }, 33).title).toBe("You have the flag");
     for (const w of ["job", "none", "team", "camp", "keep", "way", "room"]) expect(whyNot(w).length).toBeLessThan(60);
     expect(statusOf(s, 33, 3, 1).text).toBe("Hold all 3 flags for 33 s to win. Your team has 1");
     expect(statusOf({ ...s, carries: 2 }, 33, 3, 2)).toEqual({ title: "You carry 2 of 3 flags", text: "Your team needs all 3. You can shoot, but not sprint" });

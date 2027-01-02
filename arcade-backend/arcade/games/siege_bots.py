@@ -85,6 +85,7 @@ class Brain:
         self.want, self.swap_at = "", 0.0  # the gun it means to have in hand
         self.died = 0  # how often, when it last thought of the shop
         self.build_at = 0.0  # when it next thinks of putting something down
+        self.straight = False  # nothing between it and what it works on: it walks there without asking for a way
         self.stop = None  # what is built across its way, with no way round in sight
         self.round, self.round_at = [], -99  # the cells of a way round, and the step it found it
         self.veils = False  # it means to be invisible
@@ -120,7 +121,7 @@ class Brain:
         self.takes = part < 55 and not sure and s.pack.kits > 0 and not s.kitting
         self.throws = m is not None and s.grenades > 0 and 3.5 < d < D.LOB_REACH and t - m["first"] >= k["react"] \
             and t - m["t"] < 1.5 and rng.random() < k["throws"] * (4 if self.blocked or not sure else 1)
-        self.mends = False
+        self.mends = self.straight = False
         if s.j.cloak:
             self._sneak(field, sure, d, goal)
         if s.j.builds:
@@ -183,6 +184,7 @@ class Brain:
             self.mends = near
             if s.cap == math.inf:
                 self.goal = Goal(job.x, job.y, 1.9 if near else 1.2)
+                self.straight = best < 36 and field.clear(s.x, s.y, job.x, job.y) and not self._behind_cover(field.m, job.x, job.y)
             return
         if goal is None or t < self.build_at or self.foe is not None or math.hypot(goal.x - s.x, goal.y - s.y) > BUILDS_FROM:
             return
@@ -194,6 +196,7 @@ class Brain:
                 if b.cells > 1 and field.m.at(int(s.x + 2 * math.cos(a)), int(s.y + 2 * math.sin(a))) == SILL:
                     continue  # its own team walks through that door too
                 if not works.place(s, key, s.x + 2 * math.cos(a), s.y + 2 * math.sin(a)):
+                    self._tinker(field, t, sure, goal)  # and now it builds that, before it thinks of walking on
                     return
 
     def _gun(self, d: float) -> str:
@@ -345,7 +348,7 @@ class Brain:
         if goal is None:
             return 0.0, 0.0, 0.0
         far = math.hypot(goal.x - s.x, goal.y - s.y)
-        if far < 1.2:
+        if far < 1.2 or self.straight:
             return goal.x - s.x, goal.y - s.y, far
         cell = (int(goal.x), int(goal.y)) if goal.slack < 1 else m.spot(goal.x, goal.y)
         self.table = m.ask(cell) or self.table  # until the new way is worked out, on along the old one
@@ -368,6 +371,8 @@ class Brain:
             while len(self.round) > 1 and here == self.round[0]:
                 self.round.pop(0)
             return self.round[0][0] + 0.5, self.round[0][1] + 0.5
+        if field.searches <= 0:  # the other bots have looked around in this step: it walks on as it was
+            return (self.round[0][0] + 0.5, self.round[0][1] + 0.5) if self.round else (x, y)
         self.round_at = field.steps
         px, py, what = x, y, None
         for _ in range(5):
@@ -378,6 +383,7 @@ class Brain:
         if what is None or not field.sight.sees(s.x, s.y, what.x, what.y):
             self.stop, self.round = None, []
             return x, y
+        field.searches -= 1
         # every free cell near by, by the steps to it: on to the one from where it is shortest in all
         left = table[here[1] * n + here[0]]
         back, steps, line, to, best = {here: None}, {here: 0}, [here], None, 1 << 30

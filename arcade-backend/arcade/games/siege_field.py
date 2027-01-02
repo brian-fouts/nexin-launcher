@@ -162,6 +162,7 @@ class Field:
         self.ended: deque = deque()  # (step, id, x, y): shots that ended where the page can't know
         self.spent: list = []  # those shots, still flying for the pages that couldn't see them end (siege_view.py)
         self.steps = 0
+        self.searches = D.SEARCHES  # ways round something that bots may still look for in this step
         self.fallen: list = []  # who died by a blade in this step
         self.glinted: list = []  # who could notice somebody invisible in the last one
         self.ids = 0
@@ -214,6 +215,7 @@ class Field:
     def step(self) -> list:
         """Everybody moves, aims and shoots. Who died: (body, the soldier who did it or None, the number of the weapon)."""
         self.steps += 1
+        self.searches = D.SEARCHES
         self.sight.step()
         for s in self.bodies.values():
             if type(s) is not Soldier:
@@ -238,7 +240,7 @@ class Field:
                     self.place(s)
         self.grid.rebuild([s for s in self.bodies.values() if s.alive], HIT_PAD)
         self._veils()
-        if self.works.all:
+        if self.works.all or self.works.gone:
             self.works.step()
         dead, self.fallen = self.fallen, []
         dead += self._fly()

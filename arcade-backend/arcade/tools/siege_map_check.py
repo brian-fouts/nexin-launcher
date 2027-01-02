@@ -13,8 +13,8 @@ from arcade.games.siege_map import KERB, LOW, OPEN, SILL, WALL
 
 SPRINT, SPRINT_S = 1.35, 5.0  # balance 2: times the top speed, for as long as the energy lasts
 CAR = 11.0  # balance 7, m/s
-SCOPE = 35.0
-TURRET, RIFLE = (D.TURRET_GUN.reach, D.BUILDS["turret-gun"].up), (D.WEAPONS["rifle"].reach, D.REACH_UP)
+SCOPE = D.WEAPONS["plasma"].far
+TURRET, RIFLE = (D.TURRET_GUN.reach, D.BUILDS["turret-gun"].up), (D.WEAPONS["rifle"].reach, D.WEAPONS["rifle"].up)
 WALK = (OPEN, SILL)
 
 

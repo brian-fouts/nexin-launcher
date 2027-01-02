@@ -21,6 +21,6 @@ it("plays on with the server of the live release, as that server walks", () => {
   });
   expect(at.every(Number.isFinite)).toBe(true); expect(went).toBeGreaterThan(5); expect(men).toBeGreaterThan(0); expect(shots).toBeGreaterThan(5); expect(dead).toBeGreaterThan(10);
   const off = [...me.off].sort((a, b) => a - b); expect(off[Math.floor(off.length * 0.9)]).toBeLessThan(0.05); // it walks as that server does
-  expect(me.pack.bought.has("shotgun")).toBe(true); expect(me.pack.builds).toEqual([0, 0, 0]); expect(cards(me.pack)[0].length).toBeGreaterThan(3); expect(works.all.size).toBe(0);
+  expect(me.pack.bought.has("shotgun")).toBe(true); expect(me.pack.builds).toEqual([0, 0, 0, 0]); expect(cards(me.pack)[0].length).toBeGreaterThan(3); expect(works.all.size).toBe(1); expect([...works.all.values()][0]).toMatchObject({ key: "turret-gun", ours: true });
   for (const q of others.men.values()) expect(JOB_NAMES).toContain(looks(q.look).cls);
 });

@@ -60,8 +60,8 @@ describe("Nexin Siege's HUD", () => {
     (dom.hud.all("sg-put")[4] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
     expect(outside).toEqual([]); pack = stock("rifleman", { money: 0, bought: ["combat"], armour: "vest" }); show({ haven: true }); dom.dispatch(cell(/Combat/), "pointerdown"); expect(sent[2]).toEqual({ act: "take", what: "combat" });
   });
-  it("lets you choose one of four classes", () => {
-    show({ haven: true }); h.toggle("classes"); const jobs = dom.hud.all("sg-job"); expect(jobs.length).toBe(4); expect(jobs[0].classList.contains("max")).toBe(true); expect(words(jobs[1])).toMatch(/Heavy.*130 health.*50 kg/);
+  it("lets you choose one of five classes", () => {
+    show({ haven: true }); h.toggle("classes"); const jobs = dom.hud.all("sg-job"); expect(jobs.length).toBe(5); expect(jobs[0].classList.contains("max")).toBe(true); expect(words(jobs[1])).toMatch(/Heavy.*130 health.*50 kg/);
     dom.dispatch(jobs[2], "pointerdown"); expect(sent).toEqual([{ act: "job", what: "medic" }]); expect(h.classes.isOpen).toBe(false);
   });
   it("shows the medic the key he heals with", () => { pack = stock("medic"); show(); expect(words(dom.hud.all("cmdtile")[4])).toMatch(/Heal/); });
@@ -70,6 +70,12 @@ describe("Nexin Siege's HUD", () => {
     see({ lays: "turret-gun" }); const tiles = dom.hud.all("cmdtile"); expect(words(tiles[4])).toMatch(/Build/); expect(words(tiles[5])).toMatch(/Gun turret/); dom.dispatch(tiles[5], "click"); expect(keys).toEqual(["KeyT"]);
     h.paid("no", "way"); see({ lays: "turret-gun" }); expect(words(dom.hud.children[1])).toMatch(/would close the only way/); expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); // in the bar, not over the play view
     see({ lays: "turret-gun", self: { ...self, haven: true } }); expect(words(tiles[5])).toMatch(/Shop/); dom.dispatch(tiles[5], "click"); expect(h.shop.isOpen).toBe(true);
+  });
+  it("gives an infiltrator invisibility on E, and his scope on T with the plasma sniper in his hands; what they do is said in the status box", () => {
+    pack = stock("infiltrator"); const arts = { wants: true, veil: 1, shown: 0, scope: false, far: false, aims: false }; show({ cls: "Infiltrator", arts }); const tiles = dom.hud.all("cmdtile");
+    expect(words(tiles[4])).toMatch(/Invisible/); expect(words(tiles[1])).toMatch(/Blade/); expect(words(tiles[5])).toMatch(/Shop/); dom.dispatch(tiles[4], "click"); expect(keys).toEqual(["KeyE"]); expect(words(dom.hud.children[1])).toMatch(/Within 6 m they may notice a shimmer/);
+    pack = stock("infiltrator", { guns: ["plasma", "blade", "pistol"] }); show({ cls: "Infiltrator", arts: { ...arts, veil: 0, scope: true, far: true } }); expect(words(tiles[5])).toMatch(/Scope/); dom.dispatch(tiles[5], "click"); expect(keys).toEqual(["KeyE", "KeyT"]);
+    expect(words(dom.hud.children[1])).toMatch(/Looking through your scope/); expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); // in the bar, not over the play view
   });
   it("has no command on the keys you walk with", () => { expect(words(dom.hud)).not.toMatch(/class="k">[WASD]</); });
 });

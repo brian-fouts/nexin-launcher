@@ -60,7 +60,7 @@ def test_every_gun_shoots_as_fast_as_it_should_and_empties_into_the_next():
         put(g, "p2", 5, 95)
         fired = []
         shoot = g.field.shoot
-        g.field.shoot = lambda *a, f=shoot, out=fired: (out.append(g.field.steps), f(*a))
+        g.field.shoot = lambda *a, f=shoot, out=fired, **k: (out.append(g.field.steps), f(*a, **k))
         s.ammo = w.magazine
         steps = min(90, round(w.magazine / w.rate * 30))
         hold(g, "p1", D.FIRE, math.pi / 2, steps)
@@ -79,7 +79,7 @@ def test_changing_guns_to_and_fro_is_no_way_to_shoot_sooner():
     assert s.pack.buy("shotgun")
     s.dress()
     gun, fired, shoot = D.WEAPONS["shotgun"], [], g.field.shoot
-    g.field.shoot = lambda x, y, a, w, *r: (fired.append((g.field.steps, w.name)), shoot(x, y, a, w, *r))
+    g.field.shoot = lambda x, y, a, w, *r, **k: (fired.append((g.field.steps, w.name)), shoot(x, y, a, w, *r, **k))
     while s.w is not gun:
         hold(g, "p1", D.SWAP)
         hold(g, "p1", 0, 0.0, 15)

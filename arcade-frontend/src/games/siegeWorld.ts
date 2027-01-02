@@ -2,7 +2,8 @@
 // Everything runs on the page's own clock: your soldier moves at once (Me), and since a shot you fire now meets the others where the
 // server will have them by then, they and every shot are shown that far ahead too (`lead`).
 import { GRENADE_N, JOBS, Pack, TURRET_ROCKET, WEAPONS, weaponOf, type Weapon } from "./siegeGear";
-import { DT, LOW_OVER, aims, draw, drive, fly, loadFactor, lob, shot, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
+import { SCOPE_M } from "../art/siegeArtScope";
+import { CLOAK, DT, LOW_OVER, SCOPE, aims, draw, drive, fly, loadFactor, lob, shot, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
 import { LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 
 const KEPT = 60; // inputs the server hasn't used yet
@@ -19,7 +20,7 @@ export class Me {
   on = false; alive = false; n = -1; health = 0; back = 0; pad = -1; num = 0; kitting = 0;
   readonly pack = new Pack();
   readonly s: Driven = { x: 0, y: 0, vx: 0, vy: 0, energy: 100, rest: 0, tired: false, up: 0, cool: 0, away: 0, reload: 0, ammo: WEAPONS.rifle.magazine, cap: 0,
-    top: JOBS.rifleman.top, r: JOBS.rifleman.r, load: 1, w: WEAPONS.rifle, spare: 0, guns: [], hold: 0, grenades: 0, thrown: 0, firing: 0, heal: 0 };
+    top: JOBS.rifleman.top, r: JOBS.rifleman.r, load: 1, w: WEAPONS.rifle, spare: 0, guns: [], hold: 0, grenades: 0, thrown: 0, firing: 0, heal: 0, cloak: false, scope: 0, veil: 0, shown: 0, aim: 0 };
   /** the last correction, which fades, so that the picture never jumps */
   private ex = 0; private ey = 0; private px = 0; private py = 0;
   private sent: { n: number; k: number; a: number }[] = [];
@@ -46,7 +47,7 @@ export class Me {
   }
 
   /** The server's word: where you are after input `ack` ([number, alive, x, y, vx, vy, facing, health, ammo, reload, back, energy, rest, tired,
-   *  cool, up, cap, pad, weapon, spare, grenades, medkits, medkit at work, weight, money, heal, thrown, firing, wait of the guns put away]), and what you have (`w`), when it
+   *  cool, up, cap, pad, weapon, spare, grenades, medkits, medkit at work, weight, money, heal, thrown, firing, wait of the guns put away, scope, veil, shown, aimed]), and what you have (`w`), when it
    *  changed. The inputs after it are walked again from there. */
   told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[]): void {
     if (r.length < OLD_ROW + 1) { w ??= [1, 0, 0, [[1, r[8], -1]], []]; r = [...r.slice(0, OLD_ROW), 1, -1, 0, 0, 0, 1600, 0, 0, 0, 0]; }
@@ -58,6 +59,7 @@ export class Me {
     s.guns = p.guns.map((g) => [...g]); if (s.guns.length) draw(s, p.hold);
     s.w = weaponOf(r[18]); s.ammo = r[8]; s.spare = r[19]; if (p.guns[p.hold]) { p.guns[p.hold][1] = s.ammo; p.guns[p.hold][2] = s.spare; }
     s.grenades = p.grenades = r[20]; p.kits = r[21]; this.kitting = r[22]; p.kg = r[23] / 100; p.money = r[24]; s.heal = r[25]; s.thrown = r[26]; s.firing = r[27]; s.away = (r[28] ?? 0) / 1000;
+    s.cloak = p.j.cloak > 0; s.scope = r[29] ?? 0; s.veil = r[30] ?? 0; s.shown = r[31] ?? 0; s.aim = r[32] ?? 0; // the release before this one has no infiltrators
     s.top = p.j.top; s.r = p.j.r; s.load = loadFactor(p.kg, p.j.limit);
     while (this.sent.length && this.sent[0].n <= ack) this.sent.shift();
     if (this.alive) for (const i of this.sent) drive(m, s, i.k, i.a);
@@ -75,7 +77,7 @@ export class Me {
 /** Somebody else, as last told. */
 export interface Man {
   n: number; mate: boolean; x: number; y: number; vx: number; vy: number; a: number; firing: boolean; hp: number;
-  /** class, weapon and armour as one number (siegeGear.ts looks); 1 he heals, 2 he uses a medkit, 4 he builds */
+  /** class, weapon and armour as one number (siegeGear.ts looks); 1 he heals, 2 he uses a medkit, 4 he builds, 8 he is or turns invisible, 16 he looks through a scope */
   look: number; heals: number;
   /** the server's step that is from, and the page's steps since */
   s: number; age: number;
@@ -140,7 +142,7 @@ export interface Flight {
   hidden: number;
 }
 /** What happened to a shot in a step: it bounced off something, or ended there. */
-export type Met = { x: number; y: number; dx: number; dy: number; on: boolean; w: Weapon };
+export type Met = { x: number; y: number; dx: number; dy: number; on: boolean; w: Weapon; vx: number; vy: number };
 
 export class Flights {
   readonly list: Flight[] = [];
@@ -148,8 +150,8 @@ export class Flights {
 
   private made = 0;
   /** You fire now. */
-  mine(n: number, x: number, y: number, a: number, w: Weapon = WEAPONS.rifle): void {
-    aims(w, a, n).forEach((way, p) => { const s = shot(x, y, way, w); this.list.push({ id: 0, n, p, ours: true, q: s, left: s.left, w, key: `m${++this.made}`, behind: 0, run: 0, bounced: 0, hidden: 0 }); });
+  mine(n: number, x: number, y: number, a: number, w: Weapon = WEAPONS.rifle, far = false): void {
+    aims(w, a, n).forEach((way, p) => { const s = shot(x, y, way, w, far); this.list.push({ id: 0, n, p, ours: true, q: s, left: s.left, w, key: `m${++this.made}`, behind: 0, run: 0, bounced: 0, hidden: 0 }); });
   }
   /** Rows of an update: [id, x, y, vx, vy, weapon, bounces, over, left, your side's, the input you fired it on, which pellet]. The new ones of others, and
    *  every grenade, are returned. */
@@ -176,7 +178,7 @@ export class Flights {
       let over = false;
       if (f.w.n === GRENADE_N) { // it goes off when the server says so: here it only stops being shown
         const q = f.q as Lob; q.left = f.left;
-        for (let k = f.behind > 0 ? 2 : 1; k > 0 && !over; k--) { const { bounces } = q; over = !lob(this.m, q); if (q.bounces !== bounces) met({ x: q.x, y: q.y, dx: q.vx, dy: q.vy, on: true, w: f.w }); }
+        for (let k = f.behind > 0 ? 2 : 1; k > 0 && !over; k--) { const { bounces } = q; over = !lob(this.m, q); if (q.bounces !== bounces) met({ x: q.x, y: q.y, dx: q.vx, dy: q.vy, on: true, w: f.w, vx: q.vx, vy: q.vy }); }
         f.left = q.left; if (f.behind > 0) f.behind--;
         if (over) this.list.splice(i, 1);
         continue;
@@ -185,8 +187,8 @@ export class Flights {
         const { vx, vy, bounces } = f.q, lives = fly(this.m, f.q);
         f.left--; f.run += f.w.speed * DT;
         if (f.hidden > 0) f.hidden--;
-        if (f.q.bounces !== bounces) { f.run = 0; f.bounced++; if (!f.hidden) met({ x: f.q.x, y: f.q.y, dx: f.q.vx, dy: f.q.vy, on: true, w: f.w }); }
-        if (!lives && !this.m.isHaven(Math.floor(f.q.x + vx * 0.01), Math.floor(f.q.y + vy * 0.01)) && !f.hidden) met({ x: f.q.x, y: f.q.y, dx: 0, dy: 0, on: false, w: f.w });
+        if (f.q.bounces !== bounces) { f.run = 0; f.bounced++; if (!f.hidden) met({ x: f.q.x, y: f.q.y, dx: f.q.vx, dy: f.q.vy, on: true, w: f.w, vx, vy }); }
+        if (!lives && !this.m.isHaven(Math.floor(f.q.x + vx * 0.01), Math.floor(f.q.y + vy * 0.01)) && !f.hidden) met({ x: f.q.x, y: f.q.y, dx: 0, dy: 0, on: false, w: f.w, vx, vy });
         over = !lives || f.left <= 0;
       }
       if (f.behind > 0) f.behind--;
@@ -217,6 +219,23 @@ export class Hands {
     return k;
   }
 }
+/** What an infiltrator wants to be: invisible (E), looking through his scope (T, or the right button). Each stays on until he changes his mind
+ *  or it cannot be; after an attack he turns invisible again by himself. */
+export class Wishes {
+  cloak = false; scope = false;
+  press(what: "cloak" | "scope", s: Driven): void {
+    if (what === "cloak") { if (s.cloak) { this.cloak = !(this.cloak && !this.scope); this.scope = false; } } else if (s.w.far) this.scope = !this.scope;
+  }
+  /** The bits of this step's input, once what cannot be any more is forgotten. */
+  take(s: Driven, alive: boolean, haven: boolean): number {
+    if (!alive || !s.cloak || s.tired || s.cap) this.cloak = false;
+    if (!alive || !s.w.far || s.cap || haven) this.scope = false;
+    return (this.cloak ? CLOAK : 0) | (this.scope ? SCOPE : 0);
+  }
+}
+/** m: how far out the scope looks for a cursor `c` from the middle of the screen: all the way at 8 m, so the place aimed at stays under it. */
+export function scopeOut(cx: number, cy: number): { x: number; y: number } { const d = Math.hypot(cx, cy), k = d ? Math.min(SCOPE_M / d, SCOPE_M / 8) : 0; return { x: cx * k, y: cy * k }; }
+
 /** The keys the game takes, so the page doesn't do something else with them. */
 export const GAME_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyR", "KeyQ", "KeyG", "KeyF", "KeyE", "ShiftLeft", "ShiftRight", "Space"]);
 

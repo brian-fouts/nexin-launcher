@@ -3,13 +3,13 @@
 // server's word, and siegeMove.fixture.json holds packs both must agree on.
 import tables from "./siegeGear.json";
 
-export type JobName = "rifleman" | "heavy" | "medic" | "engineer";
-export type BuildKey = "turret-gun" | "turret-rocket" | "barricade";
-export type GunKey = "pistol" | "rifle" | "battle" | "smg" | "shotgun" | "hmg" | "launcher";
+export type JobName = "rifleman" | "heavy" | "medic" | "engineer" | "infiltrator";
+export type BuildKey = "turret-gun" | "turret-rocket" | "barricade" | "sensor";
+export type GunKey = "pistol" | "rifle" | "battle" | "smg" | "shotgun" | "hmg" | "launcher" | "plasma" | "blade";
 export type ArmourKey = "vest" | "combat" | "plate";
 export interface Weapon { n: number; damage: number; rate: number; speed: number; reach: number; bounces: number; magazine: number; reload: number; spread: number; slows: number; pellets: number;
-  blast?: number[]; name?: string; who?: string[]; price: number; kg: number; spare_kg: number; spare_price: number; free: number; main: boolean; line?: string }
-export interface Job { n: number; name: string; top: number; health: number; r: number; limit: number; gun: string; armour: string; grenades: number; kits: number; tool: number; builds: number; line: string }
+  blast?: number[]; name?: string; who?: string[]; price: number; kg: number; spare_kg: number; spare_price: number; free: number; main: boolean; up: number; far: number; aim: number; melee: boolean; behind: number; line?: string }
+export interface Job { n: number; name: string; top: number; health: number; r: number; limit: number; gun: string; /** none: an infiltrator */ armour?: string; grenades: number; kits: number; tool: number; cloak: number; extra?: string[]; builds: number; line: string }
 
 export const WEAPONS = tables.weapons as Record<GunKey | "grenade", Weapon>;
 export const JOBS = tables.jobs as Record<JobName, Job>;
@@ -34,15 +34,15 @@ const isGun = (k: string): k is GunKey => k in WEAPONS && k !== "grenade", isArm
 /** What somebody looks like, from the number in his row: class + 8 x weapon + 128 x (armour + 1). */
 export const looks = (n: number): { cls: JobName; gun: GunKey; armour: 0 | 1 | 2 } => ({ cls: jobOf(n & 7), gun: gunOf((n >> 3) & 15), armour: Math.max(0, (n >> 7) - 1) as 0 | 1 | 2 });
 
-/** What you have: the server's `w` ([class, armour or -1, the gun in hand, [gun, rounds in it, rounds kept (-1: endless)][], bought, turrets and barricades on him]) and the rest of it from `me`. */
+/** What you have: the server's `w` ([class, armour or -1, the gun in hand, [gun, rounds in it, rounds kept (-1: endless)][], bought, what he could build on him]) and the rest of it from `me`. */
 export class Pack {
-  job: JobName = "rifleman"; armour: ArmourKey | null = "vest"; hold = 0; guns: number[][] = []; bought = new Set<string>(); builds: number[] = [0, 0, 0];
+  job: JobName = "rifleman"; armour: ArmourKey | null = "vest"; hold = 0; guns: number[][] = []; bought = new Set<string>(); builds: number[] = [0, 0, 0, 0];
   money = 0; grenades = 0; kits = 0; kg = 0;
-  told(w: readonly any[]): void { this.job = jobOf(w[0]); this.armour = ARMOURS.find((k) => ARMOUR[k].n === w[1]) ?? null; this.hold = w[2]; this.guns = w[3].map((g: number[]) => [...g]); this.bought = new Set(w[4]); this.builds = w[5] ? [...w[5]] : [0, 0, 0]; }
+  told(w: readonly any[]): void { this.job = jobOf(w[0]); this.armour = ARMOURS.find((k) => ARMOUR[k].n === w[1]) ?? null; this.hold = w[2]; this.guns = w[3].map((g: number[]) => [...g]); this.bought = new Set(w[4]); this.builds = BUILD_KEYS.map((_, i) => w[5]?.[i] ?? 0); } // the release before this one knows of fewer
   get j(): Job { return JOBS[this.job]; }
   /** part of the limit he is over it: 0.1 is 10% */
   get over(): number { return overOf(this.kg, this.j.limit); }
-  has(k: string): boolean { return this.bought.has(k) || k === this.j.gun || k === this.j.armour || k === "pistol"; }
+  has(k: string): boolean { return this.bought.has(k) || k === this.j.gun || k === this.j.armour || k === "pistol" || !!this.j.extra?.includes(k); }
   carries(k: string): boolean { return k === this.armour || this.guns.some((g) => gunOf(g[0]) === k); }
   count(k: string): number {
     if (k in AMMO) { const g = this.guns.find((q) => gunOf(q[0]) === AMMO[k]); return g ? Math.ceil(g[2] / WEAPONS[AMMO[k]].magazine) : 0; }
