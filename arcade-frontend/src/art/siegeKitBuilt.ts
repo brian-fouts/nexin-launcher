@@ -68,8 +68,10 @@ float bn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
   float wearL = dot(diffuseColor.rgb, vec3(.3, .6, .1)), foe = step(1.5, team), on = step(.5, team) * step(.5, vPaint.x), bar = step(vPaint.y, .5) * foe;
   vec3 pc = mix(uOwn, uFoe, foe) * clamp(.4 + wearL * 2., .4, 1.1);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(pc, vec3(.012, .011, .012), bar), on);
+  // on paint only small spots that never join up, and none on the enemy's bars: a burnt plate still tells whose it is
   float burn = bn(vPart * 5.5 + 3.) * .65 + bn(vPart * 17.) * .35;
   burn = smoothstep(.72 - vColor.y * .2, .84 - vColor.y * .2, burn) * step(.01, vColor.y);
+  float spot = smoothstep(.74, .8, bn(vPart * 13. + 9.)) * step(.01, vColor.y); burn = mix(burn, spot * (1. - bar), on);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.018, .015, .013), burn * .85);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))) * .14 + vec3(.006, .005, .004), dull);`)
       .replace('#include <color_fragment>', '')
@@ -123,7 +125,7 @@ export class SiegeBuilts {
   fired(id: string): { x: number; y: number; z: number; dx: number; dz: number; rocket: boolean } | null {
     const t = this.byId.get(id); if (!t || t.kind === 'barricade') return null
     t.fireT = 0; const o = this.at as typeof this.at & { rocket: boolean }; let side = 0, y = GUN_Y, out = 1.1
-    if (t.kind === 'rocket') { const k = t.tube++ % 4; t.load[k] = 0; side = TUBES[k][0]; y = 0.62 + TUBES[k][1]; out = 0.5 }
+    if (t.kind === 'rocket') { const k = t.tube++ % 4; t.load[k] = 0; side = TUBES[k][0]; y = 0.62 + TUBES[k][1]; out = 0.6 }
     const dx = Math.sin(t.aim), dz = Math.cos(t.aim); t.yaw = t.aim // it has turned before it fires
     o.x = t.x + dx * out + dz * side; o.y = y; o.z = t.z + dz * out - dx * side; o.dx = dx; o.dz = dz; o.rocket = t.kind === 'rocket'
     return t.seen ? o : null
@@ -150,6 +152,8 @@ export class SiegeBuilts {
     this.drawn = this.n; this.root.visible = this.n > 0
   }
   private n = 0
+  /** paint comes on a part once it is in its place for good: two of the floor flaps first, each plate of a barricade, a turret's roof last */
+  private ready = true; private bare = new THREE.Color()
   /** thin smoke from a badly damaged one, and from a wreck while it is hot */
   private smoke(t: Thing, dt: number): void {
     if (!(t.dead >= 0 ? t.dead < 3.5 : t.done >= 1 && t.health < BROKEN)) return
@@ -160,16 +164,17 @@ export class SiegeBuilts {
   }
   private look(t: Thing): void {
     const dead = t.dead >= 0, d = damageOf(t.health), going = Math.min(19, Math.floor((Math.max(0, t.dead - WRECK_S) / GO_S) * 20))
-    this.c.setRGB(t.done < 1 && !dead ? 0 : t.enemy ? 2 : 1, dead ? 1 : d === 2 ? 0.85 : d ? 0.5 : 0, (dead ? 0.97 : 0) + going * 2)
+    this.ready = t.done >= 1 || dead
+    this.c.setRGB(t.enemy ? 2 : 1, dead ? 1 : d === 2 ? 0.85 : d ? 0.5 : 0, (dead ? 0.97 : 0) + going * 2); this.bare.copy(this.c).r = 0
   }
   /** part `n` at (x, y, z) in `to`, turned about its up, then its left, then its front axis; `m` keeps the place for what sits on it */
-  private put(n: PartName | null, to: THREE.Matrix4, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0, tall = 1, wide = 1, m = this.m2): THREE.Matrix4 {
+  private put(n: PartName | null, to: THREE.Matrix4, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0, tall = 1, wide = 1, m = this.m2, painted = this.ready): THREE.Matrix4 {
     m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz)), this.s.set(wide, tall, wide)).premultiply(to)
     if (!n || this.n >= PARTS) return m
     const i = this.n++, c = this.copy[i], k = this.shape[n]
     if (c.shape !== k) { c.shape = k; this.root.setGeometryIdAt(i, k) }
     if (!c.on) { c.on = true; this.root.setVisibleAt(i, true) }
-    this.root.setMatrixAt(i, m); this.root.setColorAt(i, this.c)
+    this.root.setMatrixAt(i, m); this.root.setColorAt(i, painted ? this.c : this.bare)
     return m
   }
 
@@ -178,7 +183,7 @@ export class SiegeBuilts {
     this.put(null, this.m1.identity(), t.x, 0, t.z, t.stand, 0, 0, 1, 1, b)
     this.put('plate', b, 0, 0, 0)
     const open = smooth(d, 0.04, 0.22)
-    for (let i = 0; i < 4; i++) { const u = Math.min(1, Math.max(0, open * 1.6 - i * 0.2)), s = Math.sin(i * HALF), c = Math.cos(i * HALF); this.put('flap', b, s * 0.26, 0, c * 0.26, i * HALF, -(1 - u) * HALF * 0.97 - f * 0.5 * (i === 1 ? 1 : 0)) }
+    for (let i = 0; i < 4; i++) { const u = Math.min(1, Math.max(0, open * 1.6 - i * 0.2)), s = Math.sin(i * HALF), c = Math.cos(i * HALF); this.put('flap', b, s * 0.26, 0, c * 0.26, i * HALF, -(1 - u) * HALF * 0.97 - f * 0.5 * (i === 1 ? 1 : 0), 0, 1, 1, this.m2, u >= 1 && i % 2 > 0) }
     const packed = 1 - smooth(d, 0.25, 0.36)
     if (packed > 0.02 && !dead) this.put('bundle', b, 0, 0, 0, 0, 0, 0, packed)
     const up = smooth(d, 0.25, 0.46); if (up <= 0) return
@@ -223,7 +228,7 @@ export class SiegeBuilts {
       if (part === 2 && i === lost && !dead) continue
       const low = 0.06 + (1 - out) * i * 0.075
       if (dead) this.put(i === lost ? 'panel-dent' : 'panel', b, side * (1 + f * 0.12), 0.08, (i === 1 ? 0.14 : -0.05) * f, f * 0.22 * (i - 1) * k, i === 1 ? -0.1 + f * 1.5 : -0.1 - f * (1.2 + 0.2 * i), 0)
-      else this.put(part && (i !== 1 || part === 2) ? 'panel-dent' : 'panel', b, side * out, low + swing * (0.08 - low), 0, 0, -HALF * 0.97 + swing * (HALF * 0.97 - 0.1), 0)
+      else this.put(part && (i !== 1 || part === 2) ? 'panel-dent' : 'panel', b, side * out, low + swing * (0.08 - low), 0, 0, -HALF * 0.97 + swing * (HALF * 0.97 - 0.1), 0, 1, 1, this.m2, this.ready || u >= 1)
     }
   }
   dispose(): void { (this.root.material as THREE.Material).dispose(); this.root.dispose(); this.root.removeFromParent() }

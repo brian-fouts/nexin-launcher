@@ -29,12 +29,14 @@ describe('turrets and barricades', () => {
       if (k === 'barricade') { expect(h).toBeLessThan(1.1); expect(h).toBeGreaterThan(0.95); expect(w).toBeGreaterThan(1.9); expect(w).toBeLessThan(2.06) } else { expect(h, k).toBeGreaterThan(1.2); expect(h, k).toBeLessThan(1.42) }
     }
   })
-  it('change their outline at every stage, and wear team paint only when finished', () => {
+  it('change their outline at every stage, and show whose they are on the parts in place, a turret\'s roof last', () => {
     for (const k of BUILT_KINDS) {
       const seen = new Map<number, string>()
       for (const done of [0.2, 0.47, 0.72, 0.97, 1]) {
         const { s, run, parts, box } = make(); s.set('a', view(k, { done, enemy: true })); run(0.1)
-        expect(parts().every((p) => p.team === (done < 1 ? 0 : 2)), `${k} ${done}`).toBe(true)
+        const own = (q: string) => parts().filter((p) => p.name.startsWith(q)).map((p) => p.team)
+        if (k === 'barricade') expect(own('panel'), `${done}`).toEqual(done < 0.9 ? [0, 0, 0] : done < 1 ? [2, 2, 0] : [2, 2, 2])
+        else { if (done > 0.22) expect(own('flap'), `${k} ${done}`).toEqual([0, 2, 0, 2]); expect(own(k === 'gun' ? 'shield' : 'tubes').every((q) => q === (done < 1 ? 0 : 2)), `${k} ${done}`).toBe(true) }
         const st = stageOf(k, done), look = `${parts().map((p) => p.name).sort().join()} ${box().max.y.toFixed(1)}`
         if (st < 4 && !seen.has(st)) { expect([...seen.values()], `${k} ${done}`).not.toContain(look); seen.set(st, look) }
       }
