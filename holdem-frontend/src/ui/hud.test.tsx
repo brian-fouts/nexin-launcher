@@ -91,6 +91,8 @@ describe("incoming emotes and teases land in the top bar's message line", () => 
 });
 
 describe("the emote tiles and the tease tile in the bottom bar", () => {
+  /** What the player said: not the "here" any key sends (net/here.ts). */
+  const said = () => (m.ws.sent as { type?: string }[]).filter((x) => x.type !== "here");
   it("12 fixed tiles in the bar, each sends its own id; Alt+N still works", () => {
     const tiles = m.el.querySelectorAll<HTMLButtonElement>("footer.bottom .emotes .tile");
     expect([...tiles].map((t) => t.dataset.emote)).toEqual(Object.keys(MENUS.emotes).filter((id) => id in EMOTE_ICONS));
@@ -98,7 +100,7 @@ describe("the emote tiles and the tease tile in the bottom bar", () => {
     expect([...tiles].map((t) => t.dataset.emote)).not.toContain("rimshot");
     m.click('[data-emote="kiss"]');
     m.key({ code: "Digit2", key: "2", altKey: true });
-    expect(m.ws.sent).toEqual([{ type: "emote", id: "kiss" }, { type: "emote", id: "clap" }]);
+    expect(said()).toEqual([{ type: "emote", id: "kiss" }, { type: "emote", id: "clap" }]);
   });
 
   it("HQ5: Alt+N does nothing while typing in chat or with another modifier", () => {
@@ -107,7 +109,7 @@ describe("the emote tiles and the tease tile in the bottom bar", () => {
     m.key({ code: "Digit1", key: "1", altKey: true, ctrlKey: true });
     m.key({ code: "Digit1", key: "1", altKey: true, metaKey: true });
     m.key({ code: "Digit1", key: "1" });
-    expect(m.ws.sent).toEqual([]);
+    expect(said()).toEqual([]);
   });
 
   it("the tease tile cycles to the next sound and saves it; the button teases with it (HQ7)", () => {

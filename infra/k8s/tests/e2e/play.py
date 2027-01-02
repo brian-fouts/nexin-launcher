@@ -1,5 +1,5 @@
 """The player of fleet.sh: starts a game through the real launcher API and the game router, and holds it.
-Usage: play.py <name> [checkers|holdem|tower-defense]. Checkers is against the bot; Hold'em is two people, both played here.
+Usage: play.py <name> [checkers|holdem|tower-defense|<an arcade game's slug>]. Checkers is against the bot; Hold'em is two people, both played here.
 Files in /tmp, per name: <name>.json (what it sees); it plays the game to its end once <name>.play exists (Checkers:
 random moves, Hold'em: all in, Tower Defense: gives up), and leaves when <name>.leave does."""
 import base64
@@ -18,7 +18,8 @@ MM = "http://matchmaker-backend.matchmaker:8000/api/v2/"
 NAMESPACE = {"checkers": "checkers", "holdem": "holdem", "tower-defense": "towerdefense"}
 STARTED = []  # how long Start took
 name, game = sys.argv[1], (sys.argv[2:] or ["checkers"])[0]
-ROUTER = (f"game-router.{NAMESPACE[game]}", 80)
+ROUTER = (f"game-router.{NAMESPACE.get(game, 'arcade')}", 80)
+PATH = game if game in NAMESPACE else f"arcade/{game}"
 
 
 class Person:
@@ -39,7 +40,7 @@ class Person:
 class WS:
     def __init__(self, path):
         self.s = socket.create_connection(ROUTER, 10)
-        self.s.sendall((f"GET {path} HTTP/1.1\r\nHost: {game.replace('-', '')}.loki-console.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        self.s.sendall((f"GET {path} HTTP/1.1\r\nHost: {game.replace('-', '') if game in NAMESPACE else 'arcade'}.loki-console.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                         f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\n\r\n").encode())
         self.buf, self.lock = b"", threading.Lock()
         while b"\r\n\r\n" not in self.buf:
@@ -133,7 +134,7 @@ def ended(m: dict):
     if m["type"] == "snap":
         return "over" if m.get("phase") == "over" else None
     if m["type"] == "state":
-        return ((m["view"] if game == "holdem" else m)["result"] or {}).get("reason")
+        return ((m["view"] if game == "holdem" else m).get("result") or {}).get("reason") if game in NAMESPACE else (m.get("room") or {}).get("result")
     return None
 
 
@@ -153,9 +154,9 @@ def main():
             q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
             if first:
                 tell(server=q["p"], session=q["session_id"])
-            ws = WS(f"/p/{q['p']}/ws/{game}/?" + urlencode({"ticket": q["ticket"], "session_id": q["session_id"]}))
+            ws = WS(f"/p/{q['p']}/ws/{PATH}/?" + urlencode({"ticket": q["ticket"], "session_id": q["session_id"]}))
             threading.Thread(target=ping, args=(ws,), daemon=True).start()
-            if game == "tower-defense":
+            if game == "tower-defense" or game not in NAMESPACE:
                 ws.send({"type": "loaded"})
             last, done = None, set()
             while not os.path.exists(f"/tmp/{name}.leave"):

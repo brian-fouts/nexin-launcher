@@ -22,9 +22,3 @@ def control_sessions(request):
         return JsonResponse({"reason": "bad json"}, status=400)
     status, data = nexin.get().handle_control(dict(request.headers), body)
     return JsonResponse(data, status=status)
-
-
-@require_GET
-def load(request):
-    """Has this pod room for another game? Asked by the autoscaler (in-cluster only, like control_sessions)."""
-    return JsonResponse(nexin.get().load())

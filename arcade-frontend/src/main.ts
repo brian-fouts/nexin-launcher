@@ -39,6 +39,7 @@ import { lazyGame } from "./games/lazyGame";
 import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
+import { idleText, watchHere } from "./here";
 import { LOST_TEXT, REPLACED_TEXT, REJOINS, ROSTER_LOCKED, afterNoTicket, backUrl, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
 import { EarlyKeys } from "./earlyKeys";
 import { installNavGuard } from "./navGuard";
@@ -181,6 +182,17 @@ function playPage(gi: GameInfo) {
   const meter = new PingMeter();
   setPing(null);
   setInterval(() => sendRaw({ type: "ping", t: meter.nextPing(performance.now()) }), PING_EVERY);
+  let idle: number | null = null; // minutes until the server ends a match in which nobody does anything
+  watchHere(() => sendRaw({ type: "here" }), () => idle !== null);
+  const showIdle = (room: any) => {
+    const next = room?.idle ?? null;
+    if (next === idle) return;
+    idle = next;
+    const alone = !room?.players?.length; // bots play: a click of somebody watching keeps it going too
+    const text = idleText(idle, me.role === "player" || alone);
+    status.textContent = text ?? (me.role === "watcher" ? `watching as ${me.name}` : `playing as ${me.name}`);
+    if (text) toast(text, "warn");
+  };
   document.addEventListener("pointerdown", unlock);
   document.addEventListener("keydown", unlock);
 
@@ -222,6 +234,7 @@ function playPage(gi: GameInfo) {
     const prevPhase = phase;
     phase = m.phase;
     m.room = lastRoom = keptRoom(m, lastRoom); // left out while playing when unchanged (room.py room_sent)
+    showIdle(phase === "ended" ? null : m.room);
     const shows = overlayFor(m.phase);
     guard.setInMatch(me.role === "player" && shows !== "ended"); // starting counts: leaving it costs the seat
     if (shows === "starting") {
