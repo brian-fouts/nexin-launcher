@@ -13,6 +13,7 @@ THINK_EVERY = 6  # steps between two decisions: 5 a second
 DECISIONS_A_STEP = 4  # at most (tech C2); the others decide a step later
 FORGET_S = 4.0  # an enemy out of sight is no longer looked for
 CLOSE, FAR = 3.5, 7.0  # m: it backs off from nearer and goes on from further
+SNIPER_CLOSE, SNIPER_FAR = 10.0, 16.0  # with a gun that has a scope
 THERE = 12.0  # m from where it is going: until then it shoots on the move and doesn't stay for a fight
 HURT, WELL = 35, 90  # health at which it leaves for a safe area, and comes back; but not when what it came for is near
 LAG = 0.35  # s an enemy just gone is still shot at
@@ -274,6 +275,8 @@ class Brain:
         s, m = self.s, self.memory.seen.get(self.foe)
         s.dry = s.idle = 0
         far_off, close = min(FAR, s.w.reach * 0.75), min(CLOSE, s.w.reach * 0.5)
+        if s.w.far:
+            far_off, close = SNIPER_FAR, SNIPER_CLOSE
         if self.foe is not None and self.foe < 0 and s.w.reach > TURRET_FAR + 0.5:  # a turret: from where it can't shoot back
             far_off, close = s.w.reach - 0.5, TURRET_FAR
         goal = self._pad(field.m) if self.hides else self.goal
@@ -291,6 +294,8 @@ class Brain:
                 if self.back is not None:  # to his back, and no blow before it is there
                     far = math.hypot(self.back[0] - s.x, self.back[1] - s.y)
                     keys = keys_toward(self.back[0] - s.x, self.back[1] - s.y, s.a, self.walks) if far > 0.25 else 0
+                    if keys == D.FWD and d > 2.2 and s.energy > 25 and (x - s.x) * m["vx"] + (y - s.y) * m["vy"] > 0.5 * d:
+                        keys |= D.SPRINT  # he walks away from it
                 elif self.hides or going:
                     keys = keys_toward(dx, dy, s.a, self.walks)
                 else:

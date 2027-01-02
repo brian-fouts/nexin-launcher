@@ -139,10 +139,27 @@ class Works:
             m.put(*c, WORKS if b.b.cells > 1 else KERB)
         for o in self.f.bodies.values():
             if o.veiled and _far(b.cells, o.x, o.y) < o.r:
-                for _ in range(4):
-                    o.x, o.y = push_out(m, o.x, o.y, o.r)
+                o.x, o.y = self._beside(o)
         self._posts()
         return b
+
+    def _beside(self, o) -> tuple:
+        """The nearest free place on the floor for somebody something was built on, with no wall between, if there is one; else any, further and
+        further out."""
+        m = self.f.m
+        for clear, k in ((True, 2), (True, 4), (False, 4), (False, 10), (False, m.size)):
+            best = None
+            for cy in range(max(0, int(o.y) - k), min(m.size, int(o.y) + k + 1)):
+                for cx in range(max(0, int(o.x) - k), min(m.size, int(o.x) + k + 1)):
+                    if not m.ground >> cy * (m.size + 1) + cx & 1:
+                        continue
+                    for x, y in ((min(max(o.x, cx + o.r), cx + 1 - o.r), min(max(o.y, cy + o.r), cy + 1 - o.r)), (cx + 0.5, cy + 0.5)):
+                        d = (x - o.x) ** 2 + (y - o.y) ** 2
+                        if (best is None or d < best[0]) and push_out(m, x, y, o.r) == (x, y) and (not clear or self.f.clear(o.x, o.y, x, y)):
+                            best = d, x, y
+            if best:
+                return best[1:]
+        return o.x, o.y  # no floor anywhere: no map is like that
 
     def _posts(self):
         self.posts = {}
