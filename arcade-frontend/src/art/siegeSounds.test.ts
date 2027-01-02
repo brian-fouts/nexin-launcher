@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL, SHOT } from "./siegeSounds";
+import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL, SHOT, WELD_S } from "./siegeSounds";
 
 type Said = { name: string; vol: number; pan?: number };
 const make = () => { const said: Said[] = [], s = new SiegeSounds((name, o) => { said.push({ name, ...o }); }, async () => {}); s.ear(50, 50, 20, 13); return { s, said }; };
@@ -36,6 +36,11 @@ describe("Nexin Siege's sounds", () => {
     expect(said.map((a) => a.name.split("|")[0])).toEqual(["ns_shotgun1", "ns_reload_short", "ns_reload_long", "ns_reload", "ns_buy"]);
     said.length = 0; for (let i = 0; i < 9; i++) s.at("shot", 51, 50); s.at("boom", 52, 50); s.update(0.02);
     expect(said[0].name).toContain("ns_boom");
+  });
+  it("keeps an engineer's tool going without piling up", () => {
+    const { s, said } = make();
+    for (let i = 0; i < 180; i++) { s.weld("e", 50, 50, true); s.update(1 / 60); }
+    expect(said.length).toBe(Math.ceil(3 / WELD_S)); expect(said.every((a) => a.name.startsWith("ns_weld1"))).toBe(true);
   });
   it("uses the flag the owner approved and its own clips for the rest", () => {
     const { s, said } = make();

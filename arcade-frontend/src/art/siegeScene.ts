@@ -185,7 +185,7 @@ export class SiegeScene {
 
   update(dt: number): void {
     this.t += dt;
-    if (this.builts) { this.builts.update(dt); this.men.full = Math.max(5, NEAR_MEN - Math.floor(this.builts.count / 3)); } // one budget for both
+    if (this.builts) { this.builts.update(dt); this.men.full = Math.max(5, NEAR_MEN - Math.floor(this.builts.count / 2.8)); } // one budget for both
     this.men.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update();
     for (const q of this.flags.values()) {
       const { f, v } = q, s = this.spot, on = v.state === "carried" ? !!v.by && this.men.back(v.by, s) : this.sees(v.x, v.y, 4);

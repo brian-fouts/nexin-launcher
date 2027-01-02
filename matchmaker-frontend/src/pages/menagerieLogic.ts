@@ -299,7 +299,7 @@ export const VEHICLES: Creature[] = [
   { id: 'siege-medic', species: 'vehicle', name: 'Nexin Siege: medic', vehicle: 'siege', siege: 'medic', seed: 1, labels: SIEGE_LABELS,
     review: ['Two white tanks on the back: can you tell him from the others at real size?', 'Healing with the injector, standing and walking', 'Every weapon he can buy'] },
   { id: 'siege-engineer', species: 'vehicle', name: 'Nexin Siege: engineer', vehicle: 'siege', siege: 'engineer', seed: 1, labels: SIEGE_LABELS,
-    review: ['Hard hat and a folded tripod across his back: can you tell him from the others at real size?', 'Kneeling to build and repair, with sparks from his tool', 'Every weapon he can buy'] },
+    review: ['Hard hat, folded tripod on his back: clear from the others at real size?', 'Kneeling to build and repair, with sparks from his tool', 'Every weapon he can buy'] },
   { id: 'siege-built', species: 'vehicle', name: 'Nexin Siege: turrets and barricade', vehicle: 'siege', siege: 'built', seed: 1, labels: SIEGE_BUILT,
     review: ['Building: can you always tell unfinished from finished? The team colour comes last', 'Turning and firing', 'Damaged: dents, then a plate missing and thin smoke', 'Destroyed: one blast, then a dark wreck', 'Yours in front, the enemy behind: can you tell them apart at real size?'] },
   { id: 'siege-room', species: 'vehicle', name: 'Nexin Siege: first base room', vehicle: 'siege', siege: 'room', seed: 1, labels: { tour: 'Walk through at game size' },

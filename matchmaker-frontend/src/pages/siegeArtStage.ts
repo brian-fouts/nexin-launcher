@@ -19,7 +19,7 @@ const STEP = 1 / 60
 const CLOSE = 118 // px a metre in the close-up
 const APART = 2.6 // m between the two soldiers
 /** the built things stand in two rows, yours in front; how much wider than the soldiers' close-up that is */
-const COLS = [-3.1, 0, 3.1], ROWS = [2, -1.7], BUILT_WIDE = 1.75
+const COLS = [-3.1, 0, 3.1], ROWS = [1.3, -1.2], BUILT_WIDE = 1.75
 type Man = { s: SiegeSoldier; x: number; z: number; vx: number; vz: number; flag: SiegeFlag; side: number; fly: number; air: Partial<Record<FlyerName, THREE.Mesh>> }
 
 export class SiegeStage {
@@ -264,14 +264,14 @@ export class SiegeStage {
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) { r.setPixelRatio(dpr); r.setSize(w, h) }
     const room = this.view === 'room', whole = room && this.gait !== 'tour', a = this.men[0]
     // the camera stays on the soldier, as in the game; the whole room stands still
-    const x = this.builts ? 0 : whole ? 3 : room ? a.x : (a.x + this.men[1].x) / 2, z = this.builts ? 0 : whole ? 0 : room ? a.z : (a.z + this.men[1].z) / 2
+    const x = this.builts ? 0 : whole ? 3 : room ? a.x : (a.x + this.men[1].x) / 2, z = this.builts ? 0.05 : whole ? 0 : room ? a.z : (a.z + this.men[1].z) / 2
     this.cx = x; this.cz = z; this.light.follow(x, z)
     r.setScissorTest(true); r.clear()
     const shot = (X: number, Y: number, W: number, H: number, px: number, ox = 0, oz = 0) => { r.setViewport(X, Y, W, H); r.setScissor(X, Y, W, H); aimCamera(this.cam, this.cx + ox, this.cz + oz, W, H, px); r.render(this.scene, this.cam) }
     if (room) { shot(0, 0, w, h, whole ? Math.min(w / 31, h / 20) : GAME_PX[1]); return }
     const row = Math.round(Math.min(130, h * 0.26)), half = Math.floor(w / 2)
     r.shadowMap.autoUpdate = true; shot(0, row + 2, w, h - row - 2, Math.min(CLOSE, w / 6.5) / this.wide, this.offX, this.offZ)
-    r.shadowMap.autoUpdate = false; shot(0, 0, half - 1, row, GAME_PX[0]); shot(half + 1, 0, w - half - 1, row, GAME_PX[1])
+    r.shadowMap.autoUpdate = false; shot(0, 0, half - 1, row, GAME_PX[0]); shot(half + 1, 0, w - half - 1, row, GAME_PX[1], 0, this.builts ? ROWS[0] - 0.1 : 0) // the larger size holds one row: yours
     r.shadowMap.autoUpdate = true
   }
 
