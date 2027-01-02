@@ -1,6 +1,6 @@
 # Nexin Siege (DRAFT)
 
-Status: **steps 1 to 6b are live (2027-01-02); step 7, the car, and the first part of Bug Hunt are being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
+Status: **steps 1 to 6b and 7, the car, are live (2027-01-02); 6c, grenades, smoke and the pulse, and the first part of Bug Hunt are in review.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
 *proposal* are ours and stand until the owner says otherwise. Build steps: [Plan v1](#plan-v1).
 
 | Part | Where |

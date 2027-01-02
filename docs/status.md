@@ -596,6 +596,10 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   shotgun's share of bot kills went from over 50% to 19%. First build failed on a test that read a page file the server image doesn't have; for 25 min the new
   page ran with the old server (matches worked, the shop sold nothing). Crash counters and their
   Grafana panels came with the deploy. Next: step 5 (engineer), then 6 (infiltrator, art done), 7 (car). Bug Hunt: map and art brief approved on `work/siege-bughunt-map`.
+- 2027-01-02: **Nexin Siege step 7, the armoured car, live** (1f06928d, 17:38): engineers start one in a workshop, it is paid in parts and built by one or two,
+  driver and gunner, runs people over, can be shot to pieces and repaired. Live pass, engineer and infiltrator: 60 FPS, about 180 ms, no page errors, 90 MB.
+  Not seen live: a car itself (bots build none). Pi, 24 people + 16 bots + 4 cars: step 5.2 ms of 6, sending 3.1 of 7; cars at full speed still to be measured.
+  Also fixed: two arcade page tests left behind by one server per match, which had stopped two builds. Next: 6c (grenades, smoke, pulse), then Bug Hunt H1 with its switch off.
 - 2027-01-02: **Nexin Siege step 6b, ballistic and energy weapons, live** (5cc5074a; owner: "there are 2 basic types of weapons: ballistic and energy"). Ballistic guns use bullets
   you buy (bought on return by default); plasma rifle, carbine and sniper need no ammo but an energy core that weighs 5 kg. Live pass: engineer and infiltrator, 60 FPS, about 190 ms,
   no page errors. Not seen live: a finished turret (refused: "Too close to a safe area"), firing a plasma gun, the scope, the sensor. Three small faults are fixed on work/siege-step7:
