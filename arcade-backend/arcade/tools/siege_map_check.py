@@ -344,7 +344,7 @@ def report(m) -> None:
 
 
 COLOURS = {"ground": "#54473b", ".": "#3d4145", ",": "#45472f", ";": "#4d3a2f", "wall": "#a4a8a9", "low": "#b08a45", "sill": "#d3a13e", "kerb": "#6c7072",
-           "rock": "#8a7c6e", "stone": "#736759", "pad": "#4f6272"}
+           "rock": "#8a7c6e", "stone": "#736759", "pad": "#4f6272", "earth": "#6b4a2c"}
 
 
 def draw(m, box=None, scale=14) -> str:
@@ -362,6 +362,8 @@ def draw(m, box=None, scale=14) -> str:
             k, v = m.floor_at(x, y), m.at(x, y)
             if k:
                 cell(x, y, k)
+            elif m.earth[y * n + x]:
+                cell(x, y, "earth", 0.7)
             if v == WALL and not m.is_rock(x, y):
                 cell(x, y, "wall")
             elif v in (SILL, KERB):
@@ -378,6 +380,9 @@ def draw(m, box=None, scale=14) -> str:
     for i, (x, y) in enumerate(m.places):
         out.append(f'<circle cx="{x}" cy="{y}" r=".8" fill="#e6dfcc" stroke="#1d1a17" stroke-width=".15"/>'
                    f'<text x="{x}" y="{y + .4}" font-size="1.1" text-anchor="middle" fill="#1d1a17">{i + 1}</text>')
+    for name, (x, y) in m.marks.items():  # what a mode puts there
+        out.append(f'<circle cx="{x + .5}" cy="{y + .5}" r="1" fill="#c2402a" stroke="#1d1a17" stroke-width=".15"/>'
+                   f'<text x="{x + .5}" y="{y - .8}" font-size="1" text-anchor="middle" fill="#fff" stroke="#000" stroke-width=".2" paint-order="stroke">{name}</text>')
     for b in m.bases:
         if "workshop" in b:
             x, y = b["workshop"]

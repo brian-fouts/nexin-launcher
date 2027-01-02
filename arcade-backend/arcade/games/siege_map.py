@@ -25,6 +25,7 @@ WORKS = 5  # a barricade (siege_works.py), only ever in a match's own copy: stop
 FOLDER = Path(__file__).parent
 MAPS = {"cinder-basin": "siege_map_cinder_basin.json"}  # what the selector lists; each passes `problems`
 YARDS = {"twin-ridge": "siege_map_twin_ridge.json"}  # a layout the engine is tested on: never offered
+WAITING = {"the-diggings": "siege_map_the_diggings.json"}  # finished, but its mode isn't built yet (Bug Hunt): not offered; move it to MAPS then
 DEFAULT = "cinder-basin"
 WAYS_KEPT, SQUARE, FLOOD_CELLS = 160, 4, 300  # 20 KB each; m; about 0.3 ms on a Pi
 FLOORS = ("", ".", ",", ";")  # open ground, grey, olive, rust (the art kit's letters)
@@ -52,7 +53,8 @@ class SiegeMap:
         self.bases, self.safe, self.starts, self.places = d["bases"], d["safe"], [tuple(p) for p in d["starts"]], d["places"]
         self.names = {b["id"]: (int(b["middle"][0]), int(b["middle"][1])) for b in self.bases}
         self.names.update({f"{b['id']} workshop": (int(b["workshop"][0]), int(b["workshop"][1])) for b in self.bases if "workshop" in b})
-        self.names.update({k: (int(x), int(y)) for k, (x, y) in d.get("names", {}).items()})
+        self.marks = {k: (int(x), int(y)) for k, (x, y) in d.get("names", {}).items()}  # the file's own named places
+        self.names.update(self.marks)
         self.mode = d["mode"]
         n = self.size
         self.cells = unpack(d["cells"], n * n)
@@ -63,6 +65,7 @@ class SiegeMap:
             self.cells = bytes(cells)
         self.plain = self.cells  # without what is built in a match: what the ways are worked out on
         self.floors = unpack(d["floors"], n * n) if "floors" in d else bytes(n * n)
+        self.earth = unpack(d["earth"], n * n) if "earth" in d else bytes(n * n)  # 1: soft ground that something can come up through
         self.props = [(k, x, y) for k, x, y in d.get("props", ())]
         self.rocks = [tuple(r) for r in d.get("rocks", ())]
         self.dressed = "props" in d  # whether the file says what everything solid is
@@ -344,7 +347,7 @@ def load(id_: str | None = None) -> SiegeMap:
 
 @functools.lru_cache(maxsize=None)
 def _load(id_: str) -> SiegeMap:
-    raw = (FOLDER / {**MAPS, **YARDS}[id_]).read_bytes()
+    raw = (FOLDER / {**MAPS, **YARDS, **WAITING}[id_]).read_bytes()
     m = SiegeMap(json.loads(raw), hashlib.sha256(raw).hexdigest()[:12])
     for goal in {*m.names.values(), *((int(x), int(y)) for x, y in [*m.places, m.starts[0]])}:  # now, not in the middle of a match
         m.way(goal)

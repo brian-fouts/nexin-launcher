@@ -224,10 +224,15 @@ class Sheet:
         for kind, a, b in EDGE:
             self.prop(kind, *mirrored((x, y), a, b, *PROPS[kind])[:2])
 
-    def rocks_between(self, doors):
-        """Fills the open ground, always where cover is furthest away; and the same in the opposite corner if it fits there."""
+    def rocks_between(self, doors, roads=ROADS, gear=GEAR, shoulders=None, ridge=None, pillars=(), clear=(), twin=True):
+        """Fills the open ground, always where cover is furthest away; and, if `twin`, the same in the opposite corner where it fits.
+        `pillars`: 2 m thick rocks that must fit; `clear`: cells that stay open."""
         keep = {(x, y) for y in range(N) for x in range(N) if self.floor[y * N + x]
-                or any(to_line(x + 0.5, y + 0.5, a, b) < ROAD for r in ROADS for a, b in zip(r, r[1:]))}
+                or any(to_line(x + 0.5, y + 0.5, a, b) < ROAD for r in roads for a, b in zip(r, r[1:]))} | set(clear)
+        if shoulders is None:
+            shoulders = [mirrored(pad, *rock)[:2] for pad in PADS for rock in SHOULDERS]
+        if ridge is None:
+            ridge = [c for x, y in RIDGE for c in ((x, y), (N - 1 - x, y), (x, N - 1 - y), (N - 1 - x, N - 1 - y))]
         for x, y, w, h in doors:
             d = 5 if max(w, h) > 4 else 3
             keep |= {(i, j) for i in range(x - (d if w == 1 else 0), x + w + (d if w == 1 else 0))
@@ -241,15 +246,15 @@ class Sheet:
                         far[j * N + i] = min(far[j * N + i], math.hypot(i - x, j - y))
         solid((i % N, i // N) for i, c in enumerate(self.c) if c in (WALL, LOW))
 
-        def gear(kind, x, y):
+        def lay(kind, x, y):
             self.prop(kind, x, y)
             w, h = PROPS[kind]
             solid((i, j) for i in range(x, x + w) for j in range(y, y + h))
-        for kind, x, y in GEAR:
-            gear(kind, x, y)
+        for kind, x, y in gear:
+            lay(kind, x, y)
             x, y = N - PROPS[kind][0] - x, N - PROPS[kind][1] - y
-            if not self.floor[y * N + x]:  # no base there
-                gear(kind, x, y)
+            if twin and not self.floor[y * N + x]:  # no base there
+                lay(kind, x, y)
 
         def put(x, y, r, tall, room=PASS + 1) -> bool:
             k = 0.5 if r in (2.5, 1.5, 0.75) else 1.0  # on the middle of a cell, or where four meet
@@ -261,14 +266,14 @@ class Sheet:
             self.rocks.append([x + k, y + k, r, tall])
             solid(cells)
             return True
-        for pad in PADS:
-            for rock in SHOULDERS:
-                x, y, _, _ = mirrored(pad, *rock)
-                if not put(x + 2, y + 2, 2.5, 1, 1):
-                    raise SystemExit(f"no room for the boulder at {x}, {y}")
-        for x, y in RIDGE:
-            for i, j in ((x, y), (N - 1 - x, y), (x, N - 1 - y), (N - 1 - x, N - 1 - y)):
-                put(i, j, 2.5, 1, 0)
+        for x, y in shoulders:
+            if not put(x + 2, y + 2, 2.5, 1, 1):
+                raise SystemExit(f"no room for the boulder at {x}, {y}")
+        for x, y in ridge:
+            put(x, y, 2.5, 1, 0)
+        for x, y in pillars:  # where four cells meet
+            if not put(x - 1, y - 1, 1.0, 1):
+                raise SystemExit(f"no room for the pillar at {x}, {y}")
         spots = sorted(((x, y) for y in range(N) for x in range(N) if (x, y) not in keep), key=lambda c: dice(*c))
         done: set = set()
         while True:
@@ -279,6 +284,8 @@ class Sheet:
             first = 0 if d > 7 else int(dice(x, y, 1) * 3)
             for r, tall in BOULDERS[first:]:
                 if put(x, y, r, tall):
+                    if not twin:
+                        break
                     k = 1 if r in (2.5, 1.5, 0.75) else 2
                     put(N - k - x, N - k - y, r, tall)
                     break
