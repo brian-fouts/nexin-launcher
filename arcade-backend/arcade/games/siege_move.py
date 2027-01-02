@@ -4,7 +4,7 @@ made there too and the fixture is written again (python -m arcade.tools.siege_mo
 import math
 
 from .siege_data import (ACCEL, CAR_GUN, AIM_SLOW, BACK, BACKWARDS, BOUNCES_A_STEP, BUILDING, CLOAK, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, HEAL, HEAL_COST, HEAL_SLOW,
-                         LEFT, LOB_BOUNCE, LOB_FLY, LOB_FUSE, REFILL, RELOAD, REST_STEPS, RIGHT, SCOPE, SCOPE_STEPS, SHOWN_ATTACK, SPRINT, SPRINT_COST, SPRINT_X,
+                         LEFT, LOB_BOUNCE, PULSE, PULSE_GAP, PULSE_UP, REFILL, RELOAD, REST_STEPS, RIGHT, SCOPE, SCOPE_STEPS, SHOWN_ATTACK, SMOKES, SPRINT, SPRINT_COST, SPRINT_X,
                          STOP, SWAP, SWAP_STEPS, THROW, THROW_STEPS, THROW_UP, TICK, VEIL_MOVING, VEIL_STEPS, VEIL_STILL)
 from .siege_map import KERB, LOW, OPEN, WALL, WORKS
 
@@ -86,7 +86,7 @@ def legs(s, keys: int) -> float:
     return HEAL_SLOW if works else 1.0
 
 
-FIRED, THREW = 1, 2
+FIRED, THREW, SMOKED, PULSED = 1, 2, 3, 4
 
 
 def swap(s, loaded: bool = False) -> bool:
@@ -105,7 +105,8 @@ def swap(s, loaded: bool = False) -> bool:
 
 
 def hands(s, keys: int, haven: bool) -> int:
-    """One step of the hands: `cool` s until the gun can fire again, `away` the same of those put away, `reload`, `up` and `thrown` in steps. FIRED, THREW (a grenade), or 0."""
+    """One step of the hands: `cool` s until the gun can fire again, `away` the same of those put away, `reload`, `up` and `thrown` in steps. `pulses`
+    charges of his pulse, which only a new life gives him back, `pushed` steps until he can use the next. FIRED, THREW (a frag grenade), SMOKED (a smoke grenade), PULSED, or 0."""
     w = s.w
     if s.cool > 0:
         s.cool -= DT
@@ -117,6 +118,12 @@ def hands(s, keys: int, haven: bool) -> int:
         s.up -= 1
     if s.thrown > 0:
         s.thrown -= 1
+    if s.pushed > 0:
+        s.pushed -= 1
+    if keys & PULSE and s.pulses > 0 and s.pushed <= 0 and s.scope <= 0 and not haven:  # whatever else his hands do: it is there to save him
+        s.pulses -= 1
+        s.pushed, s.up = PULSE_GAP, max(s.up, PULSE_UP)
+        return PULSED
     if w.aim:  # he aims while he holds the trigger, and all the while he looks through the scope
         s.aim = s.aim + 1 if (keys & FIRE or s.scope >= SCOPE_STEPS) and s.up <= 0 and s.reload <= 0 and not haven else 0
     if keys & SWAP and s.up <= 0 and swap(s):
@@ -125,6 +132,10 @@ def hands(s, keys: int, haven: bool) -> int:
         s.grenades -= 1
         s.thrown, s.up = THROW_STEPS, THROW_UP
         return THREW
+    if keys & SMOKES and s.smokes > 0 and s.thrown <= 0 and s.up <= 0 and not haven:
+        s.smokes -= 1
+        s.thrown, s.up = THROW_STEPS, THROW_UP
+        return SMOKED
     if s.reload > 0:
         s.reload -= 1
         if s.reload <= 0:
@@ -194,10 +205,18 @@ def aims(w, a: float, n: int) -> list:
     return [a + w.spread * ((n * 7919 % 1000) / 499.5 - 1)] if w.spread else [a]
 
 
+def flung(q, dx: float, dy: float, a: float, speed: float) -> tuple:
+    """How something flies that a pulse flings away: straight away from who pulsed, (dx, dy) from him; what is right on him, back the way it came."""
+    d, v = math.sqrt(dx * dx + dy * dy), math.sqrt(q.vx * q.vx + q.vy * q.vy)
+    if d < 0.3:
+        dx, dy, d = (-q.vx, -q.vy, v) if v else (math.cos(a), math.sin(a), 1.0)
+    return dx / d * speed, dy / d * speed
+
+
 def lob(m, q) -> bool:
-    """One step of a grenade (x, y, vx, vy, bounces, over, `left` steps until it goes off): it flies, off walls at half the speed, then lies
+    """One step of a grenade (x, y, vx, vy, bounces, `over` steps it still flies, `left` until it goes off): it flies, off walls too, then lies
     there. False: it goes off."""
-    if q.left > LOB_FUSE - LOB_FLY and (q.vx or q.vy):
+    if q.over > 0 and (q.vx or q.vy):
         vx, vy = q.vx, q.vy
         if not fly(m, q):
             q.vx = q.vy = 0.0

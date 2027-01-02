@@ -8,8 +8,8 @@ DT = 1 / TICK
 SEND_EVERY = 2  # every viewer 15 times a second, half of them each step (tech T3)
 
 # what the page holds down
-FWD, BACK, LEFT, RIGHT, FIRE, SPRINT, RELOAD, SWAP, THROW, HEAL, KIT, CLOAK, SCOPE = 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096
-KEYS = 8191
+FWD, BACK, LEFT, RIGHT, FIRE, SPRINT, RELOAD, SWAP, THROW, HEAL, KIT, CLOAK, SCOPE, SMOKES, PULSE = 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384
+KEYS = 32767
 QUEUE_MAX = 6  # inputs waiting; older ones are dropped
 HOLD_STEPS = 15  # no input came: the last keys count on for this long (tech P1), then the soldier stands still
 WAIT_STEPS = 6  # ... but for the first of them it waits, and walks the late inputs two a step when they are here
@@ -50,7 +50,13 @@ SCOPE_STEPS, SCOPE_M, SCOPE_V, SCOPE_BLIND = 15, 25.0, 40 * DT, 10.0  # steps to
 AIM_SLOW = 0.4  # top speed while he aims a gun that wants aiming, without its scope
 
 # grenades (balance 4): they fly to where you point, lie there, and go off
-LOB_REACH, LOB_NEAR, LOB_FLY, LOB_FUSE, LOB_BOUNCE = 8.0, 1.0, 24, 45, 0.5
+LOB_REACH, LOB_NEAR, LOB_FLY, LOB_FUSE, LOB_BOUNCE = 10.0, 1.0, 30, 45, 1.0  # a wall is a mirror: it takes no speed
+# smoke (step 6c): steps until the can opens (it has lain still for 0.15 s then); the cloud's radius, its life and how long it grows, steps; m anybody sees
+# through at most; health it takes from whoever stands in it, every SMOKE_EVERY steps, whatever he wears; clouds at once
+SMOKE_FUSE, SMOKE_R, SMOKE_STEPS, SMOKE_GROWS, SMOKE_SEES, SMOKE_HURTS, SMOKE_EVERY, SMOKES_MAX = 35, 3.5, 300, 30, 2.0, 4.0, 15, 24
+# the repelling pulse (step 6c): m from his edge, all round, steps it works; steps from one to the next, and until the gun is up again after one; m/s and
+# steps a grenade flies that it flings away (a shot keeps its own speed and gets its full reach again)
+PULSE_R, PULSE_STEPS, PULSE_GAP, PULSE_UP, PULSE_V, PULSE_FLY = 3.0, 6, 15, 9, 12.0, 15
 
 # view (balance 1): metres to each side of your soldier
 VIEW_W, VIEW_H = 19.5, 10.0  # every window shows at least this; bots get exactly this
@@ -90,8 +96,9 @@ class Weapon:
     aim: float = 0.0  # s to aim before each shot
     melee: bool = False  # a blade: who stands before him is hit at once
     behind: float = 0.0  # its damage from behind
+    own: bool = False  # it hurts your own side and yourself in full
     main: bool = False  # you carry one of these; the others come on top
-    built: float = 1.0  # times the damage against what engineers build
+    built: float = 0.25  # times the damage against what engineers build
     line: str = ""
 
 
@@ -106,7 +113,9 @@ class Job:
     gun: str  # the start kit: its gun, armour, grenades and medkits; a pistol always
     armour: str
     grenades: int = 0
+    smokes: int = 0
     kits: int = 0
+    pulses: int = 1  # charges of the repelling pulse
     tool: float = 0.0  # kg of the tool that E works with: a medic heals with it
     cloak: float = 0.0  # kg of what makes him invisible
     extra: tuple = ()  # what is in the start kit besides
@@ -130,6 +139,7 @@ class Item:
     kg: float
     price: int
     line: str
+    most: int = 12  # he can have
 
 
 @dataclass(frozen=True)
@@ -199,42 +209,44 @@ WEAPONS = {
                        spare_price=15, free=2, built=2.5, line="Blasts a group"),
     "plasma": Weapon(11, 85, 0.4, 13, 19, 0, 5, 4.0, name="Plasma sniper", who=("infiltrator",), price=400, kg=8, energy=True, main=True,
                      up=9.5, far=35, aim=0.6, line="19 m, scope 35 m"),
-    "blade": Weapon(12, 34, 1.5, 11, 1.2, 0, 1, 0.0, name="Blade", who=("infiltrator",), kg=1, melee=True, behind=85, line="Deadly from behind"),
-    "plasma-rifle": Weapon(13, 18, 3, 11, 12, 0, 18, 2.5, name="Plasma rifle", who=("rifleman",), price=400, kg=5, energy=True, main=True, built=1.5,
+    "blade": Weapon(12, 34, 1.5, 11, 1.2, 0, 1, 0.0, name="Blade", who=("infiltrator",), kg=1, melee=True, behind=85, built=1.0, line="Deadly from behind"),
+    "plasma-rifle": Weapon(13, 18, 3, 11, 12, 0, 18, 2.5, name="Plasma rifle", who=("rifleman",), price=400, kg=5, energy=True, main=True, built=0.75,
                            line="Breaks turrets"),
     "plasma-carbine": Weapon(14, 9, 5, 11, 10, 0, 25, 2.5, name="Plasma carbine", who=("medic", "engineer", "infiltrator"), price=200, kg=3, energy=True,
-                             built=1.5, line="Breaks turrets"),
+                             built=0.75, line="Breaks turrets"),
 }
 # Not in the shop yet: their models and sounds aren't there. Take a name out of here and it is sold, and bots buy it (step 6b).
 OFF: frozenset = frozenset()  # guns not on sale yet: none
 CORE = "energy-core"  # one serves every energy gun. It is sold with the first one, and on you exactly while you carry one
-GRENADE = Weapon(9, 0, 1, 0, LOB_REACH, 9, 1, 0, blast=(3.0, 60, 20))
+GRENADE = Weapon(9, 0, 1, 0, LOB_REACH, 9, 1, 0, blast=(3.0, 60, 20), own=True, built=2.0)
+SMOKE = Weapon(17, 0, 1, 0, LOB_REACH, 9, 1, 0, own=True)
 ARMOUR = {
     "vest": Armour(0, "Light vest", 0.85, 6, 100, "15% less harm"),
     "combat": Armour(1, "Combat armour", 0.75, 12, 300, "25% less harm"),
     "plate": Armour(2, "Plate armour", 0.6, 24, 700, "40% less, heavy"),
 }
 ITEMS = {
-    "grenade": Item("Grenade", 1, 30, "G throws it"),
+    "grenade": Item("Frag grenade", 1, 20, "Blast, 3 m", 6),
+    "smoke": Item("Smoke grenade", 1, 30, "Burns and blinds", 6),
     "medkit": Item("Medkit", 1, 40, "F: 40 health"),
 }
 CORES = {CORE: Item("Energy core", 5, 100, "For all energy guns")}
 JOBS = {
-    "rifleman": Job(1, "Rifleman", 4.5, 100, 0.4, 35, "rifle", "vest", grenades=2, line="Fast and good at everything. Best alone"),
-    "heavy": Job(2, "Heavy", 3.6, 130, 0.5, 50, "hmg", "combat", line="Slow and tough. Machine gun, rockets"),
-    "medic": Job(3, "Medic", 4.65, 100, 0.4, 30, "smg", "vest", kits=2, tool=3, line="Hold E to heal a teammate beside you, or yourself"),
-    "engineer": Job(4, "Engineer", 4.2, 100, 0.4, 35, "smg", "vest", tool=3, builds=1, line="T puts down a turret, hold E to build it. Holds a room"),
-    "infiltrator": Job(5, "Infiltrator", 4.95, 90, 0.4, 22, "smg", "", cloak=3, extra=("blade",), line="E makes you invisible. Blade from behind, or snipe"),
+    "rifleman": Job(1, "Rifleman", 4.5, 100, 0.4, 35, "rifle", "vest", grenades=3, line="Fast and good at everything. Best alone"),
+    "heavy": Job(2, "Heavy", 3.6, 130, 0.5, 50, "hmg", "combat", grenades=2, pulses=2, line="Slow and tough. Machine gun, rockets"),
+    "medic": Job(3, "Medic", 4.65, 100, 0.4, 30, "smg", "vest", grenades=1, smokes=1, kits=2, tool=3, line="Hold E to heal a teammate beside you, or yourself"),
+    "engineer": Job(4, "Engineer", 4.2, 100, 0.4, 35, "smg", "vest", grenades=2, tool=3, builds=1, line="T puts down a turret, hold E to build it. Holds a room"),
+    "infiltrator": Job(5, "Infiltrator", 4.95, 90, 0.4, 22, "smg", "", grenades=2, cloak=3, extra=("blade",), line="E makes you invisible. Blade from behind, or snipe"),
 }
 STACK_MAX = 12  # of one thing you can have
 # What the shop puts together for each class, one after the other: what it would buy next with one click, after the ammo that is missing. Nobody is
 # over the limit with all of it. 0: that stays behind. A third word: of the sets with the same one you choose, and have one of them.
 SETS = {
-    "rifleman": (("Ready to go", {"combat": 1, "grenade": 4, "medkit": 1}), ("More punch", {"battle": 1}, "gun"), ("Never runs dry", {"plasma-rifle": 1}, "gun"), ("Close quarters", {"shotgun": 1})),
+    "rifleman": (("Ready to go", {"combat": 1, "grenade": 5, "medkit": 1}), ("More punch", {"battle": 1}, "gun"), ("Never runs dry", {"plasma-rifle": 1}, "gun"), ("Close quarters", {"shotgun": 1})),
     "heavy": (("Ready to go", {"launcher": 1}), ("More rockets", {"rocket": 4})),
-    "medic": (("Ready to go", {"combat": 1, "medkit": 3}), ("Close quarters", {"shotgun": 1})),
+    "medic": (("Ready to go", {"combat": 1, "medkit": 3, "smoke": 2}), ("Close quarters", {"shotgun": 1})),
     "engineer": (("Ready to go", {"combat": 1, "barricade": 1}), ("Find the invisible", {"sensor": 1}), ("Another turret", {"turret-gun": 1}), ("Close quarters", {"shotgun": 1})),
-    "infiltrator": (("Ready to go", {"grenade": 2, "medkit": 1}), ("Shoot from afar", {"smg": 0, "plasma": 1})),
+    "infiltrator": (("Ready to go", {"smoke": 1, "medkit": 1}), ("Shoot from afar", {"smg": 0, "plasma": 1})),
 }
 
 # money (balance 6)
@@ -256,7 +268,7 @@ POST_R = 0.45  # m: a turret, for who shoots at it
 BUILDS = {
     "turret-gun": Build(1, "Gun turret", "turret", 120, 10, 8, 250, 1, 2, 4, 30, 60, 12.0, TURRET_GUN, 7.0, line="Hits people, 10 m"),
     "turret-rocket": Build(2, "Rocket turret", "turret", 200, 14, 12, 250, 1, 2, 4, 30, 60, 12.0, TURRET_ROCKET, 8.0, True, line="Breaks turrets, 13 m"),
-    "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 250, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
+    "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 150, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
     "sensor": Build(4, "Sensor", "sensor", 100, 6, 5, 80, 1, 1, 2, 25, 40, 8.0, sense=7.5, line="Finds the invisible"),
 }
 CAR_GUN = Weapon(15, 12, 6, 11, 12, 1, 1 << 30, 0.0, name="Car gun")
@@ -280,16 +292,17 @@ RESTOCK = 3  # a bot without ammo goes to a safe area for it when it can pay so 
 
 # Bots (only what a person could do): `react` s from first sight to the first shot, never under 0.3 (test_bot_reaction.py), `aim` the usual
 # miss in radians, `turn` radians a second, `on` and `off` s of firing and pausing, `dodge` s between changes of the strafe,
-# `throws` how likely a grenade is at each look (5 a second) at somebody in reach.
+# `throws` how likely a grenade is at each look (5 a second) at somebody in reach, `pulse` how likely it answers a grenade or rocket with its pulse at all,
+# `corners` how likely it thinks of throwing off a wall.
 BOT_SKILL = {
-    "easy": {"react": 0.65, "aim": 0.16, "turn": 3.5, "on": (0.4, 0.9), "off": (0.5, 1.1), "dodge": (0.9, 1.9), "throws": 0.02},
-    "normal": {"react": 0.45, "aim": 0.10, "turn": 5.0, "on": (0.6, 1.3), "off": (0.3, 0.8), "dodge": (0.5, 1.2), "throws": 0.05},
-    "hard": {"react": 0.32, "aim": 0.06, "turn": 7.0, "on": (0.9, 1.8), "off": (0.2, 0.5), "dodge": (0.35, 0.9), "throws": 0.08},
+    "easy": {"react": 0.65, "aim": 0.16, "turn": 3.5, "on": (0.4, 0.9), "off": (0.5, 1.1), "dodge": (0.9, 1.9), "throws": 0.02, "pulse": 0.25, "corners": 0.0},
+    "normal": {"react": 0.45, "aim": 0.10, "turn": 5.0, "on": (0.6, 1.3), "off": (0.3, 0.8), "dodge": (0.5, 1.2), "throws": 0.05, "pulse": 0.5, "corners": 0.25},
+    "hard": {"react": 0.32, "aim": 0.06, "turn": 7.0, "on": (0.9, 1.8), "off": (0.2, 0.5), "dodge": (0.35, 0.9), "throws": 0.08, "pulse": 0.75, "corners": 0.5},
 }
 
 
 def on_car(w: Weapon) -> float:
-    return w.built if w.blast or w is TURRET_ROCKET else ON_CAR
+    return 1.0 if w is GRENADE else w.built if w.blast or w is TURRET_ROCKET else ON_CAR
 
 
 def load_factor(weight: float, limit: float) -> float:

@@ -202,7 +202,7 @@ class Flags(Mode):
         return f.home
 
     def death(self, s, by):
-        if by is not None and by is not s and any(f.by is s for f in self.flags):
+        if by is not None and by.team not in self.game.field.friends(s.team) and any(f.by is s for f in self.flags):
             self.game.pay(by, "carrier", D.CARRIER)
         self._drop(s)
 

@@ -9,10 +9,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from arcade.games import siege_data as D
-from arcade.games import siege_gear, siege_map, siege_sight
+from arcade.games import siege_gear, siege_map, siege_sight, siege_smoke
 from arcade.games.siege_cars import Car
 from arcade.games.siege_field import Soldier
-from arcade.games.siege_move import FIRED, THREW, aims, drive, fly, lob, move, roll
+from arcade.games.siege_move import FIRED, PULSED, SMOKED, THREW, aims, drive, flung, fly, lob, move, roll
 
 FILE = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/siegeMove.fixture.json"
 GEAR = FILE.with_name("siegeGear.json")
@@ -23,7 +23,7 @@ def gear() -> dict:
     def rows(table, *without):
         return {k: {f: round(v, 12) if isinstance(v, float) else v for f, v in dataclasses.asdict(r).items() if f not in without and v not in ("", ())}
                 for k, r in table.items()}
-    return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS),
+    return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE, "smoke": D.SMOKE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS),
             "core": {"key": D.CORE, **rows(D.CORES)[D.CORE]}, "off": sorted(D.OFF), "turrets": rows({"gun": D.TURRET_GUN, "rocket": D.TURRET_ROCKET, "car": D.CAR_GUN}), "cars": rows(D.VEHICLES, "gun"),
             "car": {"pay": D.CAR_PAY, "reach": D.CAR_REACH, "door": D.CAR_DOOR, "most": D.CARS_MAX, "team": D.CARS_TEAM, "ran": D.RAN_OVER},
             "builds": rows(D.BUILDS, "gun", "things"), "build": {"reach": D.BUILD_REACH}, "jobs": rows(D.JOBS), "sets": D.SETS,
@@ -74,7 +74,7 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works(), "cars": _cars(), "packs": _packs()}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "smoke": _smoke(), "flung": _flung(), "aims": _aims(), "works": _works(), "cars": _cars(), "packs": _packs()}
 
 
 def _packs() -> list:
@@ -175,7 +175,7 @@ def _hands() -> list:
                            ("engineer", ("shotgun", "barricade"), None), ("infiltrator", ("plasma", "shotgun"), None), ("infiltrator", ("plasma",), 5.5)):
         s = Soldier(1, "p1", "Ann", 0, job)
         s.pack.money = 9999
-        for k in (*more, "grenade", "grenade"):
+        for k in (*more, "grenade", "grenade", "smoke", "smoke"):
             assert s.pack.buy(k)
         s.dress()
         s.x, s.y, s.alive, s.hp = 48.0, 56.5, True, 50.0
@@ -185,7 +185,7 @@ def _hands() -> list:
         a, k, keys, faces, at, did, heal, load = 0.0, 0, [], [], [], [], [], s.load
         for i in range(1500):
             if i % 15 == 0:
-                k = rng.choice((17, 16, 16, 20, 24, 128, 256, 16 | 256, 64, 1 | 512, 512, 4 | 512, 33, 0))
+                k = rng.choice((17, 16, 16, 20, 24, 128, 256, 16 | 256, 8192, 16384, 64, 1 | 512, 512, 4 | 512, 33, 0))
                 if s.j.cloak:  # what he wants to be, and long enough on one gun to aim it
                     k = rng.choice((k, k, 16, 16, 17)) | rng.choice((0, 0, D.CLOAK, D.CLOAK, D.SCOPE))
                 s.heal = rng.choice((0, D.BUILDING) if s.j.builds else (0, 1, 2)) if s.j.tool else 0
@@ -201,10 +201,10 @@ def _hands() -> list:
                 did.append([i, r])
             if i % 10 == 9:
                 at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy, s.energy, s.cool)]
-                          + [s.rest, int(s.tired), s.up, s.reload, s.ammo, s.spare, s.hold, s.grenades, s.thrown, s.firing, s.scope, s.veil, s.shown, s.aim])
-        out.append({"job": s.j.n, "start": [48.0, 56.5], "guns": start, "grenades": 4 if job == "rifleman" else 2, "load": round(load, 9), "cap": cap or 0, "keys": keys,
+                          + [s.rest, int(s.tired), s.up, s.reload, s.ammo, s.spare, s.hold, s.grenades, s.smokes, s.pulses, s.pushed, s.thrown, s.firing, s.scope, s.veil, s.shown, s.aim])
+        out.append({"job": s.j.n, "start": [48.0, 56.5], "guns": start, "grenades": s.j.grenades + 2, "smokes": s.j.smokes + 2, "pulses": s.j.pulses, "load": round(load, 9), "cap": cap or 0, "keys": keys,
                     "faces": faces, "heal": heal, "at": at, "did": did})
-        assert {r for _, r in did} == {FIRED, THREW}
+        assert {r for _, r in did} == {FIRED, THREW, SMOKED, PULSED}
     return out
 
 
@@ -246,13 +246,39 @@ def _lobs() -> list:
     """Grenades thrown in and around the halls."""
     m, out, rng = siege_map.load("cinder-basin"), [], random.Random(13)
     for x, y in ((48, 56.5), (50.5, 50.5), (36.5, 50.5), (30.5, 30.5), (19, 25), (14.5, 47.5)) * 6:
-        a, v = rng.uniform(-math.pi, math.pi), rng.uniform(1, 8) / (D.LOB_FLY * D.DT)
-        q = SimpleNamespace(x=x, y=y, vx=math.cos(a) * v, vy=math.sin(a) * v, bounces=D.GRENADE.bounces, over=D.LOB_FUSE, left=D.LOB_FUSE)
+        a, v = rng.uniform(-math.pi, math.pi), rng.uniform(1, D.LOB_REACH) / (D.LOB_FLY * D.DT)
+        q = SimpleNamespace(x=x, y=y, vx=math.cos(a) * v, vy=math.sin(a) * v, bounces=D.GRENADE.bounces, over=D.LOB_FLY, left=D.LOB_FUSE)
         start, at = [x, y, q.vx, q.vy], []
         while lob(m, q):
             if q.left % 4 == 0:
                 at.append([round(n, 6) for n in (q.x, q.y, q.vx, q.vy)])
         out.append({"start": start, "at": at})
+    return out
+
+
+def _smoke() -> list:
+    """Clouds among the halls: their outline, and lines of sight through them."""
+    m, out, rng = siege_map.load("cinder-basin"), [], random.Random(16)
+    for x, y in ((48, 56.5), (50.5, 50.5), (36.5, 50.5), (30.5, 30.5)):
+        for age in (1, 12, 30, 299):
+            c = siege_smoke.Cloud(1, x, y, m)
+            c.age = age
+            c.r = c.size()
+            lines = []
+            for _ in range(40):
+                p = [round(v + rng.uniform(-6, 6), 2) for v in (x, y, x, y)]
+                lines.append([p, int(c.holds(*p[:2])), round(c.between(*p), 6), int(siege_smoke.hidden([c], *p))])
+            out.append({"at": [x, y], "age": age, "r": round(c.r, 6), "ways": [round(w, 6) for w in c.ways], "lines": lines})
+    return out
+
+
+def _flung() -> list:
+    """What a pulse does to what flies: [its speed, where it is from who pulsed, the way he looks, how fast it flies then, its new speed]."""
+    rng, out = random.Random(17), []
+    for i in range(30):
+        v, d, a = (0.0, 0.0) if i % 5 == 0 else (rng.uniform(-11, 11), rng.uniform(-11, 11)), rng.uniform(-3, 3) if i % 4 else 0.1, rng.uniform(-3, 3)
+        e = rng.uniform(-3, 3) if i % 4 else 0.1
+        out.append([list(v), [d, e], a, D.PULSE_V, [round(n, 6) for n in flung(SimpleNamespace(vx=v[0], vy=v[1]), d, e, a, D.PULSE_V)]])
     return out
 
 

@@ -265,7 +265,7 @@ class Game(BaseGame):
 
     def _rewards(self, s, by):
         """Somebody died: money for who did it, and for who had a part in it."""
-        if by is not None and by is not s:
+        if by is not None and by.team not in self.field.friends(s.team):
             self.pay(by, "kill", D.KILL)
         for o in self.soldiers.values():
             if o is not by and o is not s and s.harm.get(o.n, 0) >= D.ASSIST_PART * s.j.health:

@@ -9,6 +9,7 @@ import math
 
 from .siege_data import SCOPE_BLIND, VIEW_H_MAX, VIEW_MARGIN, VIEW_W_MAX
 from .siege_map import WALL
+from .siege_smoke import hidden
 
 FW, FH = math.ceil(VIEW_W_MAX + VIEW_MARGIN), math.ceil(VIEW_H_MAX + VIEW_MARGIN)  # a field reaches this many cells each way
 SPAN = 2 * FW + 1
@@ -95,6 +96,7 @@ class Sight:
             self.rows[y + FH] = sum(1 << (x + FW) for x in range(self.n) if m.cells[y * self.n + x] == WALL)
         self.fields: dict = {}
         self.fars: dict = {}  # cell -> Far
+        self.clouds: list = []  # smoke (siege_smoke.py). The fields don't know of it: who reads one himself asks `hidden` too
         self.left = FIELDS_A_STEP
         self.made = 0
 
@@ -131,13 +133,13 @@ class Sight:
         return f
 
     def sees(self, x: float, y: float, tx: float, ty: float) -> bool:
-        """Is nothing between these two spots, as far as a field reaches."""
+        """Is nothing between these two spots, no smoke either, as far as a field reaches."""
         cx, cy = int(x), int(y)
         dx, dy = int(tx) - cx + FW, int(ty) - cy + FH
         if not (0 <= dx < SPAN and 0 <= dy <= 2 * FH):
             return False
         f = self.field(cx, cy)
-        return f is not None and f[dy * SPAN + dx] == 1
+        return f is not None and f[dy * SPAN + dx] == 1 and not (self.clouds and hidden(self.clouds, x, y, tx, ty))
 
     def put(self, cx: int, cy: int, blocks: bool):
         """A wall came or went here: the fields that reach it are worked out again when asked for."""

@@ -10,16 +10,20 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
       may not pass (cm/s, 0: none), the safe area you come back in (-1: any), weapon in hand, rounds kept for it (-1: endless), grenades,
       medkits, steps the medkit still works, weight (10 g), money, what your tool can do (1 heal a teammate, 2 you, 3 build or repair), steps until the next
       grenade, steps the gun still counts as firing, ms the guns put away still wait, top speed (cm/s), then an infiltrator's steps: how far the
-      scope is up, how far he is invisible, how long he is still shown, how long he has aimed]: all that siege_move.drive needs to go on from here
+      scope is up, how far he is invisible, how long he is still shown, how long he has aimed; then smoke grenades, charges
+      of his pulse, steps until he can use the next]: all that siege_move.drive needs to go on from here
   w   what you have, when it changed: see siege_gear.Pack.told;  p: money for deeds, once: [what for, how much]
   t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, doing, health]; look: class + 8 x weapon + 128 x (armour + 1);
       doing: 1 shooting, 2 healing, 4 a medkit, 8 building, 16 invisible or turning so, 32 looking through a scope, 128 an energy core on him,
-      64 (an enemy) only a sensor of yours finds him: as with one who turned invisible, he is gone from the page at once when he is told of no more
+      256 in smoke, 64 (an enemy) only a sensor of yours finds him: as with one who turned invisible, he is gone from the page at once when he is told of no more
   e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen.
       An invisible one isn't here, nor in anything else of this (V5), unless a sensor of your side finds him: then as anybody else
   h   a shimmer close before you: [a number, new each time, x, y to half a metre, how strong: 1 to 3]. Nothing tells who it is, or that it was there before
   b   shots that just came into view, once: [id, x, y, vx, vy (cm), weapon, bounces left, steps it crosses low cover, steps left, your side's];
-      one of your own ends with the input it was fired on and which pellet of it it is. A grenade's steps left are those until it goes off
+      one of your own ends with the input it was fired on and which pellet of it it is. A grenade's steps left are those until it goes off, or opens, and
+      those it crosses low cover those it still flies
+  z   of these, what a pulse flung away, as soon as you see it: [id, x, y, vx, vy, bounces left, steps it crosses low cover, steps left, your side's]
+  o   smoke that just came into view, once: [id, x, y (cm), steps since it opened, and if you threw it the input that was on]. The page knows the rest (siege_smoke.py)
   x   ids of shots that ended where the page can't work it out
   q   what is built, when it came into view or changed, your side's wherever it is: [id, kind, x, y, facing, your side's, built (%), health (%)]. Of an
       enemy's only how damaged it looks: 100, 50 or 20
@@ -32,6 +36,8 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
   f   what happened in view: [kind, x, y, body]; a vehicle that is hit: ["dent", x, y, way, how hard], and that blows up: ["wreck", x, y], and news without a place: [kind, killer, killed, weapon]
   m   the match, as its mode tells everybody, when it changed;  k: with it, everybody's [number, kills, deaths]
 
+More than 2 m of smoke hides all of this but your own side and what flies: who and what is in it or behind it, and that a shot hit somebody there.
+
 A shot that ends in a body nobody on this page can see flies on there, in the fog: telling the page would give the body away. It ends (x)
 when the place it would be at by now comes into view.
 
@@ -42,6 +48,7 @@ import math
 
 from . import siege_data as D
 from .siege_sight import FH, FW, SPAN
+from .siege_smoke import WAYS, hidden
 from .siege_works import LATELY
 
 UNCONFIRMED_MAX = 8  # updates on their way: 0.53 s. With more, the page gets none until it confirms (tech T9)
@@ -55,6 +62,8 @@ class Viewer:
         self.seq = self.confirmed = 0
         self.known: dict = {}  # shot -> its number for this page
         self.things: dict = {}  # what is built -> [its number for this page, the version it has, x, y, your side's]
+        self.turned: dict = {}  # shot -> how many of its pulses it knows of
+        self.smoke: dict = {}  # cloud -> its number for this page
         self.next_id = 1
         self.cars: dict = {}  # vehicle -> its number for this page
         self.glints: dict = {}  # a shimmer it is shown -> its number for this page
@@ -100,6 +109,8 @@ class Views:
         for s in f.bodies.values():
             if s.alive:
                 row, doing = f"[{s.n},{s.x * 100:.0f},{s.y * 100:.0f},{s.a * 100:.0f},{s.look},", s.doing if s.firing <= 0 else s.doing | 1
+                if f.steps - s.chokes < 3:
+                    doing |= 256
                 own.append((s.team, s.n, f"{row}{doing},{s.hp:.0f}]"))
                 if s.veiled:  # only who found him gets this: he stands there like anybody
                     doing = doing & ~16 | 64
@@ -129,7 +140,7 @@ class Views:
                    f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{max(0, me.back) * D.TICK:.0f},'
                    f'{me.energy * 100:.0f},{me.rest},{1 if me.tired else 0},{int(max(0, me.cool) * 1000)},{me.up},'
                    f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad},{me.w.n},{me.spare},{me.grenades},{me.pack.kits},{me.kitting},'
-                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)},{me.j.top * 100:.0f},{me.scope},{me.veil},{me.shown},{me.aim}]')
+                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)},{me.j.top * 100:.0f},{me.scope},{me.veil},{me.shown},{me.aim},{me.smokes},{me.pulses},{me.pushed}]')
         if v.pack != me.pack.v:
             v.pack = me.pack.v
             me.stow()
@@ -157,18 +168,28 @@ class Views:
         if sees is None:  # too many new places to look from this step: nothing new until the next
             v.since = since
             return "".join(out) + "}"
+        smoke = None
+        if f.clouds or v.smoke:
+            rows, v.smoke = [], {c.id: v.smoke[c.id] for c in f.clouds if c.id in v.smoke}
+            for c in f.clouds:
+                if c.id not in v.smoke and any(x0 <= cx <= x1 and y0 <= cy <= y1 and sees[int(cy) * span + int(cx) + base] for cx, cy in _rim(c)):
+                    v.smoke[c.id] = n = v.number()
+                    rows.append(f"[{n},{c.x * 100:.0f},{c.y * 100:.0f},{c.age}{f',{c.n}' if c.by is me and c.n >= 0 else ''}]")
+            if rows:
+                out.append(f',"o":[{",".join(rows)}]')
+            smoke = f.clouds
         if f.cars.all:
             rows = []
             for c in f.cars.all:
                 ours = c.team in mates
-                if ours or any(x0 <= cx <= x1 and y0 <= cy <= y1 and sees[int(cy) * span + int(cx) + base] for cx, cy in c.ends()):
+                if ours or any(x0 <= cx <= x1 and y0 <= cy <= y1 and sees[int(cy) * span + int(cx) + base] and not (smoke and hidden(smoke, x, y, cx, cy)) for cx, cy in c.ends()):
                     rows.append(f"[{v.car(c)},{c.row(steps, ours)}]")
             if rows:
                 out.append(f',"c":[{",".join(rows)}]')
         enemy = self.enemy
         foes = [(o.n, enemy[o.n]) for o in f.grid.near(x0, y0, x1, y1) if o.team not in mates and x0 <= o.x <= x1
                 and y0 <= o.y <= y1 and sees[int(o.y) * span + int(o.x) + base] and o.alive
-                and (not o.veiled or o.found & mates)]
+                and (not o.veiled or o.found & mates) and not (smoke and hidden(smoke, x, y, o.x, o.y))]
         if foes:
             foes.sort()
             out.append(f',"e":[{",".join([r for _, r in foes])}]')
@@ -189,17 +210,27 @@ class Views:
             rows = []
             for q in new:
                 known[q.id] = n = v.number()
+                if q.turn:
+                    v.turned[q.id] = q.turn
                 at, row = q.row
                 if at != steps:
                     row = f"{q.x * 100:.0f},{q.y * 100:.0f},{q.vx * 100:.0f},{q.vy * 100:.0f},{q.w.n},{q.bounces},{q.over},{q.left}"
                     q.row = (steps, row)
                 rows.append(f"[{n},{row},{1 if q.team in mates else 0}{f',{q.n},{q.p}' if q.by is me and q.n >= 0 else ''}]")
             out.append(f',"b":[{",".join(rows)}]')
+        if f.flung:
+            rows = []
+            for q in f.flung:
+                if q.id in known and v.turned.get(q.id, 0) != q.turn and x0 <= q.x <= x1 and y0 <= q.y <= y1 and sees[int(q.y) * span + int(q.x) + base]:
+                    v.turned[q.id] = q.turn
+                    rows.append(f"[{known[q.id]},{q.x * 100:.0f},{q.y * 100:.0f},{q.vx * 100:.0f},{q.vy * 100:.0f},{q.bounces},{q.over},{q.left},{1 if q.team in mates else 0}]")
+            if rows:
+                out.append(f',"z":[{",".join(rows)}]')
         gone = [str(known.pop(i)) for _, i, ex, ey in f.ended if i in known and x0 <= ex <= x1 and y0 <= ey <= y1
-                and sees[int(ey) * span + int(ex) + base]]
+                and sees[int(ey) * span + int(ex) + base] and not (smoke and hidden(smoke, x, y, ex, ey))]
         if f.spent:
             gone += [str(known.pop(q.id)) for q in f.spent if q.id in known and x0 <= q.x <= x1 and y0 <= q.y <= y1
-                     and sees[int(q.y) * span + int(q.x) + base]]
+                     and sees[int(q.y) * span + int(q.x) + base] and not (smoke and hidden(smoke, x, y, q.x, q.y))]
         if gone:
             out.append(f',"x":[{",".join(gone)}]')
         if v.seq % PRUNE_EVERY == 0 and known:
@@ -208,12 +239,13 @@ class Views:
             live.update([q.id for q in f.spent])
             live.update([q.id for q in f.lobs])
             v.known = {k: n for k, n in known.items() if k in live}
+            v.turned = {k: n for k, n in v.turned.items() if k in live}
         works = f.works
         if works.all or v.things:
             rows, things, lately = [], v.things, steps - LATELY
             for t in works.all.values():
                 has, ours = things.get(t.id), t.team in mates
-                if (has is None or has[1] != t.v) and (ours or x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * span + int(t.x) + base]):
+                if (has is None or has[1] != t.v) and (ours or x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * span + int(t.x) + base] and not (smoke and hidden(smoke, x, y, t.x, t.y))):
                     if has is None:
                         has = things[t.id] = [v.number(), t.v, t.x, t.y, ours]
                     has[1] = t.v
@@ -223,7 +255,7 @@ class Views:
             rows = []
             for i in [i for i in things if i not in works.all]:
                 n, _, tx, ty, ours = things[i]
-                if ours or x0 <= tx <= x1 and y0 <= ty <= y1 and sees[int(ty) * span + int(tx) + base]:
+                if ours or x0 <= tx <= x1 and y0 <= ty <= y1 and sees[int(ty) * span + int(tx) + base] and not (smoke and hidden(smoke, x, y, tx, ty)):
                     del things[i]
                     step, how = works.gone.get(i, (-99, 0))
                     rows.append(f"[{n},{how if step >= lately else 0}]")
@@ -234,10 +266,11 @@ class Views:
             for n, ex, ey, text, hit in reversed(events):
                 if n <= since:
                     break
-                if hit is not None and hit[3] == me.n or x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * span + int(ex) + base]:
+                if hit is not None and hit[3] == me.n or x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * span + int(ex) + base] \
+                        and not (smoke and hidden(smoke, x, y, ex, ey)):
                     if hit is not None:  # the place is in view: is the body too?
                         hx, hy, team, who, bare = hit
-                        if who != me.n and team not in mates and not (x0 <= hx <= x1 and y0 <= hy <= y1 and sees[int(hy) * span + int(hx) + base]):
+                        if who != me.n and team not in mates and not (x0 <= hx <= x1 and y0 <= hy <= y1 and sees[int(hy) * span + int(hx) + base] and not (smoke and hidden(smoke, x, y, hx, hy))):
                             text = bare
                     seen.append((n, text))
             for n, text in reversed(news):
@@ -248,6 +281,12 @@ class Views:
                 seen.sort()
                 out.append(f',"f":[{",".join([text for _, text in seen])}]')
         return "".join(out) + "}"
+
+
+def _rim(c) -> list:
+    """Places of a cloud, to ask whether any of it is in view: its middle, and eight all round at its edge."""
+    return [(c.x, c.y), *((c.x + math.cos(i * math.tau / WAYS) * d, c.y + math.sin(i * math.tau / WAYS) * d)
+                          for i in range(0, WAYS, WAYS // 8) for d in (max(0.0, min(c.ways[i], D.SMOKE_R) - 0.2),))]
 
 
 def _by_id(q):

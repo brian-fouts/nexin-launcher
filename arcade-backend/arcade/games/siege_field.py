@@ -8,8 +8,9 @@ from . import siege_data as D
 from .siege_cars import Car, Cars
 from .siege_gear import Pack
 from .siege_map import WALL, WORKS
-from .siege_move import FIRED, THREW, aims, drive, fly, gap, heals, lob
+from .siege_move import FIRED, PULSED, SMOKED, THREW, aims, drive, flung, fly, gap, heals, lob
 from .siege_sight import SHIFT, WIDE, Grid, Sight
+from .siege_smoke import Cloud
 from .siege_works import Built, Works
 
 HIT_PAD = D.BODY_MAX + D.SHOT_R + D.FASTEST_SHOT * D.DT + 0.01
@@ -28,7 +29,8 @@ class Body:
         self.x = self.y = self.vx = self.vy = self.a = 0.0
         self.alive = False
         self.firing = 0  # steps it still shows as attacking
-        self.doing = 0  # what else it shows: 2 it heals, 4 it uses a medkit, 8 it builds, 16 it is or turns invisible, 32 it looks through a scope, 128 the energy core is on it
+        self.doing = 0  # what else it shows: 2 it heals, 4 it uses a medkit, 8 it builds, 16 it is or turns invisible, 32 it looks through a scope, 128 the energy core is on it, 256 it stands in smoke
+        self.chokes = -9  # the step it was last in smoke
         self.tends = False  # whom it heals is invisible: enemies aren't shown that it heals
         self.kills = self.deaths = 0
         self.past = D.PAST_MOST  # how many steps back a shot may meet it
@@ -47,7 +49,7 @@ class Soldier(Body):
     def __init__(self, n: int, pid: str, name: str, team: int, job: str):
         j = D.JOBS[job]
         super().__init__(n, team, j.n, j.r, j.health)
-        self.pid, self.name = pid, name
+        self.pid, self.name, self.job = pid, name, ""
         self.pack = Pack(job)
         self.guns: list = []
         self.back = 0.0  # s until it comes back
@@ -62,6 +64,7 @@ class Soldier(Body):
         self.may_place = 0  # the step from which it can put something down again
         self.reach = D.LOB_REACH  # m to where it points: as far as a grenade is thrown
         self.cool = self.away = 0.0
+        self.pulses = self.pushed = 0
         self.reload = self.up = self.rest = self.thrown = self.scope = self.veil = self.shown = self.aim = 0  # steps (siege_move.py)
         self.out, self.ox, self.oy = 0.0, 0.0, 0.0  # m his view should go out through the scope, and where its middle is now, from him
         self.gaze = 0.0  # the way he looked, for the shimmer only: it turns no faster than a person looks round
@@ -93,6 +96,7 @@ class Soldier(Body):
         self.dress()
         self.hp, self.energy, self.rest, self.tired, self.up, self.reload, self.thrown = self.j.health, D.ENERGY, 0, False, 0, 0, 0
         self.heal = self.kitting = 0
+        self.pulses, self.pushed = self.j.pulses, 0
         self.plain()
         self.wound = 0.0
         self.harm.clear()
@@ -112,6 +116,8 @@ class Soldier(Body):
     def dress(self):
         """What is in the pack changed: what it can do, its looks and its weight follow."""
         p = self.pack
+        if self.job != p.job:  # of this he has what the new class has
+            self.pulses = p.j.pulses
         self.job, self.j = p.job, p.j
         self.r, self.hp = self.j.r, min(self.hp, self.j.health)
         self.armour = D.ARMOUR[p.armour].lets if p.armour else 1.0
@@ -121,16 +127,16 @@ class Soldier(Body):
         self.weigh()
 
     def draw(self, i: int):
-        """This gun is in hand now. `ammo`, `spare` and `grenades` live here while it is; `stow` writes them back."""
+        """This gun is in hand now. `ammo`, `spare`, `grenades` and `smokes` live here while it is; `stow` writes them back."""
         p, g = self.pack, self.guns[i]
         p.hold = self.hold = i
         p.v += 1
-        self.w, self.ammo, self.spare, self.grenades = g.w, g.ammo, g.spare, p.grenades
+        self.w, self.ammo, self.spare, self.grenades, self.smokes = g.w, g.ammo, g.spare, p.grenades, p.smokes
         self.look = self.j.n | g.w.n << 3 | (D.ARMOUR[p.armour].n + 1 if p.armour else 0) << 7
 
     def stow(self):
         g = self.guns[self.hold]
-        g.ammo, g.spare, self.pack.grenades = self.ammo, self.spare, self.grenades
+        g.ammo, g.spare, self.pack.grenades, self.pack.smokes = self.ammo, self.spare, self.grenades, self.smokes
 
     def weigh(self):
         self.stow()
@@ -139,7 +145,7 @@ class Soldier(Body):
 
 
 class Shot:
-    __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "fresh", "row", "n", "p", "past")
+    __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "fresh", "row", "n", "p", "past", "turn")
 
     def __init__(self, id_, x, y, a, w, team, by, far=False):
         c, s = math.cos(a), math.sin(a)
@@ -151,18 +157,27 @@ class Shot:
         self.row = (-1, "")  # its text for the views, and the step that is from
         self.n = by.ack if isinstance(by, Soldier) else -1  # the input it was fired on: that page shows it already
         self.p = 0  # which of the pellets of one pull of the trigger
+        self.turn = 0  # how often a pulse flung it away
         self.past = 0  # how many steps ago the others were where its page shows them now
 
 
 class Lob:
-    """A grenade: it flies to where it was aimed, lies there and goes off (siege_move.lob). Shown like a shot."""
-    __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "row", "n", "p")
+    """A grenade: it flies to where it was aimed, lies there and goes off, or opens (siege_move.lob). Shown like a shot."""
+    __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "row", "n", "p", "turn")
 
-    def __init__(self, id_, s, a):
+    def __init__(self, id_, s, a, w=D.GRENADE):
         v = min(max(s.reach, D.LOB_NEAR), D.LOB_REACH) / (D.LOB_FLY * D.DT)
         self.id, self.x, self.y, self.vx, self.vy = id_, s.x, s.y, math.cos(a) * v, math.sin(a) * v
-        self.bounces, self.over, self.left = D.GRENADE.bounces, D.LOB_FUSE, D.LOB_FUSE
-        self.team, self.by, self.w, self.row, self.n, self.p = s.team, s, D.GRENADE, (-1, ""), s.ack, 0
+        self.bounces, self.over, self.left = w.bounces, D.LOB_FLY, D.SMOKE_FUSE if w is D.SMOKE else D.LOB_FUSE  # `over`: steps it still flies, over low cover too
+        self.team, self.by, self.w, self.row, self.n, self.p, self.turn = s.team, s, w, (-1, ""), s.ack, 0, 0
+
+
+class Pulse:
+    """Somebody's repelling pulse, for the few steps it works, where he was when he pressed."""
+    __slots__ = ("x", "y", "r", "s", "left", "late")
+
+    def __init__(self, s, late: int):
+        self.x, self.y, self.r, self.s, self.left, self.late = s.x, s.y, D.PULSE_R + s.r, s, D.PULSE_STEPS, late
 
 
 class Field:
@@ -177,6 +192,9 @@ class Field:
         self.cars = Cars(self)
         self.shots: list = []
         self.lobs: list = []  # grenades
+        self.clouds = self.sight.clouds  # smoke
+        self.pulses: list = []
+        self.flung: list = []  # what one of them turned round and still flies: the pages that know it are told (siege_view.py)
         self.ended: deque = deque()  # (step, id, x, y): shots that ended where the page can't know
         self.spent: list = []  # those shots, still flying for the pages that couldn't see them end (siege_view.py)
         self.steps = 0
@@ -269,9 +287,16 @@ class Field:
         if self.works.all or self.works.gone:
             self.works.step()
         dead, self.fallen = self.fallen, []
+        if self.pulses:
+            self._push()
         dead += self._fly()
         if self.lobs:
             self._lobs(dead)
+        if self.clouds:
+            self._smoke(dead)
+        if self.flung:
+            live = {q.id for q in (*self.shots, *self.lobs)}
+            self.flung = [q for q in self.flung if q.id in live]
         self.air.rebuild(self.shots + self.lobs if self.lobs else self.shots)
         while self.ended and self.ended[0][0] < self.steps - 30:
             self.ended.popleft()
@@ -314,7 +339,7 @@ class Field:
             s.pack.kits -= 1
             s.kitting = D.KIT_STEPS
             s.weigh()
-        had = s.spare, s.grenades
+        had = s.spare, s.grenades, s.smokes
         works = who is not None and heals(s, keys)
         did = drive(self.m, s, keys, s.a)
         s.doing = (0 if not works else 8 if s.j.builds else 2) | (4 if s.kitting else 0) | (16 if s.veil else 0) | (32 if s.scope else 0) | s.core
@@ -324,7 +349,7 @@ class Field:
             (self.cars.work_on if type(who) is Car else self.works.work)(s, who)
         elif works:
             self._treat(s, who)
-        if (s.spare, s.grenades) != had:
+        if (s.spare, s.grenades, s.smokes) != had:
             s.weigh()
         if did == FIRED:
             w = s.w
@@ -333,8 +358,11 @@ class Field:
                 return
             for i, a in enumerate(aims(w, s.a, s.ack if s.ack >= 0 else self.steps * 31 + s.n)):
                 self.shoot(s.x, s.y, a, w, s.team, s, i, far=s.scope >= D.SCOPE_STEPS)
-        elif did == THREW:
-            self.lobs.append(Lob(self.next_id(), s, s.a))
+        elif did == PULSED:
+            self.pulses.append(Pulse(s, min(D.PAST_PEOPLE, self.ago(s))))
+            self.tell("pulse", s.x, s.y, n=s.n)
+        elif did in (THREW, SMOKED):
+            self.lobs.append(Lob(self.next_id(), s, s.a, D.GRENADE if did == THREW else D.SMOKE))
             self.tell("throw", s.x, s.y, n=s.n)
 
     def _stab(self, s: Soldier, w) -> None:
@@ -528,7 +556,7 @@ class Field:
         """A shot that doesn't go off hits something built. Its own side's does nothing to it."""
         self.tell("clang", q.x, q.y)
         if b.team not in self.friends(q.team):
-            self.works.harm(b, q.w.damage * (1.0 if q.fresh else 0.7) * q.w.built, q.by)
+            self.works.harm(b, q.w.damage * (1.0 if q.fresh else 0.7) * (q.w.built if b.done >= 1 else max(1.0, q.w.built)), q.by)
 
     def _dent(self, c: Car, x, y, way: float, damage: float, by, w) -> None:
         self.tell("dent", x, y, a=round(way * 100), hard=10 if damage > 50 else 1)
@@ -573,26 +601,29 @@ class Field:
     def _hurt(self, s: Body, q: Shot) -> bool:
         return self.harm(s, q.w.damage * (1.0 if q.fresh else 0.7), math.atan2(q.vy, q.vx), q.by, q.x, q.y)
 
-    def harm(self, s: Body, damage: float, way: float, by, x: float, y: float) -> bool:
-        """This body loses health to something that came flying along `way`. True: it dies. `by`: the soldier who did it, or None."""
+    def harm(self, s: Body, damage: float, way: float, by, x: float, y: float, quiet: bool = False) -> bool:
+        """This body loses health to something that came flying along `way`. True: it dies. `by`: the soldier who did it, or None.
+        `quiet`: smoke, which nothing tells of but his cough."""
         damage *= s.armour
+        foe = by is not None and by.team not in self.friends(s.team)  # what your own side does to you pays nobody anything
         if type(s) is Soldier:
             s.kitting = 0
             s.show(D.SHOWN_HIT)
-            if by is not s:
+            if foe or by is None:
                 s.wound += damage
-                if by is not None:
+                if foe:
                     s.harm[by.n] = s.harm.get(by.n, 0.0) + min(damage, s.hp)
         s.hp -= damage
-        s.hurt = (self.steps, math.remainder(way + math.pi, math.tau))
-        self.tell("hit", x, y, hit=s, n=s.n, a=round(way * 100))
+        if not quiet:
+            s.hurt = (self.steps, math.remainder(way + math.pi, math.tau))
+            self.tell("hit", x, y, hit=s, n=s.n, a=round(way * 100))
         if s.hp > 1e-9:
             return False
         s.alive, s.back, s.keys, s.hp = False, self.respawn_s, 0, 0.0
         if type(s) is Soldier:
             s.plain()
         s.deaths += 1
-        if by is not None and by is not s:
+        if foe:
             by.kills += 1
         self.tell("dead", s.x, s.y, n=s.n, a=round(way * 100))
         return True
@@ -603,13 +634,66 @@ class Field:
         for q in self.lobs:
             if lob(self.m, q):
                 live.append(q)
+            elif q.w is D.SMOKE:
+                if len(self.clouds) >= D.SMOKES_MAX:
+                    del self.clouds[0]
+                self.clouds.append(Cloud(self.next_id(), q.x, q.y, self.m, q.by, q.n))
             else:
                 self._boom(q, dead)
         self.lobs = live
 
+    def _smoke(self, dead: list):
+        """The clouds grow and go. Who stands in one is hurt, on whichever side, by several no more than by one."""
+        for c in self.clouds:
+            c.age += 1
+            c.r = c.size()
+        self.clouds[:] = [c for c in self.clouds if c.age < D.SMOKE_STEPS]
+        hurts, now = self.steps % D.SMOKE_EVERY == 0, {}
+        for c in self.clouds:
+            for s in self.grid.near(c.x - c.r, c.y - c.r, c.x + c.r, c.y + c.r):
+                if s.n not in now and s.alive and not s.rides and c.holds(s.x, s.y) and not self.m.is_haven(s.x, s.y):
+                    now[s.n] = s, c
+        for s, c in now.values():
+            s.chokes = self.steps
+            if hurts and self.harm(s, (D.SMOKE_HURTS if type(s) is Soldier else D.SMOKE_HURTS / 2) / s.armour, math.atan2(s.y - c.y, s.x - c.x), c.by, s.x, s.y, quiet=True):
+                dead.append((s, c.by, D.SMOKE.n))
+
+    def _push(self):
+        """A pulse flings away every enemy projectile near it that no wall keeps from it. Now it is his who pulsed: it hurts whom his shots
+        hurt, and who fired it. A grenade keeps its fuse. His page shows what flies at the time it will be when it meets him, so that is what is
+        near him here as his input is used; only what came into view just before he pressed he saw a little late, so at the press that counts
+        too which was near up to `late` steps ago."""
+        for p in self.pulses:
+            r2, far, mates = p.r * p.r, p.r + D.FASTEST_SHOT * D.DT * (p.late + 1), self.friends(p.s.team)
+            for q in self.air.near(p.x - far, p.y - far, p.x + far, p.y + far):
+                if q.team in mates or q.left <= 0:
+                    continue
+                dx, dy, t = q.x - p.x, q.y - p.y, p.late * D.DT
+                vv = q.vx * q.vx + q.vy * q.vy
+                back = max(0.0, min(t, (dx * q.vx + dy * q.vy) / vv)) if vv else 0.0
+                if (dx - q.vx * back) ** 2 + (dy - q.vy * back) ** 2 <= r2 and self.clear(p.x, p.y, q.x, q.y):
+                    self._fling(q, p, dx, dy)
+            p.left -= 1
+            p.late = 0
+        self.pulses = [p for p in self.pulses if p.left > 0]
+
+    def _fling(self, q, p: Pulse, dx: float, dy: float):
+        s, lob_ = p.s, type(q) is Lob
+        q.vx, q.vy = flung(q, dx, dy, s.a, D.PULSE_V if lob_ else q.w.speed)
+        q.team, q.by, q.n, q.row = s.team, s, -1, (-1, "")
+        q.turn += 1
+        if lob_:
+            q.over = min(q.left, D.PULSE_FLY)
+        else:
+            q.over = math.ceil(D.LOW_OVER / q.w.speed * D.TICK)
+            q.left = int(D.reach(q.w, q.vy / q.w.speed) / q.w.speed * D.TICK)
+            q.past = self.ago(s)
+        if q not in self.flung:
+            self.flung.append(q)
+
     def _boom(self, q, dead: list, struck=None):
-        """A rocket or a grenade goes off. Everybody near is hurt whom no wall covers, the less the further away; friends never, and who
-        threw it half as much. `struck`: the body a rocket ran into takes its full damage instead."""
+        """A rocket or a grenade goes off. Everybody near is hurt whom no wall covers, the less the further away. A grenade hurts people all alike, your
+        own side and yourself; what your side built it leaves whole, and a rocket never hurts friends, and who fired it half as much. `struck`: the body a rocket ran into takes its full damage instead."""
         r, most, least = q.w.blast
         v = math.hypot(q.vx, q.vy)
         x, y = (q.x - q.vx / v * 0.1, q.y - q.vy / v * 0.1) if v else (q.x, q.y)  # on this side of the wall it met
@@ -625,7 +709,7 @@ class Field:
                 self._dent(c, x, y, math.atan2(c.y - y, c.x - x) if c is not struck else math.atan2(q.vy, q.vx),
                            (q.w.damage if c is struck else most + (least - most) * near / r) * D.on_car(q.w), q.by, q.w)
         for s in self.grid.near(x - far, y - far, x + far, y + far):
-            if not s.alive or s.rides or s.team in mates and s is not q.by or self.m.is_haven(s.x, s.y):
+            if not s.alive or s.rides or s.team in mates and s is not q.by and not q.w.own or self.m.is_haven(s.x, s.y):
                 continue
             if s is struck:
                 hurt = q.w.damage
@@ -636,7 +720,7 @@ class Field:
                     continue
                 hurt = most + (least - most) * near / r
             way = math.atan2(s.y - y, s.x - x) if s is not struck else math.atan2(q.vy, q.vx)
-            if self.harm(s, hurt / 2 if s is q.by else hurt, way, q.by, s.x, s.y):
+            if self.harm(s, hurt / 2 if s is q.by and not q.w.own else hurt, way, q.by, s.x, s.y):
                 dead.append((s, q.by, q.w.n))
 
     def _open(self, x, y, s: Body, d: float) -> bool:

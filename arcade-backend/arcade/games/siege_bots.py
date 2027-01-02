@@ -4,11 +4,12 @@ knows only what its own screen would show (19.5 x 10 m, nothing behind walls), w
 (siege_data.BOT_SKILL)."""
 import math
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from . import siege_data as D
 from .base import Sightings
 from .siege_map import LOW, OPEN, SILL
-from .siege_move import beside, gap
+from .siege_move import beside, gap, lob
 
 THINK_EVERY = 6  # steps between two decisions: 5 a second
 DECISIONS_A_STEP = 4  # at most (tech C2); the others decide a step later
@@ -27,6 +28,11 @@ SHIMMER = 1 << 20  # a shimmer it noticed, in its memory: a place, and nobody it
 NOTICES = (0.0, 0.08, 0.2, 0.45)  # how likely it notices a shimmer at a look (5 a second), by how strong that is
 SNEAKS, SNEAKS_GOAL = 16.0, 22.0  # m: with an enemy nearer than this it turns invisible, and this far from where it is going
 STALK = 9.0  # m: so near it goes for somebody's back with the blade
+WATCHES = 9.0  # m: a grenade, rocket or other heavy shot flying nearer than this it minds
+HEAVY = 40  # damage from which a shot is worth its pulse
+CORNERS = (0.3, -0.3, 0.55, -0.55, 0.8, -0.8, 1.05, -1.05, 1.3, -1.3)  # how far to the side it thinks of throwing, to get round a corner off a wall
+THROW_S, MISSES = 1.0, 2.0  # it gives up a throw it couldn't turn to; m a grenade may land from where it wants it
+LOST_S = 3.0  # it throws at where it saw somebody last for so long
 SWAP_S = 0.6  # between two of its hand's reaches for another gun
 WALK, HOLD = D.FWD | D.BACK | D.LEFT | D.RIGHT, 6  # steps it keeps walking one way at least
 
@@ -62,6 +68,15 @@ def off(a: float, b: float) -> float:
     return math.remainder(b - a, math.tau)
 
 
+def lands(m, x: float, y: float, a: float, reach: float) -> tuple:
+    """Where a grenade comes to lie that is thrown from here, this way and so far."""
+    v = max(D.LOB_NEAR, reach) / (D.LOB_FLY * D.DT)
+    q = SimpleNamespace(x=x, y=y, vx=math.cos(a) * v, vy=math.sin(a) * v, bounces=D.GRENADE.bounces, over=D.LOB_FLY, left=D.LOB_FUSE)
+    while q.over > 0 and (q.vx or q.vy):
+        lob(m, q)
+    return q.x, q.y
+
+
 def slow(w) -> bool:
     return 1 < w.rate < 3
 
@@ -85,7 +100,11 @@ class Brain:
         self.walks = self.held = 0  # the direction keys it holds, and for how many steps
         self.push = (0.0, 0.0)  # away from team-mates it would stand in
         self.due = s.n % THINK_EVERY  # the step of its next decision
-        self.mends = self.throws = self.takes = False  # it means to heal, throw a grenade, use a medkit
+        self.mends = self.takes = False  # it means to heal, use a medkit
+        self.throws, self.throws_till = None, 0.0  # the throw it means to do: (the key, which way, how far)
+        self.minds: dict = {}  # grenade or heavy shot near it -> [since when it sees it, will it answer with its pulse: None, it hasn't decided]
+        self.pulses = self.waits = False  # it means to use its pulse; smoke lies where it wants to go, so it stays out
+        self.shies = None  # what it runs from: a grenade, or the middle of smoke it stands in
         self.want, self.swap_at = "", 0.0  # the gun it means to have in hand
         self.died = 0  # how often, when it last thought of the shop
         self.build_at = 0.0  # when it next thinks of putting something down
@@ -126,8 +145,13 @@ class Brain:
         d = math.hypot(m["x"] - s.x, m["y"] - s.y) if m is not None else 0.0
         self.want = self._gun(d if sure else 0.0)
         self.takes = part < 55 and not sure and s.pack.kits > 0 and not s.kitting
-        self.throws = m is not None and s.grenades > 0 and 3.5 < d < D.LOB_REACH and t - m["first"] >= k["react"] \
-            and t - m["t"] < 1.5 and rng.random() < k["throws"] * (4 if self.blocked or not sure else 1)
+        if self.throws and t >= self.throws_till:
+            self.throws = None
+        built = self.foe is not None and self.foe < 0
+        if not self.throws and m is not None and (s.grenades or s.smokes) and not s.rides and t - m["first"] >= k["react"] \
+                and t - m["t"] < LOST_S and rng.random() < k["throws"] * (4 if self.blocked or not sure or self.hides or built else 1):
+            self._throw(field, t, m, d, sure, built)
+        self._mind(field, t)
         self.mends = self.straight = False
         if s.j.cloak:
             self._sneak(field, sure, d, goal)
@@ -135,6 +159,70 @@ class Brain:
             self._tinker(field, t, sure, goal)
         elif s.j.tool:
             self._nurse(field, sure)
+
+    def _throw(self, field, t: float, m: dict, d: float, sure: bool, built: bool) -> None:
+        """A grenade to where it sees somebody, or where he would be by now who went out of its sight, off a wall if that is the way there and it thinks of
+        it: as a person who knows how they bounce. Never where it would hurt itself or its team. Smoke to cover its way out, over a turret, or to drive
+        somebody out of where he hides."""
+        s, k = self.s, min(t - m["t"] + 1.0, 1.6) if not built else 0.0  # a second under way
+        x, y = m["x"] + m["vx"] * k, m["y"] + m["vy"] * k
+        if not field.clear(m["x"], m["y"], x, y):
+            x, y = m["x"], m["y"]
+        smoke = s.smokes > 0 and (self.hides or s.grenades < 2 and built or not s.grenades or not sure and self.rng.random() < 0.35)
+        if not smoke and (not s.grenades or self.hides or built and s.grenades < 2):  # one is kept for people
+            return
+        d = math.hypot(x - s.x, y - s.y)
+        if smoke and self.hides and sure:  # between them
+            if d < 5:
+                return
+            x, y, d = s.x + (x - s.x) / d * 4.3, s.y + (y - s.y) / d * 4.3, 4.3
+        if d < 3.5 or d > D.LOB_REACH + 1 or field.searches <= 0:
+            return
+        field.searches -= 1
+        safe = (D.SMOKE_R if smoke else D.GRENADE.blast[0]) + 0.5
+        mates = [o for o in field.grid.near(x - 6, y - 6, x + 6, y + 6) if o.team in field.friends(s.team) and o is not s]
+        to, best, most, corners = math.atan2(y - s.y, x - s.x), None, MISSES, not sure and self.rng.random() < self.skill["corners"]
+        for side, far in ((0.0, min(d, D.LOB_REACH)), *((a, r) for a in CORNERS for r in (D.LOB_REACH, 6.5))):
+            if side and (best or not corners):
+                break
+            u, v = lands(field.m, s.x, s.y, to + side, far)
+            miss = math.hypot(u - x, v - y)
+            if miss < most and math.hypot(u - s.x, v - s.y) > safe and field.clear(u, v, x, y) and not any(math.hypot(u - o.x, v - o.y) < safe for o in mates):
+                best, most = (to + side, far), miss
+        if best:
+            self.throws, self.throws_till = (D.SMOKES if smoke else D.THROW, best[0] + 0.5 * self.miss, best[1]), t + THROW_S
+
+    def _mind(self, field, t: float) -> None:
+        """Grenades and heavy shots it sees near it, and smoke: it runs from them, and answers with its pulse what an enemy sends right at it, not each time, and
+        never sooner than it could have taken it in."""
+        s, was, self.minds, self.shies, self.waits = self.s, self.minds, {}, None, False
+        mates, react, r = field.friends(s.team), self.skill["react"], WATCHES
+        for q in field.air.near(s.x - r, s.y - r, s.x + r, s.y + r):
+            w, dx, dy = q.w, s.x - q.x, s.y - q.y
+            if not (w.own or w.blast or w.damage * w.pellets >= HEAVY and w is not D.TURRET_ROCKET) or dx * dx + dy * dy > r * r or not field.sight.sees(s.x, s.y, q.x, q.y):
+                continue
+            first, does = self.minds[q.id] = was.get(q.id) or [t, None]
+            d, harms = math.hypot(dx, dy), (w.blast[0] if w.blast else D.SMOKE_R if w.own else 0.0) + 0.5
+            if t - first < react:
+                continue
+            if w.own and d < harms:
+                self.shies = q.x, q.y
+            vv = q.vx * q.vx + q.vy * q.vy
+            k = max(0.0, (dx * q.vx + dy * q.vy) / vv) if vv else 0.0
+            comes = math.hypot(dx - q.vx * k, dy - q.vy * k) < harms
+            if does is None and q.team not in mates and w is not D.SMOKE and comes and s.pulses and d < D.PULSE_R + s.r:
+                does = self.minds[q.id][1] = self.rng.random() < self.skill["pulse"]
+                self.pulses = self.pulses or does
+        goal = self.goal
+        for c in field.clouds:
+            if c.age > D.SMOKE_STEPS - 1.5 * D.TICK:
+                continue  # it thins out
+            there = goal is not None and not goal.press and c.holds(goal.x, goal.y)
+            if c.holds(s.x, s.y):
+                if (there or goal is None or self.foe is not None) and c.age > react * D.TICK:
+                    self.shies = c.x, c.y
+            elif there and math.hypot(c.x - s.x, c.y - s.y) < c.r + 1.5:
+                self.waits = True
 
     def _nurse(self, field, sure: bool) -> None:
         """A medic looks after its team, whose places and health everybody in it is told. Under fire only who is badly hurt."""
@@ -332,9 +420,15 @@ class Brain:
                 keys |= D.RELOAD
             if self.takes:
                 keys |= D.KIT
-        if self.throws and want is not None and abs(off(s.a, want)) < 0.12:
-            s.reach, self.throws = math.hypot(x - s.x, y - s.y), False
-            keys |= D.THROW
+        if self.throws:
+            key, want, reach = self.throws
+            keys &= ~(D.FIRE | D.SPRINT)
+            if abs(off(s.a, want)) < 0.1 and s.up <= 0 and s.thrown <= 0:
+                s.reach, self.throws = reach, None
+                keys |= key
+        if self.pulses:
+            self.pulses = False
+            keys |= D.PULSE
         if self.mends:
             keys = keys & ~(D.FIRE | D.SPRINT) | D.HEAL
         if self.veils:
@@ -346,6 +440,10 @@ class Brain:
             flees = self._flees(field)
             if flees:
                 keys = keys & ~WALK & ~D.SPRINT | keys_toward(*flees, s.a)
+        if self.shies:
+            keys = keys & ~WALK & ~D.SPRINT | keys_toward(s.x - self.shies[0], s.y - self.shies[1], s.a, self.walks)
+        elif self.waits:
+            keys &= ~WALK & ~D.SPRINT
         by = self.skill["turn"] * D.DT
         go = keys & WALK
         if go != self.walks:  # fingers, not a machine: a direction is held a moment, or everybody else sees it tremble
