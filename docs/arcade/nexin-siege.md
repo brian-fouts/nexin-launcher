@@ -527,6 +527,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - **Energy:** the plasma sniper has a charge of 5 that comes back for nothing in 4 s. The first energy gun is sold with the energy core (5 kg, 100), which then shows in the shop and in your weight while you carry an energy gun.
 - **Plasma rifle and carbine** are in the tables, tested, and switched off: `OFF` in `siege_data.py`. Empty it, run `siege_move_record`, and they are sold, half the bot riflemen take the rifle and a third of the bot medics and engineers the
   carbine, and the rifleman's second set is a choice of two.
+- **Watched** in 24 bot matches: the battle rifle makes 26% of the kills, infiltrators 1.2 to 1.4 kills a minute alive against 2.4 for riflemen. The plasma sniper is still rare with bots (0.4 to 0.7%). In 6 more, looked at every second, no bot was without ammo.
 - **Bots** pay for ammo like everybody. With only the pistol left one fights on with it, and goes to a safe area once it can pay three magazines. Before, it hid for good.
 
 ### Main risks

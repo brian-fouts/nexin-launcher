@@ -243,7 +243,7 @@ export default function siege(c: GameCtx): GameClient {
       if (!others!.shown(q, part)) continue;
       const p = others!.at(q, part), l = looks(q.look); now.add(q.n);
       const v = Math.hypot(q.vx, q.vy);
-      S.soldier(String(q.n), { x: p.x, y: p.y, vx: q.vx, vy: q.vy, a: q.a, enemy: !q.mate, sprint: v > JOBS[l.cls].top * 1.1, firing: q.firing, carries: carried.get(q.n) ?? 0, ...l, gun: art(l.gun), blade: l.gun === "blade", ...{ core: (q.heals & 64) > 0 }, hidden: (q.heals & 8) > 0, scope: (q.heals & 16) > 0, heal: q.heals & 1 ? "injector" : q.heals & 2 ? "medkit" : null, build: (q.heals & 4) > 0 });
+      S.soldier(String(q.n), { x: p.x, y: p.y, vx: q.vx, vy: q.vy, a: q.a, enemy: !q.mate, sprint: v > JOBS[l.cls].top * 1.1, firing: q.firing, carries: carried.get(q.n) ?? 0, ...l, gun: art(l.gun), blade: l.gun === "blade", core: (q.heals & 64) > 0, hidden: (q.heals & 8) > 0, scope: (q.heals & 16) > 0, heal: q.heals & 1 ? "injector" : q.heals & 2 ? "medkit" : null, build: (q.heals & 4) > 0 });
     }
     works!.step(dt);
     for (const w of works!.all.values()) S.built(String(w.id), { kind: w.key === "turret-gun" ? "gun" : w.key === "turret-rocket" ? "rocket" : w.key, x: w.x, y: w.y, a: w.a, enemy: !w.ours, done: w.done, health: w.health });
@@ -285,7 +285,7 @@ export default function siege(c: GameCtx): GameClient {
   /** How your own soldier looks: what he has on him, how heavy it is, and where he heaves when it is too much. */
   const mine = (): Partial<SoldierView> => {
     const p = me.pack, c = Math.cos(facing), s = Math.sin(facing), f = (pushed & 1 ? 1 : 0) - (pushed & 2 ? 1 : 0), r = (pushed & 8 ? 1 : 0) - (pushed & 4 ? 1 : 0);
-    return { ...{ core: p.cored }, cls: p.job, gun: art(gunOf(me.s.w.n)), blade: me.s.w.melee, armour: Math.max(0, ["vest", "combat", "plate"].indexOf(p.armour ?? "")) as 0 | 1 | 2, over: p.over, pushX: c * f - s * r, pushY: s * f + c * r, heal: healing() ? "injector" : me.kitting > 0 ? "medkit" : null, build: working() };
+    return { core: p.cored, cls: p.job, gun: art(gunOf(me.s.w.n)), blade: me.s.w.melee, armour: Math.max(0, ["vest", "combat", "plate"].indexOf(p.armour ?? "")) as 0 | 1 | 2, over: p.over, pushX: c * f - s * r, pushY: s * f + c * r, heal: healing() ? "injector" : me.kitting > 0 ? "medkit" : null, build: working() };
   };
   const art = (g: GunKey): GunName => (g === "blade" ? "smg" : (GUNS as readonly string[]).includes(g) ? (g as GunName) : "plasma"); // what is on him while the blade is in his hand; the sniper stands in for an energy gun without a model
   /** the gun that Q brings */
