@@ -389,6 +389,7 @@ def build() -> dict:
     d = {
         "id": ID, "name": "Cinder Basin", "size": N, "landscape": 28, "safe_areas": False, "cells": pack(WALL if c == KERB else c for c in s.c),
         "kerbs": [[i % N, i // N] for i, c in enumerate(s.c) if c == KERB], "floors": pack(s.floor), "props": s.props, "rocks": s.rocks,
+        "roads": [[list(p) for p in r] for r in ROADS],  # where people find their way and cars drive: drawn, no rule of it
         "bases": [{"id": b["id"], "name": b["name"], **({"landmark": b["landmark"], "mark": [*on(b, b["mark"]), *b["mark"][2:]]} if "mark" in b else {}),
                    "x": b["at"][0], "y": b["at"][1], "w": len(b["plan"][0]), "h": len(b["plan"]), "middle": on(b, b["flag"]), "doors": doors(b),
                    **({"workshop": on(b, b["shop"])} if "shop" in b else {})} for b in BASES],

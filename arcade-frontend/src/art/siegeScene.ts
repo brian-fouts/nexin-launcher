@@ -16,6 +16,7 @@ import type { FlagState } from "./siegeKitFlag";
 import { MATS, type Kit } from "./siegeKitGeometry";
 import { bends, SiegeShimmers } from "./siegeKitShimmer";
 import { buildMap, type MapPicture } from "./siegeMapArt";
+import { roads, showRoads } from "./siegeRoad";
 import { SiegeMarks } from "./siegeMarks";
 import { loadSoldier, type SoldierArt } from "./siegeSoldier";
 
@@ -105,7 +106,7 @@ export class SiegeScene {
   constructor(readonly map: MapPicture, readonly art: SiegeArt) {
     this.scene.background = new THREE.Color("#4a3e34");
     this.light = new SiegeLight(this.scene, 24);
-    this.land = pieces(buildMap(map), art.kit);
+    this.land = pieces(buildMap(map), art.kit); showRoads(map.roads, map.size);
     this.men = new SiegeCrowd(art.soldier);
     this.builts = art.built ? new SiegeBuilts(art.built, this.blasts) : null;
     if (this.builts) this.scene.add(this.builts.root);
@@ -318,6 +319,7 @@ export class SiegeScene {
 /** The ground is seen at two sizes and turns at once, so nobody sees its ten-metre tile come round again. */
 export function breakUp(m: THREE.Material): void {
   m.onBeforeCompile = (s) => {
+    roads(s);
     s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", `#ifdef USE_MAP
   vec2 gA = vMapUv, gB = mat2(.78, .62, -.62, .78) * vMapUv * .63 + .37;
   float gW = clamp(.5 + .55 * sin(vMapUv.x * 2.9 + 1.3 * sin(vMapUv.y * 1.7)) * sin(vMapUv.y * 2.3 + 1.1 * sin(vMapUv.x * 1.9)), .22, .78);

@@ -19,6 +19,8 @@ export interface MapFile {
   props?: [string, number, number][];
   /** middle and radius in metres, 1 as tall as a wall or 0 low: what is solid under it is the rock */
   rocks?: [number, number, number, number][];
+  /** the middles of the dirt roads, in metres: ground colour only, 2 m to each side */
+  roads?: Roads;
 }
 
 export class SiegeMap {
@@ -44,4 +46,17 @@ export class SiegeMap {
   isHaven(cx: number, cy: number): boolean {
     return cx >= 0 && cy >= 0 && cx < this.size && cy < this.size && this.haven[cy * this.size + cx] === 1;
   }
+}
+
+export type Roads = readonly (readonly (readonly [number, number])[])[];
+/** m: from a dirt road's middle to its edge */
+export const ROAD = 2;
+/** m to the middle of the nearest road; 99 where there is none. */
+export function offRoad(roads: Roads, x: number, y: number): number {
+  let best = 99;
+  for (const r of roads) for (let i = 1; i < r.length; i++) {
+    const [ax, ay] = r[i - 1], u = r[i][0] - ax, v = r[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * u + (y - ay) * v) / (u * u + v * v || 1)));
+    best = Math.min(best, Math.hypot(x - ax - u * t, y - ay - v * t));
+  }
+  return best;
 }

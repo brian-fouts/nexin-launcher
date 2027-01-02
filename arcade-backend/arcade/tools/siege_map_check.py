@@ -6,10 +6,12 @@ import math
 import sys
 from collections import deque
 from pathlib import Path
+from types import SimpleNamespace
 
 from arcade.games import siege_data as D
 from arcade.games import siege_map
 from arcade.games.siege_map import KERB, LOW, OPEN, SILL, WALL
+from arcade.games.siege_move import lob
 
 SPRINT, SPRINT_S = 1.35, 5.0  # balance 2: times the top speed, for as long as the energy lasts
 CAR = 11.0  # balance 7, m/s
@@ -301,6 +303,33 @@ class Check:
                 out.append(a)
         return out
 
+    def banked(self, place) -> dict:
+        """For each spot in the room where a turret can stand: from how many cells outside the room, out of its sight, a grenade off one or
+        more walls hurts it (every 5 degrees, thrown 6 or 8 m; the game's own flight)."""
+        room, n, out, ends = self.room(place), self.n, {}, {}
+        posts = [a for a in sorted(room) if self.m.at(*a) == OPEN]
+        reach = D.LOB_REACH + D.GRENADE.blast[0]
+        for y in range(n):
+            for x in range(n):
+                if (x, y) in room or self.m.at(x, y) not in WALK or min(math.dist((x, y), a) for a in posts) > reach:
+                    continue
+                ends[x, y] = lies = set()
+                for k in range(0, 360, 5):
+                    for far in (6.0, D.LOB_REACH):
+                        a, v = math.radians(k), far / (D.LOB_FLY * D.DT)
+                        q = SimpleNamespace(x=x + 0.5, y=y + 0.5, vx=math.cos(a) * v, vy=math.sin(a) * v, bounces=D.GRENADE.bounces, over=D.LOB_FUSE,
+                                            left=D.LOB_FUSE)
+                        while q.left > D.LOB_FUSE - D.LOB_FLY and lob(self.m, q):
+                            pass
+                        if q.bounces < D.GRENADE.bounces:
+                            lies.add((round(q.x, 1), round(q.y, 1)))
+        blast = D.GRENADE.blast[0] + D.POST_R
+        for a in posts:
+            mid, sees = (a[0] + 0.5, a[1] + 0.5), functools.cache(lambda c, a=a: self.sees(a, c))
+            out[a] = sum(1 for c, lies in ends.items() if math.dist(c, a) <= reach and not sees(c)
+                         and any(math.dist(q, mid) <= blast and sees((math.floor(q[0]), math.floor(q[1]))) for q in lies))
+        return out
+
     # ------------------------------------------------------------ open ground
     def _far(self, sources) -> list:
         """Straight metres from every cell to the nearest of these, between middles."""
@@ -409,6 +438,8 @@ def draw(m, box=None, scale=14) -> str:
     f = lambda v: f"{v:g}"  # noqa: E731
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w * scale}" height="{h * scale}" viewBox="{x0} {y0} {w} {h}" font-family="Helvetica">',
            f'<rect x="{x0}" y="{y0}" width="{w}" height="{h}" fill="#3a322b"/><rect width="{n}" height="{n}" fill="{COLOURS["ground"]}"/>']
+    for r in m.roads:
+        out.append(f'<polyline points="{" ".join(f"{f(x)},{f(y)}" for x, y in r)}" fill="none" stroke="#84705a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>')
     cell = lambda x, y, k, o=1: out.append(f'<rect x="{x}" y="{y}" width="1.02" height="1.02" fill="{COLOURS[k]}" opacity="{o}"/>')  # noqa: E731
     for x, y, pw, ph in m.safe:
         out.append(f'<rect x="{x}" y="{y}" width="{pw}" height="{ph}" fill="{COLOURS["pad"]}" stroke="#e6dfcc" stroke-width=".25"/>')

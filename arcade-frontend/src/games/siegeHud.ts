@@ -5,7 +5,7 @@ import { Hud } from "./hud";
 import { BUILDS, CAR_GUN, JOBS, WEAPONS, gunOf, slowWord, weaponOf, type BuildKey, type JobName, type Pack } from "./siegeGear";
 import { SiegeClasses, SiegeShop, pictureOf, type Order } from "./siegeShop";
 import { FOE, OWN, clock, flagLine, killLine, payLine, plain, noTitle, ranking, squad, statusOf, streakLine, whyNot, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
-import { KERB, LOW, WALL, type SiegeMap } from "./siegeMapLogic";
+import { KERB, LOW, ROAD, WALL, offRoad, type Roads, type SiegeMap } from "./siegeMapLogic";
 import type { GameCtx } from "./types";
 
 export const MINI = 146;
@@ -14,13 +14,13 @@ const img = (k: string): string => `<img class="sg-tile" src="${pictureOf(k)}" a
 const short = (name: string): string => name.replace("Assault rifle", "Rifle").replace("Submachine gun", "Light gun").replace("Rocket launcher", "Launcher").replace("Plasma sniper", "Plasma").replace("Plasma carbine", "Carbine").replace("Rocket turret", "Rockets"); // what fits a tile
 
 /** The map as a small picture: walls light, floors dark, open ground between. */
-export function miniature(m: SiegeMap, floor: (x: number, y: number) => boolean, px: number): Uint8ClampedArray {
+export function miniature(m: SiegeMap, floor: (x: number, y: number) => boolean, px: number, road: (x: number, y: number) => boolean = () => false): Uint8ClampedArray {
   const out = new Uint8ClampedArray(px * px * 4), n = m.size;
   for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
     let r = 0, g = 0, b = 0;
     for (const [u, v] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
       const cx = Math.floor(((x + u) * n) / px), cy = Math.floor(((y + v) * n) / px), c = m.at(cx, cy);
-      const t = m.isHaven(cx, cy) ? [70, 84, 74] : c === WALL || c === KERB ? (floor(cx, cy) ? [176, 172, 160] : [122, 110, 96]) : c === LOW ? [104, 97, 86] : floor(cx, cy) ? [34, 35, 37] : [66, 57, 48];
+      const t = m.isHaven(cx, cy) ? [70, 84, 74] : c === WALL || c === KERB ? (floor(cx, cy) ? [176, 172, 160] : [122, 110, 96]) : c === LOW ? [104, 97, 86] : floor(cx, cy) ? [34, 35, 37] : road(cx, cy) ? [118, 102, 82] : [66, 57, 48];
       r += t[0]; g += t[1]; b += t[2];
     }
     out.set([r / 4, g / 4, b / 4, 255], (y * px + x) * 4);
@@ -82,11 +82,11 @@ export class SiegeHud {
   }
   close(): boolean { const was = this.shop.isOpen || this.classes.isOpen; this.shop.close(); this.classes.close(); return was; }
 
-  map(m: SiegeMap, floor: (x: number, y: number) => boolean, safe: readonly number[][], bases: readonly Base[]): void {
+  map(m: SiegeMap, floor: (x: number, y: number) => boolean, safe: readonly number[][], bases: readonly Base[], roads: Roads = []): void {
     this.bases = bases;
     const c = this.land = document.createElement("canvas"); c.width = c.height = this.mini.width;
     const g = c.getContext("2d"); if (!g) return;
-    const d = g.createImageData(c.width, c.height); d.data.set(miniature(m, floor, c.width)); g.putImageData(d, 0, 0);
+    const d = g.createImageData(c.width, c.height); d.data.set(miniature(m, floor, c.width, (x, y) => offRoad(roads, x + 0.5, y + 0.5) < ROAD)); g.putImageData(d, 0, 0);
     this.safe = safe; this.size = m.size;
   }
   /** Pictures made from the models: somebody at a run, and one of each class. */

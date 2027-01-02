@@ -11,7 +11,8 @@ For the page only, and a file may leave it out: `floors` (0 open ground, 1 grey,
 low cover in a base is: [kind, x, y] of its north-west cell, the base kit's pieces) and `rocks` ([x, y, radius, 1 tall as a wall / 0 low],
 the middle in metres; a wall or low cell under one is the rock, not steel).
 
-On a large map (`safe_areas` false) `starts` are its landing points, and `minerals` the cells in the middle of its mineral places."""
+On a large map (`safe_areas` false) `starts` are its landing points, `minerals` the cells in the middle of its mineral places, and `roads`
+the middles of its dirt roads in metres (ground colour, drawn only)."""
 import base64
 import copy
 import functools
@@ -61,6 +62,7 @@ class SiegeMap:
         self.names.update({k: (int(x), int(y)) for k, (x, y) in d.get("names", {}).items()})
         self.minerals = [(int(x), int(y)) for x, y in d.get("minerals", ())]
         self.names.update({f"mineral {i + 1}": p for i, p in enumerate(self.minerals)})
+        self.roads = d.get("roads", [])
         self.mode = d["mode"]
         n = self.size
         self.cells = unpack(d["cells"], n * n)

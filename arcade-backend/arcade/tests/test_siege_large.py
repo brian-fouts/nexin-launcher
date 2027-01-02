@@ -151,6 +151,17 @@ def test_the_flag_rooms_can_be_held_but_not_by_two_turrets(b, flag):
     assert C.outranged(flag) == []
 
 
+def test_a_grenade_off_a_wall_gets_every_turret_in_keystones_vault():
+    """Two turrets hold four of its five doorways: none of them stands where only somebody in its sight can hurt it."""
+    spots = C.banked(FLAG)
+    assert set(spots) == set(C.turrets(FLAG)) and min(spots.values()) >= 5
+
+
+def test_the_roads_are_in_the_file():
+    """The page draws them (siegeRoad.ts); siegeMapLogic.test.ts holds them clear."""
+    assert M.roads == [[list(p) for p in r] for r in large.ROADS] and siege_map.load("cinder-basin").roads == []
+
+
 def test_keystones_flag_is_as_near_to_every_side():
     b = M.bases[0]
     ways = [C.metres((x + (-3 if x == b["x"] else w + 2 if w == 1 else w // 2), y + (-3 if y == b["y"] else h + 2 if h == 1 else h // 2)), FLAG)
