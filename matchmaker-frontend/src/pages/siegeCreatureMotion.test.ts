@@ -64,6 +64,13 @@ describe('the Scuttler moves', () => {
     expect(at.crouch - at.brake).toBeGreaterThanOrEqual(BRAKE_S - 0.001); expect(at.hop_bite - at.crouch).toBeGreaterThan(0.38); expect(at.hop_bite - at.crouch).toBeLessThan(0.45)
     expect(r.jump, r.where).toBeLessThan(0.03)
   })
+  it('leaps where it looks: the warning is time to turn there', () => {
+    for (const off of [0.5, 1.2, -1.2, 2.2]) {
+      const m = made(); let at = 9, later = 0; play(m, 1, still(0)); m.strike()
+      const r = play(m, 1.2, still(off), () => { if (m.state === 'hop_bite') { if (at === 9) at = Math.abs(off - m.yaw); later = Math.max(later, Math.abs(off - m.yaw)) } })
+      expect(at, `from ${off}`).toBeLessThan(0.12); expect(later).toBeLessThan(0.12); expect(r.slide, `from ${off}`).toBeLessThan(0.055); expect(r.jump, r.where).toBeLessThan(0.03)
+    }
+  })
   // what the camera sees of it: the longer side of its outline, as a picture at 28 px a metre would measure it, feelers
   // included. Standing it waves them about, so the warning must beat the longest it ever is while it stands.
   const PX = Math.sin(Math.PI / 3), TIPS = [['jaw_l', 0.052, -0.012, 0.125], ['jaw_l', -0.03, -0.02, 0.235], ['jaw_r', -0.052, -0.012, 0.125], ['jaw_r', 0.03, -0.02, 0.235], ['feel_l', 0.215, 0.03, 0.3], ['feel_l', 0.105, 0.08, 0.15], ['feel_r', -0.215, 0.03, 0.3], ['feel_r', -0.105, 0.08, 0.15], ['head', 0, 0.05, 0.16], ['slab_b', 0, 0, -0.30], ['slab_b', 0.2, -0.1, -0.05], ['slab_b', -0.2, -0.1, -0.05]] as const

@@ -103,6 +103,21 @@ def test_the_switch_offers_it():
     assert out.stdout.split() == [dig.ID, "hunt"], out.stderr
 
 
+def test_a_server_of_one_match_takes_it_with_the_switch():
+    """As docs/game-servers.md has it: the title's environment is that of the announcement and of every match."""
+    code = ("from types import SimpleNamespace as N\nfrom arcade import catalog, nexin, warm\nfrom nexin_game import MatchmakerClient\n"
+            "assert list(nexin.games()) == ['nexin-siege'] and set(warm.load()) == {'nexin-siege'}\n"
+            "spec = catalog.GAMES['nexin-siege']\nsrv = nexin.build(spec, MatchmakerClient('http://mm', 'a', 's', transport=lambda *a: (200, {})))\n"
+            "name = next(f for f in srv.declaration()['settings_schema'] if f['key'] == 'map')['choices'][1]\n"
+            "ask = {'settings': {'map': name, 'bots': '0'}, 'lineup': [{'team': i // 3, 'seat': i % 3, 'identity_id': str(i), 'name': 'A'} for i in range(12)]}\n"
+            "say = lambda: srv.handle_control({'authorization': f'Bearer {srv.control_token}'}, ask)[0]\n"
+            "first, second = say(), say()\ns, = srv.live_sessions()\ng = spec.game_class()(s.settings)\n"
+            "print(first, second, g.mode.kind, len(s.roster))")
+    env = {**os.environ, "SIEGE_HUNT": "1", "NEXIN_GAME": "nexin-siege", "NEXIN_CAPACITY": "1", "NEXIN_START_ID": "x", "DJANGO_SETTINGS_MODULE": "config.settings"}
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, cwd=Path(__file__).parents[2])
+    assert out.stdout.split() == ["201", "409", "hunt", "12"], out.stderr
+
+
 def test_nothing_keeps_it_from_being_played():
     assert M.dressed and problems(M) == [] and M.mode["kind"] == "hunt"
     assert list(B) == ["camp", "west-nest", "east-nest", "north-nest", "wheelhouse"] and len({b["landmark"] for b in M.bases}) == 5

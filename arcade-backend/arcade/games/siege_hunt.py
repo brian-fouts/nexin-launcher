@@ -93,6 +93,7 @@ class Hunt(Mode):
         self.coming: list = []  # (step, hole) of each that is about to climb out
         self.turns: dict = {}  # hole -> how many came out of it
         self.owed: dict = {}  # soldier -> part of a coin
+        self.home = self.beats = 0  # s of this surge, and those with somebody near the generator
         self.over = None  # True: won, False: lost
         self.why = ""
 
@@ -154,8 +155,9 @@ class Hunt(Mode):
         """Somebody left, or has gone to sleep: what is still to come is less at once. Who comes counts from the next stage on."""
         now = self._strength()
         if now < self.s:
-            k, self.s = now / self.s, now
-            self.to_come *= k
+            k, q, was = now / self.s, self.stage, self.s
+            self.s = now
+            self.to_come *= q.creatures(now) / max(1e-9, q.creatures(was)) if q.kind == "surge" else k
             self.sends = self.sent + round(self.to_come) if self.stage.kind == "surge" else self.sends
             if self.generator.alive:
                 self.generator.resize(H.generator(now))
@@ -179,6 +181,8 @@ class Hunt(Mode):
             for c in self.den.all:
                 c.raids = True
         self.awake = q.kind == "surge"
+        if self.awake:
+            self.home = self.beats = 0
 
     def _open_nest(self, q) -> None:
         f, m = self.field, self.game.map
@@ -210,6 +214,8 @@ class Hunt(Mode):
         if q.kind == "push":
             self._push(q, past)
         elif q.kind == "surge":
+            if g.field.steps % D.TICK == 0:
+                self.beats, self.home = self.beats + 1, self.home + self._at_home()
             if self.to_come < 0.5 and not self.coming and not any(c.sent for c in self.den.all):
                 self._reward("surge")
                 self._next()
@@ -227,9 +233,17 @@ class Hunt(Mode):
         self.den.listens = bool(self.den.all) or q.kind == "push" and not self.awake
         self.den.step()
         if not self.generator.alive:
-            self._end(False, f"You lost: the generator broke in {self.stage.name.lower()}: {self._culprit()} got to it. Try a turret at each way into its yard")
+            self._end(False, f"You lost: the generator broke in {self.stage.name.lower()}: {self._culprit()} got to it. {self._tip()}")
         elif g.t >= self.time - 1e-9:
             self._end(False, f"You lost: out of time in {self.stage.name.lower()}. Shut the nests faster: go together, holes first")
+
+    def _at_home(self) -> bool:
+        b, m = self.generator, self.game.map
+        return any(s.alive and math.dist((s.x, s.y), (b.x, b.y)) <= H.HOME_M and not m.is_haven(s.x, s.y) for s in self.field.soldiers.values())
+
+    def _tip(self) -> str:
+        """A turret helps those who were there, at least half of the time."""
+        return "Try a turret at each way into its yard" if self.home and 2 * self.home >= self.beats else "Be at the generator when the ground shakes"
 
     def _culprit(self) -> str:
         eaten = self.den.eaten
@@ -304,7 +318,7 @@ class Hunt(Mode):
         kind = next((k for k, part in mix if (pick := pick - part) < 0), mix[-1][0])
         surge = self.stage.kind == "surge"
         b = Creature(n, H.KINDS[kind], self.den, self.lair.mids[hole], (c % g.n + 0.5, c // g.n + 0.5), self.lair.home.get(hole), surge, not self.unpaid)
-        b.sent = surge
+        b.sent, b.worth = surge, self.stage.worth(self.s)
         self.sent += 1
         self.den.all.append(b)
         f.add(b)
@@ -320,7 +334,7 @@ class Hunt(Mode):
             whole_, men = sum(s.took.values()), self.field.soldiers
             for n, part in s.took.items():
                 if n in men:
-                    due = self.owed.get(n, 0.0) + s.kind.pay * part / whole_
+                    due = self.owed.get(n, 0.0) + s.kind.pay * s.worth * part / whole_
                     self.owed[n] = due - int(due + 1e-9)
                     if due >= 1 - 1e-9:
                         self.game.pay(men[n], "bug", int(due + 1e-9))
@@ -344,7 +358,7 @@ class Hunt(Mode):
                 sum(1 << i for i, k in enumerate(holes) if f"{k} hole" in self._surge_holes(q)), left, round(self.s * 10)]
 
     def rules(self):
-        return {"mode": "hunt", "time": self.time, "stages": [[KINDS.index(q.kind), q.name] for q in self.stages]}
+        return {"mode": "hunt", "time": self.time, "stages": [[KINDS.index(q.kind), q.name, self.game.map.mode["nests"].index(q.nest) if q.nest else -1] for q in self.stages]}
 
     def goal(self, s):
         m, q = self.game.map, self.stage

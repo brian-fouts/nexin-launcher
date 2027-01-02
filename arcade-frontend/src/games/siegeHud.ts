@@ -32,7 +32,7 @@ export function miniature(m: SiegeMap, floor: (x: number, y: number) => boolean,
 export interface Dots { me: { x: number; y: number; a: number } | null; mates: readonly { x: number; y: number }[]; foes: readonly { x: number; y: number }[]; match: Match; mine: number; pad: number;
   /** Bug Hunt: your generator, and the mouths, the core and the holes that matter now */ marks?: readonly { kind: string; x: number; y: number }[] }
 /** What the bars say of a Bug Hunt instead of flags: the stage, what the generator has left (0 to 1), what to do, and everybody's kills. */
-export interface HuntWords { line: Line; generator: number; hint: { title: string; text: string }; crew: TeamCol[] }
+export interface HuntWords { line: Line; generator: number; hint: { title: string; text: string; camp?: boolean }; crew: TeamCol[] }
 
 class Meter {
   readonly el = document.createElement("div"); private fill = document.createElement("div"); private num = document.createElement("span"); private key = "";

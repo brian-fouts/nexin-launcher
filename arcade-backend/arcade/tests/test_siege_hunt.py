@@ -1,4 +1,5 @@
 """Nexin Siege, Bug Hunt step H1 (docs/arcade/nexin-siege-bug-hunt.md): the camp, the west nest, the first surge, and Scuttlers."""
+import dataclasses
 import json
 import math
 import random
@@ -100,7 +101,32 @@ def test_how_much_comes():
     for kind in ("push", "surge"):
         loads = [q.load for q in H.MATCH if q.kind == kind]
         assert loads == sorted(loads) and loads[-1] <= 0.85
-    assert [q.time for q in H.MATCH] == [25, 145, 15, 60] and H.QUIET.time == 45
+    assert [q.time for q in H.MATCH] == [25, 145, 15, 60, 45, 15, 60]
+    second = H.MATCH[6]
+    assert second.creatures(1) == pytest.approx(30.6, abs=0.1) and (second.load, second.g) == (0.68, 1.25)
+
+
+def test_a_surge_of_one_kind_stops_growing_and_pays_the_same():
+    surge, push = H.MATCH[3], H.MATCH[1]
+    assert round(surge.creatures(12.7)) == round(surge.creatures(23.8)) == 297 and surge.worth(12.7) == 1 == surge.worth(0.8)
+    assert surge.creatures(23.8) * surge.worth(23.8) == pytest.approx(surge.creatures(1) * 23.8)  # as much money as if it went on growing
+    assert push.creatures(23.8) == pytest.approx(push.creatures(1) * 23.8) and push.worth(23.8) == 1
+    mixed = dataclasses.replace(surge, mix=(("scuttler", 0.5), ("scuttler", 0.5)))  # with a second kind it grows by heavier ones
+    assert mixed.creatures(23.8) == pytest.approx(mixed.creatures(1) * 23.8) and mixed.worth(23.8) == 1
+    g = game(2)
+    m = g.mode
+    m._strength = lambda: 25.4
+    to_stage(g, "surge")
+    put(g, "p1", 44.4, 97.3)
+    assert m.sends == 297
+    s, c = g.soldiers["p1"], m._birth("west hole")
+    before = s.pack.money
+    assert g.field.harm(c, 1e6, 0.0, s, c.x, c.y)
+    m.death(c, s)
+    assert s.pack.money == before + 8 and sum(n for _, k, n in s.paid if k == "bug") == 8
+    m._strength = lambda: 12.7  # half of them leave: just as many come, for the ordinary pay
+    m._shrink()
+    assert m.sends == pytest.approx(297, abs=1) and m._birth("west hole").worth == 1
 
 
 def test_a_scuttler_is_as_designed():
@@ -156,13 +182,19 @@ def test_the_stages_follow_each_other_and_the_last_one_won_wins():
     assert ["nest", 50] in [[k, n] for _, k, n in s.paid]
     assert run(g, 15.1, lambda: m.stage.kind == "surge")
     assert m.view()[6] == 100 and m.sends == round(H.MATCH[3].creatures(0.8))
+    stages = []
     put(g, "p1", 44.4, 97.3)
     while g.result is None and g.t < 400:
         run(g, 1)
+        if m.at not in stages:
+            stages.append(m.at)
+            holes = m.view()[5]
+            assert holes == {3: 1, 4: 0, 5: 1 + 2, 6: 1 + 2}[m.at]  # alone: the west, then west and north
         for c in list(m.den.all):
             if g.field.harm(c, 1e6, 0.0, s, c.x, c.y):
                 m.death(c, s)
-    assert g.result == "You won: The Diggings are quiet" and m.won(0) and m.sent == m.sends and ["surge", 50] in [[k, n] for _, k, n in s.paid]
+    assert stages == [3, 4, 5, 6] and g.result == "You won: The Diggings are quiet" and m.won(0) and m.sent == m.sends
+    assert ["surge", 50] in [[k, n] for _, k, n in s.paid]
     assert g.match_log()["won_by"] == "people" and g.summary()["teams"][0]["won"]
 
 
@@ -171,9 +203,34 @@ def test_without_a_defence_the_generator_breaks():
     m = to_stage(g, "surge")
     put(g, "p1", 44.4, 97.3)  # he stays in the safe area
     assert run(g, 300, lambda: g.result is not None)
-    assert "generator broke in surge 1" in g.result and "Scuttlers" in g.result and not m.won(0) and not g.summary()["teams"][0]["won"]
+    assert "generator broke in surge 1" in g.result and "Scuttlers" in g.result and g.result.endswith("Be at the generator when the ground shakes") and not m.won(0) and not g.summary()["teams"][0]["won"]
     assert g.match_log()["won_by"] == "creatures" and g.match_log()["generator"] == 0
     assert not m.generator.alive and told(g, "p1")["q"][0][-1] == 0
+
+
+def test_a_turret_is_the_tip_only_for_those_who_were_at_home():
+    g = game()
+    m = to_stage(g, "surge")
+    put(g, "p1", 50, 76)
+    g.soldiers["p1"].hp = 1e9
+    run(g, 6)
+    put(g, "p1", 44.4, 97.3)  # the camp's safe area is near, but not at home
+    run(g, 4)
+    assert m.home == pytest.approx(6, abs=1) and m.beats == 10 and m._tip().startswith("Try a turret")
+    run(g, 6)
+    assert m._tip().startswith("Be at the generator")
+
+
+def test_kills_put_no_price_on_anybody_here():
+    g = game(2)
+    m = calm(g)
+    s = put(g, "p1", 50, 76)
+    for _ in range(8):
+        c = creature(g, 50, 70)
+        g.field.harm(c, 1e6, 0.0, s, c.x, c.y)
+        g.field.fallen.append((c, s, 1))
+        g.step(D.DT)
+    assert s.kills == 8 and not m.bounties and s.price == 0 and not s.streak and all(len(r) == 3 for r in told(g, "p1")["k"])
 
 
 def test_twenty_minutes_are_all_there_are():
@@ -184,7 +241,7 @@ def test_twenty_minutes_are_all_there_are():
 
 
 def test_a_quiet_gives_the_generator_a_quarter_back(monkeypatch):
-    monkeypatch.setattr(hunt.Hunt, "stages", (*H.MATCH, H.QUIET, *H.MATCH[1:]))
+    monkeypatch.setattr(hunt.Hunt, "stages", (*H.MATCH[:5], *H.MATCH[1:]))
     g = game()
     m = to_stage(g, "quiet")
     b = m.generator
@@ -1067,7 +1124,7 @@ def test_bots_win_a_whole_match():
         g.step(D.DT)
         seen.add(g.mode.stage.kind)
         assert len(g.mode.den.all) <= H.alive_most(g.mode.s)
-    assert seen == {"ready", "push", "dig", "surge"} and g.mode.over is True, g.result
+    assert seen == {"ready", "push", "dig", "surge", "quiet"} and g.mode.over is True, g.result
     assert sum(s.kills for s in g.soldiers.values()) > 20 and g.field.dropped == 0
 
 

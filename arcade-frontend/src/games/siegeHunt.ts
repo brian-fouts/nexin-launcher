@@ -8,7 +8,7 @@ import { BUILD_REACH } from "./siegeGear";
 import { DT } from "./siegeMoveLogic";
 import { Others, type Foe, type Man } from "./siegeWorld";
 
-export interface HuntRules { mode: "hunt"; time: number; stages: [number, string][] }
+export interface HuntRules { mode: "hunt"; time: number; stages: [number, string, number?][] }
 /** The rules of this match if it is a Bug Hunt. */
 export const huntRules = (rules: any): HuntRules | null => (rules?.mode === "hunt" ? rules : null);
 
@@ -92,6 +92,11 @@ export class Places {
   }
   /** Is there an ammo crate to buy at? */
   crate(x: number, y: number): boolean { for (const p of this.all.values()) if (p.kind === "crate" && (p.x - x) ** 2 + (p.y - y) ** 2 <= CRATE_M ** 2) return true; return false; }
+  /** Is the camp's shop nearer than the nearest ammo crate? */
+  camp(x: number, y: number): boolean {
+    const shop = Math.min(...this.f.safe.map(([a, b, w, h]) => Math.hypot(Math.max(a - x, 0, x - a - w), Math.max(b - y, 0, y - b - h))));
+    for (const p of this.all.values()) if (p.kind === "crate" && Math.hypot(p.x - x, p.y - y) < shop) return false; return true;
+  }
   /** What an engineer could repair from here. */
   job(x: number, y: number): { name: string; done: number; health: number } | undefined {
     const g = this.generator, [w, h] = footOf(this.f, "generator"), d = Math.hypot(x - g.x, y - g.y) - (Math.max(w, h) / 2 - 0.3);
@@ -158,18 +163,20 @@ const STAND = 0.3;
 const climbed = (h: Place, p: { x: number; y: number }): number => Math.min(CLIMB, CLIMB * Math.max(Math.abs(p.x - h.x), Math.abs(p.y - h.y)) / (h.kind === "mouth" ? 1.5 : 1));
 
 // ------------------------------------------------------------------ the words
+const cap = (name: string): string => name[0].toUpperCase() + name.slice(1);
 /** What the top bar says, all match long. `t`: now, s. At 1280 there is room for 28 letters. */
-export function stageLine(s: Stage, rules: HuntRules, _f: MapFile, t: number): Line {
+export function stageLine(s: Stage, rules: HuntRules, f: MapFile, t: number): Line {
   const left = Math.max(0, Math.ceil(s.ends * DT - t)), from = s.holes.length > 2 ? "all sides" : list(s.holes), next = rules.stages[s.at + 1];
-  if (s.kind === PUSH) return s.open || s.broken ? { text: "The core is open: destroy it", kind: "good" } : { text: `${s.nest![0].toUpperCase()}${s.nest!.slice(1)} nest: ${shutOf(s.shut)} of 3 holes shut`, kind: "normal" };
+  if (s.kind === PUSH) return s.open || s.broken ? { text: "The core is open: destroy it", kind: "good" } : { text: `${cap(s.nest!)} nest: ${shutOf(s.shut)} of 3 holes shut`, kind: "normal" };
   if (s.kind === DIG) return { text: `Surge in ${left} s: ${from}`, kind: "warn" };
   if (s.kind === SURGE) return { text: `${s.name}, ${from}: ${s.left}%${s.holes.length > 1 ? "" : " left"}`, kind: "warn" };
-  return { text: next ? `${next[1]} in ${left} s` : `${s.name}: ${clock(left)}`, kind: "normal" };
+  const nest = next?.[0] === PUSH ? modeOf(f).nests[next[2] ?? -1] : undefined;
+  return { text: next ? `${nest ? `${cap(nest)} nest` : next[1]} in ${left} s` : `${s.name}: ${clock(left)}`, kind: "normal" };
 }
 /** The status box while you have nothing else to do: what to do now. */
 export function huntHint(s: Stage | null, cls: string): { title: string; text: string } {
   const text = !s ? "" : s.kind === PUSH ? (s.open ? "Shoot the core of the nest until it breaks" : "Shoot the holes that the creatures climb out of")
-    : s.kind === DIG ? "Go back to the generator. It must not break" : s.kind === SURGE ? "Keep the creatures off the generator" : "Get ready. The generator must not break";
+    : s.kind === DIG ? "Go back to the generator. It must not break" : s.kind === SURGE ? "Keep the creatures off the generator" : s.kind === QUIET ? "More will come. Shop, build and repair now" : "Get ready. The generator must not break";
   return { title: cls, text };
 }
 /** Somebody that a creature killed, as the log tells it. */

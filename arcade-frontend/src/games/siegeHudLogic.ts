@@ -120,10 +120,10 @@ const LAST = "Last magazine. A safe area sells more";
 /** Bug Hunt's camp, its shop, its ammo crates and coming back: all that the page says about them, here in one place (and the last two lines of `HUNT_GUIDE` in info.ts), because the dropship takes
  *  over from them (the owner, 2027-01-02). The crate's key is `crate` in siege.ts and siegeHud.ts, its place `Places.crate` in siegeHunt.ts. */
 export const CAMP = {
-  back: "You come back at the camp. B: shop, C: class", last: "Last magazine. Ammo crates sell more", dry: "Your pistol never runs out. Ammo crates sell more",
+  back: "You come back at the camp. B: shop, C: class", last: (shop?: boolean) => `Last magazine. ${shop ? "The shop in the camp sells" : "Ammo crates sell"} more`, dry: (shop?: boolean) => `Your pistol never runs out. ${shop ? "The camp's shop sells" : "Ammo crates sell"} more`,
   crate: (price: number) => ({ title: "Ammo crate", text: price ? `B: fill up your ammo for ${price}` : "Your ammo is full" }), keep: "Too close to a hole or an ammo crate" };
 /** The status box: what you are doing, and one line on what you can do. */
-export function statusOf(s: Self, need: number, all = 1, have = 0, hunt?: { title: string; text: string }): { title: string; text: string } {
+export function statusOf(s: Self, need: number, all = 1, have = 0, hunt?: { title: string; text: string; camp?: boolean }): { title: string; text: string } {
   if (!s.player) return { title: "Watching", text: "" };
   if (!s.alive) return { title: `Back in ${Math.max(1, Math.ceil(s.back))} s${s.auto && s.fill ? ` with ammo for ${s.fill}` : ""}`, text: hunt ? CAMP.back : `${PADS[s.pad] ? PADS[s.pad].replace(/^./, (c) => c.toUpperCase()) : "Nearest"} camp (1-4: another). B: shop, C: class` };
   if (s.ride) return s.ride.seat ? { title: "You have the car's gun", text: `It never runs out.${s.ride.free ? " Q: to the wheel." : ""} V: get out` } : { title: "You drive the car", text: `WASD drives.${s.ride.free ? " Q: to the gun." : ""} V: get out` };
@@ -151,7 +151,7 @@ export function statusOf(s: Self, need: number, all = 1, have = 0, hunt?: { titl
   }
   if (s.spent) return { title: "Out of energy", text: "You can't heal until it has filled up a little" };
   if (s.heal === 1 || s.heal === 2) return { title: s.heal === 1 ? "Healing a teammate" : "Healing yourself", text: s.heal === 1 ? "Stay within 3 m. It uses energy" : "Half as fast as a teammate. It uses energy" };
-  if (s.dry) return { title: "Out of ammo", text: hunt ? CAMP.dry : "Your pistol never runs out. A safe area sells more" };
+  if (s.dry) return { title: "Out of ammo", text: hunt ? CAMP.dry(hunt.camp) : "Your pistol never runs out. A safe area sells more" };
   if (s.reload > 0) return { title: s.charges ? "Recharging" : "Reloading", text: "Strafe with A and D until it's done" };
   if (s.arts) {
     const { wants, veil, shown, scope, far, aims } = s.arts;
@@ -160,11 +160,11 @@ export function statusOf(s: Self, need: number, all = 1, have = 0, hunt?: { titl
     if (wants && shown > 0) return { title: "They can see you", text: `Invisible again in ${Math.ceil(shown)} s` };
     if (wants && veil > 0) return veil < 1 ? { title: "Turning invisible", text: "It uses energy, less when you stand still" } : { title: "Invisible", text: "Within 6 m they may notice a shimmer. Attacks show you" };
     if (wants) return { title: "You can't be invisible yet", text: "It needs a fifth of your energy" };
-    if (s.last) return { title: s.cls, text: hunt ? CAMP.last : LAST };
+    if (s.last) return { title: s.cls, text: hunt ? CAMP.last(hunt.camp) : LAST };
     return { title: s.cls, text: far ? "T or right button: the scope. E: invisible" : "E: invisible. The blade is deadly from behind" };
   }
-  if (s.last) return { title: s.cls, text: hunt ? CAMP.last : LAST };
+  if (s.last) return { title: s.cls, text: hunt ? CAMP.last(hunt.camp) : LAST };
   if (s.next) return { title: s.cls, text: `T puts down a ${s.next.toLowerCase()}, hold E to build it` };
-  if (hunt) return hunt;
+  if (hunt) return { title: hunt.title, text: hunt.text };
   return { title: s.cls, text: `Hold ${all > 1 ? `all ${all} flags` : "the flag"} for ${need} s to win${all > 1 ? `. Your team has ${have}` : ""}` };
 }

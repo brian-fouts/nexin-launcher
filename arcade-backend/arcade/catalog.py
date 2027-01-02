@@ -37,7 +37,7 @@ class GameSpec:
 
 
 # Nexin Siege's co-op map: only with SIEGE_HUNT=1 in the environment until its page is there (docs/tech/nexin-siege.md, "Bug Hunt H1 as built")
-_HUNT_MAPS = ["The Diggings (co-op, 1 to 24)"] if siege_map.HUNT else []
+_HUNT_MAPS = ["The Diggings (co-op, 1 to 12)"] if siege_map.HUNT else []
 _MAP_HELP = {"help": "Cinder Basin: teams fight each other over flags.\nThe Diggings: everybody is on one side against creatures. Destroy their nest, then keep them off your generator."} if _HUNT_MAPS else {}
 _FLAGS_ONLY = " Not for The Diggings." if _HUNT_MAPS else ""
 _HUNT_BOTS = [{"key": "bots", "type": "choice", "label": "Bots in The Diggings", "choices": ["auto", *map(str, range(13))], "default": "auto",

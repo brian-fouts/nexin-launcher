@@ -41,7 +41,7 @@ const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) 
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") || has("--throw") || has("--build") || has("--car") || has("--hide") || has("--ammo") || has("--plasma") || has("--bounty") ? 0 : has("--full") ? 24 : 12 };
-if (has("--hunt")) Object.assign(settings, { map: "The Diggings (co-op, 1 to 24)", bots: opt("--bots", "0") });
+if (has("--hunt")) Object.assign(settings, { map: "The Diggings (co-op, 1 to 12)", bots: opt("--bots", "0") });
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 let session = "";

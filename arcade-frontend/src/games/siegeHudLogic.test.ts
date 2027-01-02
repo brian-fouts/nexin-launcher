@@ -44,7 +44,7 @@ describe("the log, the teams and the status", () => {
   it("sends somebody without ammo to a crate in a Bug Hunt", () => {
     expect(whyNot("cars", true)).toBe("Your side has all the cars it may have"); expect(whyNot("cars")).toMatch(/There are \d+ of them/);
     const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 0, reload: 0, cls: "Rifleman", most: 100, kg: 16, limit: 35, money: 0, set: 400, heal: 0 }, h = { title: "Rifleman", text: "x" };
-    for (const q of [{ last: true }, { dry: 10 }]) { expect(statusOf({ ...s, ...q }, 33, 1, 0, h).text).toMatch(/Ammo crates sell more/); expect(statusOf({ ...s, ...q }, 33).text).toMatch(/A safe area sells more/); }
+    for (const q of [{ last: true }, { dry: 10 }]) { expect(statusOf({ ...s, ...q }, 33, 1, 0, h).text).toMatch(/Ammo crates sell more/); expect(statusOf({ ...s, ...q }, 33, 1, 0, { ...h, camp: true }).text).toMatch(/camp/); expect(statusOf({ ...s, ...q }, 33).text).toMatch(/A safe area sells more/); }
   });
   it("tells of a bounty: who has one, and who got it", () => {
     const a = man(5, 0, 0, 0, "Ann"), b = man(6, 1, 0, 0, "Mara (bot)");

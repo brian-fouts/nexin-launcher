@@ -241,6 +241,7 @@ class Creature(Body):
     def __init__(self, n: int, kind: H.Kind, den: Den, hole: tuple, out: tuple, home, raids: bool, pays: bool):
         super().__init__(n, TEAM, kind.n, kind.r, kind.health)
         self.kind, self.den, self.home, self.raids, self.pays = kind, den, home, raids, pays
+        self.worth = 1.0  # times what its kind pays
         self.sent = False  # a surge isn't over before it is dead
         self.out = out  # where its feet come down
         self.a = math.atan2(out[1] - hole[1], out[0] - hole[0])

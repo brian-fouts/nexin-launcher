@@ -59,7 +59,9 @@ WAKES = 30  # m on foot from a mouth
 CROWDED = 3.0  # m: nothing climbs out with somebody so near
 PACK_S, PUSH_PACK_S, PACK_GAP = 5.0, 4.0, 6  # s from one pack to the next, in a surge and in a push; steps between two out of the same hole
 SMALL = 2  # S below which a push comes in packs like a surge's
-TWO_SIDES = 2  # S from which the first surge comes from two sides
+TWO_SIDES = 2  # S from which a surge comes from one side more
+SWARM_S = 12.7  # S from which a surge of one kind sends no more: as many as may be alive can't fight faster. Each then pays more, so that all together pay the same
+HOME_M = 14  # m from the generator: who is so near is at home
 
 PLACES = {
     "generator": Build(20, "Generator", "", 0, 0, 1, 1, 12, 0, 0, 0, 0, 0),
@@ -87,16 +89,25 @@ class Stage:
 
     def creatures(self, s: float) -> float:
         """How many it sends."""
+        if self.kind == "surge" and len(self.mix) == 1:
+            s = min(s, SWARM_S)
         return max(0.0, self.budget(s) - self.health * s / 2) / sum(KINDS[k].cost * part for k, part in self.mix)
+
+    def worth(self, s: float) -> float:
+        """How many times its ordinary pay a creature in it brings."""
+        return max(1.0, s / SWARM_S) if self.kind == "surge" and len(self.mix) == 1 else 1.0
 
 
 QUIET = Stage("quiet", "Quiet", 45)
-# So far (step H1); the last stage there is ends the match with a win. Slingers are a fifth of both mixes from H2 on.
+# So far (step H1, without push 2 before the second surge); the last stage there is ends the match with a win. Slingers are a fifth of both mixes from H2 on.
 MATCH = (
     Stage("ready", "Ready", 25),
     Stage("push", "Push 1", 145, 135, 0.75, 1.0, "west", 1300),
     Stage("dig", "Surge 1", 15, holes=(("west", 0), ("north", TWO_SIDES))),
     Stage("surge", "Surge 1", 60, 60, 0.59, 1.1, holes=(("west", 0), ("north", TWO_SIDES))),
+    QUIET,
+    Stage("dig", "Surge 2", 15, holes=(("west", 0), ("north", 0), ("east", TWO_SIDES))),
+    Stage("surge", "Surge 2", 60, 60, 0.68, 1.25, holes=(("west", 0), ("north", 0), ("east", TWO_SIDES))),
 )
 
 

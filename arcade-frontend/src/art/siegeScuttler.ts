@@ -10,7 +10,7 @@ export const SCUTTLER_KIND: CreatureKind = {
   footV: (v) => 8 + 1.35 * v,
   cadence: (v) => (v < 2 ? 1.7 + 0.6 * v : v < 7 ? 2.9 + 0.42 * (v - 2) : Math.min(6.4, v / 1.4)), // 1.23 m a round at its 5.25 m/s
   run: 3.4, fast: 5.15, strike: ['crouch', 'hop_bite', 'settle'], at: 0.13,
-  held: ['crouch', 'hop_bite', 'settle', 'climb_out', 'gnaw'], hard: 2, sink: 0.34, drop: 0.37,
+  held: ['hop_bite', 'settle', 'climb_out', 'gnaw'], aim: { crouch: 11 }, hard: 2, sink: 0.34, drop: 0.37,
 }
 /** m: the pincers, drawn in under the head; rad: wide open */
 const JAW_IN = 0.165, JAW_WIDE = 0.62

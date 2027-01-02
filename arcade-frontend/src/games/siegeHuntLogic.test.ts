@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import rec from "./siegeHunt.fixture.json";
-import { Beasts, CLIMB, CLIMBS, CRATE_M, CREATURE_KINDS, DIG_S, GHOSTS, Places, Purse, STRIKES, WARNS, beastLine, crew, huntHint, huntRules, lay, shutOf, stageLine, stageOf, stands, type Beast } from "./siegeHunt";
+import { Beasts, CLIMB, CLIMBS, CRATE_M, CREATURE_KINDS, DIG_S, GHOSTS, Places, Purse, QUIET, STRIKES, WARNS, beastLine, crew, huntHint, huntRules, lay, shutOf, stageLine, stageOf, stands, type Beast } from "./siegeHunt";
 import type { Person } from "./siegeHudLogic";
 import { KERB, SiegeMap, type MapFile } from "./siegeMapLogic";
 import { DT } from "./siegeMoveLogic";
@@ -26,7 +26,9 @@ describe("Bug Hunt, as the server tells it", () => {
     expect(rec.stages.map((_, i) => st(i)).map((s) => [s.name, s.nest, shutOf(s.shut), s.open, s.holes.join()])).toEqual([["Ready", null, 0, false, ""], ["Push 1", "west", 0, false, ""], ["Push 1", "west", 1, false, ""], ["Push 1", "west", 2, false, ""],
       ["Push 1", "west", 3, true, ""], ["Surge 1", null, 0, false, "west"], ["Surge 1", null, 0, false, "west"]]);
     const say = (i: number, t: number) => stageLine(st(i), rules, file, t).text;
-    expect([say(0, 20), say(1, 30), say(3, 30), say(4, 30), say(5, 12), say(6, 30)]).toEqual(["Push 1 in 5 s", "West nest: 0 of 3 holes shut", "West nest: 2 of 3 holes shut", "The core is open: destroy it", "Surge in 11 s: west", "Surge 1, west: 100% left"]);
+    expect([say(0, 20), say(1, 30), say(3, 30), say(4, 30), say(5, 12), say(6, 30)]).toEqual(["West nest in 5 s", "West nest: 0 of 3 holes shut", "West nest: 2 of 3 holes shut", "The core is open: destroy it", "Surge in 11 s: west", "Surge 1, west: 100% left"]);
+    expect(stageLine(st(0), { ...rules, stages: rules.stages.map(([k, n]) => [k, n]) }, file, 20).text).toBe("Push 1 in 5 s"); // a server from before
+    const quiet = { ...st(6), at: 4, kind: QUIET, name: "Quiet", holes: [], ends: 900 }; expect(stageLine(quiet, rules, file, 10).text).toBe("Surge 2 in 20 s"); expect(huntHint(quiet, "Medic").text).toMatch(/Shop, build/);
     const two = { ...st(6), holes: ["west", "north"], left: 100 }, all = { ...two, holes: ["west", "north", "east"] }; expect(stageLine(two, rules, file, 30).text).toBe("Surge 1, west and north: 100%"); expect(stageLine(all, rules, file, 30).text).toBe("Surge 1, all sides: 100%");
     for (let i = 0; i < 7; i++) { expect(say(i, 0).length).toBeLessThan(29); const h = huntHint(st(i), "Rifleman").text; expect(h.length).toBeGreaterThan(10); expect(h.length).toBeLessThan(50); expect(h).not.toMatch(/flag/i); }
   });
@@ -37,7 +39,7 @@ describe("Bug Hunt, as the server tells it", () => {
     expect(p.foes(st(2)).length).toBe(3); p.stage(st(4), rules); expect(at("west core").open).toBe(true); expect(p.foes(st(4)).length).toBe(1);
     const late = new Places(file); late.stage(st(6), rules); expect([late.all.get("west core")!.health, late.all.get("west mouth 2")!.health, late.all.get("east core")!.health]).toEqual([0, 0, 1]); // who comes late sees the same
     p.told([[1, 20, 5000, 8150, 0, 1, 100, 40]]); expect(p.generator.health).toBe(0.4); expect(p.job(50, 79)).toMatchObject({ name: "Generator", health: 0.4 }); expect(p.job(50, 70)).toBeUndefined();
-    expect(p.crate(28.5, 46)).toBe(true); expect(p.crate(28.5, 45)).toBe(false);
+    expect(p.crate(28.5, 46)).toBe(true); expect(p.crate(28.5, 45)).toBe(false); expect([p.camp(50, 79), p.camp(44, 97), p.camp(21, 50)]).toEqual([true, true, false]);
     expect(p.dug(st(5), 690 * DT - 5)).toEqual({ holes: ["west"], dug: 10, open: false }); expect(p.dug(st(6), 30).open).toBe(true); expect(p.dug(st(1), 30).holes).toEqual([]);
   });
 });
