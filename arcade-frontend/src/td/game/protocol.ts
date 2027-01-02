@@ -2,6 +2,8 @@
 export const LAUNCHER_URL: string =
   (import.meta.env?.VITE_LAUNCHER_URL as string | undefined)?.trim() || "https://matchmaker.loki-console.com/";
 
+const SERVER = /^\d{1,3}(-\d{1,3}){3}$/;
+
 /** WebSocket URL for the ticket in the page URL, or null when opened without one (start from the launcher). */
 export function websocketUrl(location: { protocol: string; host: string }, search: URLSearchParams): string | null {
   const ticket = search.get("ticket");
@@ -9,7 +11,10 @@ export function websocketUrl(location: { protocol: string; host: string }, searc
   const q = new URLSearchParams({ ticket });
   const sessionId = search.get("session_id");
   if (sessionId) q.set("session_id", sessionId);
-  return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/tower-defense/?${q.toString()}`;
+  // Every game runs on its own server (docs/game-servers.md): the launcher's ?p= names it. Without it: any server.
+  const server = search.get("p") ?? "";
+  const route = SERVER.test(server) ? `/p/${server}` : "";
+  return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${route}/ws/tower-defense/?${q.toString()}`;
 }
 
 /** Only follow redirects to our own sites (Play again ticket URLs). */

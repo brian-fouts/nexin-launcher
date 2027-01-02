@@ -58,7 +58,9 @@ nothing to do that is a quick check, and when two race on a new migration the lo
 
 1. Backend: `**fleet_from_env()` and, if it saves in the background, `saving=` into its `GameServer`; `start_from_env` in
    `start_if_configured`; `/internal/load` (see `holdem-backend/holdem/nexin.py` and `views_http.py`).
-2. Frontend: the `?p=` route in its WebSocket URL (`holdem-frontend/src/net/protocol.ts`).
+2. Frontend: the `?p=` route in its WebSocket URL (`holdem-frontend/src/net/protocol.ts`). Some files are shared
+   copies (Tower Defense's `protocol.ts` has two): run `scripts/tests/test_shared_art.sh` before pushing, or every
+   session's launcher and arcade builds fail.
 3. Manifests, as in `infra/k8s/holdem`: the backend's strategy, stop hook, grace period and env; `../game-router`; the
    `/p/` path; its port in `game-router/router.conf`; the router's and the autoscaler's network rules; the autoscaler's Role.
 4. A line in `fleets.json`. `infra/k8s/tests/test_k8s.sh` checks every fleet listed there, and that all fit on 2 Pis.
