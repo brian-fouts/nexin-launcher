@@ -75,7 +75,7 @@ class Works:
             return "none"
         mine = self.mine(s, b.group)
         team = sum(o.team == s.team and o.b.group == b.group for o in self.all.values())
-        if team >= b.team and not mine:
+        if team >= b.team and not mine or len(self.all) >= D.WORKS_MAX:
             return "team"
         dx, dy = x - s.x, y - s.y
         d = math.hypot(dx, dy)

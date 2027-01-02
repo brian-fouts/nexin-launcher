@@ -193,6 +193,7 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - Repair: 20 health a second. What you built stands for 60 s after you leave the match or the class, then falls apart.
 - **Start kits break every defence:** rifle and heavy machine gun (12 and 8) outreach the gun turret (10 and 7): 5 s, or 8 s while it is repaired. Two rockets do it
   too. Every rifle outreaches the sensor (1.6 s).
+- **As built (step 5):** the rocket turret also shoots at enemy turrets and barricades until there are cars, 100 damage a rocket; hand-held rockets do 2.5 times their damage to both. Repairs pay 0.5 for each health an enemy took.
 - Two barricades close a 4 m doorway; a rifle opens one in 5 s. The last way into a base can never be closed (technical plan, B1).
 - Enemies walk through each other, so a body never blocks a door and a bump never gives an infiltrator away. Barricades stop everyone.
 

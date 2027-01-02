@@ -261,6 +261,19 @@ it comes back into view. Shots in the air peaked at about 210 with 50 people, 29
 
 Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.
 
+## Step 5 as built (2027-01-02)
+- **Each match has its own copy of the map's cells** (`SiegeMap.match`): a turret takes one cell that stops feet only, a barricade two that stop feet, and end shots that low cover would stop. Whatever sees, walks or shoots asks that copy.
+  Nothing built hides anybody, so the sight tables stay shared.
+- **B1, no way closed:** `SiegeMap.cuts` keeps the floor as one large number, a bit a cell, and spreads from one neighbour of the new thing until it has met the others. That is exact and bounded, so it needs no search over several steps.
+- **Bots' ways** are still worked out on the bare map. A bot looks 5 steps ahead for something built that it can see, and searches 9 cells each way for a way round, 5 times a second at most.
+- **On the wire:** `q` is what is built, when it came into view or changed: `[id, kind, x, y, facing, your side's, built %, health %]`; of an enemy's only 100, 50 or 20 health. `y` is what is gone, as soon as you see the place. `w` has the
+  turrets and barricades on you, `me` one more number (the wait of the guns put away), `p` can say `["no", why]`. From the page: `{act: "place", what, x, y}`, checked again on the server.
+- **The live release's updates:** `siegeLive.fixture.json` holds what step 4's server told a player for 9 s, recorded from its own code, and `siegeLive.test.ts` plays it with the new page. **Record it again before changing updates in the next step**
+  (`arcade/tools/siege_live_record.py` says how).
+- **Cost,** the same scene as before, step 4 to step 5, median / 95%: a step with 32 people 0.22 / 0.30 ms to 0.25 / 0.34; with 16 bots besides 0.50 / 0.78 to 0.53 / 0.61. Building all views once 0.68 / 0.92 to 0.72 / 1.00 (with bots
+  0.87 / 1.13 to 0.86 / 1.11). An update 573 / 1235 bytes to 575 / 1237. With 24 turrets and 24 barricades in that one hall: step 0.35 / 0.47, views 1.00 / 1.26, update 814 / 1558 bytes; with 16 bots besides 0.85 / 1.39, 1.27 / 1.55 and 1042 / 1774.
+  One whole way for a bot 8.8 ms to 1.6 ms. All on this Mac. **Not measured on a Pi.**
+
 ## Step 4 as built (2027-01-02)
 - **Who decides:** the server, as before. `siege_gear.py` holds what somebody has, `siege_field.py` blasts and healing. The page predicts its own shots, changes of gun and throws with the same
   step (`siege_move.py` and `siegeMoveLogic.ts`, kept alike by `siegeMove.fixture.json`); spread comes from the input's number, so both know where each pellet goes.

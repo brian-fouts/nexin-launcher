@@ -198,6 +198,7 @@ BUILDS = {
 }
 BUILD_REACH, BUILD_NEAR, BUILD_FAR, BUILD_START = 2.6, 1.1, 2.2, 0.2  # m the tool reaches; m from him it is put down; its health at first, a part
 REPAIR, REPAIRED, ORPHAN_S = 20 * DT, 0.5, 60  # health a step; money for each that an enemy took; s it stands once its engineer is gone
+WORKS_MAX = 120  # in a match (tech B2); far more than the rules of play come to
 PLACE_STEPS = 8  # from one try to put something down to the next
 TEAM_MAX = 10
 RESPAWN_S = 10.0
