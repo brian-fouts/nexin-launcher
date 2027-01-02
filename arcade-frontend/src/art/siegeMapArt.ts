@@ -73,8 +73,8 @@ export function planOf(f: MapPicture, m = new SiegeMap(f), rocks = rockCells(f, 
 
 // ---- boulders
 
-/** A map past this size holds five times the stones, and its file a budget of triangles (docs: "The larger map"): only the big
- *  ones are cut from the fine ball there, and the ground's light and dark lies on a 5 m grid. Maps up to it are drawn as they always were. */
+/** A map past this size holds five times the stones, and its file a budget of triangles (docs: "The larger map"): they are cut from
+ *  the plainer ball there, and the ground's light and dark lies on a 5 m grid. Maps up to it are drawn as they always were. */
 export const PLAIN_STONES = 120;
 /** how high a boulder stands: a tall one is a wall, a low one is cover */
 export const ROCK_H = [COVER_H, 2.3] as const;
@@ -84,7 +84,7 @@ function boulders(kit: Kit, f: MapPicture, m: SiegeMap, cells: Map<number, numbe
     const way = Array.from({ length: N }, (_, k) => { const a = (k / N) * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a); let d = 0; while (d < r * 1.3) { const x = Math.floor(cx + c * (d + 0.05)), z = Math.floor(cz + s * (d + 0.05)); if (x >= 0 && z >= 0 && x < n && z < n && !cells.has(z * n + x)) break; d += 0.05; } return d; });
     // rounded, but never more than a hand's breadth outside its cells
     const soft = way.map((d, k) => Math.min(d + 0.12, (way[(k + N - 1) % N] + 2 * d + way[(k + 1) % N]) / 4 + 0.05));
-    boulder(kit, cx, cz, (a) => { const k = ((a / (2 * Math.PI)) * N + 2 * N) % N, j = Math.floor(k); return soft[j % N] + (soft[(j + 1) % N] - soft[j % N]) * (k - j); }, tall ? ROCK_H[1] : ROCK_H[0] * 1.8, i * 7 + 3, (n > PLAIN_STONES ? tall && r > 2.2 : r > 1 || !tall) ? 2 : 1, tall ? 0 : ROCK_H[0]);
+    boulder(kit, cx, cz, (a) => { const k = ((a / (2 * Math.PI)) * N + 2 * N) % N, j = Math.floor(k); return soft[j % N] + (soft[(j + 1) % N] - soft[j % N]) * (k - j); }, tall ? ROCK_H[1] : ROCK_H[0] * 1.8, i * 7 + 3, n <= PLAIN_STONES && (r > 1 || !tall) ? 2 : 1, tall ? 0 : ROCK_H[0]);
   });
 }
 

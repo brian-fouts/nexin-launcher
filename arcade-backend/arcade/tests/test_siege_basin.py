@@ -12,7 +12,7 @@ from arcade.games import siege_map
 from arcade.games.siege_map import KERB, LOW, OPEN, SILL, WALL, SiegeMap, problems
 from arcade.games.siege_sight import Sight
 from arcade.tools import siege_map_basin as basin
-from arcade.tools.siege_map_check import CAR, Check, draw, seconds
+from arcade.tools.siege_map_check import CAR, Check, alike, draw, seconds
 
 PAGE = Path(__file__).resolve().parents[3] / "arcade-frontend/public/siege"
 M = siege_map.load(basin.ID)
@@ -275,3 +275,20 @@ def test_a_map_of_another_size_without_safe_areas():
 ])
 def test_safe_areas_are_a_setting_of_the_map(more, says):
     assert any(says in p for p in problems(SiegeMap(plain(60, **more))))
+
+
+def grown(large, minerals, shops=()):
+    """The file of a map of 200 m, as far as its plan goes, with these large places (their middles), mineral places and workshops."""
+    bases = [{"id": f"b{i}", "x": x - 12, "y": y - 12, "w": 24, "h": 24, **({"workshop": [x + 5, y]} if i in shops else {})} for i, (x, y) in enumerate(large)]
+    return {"size": 200, "bases": bases, "places": [[106, 96]], "names": {f"mineral {i}": list(p) for i, p in enumerate(minerals)}}
+
+
+def test_a_map_that_is_a_turned_or_mirrored_copy_of_itself_is_found():
+    large, minerals = [(55, 27), (118, 26), (29, 112), (138, 150), (181, 158)], [(154, 52), (83, 56), (35, 112), (144, 119), (89, 164)]
+    assert alike(grown(large, minerals, shops=(0, 4))) == []
+    for turned in ((157, 165), (55, 165), (157, 27)):  # the first place after a half turn about the flag, and in both mirrors
+        assert any(p.startswith("large places") for p in alike(grown([large[0], turned], minerals)))
+    assert any("quarter" in p for p in alike(grown(large, [(150, 90), (110, 150)])))  # a quarter turn about the middle
+    assert any(p.startswith("mineral") for p in alike(grown(large, [*minerals[:4], (103, 170)])))  # on a mirror's line: its own copy
+    assert any(p.startswith("workshops") for p in alike(grown([(40, 40), (160, 150)], minerals, shops=(0, 1))))
+    assert alike(json.loads(basin.text()))  # the small map is laid out evenly, and the check sees that

@@ -48,6 +48,34 @@ def within(dx, dy, reach) -> bool:
     return d <= reach[0] and abs(dy) <= reach[1]
 
 
+TURNS = {"a quarter turn": (0, -1, 1, 0), "a half turn": (-1, 0, 0, -1), "three quarter turns": (0, 1, -1, 0),
+         "a mirror, left for right": (-1, 0, 0, 1), "a mirror, top for bottom": (1, 0, 0, -1)}
+ALIKE, LARGE = 20.0, 400  # m a place keeps from the turned map's nearest of its kind; m2 from which a building counts as a large place
+
+
+def nearest_copy(places, centres) -> tuple:
+    """(metres, which turn, about which centre, from which place, near which): how near these come to one of themselves once the map is turned
+    or mirrored. A place on a mirror's line comes back to itself, so it counts as well."""
+    return min((math.hypot(cx + a * (x - cx) + b * (y - cy) - u, cy + c * (x - cx) + e * (y - cy) - v), turn, (cx, cy), (x, y), (u, v))
+               for cx, cy in centres for turn, (a, b, c, e) in TURNS.items() for x, y in places for u, v in places)
+
+
+def alike(d: dict) -> list:
+    """Where a map (its file) is a turned or mirrored copy of itself (the owner: no symmetry, docs "The larger map"): its large places (the one in the
+    centre apart), its workshops and its mineral places, each kind about the centre's flag and about the map's middle."""
+    centre, bases = d["places"][0], [b for b in d["bases"] if b["id"] != "centre"]
+    kinds = {"large places": [(b["x"] + b["w"] / 2, b["y"] + b["h"] / 2) for b in bases if b["w"] * b["h"] >= LARGE],
+             "workshops": [tuple(b["workshop"]) for b in bases if "workshop" in b],
+             "mineral places": [tuple(p) for name, p in d.get("names", {}).items() if name.startswith("mineral")]}
+    out = []
+    for kind, places in kinds.items():
+        if places:
+            far, turn, about, a, b = nearest_copy(places, {tuple(centre), (d["size"] / 2, d["size"] / 2)})
+            if far < ALIKE:
+                out.append(f"{kind}: {turn} about {about} brings {a} to {far:.0f} m from {b}")
+    return out
+
+
 class Check:
     def __init__(self, m):
         self.m, self.n = m, m.size
