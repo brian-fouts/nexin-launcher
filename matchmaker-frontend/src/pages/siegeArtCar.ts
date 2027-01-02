@@ -19,6 +19,8 @@ export const CAR_GUN_Y = 1.64, CAR_MUZZLE = 1.56, CAR_RING = 0.25
 export const CARS = 8, CAR_PARTS = 240
 /** under this part of its health there is fire on its engine */
 export const BURNING = 0.2
+/** how big the flames on its engine are; when it blows up: how high over the floor part of the blast is, so the hull doesn't hide it, and how wide */
+export const FLAME = 2.3, HULL_TOP = 1.5, OVER_HULL = 0.68
 /** rad: as far as the body ever leans, and the front wheels turn */
 export const LEAN = 0.13, STEER = 0.55
 /** s: the crane takes a part from the floor to its place; the plates on its roof turn over */
@@ -170,7 +172,7 @@ export class SiegeCars {
     out.yaw = gun ? t.gunAt : t.yaw
     // the gunner stands a little behind the ring's middle as the gun points
     const g = wrap(t.gunAt - t.yaw), x = gun ? -Math.sin(g) * 0.1 : 0.34, z = gun ? -CAR_RING - Math.cos(g) * 0.1 : 0.76
-    out.at.set(x, gun ? 0.4 : -0.12, z).applyQuaternion(this.q); out.at.x += t.x; out.at.z += t.z; out.at.y += t.lift.x
+    out.at.set(x, gun ? 0.4 : -0.3, z).applyQuaternion(this.q); out.at.x += t.x; out.at.z += t.z; out.at.y += t.lift.x
     const k = gun ? -1.75 : 1.75; out.beside = [t.x + c * k, 0, t.z - s * k]
     return true
   }
@@ -228,9 +230,9 @@ export class SiegeCars {
       if (t.way > 0.5) { t.way %= 0.5; const k = t.puffs++ % 2 ? -1 : 1, back = t.speed < 0 ? 1 : -1, x = k * (TRACK + this.r() * 0.16), z = back * (AXLE + 0.35), v = Math.min(1, Math.hypot(t.vx, t.vz) / 9); if (!this.steel(t.x + x * c + z * s, t.z - x * s + z * c)) put(x, 0, z, 0.26 + 0.28 * v + hard * 0.2, DUST + this.r() * 0.25, 0.28 + 0.3 * v + hard * 0.15, 0.55 + 0.45 * v) }
     }
     if ((t.smoke -= dt) > 0) return
-    t.smoke = 0.13 + this.r() * 0.06
+    t.smoke = (t.health < BURNING || t.dead >= 0 ? 0.075 : 0.1) + this.r() * 0.04
     const low = t.dead >= 0
-    if (low ? t.dead < 4.5 : t.health < BROKEN) { const thick = low || t.health < BURNING; put((this.r() - 0.5) * 0.7, 1.5, -1.3, (thick ? 0.42 : 0.3) + this.r() * 0.16, thick ? 0.05 + (t.puffs++ % 2) * 0.2 : 0.3, thick ? 0.8 : 0.6, 1.2) }
+    if (low ? t.dead < 4.5 : t.health < BROKEN) { const thick = low || t.health < BURNING; put((this.r() - 0.5) * 0.7, 1.5, -1.5, (thick ? 0.62 : 0.5) + this.r() * 0.2, thick ? 0.05 + (t.puffs++ % 2) * 0.14 : 0.34 + this.r() * 0.12, thick ? 0.85 : 0.7, 1.3) }
     else if (!low && t.crew && (t.roar > 0 || (t.push > 5 && t.speed > 0))) put(t.puffs++ % 2 ? 0.62 : -0.62, 1, -2.5, 0.16, 0.3, 0.4, 0.5)
   }
 
@@ -256,7 +258,7 @@ export class SiegeCars {
     const up = d < 1 ? smooth(d, 0.02, 0.1) : 1, held = d < 1 ? 1 - smooth(d, 0.64, 0.67) : 0
     const b = this.put(null, g, 0, t.lift.x + (up - 1) * 0.3, 0, 0, t.pitch.x + f * 0.05, t.roll.x + f * 0.07 * k, 1, 1, t.body)
     if (held > 0 && !dead) for (const x of [-0.42, 0.42]) for (const z of [-1, 1]) this.put('jack', g, x, 0, z * 0.95, 0, 0, 0, (0.25 + 1.05 * up) * held)
-    if (d < 1 || dead) this.put('frame', b, 0, 0, 0) // closed in by the hull when it is ready
+    if (d < 1 || hurt === 2) this.put('frame', b, 0, 0, 0) // closed in by the hull when it is ready, until a plate is torn off
     let lifted: THREE.Vector3 | null = null
     for (let i = 0; i < CAR_STEPS.length; i++) {
       const s = CAR_STEPS[i]; if (t.out[i] < 0) continue
@@ -277,7 +279,7 @@ export class SiegeCars {
       this.c2.copy(this.tint).r = t.team
       for (const x of [-0.5, 0.5]) { this.put(null, b, x, 1.33, -1.27, 0, 0, (1 - t.flip) * Math.PI * (x < 0 ? 1 : -1)); this.add('slat', this.m2, this.c2) }
     }
-    if (!dead && hurt === 2 && t.health < BURNING && this.flame) { const s = Math.sin(t.yaw), c = Math.cos(t.yaw); for (let i = 0; i < 2; i++) { const x = (i - 0.5) * 0.7 + Math.sin(this.t * 9 + i * 2) * 0.06, z = -1.75 + Math.sin(this.t * 7 + i) * 0.08; this.flame(t.x + x * c + z * s, 1.3, t.z - x * s + z * c) } }
+    if (!dead && hurt === 2 && t.health < BURNING && this.flame) { const s = Math.sin(t.yaw), c = Math.cos(t.yaw); for (let i = 0; i < 3; i++) { const x = (i - 1) * 0.42 + Math.sin(this.t * 9 + i * 2) * 0.06, z = -1.75 + Math.sin(this.t * 7 + i) * 0.08; this.flame(t.x + x * c + z * s, 1.3, t.z - x * s + z * c) } }
     if (d < 1 && !dead) { const bay = this.bays.find((q) => Math.abs(q[0] - t.x) < 1.5 && Math.abs(q[1] - t.z) < 2); t.crane += ((lifted ? 1 : d > 0.02 ? 0.999 : 0) - t.crane) * (1 - Math.exp(-dt * 5)); if (bay) { this.busy.add(bay); this.tint.setRGB(0, 0, 0); this.w.copy(lifted ?? this.v.set(0.9, 1.35, t.seed * 2 - 1)).applyMatrix4(g); this.crane(bay[0], bay[1], t.crane, this.hook.copy(this.w), lifted ? 1 : 0) } }
   }
   private worn(n: CarPart, hurt: number): CarPart { return hurt && (n === 'hood' || n === 'shield') ? `${n}-dent` : hurt && n === 'skirt-l' ? 'skirt-l-dent' : hurt === 2 && n === 'skirt-r' ? 'skirt-r-dent' : n }
@@ -298,7 +300,7 @@ export class SiegeCars {
       const kick = t.fireT < 0.3 && s.n === 'gun' ? Math.exp(-t.fireT * 24) * 0.11 : 0
       if (dead && s.n === 'gun') this.put(n, t.ground, -1.7 * k * f, CAR_GUN_Y * (1 - f) + 0.14 * f + hop * 1.1, -CAR_RING + 0.5 * f, a + f * 1.9 * k, 0, f * 1.4) // blown off its ring
       else this.put(n, b, -Math.sin(a) * kick, CAR_GUN_Y, -CAR_RING - Math.cos(a) * kick, a, dead ? f * 0.5 : 0)
-    } else if (damageOf(t.health) === 2 && s.n === 'skirt-r' && !dead) return // one plate is gone
+    } else if (t.done >= 1 && damageOf(t.health) === 2 && (s.n === 'skirt-r' || s.n === 'hood') && !dead) return // the plate over its nose and one at its side are gone: you look into it
     else if (dead && s.n === 'roof') this.put(n, b, 0, 0.1 * f + hop * 0.25, 0, f * 0.12 * k, f * -0.06, f * 0.1)
     else if (dead && s.n === 'hood') this.put(n, b, 0, 0.5 * f, 0.9 * f, 0, f * -0.32)
     else this.put(n, b, 0, 0, 0)

@@ -100,7 +100,7 @@ describe('the armoured car', () => {
   it('shows its damage: dents, a plate missing with smoke, fire, a dark wreck that goes', () => {
     const { s, run, parts, puffs } = make(true); let flames = 0; s.flame = () => { flames++ }
     s.set('c', at({ health: 0.5 })); run(0.3); expect(parts().some((p) => p.name === 'hood-dent')).toBe(true); expect(puffs.length + flames).toBe(0)
-    s.set('c', at({ health: 0.3 })); run(0.5); expect(parts().some((p) => p.name === 'skirt-r')).toBe(false); expect(puffs.length).toBeGreaterThan(2); expect(flames).toBe(0)
+    s.set('c', at({ health: 0.3 })); run(0.5); expect(parts().some((p) => /^(skirt-r|hood)/.test(p.name))).toBe(false); expect(parts().some((p) => p.name === 'frame')).toBe(true); expect(puffs.length).toBeGreaterThan(2); expect(flames).toBe(0)
     s.set('c', at({ health: 0.1 })); run(0.3); expect(flames).toBeGreaterThan(10)
     s.wreck('c'); run(1); expect(parts().every((p) => p.dull > 0.9)).toBe(true); expect(s.has('c')).toBe(false); run(WRECK_S); expect(s.drawn).toBe(0)
   })

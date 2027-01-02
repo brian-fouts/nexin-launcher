@@ -9,7 +9,7 @@ import { SiegeBlasts, SiegeFlyers } from "./siegeArtBlasts";
 import { CLASSES, GUNS, GUN_ART } from "./siegeArtGuns";
 import { SiegeShots } from "./siegeArtShots";
 import { NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
-import { SiegeCars, loadCar, type CarArt, type CarView } from "./siegeArtCar";
+import { FLAME, HULL_TOP, OVER_HULL, SiegeCars, loadCar, type CarArt, type CarView } from "./siegeArtCar";
 import { BUILT_KINDS, SiegeBuilts, loadBuilt, type BuiltArt, type BuiltView } from "./siegeKitBuilt";
 import { CAMERA_DOWN, SiegeFlag, SiegeLight, aimCamera, loadKit, type KitMaterials } from "./siegeKit";
 import type { FlagState } from "./siegeKitFlag";
@@ -94,7 +94,7 @@ export class SiegeScene {
     if (this.builts) this.scene.add(this.builts.root);
     this.cars = art.car ? new SiegeCars(art.car, this.blasts) : null;
     if (this.cars) {
-      const c = this.cars; this.scene.add(c.root); c.steel = (x, z) => this.steel(x, z); c.flame = (x, y, z) => this.shots.flame(x, y, z, 0.15, 1);
+      const c = this.cars; this.scene.add(c.root); c.steel = (x, z) => this.steel(x, z); c.flame = (x, y, z) => this.shots.flame(x, y, z, 0.15, 1, FLAME);
       c.bays = (map.bases ?? []).flatMap((b) => (b.workshop ? [b.workshop] : [])); this.men.seat = (id, seat, out) => c.seat(id, seat, out);
     }
     const m = new SiegeMap(map);
@@ -215,7 +215,7 @@ export class SiegeScene {
     const p = this.cars?.wreck(id);
     if (!p || !this.sees(p.x, p.z, 4)) return;
     for (let i = 0; i < 7; i++) this.shots.blaze(p.x + Math.cos(i * 2.4) * 0.7, 1.4, p.z + Math.sin(i * 2.4) * 0.7, Math.cos(i * 0.9), Math.sin(i * 0.9), 3.2); // it goes up from inside
-    const way = (dx: number, dy: number, max: number) => this.open(p.x, p.z, dx, dy, max); this.blasts.blast(p.x, p.z, CAR_WRECK_R, way); this.shots.splinters(p.x, p.z, CAR_WRECK_R, way); this.marks.scorch(p.x, p.z, CAR_WRECK_R * 0.6);
+    const way = (dx: number, dy: number, max: number) => this.open(p.x, p.z, dx, dy, max); this.blasts.blast(p.x, p.z, CAR_WRECK_R, way); this.blasts.blast(p.x, p.z, CAR_WRECK_R * OVER_HULL, way, HULL_TOP); this.shots.splinters(p.x, p.z, CAR_WRECK_R, way); this.marks.scorch(p.x, p.z, CAR_WRECK_R * 0.6);
   }
   /** something went off at (x, y) and hurt everybody within `r` metres whom no wall covers */
   blast(x: number, y: number, r: number): void {
@@ -240,7 +240,7 @@ export class SiegeScene {
   }
   /** hit by a shot flying along (dx, dy) */
   struck(id: string, dx: number, dy: number): void { const p = this.men.place(id); if (!p) return; this.men.hit(id, dx, dy); const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.z - (dy / l) * 0.2, dx, dy, "blood"); }
-  died(id: string, dx: number, dy: number): void { const p = this.men.die(id, dx, dy); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.toX, p.toY, dx, dy); } }
+  died(id: string, dx: number, dy: number): void { const p = this.men.die(id, dx, dy); if (p && this.sees(p.x, p.y)) { const l = Math.hypot(dx, dy) || 1; this.shots.spray(p.x - (dx / l) * 0.2, SHOT_Y, p.y - (dy / l) * 0.2, dx, dy, "blood"); this.marks.stain(p.toX, p.toY, dx, dy, p.lands); } }
   flag(n: number, v: FlagView): void { let q = this.flags.get(n); if (!q) { q = { f: new SiegeFlag(this.art.kit, n), v }; this.flags.set(n, q); this.scene.add(q.f.root); } q.v = v; }
   noFlags(): void { for (const q of this.flags.values()) q.f.dispose(); this.flags.clear(); }
 

@@ -64,14 +64,14 @@ void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard;
   }
   private r(): number { this.seed = (Math.imul(this.seed, 1103515245) + 12345) & 0x7fffffff; return this.seed / 0x7fffffff }
 
-  /** A blast at (x, z) that hurts within `r` metres; `way`: how far it gets in a direction before a wall. */
-  blast(x: number, z: number, r: number, way?: (dx: number, dz: number, max: number) => number): void {
+  /** A blast at (x, z) that hurts within `r` metres; `way`: how far it gets in a direction before a wall; `y`: over the floor, for a part of it that bursts out of a hull. */
+  blast(x: number, z: number, r: number, way?: (dx: number, dz: number, max: number) => number, y = 0.09): void {
     const b = this.bi++ % BLASTS, s = 1 + this.r() * 20, P = this.pos.array as Float32Array, H = this.how.array as Float32Array
     this.age[b] = 0
     const len = (i: number) => { const a = (i / SEG) * 2 * Math.PI; return way ? Math.min(r, way(Math.cos(a), Math.sin(a), r)) : r }
     for (let i = 0, was = len(0); i < SEG; i++) {
       const next = len((i + 1) % SEG), o = (b * SEG + i) * 9, h = (b * SEG + i) * 12
-      const put = (k: number, j: number, l: number) => { const a = (j / SEG) * 2 * Math.PI, c = Math.cos(a), n = Math.sin(a), q = l / Math.cos(Math.PI / SEG) /* the straight side stays outside the circle */; P[o + k * 3] = x + c * q; P[o + k * 3 + 1] = 0.09; P[o + k * 3 + 2] = z + n * q; H[h + k * 4] = (c * q) / r; H[h + k * 4 + 1] = (n * q) / r; H[h + k * 4 + 2] = 0; H[h + k * 4 + 3] = s }
+      const put = (k: number, j: number, l: number) => { const a = (j / SEG) * 2 * Math.PI, c = Math.cos(a), n = Math.sin(a), q = l / Math.cos(Math.PI / SEG) /* the straight side stays outside the circle */; P[o + k * 3] = x + c * q; P[o + k * 3 + 1] = y; P[o + k * 3 + 2] = z + n * q; H[h + k * 4] = (c * q) / r; H[h + k * 4 + 1] = (n * q) / r; H[h + k * 4 + 2] = 0; H[h + k * 4 + 3] = s }
       put(0, 0, 0); put(1, i + 1, next); put(2, i, was); was = next
     }
     this.pos.needsUpdate = this.how.needsUpdate = true

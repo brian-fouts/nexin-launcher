@@ -10,7 +10,7 @@ import { FLY, flyStep, socket } from './siegeKitFlag'
 import { GUN_ART, THROW_OUT, type FlyerName, type SoldierClass } from './siegeArtGuns'
 import { SiegeBlasts, SiegeFlyers } from './siegeArtBlasts'
 import { BUILT_KINDS, SiegeBuilts, loadBuilt } from './siegeKitBuilt'
-import { SiegeCars, loadCar, type CarSeat } from './siegeArtCar'
+import { FLAME, HULL_TOP, OVER_HULL, SiegeCars, loadCar, type CarSeat } from './siegeArtCar'
 import { FLAG_AT, PAINT, box, buildBase, buildRoom, ground, newKit } from './siegeKitGeometry'
 import { SiegeShots } from './siegeArtShots'
 import { SiegeShimmers, bends } from './siegeKitShimmer'
@@ -74,7 +74,7 @@ export class SiegeStage {
 
   async load(): Promise<void> {
     const [art, mats, built, car] = await Promise.all([loadSoldier(), loadKit(), this.view === 'built' ? loadBuilt() : null, this.view === 'car' ? loadCar() : null])
-    if (car) { const c = new SiegeCars(car, this.blasts); this.cars = c; c.steel = (x) => x < 0; c.flame = (x, y, z) => this.shots.flame(x, y, z, 0.15, 1); c.bays = [BAY]; this.scene.add(c.root); this.wide = CAR_WIDE }
+    if (car) { const c = new SiegeCars(car, this.blasts); this.cars = c; c.steel = (x) => x < 0; c.flame = (x, y, z) => this.shots.flame(x, y, z, 0.15, 1, FLAME); c.bays = [BAY]; this.scene.add(c.root); this.wide = CAR_WIDE }
     if (built) { this.builts = new SiegeBuilts(built, this.blasts); this.scene.add(this.builts.root); this.wide = BUILT_WIDE }
     this.art = art; this.mats = mats; if (this.cls === 'infiltrator') for (const k of ['ground', 'floor', 'steel'] as const) bends(mats[k])
     if (this.view === 'room') {
@@ -260,7 +260,7 @@ export class SiegeStage {
     const gun = c.a + (a === 'fire' ? (this.actT < 0.6 ? 0 : this.actT < 2.4 ? 1.9 : -1.2) : a ? 0 : Math.sin(t * 0.7) * 1.5)
     if (o.dead && !b.dead) {
       C.wreck('c'); for (let i = 0; i < 7; i++) this.shots.blaze(c.x + Math.cos(i * 2.4) * 0.7, 1.4, c.y + Math.sin(i * 2.4) * 0.7, Math.cos(i * 0.9), Math.sin(i * 0.9), 3.2)
-      this.blasts.blast(c.x, c.y, 2.8); this.shots.splinters(c.x, c.y, 2.8)
+      this.blasts.blast(c.x, c.y, 2.8); this.blasts.blast(c.x, c.y, 2.8 * OVER_HULL, undefined, HULL_TOP); this.shots.splinters(c.x, c.y, 2.8)
     }
     if (!o.dead) C.set('c', { x: c.x, y: c.y, a: c.a, gun, crew: o.crew, done: o.done, paid: o.paid, health: o.health })
     if (a === 'fire' && this.actT > 1 && (this.actT < 2.2 || this.actT > 2.9) && this.actT < 4.2 && Math.floor(this.actT * 6) !== Math.floor(was * 6)) { const m = C.fired('c'); if (m) { this.shots.blaze(m.x, m.y, m.z, m.dx, m.dz, 1.45); this.shots.fire(m.x, m.y, m.z, m.dx, m.dz, 8) } }

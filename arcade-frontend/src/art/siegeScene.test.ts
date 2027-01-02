@@ -5,9 +5,9 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SHIMMERS, FORGET_S, EASE_S, SiegeShimmers } from "./siegeKitShimmer";
 import { SCOPE_M, SCOPE_V, ScopeView } from "./siegeArtScope";
-import { UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
+import { LANDS_S, UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import type { MapPicture } from "./siegeMapArt";
-import { MARKS, STAIN_S } from "./siegeMarks";
+import { MARKS, STAIN_S, SiegeMarks } from "./siegeMarks";
 import { CLASSES, GUNS } from "./siegeArtGuns";
 import { PIECE, SHOT_Y, SiegeScene } from "./siegeScene";
 import { PART_NAMES, assembleBuilt } from "./siegeKitBuilt";
@@ -29,7 +29,7 @@ describe("a crowd of soldiers", () => {
     step({ ride }, 60); expect(ys().y).toBeCloseTo(0.4); expect(ys().x).toBeCloseTo(50); expect(high).toBeGreaterThan(0.6);
     const arms = c.root.children.find((o) => (o as THREE.BatchedMesh).isBatchedMesh) as THREE.BatchedMesh; expect(arms.getVisibleAt(0)).toBe(false);
     step({ ride: null }, 60); expect(ys().y).toBe(0); expect(ys().x).toBeCloseTo(48); expect(arms.getVisibleAt(0)).toBe(true); expect(jump).toBeLessThan(0.12);
-    step({ ride }, 60); const to = c.die("a", 1, 0)!; expect(to.toY).toBeCloseTo(52); for (let i = 0; i < 60; i++) c.update(DT); expect(ys().y).toBe(0); expect(ys().z).toBeCloseTo(52);
+    step({ ride }, 60); const to = c.die("a", 1, 0)!; expect(to.toY).toBeCloseTo(52); expect(to.lands).toBe(LANDS_S); for (let i = 0; i < 60; i++) c.update(DT); expect(ys().y).toBe(0); expect(ys().z).toBeCloseTo(52);
     there = false; step({ ride }, 30); // a car the page doesn't know of: he stands where the game says
   });
   it("draws forty riflemen in three calls: the ten nearest in full, the rest far, and all their guns", () => {
@@ -61,7 +61,7 @@ describe("a crowd of soldiers", () => {
   it("leaves a dull body for ten seconds while the same man stands up elsewhere, then it goes", () => {
     const c = crowd();
     c.set("a", man(50, 50)); c.update(DT);
-    expect(c.die("a", 1, 0)).toEqual({ x: 50, y: 50, toX: 50, toY: 50 });
+    expect(c.die("a", 1, 0)).toEqual({ x: 50, y: 50, toX: 50, toY: 50, lands: 0 });
     c.set("a", man(56, 50));
     const run = (s: number) => { for (let i = 0; i < s / DT; i++) c.update(DT); };
     run(2);
@@ -99,6 +99,14 @@ describe("a crowd of soldiers", () => {
     const c = crowd(), at: string[] = []; c.onStep = (_x, _y, id) => { at.push(id); };
     for (let i = 0; i < 120; i++) { c.set("run", man(44 + i * 0.1, 50, { vx: 6 })); c.set("stand", man(50, 52)); c.update(DT); }
     expect(at.every((i) => i === "run")).toBe(true); expect(at.length).toBeGreaterThan(5); expect(at.length).toBeLessThan(16);
+  });
+});
+
+describe("blood under somebody thrown out of a car", () => {
+  it("isn't there before he is", () => {
+    const m = new SiegeMarks(), seen = () => ((m.mesh.geometry.getAttribute("how") as THREE.BufferAttribute).array as Float32Array).filter((v, i) => i % 4 === 1 && v > 0).length;
+    m.stain(1, 1, 1, 0, LANDS_S); expect(seen()).toBe(0); for (let t = 0; t < LANDS_S - 2 * DT; t += DT) { m.update(DT); expect(seen()).toBe(0); }
+    for (let i = 0; i < 4; i++) m.update(DT); expect(seen()).toBe(2); m.stain(5, 5, 1, 0); expect(seen()).toBe(4);
   });
 });
 

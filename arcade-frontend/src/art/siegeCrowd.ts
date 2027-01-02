@@ -44,6 +44,8 @@ export const VEIL_S = 0.4, UNVEIL_S = 0.15, GHOST = 0.5;
 
 /** s: to climb into a car and out of it; how high over a straight line he goes */
 export const CLIMB_S = 0.5;
+/** s: until whoever was in a car that blew up lies beside it */
+export const LANDS_S = 0.7;
 const OVER = 0.5;
 /** where the hands are in each seat: on the gun's grips, or down at the wheel */
 const HANDS: Record<CarSeat, readonly [number, number, number]> = { gun: [0.13, 1.23, 0.36], drive: [0.17, 1.02, 0.36] };
@@ -237,7 +239,7 @@ export class SiegeCrowd {
   /** hit by something flying along (dx, dy) */
   hit(id: string, dx: number, dy: number): void { this.byId.get(id)?.s.hit(dx, dy); }
   /** He falls away from the shot, to (toX, toY) when a wall is in the way of where he stood. His body is its own from now on: the same name may stand up again somewhere else. */
-  die(id: string, dx: number, dy: number): { x: number; y: number; toX: number; toY: number } | null {
+  die(id: string, dx: number, dy: number): { x: number; y: number; toX: number; toY: number; lands: number } | null {
     const m = this.byId.get(id);
     if (!m) return null;
     this.byId.delete(id);
@@ -247,7 +249,7 @@ export class SiegeCrowd {
     let old: Man | null = null, n = 0;
     for (const q of this.men) if (q.on && q.dead) { n++; if (!old || q.age > old.age) old = q; }
     if (n > BODIES && old) old.on = false;
-    return { x: m.x, y: m.z, toX: to.x, toY: to.z };
+    return { x: m.x, y: m.z, toX: to.x, toY: to.z, lands: sat ? LANDS_S : 0 };
   }
   /** where a flag on his back stands and which way its cloth flies; false when he isn't drawn */
   back(id: string, out: { x: number; y: number; dx: number; dy: number }): boolean {

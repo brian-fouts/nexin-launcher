@@ -9,7 +9,7 @@ export const FLASH_S = 2 / 60
 /** the plasma rifle's: metres, metres a second, and the seconds its tail hangs in the air */
 export const LANCE = { length: 1.5, width: 0.1, speed: 13, tail: 0.3 } as const
 const LANCES = 16, FLARES = 12, FLARE_S = 0.12
-const BULLETS = 256, BITS = 360, FLASHES = 24
+const BULLETS = 256, BITS = 360, FLASHES = 36
 
 const SPARK = new THREE.Color('#ffdb95'), HOT = new THREE.Color('#ff9a3c')
 
@@ -86,7 +86,7 @@ export class SiegeShots {
     }
   }
   /** a rocket's flame, short and ragged, this frame only */
-  flame(x: number, y: number, z: number, dx: number, dz: number): void { const f = this.f, o = (this.fi++ % FLASHES) * 6; f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = Math.atan2(-dx, -dz); f[o + 4] = FLASH_S * 0.99; f[o + 5] = 1.1 + this.r() * 0.5 }
+  flame(x: number, y: number, z: number, dx: number, dz: number, size = 1): void { const f = this.f, o = (this.fi++ % FLASHES) * 6; f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = Math.atan2(-dx, -dz); f[o + 4] = FLASH_S * 0.99; f[o + 5] = (1.1 + this.r() * 0.5) * size }
   clear(): void { this.b.fill(0); this.p.fill(0); this.f.fill(9); this.g.fill(9); this.on = this.ln = 0; this.update(0) }
 
   /** `onHit` is told where a bullet ended */
