@@ -372,6 +372,58 @@ def test_it_runs_over_enemies_only_when_it_is_fast():
         assert foe.j.health - foe.hp == pytest.approx(hurt)
 
 
+def test_it_hurts_nobody_in_a_safe_area():
+    g = game(2)
+    m = g.map
+    tries = 0
+    for x0, y0, w, h in m.safe:
+        for side in range(4):
+            for k in range(1, 8):
+                for deep in (0.1, 0.3):
+                    along = k / 8
+                    x, y, a, out = ((x0 + w * along, y0 + deep, 0.0, (0, -1)), (x0 + w * along, y0 + h - deep, 0.0, (0, 1)),
+                                    (x0 + deep, y0 + h * along, math.pi / 2, (-1, 0)), (x0 + w - deep, y0 + h * along, math.pi / 2, (1, 0)))[side]
+                    foe = put(g, "p2", x, y)
+                    foe.hp = foe.j.health
+                    c = Car(g.field.next_id(), "car", g.soldiers["p1"].team, 0, 0)
+                    c.done, c.a = 1.0, a
+                    c.x, c.y = x + out[0] * (c.hw + 0.35) - math.cos(a) * (c.hl + 0.1), y + out[1] * (c.hw + 0.35) - math.sin(a) * (c.hl + 0.1)
+                    c.v, c.vx, c.vy = 8.0, 8 * math.cos(a), 8 * math.sin(a)
+                    for _ in range(6):
+                        g.field.cars._meet(c)
+                        c.x, c.y = c.x + c.vx / 30, c.y + c.vy / 30
+                        foe.x, foe.y = x, y
+                    tries += 1
+                    assert foe.hp == foe.j.health, (x, y, side)
+    assert tries == 4 * 4 * 7 * 2
+
+
+def test_a_flag_under_a_parked_car_can_be_taken_from_beside_it():
+    for side in (1, -1):
+        g = game(2)
+        g.t = 100
+        c = ready(g)
+        put(g, "p2", 20, 50)
+        flag = g.mode.flags[0]
+        flag.x, flag.y = c.x, c.y
+        s = put(g, "p1", c.x, c.y + side * (c.hw + 0.45))
+        run(g, 1)
+        assert flag.by is s
+    far = put(g, "p2", c.x, c.y - 2.4)
+    flag.by, flag.x, flag.y = None, c.x, c.y
+    s.x, s.y = 20, 50
+    run(g, 1)
+    assert flag.by is None and far.alive
+
+
+def test_no_room_sounds_the_same_when_others_have_too_many():
+    g = game(2)
+    s = bay(g)
+    for i in range(D.CARS_MAX):
+        g.field.cars.all.append(Car(900 + i, "car", 50 + i, 30.0 + 6 * i, 34.0))
+    assert g.field.cars.press(s) == "bay"
+
+
 def test_two_cars_do_not_drive_through_each_other():
     g = game(1)
     c, q = ready(g, 30, 33.8), ready(g, 37, 33.8, math.pi)

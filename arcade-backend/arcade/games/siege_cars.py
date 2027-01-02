@@ -154,7 +154,7 @@ class Cars:
         if not s.j.builds:
             return "engineer"
         if len(self.all) >= D.CARS_MAX:
-            return "cars"
+            return "bay"  # not "too many cars": that would tell how many others have
         if sum(o.team == s.team for o in self.all) >= D.CARS_TEAM:
             return "car"
         if fit(self.f.m, c, c.x, c.y, c.a) != (c.x, c.y):
@@ -305,7 +305,7 @@ class Cars:
             if not o.alive or o.rides or abs(o.x - c.x) > most or abs(o.y - c.y) > most or gap(c, o.x, o.y) >= o.r + 0.03:
                 continue
             u, v = beside(c, o.x, o.y)
-            if fast and o.team not in mates and u * c.v > 0 and abs(u) > c.hl - 0.6 and f.steps - c.ran.get(o.n, -99) >= D.BUMP_STEPS:
+            if fast and o.team not in mates and not f.m.is_haven(o.x, o.y) and u * c.v > 0 and abs(u) > c.hl - 0.6 and f.steps - c.ran.get(o.n, -99) >= D.BUMP_STEPS:
                 c.ran[o.n] = f.steps
                 if f.harm(o, c.spec.bump, math.atan2(c.vy, c.vx), c.last, o.x, o.y):
                     f.fallen.append((o, c.last, D.RAN_OVER))
