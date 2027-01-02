@@ -507,7 +507,7 @@ All eleven weapons of today and the new one. Damage, reach and ammo stay as in s
 | Rocket launcher (ballistic cannon) | secondary | heavy | 400 | 10 | rockets |
 | **Energy cannon** | secondary | heavy | 300 | 10 | core |
 | Plasma sniper | secondary | infiltrator | 400 -> **300** | 8 | core |
-| Blade | with every gun | infiltrator | start | 1 | - |
+| Blade | hand to hand, right mouse button | infiltrator | start | 1 | - |
 
 Tools (3 kg) are the secondary of medic and engineer. The core stays 100 money and 5 kg, one for all energy guns.
 
@@ -521,6 +521,16 @@ Tools (3 kg) are the secondary of medic and engineer. The core stays 100 money a
 
 Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and the ball's), while the ball flies 3.9 m.
 
+**Hand to hand** against a man in a vest (100 health), every blow or shot hitting, in seconds:
+
+| Hand to hand | Pistol | Submachine gun | Assault rifle | the rifle's reload | Blade from behind |
+|---|---|---|---|---|---|
+| 3.1 (4 blows of 30) | 4.7 | 2.6 | 2.2 | 2.0: two blows, 60 health | 1.2 (72, then 72 if he doesn't turn) |
+
+- To see and dodge it at 180 ms delay: shown 0.09 s late, 0.25 to react, 0.09 back: 0.43 s, just over the 0.4. So standing still you take the first blow, moving you needn't.
+- The blade's reach grows from 1.2 to 1.5 m and its cone from 60 to 67.5 degrees a side, like everybody's. To built things it stays whole (51 a second): his way to a turret from behind.
+- **Infiltrator's bar:** 20 to turn invisible, 10 a second walking, 25 a careful strike. One healthy man: 20 + 2 s of walking 20 + 25 + 1 s 10 + 25 = 100, exactly. Two would need four strikes: 100 without a step. Whoever is hurt already falls to one strike: 65, and 3.5 s to get away.
+
 **Weight with the special weapon, standard ammo and the free grenades:** rifleman with vest and shotgun 22.5 of 35; heavy with combat armour and launcher 47, with the energy cannon 48 of 50; infiltrator with sniper and core 25 of 26.
 
 **First sets for 400:** rifleman shotgun, a medkit (340) or combat armour, 2 frags, a medkit (380). Heavy either cannon (400). Medic combat armour, medkit, smoke (370), later the assault rifle. Engineer as now, from 7c with the plan. Infiltrator sniper and core (400) or smoke and medkit (70).
@@ -531,6 +541,7 @@ Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and t
 | Medics and engineers all buy the assault rifle and heal less | 350 |
 | The energy cannon makes over 15% of the kills, or empties every room | blast 2 m; never less at a direct hit |
 | Snipers over 15% | price back to 400 |
+| Dying to someone you never saw: over 25% of deaths | a careful strike costs 35, then 75 damage |
 
 ## Supplies, bounties, plans, manned turret (2027-01-02, for steps 6d, 6e, 7c)
 
