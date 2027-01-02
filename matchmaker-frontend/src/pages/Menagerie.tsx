@@ -174,7 +174,7 @@ export default function Menagerie() {
           </div>
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
-            {creature.vehicle !== 'skimmer' && <div className="mng-hint">drag to orbit · scroll to zoom</div>}
+            {creature.vehicle !== 'skimmer' && creature.vehicle !== 'siege' && <div className="mng-hint">drag to orbit · scroll to zoom</div>}
           </div>
           {creature.vehicle !== 'skimmer' && <div className="mng-detail" data-testid="mng-detail">
             {pauseAt === 'detail' && pauseBtn}

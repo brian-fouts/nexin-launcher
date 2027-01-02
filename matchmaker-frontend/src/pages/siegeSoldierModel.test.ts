@@ -1,0 +1,71 @@
+// Nexin Siege's soldier on his real skeleton: what a stick figure can't show (docs/art/nexin-siege.md checks 4 and 5).
+// The model is private art, so this runs wherever it has been fetched and is skipped elsewhere.
+// @ts-expect-error node only, as in favicon.test.ts
+import { existsSync, readFileSync } from 'node:fs'
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { describe, expect, it } from 'vitest'
+import { SHOT_S, SiegeSoldier, assembleSoldier, type SoldierArt } from './siegeSoldier'
+import { MOVE, TWIST_MAX, walkStep, wrap } from './siegeSoldierMotion'
+
+const BODY = 'public/art/siege/soldier.glb', GUN = 'public/models/siege/rifle.glb', DT = 1 / 60
+/** a .glb without its pictures (node can't decode them) */
+async function bare(path: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
+  const b = new Uint8Array(readFileSync(path) as Uint8Array), n = new DataView(b.buffer).getUint32(12, true), j = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + n)))
+  for (const k of ['images', 'textures', 'samplers', 'materials', 'extensionsUsed', 'extensionsRequired']) delete j[k]
+  for (const m of j.meshes) for (const p of m.primitives) delete p.material
+  const t = new TextEncoder().encode(JSON.stringify(j)), len = Math.ceil(t.length / 4) * 4, rest = b.subarray(20 + n), all = new Uint8Array(20 + len + rest.length).fill(32), d = new DataView(all.buffer)
+  all.set(b.subarray(0, 20)); d.setUint32(8, all.length, true); d.setUint32(12, len, true); all.set(t, 20); all.set(rest, 20 + len)
+  return new GLTFLoader().parseAsync(all.buffer, '')
+}
+type Key = { x?: number; z?: number; aim: number; sprint?: boolean }
+const S = Math.sin, C = Math.cos
+const SCRIPTS: Record<string, (t: number) => Key> = {
+  'stop from a sprint': (t) => (t < 1.2 ? { z: 1, aim: 0, sprint: true } : { aim: 0 }),
+  'run while spinning': (t) => ({ x: 1, aim: t * 4 }),
+  'strafe left and right': (t) => ({ x: Math.floor(t / 0.6) % 2 ? -1 : 1, aim: 0 }),
+  'spin on the spot': (t) => ({ aim: t * 6 }),
+  'flick behind': (t) => ({ aim: t < 0.3 ? 0 : 2.97 }),
+  ...Object.fromEntries([0, 45, 90, 135, 180, 225, 270, 315].map((d) => [`run ${d} and stop`, (t: number): Key => (t < 1.6 ? { x: S((d * Math.PI) / 180), z: C((d * Math.PI) / 180), aim: 0 } : { aim: 0 })])),
+}
+
+describe.skipIf(!existsSync(BODY))('the real soldier', () => {
+  let art: SoldierArt
+  const ready = async () => (art ??= await (async () => { const [b, g] = await Promise.all([bare(BODY), bare(GUN)]); return assembleSoldier(b.scene, b.animations, g.scene, new THREE.Texture()) })())
+  const play = (key: (t: number) => Key, secs: number, each: (s: SiegeSoldier, t: number, k: Key) => void) => {
+    const s = new SiegeSoldier(art), p = { x: 0, z: 0, vx: 0, vz: 0 }
+    s.reset(0, 0, key(0).aim)
+    for (let i = 0; i < secs * 60; i++) { const k = key(i * DT); walkStep(p, DT, k.x ?? 0, k.z ?? 0, k.aim, k.sprint ? MOVE.sprint : undefined); s.update(DT, p.x, p.z, p.vx, p.vz, k.aim, { sprint: k.sprint }); s.root.updateMatrixWorld(true); each(s, i * DT, k) }
+    return s
+  }
+  it('never drags a planted foot more than 5 cm', async () => {
+    await ready()
+    const v = new THREE.Vector3()
+    for (const [name, key] of Object.entries(SCRIPTS)) {
+      const from: (THREE.Vector3 | null)[] = [null, null]
+      play(key, 3, (s, t) => { for (const f of [0, 1]) { if (!(f ? s.motion.right : s.motion.left).planted) { from[f] = null; continue } v.setFromMatrixPosition(s.bones[art.id[f ? 'RightToeBase' : 'LeftToeBase']].matrixWorld); from[f] ??= v.clone(); expect(Math.hypot(v.x - from[f]!.x, v.z - from[f]!.z), `${name}, foot ${f} at ${t.toFixed(2)}`).toBeLessThan(0.05) } })
+    }
+  })
+  it('points the gun at once and never twists his spine past 100 degrees', async () => {
+    await ready()
+    for (const name of ['flick behind', 'spin on the spot', 'run while spinning']) play(SCRIPTS[name], 2.5, (s, t, k) => {
+      expect(Math.abs(wrap(k.aim - s.motion.body)), name).toBeLessThanOrEqual(TWIST_MAX + 1e-6)
+      if (s.ready && t > SHOT_S) expect(Math.abs(wrap(Math.atan2(s.barrel.x, s.barrel.z) - k.aim)) * 57.3, `${name} at ${t.toFixed(2)}`).toBeLessThan(10)
+    })
+    expect(TWIST_MAX * 57.3).toBeLessThan(100)
+  })
+  it('lies flat and still a second after his death, in dull paint', async () => {
+    await ready()
+    for (const k of [1, -1]) {
+      const s = new SiegeSoldier(art, true); s.reset(0, 0, 0); s.update(DT, 0, 0, 0, 0, 0); s.die(0, k)
+      const high = () => { s.root.updateMatrixWorld(true); return s.bones.map((b) => b.matrixWorld.elements[13]) }
+      for (let i = 0; i < 62; i++) s.update(DT, 0, 0, 0, 0, 0)
+      const a = high(); for (let i = 0; i < 30; i++) s.update(DT, 0, 0, 0, 0, 0)
+      high().forEach((y, i) => expect(Math.abs(y - a[i])).toBeLessThan(0.005))
+      for (const n of ['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot']) expect(a[art.id[n]], n).toBeLessThan(0.25)
+      expect(Math.max(...a)).toBeLessThan(0.55)
+      expect(s.near.material).toBe(art.fallen.enemy[art.fallen.enemy.length - 1])
+      s.reset(0, 0, 0); expect(s.near.material).toBe(art.enemy)
+    }
+  })
+})

@@ -54,6 +54,11 @@ PY
 drag_py; check "fangDragMath.ts DRAG_SPEED / DRAG_TURN_DPS equal fang_vampire.py's" 0 $?
 # the animation state graphs (plan "Animation state graphs", cto AG5): the Menagerie's original, the games' copy
 cmp -s "$ROOT/matchmaker-frontend/src/pages/animGraph.ts" "$ROOT/arcade-frontend/src/art/animGraph.ts"; check "arcade-frontend/src/art/animGraph.ts is the shared copy" 0 $?
+# Nexin Siege's soldier, base kit and shots (docs/art/nexin-siege.md step 1): the Menagerie's original, the game's copy
+for f in siegeSoldier.ts siegeSoldierGraph.ts siegeSoldierMotion.ts siegeSoldierClips.json siegeKit.ts siegeKitFlag.ts siegeKitGeometry.ts siegeArtShots.ts; do
+  cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
+done
+# (its textures and rifle.glb join arcade-frontend/public with the first playable: every public file there is preloaded for all players)
 # Of Fire and Fang's titles over the villagers: the Menagerie's choice and the game's labels
 diff -rq "$ROOT/matchmaker-frontend/src/pages/fangPlans" "$ROOT/arcade-frontend/public/sprites/of-fire-and-fang-plans" > /dev/null
 check "matchmaker-frontend/src/pages/fangPlans (plan pictures) is the arcade's" 0 $?

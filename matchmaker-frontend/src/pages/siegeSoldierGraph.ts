@@ -1,0 +1,47 @@
+// Nexin Siege: the soldier's animation state graphs (docs/art/nexin-siege.md "Movement"; docs/art/README.md "Animation
+// state graphs"). Two graphs on the shared runner (animGraph.ts): the legs and body, and the arms over them, so a shot,
+// a reload or a hit plays over moving legs. Die leaves to nothing. States whose art isn't made yet (throw, heal, build,
+// knife, climb in, sit at a gun) are added with their step.
+import { compile, type AnimGraph, type AnimGraphDef } from './animGraph'
+
+/** Legs and body. `brake`, `reverse` and `turn` are their own states: each has its own steps and lean (SoldierMotion). */
+export const BODY_DEF: AnimGraphDef = {
+  name: 'siege-body', entry: 'idle', terminal: ['die_back', 'die_front'],
+  states: [
+    { name: 'idle' }, { name: 'turn', clip: 'idle' },
+    { name: 'move', clip: 'run_f' }, { name: 'sprint' },
+    { name: 'brake', clip: 'walk_f' }, { name: 'reverse', clip: 'run_f' },
+    { name: 'die_back', mode: 'once' }, { name: 'die_front', mode: 'once' },
+  ],
+  edges: [
+    { from: 'idle', to: 'turn', fade: 0.1 }, { from: 'turn', to: 'idle', fade: 0.1 },
+    { from: 'idle', to: 'move', fade: 0.12 }, { from: 'turn', to: 'move', fade: 0.12 },
+    { from: 'move', to: 'brake', fade: 0.1 }, { from: 'brake', to: 'move', fade: 0.1 },
+    { from: 'brake', to: 'idle', fade: 0.2 }, // a run ends in braking steps, never straight in a stand
+    { from: 'move', to: 'reverse', fade: 0.05 }, { from: 'reverse', to: 'move', fade: 0.1 }, { from: 'reverse', to: 'brake', fade: 0.1 },
+    { from: 'brake', to: 'reverse', fade: 0.05 },
+    { from: 'move', to: 'sprint', fade: 0.15 }, { from: 'sprint', to: 'move', fade: 0.15 },
+    { from: '*', to: 'die_back', fade: 0.1 }, { from: '*', to: 'die_front', fade: 0.1 },
+  ],
+}
+
+/** Arms and gun: `aim` points at the cursor and may fire; `low` is the sprint's carry (no shooting). */
+export const ARMS_DEF: AnimGraphDef = {
+  name: 'siege-arms', entry: 'aim', terminal: ['limp'],
+  states: [
+    { name: 'aim' }, { name: 'fire' }, { name: 'low' }, { name: 'reload', mode: 'once' }, { name: 'hit', ret: true }, { name: 'limp', mode: 'hold' },
+  ],
+  edges: [
+    { from: 'aim', to: 'fire', fade: 0.03 }, { from: 'fire', to: 'aim', fade: 0.1 },
+    { from: 'aim', to: 'low', fade: 0.2 }, { from: 'low', to: 'aim', fade: 0.2 }, // the gun is up 0.2 s after a sprint
+    { from: 'aim', to: 'reload', fade: 0.15 }, { from: 'reload', to: 'aim', fade: 0.2 },
+    { from: '*', to: 'hit', fade: 0.06 }, { from: 'hit', to: 'aim', fade: 0.15 }, { from: 'hit', to: 'fire', fade: 0.15 }, { from: 'hit', to: 'low', fade: 0.2 }, { from: 'hit', to: 'reload', fade: 0.15 },
+    { from: '*', to: 'limp', fade: 0.1 },
+  ],
+}
+export const BODY: AnimGraph = compile(BODY_DEF)
+export const ARMS: AnimGraph = compile(ARMS_DEF)
+/** The arms states in which the gun points at the cursor (check 5: whenever it can fire). */
+export const POINTS: readonly string[] = ['aim', 'fire', 'hit']
+/** Every clip soldier.glb must hold. */
+export const CLIPS = ['idle', 'run_f', 'run_fr', 'run_r', 'run_b', 'run_bl', 'run_l', 'walk_f', 'walk_b', 'walk_l', 'walk_r', 'sprint', 'reload', 'hit', 'die_back', 'die_front'] as const

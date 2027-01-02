@@ -107,4 +107,6 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:2788a3c0e481bf8c6c6d3e165e366ca7195b3e9d46646da4c918942dc6112c8b
+#   bba99334c4e9d8ba9918457893fbcd2f151149146bc2865ff2a605beb1b3eb1d  siege/soldier-mask.png
+#   6b0b84896d743a32451c5a556ab87e2b0dd4d9ce3aae1ff74c0c68e642cd9468  siege/soldier.glb
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:7a7a419e3e32b0689e81b52aa221b5014483eaace3eebbeebfa00aafc23d1e45
