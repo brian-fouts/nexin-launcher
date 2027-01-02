@@ -17,6 +17,12 @@ describe("what stands on the map", () => {
     for (const i of [1, 2, 3]) expect(w.gone(i)?.id).toBe(i);
     expect(m.cells).toEqual(new SiegeMap(file).cells); expect(w.gone(1)).toBeUndefined();
   });
+  it("leaves nothing behind where something was rebuilt while you weren't looking: the new one is told of before the old one goes", () => {
+    w.told([row(1, 1, 50.5, 60.5), row(3, 3, 46, 61.5)], 0); w.told([row(2, 1, 50.5, 60.5), row(4, 3, 47, 61.5)], 1);
+    w.gone(1); w.gone(3);
+    expect([m.at(50, 60), m.at(45, 61), m.at(46, 61), m.at(47, 61)]).toEqual([KERB, OPEN, WORKS, WORKS]);
+    w.gone(2); w.gone(4); expect(m.cells).toEqual(new SiegeMap(file).cells);
+  });
   it("starts anew with a new connection", () => { w.told([row(1, 1, 46.5, 61.5)], 0); expect(w.clear()).toEqual([1]); expect(m.at(46, 61)).toBe(OPEN); });
   it("tells what an engineer's tool would work on: his side's, unfinished or damaged, in reach", () => {
     w.told([row(1, 1, 50.5, 60.5), row(2, 1, 52.5, 60.5, { ours: 0, done: 40 }), row(3, 1, 53.5, 61.5, { done: 40 })], 0);

@@ -25,6 +25,7 @@ class Built:
         self.wound = 0.0  # what enemies took and nobody repaired yet: only that is paid for
         self.target = None
         self.lock = self.cool = 0.0
+        self.mended = (-1, 0.0)  # the last step somebody repaired it, and how much in it
         self.left = None  # s until it falls apart, once its engineer is gone
         self.v = 0  # goes up when what is shown of it changes (tech N4)
         self.was: dict = {}  # cell -> what the floor there is without it
@@ -179,7 +180,10 @@ class Works:
                 if b.by is not None and not b.free:
                     self.deeds.append((b.by, "built", b.b.pay))
         else:
-            by = min(D.REPAIR, full - b.hp)
+            step, got = b.mended
+            got = got if step == self.f.steps else 0.0
+            by = max(0.0, min(D.REPAIR, D.REPAIR_MOST - got, full - b.hp))
+            b.mended = self.f.steps, got + by
             paid = min(by, b.wound)
             b.hp += by
             b.wound -= paid

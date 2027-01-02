@@ -356,3 +356,11 @@ tables above are from before this change.
 16 bot matches afterwards (12 soldiers, 10 with 3 flags, 6 with 1; 1712 kills): battle rifle 27%, shotgun 19%, assault rifle 15%,
 grenades 14%, submachine gun 10%, machine gun 8%, launcher 7%. After minute 4: battle rifle 40% (goal: 35% at most), shotgun 29%.
 **To watch:** the battle rifle late in a match. The 1-flag matches lasted 1 to 4 minutes, often too short for the shop to matter.
+
+## 2027-01-02: the engineer (game-designer's review of step 5)
+
+- Repairs: 20 health a second from one engineer, **30 at most on one thing** however many repair it. Before, one gun never broke what two repaired.
+- Rocket turret: 200 damage to turrets and barricades (was 100), as to a vehicle, so that it is worth its price before there are cars.
+- A bot engineer starts on what it has just put down and walks straight to it. Alone it now always finishes (it used to run off in 9 of 24 tries).
+  In 12 bot matches still only 21 of 58 turrets were finished (goal: half): 46% of an unfinished turret's time its engineer has an enemy in
+  sight, 21% he is dead. That is fighting, not a fault. **To watch:** 6 s instead of 8 s of building would help a little.

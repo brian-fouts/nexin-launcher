@@ -188,7 +188,7 @@ BODY_MAX = max(j.r for j in JOBS.values())
 
 # what engineers build (balance 7)
 TURRET_GUN = Weapon(3, 8, 5, 11, 10, 1, 1 << 30, 0.0, name="Gun turret")
-TURRET_ROCKET = Weapon(10, 200, 0.4, 10, 13, 0, 1 << 30, 0.0, name="Rocket turret", built=0.5)  # 200 to a vehicle
+TURRET_ROCKET = Weapon(10, 200, 0.4, 10, 13, 0, 1 << 30, 0.0, name="Rocket turret", built=1.0)
 TURRET_LOCK, TURRET_LOOK = 0.5, 6  # s to lock on, steps between looks
 POST_R = 0.45  # m: a turret, for who shoots at it
 BUILDS = {
@@ -197,7 +197,7 @@ BUILDS = {
     "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 250, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
 }
 BUILD_REACH, BUILD_NEAR, BUILD_FAR, BUILD_START = 2.6, 1.1, 2.2, 0.2  # m the tool reaches; m from him it is put down; its health at first, a part
-REPAIR, REPAIRED, ORPHAN_S = 20 * DT, 0.5, 60  # health a step; money for each that an enemy took; s it stands once its engineer is gone
+REPAIR, REPAIR_MOST, REPAIRED, ORPHAN_S = 20 * DT, 30 * DT, 0.5, 60  # health a step, and from several engineers together; money for each that an enemy took; s it stands once its engineer is gone
 WORKS_MAX = 120  # in a match (tech B2); far more than the rules of play come to
 PLACE_STEPS = 8  # from one try to put something down to the next
 TEAM_MAX = 10
