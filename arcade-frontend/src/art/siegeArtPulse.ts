@@ -6,9 +6,9 @@ import { SHOVES, shove } from './siegeKitShimmer'
 
 /** at once at most; s until the front is at its reach, and until it is all gone after it let go */
 export const PULSES = 6, FRONT_S = 0.12, FALL_S = 0.2
-const SEG = 64, RINGS = 4
-/** m behind the front at which each ring of the sheet runs, and how high it stands: trailing dust, the front's back, its foot, its torn top */
-const BACK = ['2.', '.45', '.1', '.2'], HIGH = ['.02', '.05', '.05', '.75']
+const SEG = 64, RINGS = 3
+/** m behind the front at which each ring of the sheet runs, and how high it stands: trailing dust, the swell behind the front, its torn foot */
+const BACK = ['2.', '.45', '0.'], HIGH = ['.02', '.4', '.03']
 type Way = (dx: number, dz: number, max: number) => number
 
 export class SiegePulses {
@@ -27,18 +27,17 @@ export class SiegePulses {
       transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...this.u, uEarth: { value: new THREE.Color('#8d7c68') }, uSteel: { value: new THREE.Color('#9a9d9a') } },
       // uP: x, z, how far out the front is, its strength; uQ: how far it has fallen, a seed. ray: direction, how far it gets that way, steel under it
       vertexShader: `attribute vec4 ray; attribute vec2 kind; uniform vec4 uP[${PULSES}]; uniform vec4 uQ[${PULSES}]; varying vec4 vK; varying vec4 vW;
-void main() { int i = int(kind.y + .5); vec4 p = uP[i], q = uQ[i]; float k = kind.x, b = k < .5 ? ${BACK[0]} : k < 1.5 ? ${BACK[1]} : k < 2.5 ? ${BACK[2]} : ${BACK[3]}, h = k < .5 ? ${HIGH[0]} : k < 1.5 ? ${HIGH[1]} : k < 2.5 ? ${HIGH[2]} : ${HIGH[3]};
- float at = min(p.z, ray.z), d = max(0., at - b); vec3 w = vec3(p.x + ray.x * d, k > 2.5 ? h * (1. - q.x) * min(1., at / .8) : h, p.y + ray.y * d);
+void main() { int i = int(kind.y + .5); vec4 p = uP[i], q = uQ[i]; float k = kind.x, b = k < .5 ? ${BACK[0]} : k < 1.5 ? ${BACK[1]} : ${BACK[2]}, h = k < .5 ? ${HIGH[0]} : k < 1.5 ? ${HIGH[1]} : ${HIGH[2]};
+ float at = min(p.z, ray.z), d = max(0., at - b); vec3 w = vec3(p.x + ray.x * d, h * (1. - q.x) * min(1., at / .8), p.y + ray.y * d);
  vK = vec4(k, ray.w, p.w * (1. - smoothstep(.2, 1.2, p.z - ray.z)), q.x); vW = vec4(ray.xy * d, at - d, q.y * 9.); gl_Position = p.w > 0. ? projectionMatrix * viewMatrix * vec4(w, 1.) : vec4(2., 2., 2., 1.); }`,
       fragmentShader: `uniform vec3 uEarth, uSteel; varying vec4 vK; varying vec4 vW;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1., 0.)), f.x), mix(h1(i + vec2(0., 1.)), h1(i + vec2(1., 1.)), f.x), f.y); }
 float fb(vec2 p) { mat2 m = mat2(1.6, 1.2, -1.2, 1.6); float v = n2(p) * .48; p = m * p + 3.7; v += n2(p) * .3; p = m * p + 1.3; return v + n2(p) * .22; }
-void main() { float r = length(vW.xy), b = vW.z, k = vK.x, a; vec2 c = vW.xy / max(r, .01);
- float clot = fb(vW.xy * 2.3 + vW.w), grain = n2(vW.xy * 17.), ray = fb(c * 9. + vec2(vW.w, r * .35)), gap = smoothstep(.3, .52, fb(c * 2.3 + vW.w * 2.)); // clumps, grit, streaks that run outward, and where it is torn
+void main() { float r = length(vW.xy), b = vW.z, a; vec2 c = vW.xy / max(r, .01);
+ float clot = fb(vW.xy * 2.3 + vW.w), grain = fb(mat2(.8, .6, -.6, .8) * vW.xy * 8. + clot * 5.), ray = fb(c * 9. + vec2(vW.w, r * .35)), gap = smoothstep(.3, .52, fb(c * 2.3 + vW.w * 2.)); // clumps, grit, streaks that run outward, and where it is torn
  float torn = (1. - clot) * .36 + (1. - gap) * .18 - .06;
- if (k > 2.) { float h = k - 2.; a = smoothstep(.36, .56, clot - h * .22 + gap * .08) * smoothstep(.1, .5, h) * (1. - h * h) * (.45 + .55 * gap); } // the standing part: torn from the top, gone in places
- else { a = smoothstep(.0, .14, b - torn) * exp(-max(0., b - .5) * 2.4) * smoothstep(.3, .54, clot); a = max(a, smoothstep(.4, .66, ray) * exp(-b * 1.2) * .75 * smoothstep(.15, .5, b) * (1. - smoothstep(1.3, 1.95, b))); }
+ a = smoothstep(.0, .14, b - torn) * exp(-max(0., b - .5) * 2.4) * smoothstep(.3, .54, clot); a = max(a, smoothstep(.4, .66, ray) * exp(-b * 1.2) * .75 * smoothstep(.15, .5, b) * (1. - smoothstep(1.3, 1.95, b)));
  a *= .72 + .5 * grain;
  a *= vK.z * (1. - vK.w) * smoothstep(vK.w * .6 - .1, vK.w * .6 + .12, clot) * .95; if (a < .012) discard;
  vec3 col = mix(uEarth, uSteel, vK.y); gl_FragColor = vec4(col * (.62 + .5 * clot + .28 * grain), a);

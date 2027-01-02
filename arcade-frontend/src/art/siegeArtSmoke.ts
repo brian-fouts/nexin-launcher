@@ -76,8 +76,8 @@ void main() {
  vec3 s; float a, fold; // its slope, its cover, how open its folds are
  if (sheet) { s = vec3((fine - .5) * 1.3, (big - .5) * 1.3, .7); fold = .1 + .5 * big + .3 * fine; a = .9; }
  else { vec2 p = vec2(vR.x * vP.x + vR.y * vP.y, -vR.y * vP.x + vR.x * vP.y); p += (vec2(fine, n2(vG * 3.7 + 9.)) - .5) * .16; if (max(abs(p.x), abs(p.y)) > 1.) discard; // the air pulls at it
-  float w = vH.y; vec4 t = texture2D(uMap, (p * .497 + .5 + vec2(mod(w, 2.), floor(w * .5))) * .5, 1.); vec2 q = t.xy * 2. - 1.; q = vec2(vR.x * q.x - vR.y * q.y, vR.y * q.x + vR.x * q.y); // it turns; the light doesn't
-  s = normalize(vec3(q * .8 + vP * .62, .75)); fold = t.z * t.z * (.72 + .5 * fine) - .25 * dot(vP, vP); a = smoothstep(.12, .95, t.w - (fine - .4) * .5 * smoothstep(.45, .95, length(vP))) * vH.z; }
+  float w = vH.y; vec4 t = texture2D(uMap, (p * .497 + .5 + vec2(mod(w, 2.), floor(w * .5))) * .5, 2.2); vec2 q = t.xy * 2. - 1.; q = vec2(vR.x * q.x - vR.y * q.y, vR.y * q.x + vR.x * q.y); // it turns; the light doesn't
+  s = normalize(vec3(q * .68 + vP * .7, .8)); fold = t.z * t.z * (.72 + .5 * fine) - .25 * dot(vP, vP); a = smoothstep(.12, .95, t.w - (fine - .4) * .5 * smoothstep(.45, .95, length(vP))) * vH.z; }
  vec2 o = (vG - uC[me].xy) / max(.3, uC[me].z); vec3 no = normalize(s + vec3(o.x, -o.y, 0.) * .42);
  float l = dot(no, vec3(-.47, .694, .545)) * .8 + .16, lit = l * (.42 + .72 * fold);
  // its edge: half see-through, and a thick curl, bright on top and dark under it
@@ -85,8 +85,10 @@ void main() {
  lit += lip * (.02 + .3 * fine) - under * .3 - (1. - smoothstep(.55, 1.15, e)) * smoothstep(.42, .8, e) * .14;
  vec3 c = mix(uFold * .8, uFold, smoothstep(-.1, .2, lit)); c = mix(c, uMean, smoothstep(.16, .52, lit)); c = mix(c, uTop, smoothstep(.56, 1.02, lit)); c = mix(c, uPale, own.y * .65);
  a *= mix(.25, 1., smoothstep(0., ${f(RIM)}, e + (fine - .5) * .3)) * smoothstep(0., .1, e);
- if (own.x > 0.) { float h = n2(vG * 1.9 + own.w * 5.) * .62 + n2(vG * 4.7 - own.w * 3.) * .38; a *= smoothstep(own.x, own.x + .2, h + .1); } // at its end it is torn open all over
- if (uSight.w > 0.) a *= mix(1., mix(sheet ? .24 : .05, 1., smoothstep(uSight.z, uSight.z + ${f(CLEAR_RIM)}, length(vG - uSight.xy))), uSight.w);
+ if (own.x > 0.) { mat2 m = mat2(.8, .6, -.6, .8); vec2 g = m * vG + (vec2(n2(vG * 2.3 + 5.), n2(vG * 2.3 - 8.)) - .5) * .9; float h = n2(g * 1.3 + own.w * 5.) * .5 + n2(m * g * 3.1 - own.w * 3.) * .3 + n2(g * 7.3) * .2; a *= smoothstep(own.x, own.x + .34, h + .17 * (1. - own.x)); } // at its end it is torn open all over
+ if (uSight.w > 0.) { // from inside: wisps drift over him and who is near, and the smoke closes in rags beyond
+  float wisp = n2(vG * 1.1 + vec2(uT * .5, uT * .28)) * .6 + n2(vG * 2.9 - vec2(uT * .3, uT * .55)) * .4, rag = smoothstep(.0, 1., (length(vG - uSight.xy) - uSight.z) / ${f(CLEAR_RIM)} - (wisp - .25) * 1.1 + .1);
+  a *= mix(1., mix(sheet ? .1 + .5 * smoothstep(.35, .8, wisp) : .03 + .12 * smoothstep(.4, .8, wisp), 1., rag * step(uSight.z, length(vG - uSight.xy))), uSight.w); }
  if (a < .01) discard; gl_FragColor = vec4(c, a);
 #include <colorspace_fragment>
 }` }))
