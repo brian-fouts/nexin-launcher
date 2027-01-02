@@ -6,8 +6,8 @@ import * as THREE from "three";
 import { artUrl } from "../artVersion";
 import { OPEN, SILL, SiegeMap } from "../games/siegeMapLogic";
 import { SiegeBlasts, SiegeFlyers } from "./siegeArtBlasts";
-import { CLASSES, GUNS, GUN_ART } from "./siegeArtGuns";
-import { SiegeShots } from "./siegeArtShots";
+import { CLASSES, GUNS, GUN_ART, isEnergy } from "./siegeArtGuns";
+import { SPLASH, SiegeShots, type EnergyGun } from "./siegeArtShots";
 import { NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import { FLAME, HULL_TOP, OVER_HULL, SiegeCars, loadCar, type CarArt, type CarView } from "./siegeArtCar";
 import { BUILT_KINDS, SiegeBuilts, loadBuilt, type BuiltArt, type BuiltView } from "./siegeKitBuilt";
@@ -66,9 +66,10 @@ export function loadSiegeArt(): Promise<SiegeArt> {
 
 /** m: a wreck's blast looks this big; it hurts nobody by itself */
 const WRECK_R = 1.5, CAR_WRECK_R = 2.8;
-const LOWS = 16;
 /** the height shots fly at; aim the cursor on this plane (`under`), or a shot passes beside what you point at */
 export const SHOT_Y = 1.25;
+/** the last shots' muzzles, where their plasma sets out from */
+const LOWS = 48;
 export type FlagView = { state: FlagState; x: number; y: number; /** who carries it */ by?: string };
 
 /** One match. Each frame: soldier() for everybody the page may show, bullet() for every shot in the air, flag() for each
@@ -80,6 +81,9 @@ export type FlagView = { state: FlagState; x: number; y: number; /** who carries
  *  Step 6: soldier() takes `blade`, `scope` and `hidden` (own side only), stabbed() once a blow, plasma() each frame like
  *  bullet() and burst() once where it hits, shimmer() for what there is to see of an invisible enemy close by, and built()
  *  the sensor. An enemy the sensor finds is told of as any other: soldier(). For the scope's view: siegeArtScope.ts.
+ *  Step 6b, energy guns (`plasma`, `plasma-rifle`, `plasma-carbine`): soldier() takes `core`, true as well while he holds
+ *  something else; fired() and reload() as with any gun (reload() charges it, GUN_ART[gun].reload seconds; a sprint or
+ *  another gun ends it); plasma() and burst() take the gun as their last argument. Sounds: lands(), reload(s, gun), empty().
  *  Step 7: car() each frame for every car the page may show, finished or not, carFired(), carHit() and carWrecked() once,
  *  uncar() when it is out of sight; soldier() takes `ride` for who sits in one (tell died() for them when it is wrecked). */
 export class SiegeScene {
@@ -127,7 +131,7 @@ export class SiegeScene {
     this.flag(1, { state: "planted", x, y });
     this.look(x, y, 1280, 720, 28); this.update(1 / 60);
     for (let i = 0; i < 4; i++) { this.fired("warm0"); this.struck("warm1", 1, 0); this.bounced(x, y, 0, 1); }
-    this.threw("warm3"); this.stabbed("warm4"); this.plasma(x, y, 1, 0, 3); this.burst(x, y, 1, 0); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); r.compile?.(this.scene, this.camera); this.render(r); this.update(1 / 60); this.drawAll(r);
+    this.threw("warm3"); this.stabbed("warm4"); this.plasma(x, y, 1, 0, 3); this.plasma(x, y, 1, 0, 3, "plasma-rifle"); this.burst(x, y, 1, 0); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); r.compile?.(this.scene, this.camera); this.render(r); this.update(1 / 60); this.drawAll(r);
     this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.shimmers.clear(); this.builts?.clear(); this.cars?.clear(); this.noFlags();
   }
 
@@ -158,7 +162,7 @@ export class SiegeScene {
     const m = this.men.shot(id);
     if (!m) return;
     const s = this.men.barrel(id)!, g = this.men.gun(id);
-    if (g === "plasma") { this.shots.flares(m.x, m.y, m.z, s.x, s.z, GUN_ART[g].flash); Object.assign(this.low[this.lows++ % LOWS], { x: m.x, y: m.y, z: m.z, t: this.t }); return; }
+    if (isEnergy(g)) { this.shots.flares(m.x, m.y, m.z, s.x, s.z, GUN_ART[g].flash); Object.assign(this.low[this.lows++ % LOWS], { x: m.x, y: m.y, z: m.z, t: this.t }); return; }
     this.shots.blaze(m.x, m.y, m.z, s.x, s.z, GUN_ART[g].flash);
     if (g === "launcher") for (let i = 0; i < 4; i++) this.blasts.puff(m.x - s.x * (1.5 + i * 0.3), m.y, m.z - s.z * (1.5 + i * 0.3), 0.2 + i * 0.05, 0.6, 0.4);
   }
@@ -166,23 +170,31 @@ export class SiegeScene {
   threw(id: string): void { this.men.threw(id); }
   /** one blow with the blade (it lands STAB_HIT after this); tell struck() or died() for whom it hits */
   stabbed(id: string): void { this.men.stabs(id); }
-  /** a plasma bolt in the air now: its point at (x, y), flying along (dx, dy), `run` metres from the muzzle */
-  plasma(x: number, y: number, dx: number, dy: number, run: number): void {
+  /** a plasma shot in the air now: its point at (x, y), flying along (dx, dy), `run` metres from the muzzle. `gun`: whose;
+   *  the sniper's is a long lance, the rifle's and the carbine's a plump drop */
+  plasma(x: number, y: number, dx: number, dy: number, run: number, gun: EnergyGun = "plasma"): void {
     if (!this.sees(x, y, 6)) return;
-    const p = this.lane(x, y, dx, dy, run); this.shots.bolt(p.x, p.y, p.z, dx, dy, run);
+    const p = this.lane(x, y, dx, dy, run); if (gun === "plasma") this.shots.bolt(p.x, p.y, p.z, dx, dy, run); else this.shots.drop(p.x, p.y, p.z, dx, dy, run, gun);
   }
   /** where a shot is drawn: out of the muzzle as it is drawn, of a man on one knee or a gun on a roof, and after a few metres on its real line */
   private lane(x: number, y: number, dx: number, dy: number, run: number): { x: number; y: number; z: number } {
     const o = this.laneAt; o.x = x; o.y = SHOT_Y; o.z = y; if (run > 4) return o;
-    const l = Math.hypot(dx, dy) || 1, k = Math.min(1, run / 4), x0 = x - (dx / l) * run, y0 = y - (dy / l) * run, low = this.low.find((q) => this.t - q.t < 0.5 && Math.hypot(q.x - x0, q.z - y0) < 1.6);
+    const l = Math.hypot(dx, dy) || 1, k = Math.min(1, run / 4), x0 = x - (dx / l) * run, y0 = y - (dy / l) * run, low = this.muzzle(x0, y0);
     if (!low) return o;
     const ux = dx / l, uy = dy / l, side = ((low.x - x0) * -uy + (low.z - y0) * ux) * (1 - k);
     o.x = x - uy * side; o.y = low.y + (SHOT_Y - low.y) * k; o.z = y + ux * side; return o;
   }
   private laneAt = { x: 0, y: 0, z: 0 };
+  /** the muzzle of a shot fired just now nearest to where this one came from */
+  private muzzle(x: number, y: number): { x: number; y: number; z: number } | null { let b: { x: number; y: number; z: number } | null = null, d = 1.6; for (const q of this.low) { const e = Math.hypot(q.x - x, q.z - y); if (this.t - q.t < 0.5 && e < d) { b = q; d = e; } } return b; }
   private low: { x: number; y: number; z: number; t: number }[] = Array.from({ length: LOWS }, () => ({ x: 0, y: 0, z: 0, t: -9 })); private lows = 0;
-  /** a plasma bolt that flew along (dx, dy) ended at (x, y), in somebody or on a wall */
-  burst(x: number, y: number, dx: number, dy: number): void { if (this.sees(x, y)) { this.shots.flares(x, SHOT_Y, y, -dx, -dy, 1.5); } }
+  /** a plasma shot that flew along (dx, dy) ended at (x, y), in somebody or on a wall (which it burns a little) */
+  burst(x: number, y: number, dx: number, dy: number, gun: EnergyGun = "plasma"): void {
+    if (!this.sees(x, y)) return;
+    this.shots.flares(x, SHOT_Y, y, -dx, -dy, SPLASH[gun]);
+    const up = Math.floor(y - 0.1) * this.map.size + Math.floor(x); // a face that looks south, just north of here
+    if (dy < 0 && this.solid(up)) this.marks.burn(x, Math.floor(y - 0.1) + 1, SHOT_Y, SPLASH[gun] * 0.3);
+  }
   /** What there is to see of an invisible enemy close by: the floor bends at about (x, y), in one of three strengths, until
    *  it hasn't been told of for a moment. `id`: the row's own number; nothing here says who, what or whose he is. */
   shimmer(id: string, x: number, y: number, strength: 1 | 2 | 3): void { this.shimmers.set(id, x, y, strength); }

@@ -3,8 +3,8 @@
 import type { GunName } from "./siegeArtGuns";
 
 export type SiegeItem = GunName | "energy-core" | "blade" | "grenade" | "vest" | "combat" | "plate" | "medkit" | "injector" | "welder" | "turret-gun" | "turret-rocket" | "barricade" | "sensor" | "car"
-  | "ammo-rifle" | "ammo-battle" | "ammo-smg" | "ammo-shotgun" | "ammo-hmg" | "ammo-plasma" | "rocket";
+  | "ammo-rifle" | "ammo-battle" | "ammo-smg" | "ammo-shotgun" | "ammo-hmg" | "rocket";
 export const SIEGE_ITEMS: readonly SiegeItem[] = ["pistol", "rifle", "battle", "smg", "shotgun", "hmg", "launcher", "plasma", "plasma-rifle", "plasma-carbine", "energy-core", "blade", "grenade", "vest", "combat", "plate",
-  "medkit", "injector", "welder", "turret-gun", "turret-rocket", "barricade", "sensor", "car", "ammo-rifle", "ammo-battle", "ammo-smg", "ammo-shotgun", "ammo-hmg", "ammo-plasma", "rocket"];
+  "medkit", "injector", "welder", "turret-gun", "turret-rocket", "barricade", "sensor", "car", "ammo-rifle", "ammo-battle", "ammo-smg", "ammo-shotgun", "ammo-hmg", "rocket"];
 /** the picture of an item, under the site's base path */
 export const siegeItemUrl = (i: SiegeItem, base = import.meta.env.BASE_URL): string => `${base}siege/items/${i}.webp`;

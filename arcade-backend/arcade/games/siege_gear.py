@@ -39,6 +39,7 @@ class Pack:
         self.spent = 0  # what that cost the last time
         self.works: dict = dict.fromkeys(D.BUILDS, 0)  # turrets and barricades he carries; only an engineer has them with him
         self.gift = self.out = 0  # gun turrets on him that cost nothing; his that stand
+        self.owed = False  # the turret of this life waits until he can carry it
         self.armour = ""
         self.job, self.carried, self.hold, self.v = "", [], 0, 0
         self.set_job(job)
@@ -87,7 +88,11 @@ class Pack:
 
     def _turrets(self, life: bool) -> int:
         """So many gun turrets he still gets for nothing: one in each life, and in a safe area when he has none left, on him or standing."""
-        return max(0, self.j.builds - self.works["turret-gun"]) if self.j.builds and (life or not self.out) and "turret-gun" not in self.fewer else 0
+        return max(0, self.j.builds - self.works["turret-gun"]) if self.j.builds and (life or self.owed or not self.out) and "turret-gun" not in self.fewer else 0
+
+    def _fits(self, n: int) -> int:
+        """So many of those that don't put him over his limit: the rest waits for the next safe area where they fit."""
+        return max(0, min(n, int((self.j.limit + 1e-6 - self.weight()) / D.BUILDS["turret-gun"].kg))) if n else 0
 
     def use(self, key: str) -> bool:
         """He puts one down. Whether it had cost nothing."""
@@ -109,14 +114,16 @@ class Pack:
             if g.spare < 0:
                 g.ammo = g.w.magazine
         self.grenades, self.kits = max(self.grenades, self.free("grenade")), max(self.kits, self.free("medkit"))
-        n = self._turrets(life)
+        due = self._turrets(life)
+        n = self._fits(due)
+        self.owed = n < due
         self.works["turret-gun"] += n
         self.gift += n
         self.v += 1
 
     def short(self) -> bool:
         """Is anything of that missing?"""
-        return self.grenades < self.free("grenade") or self.kits < self.free("medkit") or self._turrets(False) > 0 or any(
+        return self.grenades < self.free("grenade") or self.kits < self.free("medkit") or self._fits(self._turrets(False)) > 0 or any(
             g.spare < 0 and g.ammo < g.w.magazine for g in (self.guns[k] for k in self.carried))
 
     # ---------------------------------------------------------------- ammo
@@ -219,7 +226,7 @@ class Pack:
 
     def take(self, key) -> bool:
         """He puts on, or picks up, something that is his. Of the large guns he carries one: the other stays behind."""
-        if not isinstance(key, str) or not self.has(key):
+        if not isinstance(key, str) or not key or not self.has(key):
             return False
         if key in D.ARMOUR:
             self.armour = key
@@ -236,7 +243,7 @@ class Pack:
 
     def put(self, key) -> bool:
         """He leaves something behind: a gun or armour stays his, one grenade, medkit or magazine is gone."""
-        if not isinstance(key, str) or not self.count(key) or key == "pistol":
+        if not isinstance(key, str) or not key or not self.count(key) or key == "pistol":
             return False
         if key == self.armour:
             self.armour = ""
@@ -279,7 +286,7 @@ class Pack:
 
     def offers(self) -> list:
         """What one click buys now, or leaves behind ("-smg"): [(name, [what])]. The first ready-made set that isn't complete, or those of it that he chooses
-        from, each after the ammo he lacks. Nothing in it puts him over his limit."""
+        from, each after the ammo he lacks for the guns he keeps. Nothing in it puts him over his limit."""
         ammo, out, of = self.lacks(), [], None
         mine = {group for _, want, group in sets(self.job) if group and any(k in self.bought for k in want)}  # he has chosen there
         for name, want, group in sets(self.job):
@@ -287,19 +294,22 @@ class Pack:
                 break
             if group in mine and not any(k in self.bought for k in want):
                 continue
-            new, kg = [], self.weight() + sum(map(self.adds, ammo))
+            # no ammo for a gun that this replaces or leaves behind
+            swaps = any(n and k in D.WEAPONS and D.WEAPONS[k].main and self.sells(k) for k, n in want.items())
+            need = [a for a in ammo if not (want.get(AMMO[a]) == 0 or swaps and D.WEAPONS[AMMO[a]].main)]
+            new, kg = [], self.weight() + sum(map(self.adds, need))
             for k, n in want.items():
                 if k in D.ARMOUR and self.armour and D.ARMOUR[self.armour].n > D.ARMOUR[k].n:
                     continue  # he wears better
                 if not n and self.count(k):
                     kg -= self.drops(k)
                     new.append(f"-{k}")
-                for _ in range(n - self.count(k) - ammo.count(k)):
+                for _ in range(n - self.count(k) - need.count(k)):
                     if self.sells(k) and kg + self.adds(k) <= self.j.limit:
                         kg += self.adds(k)
                         new.append(k)
             if any(k[0] != "-" for k in new):
-                out.append((name, ammo + new))
+                out.append((name, need + new))
                 of = group
         return out or ([("Ammo", ammo)] if ammo else [])
 

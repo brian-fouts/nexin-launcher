@@ -779,7 +779,7 @@
 .sg-set:hover { background: linear-gradient(#6d9057, #4d6e37 60%, #3c5425); } .sg-set-name { font: 700 17px/1 var(--hud-serif); white-space: nowrap; } .sg-set-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-set-cost { font-size: 16px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sg-set.poor, .sg-set.done { cursor: default; background: linear-gradient(#45474b, #333538 60%, #2a2c2f); border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); color: var(--hud-dim); }
-.sg-sets { display: flex; gap: 8px; } .sg-sets .sg-set { flex: 1 1 0; min-width: 0; } .sg-set[hidden], .sg-ammo[hidden] { display: none; }
+.sg-sets { display: flex; gap: 8px; } .sg-sets .sg-set { flex: 1 1 0; min-width: 0; } .sg-sets .sg-set + .sg-set { flex-grow: 1.35; } .sg-set[hidden], .sg-ammo[hidden] { display: none; }
 .sg-ammo { display: flex; align-items: center; gap: 14px; height: 28px; margin-bottom: 4px; }
 .sg-load, .sg-auto { height: 28px; box-sizing: border-box; cursor: pointer; color: #f6efdc; text-shadow: var(--hud-text-shadow); font: 600 13px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .sg-load { padding: 0 12px; background: linear-gradient(#5f7f4b, #43602f 60%, #34491f); border: 2px solid; border-color: #9dbd80 #6f9254 #2c3f19 #6f9254; border-radius: var(--hud-radius); } .sg-load:hover { background: linear-gradient(#6d9057, #4d6e37 60%, #3c5425); }

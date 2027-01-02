@@ -1,29 +1,31 @@
 // Nexin Siege's sounds (docs/art/nexin-siege.md "Sounds"): its own recorded clips, fetched when a match opens and by no
 // other game. Only what happens on screen is heard, louder when near; with many guns going, yours first, then the
 // loudest (audio.ts holds MAX_VOICES at once, and would otherwise drop the oldest). Places are map metres.
-import { audioCtx, loadClips, loopVoice, play, type LoopVoice } from "../audio";
-import type { GunName } from "./siegeArtGuns";
+import { audioCtx, loadClips, loopVoice, play, stopGroup, type LoopVoice } from "../audio";
+import { isEnergy, type GunName } from "./siegeArtGuns";
 import { hear, type Rect } from "../games/escapeSound";
 
 /** name: how many takes there are of it */
 export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
   battle: 2, smg: 2, shotgun: 2, hmg: 2, pistol: 2, launch: 2, boom: 2, throw: 1, bounce: 2, heal: 1,
   weld: 2, lock: 3, turn: 2, turret: 2, wreck: 2, crash: 1,
-  plasma: 2, burst: 2, blade: 2, veil: 1, unveil: 1,
+  plasma: 2, burst: 2, burner: 3, torch: 3, sizzle: 3, empty: 2, blade: 2, veil: 1, unveil: 1,
   work: 3, carstart: 1, cargun: 2, skid: 1, hatch: 1, carwreck: 1 } as const;
 export type SiegeSound = keyof typeof TAKES;
 const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
 /** Never in audio.ts FILES: loaded by SiegeSounds.load. */
-export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_reload_short", "ns_reload_long", "ns_buy", "ns_count", "ns_caridle", "ns_cardrive"];
+export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_reload_short", "ns_reload_long", "ns_recharge", "ns_recharge_long", "ns_buy", "ns_count", "ns_caridle", "ns_cardrive"];
 const ANY = Object.fromEntries((Object.keys(TAKES) as SiegeSound[]).map((k) => [k, takes(k).join("|")])) as Record<SiegeSound, string>;
 /** loudness of each beside the shot */
 export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5, die: 0.55, steel: 0.2, dirt: 0.2,
   battle: 0.55, smg: 0.36, shotgun: 0.6, hmg: 0.48, pistol: 0.4, launch: 0.6, boom: 0.85, throw: 0.25, bounce: 0.3, heal: 0.35,
   weld: 0.3, lock: 0.4, turn: 0.3, turret: 0.42, wreck: 0.8, crash: 0.5,
-  plasma: 0.6, burst: 0.45, blade: 0.45, veil: 0.35, unveil: 0.35,
+  plasma: 0.6, burst: 0.45, burner: 0.46, torch: 0.36, sizzle: 0.3, empty: 0.4, blade: 0.45, veil: 0.35, unveil: 0.35,
   work: 0.6, carstart: 0.5, cargun: 0.6, skid: 0.4, hatch: 0.4, carwreck: 1 };
 /** what each gun fires with */
-export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "plasma", "plasma-carbine": "plasma" };
+export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "burner", "plasma-carbine": "torch" };
+/** what plasma of each gun sounds like where it lands */
+export const LANDS: Partial<Record<GunName, SiegeSound>> = { plasma: "burst", "plasma-rifle": "sizzle", "plasma-carbine": "sizzle" };
 /** seconds others' longer sounds hold one of the voices */
 const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1, work: 0.9, carstart: 1.6, skid: 1, carwreck: 2 };
 /** s: between two sounds of a workshop where a car is being built, however many work there */
@@ -44,12 +46,16 @@ const T = 1.5;
 export const A_FRAME = 2, AT_ONCE = 5;
 type Ask = { k: SiegeSound; gain: number; pan: number; mine: boolean };
 type Engine = { gain: number; pan: number; u: number; seen: number; idle: LoopVoice | null; drive: LoopVoice | null; on: number; skid: number };
-type Play = (name: string, o: { vol: number; pan?: number; gap?: number }) => void;
+type Play = (name: string, o: { vol: number; pan?: number; gap?: number; group?: string; exact?: boolean }) => void;
+/** your own reload: only one sounds, and it can be cut short */
+const HANDS = "ns_hands";
+/** s: how fast a reload that was cut short dies away. The switch that closes at its end means "ready": then it is never heard */
+export const CUT_S = 0.15;
 
 export class SiegeSounds {
   private x = 0; private y = 0; private view: Rect = [0, 0, 0, 0]; private asks: Ask[] = []; private ends: number[] = [];
   private welds = new Map<string, number>(); private t = 0; private asked = false;
-  constructor(private out: Play = play, private load: (n: readonly string[]) => Promise<void> = loadClips, private loop: (n: string) => LoopVoice | null = loopVoice) {}
+  constructor(private out: Play = play, private load: (n: readonly string[]) => Promise<void> = loadClips, private loop: (n: string) => LoopVoice | null = loopVoice, private hush: (group: string, s: number) => void = stopGroup) {}
   private engines = new Map<string, Engine>();
   /** where you are and half of what you see, each frame (as SiegeScene.look) */
   ear(x: number, y: number, halfW: number, halfH: number): void { this.x = x; this.y = y; this.view = [x - halfW, y - halfH, x + halfW, y + halfH]; }
@@ -61,6 +67,10 @@ export class SiegeSounds {
   step(x: number, y: number, steel: boolean, mine = false): void { this.at(steel ? "steel" : "dirt", x, y, mine); }
   /** a gun fired at (x, y): the crack, boom or thump of that gun */
   gun(g: GunName, x: number, y: number, mine = false): void { this.at(SHOT[g], x, y, mine); }
+  /** an energy gun's shot lands at (x, y) */
+  lands(g: GunName, x: number, y: number, mine = false): void { this.at(LANDS[g] ?? "burst", x, y, mine); }
+  /** you pull the trigger and there is no charge left */
+  empty(): void { this.at("empty", this.x, this.y, true); }
   /** an engineer at work on (x, y): call it every frame while he is, it repeats by itself (`id`: his) */
   weld(id: string, x: number, y: number, mine = false): void { if (this.t - (this.welds.get(id) ?? -9) < WELD_S) return; this.welds.set(id, this.t); this.at("weld", x, y, mine); }
   /** people at work on a car at (x, y): every frame while they are, it repeats by itself (`id`: the car's). Heard farther than other things. */
@@ -89,8 +99,10 @@ export class SiegeSounds {
   stop(): void { for (const e of this.engines.values()) { e.idle?.stop(); e.drive?.stop(); } this.engines.clear(); }
   /** you go invisible, or can be seen again: for your own ears only, nobody else is told */
   veil(on: boolean): void { this.at(on ? "veil" : "unveil", this.x, this.y, true); }
-  /** your own reload, as long as the hands take (`s`, GUN_ART[gun].reload) */
-  reload(s = 2): void { this.out(s < 1.6 ? "ns_reload_short" : s > 3 ? "ns_reload_long" : "ns_reload", { vol: 0.45 }); }
+  /** your own reload, as long as the hands take (`s`, GUN_ART[gun].reload); say which gun, and an energy gun is heard charging */
+  reload(s = 2, g?: GunName): void { if (g && isEnergy(g)) return this.out(s > 3 ? "ns_recharge_long" : "ns_recharge", { vol: 0.4, group: HANDS, exact: true }); this.out(s < 1.6 ? "ns_reload_short" : s > 3 ? "ns_reload_long" : "ns_reload", { vol: 0.45, group: HANDS }); }
+  /** it ended before its time: you ran, took another gun, looked through the scope or died */
+  cut(): void { this.hush(HANDS, CUT_S); }
   /** something bought: you alone hear it */
   buy(): void { this.out("ns_buy", { vol: 0.5 }); }
   /** a flag taken or dropped, for everyone in the match: the shaken flag the owner approved */

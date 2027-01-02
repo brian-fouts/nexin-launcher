@@ -7,14 +7,14 @@ import { MOVE, walkStep } from './siegeSoldierMotion'
 import { SHOT_S, SiegeSoldier, loadSoldier, type SoldierArt } from './siegeSoldier'
 import { GAME_PX, SiegeFlag, SiegeLight, aimCamera, kitMeshes, loadKit, type KitMaterials } from './siegeKit'
 import { FLY, flyStep, socket } from './siegeKitFlag'
-import { GUN_ART, THROW_OUT, type FlyerName, type SoldierClass } from './siegeArtGuns'
+import { GUN_ART, THROW_OUT, isEnergy, type FlyerName, type SoldierClass } from './siegeArtGuns'
 import { SiegeBlasts, SiegeFlyers } from './siegeArtBlasts'
 import { BUILT_KINDS, SiegeBuilts, loadBuilt } from './siegeKitBuilt'
 import { FLAME, HULL_TOP, OVER_HULL, SiegeCars, loadCar, type CarSeat } from './siegeArtCar'
 import { FLAG_AT, PAINT, box, buildBase, buildRoom, ground, newKit } from './siegeKitGeometry'
-import { SiegeShots } from './siegeArtShots'
+import { DROP, SPLASH, SiegeShots, type EnergyGun } from './siegeArtShots'
 import { SiegeShimmers, bends } from './siegeKitShimmer'
-import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, BUILT_S, builtAt, CLASS_GUNS, HAS_FLAG, OVER, actionsOf, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, keysAt, shotWay, tourKeys, type BuiltAction, type SoldierAction, type SoldierGait, CAR_ACTIONS, CAR_GAITS, CAR_LABELS, CAR_S, carAt, carStep, lapKeys, type CarAction, type Driven } from './siegeArtScript'
+import { ACTION_S, DROP_GUN, BUILT_ACTIONS, BUILT_LABELS, BUILT_S, builtAt, CLASS_GUNS, HAS_FLAG, OVER, actionsOf, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, keysAt, shotWay, tourKeys, type BuiltAction, type SoldierAction, type SoldierGait, CAR_ACTIONS, CAR_GAITS, CAR_LABELS, CAR_S, carAt, carStep, lapKeys, type CarAction, type Driven } from './siegeArtScript'
 
 export type SiegeView = 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'car' | 'room'
 const STEP = 1 / 60
@@ -141,9 +141,9 @@ export class SiegeStage {
     this.finish('interrupted')
     this.acting = verb; this.actT = 0; this.shotAt = 0
     for (const m of this.men) {
-      m.s.setKit(this.cls, verb === 'rocket' ? 'launcher' : verb === 'plasma' || verb === 'scope' ? 'plasma' : undefined)
+      m.s.setKit(this.cls, verb === 'rocket' ? 'launcher' : verb === 'plasma' || verb === 'scope' ? 'plasma' : verb === 'drops' || verb === 'recharge' ? DROP_GUN(this.cls) : undefined)
       const a = m.s.motion.aim, fx = Math.sin(a), fz = Math.cos(a)
-      if (verb === 'reload') m.s.reload()
+      if (verb === 'reload' || verb === 'recharge') m.s.reload()
       if (verb === 'throw') m.s.throws()
       if (verb === 'stab') m.s.stabs()
       if (verb === 'hit') this.strike(m, -fx, -fz)
@@ -176,10 +176,10 @@ export class SiegeStage {
     // every weapon, one after another, in each armour: a few shots from each
     const all = CLASS_GUNS[this.cls], each = ACTION_S.guns / all.length, g = Math.min(all.length - 1, Math.floor(this.actT / each))
     if (this.acting === 'guns') for (const m of this.men) m.s.setKit(this.cls, all[g], (g % 3) as 0 | 1 | 2)
-    const until = this.acting === 'rocket' ? 0.7 : this.acting === 'plasma' || this.acting === 'scope' ? 2.4 : this.acting === 'guns' ? (g + 1) * each - 0.35 : ACTION_S.attack - 0.3
+    const until = this.acting === 'rocket' ? 0.7 : this.acting === 'plasma' || this.acting === 'scope' || this.acting === 'drops' ? 2.4 : this.acting === 'guns' ? (g + 1) * each - 0.35 : ACTION_S.attack - 0.3
     if (this.acting === 'stab' && this.actT - dt < 1 && this.actT >= 1) for (const m of this.men) m.s.stabs()
-    const bolt = this.acting === 'plasma' || this.acting === 'scope', fire = (shooting || this.acting === 'rocket' || (bolt && this.actT > (this.acting === 'scope' ? 1.2 : 0.3)) || (this.acting === 'guns' && this.actT > g * each + 0.45)) && this.actT >= Math.max(this.shotAt, this.acting === 'rocket' ? 0.5 : 0) && this.actT < until && this.men[0].s.ready
-    if (fire) this.shotAt = this.actT + (this.acting === 'rocket' ? 9 : this.men[0].s.gunName === 'plasma' ? 2.5 : this.cls === 'heavy' || this.men[0].s.gunName === 'pistol' ? 0.25 : this.men[0].s.gunName === 'shotgun' || this.men[0].s.gunName === 'launcher' ? 1.1 : this.men[0].s.gunName === 'battle' ? 0.4 : SHOT_S)
+    const bolt = this.acting === 'plasma' || this.acting === 'scope' || this.acting === 'drops', fire = (shooting || this.acting === 'rocket' || (bolt && this.actT > (this.acting === 'scope' ? 1.2 : 0.3)) || (this.acting === 'guns' && this.actT > g * each + 0.45)) && this.actT >= Math.max(this.shotAt, this.acting === 'rocket' ? 0.5 : 0) && this.actT < until && this.men[0].s.ready
+    if (fire) this.shotAt = this.actT + (this.acting === 'rocket' ? 9 : this.men[0].s.gunName === 'plasma' ? 2.5 : this.men[0].s.gunName === 'plasma-rifle' ? 1 / 3 : this.men[0].s.gunName === 'plasma-carbine' ? 0.2 : this.cls === 'heavy' || this.men[0].s.gunName === 'pistol' ? 0.25 : this.men[0].s.gunName === 'shotgun' || this.men[0].s.gunName === 'launcher' ? 1.1 : this.men[0].s.gunName === 'battle' ? 0.4 : SHOT_S)
     this.men.forEach((m, i) => {
       let k = { x: 0, z: 0, aim: m.s.motion.aim, sprint: false as boolean | undefined }
       if (!this.dead) {
@@ -193,10 +193,11 @@ export class SiegeStage {
       walkStep(m, dt, top ? k.x : 0, top ? k.z : 0, k.aim, top)
       if (fire) m.s.shot()
       m.s.update(dt, m.x, m.z, m.vx, m.vz, k.aim, { sprint: k.sprint, firing: shooting, scope: this.acting === 'scope' && this.actT < 3, blade: this.acting === 'stab', heal, over, pushX: k.x, pushZ: k.z })
+      m.s.glow()
       if (heal === 'welder') this.sparks(m, dt)
       if (fire) this.launch(m)
       this.fly(m, i); this.lance(m, i, fire); this.veil(m, i)
-      if (fire && m.s.gunName !== 'launcher' && m.s.gunName !== 'plasma') { const b = m.s.barrel, p = m.s.muzzle; this.shots.fire(p.x, p.y, p.z, b.x, b.z, this.view === 'room' ? shotWay(p.x, p.z, b.x, b.z, 12) : 7) }
+      if (fire && m.s.gunName !== 'launcher' && !isEnergy(m.s.gunName)) { const b = m.s.barrel, p = m.s.muzzle; this.shots.fire(p.x, p.y, p.z, b.x, b.z, this.view === 'room' ? shotWay(p.x, p.z, b.x, b.z, 12) : 7) }
       const carry = this.view === 'room' ? (i === 0 ? this.gait === 'tour' && HAS_FLAG(this.next) : i === 2) : this.acting === 'carry'
       m.flag.root.visible = carry
       if (carry) { // as the game flies it (siegeCrowd.ts): to a side or up the screen, never down over him
@@ -208,7 +209,7 @@ export class SiegeStage {
     for (const e of this.extra) { e.flag.root.visible = e.state !== 'planted' || !(this.gait === 'tour' && HAS_FLAG(this.next)); e.flag.update(e.state, e.x, e.state === 'planted' ? 0.2 : 0, e.z, e.dx, e.dz, this.t, dt) }
     this.shots.update(dt, (x, y, z, dx, dz) => { if (this.view === 'room') this.shots.spray(x, y, z, -dx, -dz, 'spark') })
     this.blasts.update(dt); this.flyers.update()
-    const far = this.acting === 'throw' || this.acting === 'rocket' || this.acting === 'plasma' || this.acting === 'scope', e = 1 - Math.exp(-dt * 9), aim = this.men[0].s.motion.aim
+    const far = this.acting === 'throw' || this.acting === 'rocket' || this.acting === 'plasma' || this.acting === 'scope' || this.acting === 'drops', e = 1 - Math.exp(-dt * 9), aim = this.men[0].s.motion.aim
     this.wide += ((far ? 3.8 : this.acting === 'carry' ? 1.8 : 1) - this.wide) * e
     this.offX += ((far ? Math.sin(aim) * 3.6 : 0) - this.offX) * e; this.offZ += ((far ? Math.cos(aim) * (this.cls === 'infiltrator' ? 2 : 3.6) : 0) - this.offZ) * e
     if (this.acting && this.actT >= ACTION_S[this.acting as SoldierAction]) { this.finish('done'); this.onState() }
@@ -290,8 +291,15 @@ export class SiegeStage {
   }
   /** the plasma bolt: out of his muzzle at the speed it flies in the game, and its burst */
   private bolts: Record<number, { x: number; y: number; z: number; dx: number; dz: number; t: number }> = {}
+  private drops: { x: number; y: number; z: number; dx: number; dz: number; t: number; gun: EnergyGun }[] = []
   private lance(m: Man, i: number, fire: boolean): void {
     if (fire && m.s.gunName === 'plasma') { const p = m.s.muzzle, b = m.s.barrel; this.bolts[i] = { x: p.x, y: p.y, z: p.z, dx: b.x, dz: b.z, t: 0 }; this.shots.flares(p.x, p.y, p.z, b.x, b.z) }
+    if (fire && (m.s.gunName === 'plasma-rifle' || m.s.gunName === 'plasma-carbine')) { const p = m.s.muzzle, b = m.s.barrel; this.drops.push({ x: p.x, y: p.y, z: p.z, dx: b.x, dz: b.z, t: 0, gun: m.s.gunName }); this.shots.flares(p.x, p.y, p.z, b.x, b.z, GUN_ART[m.s.gunName].flash) }
+    if (!i) this.drops = this.drops.filter((f) => {
+      f.t += STEP; const d = f.t * DROP.speed, x = f.x + f.dx * d, z = f.z + f.dz * d
+      if (d < 7) this.shots.drop(x, f.y, z, f.dx, f.dz, d, f.gun); else this.shots.flares(x, f.y, z, -f.dx, -f.dz, SPLASH[f.gun])
+      return d < 7
+    })
     const f = this.bolts[i]; if (!f) return
     f.t += STEP; const d = f.t * 13, k = Math.min(1, d / 4), y = f.y + (1.25 - f.y) * k
     if (d < 7.5) this.shots.bolt(f.x + f.dx * d, y, f.z + f.dz * d, f.dx, f.dz, d); else { this.shots.flares(f.x + f.dx * d, y, f.z + f.dz * d, -f.dx, -f.dz, 1.5); delete this.bolts[i] }

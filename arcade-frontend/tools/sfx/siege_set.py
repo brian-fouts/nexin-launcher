@@ -44,6 +44,12 @@ SOURCES = {
     "415960": "high-voltage-discharge-1.wav, follytowers",
     "855840": "Whoosh - 60cm ish stick Best-of - Multitake Stereo, Sadiquecat",
     "701647": "Fabric Flapping, IENBA",
+    # step 6b: the plasma rifle, the carbine and the energy core
+    "256510": "Gas Start, HunteR4708",
+    "197800": "Chalumeau.wav, rombart",
+    "396240": "Welding_Electric Sparks.wav, weaveofkev",
+    "262510": "Gym Lights Powering Up, OBXJohn",
+    "688743": "Big switch, Video-Beb",
     # plan step 7: the workshop and the armoured car
     "616811": "121031 Truck engine start, pull away on urban residential street, Toronto.wav, TRP",
     "435656": "FORD LTL 9000_engine start and idle.wav, YellowJacketStudios",
@@ -188,6 +194,36 @@ CLIPS.update({
     "ns_burst1": plasma(26.56, 1.28, 0.5, ("516914", 0.31, 1.2, 0.8, (50, 800), 0, 0)), "ns_burst2": plasma(9.56, 0.6, 0.48, ("516914", 0.31, 1.2, 0.7, (50, 800), 0, 0)),
     "ns_blade1": blade(18.85, 0.62, 1.25), "ns_blade2": blade(9.58, 0.68, 6.66),
     "ns_veil1": cloth(3.82, 4.57, 0.7), "ns_unveil1": cloth(5.6, 6.3, 0.78),
+})
+
+# step 6b. A gas ring catching is the plasma rifle's shot, a blowtorch's first puff and a soft push under it; the carbine's is
+# shorter and lighter, not higher. It lands with the wet spit of a weld. Charging: a hall's big lamps humming up until their
+# switch falls home, as long as the hands take. No charge left: the same kind of switch, dull.
+
+
+def burner(r, puff, body, n=0.34, lufs=-19.5, bdb=-7):
+    return dict(layers=[("256510", 2.8, 3.02, r, (90, 3000), 0, 0), ("197800", puff, puff + 0.3, 0.9, (350, 2600), 1, 0), body + (bdb, 0)],
+                eq=[(40, 75, -6), (400, 1400, 6), (2000, None, -3)], max=n, fade=n * 0.55, lufs=lufs, rate=64000)
+
+
+def sizzle(a, b, r):
+    return dict(layers=[("396240", a, a + 0.24, r, (300, 2600), 4, 0), ("438496", b, b + 0.3, 0.7, (250, 2200), 0, 0), ("197800", 34.6, 34.8, 0.7, (70, 700), 3, 0)],
+                eq=[(500, 1400, 2), (1900, None, -4)], max=0.34, fade=0.2, lufs=-23, rate=64000)
+
+
+def hum(at, swell):  # swell: (rate, db, second it comes in); the switch falls `at`
+    return dict(layers=[*(("262510", 0.05, 0.05 + min(3.6, (at - s) * r + 0.1), r, (170, 1300), db + 4, s) for r, db, s in swell),
+                        ("262510", 7.1, 7.75, 0.8, (55, 1300), -9, at), ("749711", 8.57, 8.95, 0.75, (70, 800), -6, at)],
+                eq=[(300, 900, 7), (1300, None, -6)], max=at + 0.42, fade=0.3, lufs=-23, rate=64000)
+
+
+CLIPS.update({
+    "ns_burner1": burner(0.8, 34.6, ("516914", 0.31, 0.8, 1.0, (50, 420))), "ns_burner2": burner(0.72, 35.75, ("516914", 0.31, 0.8, 0.9, (50, 420))), "ns_burner3": burner(0.86, 34.52, ("249298", 7.86, 8.4, 0.9, (50, 420))),
+    "ns_torch1": burner(1.0, 34.6, ("249298", 7.86, 8.3, 1.0, (60, 420)), 0.3, -21.5, -11), "ns_torch2": burner(0.9, 34.64, ("249298", 3.95, 4.4, 1.0, (60, 420)), 0.3, -21.5, -11), "ns_torch3": burner(0.84, 34.56, ("249298", 7.86, 8.3, 0.9, (60, 420)), 0.3, -21.5, -11),
+    "ns_sizzle1": sizzle(1.6, 1.28, 0.6), "ns_sizzle2": sizzle(1.95, 0.58, 0.58), "ns_sizzle3": sizzle(1.62, 1.42, 0.5),
+    "ns_recharge": hum(2.08, ((1.0, 0, 0.0), (1.12, 1, 0.7), (1.25, 3, 1.25))), "ns_recharge_long": hum(3.58, ((0.85, 0, 0.0), (1.0, 1, 1.0), (1.12, 2, 1.9), (1.25, 4, 2.6))),
+    "ns_empty1": dict(layers=[("688743", 0.235, 0.7, 0.6, (160, 1500), 2, 0), ("749711", 8.57, 8.95, 0.7, (70, 800), 0, 0)], eq=[(250, 700, 4), (1300, None, -6)], max=0.36, fade=0.2, lufs=-24, rate=64000),
+    "ns_empty2": dict(layers=[("688743", 0.235, 0.7, 0.54, (160, 1500), 2, 0), ("749711", 11.33, 11.7, 0.7, (70, 800), 0, 0)], eq=[(250, 700, 4), (1300, None, -6)], max=0.36, fade=0.2, lufs=-24, rate=64000),
 })
 
 # plan step 7. The car: a big diesel starting, standing and pulling (the last two run on without a seam), its gun, tyres

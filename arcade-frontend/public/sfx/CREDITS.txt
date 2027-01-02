@@ -503,6 +503,32 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     the same spark and arc, slower still, with a small blast under them; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_burst2.mp3: "high-voltage-discharge-1.wav" by follytowers, https://freesound.org/s/415960/, CC0 + "G32-12-Arc Welding.wav" by craigsmith, https://freesound.org/s/438496/, CC0 + "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0
     the same spark and arc, slower still, with a small blast under them; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_burner1.mp3: "Gas Start" by HunteR4708, https://freesound.org/s/256510/, CC0 + "Chalumeau.wav" by rombart, https://freesound.org/s/197800/, CC0 + "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0
+    a gas ring catching and a blowtorch's first puff, slowed, on a soft push; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_burner2.mp3: "Gas Start" by HunteR4708, https://freesound.org/s/256510/, CC0 + "Chalumeau.wav" by rombart, https://freesound.org/s/197800/, CC0 + "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0
+    a gas ring catching and a blowtorch's first puff, slowed, on a soft push; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_burner3.mp3: "Gas Start" by HunteR4708, https://freesound.org/s/256510/, CC0 + "Chalumeau.wav" by rombart, https://freesound.org/s/197800/, CC0 + "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/, CC0
+    a gas ring catching and a blowtorch's first puff, slowed, on a soft push; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_torch1.mp3: "Gas Start" by HunteR4708, https://freesound.org/s/256510/, CC0 + "Chalumeau.wav" by rombart, https://freesound.org/s/197800/, CC0 + "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/, CC0
+    the same fire, shorter and lighter; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_torch2.mp3: "Gas Start" by HunteR4708, https://freesound.org/s/256510/, CC0 + "Chalumeau.wav" by rombart, https://freesound.org/s/197800/, CC0 + "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/, CC0
+    the same fire, shorter and lighter; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_torch3.mp3: "Gas Start" by HunteR4708, https://freesound.org/s/256510/, CC0 + "Chalumeau.wav" by rombart, https://freesound.org/s/197800/, CC0 + "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/, CC0
+    the same fire, shorter and lighter; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_sizzle1.mp3: "Welding_Electric Sparks.wav" by weaveofkev, https://freesound.org/s/396240/, CC0 + "G32-12-Arc Welding.wav" by craigsmith, https://freesound.org/s/438496/, CC0 + "Chalumeau.wav" by rombart, https://freesound.org/s/197800/, CC0
+    a weld's wet spit, slowed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_sizzle2.mp3: "Welding_Electric Sparks.wav" by weaveofkev, https://freesound.org/s/396240/, CC0 + "G32-12-Arc Welding.wav" by craigsmith, https://freesound.org/s/438496/, CC0 + "Chalumeau.wav" by rombart, https://freesound.org/s/197800/, CC0
+    a weld's wet spit, slowed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_sizzle3.mp3: "Welding_Electric Sparks.wav" by weaveofkev, https://freesound.org/s/396240/, CC0 + "G32-12-Arc Welding.wav" by craigsmith, https://freesound.org/s/438496/, CC0 + "Chalumeau.wav" by rombart, https://freesound.org/s/197800/, CC0
+    a weld's wet spit, slowed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_recharge.mp3: "Gym Lights Powering Up" by OBXJohn, https://freesound.org/s/262510/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    a hall's big lamps humming up, then their switch falls home; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_recharge_long.mp3: "Gym Lights Powering Up" by OBXJohn, https://freesound.org/s/262510/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    the same, as long as it takes; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_empty1.mp3: "Big switch" by Video-Beb, https://freesound.org/s/688743/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    a big switch, dull; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_empty2.mp3: "Big switch" by Video-Beb, https://freesound.org/s/688743/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    a big switch, dull; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_blade1.mp3: "Whoosh - 60cm ish stick Best-of - Multitake Stereo" by Sadiquecat, https://freesound.org/s/855840/, CC0 + "Fabric Flapping" by IENBA, https://freesound.org/s/701647/, CC0
     a stick swung through the air slowed to 0.6-0.7 and a flap of cloth; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_blade2.mp3: "Whoosh - 60cm ish stick Best-of - Multitake Stereo" by Sadiquecat, https://freesound.org/s/855840/, CC0 + "Fabric Flapping" by IENBA, https://freesound.org/s/701647/, CC0

@@ -438,10 +438,7 @@
   "price": 100,
   "line": "For all energy guns"
  },
- "off": [
-  "plasma-carbine",
-  "plasma-rifle"
- ],
+ "off": [],
  "turrets": {
   "gun": {
    "n": 3,

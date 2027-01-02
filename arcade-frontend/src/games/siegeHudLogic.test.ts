@@ -49,6 +49,9 @@ describe("the log, the teams and the status", () => {
     expect(statusOf({ ...s, haven: true, money: 400 }, 33)).toEqual({ title: "Safe area: Rifleman", text: "Press B: one click buys all you need. C changes your class" }); // the first thing a new player reads
     expect(statusOf({ ...s, kg: 40 }, 33)).toEqual({ title: "Too heavy: 36% speed", text: "40 of 35 kg, no sprint. Leave something at a shop" }); expect(statusOf({ ...s, kg: 53 }, 33).title).toBe("Too heavy to move");
     for (const q of [{ alive: false, back: 9, pad: 2 }, { haven: true, money: 500 }, { haven: true, kg: 49.5 }, { kg: 49.5 }, { kg: 55.5 }, { haven: true, kg: 55.5 }]) expect(statusOf({ ...s, ...q }, 33).text.length).toBeLessThan(60); // it has to fit at 1280
+    expect(statusOf({ ...s, haven: true, money: 200, fill: 40, set: 360 }, 33).text).toBe("Your ammo is low. Press B: fill up for 40");
+    expect(statusOf({ ...s, last: true, next: "Gun turret" }, 33).text).toBe("Last magazine. A safe area sells more"); expect(statusOf({ ...s, last: true, dry: 10 }, 33).title).toBe("Out of ammo");
+    expect(statusOf({ ...s, alive: false, back: 7.2, fill: 50, auto: true }, 33).title).toBe("Back in 8 s with ammo for 50"); expect(statusOf({ ...s, alive: false, back: 7.2, fill: 50 }, 33).title).toBe("Back in 8 s");
     expect(statusOf({ ...s, heal: 1 }, 33).title).toBe("Healing a teammate");
     expect(statusOf({ ...s, spent: true }, 33)).toEqual({ title: "Out of energy", text: "You can't heal until it has filled up a little" });
     const job = { name: "Gun turret", done: 0.456, health: 0.5 };

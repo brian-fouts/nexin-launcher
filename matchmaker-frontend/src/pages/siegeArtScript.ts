@@ -7,16 +7,19 @@ import type { GunName, SoldierClass } from './siegeArtGuns'
 
 export const SOLDIER_GAITS = ['run', 'strafe', 'brake', 'sprint', 'spin', 'loaded', 'stuck'] as const
 export type SoldierGait = (typeof SOLDIER_GAITS)[number] | 'idle'
-export const SOLDIER_ACTIONS = ['attack', 'guns', 'reload', 'throw', 'rocket', 'heal', 'build', 'plasma', 'stab', 'scope', 'vanish', 'hit', 'carry', 'death', 'fall'] as const
+export const SOLDIER_ACTIONS = ['attack', 'guns', 'reload', 'throw', 'rocket', 'heal', 'build', 'plasma', 'drops', 'recharge', 'stab', 'scope', 'vanish', 'hit', 'carry', 'death', 'fall'] as const
 export type SoldierAction = (typeof SOLDIER_ACTIONS)[number]
-export const SOLDIER_LABELS: Record<string, string> = { run: 'Run, all directions', strafe: 'Strafe left and right', brake: 'Run and stop', sprint: 'Sprint and stop', spin: 'Turn on the spot', loaded: 'Carrying too much', stuck: 'Far too much: stuck', guns: 'Every weapon and armour', throw: 'Throw a grenade', rocket: 'Fire a rocket', heal: 'Heal', build: 'Build and repair', plasma: 'Shoot plasma', stab: 'Attack from behind', scope: 'Use the scope', vanish: 'Turn invisible and back', attack: 'Shoot', reload: 'Reload', hit: 'Get hit', carry: 'Carry the flag', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
-export const ACTION_S: Record<SoldierAction, number> = { attack: 2, guns: 8, reload: 4.3, throw: 2.6, rocket: 2.4, heal: 4, build: 4, plasma: 3, stab: 2, scope: 3.6, vanish: 4, hit: 1.6, carry: 6, death: 1.6, fall: 1.6 }
+export const SOLDIER_LABELS: Record<string, string> = { run: 'Run, all directions', strafe: 'Strafe left and right', brake: 'Run and stop', sprint: 'Sprint and stop', spin: 'Turn on the spot', loaded: 'Carrying too much', stuck: 'Far too much: stuck', guns: 'Every weapon and armour', throw: 'Throw a grenade', rocket: 'Fire a rocket', heal: 'Heal', build: 'Build and repair', plasma: 'Shoot the plasma sniper', drops: 'Shoot the plasma gun', recharge: 'Recharge the plasma gun', stab: 'Attack from behind', scope: 'Use the scope', vanish: 'Turn invisible and back', attack: 'Shoot', reload: 'Reload', hit: 'Get hit', carry: 'Carry the flag', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
+export const ACTION_S: Record<SoldierAction, number> = { attack: 2, guns: 8, reload: 4.3, throw: 2.6, rocket: 2.4, heal: 4, build: 4, plasma: 3, drops: 3, recharge: 4.4, stab: 2, scope: 3.6, vanish: 4, hit: 1.6, carry: 6, death: 1.6, fall: 1.6 }
 
 /** what the buttons show for each class: only the heavy has the launcher, only the engineer builds */
-export const actionsOf = (c: SoldierClass): SoldierAction[] => SOLDIER_ACTIONS.filter((a) => (a !== 'rocket' || c === 'heavy') && (a !== 'build' || c === 'engineer') && (!INFIL.includes(a) || c === 'infiltrator'))
+export const actionsOf = (c: SoldierClass): SoldierAction[] => SOLDIER_ACTIONS.filter((a) => (a !== 'rocket' || c === 'heavy') && (a !== 'build' || c === 'engineer') && (!ENERGY.includes(a) || c !== 'heavy') && (!INFIL.includes(a) || c === 'infiltrator'))
+const ENERGY: readonly SoldierAction[] = ['drops', 'recharge']
+/** the plasma gun of each class that can carry one */
+export const DROP_GUN = (c: SoldierClass): 'plasma-rifle' | 'plasma-carbine' => (c === 'rifleman' ? 'plasma-rifle' : 'plasma-carbine')
 const INFIL: readonly SoldierAction[] = ['plasma', 'stab', 'scope', 'vanish']
 /** the weapons each class can buy or starts with, as "Every weapon" shows them */
-export const CLASS_GUNS: Record<SoldierClass, readonly GunName[]> = { rifleman: ['rifle', 'battle', 'smg', 'shotgun', 'pistol'], heavy: ['hmg', 'launcher', 'battle', 'smg', 'pistol'], medic: ['smg', 'shotgun', 'rifle', 'battle', 'pistol'], engineer: ['smg', 'shotgun', 'rifle', 'battle', 'pistol'], infiltrator: ['plasma', 'smg', 'shotgun', 'pistol'] }
+export const CLASS_GUNS: Record<SoldierClass, readonly GunName[]> = { rifleman: ['rifle', 'battle', 'plasma-rifle', 'smg', 'shotgun', 'pistol'], heavy: ['hmg', 'launcher', 'battle', 'smg', 'pistol'], medic: ['smg', 'shotgun', 'rifle', 'battle', 'plasma-carbine', 'pistol'], engineer: ['smg', 'shotgun', 'rifle', 'battle', 'plasma-carbine', 'pistol'], infiltrator: ['plasma', 'plasma-carbine', 'smg', 'shotgun', 'pistol'] }
 
 /** what the entry of the things he builds plays, in seconds; while nothing plays the turrets turn about */
 export const BUILT_ACTIONS = ['build', 'fire', 'damage', 'destroy'] as const

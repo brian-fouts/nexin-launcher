@@ -7,7 +7,7 @@ import { SHIMMERS, FORGET_S, EASE_S, SiegeShimmers } from "./siegeKitShimmer";
 import { SCOPE_M, SCOPE_V, ScopeView } from "./siegeArtScope";
 import { LANDS_S, UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import type { MapPicture } from "./siegeMapArt";
-import { MARKS, STAIN_S, SiegeMarks } from "./siegeMarks";
+import { BURNS, MARKS, STAIN_S, SiegeMarks } from "./siegeMarks";
 import { CLASSES, ENERGY_GUNS, GUNS, isEnergy } from "./siegeArtGuns";
 import { CAMERA_DOWN, SUN } from "./siegeKit";
 import { PIECE, SHOT_Y, SiegeScene } from "./siegeScene";
@@ -270,6 +270,18 @@ describe("the scene of a match", () => {
     expect(sparks.mock.calls.length).toBeGreaterThan(4); expect(sparks.mock.calls.every((c) => c[5] === "spark")).toBe(true);
     S.wrecked("t0"); S.wrecked("t1", false); S.unbuilt("t2"); S.update(DT); expect(S.builts!.has("t0")).toBe(false); expect(S.builts!.count).toBe(11); // both wrecks still lie there
     for (let i = 3; i < 12; i++) S.unbuilt(`t${i}`); S.men.clear(); sparks.mockRestore(); flash.mockRestore(); S.builts!.clear(); S.update(DT); expect(S.men.full).toBe(NEAR_MEN);
+  });
+  it("has 32 men with plasma guns firing and charging with one draw call more, burns on the walls that leave the stains alone", () => {
+    const kinds = () => S.scene.children.length, n = kinds(), gun = (i: number): "plasma-rifle" | "plasma-carbine" => (i % 2 ? "plasma-rifle" : "plasma-carbine");
+    for (let i = 0; i < 32; i++) S.soldier(`e${i}`, { x: 42 + (i % 8) * 2, y: 46 + Math.floor(i / 8) * 2, vx: 0, vy: 0, a: 0, enemy: i % 2 > 0, cls: "medic", gun: gun(i) });
+    S.look(50, 50, 1280, 720, 28); S.update(DT); for (let i = 0; i < 32; i++) S.fired(`e${i}`);
+    for (let i = 0; i < 130; i++) S.plasma(40 + (i % 20), 46 + Math.floor(i / 20), 1, 0, 2, gun(i));
+    S.update(DT); const shots = (S as unknown as { shots: { root: THREE.Group } }).shots.root.children.map((o) => (o as THREE.InstancedMesh).count);
+    expect(shots).toContain(130); expect(shots).toContain(32); // every drop, every muzzle
+    S.reload("e1"); for (let i = 0; i < 60; i++) S.update(DT);
+    for (let i = 0; i < 200; i++) S.burst(50, 50, 0, -1, "plasma-rifle");
+    S.update(DT); expect(kinds()).toBe(n); expect(BURNS + MARKS).toBeLessThan(100);
+    for (let i = 0; i < 32; i++) S.gone(`e${i}`); S.update(DT);
   });
   it("shows plasma, an enemy's shimmer and a stab with nothing new made", () => {
     const count = () => { let n = 0; S.scene.traverse(() => n++); return n; };
