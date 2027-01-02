@@ -95,7 +95,7 @@ async function win() {
   let n, took = 0, half = false; const t0 = Date.now();
   while (Date.now() - t0 < 150000) {
     n = await act(ann, ...(n && n.flag[3] === n.n ? [50, 58] : n0(ann)), { sprint: true }); ann.flag = n.flag; await act(bo, 40, 50, { fight: false });
-    if (n.flag[3] === n.n && !took) { took = Date.now(); check("Ann takes the flag only once it may be taken", n.t > 20, `${n.t.toFixed(1)} s`); await sleep(500); await ann.shot("w1-ann-has-it"); await bo.shot("w1-bo-sees"); }
+    if (n.flag[3] === n.n && !took) { took = Date.now(); check("Ann takes the flag only once it may be taken", n.t >= 20, `${n.t.toFixed(1)} s`); await sleep(500); await ann.shot("w1-ann-has-it"); await bo.shot("w1-bo-sees"); }
     if (took && !half && n.count > 15) { half = true; await ann.shot("w2-count"); await bo.shot("w2-count-bo"); }
     if (/wins again|won/i.test(await ann.js("document.querySelector('.overlay:not(.hidden)')?.innerText ?? ''"))) break; await sleep(70);
   }

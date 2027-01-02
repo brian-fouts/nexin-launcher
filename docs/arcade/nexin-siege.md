@@ -417,7 +417,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - In the arcade for up to 12 people, alone or in lobby squads, with bots. Riflemen only, map Cinder Basin, one to five flags.
 - Played on this Mac with `scripts/siege-play.mjs` (stand-ins with real keys and mouse): a win by holding the flag for 33 s, a match to
   its (shortened) time limit, a player who leaves and comes back, 12 players with 12 bots, 1280x720 and 1920x1080, 100 ms of ping.
-- 14 matches of bots: 2 to 20 minutes, 3 of them to the limit, about 20 deaths a minute, the flag changing hands every 10 to 20 seconds.
+- 14 matches of bots: 2 to 20 minutes, 2 of them to the limit, about 20 deaths a minute, the flag changing hands every 10 to 25 seconds.
 - **For the owner to judge:** whether slow bullets feel right, and whether a match that bots win within a minute or two is too short.
 
 ### Main risks
