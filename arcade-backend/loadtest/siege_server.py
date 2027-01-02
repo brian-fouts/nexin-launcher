@@ -130,6 +130,7 @@ def game_class(args):
     class Game(siege.Game):
         def __init__(self, settings, rng=None):
             super().__init__(settings, random.Random(args.seed))
+            self.surges = False  # Bug Hunt: everybody was there once
             self.crew: dict = {}  # team -> who of it rides
             self.used: dict = {}  # what people and bots did while it was measured: bought, throw, boom, rocket
             self.mode.unlock, self.mode.need = 0, lambda team: 9999  # the match must not end while it is measured
@@ -220,7 +221,8 @@ def game_class(args):
         def step(self, dt):
             if args.cars:
                 self._crews()
-            if args.scene == "hunt" and len(self.soldiers) - len(self.bots) >= args.people:
+            if args.scene == "hunt" and (self.surges or len(self.soldiers) - len(self.bots) >= args.people):
+                self.surges = True
                 self._surge()
             super().step(dt)
             if args.clouds >= 0:
