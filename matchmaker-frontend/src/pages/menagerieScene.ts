@@ -20,6 +20,7 @@ import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './menagerieLevels'
 import type { SkimmerStage } from './menagerieSkimmer'
 import type { SiegeStage } from './siegeArtStage'
+import type { SiegeNadeStage } from './siegeArtNades'
 import { Beast, type BeastLook } from './fangBeasts'
 import { LIE_FADE } from './fangBeastClips'
 import { PENDING_VIA, VIA_FALLBACK_S } from './animGraph'
@@ -286,18 +287,19 @@ export class MenagerieScene {
 
   /** Skimmer Skirmish's art is 2D (the game's own canvas code, menagerieSkimmer.ts): it replaces the 3D view, so the
    *  page keeps exactly one canvas (art-motion.py films `.mng-view canvas`). */
-  private skimmer: SkimmerStage | SiegeStage | null = null
+  private skimmer: SkimmerStage | SiegeStage | SiegeNadeStage | null = null
   private async showSkimmer(token: number, view: 'eye' | 'geo' | 'platform' | 'power') {
     const { SkimmerStage } = await import('./menagerieSkimmer')
     const st = new SkimmerStage(this.host, view, this.skimmerTeam, () => this.clock.ms())
     return this.openStage(token, st, view === 'platform' ? 'idle' : 'move')
   }
   /** Nexin Siege's own stage: its game camera and light (siegeArtStage.ts). */
-  private async showSiege(token: number, view: 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'car' | 'room', far: boolean) {
+  private async showSiege(token: number, view: 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'car' | 'room' | 'nades', far: boolean) {
+    if (view === 'nades') { const { SiegeNadeStage } = await import('./siegeArtNades'); return this.openStage(token, new SiegeNadeStage(this.host, far, () => this.clock.ms()), 'show') }
     const { SiegeStage } = await import('./siegeArtStage')
     return this.openStage(token, new SiegeStage(this.host, view, far, () => this.clock.ms()), view === 'room' ? 'tour' : view === 'built' ? 'turn' : view === 'car' ? 'drive' : 'strafe')
   }
-  private async openStage(token: number, st: SkimmerStage | SiegeStage, gait: string) {
+  private async openStage(token: number, st: SkimmerStage | SiegeStage | SiegeNadeStage, gait: string) {
     try { await st.load() } catch (e) { st.dispose(); throw e }
     if (token !== this.token) { st.dispose(); return null }
     this.closeSkimmer()

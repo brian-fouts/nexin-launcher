@@ -2,7 +2,8 @@
 import type { BeastKind } from './fangBeasts'
 import type { SoldierWeapon } from './soldierWeapon'
 import { POWER_LABELS, SKIMMER_LABELS } from './menagerieSkimmerLogic'
-import { BUILT_LABELS as SIEGE_BUILT, CAR_LABELS as SIEGE_CAR, SOLDIER_LABELS as SIEGE_LABELS } from './siegeArtScript'
+
+import { NADE_LABELS, BUILT_LABELS as SIEGE_BUILT, CAR_LABELS as SIEGE_CAR, SOLDIER_LABELS as SIEGE_LABELS } from './siegeArtScript'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import { GAME_TILT } from './menagerieFrames'
@@ -100,7 +101,7 @@ export type Creature = {
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
   vehicle?: 'wagon' | 'skimmer' | 'siege'
   /** Nexin Siege's art from the game's own camera (siegeArtStage.ts): the rifleman, or the first base room. */
-  siege?: 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'car' | 'room'
+  siege?: 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'car' | 'room' | 'nades'
   /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, the platform, or the power-ups. */
   skimmer?: 'eye' | 'geo' | 'platform' | 'power'
   /** It carries its owner's colour in the game: the page offers the player colours. */
@@ -308,6 +309,8 @@ export const VEHICLES: Creature[] = [
     review: ['Building: can you tell unfinished from finished? The roof colour comes last', 'Turning and firing; the sensor only turns its dish', 'Damaged: dents, then a plate missing and thin smoke', 'Destroyed: one blast, then a dark wreck', 'Yours in front, the enemy behind: can you tell them apart at real size?'] },
   { id: 'siege-car', species: 'vehicle', name: 'Nexin Siege: armoured car', vehicle: 'siege', siege: 'car', seed: 1, labels: SIEGE_CAR,
     review: ['New: engineers build it in a workshop, part by part', 'A crane lifts in parts as your team pays', 'The body dives, leans and bounces as it drives', 'Blue or orange striped roof: who sits in it; bare steel: it is empty'] },
+  { id: 'siege-nades', species: 'vehicle', name: 'Nexin Siege: grenades, smoke and pulse', vehicle: 'siege', siege: 'nades', seed: 1, labels: NADE_LABELS,
+    review: ['Dark round ball: frag. Long pale can: smoke. Clear at real size?', 'The smoke: thick and dirty, and can you see where it ends?', 'Inside it you see two metres; a man in it coughs', 'The pulse: a wall of dust out of his left hand, no ring, no light', 'It throws the grenade back: do you see it turn?'] },
   { id: 'siege-room', species: 'vehicle', name: 'Nexin Siege: first base room', vehicle: 'siege', siege: 'room', seed: 1, labels: { tour: 'Walk through at game size' },
     review: ['Walls, doorways, floors, crates and machines of the first base', 'The flag standing, carried and dropped: it no longer covers who carries it', 'Boulders: a flat top means you can shoot over it', 'Is it easy to see everyone on every floor?'] },
 ]

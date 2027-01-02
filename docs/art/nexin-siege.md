@@ -114,11 +114,11 @@ Shots are the same for every team: what counts is where they fly. Each has a bri
 | Plasma sniper's bolt | a **long lance, 1.5 m, white core, magenta `#e06cf0` skin**, with a thin tail gone in 0.3 s. Unlike a bullet in shape as well as colour. A travelling bolt, **never an instant beam or lightning** |
 | Plasma rifle's and carbine's bolt | a **short plump drop**, white and magenta, no tail: [Energy weapons](#energy-weapons-step-6b-brief-for-the-artist), 7 |
 | Rocket | visible body with fins, flame and a thin grey trail gone in 0.6 s |
-| Grenade | tumbling dark can with an ochre band, its shadow on the ground below to show height; bounces, rolls, lies still |
+| Grenade | tumbling dark can with an ochre band, its shadow on the ground below to show height; bounces, rolls, lies still. From step 6c frag and smoke: [brief](#grenades-smoke-and-the-pulse-step-6c-brief-for-the-artist) |
 | Blast | white-yellow core, torn orange edge, full size in 0.08 s, gone in 0.5 s. **Its edge is the true damage radius.** Leaves a scorch mark |
 | Shrapnel | hot orange splinters. Every splinter drawn can hurt, and every one that can hurt is drawn |
 | Muzzle flash, casings | 1 to 2 frames; casings fade after 2 s, 60 on screen at most |
-| Smoke | thin, **under soldiers and shots**, gone within 0.8 s. It never hides anything |
+| Smoke | thin, **under soldiers and shots**, gone within 0.8 s. It never hides anything. **The one exception is the smoke grenade's cloud** (step 6c) |
 | Hit on a soldier | small dark red spray away from the shot; on metal, sparks |
 | Blood and bodies | flat dark stain `#4a1512`, fades in 20 s. The body lies 10 s and fades in 1 s; dulled paint so it is never taken for a living soldier. No severed parts |
 | Healing | the injector and the medic's hands. No glow, plus signs or beams |
@@ -135,7 +135,7 @@ No camera shake, screen flash, damage vignette, damage numbers, aim lines, range
 - **Rooms must be told apart without a sign:** floor colour plus one large thing each, such as a console desk, generator, tanks, racks or overturned tables. Five bases, each with its own plan and one landmark that is part of its wall line.
 - **Consoles** (desk 1.1 m, dim green-grey screen) are furniture, **crates** are cover. Anything you can use looks worked at: lit work lamp, tools. No floating key prompt: the HUD says it.
 - **Workshop:** open hall, gantry rails at floor level, yellow-edged bay, tool racks, parts that run out as the vehicle grows.
-- **Safe area:** a landing pad with a painted white border and low barriers. Its edge is a line on the floor, so you see where protection ends.
+- **Safe area** (until step 7b, then [the dropship](#the-dropship-step-7b-brief-for-the-artist)): a landing pad with a painted white border and low barriers. Its edge is a line on the floor, so you see where protection ends.
 
 | Built by players | Stages (each a new outline, not a fade-in) | Finished |
 |---|---|---|
@@ -327,6 +327,7 @@ Filmed from the game camera at 28 px a metre, every ballistic gun is a thin dark
 - `plasma(x, y, dx, dy, run, gun)` each frame and `burst(x, y, dx, dy, gun)` at the end; without `gun` they are the sniper's. `struck()` or `died()` as well when it hit a man.
 - Sounds: `gun(g, x, y, mine)`, `lands(g, x, y, mine)`, `reload(seconds, g)`, `empty()`. The recharge sound plays to its end by itself.
 - Shop pictures `plasma-rifle`, `plasma-carbine`, `energy-core`. `ammo-plasma` has no picture any more: take it out of `siegeGear.json`.
+- At the merge with the car: hide the core on a seated man.
 
 ## Step 7's art as built (artist, 2027-01-02)
 - **New for the game, all optional, earlier calls unchanged** (`SiegeScene`). Each frame, for every car the page may show: `car(id, {x, y, a, gun, crew: "own" | "enemy" | null, done, paid, health})`; `a` and `gun` are angles on the map, the rest 0 to 1 (`done` the work, `paid` the money). Once: `carFired(id)`, `carHit(id, x, y, dx, dy, hard)`, `carWrecked(id)`, and `uncar(id)` when it is out of sight. Somebody in a car: `soldier()` with `ride: {car, seat: "drive" | "gun"}`, null when he is out; he climbs in or out in 0.5 s by himself. When it is wrecked, tell `died()` for those inside too: they come down beside it. Sounds (`SiegeSounds`): `work(id, x, y)` each frame while it is worked on, `engine(id, x, y, speed, skid, mine)` each frame somebody drives, `stop()` on leaving the page.
@@ -342,3 +343,145 @@ Filmed from the game camera at 28 px a metre, every ballistic gun is a thin dark
 - **Where the triangles go** (40 men in one place, 4 cars, 8 turrets; drawn plus shadow; about 180,000 in all of the 300,000): men 71,000 (98,000 before their shadows got a plain body), the map 58,000 (122,000 before: it now holds only the sides the camera or the sun's shadow can see; not a pixel differs at 12 places), turrets 27,000, cars 12,000, guns and packs 8,000, shots and blasts 3,000.
 - **Shadows from a plain body** (`siegeKitShade.ts`): the corners of the far body that lie in one 12 cm square of one bone become one, and armour plates are left out; a man's shadow is about 500 triangles, not 1,000 to 3,800. It is made when the page loads, so the art image stays as it is, and it costs no extra draw call. For a creature: `plainBody(far.geometry)`, `withPlain()` into its own geometry, `castPlain()` on its mesh. Squares of 14 cm and more show at 49 px/m.
 - **A driver has nothing on his back** (`SoldierSeat.bare`): the kit hangs on the `pack` bone alone, which shrinks to nothing while he sits under the roof. So everything that belongs to the back kit must hang on `pack`. The gunner stands in the open and keeps his.
+
+## Grenades, smoke and the pulse (step 6c), brief for the artist
+Art director, 2027-01-02, after the owner's words of that day ([Owner answers](../arcade/nexin-siege.md#owner-answers)). Where an older line differs, this section wins. Reach, seconds and damage are the designer's: **the art takes them as values**; sizes in brackets are only for the bench. Our own models by script, as all arms; nothing to download but sounds.
+
+**A1. Two grenades, told apart by shape first.** Today's single grenade is a can, and a can is what people expect of smoke.
+
+| | Frag | Smoke |
+|---|---|---|
+| Shape | **a round ribbed ball**, short neck, lever | **a long straight can**, 2.5 times as long as thick, flat ends, ring of holes at the top |
+| Colour | dark `#2e3133`, worn pale ribs, ochre band all round | pale `#a7ada0`, one dark band |
+| Drawn size (after today's enlarging) | 0.35 m: 10 px at 28, 17 at 49 | 0.55 x 0.22 m: 15 x 6 and 27 x 11 px |
+| In the air | tumbles fast, dark, one glint a turn | turns end over end, and **trails a thin thread of its own smoke from the hand on** (0.15 m, gone in 0.4 s) |
+| On the floor | rolls in a curve, rocks, lies still | rolls straight across its axis, lies still, spits |
+
+- Both keep their shadow. Held in the left hand from the swing until they leave it.
+- **Bounce off a wall:** a dull clank, a small pale chip on the wall, a little dust, and it visibly loses speed. Going round corners is the whole game of it, so the eye must never lose it. No throwing line, no landing mark.
+- Pictures `grenade-frag` and `grenade-smoke`, 192 px, same light as the others, both standing: ball beside can. Cards "Frag grenade: blast, 3 m" and "Smoke grenade: burns and blinds" (numbers from the table). `grenade` goes once nothing asks for it.
+
+**A2. The frag's blast.** Seen on the real ground (filmed today): the fan is big, quick and ends truly at its radius. **Keep fan, size, 0.08 s and 0.5 s.** But it is a flat flower of straight rays; nothing it hits answers it. Add:
+1. **The ground goes up:** 12 to 16 clods (earth) or torn flakes and sparks (steel), 1 to 1.5 m high, down again in 0.6 s, inside the radius. Not orange: orange splinters mean harm.
+2. **Dust** rolls from the middle to the true edge in 0.25 s and is gone at 0.9 s: earth-brown or grey, thin, under the soldiers.
+3. Rays uneven, three long and the rest short, so it no longer looks like a flower.
+4. **What it hits answers:** a turret rocks back up to 6 degrees on its foot and settles in 0.4 s, a barricade shudders, plates drop where the damage step changes. A man killed falls away from the blast.
+5. The scorch is 1.5 times as wide with a broken edge. Stays 60 s, 24 at most.
+- The rocket's blast gets the same. No shake, flash over the screen or ring.
+
+**A3. The smoke cloud** (bench: radius 3.5 m, 10 s).
+- **What it is:** heavy, acrid chemical smoke. It crawls and boils on the floor; it doesn't drift off.
+- **Colour: dirty yellow-green grey.** Lit tops `#a9ab7c`, mean `#8b8f66`, folds `#5d6145`. Calculated light contrast of the mean: steel 3.4, earth 3.1, darkest wall shade 4.7; rock only 1.8, where the thick lip does it. Nothing else here has that colour: dust is brown, damage smoke thin and grey, blasts orange, plasma magenta. Never bright or glowing green, no skulls, no bubbles.
+- **Shape:** 12 to 24 lumps, 1.6 to 2.2 m wide, 1.6 m high, lit from the upper left, over one ragged sheet on the floor. The lumps turn slowly in place, each its own way, and roll outward and down at the rim.
+- **How it reads as harm, not fog:** fog is white, thin, flat and still; this is thick, lumpy and coloured, **with a thick curled lip at its edge** (house rule for what hurts) and churning. And the men in it suffer: a soldier being hurt bows 12 degrees and jerks with a cough about once a second, over his legs, gun still in both hands. No tint on him, no numbers.
+- **Its edge is the true radius** within 0.3 m, never outside it by more, and it stops at walls like a blast does (`way`). Walls and doorposts south of it stand in front of it.
+- **Life:** the can lies still, spits 0.15 s; grows from the can to full in the designer's time (bench 1.0 s), and the drawn edge is the edge that hurts and hides at every moment; full and boiling; for its last 1.5 s the boil slows and the folds pale. **At the end, holes open all over within 0.3 s**, and the last rags sink and are gone 1 s later: rags hide and hurt nobody. The spent can lies there 5 s. No scorch.
+- **From outside:** the middle covers 90 to 95%: no floor pattern to be read, no man either. The last 0.5 m before the edge covers about half, so nobody pops out: who comes out or goes in does so over 0.2 s. The server must not send whom the smoke hides; the picture alone protects nothing.
+- **From inside:** round **your own** soldier the smoke is thin (about 25%) out to the reach of sight the designer sets (bench 2 m), rising to full over 0.7 m. It moves with you. You always see yourself, your gun and the floor at your feet. Everything further off gets the game's usual shade for what you can't see, over what you saw last. No veil over the screen, no blur, no dimmed HUD. Your pointer stays sharp.
+- **Shots, rockets and grenades are drawn over the cloud** (dark edge as always), muzzle flashes inside it are not. Names of your own side stay.
+- **Two clouds that meet** look like one: same light, no seam, no double darkness.
+- **Limits, four clouds full in view at 1920 x 1080:** 2 draw calls and 100 lumps for all together; at most 4 layers over any pixel of one cloud and 7 where clouds overlap, 1.2 screens of painting in all; normal blending, no second render, no shadow of their own; 1.0 ms of script with the processor slowed four times, out of the 3 ms for blasts and smoke. One 1024 sheet, 150 KB, baked from our own smoke made in Blender. The low graphics setting halves the lumps and makes them larger: **never thinner, never another edge**. Further clouds than four: the oldest loses its boil, never its cover.
+
+**A4. The repelling pulse** (bench: reach 3 m, all round, 0.15 s). **A hard shove of air, not a shield and not magic.**
+- **Seen:** in one blow a **wall of dust and grit** bursts from his feet out to the true reach in 0.12 s: a broken, torn front 0.3 m thick, in the floor's own colour but paler (earth `#8d7c68`, steel `#9a9d9a`), cut off by walls. Behind it the floor's pattern bends outward by up to 10 px at 28 and springs back: the trick of the infiltrator's shimmer, much stronger and only for that moment.
+- **It shows its reach honestly:** the front stops dead at the reach, drops its dust there, and everything is gone 0.35 s after the press. Nothing stays: no ring, dome, glow or mark. If the designer's pulse works longer than 0.15 s, the front hangs at the reach for exactly that long.
+- The same for him, his side and his enemies. Not orange (blast), not magenta (plasma), no light: nobody may take it for either. If it turns out to work only forward, the same front as a fan with torn sides.
+- **What it flings:** at the place where the front meets it, each thing gets a puff of dust and **turns visibly**: a bullet leaves as a fresh full streak, a bolt as a bolt, a rocket swings round with a kink in its smoke, **a grenade jumps 0.5 m, spins twice as fast and flies off**, its shadow with it. Flung things look as before: whoever they hit, they hurt.
+- **What else answers:** loose dust lies down again 0.4 s later; casings skip away. Soldiers aren't pushed: only a flinch of 5 degrees away from it. **A smoke cloud bulges away at its edge and closes again in 0.6 s, but shows nothing new**, unless the designer rules that the pulse clears smoke; then a hole is really a hole, for the server too.
+- **The man:** he drops his weight, throws the left arm out flat with an open hand, and the gun dips in his right. Arm out at 0.08 s, gun on aim again at 0.35 s, legs run on under it. The effect starts with the press, before the arm is out.
+- **The device:** a thick dark steel cuff on the left forearm, 0.2 m long, 0.16 thick, two bone-coloured slats. **The heavy wears one on each arm** and throws both out. It hardly shows from above, and needn't: how many charges someone has left is not shown to others.
+- **Limits:** at most 6 at once, 1 draw call for all fronts; the bending has 4 places of its own in the floor material, so it never takes an infiltrator's shimmer away.
+
+**A5. HUD, in today's fixed tiles.** All six 70 px tiles are taken, and nothing grows. So two tiles split into halves, 34 x 70 each, with a picture of 30 px, its key at the top, its name below ("Frag", "Smoke", "Medkit", "Pulse"):
+- **Grenades:** frag (G) | smoke (its own key), each with its number. Two keys, never one key that changes over: the wrong one in a hurry kills you.
+- **Medkit (F) | pulse.** Pulse picture: the cuff with its open hand, from our model, palm toward you. **Charges are slots under it: one for everybody, two for the heavy**, each 12 x 5 px: full is bone, empty is a dark hollow, one coming back fills from the left. No number, no glow.
+- Each half must be known at 30 px in grey. Keys: never W, A, S, D.
+
+**A6. Sounds,** recordings, CC0 first, `ns_*`, two or three takes, by the bar in [sounds-game-start.md](sounds-game-start.md#how-not-thin-is-measured-every-new-file-in-pass-a-and-b):
+
+| For | Recording to look for | Not |
+|---|---|---|
+| Pulse, 0.3 s | a big **whump of air**: air cannon, airbag, a heavy tarpaulin or sail snapping full, over a low thud; then a patter of grit | gong, ring, whoosh that rises, any electric or synthetic tone |
+| Smoke starts | a dull pop and a **low** rush: fire extinguisher or steam, cut to most weight below 1.5 kHz, 1.5 s, then a faint rumble under the cloud | thin hiss, whistle |
+| Coughing | men coughing, short; once in 2 s for each man, at most 3 voices | gasping (banned) |
+| Frag | `boom1` to `3` with falling dirt or metal after it, by floor | a longer or higher boom |
+| Bounces | ball and can, each on steel and earth: dull, low | clinks, ringing |
+
+**What the game tells `SiegeScene`:** `grenade(id, x, y, height, kind)`; each frame `smoke(id, { x, y, r, age, left })`, where `r` is the radius **now**; `inSmoke(sight | null)` for your own view; once `pulse(id, x, y, r, seconds)` and `flung(kind, x, y, dx, dy)`; `soldier()` takes `choking`. Walls through `way`, as blasts do.
+
+**Done means** (on a real map, at 28 and 49 px a metre, in colour and grey, on steel, on earth and in the darkest wall shade; films for what moves):
+1. Frag and smoke are told apart in one still: in the hand, in the air, on the floor, in the HUD half and in the shop.
+2. A stranger who sees the cloud for one second says "don't go in there", and doesn't say fog, dust or fire.
+3. The drawn edge lies within 0.3 m of the values at the start, in the middle and at the end, and no smoke passes a wall.
+4. Nobody is found inside from outside. Inside, your own soldier, gun and pointer are clear on every floor.
+5. At the end, the frame in which it stops hurting is the frame in which holes open.
+6. A bullet, a bolt, a rocket and both grenades can be followed over a cloud and through a blast.
+7. A blast moves the ground and what it hits, and its fire still ends at the true radius.
+8. The pulse's reach can be pointed at within 0.3 m from one film seen once; 0.4 s after the press no trace is left. Nobody takes it for a blast or an infiltrator.
+9. A grenade flung back is seen to turn, and its new way is clear within 0.1 s.
+10. Choking, throwing and pulsing don't slide a planted foot, don't pop, and the gun is on aim again in time.
+11. Four clouds, two blasts, two pulses and 40 men: inside the limits above, 60 frames a second with the processor slowed four times, and at most 4 draw calls more than today.
+12. Nothing over the play area, HUD size unchanged, credits in.
+
+## Step 6c's art as built (artist, 2027-01-02)
+
+First part: both grenades, the smoke, the pulse. The blast and the sounds follow.
+
+- **Files.** `siegeArtSmoke.ts` (the cloud), `siegeArtPulse.ts` (the front), `siegeArtDebris.ts` (clods, flakes, grit, chips): shared, in
+  the `test_shared_art.sh` list. Small changes in `siegeKitShimmer.ts` (four places that bend the floor outward, `shove`),
+  `siegeArtBlasts.ts` (`SiegeFlyers`: kinds, bounces, the thread of smoke, `flung`), `siegeArtGuns.ts`, `siegeSoldier.ts`, `siegeCrowd.ts`.
+  Menagerie: "Nexin Siege: grenades, smoke and pulse" (`siegeArtNades.ts`).
+- **For the page** (`SiegeScene`): `grenade(id, x, y, height, "frag" | "smoke")`; `smoke(id, { x, y, r, age, left })` each frame and then no
+  more; `inSmoke(2 | null)` each frame; `pulse(id, x, y, r, seconds)`, r from his middle (the reach from his edge plus his own radius);
+  `flung(kind, x, y, dx, dy)`; `soldier()` takes `choking`; `threw(id, kind?)`: without a kind his hand holds a frag grenade.
+  Pictures: `grenade-frag`, `grenade-smoke`, `pulse`. The old `grenade` picture goes when the shop no longer asks for it.
+- **Cloud.** One draw call for all. 19 lumps each for the newest four clouds, a floor sheet for every one of up to eight. Each pixel
+  knows how far inside the true edge it is (64 ways, as `blast()` and the server), so the drawn edge is the edge that hides, walls
+  included. It writes the depth at which the eye leaves the cloud: men in it are covered, a man or wall on this side stands in
+  front. Muzzle flashes inside aren't drawn, shots are. Four clouds at 1920 x 1080: 2.7 layers a pixel on average, 0.27 screens in
+  all, 0.1 ms of script (0.6 at worst with 4x slowdown).
+- **Pulse.** Out in 0.12 s, hangs until `seconds`, gone 0.2 s later. It is laid over whatever his arms do, as recoil is, so a reload goes on.
+- **Differs from the brief.** The grenade is in his right hand until it leaves, because the throw clip throws with the right; the gun waits
+  in his left. A heavy pushes his gun out with both arms, since it needs both. Cuffs are drawn on the ten men nearest the middle only.
+
+## The dropship (step 7b), brief for the artist
+Everybody starts here and comes back here when he dies. In the middle "a big glowing white pit that represents the teleporter" (owner). Rules: [Rules: the dropship](../arcade/nexin-siege.md); limits: [tech](../tech/nexin-siege.md). Same camera, scale and even light as the map.
+
+1. **The place: a worn troop hold, cut open from above.** 36 x 18 m of deck for up to 48 soldiers, walls 2.2 m with pale tops and the kerb rule of the bases, no roof, nothing overhead. It is made of map cells like a base, so walking and walls need nothing new.
+2. **Take what we have:** tread plate floor, wall, kerb, post, crates, console, pipes, tools. Poly Haven, CC0: [old_military_crate](https://polyhaven.com/a/old_military_crate), [ammo_box](https://polyhaven.com/a/ammo_box), [old_military_compressor](https://polyhaven.com/a/old_military_compressor), [metal_tool_chest](https://polyhaven.com/a/metal_tool_chest). **Ours, new:** outer hull, pit, folding benches, weapon racks, armour lockers, lashed nets.
+3. **Plan:** the pit in the middle with at least 5 m of free deck all round. West end: weapon racks and ammo cages. East end: lockers with armour hanging open. Long sides: folding benches with harnesses. So it says what it is for, but shop and class open anywhere aboard: nothing lights up or beckons. Free ways 3 m wide everywhere; nothing within 4 m of the pit but cables in the floor.
+4. **Nobody's:** no blue and no orange anywhere on the ship. Bone-white `#c9c2b0` worn stripes and ochre edges. Everybody aboard holds his gun low, barrel 45 degrees down, and can't raise it: that says "no fighting here" without a word.
+5. **Outside:** hull plates slope away 3 m from the wall tops, then two engine pods on each long side, dark, with slow heat shiver. Beyond, **far below, the planet**: the brown land of the map, tiny, pale and bluish with distance (mean near `#7d8288`), and two thin layers of cloud sliding past at different speeds, 1 to 2 m/s on the screen. It must read as a long way down and never as floor you can walk on; no stars, no black space, no edge of a picture.
+6. **The pit:** 6 m across, the brightest thing in the game and the only thing aboard that shines.
+   - A **real shaft**: a worn steel rim 0.5 m wide and 0.15 m high, its edge chipped ochre; the north inside wall shows 1.2 m deep with steel ribs; four thick cables run into it under grating.
+   - In it, 0.8 m down, **white light like a slow heavy liquid**: core `#f4f7ff`, cooler folds `#c3cddb`, one turn in 12 s, with a thin white mist that stays below the rim. Never a flat white disc, never blue, no sparkles, no beam upward.
+   - Its light lies on the deck to 3 m from the rim and on legs and undersides of who stands there, strongest at the rim. It never whitens helmets or shoulders: team paint stays as it is everywhere.
+   - While you have to wait, the light is down to 60% **on your own screen**, and back to full in 0.5 s when you may go. The status box says the seconds. If you come too early you stop at the rim.
+7. **Going in** (1 s, the server's): he steps over the rim, sinks with bent knees, and the white takes him from the feet up, all gone after 0.5 s; the light swells a tenth and settles. Then the view is on the map. **No white screen.**
+8. **Arriving,** on the map and aboard the same: a man-shaped solid white figure for 0.15 s, which drains from the head down in 0.35 s and leaves the soldier crouched, rising at once. A soft white patch on the ground under him, gone in 0.8 s. He can move from the first moment. Aboard, the dead arrive at the two ends, between racks and benches, never in front of the pit. It is the only white light in the game, so it always means "teleporter".
+9. **When you die** you see your body fall for 1.5 s before you are aboard (default; game-dev's).
+10. **Sounds,** recordings: the ship, a low engine drone and now and then a creak of steel, quiet; the pit, a deep slow hum like a big transformer, only within 6 m; going and arriving, one soft low swell of air, 0.6 s, no chime, no rising tone, no zap.
+11. **Limits:** its own file, 700 KB with textures, loaded behind the loading screen; 30,000 triangles, 14 draw calls; with 48 soldiers under 150 calls and 300,000 triangles. Sky and clouds one call, no second render. Pit two calls.
+12. **Bug Hunt** takes the squad up from the camp in quiet times: there the same pit, 3 m across, sunk in the floor, dark and covered by steel leaves while shut. With that step, not now.
+
+**Done means:** 1. from one still a stranger says "inside a ship, high up, and that is the way out". 2. Nobody walks toward the outside. 3. The pit has depth at both sizes and reads in grey. 4. Own and enemy paint are as clear beside the pit as in a base. 5. 48 soldiers can stand, pass and reach the pit without a jam. 6. Every soldier's gun hangs low from 8 headings, no foot slides. 7. Going in and arriving: no pop, no flash, and nobody fades. 8. It is as worn as the bases: no clean white science fiction. 9. Limits, sounds and credits as above.
+
+## Minerals, harvesters and ammo packs (step 7c), brief for the artist
+The owner: scarce, in a handful of places, and engineers "place a device on top of them that harvests it over time. the player can come by to pick up those resources". Numbers are the designer's; below, a full place, tray or pack is 1.
+
+1. **The mineral:** blades of **deep green copper crystal** `#4fae7c` in a dark rock `#4d4a46`, broken faces paler, matte with one soft glint. No glow. Light contrast on earth 3.8, steel 4.2. Nobody's colour, and its sharp blades are found in grey too. Rock: our own, with the map's boulder texture. Nothing to download.
+2. **A place:** a low outcrop 2.5 m across and at most 0.8 m high with **six clusters** of blades up to 0.5 m. What is left is counted in clusters; a cluster taken leaves a pale broken stump, and one grows back out of its stump over 1 s. Empty: dark rock with six stumps, still known as the same place. Dark green crumbs in the earth 3 m round say from afar "here".
+3. **The harvester:** a squat steel frame on **four splayed legs** that straddles the outcrop, 1.6 m wide, 1.5 m high, so that it never hides a man above mid-thigh. In the middle a heavy chisel that lifts and falls; **on top an open tray**, 0.9 m square, because the top is what you see. Not to be taken for a turret: no barrel, a hole in the middle, wider than high.
+   - **Stages** as for all built things: legs; frame; chisel; tray and team paint.
+   - **Working:** a stroke every 0.9 s, the frame sinks 3 cm a beat later, a little dust at the foot, one crumb flies into the tray.
+   - **Fill:** the tray in quarters: empty shows its dark floor; then a layer, half, level, **heaped over the rim**. Full: the chisel stays up and still. So a full one is known by standing still. The heap drops as somebody takes from it.
+   - **For enemies the two lid leaves of the tray are drawn shut**, with their bars: they see that it works, never how much is in it (tech 12).
+   - **Damage** the usual four steps; destroyed: blast, wreck 6 s, and what was in it lies there as a pile.
+4. **On the ground:** loose green pieces of 0.15 m in a low heap, three sizes for your own side (1 to 3 can be counted; 4 to 9; more), at most 0.3 m high. For enemies always the middle size. A pile whose time is up crumbles into the ground in 1 s.
+5. **Carried:** an open net bag at the **right** hip, below the class kit (the left is the energy core's), sticking out 0.15, 0.25 or 0.4 m, green showing through; it swings half a beat late. Heavy loads show as they already do: he bows and walks slower. Dropping: he tips the bag, pieces fall, 0.4 s.
+6. **The ammo pack:** a low steel case, 0.9 x 0.6 m, 0.45 high. Built: shut case, lid up, rows in, paint. **Six magazines stand in it in two rows**, dark with pale brass tips; each one taken leaves a hole, so you count them from above. Team paint on the lid, the enemy's with bars; an enemy sees it open and can't tell the number: lid half down. Empty: the lid falls shut, and the case folds flat and sinks away. Lower than any crate and never olive, so it isn't taken for one.
+7. **HUD:** the number of minerals you carry stands on the Build tile for an engineer, in the status box for others; the weight bar already tells the rest. Mineral places on the small map: a green square of 5 px, nothing else. Pictures, 192 px: `mineral`, `harvester`, `ammo-pack`.
+8. **Sounds,** recordings: chisel on rock, low and dull, only within 12 m; picking up, a handful of stones into a bag; spill; the pack's lid and a magazine pushed home, without a thin click.
+9. **Limits, near / far triangles:** place 900 / 250, harvester 1,400 / 350, pack 500 / 120, piles 120, bag 80. Five draw calls for all; harvester and pack go in the file and the batch of the built things.
+
+**Done means:** 1. a mineral place is found at a glance at 28 px in grey, full and empty. 2. Own side reads quarters in the tray and magazines in the pack from one still; enemies can't. 3. Harvester, both turrets, sensor, crate and pack side by side are never mixed up, built or half-built. 4. Nothing hides a soldier above mid-thigh. 5. The bag is never taken for the core or a class kit. 6. Team paint and damage steps read as on turrets. 7. Limits, sounds and credits as above.

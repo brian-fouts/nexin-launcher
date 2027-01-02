@@ -14,9 +14,12 @@ export const isEnergy = (g: GunName): boolean => ENERGY_GUNS.includes(g)
 /** what hangs on his hips while he carries one of those, whatever he has in his hands: the same for every class */
 export type PackName = 'energy-core'
 /** drawn in flight or on the ground */
-export type FlyerName = 'grenade' | 'rocket'
-export type ArmName = GunName | ToolName | FlyerName | PackName
-export const ARM_NAMES: readonly ArmName[] = [...GUNS, 'injector', 'medkit', 'welder', 'blade', 'plasma-scoped', 'grenade', 'rocket', 'energy-core']
+export type GrenadeName = 'grenade-frag' | 'grenade-smoke'
+export type FlyerName = GrenadeName | 'rocket'
+/** round the left forearm of everybody and both of a heavy's: where the pulse comes from */
+export type CuffName = 'cuff'
+export type ArmName = GunName | ToolName | FlyerName | PackName | CuffName
+export const ARM_NAMES: readonly ArmName[] = [...GUNS, 'injector', 'medkit', 'welder', 'blade', 'plasma-scoped', 'grenade-frag', 'grenade-smoke', 'rocket', 'energy-core', 'cuff']
 /** the gun each class starts with */
 export const START_GUN: Record<SoldierClass, GunName> = { rifleman: 'rifle', heavy: 'hmg', medic: 'smg', engineer: 'smg', infiltrator: 'smg' }
 /** the armour each class starts with: 0 light vest, 1 combat, 2 plate (an infiltrator has none: 0 is how he looks without) */
@@ -52,6 +55,10 @@ export const COILS: Partial<Record<ArmName, { from: number; lever: readonly [num
 export const COIL_S = 0.5
 /** s: a throw from the swing to the gun back in both hands, and when the grenade leaves the hand */
 export const THROW_S = 0.7, THROW_OUT = 0.13
+/** s: a pulse from the press to the gun on aim again, and when his arm is out */
+export const PULSE_S = 0.35, PULSE_OUT = 0.08
+/** s: from one cough to the next of a man in the smoke */
+export const COUGH_S = 1
 /** s: one blow with the blade, and when it lands */
 export const STAB_S = 0.55, STAB_HIT = 0.18
 /** s: one squeeze of the injector after another */

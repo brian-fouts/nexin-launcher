@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SHIMMERS, FORGET_S, EASE_S, SiegeShimmers } from "./siegeKitShimmer";
 import { SCOPE_M, SCOPE_V, ScopeView } from "./siegeArtScope";
-import { LANDS_S, UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
+import { LANDS_S, UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, SMALLS, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import type { MapPicture } from "./siegeMapArt";
 import { BURNS, MARKS, STAIN_S, SiegeMarks } from "./siegeMarks";
 import { CLASSES, ENERGY_GUNS, GUNS, isEnergy } from "./siegeArtGuns";
@@ -60,7 +60,7 @@ describe("a crowd of soldiers", () => {
     expect(c.gun("m3")).toBe(GUNS[3]);
   });
   it("hangs an energy core on whoever carries an energy gun, and on nobody else, with no draw call more; it falls with him", () => {
-    const c = crowd(), cores = () => { let n = 0; const g = c as unknown as { copies: { on: boolean }[] }; g.copies.slice(-(MEN + BODIES)).forEach((q) => { if (q.on) n++; }); return n; }, calls = c.root.children.length;
+    const c = crowd(), cores = () => { let n = 0; const g = c as unknown as { copies: { on: boolean }[] }; g.copies.slice(-(MEN + BODIES + SMALLS), -SMALLS).forEach((q) => { if (q.on) n++; }); return n; }, calls = c.root.children.length;
     for (const g of GUNS) { c.set("a", man(50, 50, { gun: g })); c.update(DT); expect(cores(), g).toBe(isEnergy(g) ? 1 : 0); }
     expect(ENERGY_GUNS).toEqual(["plasma", "plasma-rifle", "plasma-carbine"]);
     c.set("a", man(50, 50, { gun: "pistol", core: true })); c.update(DT); expect(cores()).toBe(1);
@@ -242,7 +242,7 @@ describe("the scene of a match", () => {
       S.flag(1, i % 200 < 100 ? { state: "carried", x: 0, y: 0, by: "m3" } : { state: "dropped", x: 48, y: 47 });
       S.update(DT);
     }
-    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 36);
+    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 42);
   });
   it("flies grenades and rockets, and cuts a blast off where a wall stands, with nothing new made", () => {
     S.look(50, 50, 1280, 720, 28); S.update(DT);
@@ -299,3 +299,13 @@ describe("the scene of a match", () => {
   it("knows steel underfoot from dirt", () => { expect(S.steel(50, 46)).toBe(true); expect(S.steel(50, 30)).toBe(false); });
 });
 it("has a bone row as wide as the rig", () => expect(bones).toBe(art.restP.length));
+
+describe("grenades, smoke and the pulse", () => {
+  it("puts a cuff on the near men, two on a heavy, and the grenade in a hand until it leaves", () => {
+    const own = stickArt(); for (const n of ["cuff", "grenade-frag", "grenade-smoke"] as const) own.arms[n] = own.arms.rifle;
+    const c = new SiegeCrowd(own), on = (from: number) => { const g = c as unknown as { copies: { on: boolean }[] }; let n = 0; g.copies.slice(from).forEach((q) => { if (q.on) n++; }); return n; };
+    c.view(0, 0, 50, 50); const step = () => { c.set("a", man(0, 0)); c.set("h", man(3, 0, { cls: "heavy" })); c.update(DT); };
+    step(); expect(on(-SMALLS)).toBe(3); c.threw("a", "grenade-smoke"); step(); step(); expect(on(-SMALLS)).toBe(4); for (let i = 0; i < 20; i++) step(); expect(on(-SMALLS)).toBe(3);
+    c.pulses("a"); for (let i = 0; i < 30; i++) step(); c.dispose();
+  });
+});

@@ -95,7 +95,7 @@ export class SiegeStage {
     const s = new SiegeSoldier(this.art!, enemy); s.setKit(this.cls); s.setFar(this.far); this.scene.add(s.root)
     if (this.cls === 'infiltrator') s.gun.material = s.gunFar.material = (s.gun.material as THREE.Material).clone() // each side fades by itself
     const air: Man['air'] = {}
-    for (const n of ['grenade', 'rocket'] as const) { const a = this.art!.arms[n]?.near; if (a) { const g = new THREE.Mesh(a.geometry, a.material); g.matrixAutoUpdate = false; g.visible = false; g.castShadow = true; this.scene.add(g); air[n] = g } }
+    for (const n of ['grenade-frag', 'rocket'] as const) { const a = this.art!.arms[n]?.near; if (a) { const g = new THREE.Mesh(a.geometry, a.material); g.matrixAutoUpdate = false; g.visible = false; g.castShadow = true; this.scene.add(g); air[n] = g } }
     this.men.push({ s, x, z, vx: 0, vz: 0, flag: this.flag(n), side: enemy ? 1 : -1, fly: FLY, air })
   }
 
@@ -319,9 +319,9 @@ export class SiegeStage {
   private from = new Map<string, { x: number; z: number; dx: number; dz: number }>()
   /** a thrown grenade or a rocket on its way, and where it goes off */
   private fly(m: Man, i: number): void {
-    const r = m.air.rocket, g = m.air.grenade
+    const r = m.air.rocket, g = m.air['grenade-frag']
     if (g) {
-      const t = this.acting === 'throw' ? this.actT - THROW_OUT - 0.1 : -1, key = `g${i}`; g.visible = t >= 0 && t < 1.5
+      const t = this.acting === 'throw' ? this.actT - THROW_OUT : -1, key = `g${i}`; g.visible = t >= 0 && t < 1.5
       if (t < 0) this.from.delete(key)
       else if (!this.from.has(key)) { const a = m.s.motion.aim; this.from.set(key, { x: m.x + Math.sin(a) * 0.5, z: m.z + Math.cos(a) * 0.5, dx: Math.sin(a), dz: Math.cos(a) }) }
       const f = this.from.get(key)
