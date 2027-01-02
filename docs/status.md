@@ -623,3 +623,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   anything"). A game announces itself at its deploy; Start makes a server for that one match (Checkers live: 3.3 to 3.9 s), which stops
   when the match is over. Checkers live since 12:29, then Hold'em, Tower Defense and the arcade. Gone: spare servers, the autoscaler, the
   arcade's releases. Next: one web server and one router for all games (branch `work/on-demand-4`).
+- 2027-01-02: **Skimmer Skirmish bots attack together.** 2-team capture the flag: bots gather on their own side and cross in waves of 4
+  (Easy 3) by one of two lanes, one grabs, the others fight, then escort. 10-minute Normal bot matches, seeds 1-4, both teams grabbing in
+  each: Orbital 18-25 grabs, 1-2 captures; Relay 14-29 and 1-3 (before: 0-3 grabs, no capture). 3-4 teams: the rally check holds on
+  seeds 1-12. Bots no longer know a stolen flag's place outside the minimap box. Rules: `docs/arcade/skimmer-skirmish.md`, "Bots attack together".
