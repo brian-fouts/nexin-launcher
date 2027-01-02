@@ -20,10 +20,10 @@ export const UPDATES: Record<string, Updates> = {
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
       'New game: Nexin Siege',
-      'Menagerie: Nexin Siege soldier and room',
       'Nexin Siege: co-op bug hunt map',
     ],
     new: [
+      { date: '2027-01-02', items: ['Menagerie: Nexin Siege soldier and room'] },
       { date: '2026-12-29', items: ['Opera: accidental Back keeps you playing'] },
       { date: '2026-12-26', items: ['One click back into your game', 'Arcade games start with browser storage blocked', 'Review a forge, titles, anvil sound', 'Review town plan outlines and pictures'] },
       { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },

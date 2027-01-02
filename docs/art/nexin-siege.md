@@ -49,7 +49,7 @@ tube or cross-hair overlay. The scoped soldier kneels with the long gun up, plai
 Textures repeat at true size, without a visible grid. Only screens, muzzle flashes, shots and fire give off light. Small floor marks may not look like a bullet or a grenade.
 
 ## Team colours
-**Recommended: two colours, seen from your own seat.** Your team is **blue `#58b4f0`**, everyone else **orange-red `#f2643c`**. With any number of teams no palette stays readable, and the only question in a fight is "mine or not". It is always the same pair, whoever you join.
+**Recommended: two colours, seen from your own seat.** Your team is **blue `#58b4f0`**, everyone else **orange `#ff834e`**. With any number of teams no palette stays readable, and the only question in a fight is "mine or not". It is always the same pair, whoever you join.
 - **Where:** helmet top, both shoulder plates and a band across the pack: 30 to 40% of what the camera sees of a soldier, from every heading. Painted armour, never a ring, outline, disc or glow.
 - **Also on** turrets, sensors, barricades and the car (roof panel), and in names, map dots and the log's swatches.
 - **Not by colour alone:** own team paint is **solid**, enemy paint has **two dark bars** across helmet and shoulders. Own names have health behind them; enemy names have none.
@@ -60,9 +60,9 @@ Textures repeat at true size, without a visible grid. Only screens, muzzle flash
 
 | Pair | Normal | Red / green / blue-blind | Light contrast |
 |---|---|---|---|
-| Own and enemy | 51 | 48 / 52 / 63 | 1.4: **in greyscale only the bars tell them apart** |
+| Own and enemy | 49 | 46 / 51 / 60 | 1.1: **in greyscale only the bars tell them apart**, so they never get thinner or go away at distance |
 | Own on the lightest floor / ground | 47 / 48 | 44 or more | 4.5 / 3.7 |
-| Enemy on the lightest floor / ground | 43 / 35 | 33 / 23 or more | 3.3 / 2.7 |
+| Enemy on the lightest floor / ground | 50 / 41 | 32 or more | 4.2 / 3.4 |
 | Bullet on the lightest floor / ground | 61 / 51 | 49 or more | 8.2 / 6.6 |
 | Plasma and own blue | 41 | 12 / **2** / 62 | 1.2: **the bolt's shape and white core must do the work** |
 
