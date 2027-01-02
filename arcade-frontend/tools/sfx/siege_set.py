@@ -245,6 +245,26 @@ CLIPS.update({
     "ns_work3": dict(layers=[("496264", 4.22, 4.4, 0.75, (70, 1300), 0, 0), ("675951", 5.34, 5.8, 0.32, (80, 900), -4, 0), ("406197", 0.3, 0.7, 0.75, (60, 320), -4, 0), ("406197", 0.3, 0.8, 0.7, (60, 320), -4, 0.42), ("496264", 8.83, 9.0, 0.75, (70, 1300), 0, 0.42), ("675951", 1.62, 2.1, 0.32, (80, 900), -4, 0.42)], eq=[(100, 260, 6), (700, None, -8)], max=0.95, fade=0.3, lufs=-21, rate=64000),
 })
 
+# plan step 7b. The dropship and its teleporter: an engine far below the deck and now and then a beam that gives (loops and
+# creaks), the pit's deep slow hum, one soft low swell of air for going in and arriving, the hum that swells while somebody
+# goes back up, and the dull thud when it is broken off. Nothing rises, rings or chimes.
+def swell(a, r, c):
+    return dict(layers=[("855840", a, a + 0.42, r, (50, 620), 0, 0), ("701647", c, c + 0.5, 0.5, (60, 500), -7, 0.05)], eq=[(70, 240, 5), (420, None, -6)], max=0.62, fade=0.34, lufs=-24, rate=64000)
+
+
+def creak(a, r):
+    return dict(layers=[("675850", a, a + 0.75, r, (60, 620), 0, 0), ("406197", 0.35, 1.0, 0.5, (50, 300), -5, 0.1)], eq=[(70, 220, 5), (450, None, -8)], max=1.5, fade=0.9, lufs=-28, rate=64000)
+
+
+CLIPS.update({
+    "ns_ship": dict(layers=[("187676", 0.2, 5.4, 0.55, (40, 300), 0, 0), ("435656", 21.0, 27.0, 0.62, (40, 260), -3, 0)], eq=[(50, 160, 4), (240, None, -8)], max=9, fade=0, loop=0.9, lufs=-27, rate=64000),
+    "ns_pit": dict(layers=[("262510", 0.9, 3.1, 0.5, (45, 520), 0, 0), ("262510", 0.8, 3.2, 0.44, (45, 420), -2, 0), ("187676", 0.3, 2.9, 0.5, (40, 160), -9, 0)], eq=[(40, 90, -5), (130, 420, 7), (520, None, -6)], max=4.4, fade=0, loop=0.9, lufs=-26, rate=64000),
+    "ns_rise": dict(layers=[("262510", 0.9, 3.1, 0.62, (90, 900), 0, 0), ("262510", 5.1, 6.6, 0.45, (90, 800), -2, 0), ("187676", 0.3, 2.9, 0.7, (80, 400), -16, 0)], eq=[(50, 100, -12), (140, 500, 8), (700, None, -6)], max=3.5, fade=0, loop=0.8, lufs=-25, rate=64000),
+    "ns_swell1": swell(19.15, 0.5, 2.0), "ns_swell2": swell(26.15, 0.46, 3.1),
+    "ns_creak1": creak(12.1, 0.42), "ns_creak2": creak(0.9, 0.36), "ns_creak3": creak(18.7, 0.45),
+    "ns_broken1": dict(layers=[("504626", 0.34, 0.8, 0.8, (45, 900), 0, 0), ("406197", 0.3, 0.8, 0.6, (45, 400), -3, 0)], eq=[(60, 220, 4), (600, None, -6)], max=0.45, fade=0.25, lufs=-23, rate=64000),
+})
+
 if __name__ == "__main__":
     nebula_set.CLIPS = CLIPS
     nebula_set.main(sys.argv[sys.argv.index("--") + 1:])

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL, SHOT, CUT_S, WELD_S, WORK_S, GIVES_AWAY, ENGINES } from "./siegeSounds";
+import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL, SHOT, CUT_S, WELD_S, WORK_S, GIVES_AWAY, ENGINES, SHIP_VOL, PIT_VOL, RISE_NEAR } from "./siegeSounds";
 
 type Said = { name: string; vol: number; pan?: number };
 const make = () => { const said: Said[] = [], s = new SiegeSounds((name, o) => { said.push({ name, ...o }); }, async () => {}); s.ear(50, 50, 20, 13); return { s, said }; };
@@ -46,6 +46,17 @@ describe("Nexin Siege's sounds", () => {
     const said: { name: string; group?: string; exact?: boolean }[] = [], cuts: [string, number][] = [], s = new SiegeSounds((name, o) => { said.push({ name, ...o }); }, async () => {}, () => null, (g, t) => { cuts.push([g, t]); });
     s.reload(2.5, "plasma-rifle"); s.cut(); s.reload(2, "rifle"); s.cut();
     expect(said.map((a) => a.group)).toEqual(["ns_hands", "ns_hands"]); expect(said[0].exact).toBe(true) /* as long as the charge takes */; expect(cuts).toEqual([["ns_hands", CUT_S], ["ns_hands", CUT_S]]); expect(CUT_S).toBe(0.15);
+  });
+  it("hums aboard, the pit only near its rim, and for somebody going back up within 12 m, until he is up or broken off", () => {
+    const live = new Map<string, number>(), said: string[] = [], s = new SiegeSounds((n) => { said.push(n); }, async () => {}, (n) => { live.set(n, 0); return { vol: 0, set: (v: number) => { live.set(n, v); }, stop: () => { live.delete(n); } } as never; }), run = (sec: number, f = () => {}) => { for (let i = 0; i < sec * 60; i++) { f(); s.update(1 / 60); } };
+    s.ear(30, 30, 20, 13); s.ship(9); run(2); expect(live.get("ns_ship")).toBeCloseTo(SHIP_VOL, 1); expect(live.get("ns_pit")).toBe(0);
+    s.ship(0); run(0.1); expect(live.get("ns_pit")).toBeCloseTo(PIT_VOL, 1); run(10); expect(said.filter((n) => n.startsWith("ns_creak")).length).toBe(1);
+    s.ship(null); run(2); expect([...live.keys()]).toEqual([]);
+    run(1, () => s.rises("a", 30 + RISE_NEAR + 1, 30, 0.5)); expect([...live.keys()]).toEqual([]);
+    run(1, () => s.rises("b", 33, 30, 0.1)); const early = live.get("ns_rise")!; run(1, () => s.rises("b", 33, 30, 1)); expect(live.get("ns_rise")!).toBeGreaterThan(early * 2);
+    said.length = 0; s.broke("b", 33, 30); s.update(1 / 60); expect([...live.keys()]).toEqual([]); expect(said).toEqual(["ns_broken1"]);
+    run(1, () => s.rises("c", 31, 30, 0.9, true)); run(1); expect([...live.keys()]).toEqual([]);
+    s.ship(2); run(1); s.stop(); expect([...live.keys()]).toEqual([]);
   });
   it("keeps an engineer's tool going without piling up", () => {
     const { s, said } = make();

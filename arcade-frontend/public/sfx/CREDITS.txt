@@ -559,3 +559,21 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     an angle grinder slowed to 0.16 and low-passed at 900 Hz, a struck plate and a door's weight under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_work3.mp3: "Hammer, metal" by 16GPanskaToman_Kristian, https://freesound.org/s/496264/, CC0 + "S31-15 Shooting gallery; hitting metal targets.wav" by craigsmith, https://freesound.org/s/675951/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
     two hammer blows slowed to 0.75, each with a struck plate and a door's weight; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_ship.mp3: "Driving Tank Engine.flac" by qubodup, https://freesound.org/s/187676/, CC0 + "FORD LTL 9000_engine start and idle.wav" by YellowJacketStudios, https://freesound.org/s/435656/, CC0
+    a heavy engine far below the deck, slowed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_pit.mp3: "Gym Lights Powering Up" by OBXJohn, https://freesound.org/s/262510/, CC0 + "Driving Tank Engine.flac" by qubodup, https://freesound.org/s/187676/, CC0
+    a hall's lamps humming, slowed to a big transformer's hum; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_rise.mp3: "Gym Lights Powering Up" by OBXJohn, https://freesound.org/s/262510/, CC0 + "Driving Tank Engine.flac" by qubodup, https://freesound.org/s/187676/, CC0
+    the pit's hum, a little higher; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_swell1.mp3: "Whoosh - 60cm ish stick Best-of - Multitake Stereo" by Sadiquecat, https://freesound.org/s/855840/, CC0 + "Fabric Flapping" by IENBA, https://freesound.org/s/701647/, CC0
+    a stick through the air and a cloth, slowed to one low swell; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_swell2.mp3: "Whoosh - 60cm ish stick Best-of - Multitake Stereo" by Sadiquecat, https://freesound.org/s/855840/, CC0 + "Fabric Flapping" by IENBA, https://freesound.org/s/701647/, CC0
+    a stick through the air and a cloth, slowed to one low swell; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_creak1.mp3: "S37-27 Various side swipes and metallic crashes; fire or steam.wav" by craigsmith, https://freesound.org/s/675850/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a car's plates giving way, slowed to a beam that creaks; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_creak2.mp3: "S37-27 Various side swipes and metallic crashes; fire or steam.wav" by craigsmith, https://freesound.org/s/675850/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a car's plates giving way, slowed to a beam that creaks; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_creak3.mp3: "S37-27 Various side swipes and metallic crashes; fire or steam.wav" by craigsmith, https://freesound.org/s/675850/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a car's plates giving way, slowed to a beam that creaks; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_broken1.mp3: "BODY FALL - V HVY - DIRT" by leonelmail, https://freesound.org/s/504626/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    something heavy comes down on earth; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)

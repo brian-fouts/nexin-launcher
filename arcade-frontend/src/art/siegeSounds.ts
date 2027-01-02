@@ -10,24 +10,26 @@ export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
   battle: 2, smg: 2, shotgun: 2, hmg: 2, pistol: 2, launch: 2, boom: 2, throw: 1, bounce: 2, heal: 1,
   weld: 2, lock: 3, turn: 2, turret: 2, wreck: 2, crash: 1,
   plasma: 2, burst: 2, burner: 3, torch: 3, sizzle: 3, empty: 2, blade: 2, veil: 1, unveil: 1,
-  work: 3, carstart: 1, cargun: 2, skid: 1, hatch: 1, carwreck: 1 } as const;
+  work: 3, carstart: 1, cargun: 2, skid: 1, hatch: 1, carwreck: 1,
+  swell: 2, creak: 3, broken: 1 } as const;
 export type SiegeSound = keyof typeof TAKES;
 const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
 /** Never in audio.ts FILES: loaded by SiegeSounds.load. */
-export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_reload_short", "ns_reload_long", "ns_recharge", "ns_recharge_long", "ns_buy", "ns_count", "ns_caridle", "ns_cardrive"];
+export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_reload_short", "ns_reload_long", "ns_recharge", "ns_recharge_long", "ns_buy", "ns_count", "ns_caridle", "ns_cardrive", "ns_ship", "ns_pit", "ns_rise"];
 const ANY = Object.fromEntries((Object.keys(TAKES) as SiegeSound[]).map((k) => [k, takes(k).join("|")])) as Record<SiegeSound, string>;
 /** loudness of each beside the shot */
 export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5, die: 0.55, steel: 0.2, dirt: 0.2,
   battle: 0.55, smg: 0.36, shotgun: 0.6, hmg: 0.48, pistol: 0.4, launch: 0.6, boom: 0.85, throw: 0.25, bounce: 0.3, heal: 0.35,
   weld: 0.3, lock: 0.4, turn: 0.3, turret: 0.42, wreck: 0.8, crash: 0.5,
   plasma: 0.6, burst: 0.45, burner: 0.46, torch: 0.36, sizzle: 0.3, empty: 0.4, blade: 0.45, veil: 0.35, unveil: 0.35,
-  work: 0.6, carstart: 0.5, cargun: 0.6, skid: 0.4, hatch: 0.4, carwreck: 1 };
+  work: 0.6, carstart: 0.5, cargun: 0.6, skid: 0.4, hatch: 0.4, carwreck: 1,
+  swell: 0.4, creak: 0.22, broken: 0.45 };
 /** what each gun fires with */
 export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "burner", "plasma-carbine": "torch" };
 /** what plasma of each gun sounds like where it lands */
 export const LANDS: Partial<Record<GunName, SiegeSound>> = { plasma: "burst", "plasma-rifle": "sizzle", "plasma-carbine": "sizzle" };
 /** seconds others' longer sounds hold one of the voices */
-const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1, work: 0.9, carstart: 1.6, skid: 1, carwreck: 2 };
+const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1, work: 0.9, carstart: 1.6, skid: 1, carwreck: 2, creak: 1.5 };
 /** s: between two sounds of a workshop where a car is being built, however many work there */
 export const WORK_S = 1.15;
 /** m past the edge of the view that a workshop and an engine are still heard: they give themselves away */
@@ -40,6 +42,10 @@ const FAST = 11, STANDS = 0.6;
 const SKID_S = 1.1;
 /** s: between two sounds of one engineer's tool */
 export const WELD_S = 0.72;
+/** the dropship: how loud its engine is, the pit at its rim and how many metres from the rim it dies away; between two creaks, s */
+export const SHIP_VOL = 0.3, PIT_VOL = 0.32, PIT_NEAR = 6, CREAK_S = [14, 31] as const;
+/** going back up: how loud the hum is at its end, and how many metres off it is heard */
+export const RISE_VOL = 0.4, RISE_NEAR = 12;
 /** units per "tile" of escapeSound: full within 6 m, silent past 36 m */
 const T = 1.5;
 /** others' sounds started in one frame, and sounding at once: the rest of the voices are for you and the flags */
@@ -85,6 +91,28 @@ export class SiegeSounds {
     e.gain = h?.gain ?? 0; e.pan = h?.pan ?? 0; e.u = Math.min(1, Math.max(0, Math.abs(speed) - STANDS) / (FAST - STANDS)); e.seen = this.t;
     if (skid > 0.45 && this.t - e.skid > SKID_S) { e.skid = this.t; this.at("skid", x, y, mine); }
   }
+  private aboard = false; private rim = 99; private drone: LoopVoice | null = null; private pit: LoopVoice | null = null; private shipOn = 0; private creaks = 9;
+  /** You are on the dropship, `rim` metres from the pit's rim; null on the map. Every frame, or once when it changes. */
+  ship(rim: number | null): void { this.aboard = rim !== null; if (rim !== null) this.rim = Math.max(0, rim); }
+  private risers = new Map<string, { x: number; y: number; p: number; mine: boolean; seen: number; on: number; loop: LoopVoice | null }>();
+  /** Somebody goes back up at (x, y), `p` of the way: every frame while he does. Not told of any more, his hum dies away. */
+  rises(id: string, x: number, y: number, p: number, mine = false): void { const r = this.risers.get(id); if (r) { r.x = x; r.y = y; r.p = p; r.mine = mine; r.seen = this.t; } else this.risers.set(id, { x, y, p, mine, seen: this.t, on: 0, loop: null }); }
+  /** it was broken off at (x, y): a dull thud, and the hum stops with it */
+  broke(id: string, x: number, y: number, mine = false): void { this.risers.get(id)?.loop?.stop(); this.risers.delete(id); this.at("broken", x, y, mine); }
+  private hums(dt: number): void {
+    const k = 1 - Math.exp(-dt * 4); this.shipOn += ((this.aboard ? 1 : 0) - this.shipOn) * k;
+    if (this.aboard) { this.drone ??= this.loop("ns_ship"); this.pit ??= this.loop("ns_pit"); if ((this.creaks -= dt) <= 0) { this.creaks = CREAK_S[0] + Math.random() * (CREAK_S[1] - CREAK_S[0]); this.at("creak", this.x, this.y, true); } }
+    else if (this.shipOn < 0.02) { this.drone?.stop(); this.pit?.stop(); this.drone = this.pit = null; }
+    this.drone?.set(this.shipOn * SHIP_VOL); this.pit?.set(this.shipOn * PIT_VOL * Math.max(0, 1 - this.rim / PIT_NEAR));
+    if (!this.risers.size) return;
+    const near = (r: { x: number; y: number; mine: boolean }) => (r.mine ? 1 : Math.max(0, 1 - Math.hypot(r.x - this.x, r.y - this.y) / RISE_NEAR)), first = [...this.risers.values()].sort((a, b) => near(b) - near(a)).slice(0, ENGINES);
+    for (const [id, r] of this.risers) {
+      const on = this.t - r.seen < 0.3, gain = first.includes(r) ? near(r) : 0; r.on += ((on ? 1 : 0) - r.on) * (1 - Math.exp(-dt * 9));
+      if (on && gain > 0.01) r.loop ??= this.loop("ns_rise");
+      r.loop?.set(r.on * gain * RISE_VOL * (0.35 + 0.65 * Math.min(1, r.p)), r.mine ? 0 : Math.max(-0.7, Math.min(0.7, (r.x - this.x) / RISE_NEAR)));
+      if (!on && r.on < 0.02) { r.loop?.stop(); this.risers.delete(id); }
+    }
+  }
   private motors(dt: number): void {
     if (!this.engines.size) return;
     const loud = [...this.engines.values()].sort((a, b) => b.gain - a.gain);
@@ -96,7 +124,7 @@ export class SiegeSounds {
     }
   }
   /** the match is over: no engine runs on */
-  stop(): void { for (const e of this.engines.values()) { e.idle?.stop(); e.drive?.stop(); } this.engines.clear(); }
+  stop(): void { for (const e of this.engines.values()) { e.idle?.stop(); e.drive?.stop(); } this.engines.clear(); for (const r of this.risers.values()) r.loop?.stop(); this.risers.clear(); this.drone?.stop(); this.pit?.stop(); this.drone = this.pit = null; this.aboard = false; this.shipOn = 0; }
   /** you go invisible, or can be seen again: for your own ears only, nobody else is told */
   veil(on: boolean): void { this.at(on ? "veil" : "unveil", this.x, this.y, true); }
   /** your own reload, as long as the hands take (`s`, GUN_ART[gun].reload); say which gun, and an energy gun is heard charging */
@@ -112,7 +140,7 @@ export class SiegeSounds {
   /** once a frame, after everything that happened was told */
   update(dt: number): void {
     if (!this.asked && audioCtx()) { this.asked = true; void this.load(SIEGE_CLIPS); }
-    this.t += dt; this.motors(dt);
+    this.t += dt; this.motors(dt); this.hums(dt);
     let live = 0;
     for (const e of this.ends) if (e > this.t) this.ends[live++] = e;
     this.ends.length = live;
