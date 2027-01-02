@@ -918,6 +918,10 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 
 ### Steps 7b and 7c: who makes what
 
+**Changed after 7b was built (2027-01-02):** 7b goes live **together with the 200 m map**, minerals and plans follow as 7c. On today's map 16 bots meet the first enemy 6 s after the pit, and 95% of landings have one within 50 m; the map has no safe areas and needs the ship.
+Measured before release, 24 matches of 12 bots on it: first drop to first fight 40 s or more in the median, at least half of all landings with no enemy within 40 m. To reach it the flag opens at 1:00 and bots spend the first minute as people would: a building, a wall at their back, their squad, not the straight way to the flag.
+The steady pay is 2.5 a second from 7b (1.25 before), because lives begin later. If a flag's 30 m leave no landing point, 20 m are tried, then none; out of every enemy's sight always stays.
+
 **7b is the smallest release that is fun by itself:** the ship, the pit, selling, going back up, a surprise landing every time. Rules and prices of building stay as they are (the free turret comes with each drop), and today's map stays.
 
 | | 7b, today's map | 7c |
