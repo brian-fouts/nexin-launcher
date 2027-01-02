@@ -9,6 +9,7 @@ resources:
   - holdem
   - arcade
   - fleet
+  - games
   - circleci
   - monitoring
   - no-api-tokens.yaml
