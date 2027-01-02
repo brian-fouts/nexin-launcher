@@ -395,3 +395,17 @@ Measured on work/siege-6c a8efab23 with a prototype: 32 people in teams of 10/10
 9. **Bots** use their team's eyes within their own screen, with the same turning limit, and look round now and then. Automatic turrets and sensors see all round; creatures get an angle of their own.
 10. **One place:** `siege_sight.py` gets `Eyes.sees(x, y)` with walls, angle, box, scope and smoke; views, bots, turrets, sensors and creatures ask only that. A test fails if another file reads `field(...)` or `hidden(...)`.
 11. **Tests:** changing an enemy behind everybody changes no byte; the same with an ally who just died, went aboard or left, and for an enemy an ally sees outside your screen; spinning, flipping every update, a flick of 180 degrees at 180 ms, smoke between one of two allies and the enemy.
+
+## Requirements for the scope of 3 screens, 117 m (with 6f), cto 2027-01-02
+
+Measured on work/siege-6c a8efab23 on a loaded Mac; the 200 m map is today's laid 2x2. 117 m is the far edge of the picture: the view's middle goes out up to 98 m (`SCOPE_M` 25 -> 98), and stays inside the map.
+1. **Free lines** between two random places: 10-35 m 26-28%, 35-60 m 6-7%, 60-90 m 2%, 90-117 m about 1%. The far part is worth something only with long lanes in the map (7c).
+2. **Lines of sight:** fields stay as they are; `siege_sight.Far` covers the whole map (10 KB a place, 40 at 200 m, 40 kept). One open line of 110 m takes 26 us.
+3. **Cost:** at most 40 new lines a sniper and update: people, then built things, then shots; the rest waits for the next update and counts as not seen. 6 snipers add at most 1.5 ms (p95) to a step on the Mac. Never fill a whole window on the server.
+4. **Moving the window:** by the server, never enlarged, 40 m/s (60 at most). Everything in it needs its own free line, smoke and the front angle too. The page shades what isn't confirmed. The blind 10 m stay.
+5. **Page:** `SCOPE_M` in `siegeArtScope.ts` also sets `FAR`, the land beyond the edge: separate them, `FAR` stays 25. Shading at most 300 cells a frame, from the middle outward.
+6. **Fairness:** looking back stays at 4 steps at any distance. Whoever is hit learns the direction, not the distance.
+7. **Tests:** sweep at 40 m/s past walls with a hidden enemy behind each, no byte changes; 6 snipers within the limit, again on a Pi; scope at the edge and in a corner; a wall built on his line while he watches.
+
+**Decided (2027-01-02, reversible):** the shot reaches as far as the scope sees, at the design's 26 m/s, although an enemy then sees it for less than the 0.72 s that every other shot gives him: it never kills anybody at full health, comes every 2.5 s, and misses whoever moves sideways. To be watched in matches.
+It comes with 6f on today's map, since the owner wants snipers to see far off their screen; if point 3 isn't met by then, 6f ships with 35 m and this follows by itself.
