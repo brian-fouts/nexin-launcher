@@ -1,8 +1,10 @@
 """Tests for infra/k8s/fleet/scaler.py against a fake cluster. Run by test_k8s.sh, or: python3 infra/k8s/tests/test_scaler.py"""
 import contextlib
+import http.server
 import io
 import pathlib
 import sys
+import threading
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "fleet"))
@@ -59,6 +61,35 @@ class Cluster:
 
 
 class ScalerTest(unittest.TestCase):
+    def test_a_game_still_on_its_old_version_is_one_server(self):
+        """2027-01-02: Hold'em's settings went live before its new version; the autoscaler made 8 servers of the old one."""
+        old = scaler.NOT_A_FLEET
+        self.assertEqual(Cluster(old).go(5).scaled, [])
+        self.assertEqual(Cluster(old, old, old).go(5).scaled, [1])
+        c = Cluster(old)
+        c.start(None, ready=False)  # its new version is starting beside it
+        self.assertEqual(c.go(5).scaled, [])
+        c.pods["p2"] = {"load": ROOM, "ready": True, "stopping": False}  # and answers: from now on it is a fleet
+        self.assertEqual(c.go().scaled, [2])
+
+    def test_only_a_404_means_old(self):
+        class Answer(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_error(int(code[0]))
+
+            def log_message(self, *a):
+                pass
+        code = [404]
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Answer)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            self.assertIs(scaler.ask_server("127.0.0.1", srv.server_port), scaler.NOT_A_FLEET)
+            code[0] = 500  # may hold a game: full, as before
+            self.assertIsNone(scaler.ask_server("127.0.0.1", srv.server_port))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
     def test_a_server_that_fills_up_brings_another(self):
         c = Cluster(ROOM, ROOM).go(5)
         self.assertEqual(c.scaled, [])  # enough room: nothing to do

@@ -10,18 +10,22 @@ import os
 import ssl
 import sys
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 SECONDS = 2
 SHRINK_AFTER = 3  # rounds in a row that want fewer servers, so a passing moment removes none
 SA = "/var/run/secrets/kubernetes.io/serviceaccount"
-ROOM, FULL, DONE, STARTING, UNKNOWN = "room", "full", "done", "starting", "unknown"
+ROOM, FULL, DONE, STARTING, UNKNOWN, OLD = "room", "full", "done", "starting", "unknown", "old"
+NOT_A_FLEET = {"old": True}  # the answer of a version from before the game had /internal/load (404)
 
 
 def state(pod: dict, load) -> str:
     """What one server counts as. `load`: its answer to /internal/load, or None."""
     ready = any(c["type"] == "Ready" and c["status"] == "True" for c in pod.get("status", {}).get("conditions", []))
+    if load is NOT_A_FLEET:
+        return OLD if ready else STARTING
     if load is None:
         return UNKNOWN if ready else STARTING
     if load["room"]:
@@ -30,7 +34,11 @@ def state(pod: dict, load) -> str:
 
 
 def wanted(states: list, spare: int, most: int) -> int:
-    """Servers there should be: the ones that can't take a game (full, or not answering: it may hold one) + the spares."""
+    """Servers there should be: the ones that can't take a game (full, or not answering: it may hold one) + the spares.
+    A game still on a version from before it was a fleet is one server with all its games: its links name no server, so
+    beside a second one players would end up on the wrong one."""
+    if OLD in states and not any(s in (ROOM, FULL, DONE) for s in states):
+        return 1
     return max(1, min(most, sum(s in (FULL, UNKNOWN) for s in states) + spare))
 
 
@@ -58,8 +66,8 @@ class Fleet:
             self.api("PATCH", path, {"spec": {"replicas": want}})
             self.fewer = 0
         line = f"{self.name}: {want} wanted, {now} set; " + ", ".join(
-            f"{states.count(s)} {s}" for s in (ROOM, FULL, DONE, STARTING, UNKNOWN) if s in states)
-        if ROOM not in states and want >= self.max:
+            f"{states.count(s)} {s}" for s in (ROOM, FULL, DONE, STARTING, UNKNOWN, OLD) if s in states)
+        if ROOM not in states and OLD not in states and want >= self.max:
             line += f"; NO ROOM and at the maximum of {self.max}"
         if line != self.said:
             print(line)
@@ -83,6 +91,8 @@ def ask_server(ip, port: int):
         with urllib.request.urlopen(req, timeout=2) as r:
             d = json.load(r)
         return d if all(isinstance(d.get(k), bool) for k in ("room", "busy", "draining")) else None
+    except urllib.error.HTTPError as e:  # before OSError, which it is
+        return NOT_A_FLEET if e.code == 404 else None
     except (OSError, ValueError, AttributeError):
         return None
 
