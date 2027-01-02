@@ -87,20 +87,26 @@ class Far:
                 return 0
 
 
-class Look:
+class Eyes:
     """What somebody sees from where he stands. `sees` is the one place where it is decided whether anybody or anything sees another: people's pages, bots,
-    turrets and sensors all ask here. What they need on top (how large their view is, who is invisible) they look at themselves."""
-    __slots__ = ("x", "y", "cells", "span", "base", "clouds")
+    turrets and sensors all ask here, and nobody else reads a field or asks for smoke. Who is invisible is another question (siege_field.Field.hides)."""
+    __slots__ = ("x", "y", "x0", "y0", "x1", "y1", "cells", "span", "base", "clouds")
 
-    def __init__(self, x: float, y: float, cells, span: int, base: int, clouds):
-        self.x, self.y, self.cells, self.span, self.base, self.clouds = x, y, cells, span, base, clouds
+    def __init__(self, x: float, y: float, box: tuple, cells, span: int, base: int, clouds):
+        self.x, self.y, self.cells, self.span, self.base = x, y, cells, span, base
+        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1 = box
+        if clouds:  # those that can be on a line from him to something in his view
+            left, right, up, down = min(x, x0), max(x, x1), min(y, y0), max(y, y1)
+            clouds = [c for c in clouds if left < c.x + c.r and c.x - c.r < right and up < c.y + c.r and c.y - c.r < down]
+        self.clouds = clouds
 
     def open(self, x: float, y: float) -> bool:
-        """Is no wall between? Shots and smoke itself are seen like this, through other smoke. For a place within the field's reach."""
-        return self.cells[int(y) * self.span + int(x) + self.base] == 1
+        """Is it in his view with no wall between? What flies and smoke itself are seen like this, through other smoke."""
+        return self.x0 <= x <= self.x1 and self.y0 <= y <= self.y1 and self.cells[int(y) * self.span + int(x) + self.base] == 1
 
     def sees(self, x: float, y: float) -> bool:
-        return self.cells[int(y) * self.span + int(x) + self.base] == 1 and not (self.clouds and hidden(self.clouds, self.x, self.y, x, y))
+        return self.x0 <= x <= self.x1 and self.y0 <= y <= self.y1 and self.cells[int(y) * self.span + int(x) + self.base] == 1 \
+            and not (self.clouds and hidden(self.clouds, self.x, self.y, x, y))
 
 
 class Sight:
@@ -112,7 +118,7 @@ class Sight:
             self.rows[y + FH] = sum(1 << (x + FW) for x in range(self.n) if m.cells[y * self.n + x] == WALL)
         self.fields: dict = {}
         self.fars: dict = {}  # cell -> Far
-        self.clouds: list = []  # smoke (siege_smoke.py). The fields don't know of it: `Look` asks
+        self.clouds: list = []  # smoke (siege_smoke.py). The fields don't know of it: `Eyes` ask
         self.left = FIELDS_A_STEP
         self.made = 0
 
@@ -150,18 +156,19 @@ class Sight:
 
     def sees(self, x: float, y: float, tx: float, ty: float) -> bool:
         """Is nothing between these two spots, no smoke either, as far as a field reaches."""
-        if abs(int(tx) - int(x)) > FW or abs(int(ty) - int(y)) > FH:
-            return False
-        look = self.look(x, y)
-        return look is not None and look.sees(tx, ty)
+        eyes = self.eyes(x, y)
+        return eyes is not None and eyes.sees(tx, ty)
 
-    def look(self, x: float, y: float, scope: bool = False):
-        """Somebody looks around here, or through a scope. None: that place isn't worked out yet (see `field`)."""
+    def eyes(self, x: float, y: float, half_w: float = FW, half_h: float = FH, scope: tuple | None = None):
+        """Somebody looks around here, so far each way; `scope`: how far out his view is moved, through a scope. None: that place isn't worked out yet
+        (see `field`)."""
         cx, cy = int(x), int(y)
         if scope:
-            return Look(x, y, self.far(cx, cy), self.n, 0, self.clouds)
+            u, v = x + scope[0], y + scope[1]
+            return Eyes(x, y, (u - half_w, v - half_h, u + half_w, v + half_h), self.far(cx, cy), self.n, 0, self.clouds)
         f = self.field(cx, cy)  # field[(cy - y + FH) * SPAN + cx - x + FW], with what stays the same taken together
-        return None if f is None else Look(x, y, f, SPAN, (FH - cy) * SPAN + FW - cx, self.clouds)
+        box = max(x - half_w, cx - FW), max(y - half_h, cy - FH), min(x + half_w, cx + FW + 0.999), min(y + half_h, cy + FH + 0.999)
+        return None if f is None else Eyes(x, y, box, f, SPAN, (FH - cy) * SPAN + FW - cx, self.clouds)
 
     def put(self, cx: int, cy: int, blocks: bool):
         """A wall came or went here: the fields that reach it are worked out again when asked for."""

@@ -723,3 +723,14 @@ def test_bot_infiltrators_sneak_stab_and_bot_engineers_bring_sensors():
         sensors += sum("sensor" in str(s.pack.bought) or any(k == "sensor" for k in s.pack.works if s.pack.works[k]) for s in g.soldiers.values() if s.job == "engineer")
         sensors += sum(b.key == "sensor" for b in g.field.works.all.values())
     assert veiled > whole / 10 and blades > 3 and sensors > 0
+
+
+def test_who_sees_what_is_decided_in_one_place():
+    """Only siege_sight.py reads a field or asks for smoke; all others ask `Eyes` (tech, sight to the front, point 10)."""
+    from pathlib import Path
+
+    from arcade.games import siege_sight
+    for p in Path(siege_sight.__file__).parent.glob("siege*.py"):
+        if p.name != "siege_sight.py":
+            text = p.read_text()
+            assert ".field(" not in text and "hidden(" not in text.replace("def hidden(", "") and ".far(" not in text, p.name
