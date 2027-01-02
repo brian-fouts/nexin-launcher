@@ -90,4 +90,6 @@ class ArcadeConsumer(AsyncJsonWebsocketConsumer):
             if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 2 ** 53:
                 await self.send_json({"type": "pong", "t": t})
             return
+        if content.get("type") in ("here", "rematch"):  # a click or key on the page (`input` may come by itself: held aim)
+            self.server.acted(self.seat)
         await self.room.command(self, content)

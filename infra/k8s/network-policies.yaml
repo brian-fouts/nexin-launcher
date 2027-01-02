@@ -165,30 +165,17 @@ spec:
     - to: [{ podSelector: { matchLabels: { app: tower-defense-backend } } }]
       ports: [{ protocol: TCP, port: 8010 }]
 ---
-# The autoscaler: the Kubernetes API and the game servers it counts.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: fleet-scaler-outgoing
-  namespace: fleet
+  name: game-router-outgoing
+  namespace: arcade
 spec:
-  podSelector: { matchLabels: { app: fleet-scaler } }
+  podSelector: { matchLabels: { app: game-router } }
   policyTypes: [Egress]
   egress:
-    - to:
-        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
-          podSelector: { matchLabels: { k8s-app: kube-dns } }
-      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
-    - to: [{ ipBlock: { cidr: 10.100.0.1/32 } }]
-      ports: [{ protocol: TCP, port: 6443 }]
-    - to:
-        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: holdem } }
-          podSelector: { matchLabels: { app: holdem-backend } }
-      ports: [{ protocol: TCP, port: 8020 }]
-    - to:
-        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: towerdefense } }
-          podSelector: { matchLabels: { app: tower-defense-backend } }
-      ports: [{ protocol: TCP, port: 8010 }]
+    - to: [{ podSelector: { matchLabels: { app: arcade-backend } } }]
+      ports: [{ protocol: TCP, port: 8030 }]
 ---
 # The starter: the Kubernetes API, and only the launcher may ask it for a server.
 apiVersion: networking.k8s.io/v1

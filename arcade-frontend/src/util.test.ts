@@ -6,8 +6,17 @@ import { GAMES } from "./info";
 describe("launch + urls", () => {
   it("parses the slug and ticket", () => {
     const l = parseLaunch("/chonk-sticks", "?ticket=abc&session_id=s1");
-    expect(l).toEqual({ slug: "chonk-sticks", ticket: "abc", sessionId: "s1", release: "" });
+    expect(l).toEqual({ slug: "chonk-sticks", ticket: "abc", sessionId: "s1", release: "", server: "" });
     expect(wsUrl({ protocol: "https:", host: "arcade.x.com" }, l)).toBe("wss://arcade.x.com/ws/arcade/chonk-sticks/?ticket=abc&session_id=s1");
+  });
+  it("routes the socket to the match's own server (?p=<address>)", () => {
+    const l = parseLaunch("/een", "?ticket=abc&session_id=s1&p=10-42-1-5");
+    expect(wsUrl({ protocol: "https:", host: "arcade.x.com" }, l))
+      .toBe("wss://arcade.x.com/p/10-42-1-5/ws/arcade/een/?ticket=abc&session_id=s1");
+    for (const p of ["../internal", "10.42.1.5", "10-42-1", "10-42-1-5/x", "evil-com-1-2"]) {
+      const bad = parseLaunch("/een", `?ticket=t&session_id=s&p=${encodeURIComponent(p)}`);
+      expect(wsUrl({ protocol: "http:", host: "h" }, bad)).toBe("ws://h/ws/arcade/een/?ticket=t&session_id=s");
+    }
   });
   it("routes the socket to the release that holds the session (?r=<tag>, step 16)", () => {
     const l = parseLaunch("/castle-squabble", "?ticket=abc&session_id=s1&r=0123456789ab");

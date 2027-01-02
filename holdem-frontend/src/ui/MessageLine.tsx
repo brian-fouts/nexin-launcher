@@ -10,11 +10,12 @@ export type MsgKind = "normal" | "warn" | "info";
 /** `reactions`: the emotes and teases waiting to show, each "name: icon label" in the sender's colour. */
 export interface Message { text: string; kind: MsgKind; link: boolean; dismiss: boolean; reactions?: Reaction[] }
 
-/** What the line shows (H2): the fatal line first (with the launcher link), then an error, then why a queued action
+/** What the line shows (H2): the fatal line first (with the launcher link), then the idle warning, then an error, then why a queued action
  *  was cleared (kept at least 3 s, an emote never replaces it), then the newest emote or tease, then a notice. */
 export function pickMessage(s: { fatal: string | null; error: string | null; notice: string | null;
-  note?: { text: string } | null; reactions?: Reaction[] }): Message {
+  note?: { text: string } | null; reactions?: Reaction[]; idle?: string | null }): Message {
   if (s.fatal) return { text: s.fatal, kind: "warn", link: true, dismiss: false };
+  if (s.idle) return { text: s.idle, kind: "warn", link: false, dismiss: false };
   if (s.error) return { text: s.error, kind: "warn", link: false, dismiss: false };
   if (s.note?.text) return { text: s.note.text, kind: "info", link: false, dismiss: false };
   if (s.reactions?.length) return { text: "", kind: "normal", link: false, dismiss: false, reactions: s.reactions };
