@@ -15,7 +15,7 @@ import { SiegeSounds } from "../art/siegeSounds";
 import { BUILDS, BUILD_KEYS, GRENADE_N, JOBS, JOB_NAMES, TURRET_GUN, TURRET_ROCKET, WEAPONS, gunOf, looks, type BuildKey, type GunKey, type JobName } from "./siegeGear";
 import { SiegeHud } from "./siegeHud";
 import { plain, type Base, type Match, type Person } from "./siegeHudLogic";
-import { SiegeMap } from "./siegeMapLogic";
+import { SiegeMap, mapUrl } from "./siegeMapLogic";
 import { BUILDING, FIRED, DT, LOW_OVER, SCOPE_STEPS, THREW, VEIL_STEPS, lobHeight, sprints } from "./siegeMoveLogic";
 import { Fog } from "./siegeSight";
 import { Works } from "./siegeWorks";
@@ -44,7 +44,7 @@ export default function siege(c: GameCtx): GameClient {
   const open = async (): Promise<void> => {
     opening = true;
     try {
-      const [file, art] = await Promise.all([fetch(`/siege/${encodeURIComponent(stat.map)}.json?v=${encodeURIComponent(stat.hash)}`).then((r) => { if (!r.ok) throw new Error(`map ${r.status}`); return r.json() as Promise<MapPicture>; }), loadSiegeArt()]);
+      const [file, art] = await Promise.all([fetch(mapUrl(stat.map, stat.hash)).then((r) => { if (!r.ok) throw new Error(`map ${r.status}`); return r.json() as Promise<MapPicture>; }), loadSiegeArt()]);
       if (gone) return;
       const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
       r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false;

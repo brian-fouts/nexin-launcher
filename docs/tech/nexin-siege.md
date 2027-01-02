@@ -128,7 +128,7 @@ T9 A slow connection never piles up: a viewer with more than 8 unconfirmed updat
 ## N: what goes over the wire
 
 N1 One person's update: median 2 KB, p95 4 KB, at most 8 KB, with 40 soldiers and 300 shots in one base. Joining: at most 48 KB.
-N2 The map file is a page asset fetched once; the game sends only its id and hash.
+N2 The map file is a page asset fetched once; the game sends only its id and hash. The page asks for `/siege/<id>.<hash>.json`, and `siege_map_basin.py` writes that file beside the one without a hash. **No map that was live is ever deleted from `public/siege`:** during a rollout a server of the release before still plays on its own map, and its people must see that one. nginx gives pages of before (`?v=<hash>`) the same file.
 N3 **A shot is sent once**, when it first becomes visible to that viewer: id, place, velocity, weapon, bounces left, time. The browser flies it with the server's formula. It is sent again only when it ends, or when something not in the browser's map changes its path.
 N4 Walls, turrets, sensors, vehicles on blocks and dropped gear are sent when they come into sight or change, not every update.
 N5 From the browser: one message per 2 steps with held keys, aim and a running number, plus single actions. At most 20 a second; the shared limiter allows 30 (`ratelimit.py`). Test: 100 fire messages in one step fire one shot.

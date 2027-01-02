@@ -1,7 +1,10 @@
-// Nexin Siege: the map file as the page reads it (arcade-backend/arcade/games/siege_map.py). Fetched once from /siege/<id>.json.
+// Nexin Siege: the map file as the page reads it (arcade-backend/arcade/games/siege_map.py). Fetched once (mapUrl).
 export const OPEN = 0, WALL = 1, LOW = 2, SILL = 3, KERB = 4;
 /** a barricade (siegeWorks.ts): stops feet, and shots as low cover does, which end there */
 export const WORKS = 5;
+
+/** The map a server plays on, by the hash of its contents: a server of the release before may still play on the map of that time. */
+export const mapUrl = (id: string, hash: string): string => `/siege/${encodeURIComponent(id)}.${encodeURIComponent(hash)}.json`;
 
 export interface MapFile {
   id: string; name: string; size: number; landscape: number; cells: string;

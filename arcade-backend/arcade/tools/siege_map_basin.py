@@ -10,7 +10,7 @@ import math
 import random
 from pathlib import Path
 
-from arcade.games.siege_map import FLOORS, FOLDER, KERB, LOW, MAPS, OPEN, PROPS, SILL, WALL, SiegeMap, pack, problems
+from arcade.games.siege_map import FLOORS, FOLDER, KERB, LOW, MAPS, OPEN, PROPS, SILL, WALL, SiegeMap, file_hash, pack, problems
 
 ID = "cinder-basin"
 PAGE = Path(__file__).resolve().parents[3] / "arcade-frontend/public/siege"
@@ -342,5 +342,8 @@ def text() -> str:
 
 if __name__ == "__main__":
     PAGE.mkdir(parents=True, exist_ok=True)
-    for file in (FOLDER / MAPS[ID], PAGE / f"{ID}.json"):  # the page fetches its own copy (tech N2)
-        file.write_text(text())
+    made = text()
+    # The page fetches its own copy, by its hash: a server of the release before sends its own map, so no file with a hash is ever deleted (tech N2).
+    # The one without a hash is for pages of before 2027-01-03.
+    for file in (FOLDER / MAPS[ID], PAGE / f"{ID}.json", PAGE / f"{ID}.{file_hash(made.encode())}.json"):
+        file.write_text(made)
