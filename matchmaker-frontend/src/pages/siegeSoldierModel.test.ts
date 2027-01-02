@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { SHOT_S, SiegeSoldier, assembleSoldier, type SoldierArt } from './siegeSoldier'
 import { MOVE, TWIST_MAX, WHIP, walkStep, wrap } from './siegeSoldierMotion'
 
-const BODY = 'public/art/siege/soldier.glb', GUN = 'public/models/siege/rifle.glb', DT = 1 / 60
+const BODY = 'public/art/siege/soldier.glb', GUN = 'public/models/siege/arms.glb', DT = 1 / 60
 /** a .glb without its pictures (node can't decode them) */
 async function bare(path: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
   const b = new Uint8Array(readFileSync(path) as Uint8Array), n = new DataView(b.buffer).getUint32(12, true), j = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + n)))

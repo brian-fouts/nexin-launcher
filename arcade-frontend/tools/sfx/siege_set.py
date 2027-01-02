@@ -25,6 +25,16 @@ SOURCES = {
     "406197": "door metal big heavy close kinda slam thud echo offmic.wav, kyles",
     "218890": "Door Smash 1, qubodup",
     "675951": "S31-15 Shooting gallery; hitting metal targets.wav, craigsmith",
+    # plan step 4: the heavy, the medic and the shop
+    "377786": "gun_.22mm_7.5mm_9mm_close_single_shots_m10.wav, johanwestling",
+    "232954": "shotgun UTS-15 slugshot with pump action.wav, klangfabrik",
+    "486060": "R11-58-Loud Shotgun Blasts.wav, craigsmith",
+    "249298": "rpg launcher  three shots.wav, klangfabrik",
+    "516914": "Explosion, Medium Blast, Kinoton",
+    "320353": "Metal Ammo Box, wchrapcynski",
+    "383800": "Metal Latch Sound Effect 2",
+    "740045": "Syringe Pop, Chaos-Kid",
+    "554445": "Bag Sounds, Movement, Searching, Zipper,.wav, The_Runner_01",
 }
 
 
@@ -55,6 +65,14 @@ def dies(g, f):  # a short groan, then the body and its gear come down
                 eq=[(1800, None, -5)], max=1.9, fade=0.5, lufs=-19, rate=64000)
 
 
+def gun(key, a, rate, body, bdb, lp=3600, n=0.42, fade=0.2, kbps=96000, lufs=-19, eq=()):
+    """Another gun: the crack of one recorded shot slowed by `rate`, and under it `body`, a deeper recorded report, for the weight"""
+    b, b0, b1, br = body
+    return dict(layers=[(key, a, a + n * rate + 0.1, rate, (70, lp), 0, 0), (b, b0, b1, br, (45, 420), bdb, 0)], eq=[(2600, None, -5), *eq], max=n, fade=fade, lufs=lufs, rate=kbps)
+
+
+DEEP, BLAST = ("249298", 7.86, 8.6, 1.0), ("516914", 0.31, 1.0, 1.0)
+
 CLIPS = {
     "ns_shot1": shot("b2853", 0.96), "ns_shot2": shot("b2854", 0.94), "ns_shot3": shot("b2853", 0.88),
     "ns_plate1": plate(1.62, 0.95), "ns_plate2": plate(5.34, 1.1), "ns_plate3": plate(29.17, 0.85),
@@ -72,6 +90,35 @@ CLIPS = {
                              ("406197", 0.28, 2.6, 0.62, (45, 1400), 2, 0.85), ("218890", 1.95, 3.6, 0.66, (40, 1000), 1, 0.85)],
                      eq=[(250, 700, 3)], max=2.8, fade=1.1, lufs=-18),
 }
+# plan step 4. The battle rifle cracks deeper and longer than the rifle; the submachine gun is short and dry; the shotgun booms
+# and its pump follows; the heavy's gun thumps; the pistol is the lightest.
+THUMP = [(30, 105, -9), (140, 700, 4)]  # a small speaker has no 60 Hz: the thump sits above it
+CLIPS.update({
+    "ns_battle1": gun("b2853", 0.05, 0.74, DEEP, -4, 3200, 0.6, 0.3), "ns_battle2": gun("b2854", 0.05, 0.72, DEEP, -4, 3200, 0.6, 0.3),
+    "ns_smg1": gun("377786", 16.68, 0.9, DEEP, -2, 3000, 0.3, 0.14, 64000, -21), "ns_smg2": gun("377786", 42.89, 0.84, DEEP, -1, 2600, 0.3, 0.14, 64000, -21),
+    "ns_hmg1": gun("b2854", 0.05, 0.62, BLAST, -9, 2400, 0.42, 0.2, eq=THUMP), "ns_hmg2": gun("b2853", 0.05, 0.6, BLAST, -9, 2400, 0.42, 0.2, eq=THUMP),
+    "ns_pistol1": gun("377786", 6.92, 0.95, DEEP, -4, 3000, 0.34, 0.18, 64000, -21), "ns_pistol2": gun("377786", 45.88, 0.86, DEEP, -4, 2600, 0.34, 0.18, 64000, -21),
+    # the boom, then the pump: back and home, low-passed so it clacks and does not tick
+    "ns_shotgun1": dict(layers=[("486060", 0.55, 1.5, 0.9, (60, 2600), 0, 0), BLAST[:3] + (1.0, (45, 380), -4, 0), ("383800", 1.0, 1.35, 0.8, (90, 1500), -9, 0.5), ("320353", 3.35, 3.5, 0.9, (80, 1100), -10, 0.68)], eq=THUMP, max=0.95, fade=0.22, lufs=-19),
+    "ns_shotgun2": dict(layers=[("486060", 5.86, 6.8, 0.84, (60, 2600), 0, 0), BLAST[:3] + (0.9, (45, 380), -4, 0), ("383800", 1.0, 1.35, 0.74, (90, 1500), -9, 0.5), ("320353", 2.7, 2.85, 0.9, (80, 1100), -10, 0.68)], eq=THUMP, max=0.95, fade=0.22, lufs=-19),
+    # the rocket leaves: a deep push and the roar going away
+    "ns_launch1": dict(layers=[("249298", 7.86, 9.3, 0.9, (50, 2600), 0, 0)], eq=[(80, 260, 3)], max=1.3, fade=0.7, lufs=-18),
+    "ns_launch2": dict(layers=[("249298", 3.95, 5.6, 0.82, (50, 2200), 0, 0), DEEP + ((45, 300), 0, 0)], eq=[(80, 260, 3)], max=1.3, fade=0.7, lufs=-18),
+    # grenade and rocket going off: a blast with its tail; the crack of a shot in front so it starts at once
+    "ns_boom1": dict(layers=[("516914", 0.31, 2.4, 1.0, (40, 2400), 0, 0), ("249298", 3.95, 5.5, 0.6, (90, 1500), -2, 0), ("b2853", 0.05, 0.5, 0.55, (90, 1800), -6, 0)], eq=[(40, 75, -6), (150, 600, 4)], max=1.7, fade=1.0, lufs=-16),
+    "ns_boom2": dict(layers=[("516914", 0.31, 2.4, 0.86, (40, 2000), 0, 0), ("249298", 0.1, 1.6, 0.55, (90, 1500), -2, 0), ("b2854", 0.05, 0.5, 0.5, (90, 1800), -6, 0)], eq=[(40, 75, -6), (150, 600, 4)], max=1.7, fade=1.0, lufs=-16),
+    "ns_throw1": dict(layers=[("396424", 10.55, 11.05, 0.8, (70, 1600), 0, 0), ("554445", 0.5, 1.0, 0.8, (90, 1400), 2, 0), ("b0085", 1.65, 2.1, 0.55, (90, 1100), 0, 0.05)], eq=[(70, 260, 6), (900, None, -6)], max=0.6, fade=0.3, lufs=-25, rate=64000),
+    # the can on the ground: a full steel box struck, and grit
+    "ns_bounce1": dict(layers=[("320353", 5.88, 6.2, 0.9, (80, 1000), 0, 0), ("b0085", 0.05, 0.4, 0.55, (90, 900), -8, 0)], eq=[], max=0.36, fade=0.18, lufs=-24, rate=64000),
+    "ns_bounce2": dict(layers=[("320353", 7.23, 7.6, 0.9, (80, 1000), 0, 0), ("b0085", 1.08, 1.5, 0.55, (90, 900), -4, 0)], eq=[], max=0.45, fade=0.24, lufs=-24, rate=64000),
+    # the injector: a dull press of its plunger and the cloth of a sleeve
+    "ns_heal1": dict(layers=[("740045", 0.58, 0.72, 0.4, (80, 700), -3, 0.06), ("383800", 1.0, 1.3, 0.6, (80, 800), -4, 0), ("554445", 0.5, 1.1, 0.8, (90, 1200), 0, 0)], eq=[], max=0.6, fade=0.25, lufs=-25, rate=64000),
+    # bought: a heavy case set down on the counter and its clasp
+    # the short reload (pistol, 1.2 s) and the long one (belt box, rocket: 4 s): off, home, shut
+    "ns_reload_short": dict(layers=[("725397", 0.4, 0.75, 0.7, (90, 1500), 0, 0), ("749711", 8.57, 8.9, 0.95, (80, 900), -4, 0), ("725397", 3.1, 3.5, 0.68, (90, 1500), -2, 0.62), ("749711", 11.33, 11.7, 0.85, (80, 900), 0, 0.64)], eq=[(1200, None, -6)], max=1.2, fade=0.25, lufs=-23, rate=64000),
+    "ns_reload_long": dict(layers=[("383800", 1.0, 1.35, 0.62, (80, 1300), 0, 0), ("320353", 7.23, 7.6, 0.8, (80, 900), -3, 0.5), ("320353", 5.88, 6.3, 0.8, (70, 900), 0, 1.7), ("749711", 8.57, 8.95, 0.8, (80, 900), -2, 1.72), ("725397", 4.1, 4.5, 0.5, (90, 1300), 0, 2.7), ("383800", 1.0, 1.35, 0.58, (80, 1200), 1, 3.35), ("749711", 5.22, 5.6, 0.8, (80, 900), 0, 3.37)], eq=[(1200, None, -6)], max=3.95, fade=0.35, lufs=-23, rate=64000),
+    "ns_buy": dict(layers=[("320353", 8.26, 8.7, 0.85, (70, 1000), 0, 0), ("749711", 8.57, 8.95, 0.9, (80, 1200), -4, 0.02), ("383800", 1.0, 1.35, 0.72, (90, 1300), -3, 0.2)], eq=[], max=0.65, fade=0.25, lufs=-22, rate=64000),
+})
 
 if __name__ == "__main__":
     nebula_set.CLIPS = CLIPS

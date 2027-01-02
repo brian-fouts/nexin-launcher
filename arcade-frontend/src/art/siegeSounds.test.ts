@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL } from "./siegeSounds";
+import { A_FRAME, AT_ONCE, SIEGE_CLIPS, SiegeSounds, VOL, SHOT } from "./siegeSounds";
 
 type Said = { name: string; vol: number; pan?: number };
 const make = () => { const said: Said[] = [], s = new SiegeSounds((name, o) => { said.push({ name, ...o }); }, async () => {}); s.ear(50, 50, 20, 13); return { s, said }; };
@@ -28,6 +28,14 @@ describe("Nexin Siege's sounds", () => {
     expect(A_FRAME).toBeLessThan(AT_ONCE);
     for (let f = 0; f < 60; f++) s.update(1 / 60);
     const n = said.length; s.at("shot", 52, 50); s.update(1 / 60); expect(said.length).toBe(n + 1); // and room comes back
+  });
+  it("gives every gun its own shot, a reload as long as the hands take, and keeps a blast over the gunfire", () => {
+    expect(new Set(Object.values(SHOT)).size).toBe(Object.keys(SHOT).length);
+    const { s, said } = make();
+    s.gun("shotgun", 50, 50, true); s.update(0.02); s.reload(1.2); s.reload(4); s.reload(1.8); s.buy();
+    expect(said.map((a) => a.name.split("|")[0])).toEqual(["ns_shotgun1", "ns_reload_short", "ns_reload_long", "ns_reload", "ns_buy"]);
+    said.length = 0; for (let i = 0; i < 9; i++) s.at("shot", 51, 50); s.at("boom", 52, 50); s.update(0.02);
+    expect(said[0].name).toContain("ns_boom");
   });
   it("uses the flag the owner approved and its own clips for the rest", () => {
     const { s, said } = make();

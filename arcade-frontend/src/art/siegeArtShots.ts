@@ -7,6 +7,8 @@ export const STREAK = { length: 0.62, width: 0.115, speed: 11 } as const
 export const FLASH_S = 2 / 60
 const BULLETS = 256, BITS = 360, FLASHES = 24
 
+const SPARK = new THREE.Color('#ffdb95'), HOT = new THREE.Color('#ff9a3c')
+
 export class SiegeShots {
   readonly root = new THREE.Group()
   private edge: THREE.InstancedMesh; private core: THREE.InstancedMesh; private bits: THREE.InstancedMesh; private drops: THREE.InstancedMesh; private flash: THREE.InstancedMesh[] = []
@@ -29,7 +31,7 @@ export class SiegeShots {
     const inst = (g: THREE.BufferGeometry, c: string, n: number, order: number) => { const i = new THREE.InstancedMesh(g, mat(c, order), n); i.renderOrder = order; i.frustumCulled = false; i.count = 0; this.root.add(i); return i }
     this.edge = inst(needle, '#2a1c0c', BULLETS, 20); this.core = inst(needle, '#ffe2a0', BULLETS, 21); this.bits = inst(flat, '#ffffff', BITS, 19)
     for (const k of [this.edge, this.core]) (k.material as THREE.Material).side = THREE.DoubleSide
-    ;(this.bits.material as THREE.MeshBasicMaterial).color.set('#ffdb95')
+    ;(this.bits.material as THREE.MeshBasicMaterial).color.set('#ffffff'); this.bits.setColorAt(0, SPARK)
     this.drops = inst(drop, '#4a1512', BITS, 18); (this.drops.material as THREE.Material).depthTest = true // behind him, not over him
     for (let i = 0; i < 2; i++) {
       const f = new THREE.InstancedMesh(blaze(i), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }), FLASHES)
@@ -44,8 +46,8 @@ export class SiegeShots {
     this.b.set([x, y, z, dx / l, dz / l, way, 0], o); this.blaze(x, y, z, dx, dz)
   }
   /** only the muzzle's flash */
-  blaze(x: number, y: number, z: number, dx: number, dz: number): void {
-    const f = this.f, o = (this.fi++ % FLASHES) * 6; f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = Math.atan2(dx, dz); f[o + 4] = 0; f[o + 5] = 0.85 + this.r() * 0.3
+  blaze(x: number, y: number, z: number, dx: number, dz: number, size = 1): void {
+    const f = this.f, o = (this.fi++ % FLASHES) * 6; f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = Math.atan2(dx, dz); f[o + 4] = 0; f[o + 5] = (0.85 + this.r() * 0.3) * size
   }
   /** A bullet the game itself moves: call it every frame for each one in the air, before update(). `run`: metres since
    *  the muzzle or its last bounce; `bounces`: how many it has made (each takes a third off its streak). */
@@ -63,6 +65,15 @@ export class SiegeShots {
       this.p.set([x + ux * out + uz * side, y - (blood ? this.r() * 0.25 : 0), z + uz * out - ux * side, Math.sin(a) * v, blood ? 0.3 + this.r() * 1.2 : 1 + this.r() * 1.6, Math.cos(a) * v, 0, (blood ? 0.36 : 0.16) * (0.6 + this.r() * 0.6), blood ? 0.045 + this.r() * 0.04 : 0.06, blood ? 2 : 1], o)
     }
   }
+  /** hot splinters of a blast: each flies as far as the blast hurts that way, and no farther */
+  splinters(x: number, z: number, r: number, way?: (dx: number, dz: number, max: number) => number): void {
+    for (let i = 0; i < 18; i++) {
+      const a = ((i + this.r() * 0.8) / 18) * Math.PI * 2, c = Math.cos(a), n = Math.sin(a), far = way ? Math.min(r, way(c, n, r)) : r, life = 0.2 + this.r() * 0.14, v = Math.max(0, far - 0.12) / life
+      this.p.set([x, 0.3, z, c * v, 4.5 * life + this.r(), n * v, 0, life, 0.085, 3], (this.pi++ % BITS) * 10)
+    }
+  }
+  /** a rocket's flame, short and ragged, this frame only */
+  flame(x: number, y: number, z: number, dx: number, dz: number): void { const f = this.f, o = (this.fi++ % FLASHES) * 6; f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = Math.atan2(-dx, -dz); f[o + 4] = FLASH_S * 0.99; f[o + 5] = 1.1 + this.r() * 0.5 }
   clear(): void { this.b.fill(0); this.p.fill(0); this.f.fill(9); this.on = 0; this.update(0) }
 
   /** `onHit` is told where a bullet ended */
@@ -83,10 +94,11 @@ export class SiegeShots {
       const o = i * 10, p = this.p, blood = p[o + 9] === 2
       if (p[o + 7] <= 0 || (p[o + 6] += dt) > p[o + 7]) continue
       p[o] += p[o + 3] * dt; p[o + 1] = Math.max(0.03, p[o + 1] + p[o + 4] * dt); p[o + 2] += p[o + 5] * dt; p[o + 4] -= 9 * dt
-      const s = p[o + 8] * (1 - 0.5 * (p[o + 6] / p[o + 7]))
-      this.m.compose(this.v.set(p[o], p[o + 1], p[o + 2]), this.q.setFromEuler(this.e.set(0, Math.atan2(p[o + 3], p[o + 5]), 0)), this.s.set(s, 1, s * (blood ? 1.5 : 2.2)))
-      if (blood) this.drops.setMatrixAt(w++, this.m); else this.bits.setMatrixAt(k++, this.m)
+      const s = p[o + 8] * (1 - 0.5 * (p[o + 6] / p[o + 7])), hot = p[o + 9] === 3
+      this.m.compose(this.v.set(p[o], p[o + 1], p[o + 2]), this.q.setFromEuler(this.e.set(0, Math.atan2(p[o + 3], p[o + 5]), 0)), this.s.set(s, 1, s * (blood ? 1.5 : hot ? 4 : 2.2)))
+      if (blood) this.drops.setMatrixAt(w++, this.m); else { this.bits.setMatrixAt(k, this.m); this.bits.setColorAt(k++, hot ? HOT : SPARK) }
     }
+    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = k > 0
     this.bits.count = k; this.drops.count = w; this.bits.instanceMatrix.needsUpdate = this.drops.instanceMatrix.needsUpdate = true
     const f = this.f
     this.flash.forEach((m, v) => {

@@ -5,6 +5,8 @@
 import * as THREE from "three";
 import { artUrl } from "../artVersion";
 import { OPEN, SILL, SiegeMap } from "../games/siegeMapLogic";
+import { SiegeBlasts, SiegeFlyers } from "./siegeArtBlasts";
+import { CLASSES, GUNS, GUN_ART } from "./siegeArtGuns";
 import { SiegeShots } from "./siegeArtShots";
 import { SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import { CAMERA_DOWN, SiegeFlag, SiegeLight, aimCamera, loadKit, type KitMaterials } from "./siegeKit";
@@ -51,7 +53,9 @@ export const SHOT_Y = 1.25;
 export type FlagView = { state: FlagState; x: number; y: number; /** who carries it */ by?: string };
 
 /** One match. Each frame: soldier() for everybody the page may show, bullet() for every shot in the air, flag() for each
- *  flag, look() at your man, then update(dt) and render(). Between frames: fired, bounced, struck, died, gone. */
+ *  flag, look() at your man, then update(dt) and render(). Between frames: fired, bounced, struck, died, gone.
+ *  Step 4: soldier() also takes his class, gun, armour, weight and healing; grenade() and rocket() are told each frame
+ *  like bullet(), threw() and blast() once. */
 export class SiegeScene {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera();
@@ -60,6 +64,8 @@ export class SiegeScene {
   readonly men: SiegeCrowd;
   readonly shots = new SiegeShots();
   readonly marks = new SiegeMarks();
+  readonly blasts = new SiegeBlasts();
+  private flyers = new SiegeFlyers(this.blasts); private m4 = new THREE.Matrix4();
   private flags = new Map<number, { f: SiegeFlag; v: FlagView }>();
   private t = 0; private x = 0; private y = 0; private hw = 30; private hh = 20; private spot = { x: 0, y: 0, dx: 1, dy: 0 };
   private floors: string;
@@ -71,25 +77,54 @@ export class SiegeScene {
     const m = new SiegeMap(map);
     this.men.solid = (x, y) => { const c = m.at(Math.floor(x), Math.floor(y)); return c !== OPEN && c !== SILL; };
     this.floors = map.floors ? atob(map.floors) : "";
-    this.scene.add(this.land, this.men.root, this.shots.root, this.marks.mesh);
+    this.scene.add(this.land, this.men.root, this.shots.root, this.marks.mesh, this.blasts.root);
   }
   /** Everything is made and compiled now, behind the loading screen, the first shot and the first fall included. */
   warm(r: THREE.WebGLRenderer, men = 40): void {
     this.men.warm(men);
     const [x, y] = this.map.places?.[0] ?? [this.map.size / 2, this.map.size / 2];
-    for (let i = 0; i < 14; i++) this.men.set(`warm${i}`, { x: x + i - 7, y: y + 3, vx: 0, vy: 0, a: 0, enemy: i % 2 > 0 });
+    for (let i = 0; i < 24; i++) this.men.set(`warm${i}`, { x: x + (i % 12) - 6, y: y + 2 + Math.floor(i / 12) * 2, vx: 0, vy: 0, a: 0, enemy: i % 2 > 0, cls: CLASSES[i % 3], gun: GUNS[i % GUNS.length], heal: i === 5 ? "injector" : null });
+    this.grenade("warm", x, y, 1); this.rocket("warm", x, y, 1, 0); this.blast(x, y, 3);
     this.flag(1, { state: "planted", x, y });
     this.look(x, y, 1280, 720, 28); this.update(1 / 60);
     for (let i = 0; i < 4; i++) { this.fired("warm0"); this.struck("warm1", 1, 0); this.bounced(x, y, 0, 1); }
-    this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); this.render(r);
-    this.men.clear(); this.shots.clear(); this.marks.clear(); this.noFlags();
+    this.threw("warm3"); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); this.render(r);
+    this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.noFlags();
   }
 
   soldier(id: string, o: SoldierView): void { this.men.set(id, o); }
   gone(id: string): void { this.men.gone(id); }
   reload(id: string): void { this.men.reload(id); }
-  /** he fired: the gun kicks and flashes */
-  fired(id: string): void { const m = this.men.shot(id); if (m) { const s = this.men.barrel(id)!; this.shots.blaze(m.x, m.y, m.z, s.x, s.z); } }
+  /** he fired: the gun kicks and flashes; a launcher smokes behind him too */
+  fired(id: string): void {
+    const m = this.men.shot(id);
+    if (!m) return;
+    const s = this.men.barrel(id)!, g = this.men.gun(id);
+    this.shots.blaze(m.x, m.y, m.z, s.x, s.z, GUN_ART[g].flash);
+    if (g === "launcher") for (let i = 0; i < 4; i++) this.blasts.puff(m.x - s.x * (1.5 + i * 0.3), m.y, m.z - s.z * (1.5 + i * 0.3), 0.2 + i * 0.05, 0.6, 0.4);
+  }
+  /** he throws a grenade now (start telling grenade() at once, or THROW_OUT later) */
+  threw(id: string): void { this.men.threw(id); }
+  /** a grenade this frame: its place and how high over the floor it is, metres. `id`: the same one each frame */
+  grenade(id: string, x: number, y: number, height: number): void { if (this.sees(x, y)) this.men.flyer("grenade", this.flyers.grenade(id, x, Math.max(0, height), y, this.m4)); }
+  /** a rocket this frame: its nose at (x, y), flying along (dx, dy) */
+  rocket(id: string, x: number, y: number, dx: number, dy: number): void {
+    if (!this.sees(x, y)) return;
+    const l = Math.hypot(dx, dy) || 1;
+    this.men.flyer("rocket", this.flyers.rocket(id, x, SHOT_Y, y, dx, dy, this.m4)); this.shots.flame(x - (dx / l) * 0.88, SHOT_Y, y - (dy / l) * 0.88, dx, dy);
+  }
+  /** something went off at (x, y) and hurt everybody within `r` metres whom no wall covers */
+  blast(x: number, y: number, r: number): void {
+    if (!this.sees(x, y, r + 1)) return;
+    const way = (dx: number, dy: number, max: number) => this.open(x, y, dx, dy, max);
+    this.blasts.blast(x, y, r, way); this.shots.splinters(x, y, r, way); this.marks.scorch(x, y, r * 0.42);
+  }
+  /** metres from (x, y) along (dx, dy) to the first wall, at most `max` */
+  private open(x: number, y: number, dx: number, dy: number, max: number): number {
+    const n = this.map.size;
+    for (let d = 0.1; d < max; d += 0.1) { const a = Math.floor(x + dx * d), b = Math.floor(y + dy * d); if (a < 0 || b < 0 || a >= n || b >= n || this.solid(b * n + a)) return d; }
+    return max;
+  }
   /** a shot in the air now: its front at (x, y), flying along (dx, dy); metres since the muzzle or its last bounce */
   bullet(x: number, y: number, dx: number, dy: number, run: number, bounces = 0): void { if (this.sees(x, y)) this.shots.put(x, SHOT_Y, y, dx, dy, run, bounces); }
   /** a shot met steel or stone at (x, y) and flies on along (dx, dy); (0, 0) when it ended there */
@@ -122,7 +157,7 @@ export class SiegeScene {
 
   update(dt: number): void {
     this.t += dt;
-    this.men.update(dt); this.shots.update(dt); this.marks.update(dt);
+    this.men.update(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update();
     for (const q of this.flags.values()) {
       const { f, v } = q, s = this.spot, on = v.state === "carried" ? !!v.by && this.men.back(v.by, s) : this.sees(v.x, v.y, 4);
       f.root.visible = on;
@@ -132,7 +167,7 @@ export class SiegeScene {
     }
   }
   render(r: THREE.WebGLRenderer): void { r.render(this.scene, this.camera); }
-  dispose(): void { this.noFlags(); this.men.dispose(); this.shots.dispose(); this.marks.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
+  dispose(): void { this.noFlags(); this.men.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
 }
 
 /** The ground is seen at two sizes and turns at once, so nobody sees its ten-metre tile come round again. */

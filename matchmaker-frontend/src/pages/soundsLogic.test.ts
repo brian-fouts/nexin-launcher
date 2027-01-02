@@ -10,9 +10,9 @@ const mk = (id: string, games: string[], extra: Partial<Sound> = {}): Sound => {
 }
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 190 incl. 21 Nexin Siege ns_*, 5 Skimmer power-up sk2_*, 4 Fang repairs and the anvil, 38 Nexin Nebula neb_*, 4 owner-recorded skimmer_* recordings and chonk_headshot, Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 40, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
+  it('lists every host file from the inventory (arcade 211 incl. 42 Nexin Siege ns_*, 5 Skimmer power-up sk2_*, 4 Fang repairs and the anvil, 38 Nexin Nebula neb_*, 4 owner-recorded skimmer_* recordings and chonk_headshot, Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 40, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([190, 40, 31]) // + 21 ns_* (Nexin Siege, 2027-01-02); + Fang's 4 repair sounds; + 38 neb_*; + chonk_headshot (the owner's announcer, 12-25); + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa); - thud1 and thud2 on both hosts (deleted, 9826b80d)
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([211, 40, 31]) // + 42 ns_* (Nexin Siege, 2027-01-02); + Fang's 4 repair sounds; + 38 neb_*; + chonk_headshot (the owner's announcer, 12-25); + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa); - thud1 and thud2 on both hosts (deleted, 9826b80d)
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -96,7 +96,7 @@ describe('sound catalogue', () => {
   it('pinned: the sounds waiting for review', () => {
     expect(flaggedSounds().map((s) => s.id).sort()).toEqual(['arcade.een_call', 'arcade.ff_anvil', 'arcade.ff_bar_break', 'arcade.ff_brazier_fall', 'arcade.ff_feed', 'arcade.ff_loon', 'arcade.ff_repair', 'arcade.ff_repair_stone',
       ...['arm_break', 'big_down', 'blast_charged', 'blast_missile', 'blast_plasma', 'blast_remote', 'blast_shock', 'blast_siege', 'buy', 'cannon', 'capture', 'charge', 'charged', 'dock', 'engine', 'focus', 'gold', 'gun', 'hit1', 'hit2', 'laser', 'launch', 'missile', 'needle1', 'needle2', 'orb_down', 'plasma', 'rail', 'rail_charge', 'remote', 'ship_down', 'shock', 'shot1', 'shot2', 'shot3', 'siege', 'start', 'weld'].map((f) => `arcade.neb_${f}`),
-      ...['count', 'die1', 'die2', 'die3', 'dirt1', 'dirt2', 'dirt3', 'dirt4', 'hit1', 'hit2', 'plate1', 'plate2', 'plate3', 'reload', 'shot1', 'shot2', 'shot3', 'steel1', 'steel2', 'steel3', 'steel4'].map((f) => `arcade.ns_${f}`), // Nexin Siege (2027-01-02)
+      ...['battle1', 'battle2', 'boom1', 'boom2', 'bounce1', 'bounce2', 'buy', 'count', 'die1', 'die2', 'die3', 'dirt1', 'dirt2', 'dirt3', 'dirt4', 'heal1', 'hit1', 'hit2', 'hmg1', 'hmg2', 'launch1', 'launch2', 'pistol1', 'pistol2', 'plate1', 'plate2', 'plate3', 'reload', 'reload_long', 'reload_short', 'shot1', 'shot2', 'shot3', 'shotgun1', 'shotgun2', 'smg1', 'smg2', 'steel1', 'steel2', 'steel3', 'steel4', 'throw1'].map((f) => `arcade.ns_${f}`), // Nexin Siege (2027-01-02)
       ...['emp', 'emp_hit', 'gas', 'power', 'well'].map((f) => `arcade.sk2_${f}`)]) // Skimmer's power-ups (2026-12-29)
     for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
   })

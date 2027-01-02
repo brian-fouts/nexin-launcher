@@ -2,17 +2,24 @@
 // other game. Only what happens on screen is heard, louder when near; with many guns going, yours first, then the
 // loudest (audio.ts holds MAX_VOICES at once, and would otherwise drop the oldest). Places are map metres.
 import { audioCtx, loadClips, play } from "../audio";
+import type { GunName } from "./siegeArtGuns";
 import { hear, type Rect } from "../games/escapeSound";
 
 /** name: how many takes there are of it */
-export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4 } as const;
+export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
+  battle: 2, smg: 2, shotgun: 2, hmg: 2, pistol: 2, launch: 2, boom: 2, throw: 1, bounce: 2, heal: 1 } as const;
 export type SiegeSound = keyof typeof TAKES;
 const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
 /** Never in audio.ts FILES: loaded by SiegeSounds.load. */
-export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_count"];
+export const SIEGE_CLIPS: readonly string[] = [...(Object.keys(TAKES) as SiegeSound[]).flatMap(takes), "ns_reload", "ns_reload_short", "ns_reload_long", "ns_buy", "ns_count"];
 const ANY = Object.fromEntries((Object.keys(TAKES) as SiegeSound[]).map((k) => [k, takes(k).join("|")])) as Record<SiegeSound, string>;
 /** loudness of each beside the shot */
-export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5, die: 0.55, steel: 0.2, dirt: 0.2 };
+export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5, die: 0.55, steel: 0.2, dirt: 0.2,
+  battle: 0.55, smg: 0.36, shotgun: 0.6, hmg: 0.48, pistol: 0.4, launch: 0.6, boom: 0.85, throw: 0.25, bounce: 0.3, heal: 0.35 };
+/** what each gun fires with */
+export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch" };
+/** seconds others' longer sounds hold one of the voices */
+const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8 };
 /** units per "tile" of escapeSound: full within 6 m, silent past 36 m */
 const T = 1.5;
 /** others' sounds started in one frame, and sounding at once: the rest of the voices are for you and the flags */
@@ -32,8 +39,12 @@ export class SiegeSounds {
     if (h) this.asks.push({ k, gain: h.gain * VOL[k], pan: h.pan, mine });
   }
   step(x: number, y: number, steel: boolean, mine = false): void { this.at(steel ? "steel" : "dirt", x, y, mine); }
-  /** your own reload: two seconds, as the hands do it */
-  reload(): void { this.out("ns_reload", { vol: 0.45 }); }
+  /** a gun fired at (x, y): the crack, boom or thump of that gun */
+  gun(g: GunName, x: number, y: number, mine = false): void { this.at(SHOT[g], x, y, mine); }
+  /** your own reload, as long as the hands take (`s`, GUN_ART[gun].reload) */
+  reload(s = 2): void { this.out(s < 1.6 ? "ns_reload_short" : s > 3 ? "ns_reload_long" : "ns_reload", { vol: 0.45 }); }
+  /** something bought: you alone hear it */
+  buy(): void { this.out("ns_buy", { vol: 0.5 }); }
   /** a flag taken or dropped, for everyone in the match: the shaken flag the owner approved */
   flag(): void { this.out("flag", { vol: 0.7 }); }
   /** a team holds every flag: once as the count-down starts, no ticking */
@@ -49,7 +60,7 @@ export class SiegeSounds {
     this.asks.sort((a, b) => Number(b.mine) - Number(a.mine) || b.gain - a.gain);
     let others = 0;
     for (const a of this.asks) {
-      if (!a.mine) { if (others >= A_FRAME || this.ends.length >= AT_ONCE) break; others++; this.ends.push(this.t + (a.k === "die" ? 1.6 : 0.4)); }
+      if (!a.mine) { if (others >= A_FRAME || this.ends.length >= AT_ONCE) break; others++; this.ends.push(this.t + (HOLD[a.k] ?? 0.4)); }
       this.out(ANY[a.k], { vol: a.gain, pan: a.pan, gap: 0 });
     }
     this.asks.length = 0;

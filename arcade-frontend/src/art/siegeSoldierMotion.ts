@@ -40,6 +40,15 @@ export const OVERSTRETCH = 0.34
 /** rad at the full 36 m/s2 of a key press, and the hips' drop (m). */
 export const LEAN = 0.24, DROP = 0.085
 const A_MAX = 36
+/** what weighs on him. over: how far past his limit, as a part of it (0 and below: nothing; 0.5: he can't move); push:
+ *  the way he tries to go all the same, when he is stuck */
+export type Burden = { over?: number; pushX?: number; pushZ?: number }
+/** the limit past which nobody moves (numbers doc, section 5) */
+export const STUCK = 0.5
+/** rad: an overloaded man bows this far forward, rolls this far to each side; m: and sinks this far in his knees */
+const BOW = 0.3, ROLL = 0.1, SAG = 0.1
+/** s of one heave of a man who is stuck */
+export const HEAVE_S = 1.15
 
 export type Foot = {
   planted: boolean
@@ -54,7 +63,7 @@ export type Foot = {
 }
 const foot = (): Foot => ({ planted: true, x: 0, z: 0, h: 0, yaw: 0, at: 0, u: 1, dur: 0.2, ox: 0, oz: 0, oyaw: 0, lift: 0, forced: false, qx: 0, qz: 0 })
 
-export type MotionState = 'idle' | 'turn' | 'move' | 'brake' | 'reverse' | 'sprint'
+export type MotionState = 'idle' | 'turn' | 'strain' | 'move' | 'brake' | 'reverse' | 'sprint'
 
 export class SoldierMotion {
   /** yaw: 0 faces +Z (south on screen), +90 deg faces +X (east). */
@@ -68,6 +77,11 @@ export class SoldierMotion {
   still = 1
   /** lean: world-space tilt toward (x, z), rad; drop: hips down, m */
   leanX = 0; leanZ = 0; drop = 0
+  /** rad he leans to his left: a loaded man rolls over the foot he stands on */
+  sway = 0
+  /** 0 free, 1 stuck fast: eased */
+  load = 0
+  private heavy = 0; private heave = 0
   /** the stride's stretch over the blended clip's own */
   k = 1
   readonly left = foot()
@@ -84,12 +98,14 @@ export class SoldierMotion {
   /** Stand at a place at once (spawn, seen again). */
   reset(x: number, z: number, aim: number): void {
     this.x = x; this.z = z; this.body = this.aim = aim; this.vx = this.vz = this.sx = this.sz = this.ax = this.az = 0
-    this.w.fill(0); this.still = 1; this.leanX = this.leanZ = this.drop = 0; this.state = 'idle'; this.started = false; this.revT = 1; this.speed = 0
+    this.w.fill(0); this.still = 1; this.leanX = this.leanZ = this.drop = 0; this.state = 'idle'; this.started = false; this.revT = 1; this.speed = 0; this.sway = this.load = this.heave = 0
   }
 
-  get moving(): boolean { return this.state !== 'idle' && this.state !== 'turn' }
+  get moving(): boolean { return this.state !== 'idle' && this.state !== 'turn' && this.state !== 'strain' }
+  /** steps a second / 2 now: a heavy takes them slower, a loaded man slower still */
+  private get pace(): number { return cadence(this.speed) * (1 - 0.1 * this.heavy) * (1 - 0.34 * this.load) }
 
-  update(dt: number, x: number, z: number, vx: number, vz: number, aim: number, sprint = false): void {
+  update(dt: number, x: number, z: number, vx: number, vz: number, aim: number, sprint = false, b: Burden = NONE, heavy = 0): void {
     if (dt <= 0) return
     this.x = x; this.z = z; this.aim = aim
     const pv = this.vx * vx + this.vz * vz
@@ -99,6 +115,9 @@ export class SoldierMotion {
     this.vx = vx; this.vz = vz
     const s = this.speed = Math.hypot(vx, vz), a = Math.hypot(this.ax, this.az)
     const along = s > 0.05 ? (this.ax * vx + this.az * vz) / s : 0
+    const over = b.over ?? 0
+    this.heavy = heavy; this.load += ((over > 0 ? 0.55 + 0.45 * Math.min(1, over / STUCK) : 0) - this.load) * ease(0.18); if (this.load < 1e-3) this.load = 0
+    const px = b.pushX ?? 0, pz = b.pushZ ?? 0, pl = Math.hypot(px, pz), strain = over >= STUCK && pl > 0.01
     // which state (the graph decides how to get there)
     const was = this.moving
     this.revT += dt
@@ -109,6 +128,7 @@ export class SoldierMotion {
     if (go) this.state = this.revT < 0.3 ? 'reverse' : sprint && s > 5 ? 'sprint' : along < -0.9 && s < 7.5 && a < 24 ? 'brake' : 'move'
     else if (this.state === 'turn' ? Math.abs(twist) > 0.1 : Math.abs(twist) > TURN_AT) this.state = 'turn'
     else this.state = 'idle'
+    if (strain && !go) this.state = 'strain'
     // the body's yaw: with the cursor while moving, only past 60 degrees while standing
     if (this.moving) this.body = wrap(this.body + twist * ease(0.09))
     else if (this.state === 'turn') this.body = wrap(this.body + clamp(twist, -9 * dt, 9 * dt) * clamp(Math.abs(twist) * 4, 0.25, 1))
@@ -117,11 +137,19 @@ export class SoldierMotion {
     this.sx += (vx * c - vz * n - this.sx) * e; this.sz += (vx * n + vz * c - this.sz) * e
     if (this.moving && !was) this.startStep(vx, vz)
     this.weights(dt, sprint)
-    if (this.moving) this.phase = frac(this.phase + cadence(s) * dt)
+    if (this.moving) this.phase = frac(this.phase + this.pace * dt)
     // lean into the acceleration (the head leads), hips down under load
-    const l = LEAN / A_MAX, el = ease(0.05)
-    this.leanX += (this.ax * l - this.leanX) * el; this.leanZ += (this.az * l - this.leanZ) * el
-    this.drop += (DROP * Math.min(1, a / 26) - this.drop) * ease(0.06)
+    const l = (LEAN / A_MAX) * (1 + 0.3 * heavy) * (1 - 0.5 * this.load), el = ease(0.05 + 0.05 * heavy + 0.08 * this.load)
+    // a load bows him over his own front, and a stuck man heaves that way he wants to go: a slow pull, then he sags back
+    this.heave = strain ? this.heave + dt / HEAVE_S : 0
+    const u = this.heave % 1, pull = strain ? 0.34 * smooth(u, 0.05, 0.4) * (1 - smooth(u, 0.62, 0.95)) : 0, bow = BOW * this.load * (this.moving ? 1 : 0.7)
+    const lx = this.ax * l + n * bow + (pl ? px / pl : 0) * pull, lz = this.az * l + c * bow + (pl ? pz / pl : 0) * pull
+    this.leanX += (lx - this.leanX) * el; this.leanZ += (lz - this.leanZ) * el
+    // he rolls over the foot he stands on and his knees give as it takes the weight (left foot down from 0.4, right from 0.9)
+    const w = this.moving ? 0.28 * heavy + this.load : 0, st = Math.cos(TAU * (this.phase - 0.55)), rollTo = w * ROLL * st
+    this.sway += (rollTo - this.sway) * ease(0.05)
+    const give = w * 0.035 * Math.max(0, Math.sin(2 * TAU * (this.phase - 0.4)))
+    this.drop += (DROP * Math.min(1, a / 26) + SAG * this.load + 0.02 * heavy + give + 0.1 * (pull / 0.34) * (strain ? 1 : 0) - this.drop) * ease(0.06)
   }
 
   private startStep(vx: number, vz: number): void {
@@ -154,7 +182,7 @@ export class SoldierMotion {
     }
     const g = Math.hypot(gx, gz)
     if (g > 1e-3) { this.mx = gx / g; this.mz = gz / g }
-    this.k = clamp(this.speed / cadence(this.speed) / Math.max(g, st * 0.25), 0, 1.3)
+    this.k = clamp(this.speed / this.pace / Math.max(g, st * 0.25), 0, 1.3)
   }
 
   /** Where the ball of a foot goes, from where the blended clips put it: (fx, fz) in the body's frame and its height over
@@ -182,7 +210,7 @@ export class SoldierMotion {
       else up = O.planted && (d > 0.09 || ya > 0.42)
       if (up) {
         F.planted = false; F.u = 0; F.ox = F.x - qx; F.oz = F.z - qz; F.oyaw = wrap(F.at - yaw)
-        F.dur = move ? (F.forced ? 0.15 : Math.max(0.12, (1 - this.len[f] - Math.max(0, ph - this.len[f])) / cadence(this.speed))) : d > 0.3 ? 0.14 : 0.2 + Math.min(0.06, d * 0.15)
+        F.dur = move ? (F.forced ? 0.15 : Math.max(0.12, (1 - this.len[f] - Math.max(0, ph - this.len[f])) / this.pace)) : d > 0.3 ? 0.14 : 0.2 + Math.min(0.06, d * 0.15)
         F.lift = move ? (F.forced ? 0.09 : 0.02) : 0.065
       }
     }
@@ -208,6 +236,7 @@ export class SoldierMotion {
   }
 }
 
+const NONE: Burden = {}
 const TARGET = new Float64Array(GAITS.length)
 function ring(r: readonly (readonly [number, string])[], deg: number, w: number): void {
   if (!w) return

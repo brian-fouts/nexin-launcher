@@ -1,17 +1,26 @@
-// Nexin Siege: every soldier on screen in eight draw calls (docs/tech/nexin-siege.md F2). Each man is a SiegeSoldier
-// that works out his pose; his bones go into one texture, and two batches (the near model, the far one) draw everybody
-// from it, team paint and dulling per man. Guns are two plain batches. Only men in view are posed.
+// Nexin Siege: every soldier on screen in at most fourteen draw calls (docs/tech/nexin-siege.md F2). Each man is a
+// SiegeSoldier that works out his pose; his bones go into one texture, and two batches a class (the near model, the far
+// one) draw everybody from it: team paint, armour and dulling per man. All guns, and what flies, are one batch. Only men in view are posed.
 // In: the game's own map metres and angles (x east, y south, a = atan2(vy, vx)).
 import * as THREE from "three";
-import { SIEGE_TEAM, SiegeSoldier, type SoldierArt } from "./siegeSoldier";
+import { ARM_NAMES, CLASSES, START_ARMOUR, START_GUN, type ArmName, type FlyerName, type GunName, type SoldierClass, type ToolName } from "./siegeArtGuns";
+import { SIEGE_TEAM, SiegeSoldier, type SoldierArt, type SoldierKit } from "./siegeSoldier";
 
 /** What the game knows of a man this frame. `a`: where he points. `carries`: the flag's number, 0 for none. */
-export interface SoldierView { x: number; y: number; vx: number; vy: number; a: number; enemy: boolean; sprint?: boolean; firing?: boolean; carries?: number }
+export interface SoldierView { x: number; y: number; vx: number; vy: number; a: number; enemy: boolean; sprint?: boolean; firing?: boolean; carries?: number;
+  /** what he is, holds and wears: a rifleman with a rifle and a light vest, or what his class starts with, unless told */
+  cls?: SoldierClass; gun?: GunName; armour?: 0 | 1 | 2;
+  /** how far over his weight limit he is, as a part of it (0.1: 10% over; from 0.5 he can't move), and the way he tries to go when stuck */
+  over?: number; pushX?: number; pushY?: number;
+  /** he heals with the medic's tool, or uses a medkit; on one knee while he stands still */
+  heal?: "injector" | "medkit" | null }
 
 /** s: a body lies, then fades (docs/art/nexin-siege.md "Blood and bodies") */
 export const LIE_S = 10, FADE_S = 1;
 /** men alive at most, and bodies on the ground at most (the oldest goes first) */
 export const MEN = 64, BODIES = 24;
+/** grenades and rockets drawn at once */
+export const FLYERS = 40;
 /** the men nearest the middle get the full model (2.9k triangles), the rest the far one (0.8k) */
 export const NEAR_MEN = 12;
 
@@ -26,24 +35,27 @@ const yaw = (a: number) => Math.PI / 2 - a; // the soldier's own: 0 is south (+z
 
 class Man {
   on = false; id = ""; seen = false; dead = false; age = 0; enemy = false; far = false; still = false;
-  x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
+  x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; over = 0; pushX = 0; pushZ = 0; heal: ToolName | null = null; cls: SoldierClass = "rifleman"; gun: GunName = "rifle"; armour: 0 | 1 | 2 = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
   readonly feet = [true, true];
   constructor(readonly s: SiegeSoldier, readonly slot: number) {}
 }
 
 /** The soldier's paint for a batch: bones from a texture, team, dullness and fading per man. */
-function batchMaterial(art: SoldierArt, bones: THREE.DataTexture): { paint: THREE.Material; depth: THREE.Material } {
+function batchMaterial(art: SoldierKit, bones: THREE.DataTexture): { paint: THREE.Material; depth: THREE.Material } {
+  const plates = !!art.near.geometry.getAttribute("uv1");
   const skin = (s: { vertexShader: string; uniforms: Record<string, THREE.IUniform> }, normals: boolean) => {
     s.uniforms.uBones = { value: bones };
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
-uniform highp sampler2D uBones; attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec4 aMan; varying vec3 vMan;
+uniform highp sampler2D uBones; attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec4 aMan; ${plates ? "attribute vec2 uv1; " : ""}varying vec3 vMan;
 mat4 boneAt(float b) { int i = int(b) * 3, r = int(aMan.x); vec4 x = texelFetch(uBones, ivec2(i, r), 0), y = texelFetch(uBones, ivec2(i + 1, r), 0), z = texelFetch(uBones, ivec2(i + 2, r), 0);
   return mat4(x.x, y.x, z.x, 0., x.y, y.y, z.y, 0., x.z, y.z, z.z, 0., x.w, y.w, z.w, 1.); }`);
     const at = normals ? "#include <beginnormal_vertex>" : "#include <begin_vertex>";
-    s.vertexShader = s.vertexShader.replace(at, `mat4 skinM = boneAt(skinIndex.x) * skinWeight.x + boneAt(skinIndex.y) * skinWeight.y + boneAt(skinIndex.z) * skinWeight.z + boneAt(skinIndex.w) * skinWeight.w; vMan = aMan.yzw;
+    s.vertexShader = s.vertexShader.replace(at, `mat4 skinM = boneAt(skinIndex.x) * skinWeight.x + boneAt(skinIndex.y) * skinWeight.y + boneAt(skinIndex.z) * skinWeight.z + boneAt(skinIndex.w) * skinWeight.w; vMan = vec3(mod(aMan.y, 2.), aMan.zw);
 ${at}`);
     if (normals) s.vertexShader = s.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n objectNormal = mat3(skinM) * objectNormal;");
     s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n transformed = (skinM * vec4(transformed, 1.)).xyz;");
+    // the plates of armour he doesn't wear are put out of the picture
+    if (plates) s.vertexShader = s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n if (uv1.x > floor(aMan.y * .5) + .5) gl_Position = vec4(2., 2., 2., 1.);");
   };
   // a body goes by coming apart into fine grain, so it needs no sorting and no see-through pass
   const grain = "if (vMan.z > 0. && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) < vMan.z) discard;";
@@ -62,16 +74,17 @@ ${at}`);
   float bar = min(tm.g, tm.r) * vMan.x;
   vec3 pc = mix(uOwn, uFoe, vMan.x) * clamp(.76 + wearL * 3., .66, 1.12);
   pc = mix(pc, mix(vec3(dot(pc, vec3(.3, .6, .1))), pc, .35) * .13, vMan.y);
-  diffuseColor.rgb = diffuseColor.rgb * (1. - tm.r) + pc * (tm.r - bar) + vec3(.012, .011, .012) * bar;`);
+  diffuseColor.rgb = diffuseColor.rgb * (1. - tm.r) + pc * (tm.r - bar) + vec3(.012, .011, .012) * bar;
+  diffuseColor.rgb *= 1. - .6 * vMan.y * smoothstep(.12, .4, wearL); // nothing bright stays on a body`);
   };
-  paint.customProgramCacheKey = () => "siege-crowd";
+  paint.customProgramCacheKey = () => `siege-crowd${plates}`;
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   depth.onBeforeCompile = (s) => { skin(s, false); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vMan;").replace("#include <clipping_planes_fragment>", `${grain}\n#include <clipping_planes_fragment>`); };
-  depth.customProgramCacheKey = () => "siege-crowd-depth";
+  depth.customProgramCacheKey = () => `siege-crowd-depth${plates}`;
   return { paint, depth };
 }
 
-type Batch = { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; man: THREE.InstancedBufferAttribute; gun: THREE.InstancedMesh; n: number };
+type Batch = { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; man: THREE.InstancedBufferAttribute; n: number };
 
 export class SiegeCrowd {
   readonly root = new THREE.Group();
@@ -83,32 +96,50 @@ export class SiegeCrowd {
   posed = 0; near = 0;
   private men: Man[] = []; private byId = new Map<string, Man>();
   private bones: THREE.DataTexture; private data: Float32Array; private wide: number;
-  private batch: [Batch, Batch];
-  private cx = 0; private cz = 0; private hw = 1e9; private hh = 1e9; private tick = 0; private time = 0;
+  private batch = {} as Record<SoldierClass, [Batch, Batch]>; private all: Batch[] = [];
+  /** every gun, tool, grenade and rocket; one copy a man and one a flyer */
+  private arms: THREE.BatchedMesh; private shape = new Map<string, number>(); private copies: { shape: number; on: boolean }[] = []; private flying = 0;
+  private cx = 0; private cz = 0; private hw = 1e9; private hh = 1e9; private tick = 0; private round = 0; private drawn = new Int32Array(MEN + BODIES); private time = 0;
   private lie = new Map<string, number[]>(); private ranked: Man[] = [];
 
   constructor(readonly art: SoldierArt) {
     const rows = MEN + BODIES; this.wide = art.names.length * 3;
     this.data = new Float32Array(this.wide * rows * 4);
     this.bones = new THREE.DataTexture(this.data, this.wide, rows, THREE.RGBAFormat, THREE.FloatType); this.bones.needsUpdate = true;
-    const { paint, depth } = batchMaterial(art, this.bones);
-    const make = (body: THREE.SkinnedMesh, gun: THREE.Mesh): Batch => {
+    const make = (body: THREE.SkinnedMesh, { paint, depth }: ReturnType<typeof batchMaterial>): Batch => {
       const geo = new THREE.InstancedBufferGeometry(), g = body.geometry; geo.index = g.index;
-      for (const k of ["position", "normal", "uv", "skinIndex", "skinWeight"]) geo.setAttribute(k, g.getAttribute(k));
+      for (const k of ["position", "normal", "uv", "uv1", "skinIndex", "skinWeight"]) if (g.getAttribute(k)) geo.setAttribute(k, g.getAttribute(k));
       const man = new THREE.InstancedBufferAttribute(new Float32Array(rows * 4), 4); man.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("aMan", man); geo.instanceCount = 0;
-      const mesh = new THREE.Mesh(geo, paint); mesh.customDepthMaterial = depth;
-      const guns = new THREE.InstancedMesh(gun.geometry, gun.material, rows); guns.count = 0; guns.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      for (const o of [mesh, guns]) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.root.add(o); }
-      return { mesh, geo, man, gun: guns, n: 0 };
+      const mesh = new THREE.Mesh(geo, paint); mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.root.add(mesh);
+      const b = { mesh, geo, man, n: 0 }; this.all.push(b); return b;
     };
-    this.batch = [make(art.near, art.rifle), make(art.far, art.rifleFar)];
+    for (const c of CLASSES) { const k = art.kits[c]; if (!k) continue; const m = batchMaterial(k, this.bones); this.batch[c] = [make(k.near, m), make(k.far, m)]; }
+    // the guns: three's own batch of many shapes, one call for all of them
+    const shapes: [string, THREE.BufferGeometry][] = ARM_NAMES.flatMap((n) => { const a = art.arms[n]; return a ? [[n, plain(a.near.geometry)], [`${n}-far`, plain(a.far.geometry)]] as [string, THREE.BufferGeometry][] : []; });
+    const sum = (f: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, [, g]) => n + f(g), 0);
+    this.arms = new THREE.BatchedMesh(rows + FLYERS, sum((g) => g.getAttribute("position").count), sum((g) => g.index!.count), art.arms.rifle.near.material as THREE.Material);
+    this.arms.perObjectFrustumCulled = this.arms.sortObjects = false; this.arms.frustumCulled = false; this.arms.castShadow = this.arms.receiveShadow = true;
+    for (const [n, g] of shapes) this.shape.set(n, this.arms.addGeometry(g));
+    for (let i = 0; i < rows + FLYERS; i++) { const k = this.shape.get("rifle")!; this.arms.addInstance(k); this.arms.setVisibleAt(i, false); this.copies.push({ shape: k, on: false }); }
+    this.root.add(this.arms);
   }
+  /** copy `i` of the guns' batch is this shape, here */
+  private arm(i: number, name: string, m: THREE.Matrix4): void {
+    const c = this.copies[i], k = this.shape.get(name) ?? this.shape.get("rifle")!;
+    if (c.shape !== k) { c.shape = k; this.arms.setGeometryIdAt(i, k); }
+    if (!c.on) { c.on = true; this.arms.setVisibleAt(i, true); }
+    this.arms.setMatrixAt(i, m);
+  }
+  private disarm(i: number): void { const c = this.copies[i]; if (c.on) { c.on = false; this.arms.setVisibleAt(i, false); } }
+  /** something in the air, this frame only: call it before update() */
+  flyer(kind: FlyerName, m: THREE.Matrix4): void { if (this.flying < FLYERS) this.arm(MEN + BODIES + this.flying++, kind, m); }
 
   /** Everybody the page may show, every frame. A new name stands up where he is. */
   set(id: string, o: SoldierView): void {
     let m = this.byId.get(id);
     if (!m) { const f = this.free(); if (!f) return; m = f; m.id = id; m.on = true; m.dead = m.seen = m.still = false; m.age = 0; m.carries = 0; this.byId.set(id, m); }
     m.x = o.x; m.z = o.y; m.vx = o.vx; m.vz = o.vy; m.aim = yaw(o.a); m.sprint = !!o.sprint; m.firing = !!o.firing; m.carries = o.carries ?? 0;
+    m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
     if (m.enemy !== o.enemy) m.enemy = o.enemy;
   }
   /** out of sight, or gone from the match: nothing is left of him (a body stays) */
@@ -117,6 +148,10 @@ export class SiegeCrowd {
   reload(id: string): void { this.byId.get(id)?.s.reload(); }
   /** he fires one: the gun kicks. Answers where its muzzle is, or null when he isn't in view */
   shot(id: string): THREE.Vector3 | null { const m = this.byId.get(id); if (!m || !m.seen) return null; m.s.shot(); return m.s.muzzle; }
+  /** he throws a grenade: the arm swings, the gun waits in his other hand */
+  threw(id: string): void { this.byId.get(id)?.s.throws(); }
+  /** the gun in his hands */
+  gun(id: string): GunName { return this.byId.get(id)?.gun ?? "rifle"; }
   /** the way his barrel points, and where he is */
   barrel(id: string): THREE.Vector3 | null { return this.byId.get(id)?.s.barrel ?? null; }
   place(id: string): { x: number; z: number } | null { return this.byId.get(id) ?? null; }
@@ -127,7 +162,7 @@ export class SiegeCrowd {
     const m = this.byId.get(id);
     if (!m) return null;
     this.byId.delete(id);
-    if (!m.seen) { m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
+    if (!m.seen) { m.s.setKit(m.cls, m.gun, m.armour); m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
     m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy); const to = this.room(m); m.toX = to.x; m.toZ = to.z;
     let old: Man | null = null, n = 0;
     for (const q of this.men) if (q.on && q.dead) { n++; if (!old || q.age > old.age) old = q; }
@@ -149,7 +184,8 @@ export class SiegeCrowd {
     out.dx = Math.sin(m.fly); out.dy = -Math.cos(m.fly);
     // and its pole stands by the shoulder on that side, so the cloth starts clear of his helmet
     const aside = (m.fly / FLY) * 0.2 * Math.max(0, bz);
-    out.x = m.x + bx * 0.26 + aside; out.y = m.z + bz * 0.26;
+    const far = m.cls === "rifleman" ? 0.26 : 0.4; // behind what he has on his back
+    out.x = m.x + bx * far + aside; out.y = m.z + bz * far;
     return true;
   }
   private free(): Man | null {
@@ -174,15 +210,18 @@ export class SiegeCrowd {
       r.push(m);
     }
     r.sort(byRank);
-    for (const b of this.batch) b.n = 0;
+    for (const b of this.all) b.n = 0;
+    for (let i = this.flying; i < FLYERS; i++) this.disarm(MEN + BODIES + i);
+    this.flying = 0; this.round++;
     this.posed = 0; this.near = Math.min(r.length, NEAR_MEN);
     for (let i = 0; i < r.length; i++) {
       const m = r[i], s = m.s;
       m.far = i >= NEAR_MEN;
       if (!m.still) { // a body that lies still is never worked out again
+        if (!m.dead && (s.cls !== m.cls || s.gunName !== m.gun || s.armour !== m.armour)) s.setKit(m.cls, m.gun, m.armour);
         if (!m.seen) { s.setTeam(m.enemy); s.reset(m.x, m.z, m.aim); m.seen = true; m.feet[0] = m.feet[1] = true; }
         // a far man who only stands is posed every other frame
-        if (!(m.far && !m.dead && s.motion.state === "idle" && !m.firing && (this.tick + m.slot) % 2)) {
+        if (!(m.far && !m.dead && s.motion.state === "idle" && !m.firing && !m.heal && !m.over && (this.tick + m.slot) % 2)) {
           if (m.dead) { const k = Math.min(1, m.age / FALL), e = k * k * (3 - 2 * k); m.x = m.fromX + (m.toX - m.fromX) * e; m.z = m.fromZ + (m.toZ - m.fromZ) * e; }
           s.update(m.dead ? dt : Math.min(dt, 0.1), m.x, m.z, m.dead ? 0 : m.vx, m.dead ? 0 : m.vz, m.aim, m);
           s.writeBones(this.data, m.slot * this.wide * 4); this.posed++;
@@ -194,13 +233,14 @@ export class SiegeCrowd {
           }
         }
       }
-      const b = this.batch[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
-      a[o] = m.slot; a[o + 1] = m.enemy ? 1 : 0; a[o + 2] = s.dull; a[o + 3] = m.dead ? Math.max(0, (m.age - LIE_S) / FADE_S) : 0;
-      if (a[o + 3] < 0.5) { b.gun.setMatrixAt(b.n, s.gunAt); } else b.gun.setMatrixAt(b.n, NOWHERE);
+      const b = (this.batch[s.cls] ?? this.batch.rifleman)[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
+      a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + s.armour * 2; a[o + 2] = s.dull; a[o + 3] = m.dead ? Math.max(0, (m.age - LIE_S) / FADE_S) : 0;
+      if (a[o + 3] < 0.5) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt); this.drawn[m.slot] = this.round; }
       b.n++;
     }
     this.bones.needsUpdate = this.posed > 0;
-    for (const b of this.batch) { b.geo.instanceCount = b.gun.count = b.n; b.mesh.visible = b.gun.visible = b.n > 0; if (b.n) { b.man.needsUpdate = b.gun.instanceMatrix.needsUpdate = true; } }
+    for (let i = 0; i < this.drawn.length; i++) if (this.drawn[i] !== this.round) this.disarm(i);
+    for (const b of this.all) { b.geo.instanceCount = b.n; b.mesh.visible = b.n > 0; if (b.n) b.man.needsUpdate = true; }
   }
   /** Where a body can lie: he falls toward a wall, so he comes down just beside it instead of in it. `lie` is the pose each
    *  fall ends in, seen from his feet, worked out once. */
@@ -237,7 +277,9 @@ export class SiegeCrowd {
       this.lie.set(s.falls, p);
     }
   }
-  dispose(): void { this.bones.dispose(); for (const b of this.batch) { b.geo.dispose(); b.gun.dispose(); } (this.batch[0].mesh.material as THREE.Material).dispose(); this.batch[0].mesh.customDepthMaterial!.dispose(); this.root.removeFromParent(); }
+  dispose(): void { this.bones.dispose(); this.arms.dispose(); for (const b of this.all) { b.geo.dispose(); (b.mesh.material as THREE.Material).dispose(); b.mesh.customDepthMaterial!.dispose(); } this.root.removeFromParent(); }
 }
 const byRank = (a: Man, b: Man) => a.rank - b.rank;
-const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
+const FAR_NAME = Object.fromEntries(ARM_NAMES.map((n) => [n, `${n}-far`])) as Record<ArmName, string>;
+/** only what the guns' batch draws with */
+function plain(g: THREE.BufferGeometry): THREE.BufferGeometry { const o = new THREE.BufferGeometry(); o.index = g.index; for (const k of ["position", "normal", "uv"]) if (g.getAttribute(k)) o.setAttribute(k, g.getAttribute(k)); return o; }

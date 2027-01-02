@@ -11,16 +11,16 @@ import { stickArt } from "./siegeStickMan.fixture";
 const DT = 1 / 60, art = stickArt(), bones = art.names.length;
 const man = (x: number, y: number, o: Partial<SoldierView> = {}): SoldierView => ({ x, y, vx: 0, vy: 0, a: 0, enemy: false, ...o });
 const crowd = (): SiegeCrowd => { const c = new SiegeCrowd(art); c.view(50, 50, 20, 13); return c; };
-const batches = (c: SiegeCrowd) => c.root.children.filter((o) => !(o as THREE.InstancedMesh).isInstancedMesh).map((o) => (o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry);
+const batches = (c: SiegeCrowd) => c.root.children.filter((o) => !(o as THREE.BatchedMesh).isBatchedMesh).map((o) => (o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry);
 const drawn = (c: SiegeCrowd) => batches(c).map((g) => g.instanceCount);
 const rows = (c: SiegeCrowd, i: 0 | 1) => { const a = (batches(c)[i].getAttribute("aMan") as THREE.BufferAttribute).array; return Array.from({ length: batches(c)[i].instanceCount }, (_, k) => [...a.slice(k * 4, k * 4 + 4)]); };
 
 describe("a crowd of soldiers", () => {
-  it("draws forty men in eight calls: the twelve nearest in full, the rest far", () => {
+  it("draws forty riflemen in three calls: the twelve nearest in full, the rest far, and all their guns", () => {
     const c = crowd();
     for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0 }));
     c.update(DT);
-    expect(c.root.children.length).toBe(4); // and once more each for the shadow
+    expect(c.root.children.length).toBe(3); // and once more each for the shadow
     expect(drawn(c)).toEqual([NEAR_MEN, 40 - NEAR_MEN]);
     expect(rows(c, 0).concat(rows(c, 1)).filter((r) => r[1] === 1).length).toBe(20);
     expect(new Set(rows(c, 0).concat(rows(c, 1)).map((r) => r[0])).size).toBe(40); // everyone his own bones
