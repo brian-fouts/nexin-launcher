@@ -138,8 +138,8 @@ What we take from them (*default*, in our own designs):
 - **Busy but readable fights:** dark floors, small bright bullets, blasts with flying shrapnel, smoke, blood and bodies.
 - **A map of the base** in the HUD corner, and a list of who killed whom in the HUD's log.
 
-Seen but not decided:
-- A carried weight ("kg") next to energy and health: heavier gear could slow you down.
+Also seen:
+- A carried weight ("kg") next to energy and health: now a rule, see Rules: carried weight.
 - Shots 1 and 2 show two named teams. The owner's answer stands: no fixed sides, teams of 1 to about 10.
 
 ## Rules: vehicles and turrets
@@ -189,7 +189,7 @@ our *proposal*:
 
 - **Money and gear last one match.** Everyone starts with the same basic kit for their class.
 - You earn money for kills, taking and holding flags, healing, building and repairing (*default*). It buys weapons,
-  armour, ammo, grenades and turret parts in the shop (*default*).
+  armour, ammo, consumables and turret parts in the shop, and all of it has weight (see Rules: carried weight).
 - **Your score is kept for good**, added up over all your matches. It shows experience and **never makes you stronger**.
 - Everyone can see it: next to your name on the scoreboard, and when you ask to join a team (*default*).
 - Score comes from the same deeds as money, so medics and engineers earn it too, plus a bonus for winning (*default*).
@@ -226,6 +226,23 @@ our *proposal*:
   load, network traffic and the launcher lobby must be measured before the number is promised.
 - 2027-01-02, number of flags (after the screenshots):
   > "the number of flags should be configurable when you start the match. i think 1 is fine for now"
+- 2027-01-02, carried weight:
+  > "you can buy weapons, armor, consumables, etc. going over the weight limit for your class will cause you to move
+  > considerably slower. exceed it by too much and you cant move at all"
+
+## Rules: carried weight
+
+- Everything you buy and carry has a weight in kg: weapons, armour, ammo, grenades, consumables and turret parts.
+- **Each class has its own limit** (owner). The heavy's is the highest and the infiltrator's the lowest (*default*).
+- **Up to the limit** you move at full speed for your class (*default*).
+- **Over the limit** you move considerably slower (owner): half speed as soon as you pass it, and slower the more you
+  add (*default*). Strafing slows just as much, so an overloaded soldier can hardly dodge (*default*).
+- **Too far over** you can't move at all (owner): from 50% over the limit (*default*). You can still aim, shoot and
+  drop things (*default*).
+- Using up ammo and consumables makes you lighter, and you can drop anything (*default*).
+- The HUD always shows your weight and limit. The shop shows what you would weigh before you buy, and warns when that
+  would slow or stop you, but lets you buy it (*default*).
+- Changing to a class with a lower limit keeps your gear, so you may need to leave some behind (*default*).
 
 ## Rules: winning (first map)
 
