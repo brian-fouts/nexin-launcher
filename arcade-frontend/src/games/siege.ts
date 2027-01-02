@@ -14,7 +14,7 @@ import { BUILDS, BUILD_KEYS, GRENADE_N, JOBS, JOB_NAMES, TURRET_GUN, TURRET_ROCK
 import { SiegeHud } from "./siegeHud";
 import { plain, type Base, type Match, type Person } from "./siegeHudLogic";
 import { SiegeMap } from "./siegeMapLogic";
-import { BUILDING, FIRED, DT, LOW_OVER, SCOPE_STEPS, THREW, VEIL_STEPS, lobHeight } from "./siegeMoveLogic";
+import { BUILDING, FIRED, DT, LOW_OVER, SCOPE_STEPS, THREW, VEIL_STEPS, lobHeight, sprints } from "./siegeMoveLogic";
 import { Fog } from "./siegeSight";
 import { Works } from "./siegeWorks";
 import { AHEAD, Flights, GAME_KEYS, Hands, Me, Others, Wishes, scopeOut, viewOf } from "./siegeWorld";
@@ -236,7 +236,7 @@ export default function siege(c: GameCtx): GameClient {
       else if ((aim.x - at.x) ** 2 + (aim.y - at.y) ** 2 > 0.04) facing = Math.atan2(aim.y - at.y, aim.x - at.x); reach = Math.hypot(aim.x - at.x, aim.y - at.y); }
     const carried = new Map<number, number>(); match.flags.forEach((f, i) => { if (f[3]) carried.set(f[3], i + 1); });
     const now = new Set<number>();
-    if (at && me.alive) { now.add(me.num); S.soldier(id, { x: at.x, y: at.y, vx: me.s.vx, vy: me.s.vy, a: facing, enemy: false, sprint: me.s.up > 6, firing: me.s.firing > 0, hidden: me.s.veil > 0, scope: me.s.scope > 0, carries: carried.get(me.num) ?? 0, ...mine() }); }
+    if (at && me.alive) { now.add(me.num); S.soldier(id, { x: at.x, y: at.y, vx: me.s.vx, vy: me.s.vy, a: facing, enemy: false, sprint: sprints(me.s), firing: me.s.firing > 0, hidden: me.s.veil > 0, scope: me.s.scope > 0, carries: carried.get(me.num) ?? 0, ...mine() }); }
     for (const q of others!.men.values()) {
       if (!others!.shown(q, part)) continue;
       const p = others!.at(q, part), l = looks(q.look); now.add(q.n);
