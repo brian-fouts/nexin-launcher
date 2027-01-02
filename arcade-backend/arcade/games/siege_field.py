@@ -331,7 +331,7 @@ class Field:
 
     def _glide(self, s: Soldier) -> None:
         """The view through a scope goes out along his aim and comes back, never faster than SCOPE_V (tech V10)."""
-        out = s.out if s.scope and s.keys & D.SCOPE else 0.0
+        out = s.out if s.scope and s.w.far and s.keys & D.SCOPE else 0.0
         dx, dy = math.cos(s.a) * out - s.ox, math.sin(s.a) * out - s.oy
         d = math.hypot(dx, dy)
         k = min(1.0, D.SCOPE_V / d) if d else 0.0

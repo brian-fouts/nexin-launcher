@@ -153,7 +153,7 @@ class Views:
             rows, had, v.glints = [], v.glints, {}
             for n, steps_ in me.glints.items():
                 o = f.soldiers.get(n)
-                if steps_ >= D.SHIMMER_STEPS and o is not None and me.alive:
+                if steps_ >= D.SHIMMER_STEPS and o is not None and o.veiled and me.alive:
                     k = v.glints[n] = had.get(n) or v.number()
                     rows.append(f"[{k},{round(o.x * 2) * 50},{round(o.y * 2) * 50},{D.glint(math.hypot(o.x - x, o.y - y))}]")
             if rows:
@@ -211,7 +211,7 @@ class Views:
             for n, ex, ey, text, hit in reversed(events):
                 if n <= since:
                     break
-                if x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * span + int(ex) + base]:
+                if hit is not None and hit[3] == me.n or x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * span + int(ex) + base]:
                     if hit is not None:  # the place is in view: is the body too?
                         hx, hy, team, who, bare = hit
                         if who != me.n and team not in mates and not (x0 <= hx <= x1 and y0 <= hy <= y1 and sees[int(hy) * span + int(hx) + base]):
