@@ -17,13 +17,19 @@
     "rifleman",
     "heavy",
     "medic",
-    "engineer"
+    "engineer",
+    "infiltrator"
    ],
    "price": 0,
    "kg": 1,
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": false,
    "built": 1.0,
    "line": "Never runs out"
@@ -49,6 +55,11 @@
    "spare_kg": 0.5,
    "spare_price": 5,
    "free": 4,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": true,
    "built": 1.0,
    "line": "Good at any range"
@@ -74,6 +85,11 @@
    "spare_kg": 0.5,
    "spare_price": 10,
    "free": 3,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": true,
    "built": 1.0,
    "line": "Hits hard, far"
@@ -95,13 +111,19 @@
     "rifleman",
     "heavy",
     "medic",
-    "engineer"
+    "engineer",
+    "infiltrator"
    ],
    "price": 100,
    "kg": 3,
    "spare_kg": 0.5,
    "spare_price": 5,
    "free": 4,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": false,
    "built": 1.0,
    "line": "Light and fast"
@@ -122,13 +144,19 @@
    "who": [
     "rifleman",
     "medic",
-    "engineer"
+    "engineer",
+    "infiltrator"
    ],
    "price": 300,
    "kg": 4,
    "spare_kg": 0.5,
    "spare_price": 10,
    "free": 3,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": false,
    "built": 1.0,
    "line": "Wins up close"
@@ -154,6 +182,11 @@
    "spare_kg": 2,
    "spare_price": 10,
    "free": 3,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": true,
    "built": 1.0,
    "line": "80 shots, slows you"
@@ -184,9 +217,74 @@
    "spare_kg": 2,
    "spare_price": 20,
    "free": 2,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": false,
    "built": 2.5,
    "line": "Blasts a group"
+  },
+  "plasma": {
+   "n": 11,
+   "damage": 85,
+   "rate": 0.4,
+   "speed": 13,
+   "reach": 19,
+   "bounces": 0,
+   "magazine": 5,
+   "reload": 3.0,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Plasma sniper",
+   "who": [
+    "infiltrator"
+   ],
+   "price": 500,
+   "kg": 8,
+   "spare_kg": 0.5,
+   "spare_price": 15,
+   "free": 2,
+   "up": 9.5,
+   "far": 35,
+   "aim": 0.6,
+   "melee": false,
+   "behind": 0.0,
+   "main": true,
+   "built": 1.0,
+   "line": "19 m, scope 35 m"
+  },
+  "blade": {
+   "n": 12,
+   "damage": 34,
+   "rate": 1.5,
+   "speed": 11,
+   "reach": 1.2,
+   "bounces": 0,
+   "magazine": 1,
+   "reload": 0.0,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Blade",
+   "who": [
+    "infiltrator"
+   ],
+   "price": 0,
+   "kg": 1,
+   "spare_kg": 0.0,
+   "spare_price": 0,
+   "free": 0,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": true,
+   "behind": 85,
+   "main": false,
+   "built": 1.0,
+   "line": "Deadly from behind"
   },
   "grenade": {
    "n": 9,
@@ -210,6 +308,11 @@
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": false,
    "built": 1.0
   }
@@ -273,6 +376,11 @@
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": false,
    "built": 1.0
   },
@@ -294,6 +402,11 @@
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
    "main": false,
    "built": 1.0
   }
@@ -314,6 +427,7 @@
    "wreck": 60,
    "camp": 12.0,
    "up": 7.0,
+   "sense": 0.0,
    "line": "Hits people, 10 m"
   },
   "turret-rocket": {
@@ -331,6 +445,7 @@
    "wreck": 60,
    "camp": 12.0,
    "up": 8.0,
+   "sense": 0.0,
    "line": "Breaks turrets, 13 m"
   },
   "barricade": {
@@ -348,7 +463,26 @@
    "wreck": 10,
    "camp": 4.0,
    "up": 0.0,
+   "sense": 0.0,
    "line": "Stops people, shots"
+  },
+  "sensor": {
+   "n": 4,
+   "name": "Sensor",
+   "group": "sensor",
+   "price": 100,
+   "kg": 6,
+   "work_s": 5,
+   "health": 80,
+   "cells": 1,
+   "most": 1,
+   "team": 2,
+   "pay": 25,
+   "wreck": 40,
+   "camp": 8.0,
+   "up": 0.0,
+   "sense": 7.5,
+   "line": "Finds the invisible"
   }
  },
  "build": {
@@ -367,6 +501,7 @@
    "grenades": 2,
    "kits": 0,
    "tool": 0.0,
+   "cloak": 0.0,
    "builds": 0,
    "line": "Fast and good at everything. Best alone"
   },
@@ -382,6 +517,7 @@
    "grenades": 0,
    "kits": 0,
    "tool": 0.0,
+   "cloak": 0.0,
    "builds": 0,
    "line": "Slow and tough. Machine gun, rockets"
   },
@@ -397,6 +533,7 @@
    "grenades": 0,
    "kits": 2,
    "tool": 3,
+   "cloak": 0.0,
    "builds": 0,
    "line": "Hold E to heal a teammate beside you, or yourself"
   },
@@ -412,8 +549,27 @@
    "grenades": 0,
    "kits": 0,
    "tool": 3,
+   "cloak": 0.0,
    "builds": 1,
    "line": "T puts down a turret, hold E to build it. Holds a room"
+  },
+  "infiltrator": {
+   "n": 5,
+   "name": "Infiltrator",
+   "top": 4.95,
+   "health": 90,
+   "r": 0.4,
+   "limit": 22,
+   "gun": "smg",
+   "grenades": 0,
+   "kits": 0,
+   "tool": 0.0,
+   "cloak": 3,
+   "extra": [
+    "blade"
+   ],
+   "builds": 0,
+   "line": "E makes you invisible. Blade from behind, or snipe"
   }
  },
  "sets": {
@@ -477,6 +633,12 @@
     }
    ],
    [
+    "Find the invisible",
+    {
+     "sensor": 1
+    }
+   ],
+   [
     "Another turret",
     {
      "turret-gun": 1
@@ -488,6 +650,21 @@
      "shotgun": 1
     }
    ]
+  ],
+  "infiltrator": [
+   [
+    "Ready to go",
+    {
+     "grenade": 2,
+     "medkit": 1
+    }
+   ],
+   [
+    "Shoot from afar",
+    {
+     "plasma": 1
+    }
+   ]
   ]
  },
  "ammo": {
@@ -496,7 +673,8 @@
   "ammo-smg": "smg",
   "ammo-shotgun": "shotgun",
   "ammo-hmg": "hmg",
-  "rocket": "launcher"
+  "rocket": "launcher",
+  "ammo-plasma": "plasma"
  },
  "stack": 12,
  "pay": {

@@ -71,7 +71,7 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works()}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works()}
 
 
 def _drives(rng) -> list:
@@ -108,7 +108,7 @@ def _hands() -> list:
     m, out, rng = siege_map.load("cinder-basin"), [], random.Random(12)
     for job, more, cap in (("rifleman", ("battle", "shotgun"), None), ("heavy", ("launcher",), None), ("medic", ("shotgun",), None),
                            ("rifleman", ("battle", "shotgun", "smg", "plate"), None), ("heavy", ("smg",), 5.5),
-                           ("engineer", ("shotgun", "barricade"), None)):
+                           ("engineer", ("shotgun", "barricade"), None), ("infiltrator", ("plasma", "shotgun"), None), ("infiltrator", ("plasma",), 5.5)):
         s = Soldier(1, "p1", "Ann", 0, job)
         s.pack.money = 9999
         for k in (*more, "grenade", "grenade"):
@@ -122,6 +122,8 @@ def _hands() -> list:
         for i in range(1500):
             if i % 15 == 0:
                 k = rng.choice((17, 16, 16, 20, 24, 128, 256, 16 | 256, 64, 1 | 512, 512, 4 | 512, 33, 0))
+                if s.j.cloak:  # what he wants to be, and long enough on one gun to aim it
+                    k = rng.choice((k, k, 16, 16, 17)) | rng.choice((0, 0, D.CLOAK, D.CLOAK, D.SCOPE))
                 s.heal = rng.choice((0, D.BUILDING) if s.j.builds else (0, 1, 2)) if s.j.tool else 0
             if i in (400, 900):
                 s.guns[1].spare = s.guns[1].ammo = 0  # the next one is empty
@@ -135,7 +137,7 @@ def _hands() -> list:
                 did.append([i, r])
             if i % 10 == 9:
                 at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy, s.energy, s.cool)]
-                          + [s.rest, int(s.tired), s.up, s.reload, s.ammo, s.spare, s.hold, s.grenades, s.thrown, s.firing])
+                          + [s.rest, int(s.tired), s.up, s.reload, s.ammo, s.spare, s.hold, s.grenades, s.thrown, s.firing, s.scope, s.veil, s.shown, s.aim])
         out.append({"job": s.j.n, "start": [48.0, 56.5], "guns": start, "grenades": 4 if job == "rifleman" else 2, "load": round(load, 9), "cap": cap or 0, "keys": keys,
                     "faces": faces, "heal": heal, "at": at, "did": did})
         assert {r for _, r in did} == {FIRED, THREW}
@@ -204,6 +206,13 @@ def _sights() -> list:
             bits = "".join("1" if c else "0" for c in look.field(x, y, False))
             out.append([x, y, f"{int(bits, 2):x}"])
     return out
+
+
+def _fars() -> list:
+    """The same through a scope, over the whole map."""
+    m = siege_map.load("cinder-basin")
+    look, n = siege_sight.Sight(m), m.size * m.size
+    return [[x, y, f"{int(''.join('1' if look.far(x, y)[i] else '0' for i in range(n)), 2):0{n // 4}x}"] for x, y in ((40, 31), (50, 56), (20, 50))]
 
 
 def _kerbs(rng) -> list:

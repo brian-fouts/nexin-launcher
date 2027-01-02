@@ -3,7 +3,9 @@
 import { FAN_LEAN, clothAt, fanAngle } from "./siegeKitFlag";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
+import { SHIMMERS, FORGET_S, EASE_S, SiegeShimmers } from "./siegeKitShimmer";
+import { SCOPE_M, SCOPE_V, ScopeView } from "./siegeArtScope";
+import { UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import type { MapPicture } from "./siegeMapArt";
 import { MARKS, STAIN_S } from "./siegeMarks";
 import { CLASSES, GUNS } from "./siegeArtGuns";
@@ -28,11 +30,11 @@ describe("a crowd of soldiers", () => {
     expect(rows(c, 0).concat(rows(c, 1)).filter((r) => r[1] === 1).length).toBe(20);
     expect(new Set(rows(c, 0).concat(rows(c, 1)).map((r) => r[0])).size).toBe(40); // everyone his own bones
   });
-  it("draws men of four classes with every gun in one call more a class and body, and holds no more than ten near", () => {
+  it("draws men of five classes with every gun in one call more a class and body, and holds no more than ten near", () => {
     const c = crowd();
     for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0, cls: CLASSES[i % 4], gun: GUNS[i % GUNS.length], armour: (i % 3) as 0 | 1 | 2 }));
     c.update(DT);
-    expect(c.root.children.length).toBeLessThanOrEqual(9); expect(drawn(c).reduce((a, b) => a + b, 0)).toBe(40);
+    expect(c.root.children.length).toBeLessThanOrEqual(11); expect(drawn(c).reduce((a, b) => a + b, 0)).toBe(40);
     expect(c.gun("m3")).toBe(GUNS[3]);
   });
   it("works out nobody outside the view, and a man who comes in again stands where he is now", () => {
@@ -106,6 +108,45 @@ describe("several flags on one back", () => {
   });
 });
 
+describe("an infiltrator nobody should see", () => {
+  const I = { cls: "infiltrator", gun: "plasma" } as const, shadows = (c: SiegeCrowd) => c.root.children.filter((o) => o.visible && o.castShadow).reduce((n, o) => n + (((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount === Infinity ? 0 : ((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount || 0), 0);
+  const all = (c: SiegeCrowd) => batches(c).reduce((n, g) => n + g.instanceCount, 0);
+  it("is drawn see-through for his own side, casts no shadow and makes no step", () => {
+    const c = crowd(), steps: string[] = []; c.onStep = (_x, _z, id) => steps.push(id);
+    for (let i = 0; i < 40; i++) { c.set("a", man(50, 50, { ...I, hidden: true })); c.update(DT); }
+    expect(all(c)).toBeGreaterThan(0); expect(shadows(c)).toBe(0);
+    for (let i = 0; i < 90; i++) { c.set("a", man(44 + i * DT * 6, 50, { ...I, hidden: true, vx: 6 })); c.update(DT); }
+    expect(steps.length).toBe(0);
+    for (let i = 0; i < 90; i++) { c.set("a", man(44 + i * DT * 6, 50, { ...I, vx: 6 })); c.update(DT); }
+    expect(steps.length).toBeGreaterThan(2); expect(shadows(c)).toBeGreaterThan(0);
+  });
+  it("is nothing at all to the other side after 0.4 s, and solid again within 0.15 s", () => {
+    const c = crowd(), go = (t: number, hidden: boolean) => { for (let i = 0; i < Math.round(t / DT); i++) { c.set("e", man(50, 50, { ...I, enemy: true, hidden })); c.update(DT); } };
+    go(0.5, false); expect(shadows(c)).toBe(1);
+    go(VEIL_S + 0.03, true); expect(all(c)).toBe(0);
+    go(UNVEIL_S + 0.03, false); expect(all(c)).toBe(1); expect(shadows(c)).toBe(1);
+  });
+  it("comes in gently when the page is first told of him, and nobody else does", () => {
+    const c = crowd(); c.set("e", man(50, 50, { ...I, enemy: true })); c.set("r", man(46, 50, { enemy: true })); c.update(DT); expect(shadows(c)).toBe(1);
+    for (let i = 0; i < 12; i++) { c.set("e", man(50, 50, { ...I, enemy: true })); c.set("r", man(46, 50, { enemy: true })); c.update(DT); } expect(shadows(c)).toBe(2);
+  });
+});
+
+describe("the shimmer", () => {
+  it("needs only a place and a strength, shows four at most, and fades by itself", () => {
+    const s = new SiegeShimmers(); for (let i = 0; i < 7; i++) s.set(`r${i}`, i, 0, 3); s.update(DT); expect(s.count).toBe(SHIMMERS);
+    for (let i = 0; i < (FORGET_S + EASE_S) / DT + 3; i++) s.update(DT); expect(s.count).toBe(0);
+  });
+});
+
+describe("the view through the scope", () => {
+  it("glides out at most 25 m within half a second or so, never faster than the land is sent, and comes back to him", () => {
+    const v = new ScopeView(); let was = 0, top = 0; const run = (t: number, on: boolean, x: number) => { for (let i = 0; i < Math.round(t / DT); i++) { v.update(DT, on, x, 0); top = Math.max(top, Math.abs(v.x - was) / DT); was = v.x; } };
+    run(0.8, true, 60); expect(v.x).toBeGreaterThan(SCOPE_M * 0.9); run(1, true, 60); expect(v.x).toBeLessThanOrEqual(SCOPE_M + 1e-6); expect(v.x).toBeGreaterThan(SCOPE_M - 0.1);
+    run(1.6, false, 60); expect(v.out).toBe(false); expect(top).toBeLessThanOrEqual(SCOPE_V + 1e-6);
+  });
+});
+
 describe("the scene of a match", () => {
   let S: SiegeScene;
   beforeAll(async () => {
@@ -150,7 +191,7 @@ describe("the scene of a match", () => {
       S.flag(1, i % 200 < 100 ? { state: "carried", x: 0, y: 0, by: "m3" } : { state: "dropped", x: 48, y: 47 });
       S.update(DT);
     }
-    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 30);
+    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 36);
   });
   it("flies grenades and rockets, and cuts a blast off where a wall stands, with nothing new made", () => {
     S.look(50, 50, 1280, 720, 28); S.update(DT);
@@ -178,6 +219,13 @@ describe("the scene of a match", () => {
     expect(sparks.mock.calls.length).toBeGreaterThan(4); expect(sparks.mock.calls.every((c) => c[5] === "spark")).toBe(true);
     S.wrecked("t0"); S.wrecked("t1", false); S.unbuilt("t2"); S.update(DT); expect(S.builts!.has("t0")).toBe(false); expect(S.builts!.count).toBe(11); // both wrecks still lie there
     for (let i = 3; i < 12; i++) S.unbuilt(`t${i}`); S.men.clear(); sparks.mockRestore(); flash.mockRestore(); S.builts!.clear(); S.update(DT); expect(S.men.full).toBe(NEAR_MEN);
+  });
+  it("shows plasma, an enemy's shimmer and a stab with nothing new made", () => {
+    const count = () => { let n = 0; S.scene.traverse(() => n++); return n; };
+    const play = (t: number) => { for (let i = 0; i < t / DT; i++) {
+      S.soldier("p", { x: 50, y: 50, vx: 0, vy: 0, a: 0, enemy: false, cls: "infiltrator", gun: "plasma", scope: true }); S.shimmer("77", 53, 52, 2);
+      if (i === 30) S.fired("p"); if (i > 30 && i < 60) S.plasma(51.5 + (i - 30) * DT * 13, 50, 1, 0, (i - 30) * DT * 13); if (i === 60) S.burst(58, 50, 1, 0); if (i === 70) S.stabbed("p"); S.update(DT); } };
+    play(2); const was = count(); play(2); S.unshimmer("77"); expect(count()).toBe(was); expect(() => { S.stabbed("nobody"); S.fired("nobody"); S.unshimmer("x"); }).not.toThrow(); S.gone("p");
   });
   it("lets stains fade away", () => {
     const op = () => { const h = (S.marks.mesh.geometry as THREE.InstancedBufferGeometry).getAttribute("how") as THREE.BufferAttribute; let n = 0; for (let i = 0; i < MARKS; i++) if (h.getY(i) > 0.01) n++; return n; };

@@ -1,7 +1,7 @@
 // Nexin Siege: the soldier's animation state graphs (docs/art/nexin-siege.md "Movement"; docs/art/README.md "Animation
 // state graphs"). Two graphs on the shared runner (animGraph.ts): the legs and body, and the arms over them, so a shot,
 // a reload, a throw, healing or a hit plays over moving legs. Die leaves to nothing. States whose art isn't made yet
-// (build, knife, climb in, sit at a gun) are added with their step.
+// (climb in, sit at a gun) are added with their step.
 import { compile, type AnimGraph, type AnimGraphDef } from './animGraph'
 
 /** Legs and body. `brake`, `reverse` and `turn` are their own states: each has its own steps and lean (SoldierMotion). */
@@ -33,13 +33,14 @@ export const BODY_DEF: AnimGraphDef = {
 export const ARMS_DEF: AnimGraphDef = {
   name: 'siege-arms', entry: 'aim', terminal: ['limp'],
   states: [
-    { name: 'aim' }, { name: 'fire' }, { name: 'low' }, { name: 'reload', mode: 'once' }, { name: 'throw', mode: 'once' }, { name: 'heal', clip: 'idle' }, { name: 'hit', ret: true }, { name: 'limp', mode: 'hold' },
+    { name: 'aim' }, { name: 'fire' }, { name: 'low' }, { name: 'reload', mode: 'once' }, { name: 'throw', mode: 'once' }, { name: 'knife', mode: 'once', clip: 'idle' }, { name: 'heal', clip: 'idle' }, { name: 'hit', ret: true }, { name: 'limp', mode: 'hold' },
   ],
   edges: [
     { from: 'aim', to: 'fire', fade: 0.03 }, { from: 'fire', to: 'aim', fade: 0.1 },
     { from: 'aim', to: 'low', fade: 0.2 }, { from: 'low', to: 'aim', fade: 0.2 }, // the gun is up 0.2 s after a sprint
     { from: 'aim', to: 'reload', fade: 0.15 }, { from: 'reload', to: 'aim', fade: 0.2 },
     { from: 'aim', to: 'throw', fade: 0.05 }, { from: 'fire', to: 'throw', fade: 0.05 }, { from: 'throw', to: 'aim', fade: 0.15 },
+    { from: 'aim', to: 'knife', fade: 0.04 }, { from: 'fire', to: 'knife', fade: 0.04 }, { from: 'knife', to: 'aim', fade: 0.12 }, // one blow, then the gun again
     { from: 'aim', to: 'heal', fade: 0.18 }, { from: 'heal', to: 'aim', fade: 0.18 }, { from: 'hit', to: 'heal', fade: 0.18 },
     { from: '*', to: 'hit', fade: 0.06 }, { from: 'hit', to: 'aim', fade: 0.15 }, { from: 'hit', to: 'fire', fade: 0.15 }, { from: 'hit', to: 'low', fade: 0.2 }, { from: 'hit', to: 'reload', fade: 0.15 },
     { from: '*', to: 'limp', fade: 0.1 },

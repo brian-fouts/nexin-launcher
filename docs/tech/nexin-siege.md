@@ -281,6 +281,21 @@ it comes back into view. Shots in the air peaked at about 210 with 50 people, 29
 
 Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.
 
+## Step 6 as built (2027-01-02)
+- **Who is hidden** is asked in one place, `Field.hides(body, teams)`: rows, shimmer, turrets, bots, and what may be put down where he stands. `Field._veils` works out once a step who is found by a sensor and who could notice a
+  shimmer; it does nothing in a match without infiltrators. The way a soldier looks for a shimmer turns 8 rad/s at most (V6).
+- **Invisible, scope and aiming are part of the shared step** (`siege_move.py`, `siegeMoveLogic.ts`, same fixture), so his own page shows them at once.
+- **On the wire:** `h` is shimmers, `[number, x, y, strength]`, a new number each time one appears. `me` has four more numbers after the top speed (scope, invisible, still shown, aimed, in steps), `w` one more count (sensors), `doing` three more bits (16
+  turning invisible, 32 scope up, 64 an enemy only a sensor finds). An enemy medic's healing bit is left out while his patient is invisible. Event `stab` has the place and who did it. From the page: bits 2048 (wants to be invisible) and 4096 (wants the scope), and `o`,
+  the metres the view should go out.
+- **The scope (V10):** the box stays as large and moves; `siege_sight.Far` works out each line of sight when it is first asked for and keeps 40 places, 10 KB each. A hit on himself is always told.
+- **Look-back.** The blade and the plasma bolt meet others where the attacker's page showed them (`Field.ago`, `Body.was`), as every shot does: 4 steps for people. Nothing of it is told to a page; the leak tests send `v` throughout.
+- **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
+- **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
+- **Cost.** Step 5's table below says 32 people, but a match seats 24: it was 24 soldiers and 8 pages without one. Measured anew with a real 32 (the cap lifted in the measuring script only), processor time, median / 95%, main at 7593d2ee to step 6:
+  a step 0.33 / 0.45 to 0.35 / 0.47 ms, all views 1.13 / 1.50 to 1.15 / 1.56 ms, an update 727 / 1428 to 736 / 1437 bytes. With 16 bots besides: 0.65 / 0.80 to 0.66 / 0.81, 1.40 / 1.83 to 1.39 / 1.76, 906 / 1632 to 915 / 1641. Ten of the 32
+  invisible, six sensors and eight scopes up cost no more: 0.34 / 0.44, 0.83 / 1.06, 478 / 846. All on this Mac. **Not measured on a Pi.**
+
 ## Step 5 as built (2027-01-02)
 - **Each match has its own copy of the map's cells** (`SiegeMap.match`): a turret takes one cell that stops feet only, a barricade two that stop feet, and end shots that low cover would stop. Whatever sees, walks or shoots asks that copy.
   Nothing built hides anybody, so the sight tables stay shared.

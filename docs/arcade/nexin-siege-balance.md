@@ -208,11 +208,13 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - It can turn away from a rocket only from about 10 m on, and can't go into the halls where a flag is best held. So it opens the ground around a base but doesn't win alone.
 
 ## 8. Infiltrator
-- **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 66 m) and 5/s standing still (20 s). Using the scope ends it.
+- **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 49 m) and 5/s standing still (20 s). Using the scope ends it.
 - **Shown** for 2 s after attacking, 1 s after being hit. **Shimmer:** within 6 m, in the front half, in sight. **Sensor:** 7.5 m.
-- **Head on:** from 6 m to blade reach takes `4.8 / 6.6` = 0.73 s, less the 0.2 s the server waits before showing it: 0.53 s, just the 0.52 s a watcher needs. From behind there is no warning.
-- **Against a sensor:** `(7.5 - 1.2) / 6.6` = 0.95 s in full view before reaching someone beside it: enough to turn and shoot.
-- Crossing a rifle's whole reach unseen costs 1.6 s, a sixth of the bar. The way out costs the rest.
+- **Head on:** from 6 m to blade reach takes `4.8 / 4.95` = 0.97 s, less the 0.24 s before a watcher is shown it: 0.73 s walking, and 0.53 s if he sprints to about 2.5 m. A watcher needs 0.52 s, so he can just answer. From behind there is no warning.
+- **Against a sensor:** `(7.5 - 1.2) / 4.95` = 1.27 s in full view before reaching someone beside it: enough to turn and shoot.
+- **As built (step 6):** all numbers as here. The blade reaches 1.2 m from his middle to the other's edge, within 60° of where he points; "behind" is within 60° of straight behind. First ready-made set: 2 grenades and a medkit (100), then the
+  plasma sniper (500): exactly 22 kg.
+- Crossing a rifle's whole reach unseen takes 2.1 s and 21% of the bar. The way out costs the rest.
 
 ## 9. The flag, match length and who can win
 60 s of holding; a dropped flag can be taken at once; the count goes on for the same team and starts over for another. Changing teams drops it and has a 60 s wait.

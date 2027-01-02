@@ -495,3 +495,19 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     a blast, steel crashing slowed to 0.8-0.9, a great door far under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_crash1.mp3: "S37-27 Various side swipes and metallic crashes; fire or steam.wav" by craigsmith, https://freesound.org/s/675850/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
     steel crashing, a great door far under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_plasma1.mp3: "high-voltage-discharge-1.wav" by follytowers, https://freesound.org/s/415960/, CC0 + "G32-12-Arc Welding.wav" by craigsmith, https://freesound.org/s/438496/, CC0 + "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/, CC0
+    a great electric spark slowed to 0.55-0.6 and a welding arc slowed to 0.55, both low-passed, on the push of a launcher; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_plasma2.mp3: "high-voltage-discharge-1.wav" by follytowers, https://freesound.org/s/415960/, CC0 + "G32-12-Arc Welding.wav" by craigsmith, https://freesound.org/s/438496/, CC0 + "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/, CC0
+    a great electric spark slowed to 0.55-0.6 and a welding arc slowed to 0.55, both low-passed, on the push of a launcher; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_burst1.mp3: "high-voltage-discharge-1.wav" by follytowers, https://freesound.org/s/415960/, CC0 + "G32-12-Arc Welding.wav" by craigsmith, https://freesound.org/s/438496/, CC0 + "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0
+    the same spark and arc, slower still, with a small blast under them; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_burst2.mp3: "high-voltage-discharge-1.wav" by follytowers, https://freesound.org/s/415960/, CC0 + "G32-12-Arc Welding.wav" by craigsmith, https://freesound.org/s/438496/, CC0 + "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0
+    the same spark and arc, slower still, with a small blast under them; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_blade1.mp3: "Whoosh - 60cm ish stick Best-of - Multitake Stereo" by Sadiquecat, https://freesound.org/s/855840/, CC0 + "Fabric Flapping" by IENBA, https://freesound.org/s/701647/, CC0
+    a stick swung through the air slowed to 0.6-0.7 and a flap of cloth; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_blade2.mp3: "Whoosh - 60cm ish stick Best-of - Multitake Stereo" by Sadiquecat, https://freesound.org/s/855840/, CC0 + "Fabric Flapping" by IENBA, https://freesound.org/s/701647/, CC0
+    a stick swung through the air slowed to 0.6-0.7 and a flap of cloth; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_veil1.mp3: "Fabric Flapping" by IENBA, https://freesound.org/s/701647/, CC0 + "Bag Sounds, Movement, Searching, Zipper,.wav" by The_Runner_01, https://freesound.org/s/554445/, CC0
+    heavy cloth slowed to 0.7, low-passed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_unveil1.mp3: "Fabric Flapping" by IENBA, https://freesound.org/s/701647/, CC0 + "Bag Sounds, Movement, Searching, Zipper,.wav" by The_Runner_01, https://freesound.org/s/554445/, CC0
+    heavy cloth slowed to 0.78, low-passed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)

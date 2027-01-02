@@ -6,7 +6,7 @@ import { SiegeMap } from "./siegeMapLogic";
 import { WEAPONS } from "./siegeGear";
 import { FIRE, FIRED, FWD, RELOAD, SWAP, THROW, THREW, drive } from "./siegeMoveLogic";
 import { FH, FW, Fog, SPAN, look } from "./siegeSight";
-import { Flights, Hands, Me, Others, viewOf } from "./siegeWorld";
+import { Flights, Hands, Me, Others, Wishes, scopeOut, viewOf, type Met } from "./siegeWorld";
 import { man, row, told } from "./siegeStock.fixture";
 
 const M = new SiegeMap(JSON.parse(readFileSync("public/siege/cinder-basin.json", "utf8")));
@@ -114,6 +114,26 @@ describe("the others", () => {
     for (let i = 0; i < 9; i++) o.step();
     const p = o.at(o.men.get(3)!); expect(M.at(Math.floor(p.x), Math.floor(p.y))).not.toBe(1);
   });
+  /** He runs, and nobody tells of him after step 10: where he is shown from then on. `doing`: his row's. */
+  const vanish = (doing: number, seen: boolean) => {
+    const o = new Others(M), row = (i: number) => [2, (46 + i * 0.15) * 100, 5650, 0, 0, doing];
+    for (let i = 0; i <= 10; i++) { if (i % 2 === 0) o.told(i, [], [row(i)], () => seen); o.step(); }
+    o.told(12, [], [], () => seen); const q = o.men.get(2), xs = new Set<number>();
+    for (let i = 0; i < 20; i++) { const m = o.men.get(2); if (m) xs.add(o.at(m, 0.5).x); o.step(); o.told(14 + i, [], [], () => seen); }
+    return { q, xs: [...xs], o };
+  };
+  it("are gone at once when they turned invisible or left a sensor's reach, and never walk on", () => {
+    for (const doing of [16, 64, 16 | 1]) {
+      expect(vanish(doing, true).q, String(doing)).toBeUndefined(); // in plain sight: nothing is left of him
+      const r = vanish(doing, false); expect(r.q!.ghost).toBe(true); expect(r.xs).toEqual([47.5]); // where the last message had him, no step further
+    }
+    expect(vanish(0, false).xs.length).toBeGreaterThan(3); // anybody else walks on a moment, behind a corner
+  });
+  it("who turned invisible and is seen again elsewhere isn't shown coming from where he vanished", () => {
+    const { o } = vanish(16, true); o.told(36, [], [[2, 4900, 5650, 0, 0, 0]], () => true); const q = o.men.get(2)!; expect(q.way.length).toBe(1);
+    for (let i = 0; i < 8; i++) { if (o.shown(q)) expect(o.at(q).x).toBe(49); o.step(); }
+    const quick = vanish(64, true).o; quick.told(18, [], [[2, 4760, 5650, 0, 0, 64]], () => true); expect(quick.men.get(2)!.way.length).toBe(1);
+  });
   it("aren't shown before the moment they came into view in", () => {
     const o = new Others(M); for (let s = 0; s < 20; s += 2) { o.told(s, [], [], () => false); o.step(); o.step(); }
     o.told(20, [], [foe(2, 48, 56.5)], () => false); expect(o.shown(o.men.get(2)!)).toBe(false); for (let i = 0; i < 4; i++) o.step(); expect(o.shown(o.men.get(2)!)).toBe(true);
@@ -192,6 +212,37 @@ describe("what you see", () => {
     const f = new Fog(M); f.stand(50.5, 56.5); expect(f.sees(50.5, 56.5)).toBe(true); expect(f.sees(29.5, 56.5)).toBe(false); expect(f.sees(5, 5)).toBe(false);
     const i = 56 * M.size + 50; f.update(0.03, FW, FH); expect(f.dark[i]).toBeGreaterThan(0.5); expect(f.dark[i]).toBeLessThan(1);
     for (let k = 0; k < 60; k++) f.update(0.03, FW, FH); expect(f.dark[i]).toBeLessThan(0.01); expect(f.dark[0]).toBe(1); expect(SPAN).toBe(51);
+  });
+});
+
+describe("an infiltrator's wishes and his scope", () => {
+  const spy = () => man(50, 32, "infiltrator", { w: WEAPONS.plasma }), CLOAK = 2048, SCOPE = 4096;
+  it("E and T stay on until he changes his mind, or it cannot be", () => {
+    const w = new Wishes(), s = spy(); w.press("cloak", s); expect(w.take(s, true, false)).toBe(CLOAK); s.shown = 50; expect(w.take(s, true, false)).toBe(CLOAK); // he attacked: invisible again by himself
+    w.press("scope", s); expect(w.take(s, true, false)).toBe(CLOAK | SCOPE); w.press("cloak", s); expect(w.take(s, true, false)).toBe(CLOAK); w.press("cloak", s); expect(w.take(s, true, false)).toBe(0); // from the scope straight to hiding
+    for (const o of [{ tired: true }, { cap: 5 }, { cloak: false }]) { w.cloak = true; expect(w.take({ ...s, ...o }, true, false) & CLOAK).toBe(0); expect(w.cloak).toBe(false); }
+    for (const [o, alive, haven] of [[{ cap: 5 }, true, false], [{ w: WEAPONS.smg }, true, false], [{}, false, false], [{}, true, true]] as const) { w.scope = true; expect(w.take({ ...s, ...o }, alive, haven) & SCOPE).toBe(0); expect(w.scope).toBe(false); }
+    const r = man(50, 32); w.press("cloak", r); w.press("scope", r); expect(w.take(r, true, false)).toBe(0); // nobody else can
+  });
+  it("looks out by where the cursor is: all the way at 8 m, never further", () => {
+    expect(scopeOut(0, 0)).toEqual({ x: 0, y: 0 }); expect(scopeOut(4, 0).x).toBeCloseTo(12.5); expect(scopeOut(0, -8).y).toBeCloseTo(-25); expect(Math.hypot(...Object.values(scopeOut(20, 9)) as [number, number])).toBeCloseTo(25);
+  });
+  it("sees through the scope what the server sends: far off, nothing near him, and comes back", () => {
+    const f = new Fog(M);
+    for (const [x, y, hex] of fixture.fars as [number, number, string][]) {
+      f.stand(x + 0.5, y + 0.5); f.scoped(true); let bits = ""; for (let i = 0; i < M.size * M.size; i++) bits += f.sees(i % M.size, Math.floor(i / M.size)) ? 1 : 0;
+      expect(bits === [...hex].map((h) => parseInt(h, 16).toString(2).padStart(4, "0")).join(""), `${x}, ${y}`).toBe(true);
+    }
+    f.stand(40.5, 31.5); f.scoped(true); expect([f.sees(75, 31), f.sees(44, 31)]).toEqual([true, false]); f.update(1, FW, FH, 65, 31); expect([f.dark[31 * M.size + 75], f.dark[31 * M.size + 47]]).toEqual([0, 1]);
+    f.scoped(false); expect([f.sees(75, 31), f.sees(44, 31)]).toEqual([false, true]);
+  });
+  it("a bolt flies as far as its scope, and says where it lands", () => {
+    const f = new Flights(M); f.mine(1, 40, 31.5, 0, WEAPONS.plasma); f.mine(2, 40, 31.5, 0, WEAPONS.plasma, true); expect(f.list.map((q) => Math.round((q.left * 13) / 30))).toEqual([19, 35]);
+    const wall = new Flights(M), met: Met[] = []; wall.mine(1, 45.5, 30.5, Math.PI / 2, WEAPONS.plasma); for (let i = 0; i < 40; i++) wall.step([], null, (m) => met.push(m)); expect(met.length).toBe(1); expect(met[0]).toMatchObject({ on: false }); expect(met[0].vy).toBeCloseTo(13);
+  });
+  it("is told of his arts by the server, and by the one before it of none", () => {
+    const me = new Me(), s = man(50, 32, "infiltrator", { veil: 15, scope: 3, shown: 2, aim: 7 }); me.told(M, 0, row(s), [5, -1, 0, s.guns, [], [0, 0, 0, 0]]); expect(me.s).toMatchObject({ cloak: true, veil: 15, scope: 3, shown: 2, aim: 7 });
+    me.told(M, 0, row(s).slice(0, 29)); expect(me.s).toMatchObject({ veil: 0, scope: 0, shown: 0, aim: 0 });
   });
 });
 
