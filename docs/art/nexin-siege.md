@@ -337,9 +337,9 @@ Art director, 2027-01-02, after the owner's words of that day ([Owner answers](.
 | | Frag | Smoke |
 |---|---|---|
 | Shape | **a round ribbed ball**, short neck, lever | **a long straight can**, 2.5 times as long as thick, flat ends, ring of holes at the top |
-| Colour | dark `#2e3133`, worn pale ribs, ochre band all round | pale `#a7ada0`, one dark band |
-| Drawn size (after today's enlarging) | 0.35 m: 10 px at 28, 17 at 49 | 0.55 x 0.22 m: 15 x 6 and 27 x 11 px |
-| In the air | tumbles fast, dark, one glint a turn | turns end over end, and **trails a thin thread of its own smoke from the hand on** (0.15 m, gone in 0.4 s) |
+| Colour | **body worn ochre `#c9973f` all over**, dark ribs, pale neck (first look: a dark ball with pale ribs is a wire cage on a dark floor, and a band is hidden half the time) | pale `#a7ada0`, one dark band |
+| Drawn size (after today's enlarging) | 0.42 m: 12 px at 28, 21 at 49 | 0.55 x 0.22 m: 15 x 6 and 27 x 11 px |
+| In the air | tumbles fast, one glint a turn | turns end over end, and **trails a thin thread of its own smoke from the hand on** (0.15 m, gone in 0.4 s) |
 | On the floor | rolls in a curve, rocks, lies still | rolls straight across its axis, lies still, spits |
 
 - Both keep their shadow. Held in the left hand from the swing until they leave it.
@@ -362,7 +362,7 @@ Art director, 2027-01-02, after the owner's words of that day ([Owner answers](.
 - **Its edge is the true radius** within 0.3 m, never outside it by more, and it stops at walls like a blast does (`way`). Walls and doorposts south of it stand in front of it.
 - **Life:** the can lies still, spits 0.15 s; grows from the can to full in the designer's time (bench 1.0 s), and the drawn edge is the edge that hurts and hides at every moment; full and boiling; for its last 1.5 s the boil slows and the folds pale. **At the end, holes open all over within 0.3 s**, and the last rags sink and are gone 1 s later: rags hide and hurt nobody. The spent can lies there 5 s. No scorch.
 - **From outside:** the middle covers 90 to 95%: no floor pattern to be read, no man either. The last 0.5 m before the edge covers about half, so nobody pops out: who comes out or goes in does so over 0.2 s. The server must not send whom the smoke hides; the picture alone protects nothing.
-- **From inside:** round **your own** soldier the smoke is thin (about 25%) out to the reach of sight the designer sets (bench 2 m), rising to full over 0.7 m. It moves with you. You always see yourself, your gun and the floor at your feet. Everything further off gets the game's usual shade for what you can't see, over what you saw last. No veil over the screen, no blur, no dimmed HUD. Your pointer stays sharp.
+- **From inside:** round **your own** soldier the smoke is thin (about 25%) at his feet and **thickens evenly outward**: from 1 m on, reaching full 0.7 m beyond the sight the designer sets (bench 2 m). The same lumps go on through it, only thinner, with no bare floor and no inner edge: the first look was a wreath round an empty room. It moves with you. You always see yourself, your gun and the floor at your feet. Everything further off gets the game's usual shade for what you can't see, over what you saw last. No veil over the screen, no blur, no dimmed HUD. Your pointer stays sharp.
 - **Shots, rockets and grenades are drawn over the cloud** (dark edge as always), muzzle flashes inside it are not. Names of your own side stay.
 - **Two clouds that meet** look like one: same light, no seam, no double darkness.
 - **Limits, four clouds full in view at 1920 x 1080:** 2 draw calls and 100 lumps for all together; at most 4 layers over any pixel of one cloud and 7 where clouds overlap, 1.2 screens of painting in all; normal blending, no second render, no shadow of their own; 1.0 ms of script with the processor slowed four times, out of the 3 ms for blasts and smoke. One 1024 sheet, 150 KB, baked from our own smoke made in Blender. The low graphics setting halves the lumps and makes them larger: **never thinner, never another edge**. Further clouds than four: the oldest loses its boil, never its cover.
