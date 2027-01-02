@@ -587,5 +587,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   game went through its own update, a Hold'em and a Tower Defense game were played and saved. Two mistakes on the way: new games of
   both were unreliable 01:31-01:50 (settings applied before the images; the autoscaler now handles that), and two shared copies of
   `protocol.ts` weren't updated, which failed the launcher and arcade builds until fixed.
-- 2027-01-02: **Nexin Siege step 3, first playable, built on `work/siege-play`** (not deployed): up to 12 people and bots, Cinder Basin, 1 to 5
-  flags. How it works: `docs/tech/nexin-siege.md` "Step 3 as built"; choices made: `docs/arcade/nexin-siege.md` "Open decisions" 3 to 8. Next: step 4.
+- 2027-01-02: **Nexin Siege step 3, first playable, live** (f9a3cc95, 07:34): up to 12 people and bots, Cinder Basin, 1 to 5
+  flags. How it works: `docs/tech/nexin-siege.md` "Step 3 as built"; choices made: `docs/arcade/nexin-siege.md` "Open decisions" 3 to 8.
+  Checked on the site: launcher, lobby, Start, walking out of the camp, shooting, 60 FPS, no page errors; Nexin Tanks still starts; Menagerie
+  pages for rifleman, heavy, medic and the base room. Two real people in one live match: not tried yet. Next: step 4 (money, shop, heavy, medic).
