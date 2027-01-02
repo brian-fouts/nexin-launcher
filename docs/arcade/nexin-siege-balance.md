@@ -406,3 +406,72 @@ them. Assumed: a life is 80 s + 17 s to get back, 150 damage dealt, 20% of shots
 - **Neither is simply better:** battle rifle 42.6 damage/s with reloads and 14 m, 22 money a life; plasma rifle 38.1 and 12 m, nothing a life, but
   2.5 kg more. Over 10 minutes energy saves about one kill's money.
 - **To watch:** the sniper with a core (18 of 22 kg) loses his vest; the heavy pays most (about 54 a life with rockets); turrets' life with two plasma riflemen.
+
+## Dropship and minerals (2027-01-02, for steps 7b and 7c)
+
+Rules: [nexin-siege.md](nexin-siege.md), "Rules: the dropship" and "Rules: minerals". Formulas only, nothing played. Everything here is a *default* beyond the owner's words.
+
+**How long until you meet an enemy** if nobody looks for one. `meetings a second = enemy groups alive x 5.7 m/s (two walkers) x 20.9 m / (0.83 x map side²)`. 20.9 m is the gun range (12 x 8 m each way) as it is swept,
+times what Cinder Basin's walls leave in sight (67% of it). 80% of the others are alive **(assumed)**. Time = `ln 2 / meetings`, plus the walk from the landing distance. Median, seconds:
+
+| Soldiers, bots included | 100 m (today): teams of 3 / all alone | 160 m | **200 m** | 240 m | A full minute needs |
+|---|---|---|---|---|---|
+| 8 | 31 / 10 | 77 / 24 | **119 / 36** | 170 / 52 | 145 / 260 m |
+| 12 | 18 / 6 | 43 / 16 | **67 / 24** | 95 / 34 | 190 / 325 m |
+| 16 | 13 / 5 | 31 / 12 | **47 / 18** | 67 / 25 | 230 / 380 m |
+| 24 | 8 / 3 | 20 / 8 | **30 / 12** | 42 / 17 | 290 / 470 m |
+| 32 | 6 / 3 | 15 / 6 | **22 / 9** | 31 / 13 | 340 / 545 m |
+
+- **Recommended: 200 m.** Bots fill a match up to 12, so 12 is the usual number, and there the minute holds. With 24 and more it is half a minute or less; only a map too empty for everybody else would mend that.
+- People don't walk at random: the flag and the minerals draw them. So the real calm is longer away from those and shorter at them.
+- **Chance that a landing point has no enemy group within 40 m,** teams of 3: today 16% with 12 soldiers, 1% with 24, none with 32. At 200 m 63, 34 and 23%. That is why today's map often falls back to 25 m.
+- **Way to the centre** from 30 / 50 / 75 m: 6 / 12 / 18 s for a rifleman. Back at the flag after a death: 10 + 2 + 12 = 24 s, today 20.
+
+**The flag with a larger map.** Attackers come back later and live longer, so a hold lasts about 1.25 times as long **(assumed)**. Chance that a grab wins `e^(-T / h)`, all holding `h x (e^(T/h) - 1)`:
+
+| | Now, `30 + 3 x members` | Larger map, same time | **Larger map, `50 + 3 x members`** |
+|---|---|---|---|
+| Alone | 33 s: 6.4%, 2.9 min | 11.1%, 2.0 min | **53 s: 2.9%, 8.3 min** |
+| Team of 3 | 39 s: 11.5%, 2.3 min | 17.7%, 1.7 min | **59 s: 7.3%, 4.8 min** |
+| Team of 10 | 60 s: 9.9%, 3.9 min | 15.8%, 2.9 min | **80 s: 8.5%, 5.8 min** |
+
+The flag opens at 1:00. Earliest win 1:53 alone. In 7b, on today's map, both stay as they are.
+
+**Selling.** Whole pieces, half of what you paid, rounded down: combat armour 150, plate 350, battle rifle 250, plasma rifle 200, sniper 200, energy core 50 (once no energy gun is left), shotgun 150, launcher 200, medkit 20, grenade 15, a rifle magazine 5, rocket 7.
+- **No free money:** each pack counts how many of a thing were paid for, never more than it still has. Free ones are used up first. A sale takes one paid piece off, so every sale has its own purchase at twice the price.
+  The standard spares come once a match for each gun, also if it is sold and bought again. Free grenades and medkits come with each landing, not after each sale.
+- Nobody earns less than today; selling old armour and no longer paying for turrets (about 30 a minute) leaves everybody more.
+
+**What a full standard load lasts** (magazines with it, seconds of firing without a pause, and at 60% of the time):
+
+| Assault rifle | Battle rifle | Submachine gun | Shotgun | Machine gun | Launcher |
+|---|---|---|---|---|---|
+| 5: 38 / 63 s | 4: 36 / 60 s | 5: 32 / 53 s | 4: 29 / 48 s | 4 belts: 65 / 108 s | 3 rockets: 4 / 7 s |
+
+- An ordinary life uses half of it (2.5 magazines in 80 s). So ammo packs matter to those who live long: who holds the flag, a base or a mineral place runs dry after about a minute of fighting. That is where they belong.
+- Energy guns are the other answer: no ammo, for 500 and 5 kg. If they make over 35% of the kills once packs are in, raise the core to 6 kg first.
+
+**Minerals**
+- **A place holds 12 and starts full.** It regrows one every `180 / soldiers` s, between 6 and 15: with 12 soldiers 4 a minute, with 24 8, from 30 on 10. So each team of three finds about 5 a minute at any size: a gun turret every 70 s, if it gets its share.
+- **Holding one place** with 12 soldiers gives 4 a minute: a turret in 90 s, or an ammo pack a minute, which feeds three fighters (1.9 magazines a minute each).
+- **No runaway:** 4 turrets a team and 2 each, as now; a place never holds more than 12; no turret within 12 m of one; two rockets (30 money, 4 s) undo six minerals. Holding two places takes the people who would hold the flag.
+- **A loner gets some:** a place needs 12 s to empty and 1 to 3 minutes to fill, so it is mostly unwatched. The chance that no other team goes to the same one of five first: 51% with 12 soldiers, 21% with 24, and then there are four more.
+- **What engineers bring** (6, then 3 a life of about 2 minutes) is 1.5 a minute, a third of a team's share: enough to begin with, never enough to hold a base. Not dropped, so dying on purpose feeds nobody.
+- **The car's 30** are two full places and a half. Together with 45 s of work the first one drives after 2 to 3 minutes, before it was 1.
+- **Pay:** 4 for each mineral from a place (not from a pile), 48 for a full load of 12 s in the open, half a kill. At most 80 to 200 money a minute for the whole match together, about 7 for each soldier. Finishing things pays as now. None of the mineral pay counts for the lasting score.
+- **Engineer's set:** "Ready to go" becomes combat armour and a medkit (340): 15 kg with his tool and gun, 22 with the set, and 6 minerals make 28 of 35.
+
+**Bots**
+- Aboard: buy and sell as the sets say, wait at most 3 s for their team, walk into the pit. Hurt and out of medkits they look for their medic or cover; there is no safe area to run to any more.
+- They know where the places are, as every player does, and how much is there only by seeing it. An engineer under 4 minerals goes to the nearest place he hasn't seen empty in the last minute; one team-mate goes along and watches.
+  Others harvest when they pass within 10 m and see no enemy. Nobody starts harvesting with an enemy in sight.
+- They take from a pack of their team within 15 m when under half of their standard load, and build one where the flag is held.
+
+**Watch first**
+
+| Worry | If so |
+|---|---|
+| Landing far from everything feels empty: over 20 s to the first thing to do | more weight on near points, then a sixth mineral place |
+| Engineers stand idle for want of minerals | bring 4 instead of 3, then faster regrowth; never money |
+| The place nearest the flag belongs to whoever holds the flag | move it to 50 m or more from Keystone |
+| Everybody runs dry | 8 magazines in a pack |

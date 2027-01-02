@@ -198,6 +198,59 @@ Also seen:
 - A carried weight ("kg") next to energy and health: now a rule, see Rules: carried weight.
 - Shots 1 and 2 show two named teams. The owner's answer stands: no fixed sides, teams of 1 to about 10.
 
+## Rules: the dropship (steps 7b and 7c)
+
+Owner's words: [Owner answers](#owner-answers), 2027-01-02. Only the lines marked (owner) are his. Numbers and sums: balance doc, "Dropship and minerals".
+Until 7b is live, the four safe areas below stay as they are.
+
+- **One neutral place outside the play area** where all players and bots start, and where they go when they die (owner). All teams share it. Nobody can
+  be hurt: no shot, blade, grenade, building or invisibility works there (*default*). You arrive with full health.
+- **Only there** you change class and buy or sell (owner). The shop and class popovers stay as they are (*default*).
+- **A big glowing white pit in the middle is the teleporter** (owner). You walk into it yourself. After a death it takes you from 10 s after you died;
+  the status box counts. At the start of a match it takes you at once. You may stay aboard as long as you like (*default*).
+- **It puts you at a random point on the map, close to the centre but not near other players** (owner). The rule (*default*):
+  1. The map has about 150 landing points: open ground, no base, no road, 30 to 75 m from the centre (20 to 48 on today's map).
+  2. Out go those with a living enemy within 50 m, an enemy turret within 20 m or in its sight, a flag within 30 m, a mineral place within 20 m, or in sight of an enemy.
+     An invisible enemy and the people in a car count like any other.
+  3. One of the rest at random: a point at 30 m is twice as likely as one at 75 m, and one within 60 m of a living team-mate three times as likely.
+  4. Fewer than 6 left: the 50 m become 45, 40 and so on down to 25. Still none: the point furthest from every enemy.
+- **Fair:** the same for bots. The page is never told why it was this point, nor that the distance had to shrink. All you can conclude is what the public rule says.
+- **Team-mates** who walk in within 10 s of each other land together, within 6 m (*default*). Otherwise each lands alone, sooner near his team than not.
+- **You can't go back up alive** (*default*; the owner only speaks of dying). Nobody gets stuck: the pistol never runs out. Bug Hunt is the exception, see there.
+- **Selling gives half the price back** (owner). Only what you paid for can be sold: never the start kit, what comes free, the loose rounds in a gun or ammo from a pack.
+  You can still leave a gun or armour aboard and take it again later; single grenades, medkits and magazines are sold instead of left (*default*).
+- **Ammo bought by itself** stays: when you walk into the pit, up to the standard, from the money you have left (*default*).
+- **What goes:** the four safe areas, their healing, keys 1 to 4, the distances that turrets, barricades and sensors kept from them, and the flag rules about them.
+  Landing points move with the fight, so nobody can wait at a known exit. In the field only medics and medkits heal.
+- **The calm first minute** (owner: "should probably not lead to combat"): a goal. It holds for who doesn't walk to the flag or to minerals; those are where people
+  meet. Today's map is too small for it: see [the larger map](#the-larger-map-step-7c).
+
+**The first 20 seconds:** 0 s aboard, everybody around the pit; the status box says "B: shop. Then walk into the light". 3 to 6 s: one click buys the first set.
+6 to 8 s: into the pit, your squad beside you. 8 s: outside, nobody near; the small map shows the flag and the mineral places. By 15 to 20 s you stand at minerals or are on the way to the centre.
+
+## Rules: minerals (step 7c)
+
+- **Engineers need minerals for everything they build** (owner). Turrets, barricades and sensors are no longer sold for money, a car no longer costs money, and the
+  free gun turret goes (*default*).
+- **Scarce, in a handful of places, highly sought** (owner): **five places** on the map (*default*). Everybody sees on the small map where they are, never how much is there: that you see by looking.
+- **Anybody can harvest** (*default*): stand still within 1.5 m, not shooting, and you get one mineral a second. No key. So every class has something to do, and a team can
+  send guards. You carry 12 at most, 1 kg each, and never over your weight limit that way. Each one harvested from a place pays 4 money, so a loner who isn't an engineer gains too.
+- **You are exposed:** a place lies in the open, with low rocks on two of its sides. Six seconds for a turret's worth, standing still: a rifle kills in 2.2.
+- **No building within 12 m of a place** (*default*), so that no turret holds it; only people can.
+- **When you die, what you harvested falls there** and lies for 30 s. Whoever stands beside it takes it at once.
+- **An engineer brings 6 on his first drop of the match and 3 each later time** (*default*): one turret at once. They don't drop, and go when he changes class.
+- **Building** uses his own, then those of team-mates within 3 m. They are paid when the thing is put down and are gone if it breaks.
+
+| | Minerals | | Minerals |
+|---|---|---|---|
+| Barricade | 2 | Gun turret | 6 |
+| Ammo pack | 4 | Rocket turret | 8 |
+| Sensor | 4 | Armoured car | 30, brought to the workshop by the whole team, in as many trips as it takes |
+
+- **Ammo pack** (owner): an engineer builds it, 4 s with E. It holds **6 magazines**; a belt or a rocket counts as two. His team stands within 2 m, not shooting, and gets one magazine a
+  second up to the standard. Enemies can't use it, but can break it (80 health). Two for each engineer, four for a team; empty ones vanish. The engineer gets 5 money for each magazine a team-mate takes.
+- **Ammo is limited** (owner): you carry what you brought, 6 spare magazines at most (4 belts, 6 rockets). After that: a pack, the pistol, or the next life.
+
 ## Rules: vehicles and turrets
 
 **Vehicles are built on the map by players; they never just appear** (owner). Which vehicles and how they are built is
@@ -224,7 +277,7 @@ our *proposal*:
 
 - At zero health you are **dead at once**. There is no downed state and no reviving.
 - You come back after **about 10 seconds**, in a safe area (*default*), and can change class and shop while you wait
-  (*default*).
+  (*default*). From step 7b: see Rules: the dropship.
 - You keep your money and bought gear when you die; ammo and grenades you used stay used. The start kit's grenades and
   medkits come back free (*default*), ammo doesn't.
 - About 2 to 3 seconds of steady hits kill a rifleman (*default*), so there is time to dodge, fall back or be healed.
@@ -335,7 +388,7 @@ Owner 2027-01-02. Built as step 6b, with the plasma rifle and the plasma carbine
 - A team that holds **all of them** for a set time wins at once. With 1 flag: take it and keep it.
 - The map has 5 bases whatever the setting (*default*). With 1 flag it always starts in the most central base; more flags
   start in the other bases in a fixed order.
-- The set time is `30 + 3 x members` s: 33 s alone, 60 s for a team of 10, counting the team's largest size in the last 5 minutes (*default*, tuned later). The flag can first be taken after 20 s, with the shop too (*default*; why: open decision 12). Dropping or losing a flag: see Rules: carrying a
+- The set time is `30 + 3 x members` s: 33 s alone, 60 s for a team of 10, counting the team's largest size in the last 5 minutes (*default*, tuned later). The flag can first be taken after 20 s, with the shop too (*default*; why: open decision 12). **With the larger map (7c):** `50 + 3 x members` s (53 s alone, 80 s for ten), and the flag opens after 60 s, because the dead need longer to come back and the first minute then has something in it. Dropping or losing a flag: see Rules: carrying a
   flag.
 - The HUD shows everyone the count and which team it is for as soon as it starts (*default*).
 - After **20 minutes** the match ends. Whoever has more flags wins (with 1 flag, whoever has it), counting only flags held for
@@ -380,6 +433,21 @@ Every number below is computed and held by `test_siege_basin.py`; nothing was pl
   sight or shots. A full wall there would hide whoever stands in the doorway. The map test refuses a map without it.
 - The layout the engine is tested on, Twin Ridge, stays in the code and is never offered.
 
+### The larger map (step 7c)
+
+**The map has to grow: 200 x 200 m instead of 100 x 100** (*default*). On today's map 12 soldiers in teams of three meet an enemy within gun range after about 18 s, 24 after 8 s,
+even if nobody looks for a fight. At 200 m it is about 67 and 30 s. A full minute for 24 would take 290 m, and for 24 loners 470 m; that would be empty.
+
+| For the level-designer | |
+|---|---|
+| Size | 200 x 200, landscape outside as now |
+| Bases | the same five plans. Keystone stays in the centre; the outer four move from 36 to 60 m from it: 14 s on foot, about 9 s by car |
+| Mineral places | five, 35 to 65 m from the centre, at least 45 m apart and 15 m from any base's door, never on a road. Low rocks on two sides, two ways off |
+| Landing points | about 150, 30 to 75 m from the centre, at least 20 m from a mineral place, 4 m from roads; cover within 6 m of each |
+| Never empty | from any landing point a mineral place or a base within 40 m; cover at most 6 m away everywhere; landmarks, so that each side is known without text |
+| Safe areas | none. Their yards go |
+| Nothing else | no loot lying around: the owner asked for minerals. Minerals, the way to the flag and building fill the first minute |
+
 ## House rules that already apply
 
 - **Bots** see only what a player in that seat would see, and never take over a person's decisions.
@@ -402,7 +470,7 @@ None of these holds up the first steps.
 | 3 | **How many bots?** | taken 2027-01-02: bots fill up to 12 soldiers, in their own teams of 2 or 3, never in yours; the host picks 0 to 24 and how good they are (easy, normal, hard) | when he has played |
 | 4 | **Lobby:** 4 squads of 3 for 12 people; with 20 or more we need more squads | as it is; who joins a running match plays alone | step 8 |
 | 5 | **Ammo** | **changed by the owner 2027-01-02: ballistic ammo is bought, see Rules: ballistic and energy weapons** (built in step 6b). The pistol never runs out. Every gun brings its standard spares once in a match | when he has played |
-| 6 | **Safe areas** | nobody shoots in or out, you heal 25 a second, and keys 1 to 4 pick where you come back | when he has played |
+| 6 | **Safe areas** | until 7b: nobody shoots in or out, you heal 25 a second, and keys 1 to 4 pick where you come back. **Then replaced by the owner's dropship** | settled |
 | 7 | **Sprint** | straight ahead only, 35% faster, 5 s of energy, no shooting, not with the flag | when he has played |
 | 8 | **Somebody's connection drops** | the soldier stands still for 10 s and is then gone; whoever comes back gets the same team and score; nobody else, bots included, gets into that team meanwhile | when he has played |
 | 9 | **Several flags:** with one flag each, a team of 3 could never hold 4 or 5 | taken 2027-01-02: one soldier can carry any number, as slow as with one and without sprinting. Dying, leaving or entering a safe area drops them all, a step apart | when he has played |
@@ -410,8 +478,8 @@ None of these holds up the first steps.
 | 11 | **The game open in two tabs** | the newest plays, the older one stops and says so | when he has played |
 | 12 | **The flag's wait at the start** | stays **20 s**. 90 s were meant for shopping, but one click buys a good set at second 0 and the centre is 7 s away (9 for a heavy): the other 80 s would be waiting. **Looked at again with turrets (step 5): still 20 s.** Running there and building a turret takes an engineer 16 s at best, so one can just stand when the flag opens, and every rifle outreaches it | when he has played |
 | 19 | **Which keys build** | T puts down, X changes what, E builds and repairs: E is already the medic's tool, and none of them is a walking key | when he has played |
-| 20 | **How close to a safe area** | turrets 12 m (the gun turret reaches 10), barricades 4 m, so nobody is shot or shut in where he comes back | when he has played |
-| 21 | **The free turret** | one in each life, not paid for when built. The balance doc says one per life; the one more in a safe area, when you have none left, is new | when he has played |
+| 20 | **How close to a safe area** (until 7b) | turrets 12 m (the gun turret reaches 10), barricades 4 m, so nobody is shot or shut in where he comes back | when he has played |
+| 21 | **The free turret** (until 7c; then minerals, decision 36) | one in each life, not paid for when built. The balance doc says one per life; the one more in a safe area, when you have none left, is new | when he has played |
 | 22 | **Rocket turrets before there are cars** | they shoot at enemy turrets and barricades (100 damage a rocket), never at people, so that they are worth buying before step 7 | step 7 |
 | 23 | **Invisible with a flag** | not possible: who carries one is seen | when he has played |
 | 24 | **Keys of the infiltrator** | E invisible on and off, T or the right mouse button the scope on and off. Neither has to be held | when he has played |
@@ -424,9 +492,26 @@ None of these holds up the first steps.
 | 13 | **Money at the start** | 400 instead of 300, so that the first ready-made set of each class can be bought at once: more money rather than less | when he has played |
 | 14 | **Where you choose your class** | a popover of its own (key C), beside the shop (key B), since you asked for that split in Capture the Flag. Neither ever opens by itself; the status box says which key. Everybody starts as a rifleman | when he has played |
 | 15 | **No money back** | **changed by the owner 2027-01-02: selling gives 50% back, at the dropship (step 7b).** Until then: what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
-| 16 | **Choosing where you come back** | a click on the small map, or keys 1 to 4. The four tiles it had are now your second gun, grenades, medkits and the shop | when he has played |
+| 16 | **Choosing where you come back** (until 7b; then the owner's random point) | a click on the small map, or keys 1 to 4. The four tiles it had are now your second gun, grenades, medkits and the shop | when he has played |
 | 17 | **Large guns** | you carry one (assault or battle rifle, or the machine gun); launcher, shotgun and submachine gun come on top | when he has played |
 | 18 | **Length of a match with 1 flag** | bots win in 1 to 4 minutes: 33 s with the flag alone, 36 s for two. Holding for 50 s instead of 30 s would give about 4 minutes for pairs, but makes it harder to win alone | when you have played: longer, or good like this? |
+
+**New with the dropship and minerals** (all ours until he says otherwise)
+
+| # | Decision | What we do until then |
+|---|---|---|
+| 31 | **How large the map** | 200 x 200 m, from 7c. Gives the calm minute to 12 soldiers, about half of it to 24 |
+| 32 | **Does a team land together?** | yes, if they walk into the pit within 10 s of each other. Landing alone would also cut the calm time to a third: 24 s instead of 67 for 12 soldiers |
+| 33 | **Back up alive?** | no; only in Bug Hunt between attacks |
+| 34 | **What can be sold** | what you paid for, at half, in whole pieces; nothing that came free |
+| 35 | **Who can harvest** | everybody; only engineers build with it |
+| 36 | **What an engineer brings** | 6 minerals the first time, 3 each later time, instead of a free turret in each life |
+| 37 | **Money for building** | none any more, minerals only |
+| 38 | **Dying with minerals** | they fall, anybody can take them for 30 s |
+| 39 | **Who may use an ammo pack** | the team of who built it |
+| 40 | **Holding the flag longer** | `50 + 3 x members` s and the flag opens at 1:00, from 7c |
+| 41 | **The pistol** | never runs out, as now |
+| 42 | **Bug Hunt** | same dropship; you land at its camp. Its ammo crates stay |
 
 ## Plan v1
 
@@ -457,8 +542,8 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6 | **Infiltrator** | Invisibility, shimmer, the engineer's sensor, the blade from behind, the plasma sniper and its scope | game-dev, artist | same |
 | 6b | **Ballistic and energy weapons** | Buy ammo; energy core; plasma sniper without ammo; then the plasma rifle and carbine, once their models and sounds are made | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
-| 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; replaces the four safe areas | game-designer, game-dev, artist | same |
-| 7c | **Minerals and ammo packs** | Scarce minerals in a handful of places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs | game-designer, game-dev, artist | same |
+| 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; the white pit puts you at a random quiet point of today's map; the four safe areas go | game-dev, artist | same |
+| 7c | **Larger map, minerals and ammo packs** | Cinder Basin at 200 x 200 m; scarce minerals in five places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs | level-designer first (can start now), game-dev, artist, cto | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
 | 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |
 | 10 | **Version 1** | Tuned from real matches, speed and download limits met, listing picture and how-to done | all | all touched |
@@ -467,6 +552,37 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
   change it before building classes on top.
 - Steps 4 to 7 can change order after step 3, except that the sensor needs the engineer (5 before 6).
 - Until step 8, friends play together by sitting in the same squad in the launcher lobby (4 squads of 6).
+
+### Steps 7b and 7c: who makes what
+
+**7b is the smallest release that is fun by itself:** the ship, the pit, selling, a surprise landing every time. Rules and prices of building stay as they are (the free turret comes with each drop), and today's map stays.
+
+| | 7b, today's map | 7c |
+|---|---|---|
+| **game-dev** | the ship as a room of its own that nothing crosses; the pit; the landing rule; shop and class only aboard; selling; safe areas and their rules out (shots, healing, keys 1 to 4, building distances, flag); bots aboard; texts of the status box and log | minerals: places, harvesting, carrying, falling; mineral prices; bringing minerals to a car; ammo packs; carry limits; hold time and flag lock; bots |
+| **artist** | the ship, 36 x 18 m: a worn troop hold, the white pit 6 m across in the middle, hull and open sky outside; arriving and leaving (light, one low recorded sound) | mineral rock in four fill states, harvesting (pose, recorded sound), carried minerals on the back, ammo pack with three fill states |
+| **level-designer** | landing points for today's map, 20 to 48 m from the centre; the four yards stay as open yards with their crates. **Starts on the larger map at once** | Cinder Basin at 200 x 200 m, by the table under First map |
+| **cto** | the page's messages say nothing about why a point was chosen; 48 soldiers aboard at the start | memory and search time of ways on four times the cells; load with 32 people and 16 bots |
+
+**Bug Hunt** (default 42): death and start as here, but the pit always puts you in the camp, 10 m or more from a creature, since the camp is what you defend. In Ready and in each Quiet a lit ring in the camp takes
+you up alive, so that the pauses can be used for the shop. The camp, generator and workshop stay; the safe pad becomes ordinary ground. The ammo crates stay, since a squad without an engineer
+must be able to go on. With 7c it gets five mineral places: one at each nest, one in the centre hall's yard, one 20 m from the camp.
+
+**Done means (7b)**
+1. Nobody aboard can be hurt, or shoot, build, hide or throw; nothing on the map can be bought, sold or changed.
+2. 1,000 landings with 12 soldiers at random places: none in sight of an enemy, none nearer than 25 m while any such point exists, at least 30 different points used; the same function for people and bots.
+3. No message to the page differs by where others are, except the landing point itself.
+4. No order of buying, selling, changing class, leaving and dying ever brings more money than was paid: every sale gives half of one earlier purchase. A test tries 10,000 random orders.
+5. Soonest back on the map 10 s after death; from the last click in the shop into the pit at most 3 s for a heavy.
+6. Money earned in the first 10 minutes is at least what it is today.
+
+**Done means (7c)**
+1. By formula, first meeting for 12 soldiers in teams of three: 60 s or more; the map table above holds, checked by the map test.
+2. Every number in Rules: minerals comes from one table; nothing built costs money, and no money or mineral loop exists (same random test, with piles and packs).
+3. Alone, an engineer has a turret or a pack standing within 30 s of landing, without visiting a place.
+4. In bot matches with 12 and 24: every team harvests in the first 5 minutes; no team gets more than twice its share of minerals over a match; a loner's engineer builds at least 3 things in 10 minutes.
+5. Median match with one flag 5 to 12 min; the flag holder's gun runs out at times, and packs give 10 to 40% of the ammo used.
+6. Bots harvest and build from what a person in their place could see.
 
 ### Left by the review of step 3
 
