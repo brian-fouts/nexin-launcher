@@ -95,3 +95,9 @@ nexin-tanks.webp (Nexin Tanks: two tanks trading shots beside lava; made by arca
   Tanks, shots and terrain: the game's own models and pictures (Nexin), drawn by the game's own code
   Ground, lava and metal textures: Poly Haven and ambientCG, CC0 1.0 (see arcade-frontend public/art-textures/tanks/CREDITS.txt and
     CREDITS-terrain.txt)
+
+nexin-siege.webp (Nexin Siege: a soldier running off with the flag under fire; made by arcade-frontend/tools/siege-bake/listing.mjs,
+  then shrunk to 256 x 256 with cwebp, not listing-bake)
+  Base, flag, rifle and armour: the game's own models (Nexin), drawn by the game's own code
+  Soldier's clothes, boots and pose: Swat Guy and rifle animations, Adobe Mixamo (Mixamo terms: rendered output in games), https://www.mixamo.com
+  Metal textures: Poly Haven and ambientCG, CC0 1.0 (see arcade-frontend public/art-textures/siege/CREDITS.txt)

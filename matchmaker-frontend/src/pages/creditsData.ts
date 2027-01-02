@@ -15,7 +15,7 @@ export const CREDITS: Section[] = [
     title: 'Characters and creatures',
     items: [
       { what: 'Swat Guy and rifle animations (Nexin Siege\'s soldier: only his clothes and boots kept, simplified and repainted, under our own helmet, visor, armour plates and pack; 16 clips trimmed and blended in code)', by: 'Adobe Mixamo',
-        url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html', usedIn: 'Nexin Siege, Menagerie' },
+        url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html', usedIn: 'Nexin Siege, Menagerie, launcher game listing picture' },
       { what: 'Universal Base Characters, Standard (the driver on foot: the male body, with our own helmet, overalls and boots)', by: 'Quaternius', url: 'https://quaternius.com/packs/universalbasecharacters.html', ...CC0, usedIn: 'Nexin Tanks' },
       { what: 'Universal Animation Library, Standard (the driver\'s walk)', by: 'Quaternius', url: 'https://quaternius.com/packs/universalanimationlibrary.html', ...CC0, usedIn: 'Nexin Tanks' },
       { what: 'Characters and animations (Ganfaul and the other people and monsters; Castle Squabble\'s march sprints are the Mixamo run reshaped in code; changed: battle LOD (atlased, merged) for the Orc Grunt, Wizard, Bowman, Raider and Troll)', by: 'Adobe Mixamo', url: 'https://www.mixamo.com',
@@ -121,10 +121,10 @@ export const CREDITS: Section[] = [
   {
     title: 'Textures and sky',
     items: [
-      { what: 'Metal Plate 02 (Nexin Siege base floors: mixed with two other plates, regraded to dark steel)', by: 'Rob Tuytel, Poly Haven', url: 'https://polyhaven.com/a/metal_plate_02', ...CC0, usedIn: 'Nexin Siege, Menagerie' },
-      { what: 'DiamondPlate008C (Nexin Siege base floors: the tread plates)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=DiamondPlate008C', ...CC0, usedIn: 'Nexin Siege, Menagerie' },
-      { what: 'PaintedMetal006 (Nexin Siege walls, crates and machines: regraded from green to grey)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=PaintedMetal006', ...CC0, usedIn: 'Nexin Siege, Menagerie' },
-      { what: 'Rocky Trail (Nexin Siege ground and rocks: two turns of it mixed, regraded to brown)', by: 'Amal Kumar, Poly Haven', url: 'https://polyhaven.com/a/rocky_trail', ...CC0, usedIn: 'Nexin Siege, Menagerie' },
+      { what: 'Metal Plate 02 (Nexin Siege base floors: mixed with two other plates, regraded to dark steel)', by: 'Rob Tuytel, Poly Haven', url: 'https://polyhaven.com/a/metal_plate_02', ...CC0, usedIn: 'Nexin Siege, Menagerie, launcher game listing picture' },
+      { what: 'DiamondPlate008C (Nexin Siege base floors: the tread plates)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=DiamondPlate008C', ...CC0, usedIn: 'Nexin Siege, Menagerie, launcher game listing picture' },
+      { what: 'PaintedMetal006 (Nexin Siege walls, crates and machines: regraded from green to grey)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=PaintedMetal006', ...CC0, usedIn: 'Nexin Siege, Menagerie, launcher game listing picture' },
+      { what: 'Rocky Trail (Nexin Siege ground and rocks: two turns of it mixed, regraded to brown)', by: 'Amal Kumar, Poly Haven', url: 'https://polyhaven.com/a/rocky_trail', ...CC0, usedIn: 'Nexin Siege, Menagerie, launcher game listing picture' },
       { what: 'Ash Veneer, Black Walnut Veneer 02 (the light and dark squares of the Checkers listing picture: the walnut stained darker; Ash Veneer also the Of Fire and Fang hero\'s axe haft)', by: 'Jenelle van Heerden, Poly Haven', url: 'https://polyhaven.com/a/ash_veneer', ...CC0, usedIn: 'Launcher game listing pictures, Menagerie, Of Fire and Fang' },
       { what: 'Studio Small 09 (studio light for the game listing pictures)', by: 'Sergej Majboroda, Poly Haven', url: 'https://polyhaven.com/a/studio_small_09', ...CC0, usedIn: 'Launcher game listing pictures' },
       { what: 'Grass004 (grass)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Grass004', ...CC0, usedIn: 'Tower Defense, Menagerie, Chonk Sticks (banks; the rockless bank\'s dirt patches, trampled grass, drag marks, bones and pebbles are drawn in code over it)' },

@@ -20,7 +20,6 @@ export const UPDATES: Record<string, Updates> = {
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
       'New game: Nexin Siege',
-      'Nexin Siege: co-op bug hunt map',
     ],
     new: [
       { date: '2027-01-02', items: ['Menagerie: Nexin Siege soldier and room'] },
@@ -85,6 +84,10 @@ export const UPDATES: Record<string, Updates> = {
     new: [{ date: '2026-12-29', items: ['Hard bots react at human speed'] },
       { date: '2026-12-26', items: ['Your first key press always counts'] },
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
+  },
+  'Nexin Siege': {
+    next: ['New game! Hold the flag to win', 'Maps to pick, one to five flags', 'Bots fill every match', 'Co-op bug hunt map'],
+    new: [],
   },
   'Nexin Tanks': {
     next: ['Engine sounds, and scores that stay'],

@@ -15,6 +15,7 @@ export const LISTING: Record<string, ListingEntry> = {
   'Chonk Sticks': { file: 'chonk-sticks', alt: 'Chonk hit by a hook: HEADSHOT' },
   'Ice Shenanigans': { file: 'ice-shenanigans', alt: 'Goblin face-down in a snowbank' },
   'Nexin Nebula': { file: 'nexin-nebula', alt: 'Small space ship attacking a station gun' },
+  'Nexin Siege': { file: 'nexin-siege', alt: 'A soldier running off with the flag under fire' },
   'Nexin Tanks': { file: 'nexin-tanks', alt: 'Two tanks trading shots beside lava' },
   'Of Fire and Fang': { file: 'of-fire-and-fang', alt: 'Hero in torchlight, a vampire at the treeline' },
   'Polar Pickup': { file: 'polar-pickup', alt: 'Snowman' },

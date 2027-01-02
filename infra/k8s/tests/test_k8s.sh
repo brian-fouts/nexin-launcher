@@ -330,6 +330,11 @@ check "arcade: secret carries the nexin tanks credentials" \
   "$(dec arcade-backend-secret NEXIN_TANKS_APP_ID) $(dec arcade-backend-secret NEXIN_TANKS_SECRET)"
 grep -q '"NEXIN_TANKS:Nexin Tanks"' "$K/apply.sh"
 check "arcade: nexin tanks is in ARCADE_GAMES (ensure_game_app names it in the launcher)" 0 $?
+check "arcade: secret carries the nexin siege credentials" \
+  "$(env_get "$ARC_ENV" NEXIN_SIEGE_APP_ID) $(env_get "$ARC_ENV" NEXIN_SIEGE_SECRET)" \
+  "$(dec arcade-backend-secret NEXIN_SIEGE_APP_ID) $(dec arcade-backend-secret NEXIN_SIEGE_SECRET)"
+grep -q '"NEXIN_SIEGE:Nexin Siege"' "$K/apply.sh"
+check "arcade: nexin siege is in ARCADE_GAMES (ensure_game_app names it in the launcher)" 0 $?
 before=$(cat "$ARC_ENV"); ensure_arcade_env "$ARC_ENV"
 check "arcade: credentials are kept on re-run" "$before" "$(cat "$ARC_ENV")"
 check "arcade: one replica, replaced not rolled" "1 Recreate" \
