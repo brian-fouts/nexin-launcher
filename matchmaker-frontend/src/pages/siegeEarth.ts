@@ -14,6 +14,9 @@ export async function loadEarth(url: (u: string) => string = (u) => u): Promise<
 }
 /** m: a boot sinks this far in soft earth */
 export const SINK_IN = 0.03
+/** A shimmer over this ground: how much of its bend and light shows on the pale crust, and the most it may change a place (of
+ *  1, as the eye sees it), so a dark crack that slides over pale stone stays as quiet as the rest. */
+const SHIM = { bend: '.6', light: '.5', soft: '.152', crust: '.135' } as const
 
 /** The ground of one map. Draw the map with `kit`, and whatever lies in a pit with the plain kit: `kit` leaves out all that is
  *  flat at the ground's height there. */
@@ -37,12 +40,19 @@ varying vec3 vAt; varying float vUp; uniform sampler2D uMask;${earth ? ' uniform
  vec4 eK = texture2D(uMask, eM); float eWay = (eK.b - .5) * ${(REACH.cut * 2).toFixed(1)};
  if (eFlat && (eK.g < .5${earth ? ` || (eWay > -.02 && eWay < ${TRENCH.toFixed(2)})` : ''})) discard;`)
       if (!earth) return
-      const bent = s.fragmentShader.includes('shimPx') // the land's shimmer (siegeKitShimmer.ts) bends this picture too, by as many pixels
+      const bent = s.fragmentShader.includes('shimPx') // the land's shimmer (siegeKitShimmer.ts) bends these pictures too, by as many pixels; the crust's own edge stays where it is, and on the pale crust, with its dark cracks, they bend and light less
       s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
- vec2 eUv = vec2(vAt.x, -vAt.z) * .1;${bent ? ' eUv += dFdx(eUv) * shimPx.x + dFdy(eUv) * shimPx.y;' : ''} vec3 eFn = texture2D(uFirmN, eUv).xyz, eSn = texture2D(uSoftN, eUv).xyz; float eD = (eK.r - .5) * ${(REACH.crust * 2).toFixed(1)};
+ vec2 eUv = vec2(vAt.x, -vAt.z) * .1, eUx = dFdx(eUv), eUy = dFdy(eUv); vec3 eFn = texture2D(uFirmN, eUv).xyz, eSn = texture2D(uSoftN, eUv).xyz; float eD = (eK.r - .5) * ${(REACH.crust * 2).toFixed(1)};
  // each shard of the crust breaks off in its own turn; just beside it the earth lies in its shade, and its rim is lit
  float eCrust = smoothstep(-.02, .02, eD + (eFn.b - .5) * .62), eOver = smoothstep(-.02, .02, (texture2D(uMask, eM - vec2(.05, .06) / ${size}).r - .5) * ${(REACH.crust * 2).toFixed(1)} + (texture2D(uFirmN, eUv - vec2(.005, -.006)).b - .5) * .62);
- float eOn = eFlat ? 1. : eFar > 0. && vMapUv.x > 40. ? 1. - smoothstep(-.12, .12, eFar / 7. - .5 + (eSn.b - .5) * .9) : 0.; if (eOn > 0.) { vec3 eC = mix(texture2D(uSoft, eUv).rgb * .80 * mix(1., .42, eOver * step(eFar, 0.)), texture2D(uFirm, eUv).rgb * 1.05 * mix(1.28, 1., eOver), eCrust)${bent ? ' * shimLight' : ''}; diffuseColor.rgb = mix(diffuseColor.rgb, eC * (eFlat ? vColor.rgb : vec3(1.)), eOn); }`)
+
+ float eOn = eFlat ? 1. : eFar > 0. && vMapUv.x > 40. ? 1. - smoothstep(-.12, .12, eFar / 7. - .5 + (eSn.b - .5) * .9) : 0.; if (eOn > 0.) { vec3 eC = mix(texture2D(uSoft, eUv).rgb * .80 * mix(1., .42, eOver * step(eFar, 0.)), texture2D(uFirm, eUv).rgb * 1.05 * mix(1.28, 1., eOver), eCrust); ${bent ? `
+  if (shimLight != 1. || shimPx != vec2(0.)) { // the bent pictures, read only here; the bumps stay, or their light would jump
+   vec2 eB = eUv + (eUx * shimPx.x + eUy * shimPx.y) * mix(1., ${SHIM.bend}, eCrust);
+   vec3 eBC = mix(textureGrad(uSoft, eB, eUx, eUy).rgb * .80 * mix(1., .42, eOver * step(eFar, 0.)), textureGrad(uFirm, eB, eUx, eUy).rgb * 1.05 * mix(1.28, 1., eOver), eCrust) * max(0., mix(1., shimLight, mix(1., ${SHIM.light}, eCrust)));
+   vec3 eS0 = sqrt(eC), eS1 = eS0 + clamp(sqrt(eBC) - eS0, -mix(${SHIM.soft}, ${SHIM.crust}, eCrust), mix(${SHIM.soft}, ${SHIM.crust}, eCrust)); eC = eS1 * eS1;
+  }
+  ` : ''}diffuseColor.rgb = mix(diffuseColor.rgb, eC * (eFlat ? vColor.rgb : vec3(1.)), eOn); }`)
         .replace('#include <normal_fragment_maps>', `if (eFlat) { vec2 eS = mix((eSn.xy * 2. - 1.) * 1.15, (eFn.xy * 2. - 1.) * 1.1, eCrust); normal = normalize((viewMatrix * vec4(eS.x, 1., -eS.y, 0.)).xyz); } else {
 #include <normal_fragment_maps>
 }`)

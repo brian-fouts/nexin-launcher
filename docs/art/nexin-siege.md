@@ -568,6 +568,7 @@ See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): w
 - **Forced up** (hit while hidden, or at the edge of soft earth): it surfaces in 0.7 s, with no warning and no damage (`surface`), and then stays up at least 2 s (`UP_S`), whatever it is told.
 - **The earth** `SiegeMounds` (`siegeMounds.ts`), one draw call, at most 10: a dome 1 m round and 0.25 m high, pale cracks between dark plates, still for the last 0.15 s. It begins as whole ground: no pale in the first frame, then the cracks open from the middle out, all there after 0.15 s. Broken open it lies for 1.2 s and sinks in 2.2 s. Set `pack.mounds` and the pack runs it. Without it there is no warning to see.
 - **Hidden:** nothing is drawn but the bent ground of `SiegeShimmers`, strength from `shimmerAt(metres)`: nothing beyond 6 m. The game must also check that the soldier faces it.
+- **The shimmer on soft earth and crust** (`SHIM` in `siegeEarth.ts`) bends the picture of the ground but never the edge of the crust, and changes no place by more than about 40 of 255, so the dark cracks don't jump about.
 - **For the server (rules):** start the 1.0 s when it has stopped under its prey, and fix the aim then; only on soft earth, never within 4 m of a doorway. Count the second of digging in before it can strike.
 - **Sounds:** 6 new `nb_*` (bulge 2, breach 2, scoop 2), CC0, all inside the bar; nobody has listened to them yet. The breach was first called "thud", a name kept for a sound the owner banned; its recordings are others.
 - **Slinger, two fixes:** it picks up its lump about 0.7 m ahead of its middle, and the dry splat shrinks into the ground instead of fading in dots.
@@ -587,5 +588,5 @@ Every speed is a value and the steps follow it. A new warning time means baking 
 
 ### Ammunition box (2027-01-02)
 One at each nest, just outside its car gate, at the edge of the way: a long low box in our crate green, lid ends in the soldiers' blue gone dull, three rounds stencilled on the lid. 0.58 x 1.04 m and 0.40 m high: no cover. It does not shine or move.
-- **Places** come from the map (`ammoOf()` in `siegeDiggings.ts`): (28.5, 47.65) west, (71.5, 52.65) east, (45.9, 27.5) north. The ground outside the north nest's south gate is bare firm earth, so that box lies on a steel plate of its own. Nothing can dig through there either.
+- **Places** come from the map (`ammoOf()` in `siegeDiggings.ts`): (28.5, 47.65) west, (71.5, 52.65) east, (45.9, 27.5) north. The ground outside the north nest's south gate is bare firm earth, so that box lies on a plate of its own, a piece of the walkways' dark floor. Nothing can dig through there either.
 - `ammoBox()` in `siegeKitPlant.ts`, about 100 triangles, part of the land: no draw call. See it in the Menagerie, "Nexin Siege: ground and nests", "Big gate".

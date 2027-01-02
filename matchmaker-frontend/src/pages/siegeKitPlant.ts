@@ -71,7 +71,7 @@ const TEAM = S('#3c6079'), LIDS = mul(PAINT.crateLid, 1.06)
 export function ammoBox(kit: Kit, x: number, z: number, plate = false, yaw = 0): void {
   const { w, h, l } = AMMO_BOX, c = Math.cos(yaw), s = Math.sin(yaw), P = (a: number, b: number): [number, number] => [x + a * c + b * s, z - a * s + b * c]
   const at = (a: number, b: number, y: number, W: number, H: number, D: number, k: RGB, o: { bevel?: number; top?: RGB; foot?: number } = {}) => { const q = P(a, b); box(kit, q[0], y, q[1], W, H, D, k, { yaw, ...o }) }
-  if (plate) { at(0, 0, 0, 1.5, 0.03, 1.9, PAINT.metal, { bevel: 0.012, top: mul(PAINT.metal, 0.9) }); for (const a of [-0.64, 0.64]) for (const b of [-0.84, 0.84]) at(a, b, 0.03, 0.07, 0.012, 0.07, PAINT.dark) } // on bare ground it brings its own, bolted down
+  if (plate) { at(0, 0, 0, 1.5, 0.03, 1.9, PAINT.dark); const q = ([[-0.74, 0.94], [0.74, 0.94], [0.74, -0.94], [-0.74, -0.94]] as const).map(([a, b]): V3 => { const p = P(a, b); return [p[0], 0.032, p[1]] }); quad(kit, 'floor', q[0], q[1], q[2], q[3], [1, 1, 1]); for (const a of [-0.64, 0.64]) for (const b of [-0.84, 0.84]) at(a, b, 0.03, 0.07, 0.012, 0.07, PAINT.dark) } // on bare ground it brings its own piece of the walkways' dark floor, bolted down
   for (const b of [-0.34, 0.34]) at(0, b, 0, w * 0.96, 0.05, 0.1, PAINT.dark) // it stands on two slats
   at(0, 0, 0.05, w, h - 0.14, l, PAINT.crate, { foot: 0.6 }); at(0, 0, h - 0.10, w + 0.05, 0.10, l + 0.05, LIDS, { bevel: 0.03, foot: 0.7 })
   for (const e of [-1, 1]) { at(0, e * (l / 2 - 0.09), h - 0.095, w + 0.07, 0.105, 0.13, TEAM, { top: mul(TEAM, 1.1) }); at(0, e * (l / 2 + 0.04), 0.16, 0.26, 0.05, 0.05, PAINT.dark) } // painted ends, and a handle at each
