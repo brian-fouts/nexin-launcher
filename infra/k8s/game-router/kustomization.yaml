@@ -1,5 +1,0 @@
-# The game router, one per game with its own servers: a game's kustomization lists ../game-router (docs/game-servers.md).
-resources: [router.yaml]
-configMapGenerator:
-  - name: game-router-config
-    files: [nginx.conf=router.conf]

@@ -8,9 +8,13 @@ check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo 
 
 DEPLOY_LIB_ONLY=1 . "$DIR/deploy.sh"
 set +e +o pipefail
-check "namespace: tower defense" towerdefense "$(namespace_for tower-defense-frontend)"
+check "namespace: tower defense" towerdefense "$(namespace_for tower-defense-backend)"
 check "namespace: hold'em" holdem "$(namespace_for holdem-backend)"
-check "namespace: arcade" arcade "$(namespace_for arcade-frontend)"
+check "namespace: arcade" arcade "$(namespace_for arcade-backend)"
+for s in game-frontend holdem-frontend tower-defense-frontend arcade-frontend; do
+  check "$s: on the games' one web server" "matchmaker games games-web" "$(namespace_for "$s") $(folder_of "$s") $(deployment_of "$s")"
+done
+check "the launcher's page has its own" "matchmaker matchmaker matchmaker-frontend" "$(namespace_for matchmaker-frontend) $(folder_of matchmaker-frontend) $(deployment_of matchmaker-frontend)"
 check "namespace: checkers"      checkers     "$(namespace_for game-backend)"
 check "namespace: matchmaker"    matchmaker   "$(namespace_for matchmaker-backend)"
 namespace_for discord-bot > /dev/null 2>&1; check "namespace: undeployed service refused" 1 $?
@@ -119,124 +123,11 @@ rm -rf "$LOCK_DIR"; LOCK_HELD=0
 # Defaults: held ~5 min, stale after 15 without a heartbeat, waiters wait up to 30 min
 check "lock: defaults" "900 1800" "$(grep -o 'DEPLOY_LOCK_TTL:-[0-9]*' "$DIR/deploy.sh" | cut -d- -f2) $(grep -o 'DEPLOY_LOCK_WAIT:-[0-9]*' "$DIR/deploy.sh" | cut -d- -f2)"
 
-# --- release-based services (feedback 2026-12-08 step 16)
-R="$T/rel"; mkdir -p "$R/infra/k8s/arcade"; cd "$R"
-cat > infra/k8s/arcade/kustomization.yaml <<'Y'
-namespace: arcade
-resources:
-  - namespace.yaml
-  - backend.yaml
-configMapGenerator:
-  - name: arcade-backend-config
-    literals:
-      - DEBUG=false
-  - name: other-config
-    literals:
-      - A=1
-images:
-  - name: arcade-backend
-    newName: reg/arcade-backend
-    newTag: "000000000000"
-Y
-cat > infra/k8s/arcade/arcade-backend.release.yaml <<'Y'
-#@legacy backend.yaml
-#@legacy-config arcade-backend-config
-#@release
----
-kind: Deployment
-metadata: { name: arcade-backend-__TAG__ }
-image: __IMAGE__:__TAG__
-#@shared
----
-kind: Service
-newest: __NEWEST__
-paths:
-#@path
-  - /r/__TAG__/ws
-#@end
-Y
-releases_enabled arcade-backend; check "releases: opt-in by template" 0 $?
-releases_enabled arcade-frontend; check "releases: other services stay single-Deployment" 1 $?
-check "releases: deploy_name before the first release" arcade-backend "$(deploy_name arcade-backend)"
-check "releases: deploy_name of a plain service" arcade-frontend "$(deploy_name arcade-frontend)"
-# 2026-12-11: release_status ran ssh inside main's `while read ... < $DEPLOY_TAGS` loop and ssh read the rest of the
-# list, so only the first service was pinned. release_status must leave stdin alone; main reads the list up front.
-ssh() { local a; for a; do [[ "$a" == -n ]] && return 0; done; cat > /dev/null; }  # a real ssh without -n eats stdin
-check "release_status leaves stdin for the caller" "a b" "$(printf 'a\nb\n' | { release_status arcade arcade-backend x; tr '\n' ' ' | sed 's/ $//'; })"
-unset -f ssh
 check "main reads the whole tag list before its loops run anything" "2 0" "$(grep -c 'entries+=("$entry"); done < "$DEPLOY_TAGS"' "$DIR/deploy.sh") $(grep -c 'read -r -u 3' "$DIR/deploy.sh")"
-STATUS="$T/status"; mkdir -p "$STATUS"
-release_status() { cat "$STATUS/$3.json" 2> /dev/null; }  # fake cluster: one status file per release
-busy() { echo '{"release":"'"$1"'","sessions":[{"game":"Castle Squabble","session_id":"abcdef1234567890","state":"in_progress","players":["Ann","Bo"]}]}' > "$STATUS/$1.json"; }
-idle() { echo '{"release":"'"$1"'","sessions":[]}' > "$STATUS/$1.json"; }
-check "status: live session count" 1 "$(busy x1; release_status arcade arcade-backend x1 | session_count)"
-check "status: unreadable -> ?" "?" "$(echo nope | session_count)"
-check "status: describes each session" "  Castle Squabble abcdef12 in_progress: Ann, Bo" "$(release_status arcade arcade-backend x1 | describe_sessions)"
-# CTO A5: player names are user input; control characters (terminal escapes, newlines) never reach the deploy log
-check "status: control characters in names are stripped" "  Castle Squabble abcdef12 in_progress: [31mEve, Bo" \
-  "$(echo '{"sessions":[{"game":"Castle Squabble","session_id":"abcdef1234567890","state":"in_progress","players":["\u001b[31mEve\n\r","B\u0007o\u009b"]}]}' | describe_sessions)"
-release_ready() { cat "$STATUS/$3.ready" 2> /dev/null || echo 1; }  # fake cluster: ready pods per release (default 1)
-rel() { update_releases arcade-backend "$1" 2> "$T/rel.err" > /dev/null; live_releases infra/k8s/arcade/arcade-backend-releases.yaml | tr '\n' ' ' | sed 's/ $//'; }
-check "releases: first deploy" "aaaaaaaaaaa1" "$(rel aaaaaaaaaaa1)"
-check "releases: first deploy replaces the old Deployment in the kustomization" "  - arcade-backend-releases.yaml" "$(sed -n 4p infra/k8s/arcade/kustomization.yaml)"
-check "releases: the old Deployment's config generator is removed, others stay (A4)" "configMapGenerator:|  - name: other-config|images:" \
-  "$(grep -E '^[a-zA-Z]|name: .*-config' infra/k8s/arcade/kustomization.yaml | grep -A2 configMapGenerator | paste -sd'|' -)"
-grep -qx "  - backend.yaml" infra/k8s/arcade/kustomization.yaml; check "releases: old Deployment file no longer applied" 1 $?
-check "releases: deploy_name is the newest release" arcade-backend-aaaaaaaaaaa1 "$(deploy_name arcade-backend)"
-# CI (busybox awk) once lost the race with `| head -1`: SIGPIPE under pipefail gave the bare name, rollout of a missing Deployment
-check "releases: deploy_name with many live lines under pipefail" arcade-backend-aaaaaaaaaaa1 \
-  "$(set -o pipefail; live_releases() { echo aaaaaaaaaaa1; seq 1 200000; }; deploy_name arcade-backend)"
-check "releases: rendered from the template" "image: reg/arcade-backend:aaaaaaaaaaa1" "$(grep image: infra/k8s/arcade/arcade-backend-releases.yaml)"
-check "releases: redeploying the newest changes nothing" "aaaaaaaaaaa1" "$(rel aaaaaaaaaaa1)"
-check "releases: kustomization edited once" 1 "$(grep -c 'arcade-backend-releases.yaml' infra/k8s/arcade/kustomization.yaml)"
-idle aaaaaaaaaaa1
-check "releases: the previous newest drains even when empty" "bbbbbbbbbbb2 aaaaaaaaaaa1" "$(rel bbbbbbbbbbb2)"
-busy bbbbbbbbbbb2
-check "releases: an empty draining release is removed" "ccccccccccc3 bbbbbbbbbbb2" "$(rel ccccccccccc3)"
-grep -q "aaaaaaaaaaa1 drained (removed)" "$T/rel.err"; check "releases: says which drained" 0 $?
-busy ccccccccccc3
-check "releases: newest + 2 draining" "ddddddddddd4 ccccccccccc3 bbbbbbbbbbb2" "$(rel ddddddddddd4)"
-busy ddddddddddd4
-check "releases: a 4th live release stops the oldest" "eeeeeeeeeee5 ddddddddddd4 ccccccccccc3" "$(rel eeeeeeeeeee5)"
-grep -q "stopping bbbbbbbbbbb2, over the cap of 3 live releases (1 sessions" "$T/rel.err"; check "releases: logs the release the cap stops" 0 $?
-idle ddddddddddd4; busy eeeeeeeeeee5; busy ccccccccccc3
-check "releases: over the cap, an empty release goes before a busy one" "fffffffffff6 eeeeeeeeeee5 ccccccccccc3" "$(rel fffffffffff6)"
-rm -f "$STATUS/eeeeeeeeeee5.json" "$STATUS/ccccccccccc3.json"; busy fffffffffff6
-check "releases: unreadable status counts as busy (oldest stopped by the cap only)" "ggggggggggg7 fffffffffff6 eeeeeeeeeee5" "$(rel ggggggggggg7)"
-blk() { awk -v t="$1" '$0 == "#@begin " t { on = 1; next } $0 == "#@end " t { on = 0 } on' infra/k8s/arcade/arcade-backend-releases.yaml; }
-before=$(blk fffffffffff6); sed -i.bak 's/image: __IMAGE__/image: changed\/__IMAGE__/' infra/k8s/arcade/arcade-backend.release.yaml
-busy ggggggggggg7; busy eeeeeeeeeee5; rel hhhhhhhhhhh8 > /dev/null
-check "releases: a kept release's block is frozen (a template change never restarts a draining pod)" "$before" "$(blk fffffffffff6)"
-check "releases: a new release uses the current template" "image: changed/reg/arcade-backend:hhhhhhhhhhh8" "$(blk hhhhhhhhhhh8 | grep image:)"
-check "releases: shared part keeps the previous newest until the rollout passes (A1), routes every live release" "newest: ggggggggggg7 /r/hhhhhhhhhhh8/ws /r/ggggggggggg7/ws /r/fffffffffff6/ws" \
-  "$(sed -n '/^#@shared/,$p' infra/k8s/arcade/arcade-backend-releases.yaml | grep -E 'newest|/r/' | tr -s ' ' | sed 's/^ //; s/^- //' | tr '\n' ' ' | sed 's/ $//')"
-check "releases: kustomization still valid after edits" "namespace: arcade" "$(head -1 infra/k8s/arcade/kustomization.yaml)"
-# CTO A2: a release whose status can't be read and has no ready pod (crash-looping) is dropped, not kept as busy
-rm -f "$STATUS/fffffffffff6.json"; echo 0 > "$STATUS/fffffffffff6.ready"
-cp infra/k8s/arcade/arcade-backend-releases.yaml "$T/rel.saved"
-check "releases: a crash-looping release (no status, 0 ready) is dropped first" "iiiiiiiiiii9 hhhhhhhhhhh8 ggggggggggg7" "$(rel iiiiiiiiiii9)"
-grep -q "fffffffffff6 not-ready (no ready pod: removed)" "$T/rel.err"; check "releases: says which had no ready pod" 0 $?
-check "releases: serving stays on a still-live release" "#@shared ggggggggggg7" "$(grep '^#@shared' infra/k8s/arcade/arcade-backend-releases.yaml)"
-cp "$T/rel.saved" infra/k8s/arcade/arcade-backend-releases.yaml; busy fffffffffff6; rm -f "$STATUS/fffffffffff6.ready"
-# gc: deletes every Deployment of the service that isn't listed, logs its sessions, keeps the shared Service name
-SSH_LOG="$T/ssh.log"; : > "$SSH_LOG"
-ssh() { [[ "$1" == -n ]] && shift; shift; echo "$*" >> "$SSH_LOG"; case "$*" in
-  *"get deploy -l app=arcade-backend"*) printf 'deployment.apps/%s\n' arcade-backend arcade-backend-hhhhhhhhhhh8 arcade-backend-ggggggggggg7 arcade-backend-fffffffffff6 arcade-backend-eeeeeeeeeee5 ;;
-  *"get deploy/arcade-backend -o name"*) return 1 ;;  # the old Deployment is gone
-  *"get cm -o name"*) printf 'configmap/%s\n' arcade-backend-config-5h2k8t9mbf arcade-backend-release other-config-abcdefghij ;; esac; }
-release_status() { [[ "$3" == "" ]] && return 1; cat "$STATUS/$3.json" 2> /dev/null; }
-out=$(gc_releases arcade-backend)
-check "gc: deletes only unlisted releases (and the old Deployment, not its Service name)" \
-  "sudo k3s kubectl -n arcade delete deploy/arcade-backend --ignore-not-found|sudo k3s kubectl -n arcade delete deploy/arcade-backend-eeeeeeeeeee5 svc/arcade-backend-eeeeeeeeeee5 --ignore-not-found|sudo k3s kubectl -n arcade delete cm/arcade-backend-config-5h2k8t9mbf --ignore-not-found" \
-  "$(grep delete "$SSH_LOG" | paste -sd'|' -)"
-check "gc: logs the sessions a stop ends" "stopping arcade-backend: its sessions are unknown (no status file: a pre-release build or not running)|stopping arcade-backend-eeeeeeeeeee5: ends 1 session(s)|  Castle Squabble abcdef12 in_progress: Ann, Bo|removing unused ConfigMap arcade-backend-config-5h2k8t9mbf" \
-  "$(paste -sd'|' - <<< "$out")"
-unset -f ssh
-cd "$DIR/.."
-
 # Games that start on demand (docs/game-servers.md): no rollout; wait until new matches use the version
 on_demand game-backend; check "on demand: checkers" 0 $?
-on_demand arcade-backend; check "on demand: not the arcade" 1 $?
+on_demand arcade-backend; check "on demand: the arcade" 0 $?
+on_demand matchmaker-backend; check "on demand: not the launcher" 1 $?
 SSH_LOG="$T/ssh-od.log"; N="$T/od"; export PUBLISH_POLL=0 PUBLISH_TRIES=4
 ssh() { echo "$*" >> "$SSH_LOG"; [[ "$*" != *"get cronjob"* ]] || { echo x >> "$N"; eval "$ANSWER"; }; }
 : > "$SSH_LOG"; : > "$N"; ANSWER='(( $(wc -l < "$N") < 3 )) && echo "i:2,i:1," || echo "i:2,i:2,"'
@@ -283,6 +174,9 @@ check "verify-art fail: says it rolled back" 1 "$(grep -c 'ROLLED BACK matchmake
 check "verify-art: passes --since the replaced tag and --at the image's own; services without art.lock skipped" "--at a --since 111111111111 matchmaker-frontend|--at b --since  arcade-frontend" "$(paste -sd'|' - < "$T/verify.log")"
 : > "$SSH_LOG"; (cd "$V" && verify_art_step "arcade-frontend x/r:b" > /dev/null 2>&1); check "verify-art pass: step passes" 0 $?
 check "verify-art pass: nothing rolled back" 0 "$(grep -c 'rollout undo' "$SSH_LOG")"
+mkdir -p "$V/tower-defense-frontend" && touch "$V/tower-defense-frontend/art.lock"; verify_art() { return 1; }; : > "$SSH_LOG"
+(cd "$V" && verify_art_step "tower-defense-frontend x/r:a" "arcade-frontend x/r:b" > /dev/null 2>&1)
+check "verify-art fail on two game pages: their one web server is undone once, not back and forth" "1" "$(grep -c 'kubectl -n matchmaker rollout undo deploy/games-web' "$SSH_LOG")"
 ssh() { return 1; }
 out=$(cd "$V" && verify_art_step "matchmaker-frontend x/r:a" 2>&1); check "verify-art fail + failed undo: step still fails" 1 $?
 check "verify-art fail + failed undo: says to undo by hand" 1 "$(grep -c 'ROLLBACK OF matchmaker-frontend FAILED' <<< "$out")"

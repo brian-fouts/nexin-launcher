@@ -1,0 +1,55 @@
+# Every game's host: WebSockets go to the server of that match (router.yaml), everything else is its page (web.yaml). There is no
+# server outside a match, so no other way in. game.loki-console.com is Checkers' old address.
+# CloudFront -> proxy HAProxy -> Traefik NodePort 30080 on the workers -> here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: games
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: game.loki-console.com
+      http:
+        paths:
+          - path: /p/  # with the slash: Traefik would match "/p" on /pieces.png too
+            pathType: Prefix
+            backend: { service: { name: game-router, port: { number: 80 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: games-web, port: { number: 80 } } }
+    - host: checkers.loki-console.com
+      http:
+        paths:
+          - path: /p/  # with the slash: Traefik would match "/p" on /pieces.png too
+            pathType: Prefix
+            backend: { service: { name: game-router, port: { number: 80 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: games-web, port: { number: 80 } } }
+    - host: holdem.loki-console.com
+      http:
+        paths:
+          - path: /p/  # with the slash: Traefik would match "/p" on /pieces.png too
+            pathType: Prefix
+            backend: { service: { name: game-router, port: { number: 80 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: games-web, port: { number: 80 } } }
+    - host: towerdefense.loki-console.com
+      http:
+        paths:
+          - path: /p/  # with the slash: Traefik would match "/p" on /pieces.png too
+            pathType: Prefix
+            backend: { service: { name: game-router, port: { number: 80 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: games-web, port: { number: 80 } } }
+    - host: arcade.loki-console.com
+      http:
+        paths:
+          - path: /p/  # with the slash: Traefik would match "/p" on /pieces.png too
+            pathType: Prefix
+            backend: { service: { name: game-router, port: { number: 80 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: games-web, port: { number: 80 } } }

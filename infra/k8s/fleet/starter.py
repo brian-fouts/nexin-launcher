@@ -27,6 +27,7 @@ CPU_BUDGET = int(os.environ.get("CPU_BUDGET", "8000"))
 NAMESPACES = [n for n in os.environ.get("NAMESPACES", "").split(",") if n]
 SA = "/var/run/secrets/kubernetes.io/serviceaccount"
 TITLE, MATCH = "nexin.io/title", "nexin.io/match"
+GAMES_CPU = "nexin.io/games-cpu"  # {"<game>": "200m"}: one image with several games, some of which need more than it asks for
 READY, READY_IMAGE, FAILED_IMAGE, PUBLISH = ("nexin.io/ready", "nexin.io/ready-image", "nexin.io/failed-image",
                                              "nexin.io/publish")
 
@@ -92,6 +93,9 @@ class Starter:
         env.append({"name": "NEXIN_START_ID", "value": start_id})
         if game:
             env.append({"name": "NEXIN_GAME", "value": game[0]})
+            own = json.loads(meta["annotations"].get(GAMES_CPU, "{}")).get(game[0])
+            if own:
+                server_of(job["spec"]).setdefault("resources", {}).setdefault("requests", {})["cpu"] = own
         with self.lock:
             used = sum(cpu(p["spec"]) for n in self.namespaces for p in
                        self.api("GET", f"/api/v1/namespaces/{n}/pods?labelSelector={MATCH}%3Dtrue")["items"]

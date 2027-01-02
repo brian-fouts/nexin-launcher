@@ -101,6 +101,8 @@ export type Snapshot = {
   lives: number;
   gold: number;
   result: string | null;
+  /** Minutes until the game ends because the player does nothing; null while they play. */
+  idle?: number | null;
   /** Only once the game is over. */
   summary?: import("./summary").Summary | null;
   player: Point;
@@ -138,4 +140,5 @@ export type ClientMessage =
   | { type: "speed"; speed: number }
   | { type: "concede" }
   | { type: "play_again" }
+  | { type: "here" }
   | { type: "ping" };

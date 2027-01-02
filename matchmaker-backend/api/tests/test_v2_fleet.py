@@ -68,7 +68,7 @@ def test_all_full_says_so_and_the_lobby_can_start_again(servers):
     ok(post(b, lid, "sit", {"team": 1, "seat": 0}))
     r = post(a, lid, "start")
     assert r.status_code == 503 and placement.NO_ROOM in r.content.decode()
-    add(g, 2)  # the autoscaler's new server
+    add(g, 2)  # a new server
     assert ok(post(a, lid, "start"))["state"] == "launched"
     assert servers["got"] == [url(1), url(2)]
 

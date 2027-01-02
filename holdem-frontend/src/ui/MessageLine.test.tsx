@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { MessageLine, msgKind, pickMessage } from "./MessageLine";
 import { LAUNCHER_URL } from "../net/protocol";
+import { initial, reduce } from "../game/store";
 
 const read = (p: string): string => readFileSync(new URL(p, import.meta.url), "utf8");
 const app = read("../App.tsx");
@@ -37,6 +38,14 @@ describe("Hold'em message line (play area stays clear, owner 2026-12-13)", () =>
     expect(pickMessage({ fatal: "F", error: "E", notice: "N" }).text).toBe("F");
     expect(pickMessage({ fatal: null, error: "E", notice: "N" }).text).toBe("E");
     expect(pickMessage({ fatal: null, error: null, notice: "N" }).text).toBe("N");
+  });
+
+  it("the idle warning beats everything but the fatal line, and a closed socket after the game is no error", () => {
+    expect(pickMessage({ fatal: null, error: "E", notice: "N", idle: "I" })).toMatchObject({ text: "I", kind: "warn" });
+    expect(pickMessage({ fatal: "F", error: null, notice: null, idle: "I" }).text).toBe("F");
+    const over = { ...initial, view: { state: "ended" } as never };
+    expect(reduce(over, { type: "closed" }).fatal).toBeNull();
+    expect(reduce({ ...initial, view: { state: "playing" } as never }, { type: "closed" }).fatal).toBe("Disconnected.");
   });
 
   it("the fatal line keeps a clickable Back to the launcher link in the bar", () => {

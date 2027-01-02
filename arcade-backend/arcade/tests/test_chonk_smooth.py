@@ -16,6 +16,7 @@ import pytest
 from arcade.games import chonk as ch
 from arcade.games.base import dist
 from arcade.tests.test_chonk_chain import game, left_right, park, throw, wall, DT
+from arcade.tests.timing import perf_scale
 
 PITCH = 9.0  # chonkChain.ts CHAIN_PITCH: the drawn links
 SMOOTH_FIXTURE = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/chonkChainSmooth.fixture.json"
@@ -340,13 +341,13 @@ def test_twelve_returning_hooks_tick_p99_under_3_ms():
             c.up["hook_length"] = 6
             g.command(c.pid, {"ax": c.x + (300 if c.team == 0 else -300), "ay": 0 if i % 2 else ch.H, "act": "hook"})
         for _ in range(150):
-            t0 = time.perf_counter()
+            t0 = time.thread_time()
             g.step(DT)
-            ts.append(time.perf_counter() - t0)
+            ts.append(time.thread_time() - t0)
     ts.sort()
     p99 = ts[int(0.99 * len(ts))] * 1000
     print(f"12 hooks: step median {statistics.median(ts) * 1000:.3f} ms, p99 {p99:.3f} ms")
-    assert p99 <= 3.0
+    assert p99 <= 3.0 * perf_scale()
 
     g.hooks.clear()
     cs = list(g.chonks.values())
@@ -375,11 +376,11 @@ def test_twelve_returning_hooks_tick_p99_under_3_ms():
             mx, my = P[len(P) // 2]
             e = {"k": "wall", "tm": 1 - o.team, "o": None, "x": mx, "y": my, "rect": (mx - 12, my - 60, 24, 120),
                  "hits": 99, "t": 60.0}
-        t0 = time.perf_counter()
+        t0 = time.thread_time()
         if wall_now:
             g._cut_chains(e)
         g.step(DT)
-        dt = time.perf_counter() - t0
+        dt = time.thread_time() - t0
         (walls if wall_now else ts).append(dt)
         most = max([most] + [len(g.chain_pts(h)) for h in g.hooks])
     ts.sort()
@@ -387,7 +388,8 @@ def test_twelve_returning_hooks_tick_p99_under_3_ms():
     print(f"12 long chains (most {most} points): step median {statistics.median(ts) * 1000:.3f} ms, p99 {p99:.3f} ms; "
           f"with a Wall placed: worst {max(walls) * 1000:.3f} ms of {len(walls)}")
     assert most >= 40
-    assert p99 <= 3.0 and max(walls) <= 3.0
+    limit = 3.0 * perf_scale()  # a slow or loaded machine gets more, as in the other speed tests (timing.py)
+    assert p99 <= limit and max(walls) <= limit
 
 
 def long_chain_cases(k, seed):

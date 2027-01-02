@@ -93,7 +93,7 @@ export interface Self { player: boolean; alive: boolean; back: number; pad: numb
 /** What a deed paid, or what your ammo cost, for the log. The kill itself is told with its line. */
 export const payLine = (kind: string, n: number): string => `${{ kill: "A kill", assist: "Helped with a kill", carrier: "Stopped who carried a flag", flag: "Took their flag", built: "Built it", wreck: "Destroyed what they built", car: "Built a car", smash: "Destroyed a car", ammo: "Ammo", bug: "Creatures", nest: "Nest shut", surge: "Surge beaten" }[kind] ?? "Well done"}: ${n < 0 ? "-" : "+"}${Math.abs(n)}`;
 /** Why nothing was put down there. */
-export const whyNot = (why: string, hunt = false): string => hunt && why === "keep" ? CAMP.keep : ({ job: "Only an engineer builds", none: "You have none left. The shop sells more", team: "Your team has all of these it may have",
+export const whyNot = (why: string, hunt = false): string => hunt && why === "keep" ? CAMP.keep : hunt && why === "cars" ? "Your side has all the cars it may have" : ({ job: "Only an engineer builds", none: "You have none left. The shop sells more", team: "Your team has all of these it may have",
   engineer: "Only an engineer starts one", cars: `There are ${CARS.most} of them already`, car: "Your team has one already", bay: "Something stands in the way", money: "You have no money left", paid: "It is paid for. An engineer builds it",
   full: "Somebody sits there already", theirs: "Enemies sit in it", flag: "Who carries the flag can't ride", far: "No car and no workshop beside you", lane: "A car has to get out here",
   camp: "Too close to a safe area", keep: "Too close to a flag", way: "That would close the only way through" } as Record<string, string>)[why] ?? "No room for it there";
@@ -110,7 +110,7 @@ export const CAMP = {
 export function statusOf(s: Self, need: number, all = 1, have = 0, hunt?: { title: string; text: string }): { title: string; text: string } {
   if (!s.player) return { title: "Watching", text: "" };
   if (!s.alive) return { title: `Back in ${Math.max(1, Math.ceil(s.back))} s${s.auto && s.fill ? ` with ammo for ${s.fill}` : ""}`, text: hunt ? CAMP.back : `${PADS[s.pad] ? PADS[s.pad].replace(/^./, (c) => c.toUpperCase()) : "Nearest"} camp (1-4: another). B: shop, C: class` };
-  if (s.ride) return s.ride.seat ? { title: "You have the car's gun", text: `It never runs out.${s.ride.free ? " Q: to the wheel." : ""} V: get out` } : { title: "You drive the car", text: `W and S: on and back, A and D turn.${s.ride.free ? " Q: to the gun." : ""} V: get out` };
+  if (s.ride) return s.ride.seat ? { title: "You have the car's gun", text: `It never runs out.${s.ride.free ? " Q: to the wheel." : ""} V: get out` } : { title: "You drive the car", text: `WASD drives.${s.ride.free ? " Q: to the gun." : ""} V: get out` };
   const over = (s.kg - s.limit) / s.limit, kg = `${Math.round(s.kg * 10) / 10} of ${s.limit} kg`;
   if (over >= 0.5 - 1e-6) return { title: "Too heavy to move", text: s.haven ? `${kg}. Press B and leave something here` : `${kg}. Throw or use up what you can` };
   if (over > 1e-6 && (s.haven || !s.carries)) return { title: `Too heavy: ${Math.max(1, Math.round((0.5 - over) * 100))}% speed`, text: `${kg}, no sprint. ${s.haven ? "Press B and leave something" : "Leave something at a shop"}` };

@@ -3,7 +3,7 @@
 made there too and the fixture is written again (arcade/tools/tanks_drive_record.py)."""
 import math
 
-from .tanks_data import (ACCEL, BACK, CELL, DT, FWD, LEFT, REVERSE, RIGHT, SPEED, TANK_R, TURN, WALK, WALK_R)
+from .tanks_data import (ACCEL, BACK, BRAKE, CELL, DT, FWD, LEFT, REVERSE, RIGHT, SPEED, TANK_R, TURN, WALK, WALK_R)
 from .tanks_map import ROCK
 
 
@@ -54,7 +54,8 @@ def drive(m, x: float, y: float, a: float, v: float, keys: int, boxes=(), pace: 
         a -= 2 * math.pi
     elif a <= -math.pi:
         a += 2 * math.pi
-    v = _toward(v, SPEED * pace if go > 0 else -REVERSE * pace if go < 0 else 0.0, ACCEL * DT)
+    v = _toward(v, SPEED * pace if go > 0 else -REVERSE * pace if go < 0 else 0.0,
+                (BRAKE if go < 0 or go > 0 > v else ACCEL) * DT)
     ux, uy = math.cos(a), math.sin(a)
     x0, y0 = x, y
     x, y = push_out(m, x + ux * v * DT, y + uy * v * DT, TANK_R, boxes)

@@ -10,14 +10,15 @@ const open = { at: () => 0 }, site: Site = [76, 76];
 describe("Nexin Tanks: what stands", () => {
   it("tells a bomb from a building, and leaves a factory's bay open", () => {
     const t = new Things([[0, 0, 1, 1]]);
-    t.view([[7, "b", 3, 0, 90, 70, 0, 1, 4], [8, "b", 95, 80, 1], [9, "t", 60, 60, 0, 1, 0, 0, 2], [10, "w", 50.5, 50.5, 0, 3, 1, 1], [11, "m", 40, 40, 0, 1]], undefined, stat);
-    expect(t.buildings.get(7)).toMatchObject({ kind: "factory", item: "laser", housed: true, stock: 4 });
+    t.view([[7, "b", 3, 0, 90, 70, 0, 1, 4], [8, "b", 95, 80, 1], [12, "b", 1, -1, 100, 70, 0, 9, 0], [9, "t", 60, 60, 0, 1, 0, 0, 2], [10, "w", 50.5, 50.5, 0, 3, 1, 1], [11, "m", 40, 40, 0, 1]], undefined, stat);
+    expect(t.buildings.get(7)).toMatchObject({ kind: "factory", item: "laser", housed: true, stock: 4, hurt: 0 });
+    expect(t.buildings.get(12)).toMatchObject({ housed: true, done: false, hurt: 2 });
     expect(t.placed.get(8)!.kind).toBe("bomb");
     expect(t.placed.get(9)).toMatchObject({ type: 1, works: false, hurt: 2 });
     expect(solidOf(t.buildings.get(7)!)).toEqual([90, 70, 6, 4]);
     expect(t.around(50, 50, 3)).toEqual([[49, 50, 3, 1]]);
     expect(t.around(40, 40, 3)).toEqual([]); // a mine stops nobody
-    t.view(undefined, [7, 10], stat);
+    t.view(undefined, [7, 10, 12], stat);
     expect(t.buildings.size).toBe(0); expect(t.around(50, 50, 3)).toEqual([]);
   });
   it("hands boxes out in the server's order: the cells' walls, then by number", () => {

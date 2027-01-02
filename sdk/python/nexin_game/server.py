@@ -35,29 +35,13 @@ UNUSED_SECONDS = 60  # a server started for a match that never came stops after 
 IDLE_WARN_SECONDS, IDLE_END_SECONDS = 10 * 60, 15 * 60
 
 
-def draining_from_file(release: str, path: str):
-    """Release-based deploys (feedback 2026-12-08 step 16): `path` holds the newest release's tag (a ConfigMap
-    mounted as a volume, so it changes without a restart). This release drains once the file names another release.
-    Missing/empty file or no release of our own: never draining."""
-    def draining() -> bool:
-        if not release or not path:
-            return False
-        try:
-            with open(path) as f:
-                current = f.read().strip()
-        except OSError:
-            return False
-        return bool(current) and current != release
-    return draining
-
-
 def draining_when_exists(path: str):
     """Servers with a capacity (docs/game-servers.md): the pod's preStop hook (nexin_game.drain) creates `path`."""
     return lambda: bool(path) and os.path.exists(path)
 
 
 def fleet_from_env(env=None) -> dict:
-    """GameServer arguments for a pod of an autoscaled fleet (docs/game-servers.md). Nothing set: no limit, as before.
+    """GameServer arguments for a pod that holds one match (docs/game-servers.md). Nothing set: no limit, as before.
     NEXIN_CAPACITY: games this pod holds at once; NEXIN_POD_IP: its address, for the /p/<address>/ws route;
     NEXIN_DRAIN_FILE: exists once the pod was told to stop; NEXIN_START_ID: the start it was made for (on demand)."""
     env = os.environ if env is None else env
@@ -83,7 +67,7 @@ def start_status_writer(write, seconds: float = 5) -> threading.Thread:
 
 
 def start_from_env(server, env=None) -> None:
-    """Start a fleet game's server (registration, heartbeats) and, when NEXIN_STATUS_FILE is set, the status file its
+    """Start a game's server (registration, heartbeats) and, when NEXIN_STATUS_FILE is set, the status file its
     pod's stop hook waits on (nexin_game.drain)."""
     path = (os.environ if env is None else env).get("NEXIN_STATUS_FILE", "")
     server.start()
@@ -91,11 +75,10 @@ def start_from_env(server, env=None) -> None:
         start_status_writer(lambda: write_status(path, [server], draining=server.is_draining()), seconds=2)
 
 
-def write_status(path: str, servers, release: str = "", draining: bool = False, clock=time.time) -> None:
-    """Write the live sessions of `servers` to a local JSON file (atomically). deploy.sh reads it with kubectl exec
-    to decide whether a draining release is empty and to log which sessions a forced stop ends. A file, not an
-    endpoint: nothing new is reachable over the network (CTO X3)."""
-    data = {"release": release, "draining": bool(draining), "updated": clock(), "busy": any(s.busy() for s in servers),
+def write_status(path: str, servers, draining: bool = False, clock=time.time) -> None:
+    """Write the live sessions of `servers` to a local JSON file (atomically). The pod's stop hook
+    (nexin_game.drain) waits until it says nobody plays. A file, not an endpoint: nothing new is reachable over the network (CTO X3)."""
+    data = {"draining": bool(draining), "updated": clock(), "busy": any(s.busy() for s in servers),
             "sessions": [e for s in servers for e in s.status_entries()]}
     tmp = f"{path}.tmp"
     with open(tmp, "w") as f:
@@ -229,7 +212,7 @@ class GameServer:
     def __init__(self, client: MatchmakerClient, *, name: str, frontend_url: str, control_url: str,
                  players: tuple, watchers_max: int = 0, mode: str = "creatable", roster: str = "locked",
                  settings_schema=None, connect_path: str = "", on_create=None, on_close=None, clock=time.time,
-                 release: str = "", draining=None, lobby: dict | None = None, layout_by_setting: dict | None = None,
+                 draining=None, lobby: dict | None = None, layout_by_setting: dict | None = None,
                  roster_locked: bool = True, capacity: int = 0, route: str = "", saving=None,
                  start_id: str = "", on_idle=None, stop_process=None,
                  empty_seconds: int | None = EMPTY_SECONDS, idle_seconds: tuple = (IDLE_WARN_SECONDS, IDLE_END_SECONDS)):
@@ -254,14 +237,9 @@ class GameServer:
         self._register_failures = 0
         self._register_retry_at = 0.0
         self.clock = clock
-        if release and mode == "singleton":
-            # The matchmaker's Registry.register drops every other server of a singleton game on registration (one
-            # world per game), so a new release would erase the draining release's world. Fix that before opting in.
-            raise ValueError("singleton games can't use release-based deploys yet (matchmaker Registry.register)")
-        self.release = release  # image tag: new sessions' connect URLs carry it (?r=<tag>) so players reach this pod
-        self._draining = draining  # () -> bool, e.g. draining_from_file(...); None = never drains
-        # Autoscaled fleets (docs/game-servers.md): games held at once, 0 = no limit. A server with a capacity is
-        # ephemeral: once its games are over it takes no more and is removed, so every game starts on a fresh pod.
+        self._draining = draining  # () -> bool, told to stop, e.g. draining_when_exists(...); None = never
+        # A server per match (docs/game-servers.md): games held at once, 0 = no limit. A server with a capacity is
+        # ephemeral: once its games are over it takes no more and stops, so every game starts on a fresh pod.
         self.capacity = capacity
         self.route = route  # connect URLs carry it (?p=<address>) so players reach this very pod
         self._saving = saving  # () -> bool: results still being written in the background; stopping now would lose them
@@ -289,7 +267,7 @@ class GameServer:
 
     # ------------------------------------------------------------------ registration + heartbeat
     def is_draining(self) -> bool:
-        """A newer release took over, the pod was told to stop, or (with a capacity) its games are over: keep serving
+        """The pod was told to stop, or (with a capacity) its games are over: keep serving
         the sessions we have, take no new ones."""
         if self._closing or self.retired():
             return True
@@ -325,12 +303,6 @@ class GameServer:
             unused = not self._hosted and not self._starting and self.clock() - self._born > UNUSED_SECONDS
             self._closing = self._closing or bool(self.start_id) and not self.busy() and (unused or self.retired())
             return self._closing
-
-    def load(self) -> dict:
-        """For the autoscaler (infra/k8s/fleet/scaler.py), served in-cluster only. Counts, never names."""
-        with self._lock:
-            return {"capacity": self.capacity, "live": len(self.live_sessions()), "room": self.has_room(),
-                    "busy": self.busy(), "draining": self.is_draining()}
 
     def live_sessions(self) -> list:
         with self._lock:
@@ -376,7 +348,7 @@ class GameServer:
     def register(self) -> None:
         body = self.client.post("server/register", {
             **self.declaration(), "control_url": self.control_url, "control_token": self.control_token,
-            "release": self.release, "draining": self.is_draining(), "capacity": self.capacity,
+            "draining": self.is_draining(), "capacity": self.capacity,
             "start_id": self.start_id})
         self.server_id = body["server_id"]
         self.heartbeat_seconds = int(body.get("heartbeat_seconds") or 5)
@@ -530,7 +502,7 @@ class GameServer:
         finally:
             with self._lock:
                 self._starting -= 1
-        params = {**({"r": self.release} if self.release else {}), **({"p": self.route} if self.route else {})}
+        params = {"p": self.route} if self.route else {}
         return 201, {"session_id": s.session_id, "connect": {"path": self.connect_path, "params": params}}
 
     def open_world(self, session_id: str = "world") -> Session:
@@ -612,9 +584,10 @@ class GameServer:
                     s.last_active[seat.identity_id] = self.clock()
 
     def acted(self, seat: Seat) -> None:
-        """Call when a player really does something (a move, a click, a key), not on pings: keeps an idle match going."""
+        """Call when a player really does something (a move, a click, a key), not on pings: keeps an idle match going.
+        Somebody watching counts only while no player is connected (bots playing each other)."""
         s = self.sessions.get(seat.session_id)
-        if s is None or seat.role != "player":
+        if s is None or seat.role != "player" and any(n > 0 for n in s.connections.values()):
             return
         s.last_acted = self.clock()
         if s.idle_warned:

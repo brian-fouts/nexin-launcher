@@ -12,13 +12,11 @@ Nexin game-server SDK (docs/matchmaker-spec.md §4, §7). Standard library only.
     gs.disconnect(seat)                          # on WebSocket close
     gs.complete(session_id, "Brian won")
 
-Release-based deploys (several releases side by side, docs/deploys.md): pass release=<image tag> and
-draining=draining_from_file(release, "/etc/nexin-release/current"); call write_status(...) every few seconds.
-Autoscaled fleets (a pod per game, docs/game-servers.md): pass **fleet_from_env() and serve gs.load() in-cluster.
+A server per match (docs/game-servers.md): pass **fleet_from_env(), start with start_from_env.
 """
 from .client import MatchmakerClient, MatchmakerError
-from .server import (GameServer, Seat, SeatError, Session, SessionRefused, draining_from_file, fleet_from_env,
-                     start_from_env, start_status_writer, write_status)
+from .server import (GameServer, Seat, SeatError, Session, SessionRefused, fleet_from_env, start_from_env,
+                     start_status_writer, write_status)
 
 __all__ = ["GameServer", "MatchmakerClient", "MatchmakerError", "Seat", "SeatError", "Session", "SessionRefused",
-           "draining_from_file", "fleet_from_env", "start_from_env", "start_status_writer", "write_status"]
+           "fleet_from_env", "start_from_env", "start_status_writer", "write_status"]

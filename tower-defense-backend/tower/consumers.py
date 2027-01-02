@@ -13,6 +13,7 @@ draw the same state (docs/tower-defense-design.md, "Watchers"). Only the player 
   {"type": "speed", "speed": 1|2|4}        fast forward (more of the same game steps per tick)
   {"type": "concede"}                      give up: the game ends at once
   {"type": "play_again"}                   after game over
+  {"type": "here"}                         a click or key on the page, at most one a minute: the player is there
   {"type": "loaded"}                       the page has loaded the game: a new game's clock starts (sim.paused_by_loading)
 Server messages: hello (map + rules, once), snap (every ~100 ms), error (to the sender), redirect (Play again).
 If the player disconnects the game pauses until they come back.
@@ -69,6 +70,20 @@ def _spectators(session) -> list:
     return sorted(session.data.get("watchers", {}).values(), key=str.lower)
 
 
+def snapshot(game, session) -> dict:
+    """What everyone sees now; `idle`: minutes until the game ends because the player does nothing (nexin.py)."""
+    return {**game.snapshot(_spectators(session)), "idle": session.data.get("idle") if game.phase != "over" else None}
+
+
+def abandon(game) -> None:
+    """The session ended because nobody was there or did anything; analytics keeps it as a game walked away from. Here, not
+    in sim.py: the tuning tables belong to that file's exact text (tuning.py `signature`)."""
+    if game.phase != "over":
+        game.phase = "over"
+        game.result = f"Nobody was playing: the game ended at {'the endless wave' if game.endless else f'wave {game.level}'}"
+        game.events.append(["over", game.result])
+
+
 async def run_session(sid: str) -> None:
     """Fixed-tick loop for one session: step the game, broadcast snapshots, report game over to the matchmaker."""
     gs, layer = nexin.get(), get_channel_layer()
@@ -89,6 +104,8 @@ async def run_session(sid: str) -> None:
                 return
             if game.loading_timed_out(time.monotonic()):
                 game.loaded()
+            if session.state == "complete":  # the matchmaker or the idle rule ended it
+                abandon(game)
             advance(game, dt)
             tick += 1
             if game.level != saved_level:  # a wave was cleared: save progress (people often just close the tab)
@@ -96,7 +113,7 @@ async def run_session(sid: str) -> None:
                 _save_play(game, sid, session)
             over = game.phase == "over"
             if over or tick % (every if not game.paused else every * 3) == 0:
-                text = json.dumps(game.snapshot(_spectators(session)), separators=(",", ":"))
+                text = json.dumps(snapshot(game, session), separators=(",", ":"))
                 await layer.group_send(_group(sid), {"type": "snap.text", "text": text})
             if over:
                 try:  # game-over advice from the rules (tower/coach.py): ~0.1 s, off the loop
@@ -104,7 +121,7 @@ async def run_session(sid: str) -> None:
                 except Exception:  # noqa: BLE001 - the canned tips on the screen still work
                     log.exception("coach failed for %s", sid)
                 if game.coach:
-                    text = json.dumps(game.snapshot(_spectators(session)), separators=(",", ":"))
+                    text = json.dumps(snapshot(game, session), separators=(",", ":"))
                     await layer.group_send(_group(sid), {"type": "snap.text", "text": text})
                 save = _save_play(game, sid, session)
                 if save:
@@ -233,6 +250,8 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
             return
         gs = nexin.get()
         gs.touch(self.seat)
+        if msg.get("type") not in ("ping", "loaded"):  # the page sends those by itself
+            await _offthread(gs.acted, self.seat)
         session = gs.get(self.seat.session_id)
         if not session:
             if msg.get("type") == "play_again":

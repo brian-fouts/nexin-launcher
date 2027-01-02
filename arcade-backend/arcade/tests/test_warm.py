@@ -11,7 +11,7 @@ import pytest
 from arcade import apps, catalog, metrics, nexin, warm
 
 BACKEND = Path(__file__).resolve().parents[2]
-RELEASE = BACKEND.parent / "infra/k8s/arcade/arcade-backend.release.yaml"
+TITLE = BACKEND.parent / "infra/k8s/arcade/arcade-backend.title.yaml"
 
 
 @pytest.fixture
@@ -121,8 +121,8 @@ def test_nothing_is_frozen_while_a_room_exists(monkeypatch):
     assert warm.freeze() == 0
 
 
-@pytest.mark.skipif(not RELEASE.exists(), reason="the image has no infra folder")
+@pytest.mark.skipif(not TITLE.exists(), reason="the image has no infra folder")
 def test_a_slow_start_isnt_taken_for_a_hang():
-    text = RELEASE.read_text()
+    text = TITLE.read_text()
     probe = text.split("startupProbe:")[1].split("readinessProbe:")[0]
     assert "/api/health/" in probe and "periodSeconds: 2" in probe and "failureThreshold: 60" in probe

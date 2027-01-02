@@ -88,6 +88,7 @@ describe("T2: the 3-2-1 and the toasts", () => {
   it("the message line shows a toast first, then the countdown, then the banner", () => {
     const banner = { title: "Wave 4: Ogres", sub: "They hit hard", boss: true };
     expect(messageNow({ toast: "Couldn't build", count: 2, countWave: "Wave 4", banner })).toEqual({ text: "Couldn't build", kind: "warn" });
+    expect(messageNow({ toast: "x", count: 2, countWave: "", banner, idle: "Nobody is playing" })).toEqual({ text: "Nobody is playing", kind: "warn" });
     expect(messageNow({ toast: null, count: 2, countWave: "Wave 4", banner })).toEqual({ text: "Wave 4 in 2…", kind: "normal" });
     expect(messageNow({ toast: null, count: null, countWave: "", banner })).toEqual({ text: "Wave 4: Ogres · They hit hard", kind: "warn" });
     expect(messageNow({ toast: null, count: null, countWave: "", banner: { title: "Wave 3 cleared", sub: "", good: true } }).kind).toBe("good");

@@ -1,4 +1,4 @@
-"""Servers with a capacity: a pod of an autoscaled fleet (docs/game-servers.md)."""
+"""Servers with a capacity: a pod for one match (docs/game-servers.md)."""
 import json
 import threading
 
@@ -15,18 +15,22 @@ def fleet(capacity=1, draining=None, **kw):
     return mm, gs, clock
 
 
+def load(gs):
+    return {"live": len(gs.live_sessions()), "room": gs.has_room(), "busy": gs.busy(), "draining": gs.is_draining()}
+
+
 def ask(gs):
     return gs.handle_control({"Authorization": f"Bearer {gs.control_token}"}, {"creator": {"identity_id": "A"}})
 
 
 def test_one_game_then_full_then_over_for_good():
     mm, gs, _ = fleet()
-    assert gs.load() == {"capacity": 1, "live": 0, "room": True, "busy": False, "draining": False}
+    assert load(gs) == {"live": 0, "room": True, "busy": False, "draining": False}
     sid = create(gs)
     assert ask(gs) == (409, {"reason": "This server is full.", "full": True})
-    assert gs.load() == {"capacity": 1, "live": 1, "room": False, "busy": True, "draining": False}
+    assert load(gs) == {"live": 1, "room": False, "busy": True, "draining": False}
     gs.complete(sid, "A won")
-    assert gs.load() == {"capacity": 1, "live": 0, "room": False, "busy": False, "draining": True}
+    assert load(gs) == {"live": 0, "room": False, "busy": False, "draining": True}
     assert ask(gs)[0] == 409  # the next game gets a fresh server
     gs.tick()
     assert [b["draining"] for p, b in mm.calls if p == "server/heartbeat"][-1] is True
@@ -43,9 +47,9 @@ def test_a_server_can_hold_more_games():
     first, second = create(gs), create(gs)
     assert ask(gs)[1]["full"] is True
     gs.complete(first, "x")
-    assert gs.load()["room"] is True  # still one game here: its other place is free again
+    assert load(gs)["room"] is True  # still one game here: its other place is free again
     gs.complete(second, "x")
-    assert gs.load()["draining"] is True
+    assert load(gs)["draining"] is True
 
 
 def test_two_starts_at_once_only_one_gets_the_last_place():
@@ -99,7 +103,7 @@ def test_saves_still_being_written_keep_it_up():
     saving = [1]
     _, gs, _ = fleet(saving=lambda: bool(saving))
     gs.complete(create(gs), "A won")
-    assert gs.busy() and gs.load()["draining"] is True
+    assert gs.busy() and load(gs)["draining"] is True
     saving.clear()
     assert not gs.busy()
 

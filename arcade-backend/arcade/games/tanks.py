@@ -586,7 +586,7 @@ class Game(BaseGame):
 
     def _defend(self, dt):
         for q, a in self.field.turrets(dt, self.steps, self._tanks(), self._works):
-            self._shoot(q.x, q.y, a, D.TURRET_FLIES, D.TURRET[q.type][0], D.TURRET_SPEED, q.team, 0, q.id, q.target, 2)
+            self._shoot(q.x, q.y, a, q.far, D.TURRET[q.type][0], D.TURRET_SPEED, q.team, 0, q.id, q.target, 2)
 
     def _fly(self, dt):
         keep = []
@@ -601,10 +601,11 @@ class Game(BaseGame):
                 t = first_touch(x, y, ux, uy, q.tank[0], q.tank[1], D.SHOT_HIT_R)
                 if t is not None and t <= at:
                     hit, at = q, t
-            for b in self.field.things.values():  # a bomb lies there to be shot at
-                if b.kind == "bomb" and b.team != team and hit is None:
-                    t = first_touch(x, y, ux, uy, b.x, b.y, 0.6)
-                    if t is not None and t <= at:
+            own = self._hits_own(by)
+            for b in self.field.things.values() if hit is None else ():  # what lies there is shot at too, but turrets leave traps alone
+                if not b.w and (b.team != team and (by or b.kind == "bomb") or own):
+                    t = first_touch(x, y, ux, uy, b.x, b.y, D.LIES_R)
+                    if t is not None and t <= at and (b.team != team or flown + t > D.MUZZLE):  # not what its own tank stands on
                         what, at = b.id, t
             orb = None
             for c in self.cities.values() if hit is None else ():  # so does an orb on its bay
@@ -629,17 +630,26 @@ class Game(BaseGame):
                 keep.append(s)
         self.shots = keep
 
+    def _hits_own(self, by):
+        """Do this player's shots damage their own team's things? A person's do (owner: all but "terrain and city center"). Turrets
+        and bots don't take their own city apart by accident."""
+        p = self._by_n(by) if by else None
+        return p is not None and p.pid not in self.bots
+
     def _struck(self, id_, dmg, team, by):
-        """A shot ended on something solid."""
-        if id_ in self.field.things:
-            q = self.field.things[id_]
-            if self.field.hurt(id_, dmg, team):
+        """A shot ended on something that stands or lies there. Only rock and command centres take no damage."""
+        own = self._hits_own(by)
+        q = self.field.things.get(id_)
+        if q:
+            if (q.team != team or own) and self.field.hurt(id_, dmg):
                 self._burst(q)
             return
         for c in self.cities.values():
             b = c.buildings.get(id_)
-            if b and c.team != team and b.kind != "house" and not b.housed:  # without housing one hit is enough
-                self._ruin(c, id_, self._by_n(by), team)
+            if b and b.kind != "centre" and (c.team != team or own):
+                b.hp -= dmg
+                if b.hp <= 0 or c.team != team and b.kind != "house" and not b.housed:  # without housing a rival's first hit is enough
+                    self._ruin(c, id_, self._by_n(by), None if c.team == team else team)
 
     def _burst(self, q):
         self.emit("burst", th=q.kind, i=q.id)
@@ -761,7 +771,7 @@ class Game(BaseGame):
             for b in c.buildings.values():
                 if self._sees(eye, b.x + 3, b.y + 3, 4):
                     out[b.id] = [b.id, "b", KINDS.index(b.kind), D.ITEMS.index(b.item) if b.item else -1, b.x, b.y, c.team,
-                                 (1 if b.housed else 0) | (2 if b.done else 0), b.stock]
+                                 (1 if b.housed else 0) | (2 if b.done else 0) | 4 * min(2, int(3 * (1 - b.hp / D.BUILDING_HP))), b.stock]
         for q in self.field.things.values():
             if not self._sees(eye, q.x, q.y, 2):
                 continue

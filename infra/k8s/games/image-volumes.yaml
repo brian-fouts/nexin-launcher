@@ -1,0 +1,4 @@
+# kustomize's `images:` also pins images that are mounted as volumes (web.yaml)
+images:
+  - path: spec/template/spec/volumes/image/reference
+    kind: Deployment

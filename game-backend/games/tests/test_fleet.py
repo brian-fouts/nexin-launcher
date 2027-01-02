@@ -1,6 +1,4 @@
-"""Checkers as a fleet (docs/game-servers.md): the pod's settings reach the server, and the autoscaler can ask it."""
-from django.test import Client
-
+"""Checkers's servers, one per match (docs/game-servers.md): the pod's settings reach the server."""
 from games import nexin
 from nexin_game import MatchmakerClient
 
@@ -13,10 +11,9 @@ def test_the_pods_settings_reach_the_server(monkeypatch, tmp_path):
     nexin.set_for_tests(gs)
     try:
         assert gs.route == "10-42-1-5"
-        assert Client().get("/internal/load").json() == {
-            "capacity": 1, "live": 0, "room": True, "busy": False, "draining": False}
+        assert gs.has_room()
         (tmp_path / "drain").touch()
-        assert Client().get("/internal/load").json()["room"] is False
+        assert not gs.has_room()
     finally:
         nexin.set_for_tests(None)
 

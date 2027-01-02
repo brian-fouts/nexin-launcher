@@ -44,6 +44,11 @@ def _on_create(session):
     session.data["watchers"] = {}  # channel name -> watcher name (shown as "spectating")
 
 
+def _on_idle(session, seconds):
+    """The player hasn't done anything for a while (or is back: None): the message line says when the game ends."""
+    session.data["idle"] = None if seconds is None else -(-seconds // 60)
+
+
 def _saving() -> bool:
     """Plays still on their way to the database (consumers.py `_save_play`)."""
     from .consumers import _saves
@@ -53,7 +58,7 @@ def _saving() -> bool:
 def build(client: MatchmakerClient) -> GameServer:
     return GameServer(client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL,
                       control_url=settings.CONTROL_URL, players=(1, 1), watchers_max=WATCHERS_MAX, roster="locked",
-                      connect_path="/", on_create=_on_create, settings_schema=settings_schema(), lobby=LOBBY,
+                      connect_path="/", on_create=_on_create, on_idle=_on_idle, settings_schema=settings_schema(), lobby=LOBBY,
                       saving=_saving, **fleet_from_env())
 
 

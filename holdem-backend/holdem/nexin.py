@@ -25,8 +25,8 @@ def _on_create(session):
 
 
 def _on_close(session, reason):
-    """The session ended without the game deciding: nobody connected for 15 minutes, or nobody of the lineup came
-    within 60 s (F3). The table's actor sees the game ended and stops on its own."""
+    """The session ended without the game deciding: nobody connected for 5 minutes, nobody did anything for 15, or
+    nobody of the lineup came within 60 s (F3). The table's actor sees the game ended and stops on its own."""
     g = session.data.get("game")
     if g and g.state != "ended":
         g.state = "ended"
@@ -34,16 +34,25 @@ def _on_close(session, reason):
         g.dirty = True
 
 
+def _on_idle(session, seconds):
+    """No person has done anything for a while (or one is back: None): the message line says when the table closes."""
+    g = session.data.get("game")
+    minutes = None if seconds is None else -(-seconds // 60)
+    if g and g.idle != minutes:
+        g.idle = minutes
+        g.dirty = True
+
+
 def _saving() -> bool:
-    """Hands or results still on their way to the database (actor.py `_later`)."""
+    """Hands or results still on their way to the database (actor.py `_later`), or a result its table hasn't seen yet."""
     from .actor import ACTORS
-    return any(a.saving() for a in list(ACTORS.values()))
+    return any(a.saving() or a.owes_result() for a in list(ACTORS.values()))
 
 
 def build(client: MatchmakerClient) -> GameServer:
     return GameServer(client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL,
                       control_url=settings.CONTROL_URL, players=(2, 9), watchers_max=WATCHERS_MAX, roster="locked",
-                      connect_path="/", on_create=_on_create, on_close=_on_close, settings_schema=SCHEMA,
+                      connect_path="/", on_create=_on_create, on_close=_on_close, on_idle=_on_idle, settings_schema=SCHEMA,
                       lobby=LOBBY, saving=_saving, **fleet_from_env())
 
 

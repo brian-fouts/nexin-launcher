@@ -1,7 +1,7 @@
 """Which game server a new game goes to (docs/game-servers.md).
 
-A game's servers may be an autoscaled fleet: each holds `capacity` games, and a new one starts when too few have room.
-A server without a capacity (0) holds any number, and the caller's choice of server stands, as before fleets."""
+A game that starts on demand gets a new server for every match. One that runs its own: each holds `capacity` games.
+A server without a capacity (0) holds any number, and the caller's choice of server stands."""
 import logging
 
 from . import control, launch

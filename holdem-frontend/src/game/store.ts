@@ -63,7 +63,8 @@ export function reduce(s: Store, m: Msg, localNow: number = Date.now() / 1000): 
       return reactions.length === s.reactions.length && note === s.note ? s : { ...s, reactions, note };
     }
     case "closed":
-      return s.fatal ? s : { ...s, fatal: "Disconnected." };
+      // after the game its server stops a minute later: the results stay up, with nothing to complain about
+      return s.fatal || s.view?.state === "ended" ? s : { ...s, fatal: "Disconnected." };
     default:
       return s;
   }

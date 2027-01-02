@@ -1,5 +1,10 @@
 # Starts a game server for each match (starter.py, docs/game-servers.md). Two, on two Pis: games still start when one is lost.
 apiVersion: v1
+kind: Namespace
+metadata:
+  name: fleet
+---
+apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: starter
@@ -34,7 +39,7 @@ spec:
             - { containerPort: 8080, name: http }
           env:
             - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
-            - { name: NAMESPACES, value: "checkers" }  # a moved game's namespace (also its Role below)
+            - { name: NAMESPACES, value: "arcade,checkers,holdem,towerdefense" }  # a moved game's namespace (also its Role below)
             - { name: CPU_BUDGET, value: "8000" }  # of the workers' 12000m: the rest is for the launcher, updates, builds
           securityContext:
             allowPrivilegeEscalation: false
@@ -87,6 +92,24 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: starter
+  namespace: arcade
+rules:
+  - { apiGroups: [batch], resources: [cronjobs], verbs: [get, list, patch] }
+  - { apiGroups: [batch], resources: [jobs], verbs: [list, create, delete] }
+  - { apiGroups: [""], resources: [pods], verbs: [list] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: starter
+  namespace: arcade
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: starter }
+subjects: [{ kind: ServiceAccount, name: starter, namespace: fleet }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: starter
   namespace: checkers
 rules:
   - { apiGroups: [batch], resources: [cronjobs], verbs: [get, list, patch] }
@@ -98,5 +121,41 @@ kind: RoleBinding
 metadata:
   name: starter
   namespace: checkers
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: starter }
+subjects: [{ kind: ServiceAccount, name: starter, namespace: fleet }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: starter
+  namespace: holdem
+rules:
+  - { apiGroups: [batch], resources: [cronjobs], verbs: [get, list, patch] }
+  - { apiGroups: [batch], resources: [jobs], verbs: [list, create, delete] }
+  - { apiGroups: [""], resources: [pods], verbs: [list] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: starter
+  namespace: holdem
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: starter }
+subjects: [{ kind: ServiceAccount, name: starter, namespace: fleet }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: starter
+  namespace: towerdefense
+rules:
+  - { apiGroups: [batch], resources: [cronjobs], verbs: [get, list, patch] }
+  - { apiGroups: [batch], resources: [jobs], verbs: [list, create, delete] }
+  - { apiGroups: [""], resources: [pods], verbs: [list] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: starter
+  namespace: towerdefense
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: starter }
 subjects: [{ kind: ServiceAccount, name: starter, namespace: fleet }]

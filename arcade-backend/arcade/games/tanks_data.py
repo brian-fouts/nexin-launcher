@@ -17,8 +17,9 @@ VIEW_PAD = 3.0  # sent beyond the edge of it, so things are in place as they com
 # --- tank
 TANK_R = 0.95  # it is 2 tiles wide
 SPEED = 6.0
-REVERSE = 3.0
+REVERSE = 4.5
 ACCEL = 12.0  # to full speed, or to a stop, in half a second
+BRAKE = 24.0  # against the way it rolls, and backing up: a shot at a turret, then out again (owner)
 TURN = math.pi  # half a circle a second
 HEALTH = 100
 
@@ -78,16 +79,20 @@ REARM = 20.0  # what a lost factory made works again this long after it is rebui
 RAID = {"kill": 50, "building": 100}
 HEAL = 20.0  # a hospital's bay, health a second
 
-# damage, health, every type: 10 tiles of range, a shot per half second, 20 tiles/s
+# damage, health. Every type: a shot per half second, 20 tiles/s. They reach further than any tank gun (owner: "it should not be
+# possible to stand outside of the range and attack it"): the longest is 11 + MUZZLE + 1.42, to the corner of a turret. Someone who
+# comes into range has WAKES seconds while it aims: time to drive in, fire one shot and back out
 TURRET = {"base": (10, 200), "plasma": (20, 400), "sleeper": (5, 100)}
-TURRET_RANGE, TURRET_EVERY, TURRET_SPEED, TURRET_FLIES = 10.0, 0.5, 20.0, 15.0
+TURRET_RANGE, TURRET_EVERY, TURRET_SPEED, TURRET_WAKES = 14.0, 0.5, 20.0, 1.0
 TURRET_NEAR = 12.0  # of the middle of one of your own buildings
 WALLS_MAX, MINES_MAX, DFGS_MAX = 60, 20, 10  # the turrets: see EXIST
 SLEEPER_SHOWS = 3.0
 WALL_HP = 300
+BUILDING_HP = 600  # a gun takes its time over one (24 lasers, 12 s), a bomb doesn't; without housing a rival's first hit is enough
+LIES_R = 0.6  # a shot that passes this close to the middle of a bomb, mine or DFG hits it
 BLOCK = 2  # turrets and walls are square, this many tiles wide: one square of the buildings' grid, though they stand on none
-LASER = {"dmg": 25, "every": 0.5, "range": 13.0, "speed": 28.0}
-ROCKETS = {"dmg": 40, "every": 0.6, "range": 14.0, "speed": 24.0}
+LASER = {"dmg": 25, "every": 0.5, "range": 11.0, "speed": 28.0}
+ROCKETS = {"dmg": 40, "every": 0.6, "range": 11.0, "speed": 24.0}
 ORB_SLOW = 0.75  # a tank that carries the orb drives this fast, forwards and backwards
 ORB_R = 0.9
 ORB_HITS = 3  # rival hits that destroy an orb waiting on its bay

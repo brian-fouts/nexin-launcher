@@ -3,7 +3,7 @@ Hold'em over WebSocket (docs/holdem-architecture.md §3). Connect: /ws/holdem/?t
 launcher) decides who you are and whether you play or watch. Every game comes from the launcher lobby's lineup
 (docs/matchmaker-spec.md §13): no waiting table and no Start here; the SDK seats only the lineup's players and ends the
 session "game abandoned" if none of them connects within 60 s. Client messages: act, sit_in, sit_out, show, chat,
-tease, emote, rematch, ping. Server messages: hello, state, chat, tease, emote, error, notice, ended, redirect.
+tease, emote, rematch, here, ping. Server messages: hello, state, chat, tease, emote, error, notice, ended, redirect.
 """
 import asyncio
 import logging
@@ -64,5 +64,9 @@ class HoldemConsumer(AsyncJsonWebsocketConsumer):
             t = content.get("t")
             if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 2 ** 53:
                 await self.send_json({"type": "pong", "t": t})
+            return
+        nexin.get().acted(self.seat)
+        if content.get("type") == "here":  # a click somewhere on the page: somebody is at the table
+            await self.actor.flush()
             return
         await self.actor.command(self, content)

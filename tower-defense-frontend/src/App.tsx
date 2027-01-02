@@ -6,6 +6,7 @@ import {
   type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
   type Priority,
 } from "./game/protocol";
+import { idleText, watchHere } from "./game/here";
 import { LOST_TEXT, afterNoTicket, dropTicket, nav } from "./game/rejoin";
 import { boostText, buildBlocker, formatClock, formatNumber, levelPower, levelRange, levelTwins, monsterEffects, moveDirection, STREAM_ATTACKS } from "./game/rules";
 
@@ -37,6 +38,7 @@ export default function App({ notice = "" }: { notice?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<World | null>(null);
+  const sendRef = useRef<(m: ClientMessage) => void>(() => {});
   const wsRef = useRef<WebSocket | null>(null);
   const bufferRef = useRef(new SnapshotBuffer());
   const keysRef = useRef(new Set<string>());
@@ -85,6 +87,9 @@ export default function App({ notice = "" }: { notice?: string }) {
   // in a match: the player, connected, before game over (the first countdown counts)
   const inMatch = isPlayer && conn !== "closed" && snap?.phase !== "over";
   useEffect(() => { guardRef.current?.setInMatch(inMatch); }, [inMatch]);
+  const idleRef = useRef(false);
+  idleRef.current = snap?.idle != null;
+  useEffect(() => inMatch ? watchHere(() => sendRef.current({ type: "here" }), () => idleRef.current) : undefined, [inMatch]);
   useEffect(() => { guardRef.current?.setPlayView(hello ? hostRef.current : null); }, [hello]);
   const setSelection = (s: Selection) => {
     selectionRef.current = s;
@@ -138,7 +143,7 @@ export default function App({ notice = "" }: { notice?: string }) {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }, []);
-
+  sendRef.current = send;
 
   // ------------------------------------------------------------------------------- connection
   useEffect(() => {
@@ -396,7 +401,8 @@ export default function App({ notice = "" }: { notice?: string }) {
   // a lost connection is a line in the message slot with a launcher link, never a screen over the map (spec §15)
   const lost = conn === "closed" && snap?.phase !== "over";
   const msgNow = messageNow({ toast: toastNow, count, countWave: snap?.endless ? "Endless wave" : `Wave ${snap?.level ?? 1}`,
-    banner: banner && snap?.phase !== "over" ? banner : null, lost: lost ? LOST_TEXT : null });
+    banner: banner && snap?.phase !== "over" ? banner : null, lost: lost ? LOST_TEXT : null,
+    idle: conn === "closed" ? null : idleText(snap?.idle, isPlayer) });
 
   // ------------------------------------------------------------------------------------ render
   if (conn === "no-ticket") {

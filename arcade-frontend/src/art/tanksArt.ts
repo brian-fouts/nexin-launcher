@@ -122,6 +122,9 @@ export class TanksArt {
     else if (b.kind === "factory" && b.stock) { const k = Math.min(8, b.stock); for (let i = 0; i < k; i++) this.put(g, "items-bay", ITEM_FRAMES.indexOf(b.item!), x + (i - (k - 1) / 2) * 0.68, y + 2 + (spin(b.x, i) - 0.5) * 0.3); }
     if (!on) this.put(g, `${n}-dark`, look, x, y);
     else if (b.kind === "factory" && s.smoke) { const c = s.smoke[look]; this.put(g, "fx-chimney", Math.floor(t * 10 + b.id * 7) % 24, x + c[0] * px, y + c[1] * px); }
+    // shot at: it burns in one place, then in three, before it falls
+    const fires = b.hurt ? (b.hurt > 1 ? 3 : 1) : 0;
+    for (let i = 0; i < fires; i++) this.put(g, "fx-damage", Math.floor(t * 12 + b.id * 5 + i * 7) % 24, x + [-1.5, 1.6, 0.2][i], y + [-1.5, -0.6, 0.7][i]);
   }
   /** A turret's foot; its head goes over the tanks beside it. */
   foot(g: CanvasRenderingContext2D, p: Placed) { this.put(g, "turret-base", p.type, p.x, p.y, 0, p.team); }

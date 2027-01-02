@@ -221,59 +221,38 @@ def test_client_refreshes_token_once_on_401():
     assert calls == ["auth/app-token/", "x", "auth/app-token/", "x"]
 
 
-# ------------------------------------------------------------- release-based deploys (feedback 2026-12-08 step 16)
-def release_env(tmp_path, release="abc123def456"):
+# ------------------------------------------------------------- a server told to stop
+def drain_env(tmp_path):
     mm = FakeMatchmaker()
-    current = tmp_path / "current"
+    stop = tmp_path / "stop"
     gs = GameServer(MatchmakerClient("http://mm", "app", "secret", transport=mm), name="Chonk Sticks",
                     frontend_url="https://arcade.loki-console.com/chonk-sticks", control_url="http://a:8030/internal/x/",
-                    players=(1, 4), clock=Clock(), release=release,
-                    draining=srv.draining_from_file(release, str(current)))
-    return mm, gs, current
+                    players=(1, 4), clock=Clock(), draining=srv.draining_when_exists(str(stop)))
+    return mm, gs, stop
 
 
-def test_draining_from_file(tmp_path):
-    f = tmp_path / "current"
-    d = srv.draining_from_file("aaa", str(f))
-    assert d() is False  # no file yet: serve
-    f.write_text("aaa\n")
-    assert d() is False  # we are the newest
-    f.write_text("bbb")
-    assert d() is True  # a newer release took over
-    f.write_text("")
-    assert d() is False
-    assert srv.draining_from_file("", str(f))() is False  # no release of our own: never drains
-
-
-def test_release_rides_in_the_connect_params(tmp_path):
-    _, gs, _ = release_env(tmp_path)
-    status, body = gs.handle_control({"Authorization": f"Bearer {gs.control_token}"}, {"creator": {"identity_id": "A"}})
-    assert status == 201 and body["connect"]["params"] == {"r": "abc123def456"}
-
-
-def test_no_release_no_params(env):
+def test_no_route_no_params(env):
     _, gs, _ = env
     status, body = gs.handle_control({"Authorization": f"Bearer {gs.control_token}"}, {"creator": {"identity_id": "A"}})
     assert body["connect"]["params"] == {}
 
 
 def test_register_and_heartbeat_report_draining(tmp_path):
-    mm, gs, current = release_env(tmp_path)
-    current.write_text("abc123def456")
+    mm, gs, stop = drain_env(tmp_path)
     gs.tick()
     reg = next(b for p, b in mm.calls if p == "server/register")
-    assert reg["release"] == "abc123def456" and reg["draining"] is False
+    assert reg["draining"] is False
     assert [b["draining"] for p, b in mm.calls if p == "server/heartbeat"] == [False]
-    current.write_text("fff000fff000")
+    stop.touch()
     gs.tick()
     assert [b["draining"] for p, b in mm.calls if p == "server/heartbeat"] == [False, True]
 
 
 def test_draining_server_keeps_its_sessions(tmp_path):
-    mm, gs, current = release_env(tmp_path)
+    mm, gs, stop = drain_env(tmp_path)
     gs.tick()
     sid = create(gs)
-    current.write_text("fff000fff000")
+    stop.touch()
     gs.tick()
     assert gs.is_draining() and [s.session_id for s in gs.live_sessions()] == [sid]
     assert [s["session_id"] for s in gs.snapshot()] == [sid]
@@ -286,27 +265,16 @@ def test_broken_drain_check_never_stops_the_game(env):
 
 
 def test_write_status_lists_live_sessions(tmp_path):
-    mm, gs, _ = release_env(tmp_path)
+    mm, gs, _ = drain_env(tmp_path)
     gs.tick()
     sid = create(gs)
     gs.join(mm.ticket("Ann", sid))
     done = create(gs)
     gs.complete(done, "x")
     out = tmp_path / "status.json"
-    srv.write_status(str(out), [gs], release="abc123def456", draining=True, clock=lambda: 5.0)
+    srv.write_status(str(out), [gs], draining=True, clock=lambda: 5.0)
     import json
     data = json.loads(out.read_text())
-    assert data == {"release": "abc123def456", "draining": True, "updated": 5.0, "busy": True, "sessions": [
+    assert data == {"draining": True, "updated": 5.0, "busy": True, "sessions": [
         {"game": "Chonk Sticks", "session_id": sid, "state": "waiting", "players": ["Ann"], "connected": 1}]}
     assert not (tmp_path / "status.json.tmp").exists()
-
-
-def test_singleton_games_cannot_opt_in_to_releases():
-    """CTO A3: the matchmaker replaces a singleton game's other servers on registration (it would drop a draining
-    release's world), so release-based deploys are refused for singletons until that changes."""
-    with pytest.raises(ValueError):
-        GameServer(MatchmakerClient("http://mm", "a", "s", transport=FakeMatchmaker()), name="World",
-                   frontend_url="https://x.loki-console.com", control_url="http://x/", players=(1, 50),
-                   mode="singleton", release="abc123def456")
-    GameServer(MatchmakerClient("http://mm", "a", "s", transport=FakeMatchmaker()), name="World",
-               frontend_url="https://x.loki-console.com", control_url="http://x/", players=(1, 50), mode="singleton")
