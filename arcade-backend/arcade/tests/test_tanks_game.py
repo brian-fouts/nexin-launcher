@@ -286,6 +286,97 @@ def test_a_bomb_destroys_a_housed_building_but_never_the_command_centre():
     assert c.centre.id in c.buildings
 
 
+def stands(g, item, x, y, team):
+    """A thing of `team` with its middle at (x, y)."""
+    return g.field.put(item, (x, y, 0.0, 0.0), team, "nobody", (x, y))[0]
+
+
+@pytest.mark.parametrize("team", [0, 1])
+def test_a_gun_destroys_everything_that_was_placed_whoever_placed_it(team, monkeypatch):
+    """Owner: items, bombs, mines, turrets, buildings and walls; only terrain and command centres take no damage."""
+    monkeypatch.setattr(Game, "_works", lambda *_: False)  # the turrets are silent
+    monkeypatch.setattr(D, "BOMB_FUSE", 99.0)
+    for gun in ("laser", "rocket"):
+        for item in ("bomb", "mine", "dfg", "wall", "base", "plasma", "sleeper"):
+            g = game(1)
+            put(g, "p1", 95, 90, -math.pi / 2)
+            give(g, "p1", gun)
+            q = stands(g, item, 95, 82, team)
+            run(g, 12, p1=D.FIRE | D.ROCKET)
+            assert q.id not in g.field.things and heard(g, "burst", th="turret" if item in D.TURRETS else item), (gun, item)
+
+
+def test_a_gun_destroys_buildings_with_housing_too_but_never_a_command_centre():
+    g = game(1)
+    c = rich(g)
+    b = build(g, "factory", "wall")
+    give(g, "p1", "laser")
+    put(g, "p1", 98, 83, -math.pi / 2)
+    was = c.coins
+    run(g, 5, p1=D.FIRE)
+    assert b.housed and 0 < b.hp < D.BUILDING_HP
+    assert [r[7] >> 2 for r in g._rows(g.players["p1"], g._eye("p1")).values() if r[0] == b.id] == [1]  # the page shows it burn
+    run(g, 8, p1=D.FIRE)
+    assert b.id not in c.buildings and c.coins - was < 200 and g.players["p1"].razed == 0  # your own earns nothing
+    put(g, "p1", c.centre.x + 3, c.centre.y + 9, -math.pi / 2)
+    run(g, 20, p1=D.FIRE)
+    assert c.centre.id in c.buildings
+
+
+def test_turrets_and_bots_never_damage_their_own_city(monkeypatch):
+    g = game(1)
+    c = rich(g)
+    b, w = build(g, "factory", "wall"), stands(g, "wall", 90, 90, 0)
+    me = g.players["p1"]
+    g.bots.add("p1")
+    for by in (0, me.n):
+        for id_ in (b.id, w.id):
+            for _ in range(99):
+                g._struck(id_, 25, 0, by)
+    assert b.hp == D.BUILDING_HP and w.hp == D.WALL_HP
+
+
+def peek(g, q, late):
+    """Look straight at it, move into range, one shot, back up `late` seconds after it, and again."""
+    p = g.players["p1"]
+    out, hurt, was = None, 0, p.hp
+    for _ in range(60 * D.TICK):
+        d = q.y - p.tank[1]
+        keys = 0
+        if out is None and d <= 13.4 and p.cd <= 0:
+            keys, out = D.FIRE, g.t + late
+        if out is not None and g.t >= out - 1e-9:
+            keys |= D.BACK if d < 14.7 else 0
+            if d >= 14.6:
+                out = None
+        elif d > 13.2:
+            keys |= D.FWD
+        p.queue.append((0, keys))
+        g.step(D.DT)
+        hurt, was, p.hp = hurt + was - p.hp, D.HEALTH, D.HEALTH
+        if q.id not in g.field.things:
+            return hurt
+    raise AssertionError("it still stands")
+
+
+def test_one_shot_and_back_out_beats_a_turret_and_standing_there_does_not(monkeypatch):
+    """Owner: look straight at it, move forward into range, fire 1 shot, back up immediately, repeat."""
+    monkeypatch.setattr(Game, "_works", lambda *_: True)
+
+    def raid():
+        g = game(1)
+        put(g, "p1", 176, 150, math.pi / 2)
+        give(g, "p1", "laser")
+        monkeypatch.setattr(g.map, "at", lambda x, y: 0)
+        return g, stands(g, "base", 176, 166, 1)
+    assert peek(*raid(), 0.0) == 0
+    assert peek(*raid(), 0.4) >= 40  # too late
+    g, q = raid()
+    put(g, "p1", 176, 153, math.pi / 2)
+    run(g, 7, p1=D.FIRE)
+    assert g.players["p1"].tank is None or g.players["p1"].hp <= 40 or g.players["p1"].foot
+
+
 def test_a_turret_tricked_into_shooting_its_own_team_is_the_rivals_kill():
     g = game(6)
     a, foe = g.players["p1"], g.players["p2"]

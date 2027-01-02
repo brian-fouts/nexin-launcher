@@ -36,13 +36,13 @@ def shoot(f, tank, keys, seconds=8.0):
     for i in range(round(seconds * D.TICK)):
         s = drive.drive(f.ground, *s, keys(i * D.DT))
         for _, a in f.turrets(D.DT, i, [(1, 1, s[0], s[1], s[3] * math.cos(s[2]), s[3] * math.sin(s[2]))], ALWAYS):
-            shots.append([q.x, q.y, math.cos(a), math.sin(a), 0.0])
+            shots.append([q.x, q.y, math.cos(a), math.sin(a), 0.0, q.far])
         for b in list(shots):
             go = D.TURRET_SPEED * D.DT
             t = max(0.0, min(go, (s[0] - b[0]) * b[2] + (s[1] - b[1]) * b[3]))
             hit = math.hypot(b[0] + b[2] * t - s[0], b[1] + b[3] * t - s[1]) <= 1.0
             b[0], b[1], b[4] = b[0] + b[2] * go, b[1] + b[3] * go, b[4] + go
-            if hit or b[4] >= D.TURRET_FLIES:
+            if hit or b[4] >= b[5]:
                 shots.remove(b)
                 over, hits = over + 1, hits + hit
     return over, hits
@@ -60,23 +60,23 @@ def test_a_tank_that_takes_no_evasive_action_is_hit_by_every_shot():
         q = turret(f)
         assert (q.x, q.y) == (0, 0)
         a, off = rng.uniform(-math.pi, math.pi), rng.uniform(-8.5, 8.5)
-        x, y = -math.cos(a) * 14 - math.sin(a) * off, -math.sin(a) * 14 + math.cos(a) * off
+        x, y = -math.cos(a) * 18 - math.sin(a) * off, -math.sin(a) * 18 + math.cos(a) * off
         over, hits = shoot(f, (x, y, a, D.SPEED), lambda t: 1, 6.0)
         assert over > 0 and over == hits
 
 
-def test_weaving_near_the_edge_of_its_range_makes_it_miss():
+def test_stopping_and_starting_near_the_edge_of_its_range_makes_it_miss():
     f = field()
     turret(f)
-    over, hits = shoot(f, (9.0, -9.0, math.pi / 2, D.SPEED), lambda t: 1 | (4 if int(t / 0.45) % 2 else 8), 4.0)
+    over, hits = shoot(f, (12.5, -3.0, math.pi / 2, D.SPEED), lambda t: 2 if int(t / 0.4) % 2 else 1, 5.0)
     assert hits < over
 
 
 def test_two_shots_a_second_at_the_nearest_rival_it_can_reach():
     f = field()
     q = turret(f)
-    foes = [(1, 1, 8.0, 0.0, 0, 0), (2, 1, 0.0, 6.0, 0, 0), (3, 0, 2.5, 0.0, 0, 0), (4, 1, 0.0, -11.0, 0, 0)]
-    shots = [s for i in range(300) for s in f.turrets(D.DT, i, foes, ALWAYS)]
+    foes = [(1, 1, 8.0, 0.0, 0, 0), (2, 1, 0.0, 6.0, 0, 0), (3, 0, 2.5, 0.0, 0, 0), (4, 1, 0.0, -14.5, 0, 0)]
+    shots = [s for i in range(330) for s in f.turrets(D.DT, i, foes, ALWAYS)]
     assert 19 <= len(shots) <= 21 and q.target == 2
     f.block(900, (-3, 3, 6, 1))
     for i in range(10):
@@ -86,12 +86,29 @@ def test_two_shots_a_second_at_the_nearest_rival_it_can_reach():
     assert not [s for i in range(30) for s in f.turrets(D.DT, i, foes, ALWAYS)]
 
 
+def test_no_gun_reaches_a_turret_from_outside_its_range():
+    for gun in (D.LASER, D.ROCKETS):
+        assert gun["range"] + D.MUZZLE + math.hypot(D.BLOCK, D.BLOCK) / 2 < D.TURRET_RANGE
+
+
+def test_a_turret_takes_a_second_to_aim_at_somebody_new_and_none_to_change_over():
+    f = field()
+    turret(f)
+    near, far = (1, 1, 9.0, 0.0, 0, 0), (2, 1, 0.0, 12.0, 0, 0)
+    first = next(i for i in range(99) if f.turrets(D.DT, i, [far], ALWAYS))
+    assert 0.9 <= first * D.DT <= D.TURRET_WAKES + 0.25
+    assert sum(len(f.turrets(D.DT, i, [far, near], ALWAYS)) for i in range(60)) == 4
+    for i in range(6):
+        f.turrets(D.DT, i, [], ALWAYS)
+    assert not [s for i in range(25) for s in f.turrets(D.DT, i, [near], ALWAYS)]
+
+
 def test_a_switched_off_turret_is_silent_and_a_sleeper_shows_for_three_seconds():
     f = field()
     q = turret(f, "sleeper")
     foe = [(1, 1, 5.0, 0.0, 0, 0)]
     assert not [s for i in range(60) for s in f.turrets(D.DT, i, foe, lambda *_: False)] and q.shown == 0
-    for i in range(20):
+    for i in range(40):
         f.turrets(D.DT, i, foe, ALWAYS)
     assert q.shown > 2
     for i in range(91):
@@ -179,12 +196,14 @@ def test_a_bomb_takes_the_building_it_touches_and_the_walls_beside_it_after_five
     assert q is b and hit == [1, w.id] and mine.id in f.things
 
 
-def test_three_hits_disarm_a_bomb_and_your_own_shots_do_nothing():
+def test_three_hits_disarm_a_bomb_one_sets_off_a_mine_and_a_wall_takes_its_health():
     f = field()
     b, _ = f.put("bomb", (0.0, 0.0, 0.0, 0.0), 1, "b")
-    assert not f.hurt(b.id, 20, 1) and [f.hurt(b.id, 20, 0) for _ in range(3)] == [False, False, True] and not f.things
+    assert [f.hurt(b.id, 20) for _ in range(3)] == [False, False, True] and not f.things
+    for trap in ("mine", "dfg"):
+        assert f.hurt(f.put(trap, (0.0, 0.0, 0.0, 0.0), 1, "b")[0].id, 20) and not f.things
     w, _ = f.put("wall", (0.0, 0.0, 0.0, 0.0), 0, "a")
-    assert [f.hurt(w.id, 20, 1) for _ in range(15)].index(True) == 14 and not f.solids and not f.squares
+    assert [f.hurt(w.id, 20) for _ in range(15)].index(True) == 14 and not f.solids and not f.squares
 
 
 def test_the_first_solid_on_a_line_stops_it():
