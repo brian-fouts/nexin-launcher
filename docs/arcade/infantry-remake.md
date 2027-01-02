@@ -100,14 +100,21 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 ## Rules: the infiltrator
 
 - **Invisibility, not shadows.** Light and dark never hide anyone. An invisible infiltrator is unseen by enemies
-  anywhere, in the open too; teammates still see them (*default*).
+  anywhere, in the open too, except by the shimmer and sensor below; teammates still see them (*default*).
 - **From behind:** they can walk up to someone unseen and attack from behind, for much more damage than from the
   front (*default*).
 - **Plasma sniper:** reaches much further than any other weapon, and fires slowly (*default*). The bolt can be seen in
   flight, so it can still be dodged by strafing (*default*).
 - Attacking ends the invisibility for a moment (*default*). Staying invisible drains the energy bar (*default*), so it
   has to be planned. Being hit also shows them briefly (*default*).
-- Turrets and bots can't see an invisible infiltrator either (*default*).
+- **Shimmer:** up close, every player sees a faint shimmer where an invisible infiltrator is (owner). Only in front of
+  the soldier, not behind (*default*), so sneaking up from behind still works. No marker, name or sound goes with it
+  (*default*).
+- **Sensor:** engineers can build one (owner). It shows infiltrators near it to the engineer's whole team, and that
+  team's turrets can then shoot them (*default*). Enemies can see it and destroy it, from outside its reach too
+  (*default*). It has weight and a price like other parts (*default*).
+- Without a sensor, turrets can't see an invisible infiltrator. Bots notice the shimmer only where a player would
+  (*default*).
 
 ## Look
 
@@ -203,7 +210,7 @@ our *proposal*:
 | Rifleman | the all-rounder, and the best choice when playing alone |
 | Heavy | slow and armoured; big guns and rockets against turrets and vehicles |
 | Medic | heals living teammates; can't bring back the dead |
-| Engineer | builds and repairs turrets, barricades and vehicles, which is how a base gets held |
+| Engineer | builds and repairs turrets, sensors, barricades and vehicles, which is how a base gets held |
 | Infiltrator | turns invisible; attacks from behind unseen, or snipes with a plasma weapon from very far away |
 | Jump trooper (later) | hops over walls |
 
@@ -231,6 +238,8 @@ our *proposal*:
   > considerably slower. exceed it by too much and you cant move at all"
 - 2027-01-02, last questions 1/3, holding a flag:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
+- 2027-01-02, last questions 2/3, catching an infiltrator:
+  > "Shimmer and sensor. Faint shimmer up close for everyone, plus a sensor engineers can build"
 
 ## Rules: carrying a flag
 
