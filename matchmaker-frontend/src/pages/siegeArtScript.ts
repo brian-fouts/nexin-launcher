@@ -29,6 +29,37 @@ export function builtAt(a: BuiltAction | null, t: number): { done: number; healt
   if (a === 'damage') return { done: 1, health: t < 0.6 ? 1 : t < 2.6 ? 0.5 : t < 5 ? 0.2 : Math.min(1, 0.2 + (t - 5) * 0.25), work: t > 5 && t < 8.2, dead: false }
   return { done: 1, health: 1, work: false, dead: a === 'destroy' && t > 0.5 && t < 7.4 }
 }
+/** what the armoured car's entry plays: it drives by itself, as with the keys of somebody at the wheel */
+export const CAR_GAITS = ['drive', 'reverse'] as const
+export const CAR_ACTIONS = ['build', 'steal', 'fire', 'damage', 'destroy'] as const
+export type CarAction = (typeof CAR_ACTIONS)[number]
+export const CAR_S: Record<CarAction, number> = { build: 20, steal: 8, fire: 5, damage: 9, destroy: 8 }
+export const CAR_LABELS: Record<string, string> = { drive: 'Drive, turn and brake', reverse: 'Forward, brake, reverse', idle: 'Engine running', build: 'Build it in the workshop', steal: 'Get in, get out, stolen', fire: 'Turn the gun and fire', damage: 'Damaged, then repaired', destroy: 'Destroyed' }
+/** m/s, m/s² and rad/s: the car of this entry; the top speed is the game's (docs/arcade/nexin-siege-balance.md section 7) */
+export const CAR_MOVE = { top: 11, back: 5, pull: 9, brake: 20, turn: 1.8 } as const
+export type Driven = { x: number; y: number; a: number; v: number }
+/** one step at the wheel: gas -1 to 1 (against the way it goes it brakes), steer -1 to 1 */
+export function carStep(c: Driven, dt: number, gas: number, steer: number): void {
+  const m = CAR_MOVE, want = gas > 0 ? gas * m.top : gas * m.back, rate = gas === 0 ? 5 : want * c.v < 0 || Math.abs(want) < Math.abs(c.v) ? m.brake : m.pull
+  c.v += Math.sign(want - c.v) * Math.min(Math.abs(want - c.v), rate * dt)
+  c.a += steer * m.turn * dt * Math.min(1, Math.abs(c.v) / 4) * Math.sign(c.v || 1); c.x += Math.cos(c.a) * c.v * dt; c.y += Math.sin(c.a) * c.v * dt
+}
+/** where it drives round, half on earth and half on steel: metres; it brakes hard before every other corner */
+export const LAP: readonly (readonly [number, number])[] = [[9, -7], [13, 1], [8, 8], [-6, 7], [-12, 0], [-7, -8]]
+export function lapKeys(c: Driven, next: number): { next: number; gas: number; steer: number } {
+  let [x, y] = LAP[next]; if (Math.hypot(x - c.x, y - c.y) < 3) { next = (next + 1) % LAP.length; [x, y] = LAP[next] }
+  const d = Math.atan2(y - c.y, x - c.x) - c.a, off = Math.atan2(Math.sin(d), Math.cos(d)), near = Math.hypot(x - c.x, y - c.y) < 5
+  return { next, steer: Math.max(-1, Math.min(1, off * 2.5)), gas: Math.abs(off) > 0.9 || (near && next % 2 > 0) ? 0.35 : 1 }
+}
+/** who sits where, how far built and how whole, at second `t` of an action of the car's */
+export function carAt(a: CarAction | null, t: number): { done: number; paid: number; health: number; crew: 'own' | 'enemy' | null; driver: boolean; gunner: boolean; thief: boolean; work: boolean; dead: boolean } {
+  const o = { done: 1, paid: 1, health: 1, crew: 'own' as 'own' | 'enemy' | null, driver: true, gunner: true, thief: false, work: false, dead: false }
+  if (a === 'build') { const done = Math.min(1, t / 18); return { ...o, done, paid: Math.min(1, t / 15), crew: null, driver: false, gunner: false, work: done < 1 } }
+  if (a === 'steal') { const own = t > 0.8 && t < 3.2, thief = t > 4.2 && t < 7.4; return { ...o, driver: own, gunner: false, thief, crew: own ? 'own' : thief ? 'enemy' : null } }
+  if (a === 'damage') return { ...o, health: t < 0.6 ? 1 : t < 2.4 ? 0.5 : t < 3.8 ? 0.28 : t < 5.4 ? 0.12 : Math.min(1, 0.12 + (t - 5.4) * 0.3), driver: false, gunner: true, work: t > 5.4 && t < 8.4 }
+  if (a === 'destroy') { const dead = t > 0.5 && t < 7.4; return { ...o, health: t < 0.5 ? 0.12 : 1, dead, crew: t < 0.5 ? 'own' : null, driver: t < 0.5, gunner: t < 0.5 } }
+  return o
+}
 /** how far over his limit, and how fast he still goes: m = 0.5 - over, nothing from half over (docs/arcade/nexin-siege-balance.md) */
 export const OVER = { loaded: 0.15, stuck: 0.6 } as const
 

@@ -511,3 +511,25 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     heavy cloth slowed to 0.7, low-passed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_unveil1.mp3: "Fabric Flapping" by IENBA, https://freesound.org/s/701647/, CC0 + "Bag Sounds, Movement, Searching, Zipper,.wav" by The_Runner_01, https://freesound.org/s/554445/, CC0
     heavy cloth slowed to 0.78, low-passed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_carstart1.mp3: "121031 Truck engine start, pull away on urban residential street, Toronto.wav" by TRP, https://freesound.org/s/616811/, CC0 + "FORD LTL 9000_engine start and idle.wav" by YellowJacketStudios, https://freesound.org/s/435656/, CC0
+    two truck engines starting, slowed to 0.85-0.9, low-passed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_caridle.mp3: "121031 Truck engine start, pull away on urban residential street, Toronto.wav" by TRP, https://freesound.org/s/616811/, CC0 + "FORD LTL 9000_engine start and idle.wav" by YellowJacketStudios, https://freesound.org/s/435656/, CC0
+    two truck engines standing, slowed to 0.8-0.95, low-passed at 900 Hz; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_cardrive.mp3: "Driving Tank Engine.flac" by qubodup, https://freesound.org/s/187676/, CC0 + "auto car driving on gravel ext deep bassy.flac" by kyles, https://freesound.org/s/637162/, CC0
+    a tank engine slowed to 0.8, low-passed at 620 Hz, tyres on gravel under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_cargun1.mp3: BigSoundBank #2853 Rifle: Shot #1, Joseph Sardin, CC0 + BigSoundBank #2854 Rifle: Shot #2, Joseph Sardin, CC0 + "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0
+    one rifle shot slowed to 0.5 on the push of a blast; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_cargun2.mp3: BigSoundBank #2853 Rifle: Shot #1, Joseph Sardin, CC0 + BigSoundBank #2854 Rifle: Shot #2, Joseph Sardin, CC0 + "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0
+    one rifle shot slowed to 0.5 on the push of a blast; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_skid1.mp3: "auto car or van stop brake skid gravel short.flac" by kyles, https://freesound.org/s/637161/, CC0 + "auto car driving on gravel ext deep bassy.flac" by kyles, https://freesound.org/s/637162/, CC0
+    tyres braking on gravel slowed to 0.62 and more gravel under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_hatch1.mp3: "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
+    a heavy steel door and a boot on steel; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_carwreck1.mp3: "Explosion, Medium Blast" by Kinoton, https://freesound.org/s/516914/, CC0 + "rpg launcher  three shots.wav" by klangfabrik, https://freesound.org/s/249298/, CC0 + "S37-27 Various side swipes and metallic crashes; fire or steam.wav" by craigsmith, https://freesound.org/s/675850/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    a blast and steel crashing, slowed to 0.5-0.78, a great door far under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_work1.mp3: "Impact wrench in the open air" by jacekksiazek, https://freesound.org/s/397932/, CC0 + "S31-15 Shooting gallery; hitting metal targets.wav" by craigsmith, https://freesound.org/s/675951/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    an impact wrench slowed to 0.62, a struck plate and a door's weight under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_work2.mp3: "Angle Grinder" by lextrack, https://freesound.org/s/273722/, CC0 + "S31-15 Shooting gallery; hitting metal targets.wav" by craigsmith, https://freesound.org/s/675951/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    an angle grinder slowed to 0.16 and low-passed at 900 Hz, a struck plate and a door's weight under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_work3.mp3: "Hammer, metal" by 16GPanskaToman_Kristian, https://freesound.org/s/496264/, CC0 + "S31-15 Shooting gallery; hitting metal targets.wav" by craigsmith, https://freesound.org/s/675951/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
+    two hammer blows slowed to 0.75, each with a struck plate and a door's weight; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)

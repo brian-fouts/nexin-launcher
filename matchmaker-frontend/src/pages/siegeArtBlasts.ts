@@ -18,8 +18,8 @@ export class SiegeBlasts {
   private fan: THREE.Mesh; private pos: THREE.BufferAttribute; private how: THREE.BufferAttribute
   private age = new Float32Array(BLASTS).fill(9); private bi = 0
   private puffs: THREE.Mesh; private at: THREE.InstancedBufferAttribute; private look: THREE.InstancedBufferAttribute
-  // x, z, size, grey, alpha, age, life
-  private p = new Float32Array(PUFFS * 7); private pi = 0
+  // x, z, size, grey, alpha, age, life, height
+  private p = new Float32Array(PUFFS * 8); private pi = 0
   private shade = new Float32Array(32 * 4); private sn = 0
   private seed = 5
 
@@ -56,7 +56,7 @@ void main() { float t = vH.z / ${BLAST_S.toFixed(2)}, r = length(vH.xy), a = ata
       transparent: true, depthWrite: false,
       vertexShader: 'attribute vec4 at; attribute vec2 look; varying vec2 vP; varying vec2 vL; varying float vS; void main() { vP = position.xz; vL = look; vS = at.x * 7. + at.z * 3.; gl_Position = projectionMatrix * viewMatrix * vec4(at.xyz + position * at.w, 1.); }',
       fragmentShader: `varying vec2 vP; varying vec2 vL; varying float vS; ${NOISE}
-void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard; gl_FragColor = vec4(vec3(vL.x), a);
+void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard; gl_FragColor = vec4(vL.x > 1. ? vec3(.42, .29, .19) * (vL.x - .5) : vec3(vL.x), a);
 #include <colorspace_fragment>
 }`.replace('void main()', 'float look_() { float r = length(vP); return vL.x < .03 ? 1. - smoothstep(.55, 1., r) : (1. - smoothstep(.25, .95, r + (n2(vP * 2.3 + vS) - .5) * .5)); }\nvoid main()') }))
     this.puffs.renderOrder = 3
@@ -77,8 +77,8 @@ void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard;
     this.pos.needsUpdate = this.how.needsUpdate = true
     for (let i = 0; i < 7; i++) { const a = this.r() * 6.283, d = Math.sqrt(this.r()) * r * 0.55; this.puff(x + Math.cos(a) * d, 0, z + Math.sin(a) * d, 0.4 + this.r() * 0.35, 0.16, 0.3, 0.8) }
   }
-  /** a little smoke at a height: seen where it is, but drawn on the floor, under everybody */
-  puff(x: number, y: number, z: number, size: number, grey = 0.55, alpha = 0.4, life = PUFF_S): void { this.p.set([x, z - y * UP_SCREEN, size, grey, alpha, 0, life], (this.pi++ % PUFFS) * 7) }
+  /** a little smoke at a height: seen where it is, but drawn on the floor, under everybody. A grey over 1 is dust, the earth's colour. `over`: really up there, so the car it rises from doesn't cover it */
+  puff(x: number, y: number, z: number, size: number, grey = 0.55, alpha = 0.4, life = PUFF_S, over = false): void { this.p.set([x, over ? z : z - y * UP_SCREEN, size, grey, alpha, 0, life, over ? y : 0.1], (this.pi++ % PUFFS) * 8) }
   /** the shadow straight under something in the air, this frame only: smaller and fainter the higher it is */
   under(x: number, z: number, height: number, size = 0.26): void { if (this.sn < 32) { const k = 1 / (1 + height * 0.35); this.shade.set([x, z, size * (0.55 + 0.45 * k), 0.62 * k + 0.1], this.sn++ * 4) } }
   clear(): void { this.age.fill(9); this.p.fill(0); this.sn = 0; this.update(0) }
@@ -90,11 +90,11 @@ void main() { float soft = look_(); float a = vL.y * soft; if (a < .01) discard;
     let n = 0
     const A = this.at.array as Float32Array, L = this.look.array as Float32Array, p = this.p
     for (let i = 0; i < PUFFS; i++) {
-      const o = i * 7
+      const o = i * 8
       if (p[o + 6] <= 0) continue
       const u = (p[o + 5] += dt) / p[o + 6]
       if (u >= 1) { p[o + 6] = 0; continue }
-      A[n * 4] = p[o]; A[n * 4 + 1] = 0.1; A[n * 4 + 2] = p[o + 1] - u * 0.15; A[n * 4 + 3] = p[o + 2] * (0.6 + 0.9 * u); L[n * 2] = p[o + 3]; L[n * 2 + 1] = p[o + 4] * (1 - u) * (1 - u); n++
+      A[n * 4] = p[o]; A[n * 4 + 1] = p[o + 7]; A[n * 4 + 2] = p[o + 1] - u * (p[o + 7] > 0.1 ? 1.1 : 0.15); A[n * 4 + 3] = p[o + 2] * (0.6 + 0.9 * u); L[n * 2] = p[o + 3]; L[n * 2 + 1] = p[o + 4] * (1 - u) * (1 - u); n++
     }
     for (let i = 0; i < this.sn; i++) { const o = i * 4; A[n * 4] = this.shade[o]; A[n * 4 + 1] = 0.05; A[n * 4 + 2] = this.shade[o + 1]; A[n * 4 + 3] = this.shade[o + 2]; L[n * 2] = 0.01; L[n * 2 + 1] = this.shade[o + 3]; n++ }
     this.sn = 0

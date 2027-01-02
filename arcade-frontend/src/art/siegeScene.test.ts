@@ -21,6 +21,17 @@ const drawn = (c: SiegeCrowd) => batches(c).map((g) => g.instanceCount);
 const rows = (c: SiegeCrowd, i: 0 | 1) => { const a = (batches(c)[i].getAttribute("aMan") as THREE.BufferAttribute).array; return Array.from({ length: batches(c)[i].instanceCount }, (_, k) => [...a.slice(k * 4, k * 4 + 4)]); };
 
 describe("a crowd of soldiers", () => {
+  it("climbs into a car, sits on it as it sways without a gun in his hands, climbs out, and is thrown out when he dies", () => {
+    const c = crowd(), at = new THREE.Vector3(50, 0.4, 50); let there = true, high = 0, was = -1, jump = 0;
+    c.seat = (id, _s, o) => { if (id !== "car" || !there) return false; o.at.copy(at); o.yaw = 1; o.lean.identity(); o.beside = [50, 0, 52]; return true; };
+    const ys = () => ((c as unknown as { men: { s: { root: THREE.Group } }[] }).men[0].s.root.position), step = (o: Partial<SoldierView>, n: number) => { for (let i = 0; i < n; i++) { c.set("a", man(48, 50, o)); c.update(DT); const y = ys(); if (was >= 0) jump = Math.max(jump, Math.abs(y.y - was)); was = y.y; high = Math.max(high, y.y); } };
+    step({}, 10); expect(ys().y).toBe(0); const ride = { car: "car", seat: "gun" as const };
+    step({ ride }, 60); expect(ys().y).toBeCloseTo(0.4); expect(ys().x).toBeCloseTo(50); expect(high).toBeGreaterThan(0.6);
+    const arms = c.root.children.find((o) => (o as THREE.BatchedMesh).isBatchedMesh) as THREE.BatchedMesh; expect(arms.getVisibleAt(0)).toBe(false);
+    step({ ride: null }, 60); expect(ys().y).toBe(0); expect(ys().x).toBeCloseTo(48); expect(arms.getVisibleAt(0)).toBe(true); expect(jump).toBeLessThan(0.12);
+    step({ ride }, 60); const to = c.die("a", 1, 0)!; expect(to.toY).toBeCloseTo(52); for (let i = 0; i < 60; i++) c.update(DT); expect(ys().y).toBe(0); expect(ys().z).toBeCloseTo(52);
+    there = false; step({ ride }, 30); // a car the page doesn't know of: he stands where the game says
+  });
   it("draws forty riflemen in three calls: the ten nearest in full, the rest far, and all their guns", () => {
     const c = crowd();
     for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0 }));

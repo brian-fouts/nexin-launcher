@@ -3,9 +3,13 @@
 // one) draw everybody from it: team paint, armour and dulling per man. All guns, and what flies, are one batch. Only men in view are posed.
 // In: the game's own map metres and angles (x east, y south, a = atan2(vy, vx)).
 import * as THREE from "three";
+import type { CarSeat } from "./siegeArtCar";
 import { FLY, flyStep } from "./siegeKitFlag";
 import { ARM_NAMES, CLASSES, START_ARMOUR, START_GUN, type ArmName, type FlyerName, type GunName, type SoldierClass, type ToolName } from "./siegeArtGuns";
-import { SIEGE_TEAM, SiegeSoldier, type SoldierArt, type SoldierKit } from "./siegeSoldier";
+import { SIEGE_TEAM, SiegeSoldier, type SoldierArt, type SoldierKit, type SoldierSeat } from "./siegeSoldier";
+import { smooth } from "./siegeSoldierMotion";
+
+type Seat = { at: THREE.Vector3; yaw: number; lean: THREE.Quaternion; beside: readonly [number, number, number] };
 
 /** What the game knows of a man this frame. `a`: where he points. `carries`: the flag's number, 0 for none. */
 export interface SoldierView { x: number; y: number; vx: number; vy: number; a: number; enemy: boolean; sprint?: boolean; firing?: boolean; carries?: number;
@@ -23,7 +27,9 @@ export interface SoldierView { x: number; y: number; vx: number; vy: number; a: 
   scope?: boolean;
   /** he is invisible: to himself and his team half there, without a shadow or a footstep. The page is never told of an enemy
    *  who is (SiegeScene.shimmer); told anyway, nothing of him is drawn */
-  hidden?: boolean }
+  hidden?: boolean;
+  /** he sits in a car (SiegeScene.car): at the wheel, or standing at its gun. He climbs in and out by himself as this changes */
+  ride?: { car: string; seat: CarSeat } | null }
 
 /** s: a body lies, then fades (docs/art/nexin-siege.md "Blood and bodies") */
 export const LIE_S = 10, FADE_S = 1;
@@ -36,6 +42,12 @@ export const NEAR_MEN = 10;
 /** s to go invisible and to be solid again; how much of him his own side still sees */
 export const VEIL_S = 0.4, UNVEIL_S = 0.15, GHOST = 0.5;
 
+/** s: to climb into a car and out of it; how high over a straight line he goes */
+export const CLIMB_S = 0.5;
+const OVER = 0.5;
+/** where the hands are in each seat: on the gun's grips, or down at the wheel */
+const HANDS: Record<CarSeat, readonly [number, number, number]> = { gun: [0.13, 1.23, 0.36], drive: [0.17, 1.02, 0.36] };
+
 /** invisible at once at most, of those the page may see */
 const GHOSTS = 24;
 /** s: no man's steps are told of closer together */
@@ -45,7 +57,7 @@ const SKIN = 0.14, FALL = 0.8;
 const yaw = (a: number) => Math.PI / 2 - a; // the soldier's own: 0 is south (+z), a quarter turn is east
 
 class Man {
-  blade = false; scope = false; hidden = false; veil = 0;
+  ride: { car: string; seat: CarSeat } | null = null; climb = 0; high = 0; offX = 0; offZ = 0; blade = false; scope = false; hidden = false; veil = 0;
   on = false; id = ""; seen = false; dead = false; age = 0; enemy = false; far = false; still = false;
   x = 0; z = 0; vx = 0; vz = 0; aim = 0; sprint = false; firing = false; carries = 0; rank = 0; over = 0; pushX = 0; pushZ = 0; heal: ToolName | null = null; cls: SoldierClass = "rifleman"; gun: GunName = "rifle"; armour: 0 | 1 | 2 = 0; stepped = 0; fly = FLY; flew = -1; fromX = 0; fromZ = 0; toX = 0; toZ = 0;
   readonly feet = [true, true];
@@ -106,6 +118,9 @@ export class SiegeCrowd {
   onStep: ((x: number, y: number, id: string, sprint: boolean) => void) | null = null;
   /** what a body can't lie in (walls, slabs, crates), by the map's place */
   solid: ((x: number, y: number) => boolean) | null = null;
+  /** where a seat is (siegeArtCar.ts seat()) */
+  seat: ((id: string, seat: CarSeat, out: Seat) => boolean) | null = null;
+  private sit: Seat = { at: new THREE.Vector3(), yaw: 0, lean: new THREE.Quaternion(), beside: [0, 0, 0] }; private hold: SoldierSeat = { lift: 0, lean: this.sit.lean, hands: HANDS.drive };
   /** for the checks: how many were posed and how many drawn near */
   posed = 0; near = 0;
   /** how many may be drawn in full now: fewer where turrets and barricades fill the view too (siegeScene.ts) */
@@ -195,9 +210,10 @@ export class SiegeCrowd {
   /** Everybody the page may show, every frame. A new name stands up where he is. */
   set(id: string, o: SoldierView): void {
     let m = this.byId.get(id);
-    if (!m) { const f = this.free(); if (!f) return; m = f; m.id = id; m.on = true; m.dead = m.seen = m.still = false; m.age = 0; m.carries = 0; m.veil = o.hidden || (o.enemy && o.cls === "infiltrator") ? 1 : 0; this.byId.set(id, m); } // an infiltrator who comes into view may have been invisible: he is there within UNVEIL_S, without a flash
+    if (!m) { const f = this.free(); if (!f) return; m = f; m.id = id; m.on = true; m.dead = m.seen = m.still = false; m.age = 0; m.carries = 0; m.ride = o.ride ?? null; m.climb = o.ride ? 1 : 0; m.high = 0; m.veil = o.hidden || (o.enemy && o.cls === "infiltrator") ? 1 : 0; this.byId.set(id, m); } // an infiltrator who comes into view may have been invisible: he is there within UNVEIL_S, without a flash
     m.x = o.x; m.z = o.y; m.vx = o.vx; m.vz = o.vy; m.aim = yaw(o.a); m.sprint = !!o.sprint; m.firing = !!o.firing; m.carries = o.carries ?? 0;
     m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.build ? "welder" : o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
+    m.ride = o.ride ?? null;
     m.blade = !!o.blade; m.scope = !!o.scope; m.hidden = !!o.hidden;
     if (m.enemy !== o.enemy) m.enemy = o.enemy;
   }
@@ -225,8 +241,9 @@ export class SiegeCrowd {
     const m = this.byId.get(id);
     if (!m) return null;
     this.byId.delete(id);
+    const sat = m.climb > 0 && m.ride && this.seat?.(m.ride.car, m.ride.seat, this.sit);
     if (!m.seen) { m.s.setKit(m.cls, m.gun, m.armour); m.s.setTeam(m.enemy); m.s.reset(m.x, m.z, m.aim); m.s.update(1 / 60, m.x, m.z, m.vx, m.vz, m.aim); m.seen = true; }
-    m.hidden = false; m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy); const to = this.room(m); m.toX = to.x; m.toZ = to.z;
+    m.hidden = false; m.dead = true; m.age = 0; m.still = false; m.fromX = m.x; m.fromZ = m.z; m.id = ""; m.s.die(dx, dy); if (sat) { m.fromX = m.x = this.sit.at.x; m.fromZ = m.z = this.sit.at.z; m.high = this.sit.at.y; } const to = this.room(m, sat ? this.sit.beside : null); m.toX = to.x; m.toZ = to.z;
     let old: Man | null = null, n = 0;
     for (const q of this.men) if (q.on && q.dead) { n++; if (!old || q.age > old.age) old = q; }
     if (n > BODIES && old) old.on = false;
@@ -270,7 +287,7 @@ export class SiegeCrowd {
       if (m.hidden && m.enemy && m.veil >= 1) continue; // nothing of him at all
       if (m.dead && (m.age += dt) > LIE_S + FADE_S) { m.on = false; continue; }
       if (Math.abs(m.x - this.cx) > this.hw || Math.abs(m.z - this.cz) > this.hh) { if (!m.dead) m.seen = false; continue; }
-      m.rank = (m.x - this.cx) ** 2 + (m.z - this.cz) ** 2 - (m.far ? 0 : 4) + (m.dead ? 200 : 0); // who is near stays near, unless plainly passed; bodies come last
+      m.rank = (m.x - this.cx) ** 2 + (m.z - this.cz) ** 2 - (m.far ? 0 : 4) + (m.dead ? 200 : m.ride ? 100 : 0); // who is near stays near, unless plainly passed; then who sits in a car, half hidden by it; bodies come last
       r.push(m);
     }
     r.sort(byRank);
@@ -285,14 +302,16 @@ export class SiegeCrowd {
         if (!m.dead && (s.cls !== m.cls || s.gunName !== m.gun || s.armour !== m.armour)) s.setKit(m.cls, m.gun, m.armour);
         if (!m.seen) { s.setTeam(m.enemy); s.reset(m.x, m.z, m.aim); m.seen = true; m.feet[0] = m.feet[1] = true; }
         // a far man who only stands is posed every other frame
-        if (!(m.far && !m.dead && s.motion.state === "idle" && !m.firing && !m.heal && !m.over && (this.tick + m.slot) % 2)) {
+        const rides = !m.dead && this.riding(m, Math.min(dt, 0.1));
+        if (rides || !(m.far && !m.dead && s.motion.state === "idle" && !m.firing && !m.heal && !m.over && (this.tick + m.slot) % 2)) {
           if (m.dead) { const k = Math.min(1, m.age / FALL), e = k * k * (3 - 2 * k); m.x = m.fromX + (m.toX - m.fromX) * e; m.z = m.fromZ + (m.toZ - m.fromZ) * e; }
-          s.update(m.dead ? dt : Math.min(dt, 0.1), m.x, m.z, m.dead ? 0 : m.vx, m.dead ? 0 : m.vz, m.aim, m);
+          if (!rides) s.update(m.dead ? dt : Math.min(dt, 0.1), m.x, m.z, m.dead ? 0 : m.vx, m.dead ? 0 : m.vz, m.aim, m);
+          if (m.dead && m.high > 0) s.root.position.y = m.high * (1 - smooth(m.age, 0.05, 0.45)); // out of a car he falls to the floor
           s.writeBones(this.data, m.slot * this.wide * 4); this.posed++;
           if (m.dead) { if (m.age > 1.3) m.still = true; }
           else for (const f of [0, 1] as const) {
             const down = (f ? s.motion.right : s.motion.left).planted;
-            if (down && !m.feet[f] && s.motion.moving && this.time - m.stepped > STEP_GAP && !m.hidden) { m.stepped = this.time; this.onStep?.(m.x, m.z, m.id, m.sprint); } // a foot set right again isn't a step
+            if (down && !m.feet[f] && s.motion.moving && this.time - m.stepped > STEP_GAP && !m.hidden && !rides) { m.stepped = this.time; this.onStep?.(m.x, m.z, m.id, m.sprint); } // a foot set right again isn't a step
             m.feet[f] = down;
           }
         }
@@ -300,7 +319,7 @@ export class SiegeCrowd {
       if (m.veil > 0) { this.ghost(m, m.enemy ? m.veil : m.veil * GHOST); continue; } // his own gun is in the see-through batch too
       const b = (this.batch[s.cls] ?? this.batch.rifleman)[m.far ? 1 : 0], o = b.n * 4, a = b.man.array as Float32Array;
       a[o] = m.slot; a[o + 1] = (m.enemy ? 1 : 0) + s.armour * 2; a[o + 2] = s.dull; a[o + 3] = m.dead ? Math.max(0, (m.age - LIE_S) / FADE_S) : 0;
-      if (a[o + 3] < 0.5) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt); this.drawn[m.slot] = this.round; }
+      if (a[o + 3] < 0.5 && !(m.ride && m.climb > 0.3)) { this.arm(m.slot, m.far ? FAR_NAME[s.held] : s.held, s.gunAt); this.drawn[m.slot] = this.round; }
       b.n++;
     }
     this.haunted();
@@ -308,10 +327,28 @@ export class SiegeCrowd {
     for (let i = 0; i < this.drawn.length; i++) if (this.drawn[i] !== this.round) this.disarm(i);
     for (const b of this.all) { b.geo.instanceCount = b.n; b.mesh.visible = b.n > 0; if (b.n) b.man.needsUpdate = true; }
   }
+  /** In a car, or on his way in or out: poses him there and says so. Halfway he runs and jumps; in the seat he sits. */
+  private riding(m: Man, dt: number): boolean {
+    const p = this.sit, s = m.s, on = m.ride && this.seat?.(m.ride.car, m.ride.seat, p);
+    if (on) {
+      if (m.climb <= 0) { m.offX = m.x; m.offZ = m.z; }
+      if ((m.climb = Math.min(1, m.climb + dt / CLIMB_S)) >= 1) {
+        this.hold.lift = p.at.y; this.hold.hands = HANDS[m.ride!.seat];
+        m.high = p.at.y; m.offX = p.at.x; m.offZ = p.at.z; s.update(dt, p.at.x, p.at.z, 0, 0, p.yaw, { seat: this.hold }); return true;
+      }
+      const e = smooth(m.climb, 0, 1), vx = (p.at.x - m.offX) / CLIMB_S, vz = (p.at.z - m.offZ) / CLIMB_S;
+      s.update(dt, m.offX + (p.at.x - m.offX) * e, m.offZ + (p.at.z - m.offZ) * e, vx, vz, Math.atan2(vx, vz)); m.high = p.at.y * e + Math.sin(m.climb * Math.PI) * OVER; s.root.position.y = m.high; return true;
+    }
+    if (m.climb <= 0) return false;
+    if (m.climb >= 1) m.fromX = m.high; // how high the seat was
+    if ((m.climb -= dt / CLIMB_S) <= 0) { m.climb = m.high = 0; return false; }
+    const e = smooth(1 - m.climb, 0, 1), vx = (m.x - m.offX) / CLIMB_S, vz = (m.z - m.offZ) / CLIMB_S;
+    s.update(dt, m.offX + (m.x - m.offX) * e, m.offZ + (m.z - m.offZ) * e, vx, vz, m.aim); s.root.position.y = m.fromX * (1 - e) + Math.sin(m.climb * Math.PI) * OVER; return true;
+  }
   /** Where a body can lie: he falls toward a wall, so he comes down just beside it instead of in it. `lie` is the pose each
    *  fall ends in, seen from his feet, worked out once. */
-  private room(m: Man): { x: number; z: number } {
-    const at = { x: m.x, z: m.z };
+  private room(m: Man, beside: readonly number[] | null = null): { x: number; z: number } {
+    const at = beside ? { x: beside[0], z: beside[2] } : { x: m.x, z: m.z };
     if (!this.solid) return at;
     let p = this.lie.get(m.s.falls);
     if (!p) { this.warmFalls(); p = this.lie.get(m.s.falls)!; }
