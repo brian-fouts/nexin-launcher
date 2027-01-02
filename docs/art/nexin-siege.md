@@ -224,3 +224,10 @@ Judged from the **game camera**, at 1280 x 720 and 1920 x 1080, soldiers at **8 
 13. Walls join without gaps; no repeating grid; each of the five bases is known from one screenshot; the map edge never shows.
 14. Nothing over the play area but names and own-side health. HUD sizes as in the table, no text cut off, weight and count-down readable in one look.
 15. No ring, arrow, glow or effect that isn't in this guide. Sounds pass the bar in [sounds-game-start.md](sounds-game-start.md#how-not-thin-is-measured-every-new-file-in-pass-a-and-b).
+
+## Step 1 as built (artist, 2027-01-02)
+- **Not reviewed in motion yet.** The soldier has not been filmed or seen in the browser. Judge checks 2 to 5 and 7 in the Menagerie (`siege-rifleman`) before calling them passed.
+- **Soldier:** the second choice. There is no Sketchfab token in the project, so the Sci-Fi Soldier, AR-H470 and NASA console could not be fetched. He is a plain Mixamo body (Swat Guy: clothes and boots only) under our own armour; rifle and console are ours. Near 2,887 + 332 triangles with the rifle, far 790 + 88, 38 bones. The model and its paint mask are private art: `art/siege/soldier.glb`, `soldier-mask.png`.
+- **Walls come from the map's 1 m cells** (`siegeKitGeometry.ts`: wall, doorstep, low cover, floor kind). The drawn footprint is the whole cell, so you stop where the wall is drawn. To keep the 0.6 m kerb inside one cell, walls running east-west are 0.4 m thick instead of 0.6; north-south ones are 0.6.
+- **Light:** the sun is behind the south faces, so a soft fill from the camera's side carries them to about `#565b5d`.
+- **Left for step 3:** drawing many far soldiers in one batch (F2), the clips for throw, heal, build, knife, climb in and sit at a gun, and the textures and rifle in the arcade build (every public file there is preloaded for all players).

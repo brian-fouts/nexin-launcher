@@ -2,6 +2,7 @@
 import type { BeastKind } from './fangBeasts'
 import type { SoldierWeapon } from './soldierWeapon'
 import { POWER_LABELS, SKIMMER_LABELS } from './menagerieSkimmerLogic'
+import { SOLDIER_LABELS as SIEGE_LABELS } from './siegeArtScript'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import { GAME_TILT } from './menagerieFrames'
@@ -97,7 +98,9 @@ export type Creature = {
   /** Of Fire and Fang's villagers: a "Title" choice, off until picked (fangTitles.ts). */
   titles?: boolean
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
-  vehicle?: 'wagon' | 'skimmer'
+  vehicle?: 'wagon' | 'skimmer' | 'siege'
+  /** Nexin Siege's art from the game's own camera (siegeArtStage.ts): the rifleman, or the first base room. */
+  siege?: 'soldier' | 'room'
   /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, the platform, or the power-ups. */
   skimmer?: 'eye' | 'geo' | 'platform' | 'power'
   /** It carries its owner's colour in the game: the page offers the player colours. */
@@ -288,6 +291,11 @@ export const VEHICLES: Creature[] = [
   { id: 'skimmer-platform', species: 'vehicle', name: 'Skimmer platform', vehicle: 'skimmer', skimmer: 'platform', seed: 1 },
   { id: 'skimmer-power', species: 'vehicle', name: 'Skimmer power-ups', vehicle: 'skimmer', skimmer: 'power', seed: 1, labels: POWER_LABELS,
     review: ['Six power-ups, each with its own shape', 'The pad they wait on, also on a wall post', 'EMP, gas and gravity in use', "An enemy's gas and gravity look different from your side's"] },
+  // Nexin Siege, step 1 (docs/art/nexin-siege.md)
+  { id: 'siege-rifleman', species: 'vehicle', name: 'Nexin Siege: rifleman', vehicle: 'siege', siege: 'soldier', seed: 1, labels: SIEGE_LABELS,
+    review: ['The soldier and his rifle: blue is your side, orange with dark bars is the enemy', 'Strafing, stopping and turning: do the feet and body look right?', 'Shooting, reloading, getting hit and both deaths', 'The small pictures at the bottom are the real game sizes'] },
+  { id: 'siege-room', species: 'vehicle', name: 'Nexin Siege: first base room', vehicle: 'siege', siege: 'room', seed: 1, labels: { tour: 'Walk through at game size' },
+    review: ['Walls, doorways, floors, crates and machines of the first base', 'The flag standing, carried and dropped', 'Is it easy to see everyone on every floor?'] },
 ]
 
 export { GEO_TEAMS } from './menagerieSkimmerLogic'

@@ -82,15 +82,19 @@ async function build(url: (u: string) => string): Promise<SoldierArt> {
   const gl = new GLTFLoader()
   const [s, r, mask] = await Promise.all([gl.loadAsync(url('/art/siege/soldier.glb')), gl.loadAsync('/models/siege/rifle.glb'), new THREE.TextureLoader().loadAsync(url('/art/siege/soldier-mask.png'))])
   mask.flipY = false; mask.colorSpace = THREE.NoColorSpace; mask.anisotropy = 4
-  const near = s.scene.getObjectByName('near') as THREE.SkinnedMesh, far = s.scene.getObjectByName('far') as THREE.SkinnedMesh
+  return assembleSoldier(s.scene, s.animations, r.scene, mask)
+}
+/** Puts the loaded parts together (the tests hand in a stick figure). */
+export function assembleSoldier(body: THREE.Object3D, anims: THREE.AnimationClip[], gun: THREE.Object3D, mask: THREE.Texture): SoldierArt {
+  const near = body.getObjectByName('near') as THREE.SkinnedMesh, far = body.getObjectByName('far') as THREE.SkinnedMesh
   const bones = near.skeleton.bones, order: THREE.Bone[] = []
   const walk = (b: THREE.Object3D) => { if (bones.includes(b as THREE.Bone)) order.push(b as THREE.Bone); b.children.forEach(walk) }
-  walk(s.scene)
+  walk(body)
   const names = order.map((b) => b.name), id = Object.fromEntries(names.map((n, i) => [n, i]))
-  const clips = bakeClips(s.scene, s.animations, names)
+  const clips = bakeClips(body, anims, names)
   const base = near.material as THREE.MeshStandardMaterial
   for (const t of [base.map, base.normalMap, base.roughnessMap]) if (t) t.anisotropy = 4
-  const rifle = r.scene.getObjectByName('rifle') as THREE.Mesh, rifleFar = r.scene.getObjectByName('rifle-far') as THREE.Mesh
+  const rifle = gun.getObjectByName('rifle') as THREE.Mesh, rifleFar = gun.getObjectByName('rifle-far') as THREE.Mesh
   const at = (n: string) => rifle.getObjectByName(n)!.position.clone(), support = at('support'), muzzle = at('muzzle')
   for (const c of [...rifle.children]) rifle.remove(c)
   const gm = rifle.material as THREE.MeshStandardMaterial
@@ -276,7 +280,12 @@ export class SiegeSoldier {
     const hq = M.q[id.Hips].copy(L.q[id.Hips]).premultiply(q2)
     // legs and feet: planted feet stay where they are in the world
     M.mq[id.Hips].copy(hq); M.mp[id.Hips].copy(M.hips)
-    for (const f of [0, 1] as const) this.leg(f, dt, c, n)
+    if (!this.dead) {
+      let sink = 0
+      for (const f of [0, 1] as const) { const toe = id[f ? 'RightToeBase' : 'LeftToeBase'], ball = L.mp[toe]; m.plant(f, dt, ball.x, ball.z, Math.max(0, ball.y - art.flat[f])); sink = Math.max(sink, this.reach(f, c, n)) }
+      M.hips.y -= sink; M.mp[id.Hips].copy(M.hips) // a planted leg at full stretch takes the hips down, as a runner's does
+    }
+    for (const f of [0, 1] as const) this.leg(f, c, n)
 
     // the chest's own target: the arms' pose turned to the cursor, leaning with the body
     const s2 = id.Spine2
@@ -347,28 +356,35 @@ export class SiegeSoldier {
     M.q[g].copy(gunQ); M.mq[g].multiplyQuaternions(M.mq[h], gunQ); M.mp[g].copy(gripP).applyQuaternion(M.mq[h]).add(M.mp[h])
   }
 
-  private leg(f: 0 | 1, dt: number, c: number, n: number): void {
+  /** where the ankle of a foot belongs (v4, body's frame) with its turn in lq1; a foot left far behind rolls up onto its ball */
+  private ankle(f: 0 | 1, c: number, n: number, hip: THREE.Vector3): number {
+    const { id, flat, restP } = this.art, F = f ? this.motion.right : this.motion.left, wx = F.x - this.x, wz = F.z - this.z, [a, b] = this.legLen[f], max = (a + b) * 0.992
+    const fq = lq1.copy(this.legs.mq[id[f ? 'RightFoot' : 'LeftFoot']]).premultiply(lq2.setFromAxisAngle(UP, F.yaw)), side = v5.set(1, 0, 0).applyQuaternion(fq); side.y = 0; side.normalize()
+    for (let i = 0; ; i++) {
+      v4.copy(restP[id[f ? 'RightToeBase' : 'LeftToeBase']]).applyQuaternion(fq).negate().add(v3.set(wx * c - wz * n, flat[f] + F.h, wx * n + wz * c))
+      const d = v4.distanceTo(hip)
+      if (d <= max || i === 6) return d
+      fq.premultiply(lq2.setFromAxisAngle(side, Math.min(0.13, (d - max) * 7 + 0.01)))
+    }
+  }
+  private hipOf(f: 0 | 1, out: THREE.Vector3): THREE.Vector3 { const { id, restP } = this.art, M = this.mix; return out.copy(restP[id[f ? 'RightUpLeg' : 'LeftUpLeg']]).applyQuaternion(M.mq[id.Hips]).add(M.hips) }
+  /** how far the hips must sink for a planted foot to stay where it is */
+  private reach(f: 0 | 1, c: number, n: number): number {
+    if (!(f ? this.motion.right : this.motion.left).planted) return 0
+    const hip = this.hipOf(f, v1), d = this.ankle(f, c, n, hip), max = (this.legLen[f][0] + this.legLen[f][1]) * 0.99
+    if (d <= max) return 0
+    const flat2 = (v4.x - hip.x) ** 2 + (v4.z - hip.z) ** 2, tall = max * max - flat2
+    return tall <= 0 ? 0.16 : Math.min(0.16, Math.max(0, hip.y - v4.y - Math.sqrt(tall)))
+  }
+
+  private leg(f: 0 | 1, c: number, n: number): void {
     const { id, flat, parent } = this.art, M = this.mix, L = this.legs, s = f ? 'Right' : 'Left'
     const up = id[s + 'UpLeg'], kn = id[s + 'Leg'], an = id[s + 'Foot'], toe = id[s + 'ToeBase']
-    const ball = L.mp[toe]
     if (this.dead) { for (const b of [up, kn, an, toe]) { M.q[b].copy(L.q[b]); M.mq[b].multiplyQuaternions(M.mq[parent[b]], M.q[b]) } return }
-    const F = this.motion.plant(f, dt, ball.x, ball.z, Math.max(0, ball.y - flat[f]))
-    // the ball's place in the body's frame, the foot turned by what it owes
-    const wx = F.x - this.x, wz = F.z - this.z
-    const bx = wx * c - wz * n, bz = wx * n + wz * c, by = flat[f] + F.h
-    const fq = lq1.copy(L.mq[an]).premultiply(lq2.setFromAxisAngle(UP, F.yaw))
-    const hip = v1.copy(this.art.restP[up]).applyQuaternion(M.mq[id.Hips]).add(M.hips)
-    const toeAt = v2.copy(this.art.restP[toe]), [a, b] = this.legLen[f], max = (a + b) * 0.992
-    // ankle from the ball; a foot left far behind rolls up onto its ball
-    const side = v5.set(1, 0, 0).applyQuaternion(fq); side.y = 0; side.normalize()
-    const ank = v3.copy(toeAt).applyQuaternion(fq).negate()
-    for (let i = 0; i < 6; i++) {
-      v4.set(bx, by, bz).add(ank)
-      const d = v4.distanceTo(hip)
-      if (d <= max) break
-      lq2.setFromAxisAngle(side, 0.13); fq.premultiply(lq2); ank.copy(toeAt).applyQuaternion(fq).negate()
-    }
-    v4.set(bx, by, bz).add(ank)
+    const F = f ? this.motion.right : this.motion.left, [a, b] = this.legLen[f], max = (a + b) * 0.992
+    const hip = this.hipOf(f, v1)
+    this.ankle(f, c, n, hip)
+    const fq = lq1
     const d = Math.min(max, Math.max(0.2, v4.distanceTo(hip)))
     const dir = v4.sub(hip).normalize()
     // the knee keeps the clip's side of the leg, turned with the foot
@@ -386,8 +402,8 @@ export class SiegeSoldier {
     M.mq[an].copy(fq)
     M.q[an].copy(M.mq[kn]).invert().multiply(fq); M.q[toe].copy(L.q[toe])
     // where the ball really ended (the checks read it)
-    v2.copy(this.art.restP[toe]).applyQuaternion(fq).add(knee.addScaledVector(shin, b))
-    this.feet[f].set(this.x + v2.x * c + v2.z * n, v2.y - flat[f], this.z - v2.x * n + v2.z * c)
+    const end = v5.copy(this.art.restP[toe]).applyQuaternion(fq).add(knee.addScaledVector(shin, b))
+    this.feet[f].set(this.x + end.x * c + end.z * n, end.y - flat[f], this.z - end.x * n + end.z * c)
   }
   /** turns bone b (from its clip pose, where it points from `p` to `to`) to point along `dir` */
   private aimBone(b: number, clipQ: THREE.Quaternion, to: THREE.Vector3, p: THREE.Vector3, dir: THREE.Vector3): void {
