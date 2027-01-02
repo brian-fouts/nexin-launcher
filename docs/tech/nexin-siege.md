@@ -273,6 +273,7 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
   (`arcade/tools/siege_live_record.py` says how).
 - **Cost,** the same scene as before, step 4 to step 5, median / 95%: a step with 32 people 0.22 / 0.30 ms to 0.25 / 0.34; with 16 bots besides 0.50 / 0.78 to 0.53 / 0.61. Building all views once 0.68 / 0.92 to 0.72 / 1.00 (with bots
   0.87 / 1.13 to 0.86 / 1.11). An update 573 / 1235 bytes to 575 / 1237. With 24 turrets and 24 barricades in that one hall: step 0.35 / 0.47, views 1.00 / 1.26, update 814 / 1558 bytes; with 16 bots besides 0.85 / 1.39, 1.27 / 1.55 and 1042 / 1774.
+  Real matches with 24 bots and 3 flags, processor time a step: median 0.68 to 0.31 ms, 99% 1.47 to 0.67 ms.
   One whole way for a bot 8.8 ms to 1.6 ms. All on this Mac. **Not measured on a Pi.**
 
 ## Step 4 as built (2027-01-02)
