@@ -28,11 +28,11 @@
 | Push 1, west nest | 2:25 | shut 3 mouths, then the core | **Scuttler**; **Slinger** from the second mouth on | 0.56 |
 | Surge 1 | 1:00 | creatures dig up near the camp and go for the generator | defending | 0.59 |
 | Quiet, after every surge | 0:45 | shop, build, repair | | - |
-| Push 2, east nest | 2:25 | the approach is soft earth | **Moundjaw** | 0.65 |
-| Surge 2 | 1:00 | from two sides | **Plateback**, breaker of turrets | 0.70 |
+| Push 2, east nest | 2:25 | the approach is soft earth | **Moundjaw** | 0.75 |
+| Surge 2 | 1:00 | from two sides | **Plateback**, breaker of turrets | 0.68 |
 | Push 3, north nest | 2:25 | the largest nest | **Tender** | 0.76 |
-| Surge 3 | 1:00 | from three sides, all kinds | the mix | 0.79 |
-| The Delver | 2:30 | the boss walks to the generator with a last wave | **boss** | 0.84 |
+| Surge 3 | 1:00 | from three sides, all kinds | the mix | 0.76 |
+| The Delver | 2:30 | the boss walks to the generator with a last wave | **boss** | 0.76 |
 
 - **Times are targets.** A push ends when the nest is shut; 15 s of visible digging comes before each surge. Sum: 16:10. That leaves 3:50 for slow pushes. **A surge ends** when all it sent are dead. With 12 or more people surge 1 takes about 1:45 (section 7).
 - **Win:** the Delver dies while the generator stands. **Lose:** the generator breaks, or 20:00 passes. There are no lives to run out of: dying costs you time, as on the first map. **Losing is readable:** the HUD says where a surge comes from and what the generator has left; the result names the stage, what did most damage to the generator, and one thing to try.
@@ -95,7 +95,7 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 - **Barricades:** creatures take the open way if it is at most 15 m longer, else bite through. So barricades steer them, never lock them out; the last way in can't be closed (tech B1).
 - **Who picks what:** Scuttlers the nearest thing they see; Slingers people first, backing off inside 4 m; Platebacks built things first; in a surge, all go to the generator unless someone is in sight within 8 m.
 
-**The Delver (boss):** 5 m long, 2.6 m wide, a plough-shaped head, eight digging legs. Health **1,550 x S**. Speed 2.25 m/s. Head and shoulders are plate; rockets do x 1, so two heavies don't end it in seconds.
+**The Delver (boss):** 5 m long, 2.6 m wide, a plough-shaped head, eight digging legs. Health **2,400 x S**. Speed 2.25 m/s. Head and shoulders are plate; rockets do x 1, so two heavies don't end it in seconds.
 
 | Attack | Warning | Does | Your answer |
 |---|---|---|---|
@@ -103,7 +103,7 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 | Head sweep, 4 m half circle | 1.6 s (1.31 / 1.52) | 40 | stay behind or beyond 4 m |
 | Digs under, comes up, 3 m round | 1.8 s (1.36 / 1.58) | 50 | leave the bulge; its back is open 3 s after |
 
-- At 66% and 33% it digs under and two mouths open near the camp. It never heals, can't enter halls, and avoids a pillar for 30 s after two stuck charges there. At the generator it takes 12% of full every 8 s: 67 s undefended. One hit never kills a healthy soldier (60 through a vest: 51).
+- At 66% and 33% it digs under and two mouths open near the camp. It never heals, can't enter halls, and avoids a pillar for 30 s after two stuck charges there. At the generator one bite takes 8% of full and 8 s: 100 s undefended. After each bite it makes one attack on somebody it sees within 12 m, if there is anybody (about 6 s). So defenders on the spot nearly double the time; nobody can lead it away for good. One hit never kills a healthy soldier (60 through a vest: 51).
 
 ## 5. Time to kill
 `time = (hits - 1) / shots per second + reloads`, hits = `health / damage`, rounded up; every shot hits. Seconds:
@@ -129,27 +129,74 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 |---|---|---|---|---|---|---|
 | Push 1 | 1.00 | 1,350 | 650 | 80 / 20 / - / - / - | 17.5 | 104 |
 | Surge 1 | 1.10 | 700 | - | 80 / 20 / - / - / - | 17.5 | 104 |
-| Push 2 | 1.10 | 1,750 | 850 | 70 / 18 / 12 / - / - | 19.5 | 137 |
-| Surge 2 | 1.25 | 950 | - | 74 / 18 / - / 8 / - | 12.7 | 82 |
-| Push 3 | 1.25 | 2,300 | 1,100 | 60 / 17 / 10 / 6 / 7 | 15.4 | 106 |
-| Surge 3 | 1.40 | 1,200 | - | 64 / 18 / 6 / 8 / 4 | 14.6 | 100 |
-| Delver | 1.45 | 3,300 | 2,000 | 70 / 18 / - / 8 / 4 | 16.5 | 104 + boss |
+| Push 2 | 1.10 | 2,005 | 1,700, counted 850 | 70 / 18 / 12 / - / - | 25 | 100 |
+| Surge 2 | 1.25 | 920 | - | 74 / 18 / - / 8 / - | 12.2 | 20 to 100 |
+| Push 3 | 1.25 | 2,310 | 2,200, counted 1,100 | 60 / 17 / 10 / 6 / 7 | 15.5 | 130 |
+| Surge 3 | 1.40 | 1,150 | - | 64 / 18 / 6 / 8 / 4 | 14 | 20 to 120 |
+| Delver | 1.45 | 2,975 | 2,400, counted 2,000 | 70 / 18 / - / 8 / 4 | 12.4 | 60 + boss |
 
 - **Pressure:** damage one creature does before it dies, through a vest **(assumed)**: Scuttler 5, Slinger 9, Moundjaw 15, Plateback 13. So each stage costs about one full health bar: one death or two to three medkits each, or a medic for 13 s. That is why medics matter and nobody is safe.
 - **Nest:** each mouth a fifth of the nest's health, the core two fifths. Alone in push 1: mouths of 104, core of 208.
 - **Packs:** half of the alive limit at a time, at least 5 s apart, and never from a mouth with someone within 3 m. In a push they start when somebody comes within 30 m **on foot** (length of the way, not the straight line) or a shot is heard. After 2:25 the nest goes on at half rate **without pay**. Budgets count a Plateback as 480 (half the hits land on plate: `300 / 0.625`) and the Delver as 2,000 x S (30% on plate).
-- **Generator:** if 30% of a surge reach it and bite for 6 s each, it loses about 210 to 260 per S of 900. Three in a row are survivable without an engineer only because of the 25% it regains; a good defence lets 10% through.
+- **Still targets count half** (nests 2 and 3 as nest 1): every shot hits a mouth and people fire 90% of the time, 34 health/s instead of 18. The Delver is huge but makes you dodge: 28 health/s, and 30% lands on plate, so 2,400 count as `2,400 / 0.775 x 18 / 28` = 2,000. About 75 s of shooting plus 37 s for its last wave, of 150.
+
+**From H2 on** (formulas of averages, not matches; **assumed**: on moving people a Scuttler does 3.9 damage a second, a Slinger 1.8, a Moundjaw 1.7, a Plateback 2.4)
+
+| | S below 2 | S 2 to 12.7 | S above 12.7 |
+|---|---|---|---|
+| Pack in a push, part of the alive limit | half | three quarters, rounded up | all of it |
+| One pack to the next: push 1, 2 / push 3 | 5 s / 6 s | 5 s / 6 s | 5 s / 6 s |
+| Surges | half, 5 s | half, 5 s | half, 5 s |
+
+Push 1 changes to this when its Slingers come; with Scuttlers alone it stays as H1 has it, except below S 2: there half the limit every 5 s from now on (one bot alone took 151 to 176 s and died once or twice).
+
+**More than 12 people.** The alive limit reaches 40 at S 12.7. From there on more bodies can't come, so heavier ones do:
+- `mean cost of a creature x (1 + (S - 12.7) / 20)`, by fewer Scuttlers; the other kinds keep their shares among each other. The budget per S stays. This replaces the doubled Plateback share from S 11.
+- **The generator's health stops growing at S 12.7** (11,430): only about 20 Scuttlers find room around it. Otherwise 24 people could leave it alone for 167 s.
+
+| Mix % at 24 people (S 23.8) | Scuttler | Slinger | Moundjaw | Plateback | Tender |
+|---|---|---|---|---|---|
+| Push 1, surge 1 | 36 | 64 | - | - | - |
+| Push 2 | 23 | 46 | 31 | - | - |
+| Surge 2 | 50 | 34 | - | 16 | - |
+| Push 3 | 24 | 32 | 19 | 12 | 13 |
+| Surge 3 | 33 | 34 | 11 | 15 | 7 |
+
+| Expected: seconds of 145 / damage taken each | Alone | 4 | 12 | 24 |
+|---|---|---|---|---|
+| Push 1 with Slingers | 62 / 50 | 82 / 78 | 83 / 64 | 79 / 70 |
+| Push 2 | 75 / 66 | 95 / 109 | 97 / 97 | 94 / 66 |
+| Push 3 | 83 / 92 | 98 / 130 | 101 / 129 | 100 / 71 |
+
+Walking in is extra. Without the heavier mix 24 people would take 20 to 55. The last column leaves out that one lump or charge can hit several in a crowd.
+
+**Generator** (a Scuttler bites 6.7 a second; defenders draw half of those that arrive, **assumed**). Lost in a surge, of full:
+
+| | Alone | 4 | 12 | 24 |
+|---|---|---|---|---|
+| Surge 1, Scuttlers only (H1), all at home | 0 | 0 | 0 | 0 |
+| the same, half of them at home | 8% | 3% | 2% | 1% |
+| **the same, nobody at home: broken after** | **37 s** | **49 s** | **87 s** | **167 s** |
+| Surge 1 with Slingers, all / half at home | 5 / 23% | 3 / 8% | 3 / 6% | 8 / 12% |
+| Surge 2, all / half | 25 / 71% | 9 / 30% | 6 / 24% | 13 / 26% |
+| Surge 3, all / half | 28 / 77% | 9 / 35% | 6 / 25% | 11 / 27% |
+| Surges with Slingers, nobody at home: broken after | 36 s | 46 s | 57 s | 47 s |
+
+- "Half" alone means: there half of the time. Once the whole limit bites, each second late costs 3.7% alone, 2.5% with 4, 1.3% with 12. So surge 1 is a mild lesson for who is home and lost for who stays away. Scuttlers alone hardly get through to the generator whatever the packs (larger or faster ones, 12% more of them: at most 3% more lost). Slingers change that, because they throw from 12 m; don't judge the surge before them.
+- A quiet gives 25% back: a good defence starts each stage near full. The Delver then takes about half: 20 s of walking and digging, then one bite every 14 s. Alone that leaves about a quarter.
 
 **Expected wins.** Chance to pass a stage `1 / (1 + (load x S / R)^8)`, `R` = the squad's real strength; all seven multiplied **(the power 8 and R are assumed)**. Target for normal: **50 to 65% at every size**. A first match with strangers will be lower. The formula is steep: 10% more strength is worth about 15 to 25 points, so correct the loads in steps of 0.05.
 
 | Squad | S | R in pushes / at home | Easy | **Normal** | Hard |
 |---|---|---|---|---|---|
-| Alone, rifleman | 0.8 | 0.8 / 0.8 | 90% | **55%** | 12% |
-| Alone, engineer with turrets | 0.8 | 0.7 / 1.4 | 93% | **67%** | 26% |
-| 1 and 3 bots | 2.3 | 2.3 / 2.4 | 92% | **63%** | 18% |
-| 3 or 6 people | 2.8 / 5.8 | 2.9 / 6 | 92% | **63%** | 19% |
-| 12 people | 11.8 | 12 / 12 | 91% | **59%** | 15% |
-| 24 people | 23.8 | 23 / 23.5 | 89% | **51%** | 9% |
+| Alone, rifleman | 0.8 | 0.8 / 0.8 | 91% | **57%** | 12% |
+| Alone, engineer with turrets | 0.8 | 0.7 / 1.4 | 86% | **45%** | 8% |
+| 1 and 3 bots | 2.6 | 2.6 / 2.7 | 92% | **61%** | 15% |
+| 4 or 6 people | 3.8 / 5.8 | 3.9 / 6 | 92% | **63%** | 17% |
+| 12 people | 11.8 | 12 / 12 | 92% | **61%** | 15% |
+| 24 people | 23.8 | 23 / 23.5 | 89% | **51%** | 8% |
+
+Push loads rose (0.75, 0.75, 0.76), so surges 2 and 3 and the Delver came down (0.68, 0.76, 0.76) to keep the target. The lone engineer is below it: his turrets guard him at a nest but never shoot it. Look at him first when real matches are in.
 
 ## 7. Server cost
 | | Limit | From |
@@ -165,17 +212,18 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 ## 8. Money and lasting score
 | Deed | Money | | Deed | Money |
 |---|---|---|---|---|
-| Scuttler / Slinger / Moundjaw | 4 / 8 / 10 | | Steady pay, healing, building, repairs | as on the first map |
-| Tender / Plateback | 15 / 40 | | Nest shut, surge beaten | 50 each to everyone active in the last 30 s |
+| Scuttler / Slinger / Moundjaw | 4 / 11 / 12 | | Steady pay, healing, building, repairs | as on the first map |
+| Tender / Plateback | 16 / 64 | | Nest shut, surge beaten | 50 each to everyone active in the last 30 s |
 | Mouth, core, Delver | 0.1 per damage | | | |
 
+- Every kind pays `cost x 2 / 15` (section 6: a Plateback costs 480), so a heavier mix never means less money.
 - Creature pay is shared by damage done; a turret's share is its builder's. No pay for assists on top.
-- **Per minute:** `(1,167 deeds + 6 x 50) / 16.17 min` = 91, plus 75 steady pay = **166** (first map 166 to 192), less about 30 for ammo. Start 400, as always. Full kit after about 8 min, a shared car from surge 2.
+- **Per minute:** `(1,730 deeds + 6 x 50) / 16.17 min` = 126, plus 75 steady pay = **201** (first map 166 to 192), less about 30 for ammo. Per S: push 2 pays 324, surge 2 122, push 3 381, surge 3 153, the Delver 370; no stage pays less than before. Start 400, as always. Full kit after about 7 min, a shared car from surge 2.
 - **Ammo:** prices, standard spares and "Buy ammo when I come back" as on the first map (Balance, last section). Holding the trigger without a pause costs 1.15 to 1.26 a second, the steady pay is 1.25: **nobody runs dry for lack of money**.
   Only rockets cost more, and a heavy without them still has his machine gun. What runs out is what he carries: a push takes 10 to 12 magazines (5 belts), he has 4 or 5 and is empty after 53 to 67 s (116 s with belts) of firing 60% of the time.
   The camp and back is 22 s or more. Hence the **ammo crates** at the nests (section 9).
 - **Not farmable:** each stage has a fixed budget and creatures beyond it pay nothing; building pays less than it costs; only damage by creatures pays for healing and repairs; steady pay stops when idle.
-- **Lasting score:** deeds / 10 at **25%**, the existing rule for bots: about 37 a match. Winning adds **60 x threat** (easy 30, normal 60, hard 90) if your deeds are at least a quarter of the squad's average. About 97 for a 16-minute win, 6 a minute. The first map gives 9 a minute before its win bonus, so this is never the quickest way to a name.
+- **Lasting score:** deeds / 10 at **25%**, the existing rule for bots: about 51 a match. Winning adds **60 x threat** (easy 30, normal 60, hard 90) if your deeds are at least a quarter of the squad's average. About 111 for a 16-minute win, 7 a minute. The first map gives 9 a minute before its win bonus, so this is never the quickest way to a name.
 
 ## 9. Map for the level-designer
 | | Value |
@@ -272,7 +320,7 @@ No soldier rule changes. Asked of the first map's steps, so that it isn't rebuil
 Start after the first map's step 7 at the earliest, by default after step 10. Each ships its art, sound and tests and can be played from the selector. H1 is the fun test: is running home before the surge exciting? If not, change that before drawing the next creature. Whatever is the last stage so far ends the match with a win.
 
 **Rules for H1 and H2** (game-designer's review of the map, 2027-01-02)
-- **Surge 1 from two sides:** from S 6 up it uses the west **and** the north hole; below that only the west one.
+- **Surge 1 from two sides:** from S 2 up it uses the west **and** the north hole, so one group at one gate isn't enough; alone only the west one.
 - **Waking a pack:** the 30 m are measured on foot, along the distance maps, never through walls.
 - **People:** at most **24** soldiers in this mode. The map has 32 starting places; that is spare room, not a higher limit.
 
@@ -286,7 +334,7 @@ Start after the first map's step 7 at the earliest, by default after step 10. Ea
 | H6 | **The Delver** | finish a whole match; lasting score; loads set again from real matches | all |
 
 ## 13. Done means
-1. A test computes sections 5 and 6 from the data: no load above 0.85, each stage's load at least the one before, at most one new creature kind per stage (two in push 1, apart in time).
+1. A test computes sections 5 and 6 from the data: no load above 0.85, the loads of the pushes never fall from one to the next, nor those of the surges, at most one new creature kind per stage (two in push 1, apart in time).
 2. Every attack above 10 damage leaves time to get clear at 200 ms for rifleman and heavy; no single hit kills a healthy vested soldier.
 3. Nothing a creature can't see or hear changes what it does (test per sense: wall, behind, distance, invisible infiltrator, buried kind, new turret).
 4. One person without bots can win with each class; no class, building or car is needed for any creature (computed for all start kits). No soldier number differs between the maps, and the first map's tests stay green.
