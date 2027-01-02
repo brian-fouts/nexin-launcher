@@ -40,6 +40,10 @@ SOURCES = {
     "637811": "scissor lifts machines up down hydraulic movements2.flac, kyles",
     "675850": "S37-27 Various side swipes and metallic crashes; fire or steam.wav, craigsmith",
     "866648": "Hydraulic press working and shut down, Andriejus",
+    # plan step 6: the infiltrator
+    "415960": "high-voltage-discharge-1.wav, follytowers",
+    "855840": "Whoosh - 60cm ish stick Best-of - Multitake Stereo, Sadiquecat",
+    "701647": "Fabric Flapping, IENBA",
 }
 
 
@@ -151,6 +155,30 @@ CLIPS.update({
     "ns_turret1": dict(layers=[("b2853", 0.05, 0.5, 0.8, (80, 2400), 0, 0), ("675951", 1.62, 2.0, 0.5, (90, 900), -5, 0.01), DEEP + ((45, 420), -3, 0)], eq=[(1800, None, -5)], max=0.32, fade=0.16, lufs=-20, rate=64000),
     "ns_turret2": dict(layers=[("b2854", 0.05, 0.5, 0.77, (80, 2400), 0, 0), ("675951", 5.34, 5.7, 0.5, (90, 900), -5, 0.01), DEEP + ((45, 420), -3, 0)], eq=[(1800, None, -5)], max=0.32, fade=0.16, lufs=-20, rate=64000),
     "ns_wreck1": falls(0.61, 2.4, 0.9, True), "ns_wreck2": falls(19.53, 20.6, 0.8, True), "ns_crash1": falls(17.85, 20.5, 1.0, False),
+})
+
+# plan step 6. Plasma: a great spark and an arc, slowed until they growl, on a deep push; where it lands, the same with a blast
+# under it. The blade: the air it goes through and his sleeve. Going unseen and coming back: heavy cloth, for his own ears.
+
+
+def plasma(a, w, r, body):
+    return dict(layers=[("415960", a, a + 0.6, r, (80, 1500), 0, 0), ("438496", w, w + 0.42, 0.55, (90, 1300), -3, 0.02), body],
+                eq=[(40, 80, -6), (150, 600, 4), (1600, None, -6)], max=0.75, fade=0.45, lufs=-18, rate=80000)
+
+
+def blade(a, r, c):
+    return dict(layers=[("855840", a, a + 0.3, r, (70, 1500), 0, 0), ("701647", c, c + 0.4, 0.8, (80, 1400), 1, 0.0)], eq=[(140, 190, -4), (350, 900, 4)], max=0.5, fade=0.2, lufs=-23, rate=64000)
+
+
+def cloth(a, b, r):
+    return dict(layers=[("701647", a, b, r, (70, 1300), 0, 0), ("554445", 0.5, 1.0, 0.6, (70, 900), -6, 0.05)], eq=[(100, 260, 4), (1500, None, -6)], max=0.9, fade=0.4, lufs=-27, rate=64000)
+
+
+CLIPS.update({
+    "ns_plasma1": plasma(9.56, 1.28, 0.6, ("249298", 7.86, 8.7, 0.8, (50, 600), 0, 0)), "ns_plasma2": plasma(13.1, 0.6, 0.55, ("249298", 3.95, 4.9, 0.75, (50, 600), 0, 0)),
+    "ns_burst1": plasma(26.56, 1.28, 0.5, ("516914", 0.31, 1.2, 0.8, (50, 800), 0, 0)), "ns_burst2": plasma(9.56, 0.6, 0.48, ("516914", 0.31, 1.2, 0.7, (50, 800), 0, 0)),
+    "ns_blade1": blade(18.85, 0.62, 1.25), "ns_blade2": blade(9.58, 0.68, 6.66),
+    "ns_veil1": cloth(3.82, 4.57, 0.7), "ns_unveil1": cloth(5.6, 6.3, 0.78),
 })
 
 if __name__ == "__main__":

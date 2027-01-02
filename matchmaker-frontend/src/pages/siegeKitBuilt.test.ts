@@ -22,11 +22,11 @@ function make() {
 }
 
 describe('turrets and barricades', () => {
-  it('are as big as the game says: a turret 1.3 to 1.4 m high, a barricade 2 m wide and never over 1.1 m', () => {
+  it('are as big as the game says: a turret 1.3 to 1.4 m high, a sensor 1.6 to 1.75 m, a barricade 2 m wide and never over 1.1 m', () => {
     for (const k of BUILT_KINDS) {
       const { s, run, box } = make(); s.set('a', view(k, { a: Math.PI / 2 })); run(0.1); const b = box(), h = b.max.y, w = b.max.x - b.min.x
       expect(b.min.y, k).toBeGreaterThan(-0.03)
-      if (k === 'barricade') { expect(h).toBeLessThan(1.1); expect(h).toBeGreaterThan(0.95); expect(w).toBeGreaterThan(1.9); expect(w).toBeLessThan(2.06) } else { expect(h, k).toBeGreaterThan(1.2); expect(h, k).toBeLessThan(1.42) }
+      if (k === 'barricade') { expect(h).toBeLessThan(1.1); expect(h).toBeGreaterThan(0.95); expect(w).toBeGreaterThan(1.9); expect(w).toBeLessThan(2.06) } else if (k === 'sensor') { expect(h).toBeGreaterThan(1.55); expect(h).toBeLessThan(1.78) } else { expect(h, k).toBeGreaterThan(1.2); expect(h, k).toBeLessThan(1.42) }
     }
   })
   it('change their outline at every stage, and show whose they are on the parts in place, a turret\'s roof last', () => {
@@ -36,7 +36,7 @@ describe('turrets and barricades', () => {
         const { s, run, parts, box } = make(); s.set('a', view(k, { done, enemy: true })); run(0.1)
         const own = (q: string) => parts().filter((p) => p.name.startsWith(q)).map((p) => p.team)
         if (k === 'barricade') expect(own('panel'), `${done}`).toEqual(done < 0.9 ? [0, 0, 0] : done < 1 ? [2, 2, 0] : [2, 2, 2])
-        else { if (done > 0.22) expect(own('flap'), `${k} ${done}`).toEqual([0, 2, 0, 2]); expect(own(k === 'gun' ? 'shield' : 'tubes').every((q) => q === (done < 1 ? 0 : 2)), `${k} ${done}`).toBe(true) }
+        else { if (done > 0.22 || k === 'sensor') expect(own('flap'), `${k} ${done}`).toEqual([0, 2, 0, 2]); expect(own(k === 'gun' ? 'shield' : k === 'sensor' ? 'dish' : 'tubes').every((q) => q === (done < 1 ? 0 : 2)), `${k} ${done}`).toBe(true) }
         const st = stageOf(k, done), look = `${parts().map((p) => p.name).sort().join()} ${box().max.y.toFixed(1)}`
         if (st < 4 && !seen.has(st)) { expect([...seen.values()], `${k} ${done}`).not.toContain(look); seen.set(st, look) }
       }
@@ -64,6 +64,10 @@ describe('turrets and barricades', () => {
       expect(top[8] * Math.cos(a) + top[10] * Math.sin(a), `${k} ${h}`).toBeGreaterThan(0.995)
       const m = s.fired('a')!; expect(m.dx).toBeCloseTo(Math.cos(a)); expect(m.dz).toBeCloseTo(Math.sin(a)); expect(m.x * m.dx + m.z * m.dz).toBeGreaterThan(0.45); if (k === 'gun') expect(m.y).toBe(GUN_Y)
     }
+  })
+  it('turns a sensor\'s dish slowly all the while, a broken one hardly, and it never fires', () => {
+    const turned = (health: number) => { const { s, run, parts } = make(); s.set('a', view('sensor', { health })); run(0.1); const at = () => { const e = parts().find((p) => p.name.startsWith('dish'))!.m.elements; return Math.atan2(e[8], e[10]) }; const a = at(); run(1); expect(s.fired('a')).toBeNull(); return Math.abs(Math.atan2(Math.sin(at() - a), Math.cos(at() - a))) }
+    expect(turned(1)).toBeGreaterThan(0.7); expect(turned(1)).toBeLessThan(1.1); expect(turned(0.2)).toBeLessThan(0.45)
   })
   it('empties one tube a rocket and loads it again', () => {
     const { s, run, parts } = make(), noses = () => parts().filter((p) => p.name === 'nose').length

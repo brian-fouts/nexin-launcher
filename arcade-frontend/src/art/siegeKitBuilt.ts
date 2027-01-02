@@ -1,5 +1,5 @@
 // Nexin Siege: what an engineer builds (docs/art/nexin-siege.md "Bases and things you build"): the gun turret, the
-// rocket turret and the barricade, from rigid parts (ours, /models/siege/built.glb) that this moves. How far it is built,
+// rocket turret, the sensor and the barricade, from rigid parts (ours, /models/siege/built.glb) that this moves. How far it is built,
 // how damaged it is and where it points are all it is told; the same numbers always give the same picture. Everything
 // on screen is one draw call (and one for the shadows), from pools made at the start.
 import * as THREE from 'three'
@@ -7,8 +7,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { SIEGE_TEAM } from './siegeSoldier'
 import { smooth, wrap } from './siegeSoldierMotion'
 
-export type BuiltKind = 'gun' | 'rocket' | 'barricade'
-export const BUILT_KINDS: readonly BuiltKind[] = ['gun', 'rocket', 'barricade']
+export type BuiltKind = 'gun' | 'rocket' | 'barricade' | 'sensor'
+export const BUILT_KINDS: readonly BuiltKind[] = ['gun', 'rocket', 'barricade', 'sensor']
 /** x east, y south, metres; a: where it faces (a turret: where it points now), as a soldier's. done: 0 to 1, health: 0 to 1 */
 export interface BuiltView { kind: BuiltKind; x: number; y: number; a: number; enemy: boolean; done?: number; health?: number }
 /** below these parts of its health it shows dents, and then a plate missing and thin smoke */
@@ -21,11 +21,13 @@ export const GUN_Y = 1.07, RACK_Y = 0.98
 export const BUILTS = 48, PARTS = 560
 /** s: a tube is loaded again */
 const LOAD_S = 1.6
-export const PART_NAMES = ['plate', 'flap', 'bundle', 'leg', 'column', 'head', 'barrel', 'ammo', 'shield', 'shield-dent', 'shield-broken', 'stump', 'rack', 'tubes', 'tubes-dent', 'tubes-broken', 'nose', 'rail', 'strut', 'panel', 'panel-dent'] as const
+/** radians a second: the sensor's dish, whole and broken; how high its middle is */
+const SWEEP = 0.9, LIMP = 0.25, DISH_Y = 1.36
+export const PART_NAMES = ['plate', 'flap', 'bundle', 'leg', 'column', 'head', 'barrel', 'ammo', 'shield', 'shield-dent', 'shield-broken', 'stump', 'rack', 'tubes', 'tubes-dent', 'tubes-broken', 'nose', 'rail', 'strut', 'panel', 'panel-dent', 'mast', 'dish', 'dish-dent', 'dish-broken'] as const
 export type PartName = (typeof PART_NAMES)[number]
 export type BuiltArt = { parts: Record<PartName, THREE.BufferGeometry>; base: THREE.MeshStandardMaterial }
 
-/** Which outline it has: 0 folded case or plates, 1 legs, stump or struts, 2 bare gun or empty rack, 3 finished but for its paint, 4 ready. A barricade has no 2. */
+/** Which outline it has: 0 folded case or plates, 1 legs, stump, mast or struts, 2 bare gun, empty rack or a dish that stands still, 3 finished but for its paint, 4 ready. A barricade has no 2. */
 export function stageOf(kind: BuiltKind, done: number): 0 | 1 | 2 | 3 | 4 {
   if (done >= 1) return 4
   if (kind === 'barricade') return done < 0.33 ? 0 : done < 0.66 ? 1 : 3
@@ -82,7 +84,7 @@ float bn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); v
 
 class Thing {
   on = false; id = ''; kind: BuiltKind = 'gun'; x = 0; z = 0; yaw = 0; aim = 0; stand = 0; enemy = false; done = 1; health = 1
-  fresh = true; seen = false; fireT = 9; tube = 0; readonly load = [9, 9, 9, 9]; dead = -1; smoke = 0; seed = 0
+  fresh = true; seen = false; fireT = 9; tube = 0; readonly load = [9, 9, 9, 9]; dead = -1; smoke = 0; seed = 0; turn = 0
 }
 type Fx = { puff(x: number, y: number, z: number, size: number, grey?: number, alpha?: number, life?: number): void }
 const HALF = Math.PI / 2, TUBES = [[-0.15, 0.5], [0.15, 0.5], [-0.15, 0.22], [0.15, 0.22]] as const
@@ -113,7 +115,7 @@ export class SiegeBuilts {
   /** one thing, every frame or whenever it changes: it stays as it was last told of */
   set(id: string, o: BuiltView): void {
     let t = this.byId.get(id)
-    if (!t) { const f = this.things.find((k) => !k.on); if (!f) return; t = f; t.on = t.fresh = true; t.id = id; t.dead = -1; t.fireT = 9; t.load.fill(9); t.tube = 0; t.smoke = 0; t.seed = this.r(); this.byId.set(id, t) }
+    if (!t) { const f = this.things.find((k) => !k.on); if (!f) return; t = f; t.on = t.fresh = true; t.id = id; t.dead = -1; t.fireT = 9; t.load.fill(9); t.tube = 0; t.smoke = 0; t.seed = this.r(); t.turn = t.seed * 6.28; this.byId.set(id, t) }
     t.kind = o.kind; t.x = o.x; t.z = o.y; t.aim = HALF - o.a; t.enemy = o.enemy; t.done = o.done ?? 1; t.health = o.health ?? 1
     if (t.fresh) { t.yaw = t.stand = t.aim; t.fresh = false }
   }
@@ -123,7 +125,7 @@ export class SiegeBuilts {
   has(id: string): boolean { return this.byId.has(id) }
   /** it fires: the barrel jumps back, or a rocket leaves its tube. Where from and which way, or null when it isn't in view */
   fired(id: string): { x: number; y: number; z: number; dx: number; dz: number; rocket: boolean } | null {
-    const t = this.byId.get(id); if (!t || t.kind === 'barricade') return null
+    const t = this.byId.get(id); if (!t || t.kind === 'barricade' || t.kind === 'sensor') return null
     t.fireT = 0; const o = this.at as typeof this.at & { rocket: boolean }; let side = 0, y = GUN_Y, out = 1.1
     if (t.kind === 'rocket') { const k = t.tube++ % 4; t.load[k] = 0; side = TUBES[k][0]; y = 0.62 + TUBES[k][1]; out = 0.6 }
     const dx = Math.sin(t.aim), dz = Math.cos(t.aim); t.yaw = t.aim // it has turned before it fires
@@ -146,13 +148,14 @@ export class SiegeBuilts {
       if (t.dead < 0) t.yaw += wrap(t.aim - t.yaw) * (1 - Math.exp(-dt * 11))
       this.count++; this.smoke(t, dt)
       this.look(t)
+      if (t.kind === 'sensor' && t.dead < 0 && t.done >= 1) t.turn += dt * (t.health < BROKEN ? LIMP * (1 + Math.sin(t.turn * 9)) : SWEEP)
       if (t.kind === 'barricade') this.barricade(t); else this.turret(t)
     }
     for (n = this.n; n < PARTS; n++) { const c = this.copy[n]; if (!c.on) break; c.on = false; this.root.setVisibleAt(n, false) }
     this.drawn = this.n; this.root.visible = this.n > 0
   }
   private n = 0
-  /** paint comes on a part once it is in its place for good: two of the floor flaps first, each plate of a barricade, a turret's roof last */
+  /** paint comes on a part once it is in its place for good: two of the floor flaps first (a sensor's from the start: it is small), each plate of a barricade, a turret's roof last */
   private ready = true; private bare = new THREE.Color()
   /** thin smoke from a badly damaged one, and from a wreck while it is hot */
   private smoke(t: Thing, dt: number): void {
@@ -183,10 +186,11 @@ export class SiegeBuilts {
     this.put(null, this.m1.identity(), t.x, 0, t.z, t.stand, 0, 0, 1, 1, b)
     this.put('plate', b, 0, 0, 0)
     const open = smooth(d, 0.04, 0.22)
-    for (let i = 0; i < 4; i++) { const u = Math.min(1, Math.max(0, open * 1.6 - i * 0.2)), s = Math.sin(i * HALF), c = Math.cos(i * HALF); this.put('flap', b, s * 0.26, 0, c * 0.26, i * HALF, -(1 - u) * HALF * 0.97 - f * 0.5 * (i === 1 ? 1 : 0), 0, 1, 1, this.m2, u >= 1 && i % 2 > 0) }
+    for (let i = 0; i < 4; i++) { const u = Math.min(1, Math.max(0, open * 1.6 - i * 0.2)), s = Math.sin(i * HALF), c = Math.cos(i * HALF); this.put('flap', b, s * 0.26, 0, c * 0.26, i * HALF, -(1 - u) * HALF * 0.97 - f * 0.5 * (i === 1 ? 1 : 0), 0, 1, 1, this.m2, (u >= 1 || t.kind === 'sensor') && i % 2 > 0) }
     const packed = 1 - smooth(d, 0.25, 0.36)
     if (packed > 0.02 && !dead) this.put('bundle', b, 0, 0, 0, 0, 0, 0, packed)
     const up = smooth(d, 0.25, 0.46); if (up <= 0) return
+    if (t.kind === 'sensor') { this.sensor(t, b, up, f, hop, k); return }
     const top = this.m1, head = smooth(d, 0.5, 0.6), last = smooth(d, 0.78, 0.9), droop = d < 1 && !dead ? 0.2 : 0
     const part: 0 | 1 | 2 = dead ? 2 : d < 1 ? 0 : damageOf(t.health)
     if (gun) {
@@ -216,6 +220,15 @@ export class SiegeBuilts {
     for (let i = 0; i < 4; i++) { if (part === 2 && i === 1) continue; const u = smooth(t.load[i], LOAD_S * 0.6, LOAD_S); if (u > 0) this.put('nose', top, TUBES[i][0], TUBES[i][1], -0.1 + 0.34 * u) }
   }
 
+  /** a thin mast and the dish on it: that it turns is all there is to see of its work. Where a turret points means nothing here */
+  private sensor(t: Thing, b: THREE.Matrix4, up: number, f: number, hop: number, k: number): void {
+    const d = t.done, dead = t.dead >= 0, on = smooth(d, 0.55, 0.68), part: 0 | 1 | 2 = dead ? 2 : d < 1 ? 0 : damageOf(t.health)
+    this.put('mast', b, 0, 0.1 * f, 0, 0, f * 0.5, f * 1.3 * k, 0.12 + 0.88 * up) // wrecked: it lies across its case
+    if (on <= 0) return
+    if (dead) this.put('dish-broken', b, -0.95 * k * f, DISH_Y * (1 - f) + 0.2 * f + hop, 0.55 * f, t.turn, f * 0.5, f * 0.35 * k)
+    else this.put(part === 2 ? 'dish-broken' : part ? 'dish-dent' : 'dish', b, 0, DISH_Y - (1 - on) * 0.5, 0, d < 1 ? 0.3 : t.turn, part === 2 ? 0.22 : d < 1 ? 1.1 * (1 - smooth(d, 0.78, 0.9)) : 0, // up the mast hanging down, then tipped upright
+      part === 2 ? 0.25 * k : 0)
+  }
   private barricade(t: Thing): void {
     const b = this.m0, d = t.done, dead = t.dead >= 0, f = dead ? smooth(t.dead, 0, 0.45) : 0, k = t.seed < 0.5 ? 1 : -1
     this.put(null, this.m1.identity(), t.x, 0, t.z, t.aim, 0, 0, 1, 1, b)

@@ -13,6 +13,7 @@ import { BUILT_KINDS, SiegeBuilts, loadBuilt, type BuiltArt, type BuiltView } fr
 import { CAMERA_DOWN, SiegeFlag, SiegeLight, aimCamera, loadKit, type KitMaterials } from "./siegeKit";
 import type { FlagState } from "./siegeKitFlag";
 import { MATS, type Kit } from "./siegeKitGeometry";
+import { bends, SiegeShimmers } from "./siegeKitShimmer";
 import { buildMap, type MapPicture } from "./siegeMapArt";
 import { SiegeMarks } from "./siegeMarks";
 import { loadSoldier, type SoldierArt } from "./siegeSoldier";
@@ -46,7 +47,7 @@ export interface SiegeArt { kit: KitMaterials; soldier: SoldierArt; built?: Buil
 let art: Promise<SiegeArt> | null = null;
 /** Downloads the textures, the soldiers, their guns and what they build: call it when a Nexin Siege match opens, never before. */
 export function loadSiegeArt(): Promise<SiegeArt> {
-  return (art ??= Promise.all([loadKit(artUrl), loadSoldier(artUrl), loadBuilt()]).then(([kit, soldier, built]) => { breakUp(kit.ground); return { kit, soldier, built }; }).catch((e) => { art = null; throw e; }));
+  return (art ??= Promise.all([loadKit(artUrl), loadSoldier(artUrl), loadBuilt()]).then(([kit, soldier, built]) => { breakUp(kit.ground); for (const k of ["steel", "floor", "ground"] as const) bends(kit[k]); return { kit, soldier, built }; }).catch((e) => { art = null; throw e; }));
 }
 
 /** m: a wreck's blast looks this big; it hurts nobody by itself */
@@ -60,7 +61,10 @@ export type FlagView = { state: FlagState; x: number; y: number; /** who carries
  *  Step 4: soldier() also takes his class, gun, armour, weight and healing; grenade() and rocket() are told each frame
  *  like bullet(), threw() and blast() once.
  *  Step 5: soldier() takes `build` while an engineer builds or repairs; built() says how each turret and barricade stands
- *  (as often as it changes, or every frame), builtFired() and wrecked() once, unbuilt() when it is out of sight. */
+ *  (as often as it changes, or every frame), builtFired() and wrecked() once, unbuilt() when it is out of sight.
+ *  Step 6: soldier() takes `blade`, `scope` and `hidden` (own side only), stabbed() once a blow, plasma() each frame like
+ *  bullet() and burst() once where it hits, shimmer() for what there is to see of an invisible enemy close by, and built()
+ *  the sensor. An enemy the sensor finds is told of as any other: soldier(). For the scope's view: siegeArtScope.ts. */
 export class SiegeScene {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera();
@@ -71,6 +75,7 @@ export class SiegeScene {
   readonly marks = new SiegeMarks();
   readonly blasts = new SiegeBlasts();
   readonly builts: SiegeBuilts | null;
+  readonly shimmers = new SiegeShimmers();
   private flyers = new SiegeFlyers(this.blasts); private weld = 0; private welds = 0; private m4 = new THREE.Matrix4();
   private flags = new Map<number, { f: SiegeFlag; v: FlagView }>();
   private t = 0; private x = 0; private y = 0; private hw = 30; private hh = 20; private spot = { x: 0, y: 0, dx: 1, dy: 0 };
@@ -92,14 +97,15 @@ export class SiegeScene {
     this.men.warm(men);
     const [x, y] = this.map.places?.[0] ?? [this.map.size / 2, this.map.size / 2];
     for (let i = 0; i < 24; i++) this.men.set(`warm${i}`, { x: x + (i % 12) - 6, y: y + 2 + Math.floor(i / 12) * 2, vx: 0, vy: 0, a: 0, enemy: i % 2 > 0, cls: CLASSES[i % CLASSES.length], gun: GUNS[i % GUNS.length], heal: i === 5 ? "injector" : null, build: i === 3 });
+    this.men.set("warmh", { x, y: y + 3, vx: 0, vy: 0, a: 0, enemy: false, cls: "infiltrator", gun: "plasma", hidden: true }); this.shimmer("warm", x, y, 3);
     BUILT_KINDS.forEach((kind, i) => { this.built(`warm${i}`, { kind, x: x + i * 2, y: y + 1, a: 0, enemy: i > 0, done: 1, health: 0.2 }); this.builtFired(`warm${i}`); });
     this.wrecked("warm0", false);
     this.grenade("warm", x, y, 1); this.rocket("warm", x, y, 1, 0); this.blast(x, y, 3);
     this.flag(1, { state: "planted", x, y });
     this.look(x, y, 1280, 720, 28); this.update(1 / 60);
     for (let i = 0; i < 4; i++) { this.fired("warm0"); this.struck("warm1", 1, 0); this.bounced(x, y, 0, 1); }
-    this.threw("warm3"); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); this.render(r);
-    this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.builts?.clear(); this.noFlags();
+    this.threw("warm3"); this.stabbed("warm4"); this.plasma(x, y, 1, 0, 3); this.burst(x, y, 1, 0); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); this.render(r);
+    this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.shimmers.clear(); this.builts?.clear(); this.noFlags();
   }
 
   soldier(id: string, o: SoldierView): void { this.men.set(id, o); }
@@ -110,11 +116,30 @@ export class SiegeScene {
     const m = this.men.shot(id);
     if (!m) return;
     const s = this.men.barrel(id)!, g = this.men.gun(id);
+    if (g === "plasma") { this.shots.flares(m.x, m.y, m.z, s.x, s.z, GUN_ART[g].flash); Object.assign(this.low[this.lows++ % 6], { x: m.x, y: m.y, z: m.z, t: this.t }); return; }
     this.shots.blaze(m.x, m.y, m.z, s.x, s.z, GUN_ART[g].flash);
     if (g === "launcher") for (let i = 0; i < 4; i++) this.blasts.puff(m.x - s.x * (1.5 + i * 0.3), m.y, m.z - s.z * (1.5 + i * 0.3), 0.2 + i * 0.05, 0.6, 0.4);
   }
   /** he throws a grenade now (start telling grenade() at once, or THROW_OUT later) */
   threw(id: string): void { this.men.threw(id); }
+  /** one blow with the blade (it lands STAB_HIT after this); tell struck() or died() for whom it hits */
+  stabbed(id: string): void { this.men.stabs(id); }
+  /** a plasma bolt in the air now: its point at (x, y), flying along (dx, dy), `run` metres from the muzzle */
+  plasma(x: number, y: number, dx: number, dy: number, run: number): void {
+    if (!this.sees(x, y, 6)) return;
+    const l = Math.hypot(dx, dy) || 1, k = Math.min(1, run / 4), x0 = x - (dx / l) * run, y0 = y - (dy / l) * run, low = this.low.find((q) => this.t - q.t < 0.5 && Math.hypot(q.x - x0, q.z - y0) < 1.6);
+    if (!low) return this.shots.bolt(x, SHOT_Y, y, dx, dy, run);
+    const ux = dx / l, uy = dy / l, side = ((low.x - x0) * -uy + (low.z - y0) * ux) * (1 - k); // out of the muzzle as it is drawn, a man on one knee's too, and then on its real line
+    this.shots.bolt(x - uy * side, low.y + (SHOT_Y - low.y) * k, y + ux * side, dx, dy, run);
+  }
+  private low: { x: number; y: number; z: number; t: number }[] = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0, t: -9 })); private lows = 0;
+  /** a plasma bolt that flew along (dx, dy) ended at (x, y), in somebody or on a wall */
+  burst(x: number, y: number, dx: number, dy: number): void { if (this.sees(x, y)) { this.shots.flares(x, SHOT_Y, y, -dx, -dy, 1.5); } }
+  /** What there is to see of an invisible enemy close by: the floor bends at about (x, y), in one of three strengths, until
+   *  it hasn't been told of for a moment. `id`: the row's own number; nothing here says who, what or whose he is. */
+  shimmer(id: string, x: number, y: number, strength: 1 | 2 | 3): void { this.shimmers.set(id, x, y, strength); }
+  /** his row is gone: it fades at once */
+  unshimmer(id: string): void { this.shimmers.gone(id); }
   /** a grenade this frame: its place and how high over the floor it is, metres. `id`: the same one each frame */
   grenade(id: string, x: number, y: number, height: number): void { if (this.sees(x, y)) this.men.flyer("grenade", this.flyers.grenade(id, x, Math.max(0, height), y, this.m4)); }
   /** a rocket this frame: its nose at (x, y), flying along (dx, dy) */
@@ -186,7 +211,7 @@ export class SiegeScene {
   update(dt: number): void {
     this.t += dt;
     if (this.builts) { this.builts.update(dt); this.men.full = Math.max(5, NEAR_MEN - Math.floor(this.builts.count / 2.8)); } // one budget for both
-    this.men.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update();
+    this.shimmers.update(dt); this.men.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update();
     for (const q of this.flags.values()) {
       const { f, v } = q, s = this.spot, on = v.state === "carried" ? !!v.by && this.men.back(v.by, s) : this.sees(v.x, v.y, 4);
       f.root.visible = on;
@@ -210,7 +235,7 @@ export class SiegeScene {
     if (n !== 2) this.shots.spray(p.x, p.y, p.z, -d.x + (n - 1) * 0.8, -d.z, "spark");
   };
   render(r: THREE.WebGLRenderer): void { r.render(this.scene, this.camera); }
-  dispose(): void { this.noFlags(); this.men.dispose(); this.builts?.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
+  dispose(): void { this.noFlags(); this.shimmers.clear(); this.men.dispose(); this.builts?.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
 }
 
 /** The ground is seen at two sizes and turns at once, so nobody sees its ten-metre tile come round again. */

@@ -100,7 +100,7 @@ export type Creature = {
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
   vehicle?: 'wagon' | 'skimmer' | 'siege'
   /** Nexin Siege's art from the game's own camera (siegeArtStage.ts): the rifleman, or the first base room. */
-  siege?: 'soldier' | 'heavy' | 'medic' | 'engineer' | 'built' | 'room'
+  siege?: 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'room'
   /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, the platform, or the power-ups. */
   skimmer?: 'eye' | 'geo' | 'platform' | 'power'
   /** It carries its owner's colour in the game: the page offers the player colours. */
@@ -300,8 +300,10 @@ export const VEHICLES: Creature[] = [
     review: ['Two white tanks on the back: can you tell him from the others at real size?', 'Healing with the injector, standing and walking', 'Every weapon he can buy'] },
   { id: 'siege-engineer', species: 'vehicle', name: 'Nexin Siege: engineer', vehicle: 'siege', siege: 'engineer', seed: 1, labels: SIEGE_LABELS,
     review: ['Hard hat, folded tripod on his back: clear from the others at real size?', 'Kneeling to build and repair, with sparks from his tool', 'Every weapon he can buy'] },
-  { id: 'siege-built', species: 'vehicle', name: 'Nexin Siege: turrets and barricade', vehicle: 'siege', siege: 'built', seed: 1, labels: SIEGE_BUILT,
-    review: ['Building: can you tell unfinished from finished? The roof colour comes last', 'Turning and firing', 'Damaged: dents, then a plate missing and thin smoke', 'Destroyed: one blast, then a dark wreck', 'Yours in front, the enemy behind: can you tell them apart at real size?'] },
+  { id: 'siege-infiltrator', species: 'vehicle', name: 'Nexin Siege: infiltrator', vehicle: 'siege', siege: 'infiltrator', seed: 1, labels: SIEGE_LABELS,
+    review: ['Pointed hood, nothing on his back: clear from the others at real size?', 'Invisible: you see yours at half strength, the enemy only as bent ground', 'Is that bent ground faint enough, and not too faint?', 'The attack from behind with the blade', 'The plasma rifle and its bolt: clearly not a bullet or a rocket?', 'With the scope he kneels behind the long gun'] },
+  { id: 'siege-built', species: 'vehicle', name: 'Nexin Siege: turrets, sensor and barricade', vehicle: 'siege', siege: 'built', seed: 1, labels: SIEGE_BUILT,
+    review: ['Building: can you tell unfinished from finished? The roof colour comes last', 'Turning and firing; the sensor only turns its dish', 'Damaged: dents, then a plate missing and thin smoke', 'Destroyed: one blast, then a dark wreck', 'Yours in front, the enemy behind: can you tell them apart at real size?'] },
   { id: 'siege-room', species: 'vehicle', name: 'Nexin Siege: first base room', vehicle: 'siege', siege: 'room', seed: 1, labels: { tour: 'Walk through at game size' },
     review: ['Walls, doorways, floors, crates and machines of the first base', 'The flag standing, carried and dropped: it no longer covers who carries it', 'Boulders: a flat top means you can shoot over it', 'Is it easy to see everyone on every floor?'] },
 ]
