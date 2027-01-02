@@ -257,7 +257,7 @@ class Works:
         fly = math.hypot(o.x - t.x, o.y - t.y) / w.speed
         t.a = math.atan2(o.y + getattr(o, "vy", 0.0) * fly - t.y, o.x + getattr(o, "vx", 0.0) * fly - t.x)
         t.lock -= D.DT
-        if t.lock <= 0 and t.cool <= 1e-9:
+        if t.lock <= 0 and t.cool <= 1e-9 and f.clear(t.x, t.y, o.x, o.y):  # sight goes by cells: past a wall's corner it waits
             t.cool += 1 / w.rate
             f.shoot(t.x, t.y, t.a, w, t.team, t.by, own=False)
         t.changed()

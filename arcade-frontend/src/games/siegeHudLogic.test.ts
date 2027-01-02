@@ -53,7 +53,8 @@ describe("the log, the teams and the status", () => {
     expect(statusOf({ ...s, spent: true }, 33)).toEqual({ title: "Out of energy", text: "You can't heal until it has filled up a little" });
     const job = { name: "Gun turret", done: 0.456, health: 0.5 };
     expect(statusOf({ ...s, job }, 33).title).toBe("Hold E to build: gun turret 45%"); expect(statusOf({ ...s, job, heal: 3 }, 33).title).toBe("Building: 45%"); expect(statusOf({ ...s, job: { ...job, done: 1 }, heal: 3 }, 33).title).toBe("Repairing: 50%");
-    for (const q of [{ job }, { job: { ...job, done: 1 } }, { next: "Rocket turret" }]) expect(statusOf({ ...s, ...q }, 33).text.length).toBeLessThan(60);
+    expect(statusOf({ ...s, job: { ...job, name: "Barricade" } }, 33).text).toMatch(/blocks already/); expect(statusOf({ ...s, job }, 33).text).toMatch(/doesn't work until/);
+    for (const q of [{ job }, { job: { ...job, name: "Barricade" } }, { job: { ...job, done: 1 } }, { next: "Rocket turret" }]) expect(statusOf({ ...s, ...q }, 33).text.length).toBeLessThan(60);
     const arts = { wants: false, veil: 0, shown: 0, scope: false, far: false, aims: false }, says = (o: object) => statusOf({ ...s, cls: "Infiltrator", arts: { ...arts, ...o } }, 33);
     expect([{}, { far: true }, { wants: true }, { wants: true, veil: 0.4 }, { wants: true, veil: 1 }, { wants: true, shown: 1.2 }, { scope: true, far: true }, { far: true, aims: true }].map((o) => says(o).title)).toEqual(["Infiltrator", "Infiltrator", "You can't be invisible yet", "Turning invisible", "Invisible", "They can see you", "Looking through your scope", "Aiming"]);
     for (const o of [{}, { far: true }, { wants: true }, { wants: true, veil: 0.4 }, { wants: true, veil: 1 }, { wants: true, shown: 1.2 }, { scope: true }, { aims: true }]) expect(says(o).text.length, says(o).text).toBeLessThan(60);

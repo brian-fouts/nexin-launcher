@@ -45,13 +45,15 @@ class Recorder:
 
 
 class Matchmaker:
-    """Every ticket is good and says who you are."""
-    session = ""
+    """Every ticket is good and says who you are. Tickets load-0 to load-<people - 1> are for the first match, the next ones for the second."""
+    def __init__(self, people):
+        self.sessions, self.people = [], people
 
     def post(self, path, body):
         if path == "tickets/validate":
             name = str(body["ticket"])[:24]
-            return {"session_id": self.session, "identity_id": name, "name": name, "role": "player", "kind": "alias"}
+            i = int(name.rpartition("-")[2]) // self.people
+            return {"session_id": self.sessions[i], "identity_id": name, "name": name, "role": "player", "kind": "alias"}
         return {}
 
 
@@ -77,7 +79,7 @@ def open_hall(m) -> None:
     b, cells = m.bases[0], bytearray(m.cells)
     for y in range(b["y"] + 1, b["y"] + b["h"] - 1):
         cells[y * m.size + b["x"] + 1:y * m.size + b["x"] + b["w"] - 1] = bytes(b["w"] - 2)
-    m.cells = bytes(cells)
+    m.cells = m.plain = bytes(cells)
     m.free_feet = m._free(lambda i: m.cells[i] in (1, 2, 4))
     m.free_shot = m._free(lambda i: m.cells[i] in (1, 2) or m.haven[i])
 
@@ -127,31 +129,98 @@ def game_class(args):
             self.used: dict = {}  # what people and bots did while it was measured: bought, throw, boom, rocket
             self.mode.unlock, self.mode.need = 0, lambda team: 9999  # the match must not end while it is measured
             f, m = self.field, self.map
+            raze = f.works.raze
+
+            def counted(b, how):
+                self._use("destroyed" if how == 1 else "replaced")
+                raze(b, how)
+            f.works.raze = counted
+            work = f.works.work
+
+            def worked(s, b):
+                was = b.done
+                work(s, b)
+                self._use("repair_steps" if was >= 1 else "build_steps")
+                if was < 1 <= b.done:
+                    self._use("finished")
+            f.works.work = worked
             if args.scene == "spread":
-                for i, b in enumerate(m.bases + m.bases[:3]):
-                    f.add_turret(FOES + 1 + i, b["middle"][0] + 1.5 - 3 * (i > 4), b["middle"][1] + 2.5)
                 return
             b = m.bases[0]
             f.starts = [(x + 0.5, y + 0.5) for x in range(b["x"] + 1, b["x"] + b["w"] - 1) for y in range(b["y"] + 1, b["y"] + b["h"] - 1)
                         if not m.at(x, y)]
-            f._room = lambda s: f.starts  # every cell is one: looking for a free one among hundreds would be the test's own cost
+            f._room = self._room  # every cell is one: looking for a free one among hundreds would be the test's own cost
             f.respawn_s = 0.1  # nobody is missing from the fight for long
             if args.scene == "walkers":
                 f._ask = lambda team: {FOES} if team == FOES else set(range(FOES))
                 for i in range(args.walkers):
                     f.add(Walker(2000 + i))
-            else:
-                for i in range(8):  # two teams of four turrets, everybody's enemies
-                    f.add_turret(FOES + 1 + i // 4, *f.starts[(i * 2 + 1) * len(f.starts) // 16])
+
+        def _room(self, s):
+            """One place, not under something built."""
+            for _ in range(20):
+                x, y = self.rng.choice(self.field.starts)
+                if (int(x), int(y)) not in self.field.works.at:
+                    break
+            return [(x, y)]
+
+        def step(self, dt):
+            super().step(dt)
+            if args.scene in ("base", "hall") and (self.field.steps % 3 == 0 or len(self.field.works.all) < 60):
+                self._stock()
+
+        def _stock(self):
+            """Keeps as much standing as the rules allow (4 turrets and 6 barricades a team) and there is room for: ten times a second (every
+            step while fewer than 60 things stand) one engineer whose team lacks something puts it down, by the rules and where he stands. Two in three are finished already, half of
+            those damaged; the others wait for engineers, as all do that people put down themselves."""
+            w, rng = self.field.works, self.rng
+            have: dict = {}
+            for b in w.all.values():
+                k = b.team, b.b.group
+                have[k] = have.get(k, 0) + 1
+            able = [(s, key) for s in self.soldiers.values() if s.alive and s.j.builds for key in D.BUILDS
+                    if have.get((s.team, D.BUILDS[key].group), 0) < D.BUILDS[key].team and len(w.mine(s, D.BUILDS[key].group)) < D.BUILDS[key].most]
+            if not able:
+                return
+            s, key = rng.choice(able)
+            a, n = rng.uniform(-math.pi, math.pi), self.field.ids
+            s.pack.works[key] += 1
+            if w.place(s, key, s.x + 2 * math.cos(a), s.y + 2 * math.sin(a)):
+                s.pack.works[key] -= 1
+                self._use("no_room")
+                return
+            self._use("stood")
+            b = w.all[self.field.ids]
+            assert self.field.ids > n
+            if rng.random() < 0.67:
+                b.done, b.hp = 1.0, b.b.health * (1.0 if rng.random() < 0.5 else rng.uniform(0.3, 0.9))
+                b.changed()
+
+        def pay(self, s, kind, amount, why=""):
+            self._use(f"paid_{kind}")
+            super().pay(s, kind, amount, why)
 
         def _use(self, what, n=1):
             if Recorder.on:
                 self.used[what] = self.used.get(what, 0) + n
 
         def add_player(self, pid, name):
-            """Half of them heavies, as in step 2, which fire most; the rest riflemen and medics."""
+            """Half of them heavies, as in step 2, which fire most; two engineers a team, so that it may have all it is allowed; the rest
+            riflemen and medics in turn."""
             n = len(self.soldiers) - len(self.bots)
-            return self._enter(pid, name, n // args.team, ("rifleman", "heavy", "medic", "heavy")[n % 4])
+            team, k = n // args.team, n % args.team % 6
+            return self._enter(pid, name, team, ("heavy", "engineer", "heavy", "engineer", "heavy", ("rifleman", "medic")[team % 2])[k])
+
+        def _bot_job(self, team):
+            n = sum(s.team == team for s in self.soldiers.values())
+            return ("rifleman", "engineer", "engineer", ("heavy", "medic")[team % 2])[n % 4]
+
+        def command(self, pid, msg):
+            s = self.soldiers.get(pid)
+            n = len(self.field.works.all), self.field.ids
+            super().command(pid, msg)
+            if s is not None and msg.get("act") == "place":
+                self._use("placed" if self.field.ids > n[1] else "not_placed")
 
         def add_bot(self, team=None):
             pid = super().add_bot(500 + len(self.bots) // 4)
@@ -197,6 +266,7 @@ def main():
     p.add_argument("--walkers", type=int, default=40)
     p.add_argument("--map", default="cinder-basin", help="twin-ridge: the layout the engine is tested on")
     p.add_argument("--scene", choices=("base", "hall", "spread", "walkers"), default="base")
+    p.add_argument("--matches", type=int, default=1, help="so many at once in this one process, each with that many people and bots")
     p.add_argument("--team", type=int, default=6)
     p.add_argument("--seconds", type=float, default=60)
     p.add_argument("--warm", type=float, default=10)
@@ -211,6 +281,7 @@ def main():
     from daphne.server import Server
 
     from arcade import catalog, consumers, metrics, nexin, room, warm
+    from arcade.games import siege_data as D
     rec = {"step": Recorder(), "bots": Recorder(), "send": Recorder(), "late": Recorder()}
     metrics.TICK, metrics.BOT, metrics.SEND, metrics.LAG = rec["step"], rec["bots"], rec["send"], rec["late"]
     inputs, sizes, big = Recorder(), [], [0]
@@ -242,19 +313,21 @@ def main():
     if args.scene == "hall":
         open_hall(siege_map.load())
     siege_map.load()
-    mm = Matchmaker()
+    mm = Matchmaker(args.people)
     srv = nexin.build(spec, mm)
-    status, made = srv.handle_control({"authorization": f"Bearer {srv.control_token}"}, {"settings": {"bots": args.bots if args.scene != "walkers" else 0}})
-    assert status == 201, made
-    mm.session = made["session_id"]
+    for _ in range(args.matches):
+        status, made = srv.handle_control({"authorization": f"Bearer {srv.control_token}"}, {"settings": {"bots": args.bots if args.scene != "walkers" else 0}})
+        assert status == 201, made
+        mm.sessions.append(made["session_id"])
     nexin.set_for_tests(spec.slug, srv)
     warm.freeze()  # as the live server does once everything is loaded
     idle = rss_mb()
 
     def watch():
-        while not (room.ROOMS and len(next(iter(room.ROOMS.values())).humans_connected()) >= args.people):
+        while len(room.ROOMS) < args.matches or any(len(r.humans_connected()) < args.people for r in list(room.ROOMS.values())):
             time.sleep(0.2)
-        r = next(iter(room.ROOMS.values()))
+        rooms = list(room.ROOMS.values())
+        r = rooms[0]  # what is counted in one match only is counted in this one
         time.sleep(args.warm)
         game, f = r.game, r.game.field
         prof = None
@@ -263,12 +336,14 @@ def main():
             prof = cProfile.Profile()
             loop = r._task.get_loop()
             loop.call_soon_threadsafe(prof.enable)
-        held, steps, shots, near = throttled(), f.steps, [], []
+        held, steps, shots, near, built = throttled(), f.steps, [], [], []
         b = game.map.bases[0]
         Recorder.on, cpu, t0 = True, time.process_time(), time.monotonic()
         while time.monotonic() - t0 < args.seconds:
             time.sleep(0.25)
             shots.append(len(f.shots))
+            works = list(f.works.all.values())
+            built.append((sum(w.b.cells == 1 for w in works), sum(w.b.cells == 1 and w.done >= 1 for w in works), sum(w.b.cells > 1 for w in works)))
             near.append(sum(s.alive and b["x"] <= s.x < b["x"] + b["w"] and b["y"] <= s.y < b["y"] + b["h"] for s in list(f.bodies.values())))
         Recorder.on = False
         took, cpu = time.monotonic() - t0, time.process_time() - cpu
@@ -277,8 +352,8 @@ def main():
             time.sleep(0.5)
             prof.dump_stats(args.profile)
         sizes.sort()
-        people = len(r.humans_connected())
-        out = {"scene": args.scene, "map": args.map, "people": people, "bots": len(game.bots), "others": len(f.bodies) - len(f.soldiers),
+        people = sum(len(o.humans_connected()) for o in rooms)
+        out = {"scene": args.scene, "map": args.map, "people": people, "matches": len(rooms), "bots": len(game.bots), "others": len(f.bodies) - len(f.soldiers),
                "seconds": round(took, 1), "steps_per_s": round((f.steps - steps) / took, 2), **{f"{k}_ms": v.ms() for k, v in rec.items()},
                "input_ms": inputs.ms(), "input_ms_per_step": round(1000 * sum(inputs.values) / max(1, f.steps - steps), 2),
                "cpu_cores": round(cpu / took, 3), "throttled_ms": (throttled() - held) // 1000,
@@ -287,6 +362,8 @@ def main():
                "mbit_s": round(sum(sizes) * 8 / took / 1e6, 2), "join_bytes_max": big[0], "rss_idle_mb": idle, "rss_mb": rss_mb(),
                "shots": {"median": sorted(shots)[len(shots) // 2], "max": max(shots)}, "shots_dropped": f.dropped,
                "in_the_base": sorted(near)[len(near) // 2], "deaths": sum(s.deaths for s in f.bodies.values()), "phase": r.phase,
+               "turrets": sorted(v[0] for v in built)[len(built) // 2], "finished": sorted(v[1] for v in built)[len(built) // 2],
+               "barricades": sorted(v[2] for v in built)[len(built) // 2], "jobs": {j: sum(s.job == j for s in game.soldiers.values()) for j in D.JOBS},
                "used": game.used, "guns": guns(game), "money": sorted(s.money for s in game.soldiers.values())[len(game.soldiers) // 2],
                "over_limit": sum(s.load < 1 for s in game.soldiers.values()), "gc": [g["collections"] for g in gc.get_stats()], "python": sys.version.split()[0]}
         print("RESULT " + json.dumps(out), flush=True)

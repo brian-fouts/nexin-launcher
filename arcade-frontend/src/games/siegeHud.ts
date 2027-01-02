@@ -12,7 +12,7 @@ import type { GameCtx } from "./types";
 export const MINI = 146;
 const BONE = "#f3ecd8";
 const img = (k: string): string => `<img class="sg-tile" src="${siegeItemUrl(k as SiegeItem)}" alt="">`;
-const short = (name: string): string => name.replace("Assault rifle", "Rifle").replace("Submachine gun", "Light gun").replace("Rocket launcher", "Launcher").replace("Plasma sniper", "Plasma"); // what fits a tile
+const short = (name: string): string => name.replace("Assault rifle", "Rifle").replace("Submachine gun", "Light gun").replace("Rocket launcher", "Launcher").replace("Plasma sniper", "Plasma").replace("Rocket turret", "Rockets"); // what fits a tile
 
 /** The map as a small picture: walls light, floors dark, open ground between. */
 export function miniature(m: SiegeMap, floor: (x: number, y: number) => boolean, px: number): Uint8ClampedArray {
@@ -125,7 +125,7 @@ export class SiegeHud {
   private sixth(p: Pack): void {
     const k = this.lays, more = k ? (Object.keys(BUILDS) as BuildKey[]).filter((q) => q !== k && p.count(q)) : [], key = `${k}|${more.join()}|${this.lens}`; if (key === this.last) return; this.last = key;
     const bar = this.shell.bar, hot = bar.tileEl("shop")?.querySelector(".hot"); if (hot) hot.textContent = k || this.lens ? "T" : "B";
-    bar.relabel("shop", k ? { icon: img(k), svg: true, label: BUILDS[k].name, desc: `T puts it down at your cursor, 2 m away at most. Then hold E beside it${more.length ? `. X changes to ${BUILDS[more[0]].name.toLowerCase()}` : ""}` }
+    bar.relabel("shop", k ? { icon: img(k), svg: true, label: short(BUILDS[k].name), desc: `${BUILDS[k].name}. T puts it down at your cursor, 2 m away at most. Then hold E beside it${more.length ? `. X changes to ${BUILDS[more[0]].name.toLowerCase()}` : ""}` }
       : this.lens ? { icon: img("plasma"), svg: true, label: "Scope", desc: "T or the right mouse button looks 25 m further, where nothing is in the way. You can't move, and don't see who is near you" }
       : { icon: img("combat"), svg: true, label: "Shop", desc: "Guns, armour and supplies. Open in a safe area, and while you wait to come back" });
   }

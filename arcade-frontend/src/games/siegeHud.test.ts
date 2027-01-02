@@ -68,6 +68,7 @@ describe("Nexin Siege's HUD", () => {
   it("gives an engineer his tool and, away from the shop, what T puts down; why not is said in the status box", () => {
     pack = stock("engineer", { builds: [1, 0, 2] }); const see = (o: object, s: Partial<Self> = {}) => { show(s); h.view({ ...last, ...o }); }; const last = { people, teams: new Map([[0, "Ann"]]), match, me: 1, mine: 0, t: 60, time: 1200, unlock: 20, self, energy: 40, tired: false, need: 33, pack, other: 1, thrown: 0, kitting: 0 };
     see({ lays: "turret-gun" }); const tiles = dom.hud.all("cmdtile"); expect(words(tiles[4])).toMatch(/Build/); expect(words(tiles[5])).toMatch(/Gun turret/); dom.dispatch(tiles[5], "click"); expect(keys).toEqual(["KeyT"]);
+    see({ lays: "turret-rocket" }); expect(words(tiles[5])).toMatch(/Rockets/); expect(words(tiles[5])).not.toMatch(/Rocket turret</); // the whole name is too long for a tile
     h.paid("no", "way"); see({ lays: "turret-gun" }); expect(words(dom.hud.children[1])).toMatch(/would close the only way/); expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); // in the bar, not over the play view
     see({ lays: "turret-gun", self: { ...self, haven: true } }); expect(words(tiles[5])).toMatch(/Shop/); dom.dispatch(tiles[5], "click"); expect(h.shop.isOpen).toBe(true);
   });

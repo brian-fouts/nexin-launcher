@@ -48,6 +48,20 @@ run's, max is the worst of the three. ms; limits are T2's.
 - Memory: 76 MB for the empty server, and 6 MB more at 24 people, 10 at 50, 20 at 100 (T8: 40). Flat over 20 minutes isn't shown by 60 s runs.
 - The pod was never held back by its CPU limit, and the clients kept time (p95 at most 2.8 ms late), so the numbers are the server's.
 
+**The same with step 5** (engineers, turrets, barricades; ebeac66a, 2027-01-02, 3 runs of 60 s, none void; step 4 in brackets; ms are median / 95% / worst):
+
+| People | Step | Sending | Core | Update bytes | Mbit/s |
+|---|---|---|---|---|---|
+| 24 | 3.4 / 4.7 / 10.4 (3.2 / 4.1 / 7.2) | 3.3 / 4.1 / 8.8 (2.6 / 3.2 / 8.4) | 40% (37) | 751 / 1212 / 2951 | 2.3 |
+| 32 | 3.5 / 4.7 / 8.0 (3.0 / 4.1 / 6.4) | 4.0 / 4.9 / 12.1 (3.2 / 4.2 / 15.2) | 45% (42) | 830 / 1371 / 3175 | 3.3 |
+| 50 | 4.1 / 5.4 / 9.2 (3.6 / 4.6 / 8.6) | **7.0** / 8.4 / **15.2** (5.9 / 7.0 / 12.5) | 65% (60) | 1072 / 1825 / 3788 | 6.8 |
+| 2 matches of 24, each | 3.1 / 4.1 / 9.8 | 2.9 / 3.6 / 7.9 | 67% both | 728 / 1186 / 2792 | 4.4 both |
+
+- **32 passes every limit with room.** 50 just misses on sending (7.00, 7.03 and 7.09 ms against 7; one worst of 15.15 against 15), still 30 steps a second.
+- **Two matches of 24 fit in one pod, a third doesn't** (estimate: about a full core).
+- About 30 to 35 turrets and 33 to 46 barricades stood: near the most the rules allow at 24 people, not at 32 (40 and 60) or 50.
+- Measured before the review's fixes (repair limit, bot engineers, rocket turret damage), which change no message and hardly any work.
+
 | Other scenes (+ 16 bots unless noted) | Step | Views and sending | Core | Update, bytes | Mbit/s |
 |---|---|---|---|---|---|
 | Spread over the map, 24 / 32 / 50 people, one run each, medians | 0.9 / 0.9 / 1.1 | 1.6 / 2.0 / 3.0 | 26 / 31 / 44% | 432 / 464 / 536 | 1.3 / 1.8 / 3.2 |

@@ -94,7 +94,7 @@ export function statusOf(s: Self, need: number, all = 1, have = 0): { title: str
   if (s.haven) return { title: `Safe area: ${s.cls}`, text: s.set && s.money >= s.set ? "Press B: one click buys all you need. C changes your class" : s.health < s.most ? "You heal here. Nobody can shoot in or out" : "B: shop, C: class. Nobody can shoot in or out" };
   const pc = (v: number) => `${Math.floor(v * 100 + 1e-6)}%`;
   if (s.job) {
-    const { name, done, health } = s.job, text = done < 1 ? "It doesn't work until it is finished. Stay beside it" : "Damaged. A repair pays when an enemy did it";
+    const { name, done, health } = s.job, text = done < 1 ? (name === "Barricade" ? "It blocks already, but it breaks easily until finished" : "It doesn't work until it is finished. Stay beside it") : "Damaged. A repair pays when an enemy did it";
     return { title: s.heal === 3 ? (done < 1 ? `Building: ${pc(done)}` : `Repairing: ${pc(health)}`) : `Hold E to ${done < 1 ? "build" : "repair"}: ${name.toLowerCase()} ${pc(done < 1 ? done : health)}`, text };
   }
   if (s.spent) return { title: "Out of energy", text: "You can't heal until it has filled up a little" };

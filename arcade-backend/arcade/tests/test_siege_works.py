@@ -557,3 +557,41 @@ def test_what_is_long_gone_is_forgotten():
     assert b.id in g.field.works.gone
     run(g, LATELY / D.TICK + 1.1)
     assert not g.field.works.gone and not g.field.works.all
+
+
+def test_a_flag_never_lands_in_a_nook_that_was_closed_in():
+    """A turret in a nook, a barricade across it, the turret destroyed: an empty cell that touches the floor only by its corners."""
+    g = game(2)
+    nook, near = (50, 31), ((49, 31), (51, 31), (50, 30), (50, 32))
+    for c in near:
+        g.map.put(*c, WORKS)
+    f, landed = g.mode.flags[0], set()
+    for i in range(48):
+        for r in (0.8, 1.0, 1.2, 1.4):
+            x, y = nook[0] + 0.5 + r * math.cos(i * math.tau / 48), nook[1] + 0.5 + r * math.sin(i * math.tau / 48)
+            if g.map.at(int(x), int(y)) != OPEN or (int(x), int(y)) == nook:
+                continue
+            for others in ([], [(x, y)], [(x - 1, y), (x + 1, y)], [(x, y), (x, y - 1.2), (x, y + 1.2)]):
+                at = g.mode._rest(x, y, others, f)
+                landed.add((int(at[0]), int(at[1])))
+    assert len(landed) > 4 and nook not in landed
+
+
+def test_a_turret_waits_while_a_walls_corner_is_in_its_line():
+    """Sight goes from cell to cell, a shot doesn't: nothing is fired that would only hit the corner."""
+    import random
+    g, rng, blocked, fired = game(2), random.Random(7), 0, 0
+    b, o = built(g, "p1", "turret-gun", 50, 56), g.soldiers["p2"]
+    f = g.field
+    for _ in range(6000):
+        f.sight.step()  # it works out a few new places a step
+        b.x, b.y = rng.randrange(20, 80) + 0.5, rng.randrange(20, 80) + 0.5
+        put(g, "p2", b.x + rng.uniform(-9, 9), b.y + rng.uniform(-6, 6))
+        if g.map.at(int(b.x), int(b.y)) != OPEN or g.map.at(int(o.x), int(o.y)) != OPEN or not f.works._sees(b, o):
+            continue
+        b.target, b.lock, b.cool, f.shots[:] = o, 0.0, 0.0, []
+        f.works._turret(b)
+        clear = f.clear(b.x, b.y, o.x, o.y)
+        assert bool(f.shots) == clear
+        blocked, fired = blocked + (not clear), fired + clear
+    assert blocked and fired > 100

@@ -1,5 +1,5 @@
 """Nexin Siege under load, the players' side (tech G1): one real WebSocket connection per person. Each plays from what its own updates say:
-it walks, strafes, aims at the nearest enemy it sees, shoots, throws grenades, changes guns, heals, uses medkits, shops every few seconds, sends its held keys 15 times a second and confirms every update.
+it walks, strafes, aims at the nearest enemy it sees, shoots, throws grenades, changes guns, heals, builds and repairs, uses medkits, shops every few seconds, sends its held keys 15 times a second and confirms every update.
 
   python -m loadtest.siege_clients --host 127.0.0.1 --port 8040 --people 24 --scene base
 
@@ -32,7 +32,7 @@ def frame(op: int, data: bytes) -> bytes:
 JOBS = {j.n: k for k, j in D.JOBS.items()}
 GUNS = {w.n: k for k, w in D.WEAPONS.items()}
 AMMO_OF = {k: a for a, k in AMMO.items()}
-WANTS = {"rifleman": ("combat", "shotgun", "battle"), "heavy": ("launcher", "plate", "smg"), "medic": ("shotgun", "combat", "smg")}
+WANTS = {"rifleman": ("combat", "shotgun", "battle"), "heavy": ("launcher", "plate", "smg"), "medic": ("shotgun", "combat", "smg"), "engineer": ("combat", "shotgun")}
 
 
 class Player:
@@ -41,6 +41,8 @@ class Player:
         self.n = self.u = 0
         self.me = None
         self.foes: list = []
+        self.works: dict = {}  # enemy turrets it knows of: id -> (x, y)
+        self.tool_until = self.place_at = 0.0
         self.goal, self.goal_until = None, 0.0
         self.side, self.turn_at = D.LEFT, 0.0
         self.bytes = self.updates = 0
@@ -49,6 +51,7 @@ class Player:
         self.last = 0.0
         self.late: list = []
         self.error = ""
+        self.far = 0.0
         self.pack = None  # [class, armour, gun in hand, guns, bought]
         self.swap_at = self.throw_at = self.shop_at = 0.0
         self.job = None  # the class it goes back to after trying another
@@ -101,6 +104,11 @@ class Player:
             return
         self.u, self.me, self.foes = g["u"], g["me"], g.get("e", [])
         self.pack = g.get("w", self.pack)
+        for q in g.get("q", ()):
+            if q[1] < 3 and not q[5]:
+                self.works[q[0]] = q[2] / 100, q[3] / 100
+        for y in g.get("y", ()):
+            self.works.pop(y[0], None)
         self.bytes += size
         self.updates += 1
         if self.last:
@@ -120,13 +128,22 @@ class Player:
             msg = {"type": "input", "n": self.n, "k": [k, k], "a": [a, a], "c": self.u}
             if self.n == 0:
                 msg["aspect"] = self.rng.choice((1.6, 1.78, 2.1, 2.3))
-            if self.foes:
+            if self.far:
                 msg["d"] = round(self.far, 2)
             self.n += 2
             self.say(msg)
             self.shop(time.monotonic())
+            self.place(time.monotonic())
             if self.n % 60 == 0:
                 self.say({"type": "ping", "t": int(time.monotonic() * 1000)})
+
+    def place(self, now):
+        """An engineer puts down what he carries, somewhere beside him."""
+        if self.pack is None or now < self.place_at or not self.me[1] or not any(self.pack[5]):
+            return
+        self.place_at = now + self.rng.uniform(1.5, 4)
+        a, key = self.rng.uniform(-math.pi, math.pi), self.rng.choice([k for k, n in zip(D.BUILDS, self.pack[5]) if n])
+        self.say({"type": "input", "act": "place", "what": key, "x": round(self.me[2] / 1000 + 2 * math.cos(a), 2), "y": round(self.me[3] / 1000 + 2 * math.sin(a), 2)})
 
     def shop(self, now):
         """Every 3 to 7 s it buys what its class lacks, as far as the money goes; now and then it is another class for one round."""
@@ -149,6 +166,8 @@ class Player:
             if k in AMMO_OF and 0 <= spare < 3 * D.WEAPONS[k].magazine:
                 want += [AMMO_OF[k]] * 2
         want += ["grenade"] * max(0, 4 - self.me[20]) + ["medkit"] * max(0, 2 - self.me[21])
+        if job == "engineer":
+            want = [k for k, n in zip(D.BUILDS, self.pack[5]) if not n] + want
         if want:
             self.say({"type": "input", "act": "buy", "what": want[:D.STACK_MAX]})
 
@@ -164,8 +183,13 @@ class Player:
             j = D.JOBS[JOBS[self.pack[0]]]
             if self.me[7] < 0.5 * j.health and self.me[21] and not self.me[22]:
                 keys |= D.KIT
-            if j.tool and self.me[25] and self.rng.random() < 0.5:
-                keys = keys & ~D.FIRE | D.HEAL
+            if j.tool:  # only while he holds E is he told whether there is something to do: he tries, and goes on for as long as there is
+                if self.me[25] == D.BUILDING or self.me[25] and self.rng.random() < 0.9:
+                    self.tool_until = now + 0.3
+                elif now >= self.tool_until + 1:
+                    self.tool_until = now + 0.3
+                if now < self.tool_until:
+                    keys = keys & ~(D.FIRE | D.FWD | D.BACK | D.LEFT | D.RIGHT) | D.HEAL
         return keys
 
     def decide(self, now):
@@ -186,9 +210,11 @@ class Player:
                 self.goal = c
         always = self.args.scene != "spread"
         d = None
-        if self.foes:
-            f = min(self.foes, key=lambda f: (f[1] / 100 - x) ** 2 + (f[2] / 100 - y) ** 2)
-            dx, dy = f[1] / 100 - x, f[2] / 100 - y
+        near = [((f[1] / 100 - x) ** 2 + (f[2] / 100 - y) ** 2, f[1] / 100, f[2] / 100) for f in self.foes]
+        near += [(1.7 * d, tx, ty) for tx, ty in self.works.values() if (d := (tx - x) ** 2 + (ty - y) ** 2) < 100]  # turrets too, people first
+        if near:
+            _, tx, ty = min(near)
+            dx, dy = tx - x, ty - y
             a, d = math.atan2(dy, dx), math.hypot(dx, dy)
             self.far = d
             keys = self.side | (D.FWD if d > 9 else D.BACK if d < 4 else 0)
@@ -231,8 +257,10 @@ def main():
     p.add_argument("--people", type=int, default=24)
     p.add_argument("--map", default="cinder-basin", help="twin-ridge: the layout the engine is tested on")
     p.add_argument("--scene", choices=("base", "hall", "spread", "walkers"), default="base")
+    p.add_argument("--matches", type=int, default=1, help="--people for each of them")
     p.add_argument("--procs", type=int, default=2)
     args = p.parse_args()
+    args.people *= args.matches
     each = [len(range(i, args.people, args.procs)) for i in range(args.procs)]
     jobs = [(sum(each[:i]), n, args) for i, n in enumerate(each) if n]
     with multiprocessing.get_context("spawn").Pool(len(jobs)) as pool:

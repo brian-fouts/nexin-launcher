@@ -492,7 +492,8 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - **HUD:** nothing new over the play view. His E tile says Invisible, the sixth tile is Scope while he holds the plasma sniper, and the status box says what goes on ("Invisible", "They can see you", "Aiming", "Looking through your scope").
 - **Bots** see what a page would be told: a shimmer they notice only sometimes (8 to 45% a look, by its strength) and after their reaction time, and then know a place, not a person. Bot infiltrators turn invisible near enemies, go for backs
   and fight on with the gun. Bot engineers bring a sensor once their turret stands.
-- **Also in this step:** all bots together look for two ways round a barricade a step at most; wrecks are forgotten after a while.
+- **Also in this step:** all bots together look for two ways round a barricade a step at most; wrecks are forgotten after a while; a dropped flag never lands in a cell that is closed in; a turret waits while a wall's corner is in its line;
+  an unfinished barricade is said to block already.
 - Played with `scripts/siege-play.mjs --hide`: the infiltrator, a teammate and an enemy engineer on three pages, at 1280x720 and 1920x1080.
 - **Watch first:** among bots (32 matches each with 1 and 3 flags) infiltrators make 1.4 kills a minute alive against 2.2 to 2.3 for riflemen, and the blade 7% of all kills. Bots hardly use the plasma sniper (0.2%), so only people
   will show whether it is too strong. The battle rifle makes 29% of the kills after minute 4 (goal 35% at most).
