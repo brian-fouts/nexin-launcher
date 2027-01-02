@@ -264,6 +264,7 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 ## Step 5 as built (2027-01-02)
 - **Each match has its own copy of the map's cells** (`SiegeMap.match`): a turret takes one cell that stops feet only, a barricade two that stop feet, and end shots that low cover would stop. Whatever sees, walks or shoots asks that copy.
   Nothing built hides anybody, so the sight tables stay shared.
+  The copy also has its own queue of bots' ways. Until step 5 all matches in a process shared one, first come first served: five ways asked for by one match were enough to leave another's medic standing for 6 s.
 - **B1, no way closed:** `SiegeMap.cuts` keeps the floor as one large number, a bit a cell, and spreads from one neighbour of the new thing until it has met the others. That is exact and bounded, so it needs no search over several steps.
 - **Bots' ways** are still worked out on the bare map. A bot looks 5 steps ahead for something built that it can see, and searches 9 cells each way for a way round, 5 times a second at most.
 - **On the wire:** `q` is what is built, when it came into view or changed: `[id, kind, x, y, facing, your side's, built %, health %]`; of an enemy's only 100, 50 or 20 health. `y` is what is gone, as soon as you see the place. `w` has the
