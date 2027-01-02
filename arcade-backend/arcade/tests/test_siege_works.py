@@ -150,7 +150,8 @@ def _whole(m):
 
 
 @pytest.mark.parametrize("seed", range(4))
-def test_no_floor_is_ever_cut_off_however_much_is_built(seed):
+def test_no_floor_is_ever_cut_off_however_much_is_built(seed, monkeypatch):
+    monkeypatch.setattr(D, "WORKS_MAX", 10_000)
     g = game(2, seed)
     rng, m = random.Random(seed), g.map
     floor, spots = _whole(m), [(x, y) for y in range(m.size) for x in range(m.size) if m.at(x, y) == OPEN]
@@ -465,3 +466,25 @@ def test_a_flag_never_comes_to_rest_on_or_closed_in_by_what_is_built():
                 put(g, "p1", x + 1.8 * dx, y + 1.8 * dy)
                 place(g, s, "barricade", -1.8 * dx, -1.8 * dy)
         assert g.map.at(int(x), int(y)) in (OPEN, SILL)
+
+
+def test_one_match_does_not_wait_for_the_ways_another_asked_for():
+    """All matches in a process once shared one queue: bots stood waiting for what other matches' bots had asked for."""
+    a, b = game(2), game(2)
+    floor = [(x, y) for y in range(100) for x in range(100) if a.map.at(x, y) == 0]
+    for goal in floor[::40]:
+        a.map.ask(goal)
+    goal = next(c for c in floor if b.map.ask(c) is None)
+    for _ in range(30):  # what a step of a match with bots does
+        b.map.work()
+    assert a.map._asked and b.map.ask(goal) is not None
+
+
+def test_a_match_holds_only_so_much(monkeypatch):
+    monkeypatch.setattr(D, "WORKS_MAX", 1)
+    g = game(2)
+    s = engineer(g)
+    for why in ("", "team"):
+        s.pack.works["barricade"] = 1
+        assert place(g, s, "barricade", 1.5, 0) == why
+        put(g, "p1", s.x, s.y + 6)
