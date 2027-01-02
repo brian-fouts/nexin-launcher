@@ -596,6 +596,11 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   shotgun's share of bot kills went from over 50% to 19%. First build failed on a test that read a page file the server image doesn't have; for 25 min the new
   page ran with the old server (matches worked, the shop sold nothing). Crash counters and their
   Grafana panels came with the deploy. Next: step 5 (engineer), then 6 (infiltrator, art done), 7 (car). Bug Hunt: map and art brief approved on `work/siege-bughunt-map`.
+- **Nexin Siege: smooth enemies, slower running: live 2027-01-02 11:02** (7593d2ee; owner: "move speed is too fast. and enemies are skipping around too much").
+  Everybody runs 25% slower; others are shown where they really were, 3 steps behind, instead of guessed ahead: skips per visible enemy from 16 a second
+  to 0.04 (recorded bot fights, 190 ms); shots are checked against what the shooter saw (at most 0.13 s back for people). Live: new release served,
+  60 FPS, 181-210 ms, no page errors, class and shop work. Not seen on the live site: a turret built to the end (the test soldier, slower now, was
+  still in the safe area), and skipping wasn't measured there.
 - 2027-01-02: **Nexin Siege step 5, the engineer, live** (31cf386b, 10:12): gun and rocket turrets, barricades, repairs; everything is drawn
   once behind the loading screen. Measured on a Pi: 32 people with room, 50 just misses the sending limit, two matches of 24 fit in one pod
   (`docs/tech/nexin-siege.md`). Checked on the site: became an engineer, bought the set, put down a barricade, 60 FPS, no errors. **Not yet
