@@ -47,8 +47,7 @@ import json
 import math
 
 from . import siege_data as D
-from .siege_sight import FH, FW, SPAN
-from .siege_smoke import WAYS, hidden
+from .siege_smoke import WAYS
 from .siege_works import LATELY
 
 UNCONFIRMED_MAX = 8  # updates on their way: 0.53 s. With more, the page gets none until it confirms (tech T9)
@@ -161,35 +160,34 @@ class Views:
         if mine:
             out.append(f',"t":[{",".join(mine)}]')
         if me.ox or me.oy or me.scope:
-            sees, span, base = f.sight.far(int(x), int(y)), f.sight.n, 0
+            look = f.sight.look(x, y, True)
             x0, x1, y0, y1 = x0 + me.ox, x1 + me.ox, y0 + me.oy, y1 + me.oy
-        else:  # field[(cy - y + FH) * SPAN + cx - x + FW], with what stays the same taken together
-            sees, span, base = f.sight.field(int(x), int(y)), SPAN, (FH - int(y)) * SPAN + FW - int(x)
-        if sees is None:  # too many new places to look from this step: nothing new until the next
+        else:
+            look = f.sight.look(x, y)
+        if look is None:  # too many new places to look from this step: nothing new until the next
             v.since = since
             return "".join(out) + "}"
-        smoke = None
+        sees = look.sees
         if f.clouds or v.smoke:
             rows, v.smoke = [], {c.id: v.smoke[c.id] for c in f.clouds if c.id in v.smoke}
             for c in f.clouds:
-                if c.id not in v.smoke and any(x0 <= cx <= x1 and y0 <= cy <= y1 and sees[int(cy) * span + int(cx) + base] for cx, cy in _rim(c)):
+                if c.id not in v.smoke and any(x0 <= cx <= x1 and y0 <= cy <= y1 and look.open(cx, cy) for cx, cy in _rim(c)):
                     v.smoke[c.id] = n = v.number()
                     rows.append(f"[{n},{c.x * 100:.0f},{c.y * 100:.0f},{c.age}{f',{c.n}' if c.by is me and c.n >= 0 else ''}]")
             if rows:
                 out.append(f',"o":[{",".join(rows)}]')
-            smoke = f.clouds
         if f.cars.all:
             rows = []
             for c in f.cars.all:
                 ours = c.team in mates
-                if ours or any(x0 <= cx <= x1 and y0 <= cy <= y1 and sees[int(cy) * span + int(cx) + base] and not (smoke and hidden(smoke, x, y, cx, cy)) for cx, cy in c.ends()):
+                if ours or any(x0 <= cx <= x1 and y0 <= cy <= y1 and sees(cx, cy) for cx, cy in c.ends()):
                     rows.append(f"[{v.car(c)},{c.row(steps, ours)}]")
             if rows:
                 out.append(f',"c":[{",".join(rows)}]')
         enemy = self.enemy
         foes = [(o.n, enemy[o.n]) for o in f.grid.near(x0, y0, x1, y1) if o.team not in mates and x0 <= o.x <= x1
-                and y0 <= o.y <= y1 and sees[int(o.y) * span + int(o.x) + base] and o.alive
-                and (not o.veiled or o.found & mates) and not (smoke and hidden(smoke, x, y, o.x, o.y))]
+                and y0 <= o.y <= y1 and sees(o.x, o.y) and o.alive
+                and (not o.veiled or o.found & mates)]
         if foes:
             foes.sort()
             out.append(f',"e":[{",".join([r for _, r in foes])}]')
@@ -204,7 +202,7 @@ class Views:
                 out.append(f',"h":[{",".join(rows)}]')
         known = v.known
         new = [q for q in f.air.near(x0, y0, x1, y1) if q.id not in known and x0 <= q.x <= x1 and y0 <= q.y <= y1
-               and sees[int(q.y) * span + int(q.x) + base]]
+               and look.open(q.x, q.y)]
         if new:
             new.sort(key=_by_id)
             rows = []
@@ -221,16 +219,16 @@ class Views:
         if f.flung:
             rows = []
             for q in f.flung:
-                if q.id in known and v.turned.get(q.id, 0) != q.turn and x0 <= q.x <= x1 and y0 <= q.y <= y1 and sees[int(q.y) * span + int(q.x) + base]:
+                if q.id in known and v.turned.get(q.id, 0) != q.turn and x0 <= q.x <= x1 and y0 <= q.y <= y1 and look.open(q.x, q.y):
                     v.turned[q.id] = q.turn
                     rows.append(f"[{known[q.id]},{q.x * 100:.0f},{q.y * 100:.0f},{q.vx * 100:.0f},{q.vy * 100:.0f},{q.bounces},{q.over},{q.left},{1 if q.team in mates else 0}]")
             if rows:
                 out.append(f',"z":[{",".join(rows)}]')
         gone = [str(known.pop(i)) for _, i, ex, ey in f.ended if i in known and x0 <= ex <= x1 and y0 <= ey <= y1
-                and sees[int(ey) * span + int(ex) + base] and not (smoke and hidden(smoke, x, y, ex, ey))]
+                and sees(ex, ey)]
         if f.spent:
             gone += [str(known.pop(q.id)) for q in f.spent if q.id in known and x0 <= q.x <= x1 and y0 <= q.y <= y1
-                     and sees[int(q.y) * span + int(q.x) + base] and not (smoke and hidden(smoke, x, y, q.x, q.y))]
+                     and sees(q.x, q.y)]
         if gone:
             out.append(f',"x":[{",".join(gone)}]')
         if v.seq % PRUNE_EVERY == 0 and known:
@@ -245,7 +243,7 @@ class Views:
             rows, things, lately = [], v.things, steps - LATELY
             for t in works.all.values():
                 has, ours = things.get(t.id), t.team in mates
-                if (has is None or has[1] != t.v) and (ours or x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * span + int(t.x) + base] and not (smoke and hidden(smoke, x, y, t.x, t.y))):
+                if (has is None or has[1] != t.v) and (ours or x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees(t.x, t.y)):
                     if has is None:
                         has = things[t.id] = [v.number(), t.v, t.x, t.y, ours]
                     has[1] = t.v
@@ -255,7 +253,7 @@ class Views:
             rows = []
             for i in [i for i in things if i not in works.all]:
                 n, _, tx, ty, ours = things[i]
-                if ours or x0 <= tx <= x1 and y0 <= ty <= y1 and sees[int(ty) * span + int(tx) + base] and not (smoke and hidden(smoke, x, y, tx, ty)):
+                if ours or x0 <= tx <= x1 and y0 <= ty <= y1 and sees(tx, ty):
                     del things[i]
                     step, how = works.gone.get(i, (-99, 0))
                     rows.append(f"[{n},{how if step >= lately else 0}]")
@@ -266,11 +264,10 @@ class Views:
             for n, ex, ey, text, hit in reversed(events):
                 if n <= since:
                     break
-                if hit is not None and hit[3] == me.n or x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * span + int(ex) + base] \
-                        and not (smoke and hidden(smoke, x, y, ex, ey)):
+                if hit is not None and hit[3] == me.n or x0 <= ex <= x1 and y0 <= ey <= y1 and sees(ex, ey):
                     if hit is not None:  # the place is in view: is the body too?
                         hx, hy, team, who, bare = hit
-                        if who != me.n and team not in mates and not (x0 <= hx <= x1 and y0 <= hy <= y1 and sees[int(hy) * span + int(hx) + base] and not (smoke and hidden(smoke, x, y, hx, hy))):
+                        if who != me.n and team not in mates and not (x0 <= hx <= x1 and y0 <= hy <= y1 and sees(hx, hy)):
                             text = bare
                     seen.append((n, text))
             for n, text in reversed(news):

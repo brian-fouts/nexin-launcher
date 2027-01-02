@@ -87,6 +87,22 @@ class Far:
                 return 0
 
 
+class Look:
+    """What somebody sees from where he stands. `sees` is the one place where it is decided whether anybody or anything sees another: people's pages, bots,
+    turrets and sensors all ask here. What they need on top (how large their view is, who is invisible) they look at themselves."""
+    __slots__ = ("x", "y", "cells", "span", "base", "clouds")
+
+    def __init__(self, x: float, y: float, cells, span: int, base: int, clouds):
+        self.x, self.y, self.cells, self.span, self.base, self.clouds = x, y, cells, span, base, clouds
+
+    def open(self, x: float, y: float) -> bool:
+        """Is no wall between? Shots and smoke itself are seen like this, through other smoke. For a place within the field's reach."""
+        return self.cells[int(y) * self.span + int(x) + self.base] == 1
+
+    def sees(self, x: float, y: float) -> bool:
+        return self.cells[int(y) * self.span + int(x) + self.base] == 1 and not (self.clouds and hidden(self.clouds, self.x, self.y, x, y))
+
+
 class Sight:
     def __init__(self, m):
         self.m, self.n = m, m.size
@@ -96,7 +112,7 @@ class Sight:
             self.rows[y + FH] = sum(1 << (x + FW) for x in range(self.n) if m.cells[y * self.n + x] == WALL)
         self.fields: dict = {}
         self.fars: dict = {}  # cell -> Far
-        self.clouds: list = []  # smoke (siege_smoke.py). The fields don't know of it: who reads one himself asks `hidden` too
+        self.clouds: list = []  # smoke (siege_smoke.py). The fields don't know of it: `Look` asks
         self.left = FIELDS_A_STEP
         self.made = 0
 
@@ -134,12 +150,18 @@ class Sight:
 
     def sees(self, x: float, y: float, tx: float, ty: float) -> bool:
         """Is nothing between these two spots, no smoke either, as far as a field reaches."""
-        cx, cy = int(x), int(y)
-        dx, dy = int(tx) - cx + FW, int(ty) - cy + FH
-        if not (0 <= dx < SPAN and 0 <= dy <= 2 * FH):
+        if abs(int(tx) - int(x)) > FW or abs(int(ty) - int(y)) > FH:
             return False
-        f = self.field(cx, cy)
-        return f is not None and f[dy * SPAN + dx] == 1 and not (self.clouds and hidden(self.clouds, x, y, tx, ty))
+        look = self.look(x, y)
+        return look is not None and look.sees(tx, ty)
+
+    def look(self, x: float, y: float, scope: bool = False):
+        """Somebody looks around here, or through a scope. None: that place isn't worked out yet (see `field`)."""
+        cx, cy = int(x), int(y)
+        if scope:
+            return Look(x, y, self.far(cx, cy), self.n, 0, self.clouds)
+        f = self.field(cx, cy)  # field[(cy - y + FH) * SPAN + cx - x + FW], with what stays the same taken together
+        return None if f is None else Look(x, y, f, SPAN, (FH - cy) * SPAN + FW - cx, self.clouds)
 
     def put(self, cx: int, cy: int, blocks: bool):
         """A wall came or went here: the fields that reach it are worked out again when asked for."""

@@ -103,7 +103,7 @@ class Brain:
         self.mends = self.takes = False  # it means to heal, use a medkit
         self.throws, self.throws_till = None, 0.0  # the throw it means to do: (the key, which way, how far)
         self.minds: dict = {}  # grenade or heavy shot near it -> [since when it sees it, will it answer with its pulse: None, it hasn't decided]
-        self.pulses = self.waits = False  # it means to use its pulse; smoke lies where it wants to go, so it stays out
+        self.pulses = False  # it means to use its pulse
         self.shies = None  # what it runs from: a grenade, or the middle of smoke it stands in
         self.want, self.swap_at = "", 0.0  # the gun it means to have in hand
         self.died = 0  # how often, when it last thought of the shop
@@ -195,7 +195,7 @@ class Brain:
     def _mind(self, field, t: float) -> None:
         """Grenades and heavy shots it sees near it, and smoke: it runs from them, and answers with its pulse what an enemy sends right at it, not each time, and
         never sooner than it could have taken it in."""
-        s, was, self.minds, self.shies, self.waits = self.s, self.minds, {}, None, False
+        s, was, self.minds, self.shies = self.s, self.minds, {}, None
         mates, react, r = field.friends(s.team), self.skill["react"], WATCHES
         for q in field.air.near(s.x - r, s.y - r, s.x + r, s.y + r):
             w, dx, dy = q.w, s.x - q.x, s.y - q.y
@@ -213,16 +213,15 @@ class Brain:
             if does is None and q.team not in mates and w is not D.SMOKE and comes and s.pulses and d < D.PULSE_R + s.r:
                 does = self.minds[q.id][1] = self.rng.random() < self.skill["pulse"]
                 self.pulses = self.pulses or does
-        goal = self.goal
         for c in field.clouds:
-            if c.age > D.SMOKE_STEPS - 1.5 * D.TICK:
-                continue  # it thins out
-            there = goal is not None and not goal.press and c.holds(goal.x, goal.y)
-            if c.holds(s.x, s.y):
-                if (there or goal is None or self.foe is not None) and c.age > react * D.TICK:
-                    self.shies = c.x, c.y
-            elif there and math.hypot(c.x - s.x, c.y - s.y) < c.r + 1.5:
-                self.waits = True
+            if c.age > react * D.TICK and c.holds(s.x, s.y) and not (self.goal is not None and self.goal.press):
+                self.shies = c.x, c.y
+
+    def _smoke_ahead(self, field, keys: int) -> bool:
+        """Would it walk into smoke that will last? It waits outside then."""
+        s, a = self.s, self.s.a + EIGHT.index(keys & WALK) * math.pi / 4 if keys & WALK in EIGHT else self.s.a
+        x, y = s.x + math.cos(a) * 1.2, s.y + math.sin(a) * 1.2
+        return any(c.age < D.SMOKE_STEPS - 1.5 * D.TICK and c.holds(x, y) and not c.holds(s.x, s.y) for c in field.clouds)
 
     def _nurse(self, field, sure: bool) -> None:
         """A medic looks after its team, whose places and health everybody in it is told. Under fire only who is badly hurt."""
@@ -442,7 +441,7 @@ class Brain:
                 keys = keys & ~WALK & ~D.SPRINT | keys_toward(*flees, s.a)
         if self.shies:
             keys = keys & ~WALK & ~D.SPRINT | keys_toward(s.x - self.shies[0], s.y - self.shies[1], s.a, self.walks)
-        elif self.waits:
+        elif field.clouds and keys & WALK and not (goal is not None and goal.press) and not self.hides and self._smoke_ahead(field, keys):
             keys &= ~WALK & ~D.SPRINT
         by = self.skill["turn"] * D.DT
         go = keys & WALK

@@ -34,13 +34,13 @@ def test_the_page_has_the_same_tables():
 
 
 def test_the_start_kits_weigh_what_the_numbers_say():
-    assert {j: Pack(j).weight() for j in D.JOBS} == {"rifleman": 16, "heavy": 31, "medic": 17, "engineer": 25, "infiltrator": 10}
+    assert {j: Pack(j).weight() for j in D.JOBS} == {"rifleman": 17, "heavy": 33, "medic": 19, "engineer": 27, "infiltrator": 12}
 
 
 @pytest.mark.parametrize("job, more, kg", [
-    ("rifleman", ["battle", "plate"], 34.5), ("rifleman", ["battle", "plate", "shotgun"], 40), ("heavy", ["launcher", "rocket", "rocket"], 49),
-    ("heavy", ["launcher", "plate"], 57), ("medic", ["combat", "shotgun"], 28.5),
-    ("infiltrator", ["plasma", "vest"], 29), ("infiltrator", ["grenade", "grenade", "medkit", "plasma", "-smg"], 21), ("infiltrator", ["plasma", "-smg"], 18)])
+    ("rifleman", ["battle", "plate"], 35.5), ("rifleman", ["battle", "plate", "shotgun"], 41), ("heavy", ["launcher", "rocket", "rocket"], 51),
+    ("heavy", ["launcher", "plate"], 59), ("medic", ["combat", "shotgun"], 30.5),
+    ("infiltrator", ["plasma", "vest"], 31), ("infiltrator", ["smoke", "medkit", "plasma", "-smg"], 22), ("infiltrator", ["plasma", "-smg"], 20)])
 def test_full_kits_weigh_what_the_numbers_say(job, more, kg):
     p = Pack(job)
     p.money = 9999
@@ -108,7 +108,7 @@ def test_a_large_gun_takes_the_others_place_and_everything_bought_stays_yours():
 def test_grenades_come_back_for_nothing_and_ammo_only_for_money():
     g, s = shopper(money=500)
     assert g.shop(s, "buy", ["grenade", "ammo-rifle"])
-    assert (s.grenades, s.spare) == (3, 150)
+    assert (s.grenades, s.spare) == (4, 150)
     put(g, "p1", *FIELD)
     s.ammo, s.spare, s.grenades = 3, 0, 0
     s.stow()
@@ -117,7 +117,7 @@ def test_grenades_come_back_for_nothing_and_ammo_only_for_money():
     put(g, "p1", *HAVEN)
     for _ in range(20):
         g.step(D.DT)
-    assert (s.ammo, s.spare, s.grenades) == (3, 0, 2)  # the safe area gives no ammo
+    assert (s.ammo, s.spare, s.grenades) == (3, 0, 3)  # the safe area gives no ammo
     s.pack.money = 25
     g.command("p1", {"act": "fill"})
     assert (s.ammo, s.spare, s.money) == (30, 33, 5)  # as far as the money goes
@@ -166,7 +166,7 @@ def test_the_start_gun_is_filled_first_and_nobody_is_slowed_down_by_it():
     p.money = 70
     assert p.fill() == 60 and p.guns["hmg"].spare == 160 and p.guns["launcher"].ammo == 0 and p.money == 10
     p.money = 999
-    assert p.fill() == 65 and p.weight() == 45
+    assert p.fill() == 65 and p.weight() == 47
     p.grenades = 5
     for g in p.guns.values():
         g.ammo = 0
@@ -203,12 +203,12 @@ def test_the_first_energy_gun_brings_the_core_which_weighs_only_beside_one(monke
     p.money = 499
     assert p.cost("plasma") == 500 and not p.buy("plasma")
     p.money = 1000
-    assert p.adds("plasma") == 13 and p.buy("plasma") and p.money == 500 and D.CORE in p.bought and p.cored and p.weight() == 23
-    assert p.cost("plasma-carbine") == 200 and p.adds("plasma-carbine") == 3 and p.buy("plasma-carbine") and p.weight() == 26  # one core for both
+    assert p.adds("plasma") == 13 and p.buy("plasma") and p.money == 500 and D.CORE in p.bought and p.cored and p.weight() == 25
+    assert p.cost("plasma-carbine") == 200 and p.adds("plasma-carbine") == 3 and p.buy("plasma-carbine") and p.weight() == 28  # one core for both
     assert not p.buy(D.CORE) and not p.take(D.CORE) and not p.put(D.CORE)
-    assert p.put("plasma") and p.weight() == 18 and p.put("plasma-carbine") and p.weight() == 10 and not p.cored
+    assert p.put("plasma") and p.weight() == 20 and p.put("plasma-carbine") and p.weight() == 12 and not p.cored
     p.set_job("rifleman")
-    assert p.cost("plasma-rifle") == 400 and p.weight() == 16  # the core is kept, through death too
+    assert p.cost("plasma-rifle") == 400 and p.weight() == 17  # the core is kept, through death too
     p.back()
     assert D.CORE in p.bought
 
@@ -232,7 +232,8 @@ def test_an_energy_gun_has_a_charge_that_comes_back_for_nothing():
 def test_what_makes_room_stays_if_the_money_is_short():
     g, s = shopper("infiltrator", money=450)
     assert not g.shop(s, "buy", ["-smg", "plasma"]) and "smg" in s.pack.carried
-    s.pack.grenades, s.pack.kits, s.pack.money = 2, 1, 500
+    s.pack.smokes, s.pack.kits, s.pack.money = 1, 1, 500
+    s.dress()
     assert s.pack.offers() == [("Shoot from afar", ["-smg", "plasma"])]
 
 
@@ -255,7 +256,7 @@ def test_no_ammo_is_sold_for_the_gun_that_the_new_one_replaces():
     s.stow()
     assert s.pack.offers() == [("More punch", ["battle"]), ("Never runs dry", ["plasma-rifle"])] and s.pack.lacks() == ["ammo-rifle"] * 5
     g, s = shopper("infiltrator", money=5000)
-    s.grenades, s.pack.kits, s.ammo, s.spare = 2, 1, 0, 0
+    s.smokes, s.pack.kits, s.ammo, s.spare = 1, 1, 0, 0
     s.stow()
     assert s.pack.offers() == [("Shoot from afar", ["-smg", "plasma"])]
 
@@ -281,7 +282,7 @@ def test_the_free_turret_waits_until_he_can_carry_it():
 
 def test_what_you_leave_behind_does_not_come_back_by_itself():
     g, s = shopper()
-    assert g.shop(s, "put", "grenade") and g.shop(s, "put", "grenade") and g.shop(s, "put", "ammo-rifle")
+    assert all(g.shop(s, "put", "grenade") for _ in range(3)) and g.shop(s, "put", "ammo-rifle")
     for _ in range(40):
         g.step(D.DT)
     assert s.grenades == 0 and s.spare == 90 and s.pack.lacks() == []  # nor is it bought for him
@@ -353,7 +354,7 @@ def test_changing_to_and_fro_fills_no_bag():
     for _ in range(5):
         for j in ("medic", "heavy", "rifleman"):
             g.shop(s, "job", j)
-    assert (s.grenades, s.pack.kits, s.money) == (2, 0, D.MONEY)
+    assert (s.grenades, s.pack.kits, s.money) == (3, 0, D.MONEY) and s.smokes == 0
 
 
 # ------------------------------------------------------------------ money

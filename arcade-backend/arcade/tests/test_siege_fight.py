@@ -5,7 +5,7 @@ import pytest
 
 from arcade.games import siege_bots
 from arcade.games import siege_data as D
-from arcade.games.siege_field import Lob
+from arcade.games.siege_field import Lob, Shot
 from arcade.games.siege_map import WALL
 
 from .test_siege_play import game, hold, put, send
@@ -120,7 +120,7 @@ def test_a_grenade_flies_to_where_you_point_and_goes_off_after_a_second_and_a_ha
     o = put(g, "p2", 52, 56.5)
     g.command("p1", {"n": 0, "k": [D.THROW], "a": [0.0], "d": 6})
     g.step(D.DT)
-    assert s.grenades == 1 and s.kg == 15 and len(g.field.lobs) == 1
+    assert s.grenades == 2 and s.kg == 16 and len(g.field.lobs) == 1
     for _ in range(40):
         g.step(D.DT)
     assert g.field.lobs[0].x == pytest.approx(52, abs=0.05) and o.hp == 100
@@ -143,15 +143,40 @@ def test_a_grenade_goes_no_further_than_a_throw_and_not_out_of_a_safe_area():
     assert len(g.field.lobs) == 1
 
 
-def test_a_blast_hurts_less_further_away_half_for_who_threw_it_and_no_teammate():
+def test_a_blast_hurts_less_further_away_and_who_threw_it_and_his_team_as_much():
     g = game(3, teams=[0, 1, 0])
     a, b, c = put(g, "p1", 50, 56.5), put(g, "p2", 52, 56.5), put(g, "p3", 50.5, 57)
     boom(g, a, 50, 56.5)
-    assert a.hp == pytest.approx(100 - 30 * 0.85) and c.hp == 100
+    assert a.hp == pytest.approx(100 - 60 * 0.85)
+    assert c.hp == pytest.approx(100 - (60 - 40 * (math.hypot(0.5, 0.5) - 0.4) / 3) * 0.85)
     near = 2 - 0.4
     assert b.hp == pytest.approx(100 - (60 - 40 * near / 3) * 0.85)
     b.hp = 1
     assert boom(g, a, 52, 56.5) == [(b, a, 9)] and a.kills == 1
+
+
+def test_who_kills_his_own_gets_nothing_for_it_nor_his_medic_for_the_wound():
+    g = game(3, teams=[0, 1, 0])
+    a, b, c = put(g, "p1", 46, 56.5), put(g, "p2", 56, 56.5), put(g, "p3", 50, 56.5)
+    boom(g, a, 50, 56.5)
+    assert c.wound == 0 and c.harm == {} and g.field.mend(c, 10) == 0
+    c.hp = 1
+    money = a.money
+    put(g, "p1", 46, 56.5)
+    q = Lob(g.field.next_id(), a, 0.0)
+    q.x, q.vx, q.vy, q.left = 50, 0.0, 0.0, 1
+    g.field.lobs.append(q)
+    g.step(D.DT)
+    assert not c.alive and a.kills == 0 and a.money - money <= D.PAY and c.deaths == 1
+
+
+def test_a_rocket_spares_its_own_side_as_before():
+    g = game(3, teams=[0, 1, 0])
+    a, c = put(g, "p1", 50, 56.5), put(g, "p3", 50.5, 57)
+    q = Shot(g.field.next_id(), 50, 56.5, 0.0, D.WEAPONS["launcher"], 0, a)
+    g.field.grid.rebuild(g.field.bodies.values(), 1.0)
+    g.field._boom(q, [])
+    assert c.hp == 100 and 100 > a.hp > 100 - 31 * 0.85
 
 
 def test_walls_stop_a_blast():
@@ -341,7 +366,7 @@ def test_a_bot_throws_only_at_somebody_it_has_seen():
         put(g, "p1", 38.5, 45.5)
         put(g, "p2", 46.5, 45.5)
         g.step(D.DT)
-    assert not g.field.lobs and b.s.grenades == 2 and o.hp == 100
+    assert not g.field.lobs and b.s.grenades == 3 and o.hp == 100
 
 
 def test_a_bot_heavy_takes_the_launcher_at_a_distance_and_the_machine_gun_close_up():

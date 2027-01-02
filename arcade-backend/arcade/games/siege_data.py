@@ -295,9 +295,9 @@ RESTOCK = 3  # a bot without ammo goes to a safe area for it when it can pay so 
 # `throws` how likely a grenade is at each look (5 a second) at somebody in reach, `pulse` how likely it answers a grenade or rocket with its pulse at all,
 # `corners` how likely it thinks of throwing off a wall.
 BOT_SKILL = {
-    "easy": {"react": 0.65, "aim": 0.16, "turn": 3.5, "on": (0.4, 0.9), "off": (0.5, 1.1), "dodge": (0.9, 1.9), "throws": 0.02, "pulse": 0.25, "corners": 0.0},
-    "normal": {"react": 0.45, "aim": 0.10, "turn": 5.0, "on": (0.6, 1.3), "off": (0.3, 0.8), "dodge": (0.5, 1.2), "throws": 0.05, "pulse": 0.5, "corners": 0.25},
-    "hard": {"react": 0.32, "aim": 0.06, "turn": 7.0, "on": (0.9, 1.8), "off": (0.2, 0.5), "dodge": (0.35, 0.9), "throws": 0.08, "pulse": 0.75, "corners": 0.5},
+    "easy": {"react": 0.65, "aim": 0.16, "turn": 3.5, "on": (0.4, 0.9), "off": (0.5, 1.1), "dodge": (0.9, 1.9), "throws": 0.04, "pulse": 0.25, "corners": 0.0},
+    "normal": {"react": 0.45, "aim": 0.10, "turn": 5.0, "on": (0.6, 1.3), "off": (0.3, 0.8), "dodge": (0.5, 1.2), "throws": 0.09, "pulse": 0.5, "corners": 0.25},
+    "hard": {"react": 0.32, "aim": 0.06, "turn": 7.0, "on": (0.9, 1.8), "off": (0.2, 0.5), "dodge": (0.35, 0.9), "throws": 0.14, "pulse": 0.75, "corners": 0.5},
 }
 
 
