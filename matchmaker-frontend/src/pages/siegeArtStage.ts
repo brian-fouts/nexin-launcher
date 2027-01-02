@@ -20,7 +20,7 @@ const STEP = 1 / 60
 const CLOSE = 118 // px a metre in the close-up
 const APART = 2.6 // m between the two soldiers
 /** the built things stand in two rows, yours in front; how much wider than the soldiers' close-up that is */
-const COLS = [-4.1, -1, 2.1, 4.6], ROWS = [1.3, -1.2], BUILT_WIDE = 2.15
+const COLS = [-4, -1.1, 1.6, 4], ROWS = [1.3, -1.2], BUILT_WIDE = 2.15
 type Man = { s: SiegeSoldier; x: number; z: number; vx: number; vz: number; flag: SiegeFlag; side: number; fly: number; air: Partial<Record<FlyerName, THREE.Mesh>> }
 
 export class SiegeStage {
@@ -68,7 +68,7 @@ export class SiegeStage {
   async load(): Promise<void> {
     const [art, mats, built] = await Promise.all([loadSoldier(), loadKit(), this.view === 'built' ? loadBuilt() : null])
     if (built) { this.builts = new SiegeBuilts(built, this.blasts); this.scene.add(this.builts.root); this.wide = BUILT_WIDE }
-    this.art = art; this.mats = mats; if (this.cls === 'infiltrator') bends(mats.ground)
+    this.art = art; this.mats = mats; if (this.cls === 'infiltrator') for (const k of ['ground', 'floor', 'steel'] as const) bends(mats[k])
     if (this.view === 'room') {
       const k = buildRoom(); socket(k, FLAG_AT.x, FLAG_AT.z); this.scene.add(kitMeshes(k, mats))
       this.add(TOUR[0][0], TOUR[0][1], false, 1); this.add(9.2, 2.6, true, 2); this.add(-8, 0.8, false, 3)
@@ -170,6 +170,7 @@ export class SiegeStage {
         else if (i === 0 && this.gait === 'tour') { const q = tourKeys(m.x, m.z, this.next); this.next = q.next; const a = m.s.motion.aim, d = Math.atan2(Math.sin(q.keys.aim - a), Math.cos(q.keys.aim - a)); k = { ...q.keys, aim: a + d * (1 - Math.exp(-dt * 7)), sprint: false } }
         else if (i === 1) { const h = this.men[0]; if (Math.hypot(h.x - m.x, h.z - m.z) < 9) k.aim = Math.atan2(h.x - m.x, h.z - m.z) }
       }
+      if (this.acting === 'scope') k.x = k.z = 0 // he can't walk while he looks through it
       const over = this.gait === 'loaded' || this.gait === 'stuck' ? OVER[this.gait] : 0, heal = this.acting === 'heal' ? (this.cls === 'medic' && i === 0 ? 'injector' as const : 'medkit' as const) : this.acting === 'build' ? 'welder' as const : null, heavy = this.cls === 'heavy'
       const top = (k.sprint ? MOVE.sprint * (heavy ? 0.8 : 1) : MOVE.top * (heavy ? 0.8 : 1)) * (heal ? 0.6 : 1) * (over ? Math.max(0, 0.5 - over) : 1)
       walkStep(m, dt, top ? k.x : 0, top ? k.z : 0, k.aim, top)
@@ -192,7 +193,7 @@ export class SiegeStage {
     this.blasts.update(dt); this.flyers.update()
     const far = this.acting === 'throw' || this.acting === 'rocket' || this.acting === 'plasma' || this.acting === 'scope', e = 1 - Math.exp(-dt * 9), aim = this.men[0].s.motion.aim
     this.wide += ((far ? 3.8 : this.acting === 'carry' ? 1.8 : 1) - this.wide) * e
-    this.offX += ((far ? Math.sin(aim) * 3.6 : 0) - this.offX) * e; this.offZ += ((far ? Math.cos(aim) * 3.6 : 0) - this.offZ) * e
+    this.offX += ((far ? Math.sin(aim) * 3.6 : 0) - this.offX) * e; this.offZ += ((far ? Math.cos(aim) * (this.cls === 'infiltrator' ? 2 : 3.6) : 0) - this.offZ) * e
     if (this.acting && this.actT >= ACTION_S[this.acting as SoldierAction]) { this.finish('done'); this.onState() }
   }
 

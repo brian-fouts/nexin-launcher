@@ -2,6 +2,7 @@
 // siegeKitGeometry.ts, each base's own landmark, the safe areas' pads, the boulders, and the basin's rim past the edge.
 // No three.js. siegeScene.ts cuts it into pieces and draws them. docs/art/nexin-siege.md "Bases", "Walls never hide a
 // soldier unfairly". World metres: x east, z south (the map's y), y up; the map's corner is at 0, 0.
+import { SCOPE_M } from "./siegeArtScope";
 import { KERB, LOW, OPEN, SILL, SiegeMap, WALL, type MapFile } from "../games/siegeMapLogic";
 import { COVER_H, KERB_H, PAINT, PROP_SIZE, WALL_H, boulder, box, buildBase, cross, hex, mul, newKit, quad, rnd, rock, rod, tri, unit, type Kit, type Prop, type PropKind, type RGB, type V3 } from "./siegeKitGeometry";
 import { socket } from "./siegeKitFlag";
@@ -99,6 +100,8 @@ function soft(x: number, z: number, c: number): number {
   const i = Math.floor(x / c), j = Math.floor(z / c), e = (v: number) => v * v * (3 - 2 * v), u = e(x / c - i), v = e(z / c - j);
   return (rnd(i, j, c) * (1 - u) + rnd(i + 1, j, c) * u) * (1 - v) + (rnd(i, j + 1, c) * (1 - u) + rnd(i + 1, j + 1, c) * u) * v;
 }
+/** m: how much further a scope looks past the edge (siegeArtScope.ts) */
+const FAR = SCOPE_M;
 function terrain(kit: Kit, n: number, out: number): void {
   const st = 2.5, a0 = -Math.ceil(out / st) * st, a1 = n - a0, g = kit.ground, e = 0.3;
   // no texture ever shows its edge: slow light and dark on three scales, dust where many feet went
@@ -114,9 +117,11 @@ function terrain(kit: Kit, n: number, out: number): void {
     const next = 1 + rnd(side, i, 1) * 1.5;
     t += (r + next) * (0.55 + 0.17 * rnd(side, i, 3)); r = next; // shoulder to shoulder: nothing to squeeze through
   }
-  for (let i = 0; i < 330; i++) {
-    const x = a0 + rnd(i, 1, 60) * (a1 - a0), z = a0 + rnd(i, 2, 60) * (a1 - a0), d = Math.hypot(Math.max(-x, 0, x - n), Math.max(-z, 0, z - n));
-    if (d < 4) continue;
+  // the far belt is only ever seen through a scope: half as many stones for its size, and the near ones stay where they are
+  const b0 = Math.min(0, a0 + FAR), b1 = n - b0, more = Math.round(330 * (((a1 - a0) / (b1 - b0)) ** 2 - 1));
+  for (let i = 0; i < 330 + more; i++) {
+    const near = i < 330, lo = near ? b0 : a0, w = near ? b1 - b0 : a1 - a0, x = lo + rnd(i, 1, 60) * w, z = lo + rnd(i, 2, 60) * w, d = Math.hypot(Math.max(-x, 0, x - n), Math.max(-z, 0, z - n));
+    if (d < 4 || (!near && x > b0 && x < b1 && z > b0 && z < b1)) continue;
     const r = 0.7 + rnd(i, 3, 60) * 2.2;
     const k = newKit(); rock(k, 0, 0, r, 3000 + i);
     const y = land(x, z, n) - 0.15, p = k.ground.pos; // the kit's boulder, lifted onto the slope
@@ -287,7 +292,7 @@ function bay(kit: Kit, b: Base): void {
 }
 
 /** The whole map. `out`: metres of land drawn past the edge; the file says how much can ever be seen. */
-export function buildMap(f: MapPicture, out = Math.max(f.landscape, 28) + 12): Kit {
+export function buildMap(f: MapPicture, out = Math.max(f.landscape, 28) + 12 + FAR): Kit {
   const kit = newKit(), m = new SiegeMap(f), rocks = rockCells(f, m), marks = landmarks(f, m), safe = (p: readonly [string, number, number]) => f.safe.find((s) => inside(p[1], p[2], s));
   terrain(kit, m.size, out);
   boulders(kit, f, m, rocks);
