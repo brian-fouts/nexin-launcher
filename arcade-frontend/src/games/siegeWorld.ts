@@ -23,7 +23,7 @@ const OLD_TOP = 4 / 3;
 
 /** Your own soldier, ahead of the server. */
 export class Me {
-  on = false; alive = false; n = -1; health = 0; back = 0; pad = -1; num = 0; kitting = 0;
+  on = false; alive = false; /** he came back to life in the last update, and this page was there when he was dead */ rose = false; n = -1; health = 0; back = 0; pad = -1; num = 0; kitting = 0;
   readonly pack = new Pack();
   readonly s: Driven = { x: 0, y: 0, vx: 0, vy: 0, energy: 100, rest: 0, tired: false, up: 0, cool: 0, away: 0, reload: 0, ammo: WEAPONS.rifle.magazine, cap: 0,
     top: JOBS.rifleman.top, r: JOBS.rifleman.r, load: 1, w: WEAPONS.rifle, spare: 0, guns: [], hold: 0, grenades: 0, thrown: 0, firing: 0, heal: 0, cloak: false, scope: 0, veil: 0, shown: 0, aim: 0 };
@@ -66,7 +66,7 @@ export class Me {
   told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[], v?: readonly number[]): void {
     if (r.length < OLD_ROW + 1) { w ??= [1, 0, 0, [[1, r[8], -1]], []]; r = [...r.slice(0, OLD_ROW), 1, -1, 0, 0, 0, 1600, 0, 0, 0, 0]; }
     const s = this.s, was = { x: s.x, y: s.y }, lived = this.alive, first = !this.on;
-    this.on = true; this.num = r[0]; this.alive = r[1] > 0; this.health = r[7]; this.back = r[10]; this.pad = r[17];
+    this.on = true; this.num = r[0]; this.alive = r[1] > 0; this.rose = this.alive && !lived && !first; this.health = r[7]; this.back = r[10]; this.pad = r[17];
     s.x = r[2] / 1000; s.y = r[3] / 1000; s.vx = r[4] / 1000; s.vy = r[5] / 1000; s.ammo = r[8]; s.reload = r[9];
     s.energy = r[11] / 100; s.rest = r[12]; s.tired = r[13] > 0; s.cool = r[14] / 1000; s.up = r[15]; s.cap = r[16] / 100;
     const p = this.pack; if (w) p.told(w);

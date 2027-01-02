@@ -80,7 +80,7 @@ export default function siege(c: GameCtx): GameClient {
     if (!!rode !== !!me.ride || rode?.seat !== me.ride?.seat) { sounds.at("hatch", me.s.x, me.s.y, true); if (me.ride && !me.ride.seat) sounds.at("carstart", me.s.x, me.s.y, true); hands.mouse = false; }
     if (g.w && me.pack.money < money && me.pack.bought.size + me.pack.kg !== had) sounds.buy();
     for (const [kind, n] of g.p ?? []) if (kind === "kill") paid += n; else hud.paid(kind, n);
-    if (me.alive && !wasAlive && me.pack.spent) hud.paid("ammo", -me.pack.spent);
+    if (me.rose && me.pack.spent) hud.paid("ammo", -me.pack.spent);
     if (me.alive && !wasAlive) { hands.mouse = hands.mouse && mouse.on; fog!.stand(me.s.x, me.s.y); }
     const id = String(me.num), lead = me.ahead(g.s, g.a), O = others!, F = flights!;
     for (const e of g.f ?? []) event(e, id, before);
@@ -357,7 +357,7 @@ export default function siege(c: GameCtx): GameClient {
 
   const client: GameClient & { perf?: unknown } = {
     state(g, _fx, st) {
-      if (st) { stat = st; if (!opening) void open(); if (!scene) roster(st); }
+      if (st) { stat = st; if (st.sells) me.pack.shop = new Set(st.sells); if (!opening) void open(); if (!scene) roster(st); }
       if (!g) return;
       if (!scene) { early.push([g, st]); return; } // the server waits after eight without an answer
       take(g, st);

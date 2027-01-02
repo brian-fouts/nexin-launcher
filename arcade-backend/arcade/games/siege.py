@@ -241,6 +241,8 @@ class Game(BaseGame):
                         p.put(k[1:])
                 else:
                     p.buy(k)
+            if len(keys) > 1:
+                p.load()  # as it was weighed: rounds in a gun weigh nothing
         elif act == "fill":
             p.fill()
         else:
@@ -441,7 +443,7 @@ class Game(BaseGame):
 
     def static(self) -> dict:
         """The map by name (the page fetches the file itself, tech N2), the match's rules for the page to show, and who is who."""
-        return {"map": self.map.id, "hash": self.map.hash, "rules": self.mode.rules(), "cars": len(self.field.cars.bays), "teams": [[t, self.team_name(t)] for t in
+        return {"map": self.map.id, "hash": self.map.hash, "rules": self.mode.rules(), "cars": len(self.field.cars.bays), "sells": [k for k in (*D.WEAPONS, *D.ARMOUR, *D.ITEMS, *D.BUILDS) if k not in D.OFF], "teams": [[t, self.team_name(t)] for t in
                                                                                              sorted({s.team for s in self.soldiers.values()})],
                 "who": [[s.n, s.name, s.team, 1 if s.pid in self.bots else 0] for s in self.soldiers.values()]}
 
