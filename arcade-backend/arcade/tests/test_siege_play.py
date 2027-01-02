@@ -354,6 +354,17 @@ def test_bots_fill_up_make_room_and_keep_to_teams_of_their_own():
     assert len(g.soldiers) == 8 and len(g.bots) == 7 and not {p for p in g.saved} & g.bots
 
 
+def test_no_two_bots_have_the_same_name():
+    g = game(8, soldiers=24)
+    for _ in range(4):  # they come and go with people
+        until(g, lambda: len(g.soldiers) == 24, 30)
+        names = [s.name for s in g.soldiers.values()]
+        assert len(names) == len(set(names)) == 24
+        g.fill = 12
+        until(g, lambda: len(g.soldiers) == 12, 30)
+        g.fill = 24
+
+
 def test_a_bot_with_the_flag_is_not_sent_home():
     g = game(1, soldiers=2)
     (b,) = g.bots

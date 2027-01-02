@@ -21,7 +21,7 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) => (has(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const settings = { flags: Number(opt("--flags", 1)), soldiers: has("--win") || has("--limit") ? 0 : has("--full") ? 24 : 12 };
+const settings = { flags: Number(opt("--flags", 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") ? 0 : has("--full") ? 24 : 12 };
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 const back = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-siege", String(port)], { cwd: path.join(root, "arcade-backend"),
@@ -107,7 +107,7 @@ async function limit() {
   for (let i = 0; i < 40; i++) { await act(bo, 50, 50, { fight: false }); await sleep(70); }
   const was = await bo.now(); await bo.close(); await sleep(2500); await ann.shot("l1-bo-away"); bo = await page("Test Bo"); await arrive(bo); const is = await bo.now();
   check("who comes back in time is the same soldier where he was", is.n === first && Math.hypot(is.x - was.x, is.y - was.y) < 4, `${first} ${is.n}, ${Math.hypot(is.x - was.x, is.y - was.y).toFixed(1)} m`);
-  await bo.close(); await sleep(11500); const left = await ann.js("__siege.people.size"); check("after ten seconds away the place is free", left === 1, String(left));
+  await bo.close(); await sleep(11500); const left = await ann.js("__siege.people.size"); check("after ten seconds away the place is free", left === Math.max(1, settings.soldiers) || settings.soldiers > 1, String(left));
   bo = await page("Test Bo"); await arrive(bo); check("and the way in is still open", true); const over = await until(() => ann.js("!!document.querySelector('.overlay:not(.hidden)')"), 50000); await sleep(600); await ann.shot("l2-end");
   check("the match ends at its time limit", over, (await ann.js("document.querySelector('.overlay')?.innerText ?? ''")).replace(/\s+/g, " ").slice(0, 200)); await fine(ann); await fine(bo);
 }

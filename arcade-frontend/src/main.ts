@@ -61,16 +61,17 @@ const worded = launch.slug === "nexin-nebula"; // words in the HUD's type instea
 function summaryTable(result: string, sum: { teams: (SummaryTeam & { players: Record<string, any>[] })[]; cols: [string, string][]; track_cols?: unknown; story?: unknown; dense?: unknown }) {
   const key = JSON.stringify([result, sum]);
   if (summaryCache?.key === key) return summaryCache.node; // built once per summary, not per state message (BL2)
-  const wrap = el("div", { class: sum.track_cols || sum.dense ? "summary dense" : "summary" }); // dense: both blocks fit (BL3)
+  const even = sum.dense && !sum.cols.some(([k]) => k === "items");
+  const wrap = el("div", { class: sum.track_cols || sum.dense ? `summary dense${even ? " even" : ""}` : "summary" }); // dense: both blocks fit (BL3)
   const group = SHOPS[launch.slug]?.groups?.[0], atlas = sum.dense && group ? loadGroupAtlas(launch.slug, group) : null;
   for (const t of sum.teams) {
     const head = el("tr", {}, el("th", {}, "Player"), ...sum.cols.map(([, label]) => el("th", {}, label)));
     const best = Object.fromEntries(sum.cols.map(([k]) => [k, Math.max(...sum.teams.flatMap((x) => x.players.map((p) => Number(p[k]) || 0)))]));
     const rows = t.players.map((p) => el("tr", { class: rowClass(p) }, el("td", {}, ...nameCell(p)),
-      ...sum.cols.map(([k]) => k === "items" && atlas ? itemsCell(document, p.it, String(p.items ?? "-"), atlas) as HTMLElement : el("td", { class: worded && k === "d" ? "" : cellClass(k, p, best) }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
+      ...sum.cols.map(([k]) => k === "items" && atlas ? itemsCell(document, p.it, String(p.items ?? "-"), atlas) as HTMLElement : el("td", { class: (worded || even) && k === "d" ? "" : cellClass(k, p, best) }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
     const h = teamHeading(t, result);
     wrap.append(h ? el("h2", { class: h.cls }, h.text) : "",
-      el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
+      el("table", {}, even && t !== sum.teams[0] ? "" : el("thead", {}, head), el("tbody", {}, ...rows)));
   }
   if (sum.track_cols) wrap.append(upgradesBlock(document, sum)); // Bling: each player's upgrade levels (0323910d)
   const story = storyBlock(document, sum); // Of Fire and Fang step 9: how the match went (server match log)
@@ -285,7 +286,7 @@ function playPage(gi: GameInfo) {
       row.append(b);
     }
     row.append(el("a", { class: "btn ghost", href: LAUNCHER, style: "text-decoration:none" }, "Back to the launcher"));
-    const watch = el("button", { class: "btn ghost" }, worded ? "Look at the map" : "Look at the board");
+    const watch = el("button", { class: "btn ghost" }, worded || gi.slug === "nexin-siege" ? "Look at the map" : "Look at the board");
     watch.onclick = () => overlay.classList.add("hidden");
     row.append(watch);
     overlay.replaceChildren(el("div", { class: room.summary ? (room.summary.dense ? "card wide full dense" : room.summary.track_cols ? "card wide dense" : "card wide") : "card" },

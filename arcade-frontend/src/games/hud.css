@@ -757,7 +757,9 @@
 .cmdbar.sg-bar .cmdtile .ic { position: absolute; inset: 8px 0 18px; }
 .cmdbar.sg-bar .cmdtile .ic :is(img, canvas) { max-width: 46px; max-height: 100%; }
 .cmdbar.sg-bar > .cmdbar-grid:empty { display: none; }
-.cmdbar.sg-bar > .hud-board { flex: 0 0 auto; }
+/* the shared bar doesn't count the map and the meters: the teams take what is left */
+.cmdbar.sg-bar > .hud-board { flex: 1 1 0; width: auto !important; min-width: 0; }
+.sg-top .hud-msg-line { transition: none; font-variant-numeric: lining-nums tabular-nums; } /* a count-down: one number at a time, in its place */
 .sg-meters { flex: none; width: 150px; align-self: center; display: flex; flex-direction: column; gap: 16px; }
 .sg-meter { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; color: #d9d2c0; font-size: 13px; }
 .sg-meter b { font-weight: 600; } .sg-meter span { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 16px; color: #f3ecd8; }

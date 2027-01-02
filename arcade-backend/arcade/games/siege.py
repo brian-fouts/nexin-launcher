@@ -34,7 +34,8 @@ class Game(BaseGame):
     TICK = D.TICK
     SEND_EVERY = D.SEND_EVERY
     STAGGERED = True  # the room sends half of the pages each step, and every page what it lacks (room.py)
-    MAX_BOTS = D.BOTS_MAX
+    MAX_BOTS = D.BOTS_MAX  # fewer than there are names
+    BOT_NAMES = [*BaseGame.BOT_NAMES, "Pepper", "Bolt", "Marble", "Cricket", "Domino", "Radish", "Comet", "Button", "Walnut", "Tango"]
 
     def __init__(self, settings: dict, rng: random.Random | None = None):
         super().__init__(settings, rng)
@@ -150,6 +151,10 @@ class Game(BaseGame):
 
     def add_bot(self, team=None):
         self.bot_team = team
+        here, n = {s.name for s in self.soldiers.values()}, getattr(self, "_bot_seq", 0)
+        while f"bot-{n + 1}" in self.names or f"{self.BOT_NAMES[n % len(self.BOT_NAMES)]} (bot)" in here:  # no two of a name
+            n += 1
+        self._bot_seq = n
         pid = super().add_bot()
         if pid is not None:
             self.brains[pid] = Brain(self.soldiers[pid], self.rng, self.skill)
