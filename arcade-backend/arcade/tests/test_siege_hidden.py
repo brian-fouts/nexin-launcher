@@ -92,6 +92,8 @@ def test_no_message_of_whole_matches_tells_of_an_invisible_enemy():
                     assert o.n not in [r[0] for r in got.get("e", ())] and o.n not in [r[0] for r in got.get("t", ())]
                     for e in got.get("f", ()):  # a kill has no place: [kind, who did it, who died, with what]
                         assert o.n not in e[3:4] if e[0] != "kill" else o.n != e[2]
+                    if any(abs(q.x - o.x) + abs(q.y - o.y) < 0.02 for q in g.soldiers.values() if q is not o):
+                        continue  # somebody who can be seen stands on the very same spot
                     assert f"{o.x * 100:.0f},{o.y * 100:.0f}" not in text.split(',"h":')[0]
                 rows = got.get("h", ())
                 shimmers += len(rows)

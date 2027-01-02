@@ -1,7 +1,7 @@
 // Nexin Siege's sounds (docs/art/nexin-siege.md "Sounds"): its own recorded clips, fetched when a match opens and by no
 // other game. Only what happens on screen is heard, louder when near; with many guns going, yours first, then the
 // loudest (audio.ts holds MAX_VOICES at once, and would otherwise drop the oldest). Places are map metres.
-import { audioCtx, loadClips, play } from "../audio";
+import { audioCtx, loadClips, play, stopGroup } from "../audio";
 import { isEnergy, type GunName } from "./siegeArtGuns";
 import { hear, type Rect } from "../games/escapeSound";
 
@@ -33,12 +33,16 @@ const T = 1.5;
 /** others' sounds started in one frame, and sounding at once: the rest of the voices are for you and the flags */
 export const A_FRAME = 2, AT_ONCE = 5;
 type Ask = { k: SiegeSound; gain: number; pan: number; mine: boolean };
-type Play = (name: string, o: { vol: number; pan?: number; gap?: number }) => void;
+type Play = (name: string, o: { vol: number; pan?: number; gap?: number; group?: string; exact?: boolean }) => void;
+/** your own reload: only one sounds, and it can be cut short */
+const HANDS = "ns_hands";
+/** s: how fast a reload that was cut short dies away. The switch that closes at its end means "ready": then it is never heard */
+export const CUT_S = 0.15;
 
 export class SiegeSounds {
   private x = 0; private y = 0; private view: Rect = [0, 0, 0, 0]; private asks: Ask[] = []; private ends: number[] = [];
   private welds = new Map<string, number>(); private t = 0; private asked = false;
-  constructor(private out: Play = play, private load: (n: readonly string[]) => Promise<void> = loadClips) {}
+  constructor(private out: Play = play, private load: (n: readonly string[]) => Promise<void> = loadClips, private stop: (group: string, s: number) => void = stopGroup) {}
   /** where you are and half of what you see, each frame (as SiegeScene.look) */
   ear(x: number, y: number, halfW: number, halfH: number): void { this.x = x; this.y = y; this.view = [x - halfW, y - halfH, x + halfW, y + halfH]; }
   /** something heard at (x, y); `mine`: you did it or it happened to you */
@@ -58,7 +62,9 @@ export class SiegeSounds {
   /** you go invisible, or can be seen again: for your own ears only, nobody else is told */
   veil(on: boolean): void { this.at(on ? "veil" : "unveil", this.x, this.y, true); }
   /** your own reload, as long as the hands take (`s`, GUN_ART[gun].reload); say which gun, and an energy gun is heard charging */
-  reload(s = 2, g?: GunName): void { if (g && isEnergy(g)) return this.out(s > 3 ? "ns_recharge_long" : "ns_recharge", { vol: 0.4 }); this.out(s < 1.6 ? "ns_reload_short" : s > 3 ? "ns_reload_long" : "ns_reload", { vol: 0.45 }); }
+  reload(s = 2, g?: GunName): void { if (g && isEnergy(g)) return this.out(s > 3 ? "ns_recharge_long" : "ns_recharge", { vol: 0.4, group: HANDS, exact: true }); this.out(s < 1.6 ? "ns_reload_short" : s > 3 ? "ns_reload_long" : "ns_reload", { vol: 0.45, group: HANDS }); }
+  /** it ended before its time: you ran, took another gun, looked through the scope or died */
+  cut(): void { this.stop(HANDS, CUT_S); }
   /** something bought: you alone hear it */
   buy(): void { this.out("ns_buy", { vol: 0.5 }); }
   /** a flag taken or dropped, for everyone in the match: the shaken flag the owner approved */

@@ -236,8 +236,9 @@ def test_what_makes_room_stays_if_the_money_is_short():
     assert s.pack.offers() == [("Shoot from afar", ["-smg", "plasma"])]
 
 
-def test_guns_without_their_models_are_not_sold_yet_and_a_rifleman_chooses_once_they_are(monkeypatch):
-    assert D.OFF == {"plasma-rifle", "plasma-carbine"}
+def test_a_gun_can_be_kept_out_of_the_shop_and_a_rifleman_chooses_between_two(monkeypatch):
+    assert not D.OFF
+    monkeypatch.setattr(D, "OFF", frozenset({"plasma-rifle", "plasma-carbine"}))
     g, s = shopper(money=5000)
     assert not g.shop(s, "buy", "plasma-rifle") and "plasma-rifle" not in s.pack.told()[4]
     assert all("Never runs dry" != name for name, *_ in sets("rifleman"))
@@ -252,9 +253,9 @@ def test_no_ammo_is_sold_for_the_gun_that_the_new_one_replaces():
     assert g.shop(s, "buy", s.pack.missing())
     s.ammo = s.spare = 0
     s.stow()
-    assert s.pack.offers() == [("More punch", ["battle"])] and s.pack.lacks() == ["ammo-rifle"] * 5
+    assert s.pack.offers() == [("More punch", ["battle"]), ("Never runs dry", ["plasma-rifle"])] and s.pack.lacks() == ["ammo-rifle"] * 5
     g, s = shopper("infiltrator", money=5000)
-    s.grenades, s.kits, s.ammo, s.spare = 2, 1, 0, 0
+    s.grenades, s.pack.kits, s.ammo, s.spare = 2, 1, 0, 0
     s.stow()
     assert s.pack.offers() == [("Shoot from afar", ["-smg", "plasma"])]
 

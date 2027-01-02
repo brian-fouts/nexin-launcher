@@ -57,7 +57,7 @@ describe("Nexin Siege's HUD", () => {
     dom.dispatch(cell(/Battle rifle/), "pointerdown"); expect(sent.length).toBe(2); // 500, and he has 400
     dom.dispatch(cell(/Combat/), "pointerdown", { button: 2 }); expect(sent.length).toBe(2);
     dom.dispatch(cell(/Combat/), "pointerenter"); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 \+ 6 = 22 of 35 kg. Full speed/); // the effect, before you buy
-    (dom.hud.all("sg-put")[4] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
+    (dom.hud.all("sg-put")[5] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
     expect(outside).toEqual([]); pack = stock("rifleman", { money: 0, bought: ["combat"], armour: "vest" }); show({ haven: true }); dom.dispatch(cell(/Combat/), "pointerdown"); expect(sent[2]).toEqual({ act: "take", what: "combat" });
   });
   it("fills up your ammo with one click, says what it costs, and lets you switch buying by itself off", () => {

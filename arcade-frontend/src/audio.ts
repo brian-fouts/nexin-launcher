@@ -134,13 +134,13 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
 /** A seamless loop (the whole buffer, its seam cross-faded by the artist) at volume 0 until `set`: made once, then
  *  only its gain and pan move (no allocation a frame). Every loop goes through the master gain, so mute silences it.
  *  All loops that are audible together take one voice slot of MAX_VOICES. null until the clip is decoded. */
-/** Lets a group's sound die away at once (0.08 s, so it doesn't click), when what it belongs to is over early. */
-export function stopGroup(group: string) {
+/** Lets a group's sound die away at once (in `s` seconds, so it doesn't click), when what it belongs to is over early. */
+export function stopGroup(group: string, s = 0.08) {
   const src = groups.get(group);
   if (!ctx || !src || !live.includes(src)) return;
   groups.delete(group);
-  volumes.get(src)!.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
-  try { src.stop(ctx.currentTime + 0.08); } catch { /* already ended */ }
+  volumes.get(src)!.gain.setTargetAtTime(0, ctx.currentTime, s / 4);
+  try { src.stop(ctx.currentTime + s); } catch { /* already ended */ }
 }
 
 export interface LoopVoice { set(vol: number, pan?: number): void; stop(): void; readonly vol: number }

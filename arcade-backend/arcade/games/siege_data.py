@@ -179,7 +179,7 @@ WEAPONS = {
                              built=1.5, line="Breaks turrets"),
 }
 # Not in the shop yet: their models and sounds aren't there. Take a name out of here and it is sold, and bots buy it (step 6b).
-OFF = frozenset({"plasma-rifle", "plasma-carbine"})
+OFF: frozenset = frozenset()  # guns not on sale yet: none
 CORE = "energy-core"  # one serves every energy gun. It is sold with the first one, and on you exactly while you carry one
 GRENADE = Weapon(9, 0, 1, 0, LOB_REACH, 9, 1, 0, blast=(3.0, 60, 20))
 ARMOUR = {
