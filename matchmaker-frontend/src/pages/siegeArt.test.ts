@@ -1,3 +1,4 @@
+import { MOVE, walkStep } from './siegeSoldierMotion'
 // Nexin Siege's preview and body: the soldier's pose maths on a stick figure (the real model is private art), the flag in
 // its three states, the shots, and the walk through the room (docs/art/nexin-siege.md checks 4, 5, 8 and 11).
 import * as THREE from 'three'
@@ -6,7 +7,6 @@ import { ALL } from './menagerieLogic'
 import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, HAS_FLAG, SOLDIER_ACTIONS, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, clearAt, keysAt, shotWay, solidAt, tourKeys } from './siegeArtScript'
 import { STREAK, SiegeShots } from './siegeArtShots'
 import { CLOTH_H, CLOTH_W, buildFlag, clothAt, flagSide, hangDir, type FlagPose } from './siegeKitFlag'
-import { walkStep } from './siegeSoldierMotion'
 import { DIE_S, RELOAD_S, SiegeSoldier } from './siegeSoldier'
 import { stickArt } from './siegeStickMan.fixture'
 
@@ -21,7 +21,7 @@ describe('the soldier\'s body', () => {
       s.reset(0, 0, 0)
       let ready = 0
       for (let i = 0; i < 20 * 60; i++) {
-        const k = keysAt(g, i * DT); walkStep(p, DT, k.x, k.z, k.aim, k.sprint ? 8.1 : undefined); s.update(DT, p.x, p.z, p.vx, p.vz, k.aim, { sprint: k.sprint })
+        const k = keysAt(g, i * DT); walkStep(p, DT, k.x, k.z, k.aim, k.sprint ? MOVE.sprint : undefined); s.update(DT, p.x, p.z, p.vx, p.vz, k.aim, { sprint: k.sprint })
         if (!finite(s)) throw new Error(`${g}: broken pose at ${(i * DT).toFixed(2)}`)
         if (!s.ready) continue
         ready++
@@ -35,7 +35,7 @@ describe('the soldier\'s body', () => {
       const s = new SiegeSoldier(art), p = { x: 0, z: 0, vx: 0, vz: 0 }, at = [new THREE.Vector3(), new THREE.Vector3()], was = [false, false]
       s.reset(0, 0, 0)
       for (let i = 0; i < 12 * 60; i++) {
-        const k = keysAt(g, i * DT); walkStep(p, DT, k.x, k.z, k.aim, k.sprint ? 8.1 : undefined); s.update(DT, p.x, p.z, p.vx, p.vz, k.aim, { sprint: k.sprint })
+        const k = keysAt(g, i * DT); walkStep(p, DT, k.x, k.z, k.aim, k.sprint ? MOVE.sprint : undefined); s.update(DT, p.x, p.z, p.vx, p.vz, k.aim, { sprint: k.sprint })
         const M = s.motion
         for (const f of [0, 1]) { const on = (f ? M.right : M.left).planted; if (on && was[f]) expect(Math.hypot(s.feet[f].x - at[f].x, s.feet[f].z - at[f].z), `${g} at ${(i * DT).toFixed(2)}`).toBeLessThan(0.05); else at[f].copy(s.feet[f]); was[f] = on }
       }
@@ -61,7 +61,7 @@ describe('the soldier\'s body', () => {
   })
   it('brings the gun up again after a sprint', () => {
     const s = new SiegeSoldier(art), p = { x: 0, z: 0, vx: 0, vz: 0 }; s.reset(0, 0, 0)
-    for (let i = 0; i < 60; i++) { walkStep(p, DT, 0, 1, 0, 8.1); s.update(DT, p.x, p.z, p.vx, p.vz, 0, { sprint: true }) }
+    for (let i = 0; i < 60; i++) { walkStep(p, DT, 0, 1, 0, MOVE.sprint); s.update(DT, p.x, p.z, p.vx, p.vz, 0, { sprint: true }) }
     expect(s.ready).toBe(false)
     let t = 0; while (!s.ready && t < 1) { walkStep(p, DT, 0, 1, 0); s.update(DT, p.x, p.z, p.vx, p.vz, 0); t += DT }
     expect(t).toBeLessThan(0.3)

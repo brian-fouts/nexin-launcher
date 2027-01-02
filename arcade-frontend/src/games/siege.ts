@@ -84,7 +84,7 @@ export default function siege(c: GameCtx): GameClient {
       S.wrecked(String(i), how === 1); sounds.at(how === 1 ? "wreck" : "crash", w.x, w.y);
     }
     if (me.alive) fog!.stand(me.s.x, me.s.y);
-    O.told(g.s, g.t, g.e, Math.min(lead, AHEAD), (x, y) => me.alive && Math.abs(x - me.s.x) < view.half && Math.abs(y - me.s.y) < H / 2 / view.px / SIN && fog!.sees(x, y));
+    O.told(g.s, g.t, g.e, (x, y) => me.alive && Math.abs(x - me.s.x) < view.half && Math.abs(y - me.s.y) < H / 2 / view.px / SIN && fog!.sees(x, y));
     const shooters = new Set<string>();
     for (const f of F.told(g.b, g.x, g.a, Math.round(Math.min(lead, AHEAD)))) if (f.n < 0 && f.q.over >= 3) { // just fired
       const tower = f.w === TURRET_GUN || f.w === TURRET_ROCKET, tx = f.q.x - f.q.vx * DT * (5 - f.q.over), ty = f.q.y - f.q.vy * DT * (5 - f.q.over);
@@ -177,12 +177,12 @@ export default function siege(c: GameCtx): GameClient {
       reloading = me.alive && me.s.reload > 0;
       batch ??= { n: me.n, k: [], a: [] }; batch.k.push(k); batch.a.push(a);
       if (batch.k.length === 2) {
-        c.send({ ...batch, c: lastU, ...(batch.k.some((q) => q & 256) ? { d: Math.round(reach * 100) / 100 } : {}), ...(view.aspect !== toldAspect ? { aspect: view.aspect } : {}) }); toldAspect = view.aspect; saidU = lastU; batch = null;
+        c.send({ ...batch, c: lastU, ...(Number.isFinite(others!.clock) ? { v: Math.round(others!.clock) } : {}), ...(batch.k.some((q) => q & 256) ? { d: Math.round(reach * 100) / 100 } : {}), ...(view.aspect !== toldAspect ? { aspect: view.aspect } : {}) }); toldAspect = view.aspect; saidU = lastU; batch = null;
       }
     }
     others!.step();
     const foes: { x: number; y: number; r: number; thing?: boolean }[] = [];
-    for (const q of others!.men.values()) if (!q.mate && !q.ghost) foes.push({ ...others!.at(q), r: JOBS[looks(q.look).cls].r });
+    for (const q of others!.men.values()) if (!q.mate && !q.ghost && others!.shown(q)) foes.push({ ...others!.at(q), r: JOBS[looks(q.look).cls].r });
     for (const w of works!.all.values()) if (!w.ours && w.cells.length < 2) foes.push({ x: w.x, y: w.y, r: 0.45, thing: true });
     F.step(foes, me.alive ? me.s : null, (m) => {
       if (m.w.n === GRENADE_N) sounds.at("bounce", m.x, m.y); else if (!m.w.blast) { S.bounced(m.x, m.y, m.dx, m.dy); sounds.at("plate", m.x, m.y); }
@@ -220,6 +220,7 @@ export default function siege(c: GameCtx): GameClient {
     const now = new Set<number>();
     if (at && me.alive) { now.add(me.num); S.soldier(id, { x: at.x, y: at.y, vx: me.s.vx, vy: me.s.vy, a: facing, enemy: false, sprint: me.s.up > 6, firing: me.s.firing > 0, carries: carried.get(me.num) ?? 0, ...mine() }); }
     for (const q of others!.men.values()) {
+      if (!others!.shown(q, part)) continue;
       const p = others!.at(q, part), l = looks(q.look); now.add(q.n);
       const v = Math.hypot(q.vx, q.vy);
       S.soldier(String(q.n), { x: p.x, y: p.y, vx: q.vx, vy: q.vy, a: q.a, enemy: !q.mate, sprint: v > JOBS[l.cls].top * 1.1, firing: q.firing, carries: carried.get(q.n) ?? 0, ...l, heal: q.heals & 1 ? "injector" : q.heals & 2 ? "medkit" : null, build: (q.heals & 4) > 0 });
@@ -258,7 +259,7 @@ export default function siege(c: GameCtx): GameClient {
       if (hp > 0) { g.fillStyle = "rgba(8,8,9,.85)"; g.fillRect(px - 19, py + h, 38, 5); g.fillStyle = hp <= most * 0.35 ? "#d9683f" : "#8fb37a"; g.fillRect(px - 18, py + h + 1, 36 * Math.min(1, hp / most), 3); }
     };
     perf.seen = perf.ghosts = 0;
-    for (const q of others!.men.values()) { if (q.ghost) { perf.ghosts++; continue; } const p = others!.at(q, part); if (!q.mate) perf.seen++; if (S.sees(p.x, p.y, 1)) name(q.n, p.x, p.y, q.mate ? "#a9d8fb" : "#ffc2a2", q.mate ? q.hp : 0, JOBS[looks(q.look).cls].health); }
+    for (const q of others!.men.values()) { if (q.ghost) { perf.ghosts++; continue; } if (!others!.shown(q, part)) continue; const p = others!.at(q, part); if (!q.mate) perf.seen++; if (S.sees(p.x, p.y, 1)) name(q.n, p.x, p.y, q.mate ? "#a9d8fb" : "#ffc2a2", q.mate ? q.hp : 0, JOBS[looks(q.look).cls].health); }
     if (at && me.alive) name(me.num, at.x, at.y, "#f3ecd8", me.health, me.pack.j.health);
   };
   /** How your own soldier looks: what he has on him, how heavy it is, and where he heaves when it is too much. */
@@ -338,7 +339,7 @@ function manPicture(r: THREE.WebGLRenderer, art: SiegeArt, cls: JobName, runs: b
   const out = picture(r, (s) => {
     crowd = new SiegeCrowd(art.soldier); crowd.view(0, 0, 5, 5); s.add(crowd.root);
     const gun = JOBS[cls].gun as "rifle";
-    for (let i = 0; i < 40; i++) { crowd.set("a", { x: 0, y: 0, vx: runs ? 8.1 : 0, vy: 0, a: runs ? 0 : 0.35, enemy: false, sprint: runs, cls, gun, armour: cls === "heavy" ? 1 : 0 }); crowd.update(1 / 60); }
+    for (let i = 0; i < 40; i++) { crowd.set("a", { x: 0, y: 0, vx: runs ? JOBS[cls].top * 1.35 : 0, vy: 0, a: runs ? 0 : 0.35, enemy: false, sprint: runs, cls, gun, armour: cls === "heavy" ? 1 : 0 }); crowd.update(1 / 60); }
   }, runs ? 2.1 : 1.95, 0.92, runs ? [2, 1.6, 4] : [0.6, 1.1, 4], runs ? 144 : 256);
   (crowd as SiegeCrowd | null)?.dispose(); return out.toDataURL();
 }

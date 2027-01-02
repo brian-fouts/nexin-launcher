@@ -36,6 +36,9 @@ describe("your own soldier", () => {
     expect(fired).toBeGreaterThan(5);
     expect(Math.max(...me.off)).toBeLessThan(0.01);
   });
+  it("runs as fast as the server says, and as fast as it was before with a server that doesn't", () => {
+    const srv = new Server(), me = new Me(); me.told(M, -1, srv.row()); expect(me.s.top).toBe(4.5); me.told(M, -1, srv.row().slice(0, 29)); expect(me.s.top).toBe(6);
+  });
   it("changes guns, throws and loads at once, as the server will at 100 ms of ping", () => {
     const me = new Me(), srv = new Server(), on: [number, number, number][] = [], did: number[] = [], hold: number[] = [];
     srv.s.ammo = 20; me.told(M, -1, srv.row(), told(srv.s));
@@ -85,30 +88,49 @@ describe("your own soldier", () => {
 
 describe("the others", () => {
   const foe = (n: number, x: number, y: number) => [n, x * 100, y * 100, 0, 0, 0];
-  it("are carried on along their way without a jump, and into no wall", () => {
-    const o = new Others(M); let was = 46, big = 0;
-    for (let i = 0; i < 60; i++) {
-      if (i % 2 === 0) o.told(i, [], [foe(2, 46 + i * 0.1, 56.5)], 3, () => false);
-      o.step(); const p = o.at(o.men.get(2)!); big = Math.max(big, Math.abs(p.x - was)); was = p.x;
+  /** He runs to and fro; the updates come 3 steps late, and now and then later. What is shown between two steps, m. */
+  const zigzag = (late: (i: number) => number) => {
+    const o = new Others(M), way: number[] = [], due: [number, number][] = [], moved: number[] = []; let x = 48, was = NaN, off = 0;
+    for (let i = 0; i < 300; i++) {
+      x += (Math.floor(i / 12) % 2 ? -1 : 1) * 0.15; way.push(x); if (i % 2 === 0) due.push([Math.max(i + 3 + late(i), due.at(-1)?.[0] ?? 0), i]);
+      while (due.length && due[0][0] <= i) { const [, s] = due.shift()!; o.told(s, [], [foe(2, way[s], 56.5)], () => false); }
+      o.step(); const q = o.men.get(2); if (!q || i < 30) continue;
+      const p = o.at(q).x; if (Number.isFinite(was)) moved.push(Math.abs(p - was)); was = p; off = Math.max(off, Math.abs(p - way[Math.round(o.clock)]));
     }
-    expect(big).toBeLessThan(0.5); expect(was).toBeGreaterThan(46 + 59 * 0.1);
-    o.told(60, [], [foe(3, 33.2, 42)], 3, () => false); o.told(62, [], [foe(3, 33.9, 42)], 3, () => false); // towards a wall
+    return { most: Math.max(...moved), off };
+  };
+  it("move as they really went: no skip when somebody turns round, and where the page says it shows them", () => {
+    const r = zigzag(() => 0); expect(r.most).toBeLessThan(0.16); expect(r.off).toBeLessThan(0.2);
+  });
+  it("don't skip when updates are late now and then", () => { expect(zigzag((i) => (i % 14 === 0 ? 3 : 0)).most).toBeLessThan(0.45); });
+  it("walk on over a short moment out of sight, and into no wall", () => {
+    const o = new Others(M); let was = NaN, big = 0;
+    for (let i = 0; i < 60; i++) {
+      if (i % 2 === 0) o.told(i, [], i >= 30 && i < 34 ? [] : [foe(2, 46 + i * 0.1, 56.5)], () => false);
+      o.step(); const p = o.at(o.men.get(2)!).x; if (i > 4) big = Math.max(big, Math.abs(p - was)); was = p;
+    }
+    expect(big).toBeLessThan(0.3);
+    o.told(60, [], [foe(3, 33.2, 42)], () => false); o.told(62, [], [foe(3, 33.9, 42)], () => false); // towards a wall
     for (let i = 0; i < 9; i++) o.step();
     const p = o.at(o.men.get(3)!); expect(M.at(Math.floor(p.x), Math.floor(p.y))).not.toBe(1);
   });
+  it("aren't shown before the moment they came into view in", () => {
+    const o = new Others(M); for (let s = 0; s < 20; s += 2) { o.told(s, [], [], () => false); o.step(); o.step(); }
+    o.told(20, [], [foe(2, 48, 56.5)], () => false); expect(o.shown(o.men.get(2)!)).toBe(false); for (let i = 0; i < 4; i++) o.step(); expect(o.shown(o.men.get(2)!)).toBe(true);
+  });
   it("stay where they were seen last until that place is seen to be empty, or they die", () => {
     const o = new Others(M);
-    o.told(0, [], [foe(2, 48, 56.5), foe(3, 52, 56.5)], 0, () => false);
-    o.told(2, [], [], 0, () => false);
+    o.told(0, [], [foe(2, 48, 56.5), foe(3, 52, 56.5)], () => false);
+    o.told(2, [], [], () => false);
     for (let i = 0; i < 300; i++) o.step();
     expect([...o.men.values()].map((q) => [q.n, q.ghost, o.at(q).x])).toEqual([[2, true, 48], [3, true, 52]]);
-    o.told(4, [], [], 0, (x) => x < 50); expect([...o.men.keys()]).toEqual([3]);
+    o.told(4, [], [], (x) => x < 50); expect([...o.men.keys()]).toEqual([3]);
     o.gone(3); expect(o.men.size).toBe(0);
   });
   it("your own people are always told of, so one who isn't is gone", () => {
-    const o = new Others(M); o.told(0, [[4, 4800, 5400, 0, 0, 0, 80]], [], 0, () => false);
+    const o = new Others(M); o.told(0, [[4, 4800, 5400, 0, 0, 0, 80]], [], () => false);
     expect(o.men.get(4)).toMatchObject({ mate: true, hp: 80 });
-    o.told(2, [], [], 0, () => false); expect(o.men.size).toBe(0);
+    o.told(2, [], [], () => false); expect(o.men.size).toBe(0);
   });
 });
 

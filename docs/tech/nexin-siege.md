@@ -167,7 +167,13 @@ Round trip to the live site: about 185 ms [M, `docs/arcade/skimmer-skirmish.md:1
 P1 Your soldier moves at once and is corrected from the last input the server used, at most 15 steps back. Momentum, weight and walls are in the shared step. A file of recorded runs must give the same result in Python and TypeScript (as Tanks and Skimmer do).
 P2 **One timeline** (Nebula P1, `docs/tech/nexin-nebula.md`): other soldiers and all shots are drawn at the moment your own soldier is at, moved on by
    at most 250 ms. Without it a shot you dodge on screen still hits you. A strafing enemy who reverses will be drawn wrongly for a moment: limit 0.5 m at 200 ms.
-P3 Your own shot leaves the muzzle at once and takes over the server's shot by number. The server alone decides hits; it doesn't rewind time.
+P3 Your own shot leaves the muzzle at once and takes over the server's shot by number. The server alone decides hits.
+P3a **Others move smoothly (2027-01-02; replaces carrying them on, P2).** The owner saw enemies skip. Carried on by 7 steps, a guess was up to
+3 m wrong at every turn: 16 skips a second for each visible enemy at 190 ms, and the aim hardly gained (1.0 m off instead of 1.26 m). Now the
+page shows others where they really were, 3 steps behind the newest update (`Others.clock`): 0.04 skips a second. It sends that step as `v`
+with its inputs, and the server checks that person's shots against where the others stood then: at most 15 steps back for bots and creatures,
+4 (0.13 s) for people, so that a sidestep still saves them. At a high ping a shot at a moving person can therefore look like a hit and miss. Turrets' and
+other people's shots aren't looked back for. Nothing about whom you may see changed.
 P4 **Dodging, for the balance numbers:** flight time at normal fighting range must be at least `0.25 s reaction + 0.2 s round trip + 0.07 s update gap + time to strafe one body width`. With 0.2 s for the last: **0.72 s**, so at 12 m a bullet may fly at most about 17 m/s.
    Up and down the screen shots come from 8 m at most, so the balance numbers set every bullet to **11 m/s**.
 P5 Bounces are worked out the same way on both sides; the shared fixture covers corners, doorways, glancing hits and 3 bounces. An unpredicted barricade or vehicle ends the drawn shot by the server's word.

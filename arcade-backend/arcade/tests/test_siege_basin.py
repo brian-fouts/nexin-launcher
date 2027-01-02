@@ -155,20 +155,20 @@ def test_nobody_gets_stuck_in_a_gap():
 def test_the_centre_is_as_far_from_every_safe_area():
     metres = [C.metres(p, M.places[0]) for p in PADS]
     assert max(metres) < 1.05 * min(metres)
-    assert 6 < min(map(seconds, metres)) and max(map(seconds, metres)) < 7.1  # balance 1: 7.0 s
-    assert max(seconds(d, D.JOBS["heavy"].top) for d in metres) < 9.3
+    assert 8 < min(map(seconds, metres)) and max(map(seconds, metres)) < 9.7  # balance 1: 9.6 s
+    assert max(seconds(d, D.JOBS["heavy"].top) for d in metres) < 12.5
 
 
 def test_every_safe_area_has_a_workshop_and_another_base_near():
     shop = [min(C.metres(p, M.places[i]) for i in (1, 2)) for p in PADS]
     other = [min(C.metres(p, M.places[i]) for i in (3, 4)) for p in PADS]
-    assert max(map(seconds, shop + other)) < 5
+    assert max(map(seconds, shop + other)) < 7  # 6.9 s
     assert max(a + b for a, b in zip(shop, other)) < 1.15 * min(a + b for a, b in zip(shop, other))
 
 
 def test_from_an_outer_base_to_the_centre():
     for flag in M.places[1:]:
-        assert 4 < seconds(C.metres(flag, M.places[0])) < 5.6  # balance 1: 5.5 s
+        assert 5 < seconds(C.metres(flag, M.places[0])) < 7.5  # balance 1: 7.4 s
 
 
 def test_a_car_gets_from_base_to_base_and_into_no_hall():
@@ -202,7 +202,7 @@ def test_there_is_no_long_empty_walk():
     doors = [c for b in M.bases for x, y, w, h in b["doors"] for c in ((i, j) for i in range(x, x + w) for j in range(y, y + h))]
     far = C._far(doors + [c for pad in M.safe for way in C.exits(pad) for c in way])
     worst = max((far[y * M.size + x], (x, y)) for x, y in C.free)
-    assert seconds(worst[0] * 1.2) < 3.5, worst
+    assert seconds(worst[0] * 1.2) < 4.7, worst
 
 
 @pytest.mark.parametrize("pad", M.safe)

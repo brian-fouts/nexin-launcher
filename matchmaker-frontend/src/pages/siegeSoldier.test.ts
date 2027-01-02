@@ -138,11 +138,11 @@ describe('legs', () => {
 })
 
 describe('the game\'s own movement numbers', () => {
-  it('are the numbers doc\'s: 1.9 m of coast, 0.17 s to stop on the other key, backwards at 75%', () => {
-    const p = { x: 0, z: 0, vx: 6, vz: 0 }
+  it('are the numbers doc\'s: 1.4 m of coast, 0.17 s to stop on the other key, backwards at 75%', () => {
+    const p = { x: 0, z: 0, vx: MOVE.top, vz: 0 }
     for (let i = 0; i < 120; i++) walkStep(p, DT, 0, 0, 0)
-    expect(p.vx).toBe(0); expect(p.x).toBeGreaterThan(1.75); expect(p.x).toBeLessThan(2)
-    const r = { x: 0, z: 0, vx: 6, vz: 0 }
+    expect(p.vx).toBe(0); expect(p.x).toBeGreaterThan(1.3); expect(p.x).toBeLessThan(1.5)
+    const r = { x: 0, z: 0, vx: MOVE.top, vz: 0 }
     let t = 0
     while (r.vx > 0) { walkStep(r, DT, -1, 0, 0); t += DT }
     expect(t).toBeCloseTo(0.167, 1)

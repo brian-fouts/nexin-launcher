@@ -9,7 +9,7 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
       energy (1/100), steps until it refills, run dry, ms until the gun can fire, steps until it is up again after a sprint, the speed you
       may not pass (cm/s, 0: none), the safe area you come back in (-1: any), weapon in hand, rounds kept for it (-1: endless), grenades,
       medkits, steps the medkit still works, weight (10 g), money, what your tool can do (1 heal a teammate, 2 you, 3 build or repair), steps until the next
-      grenade, steps the gun still counts as firing]: all that siege_move.drive needs to go on from here
+      grenade, steps the gun still counts as firing, ms the guns put away still wait, top speed (cm/s)]: all that siege_move.drive needs to go on from here
   w   what you have, when it changed: see siege_gear.Pack.told;  p: money for deeds, once: [what for, how much]
   t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, doing, health]; look: class + 8 x weapon + 128 x (armour + 1);
       doing: 1 shooting, 2 healing, 4 a medkit, 8 building
@@ -105,7 +105,7 @@ class Views:
                    f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{max(0, me.back) * D.TICK:.0f},'
                    f'{me.energy * 100:.0f},{me.rest},{1 if me.tired else 0},{int(max(0, me.cool) * 1000)},{me.up},'
                    f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad},{me.w.n},{me.spare},{me.grenades},{me.pack.kits},{me.kitting},'
-                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)}]')
+                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)},{me.j.top * 100:.0f}]')
         if v.pack != me.pack.v:
             v.pack = me.pack.v
             me.stow()

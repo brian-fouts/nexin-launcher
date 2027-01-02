@@ -1,18 +1,22 @@
 // Nexin Siege: what the page knows of a match between two updates, without a picture of it (tested alone; siege.ts draws it).
-// Everything runs on the page's own clock: your soldier moves at once (Me), and since a shot you fire now meets the others where the
-// server will have them by then, they and every shot are shown that far ahead too (`lead`).
+// Everything runs on the page's own clock. Your soldier moves at once (Me) and every shot flies where it will be when it meets you (`lead`);
+// the others are shown a moment late, on the way they really went (Others), and the server checks your shots against what you saw.
 import { GRENADE_N, JOBS, Pack, TURRET_ROCKET, WEAPONS, weaponOf, type Weapon } from "./siegeGear";
 import { DT, LOW_OVER, aims, draw, drive, fly, loadFactor, lob, shot, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
 import { LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 
 const KEPT = 60; // inputs the server hasn't used yet
 const FAR = 3; // m: a correction larger than this is a jump, not a mistake
-export const AHEAD = 7; // steps others are carried on along their way, at most (docs/tech/nexin-siege.md P2)
-const LATE = 4; // and this many more while the next update is late
+export const AHEAD = 7; // steps a shot of somebody else is carried on, at most (docs/tech/nexin-siege.md P2)
+const BEHIND = 3; // steps the others are shown behind the newest update, so that the next one is here in time
+const ON = 3; // steps they go on along their way when it isn't
+const GAP = 12; // steps somebody may be out of sight and still be shown walking on, not jumping
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** What a match still running on the first release's server tells of you: no weapon, weight or money. Everybody has the rifle there. */
 const OLD_ROW = 18;
+/** And servers up to step 5 don't tell your top speed: it was this much higher there. */
+const OLD_TOP = 4 / 3;
 
 /** Your own soldier, ahead of the server. */
 export class Me {
@@ -46,7 +50,7 @@ export class Me {
   }
 
   /** The server's word: where you are after input `ack` ([number, alive, x, y, vx, vy, facing, health, ammo, reload, back, energy, rest, tired,
-   *  cool, up, cap, pad, weapon, spare, grenades, medkits, medkit at work, weight, money, heal, thrown, firing, wait of the guns put away]), and what you have (`w`), when it
+   *  cool, up, cap, pad, weapon, spare, grenades, medkits, medkit at work, weight, money, heal, thrown, firing, wait of the guns put away, top speed]), and what you have (`w`), when it
    *  changed. The inputs after it are walked again from there. */
   told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[]): void {
     if (r.length < OLD_ROW + 1) { w ??= [1, 0, 0, [[1, r[8], -1]], []]; r = [...r.slice(0, OLD_ROW), 1, -1, 0, 0, 0, 1600, 0, 0, 0, 0]; }
@@ -58,7 +62,7 @@ export class Me {
     s.guns = p.guns.map((g) => [...g]); if (s.guns.length) draw(s, p.hold);
     s.w = weaponOf(r[18]); s.ammo = r[8]; s.spare = r[19]; if (p.guns[p.hold]) { p.guns[p.hold][1] = s.ammo; p.guns[p.hold][2] = s.spare; }
     s.grenades = p.grenades = r[20]; p.kits = r[21]; this.kitting = r[22]; p.kg = r[23] / 100; p.money = r[24]; s.heal = r[25]; s.thrown = r[26]; s.firing = r[27]; s.away = (r[28] ?? 0) / 1000;
-    s.top = p.j.top; s.r = p.j.r; s.load = loadFactor(p.kg, p.j.limit);
+    s.top = r.length > 29 ? r[29] / 100 : p.j.top * OLD_TOP; s.r = p.j.r; s.load = loadFactor(p.kg, p.j.limit);
     while (this.sent.length && this.sent[0].n <= ack) this.sent.shift();
     if (this.alive) for (const i of this.sent) drive(m, s, i.k, i.a);
     const dx = was.x - s.x, dy = was.y - s.y, d = Math.hypot(dx, dy);
@@ -72,58 +76,72 @@ export class Me {
   }
 }
 
-/** Somebody else, as last told. */
+/** Somebody else: the last that was told of him, and the way he came. */
 export interface Man {
-  n: number; mate: boolean; x: number; y: number; vx: number; vy: number; a: number; firing: boolean; hp: number;
+  n: number; mate: boolean; x: number; y: number;
+  /** how he moves where he is shown */
+  vx: number; vy: number; a: number; ta: number; firing: boolean; hp: number;
   /** class, weapon and armour as one number (siegeGear.ts looks); 1 he heals, 2 he uses a medkit, 4 he builds */
   look: number; heals: number;
-  /** the server's step that is from, and the page's steps since */
-  s: number; age: number;
-  /** out of sight: this is where he was seen last */
-  ghost: boolean;
-  /** what is left of the last correction */
-  ex: number; ey: number; ta: number;
+  /** where he was, by the server's steps, the newest last */
+  way: { s: number; x: number; y: number }[];
+  /** nobody tells of him any more; and then out of sight: x, y is where he was seen last */
+  lost: boolean; ghost: boolean;
 }
 
+/** Everybody else, shown where they really were a moment ago and never where they might be by now: a guess is wrong by up to 3 m whenever
+ *  somebody turns round, and putting it right looks like a skip (docs/tech/nexin-siege.md "Others move smoothly"). The server is told which
+ *  moment you see (`clock`) and checks your shots against it. */
 export class Others {
   readonly men = new Map<number, Man>();
-  /** how far the last corrections moved somebody (m), for the measurements */
-  readonly off: number[] = [];
+  /** the server's step that is shown now; runs evenly, whenever the messages come */
+  clock = NaN;
   constructor(private m: SiegeMap) {}
 
   /** An update: your team (always all of it) and the enemies you see now. `seen(x, y)`: is this place on your screen and in plain sight? Who
    *  isn't told of any more stays where he was last seen until that place is seen to be empty. */
-  told(s: number, t: readonly number[][] | undefined, e: readonly number[][] | undefined, lead: number, seen: (x: number, y: number) => boolean): void {
+  told(s: number, t: readonly number[][] | undefined, e: readonly number[][] | undefined, seen: (x: number, y: number) => boolean): void {
+    const off = s - BEHIND - this.clock; this.clock = Math.abs(off) < 12 ? this.clock + off * 0.1 : s - BEHIND;
     const now = new Set<number>();
     for (const [rows, mate] of [[t, true], [e, false]] as const) for (const r of rows ?? []) {
       now.add(r[0]);
-      const x = r[1] / 100, y = r[2] / 100, was = this.men.get(r[0]), d = was ? s - was.s : 0;
-      const close = !!was && !was.ghost && Math.hypot(x - was.x, y - was.y) < FAR, k = close && d > 0 && d <= 6 ? 1 / (d * DT) : 0;
-      const q: Man = { n: r[0], mate, x, y, vx: k ? (x - was!.x) * k : 0, vy: k ? (y - was!.y) * k : 0, a: was && close ? was.a : r[3] / 100, ta: r[3] / 100, firing: (r[5] & 1) > 0, look: r[4], heals: r[5] >> 1,
-        hp: r[6] ?? 0, s, age: lead, ghost: false, ex: 0, ey: 0 };
-      if (close && d === 0) { q.vx = was!.vx; q.vy = was!.vy; }
-      if (close) { const a = this.at(was!), b = this.at(q); q.ex = a.x - b.x; q.ey = a.y - b.y; this.off.push(Math.hypot(q.ex - was!.ex, q.ey - was!.ey)); if (this.off.length > 900) this.off.shift(); }
-      this.men.set(q.n, q);
+      const x = r[1] / 100, y = r[2] / 100, was = this.men.get(r[0]), end = was?.way.at(-1);
+      const on = was && end && !was.ghost && s - end.s <= GAP && Math.hypot(x - end.x, y - end.y) < FAR ? was : undefined;
+      const way = on ? on.way : []; if (!on || s > end!.s) way.push({ s, x, y }); if (way.length > 12) way.shift();
+      this.men.set(r[0], { n: r[0], mate, x, y, vx: on?.vx ?? 0, vy: on?.vy ?? 0, a: on ? on.a : r[3] / 100, ta: r[3] / 100, firing: (r[5] & 1) > 0, look: r[4], heals: r[5] >> 1, hp: r[6] ?? 0, way, lost: false, ghost: false });
     }
     for (const q of this.men.values()) if (!now.has(q.n)) {
       if (q.mate) this.men.delete(q.n); // dead or gone
-      else if (!q.ghost) { const p = this.at(q); q.x = p.x; q.y = p.y; q.vx = q.vy = q.ex = q.ey = 0; q.ghost = true; q.firing = false; q.heals = 0; }
-      if (q.ghost && seen(q.x, q.y)) this.men.delete(q.n);
+      else { q.lost = true; this.fade(q); if (q.ghost && seen(q.x, q.y)) this.men.delete(q.n); }
     }
   }
   /** He died, or left the match: everybody hears of that. */
   gone(n: number): void { this.men.delete(n); }
 
   step(): void {
-    const f = Math.exp(-DT * 10);
-    for (const q of this.men.values()) { q.age++; q.ex *= f; q.ey *= f; q.a += wrap(q.ta - q.a) * 0.45; }
+    this.clock++;
+    for (const q of this.men.values()) {
+      const a = this.at(q), b = this.at(q, 1); q.a += wrap(q.ta - q.a) * 0.45;
+      if (q.ghost) q.vx = q.vy = 0; else { q.vx = (b.x - a.x) / DT; q.vy = (b.y - a.y) / DT; }
+      this.fade(q);
+    }
   }
-  /** Where he is shown: carried on along his way for the time since, but into no wall. */
+  private fade(q: Man): void {
+    if (!q.lost || q.ghost || this.clock <= q.way.at(-1)!.s + ON) return;
+    const p = this.at(q); q.ghost = true; q.x = p.x; q.y = p.y; q.vx = q.vy = 0; q.firing = false; q.heals = 0;
+  }
+  /** Who has just come into view isn't shown before the moment he was first seen in. */
+  shown(q: Man, part = 0): boolean { return q.ghost || this.clock + part >= q.way[0].s; }
+  /** Where he is shown: on the way he went; a little further along it while the next update is late, but into no wall. */
   at(q: Man, part = 0): { x: number; y: number } {
     if (q.ghost) return { x: q.x, y: q.y };
-    const k = Math.min(AHEAD + LATE, q.age + part) * DT, x = q.x + q.vx * k, y = q.y + q.vy * k, c = this.m.at(Math.floor(x), Math.floor(y));
-    const stops = c === WALL || c === LOW;
-    return { x: (stops ? q.x : x) + q.ex, y: (stops ? q.y : y) + q.ey };
+    const t = this.clock + part, w = q.way; let i = w.length - 1; while (i > 0 && w[i].s > t) i--;
+    const p = w[i], n = w[i + 1];
+    if (t <= p.s) return { x: p.x, y: p.y };
+    if (n) { const k = (t - p.s) / (n.s - p.s); return { x: p.x + (n.x - p.x) * k, y: p.y + (n.y - p.y) * k }; }
+    if (!i) return { x: p.x, y: p.y };
+    const o = w[i - 1], k = Math.min(ON, t - p.s) / (p.s - o.s), x = p.x + (p.x - o.x) * k, y = p.y + (p.y - o.y) * k, c = this.m.at(Math.floor(x), Math.floor(y));
+    return c === WALL || c === LOW ? { x: p.x, y: p.y } : { x, y };
   }
 }
 

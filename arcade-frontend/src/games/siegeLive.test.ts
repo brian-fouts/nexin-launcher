@@ -15,7 +15,7 @@ it("plays on with the server of the live release, as that server walks", () => {
   live.inputs.forEach(([k, a], i) => {
     const was = me.at(1); me.step(m, k, a); others.step(); flights.step([], me.alive ? me.s : null, () => {});
     if (i % 2 === 0) return;
-    const g: any = live.told[(i - 1) / 2]; me.told(m, g.a, g.me, g.w); others.told(g.s, g.t, g.e, 0, () => false); shots += flights.told(g.b, g.x, g.a, 0).length; works.told(g.q, i / 30);
+    const g: any = live.told[(i - 1) / 2]; me.told(m, g.a, g.me, g.w); others.told(g.s, g.t, g.e, () => false); shots += flights.told(g.b, g.x, g.a, 0).length; works.told(g.q, i / 30);
     const now = me.at(1); went += Math.hypot(now.x - was.x, now.y - was.y); at.push(now.x, now.y); men = Math.max(men, others.men.size); if (!me.alive) dead++;
     expect([me.s.x, me.s.y].map((v) => Math.round(v * 1000))).toEqual([g.me[2], g.me[3]]);
   });
