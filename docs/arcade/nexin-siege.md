@@ -1,6 +1,6 @@
 # Nexin Siege (DRAFT)
 
-Status: **designed and planned, nothing built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
+Status: **being built, step 2 (load test) first.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
 *proposal* are ours and stand until the owner says otherwise. Build steps: [Plan v1](#plan-v1).
 
 | Part | Where |
@@ -115,6 +115,10 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, the sniper's scope (after Plan v1; settles how far the sniper reaches):
   > "snipers can activate their scope, which causes them to see beyond their current screen. they become very
   > vulnerable, and if they dont have line of sight then they cant see the enemy"
+
+- 2027-01-02, build order:
+  > "do the load test to determine what the actual capacity of the game is. then build it with real art. start with twin
+  > peaks, and then move onto bug hunt"
 
 ## Rules: the infiltrator
 
@@ -314,7 +318,7 @@ our *proposal*:
   There is no separate mode setting (*default*).
 - **First: the Twin Peaks kind.** Any number of teams fight over the flags and the bases around them (see Rules: winning).
 - **Later, each as its own map:** squad against squad on foot (Skirmish), big vehicle battles (Mechanized Skirmish),
-  co-op against aliens (Bug Hunt), boarding ships (Fleet). Order not decided. The selector lists only maps that can be
+  co-op against aliens (Bug Hunt), boarding ships (Fleet). **Bug Hunt is second** (owner); the rest is not decided. The selector lists only maps that can be
   played (*default*).
 - **One set of soldiers, weapons and vehicles** shared by all modes (*default*). So the first version must not build
   flags or team rules into the soldier rules: those belong to the map's mode.
@@ -343,7 +347,9 @@ None of these holds up the first steps.
 
 ## Plan v1
 
-Not started. Building begins when the owner says so.
+**Started 2027-01-02** (owner's go). Order: **step 2 first** (the load test sets the player count), then step 1 and steps 3 to
+10 for the Twin Peaks kind, then **Bug Hunt** as the second map: co-op against aliens. Bug Hunt gets its own short list of
+questions for the owner before it is built; the engine keeps room for it (map decides the mode, technical requirements M1-M3).
 
 ### Rules for every step
 
