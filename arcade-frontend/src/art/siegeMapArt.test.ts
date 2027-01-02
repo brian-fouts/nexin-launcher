@@ -1,0 +1,68 @@
+// Nexin Siege: Cinder Basin as drawn is Cinder Basin as played (docs/art/nexin-siege.md checks 6 and 13).
+import { beforeAll, describe, expect, it } from "vitest";
+import { KERB, LOW, OPEN, SILL, SiegeMap, WALL } from "../games/siegeMapLogic";
+import { heights, type Kit } from "./siegeKitGeometry";
+import { buildMap, land, landmarks, mastsOf, planOf, rockCells, type MapPicture } from "./siegeMapArt";
+
+const S = 5; // heights are read every 0.2 m
+let f: MapPicture, m: SiegeMap, kit: Kit, H: Float32Array, n = 0;
+/** the highest thing drawn at (x, z) */
+const high = (x: number, z: number) => H[Math.floor(z * S) * n * S + Math.floor(x * S)];
+beforeAll(async () => {
+  // @ts-ignore: a Node builtin (vitest runs in Node)
+  const fs = await import("node:fs");
+  f = JSON.parse(fs.readFileSync(new URL("../../public/siege/cinder-basin.json", import.meta.url), "utf8")); m = new SiegeMap(f); kit = buildMap(f); n = m.size;
+  const W = n * S; H = new Float32Array(W * W);
+  for (const g of Object.values(kit)) for (let i = 0; i < g.pos.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = g.pos.slice(i, i + 9), d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(d) < 1e-9) continue;
+    for (let z = Math.max(0, Math.ceil(Math.min(az, bz, cz) * S - 0.5)); z < W && z + 0.5 <= Math.max(az, bz, cz) * S; z++) for (let x = Math.max(0, Math.ceil(Math.min(ax, bx, cx) * S - 0.5)); x < W && x + 0.5 <= Math.max(ax, bx, cx) * S; x++) {
+      const px = (x + 0.5) / S, pz = (z + 0.5) / S, u = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / d, v = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / d;
+      if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) { const y = u * ay + v * by + (1 - u - v) * cy, k = z * W + x; if (y > H[k]) H[k] = y; }
+    }
+  }
+});
+const over = (x: number, z: number, edge: number) => { let t = 0; for (let b = edge; b < 1 - edge + 0.01; b += 0.2) for (let a = edge; a < 1 - edge + 0.01; a += 0.2) t = Math.max(t, high(x + a, z + b)); return t; };
+const each = (do_: (x: number, z: number, c: number) => void) => { for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) do_(x, z, m.at(x, z)); };
+
+describe("Cinder Basin as drawn", () => {
+  it("shows a wall, a tall boulder or a landmark at least 1.8 m high wherever shots stop, and low things where it's cover", () => {
+    const bad: string[] = [], stone = rockCells(f);
+    each((x, z, c) => { const h = over(x, z, c === LOW ? 0.3 : 0.1); if (c === WALL && h < (stone.has(z * n + x) ? 1.65 : 1.8)) bad.push(`wall ${x},${z}: ${h.toFixed(2)}`); if (c === LOW && (h < 0.5 || h > 1.3)) bad.push(`low ${x},${z}: ${h.toFixed(2)}`); });
+    expect(bad).toEqual([]);
+    for (const [x, z, r, tall] of f.rocks!) { let t = 0; for (let b = -r; b < r; b += 0.2) for (let a = -r; a < r; a += 0.2) t = Math.max(t, high(Math.max(0, x + a), Math.max(0, z + b))); if (tall) expect(t, `boulder ${x},${z}`).toBeGreaterThan(2); }
+  });
+  it("draws nothing to stop you where nothing does, and only a foot on a kerb", () => {
+    const bad: string[] = [];
+    each((x, z, c) => { const h = over(x, z, 0.3); if ((c === OPEN || c === SILL) && h > 0.3) bad.push(`open ${x},${z}: ${h.toFixed(2)}`); if (c === KERB && (high(x + 0.5, z + 0.3) > 0.36 || high(x + 0.5, z + 0.5) < 0.25)) bad.push(`kerb ${x},${z}`); });
+    expect(bad).toEqual([]);
+  });
+  it("keeps exactly the map's own kerbs low", () => {
+    const plan = planOf(f), { w, h } = heights(plan), low: string[] = [];
+    each((x, z) => { if (plan[z][x] !== "#" && plan[z][x] !== "k") return; let t = 0; for (let b = 0; b < 5; b++) for (let a = 0; a < 5; a++) t = Math.max(t, h[(z * 5 + b) * w + x * 5 + a]); if (t < 1) low.push(`${x},${z}`); });
+    expect(low.sort()).toEqual(f.kerbs!.map((k) => k.join(",")).sort());
+  });
+  it("hides no one above mid-thigh who stands against anything to his south", () => {
+    const bad: string[] = [], up = Math.tan(Math.PI / 3);
+    each((x, z, c) => {
+      if (c !== OPEN && c !== SILL) return;
+      const next = m.at(x, z + 1); if (next === OPEN || next === SILL) return;
+      for (const a of [0.3, 0.5, 0.7]) { const at = z + 1 - 0.35; for (let q = at + 0.1; q < at + 3 && q < n; q += 0.2) if (high(x + a, q) > 0.88 + up * (q - at)) { bad.push(`${x},${z}: ${high(x + a, q).toFixed(2)} at ${(q - at).toFixed(1)}`); return; } }
+    });
+    expect(bad).toEqual([]);
+    for (let d = 0.1; d < 30; d += 0.3) for (let x = 0; x < n; x += 3) expect(land(x, n + d, n)).toBeLessThan(0.85 + up * (d + 0.35)); // nor the rim
+  });
+  it("gives each of the five bases its own landmark", () => {
+    const l = landmarks(f), of = (k: string) => l.filter((q) => q.kind === k).length;
+    expect([of("vault"), of("cistern"), of("dynamo"), of("stacks"), of("masts")]).toEqual([2, 1, 1, 3, 1]);
+    for (const [x, z] of mastsOf(l.find((q) => q.kind === "masts")!.at)) { expect(m.at(x, z)).toBe(WALL); expect(high(x + 0.5, z + 0.5)).toBeGreaterThan(2.9); }
+  });
+  it("leaves no solid cell outside the bases without its boulder", () => {
+    const plan = planOf(f), rocks = rockCells(f);
+    each((x, z, c) => { if (c === WALL && !f.bases!.some((b: any) => x >= b.x && z >= b.y && x < b.x + b.w && z < b.y + b.h)) expect(rocks.has(z * n + x), `${x},${z} ${plan[z][x]}`).toBe(true); });
+  });
+  it("covers the land past the edge and stays inside the triangle budget", () => {
+    for (const a of [-1, 1]) { const p = kit.ground.pos; let far = 0; for (let i = 0; i < p.length; i += 3) far = Math.max(far, a * p[i]); expect(far).toBeGreaterThanOrEqual(a > 0 ? n + f.landscape : f.landscape); }
+    expect(Object.values(kit).reduce((s, g) => s + g.tris, 0)).toBeLessThan(190_000);
+  });
+});

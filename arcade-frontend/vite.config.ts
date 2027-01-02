@@ -6,6 +6,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { manifest, type BuiltFile } from "./src/preloadManifest";
 import { polarCoat } from "./src/build/polarCoat";
 import { artUrl } from "./src/artVersion";
+import { isSiegeFile } from "./src/art/siegeFiles";
 import { NGINX_VERSIONS, nginxVersions, spriteJsonUrl } from "./src/spriteVersion";
 
 /** The art version (src/artVersion.ts): a hash of every file under public/art (the private art image, copied in by
@@ -65,7 +66,7 @@ function preloadManifestPlugin(): Plugin {
       // art files are requested at their versioned URL (src/artVersion.ts), so that's what the matchmaker preloads
       const ver = artVersion();
       const sv = spriteVersion();
-      const versioned = files.map((f) => ({ ...f, path: spriteJsonUrl(artUrl("/" + f.path, ver), sv).slice(1) }));
+      const versioned = files.filter((f) => !isSiegeFile(f.path)).map((f) => ({ ...f, path: spriteJsonUrl(artUrl("/" + f.path, ver), sv).slice(1) }));
       writeFileSync(join(out, "preload.json"), JSON.stringify(manifest(versioned)));
       // nginx accepts only this build's versions under /art/_v/ and /sprites/_v/ (any other hash: 404 no-store), so an
       // old or made-up hash is never cached for a year as the current file. The Dockerfile moves it out of the site.

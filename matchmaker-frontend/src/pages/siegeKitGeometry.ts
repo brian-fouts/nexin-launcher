@@ -16,7 +16,7 @@ export class Mesh { pos: number[] = []; nor: number[] = []; uv: number[] = []; c
 export type Kit = Record<Mat, Mesh>
 export const newKit = (): Kit => ({ steel: new Mesh(), floor: new Mesh(), ground: new Mesh(), glow: new Mesh() })
 
-type V3 = readonly [number, number, number]
+export type V3 = readonly [number, number, number]
 export type RGB = readonly [number, number, number]
 const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
 /** a screen colour as linear numbers, divided by what its texture averages */
@@ -29,14 +29,14 @@ export const PAINT = {
   trim: S('#9a7430'), dark: S('#24272a'), metal: S('#6d6f70'), crate: S('#565844'), crateLid: S('#666852'), crate2: S('#55504a'), crate2Lid: S('#655f57'),
   desk: S('#50575a'), deskTop: S('#686f71'), engine: S('#5a5148'), tank: S('#6a6f68'), rust: S('#5d4534'), chip: S('#54504a'),
 } as const
-const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k]
+export const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k]
 
 /** hash in 0..1 from whole numbers, the same everywhere */
 export const rnd = (a: number, b = 0, c = 0): number => { let h = (a * 374761393 + b * 668265263 + c * 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 }
 
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-function unit(a: V3): V3 { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+export function unit(a: V3): V3 { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 
 /** texture place: true size, seen along the face's main axis */
 function uvOf(m: Mat, p: V3, n: V3): [number, number] {
@@ -79,15 +79,16 @@ export function rod(kit: Kit, a: V3, b: V3, r: number, n: number, c: RGB, cap: R
 
 // ---- walls, floors and doorsteps from cells
 
-/** '#' wall, '=' doorstep (sill), 'o' low cover, '.' ',' ';' grey, olive and rust floor, ' ' open ground */
+/** '#' wall, 'k' wall of which only the kerb stands, '=' doorstep (sill), 'o' low cover, '.' ',' ';' grey, olive and rust
+ *  floor, 'L' under a landmark, ' ' open ground */
 export type Plan = readonly string[]
 export const WALL_H = 2.2, KERB_H = 0.3, KERB_D = 0.6, COVER_H = 1.1, SILL_H = 0.07
 const R = 5 // the wall grid's steps a metre: 0.2 m
 const at = (p: Plan, x: number, z: number) => p[z]?.[x] ?? ' '
-const wall = (p: Plan, x: number, z: number) => at(p, x, z) === '#'
+const wall = (p: Plan, x: number, z: number) => { const c = at(p, x, z); return c === '#' || c === 'k' }
 
-/** The first metre of a north-south wall south of a doorway: kerb only. */
-export const kerbOnly = (p: Plan, x: number, z: number): boolean => wall(p, x, z) && at(p, x, z - 1) === '=' && wall(p, x, z + 1) && !wall(p, x - 1, z) && !wall(p, x + 1, z)
+/** The first metre of a north-south wall south of a doorway: kerb only. The maps mark it themselves ('k'). */
+export const kerbOnly = (p: Plan, x: number, z: number): boolean => at(p, x, z) === 'k' || wall(p, x, z) && at(p, x, z - 1) === '=' && wall(p, x, z + 1) && !wall(p, x - 1, z) && !wall(p, x + 1, z)
 
 /** The tall part of a wall cell on a 5 x 5 grid (row by row from the north): an arm to each side it joins. */
 export function bodyOf(p: Plan, x: number, z: number): boolean[] {
@@ -266,7 +267,7 @@ function floors(kit: Kit, p: Plan, ox: number, oz: number): void {
     const uv = (a: number, b: number): [number, number] => { const [s, t] = [[a, b], [b, o.w - a], [o.w - a, o.d - b], [o.d - b, a]][o.turn]; return [(sx + s) / 8, 1 - (sy + t) / 8] }
     for (let z = o.z; z < o.z + o.d; z++) for (let x = o.x; x < o.x + o.w; x++) {
       // a little darker where it meets a wall: never enough to hide anyone
-      const sh = (cx: number, cz: number) => { let n = 0; for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const c = at(p, cx + a, cz + b); n += c === '#' ? 1 : c === 'o' ? 0.6 : 0 } return mul(tint, tone * (0.93 + 0.14 * wear(cx + ox, cz + oz)) * (1 - Math.min(0.2, n * 0.1))) }
+      const sh = (cx: number, cz: number) => { let n = 0; for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const c = at(p, cx + a, cz + b); n += c === '#' || c === 'L' ? 1 : c === 'o' ? 0.6 : 0 } return mul(tint, tone * (0.93 + 0.14 * wear(cx + ox, cz + oz)) * (1 - Math.min(0.2, n * 0.1))) }
       for (const [cx, cz] of [[x, z + 1], [x + 1, z + 1], [x + 1, z], [x, z + 1], [x + 1, z], [x, z]]) { g.pos.push(ox + cx, 0, oz + cz); g.nor.push(0, 1, 0); const t = uv(cx - o.x, cz - o.z); g.uv.push(t[0], t[1]); const c = sh(cx, cz); g.col.push(c[0], c[1], c[2]) }
     }
   }
@@ -329,12 +330,17 @@ export function prop(kit: Kit, o: Prop, ox: number, oz: number): void {
 
 // ---- ground and rocks
 
-/** A cracked boulder: a ball cut flat by a few planes, sunk in the ground, lighter than the dirt. */
-export function rock(kit: Kit, x: number, z: number, r: number, seed: number): void {
+/** a ball of triangles, each cut in four `steps` times */
+export function ball(steps: number): [V3[], number[][]] {
   const t = (1 + Math.sqrt(5)) / 2
   let v: V3[] = ([[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]] as V3[]).map(unit)
   let f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
-  for (let s = 0; s < 2; s++) { const mid = new Map<string, number>(), m = (a: number, b: number) => { const k = a < b ? `${a},${b}` : `${b},${a}`; let i = mid.get(k); if (i === undefined) { i = v.length; v.push(unit([v[a][0] + v[b][0], v[a][1] + v[b][1], v[a][2] + v[b][2]])); mid.set(k, i) } return i }; f = f.flatMap(([a, b, c]) => { const p = m(a, b), q = m(b, c), w = m(c, a); return [[a, p, w], [b, q, p], [c, w, q], [p, q, w]] }) }
+  for (let s = 0; s < steps; s++) { const mid = new Map<string, number>(), m = (a: number, b: number) => { const k = a < b ? `${a},${b}` : `${b},${a}`; let i = mid.get(k); if (i === undefined) { i = v.length; v.push(unit([v[a][0] + v[b][0], v[a][1] + v[b][1], v[a][2] + v[b][2]])); mid.set(k, i) } return i }; f = f.flatMap(([a, b, c]) => { const p = m(a, b), q = m(b, c), w = m(c, a); return [[a, p, w], [b, q, p], [c, w, q], [p, q, w]] }) }
+  return [v, f]
+}
+/** A cracked boulder: a ball cut flat by a few planes, sunk in the ground, lighter than the dirt. */
+export function rock(kit: Kit, x: number, z: number, r: number, seed: number): void {
+  let [v, f] = ball(2)
   const cuts = Array.from({ length: 9 }, (_, i) => { const a = rnd(seed, i, 1) * 6.283, y = rnd(seed, i, 2) * 1.3 - 0.25; return { n: unit([Math.cos(a), y, Math.sin(a)]), d: 0.62 + rnd(seed, i, 3) * 0.3 } })
   const sx = 0.85 + rnd(seed, 1) * 0.5, sz = 0.8 + rnd(seed, 2) * 0.45, sy = 0.62 + rnd(seed, 3) * 0.3, yaw = rnd(seed, 4) * 6.283, c = Math.cos(yaw), s = Math.sin(yaw)
   v = v.map((p, i) => { let k = 1; for (const q of cuts) { const o = p[0] * q.n[0] + p[1] * q.n[1] + p[2] * q.n[2]; if (o * k > q.d) k = q.d / o } k *= r * (0.97 + rnd(seed, i, 7) * 0.06); const a = p[0] * k * sx, b = p[2] * k * sz; return [x + a * c + b * s, p[1] * k * sy + r * 0.12, z - a * s + b * c] })

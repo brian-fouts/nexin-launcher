@@ -58,7 +58,10 @@ cmp -s "$ROOT/matchmaker-frontend/src/pages/animGraph.ts" "$ROOT/arcade-frontend
 for f in siegeSoldier.ts siegeSoldierGraph.ts siegeSoldierMotion.ts siegeSoldierClips.json siegeKit.ts siegeKitFlag.ts siegeKitGeometry.ts siegeArtShots.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
-# (its textures and rifle.glb join arcade-frontend/public with the first playable: every public file there is preloaded for all players)
+# (the arcade leaves these out of /preload.json: arcade-frontend/src/art/siegeFiles.ts)
+for d in art-textures/siege models/siege; do
+  diff -rq "$ROOT/matchmaker-frontend/public/$d" "$ROOT/arcade-frontend/public/$d" > /dev/null; check "arcade-frontend/public/$d is the shared copy" 0 $?
+done
 # Of Fire and Fang's titles over the villagers: the Menagerie's choice and the game's labels
 diff -rq "$ROOT/matchmaker-frontend/src/pages/fangPlans" "$ROOT/arcade-frontend/public/sprites/of-fire-and-fang-plans" > /dev/null
 check "matchmaker-frontend/src/pages/fangPlans (plan pictures) is the arcade's" 0 $?

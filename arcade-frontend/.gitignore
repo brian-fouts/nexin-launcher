@@ -1,3 +1,6 @@
 *.tsbuildinfo
 dist
 .harness-dist
+
+# the private art image, copied in by the build: never in git
+public/art/
