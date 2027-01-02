@@ -147,6 +147,16 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   >
   > "this means that engineers can theoretically have 100 different things they can build but we don't need a specific
   > inventory slot or distinct hotkey for everything"
+- 2027-01-02, primary and secondary weapons:
+  > "every class has a primary weapon and a secondary weapon. the primary weapon is generally a basic pistol or assault
+  > rifle of some kind. secondary weapons are the special ones.
+  >
+  > * infiltrator gets a sniper rifle
+  > * infantry might get a shotgun
+  > * heavy gets a big cannon, either ballistic or energy depending on what they have purchased
+  >
+  > the other classes have some sort of secondary but i don't remember what it is. i think medics and engineers remain
+  > without a defined secondary"
 - 2027-01-02, two types of turrets:
   > "there are 2 types of turrets: automatic and player controlled. automatic turrets will fight enemies within range and
   > line of sight. player controlled are basically vehicles that cannot move. they only control the direction and when to
@@ -767,6 +777,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6c | **Grenades and the pulse** | A repelling pulse (heavies hold 2 charges, everyone else 1) that flings enemy projectiles away, grenades too. Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
 | 6d | **Supplies in buildings** | Ammo, grenades and pulse charges appear at random inside buildings nobody is in: seldom, but regularly | game-designer, game-dev, artist | same |
 | 6e | **Bounties** | A kill streak puts a price on your head that grows exponentially; the killing blow takes all of it | game-designer, game-dev | same |
+| 6f | **Primary and secondary weapons** | A basic primary gun for each class; secondaries are the special ones: sniper (infiltrator), shotgun (rifleman), big cannon, ballistic or energy (heavy); none for medic and engineer | game-designer, game-dev, artist | same |
 | 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; the white pit puts you at a random quiet point of today's map; you can go back up alive, 15 s after the last harm or shot; the four safe areas go | game-dev, artist | same |
 | 7c | **Larger map, minerals and ammo packs** | Cinder Basin at 200 x 200 m; scarce minerals in five places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs. Plans bought at the dropship decide what an engineer can build; one build key with a list; automatic and manned turrets | level-designer first (can start now), game-dev, artist, cto | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
