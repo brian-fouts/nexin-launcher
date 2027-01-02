@@ -162,7 +162,7 @@ def test_the_stages_follow_each_other_and_the_last_one_won_wins():
         for c in list(m.den.all):
             if g.field.harm(c, 1e6, 0.0, s, c.x, c.y):
                 m.death(c, s)
-    assert g.result == "The Diggings are quiet" and m.won(0) and m.sent == m.sends and ["surge", 50] in [[k, n] for _, k, n in s.paid]
+    assert g.result == "You won: The Diggings are quiet" and m.won(0) and m.sent == m.sends and ["surge", 50] in [[k, n] for _, k, n in s.paid]
     assert g.match_log()["won_by"] == "people" and g.summary()["teams"][0]["won"]
 
 
@@ -180,7 +180,7 @@ def test_twenty_minutes_are_all_there_are():
     g = game()
     g.t = 1199.9
     run(g, 0.3)
-    assert g.result.startswith("Out of time in ready") or g.result.startswith("Out of time in push 1")
+    assert g.result.startswith("You lost: out of time in ready") or g.result.startswith("You lost: out of time in push 1")
 
 
 def test_a_quiet_gives_the_generator_a_quarter_back(monkeypatch):

@@ -21,8 +21,8 @@
 //   --plasma a rifleman buys the plasma rifle with its core, shoots at an enemy, his gun turret and a wall, runs dry and recharges, once cut
 //            short by the pistol; then a medic shoots with the carbine
 //   --full   twelve players plus bots up to 24
-//   --hunt   Bug Hunt (docs/arcade/nexin-siege-bug-hunt.md): one player, or two with --two, play it to the win; with --lose they stay away from
-//            the generator; --stage 2 begins there; --bots 3; --swarm: 24 soldiers and all the creatures there may be, for --secs, for the frame times
+//   --hunt   Bug Hunt (docs/arcade/nexin-siege-bug-hunt.md): one player, or two with --two, play it to the win; with --lose they leave it alone once
+//            the ground shakes; --stage 2 begins there; --bots 3; --swarm: 24 soldiers and all the creatures there may be, for --secs, for the frame times
 // Usage: node scripts/siege-play.mjs --look --out DIR [--python PATH] [--w 1920 --h 1080] [--ping 100] [--flags 3]
 import { spawnSync as harnessSpawn } from "node:child_process";
 import { realpathSync as harnessReal } from "node:fs";
@@ -102,12 +102,14 @@ async function numbers(p) {
   const q = await p.js("({ms:__siege.perf.ms,gap:__siege.perf.gap,off:__siege.me.off,men:__siege.others().off,calls:__siege.perf.calls,tris:__siege.perf.tris})");
   console.log(`${p.name}: a frame costs ${quant(q.ms, 0.5).toFixed(1)} ms (95% ${quant(q.ms, 0.95).toFixed(1)}, most ${quant(q.ms, 1).toFixed(1)}), comes every ${quant(q.gap, 0.5).toFixed(1)} ms (95% ${quant(q.gap, 0.95).toFixed(1)}, most ${quant(q.gap, 1).toFixed(0)}); ${q.calls} calls, ${Math.round(q.tris / 1000)}k triangles; corrections of your own place: 95% ${quant(q.off, 0.95).toFixed(3)} m, most ${quant(q.off, 1).toFixed(2)} m of ${q.off.length}, of the others': 50% ${quant(q.men, 0.5).toFixed(2)}, 95% ${quant(q.men, 0.95).toFixed(2)} m`);
 }
+/** Which corrections of your own place were large, and what was the matter then: --why. */
+const why = (p) => p.js(`(()=>{const q=__siege,o=q.me.off,push=o.push.bind(o);window.__why=[];o.push=(d)=>{if(d>.05){const a=q.pos(),h=q.hunt?.(),near=h?Math.min(99,...h.beasts.dots().map(b=>Math.hypot(b.x-a.x,b.y-a.y))):-1;__why.push([q.time().toFixed(1),d.toFixed(2),'hp '+q.me.health,'lead '+q.me.lead,'kg '+q.me.pack.kg,'creature at '+near.toFixed(1),q.perf.gap.at(-1)?.toFixed(0)+' ms frame'].join(', '))}return push(d)}})()`);
 const fine = async (p) => check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
 async function arrive(...ps) { for (const p of ps) { const ok = await until(() => p.ready(), 60000); check(`${p.name} is in the match`, ok); if (!ok) { console.log(await p.text(), await p.js("window.__errors")); await p.shot("not-in"); throw new Error("not in"); } } }
 const box = (p) => p.js("(()=>{const r=(s)=>{const e=document.querySelector(s);if(!e)return null;const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height].map(Math.round).join()};return [r('canvas'),r('.sg-bar'),r('.sg-top'),r('.sg-meters'),r('.sg-map'),r('.hud-board'),r('.cmdbar-left')].join(' | ')})()");
 
 async function look() {
-  const ann = await page("Test Ann"); await sleep(400); await ann.shot("0-loading"); await arrive(ann); await sleep(600); await ann.shot("1-start"); const b0 = await box(ann); console.log(b0);
+  const ann = await page("Test Ann"); await sleep(400); await ann.shot("0-loading"); await arrive(ann); if (has("--why")) await why(ann); await sleep(600); await ann.shot("1-start"); const b0 = await box(ann); console.log(b0);
   let i = 0, dead = false, shot = 0; const until = Date.now() + Number(opt("--secs", 90)) * 1000;
   while (Date.now() < until && !(await ann.js("!document.querySelector('.overlay.hidden')"))) {
     const n = await act(ann, n0(ann)[0], n0(ann)[1], { sprint: true }); i++; ann.flag = n.flag;
@@ -117,7 +119,7 @@ async function look() {
     await sleep(60);
   }
   const cut = await ann.js(`(()=>{const e=[...document.querySelectorAll('*')].filter(x=>!x.children.length&&/wins in|can be taken|free|down/.test(x.textContent)&&x.getClientRects().length)[0];if(!e)return 'no line found';const was=e.textContent,bad=[];for(const x of ["Flag down: Signal House, 60 s","Flag down: the Dynamo, 60 s","Flag free: Signal House","Flag free: the open","Sprocket's team wins in 60 s","Bartholomew ... wins in 60 s","You have 2 of 5 flags","Nobody has all the flags","Your team wins in 60 s","The flags can be taken in 20 s"]){e.textContent=x;let b=e;while(b&&getComputedStyle(b).overflow==='visible')b=b.parentElement;if(b.scrollWidth>b.clientWidth)bad.push(x+' '+b.scrollWidth+'>'+b.clientWidth)}e.textContent=was;return bad.join('; ')})()`);
-  check("every line fits the top bar", cut === "", cut); check("no box of the HUD moved or changed size", (await box(ann)) === b0, await box(ann)); await numbers(ann); await fine(ann);
+  check("every line fits the top bar", cut === "", cut); check("no box of the HUD moved or changed size", (await box(ann)) === b0, await box(ann)); await numbers(ann); await fine(ann); if (has("--why")) console.log(await ann.js("__why.length+' large corrections\\n'+__why.slice(-40).join('\\n')"));
 }
 const n0 = (p) => (p.flag ? [p.flag[0], p.flag[1]] : [50, 50]);
 async function win() {
@@ -334,18 +336,20 @@ async function full() {
 }
 /** One thought of somebody in a Bug Hunt: shoots at the creature nearest to him, or at a mouth or the core; else goes where the stage wants him. */
 async function hunter(p) {
-  const n = await p.js(`(()=>{const q=__siege,h=q.hunt(),p=q.pos(),s=h.stage,at=(o)=>[o.x,o.y,...q.screen(o.x,o.y),Math.hypot(o.x-p.x,o.y-p.y),q.fog().sees(o.x,o.y)];return {x:p.x,y:p.y,t:q.time(),alive:q.me.alive,hp:q.me.health,spare:q.me.s.spare,crate:[...h.places.all.values()].filter(a=>a.kind==='crate').map(a=>[a.x,a.y]).sort((a,b)=>Math.hypot(a[0]-p.x,a[1]-p.y)-Math.hypot(b[0]-p.x,b[1]-p.y))[0],atcrate:h.places.crate(p.x,p.y),pistol:/^R[\\s\\d/]*Pistol/.test(document.querySelector('.cmdbar')?.innerText??''),kind:s?.kind,bugs:h.beasts.dots().map(at),targets:h.places.foes(s).filter(f=>{const c=[...h.places.all.values()].find(a=>a.x===f.x&&a.y===f.y);return c.open}).map(at),gen:h.places.generator.health,line:document.querySelector('.hud-msg')?.innerText}})()`);
+  const n = await p.js(`(()=>{const q=__siege,h=q.hunt(),p=q.pos(),s=h.stage,at=(o)=>[o.x,o.y,...q.screen(o.x,o.y),Math.hypot(o.x-p.x,o.y-p.y),q.fog().sees(o.x,o.y)];return {x:p.x,y:p.y,t:q.time(),alive:q.me.alive,hp:q.me.health,spare:q.me.s.spare,kits:q.me.pack.kits,crate:[...h.places.all.values()].filter(a=>a.kind==='crate').map(a=>[a.x,a.y]).sort((a,b)=>Math.hypot(a[0]-p.x,a[1]-p.y)-Math.hypot(b[0]-p.x,b[1]-p.y))[0],atcrate:h.places.crate(p.x,p.y),pistol:/^R[\\s\\d/]*Pistol/.test(document.querySelector('.cmdbar')?.innerText??''),kind:s?.kind,bugs:h.beasts.dots().map(at),targets:h.places.foes(s).filter(f=>{const c=[...h.places.all.values()].find(a=>a.x===f.x&&a.y===f.y);return c.open}).map(at),gen:h.places.generator.health,line:document.querySelector('.hud-msg')?.innerText}})()`);
   if (!n.alive || n.kind === undefined) { for (const k of ["w", "a", "d", "s", "S"]) await p.key(k, false); await p.fire(false); return n; }
-  const near = (l, m) => l.filter((b) => b[4] < m && b[5]).sort((a, b) => a[4] - b[4])[0], bug = near(n.bugs, 11), foe = bug ?? (n.kind === 1 ? near(n.targets, 9) : null), flip = Math.floor(n.t * 1.2) % 2 === 0;
-  if (foe && !has("--lose")) { await p.key("S", false); await p.over(foe[2], foe[3]); await p.fire(true); const back = bug && foe[4] < 4; await p.key("w", !bug && foe[4] > 6); await p.key("s", !!back); await p.key("d", !!bug && flip); await p.key("a", !!bug && !flip); return n; }
+  const gone = has("--lose") && n.kind > 1, near = (l, m) => l.filter((b) => b[4] < m && b[5]).sort((a, b) => a[4] - b[4])[0], bug = near(n.bugs, 11), foe = bug ?? (n.kind === 1 ? near(n.targets, 9) : null), flip = Math.floor(n.t * 1.2) % 2 === 0;
+  if (n.hp < 50 && n.kits && n.t - (p.cured ?? -9) > 5) { p.cured = n.t; await tap(p, "f"); }
+  if (foe && !gone) { await p.key("S", false); await p.over(foe[2], foe[3]); await p.fire(true); const back = bug && foe[4] < 4; await p.key("w", !bug && foe[4] > 6); await p.key("s", !!back); await p.key("d", !!bug && flip); await p.key("a", !!bug && !flip); return n; }
   for (const k of ["a", "d", "s"]) await p.key(k, false); await p.fire(false); if (n.atcrate && (n.pistol || n.spare < 60)) { await tap(p, "b"); if (n.pistol) await tap(p, "q"); }
-  const mouth = [...n.targets].sort((a, b) => a[4] - b[4])[0], to = has("--lose") ? [14, 50] : n.kind === 1 ? (n.spare < 15 && n.crate ? n.crate : mouth) : n.kind === 0 ? [44, 76] : [46.5, 79.5], w = to && await p.js(`(()=>{const x=${to[0]},y=${to[1]};for(const [a,b] of [[0,0],[3,0],[-3,0],[0,3],[0,-3]]){const w=__way(x+a,y+b);if(w)return w}return null})()`); // what stands there is in its own way: then beside it
+  const mouth = [...n.targets].sort((a, b) => a[4] - b[4])[0], to = gone ? [14, 50] : n.kind === 1 ? (n.spare < 15 && n.crate ? n.crate : mouth) : n.kind === 0 ? [44, 76] : [46.5, 79.5], w = to && await p.js(`(()=>{const x=${to[0]},y=${to[1]};for(const [a,b] of [[0,0],[3,0],[-3,0],[0,3],[0,-3]]){const w=__way(x+a,y+b);if(w)return w}return null})()`); // what stands there is in its own way: then beside it
   if (!w || w.far < 0.6) { await p.key("w", false); await p.key("S", false); return n; }
   const cx = W / 2, cy = 91 + (H - 285) / 2, d = Math.hypot(w.at[0] - cx, w.at[1] - cy) || 1; await p.over(cx + ((w.at[0] - cx) / d) * 190, cy + ((w.at[1] - cy) / d) * 190); await p.key("w", true); await p.key("S", w.far > 8); return n;
 }
 const ending = (p) => p.js("document.querySelector('.overlay:not(.hidden)')?.innerText ?? ''");
 async function bugHunt() {
   const ps = [await page("Test Ann")]; await sleep(300); await ps[0].shot("h0-loading"); if (has("--two")) ps.push(await page("Test Bo")); await arrive(...ps); await sleep(500); const ann = ps[0], b0 = await box(ann); await ann.shot("h1-start");
+  if (!Number(opt("--stage", 0))) for (const p of ps) { await tap(p, "b"); check(`${p.name} buys the set of the shop`, await click(p, ".sg-set")); await tap(p, "b"); } if (has("--why")) for (const p of ps) await why(p);
   const pics = Object.fromEntries(Object.entries({ climb: "q.state===1", warns: "q.state===2", leaps: "q.state===3", gnaws: "q.state===5", many: "false" }).map(([k, v]) => [k, v])), took = new Set(), lines = new Set(), t0 = Date.now(), most = Number(opt("--secs", 480)) * 1000; const cuts = new Set(); let was = -1, k = 0, low = 1, deaths = 0, alive = true, end = "", swarm = 0;
   if (has("--swarm")) await ann.js("__siege.perf.ms.length=__siege.perf.gap.length=0");
   while (Date.now() - t0 < most && !end) {
@@ -360,7 +364,7 @@ async function bugHunt() {
   console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s, ${deaths} deaths, generator at its lowest ${Math.round(low * 100)}%, near him at most ${swarm}, pictures of ${[...took]}; the bar said: ${[...lines].join(" / ")}`);
   check("every line fits its place", !cuts.size, [...cuts].join(" / "));
   if (!has("--swarm")) check(has("--lose") ? "the generator breaks and the match is lost" : "the match is won", has("--lose") ? /lost|lose|generator/i.test(end) && !/won/i.test(end) : /won|win|quiet/i.test(end), end.slice(0, 220));
-  check("no box of the HUD moved or changed size", (await box(ann)) === b0, `${b0} -> ${await box(ann)}`); for (const p of ps) { await numbers(p); await fine(p); }
+  check("no box of the HUD moved or changed size", (await box(ann)) === b0, `${b0} -> ${await box(ann)}`); for (const p of ps) { await numbers(p); await fine(p); if (has("--why")) console.log(p.name, (await p.js("__why.length+' large corrections\\n'+__why.slice(-40).join('\\n')"))); }
 }
 try { if (has("--hunt")) await bugHunt(); else if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--throw")) await lob(); else if (has("--blast")) await blast(); else if (has("--build")) await build(); else if (has("--hide")) await hide(); else if (has("--ammo")) await ammo(); else if (has("--plasma")) await plasma(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);

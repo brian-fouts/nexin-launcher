@@ -193,7 +193,7 @@ class Hunt(Mode):
 
     def _next(self) -> None:
         if self.at + 1 >= len(self.stages):
-            self._end(True, "The Diggings are quiet")
+            self._end(True, "You won: The Diggings are quiet")
         else:
             self.at += 1
             self._enter()
@@ -228,9 +228,9 @@ class Hunt(Mode):
         self.den.listens = bool(self.den.all) or q.kind == "push" and not self.awake
         self.den.step()
         if not self.generator.alive:
-            self._end(False, f"The generator broke in {self.stage.name.lower()}: {self._culprit()} got to it. Try a turret at each way into its yard")
+            self._end(False, f"You lost: the generator broke in {self.stage.name.lower()}: {self._culprit()} got to it. Try a turret at each way into its yard")
         elif g.t >= self.time - 1e-9:
-            self._end(False, f"Out of time in {self.stage.name.lower()}. Shut the nests faster: go together, mouths first")
+            self._end(False, f"You lost: out of time in {self.stage.name.lower()}. Shut the nests faster: go together, holes first")
 
     def _culprit(self) -> str:
         eaten = self.den.eaten
