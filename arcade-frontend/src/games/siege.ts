@@ -55,7 +55,7 @@ export default function siege(c: GameCtx): GameClient {
       hud.map(M, (x, y) => { const i = y * n + x; return !!floors && ((floors.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3) > 0; }, file.safe, (file.bases ?? []) as unknown as Base[]);
       hud.pictures(manPicture(r, art, "rifleman", true), Object.fromEntries(JOB_NAMES.map((k) => [k, manPicture(r, art, k, false)])) as Record<JobName, string>);
       start = (file.places ?? []).map(([x, y]) => [x, y]);
-      s.men.onStep = (x, y, id) => sounds.step(x, y, s.steel(x, y), id === String(me.num));
+      s.men.onStep = (x, y, id, sprint, cls, enemy) => sounds.step(x, y, s.steel(x, y), { mine: id === String(me.num), team: !enemy, cls, sprint });
       scene = s;
       const p = start[0] ?? [n / 2, n / 2]; cam.x = p[0]; cam.y = p[1];
       for (const [g, st] of early.splice(0)) take(g, st);

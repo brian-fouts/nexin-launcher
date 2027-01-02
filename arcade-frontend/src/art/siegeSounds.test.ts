@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { A_FRAME, AT_ONCE, COUGHS, COUGH_EVERY, FAR_BOOM, SIEGE_CLIPS, SiegeSounds, VOL, SHOT, CUT_S, WELD_S, WORK_S, GIVES_AWAY, ENGINES } from "./siegeSounds";
+import { A_FRAME, AT_ONCE, COUGHS, COUGH_EVERY, FAR_BOOM, SIEGE_CLIPS, SiegeSounds, VOL, SHOT, CUT_S, WELD_S, WORK_S, GIVES_AWAY, ENGINES, CREATURE_CLIPS, CREATURE_M, OWN_STEP, SPRINT_M, STEPS, WALK_M } from "./siegeSounds";
 
 type Said = { name: string; vol: number; pan?: number };
 const make = () => { const said: Said[] = [], s = new SiegeSounds((name, o) => { said.push({ name, ...o }); }, async () => {}); s.ear(50, 50, 20, 13); return { s, said }; };
@@ -88,7 +88,47 @@ describe("Nexin Siege's sounds", () => {
   });
   it("uses the flag the owner approved and its own clips for the rest", () => {
     const { s, said } = make();
-    s.flag(); s.count(); s.reload(); s.step(50, 50, true, true); s.step(50, 50, false, true); s.update(0.02);
+    s.flag(); s.count(); s.reload(); s.step(50, 50, true, { mine: true }); s.step(50, 50, false, { mine: true }); s.update(0.02);
     expect(said.map((a) => a.name.split("|")[0])).toEqual(["flag", "ns_count", "ns_reload", "ns_steel1", "ns_dirt1"]);
+  });
+  const one = (n: string) => n.split("|")[0], rest = (s: SiegeSounds) => { for (let i = 0; i < 60; i++) s.update(1 / 60); };
+  it("carries walking 3 m and sprinting 10 m, each class in its own boots, on steel and on earth", () => {
+    const { s, said } = make(), go = (d: number, o: object, steel = true) => { said.length = 0; s.step(50 + d, 50, steel, o); rest(s); return said.map((a) => one(a.name)); };
+    expect(go(WALK_M - 0.1, {})).toEqual(["ns_steel1"]); expect(go(WALK_M + 0.1, {})).toEqual([]);
+    expect(go(SPRINT_M - 0.1, { sprint: true }, false)).toEqual(["ns_rundirt1"]); expect(go(SPRINT_M + 0.1, { sprint: true })).toEqual([]);
+    expect(go(1, { cls: "heavy" })).toEqual(["ns_heavysteel1"]); expect(go(1, { cls: "heavy", sprint: true }, false)).toEqual(["ns_heavyrundirt1"]);
+    expect(go(1, { cls: "infiltrator" }, false)).toEqual(["ns_softdirt1"]); expect(go(1, { cls: "infiltrator", sprint: true })).toEqual(["ns_softrunsteel1"]);
+    for (const cls of ["rifleman", "engineer", "medic"]) expect(go(1, { cls })).toEqual(["ns_steel1"]);
+  });
+  it("makes your team's steps clearly softer than an enemy's, and quieter with distance", () => {
+    const { s, said } = make(), vol = (d: number, o: object) => { said.length = 0; s.step(50 + d, 50, true, o); rest(s); return said[0].vol; };
+    expect(vol(2, { team: true })).toBeLessThan(vol(2, {}) / 2); expect(vol(2.9, {})).toBeLessThan(vol(0.5, {}) * 0.6); expect(vol(0, { mine: true })).toBeCloseTo(VOL.steel * OWN_STEP);
+  });
+  it("tells of somebody unseen only the side and near or far, as loud from every side", () => {
+    const { s, said } = make(), go = (side: number, near: boolean) => { said.length = 0; s.unseenStep(side, near, false, { sprint: true }); rest(s); return said[0]; };
+    expect(go(0, true).pan).toBeGreaterThan(0.5); expect(go(4, true).pan).toBeLessThan(-0.5); expect(go(2, true).pan).toBeCloseTo(0); expect(go(6, true).pan).toBeCloseTo(0);
+    expect(new Set([0, 1, 2, 3, 4, 5, 6, 7].map((i) => go(i, false).vol)).size).toBe(1); expect(go(3, false).vol).toBeLessThan(go(3, true).vol * 0.7);
+    said.length = 0; s.unseen("stab", 4, true); rest(s); expect(one(said[0].name)).toBe("ns_stab1"); expect(said[0].pan).toBeLessThan(-0.5);
+  });
+  it("stays quiet with thirty people running round you, and a shot still comes through", () => {
+    const { s, said } = make(); let t = 0; const at: number[] = [];
+    for (let f = 0; f < 180; f++) {
+      for (let i = 0; i < 30; i++) if ((f + i * 7) % 20 === 0) s.step(50 + Math.cos(i) * (2 + i / 5), 50 + Math.sin(i) * (2 + i / 5), true, { sprint: true, team: i % 2 === 0 });
+      const n = said.length; s.update(1 / 60); t += 1 / 60; for (let i = n; i < said.length; i++) at.push(t);
+      expect(at.filter((a) => a > t - 0.38).length).toBeLessThanOrEqual(STEPS);
+    }
+    expect(said.length).toBeGreaterThan(10); said.length = 0; s.at("shot", 52, 50); s.update(1 / 60); expect(said.some((a) => one(a.name) === "ns_shot1")).toBe(true);
+  });
+  it("gives each creature its own steps within 8 m, a pack one patter, and fetches them for a hunt only", async () => {
+    const { s, said } = make(), kinds = ["scuttler", "slinger", "moundjaw", "plateback", "tender", "delver"] as const;
+    const heard = kinds.map((k) => { said.length = 0; s.creature(k, 50 + CREATURE_M - 0.1, 50); s.creature(k, 50 + CREATURE_M + 0.1, 50); rest(s); expect(said.length).toBe(1); return one(said[0].name); });
+    expect(new Set(heard).size).toBe(6);
+    said.length = 0; s.creature("scuttler", 52, 50, true); rest(s); expect(one(said[0].name)).toBe("nb_steel1");
+    said.length = 0; for (let f = 0; f < 60; f++) { for (let i = 0; i < 40; i++) s.creature("scuttler", 48 + i * 0.1, 51); s.update(1 / 60); } expect(said.length).toBeLessThanOrEqual(4); expect(said.length).toBeGreaterThan(2);
+    said.length = 0; s.unseenCreature("delver", 4, true); rest(s); expect(one(said[0].name)).toBe("nb_fall1"); expect(said[0].pan).toBeLessThan(-0.5);
+    expect(SIEGE_CLIPS.some((c) => c.startsWith("nb_"))).toBe(false);
+    // @ts-ignore: a Node builtin (vitest runs in Node)
+    const fs = await import("node:fs"); // the Scuttler's and the Plateback's come with the Bug Hunt's branch
+    for (const c of CREATURE_CLIPS) if (!/^nb_(patter|steel|hoof)/.test(c)) expect(fs.existsSync(new URL(`../../public/sfx/${c}.mp3`, import.meta.url)), c).toBe(true);
   });
 });

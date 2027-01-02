@@ -128,8 +128,8 @@ type Batch = { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; man: THREE.
 
 export class SiegeCrowd {
   readonly root = new THREE.Group();
-  /** a foot comes down: where, whose, and whether he is sprinting */
-  onStep: ((x: number, y: number, id: string, sprint: boolean) => void) | null = null;
+  /** a foot comes down: where, whose, whether he is sprinting, his class, and whether he is an enemy */
+  onStep: ((x: number, y: number, id: string, sprint: boolean, cls: SoldierClass, enemy: boolean) => void) | null = null;
   /** what a body can't lie in (walls, slabs, crates), by the map's place */
   solid: ((x: number, y: number) => boolean) | null = null;
   /** where a seat is (siegeArtCar.ts seat()) */
@@ -341,7 +341,7 @@ export class SiegeCrowd {
           if (m.dead) { if (m.age > 1.3) m.still = true; }
           else for (const f of [0, 1] as const) {
             const down = (f ? s.motion.right : s.motion.left).planted;
-            if (down && !m.feet[f] && s.motion.moving && this.time - m.stepped > STEP_GAP && !m.hidden && !rides) { m.stepped = this.time; this.onStep?.(m.x, m.z, m.id, m.sprint); } // a foot set right again isn't a step
+            if (down && !m.feet[f] && s.motion.moving && this.time - m.stepped > STEP_GAP && !m.hidden && !rides) { m.stepped = this.time; this.onStep?.(m.x, m.z, m.id, m.sprint, m.cls, m.enemy); } // a foot set right again isn't a step
             m.feet[f] = down;
           }
         }

@@ -2,8 +2,8 @@
 // other game. Only what happens on screen is heard, louder when near; with many guns going, yours first, then the
 // loudest (audio.ts holds MAX_VOICES at once, and would otherwise drop the oldest). Places are map metres.
 import { audioCtx, loadClips, loopVoice, play, stopGroup, type LoopVoice } from "../audio";
-import { isEnergy, type GunName } from "./siegeArtGuns";
-import { hear, type Rect } from "../games/escapeSound";
+import { isEnergy, type GunName, type SoldierClass } from "./siegeArtGuns";
+import { hear, HEAR_PAN, type Rect } from "../games/escapeSound";
 
 /** name: how many takes there are of it */
 export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
@@ -12,7 +12,8 @@ export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
   plasma: 2, burst: 2, burner: 3, torch: 3, sizzle: 3, empty: 2, blade: 2, veil: 1, unveil: 1,
   work: 3, carstart: 1, cargun: 2, skid: 1, hatch: 1, carwreck: 1,
   pulse: 2, smoke: 2, cough: 4, fuse: 1, dirtfall: 2, metalfall: 2, boomfar: 2, ballsteel: 2, ballearth: 2, cansteel: 2, flung: 2, takeammo: 1, takefrag: 1, takesmoke: 1, takepulse: 1,
-  charge: 1, cannon: 2, splash: 2, cut: 2, stab: 2, knock: 2 } as const;
+  charge: 1, cannon: 2, splash: 2, cut: 2, stab: 2, knock: 2,
+  runsteel: 4, rundirt: 4, heavysteel: 3, heavydirt: 3, heavyrunsteel: 3, heavyrundirt: 3, softsteel: 3, softdirt: 3, softrunsteel: 3, softrundirt: 3 } as const;
 export type SiegeSound = keyof typeof TAKES;
 const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
 /** Never in audio.ts FILES: loaded by SiegeSounds.load. */
@@ -25,7 +26,8 @@ export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5
   plasma: 0.6, burst: 0.45, burner: 0.46, torch: 0.36, sizzle: 0.3, empty: 0.4, blade: 0.45, veil: 0.35, unveil: 0.35,
   work: 0.6, carstart: 0.5, cargun: 0.6, skid: 0.4, hatch: 0.4, carwreck: 1,
   pulse: 0.7, smoke: 0.55, cough: 0.4, fuse: 0.25, dirtfall: 0.4, metalfall: 0.4, boomfar: 0.6, ballsteel: 0.34, ballearth: 0.3, cansteel: 0.34, flung: 0.4, takeammo: 0.35, takefrag: 0.35, takesmoke: 0.35, takepulse: 0.35,
-  charge: 0.45, cannon: 0.8, splash: 0.7, cut: 0.4, stab: 0.55, knock: 0.45 };
+  charge: 0.45, cannon: 0.8, splash: 0.7, cut: 0.4, stab: 0.55, knock: 0.45,
+  runsteel: 0.24, rundirt: 0.24, heavysteel: 0.26, heavydirt: 0.26, heavyrunsteel: 0.3, heavyrundirt: 0.3, softsteel: 0.18, softdirt: 0.18, softrunsteel: 0.2, softrundirt: 0.2 };
 /** what each gun fires with */
 export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "burner", "plasma-carbine": "torch", "plasma-cannon": "cannon" };
 /** what plasma of each gun sounds like where it lands */
@@ -53,7 +55,31 @@ export const WELD_S = 0.72;
 const T = 1.5;
 /** others' sounds started in one frame, and sounding at once: the rest of the voices are for you and the flags */
 export const A_FRAME = 2, AT_ONCE = 5;
-type Ask = { k: SiegeSound; gain: number; pan: number; mine: boolean };
+/** m: a walking man, a sprinting one and a creature are heard no farther (docs/arcade/nexin-siege.md 6c2), seen or not */
+export const WALK_M = 3, SPRINT_M = 10, CREATURE_M = 8;
+/** how loud your own steps are, and your team's: a loud step is an enemy's */
+export const OWN_STEP = 0.6, TEAM_STEP = 0.4;
+/** others' steps sounding at once, one of them your team's at most: thirty people round a flag stay quiet, and the guns keep their voices */
+export const STEPS = 3;
+/** how loud somebody unseen is who is near, and who is at the end of his reach. The page knows no more than that and the side */
+export const NEAR = 0.9, FAR = 0.5;
+const EDGE = 0.35; // what is left of a step at the end of its reach
+/** who steps: `mine` you, `team` one of yours. Left out: a rifleman of the others, walking */
+export type Steps = { mine?: boolean; team?: boolean; cls?: SoldierClass; sprint?: boolean };
+/** which set of boots each class has; the engineer and the medic walk as the rifleman */
+const BOOTS: Record<SoldierClass, "" | "heavy" | "soft"> = { rifleman: "", engineer: "", medic: "", heavy: "heavy", infiltrator: "soft" };
+const boots = (cls: SoldierClass, sprint: boolean, steel: boolean) => `${BOOTS[cls]}${sprint ? "run" : ""}${steel ? "steel" : "dirt"}` as SiegeSound;
+/** Bug Hunt's creatures on earth: clip, takes, loudness, and s between two sounds of the whole kind, so a pack is one patter.
+ *  nb_patter, nb_steel and nb_hoof come with the Bug Hunt's own sounds (tools/sfx/siege_nest_set.py). */
+export const CREATURE_STEPS = {
+  scuttler: { clip: "nb_patter", vol: 0.3, every: 0.3 }, slinger: { clip: "nb_trot", vol: 0.3, every: 0.26 }, moundjaw: { clip: "nb_slap", vol: 0.36, every: 0.28 },
+  plateback: { clip: "nb_hoof", vol: 0.45, every: 0.3 }, tender: { clip: "nb_pad", vol: 0.26, every: 0.24 }, delver: { clip: "nb_fall", vol: 0.6, every: 0.5 },
+} as const;
+export type Creature = keyof typeof CREATURE_STEPS;
+const three = (c: string) => [1, 2, 3].map((i) => `${c}${i}`);
+/** fetched by hunt(): no other match needs them */
+export const CREATURE_CLIPS: readonly string[] = [...Object.values(CREATURE_STEPS).flatMap((c) => three(c.clip)), ...three("nb_steel")];
+type Ask = { k: SiegeSound | null; clip?: string; kind?: Creature; gain: number; pan: number; mine: boolean; step?: "team" | "other" };
 type Engine = { gain: number; pan: number; u: number; seen: number; idle: LoopVoice | null; drive: LoopVoice | null; on: number; skid: number };
 type Play = (name: string, o: { vol: number; pan?: number; gap?: number; group?: string; exact?: boolean }) => void;
 /** your own reload: only one sounds, and it can be cut short */
@@ -61,8 +87,11 @@ const HANDS = "ns_hands";
 /** s: how fast a reload that was cut short dies away. The switch that closes at its end means "ready": then it is never heard */
 export const CUT_S = 0.15;
 
+/** the pan of one of eight sides */
+const sidePan = (side: number) => HEAR_PAN * Math.cos(side * Math.PI / 4);
+
 export class SiegeSounds {
-  private x = 0; private y = 0; private view: Rect = [0, 0, 0, 0]; private asks: Ask[] = []; private ends: number[] = [];
+  private treads: { t: number; team: boolean }[] = []; private x = 0; private y = 0; private view: Rect = [0, 0, 0, 0]; private asks: Ask[] = []; private ends: number[] = [];
   private welds = new Map<string, number>(); private t = 0; private asked = false;
   constructor(private out: Play = play, private load: (n: readonly string[]) => Promise<void> = loadClips, private loop: (n: string) => LoopVoice | null = loopVoice, private hush: (group: string, s: number) => void = stopGroup) {}
   private engines = new Map<string, Engine>();
@@ -73,7 +102,26 @@ export class SiegeSounds {
     const h = mine ? { gain: 1, pan: 0 } : hear(x, y, [this.x, this.y], this.view, T);
     if (h) this.asks.push({ k, gain: h.gain * VOL[k], pan: h.pan, mine });
   }
-  step(x: number, y: number, steel: boolean, mine = false): void { this.at(steel ? "steel" : "dirt", x, y, mine); }
+/** A foot comes down at (x, y) on steel or earth. Only within his reach, walking or sprinting, and softer towards its end. */
+  step(x: number, y: number, steel: boolean, who: Steps = {}): void {
+    const k = boots(who.cls ?? "rifleman", !!who.sprint, steel);
+    if (who.mine) { this.asks.push({ k, gain: VOL[k] * OWN_STEP, pan: 0, mine: true }); return; }
+    const h = this.reach(x, y, who.sprint ? SPRINT_M : WALK_M); if (h) this.asks.push({ k, gain: h.gain * VOL[k] * (who.team ? TEAM_STEP : 1), pan: h.pan, mine: false, step: who.team ? "team" : "other" });
+  }
+  /** a creature you see sets its feet down at (x, y); call it for each, a pack makes one sound */
+  creature(kind: Creature, x: number, y: number, steel = false): void { const h = this.reach(x, y, CREATURE_M); if (h) this.crawl(kind, steel, h.gain, h.pan); }
+  /** Steps of somebody nobody of you sees: the server says only from which side (0 east, 2 south, 4 west, 6 north, as angles on the
+   *  map) and whether he is near. Call it for each step told of; there is nothing else to show. */
+  unseenStep(side: number, near: boolean, steel: boolean, who: { cls?: SoldierClass; sprint?: boolean } = {}): void { const k = boots(who.cls ?? "rifleman", !!who.sprint, steel); this.asks.push({ k, gain: VOL[k] * (near ? NEAR : FAR), pan: sidePan(side), mine: false, step: "other" }); }
+  unseenCreature(kind: Creature, side: number, near: boolean, steel = false): void { this.crawl(kind, steel, near ? NEAR : FAR, sidePan(side)); }
+  /** any other sound of somebody unseen: a knife's blow, a grenade's bounce, a tool at work, a shot */
+  unseen(k: SiegeSound, side: number, near: boolean): void { this.asks.push({ k, gain: VOL[k] * (near ? NEAR : FAR), pan: sidePan(side), mine: false }); }
+  /** a Bug Hunt opens: fetch the creatures' steps */
+  hunt(): void { this.hunting = true; }
+  private hunting = false; private crawled = new Map<Creature, number>();
+  private crawl(kind: Creature, steel: boolean, gain: number, pan: number): void { const c = CREATURE_STEPS[kind]; this.asks.push({ k: null, clip: kind === "scuttler" && steel ? "nb_steel" : c.clip, kind, gain: gain * c.vol, pan, mine: false, step: "other" }); }
+  /** how a step at (x, y) is heard that carries `m` metres; past the edge of the view too */
+  private reach(x: number, y: number, m: number): { gain: number; pan: number } | null { const d = Math.hypot(x - this.x, y - this.y); return d > m ? null : { gain: 1 - (1 - EDGE) * d / m, pan: HEAR_PAN * Math.max(-1, Math.min(1, (x - this.x) / 6)) }; }
   /** a gun fired at (x, y): the crack, boom or thump of that gun */
   gun(g: GunName, x: number, y: number, mine = false): void { this.at(SHOT[g], x, y, mine); }
   /** an energy gun's shot lands at (x, y) */
@@ -162,16 +210,23 @@ export class SiegeSounds {
   /** once a frame, after everything that happened was told */
   update(dt: number): void {
     if (!this.asked && audioCtx()) { this.asked = true; void this.load(SIEGE_CLIPS); }
+    if (this.hunting && audioCtx()) { this.hunting = false; void this.load(CREATURE_CLIPS); }
     this.t += dt; this.motors(dt); this.rush(dt);
     let live = 0;
     for (const e of this.ends) if (e > this.t) this.ends[live++] = e;
-    this.ends.length = live;
+    this.ends.length = live; this.treads = this.treads.filter((e) => e.t > this.t);
     if (!this.asks.length) return;
     this.asks.sort((a, b) => Number(b.mine) - Number(a.mine) || b.gain - a.gain);
     let others = 0;
     for (const a of this.asks) {
-      if (!a.mine) { if (others >= A_FRAME || this.ends.length >= AT_ONCE) break; others++; this.ends.push(this.t + (HOLD[a.k] ?? 0.4)); }
-      this.out(ANY[a.k], { vol: a.gain, pan: a.pan, gap: 0 });
+      if (!a.mine) {
+        if (others >= A_FRAME || this.ends.length >= AT_ONCE) break;
+        if (a.kind) { if (this.t - (this.crawled.get(a.kind) ?? -9) < CREATURE_STEPS[a.kind].every) continue; }
+        if (a.step) { const team = a.step === "team"; if (this.treads.length >= STEPS || (team && this.treads.some((e) => e.team))) continue; this.treads.push({ t: this.t + 0.4, team }); }
+        if (a.kind) this.crawled.set(a.kind, this.t);
+        others++; this.ends.push(this.t + ((a.k && HOLD[a.k]) || 0.4));
+      }
+      this.out(a.k ? ANY[a.k] : three(a.clip!).join("|"), { vol: a.gain, pan: a.pan, gap: 0 });
     }
     this.asks.length = 0;
   }

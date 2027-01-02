@@ -489,6 +489,18 @@ Both grenades, the smoke, the pulse, the blast's answers and the sounds.
 
 **Still to do:** the Menagerie entry, taking the blade's picture out of the shop.
 
+## Step 6c2's art as built: steps you can hear
+
+**Ground nobody of your team sees** keeps the shade it has. Nothing else is drawn for the view behind you: no line, cone or marker.
+
+**Steps** (`siegeSounds.ts`; 44 clips, all CC0 recordings through the sound bar, `tools/sfx/siege_steps_set.py`; nobody has listened to them yet):
+- **Soldiers:** walking and sprinting, on steel and on earth, three or four takes each. Rifleman, engineer and medic share boots; the heavy is slower and deeper; the infiltrator has a soft sole.
+- **Seen:** `step(x, y, steel, { mine, team, cls, sprint })`, hooked up in `siege.ts` to `SiegeCrowd.onStep`. Walking carries 3 m, sprinting 10 m, at the end of that a third as loud. Your team's are at 40%, your own at 60%.
+- **Unseen:** `unseenStep(side, near, steel, { cls, sprint })`, once for each step told of. `side` is one of eight as angles on the map: 0 east, 2 south, 4 west, 6 north. Near is 0.9, far 0.5, the same from every side. `unseen(sound, side, near)` does the same for a blow, a bounce, a tool or a gun.
+- **Two ears tell left from right only;** north and south both sound in the middle.
+- **Crowds:** three steps of others at once, one of them your team's at most, the loudest first. They share the five voices others have, and louder things go first.
+- **Creatures, 8 m:** `hunt()` once as a Bug Hunt opens fetches them; then `creature(kind, x, y, steel)` for each foot, or `unseenCreature(kind, side, near, steel)`. A whole kind makes one sound every 0.24 to 0.5 s, so a pack is one patter. Slinger: two soft pairs. Moundjaw: hands slap down, the rear drags. Tender: small pads. Delver: a rockfall. The Scuttler's `nb_patter*` and `nb_steel*` and the Plateback's `nb_hoof*` are the Bug Hunt's own files and come with its branch.
+
 ## Hand to hand and the energy cannon (step 6f), brief for the artist
 Rules and numbers: [the designer's](../arcade/nexin-siege.md), "Rules: primary and secondary weapons". The ballistic cannon is today's launcher, unchanged. New are one blow for everybody and one gun.
 
