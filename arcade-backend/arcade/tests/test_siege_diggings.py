@@ -15,7 +15,7 @@ from arcade.games import siege_map
 from arcade.games.siege import Game
 from arcade.games.siege_map import LOW, OPEN, SILL, WALL, SiegeMap, problems
 from arcade.tools import siege_map_diggings as dig
-from arcade.tools.siege_map_check import CAR, Check, draw, seconds
+from arcade.tools.siege_map_check import CAR, Check, draw, nearest_copy, seconds, twins
 
 PAGE = Path(__file__).resolve().parents[3] / "arcade-frontend/public/siege"
 M = siege_map.load(dig.ID)
@@ -147,8 +147,20 @@ def test_something_to_do_within_seconds():
     assert seconds(min(C.metres(PAD, p) for p in first) - 30) < 4  # a pack starts when somebody is within 30 m
 
 
+# ------------------------------------------------------------------ no mirror image (the owner)
+def test_the_map_is_no_mirror_image_of_itself():
+    """Mirrored or turned by half, every nest is at least 10 m from any other, and so is every surge hole, turned by a quarter too."""
+    middle = [(N / 2, N / 2)]
+    nests = [(B[f"{k}-nest"]["x"] + B[f"{k}-nest"]["w"] // 2, B[f"{k}-nest"]["y"] + B[f"{k}-nest"]["h"] // 2) for k in NESTS]
+    assert nearest_copy(nests, middle, own=False, turns=("a half turn", "a mirror, left for right", "a mirror, top for bottom"))[0] >= 10
+    assert nearest_copy([M.marks[k] for k in HOLES], middle)[0] >= 10
+    assert twins(M.rocks, N) <= 0.1 * len(M.rocks)
+    even = [(14, 50), (86, 50), (50, 16)]  # as it was: two nests are each other's mirror image
+    assert nearest_copy(even, middle, own=False)[0] == 0 and twins([[20, 30, 1, 1], [80, 31, 1, 1], [50, 5, 1, 1]], N) == 3
+
+
 # ------------------------------------------------------------------ walking
-@pytest.mark.parametrize("nest, metres", [("west-nest", 61), ("east-nest", 61), ("north-nest", 86)])
+@pytest.mark.parametrize("nest, metres", [("west-nest", 61), ("east-nest", 69), ("north-nest", 86)])
 def test_the_walks_are_as_long_as_designed(nest, metres):
     assert C.metres(PAD, B[nest]["middle"]) == pytest.approx(metres, rel=0.05)
 
@@ -159,7 +171,7 @@ def test_every_nest_has_a_metal_way_and_a_shorter_one_over_earth():
     for k in NESTS:
         to = tuple(B[f"{k}-nest"]["middle"])
         if k == "east":  # the strip inside its gate is metal, the rest of the yard is earth
-            assert to not in metal and M.earth[to[1] * N + to[0]] and all(M.floor_at(x, y) == "." for x in range(74, 80) for y in range(49, 57) if walk(x, y))
+            assert to not in metal and M.earth[to[1] * N + to[0]] and all(M.floor_at(x, y) == "." for x in range(74, 80) for y in range(37, 45) if walk(x, y))
         else:
             assert 8 < metal[to] - short[to] < 25, k
         a = C.way(PAD, to)
@@ -260,7 +272,7 @@ def test_ammo_crates():
     for k in NESTS:
         x, y = M.marks[f"{k} crate"]
         b = B[f"{k}-nest"]
-        assert M.middles[f"{k} crate"] == {"west": (28.5, 47.65), "east": (71.5, 52.65), "north": (45.9, 27.5)}[k]  # where the artist set it
+        assert M.middles[f"{k} crate"] == {"west": (28.5, 47.65), "east": (71.5, 40.65), "north": (39.9, 27.5)}[k]  # where the artist set it
         assert M.at(x, y) == OPEN and (M.floor_at(x, y) or k == "north") and not M.earth[y * N + x] and not M.haven[y * N + x]
         assert not (b["x"] <= x < b["x"] + b["w"] and b["y"] <= y < b["y"] + b["h"])
         for what in (*(f"mouth {i}" for i in (1, 2, 3)), "core"):
