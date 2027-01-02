@@ -1,4 +1,4 @@
-// Nexin Siege in the Menagerie: the rifleman, the heavy and the medic, and the first finished base room, seen by the game's own camera
+// Nexin Siege in the Menagerie: the four classes, what the engineer builds, and the first finished base room, seen by the game's own camera
 // (orthographic, 60 degrees down, never turning) in the game's own light. It takes the 3D view's place on the page the
 // way Skimmer's stage does (menagerieScene.ts). The soldier's entry shows your own and an enemy soldier side by side,
 // close up, with both again at the two real game sizes along the bottom. Detail "Low" shows the far model.
@@ -9,14 +9,17 @@ import { GAME_PX, SiegeFlag, SiegeLight, aimCamera, kitMeshes, loadKit, type Kit
 import { FLY, flyStep, socket } from './siegeKitFlag'
 import { GUN_ART, THROW_OUT, type FlyerName, type SoldierClass } from './siegeArtGuns'
 import { SiegeBlasts, SiegeFlyers } from './siegeArtBlasts'
+import { BUILT_KINDS, SiegeBuilts, loadBuilt } from './siegeKitBuilt'
 import { FLAG_AT, buildBase, buildRoom, ground, newKit } from './siegeKitGeometry'
 import { SiegeShots } from './siegeArtShots'
-import { ACTION_S, CLASS_GUNS, HAS_FLAG, OVER, actionsOf, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, keysAt, shotWay, tourKeys, type SoldierAction, type SoldierGait } from './siegeArtScript'
+import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, BUILT_S, builtAt, CLASS_GUNS, HAS_FLAG, OVER, actionsOf, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, keysAt, shotWay, tourKeys, type BuiltAction, type SoldierAction, type SoldierGait } from './siegeArtScript'
 
-export type SiegeView = 'soldier' | 'heavy' | 'medic' | 'room'
+export type SiegeView = 'soldier' | 'heavy' | 'medic' | 'engineer' | 'built' | 'room'
 const STEP = 1 / 60
 const CLOSE = 118 // px a metre in the close-up
 const APART = 2.6 // m between the two soldiers
+/** the built things stand in two rows, yours in front; how much wider than the soldiers' close-up that is */
+const COLS = [-3.1, 0, 3.1], ROWS = [2, -1.7], BUILT_WIDE = 1.75
 type Man = { s: SiegeSoldier; x: number; z: number; vx: number; vz: number; flag: SiegeFlag; side: number; fly: number; air: Partial<Record<FlyerName, THREE.Mesh>> }
 
 export class SiegeStage {
@@ -32,6 +35,7 @@ export class SiegeStage {
   private art: SoldierArt | null = null
   private mats: KitMaterials | null = null
   private men: Man[] = []
+  private builts: SiegeBuilts | null = null
   private extra: { flag: SiegeFlag; x: number; z: number; dx: number; dz: number; state: 'planted' | 'dropped' }[] = []
   private raf = 0
   private last = 0
@@ -55,13 +59,14 @@ export class SiegeStage {
     this.canvas = this.r.domElement
     this.scene.background = new THREE.Color('#4a3e34')
     this.light = new SiegeLight(this.scene, view === 'room' ? 24 : 14)
-    this.cls = view === 'heavy' || view === 'medic' ? view : 'rifleman'
+    this.cls = view === 'heavy' || view === 'medic' || view === 'engineer' ? view : view === 'built' ? 'engineer' : 'rifleman'
     this.scene.add(this.shots.root, this.blasts.root)
     host.prepend(this.canvas)
   }
 
   async load(): Promise<void> {
-    const [art, mats] = await Promise.all([loadSoldier(), loadKit()])
+    const [art, mats, built] = await Promise.all([loadSoldier(), loadKit(), this.view === 'built' ? loadBuilt() : null])
+    if (built) { this.builts = new SiegeBuilts(built, this.blasts); this.scene.add(this.builts.root); this.wide = BUILT_WIDE }
     this.art = art; this.mats = mats
     if (this.view === 'room') {
       const k = buildRoom(); socket(k, FLAG_AT.x, FLAG_AT.z); this.scene.add(kitMeshes(k, mats))
@@ -85,9 +90,9 @@ export class SiegeStage {
   actor() {
     const s = this.men[0].s, tris = (this.far ? [s.far, s.gunFar] : [s.near, s.gun]).reduce((n, m) => n + (m.geometry.index?.count ?? 0) / 3, 0)
     return {
-      gaits: this.view === 'room' ? ['tour'] : ([...SOLDIER_GAITS] as string[]), actions: this.view === 'room' ? [] : (actionsOf(this.cls) as string[]),
-      labels: SOLDIER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: this.art!.names.length },
-      note: this.view === 'room' ? `${Math.round(this.r.info.render.triangles / 1000)}k triangles · game camera` : `${Math.round(tris).toLocaleString()} triangles with his gun · ${this.art!.names.length} bones · game camera; real game sizes along the bottom`,
+      gaits: this.view === 'room' ? ['tour'] : this.builts ? ['turn'] : ([...SOLDIER_GAITS] as string[]), actions: this.view === 'room' ? [] : this.builts ? ([...BUILT_ACTIONS] as string[]) : (actionsOf(this.cls) as string[]),
+      labels: this.builts ? BUILT_LABELS : SOLDIER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: this.art!.names.length },
+      note: this.builts ? `your side in front, the enemy behind · ${Math.round(this.r.info.render.triangles / 1000)}k triangles · game camera; real game sizes along the bottom` : this.view === 'room' ? `${Math.round(this.r.info.render.triangles / 1000)}k triangles · game camera` : `${Math.round(tris).toLocaleString()} triangles with his gun · ${this.art!.names.length} bones · game camera; real game sizes along the bottom`,
     }
   }
   setTeam(_i: number): void { /* both sides are always on show */ }
@@ -96,18 +101,23 @@ export class SiegeStage {
     this.t = 0; this.dead = false; this.next = 1; this.shots.clear(); this.blasts.clear(); this.flyers.clear()
     this.men.forEach((m, i) => {
       m.vx = m.vz = 0; m.s.setKit(this.cls)
-      if (this.view !== 'room') { m.x = (m.side * APART) / 2; m.z = 0 } else if (i === 0) { [m.x, m.z] = TOUR[0] }
+      if (this.builts) { m.x = COLS[0] + 1.15; m.z = ROWS[i] - 0.1 } else if (this.view !== 'room') { m.x = (m.side * APART) / 2; m.z = 0 } else if (i === 0) { [m.x, m.z] = TOUR[0] }
       m.s.reset(m.x, m.z, this.view === 'room' ? [Math.PI, -2.2, 0.9][i] : keysAt(this.gait as SoldierGait, 0).aim)
     })
   }
   setGait(g: string): void {
     this.finish('interrupted')
-    this.gait = (this.view === 'room' ? ['tour'] : (SOLDIER_GAITS as readonly string[])).includes(g) ? g : 'idle'
+    this.gait = (this.view === 'room' ? ['tour'] : this.builts ? ['turn'] : (SOLDIER_GAITS as readonly string[])).includes(g) ? g : 'idle'
     if (this.dead) this.restart()
     this.t = 0; this.next = 1
     this.onState()
   }
   act(verb: string): Promise<string> {
+    if (this.builts) {
+      if (!(BUILT_ACTIONS as readonly string[]).includes(verb)) return Promise.resolve('refused')
+      this.finish('interrupted'); this.acting = verb; this.actT = 0; this.shotAt = 0; this.onState()
+      return new Promise((ok) => { this.done = ok })
+    }
     if (this.view === 'room' || !(actionsOf(this.cls) as string[]).includes(verb)) return Promise.resolve('refused')
     if (this.dead) this.restart()
     this.finish('interrupted')
@@ -137,6 +147,7 @@ export class SiegeStage {
 
   private step(dt: number): void {
     this.t += dt
+    if (this.builts) return this.stepBuilt(dt)
     const shooting = this.acting === 'attack'
     if (this.acting) {
       const was = this.actT; this.actT += dt
@@ -155,11 +166,12 @@ export class SiegeStage {
         else if (i === 0 && this.gait === 'tour') { const q = tourKeys(m.x, m.z, this.next); this.next = q.next; const a = m.s.motion.aim, d = Math.atan2(Math.sin(q.keys.aim - a), Math.cos(q.keys.aim - a)); k = { ...q.keys, aim: a + d * (1 - Math.exp(-dt * 7)), sprint: false } }
         else if (i === 1) { const h = this.men[0]; if (Math.hypot(h.x - m.x, h.z - m.z) < 9) k.aim = Math.atan2(h.x - m.x, h.z - m.z) }
       }
-      const over = this.gait === 'loaded' || this.gait === 'stuck' ? OVER[this.gait] : 0, heal = this.acting === 'heal' ? (this.cls === 'medic' && i === 0 ? 'injector' as const : 'medkit' as const) : null, heavy = this.cls === 'heavy'
+      const over = this.gait === 'loaded' || this.gait === 'stuck' ? OVER[this.gait] : 0, heal = this.acting === 'heal' ? (this.cls === 'medic' && i === 0 ? 'injector' as const : 'medkit' as const) : this.acting === 'build' ? 'welder' as const : null, heavy = this.cls === 'heavy'
       const top = (k.sprint ? MOVE.sprint * (heavy ? 0.8 : 1) : MOVE.top * (heavy ? 0.8 : 1)) * (heal ? 0.6 : 1) * (over ? Math.max(0, 0.5 - over) : 1)
       walkStep(m, dt, top ? k.x : 0, top ? k.z : 0, k.aim, top)
       if (fire) m.s.shot()
       m.s.update(dt, m.x, m.z, m.vx, m.vz, k.aim, { sprint: k.sprint, firing: shooting, heal, over, pushX: k.x, pushZ: k.z })
+      if (heal === 'welder') this.sparks(m, dt)
       if (fire) this.launch(m)
       this.fly(m, i)
       if (fire && m.s.gunName !== 'launcher') { const b = m.s.barrel, p = m.s.muzzle; this.shots.fire(p.x, p.y, p.z, b.x, b.z, this.view === 'room' ? shotWay(p.x, p.z, b.x, b.z, 12) : 7) }
@@ -179,6 +191,40 @@ export class SiegeStage {
     this.offX += ((far ? Math.sin(aim) * 3.6 : 0) - this.offX) * e; this.offZ += ((far ? Math.cos(aim) * 3.6 : 0) - this.offZ) * e
     if (this.acting && this.actT >= ACTION_S[this.acting as SoldierAction]) { this.finish('done'); this.onState() }
   }
+
+  private weld = 0; private welds = 0
+  /** small flickers and sparks at the tip of his tool, as the game draws them (siegeScene.ts) */
+  private sparks(m: Man, dt: number): void {
+    if (m.s.held !== 'welder' || (this.weld -= dt) > 0) return
+    this.weld = 0.025 + ((this.welds * 7) % 5) * 0.009; const n = this.welds++ % 4, p = m.s.muzzle, d = m.s.barrel
+    this.shots.blaze(p.x, p.y, p.z, d.x + (n - 1.5) * 0.5, d.z, 0.3); if (n !== 2) this.shots.spray(p.x, p.y, p.z, -d.x + (n - 1) * 0.8, -d.z, 'spark')
+  }
+  /** the turrets and the barricade of both sides, and an engineer of each beside his gun turret */
+  private stepBuilt(dt: number): void {
+    const B = this.builts!, a = this.acting as BuiltAction | null, was = this.actT; if (a) this.actT += dt
+    const o = builtAt(a, this.actT), b = builtAt(a, was), t = this.t, turning = this.gait === 'turn' && !a
+    const aim = (side: number, k: number) => Math.PI / 2 + (turning ? Math.round(Math.sin(t * 0.45 + k + side) * 2.4) * 0.8 : a === 'fire' ? (this.actT < 0.5 ? 0 : side ? 0.7 : -0.7) : 0)
+    for (const side of [0, 1]) BUILT_KINDS.forEach((kind, k) => {
+      const id = `${kind}${side}`, x = COLS[k], z = ROWS[side], to = kind === 'barricade' ? Math.PI / 2 : aim(side, k)
+      if (o.dead && !b.dead) { B.wreck(id); this.blasts.blast(x, z, 1.5) }
+      if (!o.dead) B.set(id, { kind, x, y: z, a: to, enemy: side > 0, done: o.done, health: o.health })
+      const every = kind === 'gun' ? 0.2 : 1.1, n = (q: number) => Math.floor((q - 1) / every)
+      if (a !== 'fire' || kind === 'barricade' || this.actT < 1 || this.actT > 3.6 || n(this.actT) === n(was)) return
+      const m = B.fired(id); if (!m) return
+      this.shots.blaze(m.x, m.y, m.z, m.dx, m.dz, 1.2)
+      if (!m.rocket) this.shots.fire(m.x, m.y, m.z, m.dx, m.dz, 6)
+      else { this.from.set(`b${side}`, { x: m.x, z: m.z, dx: m.dx, dz: m.dz }); this.age[side] = 0; for (let i = 0; i < 3; i++) this.blasts.puff(m.x - m.dx * (1.1 + i * 0.3), m.y, m.z - m.dz * (1.1 + i * 0.3), 0.2 + i * 0.05, 0.6, 0.4) }
+    })
+    this.men.forEach((m, i) => {
+      const at = -Math.PI / 2 - (a === 'build' || a === 'damage' ? 0 : 0.6 * (i ? 1 : -1))
+      walkStep(m, dt, 0, 0, at, 0); m.s.update(dt, m.x, m.z, 0, 0, at, { heal: o.work ? 'welder' : null }); if (o.work) this.sparks(m, dt); m.flag.root.visible = false
+      const r = m.air.rocket, f = this.from.get(`b${i}`); this.age[i] += dt
+      if (r) { r.visible = !!f && this.age[i] < 0.6; if (r.visible) { const d = 0.4 + this.age[i] * 10; this.flyers.rocket(`b${i}`, f!.x + f!.dx * d, 1.25, f!.z + f!.dz * d, f!.dx, f!.dz, r.matrix); this.shots.flame(f!.x + f!.dx * (d - 0.88), 1.25, f!.z + f!.dz * (d - 0.88), f!.dx, f!.dz) } }
+    })
+    B.update(dt); this.shots.update(dt); this.blasts.update(dt); this.flyers.update()
+    if (a && this.actT >= BUILT_S[a]) { this.finish('done'); this.onState() }
+  }
+  private age = [9, 9]
 
   /** the launcher's flash and the smoke behind him */
   private launch(m: Man): void {
@@ -218,7 +264,7 @@ export class SiegeStage {
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) { r.setPixelRatio(dpr); r.setSize(w, h) }
     const room = this.view === 'room', whole = room && this.gait !== 'tour', a = this.men[0]
     // the camera stays on the soldier, as in the game; the whole room stands still
-    const x = whole ? 3 : room ? a.x : (a.x + this.men[1].x) / 2, z = whole ? 0 : room ? a.z : (a.z + this.men[1].z) / 2
+    const x = this.builts ? 0 : whole ? 3 : room ? a.x : (a.x + this.men[1].x) / 2, z = this.builts ? 0 : whole ? 0 : room ? a.z : (a.z + this.men[1].z) / 2
     this.cx = x; this.cz = z; this.light.follow(x, z)
     r.setScissorTest(true); r.clear()
     const shot = (X: number, Y: number, W: number, H: number, px: number, ox = 0, oz = 0) => { r.setViewport(X, Y, W, H); r.setScissor(X, Y, W, H); aimCamera(this.cam, this.cx + ox, this.cz + oz, W, H, px); r.render(this.scene, this.cam) }
@@ -232,7 +278,7 @@ export class SiegeStage {
   dispose(): void {
     cancelAnimationFrame(this.raf)
     this.finish('interrupted')
-    this.shots.dispose(); this.blasts.dispose()
+    this.shots.dispose(); this.blasts.dispose(); this.builts?.dispose()
     this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && !Object.values(this.art?.arms ?? {}).some((a) => a.near.geometry === m.geometry || a.far.geometry === m.geometry)) m.geometry.dispose() })
     if (this.mats) for (const m of Object.values(this.mats)) { const k = m as THREE.MeshStandardMaterial; k.map?.dispose(); k.normalMap?.dispose(); k.dispose() }
     this.r.dispose()

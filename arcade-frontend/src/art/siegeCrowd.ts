@@ -1,4 +1,4 @@
-// Nexin Siege: every soldier on screen in at most fourteen draw calls (docs/tech/nexin-siege.md F2). Each man is a
+// Nexin Siege: every soldier on screen in at most eighteen draw calls (docs/tech/nexin-siege.md F2). Each man is a
 // SiegeSoldier that works out his pose; his bones go into one texture, and two batches a class (the near model, the far
 // one) draw everybody from it: team paint, armour and dulling per man. All guns, and what flies, are one batch. Only men in view are posed.
 // In: the game's own map metres and angles (x east, y south, a = atan2(vy, vx)).
@@ -14,7 +14,9 @@ export interface SoldierView { x: number; y: number; vx: number; vy: number; a: 
   /** how far over his weight limit he is, as a part of it (0.1: 10% over; from 0.5 he can't move), and the way he tries to go when stuck */
   over?: number; pushX?: number; pushY?: number;
   /** he heals with the medic's tool, or uses a medkit; on one knee while he stands still */
-  heal?: "injector" | "medkit" | null }
+  heal?: "injector" | "medkit" | null;
+  /** he builds or repairs: the build tool in his hands, on one knee while he stands still, sparks at its tip */
+  build?: boolean }
 
 /** s: a body lies, then fades (docs/art/nexin-siege.md "Blood and bodies") */
 export const LIE_S = 10, FADE_S = 1;
@@ -92,6 +94,8 @@ export class SiegeCrowd {
   solid: ((x: number, y: number) => boolean) | null = null;
   /** for the checks: how many were posed and how many drawn near */
   posed = 0; near = 0;
+  /** how many may be drawn in full now: fewer where turrets and barricades fill the view too (siegeScene.ts) */
+  full = NEAR_MEN;
   private men: Man[] = []; private byId = new Map<string, Man>();
   private bones: THREE.DataTexture; private data: Float32Array; private wide: number;
   private batch = {} as Record<SoldierClass, [Batch, Batch]>; private all: Batch[] = [];
@@ -137,7 +141,7 @@ export class SiegeCrowd {
     let m = this.byId.get(id);
     if (!m) { const f = this.free(); if (!f) return; m = f; m.id = id; m.on = true; m.dead = m.seen = m.still = false; m.age = 0; m.carries = 0; this.byId.set(id, m); }
     m.x = o.x; m.z = o.y; m.vx = o.vx; m.vz = o.vy; m.aim = yaw(o.a); m.sprint = !!o.sprint; m.firing = !!o.firing; m.carries = o.carries ?? 0;
-    m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
+    m.over = o.over ?? 0; m.pushX = o.pushX ?? 0; m.pushZ = o.pushY ?? 0; m.heal = o.build ? "welder" : o.heal ?? null; m.cls = o.cls ?? "rifleman"; m.gun = o.gun ?? START_GUN[m.cls]; m.armour = o.armour ?? START_ARMOUR[m.cls];
     if (m.enemy !== o.enemy) m.enemy = o.enemy;
   }
   /** out of sight, or gone from the match: nothing is left of him (a body stays) */
@@ -148,6 +152,8 @@ export class SiegeCrowd {
   shot(id: string): THREE.Vector3 | null { const m = this.byId.get(id); if (!m || !m.seen) return null; m.s.shot(); return m.s.muzzle; }
   /** he throws a grenade: the arm swings, the gun waits in his other hand */
   threw(id: string): void { this.byId.get(id)?.s.throws(); }
+  /** the tip of every build tool at work in view, and the way it points */
+  eachWelder(f: (tip: THREE.Vector3, way: THREE.Vector3) => void): void { for (const m of this.men) if (m.on && m.seen && !m.dead && m.heal === "welder" && m.s.held === "welder") f(m.s.muzzle, m.s.barrel); }
   /** the gun in his hands */
   gun(id: string): GunName { return this.byId.get(id)?.gun ?? "rifle"; }
   /** the way his barrel points, and where he is */
@@ -210,10 +216,10 @@ export class SiegeCrowd {
     for (const b of this.all) b.n = 0;
     for (let i = this.flying; i < FLYERS; i++) this.disarm(MEN + BODIES + i);
     this.flying = 0; this.round++;
-    this.posed = 0; this.near = Math.min(r.length, NEAR_MEN);
+    this.posed = 0; this.near = Math.min(r.length, this.full);
     for (let i = 0; i < r.length; i++) {
       const m = r[i], s = m.s;
-      m.far = i >= NEAR_MEN;
+      m.far = i >= this.full;
       if (!m.still) { // a body that lies still is never worked out again
         if (!m.dead && (s.cls !== m.cls || s.gunName !== m.gun || s.armour !== m.armour)) s.setKit(m.cls, m.gun, m.armour);
         if (!m.seen) { s.setTeam(m.enemy); s.reset(m.x, m.z, m.aim); m.seen = true; m.feet[0] = m.feet[1] = true; }

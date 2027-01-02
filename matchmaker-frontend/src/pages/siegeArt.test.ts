@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { ALL } from './menagerieLogic'
-import { ACTION_S, HAS_FLAG, SOLDIER_ACTIONS, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, clearAt, keysAt, shotWay, solidAt, tourKeys } from './siegeArtScript'
+import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, HAS_FLAG, SOLDIER_ACTIONS, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, clearAt, keysAt, shotWay, solidAt, tourKeys } from './siegeArtScript'
 import { STREAK, SiegeShots } from './siegeArtShots'
 import { CLOTH_H, CLOTH_W, buildFlag, clothAt, flagSide, hangDir, type FlagPose } from './siegeKitFlag'
 import { walkStep } from './siegeSoldierMotion'
@@ -110,9 +110,10 @@ describe('a hit on a soldier', () => {
 describe('the Menagerie\'s Siege entries', () => {
   it('are both there for review, and every button has a name and a length', () => {
     const c = ALL.filter((x) => x.vehicle === 'siege')
-    expect(c.map((x) => x.siege).sort()).toEqual(['heavy', 'medic', 'room', 'soldier'])
+    expect(c.map((x) => x.siege).sort()).toEqual(['built', 'engineer', 'heavy', 'medic', 'room', 'soldier'])
     for (const x of c) expect(x.review!.length).toBeGreaterThan(1)
     for (const k of [...SOLDIER_GAITS, ...SOLDIER_ACTIONS]) expect(SOLDIER_LABELS[k]).toBeTruthy()
+    for (const k of ['turn', 'idle', ...BUILT_ACTIONS]) expect(BUILT_LABELS[k]).toBeTruthy()
     for (const a of SOLDIER_ACTIONS) expect(ACTION_S[a]).toBeGreaterThan(1)
   })
   it('show all eight headings within a minute', () => {

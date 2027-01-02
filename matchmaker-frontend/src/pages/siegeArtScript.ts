@@ -7,15 +7,27 @@ import type { GunName, SoldierClass } from './siegeArtGuns'
 
 export const SOLDIER_GAITS = ['run', 'strafe', 'brake', 'sprint', 'spin', 'loaded', 'stuck'] as const
 export type SoldierGait = (typeof SOLDIER_GAITS)[number] | 'idle'
-export const SOLDIER_ACTIONS = ['attack', 'guns', 'reload', 'throw', 'rocket', 'heal', 'hit', 'carry', 'death', 'fall'] as const
+export const SOLDIER_ACTIONS = ['attack', 'guns', 'reload', 'throw', 'rocket', 'heal', 'build', 'hit', 'carry', 'death', 'fall'] as const
 export type SoldierAction = (typeof SOLDIER_ACTIONS)[number]
-export const SOLDIER_LABELS: Record<string, string> = { run: 'Run, all directions', strafe: 'Strafe left and right', brake: 'Run and stop', sprint: 'Sprint and stop', spin: 'Turn on the spot', loaded: 'Carrying too much', stuck: 'Far too much: stuck', guns: 'Every weapon and armour', throw: 'Throw a grenade', rocket: 'Fire a rocket', heal: 'Heal', attack: 'Shoot', reload: 'Reload', hit: 'Get hit', carry: 'Carry the flag', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
-export const ACTION_S: Record<SoldierAction, number> = { attack: 2, guns: 8, reload: 4.3, throw: 2.6, rocket: 2.4, heal: 4, hit: 1.6, carry: 6, death: 1.6, fall: 1.6 }
+export const SOLDIER_LABELS: Record<string, string> = { run: 'Run, all directions', strafe: 'Strafe left and right', brake: 'Run and stop', sprint: 'Sprint and stop', spin: 'Turn on the spot', loaded: 'Carrying too much', stuck: 'Far too much: stuck', guns: 'Every weapon and armour', throw: 'Throw a grenade', rocket: 'Fire a rocket', heal: 'Heal', build: 'Build and repair', attack: 'Shoot', reload: 'Reload', hit: 'Get hit', carry: 'Carry the flag', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
+export const ACTION_S: Record<SoldierAction, number> = { attack: 2, guns: 8, reload: 4.3, throw: 2.6, rocket: 2.4, heal: 4, build: 4, hit: 1.6, carry: 6, death: 1.6, fall: 1.6 }
 
-/** what the buttons show for each class: only the heavy has the launcher */
-export const actionsOf = (c: SoldierClass): SoldierAction[] => SOLDIER_ACTIONS.filter((a) => a !== 'rocket' || c === 'heavy')
+/** what the buttons show for each class: only the heavy has the launcher, only the engineer builds */
+export const actionsOf = (c: SoldierClass): SoldierAction[] => SOLDIER_ACTIONS.filter((a) => (a !== 'rocket' || c === 'heavy') && (a !== 'build' || c === 'engineer'))
 /** the weapons each class can buy or starts with, as "Every weapon" shows them */
-export const CLASS_GUNS: Record<SoldierClass, readonly GunName[]> = { rifleman: ['rifle', 'battle', 'smg', 'shotgun', 'pistol'], heavy: ['hmg', 'launcher', 'battle', 'smg', 'pistol'], medic: ['smg', 'shotgun', 'rifle', 'battle', 'pistol'] }
+export const CLASS_GUNS: Record<SoldierClass, readonly GunName[]> = { rifleman: ['rifle', 'battle', 'smg', 'shotgun', 'pistol'], heavy: ['hmg', 'launcher', 'battle', 'smg', 'pistol'], medic: ['smg', 'shotgun', 'rifle', 'battle', 'pistol'], engineer: ['smg', 'shotgun', 'rifle', 'battle', 'pistol'] }
+
+/** what the entry of the things he builds plays, in seconds; while nothing plays the turrets turn about */
+export const BUILT_ACTIONS = ['build', 'fire', 'damage', 'destroy'] as const
+export type BuiltAction = (typeof BUILT_ACTIONS)[number]
+export const BUILT_S: Record<BuiltAction, number> = { build: 9, fire: 4, damage: 9, destroy: 8 }
+export const BUILT_LABELS: Record<string, string> = { turn: 'Turrets turn', idle: 'Stand still', build: 'Build, every stage', fire: 'Turn and fire', damage: 'Damaged, then repaired', destroy: 'Destroyed' }
+/** how far built, how whole, whether an engineer works on it and whether it is a wreck, at second `t` of an action */
+export function builtAt(a: BuiltAction | null, t: number): { done: number; health: number; work: boolean; dead: boolean } {
+  if (a === 'build') return { done: Math.min(1, t / 7.5), health: 1, work: t < 7.5, dead: false }
+  if (a === 'damage') return { done: 1, health: t < 0.6 ? 1 : t < 2.6 ? 0.5 : t < 5 ? 0.2 : Math.min(1, 0.2 + (t - 5) * 0.25), work: t > 5 && t < 8.2, dead: false }
+  return { done: 1, health: 1, work: false, dead: a === 'destroy' && t > 0.5 && t < 7.4 }
+}
 /** how far over his limit, and how fast he still goes: m = 0.5 - over, nothing from half over (docs/arcade/nexin-siege-balance.md) */
 export const OVER = { loaded: 0.15, stuck: 0.6 } as const
 
