@@ -42,10 +42,11 @@ describe("the log, the teams and the status", () => {
   it("says one thing at a time", () => {
     const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 30, reload: 0, cls: "Rifleman", most: 100, kg: 16, limit: 35, money: 0, set: 400, heal: 0 };
     expect(statusOf(s, 33)).toEqual({ title: "Rifleman", text: "Hold the flag for 33 s to win" });
-    expect(statusOf({ ...s, alive: false, back: 7.2, pad: 2 }, 33)).toEqual({ title: "Back in 8 s", text: "In the south west camp: click the map for another. B: shop, C: class" });
+    expect(statusOf({ ...s, alive: false, back: 7.2, pad: 2 }, 33)).toEqual({ title: "Back in 8 s", text: "South west camp; click the map to change. B: shop, C: class" });
     expect(statusOf({ ...s, carries: 1 }, 33).title).toBe("You have the flag"); expect(statusOf({ ...s, haven: true, health: 40 }, 33).text).toMatch(/You heal here/);
     expect(statusOf({ ...s, haven: true, money: 400 }, 33)).toEqual({ title: "Safe area: Rifleman", text: "Press B: one click buys all you need. C changes your class" }); // the first thing a new player reads
     expect(statusOf({ ...s, kg: 40 }, 33)).toEqual({ title: "Too heavy: 36% speed", text: "40 of 35 kg, no sprint. Leave something at a shop" }); expect(statusOf({ ...s, kg: 53 }, 33).title).toBe("Too heavy to move");
+    for (const q of [{ alive: false, back: 9, pad: 2 }, { haven: true, money: 500 }, { haven: true, kg: 49.5 }, { kg: 49.5 }, { kg: 55.5 }, { haven: true, kg: 55.5 }]) expect(statusOf({ ...s, ...q }, 33).text.length).toBeLessThan(60); // it has to fit at 1280
     expect(statusOf({ ...s, heal: 1 }, 33).title).toBe("Healing a teammate");
     expect(statusOf(s, 33, 3, 1).text).toBe("Hold all 3 flags for 33 s to win. Your team has 1");
     expect(statusOf({ ...s, carries: 2 }, 33, 3, 2)).toEqual({ title: "You carry 2 of 3 flags", text: "Your team needs all 3. You can shoot, but not sprint" });

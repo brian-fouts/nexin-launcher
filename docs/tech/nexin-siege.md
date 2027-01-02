@@ -251,6 +251,15 @@ it comes back into view. Shots in the air peaked at about 210 with 50 people, 29
 
 Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.
 
+## Step 4 as built (2027-01-02)
+- **Who decides:** the server, as before. `siege_gear.py` holds what somebody has, `siege_field.py` blasts and healing. The page predicts its own shots, changes of gun and throws with the same
+  step (`siege_move.py` and `siegeMoveLogic.ts`, kept alike by `siegeMove.fixture.json`); spread comes from the input's number, so both know where each pellet goes.
+- **On the wire:** `me` has ten more numbers, `w` (what you have) goes out only when it changed, `p` is money for deeds. An enemy's row tells class, gun in hand and armour, all of which you can see, and never
+  health, money, ammo or weight. Grenades are rows of `b`. The page sends buying, wearing, leaving behind and class as messages of their own.
+- **Cost,** same scripted scene on this Mac before and after step 4, median / 95%: a step with 32 people 0.22 / 0.28 ms to 0.22 / 0.30; with 16 bots besides 0.47 / 0.57 to 0.50 / 0.78. Building all
+  views once 0.67 / 0.94 to 0.68 / 0.92 (with bots 0.86 / 1.11 to 0.87 / 1.13). An update 520 / 1177 bytes to 573 / 1235 (with bots 662 / 1337 to 721 / 1400). **Not measured on a Pi:** G1 is still to be run.
+- **Errors are counted:** `arcade_crashed_rooms_total` and `arcade_dropped_messages_total` per game, both on the "Nexin load" dashboard.
+
 ## Step 3 as built: the page (2027-01-02)
 
 - **Download:** `main.ts` takes `games/siege.ts` through `lazyGame.ts`; its code (`assets/siege-*.js`, 45 KB packed), art, map and sounds are out of

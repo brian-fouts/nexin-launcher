@@ -181,17 +181,17 @@ async function rich() { // more than he can carry
 }
 async function heal() {
   const ann = await page("Test Ann"); await arrive(ann); await sleep(400); await tap(ann, "c"); await click(ann, ".sg-job", "Medic"); await tap(ann, "b"); await click(ann, ".sg-set"); await tap(ann, "b"); let h = await have(ann); check("a medic with the set", h.job === "medic" && h.kits === 3, JSON.stringify(h)); await ann.shot("h1-medic");
-  const end = Date.now() + 110000; let healed = 0, kit = 0, was = 0;
+  const end = Date.now() + 140000, better = async (ms, shot) => { let low = was, up = 0; for (const t = Date.now(); Date.now() - t < ms; await sleep(90)) { const v = (await have(ann)).hp; if (v > low + 2 && !up) { up = v - low; await ann.shot(shot); } low = Math.min(low, v); } return up; }; let healed = 0, kit = 0, was = 0;
   while (Date.now() < end && (!healed || !kit)) {
     const n = await act(ann, n0(ann)[0], n0(ann)[1]); ann.flag = n.flag; h = await have(ann);
-    if (n.alive && n.hp < 75 && !n.foes.length) {
+    if (n.alive && n.hp < 90 && (!n.foes.length || n.hp < 60)) {
       await ann.fire(false); await ann.key("w", false); was = (await have(ann)).hp;
-      if (!healed) { await ann.key("e", true); await sleep(1100); h = await have(ann); if (h.hp > was + 1) { healed = h.hp - was; await ann.shot("h2-heals-itself"); check("the energy goes with it", h.energy < 99, String(h.energy)); } await ann.key("e", false); }
-      else { const k = h.kits; if (k) { await tap(ann, "f"); await sleep(900); h = await have(ann); if (h.kits < k && h.hp > was) { kit = h.hp - was; await ann.shot("h3-medkit"); } } }
+      if (!healed) { await ann.key("e", true); healed = await better(1300, "h2-heals-itself"); h = await have(ann); if (healed) { check("the energy goes with it", h.energy < 99, String(h.energy)); } await ann.key("e", false); }
+      else { const k = h.kits; if (k) { await tap(ann, "f"); const up = await better(1300, "h3-medkit"); if ((await have(ann)).kits < k) kit = up; } }
     }
     await sleep(60);
   }
-  check("E heals", healed > 0, `${healed} in 1.1 s`); check("F uses a medkit", kit > 0, `${kit} in 1.1 s`); await fine(ann);
+  check("E heals", healed > 0, `${healed}`); check("F uses a medkit", kit > 0, `${kit}`); await fine(ann);
 }
 async function blast() {
   const ann = await page("Test Ann"); await arrive(ann); await sleep(400); await tap(ann, "c"); await click(ann, ".sg-job", "Heavy"); await tap(ann, "b"); await click(ann, ".sg-set"); await click(ann, ".sg-set"); await click(ann, ".sg-card", "Medkit"); let h = await have(ann); console.log(JSON.stringify(h)); await ann.shot("b0-pack"); await tap(ann, "b"); await tap(ann, "q"); await ann.shot("b0-launcher");

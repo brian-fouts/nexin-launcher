@@ -293,7 +293,7 @@ our *proposal*:
   add (*default*). Strafing slows just as much, so an overloaded soldier can hardly dodge (*default*).
 - **Too far over** you can't move at all (owner): from 50% over the limit (*default*). You can still aim, shoot and
   drop things (*default*).
-- Using up ammo and consumables makes you lighter, and you can drop anything (*default*).
+- Using up ammo and consumables makes you lighter, and in a safe area you can leave anything behind (*default*). You only get heavier in the shop, so nobody gets stuck out in the field.
 - The HUD always shows your weight and limit. The shop shows what you would weigh before you buy, and warns when that
   would slow or stop you, but lets you buy it (*default*).
 - Changing to a class with a lower limit keeps your gear, so you may need to leave some behind (*default*).
@@ -305,13 +305,13 @@ our *proposal*:
 - A team that holds **all of them** for a set time wins at once. With 1 flag: take it and keep it.
 - The map has 5 bases whatever the setting (*default*). With 1 flag it always starts in the most central base; more flags
   start in the other bases in a fixed order.
-- The set time is `30 + 3 x members` s: 33 s alone, 60 s for a team of 10, counting the team's largest size in the last 5 minutes (*default*, tuned later). The flag can first be taken after 20 s; 90 s once the shop exists (*default*). Dropping or losing a flag: see Rules: carrying a
+- The set time is `30 + 3 x members` s: 33 s alone, 60 s for a team of 10, counting the team's largest size in the last 5 minutes (*default*, tuned later). The flag can first be taken after 20 s, with the shop too (*default*; why: open decision 12). Dropping or losing a flag: see Rules: carrying a
   flag.
 - The HUD shows everyone the count and which team it is for as soon as it starts (*default*).
 - After **20 minutes** the match ends. Whoever has more flags wins (with 1 flag, whoever has it), counting only flags held for
   at least 10 s, so a last-second grab can't undo the match (*default*); if equal, whoever held flags longest in total;
   if still equal, a draw (*default*).
-- The flag unlocks 1:30 into the match, so everyone can shop first (*default*).
+- The flag unlocks 20 s into the match: enough to buy the ready-made set with one click and walk to the centre (*default*).
 - Other maps can have their own way to win.
 
 ## Rules: maps and modes
@@ -371,13 +371,19 @@ None of these holds up the first steps.
 | 2 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
 | 3 | **How many bots?** | taken 2027-01-02: bots fill up to 12 soldiers, in their own teams of 2 or 3, never in yours; the host picks 0 to 24 and how good they are (easy, normal, hard) | when he has played |
 | 4 | **Lobby:** 4 squads of 3 for 12 people; with 20 or more we need more squads | as it is; who joins a running match plays alone | step 8 |
-| 5 | **Ammo** | the rifle holds 30 and takes 2 s to load; magazines never run out until there is a shop | step 4 |
+| 5 | **Ammo** | taken 2027-01-02: magazines run out, the pistol never does. Every gun you carry, bought ones too, gets its first magazines back for nothing when you come back and in a safe area. Extra ones cost money and stay used | when he has played |
 | 6 | **Safe areas** | nobody shoots in or out, you heal 25 a second, and keys 1 to 4 pick where you come back | when he has played |
 | 7 | **Sprint** | straight ahead only, 35% faster, 5 s of energy, no shooting, not with the flag | when he has played |
 | 8 | **Somebody's connection drops** | the soldier stands still for 10 s and is then gone; whoever comes back gets the same team and score; nobody else, bots included, gets into that team meanwhile | when he has played |
 | 9 | **Several flags:** with one flag each, a team of 3 could never hold 4 or 5 | taken 2027-01-02: one soldier can carry any number, as slow as with one and without sprinting. Dying, leaving or entering a safe area drops them all, a step apart | when he has played |
 | 10 | **Flags at a safe area** | a dropped flag comes to rest at least 2 m from any safe area, and nobody inside can touch one | when he has played |
 | 11 | **The game open in two tabs** | the newest plays, the older one stops and says so | when he has played |
+| 12 | **The flag's wait at the start** | stays **20 s**. 90 s were meant for shopping, but one click buys a good set at second 0 and the centre is 7 s away (9 for a heavy): the other 80 s would be waiting, and with no built defences yet there is nothing to do in them. Looked at again with turrets (step 5) | step 5 |
+| 13 | **Money at the start** | 400 instead of 300, so that the first ready-made set of each class can be bought at once: more money rather than less | when he has played |
+| 14 | **Where you choose your class** | a popover of its own (key C), beside the shop (key B), since you asked for that split in Capture the Flag. Neither ever opens by itself; the status box says which key. Everybody starts as a rifleman | when he has played |
+| 15 | **No money back** | what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
+| 16 | **Choosing where you come back** | a click on the small map, or keys 1 to 4. The four tiles it had are now your second gun, grenades, medkits and the shop | when he has played |
+| 17 | **Large guns** | you carry one (assault or battle rifle, or the machine gun); launcher, shotgun and submachine gun come on top | when he has played |
 
 ## Plan v1
 
@@ -418,7 +424,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 
 ### Left by the review of step 3
 
-- **With step 4:** count crashed rooms and dropped messages, with a Grafana panel; run G1 again on a Pi.
+- ~~With step 4: count crashed rooms and dropped messages, with a Grafana panel~~ done 2027-01-02. **Still open:** run G1 again on a Pi (only ever at home).
 - **Before the map first changes:** the page compares the map file's hash with the server's, so old maps have to stay, by hash, while old servers run.
 - **With step 8:** a limit on Siege matches in one pod: about 3 full ones fill the thread they share.
 
@@ -430,6 +436,20 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - 14 matches of bots: 2 to 20 minutes, 2 of them to the limit, about 20 deaths a minute, the flag changing hands every 10 to 25 seconds.
 - With several flags (12 bots, 18 matches each): a team holds all 3 long enough in 14 of 18 matches, all 5 in 12 of 18; the rest go to the time limit.
 - **For the owner to judge:** whether slow bullets feel right, and whether a match that bots win within a minute or two is too short.
+
+### Step 4 as built (2027-01-02)
+
+- Three classes, seven guns, grenades, rockets, medkits, three kinds of armour, carried weight, money and a shop, by the numbers of the balance doc. Rules and prices sit in
+  `siege_data.py`; the page gets them from there (`siegeGear.json`), so each number exists once.
+- **First minute:** the status box says "Press B: one click buys all you need". The green button on top of the shop does: combat armour, 2 grenades and a medkit for the rifleman, the
+  rocket launcher for the heavy, combat armour and a medkit for the medic, each within the start money and the class's limit. After that it offers the next useful thing.
+- **Weight:** a third meter says "49 / 35 kg" and turns rust red, the status box says "Too heavy: 10% speed" or "Too heavy to move". Each card says its kilos, and the line under the cards
+  what you would weigh and how fast you would be before you buy.
+- **Blasts** stop at walls: you are hurt if a straight line reaches your middle or a side. Team-mates are never hurt, you half. Healing works on the living only and pays for enemy damage only.
+- **Bots** buy the same sets with the same money, in the safe area or while dead. A squad has at most one heavy and one medic. Medics go to hurt team-mates, and grenades go only at somebody the bot has seen.
+- Played with `scripts/siege-play.mjs --shop`, `--heal` and `--blast` beside the earlier runs, at 1280x720 and 1920x1080.
+- **Watch first:** the shotgun makes 52% of the kills among bots with 1 flag and 56% with 3 (16 matches each), far over the balance doc's 35%. They fight at the flag, inside its 6 m, and it is their last set. Look again
+  with people before its damage changes.
 
 ### Main risks
 
