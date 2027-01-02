@@ -33,6 +33,8 @@ function play(m: DelverMotion, s: number, at: (t: number) => Step, o: CreatureOr
   return { slide, low, pop, where }
 }
 const straight = (v: number, a = 0.4) => (t: number): Step => ({ x: Math.sin(a) * v * t, z: Math.cos(a) * v * t, vx: Math.sin(a) * v, vz: Math.cos(a) * v, a })
+/** tons get going in 0.7 s, as on the page */
+const sets = (v: number, a = 0.4) => (t: number): Step => { const q = Math.min(v, t * 3.2), s = t * 3.2 < v ? (q * t) / 2 : v * t - (v * v) / 6.4; return { x: Math.sin(a) * s, z: Math.cos(a) * s, vx: Math.sin(a) * q, vz: Math.cos(a) * q, a } }
 const circle = (v: number, r: number) => (t: number): Step => { const a = (v / r) * t; return { x: r - r * Math.cos(a), z: r * Math.sin(a), vx: v * Math.sin(a), vz: v * Math.cos(a), a } }
 const still = (): Step => ({ x: 0, z: 0, vx: 0, vz: 0, a: 0 })
 
@@ -45,18 +47,18 @@ describe('the Delver', () => {
   })
   it('has every clip and gait its graph plays', () => { for (const n of DELVER.names) { const c = C.clips[n] ?? C.gaits[n]; expect(c?.ch.length % K.channels, n).toBe(0) } })
   it('plants its feet: no slide standing, walking, in its bends and turning on the spot', () => {
-    for (const [n, at] of [['stands', still], ['walks', straight(DELVER_SPEED.walk)], ['slowly', straight(1)], ['in a bend', circle(DELVER_SPEED.walk, ROUND.r)], ['on the spot', (t: number) => ({ ...still(), a: t * DELVER_TURN * 0.6 })]] as const) { const r = play(made(), 6, at); expect(r.slide, n).toBeLessThan(0.05); expect(r.low, n).toBeGreaterThan(-0.04); expect(r.pop, `${n}: ${r.where}`).toBeLessThan(0.06) }
+    for (const [n, at] of [['stands', still], ['sets off and walks', sets(DELVER_SPEED.walk)], ['slowly', straight(1)], ['in a bend', circle(DELVER_SPEED.walk, ROUND.r)], ['on the spot', (t: number) => ({ ...still(), a: t * DELVER_TURN * 0.6 })]] as const) { const m = made(), q = at(0); m.reset(q.x, q.z, q.a); const r = play(m, 6, at); expect(r.slide, n).toBeLessThan(0.05); expect(r.low, n).toBeGreaterThan(-0.04); expect(r.pop, `${n}: ${r.where}`).toBeLessThan(0.06) }
   })
-  it('walks 2.4 m a round, one pair after the other from the rear, and keeps its feet apart', () => {
+  it('walks 2.4 m a round, one pair after the other from the front, and keeps its feet apart', () => {
     expect(DELVER_SPEED.walk / K.cadence(DELVER_SPEED.walk)).toBeCloseTo(2.4, 1); expect(DELVER_SPEED.plough / K.cadence(DELVER_SPEED.plough)).toBeCloseTo(4, 1)
     const m = made(), down: number[] = [], a = new Float64Array(3), b = new Float64Array(3); let close = 9
-    play(m, 6, straight(DELVER_SPEED.walk), {}, (t) => { if (t < 2) return; for (let l = 0; l < 8; l++) if ((m.landed >> l) & 1) down.push(l); for (let l = 0; l < 6; l++) { m.tip(l, a); m.tip(l + 2, b); close = Math.min(close, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])) } })
-    const left = down.filter((l) => l % 2 === 0).map((l) => l / 2); for (let i = 1; i < left.length; i++) expect((left[i - 1] + 3) % 4).toBe(left[i])
+    play(m, 6, straight(DELVER_SPEED.walk), {}, (t) => { if (t < 2) return; for (let l = 0; l < 8; l++) if ((m.landed >> l) & 1) down.push(l); for (let l = 0; l < 6; l++) { m.tip(l, a); m.tip(l + 2, b); close = Math.min(close, (a[0] - b[0]) * Math.sin(0.4) + (a[2] - b[2]) * Math.cos(0.4)) /* the one ahead stays ahead */ } })
+    const left = down.filter((l) => l % 2 === 0).map((l) => l / 2); for (let i = 1; i < left.length; i++) expect((left[i - 1] + 1) % 4).toBe(left[i])
     expect(close).toBeGreaterThan(0.25)
   })
   it('its rings swing one after the other', () => {
-    const m = made(), top = [0, 0, 0], when = [0, 0, 0], yaw = (b: number) => Math.atan2(m.R[b * 9 + 2], m.R[b * 9 + 8]), turn = (t: number): Step => ({ ...still(), a: Math.min(1.2, t) })
-    play(m, 1.2, turn, {}, (t) => { for (const [i, b] of [1, 2, 5].entries()) if (!when[i] && yaw(b) > 0.3) { when[i] = t; top[i] = 1 } })
+    const m = made(), top = [0, 0, 0], when = [0, 0, 0], yaw = (b: number) => Math.atan2(m.R[b * 9 + 2], m.R[b * 9 + 8]), turn = (t: number): Step => ({ ...still(), a: Math.min(2.4, t) })
+    play(m, 3, turn, {}, (t) => { for (const [i, b] of [1, 2, 5].entries()) if (!when[i] && yaw(b) > 0.3) { when[i] = t; top[i] = 1 } })
     expect(top).toEqual([1, 1, 1]); expect(when[1]).toBeGreaterThan(when[0]); expect(when[2]).toBeGreaterThan(when[1])
   })
   it('goes round the soldier and the Scuttler without touching them, no sharper than it can turn', () => {

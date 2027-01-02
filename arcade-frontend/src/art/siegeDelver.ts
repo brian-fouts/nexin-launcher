@@ -19,7 +19,7 @@ export const DELVER_SPEED = { walk: 2.25, plough: 7.5 } as const, DELVER_TURN = 
 
 export const DELVER_KIND: CreatureKind = {
   graph: DELVER, channels: 17, legs: 8, leg0: 6, rearLeg: 4, legOn: [1, 1, 1, 1, 2, 2, 5, 5],
-  group: [0, 1, 1, 0, 0, 1, 1, 0], inward: [1, -1, 1, -1, -1, 1, -1, 1], legIn: 1.2, legOut: 1.25, oval: [0.55, 1.9], near: 0.34, far: 1.16, soft: 0.1,
+  group: [0, 1, 1, 0, 0, 1, 1, 0], inward: [1, -1, 1, -1, -1, 1, -1, 1], legIn: 1.5, legOut: 1.5, oval: [0.55, 1.9], near: 0.34, far: 1.16, soft: 0.1,
   footV: (v) => 5 + 3.4 * v,
   cadence: (v) => (v < 2.6 ? 0.36 + 0.257 * v : Math.max(1.03, v / 4)), beat: 0.55, // 2.4 m a round at 2.25 m/s; 4 m when it ploughs
   run: 99, fast: 99, strike: ['brake', 'brake', 'idle'], at: 0,

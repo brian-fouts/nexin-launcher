@@ -311,7 +311,7 @@ export abstract class CreatureMotion {
           if (d > TIDY * big) { go = true; for (let j = 0; j < LEGS; j++) if (!this.planted[j] && K.group[j] !== K.group[l]) go = false }
         }
         if (!go && this.across(l)) { go = true; dur = 0.075 * big; high = 0.085 * big } // it would cross head or shell
-        if (!go && this.reachK[l] > 1.0) { go = true; dur = 0.08 * big; high = 0.07 * big } // the leg can't hold it any longer
+        if (!go && this.reachK[l] > (big > 1 ? 0.965 : 1.0)) { go = true; dur = 0.08 * big; high = 0.07 * big } // the leg can't hold it any longer
         if (go) this.lift(l, dur, high)
       }
       if (!this.planted[l]) {
@@ -331,7 +331,7 @@ export abstract class CreatureMotion {
     HIP[0] = Math.atan2(o[0] * hz - o[1] * hx, o[0] * hx + o[1] * hz) * K.inward[l]; HIP[1] = Math.hypot(hx, hz)
     return (bx / K.oval[0]) ** 2 + (bz / K.oval[1]) ** 2 < 1
   }
-  private across(l: number): boolean { const on = this.seenFromHip(l, this.fx[l], this.fz[l]); return on || HIP[0] > this.kind.legIn || HIP[0] < -this.kind.legOut }
+  private across(l: number): boolean { const on = this.seenFromHip(l, this.fx[l], this.fz[l]); return on || HIP[0] > this.kind.legIn || HIP[0] < -this.kind.legOut || (this.kind.big !== undefined && HIP[1] < this.kind.near) }
   /** On its way: round the hip, never across the body (`round`), and never faster than a leg can go. */
   private swing(l: number, dt: number, tx: number, ty: number, tz: number, round = true): void {
     const K = this.kind, u = this.u[l] = Math.min(1, this.u[l] + dt / this.d[l]), k = u * u * (3 - 2 * u), last = u >= 1
