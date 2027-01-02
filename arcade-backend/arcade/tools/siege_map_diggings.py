@@ -62,7 +62,7 @@ BASES = [
         "###====########====######"], "props": [
         ("crates", 14, 9), ("barricrate", 21, 3), ("crates", 14, 12), ("crates", 20, 16), ("barricrate", 12, 20), ("crates", 20, 20), ("crate", 13, 2),
         ("tanks", 1, 1), ("crates", 5, 3), ("crates", 7, 9), ("barricrate", 1, 15), ("crates", 7, 14), ("crate", 8, 21)]},
-    {"id": "east-nest", "name": "Split Silo", "landmark": "the ore silo in two halves", "mark": (8, 15, 12, 4), "at": (73, 38), "middle": (13, 12),
+    {"id": "east-nest", "name": "Split Silo", "landmark": "the ore silo in two halves", "mark": (8, 15, 12, 4), "at": (73, 26), "middle": (13, 12),
      "core": (20, 4), "mouths": [(4, 20), (21, 20), (8, 5)], "doors": [(0, 13, 1, 6), (10, 23, 4, 1), (0, 3, 1, 4), (12, 0, 4, 1)], "plan": [
         "############====#########",
         "#;;;;;;;;;;;;;;;;;;;;;;;#",
@@ -90,7 +90,7 @@ BASES = [
         "##########====###########"], "props": [
         ("crates", 8, 11), ("crates", 15, 11), ("barricrate", 7, 16), ("crates", 8, 22), ("crates", 16, 22), ("crates", 22, 11), ("crate", 1, 11),
         ("crates", 4, 2), ("crates", 10, 9), ("barricrate", 12, 5), ("tanks", 17, 1), ("crates", 22, 7), ("barricrate", 23, 1)]},
-    {"id": "north-nest", "name": "Leaning Drill", "landmark": "the drill tower", "mark": (17, 16, 4, 4), "at": (37, 2), "middle": (13, 14),
+    {"id": "north-nest", "name": "Leaning Drill", "landmark": "the drill tower", "mark": (17, 16, 4, 4), "at": (31, 2), "middle": (13, 14),
      "core": (15, 3), "mouths": [(4, 5), (22, 5), (10, 9)], "doors": [(10, 23, 6, 1), (0, 13, 1, 6), (26, 14, 1, 4)], "plan": [
         "###########################",
         "#......#,,,,,,,,,,,#......#",
@@ -142,14 +142,28 @@ PAD = (42, 90, 16, 10)
 EXITS = [(42, 94, 1, 4), (57, 94, 1, 4)]  # besides the two doorways into the yard
 EDGE = [(k, x, y) for x in (42, 57) for k, y in (("barricrate", 90), ("barricrate", 92), ("barricrate", 98))]
 # metal over the earth, x, y, w, h: the trunk, then to the west nest and on to the north nest, to the east nest, and into the workshop
-CAUSEWAY = [(48, 62, 5, 10), (30, 62, 18, 5), (30, 16, 5, 46), (27, 47, 3, 5), (35, 16, 2, 5), (53, 62, 18, 5), (66, 52, 5, 10), (71, 52, 2, 5), (64, 67, 5, 5)]
-HOLES = {"west": (21, 72), "north": (63, 57), "east": (79, 71)}
-CRATES = {"west": (28.5, 47.65), "east": (71.5, 52.65), "north": (45.9, 27.5)}  # ammo: the middles, as the artist set them, just outside each nest's car gate
+CAUSEWAY = [(48, 62, 5, 10), (30, 62, 18, 5), (30, 29, 5, 33), (24, 29, 6, 5), (24, 15, 5, 14), (29, 15, 2, 5), (27, 47, 3, 5),
+            (53, 62, 18, 5), (66, 39, 5, 23), (71, 39, 2, 5), (64, 67, 5, 5)]
+HOLES = {"west": (21, 72), "north": (63, 57), "east": (77, 62)}
+CRATES = {"west": (28.5, 47.65), "east": (71.5, 40.65), "north": (39.9, 27.5)}  # ammo: the middles, as the artist set them, just outside each nest's car gate
 GENERATOR = (50, 81)  # the middle of its 4 x 3 m, in front of its stack
-PILLARS = [(44, 68), (57, 68), (60, 60), (43, 58), (34, 70), (32, 80), (25, 76), (74, 68), (77, 77), (26, 66)]
-# the corners nobody needs are closed by a ridge of boulders
-RIDGE = [c for k in [*range(0, 25, 3), 26] for c in ((2 + k, 28 - k), (97 - k, 28 - k))] + [c for k in [*range(0, 22, 3), 23] for c in ((2 + k, 74 + k), (97 - k, 74 + k))]
-GEAR = [("crates", 37, 57), ("barricrate", 28, 54), ("crates", 71, 59), ("barricrate", 36, 30), ("barricrate", 37, 79), ("crates", 62, 88), ("tanks", 66, 88)]
+PILLARS = [(44, 68), (57, 68), (60, 60), (43, 58), (34, 70), (32, 80), (25, 76), (74, 68), (82, 66), (26, 66)]
+
+
+def chain(*points) -> list:
+    """Boulders shoulder to shoulder along this line."""
+    out = []
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        k = max(1, round(math.dist((x0, y0), (x1, y1)) / 3.6))
+        out += [(round(x0 + (x1 - x0) * i / k), round(y0 + (y1 - y0) * i / k)) for i in range(k + 1)]
+    return list(dict.fromkeys(out))
+
+
+# the corners nobody needs are closed by a ridge of boulders: straight ones in the west, the eastern ones each in a bend of its own
+RIDGE = ([(2 + k, 28 - k) for k in [*range(0, 25, 3), 26]] + [(2 + k, 74 + k) for k in [*range(0, 22, 3), 23]]
+         + chain((76, 1), (83, 4), (88, 12), (97, 16)) + chain((97, 83), (91, 88), (90, 93), (84, 97)))
+GEAR = [("crates", 37, 57), ("barricrate", 28, 54), ("crates", 72, 57), ("barricrate", 37, 33), ("barricrate", 37, 79), ("crates", 62, 88), ("tanks", 66, 89)]
+NO_TWIN = [(65, 44), (65, 45), (92, 2), (91, 1), (91, 0), (90, 0), (94, 77), (93, 76), (95, 7), (94, 6), (98, 1), (99, 1), (81, 78), (90, 80), (98, 75)]  # where a boulder would stand just as its twin does across the map
 FOOT = {"generator": (4, 3), "mouth": (2, 2), "core": (3, 3), "crate": (1, 1)}  # metres they will fill once the mode stands them there
 HEAR = 4  # m from a doorway without soft earth (section 4)
 
@@ -201,6 +215,7 @@ def build() -> dict:
     for k, c in CRATES.items():
         names[f"{k} crate"] = c
         clear += around([int(v) for v in c], 2)
+    clear += NO_TWIN
     s.rocks_between(doors + [list(e) for e in EXITS], roads=[], gear=GEAR, shoulders=[], ridge=RIDGE, pillars=PILLARS, clear=clear, twin=False)
     return {
         "id": ID, "name": "The Diggings", "size": N, "landscape": 28, "cells": pack(WALL if c == KERB else c for c in s.c),

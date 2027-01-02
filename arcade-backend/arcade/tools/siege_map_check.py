@@ -48,6 +48,22 @@ def within(dx, dy, reach) -> bool:
     return d <= reach[0] and abs(dy) <= reach[1]
 
 
+TURNS = {"a quarter turn": (0, -1, 1, 0), "a half turn": (-1, 0, 0, -1), "three quarter turns": (0, 1, -1, 0),
+         "a mirror, left for right": (-1, 0, 0, 1), "a mirror, top for bottom": (1, 0, 0, -1)}
+
+
+def nearest_copy(places, centres, own=True, turns=tuple(TURNS)) -> tuple:
+    """(metres, which turn, about which centre, from which place, near which): how near these come to one of themselves once the map is turned
+    or mirrored. A place on a mirror's line comes back to itself; that counts as well, unless `own` is False."""
+    return min((math.hypot(cx + a * (x - cx) + b * (y - cy) - u, cy + c * (x - cx) + e * (y - cy) - v), turn, (cx, cy), (x, y), (u, v))
+               for cx, cy in centres for turn in turns for a, b, c, e in [TURNS[turn]] for x, y in places for u, v in places if own or (x, y) != (u, v))
+
+
+def twins(rocks, size, near=1.5) -> int:
+    """How many boulders have another standing where they would in a mirror, left for right."""
+    return sum(any(math.hypot(size - x - a, y - b) <= near for a, b, *_ in rocks) for x, y, *_ in rocks)
+
+
 class Check:
     def __init__(self, m):
         self.m, self.n = m, m.size

@@ -232,7 +232,8 @@ Push loads rose (0.75, 0.75, 0.76), so surges 2 and 3 and the Delver came down (
 |---|---|
 | Playable | 100 x 100 m, 24 m or more of rock outside (the first map's sizes and wall kit) |
 | Camp, south (0, -36) | safe pad, workshop with a bay, **generator in an open yard 20 x 16 m**. 3 entrances: two 4 m doorways, one 6 m gate north |
-| Nests | west (-36, 0), east (36, 0), north (0, 36); walk from camp 59, 62 and 86 m: 11.4, 12.1 and 17.4 s for a rifleman |
+| Nests | west (-36, 0), east (36, 12), north (-6, 34); walk from camp 59, 69 and 86 m: 11.4, 13.5 and 17.3 s for a rifleman |
+| **No symmetry** (owner) | mirrored or turned by half about the middle, every nest is at least 10 m from any other; the surge holes too, turned by a quarter as well. At most 10% of the boulders have another within 1.5 m of their mirror place |
 | Each nest | open yard with 2 mouths the car can reach; a hall with the third mouth and the core, 2 or more doorways, no car |
 | Ammo crates | one at each nest, 3 in all, on metal just outside its car gate (north nest: the south one). Within 2 m of it you get what "Fill up ammo" in the shop does: same price, same standard, and by itself if "Buy ammo when I come back" is on. Bots use it too. It sells nothing else, is no safe area, and creatures leave it alone |
 | Centre (0, 0) | broken hall with 4 doorways: the short way north, good for holding, dangerous to cross |
@@ -258,11 +259,13 @@ until the mode exists (H1), then it moves to `MAPS`.
 | From the safe area to | Shortest | By metal only |
 |---|---|---|
 | west nest | 59 m, 11.4 s | 15 m longer |
-| east nest | 62 m, 12.1 s | only to the strip inside its gate, and from there into the hall; the rest of the yard is earth |
-| north nest, through the Wheelhouse | 86 m, 17.4 s | 18 m longer |
+| east nest | 69 m, 13.5 s | only to the strip inside its gate, and from there into the hall; the rest of the yard is earth |
+| north nest, through the Wheelhouse | 86 m, 17.3 s | 22 m longer |
 
 - **First seconds:** the generator after 2.8 s, the workshop after 3.9 s, the first pack wakes after less than 4 s of walking.
-- **Surge holes** west, north, east: 33, 28 and 33 m from the generator, more than 20 m from the safe area and never seen from it.
+- **Surge holes** west (21, 72), north (63, 57), east (77, 62): 32, 29 and 34 m from the generator, more than 20 m from the safe area and never seen from it.
+- **No mirror image:** the east nest lies 12 m further north than the west one and the north nest 6 m west of the middle; the eastern ridges bend, the
+  western ones are straight. 8 of 110 boulders have a twin (54 of 115 before). The camp, the west nest, the west and the north hole are where they were.
 - **Creatures:** something 3 m wide gets from every hole and mouth to the generator, every mouth and every core, also with all of them built; the
   Delver without entering a hall. Nobody can stand outside the safe area where creatures can't come. Closing one way into the yard makes their
   way at most 15 m longer, so barricades steer them.
@@ -283,7 +286,7 @@ until the mode exists (H1), then it moves to `MAPS`.
 **What the art set lacks.** It can be drawn today: the page's map drawing passes all its checks on it except the landmarks. Missing:
 - **Ground:** soft earth, clearly different from firm ground; an edge for metal laid over it (causeways are the kit's grey floor for now).
 - **To hit** (4 damage steps each): generator 4 x 3 m, mouth 2 x 2 m with a collapsed state, core 3 x 3 m; a surge hole with 15 s of digging.
-- **Ammo crate,** one model, told from a plain crate at a glance. Its places are in the map file (`names`, "west crate" and so on): (28.5, 47.65) west, (71.5, 52.65) east, (45.9, 27.5) north, as the artist set them.
+- **Ammo crate,** one model, told from a plain crate at a glance. Its places are in the map file (`names`, "west crate" and so on): (28.5, 47.65) west, (71.5, 40.65) east, (39.9, 27.5) north, as the artist set them, moved with their nests.
 - **Landmarks,** plain wall blocks for now: generator stack 4 x 3, crane 6 x 2, two silo halves 4 x 4, drill tower 4 x 4, conveyor wheel 6 x 6.
 - **Rock pillar** 2 x 2 m that is unlike a boulder: now a small round one. And posts at the ends of a 6 m gate.
 
