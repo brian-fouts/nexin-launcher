@@ -324,7 +324,8 @@ Owner's words: [Owner answers](#owner-answers), 2027-01-02. Numbers and sums: ba
 3. Nothing behind more than 2 m of smoke is in any message: people, turrets' aims, bots' knowledge, the scope.
 4. Nobody at full health dies of one cloud. Two clouds hurt as one.
 5. A flung grenade hurts its thrower for 39 or more if pulsed 1.0 s after a throw from 5, 6.5 or 8 m and he stands still; pulsed at 1.4 s it still hurts who pulsed. At 180 ms delay a bullet seen 2 to 5 m away is caught.
-6. In 24 bot matches: grenades 20 to 30% of the kills, smoke at most 5% of that; 40 to 60% of the damage to built things by frags; own-side kills under 5%; every turret still makes its engineer's side win a fight more often than without.
+6. In 24 bot matches: grenades 20 to 30% of the kills, smoke at most 5% of that; 50 to 85% of the damage to built things by frags; own-side kills under 5%; a finished turret
+   with an enemy in its reach takes 120 health from enemies on average (one man), and teams hold a flag at least 1.2 times as long with a turret within 12 m as without.
 
 **Who makes what:** game-dev all numbers, sight through smoke, the pulse, bots, texts. Artist: as the art guide says, its bench values hold (3.5 m, 10 s, 1 s, 2 m; 3 m all round). cto: cost of sight through clouds; 24 clouds at most, the oldest goes first.
 If the art takes longer, the frag's numbers and the damage to built things can go live first.

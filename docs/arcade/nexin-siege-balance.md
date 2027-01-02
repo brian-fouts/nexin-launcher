@@ -480,13 +480,14 @@ A frag thrown to 1 m before you, flung when it has been under way for so long. D
 - **Against somebody with a charge:** throw two, 0.7 s apart (the pulse lasts 0.2 s); throw off a wall, so that it lands late and "straight away from you" isn't toward you; fire a rocket to make him use it; smoke, since a cloud that stands can't be flung; the blade; or throw and step aside.
 - One charge a life (a heavy two) against the 2 or 3 grenades each enemy lands with: it wins a moment, not the fight, and is worth keeping for the right one.
 
-**Sets** (`SETS`): rifleman: combat armour, frags up to 5, medkit (380). Heavy: launcher. Medic: combat armour, medkits up to 3, smoke up to 2 (370). Engineer: as now; from 7c combat armour and the gun turret plan (400). Infiltrator: smoke 1, medkit (70).
+**Sets** (`SETS`): rifleman: combat armour, frags up to 5, medkit (380). Heavy: launcher. Medic: combat armour, medkits up to 3, smoke up to 2 (370). Engineer: as now, with the barricade at 2 kg instead of 4, so that all of it weighs 35; from 7c combat armour and the gun turret plan (400). Infiltrator: smoke 1, medkit (70).
 
-**Shares to aim for:** grenades 20 to 30% of the kills (14% now), no gun over 35%. Of the damage to built things: frags 40 to 60%, rockets 20 to 35%, bullets under 15%.
+**Shares to aim for:** grenades 20 to 30% of the kills (14% now), no gun over 35%. Of the damage to built things: frags 50 to 85% (the owner: how you damage most of it; 60 to 82% measured among bots), bullets under 15%, rockets the rest.
 
 | Watch first | If so |
 |---|---|
 | Nobody gets into a room with turrets: holds over 40 s on average | turret health 200, before anything else |
+| A turret takes under 120 health from enemies, or holds with one are under 1.2 times as long | turret health 250 -> 375: four frags instead of three |
 | Grenades over 30% of the kills | 3 at most of each instead of 6, then price 30; never less damage |
 | Most people die with their charge unused | bots and tips first; then a second charge for everyone is the owner's call |
 | More than 5% of kills are on the own side | the log line in red first, then half damage to the team; the owner decides |
