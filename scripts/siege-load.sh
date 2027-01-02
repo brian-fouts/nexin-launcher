@@ -107,14 +107,17 @@ YAML
     k wait -n $NS --for=condition=Ready pod --all --timeout=300s
     "$0" copy ;;
   copy)
-    test=$(docker images --format '{{.Repository}}:{{.Tag}}' nexin-test/arcade-backend | head -1)
     packs=$(mktemp); trap 'rm -f "$packs"' EXIT
-    "$ROOT/scripts/queue.sh" run --name "siege-load: packages" -- docker run --rm --network none --entrypoint sh "$test" -c \
-      'python --version >&2; tar -cf - -C /usr/local/lib/python3.*/site-packages .' > "$packs"
     for p in $(k get pods -n $NS -o name); do
       COPYFILE_DISABLE=1 tar --no-xattrs -C "$ROOT" --exclude __pycache__ --exclude tests -cf - arcade-backend sdk/python/nexin_game |
         k exec -i -n $NS $p -- sh -c 'rm -rf /tmp/src && mkdir -p /tmp/src && tar -xf - -C /tmp/src'
-      k exec -i -n $NS $p -- sh -c 'python --version; mkdir -p /tmp/packs && tar -xf - -C /tmp/packs' < "$packs"
+      k exec -n $NS $p -- test -e /tmp/packs/done && continue
+      if [[ ! -s "$packs" ]]; then
+        test=$(docker images --format '{{.Repository}}:{{.Tag}}' nexin-test/arcade-backend | head -1)
+        "$ROOT/scripts/queue.sh" run --name "siege-load: packages" -- docker run --rm --network none --entrypoint sh "$test" -c \
+          'python --version >&2; tar -cf - -C /usr/local/lib/python3.*/site-packages .' > "$packs"
+      fi
+      k exec -i -n $NS $p -- sh -c 'python --version; mkdir -p /tmp/packs && tar -xf - -C /tmp/packs && touch /tmp/packs/done' < "$packs"
     done ;;
   run)
     people=${2:?people}; bots=${3:?bots}; scene=${4:?scene}; shift 4
