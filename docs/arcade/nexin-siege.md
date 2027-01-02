@@ -304,7 +304,7 @@ our *proposal*:
 - A team that holds **all of them** for a set time wins at once. With 1 flag: take it and keep it.
 - The map has 5 bases whatever the setting (*default*). With 1 flag it always starts in the most central base; more flags
   start in the other bases in a fixed order.
-- The set time is 60 s (*default*, tuned later). Dropping or losing a flag: see Rules: carrying a
+- The set time is `30 + 3 x members` s: 33 s alone, 60 s for a team of 10, counting the team's largest size in the last 5 minutes (*default*, tuned later). The flag can first be taken after 20 s; 90 s once the shop exists (*default*). Dropping or losing a flag: see Rules: carrying a
   flag.
 - The HUD shows everyone the count and which team it is for as soon as it starts (*default*).
 - After **20 minutes** the match ends. Whoever has more flags wins (with 1 flag, whoever has it), counting only flags held for
@@ -366,7 +366,7 @@ None of these holds up the first steps.
 
 | # | Decision | What we do until then | Needed by |
 |---|---|---|---|
-| 1 | **Should small teams need less time with the flag?** With 60 s for all, someone alone wins about 1 match in 200 to 300 against teams of 10 (by formula, with assumed hold times). `30 + 3 x members` seconds makes that about 1 in 40 to 60 | 60 s for all | step 8 |
+| 1 | **Should small teams need less time with the flag?** With 60 s for all, someone alone wins about 1 match in 200 to 300 against teams of 10 (by formula, with assumed hold times). `30 + 3 x members` seconds makes that about 1 in 40 to 60 | **Taken 2027-01-02, owner away: `30 + 3 x members` s** (33 s alone, 60 s for a team of 10), by the team's largest size in the last 5 minutes. He can turn it back | step 3 |
 | 2 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
 
 ## Plan v1
