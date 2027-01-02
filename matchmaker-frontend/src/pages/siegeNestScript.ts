@@ -6,7 +6,7 @@ export const SCUTTLER_ACTIONS = ['climb', 'bite', 'gnaw', 'look', 'hit', 'death'
 export type NestAction = (typeof SCUTTLER_ACTIONS)[number]
 export const SCUTTLER_LABELS: Record<string, string> = { walk: 'Walk, 2 m/s', trot: 'Half speed, 5 m/s', run: 'Full speed, 7 m/s', stop: 'Run and stop', spin: 'Turn on the spot', pack: 'A pack of 20', idle: 'Stand', climb: 'Climb out of its hole', bite: 'Bite, with its warning', gnaw: 'Gnaw at a crate', look: 'Search', hit: 'Get hit', death: 'Die, hit from the front', fall: 'Die, hit from behind' }
 /** s each button lasts */
-export const ACTION_S: Record<NestAction, number> = { climb: 2.6, bite: 1.8, gnaw: 4, look: 4.8, hit: 2.2, death: 6, fall: 6 }
+export const ACTION_S: Record<NestAction, number> = { climb: 2.6, bite: 2.2, gnaw: 4, look: 4.8, hit: 2.2, death: 6, fall: 6 }
 export const SPEED = { walk: 2, trot: 5, run: 7 } as const
 
 export type Mover = { x: number; z: number; vx: number; vz: number; face: number }

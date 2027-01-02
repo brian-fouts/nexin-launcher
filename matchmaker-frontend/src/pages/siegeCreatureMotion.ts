@@ -6,7 +6,7 @@
 // Out: one 3 x 4 matrix a bone, for a texture. Nothing is allocated while it runs.
 import { AnimFsm, type AnimGraph } from './animGraph'
 
-export const LEGS = 6, CH = 18
+export const LEGS = 6, CH = 19
 type ClipData = { dur: number; loop?: boolean; ch: number[]; steps?: number[][]; tuck?: number[]; fold?: number[][]; shake?: number }
 type GaitData = { ch: number[]; n: number; on: number[]; len: number; lift: number; feet: number[][] }
 export type CreatureClips = { channels: string[]; rig: { bones: string[]; parent: number[]; rest: number[]; coxa: number; femur: number; tibia: number; legs: string[]; foot: number[][]; fold: number[][]; fallen: number[][] }; hole: number; gaits: Record<string, GaitData>; clips: Record<string, ClipData> }
@@ -25,9 +25,15 @@ export const STAND = 0.3, RUN = 3.4
 export const TURN = 11, TURN_AT = 0.3
 /** m: a standing foot this far from its place steps back to it */
 const TIDY = 0.06
+/** rad: a foot stands at most this far off its leg's rest direction, toward the body's middle line and away from it; it swings a little wider */
+export const LEG_IN = 0.78, LEG_OUT = 1.05
+/** half width and length of the oval round shell and head that no foot stands in, and m/s a swinging foot may go: this much, and more the faster it runs */
+export const OVAL = [0.245, 0.40] as const, FOOT_V = (v: number) => 8 + 1.35 * v
+/** m: the pincers, drawn in under the head; rad: wide open */
+const JAW_IN = 0.165, JAW_WIDE = 0.62
 const A_MAX = 60
 // where the curves are in a clip's row
-const BX = 0, BY = 1, BZ = 2, BP = 3, BW = 4, BR = 5, RP = 6, RY = 7, HP = 8, HY = 9, HR = 10, JAW = 11, FP = 12, FS = 13, FD = 14, SA = 15, SB = 16, SPLIT = 17
+const BX = 0, BY = 1, BZ = 2, BP = 3, BW = 4, BR = 5, RP = 6, RY = 7, HP = 8, HY = 9, HR = 10, JAW = 11, FP = 12, FS = 13, FD = 14, SA = 15, SB = 16, SPLIT = 17, JOUT = 18
 // bones, in the rig's order
 const ROOT = 0, BODY = 1, REAR = 2, HEAD = 3, JAW_L = 4, FEEL_L = 6, SLAB_A = 8, SLAB_B = 9, LEG0 = 10
 const GROUP = [0, 1, 1, 0, 0, 1] // the two threes of a walk
@@ -125,7 +131,7 @@ export class CreatureMotion {
   private seen = new Float64Array(LEGS * 3) // where each foot was last drawn
   private c = new Float64Array(CH); private was = new Float64Array(CH); private gap = new Float64Array(CH); private gapT = 1; private gapS = 0.1
   private biting = false; private dieClip: 'die_front' | 'die_back' | null = null; private clipX = 0; private clipZ = 0; private clipYaw = 0
-  private hitT = 9; private hitClip: ClipData; private hitSide = 0
+  private hitT = 9; private hitClip: ClipData; private hitSide = 0; private hitK = 1
   private by = 0.3; private vy = 0; private ay = 0; private leanP = 0; private leanR = 0
   private sFp = new Spring(); private sFl = new Spring(); private sFr = new Spring(); private sRy = new Spring(); private sRp = new Spring(); private sHy = new Spring(); private sA = new Spring(); private sB = new Spring()
   private reachK = new Float64Array(LEGS)
@@ -152,7 +158,8 @@ export class CreatureMotion {
   bite(): void { if (!this.dead) this.biting = true }
   hit(dx: number, dz: number): void {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw)
-    this.hitClip = this.rig.clips.clips[dx * s + dz * c > 0 ? 'hit_back' : 'hit_front']; this.hitSide = clamp(dx * c - dz * s, -1, 1); this.hitT = 0
+    const front = dx * s + dz * c <= 0; this.hitClip = this.rig.clips.clips[front ? 'hit_front' : 'hit_back']; this.hitK = front && this.speed < STAND ? 2 : 1; // nothing else moves then: it must still be seen
+    this.hitSide = clamp(dx * c - dz * s, -1, 1); this.hitT = 0
   }
   die(dx: number, dz: number): void { if (this.dead) return; this.dead = true; this.dieClip = dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw) > 0 ? 'die_back' : 'die_front' }
   /** it lies still: it need not be worked out again */
@@ -182,7 +189,7 @@ export class CreatureMotion {
     const f = this.fsm, g = this.graph, name = this.state
     let goal: string
     if (this.dieClip) goal = this.dieClip
-    else if (this.biting) { goal = 'settle'; if (name === 'settle') this.biting = false }
+    else if (this.biting) { goal = v > STAND && name !== 'crouch' && name !== 'hop_bite' && name !== 'settle' ? 'brake' : 'settle'; if (name === 'settle') this.biting = false } // no warning before it stands still
     else if (name === 'crouch' || name === 'hop_bite') goal = 'settle' // once begun it runs to its end
     else if (v > STAND) goal = (along < -9 && v < 6.9) || (name === 'brake' && along < -3) ? 'brake' : v > (name === 'run' ? RUN - 0.6 : RUN) ? 'run' : 'walk'
     else goal = o.gnaw ? 'gnaw' : go ? (off > 0 ? 'turn_l' : 'turn_r') : o.look ? 'look' : 'idle'
@@ -200,7 +207,7 @@ export class CreatureMotion {
     this.gapT += dt
     const k = 1 - smooth(this.gapT, 0, this.gapS)
     if (k > 0) for (let j = 0; j < CH; j++) this.c[j] += this.gap[j] * k
-    if (this.hitT < this.hitClip.dur) { const h = this.hitClip; sample(h, h.ch.length / CH - 1, this.hitT / h.dur, false, B); for (let j = 0; j < CH; j++) this.c[j] += B[j]; this.c[BX] += this.hitSide * 0.35 * Math.abs(B[BZ]); this.c[BR] -= this.hitSide * 1.2 * B[BR]; this.hitT += dt }
+    if (this.hitT < this.hitClip.dur) { const h = this.hitClip; sample(h, h.ch.length / CH - 1, this.hitT / h.dur, false, B); for (let j = 0; j < CH; j++) this.c[j] += B[j] * this.hitK; this.c[BX] += this.hitSide * 0.35 * Math.abs(B[BZ]); this.c[BR] -= this.hitSide * 1.2 * B[BR]; this.hitT += dt }
     this.feet(dt, gait, beat)
     this.pose(dt)
     this.first = false
@@ -232,7 +239,7 @@ export class CreatureMotion {
       for (let l = 0; l < LEGS; l++) {
         const i = this.stepAt[l]
         if (i < 0 || this.planted[l]) continue
-        const q: number[] = clip.steps[i]; this.swing(l, dt, this.clipX + q[3] * c + q[5] * n, q[4], this.clipZ - q[3] * n + q[5] * c)
+        const q: number[] = clip.steps[i]; this.swing(l, dt, this.clipX + q[3] * c + q[5] * n, q[4], this.clipZ - q[3] * n + q[5] * c, false)
       }
       return
     }
@@ -248,6 +255,7 @@ export class CreatureMotion {
           const c = Math.cos(yaw), n = Math.sin(yaw), d = Math.hypot(this.fx[l] - this.x - rx * c - rz * n, this.fz[l] - this.z + rx * n - rz * c)
           if (d > TIDY) { go = true; for (let j = 0; j < LEGS; j++) if (!this.planted[j] && GROUP[j] !== GROUP[l]) go = false }
         }
+        if (!go && this.across(l)) { go = true; dur = 0.075; high = 0.085 } // it would cross head or shell
         if (!go && this.reachK[l] > 1.0) { go = true; dur = 0.08; high = 0.07 } // the leg can't hold it any longer
         if (go) this.lift(l, dur, high)
       }
@@ -261,11 +269,28 @@ export class CreatureMotion {
     }
   }
   private lift(l: number, dur: number, high: number): void { this.planted[l] = 0; this.u[l] = 0; this.d[l] = dur; this.lx[l] = this.fx[l]; this.ly[l] = this.fy[l]; this.lz[l] = this.fz[l]; this.up[l] = high }
-  private swing(l: number, dt: number, tx: number, ty: number, tz: number): void {
-    const u = this.u[l] = Math.min(1, this.u[l] + dt / this.d[l]), k = u * u * (3 - 2 * u)
-    this.fx[l] = this.lx[l] + (tx - this.lx[l]) * k; this.fz[l] = this.lz[l] + (tz - this.lz[l]) * k
-    this.fy[l] = this.ly[l] + (ty - this.ly[l]) * k + Math.sin(Math.PI * Math.min(1, u * 1.04)) * this.up[l] * (u < 1 ? 1 : 0)
-    if (u >= 1) { this.planted[l] = 1; this.fy[l] = ty; this.landed |= 1 << l }
+  /** where (x, z) lies for leg `l`: HIP[0] rad off its rest direction (above 0: toward the body's middle line), HIP[1] m from its hip; the answer: is it in the oval? */
+  private seenFromHip(l: number, x: number, z: number): boolean {
+    const c = Math.cos(this.yaw), n = Math.sin(this.yaw), wx = x - this.x, wz = z - this.z, bx = wx * c - wz * n, bz = wx * n + wz * c, b = (LEG0 + l * 3) * 3, o = this.rig.legs[l].out
+    const hx = bx - this.rig.rest[b], hz = bz - this.rig.rest[b + 2]
+    HIP[0] = Math.atan2(o[0] * hz - o[1] * hx, o[0] * hx + o[1] * hz) * inward(l); HIP[1] = Math.hypot(hx, hz)
+    return (bx / OVAL[0]) ** 2 + (bz / OVAL[1]) ** 2 < 1
+  }
+  private across(l: number): boolean { const on = this.seenFromHip(l, this.fx[l], this.fz[l]); return on || HIP[0] > LEG_IN || HIP[0] < -LEG_OUT }
+  /** On its way: round the hip, never across the body (`round`), and never faster than a leg can go. */
+  private swing(l: number, dt: number, tx: number, ty: number, tz: number, round = true): void {
+    const u = this.u[l] = Math.min(1, this.u[l] + dt / this.d[l]), k = u * u * (3 - 2 * u), last = u >= 1
+    let x = this.lx[l] + (tx - this.lx[l]) * k, z = this.lz[l] + (tz - this.lz[l]) * k
+    if (round) {
+      this.seenFromHip(l, this.lx[l], this.lz[l]); const a0 = HIP[0], r0 = HIP[1]; this.seenFromHip(l, tx, tz)
+      const a1 = clamp(HIP[0], -LEG_OUT, LEG_IN * 0.9), a = clamp(a0 + (a1 - a0) * k, -LEG_OUT - 0.1, LEG_IN + 0.05) * inward(l), r = within(r0 + (HIP[1] - r0) * k)
+      const o = this.rig.legs[l].out, b = (LEG0 + l * 3) * 3, ca = Math.cos(a), sa = Math.sin(a), bx = this.rig.rest[b] + (o[0] * ca - o[1] * sa) * r, bz = this.rig.rest[b + 2] + (o[1] * ca + o[0] * sa) * r, c = Math.cos(this.yaw), n = Math.sin(this.yaw)
+      x = this.x + bx * c + bz * n; z = this.z - bx * n + bz * c
+    }
+    const dx = x - this.fx[l], dz = z - this.fz[l], d = Math.hypot(dx, dz), most = FOOT_V(this.speed) * dt, q = d > most ? most / d : 1
+    this.fx[l] += dx * q; this.fz[l] += dz * q
+    this.fy[l] = this.ly[l] + (ty - this.ly[l]) * k + (last && q === 1 ? 0 : Math.max(last ? 0.03 : 0, Math.sin(Math.PI * Math.min(1, u * 1.04)) * this.up[l]))
+    if (last && q === 1) { this.planted[l] = 1; this.fy[l] = ty; this.landed |= 1 << l }
   }
 
   private pose(dt: number): void {
@@ -280,13 +305,13 @@ export class CreatureMotion {
     P[3] = this.x + R[0] * ox + R[2] * oz; P[4] = oy; P[5] = this.z + R[6] * ox + R[8] * oz
     // what the loose parts feel: the body going up and down, and it turning
     const vy = (P[4] - this.by) / dt, ay = this.first ? 0 : clamp((vy - this.vy) / dt, -90, 90); this.by = P[4]; this.vy = this.first ? 0 : vy; this.ay += (ay - this.ay) * ease(0.02)
-    const J = (c[JAW] * 2.35), sp = c[SPLIT]
+    const J = c[JAW] * JAW_WIDE, ji = -JAW_IN * (1 - c[JOUT]), sp = c[SPLIT]
     const rp = this.sRp.step(c[RP], dt, 26, 0.45, this.ay * 0.9), ry = this.sRy.step(c[RY] - clamp(this.om * 0.055, -0.4, 0.4), dt, 17, 0.42), hy = this.sHy.step(clamp(c[HY] + wrap(this.face - this.yaw) * 0.45 * live + this.om * 0.03, -0.75, 0.75), dt, 24, 0.7)
     const fp = this.sFp.step(c[FP], dt, 15, 0.30, -this.ay * 2.4 - af * 1.2), fl = this.sFl.step(c[FS] + c[FD] - this.om * 0.08, dt, 14, 0.30), fr = this.sFr.step(c[FS] - c[FD] + this.om * 0.08, dt, 14, 0.30)
     const a = Math.max(-0.03, this.sA.step(c[SA], dt, 24, 0.28, -this.ay * 1.4)), b = Math.max(-0.03, this.sB.step(c[SB], dt, 21, 0.26, -this.ay * 1.8))
     this.bone(REAR, BODY, rp, ry, 0, 0, 0, 0)
     this.bone(HEAD, BODY, c[HP], hy, c[HR], 0, 0, 0)
-    this.bone(JAW_L, HEAD, 0, -J, 0, 0, 0, 0); this.bone(JAW_L + 1, HEAD, 0, J, 0, 0, 0, 0)
+    this.bone(JAW_L, HEAD, 0, J, 0, 0, 0, ji); this.bone(JAW_L + 1, HEAD, 0, -J, 0, 0, 0, ji)
     this.bone(FEEL_L, HEAD, -fp, fl, 0, 0, 0, 0); this.bone(FEEL_L + 1, HEAD, -fp, -fr, 0, 0, 0, 0)
     this.bone(SLAB_A, BODY, a + sp * 0.10, sp * 0.16, sp * -0.20, sp * 0.045, sp * 0.012, sp * 0.055) // the slabs turn about their front edge: the back of them lifts
     this.bone(SLAB_B, REAR, b + sp * 0.06, sp * -0.22, sp * 0.16, sp * -0.055, sp * -0.015, sp * -0.060)
@@ -347,6 +372,11 @@ export class CreatureMotion {
     }
   }
 }
+const HIP = new Float64Array(2)
+/** m from the hip: a foot on its way never comes right under it, nor further than the leg reaches */
+const within = (r: number) => r < 0.2 ? 0.2 : r > 0.52 ? 0.52 + 0.1 * (1 - Math.exp((0.52 - r) / 0.1)) : r
+/** which way round is toward the middle line: legs are left, right; front, middle, rear. The middle pair has no inside */
+const inward = (l: number) => ((l & 1) === 0 ? 1 : -1) * (l > 3 ? -1 : 1)
 const turningState = (s: string) => s === 'turn_l' || s === 'turn_r'
 /** R[to] = R[from] x m */
 function mul(R: Float64Array, from: number, m: Float64Array, to: number): void {

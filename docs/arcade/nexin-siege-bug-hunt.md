@@ -75,7 +75,7 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 - **Any hit above 10 damage is announced for at least** `0.52 s delay + time to get clear` (Balance section 3). Needed for a rifleman / heavy: Moundjaw 0.80 / 0.84, Plateback 0.77 / 0.81. Lumps: safe from 7.0 m. The aim is fixed when the warning starts (the Slinger's when the lump leaves).
 - **Plate:** bullets and bolts from the front 120 degrees and blades there do 25%. Blasts and rockets ignore it, and rockets do x 2.5 to a Plateback, as to vehicles: 2 rockets. It turns at 90 degrees/s; a rifleman circling at 3 m does 115. After a charge it is stuck for 2 s. Rocket turrets aim at Platebacks and the Delver.
 - **Hidden Moundjaw = an invisible infiltrator, same rule:** shimmer within 6 m in front, sensors show it to all and let turrets fire; a hit brings it up. Only in soft earth, never under metal floor, never within 4 m of a doorway.
-- **Movement:** on the ground, round corners, never through walls or safe areas. They don't block soldiers and keep apart from each other. They climb out of a mouth in 1 s, can be hit then, and can't attack before they are out.
+- **Movement:** on the ground, round corners, never through walls or safe areas. They don't block soldiers and keep 0.9 to 1.0 m apart from each other (middle to middle, Scuttlers; bigger kinds by their size). The server stops a creature before its warning starts: the warning's time counts from the standstill. They climb out of a mouth in 1 s, can be hit then, and can't attack before they are out.
 
 **What they know (fair senses)**
 

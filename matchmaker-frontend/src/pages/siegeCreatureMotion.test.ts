@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import clips from './siegeScuttlerClips.json'
 import { BRAKE_S, SCUTTLER, SCUTTLER_CLIPS, SCUTTLER_GAITS } from './siegeCreatureGraph'
-import { CH, CreatureMotion, LEGS, cadence, makeRig, type CreatureClips } from './siegeCreatureMotion'
+import { CH, CreatureMotion, FOOT_V, LEGS, cadence, makeRig, type CreatureClips } from './siegeCreatureMotion'
 import { route } from './animGraph'
 
 const C = clips as unknown as CreatureClips, RIG = makeRig(C), FRAME = 1 / 60, DT = 1 / 240 // finely, so that a quick step is no pop and a pop still is
@@ -63,11 +63,39 @@ describe('the Scuttler moves', () => {
     expect(at.crouch - at.brake).toBeGreaterThanOrEqual(BRAKE_S - 0.001); expect(at.hop_bite - at.crouch).toBeGreaterThan(0.38); expect(at.hop_bite - at.crouch).toBeLessThan(0.45)
     expect(r.jump, r.where).toBeLessThan(0.03)
   })
-  it('the warning makes it a third wider, and it holds still at its end', () => {
-    const m = made(), q = new Float64Array(3), wide = () => { let a = 0; for (let l = 0; l < LEGS; l++) { m.tip(l, q); a = Math.max(a, Math.abs(q[0])) } return a }
-    play(m, 1, still()); const before = wide(), high = m.P[4]; m.bite(); play(m, 0.3, still()); expect(m.state).toBe('crouch'); expect(wide() / before).toBeGreaterThan(1.25); expect(high - m.P[4]).toBeGreaterThan(0.12)
-    const y = m.P[4]; play(m, 0.08, still()); expect(Math.abs(m.P[4] - y)).toBeLessThan(0.01)
+  // what the camera sees of it: the longest side of its outline, from every heading. Feet, pincers, feelers, head and shell
+  const PX = Math.sin(Math.PI / 3), TIPS = [['jaw_l', 0.052, -0.012, 0.125], ['jaw_l', 0, -0.02, 0.22], ['jaw_r', -0.052, -0.012, 0.125], ['jaw_r', 0, -0.02, 0.22], ['head', 0, 0.05, 0.16], ['slab_b', 0, 0, -0.30], ['slab_b', 0.2, -0.1, -0.05], ['slab_b', -0.2, -0.1, -0.05]] as const
+  const longest = (m: CreatureMotion) => {
+    const p: [number, number][] = [], q = new Float64Array(3), see = (x: number, y: number, z: number) => p.push([x, z * PX - y * 0.5])
+    for (let l = 0; l < LEGS; l++) { m.tip(l, q); see(q[0], q[1], q[2]) }
+    for (const [n, x, y, z] of TIPS) { const b = C.rig.bones.indexOf(n), o = b * 9; see(m.P[b * 3] + m.R[o] * x + m.R[o + 1] * y + m.R[o + 2] * z, m.P[b * 3 + 1] + m.R[o + 3] * x + m.R[o + 4] * y + m.R[o + 5] * z, m.P[b * 3 + 2] + m.R[o + 6] * x + m.R[o + 7] * y + m.R[o + 8] * z) }
+    return Math.max(...[0, 1].map((k) => Math.max(...p.map((v) => v[k])) - Math.min(...p.map((v) => v[k]))))
+  }
+  it('the warning makes its outline a quarter longer from all 8 headings, and it holds still at its end', () => {
+    for (let h = 0; h < 8; h++) {
+      const a = (h * Math.PI) / 4, m = made(); play(m, 0.02, still(a)); m.reset(0, 0, a); play(m, 1, still(a)); const before = longest(m), high = m.P[4]
+      m.bite(); play(m, 0.3, still(a)); expect(m.state).toBe('crouch'); expect(longest(m) / before, `heading ${h * 45}`).toBeGreaterThan(1.25); expect(high - m.P[4]).toBeGreaterThan(0.12)
+      const y = m.P[4]; play(m, 0.08, still(a)); expect(Math.abs(m.P[4] - y)).toBeLessThan(0.01)
+    }
   })
+  it('the warning waits until it stands', () => { const m = made(); let v = 0, was = ''; play(m, 2.5, stop(7, 1), (t) => { if (Math.abs(t - 1) < DT / 2) m.bite(); if (m.state === 'crouch' && was !== 'crouch') v = m.speed; was = m.state }); expect(v).toBeLessThan(0.3); const r = made(); play(r, 1, straight(7)); r.bite(); play(r, 1, (t) => straight(3)(t)); expect(r.state).toBe('brake') })
+  it('no leg crosses head or shell on a sharp turn, and no foot jumps', () => {
+    for (const [name, turn] of [['about', Math.PI], ['square', Math.PI / 2], ['square right', -Math.PI / 2], ['sharp', 2.4]] as const) for (const v of [3.5, 5, 7]) for (const seed of [0.1, 0.3, 0.62, 0.9]) {
+      // it runs, and in a fifth of a second it runs the other way, as the game's creatures do
+      const m = made(seed), q = new Float64Array(3); let x = 0, z = 0, vx = 0, vz = v, t0 = 0, deep = 0, fast = 0, at = ''; const was = new Float64Array(LEGS * 2)
+      for (let t = 0; t < 2.4; t += FRAME) {
+        const a = Math.floor(t / 0.8) * turn, k = Math.min(1, FRAME / 0.07); vx += (Math.sin(a) * v - vx) * k; vz += (Math.cos(a) * v - vz) * k; x += vx * FRAME; z += vz * FRAME; m.update(FRAME, x, z, vx, vz, Math.atan2(vx, vz)); t0 = t
+        const c = Math.cos(m.yaw), n = Math.sin(m.yaw)
+        for (let l = 0; l < LEGS; l++) {
+          const s = Math.hypot(m.fx[l] - was[l * 2], m.fz[l] - was[l * 2 + 1]) / FRAME; if (t > 0.1) fast = Math.max(fast, s); was[l * 2] = m.fx[l]; was[l * 2 + 1] = m.fz[l]
+          const b = (C.rig.bones.indexOf('tibia_' + C.rig.legs[l])) * 3; m.tip(l, q)
+          for (let i = 0; i <= 6; i++) { const e = i / 6, px = m.P[b] + (q[0] - m.P[b]) * e - x, pz = m.P[b + 2] + (q[2] - m.P[b + 2]) * e - z, bx = px * c - pz * n, bz = px * n + pz * c, o = 1 - Math.hypot(bx / 0.205, bz / 0.37); if (o > deep) { deep = o; at = `${C.rig.legs[l]} at ${t0.toFixed(2)}` } }
+        }
+      }
+      expect(deep, `${name} at ${v}, ${seed}: ${at} under the body`).toBeLessThan(0.14); expect(fast, `${name} at ${v}`).toBeLessThan(FOOT_V(v) * 1.05)
+    }
+  })
+  it('a front hit shows while it stands', () => { const dip = (v: number) => { const m = made(); play(m, 1, v ? straight(v, 0) : still()); m.hit(0, -1); let lo = 9; play(m, 0.25, v ? (t) => straight(v, 0)(t + 1) : still(), () => { lo = Math.min(lo, m.P[5] - m.P[2]) }); return lo }; expect(dip(0)).toBeLessThan(-0.1) })
   it('climbs out of the hole and then stands with all six feet down', () => {
     const m = made(); m.climb(0, 0, 0); expect(m.state).toBe('climb_out'); m.update(DT, 0, 0, 0, 0, 0); expect(m.P[4]).toBeLessThan(-0.6)
     const r = play(m, 1.02, still()); expect(m.state).toBe('idle'); expect([...m.planted]).toEqual([1, 1, 1, 1, 1, 1]); expect(Math.abs(m.P[4] - 0.3)).toBeLessThan(0.05); expect(r.jump, r.where).toBeLessThan(0.03)

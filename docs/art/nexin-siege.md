@@ -235,7 +235,7 @@ Judged from the **game camera**, at 1280 x 720 and 1920 x 1080, soldiers at **8 
 - **A new kind is known by its outline and its gait,** never by colour alone.
 
 ### The six creatures
-Sizes are body sizes without feelers. Pixels at 28 / 49 px per metre. Contrast = light contrast of the main colour against steel floor / firm ground / soft earth, calculated on flat colours; repeat it on renders. At least 2.5 everywhere (soldiers: 3.3).
+Sizes are body sizes without feelers. Pixels at 28 / 49 px per metre. Contrast = light contrast of the main colour against steel floor / firm ground / soft earth, calculated on flat colours; **renders measure about a fifth lower**, so a main colour needs 3.0 on paper (the Slinger's, the Moundjaw's and the Plateback's rim must still be lightened to that); 2.2 measured on a render is accepted. At least 2.5 everywhere (soldiers: 3.3).
 
 | | Body, height | Pixels, longest side | Main colour | Contrast | In black, from above |
 |---|---|---|---|---|---|
@@ -468,12 +468,20 @@ A1 to A3 need no game code and can start now; A2 and A3 can be made side by side
 - **Budget,** 40 men of mixed classes in view at 1920 x 1080 with grenades, rockets and a blast every half second: 93 calls, 272,000 triangles, 60 frames a second with the processor slowed four times. Ten men near the middle have the full model (was twelve). First visit: models 3.6 MB (over the plan's 3, inside its 8 in all). The medic's full model is 3,800 triangles and the far ones 1,000 to 1,090, over F2's 3,500 and 900; the whole view stays under its 300,000.
 
 ## Bug Hunt, as built
-### A1 Scuttler (2027-01-02, waiting for the art-director)
+### A1 Scuttler (2027-01-02, second round after the art-director's film)
 See it: Menagerie, "Nexin Siege: scuttler" (`/menagerie?pick=siege-scuttler`): a rifleman, a crate and an open mouth beside it, the two real sizes along the bottom, detail "Low" = the far model. Code: `matchmaker-frontend/src/pages/`, byte-identical copies in `arcade-frontend/src/art/` (`test_shared_art.sh`).
-- **Model** `models/siege/scuttler.glb`, 184 KB: near 1,984 triangles, far 512, shadow 236, 28 bones. Paint and bumps 512 x 512 each, 80 KB together. Ours, made by script; only the stone's grain is from scans (credited). All in git: **nothing of it is private art**.
+- **Model** `models/siege/scuttler.glb`, 184 KB: near 1,984 triangles, far 542, shadow 236, 28 bones. Paint and bumps 512 x 512 each, 80 KB together. Ours, made by script; only the stone's grain is from scans (credited). All in git: **nothing of it is private art**.
 - **Movement** (the method for every creature): the body's curves are baked (`siegeScuttlerClips.json`, 35 KB: 11 clips, 5 gaits); **the feet are worked out live** (`siegeCreatureMotion.ts`). A foot on the ground stays where it came down until it lifts, then swings to where the body will be. So it can't slide in a straight line, a turn or a stop. Feelers, head, rear and slabs hang on springs. States and the ways between them: `siegeCreatureGraph.ts`.
-- **Drawing** `CreaturePack` (`siegeCreaturePack.ts`): `set(id, view)` each frame, `climb`, `bite`, `hit`, `die`, `gone`, `view`, `update(dt)`; `onStep` and `onDust` say when to make sound and dust. `bite()` starts the 0.4 s warning by itself, after its brake. 48 in view: 3 draw calls with shadows, 53,568 triangles, posing 0.7 ms (95%: 1.2 ms) at 4x slowdown.
-- **Seen against the floor** (28 px/m, average of 8 headings, linear light): steel 3.4, earth 2.7. Worst heading on earth: near 2.47, far 2.28.
+- **Drawing** `CreaturePack` (`siegeCreaturePack.ts`): `set(id, view)` each frame, `climb`, `bite`, `hit`, `die`, `gone`, `view`, `update(dt)`; `onStep` and `onDust` say when to make sound and dust. `bite()` starts the 0.4 s warning by itself, after its brake. 48 in view: 3 draw calls with shadows, 54,648 triangles, posing 0.7 ms (95%: 1.2 ms) at 4x slowdown.
+- **Seen against the floor** (28 px/m, average of 8 headings, linear light): steel 3.4, earth 2.8. Worst heading on earth: near 2.50, far 2.21.
+- **The warning** is a pose the outline can't hide: body flat, all six legs thrown out straight, feelers back over the shell, and two pale pincers of 0.25 m, drawn in under the head until then (tips showing at a run), open in front of it. The longest side grows by 26% to 41% at all 8 headings at 28 px/m, near and far model.
+- **Rules every creature follows** (tests in `siegeCreatureMotion.test.ts`; the other five copy them):
+  - A standing foot lifts as soon as it is 45 degrees off its leg's rest direction toward the body's middle line (60 away from it) or inside the oval of shell and head. A swinging foot goes **round the hip**, never across the body.
+  - A swinging foot has a top speed: 8 m/s + 1.35 x the body's own.
+  - **A warning starts from a standstill**, never while braking: told too early, the creature brakes to the end first. So its warning then starts late.
+  - Every warning has a test of its outline: the longest side at least 25% longer at 8 headings. The render is measured too.
+  - A front hit shows twice as big while it stands.
+- **For the server (rules):** it stops a creature **before** it starts a warning, and starts the clock of the 0.4 s (and of every other warning) at the standstill. Creatures in a pack keep **0.9 to 1.0 m** between their middles; closer, the legs run into each other and the warning drowns.
 - **Loose stones and dust** `SiegeGrit`; **the open mouth** `mouth()` in `siegeKitNest.ts` (its other states come in A2). The ground needs a hole over it: see `holed()` in `siegeNestStage.ts`.
 - **Sounds**: 14 CC0 clips `nb_*`, 0.09 MB (`tools/sfx/siege_nest_set.py`), all inside the bar. Chosen and cut by measurement; nobody has listened to them yet. A pack is one patter, at most every 0.3 s.
 - **Our choices:** the pale shell is a little lighter than `#a6a59c` on paper, so that it reaches the contrast in the game's light. Each kind has its own 512 sheet for now; they go onto one 1024 sheet when all are made. Packs differ in size (10%), brightness (8%) and which corner is broken off.
