@@ -19,6 +19,17 @@ export function overlayFor(phase: string): Overlay {
 export const overlayNow = (phase: string, loadNote: string | null | undefined): Overlay =>
   phase === "playing" && typeof loadNote === "string" ? "loading" : overlayFor(phase);
 
+/** The game-over card waits `hold` ms (GameClient.ended) on a page that saw the match end, so that what ended it is seen. */
+export class EndCard {
+  private at: number | null = null;
+  /** ms until the card may show, for each message of an ended match; `hold` is asked once. */
+  wait(prev: string, now: number, hold: () => number): number {
+    if (this.at === null) this.at = now + (prev === "playing" ? hold() : 0);
+    return Math.max(0, this.at - now);
+  }
+  reset(): void { this.at = null; }
+}
+
 export const STARTING_TEXT = "Starting...";
 export const STARTING_NOTE = "Waiting for everyone in the lineup to connect.";
 export const LOADING_TEXT = "Loading...";

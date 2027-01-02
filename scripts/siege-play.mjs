@@ -35,10 +35,10 @@ if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { chrome, devServer } from "./skimmer-hitch.mjs";
+import { chrome, devServer, freePort } from "./skimmer-hitch.mjs";
 
 const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) => (has(k) ? argv[argv.indexOf(k) + 1] : d);
-const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
+const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = await freePort(), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") || has("--throw") || has("--build") || has("--car") || has("--hide") || has("--ammo") || has("--plasma") || has("--bounty") ? 0 : has("--full") ? 24 : 12 };
 if (has("--hunt")) Object.assign(settings, { map: "The Diggings (co-op, 1 to 12)", bots: opt("--bots", "0") });
@@ -388,7 +388,7 @@ async function hunter(p) {
   if (n.hp < 50 && n.kits && n.t - (p.cured ?? -9) > 5) { p.cured = n.t; await tap(p, "f"); }
   if (foe && !gone && !has("--swarm")) { await p.key("S", false); await p.over(foe[2], foe[3]); await p.fire(true); const back = bug && foe[4] < 4; await p.key("w", !bug && foe[4] > 6); await p.key("s", !!back); await p.key("d", !!bug && flip); await p.key("a", !!bug && !flip); return n; }
   for (const k of ["a", "d", "s"]) await p.key(k, false); await p.fire(false); if (n.atcrate && (n.pistol || n.spare < 60)) { await tap(p, "b"); if (n.pistol) await tap(p, "q"); }
-  const mouth = [...n.targets].sort((a, b) => a[4] - b[4])[0], to = gone ? [14, 50] : n.kind === 1 ? (n.spare < 15 && n.crate ? n.crate : mouth) : n.kind === 0 ? [44, 76] : [46.5, 79.5], w = to && await p.js(`(()=>{const x=${to[0]},y=${to[1]};for(const [a,b] of [[0,0],[3,0],[-3,0],[0,3],[0,-3]]){const w=__way(x+a,y+b);if(w)return w}return null})()`); // what stands there is in its own way: then beside it
+  const mouth = [...n.targets].sort((a, b) => a[4] - b[4])[0], to = gone ? [50, 91.5] : n.kind === 1 ? (n.spare < 15 && n.crate ? n.crate : mouth) : n.kind === 0 ? [44, 76] : [46.5, 79.5], w = to && await p.js(`(()=>{const x=${to[0]},y=${to[1]};for(const [a,b] of [[0,0],[3,0],[-3,0],[0,3],[0,-3]]){const w=__way(x+a,y+b);if(w)return w}return null})()`); // what stands there is in its own way: then beside it
   if (!w || w.far < 0.6) { await p.key("w", false); await p.key("S", false); return n; }
   const cx = W / 2, cy = 91 + (H - 285) / 2, d = Math.hypot(w.at[0] - cx, w.at[1] - cy) || 1; await p.over(cx + ((w.at[0] - cx) / d) * 190, cy + ((w.at[1] - cy) / d) * 190); await p.key("w", true); await p.key("S", w.far > 8); return n;
 }
@@ -396,10 +396,11 @@ const ending = (p) => p.js("document.querySelector('.overlay:not(.hidden)')?.inn
 async function bugHunt() {
   const ps = [await page("Test Ann")]; const told = await until(() => ps[0].js("/Everybody is on one side/.test(document.querySelector('.overlay:not(.hidden)')?.innerText??'')"), 60000); await ps[0].shot("h0-loading"); check("the loading card tells how to play this map", told); if (has("--two")) ps.push(await page("Test Bo")); await arrive(...ps); await sleep(500); const ann = ps[0], b0 = await box(ann); await ann.shot("h1-start");
   if (!Number(opt("--stage", 0))) for (const p of ps) { await tap(p, "b"); check(`${p.name} buys the set of the shop`, await click(p, ".sg-set")); await tap(p, "b"); } if (has("--why")) for (const p of ps) await why(p);
-  const pics = Object.fromEntries(Object.entries({ climb: "q.state===1", warns: "q.state===2", leaps: "q.state===3", gnaws: "q.state===5", many: "false" }).map(([k, v]) => [k, v])), took = new Set(), lines = new Set(), t0 = Date.now(), most = Number(opt("--secs", 480)) * 1000; const cuts = new Set(); let was = -1, k = 0, low = 1, deaths = 0, alive = true, end = "", swarm = 0;
+  const pics = Object.fromEntries(Object.entries({ climb: "q.state===1", warns: "q.state===2", leaps: "q.state===3", gnaws: "q.state===5", many: "false" }).map(([k, v]) => [k, v])), took = new Set(), lines = new Set(), t0 = Date.now(), most = Number(opt("--secs", 700)) * 1000; const cuts = new Set(); let was = -1, k = 0, low = 1, deaths = 0, alive = true, end = "", swarm = 0, broke = 0;
   if (has("--swarm")) await ann.js("__siege.perf.ms.length=__siege.perf.gap.length=0");
   while (Date.now() - t0 < most && !end) {
     const ns = await Promise.race([Promise.all(ps.map(hunter)), sleep(25000).then(() => { throw new Error("the browser no longer answers"); })]), n = ns[0]; lines.add((n.line ?? "").replace(/\d+/g, "N")); low = Math.min(low, n.gen ?? 1); if (alive && !n.alive) { deaths++; await sleep(200); await ann.shot(`h-dead-${deaths}`); } alive = n.alive;
+    if (n.gen === 0 && !broke) { broke = Date.now(); const at = async () => [(await ending(ann)).trim(), await ann.js("JSON.stringify([__siege.pos(),__siege.me.pack.money])")], q0 = await at(); for (const p of ps) { await p.key("w", true); await p.fire(true); } await sleep(600); const q1 = await at(); await ann.shot("h4-broken"); check("the generator is seen breaking before the result covers it, and nothing is earned then", !q0[0] && !q1[0] && JSON.parse(q0[1])[1] === JSON.parse(q1[1])[1], q0 + " " + q1); check("then the result comes", await until(async () => !!(await ending(ann)).trim(), 4000), `${Date.now() - broke} ms`); }
     if (n.kind !== was) { was = n.kind; console.log(`${n.t.toFixed(0)} s: ${n.line}`); await sleep(250); await ann.shot(`h2-stage-${was}`); }
     const seen = await ann.js(`(()=>{const c=__siege.pos(),b=[...__siege.hunt().beasts.others.men.values()].filter(m=>!m.ghost&&Math.hypot(m.x-c.x,m.y-c.y)<9);return [b.map(m=>m.n).length,...[1,2,3,5].map(s=>b.some(m=>__siege.hunt().dig.pack.state(String(m.n))===({1:'climb_out',2:'crouch',3:'hop_bite',5:'gnaw'})[s]))]})()`); swarm = Math.max(swarm, has("--swarm") ? await ann.js("(()=>{const q=__siege;let n=0;for(const m of q.hunt().beasts.others.men.values()){const [x,y]=q.screen(m.x,m.y);if(!m.ghost&&x>0&&x<innerWidth&&y>91&&y<innerHeight-194)n++}return n})()") : seen[0]);
     for (const [i, name] of ["climb", "warns", "leaps", "gnaws"].entries()) if (seen[i + 1] && !took.has(name)) { took.add(name); await ann.shot(`h3-${name}`); } if (seen[0] >= 4 && !took.has("many")) { took.add("many"); await ann.shot("h3-many"); }

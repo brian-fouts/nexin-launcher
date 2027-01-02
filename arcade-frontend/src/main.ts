@@ -17,7 +17,7 @@ import { isMuted, setMuted, unlock } from "./audio";
 import { GAMES, guideFor, infoFor, type GameInfo, type Guide } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import { canvasSize, watchCanvasSize, type GameClient, type GameFactory } from "./games/types";
-import { LOADING_TEXT, STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor, overlayNow } from "./roomState";
+import { EndCard, LOADING_TEXT, STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor, overlayNow } from "./roomState";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import { upgradesBlock } from "./summaryUpgrades";
 import { storyBlock } from "./summaryStory";
@@ -153,6 +153,7 @@ function playPage(gi: GameInfo) {
   let client: GameClient | null = null;
   let lastRoom: any = null;
   let phase = "connecting";
+  const endCard = new EndCard();
   let fatal = false;
   const gate = new LoadGate(); // when this page has loaded the game: tells the room `loaded` (room.py loading phase)
   let loadedSent = false;
@@ -250,7 +251,12 @@ function playPage(gi: GameInfo) {
     // no game-start sound: the owner rejected the start drum (2026-12-20)
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
     if (client && m.g) early?.play();
-    if (shows === "ended") renderEnd(m.room);
+    if (shows !== "ended") endCard.reset();
+    if (shows === "ended") {
+      const wait = endCard.wait(prevPhase, now, () => client?.ended?.() ?? 0);
+      if (!wait) renderEnd(m.room);
+      else if (prevPhase !== "ended") setTimeout(() => { if (phase === "ended") renderEnd(lastRoom); }, wait);
+    }
     else if (overlayNow(phase, client?.loadNote?.()) === "loading") renderLoading(m.room);
     else { overlay.classList.add("hidden"); loadingCard = null; }
   }

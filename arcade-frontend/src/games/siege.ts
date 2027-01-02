@@ -166,7 +166,7 @@ export default function siege(c: GameCtx): GameClient {
 
   // ---- hands
   const kd = (e: KeyboardEvent): void => {
-    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
+    if (over || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
     const pad = /^(Digit|Numpad)([1-4])$/.exec(e.code);
     if (pad && !e.repeat) { c.send({ act: "pad", to: Number(pad[2]) - 1 }); e.preventDefault(); return; }
     if (SPECIAL.test(e.code) && (me.pack.j.builds || me.s.cloak) && (e.repeat || special(e.code))) { e.preventDefault(); return; }
@@ -205,12 +205,12 @@ export default function siege(c: GameCtx): GameClient {
   let healDue = 0;
   const working = (): boolean => !!(heldKeys & 512) && me.s.heal === BUILDING && !(heldKeys & 16);
   const healing = (): boolean => !!(heldKeys & 512) && me.s.heal > 0 && me.s.heal !== BUILDING && !(heldKeys & 16) && !me.s.tired;
-  let heldKeys = 0;
+  let heldKeys = 0, over = false;
   /** One step of everything here. */
   const step = (): void => {
     const F = flights!, S = scene!;
     if (me.on) {
-      const k = hands.take() | wishes.take(me.s, me.alive && !me.ride, M!.isHaven(Math.floor(me.s.x), Math.floor(me.s.y))), a = Math.round(facing * 1000) / 1000, wasLoading = me.s.reload > 0;
+      const k = over ? 0 : hands.take() | wishes.take(me.s, me.alive && !me.ride, M!.isHaven(Math.floor(me.s.x), Math.floor(me.s.y))), a = Math.round(facing * 1000) / 1000, wasLoading = me.s.reload > 0;
       const w = me.ride ? CAR_GUN : me.s.w, unseen = me.s.veil > 0, was = heldKeys, did = me.step(M!, k, a); pushed = k & 15; heldKeys = k;
       if (did === FIRED && me.ride) { // from the gun on the roof, where this page shows it
         const k = cars!.all.get(me.ride.id), p = k ? cars!.at(k, Math.round(others!.clock)) : me.ride.c, x = p.x + Math.cos(p.a) * CAR.gun_at, y = p.y + Math.sin(p.a) * CAR.gun_at;
@@ -406,6 +406,7 @@ export default function siege(c: GameCtx): GameClient {
       if (perf.ms.length > 3600) { perf.ms.shift(); perf.gap.shift(); }
     },
     busy: () => !scene,
+    ended: () => { if (!hunt || !scene) return 0; over = true; hands.clear(); hud.close(); return 2000; }, // the generator blows up, or the last creature falls
     loadNote: () => (scene ? null : failed ? "The map won't load. Trying again" : "Loading the map and soldiers"),
     notice: hud.shell.notice,
     destroy() {

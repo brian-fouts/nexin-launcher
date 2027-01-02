@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOADING_TEXT, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor, overlayNow } from "./roomState";
+import { EndCard, LOADING_TEXT, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor, overlayNow } from "./roomState";
 
 describe("game page phases (no in-game lobby, matchmaker-spec §13)", () => {
   it("starting shows the Starting... loading state, playing shows nothing, ended the game-over card", () => {
@@ -13,6 +13,11 @@ describe("game page phases (no in-game lobby, matchmaker-spec §13)", () => {
     expect(overlayNow("playing", null)).toBe("none"); // its files are in
     expect(overlayNow("playing", undefined)).toBe("none"); // a game without loadNote
     for (const note of ["", null, undefined]) { expect(overlayNow("ended", note)).toBe("ended"); expect(overlayNow("starting", note)).toBe("starting"); }
+  });
+  it("holds the game-over card back while a game shows what ended it, and only on a page that saw it", () => {
+    const c = new EndCard(); let asked = 0; const hold = () => { asked++; return 2000; };
+    expect([c.wait("playing", 100, hold), c.wait("ended", 1100, hold), c.wait("ended", 2100, hold)]).toEqual([2000, 1000, 0]); expect(asked).toBe(1);
+    expect(new EndCard().wait("connecting", 100, hold)).toBe(0); expect(new EndCard().wait("playing", 100, () => 0)).toBe(0); // opened after the end; every other game
   });
   it("an old server's lobby phase never shows a lobby: it reads as connecting", () => {
     expect(overlayFor("lobby")).toBe("connecting");

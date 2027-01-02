@@ -16,6 +16,7 @@ if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1
 }
 import { spawn } from 'child_process'
 import fs from 'fs'
+import net from 'net'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -66,18 +67,34 @@ export function chrome(extra = []) {
   return { send, close }
 }
 
-/** This checkout's own dev server on a free port. */
-export async function devServer() {
-  const dir = fileURLToPath(new URL('../arcade-frontend', import.meta.url)), port = 5400 + Math.floor(Math.random() * 400)
-  const p = spawn(process.execPath, [path.join(dir, 'node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1'],
-    { cwd: dir, stdio: 'ignore' })
-  const url = `http://127.0.0.1:${port}`
-  for (let i = 0; i < 120; i++) {
-    try { if ((await fetch(url)).ok) return { url, close: () => p.kill() } } catch { /* not up yet */ }
-    await sleep(250)
+/** A port nobody listens on, from the system. */
+export const freePort = () => new Promise((ok, ko) => {
+  const s = net.createServer().once('error', ko)
+  s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)) })
+})
+
+/** Starts a server with `start(port)` on a free port, and takes it only when that very process says that it listens there: whatever else
+ *  answers on the port is somebody else's. Should another program be quicker to the port, it tries the next one. */
+export async function ownServer(start, { ms = 30000, tries = 3 } = {}) {
+  for (let i = 0; i < tries; i++) {
+    const port = await freePort(), p = start(port)
+    let said = ''
+    const up = await new Promise((done) => {
+      const t = setTimeout(() => done(false), ms), end = (v) => { clearTimeout(t); done(v) }
+      p.once('exit', () => end(false)); p.once('error', () => end(false))
+      p.stdout.on('data', (d) => { if (said.length < 1e5) said += d; if (said.replace(/\x1b\[[0-9;]*m/g, '').includes(`127.0.0.1:${port}`)) end(true) })
+    })
+    if (up) return { url: `http://127.0.0.1:${port}`, port, close: () => p.kill() }
+    p.kill()
   }
-  p.kill()
-  throw new Error('the dev server did not start (npm install in arcade-frontend?)')
+  throw new Error('the server did not start')
+}
+
+/** This checkout's own dev server. */
+export function devServer() {
+  const dir = fileURLToPath(new URL('../arcade-frontend', import.meta.url))
+  return ownServer((port) => spawn(process.execPath, [path.join(dir, 'node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1'],
+    { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] })).catch(() => { throw new Error('the dev server did not start (npm install in arcade-frontend?)') })
 }
 
 export async function main(argv) {

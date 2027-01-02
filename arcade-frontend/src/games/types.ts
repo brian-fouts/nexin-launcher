@@ -19,6 +19,8 @@ export interface GameClient {
   /** A game that keeps the loading card up over a running match until its own files are in: null once they are, else a
    *  line for the card ("" = nothing special). Games without it play as soon as the match does. */
   loadNote?(): string | null;
+  /** The match has just ended: how many ms the game-over card waits, so that what ended it is seen. Nothing can be done in them. */
+  ended?(): number;
   /** Every arcade notice (the game's own toasts, server errors) goes to the game's HUD message line (Hud.notice);
    *  there is no overlay to fall back to (owner 2026-12-13: nothing over the play area). */
   notice?(text: string, opts?: NoticeOpts): boolean;

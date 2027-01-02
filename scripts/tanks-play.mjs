@@ -14,10 +14,10 @@ if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { chrome, devServer } from "./skimmer-hitch.mjs";
+import { chrome, devServer, freePort } from "./skimmer-hitch.mjs";
 
 const argv = process.argv.slice(2), opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
-const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1920)), H = Number(opt("--h", 1080)), port = 8100 + Math.floor(Math.random() * 800);
+const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1920)), H = Number(opt("--h", 1080)), port = await freePort();
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const GRID = process.argv.includes("--grid"), ORB = process.argv.includes("--orb"), RAID = process.argv.includes("--raid"); // the second scenario: an attack on the demo town
 fs.mkdirSync(out, { recursive: true });
