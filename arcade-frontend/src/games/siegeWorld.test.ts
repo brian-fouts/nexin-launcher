@@ -49,7 +49,7 @@ describe("your own soldier", () => {
       if (i % 2) { me.told(M, srv.ack, srv.row(), srv.changed ? told(srv.s) : undefined); srv.changed = false; }
       if (i > 30) expect([me.s.hold, me.s.w.n]).toEqual([hold[i], me.s.guns[me.s.hold][0]]); // no step back when the word comes
     }
-    expect(did.filter((d) => d === THREW).length).toBe(2); expect(did.filter((d) => d === FIRED).length).toBeGreaterThan(6); expect(new Set(hold)).toEqual(new Set([0, 1]));
+    expect(did.filter((d) => d === THREW).length).toBe(3); expect(did.filter((d) => d === FIRED).length).toBeGreaterThan(6); expect(new Set(hold)).toEqual(new Set([0, 1]));
     expect(Math.max(...me.off)).toBeLessThan(0.01);
   });
   it("glides over a small mistake and jumps over a large one", () => {
@@ -197,9 +197,9 @@ describe("other guns", () => {
     expect(f.list.map((q) => [q.id, q.p])).toEqual(Array.from({ length: 7 }, (_, p) => [p + 1, p]));
   });
   it("a grenade flies to its place and lies there until it goes off", () => {
-    const f = new Flights(M), fresh = f.told([[3, 4400, 5650, 500, 0, 9, 9, 45, 45, 1, 12, 0]], [], 12, 0); expect(fresh.length).toBe(1);
-    for (let i = 0; i < 24; i++) f.step([{ x: 46, y: 56.5, r: 0.4 }], null, none); // over their heads
-    expect(f.list[0].q.x).toBeCloseTo(48, 5); for (let i = 0; i < 19; i++) f.step([], null, none); expect(f.list[0].q.x).toBeCloseTo(48, 5); f.step([], null, none); f.step([], null, none); expect(f.list.length).toBe(0);
+    const f = new Flights(M), fresh = f.told([[3, 4400, 5650, 400, 0, 9, 9, 30, 45, 1, 12, 0]], [], 12, 0); expect(fresh.length).toBe(1);
+    for (let i = 0; i < 30; i++) f.step([{ x: 46, y: 56.5, r: 0.4 }], null, none); // over their heads
+    expect(f.list[0].q.x).toBeCloseTo(48, 5); for (let i = 0; i < 20; i++) f.step([], null, none); expect(f.list[0].q.x).toBeCloseTo(48, 5); f.boomed(48.3, 56.5); expect(f.list.length).toBe(0); // the server said so
   });
   it("a short press of a key waits for busy hands, and the wheel's press too", () => { const h = new Hands(); h.press("KeyQ"); h.release("KeyQ"); let n = 0; while (h.take() & 128) n++; expect(n).toBe(10); h.press("KeyE"); expect(h.take()).toBe(512); });
 });

@@ -82,6 +82,6 @@ describe("what V does", () => {
     expect(say({ car: { what: "pay", paid: 200, done: 0.25 } })).toContain("200 of 800 paid"); expect(say({ car: { what: "pay", paid: 800, done: 0.5 }, builds: false })).toBe("Armoured car: 50% built. An engineer has to build it");
     expect(say({ car: { what: "board", seat: 0, health: 1 } })).toContain("V: get in and drive"); expect(say({ ride: { seat: 0, health: 1, free: true } })).toContain("Q: to the gun"); expect(say({ ride: { seat: 1, health: 1, free: false } })).not.toContain("Q:");
     for (const w of ["engineer", "cars", "car", "bay", "money", "paid", "full", "theirs", "flag", "far", "lane"]) expect(whyNot(w)).not.toBe(whyNot("?"));
-    expect(payLine("car", 150)).toBe("Built a car: +150"); const p = (n: number) => ({ n, name: `P${n}`, team: n, bot: false, kills: 0, deaths: 0 }); expect(killLine(p(1), p(2), 1, 1, false, 0, false, false, true)!.text).toBe("You ran over P2");
+    expect(payLine("car", 150)).toBe("Built a car: +150"); const p = (n: number) => ({ n, name: `P${n}`, team: n, bot: false, kills: 0, deaths: 0 }); expect(killLine(p(1), p(2), 1, 1, "ran")!.text).toBe("You ran over P2");
   });
 });

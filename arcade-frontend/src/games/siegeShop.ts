@@ -1,11 +1,13 @@
 // Nexin Siege's two popovers over the play view: the shop (B) and the choice of class (C). They open only when you ask, while you stand in a
 // safe area or wait to come back, and close when you walk out. What is in them is worked out in siegeGear.ts; the server has the last word.
 import { AMMO, JOBS, JOB_NAMES, cards, weightLine, type Card, type JobName, type Offer, type Pack } from "./siegeGear";
-import { siegeItemUrl, type SiegeItem } from "../art/siegeItems";
+import { SIEGE_ITEMS, siegeItemUrl, type SiegeItem } from "../art/siegeItems";
 
 export type Order = { act: "buy"; what: string[] } | { act: "take" | "put"; what: string } | { act: "job"; what: JobName } | { act: "fill" } | { act: "auto"; what: boolean };
 /** The picture of a thing. */
-export const pictureOf = (k: string): string => siegeItemUrl(k as SiegeItem);
+const PICTURES: Record<string, string> = { grenade: "grenade-frag", smoke: "grenade-smoke" };
+/** "" while there is no picture of it yet. */
+export const pictureOf = (k: string): string => { const p = PICTURES[k] ?? k, has = (q: string): q is SiegeItem => (SIEGE_ITEMS as readonly string[]).includes(q); return has(p) ? siegeItemUrl(p) : k in PICTURES ? siegeItemUrl("grenade") : ""; };
 const el = (tag: string, cls: string, ...kids: HTMLElement[]): HTMLElement => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 const say = (e: HTMLElement, t: string): void => { if (e.textContent !== t) e.textContent = t; };
 /** A press is this popover's alone: never a shot in the game under it. */

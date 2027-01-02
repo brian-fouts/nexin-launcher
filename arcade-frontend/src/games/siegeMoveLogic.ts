@@ -3,7 +3,7 @@
 import { CAR, CAR_GUN, WEAPONS, weaponOf, type Weapon } from "./siegeGear";
 import { KERB, LOW, OPEN, WALL, WORKS, type SiegeMap } from "./siegeMapLogic";
 
-export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, SPRINT = 32, RELOAD = 64, SWAP = 128, THROW = 256, HEAL = 512, KIT = 1024, CLOAK = 2048, SCOPE = 4096;
+export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, SPRINT = 32, RELOAD = 64, SWAP = 128, THROW = 256, HEAL = 512, KIT = 1024, CLOAK = 2048, SCOPE = 4096, SMOKES = 8192, PULSE = 16384;
 export const DT = 1 / 30;
 const ACCEL = 6, COAST = Math.exp(-3 * DT), STOP = 0.05, BACKWARDS = 0.75, HALF = Math.sqrt(0.5), BOUNCES_A_STEP = 3;
 const SPRINT_X = 8.1 / 6, SPRINT_COST = 20 * DT, REFILL = 12.5 * DT, REST_STEPS = 30, FRESH = 20, GUN_UP_STEPS = 6;
@@ -11,13 +11,18 @@ const SWAP_STEPS = 12, THROW_STEPS = 21, THROW_UP = 15, HEAL_COST = 8 * DT, HEAL
 /** steps until nobody sees an infiltrator any more, and until his scope is up; steps he is seen once he attacked */
 export const VEIL_STEPS = 15, SCOPE_STEPS = 15;
 const SHOWN_ATTACK = 60, VEIL_MOVING = 10 * DT, VEIL_STILL = 5 * DT, AIM_SLOW = 0.4;
-/** a grenade: steps it flies, until it goes off, what a wall leaves of its speed, and m it is thrown at most */
-export const LOB_FLY = 24, LOB_FUSE = 45, LOB_BOUNCE = 0.5, LOB_REACH = 8;
+/** a grenade: steps it flies, until it goes off, what a wall leaves of its speed, and m it is thrown at least and at most */
+export const LOB_FLY = 30, LOB_FUSE = 45, LOB_BOUNCE = 1, LOB_NEAR = 1, LOB_REACH = 10;
+/** and on a server of the release before */
+export const OLD_FLY = 24, OLD_BOUNCE = 0.5;
+/** the repelling pulse: m it reaches from his edge, steps it works, until the next one and until the gun is up again, and the speed (m/s) and steps a grenade flies off with */
+export const PULSE_R = 3, PULSE_STEPS = 6, PULSE_V = 12, PULSE_FLY = 15;
+const PULSE_GAP = 15, PULSE_UP = 9;
 export const ENERGY = 100, LOW_OVER = 1.5;
 export interface Body { x: number; y: number; vx: number; vy: number }
 /** over: steps it still crosses low cover. */
 export interface Shot extends Body { bounces: number; over: number }
-/** A grenade; left: steps until it goes off. */
+/** A grenade; left: steps until it goes off, over: those it still flies. */
 export interface Lob extends Shot { left: number }
 
 /** All of your own soldier that an input changes (siege_field.py Soldier). `cool` in s, `away` the same of the guns put away; `rest`, `up`, `reload`, `thrown` and `firing` in steps; `cap` the
@@ -25,8 +30,9 @@ export interface Lob extends Shot { left: number }
  *  each gun on it, `hold` the one in hand, whose rounds are `ammo` and `spare`. `heal`: its tool has somebody to heal (the server's word). `cloak`: he can turn invisible;
  *  `scope`, `veil`, `shown`, `aim`: steps, how far his scope is up, how far he is invisible, how long he is still seen, how long he has aimed. */
 export interface Driven extends Body { energy: number; rest: number; tired: boolean; up: number; cool: number; away: number; reload: number; ammo: number; cap: number;
-  top: number; r: number; load: number; w: Weapon; spare: number; guns: number[][]; hold: number; grenades: number; thrown: number; firing: number; heal: number; cloak: boolean; scope: number; veil: number; shown: number; aim: number }
-export const FIRED = 1, THREW = 2;
+  top: number; r: number; load: number; w: Weapon; spare: number; guns: number[][]; hold: number; grenades: number; smokes: number; pulses: number; pushed: number; thrown: number; firing: number; heal: number; cloak: boolean; scope: number; veil: number; shown: number; aim: number }
+/** What a step of the hands did. `pushed`: steps until he can use the next charge of his pulse. */
+export const FIRED = 1, THREW = 2, SMOKED = 3, PULSED = 4;
 /** `heal`: the tool has something to build or repair, which costs no energy */
 export const BUILDING = 3;
 
@@ -67,7 +73,7 @@ function swap(s: Driven, loaded: boolean): boolean {
   return false;
 }
 
-/** One step of the hands: FIRED, THREW (a grenade), or 0. */
+/** One step of the hands: FIRED, THREW (a frag grenade), SMOKED (a smoke grenade), PULSED, or 0. */
 function hands(s: Driven, keys: number, haven: boolean): number {
   const w = s.w;
   if (s.cool > 0) s.cool -= DT;
@@ -75,9 +81,12 @@ function hands(s: Driven, keys: number, haven: boolean): number {
   if (s.firing > 0) s.firing--;
   if (s.up > 0) s.up--;
   if (s.thrown > 0) s.thrown--;
+  if (s.pushed > 0) s.pushed--;
+  if (keys & PULSE && s.pulses > 0 && s.pushed <= 0 && s.scope <= 0 && !haven) { s.pulses--; s.pushed = PULSE_GAP; s.up = Math.max(s.up, PULSE_UP); return PULSED; } // whatever else his hands do
   if (w.aim) s.aim = (keys & FIRE || s.scope >= SCOPE_STEPS) && s.up <= 0 && s.reload <= 0 && !haven ? s.aim + 1 : 0;
   if (keys & SWAP && s.up <= 0 && swap(s, false)) return 0;
   if (keys & THROW && s.grenades > 0 && s.thrown <= 0 && s.up <= 0 && !haven) { s.grenades--; s.thrown = THROW_STEPS; s.up = THROW_UP; return THREW; }
+  if (keys & SMOKES && s.smokes > 0 && s.thrown <= 0 && s.up <= 0 && !haven) { s.smokes--; s.thrown = THROW_STEPS; s.up = THROW_UP; return SMOKED; }
   const full = Math.round(w.reload * 30);
   if (s.reload > 0) {
     if (--s.reload <= 0) { const n = s.spare < 0 ? w.magazine - s.ammo : Math.min(w.magazine - s.ammo, s.spare); s.ammo += n; if (s.spare > 0) s.spare -= n; }
@@ -123,16 +132,28 @@ export function aims(w: Weapon, a: number, n: number): number[] {
   return [w.spread ? a + w.spread * (((n * 7919) % 1000) / 499.5 - 1) : a];
 }
 
-/** One step of a grenade, in place: it flies, off walls at half the speed, then lies there. False: it goes off. */
-export function lob(m: SiegeMap, q: Lob): boolean {
-  if (q.left > LOB_FUSE - LOB_FLY && (q.vx || q.vy)) {
+/** A grenade as it leaves the hand, `reach` m to where he points. */
+export function thrown(x: number, y: number, a: number, reach: number, fuse = LOB_FUSE): Lob {
+  const v = Math.min(Math.max(reach, LOB_NEAR), LOB_REACH) / (LOB_FLY * DT);
+  return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, bounces: 9, over: LOB_FLY, left: fuse };
+}
+/** How something flies that a pulse flings away: straight away from who pulsed, (dx, dy) from him; what is right on him, back the way it came. */
+export function flung(vx: number, vy: number, dx: number, dy: number, a: number, speed: number): [number, number] {
+  let d = Math.sqrt(dx * dx + dy * dy); const v = Math.sqrt(vx * vx + vy * vy);
+  if (d < 0.3) [dx, dy, d] = v ? [-vx, -vy, v] : [Math.cos(a), Math.sin(a), 1];
+  return [(dx / d) * speed, (dy / d) * speed];
+}
+
+/** One step of a grenade, in place: it flies, off walls too, then lies there. False: it goes off. */
+export function lob(m: SiegeMap, q: Lob, bounce = LOB_BOUNCE): boolean {
+  if (q.over > 0 && (q.vx || q.vy)) {
     const { vx, vy } = q;
-    if (!fly(m, q)) q.vx = q.vy = 0; else if (vx !== q.vx || vy !== q.vy) { q.vx *= LOB_BOUNCE; q.vy *= LOB_BOUNCE; }
+    if (!fly(m, q)) q.vx = q.vy = 0; else if (vx !== q.vx || vy !== q.vy) { q.vx *= bounce; q.vy *= bounce; }
   } else q.vx = q.vy = 0;
   return --q.left > 0;
 }
-/** m over the floor: from the hand in a curve to the ground. */
-export function lobHeight(left: number): number { const t = Math.min(1, (LOB_FUSE - left) / LOB_FLY); return 1.3 * (1 - t) + 7 * t * (1 - t); }
+/** m over the floor: from the hand in a curve to the ground. `over`: steps it still flies, `of` all it does: a short way is a low one. */
+export function lobHeight(over: number, of = LOB_FLY): number { const t = Math.min(1, Math.max(0, 1 - over / of)); return 1.3 * (1 - t) + 7 * Math.min(1, of / LOB_FLY) * t * (1 - t); }
 
 /** A shot as it leaves the gun, and the steps it flies. `far`: through its scope. */
 export function shot(x: number, y: number, a: number, w: Weapon = WEAPONS.rifle, far = false): Shot & { left: number } {

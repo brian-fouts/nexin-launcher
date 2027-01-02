@@ -97,7 +97,7 @@ def _packs() -> list:
                 g.spare = rng.choice((0, rng.randrange(g.spare + 1), g.spare))
         p.money = float(rng.choice((15, 90, 400, 2000)))
         keys = [k for k in (*D.WEAPONS, *D.ARMOUR, *siege_gear.AMMO, *D.ITEMS, *D.BUILDS) if p.sells(k)]
-        row = {"w": p.told(), "money": p.money, "grenades": p.grenades, "kits": p.kits, "kg": round(p.weight(), 6), "lacks": p.lacks(),
+        row = {"w": p.told(), "money": p.money, "grenades": p.grenades, "smokes": p.smokes, "kits": p.kits, "kg": round(p.weight(), 6), "lacks": p.lacks(),
                "offers": [[name, want, sum(p.cost(k) for k in want if k[0] != "-")] for name, want in p.offers()], "adds": {k: round(p.adds(k), 6) for k in keys}}
         out.append({**row, "fill": p.fill()})
     return out

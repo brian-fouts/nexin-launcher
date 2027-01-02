@@ -203,7 +203,7 @@ class Pack:
             return AMMO[key] in self.carried and self.count(key) < D.STACK_MAX
         if key in D.BUILDS:
             return self.j.builds > 0 and self.count(key) < D.STACK_MAX
-        return key in D.ITEMS and self.count(key) < D.STACK_MAX
+        return key in D.ITEMS and self.count(key) < D.ITEMS[key].most
 
     def cost(self, key: str) -> int:
         """What he pays for it: with his first energy gun comes the core."""

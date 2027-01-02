@@ -1,5 +1,6 @@
 // Nexin Siege: what you see from where you stand, cell by cell, as the server decides it (arcade-backend/arcade/games/siege_sight.py).
 // The page only shades with it what you can't see and keeps there what you saw last: whom you see is the server's word.
+import { hidden, type Cloud } from "./siegeSmoke";
 import { WALL, type SiegeMap } from "./siegeMapLogic";
 
 /** m round him that he doesn't see through a scope (siege_data.py) */
@@ -43,13 +44,19 @@ export class Fog {
   }
   /** You stand at (x, y) now. */
   stand(x: number, y: number): void {
+    this.px = x; this.py = y;
     const cx = Math.floor(x), cy = Math.floor(y), k = cy * this.m.size + cx;
     if (k === this.at) return;
     this.at = k; this.cx = cx; this.cy = cy; this.far = this.out ? new Uint8Array(this.m.size * this.m.size).fill(2) : null;
     this.field = look(this.m, cx, cy, this.field ?? undefined);
   }
-  /** Is (x, y) in plain sight, as far as a field reaches? */
-  sees(x: number, y: number): boolean {
+  private px = 0; private py = 0; private behind: Uint8Array | null = null; private due = 0;
+  /** the smoke there is now (siegeSmoke.ts) */
+  clouds: readonly Cloud[] = [];
+  /** Is (x, y) in plain sight, as far as a field reaches, with no more smoke between than anybody sees through? */
+  sees(x: number, y: number): boolean { return this.open(x, y) && !(this.clouds.length && hidden(this.clouds, this.px, this.py, x, y)); }
+  /** With no wall between: what flies is seen through smoke too. */
+  open(x: number, y: number): boolean {
     if (this.out) return this.reaches(x, y);
     const dx = Math.floor(x) - this.cx + FW, dy = Math.floor(y) - this.cy + FH;
     return !!this.field && dx >= 0 && dy >= 0 && dx < SPAN && dy <= 2 * FH && this.field[dy * SPAN + dx] === 1;
@@ -64,10 +71,15 @@ export class Fog {
   update(dt: number, w: number, h: number, x0 = this.cx, y0 = this.cy): void {
     x0 = Math.floor(x0); y0 = Math.floor(y0);
     const n = this.m.size, k = Math.min(1, dt / 0.12);
+    if (!this.clouds.length) this.behind = null;
+    else if (!this.behind || (this.due -= dt) <= 0) { // what smoke hides, worked out anew 15 times a second: it moves slowly, and so does the shade
+      this.due = 1 / 15; const b = (this.behind ??= new Uint8Array(n * n)), near = this.clouds.filter((c) => Math.abs(c.x - x0) < w + 4 && Math.abs(c.y - y0) < h + 4);
+      for (let y = Math.max(0, y0 - h); y <= Math.min(n - 1, y0 + h); y++) for (let x = Math.max(0, x0 - w); x <= Math.min(n - 1, x0 + w); x++) b[y * n + x] = near.length && hidden(near, this.px, this.py, x + 0.5, y + 0.5) ? 1 : 0;
+    }
     this.past += ((this.out ? 1 : 0) - this.past) * k;
     for (let y = Math.max(0, y0 - h); y <= Math.min(n - 1, y0 + h); y++) for (let x = Math.max(0, x0 - w); x <= Math.min(n - 1, x0 + w); x++) {
       const i = y * n + x;
-      this.dark[i] += ((this.sees(x, y) ? 0 : 1) - this.dark[i]) * k;
+      this.dark[i] += ((this.open(x, y) && !this.behind?.[i] ? 0 : 1) - this.dark[i]) * k;
     }
   }
 }

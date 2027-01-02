@@ -4,13 +4,13 @@
 import { Hud } from "./hud";
 import { BUILDS, CAR_GUN, JOBS, WEAPONS, gunOf, slowWord, weaponOf, type BuildKey, type JobName, type Pack } from "./siegeGear";
 import { SiegeClasses, SiegeShop, pictureOf, type Order } from "./siegeShop";
-import { FOE, OWN, clock, flagLine, killLine, payLine, plain, noTitle, ranking, squad, statusOf, whyNot, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
+import { type How, FOE, OWN, clock, flagLine, killLine, payLine, plain, noTitle, ranking, squad, statusOf, whyNot, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
 import { KERB, LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 import type { GameCtx } from "./types";
 
 export const MINI = 146;
 const BONE = "#f3ecd8";
-const img = (k: string): string => `<img class="sg-tile" src="${pictureOf(k)}" alt="">`;
+const img = (k: string): string => (pictureOf(k) ? `<img class="sg-tile" src="${pictureOf(k)}" alt="">` : "");
 const short = (name: string): string => name.replace("Assault rifle", "Rifle").replace("Submachine gun", "Light gun").replace("Rocket launcher", "Launcher").replace("Plasma sniper", "Plasma").replace("Plasma carbine", "Carbine").replace("Rocket turret", "Rockets"); // what fits a tile
 
 /** The map as a small picture: walls light, floors dark, open ground between. */
@@ -46,6 +46,7 @@ export class SiegeHud {
   readonly shell: Hud;
   private mini = document.createElement("canvas"); private land: HTMLCanvasElement | null = null; private miniKey = "";
   private health = new Meter("Health", "hp"); private energy = new Meter("Energy", "en"); private weight = new Meter("Weight", "kg"); private runs = ""; private tiles = ""; private safe: readonly number[][] = []; private size = 1;
+  private charges = document.createElement("span"); private charged = "";
   readonly shop: SiegeShop; readonly classes: SiegeClasses; private may = false; private pack: Pack | null = null; private asked = 0; private lays: BuildKey | null = null; private lens = false; private last = ""; private cant = { title: "", text: "", till: 0 };
   bases: readonly Base[] = [];
 
@@ -55,12 +56,15 @@ export class SiegeHud {
     this.shell.setTiles([
       { key: "gun", hot: "R", label: "Rifle", icon: "", desc: "", onClick: () => hand("KeyR") },
       { key: "other", hot: "Q", label: "Pistol", icon: "", desc: "", onClick: () => hand("KeyQ") },
-      { key: "grenade", hot: "G", label: "Grenade", icon: img("grenade"), desc: "G throws one to your cursor, 8 m at most. It goes off after a second and a half. Walls stop the blast", onClick: () => hand("KeyG") },
-      { key: "medkit", hot: "F", label: "Medkit", icon: img("medkit"), desc: "F gives you back 40 health in 4 seconds. A hit ends it", onClick: () => hand("KeyF") },
+      { key: "grenade", hot: "G", label: "Frag", icon: img("grenade"), desc: "Frag grenade. G throws it to your cursor, 10 m at most, off walls too. After a second and a half it hurts everybody within 3 m, you and your team as well", onClick: () => hand("KeyG"),
+        half: { key: "smoke", hot: "H", label: "Smoke", icon: img("smoke"), desc: "Smoke grenade. H throws it to your cursor, 10 m at most, off walls too. For 10 seconds it hurts everybody in it, and nobody sees through more than 2 m of it", onClick: () => hand("KeyH") } },
+      { key: "medkit", hot: "F", label: "Medkit", icon: img("medkit"), desc: "F gives you back 40 health in 4 seconds. A hit ends it", onClick: () => hand("KeyF"),
+        half: { key: "pulse", hot: "Space", label: "Pulse", icon: img("pulse"), desc: "Space flings every enemy shot and grenade within 3 m away from you. Then they are yours, and can kill who sent them. Full with each new life", onClick: () => hand("Space") } },
       { key: "legs", hot: "Shift", label: "Sprint", icon: "", desc: "", onClick: () => { if (this.pack?.j.cloak) hand("KeyE"); } },
       { key: "shop", hot: "B", label: "Shop", icon: img("combat"), desc: "Guns, armour and supplies. Open in a safe area, and while you wait to come back", onClick: () => (this.lays || this.lens ? hand("KeyT") : this.toggle("shop")) },
     ]);
     const bar = this.shell.bar.el, k = Math.min(2, window.devicePixelRatio || 1);
+    for (let i = 0; i < 2; i++) { const e = document.createElement("i"); this.charges.append(e); } this.charges.className = "sg-charges"; this.shell.bar.tileEl("pulse")?.append(this.charges);
     bar.classList.add("sg-bar"); this.shell.top.classList.add("sg-top");
     const meters = document.createElement("div"); meters.className = "sg-meters"; meters.append(this.health.el, this.energy.el, this.weight.el);
     this.mini.className = "sg-map"; this.mini.width = this.mini.height = Math.round(MINI * k); this.mini.title = "Click a corner to come back there. Keys 1 to 4 do the same";
@@ -93,7 +97,7 @@ export class SiegeHud {
   pictures(run: string, men: Record<JobName, string>): void { this.runs = run; this.tiles = ""; this.classes.pictures(men); }
 
   paid(kind: string, n: number | string): void { if (typeof n === "string") { this.cant = { title: noTitle(n), text: whyNot(n), till: performance.now() + 2500 }; return; } this.shell.log(payLine(kind, n), n < 0 ? "info" : "good"); }
-  kill(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false, ran = false): void { const l = killLine(by, who, me, mine, blast, paid, turret, blade, ran); if (l) this.shell.log(l.text, l.kind); }
+  kill(by: Person | undefined, who: Person | undefined, me: number, mine: number, how: How = "shot", paid = 0): void { const l = killLine(by, who, me, mine, how, paid); if (l) this.shell.log(l.text, l.kind); }
 
   view(v: { people: readonly Person[]; teams: ReadonlyMap<number, string>; match: Match; me: number; mine: number; t: number; time: number; unlock: number; self: Self; energy: number; tired: boolean; need: number; pack: Pack; other: number; thrown: number; kitting: number; lays?: BuildKey | null; cloak?: boolean; scope?: boolean }): void {
     const s = this.shell, { match: m, self } = v, line = flagLine(m, v.me, v.mine, v.teams, this.bases, v.t, v.unlock);
@@ -114,6 +118,9 @@ export class SiegeHud {
     s.bar.update("other", { cost: o && !ow.melee ? (o[2] < 0 ? `${o[1]}` : `${o[1]} / ${o[2]}`) : "", disabled: !on || !o });
     if (self.ride) { s.bar.update("gun", { cost: "", disabled: !on, cool: 0 }); s.bar.update("other", { cost: "", disabled: !self.ride.free }); }
     s.bar.update("grenade", { cost: `${p.grenades}`, disabled: !on || !p.grenades || !!self.ride, cool: v.thrown / 21 });
+    s.bar.update("smoke", { cost: p.old ? "" : `${p.smokes}`, disabled: !on || !p.smokes || !!self.ride, cool: v.thrown / 21 });
+    s.bar.update("pulse", { disabled: !on || !p.pulses || !!self.ride || !!v.scope });
+    const full = `${p.pulses}/${p.old ? 0 : Math.max(p.pulses, j.pulses)}`; if (full !== this.charged) { this.charged = full; const [n, of] = full.split("/").map(Number); [...this.charges.children].forEach((e, i) => { (e as HTMLElement).hidden = i >= of; e.classList.toggle("full", i < n); }); }
     s.bar.update("medkit", { cost: `${p.kits}`, disabled: !on || !!self.ride || !p.kits && !v.kitting, on: v.kitting > 0, cool: v.kitting / 120 });
     s.bar.update("legs", { disabled: !on || !!self.ride, on: (p.j.tool > 0 && self.heal > 0) || !!v.cloak, dim: (v.tired && !p.j.builds) || (p.j.builds > 0 && !self.job) || (!p.j.tool && (self.carries > 0 || over > 1e-6)), cool: v.tired ? 1 - v.energy / 20 : 0 });
     this.sixth(p); s.bar.update("shop", self.ride ? { cost: "", on: false, dim: true, disabled: true } : { cost: this.lays ? `${p.count(this.lays)}` : "", on: this.shop.isOpen || (this.lens && !!v.scope), dim: !this.may && !this.lays && !this.lens, disabled: !on });

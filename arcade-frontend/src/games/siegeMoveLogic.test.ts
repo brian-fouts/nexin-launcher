@@ -5,7 +5,7 @@ import fixture from "./siegeMove.fixture.json";
 import { JOBS, WEAPONS, jobOf } from "./siegeGear";
 import { man } from "./siegeStock.fixture";
 import { SiegeMap, type MapFile } from "./siegeMapLogic";
-import { FIRE, SCOPE_STEPS, FWD, SPRINT, SWAP, THROW, LEFT, LOB_FUSE, RIGHT, aims, drive, fly, gap, loadFactor, lob, lobHeight, move, roll, shot, sprints, type Body, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
+import { FIRE, SCOPE_STEPS, FWD, SPRINT, SWAP, THROW, LEFT, LOB_FLY, LOB_FUSE, RIGHT, aims, drive, flung, fly, gap, loadFactor, lob, lobHeight, move, roll, shot, sprints, type Body, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
 
 const map = new SiegeMap(JSON.parse(readFileSync("public/siege/twin-ridge.json", "utf8")));
 const basin = new SiegeMap(JSON.parse(readFileSync("public/siege/cinder-basin.json", "utf8")));
@@ -78,13 +78,13 @@ describe("Nexin Siege: the page moves as the server does", () => {
     expect(fixture.hands.length).toBe(8); let heavy = 0; const arts = [0, 0, 0, 0];
     for (const run of fixture.hands) {
       const w = Object.values(WEAPONS).find((q) => q.n === run.guns[0][0])!, j = JOBS[jobOf(run.job)];
-      const s: Driven = man(run.start[0], run.start[1], jobOf(run.job), { cap: run.cap, load: run.load, w, ammo: run.guns[0][1], spare: run.guns[0][2], guns: run.guns.map((g) => [...g]), grenades: run.grenades + 0, top: j.top });
+      const s: Driven = man(run.start[0], run.start[1], jobOf(run.job), { cap: run.cap, load: run.load, w, ammo: run.guns[0][1], spare: run.guns[0][2], guns: run.guns.map((g) => [...g]), grenades: run.grenades, smokes: run.smokes, pulses: run.pulses, top: j.top });
       if (run.load < 1) heavy++;
       const did: number[][] = [];
       run.keys.forEach((k, i) => {
         s.heal = run.heal[i]; if (i === 400 || i === 900) { s.guns[1][1] = s.guns[1][2] = 0; }
         const r = drive(basin, s, k, run.faces[i]); if (r) did.push([i, r]);
-        if (i % 10 === 9) { const want = run.at[(i - 9) / 10]; near([s.x, s.y, s.vx, s.vy, s.energy, s.cool], want.slice(0, 6)); expect([s.rest, s.tired ? 1 : 0, s.up, s.reload, s.ammo, s.spare, s.hold, s.grenades, s.thrown, s.firing, s.scope, s.veil, s.shown, s.aim], `job ${run.job} step ${i}`).toEqual(want.slice(6)); [s.scope, s.veil, s.shown, s.aim].forEach((v, q) => { arts[q] = Math.max(arts[q], v); }); }
+        if (i % 10 === 9) { const want = run.at[(i - 9) / 10]; near([s.x, s.y, s.vx, s.vy, s.energy, s.cool], want.slice(0, 6)); expect([s.rest, s.tired ? 1 : 0, s.up, s.reload, s.ammo, s.spare, s.hold, s.grenades, s.smokes, s.pulses, s.pushed, s.thrown, s.firing, s.scope, s.veil, s.shown, s.aim], `job ${run.job} step ${i}`).toEqual(want.slice(6)); [s.scope, s.veil, s.shown, s.aim].forEach((v, q) => { arts[q] = Math.max(arts[q], v); }); }
       });
       expect(did).toEqual(run.did);
     }
@@ -96,9 +96,10 @@ describe("Nexin Siege: the page moves as the server does", () => {
     run.keys.forEach((k, i) => { move(m, s, k, run.faces[i], run.top, 1, run.r); if (i % 10 === 9) near([s.x, s.y, s.vx, s.vy], run.at[(i - 9) / 10]); });
     for (const [[x, y, vx, vy, bounces, over], end, steps] of run.shots as [number[], number[], number, number][]) { const q: Shot = { x, y, vx, vy, bounces, over }; let n = 0; while (n < 33 && fly(m, q)) n++; expect(n).toBe(steps); near([q.x, q.y], end); }
   });
-  it("throws grenades the way the server does, off walls at half the speed", () => {
-    for (const run of fixture.lobs) { const [x, y, vx, vy] = run.start, q: Lob = { x, y, vx, vy, bounces: 9, over: LOB_FUSE, left: LOB_FUSE }; let k = 0; while (lob(basin, q)) if (q.left % 4 === 0) near([q.x, q.y, q.vx, q.vy], run.at[k++]); expect(k).toBe(run.at.length); }
-    expect(lobHeight(LOB_FUSE)).toBeCloseTo(1.3); expect(lobHeight(33)).toBeGreaterThan(1.8); expect(lobHeight(10)).toBe(0);
+  it("throws grenades the way the server does, off walls too", () => {
+    for (const run of fixture.lobs) { const [x, y, vx, vy] = run.start, q: Lob = { x, y, vx, vy, bounces: 9, over: LOB_FLY, left: LOB_FUSE }; let k = 0; while (lob(basin, q)) if (q.left % 4 === 0) near([q.x, q.y, q.vx, q.vy], run.at[k++]); expect(k).toBe(run.at.length); }
+    expect(lobHeight(LOB_FLY)).toBeCloseTo(1.3); expect(lobHeight(15)).toBeGreaterThan(1.8); expect(lobHeight(0)).toBe(0); expect(lobHeight(8, 15)).toBeLessThan(lobHeight(15));
+    for (const [v, d, a, speed, want] of fixture.flung as [number[], number[], number, number, number[]][]) near(flung(v[0], v[1], d[0], d[1], a, speed), want); // what a pulse turns round
   });
   it("knows where each shot of a pull of the trigger goes", () => { for (const [k, n, want] of fixture.aims as [keyof typeof WEAPONS, number, number[]][]) near(aims(WEAPONS[k], 0.5, n), want); });
   it("lets a shot fly as far as the server does", () => {

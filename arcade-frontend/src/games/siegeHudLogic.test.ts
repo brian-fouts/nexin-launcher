@@ -30,9 +30,11 @@ describe("the log, the teams and the status", () => {
     const a = man(5, 0), b = man(6, 1, 0, 0, "Turbo (bot)");
     expect(killLine(a, b, 5, 0)).toEqual({ text: "You shot Turbo", kind: "good" });
     expect(killLine(b, a, 5, 0)).toEqual({ text: "Turbo shot you", kind: "warn" });
-    expect(killLine(a, b, 5, 0, true, 100)?.text).toBe("You blew up Turbo: +100"); expect(killLine(a, a, 5, 0, true)).toEqual({ text: "You blew yourself up", kind: "warn" }); expect(payLine("flag", 50)).toBe("Took their flag: +50");
-    expect([killLine(a, b, 5, 0, false, 100, true)?.text, killLine(b, a, 5, 0, false, 0, true)?.text]).toEqual(["Your turret shot Turbo: +100", "Turbo's turret shot you"]);
-    expect([killLine(a, b, 5, 0, false, 100, false, true)?.text, killLine(b, a, 5, 0, false, 0, false, true)?.text]).toEqual(["You stabbed Turbo: +100", "Turbo stabbed you"]);
+    expect(killLine(a, b, 5, 0, "blast", 100)?.text).toBe("You blew up Turbo: +100"); expect(killLine(a, a, 5, 0, "frag")).toEqual({ text: "You blew yourself up", kind: "warn" }); expect(payLine("flag", 50)).toBe("Took their flag: +50");
+    expect([killLine(a, b, 5, 0, "turret", 100)?.text, killLine(b, a, 5, 0, "turret")?.text]).toEqual(["Your turret shot Turbo: +100", "Turbo's turret shot you"]);
+    expect([killLine(a, b, 5, 0, "blade", 100)?.text, killLine(b, a, 5, 0, "blade")?.text]).toEqual(["You stabbed Turbo: +100", "Turbo stabbed you"]);
+    expect([killLine(a, b, 5, 0, "smoke", 100)?.text, killLine(b, a, 5, 0, "smoke")?.text, killLine(a, a, 5, 0, "smoke")?.text]).toEqual(["Your smoke killed Turbo: +100", "Turbo's smoke killed you", "You choked in your own smoke"]);
+    const mate = { ...b, n: 77, name: "Cy", team: a.team }; expect(killLine(a, mate, 5, 0, "frag")).toEqual({ text: "You blew up Cy, on the same side", kind: "warn" }); // it pays nothing, and everybody can read it
     expect(killLine(undefined, b, 5, 0)?.text).toBe("Somebody shot Turbo"); expect(killLine(a, undefined, 5, 0)).toBeNull();
   });
   it("ranks by flags, then kills, and always shows yours", () => {

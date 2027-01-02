@@ -10,12 +10,12 @@ export type ArmourKey = "vest" | "combat" | "plate";
 export interface Weapon { n: number; damage: number; rate: number; speed: number; reach: number; bounces: number; magazine: number; reload: number; spread: number; slows: number; pellets: number;
   blast?: number[]; name?: string; who?: string[]; price: number; kg: number; spare_kg: number; spare_price: number; free: number; main: boolean; up: number; far: number; aim: number; melee: boolean; behind: number;
   /** no ammo: `magazine` is its charge, `reload` how long it recharges. It wants the core */ energy: boolean; line?: string }
-export interface Job { n: number; name: string; top: number; health: number; r: number; limit: number; gun: string; /** none: an infiltrator */ armour?: string; grenades: number; kits: number; tool: number; cloak: number; extra?: string[]; builds: number; line: string }
+export interface Job { n: number; name: string; top: number; health: number; r: number; limit: number; gun: string; /** none: an infiltrator */ armour?: string; grenades: number; smokes: number; pulses: number; kits: number; tool: number; cloak: number; extra?: string[]; builds: number; line: string }
 
-export const WEAPONS = tables.weapons as Record<GunKey | "grenade", Weapon>;
+export const WEAPONS = tables.weapons as Record<GunKey | "grenade" | "smoke", Weapon>;
 export const JOBS = tables.jobs as Record<JobName, Job>;
 export const ARMOUR = tables.armour as Record<ArmourKey, { n: number; name: string; lets: number; kg: number; price: number; line: string }>;
-export const ITEMS = tables.items as Record<"grenade" | "medkit", { name: string; kg: number; price: number; line: string }>;
+export const ITEMS = tables.items as Record<"grenade" | "smoke" | "medkit", { name: string; kg: number; price: number; line: string; most: number }>;
 export const SETS = tables.sets as unknown as Record<JobName, [string, Record<string, number>, string?][]>;
 /** One serves every energy gun: sold with the first of them, and on you while you carry one. */
 export const CORE = tables.core.key, OFF = tables.off as readonly string[];
@@ -29,12 +29,12 @@ export const CAR = tables.cars.car, CAR_GUN = tables.turrets.car as Weapon, CARS
 /** what the shop calls a gun's magazines -> the gun */
 export const AMMO = tables.ammo as Record<string, GunKey>;
 export const PAY = tables.pay;
-export const GUN_KEYS = Object.keys(WEAPONS).filter((k) => k !== "grenade") as GunKey[], JOB_NAMES = Object.keys(JOBS) as JobName[], ARMOURS = Object.keys(ARMOUR) as ArmourKey[];
+export const GUN_KEYS = Object.keys(WEAPONS).filter((k) => k !== "grenade" && k !== "smoke") as GunKey[], JOB_NAMES = Object.keys(JOBS) as JobName[], ARMOURS = Object.keys(ARMOUR) as ArmourKey[];
 export const weaponOf = (n: number): Weapon => BY_N.get(n) ?? WEAPONS.rifle;
 export const gunOf = (n: number): GunKey => KEY_N.get(n) ?? "rifle";
 export const jobOf = (n: number): JobName => JOB_NAMES.find((k) => JOBS[k].n === n) ?? "rifleman";
 const BY_N = new Map([...Object.values(WEAPONS), TURRET_GUN, TURRET_ROCKET, CAR_GUN].map((w) => [w.n, w])), KEY_N = new Map(GUN_KEYS.map((k) => [WEAPONS[k].n, k]));
-const isGun = (k: string): k is GunKey => k in WEAPONS && k !== "grenade", isArmour = (k: string): k is ArmourKey => k in ARMOUR, isBuild = (k: string): k is BuildKey => k in BUILDS;
+const isGun = (k: string): k is GunKey => k in WEAPONS && k !== "grenade" && k !== "smoke", isArmour = (k: string): k is ArmourKey => k in ARMOUR, isBuild = (k: string): k is BuildKey => k in BUILDS;
 
 /** What somebody looks like, from the number in his row: class + 8 x weapon + 128 x (armour + 1). */
 export const looks = (n: number): { cls: JobName; gun: GunKey; armour: 0 | 1 | 2 } => ({ cls: jobOf(n & 7), gun: gunOf((n >> 3) & 15), armour: Math.max(0, (n >> 7) - 1) as 0 | 1 | 2 });
@@ -43,12 +43,12 @@ export const looks = (n: number): { cls: JobName; gun: GunKey; armour: 0 | 1 | 2
  *  bought when you come back, what that cost the last time, your guns left behind, [gun, most magazines you want of it][]) and the rest of it from `me`. */
 export class Pack {
   job: JobName = "rifleman"; armour: ArmourKey | null = "vest"; hold = 0; guns: number[][] = []; bought = new Set<string>(); builds: number[] = [0, 0, 0, 0];
-  money = 0; grenades = 0; kits = 0; kg = 0; /** null: the server is of the release before, and ammo costs nothing there */ auto: boolean | null = null; spent = 0; left: number[][] = []; fewer: number[][] = [];
+  money = 0; grenades = 0; smokes = 0; /** charges of his pulse */ pulses = 0; /** a server of the release before, which has neither smoke nor the pulse */ old = false; kits = 0; kg = 0; /** null: the server is of the release before, and ammo costs nothing there */ auto: boolean | null = null; spent = 0; left: number[][] = []; fewer: number[][] = [];
   told(w: readonly any[]): void { this.job = jobOf(w[0]); this.armour = ARMOURS.find((k) => ARMOUR[k].n === w[1]) ?? null; this.hold = w[2]; this.guns = w[3].map((g: number[]) => [...g]); this.bought = new Set(w[4]); this.builds = BUILD_KEYS.map((_, i) => w[5]?.[i] ?? 0); // the release before this one knows of fewer
     this.auto = w.length > 6 ? w[6] > 0 : null; this.spent = w[7] ?? 0; this.left = w[8] ?? []; this.fewer = w[9] ?? []; }
   /** What this server sells, when it says so. One of the release before says nothing and has no ammo for money: it hasn't the plasma rifle and carbine either. */
   shop: ReadonlySet<string> | null = null;
-  stocks(k: string): boolean { return !OFF.includes(k) && (this.shop ? this.shop.has(k) || k in AMMO || k === CORE : this.auto !== null || (k !== "plasma-rifle" && k !== "plasma-carbine")); }
+  stocks(k: string): boolean { if (k === "smoke" && this.old) return false; return !OFF.includes(k) && (this.shop ? this.shop.has(k) || k in AMMO || k === CORE : this.auto !== null || (k !== "plasma-rifle" && k !== "plasma-carbine")); }
   get j(): Job { return JOBS[this.job]; }
   /** part of the limit he is over it: 0.1 is 10% */
   get over(): number { return overOf(this.kg, this.j.limit); }
@@ -60,14 +60,14 @@ export class Pack {
     if (k in AMMO) { const g = this.guns.find((q) => gunOf(q[0]) === AMMO[k]); return g ? Math.ceil(g[2] / WEAPONS[AMMO[k]].magazine) : 0; }
     if (isBuild(k)) return this.builds[BUILD_KEYS.indexOf(k)];
     if (k === CORE) return this.cored ? 1 : 0;
-    return k === "grenade" ? this.grenades : k === "medkit" ? this.kits : this.carries(k) ? 1 : 0;
+    return k === "grenade" ? this.grenades : k === "smoke" ? this.smokes : k === "medkit" ? this.kits : this.carries(k) ? 1 : 0;
   }
   sells(k: string): boolean {
     if (!this.stocks(k)) return false;
     if (isGun(k)) return !!WEAPONS[k].who?.includes(this.job) && !this.has(k);
     if (isArmour(k)) return !this.has(k);
     if (k in AMMO) return this.carries(AMMO[k]) && this.count(k) < tables.stack;
-    return (k in ITEMS || (isBuild(k) && this.j.builds > 0)) && this.count(k) < tables.stack;
+    return (k in ITEMS || (isBuild(k) && this.j.builds > 0)) && this.count(k) < (k in ITEMS ? ITEMS[k as "smoke"].most : tables.stack);
   }
   /** kg more with one more of this, or with this put on */
   adds(k: string): number {
@@ -153,7 +153,8 @@ export function inWords(keys: readonly string[], core = false): string {
   for (const k of keys) n.set(k, (n.get(k) ?? 0) + 1);
   return [...n].map(([k, c]) => (c > 1 ? `${c} ${nameOf(k).toLowerCase()}s` : nameOf(k).toLowerCase()) + (core && isGun(k) && WEAPONS[k].energy ? ` with ${tables.core.name.toLowerCase()}` : "")).join(", ").replace(/^./, (c) => c.toUpperCase());
 }
-export const GRENADE_N = WEAPONS.grenade.n;
+/** thrown, not fired: both fly and lie alike */
+export const GRENADE_N = WEAPONS.grenade.n, SMOKE_N = WEAPONS.smoke.n, isLob = (n: number): boolean => n === GRENADE_N || n === SMOKE_N;
 
 /** One thing in the shop, as it stands for you now. `buy`: a click buys it; `poor`: not enough money; `on`: you have it on you; `yours`: bought,
  *  but left behind, a click picks it up; `full`: no more of it. */

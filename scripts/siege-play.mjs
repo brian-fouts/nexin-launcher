@@ -20,6 +20,8 @@
 //            recharges it
 //   --plasma a rifleman buys the plasma rifle with its core, shoots at an enemy, his gun turret and a wall, runs dry and recharges, once cut
 //            short by the pistol; then a medic shoots with the carbine
+//   --pulse  a heavy and a rifleman of two teams: her smoke hides them from each other, in both pages and in what they are sent; he throws
+//            frags at her from 7 m, and she flings them back with her pulse until one kills him and the kill is hers
 //   --full   twelve players plus bots up to 24
 // Usage: node scripts/siege-play.mjs --look --out DIR [--python PATH] [--w 1920 --h 1080] [--ping 100] [--flags 3]
 import { spawnSync as harnessSpawn } from "node:child_process";
@@ -37,7 +39,7 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) => (has(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") || has("--throw") || has("--build") || has("--car") || has("--hide") || has("--ammo") || has("--plasma") ? 0 : has("--full") ? 24 : 12 };
+const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") || has("--throw") || has("--build") || has("--car") || has("--hide") || has("--ammo") || has("--plasma") || has("--pulse") ? 0 : has("--full") ? 24 : 12 };
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 let session = "";
@@ -48,7 +50,7 @@ let back = serve();
 const dev = await devServer(), c = chrome(["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost"]); // no name resolves: a way back leads to the live launcher, and nothing here may reach it
 let bad = 0; const check = (what, ok, more = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what} ${more}`); if (!ok) bad++; };
 const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (await f()) return true; return false; };
-const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", r: "KeyR", q: "KeyQ", g: "KeyG", f: "KeyF", e: "KeyE", v: "KeyV", b: "KeyB", c: "KeyC", t: "KeyT", x: "KeyX", S: "ShiftLeft", 1: "Digit1", 2: "Digit2", 3: "Digit3", 4: "Digit4" };
+const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", r: "KeyR", q: "KeyQ", g: "KeyG", f: "KeyF", e: "KeyE", v: "KeyV", b: "KeyB", c: "KeyC", t: "KeyT", x: "KeyX", h: "KeyH", " ": "Space", S: "ShiftLeft", 1: "Digit1", 2: "Digit2", 3: "Digit3", 4: "Digit4" };
 // in the page: half the ping each way on its socket, its errors, and the next place on the way to (x, y)
 const INSIDE = `window.__errors=[];addEventListener('error',e=>__errors.push(String(e.message)));const ce=console.error;console.error=(...a)=>{__errors.push(a.map(String).join(' '));ce(...a)};
 {const W1=window.WebSocket;window.__said=null;window.WebSocket=class extends W1{constructor(...a){super(...a);super.addEventListener('message',e=>{if(window.__said)__said.push(typeof e.data==='string'?e.data:'?')})}}}
@@ -359,11 +361,42 @@ async function plasma() {
   await tap(cy, "1"); if (await cy.js("__siege.me.alive")) { await cy.js("0"); } await go(cy, 84, 22); await tap(cy, "c"); if (await isOpen(cy, ".sg-classes")) { await click(cy, ".sg-job", "Medic"); await tap(cy, "b"); await click(cy, ".sg-card", "Plasma carbine"); h = await have(cy); check("a medic has the carbine and the core", h.guns.some((g) => g[0] === 14) && h.bought.includes("energy-core"), JSON.stringify(h)); await cy.shot("p10-medic"); await tap(cy, "b"); await go(cy, 70, 28); await face(cy, 74, 28); await tap(cy, "q"); await sleep(600); await cy.fire(true); await sleep(900); await cy.shot("p11-carbine"); await cy.fire(false); } else check("Cy reached the safe area", false);
   check("no box of the HUD moved or changed size", (await box(ann)) === b0, await box(ann)); for (const p of [ann, cy]) { await numbers(p); await fine(p); }
 }
+async function pulse() {
+  const ann = await page("Test Ann"), bo = await page("Test Bo"); await arrive(ann, bo); await sleep(600); const b0 = await box(ann), Y = 31.5, N = (await ann.now()).n, B = (await bo.now()).n;
+  const sees = (p, n) => p.js(`(()=>{const m=__siege.others().men.get(${n});return m?(m.ghost?'ghost':'seen'):''})()`), left = (p) => p.js("[__siege.me.s.grenades,__siege.me.s.smokes,__siege.me.s.pulses]"), log = (p) => p.js("document.querySelector('.sg-bar').innerText.replace(/\\s+/g,' ')");
+  await tap(ann, "c"); await click(ann, ".sg-job", "Heavy"); await tap(ann, "b"); await click(ann, ".sg-card", "Smoke"); await tap(ann, "b"); await sleep(400); check("a heavy has two frags, the smoke grenade he bought and two pulses", (await left(ann)).join() === "2,1,2", (await left(ann)).join());
+  await tap(bo, "b"); await click(bo, ".sg-card", "Frag"); await click(bo, ".sg-card", "Frag"); await bo.shot("p0-shop"); const cut = await fits(bo, ".sg-shop"); check("the shop fits", !cut, cut); await tap(bo, "b"); await tap(ann, " "); check("no pulse inside a safe area", (await left(ann))[2] === 2);
+  const meet = async () => { await Promise.all([go(ann, 47, Y), go(bo, 54, Y)]); await face(ann, 54, Y); await face(bo, 47, Y); await sleep(500); };
+  await meet(); check("they see each other", (await sees(ann, B)) === "seen" && (await sees(bo, N)) === "seen");
+  // smoke between them
+  await face(ann, 50.5, Y); await tap(ann, "h"); await ann.shot("p1-smoke-thrown"); await until(() => ann.js("__siege.smokes().list.length>0"), 4000); await ann.shot("p2-smoke-opens"); await sleep(1300); await ann.shot("p3-smoke-ann"); await bo.shot("p3-smoke-bo");
+  check("the smoke hides them from each other", (await sees(ann, B)) !== "seen" && (await sees(bo, N)) !== "seen", `${await sees(ann, B)} ${await sees(bo, N)}`);
+  await bo.js("window.__said=[]"); await ann.key("d", true); await sleep(700); await ann.key("d", false); await sleep(600);
+  const told = await bo.js(`__said.map(t=>{try{return JSON.parse(t)}catch{return {}}}).map(m=>m.g??m).filter(g=>g.e?.length).length`); check("and Bo is told nothing of Ann while she walks behind it", told === 0, `${told} of ${await bo.js("__said.length")}`); await bo.js("window.__said=null");
+  await go(bo, 51.5, Y, 4000); await sleep(600); await bo.shot("p4-in-smoke"); check("in it the status box says so, and it hurts", /In smoke: get out/.test(await log(bo)) && (await bo.now()).hp < 100, `${(await bo.now()).hp}`); await go(bo, 56, Y, 4000);
+  await until(async () => !(await ann.js("__siege.smokes().list.length")), 14000); await sleep(400); check("it is gone after ten seconds", !(await ann.js("__siege.smokes().list.length")));
+  // his own grenades
+  let won = false, flung = 0;
+  for (let k = 0; k < 8 && !won; k++) {
+    await meet(); let n = await bo.now(); if (!n.alive) { await until(async () => (await bo.now()).alive, 20000); continue; }
+    if (!(await ann.now()).alive) { await until(async () => (await ann.now()).alive, 20000); continue; }
+    for (let i = 0; i < 60 && (await bo.now()).hp > 38; i++) { await face(ann, ...(await bo.js("[__siege.pos().x,__siege.pos().y]"))); await ann.fire(true); await sleep(60); } await ann.fire(false); await sleep(300); n = await bo.now(); if (!n.alive) { await until(async () => (await bo.now()).alive, 20000); await sleep(400); continue; }
+    if (!(await left(ann))[2]) { console.log("no pulse left: Ann has to come back first"); break; }
+    await face(bo, ...(await ann.js("[__siege.pos().x,__siege.pos().y]"))); await tap(bo, "g");
+    // she presses as she sees it lie before her, about a second after the throw
+    const near = await until(() => ann.js("__siege.flights().list.some(f=>!f.ours&&f.w.n===9&&f.left<17)"), 3000); await ann.key(" ", true); await sleep(30); await ann.shot(`p5-pulse-${k}`); await ann.key(" ", false); if (near) flung += await ann.js("__siege.perf.flung");
+    await sleep(350); await ann.shot(`p6-flung-${k}`); await sleep(900); await ann.shot(`p7-boom-${k}`); await bo.shot(`p7-boom-bo-${k}`); won = !(await bo.now()).alive;
+    console.log(`try ${k}: Bo had ${n.hp}, now ${(await bo.now()).hp}; Ann ${(await ann.now()).hp}, at ${Math.hypot((await ann.now()).x - n.x, (await ann.now()).y - n.y).toFixed(1)} m; flung ${flung}; ${(await log(ann)).slice(0, 200)}`);
+    if (!won) await sleep(300);
+  }
+  check("a grenade she flung back killed who threw it", won && flung > 0); const kills = await ann.js(`[__siege.people.get(${N}).kills,__siege.people.get(${B}).deaths]`); check("and the kill is hers", kills[0] >= 1, kills.join());
+  check("the log says so", /blew up Test Bo/.test(await ann.js("document.querySelector('.hud-log').innerText")), await ann.js("document.querySelector('.hud-log').innerText")); check("every box of the HUD kept its size", (await box(ann)) === b0); await numbers(ann); await fine(ann); await fine(bo);
+}
 async function full() {
   const ps = []; for (let i = 0; i < 12; i++) ps.push(await page(i ? `Test ${["", "Bo", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ida", "Jon", "Kim", "Lee"][i]}` : "Test Ann"));
   await arrive(...ps); const end = Date.now() + Number(opt("--secs", 60)) * 1000; let k = 0;
   while (Date.now() < end) { await Promise.all(ps.map(async (p) => { p.flag = (await act(p, ...n0(p), { sprint: true })).flag; })); if (++k % 30 === 0) await ps[0].shot(`f-${String(k / 30).padStart(2, "0")}`); await sleep(40); }
   console.log("people", await ps[0].js("[...__siege.people.values()].map(p=>p.name+':'+p.team).join(' ')")); for (const p of ps.slice(0, 3)) await numbers(p); for (const p of ps) await fine(p);
 }
-try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--throw")) await lob(); else if (has("--blast")) await blast(); else if (has("--build")) await build(); else if (has("--car")) await car(); else if (has("--hide")) await hide(); else if (has("--ammo")) await ammo(); else if (has("--plasma")) await plasma(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
+try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--throw")) await lob(); else if (has("--blast")) await blast(); else if (has("--build")) await build(); else if (has("--car")) await car(); else if (has("--hide")) await hide(); else if (has("--ammo")) await ammo(); else if (has("--plasma")) await plasma(); else if (has("--pulse")) await pulse(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);

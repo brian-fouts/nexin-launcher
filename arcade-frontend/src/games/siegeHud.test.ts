@@ -31,9 +31,9 @@ describe("Nexin Siege's HUD", () => {
   });
   it("shows health, energy and ammo, and a click on the map's corner picks that safe area", () => {
     show({ health: 20, ammo: 12 });
-    const [hp, en, kg] = dom.hud.all("sg-meter"); expect([hp.children[1].textContent, en.children[1].textContent]).toEqual(["20", "40"]); expect(kg.children[1].textContent).toBe("16 / 35 kg"); expect(kg.classList.contains("low")).toBe(false); expect(hp.classList.contains("low")).toBe(true);
+    const [hp, en, kg] = dom.hud.all("sg-meter"); expect([hp.children[1].textContent, en.children[1].textContent]).toEqual(["20", "40"]); expect(kg.children[1].textContent).toBe("17 / 35 kg"); expect(kg.classList.contains("low")).toBe(false); expect(hp.classList.contains("low")).toBe(true);
     expect(words(dom.hud)).toMatch(/12 \/ 120/);
-    const tiles = dom.hud.all("cmdtile"); expect(tiles.length).toBe(6); dom.dispatch(tiles[1], "click"); expect(keys).toEqual(["KeyQ"]); h.mini.getBoundingClientRect = () => ({ left: 0, top: 0, width: 146, height: 146 }); dom.dispatch(h.mini, "click", { clientX: 130, clientY: 12 }); expect(picked).toEqual([1]);
+    const tiles = dom.hud.all("cmdtile"); expect(tiles.length).toBe(8); dom.dispatch(tiles[1], "click"); expect(keys).toEqual(["KeyQ"]); h.mini.getBoundingClientRect = () => ({ left: 0, top: 0, width: 146, height: 146 }); dom.dispatch(h.mini, "click", { clientX: 130, clientY: 12 }); expect(picked).toEqual([1]);
     expect(words(dom.hud)).not.toMatch(/share|invite/i);
   });
   it("says in the HUD that you are too heavy", () => {
@@ -50,14 +50,14 @@ describe("Nexin Siege's HUD", () => {
   });
   it("sells the ready-made set with one click, one thing with another, and never shoots through", () => {
     show({ haven: true }); h.toggle("shop"); const set = dom.hud.all("sg-set")[0], outside: string[] = []; (dom.window as any).addEventListener("pointerdown", () => outside.push("shot"));
-    expect(words(set)).toMatch(/Ready to go.*Combat armour, 2 grenades, medkit.*Buy for 400/); dom.dispatch(set, "pointerdown");
+    expect(words(set)).toMatch(/Ready to go.*Combat armour, 2 frag grenades, medkit.*Buy for 380/); dom.dispatch(set, "pointerdown");
     expect(sent).toEqual([{ act: "buy", what: ["combat", "grenade", "grenade", "medkit"] }]);
     const cell = (n: RegExp) => dom.hud.all("sg-card").find((c) => n.test(words(c)))!;
     dom.dispatch(cell(/Light gun|Submachine/), "pointerdown"); expect(sent[1]).toEqual({ act: "buy", what: ["smg"] });
     dom.dispatch(cell(/Battle rifle/), "pointerdown"); expect(sent.length).toBe(2); // 500, and he has 400
     dom.dispatch(cell(/Combat/), "pointerdown", { button: 2 }); expect(sent.length).toBe(2);
-    dom.dispatch(cell(/Combat/), "pointerenter"); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 \+ 6 = 22 of 35 kg. Full speed/); // the effect, before you buy
-    (dom.hud.all("sg-put")[5] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
+    dom.dispatch(cell(/Combat/), "pointerenter"); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/17 \+ 6 = 23 of 35 kg. Full speed/); // the effect, before you buy
+    (dom.hud.all("sg-put")[5] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/17 - 6 = 11 of 35 kg/); // the vest left behind
     expect(outside).toEqual([]); pack = stock("rifleman", { money: 0, bought: ["combat"], armour: "vest" }); show({ haven: true }); dom.dispatch(cell(/Combat/), "pointerdown"); expect(sent[2]).toEqual({ act: "take", what: "combat" });
   });
   it("fills up your ammo with one click, says what it costs, and lets you switch buying by itself off", () => {
@@ -78,19 +78,27 @@ describe("Nexin Siege's HUD", () => {
     show({ haven: true }); h.toggle("classes"); const jobs = dom.hud.all("sg-job"); expect(jobs.length).toBe(5); expect(jobs[0].classList.contains("max")).toBe(true); expect(words(jobs[1])).toMatch(/Heavy.*130 health.*50 kg/);
     dom.dispatch(jobs[2], "pointerdown"); expect(sent).toEqual([{ act: "job", what: "medic" }]); expect(h.classes.isOpen).toBe(false);
   });
-  it("shows the medic the key he heals with", () => { pack = stock("medic"); show(); expect(words(dom.hud.all("cmdtile")[4])).toMatch(/Heal/); });
+  it("shows the medic the key he heals with", () => { pack = stock("medic"); show(); expect(words(dom.hud.all("cmdtile")[6])).toMatch(/Heal/); });
   it("gives an engineer his tool and, away from the shop, what T puts down; why not is said in the status box", () => {
     pack = stock("engineer", { builds: [1, 0, 2] }); const see = (o: object, s: Partial<Self> = {}) => { show(s); h.view({ ...last, ...o }); }; const last = { people, teams: new Map([[0, "Ann"]]), match, me: 1, mine: 0, t: 60, time: 1200, unlock: 20, self, energy: 40, tired: false, need: 33, pack, other: 1, thrown: 0, kitting: 0 };
-    see({ lays: "turret-gun" }); const tiles = dom.hud.all("cmdtile"); expect(words(tiles[4])).toMatch(/Build/); expect(words(tiles[5])).toMatch(/Gun turret/); dom.dispatch(tiles[5], "click"); expect(keys).toEqual(["KeyT"]);
-    see({ lays: "turret-rocket" }); expect(words(tiles[5])).toMatch(/Rockets/); expect(words(tiles[5])).not.toMatch(/Rocket turret</); // the whole name is too long for a tile
+    see({ lays: "turret-gun" }); const tiles = dom.hud.all("cmdtile"); expect(words(tiles[6])).toMatch(/Build/); expect(words(tiles[7])).toMatch(/Gun turret/); dom.dispatch(tiles[7], "click"); expect(keys).toEqual(["KeyT"]);
+    see({ lays: "turret-rocket" }); expect(words(tiles[7])).toMatch(/Rockets/); expect(words(tiles[7])).not.toMatch(/Rocket turret</); // the whole name is too long for a tile
     h.paid("no", "way"); see({ lays: "turret-gun" }); expect(words(dom.hud.children[1])).toMatch(/would close the only way/); expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); // in the bar, not over the play view
-    see({ lays: "turret-gun", self: { ...self, haven: true } }); expect(words(tiles[5])).toMatch(/Shop/); dom.dispatch(tiles[5], "click"); expect(h.shop.isOpen).toBe(true);
+    see({ lays: "turret-gun", self: { ...self, haven: true } }); expect(words(tiles[7])).toMatch(/Shop/); dom.dispatch(tiles[7], "click"); expect(h.shop.isOpen).toBe(true);
   });
   it("gives an infiltrator invisibility on E, and his scope on T with the plasma sniper in his hands; what they do is said in the status box", () => {
     pack = stock("infiltrator"); const arts = { wants: true, veil: 1, shown: 0, scope: false, far: false, aims: false }; show({ cls: "Infiltrator", arts }); const tiles = dom.hud.all("cmdtile");
-    expect(words(tiles[4])).toMatch(/Invisible/); expect(words(tiles[1])).toMatch(/Blade/); expect(words(tiles[5])).toMatch(/Shop/); dom.dispatch(tiles[4], "click"); expect(keys).toEqual(["KeyE"]); expect(words(dom.hud.children[1])).toMatch(/Within 6 m they may notice a shimmer/);
-    pack = stock("infiltrator", { guns: ["plasma", "blade", "pistol"] }); show({ cls: "Infiltrator", arts: { ...arts, veil: 0, scope: true, far: true } }); expect(words(tiles[5])).toMatch(/Scope/); dom.dispatch(tiles[5], "click"); expect(keys).toEqual(["KeyE", "KeyT"]);
+    expect(words(tiles[6])).toMatch(/Invisible/); expect(words(tiles[1])).toMatch(/Blade/); expect(words(tiles[7])).toMatch(/Shop/); dom.dispatch(tiles[6], "click"); expect(keys).toEqual(["KeyE"]); expect(words(dom.hud.children[1])).toMatch(/Within 6 m they may notice a shimmer/);
+    pack = stock("infiltrator", { guns: ["plasma", "blade", "pistol"] }); show({ cls: "Infiltrator", arts: { ...arts, veil: 0, scope: true, far: true } }); expect(words(tiles[7])).toMatch(/Scope/); dom.dispatch(tiles[7], "click"); expect(keys).toEqual(["KeyE", "KeyT"]);
     expect(words(dom.hud.children[1])).toMatch(/Looking through your scope/); expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); // in the bar, not over the play view
   });
+  it("has both grenades, the medkit and the pulse in the two tiles there were, each with its own key", () => {
+    pack = stock("heavy", { smokes: 1 }); show({ cls: "Heavy" }); const cells = dom.hud.all("cmdpair"), tiles = dom.hud.all("cmdtile"); expect(cells.length).toBe(2); expect(cells.map((c) => c.children.length)).toEqual([2, 2]);
+    expect([words(tiles[2]), words(tiles[3]), words(tiles[4]), words(tiles[5])].map((w) => />(\w+)<.*nm">(\w+)</.exec(w)!.slice(1))).toEqual([["G", "Frag"], ["H", "Smoke"], ["F", "Medkit"], ["Space", "Pulse"]]);
+    for (const i of [2, 3, 5]) dom.dispatch(tiles[i], "click"); expect(keys).toEqual(["KeyG", "KeyH", "Space"]);
+    const slots = dom.hud.all("sg-charges")[0].children as any[]; expect(slots.map((e) => [!e.hidden, e.classList.contains("full")])).toEqual([[true, true], [true, true]]);
+    pack.pulses = 1; show(); expect(slots.map((e) => e.classList.contains("full"))).toEqual([true, false]); pack = stock("medic"); show(); expect(slots.map((e) => !e.hidden)).toEqual([true, false]); pack.pulses = 0; show(); expect((tiles[5] as any).disabled).toBe(true); expect(slots[0].classList.contains("full")).toBe(false);
+  });
+  it("says in the status box that you stand in smoke", () => { show({ smoked: true }); expect(words(dom.hud.children[1])).toMatch(/In smoke: get out/); expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); });
   it("has no command on the keys you walk with", () => { expect(words(dom.hud)).not.toMatch(/class="k">[WASD]</); });
 });

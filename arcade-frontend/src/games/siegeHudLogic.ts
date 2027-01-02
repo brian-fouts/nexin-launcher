@@ -46,11 +46,13 @@ export function flagLine(m: Match, me: number, mine: number, teams: ReadonlyMap<
 }
 
 /** A kill as the log tells it. */
-export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false, ran = false): Line | null {
+/** what it was done with */
+export type How = "shot" | "blast" | "frag" | "smoke" | "turret" | "blade" | "ran";
+export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, how: How = "shot", paid = 0): Line | null {
   if (!who) return null;
-  if (by && by.n === who.n) return { text: who.n === me ? "You blew yourself up" : `${plain(who.name)} went up with a blast`, kind: who.team === mine ? "warn" : "normal" };
-  const a = by ? (by.n === me ? "You" : plain(by.name)) : "Somebody", of = turret ? (by?.n === me ? "Your turret" : `${a}'s turret`) : a, b = who.n === me ? "you" : plain(who.name);
-  return { text: `${of} ${blast ? "blew up" : blade ? "stabbed" : ran ? "ran over" : "shot"} ${b}${paid ? `: +${paid}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
+  if (by && by.n === who.n) return { text: who.n === me ? (how === "smoke" ? "You choked in your own smoke" : "You blew yourself up") : how === "smoke" ? `${plain(who.name)} choked in his own smoke` : `${plain(who.name)} went up with a blast`, kind: who.team === mine ? "warn" : "normal" };
+  const a = by ? (by.n === me ? "You" : plain(by.name)) : "Somebody", tool = how === "turret" || how === "smoke" ? how : "", of = tool ? (by?.n === me ? `Your ${tool}` : `${a}'s ${tool}`) : a, own = !!by && by.team === who.team, b = who.n === me ? "you" : plain(who.name);
+  return { text: `${of} ${how === "blast" || how === "frag" ? "blew up" : how === "blade" ? "stabbed" : how === "ran" ? "ran over" : how === "smoke" ? "killed" : "shot"} ${b}${own ? ", on the same side" : ""}${paid ? `: +${paid}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
 }
 
 /** The teams for the HUD: whoever holds most first, always with yours, `cap` of them. Each row: its name, flags and kills. */
@@ -71,7 +73,7 @@ export function squad(people: readonly Person[], mine: number, me: number): Team
 
 export interface Self { player: boolean; alive: boolean; back: number; pad: number; haven: boolean; carries: number; health: number; ammo: number; reload: number;
   /** your class, its full health, what you weigh and may weigh, your money, what the shop's first button costs (0: nothing left), what your tool does (1 heals a teammate, 2 you, 3 builds) */
-  cls: string; most: number; kg: number; limit: number; money: number; set: number; heal: number;
+  cls: string; most: number; /** he stands in smoke */ smoked?: boolean; kg: number; limit: number; money: number; set: number; heal: number;
   /** he sits in a vehicle: his seat (0: he steers), how whole it is, and whether the other seat is free */
   ride?: { seat: number; health: number; free: boolean };
   /** what V does here, and whether he is an engineer */
@@ -104,6 +106,7 @@ export function statusOf(s: Self, need: number, all = 1, have = 0): { title: str
   if (!s.player) return { title: "Watching", text: "" };
   if (!s.alive) return { title: `Back in ${Math.max(1, Math.ceil(s.back))} s${s.auto && s.fill ? ` with ammo for ${s.fill}` : ""}`, text: `${PADS[s.pad] ? PADS[s.pad].replace(/^./, (c) => c.toUpperCase()) : "Nearest"} camp (1-4: another). B: shop, C: class` };
   if (s.ride) return s.ride.seat ? { title: "You have the car's gun", text: `It never runs out.${s.ride.free ? " Q: to the wheel." : ""} V: get out` } : { title: "You drive the car", text: `W and S: on and back, A and D turn.${s.ride.free ? " Q: to the gun." : ""} V: get out` };
+  if (s.smoked) return { title: "In smoke: get out", text: "It hurts more every second. Nobody sees through more than 2 m of it" };
   const over = (s.kg - s.limit) / s.limit, kg = `${Math.round(s.kg * 10) / 10} of ${s.limit} kg`;
   if (over >= 0.5 - 1e-6) return { title: "Too heavy to move", text: s.haven ? `${kg}. Press B and leave something here` : `${kg}. Throw or use up what you can` };
   if (over > 1e-6 && (s.haven || !s.carries)) return { title: `Too heavy: ${Math.max(1, Math.round((0.5 - over) * 100))}% speed`, text: `${kg}, no sprint. ${s.haven ? "Press B and leave something" : "Leave something at a shop"}` };

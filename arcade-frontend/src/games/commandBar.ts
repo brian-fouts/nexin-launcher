@@ -6,7 +6,8 @@ import { ROW_H, TILE_H, barLayout, coolStep, freeWidth, freeWidthGrid, gridLayou
 import { BOARD_GAP, BOARD_W, boardLayout } from "./hudLogic";
 
 /** `blank`: an empty recessed cell that keeps a fixed grid's shape (no hotkey, no click, no details). */
-export type Tile = { key: string; hot: string; label: string; icon: string; desc: string; onClick: () => void; blank?: boolean };
+export type Tile = { key: string; hot: string; label: string; icon: string; desc: string; onClick: () => void; blank?: boolean;
+  /** a second tile that shares this one's cell: two halves side by side, each with its own key */ half?: Tile };
 
 /** What a tile shows (commandBar update): the last written look, so the DOM is touched only on change (CTO D3). */
 type TileLook = { cost: string; disabled: boolean; on: boolean; ready: boolean; cooling: boolean; cool: number; coolAt: number;
@@ -105,8 +106,11 @@ export class CommandBar {
     this.layers.clear();
     this.looks.clear();
     this.icons.clear();
-    tiles.forEach((t, i) => {
-      const into = i < lead ? this.leadGrid! : this.grid;
+    const put = (t: Tile, into: HTMLElement): void => {
+      if (t.half) { // both in one cell
+        const pair = document.createElement("div"); pair.className = "cmdpair"; into.append(pair);
+        put({ ...t, half: undefined }, pair); put(t.half, pair); return;
+      }
       const b = document.createElement("button");
       b.className = "cmdtile";
       if (t.blank) { // a blank recess: holds the grid's shape
@@ -126,7 +130,8 @@ export class CommandBar {
       into.append(b);
       this.tiles.set(t.key, b);
       this.descs.set(t.key, `<div class="hud-sel-title">${t.label}</div><div class="hud-sel-text">${t.desc}</div>`);
-    });
+    };
+    tiles.forEach((t, i) => put(t, i < lead ? this.leadGrid! : this.grid));
     this.dirty = true;
     this.fit();
   }
