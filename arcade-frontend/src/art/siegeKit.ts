@@ -56,11 +56,13 @@ export class SiegeFlag {
   dispose(): void { this.pole.dispose(); this.sheet.dispose(); this.root.removeFromParent() }
 }
 
+/** from the ground to the sun */
+export const SUN = [-0.47, 0.819, -0.329] as const
 /** The one light set-up, the same everywhere on the map: a pale sun from the upper left (55 degrees, one 1024 shadow),
  *  a soft fill from the camera's side so the faces you see are never black, and a little sky. */
 export class SiegeLight {
   readonly sun = new THREE.DirectionalLight('#fff0db', 2)
-  private from = new THREE.Vector3(-0.47, 0.819, -0.329)
+  private from = new THREE.Vector3(...SUN)
   constructor(scene: THREE.Scene, half = 24) {
     const s = this.sun, c = s.shadow.camera
     s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03

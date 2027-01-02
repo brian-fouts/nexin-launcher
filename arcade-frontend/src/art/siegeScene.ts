@@ -11,7 +11,7 @@ import { SiegeShots } from "./siegeArtShots";
 import { NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import { FLAME, HULL_TOP, OVER_HULL, SiegeCars, loadCar, type CarArt, type CarView } from "./siegeArtCar";
 import { BUILT_KINDS, SiegeBuilts, loadBuilt, type BuiltArt, type BuiltView } from "./siegeKitBuilt";
-import { CAMERA_DOWN, SiegeFlag, SiegeLight, aimCamera, loadKit, type KitMaterials } from "./siegeKit";
+import { CAMERA_DOWN, SUN, SiegeFlag, SiegeLight, aimCamera, loadKit, type KitMaterials } from "./siegeKit";
 import type { FlagState } from "./siegeKitFlag";
 import { MATS, type Kit } from "./siegeKitGeometry";
 import { bends, SiegeShimmers } from "./siegeKitShimmer";
@@ -21,7 +21,9 @@ import { loadSoldier, type SoldierArt } from "./siegeSoldier";
 
 /** m: the map is cut in squares this big, so only what the camera (or the sun's shadow box) sees is drawn */
 export const PIECE = 20;
-/** One mesh per material per square. */
+/** One mesh per material per square. Neither the camera nor the sun ever turns, so the camera is given only the sides that face
+ *  it, and the sun's shadow only the sides that face away from the sun (the card draws no others): half the work, the same
+ *  picture. Each square holds first what only the camera needs, then what both do, then what only the shadow does. */
 export function pieces(kit: Kit, m: KitMaterials, size = PIECE): THREE.Group {
   const out = new THREE.Group();
   for (const k of MATS) {
@@ -30,7 +32,17 @@ export function pieces(kit: Kit, m: KitMaterials, size = PIECE): THREE.Group {
       const key = `${Math.floor((t.pos[i] + t.pos[i + 3] + t.pos[i + 6]) / 3 / size)},${Math.floor((t.pos[i + 2] + t.pos[i + 5] + t.pos[i + 8]) / 3 / size)}`;
       const l = at.get(key); if (l) l.push(i); else at.set(key, [i]);
     }
-    for (const [, list] of at) {
+    const casts = k === "steel" || k === "ground";
+    for (const [, all] of at) {
+      const some: number[][] = [[], [], []];
+      for (const i of all) {
+        const p = t.pos, ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
+        const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, e = 1e-3 * Math.hypot(nx, ny, nz); // side on counts as both
+        const seen = ny * Math.sin(CAMERA_DOWN) + nz * Math.cos(CAMERA_DOWN) > -e, dark = casts && nx * SUN[0] + ny * SUN[1] + nz * SUN[2] < e;
+        if (seen || dark) some[seen ? (dark ? 1 : 0) : 2].push(i);
+      }
+      const list = some.flat(), only = some[0].length * 3, eye = only + some[1].length * 3;
+      if (!list.length) continue;
       const g = new THREE.BufferGeometry();
       for (const [name, a, n] of [["position", t.pos, 3], ["normal", t.nor, 3], ["uv", t.uv, 2], ["color", t.col, 3]] as const) {
         const to = new Float32Array(list.length * 3 * n); let o = 0;
@@ -38,7 +50,8 @@ export function pieces(kit: Kit, m: KitMaterials, size = PIECE): THREE.Group {
         g.setAttribute(name, new THREE.BufferAttribute(to, n));
       }
       g.computeBoundingSphere();
-      const o = new THREE.Mesh(g, m[k]); o.name = k; o.receiveShadow = k !== "glow"; o.castShadow = k === "steel" || k === "ground"; o.matrixAutoUpdate = false; out.add(o);
+      const o = new THREE.Mesh(g, m[k]); o.name = k; o.receiveShadow = k !== "glow"; o.castShadow = casts; o.matrixAutoUpdate = false; out.add(o);
+      g.setDrawRange(0, eye); o.onBeforeShadow = () => { g.setDrawRange(only, Infinity); }; o.onAfterShadow = () => { g.setDrawRange(0, eye); };
     }
   }
   return out;

@@ -9,6 +9,7 @@ import { LANDS_S, UNVEIL_S, VEIL_S, BODIES, FADE_S, LIE_S, MEN, NEAR_MEN, SiegeC
 import type { MapPicture } from "./siegeMapArt";
 import { MARKS, STAIN_S, SiegeMarks } from "./siegeMarks";
 import { CLASSES, GUNS } from "./siegeArtGuns";
+import { CAMERA_DOWN, SUN } from "./siegeKit";
 import { PIECE, SHOT_Y, SiegeScene } from "./siegeScene";
 import { PART_NAMES, assembleBuilt } from "./siegeKitBuilt";
 import { stickArt } from "./siegeStickMan.fixture";
@@ -187,6 +188,16 @@ describe("the scene of a match", () => {
     expect(all.filter((m) => !drawn[1].has(m)).map((m) => m.name || m.parent?.type)).toEqual([]);
     expect(S.land.children.every((o) => o.visible && o.frustumCulled)).toBe(true);
     S.warm({ render } as unknown as THREE.WebGLRenderer); expect(state()).toEqual(first);
+  });
+  it("gives the camera every side of the map that faces it, the sun's shadow every side that faces away from the sun, and no more", () => {
+    const cam = new THREE.Vector3(0, Math.sin(CAMERA_DOWN), Math.cos(CAMERA_DOWN)), sun = new THREE.Vector3(...SUN), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(); let all = 0, eye = 0, dark = 0;
+    for (const o of S.land.children as THREE.Mesh[]) {
+      const g = o.geometry, p = g.getAttribute("position") as THREE.BufferAttribute, go = (f: () => void) => (f as unknown as () => void).call(o); all += p.count / 3;
+      const faces = (d: THREE.Vector3, want: number) => { const r = { ...g.drawRange }, last = Math.min(p.count, r.start + r.count); for (let i = 0; i < p.count; i += 3) { A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1).sub(A); C.fromBufferAttribute(p, i + 2).sub(A); B.cross(C).normalize(); if (B.dot(d) * want > 0.01 && (i < r.start || i >= last)) return -1e9; } return (last - r.start) / 3; };
+      eye += faces(cam, 1); if (!o.castShadow) continue;
+      go(o.onBeforeShadow as never); dark += faces(sun, -1); go(o.onAfterShadow as never); expect(g.drawRange.start).toBe(0);
+    }
+    expect(eye).toBeGreaterThan(all * 0.5); expect(dark).toBeGreaterThan(0); expect(dark).toBeLessThan(all * 0.6); expect(eye).toBeLessThan(all * 0.95);
   });
   it("cuts the map so a view takes a small part of it, and at most 60 pieces with their shadows", () => {
     const f = new THREE.Frustum(), at = (x: number, y: number) => { S.look(x, y, 1920, 1080, 49); S.camera.updateMatrixWorld(); f.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(S.camera.projectionMatrix, S.camera.matrixWorldInverse)); return S.land.children.filter((o) => f.intersectsObject(o)).length; };
