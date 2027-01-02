@@ -266,7 +266,7 @@ class Field:
             s.trail.append((s.x, s.y))
         self.grid.rebuild(live, HIT_PAD)
         self._veils()
-        if self.works.all or self.works.gone:
+        if self.works.all or self.works.gone or self.works.waits:
             self.works.step()
         dead, self.fallen = self.fallen, []
         dead += self._fly()

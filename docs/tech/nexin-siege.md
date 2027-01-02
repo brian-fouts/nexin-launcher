@@ -199,7 +199,7 @@ B4 Everything that moves steps at most half a cell, else the step is split. Sold
 
 C1 A bot is a player of its own, sends the same commands through the same checks and sees only its own view box, sight and shimmer (V1-V6) plus its memory (`Sightings`, `base.py`).
 C2 It decides 5 times a second, spread out, at most 4 decisions a step; between them it only steers and aims. All bots: 2 ms median, 5 ms p95 a step on a Pi.
-C3 Long ways come from distance maps stored with the map, one per base and workshop. Detours around new buildings: one shared search, 400 cells a step, resumable.
+C3 Ways are looked for while the match runs, at most 400 cells a step for all bots together (`siege_ways.py`): the far part on a coarse map of 4 m squares, the next 16 to 28 m cell by cell. Whoever goes to the same place shares the search.
 C4 The brain runs through `_bot`, or `arcade_bot_seconds` misses it (`metrics.py`).
 C5 At most 16 bots, 40 soldiers in all. One goes home when a person needs the place, never the flag carrier while another bot can go. An idle, late or gone person's soldier stands still.
 
@@ -293,6 +293,32 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
 - **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
 
+## Ways and the check for walling in, for 200 x 200 m (ahead of step 7c, 2027-01-02)
+- **`Floor`** (`siege_ways.py`), one for all matches on a map: a byte a cell with the ways out of it, and squares of 4 m split into the parts of their floor that hang together, with how far it is from part to part. `Floor.turned` gives one with a few cells
+  closed or opened, working out only the squares around them. Any set of cells can have one: `SiegeMap.feet(ok, wide)` gives a vehicle's, feet without the safe areas a creature's.
+- **`Ways`** is one match's, `Walker` somebody on his way. Both searches (A*) start at the goal's end and go on from where they stopped when somebody else asks. Who stands and waits comes first. Lengths are in fifths of a metre, 5 straight and 7 across a
+  corner; before, a step across a corner counted as one, so ways were longer than they needed to be.
+- **What is built:** bots still learn of it only by seeing it. New: where its own team has closed a passage and there is no way round near by, a bot looks for another way altogether (`Ways.shut`); an enemy's it shoots down, as before.
+  `SiegeMap.turn` changes the ground itself for everybody in a match (a gate, a tunnel); no map uses it yet.
+- **`cuts`** first looks at the 9 rows each way around the new thing, which nearly always settles it. Else it answers None, and `spread` goes on over the whole map, a bit a step. `Works.place` then says `wait`: the thing is put down when the answer
+  is there, or its owner hears why not, after 2 s at the latest. Whatever changes the floor meanwhile starts the question anew.
+- `SiegeMap.way` and `toward` (the whole map's distances) are left for tools, tests and the load script.
+- **Measured** by `python -m arcade.tools.siege_ways_check`, Cinder Basin laid 2x2, processor time on this Mac (a Pi takes about 2.5 times as long [E]; **not measured on a Pi**):
+
+| | limit | before, 200 m | now, 200 m | now, 100 m |
+|---|---|---|---|---|
+| first direction, one bot | 0.5 s | 3.6 s | 0.03 s, worst of 150 0.10 | 0.03 / 0.07 |
+| 16 at once, 16 goals: the last one | 1 s | 58 s | 0.33 s, worst of 25 0.50 | 0.13 / 0.20 |
+| neighbour table (with the coarse map) | 3 MB | 10.8 MB | 2.0 MB | 0.6 |
+| kept ways, a match | 4 MB | 12.8 MB | 2.9 MB | 2.1 |
+| `cuts`, worst in a step | 1 ms | 5.6 ms | 0.73 ms | 0.33 |
+| all bots a step, 16 of them in real matches, median / 95% | 2 / 5 ms on a Pi | 0.47 / 1.04 ms | 0.36 / 1.07 | 0.25 to 0.5 / 0.75 to 1.3 |
+| `match()` | | 7.1 ms | 0.03 ms | 0.02 |
+| working out a map's floor, once in a process | | | 100 ms | 24 |
+
+  Ways in metres: 6% shorter than before, 1.7% longer than the shortest there is. The worst of 200 was 8.6 m (17%) longer than before. A press of the key may ask `cuts` for up to 12 places.
+  Bot matches, 16 bots, 2 or 3 minutes, before and now with the same seeds: standing 3 s or more with somewhere to go, 23 times in ten matches on today's two maps, now never; on the stand-in 10 times in two matches, now never.
+
 ## Step 7 as built (2027-01-02)
 - **Files:** `siege_cars.py` (building, seats, driving, damage), the shared driving step `roll`, `gap`, `shove` in `siege_move.py` and `siegeMoveLogic.ts` (same fixture), `siegeCars.ts` (others' cars, what V does), `Me.ride` in `siegeWorld.ts` (the one you drive).
 - **On the wire:** `c` is the cars in sight and your team's: `[id, kind, x, y (cm), facing (1/1000), gun (1/100), your side's, built %, paid, health %, driver, gunner]`; of an enemy's health only 100, 50, 25 or 15. `r` is your seat, exactly:
@@ -319,8 +345,8 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Each match has its own copy of the map's cells** (`SiegeMap.match`): a turret takes one cell that stops feet only, a barricade two that stop feet, and end shots that low cover would stop. Whatever sees, walks or shoots asks that copy.
   Nothing built hides anybody, so the sight tables stay shared.
   The copy also has its own queue of bots' ways. Until step 5 all matches in a process shared one, first come first served: five ways asked for by one match were enough to leave another's medic standing for 6 s.
-- **B1, no way closed:** `SiegeMap.cuts` keeps the floor as one large number, a bit a cell, and spreads from one neighbour of the new thing until it has met the others. That is exact and bounded, so it needs no search over several steps.
-- **Bots' ways** are still worked out on the bare map. A bot looks 5 steps ahead for something built that it can see, and searches 9 cells each way for a way round, 5 times a second at most.
+- **B1, no way closed:** `SiegeMap.cuts` keeps the floor as one large number, a bit a cell, and spreads from one neighbour of the new thing until it has met the others. That is exact and bounded, so it needs no search over several steps. (Since then spread over steps when need be: see "Ways".)
+- **Bots' ways** are still worked out on the bare map (how, see "Ways"). A bot looks 5 steps ahead for something built that it can see, and searches 9 cells each way for a way round, 5 times a second at most.
 - **On the wire:** `q` is what is built, when it came into view or changed: `[id, kind, x, y, facing, your side's, built %, health %]`; of an enemy's only 100, 50 or 20 health. `y` is what is gone, as soon as you see the place. `w` has the
   turrets and barricades on you, `me` one more number (the wait of the guns put away), `p` can say `["no", why]`. From the page: `{act: "place", what, x, y}`, checked again on the server.
 - **The live release's updates:** `siegeLive.fixture.json` holds what step 4's server told a player for 9 s, recorded from its own code, and `siegeLive.test.ts` plays it with the new page. **Record it again before changing updates in the next step**

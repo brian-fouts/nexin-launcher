@@ -503,14 +503,15 @@ def test_a_flag_never_comes_to_rest_on_or_closed_in_by_what_is_built():
 
 def test_one_match_does_not_wait_for_the_ways_another_asked_for():
     """All matches in a process once shared one queue: bots stood waiting for what other matches' bots had asked for."""
+    from arcade.games.siege_ways import Walker
     a, b = game(2), game(2)
-    floor = [(x, y) for y in range(100) for x in range(100) if a.map.at(x, y) == 0]
-    for goal in floor[::40]:
-        a.map.ask(goal)
-    goal = next(c for c in floor if b.map.ask(c) is None)
-    for _ in range(30):  # what a step of a match with bots does
-        b.map.work()
-    assert a.map._asked and b.map.ask(goal) is not None
+    for goal in [(x, y) for y in range(100) for x in range(100) if a.map.at(x, y) == 0][::40]:
+        a.map.ways.toward(Walker(), goal, *AT)
+    w = Walker()
+    assert b.map.ways.toward(w, (14, 50), *AT) is None
+    for _ in range(5):  # what a step of a match with bots does
+        b.map.ways.work()
+    assert a.map.ways.asked and b.map.ways.toward(w, (14, 50), *AT)
 
 
 def test_a_match_holds_only_so_much(monkeypatch):
@@ -532,9 +533,8 @@ def test_bots_share_the_searches_for_a_way_round_in_one_step():
         for y in (29, 31):
             built(g, "p12", "barricade", 32 + 4 * i, y)
         b.cell = (34 + 4 * i, 31)
-        while b.table is None:
-            b.table = g.map.ask(b.cell)
-            g.map.work(50)
+        while g.map.ways.toward(b.walker, b.cell, b.s.x, b.s.y) is None:
+            g.map.ways.work()
         brains.append(b)
     found = []
     for _ in range(6):

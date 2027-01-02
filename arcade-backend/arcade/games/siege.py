@@ -307,7 +307,7 @@ class Game(BaseGame):
             if type(x) in (int, float) and type(y) in (int, float) and abs(x) < 1000 and abs(y) < 1000 and self.field.steps >= s.may_place:
                 s.may_place = self.field.steps + D.PLACE_STEPS
                 why = self.field.works.place(s, msg.get("what"), x, y)
-                if why:
+                if why and why != "wait":
                     self.pay(s, "no", 0, why)
             return
         if msg.get("act") in ("car", "seat"):
@@ -354,7 +354,7 @@ class Game(BaseGame):
             self._fill()
         if self.brains:
             self._bot()
-            self.map.work()
+            self.map.ways.work()
         f = self.field
         for s, by, w in f.step():
             self._rewards(s, by)
@@ -364,6 +364,9 @@ class Game(BaseGame):
         for s, kind, amount in f.works.deeds:
             self.pay(s, kind, amount)
         f.works.deeds.clear()
+        for s, why in f.works.refused:
+            self.pay(s, "no", 0, why)
+        f.works.refused.clear()
         if f.steps % D.TICK == 0:
             for s in self.soldiers.values():
                 if s.idle < D.IDLE_S * D.TICK:

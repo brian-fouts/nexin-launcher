@@ -16,9 +16,10 @@ import functools
 import hashlib
 import json
 import math
-from array import array
 from collections import deque
 from pathlib import Path
+
+from .siege_ways import SQUARE, Floor, Ways
 
 OPEN, WALL, LOW, SILL, KERB = 0, 1, 2, 3, 4
 WORKS = 5  # a barricade (siege_works.py), only ever in a match's own copy: stops feet, and shots as low cover does, which end there
@@ -26,7 +27,7 @@ FOLDER = Path(__file__).parent
 MAPS = {"cinder-basin": "siege_map_cinder_basin.json"}  # what the selector lists; each passes `problems`
 YARDS = {"twin-ridge": "siege_map_twin_ridge.json"}  # a layout the engine is tested on: never offered
 DEFAULT = "cinder-basin"
-WAYS_KEPT, SQUARE, FLOOD_CELLS = 160, 4, 300  # 20 KB each; m; about 0.3 ms on a Pi
+BAND, SPREADS = 9, 40  # rows each way (1 at least) that `cuts` looks at once; how many times a step it spreads further after that
 FLOORS = ("", ".", ",", ";")  # open ground, grey, olive, rust (the art kit's letters)
 # the kit's furniture, all low cover: cells from west to east and north to south (siegeKitGeometry.ts PROP_SIZE)
 PROPS = {"crate": (1, 1), "crates": (2, 1), "barricrate": (1, 2), "console": (3, 1), "generator": (3, 2), "tanks": (2, 2), "rack": (3, 1)}
@@ -74,11 +75,10 @@ class SiegeMap:
         self.free_feet = self._free(lambda i: self.cells[i] in (WALL, LOW, KERB, WORKS))
         self.free_shot = self._free(lambda i: self.cells[i] in (WALL, LOW, WORKS) or self.haven[i])
         self.ground = 0  # a match's own: the floor that can be walked to, a bit a cell, each row one longer than the map
-        self._ways: dict = {}
-        self._ways_far: dict = {}  # to places that come and go (`ask`), the latest WAYS_KEPT
-        self._asked: dict = {}  # goal -> the flood that is under way
-        self._steps: list = []
-        self._spots: dict = {}  # square -> the cell that stands for it
+        self._ways: dict = {}  # goal -> the steps there from everywhere: for tools and tests
+        self._floor = None
+        self.ways = None  # a match's own: what its bots follow
+        self._cut = None  # the question `cuts` is at work on
 
     def _free(self, stops) -> bytes:
         n, out = self.size, bytearray(b"\1" * (self.size * self.size))
@@ -96,13 +96,31 @@ class SiegeMap:
 
     # ---------------------------------------------------------------- one match's own copy, which changes as people build
     def match(self) -> "SiegeMap":
-        d = self.way(tuple(int(v) for v in self.starts[0]))
-        m, n = copy.copy(self), self.size  # after that, so that what it worked out is shared
+        f, m = self.floor, copy.copy(self)
         m.cells, m.free_feet, m.free_shot = bytearray(self.cells), bytearray(self.free_feet), bytearray(self.free_shot)
-        m._ways_far, m._asked = {}, {}
-        rows = ("".join("1" if d[y * n + x] >= 0 else "0" for x in range(n - 1, -1, -1)) for y in range(n - 1, -1, -1))
-        m.ground = int("0".join(rows), 2)  # bit y * (n + 1) + x
+        m.ground, m.ways, m._cut = f.ground, Ways(f), None
         return m
+
+    @property
+    def floor(self) -> Floor:
+        """What can be walked on, without what is built in a match. Worked out once, for all matches."""
+        if self._floor is None or self._floor[0] is not self.plain:
+            n, f = self.size, Floor(self.size, self.feet())
+            f.home = tuple(int(v) for v in self.starts[0])
+            f.reached, f.spots = f.reach(*f.home), {}
+            f.ground = int("".join("0" + row[::-1].translate(b"01" + bytes(254)).decode() for y in range(n - 1, -1, -1) for row in (f.reached[y * n:y * n + n],)), 2)
+            self._floor = self.plain, f
+        return self._floor[1]
+
+    def turn(self, cells: dict) -> None:
+        """The ground itself is another here from now on, for everybody in this match: {(x, y): what it is}. A gate that opens, a tunnel that
+        falls in. What is built and can be knocked down again is `put` alone."""
+        plain, n = bytearray(self.plain), self.size
+        for (x, y), c in cells.items():
+            plain[y * n + x] = c
+            self.put(x, y, c)
+        self.plain, walks = bytes(plain), (OPEN, SILL)
+        self.ways.turn([p for p, c in cells.items() if c not in walks], [p for p, c in cells.items() if c in walks])
 
     def put(self, cx: int, cy: int, c: int) -> None:
         """This cell is something else from now on."""
@@ -116,21 +134,50 @@ class SiegeMap:
                 self.free_feet[y * n + x] = not any(self.cells[i] in (WALL, LOW, KERB, WORKS) for i in near)
                 self.free_shot[y * n + x] = not any(self.cells[i] in (WALL, LOW, WORKS) or self.haven[i] for i in near)
 
-    def cuts(self, cells) -> bool:
-        """Would something solid on these cells cut any floor off from the rest? All the floor hangs together before, so it does after when
-        what is around them still does: that is spread out from one of them, all directions at once, until it has met the others."""
-        w, taken, around = self.size + 1, 0, 0
+    def cuts(self, cells) -> bool | None:
+        """Would something solid on these cells cut any floor off from the rest? None: not known yet, ask again after `spread`. All the floor
+        hangs together before, so it does after when what is around the cells still does. Most often that shows in the rows near by."""
+        q = self._cut
+        if q is not None and q[0] == cells and q[1] is self.ground:
+            return q[5]
+        w, n, taken = self.size + 1, self.size, 0
         for x, y in cells:
             taken |= 1 << y * w + x
         floor = self.ground & ~taken
         around = (taken << 1 | taken >> 1 | taken << w | taken >> w) & floor
-        seen = around & -around
-        while around & ~seen:
+        first, last = max(0, min(y for _, y in cells) - BAND), min(n, max(y for _, y in cells) + BAND + 1)
+        near, left = floor >> first * w & (1 << (last - first) * w) - 1, around >> first * w
+        rim = ((1 << w) - 1 if first > 0 else 0) | ((1 << w) - 1 << (last - first - 1) * w if last < n else 0)
+        some = left
+        while left:
+            seen = left & -left
+            while True:
+                more = seen | (seen << 1 | seen >> 1 | seen << w | seen >> w) & near
+                if not some & ~more:
+                    return False
+                if more == seen:
+                    break
+                seen = more
+            if not seen & rim:
+                return True  # a piece with nowhere to go
+            left &= ~seen
+        if q is None or q[1] is not self.ground or q[5] is not None:  # one question at a time
+            self._cut = [cells, self.ground, floor, around, around & -around, None]
+        return None
+
+    def spread(self) -> None:
+        """A bit of what `cuts` couldn't tell at once: from one cell beside the new thing all directions at once, until it has met the others."""
+        q = self._cut
+        if q is None or q[5] is not None or q[1] is not self.ground:
+            return
+        w, (_, _, floor, around, seen, _) = self.size + 1, q
+        for _ in range(SPREADS):
             more = seen | (seen << 1 | seen >> 1 | seen << w | seen >> w) & floor
-            if more == seen:
-                return True
+            if more == seen or not around & ~more:
+                q[5] = more == seen
+                return
             seen = more
-        return False
+        q[4] = seen
 
     def at(self, cx: int, cy: int) -> int:
         n = self.size
@@ -161,102 +208,50 @@ class SiegeMap:
         """The cell of a named place: a base or its workshop ("west", "west workshop"), or one of the file's own `names`."""
         return self.names[name]
 
-    # ---------------------------------------------------------------- ways (tech C3)
-    def way(self, goal: tuple) -> list:
-        """Steps on foot from every cell to this one (-1: no way), worked out once."""
-        d = self._ways.get(goal)
-        if d is None:
-            d = self._ways[goal] = next(d for d in self._walked(goal) if d is not None)
-        return d
-
-    def ask(self, goal: tuple):
-        """As `way`, for a goal that turned up in the middle of a match: None until `work` has worked it out."""
-        d = self._ways.get(goal) or self._ways_far.get(goal)
-        if d is None and goal not in self._asked:
-            self._asked[goal] = self._walked(goal)
-        return d
-
-    def work(self, rounds: int = 1) -> None:
-        """A bit of what was asked for: FLOOD_CELLS a round."""
-        for _ in range(rounds):
-            if not self._asked:
-                return
-            goal, job = next(iter(self._asked.items()))
-            d = next(job)
-            if d is not None:
-                del self._asked[goal]
-                while len(self._ways_far) >= WAYS_KEPT:
-                    del self._ways_far[next(iter(self._ways_far))]
-                self._ways_far[goal] = array("h", d)
-
-    def _beside(self) -> list:
-        """Of every cell those you can step to from it, worked out once: most of a flood's time went into that."""
-        if not self._steps:
-            n = self.size
-            free = [c in (OPEN, SILL) for c in self.plain]
-            for i in range(n * n):
-                x, y = i % n, i // n
-                self._steps.append(tuple(
-                    b * n + a for a, b in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1), (x - 1, y - 1), (x + 1, y - 1), (x - 1, y + 1), (x + 1, y + 1))
-                    if 0 <= a < n and 0 <= b < n and free[b * n + a] and free[y * n + a] and free[b * n + x]) if free[i] else ())
-        return self._steps
-
-    def _walked(self, goal: tuple):
-        """`_flooding` on foot, with the steps known."""
-        n, near = self.size, self._beside()
-        d, line = [-1] * (n * n), [goal[1] * n + goal[0]]
-        if self.plain[line[0]] in (OPEN, SILL):
-            d[line[0]] = 0
-            add = line.append
-            for at, c in enumerate(line, 1):
-                k = d[c] + 1
-                for o in near[c]:
-                    if d[o] < 0:
-                        d[o] = k
-                        add(o)
-                if at % FLOOD_CELLS == 0:
-                    yield None
-        yield d
-
-    def spot(self, x: float, y: float) -> tuple:
-        """The cell that stands for the 4 m square around here, so that something on the move is few goals: the one nearest to its middle
-        that can be walked to."""
-        k = int(x) // SQUARE, int(y) // SQUARE
-        c = self._spots.get(k)
-        if c is None:
-            n, d = self.size, self.way(tuple(int(v) for v in self.starts[0]))
-            cells = [(i, j) for j in range(k[1] * SQUARE, k[1] * SQUARE + SQUARE) for i in range(k[0] * SQUARE, k[0] * SQUARE + SQUARE)
-                     if 0 <= i < n and 0 <= j < n and d[j * n + i] >= 0]
-            mid = k[0] * SQUARE + 1.5, k[1] * SQUARE + 1.5
-            c = self._spots[k] = min(cells, key=lambda c: (c[0] - mid[0]) ** 2 + (c[1] - mid[1]) ** 2) if cells else (int(x), int(y))
-        return c
-
-    def _flood(self, goals, ok, wide: int = 0) -> list:
-        return next(d for d in self._flooding(goals, ok, wide) if d is not None)
-
-    def _flooding(self, goals, ok, wide: int = 0):
-        """The flood, with a None after every FLOOD_CELLS cells; the last one is the answer.
-        `wide`: also this many cells free to each side (a vehicle)."""
-        n = self.size
-        free = bytearray(ok(c) for c in self.plain)
+    # ---------------------------------------------------------------- ways (tech C3): what follows one in a match asks `ways`
+    def feet(self, ok=lambda c: c in (OPEN, SILL), wide: int = 0) -> bytes:
+        """1 for every cell of a kind that is `ok`. `wide`: also this many cells free to each side (a vehicle)."""
+        n, kinds = self.size, [ok(c) for c in range(WORKS + 1)]
+        free = bytearray(kinds[c] for c in self.plain)
         if wide:
             tight = bytes(free)
             for y in range(n):
                 for x in range(n):
                     free[y * n + x] = x >= wide and y >= wide and x < n - wide and y < n - wide and all(
                         tight[j * n + x - wide:j * n + x + wide + 1].count(1) == 2 * wide + 1 for j in range(y - wide, y + wide + 1))
+        return bytes(free)
+
+    def way(self, goal: tuple) -> list:
+        """Steps on foot from every cell to this one (-1: no way), worked out once. For tools and tests: the whole map is too much for a match."""
+        d = self._ways.get(goal)
+        if d is None:
+            d = self._ways[goal] = self._flood([goal], lambda c: c in (OPEN, SILL))
+        return d
+
+    def spot(self, x: float, y: float) -> tuple:
+        """The cell that stands for the 4 m square around here, so that something on the move is few goals: the one nearest to its middle
+        that can be walked to."""
+        k, f = (int(x) // SQUARE, int(y) // SQUARE), self.floor if self.ways is None else self.ways.floor
+        c = f.spots.get(k)
+        if c is None:
+            n = self.size
+            cells = [(i, j) for j in range(k[1] * SQUARE, k[1] * SQUARE + SQUARE) for i in range(k[0] * SQUARE, k[0] * SQUARE + SQUARE)
+                     if 0 <= i < n and 0 <= j < n and f.reached[j * n + i]]
+            mid = k[0] * SQUARE + 1.5, k[1] * SQUARE + 1.5
+            c = f.spots[k] = min(cells, key=lambda c: (c[0] - mid[0]) ** 2 + (c[1] - mid[1]) ** 2) if cells else (int(x), int(y))
+        return c
+
+    def _flood(self, goals, ok, wide: int = 0) -> list:
+        """Steps from every cell to the nearest of these; -1: no way."""
+        n, free = self.size, self.feet(ok, wide)
         d = [-1] * (n * n)
         q = deque()
         for x, y in goals:
             if free[y * n + x]:
                 d[y * n + x] = 0
                 q.append((x, y))
-        done = 0
         while q:
             x, y = q.popleft()
-            done += 1
-            if done % FLOOD_CELLS == 0:
-                yield None
             k = d[y * n + x] + 1
             l, r, u, o = x > 0 and free[y * n + x - 1], x < n - 1 and free[y * n + x + 1], y > 0 and free[(y - 1) * n + x], \
                 y < n - 1 and free[(y + 1) * n + x]
@@ -265,10 +260,11 @@ class SiegeMap:
                 if f and free[b * n + a] and d[b * n + a] < 0:
                     d[b * n + a] = k
                     q.append((a, b))
-        yield d
+        return d
 
     def toward(self, goal: tuple, x: float, y: float, d=None) -> tuple:
-        """The middle of the next cell on the way there; the goal itself when there, or when there is no way."""
+        """By the whole map's distances (`way`), for tools and tests: the middle of the next cell on the way there; the goal itself when there, or
+        when there is no way."""
         n, d, cx, cy = self.size, d or self.way(goal), int(x), int(y)
         best, to = d[cy * n + cx], None
         if best < 0:
@@ -352,6 +348,5 @@ def load(id_: str | None = None) -> SiegeMap:
 def _load(id_: str) -> SiegeMap:
     raw = (FOLDER / {**MAPS, **YARDS}[id_]).read_bytes()
     m = SiegeMap(json.loads(raw), file_hash(raw))
-    for goal in {*m.names.values(), *((int(x), int(y)) for x, y in [*m.places, m.starts[0]])}:  # now, not in the middle of a match
-        m.way(goal)
+    m.floor  # now, not in the middle of a match
     return m
