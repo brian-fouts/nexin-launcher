@@ -122,9 +122,9 @@ export class SiegeNestStage {
         const d = Math.hypot(MAN.x - m.x, MAN.z - m.z)
         if (this.actT < 0.5) drive(m, dt, MAN.x - ((MAN.x - m.x) / d) * 0.95, MAN.z - ((MAN.z - m.z) / d) * 0.95, 6, true)
         else { m.vx *= 0.7; m.vz *= 0.7; if (Math.hypot(m.vx, m.vz) < 0.1) m.vx = m.vz = 0 }
-        if (was < 0.45 && this.actT >= 0.45) p.bite('me')
+        if (was < 0.45 && this.actT >= 0.45) p.strike('me')
         const q = p.motion('me')
-        if (q?.bites && !this.bitten) { this.bitten = true; this.sounds.bite(0, 0); this.man?.hit((MAN.x - m.x) / d, (MAN.z - m.z) / d) }
+        if (q?.struck && !this.bitten) { this.bitten = true; this.sounds.bite(0, 0); this.man?.hit((MAN.x - m.x) / d, (MAN.z - m.z) / d) }
       } else if (a === 'gnaw') { gnaw = this.actT < 3.6; const k = this.actT % 1; if (gnaw && this.actT > 0.4 && Math.abs(k - 0.4) < dt / 2) this.sounds.gnaw(0, 0) } else if (a === 'look') look = this.actT < 4.5
       else if (a === 'hit') { for (const [t, q] of [[0.3, 0], [0.9, Math.PI], [1.5, Math.PI / 2]] as const) if (was < t && this.actT >= t) { const w = m.face + Math.PI + q, dx = Math.sin(w), dz = Math.cos(w); p.hit('me', dx, dz); this.grit.kick(m.x - dx * 0.2, m.z - dz * 0.2, dx, dz, 3, 1.2, 0.035) } }
       else if (a === 'death' || a === 'fall') {

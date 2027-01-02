@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { kitMeshes, type KitMaterials } from './siegeKit'
 import { mul, newKit, rnd, type Kit, type RGB } from './siegeKitGeometry'
 import { BLACK, EARTH, PALE, seenOnly } from './siegeKitEarth'
-import { CORE_OPEN, CORE_S, DISH, DISH_CUT, HEART_HZ, MOUTH, PILLAR_SKIN, core, fallsAt, mouth, pillar, stepOf, type Step } from './siegeKitNest'
+import { CORE_OPEN, CORE_S, FALL_S, SHUT_S, DISH, DISH_CUT, HEART_HZ, MOUTH, PILLAR_SKIN, core, fallsAt, mouth, pillar, stepOf, type Step } from './siegeKitNest'
 import { BLOCK_AT, FAN, generator } from './siegeKitPlant'
 import type { SiegeGrit } from './siegeGrit'
 
@@ -105,17 +105,17 @@ class Smoke {
       transparent: true, depthWrite: false,
       vertexShader: 'attribute vec4 at; attribute vec3 look; varying vec2 vP; varying vec3 vL; void main() { vP = position.xy; vL = look; vec4 v = viewMatrix * vec4(at.xyz, 1.); v.xy += position.xy * at.w; gl_Position = projectionMatrix * v; }',
       fragmentShader: `varying vec2 vP; varying vec3 vL; float h2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }
-void main() { float n = n2(vP * 2. + vL.z) * .65 + n2(vP * 5. - vL.z) * .35, r = length(vP) + (n - .5) * .8, a = vL.y * (1. - smoothstep(.2, .95, r)); if (a < .01) discard; vec3 c = vec3(1., .96, .92) * (vL.x < 0. ? -vL.x : .06) * mix(.55, 1.35, n); if (vL.x > 0.) c = mix(c, mix(vec3(.75, .12, .01), vec3(1., .52, .12), n), smoothstep(0., .5, vL.x)); gl_FragColor = vec4(c, a);\n#include <colorspace_fragment>\n}`,
+void main() { float n = n2(vP * 2. + vL.z) * .65 + n2(vP * 5. - vL.z) * .35, r = length(vP) + (n - .5) * .8, a = vL.y * (1. - smoothstep(.2, .95, r)); if (a < .01) discard; vec3 c = (vL.x < -1. ? vec3(1., .78, .56) * (-1. - vL.x) : vec3(1., .96, .92) * (vL.x < 0. ? -vL.x : .06)) * mix(.55, 1.35, n); if (vL.x > 0.) c = mix(c, mix(vec3(.75, .12, .01), vec3(1., .52, .12), n), smoothstep(0., .5, vL.x)); gl_FragColor = vec4(c, a);\n#include <colorspace_fragment>\n}`,
     })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.mesh.visible = false
   }
-  /** `hot` 1: fire that turns to smoke; below 0: smoke of that grey (the floor is .03, the housing .35) */
+  /** `hot` 1: fire that turns to smoke; below 0: smoke of that grey (the floor is .03, the housing .35); below -1: brown dust, as light as what is over */
   add(x: number, y: number, z: number, size: number, alpha: number, life: number, up: number, hot = 0): void { this.p.set([x, y, z, size, alpha, 0, life, up, hot], (this.i++ % PUFFS) * 9) }
   update(dt: number): void {
     let n = 0; const p = this.p
     for (let o = 0; o < p.length; o += 9) {
       if (p[o + 6] <= 0) continue
       const u = (p[o + 5] += dt) / p[o + 6]; if (u >= 1) { p[o + 6] = 0; continue }
-      const t = p[o + 5]; this.at.setXYZW(n, p[o] + t * 0.35, p[o + 1] + p[o + 7] * t, p[o + 2] - t * 0.1, p[o + 3] * (0.6 + 1.1 * u)); this.look.setXYZ(n++, p[o + 8] > 0 ? Math.max(0, p[o + 8] - t * 2.6) : p[o + 8], p[o + 4] * Math.min(1, t * 9) * (1 - u), (o * 1.7) % 37)
+      const t = p[o + 5]; this.at.setXYZW(n, p[o] + t * 0.35, p[o + 1] + p[o + 7] * t, p[o + 2] - t * 0.1, p[o + 3] * (0.6 + 1.1 * u)); this.look.setXYZ(n++, p[o + 8] > 0 ? Math.max(0, p[o + 8] - t * 2.6) : p[o + 8], p[o + 4] * Math.min(1, t * 24) * (1 - u), (o * 1.7) % 37)
     }
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = n; this.mesh.visible = n > 0; if (n) this.at.needsUpdate = this.look.needsUpdate = true
   }
@@ -125,7 +125,7 @@ void main() { float n = n2(vP * 2. + vL.z) * .65 + n2(vP * 5. - vL.z) * .35, r =
 
 type Kind = 'mouth' | 'core' | 'generator' | 'surge' | 'pillar'
 class Thing {
-  root = new THREE.Group(); still: THREE.Group | null = null; step: Step = 0; worst: Step = 0; t = 0; since = 99; next = 0; open = 0; want = 0
+  root = new THREE.Group(); still: THREE.Group | null = null; step: Step = 0; from: Step = 0; /** 0..1: how far it has come from there; the shape is made anew until it is 1 */ u = 1; worst: Step = 0; t = 0; since = 99; next = 0; open = 0; want = 0
   ribs: Ribs | null = null; heart: THREE.Object3D | null = null; fan: THREE.Object3D | null = null; block: THREE.Object3D | null = null; dish: Dish | null = null; dug = 0; spin = 0; skin: THREE.Object3D | null = null; lost = 0; fx = 0; fz = 0; cut = false; metal = false; health = 1
   constructor(readonly kind: Kind, readonly x: number, readonly z: number, readonly seed: number) { this.root.position.set(x, 0, z) }
 }
@@ -145,11 +145,12 @@ export class NestWorks {
   private build(q: Thing, first = false): void {
     if (q.still) { free(q.still); q.still = null }
     const M = this.mats, add = (k: Kit, cast: boolean, parent: THREE.Object3D = q.root) => { const g = kitMeshes(k, M); g.traverse((o) => { o.castShadow = cast }); parent.add(g); return g }
-    if (q.kind === 'mouth') { const k = newKit(); mouth(k, 0, 0, q.seed, q.step, q.metal); q.still = add(seenOnly(k), false); this.cut(q, MOUTH.out - 0.06) }
+    if (q.kind === 'mouth') { const k = newKit(); mouth(k, 0, 0, q.seed, q.step, q.metal, q.from, q.u); q.still = add(seenOnly(k), false); this.cut(q, MOUTH.out - 0.06) }
     if (q.kind === 'core') {
-      if (q.ribs) { free(q.ribs.mesh); q.ribs = null } if (q.heart) { free(q.heart); q.heart = null }
-      const c = core(q.seed, q.step); q.still = add(seenOnly(c.still), false)
-      if (q.step < 3) { q.ribs = new Ribs(c.ribs, M.ground); q.ribs.pose(q.open); q.root.add(q.ribs.mesh); q.heart = add(seenOnly(c.heart), false); q.heart.visible = q.open > 0.02 }
+      const c = core(q.seed, q.step, q.from, q.u), sinking = q.step === 3 && q.u < 1, falling = q.u > 0 && q.u < 1; q.still = add(seenOnly(c.still), false)
+      if (q.ribs && !(falling && q.step < 3)) { free(q.ribs.mesh); q.ribs = null }
+      if (q.heart && sinking) { const s = smooth(q.u, 0, 0.9); q.heart.position.y = -0.75 * s; q.heart.scale.set(1 + 0.25 * s, 1 - 0.5 * s, 1 + 0.25 * s) } else if (q.heart && !falling) { free(q.heart); q.heart = null }
+      if (q.step < 3 && !q.ribs) { q.ribs = new Ribs(c.ribs, M.ground); q.ribs.pose(q.open); q.root.add(q.ribs.mesh); q.heart = add(seenOnly(c.heart), false); q.heart.visible = q.open > 0.02 }
     }
     if (q.kind === 'generator') {
       for (const o of [q.fan, q.block]) if (o) free(o)
@@ -162,7 +163,7 @@ export class NestWorks {
     }
   }
   private cut(q: Thing, r: number): void { if (!q.cut) { q.cut = true; this.ground.pit(q.x, q.z, r) } }
-  private change(q: Thing, step: Step): void { if (step === q.step) return; const down = step > q.step; q.step = step; q.worst = Math.max(q.worst, step) as Step; q.since = 0; q.next = 0; this.build(q); if (!down) this.onEvent('mended', q.x, q.z, q.kind) }
+  private change(q: Thing, step: Step): void { if (step === q.step) return; const down = step > q.step; q.from = down ? q.step : step; q.u = down && (q.kind === 'mouth' || q.kind === 'core') ? 0 : 1; q.step = step; q.worst = Math.max(q.worst, step) as Step; q.since = 0; q.next = 0; this.build(q); if (!down) this.onEvent('mended', q.x, q.z, q.kind) }
 
   // ---- what the game says, every frame for what the page may show
   /** `health` 0..1; at 0 it is shut. `metal`: it stands on a floor */
@@ -170,7 +171,7 @@ export class NestWorks {
     let q = this.all.get(id); if (!q) { q = new Thing('mouth', x, z, hash(x, z)); q.metal = metal; q.step = stepOf(health); this.all.set(id, q); this.root.add(q.root); this.build(q, true); return }
     const s = stepOf(health); if (s === q.step) return
     const was = q.step; this.change(q, s)
-    if (s > was) { this.grit.puff(x, z, s === 3 ? 1.3 : 0.7, 0.5, s === 3 ? 1.6 : 0.9, 0.2); this.ring(x, z, s === 3 ? 16 : 7, 0.8, 0.07, -1); this.onEvent(s === 3 ? 'slide' : 'crack', x, z, 'mouth') }
+    if (s > was) { this.dust(x, z, s === 3 ? 0.95 : 0.6, s === 3 ? 9 : 5, s === 3 ? 0.35 : 0.2); this.ring(x, z, s === 3 ? 16 : 7, 0.8, 0.07, -1); this.onEvent(s === 3 ? 'slide' : 'crack', x, z, 'mouth') }
   }
   /** something climbs out of it in a second: dust comes up */
   stir(id: string): void { const q = this.all.get(id); if (!q) return; for (let i = 0; i < 4; i++) this.grit.puff(q.x + (this.r() - 0.5) * 0.7, q.z + (this.r() - 0.5) * 0.7, 0.45 + i * 0.12, 0.42, 1.1, 0.15 + i * 0.12); this.onEvent('trickle', q.x, q.z, q.kind) }
@@ -180,7 +181,7 @@ export class NestWorks {
     if (s === q.step) return
     const down = s > q.step; this.change(q, s)
     if (!down) return
-    if (s === 3) { this.ring(x, z, 34, 2.6, 0.11, 1); for (let i = 0; i < 9; i++) this.grit.puff(x + Math.sin(i * 0.7) * 0.9, z + Math.cos(i * 0.7) * 0.9, 1.5, 0.5, 2.4, 0.4, Math.sin(i * 0.7) * 1.2, Math.cos(i * 0.7) * 1.2); this.onEvent('burst', x, z, 'core') } else { this.ring(x, z, 12, 1.6, 0.08, 1); this.grit.puff(x, z, 1.1, 0.45, 1, 0.5); this.onEvent('crack', x, z, 'core') }
+    if (s === 3) { this.ring(x, z, 34, 2.6, 0.11, 1); this.dust(x, z, 1.25, 16, 0.6); this.onEvent('burst', x, z, 'core') } else { this.ring(x, z, 12, 1.6, 0.08, 1); this.dust(x, z, 1, 7, 0.5); this.onEvent('crack', x, z, 'core') }
   }
   generator(id: string, x: number, z: number, health: number): void {
     const q = this.get(id, 'generator', x, z), s = stepOf(health); q.health = health; if (s === q.step) return
@@ -201,6 +202,8 @@ export class NestWorks {
   clear(): void { for (const id of [...this.all.keys()]) this.gone(id); this.smoke.clear() }
   get things(): number { return this.all.size }
 
+  /** `n` clouds over `r` metres, `h` up: thickest at once, gone in under a second, and what follows is the thing itself */
+  private dust(x: number, z: number, r: number, n: number, h: number): void { for (let i = 0; i < n; i++) { const a = i * 2.4, k = r * Math.sqrt((i + 0.4) / n); this.smoke.add(x + Math.sin(a) * k, h * (0.5 + this.r()), z + Math.cos(a) * k, 0.42 + 0.3 * this.r(), 0.85, 0.35 + 0.4 * this.r(), 0.35, -1.2) } }
   /** `n` stones out from (or, way -1, into) the middle */
   private ring(x: number, z: number, n: number, v: number, size: number, way: number): void { for (let i = 0; i < n; i++) { const a = this.r() * 6.283, r = way < 0 ? 0.9 : 0.5 + this.r() * 0.5, k = way * v * (0.5 + this.r()); this.grit.stone(x + Math.sin(a) * r, 0.3, z + Math.cos(a) * r, Math.sin(a) * k, 1 + this.r() * 1.8, Math.cos(a) * k, size * (0.6 + 0.8 * this.r()), 1.8) } }
 
@@ -208,6 +211,7 @@ export class NestWorks {
     this.time += dt; this.smoke.update(dt)
     for (const q of this.all.values()) {
       q.t += dt; q.since += dt; q.next -= dt
+      if (q.u < 1) { q.u = Math.min(1, q.since / (q.step === 3 ? SHUT_S : FALL_S)); this.build(q) }
       if (q.kind === 'mouth' && q.step === 2 && q.next <= 0) { // stones keep trickling in where it fell
         q.next = 0.5 + this.r() * 1.1; const a = fallsAt(q.seed) + (this.r() - 0.5); this.grit.stone(q.x + Math.sin(a) * 0.95, 0.12, q.z + Math.cos(a) * 0.95, -Math.sin(a) * 0.9, 0.3, -Math.cos(a) * 0.9, 0.05 + 0.04 * this.r(), 1.6); if (this.r() < 0.4) this.onEvent('trickle', q.x, q.z, 'mouth')
       }

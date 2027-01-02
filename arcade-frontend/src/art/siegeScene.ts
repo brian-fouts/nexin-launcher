@@ -18,6 +18,8 @@ import { loadSoldier, type SoldierArt } from "./siegeSoldier";
 
 /** m: the map is cut in squares this big, so only what the camera (or the sun's shadow box) sees is drawn */
 export const PIECE = 20;
+/** the same for a map: one with soft earth has many small edges, and bigger squares keep its draw calls down */
+export const pieceOf = (map: { earth?: string }): number => (map.earth ? 26 : PIECE);
 /** One mesh per material per square. */
 export function pieces(kit: Kit, m: KitMaterials, size = PIECE): THREE.Group {
   const out = new THREE.Group();
@@ -72,7 +74,7 @@ export class SiegeScene {
   constructor(readonly map: MapPicture, readonly art: SiegeArt) {
     this.scene.background = new THREE.Color("#4a3e34");
     this.light = new SiegeLight(this.scene, 24);
-    this.land = pieces(buildMap(map), art.kit);
+    this.land = pieces(buildMap(map), art.kit, pieceOf(map));
     this.men = new SiegeCrowd(art.soldier);
     const m = new SiegeMap(map);
     this.men.solid = (x, y) => { const c = m.at(Math.floor(x), Math.floor(y)); return c !== OPEN && c !== SILL; };

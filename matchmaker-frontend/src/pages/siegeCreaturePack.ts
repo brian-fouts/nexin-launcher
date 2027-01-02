@@ -6,10 +6,10 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { TEXTURES } from './siegeKit'
 import clipData from './siegeScuttlerClips.json'
-import { SCUTTLER } from './siegeCreatureGraph'
-import { CreatureMotion, makeRig, smooth, type CreatureClips, type CreatureRig } from './siegeCreatureMotion'
+import { SCUTTLER_KIND, ScuttlerMotion } from './siegeScuttler'
+import { makeRig, smooth, type CreatureClips, type CreatureKind, type CreatureMotion, type CreatureRig } from './siegeCreatureMotion'
 
-export type CreatureArt = { rig: CreatureRig; near: THREE.BufferGeometry; far: THREE.BufferGeometry; shadow: THREE.BufferGeometry; map: THREE.Texture; normal: THREE.Texture }
+export type CreatureArt = { rig: CreatureRig; make: (rig: CreatureRig, seed: number) => CreatureMotion; near: THREE.BufferGeometry; far: THREE.BufferGeometry; shadow: THREE.BufferGeometry; map: THREE.Texture; normal: THREE.Texture }
 /** what the game knows of one this frame. `a`: where it faces; `up`: metres the ground under it is higher (a doorstep) */
 export type CreatureView = { x: number; y: number; vx: number; vy: number; a: number; look?: boolean; gnaw?: boolean; up?: number }
 
@@ -17,16 +17,16 @@ export type CreatureView = { x: number; y: number; vx: number; vy: number; a: nu
 export const CREATURES = 48, CARCASSES = 10, NEAR_CREATURES = 12
 /** s a body lies, and sinks into dust */
 export const LIE_S = 4, SINK_S = 1
-const SINK = 0.34 // m
 const facing = (a: number) => Math.PI / 2 - a
 
-export async function loadScuttler(url: (u: string) => string = (u) => u): Promise<CreatureArt> {
+const loadKind = async (url: (u: string) => string, name: string, clips: unknown, kind: CreatureKind, make: CreatureArt['make']): Promise<CreatureArt> => {
   const tl = new THREE.TextureLoader(), tex = async (n: string, colour: boolean) => { const t = await tl.loadAsync(url(`${TEXTURES}${n}.webp`)); t.flipY = false; t.anisotropy = 4; t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t }
-  const [g, map, normal] = await Promise.all([new GLTFLoader().loadAsync(url('/models/siege/scuttler.glb')), tex('scuttler', true), tex('scuttler-n', false)])
-  return assembleCreature(g.scene, clipData as unknown as CreatureClips, map, normal)
+  const [g, map, normal] = await Promise.all([new GLTFLoader().loadAsync(url(`/models/siege/${name}.glb`)), tex(name, true), tex(`${name}-n`, false)])
+  return assembleCreature(g.scene, clips as CreatureClips, kind, make, map, normal)
 }
+export const loadScuttler = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'scuttler', clipData, SCUTTLER_KIND, (r, s) => new ScuttlerMotion(r, s))
 /** the loaded file's three shapes, their bones in the clips' order */
-export function assembleCreature(scene: THREE.Object3D, clips: CreatureClips, map: THREE.Texture, normal: THREE.Texture): CreatureArt {
+export function assembleCreature(scene: THREE.Object3D, clips: CreatureClips, kind: CreatureKind, make: CreatureArt['make'], map: THREE.Texture, normal: THREE.Texture): CreatureArt {
   const shape = (n: string) => {
     const m = scene.getObjectByName(n) as THREE.SkinnedMesh, g = m.geometry, order = m.skeleton.bones.map((b) => clips.rig.bones.indexOf(b.name)), at = g.getAttribute('skinIndex')
     if (order.includes(-1)) throw new Error(`${n}: a bone the clips don't know`)
@@ -34,7 +34,7 @@ export function assembleCreature(scene: THREE.Object3D, clips: CreatureClips, ma
     for (let i = 0; i < at.count; i++) for (let k = 0; k < 4; k++) idx[i * 4 + k] = order[at.getComponent(i, k)]
     g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4)); return g
   }
-  return { rig: makeRig(clips), near: shape('near'), far: shape('far'), shadow: shape('shadow'), map, normal }
+  return { rig: makeRig(clips, kind), make, near: shape('near'), far: shape('far'), shadow: shape('shadow'), map, normal }
 }
 
 // a body goes by coming apart into grains, so it needs no sorting and no see-through pass
@@ -104,7 +104,7 @@ export class CreaturePack {
 
   private take(id: string): Beast | null {
     let b = this.all.find((q) => !q.on)
-    if (!b) { if (this.all.length >= CREATURES + CARCASSES) return null; b = new Beast(new CreatureMotion(this.art.rig, SCUTTLER, (this.all.length * 0.618034) % 1), this.all.length); this.all.push(b) }
+    if (!b) { if (this.all.length >= CREATURES + CARCASSES) return null; b = new Beast(this.art.make(this.art.rig, (this.all.length * 0.618034) % 1), this.all.length); this.all.push(b) }
     const h = hash(id)
     b.on = true; b.id = id; b.seen = b.dead = b.lying = b.climbing = false; b.age = 0; b.up = 0; b.size = 0.95 + 0.1 * h; b.light = 0.96 + 0.08 * ((h * 97) % 1); b.chip = Math.floor(h * 4096) % 4; this.byId.set(id, b); return b
   }
@@ -116,8 +116,8 @@ export class CreaturePack {
   }
   /** it comes up out of a hole now, and will stand at (x, y) facing `a`, `art.rig.clips.hole` metres from the hole's middle */
   climb(id: string, x: number, y: number, a: number): void { const b = this.byId.get(id) ?? this.take(id); if (!b) return; b.x = x; b.z = y; b.vx = b.vz = 0; b.face = facing(a); b.seen = true; b.climbing = true; b.m.climb(x / b.size, y / b.size, b.face) }
-  /** the warning starts (0.4 s), then the hop and the bite */
-  bite(id: string): void { this.byId.get(id)?.m.bite() }
+  /** the warning starts, then the strike */
+  strike(id: string): void { this.byId.get(id)?.m.strike() }
   hit(id: string, dx: number, dy: number): void { this.byId.get(id)?.m.hit(dx, dy) }
   gone(id: string): void { const b = this.byId.get(id); if (b) { this.byId.delete(id); b.on = false } }
   /** It falls away from the shot. The body is its own from now on. */
@@ -135,7 +135,7 @@ export class CreaturePack {
   state(id: string): string | null { return this.byId.get(id)?.m.state ?? null }
   motion(id: string): CreatureMotion | null { return this.byId.get(id)?.m ?? null }
   /** makes `n` of them behind the loading screen */
-  warm(n: number): void { for (let i = this.all.length; i < Math.min(n, CREATURES + CARCASSES); i++) this.all.push(new Beast(new CreatureMotion(this.art.rig, SCUTTLER, (i * 0.618034) % 1), i)) }
+  warm(n: number): void { for (let i = this.all.length; i < Math.min(n, CREATURES + CARCASSES); i++) this.all.push(new Beast(this.art.make(this.art.rig, (i * 0.618034) % 1), i)) }
   /** what the camera sees: its middle, and half its width and depth on the ground */
   view(x: number, y: number, halfW: number, halfH: number): void { this.cx = x; this.cz = y; this.hw = halfW + 1.5; this.hh = halfH + 1.5 }
 
@@ -158,8 +158,8 @@ export class CreaturePack {
         if (!b.seen) { m.reset(b.x * k, b.z * k, b.face); b.seen = true }
         const t = m.t, was = m.state
         if (!b.lying) m.update(Math.min(dt, 0.05), b.x * k, b.z * k, b.dead ? 0 : b.vx * k, b.dead ? 0 : b.vz * k, b.face, b.o)
-        m.write(this.data, b.slot * this.wide * 4, b.size, b.up - SINK * sinking); this.posed++
-        if (b.dead) { if (m.still) b.lying = true; if (t < 0.37 && m.t >= 0.37) this.onDust?.('drop', b.x, b.z, 0); if (b.age >= LIE_S && b.age - dt < LIE_S) this.onDust?.('sink', b.x, b.z, 0) }
+        m.write(this.data, b.slot * this.wide * 4, b.size, b.up - m.kind.sink * sinking); this.posed++
+        if (b.dead) { if (m.still) b.lying = true; if (t < m.kind.drop && m.t >= m.kind.drop) this.onDust?.('drop', b.x, b.z, 0); if (b.age >= LIE_S && b.age - dt < LIE_S) this.onDust?.('sink', b.x, b.z, 0) }
         else this.told(b, t, was)
       }
       const gone = smooth(b.age, LIE_S + 0.25, LIE_S + SINK_S) * (b.dead ? 1 : 0), light = b.light * (b.dead ? 1 - 0.42 * smooth(b.age, 0.1, 0.8) : 1)

@@ -3,10 +3,11 @@
 import { describe, expect, it } from 'vitest'
 import clips from './siegeScuttlerClips.json'
 import { BRAKE_S, SCUTTLER, SCUTTLER_CLIPS, SCUTTLER_GAITS } from './siegeCreatureGraph'
-import { CH, CreatureMotion, FOOT_V, LEGS, cadence, makeRig, type CreatureClips } from './siegeCreatureMotion'
+import { makeRig, type CreatureClips, type CreatureMotion } from './siegeCreatureMotion'
+import { SCUTTLER_KIND, ScuttlerMotion } from './siegeScuttler'
 import { route } from './animGraph'
 
-const C = clips as unknown as CreatureClips, RIG = makeRig(C), FRAME = 1 / 60, DT = 1 / 240 // finely, so that a quick step is no pop and a pop still is
+const C = clips as unknown as CreatureClips, RIG = makeRig(C, SCUTTLER_KIND), { legs: LEGS, channels: CH, footV: FOOT_V, cadence } = SCUTTLER_KIND, FRAME = 1 / 60, DT = 1 / 240 // finely, so that a quick step is no pop and a pop still is
 type Step = { x: number; z: number; vx: number; vz: number; a: number }
 /** plays a path and answers the worst slide of a foot's drawn tip while it stands (m), and the worst pop of any bone: a frame in which it moves that much more (m) than in the frame before and the one after */
 function play(m: CreatureMotion, s: number, at: (t: number) => Step, each?: (t: number) => void, DT = 1 / 240) {
@@ -36,7 +37,7 @@ const circle = (v: number, r: number) => (t: number): Step => { const a = (v / r
 /** runs, then slows down to a stand at `t0`, 20 m/s2 */
 const stop = (v: number, t0: number) => (t: number): Step => { const u = Math.max(0, t - t0), T = v / 20, k = Math.min(u, T), s = Math.max(0, v - 20 * k); return { x: 0, z: v * Math.min(t, t0) + v * k - 10 * k * k, vx: 0, vz: s, a: 0 } }
 const still = (a = 0) => (): Step => ({ x: 0, z: 0, vx: 0, vz: 0, a })
-const made = (seed = 0.3) => new CreatureMotion(RIG, SCUTTLER, seed)
+const made = (seed = 0.3) => new ScuttlerMotion(RIG, seed)
 
 describe('the Scuttler moves', () => {
   it('has every clip and gait its graph plays, all numbers sound', () => {
@@ -58,7 +59,7 @@ describe('the Scuttler moves', () => {
   it('ends a stand with all feet in their places', () => { const m = made(); play(m, 3, stop(7, 1)); for (let l = 0; l < LEGS; l++) { const f = C.rig.foot[l], c = Math.cos(m.yaw), n = Math.sin(m.yaw), q = stop(7, 1)(3); expect(m.planted[l]).toBe(1); expect(Math.hypot(m.fx[l] - q.x - f[0] * c - f[2] * n, m.fz[l] - q.z + f[0] * n - f[2] * c)).toBeLessThan(0.07) } })
   it('never bites out of a run: it brakes, warns for all of 0.4 s, hops, settles', () => {
     const m = made(), seen: string[] = [], at: Record<string, number> = {}, far = stop(7, 1)
-    const r = play(m, 3, far, (t) => { if (Math.abs(t - 1) < DT / 2) m.bite(); if (seen[seen.length - 1] !== m.state) { seen.push(m.state); at[m.state] = t } })
+    const r = play(m, 3, far, (t) => { if (Math.abs(t - 1) < DT / 2) m.strike(); if (seen[seen.length - 1] !== m.state) { seen.push(m.state); at[m.state] = t } })
     expect(seen).toEqual(['walk', 'run', 'brake', 'crouch', 'hop_bite', 'settle', 'idle'])
     expect(at.crouch - at.brake).toBeGreaterThanOrEqual(BRAKE_S - 0.001); expect(at.hop_bite - at.crouch).toBeGreaterThan(0.38); expect(at.hop_bite - at.crouch).toBeLessThan(0.45)
     expect(r.jump, r.where).toBeLessThan(0.03)
@@ -74,11 +75,11 @@ describe('the Scuttler moves', () => {
   it('the warning makes its outline a quarter longer from all 8 headings, and it holds still at its end', () => {
     for (let h = 0; h < 8; h++) {
       const a = (h * Math.PI) / 4, m = made(); play(m, 0.02, still(a)); m.reset(0, 0, a); play(m, 1, still(a)); const before = longest(m), high = m.P[4]
-      m.bite(); play(m, 0.3, still(a)); expect(m.state).toBe('crouch'); expect(longest(m) / before, `heading ${h * 45}`).toBeGreaterThan(1.25); expect(high - m.P[4]).toBeGreaterThan(0.12)
+      m.strike(); play(m, 0.3, still(a)); expect(m.state).toBe('crouch'); expect(longest(m) / before, `heading ${h * 45}`).toBeGreaterThan(1.25); expect(high - m.P[4]).toBeGreaterThan(0.12)
       const y = m.P[4]; play(m, 0.08, still(a)); expect(Math.abs(m.P[4] - y)).toBeLessThan(0.01)
     }
   })
-  it('the warning waits until it stands', () => { const m = made(); let v = 0, was = ''; play(m, 2.5, stop(7, 1), (t) => { if (Math.abs(t - 1) < DT / 2) m.bite(); if (m.state === 'crouch' && was !== 'crouch') v = m.speed; was = m.state }); expect(v).toBeLessThan(0.3); const r = made(); play(r, 1, straight(7)); r.bite(); play(r, 1, (t) => straight(3)(t)); expect(r.state).toBe('brake') })
+  it('the warning waits until it stands', () => { const m = made(); let v = 0, was = ''; play(m, 2.5, stop(7, 1), (t) => { if (Math.abs(t - 1) < DT / 2) m.strike(); if (m.state === 'crouch' && was !== 'crouch') v = m.speed; was = m.state }); expect(v).toBeLessThan(0.3); const r = made(); play(r, 1, straight(7)); r.strike(); play(r, 1, (t) => straight(3)(t)); expect(r.state).toBe('brake') })
   it('no leg crosses head or shell on a sharp turn, and no foot jumps', () => {
     for (const [name, turn] of [['about', Math.PI], ['square', Math.PI / 2], ['square right', -Math.PI / 2], ['sharp', 2.4]] as const) for (const v of [3.5, 5, 7]) for (const seed of [0.1, 0.3, 0.62, 0.9]) {
       // it runs, and in a fifth of a second it runs the other way, as the game's creatures do
@@ -104,8 +105,8 @@ describe('the Scuttler moves', () => {
     for (const [s, dz] of [['run', 1], ['idle', -1], ['climb', 1], ['bite', 1]] as const) {
       const m = made(), go = s === 'run' ? straight(6, 0) : still()
       if (s === 'climb') m.climb(0, 0, 0)
-      play(m, 0.5, go); if (s === 'bite') { m.bite(); play(m, 0.2, still()) }
-      m.die(0, dz); const r = play(m, 1.5, still()); expect(m.state).toBe(dz > 0 ? 'die_back' : 'die_front'); expect(m.still).toBe(true); expect(m.P[4]).toBeLessThan(0.22); expect(r.low).toBeGreaterThan(-0.03); m.bite(); play(m, 0.3, still()); expect(m.dead).toBe(true)
+      play(m, 0.5, go); if (s === 'bite') { m.strike(); play(m, 0.2, still()) }
+      m.die(0, dz); const r = play(m, 1.5, still()); expect(m.state).toBe(dz > 0 ? 'die_back' : 'die_front'); expect(m.still).toBe(true); expect(m.P[4]).toBeLessThan(0.22); expect(r.low).toBeGreaterThan(-0.03); m.strike(); play(m, 0.3, still()); expect(m.dead).toBe(true)
     }
   })
   it('slows down only through a brake', () => { expect(route(SCUTTLER, 'run', 'idle')).toContain('brake'); expect(route(SCUTTLER, 'run', 'walk')).toContain('brake'); expect(route(SCUTTLER, 'run', 'crouch')).toContain('brake'); expect(route(SCUTTLER, 'climb_out', 'walk')).toContain('idle') })

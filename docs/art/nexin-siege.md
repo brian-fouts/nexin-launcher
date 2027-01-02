@@ -319,13 +319,13 @@ The page's limit stays 150 calls and 300,000 triangles, 60 frames a second. Esti
 
 | On screen at the worst moment | Triangles |
 |---|---|
-| Ground, buildings, landmarks, nest parts | 120,000 |
+| Ground, buildings, landmarks, nest parts | 140,000 |
 | 24 soldiers, 10 near, with guns and shadows | 80,000 |
 | 10 turrets, 3 cars, barricades | 20,000 |
 | Shots, blasts, dust | 20,000 |
 | **40 creatures:** 12 near x 2,000, 28 far x 600, 40 shadows x 300 | **53,000** |
 | 10 bodies, far model, no own shadow | 6,000 |
-| **Sum** | **299,000** |
+| **Sum** | **319,000** (the land's share was raised from 120,000 on 2027-01-02; the bench decides) |
 
 - **With the Delver** (8,000 near, 2,000 shadow) at most 8 others are near. If the bench shows more than 300,000, first fewer near creatures (12, 8, 5), then fewer near soldiers; **never fewer creatures, and never a changed outline**. The 600-triangle model passes the black-outline test too, and its shadow shape is its own.
 - **Bones:** 30 at most, three skeletons. *Low six-legged* (Scuttler, Moundjaw, Plateback): 18 leg bones, root, body, rear, head, two jaws, two feelers, two slabs = 28. *Tall four-legged* (Slinger, Tender): 12 leg bones, root, body, head, and 12 for tail and cup or arms = 27. *Delver:* 24 leg bones, root, three rings, head, plough = 30.
@@ -496,3 +496,4 @@ See it: Menagerie, "Nexin Siege: ground and nests": seven places, and for each "
 - **Textures:** four of 1024, 620 KB. **Sounds:** 15 new `nb_*`, all CC0 recordings through the sound bar.
 - **Chosen:** a mouth falls in on its far side, because the camera never sees the near wall of a pit; its 66% step is a ring cracked open in five places. Smoke at 66% and 33% is dark against the pale housing.
 - **Shared files touched:** `siegeMapArt.ts` (three lines: pillars skipped, `diggings()`, unseen faces; the ground's picture moved by 64 whole tiles, which shows nowhere), `test_shared_art.sh`, both CREDITS, `creditsData.ts`, `sounds.json`, `menagerieLogic.ts`, `menagerieScene.ts` and their tests.
+- **Changes are seen happening** (second round): a side falls in over 0.25 s, a mouth shuts and a core bursts over 0.5 s (`FALL_S`, `SHUT_S`, `u` and `from` in `siegeKitNest.ts`); brown dust is thickest in the first 0.1 s. The pillar's north half is at most 1.6 m high, so whoever stands close behind it shows head and shoulders. Maps with soft earth are cut in squares of 26 m (`pieceOf`).

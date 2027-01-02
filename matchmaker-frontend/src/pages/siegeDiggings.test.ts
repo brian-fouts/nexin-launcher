@@ -34,6 +34,15 @@ describe('what the nests and the camp cost', () => {
   })
   it('a causeway costs few triangles a metre', () => { const len = wayEdges(DIG_LAND).reduce((a, e) => a + e.len, 0); expect(len).toBeGreaterThan(60); expect(tris(made((k) => causeways(k, DIG_LAND))) / len).toBeLessThan(8) })
 })
+describe('a change is seen happening', () => {
+  const deep = (k: Kit) => Math.min(...k.ground.pos.filter((_, i) => i % 3 === 1)), far = (k: Kit) => Math.max(...k.ground.pos.map((v, i) => (i % 3 === 1 ? 0 : Math.abs(v))))
+  it('a mouth shuts from the open pit it was, and ends as the heap', () => {
+    const at = (u: number) => made((k) => mouth(k, 0, 0, 3, 3, false, 2, u)); expect(deep(at(0))).toBeLessThan(-0.5); expect(deep(at(1))).toBeGreaterThan(-0.1); expect(at(1).ground.pos).toEqual(made((k) => mouth(k, 0, 0, 3, 3)).ground.pos)
+    let was = deep(at(0)); for (let u = 0.05; u <= 1; u += 0.05) { const d = deep(at(u)); expect(d).toBeGreaterThanOrEqual(was - 1e-6); expect(d - was).toBeLessThan(0.35); was = d }
+  })
+  it('a side falls from where it stood', () => { for (const s of [1, 2] as const) { const a = made((k) => mouth(k, 0, 0, 3, s, false, (s - 1) as Step, 0)), b = made((k) => mouth(k, 0, 0, 3, (s - 1) as Step)); expect(Math.abs(north(a) - north(b))).toBeLessThan(0.12) } })
+  it('a core bursts outward', () => { const wide = (u: number) => far(core(3, 3, 0, u).still); expect(wide(1)).toBeGreaterThan(1.5); expect(wide(0)).toBeLessThan(1.95) })
+})
 describe('cover', () => {
   it('everything you can hit is at most 1.1 m high on its northern edge', () => {
     for (const s of STEPS) { expect(north(made((k) => mouth(k, 0, 0, 7, s, true)))).toBeLessThanOrEqual(1.1); expect(north(core(2, s).still)).toBeLessThanOrEqual(1.1); const g = generator(s); expect(north(g.still), `generator ${s}`).toBeLessThanOrEqual(1.1) }

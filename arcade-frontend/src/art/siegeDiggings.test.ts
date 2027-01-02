@@ -10,6 +10,7 @@ import { seenOnly } from "./siegeKitEarth";
 import { newKit, type Kit } from "./siegeKitGeometry";
 import { PILLAR_SKIN, core, mouth, pillar, type Step } from "./siegeKitNest";
 import { generator } from "./siegeKitPlant";
+import { PIECE, pieceOf } from "./siegeScene";
 
 const f = JSON.parse(readFileSync(new URL("../../public/siege/the-diggings.json", import.meta.url), "utf8")) as MapFile, land = landOf(f);
 const mids = (k: Kit): [number, number, number][] => [k.steel, k.ground].flatMap((m) => Array.from({ length: m.pos.length / 9 }, (_, i) => [m.pos[i * 9], m.pos[i * 9 + 2], 1] as [number, number, number]));
@@ -32,5 +33,6 @@ describe("The Diggings", () => {
     let worst = 0; for (let z = 0; z <= 100; z += 4) for (let x = 0; x <= 100; x += 4) worst = Math.max(worst, at.reduce((a, t) => a + (Math.abs(t[0] - x) < 36 && Math.abs(t[1] - z) < 24 ? t[2] : 0), 0)); // 1920 x 1080 at 28 px/m, and 2 m more
     expect(worst).toBeLessThanOrEqual(16000); expect(worst).toBeGreaterThan(3000);
   });
+  it("is cut in bigger squares than a map without earth", () => { expect(pieceOf(f)).toBe(26); expect(pieceOf({})).toBe(PIECE); });
   it("the whole map leaves out what the camera never sees, and pillars stand by themselves", () => { const k = buildMap(f); expect(n(k)).toBeLessThan(110_000); expect(n(seenOnly(k))).toBe(n(k)); });
 });
