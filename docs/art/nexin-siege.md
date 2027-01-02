@@ -75,7 +75,7 @@ One body and rig, **five outlines**. A class must read in black on white at 35 p
 | Heavy | **a third wider**: slab shoulders, high collar, twin ammo drums behind | thick machine gun at the hip; bought launcher = a 1.3 m tube on the shoulder with a wide mouth |
 | Medic | two upright **bone-white cylinders** on the back (no red cross: it is a protected sign) | short carbine, 0.6 m, and a hand-held injector when healing |
 | Engineer | a folded tripod **lying across the back, wider than the shoulders**; helmet with a brim and lamp | stubby wide shotgun; welding tool when building |
-| Infiltrator | narrow, hooded, **no pack**; hood ends in a point | the plasma sniper, **longest gun, 1.5 m**, thin, with a pale coil at the muzzle; the energy core on his belt with it; long knife for attacks from behind |
+| Infiltrator | narrow, hooded, **no pack**; hood ends in a point | the plasma sniper, **longest gun, 1.5 m**, thin, with a pale coil at the muzzle; the energy core on his belt with it. From step 6f his knife is the one everybody has |
 - **Medic, engineer and infiltrator all start with the same submachine gun** ([numbers](../arcade/nexin-siege-balance.md)); the shotgun and all energy guns are bought. So body, helmet and back must name the class without the gun.
 - No art for the jump trooper yet. Ballistic guns differ by length and mass, not by detail; an energy gun also has a thick pale coil at its end ([Energy weapons](#energy-weapons-step-6b-brief-for-the-artist)). Every bought gun has its own model in the hands and is dropped at death. One weapon in hand at a time.
 - Seasoned adults, real proportions (7 to 7.5 heads), worn kit, visors or faces; no skulls, no logos, no heroic poses, no glowing suits.
@@ -95,7 +95,7 @@ One body and rig, **five outlines**. A class must read in black on white at 35 p
 - **Strafe reversal is the most seen move in the game:** the outside foot plants, hips drop, the body leans into the new direction. It may never lag behind the real position. Hips and pack react; a stiff torso over busy legs fails.
 - **Stopping takes about 1 s** (owner) and is drawn as **shortening, braking steps**, ending in one planted step into idle. Never a frozen pose gliding.
 - **Turning on the spot:** the upper body follows the cursor at once; the feet step round past 60 degrees.
-- **States:** idle, move, brake, reverse, fire (upper body, over any of these), reload, throw, hit (upper body), heal, build (kneeling), knife, shove off when stuck by weight, climb in and out, sit at the gun, die. Die leaves to nothing. Every state runs through `animGraph.ts` with a test; no cut from kneeling to running. Each gun's reload happens only if the gun has the part for it. Energy guns recharge instead, and no magazine changes hands: [Energy weapons](#energy-weapons-step-6b-brief-for-the-artist), 9.
+- **States:** idle, move, brake, reverse, fire (upper body, over any of these), reload, throw, hit (upper body), heal, build (kneeling), knife (from step 6f every class), shove off when stuck by weight, climb in and out, sit at the gun, die. Die leaves to nothing. Every state runs through `animGraph.ts` with a test; no cut from kneeling to running. Each gun's reload happens only if the gun has the part for it. Energy guns recharge instead, and no magazine changes hands: [Energy weapons](#energy-weapons-step-6b-brief-for-the-artist), 9.
 - **Two deaths** (fall forward, fall back, picked by the hit direction), 1 s, then a still body.
 
 ## The infiltrator's invisibility
@@ -407,6 +407,56 @@ Art director, 2027-01-02, after the owner's words of that day ([Owner answers](.
 10. Choking, throwing and pulsing don't slide a planted foot, don't pop, and the gun is on aim again in time.
 11. Four clouds, two blasts, two pulses and 40 men: inside the limits above, 60 frames a second with the processor slowed four times, and at most 4 draw calls more than today.
 12. Nothing over the play area, HUD size unchanged, credits in.
+
+## Hand to hand and the energy cannon (step 6f), brief for the artist
+Rules and numbers: [the designer's](../arcade/nexin-siege.md), "Rules: primary and secondary weapons". The ballistic cannon is today's launcher, unchanged. New are one blow for everybody and one gun.
+
+### Hand to hand
+Owner, 2027-01-02: "every class has the same hand to hand capability. no one has a special blade. everyone has the same one that does the same damage."
+1. **A knife for everybody, the same one, not the gun's butt.** It is what the owner says, and one blow looks the same with a rifle, a launcher or a welder in hand. A knife is only 10 x 2 px at 28 px/m, so **the arm and the body carry the picture,** the blade only finishes it: 0.35 m, broad, bare pale steel, dark grip. Sheath on the chest strap of all five classes, small.
+2. **A wide cut from right to left at chest height,** not today's straight jab: it hits a 135 degree cone, and a jab looks like a miss at 60 degrees to the side. The hand travels at least 120 degrees around him.
+3. **The left hand keeps the gun,** muzzle down and out to the left, hanging on its strap; machine gun and cannon stay at the hip, the launcher on the shoulder. Nothing disappears from the hands or pops back into them.
+
+| Time | What is seen |
+|---|---|
+| 0 to 0.12 s | the right hand leaves the grip and draws from the chest, the gun swings down and left |
+| 0.12 to 0.32 s | **wind-up, held:** arm stretched out to the right and behind, shoulders turned 50 degrees, hips low. From above, an arm with a pale tip stands out beside him: the warning to the other |
+| 0.32 to 0.40 s | hips, then shoulders, then arm come round; front foot steps 0.25 m and is planted; **the hit at 0.40 s, straight ahead** |
+| 0.40 to 0.55 s | the arm runs on to the left and brakes; pack and belt follow 0.1 s late |
+| 0.55 to 0.85 s | knife away, hand to the grip, gun up. The next blow at 1.0 s starts from guard |
+4. The step is drawn only; he stays where the game has him. While he runs or backs off the legs keep their own gait, waist and up strike. No sliding feet.
+5. **Ways in:** aim, fire, low, sprint (0.06 s). Reload and recharge go on in the rules: the hand leaves the magazine for the blow and comes back to where the reload is by then. Build and heal: he gets up or lowers the tool first, inside the wind-up. Never from a throw, the scope or a seat. **Out** through aim. Death ends it at any time. A test for each way in the graph.
+6. **Struck:** shoulders and head turn with the cut, one step to catch himself, 0.35 s, legs free; chips and dust from the armour at the point of contact, 0.2 s. No spray of blood. Killed: the fall that goes with its direction. **Miss:** the arm carries him 20 degrees further. On steel, rock or a turret: sparks or dust, and the arm stops short.
+7. **No cone, arc, streak, flash or marker,** also none on the one who can be hit.
+8. **The unseen infiltrator, careful blow:** enemies see nothing of it, no knife, no shadow; only the victim's reaction and the dull sound. Any other blow shows him solid within 0.15 s, already in the pose of that moment. He himself and his side see the whole blow on his half-strength figure.
+9. **Clips. We have:** idle, run and walk, `hit`, both deaths, and today's stab: code that moves the arms over `idle`, too little for this. **Missing:** one one-handed wide cut with body and a drawn-back arm, used by all classes from the waist up; look on Mixamo (never in git), checked frame by frame. If none fits, code may do it, but hips, shoulders and step must be in it. Left hand on the gun in every frame.
+10. **Sounds,** recordings: cloth and a short breath out, a dull blow on a body, a dull knock on steel, a low swish on a miss. No singing blade.
+11. The tile and the shop picture `blade` go: the knife needs no slot. Right mouse button stands in the help, not over the play view.
+
+### The energy cannon (`plasma-cannon`, heavy only)
+12. **At the hip across his front, not on the shoulder** (the designer's text says shoulder): the launcher already is the thing on the shoulder, and that place must tell them apart. On a broad strap, both hands on it, feet wide.
+13. **Shape:** 1.35 m. The front half is **two thick ceramic coils with a gap**, 0.34 m and 0.28 m across, round an open mouth; behind them a deep square body, a grip on top for the left hand, a thumb-thick cable to the core on his belt. At 28 px/m 38 x 9 px: **a club with two pale rings.** Machine gun: thin barrel and drums. Launcher: smooth tube beside the head. Plasma rifle: 1.0 m, one coil, at the shoulder.
+14. **Charging, 0.6 s, for everybody to see:** he leans into it and plants his feet; the coils light up from back to front, first dull violet, then magenta, last a white core in the mouth that grows to 0.25 m; the gun trembles by 1 cm at the end. It lights the floor by paint, no lamp. Let go early: it goes out from front to back in 0.2 s.
+15. **Shot:** a long soft push back, gun 0.12 m, hips and half a step after it. Coils fade over 0.5 s. He can't aim a rifle's pose with it; out of charge, lever and dark coils as on the other energy guns.
+16. **The ball:** 0.5 m, white core, magenta skin `#e06cf0`, flat in front, ragged tail 0.5 m, its surface boiling slowly; a soft light on the floor below it, drawn. At 7.5 m/s it is watched coming, so it must look good slow. The sniper's is a thin lance, the rifle's a small blot. **Flung back by the pulse** it is squashed for 0.1 s, its tail turns round, size and colour stay.
+17. **Blast:** splashes flat over floor and wall **out to the real radius**, magenta to dull violet in 0.4 s, a glowing edge on steel for 1 s, scorch on earth. No smoke column, no orange, no lightning: so nobody takes it for a grenade or a rocket.
+18. **Sounds,** recordings: a low growing hum, a dull heavy discharge, a soft deep roar on impact. Nothing high, no zap.
+19. **Picture** `plasma-cannon`, 192 x 192, at the angle of the others.
+20. **Limits, near / far triangles:** cannon 1,400 / 300, knife 120 / 0. Same arms file and atlas, no new material, no lamp; ball and blast from the plasma pools.
+
+### Two slots
+21. **The other weapon hangs on him,** far model only: on the back, or the hip for short ones. It must not hide the class: on the heavy between the drums, on the engineer under the tripod, on the infiltrator flat along the spine. Changing: down, across, up, 0.4 s, seen by others.
+22. **HUD:** two tiles, primary (R) and secondary (Q), size and place as now; an empty slot shows its name without a picture. Medic and engineer: injector and welder. Shop: the same two headings, in the popover only.
+
+### Done means
+1. The blow as strips of 12 frames at 28 px/m, 8 headings: standing, running, sprinting, out of a reload, with launcher, machine gun, cannon and welder in hand; a hit, a miss, against a wall, a kill. Without sound, the wind-up is told from a throw, a shot and a reload, also from behind.
+2. All five classes: same clip, same seconds, hit at 0.40 s, tested. No left hand off the gun, no sliding, no cut.
+3. Heavy with machine gun, launcher and energy cannon, and the rifleman with the plasma rifle: black on white at 28 px/m, 8 headings, each told apart.
+4. The cannon in the real game: charging, broken off, ball in flight, hit on earth, steel, a man and a turret, flung back; beside rocket, frag grenade and sniper.
+5. A careful blow filmed from an enemy's page: nothing of the infiltrator to be seen.
+6. Every class with its second weapon put away, at 35 px: class still named rightly; changing as a strip.
+7. HUD and shop at 1280 and 1920: two slots, no blade tile, no size changed, nothing over the play view, no cone or marker.
+8. Motion passes as "pending owner motion check"; sounds are the owner's to judge.
 
 ## The dropship (step 7b), brief for the artist
 Everybody starts here and comes back here when he dies. In the middle "a big glowing white pit that represents the teleporter" (owner). Rules: [Rules: the dropship](../arcade/nexin-siege.md); limits: [tech](../tech/nexin-siege.md). Same camera, scale and even light as the map.
