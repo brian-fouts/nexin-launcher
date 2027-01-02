@@ -1,4 +1,5 @@
 """Shared Room test helpers: a fake GameServer and a launcher-lobby lineup builder (docs/matchmaker-spec.md §13)."""
+import json
 import random
 from types import SimpleNamespace
 
@@ -41,6 +42,9 @@ class FakeServer:
 class Sock:
     def __init__(self):
         self.sent = []
+
+    async def send(self, text_data):  # a STAGGERED game writes its own text
+        await self.send_json(json.loads(text_data))
 
     async def send_json(self, m):
         self.sent.append(m)

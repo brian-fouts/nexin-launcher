@@ -13,7 +13,7 @@ import { plain, type Base, type Match, type Person } from "./siegeHudLogic";
 import { SiegeMap } from "./siegeMapLogic";
 import { DT, RIFLE } from "./siegeMoveLogic";
 import { Fog } from "./siegeSight";
-import { Flights, GAME_KEYS, Hands, Me, Others, viewOf } from "./siegeWorld";
+import { AHEAD, Flights, GAME_KEYS, Hands, Me, Others, viewOf } from "./siegeWorld";
 import { sizeCanvas, type GameClient, type GameCtx } from "./types";
 
 const CATCH_UP = 8; // steps one picture makes up for, at most
@@ -68,11 +68,11 @@ export default function siege(c: GameCtx): GameClient {
     const wasAlive = me.alive, before = me.at(1);
     me.told(M!, g.a, g.me);
     if (me.alive && !wasAlive) { hands.mouse = hands.mouse && mouse.on; fog!.stand(me.s.x, me.s.y); }
-    const id = String(me.num), lead = me.lead, O = others!, F = flights!;
+    const id = String(me.num), lead = me.ahead(g.s, g.a), O = others!, F = flights!;
     for (const e of g.f ?? []) event(e, id, before);
     if (me.alive) fog!.stand(me.s.x, me.s.y);
-    O.told(g.s, g.t, g.e, Math.min(lead, 4), (x, y) => me.alive && Math.abs(x - me.s.x) < view.half && Math.abs(y - me.s.y) < H / 2 / view.px / SIN && fog!.sees(x, y));
-    for (const f of F.told(g.b, g.x, g.a, Math.min(lead, 12))) if (f.n < 0 && f.q.over >= 3) { // just fired
+    O.told(g.s, g.t, g.e, Math.min(lead, AHEAD), (x, y) => me.alive && Math.abs(x - me.s.x) < view.half && Math.abs(y - me.s.y) < H / 2 / view.px / SIN && fog!.sees(x, y));
+    for (const f of F.told(g.b, g.x, g.a, Math.round(Math.min(lead, AHEAD)))) if (f.n < 0 && f.q.over >= 3) { // just fired
       const by = nearest(f.q.x - f.q.vx * DT * (5 - f.q.over), f.q.y - f.q.vy * DT * (5 - f.q.over));
       if (by) S.fired(by);
       sounds.at("shot", f.q.x, f.q.y);

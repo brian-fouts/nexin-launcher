@@ -228,8 +228,10 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
   `/preload.json` (`siegeFiles.ts`). Updates that come before the code and the map are kept and played after; the server waits after 8.
 - **Time:** fixed steps of 1/30 s. Your soldier (`siegeWorld.ts` `Me`) uses the shared step at once; an update puts him where the server had him
   after input `a` and walks the later inputs again. A difference fades in 0.1 s; over 3 m he jumps.
-- **The others** are carried on along their way for at most 4 steps, since a shot you fire now meets them where the server has them by then. Others'
-  shots fly double speed until they have caught up with your time.
+- **The others** are carried on along their way for at most 7 steps (233 ms, P2), since a shot you fire now meets them where the server has them by then. Others'
+  shots fly double speed until they have caught up with your time. How far ahead that is, is averaged, so messages that come in fits and starts move
+  nobody. Against bots, which turn and dodge all the time, an update moves an enemy by 0.3 m (100 ms of ping) to 0.4 m (190 ms) in the middle and 0.6
+  to 1.4 m at worst (95%), spread over 0.1 s.
 - **Hits** are the server's word. A shot that touches somebody on the page is hidden for up to 0.4 s until it says what came of it.
 - **Last seen:** who isn't told of any more stays where he was, in the shade, until that place is seen to be empty or he dies. The shade is the
   server's own line of sight, worked out on the page (`siegeSight.ts`, fixture `sights`).
@@ -237,4 +239,4 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
   75 draw calls, 200k triangles at most; corrections of your own place at 100 ms of ping under 1 mm (95%), 0.27 m at worst. Server step 0.3 to 0.6 ms (95%:
   1.1) with 11 bots, 1.3 ms (95%: 2.9) with 12 people and 12 bots while 12 pages were drawn on the same machine; an update 0.04 ms.
 - **Play tests:** `scripts/siege-play.mjs --look | --win | --limit | --full`, local only. Not tested: a weak graphics chip, real distance and loss.
-- **Watchers** see the map, the flags and the scores, no soldiers: an update belongs to a soldier. To do before watching is worth it.
+- **Watchers** get no soldiers, as V9 asks: only the map, the flags and the scores.

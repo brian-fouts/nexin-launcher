@@ -6,7 +6,8 @@ import { LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 
 const KEPT = 60; // inputs the server hasn't used yet
 const FAR = 3; // m: a correction larger than this is a jump, not a mistake
-const AHEAD = 4; // steps others are carried on along their way, at most
+export const AHEAD = 7; // steps others are carried on along their way, at most (docs/tech/nexin-siege.md P2)
+const LATE = 4; // and this many more while the next update is late
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Your own soldier, ahead of the server. */
@@ -29,6 +30,14 @@ export class Me {
   }
   /** Steps the page is ahead of the server. */
   get lead(): number { return this.sent.length; }
+
+  private gap = NaN;
+  /** How far the page is ahead of step `s` of the server, in steps. Messages come in fits and starts; this doesn't, or everybody would twitch. */
+  ahead(s: number, ack: number): number {
+    const gap = s - ack;
+    this.gap = Math.abs(gap - this.gap) < 15 ? this.gap + (gap - this.gap) * 0.05 : gap;
+    return Math.max(0, this.n - (s - this.gap));
+  }
 
   /** The server's word: where you are after input `ack` ([number, alive, x, y, vx, vy, facing, health, ammo, reload, back, energy, rest, tired,
    *  cool, up, cap, pad]). The inputs after it are walked again from there. */
@@ -63,6 +72,8 @@ export interface Man {
 
 export class Others {
   readonly men = new Map<number, Man>();
+  /** how far the last corrections moved somebody (m), for the measurements */
+  readonly off: number[] = [];
   constructor(private m: SiegeMap) {}
 
   /** An update: your team (always all of it) and the enemies you see now. `seen(x, y)`: is this place on your screen and in plain sight? Who
@@ -76,7 +87,7 @@ export class Others {
       const q: Man = { n: r[0], mate, x, y, vx: k ? (x - was!.x) * k : 0, vy: k ? (y - was!.y) * k : 0, a: was && close ? was.a : r[3] / 100, ta: r[3] / 100, firing: r[5] > 0,
         hp: r[6] ?? 0, s, age: lead, ghost: false, ex: 0, ey: 0 };
       if (close && d === 0) { q.vx = was!.vx; q.vy = was!.vy; }
-      if (close) { const a = this.at(was!), b = this.at(q); q.ex = a.x - b.x; q.ey = a.y - b.y; }
+      if (close) { const a = this.at(was!), b = this.at(q); q.ex = a.x - b.x; q.ey = a.y - b.y; this.off.push(Math.hypot(q.ex - was!.ex, q.ey - was!.ey)); if (this.off.length > 900) this.off.shift(); }
       this.men.set(q.n, q);
     }
     for (const q of this.men.values()) if (!now.has(q.n)) {
@@ -95,7 +106,7 @@ export class Others {
   /** Where he is shown: carried on along his way for the time since, but into no wall. */
   at(q: Man, part = 0): { x: number; y: number } {
     if (q.ghost) return { x: q.x, y: q.y };
-    const k = Math.min(AHEAD, q.age + part) * DT, x = q.x + q.vx * k, y = q.y + q.vy * k, c = this.m.at(Math.floor(x), Math.floor(y));
+    const k = Math.min(AHEAD + LATE, q.age + part) * DT, x = q.x + q.vx * k, y = q.y + q.vy * k, c = this.m.at(Math.floor(x), Math.floor(y));
     const stops = c === WALL || c === LOW;
     return { x: (stops ? q.x : x) + q.ex, y: (stops ? q.y : y) + q.ey };
   }

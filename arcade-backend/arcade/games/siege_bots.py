@@ -16,6 +16,7 @@ CLOSE, FAR = 3.5, 7.0  # m: it backs off from nearer and goes on from further
 THERE = 12.0  # m from where it is going: until then it shoots on the move and doesn't stay for a fight
 HURT, WELL = 35, 90  # health at which it leaves for a safe area, and comes back; but not when what it came for is near
 LAG = 0.35  # s an enemy just gone is still shot at
+WALK, HOLD = D.FWD | D.BACK | D.LEFT | D.RIGHT, 6  # steps it keeps walking one way at least
 
 
 @dataclass(frozen=True)
@@ -27,10 +28,15 @@ class Goal:
     press: bool = False
 
 
-def keys_toward(dx: float, dy: float, a: float) -> int:
-    """The movement keys that take a soldier facing `a` nearest to this direction."""
-    k = round((math.atan2(dy, dx) - a) / (math.pi / 4)) % 8
-    return (D.FWD, D.FWD | D.RIGHT, D.RIGHT, D.BACK | D.RIGHT, D.BACK, D.BACK | D.LEFT, D.LEFT, D.FWD | D.LEFT)[k]
+EIGHT = (D.FWD, D.FWD | D.RIGHT, D.RIGHT, D.BACK | D.RIGHT, D.BACK, D.BACK | D.LEFT, D.LEFT, D.FWD | D.LEFT)
+
+
+def keys_toward(dx: float, dy: float, a: float, held: int = 0) -> int:
+    """The movement keys that take a soldier facing `a` nearest to this direction; those already `held` while they still do."""
+    k = (math.atan2(dy, dx) - a) / (math.pi / 4)
+    if held in EIGHT and abs(math.remainder(k - EIGHT.index(held), 8)) < 0.9:
+        return held
+    return EIGHT[round(k) % 8]
 
 
 def lead(x, y, tx, ty, vx, vy, speed) -> float:
@@ -56,6 +62,7 @@ class Brain:
         self.look, self.look_at = s.a, 0.0  # which way it watches while it waits
         self.hides = self.runs = self.blocked = False
         self.table = None  # the way it follows (siege_map.py ask)
+        self.walks = self.held = 0  # the direction keys it holds, and for how many steps
         self.push = (0.0, 0.0)  # away from team-mates it would stand in
         self.due = s.n % THINK_EVERY  # the step of its next decision
 
@@ -133,7 +140,7 @@ class Brain:
             if sure:
                 going = goal is not None and far > goal.slack and (far > THERE and d > CLOSE or goal.press and self.side & D.LEFT)
                 if self.hides or going:
-                    keys = keys_toward(dx, dy, s.a)
+                    keys = keys_toward(dx, dy, s.a, self.walks)
                 else:
                     keys = self.side | (D.BACK if d < CLOSE else D.FWD if d > FAR or self.blocked else 0)
                 if t - m["first"] >= self.skill["react"] and self.burst and not self.blocked and not self.hides \
@@ -145,17 +152,24 @@ class Brain:
             if far > (goal.slack if goal is not None else 0) + 0.2:
                 if want is None or self.hides:
                     want = math.atan2(dy, dx)
-                keys = keys_toward(dx, dy, s.a)
+                keys = keys_toward(dx, dy, s.a, self.walks)
                 self.runs = s.energy > (15 if self.runs else 60) and far > 6
                 if self.runs and keys == D.FWD:
                     keys |= D.SPRINT
             elif want is None:
                 want = self.look
                 if self.push != (0.0, 0.0):
-                    keys = keys_toward(*self.push, s.a)
+                    keys = keys_toward(*self.push, s.a, self.walks)
             if s.ammo < s.w.magazine * 0.6 and m is None:
                 keys |= D.RELOAD
         by = self.skill["turn"] * D.DT
+        go = keys & WALK
+        if go != self.walks:  # fingers, not a machine: a direction is held a moment, or everybody else sees it tremble
+            if self.held < HOLD:
+                keys = keys & ~WALK & ~D.SPRINT | self.walks
+            else:
+                self.walks, self.held = go, 0
+        self.held += 1
         s.a = math.remainder(s.a + max(-by, min(by, off(s.a, want if want is not None else s.a))), math.tau)
         s.keys = keys
 

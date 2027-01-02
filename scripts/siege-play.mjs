@@ -70,8 +70,8 @@ async function act(p, x, y, o = {}) {
 }
 const quant = (v, q) => [...v].sort((a, b) => a - b)[Math.floor((v.length - 1) * q)] ?? 0;
 async function numbers(p) {
-  const q = await p.js("({ms:__siege.perf.ms,gap:__siege.perf.gap,off:__siege.me.off,calls:__siege.perf.calls,tris:__siege.perf.tris})");
-  console.log(`${p.name}: a frame costs ${quant(q.ms, 0.5).toFixed(1)} ms (95% ${quant(q.ms, 0.95).toFixed(1)}, most ${quant(q.ms, 1).toFixed(1)}), comes every ${quant(q.gap, 0.5).toFixed(1)} ms (95% ${quant(q.gap, 0.95).toFixed(1)}, most ${quant(q.gap, 1).toFixed(0)}); ${q.calls} calls, ${Math.round(q.tris / 1000)}k triangles; corrections of your own place: 95% ${quant(q.off, 0.95).toFixed(3)} m, most ${quant(q.off, 1).toFixed(2)} m of ${q.off.length}`);
+  const q = await p.js("({ms:__siege.perf.ms,gap:__siege.perf.gap,off:__siege.me.off,men:__siege.others().off,calls:__siege.perf.calls,tris:__siege.perf.tris})");
+  console.log(`${p.name}: a frame costs ${quant(q.ms, 0.5).toFixed(1)} ms (95% ${quant(q.ms, 0.95).toFixed(1)}, most ${quant(q.ms, 1).toFixed(1)}), comes every ${quant(q.gap, 0.5).toFixed(1)} ms (95% ${quant(q.gap, 0.95).toFixed(1)}, most ${quant(q.gap, 1).toFixed(0)}); ${q.calls} calls, ${Math.round(q.tris / 1000)}k triangles; corrections of your own place: 95% ${quant(q.off, 0.95).toFixed(3)} m, most ${quant(q.off, 1).toFixed(2)} m of ${q.off.length}, of the others': 50% ${quant(q.men, 0.5).toFixed(2)}, 95% ${quant(q.men, 0.95).toFixed(2)} m`);
 }
 const fine = async (p) => check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
 async function arrive(...ps) { for (const p of ps) { const ok = await until(() => p.ready(), 60000); check(`${p.name} is in the match`, ok); if (!ok) { console.log(await p.text(), await p.js("window.__errors")); await p.shot("not-in"); throw new Error("not in"); } } }

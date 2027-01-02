@@ -43,6 +43,11 @@ describe("your own soldier", () => {
     srv.s.x -= 9; srv.ack = me.n; me.told(M, srv.ack, srv.row());
     expect(me.at(0).x).toBeCloseTo(HALL[0] - 8.4, 2);
   });
+  it("knows how far ahead it is, steadily, though messages come in fits and starts", () => {
+    const me = new Me(), srv = new Server(); me.told(M, -1, srv.row()); const got: number[] = [];
+    for (let i = 0; i < 200; i++) { me.step(M, 0, 0); if (i > 20 && i % 2) got.push(me.ahead(i - 2, i - 6 + (i % 4 === 1 ? 1 : -1))); } // the input used now and then one early or late
+    const late = got.slice(40); expect(Math.max(...late) - Math.min(...late)).toBeLessThan(0.2); expect(late[0]).toBeGreaterThan(4); expect(late[0]).toBeLessThan(8);
+  });
   it("does nothing while dead", () => {
     const me = new Me(), srv = new Server(); srv.alive = 0; me.told(M, -1, srv.row());
     for (let i = 0; i < 9; i++) expect(me.step(M, FWD | FIRE, 0)).toBe(false);

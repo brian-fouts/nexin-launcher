@@ -450,6 +450,22 @@ def test_bots_take_the_flag_and_fight_over_it():
     assert g.soldiers["p1"].vx == g.soldiers["p1"].keys == 0  # and nobody played for the one who sat there
 
 
+def test_a_bot_holds_a_direction_as_long_as_a_hand_would():
+    g, held, short, n = game(0, seed=3, soldiers=12), {}, 0, 0
+    for _ in range(1800):
+        g.step(D.DT)
+        for s in g.soldiers.values():
+            k, (was, steps) = s.keys & siege_bots.WALK, held.get(s.n, (None, 0))
+            if not s.alive:
+                held.pop(s.n, None)
+            elif k == was:
+                held[s.n] = (k, steps + 1)
+            else:
+                n, short = n + 1, short + (was is not None and steps < 6)
+                held[s.n] = (k, 1)
+    assert n > 300 and short < n * 0.05  # only a life that begins or ends cuts one short
+
+
 def test_a_new_goal_is_worked_out_a_bit_a_step():
     m = siege_map.SiegeMap(json.loads((siege_map.FOLDER / siege_map.MAPS["cinder-basin"]).read_text()))
     assert m.ask((30, 30)) is None
