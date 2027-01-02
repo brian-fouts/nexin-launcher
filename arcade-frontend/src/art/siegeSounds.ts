@@ -8,7 +8,8 @@ import { hear, type Rect } from "../games/escapeSound";
 /** name: how many takes there are of it */
 export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
   battle: 2, smg: 2, shotgun: 2, hmg: 2, pistol: 2, launch: 2, boom: 2, throw: 1, bounce: 2, heal: 1,
-  weld: 2, lock: 3, turn: 2, turret: 2, wreck: 2, crash: 1 } as const;
+  weld: 2, lock: 3, turn: 2, turret: 2, wreck: 2, crash: 1,
+  plasma: 2, burst: 2, blade: 2, veil: 1, unveil: 1 } as const;
 export type SiegeSound = keyof typeof TAKES;
 const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
 /** Never in audio.ts FILES: loaded by SiegeSounds.load. */
@@ -17,11 +18,12 @@ const ANY = Object.fromEntries((Object.keys(TAKES) as SiegeSound[]).map((k) => [
 /** loudness of each beside the shot */
 export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5, die: 0.55, steel: 0.2, dirt: 0.2,
   battle: 0.55, smg: 0.36, shotgun: 0.6, hmg: 0.48, pistol: 0.4, launch: 0.6, boom: 0.85, throw: 0.25, bounce: 0.3, heal: 0.35,
-  weld: 0.3, lock: 0.4, turn: 0.3, turret: 0.42, wreck: 0.8, crash: 0.5 };
+  weld: 0.3, lock: 0.4, turn: 0.3, turret: 0.42, wreck: 0.8, crash: 0.5,
+  plasma: 0.6, burst: 0.45, blade: 0.45, veil: 0.35, unveil: 0.35 };
 /** what each gun fires with */
-export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch" };
+export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma" };
 /** seconds others' longer sounds hold one of the voices */
-const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4 };
+const HOLD: Partial<Record<SiegeSound, number>> = { die: 1.6, boom: 1.5, launch: 1.1, shotgun: 0.8, wreck: 1.6, crash: 1.4, plasma: 1 };
 /** s: between two sounds of one engineer's tool */
 export const WELD_S = 0.72;
 /** units per "tile" of escapeSound: full within 6 m, silent past 36 m */
@@ -47,6 +49,8 @@ export class SiegeSounds {
   gun(g: GunName, x: number, y: number, mine = false): void { this.at(SHOT[g], x, y, mine); }
   /** an engineer at work on (x, y): call it every frame while he is, it repeats by itself (`id`: his) */
   weld(id: string, x: number, y: number, mine = false): void { if (this.t - (this.welds.get(id) ?? -9) < WELD_S) return; this.welds.set(id, this.t); this.at("weld", x, y, mine); }
+  /** you go invisible, or can be seen again: for your own ears only, nobody else is told */
+  veil(on: boolean): void { this.at(on ? "veil" : "unveil", this.x, this.y, true); }
   /** your own reload, as long as the hands take (`s`, GUN_ART[gun].reload) */
   reload(s = 2): void { this.out(s < 1.6 ? "ns_reload_short" : s > 3 ? "ns_reload_long" : "ns_reload", { vol: 0.45 }); }
   /** something bought: you alone hear it */

@@ -1,4 +1,4 @@
-// Nexin Siege in the Menagerie: the four classes, what the engineer builds, and the first finished base room, seen by the game's own camera
+// Nexin Siege in the Menagerie: the five classes, what the engineer builds, and the first finished base room, seen by the game's own camera
 // (orthographic, 60 degrees down, never turning) in the game's own light. It takes the 3D view's place on the page the
 // way Skimmer's stage does (menagerieScene.ts). The soldier's entry shows your own and an enemy soldier side by side,
 // close up, with both again at the two real game sizes along the bottom. Detail "Low" shows the far model.
@@ -12,14 +12,15 @@ import { SiegeBlasts, SiegeFlyers } from './siegeArtBlasts'
 import { BUILT_KINDS, SiegeBuilts, loadBuilt } from './siegeKitBuilt'
 import { FLAG_AT, buildBase, buildRoom, ground, newKit } from './siegeKitGeometry'
 import { SiegeShots } from './siegeArtShots'
+import { SiegeShimmers, bends } from './siegeKitShimmer'
 import { ACTION_S, BUILT_ACTIONS, BUILT_LABELS, BUILT_S, builtAt, CLASS_GUNS, HAS_FLAG, OVER, actionsOf, SOLDIER_GAITS, SOLDIER_LABELS, TOUR, keysAt, shotWay, tourKeys, type BuiltAction, type SoldierAction, type SoldierGait } from './siegeArtScript'
 
-export type SiegeView = 'soldier' | 'heavy' | 'medic' | 'engineer' | 'built' | 'room'
+export type SiegeView = 'soldier' | 'heavy' | 'medic' | 'engineer' | 'infiltrator' | 'built' | 'room'
 const STEP = 1 / 60
 const CLOSE = 118 // px a metre in the close-up
 const APART = 2.6 // m between the two soldiers
 /** the built things stand in two rows, yours in front; how much wider than the soldiers' close-up that is */
-const COLS = [-3.1, 0, 3.1], ROWS = [1.3, -1.2], BUILT_WIDE = 1.75
+const COLS = [-4.1, -1, 2.1, 4.6], ROWS = [1.3, -1.2], BUILT_WIDE = 2.15
 type Man = { s: SiegeSoldier; x: number; z: number; vx: number; vz: number; flag: SiegeFlag; side: number; fly: number; air: Partial<Record<FlyerName, THREE.Mesh>> }
 
 export class SiegeStage {
@@ -59,7 +60,7 @@ export class SiegeStage {
     this.canvas = this.r.domElement
     this.scene.background = new THREE.Color('#4a3e34')
     this.light = new SiegeLight(this.scene, view === 'room' ? 24 : 14)
-    this.cls = view === 'heavy' || view === 'medic' || view === 'engineer' ? view : view === 'built' ? 'engineer' : 'rifleman'
+    this.cls = view === 'heavy' || view === 'medic' || view === 'engineer' || view === 'infiltrator' ? view : view === 'built' ? 'engineer' : 'rifleman'
     this.scene.add(this.shots.root, this.blasts.root)
     host.prepend(this.canvas)
   }
@@ -67,7 +68,7 @@ export class SiegeStage {
   async load(): Promise<void> {
     const [art, mats, built] = await Promise.all([loadSoldier(), loadKit(), this.view === 'built' ? loadBuilt() : null])
     if (built) { this.builts = new SiegeBuilts(built, this.blasts); this.scene.add(this.builts.root); this.wide = BUILT_WIDE }
-    this.art = art; this.mats = mats
+    this.art = art; this.mats = mats; if (this.cls === 'infiltrator') bends(mats.ground)
     if (this.view === 'room') {
       const k = buildRoom(); socket(k, FLAG_AT.x, FLAG_AT.z); this.scene.add(kitMeshes(k, mats))
       this.add(TOUR[0][0], TOUR[0][1], false, 1); this.add(9.2, 2.6, true, 2); this.add(-8, 0.8, false, 3)
@@ -82,6 +83,7 @@ export class SiegeStage {
   private flag(n: number): SiegeFlag { const f = new SiegeFlag(this.mats!, n); this.scene.add(f.root); return f }
   private add(x: number, z: number, enemy: boolean, n: number): void {
     const s = new SiegeSoldier(this.art!, enemy); s.setKit(this.cls); s.setFar(this.far); this.scene.add(s.root)
+    if (this.cls === 'infiltrator') s.gun.material = s.gunFar.material = (s.gun.material as THREE.Material).clone() // each side fades by itself
     const air: Man['air'] = {}
     for (const n of ['grenade', 'rocket'] as const) { const a = this.art!.arms[n]?.near; if (a) { const g = new THREE.Mesh(a.geometry, a.material); g.matrixAutoUpdate = false; g.visible = false; g.castShadow = true; this.scene.add(g); air[n] = g } }
     this.men.push({ s, x, z, vx: 0, vz: 0, flag: this.flag(n), side: enemy ? 1 : -1, fly: FLY, air })
@@ -123,10 +125,11 @@ export class SiegeStage {
     this.finish('interrupted')
     this.acting = verb; this.actT = 0; this.shotAt = 0
     for (const m of this.men) {
-      m.s.setKit(this.cls, verb === 'rocket' ? 'launcher' : undefined)
+      m.s.setKit(this.cls, verb === 'rocket' ? 'launcher' : verb === 'plasma' || verb === 'scope' ? 'plasma' : undefined)
       const a = m.s.motion.aim, fx = Math.sin(a), fz = Math.cos(a)
       if (verb === 'reload') m.s.reload()
       if (verb === 'throw') m.s.throws()
+      if (verb === 'stab') m.s.stabs()
       if (verb === 'hit') this.strike(m, -fx, -fz)
       if (verb === 'death' || verb === 'fall') { const k = verb === 'death' ? -1 : 1; this.strike(m, fx * k, fz * k); m.s.die(fx * k, fz * k); this.dead = true }
     }
@@ -156,9 +159,10 @@ export class SiegeStage {
     // every weapon, one after another, in each armour: a few shots from each
     const all = CLASS_GUNS[this.cls], each = ACTION_S.guns / all.length, g = Math.min(all.length - 1, Math.floor(this.actT / each))
     if (this.acting === 'guns') for (const m of this.men) m.s.setKit(this.cls, all[g], (g % 3) as 0 | 1 | 2)
-    const until = this.acting === 'rocket' ? 0.7 : this.acting === 'guns' ? (g + 1) * each - 0.35 : ACTION_S.attack - 0.3
-    const fire = (shooting || this.acting === 'rocket' || (this.acting === 'guns' && this.actT > g * each + 0.45)) && this.actT >= Math.max(this.shotAt, this.acting === 'rocket' ? 0.5 : 0) && this.actT < until && this.men[0].s.ready
-    if (fire) this.shotAt = this.actT + (this.acting === 'rocket' ? 9 : this.cls === 'heavy' || this.men[0].s.gunName === 'pistol' ? 0.25 : this.men[0].s.gunName === 'shotgun' || this.men[0].s.gunName === 'launcher' ? 1.1 : this.men[0].s.gunName === 'battle' ? 0.4 : SHOT_S)
+    const until = this.acting === 'rocket' ? 0.7 : this.acting === 'plasma' || this.acting === 'scope' ? 2.4 : this.acting === 'guns' ? (g + 1) * each - 0.35 : ACTION_S.attack - 0.3
+    if (this.acting === 'stab' && this.actT - dt < 1 && this.actT >= 1) for (const m of this.men) m.s.stabs()
+    const bolt = this.acting === 'plasma' || this.acting === 'scope', fire = (shooting || this.acting === 'rocket' || (bolt && this.actT > (this.acting === 'scope' ? 1.2 : 0.3)) || (this.acting === 'guns' && this.actT > g * each + 0.45)) && this.actT >= Math.max(this.shotAt, this.acting === 'rocket' ? 0.5 : 0) && this.actT < until && this.men[0].s.ready
+    if (fire) this.shotAt = this.actT + (this.acting === 'rocket' ? 9 : this.men[0].s.gunName === 'plasma' ? 2.5 : this.cls === 'heavy' || this.men[0].s.gunName === 'pistol' ? 0.25 : this.men[0].s.gunName === 'shotgun' || this.men[0].s.gunName === 'launcher' ? 1.1 : this.men[0].s.gunName === 'battle' ? 0.4 : SHOT_S)
     this.men.forEach((m, i) => {
       let k = { x: 0, z: 0, aim: m.s.motion.aim, sprint: false as boolean | undefined }
       if (!this.dead) {
@@ -170,11 +174,11 @@ export class SiegeStage {
       const top = (k.sprint ? MOVE.sprint * (heavy ? 0.8 : 1) : MOVE.top * (heavy ? 0.8 : 1)) * (heal ? 0.6 : 1) * (over ? Math.max(0, 0.5 - over) : 1)
       walkStep(m, dt, top ? k.x : 0, top ? k.z : 0, k.aim, top)
       if (fire) m.s.shot()
-      m.s.update(dt, m.x, m.z, m.vx, m.vz, k.aim, { sprint: k.sprint, firing: shooting, heal, over, pushX: k.x, pushZ: k.z })
+      m.s.update(dt, m.x, m.z, m.vx, m.vz, k.aim, { sprint: k.sprint, firing: shooting, scope: this.acting === 'scope' && this.actT < 3, blade: this.acting === 'stab', heal, over, pushX: k.x, pushZ: k.z })
       if (heal === 'welder') this.sparks(m, dt)
       if (fire) this.launch(m)
-      this.fly(m, i)
-      if (fire && m.s.gunName !== 'launcher') { const b = m.s.barrel, p = m.s.muzzle; this.shots.fire(p.x, p.y, p.z, b.x, b.z, this.view === 'room' ? shotWay(p.x, p.z, b.x, b.z, 12) : 7) }
+      this.fly(m, i); this.lance(m, i, fire); this.veil(m, i)
+      if (fire && m.s.gunName !== 'launcher' && m.s.gunName !== 'plasma') { const b = m.s.barrel, p = m.s.muzzle; this.shots.fire(p.x, p.y, p.z, b.x, b.z, this.view === 'room' ? shotWay(p.x, p.z, b.x, b.z, 12) : 7) }
       const carry = this.view === 'room' ? (i === 0 ? this.gait === 'tour' && HAS_FLAG(this.next) : i === 2) : this.acting === 'carry'
       m.flag.root.visible = carry
       if (carry) { // as the game flies it (siegeCrowd.ts): to a side or up the screen, never down over him
@@ -186,7 +190,7 @@ export class SiegeStage {
     for (const e of this.extra) { e.flag.root.visible = e.state !== 'planted' || !(this.gait === 'tour' && HAS_FLAG(this.next)); e.flag.update(e.state, e.x, e.state === 'planted' ? 0.2 : 0, e.z, e.dx, e.dz, this.t, dt) }
     this.shots.update(dt, (x, y, z, dx, dz) => { if (this.view === 'room') this.shots.spray(x, y, z, -dx, -dz, 'spark') })
     this.blasts.update(dt); this.flyers.update()
-    const far = this.acting === 'throw' || this.acting === 'rocket', e = 1 - Math.exp(-dt * 9), aim = this.men[0].s.motion.aim
+    const far = this.acting === 'throw' || this.acting === 'rocket' || this.acting === 'plasma' || this.acting === 'scope', e = 1 - Math.exp(-dt * 9), aim = this.men[0].s.motion.aim
     this.wide += ((far ? 3.8 : this.acting === 'carry' ? 1.8 : 1) - this.wide) * e
     this.offX += ((far ? Math.sin(aim) * 3.6 : 0) - this.offX) * e; this.offZ += ((far ? Math.cos(aim) * 3.6 : 0) - this.offZ) * e
     if (this.acting && this.actT >= ACTION_S[this.acting as SoldierAction]) { this.finish('done'); this.onState() }
@@ -209,7 +213,7 @@ export class SiegeStage {
       if (o.dead && !b.dead) { B.wreck(id); this.blasts.blast(x, z, 1.5) }
       if (!o.dead) B.set(id, { kind, x, y: z, a: to, enemy: side > 0, done: o.done, health: o.health })
       const every = kind === 'gun' ? 0.2 : 1.1, n = (q: number) => Math.floor((q - 1) / every)
-      if (a !== 'fire' || kind === 'barricade' || this.actT < 1 || this.actT > 3.6 || n(this.actT) === n(was)) return
+      if (a !== 'fire' || kind === 'barricade' || kind === 'sensor' || this.actT < 1 || this.actT > 3.6 || n(this.actT) === n(was)) return
       const m = B.fired(id); if (!m) return
       this.shots.blaze(m.x, m.y, m.z, m.dx, m.dz, 1.2)
       if (!m.rocket) this.shots.fire(m.x, m.y, m.z, m.dx, m.dz, 6)
@@ -231,6 +235,26 @@ export class SiegeStage {
     if (m.s.gunName !== 'launcher') return
     const b = m.s.barrel, p = m.s.muzzle; this.shots.blaze(p.x, p.y, p.z, b.x, b.z, GUN_ART.launcher.flash)
     for (let i = 0; i < 4; i++) this.blasts.puff(p.x - b.x * (1.5 + i * 0.3), p.y, p.z - b.z * (1.5 + i * 0.3), 0.2 + i * 0.05, 0.6, 0.4)
+  }
+  /** the plasma bolt: out of his muzzle at the speed it flies in the game, and its burst */
+  private bolts: Record<number, { x: number; y: number; z: number; dx: number; dz: number; t: number }> = {}
+  private lance(m: Man, i: number, fire: boolean): void {
+    if (fire && m.s.gunName === 'plasma') { const p = m.s.muzzle, b = m.s.barrel; this.bolts[i] = { x: p.x, y: p.y, z: p.z, dx: b.x, dz: b.z, t: 0 }; this.shots.flares(p.x, p.y, p.z, b.x, b.z) }
+    const f = this.bolts[i]; if (!f) return
+    f.t += STEP; const d = f.t * 13, k = Math.min(1, d / 4), y = f.y + (1.25 - f.y) * k
+    if (d < 7.5) this.shots.bolt(f.x + f.dx * d, y, f.z + f.dz * d, f.dx, f.dz, d); else { this.shots.flares(f.x + f.dx * d, y, f.z + f.dz * d, -f.dx, -f.dz, 1.5); delete this.bolts[i] }
+  }
+  /** invisible and back (siegeCrowd.ts draws it the same way): yours fades to half, an enemy to nothing but the bent ground */
+  private bend = new SiegeShimmers()
+  private veil(m: Man, i: number): void {
+    const t = this.acting === 'vanish' ? this.actT : 9, on = t < 2.8, k = on ? Math.min(1, t / 0.4) : Math.max(0, 1 - (t - 2.8) / 0.15), a = 1 - k * (i ? 1 : 0.5)
+    for (const o of [m.s.near, m.s.far, m.s.gun, m.s.gunFar]) for (const q of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (q.userData.veil === undefined) q.userData.veil = 0
+      if (q.transparent !== a < 1) { q.transparent = a < 1; q.needsUpdate = true }
+      q.opacity = a
+    }
+    m.s.root.visible = a > 0.01; m.s.near.castShadow = m.s.far.castShadow = m.s.gun.castShadow = m.s.gunFar.castShadow = a >= 1
+    if (i) { if (k >= 1 && on) this.bend.set('e', m.x, m.z, 3); else this.bend.gone('e'); this.bend.update(STEP) }
   }
   private from = new Map<string, { x: number; z: number; dx: number; dz: number }>()
   /** a thrown grenade or a rocket on its way, and where it goes off */
