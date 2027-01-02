@@ -14,7 +14,7 @@ const walk = (dir: string): string[] => (fs.readdirSync(new URL(dir, root), { wi
 
 describe("Nexin Siege's files", () => {
   it("are told from every other game's, with and without the art version", () => {
-    for (const p of ["art/siege/soldier.glb", "/art/_v/abc123/siege/soldier-mask.png", "art-textures/siege/floor.webp", "art-textures/_v/abc/siege/steel-n.webp", "models/siege/arms.glb", "siege/cinder-basin.json", "sfx/ns_rifle1.mp3", "assets/siege-BxY_12.js"]) expect(isSiegeFile(p), p).toBe(true);
+    for (const p of ["art/siege/soldier.glb", "/art/_v/abc123/siege/soldier-mask.png", "art-textures/siege/floor.webp", "art-textures/_v/abc/siege/steel-n.webp", "models/siege/arms.glb", "siege/cinder-basin.json", "sfx/ns_rifle1.mp3", "assets/siege-BxY_12.js", "assets/siegeDig-Ab_1.js"]) expect(isSiegeFile(p), p).toBe(true);
     for (const p of ["models/castle/siege-catapult.glb", "sfx/neb_siege.mp3", "art/characters/game/gunner.glb", "art-textures/ice/a.webp", "assets/index-abc.js", "art-textures/flintlock/siege/a.png"]) expect(isSiegeFile(p), p).toBe(false);
   });
   it("are out of the list every player downloads ahead: that list holds all else in public/", () => {
@@ -31,7 +31,7 @@ describe("Nexin Siege's files", () => {
       if (!/\.ts$/.test(name) || /^siege/.test(name) || /\.test\.ts$/.test(name)) continue;
       const t = fs.readFileSync(new URL(p, root), "utf8") as string;
       expect(/["'`]\/(art|art-textures|models)\/siege\//.test(t), `${p} names a siege file`).toBe(false);
-      expect(/^\s*import\s+(?!type\b)[^;]*?from\s+["'][^"']*\/siege(Scene|Crowd|Soldier|Kit|KitFlag|MapArt|ArtShots|Sounds)\b/m.test(t), `${p} must use await import() for siege art`).toBe(false);
+      expect(/^\s*import\s+(?!type\b)[^;]*?from\s+["'][^"']*\/siege(Scene|Dig|HuntSounds|Crowd|Soldier|Kit|KitFlag|MapArt|ArtShots|Sounds)\b/m.test(t), `${p} must use await import() for siege art`).toBe(false);
     }
   });
 });

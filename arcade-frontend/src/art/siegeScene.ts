@@ -60,6 +60,9 @@ export function pieces(kit: Kit, m: KitMaterials, size = PIECE): THREE.Group {
   return out;
 }
 
+/** What one map adds to the scene and no other needs (siegeDig.ts): the land is drawn with its `kit`. */
+export interface ScenePart { readonly root: THREE.Object3D; readonly kit: KitMaterials; warm(x: number, y: number): void; clear(): void; view(x: number, y: number, hw: number, hh: number): void; deep(x: number, y: number): number; update(dt: number): void; dispose(): void }
+
 export interface SiegeArt { kit: KitMaterials; soldier: SoldierArt; built?: BuiltArt; car?: CarArt }
 let art: Promise<SiegeArt> | null = null;
 /** Downloads the textures, the soldiers, their guns and what they build: call it when a Nexin Siege match opens, never before. */
@@ -108,10 +111,12 @@ export class SiegeScene {
   private fans: THREE.Object3D[] = []; private power = 1; private spin = 0; // on the camp's cooler: it runs on the generator
   /** the generator's health, 0 to 1: at 0 the cooler's fan runs out */
   generator(health: number): void { this.power = health; }
-  constructor(readonly map: MapPicture, readonly art: SiegeArt) {
+  readonly part: ScenePart | null;
+  constructor(readonly map: MapPicture, readonly art: SiegeArt, part?: (s: SiegeScene) => ScenePart) {
     this.scene.background = new THREE.Color("#4a3e34");
     this.light = new SiegeLight(this.scene, 24);
-    this.land = pieces(buildMap(map), art.kit, pieceOf(map));
+    this.part = part?.(this) ?? null; if (this.part) this.scene.add(this.part.root);
+    this.land = pieces(buildMap(map), this.part?.kit ?? art.kit, pieceOf(map));
     this.men = new SiegeCrowd(art.soldier);
     this.builts = art.built ? new SiegeBuilts(art.built, this.blasts) : null;
     if (this.builts) this.scene.add(this.builts.root);
@@ -120,6 +125,7 @@ export class SiegeScene {
       const c = this.cars; this.scene.add(c.root); c.steel = (x, z) => this.steel(x, z); c.flame = (x, y, z) => this.shots.flame(x, y, z, 0.15, 1, FLAME);
       c.bays = (map.bases ?? []).flatMap((b) => (b.workshop ? [b.workshop] : [])); this.men.seat = (id, seat, out) => c.seat(id, seat, out);
     }
+    if (this.part) { const p = this.part; this.men.deep = (x, y) => p.deep(x, y); }
     const m = new SiegeMap(map);
     this.men.solid = (x, y) => { const c = m.at(Math.floor(x), Math.floor(y)); return c !== OPEN && c !== SILL; };
     this.floors = map.floors ? atob(map.floors) : "";
@@ -135,11 +141,11 @@ export class SiegeScene {
     BUILT_KINDS.forEach((kind, i) => { this.built(`warm${i}`, { kind, x: x + i * 2, y: y + 1, a: 0, enemy: i > 0, done: 1, health: 0.2 }); this.builtFired(`warm${i}`); });
     this.wrecked("warm0", false); this.car("warm", { x, y: y + 2, a: 0, crew: "own", health: 0.1 }); this.carFired("warm");
     this.grenade("warm", x, y, 1); this.rocket("warm", x, y, 1, 0); this.blast(x, y, 3);
-    this.flag(1, { state: "planted", x, y });
+    this.flag(1, { state: "planted", x, y }); this.part?.warm(x, y);
     this.look(x, y, 1280, 720, 28); this.update(1 / 60);
     for (let i = 0; i < 4; i++) { this.fired("warm0"); this.struck("warm1", 1, 0); this.bounced(x, y, 0, 1); }
     this.threw("warm3"); this.stabbed("warm4"); this.plasma(x, y, 1, 0, 3); this.plasma(x, y, 1, 0, 3, "plasma-rifle"); this.burst(x, y, 1, 0); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); r.compile?.(this.scene, this.camera); this.render(r); this.update(1 / 60); this.drawAll(r);
-    this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.shimmers.clear(); this.builts?.clear(); this.cars?.clear(); this.noFlags();
+    this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.shimmers.clear(); this.builts?.clear(); this.cars?.clear(); this.part?.clear(); this.noFlags();
   }
 
   /** Draws every mesh there is once, the whole map and what nobody has used yet included, with its shadow. What is first drawn
@@ -279,7 +285,7 @@ export class SiegeScene {
   /** the camera over (x, y) for a view of w by h pixels at `px` pixels a metre (28 at 1280 x 720, 49 at 1920 x 1080) */
   look(x: number, y: number, w: number, h: number, px: number): void {
     this.x = x; this.y = y; this.hw = w / px / 2; this.hh = h / px / 2 / Math.sin(CAMERA_DOWN);
-    this.builts?.view(x, y, this.hw, this.hh); this.cars?.view(x, y, this.hw, this.hh); this.light.follow(x, y); aimCamera(this.camera, x, y, w, h, px); this.men.view(x, y, this.hw, this.hh);
+    this.builts?.view(x, y, this.hw, this.hh); this.cars?.view(x, y, this.hw, this.hh); this.light.follow(x, y); aimCamera(this.camera, x, y, w, h, px); this.men.view(x, y, this.hw, this.hh); this.part?.view(x, y, this.hw, this.hh);
   }
   /** the map's place under a point of the view (0..1 from its top left), at the height shots fly */
   under(u: number, v: number, out: { x: number; y: number }, height = SHOT_Y): void {
@@ -293,7 +299,7 @@ export class SiegeScene {
 
   update(dt: number): void {
     this.t += dt; this.spin += ((this.power > 0 ? 6 : 0) - this.spin) * (1 - Math.exp(-dt / 0.9)); for (const o of this.fans) o.rotation.y -= this.spin * dt;
-    this.builts?.update(dt); this.cars?.update(dt);
+    this.builts?.update(dt); this.cars?.update(dt); this.part?.update(dt);
     const cars = this.cars?.count ?? 0; this.men.full = Math.max(cars > 3 ? 1 : cars > 2 ? 2 : cars ? 3 : 5, NEAR_MEN - Math.floor((this.builts?.count ?? 0) / 2.8 + cars * 1.3)); // one budget for all
     this.shimmers.update(dt); this.men.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update();
     for (const q of this.flags.values()) {
@@ -319,7 +325,7 @@ export class SiegeScene {
     if (n !== 2) this.shots.spray(p.x, p.y, p.z, -d.x + (n - 1) * 0.8, -d.z, "spark");
   };
   render(r: THREE.WebGLRenderer): void { r.render(this.scene, this.camera); }
-  dispose(): void { this.noFlags(); this.shimmers.clear(); this.men.dispose(); this.builts?.dispose(); this.cars?.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
+  dispose(): void { this.noFlags(); this.shimmers.clear(); this.men.dispose(); this.builts?.dispose(); this.cars?.dispose(); this.part?.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
 }
 
 /** The ground is seen at two sizes and turns at once, so nobody sees its ten-metre tile come round again. */

@@ -124,6 +124,8 @@ export class SiegeCrowd {
   onStep: ((x: number, y: number, id: string, sprint: boolean) => void) | null = null;
   /** what a body can't lie in (walls, slabs, crates), by the map's place */
   solid: ((x: number, y: number) => boolean) | null = null;
+  /** m that boots sink into the ground here */
+  deep: ((x: number, y: number) => number) | null = null;
   /** where a seat is (siegeArtCar.ts seat()) */
   seat: ((id: string, seat: CarSeat, out: Seat) => boolean) | null = null;
   private sit: Seat = { at: new THREE.Vector3(), yaw: 0, lean: new THREE.Quaternion(), beside: [0, 0, 0] }; private hold: SoldierSeat = { lift: 0, lean: this.sit.lean, hands: HANDS.drive };
@@ -317,6 +319,7 @@ export class SiegeCrowd {
           if (m.dead) { const k = Math.min(1, m.age / FALL), e = k * k * (3 - 2 * k); m.x = m.fromX + (m.toX - m.fromX) * e; m.z = m.fromZ + (m.toZ - m.fromZ) * e; }
           if (!rides) s.update(m.dead ? dt : Math.min(dt, 0.1), m.x, m.z, m.dead ? 0 : m.vx, m.dead ? 0 : m.vz, m.aim, m);
           if (m.dead && m.high > 0) s.root.position.y = m.high * (1 - smooth(m.age, 0.05, 0.45)); // out of a car he falls to the floor
+          if (this.deep && !rides && !m.dead) s.root.position.y -= this.deep(m.x, m.z);
           s.writeBones(this.data, m.slot * this.wide * 4); this.posed++;
           if (m.dead) { if (m.age > 1.3) m.still = true; }
           else for (const f of [0, 1] as const) {
