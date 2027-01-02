@@ -1,5 +1,6 @@
 // Nexin Siege's HUD on a tiny DOM: every word has its place in the bars, and nothing stands over the play view.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GAMES } from "../info";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import type { Match, Person, Self } from "./siegeHudLogic";
 import { stock } from "./siegeStock.fixture";
@@ -99,6 +100,7 @@ describe("Nexin Siege's HUD", () => {
     const slots = dom.hud.all("sg-charges")[0].children as any[]; expect(slots.map((e) => [!e.hidden, e.classList.contains("full")])).toEqual([[true, true], [true, true]]);
     pack.pulses = 1; show(); expect(slots.map((e) => e.classList.contains("full"))).toEqual([true, false]); pack = stock("medic"); show(); expect(slots.map((e) => !e.hidden)).toEqual([true, false]); pack.pulses = 0; show(); expect((tiles[5] as any).disabled).toBe(true); expect(slots[0].classList.contains("full")).toBe(false);
   });
+  it("has every key of the tiles in How to play", () => { const all = GAMES.find((g) => g.slug === "nexin-siege")!.controls.join(" "); for (const k of [/G throws a frag/, /H a smoke/, /Space is your pulse/, /F uses a medkit/]) expect(all).toMatch(k); });
   it("says in the status box that you stand in smoke", () => { show({ smoked: true }); expect(words(dom.hud.children[1])).toMatch(/In smoke: get out/); expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); });
   it("has no command on the keys you walk with", () => { expect(words(dom.hud)).not.toMatch(/class="k">[WASD]</); });
 });
