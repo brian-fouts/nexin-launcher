@@ -1044,6 +1044,20 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 - **Crew:** leaving, dying, a lost connection: the seat is free at once. Who gets out stands beside it, where there is room. Nobody who carries a flag can ride, and who rides can't pick one up.
 - Played with `scripts/siege-play.mjs --car`: two people build, one drives and one shoots, a third watches, shoots at it and steals it.
 
+### Step 6e as built (2027-01-02)
+- **Bounties** as in the rules, for everybody, bots too. The amount stands behind an enemy's name while you see him ("Mara: 400"), in the score table and in "Your team"; the log tells "Mara: 5 kills, bounty 400" and "You shot Mara: +100, bounty +400".
+  With the cursor on him the status box says "Mara: bounty 400. Whoever lands the killing blow gets all of it".
+- **Counted in 24 matches** with 16 bots each (1, 3 and 5 flags, 9,048 lives in 262 minutes; the estimate was 13% of the kill money):
+
+| Kills in one life | Share of all lives | A match (11 minutes on average) | Bounties paid |
+|---|---|---|---|
+| 3 or more | 9.1% | 34 | 542 of 100, 188 of 200 |
+| 5 or more | 0.9% | 3.3 | 59 of 400, 14 of 800 |
+| 7 or more | 0.06% | 1 in 5 matches | 5 of 1,600 |
+
+- Bounties are **15% of all kill money** (4 to 24% in a single match; asked: 5 to 25) and add 7% to all incomes: 5% for the soldier in the middle, over 14% for one in ten, nothing for a third. The best earner of 16 has 9.5% of all money instead of 9.1%: they spread about, and nobody gets less.
+- **Bots rarely get far** (they fight on until they die), so the huge payout is rare among them. People who hold a room well should reach seven more often; look at it again with real matches.
+
 ### Main risks
 
 1. **Bullets may feel slow.** At 11 m/s they are dodgeable, as asked, but less than twice running speed. Step 3 shows it.

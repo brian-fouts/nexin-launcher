@@ -303,7 +303,7 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Older page, new server:** it reads the first three of a row, leaves out `streak`, and its log says "Well done: +400" for the bounty. **New page, older server:** no fourth number, no column, no line.
 - **Shown:** a column in the score table and in "Your team", only while somebody has one (a team's row shows its most wanted); it is part of the numbers, so a long name never hides it. At an enemy you see: behind his name there ("Mara: 400"), and in the status box, which says what it is, while the cursor is on him. Nothing new over the play view.
 - **Bots** weigh a hunted man as if he were 16% nearer, among those they see.
-@@COUNT@@
+- **Counted** in 24 matches of 16 bots (the most there can be) with 1, 3 and 5 flags, 262 minutes: see "Step 6e as built" in the design.
 - Browser check: `scripts/siege-play.mjs --bounty` (`SIEGE_STREAK=5` starts everybody with five kills).
 
 ## Ways and the check for walling in, for 200 x 200 m (ahead of step 7c, 2027-01-02)
