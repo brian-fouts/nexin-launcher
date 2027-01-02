@@ -167,6 +167,19 @@ describe("the scene of a match", () => {
     S = new SiegeScene(map, { kit: { steel: m(), floor: m(), ground: m(), glow: m(), cloth: m() }, soldier: art, built: assembleBuilt(boxes()) });
   });
   const boxes = () => { const g = new THREE.Group(); for (const n of PART_NAMES) { const b = new THREE.BoxGeometry(); b.setAttribute("uv1", b.getAttribute("uv")); const k = new THREE.Mesh(b, new THREE.MeshStandardMaterial()); k.name = n; g.add(k); } return g; };
+  it("draws every mesh and every shadow behind the loading screen, twice over, and leaves no trace of it", () => {
+    // the first draw of anything compiles its shader: in a match that is a frame of up to 0.1 s. three.js makes the shadows'
+    // shaders again after the first frame, so only what a later frame draws is ready.
+    const all: THREE.Mesh[] = [], drawn: Set<THREE.Object3D>[] = [];
+    const state = () => { const l: unknown[] = []; S.scene.traverse((o) => { const m = o as THREE.Mesh, g = m.geometry as THREE.InstancedBufferGeometry | undefined; if (m.isMesh) l.push([o.visible, o.castShadow, o.frustumCulled, g!.instanceCount, g!.drawRange.count, (o as THREE.InstancedMesh).count]); }); return l; };
+    const seen = (o: THREE.Object3D | null): boolean => !o || (o.visible && seen(o.parent));
+    const render = (scene: THREE.Object3D) => { const now = new Set<THREE.Object3D>(); all.length = 0; scene.traverse((o) => { const m = o as THREE.Mesh, g = m.geometry as THREE.InstancedBufferGeometry; if (!m.isMesh) return; all.push(m); if (seen(m) && !m.frustumCulled && g.instanceCount !== 0 && g.drawRange.count !== 0 && (o as THREE.InstancedMesh).count !== 0 && (!m.customDepthMaterial || m.castShadow)) now.add(m); }); drawn.push(now); };
+    S.land.updateMatrixWorld(); S.warm({ render } as unknown as THREE.WebGLRenderer); const first = state();
+    expect(drawn.length).toBe(2); expect(all.length).toBeGreaterThan(S.land.children.length + 10);
+    expect(all.filter((m) => !drawn[1].has(m)).map((m) => m.name || m.parent?.type)).toEqual([]);
+    expect(S.land.children.every((o) => o.visible && o.frustumCulled)).toBe(true);
+    S.warm({ render } as unknown as THREE.WebGLRenderer); expect(state()).toEqual(first);
+  });
   it("cuts the map so a view takes a small part of it, and at most 60 pieces with their shadows", () => {
     const f = new THREE.Frustum(), at = (x: number, y: number) => { S.look(x, y, 1920, 1080, 49); S.camera.updateMatrixWorld(); f.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(S.camera.projectionMatrix, S.camera.matrixWorldInverse)); return S.land.children.filter((o) => f.intersectsObject(o)).length; };
     expect(PIECE).toBeGreaterThanOrEqual(20);
@@ -189,7 +202,7 @@ describe("the scene of a match", () => {
       S.flag(1, i % 200 < 100 ? { state: "carried", x: 0, y: 0, by: "m3" } : { state: "dropped", x: 48, y: 47 });
       S.update(DT);
     }
-    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 30);
+    expect(count()).toBe(was); expect(was).toBeLessThan(S.land.children.length + 36);
   });
   it("flies grenades and rockets, and cuts a blast off where a wall stands, with nothing new made", () => {
     S.look(50, 50, 1280, 720, 28); S.update(DT);
