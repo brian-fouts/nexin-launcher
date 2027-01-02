@@ -58,8 +58,12 @@
 #   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
 #   922bf5159424b34e1fa423996da64a88dc6db1f1d46d9c4632450e54a9d36f72  characters/guns/game/blunderbuss.glb
 #   f8f9361beae15f90e03ab4897607ee7f7f85d95c6a1f12dffde9b8873407ed56  parked/game/fae-sorceress.glb
-#   bba99334c4e9d8ba9918457893fbcd2f151149146bc2865ff2a605beb1b3eb1d  siege/soldier-mask.png
-#   6b0b84896d743a32451c5a556ab87e2b0dd4d9ce3aae1ff74c0c68e642cd9468  siege/soldier.glb
+#   98904a260c4e1572eed7ad2920e801b48eca6fea1eac496072bafba03c5eee60  siege/heavy-mask.png
+#   99b3f6f1124e873f26e3bb39fb1c92dec6f0a552357019edb92cea025bf575ae  siege/heavy.glb
+#   eec1538c93949fd57d445545e087e6daeaef83f25e69b74170fe14a26ca82283  siege/medic-mask.png
+#   bf78b2d8501dc942f98d4a4d36c45e6dfefa4e86a3aa7b5d63a0213363f401cc  siege/medic.glb
+#   77a54bf9adf9f83a3fbbd8f48716c33fbc2b04e44b1d3a5c722d341cbae9d484  siege/soldier-mask.png
+#   f5ed6553a879a3937cf807b70ab84ec860ad1bd0aafaf74dcca42b10889f34d5  siege/soldier.glb
 #   dd523b3b2da9fe780b505dc9d9e3b3fdfa34473ac00014cd904fdeac686e0824  textures/flintlock/old-fort/cobblestone_floor_08_nor_gl.jpg
 #   534fd7cc95da7c2cd984ae44b162e3a110cbbbf3b11d9f2232e9a9e6871765c6  textures/flintlock/old-fort/forest_ground_04_diff_512.jpg
 #   fe4a8cc30891c7a7448b3d804f281da2dabb82f50ed2cd9867528b59f9a32f97  textures/flintlock/old-fort/stone_brick_wall_001_diff.jpg
@@ -69,4 +73,4 @@
 #   9f4356773eae3dcbffc19005172cf772fa2af7a26133340b17d28de057b3c369  textures/flintlock/quarry/rock_ground_diff_512.jpg
 #   d325af294129768aa6115fbaa706b51daadb52d54b57b7f0fa9f1e950b04413a  textures/flintlock/quarry/rocks_ground_01_diff.jpg
 #   2243ef1fda7b39c40358faffad1bd60ff6ed00c02c04de9b14f8d03772bfed62  textures/flintlock/quarry/rocks_ground_01_nor_gl.jpg
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:e60fc6343052a7014a4b4abf0045cb1d9d0541e30a64e5568cee34a7fe9c8e76
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:8bbaa87cbe8229de13560f85cbd8f2f951c1dfd8719ec0d596ccaeffef651cf8

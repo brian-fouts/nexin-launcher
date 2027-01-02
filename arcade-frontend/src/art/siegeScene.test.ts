@@ -18,7 +18,7 @@ const drawn = (c: SiegeCrowd) => batches(c).map((g) => g.instanceCount);
 const rows = (c: SiegeCrowd, i: 0 | 1) => { const a = (batches(c)[i].getAttribute("aMan") as THREE.BufferAttribute).array; return Array.from({ length: batches(c)[i].instanceCount }, (_, k) => [...a.slice(k * 4, k * 4 + 4)]); };
 
 describe("a crowd of soldiers", () => {
-  it("draws forty riflemen in three calls: the twelve nearest in full, the rest far, and all their guns", () => {
+  it("draws forty riflemen in three calls: the ten nearest in full, the rest far, and all their guns", () => {
     const c = crowd();
     for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0 }));
     c.update(DT);
@@ -27,7 +27,7 @@ describe("a crowd of soldiers", () => {
     expect(rows(c, 0).concat(rows(c, 1)).filter((r) => r[1] === 1).length).toBe(20);
     expect(new Set(rows(c, 0).concat(rows(c, 1)).map((r) => r[0])).size).toBe(40); // everyone his own bones
   });
-  it("draws men of three classes with every gun in one call more a class and body, and holds no more than twelve near", () => {
+  it("draws men of three classes with every gun in one call more a class and body, and holds no more than ten near", () => {
     const c = crowd();
     for (let i = 0; i < 40; i++) c.set(`m${i}`, man(35 + (i % 10) * 3, 42 + Math.floor(i / 10) * 4, { enemy: i % 2 > 0, cls: CLASSES[i % 3], gun: GUNS[i % GUNS.length], armour: (i % 3) as 0 | 1 | 2 }));
     c.update(DT);

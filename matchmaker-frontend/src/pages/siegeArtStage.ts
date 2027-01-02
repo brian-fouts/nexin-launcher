@@ -54,7 +54,7 @@ export class SiegeStage {
     this.r.autoClear = false
     this.canvas = this.r.domElement
     this.scene.background = new THREE.Color('#4a3e34')
-    this.light = new SiegeLight(this.scene, view === 'room' ? 24 : 10)
+    this.light = new SiegeLight(this.scene, view === 'room' ? 24 : 14)
     this.cls = view === 'heavy' || view === 'medic' ? view : 'rifleman'
     this.scene.add(this.shots.root, this.blasts.root)
     host.prepend(this.canvas)
@@ -174,6 +174,9 @@ export class SiegeStage {
     for (const e of this.extra) { e.flag.root.visible = e.state !== 'planted' || !(this.gait === 'tour' && HAS_FLAG(this.next)); e.flag.update(e.state, e.x, e.state === 'planted' ? 0.2 : 0, e.z, e.dx, e.dz, this.t, dt) }
     this.shots.update(dt, (x, y, z, dx, dz) => { if (this.view === 'room') this.shots.spray(x, y, z, -dx, -dz, 'spark') })
     this.blasts.update(dt); this.flyers.update()
+    const far = this.acting === 'throw' || this.acting === 'rocket', e = 1 - Math.exp(-dt * 9), aim = this.men[0].s.motion.aim
+    this.wide += ((far ? 3.8 : this.acting === 'carry' ? 1.8 : 1) - this.wide) * e
+    this.offX += ((far ? Math.sin(aim) * 3.6 : 0) - this.offX) * e; this.offZ += ((far ? Math.cos(aim) * 3.6 : 0) - this.offZ) * e
     if (this.acting && this.actT >= ACTION_S[this.acting as SoldierAction]) { this.finish('done'); this.onState() }
   }
 
@@ -192,16 +195,18 @@ export class SiegeStage {
       if (t < 0) this.from.delete(key)
       else if (!this.from.has(key)) { const a = m.s.motion.aim; this.from.set(key, { x: m.x + Math.sin(a) * 0.5, z: m.z + Math.cos(a) * 0.5, dx: Math.sin(a), dz: Math.cos(a) }) }
       const f = this.from.get(key)
-      if (f && t >= 0) { const d = Math.min(t, 0.8) * 7 + Math.max(0, Math.min(0.5, t - 0.8)) * 2, h = t < 0.8 ? 1.5 + 3 * t - 6.1 * t * t : t < 1.04 ? 1.4 * (t - 0.8) - 5.8 * (t - 0.8) ** 2 : 0; this.end(g, `g${i}`, t < 1.5, f.x + f.dx * d, f.z + f.dz * d, Math.max(0, h), f, 3) }
+      if (f && t >= 0) { const d = Math.min(t, 0.8) * 6 + Math.max(0, Math.min(0.5, t - 0.8)) * 2, h = t < 0.8 ? 1.5 + 3 * t - 6.1 * t * t : t < 1.04 ? 1.4 * (t - 0.8) - 5.8 * (t - 0.8) ** 2 : 0; this.end(g, `g${i}`, t < 1.5, f.x + f.dx * d, f.z + f.dz * d, Math.max(0, h), f, 3) }
     }
     if (r) {
-      const t = this.acting === 'rocket' && this.shotAt > 1 ? this.actT - (this.shotAt - 9) : -1, key = `r${i}`; r.visible = t >= 0 && t < 0.7
+      const t = this.acting === 'rocket' && this.shotAt > 1 ? this.actT - (this.shotAt - 9) : -1, key = `r${i}`; r.visible = t >= 0 && t < 0.5
       if (t < 0) this.from.delete(key)
       else if (!this.from.has(key)) { const b = m.s.barrel, p = m.s.muzzle; this.from.set(key, { x: p.x, z: p.z, dx: b.x, dz: b.z }) }
       const f = this.from.get(key)
-      if (f && t >= 0) this.end(r, key, t < 0.7, f.x + f.dx * (0.5 + Math.min(t, 0.7) * 10), f.z + f.dz * (0.5 + Math.min(t, 0.7) * 10), 1.25, f, 2.5)
+      if (f && t >= 0) this.end(r, key, t < 0.5, f.x + f.dx * (0.5 + Math.min(t, 0.5) * 10), f.z + f.dz * (0.5 + Math.min(t, 0.5) * 10), 1.25, f, 2.5)
     }
   }
+  /** the close-up steps back this many times while something flies and goes off, so all of it is in view */
+  private wide = 1; private offX = 0; private offZ = 0
   private gone = new Set<string>()
   private end(o: THREE.Mesh, key: string, flying: boolean, x: number, z: number, y: number, f: { dx: number; dz: number }, r: number): void {
     if (flying) { this.gone.delete(key); if (key[0] === 'g') this.flyers.grenade(key, x, y, z, o.matrix); else { this.flyers.rocket(key, x, y, z, f.dx, f.dz, o.matrix); this.shots.flame(x - f.dx * 0.88, y, z - f.dz * 0.88, f.dx, f.dz) } }
@@ -216,10 +221,10 @@ export class SiegeStage {
     const x = whole ? 3 : room ? a.x : (a.x + this.men[1].x) / 2, z = whole ? 0 : room ? a.z : (a.z + this.men[1].z) / 2
     this.cx = x; this.cz = z; this.light.follow(x, z)
     r.setScissorTest(true); r.clear()
-    const shot = (X: number, Y: number, W: number, H: number, px: number) => { r.setViewport(X, Y, W, H); r.setScissor(X, Y, W, H); aimCamera(this.cam, this.cx, this.cz, W, H, px); r.render(this.scene, this.cam) }
+    const shot = (X: number, Y: number, W: number, H: number, px: number, ox = 0, oz = 0) => { r.setViewport(X, Y, W, H); r.setScissor(X, Y, W, H); aimCamera(this.cam, this.cx + ox, this.cz + oz, W, H, px); r.render(this.scene, this.cam) }
     if (room) { shot(0, 0, w, h, whole ? Math.min(w / 31, h / 20) : GAME_PX[1]); return }
     const row = Math.round(Math.min(130, h * 0.26)), half = Math.floor(w / 2)
-    r.shadowMap.autoUpdate = true; shot(0, row + 2, w, h - row - 2, Math.min(CLOSE, w / 6.5))
+    r.shadowMap.autoUpdate = true; shot(0, row + 2, w, h - row - 2, Math.min(CLOSE, w / 6.5) / this.wide, this.offX, this.offZ)
     r.shadowMap.autoUpdate = false; shot(0, 0, half - 1, row, GAME_PX[0]); shot(half + 1, 0, w - half - 1, row, GAME_PX[1])
     r.shadowMap.autoUpdate = true
   }

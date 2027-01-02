@@ -23,7 +23,7 @@ export const MEN = 64, BODIES = 24;
 /** grenades and rockets drawn at once */
 export const FLYERS = 40;
 /** the men nearest the middle get the full model (2.9k triangles), the rest the far one (0.8k) */
-export const NEAR_MEN = 12;
+export const NEAR_MEN = 10;
 
 /** s: no man's steps are told of closer together */
 const STEP_GAP = 0.2;
