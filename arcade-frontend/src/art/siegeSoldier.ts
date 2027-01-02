@@ -338,6 +338,23 @@ export class SiegeSoldier {
     v1.copy(art.muzzle).applyQuaternion(M.mq[id.weapon]).add(M.mp[id.weapon]); this.muzzle.set(this.x + v1.x * c + v1.z * n, v1.y, this.z - v1.x * n + v1.z * c)
   }
 
+  /** how dull his paint is, 0 alive to 1 a corpse, and where the gun is: for a batch (siegeCrowd.ts), set by writeBones */
+  get dull(): number { const f = this.dead ? Math.floor(smooth(this.dieT, 0.1, 0.8) * DULL.length) : 0; return f ? DULL[f - 1] : 0 }
+  readonly gunAt = new THREE.Matrix4()
+  /** This frame's bones in the world, three rows of four numbers a bone from out[at]: a batch draws many men at once
+   *  from them, without a scene object each. */
+  writeBones(out: Float32Array, at: number): void {
+    const { parent, inverses, id } = this.art, M = this.mix
+    for (let b = 0; b < this.bones.length; b++) {
+      const o = this.bones[b], p = parent[b], pq = p < 0 ? this.root.quaternion : M.mq[p], pp = p < 0 ? this.root.position : M.mp[p]
+      M.mp[b].copy(o.position).applyQuaternion(pq).add(pp); M.mq[b].multiplyQuaternions(pq, o.quaternion) // parents come first
+      bm.compose(M.mp[b], M.mq[b], ONE)
+      if (b === id.weapon) this.gunAt.copy(bm)
+      const e = bm.multiply(inverses[b]).elements, k = at + b * 12
+      out[k] = e[0]; out[k + 1] = e[4]; out[k + 2] = e[8]; out[k + 3] = e[12]; out[k + 4] = e[1]; out[k + 5] = e[5]; out[k + 6] = e[9]; out[k + 7] = e[13]; out[k + 8] = e[2]; out[k + 9] = e[6]; out[k + 10] = e[10]; out[k + 11] = e[14]
+    }
+  }
+
   private headQ: THREE.Quaternion | null = null
   private headRest(hd: number): THREE.Quaternion {
     if (!this.headQ) { const p = new Pose(this.art); p.clear(); p.add(this.art.clips.idle, 0, 1); p.normalize(); p.fk(0); this.headQ = p.mq[hd].clone() }
@@ -456,4 +473,5 @@ export class SiegeSoldier {
 const PALM = V(0.0, 0.085, 0.03)
 const LEGS = new Set(['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase', 'Hips', 'pack', 'gear_l', 'gear_r'])
 const UPPER: Record<string, boolean> = Object.fromEntries([...LEGS].map((n) => [n, false]))
+const bm = new THREE.Matrix4(), ONE = V(1, 1, 1)
 const sq1 = Q(), sq2 = Q(), sq3 = Q(), sq4 = Q(), sq5 = Q(), sq6 = Q(), sq7 = Q(), sq8 = Q(), sq9 = Q(), lq1 = Q(), lq2 = Q(), lq3 = Q(), v4q = Q(), av = V(), av2 = V(), av3 = V()

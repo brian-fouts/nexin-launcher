@@ -31,8 +31,10 @@ export const cadence = (s: number) => 1.55 + 0.45 * smooth(s, 0.5, 4.5) + 0.25 *
 /** m/s: below it the soldier stands (the server's own stop is at 5% of top speed). */
 export const STAND = 0.34
 export const TURN_AT = Math.PI / 3
-/** rad: the chest never twists further than this from the hips; past it the hips turn at once (the gun never waits) */
+/** rad: the chest twists no further than this from the hips; past it the hips whip round after it (the gun never waits) */
 export const TWIST_MAX = 1.65
+/** rad a second of that whip: a 170-degree flick takes the hips three frames, never one */
+export const WHIP = 30
 /** m: a planted foot this far behind its stride lifts early (a reversal, a hard start). */
 export const OVERSTRETCH = 0.34
 /** rad at the full 36 m/s2 of a key press, and the hips' drop (m). */
@@ -103,7 +105,7 @@ export class SoldierMotion {
     if (a > 22 && (along < -18 || pv < 0) && this.revT > 0.12) this.revT = 0
     const go = was ? s > STAND : s > STAND * 1.5
     let twist = wrap(aim - this.body)
-    if (Math.abs(twist) > TWIST_MAX) { this.body = wrap(aim - Math.sign(twist) * TWIST_MAX); twist = Math.sign(twist) * TWIST_MAX }
+    if (Math.abs(twist) > TWIST_MAX) { this.body = wrap(this.body + Math.sign(twist) * Math.min(Math.abs(twist) - TWIST_MAX, WHIP * dt)); twist = wrap(aim - this.body) }
     if (go) this.state = this.revT < 0.3 ? 'reverse' : sprint && s > 5 ? 'sprint' : along < -0.9 && s < 7.5 && a < 24 ? 'brake' : 'move'
     else if (this.state === 'turn' ? Math.abs(twist) > 0.1 : Math.abs(twist) > TURN_AT) this.state = 'turn'
     else this.state = 'idle'

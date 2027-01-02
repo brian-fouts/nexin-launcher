@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import { SHOT_S, SiegeSoldier, assembleSoldier, type SoldierArt } from './siegeSoldier'
-import { MOVE, TWIST_MAX, walkStep, wrap } from './siegeSoldierMotion'
+import { MOVE, TWIST_MAX, WHIP, walkStep, wrap } from './siegeSoldierMotion'
 
 const BODY = 'public/art/siege/soldier.glb', GUN = 'public/models/siege/rifle.glb', DT = 1 / 60
 /** a .glb without its pictures (node can't decode them) */
@@ -48,11 +48,22 @@ describe.skipIf(!existsSync(BODY))('the real soldier', () => {
   })
   it('points the gun at once and never twists his spine past 100 degrees', async () => {
     await ready()
-    for (const name of ['flick behind', 'spin on the spot', 'run while spinning']) play(SCRIPTS[name], 2.5, (s, t, k) => {
-      expect(Math.abs(wrap(k.aim - s.motion.body)), name).toBeLessThanOrEqual(TWIST_MAX + 1e-6)
+    for (const name of ['flick behind', 'spin on the spot', 'run while spinning']) { let over = 0, was: number | null = null; play(SCRIPTS[name], 2.5, (s, t, k) => {
+      over = Math.abs(wrap(k.aim - s.motion.body)) > TWIST_MAX + 1e-6 ? over + 1 : 0
+      expect(over, `${name}: frames in a row past the limit at ${t.toFixed(2)}`).toBeLessThanOrEqual(2) // the hips need three frames for a flick
+      if (was !== null) expect(Math.abs(wrap(s.motion.body - was)), `${name}: hips jump at ${t.toFixed(2)}`).toBeLessThan(WHIP * DT + 0.3)
+      was = s.motion.body
       if (s.ready && t > SHOT_S) expect(Math.abs(wrap(Math.atan2(s.barrel.x, s.barrel.z) - k.aim)) * 57.3, `${name} at ${t.toFixed(2)}`).toBeLessThan(10)
-    })
+    }) }
     expect(TWIST_MAX * 57.3).toBeLessThan(100)
+  })
+  it('hands a batch the same bones his own mesh has', async () => {
+    await ready()
+    const s = play((t) => ({ x: 1, z: 0.4, aim: 0.7 + t }), 0.8, () => {}), out = new Float32Array(art.names.length * 12)
+    s.root.updateMatrixWorld(true); const want = s.bones.map((b, i) => b.matrixWorld.clone().multiply(art.inverses[i]).elements), gun = s.bones[art.id.weapon].matrixWorld.clone()
+    s.writeBones(out, 0)
+    want.forEach((e, b) => { for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) expect(out[b * 12 + r * 4 + c]).toBeCloseTo(e[c * 4 + r], 4) })
+    gun.elements.forEach((v, i) => expect(s.gunAt.elements[i]).toBeCloseTo(v, 4))
   })
   it('lies flat and still a second after his death, in dull paint', async () => {
     await ready()
