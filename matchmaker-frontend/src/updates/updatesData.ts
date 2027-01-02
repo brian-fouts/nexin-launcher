@@ -85,7 +85,7 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Nexin Siege': {
-    next: ['Cars you build; co-op bug hunt map', 'Frag grenades round corners; smoke grenades', 'Repelling pulse flings enemy grenades back', 'Dropship: start, return, shop and sell', 'Bigger map; scarce minerals for building'],
+    next: ['Cars, manned turrets, heavy cannons, melee', 'Frag, smoke, pulse; no eyes behind you', 'Supplies in buildings; bounties for kill streaks', 'Dropship: shop, sell, teleport back up', 'Bigger map; minerals; engineer plans; bug hunt'],
     new: [{ date: '2027-01-02', items: ['Plasma guns with an energy core', 'Ballistic guns need bullets you buy', 'Invisible infiltrators and snipers', 'Slower running; enemies move smoothly', 'Engineer builds turrets and barricades'] }],
   },
   'Nexin Tanks': {
@@ -140,7 +140,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: [],
+    next: ['Every gun looks different in hands'],
     new: [
       { date: '2026-12-29', items: ['Hard bots react at human speed', 'Score only with your flag home', 'Same gadget keys always; new pictures', 'Guns stay in hands in fog', 'Start with the rapid-fire volley gun'] },
       { date: '2026-12-25', items: ['Bots never play for you'] },
@@ -166,7 +166,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: ['Bots team up to capture flags'],
     new: [
       { date: '2026-12-29', items: ['Hard bots react at human speed', 'Score only with your flag home', 'Lasers point where they fly', 'Framerate shows the slowest frame'] },
       { date: '2026-12-26', items: ['Bots switch jobs as the match changes', 'Bots dodge, better at higher difficulty', 'Bot weapon habits scale with difficulty', 'Allied ships block shots, lasers too', 'Pen: move to leave, laser works inside'] },

@@ -28,6 +28,9 @@ setup() { # fresh origin with arcade + matchmaker kustomizations, fake build-pus
     printf 'images:\n  - name: %s-backend\n    newTag: "000000000000"\n  - name: %s-frontend\n    newTag: "000000000000"\n' \
       "$ns" "$ns" > "$T/seed/infra/k8s/$ns/kustomization.yaml"
   done
+  # the games' pages share one web server and its folder (infra/k8s/games)
+  mkdir -p "$T/seed/infra/k8s/games"; sed -i.bak '/name: arcade-frontend/,$d' "$T/seed/infra/k8s/arcade/kustomization.yaml"; rm -f "$T/seed/infra/k8s/arcade/"*.bak
+  printf 'images:\n  - name: arcade-frontend\n    newTag: "000000000000"\n' > "$T/seed/infra/k8s/games/kustomization.yaml"
   cat > "$T/seed/scripts/build-push.sh" <<'B'
 #!/usr/bin/env bash
 # fake: "build" each service at HEAD, optionally run a hook (another deploy pushing meanwhile). Queues like the real one.
@@ -59,7 +62,7 @@ F
 cd "$(dirname "$0")"
 [[ -z "${FAKE_APPLY_SLEEP:-}" ]] || sleep "$FAKE_APPLY_SLEEP"
 [[ -z "${FAKE_ORDER_LOG:-}" ]] || { [[ -d "$(git rev-parse --git-common-dir)/deploy.lock" ]] && echo "apply locked" || echo "apply unlocked"; } >> "$FAKE_ORDER_LOG"
-echo "apply arcade-frontend=$(awk '/name: arcade-frontend/{h=1} h&&/newTag/{gsub(/"/,"",$2);print $2;exit}' arcade/kustomization.yaml) matchmaker-frontend=$(awk '/name: matchmaker-frontend/{h=1} h&&/newTag/{gsub(/"/,"",$2);print $2;exit}' matchmaker/kustomization.yaml)" >> "$LOG"
+echo "apply arcade-frontend=$(awk '/name: arcade-frontend/{h=1} h&&/newTag/{gsub(/"/,"",$2);print $2;exit}' games/kustomization.yaml) matchmaker-frontend=$(awk '/name: matchmaker-frontend/{h=1} h&&/newTag/{gsub(/"/,"",$2);print $2;exit}' matchmaker/kustomization.yaml)" >> "$LOG"
 A
   cp "$DIR/deploy.sh" "$T/seed/scripts/deploy.sh"; cp "$DIR/queue.sh" "$T/seed/scripts/queue.sh"
   chmod +x "$T/seed/scripts/"*.sh "$T/seed/infra/k8s/apply.sh"
@@ -72,7 +75,7 @@ deploy() { (cd "$T/src" && scripts/deploy.sh "$@"); }
 # another session: commit something, then "deploy" arcade-frontend at that commit (push a pin)
 OTHER_DEPLOY='set -e; d=$(mktemp -d); git clone -q "'"$T"'/origin.git" "$d/o"; cd "$d/o"
   git commit -q --allow-empty -m "arcade fix"; t=$(git rev-parse --short=12 HEAD)
-  sed -i.bak "/name: arcade-frontend/{n;s/newTag: .*/newTag: \"$t\"/;}" infra/k8s/arcade/kustomization.yaml; rm -f infra/k8s/arcade/*.bak
+  sed -i.bak "/name: arcade-frontend/{n;s/newTag: .*/newTag: \"$t\"/;}" infra/k8s/games/kustomization.yaml; rm -f infra/k8s/games/*.bak
   git commit -q -am "Deploy arcade-frontend $t"; git push -q origin HEAD:main; echo "$t" > "'"$T"'/other.tag"'
 
 # 1. The reported race: the arcade deploy pushes while matchmaker-frontend is building from an older snapshot.
@@ -80,7 +83,7 @@ setup
 FAKE_DURING_BUILD="$OTHER_DEPLOY" deploy matchmaker-frontend > "$T/out" 2>&1; check "race: deploy succeeds" 0 $?
 arc=$(cat "$T/other.tag"); mm=$(git -C "$T/origin.git" rev-list --max-parents=0 main | cut -c1-12)  # we built the initial commit
 check "race: applied tree keeps the other deploy's arcade tag" "apply arcade-frontend=$arc matchmaker-frontend=$mm" "$(tail -1 "$LOG")"
-check "race: origin/main keeps the other deploy's arcade tag" "$arc" "$(origin_tag arcade arcade-frontend)"
+check "race: origin/main keeps the other deploy's arcade tag" "$arc" "$(origin_tag games arcade-frontend)"
 check "race: origin/main has our matchmaker tag" "$mm" "$(origin_tag matchmaker matchmaker-frontend)"
 check "race: our deploy commit is on top" "Deploy matchmaker-frontend $mm [skip ci]" "$(git -C "$T/origin.git" log -1 --format=%s main)"
 
@@ -88,7 +91,7 @@ check "race: our deploy commit is on top" "Deploy matchmaker-frontend $mm [skip 
 setup
 FAKE_DURING_BUILD="$OTHER_DEPLOY" deploy arcade-frontend > "$T/out" 2>&1; check "older: deploy succeeds" 0 $?
 arc=$(cat "$T/other.tag")
-check "older: newer tag on origin/main kept" "$arc" "$(origin_tag arcade arcade-frontend)"
+check "older: newer tag on origin/main kept" "$arc" "$(origin_tag games arcade-frontend)"
 check "older: applied tree has the newer tag" "apply arcade-frontend=$arc matchmaker-frontend=000000000000" "$(tail -1 "$LOG")"
 check "older: says it skipped" 1 "$(grep -c 'skip arcade-frontend: origin/main already pins a newer build' "$T/out")"
 check "older: no stale Deploy commit pushed" "Deploy arcade-frontend $arc" "$(git -C "$T/origin.git" log -1 --format=%s main)"
@@ -102,7 +105,7 @@ sleep 0.5
 FAKE_APPLY_SLEEP=1 deploy matchmaker-frontend > "$T/out2" 2>&1 & p2=$!
 wait $p1; r1=$?; wait $p2; r2=$?
 check "concurrent: both deploys succeed" "0 0" "$r1 $r2"
-a=$(origin_tag arcade arcade-frontend); m=$(origin_tag matchmaker matchmaker-frontend)
+a=$(origin_tag games arcade-frontend); m=$(origin_tag matchmaker matchmaker-frontend)
 check "concurrent: both tags pinned on origin/main" "yes yes" "$([[ $a != 000000000000 ]] && echo yes) $([[ $m != 000000000000 ]] && echo yes)"
 check "concurrent: last apply has both tags" "apply arcade-frontend=$a matchmaker-frontend=$m" "$(tail -1 "$LOG")"
 check "concurrent: one deploy waited for the lock, saying who holds it and their step" 1 \
@@ -122,17 +125,17 @@ check "queued: both deploys succeed" "0 0" "$r1 $r2"
 check "queued: one waited for the lock" 1 "$(cat "$T/out1" "$T/out2" | grep -m1 -c 'waiting for the deploy lock')"
 check "queued: the queue only ever held build jobs (no deploy waiting in a slot)" "build-push arcade-frontend|build-push matchmaker-frontend" \
   "$(sort -u "$T/snap" | paste -sd'|' -)"
-check "queued: both tags pinned" "yes yes" "$([[ $(origin_tag arcade arcade-frontend) != 000000000000 ]] && echo yes) $([[ $(origin_tag matchmaker matchmaker-frontend) != 000000000000 ]] && echo yes)"
+check "queued: both tags pinned" "yes yes" "$([[ $(origin_tag games arcade-frontend) != 000000000000 ]] && echo yes) $([[ $(origin_tag matchmaker matchmaker-frontend) != 000000000000 ]] && echo yes)"
 # A deploy started inside a queue slot (queue.sh run -- deploy.sh, or an older copy that queued itself) while another
 # deploy holds the lock stops at once instead of blocking the holder's Docker steps until LOCK_WAIT runs out.
 git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 2" && git -C "$T/src" push -q origin HEAD:main
-NEXIN_QUEUE=on FAKE_APPLY_SLEEP=4 deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
-sleep 1.5; s0=$(date +%s)
+NEXIN_QUEUE=on FAKE_APPLY_SLEEP=15 deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
+for i in $(seq 1 300); do grep -q apply "$T/src/.git/deploy.lock/step" 2> /dev/null && break; sleep 0.1; done  # it holds the lock now
 (cd "$T/src" && NEXIN_QUEUE=on DEPLOY_LOCK_WAIT=30 scripts/queue.sh run --name "deploy mm" -- scripts/deploy.sh matchmaker-frontend) > "$T/out2" 2>&1; r2=$?
-s1=$(date +%s); wait $p1; r1=$?
+kill -0 "$p1" 2> /dev/null && early=yes || early=no; wait $p1; r1=$?
 check "slot: the lock holder finishes" 0 "$r1"
 check "slot: the deploy inside a queue slot stops at once, saying why" "1 yes 1" \
-  "$r2 $( (( s1 - s0 < 10 )) && echo yes) $(grep -c 'runs inside a scripts/queue.sh slot: not waiting' "$T/out2")"
+  "$r2 $early $(grep -c 'runs inside a scripts/queue.sh slot: not waiting' "$T/out2")"
 unset NEXIN_QUEUE_DIR
 
 # 3c. Lock ordering (owner 2026-12-12: "locks shouldn't last forever. they should take like 5 minutes"): tests and
@@ -146,7 +149,7 @@ check "order: deploy succeeds" 0 $?
 check "order: tests, then build (priority lane), both outside the lock, then apply inside it" \
   "test matchmaker-frontend unlocked $tested|build matchmaker-frontend unlocked|build lane 1|apply locked" "$(paste -sd'|' "$O")"
 check "order: origin/main moved during the tests -> the tested build is deployed" "$tested" "$(origin_tag matchmaker matchmaker-frontend)"
-check "order: ... and the other deploy's pin is kept" "$(cat "$T/other.tag")" "$(origin_tag arcade arcade-frontend)"
+check "order: ... and the other deploy's pin is kept" "$(cat "$T/other.tag")" "$(origin_tag games arcade-frontend)"
 check "order: says it deploys the tested build" 1 "$(grep -c "origin/main moved since the tested commit $tested: deploying the tested build" "$T/out")"
 check "order: tests ran once (no re-test inside the lock)" 1 "$(grep -c '^test ' "$O")"
 # timing: one line per deploy, printed and appended to <git common dir>/deploy-times.log
@@ -176,7 +179,7 @@ grep -q "deploy lock is stale (deploy arcade-frontend .*now: apply): taking it o
 check "lost: A stops with exit 3" 3 "$r1"
 grep -q "lost the deploy lock to deploy matchmaker-frontend .*; stopped before: rollout arcade-frontend; nothing further applied" "$T/out1"
 check "lost: A says it lost the lock, to whom, and where it stopped" 0 $?
-check "lost: A ran no rollout and moved no stable tag" "0 0" "$(grep -c 'rollout status deploy/arcade-frontend' "$SSH_LOG") $(grep -c 'stable -> ' "$T/out1")"
+check "lost: A ran no rollout and moved no stable tag" "0 0" "$(grep -c 'rollout status deploy/games-web' "$SSH_LOG") $(grep -c 'stable -> ' "$T/out1")"
 [[ -e "$T/src/.git/deploy.lock" ]]; check "lost: B released its lock; A didn't touch it" 1 $?
 grep -q " lost-lock .*\[arcade-frontend\]" "$T/src/.git/deploy-times.log"; check "lost: timing log records it" 0 $?
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
@@ -217,7 +220,7 @@ for fd in 3 4 5 6 7 8 9; do { cat <&$fd > /dev/null; } 2> /dev/null; done
 exec "$(dirname "$0")/ssh.cluster" "$@"
 S
 chmod +x "$T/bin/ssh"
-pins() { for k in "arcade arcade-backend" "arcade arcade-frontend" "matchmaker matchmaker-frontend"; do origin_tag $k; done | paste -sd' ' -; }
+pins() { for k in "arcade arcade-backend" "games arcade-frontend" "matchmaker matchmaker-frontend"; do origin_tag $k; done | paste -sd' ' -; }
 git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 7" && git -C "$T/src" push -q origin HEAD:main
 t7=$(git -C "$T/src" rev-parse --short=12 HEAD)
 deploy arcade-backend arcade-frontend matchmaker-frontend > "$T/rout" 2>&1
@@ -241,7 +244,7 @@ t9=$(git -C "$T/src" rev-parse --short=12 HEAD); mkdir -p "$T/tmp"
 TMPDIR="$T/tmp" deploy arcade-frontend matchmaker-frontend > "$T/rout" 2>&1
 check "self: a stale local deploy.sh runs origin/main's copy" "0 0 1" \
   "$? $(grep -c STALE-COPY-RAN "$T/rout") $(grep -c "differs from origin/main's: running origin/main's copy" "$T/rout")"
-check "self: ... which deploys" "$t9 $t9" "$(origin_tag arcade arcade-frontend) $(origin_tag matchmaker matchmaker-frontend)"
+check "self: ... which deploys" "$t9 $t9" "$(origin_tag games arcade-frontend) $(origin_tag matchmaker matchmaker-frontend)"
 check "self: the temporary copy is removed" "" "$(ls "$T/tmp" | grep nexin-deploy-sh)"
 git -C "$T/src" checkout -q -- scripts/deploy.sh
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
@@ -260,10 +263,10 @@ V
 chmod +x "$T/src/scripts/verify-art.sh"
 printf '#   %064d  characters/x.glb\nx/art-private@sha256:0\n' 1 > "$T/src/arcade-frontend/art.lock"
 git -C "$T/src" add -A && git -C "$T/src" commit -q -m "art" && git -C "$T/src" push -q origin HEAD:main
-prev=$(origin_tag arcade arcade-frontend); export FAKE_VERIFY_LOG="$T/verify.log"; : > "$FAKE_VERIFY_LOG"
+prev=$(origin_tag games arcade-frontend); export FAKE_VERIFY_LOG="$T/verify.log"; : > "$FAKE_VERIFY_LOG"
 deploy arcade-frontend matchmaker-frontend > "$T/rout" 2>&1
 check "art: deploy passes when the art is served" 0 $?
-check "art: verify-art runs for the service with an art.lock only, since the tag it replaced, at the image's own commit" "verify-art --at $(origin_tag arcade arcade-frontend) --since $prev arcade-frontend" "$(cat "$FAKE_VERIFY_LOG")"
+check "art: verify-art runs for the service with an art.lock only, since the tag it replaced, at the image's own commit" "verify-art --at $(origin_tag games arcade-frontend) --since $prev arcade-frontend" "$(cat "$FAKE_VERIFY_LOG")"
 check "art: stable moved for both" 2 "$(grep -c '^stable -> ' "$T/rout")"
 git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 10" && git -C "$T/src" push -q origin HEAD:main
 FAKE_ART_STALE=1 deploy arcade-frontend > "$T/rout" 2>&1

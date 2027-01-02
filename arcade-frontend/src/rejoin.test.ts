@@ -28,9 +28,9 @@ class Store {
 }
 
 describe("R3: the ticket leaves the URL on hello, session_id stays", () => {
-  it("stripTicket keeps the path, session_id and r", () => {
-    const to = stripTicket(`https://arcade.loki-console.com/chonk-sticks?ticket=abc.def&session_id=${SID}&r=a1b2c3d`);
-    expect(to).toBe(`/chonk-sticks?session_id=${SID}&r=a1b2c3d`);
+  it("stripTicket keeps the path, session_id and p", () => {
+    const to = stripTicket(`https://arcade.loki-console.com/chonk-sticks?ticket=abc.def&session_id=${SID}&p=10-42-1-5`);
+    expect(to).toBe(`/chonk-sticks?session_id=${SID}&p=10-42-1-5`);
     expect(to).not.toContain("ticket");
     expect(parseLaunch("/chonk-sticks", to!.slice(to!.indexOf("?"))).sessionId).toBe(SID);
   });

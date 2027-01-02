@@ -480,7 +480,7 @@ A frag thrown to 1 m before you, flung when it has been under way for so long. D
 - **Against somebody with a charge:** throw two, 0.7 s apart (the pulse lasts 0.2 s); throw off a wall, so that it lands late and "straight away from you" isn't toward you; fire a rocket to make him use it; smoke, since a cloud that stands can't be flung; the blade; or throw and step aside.
 - One charge a life (a heavy two) against the 2 or 3 grenades each enemy lands with: it wins a moment, not the fight, and is worth keeping for the right one.
 
-**Sets** (`SETS`): rifleman: combat armour, frags up to 5, medkit (380). Heavy: launcher. Medic: combat armour, medkits up to 3, smoke up to 2 (370). Engineer: as now; from 7c combat armour and a medkit (340). Infiltrator: smoke 1, medkit (70).
+**Sets** (`SETS`): rifleman: combat armour, frags up to 5, medkit (380). Heavy: launcher. Medic: combat armour, medkits up to 3, smoke up to 2 (370). Engineer: as now; from 7c combat armour and the gun turret plan (400). Infiltrator: smoke 1, medkit (70).
 
 **Shares to aim for:** grenades 20 to 30% of the kills (14% now), no gun over 35%. Of the damage to built things: frags 40 to 60%, rockets 20 to 35%, bullets under 15%.
 
@@ -490,6 +490,99 @@ A frag thrown to 1 m before you, flung when it has been under way for so long. D
 | Grenades over 30% of the kills | 3 at most of each instead of 6, then price 30; never less damage |
 | Most people die with their charge unused | bots and tips first; then a second charge for everyone is the owner's call |
 | More than 5% of kills are on the own side | the log line in red first, then half damage to the team; the owner decides |
+
+## Primary and secondary (2027-01-02, for step 6f)
+
+All eleven weapons of today and the new one. Damage, reach and ammo stay as in sections 4 and "Ballistic and energy weapons".
+
+| Weapon | Slot | Class | Price | kg | Ammo |
+|---|---|---|---|---|---|
+| Pistol | reserve | all | start | 1 | endless |
+| Assault rifle | primary | rifleman / medic, engineer | start / 250 | 5 | ballistic |
+| Battle rifle | primary | rifleman | 500 | 6 | ballistic |
+| Plasma rifle | primary | rifleman | 400 | 5 | core |
+| Submachine gun | primary | medic, engineer, infiltrator | start | 3 | ballistic |
+| Plasma carbine | primary | medic, engineer, infiltrator | 200 | 3 | core |
+| Machine gun | primary | heavy | start | 12 | ballistic |
+| Shotgun | secondary | rifleman | 300 | 4 | ballistic |
+| Rocket launcher (ballistic cannon) | secondary | heavy | 400 | 10 | rockets |
+| **Energy cannon** | secondary | heavy | 300 | 10 | core |
+| Plasma sniper | secondary | infiltrator | 400 -> **300** | 8 | core |
+| Knife | hand to hand, right mouse button | all, the same | start | 0 | - |
+
+Tools (3 kg) are the secondary of medic and engineer. The core stays 100 money and 5 kg, one for all energy guns.
+
+**Energy cannon:** 70 for a hit, blast 50 to 15 within 2.5 m, 7.5 m/s (rocket 10), reach 13 m, no bounce, 0.6 s of charging, one shot in 2 s, 4 charges, then 5 s. To built things x 1.5, to a car x 1. Like rockets it spares your own side and does half to yourself.
+
+| | Man in a vest | In the open | Gun turret, 250 | Car, 600 | Costs |
+|---|---|---|---|---|---|
+| Rocket launcher | 2 hits | dodged from about 5 m | 2 shots | 3 | 15 a rocket |
+| Energy cannon | 2 hits | dodged from about 4 m | 3 | 9 | 5 kg, always |
+| Machine gun | 2 s | steady | 21 s | 41 s | 20 a belt |
+
+Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and the ball's), while the ball flies 3.9 m.
+
+**Hand to hand** against a man in a vest (100 health), every blow or shot hitting, in seconds:
+
+| Hand to hand | Pistol | Submachine gun | Assault rifle | the rifle's reload |
+|---|---|---|---|---|
+| 2.4 (3 blows of 42) | 4.7 | 2.6 | 2.2 | 2.0: two blows, 85 health |
+
+| Blows needed | Infiltrator, bare | Vest | Combat | Plate | Heavy, combat / plate |
+|---|---|---|---|---|---|
+| of 50 | 2 | 3 | 3 | 4 | 4 / 5 |
+
+- To see and dodge it at 180 ms delay: shown 0.09 s late, 0.25 to react, 0.09 back: 0.43 s, just over the 0.4. So standing still you take the first blow, moving you needn't.
+- **Infiltrator's bar:** 20 to turn invisible, 8 a second walking (10 until now), 25 a careful strike: 20 + 2.5 s of walking 20 + 25 + 1 s 8 + 25 = 98. Two strikes, 85 health in a vest.
+- **His fight now:** a strike from behind, then 57 health with the submachine gun in 1.4 s: the enemy is dead 1.9 s after the first blow. Turning round and shooting him (90 health, no armour) takes 0.5 + 1.6 = 2.1 s. He just wins, as until now only against somebody who doesn't look.
+- **His share:** the blade made 5 to 6% of all kills among bots, and infiltrators 1.2 to 1.5 a minute alive against 2.4 for riflemen. He loses damage at the first hit (72 -> 42) and his way to cut a turret down alone. He gets: staying hidden after a strike, a quarter more time unseen, the sniper for 400
+  with its core at once instead of 500, and 4 kg. I expect about as many kills as before **(assumed)**; count it in the bot matches.
+
+**Weight with the special weapon, standard ammo and the free grenades:** rifleman with vest and shotgun 22.5 of 35; heavy with combat armour and launcher 47, with the energy cannon 48 of 50; infiltrator with sniper and core 25 of 26.
+
+**First sets for 400:** rifleman shotgun, a medkit (340) or combat armour, 2 frags, a medkit (380). Heavy either cannon (400). Medic combat armour, medkit, smoke (370), later the assault rifle. Engineer as now, from 7c with the plan. Infiltrator sniper and core (400) or smoke and medkit (70).
+
+| Watch first | If so |
+|---|---|
+| Shotgun over 25% of the kills (it made 52% among bots while four classes had it) | 7 x 6 damage |
+| Medics and engineers all buy the assault rifle and heal less | 350 |
+| The energy cannon makes over 15% of the kills, or empties every room | blast 2 m; never less at a direct hit |
+| Snipers over 15% | price back to 400 |
+| Dying to someone you never saw: over 25% of deaths | a careful strike costs 35 |
+| Infiltrators under 1.2 kills a minute alive | a careful strike costs 15, then 6 energy a second; never more damage for him alone |
+| Hand to hand over 12% of the kills | 40 damage, for everybody |
+
+## Supplies, bounties, plans, manned turret (2027-01-02, for steps 6d, 6e, 7c)
+
+**Out of ammo.** A rifle brings 5 magazines, a fight uses 1.9 a minute, a life lasts 80 s on average, ending at random **(assumed)**. So 13% of the time somebody alive is dry, for 80 s: those who live long. With an item every `240 / soldiers` s,
+85% of them found, people with one magazine left going to look (small model, 90 minutes each; no game played):
+
+| Soldiers | Without | Ammo item of one magazine | **Of two** |
+|---|---|---|---|
+| 8 | 9% | 9% | **5%** |
+| 12 | 11% | 8% | **6%** |
+| 24 | 13% | 9% | **7%** |
+| 32 | 14% | 10% | **7%** |
+
+Dry for 45 to 49 s then, instead of 62 to 80. Two magazines are 15 s of firing without a pause. Per building on today's map (four besides Keystone): one item every 80 s with 12 soldiers, 40 with 24; on the larger map with about 12 buildings 4 and 2 minutes.
+A pack holds six magazines and is where its engineer wants it: three ammo items at once. Going up (7b) helps those who are dry and out of a fight, for 15 s and their place.
+
+**Bounties.** If each next event is as likely a kill as a death, one life in 8 reaches 3 kills, one in 32 five, one in 128 seven. Each step from 3 to 7 then adds about the same: together 37 money for each death, **22 a minute for each soldier, 13% more income**, and nobody gets less.
+For somebody who wins 7 of 10 fights it is 200 for each of his deaths. The shares of real streaks aren't measured yet: the verifier counts them in the first 24 bot matches.
+Feeding: with each victim counting once, two people can't raise one at all; seven helpers who each die once bring 1,600 for several minutes of eight people, less than honest pay.
+
+**Plans.** An engineer's 184 a minute loses nothing: the parts he bought (about 30 a minute) go. Gun turret plan at 0:00, sensor at about 1, rocket turret at 2, car at 4 to 6 minutes, when its 16 minerals are there too (3.5 to 5.5). The engineer's first set weighs 23 kg: with a car's load 39 kg, 38% speed.
+
+**Manned turret.** The car's gun (12 damage, 6 a second) with 14 m of reach, 120 shots. Against a man in a vest it needs 1.6 s, a rifle 2.4, a gun turret 2.9. 1,440 damage in a full drum, a dozen men at the very best, about four with usual misses **(assumed)**. 30 shots for a magazine (360 damage instead of 300): refilling is worth it, not a trick.
+Turning: a runner at 4.5 m/s at 2.8 m goes round at 92 degrees a second. From the front one rifle needs 31 s for its 300 health; from the side 2.4 s for the gunner.
+
+| Watch first | If so |
+|---|---|
+| Dry over 8% | every `200 / soldiers` s, then ammo 70%; never more in one item |
+| People camp beside buildings for supplies | fine, the owner wants it; only if flags stay untaken, ammo 50% |
+| One player gets over a third of all bounty money | top at 800 |
+| No car plan is bought in most matches | 400 |
+| Nobody mans a turret | shield over the front half; too strong: 60 degrees a second |
 
 ## Dropship and minerals (2027-01-02, for steps 7b and 7c)
 

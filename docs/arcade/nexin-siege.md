@@ -141,6 +141,44 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, two kinds of grenades (their blast hurts your own side and yourself):
   > "there are 2 types of grenades: frag grenades (as described) and smoke grenades that do damage over time and limit
   > visibility. grenades will damage yourself and your allies if in range of the blast"
+- 2027-01-02, engineers' plans, and one key for building:
+  > "engineers can purchase "plans" at the dropship. these plans are how the engineer is able to build specific things.
+  > without plans, they can only build basic things like ammo and baracades"
+  >
+  > "this means that engineers can theoretically have 100 different things they can build but we don't need a specific
+  > inventory slot or distinct hotkey for everything"
+- 2027-01-02, primary and secondary weapons:
+  > "every class has a primary weapon and a secondary weapon. the primary weapon is generally a basic pistol or assault
+  > rifle of some kind. secondary weapons are the special ones.
+  >
+  > * infiltrator gets a sniper rifle
+  > * infantry might get a shotgun
+  > * heavy gets a big cannon, either ballistic or energy depending on what they have purchased
+  >
+  > the other classes have some sort of secondary but i don't remember what it is. i think medics and engineers remain
+  > without a defined secondary"
+  >
+  > "we could just say their secondary is to repair people or buildings for now"
+- 2027-01-02, hand to hand combat:
+  > "each player has the ability to do hand to hand combat. this has a very wide angle in the direction the player is
+  > facing. they don't need to precisely face their enemy - just mostly facing in that direction. lets say it works within
+  > a certain number of units in a 135 degree cone in front of them"
+  >
+  > "infiltrator can do hand to hand from behind and not be seen if they are careful. or they can fire their main weapon"
+  >
+  > "every class has the same hand to hand capability. no one has a special blade. everyone has the same one that does the
+  > same damage"
+- 2027-01-02, nobody sees behind himself, and attacking breaks invisibility (replaces any "careful strike" that keeps the cloak):
+  > "to be clear, anyone can sneak up from behind and not be seen. attacking breaks invisibility. the infiltrator is able
+  > to get behind a person more easily because they move fast and have stealth. but in general if an enemy is behind you,
+  > then you don't see them"
+- 2027-01-02, two types of turrets:
+  > "there are 2 types of turrets: automatic and player controlled. automatic turrets will fight enemies within range and
+  > line of sight. player controlled are basically vehicles that cannot move. they only control the direction and when to
+  > shoot. automatic turrets have unlimited ammo. player controlled have limited ammo"
+- 2027-01-02, bounties:
+  > "kill streaks lead to bounties that increase exponentially. scoring the killing blow on an enemy with a high bounty
+  > should result in a huge payout"
 - 2027-01-02, going back up to the dropship alive:
   > "there should be some kind of ability to teleport back to the dropship. you should not be able to do this while in
   > combat. if you have taken damage or fired your weapon within the past 15 seconds, you are unable to teleport back."
@@ -285,6 +323,92 @@ Owner's words: [Owner answers](#owner-answers), 2027-01-02. Numbers and sums: ba
 **Who makes what:** game-dev all numbers, sight through smoke, the pulse, bots, texts. Artist: as the art guide says, its bench values hold (3.5 m, 10 s, 1 s, 2 m; 3 m all round). cto: cost of sight through clouds; 24 clouds at most, the oldest goes first.
 If the art takes longer, the frag's numbers and the damage to built things can go live first.
 
+## Rules: supplies in buildings (step 6d)
+
+- **Ammo, grenades and pulse charges appear at random inside buildings, only there, and never while a building is occupied** (owner). Seldom, but regularly, so that nobody stays without ammo for long.
+- **How often** (*default*): one new item on the map every `240 / soldiers` s, drawn between 0.6 and 1.4 times that: about 30 s with 8, 20 with 12, 10 with 24, 7.5 with 32. Bots count as soldiers. It goes to one
+  free building at random. Two at most lie in a base, one in an outpost or shed. What nobody takes is gone after 2 minutes, not while somebody is inside.
+- **Occupied** is a building with anybody alive inside its outer walls, invisible ones and bots too. A turret or a dead man doesn't count. All occupied or full: it tries again 5 s later.
+- **Keystone** counts as one building like the others. It is nearly always fought over, so supplies lie elsewhere: a reason to leave the flag.
+- **Where:** on free floor anywhere inside, 2 m from a door at least, never in a wall, on something built, or **in somebody's sight**. So nothing pops up before your eyes, and nothing that appears or doesn't tells you of an invisible enemy.
+- **What** (*default*): ammo 60%, frag 20%, smoke 10%, pulse charge 10%. No medkits: he didn't name them.
+  Ammo is **two magazines** (a belt, a rocket) for the gun in your hands, or for your other gun if the first is full or an energy gun. Whoever has only energy guns leaves it.
+- **Taking:** walk over it. It stays there if you have the most you may carry (2 or 1 charges, 6 grenades, 6 spares) or if it would put you over your weight limit.
+- **Seen like anything else:** only in sight, then as last seen. Never on the small map; the page isn't told of what you don't see. What you took appears in your tiles; no message over the play view.
+- **Bots** with less than one spare magazine, or no frag, and no enemy in sight, look into the next building they haven't seen for 60 s, and take only what they see there.
+- Engineers' packs give three times as much where the fight is, the dropship gives everything for money; a building gives a little, at random, to who dares to go in.
+
+**Done means (6d):** 1. In 24 bot matches living soldiers have no round for their main gun in under 8% of the time (13% by the sums without supplies), for 50 s on average at most. 2. 10,000 items: all on inside floor, none in an occupied building
+or in sight. 3. No message tells of an item out of sight. 4. At least 10% of kills happen in buildings other than the flag's. 5. Each building gets its share within a third of the average of its kind, if it is empty as often.
+
+**Who makes what:** game-dev the rule and bots. Artist: four items on the floor (an ammo box, frag, smoke, the cuff), to be told apart from 10 m, each with a low pick-up sound; no glow or ring.
+
+## Rules: bounties (step 6e)
+
+- **A streak of kills puts a bounty on you that grows exponentially; who lands the killing blow gets it all, a huge payout** (owner). The amounts are *default*:
+
+| Kills in this life | 3 | 4 | 5 | 6 | 7 and more |
+|---|---|---|---|---|---|
+| Bounty | 100 | 200 | 400 | 800 | **1,600**: a full kit at once |
+
+- New money, on top of the 100 for a kill; nobody loses any. Assists pay as always and get nothing of it.
+- **It ends with your death.** It stays when you go up to the dropship alive, change class, or leave and come back.
+- **For yourself** a streak gives the normal pay, your name in the log, and everybody after you. No extra power.
+- Your turret's and your car's kills count for you; a hunted man killed by them pays you. Who dies by himself or by his own side takes the bounty with him.
+- **Against feeding:** the same victim counts once in a streak, so 1,600 needs seven different enemies. Kills on your own side never count or pay.
+- Bots count like people, as hunters and as hunted. They prefer a hunted man only among those they see.
+- **Shown:** the amount beside the name in the score table, and at the name of an enemy you see anyway; the log says "Mara: 5 kills, bounty 400" and who got it. Never his place, nothing new over the play view.
+- The lasting score (step 9) counts such a kill like any other; money doesn't count there. Bug Hunt: no bounties.
+
+**Done means (6e):** amounts come from one table; the sum paid in 24 bot matches is 5 to 25% of all kill money, and nobody earns less than before; 1,000 random orders of kill, death, class change, leaving and going up never pay one bounty twice.
+
+## Rules: primary and secondary weapons (step 6f)
+
+- **Every class has a primary and a secondary weapon. The primary is a basic gun, the secondary the special one** (owner). The infiltrator's is a sniper rifle, the rifleman's a shotgun, the heavy's a big cannon, ballistic or energy by what he bought.
+  Medic and engineer: healing people and repairing what is built, for now (owner).
+- **R** takes the primary, or reloads it if it is in your hands. **Q** the same for the secondary. The wheel changes between them.
+
+| | Primary, in the start kit | Primaries he can buy | Secondary (Q) |
+|---|---|---|---|
+| **Rifleman** | Assault rifle | Battle rifle 500; plasma rifle 400 + core | **Shotgun** 300 |
+| **Heavy** | Machine gun | - | **Cannon:** ballistic, today's rocket launcher, 400; **or energy, new,** 300 + core |
+| **Medic** | Submachine gun | Assault rifle 250 (new for him); plasma carbine 200 + core | **Heal tool**, free |
+| **Engineer** | Submachine gun | Assault rifle 250 (new for him); plasma carbine 200 + core | **Build and repair tool**, free |
+| **Infiltrator** | Submachine gun | Plasma carbine 200 + core | **Plasma sniper** 300 (until now 400) + core |
+
+All but the owner's words above is *default*:
+- **Special from the first minute:** the slot is empty until you buy, but the 400 you start with pays any of them, core (100) included. "Ready to go" offers two first sets: the special weapon, or armour; the other follows after about 2 minutes.
+- **One gun in each slot.** A new one puts the old one into your locker aboard; you can take it again or sell it. Everybody keeps the choice between ammo and energy.
+- **The pistol is no weapon of choice any more, but the reserve:** when your primary has no round left, R draws it. Endless, 1 kg, no slot.
+- **Heavy:** the machine gun stays his primary: free as today, and without it he would be the weakest at the start. The **ballistic cannon** is for cars, turrets and barricades. The **energy cannon** is for rooms: a fat, slow ball of plasma, no ammo.
+  Hold the button for 0.6 s with a growing low hum, then it goes off; he can't sprint meanwhile. From 4 m on, who sees it can step aside, but not if a wall is right behind him. The pulse sends it back.
+- **Medic and engineer:** with the tool in hand (Q) the mouse button heals, repairs or builds what you point at, at today's reach and speed. **E does the same as now** and takes the tool out and away by itself. So no key loses its meaning.
+- **The infiltrator** strikes hand to hand like everybody, see below. He may carry 26 kg instead of 22, so that the sniper doesn't cost him his primary.
+- **What goes:** the infiltrator's own blade with its 85 damage from behind (owner); the shotgun for medic, engineer and infiltrator; the submachine gun for rifleman and heavy; a second primary on you. Purchases only last one match, so nobody loses anything he has.
+- **Bots:** two in three take the special weapon first. Shotgun within 6 m, cannon at built things, cars and two or more people together, sniper at people standing still beyond 12 m, tool when nobody is in sight.
+- **Supplies, packs and bought ammo** fill the gun in your hands; with a tool, an energy gun or a full one there, the other.
+
+**Hand to hand** (owner: every class has the same, with the same damage, and nobody a special blade; in a 135 degree cone before him, mostly facing is enough)
+- **Right mouse button**, for every class. The scope of the sniper, until now on that button too, is on T alone. No other key changes.
+- It hits **the nearest enemy** within **1.5 m** (from your middle to his edge), up to 67.5 degrees to each side, in your sight. A wall or a closed barricade between stops it.
+- **50 damage** (armour helps), from any side, **0.4 s after the press**, where you face then; the next after 1 s. The arm goes back visibly first, and the blow is heard within 12 m. Who is already moving away escapes the first one, everybody can answer the second.
+  It takes three blows for anybody in a vest or combat armour, four for plate or a heavy, two for an infiltrator without armour. All use the same knife, the one the infiltrator has today (*default*).
+- **When:** the gun is empty or reloading, somebody comes round a door, or he has one hit left. A reload goes on meanwhile. It beats the pistol; a loaded gun beats it.
+- Works with a flag, with heavy minerals and with a tool in hand; building stops for it. Not from a seat, through the scope or aboard. It counts as firing for going up (7b). It can't be flung by the pulse. Never hurts your own side.
+- **Built things** take a quarter, as from bullets; unfinished ones all of it: one blow, a car's frame three. Creatures take all of it.
+- **A careful strike keeps him invisible** (owner: from behind and not seen if they are careful). Careful (*default*) is all of this: he is invisible, not sprinting, strikes **from behind, and hits**. It costs **25 of his 100 energy**; with less left it shows him.
+  The next careful one comes after 1 s. From the front, a miss, sprinting, any gun or grenade shows him for 2 s, and being hit for 1 s, all as now.
+- **The others' chance:** the blow is heard and its victim feels which side it came from, no more: no name, no place. He has 57 of 100 health left in a vest and 1 s to turn round; he then sees the shimmer within 6 m, and the next strike from the front shows the man.
+  If he doesn't answer, he is dead 2 s after the first blow: that is the threat. The engineer's sensor shows him as ever, and a cloud of smoke too. The log names him after a kill, never where.
+  One full bar buys two careful strikes: enough for somebody already hurt, never for a healthy man, and never for a room.
+- **What he lives from now:** a strike from behind, then the gun in his hand. Invisibility costs 8 energy a second on the move instead of 10: 12.5 s instead of 10.
+- **Bots** strike within 1.3 m after their reaction time, at 50, 70 or 85% of the chances by skill, and when empty they go for it if the enemy is within 4 m. Bot infiltrators strike carefully, and walk away afterwards.
+
+**Done means (6f):** 0. Hand to hand makes 3 to 12% of the kills, no kill by a careful strike sends anything of the infiltrator to an enemy's page but sound, direction and, by the old rules, shimmer and sensor; no infiltrator kills a healthy man with one bar unseen; infiltrators make at least 1.2 kills a minute alive, as before. 1. Every class has its secondary in use within 60 s of its first drop, if it is bought. 2. No order of buying and changing puts two guns into one slot. 3. Every pair with its start armour is at most at the weight limit. 4. In 24 bot matches:
+primaries 40 to 55% of the kills, secondaries 20 to 35%, no gun over 35%, shotgun at most 25%, sniper at least 2%. 5. The energy cannon misses a strafing man beyond 4 m in the open.
+
+**Who makes what:** game-dev slots, prices, hand to hand, cannon, bots, shop in two headings "Primary" and "Secondary". Artist: **one new gun**, the energy cannon, on the shoulder, clearly bigger than any rifle, its ball and sound (low, heavy, recorded); for hand to hand one blow with the knife for everybody, arm back 0.4 s first, and a dull recorded thud; everything else exists. Until it is there the heavy's choice is the ballistic one alone.
+
 ## Rules: the dropship (steps 7b and 7c)
 
 Owner's words: [Owner answers](#owner-answers), 2027-01-02. Only the lines marked (owner) are his. Numbers and sums: balance doc, "Dropship and minerals".
@@ -303,7 +427,15 @@ Until 7b is live, the four safe areas below stay as they are.
   4. Fewer than 6 left: the 50 m become 45, 40 and so on down to 25. Still none: the point furthest from every enemy.
 - **Fair:** the same for bots. The page is never told why it was this point, nor that the distance had to shrink. All you can conclude is what the public rule says.
 - **Team-mates** who walk in within 10 s of each other land together, within 6 m (*default*). Otherwise each lands alone, sooner near his team than not.
-- **You can't go back up alive** (*default*; the owner only speaks of dying). Nobody gets stuck: the pistol never runs out. Bug Hunt is the exception, see there.
+- **You can go back up alive, but not in combat: not within 15 s of taking damage or firing** (owner). How (*default*):
+  - Press **U** and stand still for 5 s. Moving, harm or firing breaks it off. Within 12 m a low hum is heard, and you are visible: who is hunted but not hit yet can still be caught.
+  - **Firing** is any gun, the blade, a grenade, the pulse, a car's or turret's gun you man. Your automatic turret's shots and a cloud you threw longer ago don't count. Smoke that hurts you is harm.
+  - Not with a flag, and not from a car or a turret's seat. Over the weight limit is fine. An invisible infiltrator becomes visible.
+  - **Picked-up minerals stay on the ground** where you stood: the ship is no bank.
+  - The status box says why not: "Dropship in 11 s", "Not with a flag". With an empty gun it says "U: to the dropship". No new box.
+  - Aboard you get your health back. **What comes free comes only after a death:** no new grenades, medkits, charges, minerals or standard spares. The pit takes you 10 s after you came up, as after a death.
+    So a trip costs 15 s and your place on the map: no short cut, no healing in a fight.
+  - Bots go up by the same rule when they are out of ammo and see nobody, or can pay the next thing on their list (once in 2 minutes at most).
 - **Selling gives half the price back** (owner). Only what you paid for can be sold: never the start kit, what comes free, the loose rounds in a gun or ammo from a pack.
   You can still leave a gun or armour aboard and take it again later; single grenades, medkits and magazines are sold instead of left (*default*).
 - **Ammo bought by itself** stays: when you walk into the pit, up to the standard, from the money you have left (*default*).
@@ -335,7 +467,7 @@ Until 7b is live, the four safe areas below stay as they are.
 
 **Building** (owner: hold the full cost; fast, but not at once; you can walk away; unfinished is easy to destroy and loses no progress)
 - **The engineer himself must hold the full cost.** It is taken when he puts the thing down, all at once (*default*). Team-mates help by dropping theirs for him.
-- **An engineer brings 4 on his first drop of the match and 2 each later time** (*default*): a gun turret at once, later two barricades or a sensor.
+- **An engineer brings 4 on his first drop of the match and 2 after each death** (*default*): a gun turret at once, later two barricades or a sensor.
 - **Unfinished** it keeps its progress for good and has **40 health** whatever the progress (a car 150). Bullets do full damage to it: a rifle needs 0.6 s, for a car 3 s; one frag, for a car two. Finished, it gets its full health at once.
 - Any engineer of the team goes on with it; a second one makes it 1.6 times as fast. A car's frame may be finished by whoever holds the workshop, enemies included, as until now.
 - Nothing comes back: you can't tear things down, and what breaks is gone, finished or not (*default*).
@@ -348,6 +480,7 @@ Until 7b is live, the four safe areas below stay as they are.
 | Ammo pack | 3 | 5 | full |
 | Gun turret | 4 | 8 (8) | full |
 | Rocket turret | 5 | 12 (12) | full |
+| Manned turret | 5 | 12 | full |
 | **Armoured car** | **16** | **60** (45), two engineers 37 (28) | **36% / 20%** |
 
 - **Ammo pack** (owner): it holds **6 magazines**; a belt, a rocket or a grenade counts as two. His team stands within 2 m, not shooting, and gets one magazine a second up to what it starts a life with. Enemies can't use
@@ -537,7 +670,54 @@ Every number below is computed and held by `test_siege_basin.py`; nothing was pl
   sight or shots. A full wall there would hide whoever stands in the doorway. The map test refuses a map without it.
 - The layout the engine is tested on, Twin Ridge, stays in the code and is never offered.
 
-### The larger map (step 7c)
+### Rules: plans and the build list (step 7c)
+
+- **Engineers buy plans at the dropship; a plan lets them build that thing. Without plans they build only the basics, like ammo and barricades** (owner). Money buys the plan once, minerals pay for each thing.
+
+| Free (*default*) | Plan (*default*) | Price |
+|---|---|---|
+| ammo pack, barricade, harvester | Gun turret | 100 |
+| | Sensor | 100 |
+| | Manned turret | 150 |
+| | Rocket turret | 200 |
+| | Armoured car | 600 |
+
+- **Yours for the whole match**, also after death and in another class and back. No weight. Sells for half; what stands stays (*default*).
+- **Starting a thing needs the plan, going on with it doesn't:** any engineer of the team can help or finish.
+- **First minute:** "Ready to go" is combat armour and the gun turret plan: 400, all he has at the start. Sensor, manned turret or shotgun after 1 to 2 minutes, all five plans (1,150) after about 7. Turrets cost no money each after that, so he has more left than today.
+- **Plans come with 7c, not 7b:** until then turret parts are sold and the free turret comes with each drop, as now. Otherwise the shop, the sets and the bots would be changed twice. With 7c turret parts and the free turret go.
+- Bots buy the gun turret plan first, then the sensor after they met an infiltrator, the car, the rocket turret once they saw a car.
+- **Bug Hunt:** the same plans and prices. Its engineer has his turret plan before he lands, and the mineral place 20 m from the camp feeds him. The car's plan is the squad's big purchase.
+
+**One key, one list** (owner: possibly 100 things, without a slot or a key for each)
+- **T opens the list** right above the bottom bar, at its left end, like the shop: 6 pictures in a row, 3 rows, then it scrolls. Nothing of the HUD moves or grows. It is there only while open, and you can walk on with WASD.
+- **T again builds the last thing once more.** So "T T" is a second barricade in half a second. The list always opens with that one chosen.
+- **Order:** first a row with the six you used last, then groups, each with its heading: Supplies, Cover, Turrets, Sensors, Vehicles; cheapest first inside. Places never move, so the hand learns them.
+- **An entry** shows picture, name, minerals "4" (also its weight) and seconds "8 s". Not enough minerals: dark, with "2 of 4". Limit reached: dark, "2 of 2". Not here (no workshop, no room): the status box says why. Plans you don't have aren't in it; the shop shows them.
+- **Picking:** click it, or wheel or arrow keys and then T. It is put down before you at once, as today; **E goes on building**. Escape, a shot or damage closes the list, so you never stand there blind.
+- **Keys:** X (change what T builds) goes with 7c, and the workshop no longer needs a key of its own; V only gets you in and out of a seat. Neither gets a new meaning before two more releases. Keys 1 to 4, free since 7b, stay empty too.
+
+## Rules: automatic and manned turrets (step 7c)
+
+Owner: automatic turrets fight enemies within range and line of sight, with unlimited ammo. Player-controlled ones are "basically vehicles that cannot move": you control only direction and trigger, and their ammo is limited.
+- **Automatic:** today's gun and rocket turrets, unchanged. They hold a place while nobody is there.
+- **Manned** (*default*: one kind to begin with, the heavy gun):
+
+| | Manned turret | Gun turret, automatic | Assault rifle |
+|---|---|---|---|
+| Damage a second, reach | **72, 14 m** | 40, 10 m | 50, 12 m |
+| Shots | 120, 20 s of fire | no limit | 30, and spares |
+| Turns | 90 degrees a second, all round | at once | at once |
+| Protection | a shield over the front third: shots there hit the turret, 300 health. **From the sides and behind they hit you** | 250 health | you can dodge |
+
+- **Seat:** V in and out, 0.5 s, anybody of any class, **enemies too** when it is empty. You see as far as on foot. No grenades, pulse, flag or going up from the seat. You can still use a medkit.
+- **Ammo:** R puts in one of your own spare magazines for 30 shots (a belt fills it). Beside an ammo pack it takes one magazine a second. Empty: the gun hangs down and the status box says "Empty: R loads your magazine, 30 shots".
+- **How to beat it:** run round it, within 2.8 m you are faster than it turns; a frag behind the shield (60 to the gunner, double to the turret; three break it); two rockets; smoke, which blinds the gunner like anyone. Destroyed: the gunner stands there unhurt.
+- **Automatic ones in smoke** see 2 m like everybody, and keep firing for no longer than they see.
+- It counts with the automatic turrets: 2 for an engineer, 4 for a team, the same distances. Bullets do a quarter to it, as to all that is built. It works for who left it until 60 s after its engineer is gone.
+- **Bots** man one that stands within 10 m of where they fight or guard anyway, shoot only at what they see, and get out when somebody is behind them, smoke lies on them or it is empty. They never take it before a person within 5 m, and get out if a team-mate asks with V.
+
+## The larger map (step 7c)
 
 **The map has to grow: 200 x 200 m instead of 100 x 100** (*default*). On today's map 12 soldiers in teams of three meet an enemy within gun range after about 18 s, 24 after 8 s,
 even if nobody looks for a fight. At 200 m it is about 67 and 30 s. A full minute for 24 would take 290 m, and for 24 loners 470 m; that would be empty.
@@ -551,7 +731,7 @@ even if nobody looks for a fight. At 200 m it is about 67 and 30 s. A full minut
 | Never empty | from any landing point a mineral place or a base within 40 m; cover at most 6 m away everywhere; landmarks, so that each side is known without text |
 | Safe areas | none. Their yards go |
 | **No symmetry** (owner) | no mirrored or turned copies. Balanced all the same: no side has all of one thing |
-| Nothing else | no loot lying around: the owner asked for minerals. Minerals, the way to the flag and building fill the first minute |
+| Nothing else | no loot outside: supplies lie only in buildings (6d). Minerals, the way to the flag and building fill the first minute |
 
 ## House rules that already apply
 
@@ -587,7 +767,7 @@ None of these holds up the first steps.
 | 21 | **The free turret** (until 7c; then minerals, decision 36) | one in each life, not paid for when built. The balance doc says one per life; the one more in a safe area, when you have none left, is new | when he has played |
 | 22 | **Rocket turrets before there are cars** | they shoot at enemy turrets and barricades (100 damage a rocket), never at people, so that they are worth buying before step 7 | step 7 |
 | 23 | **Invisible with a flag** | not possible: who carries one is seen | when he has played |
-| 24 | **Keys of the infiltrator** | E invisible on and off, T or the right mouse button the scope on and off. Neither has to be held | when he has played |
+| 24 | **Keys of the infiltrator** | E invisible on and off, T the scope on and off (until 6f the right mouse button too). Neither has to be held | when he has played |
 | 25 | **How little a sniper sees near him** | nothing within 10 m while the scope is up, not even a shimmer; he still hears that he is hit | when he has played |
 | 26 | **Sensors and walls** | a sensor doesn't see through walls, and stands at least 8 m from a camp. It fits an engineer's weight with armour only without the barricade or once his turret stands | when he has played |
 | 27 | **Bots and the scope** | bots shoot the plasma sniper without its scope for now | when he has played |
@@ -613,10 +793,10 @@ None of these holds up the first steps.
 |---|---|---|
 | 31 | **How large the map** | 200 x 200 m, from 7c. Gives the calm minute to 12 soldiers, about half of it to 24 |
 | 32 | **Does a team land together?** | yes, if they walk into the pit within 10 s of each other. Landing alone would also cut the calm time to a third: 24 s instead of 67 for 12 soldiers |
-| 33 | **Back up alive?** | no; only in Bug Hunt between attacks |
+| 33 | **Going up alive** | owner: not within 15 s of harm or firing. Default: U, 5 s standing still, minerals stay behind, not with a flag, 10 s aboard |
 | 34 | **What can be sold** | what you paid for, at half, in whole pieces; nothing that came free |
 | 35 | **The harvester** | one free for each engineer, two a team, back with the next drop if it breaks. Anybody can empty it, enemies too; 4 money for each mineral |
-| 36 | **What an engineer brings** | 4 minerals the first time, 2 each later time, instead of a free turret in each life |
+| 36 | **What an engineer brings** | 4 minerals the first time, 2 after each death, instead of a free turret in each life |
 | 37 | **Money for building** | none any more, minerals only |
 | 38 | **Minerals on the ground** | after dropping or dying, anybody can take them for 2 minutes. Keys: Z takes, N drops (V is the car's) |
 | 39 | **Who may use an ammo pack** | the team of who built it |
@@ -628,7 +808,15 @@ None of these holds up the first steps.
 | 45 | **How the pulse comes back** | full with each life; after that only found in buildings (6d). No timer, no price, no weight |
 | 46 | **Bullets against what engineers build** | a quarter of their damage, so that grenades and rockets are the way |
 | 47 | **Somebody who keeps killing his own team** | no pay and a line in the log; from step 8 the team can put him out after three |
-| 59 | **Two sets that no longer fit** (step 6c) | the free grenades made the kits heavier: the engineer's first button leaves out the barricade, the medic's second (shotgun) never shows. Nothing is over the limit. The designer may take 2 kg off somewhere | when he has played |
+| 48 | **Supplies** | one item every `240 / soldiers` s; ammo 60, frags 20, smoke 10, charges 10%; no medkits |
+| 49 | **Bounties** | from the third kill 100, doubling to 1,600 at seven; the same victim counts once |
+| 50 | **Plans** | gun turret 100, sensor 100, manned turret 150, rocket turret 200, car 600, for the whole match, from 7c |
+| 51 | **Manned turret** | one kind; anybody may sit in it, enemies too; its ammo comes from your magazines or a pack |
+| 52 | **Before you can pay the secondary** | an empty slot, but the 400 at the start pay any of them |
+| 53 | **The heavy's guns** | machine gun as primary; rocket launcher as the ballistic cannon; a new energy cannon |
+| 54 | **Hand to hand** | right mouse button; 1.5 m, 50 damage after 0.4 s, the same for all. Careful from behind he stays invisible, for 25 energy |
+| 55 | **Who loses a gun** | the shotgun is the rifleman's alone; medics and engineers can buy the assault rifle instead |
+| 56 | **Two sets that no longer fit** (step 6c) | the free grenades made the kits heavier: the engineer's first button leaves out the barricade, the medic's second (shotgun) never shows. Nothing is over the limit. The designer may take 2 kg off somewhere | when he has played |
 
 ## Plan v1
 
@@ -660,9 +848,12 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6b | **Ballistic and energy weapons** | Buy ammo; energy core; plasma sniper without ammo; then the plasma rifle and carbine, once their models and sounds are made | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
 | 6c | **Grenades and the pulse** | A repelling pulse (heavies hold 2 charges, everyone else 1) that flings enemy projectiles away, grenades too. Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
+| 6c2 | **No eyes in the back** | You see enemies only in front of you and to your sides, not behind; everybody can be sneaked up on. Right after 6c | game-designer, cto, game-dev | same |
 | 6d | **Supplies in buildings** | Ammo, grenades and pulse charges appear at random inside buildings nobody is in: seldom, but regularly | game-designer, game-dev, artist | same |
-| 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; the white pit puts you at a random quiet point of today's map; the four safe areas go | game-dev, artist | same |
-| 7c | **Larger map, minerals and ammo packs** | Cinder Basin at 200 x 200 m; scarce minerals in five places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs | level-designer first (can start now), game-dev, artist, cto | same |
+| 6e | **Bounties** | A kill streak puts a price on your head that grows exponentially; the killing blow takes all of it | game-designer, game-dev | same |
+| 6f | **Weapon slots and hand to hand** | Everybody can hit in a 135 degree cone in front of him. A basic primary gun for each class; secondaries are the special ones: sniper (infiltrator), shotgun (rifleman), big cannon, ballistic or energy (heavy), and for now healing people (medic) and repairing what is built (engineer) | game-designer, game-dev, artist | same |
+| 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; the white pit puts you at a random quiet point of today's map; you can go back up alive, 15 s after the last harm or shot; the four safe areas go | game-dev, artist | same |
+| 7c | **Larger map, minerals and ammo packs** | Cinder Basin at 200 x 200 m; scarce minerals in five places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs. Plans bought at the dropship decide what an engineer can build; one build key with a list; automatic and manned turrets | level-designer first (can start now), game-dev, artist, cto | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
 | 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |
 | 10 | **Version 1** | Tuned from real matches, speed and download limits met, listing picture and how-to done | all | all touched |
@@ -674,20 +865,20 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 
 ### Steps 7b and 7c: who makes what
 
-**7b is the smallest release that is fun by itself:** the ship, the pit, selling, a surprise landing every time. Rules and prices of building stay as they are (the free turret comes with each drop), and today's map stays.
+**7b is the smallest release that is fun by itself:** the ship, the pit, selling, going back up, a surprise landing every time. Rules and prices of building stay as they are (the free turret comes with each drop), and today's map stays.
 
 | | 7b, today's map | 7c |
 |---|---|---|
-| **game-dev** | the ship as a room of its own that nothing crosses; the pit; the landing rule; shop and class only aboard; selling; safe areas and their rules out (shots, healing, keys 1 to 4, building distances, flag); bots aboard; texts of the status box and log | minerals: places, harvester, taking and dropping (Z, N), piles, falling on death; building from what the engineer holds, unfinished health, build times; the car (below); ammo packs; carry limits; hold time and flag lock; bots |
-| **artist** | the ship, 36 x 18 m: a worn troop hold, the white pit 6 m across in the middle, hull and open sky outside; arriving and leaving (light, one low recorded sound) | mineral rock; the harvester, packed, being built, working, full, broken, with a low recorded working sound; a pile on the ground; a bag on a soldier's back; ammo pack with three fill states |
+| **game-dev** | the ship as a room of its own that nothing crosses; the pit; the landing rule; shop and class only aboard; selling; going up alive; safe areas and their rules out (shots, healing, keys 1 to 4, building distances, flag); bots aboard; texts of the status box and log | plans; the build list on T; the manned turret; minerals: places, harvester, taking and dropping (Z, N), piles, falling on death; building from what the engineer holds, unfinished health, build times; the car (below); ammo packs; carry limits; hold time and flag lock; bots |
+| **artist** | the ship, 36 x 18 m: a worn troop hold, the white pit 6 m across in the middle, hull and open sky outside; arriving and leaving (light, one low recorded sound) | mineral rock; the harvester, packed, being built, working, full, broken, with a low recorded working sound; a pile on the ground; a bag on a soldier's back; ammo pack with three fill states; the manned turret with its shield, seat and hanging gun when empty; list pictures |
 | **level-designer** | landing points for today's map, 20 to 48 m from the centre; the four yards stay as open yards with their crates. **Starts on the larger map at once** | Cinder Basin at 200 x 200 m, by the table under First map |
 | **cto** | the page's messages say nothing about why a point was chosen; 48 soldiers aboard at the start | memory and search time of ways on four times the cells; load with 32 people and 16 bots |
 
 **What changes on the car of step 7:** its price of 800, paying in parts and the list of who paid go. The start asks for an engineer holding 16 minerals at the workshop. 60 s of work instead of 45, 37 instead of 28 for two.
 The frame has 150 health until it is finished (today it grows to 600 with the work) and takes full damage from bullets. Pay for finishing it (150, by work done) and for destroying it (200) stays. Step 7 can go live as it is; this comes with 7c.
 
-**Bug Hunt** (default 42): death and start as here, but the pit always puts you in the camp, 10 m or more from a creature, since the camp is what you defend. In Ready and in each Quiet a lit ring in the camp takes
-you up alive, so that the pauses can be used for the shop. The camp, generator and workshop stay; the safe pad becomes ordinary ground. The ammo crates stay, since a squad without an engineer
+**Bug Hunt** (default 42): death and start as here, but the pit always puts you in the camp, 10 m or more from a creature, since the camp is what you defend. Going up alive works by the
+same rule (U, 15 s without combat), which makes every Quiet the time for the shop; no ring or special rule is needed. The camp, generator and workshop stay; the safe pad becomes ordinary ground. The ammo crates stay, since a squad without an engineer
 must be able to go on. With 7c it gets five mineral places: one at each nest, one in the centre hall's yard, one 20 m from the camp.
 
 **Done means (7b)**
@@ -697,6 +888,7 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 4. No order of buying, selling, changing class, leaving and dying ever brings more money than was paid: every sale gives half of one earlier purchase. A test tries 10,000 random orders.
 5. Soonest back on the map 10 s after death; from the last click in the shop into the pit at most 3 s for a heavy.
 6. Money earned in the first 10 minutes is at least what it is today.
+7. Going up: never within 15 s of harm or firing, never with a flag or from a seat; 10,000 random trips bring no free item, mineral or money.
 
 **Done means (7c)**
 1. By formula, first meeting for 12 soldiers in teams of three: 60 s or more; the map table above holds, checked by the map test.
@@ -706,6 +898,8 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 4. In bot matches with 12 and 24: every team with an engineer has a harvester up within 2 minutes, and a car is built in most matches within 8; no team gets more than twice its share of minerals over a match; a lone engineer builds at least 3 things in 10 minutes.
 5. Median match with one flag 5 to 12 min; the flag holder's gun runs out at times, and packs give 10 to 40% of the ammo used.
 6. Bots harvest and build from what a person in their place could see.
+7. The build list works with 100 made-up entries: the last one again in two presses, any other within 3 s; no HUD box moves.
+8. By sums and in bot matches: a manned turret wins against one rifle from the front, loses to one man who gets beside it, and makes under 15% of the kills.
 
 ### Left by the review of step 3
 
@@ -806,7 +1000,7 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 - **How the pulse stays fair at 180 ms:** your page shows every shot where it will be when it can reach you. So what lies within 3 m of your edge on your screen is what is within it on the server when your press counts. What only just came into
   view is shown a little late: at the press the server therefore also counts what was within reach in the last 0.13 s. Played at 180 ms: a frag thrown from 7 m, flung back, killed who threw it, and the kill paid 100.
 - **HUD:** the same six boxes; two are split in half. Charges are slots under the pulse's picture. In smoke the status box says so. The log says when somebody killed his own side, and that pays nothing.
-- **Shop:** six of each grenade at most. Everybody's start kit is 1 to 2 kg heavier (17, 33, 19, 27, 12 kg). So an engineer's first button no longer fits the barricade (37 of 35 kg), and a medic's never offers the shotgun: see decision 59.
+- **Shop:** six of each grenade at most. Everybody's start kit is 1 to 2 kg heavier (17, 33, 19, 27, 12 kg). So an engineer's first button no longer fits the barricade (37 of 35 kg), and a medic's never offers the shotgun: see decision 56.
 - **Measured:** of 50 random hidden places behind doorways 32 to 34% can be hit off a wall with 8 degrees to spare (two draws). Every gun with bullets needs over 20 s to break a turret, reloads included. In 8 bot matches of 5 minutes (561 kills) frags made 23% of the kills and smoke 4%;
   4% were on his own side, himself included; 60 to 64% of the harm to built things came from frags, a little over the 40 to 60% aimed for. The 24 matches of "Done means" 6 were not played, and whether every turret still helps its side was not measured.
 - **Bots** throw as the rules say, out of what they saw. They walk out of smoke, wait outside it, and answer the one big thing with their pulse, later than a quick person would.

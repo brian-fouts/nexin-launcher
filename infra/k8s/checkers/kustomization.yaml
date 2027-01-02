@@ -2,9 +2,6 @@ namespace: checkers
 resources:
   - namespace.yaml
   - game-backend.title.yaml
-  - frontend.yaml
-  - ../game-router
-  - ingress.yaml
 configMapGenerator:
   - name: game-backend-config
     literals:
@@ -19,7 +16,4 @@ configMapGenerator:
 images:
   - name: game-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-backend
-    newTag: "a12a3d718fe1"
-  - name: game-frontend
-    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-frontend
-    newTag: "a12a3d718fe1"
+    newTag: "319b5605ef9e"
