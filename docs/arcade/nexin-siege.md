@@ -512,7 +512,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - **Also in this step:** all bots together look for two ways round a barricade a step at most; wrecks are forgotten after a while; a dropped flag never lands in a cell that is closed in; a turret waits while a wall's corner is in its line;
   an unfinished barricade is said to block already.
 - Played with `scripts/siege-play.mjs --hide`: the infiltrator, a teammate and an enemy engineer on three pages, at 1280x720 and 1920x1080.
-- **Watch first:** among bots (32 matches each with 1 and 3 flags) infiltrators make 1.4 kills a minute alive against 2.2 to 2.3 for riflemen, and the blade 7% of all kills. Bots hardly use the plasma sniper (0.2%), so only people
+- **Watch first:** among bots (32 matches each with 1 and 3 flags) infiltrators make 1.5 kills a minute alive against 2.2 to 2.4 for riflemen, and the blade 5 to 6% of all kills. Bots hardly use the plasma sniper (0.3%), so only people
   will show whether it is too strong. The battle rifle makes 29% of the kills after minute 4 (goal 35% at most).
 
 ### Main risks

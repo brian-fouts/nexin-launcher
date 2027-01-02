@@ -292,9 +292,9 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Look-back.** The blade and the plasma bolt meet others where the attacker's page showed them (`Field.ago`, `Body.was`), as every shot does: 4 steps for people. Nothing of it is told to a page; the leak tests send `v` throughout.
 - **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
 - **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
-- **Cost.** Step 5's table below says 32 people, but a match seats 24: it was 24 soldiers and 8 pages without one. Measured anew with a real 32 (the cap lifted in the measuring script only), processor time, median / 95%, step 5 to step 6:
-  a step 0.67 / 1.21 to 0.79 / 1.30 ms, all views 2.44 / 3.81 to 2.75 / 4.05 ms, an update 726 / 1432 to 735 / 1441 bytes. With 16 bots besides: 1.22 / 2.11 to 1.54 / 2.36, 2.78 / 4.27 to 3.33 / 4.70, 894 / 1617 to 903 / 1626. Ten of the 32
-  invisible, six sensors and eight scopes up cost less: 0.71 / 1.15, 1.77 / 2.53, 473 / 874. All on this Mac while other work ran on it. **Not measured on a Pi.**
+- **Cost.** Step 5's table below says 32 people, but a match seats 24: it was 24 soldiers and 8 pages without one. Measured anew with a real 32 (the cap lifted in the measuring script only), processor time, median / 95%, main at 7593d2ee to step 6:
+  a step 0.33 / 0.45 to 0.35 / 0.47 ms, all views 1.13 / 1.50 to 1.15 / 1.56 ms, an update 727 / 1428 to 736 / 1437 bytes. With 16 bots besides: 0.65 / 0.80 to 0.66 / 0.81, 1.40 / 1.83 to 1.39 / 1.76, 906 / 1632 to 915 / 1641. Ten of the 32
+  invisible, six sensors and eight scopes up cost no more: 0.34 / 0.44, 0.83 / 1.06, 478 / 846. All on this Mac. **Not measured on a Pi.**
 
 ## Step 5 as built (2027-01-02)
 - **Each match has its own copy of the map's cells** (`SiegeMap.match`): a turret takes one cell that stops feet only, a barricade two that stop feet, and end shots that low cover would stop. Whatever sees, walks or shoots asks that copy.
