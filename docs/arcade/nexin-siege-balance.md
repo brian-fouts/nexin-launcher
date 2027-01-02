@@ -547,6 +547,9 @@ Tools (3 kg) are the secondary of medic and engineer. The core stays 100 money a
 
 Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and the ball's), while the ball flies 3.9 m.
 
+**Scope.** To step aside takes 0.25 s to react, 0.09 until it counts and 0.3 to move 0.65 m: 0.64 s, or 16 m of a bolt at 26 m/s (at 13 it was 8 to 9). At 13 m/s the bolt would need 9 s for 117 m and hit nobody. A walker is 6 m further after 35 m of flight, 20 m after 117: leading him is skill at the first and luck at the second.
+It hunts builders, healers, flag holders who stand, and the gunner of a manned turret from the side. It can't hold a place: he is blind within 10 m, and everybody can walk up behind him.
+
 **Hand to hand** against a man in a vest (100 health), every blow or shot hitting, in seconds:
 
 | Hand to hand | Pistol | Submachine gun | Assault rifle | the rifle's reload |
@@ -572,7 +575,7 @@ Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and t
 | Shotgun over 25% of the kills (it made 52% among bots while four classes had it) | 7 x 6 damage |
 | Medics and engineers all buy the assault rifle and heal less | 350 |
 | The energy cannon makes over 15% of the kills, or empties every room | blast 2 m; never less at a direct hit |
-| Snipers over 15% | price back to 400 |
+| Snipers over 15% of the kills | 20 m/s through the scope, then price 400; never less distance (owner) |
 | Dying to someone you never saw: over 25% of deaths | back to 10 energy a second |
 | Infiltrators under 1.2 kills a minute alive | 6 energy a second, then shown for 1.5 s instead of 2; never more damage for him alone |
 | Hand to hand over 12% of the kills | 40 damage, for everybody |
