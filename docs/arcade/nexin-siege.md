@@ -299,7 +299,7 @@ Owner 2027-01-02. Not built yet; comes after the fix for speed and skipping enem
 - So ballistic costs money again and again, and energy costs carrying capacity all the time.
 - This replaces the free magazines on coming back and in a safe area. The start kit brings its first magazines once, at the start of the
   match (*default*). The pistol stays endless, so nobody is ever without a gun (*default*).
-- Limits for energy weapons other than weight, such as heat or a slow rate of fire: game-designer, with the core's weight and price.
+- Numbers: balance doc, "Ballistic and energy weapons". Apart from the core's weight, only a charge that refills for nothing limits an energy weapon.
 
 ## Rules: carried weight
 
@@ -439,6 +439,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 4 | **Money, weight, heavy and medic** | Earn and spend, shop, overload yourself, grenades and rockets, healing | game-dev, artist | arcade-backend, arcade-frontend |
 | 5 | **Engineer** | Build and repair gun turrets, rocket turrets and barricades; hold a room | game-dev, artist | same |
 | 6 | **Infiltrator** | Invisibility, shimmer, the engineer's sensor, the blade from behind, the plasma sniper and its scope | game-dev, artist | same |
+| 6b | **Ballistic and energy weapons** | Buy ammo; energy core; plasma sniper without ammo; then the plasma rifle and carbine, once their models and sounds are made | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
 | 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |
