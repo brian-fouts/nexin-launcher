@@ -21,6 +21,10 @@ TURRET_FAR = 10.4  # m: a gun turret can't reach it from here, a rifle can
 BUILDS_FROM = 30.0  # m from where it is going: from there on an engineer builds, if nobody is about
 KEEPS_ON = 7.0  # m: an enemy further off than this, who isn't hitting it, doesn't keep it from its work
 AROUND = 9  # cells each way it looks for a way round something built
+SHIMMER = 1 << 20  # a shimmer it noticed, in its memory: a place, and nobody it knows
+NOTICES = (0.0, 0.08, 0.2, 0.45)  # how likely it notices a shimmer at a look (5 a second), by how strong that is
+SNEAKS, SNEAKS_GOAL = 16.0, 22.0  # m: with an enemy nearer than this it turns invisible, and this far from where it is going
+STALK = 9.0  # m: so near it goes for somebody's back with the blade
 SWAP_S = 0.6  # between two of its hand's reaches for another gun
 WALK, HOLD = D.FWD | D.BACK | D.LEFT | D.RIGHT, 6  # steps it keeps walking one way at least
 
@@ -83,6 +87,8 @@ class Brain:
         self.build_at = 0.0  # when it next thinks of putting something down
         self.stop = None  # what is built across its way, with no way round in sight
         self.round, self.round_at = [], -99  # the cells of a way round, and the step it found it
+        self.veils = False  # it means to be invisible
+        self.back = None  # the place behind whom it stalks
         self.shop_at = 0.0  # when it has made up its mind what to buy; None: done for this life
 
     # ---------------------------------------------------------------- deciding, 5 times a second
@@ -115,6 +121,8 @@ class Brain:
         self.throws = m is not None and s.grenades > 0 and 3.5 < d < D.LOB_REACH and t - m["first"] >= k["react"] \
             and t - m["t"] < 1.5 and rng.random() < k["throws"] * (4 if self.blocked or not sure else 1)
         self.mends = False
+        if s.j.cloak:
+            self._sneak(field, sure, d, goal)
         if s.j.builds:
             self._tinker(field, t, sure, goal)
         elif s.j.tool:
@@ -137,6 +145,27 @@ class Brain:
         elif who is None and not sure and s.hp < s.j.health * NEEDS:
             self.mends = not s.tired
 
+    def _sneak(self, field, sure: bool, d: float, goal) -> None:
+        """An infiltrator turns invisible near an enemy it has seen or near where it is going, stays so while its energy lasts, and goes for
+        backs. Once it is seen it fights like the others."""
+        s, self.back = self.s, None
+        hit = s.hurt is not None and field.steps - s.hurt[0] < 2 * D.TICK
+        near = d < SNEAKS if d else goal is not None and math.hypot(goal.x - s.x, goal.y - s.y) < SNEAKS_GOAL
+        if s.tired or s.cap < math.inf:
+            self.veils = False
+        elif not self.veils:
+            self.veils = s.energy > 70 and not hit and (near or self.hides)
+        o = field.bodies.get(self.foe) if sure and not self.hides else None
+        if o is None or not s.pack.count("blade"):
+            return
+        if s.veiled and d < STALK:
+            self.want = "blade"
+            x, y = o.x - 0.9 * math.cos(o.a), o.y - 0.9 * math.sin(o.a)
+            if field.clear(s.x, s.y, x, y) and field.clear(x, y, o.x, o.y):
+                self.back = x, y
+        elif d < 2.2:
+            self.want = "blade"
+
     def _tinker(self, field, t: float, sure: bool, goal) -> None:
         """An engineer finishes and repairs what its team has built near by, and puts down what it carries where it was going to. Not with
         an enemy before its eyes."""
@@ -158,7 +187,7 @@ class Brain:
         if goal is None or t < self.build_at or self.foe is not None or math.hypot(goal.x - s.x, goal.y - s.y) > BUILDS_FROM:
             return
         self.build_at = t + self.rng.uniform(1.5, 4)
-        for key in ("turret-gun", "turret-rocket", "barricade"):
+        for key in ("turret-gun", "sensor", "turret-rocket", "barricade"):
             b = D.BUILDS[key]
             if s.pack.count(key) and len(works.mine(s, b.group)) < b.most:
                 a = self.look if key != "barricade" else self.look + 0.8
@@ -177,7 +206,8 @@ class Brain:
             return "launcher"
         if "shotgun" in have and d < (4.5 if self.s.w is D.WEAPONS["shotgun"] else 3.5):
             return "shotgun"
-        return next((k for k in have if k not in ("launcher", "shotgun")), "pistol")
+        rest = [k for k in have if k not in ("launcher", "shotgun", "blade")]
+        return next((k for k in rest if k != "plasma" or d > 7), "pistol")
 
     def _see(self, field, t):
         s = self.s
@@ -190,6 +220,15 @@ class Brain:
                     px, py = px - dx / d - 0.01 * (s.n - o.n), py - dy / d
                 continue
             if abs(dx) > D.VIEW_W or abs(dy) > D.VIEW_H or not field.sight.sees(s.x, s.y, o.x, o.y):
+                continue
+            if field.hides(o, mates):  # what a page would be told of him, and that it notices only sometimes, and late
+                far = math.hypot(dx, dy)
+                if s.glints.get(o.n, 0) >= D.SHIMMER_STEPS + self.skill["react"] * D.TICK and self.rng.random() < NOTICES[D.glint(far)]:
+                    n = SHIMMER + o.n
+                    was = self.memory.seen.get(n)
+                    self.memory.saw(n, t, round(o.x * 2) / 2, round(o.y * 2) / 2, 0.0, 0.0, first=was["first"] if was else t, safe=field.m.is_haven(o.x, o.y))
+                    if far * far < best and not self.memory.seen[n]["safe"]:
+                        best, foe = far * far, n
                 continue
             was = self.memory.seen.get(o.n)
             dt = t - was["t"] if was else 9.0
@@ -225,7 +264,7 @@ class Brain:
 
     def _ready(self, t: float) -> bool:
         """Its finger: bursts and pauses. A slow gun would load through the pauses for nothing, so it waits that part longer after every shot."""
-        return t >= self.next_shot if slow(self.s.w) else self.burst
+        return t >= self.next_shot if slow(self.s.w) else self.burst or self.s.w.aim > 0  # an aim must be held
 
     # ---------------------------------------------------------------- hands and feet, every step
     def steer(self, field, t: float) -> None:
@@ -246,13 +285,17 @@ class Brain:
             want = lead(s.x, s.y, x, y, m["vx"], m["vy"], s.w.speed) + self.miss
             if sure:
                 going = goal is not None and far > goal.slack and (far > THERE and d > close or goal.press and self.side & D.LEFT)
-                if self.hides or going:
+                if self.back is not None:  # to his back, and no blow before it is there
+                    far = math.hypot(self.back[0] - s.x, self.back[1] - s.y)
+                    keys = keys_toward(self.back[0] - s.x, self.back[1] - s.y, s.a, self.walks) if far > 0.25 else 0
+                elif self.hides or going:
                     keys = keys_toward(dx, dy, s.a, self.walks)
                 else:
                     still = self.foe < 0 and d > close - 1.5 and field.clear(s.x, s.y, x, y)  # out of a turret's reach, or nearly: no need to dodge
                     keys = (0 if still else self.side) | (D.BACK if d < close else D.FWD if d > far_off or self.blocked else 0)
                 if t - m["first"] >= self.skill["react"] and self._ready(t) and not self.blocked and not self.hides \
-                        and d <= D.reach(s.w, math.sin(want)) and abs(off(s.a, want)) < 0.12:
+                        and d <= D.reach(s.w, math.sin(want)) + (0.3 if s.w.melee else 0) and abs(off(s.a, want)) < (0.5 if s.w.melee else 0.12) \
+                        and (self.back is None or s.w.melee and far < 0.6):
                     keys |= D.FIRE
                     if slow(s.w) and s.ammo > 0 and s.cool <= 0 and s.up <= 0:
                         on, pause = sum(self.skill["on"]), sum(self.skill["off"])
@@ -280,6 +323,8 @@ class Brain:
             keys |= D.THROW
         if self.mends:
             keys = keys & ~(D.FIRE | D.SPRINT) | D.HEAL
+        if self.veils:
+            keys |= D.CLOAK
         if s.guns[s.hold].key != self.want and t >= self.swap_at and len(s.guns) > 1 and s.reload <= 0:
             self.swap_at = t + SWAP_S
             keys |= D.SWAP

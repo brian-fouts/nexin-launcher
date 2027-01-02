@@ -1,4 +1,4 @@
-"""Nexin Siege: what engineers build: turrets and barricades (docs/arcade/nexin-siege-balance.md 7, tech B1, B2, B4).
+"""Nexin Siege: what engineers build: turrets, barricades and sensors (docs/arcade/nexin-siege-balance.md 7, tech B1, B2, B4).
 
 Everything built takes whole cells of this match's own map (siege_map.SiegeMap.match): a turret one cell that stops feet only, a barricade
 two that stop feet, and shots as low cover does. Nothing may be put down that cuts any piece of floor off from the rest: so nobody is ever
@@ -7,6 +7,7 @@ import math
 
 from . import siege_data as D
 from .siege_map import KERB, OPEN, SILL, WORKS
+from .siege_move import push_out
 from .siege_sight import SHIFT, WIDE
 
 LATELY = 15  # steps: who sees the place by then sees it come down, later only that it is gone
@@ -16,6 +17,7 @@ class Built:
     """One turret or barricade. It is hit by the same shots as a body (siege_field.py _struck)."""
     def __init__(self, id_: int, key: str, by, team: int, cells: tuple, a: float, free: bool = False):
         self.id, self.key, self.by, self.team, self.cells, self.a, self.free = id_, key, by, team, cells, a, free
+        self.veiled, self.found = False, frozenset()  # as a body: nothing built is ever invisible
         self.n = -id_  # as others remember it: never a soldier's number
         self.b = b = D.BUILDS[key]
         self.x = sum(c[0] + 0.5 for c in cells) / len(cells)
@@ -122,8 +124,9 @@ class Works:
             return "camp"
         if any(_far(cells, u, v) < r for u, v, r in self.keeps()):
             return "keep"
-        if any(o.alive and _far(cells, o.x, o.y) < o.r + 0.02 for o in self.f.bodies.values()):
-            return "room"
+        mates = self.f.friends(s.team)
+        if any(o.alive and _far(cells, o.x, o.y) < o.r + 0.02 and not self.f.hides(o, mates) for o in self.f.bodies.values()):
+            return "room"  # an invisible enemy stands there: nothing may tell him of that, so `_set` moves that one aside
         return "way" if m.cuts(cells) else ""
 
     def _set(self, b: Built) -> Built:
@@ -133,12 +136,16 @@ class Works:
             b.was[c] = m.at(*c)
             self.at[c] = b
             m.put(*c, WORKS if b.b.cells > 1 else KERB)
+        for o in self.f.bodies.values():
+            if o.veiled and _far(b.cells, o.x, o.y) < o.r:
+                for _ in range(4):
+                    o.x, o.y = push_out(m, o.x, o.y, o.r)
         self._posts()
         return b
 
     def _posts(self):
         self.posts = {}
-        pad = D.POST_R + D.SHOT_R + 11 * D.DT + 0.01
+        pad = D.POST_R + D.SHOT_R + D.FASTEST * D.DT + 0.01
         for b in self.all.values():
             if b.b.cells == 1:
                 for j in range(int(b.y - pad) >> SHIFT, (int(b.y + pad) >> SHIFT) + 1):
@@ -210,13 +217,18 @@ class Works:
                 if b.left <= 0:
                     self.raze(b, 2)
         for b in list(self.all.values()):
-            if b.b.cells == 1 and b.done >= 1:
+            if b.b.gun is not None and b.done >= 1:
                 self._turret(b)
+
+    def finds(self, o) -> frozenset:
+        """The teams whose sensors find this one: near enough, and no wall between."""
+        return frozenset(b.team for b in self.all.values() if b.b.sense and b.done >= 1 and (o.x - b.x) ** 2 + (o.y - b.y) ** 2 <= b.b.sense ** 2
+                         and self.f.sight.sees(b.x, b.y, o.x, o.y))
 
     def _sees(self, t: Built, o) -> bool:
         """Is this in its reach and sight? As a soldier's sight: nothing through a wall, and nobody in a safe area."""
         w = t.b.gun
-        return o.alive and abs(o.y - t.y) <= t.b.up and (o.x - t.x) ** 2 + (o.y - t.y) ** 2 <= w.reach * w.reach \
+        return o.alive and not self.f.hides(o, self.f.friends(t.team)) and abs(o.y - t.y) <= t.b.up and (o.x - t.x) ** 2 + (o.y - t.y) ** 2 <= w.reach * w.reach \
             and self.f.sight.sees(t.x, t.y, o.x, o.y) and not self.f.m.is_haven(o.x, o.y)
 
     def _turret(self, t: Built) -> None:

@@ -8,8 +8,8 @@ DT = 1 / TICK
 SEND_EVERY = 2  # every viewer 15 times a second, half of them each step (tech T3)
 
 # what the page holds down
-FWD, BACK, LEFT, RIGHT, FIRE, SPRINT, RELOAD, SWAP, THROW, HEAL, KIT = 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024
-KEYS = 2047
+FWD, BACK, LEFT, RIGHT, FIRE, SPRINT, RELOAD, SWAP, THROW, HEAL, KIT, CLOAK, SCOPE = 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096
+KEYS = 8191
 QUEUE_MAX = 6  # inputs waiting; older ones are dropped
 HOLD_STEPS = 15  # no input came: the last keys count on for this long (tech P1), then the soldier stands still
 WAIT_STEPS = 6  # ... but for the first of them it waits, and walks the late inputs two a step when they are here
@@ -38,6 +38,14 @@ THROW_STEPS, THROW_UP = 21, 15  # from one grenade to the next; until the gun is
 HEAL_MATE, HEAL_SELF, HEAL_MOST, HEAL_REACH, HEAL_COST, HEAL_SLOW = 8 * DT, 4 * DT, 12 * DT, 3.0, 8 * DT, 0.6
 KIT_HEALTH, KIT_STEPS = 40.0, 120  # a medkit: this much health over 4 s, unless you are hit
 
+# an infiltrator (balance 8). CLOAK and SCOPE say what he wants to be, so a lost message changes nothing for long
+VEIL_STEPS, VEIL_MOVING, VEIL_STILL = 15, 10 * DT, 5 * DT  # steps until nobody sees him any more; energy a step, on the move and still
+SHOWN_ATTACK, SHOWN_HIT = 60, 30  # steps he is seen again after he attacked, and after a hit
+SHIMMER_M, SHIMMER_STEPS, GAZE_TURN = 6.0, 6, 8 * DT  # seen so near, in front, for so many steps; how fast "in front" turns with you, a step
+STAB_ARC = BACK_ARC = math.radians(60)  # to each side of where he points; of straight behind the other
+SCOPE_STEPS, SCOPE_M, SCOPE_V, SCOPE_BLIND = 15, 25.0, 40 * DT, 10.0  # steps to switch it on or off; m the view goes out, m a step; m around him he doesn't see then
+AIM_SLOW = 0.4  # top speed while he aims a gun that wants aiming, without its scope
+
 # grenades (balance 4): they fly to where you point, lie there, and go off
 LOB_REACH, LOB_NEAR, LOB_FLY, LOB_FUSE, LOB_BOUNCE = 8.0, 1.0, 24, 45, 0.5
 
@@ -46,7 +54,6 @@ VIEW_W, VIEW_H = 19.5, 10.0  # every window shows at least this; bots get exactl
 VIEW_W_MAX, VIEW_H_MAX = 23.0, 13.0
 VIEW_MARGIN = 2.0  # what comes into view before the next update
 
-REACH_UP = 8.0  # no shot goes further up or down the screen
 SHOT_R = 0.1
 LOW_OVER = 1.5  # a shot crosses low cover within this distance of where it was fired
 BOUNCES_A_STEP = 3
@@ -74,6 +81,11 @@ class Weapon:
     spare_kg: float = 0.0  # a magazine, belt or rocket
     spare_price: int = 0
     free: int = 0  # so many magazines are filled up for nothing when you come back and in a safe area
+    up: float = 8.0  # m it shoots up and down the screen at most
+    far: float = 0.0  # its reach through a scope, every way; 0: it has none
+    aim: float = 0.0  # s to aim before each shot
+    melee: bool = False  # a blade: who stands before him is hit at once
+    behind: float = 0.0  # its damage from behind
     main: bool = False  # you carry one of these; the others come on top
     built: float = 1.0  # times the damage against what engineers build
     line: str = ""
@@ -92,6 +104,8 @@ class Job:
     grenades: int = 0
     kits: int = 0
     tool: float = 0.0  # kg of the tool that E works with: a medic heals with it
+    cloak: float = 0.0  # kg of what makes him invisible
+    extra: tuple = ()  # what is in the start kit besides
     builds: int = 0  # an engineer: he builds and repairs with it, and has so many gun turrets for nothing in each life
     line: str = ""
 
@@ -132,11 +146,12 @@ class Build:
     camp: float  # m it stays away from a safe area
     gun: Weapon | None = None
     up: float = 0.0  # m its gun looks up and down the screen
+    sense: float = 0.0  # m within which it finds who is invisible
     things: bool = False  # it aims at what is built (and at vehicles, step 7), never at people
     line: str = ""
 
 
-ALL = ("rifleman", "heavy", "medic", "engineer")
+ALL = ("rifleman", "heavy", "medic", "engineer", "infiltrator")
 WEAPONS = {
     "pistol": Weapon(8, 8, 3, 11, 8, 1, 12, 1.2, name="Pistol", who=ALL, kg=1, line="Never runs out"),
     "rifle": Weapon(1, 10, 5, 11, 12, 1, 30, 2.0, name="Assault rifle", who=("rifleman",), kg=5, spare_kg=0.5, spare_price=5, free=4, main=True,
@@ -145,12 +160,15 @@ WEAPONS = {
                      main=True, line="Hits hard, far"),
     "smg": Weapon(5, 6.5, 7, 11, 9, 1, 35, 1.8, math.radians(3), name="Submachine gun", who=ALL, price=100, kg=3, spare_kg=0.5, spare_price=5,
                   free=4, line="Light and fast"),
-    "shotgun": Weapon(6, 7, 1.1, 11, 6, 1, 6, 2.5, math.radians(8), pellets=7, name="Shotgun", who=("rifleman", "medic", "engineer"), price=300, kg=4,
+    "shotgun": Weapon(6, 7, 1.1, 11, 6, 1, 6, 2.5, math.radians(8), pellets=7, name="Shotgun", who=("rifleman", "medic", "engineer", "infiltrator"), price=300, kg=4,
                       spare_kg=0.5, spare_price=10, free=3, line="Wins up close"),
     "hmg": Weapon(2, 10, 6, 11, 12, 1, 80, 4.0, math.radians(3), 3.4 / 4.8, name="Machine gun", who=("heavy",), kg=12, spare_kg=2, spare_price=10,
                   free=3, main=True, line="80 shots, slows you"),
     "launcher": Weapon(7, 80, 0.5, 10, 14, 0, 1, 2.0, blast=(2.5, 60, 20), name="Rocket launcher", who=("heavy",), price=400, kg=10, spare_kg=2,
                        spare_price=20, free=2, built=2.5, line="Blasts a group"),
+    "plasma": Weapon(11, 85, 0.4, 13, 19, 0, 5, 3.0, name="Plasma sniper", who=("infiltrator",), price=500, kg=8, spare_kg=0.5, spare_price=15, free=2, main=True,
+                     up=9.5, far=35, aim=0.6, line="Very far. Has a scope"),
+    "blade": Weapon(12, 34, 1.5, 11, 1.2, 0, 1, 0.0, name="Blade", who=("infiltrator",), kg=1, melee=True, behind=85, line="Deadly from behind"),
 }
 GRENADE = Weapon(9, 0, 1, 0, LOB_REACH, 9, 1, 0, blast=(3.0, 60, 20))
 ARMOUR = {
@@ -167,6 +185,7 @@ JOBS = {
     "heavy": Job(2, "Heavy", 4.8, 130, 0.5, 50, "hmg", "combat", line="Slow and tough. Machine gun, rockets"),
     "medic": Job(3, "Medic", 6.2, 100, 0.4, 30, "smg", "vest", kits=2, tool=3, line="Hold E to heal a teammate beside you, or yourself"),
     "engineer": Job(4, "Engineer", 5.6, 100, 0.4, 35, "smg", "vest", tool=3, builds=1, line="T puts down a turret, hold E to build it. Holds a room"),
+    "infiltrator": Job(5, "Infiltrator", 6.6, 90, 0.4, 22, "smg", "", cloak=3, extra=("blade",), line="E makes you invisible. Blade from behind, or snipe"),
 }
 STACK_MAX = 12  # of one thing you can have
 # What the shop puts together for each class, one after the other: what it would buy next with one click. Nobody is over the limit with all of it.
@@ -174,7 +193,8 @@ SETS = {
     "rifleman": (("Ready to go", {"combat": 1, "grenade": 4, "medkit": 1}), ("More punch", {"battle": 1}), ("Close quarters", {"shotgun": 1})),
     "heavy": (("Ready to go", {"launcher": 1}), ("More rockets", {"rocket": 4})),
     "medic": (("Ready to go", {"combat": 1, "medkit": 3}), ("Close quarters", {"shotgun": 1})),
-    "engineer": (("Ready to go", {"combat": 1, "barricade": 1}), ("Another turret", {"turret-gun": 1}), ("Close quarters", {"shotgun": 1})),
+    "engineer": (("Ready to go", {"combat": 1, "barricade": 1}), ("Find the invisible", {"sensor": 1}), ("Another turret", {"turret-gun": 1}), ("Close quarters", {"shotgun": 1})),
+    "infiltrator": (("Ready to go", {"grenade": 2, "medkit": 1}), ("Shoot from afar", {"plasma": 1})),
 }
 
 # money (balance 6)
@@ -189,12 +209,14 @@ BODY_MAX = max(j.r for j in JOBS.values())
 # what engineers build (balance 7)
 TURRET_GUN = Weapon(3, 8, 5, 11, 10, 1, 1 << 30, 0.0, name="Gun turret")
 TURRET_ROCKET = Weapon(10, 200, 0.4, 10, 13, 0, 1 << 30, 0.0, name="Rocket turret", built=0.5)  # 200 to a vehicle
+FASTEST = max(w.speed for w in (*WEAPONS.values(), TURRET_GUN, TURRET_ROCKET))  # m/s
 TURRET_LOCK, TURRET_LOOK = 0.5, 6  # s to lock on, steps between looks
 POST_R = 0.45  # m: a turret, for who shoots at it
 BUILDS = {
     "turret-gun": Build(1, "Gun turret", "turret", 120, 10, 8, 250, 1, 2, 4, 30, 60, 12.0, TURRET_GUN, 7.0, line="Hits people, 10 m"),
     "turret-rocket": Build(2, "Rocket turret", "turret", 200, 14, 12, 250, 1, 2, 4, 30, 60, 12.0, TURRET_ROCKET, 8.0, True, line="Breaks turrets, 13 m"),
     "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 250, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
+    "sensor": Build(4, "Sensor", "sensor", 100, 6, 5, 80, 1, 1, 2, 25, 40, 8.0, sense=7.5, line="Finds the invisible"),
 }
 BUILD_REACH, BUILD_NEAR, BUILD_FAR, BUILD_START = 2.6, 1.1, 2.2, 0.2  # m the tool reaches; m from him it is put down; its health at first, a part
 REPAIR, REPAIRED, ORPHAN_S = 20 * DT, 0.5, 60  # health a step; money for each that an enemy took; s it stands once its engineer is gone
@@ -221,9 +243,14 @@ def load_factor(weight: float, limit: float) -> float:
     return 1.0 if over <= 0 else max(0.0, 0.5 - over)
 
 
-def reach(w: Weapon, uy: float) -> float:
-    """How far this weapon shoots in a direction: its range, and never more than REACH_UP up or down."""
-    return min(w.reach, REACH_UP / abs(uy)) if uy else w.reach
+def reach(w: Weapon, uy: float, far: bool = False) -> float:
+    """How far this weapon shoots in a direction: its range, and never more than `up` m up or down. `far`: through its scope."""
+    return w.far if far else min(w.reach, w.up / abs(uy)) if uy else w.reach
+
+
+def glint(d: float) -> int:
+    """How strong the shimmer is from so near: 1 to 3."""
+    return 3 if d < 2 else 2 if d < 4 else 1
 
 
 def peak_shots(soldiers: int, turrets: int) -> int:

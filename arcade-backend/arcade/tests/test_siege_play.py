@@ -405,7 +405,7 @@ def test_a_bot_needs_time_to_react_and_misses(skill):
     for seed in range(6):
         g, b = duel(8, skill, seed)
         shots = []
-        g.field.shoot = lambda x, y, a, *r, s=shots, g=g: s.append((g.t, abs(math.remainder(a - math.pi, math.tau))))
+        g.field.shoot = lambda x, y, a, *r, s=shots, g=g, **_: s.append((g.t, abs(math.remainder(a - math.pi, math.tau))))
         until(g, lambda: False, 4)
         first.append(shots[0][0])
         misses += sum(off > math.atan2(0.5, 8) for _, off in shots)

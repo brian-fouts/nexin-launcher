@@ -3,9 +3,9 @@ and every shot (arcade-frontend/src/games/siegeMoveLogic.ts): siegeMove.fixture.
 made there too and the fixture is written again (python -m arcade.tools.siege_move_record)."""
 import math
 
-from .siege_data import (ACCEL, BACK, BACKWARDS, BOUNCES_A_STEP, BUILDING, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, HEAL, HEAL_COST, HEAL_SLOW,
-                         LEFT, LOB_BOUNCE, LOB_FLY, LOB_FUSE, REFILL, RELOAD, REST_STEPS, RIGHT, SPRINT, SPRINT_COST, SPRINT_X, STOP, SWAP,
-                         SWAP_STEPS, THROW, THROW_STEPS, THROW_UP, TICK)
+from .siege_data import (ACCEL, AIM_SLOW, BACK, BACKWARDS, BOUNCES_A_STEP, BUILDING, CLOAK, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, HEAL, HEAL_COST, HEAL_SLOW,
+                         LEFT, LOB_BOUNCE, LOB_FLY, LOB_FUSE, REFILL, RELOAD, REST_STEPS, RIGHT, SCOPE, SCOPE_STEPS, SHOWN_ATTACK, SPRINT, SPRINT_COST, SPRINT_X,
+                         STOP, SWAP, SWAP_STEPS, THROW, THROW_STEPS, THROW_UP, TICK, VEIL_MOVING, VEIL_STEPS, VEIL_STILL)
 from .siege_map import KERB, LOW, WALL, WORKS
 
 HALF = math.sqrt(0.5)
@@ -88,7 +88,7 @@ def swap(s, loaded: bool = False) -> bool:
     n = len(s.guns)
     for i in range(n) if loaded else ((s.hold + 1) % n,):
         g = s.guns[i]
-        if i != s.hold and (not loaded or g.ammo or g.spare):
+        if i != s.hold and (not loaded or not g.w.melee and (g.ammo or g.spare)):
             s.stow()
             s.draw(i)
             s.reload, s.up = 0, SWAP_STEPS
@@ -111,6 +111,8 @@ def hands(s, keys: int, haven: bool) -> int:
         s.up -= 1
     if s.thrown > 0:
         s.thrown -= 1
+    if w.aim:  # he aims while he holds the trigger, and all the while he looks through the scope
+        s.aim = s.aim + 1 if (keys & FIRE or s.scope >= SCOPE_STEPS) and s.up <= 0 and s.reload <= 0 and not haven else 0
     if keys & SWAP and s.up <= 0 and swap(s):
         return 0
     if keys & THROW and s.grenades > 0 and s.thrown <= 0 and s.up <= 0 and not haven:
@@ -133,21 +135,50 @@ def hands(s, keys: int, haven: bool) -> int:
     if s.ammo <= 0:  # nothing left for this one
         swap(s, True)
         return 0
-    if s.cool > 1e-9:
+    if s.cool > 1e-9 or w.aim and s.aim < round(w.aim * TICK):
         return 0
     s.cool += 1 / w.rate  # what is left of a step isn't lost: 7 shots a second are 7
-    s.firing = 8
+    s.firing, s.aim = 8, 0
+    if w.melee:
+        return FIRED
     s.ammo -= 1
     if s.ammo <= 0 and s.spare:
         s.reload = round(w.reload * TICK)
     return FIRED
 
 
+def veil(s, keys: int) -> None:
+    """One step of invisibility. Nobody sees him once `veil` is at VEIL_STEPS. It takes FRESH energy to begin and costs some all the while; `shown`
+    steps after he attacked or was hit it begins again. Not with a capped speed, which is who carries something, and not with the scope up."""
+    if s.shown > 0:
+        s.shown -= 1
+    if not (keys & CLOAK and s.j.cloak and s.shown <= 0 and s.scope <= 0 and s.cap == math.inf and not s.tired and (s.veil or s.energy >= FRESH)):
+        s.veil = 0
+        return
+    s.veil = min(VEIL_STEPS, s.veil + 1)
+    s.energy -= VEIL_MOVING if s.vx or s.vy else VEIL_STILL
+    s.rest = REST_STEPS
+    if s.energy <= 1e-9:
+        s.energy, s.tired, s.veil = 0.0, True, 0
+
+
 def drive(m, s, keys: int, a: float) -> int:
     """One input of a soldier, all of it. What his hands did, from where he now stands."""
+    if keys & SCOPE and s.w.far and s.cap == math.inf and not m.is_haven(s.x, s.y):
+        s.scope = min(SCOPE_STEPS, s.scope + 1)
+    elif s.scope:
+        s.scope -= 1
+    if s.scope:  # on, or on its way: his feet stay where they are
+        keys &= ~(FWD | BACK | LEFT | RIGHT | SPRINT)
     top = s.j.top if s.firing <= 0 or s.w.slows == 1.0 else s.j.top * s.w.slows
+    if s.w.aim and keys & FIRE:
+        top *= AIM_SLOW
     move(m, s, keys, a, min(top * legs(s, keys), s.cap), s.load, s.r)
-    return hands(s, keys, m.is_haven(s.x, s.y))
+    did = hands(s, keys, m.is_haven(s.x, s.y))
+    if did:
+        s.shown, s.veil = SHOWN_ATTACK, 0
+    veil(s, keys)
+    return did
 
 
 def aims(w, a: float, n: int) -> list:

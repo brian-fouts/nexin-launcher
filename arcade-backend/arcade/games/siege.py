@@ -1,4 +1,4 @@
-"""Nexin Siege (docs/arcade/nexin-siege.md, docs/tech/nexin-siege.md). Plan steps 3 to 5: flags, riflemen, heavies, medics, a shop, and engineers.
+"""Nexin Siege (docs/arcade/nexin-siege.md, docs/tech/nexin-siege.md). Plan steps 3 to 6: flags, five classes, a shop, and what engineers build.
 
 People come with their squad from the launcher's lobby or alone in the middle of a match; bots in teams of their own fill up to the number
 the host picked and make room for people. Who is gone for AWAY_S has left the match: the soldier goes, what it did is kept, and its
@@ -168,9 +168,9 @@ class Game(BaseGame):
         return pid
 
     def _bot_job(self, team) -> str:
-        """A squad starts with a rifleman, then gets one heavy, one medic and one engineer, then riflemen."""
+        """A squad starts with a rifleman, then gets one each of the others, then riflemen."""
         have = [s.job for s in self.soldiers.values() if s.team == team]
-        lacks = [j for j in ("heavy", "medic", "engineer") if j not in have]
+        lacks = [j for j in ("heavy", "medic", "engineer", "infiltrator") if j not in have]
         return self.rng.choice(lacks) if have and lacks else "rifleman"
 
     def _bot_shop(self, b):
@@ -236,6 +236,8 @@ class Game(BaseGame):
         if s.hold != p.hold or [g.key for g in s.guns] != p.carried:
             s.reload = s.up = 0
             s.cool = 0.0
+        if act == "job":
+            s.plain()
         s.dress()
         return True
 
@@ -263,7 +265,7 @@ class Game(BaseGame):
     # ---------------------------------------------------------------- input
     def command(self, pid, msg):
         """{n: number of the first step, k: [keys per step], a: [facing per step], aspect}: one message for two steps (tech N5).
-        `d`: m to where it points.
+        `d`: m to where it points. `o`: m its view should go out through the scope.
         {act: "pad", to: number}: the safe area to come back in. {act: "buy" | "take" | "put" | "job", what}: see `shop`.
         {act: "place", what, x, y}: an engineer puts something down near there."""
         s = self.soldiers.get(pid)
@@ -290,6 +292,9 @@ class Game(BaseGame):
         far = msg.get("d")
         if type(far) in (int, float) and 0 <= far < 1000:
             s.reach = far
+        out = msg.get("o")
+        if type(out) in (int, float) and 0 <= out < 1000:
+            s.out = min(float(out), D.SCOPE_M)
         shape = msg.get("aspect")
         if type(shape) in (int, float) and 0.1 < shape < 10:
             s.half_w, s.half_h = view_half(shape)

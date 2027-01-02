@@ -7,12 +7,13 @@ there and kept until a wall near it changes, so people, bots and turrets all rea
 Grid (tech T4): what moves, by squares of 4 m, made anew each step. Everything that asks "who is near" asks here."""
 import math
 
-from .siege_data import VIEW_H_MAX, VIEW_MARGIN, VIEW_W_MAX
+from .siege_data import SCOPE_BLIND, VIEW_H_MAX, VIEW_MARGIN, VIEW_W_MAX
 from .siege_map import WALL
 
 FW, FH = math.ceil(VIEW_W_MAX + VIEW_MARGIN), math.ceil(VIEW_H_MAX + VIEW_MARGIN)  # a field reaches this many cells each way
 SPAN = 2 * FW + 1
 FIELDS_A_STEP = 8  # new fields a step, at most (T5); who has to wait knows of nobody new for that step
+FARS_MAX = 40  # places to look from through a scope, 10 KB each
 FIELDS_MAX = 6000  # kept, about 1.7 KB each
 
 
@@ -46,6 +47,43 @@ def _rays() -> list:
 RAYS = _rays()
 
 
+class Far:
+    """What is seen from one cell through a scope: as a field, but over the whole map, `far[y * size + x]`, each line worked out when somebody first
+    asks for it. Nothing within SCOPE_BLIND m."""
+    __slots__ = ("m", "cx", "cy", "known")
+
+    def __init__(self, m, cx: int, cy: int):
+        self.m, self.cx, self.cy = m, cx, cy
+        self.known = bytearray(b"\2" * (m.size * m.size))
+
+    def __getitem__(self, i: int) -> int:
+        k = self.known[i]
+        if k == 2:
+            k = self.known[i] = self._line(i % self.m.size - self.cx, i // self.m.size - self.cy)
+        return k
+
+    def _line(self, dx: int, dy: int) -> int:
+        if dx * dx + dy * dy < SCOPE_BLIND * SCOPE_BLIND:
+            return 0
+        n, cells, ax, ay = self.m.size, self.m.cells, abs(dx), abs(dy)
+        sx, sy, at, end = 1 if dx > 0 else -1, n if dy > 0 else -n, self.cy * n + self.cx, (self.cy + dy) * n + self.cx + dx
+        a, b = ay, ax  # as in _rays: the next border crossed, sideways at a, up or down at b
+        while True:
+            if ax and (not ay or a <= b):
+                at += sx
+                if ay and a == b:
+                    at += sy
+                    b += 2 * ax
+                a += 2 * ay
+            else:
+                at += sy
+                b += 2 * ax
+            if at == end:
+                return 1
+            if cells[at] == WALL:
+                return 0
+
+
 class Sight:
     def __init__(self, m):
         self.m, self.n = m, m.size
@@ -54,6 +92,7 @@ class Sight:
         for y in range(self.n):
             self.rows[y + FH] = sum(1 << (x + FW) for x in range(self.n) if m.cells[y * self.n + x] == WALL)
         self.fields: dict = {}
+        self.fars: dict = {}  # cell -> Far
         self.left = FIELDS_A_STEP
         self.made = 0
 
@@ -79,6 +118,16 @@ class Sight:
             self.made += 1
         return f
 
+    def far(self, cx: int, cy: int) -> Far:
+        """The same through a scope."""
+        k = cy * self.n + cx
+        f = self.fars.get(k)
+        if f is None:
+            if len(self.fars) >= FARS_MAX:
+                del self.fars[next(iter(self.fars))]
+            f = self.fars[k] = Far(self.m, cx, cy)
+        return f
+
     def sees(self, x: float, y: float, tx: float, ty: float) -> bool:
         """Is nothing between these two spots, as far as a field reaches."""
         cx, cy = int(x), int(y)
@@ -92,6 +141,7 @@ class Sight:
         """A wall came or went here: the fields that reach it are worked out again when asked for."""
         bit = 1 << (cx + FW)
         self.rows[cy + FH] = self.rows[cy + FH] | bit if blocks else self.rows[cy + FH] & ~bit
+        self.fars.clear()
         n = self.n
         for k in [k for k in self.fields if abs(k % n - cx) <= FW and abs(k // n - cy) <= FH]:
             del self.fields[k]
