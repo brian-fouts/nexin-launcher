@@ -74,15 +74,20 @@ describe("what V does", () => {
     expect(offer([told(1, 30, 33.8)], 30, 32)).toMatchObject({ what: "board", seat: 0 }); expect(offer([told(1, 30, 33.8, { ours: 0, seats: [0, 9] })], 30, 32)).toEqual({ what: "taken" });
     expect(offer([told(1, 30, 33.8, { seats: [9, 0] })], 30, 32)).toMatchObject({ what: "board", seat: 1 });
   });
+  it("leaves an enemy's unfinished one alone until they do", () => {
+    const at = (ours: number) => { const c = new Cars(map(), BAYS); c.told(0, [told(1, 6.5, 50.5, { a: -Math.PI / 2, done: 12, paid: 200, ours })], -1, 0); return [c.offer(8.6, 50)?.what, !!c.job(8.6, 50)]; };
+    expect(at(1)).toEqual(["pay", true]); expect(at(0)).toEqual(["owned", false]); expect(at(-1)).toEqual(["pay", true]);
+  });
   it("says so in the status box, for who builds and who doesn't", () => {
     const s: Self = { player: true, alive: true, back: 0, pad: 0, haven: false, carries: 0, health: 100, ammo: 30, reload: 0, cls: "Engineer", most: 100, kg: 20, limit: 35, money: 400, set: 0, heal: 0, builds: true };
     const say = (o: Partial<Self>) => { const t = statusOf({ ...s, ...o }, 30); expect(t.title.length, t.title).toBeLessThan(38); expect(t.text.length, t.text).toBeLessThan(76); return `${t.title}. ${t.text}`; };
     for (const free of [true, false]) { const t = statusOf({ ...s, ride: { seat: 0, free } } as Self, 30).text; expect(t).toMatch(/V: get out$/); expect(t.length, "the way out must fit at 1280").toBeLessThan(50); }
     expect(say({ car: { what: "start" } })).toBe("Workshop. V starts an armoured car. It costs 800, paid in parts"); expect(say({ car: { what: "start" }, builds: false })).toContain("An engineer can build");
     expect(say({ car: { what: "pay", paid: 200, done: 0.1 }, job: { name: CAR.name, done: 0.1, health: 0.5 } })).toBe("Hold E to build: armoured car 10%. V pays 200 of the 600 left. It is built as far as it is paid");
+    expect(say({ car: { what: "owned", done: 0.1 } })).toBe("An enemy's armoured car: 10%. Left alone for 10 s, an engineer can take it over");
     expect(say({ car: { what: "pay", paid: 200, done: 0.25 } })).toContain("200 of 800 paid"); expect(say({ car: { what: "pay", paid: 800, done: 0.5 }, builds: false })).toBe("Armoured car: 50% built. An engineer has to build it");
     expect(say({ car: { what: "board", seat: 0, health: 1 } })).toContain("V: get in and drive"); expect(say({ ride: { seat: 0, health: 1, free: true } })).toContain("Q: to the gun"); expect(say({ ride: { seat: 1, health: 1, free: false } })).not.toContain("Q:");
-    for (const w of ["engineer", "cars", "car", "bay", "money", "paid", "full", "theirs", "flag", "far", "lane"]) expect(whyNot(w)).not.toBe(whyNot("?"));
+    for (const w of ["engineer", "cars", "car", "bay", "money", "paid", "owned", "full", "theirs", "flag", "far", "lane"]) expect(whyNot(w)).not.toBe(whyNot("?"));
     expect(payLine("car", 150)).toBe("Built a car: +150"); const p = (n: number) => ({ n, name: `P${n}`, team: n, bot: false, kills: 0, deaths: 0 }); expect(killLine(p(1), p(2), 1, 1, "ran")!.text).toBe("You ran over P2");
   });
 });

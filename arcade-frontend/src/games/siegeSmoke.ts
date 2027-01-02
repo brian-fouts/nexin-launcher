@@ -4,7 +4,7 @@ import { WALL, type SiegeMap } from "./siegeMapLogic";
 
 /** steps a smoke grenade takes to open, steps its cloud stays and grows, its radius, and m of it that anybody sees through */
 export const SMOKE_FUSE = 35, SMOKE_STEPS = 300, SMOKE_GROWS = 30, SMOKE_R = 3.5, SMOKE_SEES = 2;
-const WAYS = 64, STEP = 0.1, LOOK = 0.25, TAU = Math.PI * 2;
+const WAYS = 64, STEP = 0.1, LOOK = 0.5, TAU = Math.PI * 2;
 
 export class Cloud {
   r = 0; readonly ways: number[] = []; private walled = false;
@@ -61,6 +61,7 @@ export class Smokes {
   told(rows: readonly number[][] | undefined, ack: number, lead: number): Kept[] {
     const fresh: Kept[] = [];
     for (const [id, x, y, age, n = -1] of rows ?? []) {
+      const had = this.list.find((q) => q.id === id); if (had) { had.c.grow(Math.max(0, age + lead - had.c.age)); continue; } // it makes room for another
       const own = n >= 0 ? this.list.find((q) => q.n === n && !q.id) : undefined, u = x / 100, v = y / 100;
       if (own && Math.hypot(own.c.x - u, own.c.y - v) < 0.1) { own.id = id; continue; }
       const c = new Cloud(this.m, u, v, age + lead);

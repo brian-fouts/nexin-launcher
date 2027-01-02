@@ -109,6 +109,21 @@ class Eyes:
             and not (self.clouds and hidden(self.clouds, self.x, self.y, x, y))
 
 
+    def again(self, x: float, y: float, dim: dict, key: int, now: int, keep: int) -> bool:
+        """`sees`, for a page that asks for the same thing in every update: that smoke hides it still holds for its next updates, `keep` with this one.
+        Never that it is seen, or that no wall is between."""
+        if not self.open(x, y):
+            return False
+        if not self.clouds:
+            return True
+        if dim.get(key, 0) > now:
+            return False
+        if hidden(self.clouds, self.x, self.y, x, y):
+            dim[key] = now + keep
+            return False
+        return True
+
+
 class Sight:
     def __init__(self, m):
         self.m, self.n = m, m.size

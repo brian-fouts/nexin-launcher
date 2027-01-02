@@ -10,13 +10,14 @@ from .siege_map import WALL
 WAYS = 64  # the cloud's outline, as a blast's: so many directions, each as far as the first wall
 STEP = 0.1  # m from one look along a way to the next
 TURN = WAYS / math.tau
-LOOK = 0.25  # m between two places asked for on a line of sight
+LOOK = 0.5  # m between two places asked for on a line of sight
 
 
 class Cloud:
     def __init__(self, id_: int, x: float, y: float, m, by=None, n: int = -1):
         self.id, self.x, self.y, self.by, self.n = id_, x, y, by, n  # `n`: the input it was thrown on, for the page of who threw it
         self.age = 0  # steps
+        self.cut = False  # it makes room for another: it drifts apart early
         self.ways = [_open(m, x, y, math.cos(i / WAYS * math.tau), math.sin(i / WAYS * math.tau)) for i in range(WAYS)]
         self.walled = min(self.ways) < D.SMOKE_R
         self.near = [min(d, self.ways[(i + 1) % WAYS]) ** 2 for i, d in enumerate(self.ways)]  # how far it holds for sure between two ways, squared
@@ -26,6 +27,10 @@ class Cloud:
     def size(self) -> float:
         """Its radius now: it grows evenly."""
         return D.SMOKE_R * min(1.0, self.age / D.SMOKE_GROWS)
+
+    def make_room(self) -> None:
+        self.cut, self.age = True, max(self.age, D.SMOKE_STEPS - D.SMOKE_GOES)
+        self.r = self.size()
 
     def holds(self, x: float, y: float) -> bool:
         """Is this place in the smoke? It gets round no wall."""
@@ -106,6 +111,12 @@ def hidden(clouds, x: float, y: float, tx: float, ty: float) -> bool:
         long = (b - a) * m
         n = math.ceil(long / LOOK) or 1
         piece, sure, near = long / n, c.sure, c.near
+        across = (c.x - x) * dy - (c.y - y) * dx
+        core = sure - across * across / ll
+        if core > 0:  # through its middle, which no wall cuts: of the places asked for there, one less than fit are held for sure
+            t, half = ((c.x - x) * dx + (c.y - y) * dy) / ll, math.sqrt(core) / m
+            if min(b, t + half) - max(a, t - half) > (most + piece) / m:
+                return True
         u, v, ux, uy = x + dx * a - c.x, y + dy * a - c.y, dx * (b - a) / n, dy * (b - a) / n
         u, v = u + ux / 2, v + uy / 2
         for _ in range(n):

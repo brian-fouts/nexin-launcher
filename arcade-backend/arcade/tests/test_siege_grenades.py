@@ -47,10 +47,25 @@ def view(g, pid, v=None):
 def test_the_worked_examples_land_as_the_numbers_say():
     """(thrower, where he points, where it lands): balance doc, "Bank shots"."""
     m = siege_map.load("cinder-basin")
-    for (x, y), (tx, ty), at in (((45.5, 40.5), (52.2, 46.5), (45.8, 46.5)), ((39.5, 51.5), (48.5, 50.9), (43.5, 50.9)), ((43.5, 55.5), (46.1, 60.9), (46.1, 53.1))):
+    for (x, y), (tx, ty), at in (((45.5, 40.5), (52.2, 46.5), (45.8, 46.5)), ((39.5, 51.5), (48.5, 50.9), (43.5, 50.9)), ((43.5, 55.5), (48.5, 61.1), (48.5, 52.9))):
         a, d = math.atan2(ty - y, tx - x), math.hypot(tx - x, ty - y)
         got = lands(m, x, y, a, d)
         assert got == pytest.approx(at, abs=0.11) and got == lands(m, x, y, a, d)
+
+
+def test_the_examples_hurt_who_cannot_see_it_coming():
+    for (x, y), (px, py), (tx, ty), hurt in (((45.5, 40.5), (52.2, 46.5), (43.5, 45.5), 32), ((39.5, 51.5), (48.5, 50.9), (42.5, 48.5), 31), ((43.5, 55.5), (48.5, 61.1), (48.5, 52.0), 53)):
+        g = game(2, teams=[0, 1])
+        a, b = put(g, "p1", x, y), put(g, "p2", tx, ty)
+        b.armour = 1.0
+        assert not g.field.sight.sees(x, y, tx, ty)
+        toss(g, a, x, y, px, py)
+        for _ in range(60):
+            put(g, "p2", tx, ty)
+            if not g.field.lobs:
+                break
+            steps(g)
+        assert 100 - b.hp == pytest.approx(hurt, abs=2)
 
 
 def test_a_wall_is_a_mirror_and_running_adds_nothing():
@@ -281,6 +296,21 @@ def test_charges_come_back_with_a_new_life_only():
     assert a.pulses == 1
 
 
+def test_another_class_gives_no_charge_back():
+    g = game(2)
+    a = put(g, "p1", 80.0, 20.5)
+    assert g.shop(a, "job", "heavy") and a.pulses == 2
+    a.pulses = 0
+    for job, n in (("medic", 0), ("heavy", 0), ("rifleman", 0)):
+        assert g.shop(a, "job", job) and a.pulses == n
+    a.fresh()
+    a.pulses = 0  # one used
+    assert g.shop(a, "job", "heavy") and a.pulses == 1 and g.shop(a, "job", "medic") and a.pulses == 0
+    assert g.shop(a, "job", "heavy") and a.pulses == 1
+    a.fresh()
+    assert a.pulses == 2
+
+
 def test_an_enemy_can_fling_it_once_more():
     g = game(2)
     a, b = put(g, "p1", 46, Y), put(g, "p2", 50, Y)
@@ -348,7 +378,7 @@ def test_a_bot_throws_round_a_corner_at_where_it_saw_somebody_and_never_near_its
     b = brain(g, "p1")
     b.skill = {**b.skill, "corners": 1.0}
     b.miss, banked, straight = 0.0, 0, 0
-    for (x, y), (tx, ty) in (((45.5, 40.5), (43.5, 45.5)), ((39.5, 51.5), (42.5, 48.5)), ((43.5, 55.5), (47.5, 52.5)), ((46.0, 56.5), (52.0, 56.5))):
+    for (x, y), (tx, ty) in (((45.5, 40.5), (43.5, 45.5)), ((39.5, 51.5), (42.5, 48.5)), ((43.5, 55.5), (48.5, 52.0)), ((46.0, 56.5), (52.0, 56.5))):
         s = put(g, "p1", x, y)
         mate = put(g, "p3", 5, 95)
         for sure in (False, True):
@@ -407,15 +437,46 @@ def test_a_page_is_told_which_grenade_somebody_throws():
         hold(g, "p1", 0, 0.0, 20)
 
 
-def test_the_oldest_cloud_makes_room():
-    g = game(2)
-    a = put(g, "p1", 46, Y)
-    for _ in range(D.SMOKES_MAX):
-        cloud(g, 50, Y, a, 50)
-    first = g.field.clouds[0]
-    toss(g, a, 50, Y, 51, Y, D.SMOKE).left = 1
+def test_the_oldest_cloud_makes_room_and_its_page_sees_it_go():
+    """Two of each thrower, eight of all: the oldest drifts apart, on every page that knows of it."""
+    g = game(6)
+    men = [put(g, f"p{i}", 46, Y) for i in range(1, 7)]
+    v = Viewer("p1")
+    a, b = cloud(g, 50, Y, men[0], 50), cloud(g, 51, Y, men[0], 40)
+    assert [r[3] for r in view(g, "p1", v)["o"]] == [50, 40]
+    toss(g, men[0], 50, Y, 51, Y, D.SMOKE).left = 1
     steps(g)
-    assert len(g.field.clouds) == D.SMOKES_MAX and first not in g.field.clouds
+    told = view(g, "p1", v)["o"]
+    assert a.cut and not b.cut and [r[3] for r in told if r[0] == v.smoke[a.id]] == [a.age] and a.age >= D.SMOKE_STEPS - D.SMOKE_GOES
+    steps(g)
+    assert not [r for r in view(g, "p1", v).get("o", []) if r[0] == v.smoke[a.id]]  # told once
+    steps(g, D.SMOKE_GOES)
+    assert a not in g.field.clouds and b in g.field.clouds
+    g.field.clouds.clear()
+    of = [cloud(g, 50, Y, men[1 + i // 2], 90 - i) for i in range(D.SMOKES_MAX)]
+    toss(g, men[0], 50, Y, 51, Y, D.SMOKE).left = 1
+    steps(g)
+    assert [c.cut for c in of] == [True] + [False] * (D.SMOKES_MAX - 1)
+
+
+def test_a_page_asks_again_soon_whether_smoke_still_hides_him():
+    """The answer `hidden` is used for one more update of a body: never `seen`, and nothing once the smoke is gone."""
+    g = game(2)
+    put(g, "p1", 46, Y)
+    b = put(g, "p2", 54, Y)
+    v, c = Viewer("p1"), cloud(g, 50, Y)
+
+    def shown():
+        steps(g)
+        v.confirm(v.seq)
+        return "e" in view(g, "p1", v)
+    assert not shown()
+    c.x = 50 + 30
+    assert not shown() and shown()
+    c.x = 50
+    assert not shown()  # at once
+    g.field.clouds.clear()
+    assert shown() and not v.dim and b.alive
 
 
 def test_shots_of_a_shotgun_are_all_flung():

@@ -55,9 +55,9 @@ describe("what you have and what the shop sells", () => {
     expect(cards(stock("rifleman", { bought: ["battle"], left: ["battle"] }))[0].find((c) => c.key === "battle")).toMatchObject({ state: "yours", adds: -1 }); // the other large gun stays behind
   });
   it("sells an engineer what he builds, and nobody else", () => {
-    const more = cards(stock("engineer"))[1]; expect(more.slice(-4).map((c) => [c.key, c.name, c.tag, c.adds])).toEqual([["turret-gun", "Gun turret x1", "120", 10], ["turret-rocket", "Rocket turret x0", "200", 14], ["barricade", "Barricade x0", "30", 4], ["sensor", "Sensor x0", "100", 6]]);
+    const more = cards(stock("engineer"))[1]; expect(more.slice(-4).map((c) => [c.key, c.name, c.tag, c.adds])).toEqual([["turret-gun", "Gun turret x1", "120", 10], ["turret-rocket", "Rocket turret x0", "200", 14], ["barricade", "Barricade x0", "30", 2], ["sensor", "Sensor x0", "100", 6]]);
     for (const k of ["rifleman", "heavy", "medic", "infiltrator"] as const) expect(cards(stock(k)).flat().some((c) => /turret|barricade|sensor/.test(c.key))).toBe(false);
-    expect(inWords(stock("engineer").ready()!.keys)).toBe("Combat armour"); // with two free grenades on him the barricade would put him over his limit
+    expect(inWords(stock("engineer").ready()!.keys)).toBe("Combat armour, barricade"); // exactly his limit
   });
   it("gives an infiltrator his blade, which is never for sale, and the plasma sniper within his limit", () => {
     const p = stock("infiltrator"), [guns] = cards(p); expect(guns.map((c) => [c.key, c.state])).toEqual([["smg", "on"], ["shotgun", "buy"], ["plasma", "poor"], ["blade", "on"], ["plasma-carbine", "buy"], ["vest", "buy"], ["combat", "buy"], ["plate", "buy"]].map(([k, s]) => [k, p.money >= priceOf(k) || s !== "buy" ? s : "poor"]));

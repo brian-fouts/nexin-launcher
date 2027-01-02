@@ -65,6 +65,7 @@ class Soldier(Body):
         self.reach = D.LOB_REACH  # m to where it points: as far as a grenade is thrown
         self.cool = self.away = 0.0
         self.pulses = self.pushed = 0
+        self.pulsed = self.granted = 0  # charges used in this life as another class; those he got as this one
         self.reload = self.up = self.rest = self.thrown = self.scope = self.veil = self.shown = self.aim = 0  # steps (siege_move.py)
         self.out, self.ox, self.oy = 0.0, 0.0, 0.0  # m his view should go out through the scope, and where its middle is now, from him
         self.gaze = 0.0  # the way he looked, for the shimmer only: it turns no faster than a person looks round
@@ -96,7 +97,8 @@ class Soldier(Body):
         self.dress()
         self.hp, self.energy, self.rest, self.tired, self.up, self.reload, self.thrown = self.j.health, D.ENERGY, 0, False, 0, 0, 0
         self.heal = self.kitting = 0
-        self.pulses, self.pushed = self.j.pulses, 0
+        self.pulses = self.granted = self.j.pulses
+        self.pulsed = self.pushed = 0
         self.plain()
         self.wound = 0.0
         self.harm.clear()
@@ -117,7 +119,8 @@ class Soldier(Body):
         """What is in the pack changed: what it can do, its looks and its weight follow."""
         p = self.pack
         if self.job != p.job:  # of this he has what the new class has
-            self.pulses = p.j.pulses
+            self.pulsed += self.granted - self.pulses  # what he used in this life stays used, whichever class he was
+            self.pulses = self.granted = max(0, p.j.pulses - self.pulsed)
         self.job, self.j = p.job, p.j
         self.r, self.hp = self.j.r, min(self.hp, self.j.health)
         self.armour = D.ARMOUR[p.armour].lets if p.armour else 1.0
@@ -465,7 +468,7 @@ class Field:
     def _supply(self, s: Soldier):
         """In a safe area the start kit's things are filled up, and what needs no ammo."""
         s.stow()
-        s.pack.out = sum(b.key == "turret-gun" for b in self.works.mine(s, "turret")) if s.j.builds else 0
+        s.pack.out = sum(b.key == "turret-gun" for b in self.works.mine(s, "turret"))
         if s.reload <= 0 and s.pack.short():
             s.pack.refill()
             s.dress()
@@ -635,8 +638,12 @@ class Field:
             if lob(self.m, q):
                 live.append(q)
             elif q.w is D.SMOKE:
-                if len(self.clouds) >= D.SMOKES_MAX:
-                    del self.clouds[0]
+                lasting = [c for c in self.clouds if not c.cut]
+                his = [c for c in lasting if c.by is q.by]
+                if len(his) >= D.SMOKES_EACH:
+                    his[0].make_room()
+                elif len(lasting) >= D.SMOKES_MAX:
+                    lasting[0].make_room()
                 self.clouds.append(Cloud(self.next_id(), q.x, q.y, self.m, q.by, q.n))
             else:
                 self._boom(q, dead)

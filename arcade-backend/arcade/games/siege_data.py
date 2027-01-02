@@ -53,7 +53,8 @@ AIM_SLOW = 0.4  # top speed while he aims a gun that wants aiming, without its s
 LOB_REACH, LOB_NEAR, LOB_FLY, LOB_FUSE, LOB_BOUNCE = 10.0, 1.0, 30, 45, 1.0  # a wall is a mirror: it takes no speed
 # smoke (step 6c): steps until the can opens (it has lain still for 0.15 s then); the cloud's radius, its life and how long it grows, steps; m anybody sees
 # through at most; health it takes from whoever stands in it, every SMOKE_EVERY steps, whatever he wears; clouds at once
-SMOKE_FUSE, SMOKE_R, SMOKE_STEPS, SMOKE_GROWS, SMOKE_SEES, SMOKE_HURTS, SMOKE_EVERY, SMOKES_MAX = 35, 3.5, 300, 30, 2.0, 4.0, 15, 24
+SMOKE_FUSE, SMOKE_R, SMOKE_STEPS, SMOKE_GROWS, SMOKE_SEES, SMOKE_HURTS, SMOKE_EVERY, SMOKES_MAX = 35, 3.5, 300, 30, 2.0, 4.0, 15, 8
+SMOKES_EACH, SMOKE_GOES = 2, 30  # clouds of one thrower at a time; steps in which one that makes room drifts apart
 # the repelling pulse (step 6c): m from his edge, all round, steps it works; steps from one to the next, and until the gun is up again after one; m/s and
 # steps a grenade flies that it flings away (a shot keeps its own speed and gets its full reach again)
 PULSE_R, PULSE_STEPS, PULSE_GAP, PULSE_UP, PULSE_V, PULSE_FLY = 3.0, 6, 15, 9, 12.0, 15
@@ -243,9 +244,9 @@ STACK_MAX = 12  # of one thing you can have
 # over the limit with all of it. 0: that stays behind. A third word: of the sets with the same one you choose, and have one of them.
 SETS = {
     "rifleman": (("Ready to go", {"combat": 1, "grenade": 5, "medkit": 1}), ("More punch", {"battle": 1}, "gun"), ("Never runs dry", {"plasma-rifle": 1}, "gun"), ("Close quarters", {"shotgun": 1})),
-    "heavy": (("Ready to go", {"launcher": 1}), ("More rockets", {"rocket": 4})),
-    "medic": (("Ready to go", {"combat": 1, "medkit": 3, "smoke": 2}), ("Close quarters", {"shotgun": 1})),
-    "engineer": (("Ready to go", {"combat": 1, "barricade": 1}), ("Find the invisible", {"sensor": 1}), ("Another turret", {"turret-gun": 1}), ("Close quarters", {"shotgun": 1})),
+    "heavy": (("Ready to go", {"launcher": 1}), ("More rockets", {"rocket": 3})),
+    "medic": (("Ready to go", {"combat": 1, "medkit": 3, "smoke": 2}), ("Close quarters", {"smg": 0, "shotgun": 1})),
+    "engineer": (("Ready to go", {"combat": 1, "barricade": 1}), ("Find the invisible", {"sensor": 1}, "build"), ("Another turret", {"turret-gun": 1}, "build"), ("Close quarters", {"shotgun": 1})),
     "infiltrator": (("Ready to go", {"smoke": 1, "medkit": 1}), ("Shoot from afar", {"smg": 0, "plasma": 1})),
 }
 
@@ -268,7 +269,7 @@ POST_R = 0.45  # m: a turret, for who shoots at it
 BUILDS = {
     "turret-gun": Build(1, "Gun turret", "turret", 120, 10, 8, 250, 1, 2, 4, 30, 60, 12.0, TURRET_GUN, 7.0, line="Hits people, 10 m"),
     "turret-rocket": Build(2, "Rocket turret", "turret", 200, 14, 12, 250, 1, 2, 4, 30, 60, 12.0, TURRET_ROCKET, 8.0, True, line="Breaks turrets, 13 m"),
-    "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 150, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
+    "barricade": Build(3, "Barricade", "barricade", 30, 2, 3, 150, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
     "sensor": Build(4, "Sensor", "sensor", 100, 6, 5, 80, 1, 1, 2, 25, 40, 8.0, sense=7.5, line="Finds the invisible"),
 }
 CAR_GUN = Weapon(15, 12, 6, 11, 12, 1, 1 << 30, 0.0, name="Car gun")

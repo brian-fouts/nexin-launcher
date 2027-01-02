@@ -10,13 +10,13 @@ const mix = (a: number, b: number, k: number): number => a + Math.atan2(Math.sin
 export interface CarSeen {
   id: number; ours: boolean; /** as the server told of it last */ x: number; y: number; a: number; gun: number;
   /** 0 to 1; money paid for it; 0 to 1 */
-  done: number; paid: number; health: number;
+  done: number; paid: number; health: number; /** an enemy's unfinished one that they left alone */ left: boolean;
   /** who steers, and who is at its gun (0: nobody) */
   seats: [number, number];
   way: { s: number; x: number; y: number; a: number }[]; lost: boolean; ghost: boolean;
 }
 /** What V does here. */
-export type CarOffer = { what: "board"; seat: 0 | 1; health: number } | { what: "taken" } | { what: "pay"; paid: number; done: number } | { what: "start" };
+export type CarOffer = { what: "board"; seat: 0 | 1; health: number } | { what: "taken" } | { what: "pay"; paid: number; done: number } | { what: "owned"; done: number } | { what: "start" };
 
 export class Cars {
   readonly all = new Map<number, CarSeen>();
@@ -31,7 +31,7 @@ export class Cars {
       now.add(id);
       const on = was && end && !was.ghost && s - end.s <= GAP && Math.hypot(x - end.x, y - end.y) < FAR ? was : undefined, way = on ? on.way : [];
       if (!on || s > end!.s) way.push({ s, x, y, a }); if (way.length > 12) way.shift();
-      this.all.set(id, { id, ours: ours > 0, x, y, a, gun: cg / 100, done: done / 100, paid, health: health / 100, seats: [driver, gunner], way, lost: false, ghost: false });
+      this.all.set(id, { id, ours: ours > 0, x, y, a, gun: cg / 100, done: done / 100, left: ours < 0, paid, health: health / 100, seats: [driver, gunner], way, lost: false, ghost: false });
     }
     for (const c of this.all.values()) if (!now.has(c.id)) { if (c.ours) { this.all.delete(c.id); gone.push(c.id); } else { c.lost = true; this.fade(c, clock); } }
     this.m.cars = [...this.all.values()].filter((c) => c.id !== mine);
@@ -69,9 +69,9 @@ export class Cars {
   offer(x: number, y: number): CarOffer | null {
     const c = this.near(x, y, CARS.door, (q) => q.done >= 1);
     if (c) { const i = c.seats.indexOf(0); return i < 0 || (!c.ours && c.seats.some((n) => n)) ? { what: "taken" } : { what: "board", seat: i as 0 | 1, health: c.health }; }
-    const f = this.near(x, y, CARS.reach, (q) => q.done < 1); if (f) return { what: "pay", paid: f.paid, done: f.done };
+    const f = this.near(x, y, CARS.reach, (q) => q.done < 1); if (f && !f.ours && !f.left) return { what: "owned", done: f.done }; if (f) return { what: "pay", paid: f.paid, done: f.done };
     return this.bays.some(([bx, by]) => gap({ x: bx, y: by, a: -Math.PI / 2 }, x, y) <= CARS.reach) ? { what: "start" } : null;
   }
   /** The one an engineer's tool would work on from here. */
-  job(x: number, y: number): CarSeen | undefined { return this.near(x, y, CARS.reach, (c) => (c.done < 1 ? c.done < c.paid / CAR.price - 0.005 : c.ours && c.health < 1)); }
+  job(x: number, y: number): CarSeen | undefined { return this.near(x, y, CARS.reach, (c) => (c.done < 1 ? (c.ours || c.left) && c.done < c.paid / CAR.price - 0.005 : c.ours && c.health < 1)); }
 }

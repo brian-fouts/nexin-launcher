@@ -327,7 +327,7 @@ Owner's words: [Owner answers](#owner-answers), 2027-01-02. Numbers and sums: ba
 6. In 24 bot matches: grenades 20 to 30% of the kills, smoke at most 5% of that; 50 to 85% of the damage to built things by frags; own-side kills under 5%; a finished turret
    with an enemy in its reach takes 120 health from enemies on average (one man), and teams hold a flag at least 1.2 times as long with a turret within 12 m as without.
 
-**Who makes what:** game-dev all numbers, sight through smoke, the pulse, bots, texts. Artist: as the art guide says, its bench values hold (3.5 m, 10 s, 1 s, 2 m; 3 m all round). cto: cost of sight through clouds; 24 clouds at most, the oldest goes first.
+**Who makes what:** game-dev all numbers, sight through smoke, the pulse, bots, texts. Artist: as the art guide says, its bench values hold (3.5 m, 10 s, 1 s, 2 m; 3 m all round). cto: cost of sight through clouds; 8 clouds at most, 2 of one thrower; the oldest drifts apart first.
 If the art takes longer, the frag's numbers and the damage to built things can go live first.
 
 ## Rules: no eyes in the back (step 6c2)
@@ -870,7 +870,6 @@ None of these holds up the first steps.
 | 56 | **How much you see** | 220 degrees, for every class; eyes turn at most 460 degrees a second; walking is heard within 3 m, sprinting within 10 |
 | 57 | **Whose eyes you share** | the whole team's, its turrets' and crews', within your own screen; not the shimmer, not the dead |
 | 58 | **The scope's 3 screens** | 117 m in every direction; the shot reaches as far, at 26 m/s through the scope; the cursor at the edge moves the view |
-| 59 | **Two sets that no longer fit** (step 6c) | the free grenades made the kits heavier: the engineer's first button leaves out the barricade, the medic's second (shotgun) never shows. Nothing is over the limit. The designer may take 2 kg off somewhere | when he has played |
 
 ## Plan v1
 
@@ -1054,9 +1053,10 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 - **How the pulse stays fair at 180 ms:** your page shows every shot where it will be when it can reach you. So what lies within 3 m of your edge on your screen is what is within it on the server when your press counts. What only just came into
   view is shown a little late: at the press the server therefore also counts what was within reach in the last 0.13 s. Played at 180 ms: a frag thrown from 7 m, flung back, killed who threw it, and the kill paid 100.
 - **HUD:** the same six boxes; two are split in half. Charges are slots under the pulse's picture. In smoke the status box says so. The log says when somebody killed his own side, and that pays nothing.
-- **Shop:** six of each grenade at most. Everybody's start kit is 1 to 2 kg heavier (17, 33, 19, 27, 12 kg). So an engineer's first button no longer fits the barricade (37 of 35 kg), and a medic's never offers the shotgun: see decision 59.
+- **Shop:** six of each grenade at most. Everybody's start kit is 1 to 2 kg heavier (17, 33, 19, 27, 12 kg). So a barricade weighs 2 kg now (the engineer's first set is exactly 35 of 35), and the medic leaves the submachine gun behind for the shotgun (designer). The heavy's second set names 3 rockets, as many as fit. An engineer chooses between another turret and a sensor: the turret could never show before.
+- **Nothing free twice in a life:** another class and back gives no used pulse again, and no second free turret while his stands. Grenades and medkits of the start kit come back in every safe area anyway.
 - **Measured:** of 50 random hidden places behind doorways 32 to 34% can be hit off a wall with 8 degrees to spare (two draws). Every gun with bullets needs over 20 s to break a turret, reloads included. In 24 bot matches of 5 minutes (1671 kills) frags made 22% of the kills and smoke 4%;
-  4.4% were on his own side, himself included. Frags did 60 to 82% of the harm to built things, more than the 40 to 60% aimed for: bots hardly bring rockets. Whether every turret still helps its side was not measured.
+  4.4% were on his own side, himself included. Frags did 60 to 82% of the harm to built things, within the 50 to 85% aimed for (designer). Whether every turret still helps its side was not measured.
 - **Bots** throw as the rules say, out of what they saw. They walk out of smoke, wait outside it, and answer the one big thing with their pulse, later than a quick person would.
 
 ### Main risks

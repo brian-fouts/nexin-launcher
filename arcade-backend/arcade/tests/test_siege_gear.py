@@ -4,6 +4,7 @@ import asyncio
 import copy
 import json
 import random
+from types import SimpleNamespace
 
 import pytest
 from prometheus_client import REGISTRY
@@ -282,6 +283,20 @@ def test_the_free_turret_waits_until_he_can_carry_it():
     assert s.pack.count("turret-gun") == 0  # one a life
 
 
+def test_another_class_gives_no_second_free_turret():
+    g, s = shopper("engineer")
+    b = next(iter(D.BUILDS))
+    assert b == "turret-gun" and s.pack.count(b) == 1
+    s.pack.use(b)
+    g.field.works.all[999] = SimpleNamespace(id=999, by=s, b=D.BUILDS[b], key=b)
+    g.field._supply(s)
+    assert s.pack.count(b) == 0
+    assert g.shop(s, "job", "medic")
+    g.field._supply(s)
+    assert g.shop(s, "job", "engineer") and s.pack.count(b) == 0
+    del g.field.works.all[999]
+
+
 def test_what_you_leave_behind_does_not_come_back_by_itself():
     g, s = shopper()
     assert all(g.shop(s, "put", "grenade") for _ in range(3)) and g.shop(s, "put", "ammo-rifle")
@@ -291,6 +306,37 @@ def test_what_you_leave_behind_does_not_come_back_by_itself():
     s.spare = 30
     assert s.pack.lacks() == [] or s.pack.weight() and (s.stow() or s.pack.lacks() == ["ammo-rifle"] * 2)
     assert g.shop(s, "buy", "grenade") and s.grenades == 1
+
+
+USED = (*D.BUILDS, "grenade", "smoke", "smg")  # what he puts down, throws or leaves behind
+
+
+@pytest.mark.parametrize("job", D.JOBS)
+def test_every_set_shows_and_holds_all_it_names(job):
+    """Its button comes up for somebody who buys what is offered, builds, throws and leaves his small gun behind, and one click gives him all of it."""
+    named, todo, been = {name: want for name, want, _ in sets(job)}, [()], set()
+    held = set()
+    while todo and held != set(named):
+        way = todo.pop(0)
+        g, s = shopper(job)
+        p = s.pack
+        for what in way:  # again from the start: a pack can't be copied
+            p.money = 9999.0
+            if what in USED:
+                assert g.shop(s, "put", what)
+            else:
+                g.shop(s, "buy", dict(p.offers())[what])
+                want = named[what]
+                if all(p.count(k) >= n if n else not p.count(k) for k, n in want.items()):
+                    held.add(what)
+        assert p.weight() <= p.j.limit + 1e-6
+        p.money = 9999.0
+        state = json.dumps([p.told(), p.grenades, p.smokes, p.kits])
+        if state in been:
+            continue
+        been.add(state)
+        todo += [(*way, name) for name, _ in p.offers() if name in named] + [(*way, k) for k in USED if p.count(k)]
+    assert held == set(named)
 
 
 def test_no_set_puts_him_over_his_limit():

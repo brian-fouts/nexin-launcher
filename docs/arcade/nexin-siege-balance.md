@@ -427,7 +427,7 @@ Three examples (map metres; he can't see the target; damage without armour, in t
 |---|---|---|---|---|---|---|
 | Through Keystone's north door, off the slab wall, at who hides in the hall's corner | 45.5, 40.5 | 43.5, 45.5 | 52.2, 46.5 | 45.8, 46.5 | 32 | 8 -> 20 degrees |
 | From the west room round the doorpost, off the slab | 39.5, 51.5 | 42.5, 48.5 | 48.5, 50.9 | 43.5, 50.9 | 31 | 6 -> 26 |
-| Round the vault's slab to who stands between the two | 43.5, 55.5 | 47.5, 52.5 | 46.1, 60.9 | 46.1, 53.1 | 45 | 16 -> 30 |
+| Off the south wall to who stands between the vault's slabs | 43.5, 55.5 | 48.5, 52.0 | 48.5, 61.1 | 48.5, 52.9 | 53 | - -> 30 |
 
 - Over low cover it flies as before, so a barricade protects nobody from it.
 - It can be dodged: in the open you see it for 1.5 s and need 1.1 to get 3 m away. Round a corner you see it for about 0.8 s and take the edge of it. That is its point.

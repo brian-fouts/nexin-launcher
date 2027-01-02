@@ -36,6 +36,7 @@ class Car:
         self.work: dict = {}  # soldier -> steps he worked on it, one of the two who count
         self.hands = (-1, 0)  # the last step somebody worked on it, and how many
         self.ours = 0  # the last step one of its own team worked on it, or an engineer of theirs was near
+        self.left = False  # unfinished and alone for so long that it is anybody's
         self.mended = (-1, 0.0)
         self.ran: dict = {}  # number -> the step it last ran him over
         self.last = None  # who steered it last
@@ -83,7 +84,7 @@ class Car:
             tail = f"{int(self.done * 100)},{self.paid}"
             seats = ",".join(str(s.n if s is not None else 0) for s in self.seats)
             looks = 100 if k >= 0.66 else 50 if k >= 0.33 else 25 if k >= 0.2 else 15
-            self.rows = (steps, f"{head},0,{tail},{looks},{seats}", f"{head},1,{tail},{math.ceil(k * 100)},{seats}")
+            self.rows = (steps, f"{head},{-1 if self.left else 0},{tail},{looks},{seats}", f"{head},1,{tail},{math.ceil(k * 100)},{seats}")
         return self.rows[2 if ours else 1]
 
 
@@ -168,6 +169,8 @@ class Cars:
         return self._pay(s, c)
 
     def _pay(self, s, c: Car) -> str:
+        if not self._takes(s, c):
+            return "owned"
         by = min(D.CAR_PAY, c.spec.price - c.paid)
         if by <= 0:
             return "paid"
@@ -178,15 +181,21 @@ class Cars:
         c.paid += by
         return ""
 
+    def _takes(self, s, c: Car) -> bool:
+        """Has his team this unfinished one, or was it left alone? Then it is theirs from now on."""
+        if c.left and s.team not in self.f.friends(c.team):
+            c.team, c.left, c.ours = s.team, False, self.f.steps
+        return s.team in self.f.friends(c.team)
+
     def job(self, s, nearer: float):
-        """The vehicle an engineer's tool works on from here, if it is nearer than what else there is: anybody's that is being built as far as it
-        is paid for, and his team's that is damaged."""
+        """The vehicle an engineer's tool works on from here, if it is nearer than what else there is: one that is being built as far as it is paid
+        for, his team's or one left alone, and his team's that is damaged."""
         mates = self.f.friends(s.team)
-        return self._near(s, min(D.CAR_REACH, nearer), lambda c: c.done < c.paid / c.spec.price - 1e-9 if c.done < 1 else not c.whole and c.team in mates)
+        return self._near(s, min(D.CAR_REACH, nearer), lambda c: (c.team in mates or c.left) and c.done < c.paid / c.spec.price - 1e-9 if c.done < 1 else not c.whole and c.team in mates)
 
     def work_on(self, s, c: Car) -> None:
-        """One step of it. Two are faster than one. Whoever works on it has it, once its own team left it alone."""
-        d, now, mates = c.spec, self.f.steps, self.f.friends(s.team)
+        """One step of it. Two are faster than one."""
+        d, now = c.spec, self.f.steps
         if c.done >= 1:
             step, got = c.mended
             got = got if step == now else 0.0
@@ -197,10 +206,9 @@ class Cars:
             c.wound -= paid
             s.pack.money += paid * D.REPAIRED
             return
-        if c.team in mates:
-            c.ours = now
-        elif now - c.ours > D.CAR_LEFT_S * D.TICK:
-            c.team, c.ours = s.team, now
+        if not self._takes(s, c):
+            return
+        c.ours = now
         n = c.hands[1] if c.hands[0] == now else 0
         c.hands = now, n + 1
         by = min(D.DT * (1 / d.work_s if not n else 1 / d.pair_s - 1 / d.work_s if n == 1 else 0.0), c.paid / d.price - c.done)
@@ -290,6 +298,7 @@ class Cars:
             if c.done < 1 and any(s.alive and s.j.builds and s.team in f.friends(c.team) and math.hypot(s.x - c.x, s.y - c.y) <= D.CAR_LEFT_M
                                   for s in f.soldiers.values()):
                 c.ours = f.steps
+            c.left = c.done < 1 and (c.team == NOBODY or f.steps - c.ours > D.CAR_LEFT_S * D.TICK)
             if not c.crew and (f.steps + c.id) % D.TICK == 0 and not any(s.team == c.team for s in f.soldiers.values()):
                 c.team = NOBODY
         self.squares = {}

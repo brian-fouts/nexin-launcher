@@ -324,7 +324,7 @@ class Pack:
                     kg -= self.drops(k) - extra.get(k, 0.0)
                     new.append(f"-{k}")
                 for _ in range(n - self.count(k) - need.count(k)):
-                    more = self.adds(k) + (sum(extra.values()) if k in D.WEAPONS and D.WEAPONS[k].main else 0.0)
+                    more = self.adds(k) + (sum(v for q, v in extra.items() if D.WEAPONS[q].main) if k in D.WEAPONS and D.WEAPONS[k].main else 0.0)
                     if self.sells(k) and kg + more <= self.j.limit + 1e-9:
                         kg += more
                         new.append(k)
@@ -334,9 +334,9 @@ class Pack:
         return out or ([("Ammo", ammo)] if ammo else [])
 
     def _rounds(self) -> dict:
-        """For each large gun on him: how much of its spare ammo goes into it when it is loaded."""
+        """For each gun on him: how much of its spare ammo goes into it when it is loaded."""
         guns = [self.guns[k] for k in self.carried]
-        return {g.key: g.w.spare_kg * min(g.w.magazine - g.ammo, g.spare) / g.w.magazine for g in guns if g.w.main and g.w.spare_kg and g.spare > 0}
+        return {g.key: g.w.spare_kg * min(g.w.magazine - g.ammo, g.spare) / g.w.magazine for g in guns if g.w.spare_kg and g.spare > 0}
 
     def missing(self) -> list:
         """The first of those."""

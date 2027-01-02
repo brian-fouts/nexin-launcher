@@ -92,6 +92,32 @@ def test_it_takes_45_seconds_alone_and_28_for_two_and_a_third_is_no_help():
         assert was[0] < crew[0].money
 
 
+def test_an_enemy_does_nothing_for_it_until_it_was_left_alone():
+    g = game(2, teams=[0, 1])
+    s, o = bay(g), bay(g, "p2")
+    o.x, o.y = BAY[0] - 1.7, BAY[1]
+    assert g.field.cars.press(s) == ""
+    (c,) = g.field.cars.all
+
+    def work(steps):
+        for _ in range(steps):
+            o.queue.append((o.last + 1, D.HEAL, 0.0))
+            o.last += 1
+            g.step(D.DT)
+    shown = lambda: json.loads(g.view_text(Viewer("p2")))["c"][0][6]
+    work(30)
+    assert c.done == 0 and o.heal == 0 and c.team == s.team and shown() == 0
+    s.x, s.y = 20, 50
+    work(round(D.CAR_LEFT_S * D.TICK) - 2)
+    assert c.done == 0 and c.team == s.team
+    g.step(D.DT)
+    g.step(D.DT)
+    g.step(D.DT)
+    assert shown() == -1
+    work(5)
+    assert c.done > 0 and o.heal == D.BUILDING and c.team == o.team and shown() == 1
+
+
 def test_the_work_waits_for_the_money_and_stops_without_an_engineer():
     g = game(2)
     put(g, "p2", 20, 50)
@@ -135,7 +161,8 @@ def test_one_for_a_team_and_a_bay():
     other.x, other.y = BAY[0] - 1.6, BAY[1]
     put(g, "p3", 20, 50)
     assert g.field.cars.press(s) == ""
-    assert g.field.cars.press(other) == "" and g.field.cars.all[0].paid == 400, "he pays for that one: another has no room"
+    c = g.field.cars.all[0]
+    assert g.field.cars.press(other) == "owned" and c.paid == 200 and other.money == s.money + 200, "another has no room"
     s.x, s.y = 90.5, 52.9 + 1.2
     assert g.field.cars.press(s) == "car"
     s.x = 20

@@ -186,6 +186,7 @@ class Game(BaseGame):
             self.shop(s, "fill", None)  # ammo first
             for _ in range(3):
                 offers = [keys for _, keys in s.pack.offers() if b.close or "shotgun" not in keys]
+                offers = [keys for keys in offers if "sensor" in keys] or offers  # a second turret can wait: nobody else finds the invisible
                 if not offers or not self.shop(s, "buy", offers[b.likes % len(offers)]):
                     break
                 if b.light and s.pack.sells("plasma-carbine"):

@@ -52,6 +52,7 @@ from .siege_works import LATELY
 
 UNCONFIRMED_MAX = 8  # updates on their way: 0.53 s. With more, the page gets none until it confirms (tech T9)
 PRUNE_EVERY = 16
+DIM_BODY, DIM_SHOT = 2, 8  # updates that the answer `smoke hides it` is used for
 
 
 class Viewer:
@@ -64,6 +65,8 @@ class Viewer:
         self.turned: dict = {}  # shot -> how many of its pulses it knows of
         self.smoke: dict = {}  # cloud -> its number for this page
         self.next_id = 1
+        self.cut: set = set()  # clouds it knows go early
+        self.dim: dict = {}  # shot, or soldier as -1 - its number -> the update until which smoke hides it (Eyes.again)
         self.cars: dict = {}  # vehicle -> its number for this page
         self.glints: dict = {}  # a shimmer it is shown -> its number for this page
         self.since = None  # the last event it was asked about
@@ -163,12 +166,21 @@ class Views:
         if look is None:  # too many new places to look from this step: nothing new until the next
             v.since = since
             return "".join(out) + "}"
-        sees, x0, y0, x1, y1 = look.sees, look.x0, look.y0, look.x1, look.y1
+        sees, again, x0, y0, x1, y1 = look.sees, look.again, look.x0, look.y0, look.x1, look.y1
+        dim, now = v.dim, v.seq
+        if dim and (not f.clouds or now % PRUNE_EVERY == 0):
+            dim = v.dim = {k: n for k, n in dim.items() if n > now} if f.clouds else {}
         if f.clouds or v.smoke:
             rows, v.smoke = [], {c.id: v.smoke[c.id] for c in f.clouds if c.id in v.smoke}
+            v.cut &= v.smoke.keys()
             for c in f.clouds:
-                if c.id not in v.smoke and any(look.open(cx, cy) for cx, cy in _rim(c)):
+                if c.cut and c.id in v.smoke and c.id not in v.cut:  # whoever knows of it: the page would go on shading behind it
+                    v.cut.add(c.id)
+                    rows.append(f"[{v.smoke[c.id]},{c.x * 100:.0f},{c.y * 100:.0f},{c.age}]")
+                elif c.id not in v.smoke and any(look.open(cx, cy) for cx, cy in _rim(c)):
                     v.smoke[c.id] = n = v.number()
+                    if c.cut:
+                        v.cut.add(c.id)
                     rows.append(f"[{n},{c.x * 100:.0f},{c.y * 100:.0f},{c.age}{f',{c.n}' if c.by is me and c.n >= 0 else ''}]")
             if rows:
                 out.append(f',"o":[{",".join(rows)}]')
@@ -181,8 +193,8 @@ class Views:
             if rows:
                 out.append(f',"c":[{",".join(rows)}]')
         enemy = self.enemy
-        foes = [(o.n, enemy[o.n]) for o in f.grid.near(x0, y0, x1, y1) if o.team not in mates and sees(o.x, o.y) and o.alive
-                and (not o.veiled or o.found & mates)]
+        foes = [(o.n, enemy[o.n]) for o in f.grid.near(x0, y0, x1, y1) if o.team not in mates and o.alive and (not o.veiled or o.found & mates)
+                and dim.get(-1 - o.n, 0) <= now and again(o.x, o.y, dim, -1 - o.n, now, DIM_BODY)]
         if foes:
             foes.sort()
             out.append(f',"e":[{",".join([r for _, r in foes])}]')
@@ -218,9 +230,9 @@ class Views:
                     rows.append(f"[{known[q.id]},{q.x * 100:.0f},{q.y * 100:.0f},{q.vx * 100:.0f},{q.vy * 100:.0f},{q.bounces},{q.over},{q.left},{1 if q.team in mates else 0}]")
             if rows:
                 out.append(f',"z":[{",".join(rows)}]')
-        gone = [str(known.pop(i)) for _, i, ex, ey in f.ended if i in known and sees(ex, ey)]
+        gone = [str(known.pop(i)) for _, i, ex, ey in f.ended if i in known and dim.get(i, 0) <= now and again(ex, ey, dim, i, now, DIM_SHOT)]
         if f.spent:
-            gone += [str(known.pop(q.id)) for q in f.spent if q.id in known and sees(q.x, q.y)]
+            gone += [str(known.pop(q.id)) for q in f.spent if q.id in known and dim.get(q.id, 0) <= now and again(q.x, q.y, dim, q.id, now, DIM_SHOT)]
         if gone:
             out.append(f',"x":[{",".join(gone)}]')
         if v.seq % PRUNE_EVERY == 0 and known:

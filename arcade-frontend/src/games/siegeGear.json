@@ -653,7 +653,7 @@
    "name": "Barricade",
    "group": "barricade",
    "price": 30,
-   "kg": 4,
+   "kg": 2,
    "work_s": 3,
    "health": 150,
    "cells": 2,
@@ -823,7 +823,7 @@
    [
     "More rockets",
     {
-     "rocket": 4
+     "rocket": 3
     }
    ]
   ],
@@ -839,6 +839,7 @@
    [
     "Close quarters",
     {
+     "smg": 0,
      "shotgun": 1
     }
    ]
@@ -855,13 +856,15 @@
     "Find the invisible",
     {
      "sensor": 1
-    }
+    },
+    "build"
    ],
    [
     "Another turret",
     {
      "turret-gun": 1
-    }
+    },
+    "build"
    ],
    [
     "Close quarters",

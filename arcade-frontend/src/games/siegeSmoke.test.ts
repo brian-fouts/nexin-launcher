@@ -39,6 +39,10 @@ describe("smoke", () => {
     for (let i = 0; i < 40; i++) s.step(); expect(s.at(X + 4, Y)).toBe(true); expect(s.at(X - 4, Y)).toBe(false);
     for (let i = 0; i < SMOKE_STEPS; i++) s.step(); expect(s.list.length).toBe(0);
   });
+  it("drifts apart early when it makes room for another", () => {
+    const s = new Smokes(M); s.told([[3, X * 100, Y * 100, 50]], 0, 4); expect(s.told([[3, X * 100, Y * 100, SMOKE_STEPS - 30]], 0, 4)).toEqual([]);
+    expect(s.list.length).toBe(1); for (let i = 0; i < 20; i++) s.step(); expect(s.list.length).toBe(1); for (let i = 0; i < 10; i++) s.step(); expect(s.list.length).toBe(0);
+  });
   it("that the server never had goes again", () => { const s = new Smokes(M); s.mine(5, X, Y); s.told([], 30, 6); expect(s.list.length).toBe(1); s.told([], 60, 6); expect(s.list.length).toBe(0); });
 });
 

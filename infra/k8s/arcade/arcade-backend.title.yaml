@@ -8,7 +8,7 @@ metadata:
   annotations:
     nexin.io/publish: '["sh", "-c", "python manage.py announce arcade/arcade-backend"]'
     # one image, 14 games: what a match of these needs; the others take the request below (measured: docs/game-servers.md)
-    nexin.io/games-cpu: '{"nexin-tanks": "200m", "of-fire-and-fang": "200m", "nexin-siege": "200m", "castle-squabble": "200m", "een": "50m"}'
+    nexin.io/games-cpu: '{"nexin-tanks": "200m", "of-fire-and-fang": "200m", "nexin-siege": "400m", "castle-squabble": "200m", "een": "50m"}'
 spec:
   suspend: true
   schedule: "0 0 1 1 *"  # never: suspended

@@ -94,11 +94,11 @@ export interface Self { player: boolean; alive: boolean; back: number; pad: numb
 export const payLine = (kind: string, n: number): string => `${{ kill: "A kill", assist: "Helped with a kill", carrier: "Stopped who carried a flag", flag: "Took their flag", built: "Built it", wreck: "Destroyed what they built", car: "Built a car", smash: "Destroyed a car", ammo: "Ammo" }[kind] ?? "Well done"}: ${n < 0 ? "-" : "+"}${Math.abs(n)}`;
 /** Why nothing was put down there. */
 export const whyNot = (why: string): string => ({ job: "Only an engineer builds", none: "You have none left. The shop sells more", team: "Your team has all of these it may have",
-  engineer: "Only an engineer starts one", cars: `There are ${CARS.most} of them already`, car: "Your team has one already", bay: "Something stands in the way", money: "You have no money left", paid: "It is paid for. An engineer builds it",
+  engineer: "Only an engineer starts one", cars: `There are ${CARS.most} of them already`, car: "Your team has one already", bay: "Something stands in the way", money: "You have no money left", paid: "It is paid for. An engineer builds it", owned: "It is the enemy's, until they leave it alone for 10 s",
   full: "Somebody sits there already", theirs: "Enemies sit in it", flag: "Who carries the flag can't ride", far: "No car and no workshop beside you", lane: "A car has to get out here",
   camp: "Too close to a safe area", keep: "Too close to a flag", way: "That would close the only way through" } as Record<string, string>)[why] ?? "No room for it there";
 /** and what didn't work */
-export const noTitle = (why: string): string => (["engineer", "cars", "car", "bay", "money", "paid"].includes(why) ? "No car from here" : ["full", "theirs", "flag", "far"].includes(why) ? "You can't get in" : "Can't build that here");
+export const noTitle = (why: string): string => (["engineer", "cars", "car", "bay", "money", "paid", "owned"].includes(why) ? "No car from here" : ["full", "theirs", "flag", "far"].includes(why) ? "You can't get in" : "Can't build that here");
 export const PADS = ["north west", "north east", "south west", "south east"];
 const LAST = "Last magazine. A safe area sells more";
 /** The status box: what you are doing, and one line on what you can do. */
@@ -121,6 +121,7 @@ export function statusOf(s: Self, need: number, all = 1, have = 0): { title: str
     const left = CAR.price - car.paid, pay = Math.min(CARS.pay, left, Math.floor(s.money)), part = pc(car.done), title = s.heal === 3 ? `Building: ${part}` : s.builds && s.job ? `Hold E to build: armoured car ${part}` : left ? `Armoured car: ${car.paid} of ${CAR.price} paid` : `Armoured car: ${part} built`;
     return { title, text: left ? `${pay ? `V pays ${pay} of the ${left} left. ` : `${left} still to pay. `}It is built as far as it is paid` : s.builds ? "Two engineers are faster. It drives when it is finished" : "An engineer has to build it" };
   }
+  if (car?.what === "owned") return { title: `An enemy's armoured car: ${pc(car.done)}`, text: "Left alone for 10 s, an engineer can take it over" };
   if (car?.what === "start") return { title: "Workshop", text: s.builds ? `V starts an armoured car. It costs ${CAR.price}, paid in parts` : "An engineer can build an armoured car here" };
   if (car?.what === "board" && !s.job) return { title: "Armoured car", text: car.seat ? "V: get in, to its gun" : "V: get in and drive. Q changes the seat" };
   if (s.job) {
