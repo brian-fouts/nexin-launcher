@@ -2,7 +2,14 @@
 settings (tech M1). Nothing here knows what a mode is; siege_modes.py reads that block.
 
 Cells of 1 m: open ground, wall (stops feet, shots and sight), low cover (stops feet, and shots fired from further off than 1.5 m),
-sill (a raised doorstep: only vehicles stop). Past the edge is landscape: as wall."""
+sill (a raised doorstep: only vehicles stop). Past the edge is landscape: as wall.
+
+A file may list `kerbs`, cells that are wall in `cells`: only the wall's 0.3 m foot stands there. It stops feet and wheels; sight and shots pass.
+South of every doorway in a wall that runs north to south the first cell is one, or the wall would hide whoever stands in the doorway.
+
+For the page only, and a file may leave it out: `floors` (0 open ground, 1 grey, 2 olive, 3 rust; packed like `cells`), `props` (what each
+low cover in a base is: [kind, x, y] of its north-west cell, the base kit's pieces) and `rocks` ([x, y, radius, 1 tall as a wall / 0 low],
+the middle in metres; a wall or low cell under one is the rock, not steel)."""
 import base64
 import functools
 import hashlib
@@ -11,13 +18,18 @@ import math
 from collections import deque
 from pathlib import Path
 
-OPEN, WALL, LOW, SILL = 0, 1, 2, 3
+OPEN, WALL, LOW, SILL, KERB = 0, 1, 2, 3, 4
 FOLDER = Path(__file__).parent
-MAPS = {"twin-ridge": "siege_map_twin_ridge.json"}  # what the selector lists; each passes `problems`
-DEFAULT = "twin-ridge"
+MAPS = {"cinder-basin": "siege_map_cinder_basin.json"}  # what the selector lists; each passes `problems`
+YARDS = {"twin-ridge": "siege_map_twin_ridge.json"}  # a layout the engine is tested on: never offered
+DEFAULT = "cinder-basin"
+FLOORS = ("", ".", ",", ";")  # open ground, grey, olive, rust (the art kit's letters)
+# the kit's furniture, all low cover: cells from west to east and north to south (siegeKitGeometry.ts PROP_SIZE)
+PROPS = {"crate": (1, 1), "crates": (2, 1), "barricrate": (1, 2), "console": (3, 1), "generator": (3, 2), "tanks": (2, 2), "rack": (3, 1)}
 
 
 def pack(cells) -> str:
+    cells = bytes(cells)
     raw = bytearray((len(cells) + 3) // 4)
     for i, v in enumerate(cells):
         raw[i >> 2] |= v << ((i & 3) * 2)
@@ -40,12 +52,21 @@ class SiegeMap:
         self.mode = d["mode"]
         n = self.size
         self.cells = unpack(d["cells"], n * n)
+        if d.get("kerbs"):
+            cells = bytearray(self.cells)
+            for x, y in d["kerbs"]:
+                cells[y * n + x] = KERB
+            self.cells = bytes(cells)
+        self.floors = unpack(d["floors"], n * n) if "floors" in d else bytes(n * n)
+        self.props = [(k, x, y) for k, x, y in d.get("props", ())]
+        self.rocks = [tuple(r) for r in d.get("rocks", ())]
+        self.dressed = "props" in d  # whether the file says what everything solid is
         self.haven = bytearray(n * n)  # 1: in a safe area
         for x, y, w, h in self.safe:
             for j in range(y, y + h):
                 self.haven[j * n + x:j * n + x + w] = b"\1" * w
         # the quick answer for most steps: nothing that stops feet, or shots, in this cell or the eight around it
-        self.free_feet = self._free(lambda i: self.cells[i] in (WALL, LOW))
+        self.free_feet = self._free(lambda i: self.cells[i] in (WALL, LOW, KERB))
         self.free_shot = self._free(lambda i: self.cells[i] in (WALL, LOW) or self.haven[i])
         self._ways: dict = {}
 
@@ -68,6 +89,15 @@ class SiegeMap:
     def is_haven(self, x: float, y: float) -> bool:
         n, cx, cy = self.size, math.floor(x), math.floor(y)
         return 0 <= cx < n and 0 <= cy < n and bool(self.haven[cy * n + cx])
+
+    def floor_at(self, cx: int, cy: int) -> str:
+        """The kit's letter for the floor here; "": open ground."""
+        n = self.size
+        return FLOORS[self.floors[cy * n + cx]] if 0 <= cx < n and 0 <= cy < n else ""
+
+    def is_rock(self, cx: int, cy: int) -> bool:
+        """Whether what is solid here is a rock: open ground, and the middle of the cell under one."""
+        return not self.floor_at(cx, cy) and any((cx + 0.5 - x) ** 2 + (cy + 0.5 - y) ** 2 <= r * r for x, y, r, _ in self.rocks)
 
     def base_at(self, x: float, y: float):
         """The base whose ground this is, or None."""
@@ -156,6 +186,8 @@ def problems(m: SiegeMap) -> list:
         out.append("an objective in a safe area")
     if m.landscape < 24:
         out.append("the world's edge would show")
+    if m.dressed:
+        out += _undressed(m)
     for y in range(n - 1):
         for x in range(n - 1):
             a, b, c, d = m.at(x, y), m.at(x + 1, y), m.at(x, y + 1), m.at(x + 1, y + 1)
@@ -164,13 +196,33 @@ def problems(m: SiegeMap) -> list:
     return out
 
 
-def load(id_: str = DEFAULT) -> SiegeMap:
-    return _load(id_)
+def _undressed(m: SiegeMap) -> list:
+    """Solid cells the page has nothing to draw for, and things to draw that aren't solid."""
+    n, out = m.size, []
+    left = {(i % n, i // n) for i, c in enumerate(m.cells) if c == LOW}
+    for kind, x, y in m.props:
+        for c in ((i, j) for j in range(y, y + PROPS[kind][1]) for i in range(x, x + PROPS[kind][0])):
+            if c not in left:
+                out.append(f"a {kind} at {x}, {y} that isn't low cover, or two in one place")
+            left.discard(c)
+    for i, c in enumerate(m.cells):  # the last step of a doorway from north to south
+        x, y = i % n, i // n
+        if c == SILL == m.at(x, y - 1) and m.at(x, y + 1) not in (SILL, KERB):
+            out.append(f"the wall south of the doorway at {x}, {y} hides who stands in it")
+    for x, y, r, tall in m.rocks:
+        if m.at(math.floor(x), math.floor(y)) != (WALL if tall else LOW):
+            out.append(f"the rock at {x}, {y} isn't solid")
+    out += [f"nothing to show for the low cover at {x}, {y}" for x, y in sorted(left) if not m.is_rock(x, y)]
+    return out
+
+
+def load(id_: str | None = None) -> SiegeMap:
+    return _load(id_ or DEFAULT)
 
 
 @functools.lru_cache(maxsize=None)
 def _load(id_: str) -> SiegeMap:
-    raw = (FOLDER / MAPS[id_]).read_bytes()
+    raw = (FOLDER / {**MAPS, **YARDS}[id_]).read_bytes()
     m = SiegeMap(json.loads(raw), hashlib.sha256(raw).hexdigest()[:12])
     for goal in {*m.names.values(), *((int(x), int(y)) for x, y in m.places)}:  # now, not in the middle of a match
         m.way(goal)

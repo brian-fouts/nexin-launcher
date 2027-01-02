@@ -14,7 +14,7 @@ FILE = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/siegeMov
 
 
 def record() -> dict:
-    m, rng = siege_map.load(), random.Random(11)
+    m, rng = siege_map.load("twin-ridge"), random.Random(11)
     runs = []
     # through a hall with crates, doorways, the open with rocks, a safe area, the edge of the map; light, overloaded, stuck
     for (x, y), job, weight in (((50, 50), "rifleman", 16), ((43, 50), "heavy", 31), ((36.5, 50), "rifleman", 30), ((63, 42), "heavy", 52),
