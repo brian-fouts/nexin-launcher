@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, flagLine, killLine, payLine, placeName, ranking, squad, statusOf, whyNot, type FlagRow, type Match, type Person } from "./siegeHudLogic";
+import { cash, clock, flagLine, killLine, payLine, placeName, ranking, squad, statusOf, streakLine, whyNot, type FlagRow, type Match, type Person } from "./siegeHudLogic";
 
 const bases = [{ name: "Keystone", x: 33, y: 36, w: 34, h: 28 }, { name: "The Cistern", x: 2, y: 40, w: 24, h: 20 }];
 const teams = new Map([[0, "Ann's team"], [1, "Bo"]]);
@@ -40,6 +40,19 @@ describe("the log, the teams and the status", () => {
     const r = ranking(people, { flags: [[1, 1, 2, 3]], holder: 2, count: 0, need: 33 }, names, 0, 6).rows;
     expect(r.map((q) => q.name)).toEqual(["T2", "T8", "T7", "T6", "T5", "T0"]); expect(r[5].me).toBe(true);
     expect(squad([man(1, 0, 1), man(2, 0, 4), man(3, 1, 9)], 0, 1).rows.map((q) => q.name)).toEqual(["M2", "M1"]);
+  });
+  it("tells of a bounty: who has one, and who got it", () => {
+    const a = man(5, 0, 0, 0, "Ann"), b = man(6, 1, 0, 0, "Mara (bot)");
+    expect(streakLine(b, 5, 400, 5, 0)).toEqual({ text: "Mara: 5 kills, bounty 400", kind: "normal" }); expect(streakLine(a, 7, 1600, 5, 0)).toEqual({ text: "You: 7 kills, bounty 1,600", kind: "warn" });
+    expect(killLine(a, b, 5, 0, false, 100, false, false, false, 1600)).toEqual({ text: "You shot Mara: +100, bounty +1,600", kind: "good" }); expect(killLine(b, a, 5, 0, false, 0, true, false, false, 400)?.text).toBe("Mara's turret shot you, bounty 400");
+    expect([cash(0), cash(800), cash(1600), cash(12345678)]).toEqual(["0", "800", "1,600", "12,345,678"]);
+  });
+  it("has the amount in the score tables only while somebody has one, and never in the name, which may be cut", () => {
+    const names = new Map([[0, "Ann's team"], [1, "Mara"]]), m: Match = { flags: [[1, 1, 1, 3]], holder: -1, count: 0, need: 33 }, people = [man(1, 0, 1), man(2, 0, 4), man(3, 1, 9)];
+    const before = [ranking(people, m, names, 0, 6), squad(people, 0, 1)]; expect(before.map((t) => t.score)).toEqual(["Flags  Kills", "Kills  Deaths"]);
+    people[1].price = 200; people[2].price = 1600; const [r, q] = [ranking(people, m, names, 0, 6), squad(people, 0, 1)];
+    expect([r.score, q.score]).toEqual(["Bounty  Flags  Kills", "Bounty  Kills  Deaths"]); expect(r.rows.map((x) => x.name)).toEqual(before[0].rows.map((x) => x.name));
+    expect(r.rows.map((x) => String(x.score).replace(/\u2007/g, " "))).toEqual(["1,600  1    9", "  200  -    5"]); expect(q.rows.map((x) => String(x.score).replace(/\u2007/g, " "))).toEqual(["  200  4     0", "       1     0"]);
   });
   it("says one thing at a time", () => {
     const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 30, reload: 0, cls: "Rifleman", most: 100, kg: 16, limit: 35, money: 0, set: 400, heal: 0 };

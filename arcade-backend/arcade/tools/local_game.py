@@ -1,7 +1,7 @@
 """One game on this machine without the launcher, for local play tests (scripts/tanks-play.mjs):
 `python -m arcade.tools.local_game nexin-tanks 8035`. The ticket is the player's name. Listens on 127.0.0.1 only.
 LOCAL_SETTINGS='{"flags": 2}' are the match's settings, LOCAL_MATES="Test Bo" who is in Test Ann's team. For Nexin Siege, SIEGE_TIME_S=60 shortens the match, SIEGE_MONEY is what
-everybody starts with, and what a step and an
+everybody starts with, SIEGE_STREAK=5 how many everybody has killed when he first comes to life, and what a step and an
 update cost is printed every ten seconds."""
 import json
 import os
@@ -26,7 +26,7 @@ class Local:
 
 def siege_local(limit: float | None):
     """Nexin Siege for a play test: a shorter match, and its times."""
-    from arcade.games import siege, siege_data, siege_modes
+    from arcade.games import siege, siege_data, siege_field, siege_modes
     siege_data.MONEY = float(os.environ.get("SIEGE_MONEY") or siege_data.MONEY)
     start, step, text = siege_modes.Flags.__init__, siege.Game.step, siege.Game.view_text
     spent = {"step": [], "update": []}
@@ -49,6 +49,12 @@ def siege_local(limit: float | None):
                     v.clear()
             return out
         return run
+    had, seated = int(os.environ.get("SIEGE_STREAK") or 0), siege_field.Soldier.__init__
+
+    def soldier(self, *a, **k):
+        seated(self, *a, **k)
+        self.streak = set(range(10001, 10001 + had))
+    siege_field.Soldier.__init__ = soldier
     siege.Game.step, siege.Game.view_text = timed("step", step), timed("update", text)
 
 

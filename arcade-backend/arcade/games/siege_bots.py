@@ -248,7 +248,7 @@ class Brain:
             dt = t - was["t"] if was else 9.0
             vx, vy = ((o.x - was["x"]) / dt, (o.y - was["y"]) / dt) if 0 < dt < 0.5 else (0.0, 0.0)
             self.memory.saw(o.n, t, o.x, o.y, vx, vy, first=was["first"] if dt < 1.0 else t, safe=field.m.is_haven(o.x, o.y))
-            d = (dx * dx + dy * dy) * (0.5 if o.n == self.foe else 1.0)  # it stays on the one it fights
+            d = (dx * dx + dy * dy) * (0.5 if o.n == self.foe else 1.0) * (0.7 if o.price else 1.0)  # it stays on the one it fights; a bounty is worth some steps
             if d < best and not self.memory.seen[o.n]["safe"]:
                 best, foe = d, o.n
         for b in field.works.all.values():  # a turret it sees is an enemy like another; a barricade only when it is in the way

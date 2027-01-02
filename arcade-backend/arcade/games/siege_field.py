@@ -22,6 +22,7 @@ class Body:
     veiled = False  # invisible: whoever asks who is there asks Field.hides first
     found = NOBODY  # the teams whose sensors find it all the same
     rides = None  # (vehicle, seat): nothing hits who sits in one, only the vehicle
+    price = 0  # the bounty on it
 
     def __init__(self, n: int, team: int, look: int, r: float, hp: float, armour: float = 1.0):
         self.n, self.team, self.look, self.r, self.hp, self.armour = n, team, look, r, hp, armour
@@ -77,8 +78,14 @@ class Soldier(Body):
         self.half_w, self.half_h = D.VIEW_W, D.VIEW_H
         self.tags: set = set()  # what the match forbids it: no_ride, no_cloak (tech M3)
         self.cap = math.inf  # and the speed it may not pass
+        self.streak: set = set()  # the numbers of those he killed in this life (siege.py _bounties)
         self.paid: deque = deque(maxlen=12)  # (number of the event, what for, how much): for its page
         self.fresh()
+
+    @property
+    def price(self) -> int:
+        """The bounty on him."""
+        return D.BOUNTIES[min(len(self.streak), len(D.BOUNTIES) - 1)]
 
     @property
     def money(self) -> int:

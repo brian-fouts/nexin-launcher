@@ -293,6 +293,19 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
 - **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
 
+## Step 6e as built: bounties (2027-01-02)
+
+- **One table,** `siege_data.BOUNTIES`. `Soldier.streak` is the set of the numbers he killed in this life, `price` reads the table: nothing else holds the amount, so none can be paid twice. `Game._bounties` runs once for each death, whatever killed
+  (shot, blast, turret, car, the crew of a car): it ends the victim's streak, pays the killing blow, then counts for the killer if he is alive and in the match. The streak lives in the Soldier, so it stays over a change of class, and for who
+  comes back to his place. Somebody new in that place starts at none.
+- `Mode.bounties` turns it on: the flag mode has it, Bug Hunt will not.
+- **On the wire:** a row of `k` has a fourth number while there is a bounty on him; the news of a kill a fifth, what was paid; new news `["streak", who, kills, bounty]` each time one rises; `p` tells the killer `["bounty", amount]`. All of it is public, none has a place.
+- **Older page, new server:** it reads the first three of a row, leaves out `streak`, and its log says "Well done: +400" for the bounty. **New page, older server:** no fourth number, no column, no line.
+- **Shown:** a column in the score table and in "Your team", only while somebody has one (a team's row shows its most wanted); it is part of the numbers, so a long name never hides it. At an enemy you see: in the status box while the cursor is on him. Nothing over the play view.
+- **Bots** weigh a hunted man as if he were 16% nearer, among those they see.
+@@COUNT@@
+- Browser check: `scripts/siege-play.mjs --bounty` (`SIEGE_STREAK=5` starts everybody with five kills).
+
 ## Ways and the check for walling in, for 200 x 200 m (ahead of step 7c, 2027-01-02)
 - **`Floor`** (`siege_ways.py`), one for all matches on a map: a byte a cell with the ways out of it, and squares of 4 m split into the parts of their floor that hang together, with how far it is from part to part. `Floor.turned` gives one with a few cells
   closed or opened, working out only the squares around them. Any set of cells can have one: `SiegeMap.feet(ok, wide)` gives a vehicle's, feet without the safe areas a creature's.

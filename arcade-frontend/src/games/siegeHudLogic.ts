@@ -6,7 +6,9 @@ import { CAR, CARS } from "./siegeGear";
 /** Your team's colour and everybody else's, as on the soldiers (src/art/siegeSoldier.ts). */
 export const OWN = "#58b4f0", FOE = "#ff834e";
 
-export interface Person { n: number; name: string; team: number; bot: boolean; kills: number; deaths: number }
+export interface Person { n: number; name: string; team: number; bot: boolean; kills: number; deaths: number;
+  /** the bounty on him; an older server tells of none */
+  price?: number }
 /** x, y, the team that has it (-1: none), who carries it (0: it lies there) */
 export type FlagRow = readonly [number, number, number, number];
 export interface Match { flags: readonly FlagRow[]; holder: number; count: number; need: number }
@@ -46,27 +48,36 @@ export function flagLine(m: Match, me: number, mine: number, teams: ReadonlyMap<
 }
 
 /** A kill as the log tells it. */
-export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false, ran = false): Line | null {
+export function killLine(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false, ran = false, bounty = 0): Line | null {
   if (!who) return null;
   if (by && by.n === who.n) return { text: who.n === me ? "You blew yourself up" : `${plain(who.name)} went up with a blast`, kind: who.team === mine ? "warn" : "normal" };
   const a = by ? (by.n === me ? "You" : plain(by.name)) : "Somebody", of = turret ? (by?.n === me ? "Your turret" : `${a}'s turret`) : a, b = who.n === me ? "you" : plain(who.name);
-  return { text: `${of} ${blast ? "blew up" : blade ? "stabbed" : ran ? "ran over" : "shot"} ${b}${paid ? `: +${paid}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
+  return { text: `${of} ${blast ? "blew up" : blade ? "stabbed" : ran ? "ran over" : "shot"} ${b}${paid ? `: +${paid}` : ""}${bounty ? `, bounty ${paid ? "+" : ""}${cash(bounty)}` : ""}`, kind: who.n === me || who.team === mine ? "warn" : by && (by.n === me || by.team === mine) ? "good" : "normal" };
 }
 
-/** The teams for the HUD: whoever holds most first, always with yours, `cap` of them. Each row: its name, flags and kills. */
+/** 1,600 */
+export const cash = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+/** A streak that puts a bounty on somebody, or a higher one. */
+export const streakLine = (p: Person, kills: number, price: number, me: number, mine: number): Line => ({ text: `${p.n === me ? "You" : plain(p.name)}: ${kills} kills, bounty ${cash(price)}`, kind: p.team === mine ? "warn" : "normal" });
+/** The bounty before the numbers of a row, so that a long name never hides it; the column is there only while somebody has one. */
+const priced = (price: number | undefined, any: boolean, rest: string): string => (any ? `${(price ? cash(price) : "").padStart(5, "\u2007")}  ${rest}` : rest);
+
+/** The teams for the HUD: whoever holds most first, always with yours, `cap` of them. Each row: its name, the highest bounty in it, flags and kills. */
 export function ranking(people: readonly Person[], m: Match, teams: ReadonlyMap<number, string>, mine: number, cap: number): TeamCol {
   const rows = [...new Set(people.map((p) => p.team))].map((t) => ({ t, name: teams.get(t) ?? "?", flags: m.flags.filter((f) => f[2] === t && f[3]).length,
-    kills: people.filter((p) => p.team === t).reduce((s, p) => s + p.kills, 0) }));
+    kills: people.filter((p) => p.team === t).reduce((s, p) => s + p.kills, 0), price: Math.max(...people.map((p) => (p.team === t ? p.price ?? 0 : 0))) }));
   rows.sort((a, b) => b.flags - a.flags || b.kills - a.kills || a.t - b.t);
   const top = rows.slice(0, cap), own = rows.find((r) => r.t === mine);
   if (own && !top.includes(own)) top[top.length - 1] = own;
-  return { name: "Team", color: "", score: "Flags  Kills", rows: top.map((r) => ({ name: r.name, color: r.t === mine ? OWN : FOE, score: `${r.flags || "-"}  ${String(r.kills).padStart(3, "\u2007")}`, me: r.t === mine, flag: false })) };
+  const any = top.some((r) => r.price > 0);
+  return { name: "Team", color: "", score: `${any ? "Bounty  " : ""}Flags  Kills`, rows: top.map((r) => ({ name: r.name, color: r.t === mine ? OWN : FOE, score: priced(r.price, any, `${r.flags || "-"}  ${String(r.kills).padStart(3, "\u2007")}`), me: r.t === mine, flag: false })) };
 }
 
 /** Your own people, for the second column. */
 export function squad(people: readonly Person[], mine: number, me: number): TeamCol {
   const of = people.filter((p) => p.team === mine).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.n - b.n);
-  return { name: of.length > 1 ? "Your team" : "You", color: OWN, score: "Kills  Deaths", rows: of.map((p) => ({ name: plain(p.name), color: OWN, score: `${p.kills}  ${String(p.deaths).padStart(4, "\u2007")}`, me: p.n === me })) };
+  const any = of.some((p) => p.price);
+  return { name: of.length > 1 ? "Your team" : "You", color: OWN, score: `${any ? "Bounty  " : ""}Kills  Deaths`, rows: of.map((p) => ({ name: plain(p.name), color: OWN, score: priced(p.price, any, `${p.kills}  ${String(p.deaths).padStart(4, "\u2007")}`), me: p.n === me })) };
 }
 
 export interface Self { player: boolean; alive: boolean; back: number; pad: number; haven: boolean; carries: number; health: number; ammo: number; reload: number;
@@ -84,6 +95,8 @@ export interface Self { player: boolean; alive: boolean; back: number; pad: numb
   dry?: number;
   /** what "Fill up ammo" costs now (0: nothing is missing, or no money for any of it); the gun in hand has no magazine left but the one in it; ammo is bought for him when he comes back */
   fill?: number; last?: boolean; auto?: boolean;
+  /** the enemy under your cursor, whom you see and who has a bounty on him */
+  wanted?: { name: string; price: number } | null;
   /** a medic who holds E without the energy for it */
   spent?: boolean;
   /** an infiltrator's: he wants to be invisible, how far he is (0 to 1), s he is still seen; his scope is up; he holds the gun that has one, and aims it without */
@@ -107,6 +120,7 @@ export function statusOf(s: Self, need: number, all = 1, have = 0): { title: str
   const over = (s.kg - s.limit) / s.limit, kg = `${Math.round(s.kg * 10) / 10} of ${s.limit} kg`;
   if (over >= 0.5 - 1e-6) return { title: "Too heavy to move", text: s.haven ? `${kg}. Press B and leave something here` : `${kg}. Throw or use up what you can` };
   if (over > 1e-6 && (s.haven || !s.carries)) return { title: `Too heavy: ${Math.max(1, Math.round((0.5 - over) * 100))}% speed`, text: `${kg}, no sprint. ${s.haven ? "Press B and leave something" : "Leave something at a shop"}` };
+  if (s.wanted) return { title: `${s.wanted.name}: bounty ${cash(s.wanted.price)}`, text: "Whoever lands the killing blow gets all of it" };
   if (s.carries) return { title: all === 1 ? "You have the flag" : `You carry ${s.carries === all ? "all" : `${s.carries} of`} ${all} flags`,
     text: have < all ? `Your team needs all ${all}. You can shoot, but not sprint` : "Stay alive. You can shoot, but not sprint" };
   if (s.dry && s.haven) return { title: "Out of ammo", text: s.money >= s.dry ? "Press B and fill up your ammo" : "You earn money all the time. In a few seconds you can buy some" };

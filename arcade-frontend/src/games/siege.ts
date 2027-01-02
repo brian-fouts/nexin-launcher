@@ -70,7 +70,7 @@ export default function siege(c: GameCtx): GameClient {
     lastU = g.u; heard = performance.now();
     if (g.s > serverS) { serverS = g.s; serverAt = heard; }
     const S = scene!;
-    if (g.k) for (const [n, k, d] of g.k) { const p = people.get(n); if (p) { p.kills = k; p.deaths = d; } }
+    if (g.k) for (const [n, k, d, price] of g.k) { const p = people.get(n); if (p) { p.kills = k; p.deaths = d; p.price = price ?? 0; } }
     if (g.m) matched(g.m);
     if (!g.me) return;
     const wasAlive = me.alive, before = me.at(1);
@@ -79,7 +79,7 @@ export default function siege(c: GameCtx): GameClient {
     me.told(M!, g.a, g.me, g.w, g.r);
     if (!!rode !== !!me.ride || rode?.seat !== me.ride?.seat) { sounds.at("hatch", me.s.x, me.s.y, true); if (me.ride && !me.ride.seat) sounds.at("carstart", me.s.x, me.s.y, true); hands.mouse = false; }
     if (g.w && me.pack.money < money && me.pack.bought.size + me.pack.kg !== had) sounds.buy();
-    for (const [kind, n] of g.p ?? []) if (kind === "kill") paid += n; else hud.paid(kind, n);
+    for (const [kind, n] of g.p ?? []) if (kind === "kill") paid += n; else if (kind !== "bounty") hud.paid(kind, n); // the line of the kill tells of a bounty
     if (me.rose && me.pack.spent) hud.paid("ammo", -me.pack.spent);
     if (me.alive && !wasAlive) { hands.mouse = hands.mouse && mouse.on; fog!.stand(me.s.x, me.s.y); }
     const id = String(me.num), lead = me.ahead(g.s, g.a), O = others!, F = flights!;
@@ -116,10 +116,11 @@ export default function siege(c: GameCtx): GameClient {
     if (e[0] === "kill") { // [by, who]: everybody hears of it
       const mine = people.get(me.num)?.team ?? -1;
       const ours = e[1] === me.num && e[2] !== me.num && paid > 0, n = ours ? Math.min(paid, 100) : 0; paid -= n;
-      hud.kill(people.get(e[1]), people.get(e[2]), me.num, mine, e[3] === GRENADE_N || e[3] === WEAPONS.launcher.n, n, e[3] === TURRET_GUN.n, e[3] === WEAPONS.blade.n, e[3] === CARS.ran); perf.kills++;
+      hud.kill(people.get(e[1]), people.get(e[2]), me.num, mine, e[3] === GRENADE_N || e[3] === WEAPONS.launcher.n, n, e[3] === TURRET_GUN.n, e[3] === WEAPONS.blade.n, e[3] === CARS.ran, e[4] ?? 0); perf.kills++;
       if (e[2] !== me.num) { others!.gone(e[2]); S.gone(String(e[2])); }
       return;
     }
+    if (e[0] === "streak") { hud.streak(people.get(e[1]), e[2], e[3], me.num, people.get(me.num)?.team ?? -1); return; }
     if (e[0] === "boom") { S.blast(e[1] / 100, e[2] / 100, e[3] / 100); sounds.at("boom", e[1] / 100, e[2] / 100); perf.booms++; return; }
     if (e[0] === "dent") { const k = cars!.near(e[1] / 100, e[2] / 100, 2.5); if (k) S.carHit(`c${k.id}`, e[1] / 100, e[2] / 100, Math.cos(e[3] / 100), Math.sin(e[3] / 100), e[4]); sounds.at("plate", e[1] / 100, e[2] / 100); return; }
     if (e[0] === "wreck") { wrecked(e[1] / 100, e[2] / 100); return; }
@@ -339,6 +340,14 @@ export default function siege(c: GameCtx): GameClient {
     const k = me.ride && cars.all.get(me.ride.id); if (me.ride) return { ride: { seat: me.ride.seat, health: k?.health ?? 1, free: !k?.seats[1 - me.ride.seat] } };
     return { car: cars.offer(me.s.x, me.s.y), builds: me.pack.j.builds > 0 };
   };
+  /** The enemy at his cursor, if he sees him and there is a bounty on him. */
+  const wanted = (): { name: string; price: number } | null => {
+    for (const q of mouse.on && others ? others.men.values() : []) {
+      const p = q.mate || q.ghost || q.lost || Math.hypot(q.x - aim.x, q.y - aim.y) > 1 ? undefined : people.get(q.n);
+      if (p?.price) return { name: plain(p.name), price: p.price };
+    }
+    return null;
+  };
   const shown = (): void => {
     const mine = people.get(me.num)?.team ?? -1, now = performance.now();
     const rules = stat?.rules ?? { time: 1200, unlock: 20 }, t = serverS * DT + Math.min(1, (now - serverAt) / 1000);
@@ -346,7 +355,7 @@ export default function siege(c: GameCtx): GameClient {
     hud.view({ people: [...people.values()], teams, match, me: me.num, mine, t, time: rules.time, unlock: rules.unlock, energy: me.on ? me.s.energy : 100, tired: me.s.tired, need: 30 + 3 * Math.max(1, size), pack: me.pack, other: nextGun(), thrown: me.s.thrown, kitting: me.kitting, lays: next(),
       cloak: wishes.cloak, scope: wishes.scope,
       self: { player: player && me.on, alive: me.alive, back: me.back * DT, pad: me.pad, haven: !!M?.isHaven(Math.floor(me.s.x), Math.floor(me.s.y)), carries: me.num > 0 ? match.flags.filter((f) => f[3] === me.num).length : 0, health: me.health, ammo: me.s.ammo, reload: me.s.reload,
-        cls: me.pack.j.name, most: me.pack.j.health, kg: me.pack.kg, limit: me.pack.j.limit, money: me.pack.money, set: me.pack.ready()?.price ?? 0, charges: me.s.w.energy, dry: me.pack.dry(), fill: me.pack.refill().price, last: me.pack.last, auto: !!me.pack.auto, heal: healing() || working() ? me.s.heal : 0, ...cabin(), spent: !!(heldKeys & 512) && me.s.tired && me.pack.j.tool > 0 && !me.pack.j.builds, ...crafts(),
+        cls: me.pack.j.name, most: me.pack.j.health, kg: me.pack.kg, limit: me.pack.j.limit, money: me.pack.money, set: me.pack.ready()?.price ?? 0, charges: me.s.w.energy, dry: me.pack.dry(), fill: me.pack.refill().price, last: me.pack.last, auto: !!me.pack.auto, heal: healing() || working() ? me.s.heal : 0, ...cabin(), wanted: wanted(), spent: !!(heldKeys & 512) && me.s.tired && me.pack.j.tool > 0 && !me.pack.j.builds, ...crafts(),
         ...(me.s.cloak ? { arts: { wants: wishes.cloak, veil: me.s.veil / VEIL_STEPS, shown: me.s.shown * DT, scope: me.s.scope > 0, far: me.s.w.far > 0, aims: me.s.w.aim > 0 && me.s.scope <= 0 && me.s.aim > 0 && me.s.cool <= 0 } } : {}) } });
     if (M && others) {
       const mates: { x: number; y: number }[] = [], foes: { x: number; y: number }[] = [];

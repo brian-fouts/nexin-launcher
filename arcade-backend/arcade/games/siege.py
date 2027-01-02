@@ -271,6 +271,23 @@ class Game(BaseGame):
             if o is not by and o is not s and s.harm.get(o.n, 0) >= D.ASSIST_PART * s.j.health:
                 self.pay(o, "assist", D.ASSIST)
 
+    def _bounties(self, s, by) -> tuple:
+        """His streak ends, and who killed him gets what was on his head, all of it: new money. It counts for the killer's own streak while he lives and
+        is here, each enemy once. Who dies by himself or by his own side takes the bounty with him. What was
+        paid, and the news of it if one is on the killer's head now, or a higher one."""
+        price = s.price
+        s.streak = set()
+        if by is None or by.team in self.field.friends(s.team):
+            return 0, ""
+        if price:
+            self.pay(by, "bounty", price)
+        if by.alive and self.soldiers.get(by.pid) is by and s.n not in by.streak:
+            was = by.price
+            by.streak.add(s.n)
+            if by.price > was:
+                return price, f'["streak",{by.n},{len(by.streak)},{by.price}]'
+        return price, ""
+
     def begin(self):
         for pid in [p for p in self.soldiers if p not in self.bots and not self.connected.get(p, True)]:
             self._leave(pid)  # the lobby waited for them; they come in when they come
@@ -358,9 +375,13 @@ class Game(BaseGame):
         f = self.field
         for s, by, w in f.step():
             self._rewards(s, by)
+            price, now = self._bounties(s, by) if self.mode.bounties else (0, "")
             self.mode.death(s, by)
             self.event_n += 1
-            self.news.append((self.event_n, f'["kill",{0 if by is None else by.n},{s.n},{w}]'))
+            self.news.append((self.event_n, f'["kill",{0 if by is None else by.n},{s.n},{w}{f",{price}" if price else ""}]'))
+            if now:
+                self.event_n += 1
+                self.news.append((self.event_n, now))
         for s, kind, amount in f.works.deeds:
             self.pay(s, kind, amount)
         f.works.deeds.clear()
@@ -429,8 +450,8 @@ class Game(BaseGame):
         self.event_steps.append(self.field.steps if hasattr(self, "field") else 0)
 
     def _match(self) -> str:
-        """What everybody is told when it changed: the mode's part, and everybody's kills and deaths (siege_view.py `m` and `k`)."""
-        score = [[s.n, s.kills, s.deaths] for s in self.soldiers.values()]
+        """What everybody is told when it changed: the mode's part, and everybody's kills, deaths and the bounty on him (siege_view.py `m` and `k`)."""
+        score = [[s.n, s.kills, s.deaths, *([s.price] if s.price else [])] for s in self.soldiers.values()]
         return f'{json.dumps(self.mode.view(), separators=(",", ":"))},"k":{json.dumps(score, separators=(",", ":"))}'
 
     # ---------------------------------------------------------------- what a page gets

@@ -29,8 +29,9 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
   c   vehicles, your side's wherever they are and others in view, finished or not, in every update as people are: [number, kind, x, y (cm), facing (1/1000 rad),
       where its gun points (1/100 rad), your side's, built (%), money paid for it, health (%; of others only how damaged it looks: 100, 50, 25 or 15), who steers, who is at its gun (0: nobody)]
   p can hold ["no", why] too: what you wanted to put down wasn't (siege_works.Works.place)
-  f   what happened in view: [kind, x, y, body]; a vehicle that is hit: ["dent", x, y, way, how hard], and that blows up: ["wreck", x, y], and news without a place: [kind, killer, killed, weapon]
-  m   the match, as its mode tells everybody, when it changed;  k: with it, everybody's [number, kills, deaths]
+  f   what happened in view: [kind, x, y, body]; a vehicle that is hit: ["dent", x, y, way, how hard], and that blows up: ["wreck", x, y], and news without a place: ["kill", killer, killed, weapon, the bounty he got, if any]
+      and ["streak", who, his kills in this life, the bounty on him now]
+  m   the match, as its mode tells everybody, when it changed;  k: with it, everybody's [number, kills, deaths, the bounty on him, if any]
 
 A shot that ends in a body nobody on this page can see flies on there, in the fog: telling the page would give the body away. It ends (x)
 when the place it would be at by now comes into view.

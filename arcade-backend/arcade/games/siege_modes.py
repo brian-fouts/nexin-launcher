@@ -19,6 +19,7 @@ CLEAR = 2.0  # m from a safe area to the nearest flag on the ground: nobody insi
 
 class Mode:
     kind = ""
+    bounties = False  # whether a streak of kills puts a price on a soldier's head
 
     def __init__(self, game, cfg: dict, settings: dict):
         self.game, self.cfg = game, cfg
@@ -120,6 +121,7 @@ class Flags(Mode):
     """Hold every flag at once for `need` s, on the move or not (the map's `hold_s` is the most it can be); at the time limit the one with more flags wins, then whoever held them
     longest (docs/arcade/nexin-siege.md, Rules: carrying a flag, winning)."""
     kind = "flags"
+    bounties = True
 
     def __init__(self, game, cfg, settings):
         super().__init__(game, cfg, settings)
