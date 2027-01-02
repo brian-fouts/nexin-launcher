@@ -49,7 +49,7 @@ BASES = [
     ], "props": [
         ("tanks", 6, 7), ("tanks", 6, 10), ("tanks", 1, 19), ("tanks", 3, 19), ("barricrate", 4, 15), ("crate", 3, 5), ("crates", 5, 23),
         ("generator", 30, 8), ("generator", 30, 20), ("barricrate", 29, 12), ("crates", 27, 17), ("crates", 27, 6), ("crate", 29, 23),
-        ("console", 11, 1), ("console", 20, 1), ("crates", 16, 3), ("rack", 10, 26), ("rack", 21, 26), ("crates", 16, 24), ("crate", 12, 23), ("crate", 21, 23),
+        ("console", 11, 1), ("console", 20, 1), ("crates", 15, 3), ("crates", 17, 3), ("rack", 10, 26), ("rack", 21, 26), ("crates", 15, 24), ("crates", 17, 24), ("crate", 12, 23), ("crate", 21, 23),
         ("crates", 10, 11), ("crates", 22, 17), ("crates", 16, 18), ("crate", 11, 19), ("crate", 22, 8)]},
     {"id": "west", "name": "The Cistern", "landmark": "the tank block", "mark": (14, 6, 5, 9), "at": (2, 40), "flag": (12, 10), "shop": (4.5, 10.5), "plan": [
         "##      ##====##########",
@@ -329,7 +329,7 @@ def build() -> dict:
         "places": [[b["at"][0] + b["flag"][0], b["at"][1] + b["flag"][1]] for b in BASES],
         # the map's own mode (siege_modes.py). teams.count 0: any number of them
         "mode": {"kind": "flags", "teams": {"max_size": 10, "count": 0}, "flags": 1, "hold_s": 60, "time_s": 1200,
-                 "win": "hold all", "tiebreaks": ["flags", "longest"], "settings": {"unlock_s": 90, "late_s": 10, "carrier_top": 5.5}}}
+                 "win": "hold all", "tiebreaks": ["flags", "longest"], "settings": {"unlock_s": 20, "late_s": 10, "carrier_top": 5.5}}}
 
 
 def text() -> str:
