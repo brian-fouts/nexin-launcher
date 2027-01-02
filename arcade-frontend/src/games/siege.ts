@@ -15,7 +15,7 @@ import { SiegeSounds } from "../art/siegeSounds";
 import { BUILDS, BUILD_KEYS, CAR, CARS, CAR_GUN, GRENADE_N, JOBS, JOB_NAMES, TURRET_GUN, TURRET_ROCKET, WEAPONS, gunOf, looks, type BuildKey, type GunKey, type JobName } from "./siegeGear";
 import { Cars } from "./siegeCars";
 import { SiegeHud } from "./siegeHud";
-import { plain, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
+import { nameTag, plain, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
 import { SiegeMap, mapUrl } from "./siegeMapLogic";
 import { BUILDING, FIRED, DT, LOW_OVER, SCOPE_STEPS, gap, THREW, VEIL_STEPS, lobHeight, sprints } from "./siegeMoveLogic";
 import { Fog } from "./siegeSight";
@@ -311,7 +311,7 @@ export default function siege(c: GameCtx): GameClient {
     const t = Math.min(2, window.devicePixelRatio || 1);
     const name = (n: number, x: number, y: number, color: string, hp: number, most = 100): void => {
       const p = people.get(n); if (!p) return;
-      const pic = tag(plain(p.name), color, t), w = pic.width / t, h = pic.height / t, px = Math.round(X(x)), py = Math.round(Y(y + 0.75));
+      const pic = tag(nameTag(p, people.get(me.num)?.team ?? -1), color, t), w = pic.width / t, h = pic.height / t, px = Math.round(X(x)), py = Math.round(Y(y + 0.75));
       g.drawImage(pic, px - w / 2, py, w, h);
       if (hp > 0) { g.fillStyle = "rgba(8,8,9,.85)"; g.fillRect(px - 19, py + h, 38, 5); g.fillStyle = hp <= most * 0.35 ? "#d9683f" : "#8fb37a"; g.fillRect(px - 18, py + h + 1, 36 * Math.min(1, hp / most), 3); }
     };

@@ -57,9 +57,12 @@ export function killLine(by: Person | undefined, who: Person | undefined, me: nu
 
 /** 1,600 */
 export const cash = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+/** The name at somebody in view, with the bounty on him when he is an enemy. */
+export const nameTag = (p: Person, mine: number): string => plain(p.name) + (p.price && p.team !== mine ? `: ${cash(p.price)}` : "");
 /** A streak that puts a bounty on somebody, or a higher one. */
 export const streakLine = (p: Person, kills: number, price: number, me: number, mine: number): Line => ({ text: `${p.n === me ? "You" : plain(p.name)}: ${kills} kills, bounty ${cash(price)}`, kind: p.team === mine ? "warn" : "normal" });
-/** The bounty before the numbers of a row, so that a long name never hides it; the column is there only while somebody has one. */
+/** The bounty before the numbers of a row, so that a long name never hides it; the column is there only while somebody has one, and the
+ *  heads of the others are a letter then, or "Your team" would be cut. */
 const priced = (price: number | undefined, any: boolean, rest: string): string => (any ? `${(price ? cash(price) : "").padStart(5, "\u2007")}  ${rest}` : rest);
 
 /** The teams for the HUD: whoever holds most first, always with yours, `cap` of them. Each row: its name, the highest bounty in it, flags and kills. */
@@ -70,14 +73,14 @@ export function ranking(people: readonly Person[], m: Match, teams: ReadonlyMap<
   const top = rows.slice(0, cap), own = rows.find((r) => r.t === mine);
   if (own && !top.includes(own)) top[top.length - 1] = own;
   const any = top.some((r) => r.price > 0);
-  return { name: "Team", color: "", score: `${any ? "Bounty  " : ""}Flags  Kills`, rows: top.map((r) => ({ name: r.name, color: r.t === mine ? OWN : FOE, score: priced(r.price, any, `${r.flags || "-"}  ${String(r.kills).padStart(3, "\u2007")}`), me: r.t === mine, flag: false })) };
+  return { name: "Team", color: "", score: any ? "Bounty  F   K" : "Flags  Kills", rows: top.map((r) => ({ name: r.name, color: r.t === mine ? OWN : FOE, score: priced(r.price, any, `${r.flags || "-"}  ${String(r.kills).padStart(any ? 2 : 3, "\u2007")}`), me: r.t === mine, flag: false })) };
 }
 
 /** Your own people, for the second column. */
 export function squad(people: readonly Person[], mine: number, me: number): TeamCol {
   const of = people.filter((p) => p.team === mine).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.n - b.n);
   const any = of.some((p) => p.price);
-  return { name: of.length > 1 ? "Your team" : "You", color: OWN, score: `${any ? "Bounty  " : ""}Kills  Deaths`, rows: of.map((p) => ({ name: plain(p.name), color: OWN, score: priced(p.price, any, `${p.kills}  ${String(p.deaths).padStart(4, "\u2007")}`), me: p.n === me })) };
+  return { name: of.length > 1 ? "Your team" : "You", color: OWN, score: any ? "Bounty  K   D" : "Kills  Deaths", rows: of.map((p) => ({ name: plain(p.name), color: OWN, score: priced(p.price, any, any ? `${String(p.kills).padStart(2, "\u2007")}  ${String(p.deaths).padStart(2, "\u2007")}` : `${p.kills}  ${String(p.deaths).padStart(4, "\u2007")}`), me: p.n === me })) };
 }
 
 export interface Self { player: boolean; alive: boolean; back: number; pad: number; haven: boolean; carries: number; health: number; ammo: number; reload: number;

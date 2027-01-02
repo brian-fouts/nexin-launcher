@@ -301,7 +301,7 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - `Mode.bounties` turns it on: the flag mode has it, Bug Hunt will not.
 - **On the wire:** a row of `k` has a fourth number while there is a bounty on him; the news of a kill a fifth, what was paid; new news `["streak", who, kills, bounty]` each time one rises; `p` tells the killer `["bounty", amount]`. All of it is public, none has a place.
 - **Older page, new server:** it reads the first three of a row, leaves out `streak`, and its log says "Well done: +400" for the bounty. **New page, older server:** no fourth number, no column, no line.
-- **Shown:** a column in the score table and in "Your team", only while somebody has one (a team's row shows its most wanted); it is part of the numbers, so a long name never hides it. At an enemy you see: in the status box while the cursor is on him. Nothing over the play view.
+- **Shown:** a column in the score table and in "Your team", only while somebody has one (a team's row shows its most wanted); it is part of the numbers, so a long name never hides it. At an enemy you see: behind his name there ("Mara: 400"), and in the status box, which says what it is, while the cursor is on him. Nothing new over the play view.
 - **Bots** weigh a hunted man as if he were 16% nearer, among those they see.
 @@COUNT@@
 - Browser check: `scripts/siege-play.mjs --bounty` (`SIEGE_STREAK=5` starts everybody with five kills).

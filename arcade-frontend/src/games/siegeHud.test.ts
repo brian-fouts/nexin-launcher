@@ -44,8 +44,8 @@ describe("Nexin Siege's HUD", () => {
   it("tells of bounties in the log, the tables and the status box: nothing over the play view", () => {
     const boxes = () => dom.hud.children.filter((c) => !c.hidden).map((c) => c.className.split(" ")[0]); show(); const before = boxes();
     people[1].price = 400; h.streak(people[1], 5, 400, 1, 0); show({ wanted: { name: "Turbo", price: 400 } }); const bar = words(dom.hud.children[1]);
-    expect(bar).toMatch(/Turbo: 5 kills, bounty 400/); expect(bar).toMatch(/Turbo: bounty 400.*killing blow gets all/); expect(bar).toMatch(/Bounty {2}Flags/); expect(boxes()).toEqual(before);
-    h.kill(people[0], people[1], 1, 0, false, 100, false, false, false, 400); delete people[1].price; show(); expect(words(dom.hud.children[1])).toMatch(/You shot Turbo: \+100, bounty \+400/); expect(words(dom.hud.children[1])).not.toMatch(/Bounty {2}Flags/);
+    expect(bar).toMatch(/Turbo: 5 kills, bounty 400/); expect(bar).toMatch(/Turbo: bounty 400.*killing blow gets all/); expect(bar).toMatch(/Bounty {2}F/); expect(boxes()).toEqual(before);
+    h.kill(people[0], people[1], 1, 0, false, 100, false, false, false, 400); delete people[1].price; show(); expect(words(dom.hud.children[1])).toMatch(/You shot Turbo: \+100, bounty \+400/); expect(words(dom.hud.children[1])).not.toMatch(/Bounty {2}F/);
   });
   it("never opens the shop or the classes by itself, only where you may shop, and closes them when you walk out", () => {
     for (const s of [{ haven: true }, { alive: false, back: 9, health: 0 }, {}]) { show(s); expect([h.shop.isOpen, h.classes.isOpen]).toEqual([false, false]); }
