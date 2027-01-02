@@ -11,6 +11,9 @@ export const AHEAD = 7; // steps others are carried on along their way, at most 
 const LATE = 4; // and this many more while the next update is late
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** What a match still running on the first release's server tells of you: no weapon, weight or money. Everybody has the rifle there. */
+const OLD_ROW = 18;
+
 /** Your own soldier, ahead of the server. */
 export class Me {
   on = false; alive = false; n = -1; health = 0; back = 0; pad = -1; num = 0; kitting = 0;
@@ -46,6 +49,7 @@ export class Me {
    *  cool, up, cap, pad, weapon, spare, grenades, medkits, medkit at work, weight, money, heal, thrown, firing]), and what you have (`w`), when it
    *  changed. The inputs after it are walked again from there. */
   told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[]): void {
+    if (r.length < OLD_ROW + 1) { w ??= [1, 0, 0, [[1, r[8], -1]], []]; r = [...r.slice(0, OLD_ROW), 1, -1, 0, 0, 0, 1600, 0, 0, 0, 0]; }
     const s = this.s, was = { x: s.x, y: s.y }, lived = this.alive, first = !this.on;
     this.on = true; this.num = r[0]; this.alive = r[1] > 0; this.health = r[7]; this.back = r[10]; this.pad = r[17];
     s.x = r[2] / 1000; s.y = r[3] / 1000; s.vx = r[4] / 1000; s.vy = r[5] / 1000; s.ammo = r[8]; s.reload = r[9];
