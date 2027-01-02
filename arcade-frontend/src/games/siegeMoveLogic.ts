@@ -4,6 +4,8 @@ import { CAR, CAR_GUN, WEAPONS, weaponOf, type Weapon } from "./siegeGear";
 import { KERB, LOW, OPEN, WALL, WORKS, type SiegeMap } from "./siegeMapLogic";
 
 export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, SPRINT = 32, RELOAD = 64, SWAP = 128, THROW = 256, HEAL = 512, KIT = 1024, CLOAK = 2048, SCOPE = 4096;
+/** What hands and feet can do on the dropship. */
+export const ABOARD = FWD | BACK | LEFT | RIGHT | SPRINT | RELOAD | SWAP;
 export const DT = 1 / 30;
 const ACCEL = 6, COAST = Math.exp(-3 * DT), STOP = 0.05, BACKWARDS = 0.75, HALF = Math.sqrt(0.5), BOUNCES_A_STEP = 3;
 const SPRINT_X = 8.1 / 6, SPRINT_COST = 20 * DT, REFILL = 12.5 * DT, REST_STEPS = 30, FRESH = 20, GUN_UP_STEPS = 6;

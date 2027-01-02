@@ -1,9 +1,9 @@
-// Nexin Siege's two popovers over the play view: the shop (B) and the choice of class (C). They open only when you ask, while you stand in a
-// safe area or wait to come back, and close when you walk out. What is in them is worked out in siegeGear.ts; the server has the last word.
+// Nexin Siege's two popovers over the play view: the shop (B) and the choice of class (C). They open only when you ask, aboard the
+// dropship (with a server of before it: in a safe area, or while you wait to come back), and close when you walk out. What is in them is worked out in siegeGear.ts; the server has the last word.
 import { AMMO, JOBS, JOB_NAMES, cards, weightLine, type Card, type JobName, type Offer, type Pack } from "./siegeGear";
 import { siegeItemUrl, type SiegeItem } from "../art/siegeItems";
 
-export type Order = { act: "buy"; what: string[] } | { act: "take" | "put"; what: string } | { act: "job"; what: JobName } | { act: "fill" } | { act: "auto"; what: boolean };
+export type Order = { act: "buy"; what: string[] } | { act: "take" | "put" | "sell"; what: string } | { act: "job"; what: JobName } | { act: "fill" } | { act: "auto"; what: boolean };
 /** The picture of a thing. */
 export const pictureOf = (k: string): string => siegeItemUrl(k as SiegeItem);
 const el = (tag: string, cls: string, ...kids: HTMLElement[]): HTMLElement => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
@@ -26,7 +26,7 @@ abstract class Popover {
   destroy(): void { this.el.remove(); }
 }
 
-interface Cell { el: HTMLElement; kg: HTMLElement; cost: HTMLElement; nm: HTMLElement; ln: HTMLElement; put: HTMLElement; card: Card }
+interface Cell { el: HTMLElement; kg: HTMLElement; cost: HTMLElement; nm: HTMLElement; ln: HTMLElement; put: HTMLElement; sell: HTMLElement; card: Card }
 export class SiegeShop extends Popover {
   private sets = [0, 1].map((i) => { const name = el("b", "sg-set-name"), what = el("span", "sg-set-what"), cost = el("span", "sg-set-cost"); return { el: el("button", "sg-set", name, what, cost), name, what, cost, key: `set${i}` }; });
   private load = el("button", "sg-load"); private auto = el("button", "sg-auto"); private ammo = el("div", "sg-ammo", this.load, this.auto);
@@ -49,14 +49,16 @@ export class SiegeShop extends Popover {
     const b = el("button", "shop-cell sg-card"), pic = document.createElement("img"), t = (c: string) => { const e = el("span", c); b.append(e); return e; };
     pic.className = "sg-pic"; pic.src = pictureOf(k); pic.alt = ""; pic.draggable = false;
     const kg = t("hot"), cost = t("cost"); b.append(pic);
-    const c: Cell = { el: b, kg, cost, nm: t("nm"), ln: t("ln"), put: t("sg-put"), card: null as never };
+    const c: Cell = { el: b, kg, cost, nm: t("nm"), ln: t("ln"), put: t("sg-put"), sell: t("sg-put sg-sell"), card: null as never };
     c.put.textContent = "Leave"; c.put.title = "Leave it behind, to carry less";
     b.onpointerdown = (e) => {
       e.preventDefault(); e.stopPropagation(); if (e.button !== 0) return;
       if (e.target === c.put) { if (c.card.put) this.send({ act: "put", what: k }); }
+      else if (e.target === c.sell) { if (c.card.sell) this.send({ act: "sell", what: k }); }
       else if (c.card.state === "buy") this.send({ act: "buy", what: [k] });
       else if (c.card.state === "yours") this.send({ act: "take", what: k });
     };
+    c.sell.title = "Sell it for half of what it cost"; c.sell.onpointerenter = () => this.over(c.card.state === "yours" ? "" : `-${k}`); c.sell.onpointerleave = () => this.over(k);
     c.put.onpointerenter = () => this.over(`-${k}`); c.put.onpointerleave = () => this.over(k);
     b.onpointerenter = () => this.over(k); b.onpointerleave = () => this.over("");
     row.append(b); this.cells.set(k, c);
@@ -75,12 +77,12 @@ export class SiegeShop extends Popover {
     });
     const f = p.refill(); this.ammo.hidden = p.auto === null; this.load.classList.toggle("poor", !f.keys.length);
     say(this.load, !f.all ? (Object.values(AMMO).some((g) => p.carries(g)) ? "Ammo is full" : "You need no ammo") : f.price < f.all ? (f.price ? `Fill up ammo: ${f.price} of ${f.all}` : `Fill up ammo: ${f.all}, too little money`) : `Fill up ammo for ${f.all}`);
-    say(this.auto, "Buy ammo when I come back"); this.auto.classList.toggle("on", !!p.auto); this.auto.setAttribute("role", "checkbox"); this.auto.setAttribute("aria-checked", `${!!p.auto}`);
+    say(this.auto, p.sold ? "Buy ammo when I go into the light" : "Buy ammo when I come back"); this.auto.classList.toggle("on", !!p.auto); this.auto.setAttribute("role", "checkbox"); this.auto.setAttribute("aria-checked", `${!!p.auto}`);
     for (const c of rows.flat()) {
       const q = this.cells.get(c.key)!; q.card = c;
       say(q.nm, c.name); say(q.ln, c.line); say(q.cost, c.tag); say(q.kg, c.state === "on" ? "" : `${c.adds < 0 ? "-" : "+"}${Math.round(Math.abs(c.adds) * 10) / 10} kg`);
       for (const s of ["buy", "poor", "on", "yours", "full"]) q.el.classList.toggle(s === "on" ? "max" : s, c.state === s);
-      q.el.classList.toggle("heavy", c.heavy); q.put.hidden = !c.put;
+      q.el.classList.toggle("heavy", c.heavy); q.put.hidden = !c.put; q.sell.hidden = !c.sell; q.sell.classList.toggle("first", !c.put); say(q.sell, `Sell: ${c.sell}`);
     }
     this.foot(p);
   }

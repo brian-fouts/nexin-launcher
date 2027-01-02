@@ -1,5 +1,5 @@
 // @ts-expect-error node types are not installed; vitest runs in node
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import fixture from "./siegeMove.fixture.json";
 import { SiegeMap } from "./siegeMapLogic";
@@ -262,4 +262,30 @@ describe("keys and the view", () => {
     for (const [w, h, half] of [[1280, 435, 23], [1920, 795, 20.9], [800, 900, 19.5]]) expect(viewOf(w, h).half).toBeCloseTo(half, 1);
     expect(viewOf(1280, 435).px * viewOf(1280, 435).half).toBeCloseTo(640, 6);
   });
+});
+
+describe("the dropship", () => {
+  const ship = new SiegeMap(JSON.parse(readFileSync(`public/siege/${(readdirSync("public/siege") as string[]).find((f) => f.startsWith("dropship."))}`, "utf8")));
+  const { sent, told } = fixture.ship as { sent: number[][]; told: [number, number, number[], number[]][] };
+  it("walks aboard as the server does, 4 steps ahead of it, and stops in the light by itself", () => {
+    const me = new Me(); me.told(ship, -1, told[0][3], undefined, undefined, [told[0][2][0], 1, 0, 0, 0, 0]); expect(me.aboard).toBe(true);
+    const LATE = 4; let fell = -1, landed = -1; (me as any).s.x = told[0][3][2] / 1000;
+    for (let i = 0; i + LATE < sent.length; i++) {
+      const at = told[i][2]; if (!at[1] && landed < 0) landed = i;
+      if (landed >= 0) break;
+      if (i === 0) for (let j = 0; j < LATE; j++) expect(me.step(ship, sent[j][0], sent[j][1])).toBe(0);
+      me.told(ship, told[i][1], told[i][3], undefined, undefined, at); // from here on exactly where the server will have him
+      expect(me.step(ship, sent[i + LATE][0], sent[i + LATE][1])).toBe(0); // no shot, no grenade
+      const then = told[i + LATE]; if (then[2][1] && i > 1) { expect(Math.hypot(me.s.x - then[3][2] / 1000, me.s.y - then[3][3] / 1000), `step ${i}`).toBeLessThan(0.01); expect(me.falls).toBe(then[2][3] > 0); }
+      if (me.falls && fell < 0) fell = i + LATE;
+    }
+    expect(fell).toBeGreaterThan(60); expect(landed - fell).toBe(30); // always as long
+  });
+  it("forgets what you pressed in the one place as soon as you are in the other, and doesn't slide there", () => {
+    const me = new Me(), last = told.findIndex((q) => !q[2][1]), [, a0, at0, r0] = told[last - 40], [, a1, at1, r1] = told[last]; me.told(ship, a0, r0, undefined, undefined, at0);
+    for (let i = 0; i < 6; i++) me.step(ship, 1, 0); expect(me.lead).toBe(6);
+    me.told(M, a1, r1, undefined, undefined, at1); expect([me.aboard, me.falls, me.lead, me.place!.area]).toEqual([false, false, 0, at1[0]]); expect(me.at(0)).toEqual({ x: r1[2] / 1000, y: r1[3] / 1000 }); expect(me.rose).toBe(false);
+    me.step(M, FWD, 0); expect(me.at(1).x).toBeGreaterThan(r1[2] / 1000);
+  });
+  it("takes a server of before it as ever", () => { const me = new Me(), srv = new Server(); me.told(M, -1, srv.row()); expect([me.place, me.aboard, me.falls]).toEqual([null, false, false]); });
 });

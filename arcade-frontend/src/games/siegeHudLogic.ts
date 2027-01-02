@@ -8,7 +8,9 @@ export const OWN = "#58b4f0", FOE = "#ff834e";
 
 export interface Person { n: number; name: string; team: number; bot: boolean; kills: number; deaths: number;
   /** the bounty on him; an older server tells of none */
-  price?: number }
+  price?: number;
+  /** somebody of your team who is on the dropship, while you are not */
+  away?: boolean }
 /** x, y, the team that has it (-1: none), who carries it (0: it lies there) */
 export type FlagRow = readonly [number, number, number, number];
 export interface Match { flags: readonly FlagRow[]; holder: number; count: number; need: number }
@@ -80,11 +82,13 @@ export function ranking(people: readonly Person[], m: Match, teams: ReadonlyMap<
 export function squad(people: readonly Person[], mine: number, me: number): TeamCol {
   const of = people.filter((p) => p.team === mine).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.n - b.n);
   const any = of.some((p) => p.price);
-  return { name: of.length > 1 ? "Your team" : "You", color: OWN, score: any ? "Bounty  K   D" : "Kills  Deaths", rows: of.map((p) => ({ name: plain(p.name), color: OWN, score: priced(p.price, any, any ? `${String(p.kills).padStart(2, "\u2007")}  ${String(p.deaths).padStart(2, "\u2007")}` : `${p.kills}  ${String(p.deaths).padStart(4, "\u2007")}`), me: p.n === me })) };
+  return { name: of.length > 1 ? "Your team" : "You", color: OWN, score: any ? "Bounty  K   D" : "Kills  Deaths", rows: of.map((p) => ({ name: p.away ? `${plain(p.name).slice(0, 12)} (ship)` : plain(p.name), color: OWN, score: priced(p.price, any, any ? `${String(p.kills).padStart(2, "\u2007")}  ${String(p.deaths).padStart(2, "\u2007")}` : `${p.kills}  ${String(p.deaths).padStart(4, "\u2007")}`), me: p.n === me })) };
 }
 
 export interface Self { player: boolean; alive: boolean; back: number; pad: number; haven: boolean; carries: number; health: number; ammo: number; reload: number;
   /** your class, its full health, what you weigh and may weigh, your money, what the shop's first button costs (0: nothing left), what your tool does (1 heals a teammate, 2 you, 3 builds) */
+  /** the dropship, if this server has one: you are aboard, s until the pit takes you, its light has you, s until you are up, s until you may go up */
+  ship?: { aboard: boolean; gate: number; falls: boolean; rises: number; wait: number };
   cls: string; most: number; kg: number; limit: number; money: number; set: number; heal: number;
   /** he sits in a vehicle: his seat (0: he steers), how whole it is, and whether the other seat is free */
   ride?: { seat: number; health: number; free: boolean };
@@ -110,19 +114,33 @@ export const payLine = (kind: string, n: number): string => `${{ kill: "A kill",
 export const whyNot = (why: string): string => ({ job: "Only an engineer builds", none: "You have none left. The shop sells more", team: "Your team has all of these it may have",
   engineer: "Only an engineer starts one", cars: `There are ${CARS.most} of them already`, car: "Your team has one already", bay: "Something stands in the way", money: "You have no money left", paid: "It is paid for. An engineer builds it",
   full: "Somebody sits there already", theirs: "Enemies sit in it", flag: "Who carries the flag can't ride", far: "No car and no workshop beside you", lane: "A car has to get out here",
+  ship_flag: "Lose the flag first. Then U takes you up", ship_seat: "Get out first, with V", ship_fight: "Not within 15 s of a hit on you or an attack of yours",
   camp: "Too close to a safe area", keep: "Too close to a flag", way: "That would close the only way through" } as Record<string, string>)[why] ?? "No room for it there";
 /** and what didn't work */
-export const noTitle = (why: string): string => (["engineer", "cars", "car", "bay", "money", "paid"].includes(why) ? "No car from here" : ["full", "theirs", "flag", "far"].includes(why) ? "You can't get in" : "Can't build that here");
+export const noTitle = (why: string): string => (["engineer", "cars", "car", "bay", "money", "paid"].includes(why) ? "No car from here" : ["full", "theirs", "flag", "far"].includes(why) ? "You can't get in" : why === "ship_flag" ? "Not with a flag" : why === "ship_seat" ? "Not from a seat" : why === "ship_fight" ? "No dropship in a fight" : "Can't build that here");
 export const PADS = ["north west", "north east", "south west", "south east"];
-const LAST = "Last magazine. A safe area sells more";
+const LAST = "Last magazine. A safe area sells more", LAST_SHIP = "Last magazine. U: to the dropship", LIGHT = "B: shop. Then walk into the light";
+/** The status box on the dropship, and on the way up or down. null: it has nothing to say there. */
+function shipStatus(s: Self): { title: string; text: string } | null {
+  const q = s.ship!;
+  if (!s.alive) return { title: "You are down", text: "In a moment you are on the dropship" };
+  if (!q.aboard) return q.rises > 0 ? { title: `Dropship in ${Math.ceil(q.rises)} s`, text: "Stand still. A step, a shot or a hit ends it" } : null;
+  if (q.falls) return { title: "Into the light", text: "You land near the middle, away from enemies" };
+  const wait = Math.ceil(q.gate), kg = `${Math.round(s.kg * 10) / 10} of ${s.limit} kg`;
+  if (s.kg > s.limit + 1e-6) return { title: s.kg >= s.limit * 1.5 - 1e-6 ? "Too heavy to move" : "Too heavy", text: `${kg}. Press B and leave or sell something` };
+  const title = wait > 0 ? `The light opens in ${wait} s` : `Dropship: ${s.cls}`;
+  if (s.fill && !s.auto) return { title, text: `Your ammo is low. B: fill up for ${s.fill}` };
+  return { title, text: LIGHT };
+}
 /** The status box: what you are doing, and one line on what you can do. */
 export function statusOf(s: Self, need: number, all = 1, have = 0): { title: string; text: string } {
   if (!s.player) return { title: "Watching", text: "" };
+  const ship = s.ship && shipStatus(s); if (ship) return ship;
   if (!s.alive) return { title: `Back in ${Math.max(1, Math.ceil(s.back))} s${s.auto && s.fill ? ` with ammo for ${s.fill}` : ""}`, text: `${PADS[s.pad] ? PADS[s.pad].replace(/^./, (c) => c.toUpperCase()) : "Nearest"} camp (1-4: another). B: shop, C: class` };
   if (s.ride) return s.ride.seat ? { title: "You have the car's gun", text: `It never runs out.${s.ride.free ? " Q: to the wheel." : ""} V: get out` } : { title: "You drive the car", text: `WASD drives.${s.ride.free ? " Q: to the gun." : ""} V: get out` };
   const over = (s.kg - s.limit) / s.limit, kg = `${Math.round(s.kg * 10) / 10} of ${s.limit} kg`;
   if (over >= 0.5 - 1e-6) return { title: "Too heavy to move", text: s.haven ? `${kg}. Press B and leave something here` : `${kg}. Throw or use up what you can` };
-  if (over > 1e-6 && (s.haven || !s.carries)) return { title: `Too heavy: ${Math.max(1, Math.round((0.5 - over) * 100))}% speed`, text: `${kg}, no sprint. ${s.haven ? "Press B and leave something" : "Leave something at a shop"}` };
+  if (over > 1e-6 && (s.haven || !s.carries)) return { title: `Too heavy: ${Math.max(1, Math.round((0.5 - over) * 100))}% speed`, text: `${kg}, no sprint. ${s.haven ? "Press B and leave something" : s.ship ? "U: to the dropship, to sell something" : "Leave something at a shop"}` };
   if (s.wanted) return { title: `${s.wanted.name}: bounty ${cash(s.wanted.price)}`, text: "Whoever lands the killing blow gets all of it" };
   if (s.carries) return { title: all === 1 ? "You have the flag" : `You carry ${s.carries === all ? "all" : `${s.carries} of`} ${all} flags`,
     text: have < all ? `Your team needs all ${all}. You can shoot, but not sprint` : "Stay alive. You can shoot, but not sprint" };
@@ -143,7 +161,7 @@ export function statusOf(s: Self, need: number, all = 1, have = 0): { title: str
   }
   if (s.spent) return { title: "Out of energy", text: "You can't heal until it has filled up a little" };
   if (s.heal === 1 || s.heal === 2) return { title: s.heal === 1 ? "Healing a teammate" : "Healing yourself", text: s.heal === 1 ? "Stay within 3 m. It uses energy" : "Half as fast as a teammate. It uses energy" };
-  if (s.dry) return { title: "Out of ammo", text: "Your pistol never runs out. A safe area sells more" };
+  if (s.dry) return { title: "Out of ammo", text: s.ship ? (s.ship.wait > 0 ? `Dropship in ${Math.ceil(s.ship.wait)} s. Your pistol never runs out` : "U: to the dropship. Your pistol never runs out") : "Your pistol never runs out. A safe area sells more" };
   if (s.reload > 0) return { title: s.charges ? "Recharging" : "Reloading", text: "Strafe with A and D until it's done" };
   if (s.arts) {
     const { wants, veil, shown, scope, far, aims } = s.arts;
@@ -152,10 +170,10 @@ export function statusOf(s: Self, need: number, all = 1, have = 0): { title: str
     if (wants && shown > 0) return { title: "They can see you", text: `Invisible again in ${Math.ceil(shown)} s` };
     if (wants && veil > 0) return veil < 1 ? { title: "Turning invisible", text: "It uses energy, less when you stand still" } : { title: "Invisible", text: "Within 6 m they may notice a shimmer. Attacks show you" };
     if (wants) return { title: "You can't be invisible yet", text: "It needs a fifth of your energy" };
-    if (s.last) return { title: s.cls, text: LAST };
+    if (s.last) return { title: s.cls, text: s.ship ? LAST_SHIP : LAST };
     return { title: s.cls, text: far ? "T or right button: the scope. E: invisible" : "E: invisible. The blade is deadly from behind" };
   }
-  if (s.last) return { title: s.cls, text: LAST };
+  if (s.last) return { title: s.cls, text: s.ship ? LAST_SHIP : LAST };
   if (s.next) return { title: s.cls, text: `T puts down a ${s.next.toLowerCase()}, hold E to build it` };
   return { title: s.cls, text: `Hold ${all > 1 ? `all ${all} flags` : "the flag"} for ${need} s to win${all > 1 ? `. Your team has ${have}` : ""}` };
 }

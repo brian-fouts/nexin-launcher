@@ -30,11 +30,15 @@ const FW = 26, FH = 18; // m each way the shade is drawn
 const SIN = Math.sin(CAMERA_DOWN), SPECIAL = /^Key[TXE]$/;
 const CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="27" height="27"><g fill="none" stroke-linecap="square"><path id="a" d="M13.5 2v7M13.5 18v7M2 13.5h7M18 13.5h7" stroke="#0b0b0c" stroke-width="4"/><path d="M13.5 2v7M13.5 18v7M2 13.5h7M18 13.5h7" stroke="#f3ecd8" stroke-width="2"/></g></svg>')}") 13 13, crosshair`;
 
+interface World { M: SiegeMap; scene: SiegeScene; fog: Fog; others: Others; flights: Flights; works: Works; cars: Cars }
+
 export default function siege(c: GameCtx): GameClient {
   const player = c.role === "player", hands = new Hands(), me = new Me(), sounds = new SiegeSounds(), wishes = new Wishes(), lens = new ScopeView();
-  const hud = new SiegeHud(c, (to) => { if (player) c.send({ act: "pad", to }); }, (code) => { if (!special(code)) { hands.press(code); hands.release(code); } }, (o) => { if (player) c.send(o); });
+  const hud = new SiegeHud(c, (to) => { if (player) c.send({ act: "pad", to }); }, (code) => { if (!special(code)) { hands.press(code); hands.release(code); } }, (o) => { if (player) c.send(me.pack.sold && o.act !== "auto" ? { ...o, i: (orders = Math.max(orders, me.pack.order) + 1) } : o); });
   let stat: any = null, gone = false, opening = false, failed = false, last = 0, acc = 0, heard = 0, lastU = 0, saidU = 0, toldAspect = 0;
   let M: SiegeMap | null = null, scene: SiegeScene | null = null, fog: Fog | null = null, others: Others | null = null, flights: Flights | null = null, works: Works | null = null, cars: Cars | null = null, renderer: THREE.WebGLRenderer | null = null;
+  /** the two places you can be: the battle's map, and the dropship if this server has one. What is above is the one you are in */
+  let battle: World | null = null, deck: World | null = null, orders = 0;
   let match: Match = { flags: [], holder: -1, count: 0, need: 0 }, start: [number, number][] = [], serverS = 0, serverAt = 0, reloading = false, hudDue = 0;
   const early: [any, any][] = [], people = new Map<number, Person>(), teams = new Map<number, string>(), known = new Set<number>();
   const mouse = { x: 0, y: 0, on: false }, cam = { x: 50, y: 50 }, aim = { x: 0, y: 0 };
@@ -45,22 +49,35 @@ export default function siege(c: GameCtx): GameClient {
   const open = async (): Promise<void> => {
     opening = true;
     try {
-      const [file, art] = await Promise.all([fetch(mapUrl(stat.map, stat.hash)).then((r) => { if (!r.ok) throw new Error(`map ${r.status}`); return r.json() as Promise<MapPicture>; }), loadSiegeArt()]);
+      const load = (id: string, hash: string): Promise<MapPicture> => fetch(mapUrl(id, hash)).then((r) => { if (!r.ok) throw new Error(`map ${r.status}`); return r.json() as Promise<MapPicture>; });
+      const [file, art, below] = await Promise.all([load(stat.map, stat.hash), loadSiegeArt(), stat.ship ? load(stat.ship.map, stat.ship.hash) : null]);
       if (gone) return;
       const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
       r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false;
-      renderer = r; M = new SiegeMap(file); fog = new Fog(M); others = new Others(M); flights = new Flights(M); works = new Works(M); cars = new Cars(M, (file.bases ?? []).flatMap((b) => (b.workshop ? [b.workshop] : [])));
-      const s = new SiegeScene(file, art); s.warm(r);
+      renderer = r; const world = (f: MapPicture): World => {
+        const m = new SiegeMap(f), s = new SiegeScene(f, art); s.warm(r);
+        s.men.onStep = (x, y, id) => sounds.step(x, y, s.steel(x, y), id === String(me.num));
+        return { M: m, scene: s, fog: new Fog(m), others: new Others(m), flights: new Flights(m), works: new Works(m), cars: new Cars(m, (f.bases ?? []).flatMap((b) => (b.workshop ? [b.workshop] : []))) };
+      };
+      battle = world(file); if (below) { deck = world(below); battle.M.haven.fill(0); hud.dropship(); } // the yards were safe areas before there was a ship
+      const s = battle.scene; ({ M, fog, others, flights, works, cars } = battle);
       const floors = file.floors ? atob(file.floors) : "", n = file.size;
-      hud.map(M, (x, y) => { const i = y * n + x; return !!floors && ((floors.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3) > 0; }, file.safe, (file.bases ?? []) as unknown as Base[]);
+      hud.map(M, (x, y) => { const i = y * n + x; return !!floors && ((floors.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3) > 0; }, below ? [] : file.safe, (file.bases ?? []) as unknown as Base[]);
       hud.pictures(manPicture(r, art, "rifleman", true), Object.fromEntries(JOB_NAMES.map((k) => [k, manPicture(r, art, k, false)])) as Record<JobName, string>);
       start = (file.places ?? []).map(([x, y]) => [x, y]);
-      s.men.onStep = (x, y, id) => sounds.step(x, y, s.steel(x, y), id === String(me.num));
       scene = s;
       const p = start[0] ?? [n / 2, n / 2]; cam.x = p[0]; cam.y = p[1];
       for (const [g, st] of early.splice(0)) take(g, st);
       perf.ready = true;
     } catch (e) { console.error("[nexin-siege] the map or its pictures won't load", e); failed = true; if (!gone) setTimeout(() => { failed = false; if (!gone) void open(); }, 3000); }
+  };
+
+  /** You are in the other place: nothing of this one is shown or reckoned with any more, and the server tells all of the other anew. */
+  const enter = (aboard: boolean): void => {
+    for (const i of works!.clear()) scene!.unbuilt(String(i)); for (const i of cars!.clear()) scene!.uncar(`c${i}`); for (const n of known) scene!.gone(String(n));
+    known.clear(); lately.clear(); batch = null; heldKeys = 0; sounds.cut();
+    const w = aboard ? deck! : battle!; w.others = new Others(w.M); w.flights = new Flights(w.M); ({ M, scene, fog, others, flights, works, cars } = w);
+    for (let i = 0; i < 30; i++) w.scene.update(0.1); // what still burned there when you left is long over
   };
 
   // ---- what the server says
@@ -73,15 +90,16 @@ export default function siege(c: GameCtx): GameClient {
     if (g.k) for (const [n, k, d, price] of g.k) { const p = people.get(n); if (p) { p.kills = k; p.deaths = d; p.price = price ?? 0; } }
     if (g.m) matched(g.m);
     if (!g.me) return;
+    const went = deck && g.at && g.at[0] !== me.place?.area, fell = me.place?.falls; if (went) enter(g.at[1] > 0);
     const wasAlive = me.alive, before = me.at(1);
     const money = me.pack.money, had = me.pack.bought.size + me.pack.kg; paid = 0;
     const rode = me.ride; for (const i of cars!.told(g.s, g.c, g.r?.[0] ?? -1, others!.clock)) { if (!(g.f ?? []).some((e: any[]) => e[0] === "wreck")) S.uncar(`c${i}`); else lately.set(i, g.s); }
-    me.told(M!, g.a, g.me, g.w, g.r);
+    me.told(M!, g.a, g.me, g.w, g.r, deck ? g.at : undefined); const aloft = new Set<number>(g.g); for (const p of people.values()) p.away = aloft.has(p.n);
     if (!!rode !== !!me.ride || rode?.seat !== me.ride?.seat) { sounds.at("hatch", me.s.x, me.s.y, true); if (me.ride && !me.ride.seat) sounds.at("carstart", me.s.x, me.s.y, true); hands.mouse = false; }
     if (g.w && me.pack.money < money && me.pack.bought.size + me.pack.kg !== had) sounds.buy();
     for (const [kind, n] of g.p ?? []) if (kind === "kill") paid += n; else if (kind !== "bounty") hud.paid(kind, n); // the line of the kill tells of a bounty
-    if (me.rose && me.pack.spent) hud.paid("ammo", -me.pack.spent);
-    if (me.alive && !wasAlive) { hands.mouse = hands.mouse && mouse.on; fog!.stand(me.s.x, me.s.y); }
+    if ((me.rose || me.place?.falls && !fell) && me.pack.spent) hud.paid("ammo", -me.pack.spent);
+    if (me.alive && (!wasAlive || went)) { hands.mouse = hands.mouse && mouse.on; fog!.stand(me.s.x, me.s.y); }
     const id = String(me.num), lead = me.ahead(g.s, g.a), O = others!, F = flights!;
     for (const e of g.f ?? []) event(e, id, before);
     for (const h of works!.told(g.q, heard / 1000)) sounds.at(h.k, h.x, h.y);
@@ -156,9 +174,10 @@ export default function siege(c: GameCtx): GameClient {
   const kd = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
     const pad = /^(Digit|Numpad)([1-4])$/.exec(e.code);
-    if (pad && !e.repeat) { c.send({ act: "pad", to: Number(pad[2]) - 1 }); e.preventDefault(); return; }
+    if (pad && !e.repeat && !deck) { c.send({ act: "pad", to: Number(pad[2]) - 1 }); e.preventDefault(); return; }
     if (SPECIAL.test(e.code) && (me.pack.j.builds || me.s.cloak) && (e.repeat || special(e.code))) { e.preventDefault(); return; }
-    if (e.code === "KeyV" && !e.repeat) { if (player && stat?.cars) c.send({ act: "car" }); e.preventDefault(); return; }
+    if (e.code === "KeyU" && deck) { if (!e.repeat && player && !me.aboard) c.send({ act: "up" }); e.preventDefault(); return; }
+    if (e.code === "KeyV" && !e.repeat) { if (player && stat?.cars && !me.aboard) c.send({ act: "car" }); e.preventDefault(); return; }
     if (me.ride && /^Key[QTXERFG]$/.test(e.code)) { if (e.code === "KeyQ" && !e.repeat) c.send({ act: "seat" }); e.preventDefault(); return; }
     if ((e.code === "KeyB" || e.code === "KeyC") && !e.repeat) { hud.toggle(e.code === "KeyB" ? "shop" : "classes"); e.preventDefault(); return; }
     if (e.code === "Escape" && hud.close()) { e.preventDefault(); return; }
@@ -176,7 +195,7 @@ export default function siege(c: GameCtx): GameClient {
   const next = (): BuildKey | null => (me.pack.j.builds ? (me.pack.count(chosen) ? chosen : (BUILD_KEYS.find((k) => me.pack.count(k)) ?? null)) : null);
   const change = (): void => { const now = next(), i = now ? BUILD_KEYS.indexOf(now) : 0; chosen = BUILD_KEYS.map((_, k) => BUILD_KEYS[(i + k + 1) % BUILD_KEYS.length]).find((k) => me.pack.count(k)) ?? chosen; };
   const lay = (): void => {
-    if (!player || !me.alive || !me.pack.j.builds) return;
+    if (!player || !me.alive || me.aboard || !me.pack.j.builds) return;
     const k = next(), d = Math.min(reach, 2.2); if (!k) { hud.paid("no", "none"); return; }
     c.send({ act: "place", what: k, x: Math.round((me.s.x + Math.cos(facing) * d) * 100) / 100, y: Math.round((me.s.y + Math.sin(facing) * d) * 100) / 100 });
   };
@@ -198,7 +217,7 @@ export default function siege(c: GameCtx): GameClient {
   const step = (): void => {
     const F = flights!, S = scene!;
     if (me.on) {
-      const k = hands.take() | wishes.take(me.s, me.alive && !me.ride, M!.isHaven(Math.floor(me.s.x), Math.floor(me.s.y))), a = Math.round(facing * 1000) / 1000, wasLoading = me.s.reload > 0;
+      const k = hands.take() | wishes.take(me.s, me.alive && !me.ride && !me.aboard, M!.isHaven(Math.floor(me.s.x), Math.floor(me.s.y))), a = Math.round(facing * 1000) / 1000, wasLoading = me.s.reload > 0;
       const w = me.ride ? CAR_GUN : me.s.w, unseen = me.s.veil > 0, was = heldKeys, did = me.step(M!, k, a); pushed = k & 15; heldKeys = k;
       if (did === FIRED && me.ride) { // from the gun on the roof, where this page shows it
         const k = cars!.all.get(me.ride.id), p = k ? cars!.at(k, Math.round(others!.clock)) : me.ride.c, x = p.x + Math.cos(p.a) * CAR.gun_at, y = p.y + Math.sin(p.a) * CAR.gun_at;
@@ -213,7 +232,7 @@ export default function siege(c: GameCtx): GameClient {
       reloading = me.alive && me.s.reload > 0;
       batch ??= { n: me.n, k: [], a: [] }; batch.k.push(k); batch.a.push(a);
       if (batch.k.length === 2) {
-        c.send({ ...batch, c: lastU, ...(Number.isFinite(others!.clock) ? { v: Math.round(others!.clock) } : {}), ...(batch.k.some((q) => q & 256) ? { d: Math.round(reach * 100) / 100 } : {}), ...(me.s.scope > 0 ? { o: Math.round(Math.hypot(far.x, far.y) * 10) / 10 } : {}), ...(view.aspect !== toldAspect ? { aspect: view.aspect } : {}) }); toldAspect = view.aspect; saidU = lastU; batch = null;
+        c.send({ ...batch, c: lastU, ...(me.place ? { area: me.place.area } : {}), ...(Number.isFinite(others!.clock) ? { v: Math.round(others!.clock) } : {}), ...(batch.k.some((q) => q & 256) ? { d: Math.round(reach * 100) / 100 } : {}), ...(me.s.scope > 0 ? { o: Math.round(Math.hypot(far.x, far.y) * 10) / 10 } : {}), ...(view.aspect !== toldAspect ? { aspect: view.aspect } : {}) }); toldAspect = view.aspect; saidU = lastU; batch = null;
       }
     }
     others!.step(); cars!.step(others!.clock);
@@ -294,13 +313,18 @@ export default function siege(c: GameCtx): GameClient {
       if (!f.ours && !fog!.sees(x, y) && !f.bounced) continue;
       if (f.w.n === GRENADE_N) S.grenade(f.key, x, y, lobHeight(f.left - part)); else if (f.w.blast || f.w === TURRET_ROCKET) S.rocket(f.key, x, y, q.vx / v, q.vy / v); else if (f.w.energy) S.plasma(x, y, q.vx / v, q.vy / v, f.run + f.w.speed * m, energy(f.w.n)); else S.bullet(x, y, q.vx / v, q.vy / v, f.run + f.w.speed * m, f.bounced);
     }
-    match.flags.forEach((f, i) => S.flag(i + 1, { state: f[3] ? "carried" : start.some(([x, y]) => Math.abs(x - f[0]) < 0.2 && Math.abs(y - f[1]) < 0.2) ? "planted" : "dropped", x: f[0], y: f[1], by: f[3] ? String(f[3]) : undefined }));
+    if (S === battle!.scene) match.flags.forEach((f, i) => S.flag(i + 1, { state: f[3] ? "carried" : start.some(([x, y]) => Math.abs(x - f[0]) < 0.2 && Math.abs(y - f[1]) < 0.2) ? "planted" : "dropped", x: f[0], y: f[1], by: f[3] ? String(f[3]) : undefined }));
     S.update(dt);
     sounds.ear(cam.x, cam.y, view.half, H / 2 / view.px / SIN); sounds.update(dt);
     const cw = Math.round(W * k), ch = Math.round(H * k);
     if (r.domElement.width !== cw || r.domElement.height !== ch) r.setSize(cw, ch, false);
     r.info.reset(); S.render(r); perf.calls = r.info.render.calls; perf.tris = r.info.render.triangles;
     g.drawImage(r.domElement, 0, 0, W, H);
+    if (M!.pit) { // the way down: a pool of white light
+      const [u, v, q] = M!.pit, R = q * 1.35 * view.px; g.save(); g.translate(X(u), H / 2 + (v - cam.y) * SIN * view.px); g.scale(1, SIN);
+      const l = g.createRadialGradient(0, 0, 0, 0, 0, R); l.addColorStop(0, "rgba(255,255,255,.95)"); l.addColorStop(0.62, "rgba(246,250,255,.8)"); l.addColorStop(1, "rgba(226,238,255,0)");
+      g.fillStyle = l; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.restore();
+    }
     if (me.on) { // what you can't see lies in shade
       fog!.update(dt, FW, FH, cam.x, cam.y);
       const x0 = Math.floor(cam.x) - FW, y0 = Math.floor(cam.y) - FH, f = fog!;
@@ -330,13 +354,13 @@ export default function siege(c: GameCtx): GameClient {
   const nextGun = (): number => (me.pack.guns.length > 1 ? (me.pack.hold + 1) % me.pack.guns.length : -1);
   /** What an engineer has to do here, and what he could put down. */
   const crafts = (): { job?: { name: string; done: number; health: number }; next?: string } => {
-    if (!me.pack.j.builds || !me.alive || !works || me.ride) return {};
+    if (!me.pack.j.builds || !me.alive || !works || me.ride || me.aboard) return {};
     const k = next(), b = cars!.job(me.s.x, me.s.y), w = b ? undefined : works.job(me.s.x, me.s.y);
     return { job: b ? { name: CAR.name, done: b.done, health: b.health } : w && { name: BUILDS[w.key].name, done: w.done, health: w.health }, next: k ? BUILDS[k].name : undefined };
   };
   /** The vehicle he sits in, or what V does where he stands. */
   const cabin = (): Partial<Self> => {
-    if (!cars || !stat?.cars || !me.alive) return {};
+    if (!cars || !stat?.cars || !me.alive || me.aboard) return {};
     const k = me.ride && cars.all.get(me.ride.id); if (me.ride) return { ride: { seat: me.ride.seat, health: k?.health ?? 1, free: !k?.seats[1 - me.ride.seat] } };
     return { car: cars.offer(me.s.x, me.s.y), builds: me.pack.j.builds > 0 };
   };
@@ -354,13 +378,14 @@ export default function siege(c: GameCtx): GameClient {
     const size = [...people.values()].filter((p) => p.team === mine).length;
     hud.view({ people: [...people.values()], teams, match, me: me.num, mine, t, time: rules.time, unlock: rules.unlock, energy: me.on ? me.s.energy : 100, tired: me.s.tired, need: 30 + 3 * Math.max(1, size), pack: me.pack, other: nextGun(), thrown: me.s.thrown, kitting: me.kitting, lays: next(),
       cloak: wishes.cloak, scope: wishes.scope,
-      self: { player: player && me.on, alive: me.alive, back: me.back * DT, pad: me.pad, haven: !!M?.isHaven(Math.floor(me.s.x), Math.floor(me.s.y)), carries: me.num > 0 ? match.flags.filter((f) => f[3] === me.num).length : 0, health: me.health, ammo: me.s.ammo, reload: me.s.reload,
+      self: { player: player && me.on, alive: me.alive, back: me.back * DT, pad: me.pad, haven: me.place ? me.aboard && me.alive && !me.falls : !!M?.isHaven(Math.floor(me.s.x), Math.floor(me.s.y)),
+        ...(me.place ? { ship: { aboard: me.aboard, gate: me.place.gate * DT, falls: me.falls, rises: me.place.rises * DT, wait: me.place.wait * DT } } : {}), carries: me.num > 0 ? match.flags.filter((f) => f[3] === me.num).length : 0, health: me.health, ammo: me.s.ammo, reload: me.s.reload,
         cls: me.pack.j.name, most: me.pack.j.health, kg: me.pack.kg, limit: me.pack.j.limit, money: me.pack.money, set: me.pack.ready()?.price ?? 0, charges: me.s.w.energy, dry: me.pack.dry(), fill: me.pack.refill().price, last: me.pack.last, auto: !!me.pack.auto, heal: healing() || working() ? me.s.heal : 0, ...cabin(), wanted: wanted(), spent: !!(heldKeys & 512) && me.s.tired && me.pack.j.tool > 0 && !me.pack.j.builds, ...crafts(),
         ...(me.s.cloak ? { arts: { wants: wishes.cloak, veil: me.s.veil / VEIL_STEPS, shown: me.s.shown * DT, scope: me.s.scope > 0, far: me.s.w.far > 0, aims: me.s.w.aim > 0 && me.s.scope <= 0 && me.s.aim > 0 && me.s.cool <= 0 } } : {}) } });
-    if (M && others) {
+    if (battle && others) { // aboard it shows the flags: who is where down there nobody is told
       const mates: { x: number; y: number }[] = [], foes: { x: number; y: number }[] = [];
-      for (const q of others.men.values()) if (!q.ghost) (q.mate ? mates : foes).push({ x: q.x, y: q.y });
-      hud.minimap({ me: me.on && me.alive ? { x: me.s.x, y: me.s.y, a: me.ride && !me.ride.seat ? me.ride.c.a : facing } : null, mates, foes, match, mine, pad: me.pad }, M.size);
+      if (!me.aboard) for (const q of others.men.values()) if (!q.ghost) (q.mate ? mates : foes).push({ x: q.x, y: q.y });
+      hud.minimap({ me: me.on && me.alive && !me.aboard ? { x: me.s.x, y: me.s.y, a: me.ride && !me.ride.seat ? me.ride.c.a : facing } : null, mates, foes, match, mine, pad: me.pad }, battle.M.size);
     }
   };
 
@@ -394,7 +419,7 @@ export default function siege(c: GameCtx): GameClient {
       gone = true;
       window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", clear); window.removeEventListener("pointerup", pu); window.removeEventListener("pointermove", move);
       c.canvas.removeEventListener("pointerdown", pd); c.canvas.removeEventListener("wheel", wheel); c.canvas.removeEventListener("contextmenu", menu); document.removeEventListener("visibilitychange", hide); c.canvas.style.cursor = "";
-      sounds.stop(); scene?.dispose(); renderer?.dispose(); renderer?.forceContextLoss(); scene = null; hud.destroy();
+      sounds.stop(); battle?.scene.dispose(); deck?.scene.dispose(); renderer?.dispose(); renderer?.forceContextLoss(); scene = null; hud.destroy();
     },
   };
   if (import.meta.env.DEV) (window as any).__siege = { perf, me, match: () => match, people, others: () => others, flights: () => flights, wishes, lens, fog: () => fog, M: () => M, works: () => works, cars: () => cars, part: () => acc / DT, carAt: () => carAt(acc / DT), next: () => next(), scene: () => scene, time: () => serverS * DT, hands, cam, pos: () => me.at(1), screen: (x: number, y: number) => [X(x), Y(y) - (1.25 * Math.cos(CAMERA_DOWN)) * view.px + c.canvas.getBoundingClientRect().top] };

@@ -19,18 +19,22 @@ export interface MapFile {
   props?: [string, number, number][];
   /** middle and radius in metres, 1 as tall as a wall or 0 low: what is solid under it is the rock */
   rocks?: [number, number, number, number][];
+  /** the dropship's: middle and radius of the pit you walk into */
+  pit?: [number, number, number];
 }
 
 export class SiegeMap {
   readonly size: number;
   readonly cells: Uint8Array;
+  /** 1: nobody fights here. All of the dropship's deck; on a battle map the safe areas of a server of before it */
   readonly haven: Uint8Array;
+  readonly pit: readonly [number, number, number] | null;
   constructor(file: MapFile) {
     const n = this.size = file.size, raw = atob(file.cells);
     this.cells = new Uint8Array(n * n);
     for (let i = 0; i < n * n; i++) this.cells[i] = (raw.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3;
     for (const [x, y] of file.kerbs ?? []) this.cells[y * n + x] = KERB;
-    this.haven = new Uint8Array(n * n);
+    this.haven = new Uint8Array(n * n); this.pit = file.pit ?? null;
     for (const [x, y, w, h] of file.safe) for (let j = y; j < y + h; j++) this.haven.fill(1, j * n + x, j * n + x + w);
   }
   /** The vehicles that feet and wheels stop at: as the server told of them last. Not the one you sit in. */

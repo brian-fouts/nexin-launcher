@@ -74,7 +74,31 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works(), "cars": _cars(), "packs": _packs()}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works(), "cars": _cars(), "packs": _packs(), "ship": _ship()}
+
+
+def _ship() -> dict:
+    """A whole game of one person: about the dropship with every key held that does nothing there, into the pit, and on over the map. What its page sends, and is told."""
+    from arcade.games.siege import Game
+    from arcade.games.siege_view import Viewer
+    g = Game({"soldiers": 1, "map": "cinder-basin"}, random.Random(3))
+    g.seat("p1", "Ann", 0)
+    g.set_connected("p1", True)
+    g.begin()
+    s, v, rng, sent, told = g.soldiers["p1"], Viewer("p1"), random.Random(4), [], []
+    px, py, _ = g.ship.map.pit
+    for i in range(200):
+        if i < 60:
+            k, a = rng.choice((1, 33, 5, 8, 2)) | rng.choice((0, 16, 256, 64, 2048)), rng.uniform(-3, 3)
+        else:
+            k, a = 1, math.atan2(py - s.y, px - s.x) if s.aboard else 0.0
+        a = round(a, 3)
+        sent.append([k, a, s.area])
+        g.command("p1", {"n": i, "k": [k], "a": [a], "area": s.area})
+        g.step(D.DT)
+        u = json.loads(g.view_text(v, True))
+        told.append([u["s"], u["a"], u["at"], u["me"]])
+    return {"sent": sent, "told": told}
 
 
 def _packs() -> list:

@@ -63,7 +63,7 @@ describe("Nexin Siege's HUD", () => {
     dom.dispatch(cell(/Battle rifle/), "pointerdown"); expect(sent.length).toBe(2); // 500, and he has 400
     dom.dispatch(cell(/Combat/), "pointerdown", { button: 2 }); expect(sent.length).toBe(2);
     dom.dispatch(cell(/Combat/), "pointerenter"); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 \+ 6 = 22 of 35 kg. Full speed/); // the effect, before you buy
-    (dom.hud.all("sg-put")[5] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
+    (dom.hud.all("sg-put").filter((e) => !e.classList.contains("sg-sell"))[5] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
     expect(outside).toEqual([]); pack = stock("rifleman", { money: 0, bought: ["combat"], armour: "vest" }); show({ haven: true }); dom.dispatch(cell(/Combat/), "pointerdown"); expect(sent[2]).toEqual({ act: "take", what: "combat" });
   });
   it("fills up your ammo with one click, says what it costs, and lets you switch buying by itself off", () => {
@@ -79,6 +79,28 @@ describe("Nexin Siege's HUD", () => {
     h.paid("ammo", -40); show(); expect(words(dom.hud.children[1])).toMatch(/Ammo: -40/);
     pack = stock("infiltrator", { guns: ["plasma", "blade", "pistol"] }); show({ cls: "Infiltrator", reload: 60, charges: true }); expect(words(dom.hud.children[1])).toMatch(/Recharging/); expect(words(dom.hud.all("cmdtile")[0])).toMatch(/charging/); show({ ammo: 4 }); expect(words(dom.hud.all("cmdtile")[0])).not.toMatch(/\d \/ /);
     expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2); // in the bars, not over the play view
+  });
+  describe("with a dropship", () => {
+    const up = { aboard: true, gate: 0, falls: false, rises: 0, wait: 0 }, down = { ...up, aboard: false }, bar = () => words(dom.hud.children[1]), boxes = () => dom.hud.children.filter((c) => !c.hidden).length;
+    beforeEach(() => { h.dropship(); pack = stock("rifleman", { bought: ["combat"], armour: "combat", grenades: 4, sold: { combat: 1, grenade: 2 } }); });
+    it("says in the status box how you leave it, and when", () => {
+      show({ haven: true, ship: up }); expect(bar()).toMatch(/Dropship: Rifleman.*B: shop\. Then walk into the light/); show({ haven: true, ship: { ...up, gate: 8.2 } }); expect(bar()).toMatch(/The light opens in 9 s.*B: shop\. Then walk into the light/);
+      show({ ship: { ...up, falls: true } }); expect(bar()).toMatch(/Into the light/); show({ alive: false, back: 1, health: 0, ship: down }); expect(bar()).toMatch(/You are down.*dropship/); expect(bar()).not.toMatch(/camp/); expect(boxes()).toBe(2);
+    });
+    it("says in the status box how you get back to it, and why you can't now: nothing over the play view", () => {
+      show({ ship: { ...down, rises: 4.1 } }); expect(bar()).toMatch(/Dropship in 5 s.*Stand still/); show({ dry: 10, ship: down }); expect(bar()).toMatch(/Out of ammo.*U: to the dropship/);
+      h.paid("no", "ship_fight"); show({ ship: { ...down, wait: 10.4 } }); expect(bar()).toMatch(/Dropship in 11 s.*Not within 15 s/); h.paid("no", "ship_flag"); show({ carries: 1, ship: down }); expect(bar()).toMatch(/Not with a flag/); h.paid("no", "ship_seat"); show({ ship: down }); expect(bar()).toMatch(/Not from a seat/); expect(boxes()).toBe(2);
+    });
+    it("has the shop aboard only, until the light has you", () => {
+      show({ ship: down }); h.toggle("shop"); show({ ship: down }); expect(h.shop.isOpen).toBe(false); expect(bar()).toMatch(/No shop here.*Only on the dropship\. U takes you up/); show({ alive: false, back: 1, ship: down }); h.toggle("shop"); expect(h.shop.isOpen).toBe(false);
+      show({ haven: true, ship: up }); h.toggle("shop"); expect(h.shop.isOpen).toBe(true); show({ ship: { ...up, falls: true } }); expect(h.shop.isOpen).toBe(false); dom.dispatch(h.mini, "click", { clientX: 130, clientY: 12 });
+    });
+    it("buys back what you paid for, at half its price, and never what was free", () => {
+      show({ haven: true, ship: up }); h.toggle("shop"); const cell = (n: RegExp) => dom.hud.all("sg-card").find((c) => n.test(words(c)))!, sell = (n: RegExp) => cell(n).all("sg-sell")[0] as any;
+      expect(words(sell(/Combat/))).toMatch(/Sell: 150/); expect(words(sell(/Grenade/))).toMatch(/Sell: 15/); expect([sell(/Combat/).hidden, sell(/Medkit/).hidden, sell(/Assault|Rifle/).hidden]).toEqual([false, true, true]); expect((cell(/Grenade/).all("sg-put")[0] as any).hidden).toBe(true); // one of many is sold, not left
+      dom.dispatch(sell(/Combat/), "pointerdown"); expect(sent).toEqual([{ act: "sell", what: "combat" }]); expect(words(dom.hud.all("sg-auto")[0])).toMatch(/go into the light/);
+    });
+    it("marks who of your team is up there", () => { people.push({ n: 3, name: "Bob", team: 0, bot: false, kills: 0, deaths: 0, away: true }); show({ ship: down }); expect(bar()).toMatch(/Bob \(ship\)/); people.pop(); });
   });
   it("lets you choose one of five classes", () => {
     show({ haven: true }); h.toggle("classes"); const jobs = dom.hud.all("sg-job"); expect(jobs.length).toBe(5); expect(jobs[0].classList.contains("max")).toBe(true); expect(words(jobs[1])).toMatch(/Heavy.*130 health.*50 kg/);

@@ -3,7 +3,7 @@
 // the others are shown a moment late, on the way they really went (Others), and the server checks your shots against what you saw.
 import { GRENADE_N, JOBS, Pack, TURRET_ROCKET, WEAPONS, weaponOf, type Weapon } from "./siegeGear";
 import { SCOPE_M } from "../art/siegeArtScope";
-import { CLOAK, DT, FIRED, LOW_OVER, SCOPE, aims, draw, drive, fly, gap, gunner, loadFactor, lob, roll, shot, type Wheels, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
+import { ABOARD, CLOAK, DT, FIRED, LOW_OVER, SCOPE, aims, draw, drive, fly, gap, gunner, loadFactor, lob, roll, shot, type Wheels, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
 import { LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 
 const KEPT = 60; // inputs the server hasn't used yet
@@ -21,6 +21,10 @@ const OLD_ROW = 18;
 /** And servers up to step 5 don't tell your top speed: it was this much higher there. */
 const OLD_TOP = 4 / 3;
 
+/** Where you are, from a server with a dropship: the number of this stay (it goes up whenever you change places), whether you are aboard, and steps until the pit
+ *  takes you, you still fall, you are up, and you may go up. */
+export interface Place { area: number; aboard: boolean; gate: number; falls: number; rises: number; wait: number }
+
 /** Your own soldier, ahead of the server. */
 export class Me {
   on = false; alive = false; /** he came back to life in the last update, and this page was there when he was dead */ rose = false; n = -1; health = 0; back = 0; pad = -1; num = 0; kitting = 0;
@@ -32,6 +36,12 @@ export class Me {
   /** the last correction, which fades, so that the picture never jumps */
   private ex = 0; private ey = 0; private px = 0; private py = 0;
   private sent: { n: number; k: number; a: number }[] = [];
+  /** null: a server of before the dropship */
+  place: Place | null = null;
+  get aboard(): boolean { return !!this.place?.aboard; }
+  /** aboard, ahead of the server: steps until the pit takes you, and whether you are in its light already */
+  private gate = 0; private light = false;
+  get falls(): boolean { return this.aboard && this.light; }
   /** how large the last corrections were (m), for the measurements */
   readonly off: number[] = [];
 
@@ -42,7 +52,14 @@ export class Me {
     if (this.sent.length > KEPT) this.sent.shift();
     const f = Math.exp(-DT * 12); this.ex *= f; this.ey *= f; this.ea *= f;
     if (this.alive && this.ride) return this.sit(m, k) ? FIRED : 0;
-    return this.alive ? drive(m, this.s, k, a) : 0;
+    return this.alive ? this.go(m, k, a) : 0;
+  }
+  /** One step on foot. Aboard you only walk, load and change guns, until the light has you. */
+  private go(m: SiegeMap, k: number, a: number): number {
+    if (!this.aboard) return drive(m, this.s, k, a);
+    const s = this.s, [x, y, r] = m.pit ?? [0, 0, -1];
+    if (!this.light && this.gate <= 0 && r > 0 && (s.x - x) ** 2 + (s.y - y) ** 2 <= r * r) { this.light = true; s.vx = s.vy = 0; }
+    this.gate--; return this.light ? 0 : drive(m, s, k & ABOARD, a);
   }
   /** One step in the vehicle. Does its gun fire? */
   private sit(m: SiegeMap, k: number): boolean {
@@ -62,11 +79,14 @@ export class Me {
 
   /** The server's word: where you are after input `ack` ([number, alive, x, y, vx, vy, facing, health, ammo, reload, back, energy, rest, tired,
    *  cool, up, cap, pad, weapon, spare, grenades, medkits, medkit at work, weight, money, heal, thrown, firing, wait of the guns put away, top speed, scope, veil, shown, aimed]), and what you have (`w`), when it
-   *  changed. The inputs after it are walked again from there. `r`: [the vehicle you sit in, your seat, x, y, facing, speed]. */
-  told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[], v?: readonly number[]): void {
+   *  changed. The inputs after it are walked again from there. `r`: [the vehicle you sit in, your seat, x, y, facing, speed]. `at`: see Place. In another
+   *  place than before, what you pressed on the way counts no more, there as here. */
+  told(m: SiegeMap, ack: number, r: readonly number[], w?: readonly any[], v?: readonly number[], at?: readonly number[]): void {
+    const moved = !!at && at[0] !== this.place?.area; this.place = at ? { area: at[0], aboard: at[1] > 0, gate: at[2], falls: at[3], rises: at[4], wait: at[5] } : null;
+    if (moved) { this.sent = []; this.gap = NaN; } this.gate = at?.[2] ?? 0; this.light = (at?.[3] ?? 0) > 0;
     if (r.length < OLD_ROW + 1) { w ??= [1, 0, 0, [[1, r[8], -1]], []]; r = [...r.slice(0, OLD_ROW), 1, -1, 0, 0, 0, 1600, 0, 0, 0, 0]; }
     const s = this.s, was = { x: s.x, y: s.y }, lived = this.alive, first = !this.on;
-    this.on = true; this.num = r[0]; this.alive = r[1] > 0; this.rose = this.alive && !lived && !first; this.health = r[7]; this.back = r[10]; this.pad = r[17];
+    this.on = true; this.num = r[0]; this.alive = r[1] > 0; this.rose = this.alive && !lived && !first && !at; this.health = r[7]; this.back = r[10]; this.pad = r[17];
     s.x = r[2] / 1000; s.y = r[3] / 1000; s.vx = r[4] / 1000; s.vy = r[5] / 1000; s.ammo = r[8]; s.reload = r[9];
     s.energy = r[11] / 100; s.rest = r[12]; s.tired = r[13] > 0; s.cool = r[14] / 1000; s.up = r[15]; s.cap = r[16] / 100;
     const p = this.pack; if (w) p.told(w);
@@ -77,10 +97,10 @@ export class Me {
     s.top = r.length > 29 ? r[29] / 100 : p.j.top * OLD_TOP; s.r = p.j.r; s.load = loadFactor(p.kg, p.j.limit);
     while (this.sent.length && this.sent[0].n <= ack) this.sent.shift();
     const had = this.ride, pa = this.pa; this.ride = v && this.alive ? { id: v[0], seat: v[1], c: { x: v[2] / 1000, y: v[3] / 1000, a: v[4] / 10000, v: v[5] / 1000 } } : null;
-    if (this.ride) for (const i of this.sent) this.sit(m, i.k); else if (this.alive) for (const i of this.sent) drive(m, s, i.k, i.a);
+    if (this.ride) for (const i of this.sent) this.sit(m, i.k); else if (this.alive) for (const i of this.sent) this.go(m, i.k, i.a);
     if (this.ride) { const a = this.ride.c.a; if (had?.id === this.ride.id && !had.seat) { const by = wrap(had.c.a - a); this.ea += by; this.pa = pa - by; } else { this.ea = 0; this.pa = a; } }
     const dx = was.x - s.x, dy = was.y - s.y, d = Math.hypot(dx, dy);
-    if (first || !lived || !this.alive || d > FAR) { this.ex = this.ey = 0; this.px = s.x; this.py = s.y; return; }
+    if (first || moved || !lived || !this.alive || d > FAR) { this.ex = this.ey = 0; this.px = s.x; this.py = s.y; return; }
     this.off.push(d); if (this.off.length > 900) this.off.shift();
     this.ex += dx; this.ey += dy; this.px -= dx; this.py -= dy;
   }

@@ -48,6 +48,9 @@ export class SiegeHud {
   private health = new Meter("Health", "hp"); private energy = new Meter("Energy", "en"); private weight = new Meter("Weight", "kg"); private runs = ""; private tiles = ""; private safe: readonly number[][] = []; private size = 1;
   readonly shop: SiegeShop; readonly classes: SiegeClasses; private may = false; private pack: Pack | null = null; private asked = 0; private lays: BuildKey | null = null; private lens = false; private last = ""; private cant = { title: "", text: "", till: 0 };
   bases: readonly Base[] = [];
+  /** this server has a dropship: the shop is there, and no corner of the map is yours */
+  private ship = false;
+  private get shopAt(): string { return `Guns, armour and supplies. Open ${this.ship ? "on the dropship" : "in a safe area, and while you wait to come back"}`; }
 
   /** `hand`: a key's work by a click on its tile. */
   constructor(c: GameCtx, pick: (pad: number) => void, hand: (code: string) => void, order: (o: Order) => void) {
@@ -58,7 +61,7 @@ export class SiegeHud {
       { key: "grenade", hot: "G", label: "Grenade", icon: img("grenade"), desc: "G throws one to your cursor, 8 m at most. It goes off after a second and a half. Walls stop the blast", onClick: () => hand("KeyG") },
       { key: "medkit", hot: "F", label: "Medkit", icon: img("medkit"), desc: "F gives you back 40 health in 4 seconds. A hit ends it", onClick: () => hand("KeyF") },
       { key: "legs", hot: "Shift", label: "Sprint", icon: "", desc: "", onClick: () => { if (this.pack?.j.cloak) hand("KeyE"); } },
-      { key: "shop", hot: "B", label: "Shop", icon: img("combat"), desc: "Guns, armour and supplies. Open in a safe area, and while you wait to come back", onClick: () => (this.lays || this.lens ? hand("KeyT") : this.toggle("shop")) },
+      { key: "shop", hot: "B", label: "Shop", icon: img("combat"), desc: this.shopAt, onClick: () => (this.lays || this.lens ? hand("KeyT") : this.toggle("shop")) },
     ]);
     const bar = this.shell.bar.el, k = Math.min(2, window.devicePixelRatio || 1);
     bar.classList.add("sg-bar"); this.shell.top.classList.add("sg-top");
@@ -89,6 +92,7 @@ export class SiegeHud {
     const d = g.createImageData(c.width, c.height); d.data.set(miniature(m, floor, c.width)); g.putImageData(d, 0, 0);
     this.safe = safe; this.size = m.size;
   }
+  dropship(): void { this.ship = true; this.last = ""; this.mini.title = ""; }
   /** Pictures made from the models: somebody at a run, and one of each class. */
   pictures(run: string, men: Record<JobName, string>): void { this.runs = run; this.tiles = ""; this.classes.pictures(men); }
 
@@ -102,10 +106,10 @@ export class SiegeHud {
     const held = m.flags.filter((f) => f[2] === v.mine && f[3]).length;
     s.resources(self.player ? [{ key: "flags", icon: "Your flags", value: `${held} / ${m.flags.length}`, title: "Flags your team has now" }, { key: "money", icon: "Money", value: Math.floor(v.pack.money), title: "For kills, flags, healing and time" }] : []);
     s.message(line.text, line.kind, "flag", true);
-    const p = this.pack = v.pack, j = JOBS[p.job], on = self.player; this.may = on && (!self.alive || self.haven);
+    const p = this.pack = v.pack, j = JOBS[p.job], on = self.player; this.may = on && (self.haven || !self.ship && !self.alive);
     if (this.may) { if (this.shop.isOpen) this.shop.show(p); if (this.classes.isOpen) this.classes.show(p); } else this.close();
     const now = performance.now(); this.lays = this.may ? null : (v.lays ?? null);
-    const st = now < this.cant.till && self.alive ? this.cant : !this.may && performance.now() < this.asked ? { title: "No shop here", text: "Only in a safe area, or while you wait to come back" } : statusOf(self, v.need, m.flags.length, held);
+    const st = now < this.cant.till && self.alive ? (this.cant.text === whyNot("ship_fight") && self.ship?.wait ? { ...this.cant, title: `Dropship in ${Math.ceil(self.ship.wait)} s` } : this.cant) : !this.may && performance.now() < this.asked ? { title: "No shop here", text: this.ship ? "Only on the dropship. U takes you up" : "Only in a safe area, or while you wait to come back" } : statusOf(self, v.need, m.flags.length, held);
     s.select({ title: st.title, text: st.text });
     if (self.ride) this.health.show(self.ride.health, 1, self.ride.health <= 0.35, `Car ${Math.ceil(self.ride.health * 100)}%`); else this.health.show(self.alive ? Math.max(1, self.health) : 0, j.health, self.health <= j.health * 0.35); this.energy.show(v.energy, 100, v.tired);
     const over = p.over; this.weight.show(p.kg, j.limit, over > 1e-6, `${Math.round(p.kg * 10) / 10} / ${j.limit} kg`); this.weight.el.title = slowWord(over) || "Full speed";
@@ -128,7 +132,7 @@ export class SiegeHud {
     const bar = this.shell.bar, hot = bar.tileEl("shop")?.querySelector(".hot"); if (hot) hot.textContent = k || this.lens ? "T" : "B";
     bar.relabel("shop", k ? { icon: img(k), svg: true, label: short(BUILDS[k].name), desc: `${BUILDS[k].name}. T puts it down at your cursor, 2 m away at most. Then hold E beside it${more.length ? `. X changes to ${BUILDS[more[0]].name.toLowerCase()}` : ""}` }
       : this.lens ? { icon: img("plasma"), svg: true, label: "Scope", desc: "T or the right mouse button looks 25 m further, where nothing is in the way. You can't move, and don't see who is near you" }
-      : { icon: img("combat"), svg: true, label: "Shop", desc: "Guns, armour and supplies. Open in a safe area, and while you wait to come back" });
+      : { icon: img("combat"), svg: true, label: "Shop", desc: this.shopAt });
   }
   /** The tiles show what you have: the gun in hand, the next one, and the medic's tool where the others sprint. */
   private look(p: Pack, other: number, ride = -1): void {

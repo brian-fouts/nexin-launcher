@@ -44,8 +44,10 @@ export const looks = (n: number): { cls: JobName; gun: GunKey; armour: 0 | 1 | 2
 export class Pack {
   job: JobName = "rifleman"; armour: ArmourKey | null = "vest"; hold = 0; guns: number[][] = []; bought = new Set<string>(); builds: number[] = [0, 0, 0, 0];
   money = 0; grenades = 0; kits = 0; kg = 0; /** null: the server is of the release before, and ammo costs nothing there */ auto: boolean | null = null; spent = 0; left: number[][] = []; fewer: number[][] = [];
+  /** what he can sell now -> how many of it, and the number of his last order that came. null: a server of before the dropship, which buys nothing back */
+  sold: Readonly<Record<string, number>> | null = null; order = 0;
   told(w: readonly any[]): void { this.job = jobOf(w[0]); this.armour = ARMOURS.find((k) => ARMOUR[k].n === w[1]) ?? null; this.hold = w[2]; this.guns = w[3].map((g: number[]) => [...g]); this.bought = new Set(w[4]); this.builds = BUILD_KEYS.map((_, i) => w[5]?.[i] ?? 0); // the release before this one knows of fewer
-    this.auto = w.length > 6 ? w[6] > 0 : null; this.spent = w[7] ?? 0; this.left = w[8] ?? []; this.fewer = w[9] ?? []; }
+    this.auto = w.length > 6 ? w[6] > 0 : null; this.spent = w[7] ?? 0; this.left = w[8] ?? []; this.fewer = w[9] ?? []; this.sold = w[10] ?? null; this.order = w[11] ?? 0; }
   /** What this server sells, when it says so. One of the release before says nothing and has no ammo for money: it hasn't the plasma rifle and carbine either. */
   shop: ReadonlySet<string> | null = null;
   stocks(k: string): boolean { return !OFF.includes(k) && (this.shop ? this.shop.has(k) || k in AMMO || k === CORE : this.auto !== null || (k !== "plasma-rifle" && k !== "plasma-carbine")); }
@@ -62,6 +64,8 @@ export class Pack {
     if (k === CORE) return this.cored ? 1 : 0;
     return k === "grenade" ? this.grenades : k === "medkit" ? this.kits : this.carries(k) ? 1 : 0;
   }
+  /** what the shop gives him for one of this: half its price, 0 when he hasn't paid for it */
+  worth(k: string): number { return this.sold?.[k] ? Math.floor(priceOf(k) / 2) : 0; }
   sells(k: string): boolean {
     if (!this.stocks(k)) return false;
     if (isGun(k)) return !!WEAPONS[k].who?.includes(this.job) && !this.has(k);
@@ -156,19 +160,19 @@ export function inWords(keys: readonly string[], core = false): string {
 export const GRENADE_N = WEAPONS.grenade.n;
 
 /** One thing in the shop, as it stands for you now. `buy`: a click buys it; `poor`: not enough money; `on`: you have it on you; `yours`: bought,
- *  but left behind, a click picks it up; `full`: no more of it. */
-export interface Card { key: string; pic: string; name: string; line: string; tag: string; state: "buy" | "poor" | "on" | "yours" | "full"; adds: number; heavy: boolean; put: boolean }
+ *  but left behind, a click picks it up; `full`: no more of it. `put`: he can leave it here; `sell`: what he gets for it. */
+export interface Card { key: string; pic: string; name: string; line: string; tag: string; state: "buy" | "poor" | "on" | "yours" | "full"; adds: number; heavy: boolean; put: boolean; sell: number }
 /** Row 1: guns and armour for your class. Row 2: the energy core, ammo for the guns on you, grenades, medkits, and what an engineer builds. */
 export function cards(p: Pack): [Card[], Card[]] {
   const card = (k: string): Card => {
     const stack = k in AMMO || k in ITEMS || isBuild(k), n = p.count(k), on = !stack && n > 0, yours = !stack && !on && p.has(k), cost = p.cost(k);
     const state = on ? "on" : yours ? "yours" : !p.sells(k) ? "full" : cost > p.money ? "poor" : "buy", adds = on ? 0 : p.adds(k);
     const line = k in AMMO ? WEAPONS[AMMO[k]].name! : isGun(k) ? (cost > priceOf(k) && p.auto !== null ? `With ${tables.core.name.toLowerCase()}` : WEAPONS[k].line!) : isArmour(k) ? ARMOUR[k].line : isBuild(k) ? BUILDS[k].line : k === CORE ? tables.core.line : ITEMS[k as "grenade"].line;
-    return { key: k, pic: k, name: nameOf(k), line, tag: on ? "On you" : yours ? "Yours" : `${cost}`, state, adds, heavy: adds > 0 && p.kg + adds > p.j.limit + 1e-9, put: n > 0 && k !== "pistol" && k !== CORE };
+    return { key: k, pic: k, name: nameOf(k), line, tag: on ? "On you" : yours ? "Yours" : `${cost}`, state, adds, heavy: adds > 0 && p.kg + adds > p.j.limit + 1e-9, put: n > 0 && k !== "pistol" && k !== CORE && !(stack && p.sold), sell: p.worth(k) };
   };
   const guns = GUN_KEYS.filter((k) => k !== "pistol" && p.stocks(k) && WEAPONS[k].who?.includes(p.job));
   const supplies = [...Object.keys(AMMO).filter((k) => p.carries(AMMO[k])), ...Object.keys(ITEMS).filter((k) => p.stocks(k)), ...(p.j.builds ? BUILD_KEYS.filter((k) => p.stocks(k)) : [])];
-  return [[...guns, ...ARMOURS.filter((k) => p.stocks(k))].map(card), [...(p.cored ? [card(CORE)] : []), ...supplies.map((k) => { const c = card(k); return { ...c, name: `${c.name} x${p.count(k)}` }; })]];
+  return [[...guns, ...ARMOURS.filter((k) => p.stocks(k))].map(card), [...(p.cored || p.worth(CORE) ? [card(CORE)] : []), ...supplies.map((k) => { const c = card(k); return { ...c, name: `${c.name} x${p.count(k)}` }; })]];
 }
 /** What you would weigh, in words: "16 kg of 35" or "16 + 6 = 22 kg of 35. Full speed". */
 export function weightLine(p: Pack, adds: number): { text: string; over: number } {
