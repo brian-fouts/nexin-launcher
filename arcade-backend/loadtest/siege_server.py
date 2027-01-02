@@ -7,6 +7,7 @@ It waits for all people, lets them fight for --warm seconds, measures --seconds,
 Scenes: `base`, everybody and 8 turrets in the central base, back at once; `hall`, the same with the base's inner walls and crates
 taken away, so that everybody sees everybody (worse than any real map); `spread`, over the whole map with the real waits;
 `open`, the same as `base` on the widest open ground, with room for cars to drive and nothing built by the test;
+`hunt`, Bug Hunt's last surge without an end (its server side, SIEGE_HUNT=1, --map the-diggings);
 `walkers`, people on one side and --walkers chasing bodies without guns in the central base (a stand-in for Bug Hunt).
 Run it with scripts/siege-load.sh, never on a worker with a match."""
 import argparse
@@ -148,7 +149,7 @@ def game_class(args):
                 if was < 1 <= b.done:
                     self._use("finished")
             f.works.work = worked
-            if args.scene == "spread":
+            if args.scene in ("spread", "hunt"):
                 return
             b = m.bases[0]
             f.starts = [(x + 0.5, y + 0.5) for x in range(b["x"] + 1, b["x"] + b["w"] - 1) for y in range(b["y"] + 1, b["y"] + b["h"] - 1)
@@ -169,6 +170,25 @@ def game_class(args):
                 if (int(x), int(y)) not in self.field.works.at:
                     break
             return [(x, y)]
+
+        def _surge(self):
+            """The last surge, with everybody there: it never runs out, and the generator never breaks."""
+            m = self.mode
+            while m.at < len(m.stages) - 1:
+                m._next()
+            m.to_come = max(m.to_come, 40.0)
+            m.generator.hp = m.generator.full
+
+        def _clouds(self):
+            """Exactly so many smoke clouds, each where somebody stands then, one after the other."""
+            from arcade.games.siege_smoke import Cloud
+            f = self.field
+            del f.clouds[args.clouds:]
+            live = [s for s in f.soldiers.values() if s.alive]
+            while live and len(f.clouds) < args.clouds:
+                s = self.rng.choice(live)
+                f.clouds.append(Cloud(f.next_id(), s.x + self.rng.uniform(-2, 2), s.y + self.rng.uniform(-2, 2), f.m))
+                f.clouds[-1].age = self.rng.randrange(0, D.SMOKE_STEPS // 2)  # not all of them gone at once
 
         def _crews(self):
             """One finished car for each of the first teams, with two of its people in it: a new one as soon as it is destroyed."""
@@ -200,7 +220,11 @@ def game_class(args):
         def step(self, dt):
             if args.cars:
                 self._crews()
+            if args.scene == "hunt" and len(self.soldiers) - len(self.bots) >= args.people:
+                self._surge()
             super().step(dt)
+            if args.clouds >= 0:
+                self._clouds()
             if args.scene in ("base", "hall") and (self.field.steps % 3 == 0 or len(self.field.works.all) < 60):
                 self._stock()
 
@@ -243,12 +267,16 @@ def game_class(args):
             """Half of them heavies, as in step 2, which fire most; two engineers a team, so that it may have all it is allowed; the rest
             riflemen, medics and infiltrators in turn. One engineer and that last one are their team's car crew, if there are cars."""
             n = len(self.soldiers) - len(self.bots)
+            if args.scene == "hunt":
+                return self._enter(pid, name, None, ("rifleman", "heavy", "engineer", "medic", "heavy", "infiltrator")[n % 6])
             team, k = n // args.team, n % args.team % 6
             if args.cars and k in (3, 5):
                 self.crew.setdefault(team, []).append(pid)
             return self._enter(pid, name, team, ("heavy", "engineer", "heavy", "engineer", "heavy", ("rifleman", "medic", "infiltrator")[team % 3])[k])
 
         def _bot_job(self, team):
+            if args.scene == "hunt":
+                return super()._bot_job(team)
             n = sum(s.team == team for s in self.soldiers.values())
             return ("rifleman", "engineer", "engineer", ("heavy", "medic")[team % 2])[n % 4]
 
@@ -260,7 +288,7 @@ def game_class(args):
                 self._use("placed" if self.field.ids > n[1] else "not_placed")
 
         def add_bot(self, team=None):
-            pid = super().add_bot(500 + len(self.bots) // 4)
+            pid = super().add_bot(team if args.scene == "hunt" else 500 + len(self.bots) // 4)
             s = self.soldiers[pid]
             super().shop(s, "buy", s.pack.missing())  # as in a safe area, where a match starts
             return pid
@@ -282,6 +310,8 @@ def game_class(args):
 
         def bot_goal(self, s):
             """Somewhere else every 15 s, so that bots keep fighting where the scene is."""
+            if args.scene == "hunt":
+                return super().bot_goal(s)
             spots = self.field.starts if args.scene != "spread" else self.map.places
             x, y = spots[(int(self.t / 15) * 7 + s.n * 13) % len(spots)]
             return Goal(*(x, y) if args.scene in ("spread", "open") else (v + 0.5 for v in self.map.named("centre")), 6.0)
@@ -302,9 +332,10 @@ def main():
     p.add_argument("--bots", type=int, default=16)
     p.add_argument("--walkers", type=int, default=40)
     p.add_argument("--map", default="cinder-basin", help="twin-ridge: the layout the engine is tested on")
-    p.add_argument("--scene", choices=("base", "hall", "spread", "open", "walkers"), default="base")
+    p.add_argument("--scene", choices=("base", "hall", "spread", "open", "hunt", "walkers"), default="base")
     p.add_argument("--matches", type=int, default=1, help="so many at once in this one process, each with that many people and bots")
     p.add_argument("--cars", type=int, default=0, help="finished cars with a crew of two, one for each of the first teams")
+    p.add_argument("--clouds", type=int, default=-1, help="so many smoke clouds all the time, no more and no less; -1: only what is thrown")
     p.add_argument("--team", type=int, default=6)
     p.add_argument("--seconds", type=float, default=60)
     p.add_argument("--warm", type=float, default=10)
@@ -376,11 +407,16 @@ def main():
             loop.call_soon_threadsafe(prof.enable)
         held, steps, shots, near, built = throttled(), f.steps, [], [], []
         cars: list = []
-        b = game.map.bases[0]
+        clouds, smoked, wild, used_cpu = [], [], [], []
+        b = game.map.bases[0] if game.map.bases else {"x": 0, "y": 0, "w": 0, "h": 0}
         Recorder.on, cpu, t0 = True, time.process_time(), time.monotonic()
         while time.monotonic() - t0 < args.seconds:
             time.sleep(0.25)
+            used_cpu.append((time.monotonic(), time.process_time()))
             shots.append(len(f.shots))
+            wild.append(len(f.bodies) - len(f.soldiers))
+            clouds.append(len(getattr(f, "clouds", ())))
+            smoked.append(sum(f.steps - getattr(s, "chokes", -9) <= 1 for s in list(f.soldiers.values())))
             works = list(f.works.all.values())
             cars.append([(abs(c.v), None not in c.seats) for c in list(f.cars.all)])
             built.append((sum(w.b.group == "turret" for w in works), sum(w.b.group == "turret" and w.done >= 1 for w in works), sum(w.b.cells > 1 for w in works)))
@@ -406,6 +442,8 @@ def main():
                "barricades": sorted(v[2] for v in built)[len(built) // 2], "jobs": {j: sum(s.job == j for s in game.soldiers.values()) for j in D.JOBS},
                "cars": {"there": sum(map(len, cars)) / len(cars), "crewed": sum(k for c in cars for _, k in c) / len(cars),
                         "m_s": round(sum(v for c in cars for v, _ in c) / max(1, sum(map(len, cars))), 2)},
+               "cpu_5s": round(max([(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(used_cpu, used_cpu[20:])] or [0]), 3),
+               "clouds": sorted(clouds)[len(clouds) // 2], "in_smoke": sorted(smoked)[len(smoked) // 2], "creatures": [sorted(wild)[len(wild) // 2], max(wild)],
                "used": game.used, "guns": guns(game), "money": sorted(s.money for s in game.soldiers.values())[len(game.soldiers) // 2],
                "over_limit": sum(s.load < 1 for s in game.soldiers.values()), "gc": [g["collections"] for g in gc.get_stats()], "python": sys.version.split()[0]}
         print("RESULT " + json.dumps(out), flush=True)

@@ -123,7 +123,7 @@ class Player:
         g = msg.get("g")
         if not g or "me" not in g:
             return
-        self.u, self.me, self.foes = g["u"], g["me"], g.get("e", [])
+        self.u, self.me, self.foes = g["u"], g["me"], g.get("e", []) + g.get("z", [])
         self.ride = g.get("r")
         self.cars = [c for c in g.get("c", ()) if not c[6]]
         self.pack = g.get("w", self.pack)
@@ -270,7 +270,12 @@ class Player:
             self.turn_at = now + self.rng.uniform(0.25, 0.9)
         if now >= self.goal_until:
             self.goal_until = now + self.rng.uniform(4, 12)
-            if self.args.scene == "spread":
+            if self.args.scene == "hunt":  # round the generator
+                (x0, y0), c = self.m.marks["generator"], (0, 0)
+                while self.m.at(*c) or c == (0, 0):
+                    c = x0 + self.rng.randrange(-12, 13), y0 + self.rng.randrange(-12, 13)
+                self.goal = c
+            elif self.args.scene == "spread":
                 self.goal = self.rng.choice(list(self.m.names.values()))
             else:
                 b = self.m.bases[0]
@@ -282,7 +287,7 @@ class Player:
         if self.ride:
             self.far = 0.0
             return self.steer(now, x, y)
-        always = self.args.scene != "spread"
+        always = self.args.scene not in ("spread", "hunt")
         d = None
         near = [((f[1] / 100 - x) ** 2 + (f[2] / 100 - y) ** 2, f[1] / 100, f[2] / 100) for f in self.foes]
         near += [(1.7 * d, tx, ty) for tx, ty in self.works.values() if (d := (tx - x) ** 2 + (ty - y) ** 2) < 100]  # turrets too, people first
@@ -332,7 +337,7 @@ def main():
     p.add_argument("--port", type=int, default=8040)
     p.add_argument("--people", type=int, default=24)
     p.add_argument("--map", default="cinder-basin", help="twin-ridge: the layout the engine is tested on")
-    p.add_argument("--scene", choices=("base", "hall", "spread", "open", "walkers"), default="base")
+    p.add_argument("--scene", choices=("base", "hall", "spread", "open", "hunt", "walkers"), default="base")
     p.add_argument("--matches", type=int, default=1, help="--people for each of them")
     p.add_argument("--procs", type=int, default=2)
     args = p.parse_args()
