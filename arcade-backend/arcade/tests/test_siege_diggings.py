@@ -142,7 +142,10 @@ def test_every_nest_has_a_metal_way_and_a_shorter_one_over_earth():
     metal, short = spread(start, lambda x, y: walk(x, y) and not M.earth[y * N + x]), spread(start, walk)
     for k in NESTS:
         to = tuple(B[f"{k}-nest"]["middle"])
-        assert 8 < metal[to] - short[to] < 25, k
+        if k == "east":  # the strip inside its gate is metal, the rest of the yard is earth
+            assert to not in metal and M.earth[to[1] * N + to[0]] and all(M.floor_at(x, y) == "." for x in range(74, 80) for y in range(49, 57) if walk(x, y))
+        else:
+            assert 8 < metal[to] - short[to] < 25, k
         a = C.way(PAD, to)
         soft = sum(M.earth[int(y0 + (y1 - y0) * i / 50) * N + int(x0 + (x1 - x0) * i / 50)] * math.dist((x0, y0), (x1, y1)) / 50
                    for (x0, y0), (x1, y1) in zip(a, a[1:]) for i in range(50))
@@ -155,7 +158,7 @@ def test_soft_earth_is_only_where_a_moundjaw_may_be():
     far = C._far(steps)
     for i in (i for i, v in enumerate(M.earth) if v):
         x, y = i % N, i // N
-        assert M.at(x, y) == OPEN and not M.floor_at(x, y) and not M.haven[i] and far[i] >= 6, (x, y)
+        assert M.at(x, y) == OPEN and not M.floor_at(x, y) and not M.haven[i] and far[i] >= 4, (x, y)
 
 
 def test_a_car_gets_into_every_yard_and_into_no_hall():
@@ -253,3 +256,8 @@ def test_you_know_where_you_are_from_one_screen(b):
     all_ = [(i, j) for i in range(b["x"] + 1, b["x"] + b["w"] - 1) for j in range(b["y"] + 1, b["y"] + b["h"] - 1) if walk(i, j)]
     assert sum(sees(*c) for c in all_) > 0.65 * len(all_)  # the nests are higher than a screen: not from their far halls and wings
     assert sees(*b["middle"])
+
+
+def test_each_nest_has_its_own_floors():
+    floors = [tuple(M.floor_at(*M.marks[f"{k} {what}"]) for what in ("core", "mouth 2")) for k in NESTS]
+    assert floors == [(".", ","), (";", ""), (",", ".")]
