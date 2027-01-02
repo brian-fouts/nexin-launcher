@@ -314,7 +314,7 @@
    "wreck": 60,
    "camp": 12.0,
    "up": 7.0,
-   "line": "Shoots enemies, 10 m"
+   "line": "Hits people, 10 m"
   },
   "turret-rocket": {
    "n": 2,

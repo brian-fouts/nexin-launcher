@@ -192,7 +192,7 @@ TURRET_ROCKET = Weapon(10, 200, 0.4, 10, 13, 0, 1 << 30, 0.0, name="Rocket turre
 TURRET_LOCK, TURRET_LOOK = 0.5, 6  # s to lock on, steps between looks
 POST_R = 0.45  # m: a turret, for who shoots at it
 BUILDS = {
-    "turret-gun": Build(1, "Gun turret", "turret", 120, 10, 8, 250, 1, 2, 4, 30, 60, 12.0, TURRET_GUN, 7.0, line="Shoots enemies, 10 m"),
+    "turret-gun": Build(1, "Gun turret", "turret", 120, 10, 8, 250, 1, 2, 4, 30, 60, 12.0, TURRET_GUN, 7.0, line="Hits people, 10 m"),
     "turret-rocket": Build(2, "Rocket turret", "turret", 200, 14, 12, 250, 1, 2, 4, 30, 60, 12.0, TURRET_ROCKET, 8.0, True, line="Breaks turrets, 13 m"),
     "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 250, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
 }
