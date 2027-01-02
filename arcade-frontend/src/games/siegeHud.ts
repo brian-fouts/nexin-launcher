@@ -138,7 +138,7 @@ export class SiegeHud {
     const builds = p.j.builds > 0, medic = p.j.tool > 0 && !builds, hot = bar.tileEl("legs")?.querySelector(".hot"); if (hot) hot.textContent = medic || builds || p.j.cloak ? "E" : "Shift";
     bar.relabel("legs", builds ? { icon: img("welder"), svg: true, label: "Build", desc: "Hold E beside what your team builds: it finishes and repairs. Two are twice as fast. Shift sprints" }
       : medic ? { icon: img("injector"), svg: true, label: "Heal", desc: "Hold E beside a teammate, or alone to heal yourself. It uses energy. Shift sprints" }
-      : p.j.cloak ? { icon: this.runs ? `<img class="sg-tile sg-ghost" src="${this.runs}" alt="">` : "", svg: true, label: "Invisible", desc: "E: nobody sees you, but within 6 m they may notice a shimmer. It uses energy. An attack shows you for 2 seconds. Shift sprints" }
+      : p.j.cloak ? { icon: this.runs ? `<img class="sg-tile sg-ghost" src="${this.runs}" alt="">` : "", svg: true, label: "Invisible", desc: "E: nobody sees you, but within 6 m they may notice a shimmer. It uses energy. Attacks show you for 2 seconds. Shift sprints" }
       : { icon: this.runs ? `<img class="sg-tile" src="${this.runs}" alt="">` : "", svg: true, label: "Sprint", desc: "Hold Shift and W to run faster while you have energy. You can't shoot while you sprint" });
   }
 

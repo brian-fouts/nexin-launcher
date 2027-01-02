@@ -105,7 +105,7 @@ export function statusOf(s: Self, need: number, all = 1, have = 0): { title: str
     if (scope) return { title: "Looking through your scope", text: "You can't move or see who is near. T: put it away" };
     if (aims) return { title: "Aiming", text: "Keep the button down and it fires by itself" };
     if (wants && shown > 0) return { title: "They can see you", text: `Invisible again in ${Math.ceil(shown)} s` };
-    if (wants && veil > 0) return veil < 1 ? { title: "Turning invisible", text: "It uses energy, less when you stand still" } : { title: "Invisible", text: "Within 6 m they may notice a shimmer. An attack shows you" };
+    if (wants && veil > 0) return veil < 1 ? { title: "Turning invisible", text: "It uses energy, less when you stand still" } : { title: "Invisible", text: "Within 6 m they may notice a shimmer. Attacks show you" };
     if (wants) return { title: "You can't be invisible yet", text: "It needs a fifth of your energy" };
     return { title: s.cls, text: far ? "T or right button: the scope. E: invisible" : "E: invisible. The blade is deadly from behind" };
   }
