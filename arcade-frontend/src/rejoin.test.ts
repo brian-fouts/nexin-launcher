@@ -113,7 +113,7 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
     expect(ROSTER_LOCKED.has("nexin-nebula")).toBe(false);
     expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 5)).toEqual({ kind: "hop", url: hopUrl(LAUNCHER, SID) });
     expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) + "#click" });
-    expect([...REJOINS].filter((g) => !ROSTER_LOCKED.has(g))).toEqual(["nexin-nebula", "nexin-tanks"]);
+    expect([...REJOINS].filter((g) => !ROSTER_LOCKED.has(g))).toEqual(["nexin-nebula", "nexin-tanks", "nexin-siege"]);
   });
 
   it("the roster-locked games are the ones that hop", () => {

@@ -1,7 +1,11 @@
 """One game on this machine without the launcher, for local play tests (scripts/tanks-play.mjs):
-`python -m arcade.tools.local_game nexin-tanks 8035`. The ticket is the player's name. Listens on 127.0.0.1 only."""
+`python -m arcade.tools.local_game nexin-tanks 8035`. The ticket is the player's name. Listens on 127.0.0.1 only.
+LOCAL_SETTINGS='{"flags": 2}' are the match's settings. For Nexin Siege, SIEGE_TIME_S=60 shortens the match, and what a step and an
+update cost is printed every ten seconds."""
+import json
 import os
 import sys
+import time
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 os.environ["NEXIN_HEARTBEAT"] = "0"
@@ -19,6 +23,33 @@ class Local:
         return {}
 
 
+def siege_local(limit: float | None):
+    """Nexin Siege for a play test: a shorter match, and its times."""
+    from arcade.games import siege, siege_modes
+    start, step, text = siege_modes.Flags.__init__, siege.Game.step, siege.Game.view_text
+    spent = {"step": [], "update": []}
+
+    def init(self, *a):
+        start(self, *a)
+        if limit:
+            self.time = limit
+    siege_modes.Flags.__init__ = init
+
+    def timed(name, f):
+        def run(self, *a):
+            t0 = time.perf_counter()
+            out = f(self, *a)
+            spent[name].append((time.perf_counter() - t0) * 1000)
+            if name == "step" and self.field.steps % 300 == 0:
+                print(f"siege {self.t:.0f} s, {len(self.soldiers)} soldiers, {len(self.bots)} bots: " + ", ".join(
+                    f"{k} {sorted(v)[len(v) // 2]:.2f} ms (95% {sorted(v)[int(len(v) * 0.95)]:.2f}, most {max(v):.2f})" for k, v in spent.items() if v), flush=True)
+                for v in spent.values():
+                    v.clear()
+            return out
+        return run
+    siege.Game.step, siege.Game.view_text = timed("step", step), timed("update", text)
+
+
 def main(slug: str, port: int):
     from config.asgi import application
     from daphne.endpoints import build_endpoint_description_strings
@@ -28,9 +59,12 @@ def main(slug: str, port: int):
     if slug == "nexin-tanks" and os.environ.get("TANKS_DEMO"):
         from arcade.tools import tanks_demo
         tanks_demo.install()
+    if slug == "nexin-siege":
+        siege_local(float(os.environ.get("SIEGE_TIME_S") or 0) or None)
     client = Local()
     srv = nexin.build(catalog.GAMES[slug], client)
     status, made = srv.handle_control({"authorization": f"Bearer {srv.control_token}"}, {
+        "settings": json.loads(os.environ.get("LOCAL_SETTINGS") or "{}"),
         "lineup": [{"team": 0, "seat": 0, "identity_id": "test ann", "name": "Test Ann"}]})
     assert status == 201, made
     client.session = made["session_id"]

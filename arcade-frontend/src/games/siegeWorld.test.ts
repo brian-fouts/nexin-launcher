@@ -1,0 +1,138 @@
+// @ts-expect-error node types are not installed; vitest runs in node
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import fixture from "./siegeMove.fixture.json";
+import { SiegeMap } from "./siegeMapLogic";
+import { FIRE, FWD, RIFLE, drive, type Driven } from "./siegeMoveLogic";
+import { FH, FW, Fog, SPAN, look } from "./siegeSight";
+import { Flights, Hands, Me, Others, viewOf } from "./siegeWorld";
+
+const M = new SiegeMap(JSON.parse(readFileSync("public/siege/cinder-basin.json", "utf8")));
+const HALL: [number, number] = [48, 56.5]; // open floor south of the flag
+/** The server's side of a soldier: takes inputs `late` steps after they were made. */
+class Server {
+  s: Driven = { x: HALL[0], y: HALL[1], vx: 0, vy: 0, energy: 100, rest: 0, tired: false, up: 0, cool: 0, reload: 0, ammo: 30, cap: 0 };
+  ack = -1; alive = 1;
+  take(n: number, k: number, a: number): void { drive(M, this.s, k, a); this.ack = n; }
+  row(): number[] { const s = this.s; return [7, this.alive, s.x * 1000, s.y * 1000, s.vx * 1000, s.vy * 1000, 0, 100, s.ammo, s.reload, 0, s.energy * 100, s.rest, s.tired ? 1 : 0, Math.floor(Math.max(0, s.cool) * 1000), s.up, s.cap * 100, -1].map(Math.round); }
+}
+
+describe("your own soldier", () => {
+  it("moves at once and agrees with the server at 100 ms of ping", () => {
+    const me = new Me(), srv = new Server(), on: [number, number, number][] = [];
+    me.told(M, -1, srv.row());
+    let fired = 0;
+    for (let i = 0; i < 300; i++) {
+      const k = Math.floor(i / 40) % 3 === 0 ? FWD : Math.floor(i / 40) % 3 === 1 ? FWD | FIRE : 8, a = Math.sin(i / 25) * 2;
+      const was = me.at(1); if (me.step(M, k, a)) fired++;
+      if (i === 1) expect(me.at(1).x !== was.x || me.at(1).y !== was.y).toBe(true); // no wait for the server
+      on.push([me.n, k, a]);
+      if (on.length > 4) srv.take(...on.shift()!);
+      if (i % 2) me.told(M, srv.ack, srv.row());
+      expect(me.lead).toBeLessThanOrEqual(6);
+    }
+    expect(fired).toBeGreaterThan(5);
+    expect(Math.max(...me.off)).toBeLessThan(0.01);
+  });
+  it("glides over a small mistake and jumps over a large one", () => {
+    const me = new Me(), srv = new Server(); me.told(M, -1, srv.row());
+    srv.s.x += 0.6; me.told(M, -1, srv.row());
+    expect(me.at(1).x).toBeCloseTo(HALL[0], 2); // the picture stays
+    for (let i = 0; i < 20; i++) me.step(M, 0, 0);
+    expect(me.at(1).x).toBeCloseTo(HALL[0] + 0.6, 2);
+    srv.s.x -= 9; srv.ack = me.n; me.told(M, srv.ack, srv.row());
+    expect(me.at(0).x).toBeCloseTo(HALL[0] - 8.4, 2);
+  });
+  it("does nothing while dead", () => {
+    const me = new Me(), srv = new Server(); srv.alive = 0; me.told(M, -1, srv.row());
+    for (let i = 0; i < 9; i++) expect(me.step(M, FWD | FIRE, 0)).toBe(false);
+    expect(me.at(1)).toEqual({ x: HALL[0], y: HALL[1] });
+  });
+});
+
+describe("the others", () => {
+  const foe = (n: number, x: number, y: number) => [n, x * 100, y * 100, 0, 0, 0];
+  it("are carried on along their way without a jump, and into no wall", () => {
+    const o = new Others(M); let was = 46, big = 0;
+    for (let i = 0; i < 60; i++) {
+      if (i % 2 === 0) o.told(i, [], [foe(2, 46 + i * 0.1, 56.5)], 3, () => false);
+      o.step(); const p = o.at(o.men.get(2)!); big = Math.max(big, Math.abs(p.x - was)); was = p.x;
+    }
+    expect(big).toBeLessThan(0.5); expect(was).toBeGreaterThan(46 + 59 * 0.1);
+    o.told(60, [], [foe(3, 33.2, 42)], 3, () => false); o.told(62, [], [foe(3, 33.9, 42)], 3, () => false); // towards a wall
+    for (let i = 0; i < 9; i++) o.step();
+    const p = o.at(o.men.get(3)!); expect(M.at(Math.floor(p.x), Math.floor(p.y))).not.toBe(1);
+  });
+  it("stay where they were seen last until that place is seen to be empty, or they die", () => {
+    const o = new Others(M);
+    o.told(0, [], [foe(2, 48, 56.5), foe(3, 52, 56.5)], 0, () => false);
+    o.told(2, [], [], 0, () => false);
+    for (let i = 0; i < 300; i++) o.step();
+    expect([...o.men.values()].map((q) => [q.n, q.ghost, o.at(q).x])).toEqual([[2, true, 48], [3, true, 52]]);
+    o.told(4, [], [], 0, (x) => x < 50); expect([...o.men.keys()]).toEqual([3]);
+    o.gone(3); expect(o.men.size).toBe(0);
+  });
+  it("your own people are always told of, so one who isn't is gone", () => {
+    const o = new Others(M); o.told(0, [[4, 4800, 5400, 0, 0, 0, 80]], [], 0, () => false);
+    expect(o.men.get(4)).toMatchObject({ mate: true, hp: 80 });
+    o.told(2, [], [], 0, () => false); expect(o.men.size).toBe(0);
+  });
+});
+
+describe("shots", () => {
+  const none = () => {};
+  it("yours flies at once, takes the server's number when it comes, and goes if it never does", () => {
+    const f = new Flights(M); f.mine(10, 50, 56.5, 0);
+    for (let i = 0; i < 3; i++) f.step([], null, none);
+    expect(f.list[0].q.x).toBeCloseTo(50 + 3 * RIFLE.speed / 30, 5);
+    expect(f.told([[5, 5000, 5650, 1100, 0, 0, 1, 5, 30, 1, 10]], [], 10, 3)).toEqual([]); // no second one
+    expect(f.list.map((q) => q.id)).toEqual([5]);
+    f.told([], [], 20, 3); expect(f.list.length).toBe(1);
+    f.mine(21, 50, 56.5, 0); f.told([], [], 24, 3); expect(f.list.length).toBe(2);
+    f.told([], [], 25, 3); expect(f.list.length).toBe(1);
+    f.told([], [5], 25, 3); expect(f.list.length).toBe(0);
+  });
+  it("others' catch up with the time you live in", () => {
+    const f = new Flights(M), fresh = f.told([[9, 4400, 5650, 1100, 0, 0, 1, 5, 30, 0]], [], 0, 4);
+    expect(fresh.length).toBe(1);
+    for (let i = 0; i < 6; i++) f.step([], null, none);
+    expect(f.list[0].q.x).toBeCloseTo(44 + 10 * RIFLE.speed / 30, 5); expect(f.list[0].left).toBe(20);
+  });
+  it("is kept out of sight once it touches somebody, until the server says what came of it", () => {
+    const f = new Flights(M); f.mine(1, 50, 56.5, 0);
+    for (let i = 0; i < 6; i++) f.step([{ x: 52, y: 56.5 }], null, none);
+    expect(f.list[0].hidden).toBeGreaterThan(0);
+  });
+  it("tells of a bounce and of its end", () => {
+    const f = new Flights(M), met: boolean[] = []; f.mine(1, 50, 30.5, Math.PI / 2); // north of Keystone's wall, at it
+    f.list[0].q.x = 45.5; for (let i = 0; i < 40; i++) f.step([], null, (m) => met.push(m.on));
+    expect(met[0]).toBe(true); expect(f.list.length).toBe(0);
+  });
+});
+
+describe("what you see", () => {
+  it("is what the server works out, from places all over the map", () => {
+    expect(fixture.sights.length).toBeGreaterThan(12);
+    for (const [x, y, hex] of fixture.sights as [number, number, string][]) {
+      const bits = [...look(M, x, y)].join(""), want = [...hex].map((h) => parseInt(h, 16).toString(2).padStart(4, "0")).join("").padStart(bits.length, "0").slice(-bits.length);
+      expect(bits === want, `${x}, ${y}`).toBe(true);
+    }
+  });
+  it("is light, the rest dark, and changes gently", () => {
+    const f = new Fog(M); f.stand(50.5, 56.5); expect(f.sees(50.5, 56.5)).toBe(true); expect(f.sees(29.5, 56.5)).toBe(false); expect(f.sees(5, 5)).toBe(false);
+    const i = 56 * M.size + 50; f.update(0.03, FW, FH); expect(f.dark[i]).toBeGreaterThan(0.5); expect(f.dark[i]).toBeLessThan(1);
+    for (let k = 0; k < 60; k++) f.update(0.03, FW, FH); expect(f.dark[i]).toBeLessThan(0.01); expect(f.dark[0]).toBe(1); expect(SPAN).toBe(51);
+  });
+});
+
+describe("keys and the view", () => {
+  it("a click shorter than a step still fires, and nothing stays pressed when the page loses the keyboard", () => {
+    const h = new Hands(); h.click(); h.mouse = false; expect(h.take() & 16).toBe(16); h.take(); expect(h.take()).toBe(0);
+    h.press("KeyW"); h.press("ShiftLeft"); expect(h.take()).toBe(33); h.clear(); expect(h.take()).toBe(0);
+    h.press("KeyR"); h.release("KeyR"); expect(h.take()).toBe(64);
+  });
+  it("shows as much as the server cuts, in windows of every shape", () => {
+    for (const [w, h, half] of [[1280, 435, 23], [1920, 795, 20.9], [800, 900, 19.5]]) expect(viewOf(w, h).half).toBeCloseTo(half, 1);
+    expect(viewOf(1280, 435).px * viewOf(1280, 435).half).toBeCloseTo(640, 6);
+  });
+});

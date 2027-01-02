@@ -35,6 +35,7 @@ import fang from "./games/fang";
 import een from "./games/een";
 import nebula from "./games/nebula";
 import tanks from "./games/tanks";
+import { lazyGame } from "./games/lazyGame";
 import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
@@ -46,6 +47,7 @@ const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
   "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape, "capture-the-flag": flintlock,
   "skimmer-skirmish": skimmer, "of-fire-and-fang": fang, een, "nexin-nebula": nebula, "nexin-tanks": tanks,
+  "nexin-siege": lazyGame(() => import("./games/siege")), // its own download: only its players fetch it (art/siegeFiles.ts)
 };
 
 const app = document.getElementById("app")!;

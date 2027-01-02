@@ -1,0 +1,287 @@
+// Nexin Siege (docs/arcade/nexin-siege.md, how it works: docs/tech/nexin-siege.md): soldiers fight over flags in steel bases, and whoever
+// holds them long enough wins. Your own soldier runs ahead of the server (siegeWorld.ts Me) and the others are carried on along their way;
+// whom you see, what hits and who holds what is the server's word. Pictures: src/art/siegeScene.ts. This file and all it needs are
+// fetched only when a match opens (main.ts, lazyGame.ts).
+import * as THREE from "three";
+import { SiegeCrowd } from "../art/siegeCrowd";
+import type { MapPicture } from "../art/siegeMapArt";
+import { CAMERA_DOWN } from "../art/siegeKit";
+import { SiegeScene, loadSiegeArt, type SiegeArt } from "../art/siegeScene";
+import { SiegeSounds } from "../art/siegeSounds";
+import { SiegeHud } from "./siegeHud";
+import { plain, type Base, type Match, type Person } from "./siegeHudLogic";
+import { SiegeMap } from "./siegeMapLogic";
+import { DT, RIFLE } from "./siegeMoveLogic";
+import { Fog } from "./siegeSight";
+import { Flights, GAME_KEYS, Hands, Me, Others, viewOf } from "./siegeWorld";
+import { sizeCanvas, type GameClient, type GameCtx } from "./types";
+
+const CATCH_UP = 8; // steps one picture makes up for, at most
+const QUIET_MS = 1000; // without a word from the server this long your soldier waits too
+const SHADE = 0.46, SHADE_RGB = [12, 15, 20]; // over what you can't see
+const FW = 26, FH = 18; // m each way the shade is drawn
+const SIN = Math.sin(CAMERA_DOWN);
+const CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="27" height="27"><g fill="none" stroke-linecap="square"><path id="a" d="M13.5 2v7M13.5 18v7M2 13.5h7M18 13.5h7" stroke="#0b0b0c" stroke-width="4"/><path d="M13.5 2v7M13.5 18v7M2 13.5h7M18 13.5h7" stroke="#f3ecd8" stroke-width="2"/></g></svg>')}") 13 13, crosshair`;
+
+export default function siege(c: GameCtx): GameClient {
+  const player = c.role === "player", hands = new Hands(), me = new Me(), sounds = new SiegeSounds();
+  const hud = new SiegeHud(c, (to) => { if (player) c.send({ act: "pad", to }); }, () => { hands.press("KeyR"); hands.release("KeyR"); });
+  let stat: any = null, gone = false, opening = false, failed = false, last = 0, acc = 0, heard = 0, lastU = 0, saidU = 0, toldAspect = 0;
+  let M: SiegeMap | null = null, scene: SiegeScene | null = null, fog: Fog | null = null, others: Others | null = null, flights: Flights | null = null, renderer: THREE.WebGLRenderer | null = null;
+  let match: Match = { flags: [], holder: -1, count: 0, need: 0 }, start: [number, number][] = [], serverS = 0, serverAt = 0, reloading = false, hudDue = 0;
+  const early: [any, any][] = [], people = new Map<number, Person>(), teams = new Map<number, string>(), known = new Set<number>();
+  const mouse = { x: 0, y: 0, on: false }, cam = { x: 50, y: 50 }, aim = { x: 0, y: 0 };
+  let facing = 0, batch: { n: number; k: number[]; a: number[] } | null = null, view = { half: 23, aspect: 2, px: 28 }, W = 1280, H = 486;
+  const perf = { ready: false, frames: 0, ms: [] as number[], gap: [] as number[], calls: 0, tris: 0, kills: 0, seen: 0, ghosts: 0 };
+
+  // ---- opening: the map, its pictures and the soldier, all behind the loading card
+  const open = async (): Promise<void> => {
+    opening = true;
+    try {
+      const [file, art] = await Promise.all([fetch(`/siege/${encodeURIComponent(stat.map)}.json?v=${encodeURIComponent(stat.hash)}`).then((r) => { if (!r.ok) throw new Error(`map ${r.status}`); return r.json() as Promise<MapPicture>; }), loadSiegeArt()]);
+      if (gone) return;
+      const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
+      r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false;
+      renderer = r; M = new SiegeMap(file); fog = new Fog(M); others = new Others(M); flights = new Flights(M);
+      const s = new SiegeScene(file, art); s.warm(r);
+      const floors = file.floors ? atob(file.floors) : "", n = file.size;
+      hud.map(M, (x, y) => { const i = y * n + x; return !!floors && ((floors.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3) > 0; }, file.safe, (file.bases ?? []) as unknown as Base[]);
+      hud.pictures(riflePicture(r, art), runPicture(r, art));
+      start = (file.places ?? []).map(([x, y]) => [x, y]);
+      s.men.onStep = (x, y, id) => sounds.step(x, y, s.steel(x, y), id === String(me.num));
+      scene = s;
+      const p = start[0] ?? [n / 2, n / 2]; cam.x = p[0]; cam.y = p[1];
+      for (const [g, st] of early.splice(0)) take(g, st);
+      perf.ready = true;
+    } catch (e) { console.error("[nexin-siege] the map or its pictures won't load", e); failed = true; if (!gone) setTimeout(() => { failed = false; if (!gone) void open(); }, 3000); }
+  };
+
+  // ---- what the server says
+  const take = (g: any, st: any): void => {
+    if (st) roster(st);
+    lastU = g.u; heard = performance.now();
+    if (g.s > serverS) { serverS = g.s; serverAt = heard; }
+    const S = scene!;
+    if (g.k) for (const [n, k, d] of g.k) { const p = people.get(n); if (p) { p.kills = k; p.deaths = d; } }
+    if (g.m) matched(g.m);
+    if (!g.me) return;
+    const wasAlive = me.alive, before = me.at(1);
+    me.told(M!, g.a, g.me);
+    if (me.alive && !wasAlive) { hands.mouse = hands.mouse && mouse.on; fog!.stand(me.s.x, me.s.y); }
+    const id = String(me.num), lead = me.lead, O = others!, F = flights!;
+    for (const e of g.f ?? []) event(e, id, before);
+    if (me.alive) fog!.stand(me.s.x, me.s.y);
+    O.told(g.s, g.t, g.e, Math.min(lead, 4), (x, y) => me.alive && Math.abs(x - me.s.x) < view.half && Math.abs(y - me.s.y) < H / 2 / view.px / SIN && fog!.sees(x, y));
+    for (const f of F.told(g.b, g.x, g.a, Math.min(lead, 12))) if (f.n < 0 && f.q.over >= 3) { // just fired
+      const by = nearest(f.q.x - f.q.vx * DT * (5 - f.q.over), f.q.y - f.q.vy * DT * (5 - f.q.over));
+      if (by) S.fired(by);
+      sounds.at("shot", f.q.x, f.q.y);
+    }
+  };
+  const nearest = (x: number, y: number): string => {
+    let best = "", d = 1.5 * 1.5;
+    for (const q of others!.men.values()) if (!q.ghost) { const e = (q.x - x) ** 2 + (q.y - y) ** 2; if (e < d) { d = e; best = String(q.n); } }
+    return best;
+  };
+  const event = (e: any[], id: string, mineAt: { x: number; y: number }): void => {
+    const S = scene!;
+    if (e[0] === "kill") { // [by, who]: everybody hears of it
+      const mine = people.get(me.num)?.team ?? -1;
+      hud.kill(people.get(e[1]), people.get(e[2]), me.num, mine); perf.kills++;
+      if (e[2] !== me.num) { others!.gone(e[2]); S.gone(String(e[2])); }
+      return;
+    }
+    if (e[0] !== "hit" && e[0] !== "dead") return;
+    const who = String(e[3]), a = e[4] / 100, x = e[1] / 100, y = e[2] / 100, own = who === id;
+    if (e[0] === "hit") { S.struck(who, Math.cos(a), Math.sin(a)); sounds.at("hit", x, y, own); return; }
+    if (own) S.soldier(who, { x: mineAt.x, y: mineAt.y, vx: 0, vy: 0, a: facing, enemy: false });
+    S.died(who, Math.cos(a), Math.sin(a)); sounds.at("die", x, y, own);
+    if (!own) others!.gone(e[3]);
+  };
+  const roster = (st: any): void => {
+    teams.clear(); for (const [t, name] of st.teams) teams.set(t, name);
+    const now = new Set<number>();
+    for (const [n, name, team, bot] of st.who) { now.add(n); const p = people.get(n); if (p) { p.name = name; p.team = team; p.bot = !!bot; } else people.set(n, { n, name, team, bot: !!bot, kills: 0, deaths: 0 }); }
+    for (const n of people.keys()) if (!now.has(n)) { people.delete(n); others?.gone(n); scene?.gone(String(n)); }
+  };
+  const matched = (m: any): void => {
+    const was = match; match = { flags: m[0], holder: m[1], count: m[2], need: m[3] };
+    if (was.flags.length && match.flags.some((f, i) => was.flags[i] && f[3] !== was.flags[i][3])) sounds.flag();
+    if (match.holder >= 0 && match.holder !== was.holder) sounds.count();
+  };
+
+  // ---- hands
+  const kd = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
+    const pad = /^(Digit|Numpad)([1-4])$/.exec(e.code);
+    if (pad && !e.repeat) { c.send({ act: "pad", to: Number(pad[2]) - 1 }); e.preventDefault(); return; }
+    if (!GAME_KEYS.has(e.code)) return;
+    e.preventDefault(); if (!e.repeat) hands.press(e.code);
+  };
+  const ku = (e: KeyboardEvent): void => hands.release(e.code);
+  const pd = (e: PointerEvent): void => { move(e); if (e.button === 0) hands.click(); };
+  const pu = (e: PointerEvent): void => { if (e.button === 0) hands.mouse = false; };
+  const move = (e: PointerEvent): void => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.on = true; };
+  const clear = (): void => hands.clear(), menu = (e: Event): void => e.preventDefault(), hide = (): void => { if (document.hidden) hands.clear(); };
+  if (player) { window.addEventListener("keydown", kd); window.addEventListener("keyup", ku); window.addEventListener("blur", clear); window.addEventListener("pointerup", pu); window.addEventListener("pointermove", move); c.canvas.addEventListener("pointerdown", pd); }
+  c.canvas.addEventListener("contextmenu", menu); document.addEventListener("visibilitychange", hide);
+  c.canvas.style.cursor = CURSOR;
+
+  /** One step of everything here. */
+  const step = (): void => {
+    const F = flights!, S = scene!;
+    if (me.on) {
+      const k = hands.take(), a = Math.round(facing * 1000) / 1000, wasLoading = me.s.reload > 0;
+      if (me.step(M!, k, a)) {
+        F.mine(me.n, me.s.x, me.s.y, a); S.fired(String(me.num)); sounds.at("shot", me.s.x, me.s.y, true);
+      }
+      if (me.alive && me.s.reload > 0 && !wasLoading && !reloading) { S.reload(String(me.num)); sounds.reload(); }
+      reloading = me.alive && me.s.reload > 0;
+      batch ??= { n: me.n, k: [], a: [] }; batch.k.push(k); batch.a.push(a);
+      if (batch.k.length === 2) {
+        c.send({ ...batch, c: lastU, ...(view.aspect !== toldAspect ? { aspect: view.aspect } : {}) }); toldAspect = view.aspect; saidU = lastU; batch = null;
+      }
+    }
+    others!.step();
+    const foes: { x: number; y: number }[] = [];
+    for (const q of others!.men.values()) if (!q.mate && !q.ghost) foes.push(others!.at(q));
+    F.step(foes, me.alive ? me.s : null, (m) => { S.bounced(m.x, m.y, m.dx, m.dy); sounds.at("plate", m.x, m.y); });
+  };
+
+  // ---- drawing
+  const shade = document.createElement("canvas"); shade.width = 2 * FW + 1; shade.height = 2 * FH + 1;
+  const sg = shade.getContext("2d")!, sd = sg.createImageData(shade.width, shade.height);
+  for (let i = 0; i < sd.data.length; i += 4) { sd.data[i] = SHADE_RGB[0]; sd.data[i + 1] = SHADE_RGB[1]; sd.data[i + 2] = SHADE_RGB[2]; }
+  const tags = new Map<string, HTMLCanvasElement>();
+  const tag = (name: string, color: string, k: number): HTMLCanvasElement => {
+    const key = `${name}|${color}|${k}`, had = tags.get(key);
+    if (had) return had;
+    if (tags.size > 120) tags.clear();
+    const t = document.createElement("canvas"), g = t.getContext("2d")!, font = `600 ${12 * k}px system-ui, sans-serif`;
+    g.font = font; t.width = Math.ceil(g.measureText(name).width + 8 * k); t.height = 18 * k;
+    g.font = font; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 3 * k; g.lineJoin = "round"; g.strokeStyle = "rgba(8,8,9,.85)"; g.fillStyle = color;
+    g.strokeText(name, t.width / 2, t.height / 2); g.fillText(name, t.width / 2, t.height / 2);
+    tags.set(key, t); return t;
+  };
+  const X = (x: number): number => W / 2 + (x - cam.x) * view.px, Y = (y: number): number => H / 2 + ((y - cam.y) * SIN + 0.45) * view.px; // on the ground
+
+  const draw = (dt: number): void => {
+    const S = scene!, r = renderer!, part = acc / DT, g = c.g2, k = Math.min(1.5, window.devicePixelRatio || 1);
+    const at = me.on ? me.at(me.alive ? part : 1) : null, id = String(me.num);
+    if (at) { cam.x = at.x; cam.y = at.y; } else if (match.flags.length && !player) { cam.x += (match.flags[0][0] - cam.x) * Math.min(1, dt * 2); cam.y += (match.flags[0][1] - cam.y) * Math.min(1, dt * 2); }
+    S.look(cam.x, cam.y, W, H, view.px);
+    if (mouse.on && at) { S.under(mouse.x / W, mouse.y / H, aim); if ((aim.x - at.x) ** 2 + (aim.y - at.y) ** 2 > 0.04) facing = Math.atan2(aim.y - at.y, aim.x - at.x); }
+    const carried = new Map<number, number>(); match.flags.forEach((f, i) => { if (f[3]) carried.set(f[3], i + 1); });
+    const now = new Set<number>();
+    if (at && me.alive) { now.add(me.num); S.soldier(id, { x: at.x, y: at.y, vx: me.s.vx, vy: me.s.vy, a: facing, enemy: false, sprint: me.s.up > 6, firing: me.s.cool > 0, carries: carried.get(me.num) ?? 0 }); }
+    for (const q of others!.men.values()) {
+      const p = others!.at(q, part); now.add(q.n);
+      const v = Math.hypot(q.vx, q.vy);
+      S.soldier(String(q.n), { x: p.x, y: p.y, vx: q.vx, vy: q.vy, a: q.a, enemy: !q.mate, sprint: v > 6.6, firing: q.firing, carries: carried.get(q.n) ?? 0 });
+    }
+    for (const n of known) if (!now.has(n)) S.gone(String(n));
+    known.clear(); for (const n of now) known.add(n);
+    for (const f of flights!.list) if (!f.hidden) {
+      const q = f.q, far = Math.hypot(q.vx, q.vy) || 1, m = part * (f.behind > 0 ? 2 : 1) * DT, x = q.x + q.vx * m, y = q.y + q.vy * m;
+      if (M!.at(Math.floor(x), Math.floor(y)) === 1) continue;
+      if (f.ours || fog!.sees(x, y) || f.bounced) S.bullet(x, y, q.vx / far, q.vy / far, f.run + RIFLE.speed * m, f.bounced);
+    }
+    match.flags.forEach((f, i) => S.flag(i + 1, { state: f[3] ? "carried" : start.some(([x, y]) => Math.abs(x - f[0]) < 0.2 && Math.abs(y - f[1]) < 0.2) ? "planted" : "dropped", x: f[0], y: f[1], by: f[3] ? String(f[3]) : undefined }));
+    S.update(dt);
+    sounds.ear(cam.x, cam.y, view.half, H / 2 / view.px / SIN); sounds.update(dt);
+    const cw = Math.round(W * k), ch = Math.round(H * k);
+    if (r.domElement.width !== cw || r.domElement.height !== ch) r.setSize(cw, ch, false);
+    r.info.reset(); S.render(r); perf.calls = r.info.render.calls; perf.tris = r.info.render.triangles;
+    g.drawImage(r.domElement, 0, 0, W, H);
+    if (me.on) { // what you can't see lies in shade
+      fog!.update(dt, FW, FH);
+      const n = M!.size, x0 = Math.floor(cam.x) - FW, y0 = Math.floor(cam.y) - FH, d = fog!.dark;
+      for (let y = 0, i = 3; y < shade.height; y++) { const ry = Math.max(0, Math.min(n - 1, y0 + y)) * n; for (let x = 0; x < shade.width; x++, i += 4) sd.data[i] = d[ry + Math.max(0, Math.min(n - 1, x0 + x))] * SHADE * 255; }
+      sg.putImageData(sd, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+      g.drawImage(shade, X(x0), Y(y0), shade.width * view.px, shade.height * view.px * SIN);
+    }
+    const t = Math.min(2, window.devicePixelRatio || 1);
+    const name = (n: number, x: number, y: number, color: string, hp: number): void => {
+      const p = people.get(n); if (!p) return;
+      const pic = tag(plain(p.name), color, t), w = pic.width / t, h = pic.height / t, px = Math.round(X(x)), py = Math.round(Y(y + 0.75));
+      g.drawImage(pic, px - w / 2, py, w, h);
+      if (hp > 0) { g.fillStyle = "rgba(8,8,9,.85)"; g.fillRect(px - 19, py + h, 38, 5); g.fillStyle = hp <= 35 ? "#d9683f" : "#8fb37a"; g.fillRect(px - 18, py + h + 1, 36 * Math.min(1, hp / 100), 3); }
+    };
+    perf.seen = perf.ghosts = 0;
+    for (const q of others!.men.values()) { if (q.ghost) { perf.ghosts++; continue; } const p = others!.at(q, part); if (!q.mate) perf.seen++; if (S.sees(p.x, p.y, 1)) name(q.n, p.x, p.y, q.mate ? "#a9d8fb" : "#ffc2a2", q.mate ? q.hp : 0); }
+    if (at && me.alive) name(me.num, at.x, at.y, "#f3ecd8", me.health);
+  };
+  const shown = (): void => {
+    const mine = people.get(me.num)?.team ?? -1, now = performance.now();
+    const rules = stat?.rules ?? { time: 1200, unlock: 20 }, t = serverS * DT + Math.min(1, (now - serverAt) / 1000);
+    const size = [...people.values()].filter((p) => p.team === mine).length;
+    hud.view({ people: [...people.values()], teams, match, me: me.num, mine, t, time: rules.time, unlock: rules.unlock, energy: me.on ? me.s.energy : 100, tired: me.s.tired, need: 30 + 3 * Math.max(1, size),
+      self: { player: player && me.on, alive: me.alive, back: me.back * DT, pad: me.pad, haven: !!M?.isHaven(Math.floor(me.s.x), Math.floor(me.s.y)), carries: match.flags.some((f) => f[3] === me.num && me.num > 0), health: me.health, ammo: me.s.ammo, reload: me.s.reload } });
+    if (M && others) {
+      const mates: { x: number; y: number }[] = [], foes: { x: number; y: number }[] = [];
+      for (const q of others.men.values()) if (!q.ghost) (q.mate ? mates : foes).push({ x: q.x, y: q.y });
+      hud.minimap({ me: me.on && me.alive ? { x: me.s.x, y: me.s.y, a: facing } : null, mates, foes, match, mine, pad: me.pad }, M.size);
+    }
+  };
+
+  const client: GameClient & { perf?: unknown } = {
+    state(g, _fx, st) {
+      if (st) { stat = st; if (!opening) void open(); if (!scene) roster(st); }
+      if (!g) return;
+      if (!scene) { early.push([g, st]); return; } // the server waits after eight without an answer
+      take(g, st);
+    },
+    frame(now) {
+      hud.shell.hold(!scene); hud.shell.fit();
+      const dt = Math.min(0.25, Math.max(0, now / 1000 - last)); last = now / 1000;
+      if (!scene || !c.canvas.clientWidth) return;
+      const t0 = performance.now();
+      [W, H] = sizeCanvas(c.canvas, c.g2); view = viewOf(W, H);
+      if (serverS > 0 && t0 - heard < QUIET_MS) {
+        acc = Math.min(acc + dt, CATCH_UP * DT);
+        while (acc >= DT) { acc -= DT; step(); }
+      }
+      if (saidU !== lastU && (!me.on || serverS === 0 || t0 - heard > 200)) { saidU = lastU; c.send({ c: lastU }); }
+      draw(Math.min(dt, 0.1));
+      if (t0 >= hudDue) { hudDue = t0 + 90; shown(); }
+      perf.frames++; perf.ms.push(performance.now() - t0); perf.gap.push(dt * 1000);
+      if (perf.ms.length > 3600) { perf.ms.shift(); perf.gap.shift(); }
+    },
+    busy: () => !scene,
+    loadNote: () => (scene ? null : failed ? "The map won't load. Trying again" : "Loading the map and soldiers"),
+    notice: hud.shell.notice,
+    destroy() {
+      gone = true;
+      window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", clear); window.removeEventListener("pointerup", pu); window.removeEventListener("pointermove", move);
+      c.canvas.removeEventListener("pointerdown", pd); c.canvas.removeEventListener("contextmenu", menu); document.removeEventListener("visibilitychange", hide); c.canvas.style.cursor = "";
+      scene?.dispose(); renderer?.dispose(); renderer?.forceContextLoss(); scene = null; hud.destroy();
+    },
+  };
+  if (import.meta.env.DEV) (window as any).__siege = { perf, me, match: () => match, people, others: () => others, flights: () => flights, M: () => M, time: () => serverS * DT, hands, cam, pos: () => me.at(1), screen: (x: number, y: number) => [X(x), Y(y) - (1.25 * Math.cos(CAMERA_DOWN)) * view.px + c.canvas.getBoundingClientRect().top] };
+  return client;
+}
+
+/** A tile's picture, from the models as they are: `put` fills a scene, `w` metres of it are shown from in front and a little above. */
+function picture(r: THREE.WebGLRenderer, put: (s: THREE.Scene) => void, w: number, y: number, from: [number, number, number]): HTMLCanvasElement {
+  const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-w / 2, w / 2, w / 2, -w / 2, 0.1, 50), sun = new THREE.DirectionalLight("#fff3df", 3), px = 144;
+  sun.position.set(-3, 6, 5); s.add(sun, new THREE.HemisphereLight("#dbe6f2", "#5a5148", 2)); put(s);
+  cam.position.set(from[0], y + from[1], from[2]); cam.lookAt(0, y, 0);
+  r.setSize(px, px, false); r.setClearColor(0, 0); r.clear(); r.render(s, cam);
+  const out = document.createElement("canvas"); out.width = out.height = px; out.getContext("2d")!.drawImage(r.domElement, 0, 0); return out;
+}
+function riflePicture(r: THREE.WebGLRenderer, art: SiegeArt): HTMLCanvasElement {
+  return picture(r, (s) => {
+    const gun = new THREE.Mesh(art.soldier.rifle.geometry, art.soldier.rifle.material), box = new THREE.Box3().setFromObject(gun), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    const turn = new THREE.Group(), lie = new THREE.Group(); gun.position.sub(mid); lie.add(gun);
+    if (size.z > size.x && size.z > size.y) lie.rotation.y = Math.PI / 2; else if (size.y > size.x) lie.rotation.z = -Math.PI / 2;
+    turn.add(lie); turn.rotation.z = 0.5; turn.scale.setScalar(1 / Math.max(size.x, size.y, size.z)); s.add(turn);
+  }, 1, 0, [0, 1.5, 4]);
+}
+function runPicture(r: THREE.WebGLRenderer, art: SiegeArt): HTMLCanvasElement {
+  let crowd: SiegeCrowd | null = null;
+  const out = picture(r, (s) => {
+    crowd = new SiegeCrowd(art.soldier); crowd.view(0, 0, 5, 5); s.add(crowd.root);
+    for (let i = 0; i < 40; i++) { crowd.set("a", { x: 0, y: 0, vx: 8.1, vy: 0, a: 0, enemy: false, sprint: true }); crowd.update(1 / 60); }
+  }, 2.1, 0.95, [2, 1.6, 4]);
+  (crowd as SiegeCrowd | null)?.dispose(); return out;
+}

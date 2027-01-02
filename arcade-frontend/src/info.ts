@@ -137,6 +137,21 @@ export const GAMES: GameInfo[] = [
       "Careful: your shots hit teammates too, and turrets can hit their own city"],
     fun: "Every city is a maze its mayor thought up, and every shot flies straight. Lay out streets that trap a raider, or drive one so well that the turrets shoot each other.",
   },
+  {
+    slug: "nexin-siege", name: "Nexin Siege", accent: "#58b4f0",
+    tagline: "Soldiers fight over a flag in rusty steel bases. Take it, hold on to it, and your team wins.",
+    controls: ["W runs towards your crosshair, S backs up, A and D step sideways. You need about a second to stop, so think ahead",
+      "The mouse aims, the left button shoots. Shots fly slowly enough to dodge and bounce off a wall once: shoot around corners",
+      "Hold Shift with W to sprint. It costs energy, and you can't shoot while you do it. R reloads (30 shots, 2 seconds)",
+      "Walk over the flag to take it, from 20 seconds into the match. The longer your team has it, the closer you are to winning: 30 seconds, and 3 more for each teammate",
+      "The flag's carrier can shoot but not sprint, and everybody sees on the map where the flag is. Die and you drop it",
+      "With more flags in a match, your team has to hold them all at once",
+      "You see only what your soldier could see. The dark part shows what was there when you last looked",
+      "Dead? You are back in 10 seconds. Keys 1 to 4 choose which corner you come back in",
+      "The green corners are safe: nobody can shoot in or out, and you heal there",
+      "After 20 minutes the team with the most flags wins, then whoever held one longest"],
+    fun: "Having the flag is easy. Keeping it while everybody on the map knows where you are is not. Find a room with two doors, listen for boots on steel, and bounce a shot round the corner.",
+  },
 ];
 
 export function infoFor(slug: string): GameInfo | undefined {

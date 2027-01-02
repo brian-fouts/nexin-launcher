@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from arcade.games import siege_data as D
-from arcade.games import siege_map
+from arcade.games import siege_map, siege_sight
 from arcade.games.siege_field import Soldier
 from arcade.games.siege_move import drive, fly, move
 
@@ -57,7 +57,7 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng)}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights()}
 
 
 def _drives(rng) -> list:
@@ -86,6 +86,18 @@ def _drives(rng) -> list:
             if i % 10 == 9:
                 at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy, s.energy, s.cool)] + [s.rest, int(s.tired), s.up, s.reload, s.ammo])
         out.append({"start": [x, y], "cap": cap or 0, "keys": keys, "faces": faces, "at": at, "fired": fired})
+    return out
+
+
+def _sights() -> list:
+    """What is seen from places all over Cinder Basin: [x, y of the cell, a field (siege_sight.py) as bits, in hex]."""
+    m = siege_map.load("cinder-basin")
+    look, out = siege_sight.Sight(m), []
+    for i in range(0, m.size * m.size, 377):
+        x, y = i % m.size, i // m.size
+        if m.at(x, y) not in (siege_map.WALL, siege_map.LOW):
+            bits = "".join("1" if c else "0" for c in look.field(x, y, False))
+            out.append([x, y, f"{int(bits, 2):x}"])
     return out
 
 

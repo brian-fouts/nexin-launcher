@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { clock, flagLine, killLine, placeName, ranking, squad, statusOf, type FlagRow, type Match, type Person } from "./siegeHudLogic";
+
+const bases = [{ name: "Keystone", x: 33, y: 36, w: 34, h: 28 }, { name: "The Cistern", x: 2, y: 40, w: 24, h: 20 }];
+const teams = new Map([[0, "Ann's team"], [1, "Bo"]]);
+const at = (...flags: FlagRow[]): Match => ({ flags, holder: -1, count: 0, need: 0 });
+const line = (m: Match, mine = 0, t = 60) => flagLine(m, 5, mine, teams, bases, t, 20);
+const man = (n: number, team: number, kills = 0, deaths = 0, name = `M${n}`): Person => ({ n, name, team, bot: false, kills, deaths });
+
+describe("the top bar's line", () => {
+  it("tells when the flag can be taken, where it lies and who wins when", () => {
+    expect(line(at([50, 50, -1, 0]), 0, 12.2)).toEqual({ text: "The flag can be taken in 8 s", kind: "normal" });
+    expect(line(at([50, 50, -1, 0])).text).toBe("The flag is free at Keystone");
+    expect(line(at([10, 50, -1, 0])).text).toBe("The flag is free at the Cistern");
+    expect(line({ flags: [[50, 50, 0, 5]], holder: 0, count: 10, need: 36 })).toEqual({ text: "You win in 26 s", kind: "good" });
+    expect(line({ flags: [[50, 50, 0, 6]], holder: 0, count: 10, need: 36 }).text).toBe("Your team wins in 26 s");
+    expect(line({ flags: [[50, 50, 1, 9]], holder: 1, count: 3, need: 33 })).toEqual({ text: "Bo wins in 30 s", kind: "warn" });
+    expect(line({ flags: [[50, 50, 1, 0]], holder: 1, count: 3, need: 33 }).text).toBe("Bo: flag dropped at Keystone (30 s left)");
+  });
+  it("counts the flags when there are more", () => {
+    expect(line(at([1, 1, 0, 5], [2, 2, 1, 7], [3, 3, -1, 0])).text).toBe("You have 1 of 3 flags. Hold them all");
+    expect(line(at([1, 1, 0, 5], [2, 2, 1, 7]), -1).text).toBe("Nobody has all the flags");
+  });
+  it("shows the time", () => { expect([clock(1200), clock(61.2), clock(-3)]).toEqual(["20:00", "1:02", "0:00"]); expect(placeName(bases, 90, 5)).toBe("the open"); });
+});
+
+describe("the log, the teams and the status", () => {
+  it("names who shot whom, without the word bot", () => {
+    const a = man(5, 0), b = man(6, 1, 0, 0, "Turbo (bot)");
+    expect(killLine(a, b, 5, 0)).toEqual({ text: "You shot Turbo", kind: "good" });
+    expect(killLine(b, a, 5, 0)).toEqual({ text: "Turbo shot you", kind: "warn" });
+    expect(killLine(undefined, b, 5, 0)?.text).toBe("Somebody shot Turbo"); expect(killLine(a, undefined, 5, 0)).toBeNull();
+  });
+  it("ranks by flags, then kills, and always shows yours", () => {
+    const names = new Map(Array.from({ length: 9 }, (_, t) => [t, `T${t}`])), people = Array.from({ length: 9 }, (_, t) => man(t + 1, t, t));
+    const r = ranking(people, { flags: [[1, 1, 2, 3]], holder: 2, count: 0, need: 33 }, names, 0, 6).rows;
+    expect(r.map((q) => q.name)).toEqual(["T2", "T8", "T7", "T6", "T5", "T0"]); expect(r[5].me).toBe(true);
+    expect(squad([man(1, 0, 1), man(2, 0, 4), man(3, 1, 9)], 0, 1).rows.map((q) => q.name)).toEqual(["M2", "M1"]);
+  });
+  it("says one thing at a time", () => {
+    const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: false, health: 100, ammo: 30, reload: 0 };
+    expect(statusOf(s, 33)).toEqual({ title: "Rifleman", text: "Hold the flag for 33 s to win" });
+    expect(statusOf({ ...s, alive: false, back: 7.2, pad: 2 }, 33)).toEqual({ title: "Back in 8 s", text: "In the south west safe area. Keys 1 to 4 pick another" });
+    expect(statusOf({ ...s, carries: true }, 33).title).toBe("You have the flag"); expect(statusOf({ ...s, haven: true, health: 40 }, 33).text).toMatch(/You heal here/);
+    expect(statusOf({ ...s, player: false }, 33).title).toBe("Watching");
+  });
+});
