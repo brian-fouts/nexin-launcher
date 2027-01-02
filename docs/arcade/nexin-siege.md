@@ -8,6 +8,7 @@ Status: **being built, step 2 (load test) first.** Started 2027-01-02. Owner quo
 | Every number (health, damage, prices, weights, times) | [nexin-siege-balance.md](nexin-siege-balance.md), which wins over numbers here |
 | Technical requirements | [docs/tech/nexin-siege.md](../tech/nexin-siege.md) |
 | Art guide | [docs/art/nexin-siege.md](../art/nexin-siege.md) |
+| Second map, co-op against creatures | [nexin-siege-bug-hunt.md](nexin-siege-bug-hunt.md) |
 
 ## Owner's brief (verbatim, 2027-01-02)
 
@@ -348,8 +349,9 @@ None of these holds up the first steps.
 ## Plan v1
 
 **Started 2027-01-02** (owner's go). Order: **step 2 first** (the load test sets the player count), then step 1 and steps 3 to
-10 for the Twin Peaks kind, then **Bug Hunt** as the second map: co-op against aliens. Bug Hunt gets its own short list of
-questions for the owner before it is built; the engine keeps room for it (map decides the mode, technical requirements M1-M3).
+10 for the Twin Peaks kind, then **Bug Hunt** as the second map: co-op against aliens. The owner is away
+until 2027-01-03 and said "dont wait for me on anything. no approvals, no questions, no feedback": open points get a sensible
+default written here, Bug Hunt's design included. Art (step 1) runs beside the load test, since neither needs the other.
 
 ### Rules for every step
 

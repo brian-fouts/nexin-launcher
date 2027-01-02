@@ -1,0 +1,244 @@
+# Nexin Siege: Bug Hunt (second map)
+2027-01-02, game-designer. **Design only, nothing is built.** Soldier rules: [nexin-siege.md](nexin-siege.md); soldier numbers:
+[nexin-siege-balance.md](nexin-siege-balance.md) ("Balance"); limits: [technical plan](../tech/nexin-siege.md); look: [art guide](../art/nexin-siege.md).
+
+- **Owner:** "i want the other modes available through the map selector"; "start with twin peaks, and then move onto bug hunt"; no approvals or questions while away.
+- **Everything below is *default*** and stands until the owner says otherwise. **(assumed)** = a guess the first playtest replaces. By formula only, nothing simulated.
+- **About the original** we know only that its Bug Hunt was co-op, people against AI aliens. Creatures, names, map and rules here are our own. "Bug Hunt" is the working name in docs; the selector shows **"The Diggings (co-op, 1 to 24)"**.
+
+## 1. In short
+| | First map | The Diggings | Why |
+|---|---|---|---|
+| Against | everyone outside your team | creatures; **every person is on one side** | co-op is the point |
+| Goal | hold the flag 60 s | shut 3 nests, then kill the Delver, while your **generator** stands | going out and coming home are both needed, so guns, turrets and car all count |
+| Soldiers, classes, guns, weight, shop, turrets, car, respawn | | **exactly the same** | one set of soldiers for all maps |
+| Length | up to 20 min | about 16 min, 20 at most | same evening slot |
+
+**What makes it fun**
+- **Two jobs, one squad:** push out to shut a nest, then race home before the surge hits what you built.
+- **Every creature asks for a different answer**, so someone is glad you picked your class. No creature needs one certain class.
+- **What you build gets used.** Each surge tests the turrets and barricades you just put down.
+
+## 2. A match
+| Stage | Time | What happens | New here | Load |
+|---|---|---|---|---|
+| Ready | 1:00 | shop, build; nothing attacks | the camp | - |
+| Push 1, west nest | 2:15 | shut 3 mouths, then the core | **Scuttler**; **Slinger** from the second mouth on | 0.56 |
+| Surge 1 | 1:00 | creatures dig up near the camp and go for the generator | defending | 0.59 |
+| Quiet, after every surge | 0:45 | shop, build, repair | | - |
+| Push 2, east nest | 2:15 | the approach is soft earth | **Moundjaw** | 0.65 |
+| Surge 2 | 1:00 | from two sides | **Plateback**, breaker of turrets | 0.70 |
+| Push 3, north nest | 2:15 | the largest nest | **Tender** | 0.76 |
+| Surge 3 | 1:00 | from three sides, all kinds | the mix | 0.79 |
+| The Delver | 2:30 | the boss walks to the generator with a last wave | **boss** | 0.84 |
+
+- **Times are targets.** A push ends when the nest is shut; 15 s of visible digging comes before each surge. Sum: 16:15. That leaves 3:45 for slow pushes. **A surge ends** when all it sent are dead. With 12 or more people surge 1 takes about 1:30 (section 7).
+- **Win:** the Delver dies while the generator stands. **Lose:** the generator breaks, or 20:00 passes. There are no lives to run out of: dying costs you time, as on the first map. **Losing is readable:** the HUD says where a surge comes from and what the generator has left; the result names the stage, what did most damage to the generator, and one thing to try.
+- **Nest:** 3 mouths (holes creatures climb out of) and a core that opens when all 3 are shut. Shutting a mouth removes its share of the creatures still to come, so a fast crew fights fewer.
+- **Generator:** 900 health x strength (section 3). Creature bodies and lumps hurt it, people can't. It regains 25% of full in each quiet; an engineer repairs 20/s, as anything else.
+- **During a push** 10% of its creatures raid the camp in small groups, so turrets at home earn their keep and one person can stay without being bored.
+
+## 3. People, bots and difficulty
+`strength S = people + 0.5 x bots - 0.2`, set at the start of each stage. People without input for 30 s don't count.
+
+| People | Bots (auto) | S | Creatures alive at most `floor(4.5 + 1.5 x S)` | Generator | Delver |
+|---|---|---|---|---|---|
+| 1, bots off | 0 | 0.8 | 5 | 720 | 1,240 |
+| 1 | 3 | 2.3 | 7 | 2,070 | 3,570 |
+| 6 | 0 | 5.8 | 13 | 5,220 | 8,990 |
+| 12 | 0 | 11.8 | 22 | 10,620 | 18,290 |
+| 24 | 0 | 23.8 | 40 | 21,420 | 36,890 |
+
+- **Scales with S:** how many creatures come, how many at once, health of nest, generator and Delver. **Never scales:** a creature's health, speed or damage, so what you learned stays true. **From S 11 on** the Plateback share doubles from surge 2 on: more weight, not more bodies.
+- **Join** at any time: difficulty goes up only at the next stage. **Leave:** what is still to come shrinks at once; damage already done keeps its percentage.
+- **Bots are soldiers** under the first map's rules. Auto fills up to **4 soldiers**, one each of medic, heavy, engineer first (whichever jobs people lack), and makes room for people. Host may set 0 to 12. At most 24 soldiers in all: creatures use the server time that bots use on the first map.
+- **Alone** works with or without bots: 5 creatures at most, and no creature needs a second person (a rifleman can walk round a Plateback). Bots never decide for a person.
+- **Lobby settings:** map, bots, bot skill, and **threat** (easy 0.8, normal 1, hard 1.2; multiplies creatures and health). No flag setting.
+- **Teams of up to 10 stay** as squads for friends: tag, team list, paying together. **All teams are allies**: shots pass through, medics heal anyone, everyone sees the whole side, sensors and turrets serve all. All are blue.
+- **Building limits for the whole side**, on top of the first map's per engineer and per team: turrets `2 + S / 3`, 10 at most; cars one per 8 people begun, 3 at most. Otherwise 24 people in tiny teams could pile up 48 turrets.
+
+## 4. Creatures
+Stone-and-metal eaters: low, many-legged, shells like split slate. They come for the generator and turrets because those are metal.
+
+| | **Scuttler** | **Slinger** | **Moundjaw** | **Plateback** | **Tender** |
+|---|---|---|---|---|---|
+| Job | swarm, gets you moving | makes you strafe | punishes one fixed path | breaks turrets and barricades | mends the others |
+| Outline from above | flat oval, 0.8 m, six legs | tall, narrow, long tail arched over its back | broad wedge head, short body, 1.6 m | wide slab, 2 m, like a walking door | round and pale, feathery arms, 1.2 m |
+| Health | 30 | 80 | 90 | 300; front third is plate | 120 |
+| Speed, m/s | 7.0 | 4.5 | 5.0; 3.5 under earth | 3.2; charge 9 | 5.0 |
+| Attack | bite 8, every 1.2 s | lump 18, every 2.5 s; 10 m/s, radius 0.2, reach 13 (8 up, down) | snap 35, then 4 s in the open | charge 45, 8 m straight; 100 to anything built | none; heals one creature 10/s within 5 m, standing still; stops 3 s when hit; flees soldiers within 8 m |
+| Warning | 0.4 s crouch | 0.7 s tail draws back | 0.9 s earth bulges, 1 m round, seen by all | 1.0 s lowers head and scrapes | - |
+| Beat it | shotgun, machine gun, gun turret, grenade | strafe; battle rifle outranges it (14) | sensor; stay on metal floor; grenade | go round it; rockets; bounce shots into its back; blade | sniper, blade, a flank |
+| Sees hidden | as a player | as a player | no, hears only | as a player | as a player |
+
+**Rules for all of them**
+- **Any hit above 10 damage is announced for at least** `0.52 s delay + time to get clear` (Balance section 3). Needed for a rifleman / heavy: Moundjaw 0.80 / 0.84, Plateback 0.77 / 0.81. Lumps: safe from 7.0 m. The aim is fixed when the warning starts (the Slinger's when the lump leaves).
+- **Plate:** bullets and bolts from the front 120 degrees and blades there do 25%. Blasts and rockets ignore it, and rockets do x 2.5 to a Plateback, as to vehicles: 2 rockets. It turns at 90 degrees/s; a rifleman circling at 3 m does 115. After a charge it is stuck for 2 s. Rocket turrets aim at Platebacks and the Delver.
+- **Hidden Moundjaw = an invisible infiltrator, same rule:** shimmer within 6 m in front, sensors show it to all and let turrets fire; a hit brings it up. Only in soft earth, never under metal floor, never within 6 m of a doorway.
+- **Movement:** on the ground, round corners, never through walls or safe areas. They don't block soldiers and keep apart from each other. They climb out of a mouth in 1 s, can be hit then, and can't attack before they are out.
+
+**What they know (fair senses)**
+
+| Sense | Rule |
+|---|---|
+| Sight | 12 m, up and down 8; front half, 4 m behind; walls block. Never more than a player's view |
+| Hearing | gunfire 20 m and building 12 m along walkable ground; gives a place, not who |
+| Memory | goes to where it last saw or heard you, searches 5 s, then back to its job. One that sees you calls others within 10 m to the place |
+| The map | knows where the generator and ways are (they don't move); never where people or new turrets are |
+
+- **Invisible infiltrators:** not seen, except by shimmer within 6 m in front for 0.5 s, like a person. Then it snaps at that place. Firing gives a place to hearing.
+- **Turrets:** attacked once seen or when they fire. Slingers outrange gun turrets (13 against 10): 250 health lasts 35 s against one, so turrets need people near them.
+- **Barricades:** creatures take the open way if it is at most 15 m longer, else bite through. So barricades steer them, never lock them out; the last way in can't be closed (tech B1).
+- **Who picks what:** Scuttlers the nearest thing they see; Slingers people first, backing off inside 4 m; Platebacks built things first; in a surge, all go to the generator unless someone is in sight within 8 m.
+
+**The Delver (boss):** 5 m long, 2.6 m wide, a plough-shaped head, eight digging legs. Health **1,550 x S**. Speed 3 m/s. Head and shoulders are plate; rockets do x 1, so two heavies don't end it in seconds.
+
+| Attack | Warning | Does | Your answer |
+|---|---|---|---|
+| Plough charge, 15 m at 10 m/s | 1.2 s (needed 0.83 / 0.87) | 60; destroys turrets and barricades | stand before a rock pillar, step aside: it is **stuck 4 s, side open** |
+| Head sweep, 4 m half circle | 1.2 s (1.14) | 40 | stay behind or beyond 4 m |
+| Digs under, comes up, 3 m round | 1.5 s (1.17 / 1.33) | 50 | leave the bulge; its back is open 3 s after |
+
+- At 66% and 33% it digs under and two mouths open near the camp. It never heals, can't enter halls, and avoids a pillar for 30 s after two stuck charges there. At the generator it takes 12% of full every 8 s: 67 s undefended. One hit never kills a healthy soldier (60 through a vest: 51).
+
+## 5. Time to kill
+`time = (hits - 1) / shots per second + reloads`, hits = `health / damage`, rounded up; every shot hits. Seconds:
+
+| | Scuttler | Slinger | Moundjaw | Tender | Plateback, behind | Plateback, front |
+|---|---|---|---|---|---|---|
+| Assault rifle | 0.4 | 1.4 | 1.6 | 2.2 | 5.8 | 29 |
+| Battle rifle | 0.5 | 1.0 | 1.5 | 2.0 | 5.5 | 25 |
+| Submachine gun | 0.6 | 1.9 | 2.0 | 2.7 | 8.7 | 37 |
+| Shotgun, 6 m | one | 0.9 | 0.9 | 1.8 | 4.5 | 24 |
+| Heavy machine gun | 0.3 | 1.2 | 1.3 | 1.8 | 4.8 | 24 |
+| Rocket | one | one | 2.0 | 2.0 | 2.0 | **2.0** |
+| Plasma sniper | one | one | 2.5 | 2.5 | 7.5 | 36 |
+| Blade, front / from behind | one / one | 1.3 / one | 1.3 / 0.7 | 2.0 / 1.3 | - / 2.0 | 23 / - |
+| Gun turret | 0.6 + 0.5 lock | 1.8 | 2.2 | 2.8 | 7.4 | 30 |
+
+## 6. How much comes
+`E = 50 damage/s x 0.75 reloads x 0.8 hits x 0.6 of the time firing` = **18 health a second per soldier** **(hits and firing time assumed)**.
+`budget = load x E x time x g x S`; `g` is what shopping, turrets and car add **(assumed)**. Creatures are bought from the budget by the mix.
+
+| Stage | g | Budget per S | of it nest or boss | Mix %: Scuttler / Slinger / Moundjaw / Plateback / Tender | Creatures per S | Damage taken per S |
+|---|---|---|---|---|---|---|
+| Push 1 | 1.00 | 1,350 | 650 | 80 / 20 / - / - / - | 17.5 | 104 |
+| Surge 1 | 1.10 | 700 | - | 80 / 20 / - / - / - | 17.5 | 104 |
+| Push 2 | 1.10 | 1,750 | 850 | 70 / 18 / 12 / - / - | 19.5 | 137 |
+| Surge 2 | 1.25 | 950 | - | 74 / 18 / - / 8 / - | 12.7 | 82 |
+| Push 3 | 1.25 | 2,300 | 1,100 | 60 / 17 / 10 / 6 / 7 | 15.4 | 106 |
+| Surge 3 | 1.40 | 1,200 | - | 64 / 18 / 6 / 8 / 4 | 14.6 | 100 |
+| Delver | 1.45 | 3,300 | 2,000 | 70 / 18 / - / 8 / 4 | 16.5 | 104 + boss |
+
+- **Pressure:** damage one creature does before it dies, through a vest **(assumed)**: Scuttler 5, Slinger 9, Moundjaw 15, Plateback 13. So each stage costs about one full health bar: one death or two to three medkits each, or a medic for 13 s. That is why medics matter and nobody is safe.
+- **Nest:** each mouth a fifth of the nest's health, the core two fifths. Alone in push 1: mouths of 104, core of 208.
+- **Packs:** half of the alive limit at a time, at least 5 s apart, and never from a mouth with someone within 3 m. In a push they start when somebody comes within 30 m or a shot is heard. After 2:15 the nest goes on at half rate **without pay**. Budgets count a Plateback as 480 (half the hits land on plate: `300 / 0.625`) and the Delver as 2,000 x S (30% on plate).
+- **Generator:** if 30% of a surge reach it and bite for 6 s each, it loses about 210 to 260 per S of 900. Three in a row are survivable without an engineer only because of the 25% it regains; a good defence lets 10% through.
+
+**Expected wins.** Chance to pass a stage `1 / (1 + (load x S / R)^8)`, `R` = the squad's real strength; all seven multiplied **(the power 8 and R are assumed)**. Target for normal: **50 to 65% at every size**. A first match with strangers will be lower. The formula is steep: 10% more strength is worth about 15 to 25 points, so correct the loads in steps of 0.05.
+
+| Squad | S | R in pushes / at home | Easy | **Normal** | Hard |
+|---|---|---|---|---|---|
+| Alone, rifleman | 0.8 | 0.8 / 0.8 | 90% | **55%** | 12% |
+| Alone, engineer with turrets | 0.8 | 0.7 / 1.4 | 93% | **67%** | 26% |
+| 1 and 3 bots | 2.3 | 2.3 / 2.4 | 92% | **63%** | 18% |
+| 3 or 6 people | 2.8 / 5.8 | 2.9 / 6 | 92% | **63%** | 19% |
+| 12 people | 11.8 | 12 / 12 | 91% | **59%** | 15% |
+| 24 people | 23.8 | 23 / 23.5 | 89% | **51%** | 9% |
+
+## 7. Server cost
+| | Limit | From |
+|---|---|---|
+| Creatures alive | **40**, boss included (5 + 1.5 per S) | with 24 soldiers: 64 bodies |
+| Views and sending per step | 24 viewers x (64 bodies + 148 shots) x 1.77 µs + 24 x 0.2 ms = 13.8 ms, half per step = **6.9 ms** | tech T2 allows 7; 1.77 µs is the tech table's own rate, before sending shots once (N3) |
+| Simulation | 24 soldiers 2.4 ms + 40 creatures x 0.075 ms = **5.4 ms** | T2 allows 6; 0.075 **(assumed)**, about half a bot |
+| Ways | stored distance maps to generator, nests and camp; chasing in sight is a straight line; one shared detour search | tech C3 |
+| Shots | 24 x 6.5 + 10 turrets x 4.5 + 4 lumps = 205 | T6: 300 |
+
+**Still a swarm with 40:** dead ones are replaced from the budget within a second, so numbers feel endless. `surge time = creatures x 9 s life / alive limit`: 24 people meet 416 in surge 1 in 94 s, 204 heavier ones in surge 2 in 46 s. Big groups are split by two or three directions at once, about 13 creatures each. If the load test gives less, lower the limit first and raise the Plateback share; never raise creature health.
+
+## 8. Money and lasting score
+| Deed | Money | | Deed | Money |
+|---|---|---|---|---|
+| Scuttler / Slinger / Moundjaw | 4 / 8 / 10 | | Steady pay, healing, building, repairs | as on the first map |
+| Tender / Plateback | 15 / 40 | | Nest shut, surge beaten | 50 each to everyone active in the last 30 s |
+| Mouth, core, Delver | 0.1 per damage | | | |
+
+- Creature pay is shared by damage done; a turret's share is its builder's. No pay for assists on top.
+- **Per minute:** `(1,167 deeds + 6 x 50) / 16.25 min` = 90, plus 60 steady pay = **150** (first map 151 to 177). Start 300, as always. Full kit after about 8 min, a shared car from surge 2.
+- **Not farmable:** each stage has a fixed budget and creatures beyond it pay nothing; building pays less than it costs; only damage by creatures pays for healing and repairs; steady pay stops when idle.
+- **Lasting score:** deeds / 10 at **25%**, the existing rule for bots: about 37 a match. Winning adds **60 x threat** (easy 30, normal 60, hard 90) if your deeds are at least a quarter of the squad's average. About 97 for a 16-minute win, 6 a minute. The first map gives 9 a minute before its win bonus, so this is never the quickest way to a name.
+
+## 9. Map for the level-designer
+| | Value |
+|---|---|
+| Playable | 100 x 100 m, 24 m or more of rock outside (the first map's sizes and wall kit) |
+| Camp, south (0, -36) | safe pad, workshop with a bay, **generator in an open yard 20 x 16 m**. 3 entrances: two 4 m doorways, one 6 m gate north |
+| Nests | west (-36, 0), east (36, 0), north (0, 36); walk from camp 61, 61 and 86 m: 8.4 s and about 12.5 s |
+| Each nest | open yard with 2 mouths the car can reach; a hall with the third mouth and the core, 2 or more doorways, no car |
+| Centre (0, 0) | broken hall with 4 doorways: the short way north, good for holding, dangerous to cross |
+| Ways | at least 2 from camp to every nest: a metal causeway (longer, no Moundjaws) and soft earth (shorter). Car road to each yard |
+| Surge holes | 3, at 25 to 35 m walk from the generator: west, north, east. None within 20 m of the safe pad, none in view of it |
+| Rock pillars | 6 or more, 2 m thick, on the Delver's way and round the yard, at least 8 m apart |
+| Landmarks | west: fallen crane. East: split ore silo. North: a drill tower, leaning. Centre: conveyor wheel. Camp: generator stack. No text needed |
+| Map test also checks | every creature reaches the generator and nests from every hole; the Delver (2.6 m wide) gets through the gate; safe pad closed to creatures |
+
+## 10. What the engine must offer
+No soldier rule changes. Asked of the first map's steps, so that it isn't rebuilt later: The load test (step 2) should add one run: **24 people and 40 walking creatures without guns**.
+
+| # | Need | Room to leave in step |
+|---|---|---|
+| E1 | One question "friend or enemy?" answered by the mode; no soldier, shot, heal, sensor or turret code compares teams itself | **2 and 3** |
+| E2 | Living things that aren't players: own kind, size, health, row in the view, same sight test; shots hit "bodies", not "soldiers" | **2 and 3** |
+| E3 | The mode places things with health (generator, mouth, core) that can be hit, has stages, sends its own HUD lines, decides end and result; no "one team wins" assumption | **3**, repair in 5 |
+| E4 | Distance maps to any named place in the map file, not just bases; starting places per mode | **2** |
+| E5 | Settings listed by the map (flags here, threat there), bots "auto", a limit of soldiers per map | **3** |
+| E6 | What a deed pays, and damage by target kind and by side hit, are data | 4 |
+| E7 | Creatures may target and break buildings; limits for the whole side; rocket turret's targets from data | 5 |
+| E8 | "Hidden" belongs to any body, not to the infiltrator class | 6 |
+| E9 | Score share and win bonus per mode | 9 |
+
+## 11. Art and sound, for the art-director
+| | Look | States beyond idle, walk, turn, hit, die, climb out | Sound |
+|---|---|---|---|
+| Scuttler | slate-grey, pale leg joints; packs differ in size by 10% | crouch, hop, bite | dry leg patter, low crunch |
+| Slinger | rust-brown, tail is its whole outline | draw back, throw, back off | wet heave, heavy splat |
+| Moundjaw | earth-coloured, wedge head | moving earth, bulge, burst out, snap, dig in | deep earth rumble, one thud |
+| Plateback | dark plate in front, soft pale back, plain from above | scrape, charge, hit wall, stuck | stone drag, heavy hooves |
+| Tender | bone-pale, slow waving arms | reach and mend, flee | low breathing |
+| Delver | dark iron-blue, ochre ore stuck in its plates | sweep, scrape, plough, stuck, dig under, rise, 2 wounded stages, death | bass steps, rockfall, slow bellow |
+
+- **Original:** no eyeless long heads, second jaws, face-clinging things, mantis arms, queens or egg halls; nothing recognisable from any film or game. Each kind known in black at 35 px from 8 headings. **Generator, mouths, core:** four damage steps each, as buildings. A shut mouth is a collapsed hole.
+- **Grounded:** planted feet don't slide, legs follow real speed, the body sways and sinks with each step; every change goes through a state machine. Nothing flies. Warnings are poses, never rings or markers; no glow. Enemy colour: the orange-red only on a small shell patch, so nothing looks like a soldier.
+- **Sound:** real recordings only; low and full. No screeches, chirps, hiss, clicks, synthesizer or music stings. Small creatures share at most 6 voices.
+- **Budget:** 2,000 triangles near, 600 far, at most 12 near; Delver 8,000. Two shared skeletons for small kinds, one for the Delver, 30 bones each. 3 MB, loaded only with this map.
+
+## 12. Build steps
+Start after the first map's step 7 at the earliest, by default after step 10. Each ships its art, sound and tests and can be played from the selector. H1 is the fun test: is running home before the surge exciting? If not, change that before drawing the next creature. Whatever is the last stage so far ends the match with a win.
+
+| # | Step | You can | Who |
+|---|---|---|---|
+| H1 | **Camp, west nest, Scuttler** | play ready, push 1 and surge 1, alone or with up to 12; win or lose | level-designer, artist, game-dev |
+| H2 | **Slinger, scaling, threat** | play with 1 to 24 and bots that fill in; join and leave midway; camp raids | game-dev, artist |
+| H3 | **East nest, Moundjaw** | use sensors and metal paths; quiet, push 2 | level-designer, artist, game-dev |
+| H4 | **Plateback, surge 2** | defend turrets and barricades against something that breaks them; rockets, flanks, car | artist, game-dev |
+| H5 | **North nest, Tender, surge 3** | play three full rounds | level-designer, artist, game-dev |
+| H6 | **The Delver** | finish a whole match; lasting score; loads set again from real matches | all |
+
+## 13. Done means
+1. A test computes sections 5 and 6 from the data: no load above 0.85, each stage's load at least the one before, at most one new creature kind per stage (two in push 1, apart in time).
+2. Every attack above 10 damage leaves time to get clear at 200 ms for rifleman and heavy; no single hit kills a healthy vested soldier.
+3. Nothing a creature can't see or hear changes what it does (test per sense: wall, behind, distance, invisible infiltrator, buried kind, new turret).
+4. One person without bots can win with each class; no class, building or car is needed for any creature (computed for all start kits). No soldier number differs between the maps, and the first map's tests stay green.
+5. Never more than 40 creatures or 64 bodies. 24 scripted players and 40 creatures in one yard stay within tech T2 on a Pi, at home. Joining and leaving changes strength as in section 3; an idle player doesn't raise it.
+6. Standing at a nest past its budget earns only the steady pay; a won match gives less lasting score per minute than the first map's ordinary play.
+7. First 20 matches with people: wins 45 to 70% on normal at each size; median 14 to 18 min; 1 to 2 deaths per stage at most; each class 10 to 35% of play time; no weapon over 35% of creature damage; turrets 15 to 40% of surge damage.
+
+## 14. Watch first
+| | Worry | If so |
+|---|---|---|
+| 1 | 24 people and 40 creatures: too few each (1.7) | heavier mix, three directions; not more bodies |
+| 2 | Everyone stays home behind turrets | nests only shrink when attacked and 20:00 loses; then raise raids to 20%, later fewer turrets |
+| 3 | An engineer alone wins too easily (surges at half load) | side limit to 1 turret below S 2 |
+| 4 | `E`, `g` and the power 8 are guesses | measure damage per soldier and pass rate per stage from H1 on |
+| 5 | Backing off and shooting beats everything | more Slingers in the mix, packs from two sides |
