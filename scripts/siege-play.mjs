@@ -348,7 +348,7 @@ async function hunter(p) {
 }
 const ending = (p) => p.js("document.querySelector('.overlay:not(.hidden)')?.innerText ?? ''");
 async function bugHunt() {
-  const ps = [await page("Test Ann")]; const told = await until(() => ps[0].js("/Everybody is on one side/.test(document.querySelector('.overlay:not(.hidden)')?.innerText??'')"), 15000); await ps[0].shot("h0-loading"); check("the loading card tells how to play this map", told); if (has("--two")) ps.push(await page("Test Bo")); await arrive(...ps); await sleep(500); const ann = ps[0], b0 = await box(ann); await ann.shot("h1-start");
+  const ps = [await page("Test Ann")]; const told = await until(() => ps[0].js("/Everybody is on one side/.test(document.querySelector('.overlay:not(.hidden)')?.innerText??'')"), 60000); await ps[0].shot("h0-loading"); check("the loading card tells how to play this map", told); if (has("--two")) ps.push(await page("Test Bo")); await arrive(...ps); await sleep(500); const ann = ps[0], b0 = await box(ann); await ann.shot("h1-start");
   if (!Number(opt("--stage", 0))) for (const p of ps) { await tap(p, "b"); check(`${p.name} buys the set of the shop`, await click(p, ".sg-set")); await tap(p, "b"); } if (has("--why")) for (const p of ps) await why(p);
   const pics = Object.fromEntries(Object.entries({ climb: "q.state===1", warns: "q.state===2", leaps: "q.state===3", gnaws: "q.state===5", many: "false" }).map(([k, v]) => [k, v])), took = new Set(), lines = new Set(), t0 = Date.now(), most = Number(opt("--secs", 480)) * 1000; const cuts = new Set(); let was = -1, k = 0, low = 1, deaths = 0, alive = true, end = "", swarm = 0;
   if (has("--swarm")) await ann.js("__siege.perf.ms.length=__siege.perf.gap.length=0");

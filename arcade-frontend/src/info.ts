@@ -8,7 +8,29 @@ export interface GameInfo {
   controls: string[];
   fun: string;
   accent: string;
+  /** How to play a match of another kind, by the mode its rules name (Nexin Siege). */
+  modes?: Record<string, Guide>;
 }
+export type Guide = Pick<GameInfo, "controls" | "fun">;
+/** What the card tells while this match loads: from its first state, before the game's own code is there. */
+export const guideFor = (gi: GameInfo, rules?: { mode?: unknown } | null): Guide => gi.modes?.[String(rules?.mode)] ?? gi;
+
+/** Nexin Siege, The Diggings: what differs from the flags' maps comes first, the camp and its crates last. */
+const HUNT_GUIDE: Guide = {
+  controls: [
+    "Everybody is on one side here, against creatures that come out of the ground",
+    "First shoot the three holes of the nest shut, then its core. Creatures climb out as long as a hole is open",
+    "Then the ground begins to shake: you have 15 seconds to get back to the generator in the middle. Creatures come for it. If it breaks, you lose",
+    "The top of the screen says what to do next and from which side they come. The small map shows holes and ammo crates",
+    "W runs towards your crosshair, S backs up, A and D step sideways. Hold Shift with W to sprint",
+    "The mouse aims, the left button shoots. Q or the mouse wheel changes guns, R reloads, G throws a grenade to your cursor, F uses a medkit",
+    "A creature crouches before it leaps. Step aside then, and it misses",
+    "An engineer's turrets guard the generator, and a medic heals with E",
+    "Kills, holes, nests and every wave you hold off pay money",
+    "B opens the shop in the camp, and C changes your class there. Next to an ammo crate, B fills up your ammo",
+    "Dead? You are back in the camp in 10 seconds"],
+  fun: "Stay a little longer to finish the nest, or run home now? You hear them digging under your boots, and the generator is a long way back.",
+};
 
 export const GAMES: GameInfo[] = [
   {
@@ -138,7 +160,7 @@ export const GAMES: GameInfo[] = [
     fun: "Every city is a maze its mayor thought up, and every shot flies straight. Lay out streets that trap a raider, or drive one so well that the turrets shoot each other.",
   },
   {
-    slug: "nexin-siege", name: "Nexin Siege", accent: "#58b4f0",
+    slug: "nexin-siege", name: "Nexin Siege", accent: "#58b4f0", modes: { hunt: HUNT_GUIDE },
     tagline: "Soldiers fight over a flag in rusty steel bases. Gear up, take it, hold on to it, and your team wins.",
     controls: ["W runs towards your crosshair, S backs up, A and D step sideways. You need about a second to stop, so think ahead",
       "The mouse aims, the left button shoots. Shots fly slowly enough to dodge and bounce off a wall once: shoot around corners",

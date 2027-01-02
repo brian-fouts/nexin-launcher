@@ -22,7 +22,6 @@ export function lazyGame(load: () => Promise<{ default: GameFactory }>, wait: (f
       frame: (now) => real?.frame(now),
       destroy: () => { gone = true; real?.destroy(); },
       busy: () => !real || !!real.busy?.(),
-      guide: () => real?.guide?.() ?? null,
       loadNote: () => (real ? real.loadNote?.() ?? null : ""),
       notice: (t, o) => { if (real) return real.notice?.(t, o) ?? false; notes.push([t, o]); return true; },
     };

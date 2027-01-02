@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import rec from "./siegeHunt.fixture.json";
-import { Beasts, CLIMB, CLIMBS, CRATE_M, CREATURE_KINDS, DIG_S, GHOSTS, GUIDE, Places, Purse, STRIKES, WARNS, beastLine, crew, huntHint, huntRules, lay, shutOf, stageLine, stageOf, stands, type Beast } from "./siegeHunt";
+import { Beasts, CLIMB, CLIMBS, CRATE_M, CREATURE_KINDS, DIG_S, GHOSTS, Places, Purse, STRIKES, WARNS, beastLine, crew, huntHint, huntRules, lay, shutOf, stageLine, stageOf, stands, type Beast } from "./siegeHunt";
 import type { Person } from "./siegeHudLogic";
 import { KERB, SiegeMap, type MapFile } from "./siegeMapLogic";
 import { DT } from "./siegeMoveLogic";
@@ -29,10 +29,6 @@ describe("Bug Hunt, as the server tells it", () => {
     expect([say(0, 20), say(1, 30), say(3, 30), say(4, 30), say(5, 12), say(6, 30)]).toEqual(["Push 1 in 5 s", "West nest: 0 of 3 holes shut", "West nest: 2 of 3 holes shut", "The core is open: destroy it", "Surge in 11 s: west", "Surge 1, west: 100% left"]);
     const two = { ...st(6), holes: ["west", "north"], left: 100 }, all = { ...two, holes: ["west", "north", "east"] }; expect(stageLine(two, rules, file, 30).text).toBe("Surge 1, west and north: 100%"); expect(stageLine(all, rules, file, 30).text).toBe("Surge 1, all sides: 100%");
     for (let i = 0; i < 7; i++) { expect(say(i, 0).length).toBeLessThan(29); const h = huntHint(st(i), "Rifleman").text; expect(h.length).toBeGreaterThan(10); expect(h.length).toBeLessThan(50); expect(h).not.toMatch(/flag/i); }
-  });
-  it("has a how-to-play of its own, without flags and without promises", () => {
-    expect(GUIDE.controls.length).toBeGreaterThan(8); for (const l of [...GUIDE.controls, GUIDE.fun]) { expect(l.length).toBeGreaterThan(20); expect(l).not.toMatch(/flag|soon|later|boss|Delver/i); }
-    expect(GUIDE.controls.join()).toContain(`${DIG_S} seconds to get back`);
   });
   it("knows how whole everything is that stands there", () => {
     const p = new Places(file), at = (n: string) => p.all.get(n)!; for (const u of updates) p.told(u.q);

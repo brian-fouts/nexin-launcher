@@ -4,7 +4,6 @@
 import { KERB, type MapFile, type SiegeMap } from "./siegeMapLogic";
 import type { TeamCol } from "./hudLogic";
 import { OWN, clock, plain, type Line, type Person } from "./siegeHudLogic";
-import { CAMP } from "./siegeHudLogic";
 import { BUILD_REACH } from "./siegeGear";
 import { DT } from "./siegeMoveLogic";
 import { Others, type Foe, type Man } from "./siegeWorld";
@@ -173,19 +172,6 @@ export function huntHint(s: Stage | null, cls: string): { title: string; text: s
     : s.kind === DIG ? "Go back to the generator. It must not break" : s.kind === SURGE ? "Keep the creatures off the generator" : "Get ready. The generator must not break";
   return { title: cls, text };
 }
-/** How to play this map, on the card while it loads: what differs from the flags' maps comes first. */
-export const GUIDE = { controls: [
-  "Everybody is on one side here, against creatures that come out of the ground",
-  "First shoot the three holes of the nest shut, then its core. Creatures climb out as long as a hole is open",
-  "Then the ground begins to shake: you have 15 seconds to get back to the generator in the middle. Creatures come for it. If it breaks, you lose",
-  "The top of the screen says what to do next and from which side they come. The small map shows holes and ammo crates",
-  "W runs towards your crosshair, S backs up, A and D step sideways. Hold Shift with W to sprint",
-  "The mouse aims, the left button shoots. Q or the mouse wheel changes guns, R reloads, G throws a grenade to your cursor, F uses a medkit",
-  "A creature crouches before it leaps. Step aside then, and it misses",
-  "An engineer's turrets guard the generator, and a medic heals with E",
-  "Kills, holes, nests and every wave you hold off pay money",
-  ...CAMP.guide],
-fun: "Stay a little longer to finish the nest, or run home now? You hear them digging under your boots, and the generator is a long way back." };
 /** Somebody that a creature killed, as the log tells it. */
 export function beastLine(weapon: number, who: Person | undefined, me: number): Line | null {
   const k = Object.values(CREATURE_KINDS).find((q) => q.weapon === weapon); if (!k || !who) return null;

@@ -101,12 +101,11 @@ export const whyNot = (why: string, hunt = false): string => hunt && why === "ke
 export const noTitle = (why: string): string => (["engineer", "cars", "car", "bay", "money", "paid"].includes(why) ? "No car from here" : ["full", "theirs", "flag", "far"].includes(why) ? "You can't get in" : "Can't build that here");
 export const PADS = ["north west", "north east", "south west", "south east"];
 const LAST = "Last magazine. A safe area sells more";
-/** Bug Hunt's camp, its shop, its ammo crates and coming back: all that the page says about them, here in one place, because the dropship takes
+/** Bug Hunt's camp, its shop, its ammo crates and coming back: all that the page says about them, here in one place (and the last two lines of `HUNT_GUIDE` in info.ts), because the dropship takes
  *  over from them (the owner, 2027-01-02). The crate's key is `crate` in siege.ts and siegeHud.ts, its place `Places.crate` in siegeHunt.ts. */
 export const CAMP = {
   back: "You come back at the camp. B: shop, C: class", last: "Last magazine. Ammo crates sell more", dry: "Your pistol never runs out. Ammo crates sell more",
-  crate: (price: number) => ({ title: "Ammo crate", text: price ? `B: fill up your ammo for ${price}` : "Your ammo is full" }), keep: "Too close to a hole or an ammo crate",
-  guide: ["B opens the shop in the camp, and C changes your class there. Next to an ammo crate, B fills up your ammo", "Dead? You are back in the camp in 10 seconds"] };
+  crate: (price: number) => ({ title: "Ammo crate", text: price ? `B: fill up your ammo for ${price}` : "Your ammo is full" }), keep: "Too close to a hole or an ammo crate" };
 /** The status box: what you are doing, and one line on what you can do. */
 export function statusOf(s: Self, need: number, all = 1, have = 0, hunt?: { title: string; text: string }): { title: string; text: string } {
   if (!s.player) return { title: "Watching", text: "" };

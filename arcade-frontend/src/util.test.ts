@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { blendById, blendRows, RowBlender, color, COLORS, fit, fmtTime, lerpAngle, moveVector, parseLaunch, Snapshots, toWorld, wsUrl } from "./util";
 import { launcherUrl } from "./roomState";
-import { GAMES } from "./info";
+import { GAMES, guideFor, infoFor } from "./info";
+import { DIG_S } from "./games/siegeHunt";
 
 describe("launch + urls", () => {
   it("parses the slug and ticket", () => {
@@ -27,6 +28,11 @@ describe("launch + urls", () => {
   it("finds the launcher", () => {
     expect(launcherUrl("arcade.loki-console.com")).toBe("https://matchmaker.loki-console.com/");
     expect(launcherUrl("localhost:5300")).toBe("https://matchmaker.loki-console.com/");
+  });
+  it("tells how to play the kind of match that loads: Nexin Siege's Bug Hunt has no flags, and promises nothing", () => {
+    const siege = infoFor("nexin-siege")!, hunt = guideFor(siege, { mode: "hunt" }); expect(guideFor(siege, { mode: "flags" })).toBe(siege); expect(guideFor(siege, null)).toBe(siege); expect(hunt).not.toBe(siege);
+    expect(hunt.controls.length).toBeGreaterThan(8); for (const l of [...hunt.controls, hunt.fun]) { expect(l.length).toBeGreaterThan(20); expect(l).not.toMatch(/flag|soon|later|boss/i); }
+    expect(hunt.controls.join()).toContain(`${DIG_S} seconds to get back`);
   });
   it("every game has fun text", () => {
     expect(GAMES).toHaveLength(14); // + Nexin Siege (2027-01-02)

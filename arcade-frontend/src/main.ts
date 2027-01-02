@@ -14,7 +14,7 @@ if (embedded()) postFps(); else mountFps();
 // art-versioned URL, so changed art is never served stale (artVersion.ts)
 DefaultLoadingManager.setURLModifier((u) => artUrl(u));
 import { isMuted, setMuted, unlock } from "./audio";
-import { GAMES, infoFor, type GameInfo } from "./info";
+import { GAMES, guideFor, infoFor, type GameInfo, type Guide } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import { canvasSize, watchCanvasSize, type GameClient, type GameFactory } from "./games/types";
 import { LOADING_TEXT, STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor, overlayNow } from "./roomState";
@@ -155,7 +155,7 @@ function playPage(gi: GameInfo) {
   let fatal = false;
   const gate = new LoadGate(); // when this page has loaded the game: tells the room `loaded` (room.py loading phase)
   let loadedSent = false;
-  let loadingCard: { note: HTMLElement; last: string; guide: unknown } | null = null;
+  let loadingCard: { note: HTMLElement; last: string } | null = null, guide: Guide = gi;
 
   // every notice (the game's toasts, server errors) goes to the game's HUD message line (Hud.notice), which holds
   // still while the game loads; one sent before the game is up waits (at most a few) and goes there once it is
@@ -224,6 +224,7 @@ function playPage(gi: GameInfo) {
     m.room = lastRoom = keptRoom(m, lastRoom); // left out while playing when unchanged (room.py room_sent)
     const shows = overlayFor(m.phase);
     guard.setInMatch(me.role === "player" && shows !== "ended"); // starting counts: leaving it costs the seat
+    if (m.static) guide = guideFor(gi, m.static.rules);
     if (shows === "starting") {
       if (prevPhase !== "starting") renderStarting(); // static: drawn once, nothing to click (CTO P2)
       return;
@@ -256,20 +257,20 @@ function playPage(gi: GameInfo) {
     overlay.replaceChildren(el("div", { class: "card" },
       el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, STARTING_TEXT),
       el("p", { style: "color:#9aa0b8" }, STARTING_NOTE),
-      el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
-      el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
+      el("h2", {}, "How to play"), el("ul", {}, ...guide.controls.map((c) => el("li", {}, c))),
+      el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, guide.fun)));
     dress?.(overlay, true);
   }
 
   /** The game is built and drawing under this card, its clock frozen, until every player's page has loaded it. */
   function renderLoading(room: any) {
-    const guide = client?.guide?.() ?? gi, text = client?.loadNote?.() || loadingNote(room, loadedSent, worded ? me.id : "");
-    if (loadingCard?.guide === guide) {
+    const text = client?.loadNote?.() || loadingNote(room, loadedSent, worded ? me.id : "");
+    if (loadingCard) {
       if (loadingCard.last !== text) loadingCard.note.textContent = loadingCard.last = text;
       return;
     }
     const note = el("p", { style: "color:#9aa0b8" }, text);
-    loadingCard = { note, last: text, guide };
+    loadingCard = { note, last: text };
     overlay.classList.remove("hidden");
     overlay.replaceChildren(el("div", { class: "card" },
       el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, LOADING_TEXT), note,
