@@ -11,4 +11,10 @@ scuttler, scuttler-n: painted by our own script; the stone's grain from
 
 The walls, furniture, rocks, flag, turrets, sensor, barricade, armoured car and its workshop, every gun, tool, grenade, rocket, kit, armour and ammunition box are our own models, and the
   shop pictures (siege/items) are renders of them.
-The Scuttler (models/siege/scuttler.glb), its movements and its hole are our own, made by script.
+soft, soft-n: the soft earth of The Diggings. firm, firm-n: its cracked crust. Regraded and redrawn by our own script from
+  Brown Mud Rocks 01, Rob Tuytel, Poly Haven https://polyhaven.com/a/brown_mud_rocks_01
+  Dry Ground Rocks, Rob Tuytel, Poly Haven https://polyhaven.com/a/dry_ground_rocks
+  License: CC0 1.0
+
+The Scuttler (models/siege/scuttler.glb), its movements and its hole are our own, made by script. So are the causeways, holes,
+cores, rock pillars, gate posts and the generator of The Diggings.

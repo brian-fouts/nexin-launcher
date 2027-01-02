@@ -7,6 +7,8 @@ import { KERB, LOW, OPEN, SILL, SiegeMap, WALL, type MapFile } from "../games/si
 import { COVER_H, KERB_H, PAINT, PROP_SIZE, WALL_H, boulder, box, buildBase, cross, hex, mul, newKit, quad, rnd, rock, rod, tri, unit, type Kit, type Prop, type PropKind, type RGB, type V3 } from "./siegeKitGeometry";
 import { socket } from "./siegeKitFlag";
 import { STREW, landmark, relatives, type LandKind } from "./siegeLand";
+import { diggings, isPillar } from "./siegeDiggings";
+import { seenOnly } from "./siegeKitEarth";
 
 export interface Base { id: string; x?: number; y?: number; mark: number[]; doors?: number[][]; workshop?: number[] }
 /** the map file with what only the art reads */
@@ -79,6 +81,7 @@ export const ROCK_H = [COVER_H, 2.3] as const;
 function boulders(kit: Kit, f: MapPicture, m: SiegeMap, cells: Map<number, number>): void {
   const n = m.size, N = 24;
   (f.rocks ?? []).forEach(([cx, cz, r, tall], i) => {
+    if (isPillar(f, cx, cz)) return; // stands by itself (siegeNestWorks.ts)
     const way = Array.from({ length: N }, (_, k) => { const a = (k / N) * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a); let d = 0; while (d < r * 1.3) { const x = Math.floor(cx + c * (d + 0.05)), z = Math.floor(cz + s * (d + 0.05)); if (x >= 0 && z >= 0 && x < n && z < n && !cells.has(z * n + x)) break; d += 0.05; } return d; });
     // rounded, but never more than a hand's breadth outside its cells
     const soft = way.map((d, k) => Math.min(d + 0.12, (way[(k + N - 1) % N] + 2 * d + way[(k + 1) % N]) / 4 + 0.05));
@@ -105,11 +108,12 @@ function soft(x: number, z: number, c: number): number {
 const FAR = SCOPE_M;
 function terrain(kit: Kit, n: number, out: number): void {
   const st = 2.5, a0 = -Math.ceil(out / st) * st, a1 = n - a0, g = kit.ground, e = 0.3;
+  // (its picture is moved by 64 whole tiles: nothing to see, but siegeEarth.ts knows the soil from the stones by it)
   // no texture ever shows its edge: slow light and dark on three scales, dust where many feet went
   const tone = (x: number, z: number): RGB => { const k = 0.78 + 0.2 * soft(x, z, 13) + 0.16 * soft(x, z, 5) + 0.1 * soft(x, z, 31), w = 0.97 + 0.07 * soft(x + 400, z, 17); return [k * w, k, k * (1.99 - w)]; };
   for (let z = a0; z < a1; z += st) for (let x = a0; x < a1; x += st) {
     const P = (a: number, b: number): V3 => [a, land(a, b, n) - 0.03, b], N = (a: number, b: number): V3 => unit([land(a - e, b, n) - land(a + e, b, n), 2 * e, land(a, b - e, n) - land(a, b + e, n)]);
-    for (const c of [[[x, z + st], [x + st, z + st], [x + st, z]], [[x, z + st], [x + st, z], [x, z]]] as const) for (const [a, b] of c) { const p = P(a, b), q = N(a, b), t = tone(a, b); g.pos.push(p[0], p[1], p[2]); g.nor.push(q[0], q[1], q[2]); g.uv.push(a / 10, -b / 10); g.col.push(t[0], t[1], t[2]); }
+    for (const c of [[[x, z + st], [x + st, z + st], [x + st, z]], [[x, z + st], [x + st, z], [x, z]]] as const) for (const [a, b] of c) { const p = P(a, b), q = N(a, b), t = tone(a, b); g.pos.push(p[0], p[1], p[2]); g.nor.push(q[0], q[1], q[2]); g.uv.push(a / 10 + 64, -b / 10); g.col.push(t[0], t[1], t[2]); }
   }
   // the edge itself: a broken row of boulders, so you stop at stone, then loose ones up the slope
   for (let side = 0; side < 4; side++) for (let t = -1, i = 0, r = 1.4; t < n + 1; i++) {
@@ -276,7 +280,7 @@ function masts(kit: Kit, at: Rect, m: SiegeMap): void {
 }
 
 /** A workshop's bay: rails for the gantry, an edge of yellow bars, posts at both gates. */
-function bay(kit: Kit, b: Base): void {
+function bay(kit: Kit, b: Base, sign = 1): void {
   const [x, z] = b.workshop!, Y = PAINT.trim, hx = 2.1, hz = 3.4, gates = (b.doors ?? []).filter((d) => d[2] === 6 && Math.abs(d[0] + 3 - x) < 2);
   for (let i = 0; i < 26; i++) { // bars all the way round
     const side = i < 9 ? 0 : i < 18 ? 1 : i < 22 ? 2 : 3, k = side < 2 ? (i % 9) - 4 : ((i - 18) % 4) - 1.5;
@@ -286,7 +290,7 @@ function bay(kit: Kit, b: Base): void {
   }
   const ends = gates.map((d) => d[1] + 0.5), z0 = Math.min(z - 4, ...ends) + 0.7, z1 = Math.max(z + 4, ...ends) - 0.7;
   for (const s of [-1, 1]) { box(kit, x + s * 1.45, 0, (z0 + z1) / 2, 0.3, 0.012, z1 - z0, PAINT.dark); for (const q of [-0.07, 0.07]) box(kit, x + s * 1.45 + q, 0, (z0 + z1) / 2, 0.05, 0.035, z1 - z0, PAINT.metal, { top: PAINT.edge }); }
-  shop(kit, x, z, gates.some((d) => d[1] < z), gates.some((d) => d[1] > z));
+  shop(kit, x, z, gates.some((d) => d[1] < z), gates.some((d) => d[1] > z), sign);
   for (const [gx, gz, w] of gates) for (const px of [gx - 0.18, gx + w + 0.18]) {
     box(kit, px, 0, gz + 0.78, 0.36, WALL_H + 0.14, 0.52, PAINT.dado, { bevel: 0.04, foot: 0.6, top: Y, edge: Y });
     for (let i = 0; i < 3; i++) box(kit, px, 0.5 + i * 0.55, gz + 1.052, 0.26, 0.24, 0.024, i === 1 ? mul(Y, 0.8) : Y);
@@ -295,8 +299,8 @@ function bay(kit: Kit, b: Base): void {
 
 /** What makes the hall a workshop: the floor lifts the car's parts come up on, oil, tools laid out on mats, and a cogwheel with a
  *  spanner painted on the floor inside each gate. All of it flat, so the car and everybody else walks over it. */
-function shop(kit: Kit, x: number, z: number, north: boolean, south: boolean): void {
-  const Y = mul(PAINT.trim, 0.9), flat = (px: number, pz: number, w: number, d: number, c: RGB, h = 0.01) => box(kit, px, 0, pz, w, h, d, c);
+function shop(kit: Kit, x: number, z: number, north: boolean, south: boolean, sign = 1): void {
+  const Y = mul(PAINT.trim, 0.9), C = mul(Y, sign), flat = (px: number, pz: number, w: number, d: number, c: RGB, h = 0.01) => box(kit, px, 0, pz, w, h, d, c);
   const lift = (px: number, pz: number, w: number, d: number) => { // two dark leaves in a bright frame
     flat(px, pz, w, d, PAINT.edge, 0.008); const wide = w > d;
     for (const s of [-1, 1]) { const lx = px + (wide ? (s * w) / 4 : 0), lz = pz + (wide ? 0 : (s * d) / 4); flat(lx, lz, wide ? w / 2 - 0.07 : w - 0.1, wide ? d - 0.1 : d / 2 - 0.07, mul(PAINT.dark, 0.8), 0.014); flat(lx - (wide ? s * 0.1 : 0), lz - (wide ? 0 : s * 0.1), wide ? 0.06 : w * 0.3, wide ? d * 0.3 : 0.06, Y, 0.018); }
@@ -311,9 +315,9 @@ function shop(kit: Kit, x: number, z: number, north: boolean, south: boolean): v
     const cz = z + s * 6.1, N = 10, R = 0.92; // the cogwheel: a ring and its teeth, with a spanner across it
     for (let k = 0; k < N * 2; k++) {
       const a = (k / (N * 2)) * 6.2832, b = ((k + 1) / (N * 2)) * 6.2832, out = k % 2 ? R : R * 1.24, at = (q: number, r: number): V3 => [x + Math.cos(q) * r, 0.012, cz + Math.sin(q) * r];
-      quad(kit, "steel", at(b, R * 0.7), at(b, out), at(a, out), at(a, R * 0.7), mul(Y, 0.8 + 0.25 * rnd(k, 5, 53)));
+      quad(kit, "steel", at(b, R * 0.7), at(b, out), at(a, out), at(a, R * 0.7), mul(C, 0.8 + 0.25 * rnd(k, 5, 53)));
     }
-    const bar = (u0: number, u1: number, v0: number, v1: number) => { const c = 0.7071, at = (u: number, v: number): V3 => [x + (u - v) * c, 0.013, cz + (u + v) * c]; quad(kit, "steel", at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0), Y); };
+    const bar = (u0: number, u1: number, v0: number, v1: number) => { const c = 0.7071, at = (u: number, v: number): V3 => [x + (u - v) * c, 0.013, cz + (u + v) * c]; quad(kit, "steel", at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0), C); };
     bar(-0.34, 0.34, -0.09, 0.09); for (const e of [-1, 1]) { bar(Math.min(e * 0.34, e * 0.46), Math.max(e * 0.34, e * 0.46), -0.19, 0.19); for (const q of [-1, 1]) bar(Math.min(e * 0.46, e * 0.58), Math.max(e * 0.46, e * 0.58), Math.min(q * 0.08, q * 0.19), Math.max(q * 0.08, q * 0.19)); }
   }
   for (const [mx, mz, n] of [[x + 2.75, z + 2.6, 0], [x + 2.75, z - 4.3, 7]]) { // spanners, a hammer and a box of bolts on a mat
@@ -343,8 +347,9 @@ export function buildMap(f: MapPicture, out = Math.max(f.landscape, 28) + 12 + F
     // a thin wall that runs into the block from the north closes up to it over the kerb
     if (k.kind !== "masts") for (let x = k.at[0]; x < k.at[0] + k.at[2]; x++) if (m.at(x, k.at[1] - 1) === WALL) box(kit, x + 0.5, KERB_H, k.at[1] + 0.3, 0.6, WALL_H - KERB_H, 0.62, PAINT.face, { foot: 0.7, top: PAINT.top });
   });
-  for (const b of f.bases ?? []) { if (b.workshop) bay(kit, b); const k = KNOWN[b.id]; if (k in STREW) relatives(kit, k as LandKind, b.x!, b.y!); }
+  for (const b of f.bases ?? []) { if (b.workshop) bay(kit, b, f.earth ? 0.41 : 1); const k = KNOWN[b.id]; if (k in STREW) relatives(kit, k as LandKind, b.x!, b.y!); }
+  diggings(kit, f, m);
   const flags = Number((f.mode as { flags?: number }).flags ?? 0);
   for (const [x, z] of (f.places ?? []).slice(0, flags)) socket(kit, x, z);
-  return kit;
+  return f.earth ? seenOnly(kit) : kit; // a third of it is never seen
 }

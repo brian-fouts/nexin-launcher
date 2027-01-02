@@ -126,6 +126,15 @@ function ore(kit: Kit, x: number, z: number, r: number, seed: number, yaw = 0): 
   for (let i = 0; i < n; i++) { tri(kit, 'ground', P(i + 1, 0.6), P(i, 0.6), [x, 0.07, z], mul(ORE, 0.8), mul(ORE, 0.8), ORE); quad(kit, 'ground', P(i + 1, 1), P(i, 1), P(i, 0.6), P(i + 1, 0.6), mul(ORE, 0.42), mul(ORE, 0.42), mul(ORE, 0.8), mul(ORE, 0.8)) }
   lumps(kit, x, z, r * 1.05, r * 0.72, Math.round(26 * r), seed + 5, 0.01, 0.1); lumps(kit, x, z, r * 1.6, r * 1.2, Math.round(10 * r), seed + 6, 0, 0.06)
 }
+const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+const DUSTY = mix(ORE, SPOIL, 0.4), SILOS: readonly V2[] = [[10, 17], [18, 17]]
+/** Ore that trickled away from the silo: a ragged dull streak, three times as long as wide, that points back to it. Anything
+ *  brighter or rounder is taken for loot. */
+function streak(kit: Kit, x: number, z: number, r: number, seed: number, yaw: number): void {
+  const n = 9, c = Math.cos(yaw), s = Math.sin(yaw), P = (i: number, v: number): V3 => { const t = i / n, e = Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.08)) ** 0.7 * (0.55 + 0.75 * rnd(seed, i, v > 0 ? 41 : 42)), u = (t - 0.5) * r * 3.2, w = v * r * 0.56 * e + r * 0.16 * Math.sin(t * 5 + seed); return [x + u * c - w * s, 0.014 + (v ? 0 : 0.02), z + u * s + w * c] }
+  for (let i = 0; i < n; i++) { const e = mul(DUSTY, 0.5), m = mul(DUSTY, 0.8 + 0.25 * rnd(seed, i, 43)), q = mul(DUSTY, 0.8 + 0.25 * rnd(seed, i + 1, 43)); quad(kit, 'ground', P(i, 1), P(i + 1, 1), P(i + 1, 0), P(i, 0), e, e, q, m); quad(kit, 'ground', P(i, 0), P(i + 1, 0), P(i + 1, -1), P(i, -1), m, q, e, e) }
+  for (let i = 0; i < 3; i++) { const t = rnd(seed, i, 44) - 0.5; lumps(kit, x + t * r * 2.4 * c, z + t * r * 2.4 * s, r * 0.35, r * 0.35, 3, seed + i, 0, 0.07, DUSTY, mul(DUSTY, 0.8)) }
+}
 /** A curved, riveted plate of the tank. It spans `a`..`b` (floor places), leans from there to `c`..`d`, bulging toward `out`. */
 function plate(kit: Kit, a: V3, b: V3, d: V3, c: V3, out: V3, seed: number, bulge = 0.16): void {
   const n = 8, low = d[1] < 0.5, at = (u: number, v0: number, k = 0): V3 => { const j = Math.round(u * n), v = low ? (v0 === 0 ? 0.14 * rnd(seed, j, 6) : v0 === 1 ? 1 - 0.3 * rnd(seed, j, 7) * rnd(seed, 3, 9) : v0) : v0, p = lerp(lerp(a, b, u), lerp(d, c, u), v), e = bulge * Math.sin(Math.PI * u) + k; return [p[0] + out[0] * e, p[1] + out[1] * e - (v === 1 ? 0.22 * rnd(seed, Math.round(u * n), 4) * (d[1] > 0.5 ? 1 : 0) : 0), p[2] + out[2] * e] }
@@ -192,7 +201,7 @@ function bit(kit: Kit, o: Bit, X: number, Z: number, i: number): void {
     }
     case 'hook': hook(kit, X + o.a[0], Z + o.a[1], o.yaw ?? 0, 1.1); break
     case 'bogie': bogie(kit, X + o.a[0], Z + o.a[1], o.side); break
-    case 'ore': ore(kit, X + o.a[0], Z + o.a[1], o.r, seed, o.yaw); break
+    case 'ore': { if (o.r > 1.5) { ore(kit, X + o.a[0], Z + o.a[1], o.r, seed, o.yaw); break } const near = SILOS.reduce((p, q) => (Math.hypot(q[0] - o.a[0], q[1] - o.a[1]) < Math.hypot(p[0] - o.a[0], p[1] - o.a[1]) ? q : p)); streak(kit, X + o.a[0], Z + o.a[1], o.r, seed, Math.atan2(near[1] - o.a[1], near[0] - o.a[0])); break }
     case 'plate': { const [x, z] = [X + o.a[0], Z + o.a[1]]; plate(kit, [x, 0, z + 0.14], [x + o.l, 0, z + 0.14], [x + 0.1, 1.75, z + 0.06], [x + o.l - 0.15, 1.6, z + 0.06], [0, 0, 1], seed, 0.13); break }
     case 'plateside': { const x = X + o.a[0], z = Z + o.a[1], s = o.side, p: V3[] = [[x + s * 0.3, 0, z], [x + s * 0.3, 0, z + o.l], [x + s * 0.02, 1.7, z + 0.1], [x + s * 0.02, 1.55, z + o.l - 0.12]]; if (s > 0) plate(kit, p[1], p[0], p[3], p[2], [1, 0, 0], seed, 0.1); else plate(kit, p[0], p[1], p[2], p[3], [-1, 0, 0], seed, 0.1); break }
     case 'sheet': { const l = (o.l ?? 2) / 2, c = Math.cos(o.yaw), s = Math.sin(o.yaw), q = (a: number, b: number, y: number): V3 => [X + o.a[0] + a * c + b * s, y, Z + o.a[1] + b * c - a * s]; plate(kit, q(-l, 0.7, 0.03), q(l, 0.7, 0.02), q(-l * 0.9, -0.7, 0.05), q(l * 0.96, -0.6, 0.03), [0, 1, 0], seed, 0.07); break }
@@ -210,7 +219,7 @@ function bit(kit: Kit, o: Bit, X: number, Z: number, i: number): void {
         rod(kit, q(a, 0.24, W - 0.02), q(b, 0.24, W - 0.02), 0.03, 5, RIM); rod(kit, q(a, 0.28, 0.03), q(b, 0.28, 0.03), 0.03, 5, RIM)
         for (const e of [0.25, 0.75]) { const m = [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e]; rod(kit, q(m, -0.07, W - 0.005), q(m, 0.27, W - 0.005), 0.03, 4, HOOP) }
       }
-      lumps(kit, x + 0.35, z + 0.2, 0.5, 0.14, 22, seed, 0, 0.16); break
+      lumps(kit, x + 0.35, z + 0.2, 0.5, 0.14, 22, seed, 0, 0.13, DUSTY, mul(DUSTY, 0.8)); break
     }
   }
 }

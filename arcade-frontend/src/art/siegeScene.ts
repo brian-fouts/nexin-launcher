@@ -22,6 +22,8 @@ import { loadSoldier, type SoldierArt } from "./siegeSoldier";
 
 /** m: the map is cut in squares this big, so only what the camera (or the sun's shadow box) sees is drawn */
 export const PIECE = 20;
+/** the same for a map: one with soft earth has many small edges, and bigger squares keep its draw calls down */
+export const pieceOf = (map: { earth?: string }): number => (map.earth ? 26 : PIECE);
 /** One mesh per material per square. Neither the camera nor the sun ever turns, so the camera is given only the sides that face
  *  it, and the sun's shadow only the sides that face away from the sun (the card draws no others): half the work, the same
  *  picture. Each square holds first what only the camera needs, then what both do, then what only the shadow does. */
@@ -99,11 +101,13 @@ export class SiegeScene {
   private flags = new Map<number, { f: SiegeFlag; v: FlagView }>();
   private t = 0; private x = 0; private y = 0; private hw = 30; private hh = 20; private spot = { x: 0, y: 0, dx: 1, dy: 0 };
   private floors: string;
-  private fans: THREE.Object3D[] = []; // on the camp's cooler: the one thing on the map that turns
+  private fans: THREE.Object3D[] = []; private power = 1; private spin = 0; // on the camp's cooler: it runs on the generator
+  /** the generator's health, 0 to 1: at 0 the cooler's fan runs out */
+  generator(health: number): void { this.power = health; }
   constructor(readonly map: MapPicture, readonly art: SiegeArt) {
     this.scene.background = new THREE.Color("#4a3e34");
     this.light = new SiegeLight(this.scene, 24);
-    this.land = pieces(buildMap(map), art.kit);
+    this.land = pieces(buildMap(map), art.kit, pieceOf(map));
     this.men = new SiegeCrowd(art.soldier);
     this.builts = art.built ? new SiegeBuilts(art.built, this.blasts) : null;
     if (this.builts) this.scene.add(this.builts.root);
@@ -276,7 +280,7 @@ export class SiegeScene {
   private solid(i: number): boolean { this.cells ||= atob(this.map.cells); return ((this.cells.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3) === 1; }
 
   update(dt: number): void {
-    this.t += dt; for (const o of this.fans) o.rotation.y = -this.t * 6;
+    this.t += dt; this.spin += ((this.power > 0 ? 6 : 0) - this.spin) * (1 - Math.exp(-dt / 0.9)); for (const o of this.fans) o.rotation.y -= this.spin * dt;
     this.builts?.update(dt); this.cars?.update(dt);
     const cars = this.cars?.count ?? 0; this.men.full = Math.max(cars > 3 ? 1 : cars > 2 ? 2 : cars ? 3 : 5, NEAR_MEN - Math.floor((this.builts?.count ?? 0) / 2.8 + cars * 1.3)); // one budget for all
     this.shimmers.update(dt); this.men.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update();

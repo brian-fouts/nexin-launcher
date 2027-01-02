@@ -319,13 +319,13 @@ The page's limit stays 150 calls and 300,000 triangles, 60 frames a second. Esti
 
 | On screen at the worst moment | Triangles |
 |---|---|
-| Ground, buildings, landmarks, nest parts | 120,000 |
+| Ground, buildings, landmarks, nest parts | 140,000 |
 | 24 soldiers, 10 near, with guns and shadows | 80,000 |
 | 10 turrets, 3 cars, barricades | 20,000 |
 | Shots, blasts, dust | 20,000 |
 | **40 creatures:** 12 near x 2,000, 28 far x 600, 40 shadows x 300 | **53,000** |
 | 10 bodies, far model, no own shadow | 6,000 |
-| **Sum** | **299,000** |
+| **Sum** | **319,000** (the land's share was raised from 120,000 on 2027-01-02; the bench decides) |
 
 - **With the Delver** (8,000 near, 2,000 shadow) at most 8 others are near. If the bench shows more than 300,000, first fewer near creatures (12, 8, 5), then fewer near soldiers; **never fewer creatures, and never a changed outline**. The 600-triangle model passes the black-outline test too, and its shadow shape is its own.
 - **Bones:** 30 at most, three skeletons. *Low six-legged* (Scuttler, Moundjaw, Plateback): 18 leg bones, root, body, rear, head, two jaws, two feelers, two slabs = 28. *Tall four-legged* (Slinger, Tender): 12 leg bones, root, body, head, and 12 for tail and cup or arms = 27. *Delver:* 24 leg bones, root, three rings, head, plough = 30.
@@ -527,10 +527,23 @@ See it: Menagerie, "Nexin Siege: scuttler" (`/menagerie?pick=siege-scuttler`): a
 - **Sounds**: 14 CC0 clips `nb_*`, 0.09 MB (`tools/sfx/siege_nest_set.py`), all inside the bar. Chosen and cut by measurement; nobody has listened to them yet. A pack is one patter, at most every 0.3 s.
 - **Our choices:** the pale shell is a little lighter than `#a6a59c` on paper, so that it reaches the contrast in the game's light. Each kind has its own 512 sheet for now; they go onto one 1024 sheet when all are made. Packs differ in size (10%), brightness (8%) and which corner is broken off.
 
+### A2 ground, nests, generator (2027-01-02)
+See it: Menagerie, "Nexin Siege: ground and nests": seven places, and for each "Damage it, one step", "Whole again" and "Let it work".
+- **Ground:** no triangle and no draw call more than before. `SiegeEarth(landOf(map), mats, await loadEarth())` paints the flat ground from a small picture of the map; draw the map with `earth.kit`, everything in a pit with the plain kit. The crust breaks off in whole shards at its edge. Firm to soft measures 1.8. `SoftPrints.step(x, z, yaw)` for each boot where `earth.depth(x, z) > 0.05`; lower that man by `SINK_IN`.
+- **Causeways and gate posts** come with the map (`diggings()` in `siegeDiggings.ts`, called by `buildMap`). Feet and shots stay at floor height: the 15 cm are looks.
+- **Things to hit:** `NestWorks(mats, earth, grit)`. Each frame, for what may be seen: `mouth(id, x, z, health, onMetal)`, `core(id, x, z, health, open)`, `generator(id, x, z, health)`, `surge(id, x, z, secondsDug, open)`, `pillar(id, x, z)`; health 0 to 1. Once: `stir(id)` a second before something climbs out, `rammed(id, dx, dz)`. `onEvent` says when to play a sound (`WORK_EVENT` in `siegeWorkSounds.ts`), `onBlast` is for the game's own blast. Health that comes back puts patches on the generator.
+- **Rock pillars** are also in the file's `rocks`, for collisions; the page doesn't draw those as boulders.
+- **Cost,** 1920 x 1080 at 28 px/m, worst place on the real map: all A2 parts in one view 9,800 triangles drawn, 14,900 with their shadows (ceiling 16,000, tested). The whole map with them 97,800 with shadows (137,000 before: faces the camera never sees are now left out, only on maps with soft earth). 120 calls there, 27 of them A2's; `pieces(kit, mats, 26)` brings the whole to 95 calls for 121,000 triangles if calls run short.
+- **Textures:** four of 1024, 620 KB. **Sounds:** 15 new `nb_*`, all CC0 recordings through the sound bar.
+- **Chosen:** a mouth falls in on its far side, because the camera never sees the near wall of a pit; its 66% step is a ring cracked open in five places. Smoke at 66% and 33% is dark against the pale housing.
+- **Shared files touched:** `siegeMapArt.ts` (three lines: pillars skipped, `diggings()`, unseen faces; the ground's picture moved by 64 whole tiles, which shows nowhere), `test_shared_art.sh`, both CREDITS, `creditsData.ts`, `sounds.json`, `menagerieLogic.ts`, `menagerieScene.ts` and their tests.
+- **Changes are seen happening** (second round): a side falls in over 0.25 s, a mouth shuts and a core bursts over 0.5 s (`FALL_S`, `SHUT_S`, `u` and `from` in `siegeKitNest.ts`); brown dust is thickest in the first 0.1 s. The pillar's north half is at most 1.6 m high, so whoever stands close behind it shows head and shoulders. Maps with soft earth are cut in squares of 26 m (`pieceOf`).
+
 ### A3 Landmarks: all five (2027-01-02)
 Code: `siegeLand.ts` (crane, silo, the list of what lies where), `siegeLandWorks.ts` (drill, wheel, camp), `siegeLandParts.ts` (paints, lattices, ropes, plates). Shared, no textures, no downloads: ours, made by script, nothing to credit. `siegeMapArt.ts` draws them from the map file's `mark` and place.
 - **Crane:** crushed house with its rope drum, a squashed cab, the boom with its dark wreck inside, then the boom's other half pressed flat on through the yard to the gate; block and hook beside it. **Silo:** two rounded halves torn open toward each other, half a roof each, ore inside and run out between them; legs in the corners the round back leaves, because a shot stops there.
-- **Drill:** green tower gone over to the right on a sunken drill floor, a pale auger down its middle with its side to the sky. Round it augers on and against walls only (pale on the floor they read as spike traps), drill pipe in stacks, grey mud without cracks (they read as mines). **Wheelhouse:** pale rim, six thick spokes with dark between, pale hub, the belt off its east side and out through the door. Round it belt strips, roller frames. **Camp:** two soot-black chimneys, the only lamp, a cooler with the only fan that runs (`siegeScene.ts` turns it). From it two black cables to every room and gate; sandbags along walls, cots, heaps of emptied tins.
+- **Drill:** a pale auger 1.7 m thick leaning to the right over a dark sunken drill floor, its pointed bit in a heap of mud, one long green leg on each side and nothing in front of it. It lies far enough across the view to show its side: steeper, the camera looks along it and its turns read as stacked plates. Round it augers on and against walls only (pale on the floor they read as spike traps), drill pipe in stacks, grey mud without cracks (they read as mines). **Wheelhouse:** pale rim, six thick spokes with dark between, pale hub, the belt off its east side and out through the door. Round it belt strips, roller frames. **Camp:** two soot-black chimneys, the only lamp, a cooler with the only fan that runs (`siegeScene.ts` turns it; `SiegeScene.generator(health)` tells it when to stop: call it beside `NestWorks.generator`). The chimneys' top half is soot; the workshop's painted cogwheel is duller on this map only, so it doesn't outshine them. From it two black cables to every room and gate; sandbags along walls, cots, heaps of emptied tins.
+- **Ore:** one big spill between the silo's halves. Everything else is a dull ragged streak, 3 to 1, that points back to the silo: round and bright it reads as loot.
 - **Flat on the floor is 20% darker** than the same thing standing (`FLAT`): bright means it stops a shot. Loose wheels are dark steel, broken open and lie against a rope or a boom; no loose rings.
 - **Rules held by tests** (`siegeLand.test.ts`): every solid cell shows 1.8 m or more; nobody behind a landmark is covered above mid-thigh; on the floor nothing is higher than an ankle; two relatives or more within 9 m of every spot, one or more outside the gate.
-- **Triangles,** whole land with shadows, worst of 144 views: 93,000 at 1920 x 1080, 95,000 at 1280 x 720, of the 120,000 that the land and the nest parts (16,000) share.
+- **Cost,** the whole map with A2's ground, nests, generator and pillars in it and all shadows, no soldiers, 26 m squares, 144 places in four states: at most 95,500 triangles and 88 draw calls (limits 140,000 and 150).

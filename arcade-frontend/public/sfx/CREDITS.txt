@@ -561,3 +561,33 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     stones dropped and rolling, slowed to 0.5-0.72; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
   nb_stones2.mp3: "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0 + "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Falling and rolling stones.wav" by Tumbleweed3288, https://freesound.org/s/381547/, CC0
     stones dropped and rolling, slowed to 0.5-0.72; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_soft1.mp3: "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0 + "soil_17b_boots_shuffle_tap.wav" by sturmankin, https://freesound.org/s/278923/, CC0
+    a boot in soil slowed to 0.6-0.8, a shuffle in soil under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_soft2.mp3: "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0 + "soil_17b_boots_shuffle_tap.wav" by sturmankin, https://freesound.org/s/278923/, CC0
+    a boot in soil slowed to 0.6-0.8, a shuffle in soil under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_soft3.mp3: "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0 + "soil_17b_boots_shuffle_tap.wav" by sturmankin, https://freesound.org/s/278923/, CC0
+    a boot in soil slowed to 0.6-0.8, a shuffle in soil under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_soft4.mp3: "Soil Steps" by Phil25, https://freesound.org/s/208102/, CC0 + "soil_17b_boots_shuffle_tap.wav" by sturmankin, https://freesound.org/s/278923/, CC0
+    a boot in soil slowed to 0.6-0.8, a shuffle in soil under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_diesel.mp3: "large diesel emergency generator is running" by Garuda1982, https://freesound.org/s/606933/, CC0 + "Small Diesel Generator" by jameswrowles, https://freesound.org/s/516759/, CC0
+    two diesels, one slowed to 0.8; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_rough.mp3: "Small Diesel Generator" by jameswrowles, https://freesound.org/s/516759/, CC0 + "large diesel emergency generator is running" by Garuda1982, https://freesound.org/s/606933/, CC0
+    a diesel catching, slowed to 0.72; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_stumble.mp3: "Small Diesel Generator" by jameswrowles, https://freesound.org/s/516759/, CC0 + "Machine Shutdown" by Qvantor, https://freesound.org/s/886830/, CC0 + "large diesel emergency generator is running" by Garuda1982, https://freesound.org/s/606933/, CC0
+    a diesel catching at 0.42, a machine running down; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_gdown.mp3: "log collapse 1" by Logicogonist, https://freesound.org/s/811116/, CC0 + "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0 + "Machine Shutdown" by Qvantor, https://freesound.org/s/886830/, CC0
+    logs collapsing slowed to 0.62, a steel box, a machine running down; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_slide1.mp3: "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0 + "Tumbling Rocks" by Fission9, https://freesound.org/s/488660/, CC0
+    rock slides slowed to 0.62-0.85; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_slide2.mp3: "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0 + "Tumbling Rocks" by Fission9, https://freesound.org/s/488660/, CC0
+    rock slides slowed to 0.62-0.85; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_crack1.mp3: "Cracks & Crunches -of Celery.wav" by GJOS, https://freesound.org/s/382258/, CC0 + "Tumbling Rocks" by Fission9, https://freesound.org/s/488660/, CC0 + "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0
+    a crack slowed to 0.36, rocks tumbling; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_crack2.mp3: "Cracks & Crunches -of Celery.wav" by GJOS, https://freesound.org/s/382258/, CC0 + "Tumbling Rocks" by Fission9, https://freesound.org/s/488660/, CC0 + "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0
+    a crack slowed to 0.36, rocks tumbling; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_burst.mp3: "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0 + "Tumbling Rocks" by Fission9, https://freesound.org/s/488660/, CC0
+    a bag of rubble at 0.5, a rock slide; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_ram.mp3: "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "Tumbling Rocks" by Fission9, https://freesound.org/s/488660/, CC0
+    a bag of rubble at 0.6, rocks tumbling; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_dig.mp3: "RockSlide22" by falcospizaetus, https://freesound.org/s/489647/, CC0
+    a rock slide slowed to 0.62, low-passed; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)

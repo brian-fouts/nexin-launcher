@@ -1,7 +1,7 @@
 // The Diggings' other three landmarks and what lies round them: the Leaning Drill, the Wheelhouse's wheel and the Camp's
 // stack (siegeLand.ts has the crane, the silo and the rules all five keep). Plain triangles, no three.js.
 import { PAINT, WALL_H, box, cross, hex, mul, newKit, quad, rnd, rod, sub, tri, unit, type Kit, type RGB, type V3 } from './siegeKitGeometry'
-import { G, RUST, S, flat, lattice, lerp, lumps, slab, stain, type Rect, type V2 } from './siegeLandParts'
+import { G, RUST, S, flat, lerp, lumps, slab, stain, type Rect, type V2 } from './siegeLandParts'
 
 /** something that draws itself; `p`: where it is, metres from the place's corner */
 export type Own = { k: 'own'; p: readonly V2[]; draw: (kit: Kit, X: number, Z: number, seed: number) => void }
@@ -11,11 +11,11 @@ const own = (p: readonly V2[], draw: Own['draw']): Own => ({ k: 'own', p, draw }
 
 const GREEN = S('#566b5e'), PALE = S('#8c9c90'), MOSS = S('#47574d'), FLIGHT = S('#8f938e'), FLIGHT2 = S('#b3b6af'), PIPE = S('#5c615f'), MUD = G('#77705f'), MUD2 = G('#625b4d')
 /** A spiral auger from `a` to `b`: a shaft and the steel ribbon wound round it. */
-function auger(kit: Kit, a: V3, b: V3, r: number, pitch: number, r2 = r): void {
-  const d = unit(sub(b, a)), u = unit(cross(Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], d)), v = cross(d, u), l = Math.hypot(...sub(b, a)), n = Math.round((l / pitch) * 8), lip = pitch * 0.13
+function auger(kit: Kit, a: V3, b: V3, r: number, pitch: number, r2 = r, pale = false): void {
+  const m = pale ? 14 : 8, d = unit(sub(b, a)), u = unit(cross(Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], d)), v = cross(d, u), l = Math.hypot(...sub(b, a)), n = Math.round((l / pitch) * m), lip = pitch * 0.13
   rod(kit, a, b, r * 0.24, 6, PIPE, PALE)
-  const P = (i: number, q: number, o = 0): V3 => { const t = i / n + o / l, w = (i / 8) * 6.283, c = lerp(a, b, t), e = q * (r + (r2 - r) * t); return [0, 1, 2].map((j) => c[j] + (u[j] * Math.cos(w) + v[j] * Math.sin(w)) * e) as unknown as V3 }
-  for (let i = 0; i < n; i++) { const c = rnd(i, 5, 3) < 0.12 ? RUST : FLIGHT, e = FLIGHT2, A = P(i, 0.2), B = P(i + 1, 0.2), C = P(i + 1, 1, -lip), D = P(i, 1, -lip), E = P(i + 1, 1, lip), F = P(i, 1, lip), k = mul(c, 0.5); quad(kit, 'steel', A, B, C, D, k, k, c, c); quad(kit, 'steel', B, A, F, E, k, k, c, c); quad(kit, 'steel', D, C, E, F, e) }
+  const P = (i: number, q: number, o = 0): V3 => { const t = i / n + o / l, w = (i / m) * 6.283, c = lerp(a, b, t), e = q * (r + (r2 - r) * t); return [0, 1, 2].map((j) => c[j] + (u[j] * Math.cos(w) + v[j] * Math.sin(w)) * e) as unknown as V3 }
+  for (let i = 0; i < n; i++) { const c = pale ? FLIGHT2 : rnd(i, 5, 3) < 0.12 ? RUST : FLIGHT, e = pale ? mul(FLIGHT2, 1.25) : FLIGHT2, A = P(i, 0.2), B = P(i + 1, 0.2), C = P(i + 1, 1, -lip), D = P(i, 1, -lip), E = P(i + 1, 1, lip), F = P(i, 1, lip), k = mul(c, pale ? 0.3 : 0.5); quad(kit, 'steel', A, B, C, D, k, k, c, c); quad(kit, 'steel', B, A, F, E, k, k, c, c); quad(kit, 'steel', D, C, E, F, e) }
 }
 /** Dried drill mud: a low grey spill, uneven, no lines in it (cracks read as a mine or a blast mark). */
 function mud(kit: Kit, x: number, z: number, r: number, seed: number): void {
@@ -28,20 +28,25 @@ export function drill(kit: Kit, [x, z, w, d]: Rect): void {
   for (let i = 0; i < 24; i++) { const t = (i / 24) * 4, k = (t % 1) * 4, [px, pz] = [[x + k, z + 0.24], [x + w - 0.2, z + k], [x + w - k, z + d - 0.16], [x + 0.2, z + d - k]][Math.floor(t)]; lumps(kit, px, pz, 0.3, 0.26, 2, 300 + i, 0, 0.22, MUD, MUD2) }
   // the drill floor: a steel table, down at its south-west corner, braced underneath
   const n = z + 0.62, s = z + d - 0.1, top = [1.9, 2.02, 2.3, 2.12]
-  slab(kit, [[x + 0.14, 0, s], [x + w - 0.14, 0, s], [x + w - 0.14, 0, n], [x + 0.14, 0, n], [x + 0.1, top[0], s], [x + w - 0.1, top[1], s], [x + w - 0.1, top[2], n], [x + 0.1, top[3], n]], S('#414644'), S('#3f4442'))
+  slab(kit, [[x + 0.14, 0, s], [x + w - 0.14, 0, s], [x + w - 0.14, 0, n], [x + 0.14, 0, n], [x + 0.1, top[0], s], [x + w - 0.1, top[1], s], [x + w - 0.1, top[2], n], [x + 0.1, top[3], n]], S('#343937'), S('#2b2f2e'))
   for (let i = 0; i < 3; i++) { // dark bays between the legs, crossed
     const a = x + 0.34 + i * 1.14, b = a + 1.02, y = 1.58; quad(kit, 'steel', [a, 0.2, s + 0.012], [b, 0.2, s + 0.012], [b, y, s + 0.012], [a, y, s + 0.012], mul(PAINT.dark, 0.8))
     rod(kit, [a, 0.2, s + 0.03], [b, y, s + 0.03], 0.04, 4, GREEN); rod(kit, [b, 0.2, s + 0.03], [a, y, s + 0.03], 0.04, 4, i === 1 ? RUST : GREEN)
   }
   const Y = (px: number, pz: number) => { const u = (px - x) / w, v = (pz - n) / (s - n); return (top[3] + (top[2] - top[3]) * u) * (1 - v) + (top[0] + (top[1] - top[0]) * u) * v }
   for (let i = 1; i < 4; i++) { const q = x + i; quad(kit, 'steel', [q - 0.02, Y(q, s) + 0.006, s], [q + 0.02, Y(q, s) + 0.006, s], [q + 0.02, Y(q, n) + 0.006, n], [q - 0.02, Y(q, n) + 0.006, n], PAINT.dark) }
-  stain(kit, x + 0.8, Y(x + 0.8, z + 2.7) + 0.02, z + 2.7, 0.75, 31, S('#827c6e'))
-  box(kit, x + 3.4, 2.2, z + 1.05, 0.85, 0.42, 0.62, MOSS, { bevel: 0.04, top: GREEN }) // the winch house
-  // the tower, over to the right; the auger down its middle
-  const a: V3 = [x + 0.86, 2.0, z + 2.5], b: V3 = [x + 3.5, 5.0, z + 2.66]
-  lattice(kit, a, b, [2.3, 0.7], [2.1, 0.66], 3, 41, 0.1, { mid: true, open: true, paint: [GREEN, MOSS, PALE] })
-  auger(kit, lerp(a, b, 0.02), lerp(a, b, 0.9), 0.56, 0.72, 0.44)
-  box(kit, b[0], b[1] - 0.14, b[2], 0.5, 0.36, 1.0, MOSS, { bevel: 0.05, top: PALE })
+  box(kit, x + 3.6, 2.2, z + 1.0, 0.5, 0.26, 0.38, MOSS, { bevel: 0.03, top: GREEN }) // the winch house
+  // the auger, as thick as a man is tall, leaning to the right between two long legs; its bit in a heap of its own mud
+  const a: V3 = [x + 0.9, 2.3, z + 3.02], b: V3 = [x + 3.3, 3.85, z + 2.36], ax = unit(sub(b, a)), eye: V3 = [0, -Math.sin(Math.PI / 3), -Math.cos(Math.PI / 3)], across = unit(cross(ax, eye))
+  const P = (q: number, s: number, back = 0): V3 => [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * q + across[k] * s * (1.0 - 0.14 * q) + eye[k] * back) as unknown as V3
+  auger(kit, lerp(a, b, 0.24), lerp(a, b, 1), 0.85, 1.05, 0.7, true)
+  rod(kit, lerp(a, b, 0.27), lerp(a, b, -0.14), 0.5, 8, mul(FLIGHT2, 0.8), FLIGHT2, 'steel', 0.03)
+  for (const s of [-1, 1]) { const q0 = s < 0 ? 0.03 : 0.16; rod(kit, P(q0, s), P(1, s), 0.16, 8, s < 0 ? GREEN : mul(GREEN, 0.9), PALE) }
+  for (const q of [0.34, 0.62, 0.9]) rod(kit, P(q, -1, 0.75), P(q, 1, 0.75), 0.075, 5, MOSS)
+  rod(kit, P(1, -1.1), P(1, 1.1), 0.17, 8, PALE, GREEN)
+  const fx = a[0] + 0.02, fz = a[2], fy = Y(fx, fz) // the heap
+  for (let i = 0; i < 12; i++) { const E = (k: number): V3 => { const q = (k / 12) * 6.283, r = 0.66 + 0.2 * rnd(k % 12, 7, 33); return [fx - 0.05 + Math.cos(q) * r, fy - 0.03, fz + Math.sin(q) * r * 0.95] }; tri(kit, 'ground', E(i + 1), E(i), [fx - 0.05, fy + 0.22, fz], mul(MUD2, 0.7), mul(MUD2, 0.7), mul(MUD, 0.9 + 0.2 * rnd(i, 8, 33))) }
+  lumps(kit, fx - 0.05, fz, 0.72, 0.68, 9, 77, fy, 0.16, MUD, MUD2)
 }
 /** drill pipes side by side, `n` of them, `l` long, from (x, z) along `yaw`; a second layer on top when `up` */
 function pipes(kit: Kit, x: number, y: number, z: number, l: number, yaw: number, n: number, seed: number, up = false, r = 0.075): void {
@@ -154,9 +159,9 @@ export function stack(kit: Kit, [x, z, w, d]: Rect): void {
   for (const q of [0.84, 1.81]) { box(kit, x + q, 0.5, s + 0.005, 0.62, 0.7, 0.05, BLACK); for (let i = 0; i < 3; i++) box(kit, x + q, 0.6 + i * 0.2, s + 0.03, 0.56, 0.06, 0.04, PAINT.metal) } // fire doors
   box(kit, x + 1.32, 1.9, z + 1.05, 1.7, 0.34, 0.5, mul(PAINT.metal, 0.85), { bevel: 0.05, top: PAINT.edge }) // the flue between them
   for (const [q, h] of [[0.72, 4.15], [1.86, 3.75]]) { // the chimneys: grey at the foot, black at the mouth, two worn bands
-    const cx = x + q, cz = z + 2.3, r = 0.4, n = 14, P = (i: number, y: number, e = r): V3 => [cx + Math.cos((i / n) * 6.28319) * e, y, cz + Math.sin((i / n) * 6.28319) * e], G1 = S('#77746d'), hs = [1.9, 2.5, 3.15, h], cs = [mul(G1, 0.7), G1, mul(G1, 0.62), SOOT]
-    for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) tri2(kit, P(i + 1, hs[j]), P(i, hs[j]), P(i, hs[j + 1]), P(i + 1, hs[j + 1]), cs[j], cs[j + 1]); quad(kit, 'steel', P(i + 1, h), P(i, h), P(i, h, 0.29), P(i + 1, h, 0.29), S('#504d49')); quad(kit, 'steel', P(i, h - 0.3, 0.29), P(i + 1, h - 0.3, 0.29), P(i + 1, h, 0.29), P(i, h, 0.29), mul(SOOT, 0.5)); tri(kit, 'steel', P(i + 1, h - 0.3, 0.29), P(i, h - 0.3, 0.29), [cx, h - 0.3, cz], mul(SOOT, 0.35)) }
-    for (const y of [2.15, 2.95]) rod(kit, [cx, y, cz], [cx, y + 0.13, cz], r + 0.05, n, PAINT.metal, PAINT.edge)
+    const cx = x + q, cz = z + 2.3, r = 0.4, n = 14, P = (i: number, y: number, e = r): V3 => [cx + Math.cos((i / n) * 6.28319) * e, y, cz + Math.sin((i / n) * 6.28319) * e], G1 = S('#77746d'), hs = [1.9, 2.4, (1.9 + h) / 2, h], cs = [[mul(G1, 0.7), G1], [G1, mul(G1, 0.7)], [SOOT, SOOT]]
+    for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) tri2(kit, P(i + 1, hs[j]), P(i, hs[j]), P(i, hs[j + 1]), P(i + 1, hs[j + 1]), cs[j][0], cs[j][1]); quad(kit, 'steel', P(i + 1, h), P(i, h), P(i, h, 0.29), P(i + 1, h, 0.29), S('#504d49')); quad(kit, 'steel', P(i, h - 0.3, 0.29), P(i + 1, h - 0.3, 0.29), P(i + 1, h, 0.29), P(i, h, 0.29), mul(SOOT, 0.5)); tri(kit, 'steel', P(i + 1, h - 0.3, 0.29), P(i, h - 0.3, 0.29), [cx, h - 0.3, cz], mul(SOOT, 0.35)) }
+    for (const y of [2.15, (1.9 + h) / 2 - 0.1]) rod(kit, [cx, y, cz], [cx, y + 0.13, cz], r + 0.05, n, PAINT.metal, PAINT.edge)
     rod(kit, [cx, 3.0, cz], [x + (q < 1 ? 0.15 : 2.45), 1.95, z + 2.85], 0.02, 3, PAINT.edge)
   }
   // the cooler: fins to the south, the fan's square mouth on top, its guard
