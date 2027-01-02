@@ -293,6 +293,18 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
 - **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
 
+## Step 6c as built (2027-01-02)
+- **Files:** `siege_smoke.py` and `siegeSmoke.ts` (a cloud: 64 ways to the first wall, what it holds and hides), `flung` and `lob` in `siege_move.py` and `siegeMoveLogic.ts`, `_push`, `_fling`, `_smoke` in `siege_field.py`; on the page `Flights.throws/pulse/push/turned/boomed` and `Smokes`. One fixture for both.
+- **Who sees what is decided in one place:** `Eyes.sees(x, y)` in `siege_sight.py`: box, walls or scope, then smoke, asked only of clouds that reach into the view. Pages, bots, turrets and sensors ask it; a test fails if another file reads a field or asks for smoke.
+  `Eyes.open` is the same without smoke, for what flies and for the smoke itself. Facing and the team's eyes (6c2) go in there.
+- **On the wire:** `me` has three more numbers at its end: smoke grenades, charges, steps until the next charge. `o` is a cloud, once, when its edge or middle comes into view: `[id, x, y, age, the input it was thrown on if it is yours]`. `z` is a shot or grenade that a pulse turned round,
+  once a turn: `[id, x, y, vx, vy, bounces, over, left, your side's]`. Event `pulse` `[x, y, who]`. A soldier's `doing` has 256 in smoke. A grenade's `over` is the steps it still flies.
+- **Own things ahead of the server:** the page sends the reach of a throw with the input and keeps sending it for 20 steps, so both fly the same. The server's row takes over the page's by the input's number; over 0.3 m off, its flight is taken. A pulse's flings are kept with what flew before, and
+  flown on as if nothing had been, once the server used that input and told of none.
+- **Fair at 180 ms:** see "Step 6c as built" in the plan. The server looks back at most 4 steps, only in the step of the press, and only at projectiles.
+- **Cost on a busy Mac, 32 people shooting, median/95%:** all updates of one round 4.3/7.4 ms before, 4.6/7.3 without smoke, 16.0/19.8 with everybody inside four clouds (43 before `hidden` learned to stop early). The step stays at 1.1 to 1.3 ms. Not measured on a Pi.
+- **Older page, new server:** it ignores `o` and `z`, throws with G up to 8 m, and sees flung shots fly on until they end; people in smoke vanish for it as in any place it doesn't see. **New page, older server:** fewer numbers in `me`: no smoke, no pulse, both tiles empty, grenades fly as that server flies them.
+
 ## Step 7 as built (2027-01-02)
 - **Files:** `siege_cars.py` (building, seats, driving, damage), the shared driving step `roll`, `gap`, `shove` in `siege_move.py` and `siegeMoveLogic.ts` (same fixture), `siegeCars.ts` (others' cars, what V does), `Me.ride` in `siegeWorld.ts` (the one you drive).
 - **On the wire:** `c` is the cars in sight and your team's: `[id, kind, x, y (cm), facing (1/1000), gun (1/100), your side's, built %, paid, health %, driver, gunner]`; of an enemy's health only 100, 50, 25 or 15. `r` is your seat, exactly:

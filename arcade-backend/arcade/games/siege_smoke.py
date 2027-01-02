@@ -9,6 +9,7 @@ from .siege_map import WALL
 
 WAYS = 64  # the cloud's outline, as a blast's: so many directions, each as far as the first wall
 STEP = 0.1  # m from one look along a way to the next
+TURN = WAYS / math.tau
 LOOK = 0.25  # m between two places asked for on a line of sight
 
 
@@ -18,6 +19,8 @@ class Cloud:
         self.age = 0  # steps
         self.ways = [_open(m, x, y, math.cos(i / WAYS * math.tau), math.sin(i / WAYS * math.tau)) for i in range(WAYS)]
         self.walled = min(self.ways) < D.SMOKE_R
+        self.near = [min(d, self.ways[(i + 1) % WAYS]) ** 2 for i, d in enumerate(self.ways)]  # how far it holds for sure between two ways, squared
+        self.sure = min(self.near)  # and whichever way
         self.r = self.size()
 
     def size(self) -> float:
@@ -30,10 +33,9 @@ class Cloud:
         d = dx * dx + dy * dy
         if d > self.r * self.r:
             return False
-        if not self.walled or d < 1e-6:
+        if not self.walled or d <= self.sure or d < 1e-6:
             return True
-        i = math.floor(math.atan2(dy, dx) / math.tau * WAYS) % WAYS
-        return d <= min(self.ways[i], self.ways[(i + 1) % WAYS]) ** 2
+        return d <= self.near[math.floor(math.atan2(dy, dx) * TURN) % WAYS]
 
     def between(self, x: float, y: float, tx: float, ty: float) -> float:
         """m of smoke on the line from here to there."""
@@ -68,6 +70,50 @@ def _open(m, x: float, y: float, dx: float, dy: float) -> float:
 
 
 def hidden(clouds, x: float, y: float, tx: float, ty: float) -> bool:
-    """Is there too much smoke between these two places? Two clouds on the same line count as both."""
+    """Is there too much smoke between these two places? Two clouds on the same line count as both.
+    The same answer as adding up `between`, but asked hundreds of times for every update: what can't be enough is never looked at closely, and it stops
+    as soon as it knows."""
     dx, dy = tx - x, ty - y
-    return dx * dx + dy * dy > D.SMOKE_SEES * D.SMOKE_SEES and sum(c.between(x, y, tx, ty) for c in clouds) > D.SMOKE_SEES
+    ll = dx * dx + dy * dy
+    most = D.SMOKE_SEES
+    if ll <= most * most:
+        return False
+    m, could, parts = math.sqrt(ll), 0.0, None
+    for c in clouds:  # how much there is at most: as if no wall cut a cloud
+        fx, fy, rr = c.x - x, c.y - y, c.r * c.r
+        across = fx * dy - fy * dx
+        out = rr - across * across / ll
+        if out <= 0:
+            continue
+        t, half = (fx * dx + fy * dy) / ll, math.sqrt(out) / m
+        a, b = t - half if t > half else 0.0, t + half if t + half < 1 else 1.0
+        if b > a:
+            could += (b - a) * m
+            if parts is None:
+                parts = [(c, a, b)]
+            else:
+                parts.append((c, a, b))
+    if could <= most:
+        return False
+    for c, a, b in parts:
+        if not c.walled:
+            most -= (b - a) * m
+            if most < 0:
+                return True
+    for c, a, b in parts:
+        if not c.walled:
+            continue
+        long = (b - a) * m
+        n = math.ceil(long / LOOK) or 1
+        piece, sure, near = long / n, c.sure, c.near
+        u, v, ux, uy = x + dx * a - c.x, y + dy * a - c.y, dx * (b - a) / n, dy * (b - a) / n
+        u, v = u + ux / 2, v + uy / 2
+        for _ in range(n):
+            d = u * u + v * v
+            if d <= sure or d <= near[math.floor(math.atan2(v, u) * TURN) % WAYS]:
+                most -= piece
+                if most < 0:
+                    return True
+            u += ux
+            v += uy
+    return False

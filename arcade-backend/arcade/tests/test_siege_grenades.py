@@ -114,6 +114,22 @@ def test_nobody_sees_through_more_than_two_metres_of_smoke():
     assert hidden([k], 46, Y, 49, Y) and not hidden([k], 46, Y, 48.3, Y)
 
 
+def test_the_quick_answer_is_the_same_as_adding_it_up():
+    m, r, seen = siege_map.load("cinder-basin"), random.Random(5), [0, 0]
+    for _ in range(40):
+        x, y = r.uniform(36, 64), r.uniform(36, 64)
+        clouds = [Cloud(1, x + r.uniform(-3, 3), y + r.uniform(-3, 3), m) for _ in range(r.randrange(1, 4))]
+        for c in clouds:
+            c.age = r.choice((17, 45))
+            c.r = c.size()
+        for _ in range(100):
+            a = [x + r.uniform(-9, 9), y + r.uniform(-9, 9), x + r.uniform(-9, 9), y + r.uniform(-9, 9)]
+            much = math.hypot(a[2] - a[0], a[3] - a[1]) > D.SMOKE_SEES and sum(c.between(*a) for c in clouds) > D.SMOKE_SEES
+            assert hidden(clouds, *a) == much
+            seen[much] += 1
+    assert min(seen) > 500
+
+
 def test_smoke_gets_round_no_wall():
     """Every place a cloud holds has an open line to its middle, all over the map."""
 
@@ -372,7 +388,10 @@ def test_bullets_hardly_scratch_what_is_built_and_grenades_break_it():
     assert n(B["turret-gun"].health, rifle, rifle.damage) == 100
     for k, w in W.items():
         if not w.energy and not w.melee and not w.blast:
-            assert B["turret-gun"].health / (w.damage * w.pellets * w.rate * w.built) >= 12 and w.built == 0.25, k
+            shots = n(B["turret-gun"].health, w, w.damage * w.pellets)
+            assert shots / w.rate + (math.ceil(shots / w.magazine) - 1) * w.reload >= 20 and w.built == 0.25, k  # seconds of firing, reloads included
+    for job in D.JOBS.values():  # with what he gets for free he finishes off a sensor, and anything that isn't finished
+        assert job.grenades * 60 * D.GRENADE.built >= B["sensor"].health, job.name
     assert D.on_car(D.GRENADE) == 1 and D.on_car(W["launcher"]) == 2.5
 
 

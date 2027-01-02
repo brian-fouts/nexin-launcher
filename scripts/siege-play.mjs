@@ -369,23 +369,23 @@ async function pulse() {
   const meet = async () => { await Promise.all([go(ann, 47, Y), go(bo, 54, Y)]); await face(ann, 54, Y); await face(bo, 47, Y); await sleep(500); };
   await meet(); check("they see each other", (await sees(ann, B)) === "seen" && (await sees(bo, N)) === "seen");
   // smoke between them
-  await face(ann, 50.5, Y); await tap(ann, "h"); await ann.shot("p1-smoke-thrown"); await until(() => ann.js("__siege.smokes().list.length>0"), 4000); await ann.shot("p2-smoke-opens"); await sleep(1300); await ann.shot("p3-smoke-ann"); await bo.shot("p3-smoke-bo");
-  check("the smoke hides them from each other", (await sees(ann, B)) !== "seen" && (await sees(bo, N)) !== "seen", `${await sees(ann, B)} ${await sees(bo, N)}`);
-  await bo.js("window.__said=[]"); await ann.key("d", true); await sleep(700); await ann.key("d", false); await sleep(600);
-  const told = await bo.js(`__said.map(t=>{try{return JSON.parse(t)}catch{return {}}}).map(m=>m.g??m).filter(g=>g.e?.length).length`); check("and Bo is told nothing of Ann while she walks behind it", told === 0, `${told} of ${await bo.js("__said.length")}`); await bo.js("window.__said=null");
-  await go(bo, 51.5, Y, 4000); await sleep(600); await bo.shot("p4-in-smoke"); check("in it the status box says so, and it hurts", /In smoke: get out/.test(await log(bo)) && (await bo.now()).hp < 100, `${(await bo.now()).hp}`); await go(bo, 56, Y, 4000);
-  await until(async () => !(await ann.js("__siege.smokes().list.length")), 14000); await sleep(400); check("it is gone after ten seconds", !(await ann.js("__siege.smokes().list.length")));
+  const clouds = (p) => p.js("__siege.smokes().list.length"), wet = async (p) => /In smoke: get out/.test(await log(p)); // what is asked comes before what is pictured: a picture takes seconds on a busy machine
+  await face(ann, 50.5, Y); await tap(ann, "h"); await until(() => clouds(ann), 4000); await sleep(1300); const a = await sees(ann, B), b = await sees(bo, N); check("the smoke hides them from each other", a !== "seen" && b !== "seen", `${a} ${b}`);
+  await bo.js("window.__said=[]"); await ann.key("d", true); await sleep(600); await ann.key("d", false); await sleep(300); const told = await bo.js("__said.map(t=>{try{return JSON.parse(t)}catch{return {}}}).map(m=>m.g??m).filter(g=>g.e?.length).length"), all = await bo.js("__said.length"); await bo.js("window.__said=null");
+  check("and Bo is told nothing of Ann while she walks behind it", told === 0 && all > 5, `${told} of ${all}`);
+  await bo.key("w", true); const in_ = await until(() => wet(bo), 2500); await bo.key("w", false); await sleep(600); check("in it the status box says so, and it hurts", in_ && (await bo.now()).hp < 100, `${(await bo.now()).hp}`);
+  await ann.shot("p3-smoke-ann"); await bo.shot("p4-in-smoke"); await go(bo, 57, Y, 4000); await until(async () => !(await clouds(ann)), 14000); check("it is gone after ten seconds", !(await clouds(ann)));
   // his own grenades
   let won = false, flung = 0;
   for (let k = 0; k < 8 && !won; k++) {
     await meet(); let n = await bo.now(); if (!n.alive) { await until(async () => (await bo.now()).alive, 20000); continue; }
     if (!(await ann.now()).alive) { await until(async () => (await ann.now()).alive, 20000); continue; }
-    for (let i = 0; i < 60 && (await bo.now()).hp > 38; i++) { await face(ann, ...(await bo.js("[__siege.pos().x,__siege.pos().y]"))); await ann.fire(true); await sleep(60); } await ann.fire(false); await sleep(300); n = await bo.now(); if (!n.alive) { await until(async () => (await bo.now()).alive, 20000); await sleep(400); continue; }
+    for (let i = 0; i < 60 && (await bo.now()).hp > 22; i++) { await face(ann, ...(await bo.js("[__siege.pos().x,__siege.pos().y]"))); await ann.fire(true); await sleep(60); } await ann.fire(false); await sleep(300); n = await bo.now(); if (!n.alive) { await until(async () => (await bo.now()).alive, 20000); await sleep(400); continue; }
     if (!(await left(ann))[2]) { console.log("no pulse left: Ann has to come back first"); break; }
     await face(bo, ...(await ann.js("[__siege.pos().x,__siege.pos().y]"))); await tap(bo, "g");
     // she presses as she sees it lie before her, about a second after the throw
     const near = await until(() => ann.js("__siege.flights().list.some(f=>!f.ours&&f.w.n===9&&f.left<17)"), 3000); await ann.key(" ", true); await sleep(30); await ann.shot(`p5-pulse-${k}`); await ann.key(" ", false); if (near) flung += await ann.js("__siege.perf.flung");
-    await sleep(350); await ann.shot(`p6-flung-${k}`); await sleep(900); await ann.shot(`p7-boom-${k}`); await bo.shot(`p7-boom-bo-${k}`); won = !(await bo.now()).alive;
+    await sleep(350); await ann.shot(`p6-flung-${k}`); await sleep(900); await ann.shot(`p7-boom-${k}`); await bo.shot(`p7-boom-bo-${k}`); won = /blew up Test Bo/.test(await ann.js("document.querySelector('.hud-log').innerText"));
     console.log(`try ${k}: Bo had ${n.hp}, now ${(await bo.now()).hp}; Ann ${(await ann.now()).hp}, at ${Math.hypot((await ann.now()).x - n.x, (await ann.now()).y - n.y).toFixed(1)} m; flung ${flung}; ${(await log(ann)).slice(0, 200)}`);
     if (!won) await sleep(300);
   }

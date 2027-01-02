@@ -80,7 +80,7 @@ export class SiegeShop extends Popover {
     say(this.auto, "Buy ammo when I come back"); this.auto.classList.toggle("on", !!p.auto); this.auto.setAttribute("role", "checkbox"); this.auto.setAttribute("aria-checked", `${!!p.auto}`);
     for (const c of rows.flat()) {
       const q = this.cells.get(c.key)!; q.card = c;
-      say(q.nm, c.name); say(q.ln, c.line); say(q.cost, c.tag); say(q.kg, c.state === "on" ? "" : `${c.adds < 0 ? "-" : "+"}${Math.round(Math.abs(c.adds) * 10) / 10} kg`);
+      say(q.nm, c.name); q.nm.classList.toggle("long", c.name.length > 15); say(q.ln, c.line); say(q.cost, c.tag); say(q.kg, c.state === "on" ? "" : `${c.adds < 0 ? "-" : "+"}${Math.round(Math.abs(c.adds) * 10) / 10} kg`);
       for (const s of ["buy", "poor", "on", "yours", "full"]) q.el.classList.toggle(s === "on" ? "max" : s, c.state === s);
       q.el.classList.toggle("heavy", c.heavy); q.put.hidden = !c.put;
     }
