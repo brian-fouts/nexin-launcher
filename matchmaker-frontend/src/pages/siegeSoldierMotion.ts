@@ -31,6 +31,8 @@ export const cadence = (s: number) => 1.55 + 0.45 * smooth(s, 0.5, 4.5) + 0.25 *
 /** m/s: below it the soldier stands (the server's own stop is at 5% of top speed). */
 export const STAND = 0.34
 export const TURN_AT = Math.PI / 3
+/** rad: the chest never twists further than this from the hips; past it the hips turn at once (the gun never waits) */
+export const TWIST_MAX = 1.65
 /** m: a planted foot this far behind its stride lifts early (a reversal, a hard start). */
 export const OVERSTRETCH = 0.34
 /** rad at the full 36 m/s2 of a key press, and the hips' drop (m). */
@@ -45,8 +47,10 @@ export type Foot = {
   at: number
   // swing: progress 0..1, seconds, where it came from relative to its target, and the arc it gets on top of the clip
   u: number; dur: number; ox: number; oz: number; oyaw: number; lift: number; forced: boolean
+  /** where the stride wants it now */
+  qx: number; qz: number
 }
-const foot = (): Foot => ({ planted: true, x: 0, z: 0, h: 0, yaw: 0, at: 0, u: 1, dur: 0.2, ox: 0, oz: 0, oyaw: 0, lift: 0, forced: false })
+const foot = (): Foot => ({ planted: true, x: 0, z: 0, h: 0, yaw: 0, at: 0, u: 1, dur: 0.2, ox: 0, oz: 0, oyaw: 0, lift: 0, forced: false, qx: 0, qz: 0 })
 
 export type MotionState = 'idle' | 'turn' | 'move' | 'brake' | 'reverse' | 'sprint'
 
@@ -98,13 +102,14 @@ export class SoldierMotion {
     this.revT += dt
     if (a > 22 && (along < -18 || pv < 0) && this.revT > 0.12) this.revT = 0
     const go = was ? s > STAND : s > STAND * 1.5
-    const twist = wrap(aim - this.body)
+    let twist = wrap(aim - this.body)
+    if (Math.abs(twist) > TWIST_MAX) { this.body = wrap(aim - Math.sign(twist) * TWIST_MAX); twist = Math.sign(twist) * TWIST_MAX }
     if (go) this.state = this.revT < 0.3 ? 'reverse' : sprint && s > 5 ? 'sprint' : along < -0.9 && s < 7.5 && a < 24 ? 'brake' : 'move'
     else if (this.state === 'turn' ? Math.abs(twist) > 0.1 : Math.abs(twist) > TURN_AT) this.state = 'turn'
     else this.state = 'idle'
     // the body's yaw: with the cursor while moving, only past 60 degrees while standing
     if (this.moving) this.body = wrap(this.body + twist * ease(0.09))
-    else if (this.state === 'turn') this.body = wrap(this.body + clamp(twist, -7.5 * dt, 7.5 * dt) * clamp(Math.abs(twist) * 4, 0.25, 1))
+    else if (this.state === 'turn') this.body = wrap(this.body + clamp(twist, -9 * dt, 9 * dt) * clamp(Math.abs(twist) * 4, 0.25, 1))
     // the move in the body's frame; passing through zero in a reversal
     const c = Math.cos(this.body), n = Math.sin(this.body), e = ease(0.05)
     this.sx += (vx * c - vz * n - this.sx) * e; this.sz += (vx * n + vz * c - this.sz) * e
@@ -162,9 +167,12 @@ export class SoldierMotion {
     // standing: step where the body will face
     const yaw = move ? this.body : this.body + clamp(wrap(this.aim - this.body), -0.7, 0.7) * (this.state === 'turn' ? 1 : 0)
     const c = Math.cos(yaw), n = Math.sin(yaw), qx = this.x + px * c + pz * n, qz = this.z - px * n + pz * c
+    F.qx = qx; F.qz = qz
     if (!this.started) { F.x = qx; F.z = qz; F.at = this.body; F.planted = true; if (f) this.started = true }
     const ph = frac(this.phase - this.on[f]), stance = ph < this.len[f]
     if (F.planted) {
+      const over = wrap(F.at - this.body)
+      if (Math.abs(over) > 1) F.at = wrap(this.body + Math.sign(over)) // turned hard: he pivots on the ball of the foot
       const d = Math.hypot(F.x - qx, F.z - qz), ya = Math.abs(wrap(F.at - yaw))
       let up = false
       F.forced = false
@@ -172,7 +180,7 @@ export class SoldierMotion {
       else up = O.planted && (d > 0.09 || ya > 0.42)
       if (up) {
         F.planted = false; F.u = 0; F.ox = F.x - qx; F.oz = F.z - qz; F.oyaw = wrap(F.at - yaw)
-        F.dur = move ? (F.forced ? 0.15 : Math.max(0.12, (1 - this.len[f] - Math.max(0, ph - this.len[f])) / cadence(this.speed))) : 0.2 + Math.min(0.06, d * 0.15)
+        F.dur = move ? (F.forced ? 0.15 : Math.max(0.12, (1 - this.len[f] - Math.max(0, ph - this.len[f])) / cadence(this.speed))) : d > 0.3 ? 0.14 : 0.2 + Math.min(0.06, d * 0.15)
         F.lift = move ? (F.forced ? 0.09 : 0.02) : 0.065
       }
     }
@@ -188,6 +196,13 @@ export class SoldierMotion {
     }
     if (F.planted) { F.yaw = wrap(F.at - this.body); F.h = 0 }
     return F
+  }
+
+  /** The leg can't reach its planted foot any more (only the real body knows): it leaves the ground now. */
+  release(f: 0 | 1): void {
+    const F = f ? this.right : this.left
+    if (!F.planted) return
+    F.planted = false; F.u = 0; F.ox = F.x - F.qx; F.oz = F.z - F.qz; F.oyaw = wrap(F.at - this.body); F.dur = 0.15; F.lift = 0.08; F.forced = true
   }
 }
 

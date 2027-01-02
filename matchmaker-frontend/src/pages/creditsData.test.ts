@@ -26,7 +26,7 @@ describe('credits', () => {
   })
   it('credits every source of Nexin Siege\'s soldier and base (docs/art/nexin-siege.md, step 1)', () => {
     const s = all.filter((c) => c.usedIn.includes('Nexin Siege')).map((c) => c.what + ' ' + c.url).join('\n')
-    for (const n of ['metal_plate_02', 'DiamondPlate008C', 'MetalWalkway012', 'PaintedMetal006', 'rocky_trail', 'mixamo.com']) expect(s).toContain(n)
+    for (const n of ['metal_plate_02', 'DiamondPlate008C', 'PaintedMetal006', 'rocky_trail', 'mixamo.com']) expect(s).toContain(n)
   })
   it('every entry says what, who, where from, license and where it is used', () => {
     for (const c of all) {

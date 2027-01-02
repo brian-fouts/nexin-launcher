@@ -226,7 +226,9 @@ Judged from the **game camera**, at 1280 x 720 and 1920 x 1080, soldiers at **8 
 15. No ring, arrow, glow or effect that isn't in this guide. Sounds pass the bar in [sounds-game-start.md](sounds-game-start.md#how-not-thin-is-measured-every-new-file-in-pass-a-and-b).
 
 ## Step 1 as built (artist, 2027-01-02)
-- **Not reviewed in motion yet.** The soldier has not been filmed or seen in the browser. Judge checks 2 to 5 and 7 in the Menagerie (`siege-rifleman`) before calling them passed.
+- **Second round, after the first review (2027-01-02).** Measured on the real model in every script: planted feet 0 cm of slide, gun within 2.1 degrees, chest never more than 95 degrees from the hips (past that the hips jump round and the feet step after), enemy contrast 3.4 on the sunlit floor and 3.3 on sunlit olive. `siegeSoldierModel.test.ts` repeats the foot, twist and death checks on the real model; it is skipped where the private model isn't present.
+- **Enemy paint is `#ff834e`** (was `#f2643c`) with two narrow bars per part. Corpses lose almost all paint colour within 0.8 s and lie still 1 s after the hit.
+- **Light:** sun 2.0 and sky 1.05 instead of 2.4 and 0.7, so open floor and wall shade are closer together.
 - **Soldier:** the second choice. There is no Sketchfab token in the project, so the Sci-Fi Soldier, AR-H470 and NASA console could not be fetched. He is a plain Mixamo body (Swat Guy: clothes and boots only) under our own armour; rifle and console are ours. Near 2,887 + 332 triangles with the rifle, far 790 + 88, 38 bones. The model and its paint mask are private art: `art/siege/soldier.glb`, `soldier-mask.png`.
 - **Walls come from the map's 1 m cells** (`siegeKitGeometry.ts`: wall, doorstep, low cover, floor kind). The drawn footprint is the whole cell, so you stop where the wall is drawn. To keep the 0.6 m kerb inside one cell, walls running east-west are 0.4 m thick instead of 0.6; north-south ones are 0.6.
 - **South of a doorway, a north-south wall starts with one metre of kerb** (0.3 m high); the tall wall and its post start after it. The cell stays a wall cell for walking and shots. Maps follow the same rule.

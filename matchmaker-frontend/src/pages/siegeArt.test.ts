@@ -130,6 +130,17 @@ describe('shots', () => {
   })
 })
 
+describe('a hit on a soldier', () => {
+  it('sprays a few small separate drops out of his far side', () => {
+    const s = new SiegeShots(), m = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), z = new THREE.Vector3()
+    s.spray(-0.2, 1.25, 0, 1, 0, 'blood'); s.update(DT)
+    const drops = s.root.children.filter((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).count > 0) as THREE.InstancedMesh[]
+    expect(drops.length).toBe(1); expect(drops[0].count).toBeGreaterThan(4)
+    for (let i = 0; i < drops[0].count; i++) { drops[0].getMatrixAt(i, m); m.decompose(v, q, z); expect(v.x).toBeGreaterThan(0.2); expect(z.x).toBeLessThan(0.09) }
+    s.dispose()
+  })
+})
+
 describe('the Menagerie\'s Siege entries', () => {
   it('are both there for review, and every button has a name and a length', () => {
     const c = ALL.filter((x) => x.vehicle === 'siege')

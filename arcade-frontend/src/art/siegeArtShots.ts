@@ -9,7 +9,7 @@ const BULLETS = 48, BITS = 160
 
 export class SiegeShots {
   readonly root = new THREE.Group()
-  private edge: THREE.InstancedMesh; private core: THREE.InstancedMesh; private bits: THREE.InstancedMesh; private flash: THREE.Mesh[] = []
+  private edge: THREE.InstancedMesh; private core: THREE.InstancedMesh; private bits: THREE.InstancedMesh; private drops: THREE.InstancedMesh; private flash: THREE.Mesh[] = []
   // x, y, z, dx, dz, way left, way gone
   private b = new Float32Array(BULLETS * 7); private bn = 0
   // x, y, z, vx, vy, vz, age, life, size, colour
@@ -20,15 +20,18 @@ export class SiegeShots {
 
   constructor() {
     const mat = (c: string, order: number) => { const k = new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true }); k.userData.order = order; return k }
-    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), drop = new THREE.CircleGeometry(0.5, 7).rotateX(-Math.PI / 2)
     // the streak: a needle, pointed at the back
     const needle = new THREE.BufferGeometry(); needle.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0.36, 0.5, 0, 0.36, 0, 0, 0.5, -0.5, 0, 0.36, 0.28, 0, -0.5, 0.5, 0, 0.36, -0.5, 0, 0.36, -0.28, 0, -0.5, 0.28, 0, -0.5], 3))
     const inst = (g: THREE.BufferGeometry, c: string, n: number, order: number) => { const i = new THREE.InstancedMesh(g, mat(c, order), n); i.renderOrder = order; i.frustumCulled = false; i.count = 0; this.root.add(i); return i }
     this.edge = inst(needle, '#2a1c0c', BULLETS, 20); this.core = inst(needle, '#ffe2a0', BULLETS, 21); this.bits = inst(flat, '#ffffff', BITS, 19)
     for (const k of [this.edge, this.core]) (k.material as THREE.Material).side = THREE.DoubleSide
-    this.bits.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BITS * 3), 3)
-    const star = new THREE.BufferGeometry(); star.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.62, 0.11, 0, 0.1, -0.11, 0, 0.1, 0.34, 0, 0.3, 0.1, 0, -0.02, 0, 0, 0.14, -0.34, 0, 0.3, 0, 0, 0.14, -0.1, 0, -0.02], 3))
-    for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(star, mat('#fff3cf', 22)); (f.material as THREE.Material).side = THREE.DoubleSide; f.renderOrder = 22; f.visible = false; this.root.add(f); this.flash.push(f) }
+    ;(this.bits.material as THREE.MeshBasicMaterial).color.set('#ffdb95')
+    this.drops = inst(drop, '#4a1512', BITS, 18); (this.drops.material as THREE.Material).depthTest = true // behind him, not over him
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Mesh(blaze(i), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }))
+      f.renderOrder = 22; f.visible = false; this.root.add(f); this.flash.push(f)
+    }
   }
   private r(): number { this.seed = (Math.imul(this.seed, 1103515245) + 12345) & 0x7fffffff; return this.seed / 0x7fffffff }
 
@@ -37,10 +40,14 @@ export class SiegeShots {
     const l = Math.hypot(dx, dz) || 1, o = (this.bn++ % BULLETS) * 7
     this.b.set([x, y, z, dx / l, dz / l, way, 0], o); this.flashes.push({ x, y, z, a: Math.atan2(dx, dz), t: 0 }); if (this.flashes.length > 4) this.flashes.shift()
   }
-  /** sparks off steel, or the small dark spray off a soldier, flying along (dx, dz) */
+  /** sparks off steel, or a few small dark drops out of a soldier's far side: (x, z) is where the shot went in, (dx, dz)
+   *  the way it flies */
   spray(x: number, y: number, z: number, dx: number, dz: number, kind: 'spark' | 'blood'): void {
-    const n = kind === 'spark' ? 6 : 8
-    for (let i = 0; i < n; i++) { const a = Math.atan2(dx, dz) + (this.r() - 0.5) * (kind === 'spark' ? 2.4 : 1.1), v = (kind === 'spark' ? 3 : 1.6) * (0.4 + this.r()), o = (this.pi++ % BITS) * 10; this.p.set([x, y, z, Math.sin(a) * v, 1 + this.r() * 1.6, Math.cos(a) * v, 0, (kind === 'spark' ? 0.16 : 0.34) * (0.6 + this.r() * 0.6), kind === 'spark' ? 0.06 : 0.08 + this.r() * 0.05, kind === 'spark' ? 1 : 2], o) }
+    const l = Math.hypot(dx, dz) || 1, way = Math.atan2(dx, dz), ux = dx / l, uz = dz / l, blood = kind === 'blood', n = blood ? 7 : 6
+    for (let i = 0; i < n; i++) {
+      const o = (this.pi++ % BITS) * 10, a = way + (this.r() - 0.5) * (blood ? 1 : 2.4), v = blood ? 1.2 + this.r() * 2.2 : 3 * (0.4 + this.r()), out = blood ? 0.46 + this.r() * 0.14 : 0, side = blood ? ((i + 0.5) / n - 0.5) * 0.34 : 0
+      this.p.set([x + ux * out + uz * side, y - (blood ? this.r() * 0.25 : 0), z + uz * out - ux * side, Math.sin(a) * v, blood ? 0.3 + this.r() * 1.2 : 1 + this.r() * 1.6, Math.cos(a) * v, 0, (blood ? 0.36 : 0.16) * (0.6 + this.r() * 0.6), blood ? 0.045 + this.r() * 0.04 : 0.06, blood ? 2 : 1], o)
+    }
   }
   clear(): void { this.b.fill(0); this.p.fill(0); this.flashes.length = 0; this.update(0) }
 
@@ -58,18 +65,31 @@ export class SiegeShots {
       this.core.setMatrixAt(n, this.m.compose(this.v, this.q, this.s.set(STREAK.width, 1, len))); n++
     }
     this.edge.count = this.core.count = n; this.edge.instanceMatrix.needsUpdate = this.core.instanceMatrix.needsUpdate = true
-    let k = 0
+    let k = 0, w = 0
     for (let i = 0; i < BITS; i++) {
-      const o = i * 10, p = this.p
+      const o = i * 10, p = this.p, blood = p[o + 9] === 2
       if (p[o + 7] <= 0 || (p[o + 6] += dt) > p[o + 7]) continue
       p[o] += p[o + 3] * dt; p[o + 1] = Math.max(0.03, p[o + 1] + p[o + 4] * dt); p[o + 2] += p[o + 5] * dt; p[o + 4] -= 9 * dt
-      const s = p[o + 8] * (1 - 0.6 * (p[o + 6] / p[o + 7]))
-      this.bits.setMatrixAt(k, this.m.compose(this.v.set(p[o], p[o + 1], p[o + 2]), this.q.setFromEuler(this.e.set(0, Math.atan2(p[o + 3], p[o + 5]), 0)), this.s.set(s, 1, s * (p[o + 9] === 1 ? 2.2 : 1.3))))
-      this.bits.instanceColor!.setXYZ(k, p[o + 9] === 1 ? 1 : 0.07, p[o + 9] === 1 ? 0.72 : 0.006, p[o + 9] === 1 ? 0.3 : 0.005); k++
+      const s = p[o + 8] * (1 - 0.5 * (p[o + 6] / p[o + 7]))
+      this.m.compose(this.v.set(p[o], p[o + 1], p[o + 2]), this.q.setFromEuler(this.e.set(0, Math.atan2(p[o + 3], p[o + 5]), 0)), this.s.set(s, 1, s * (blood ? 1.5 : 2.2)))
+      if (blood) this.drops.setMatrixAt(w++, this.m); else this.bits.setMatrixAt(k++, this.m)
     }
-    this.bits.count = k; this.bits.instanceMatrix.needsUpdate = true; this.bits.instanceColor!.needsUpdate = true
-    this.flash.forEach((f, i) => { const q = this.flashes[i]; f.visible = !!q && q.t < FLASH_S; if (!q) return; f.position.set(q.x, q.y, q.z); f.rotation.y = q.a; f.scale.setScalar(0.9 + 0.3 * (i % 2)); q.t += dt })
+    this.bits.count = k; this.drops.count = w; this.bits.instanceMatrix.needsUpdate = this.drops.instanceMatrix.needsUpdate = true
+    this.flash.forEach((f, i) => { const q = this.flashes[i]; f.visible = !!q && q.t < FLASH_S; if (!q) return; f.position.set(q.x, q.y, q.z); f.rotation.y = q.a; f.scale.setScalar(q.t ? 0.75 : 1); q.t += dt })
     while (this.flashes.length && this.flashes[0].t > FLASH_S) this.flashes.shift()
   }
   dispose(): void { for (const o of this.root.children) { const m = o as THREE.Mesh; m.geometry.dispose(); (m.material as THREE.Material).dispose() } this.root.removeFromParent() }
+}
+
+/** A muzzle flash: a small ragged tongue of light, hot at the muzzle and gone to nothing at its edge; no two alike. */
+function blaze(seed: number): THREE.BufferGeometry {
+  const N = 18, pos: number[] = [], col: number[] = [], h = (i: number, k: number) => { const s = Math.sin((i % N) * 127.1 + k * 311.7 + seed * 74.7) * 43758.5453; return s - Math.floor(s) }
+  const C = [[1, 0.86, 0.55, 0.95], [1, 0.56, 0.16, 0.6], [1, 0.34, 0.06, 0]]
+  const at = (i: number, ring: number): number[] => {
+    const a = (i / N) * Math.PI * 2, ahead = Math.max(0, Math.cos(a)), r = (0.065 + 0.25 * ahead ** 4) * (0.6 + 0.75 * h(i, 1)) * (ring === 2 ? 1.25 : 0.55) * (ring ? 1 : 0)
+    return [Math.sin(a) * r, 0, 0.03 + Math.cos(a) * r]
+  }
+  for (let i = 0; i < N; i++) for (const [a, b, c] of [[[i, 0], [i, 1], [i + 1, 1]], [[i, 1], [i, 2], [i + 1, 2]], [[i, 1], [i + 1, 2], [i + 1, 1]]]) for (const [j, ring] of [a, b, c]) { pos.push(...at(j, ring)); col.push(...C[ring]) }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4))
+  return g
 }

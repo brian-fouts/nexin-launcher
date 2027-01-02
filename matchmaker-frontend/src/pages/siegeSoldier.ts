@@ -9,7 +9,7 @@ import { AnimFsm } from './animGraph'
 import { ARMS, BODY, CLIPS } from './siegeSoldierGraph'
 import { CLIP_INFO, GAITS, SoldierMotion, smooth, wrap } from './siegeSoldierMotion'
 
-export const SIEGE_TEAM = { own: '#58b4f0', enemy: '#f2643c' } as const
+export const SIEGE_TEAM = { own: '#58b4f0', enemy: '#ff834e' } as const
 const FPS = 30
 const UP = new THREE.Vector3(0, 1, 0)
 /** seconds a reload takes in the game (numbers doc), and each death */
@@ -26,31 +26,36 @@ export type SoldierArt = {
   rifle: THREE.Mesh; rifleFar: THREE.Mesh
   support: THREE.Vector3; muzzle: THREE.Vector3
   own: THREE.Material; enemy: THREE.Material
+  /** the same paints going dull, step by step, on a corpse */
+  fallen: { own: THREE.Material[]; enemy: THREE.Material[] }
   /** the gun's turn in the right hand, the left hand's turn in the gun's frame, both balls' height standing flat */
   gunQ: THREE.Quaternion; gripP: THREE.Vector3; leftQ: THREE.Quaternion; flat: [number, number]; flatQ: [THREE.Quaternion, THREE.Quaternion]
 }
 
 /** Team paint by mask (red: painted, green: the enemy's two dark bars), over the plate's own wear. */
-function paint(base: THREE.MeshStandardMaterial, mask: THREE.Texture, colour: string, bars: boolean): THREE.Material {
+function paint(base: THREE.MeshStandardMaterial, mask: THREE.Texture, colour: string, bars: boolean, dull = 0): THREE.Material {
   const m = base.clone()
   m.metalness = 0.35; m.roughness = 1; m.side = THREE.FrontSide
   m.onBeforeCompile = (s) => {
     s.uniforms.uMask = { value: mask }
     s.uniforms.uTeam = { value: new THREE.Color(colour) }
     s.uniforms.uBars = { value: bars ? 1 : 0 }
+    s.uniforms.uDull = { value: dull }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec3 uTeam; uniform float uBars;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec3 uTeam; uniform float uBars; uniform float uDull;')
       .replace('#include <map_fragment>', `#include <map_fragment>
   vec2 tm = texture2D(uMask, vMapUv).rg;
   float wearL = dot(diffuseColor.rgb, vec3(.3, .6, .1));
   float bar = min(tm.g, tm.r) * uBars;
-  vec3 pc = uTeam * clamp(.62 + wearL * 3.2, .55, 1.12);
+  vec3 pc = uTeam * clamp(.76 + wearL * 3., .66, 1.12);
+  pc = mix(pc, mix(vec3(dot(pc, vec3(.3, .6, .1))), pc, .35) * .13, uDull);
   diffuseColor.rgb = diffuseColor.rgb * (1. - tm.r) + pc * (tm.r - bar) + vec3(.012, .011, .012) * bar;`)
   }
   m.customProgramCacheKey = () => 'siege-paint'
   return m
 }
 
+const DULL = [0.3, 0.55, 0.8, 1]
 const Q = () => new THREE.Quaternion(), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 
 export function bakeClips(scene: THREE.Object3D, anims: THREE.AnimationClip[], names: string[]): Record<string, Clip> {
@@ -104,6 +109,7 @@ export function assembleSoldier(body: THREE.Object3D, anims: THREE.AnimationClip
     restQ: order.map((b) => b.quaternion.clone()), restP: order.map((b) => b.position.clone()), clips, near, far,
     inverses: names.map((n) => near.skeleton.boneInverses[bones.findIndex((b) => b.name === n)].clone()),
     rifle, rifleFar, support, muzzle, own: paint(base, mask, SIEGE_TEAM.own, false), enemy: paint(base, mask, SIEGE_TEAM.enemy, true),
+    fallen: { own: DULL.map((d) => paint(base, mask, SIEGE_TEAM.own, false, d)), enemy: DULL.map((d) => paint(base, mask, SIEGE_TEAM.enemy, true, d)) },
     gunQ: Q(), gripP: V(), leftQ: Q(), flat: [0, 0], flatQ: [Q(), Q()],
   }
   // both meshes keep their own bone order: point each at ours
@@ -160,6 +166,9 @@ class Pose {
 
 const q1 = Q(), q2 = Q(), q3 = Q(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 = V()
 
+/** m the hips may sink to keep a planted foot where it is; past SINK that foot lifts */
+const SINK = 0.06, MAX_SINK = 0.18
+
 const ARM_STATES = ['aim', 'fire', 'low', 'reload', 'hit'] as const
 /** reload clip seconds (game time) between which the left hand leaves the gun for the magazine */
 const MAG_OUT = [0.28, 1.5] as const
@@ -206,7 +215,8 @@ export class SiegeSoldier {
     this.aw[0] = 1
     this.setTeam(enemy); this.setFar(false)
   }
-  setTeam(enemy: boolean): void { this.near.material = this.far.material = enemy ? this.art.enemy : this.art.own }
+  private foe = false
+  setTeam(enemy: boolean): void { this.foe = enemy; this.near.material = this.far.material = enemy ? this.art.enemy : this.art.own }
   setFar(far: boolean): void { this.near.visible = this.gun.visible = !far; this.far.visible = this.gunFar.visible = far }
   get dead(): boolean { return this.dieT >= 0 }
   /** the gun may fire: up at the cursor, nothing else in hand */
@@ -214,7 +224,7 @@ export class SiegeSoldier {
 
   reset(x: number, z: number, aim: number): void {
     this.motion.reset(x, z, aim); this.body.snap(BODY.ids.idle, this.t); this.arms.snap(ARMS.ids.aim, this.t)
-    this.aw.fill(0); this.aw[0] = 1; this.hitT = this.fireT = 9; this.dieT = -1; this.reloadT = 0; this.asked = null
+    this.aw.fill(0); this.aw[0] = 1; this.hitT = this.fireT = 9; this.dieT = -1; this.reloadT = 0; this.asked = null; this.setTeam(this.foe)
   }
   shot(): void { this.fireT = 0 }
   reload(): void { if (!this.dead) this.asked = 'reload' }
@@ -282,7 +292,7 @@ export class SiegeSoldier {
     M.mq[id.Hips].copy(hq); M.mp[id.Hips].copy(M.hips)
     if (!this.dead) {
       let sink = 0
-      for (const f of [0, 1] as const) { const toe = id[f ? 'RightToeBase' : 'LeftToeBase'], ball = L.mp[toe]; m.plant(f, dt, ball.x, ball.z, Math.max(0, ball.y - art.flat[f])); sink = Math.max(sink, this.reach(f, c, n)) }
+      for (const f of [0, 1] as const) { const toe = id[f ? 'RightToeBase' : 'LeftToeBase'], ball = L.mp[toe]; m.plant(f, dt, ball.x, ball.z, Math.max(0, ball.y - art.flat[f])); const s = this.reach(f, c, n); if (s > SINK && (m.moving || s > MAX_SINK || (f ? m.left : m.right).planted)) m.release(f); sink = Math.max(sink, Math.min(s, MAX_SINK)) }
       M.hips.y -= sink; M.mp[id.Hips].copy(M.hips) // a planted leg at full stretch takes the hips down, as a runner's does
     }
     for (const f of [0, 1] as const) this.leg(f, c, n)
@@ -291,7 +301,7 @@ export class SiegeSoldier {
     const s2 = id.Spine2
     q3.copy(U.mq[s2])
     const free = 1 - w(2)
-    q2.setFromAxisAngle(UP, Math.max(-1.9, Math.min(1.9, twist)) * free)
+    q2.setFromAxisAngle(UP, twist * free)
     q3.premultiply(q2).premultiply(q1)
     if (kick > 1e-3) q3.premultiply(q2.setFromAxisAngle(v1.set(hs, 0, -hc), kick * 0.3))
     for (let pass = 0; pass < 2; pass++) {
@@ -374,7 +384,7 @@ export class SiegeSoldier {
     const hip = this.hipOf(f, v1), d = this.ankle(f, c, n, hip), max = (this.legLen[f][0] + this.legLen[f][1]) * 0.99
     if (d <= max) return 0
     const flat2 = (v4.x - hip.x) ** 2 + (v4.z - hip.z) ** 2, tall = max * max - flat2
-    return tall <= 0 ? 0.16 : Math.min(0.16, Math.max(0, hip.y - v4.y - Math.sqrt(tall)))
+    return tall <= 0 ? 1 : Math.max(0, hip.y - v4.y - Math.sqrt(tall))
   }
 
   private leg(f: 0 | 1, c: number, n: number): void {
@@ -433,6 +443,8 @@ export class SiegeSoldier {
 
   /** the death clip over the last living pose; a still body after DIE_S */
   private fall(): void {
+    const fade = Math.floor(smooth(this.dieT, 0.1, 0.8) * DULL.length) // his paint goes dull as he falls: never taken for a living man
+    if (fade) this.near.material = this.far.material = this.art.fallen[this.foe ? 'enemy' : 'own'][fade - 1]
     const c = this.art.clips[this.dieClip], D = this.legs, M = this.mix, k = smooth(this.dieT, 0, 0.16)
     D.clear(); D.add(c, Math.min(1, this.dieT / DIE_S) * c.dur, 1); D.normalize()
     for (let b = 0; b < M.q.length; b++) if (b !== this.art.id.weapon) M.q[b].slerp(D.q[b], k)

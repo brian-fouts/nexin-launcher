@@ -123,7 +123,6 @@ export const CREDITS: Section[] = [
     items: [
       { what: 'Metal Plate 02 (Nexin Siege base floors: mixed with two other plates, regraded to dark steel)', by: 'Rob Tuytel, Poly Haven', url: 'https://polyhaven.com/a/metal_plate_02', ...CC0, usedIn: 'Nexin Siege, Menagerie' },
       { what: 'DiamondPlate008C (Nexin Siege base floors: the tread plates)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=DiamondPlate008C', ...CC0, usedIn: 'Nexin Siege, Menagerie' },
-      { what: 'MetalWalkway012 (Nexin Siege base floors: the gratings)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=MetalWalkway012', ...CC0, usedIn: 'Nexin Siege, Menagerie' },
       { what: 'PaintedMetal006 (Nexin Siege walls, crates and machines: regraded from green to grey)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=PaintedMetal006', ...CC0, usedIn: 'Nexin Siege, Menagerie' },
       { what: 'Rocky Trail (Nexin Siege ground and rocks: two turns of it mixed, regraded to brown)', by: 'Amal Kumar, Poly Haven', url: 'https://polyhaven.com/a/rocky_trail', ...CC0, usedIn: 'Nexin Siege, Menagerie' },
       { what: 'Ash Veneer, Black Walnut Veneer 02 (the light and dark squares of the Checkers listing picture: the walnut stained darker; Ash Veneer also the Of Fire and Fang hero\'s axe haft)', by: 'Jenelle van Heerden, Poly Haven', url: 'https://polyhaven.com/a/ash_veneer', ...CC0, usedIn: 'Launcher game listing pictures, Menagerie, Of Fire and Fang' },
