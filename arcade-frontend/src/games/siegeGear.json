@@ -492,7 +492,7 @@
   "rifleman": {
    "n": 1,
    "name": "Rifleman",
-   "top": 6.0,
+   "top": 4.5,
    "health": 100,
    "r": 0.4,
    "limit": 35,
@@ -508,7 +508,7 @@
   "heavy": {
    "n": 2,
    "name": "Heavy",
-   "top": 4.8,
+   "top": 3.6,
    "health": 130,
    "r": 0.5,
    "limit": 50,
@@ -524,7 +524,7 @@
   "medic": {
    "n": 3,
    "name": "Medic",
-   "top": 6.2,
+   "top": 4.65,
    "health": 100,
    "r": 0.4,
    "limit": 30,
@@ -540,7 +540,7 @@
   "engineer": {
    "n": 4,
    "name": "Engineer",
-   "top": 5.6,
+   "top": 4.2,
    "health": 100,
    "r": 0.4,
    "limit": 35,
@@ -556,7 +556,7 @@
   "infiltrator": {
    "n": 5,
    "name": "Infiltrator",
-   "top": 6.6,
+   "top": 4.95,
    "health": 90,
    "r": 0.4,
    "limit": 22,

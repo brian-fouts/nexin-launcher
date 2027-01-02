@@ -69,7 +69,8 @@ def test_no_message_of_whole_matches_tells_of_an_invisible_enemy():
                 s = g.soldiers[p]
                 if i % 20 == 0:
                     s.pressing = rng.choice((1, 1, 9, 5, 0)) | rng.choice((0, 0, D.FIRE)) | (D.CLOAK if rng.random() < 0.8 else 0), rng.uniform(-3, 3)
-                g.command(p, {"type": "input", "n": s.last + 1, "k": [s.pressing[0]], "a": [s.pressing[1]]})
+                # their pages say they show the others a moment late: their shots and blades look back for them
+                g.command(p, {"type": "input", "n": s.last + 1, "k": [s.pressing[0]], "a": [s.pressing[1]], "v": max(0, g.field.steps - i % 16)})
             if i == 300:
                 built(g, "p3", "sensor", g.soldiers["p1"].x, g.soldiers["p1"].y)
             g.step(D.DT)
@@ -133,11 +134,13 @@ def test_an_invisible_enemy_in_plain_sight_changes_no_byte(hidden):
         put(b, "p2", 5, 95)
     for g in (a, b):  # and what comes afterwards has the same numbers
         g.field.shots.append(Shot(g.field.next_id(), 42.5, 30.5, 1.5, D.WEAPONS["rifle"], 1, g.soldiers["p2"]))
-    for _ in range(40):
+    for i in range(40):
         one, two = a.view_text(va), b.view_text(vb)
         assert one == two
         for g, v in ((a, va), (b, vb)):
             v.confirm(v.seq)
+            s = g.soldiers["p1"]  # he shoots up the screen, past them all, at what his page showed a moment ago
+            g.command("p1", {"n": s.last + 1, "k": [D.FIRE if i == 20 else 0], "a": [-1.6], "v": g.field.steps - 9})
             hold(g, "p2", D.CLOAK)
             assert g.soldiers["p2"].veiled or g.soldiers["p2"].kitting
 
@@ -151,7 +154,7 @@ def test_turning_invisible_and_back():
     seen = [bool(m.get("e")) for m in got]
     assert seen.index(False) == D.VEIL_STEPS - 1 and not any(seen[D.VEIL_STEPS:])
     assert all(m["e"][0][5] & 16 for m in got[1:14])  # he fades: that may be seen
-    assert got[-1]["me"] and told(g, "p2")["me"][30] == 15
+    assert got[-1]["me"] and told(g, "p2")["me"][31] == 15
     hold(g, "p2", 0)
     assert told(g, "p1")["e"][0][5] & 16 == 0 and not s.veiled
 
@@ -279,7 +282,8 @@ def test_a_sensor_finds_him_for_its_side_only_and_while_it_stands():
     t = built(g, "p1", "sensor", 46.5, Y)
     hold(g, "p2", D.CLOAK)
     (row,) = [r for r in told(g, "p1")["e"] if r[0] == s.n]
-    assert row[1] == 5000 and row[5] & 16 == 0  # as anybody else
+    assert row[1] == 5000 and row[5] & 16 == 0  # as anybody else ...
+    assert row[5] & 64  # ... but the page knows that he is gone at once when it hears no more of him
     assert s.n not in [r[0] for r in told(g, "p3").get("e", ())]
     put(g, "p2", 46.5 + D.BUILDS["sensor"].sense + 0.3, Y)
     hold(g, "p2", D.CLOAK)
@@ -392,6 +396,55 @@ def test_the_blade_is_deadly_from_behind():
     assert not s.veiled and s.shown > 55 and s.ammo == 1 and [e[0] for e in told(g, "p1").get("f", ())] == []
     hold(g, "p2", D.FIRE, 0.0, 30 * 2 - 1)
     assert 500 - o.hp == pytest.approx(3 * 85 * vest)  # 1.5 a second
+
+
+def chases(shows, past=None, a=0.0):
+    """He stabs at someone who runs away from him at 4.5 m/s, 1.75 m off by now: just out of reach."""
+    g = game(2)
+    s = spy(g, x=50, gun="blade")
+    o = put(g, "p1", 51.75 - 0.15 * 16, Y, 0.0)
+    o.hp, o.past = 500, D.PAST_PEOPLE if past is None else past
+    for i in range(16):
+        o.x += 0.15
+        msg = {"n": s.last + 1, "k": [D.FIRE if i == 15 else D.CLOAK], "a": [a]}
+        if shows is not None:
+            msg["v"] = g.field.steps + 1 - shows
+        g.command("p2", msg)
+        g.step(D.DT)
+    return o.hp < 500
+
+
+def test_the_blade_meets_him_where_its_page_showed_him():
+    assert not chases(None) and not chases(0) and chases(4)
+    assert chases(12)  # someone's page says it is later still: 4 steps back at most, as for shots
+    assert D.PAST_PEOPLE == 4 and not chases(12, past=0)
+    g = game(2)
+    s, o = spy(g, x=50, gun="blade"), put(g, "p1", 51.4, Y, 0.0)
+    o.hp, o.past = 500, D.PAST_MOST  # he came back to life here: where he was before doesn't count
+    g.field.place(o, (80, 80))
+    g.command("p2", {"n": s.last + 1, "k": [D.FIRE], "a": [0.0], "v": max(0, g.field.steps - 12)})
+    g.step(D.DT)
+    assert o.hp >= 100
+
+
+def test_the_plasma_bolt_meets_him_where_its_page_showed_him():
+    def hit(shows, past=D.PAST_PEOPLE):
+        g = game(2)
+        s, o = spy(g, gun="plasma", veiled=False), put(g, "p1", 55, Y)
+        o.past = past
+        for i in range(60):
+            if i >= 30:
+                o.y += 0.15 if i > 30 else 0.0
+            msg = {"n": s.last + 1, "k": [D.FIRE if i >= 20 else 0], "a": [0.0]}
+            if shows is not None:
+                msg["v"] = max(0, g.field.steps + 1 - shows)
+            g.command("p2", msg)
+            g.step(D.DT)
+            if g.field.shots and not hasattr(g, "fired"):
+                g.fired = i
+                o.y = Y - 0.15 * max(0, (5 - o.r) / (13 / 30)) + 0.15 * 4  # 4 steps past the line when it is there
+        return o.hp < 100
+    assert hit(4) and not hit(None)
 
 
 def test_a_blade_kills_through_the_same_book_and_needs_a_clear_line():

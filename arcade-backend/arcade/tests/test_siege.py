@@ -170,7 +170,7 @@ def test_a_flag_is_carried_counted_dropped_and_wins():
     assert f.by is None  # still locked
     g.t = 90
     g.step(D.DT)
-    assert f.by is a and a.tags == {"no_ride", "no_cloak"} and a.cap == 5.5
+    assert f.by is a and a.tags == {"no_ride", "no_cloak"} and a.cap == 4.1
     for _ in range(30):
         g.step(D.DT)
     assert g.mode.count == pytest.approx(1, abs=0.07)

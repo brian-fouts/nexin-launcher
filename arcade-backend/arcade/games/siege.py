@@ -95,6 +95,7 @@ class Game(BaseGame):
         if s.pad is None:  # a new team: the safe area with the fewest others
             used = [self.pads.get(o.team) for o in self.soldiers.values()]
             s.pad = self.pads[s.team] = min(range(len(self.map.safe)), key=lambda i: (used.count(i), self.rng.random()))
+        s.past = D.PAST_MOST if s.pid.startswith("bot-") else D.PAST_PEOPLE
         self.field.place(s)
         self._roster()
 
@@ -301,6 +302,9 @@ class Game(BaseGame):
         first, keys, faces = msg.get("n"), msg.get("k"), msg.get("a")
         if type(first) is not int or not 0 <= first < 1 << 40 or not isinstance(keys, list) or not isinstance(faces, list):
             return
+        shows = msg.get("v")  # the step its page shows the others in as it makes the first of these inputs
+        if type(shows) is int and 0 <= shows <= self.field.steps:
+            s.shows = shows - first
         for i, (k, a) in enumerate(zip(keys[:D.HOLD_STEPS], faces)):
             if type(k) is not int or type(a) not in (int, float) or not -1e4 < a < 1e4:
                 return

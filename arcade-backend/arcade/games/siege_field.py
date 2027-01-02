@@ -11,7 +11,8 @@ from .siege_move import FIRED, THREW, aims, drive, fly, heals, lob
 from .siege_sight import SHIFT, WIDE, Grid, Sight
 from .siege_works import Built, Works
 
-HIT_PAD = D.BODY_MAX + D.SHOT_R + D.FASTEST * D.DT + 0.01
+HIT_PAD = D.BODY_MAX + D.SHOT_R + D.FASTEST_SHOT * D.DT + 0.01
+PAST_PAD = HIT_PAD + D.PAST_MOST * D.DT * D.FASTEST
 NOBODY: frozenset = frozenset()
 
 
@@ -28,6 +29,13 @@ class Body:
         self.doing = 0  # what else it shows: 2 it heals, 4 it uses a medkit, 8 it builds, 16 it is or turns invisible, 32 it looks through a scope
         self.tends = False  # whom it heals is invisible: enemies aren't shown that it heals
         self.kills = self.deaths = 0
+        self.past = D.PAST_MOST  # how many steps back a shot may meet it
+        self.trail: deque = deque(maxlen=D.PAST_MOST + 1)  # where it was after each step, the newest last
+
+    def was(self, past: int) -> tuple:
+        """Where it stood so many steps ago, or as many as anybody may look back for it."""
+        back = min(past, self.past, len(self.trail) - 1)
+        return self.trail[-1 - back] if back > 0 else (self.x, self.y)
 
     def act(self, field) -> None:
         """One step of something no player moves."""
@@ -44,6 +52,7 @@ class Soldier(Body):
         self.queue: deque = deque()  # (number, keys, facing) from the page, one used per step
         self.ack = self.last = -1  # the last input used, the last one got
         self.dry = 0  # steps without an input
+        self.shows = None  # the step its page shows the others in, less the number of the input made then
         self.owed = 0  # steps it waited for one and may still catch up on
         self.idle = 0  # steps since anything was touched
         self.may_place = 0  # the step from which it can put something down again
@@ -123,7 +132,7 @@ class Soldier(Body):
 
 
 class Shot:
-    __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "fresh", "row", "n", "p")
+    __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "fresh", "row", "n", "p", "past")
 
     def __init__(self, id_, x, y, a, w, team, by, far=False):
         c, s = math.cos(a), math.sin(a)
@@ -135,6 +144,7 @@ class Shot:
         self.row = (-1, "")  # its text for the views, and the step that is from
         self.n = by.ack if isinstance(by, Soldier) else -1  # the input it was fired on: that page shows it already
         self.p = 0  # which of the pellets of one pull of the trigger
+        self.past = 0  # how many steps ago the others were where its page shows them now
 
 
 class Lob:
@@ -199,6 +209,7 @@ class Field:
         s.fresh()
         s.alive, s.back, s.cool, s.firing, s.owed, s.hurt = True, 0.0, 0.0, 0, 0, None
         s.away, s.gaze = 0.0, s.a
+        s.trail.clear()
         self.tell("back", s.x, s.y, n=s.n)
 
     def _room(self, s: Soldier) -> list:
@@ -238,7 +249,10 @@ class Field:
                 s.back -= D.DT
                 if s.back <= 0:
                     self.place(s)
-        self.grid.rebuild([s for s in self.bodies.values() if s.alive], HIT_PAD)
+        live = [s for s in self.bodies.values() if s.alive]
+        for s in live:
+            s.trail.append((s.x, s.y))
+        self.grid.rebuild(live, HIT_PAD)
         self._veils()
         if self.works.all or self.works.gone:
             self.works.step()
@@ -309,17 +323,22 @@ class Field:
             self.tell("throw", s.x, s.y, n=s.n)
 
     def _stab(self, s: Soldier, w) -> None:
-        """A blade: the nearest enemy right before him is hit at once, far harder from behind; else what an enemy built there."""
-        mates, r = self.friends(s.team), w.reach + D.BODY_MAX
+        """A blade: the nearest enemy right before him is hit at once, far harder from behind; else what an enemy built there. As a shot, it
+        meets them where his page showed them."""
+        mates, past = self.friends(s.team), self.ago(s)
+        r = w.reach + D.BODY_MAX + past * D.DT * D.FASTEST
         self.tell("stab", s.x, s.y, n=s.n)
 
         def before(x, y):
             return abs(math.remainder(math.atan2(y - s.y, x - s.x) - s.a, math.tau)) <= D.STAB_ARC and self.clear(s.x, s.y, x, y)
-        near = [(math.hypot(o.x - s.x, o.y - s.y) - o.r, o.n, o) for o in self.grid.near(s.x - r, s.y - r, s.x + r, s.y + r)
-                if o.alive and o.team not in mates and not self.m.is_haven(o.x, o.y)]
-        for d, _, o in sorted(near, key=lambda q: q[:2]):
-            if d <= w.reach and before(o.x, o.y):
-                back = abs(math.remainder(math.atan2(s.y - o.y, s.x - o.x) - o.a - math.pi, math.tau)) <= D.BACK_ARC
+        near = []
+        for o in self.grid.near(s.x - r, s.y - r, s.x + r, s.y + r):
+            if o.alive and o.team not in mates and not self.m.is_haven(o.x, o.y):
+                x, y = o.was(past)
+                near.append((math.hypot(x - s.x, y - s.y) - o.r, o.n, o, x, y))
+        for d, _, o, x, y in sorted(near, key=lambda q: q[:2]):
+            if d <= w.reach and before(x, y):
+                back = abs(math.remainder(math.atan2(s.y - y, s.x - x) - o.a - math.pi, math.tau)) <= D.BACK_ARC
                 if self.harm(o, w.behind if back else w.damage, s.a, s, o.x, o.y):
                     self.fallen.append((o, s, w.n))
                 return
@@ -409,6 +428,10 @@ class Field:
         n = max(1, math.ceil(math.hypot(dx, dy) * 8))
         return not any(m.at(math.floor(x + dx * i / n), math.floor(y + dy * i / n)) == WALL for i in range(n + 1))
 
+    def ago(self, s: Soldier) -> int:
+        """How many steps ago the others were where his page shows them now."""
+        return max(0, min(D.PAST_MOST, self.steps - s.shows - s.ack)) if s.shows is not None and s.ack >= 0 else 0
+
     def shoot(self, x, y, a, w, team, by, pellet=0, own=True, far=False):
         """`own`: `by` pulled the trigger himself; else his turret did."""
         if len(self.shots) >= self.shots_max():
@@ -418,11 +441,13 @@ class Field:
         q.p = pellet
         if not own:
             q.n = -1
+        else:
+            q.past = self.ago(by)
         self.shots.append(q)
 
     def _fly(self) -> list:
         live, dead, m, reach, posts, rocket = [], [], self.m, self.grid.reach, self.works.posts, D.TURRET_ROCKET.n
-        keep, n = live.append, 0
+        keep, n, near = live.append, 0, self.grid.near
         if self.spent:
             self.spent = [q for q in self.spent if self._on(q)]
         for q in self.shots:
@@ -431,7 +456,10 @@ class Field:
             q.left -= 1
             bent = vx != q.vx or vy != q.vy
             k = (int(y0) >> SHIFT) * WIDE + (int(x0) >> SHIFT)
-            bodies = reach.get(k) if q.w.n != rocket else None  # a turret's rocket flies past people
+            if q.past:  # they may have gone on a few metres since
+                bodies = near(x0 - PAST_PAD, y0 - PAST_PAD, x0 + PAST_PAD, y0 + PAST_PAD)
+            else:
+                bodies = reach.get(k) if q.w.n != rocket else None  # a turret's rocket flies past people
             if posts and k in posts:
                 bodies = [*(bodies or ()), *posts[k]]
             if bodies:
@@ -486,11 +514,12 @@ class Field:
         """The first enemy on this line, or None. The shot ends there."""
         dx, dy = x1 - x0, y1 - y0
         ll = dx * dx + dy * dy
-        best, who, mates = 2.0, None, self.friends(q.team)
+        best, who, mates, past = 2.0, None, self.friends(q.team), q.past
         for s in bodies:
             if s.team in mates or not s.alive:
                 continue
-            fx, fy, r = s.x - x0, s.y - y0, s.r + D.SHOT_R
+            sx, sy = s.was(past) if past and type(s) is not Built else (s.x, s.y)  # where it stood when who fired saw it
+            fx, fy, r = sx - x0, sy - y0, s.r + D.SHOT_R
             t = (fx * dx + fy * dy) / ll if ll else 0.0
             t = 0.0 if t < 0 else 1.0 if t > 1 else t
             ex, ey = fx - dx * t, fy - dy * t

@@ -9,11 +9,12 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
       energy (1/100), steps until it refills, run dry, ms until the gun can fire, steps until it is up again after a sprint, the speed you
       may not pass (cm/s, 0: none), the safe area you come back in (-1: any), weapon in hand, rounds kept for it (-1: endless), grenades,
       medkits, steps the medkit still works, weight (10 g), money, what your tool can do (1 heal a teammate, 2 you, 3 build or repair), steps until the next
-      grenade, steps the gun still counts as firing, ms the guns put away still wait, then an infiltrator's steps: how far the scope is up, how
-      far he is invisible, how long he is still shown, how long he has aimed]: all that siege_move.drive needs to go on from here
+      grenade, steps the gun still counts as firing, ms the guns put away still wait, top speed (cm/s), then an infiltrator's steps: how far the
+      scope is up, how far he is invisible, how long he is still shown, how long he has aimed]: all that siege_move.drive needs to go on from here
   w   what you have, when it changed: see siege_gear.Pack.told;  p: money for deeds, once: [what for, how much]
   t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, doing, health]; look: class + 8 x weapon + 128 x (armour + 1);
-      doing: 1 shooting, 2 healing, 4 a medkit, 8 building, 16 invisible or turning so, 32 looking through a scope
+      doing: 1 shooting, 2 healing, 4 a medkit, 8 building, 16 invisible or turning so, 32 looking through a scope,
+      64 (an enemy) only a sensor of yours finds him: as with one who turned invisible, he is gone from the page at once when he is told of no more
   e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen.
       An invisible one isn't here, nor in anything else of this (V5), unless a sensor of your side finds him: then as anybody else
   h   a shimmer close before you: [a number, new each time, x, y to half a metre, how strong: 1 to 3]. Nothing tells who it is, or that it was there before
@@ -90,7 +91,7 @@ class Views:
                 row, doing = f"[{s.n},{s.x * 100:.0f},{s.y * 100:.0f},{s.a * 100:.0f},{s.look},", s.doing if s.firing <= 0 else s.doing | 1
                 own.append((s.team, s.n, f"{row}{doing},{s.hp:.0f}]"))
                 if s.veiled:  # only who found him gets this: he stands there like anybody
-                    doing &= ~16
+                    doing = doing & ~16 | 64
                 elif doing & 2 and s.tends:
                     doing &= ~2
                 enemy[s.n] = f"{row}{doing}]"
@@ -117,7 +118,7 @@ class Views:
                    f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{max(0, me.back) * D.TICK:.0f},'
                    f'{me.energy * 100:.0f},{me.rest},{1 if me.tired else 0},{int(max(0, me.cool) * 1000)},{me.up},'
                    f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad},{me.w.n},{me.spare},{me.grenades},{me.pack.kits},{me.kitting},'
-                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)},{me.scope},{me.veil},{me.shown},{me.aim}]')
+                   f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)},{me.j.top * 100:.0f},{me.scope},{me.veil},{me.shown},{me.aim}]')
         if v.pack != me.pack.v:
             v.pack = me.pack.v
             me.stow()

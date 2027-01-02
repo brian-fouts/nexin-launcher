@@ -19,5 +19,5 @@ export function man(x: number, y: number, job: JobName = "rifleman", o: Partial<
 /** His `me` row. */
 export const row = (s: Driven, o: { alive?: number; health?: number; kg?: number; money?: number; kits?: number } = {}): number[] =>
   [7, o.alive ?? 1, s.x * 1000, s.y * 1000, s.vx * 1000, s.vy * 1000, 0, o.health ?? 100, s.ammo, s.reload, 0, s.energy * 100, s.rest, s.tired ? 1 : 0, Math.floor(Math.max(0, s.cool) * 1000), s.up, s.cap * 100, -1,
-    s.w.n, s.spare, s.grenades, o.kits ?? 0, 0, (o.kg ?? 16) * 100, o.money ?? 400, s.heal, s.thrown, s.firing, Math.floor(Math.max(0, s.away) * 1000), s.scope, s.veil, s.shown, s.aim].map(Math.round);
+    s.w.n, s.spare, s.grenades, o.kits ?? 0, 0, (o.kg ?? 16) * 100, o.money ?? 400, s.heal, s.thrown, s.firing, Math.floor(Math.max(0, s.away) * 1000), s.top * 100, s.scope, s.veil, s.shown, s.aim].map(Math.round);
 export const told = (s: Driven): any[] => [1, 0, s.hold, s.guns.map((g) => [...g]), []];

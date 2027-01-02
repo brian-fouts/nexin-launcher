@@ -167,7 +167,13 @@ Round trip to the live site: about 185 ms [M, `docs/arcade/skimmer-skirmish.md:1
 P1 Your soldier moves at once and is corrected from the last input the server used, at most 15 steps back. Momentum, weight and walls are in the shared step. A file of recorded runs must give the same result in Python and TypeScript (as Tanks and Skimmer do).
 P2 **One timeline** (Nebula P1, `docs/tech/nexin-nebula.md`): other soldiers and all shots are drawn at the moment your own soldier is at, moved on by
    at most 250 ms. Without it a shot you dodge on screen still hits you. A strafing enemy who reverses will be drawn wrongly for a moment: limit 0.5 m at 200 ms.
-P3 Your own shot leaves the muzzle at once and takes over the server's shot by number. The server alone decides hits; it doesn't rewind time.
+P3 Your own shot leaves the muzzle at once and takes over the server's shot by number. The server alone decides hits.
+P3a **Others move smoothly (2027-01-02; replaces carrying them on, P2).** The owner saw enemies skip. Carried on by 7 steps, a guess was up to
+3 m wrong at every turn: 16 skips a second for each visible enemy at 190 ms, and the aim hardly gained (1.0 m off instead of 1.26 m). Now the
+page shows others where they really were, 3 steps behind the newest update (`Others.clock`): 0.04 skips a second. It sends that step as `v`
+with its inputs, and the server checks that person's shots against where the others stood then: at most 15 steps back for bots and creatures,
+4 (0.13 s) for people, so that a sidestep still saves them. At a high ping a shot at a moving person can therefore look like a hit and miss. Turrets' and
+other people's shots aren't looked back for. Nothing about whom you may see changed.
 P4 **Dodging, for the balance numbers:** flight time at normal fighting range must be at least `0.25 s reaction + 0.2 s round trip + 0.07 s update gap + time to strafe one body width`. With 0.2 s for the last: **0.72 s**, so at 12 m a bullet may fly at most about 17 m/s.
    Up and down the screen shots come from 8 m at most, so the balance numbers set every bullet to **11 m/s**.
 P5 Bounces are worked out the same way on both sides; the shared fixture covers corners, doorways, glancing hits and 3 bounces. An unpredicted barricade or vehicle ends the drawn shot by the server's word.
@@ -279,11 +285,13 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 - **Who is hidden** is asked in one place, `Field.hides(body, teams)`: rows, shimmer, turrets, bots, and what may be put down where he stands. `Field._veils` works out once a step who is found by a sensor and who could notice a
   shimmer; it does nothing in a match without infiltrators. The way a soldier looks for a shimmer turns 8 rad/s at most (V6).
 - **Invisible, scope and aiming are part of the shared step** (`siege_move.py`, `siegeMoveLogic.ts`, same fixture), so his own page shows them at once.
-- **On the wire:** `h` is shimmers, `[number, x, y, strength]`, a new number each time one appears. `me` has four more numbers (scope, invisible, still shown, aimed, in steps), `w` one more count (sensors), `doing` two more bits (16
-  turning invisible, 32 scope up). An enemy medic's healing bit is left out while his patient is invisible. Event `stab` has the place and who did it. From the page: bits 2048 (wants to be invisible) and 4096 (wants the scope), and `o`,
+- **On the wire:** `h` is shimmers, `[number, x, y, strength]`, a new number each time one appears. `me` has four more numbers after the top speed (scope, invisible, still shown, aimed, in steps), `w` one more count (sensors), `doing` three more bits (16
+  turning invisible, 32 scope up, 64 an enemy only a sensor finds). An enemy medic's healing bit is left out while his patient is invisible. Event `stab` has the place and who did it. From the page: bits 2048 (wants to be invisible) and 4096 (wants the scope), and `o`,
   the metres the view should go out.
 - **The scope (V10):** the box stays as large and moves; `siege_sight.Far` works out each line of sight when it is first asked for and keeps 40 places, 10 KB each. A hit on himself is always told.
-- **The live release's updates:** `siegeLive.fixture.json` holds 9 s of step 5's server, an engineer with a turret. **Record it again before the next change.**
+- **Look-back.** The blade and the plasma bolt meet others where the attacker's page showed them (`Field.ago`, `Body.was`), as every shot does: 4 steps for people. Nothing of it is told to a page; the leak tests send `v` throughout.
+- **Vanishing (page).** Others are shown 3 steps late and walk on a little when updates miss. Not one who was turning invisible (16) or whom only a sensor found (64): when a message leaves him out he is gone at once, where the last one had him.
+- **The live release's updates:** `siegeLive.fixture.json` holds 9 s of main's server at 7593d2ee (slower running, `v`), an engineer with a turret. **Record it again before the next change.**
 - **Cost.** Step 5's table below says 32 people, but a match seats 24: it was 24 soldiers and 8 pages without one. Measured anew with a real 32 (the cap lifted in the measuring script only), processor time, median / 95%, step 5 to step 6:
   a step 0.67 / 1.21 to 0.79 / 1.30 ms, all views 2.44 / 3.81 to 2.75 / 4.05 ms, an update 726 / 1432 to 735 / 1441 bytes. With 16 bots besides: 1.22 / 2.11 to 1.54 / 2.36, 2.78 / 4.27 to 3.33 / 4.70, 894 / 1617 to 903 / 1626. Ten of the 32
   invisible, six sensors and eight scopes up cost less: 0.71 / 1.15, 1.77 / 2.53, 473 / 874. All on this Mac while other work ran on it. **Not measured on a Pi.**

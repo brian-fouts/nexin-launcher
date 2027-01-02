@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error node types are not installed; vitest runs in node
 import { readFileSync } from "node:fs";
-import { JOB_NAMES, SETS, cards, inWords, looks, priceOf, slowWord, weightLine } from "./siegeGear";
+import { TOPS } from "../art/siegeSoldierMotion";
+import { JOBS, JOB_NAMES, SETS, cards, inWords, looks, priceOf, slowWord, weightLine } from "./siegeGear";
 import { stock } from "./siegeStock.fixture";
 
 describe("what you have and what the shop sells", () => {
+  it("runs as fast as the animation thinks: a sprint is what goes beyond it", () => { for (const k of JOB_NAMES) expect(TOPS[k], k).toBe(JOBS[k].top); });
   it("weighs the start kits as the numbers say", () => { expect(JOB_NAMES.map((k) => stock(k).kg)).toEqual([16, 31, 17, 25, 10]); });
   it("sets everybody up with one click and the money of the start, and never over the limit", () => {
     for (const k of JOB_NAMES) { const p = stock(k), r = p.ready()!; expect(r.name).toBe("Ready to go"); expect(r.price, k).toBeLessThanOrEqual(p.money); expect(r.price).toBe(r.keys.reduce((s, q) => s + priceOf(q), 0)); expect(SETS[k][0][0]).toBe(r.name); }

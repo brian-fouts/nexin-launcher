@@ -152,7 +152,7 @@ def test_a_sprint_is_fast_and_ends_when_the_energy_does():
     g = game(1)
     s = put(g, "p1", 29, 31.5)
     hold(g, "p1", D.FWD | D.SPRINT, 0.0, 20)
-    assert s.vx == pytest.approx(8.1)
+    assert s.vx == pytest.approx(D.JOBS["rifleman"].top * D.SPRINT_X)
     steps = 0
     while not s.tired:
         s.x = 29.0
@@ -161,7 +161,7 @@ def test_a_sprint_is_fast_and_ends_when_the_energy_does():
     assert (steps + 20) * D.DT == pytest.approx(5, abs=0.1)
     s.x = 29.0
     hold(g, "p1", D.FWD | D.SPRINT, 0.0, 10)
-    assert s.vx == pytest.approx(6.0, abs=0.01)
+    assert s.vx == pytest.approx(D.JOBS["rifleman"].top, abs=0.01)
     hold(g, "p1", 0, 0.0, 30 + 48)
     assert s.energy >= 20 and not s.tired
 
@@ -187,10 +187,10 @@ def test_the_gun_is_up_a_moment_after_a_sprint():
 def test_who_carries_the_flag_cannot_sprint():
     g = game(1)
     s = put(g, "p1", 29, 31.5)
-    s.cap = 5.5
+    s.cap = 4.1
     hold(g, "p1", D.FWD | D.SPRINT, 0.0, 20)
-    assert s.vx == pytest.approx(5.5) and s.energy == D.ENERGY
-    assert told(g, "p1")["me"][16] == 550
+    assert s.vx == pytest.approx(4.1) and s.energy == D.ENERGY
+    assert told(g, "p1")["me"][16] == 410
 
 
 def test_reloading():

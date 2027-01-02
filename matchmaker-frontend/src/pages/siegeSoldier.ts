@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { AnimFsm } from './animGraph'
 import { ARMS, BODY, CLIPS } from './siegeSoldierGraph'
 import { ARM_NAMES, GUN_ART, PUMP_S, STAB_S, START_ARMOUR, START_GUN, THROW_S, type ArmName, type GunName, type SoldierClass, type ToolName } from './siegeArtGuns'
-import { CLIP_INFO, GAITS, SoldierMotion, smooth, wrap, type Burden } from './siegeSoldierMotion'
+import { CLIP_INFO, GAITS, SoldierMotion, TOPS, smooth, wrap, type Burden } from './siegeSoldierMotion'
 
 /** rad his head leans to the left beside a launcher; how high the tube's middle is over the grip; how far it stays from the middle of his head */
 const TILT = 0.2, TUBE_Y = 0.16, CLEAR = 0.318, LIFT = 0.12, DIP = 0.2, AHEAD = 0.1
@@ -271,6 +271,7 @@ export class SiegeSoldier {
   setTeam(enemy: boolean): void { this.foe = enemy; this.near.material = this.far.material = enemy ? this.kit.enemy : this.kit.own }
   /** His class, the gun he carries and the armour he wears: what he starts with, unless told. */
   setKit(cls: SoldierClass, gun: GunName = START_GUN[cls], armour: 0 | 1 | 2 = START_ARMOUR[cls]): void {
+    this.motion.top = TOPS[cls]
     if (cls !== this.cls || armour !== this.armour) { this.cls = cls; this.armour = armour; this.near.geometry = this.kit.worn.near[armour]; this.far.geometry = this.kit.worn.far[armour]; this.setTeam(this.foe) }
     this.gunName = gun; this.hold(gun)
   }

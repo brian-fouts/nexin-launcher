@@ -40,19 +40,23 @@ Sized for version 1 (24 people, up to 40 soldiers with bots) and checked at 50.
 - Soldiers in an average view (`soldiers x 840 / 10,000`): 2 with 24, 3.4 with 40, 4.2 with 50. The flag on everyone's map pulls small matches together.
 
 ## 2. Movement and energy
+**25% slower since 2027-01-02** (owner, after playing: "move speed is too fast"). Times and distances further down that were worked out with a
+rifleman at 6 m/s are a third longer on foot: safe area to centre 9.6 s, a heavy 12.5 s. A sidestep takes 0.19 s instead of 0.17, so the safe
+distance from a rifle grows by 0.3 m. Who carries a flag runs 4.1 m/s.
+
 | Class | Top speed, m/s | Sprint (forward only) | Health |
 |---|---|---|---|
-| Rifleman | 6.0 | 8.1 | 100 |
-| Heavy | 4.8 (3.4 while firing the machine gun) | 6.5 | 130 |
-| Medic | 6.2 | 8.4 | 100 |
-| Engineer | 5.6 | 7.6 | 100 |
-| Infiltrator | 6.6 | 8.9 | 90 |
+| Rifleman | 4.5 | 6.1 | 100 |
+| Heavy | 3.6 (2.55 while firing the machine gun) | 4.9 | 130 |
+| Medic | 4.65 | 6.3 | 100 |
+| Engineer | 4.2 | 5.7 | 100 |
+| Infiltrator | 4.95 | 6.7 | 90 |
 
 - Strafing and diagonals: full speed. Backwards: 75%.
-- **Keys down:** `A = 6 x top speed` (rifleman 36 m/s²), full speed after 0.17 s.
-- **Keys up:** `v(t) = v0 x e^(-3t)`, 0 below 5% of top speed: `ln(20) / 3` = **1.0 s** to stop for every class, coasting 1.9 m.
+- **Keys down:** `A = 6 x top speed` (rifleman 27 m/s²), full speed after 0.17 s.
+- **Keys up:** `v(t) = v0 x e^(-3t)`, 0 below 5% of top speed: `ln(20) / 3` = **1.0 s** to stop for every class, coasting 1.4 m.
 - **Opposite key:** stopped after 0.17 s, full speed the other way after 0.33 s: six times sooner than letting go.
-- **Energy: 100.** Sprint costs 20/s (5 s, 40 m). Refill 12.5/s, from 1 s after the last use (empty to full 9 s). No shooting while sprinting; the gun is
+- **Energy: 100.** Sprint costs 20/s (5 s, 30 m). Refill 12.5/s, from 1 s after the last use (empty to full 9 s). No shooting while sprinting; the gun is
   up again after 0.2 s. Strafing costs nothing.
 
 ## 3. Dodging
@@ -204,10 +208,10 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - It can turn away from a rocket only from about 10 m on, and can't go into the halls where a flag is best held. So it opens the ground around a base but doesn't win alone.
 
 ## 8. Infiltrator
-- **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 66 m) and 5/s standing still (20 s). Using the scope ends it.
+- **Turning invisible** needs 20 energy and takes 0.5 s. It drains 10/s moving (10 s, 49 m) and 5/s standing still (20 s). Using the scope ends it.
 - **Shown** for 2 s after attacking, 1 s after being hit. **Shimmer:** within 6 m, in the front half, in sight. **Sensor:** 7.5 m.
-- **Head on:** from 6 m to blade reach takes `4.8 / 6.6` = 0.73 s, less the 0.2 s the server waits before showing it: 0.53 s, just the 0.52 s a watcher needs. From behind there is no warning.
-- **Against a sensor:** `(7.5 - 1.2) / 6.6` = 0.95 s in full view before reaching someone beside it: enough to turn and shoot.
+- **Head on:** from 6 m to blade reach takes `4.8 / 4.95` = 0.97 s, less the 0.2 s the server waits before showing it: 0.77 s, and a watcher needs 0.52 s: since everybody runs slower he can answer. From behind there is no warning.
+- **Against a sensor:** `(7.5 - 1.2) / 4.95` = 1.27 s in full view before reaching someone beside it: enough to turn and shoot.
 - **As built (step 6):** all numbers as here. The blade reaches 1.2 m from his middle to the other's edge, within 60° of where he points; "behind" is within 60° of straight behind. First ready-made set: 2 grenades and a medkit (100), then the
   plasma sniper (500): exactly 22 kg.
 - Crossing a rifle's whole reach unseen costs 1.6 s, a sixth of the bar. The way out costs the rest.
@@ -294,7 +298,7 @@ Duel value: `(hit chance x damage per second x share let through / health)` of t
 - **Strafing when overloaded** slows more than speed does (`m²` on acceleration): with speed alone you could still dodge at 25% over.
 - **Reach up and down** ends at 8 m for every weapon but the sniper, so that whoever shoots you is on your screen.
 - **Used ammo:** the start kit's ammo comes back free at respawn, so nobody is ever unarmed or broke. Bought ammo and grenades stay used.
-- **Carrier:** top speed 5.5, no sprint. **Flag:** unlocks at 0:20 (1:30 before the shop was built). **Time limit:** holding the flag at 20:00 counts only after 10 s. Reasons in section 9.
+- **Carrier:** top speed 4.1, no sprint. **Flag:** unlocks at 0:20 (1:30 before the shop was built). **Time limit:** holding the flag at 20:00 counts only after 10 s. Reasons in section 9.
 - **Safe area:** four places instead of one, against camping and long walks. **Money:** steady pay added to the list of deeds.
 - **Vehicles** can't enter halls (sill), or a car beside the flag would decide the match. **Team-mates' shots** don't hurt (section 4).
 

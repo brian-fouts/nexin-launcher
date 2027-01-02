@@ -146,7 +146,7 @@ class Works:
 
     def _posts(self):
         self.posts = {}
-        pad = D.POST_R + D.SHOT_R + D.FASTEST * D.DT + 0.01
+        pad = D.POST_R + D.SHOT_R + D.FASTEST_SHOT * D.DT + 0.01
         for b in self.all.values():
             if b.b.cells == 1:
                 for j in range(int(b.y - pad) >> SHIFT, (int(b.y + pad) >> SHIFT) + 1):

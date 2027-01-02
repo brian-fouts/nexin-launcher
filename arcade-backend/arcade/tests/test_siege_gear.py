@@ -58,7 +58,7 @@ def test_over_the_limit_is_clearly_slower_and_far_over_it_nobody_moves():
         x, y = s.x, s.y
         hold(g, "p1", D.LEFT, 1.5707963, 20)  # along the camp, x up
         ran.append(abs(s.x - x) + abs(s.y - y))
-    assert ran[0] > 3 and 0 < ran[1] < ran[0] / 2 and ran[2] == 0
+    assert ran[0] > 2.5 and 0 < ran[1] < ran[0] / 2 and ran[2] == 0
 
 
 # ------------------------------------------------------------------ buying

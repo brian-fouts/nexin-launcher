@@ -63,6 +63,8 @@ export type Foot = {
 }
 const foot = (): Foot => ({ planted: true, x: 0, z: 0, h: 0, yaw: 0, at: 0, u: 1, dur: 0.2, ox: 0, oz: 0, oyaw: 0, lift: 0, forced: false, qx: 0, qz: 0 })
 
+/** Every class's top speed, m/s (the game's: siegeGear.json; siegeGear.test.ts compares them). */
+export const TOPS = { rifleman: 4.5, heavy: 3.6, medic: 4.65, engineer: 4.2, infiltrator: 4.95 } as const
 export type MotionState = 'idle' | 'turn' | 'strain' | 'move' | 'brake' | 'reverse' | 'sprint'
 
 export class SoldierMotion {
@@ -87,6 +89,8 @@ export class SoldierMotion {
   readonly left = foot()
   readonly right = foot()
   speed = 0
+  /** how fast his class runs, m/s: a sprint is what goes beyond it */
+  top: number = TOPS.rifleman
   ax = 0; az = 0
   private x = 0; private z = 0; private vx = 0; private vz = 0
   private sx = 0; private sz = 0 // the move in the body's frame (left +x, forward +z), smoothed
@@ -125,7 +129,7 @@ export class SoldierMotion {
     const go = was ? s > STAND : s > STAND * 1.5
     let twist = wrap(aim - this.body)
     if (Math.abs(twist) > TWIST_MAX) { this.body = wrap(this.body + Math.sign(twist) * Math.min(Math.abs(twist) - TWIST_MAX, WHIP * dt)); twist = wrap(aim - this.body) }
-    if (go) this.state = this.revT < 0.3 ? 'reverse' : sprint && s > 5 ? 'sprint' : along < -0.9 && s < 7.5 && a < 24 ? 'brake' : 'move'
+    if (go) this.state = this.revT < 0.3 ? 'reverse' : sprint && s > 1.05 * this.top ? 'sprint' : along < -0.9 && s < 1.25 * this.top && a < 4 * this.top ? 'brake' : 'move'
     else if (this.state === 'turn' ? Math.abs(twist) > 0.1 : Math.abs(twist) > TURN_AT) this.state = 'turn'
     else this.state = 'idle'
     if (strain && !go) this.state = 'strain'
@@ -163,7 +167,7 @@ export class SoldierMotion {
     t.fill(0)
     if (go) {
       const deg = ((Math.atan2(-this.sx, this.sz) * 180) / Math.PI + 360) % 360, run = smooth(Math.max(m, this.speed * 0.8), 1.3, 3.6)
-      const sp = sprint ? smooth(this.speed, 5.5, 7) * Math.max(0, Math.cos((deg * Math.PI) / 180)) : 0
+      const sp = sprint ? smooth(this.speed, 1.05 * this.top, 1.25 * this.top) * Math.max(0, Math.cos((deg * Math.PI) / 180)) : 0
       ring(RING, deg, run * (1 - sp)); ring(WALK_RING, deg, (1 - run) * (1 - sp)); t[GI.sprint] += sp
     }
     let sum = 0
@@ -251,7 +255,7 @@ function ring(r: readonly (readonly [number, string])[], deg: number, w: number)
 
 /** The preview's (and a test's) soldier body: the numbers doc's movement, so the art is judged on the game's own feel
  *  (docs/arcade/nexin-siege-balance.md section 2). Moves at most MOVE.top, backwards 75%. */
-export const MOVE = { top: 6, back: 0.75, sprint: 8.1, accel: 36, coast: 3, stop: 0.05 } as const
+export const MOVE = { top: 4.5, back: 0.75, sprint: 6.075, accel: 27, coast: 3, stop: 0.05 } as const
 export function walkStep(p: { x: number; z: number; vx: number; vz: number }, dt: number, ix: number, iz: number, aim: number, top: number = MOVE.top): void {
   const m = Math.hypot(ix, iz)
   if (m < 0.01) {

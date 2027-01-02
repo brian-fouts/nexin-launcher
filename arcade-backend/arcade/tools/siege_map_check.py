@@ -18,7 +18,7 @@ TURRET, RIFLE = (D.TURRET_GUN.reach, D.BUILDS["turret-gun"].up), (D.WEAPONS["rif
 WALK = (OPEN, SILL)
 
 
-def seconds(metres: float, top: float = 6.0) -> float:
+def seconds(metres: float, top: float = 4.5) -> float:
     """Running that far: sprinting until the energy is gone."""
     fast = SPRINT * top * SPRINT_S
     return metres / (SPRINT * top) if metres <= fast else SPRINT_S + (metres - fast) / top

@@ -1,6 +1,6 @@
 # Nexin Siege (DRAFT)
 
-Status: **steps 1 to 4 are live (2027-01-02); step 5, the engineer, is being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
+Status: **steps 1 to 5 are live (2027-01-02); step 6, the infiltrator, is being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
 *proposal* are ours and stand until the owner says otherwise. Build steps: [Plan v1](#plan-v1).
 
 | Part | Where |
@@ -108,6 +108,11 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, carried weight:
   > "you can buy weapons, armor, consumables, etc. going over the weight limit for your class will cause you to move
   > considerably slower. exceed it by too much and you cant move at all"
+- 2027-01-02, after playing step 5:
+  > "move speed is too fast. and enemies are skipping around too much. feels very laggy"
+- 2027-01-02, two kinds of weapons:
+  > "there are 2 basic types of weapons: ballistic and energy. ballistic has ammo that you have to purchase. energy does
+  > not have ammo, but you do have to have an energy core which takes up some extra weight capacity"
 - 2027-01-02, last questions 1/3, holding a flag:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
 - 2027-01-02, last questions 2/3, catching an infiltrator:
@@ -284,6 +289,18 @@ our *proposal*:
   - the carrier can't sprint and is a little slower than most soldiers.
 - The carrier can still shoot, and the flag weighs nothing (*default*).
 
+## Rules: ballistic and energy weapons
+
+Owner 2027-01-02. Not built yet; comes after the fix for speed and skipping enemies.
+
+- **Ballistic** (rifles, submachine gun, shotgun, machine gun, rockets): uses ammo that you buy. Ammo has a price and a weight.
+- **Energy** (plasma): no ammo, ever. It only works while you carry an **energy core**, which takes up weight. One core
+  serves every energy weapon you carry (*default*).
+- So ballistic costs money again and again, and energy costs carrying capacity all the time.
+- This replaces the free magazines on coming back and in a safe area. The start kit brings its first magazines once, at the start of the
+  match (*default*). The pistol stays endless, so nobody is ever without a gun (*default*).
+- Limits for energy weapons other than weight, such as heat or a slow rate of fire: game-designer, with the core's weight and price.
+
 ## Rules: carried weight
 
 - Everything you buy and carry has a weight in kg: weapons, armour, ammo, grenades, consumables and turret parts.
@@ -371,7 +388,7 @@ None of these holds up the first steps.
 | 2 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
 | 3 | **How many bots?** | taken 2027-01-02: bots fill up to 12 soldiers, in their own teams of 2 or 3, never in yours; the host picks 0 to 24 and how good they are (easy, normal, hard) | when he has played |
 | 4 | **Lobby:** 4 squads of 3 for 12 people; with 20 or more we need more squads | as it is; who joins a running match plays alone | step 8 |
-| 5 | **Ammo** | taken 2027-01-02: magazines run out, the pistol never does. Every gun you carry, bought ones too, gets its first magazines back for nothing when you come back and in a safe area. Extra ones cost money and stay used | when he has played |
+| 5 | **Ammo** | **changed by the owner 2027-01-02: ballistic ammo is bought, see Rules: ballistic and energy weapons.** Until that is built, as taken 2027-01-02: magazines run out, the pistol never does. Every gun you carry, bought ones too, gets its first magazines back for nothing when you come back and in a safe area. Extra ones cost money and stay used | when he has played |
 | 6 | **Safe areas** | nobody shoots in or out, you heal 25 a second, and keys 1 to 4 pick where you come back | when he has played |
 | 7 | **Sprint** | straight ahead only, 35% faster, 5 s of energy, no shooting, not with the flag | when he has played |
 | 8 | **Somebody's connection drops** | the soldier stands still for 10 s and is then gone; whoever comes back gets the same team and score; nobody else, bots included, gets into that team meanwhile | when he has played |

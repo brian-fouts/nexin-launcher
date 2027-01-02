@@ -99,7 +99,7 @@ def test_a_shot_hurts_no_teammate_and_the_machine_gun_slows_who_fires_it():
     o = put(g, "p2", 49, 56.5)
     x = s.x
     hold(g, "p1", D.FIRE | D.LEFT, 0.0, 15)
-    assert o.hp == 100 and x == pytest.approx(s.x) and math.hypot(s.vx, s.vy) == pytest.approx(3.4, abs=0.05)
+    assert o.hp == 100 and x == pytest.approx(s.x) and math.hypot(s.vx, s.vy) == pytest.approx(2.55, abs=0.05)
 
 
 # ------------------------------------------------------------------ grenades and rockets
@@ -257,7 +257,7 @@ def test_alone_he_heals_himself_half_as_fast_and_slowly_on_his_feet():
     g, s = medic(1, (0,))
     s.hp = 50.0
     hold(g, "p1", D.HEAL | D.RIGHT, 0.0, 15)
-    assert s.hp == pytest.approx(52, abs=0.3) and math.hypot(s.vx, s.vy) == pytest.approx(6.2 * 0.6, abs=0.05)
+    assert s.hp == pytest.approx(52, abs=0.3) and math.hypot(s.vx, s.vy) == pytest.approx(D.JOBS["medic"].top * 0.6, abs=0.05)
 
 
 def test_three_medics_heal_one_no_faster_than_twelve_a_second():

@@ -14,6 +14,9 @@ QUEUE_MAX = 6  # inputs waiting; older ones are dropped
 HOLD_STEPS = 15  # no input came: the last keys count on for this long (tech P1), then the soldier stands still
 WAIT_STEPS = 6  # ... but for the first of them it waits, and walks the late inputs two a step when they are here
 SPARE = 2  # inputs kept in hand against a wobbly line
+# A page shows the others a moment late, where they really were, and says which moment. Its shots meet them as it saw them, at most this many
+# steps back: bots and creatures, and people, who must still be able to sidestep what they see coming
+PAST_MOST, PAST_PEOPLE = 15, 4
 
 # movement (balance 2)
 ACCEL = 6.0  # times the top speed, a second
@@ -181,11 +184,11 @@ ITEMS = {
     "medkit": Item("Medkit", 1, 40, "F: 40 health"),
 }
 JOBS = {
-    "rifleman": Job(1, "Rifleman", 6.0, 100, 0.4, 35, "rifle", "vest", grenades=2, line="Fast and good at everything. Best alone"),
-    "heavy": Job(2, "Heavy", 4.8, 130, 0.5, 50, "hmg", "combat", line="Slow and tough. Machine gun, rockets"),
-    "medic": Job(3, "Medic", 6.2, 100, 0.4, 30, "smg", "vest", kits=2, tool=3, line="Hold E to heal a teammate beside you, or yourself"),
-    "engineer": Job(4, "Engineer", 5.6, 100, 0.4, 35, "smg", "vest", tool=3, builds=1, line="T puts down a turret, hold E to build it. Holds a room"),
-    "infiltrator": Job(5, "Infiltrator", 6.6, 90, 0.4, 22, "smg", "", cloak=3, extra=("blade",), line="E makes you invisible. Blade from behind, or snipe"),
+    "rifleman": Job(1, "Rifleman", 4.5, 100, 0.4, 35, "rifle", "vest", grenades=2, line="Fast and good at everything. Best alone"),
+    "heavy": Job(2, "Heavy", 3.6, 130, 0.5, 50, "hmg", "combat", line="Slow and tough. Machine gun, rockets"),
+    "medic": Job(3, "Medic", 4.65, 100, 0.4, 30, "smg", "vest", kits=2, tool=3, line="Hold E to heal a teammate beside you, or yourself"),
+    "engineer": Job(4, "Engineer", 4.2, 100, 0.4, 35, "smg", "vest", tool=3, builds=1, line="T puts down a turret, hold E to build it. Holds a room"),
+    "infiltrator": Job(5, "Infiltrator", 4.95, 90, 0.4, 22, "smg", "", cloak=3, extra=("blade",), line="E makes you invisible. Blade from behind, or snipe"),
 }
 STACK_MAX = 12  # of one thing you can have
 # What the shop puts together for each class, one after the other: what it would buy next with one click. Nobody is over the limit with all of it.
@@ -205,11 +208,12 @@ FLAG_TAKEN, FLAG_AGAIN_S = 50, 60  # a flag that others had, at most so often
 HOLDS, HOLDS_NEAR, NEAR_M = 2, 1, 20  # a second while you carry a flag, and for teammates so near to it
 HEALED = 0.8  # for each health of a teammate that an enemy had taken
 BODY_MAX = max(j.r for j in JOBS.values())
+FASTEST = max(j.top for j in JOBS.values()) * SPRINT_X
 
 # what engineers build (balance 7)
 TURRET_GUN = Weapon(3, 8, 5, 11, 10, 1, 1 << 30, 0.0, name="Gun turret")
 TURRET_ROCKET = Weapon(10, 200, 0.4, 10, 13, 0, 1 << 30, 0.0, name="Rocket turret", built=1.0)
-FASTEST = max(w.speed for w in (*WEAPONS.values(), TURRET_GUN, TURRET_ROCKET))  # m/s
+FASTEST_SHOT = max(w.speed for w in (*WEAPONS.values(), TURRET_GUN, TURRET_ROCKET))  # m/s
 TURRET_LOCK, TURRET_LOOK = 0.5, 6  # s to lock on, steps between looks
 POST_R = 0.45  # m: a turret, for who shoots at it
 BUILDS = {
