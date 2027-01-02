@@ -10,6 +10,7 @@ from arcade import catalog, warm
 from arcade.games import siege_data as D, siege_map, siege_modes
 from arcade.games.siege import Game
 from arcade.games.siege_field import Shot
+from arcade.games.siege_move import push_out
 from arcade.games.siege_view import UNCONFIRMED_MAX, Viewer
 
 from .conftest import Clock, Sock, make_room, seat
@@ -138,6 +139,26 @@ def test_he_loses_them_all_and_they_lie_apart(how):
     assert all(q.by is None for q in f) and s.cap == math.inf and not s.tags
     assert min(math.dist((a.x, a.y), (b.x, b.y)) for a in f for b in f if a is not b) >= siege_modes.APART - 1e-9
     assert all(math.dist((q.x, q.y), (x, y)) < (8 if how == "safe" else 3) for q in f)
+
+
+def test_no_flag_ever_lands_outside_the_map_or_out_of_reach():
+    """Dropped beside the map's edge, flags spread over its outside too: one was lost for the rest of the match."""
+    g = game(2, flags=5)
+    m, a, fl, seen = g.map, g.soldiers["p1"], g.mode.flags, 0
+    for i in range(m.size * 2):
+        for j in range(m.size * 2):
+            x, y = i / 2, j / 2
+            if 2 < x < m.size - 2 and 2 < y < m.size - 2 or push_out(m, x, y, 0.4) != (x, y) or m.is_haven(x, y):
+                continue
+            put(g, "p1", x, y)
+            for f in fl:
+                f.by, f.team = a, a.team
+            g.mode._drop(a)
+            seen += 1
+            for f in fl:
+                assert 0 <= f.x < m.size and 0 <= f.y < m.size, (x, y, f.x, f.y)
+                assert math.dist(push_out(m, f.x, f.y, 0.4), (f.x, f.y)) < 0.9, (x, y, f.x, f.y)  # where it can be taken from
+    assert seen > 500
 
 
 def test_a_flag_rests_out_of_reach_from_any_safe_area():
