@@ -77,6 +77,7 @@ describe("what V does", () => {
   it("says so in the status box, for who builds and who doesn't", () => {
     const s: Self = { player: true, alive: true, back: 0, pad: 0, haven: false, carries: 0, health: 100, ammo: 30, reload: 0, cls: "Engineer", most: 100, kg: 20, limit: 35, money: 400, set: 0, heal: 0, builds: true };
     const say = (o: Partial<Self>) => { const t = statusOf({ ...s, ...o }, 30); expect(t.title.length, t.title).toBeLessThan(38); expect(t.text.length, t.text).toBeLessThan(76); return `${t.title}. ${t.text}`; };
+    for (const free of [true, false]) { const t = statusOf({ ...s, ride: { seat: 0, free } } as Self, 30).text; expect(t).toMatch(/V: get out$/); expect(t.length, "the way out must fit at 1280").toBeLessThan(50); }
     expect(say({ car: { what: "start" } })).toBe("Workshop. V starts an armoured car. It costs 800, paid in parts"); expect(say({ car: { what: "start" }, builds: false })).toContain("An engineer can build");
     expect(say({ car: { what: "pay", paid: 200, done: 0.1 }, job: { name: CAR.name, done: 0.1, health: 0.5 } })).toBe("Hold E to build: armoured car 10%. V pays 200 of the 600 left. It is built as far as it is paid");
     expect(say({ car: { what: "pay", paid: 200, done: 0.25 } })).toContain("200 of 800 paid"); expect(say({ car: { what: "pay", paid: 800, done: 0.5 }, builds: false })).toBe("Armoured car: 50% built. An engineer has to build it");

@@ -281,6 +281,7 @@ RESTOCK = 3  # a bot without ammo goes to a safe area for it when it can pay so 
 # Bots (only what a person could do): `react` s from first sight to the first shot, never under 0.3 (test_bot_reaction.py), `aim` the usual
 # miss in radians, `turn` radians a second, `on` and `off` s of firing and pausing, `dodge` s between changes of the strafe,
 # `throws` how likely a grenade is at each look (5 a second) at somebody in reach.
+BOUNTIES = (0, 0, 0, 100, 200, 400, 800, 1600)  # for whoever ends a streak of so many kills, or more; each on another enemy
 BOT_SKILL = {
     "easy": {"react": 0.65, "aim": 0.16, "turn": 3.5, "on": (0.4, 0.9), "off": (0.5, 1.1), "dodge": (0.9, 1.9), "throws": 0.02},
     "normal": {"react": 0.45, "aim": 0.10, "turn": 5.0, "on": (0.6, 1.3), "off": (0.3, 0.8), "dodge": (0.5, 1.2), "throws": 0.05},

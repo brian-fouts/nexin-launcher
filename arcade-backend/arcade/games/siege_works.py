@@ -10,6 +10,7 @@ from .siege_map import KERB, OPEN, SILL, WORKS
 from .siege_move import gap, push_out, shove
 from .siege_sight import SHIFT, WIDE
 
+WAITS = 60  # steps at most that somebody waits to hear whether what he puts down would close a way
 LATELY = 15  # steps: who sees the place by then sees it come down, later only that it is gone
 
 
@@ -63,6 +64,8 @@ class Works:
         self.posts: dict = {}  # square of the grid -> the turrets a shot there can touch
         self.gone: dict = {}  # id -> (step, 1 destroyed or 2 fell apart)
         self.deeds: list = []  # (soldier, what for, money): the game pays
+        self.waits: dict = {}  # soldier -> (kind, facing, the places still to be tried, why not the first, the step he hears no): until `m.cuts` knows
+        self.refused: list = []  # (soldier, why not) of those who waited: the game tells them
 
     # ---------------------------------------------------------------- putting down
     def mine(self, s, group: str) -> list:
@@ -70,7 +73,9 @@ class Works:
 
     def place(self, s, key, x: float, y: float) -> str:
         """He puts down something he carries, near (x, y) and within his reach. "": done, else why not: `job`, `none`, `team`, `camp`, `keep`,
-        `way` (it would close the last way somewhere), `lane` (a vehicle couldn't get out) or `room`."""
+        `way` (it would close the last way somewhere), `lane` (a vehicle couldn't get out) or `room`. `wait`: it isn't known yet whether it closes a
+        way; a moment later it is there, or he is in `refused`."""
+        self.waits.pop(s, None)
         b = D.BUILDS.get(key) if isinstance(key, str) else None
         if b is None or not s.j.builds or not s.alive:
             return "job"
@@ -84,9 +89,17 @@ class Works:
         d = math.hypot(dx, dy)
         a = math.atan2(dy, dx) if d > 1e-6 else s.a
         d = min(max(d, D.BUILD_NEAR), D.BUILD_FAR)
-        x, y, why = s.x + math.cos(a) * d, s.y + math.sin(a) * d, ""
-        for cells in self._spots(s, b, x, y, a):
+        return self._try(s, key, a, self._spots(s, b, s.x + math.cos(a) * d, s.y + math.sin(a) * d, a), "", self.f.steps + WAITS)
+
+    def _try(self, s, key: str, a: float, spots: list, why: str, until: int) -> str:
+        """The first of these places where it may stand. All else about it is settled."""
+        b, mine = D.BUILDS[key], self.mine(s, D.BUILDS[key].group)
+        team = sum(o.team == s.team and o.b.group == b.group for o in self.all.values())
+        for i, cells in enumerate(spots):
             no = self._why_not(s, b, cells)
+            if no == "wait":
+                self.waits[s] = key, a, spots[i:], why, until
+                return no
             if not no:
                 break
             why = why or no
@@ -132,7 +145,21 @@ class Works:
             return "room"
         if any(o.alive and not o.rides and _far(cells, o.x, o.y) < o.r + 0.02 and not self.f.hides(o, mates) for o in self.f.bodies.values()):
             return "room"  # an invisible enemy stands there: nothing may tell him of that, so `_set` moves that one aside
-        return "way" if m.cuts(cells) else ""
+        cut = m.cuts(cells)
+        return "wait" if cut is None else "way" if cut else ""
+
+    def _waiting(self) -> None:
+        """One step for those who wait."""
+        self.f.m.spread()
+        for s, (key, a, spots, why, until) in list(self.waits.items()):
+            del self.waits[s]
+            b = D.BUILDS[key]
+            if self.f.soldiers.get(s.n) is not s or not s.alive or not s.j.builds or s.pack.count(key) <= 0:
+                continue
+            full = len(self.all) >= D.WORKS_MAX or sum(o.team == s.team and o.b.group == b.group for o in self.all.values()) >= b.team and not self.mine(s, b.group)
+            no = "team" if full else "way" if self.f.steps >= until else self._try(s, key, a, spots, why, until)
+            if no and no != "wait":
+                self.refused.append((s, no))
 
     def _set(self, b: Built) -> Built:
         m = self.f.m
@@ -233,6 +260,8 @@ class Works:
     # ---------------------------------------------------------------- one step
     def step(self) -> None:
         f = self.f
+        if self.waits:
+            self._waiting()
         if f.steps % D.TICK == 0:
             self.gone = {i: q for i, q in self.gone.items() if q[0] >= f.steps - LATELY}
             for b in [b for b in self.all.values() if b.by is not None]:
