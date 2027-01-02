@@ -368,6 +368,12 @@ None of these holds up the first steps.
 |---|---|---|---|
 | 1 | **Should small teams need less time with the flag?** With 60 s for all, someone alone wins about 1 match in 200 to 300 against teams of 10 (by formula, with assumed hold times). `30 + 3 x members` seconds makes that about 1 in 40 to 60 | **Taken 2027-01-02, owner away: `30 + 3 x members` s** (33 s alone, 60 s for a team of 10), by the team's largest size in the last 5 minutes. He can turn it back | step 3 |
 | 2 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
+| 3 | **How many bots?** | taken 2027-01-02: bots fill up to 12 soldiers, in their own teams of 2 or 3, never in yours; the host picks 0 to 24 and how good they are (easy, normal, hard) | when he has played |
+| 4 | **Lobby:** 4 squads of 3 for 12 people; with 20 or more we need more squads | as it is; who joins a running match plays alone | step 8 |
+| 5 | **Ammo** | the rifle holds 30 and takes 2 s to load; magazines never run out until there is a shop | step 4 |
+| 6 | **Safe areas** | nobody shoots in or out, you heal 25 a second, and keys 1 to 4 pick where you come back | when he has played |
+| 7 | **Sprint** | straight ahead only, 35% faster, 5 s of energy, no shooting, not with the flag | when he has played |
+| 8 | **Somebody's connection drops** | the soldier stands still for 10 s and is then gone; whoever comes back gets the same team and score | when he has played |
 
 ## Plan v1
 
@@ -405,6 +411,14 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
   change it before building classes on top.
 - Steps 4 to 7 can change order after step 3, except that the sensor needs the engineer (5 before 6).
 - Until step 8, friends play together by sitting in the same squad in the launcher lobby (4 squads of 6).
+
+### Step 3 as built (2027-01-02)
+
+- In the arcade for up to 12 people, alone or in lobby squads, with bots. Riflemen only, map Cinder Basin, one to five flags.
+- Played on this Mac with `scripts/siege-play.mjs` (stand-ins with real keys and mouse): a win by holding the flag for 33 s, a match to
+  its (shortened) time limit, a player who leaves and comes back, 12 players with 12 bots, 1280x720 and 1920x1080, 100 ms of ping.
+- 14 matches of bots: 2 to 20 minutes, 3 of them to the limit, about 20 deaths a minute, the flag changing hands every 10 to 20 seconds.
+- **For the owner to judge:** whether slow bullets feel right, and whether a match that bots win within a minute or two is too short.
 
 ### Main risks
 

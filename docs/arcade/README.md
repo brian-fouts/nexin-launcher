@@ -18,6 +18,7 @@ assassins and pudge-wars design docs).
 | Skimmer Skirmish | team hover-skiff capture the flag, top-down 2D | 1-12 + bots | [skimmer-skirmish.md](skimmer-skirmish.md) |
 | Nexin Nebula | team space combat over one capturable station, top-down (three.js) | 1-12 + bots, always 12 ships | [nexin-nebula.md](nexin-nebula.md) |
 | Nexin Tanks | tanks from four cities on one big map, no end, top-down (canvas); build 1: driving, cannon, holding cell | 1-16, no bots yet | [nexin-tanks.md](nexin-tanks.md) |
+| Nexin Siege | soldiers fight over flags in steel bases, top-down (three.js); step 3: rifleman, Cinder Basin, 1 to 5 flags | 1-12, bots fill up | [nexin-siege.md](nexin-siege.md) |
 
 The three maze games share one engine: [escape-games.md](escape-games.md).
 

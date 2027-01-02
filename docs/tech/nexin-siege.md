@@ -221,3 +221,20 @@ Step numbers are those of Plan v1 in the design doc.
 | 10 | Version 1 | T8, T9, F1-F7, N6, **G3**; one short live pass |
 
 Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.
+
+## Step 3 as built: the page (2027-01-02)
+
+- **Download:** `main.ts` takes `games/siege.ts` through `lazyGame.ts`; its code (`assets/siege-*.js`, 45 KB packed), art, map and sounds are out of
+  `/preload.json` (`siegeFiles.ts`). Updates that come before the code and the map are kept and played after; the server waits after 8.
+- **Time:** fixed steps of 1/30 s. Your soldier (`siegeWorld.ts` `Me`) uses the shared step at once; an update puts him where the server had him
+  after input `a` and walks the later inputs again. A difference fades in 0.1 s; over 3 m he jumps.
+- **The others** are carried on along their way for at most 4 steps, since a shot you fire now meets them where the server has them by then. Others'
+  shots fly double speed until they have caught up with your time.
+- **Hits** are the server's word. A shot that touches somebody on the page is hidden for up to 0.4 s until it says what came of it.
+- **Last seen:** who isn't told of any more stays where he was, in the shade, until that place is seen to be empty or he dies. The shade is the
+  server's own line of sight, worked out on the page (`siegeSight.ts`, fixture `sights`).
+- **Measured** (Mac, Chrome without a window, 12 soldiers): 60 frames a second at 1280x720 and 1920x1080, page work 0.5 ms a frame (95%: 1.0),
+  75 draw calls, 200k triangles at most; corrections of your own place at 100 ms of ping under 1 mm (95%), 0.27 m at worst. Server step 0.3 to 0.6 ms (95%:
+  1.1) with 11 bots, 1.3 ms (95%: 2.9) with 12 people and 12 bots while 12 pages were drawn on the same machine; an update 0.04 ms.
+- **Play tests:** `scripts/siege-play.mjs --look | --win | --limit | --full`, local only. Not tested: a weak graphics chip, real distance and loss.
+- **Watchers** see the map, the flags and the scores, no soldiers: an update belongs to a soldier. To do before watching is worth it.
