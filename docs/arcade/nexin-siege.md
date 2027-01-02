@@ -119,6 +119,10 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > at the dropship. you can change your class and buy/sell your items (selling gives 50% return)
   >
   > ammo is limited, but engineers are able to build ammo packs using harvested minerals"
+- 2027-01-02, the teleporter in the dropship (replaces choosing where you come back, open decision 16):
+  > "in the middle of the dropship there is a big glowing white pit that represents the teleporter. this teleporter will
+  > put you at a randomized spawn point on the map. in general, it tries to spawn you close to the center of the map but
+  > not near other players. your first minute or so of running around should probably not lead to combat"
 - 2027-01-02, last questions 1/3, holding a flag:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
 - 2027-01-02, last questions 2/3, catching an infiltrator:
