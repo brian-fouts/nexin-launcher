@@ -6,6 +6,7 @@ and exact timings instead of Prometheus' buckets. Nothing here is registered any
 It waits for all people, lets them fight for --warm seconds, measures --seconds, prints one line of JSON (RESULT {...}) and stops.
 Scenes: `base`, everybody and 8 turrets in the central base, back at once; `hall`, the same with the base's inner walls and crates
 taken away, so that everybody sees everybody (worse than any real map); `spread`, over the whole map with the real waits;
+`open`, the same as `base` on the widest open ground, with room for cars to drive and nothing built by the test;
 `walkers`, people on one side and --walkers chasing bodies without guns in the central base (a stand-in for Bug Hunt).
 Run it with scripts/siege-load.sh, never on a worker with a match."""
 import argparse
@@ -91,6 +92,7 @@ def game_class(args):
     from arcade.games.siege_bots import Goal
     from arcade.games.siege_move import fit, move
     D.PEOPLE_MAX = max(D.PEOPLE_MAX, args.people)
+    from loadtest.siege_clients import open_ground
     FOES = 900  # a team nobody is on
 
     class Walker(Body):
@@ -151,6 +153,8 @@ def game_class(args):
             b = m.bases[0]
             f.starts = [(x + 0.5, y + 0.5) for x in range(b["x"] + 1, b["x"] + b["w"] - 1) for y in range(b["y"] + 1, b["y"] + b["h"] - 1)
                         if not m.at(x, y)]
+            if args.scene == "open":
+                f.starts = [(x + 0.5, y + 0.5) for x, y in open_ground(m)]
             f._room = self._room  # every cell is one: looking for a free one among hundreds would be the test's own cost
             f.respawn_s = 0.1  # nobody is missing from the fight for long
             if args.scene == "walkers":
@@ -280,7 +284,7 @@ def game_class(args):
             """Somewhere else every 15 s, so that bots keep fighting where the scene is."""
             spots = self.field.starts if args.scene != "spread" else self.map.places
             x, y = spots[(int(self.t / 15) * 7 + s.n * 13) % len(spots)]
-            return Goal(*(x, y) if args.scene == "spread" else (v + 0.5 for v in self.map.named("centre")), 6.0)
+            return Goal(*(x, y) if args.scene in ("spread", "open") else (v + 0.5 for v in self.map.named("centre")), 6.0)
     return Game
 
 
@@ -298,7 +302,7 @@ def main():
     p.add_argument("--bots", type=int, default=16)
     p.add_argument("--walkers", type=int, default=40)
     p.add_argument("--map", default="cinder-basin", help="twin-ridge: the layout the engine is tested on")
-    p.add_argument("--scene", choices=("base", "hall", "spread", "walkers"), default="base")
+    p.add_argument("--scene", choices=("base", "hall", "spread", "open", "walkers"), default="base")
     p.add_argument("--matches", type=int, default=1, help="so many at once in this one process, each with that many people and bots")
     p.add_argument("--cars", type=int, default=0, help="finished cars with a crew of two, one for each of the first teams")
     p.add_argument("--team", type=int, default=6)

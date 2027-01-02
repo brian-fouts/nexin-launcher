@@ -14,6 +14,7 @@ import os
 import random
 import struct
 import time
+from collections import deque
 
 from arcade.games import siege_data as D
 from arcade.games import siege_map
@@ -36,6 +37,19 @@ WANTS = {"rifleman": ("combat", "shotgun", "battle"), "heavy": ("launcher", "pla
          "infiltrator": ("plasma", "shotgun")}
 
 
+def roads(m) -> set:
+    """Cells where a car fits whichever way it is turned."""
+    n = m.size
+    free = {(x, y) for x in range(n) for y in range(n) if not m.at(x, y) and not m.is_haven(x + 0.5, y + 0.5)}
+    return {(x, y) for x, y in free if all((x + i, y + j) in free for i in (-1, 0, 1) for j in (-1, 0, 1))}
+
+
+def open_ground(m, size: int = 40) -> list:
+    """The part of the map with the most room to drive: its cells."""
+    wide, n = roads(m), m.size
+    return max(([c for c in wide if x <= c[0] < x + size and y <= c[1] < y + size] for x in range(0, n - size + 1, 4) for y in range(0, n - size + 1, 4)), key=len)
+
+
 class Player:
     def __init__(self, i, args, m):
         self.i, self.args, self.m, self.rng = i, args, m, random.Random(i)
@@ -44,6 +58,9 @@ class Player:
         self.foes: list = []
         self.ride = None  # the vehicle it sits in
         self.cars: list = []  # others' in view
+        self.path: list = []  # cells it drives along
+        self.wide = args.wide
+        self.wide_list = [] if not self.wide else open_ground(m) if args.scene == "open" else sorted(self.wide)
         self.stuck = self.backs_until = self.cloak_at = 0.0
         self.works: dict = {}  # enemy turrets it knows of: id -> (x, y)
         self.tool_until = self.place_at = 0.0
@@ -201,6 +218,24 @@ class Player:
                     keys = keys & ~(D.FIRE | D.FWD | D.BACK | D.LEFT | D.RIGHT) | D.HEAL
         return keys
 
+    def road(self, a, to) -> list:
+        """Every third cell of a way for the car, from the road nearest to it."""
+        if a not in self.wide:
+            a = min(self.wide_list, key=lambda c: (c[0] - a[0]) ** 2 + (c[1] - a[1]) ** 2)
+        back, todo = {a: None}, deque([a])
+        while todo and to not in back:
+            c = todo.popleft()
+            for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                o = c[0] + i, c[1] + j
+                if o in self.wide and o not in back:
+                    back[o] = c
+                    todo.append(o)
+        out, c = [], to if to in back else a
+        while c is not None:
+            out.append(c)
+            c = back[c]
+        return out[::-3]
+
     def steer(self, now, x, y):
         """In a car: one drives to its goal, and backs off from what stops it; the other has the gun."""
         _, seat, _, _, a, v = self.ride
@@ -211,11 +246,18 @@ class Player:
                 return D.FIRE if self.args.scene != "spread" else 0, round(now % math.tau - math.pi, 3)
             _, tx, ty = min(near)
             return D.FIRE, round(math.atan2(ty - y, tx - x), 3)
-        tx, ty = self.m.toward(self.goal, x, y) if self.args.scene == "spread" else (self.goal[0] + 0.5, self.goal[1] + 0.5)
+        tx, ty = self.goal[0] + 0.5, self.goal[1] + 0.5
+        if self.wide:
+            while len(self.path) > 1 and math.hypot(self.path[0][0] + 0.5 - x, self.path[0][1] + 0.5 - y) < 5:
+                self.path.pop(0)
+            if len(self.path) < 2:
+                self.path = self.road((int(x), int(y)), self.rng.choice(self.wide_list))
+            if self.path:
+                tx, ty = self.path[0][0] + 0.5, self.path[0][1] + 0.5
         if abs(v) > 0.5:
             self.stuck = now
         elif now > self.stuck + 0.7:
-            self.stuck, self.backs_until = now + 1, now + 1.2
+            self.stuck, self.backs_until, self.path = now + 1, now + 1.2, []
         off = math.remainder(math.atan2(ty - y, tx - x) - a, math.tau)
         if now < self.backs_until:
             return D.BACK | (D.LEFT if off > 0 else D.RIGHT), 0.0
@@ -232,11 +274,11 @@ class Player:
                 self.goal = self.rng.choice(list(self.m.names.values()))
             else:
                 b = self.m.bases[0]
-                while True:
+                while self.args.scene != "open":
                     c = self.rng.randrange(b["x"] + 1, b["x"] + b["w"] - 1), self.rng.randrange(b["y"] + 1, b["y"] + b["h"] - 1)
                     if not self.m.at(*c):
                         break
-                self.goal = c
+                self.goal = c if self.args.scene != "open" else self.rng.choice(self.wide_list)
         if self.ride:
             self.far = 0.0
             return self.steer(now, x, y)
@@ -270,6 +312,7 @@ def q(values, p):
 
 async def crowd(first, count, args):
     m = siege_map.load(args.map)
+    args.wide = roads(m) if args.scene in ("spread", "open") else None
     players = [Player(first + i, args, m) for i in range(count)]
 
     async def later(i, p):
@@ -289,7 +332,7 @@ def main():
     p.add_argument("--port", type=int, default=8040)
     p.add_argument("--people", type=int, default=24)
     p.add_argument("--map", default="cinder-basin", help="twin-ridge: the layout the engine is tested on")
-    p.add_argument("--scene", choices=("base", "hall", "spread", "walkers"), default="base")
+    p.add_argument("--scene", choices=("base", "hall", "spread", "open", "walkers"), default="base")
     p.add_argument("--matches", type=int, default=1, help="--people for each of them")
     p.add_argument("--procs", type=int, default=2)
     args = p.parse_args()
