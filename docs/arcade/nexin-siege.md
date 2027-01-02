@@ -1,7 +1,7 @@
-# Infantry remake (DRAFT, working name: Nexin Frontier)
+# Nexin Siege (DRAFT)
 
-Status: **design questions open (9/10 answered; Q10 runs on a working name), nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
-and stand only until the owner answers the matching question. Nothing is built before the questions are done.
+Status: **design questions done (10/10), no plan or numbers yet, nothing built.** Started 2027-01-02. Lines marked *proposal* are ours
+and stand only until the owner answers the matching question. Next: see After the questions.
 
 ## Owner's brief (verbatim, 2027-01-02)
 
@@ -69,8 +69,8 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 7. ~~Getting shot~~ answered 2027-01-02: dead at once, back after about 10 seconds, no reviving.
 8. ~~Vehicles, gunner seats and turrets~~ answered 2027-01-02: vehicles are in, and players have to build them.
 9. ~~Look~~ answered 2027-01-02: infiltrators turn invisible, they don't hide in shadows; the rest of the look is our default.
-10. **Name.** Offered 2027-01-02: Nexin Frontier (our pick), Nexin Outpost, Boots and Plasma. The owner sent screenshots
-    instead of choosing, so **Nexin Frontier** is the working name (*default*).
+10. ~~Name~~ answered 2027-01-02: **Nexin Siege** (slug `nexin-siege`). A quick web search found no game with that
+    name; not a trademark check.
 
 ## Owner answers
 
@@ -240,6 +240,7 @@ our *proposal*:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
 - 2027-01-02, last questions 2/3, catching an infiltrator:
   > "Shimmer and sensor. Faint shimmer up close for everyone, plus a sensor engineers can build"
+- 2027-01-02, last questions 3/3, name: > "something that sounds like a war game", then > "Nexin Siege"
 
 ## Rules: carrying a flag
 

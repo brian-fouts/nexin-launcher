@@ -19,7 +19,7 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
-      'New game: top-down infantry battles',
+      'New game: Nexin Siege',
     ],
     new: [
       { date: '2026-12-29', items: ['Opera: accidental Back keeps you playing'] },
