@@ -183,6 +183,49 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 | Landmarks | west: fallen crane. East: split ore silo. North: a drill tower, leaning. Centre: conveyor wheel. Camp: generator stack. No text needed |
 | Map test also checks | every creature reaches the generator and nests from every hole; the Delver (2.6 m wide) gets through the gate; safe pad closed to creatures |
 
+### The map: The Diggings
+Made by `arcade/tools/siege_map_diggings.py`; `python -m arcade.tools.siege_map_check the-diggings <folder>` prints its numbers and draws it.
+Every number is computed and held by `test_siege_diggings.py`; nothing was played. It waits in `siege_map.WAITING`: **not in the launcher**
+until the mode exists (H1), then it moves to `MAPS`.
+
+| Place | Plan and landmark | Ways in |
+|---|---|---|
+| **The Camp**, south | the yard, 20 x 16 m, the generator in front of its **stack**; workshop on the east; safe area for 32 behind the yard | 6 m gate north, doorway west, doorway from the workshop, whose 6 m bay opens north |
+| **Fallen Crane**, west | the **crane** lies across the yard; a long hall on the far side holds mouth 3 and the core | car gate east, doorways north and south, one into the hall from the south |
+| **Split Silo**, east | the yard is bare ground between the **two halves of the silo**; the hall lies behind it, north | car gate west, doorway south, two straight into the hall |
+| **Leaning Drill**, north | a hall with the yard round three sides, mouths 1 and 2 in its wings, the **tower** in front | car gates west and south, doorway east |
+| **The Wheelhouse**, centre | one hall round the **conveyor wheel** | four doorways |
+
+| From the safe area to | Shortest | By metal only |
+|---|---|---|
+| west nest | 59 m, 8.1 s | 12 m longer |
+| east nest | 62 m, 8.6 s | 19 m longer |
+| north nest, through the Wheelhouse | 86 m, 12.6 s | 16 m longer |
+
+- **First seconds:** the generator after 2.1 s, the workshop after 2.9 s, the first pack wakes after less than 3 s of walking.
+- **Surge holes** west, north, east: 33, 28 and 33 m from the generator, more than 20 m from the safe area and never seen from it.
+- **Creatures:** something 3 m wide gets from every hole and mouth to the generator, every mouth and every core, also with all of them built; the
+  Delver without entering a hall. Nobody can stand outside the safe area where creatures can't come. Closing one way into the yard makes their
+  way at most 15 m longer, so barricades steer them.
+- **Car:** 3 to 8 s from the workshop into every yard, into no hall.
+- **Rock pillars:** 10, 2 x 2 m, at least 8 m apart, two or more within 7 m of the way from each hole.
+
+### Open decisions (map)
+| # | Question | *Default* until the owner says otherwise |
+|---|---|---|
+| 1 | Where is soft earth? | All open ground is, from 6 m of any doorway on. Metal is safe. One rule, readable from the floor alone |
+| 2 | Safe area beside the yard? | Yes: back in the fight in 2 s, two doorways into the yard and two outside. It closes the yard's south side, since creatures can't cross it |
+| 3 | A metal way to the east nest too, whose approach should be soft earth? | Yes, but it ends at the gate: the yard itself is bare ground, earth where no doorway is near |
+| 4 | Corners of the map | closed by ridges of boulders: nothing is there |
+| 5 | Camp 5 m north of the plan's (0, -36) | the generator at (0, -31), so that the safe area fits behind it; walks are measured from the safe area |
+| 6 | Names | The Diggings, The Camp, Fallen Crane, Split Silo, Leaning Drill, The Wheelhouse |
+
+**What the art set lacks.** It can be drawn today: the page's map drawing passes all its checks on it except the landmarks. Missing:
+- **Ground:** soft earth, clearly different from firm ground; an edge for metal laid over it (causeways are the kit's grey floor for now).
+- **To hit** (4 damage steps each): generator 4 x 3 m, mouth 2 x 2 m with a collapsed state, core 3 x 3 m; a surge hole with 15 s of digging.
+- **Landmarks,** plain wall blocks for now: generator stack 4 x 3, crane 6 x 2, two silo halves 4 x 4, drill tower 4 x 4, conveyor wheel 6 x 6.
+- **Rock pillar** 2 x 2 m that is unlike a boulder: now a small round one. And posts at the ends of a 6 m gate.
+
 ## 10. What the engine must offer
 No soldier rule changes. Asked of the first map's steps, so that it isn't rebuilt later: The load test (step 2) should add one run: **24 people and 40 walking creatures without guns**.
 

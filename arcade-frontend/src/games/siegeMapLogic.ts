@@ -10,6 +10,8 @@ export interface MapFile {
   kerbs?: number[][];
   /** what to draw: the floor of each cell (0 open ground, 1 grey, 2 olive, 3 rust, packed like `cells`) */
   floors?: string;
+  /** 1 where the open ground is soft earth that something can come up through, packed like `cells` */
+  earth?: string;
   /** kind, x, y of its north-west cell: the kit piece each low cover is */
   props?: [string, number, number][];
   /** middle and radius in metres, 1 as tall as a wall or 0 low: what is solid under it is the rock */
