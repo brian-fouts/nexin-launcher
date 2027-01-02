@@ -15,6 +15,7 @@ import functools
 import hashlib
 import json
 import math
+from array import array
 from collections import deque
 from pathlib import Path
 
@@ -23,6 +24,7 @@ FOLDER = Path(__file__).parent
 MAPS = {"cinder-basin": "siege_map_cinder_basin.json"}  # what the selector lists; each passes `problems`
 YARDS = {"twin-ridge": "siege_map_twin_ridge.json"}  # a layout the engine is tested on: never offered
 DEFAULT = "cinder-basin"
+WAYS_KEPT, SQUARE, FLOOD_CELLS = 160, 4, 300  # 20 KB each; m; about 0.3 ms on a Pi
 FLOORS = ("", ".", ",", ";")  # open ground, grey, olive, rust (the art kit's letters)
 # the kit's furniture, all low cover: cells from west to east and north to south (siegeKitGeometry.ts PROP_SIZE)
 PROPS = {"crate": (1, 1), "crates": (2, 1), "barricrate": (1, 2), "console": (3, 1), "generator": (3, 2), "tanks": (2, 2), "rack": (3, 1)}
@@ -69,6 +71,9 @@ class SiegeMap:
         self.free_feet = self._free(lambda i: self.cells[i] in (WALL, LOW, KERB))
         self.free_shot = self._free(lambda i: self.cells[i] in (WALL, LOW) or self.haven[i])
         self._ways: dict = {}
+        self._ways_far: dict = {}  # to places that come and go (`ask`), the latest WAYS_KEPT
+        self._asked: dict = {}  # goal -> the flood that is under way
+        self._spots: dict = {}  # square -> the cell that stands for it
 
     def _free(self, stops) -> bytes:
         n, out = self.size, bytearray(b"\1" * (self.size * self.size))
@@ -99,6 +104,10 @@ class SiegeMap:
         """Whether what is solid here is a rock: open ground, and the middle of the cell under one."""
         return not self.floor_at(cx, cy) and any((cx + 0.5 - x) ** 2 + (cy + 0.5 - y) ** 2 <= r * r for x, y, r, _ in self.rocks)
 
+    def pad_at(self, x: float, y: float):
+        """The number of the safe area here, or None."""
+        return next((i for i, (a, b, w, h) in enumerate(self.safe) if a <= x < a + w and b <= y < b + h), None)
+
     def base_at(self, x: float, y: float):
         """The base whose ground this is, or None."""
         return next((b for b in self.bases if b["x"] <= x < b["x"] + b["w"] and b["y"] <= y < b["y"] + b["h"]), None)
@@ -115,8 +124,45 @@ class SiegeMap:
             d = self._ways[goal] = self._flood([goal], lambda c: c in (OPEN, SILL))
         return d
 
+    def ask(self, goal: tuple):
+        """As `way`, for a goal that turned up in the middle of a match: None until `work` has worked it out."""
+        d = self._ways.get(goal) or self._ways_far.get(goal)
+        if d is None and goal not in self._asked:
+            self._asked[goal] = self._flooding([goal], lambda c: c in (OPEN, SILL))
+        return d
+
+    def work(self, rounds: int = 1) -> None:
+        """A bit of what was asked for: FLOOD_CELLS a round."""
+        for _ in range(rounds):
+            if not self._asked:
+                return
+            goal, job = next(iter(self._asked.items()))
+            d = next(job)
+            if d is not None:
+                del self._asked[goal]
+                while len(self._ways_far) >= WAYS_KEPT:
+                    del self._ways_far[next(iter(self._ways_far))]
+                self._ways_far[goal] = array("h", d)
+
+    def spot(self, x: float, y: float) -> tuple:
+        """The cell that stands for the 4 m square around here, so that something on the move is few goals: the one nearest to its middle
+        that can be walked to."""
+        k = int(x) // SQUARE, int(y) // SQUARE
+        c = self._spots.get(k)
+        if c is None:
+            n, d = self.size, self.way(tuple(int(v) for v in self.starts[0]))
+            cells = [(i, j) for j in range(k[1] * SQUARE, k[1] * SQUARE + SQUARE) for i in range(k[0] * SQUARE, k[0] * SQUARE + SQUARE)
+                     if 0 <= i < n and 0 <= j < n and d[j * n + i] >= 0]
+            mid = k[0] * SQUARE + 1.5, k[1] * SQUARE + 1.5
+            c = self._spots[k] = min(cells, key=lambda c: (c[0] - mid[0]) ** 2 + (c[1] - mid[1]) ** 2) if cells else (int(x), int(y))
+        return c
+
     def _flood(self, goals, ok, wide: int = 0) -> list:
-        """`wide`: also this many cells free to each side (a vehicle)."""
+        return next(d for d in self._flooding(goals, ok, wide) if d is not None)
+
+    def _flooding(self, goals, ok, wide: int = 0):
+        """The flood, with a None after every FLOOD_CELLS cells; the last one is the answer.
+        `wide`: also this many cells free to each side (a vehicle)."""
         n = self.size
         free = bytearray(ok(c) for c in self.cells)
         if wide:
@@ -131,8 +177,12 @@ class SiegeMap:
             if free[y * n + x]:
                 d[y * n + x] = 0
                 q.append((x, y))
+        done = 0
         while q:
             x, y = q.popleft()
+            done += 1
+            if done % FLOOD_CELLS == 0:
+                yield None
             k = d[y * n + x] + 1
             l, r, u, o = x > 0 and free[y * n + x - 1], x < n - 1 and free[y * n + x + 1], y > 0 and free[(y - 1) * n + x], \
                 y < n - 1 and free[(y + 1) * n + x]
@@ -141,11 +191,11 @@ class SiegeMap:
                 if f and free[b * n + a] and d[b * n + a] < 0:
                     d[b * n + a] = k
                     q.append((a, b))
-        return d
+        yield d
 
-    def toward(self, goal: tuple, x: float, y: float) -> tuple:
+    def toward(self, goal: tuple, x: float, y: float, d=None) -> tuple:
         """The middle of the next cell on the way there; the goal itself when there, or when there is no way."""
-        n, d, cx, cy = self.size, self.way(goal), int(x), int(y)
+        n, d, cx, cy = self.size, d or self.way(goal), int(x), int(y)
         best, to = d[cy * n + cx], None
         if best < 0:
             best = 1 << 30

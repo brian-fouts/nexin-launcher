@@ -5,17 +5,20 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
 
   u   this update's number; the page sends the last one it got back as `c`
   s   the server's step;  a: the last of your inputs it used
-  me  [number, alive, x, y, vx, vy, facing (your own, in mm, mm/s, 1/1000 rad), health, ammo, reload in steps, steps until you come back]
+  me  [number, alive, x, y, vx, vy, facing (your own, in mm, mm/s, 1/1000 rad), health, ammo, reload in steps, steps until you come back,
+      energy (1/100), steps until it refills, run dry, ms until the gun can fire, steps until it is up again after a sprint, the speed you
+      may not pass (cm/s, 0: none), the safe area you come back in (-1: any)]: all that siege_move.drive needs to go on from here
   t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, attacking, health]
   e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen
-  b   shots that just came into view, once: [id, x, y, vx, vy (cm), weapon, bounces left, steps it crosses low cover, steps left, your side's]
+  b   shots that just came into view, once: [id, x, y, vx, vy (cm), weapon, bounces left, steps it crosses low cover, steps left, your side's];
+      one of your own ends with the input it was fired on
   x   ids of shots that ended where the page can't work it out
   q   turrets that came into view or changed: [id, x, y, team, health, facing]
   f   what happened in view: [kind, x, y, body], and news without a place: [kind, killer, killed]
-  m   the match, as its mode tells everybody, when it changed
+  m   the match, as its mode tells everybody, when it changed;  k: with it, everybody's [number, kills, deaths]
 
-A shot that ends in a body nobody on this page can see flies on there until its time is up, in the fog: telling the page would give the
-body away. Step 3 has to end it if it comes back into view."""
+A shot that ends in a body nobody on this page can see flies on there, in the fog: telling the page would give the body away. It ends (x)
+when the place it would be at by now comes into view."""
 from . import siege_data as D
 from .siege_sight import FH, FW, SPAN
 
@@ -87,7 +90,9 @@ class Views:
         x, y, w, h = me.x, me.y, me.half_w + D.VIEW_MARGIN, me.half_h + D.VIEW_MARGIN
         x0, x1, y0, y1 = x - w, x + w, y - h, y + h
         out.append(f',"a":{me.ack},"me":[{me.n},{1 if me.alive else 0},{x * 1000:.0f},{y * 1000:.0f},{me.vx * 1000:.0f},{me.vy * 1000:.0f},'
-                   f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{max(0, me.reload) * D.TICK:.0f},{max(0, me.back) * D.TICK:.0f}]')
+                   f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{max(0, me.back) * D.TICK:.0f},'
+                   f'{me.energy * 100:.0f},{me.rest},{1 if me.tired else 0},{int(max(0, me.cool) * 1000)},{me.up},'
+                   f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad}]')
         mates = f.friends(me.team)
         rows = self.sides.get(mates)
         if rows is None:
@@ -118,15 +123,19 @@ class Views:
                 if at != steps:
                     row = f"{q.x * 100:.0f},{q.y * 100:.0f},{q.vx * 100:.0f},{q.vy * 100:.0f},{q.w.n},{q.bounces},{q.over},{q.left}"
                     q.row = (steps, row)
-                rows.append(f"[{n},{row},{1 if q.team in mates else 0}]")
+                rows.append(f"[{n},{row},{1 if q.team in mates else 0}{f',{q.n}' if q.by is me else ''}]")
             out.append(f',"b":[{",".join(rows)}]')
         gone = [str(known.pop(i)) for _, i, ex, ey in f.ended if i in known and x0 <= ex <= x1 and y0 <= ey <= y1
                 and sees[int(ey) * SPAN + int(ex) + base]]
+        if f.spent:
+            gone += [str(known.pop(q.id)) for q in f.spent if q.id in known and x0 <= q.x <= x1 and y0 <= q.y <= y1
+                     and sees[int(q.y) * SPAN + int(q.x) + base]]
         if gone:
             out.append(f',"x":[{",".join(gone)}]')
         if v.seq % PRUNE_EVERY == 0 and known:
             live = {q.id for q in f.shots}
             live.update([e[1] for e in f.ended])
+            live.update([q.id for q in f.spent])
             v.known = {k: n for k, n in known.items() if k in live}
         if f.turrets:
             rows = []

@@ -158,7 +158,7 @@ def test_a_mode_without_flags_plays_on_the_same_soldiers(monkeypatch):
         hold(g, "p1", D.FIRE, 0.0)
         if g.result:
             break
-    assert g.result == "Side 1 won" and g.soldiers["p3"].hp == 130 and g.soldiers["p2"].deaths == 1
+    assert g.result == "Side 1 won" and g.soldiers["p3"].hp == 100 and g.soldiers["p2"].deaths == 1
     assert '"m":[1,0]' in g.view_text(Viewer("p1")) or g.field.steps % siege_modes.PUBLIC_EVERY
 
 
@@ -183,7 +183,7 @@ def test_a_flag_is_carried_counted_dropped_and_wins():
         g.step(D.DT)
         if g.result:
             break
-    assert f.by is b and g.result == "Team 2 won" and g.mode.count == pytest.approx(60)
+    assert f.by is b and g.result == "Ann 2 won" and g.mode.count == pytest.approx(33)  # 30 s, and 3 for the one in the team
 
 
 # ------------------------------------------------------------------ moving (P1)
@@ -295,8 +295,8 @@ def test_who_is_hit_and_who_is_not():
     put(g, "p2", 20, 19)  # in a safe area
     put(g, "p1", 27, 19)
     hp = b.hp
-    hold(g, "p1", D.FIRE, math.pi, 60)
-    assert b.hp == hp
+    hold(g, "p1", D.FIRE, math.pi, 30)
+    assert hp < b.hp <= hp + 25.1  # which heals
 
 
 # ------------------------------------------------------------------ near and in sight (T4, T5)
@@ -581,16 +581,12 @@ def test_who_joins_gets_the_map_by_name_and_everybody_the_new_name():
     asyncio.run(go())
 
 
-def test_it_is_not_offered_yet():
-    assert not any("siege" in s for s in catalog.GAMES)
-
-
 # ------------------------------------------------------------------ cost (T2, N1)
 def crowd(people=24, bots=16, seconds=4):
     """Everybody in the central base, everybody shooting. What each step and each step's views take, and every update's size."""
     import time
     g = Game({}, random.Random(3))
-    g.mode.unlock, g.mode.hold = 0, math.inf
+    g.mode.unlock, g.mode.need = 0, lambda team: 9999
     for i in range(people):
         g._enter(f"p{i + 1}", f"Ann {i}", i // 6, "heavy" if i % 2 else "rifleman")
     for i in range(bots):

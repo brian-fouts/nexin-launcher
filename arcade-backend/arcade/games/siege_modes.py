@@ -5,7 +5,10 @@ against aliens (Bug Hunt) will be another class here.
 A hook may put tags on a soldier (no_ride, no_cloak) and cap its speed (M3)."""
 import math
 
+from .siege_bots import Goal
+
 PUBLIC_EVERY = 15  # steps between two looks at what everybody is told: twice a second (tech V4)
+HOLD_S, HOLD_MEMBER_S, SIZE_S = 30, 3, 300  # s to hold the flags: 30 and 3 for each member, by the team's largest size in the last 5 minutes
 
 
 class Mode:
@@ -13,6 +16,7 @@ class Mode:
 
     def __init__(self, game, cfg: dict, settings: dict):
         self.game, self.cfg = game, cfg
+        self.news = False  # something everybody should know at once
 
     def friends(self, team: int) -> set:
         """The teams this one can't hurt, its own included. Everything else is an enemy, creatures too (Bug Hunt E1)."""
@@ -45,8 +49,20 @@ class Mode:
         """What everybody may know, as plain numbers. Nothing in here may give a hidden soldier away."""
         return []
 
+    def rules(self) -> dict:
+        """What a page shows of the rules."""
+        return {}
+
     def goal(self, s):
-        """Where a bot of this soldier's team wants to go: a cell (x, y)."""
+        """Where a bot of this soldier's team wants to go: a Goal, or None."""
+        return None
+
+    def scores(self) -> dict:
+        """More columns for the final table, and what each team gets in them: {"cols": [[key, name]], "teams": {team: {key: text}}}."""
+        return {"cols": [], "teams": {}}
+
+    def winner(self):
+        """The team that won, or None."""
         return None
 
     def result(self) -> str | None:
@@ -67,10 +83,29 @@ class Flag:
         self.by = None  # the soldier who carries it
         self.team = None  # who had it last
         self.since = 0.0
+        self.shown = x, y  # where everybody was last told it is
+        self.den = None  # where a bot that carries it goes to stand
+
+
+class Sizes:
+    """How large each team was lately: a team can't shed people to need less time."""
+    def __init__(self):
+        self.log: dict = {}  # team -> [(since when, size)], the oldest first
+
+    def note(self, t: float, sizes: dict) -> None:
+        for team in {*sizes, *self.log}:
+            log, n = self.log.setdefault(team, []), sizes.get(team, 0)
+            if not log or log[-1][1] != n:
+                log.append((t, n))
+            while len(log) > 1 and log[1][0] <= t - SIZE_S:  # an entry counts until the next one
+                del log[0]
+
+    def most(self, team) -> int:
+        return max((n for _, n in self.log.get(team, ())), default=0)
 
 
 class Flags(Mode):
-    """Hold every flag at once for `hold_s`, on the move or not; at the time limit the one with more flags wins, then whoever held them
+    """Hold every flag at once for `need` s, on the move or not (the map's `hold_s` is the most it can be); at the time limit the one with more flags wins, then whoever held them
     longest (docs/arcade/nexin-siege.md, Rules: carrying a flag, winning)."""
     kind = "flags"
 
@@ -80,12 +115,17 @@ class Flags(Mode):
         n = whole(settings.get("flags"), cfg["flags"], 1, len(places))
         self.flags = [Flag(x, y) for x, y in places[:n]]
         self.hold, self.time = cfg["hold_s"], cfg["time_s"]
+        self.sizes, self.sized = Sizes(), -1.0
         own = cfg["settings"]
         self.unlock, self.late, self.top = own["unlock_s"], own["late_s"], own["carrier_top"]
         self.count = 0.0  # s the same team has held them all
         self.holder = None
         self.held: dict = {}  # team -> s it held flags, added up
         self.over = None
+
+    def need(self, team) -> float:
+        """How long this team has to hold them."""
+        return min(self.hold, HOLD_S + HOLD_MEMBER_S * max(1, self.sizes.most(team)))
 
     def spots(self):
         return [] if self.game.t < self.unlock else [(i, f.x, f.y, 0.9) for i, f in enumerate(self.flags) if f.by is None]
@@ -97,6 +137,8 @@ class Flags(Mode):
         if f.team != s.team:
             f.since = self.game.t
         f.by, f.team = s, s.team
+        f.den = self.game.rng.choice(self.game.map.places)
+        self.news = True
         s.tags |= {"no_ride", "no_cloak"}
         s.cap = self.top
 
@@ -104,6 +146,7 @@ class Flags(Mode):
         for f in self.flags:
             if f.by is s:
                 f.by, f.x, f.y = None, s.x, s.y
+                self.news = True
                 s.tags -= {"no_ride", "no_cloak"}
                 s.cap = math.inf
 
@@ -115,10 +158,14 @@ class Flags(Mode):
 
     def step(self, dt):
         m = self.game.map
+        if self.game.t >= self.sized + 1:
+            self.sized = self.game.t
+            self.sizes.note(self.game.t, self.game.team_sizes())
         for f in self.flags:
             if f.by is not None:
                 if m.is_haven(f.by.x, f.by.y):  # it can't be taken into a safe area: it stays at the door
                     s, f.by = f.by, None
+                    self.news = True
                     s.tags -= {"no_ride", "no_cloak"}
                     s.cap = math.inf
                     continue
@@ -132,7 +179,7 @@ class Flags(Mode):
                 self.count, self.holder = 0.0, team
             if all(f.by is not None for f in self.flags):
                 self.count += dt
-            if self.count >= self.hold - 1e-9:
+            if self.count >= self.need(team) - 1e-9:
                 self.over = team
         if self.over is None and self.game.t >= self.time - 1e-9:
             self._time_out()
@@ -146,17 +193,46 @@ class Flags(Mode):
         self.over = -1 if not rank or len(rank) > 1 and rank[0][:2] == rank[1][:2] else rank[0][2]
 
     def view(self):
-        return [[[round(f.x), round(f.y), -1 if f.team is None else f.team, int(f.by is not None)] for f in self.flags],
-                -1 if self.holder is None else self.holder, int(self.count)]
+        """[[x, y, team that has it, who carries it (0: it lies there)] of each flag], the team that has them all (-1: none), s it has
+        held them, s it needs. Where a flag is, everybody knows: to the metre while it is carried."""
+        for f in self.flags:
+            f.shown = (round(f.x), round(f.y)) if f.by is not None else (round(f.x, 2), round(f.y, 2))
+        h = self.holder
+        return [[[*f.shown, -1 if f.team is None else f.team, 0 if f.by is None else f.by.n] for f in self.flags],
+                -1 if h is None else h, int(self.count), 0 if h is None else round(self.need(h))]
 
     def goal(self, s):
-        f = min(self.flags, key=lambda f: (f.team == s.team, (f.x - s.x) ** 2 + (f.y - s.y) ** 2))
-        return int(f.x), int(f.y)
+        """The carrier takes it to a base and stands there, its team goes along, everybody else goes where the flag was last told to be."""
+        mine = next((f for f in self.flags if f.by is s), None)
+        if mine is not None:
+            return Goal(mine.den[0], mine.den[1], 4.0, True)
+        foreign = [f for f in self.flags if f.by is None or f.team != s.team]
+        if not foreign:
+            f = self.flags[s.n % len(self.flags)]
+            return Goal(*f.shown, 6.0)
+        f = min(foreign, key=lambda f: (f.shown[0] - s.x) ** 2 + (f.shown[1] - s.y) ** 2)
+        if f.by is not None:
+            return Goal(*f.shown, 3.0, True)  # before his time is up
+        return Goal(*f.shown, 0.0, True) if self.game.t >= self.unlock else Goal(*f.shown, 5.0)
+
+    def rules(self):
+        return {"time": self.time, "unlock": self.unlock}
+
+    def winner(self):
+        return None if self.over is None or self.over < 0 else self.over
+
+    def scores(self):
+        return {"cols": [["held", "Flag held"]], "teams": {s.team: {"held": _clock(self.held.get(s.team, 0))}
+                                                           for s in [*self.game.soldiers.values(), *self.game.saved.values()]}}
 
     def result(self):
         if self.over is None:
             return None
-        return "Draw" if self.over < 0 else f"Team {self.over + 1} won"
+        return "Draw" if self.over < 0 else f"{self.game.team_name(self.over)} won"
+
+
+def _clock(s: float) -> str:
+    return f"{int(s) // 60}:{int(s) % 60:02d}"
 
 
 MODES = {"flags": Flags}

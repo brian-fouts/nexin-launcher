@@ -45,6 +45,11 @@ def _grid(teams, per_team: int, **rules) -> dict:
             "bots_max": len(teams) * per_team - 1, **rules}
 
 
+# squads of people who came together, no bots to seat
+def _squads(n: int, size: int) -> dict:
+    return {"teams": [f"Squad {i + 1}" for i in range(n)], "seats": n * size, "bots": "none"}
+
+
 # one list of seats and a bots count (bots take the open seats at Start, at most seats - 1: someone has to play)
 def _list(seats: int, name: str = "Players") -> dict:
     return {"teams": [name], "seats": seats, "bots": "count", "bots_max": seats - 1}
@@ -184,6 +189,17 @@ GAMES = {g.slug: g for g in [
     # come by themselves (games/tanks_bots.py), so the lobby has none
     GameSpec("nexin-tanks", "Nexin Tanks", "tanks", (1, 16), [],
              lobby={"teams": ["Players"], "seats": 16, "bots": "none"}, roster_locked=False, roster="unlocked"),
+    # 2027-01-02 (docs/arcade/nexin-siege.md, plan step 3): any number of teams fight over the flag. A squad of the lobby is a team; who
+    # comes during the match plays alone; bots come by themselves, in teams of their own (games/siege.py _fill)
+    GameSpec("nexin-siege", "Nexin Siege", "siege", (1, 12), [
+        {"key": "map", "type": "choice", "label": "Map", "choices": ["Cinder Basin"], "default": "Cinder Basin"},
+        {"key": "flags", "type": "number", "label": "Flags", "min": 1, "max": 5, "default": 1,
+         "help": "Hold every flag at once to win. More flags are harder to hold."},
+        {"key": "soldiers", "type": "number", "label": "Soldiers", "min": 0, "max": 24, "default": 12, "zero": "no bots",
+         "help": "Bots fill the match up to this many soldiers and make room when people join."},
+        {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
+         "default": "normal"},
+    ], lobby=_squads(4, 3), roster_locked=False, roster="unlocked"),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),

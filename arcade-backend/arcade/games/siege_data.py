@@ -8,16 +8,27 @@ DT = 1 / TICK
 SEND_EVERY = 2  # every viewer 15 times a second, half of them each step (tech T3)
 
 # what the page holds down
-FWD, BACK, LEFT, RIGHT, FIRE = 1, 2, 4, 8, 16
-KEYS = FWD | BACK | LEFT | RIGHT | FIRE
+FWD, BACK, LEFT, RIGHT, FIRE, SPRINT, RELOAD = 1, 2, 4, 8, 16, 32, 64
+KEYS = 127
 QUEUE_MAX = 6  # inputs waiting; older ones are dropped
 HOLD_STEPS = 15  # no input came: the last keys count on for this long (tech P1), then the soldier stands still
+WAIT_STEPS = 6  # ... but for the first of them it waits, and walks the late inputs two a step when they are here
+SPARE = 2  # inputs kept in hand against a wobbly line
 
 # movement (balance 2)
 ACCEL = 6.0  # times the top speed, a second
 COAST = math.exp(-3 * DT)  # what is left of the speed after a step without keys
 STOP = 0.05  # of the top speed: below it, still
 BACKWARDS = 0.75
+
+# energy (balance 2)
+ENERGY, SPRINT_X = 100.0, 8.1 / 6.0  # the full bar; how much faster a sprint is
+SPRINT_COST, REFILL = 20 * DT, 12.5 * DT  # a step
+REST_STEPS = 30  # from the last use until it refills
+FRESH = 20.0  # run dry, you sprint again from here
+GUN_UP_STEPS = 6  # from the end of a sprint until you can shoot
+
+HEAL = 25 * DT  # a step, in a safe area
 
 # view (balance 1): metres to each side of your soldier
 VIEW_W, VIEW_H = 19.5, 10.0  # every window shows at least this; bots get exactly this
@@ -70,7 +81,17 @@ TURRET_GUN = Weapon(3, 8, 5, 11, 10, 1, 1 << 30, 0.0)
 TURRET_UP, TURRET_LOCK, TURRET_LOOK, TURRET_HEALTH = 7.0, 0.5, 6, 250  # reach up and down, s to lock on, steps between looks
 TEAM_MAX = 10
 RESPAWN_S = 10.0
-PEOPLE_MAX, BOTS_MAX = 24, 16
+AWAY_S = 10.0  # a person who is gone this long has left the match
+PEOPLE_MAX, BOTS_MAX, BOT_TEAM = 24, 16, 3
+
+
+# Bots (only what a person could do): `react` s from first sight to the first shot, never under 0.3 (test_bot_reaction.py), `aim` the usual
+# miss in radians, `turn` radians a second, `on` and `off` s of firing and pausing, `dodge` s between changes of the strafe.
+BOT_SKILL = {
+    "easy": {"react": 0.65, "aim": 0.16, "turn": 3.5, "on": (0.4, 0.9), "off": (0.5, 1.1), "dodge": (0.9, 1.9)},
+    "normal": {"react": 0.45, "aim": 0.10, "turn": 5.0, "on": (0.6, 1.3), "off": (0.3, 0.8), "dodge": (0.5, 1.2)},
+    "hard": {"react": 0.32, "aim": 0.06, "turn": 7.0, "on": (0.9, 1.8), "off": (0.2, 0.5), "dodge": (0.35, 0.9)},
+}
 
 
 def load_factor(weight: float, limit: float) -> float:

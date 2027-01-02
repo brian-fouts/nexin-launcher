@@ -3,7 +3,8 @@ and every shot (arcade-frontend/src/games/siegeMoveLogic.ts): siegeMove.fixture.
 made there too and the fixture is written again (python -m arcade.tools.siege_move_record)."""
 import math
 
-from .siege_data import ACCEL, BACK, BACKWARDS, BOUNCES_A_STEP, COAST, DT, FWD, LEFT, RIGHT, STOP
+from .siege_data import (ACCEL, BACK, BACKWARDS, BOUNCES_A_STEP, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, LEFT, REFILL, RELOAD,
+                         REST_STEPS, RIGHT, SPRINT, SPRINT_COST, SPRINT_X, STOP, TICK)
 from .siege_map import KERB, LOW, WALL
 
 HALF = math.sqrt(0.5)
@@ -46,6 +47,58 @@ def move(m, s, keys: int, a: float, top: float, load: float, r: float) -> None:
                 wx, wy = wx / now * was, wy / now * was
             vx, vy = wx, wy
     s.x, s.y, s.vx, s.vy = x, y, vx, vy
+
+
+def legs(s, keys: int) -> float:
+    """One step of the energy bar. What the top speed is times in this step: more than 1 in a sprint. Sprinting goes straight ahead only,
+    not with the trigger pulled, not overloaded and not with a capped speed (`cap`)."""
+    if keys & SPRINT and keys & (FWD | BACK | LEFT | RIGHT) == FWD and not keys & FIRE and not s.tired and s.load >= 1 and s.cap == math.inf:
+        s.energy -= SPRINT_COST
+        s.rest, s.up = REST_STEPS, GUN_UP_STEPS + 1  # this step's own included
+        if s.energy <= 1e-9:
+            s.energy, s.tired = 0.0, True
+        return SPRINT_X
+    if s.rest > 0:
+        s.rest -= 1
+    else:
+        s.energy = min(ENERGY, s.energy + REFILL)
+    if s.energy >= FRESH:
+        s.tired = False
+    return 1.0
+
+
+def hands(s, keys: int, haven: bool) -> bool:
+    """One step of the weapon: `cool` s until it can fire again, `reload` and `up` in steps. True: it fires now."""
+    w = s.w
+    if s.cool > 0:
+        s.cool -= DT
+    if s.firing > 0:
+        s.firing -= 1
+    if s.up > 0:
+        s.up -= 1
+    if s.reload > 0:
+        s.reload -= 1
+        if s.reload <= 0:
+            s.ammo = w.magazine
+        return False
+    if keys & RELOAD and s.ammo < w.magazine:
+        s.reload = round(w.reload * TICK)
+        return False
+    if not keys & FIRE or s.cool > 1e-9 or s.up > 0 or haven:
+        return False
+    s.cool += 1 / w.rate  # what is left of a step isn't lost: 7 shots a second are 7
+    s.firing = 8
+    s.ammo -= 1
+    if s.ammo <= 0:
+        s.reload = round(w.reload * TICK)
+    return True
+
+
+def drive(m, s, keys: int, a: float) -> bool:
+    """One input of a soldier, all of it. True: it fires, from where it now stands."""
+    top = s.j.top if s.firing <= 0 or s.w.slows == 1.0 else s.j.top * s.w.slows
+    move(m, s, keys, a, min(top * legs(s, keys), s.cap), s.load, s.r)
+    return hands(s, keys, m.is_haven(s.x, s.y))
 
 
 def push_out(m, x: float, y: float, r: float) -> tuple:

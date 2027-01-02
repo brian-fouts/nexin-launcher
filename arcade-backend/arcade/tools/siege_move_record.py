@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 from arcade.games import siege_data as D
 from arcade.games import siege_map
-from arcade.games.siege_move import fly, move
+from arcade.games.siege_field import Soldier
+from arcade.games.siege_move import drive, fly, move
 
 FILE = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/siegeMove.fixture.json"
 
@@ -56,7 +57,36 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng)}
+
+
+def _drives(rng) -> list:
+    """Whole inputs of a rifleman on Cinder Basin: sprinting until dry, firing a magazine, reloading, through a safe area, and with the
+    capped speed of who carries a flag."""
+    m, out = siege_map.load("cinder-basin"), []
+    for (x, y), cap in (((30.5, 30.5), None), ((19, 19), None), ((50, 50), None), ((50, 30.5), 5.5)):
+        s = Soldier(1, "p1", "Ann", 0, "rifleman")
+        s.x, s.y, s.alive = float(x), float(y), True
+        if cap:
+            s.cap = cap
+        a, k, keys, faces, at, fired = rng.uniform(-3, 3), 0, [], [], [], []
+        for i in range(600):
+            if i % 15 == 0:
+                k = rng.choice((33, 33, 33, 49, 16, 17, 20, 24, 41, 34, 64, 1, 0))
+                if i < 170:
+                    k = 33  # until dry
+                if 200 <= i < 400:
+                    k = (16, 20, 24)[i // 45 % 3]  # long enough to empty the magazine
+            if i % 5 == 0:
+                a += rng.uniform(-0.5, 0.5)
+            keys.append(k)
+            faces.append(round(a, 3))
+            if drive(m, s, k, faces[-1]):
+                fired.append(i)
+            if i % 10 == 9:
+                at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy, s.energy, s.cool)] + [s.rest, int(s.tired), s.up, s.reload, s.ammo])
+        out.append({"start": [x, y], "cap": cap or 0, "keys": keys, "faces": faces, "at": at, "fired": fired})
+    return out
 
 
 def _kerbs(rng) -> list:

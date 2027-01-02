@@ -12,18 +12,18 @@ import pytest
 
 from arcade import catalog, room as room_mod
 
-from arcade.games import fang, fang_targets as ft, fang_vampire
+from arcade.games import fang, fang_targets as ft, fang_vampire, siege_field
 
 from . import test_fang_forge as fo, test_fang_town as tn, test_fang_repair as rp, test_fang_sabotage as sab, test_fang_skills as sk
 from .conftest import BOT, Clock, Sock, lineup, make_room, seat
 
 SLUGS = sorted(catalog.GAMES)
 SECONDS = 20  # of play; Een 40, so everybody's 25 s turn runs out
-CONTAINERS = ("players", "chonks", "gunners", "skiffs", "hunters", "p", "seats")  # pid -> that player's record
+CONTAINERS = ("players", "chonks", "gunners", "skiffs", "hunters", "p", "seats", "soldiers")  # pid -> that player's record
 # what a person decides: held keys, aim, orders, triggers, picks, spending (present keys only)
 CHOICES = ("mx", "my", "ax", "ay", "tx", "ty", "goal", "route", "fire", "fire2", "tap", "drop", "want", "want_hook",
            "special", "gun", "spent", "built", "acts", "bought", "items_bought", "up", "inv", "lv", "upgrades",
-           "sw", "strike", "target", "prey", "retreat", "act", "nest", "called", "shots", "items_used", "item_spent",
+           "sw", "keys", "strike", "target", "prey", "retreat", "act", "nest", "called", "shots", "items_used", "item_spent",
            "grapple", "jdir", "job", "leader", "rally", "carry", "cls", "owned", "upgraded", "paid", "parts")
 BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
 ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
@@ -37,6 +37,7 @@ HELD = {  # what the one who drops out was holding or had ordered when the line 
     "skimmer-skirmish": [{"mx": 1, "my": 0, "ax": 900, "ay": 500, "fire": True, "fire2": True}],
     "nexin-nebula": [{"mx": 0, "my": 0}, {"mx": 1, "my": 0, "aim": 0.5, "fire": True}],
     "nexin-tanks": [{"n": 0, "k": [17, 17, 17]}],
+    "nexin-siege": [{"n": 0, "k": [17] * 15, "a": [0.5] * 15}],
     "of-fire-and-fang": [{"t": "move", "dx": 1, "dy": 0}],
     "ice-shenanigans": [{"kx": 1, "ky": 0}],
     "polar-pickup": [{"kx": 1, "ky": 0}],
@@ -61,6 +62,8 @@ def record(g, pid):
     if hasattr(g, "ship_of"):  # Nexin Nebula: their ship, or what is kept of it once they left the match
         s = g.ship_of(pid)
         return vars(s) if s else g.saved[pid]
+    if pid in getattr(g, "saved", ()):  # Nexin Siege: who is gone took their soldier with them
+        return vars(g.saved[pid])
     r = next(getattr(g, c) for c in CONTAINERS if isinstance(getattr(g, c, None), dict))[pid]
     return r if isinstance(r, dict) else vars(r)
 
@@ -186,6 +189,12 @@ def provoke(g, p):
             me.hull = me.hull_max
             g._hurt(me, 1.0, "light", by.team, by)
         return
+    if hasattr(g, "soldiers"):  # Nexin Siege: a real shot
+        me = g.soldiers.get(p)
+        if me and me.alive:
+            me.hp = 100
+            g.field._hurt(me, siege_field.Shot(0, me.x - 1, me.y, 0.0, me.w, g.soldiers[foe].team, g.soldiers[foe]))
+        return
     pool = next((getattr(g, c) for c in ("chonks", "gunners", "skiffs", "hunters") if hasattr(g, c)), None)
     if pool is None:
         return  # no character of their own that can be hit
@@ -208,7 +217,7 @@ def provoke(g, p):
                          [(s, True) for s in SLUGS if len(catalog.GAMES[s].lobby["teams"]) == 2])
 async def test_nobody_ever_plays_for_a_person(slug, swap):
     clock = Clock()
-    r = make_room(slug, {}, table(slug, swap), clock=clock, seed=5)
+    r = make_room(slug, {"soldiers": 6} if slug == "nexin-siege" else {}, table(slug, swap), clock=clock, seed=5)
     await r.connect(Sock(), seat("a"))
     c = Sock()
     await r.connect(c, seat("c"))
@@ -217,8 +226,11 @@ async def test_nobody_ever_plays_for_a_person(slug, swap):
     g = r.game
     assert r.phase == "playing"
     people = {r.ords[w]: w for w in "abc"}
-    nebula = slug == "nexin-nebula"
-    if nebula:  # no roster: who never came has no seat, and who is gone for good leaves it to a bot of its own
+    nebula = slug in ("nexin-nebula", "nexin-siege")
+    if slug == "nexin-siege":  # as Nebula, but the seat of who never came stays theirs, empty
+        assert r.ords["b"] in g.saved and r.ords["b"] not in g.soldiers
+        people.pop(r.ords["b"])
+    elif nebula:  # no roster: who never came has no seat, and who is gone for good leaves it to a bot of its own
         assert g.names.keys() == {r.ords[w] for w in "ac"}
         people.pop(r.ords["b"])
         g.opened = True
@@ -262,7 +274,7 @@ async def test_nobody_ever_plays_for_a_person(slug, swap):
         assert not people.keys() & g.bots
         for p in people:
             now = choices(g, p)
-            if nebula and p == gone and g.ship_of(p) is None:
+            if nebula and p == gone and hasattr(g, "ship_of") and g.ship_of(p) is None:
                 now = {k: v for k, v in now.items() if k in before[p]}
                 assert now == {k: before[p][k] for k in now} and now, now
                 continue

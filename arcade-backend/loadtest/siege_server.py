@@ -123,7 +123,7 @@ def game_class(args):
     class Game(siege.Game):
         def __init__(self, settings, rng=None):
             super().__init__(settings, random.Random(args.seed))
-            self.mode.unlock, self.mode.hold = 0, math.inf  # the match must not end while it is measured
+            self.mode.unlock, self.mode.need = 0, lambda team: 9999  # the match must not end while it is measured
             f, m = self.field, self.map
             if args.scene == "spread":
                 for i, b in enumerate(m.bases + m.bases[:3]):

@@ -1,10 +1,14 @@
-"""Nexin Siege (docs/arcade/nexin-siege.md, docs/tech/nexin-siege.md). Plan step 2: the engine, measured under load; it is in no catalog and
-nobody can reach it yet. Full rules come in step 3.
+"""Nexin Siege (docs/arcade/nexin-siege.md, docs/tech/nexin-siege.md). Plan step 3: the first playable, riflemen only.
+
+People come with their squad from the launcher's lobby or alone in the middle of a match; bots in teams of their own fill up to the number
+the host picked and make room for people. Who is gone for AWAY_S has left the match: the soldier goes, what it did is kept, and its
+place in its team is there again when it comes back.
 
 The parts: siege_map (the map file), siege_move (a step of a soldier and of a shot, the same in the page), siege_sight (who sees what, who
 is near), siege_field (everything that moves and shoots), siege_view (what a page is told), siege_bots, and siege_modes: what the match is
 about. Only this file and siege_modes.py know there is a mode."""
 import json
+import math
 import random
 from collections import deque
 
@@ -35,7 +39,8 @@ class Game(BaseGame):
     def __init__(self, settings: dict, rng: random.Random | None = None):
         super().__init__(settings, rng)
         id_ = self.settings.get("map")
-        self.map = siege_map.load(id_ if isinstance(id_, str) and id_ in siege_map.MAPS else siege_map.DEFAULT)
+        id_ = id_.lower().replace(" ", "-") if isinstance(id_, str) else ""  # the form shows the map's name
+        self.map = siege_map.load(id_ if id_ in siege_map.MAPS else siege_map.DEFAULT)
         self.mode = siege_modes.build(self, self.settings)
         self.field = Field(self.map, self.rng, self._tell, self.mode.friends)
         self.field.starts = self.mode.starts()
@@ -45,7 +50,16 @@ class Game(BaseGame):
         self.event_n = 0
         self.soldiers: dict = {}  # pid -> Soldier
         self.brains: dict = {}  # pid -> Brain
+        self.saved: dict = {}  # pid -> the soldier of a person who left the match
+        self.away: dict = {}  # pid -> s until a person whose page is gone has left
+        self.left: set = set()  # people who said that they go
+        self.teams: dict = {}  # team -> its name
+        self.pads: dict = {}  # team -> the safe area it came to life in first
+        self.fill = siege_modes.whole(self.settings.get("soldiers"), 0, 0, D.PEOPLE_MAX)  # bots fill the match up to this many
+        self.skill = D.BOT_SKILL.get(str(self.settings.get("bot_skill")), D.BOT_SKILL["normal"])
+        self.fill_at = 0.0
         self.numbers = 0
+        self.bot_team = None  # the team the next bot joins
         self.match_v, self.match = 0, self._match()
         self.static_version = 0
 
@@ -64,32 +78,95 @@ class Game(BaseGame):
         if team is None or sum(s.team == team for s in self.soldiers.values()) >= most:
             team = self._free_team()
         self.numbers += 1
-        s = Soldier(self.numbers, pid, name, team, job or ("heavy" if self.numbers % 3 == 0 else "rifleman"))
-        self.soldiers[pid] = s
-        self.field.add(s)
+        s = Soldier(self.numbers, pid, name, team, job or "rifleman")
         self.names[pid] = name
-        self.field.place(s)
-        self.static_version += 1
+        self._join(s)
         return True
 
+    def _join(self, s):
+        self.soldiers[s.pid] = s
+        self.field.add(s)
+        s.pad = self.pads.get(s.team)
+        if s.pad is None:  # a new team: the safe area with the fewest others
+            used = [self.pads.get(o.team) for o in self.soldiers.values()]
+            s.pad = self.pads[s.team] = min(range(len(self.map.safe)), key=lambda i: (used.count(i), self.rng.random()))
+        self.field.place(s)
+        self._roster()
+
+    def _leave(self, pid):
+        """This soldier goes from the match."""
+        s = self.soldiers.pop(pid)
+        self.mode.leave(s)
+        self.field.remove(s)
+        if pid in self.bots:
+            self.bots.discard(pid)
+            del self.brains[pid], self.names[pid]
+        else:
+            self.saved[pid] = s
+        self._roster()
+
+    def _roster(self):
+        """Who is who changed: the teams get their names after whoever is in them longest."""
+        mates: dict = {}
+        for s in sorted(self.soldiers.values(), key=lambda s: s.n):
+            mates.setdefault(s.team, []).append(s.name.removesuffix(" (bot)"))
+        for t, names in mates.items():
+            self.teams[t] = names[0] if len(names) == 1 else f"{names[0]}'s team"
+        self.static_version += 1
+
+    def team_name(self, team) -> str:
+        return self.teams.get(team, "Nobody")
+
+    def team_sizes(self) -> dict:
+        """How many of each team are here."""
+        out: dict = {}
+        for pid, s in self.soldiers.items():
+            if pid in self.bots or self.connected.get(pid, True):
+                out[s.team] = out.get(s.team, 0) + 1
+        return out
+
+    def _fill(self):
+        """Bots come and go, one at a time, so that the match has the soldiers the host asked for. They never join people's teams."""
+        people = len(self.soldiers) - len(self.bots)
+        want = min(self.fill - people, D.BOTS_MAX)
+        if len(self.bots) < want:
+            squads: dict = {}
+            for pid, s in self.soldiers.items():
+                squads.setdefault(s.team, []).append(pid in self.bots)
+            size = max(2, min(D.BOT_TEAM, max((len(v) for v in squads.values() if not all(v)), default=1)))
+            room = [t for t, v in squads.items() if all(v) and len(v) < size]
+            self.add_bot(min(room, key=lambda t: len(squads[t])) if room else None)
+        elif len(self.bots) > max(0, want) and self.fill:
+            spare = [b for b in self.bots if self.soldiers[b].cap == math.inf]  # never one that carries something
+            if spare:
+                sizes = self.team_sizes()
+                self._leave(min(spare, key=lambda b: (self.soldiers[b].alive, sizes[self.soldiers[b].team], -self.soldiers[b].n)))
+
     def add_player(self, pid, name):
-        return self._enter(pid, name, None)
+        return self._enter(pid, name, self.bot_team if pid.startswith("bot-") else None)
 
     def seat(self, pid, name, team):
         return self._enter(pid, name, team)
 
     def add_bot(self, team=None):
+        self.bot_team = team
         pid = super().add_bot()
         if pid is not None:
-            s = self.soldiers[pid]
-            if team is not None:
-                s.team = team
-            self.brains[pid] = Brain(s, self.rng)
+            self.brains[pid] = Brain(self.soldiers[pid], self.rng, self.skill)
         return pid
 
     def set_connected(self, pid, connected):
         super().set_connected(pid, connected)
-        if connected and pid in self.soldiers:  # a page just opened counts its inputs from 0
+        if pid in self.bots:
+            return
+        if not connected:
+            self.away[pid] = 0 if pid in self.left else D.AWAY_S
+            return
+        self.left.discard(pid)
+        self.away.pop(pid, None)
+        if pid in self.saved:  # back in its team, what it did counted on
+            self._join(self.saved.pop(pid))
+        if pid in self.soldiers:  # a page just opened counts its inputs from 0
             s = self.soldiers[pid]
             s.ack = s.last = -1
             s.queue.clear()
@@ -101,13 +178,25 @@ class Game(BaseGame):
             s.queue.clear()
 
     def begin(self):
+        for pid in [p for p in self.soldiers if p not in self.bots and not self.connected.get(p, True)]:
+            self._leave(pid)  # the lobby waited for them; they come in when they come
+        while len(self.soldiers) < self.fill and len(self.bots) < D.BOTS_MAX:
+            self._fill()
         self.mode.start()
 
     # ---------------------------------------------------------------- input
     def command(self, pid, msg):
-        """{n: number of the first step, k: [keys per step], a: [facing per step], aspect}: one message for two steps (tech N5)."""
+        """{n: number of the first step, k: [keys per step], a: [facing per step], aspect}: one message for two steps (tech N5).
+        {act: "pad", to: number}: the safe area to come back in."""
         s = self.soldiers.get(pid)
         if s is None:
+            return
+        if msg.get("act") == "leave":  # the page's Launcher link: nobody waits for them
+            self.left.add(pid)
+            return
+        if msg.get("act") == "pad":
+            if type(msg.get("to")) is int and 0 <= msg["to"] < len(self.map.safe):
+                s.pad = msg["to"]
             return
         shape = msg.get("aspect")
         if type(shape) in (int, float) and 0.1 < shape < 10:
@@ -127,8 +216,18 @@ class Game(BaseGame):
     # ---------------------------------------------------------------- one step
     def step(self, dt):
         self.t += dt
+        for pid in list(self.away):
+            self.away[pid] -= dt
+            if self.away[pid] <= 0:
+                del self.away[pid]
+                if pid in self.soldiers:
+                    self._leave(pid)
+        if self.fill and self.t >= self.fill_at:
+            self.fill_at = self.t + 1
+            self._fill()
         if self.brains:
             self._bot()
+            self.map.work()
         f = self.field
         for s, by in f.step():
             self.mode.death(s, by)
@@ -139,7 +238,8 @@ class Game(BaseGame):
                     self.mode.touch(s, key)
                     break
         self.mode.step(dt)
-        if f.steps % siege_modes.PUBLIC_EVERY == 0:
+        if self.mode.news or f.steps % siege_modes.PUBLIC_EVERY == 0:
+            self.mode.news = False
             now = self._match()
             if now != self.match:
                 self.match, self.match_v = now, self.match_v + 1
@@ -153,6 +253,9 @@ class Game(BaseGame):
         f, left = self.field, DECISIONS_A_STEP
         for b in self.brains.values():
             if not b.s.alive:
+                b.hides = False
+                if b.s.back < 1 and self.fill:  # it picks a safe area as a person does
+                    b.s.pad = self._pad_near(self.bot_goal(b.s), b.s)
                 continue
             if left and f.steps >= b.due:
                 left -= 1
@@ -163,6 +266,12 @@ class Game(BaseGame):
     def bot_goal(self, s):
         return self.mode.goal(s)
 
+    def _pad_near(self, goal, s) -> int:
+        """The nearer of two safe areas to where it wants to go."""
+        two = self.rng.sample(range(len(self.map.safe)), min(2, len(self.map.safe)))
+        mid = [(x + w / 2, y + h / 2) for x, y, w, h in self.map.safe]
+        return min(two, key=lambda i: (mid[i][0] - goal.x) ** 2 + (mid[i][1] - goal.y) ** 2) if goal else two[0]
+
     def _tell(self, kind, x, y, **who):
         """Something happened: at a place, for who can see it, or news for all."""
         self.event_n += 1
@@ -171,7 +280,9 @@ class Game(BaseGame):
         self.event_steps.append(self.field.steps if hasattr(self, "field") else 0)
 
     def _match(self) -> str:
-        return json.dumps(self.mode.view(), separators=(",", ":"))
+        """What everybody is told when it changed: the mode's part, and everybody's kills and deaths (siege_view.py `m` and `k`)."""
+        score = [[s.n, s.kills, s.deaths] for s in self.soldiers.values()]
+        return f'{json.dumps(self.mode.view(), separators=(",", ":"))},"k":{json.dumps(score, separators=(",", ":"))}'
 
     # ---------------------------------------------------------------- what a page gets
     def viewer(self, pid) -> Viewer:
@@ -184,6 +295,28 @@ class Game(BaseGame):
         return json.loads(self.view_text(Viewer(pid)))
 
     def static(self) -> dict:
-        """The map by name (the page fetches the file itself, tech N2) and who is who."""
-        return {"map": self.map.id, "hash": self.map.hash,
+        """The map by name (the page fetches the file itself, tech N2), the match's rules for the page to show, and who is who."""
+        return {"map": self.map.id, "hash": self.map.hash, "rules": self.mode.rules(), "teams": [[t, self.team_name(t)] for t in
+                                                                                             sorted({s.team for s in self.soldiers.values()})],
                 "who": [[s.n, s.name, s.team, 1 if s.pid in self.bots else 0] for s in self.soldiers.values()]}
+
+    def summary(self) -> dict:
+        """The final table (main.ts renderEnd): every team with its people, the winners first, people who left too."""
+        extra, teams = self.mode.scores(), {}
+        for pid, s in [*self.soldiers.items(), *self.saved.items()]:
+            teams.setdefault(s.team, []).append((pid, s))
+        won, rows = self.mode.winner(), []
+        for t, mates in teams.items():
+            mates.sort(key=lambda m: (-m[1].kills, m[1].deaths, m[1].n))
+            more = extra["teams"].get(t, {})
+            rows.append({"name": self.team_name(t), "heading": f"{'Winner: ' if t == won else ''}{self.team_name(t)}", "won": t == won, "players": [
+                {"id": p, "n": s.name.removesuffix(" (bot)"), "bot": p in self.bots, "k": s.kills, "d": s.deaths, **more} for p, s in mates]})
+        rows.sort(key=lambda r: (not r["won"], -sum(p["k"] for p in r["players"]), r["name"]))
+        return {"cols": [["k", "Kills"], ["d", "Deaths"], *extra["cols"]], "teams": rows, "dense": 1}
+
+    def match_log(self) -> dict:
+        people = [s for p, s in [*self.soldiers.items(), *self.saved.items()] if p not in self.bots]
+        return {"game": "nexin-siege", "map": self.map.id, "s": round(self.t), "flags": self.settings.get("flags"), "people": len(people),
+                "bots": len(self.bots), "won_by": "nobody" if self.mode.winner() is None else
+                "people" if any(s.team == self.mode.winner() for s in people) else "bots",
+                "kills": sum(s.kills for s in people), "deaths": sum(s.deaths for s in people)}

@@ -5,7 +5,7 @@ import math
 from collections import deque
 
 from . import siege_data as D
-from .siege_move import fly, move
+from .siege_move import drive, fly
 from .siege_sight import SHIFT, WIDE, Grid, Sight
 
 HIT_PAD = D.BODY_MAX + D.SHOT_R + 11 * D.DT + 0.01
@@ -34,7 +34,12 @@ class Soldier(Body):
         self.queue: deque = deque()  # (number, keys, facing) from the page, one used per step
         self.ack = self.last = -1  # the last input used, the last one got
         self.dry = 0  # steps without an input
-        self.cool = self.reload = 0.0
+        self.owed = 0  # steps it waited for one and may still catch up on
+        self.cool = 0.0
+        self.reload = self.up = self.rest = 0  # steps (siege_move.py)
+        self.energy, self.tired = D.ENERGY, False
+        self.pad = None  # the safe area it comes back in
+        self.hurt = None  # (t in steps, the way the last shot that hit it came from)
         self.half_w, self.half_h = D.VIEW_W, D.VIEW_H
         self.tags: set = set()  # what the match forbids it: no_ride, no_cloak (tech M3)
         self.cap = math.inf  # and the speed it may not pass
@@ -44,6 +49,7 @@ class Soldier(Body):
         self.job, j = job, D.JOBS[job]
         self.j, self.w, self.r, self.look, self.armour = j, D.WEAPONS[j.weapon], j.r, j.n, j.armour
         self.hp, self.ammo = j.health, self.w.magazine
+        self.energy, self.rest, self.tired, self.up, self.reload = D.ENERGY, 0, False, 0, 0
         self.load = D.load_factor(j.kit, j.limit)
 
 
@@ -59,7 +65,7 @@ class Turret:
 
 
 class Shot:
-    __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "fresh", "row")
+    __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "fresh", "row", "n")
 
     def __init__(self, id_, x, y, a, w, team, by):
         c, s = math.cos(a), math.sin(a)
@@ -69,6 +75,7 @@ class Shot:
         self.over = math.ceil(D.LOW_OVER / w.speed * D.TICK)
         self.fresh = True  # it has not bounced: full damage
         self.row = (-1, "")  # its text for the views, and the step that is from
+        self.n = by.ack if isinstance(by, Soldier) else -1  # the input it was fired on: that page shows it already
 
 
 class Field:
@@ -82,6 +89,7 @@ class Field:
         self.turrets: dict = {}
         self.shots: list = []
         self.ended: deque = deque()  # (step, id, x, y): shots that ended where the page can't know
+        self.spent: list = []  # those shots, still flying for the pages that couldn't see them end (siege_view.py)
         self.steps = 0
         self.ids = 0
         self.respawn_s, self.starts = D.RESPAWN_S, m.starts
@@ -108,11 +116,16 @@ class Field:
 
     def place(self, s: Soldier, at=None):
         """It comes (back) to life at a starting place."""
-        s.x, s.y = at or self.rng.choice(self.starts)
+        s.x, s.y = at or self.rng.choice(self._room(s))
         s.vx = s.vy = 0.0
         s.take(s.job)
-        s.alive, s.back, s.cool, s.reload, s.firing = True, 0.0, 0.0, 0.0, 0
+        s.alive, s.back, s.cool, s.firing, s.owed, s.hurt = True, 0.0, 0.0, 0, 0, None
         self.tell("back", s.x, s.y, n=s.n)
+
+    def _room(self, s: Soldier) -> list:
+        """The starting places of its safe area, those with nobody on them if there are any."""
+        mine = [p for p in self.starts if s.pad is not None and self.m.pad_at(*p) == s.pad] or self.starts
+        return [p for p in mine if not any(o.alive and abs(o.x - p[0]) < 1 and abs(o.y - p[1]) < 1 for o in self.soldiers.values())] or mine
 
     def remove(self, b: Body):
         self.bodies.pop(b.n, None)
@@ -135,8 +148,8 @@ class Field:
                 continue
             self._input(s)
             if s.alive:
-                top = s.j.top if s.firing <= 0 or s.w.slows == 1.0 else s.j.top * s.w.slows
-                move(self.m, s, s.keys, s.a, min(top, s.cap), s.load, s.r)
+                if s.hp < s.j.health and self.m.is_haven(s.x, s.y):
+                    s.hp = min(s.j.health, s.hp + D.HEAL)
             else:
                 s.back -= D.DT
                 if s.back <= 0:
@@ -144,8 +157,6 @@ class Field:
         self.grid.rebuild([s for s in self.bodies.values() if s.alive], HIT_PAD)
         for t in self.turrets.values():
             self._turret(t)
-        for s in self.soldiers.values():
-            self._fire(s)
         dead = self._fly()
         self.air.rebuild(self.shots)
         while self.ended and self.ended[0][0] < self.steps - 30:
@@ -153,34 +164,30 @@ class Field:
         return dead
 
     def _input(self, s: Soldier):
-        """One input a step, as the page took them. None came: the last keys count on for a while."""
-        if s.queue:
-            s.ack, s.keys, s.a = s.queue.popleft()
+        """One input a step, each walked as the page walked it. None came: it waits a moment and catches up later, so a late message moves
+        nobody off the page's own way; then the last keys count on for a while. Never more inputs than steps went by."""
+        q = s.queue
+        if q:
             s.dry = 0
-        elif s.keys:
-            s.dry += 1
-            if s.dry > D.HOLD_STEPS:
-                s.keys = 0
+            s.ack, s.keys, s.a = q.popleft()
+            self._walk(s)
+            if s.owed and len(q) >= D.SPARE:
+                s.owed -= 1
+                s.ack, s.keys, s.a = q.popleft()
+                self._walk(s)
+            return
+        s.dry += 1
+        if s.dry > D.HOLD_STEPS:
+            s.keys = 0
+        if s.ack >= 0 and s.dry <= D.WAIT_STEPS:
+            s.owed = min(D.WAIT_STEPS, s.owed + 1)
+        else:
+            self._walk(s)
 
-    def _fire(self, s: Soldier):
-        if s.cool > 0:
-            s.cool -= D.DT
-        if s.firing > 0:
-            s.firing -= 1
-        if s.reload > 0:
-            s.reload -= D.DT
-            if s.reload <= 0:
-                s.ammo = s.w.magazine
-            return
-        if not s.keys & D.FIRE or s.cool > 1e-9 or not s.alive or self.m.is_haven(s.x, s.y):
-            return
-        w = s.w
-        s.cool += 1 / w.rate  # what is left of a step isn't lost: 7 shots a second are 7
-        s.firing = 8
-        s.ammo -= 1
-        if s.ammo <= 0:
-            s.reload = w.reload
-        self.shoot(s.x, s.y, s.a + (self.rng.uniform(-w.spread, w.spread) if w.spread else 0.0), w, s.team, s)
+    def _walk(self, s: Soldier):
+        if s.alive and drive(self.m, s, s.keys, s.a):
+            w = s.w
+            self.shoot(s.x, s.y, s.a + (self.rng.uniform(-w.spread, w.spread) if w.spread else 0.0), w, s.team, s)
 
     def shoot(self, x, y, a, w, team, by):
         if len(self.shots) >= self.shots_max():
@@ -216,6 +223,8 @@ class Field:
     def _fly(self) -> list:
         live, dead, m, reach = [], [], self.m, self.grid.reach
         keep, n = live.append, 0
+        if self.spent:
+            self.spent = [q for q in self.spent if self._on(q)]
         for q in self.shots:
             x0, y0, vx, vy = q.x, q.y, q.vx, q.vy
             flies = fly(m, q)
@@ -227,6 +236,7 @@ class Field:
                 who = self._struck_bent(q, x0, y0, vx, vy, bodies) if bent else self._struck(q, x0, y0, q.x, q.y, bodies)
                 if who is not None:
                     self.ended.append((self.steps, q.id, q.x, q.y))
+                    self.spent.append(q)
                     if self._hurt(who, q):
                         dead.append((who, q.by))
                     continue
@@ -237,6 +247,10 @@ class Field:
         self.grid.checks += n
         self.shots = live
         return dead
+
+    def _on(self, q) -> bool:
+        q.left -= 1
+        return fly(self.m, q) and q.left > 0
 
     def _struck(self, q, x0, y0, x1, y1, bodies):
         """The first enemy on this line, or None. The shot ends there."""
@@ -266,12 +280,14 @@ class Field:
 
     def _hurt(self, s: Body, q: Shot) -> bool:
         s.hp -= q.w.damage * s.armour * (1.0 if q.fresh else 0.7)
-        self.tell("hit", q.x, q.y, n=s.n)
+        way = math.atan2(q.vy, q.vx)
+        s.hurt = (self.steps, math.atan2(-q.vy, -q.vx))
+        self.tell("hit", q.x, q.y, n=s.n, a=round(way * 100))
         if s.hp > 1e-9:
             return False
         s.alive, s.back, s.keys, s.hp = False, self.respawn_s, 0, 0.0
         s.deaths += 1
         if q.by is not None:
             q.by.kills += 1
-        self.tell("dead", s.x, s.y, n=s.n)
+        self.tell("dead", s.x, s.y, n=s.n, a=round(way * 100))
         return True
