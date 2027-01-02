@@ -114,6 +114,11 @@ def alive_most(s: float) -> int:
     return min(ALIVE_MOST, math.floor(2 + 3 * s + 1e-9))
 
 
+def cars_most(soldiers: int) -> int:
+    """One for every eight begun."""
+    return min(3, math.ceil(soldiers / 8))
+
+
 def turrets_most(s: float) -> int:
     """For the whole side, on top of what each engineer and team may have."""
     return min(10, math.floor(2 + s / 3 + 1e-9))

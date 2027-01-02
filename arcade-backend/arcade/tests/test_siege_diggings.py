@@ -81,6 +81,7 @@ def test_the_file_is_what_its_script_makes_and_the_page_has_the_same():
     assert raw == dig.text()
     if PAGE.exists():  # CI sees only this folder
         assert (PAGE / f"{dig.ID}.json").read_text() == raw
+        assert (PAGE / f"{dig.ID}.{siege_map.load(dig.ID).hash}.json").read_text() == raw  # what the page asks for
     assert len(gzip.compress(raw.encode())) < 10_000
 
 

@@ -155,6 +155,33 @@ class Build:
     line: str = ""
 
 
+@dataclass(frozen=True)
+class Vehicle:
+    """Something a team builds in a workshop and drives (balance 7). Its seats: who steers, and who is at the gun on top."""
+    n: int  # its number on the wire
+    name: str
+    price: int
+    work_s: float  # for one engineer, and for two; a third is no help
+    pair_s: float
+    health: float
+    start: float  # the frame's
+    half_l: float  # m
+    half_w: float
+    rings: tuple  # m along its length: the middles of the circles, half_w wide, that the map stops
+    top: float  # m/s, and backwards
+    back: float
+    accel: float  # m/s a second, braking, and rolling with no key down
+    brake: float
+    rolls: float
+    turns: float  # rad/s at most; it turns with speed / bend, so not at all while it stands
+    bend: float
+    bump: float  # what running somebody over does, once every BUMP_STEPS, from BUMP_V on
+    gun: Weapon
+    gun_at: float  # m: the middle of its gun's ring, along its length
+    finish: int  # for building it, shared by work, and for destroying it, shared by damage
+    wreck: int
+
+
 ALL = ("rifleman", "heavy", "medic", "engineer", "infiltrator")
 WEAPONS = {
     "pistol": Weapon(8, 8, 3, 11, 8, 1, 12, 1.2, name="Pistol", who=ALL, kg=1, line="Never runs out"),
@@ -232,6 +259,14 @@ BUILDS = {
     "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 250, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
     "sensor": Build(4, "Sensor", "sensor", 100, 6, 5, 80, 1, 1, 2, 25, 40, 8.0, sense=7.5, line="Finds the invisible"),
 }
+CAR_GUN = Weapon(15, 12, 6, 11, 12, 1, 1 << 30, 0.0, name="Car gun")
+VEHICLES = {"car": Vehicle(1, "Armoured car", 800, 45, 28, 600, 150, 2.3, 1.1, (1.2, 0.0, -1.2), 8.25, 3.0, 5.5, 11.0, 2.5, 1.6, 4.0, 50, CAR_GUN, -0.25, 150, 200)}
+RAN_OVER = 16  # the number of that weapon, for the news of a kill
+CARS_MAX, CARS_TEAM = 4, 1  # in a match, and of one team
+CAR_PAY = 200  # one press puts in so much at most
+CAR_REACH, CAR_DOOR, CAR_STEPS = 2.0, 1.5, 15  # m from its side: to work on it or pay for it, and to get in; steps from one seat to another, or out again
+BUMP_V, BUMP_STEPS = 4.0, 30
+ON_CAR = 0.25  # what is left of a bullet or a plasma shot; rockets and blasts do as much as to what engineers build
 BUILD_REACH, BUILD_NEAR, BUILD_FAR, BUILD_START = 2.6, 1.1, 2.2, 0.2  # m the tool reaches; m from him it is put down; its health at first, a part
 REPAIR, REPAIR_MOST, REPAIRED, ORPHAN_S = 20 * DT, 30 * DT, 0.5, 60  # health a step, and from several engineers together; money for each that an enemy took; s it stands once its engineer is gone
 HEARD_SHOT, HEARD_BUILDING = 20, 12  # m on foot that creatures hear these (Bug Hunt)
@@ -252,6 +287,10 @@ BOT_SKILL = {
     "normal": {"react": 0.45, "aim": 0.10, "turn": 5.0, "on": (0.6, 1.3), "off": (0.3, 0.8), "dodge": (0.5, 1.2), "throws": 0.05},
     "hard": {"react": 0.32, "aim": 0.06, "turn": 7.0, "on": (0.9, 1.8), "off": (0.2, 0.5), "dodge": (0.35, 0.9), "throws": 0.08},
 }
+
+
+def on_car(w: Weapon) -> float:
+    return w.built if w.blast or w is TURRET_ROCKET else ON_CAR
 
 
 def load_factor(weight: float, limit: float) -> float:

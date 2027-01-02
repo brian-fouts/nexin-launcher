@@ -6,7 +6,7 @@ soft earth, so the rule to read is: on metal nothing comes up under you."""
 import json
 import math
 
-from arcade.games.siege_map import FOLDER, KERB, OPEN, PROPS, SILL, WAITING, WALL, SiegeMap, pack, problems
+from arcade.games.siege_map import FOLDER, file_hash, KERB, OPEN, PROPS, SILL, WAITING, WALL, SiegeMap, pack, problems
 from arcade.tools.siege_map_basin import N, PAGE, Sheet
 
 ID = "the-diggings"
@@ -225,5 +225,6 @@ def text() -> str:
 
 
 if __name__ == "__main__":
-    for file in (FOLDER / WAITING[ID], PAGE / f"{ID}.json"):
-        file.write_text(text())
+    made = text()
+    for file in (FOLDER / WAITING[ID], PAGE / f"{ID}.json", PAGE / f"{ID}.{file_hash(made.encode())}.json"):
+        file.write_text(made)

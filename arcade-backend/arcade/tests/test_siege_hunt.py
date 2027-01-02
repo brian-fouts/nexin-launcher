@@ -852,6 +852,70 @@ def test_they_go_for_a_turret_they_see_and_it_for_them():
     assert run(g, 6, lambda: not g.mode.den.all) and g.soldiers["p1"].kills == 4
 
 
+def car(g, x, y, a=0.0, crew=()):
+    from arcade.games.siege_cars import Car
+    c = Car(g.field.next_id(), "car", 0, x, y)
+    c.done, c.paid, c.hp, c.a = 1.0, c.spec.price, c.spec.health, a
+    g.field.cars.all.append(c)
+    for i, pid in enumerate(crew):
+        s = g.soldiers[pid]
+        c.seats[i], s.rides = s, (c, i)
+        s.x, s.y = x, y
+    return c
+
+
+def test_who_sits_in_a_car_is_bitten_through_it():
+    g = game()
+    calm(g)
+    c = car(g, 30.5, 64.5, 0.0, ["p1"])
+    bugs = [creature(g, 38.5, 62.5 + i, math.pi) for i in range(4)]
+    s = g.soldiers["p1"]
+    assert run(g, 5, lambda: c.hp < c.spec.health) and s.hp == 100 and any(b.target is c for b in bugs)
+    c.hp = 1
+    assert run(g, 3, lambda: not s.alive) and g.news[-1][1] == f'["kill",0,{s.n},{SCUTTLER.weapon}]'
+
+
+def test_an_empty_car_is_left_alone_unless_it_is_in_the_way():
+    g = game()
+    m = calm(g)
+    put(g, "p1", 44.4, 97.3)
+    aside = car(g, 45.5, 66, 0.0)
+    creature(g, 50.5, 62.5, math.pi / 2, raids=True)
+    assert run(g, 10, lambda: m.generator.hp < m.generator.full) and aside.hp == aside.spec.health
+    c = car(g, 50.5, 72.5, 0.0)  # across the gate of the yard
+    creature(g, 50.5, 62.5, math.pi / 2, raids=True)
+    run(g, 8)
+    assert c.hp < c.spec.health and aside.hp == aside.spec.health
+
+
+def test_cars_run_them_over():
+    g = game()
+    calm(g)
+    c = car(g, 30.5, 64.5, 0.0, ["p1"])
+    b = creature(g, 40, 64.5, math.pi)
+    s = g.soldiers["p1"]
+    for _ in range(120):
+        s.keys, s.dry, s.idle = D.FWD, 0, 0
+        g.step(D.DT)
+        if not b.alive:
+            break
+    assert not b.alive and s.kills == 1 and c.alive
+
+
+def test_cars_of_the_whole_side_are_limited():
+    assert [H.cars_most(n) for n in (1, 8, 9, 17, 24)] == [1, 1, 2, 3, 3]
+    g = game(2, teams=[0, 1])
+    got = []
+    for pid, (x, y) in zip(("p1", "p2"), g.field.cars.bays * 2):
+        s = put(g, pid, x, y - 2.5)
+        s.pack.set_job("engineer")
+        s.dress()
+        s.pack.money = 500
+        g.field.cars.all and g.field.cars.all[0].__setattr__("x", 5)
+        got.append(g.field.cars.press(s))
+    assert got == ["", "cars"]
+
+
 def test_a_rocket_turret_leaves_the_nest_alone():
     g = game()
     m = calm(g)
@@ -937,13 +1001,13 @@ def test_a_creature_is_told_while_it_is_seen():
     c._walk = c._think = lambda f: None
     g.step(D.DT)
     u = told(g, "p1")
-    assert u["c"] == [[c.n, 1450, 4150, 50, 8 * SCUTTLER.n]] and "e" not in u and 1000 <= c.n < 10_000
+    assert u["z"] == [[c.n, 1450, 4150, 50, 8 * SCUTTLER.n]] and "e" not in u and 1000 <= c.n < 10_000
     assert u["rows"] if "rows" in u else True
     q = {r[1]: r for r in u["q"]}
     assert set(q) >= {20, 21} and q[20][5:] == [1, 100, 100] and q[21][5:] == [0, 100, 100]  # the generator: known wherever it is
     put(g, "p1", 50, 76)
     g.step(D.DT)
-    assert "c" not in told(g, "p1")
+    assert "z" not in told(g, "p1")
 
 
 def test_its_core_shows_as_closed_then_open_then_broken():

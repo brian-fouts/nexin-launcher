@@ -5,9 +5,10 @@ import math
 from collections import deque
 
 from . import siege_data as D
+from .siege_cars import Car, Cars
 from .siege_gear import Pack
 from .siege_map import WALL, WORKS
-from .siege_move import FIRED, THREW, aims, drive, fly, heals, lob
+from .siege_move import FIRED, THREW, aims, drive, fly, gap, heals, lob
 from .siege_sight import SHIFT, WIDE, Grid, Sight
 from .siege_works import Built, Works
 
@@ -22,6 +23,7 @@ class Body:
     told = None  # a creature: its row for the pages, as it writes it itself
     veiled = False  # invisible: whoever asks who is there asks Field.hides first
     found = NOBODY  # the teams whose sensors find it all the same
+    rides = None  # (vehicle, seat): nothing hits who sits in one, only the vehicle
 
     def __init__(self, n: int, team: int, look: int, r: float, hp: float, armour: float = 1.0):
         self.n, self.team, self.look, self.r, self.hp, self.armour = n, team, look, r, hp, armour
@@ -61,6 +63,7 @@ class Soldier(Body):
         self.shows = None  # the step its page shows the others in, less the number of the input made then
         self.owed = 0  # steps it waited for one and may still catch up on
         self.idle = 0  # steps since anything was touched
+        self.sat = 0  # the step from which he can get in or out again
         self.may_place = 0  # the step from which it can put something down again
         self.reach = D.LOB_REACH  # m to where it points: as far as a grenade is thrown
         self.cool = self.away = 0.0
@@ -177,6 +180,7 @@ class Field:
         self.soldiers: dict = {}  # number -> Soldier
         self.wild = 0  # how many of the bodies are no soldiers
         self.works = Works(self, keeps)  # turrets and barricades
+        self.cars = Cars(self)
         self.shots: list = []
         self.lobs: list = []  # grenades
         self.ended: deque = deque()  # (step, id, x, y): shots that ended where the page can't know
@@ -232,6 +236,8 @@ class Field:
         return [p for p in mine if not any(o.alive and not o.veiled and abs(o.x - p[0]) < 1 and abs(o.y - p[1]) < 1 for o in self.soldiers.values())] or mine
 
     def remove(self, b: Body):
+        if b.rides:
+            self.cars.leave(b)
         if self.bodies.pop(b.n, None) is not None and self.soldiers.pop(b.n, None) is None:
             self.wild -= 1
         b.alive = False
@@ -263,6 +269,8 @@ class Field:
                 s.back -= D.DT
                 if s.back <= 0:
                     self.place(s)
+        if self.cars.all or self.cars.squares:
+            self.cars.step()
         live = [s for s in self.bodies.values() if s.alive]
         for s in live:
             s.trail.append((s.x, s.y))
@@ -306,6 +314,9 @@ class Field:
     def _walk(self, s: Soldier):
         if not s.alive:
             return
+        if s.rides:
+            self.cars.drive(s)
+            return
         keys = s.keys
         who = None if not keys & D.HEAL or not s.j.tool else self.works.job(s) if s.j.builds else self._patient(s)
         s.heal = 0 if who is None else 2 if who is s else D.BUILDING if s.j.builds else 1
@@ -320,7 +331,7 @@ class Field:
         s.tends = works and who.veiled
         s.veiled = s.veil >= D.VEIL_STEPS
         if works and s.j.builds:
-            self.works.work(s, who)
+            (self.cars.work_on if type(who) is Car else self.works.work)(s, who)
             if self.noise is not None:
                 self.noise(s.x, s.y, D.HEARD_BUILDING)
         elif works:
@@ -349,7 +360,7 @@ class Field:
             return abs(math.remainder(math.atan2(y - s.y, x - s.x) - s.a, math.tau)) <= D.STAB_ARC and self.clear(s.x, s.y, x, y)
         near = []
         for o in self.grid.near(s.x - r, s.y - r, s.x + r, s.y + r):
-            if o.alive and o.team not in mates and not self.m.is_haven(o.x, o.y):
+            if o.alive and not o.rides and o.team not in mates and not self.m.is_haven(o.x, o.y):
                 x, y = o.was(past)
                 near.append((math.hypot(x - s.x, y - s.y) - o.r, o.n, o, x, y))
         for d, _, o, x, y in sorted(near, key=lambda q: q[:2]):
@@ -362,6 +373,11 @@ class Field:
             if b.team not in mates and b.alive and math.hypot(b.x - s.x, b.y - s.y) - b.r <= w.reach and before(b.x, b.y):
                 self.tell("clang", b.x, b.y)
                 self.works.harm(b, w.damage, s)
+                return
+        for c in self.cars.all:
+            x, y = s.x + math.cos(s.a) * w.reach, s.y + math.sin(s.a) * w.reach
+            if c.team not in mates and c.met(s.x, s.y, x - s.x, y - s.y, past) is not None and self.clear(s.x, s.y, x, y):
+                self._dent(c, x, y, s.a, w.damage * D.on_car(w), s, w)
                 return
 
     def _glide(self, s: Soldier) -> None:
@@ -417,7 +433,7 @@ class Field:
         best, who, r = 1.0, None, D.HEAL_REACH
         mates = self.friends(s.team)
         for o in self.grid.near(s.x - r, s.y - r, s.x + r, s.y + r):
-            if o is not s and type(o) is Soldier and o.alive and o.team in mates and (o.x - s.x) ** 2 + (o.y - s.y) ** 2 <= r * r \
+            if o is not s and type(o) is Soldier and o.alive and not o.rides and o.team in mates and (o.x - s.x) ** 2 + (o.y - s.y) ** 2 <= r * r \
                     and o.hp < o.j.health and o.hp / o.j.health < best and self.clear(s.x, s.y, o.x, o.y):
                 best, who = o.hp / o.j.health, o
         return who or (s if s.hp < s.j.health else None)
@@ -464,7 +480,7 @@ class Field:
         self.shots.append(q)
 
     def _fly(self) -> list:
-        live, dead, m, reach, posts, rocket = [], [], self.m, self.grid.reach, self.works.posts, D.TURRET_ROCKET.n
+        live, dead, m, reach, posts, rocket, cars = [], [], self.m, self.grid.reach, self.works.posts, D.TURRET_ROCKET.n, self.cars.squares
         keep, n, near = live.append, 0, self.grid.near
         if self.spent:
             self.spent = [q for q in self.spent if self._on(q)]
@@ -480,6 +496,8 @@ class Field:
                 bodies = reach.get(k) if q.w.n != rocket else None  # a turret's rocket flies past people
             if posts and k in posts:
                 bodies = [*(bodies or ()), *posts[k]]
+            if cars and k in cars:
+                bodies = [*(bodies or ()), *cars[k]]
             if bodies:
                 n += len(bodies)
                 who = self._struck_bent(q, x0, y0, vx, vy, bodies) if bent else self._struck(q, x0, y0, q.x, q.y, bodies)
@@ -490,6 +508,8 @@ class Field:
                         self._boom(q, dead, who)
                     elif who.built:
                         self._clang(q, who)
+                    elif type(who) is Car:
+                        self._dent(who, q.x, q.y, math.atan2(q.vy, q.vx), q.w.damage * (1.0 if q.fresh else 0.7) * D.on_car(q.w), q.by, q.w)
                     elif self._hurt(who, q):
                         dead.append((who, q.by, q.w.n))
                     continue
@@ -524,6 +544,10 @@ class Field:
         if b.team not in self.friends(q.team):
             self.works.harm(b, q.w.damage * (1.0 if q.fresh else 0.7) * (1.0 if b.place else q.w.built), q.by)
 
+    def _dent(self, c: Car, x, y, way: float, damage: float, by, w) -> None:
+        self.tell("dent", x, y, a=round(way * 100), hard=10 if damage > 50 else 1)
+        self.cars.harm(c, damage, by, w, way)
+
     def _on(self, q) -> bool:
         q.left -= 1
         return fly(self.m, q) and q.left > 0
@@ -534,7 +558,12 @@ class Field:
         ll = dx * dx + dy * dy
         best, who, mates, past = 2.0, None, self.friends(q.team), q.past
         for s in bodies:
-            if s.team in mates or not s.alive:
+            if s.team in mates or not s.alive or s.rides:
+                continue
+            if type(s) is Car:
+                t = s.met(x0, y0, dx, dy, past)
+                if t is not None and t < best:
+                    best, who = t, s
                 continue
             sx, sy = s.was(past) if past and not s.built else (s.x, s.y)  # where it stood when who fired saw it
             fx, fy, r = sx - x0, sy - y0, s.r + D.SHOT_R
@@ -608,8 +637,13 @@ class Field:
             near = math.hypot(b.x - x, b.y - y) - b.r
             if b.team not in mates and (b is struck or near <= r and self._open(x, y, b, near + b.r)):
                 self.works.harm(b, (q.w.damage if b is struck else most + (least - most) * max(0.0, near) / r) * (1.0 if b.place else q.w.built), q.by)
+        for c in list(self.cars.all):
+            near = gap(c, x, y)
+            if c.team not in mates and (c is struck or near <= r and self._open(x, y, c, math.hypot(c.x - x, c.y - y))):
+                self._dent(c, x, y, math.atan2(c.y - y, c.x - x) if c is not struck else math.atan2(q.vy, q.vx),
+                           (q.w.damage if c is struck else most + (least - most) * near / r) * D.on_car(q.w), q.by, q.w)
         for s in self.grid.near(x - far, y - far, x + far, y + far):
-            if not s.alive or s.team in mates and s is not q.by or self.m.is_haven(s.x, s.y):
+            if not s.alive or s.rides or s.team in mates and s is not q.by or self.m.is_haven(s.x, s.y):
                 continue
             if s is struck:
                 hurt = q.w.damage

@@ -7,12 +7,14 @@ import functools
 import heapq
 import math
 from array import array
+from types import SimpleNamespace
 
 from . import siege_hunt_data as H
 from .siege_data import DT, HEARD_SHOT, SHIMMER_M
-from .siege_field import Body
+from .siege_cars import Car
+from .siege_field import Body, Soldier
 from .siege_map import OPEN, SILL
-from .siege_move import push_out
+from .siege_move import gap, push_out
 from .siege_works import far_from
 
 TEAM = -1
@@ -20,6 +22,11 @@ WALKS, CLIMBS, WARNS, STRIKES, SETTLES, GNAWS = range(6)  # what it does, as the
 PLANTED = (CLIMBS, WARNS, STRIKES, SETTLES, GNAWS)
 EAR = HEARD_SHOT + 1  # cells a window of `Ground.heard` reaches each way
 WIDE = 2 * EAR + 1
+
+
+def reach_to(t, x: float, y: float) -> float:
+    """m to the edge of something that it gnaws at: built, or a vehicle."""
+    return gap(t, x, y) if type(t) is Car else far_from(t.cells, x, y)
 
 
 def _steps(free, n: int) -> list:
@@ -197,7 +204,7 @@ class Den:
                 del self.searches[k]  # whoever asked has it by now
             elif left > 0:
                 left = q.work(left)
-        self.people = [s for s in f.soldiers.values() if s.alive and not m.is_haven(s.x, s.y)]
+        self.people = [s for s in f.soldiers.values() if s.alive and not s.rides and not m.is_haven(s.x, s.y)]
         if self.noises:
             old = f.steps - 2 * H.THINK
             new = 1  # one place a step is worked out; the others are heard a moment later
@@ -242,7 +249,8 @@ class Creature(Body):
         self.state, self.left = CLIMBS, H.CLIMB  # and steps until that is over
         self.cool = 0  # steps until it can attack again
         self.took: dict = {}  # soldier's number -> health he shot away
-        self.target = None  # a soldier, or something built, that it sees
+        self.target = None  # a soldier, something built or a vehicle with somebody in it, that it sees
+        self.teeth = SimpleNamespace(n=kind.weapon)
         self.place = None  # where it last saw or heard somebody
         self.search = 0  # steps it has looked about there
         self.spot = None  # where it noticed a shimmer, and until when it snaps there
@@ -289,7 +297,7 @@ class Creature(Body):
             self.left -= 1
             if self.state == WARNS:  # it still turns with whom it sees
                 t = self.target
-                if t is not None and t.alive and not t.built and not t.veiled:
+                if type(t) is Soldier and t.alive and not t.veiled:
                     self.aim = math.atan2(t.y - self.y, t.x - self.x)
                 turn = math.remainder(self.aim - self.a, math.tau)
                 self.a = math.remainder(self.a + max(-H.TURN, min(H.TURN, turn)), math.tau)
@@ -339,6 +347,8 @@ class Creature(Body):
         self.glints = glints
         if f.works.all:
             best, who = self._looks_at_works(f, cx, cy, far, best, who)
+        if f.cars.all:
+            best, who = self._looks_at_cars(f, cx, cy, far, best, who)
         if self.spot is not None and self.spot[2] < f.steps:
             self.spot = None
         self.target = who
@@ -395,6 +405,21 @@ class Creature(Body):
             n = self.den.g.n
             self.walls = frozenset(c[1] * n + c[0] for b in self.knows.values() for c in b.cells)
             self.route = []
+        return best, who
+
+    def _looks_at_cars(self, f, cx, cy, far, best, who) -> tuple:
+        """Nobody in a vehicle can be bitten, so it goes for that; one that stands empty only when it is in the way."""
+        x, y = self.x, self.y
+        for c in f.cars.all:
+            dx, dy = c.x - x, c.y - y
+            dd = dx * dx + dy * dy
+            if dd > far or abs(dy) > H.SIGHT_UP or dd > H.BEHIND ** 2 and dx * cx + dy * cy <= 0 or c is self.sulks[0] and f.steps < self.sulks[1]:
+                continue
+            if not c.crew and c is not self.target and not (self.stuck >= 2 and gap(c, x, y) < 1) or not any(f.sight.sees(px, py, x, y) for px, py in c.ends()):
+                continue
+            dd = gap(c, x, y) ** 2 * (0.5 if c is self.target else 1.0)
+            if dd < best:
+                best, who = dd, c
         return best, who
 
     # ---------------------------------------------------------------- where it goes
@@ -474,7 +499,7 @@ class Creature(Body):
                 return
             if self.asked is None or self.asked[1] != key and self.asked[0].way is not None:
                 t = self.target
-                walls = self.walls.difference(c[1] * n + c[0] for c in t.cells) if t is not None and t.built else self.walls
+                walls = self.walls.difference(c[1] * n + c[0] for c in t.cells) if t is not None and type(t) is not Soldier and type(t) is not Car else self.walls
                 self.asked = d.ask(here, goal, key, walls), key
             q, key = self.asked
             if q.way is None:
@@ -542,8 +567,8 @@ class Creature(Body):
         x, y, t = self.x, self.y, self.target
         reach = H.REACH_ON if self.had else H.REACH
         if t is not None and t.alive:
-            if t.built:
-                if far_from(t.cells, x, y) <= H.REACH_BUILT:
+            if type(t) is not Soldier:
+                if reach_to(t, x, y) <= H.REACH_BUILT:
                     return t, t.x, t.y
             elif math.hypot(t.x - x, t.y - y) - t.r <= reach and not t.veiled and f.clear(x, y, t.x, t.y) and not f.m.is_haven(t.x, t.y):
                 return t, t.x, t.y
@@ -563,10 +588,10 @@ class Creature(Body):
     def _walk(self, f) -> None:
         d, kind, x, y = self.den, self.kind, self.x, self.y
         prey = self._prey(f)
-        self.had = prey is not None and (prey[0] is None or not prey[0].built)
+        self.had = prey is not None and (prey[0] is None or type(prey[0]) is Soldier)
         to = self.to
         t = self.target
-        if to is not None and t is not None and not self.route and not t.built and t.alive and not t.veiled and f.sight.sees(t.x, t.y, x, y):
+        if to is not None and t is not None and not self.route and type(t) is Soldier and t.alive and not t.veiled and f.sight.sees(t.x, t.y, x, y):
             to = t.x, t.y  # he moves on while it runs at him
         vx = vy = 0.0
         if prey is not None:
@@ -623,7 +648,7 @@ class Creature(Body):
         """It stands: the warning starts."""
         self.vx = self.vy = 0.0
         self.cool = self.kind.every
-        if what is not None and what.built:
+        if what is not None and type(what) is not Soldier:
             self.state, self.bites, self.left = GNAWS, what, self.kind.warning
         else:
             self.a = math.remainder(self.aim, math.tau)
@@ -674,6 +699,10 @@ class Creature(Body):
         self.left -= 1
         if self.left <= 0:
             self.left = self.kind.every
+            if type(b) is Car:
+                f.tell("dent", self.x, self.y, a=round(self.a * 100), hard=1)
+                f.cars.harm(b, self.kind.damage, None, self.teeth, self.a)
+                return
             f.works.harm(b, self.kind.damage, None)
             if b is self.den.generator:
                 self.den.eaten[self.kind.name] = self.den.eaten.get(self.kind.name, 0) + self.kind.damage

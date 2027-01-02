@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import fixture from "./siegeMove.fixture.json";
 import { JOBS, WEAPONS, jobOf } from "./siegeGear";
 import { man } from "./siegeStock.fixture";
-import { SiegeMap } from "./siegeMapLogic";
-import { FIRE, SCOPE_STEPS, FWD, SPRINT, SWAP, THROW, LEFT, LOB_FUSE, RIGHT, aims, drive, fly, loadFactor, lob, lobHeight, move, shot, sprints, type Body, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
+import { SiegeMap, type MapFile } from "./siegeMapLogic";
+import { FIRE, SCOPE_STEPS, FWD, SPRINT, SWAP, THROW, LEFT, LOB_FUSE, RIGHT, aims, drive, fly, gap, loadFactor, lob, lobHeight, move, roll, shot, sprints, type Body, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
 
 const map = new SiegeMap(JSON.parse(readFileSync("public/siege/twin-ridge.json", "utf8")));
 const basin = new SiegeMap(JSON.parse(readFileSync("public/siege/cinder-basin.json", "utf8")));
@@ -120,5 +120,21 @@ describe("Nexin Siege: the page moves as the server does", () => {
     expect(s.vy).toBeCloseTo(-6);
     for (let i = 0; i < 10; i++) move(map, s, RIGHT, 0, 6, 1, 0.4);
     expect(s.vy).toBeCloseTo(6);
+  });
+});
+
+describe("a vehicle", () => {
+  const file = JSON.parse(readFileSync("public/siege/cinder-basin.json", "utf8")) as MapFile;
+  it("drives as the server drives it: out of both gates, against walls and other vehicles", () => {
+    expect(fixture.cars.rolls.length).toBe(4);
+    for (const run of fixture.cars.rolls) {
+      const m = new SiegeMap(file), [x, y, a] = run.start, c = { x, y, a, v: 0 }; m.cars = run.others.map(([x, y, a]) => ({ x, y, a }));
+      run.keys.forEach((k, i) => { roll(m, c, k); if (i % 10 === 9) [c.x, c.y, c.a, c.v].forEach((v, j) => expect(v, `step ${i}`).toBeCloseTo(run.at[(i - 9) / 10][j], 4)); });
+    }
+  });
+  it("is walked round as on the server", () => {
+    const run = fixture.cars.walk, m = new SiegeMap(file), s = { x: run.start[0], y: run.start[1], vx: 0, vy: 0 }; m.cars = run.cars.map(([x, y, a]) => ({ x, y, a }));
+    run.keys.forEach((k, i) => { move(m, s, k, run.faces[i], run.top, 1, run.r); if (i % 10 === 9) [s.x, s.y, s.vx, s.vy].forEach((v, j) => expect(v, `step ${i}`).toBeCloseTo(run.at[(i - 9) / 10][j], 4)); });
+    expect(m.cars.every((c) => gap(c, s.x, s.y) > run.r - 0.01)).toBe(true);
   });
 });

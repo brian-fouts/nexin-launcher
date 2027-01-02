@@ -106,7 +106,7 @@ class Hunt(Mode):
         self.field, self.lair = field, lair(m.bare)
         self.den = Den(field, self.lair.g)
         field.noise = self.den.noise
-        field.works.most = lambda group: H.turrets_most(self.s) if group == "turret" else None
+        field.works.most = lambda group: H.turrets_most(self.s) if group == "turret" else H.cars_most(len(field.soldiers)) if group == "car" else None
         self.generator = field.works.put(Place(field.next_id(), "generator", H.PLACES["generator"], 0, cells(m, "generator"), H.generator(self.s)))
         self.den.generator, self.den.to_generator = self.generator, self.lair.to_generator
         self.den.ring = self.lair.ring

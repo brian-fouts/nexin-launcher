@@ -128,7 +128,7 @@ T9 A slow connection never piles up: a viewer with more than 8 unconfirmed updat
 ## N: what goes over the wire
 
 N1 One person's update: median 2 KB, p95 4 KB, at most 8 KB, with 40 soldiers and 300 shots in one base. Joining: at most 48 KB.
-N2 The map file is a page asset fetched once; the game sends only its id and hash.
+N2 The map file is a page asset fetched once; the game sends only its id and hash. The page asks for `/siege/<id>.<hash>.json`, and `siege_map_basin.py` writes that file beside the one without a hash. **No map that was live is ever deleted from `public/siege`:** during a rollout a server of the release before still plays on its own map, and its people must see that one. nginx gives pages of before (`?v=<hash>`) the same file.
 N3 **A shot is sent once**, when it first becomes visible to that viewer: id, place, velocity, weapon, bounces left, time. The browser flies it with the server's formula. It is sent again only when it ends, or when something not in the browser's map changes its path.
 N4 Walls, turrets, sensors, vehicles on blocks and dropped gear are sent when they come into sight or change, not every update.
 N5 From the browser: one message per 2 steps with held keys, aim and a running number, plus single actions. At most 20 a second; the shared limiter allows 30 (`ratelimit.py`). Test: 100 fire messages in one step fire one shot.
@@ -296,7 +296,7 @@ All of it in the same updates, `static` and events as the flag mode; `siege_view
 |---|---|
 | `static.rules` | `{"mode":"hunt","time":1200,"stages":[[kind,name],...]}` |
 | `m` | `[stage (index into stages), kind, step it ends (-1: when it is done), nest (0 west, -1 none), what is shut, holes, what is left of the surge (%, in fives; -1 none), 10 x strength]`. Kind: 0 ready, 1 push, 2 digging, 3 surge, 4 quiet. Shut, bits: 1, 2, 4 the mouths, 8 the core can be hurt, 16 the core is broken. Holes, bits: 1 west, 2 north, 4 east |
-| `c` | creatures in view, each update: `[number, x, y (cm), facing (1/100 rad), 8 x kind + state]`. Kind 1: Scuttler. State: 0 on its feet, 1 climbing out (1 s), 2 standing still before a bite (0.4 s: the warning; it still turns with you), 3 leaping and biting (it lands and bites after 4 steps, 0.13 s, up to 1.5 m on; clip `hop_bite`), 4 getting its feet back, 5 gnawing at something built. Numbers are 1000 to 9999 at random. Who is no longer listed is out of sight or dead; no health |
+| `z` | creatures in view, each update: `[number, x, y (cm), facing (1/100 rad), 8 x kind + state]`. Kind 1: Scuttler. State: 0 on its feet, 1 climbing out (1 s), 2 standing still before a bite (0.4 s: the warning; it still turns with you), 3 leaping and biting (it lands and bites after 4 steps, 0.13 s, up to 1.5 m on; clip `hop_bite`), 4 getting its feet back, 5 gnawing at something built. Numbers are 1000 to 9999 at random. Who is no longer listed is out of sight or dead; no health |
 | `q` | the match's own things, as rows like turrets: kind 20 generator, 21 mouth, 22 core, at their middles. "Built" is 0 while a core is closed, else 100. Health in % for the generator, which you are told of wherever it is; in quarters for the nest, when seen; 0: broken, and it stays there |
 | `f` | `"hit"` and `"dead"` with a creature's number as body; `["kill", 0, you, 32]`: a Scuttler killed somebody. No news when a creature dies |
 | `p` | money: `"bug"` a creature (your share), `"nest"` and `"surge"` 50 each |
