@@ -507,7 +507,7 @@ All eleven weapons of today and the new one. Damage, reach and ammo stay as in s
 | Rocket launcher (ballistic cannon) | secondary | heavy | 400 | 10 | rockets |
 | **Energy cannon** | secondary | heavy | 300 | 10 | core |
 | Plasma sniper | secondary | infiltrator | 400 -> **300** | 8 | core |
-| Blade | hand to hand, right mouse button | infiltrator | start | 1 | - |
+| Knife | hand to hand, right mouse button | all, the same | start | 0 | - |
 
 Tools (3 kg) are the secondary of medic and engineer. The core stays 100 money and 5 kg, one for all energy guns.
 
@@ -523,13 +523,19 @@ Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and t
 
 **Hand to hand** against a man in a vest (100 health), every blow or shot hitting, in seconds:
 
-| Hand to hand | Pistol | Submachine gun | Assault rifle | the rifle's reload | Blade from behind |
+| Hand to hand | Pistol | Submachine gun | Assault rifle | the rifle's reload |
+|---|---|---|---|---|
+| 2.4 (3 blows of 42) | 4.7 | 2.6 | 2.2 | 2.0: two blows, 85 health |
+
+| Blows needed | Infiltrator, bare | Vest | Combat | Plate | Heavy, combat / plate |
 |---|---|---|---|---|---|
-| 3.1 (4 blows of 30) | 4.7 | 2.6 | 2.2 | 2.0: two blows, 60 health | 1.2 (72, then 72 if he doesn't turn) |
+| of 50 | 2 | 3 | 3 | 4 | 4 / 5 |
 
 - To see and dodge it at 180 ms delay: shown 0.09 s late, 0.25 to react, 0.09 back: 0.43 s, just over the 0.4. So standing still you take the first blow, moving you needn't.
-- The blade's reach grows from 1.2 to 1.5 m and its cone from 60 to 67.5 degrees a side, like everybody's. To built things it stays whole (51 a second): his way to a turret from behind.
-- **Infiltrator's bar:** 20 to turn invisible, 10 a second walking, 25 a careful strike. One healthy man: 20 + 2 s of walking 20 + 25 + 1 s 10 + 25 = 100, exactly. Two would need four strikes: 100 without a step. Whoever is hurt already falls to one strike: 65, and 3.5 s to get away.
+- **Infiltrator's bar:** 20 to turn invisible, 8 a second walking (10 until now), 25 a careful strike: 20 + 2.5 s of walking 20 + 25 + 1 s 8 + 25 = 98. Two strikes, 85 health in a vest.
+- **His fight now:** a strike from behind, then 57 health with the submachine gun in 1.4 s: the enemy is dead 1.9 s after the first blow. Turning round and shooting him (90 health, no armour) takes 0.5 + 1.6 = 2.1 s. He just wins, as until now only against somebody who doesn't look.
+- **His share:** the blade made 5 to 6% of all kills among bots, and infiltrators 1.2 to 1.5 a minute alive against 2.4 for riflemen. He loses damage at the first hit (72 -> 42) and his way to cut a turret down alone. He gets: staying hidden after a strike, a quarter more time unseen, the sniper for 400
+  with its core at once instead of 500, and 4 kg. I expect about as many kills as before **(assumed)**; count it in the bot matches.
 
 **Weight with the special weapon, standard ammo and the free grenades:** rifleman with vest and shotgun 22.5 of 35; heavy with combat armour and launcher 47, with the energy cannon 48 of 50; infiltrator with sniper and core 25 of 26.
 
@@ -541,7 +547,9 @@ Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and t
 | Medics and engineers all buy the assault rifle and heal less | 350 |
 | The energy cannon makes over 15% of the kills, or empties every room | blast 2 m; never less at a direct hit |
 | Snipers over 15% | price back to 400 |
-| Dying to someone you never saw: over 25% of deaths | a careful strike costs 35, then 75 damage |
+| Dying to someone you never saw: over 25% of deaths | a careful strike costs 35 |
+| Infiltrators under 1.2 kills a minute alive | a careful strike costs 15, then 6 energy a second; never more damage for him alone |
+| Hand to hand over 12% of the kills | 40 damage, for everybody |
 
 ## Supplies, bounties, plans, manned turret (2027-01-02, for steps 6d, 6e, 7c)
 

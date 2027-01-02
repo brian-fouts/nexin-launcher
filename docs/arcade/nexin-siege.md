@@ -376,29 +376,31 @@ All but the owner's words above is *default*:
 - **Heavy:** the machine gun stays his primary: free as today, and without it he would be the weakest at the start. The **ballistic cannon** is for cars, turrets and barricades. The **energy cannon** is for rooms: a fat, slow ball of plasma, no ammo.
   Hold the button for 0.6 s with a growing low hum, then it goes off; he can't sprint meanwhile. From 4 m on, who sees it can step aside, but not if a wall is right behind him. The pulse sends it back.
 - **Medic and engineer:** with the tool in hand (Q) the mouse button heals, repairs or builds what you point at, at today's reach and speed. **E does the same as now** and takes the tool out and away by itself. So no key loses its meaning.
-- **The infiltrator's blade** is his hand to hand, see below; so it needs no slot. He may carry 26 kg instead of 22, so that the sniper doesn't cost him his primary.
-- **What goes:** the shotgun for medic, engineer and infiltrator; the submachine gun for rifleman and heavy; a second primary on you. Purchases only last one match, so nobody loses anything he has.
+- **The infiltrator** strikes hand to hand like everybody, see below. He may carry 26 kg instead of 22, so that the sniper doesn't cost him his primary.
+- **What goes:** the infiltrator's own blade with its 85 damage from behind (owner); the shotgun for medic, engineer and infiltrator; the submachine gun for rifleman and heavy; a second primary on you. Purchases only last one match, so nobody loses anything he has.
 - **Bots:** two in three take the special weapon first. Shotgun within 6 m, cannon at built things, cars and two or more people together, sniper at people standing still beyond 12 m, tool when nobody is in sight.
 - **Supplies, packs and bought ammo** fill the gun in your hands; with a tool, an energy gun or a full one there, the other.
 
-**Hand to hand** (owner: everybody can, in a 135 degree cone before him, mostly facing is enough)
+**Hand to hand** (owner: every class has the same, with the same damage, and nobody a special blade; in a 135 degree cone before him, mostly facing is enough)
 - **Right mouse button**, for every class. The scope of the sniper, until now on that button too, is on T alone. No other key changes.
 - It hits **the nearest enemy** within **1.5 m** (from your middle to his edge), up to 67.5 degrees to each side, in your sight. A wall or a closed barricade between stops it.
-- **35 damage** (armour helps), **0.4 s after the press**, where you face then; the next after 0.9 s. The arm goes back visibly first, and the blow is heard within 12 m. Who is already moving away escapes the first one, everybody can answer the second.
+- **50 damage** (armour helps), from any side, **0.4 s after the press**, where you face then; the next after 1 s. The arm goes back visibly first, and the blow is heard within 12 m. Who is already moving away escapes the first one, everybody can answer the second.
+  It takes three blows for anybody in a vest or combat armour, four for plate or a heavy, two for an infiltrator without armour. All use the same knife, the one the infiltrator has today (*default*).
 - **When:** the gun is empty or reloading, somebody comes round a door, or he has one hit left. A reload goes on meanwhile. It beats the pistol; a loaded gun beats it.
-- Works with a flag, with heavy minerals and with a tool in hand; building stops for it. Not invisible and hidden (but see the infiltrator), not from a seat, through the scope or aboard. It counts as firing for going up (7b). It can't be flung by the pulse. Never hurts your own side.
-- **Built things** take a quarter, as from bullets; unfinished ones all of it: two blows. Creatures take all of it.
-- **The infiltrator strikes with his blade:** same cone, reach and key; ready after 0.2 s; 34 from the front, **85 from behind** (within 60 degrees of straight behind).
+- Works with a flag, with heavy minerals and with a tool in hand; building stops for it. Not from a seat, through the scope or aboard. It counts as firing for going up (7b). It can't be flung by the pulse. Never hurts your own side.
+- **Built things** take a quarter, as from bullets; unfinished ones all of it: one blow, a car's frame three. Creatures take all of it.
 - **A careful strike keeps him invisible** (owner: from behind and not seen if they are careful). Careful (*default*) is all of this: he is invisible, not sprinting, strikes **from behind, and hits**. It costs **25 of his 100 energy**; with less left it shows him.
   The next careful one comes after 1 s. From the front, a miss, sprinting, any gun or grenade shows him for 2 s, and being hit for 1 s, all as now.
-- **The others' chance:** the blow is heard and its victim feels which side it came from, no more: no name, no place. If he lives (28 of 100 health left in a vest) he has 1 s to turn round, sees the shimmer within 6 m, and the next strike from the front shows the man. The body falls in plain sight.
-  The engineer's sensor shows him as ever, and a cloud of smoke too. The log names him and the blade after a kill, never where. One full bar is enough for one healthy man, never for two.
+- **The others' chance:** the blow is heard and its victim feels which side it came from, no more: no name, no place. He has 57 of 100 health left in a vest and 1 s to turn round; he then sees the shimmer within 6 m, and the next strike from the front shows the man.
+  If he doesn't answer, he is dead 2 s after the first blow: that is the threat. The engineer's sensor shows him as ever, and a cloud of smoke too. The log names him after a kill, never where.
+  One full bar buys two careful strikes: enough for somebody already hurt, never for a healthy man, and never for a room.
+- **What he lives from now:** a strike from behind, then the gun in his hand. Invisibility costs 8 energy a second on the move instead of 10: 12.5 s instead of 10.
 - **Bots** strike within 1.3 m after their reaction time, at 50, 70 or 85% of the chances by skill, and when empty they go for it if the enemy is within 4 m. Bot infiltrators strike carefully, and walk away afterwards.
 
-**Done means (6f):** 0. Hand to hand makes 3 to 12% of the kills, the blade included; no kill by a careful strike sends anything of the infiltrator to an enemy's page but sound, direction and, by the old rules, shimmer and sensor; no infiltrator kills two healthy men with one bar unseen. 1. Every class has its secondary in use within 60 s of its first drop, if it is bought. 2. No order of buying and changing puts two guns into one slot. 3. Every pair with its start armour is at most at the weight limit. 4. In 24 bot matches:
+**Done means (6f):** 0. Hand to hand makes 3 to 12% of the kills, no kill by a careful strike sends anything of the infiltrator to an enemy's page but sound, direction and, by the old rules, shimmer and sensor; no infiltrator kills a healthy man with one bar unseen; infiltrators make at least 1.2 kills a minute alive, as before. 1. Every class has its secondary in use within 60 s of its first drop, if it is bought. 2. No order of buying and changing puts two guns into one slot. 3. Every pair with its start armour is at most at the weight limit. 4. In 24 bot matches:
 primaries 40 to 55% of the kills, secondaries 20 to 35%, no gun over 35%, shotgun at most 25%, sniper at least 2%. 5. The energy cannon misses a strafing man beyond 4 m in the open.
 
-**Who makes what:** game-dev slots, prices, hand to hand, cannon, bots, shop in two headings "Primary" and "Secondary". Artist: **one new gun**, the energy cannon, on the shoulder, clearly bigger than any rifle, its ball and sound (low, heavy, recorded); for hand to hand one blow for everybody with what is in his hands, arm back 0.4 s first, and a dull recorded thud; everything else exists. Until it is there the heavy's choice is the ballistic one alone.
+**Who makes what:** game-dev slots, prices, hand to hand, cannon, bots, shop in two headings "Primary" and "Secondary". Artist: **one new gun**, the energy cannon, on the shoulder, clearly bigger than any rifle, its ball and sound (low, heavy, recorded); for hand to hand one blow with the knife for everybody, arm back 0.4 s first, and a dull recorded thud; everything else exists. Until it is there the heavy's choice is the ballistic one alone.
 
 ## Rules: the dropship (steps 7b and 7c)
 
@@ -799,7 +801,7 @@ None of these holds up the first steps.
 | 51 | **Manned turret** | one kind; anybody may sit in it, enemies too; its ammo comes from your magazines or a pack |
 | 52 | **Before you can pay the secondary** | an empty slot, but the 400 at the start pay any of them |
 | 53 | **The heavy's guns** | machine gun as primary; rocket launcher as the ballistic cannon; a new energy cannon |
-| 54 | **Hand to hand** | right mouse button; 1.5 m, 35 damage after 0.4 s; the infiltrator's is the blade. Careful from behind he stays invisible, for 25 energy |
+| 54 | **Hand to hand** | right mouse button; 1.5 m, 50 damage after 0.4 s, the same for all. Careful from behind he stays invisible, for 25 energy |
 | 55 | **Who loses a gun** | the shotgun is the rifleman's alone; medics and engineers can buy the assault rifle instead |
 
 ## Plan v1
