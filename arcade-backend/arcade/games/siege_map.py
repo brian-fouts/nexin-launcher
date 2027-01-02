@@ -11,6 +11,7 @@ For the page only, and a file may leave it out: `floors` (0 open ground, 1 grey,
 low cover in a base is: [kind, x, y] of its north-west cell, the base kit's pieces) and `rocks` ([x, y, radius, 1 tall as a wall / 0 low],
 the middle in metres; a wall or low cell under one is the rock, not steel)."""
 import base64
+import copy
 import functools
 import hashlib
 import json
@@ -20,6 +21,7 @@ from collections import deque
 from pathlib import Path
 
 OPEN, WALL, LOW, SILL, KERB = 0, 1, 2, 3, 4
+WORKS = 5  # a barricade (siege_works.py), only ever in a match's own copy: stops feet, and shots as low cover does, which end there
 FOLDER = Path(__file__).parent
 MAPS = {"cinder-basin": "siege_map_cinder_basin.json"}  # what the selector lists; each passes `problems`
 YARDS = {"twin-ridge": "siege_map_twin_ridge.json"}  # a layout the engine is tested on: never offered
@@ -59,6 +61,7 @@ class SiegeMap:
             for x, y in d["kerbs"]:
                 cells[y * n + x] = KERB
             self.cells = bytes(cells)
+        self.plain = self.cells  # without what is built in a match: what the ways are worked out on
         self.floors = unpack(d["floors"], n * n) if "floors" in d else bytes(n * n)
         self.props = [(k, x, y) for k, x, y in d.get("props", ())]
         self.rocks = [tuple(r) for r in d.get("rocks", ())]
@@ -68,8 +71,9 @@ class SiegeMap:
             for j in range(y, y + h):
                 self.haven[j * n + x:j * n + x + w] = b"\1" * w
         # the quick answer for most steps: nothing that stops feet, or shots, in this cell or the eight around it
-        self.free_feet = self._free(lambda i: self.cells[i] in (WALL, LOW, KERB))
-        self.free_shot = self._free(lambda i: self.cells[i] in (WALL, LOW) or self.haven[i])
+        self.free_feet = self._free(lambda i: self.cells[i] in (WALL, LOW, KERB, WORKS))
+        self.free_shot = self._free(lambda i: self.cells[i] in (WALL, LOW, WORKS) or self.haven[i])
+        self.ground = 0  # a match's own: the floor that can be walked to, a bit a cell, each row one longer than the map
         self._ways: dict = {}
         self._ways_far: dict = {}  # to places that come and go (`ask`), the latest WAYS_KEPT
         self._asked: dict = {}  # goal -> the flood that is under way
@@ -86,6 +90,44 @@ class SiegeMap:
                     for k in range(max(0, x - 1), min(n, x + 2)):
                         out[j * n + k] = 0
         return bytes(out)
+
+    # ---------------------------------------------------------------- one match's own copy, which changes as people build
+    def match(self) -> "SiegeMap":
+        m, n = copy.copy(self), self.size
+        m.cells, m.free_feet, m.free_shot = bytearray(self.cells), bytearray(self.free_feet), bytearray(self.free_shot)
+        m._ways_far, m._asked = {}, {}
+        d = self.way(tuple(int(v) for v in self.starts[0]))
+        rows = ("".join("1" if d[y * n + x] >= 0 else "0" for x in range(n - 1, -1, -1)) for y in range(n - 1, -1, -1))
+        m.ground = int("0".join(rows), 2)  # bit y * (n + 1) + x
+        return m
+
+    def put(self, cx: int, cy: int, c: int) -> None:
+        """This cell is something else from now on."""
+        n = self.size
+        self.cells[cy * n + cx] = c
+        bit = 1 << cy * (n + 1) + cx
+        self.ground = self.ground | bit if c in (OPEN, SILL) else self.ground & ~bit
+        for y in range(max(1, cy - 1), min(n - 1, cy + 2)):
+            for x in range(max(1, cx - 1), min(n - 1, cx + 2)):
+                near = [j * n + i for j in range(y - 1, y + 2) for i in range(x - 1, x + 2)]
+                self.free_feet[y * n + x] = not any(self.cells[i] in (WALL, LOW, KERB, WORKS) for i in near)
+                self.free_shot[y * n + x] = not any(self.cells[i] in (WALL, LOW, WORKS) or self.haven[i] for i in near)
+
+    def cuts(self, cells) -> bool:
+        """Would something solid on these cells cut any floor off from the rest? All the floor hangs together before, so it does after when
+        what is around them still does: that is spread out from one of them, all directions at once, until it has met the others."""
+        w, taken, around = self.size + 1, 0, 0
+        for x, y in cells:
+            taken |= 1 << y * w + x
+        floor = self.ground & ~taken
+        around = (taken << 1 | taken >> 1 | taken << w | taken >> w) & floor
+        seen = around & -around
+        while around & ~seen:
+            more = seen | (seen << 1 | seen >> 1 | seen << w | seen >> w) & floor
+            if more == seen:
+                return True
+            seen = more
+        return False
 
     def at(self, cx: int, cy: int) -> int:
         n = self.size
@@ -164,7 +206,7 @@ class SiegeMap:
         """The flood, with a None after every FLOOD_CELLS cells; the last one is the answer.
         `wide`: also this many cells free to each side (a vehicle)."""
         n = self.size
-        free = bytearray(ok(c) for c in self.cells)
+        free = bytearray(ok(c) for c in self.plain)
         if wide:
             tight = bytes(free)
             for y in range(n):

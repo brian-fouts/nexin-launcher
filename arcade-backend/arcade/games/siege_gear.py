@@ -10,7 +10,7 @@ SPARES = {k: a for a, k in AMMO.items()}
 def price(key: str) -> int:
     if key in AMMO:
         return D.WEAPONS[AMMO[key]].spare_price
-    return (D.WEAPONS.get(key) or D.ARMOUR.get(key) or D.ITEMS[key]).price
+    return (D.WEAPONS.get(key) or D.ARMOUR.get(key) or D.BUILDS.get(key) or D.ITEMS[key]).price
 
 
 class Gun:
@@ -30,6 +30,8 @@ class Pack:
         self.fewer: dict = {}  # what of the free things he left behind: so many of them he wants at most
         self.left: dict = {}  # class -> the guns he carried as one
         self.grenades = self.kits = 0
+        self.works: dict = dict.fromkeys(D.BUILDS, 0)  # turrets and barricades he carries; only an engineer has them with him
+        self.gift = self.out = 0  # gun turrets on him that cost nothing; his that stand
         self.armour = ""
         self.job, self.carried, self.hold, self.v = "", [], 0, 0
         self.set_job(job)
@@ -51,6 +53,8 @@ class Pack:
         if key in AMMO:
             g = self.guns.get(AMMO[key])
             return 0 if g is None or g.key not in self.carried else -(-g.spare // g.w.magazine)
+        if key in D.BUILDS:
+            return self.works[key] if self.j.builds else 0
         return {"grenade": self.grenades, "medkit": self.kits}.get(key, int(key in self.carried or key == self.armour))
 
     def set_job(self, job: str) -> None:
@@ -61,6 +65,8 @@ class Pack:
             self.left[self.job] = self.carried
             self.grenades = max(0, self.grenades - self.j.grenades)  # the start kit goes back, or changing to and fro would fill his bag
             self.kits = max(0, self.kits - self.j.kits)
+            self.works["turret-gun"] -= self.gift
+            self.gift = 0
         self.job, j = job, D.JOBS[job]
         self.grenades += self.free("grenade")
         self.kits += self.free("medkit")
@@ -71,12 +77,24 @@ class Pack:
         self.hold = 0
         self.refill()
 
+    def _turrets(self, life: bool) -> int:
+        """So many gun turrets he still gets for nothing: one in each life, and in a safe area when he has none left, on him or standing."""
+        return max(0, self.j.builds - self.works["turret-gun"]) if self.j.builds and (life or not self.out) and "turret-gun" not in self.fewer else 0
+
+    def use(self, key: str) -> bool:
+        """He puts one down. Whether it had cost nothing."""
+        self.works[key] -= 1
+        gift = key == "turret-gun" and self.gift > 0
+        self.gift -= gift
+        self.v += 1
+        return gift
+
     def free(self, key: str) -> int:
         """So many of this are filled up for nothing: whole magazines, grenades, medkits."""
         n = D.WEAPONS[AMMO[key]].free if key in AMMO else {"grenade": self.j.grenades, "medkit": self.j.kits}[key]
         return min(n, self.fewer.get(key, n))
 
-    def refill(self) -> None:
+    def refill(self, life: bool = False) -> None:
         """The start kit's ammo, grenades and medkits, and the first magazines of every gun he carries: free, and never fewer than he has."""
         for k in self.carried:
             g = self.guns[k]
@@ -84,15 +102,20 @@ class Pack:
             if g.spare >= 0:
                 g.spare = max(g.spare, self.free(SPARES[k]) * g.w.magazine)
         self.grenades, self.kits = max(self.grenades, self.free("grenade")), max(self.kits, self.free("medkit"))
+        n = self._turrets(life)
+        self.works["turret-gun"] += n
+        self.gift += n
         self.v += 1
 
     def short(self) -> bool:
         """Is anything of that missing?"""
-        return self.grenades < self.free("grenade") or self.kits < self.free("medkit") or any(
+        return self.grenades < self.free("grenade") or self.kits < self.free("medkit") or self._turrets(False) > 0 or any(
             g.ammo < g.w.magazine or 0 <= g.spare < self.free(SPARES[g.key]) * g.w.magazine for g in (self.guns[k] for k in self.carried))
 
     def weight(self) -> float:
         kg = self.j.tool + (D.ARMOUR[self.armour].kg if self.armour else 0) + self.grenades * D.ITEMS["grenade"].kg + self.kits * D.ITEMS["medkit"].kg
+        if self.j.builds:
+            kg += sum(n * D.BUILDS[k].kg for k, n in self.works.items())
         for k in self.carried:
             g = self.guns[k]
             kg += g.w.kg + (g.w.spare_kg * g.spare / g.w.magazine if g.spare > 0 else 0)
@@ -107,6 +130,8 @@ class Pack:
             return not self.has(key)
         if key in AMMO:
             return AMMO[key] in self.carried and self.count(key) < D.STACK_MAX
+        if key in D.BUILDS:
+            return self.j.builds > 0 and self.count(key) < D.STACK_MAX
         return key in D.ITEMS and self.count(key) < D.STACK_MAX
 
     def buy(self, key) -> bool:
@@ -120,6 +145,8 @@ class Pack:
         elif key in AMMO:
             g = self.guns[AMMO[key]]
             g.spare += g.w.magazine
+        elif key in D.BUILDS:
+            self.works[key] += 1
         elif key == "grenade":
             self.grenades += 1
         else:
@@ -156,11 +183,14 @@ class Pack:
         elif key in AMMO:
             g = self.guns[AMMO[key]]
             g.spare = max(0, g.spare - g.w.magazine)
+        elif key in D.BUILDS:
+            self.works[key] -= 1
+            self.gift = min(self.gift, self.works["turret-gun"])
         elif key == "grenade":
             self.grenades -= 1
         else:
             self.kits -= 1
-        if key in AMMO or key in D.ITEMS:
+        if key in AMMO or key in D.ITEMS or key == "turret-gun" and not self.count(key):
             self.fewer[key] = self.count(key)
         self.v += 1
         return True
@@ -171,6 +201,8 @@ class Pack:
             return D.ARMOUR[key].kg - (D.ARMOUR[self.armour].kg if self.armour else 0)
         if key in D.ITEMS:
             return D.ITEMS[key].kg
+        if key in D.BUILDS:
+            return D.BUILDS[key].kg
         if key in AMMO:
             return D.WEAPONS[AMMO[key]].spare_kg
         w, kg = D.WEAPONS[key], 0.0
@@ -197,6 +229,7 @@ class Pack:
         return []
 
     def told(self) -> list:
-        """For the page: class, armour (-1: none), which gun is in hand, the guns on him with their rounds, and what he bought."""
+        """For the page: class, armour (-1: none), which gun is in hand, the guns on him with their rounds, what he bought, and the turrets and barricades on him."""
         return [self.j.n, D.ARMOUR[self.armour].n if self.armour else -1, self.hold,
-                [[g.w.n, g.ammo, g.spare] for g in (self.guns[k] for k in self.carried)], sorted(self.bought)]
+                [[g.w.n, g.ammo, g.spare] for g in (self.guns[k] for k in self.carried)], sorted(self.bought),
+                [self.count(k) for k in D.BUILDS]]

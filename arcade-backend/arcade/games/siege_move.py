@@ -3,10 +3,10 @@ and every shot (arcade-frontend/src/games/siegeMoveLogic.ts): siegeMove.fixture.
 made there too and the fixture is written again (python -m arcade.tools.siege_move_record)."""
 import math
 
-from .siege_data import (ACCEL, BACK, BACKWARDS, BOUNCES_A_STEP, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, HEAL, HEAL_COST, HEAL_SLOW,
+from .siege_data import (ACCEL, BACK, BACKWARDS, BOUNCES_A_STEP, BUILDING, COAST, DT, ENERGY, FIRE, FRESH, FWD, GUN_UP_STEPS, HEAL, HEAL_COST, HEAL_SLOW,
                          LEFT, LOB_BOUNCE, LOB_FLY, LOB_FUSE, REFILL, RELOAD, REST_STEPS, RIGHT, SPRINT, SPRINT_COST, SPRINT_X, STOP, SWAP,
                          SWAP_STEPS, THROW, THROW_STEPS, THROW_UP, TICK)
-from .siege_map import KERB, LOW, WALL
+from .siege_map import KERB, LOW, WALL, WORKS
 
 HALF = math.sqrt(0.5)
 
@@ -51,20 +51,21 @@ def move(m, s, keys: int, a: float, top: float, load: float, r: float) -> None:
 
 
 def heals(s, keys: int) -> bool:
-    """Does he heal somebody in this step? `s.heal`: there is somebody to heal (siege_field.py _patient)."""
-    return bool(keys & HEAL and s.heal and not keys & FIRE and not s.tired)
+    """Does his tool work in this step? `s.heal`: there is somebody to heal (siege_field.py _patient), or something to build, which costs no energy."""
+    return bool(keys & HEAL and s.heal and not keys & FIRE and (s.heal == BUILDING or not s.tired))
 
 
 def legs(s, keys: int) -> float:
     """One step of the energy bar. What the top speed is times in this step: more than 1 in a sprint, less while healing. Sprinting goes
     straight ahead only, not with the trigger pulled, not overloaded and not with a capped speed (`cap`)."""
-    if heals(s, keys):
+    works = heals(s, keys)
+    if works and s.heal != BUILDING:
         s.energy -= HEAL_COST
         s.rest = REST_STEPS
         if s.energy <= 1e-9:
             s.energy, s.tired = 0.0, True
         return HEAL_SLOW
-    if keys & SPRINT and keys & (FWD | BACK | LEFT | RIGHT) == FWD and not keys & FIRE and not s.tired and s.load >= 1 and s.cap == math.inf:
+    if not works and keys & SPRINT and keys & (FWD | BACK | LEFT | RIGHT) == FWD and not keys & FIRE and not s.tired and s.load >= 1 and s.cap == math.inf:
         s.energy -= SPRINT_COST
         s.rest, s.up = REST_STEPS, GUN_UP_STEPS + 1  # this step's own included
         if s.energy <= 1e-9:
@@ -76,7 +77,7 @@ def legs(s, keys: int) -> float:
         s.energy = min(ENERGY, s.energy + REFILL)
     if s.energy >= FRESH:
         s.tired = False
-    return 1.0
+    return HEAL_SLOW if works else 1.0
 
 
 FIRED, THREW = 1, 2
@@ -173,7 +174,7 @@ def push_out(m, x: float, y: float, r: float) -> tuple:
         for cy in range(math.floor(y - r), math.floor(y + r) + 1):
             for cx in range(math.floor(x - r), math.floor(x + r) + 1):
                 c = m.at(cx, cy)
-                if c != WALL and c != LOW and c != KERB:
+                if c != WALL and c != LOW and c != KERB and c != WORKS:
                     continue
                 nx, ny = min(max(x, cx), cx + 1), min(max(y, cy), cy + 1)
                 dx, dy = x - nx, y - ny
@@ -198,10 +199,12 @@ def push_out(m, x: float, y: float, r: float) -> tuple:
 
 
 def _stops(m, cx, cy, over) -> int:
-    """0: a shot flies on here; 1: it bounces; 2: it is gone (a safe area)."""
+    """0: a shot flies on here; 1: it bounces; 2: it is gone (a safe area, a barricade)."""
     c = m.at(cx, cy)
     if c == WALL or c == LOW and not over:
         return 1
+    if c == WORKS and not over:
+        return 2
     return 2 if 0 <= cx < m.size and 0 <= cy < m.size and m.haven[cy * m.size + cx] else 0
 
 

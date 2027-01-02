@@ -14,6 +14,7 @@ from arcade import catalog, room
 from arcade.games import siege, siege_data as D, siege_map, siege_modes, siege_move, siege_sight
 from arcade.games.siege import Game
 from arcade.games.siege_field import Body, Shot
+from arcade.games.siege_works import Built
 from arcade.games.siege_view import UNCONFIRMED_MAX, Viewer
 from arcade.tools import siege_map_make, siege_move_record
 
@@ -387,6 +388,14 @@ def test_an_enemy_row_says_nothing_that_cannot_be_seen():
     assert told(g, "p1")["e"] == was and len(was[0]) == 6
 
 
+def built(g, pid, key, x, y, done=1.0, a=0.0):
+    """Something of this soldier's, standing with its (first) cell here."""
+    c = (int(x), int(y))
+    b = Built(g.field.next_id(), key, g.soldiers[pid], g.soldiers[pid].team, (c,) if D.BUILDS[key].cells == 1 else (c, (c[0], c[1] + 1)), a)
+    b.done, b.hp = done, b.b.health
+    return g.field.works._set(b)
+
+
 def twins(seconds=0.5):
     """The same match twice: p1 in a side room of the central base, p2 behind its wall."""
     out = []
@@ -415,7 +424,9 @@ def hit(g):
 @pytest.mark.parametrize("hidden", [
     lambda g: put(g, "p2", 47.5, 46.5, 2.0),  # a soldier
     shoot, hit,  # a shot, a hit and its sound
-    lambda g: g.field.add_turret(1, 46.5, 46.5),
+    lambda g: built(g, "p2", "turret-gun", 46.5, 46.5),
+    lambda g: built(g, "p2", "barricade", 47.5, 46.5),
+    lambda g: (g.shop(g.soldiers["p2"], "buy", ["barricade"]), g.pay(g.soldiers["p2"], "no", 0, "way")),  # his own news
     lambda g: g.command("p2", {"n": 0, "k": [D.LEFT | D.FIRE] * 2, "a": [0.0] * 2}),
     lambda g: g.command("p2", {"n": 0, "k": [D.THROW] * 2, "a": [0.0] * 2, "d": 3}),  # a grenade
     lambda g: (setattr(g.soldiers["p2"], "alive", False), g.shop(g.soldiers["p2"], "job", "medic"), g.shop(g.soldiers["p2"], "buy", ["shotgun"])),
@@ -426,7 +437,7 @@ def test_what_you_cannot_see_changes_no_byte_of_what_you_get(hidden):
     hidden(b)
     for g in (a, b):  # afterwards something in plain sight, whose numbers must not have moved on
         g.field.shots.append(Shot(g.field.next_id(), 38.5, 47.5, 1.5, D.WEAPONS["rifle"], 1, g.soldiers["p2"]))
-        g.field.add_turret(0, 37.5, 50.5)
+        built(g, "p1", "turret-gun", 37.5, 50.5)
     for _ in range(4):
         one, two = a.view_text(va), b.view_text(vb)
         assert one == two
@@ -478,11 +489,11 @@ def test_a_shot_is_sent_once_and_again_only_when_a_body_stops_it():
 def test_a_turret_is_sent_when_it_comes_into_view_or_changes():
     g = game(1)
     put(g, "p1", 46, 51.5)
-    t, v, sent = g.field.add_turret(0, 50, 51.5), Viewer("p1"), 0
+    t, v, sent = built(g, "p1", "turret-gun", 50.5, 51.5), Viewer("p1"), 0
     for i in range(20):
         g.step(D.DT)
         if i == 10:
-            t.hp, t.v = 100, t.v + 1
+            g.field.works.harm(t, 100, None)
         sent += "q" in json.loads(g.view_text(v))
         v.confirm(v.seq)
     assert sent == 2
@@ -601,7 +612,7 @@ def crowd(people=24, bots=16, seconds=4):
     for s in g.soldiers.values():
         g.field.place(s)
     for i in range(8):
-        g.field.add_turret(200 + i // 4, *g.field.starts[i * 60])
+        built(g, f"p{i + 1}", "turret-gun", *g.field.starts[i * 60])
     views, steps, sends, sizes = [Viewer(f"p{i + 1}") for i in range(people)], [], [], []
     for k in range(round(seconds * 30)):
         for i in range(people):

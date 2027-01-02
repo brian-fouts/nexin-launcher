@@ -41,6 +41,10 @@ class Mode:
         """What can be touched: (key, x, y, radius)."""
         return []
 
+    def keeps(self) -> list:
+        """Where nothing may be built: (x, y, m from it)."""
+        return []
+
     def touch(self, s, key):
         """A living soldier stands on a spot. Whether that used it up: if not, the next one there is asked."""
         return False
@@ -137,6 +141,9 @@ class Flags(Mode):
 
     def spots(self):
         return [] if self.game.t < self.unlock else [(i, f.x, f.y, 0.9) for i, f in enumerate(self.flags) if f.by is None]
+
+    def keeps(self):
+        return [(*f.home, 1.0) for f in self.flags] + [(f.x, f.y, 1.0) for f in self.flags if f.by is None]
 
     def touch(self, s, key):
         f = self.flags[key]

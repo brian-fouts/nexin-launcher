@@ -32,7 +32,7 @@ def test_the_page_has_the_same_tables():
 
 
 def test_the_start_kits_weigh_what_the_numbers_say():
-    assert {j: Pack(j).weight() for j in D.JOBS} == {"rifleman": 16, "heavy": 31, "medic": 17}
+    assert {j: Pack(j).weight() for j in D.JOBS} == {"rifleman": 16, "heavy": 31, "medic": 17, "engineer": 25}
 
 
 @pytest.mark.parametrize("job, more, kg", [
@@ -234,12 +234,12 @@ def test_the_page_is_told_what_it_has_only_when_that_changed():
     from arcade.games.siege_view import Viewer
     g, s = shopper(money=1000)
     v = Viewer("p1")
-    assert json.loads(g.view_text(v))["w"] == [1, 0, 0, [[1, 30, 120], [8, 12, -1]], []]
+    assert json.loads(g.view_text(v))["w"] == [1, 0, 0, [[1, 30, 120], [8, 12, -1]], [], [0, 0, 0]]
     g.step(D.DT)
     assert "w" not in json.loads(g.view_text(v))
     g.command("p1", {"act": "buy", "what": ["battle"]})
     got = json.loads(g.view_text(v))
-    assert got["w"] == [1, 0, 0, [[4, 15, 45], [8, 12, -1]], ["battle"]] and got["me"][18] == 4 and got["me"][24] == 500
+    assert got["w"] == [1, 0, 0, [[4, 15, 45], [8, 12, -1]], ["battle"], [0, 0, 0]] and got["me"][18] == 4 and got["me"][24] == 500
     assert "w" not in told(g, "p2").get("e", [{}])[0]
 
 

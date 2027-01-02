@@ -22,7 +22,8 @@ def gear() -> dict:
     def rows(table, *without):
         return {k: {f: round(v, 12) if isinstance(v, float) else v for f, v in dataclasses.asdict(r).items() if f not in without and v not in ("", ())}
                 for k, r in table.items()}
-    return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS), "jobs": rows(D.JOBS), "sets": D.SETS,
+    return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS), "turrets": rows({"gun": D.TURRET_GUN, "rocket": D.TURRET_ROCKET}),
+            "builds": rows(D.BUILDS, "gun", "things"), "build": {"reach": D.BUILD_REACH}, "jobs": rows(D.JOBS), "sets": D.SETS,
             "ammo": siege_gear.AMMO, "stack": D.STACK_MAX,
             "pay": {"start": D.MONEY, "kill": D.KILL, "assist": D.ASSIST, "carrier": D.CARRIER, "flag": D.FLAG_TAKEN}}
 
@@ -106,7 +107,8 @@ def _hands() -> list:
     """Whole inputs of every class with a full pack: every gun emptied and changed for the next, grenades, healing, and too much weight."""
     m, out, rng = siege_map.load("cinder-basin"), [], random.Random(12)
     for job, more, cap in (("rifleman", ("battle", "shotgun"), None), ("heavy", ("launcher",), None), ("medic", ("shotgun",), None),
-                           ("rifleman", ("battle", "shotgun", "smg", "plate"), None), ("heavy", ("smg",), 5.5)):
+                           ("rifleman", ("battle", "shotgun", "smg", "plate"), None), ("heavy", ("smg",), 5.5),
+                           ("engineer", ("shotgun", "barricade"), None)):
         s = Soldier(1, "p1", "Ann", 0, job)
         s.pack.money = 9999
         for k in (*more, "grenade", "grenade"):
@@ -120,7 +122,7 @@ def _hands() -> list:
         for i in range(1500):
             if i % 15 == 0:
                 k = rng.choice((17, 16, 16, 20, 24, 128, 256, 16 | 256, 64, 1 | 512, 512, 4 | 512, 33, 0))
-                s.heal = rng.choice((0, 1, 2)) if s.j.tool else 0
+                s.heal = rng.choice((0, D.BUILDING) if s.j.builds else (0, 1, 2)) if s.j.tool else 0
             if i in (400, 900):
                 s.guns[1].spare = s.guns[1].ammo = 0  # the next one is empty
             if i % 5 == 0:

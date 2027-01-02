@@ -1,11 +1,11 @@
-"""Nexin Siege (docs/arcade/nexin-siege.md, docs/tech/nexin-siege.md). Plan steps 3 and 4: flags, riflemen, heavies, medics and a shop.
+"""Nexin Siege (docs/arcade/nexin-siege.md, docs/tech/nexin-siege.md). Plan steps 3 to 5: flags, riflemen, heavies, medics, a shop, and engineers.
 
 People come with their squad from the launcher's lobby or alone in the middle of a match; bots in teams of their own fill up to the number
 the host picked and make room for people. Who is gone for AWAY_S has left the match: the soldier goes, what it did is kept, and its
 place in its team is there again when it comes back.
 
 The parts: siege_map (the map file), siege_move (a step of a soldier and of a shot, the same in the page), siege_sight (who sees what, who
-is near), siege_gear (what a soldier has, and what it weighs), siege_field (everything that moves and shoots), siege_view (what a page is told), siege_bots, and siege_modes: what the match is
+is near), siege_gear (what a soldier has, and what it weighs), siege_field (everything that moves and shoots), siege_works (what engineers build), siege_view (what a page is told), siege_bots, and siege_modes: what the match is
 about. Only this file and siege_modes.py know there is a mode."""
 import json
 import math
@@ -42,9 +42,9 @@ class Game(BaseGame):
         super().__init__(settings, rng)
         id_ = self.settings.get("map")
         id_ = id_.lower().replace(" ", "-") if isinstance(id_, str) else ""  # the form shows the map's name
-        self.map = siege_map.load(id_ if id_ in siege_map.MAPS else siege_map.DEFAULT)
+        self.map = siege_map.load(id_ if id_ in siege_map.MAPS else siege_map.DEFAULT).match()
         self.mode = siege_modes.build(self, self.settings)
-        self.field = Field(self.map, self.rng, self._tell, self.mode.friends)
+        self.field = Field(self.map, self.rng, self._tell, self.mode.friends, self.mode.keeps)
         self.field.starts = self.mode.starts()
         self.views = Views(self.field)
         self.events: deque = deque()  # (number, x, y, text, who it hit: (x, y, team, number, text without them) or None)
@@ -168,9 +168,9 @@ class Game(BaseGame):
         return pid
 
     def _bot_job(self, team) -> str:
-        """A squad of bots starts with a rifleman; then one heavy and one medic at most."""
+        """A squad of bots starts with a rifleman; then one of each other class at most."""
         have = [s.job for s in self.soldiers.values() if s.team == team]
-        return self.rng.choice([j for j in ("heavy", "medic") if j not in have] + ["rifleman"]) if have else "rifleman"
+        return self.rng.choice([j for j in ("heavy", "medic", "engineer") if j not in have] + ["rifleman"]) if have else "rifleman"
 
     def _bot_shop(self, b):
         """It buys what the shop puts together for its class, with its own money, a few seconds after it came to a safe area or died."""
@@ -238,11 +238,11 @@ class Game(BaseGame):
         s.dress()
         return True
 
-    def pay(self, s, kind: str, amount: int):
-        """Money for a deed. Its page tells what for."""
+    def pay(self, s, kind: str, amount: int, why: str = ""):
+        """Money for a deed. Its page tells what for. `no`: something he wanted didn't work, and why."""
         s.pack.money += amount
         self.event_n += 1
-        s.paid.append((self.event_n, kind, amount))
+        s.paid.append((self.event_n, kind, why or amount))
 
     def _rewards(self, s, by):
         """Somebody died: money for who did it, and for who had a part in it."""
@@ -263,7 +263,8 @@ class Game(BaseGame):
     def command(self, pid, msg):
         """{n: number of the first step, k: [keys per step], a: [facing per step], aspect}: one message for two steps (tech N5).
         `d`: m to where it points.
-        {act: "pad", to: number}: the safe area to come back in. {act: "buy" | "take" | "put" | "job", what}: see `shop`."""
+        {act: "pad", to: number}: the safe area to come back in. {act: "buy" | "take" | "put" | "job", what}: see `shop`.
+        {act: "place", what, x, y}: an engineer puts something down near there."""
         s = self.soldiers.get(pid)
         if s is None:
             return
@@ -276,6 +277,14 @@ class Game(BaseGame):
             return
         if msg.get("act") in ("buy", "take", "put", "job"):
             self.shop(s, msg["act"], msg.get("what"))
+            return
+        if msg.get("act") == "place":
+            x, y = msg.get("x"), msg.get("y")
+            if type(x) in (int, float) and type(y) in (int, float) and abs(x) < 1000 and abs(y) < 1000 and self.field.steps >= s.may_place:
+                s.may_place = self.field.steps + D.PLACE_STEPS
+                why = self.field.works.place(s, msg.get("what"), x, y)
+                if why:
+                    self.pay(s, "no", 0, why)
             return
         far = msg.get("d")
         if type(far) in (int, float) and 0 <= far < 1000:
@@ -316,6 +325,9 @@ class Game(BaseGame):
             self.mode.death(s, by)
             self.event_n += 1
             self.news.append((self.event_n, f'["kill",{0 if by is None else by.n},{s.n},{w}]'))
+        for s, kind, amount in f.works.deeds:
+            self.pay(s, kind, amount)
+        f.works.deeds.clear()
         if f.steps % D.TICK == 0:
             for s in self.soldiers.values():
                 if s.idle < D.IDLE_S * D.TICK:

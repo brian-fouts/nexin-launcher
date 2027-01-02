@@ -227,7 +227,7 @@ def test_the_edge_never_shows():
 def test_a_match_starts_on_it():
     from arcade.games.siege import Game
     g = Game({"flags": 5})
-    assert g.map is M and len(g.mode.flags) == 5
+    assert g.map is not M and g.map.plain is M.cells and len(g.mode.flags) == 5  # its own copy: people build on it
     for i in range(12):
         g.seat(f"p{i}", f"Ann {i}", i)
     g.begin()

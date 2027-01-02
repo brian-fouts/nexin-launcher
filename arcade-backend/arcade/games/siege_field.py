@@ -1,4 +1,4 @@
-"""Nexin Siege: bodies, shots and turrets on the map, one step at a time. A body is anything alive: soldiers, and later the creatures of
+"""Nexin Siege: bodies and shots on the map, one step at a time. A body is anything alive: soldiers, and later the creatures of
 Bug Hunt. Nothing here knows what the match is about (tech M2): the game (siege.py) passes on what happened to the map's mode, and the mode
 says who is whose friend (`friends`), so nobody here compares teams himself."""
 import math
@@ -6,9 +6,10 @@ from collections import deque
 
 from . import siege_data as D
 from .siege_gear import Pack
-from .siege_map import WALL
+from .siege_map import WALL, WORKS
 from .siege_move import FIRED, THREW, aims, drive, fly, heals, lob
 from .siege_sight import SHIFT, WIDE, Grid, Sight
+from .siege_works import Built, Works
 
 HIT_PAD = D.BODY_MAX + D.SHOT_R + 11 * D.DT + 0.01
 
@@ -20,7 +21,7 @@ class Body:
         self.x = self.y = self.vx = self.vy = self.a = 0.0
         self.alive = False
         self.firing = 0  # steps it still shows as attacking
-        self.doing = 0  # what else it shows: 2 it heals, 4 it uses a medkit
+        self.doing = 0  # what else it shows: 2 it heals, 4 it uses a medkit, 8 it builds
         self.kills = self.deaths = 0
 
     def act(self, field) -> None:
@@ -40,11 +41,12 @@ class Soldier(Body):
         self.dry = 0  # steps without an input
         self.owed = 0  # steps it waited for one and may still catch up on
         self.idle = 0  # steps since anything was touched
+        self.may_place = 0  # the step from which it can put something down again
         self.reach = D.LOB_REACH  # m to where it points: as far as a grenade is thrown
         self.cool = 0.0
         self.reload = self.up = self.rest = self.thrown = 0  # steps (siege_move.py)
         self.energy, self.tired = D.ENERGY, False
-        self.heal = 0  # whom its tool can reach: 1 a teammate, 2 only itself, 0 nobody who needs it
+        self.heal = 0  # whom its tool can reach: 1 a teammate, 2 only itself, 3 something to build or repair, 0 nothing to do
         self.kitting = 0  # steps its medkit still works
         self.got = 0.0  # health it got from medics in this step
         self.wound = 0.0  # health enemies took that nobody has healed yet: only that is paid for
@@ -63,7 +65,7 @@ class Soldier(Body):
 
     def fresh(self):
         """As it comes to life: whole, rested, loaded."""
-        self.pack.refill()
+        self.pack.refill(True)
         self.pack.hold = 0
         self.dress()
         self.hp, self.energy, self.rest, self.tired, self.up, self.reload, self.thrown = self.j.health, D.ENERGY, 0, False, 0, 0, 0
@@ -99,17 +101,6 @@ class Soldier(Body):
         self.load = D.load_factor(self.kg, self.j.limit)
 
 
-class Turret:
-    """A gun that stands still and looks for somebody by itself."""
-    def __init__(self, id_: int, team: int, x: float, y: float):
-        self.id, self.team, self.x, self.y = id_, team, x, y
-        self.a = 0.0
-        self.hp = D.TURRET_HEALTH
-        self.target = None
-        self.lock = self.cool = 0.0
-        self.v = 0  # goes up when what is shown of it changes (tech N4)
-
-
 class Shot:
     __slots__ = ("id", "x", "y", "vx", "vy", "bounces", "over", "left", "team", "by", "w", "fresh", "row", "n", "p")
 
@@ -137,14 +128,14 @@ class Lob:
 
 
 class Field:
-    def __init__(self, m, rng, tell, friends):
+    def __init__(self, m, rng, tell, friends, keeps=None):
         self.m, self.rng, self.tell = m, rng, tell
         self._ask, self._friends = friends, {}
         self.sight, self.grid = Sight(m), Grid()
         self.air = Grid()  # the shots
         self.bodies: dict = {}  # number -> Body, soldiers included
         self.soldiers: dict = {}  # number -> Soldier
-        self.turrets: dict = {}
+        self.works = Works(self, keeps)  # turrets and barricades
         self.shots: list = []
         self.lobs: list = []  # grenades
         self.ended: deque = deque()  # (step, id, x, y): shots that ended where the page can't know
@@ -171,7 +162,7 @@ class Field:
             self.soldiers[b.n] = b
 
     def shots_max(self) -> int:
-        return max(D.SHOTS_MAX, D.peak_shots(len(self.soldiers), len(self.turrets)))
+        return max(D.SHOTS_MAX, D.peak_shots(len(self.soldiers), len(self.works.all)))
 
     def place(self, s: Soldier, at=None):
         """It comes (back) to life at a starting place."""
@@ -190,11 +181,6 @@ class Field:
         self.bodies.pop(b.n, None)
         self.soldiers.pop(b.n, None)
         b.alive = False
-
-    def add_turret(self, team: int, x: float, y: float) -> Turret:
-        t = Turret(self.next_id(), team, x, y)
-        self.turrets[t.id] = t
-        return t
 
     # ---------------------------------------------------------------- one step
     def step(self) -> list:
@@ -221,8 +207,8 @@ class Field:
                 if s.back <= 0:
                     self.place(s)
         self.grid.rebuild([s for s in self.bodies.values() if s.alive], HIT_PAD)
-        for t in self.turrets.values():
-            self._turret(t)
+        if self.works.all:
+            self.works.step()
         dead = self._fly()
         if self.lobs:
             self._lobs(dead)
@@ -259,17 +245,19 @@ class Field:
         if not s.alive:
             return
         keys = s.keys
-        who = self._patient(s) if keys & D.HEAL and s.j.tool else None
-        s.heal = 0 if who is None else 2 if who is s else 1
+        who = None if not keys & D.HEAL or not s.j.tool else self.works.job(s) if s.j.builds else self._patient(s)
+        s.heal = 0 if who is None else 2 if who is s else D.BUILDING if s.j.builds else 1
         if keys & D.KIT and not s.kitting and s.pack.kits and s.hp < s.j.health:
             s.pack.kits -= 1
             s.kitting = D.KIT_STEPS
             s.weigh()
         had = s.spare, s.grenades
         works = who is not None and heals(s, keys)
-        s.doing = (2 if works else 0) | (4 if s.kitting else 0)
+        s.doing = (0 if not works else 8 if s.j.builds else 2) | (4 if s.kitting else 0)
         did = drive(self.m, s, keys, s.a)
-        if works:
+        if works and s.j.builds:
+            self.works.work(s, who)
+        elif works:
             self._treat(s, who)
         if (s.spare, s.grenades) != had:
             s.weigh()
@@ -311,6 +299,7 @@ class Field:
     def _supply(self, s: Soldier):
         """In a safe area the start kit's ammo and things are filled up."""
         s.stow()
+        s.pack.out = sum(b.key == "turret-gun" for b in self.works.mine(s, "turret")) if s.j.builds else 0
         if s.reload <= 0 and s.pack.short():
             s.pack.refill()
             s.dress()
@@ -321,41 +310,19 @@ class Field:
         n = max(1, math.ceil(math.hypot(dx, dy) * 8))
         return not any(m.at(math.floor(x + dx * i / n), math.floor(y + dy * i / n)) == WALL for i in range(n + 1))
 
-    def shoot(self, x, y, a, w, team, by, pellet=0):
+    def shoot(self, x, y, a, w, team, by, pellet=0, own=True):
+        """`own`: `by` pulled the trigger himself; else his turret did."""
         if len(self.shots) >= self.shots_max():
             self.dropped += 1
             return
         q = Shot(self.next_id(), x, y, a, w, team, by)
         q.p = pellet
+        if not own:
+            q.n = -1
         self.shots.append(q)
 
-    def _turret(self, t: Turret):
-        if t.cool > 0:
-            t.cool -= D.DT
-        reach, up = D.TURRET_GUN.reach, D.TURRET_UP
-        if (self.steps + t.id) % D.TURRET_LOOK == 0:
-            best, who, mates = reach * reach, None, self.friends(t.team)
-            for s in self.grid.near(t.x - reach, t.y - up, t.x + reach, t.y + up):
-                d = (s.x - t.x) ** 2 + (s.y - t.y) ** 2
-                if s.team not in mates and d < best and abs(s.y - t.y) <= up and self.sight.sees(t.x, t.y, s.x, s.y):
-                    best, who = d, s
-            if who is not t.target:
-                t.target, t.lock = who, D.TURRET_LOCK
-                t.v += 1
-        s = t.target
-        if s is None:
-            return
-        if not s.alive:
-            t.target = None
-            return
-        t.a = math.atan2(s.y - t.y, s.x - t.x)
-        t.lock -= D.DT
-        if t.lock <= 0 and t.cool <= 1e-9:
-            t.cool += 1 / D.TURRET_GUN.rate
-            self.shoot(t.x, t.y, t.a, D.TURRET_GUN, t.team, None)
-
     def _fly(self) -> list:
-        live, dead, m, reach = [], [], self.m, self.grid.reach
+        live, dead, m, reach, posts, rocket = [], [], self.m, self.grid.reach, self.works.posts, D.TURRET_ROCKET.n
         keep, n = live.append, 0
         if self.spent:
             self.spent = [q for q in self.spent if self._on(q)]
@@ -364,7 +331,10 @@ class Field:
             flies = fly(m, q)
             q.left -= 1
             bent = vx != q.vx or vy != q.vy
-            bodies = reach.get((int(y0) >> SHIFT) * WIDE + (int(x0) >> SHIFT))
+            k = (int(y0) >> SHIFT) * WIDE + (int(x0) >> SHIFT)
+            bodies = reach.get(k) if q.w.n != rocket else None  # a turret's rocket flies past people
+            if posts and k in posts:
+                bodies = [*(bodies or ()), *posts[k]]
             if bodies:
                 n += len(bodies)
                 who = self._struck_bent(q, x0, y0, vx, vy, bodies) if bent else self._struck(q, x0, y0, q.x, q.y, bodies)
@@ -373,6 +343,8 @@ class Field:
                     self.spent.append(q)
                     if q.w.blast:
                         self._boom(q, dead, who)
+                    elif type(who) is Built:
+                        self._clang(q, who)
                     elif self._hurt(who, q):
                         dead.append((who, q.by, q.w.n))
                     continue
@@ -380,11 +352,32 @@ class Field:
                 q.fresh = False
             if flies and q.left > 0:
                 keep(q)
-            elif q.w.blast:
-                self._boom(q, dead)
+            else:
+                b = self._barricade(q) if not flies and self.works.at else None
+                if b is not None:
+                    self.ended.append((self.steps, q.id, q.x, q.y))
+                if q.w.blast:
+                    self._boom(q, dead, b)
+                elif b is not None:
+                    self._clang(q, b)
         self.grid.checks += n
         self.shots = live
         return dead
+
+    def _barricade(self, q):
+        """The barricade this shot ended at, or None."""
+        x, y = q.x + math.copysign(1e-4, q.vx), q.y + math.copysign(1e-4, q.vy)
+        for cx, cy in ((x, y), (x, q.y), (q.x, y)):
+            c = math.floor(cx), math.floor(cy)
+            if self.m.at(*c) == WORKS:
+                return self.works.at.get(c)
+        return None
+
+    def _clang(self, q, b: Built):
+        """A shot that doesn't go off hits something built. Its own side's does nothing to it."""
+        self.tell("clang", q.x, q.y)
+        if b.team not in self.friends(q.team):
+            self.works.harm(b, q.w.damage * (1.0 if q.fresh else 0.7) * q.w.built, q.by)
 
     def _on(self, q) -> bool:
         q.left -= 1
@@ -458,6 +451,10 @@ class Field:
         x, y = (q.x - q.vx / v * 0.1, q.y - q.vy / v * 0.1) if v else (q.x, q.y)  # on this side of the wall it met
         self.tell("boom", x, y, r=round(r * 100))
         mates, far = self.friends(q.team), r + D.BODY_MAX
+        for b in list(self.works.all.values()) if self.works.all else ():
+            near = math.hypot(b.x - x, b.y - y) - b.r
+            if b.team not in mates and (b is struck or near <= r and self._open(x, y, b, near + b.r)):
+                self.works.harm(b, (q.w.damage if b is struck else most + (least - most) * max(0.0, near) / r) * q.w.built, q.by)
         for s in self.grid.near(x - far, y - far, x + far, y + far):
             if not s.alive or s.team in mates and s is not q.by or self.m.is_haven(s.x, s.y):
                 continue
