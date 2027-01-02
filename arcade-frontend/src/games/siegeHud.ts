@@ -3,16 +3,15 @@
 // can do, the teams, and the map.
 import { Hud } from "./hud";
 import { BUILDS, JOBS, WEAPONS, gunOf, slowWord, weaponOf, type BuildKey, type JobName, type Pack } from "./siegeGear";
-import { SiegeClasses, SiegeShop, type Order } from "./siegeShop";
-import { siegeItemUrl, type SiegeItem } from "../art/siegeItems";
+import { SiegeClasses, SiegeShop, pictureOf, type Order } from "./siegeShop";
 import { FOE, OWN, clock, flagLine, killLine, payLine, plain, ranking, squad, statusOf, whyNot, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
 import { KERB, LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 import type { GameCtx } from "./types";
 
 export const MINI = 146;
 const BONE = "#f3ecd8";
-const img = (k: string): string => `<img class="sg-tile" src="${siegeItemUrl(k as SiegeItem)}" alt="">`;
-const short = (name: string): string => name.replace("Assault rifle", "Rifle").replace("Submachine gun", "Light gun").replace("Rocket launcher", "Launcher").replace("Plasma sniper", "Plasma").replace("Rocket turret", "Rockets"); // what fits a tile
+const img = (k: string): string => `<img class="sg-tile" src="${pictureOf(k)}" alt="">`;
+const short = (name: string): string => name.replace("Assault rifle", "Rifle").replace("Submachine gun", "Light gun").replace("Rocket launcher", "Launcher").replace("Plasma sniper", "Plasma").replace("Plasma carbine", "Carbine").replace("Rocket turret", "Rockets"); // what fits a tile
 
 /** The map as a small picture: walls light, floors dark, open ground between. */
 export function miniature(m: SiegeMap, floor: (x: number, y: number) => boolean, px: number): Uint8ClampedArray {
@@ -93,7 +92,7 @@ export class SiegeHud {
   /** Pictures made from the models: somebody at a run, and one of each class. */
   pictures(run: string, men: Record<JobName, string>): void { this.runs = run; this.tiles = ""; this.classes.pictures(men); }
 
-  paid(kind: string, n: number | string): void { if (typeof n === "string") { this.cant = { text: whyNot(n), till: performance.now() + 2500 }; return; } this.shell.log(payLine(kind, n), "good"); }
+  paid(kind: string, n: number | string): void { if (typeof n === "string") { this.cant = { text: whyNot(n), till: performance.now() + 2500 }; return; } this.shell.log(payLine(kind, n), n < 0 ? "info" : "good"); }
   kill(by: Person | undefined, who: Person | undefined, me: number, mine: number, blast = false, paid = 0, turret = false, blade = false): void { const l = killLine(by, who, me, mine, blast, paid, turret, blade); if (l) this.shell.log(l.text, l.kind); }
 
   view(v: { people: readonly Person[]; teams: ReadonlyMap<number, string>; match: Match; me: number; mine: number; t: number; time: number; unlock: number; self: Self; energy: number; tired: boolean; need: number; pack: Pack; other: number; thrown: number; kitting: number; lays?: BuildKey | null; cloak?: boolean; scope?: boolean }): void {
@@ -111,7 +110,7 @@ export class SiegeHud {
     const over = p.over; this.weight.show(p.kg, j.limit, over > 1e-6, `${Math.round(p.kg * 10) / 10} / ${j.limit} kg`); this.weight.el.title = slowWord(over) || "Full speed";
     this.look(p, v.other);
     const g = p.guns[p.hold], w = weaponOf(g?.[0] ?? WEAPONS.rifle.n), o = p.guns[v.other], ow = o && weaponOf(o[0]); this.lens = !this.may && w.far > 0;
-    s.bar.update("gun", { cost: w.melee ? "" : self.reload > 0 ? "loading" : g && g[2] < 0 ? `${self.ammo}` : `${self.ammo} / ${g?.[2] ?? 0}`, disabled: !on, cool: w.reload ? self.reload / (w.reload * 30) : 0 });
+    s.bar.update("gun", { cost: w.melee ? "" : self.reload > 0 ? (w.energy && p.auto !== null ? "charging" : "loading") : g && g[2] < 0 ? `${self.ammo}` : `${self.ammo} / ${g?.[2] ?? 0}`, disabled: !on, cool: w.reload ? self.reload / (w.reload * 30) : 0 });
     s.bar.update("other", { cost: o && !ow.melee ? (o[2] < 0 ? `${o[1]}` : `${o[1]} / ${o[2]}`) : "", disabled: !on || !o });
     s.bar.update("grenade", { cost: `${p.grenades}`, disabled: !on || !p.grenades, cool: v.thrown / 21 });
     s.bar.update("medkit", { cost: `${p.kits}`, disabled: !on || !p.kits && !v.kitting, on: v.kitting > 0, cool: v.kitting / 120 });
@@ -133,7 +132,7 @@ export class SiegeHud {
   private look(p: Pack, other: number): void {
     const g = gunOf(p.guns[p.hold]?.[0] ?? 1), o = p.guns[other], key = `${g}|${o?.[0]}|${p.job}|${this.runs.length}`; if (key === this.tiles) return; this.tiles = key;
     const bar = this.shell.bar, w = WEAPONS[g], k = o ? gunOf(o[0]) : null;
-    bar.relabel("gun", { icon: img(g), svg: true, label: short(w.name!), desc: w.melee ? `${w.behind} damage from behind, ${w.damage} from the front. Left mouse button stabs` : `${w.line}. Left mouse button shoots, R loads ${w.magazine} in ${w.reload} seconds` });
+    bar.relabel("gun", { icon: img(g), svg: true, label: short(w.name!), desc: w.melee ? `${w.behind} damage from behind, ${w.damage} from the front. Left mouse button stabs` : `${w.line}. Left mouse button shoots, ${w.energy ? `Needs no ammo: R recharges it in ${w.reload} seconds` : `R loads ${w.magazine} in ${w.reload} seconds`}` });
     bar.relabel("other", { icon: k ? img(k) : "", svg: true, label: k ? short(WEAPONS[k].name!) : "No other gun", desc: k ? `Q or the mouse wheel changes to your ${WEAPONS[k].name!.toLowerCase()}` : "The shop sells a second gun" });
     const builds = p.j.builds > 0, medic = p.j.tool > 0 && !builds, hot = bar.tileEl("legs")?.querySelector(".hot"); if (hot) hot.textContent = medic || builds || p.j.cloak ? "E" : "Shift";
     bar.relabel("legs", builds ? { icon: img("welder"), svg: true, label: "Build", desc: "Hold E beside what your team builds: it finishes and repairs. Two are twice as fast. Shift sprints" }

@@ -97,13 +97,13 @@ Up and down a shot comes from 8 m at most, so `8 / 0.72` = **11 m/s is the limit
 | Weapon | Who | Price | kg | Damage | Shots/s | Per s | Range | Bounces | Magazine, reload | Spare: kg, price |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Pistol | all, free | - | 1 | 8 | 3 | 24 | 8 | 1 | 12, 1.2 s | endless |
-| Assault rifle | rifleman, start | - | 5 | 10 | 5 | 50 | 12 | 1 | 30, 2 s | 0.5, 5 |
-| Battle rifle | rifleman | 500 | 6 | 27 | 2 | 54 | 14 | 0 | 15, 2 s | 0.5, 10 |
-| Submachine gun | all; start for medic, engineer, infiltrator | 100 | 3 | 6.5 | 7 | 45.5 | 9 | 1 | 35, 1.8 s | 0.5, 5 |
+| Assault rifle | rifleman, start | - | 5 | 10 | 5 | 50 | 12 | 1 | 30, 2 s | 0.5, 10 |
+| Battle rifle | rifleman | 500 | 6 | 27 | 2 | 54 | 14 | 0 | 15, 2 s | 0.5, 12 |
+| Submachine gun | all; start for medic, engineer, infiltrator | 100 | 3 | 6.5 | 7 | 45.5 | 9 | 1 | 35, 1.8 s | 0.5, 8 |
 | Shotgun | all but heavy | 300 | 4 | 7 x 7 | 1.1 | 54 | 6 | 1 | 6, 2.5 s | 0.5, 10 |
-| Heavy machine gun | heavy, start | - | 12 | 10 | 6 | 60 | 12 | 1 | 80, 4 s | 2, 10 |
-| Rocket launcher | heavy | 400 | 10 | 80; blast 60 to 20 within 2.5 m | 0.5 | 40 | 14 | 0 | 1, 2 s | 2 a rocket, 20 |
-| Plasma sniper | infiltrator | 500 | 8 | 85 | 0.4 | 34 | **19, up/down 9.5; scope 35** | 0 | 5, 3 s | 0.5, 15 |
+| Heavy machine gun | heavy, start | - | 12 | 10 | 6 | 60 | 12 | 1 | 80, 4 s | 2, 20 |
+| Rocket launcher | heavy | 400 | 10 | 80; blast 60 to 20 within 2.5 m | 0.5 | 40 | 14 | 0 | 1, 2 s | 2 a rocket, 15 |
+| Plasma sniper | infiltrator | 400, and 100 for the core | 8, and 5 for the core | 85 | 0.4 | 34 | **19, up/down 9.5; scope 35** | 0 | charge 5, 4 s | no ammo |
 | Blade | infiltrator, start | - | 1 | 34, **from behind 85** | 1.5 | 51 | 1.2 | - | - | - |
 | Grenade | all | 30 | 1 | 60 to 20 within 3 m | - | - | 8 | off walls | 1.5 s fuse | - |
 
@@ -151,16 +151,15 @@ Speed just over the limit 50%, at 10% over 40%, at 25% over 25%, at 40% over 10%
 | Heavy | 50 | machine gun, pistol, combat, 3 belts: **31** | add launcher and 4 rockets: 49. Or plate instead, 7 grenades: 50 | plate with both guns: 61, speed 28% |
 | Medic | 30 | submachine gun, pistol, heal tool (3), vest, 4 magazines, 2 medkits: **17** | shotgun, pistol, tool, combat, 4 spares, 5 medkits: 27 | the same with plate: 39, speed 20% |
 | Engineer | 35 | submachine gun, pistol, build tool (3), vest, 4 magazines, 1 gun turret (10): **25** | add a sensor (6) and a barricade (4): 35 | two gun turrets and a rocket turret: 49, speed 10% |
-| Infiltrator | 22 | submachine gun, pistol, blade, cloak (3), 4 magazines: **10** | sniper, 2 spares, blade, cloak, pistol, vest, 2 grenades: 22 | sniper, submachine gun and vest: 25, speed 36% |
+| Infiltrator | 22 | submachine gun, pistol, blade, cloak (3), 4 magazines: **10** | sniper, core, blade, cloak, pistol, 2 grenades, 1 medkit: 21 | the same with a vest: 27, speed 27% |
 
 ## 6. Money
 Everyone starts with **400** (300 until step 4) and the class kit. 400 buys the shop's ready-made first set at once: rifleman combat armour, 2 grenades, 1 medkit (400); heavy the launcher (400);
-medic combat armour and a medkit (340). The ammo of every gun you carry, its first magazines, comes back free at every respawn and in the safe area: assault rifle and submachine gun 4, battle rifle, shotgun and
-machine gun 3, launcher 2.
+medic combat armour and a medkit (340). Every gun brings its standard spares once in a match: assault rifle and submachine gun 4, battle rifle, shotgun and machine gun 3, launcher 2. After that ammo is bought (last section).
 
 | Deed | Money | | Deed | Money |
 |---|---|---|---|---|
-| Steady pay, always | 1/s | | Destroy a turret | 60 |
+| Steady pay, always | 1.25/s | | Destroy a turret | 60 |
 | Kill | 100 | | Destroy a sensor / barricade | 40 / 10 |
 | Assist (25% of the damage) | 50 each | | Destroy a car | 200, shared by damage |
 | Kill a flag carrier | +50 | | Finish a turret / sensor / barricade | 30 / 25 / 5 |
@@ -175,16 +174,16 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 
 | | Pay | Kills | Assists | Job | Flag | **Total** | First purchase |
 |---|---|---|---|---|---|---|---|
-| Rifleman alone | 60 | 60 | 15 | - | 16 | **151** | combat armour at once, or battle rifle at 1.3 min |
-| Medic | 60 | 20 | 25 | 90 health = 72 | - | **177** | shotgun at once |
-| Engineer | 60 | 50 | 15 | build 14, repair 30 | - | **169** | sensor at once; a whole car alone at 3.0 min |
-| Raider (infiltrator) | 60 | 60 | 10 | turrets 9 | 25 | **164** | sniper at 1.2 min |
-| Heavy | 60 | 50 | 15 | turrets 18, car 10 | - | **153** | launcher at 0.7 min |
+| Rifleman alone | 75 | 60 | 15 | - | 16 | **166** | combat armour at once, or battle rifle at 1.3 min |
+| Medic | 75 | 20 | 25 | 90 health = 72 | - | **192** | shotgun at once |
+| Engineer | 75 | 50 | 15 | build 14, repair 30 | - | **184** | sensor at once; a whole car alone at 3.0 min |
+| Raider (infiltrator) | 75 | 60 | 10 | turrets 9 | 25 | **179** | sniper at 1.2 min |
+| Heavy | 75 | 50 | 15 | turrets 18, car 10 | - | **168** | launcher at 0.7 min |
 
 - An engineer spends about 30 a minute on replacements and keeps about 140: the kit includes one free gun turret per life.
 - A car costs 800: five teammates pay 160 each at the start, so the earliest one drives at about **1 min** (5 s walk, 45 s work).
 - A full kit (1,200 to 1,500) is done after 6 to 8 minutes; after that money goes into cars, turrets and grenades.
-- Dying takes no money and no bought gear. Someone with no kill at all still gets 60 a minute.
+- Dying takes no money and no bought gear. Someone with no kill at all still gets 75 a minute. Ammo takes about 15 a minute of it, a heavy's rockets up to 34.
 
 ## 7. Engineer, workshop and armoured car
 | | Price | kg | Build | Health | Reach | Does | Limit |
@@ -213,7 +212,7 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 - **Head on:** from 6 m to blade reach takes `4.8 / 4.95` = 0.97 s, less the 0.2 s the server waits before showing it: 0.77 s, and a watcher needs 0.52 s: since everybody runs slower he can answer. From behind there is no warning.
 - **Against a sensor:** `(7.5 - 1.2) / 4.95` = 1.27 s in full view before reaching someone beside it: enough to turn and shoot.
 - **As built (step 6):** all numbers as here. The blade reaches 1.2 m from his middle to the other's edge, within 60° of where he points; "behind" is within 60° of straight behind. First ready-made set: 2 grenades and a medkit (100), then the
-  plasma sniper (500): exactly 22 kg.
+  plasma sniper with its core (500), for which the submachine gun stays behind: 21 kg.
 - Crossing a rifle's whole reach unseen costs 1.6 s, a sixth of the bar. The way out costs the rest.
 
 ## 9. The flag, match length and who can win
@@ -297,7 +296,7 @@ Duel value: `(hit chance x damage per second x share let through / health)` of t
 ## 13. Defaults of the design doc changed here
 - **Strafing when overloaded** slows more than speed does (`m²` on acceleration): with speed alone you could still dodge at 25% over.
 - **Reach up and down** ends at 8 m for every weapon but the sniper, so that whoever shoots you is on your screen.
-- **Used ammo:** the start kit's ammo comes back free at respawn, so nobody is ever unarmed or broke. Bought ammo and grenades stay used.
+- **Used ammo:** ammo is bought (owner, 2027-01-02). Each gun brings its standard spares once in a match; the pistol never runs out, so nobody is ever unarmed.
 - **Carrier:** top speed 4.1, no sprint. **Flag:** unlocks at 0:20 (1:30 before the shop was built). **Time limit:** holding the flag at 20:00 counts only after 10 s. Reasons in section 9.
 - **Safe area:** four places instead of one, against camping and long walks. **Money:** steady pay added to the list of deeds.
 - **Vehicles** can't enter halls (sill), or a car beside the flag would decide the match. **Team-mates' shots** don't hurt (section 4).
@@ -371,11 +370,11 @@ grenades 14%, submachine gun 10%, machine gun 8%, launcher 7%. After minute 4: b
   In 12 bot matches still only 21 of 58 turrets were finished (goal: half): 46% of an unfinished turret's time its engineer has an enemy in
   sight, 21% he is dead. That is fighting, not a fault. **To watch:** 6 s instead of 8 s of building would help a little.
 
-## Ballistic and energy weapons (2027-01-02, to be built as step 6b)
+## Ballistic and energy weapons (2027-01-02, built as step 6b)
 
 Owner: "ballistic has ammo that you have to purchase. energy does not have ammo, but you do have to have an energy core which takes up some extra
-weight capacity". The numbers are the game-designer's *defaults*, by formula; where they differ from sections 4, 5, 6, 8 and 13, these win
-once step 6b is built. Assumed: a life is 80 s + 17 s to get back, 150 damage dealt, 20% of shots hit.
+weight capacity". The numbers are the game-designer's *defaults*, by formula; the sections above are in line with
+them. Assumed: a life is 80 s + 17 s to get back, 150 damage dealt, 20% of shots hit.
 
 **Ballistic:** assault, battle, submachine gun, shotgun, machine gun, launcher. **Energy:** plasma sniper and two new guns. **Neither:** pistol
 (endless), blade, turrets.

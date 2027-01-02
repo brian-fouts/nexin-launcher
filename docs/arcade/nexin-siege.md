@@ -212,8 +212,8 @@ our *proposal*:
 - At zero health you are **dead at once**. There is no downed state and no reviving.
 - You come back after **about 10 seconds**, in a safe area (*default*), and can change class and shop while you wait
   (*default*).
-- You keep your money and bought gear when you die; bought ammo and grenades you used stay used, the
-  start kit's ammo comes back free (*default*).
+- You keep your money and bought gear when you die; ammo and grenades you used stay used. The start kit's grenades and
+  medkits come back free (*default*), ammo doesn't.
 - About 2 to 3 seconds of steady hits kill a rifleman (*default*), so there is time to dodge, fall back or be healed.
 - Health doesn't come back on its own in a fight. A medic is the quick way; the safe area also heals (*default*).
 
@@ -291,7 +291,7 @@ our *proposal*:
 
 ## Rules: ballistic and energy weapons
 
-Owner 2027-01-02. Not built yet; comes after the fix for speed and skipping enemies.
+Owner 2027-01-02. Built as step 6b; the plasma rifle and carbine are ready but not sold until their models and sounds are there.
 
 - **Ballistic** (rifles, submachine gun, shotgun, machine gun, rockets): uses ammo that you buy. Ammo has a price and a weight.
 - **Energy** (plasma): no ammo, ever. It only works while you carry an **energy core**, which takes up weight. One core
@@ -388,7 +388,7 @@ None of these holds up the first steps.
 | 2 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
 | 3 | **How many bots?** | taken 2027-01-02: bots fill up to 12 soldiers, in their own teams of 2 or 3, never in yours; the host picks 0 to 24 and how good they are (easy, normal, hard) | when he has played |
 | 4 | **Lobby:** 4 squads of 3 for 12 people; with 20 or more we need more squads | as it is; who joins a running match plays alone | step 8 |
-| 5 | **Ammo** | **changed by the owner 2027-01-02: ballistic ammo is bought, see Rules: ballistic and energy weapons.** Until that is built, as taken 2027-01-02: magazines run out, the pistol never does. Every gun you carry, bought ones too, gets its first magazines back for nothing when you come back and in a safe area. Extra ones cost money and stay used | when he has played |
+| 5 | **Ammo** | **changed by the owner 2027-01-02: ballistic ammo is bought, see Rules: ballistic and energy weapons** (built in step 6b). The pistol never runs out. Every gun brings its standard spares once in a match | when he has played |
 | 6 | **Safe areas** | nobody shoots in or out, you heal 25 a second, and keys 1 to 4 pick where you come back | when he has played |
 | 7 | **Sprint** | straight ahead only, 35% faster, 5 s of energy, no shooting, not with the flag | when he has played |
 | 8 | **Somebody's connection drops** | the soldier stands still for 10 s and is then gone; whoever comes back gets the same team and score; nobody else, bots included, gets into that team meanwhile | when he has played |
@@ -405,6 +405,9 @@ None of these holds up the first steps.
 | 25 | **How little a sniper sees near him** | nothing within 10 m while the scope is up, not even a shimmer; he still hears that he is hit | when he has played |
 | 26 | **Sensors and walls** | a sensor doesn't see through walls, and stands at least 8 m from a camp. It fits an engineer's weight with armour only without the barricade or once his turret stands | when he has played |
 | 27 | **Bots and the scope** | bots shoot the plasma sniper without its scope for now | when he has played |
+| 28 | **Buying ammo by itself** | "Buy ammo when I come back" is on from the start, and the log in the bottom bar says what it cost. It buys whole magazines up to the standard and never more than you left yourself in the shop | when he has played |
+| 29 | **Ammo and your weight limit** | ammo bought by itself never puts you over your limit, except one magazine when all your guns are empty | when he has played |
+| 30 | **The sniper and the submachine gun** | the ready-made set leaves the submachine gun behind, since both with the core are too heavy. It stays yours | when he has played |
 | 13 | **Money at the start** | 400 instead of 300, so that the first ready-made set of each class can be bought at once: more money rather than less | when he has played |
 | 14 | **Where you choose your class** | a popover of its own (key C), beside the shop (key B), since you asked for that split in Capture the Flag. Neither ever opens by itself; the status box says which key. Everybody starts as a rifleman | when he has played |
 | 15 | **No money back** | what you bought is yours for the match; you can leave it behind and pick it up again, but not sell it | when he has played |
@@ -515,6 +518,16 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - Played with `scripts/siege-play.mjs --hide`: the infiltrator, a teammate and an enemy engineer on three pages, at 1280x720 and 1920x1080.
 - **Watch first:** among bots (32 matches each with 1 and 3 flags) infiltrators make 1.5 kills a minute alive against 2.2 to 2.4 for riflemen, and the blade 5 to 6% of all kills. Bots hardly use the plasma sniper (0.3%), so only people
   will show whether it is too strong. The battle rifle makes 29% of the kills after minute 4 (goal 35% at most).
+
+### Step 6b as built (2027-01-02)
+
+- **Ammo costs money.** A gun brings its standard spares once in a match; safe areas and coming back give none for nothing. Your own spares load the guns first, then ammo is bought up to the standard, the start gun's first, as far as the money
+  goes. The shop has a button for it, "Fill up ammo for 40", and a switch, "Buy ammo when I come back". Ready-made sets start with the ammo you lack.
+- **Nobody is stuck:** the pistol never runs out, 1.25 money a second pays a magazine in 6 to 16 s, and the status box says what to do when the ammo is out.
+- **Energy:** the plasma sniper has a charge of 5 that comes back for nothing in 4 s. The first energy gun is sold with the energy core (5 kg, 100), which then shows in the shop and in your weight while you carry an energy gun.
+- **Plasma rifle and carbine** are in the tables, tested, and switched off: `OFF` in `siege_data.py`. Empty it, run `siege_move_record`, and they are sold, half the bot riflemen take the rifle and a third of the bot medics and engineers the
+  carbine, and the rifleman's second set is a choice of two.
+- **Bots** pay for ammo like everybody. With only the pistol left one fights on with it, and goes to a safe area once it can pay three magazines. Before, it hid for good.
 
 ### Main risks
 

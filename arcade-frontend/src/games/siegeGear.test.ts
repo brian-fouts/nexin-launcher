@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error node types are not installed; vitest runs in node
 import { readFileSync } from "node:fs";
 import { TOPS } from "../art/siegeSoldierMotion";
-import { JOBS, JOB_NAMES, SETS, cards, inWords, looks, priceOf, slowWord, weightLine } from "./siegeGear";
+import { AMMO, BUILD_KEYS, GUN_KEYS, JOBS, JOB_NAMES, OFF, Pack, SETS, WEAPONS, cards, inWords, looks, priceOf, slowWord, weightLine } from "./siegeGear";
+import fixture from "./siegeMove.fixture.json";
 import { stock } from "./siegeStock.fixture";
 
 describe("what you have and what the shop sells", () => {
@@ -12,6 +13,27 @@ describe("what you have and what the shop sells", () => {
     for (const k of JOB_NAMES) { const p = stock(k), r = p.ready()!; expect(r.name).toBe("Ready to go"); expect(r.price, k).toBeLessThanOrEqual(p.money); expect(r.price).toBe(r.keys.reduce((s, q) => s + priceOf(q), 0)); expect(SETS[k][0][0]).toBe(r.name); }
     expect(inWords(stock().ready()!.keys)).toBe("Combat armour, 2 grenades, medkit");
   });
+  it("offers what the server would sell, at its price and its weight, ammo first", () => {
+    let ammo = 0, cores = 0;
+    for (const f of fixture.packs as any[]) {
+      const p = new Pack(); p.told(f.w); Object.assign(p, { money: f.money, grenades: f.grenades, kits: f.kits, kg: f.kg });
+      expect(p.lacks()).toEqual(f.lacks); expect(p.offers().map((o) => [o.name, o.keys, o.price])).toEqual(f.offers); expect(p.refill().price).toBe(f.fill); ammo += f.lacks.length; cores += Number(p.cored);
+      const sold = [...GUN_KEYS, "vest", "combat", "plate", ...Object.keys(AMMO), "grenade", "medkit", ...BUILD_KEYS].filter((k) => p.sells(k)); expect(sold.sort()).toEqual(Object.keys(f.adds).sort()); for (const k of sold) expect(p.adds(k), k).toBeCloseTo(f.adds[k], 4);
+    }
+    expect(ammo).toBeGreaterThan(50); expect(cores).toBeGreaterThan(3);
+  });
+  it("sells the energy core with the first energy gun and shows it while you carry one", () => {
+    const p = stock("infiltrator", { money: 1000 }), card = (q: Pack, k: string) => cards(q).flat().find((c) => c.key === k);
+    expect(card(p, "plasma")).toMatchObject({ tag: "500", line: "With energy core", adds: 13 }); expect(card(p, "energy-core")).toBeUndefined();
+    const q = stock("infiltrator", { guns: ["plasma", "blade", "pistol"], bought: ["energy-core", "plasma"] }); expect(q.kg).toBe(18); expect(card(q, "energy-core")).toMatchObject({ name: "Energy core", tag: "On you", put: false }); expect(q.drops("plasma")).toBe(13); expect(Object.keys(AMMO)).not.toContain("ammo-plasma");
+  });
+  it("keeps the guns without their pictures out of the shop, and has all they need", () => {
+    expect(OFF).toEqual(["plasma-carbine", "plasma-rifle"]); for (const k of JOB_NAMES) expect(cards(stock(k)).flat().some((c) => OFF.includes(c.key))).toBe(false);
+    expect(looks(1 | (13 << 3) | (1 << 7))).toEqual({ cls: "rifleman", gun: "plasma-rifle", armour: 0 }); expect(WEAPONS["plasma-carbine"]).toMatchObject({ n: 14, energy: true, magazine: 25, reload: 2.5 });
+  });
+  it("reads the server of the release before, where ammo is free and nobody has a core", () => {
+    const p = stock("infiltrator", { guns: ["plasma", "blade", "pistol"], old: true }); expect([p.auto, p.cored, p.lacks()]).toEqual([null, false, []]); expect(cards(stock("infiltrator", { old: true, money: 900 }))[0].find((c) => c.key === "plasma")).toMatchObject({ tag: "500", adds: 8 });
+  });
   it("leaves out what you have or wear better", () => {
     expect(stock("rifleman", { armour: "plate", bought: ["plate"] }).ready()!.keys).toEqual(["grenade"]); // with plate there is 1 kg left
   });
@@ -19,7 +41,7 @@ describe("what you have and what the shop sells", () => {
     const [guns, more] = cards(stock("heavy")); expect(guns.map((c) => c.key)).toEqual(["smg", "hmg", "launcher", "vest", "combat", "plate"]); expect(more.map((c) => c.key)).toEqual(["ammo-hmg", "grenade", "medkit"]);
     expect(guns.find((c) => c.key === "launcher")).toMatchObject({ state: "buy", tag: "400", adds: 14, heavy: false }); expect(guns.find((c) => c.key === "hmg")).toMatchObject({ state: "on", put: true });
     expect(cards(stock("heavy", { money: 10 }))[0].find((c) => c.key === "plate")).toMatchObject({ state: "poor" });
-    expect(cards(stock("rifleman", { bought: ["battle"] }))[0].find((c) => c.key === "battle")).toMatchObject({ state: "yours", adds: 0.5 }); // the other large gun stays behind
+    expect(cards(stock("rifleman", { bought: ["battle"], left: ["battle"] }))[0].find((c) => c.key === "battle")).toMatchObject({ state: "yours", adds: -1 }); // the other large gun stays behind
   });
   it("sells an engineer what he builds, and nobody else", () => {
     const more = cards(stock("engineer"))[1]; expect(more.slice(-4).map((c) => [c.key, c.name, c.tag, c.adds])).toEqual([["turret-gun", "Gun turret x1", "120", 10], ["turret-rocket", "Rocket turret x0", "200", 14], ["barricade", "Barricade x0", "30", 4], ["sensor", "Sensor x0", "100", 6]]);
@@ -28,7 +50,7 @@ describe("what you have and what the shop sells", () => {
   });
   it("gives an infiltrator his blade, which is never for sale, and the plasma sniper within his limit", () => {
     const p = stock("infiltrator"), [guns] = cards(p); expect(guns.map((c) => [c.key, c.state])).toEqual([["smg", "on"], ["shotgun", "buy"], ["plasma", "poor"], ["blade", "on"], ["vest", "buy"], ["combat", "buy"], ["plate", "buy"]].map(([k, s]) => [k, p.money >= priceOf(k) || s !== "buy" ? s : "poor"]));
-    expect(p.ready()!.price).toBe(100); p.grenades = 2; p.kits = 1; p.kg += 3; expect(p.ready()).toMatchObject({ name: "Shoot from afar", keys: ["plasma"], price: 500 }); expect(p.kg + p.adds("plasma")).toBe(22);
+    expect(p.ready()!.price).toBe(100); p.grenades = 2; p.kits = 1; p.kg += 3; expect(p.ready()).toMatchObject({ name: "Shoot from afar", keys: ["-smg", "plasma"], price: 500, words: "Plasma sniper with energy core. Leaves your submachine gun" });
     for (const k of ["rifleman", "heavy", "medic", "engineer"] as const) expect(cards(stock(k))[0].some((c) => c.key === "plasma" || c.key === "blade")).toBe(false);
   });
   it("says how slow you would be", () => {

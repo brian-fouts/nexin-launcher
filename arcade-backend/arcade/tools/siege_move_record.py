@@ -22,7 +22,8 @@ def gear() -> dict:
     def rows(table, *without):
         return {k: {f: round(v, 12) if isinstance(v, float) else v for f, v in dataclasses.asdict(r).items() if f not in without and v not in ("", ())}
                 for k, r in table.items()}
-    return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS), "turrets": rows({"gun": D.TURRET_GUN, "rocket": D.TURRET_ROCKET}),
+    return {"weapons": rows({**D.WEAPONS, "grenade": D.GRENADE}), "armour": rows(D.ARMOUR), "items": rows(D.ITEMS),
+            "core": {"key": D.CORE, **rows(D.CORES)[D.CORE]}, "off": sorted(D.OFF), "turrets": rows({"gun": D.TURRET_GUN, "rocket": D.TURRET_ROCKET}),
             "builds": rows(D.BUILDS, "gun", "things"), "build": {"reach": D.BUILD_REACH}, "jobs": rows(D.JOBS), "sets": D.SETS,
             "ammo": siege_gear.AMMO, "stack": D.STACK_MAX,
             "pay": {"start": D.MONEY, "kill": D.KILL, "assist": D.ASSIST, "carrier": D.CARRIER, "flag": D.FLAG_TAKEN}}
@@ -71,7 +72,33 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works()}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads, "drives": _drives(rng), "sights": _sights(), "fars": _fars(), "hands": _hands(), "lobs": _lobs(), "aims": _aims(), "works": _works(), "packs": _packs()}
+
+
+def _packs() -> list:
+    """Soldiers of every class after a while in the shop and in the field: what the page is told of them, and what the shop then offers them."""
+    out, rng = [], random.Random(13)
+    for i in range(80):
+        p = siege_gear.Pack(list(D.JOBS)[i % len(D.JOBS)])
+        p.money = 5000.0
+        if i % 2 and p.sells("plasma"):
+            p.buy("plasma")
+        for _ in range(rng.randrange(9)):
+            keys = [k for k in (*D.WEAPONS, *D.ARMOUR, *siege_gear.AMMO, *D.ITEMS, *D.BUILDS) if p.sells(k)]
+            rng.choice((p.buy, p.buy, p.take, p.put))(rng.choice([*keys, *p.carried, *sorted(p.bought)]))
+        if i % 4 == 0:
+            p.set_job(rng.choice(list(D.JOBS)))
+        for k in p.carried:
+            g = p.guns[k]
+            g.ammo = rng.choice((0, 1, g.w.magazine))
+            if g.spare > 0:
+                g.spare = rng.choice((0, rng.randrange(g.spare + 1), g.spare))
+        p.money = float(rng.choice((15, 90, 400, 2000)))
+        keys = [k for k in (*D.WEAPONS, *D.ARMOUR, *siege_gear.AMMO, *D.ITEMS, *D.BUILDS) if p.sells(k)]
+        row = {"w": p.told(), "money": p.money, "grenades": p.grenades, "kits": p.kits, "kg": round(p.weight(), 6), "lacks": p.lacks(),
+               "offers": [[name, want, sum(p.cost(k) for k in want if k[0] != "-")] for name, want in p.offers()], "adds": {k: round(p.adds(k), 6) for k in keys}}
+        out.append({**row, "fill": p.fill()})
+    return out
 
 
 def _drives(rng) -> list:

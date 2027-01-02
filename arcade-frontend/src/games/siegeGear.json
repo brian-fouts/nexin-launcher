@@ -25,6 +25,7 @@
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -53,8 +54,9 @@
    "price": 0,
    "kg": 5,
    "spare_kg": 0.5,
-   "spare_price": 5,
+   "spare_price": 10,
    "free": 4,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -83,8 +85,9 @@
    "price": 500,
    "kg": 6,
    "spare_kg": 0.5,
-   "spare_price": 10,
+   "spare_price": 12,
    "free": 3,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -117,8 +120,9 @@
    "price": 100,
    "kg": 3,
    "spare_kg": 0.5,
-   "spare_price": 5,
+   "spare_price": 8,
    "free": 4,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -152,6 +156,7 @@
    "spare_kg": 0.5,
    "spare_price": 10,
    "free": 3,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -180,8 +185,9 @@
    "price": 0,
    "kg": 12,
    "spare_kg": 2,
-   "spare_price": 10,
+   "spare_price": 20,
    "free": 3,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -215,8 +221,9 @@
    "price": 400,
    "kg": 10,
    "spare_kg": 2,
-   "spare_price": 20,
+   "spare_price": 15,
    "free": 2,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -234,7 +241,7 @@
    "reach": 19,
    "bounces": 0,
    "magazine": 5,
-   "reload": 3.0,
+   "reload": 4.0,
    "spread": 0.0,
    "slows": 1.0,
    "pellets": 1,
@@ -242,11 +249,12 @@
    "who": [
     "infiltrator"
    ],
-   "price": 500,
+   "price": 400,
    "kg": 8,
-   "spare_kg": 0.5,
-   "spare_price": 15,
-   "free": 2,
+   "spare_kg": 0.0,
+   "spare_price": 0,
+   "free": 0,
+   "energy": true,
    "up": 9.5,
    "far": 35,
    "aim": 0.6,
@@ -277,6 +285,7 @@
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -285,6 +294,70 @@
    "main": false,
    "built": 1.0,
    "line": "Deadly from behind"
+  },
+  "plasma-rifle": {
+   "n": 13,
+   "damage": 18,
+   "rate": 3,
+   "speed": 11,
+   "reach": 12,
+   "bounces": 0,
+   "magazine": 18,
+   "reload": 2.5,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Plasma rifle",
+   "who": [
+    "rifleman"
+   ],
+   "price": 400,
+   "kg": 5,
+   "spare_kg": 0.0,
+   "spare_price": 0,
+   "free": 0,
+   "energy": true,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
+   "main": true,
+   "built": 1.5,
+   "line": "Breaks turrets"
+  },
+  "plasma-carbine": {
+   "n": 14,
+   "damage": 9,
+   "rate": 5,
+   "speed": 11,
+   "reach": 10,
+   "bounces": 0,
+   "magazine": 25,
+   "reload": 2.5,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Plasma carbine",
+   "who": [
+    "medic",
+    "engineer",
+    "infiltrator"
+   ],
+   "price": 200,
+   "kg": 3,
+   "spare_kg": 0.0,
+   "spare_price": 0,
+   "free": 0,
+   "energy": true,
+   "up": 8.0,
+   "far": 0.0,
+   "aim": 0.0,
+   "melee": false,
+   "behind": 0.0,
+   "main": false,
+   "built": 1.5,
+   "line": "Breaks turrets"
   },
   "grenade": {
    "n": 9,
@@ -308,6 +381,7 @@
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -357,6 +431,17 @@
    "line": "F: 40 health"
   }
  },
+ "core": {
+  "key": "energy-core",
+  "name": "Energy core",
+  "kg": 5,
+  "price": 100,
+  "line": "For all energy guns"
+ },
+ "off": [
+  "plasma-carbine",
+  "plasma-rifle"
+ ],
  "turrets": {
   "gun": {
    "n": 3,
@@ -376,6 +461,7 @@
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -402,6 +488,7 @@
    "spare_kg": 0.0,
    "spare_price": 0,
    "free": 0,
+   "energy": false,
    "up": 8.0,
    "far": 0.0,
    "aim": 0.0,
@@ -586,7 +673,15 @@
     "More punch",
     {
      "battle": 1
-    }
+    },
+    "gun"
+   ],
+   [
+    "Never runs dry",
+    {
+     "plasma-rifle": 1
+    },
+    "gun"
    ],
    [
     "Close quarters",
@@ -662,6 +757,7 @@
    [
     "Shoot from afar",
     {
+     "smg": 0,
      "plasma": 1
     }
    ]
@@ -673,8 +769,7 @@
   "ammo-smg": "smg",
   "ammo-shotgun": "shotgun",
   "ammo-hmg": "hmg",
-  "rocket": "launcher",
-  "ammo-plasma": "plasma"
+  "rocket": "launcher"
  },
  "stack": 12,
  "pay": {

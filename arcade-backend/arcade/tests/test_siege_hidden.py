@@ -481,6 +481,8 @@ def test_the_plasma_sniper_wants_aiming_first():
     g = game(2)
     put(g, "p1", 20, 50)
     s = spy(g, gun="plasma", veiled=False)
+    s.pack.put("smg")  # with the core it would be too much
+    s.dress()
     hold(g, "p2", 0, 0.0, 20)
     hold(g, "p2", D.FIRE | D.FWD, 0.0, 17)
     assert not g.field.shots and math.hypot(s.vx, s.vy) == pytest.approx(s.j.top * D.AIM_SLOW, rel=0.01)

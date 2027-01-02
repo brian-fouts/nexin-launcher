@@ -13,7 +13,7 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
       scope is up, how far he is invisible, how long he is still shown, how long he has aimed]: all that siege_move.drive needs to go on from here
   w   what you have, when it changed: see siege_gear.Pack.told;  p: money for deeds, once: [what for, how much]
   t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, doing, health]; look: class + 8 x weapon + 128 x (armour + 1);
-      doing: 1 shooting, 2 healing, 4 a medkit, 8 building, 16 invisible or turning so, 32 looking through a scope,
+      doing: 1 shooting, 2 healing, 4 a medkit, 8 building, 16 invisible or turning so, 32 looking through a scope, 128 an energy core on him,
       64 (an enemy) only a sensor of yours finds him: as with one who turned invisible, he is gone from the page at once when he is told of no more
   e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen.
       An invisible one isn't here, nor in anything else of this (V5), unless a sensor of your side finds him: then as anybody else
