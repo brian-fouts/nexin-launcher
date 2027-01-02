@@ -267,14 +267,18 @@ class Powers:
 #           can react to it, so not flying straight is what makes it miss
 #   think   s between two looks at whether another job has become more useful (`_bot_job`)
 #   again   s between two presses of a bouncing laser or grenade (they have no cooldown; a person's finger is the limit)
+#   wave    2 teams of six: ships that attack together (`_wave_goal`); escorts: how many fly with a flag carrier
 #   slip    s.d. of the error in how useful it judges each job (points): easy bots sometimes pick the wrong one
 BOT_SKILL = {  # Rules v2 "Bot skill"
     "easy": {"err": 7.0, "lead": 0.7, "react": 0.6, "swap": 1.2, "waste": 1.0, "settle": 0.8, "allies": False,
-             "dodge": 0.35, "reflex": 0.4, "weave": 0.0, "think": 1.5, "slip": 10.0, "again": 1.5},
+             "dodge": 0.35, "reflex": 0.4, "weave": 0.0, "think": 1.5, "slip": 10.0, "again": 1.5,
+             "wave": 3, "escorts": 1},
     "normal": {"err": 3.5, "lead": 0.9, "react": 0.35, "swap": 0.6, "waste": 0.3, "settle": 0.4, "allies": True,
-               "dodge": 0.65, "reflex": 0.22, "weave": 0.5, "think": 0.6, "slip": 4.0, "again": 0.8},
+               "dodge": 0.65, "reflex": 0.22, "weave": 0.5, "think": 0.6, "slip": 4.0, "again": 0.8,
+               "wave": 4, "escorts": 2},
     "hard": {"err": 2.0, "lead": 1.0, "react": 0.3, "swap": 0.2, "waste": 0.0, "settle": 0.0, "allies": True,
-             "dodge": 0.95, "reflex": 0.15, "weave": 0.85, "think": 0.25, "slip": 0.0, "again": 0.3},
+             "dodge": 0.95, "reflex": 0.15, "weave": 0.85, "think": 0.25, "slip": 0.0, "again": 0.3,
+             "wave": 4, "escorts": 3},
 }
 DODGE_THINK = 3  # ticks between a bot's looks at the shots around it (0.1 s), staggered by bot index
 WEAVE_R, WEAVE_FREE = 8 * TILE, 3 * TILE  # it weaves with a target this near, never this near its goal (a flag, a switch)
@@ -287,7 +291,7 @@ SKILLS = list(BOT_SKILL)
 # is worth, less the way there (points per tile), less what the team-mates already on it leave to do.
 #   job: (worth, points per tile, how many it takes); None: team_shape says how many
 JOBS = {
-    "chase": (90, 0.8, 2),  # our flag is carried off or lies loose (where it is is on every HUD)
+    "chase": (90, 0.8, 2),  # our flag is carried off or lies loose (that it is, is on every HUD; where, `_flag_seen`)
     "take": (95, 1.0, 1),  # an enemy flag within reach: whoever is nearest, whatever it was doing
     "intruder": (85, 1.0, 2),  # an enemy it sees in our base
     "escort": (62, 0.5, 3),  # our flag carrier
@@ -305,13 +309,12 @@ JOB_LATE = 120.0  # s: from here on the score counts: behind, one more attacks; 
 TAKE_R = 6 * TILE  # a flag this near is within reach even with enemies about
 
 
-def team_shape(n: int, nteams: int = 2) -> tuple:
+def team_shape(n: int) -> tuple:
     """(attackers, guards) a team of n finds useful before other jobs are worth more: half attack (rounded up), of the
-    rest half guard (rounded up): 6 -> 3 and 2, 2 -> 1 and 1, 1 -> 1 and 0. At 3-4 teams whoever is left attacks too
-    (6 -> 4 and 2). Any bot may be any of them at any moment."""
-    attack = (n + 1) // 2
-    guard = (n - attack + 1) // 2
-    return (n - guard if nteams > 2 else attack), guard
+    rest half guard (rounded up), and whoever is left attacks too: 6 -> 4 and 2, 4 -> 3 and 1, 2 -> 1 and 1, 1 -> 1 and
+    0. Any bot may be any of them at any moment."""
+    guard = (n - (n + 1) // 2 + 1) // 2
+    return n - guard, guard
 
 
 BOT_THINK = 8  # ticks between a bot's decisions (0.27 s), staggered by bot index (T3)
@@ -323,6 +326,14 @@ BOT_MEMORY = 6.0
 RALLY_R = 12  # tiles from the target stand: the rally spot is the last route tile farther than this
 RALLY_AT = 1.5  # tiles: a runner this close to the spot is there
 RALLY_WAIT = 10.0  # s after the first runner arrived, the pack goes in with whoever is there
+# 2 teams (game-designer 2027-01-02, "Bots attack together"): attackers gather on their own side and cross together
+GATHER_R = 12  # tiles from their own stand: the first tile of the way past this (or its twin in the other lane)
+GATHER_AT = 3  # tiles: a ship this close to the spot is there
+GATHER_MORE, GATHER_MAX = 6.0, 16.0  # s: the wait for a full wave is the Respawn wait + this, at most that
+WAVE_BACK = 16  # tiles from the enemy stand: the last one left of a wave turns back while farther out than this
+WAVE_FIGHT = 11  # tiles from the flag: one of the wave grabs, the others fight whoever is within this
+HUNT_HOME = 18  # tiles from their own stand: as far as hunters go
+STAND_WAIT_2 = 20.0  # s: STAND_WAIT with 2 teams: a chaser crosses in 12 and needs some 5 to win the fight
 NEST_GRENADE = (2, 7)  # tiles: a bot grenades a seen enemy it has no laser line to (a ship behind a slit)
 # one name per seat (24 at 3-4 teams): plain first names, no real people
 BOT_NAMES = ["Ann", "Bram", "Cora", "Dain", "Edda", "Finn", "Greta", "Hugo", "Ilse", "Joss", "Kira", "Lars",
@@ -3223,6 +3234,7 @@ class Game(BaseGame):
         if not s.alive:
             s.fire = s.fire2 = False
             s.mx = s.my = 0.0
+            self._wave_leave(s, fell=True)
             ai["first"].clear()
             ai["shots"], ai["dodge"], ai["picked"], ai["job"] = {}, None, None, None
             if self.power:
@@ -3485,7 +3497,9 @@ class Game(BaseGame):
         if s.carry is not None:
             ai["job"] = ("carry", s.carry)
             return self._carry_goal(s)
-        ai["stood"] = ai["seek"] = None
+        ai["stood"] = None
+        if ai["job"] is None or ai["job"][0] != "chase":
+            ai["seek"] = None
         spot = self._job_spot(s, foes)
         if spot is None or self.t >= ai.get("judge", 0.0):
             ai["judge"] = self.t + BOT_SKILL[self.skill]["think"]
@@ -3494,6 +3508,12 @@ class Game(BaseGame):
         kind, key = ai["job"]
         if kind == "grab" and self.nteams > 2:
             return self._pack_goal(s)
+        if kind == "grab" and not self._neutral(key):
+            return self._wave_goal(s, key, foes)
+        if kind == "chase":
+            return self._seek_flag(s, self.flags[key])
+        if kind == "escort" and self.nteams == 2:
+            return self._escort_goal(s, self.skiffs[key], foes)
         if kind == "guard" and not self.obelisks:
             return spot[0] + self.rng.uniform(-96, 96), spot[1] + self.rng.uniform(-96, 96)
         if kind == "power":
@@ -3516,16 +3536,54 @@ class Game(BaseGame):
                 ai["stood"] = self.t
             free = any(o is not s and o.team == s.team and o.ai is not None and o.alive and o.carry is None
                        for o in self.skiffs.values())
-            if free and (ai.get("stood") is None or self.t - ai["stood"] < STAND_WAIT):
+            if free and (ai.get("stood") is None or
+                         self.t - ai["stood"] < (STAND_WAIT if self.nteams > 2 else STAND_WAIT_2)):
                 return home
-            ai["seek"] = "thief"
+        return self._seek_flag(s, own)
+
+    def _flag_seen(self, s, f) -> bool:
+        """Would a player in its seat see where that flag is: at home, or inside the minimap box?"""
         cx, cy, _fw, _fh, iw, ih = self.view_boxes(s)
-        if abs(own["x"] - cx) <= iw and abs(own["y"] - cy) <= ih:
+        return f["state"] == "home" or (abs(f["x"] - cx) <= iw and abs(f["y"] - cy) <= ih)
+
+    def _seek_spots(self, s, own) -> dict:
+        return {"thief": self.arena.stand[own.get("by", (s.team + 1) % self.nteams)], "home": self.arena.stand[s.team]}
+
+    def _seek_flag(self, s, own):
+        """After its own team's flag: where it is when it sees it, else toward the thief's stand, and from there back
+        toward its own (the thief may have come the other way)."""
+        ai = s.ai
+        if ai.get("seek") is None:
+            ai["seek"] = "thief"
+        if self._flag_seen(s, own):
             return own["x"], own["y"]
-        spots = {"thief": self.arena.stand[own.get("by", (s.team + 1) % self.nteams)], "home": home}
+        spots = self._seek_spots(s, own)
         if dist(s.x, s.y, *spots[ai["seek"]]) <= CAPTURE_R:
             ai["seek"] = "home" if ai["seek"] == "thief" else "thief"
         return spots[ai["seek"]]
+
+    def _escort_goal(self, s, c, foes):
+        """Places round our carrier (2 teams): the first escort between it and the nearest enemy it knows of (ships block
+        shots; none: behind it), the second at whoever is near the carrier, the third ahead of it."""
+        ar = self.arena
+        team = [o for o in (self.skiffs.get(b) for b in self.bot_order)
+                if o is not None and o.alive and o.ai is not None and o.ai["job"] == ("escort", c.pid)]
+        i = team.index(s) if s in team else len(team)
+        known = [(e.x, e.y) for e in foes] or [(m["x"], m["y"]) for _k, m in s.ai["mem"].fresh(self.t)]
+        known = [q for q in known if dist(*q, c.x, c.y) <= WAVE_FIGHT * TILE]
+        near = min(known, key=lambda q: dist(*q, c.x, c.y)) if known else None
+        hx, hy = ar.stand[c.team]
+        if i == 1 and near is not None:
+            to, far = near, min(8 * TILE, dist(*near, c.x, c.y))
+        elif i == 2:
+            to, far = (hx, hy), 3 * TILE
+        else:
+            to, far = near or (2 * c.x - hx, 2 * c.y - hy), 2 * TILE
+        d = dist(*to, c.x, c.y)
+        if d < 1:
+            return c.x, c.y
+        x, y = c.x + (to[0] - c.x) / d * far, c.y + (to[1] - c.y) / d * far
+        return (x, y) if ar.passable(*ar.tile(x, y)) and ar.clear_line(c.x, c.y, x, y) else (c.x, c.y)
 
     def _job_spot(self, s, foes, job=None):
         """Where a job is done, or None when there is nothing (left) to do. Flags, switches and team-mates are on every
@@ -3535,6 +3593,10 @@ class Game(BaseGame):
             f = self.flags[key]
             if f["state"] not in (("dropped", "carried") if kind == "chase" else ("home", "dropped")):
                 return None
+            if kind == "chase" and not self._flag_seen(s, f):
+                return self._seek_spots(s, f)[s.ai.get("seek") or "thief"]
+            if kind == "grab" and self.nteams == 2 and not self._neutral(key) and not self._in_wave(s):
+                return self.gather_spot(s.team, key) or self.arena.stand[key]
             return f["x"], f["y"]
         if kind == "escort":
             c = self.skiffs.get(key)
@@ -3571,6 +3633,9 @@ class Game(BaseGame):
     def _jobs(self, s, foes) -> list:
         """Every job there is for this bot right now."""
         me, out = s.team, [("hunt", None)]
+        if self._in_wave(s):  # on its way with the others: it shoots, but nothing calls it off
+            t = self._pack(me)["t"]
+            return [("grab", t)] + ([("take", t)] if self._in_reach(s, self.flags[t]) else [])
         if self.obelisks:
             out += [("guard" if o["own"] == me else "claim", i) for i, o in enumerate(self.obelisks)]
         elif self.flags:
@@ -3611,16 +3676,25 @@ class Game(BaseGame):
         return self.nteams == 2 and not any(dist(m["x"], m["y"], f["x"], f["y"]) <= BASE_ZONE
                                             for _k, m in s.ai["mem"].fresh(self.t))
 
+    def _shape(self, team) -> tuple:
+        """(attackers, guards) the team wants now: team_shape, no more in a 2-team wave than its skill sends; late in
+        the match one more attacks when behind, one more stays home when ahead."""
+        size = sum(1 for o in self.skiffs.values() if o.team == team)
+        attack, guard = team_shape(size)
+        if self.nteams == 2:
+            attack = min(attack, BOT_SKILL[self.skill]["wave"])
+        if self.flags and self.time_left <= JOB_LATE and size > 1:
+            lead = self.score[team] - max(v for t, v in enumerate(self.score) if t != team)
+            shift = (lead < 0) - (lead > 0)
+            attack, guard = max(1, attack + shift), max(0, guard - shift)
+        return attack, guard
+
     def _bot_job(self, s, foes):
         """The most useful job for this bot now (JOBS)."""
         sk, mates = BOT_SKILL[self.skill], [o for o in self.skiffs.values()
                                             if o.team == s.team and o is not s and o.alive]
-        size = sum(1 for o in self.skiffs.values() if o.team == s.team)
-        attack, guard = team_shape(size, self.nteams)
-        if self.flags and self.time_left <= JOB_LATE and size > 1:
-            lead = self.score[s.team] - max(v for t, v in enumerate(self.score) if t != s.team)
-            shift = (lead < 0) - (lead > 0)
-            attack, guard = max(1, attack + shift), max(0, guard - shift)
+        attack, guard = self._shape(s.team)
+        both = self.nteams == 2 and self.flags and all(f["state"] in ("carried", "dropped") for f in self.flags[:2])
         mine, best, top = s.ai["job"], None, -math.inf
         for job in self._jobs(s, foes):
             kind, key = job
@@ -3630,6 +3704,10 @@ class Game(BaseGame):
             x, y = self._job_spot(s, foes, job)
             d = dist(s.x, s.y, x, y)
             need = {"grab": attack, "guard": 1 if self.obelisks else guard}.get(kind, need)
+            if self.nteams == 2 and kind == "escort":
+                need = 1 if both else sk["escorts"]
+            elif both and kind == "chase":
+                need = 4  # nobody can score until one of the flags is home: everyone else is after ours
             # who is on it: mates nearer than this bot (a mate that has the job keeps it unless this one is clearly nearer)
             slack = 0 if job == mine else 2 * TILE
             on = 0
@@ -3666,7 +3744,8 @@ class Game(BaseGame):
 
     def _pack(self, team) -> dict:
         packs = self.__dict__.setdefault("_packs", {})
-        return packs.setdefault(team, {"t": None, "first": None, "go": False, "wave": ()})
+        return packs.setdefault(team, {"t": None, "first": None, "go": False, "wave": (), "lane": None, "grab": None,
+                                       "sent": 0, "out": False, "avoid": None})
 
     def clockwise_target(self, team):
         """Q8 decision (a): the next live team clockwise (Red -> Green -> Blue -> Yellow -> Red), or, while that flag
@@ -3772,6 +3851,116 @@ class Game(BaseGame):
         if d > edge and dist(s.x + s.mx * step, s.y + s.my * step, *stand) <= edge + 1:
             s.mx, s.my = 0.0, 0.0
 
+    # ---- 2 teams (game-designer 2027-01-02): gather on our side, cross together
+    def _in_wave(self, s) -> bool:
+        if self.nteams != 2 or not self.flags:
+            return False
+        p = self._pack(s.team)
+        if not p["go"]:
+            return False
+        state = self.flags[p["t"]]["state"]
+        if state != "home":
+            p["out"] = True
+        elif p["out"] or not any(b in self.skiffs for b in p["wave"]):
+            self._wave_over(p)  # it took the flag, and that is home again (or people took its seats): a new wave gathers
+            return False
+        return s.pid in p["wave"] and state in ("home", "dropped")
+
+    def _wave_leave(self, s, fell=False):
+        """A bot that was destroyed or turned back is no longer in the wave; the last one ends it."""
+        if self.nteams != 2 or not self.flags:
+            return
+        p = self._pack(s.team)
+        if s.pid in p["wave"]:
+            p["wave"] = tuple(b for b in p["wave"] if b != s.pid)
+            if not p["wave"]:
+                self._wave_over(p, p["lane"] if fell else None)
+
+    @staticmethod
+    def _wave_over(p, avoid=None):
+        p.update(first=None, go=False, wave=(), lane=None, grab=None, out=False, avoid=avoid)
+
+    def gather_spot(self, team, t):
+        """Where a team's attackers gather: on the way from their own stand to team t's flag, the first tile more than
+        GATHER_R from their stand, or its twin below the centre row (the lane of this wave). None while the field
+        builds."""
+        spots, ar = self.__dict__.setdefault("_gather_spots", {}), self.arena
+        key = (ar.name, team, t)
+        if key not in spots:
+            f = ar.ready(self._goal_tile(ar.stand[t]))
+            if f is None:
+                return None
+            cx, cy = ar.tile(*ar.stand[team])
+            cx, cy = ar.open_near(cx, cy) or (cx, cy)
+            mid = lambda x, y: ((x + 0.5) * TILE, (y + 0.5) * TILE)  # noqa: E731
+            while f[cy * ar.cols + cx] > 0 and dist(*mid(cx, cy), *ar.stand[team]) <= GATHER_R * TILE:
+                nxt = min(((cx + dx, cy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy)
+                           and ar.passable(cx + dx, cy + dy) and ar.passable(cx + dx, cy) and ar.passable(cx, cy + dy)),
+                          key=lambda q: f[q[1] * ar.cols + q[0]])
+                if f[nxt[1] * ar.cols + nxt[0]] >= f[cy * ar.cols + cx]:
+                    break
+                cx, cy = nxt
+            lanes = [mid(cx, cy)]
+            twin = (cx, ar.rows - 1 - cy)
+            if twin != (cx, cy) and ar.passable(*twin) and ar.reachable(*twin):
+                lanes.append(mid(*twin))
+            spots[key] = sorted(lanes, key=lambda q: q[1])
+        lanes, p = spots[key], self._pack(team)
+        if p["lane"] is None:
+            sk = self.skill
+            pick = [i for i in range(len(lanes)) if sk != "hard" or i != p["avoid"] or len(lanes) == 1]
+            p["lane"] = 0 if sk == "easy" else pick[self.rng.randrange(len(pick))]
+        return lanes[p["lane"] % len(lanes)]
+
+    def _wave_goal(self, s, t, foes):
+        """An attacker's goal with 2 teams: the gather spot until the wave goes (at once when full; after the wait with
+        one more than the enemy's guards; after twice the wait with whoever is there), then the flag. A person at the spot
+        counts as one of the wave, but nobody waits for a person."""
+        f, p, me = self.flags[t], self._pack(s.team), s.team
+        if p["t"] != t:
+            self._wave_over(p)
+            p["t"] = t
+        stand = self.arena.stand[t]
+        if not self._in_wave(s):
+            spot = self.gather_spot(me, t)
+            if spot is None:
+                return s.x, s.y
+            if p["go"] or f["state"] not in ("home", "dropped"):
+                return spot  # it left without this one: it gathers for the next
+            there = [r for r in self._team_runners(me) if dist(r.x, r.y, *spot) <= GATHER_AT * TILE]
+            if not there:
+                p["first"] = None
+                return spot
+            if p["first"] is None:
+                p["first"] = self.t
+            people = sum(1 for o in self.skiffs.values() if o.team == me and o.ai is None and o.alive
+                         and dist(o.x, o.y, *spot) <= GATHER_AT * TILE)
+            attack, _guard = self._shape(me)
+            n, waited = len(there) + people, self.t - p["first"]
+            wait = min(GATHER_MAX, self.settings["respawn_wait"] + GATHER_MORE)
+            theirs = team_shape(sum(1 for o in self.skiffs.values() if o.team == t))[1]
+            least = min(attack, theirs + 1, 2 if self.skill == "easy" else attack)
+            if not (n >= attack or waited >= wait and n >= least or waited >= 2 * wait):
+                return spot
+            p.update(go=True, wave=tuple(r.pid for r in there), sent=n, grab=None)
+            if s not in there:
+                return spot
+        if len(p["wave"]) == 1 < p["sent"] and dist(s.x, s.y, *stand) > WAVE_BACK * TILE:
+            self._wave_leave(s, fell=True)
+            return self.gather_spot(me, t) or (s.x, s.y)
+        x, y = (f["x"], f["y"]) if self._flag_seen(s, f) else stand
+        near = [o for o in (self.skiffs[b] for b in p["wave"] if b in self.skiffs)
+                if dist(o.x, o.y, x, y) <= WAVE_FIGHT * TILE]
+        if s in near:
+            if p["grab"] not in [o.pid for o in near]:
+                p["grab"] = min(near, key=lambda o: (-o.hp, dist(o.x, o.y, x, y))).pid
+            if p["grab"] != s.pid:
+                e = min((e for e in foes if dist(e.x, e.y, x, y) <= WAVE_FIGHT * TILE),
+                        key=lambda e: dist(s.x, s.y, e.x, e.y), default=None)
+                if e is not None:
+                    return e.x, e.y
+        return x, y
+
     def flag_cost(self, s, t) -> float:
         """A runner's cost (tiles) for team t's flag (step 9 brief "Bots"): the normal field cost from its tile to a
         flag at home (the straight distance while that field is still being built, or for a dropped one), plus 4
@@ -3806,10 +3995,13 @@ class Game(BaseGame):
     def _bot_hunt(self, s, foes):
         """Hunt: the nearest enemy in sight, else the freshest remembered sighting, else a random mid-field spot."""
         ar = self.arena
+        home = ar.stand[s.team] if self.flags and self.nteams == 2 else None  # nobody crosses midfield alone
+        if self.power and s.pw.off > 0 and foes:
+            return self._pw_bot_away(s, min(foes, key=lambda e: dist(s.x, s.y, e.x, e.y)))
+        if home:
+            foes = [e for e in foes if dist(e.x, e.y, *home) <= HUNT_HOME * TILE]
         if foes:
             e = min(foes, key=lambda e: dist(s.x, s.y, e.x, e.y))
-            if self.power and s.pw.off > 0:
-                return self._pw_bot_away(s, e)
             return e.x, e.y
         mem = s.ai["mem"]
         for key, _m in mem.fresh(self.t):
@@ -3817,7 +4009,12 @@ class Game(BaseGame):
             if spot is None or dist(s.x, s.y, *spot) < 2 * TILE:
                 mem.drop(key)
                 continue
+            if home and dist(*spot, *home) > HUNT_HOME * TILE:
+                continue
             return spot
+        if home:
+            side = 1 if home[0] < ar.w / 2 else -1
+            return home[0] + side * self.rng.uniform(8, 14) * TILE, home[1] + self.rng.uniform(-8, 8) * TILE
         return ar.w / 2 + self.rng.uniform(-160, 160), self.rng.uniform(TILE * 3, ar.h - TILE * 3)
 
     def _goal_tile(self, goal):

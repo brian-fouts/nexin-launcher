@@ -84,6 +84,73 @@ every fixed role split below (`bot_roles`, `team_bot_roles`, "runner / hunter / 
 - Fair: flags, switches and team-mates are on every HUD; an enemy counts only when seen or remembered.
 - Message size: a burst sends 0 for a shrapnel piece's full reach, and the board no longer carries `bot` (nothing read it).
 
+### Bots attack together (2027-01-02)
+
+Two-team capture the flag only; 3-4 teams keep their own rally. Bots only: no map, weapon, speed or respawn change, and
+still no fixed roles (these are jobs any bot may take). Problem: attackers arrive one at a time and die. With equal
+ships, A against B leaves sqrt(A² - B²): 1 v 2 loses, 3 v 2 leaves 2.2 after 3.6 s, **4 v 2 leaves 3.5 after 2.4 s**, 4 v 4
+is a coin toss (a Normal bot does 22.5 damage a second to a hull of 100).
+
+1. **Wave size.** Use the 3-4 team `team_shape` here too: 6 -> 4 attack, 2 stay home (4 -> 3 and 1, 3 -> 2 and 1, 2 -> 1
+   and 1). Smallest wave that goes: guards + 1, never more than the attackers there are (6 -> 3). The late-match shift stays.
+2. **Where.** On our own side: the first tile of the way to the flag more than `GATHER_R` **12 tiles from our own stand**
+   (Orbital 25,15; Relay 24,11; mirrored for the other team). That is 25-26 tiles from the enemy stand, past a guard's
+   screen (13.6) even when it strays 3 tiles, and 5.6 s from our stand. Not "12 from theirs": on Relay that walk ends on the teleporter.
+   Two lanes: this tile or its twin below the centre row (row 34 - y). Both are open and equally long, and the lanes are 6
+   tiles apart in midfield on Orbital (a bot sees 4.85 up and down) and use different teleporters on Relay, so two waves can
+   pass unseen. Draw the lane at random for each wave.
+3. **How long.** Go at once with a full wave. Else `respawn wait + 6 s` after the first arrives (11 s by default, at most
+   16): a mate killed just then is back in time (5 s + 5.6 s). Fewer than the smallest wave: wait once more as long, then go
+   with whoever is there. No latecomers: a bot that comes back after the wave left gathers for the next one.
+4. **Lone bots.** Score `grab` by the distance to the gather spot until the wave goes, not to the flag (else the 4th
+   attacker's 35 points sit next to hunt's 30 and it wanders off). Waiting bots still take `intruder`, so they help defend.
+   Hunters stay within 18 tiles of our stand. So nobody crosses midfield alone.
+5. **On the way.** The wave flies and shoots but takes no `fight` or `chase` job. Down to one while still more than 16
+   tiles from the enemy stand: it turns back to gather. Nearer than that it presses on.
+6. **On arrival** (11 tiles out) one goes for the flag, the rest fight, at the same time. The guards fall in 2.4 s, the
+   grabber needs 3.7 s, a killed guard is back after 5 s: clearing first would waste the gap. The grabber is the one with
+   the most hull (nearest on a tie); if it dies the next takes over. The others fight the nearest enemy within 11 tiles of the flag.
+7. **Bringing it home.** The way home is 47.5 tiles at 1.65 a second = 29 s, the guards are back about 4 s after the grab, and bots
+   shoot the carrier first. So escorts take places round the carrier, not on top of it: the **first** flies 2 tiles from it on the
+   line to the nearest enemy it sees or remembers (ships block shots; no enemy: behind it); the **second** fights whoever is
+   within 11 tiles of the carrier, never more than 8 from it; the **third** flies 3 tiles ahead. Extra bots go back to
+   gather. Carrier shot: the nearest escort takes the flag (2 s pickup delay), the rest fight round it.
+   A person carrying the flag gets the same escort.
+8. **Both flags out.** Nobody can score, so break it fast: one escort stays with our carrier, every other living bot chases
+   (`chase` takes 4 instead of 2; 4 against a carrier and one escort wins). Our carrier waits at its stand `STAND_WAIT` 20 s here,
+   not 10: a chaser needs 12 s to cross and 5 s to fight. With no other bot free it goes itself at once, as now.
+   **Fairness bug to fix here:** `_job_spot` gives a chaser the stolen flag's exact place anywhere. A player sees it only
+   inside the minimap box. Outside it, search the thief's stand and then the way back, as `_carry_goal` does.
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| wave of 6 / smallest that goes | 3 / 2 | 4 / 3 | 4 / 3 |
+| escorts | 1 | 2 | 3 |
+| lane | always the upper one | random | random, never the one its last wave died in |
+
+Aim, reaction and dodging stay as in `BOT_SKILL`. An Easy bot the smaller wave leaves over guards or hunts at home.
+
+**How it should feel.** Defending: quiet, then three or four ships come through one gate together. You can see them coming on the
+minimap, and a failed wave can't be back for about 20 s (respawn 5 + gather 5.6 + flight 9-10). One person matters: 2
+guards + you against 4 leaves 2.6 of them, and one kill on the way in makes it 3 v 3, a coin toss. A thief is slow, so a
+lost flag is a 29 s chase you can win. Attacking: fly with the wave and you have cover; a person within 3 tiles of the gather
+spot counts as one of the wave, but no bot ever waits for a person. Grab it yourself and bots close round you.
+
+**Targets, both teams together, Normal, 6v6 bots, 10 minutes, mean of 4 seeds.** An estimate, not a measurement: a round takes
+25-27 s (wait ~6, flight 9-10, fight and respawn 5, back to the spot 5.5), so about 45 waves; roughly a quarter meet only the 2
+guards and win; about 1 carrier in 5 gets home.
+- **Orbital Yards:** 6-16 grabs (expect 11), 1-4 captures (expect 2). Too much: over 20 grabs or 6 captures.
+- **Relay Station:** 8-20 grabs (expect 12), 1-5 captures (expect 2-3). Too much: over 24 grabs or 6 captures.
+
+**If it misses, turn one knob, once, then measure again.** Grabs: `GATHER_R` 12, range 10-16; higher means more grabs (the waiting
+wave is less help to its own guards), lower means fewer. Captures with grabs in band: Normal's escorts 2, range 1-3. Never the
+weapons, respawn or reaction.
+
+**Done means:** (1) grabs and captures in band on both arenas, every seed at least 3 grabs, 3 of 4 seeds at least 1 capture;
+(2) at least 80% of attackers that come within 12 tiles of the enemy stand came in a wave of 3 or more; (3) deaths 18+ tiles out on
+Orbital at least halved (95 / 102 now); (4) some carriers die or score within 28 tiles of home (none now); (5) no standoff with both flags
+out lasts over 60 s; (6) a test that a chaser doesn't know a flag's place outside its minimap box; (7) Easy has fewer captures than Hard.
+
 ## Owner feedback edfd9d5d (2026-12-26): shots reach the screen edge, no belts on the default map
 
 Owner: "even while moving, the range of the weapons should reach the edge of the viewable play area at least. the only

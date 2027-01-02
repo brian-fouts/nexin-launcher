@@ -333,6 +333,8 @@ arcade/tests/test_skimmer.py::test_bots_get_round_wall_corners[Orbital Yards]
 arcade/tests/test_skimmer.py::test_bots_get_round_wall_corners[Relay Station]
 arcade/tests/test_skimmer.py::test_bots_never_drop
 arcade/tests/test_skimmer.py::test_bots_play_the_crossing_with_the_neutral_banner
+arcade/tests/test_skimmer.py::test_bots_take_and_capture_flags_in_whole_matches[Orbital Yards]
+arcade/tests/test_skimmer.py::test_bots_take_and_capture_flags_in_whole_matches[Relay Station]
 arcade/tests/test_skimmer.py::test_bots_still_capture_on_the_fixed_fields[Ley Crossing]
 arcade/tests/test_skimmer.py::test_bots_still_capture_on_the_fixed_fields[Sunken Courtyard]
 arcade/tests/test_skimmer.py::test_damage_per_alive_minute_within_fifteen_percent
@@ -365,7 +367,18 @@ arcade/tests/test_skimmer_powerups.py::test_tick_cost_with_every_zone_on_everyon
 arcade/tests/test_skimmer_switches.py::test_tick_budget_in_switches[Orbital Yards]
 arcade/tests/test_skimmer_switches.py::test_tick_budget_in_switches[Relay Station]
 arcade/tests/test_skimmer_teams.py::test_q8_four_by_six_bots_grab_and_capture
-arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[1]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[10]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[11]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[12]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[2]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[3]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[4]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[5]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[6]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[7]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[8]
+arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout[9]
 arcade/tests/test_skimmer_teams.py::test_room_memory_at_24_ships
 arcade/tests/test_skimmer_teams.py::test_tick_and_view_budget_at_24_ships[ctf]
 arcade/tests/test_skimmer_teams.py::test_tick_and_view_budget_at_24_ships[deathmatch]

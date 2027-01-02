@@ -205,8 +205,8 @@ def test_captures_gate_numbers_match_the_brief():
     assert SM.captures(20, 22, attackers=4) == pytest.approx(4.40, abs=0.01)
     assert SM.captures(21, 23) == pytest.approx(2.82, abs=0.01)
     assert SM.captures(22, 26.4) == pytest.approx(1.73, abs=0.01)
-    # A = team_shape's attackers at 6 seats (4 teams) and 8 seats (3 teams); guards stay 2, so n_d is unchanged
-    assert M4.ATTACKERS == {4: sk.team_shape(6)[0], 3: sk.team_shape(8)[0]} == {4: 3, 3: 4}
+    # A = half of 6 seats (4 teams) and of 8 seats (3 teams), the brief's figure; guards stay 2, so n_d is unchanged
+    assert M4.ATTACKERS == {4: 3, 3: 4}
     assert sk.team_shape(6)[1] == sk.team_shape(8)[1] == 2
 
 

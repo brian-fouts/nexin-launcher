@@ -551,14 +551,14 @@ def test_two_lone_bot_carriers_both_leave_their_stands():
     assert _goal(g, c[0]) == stands[0]  # its flag is home: bring the other one in
 
 
-def test_a_bot_carrier_waits_ten_seconds_while_another_bot_can_chase():
+def test_a_bot_carrier_waits_twenty_seconds_while_another_bot_can_chase():
     g, c = _stand_off(2)
     s, home = c[0], tuple(g.arena.stand[0])
     assert _goal(g, s) == home
-    g.t += sk.STAND_WAIT - 0.1
+    g.t += sk.STAND_WAIT_2 - 0.1
     assert _goal(g, s) == home
     g.t += 0.2
-    assert sk.STAND_WAIT == 10.0 and _goal(g, s) == tuple(g.arena.stand[1])
+    assert sk.STAND_WAIT_2 == 20.0 and sk.STAND_WAIT == 10.0 and _goal(g, s) == tuple(g.arena.stand[1])
     g.t += 5
     assert _goal(g, s) != home and s.carry == 1  # it doesn't come back to wait, and never drops the flag
     # the clock starts at the stand, not on the way to it
@@ -3719,8 +3719,7 @@ MATCH_TICKS = 1500  # 50 s: owner rule 25's ships are 2.5 x slower than the 600 
 # (their jobs are their own choice, `Game._bot_job`) and their order fixed (`Game.bot_order`), so the seed replays
 # whatever PYTHONHASHSEED is.
 def test_team_shape_follows_the_brief():
-    assert [sk.team_shape(n) for n in (1, 2, 6)] == [(1, 0), (1, 1), (3, 2)]
-    assert sk.team_shape(6, 4) == sk.team_shape(6, 3) == (4, 2)
+    assert [sk.team_shape(n) for n in (1, 2, 3, 4, 6, 8)] == [(1, 0), (1, 1), (2, 1), (3, 1), (4, 2), (6, 2)]
 
 
 def six_a_side(settings, seed=1):
@@ -4771,7 +4770,7 @@ def test_every_job_gets_done_and_an_empty_base_calls_someone_home():
         for s in red:
             choose(g, s)
     kinds = [s.ai["job"][0] for s in red]
-    assert kinds.count("grab") == 3 and kinds.count("guard") == 2
+    assert kinds.count("grab") == 4 and kinds.count("guard") == 2
     x, y = g.arena.stand[0]
     for s in red:  # all of them on their way out, nobody guards: the nearest to home turns back, the others go on
         s.x, s.y, s.ai["job"] = x + 12 * TILE, y, ("grab", 1)
@@ -4780,7 +4779,7 @@ def test_every_job_gets_done_and_an_empty_base_calls_someone_home():
     for _ in range(3):
         for s in red:
             choose(g, s)
-    assert sum(s.ai["job"][0] == "grab" for s in red) == 3 and red[4].ai["job"] == ("guard", 0)
+    assert sum(s.ai["job"][0] == "grab" for s in red) == 4 and red[4].ai["job"] == ("guard", 0)
 
 
 def test_a_stolen_flag_and_our_carrier_pull_bots_off_their_jobs():
@@ -4817,7 +4816,7 @@ def test_hurt_bots_start_fewer_fights_and_the_score_counts_late():
                 choose(g, b)
         kinds = [b.ai["job"][0] for b in red]
         return kinds.count("grab"), kinds.count("guard")
-    assert split([0, 1]) == (4, 1) and split([1, 0]) == (2, 3)
+    assert split([0, 1]) == (5, 1) and split([1, 0]) == (3, 3)
 
 
 def test_bots_choose_jobs_by_what_they_could_know():
@@ -4829,6 +4828,186 @@ def test_bots_choose_jobs_by_what_they_could_know():
     e.x, e.y = g.arena.stand[0]
     s.ai["job"] = None
     assert choose(g, s) == before
+
+
+# ---- bots attack together (docs: "Bots attack together (2027-01-02)")
+def gathered(n=6, at=None, skill="normal", foes=1):
+    """A 2-team room whose path fields are built; the first `at` red bots stand at the gather spot, all want the flag."""
+    g, red, green = jobs_room(n=n, skill=skill, foes=foes)
+    g._pack(0)["t"] = 1
+    while g.gather_spot(0, 1) is None:
+        g.arena.pump(10 ** 6)
+    spot = g.gather_spot(0, 1)
+    for i, s in enumerate(red):
+        s.ai["job"] = ("grab", 1)
+        s.x, s.y = spot if at is None or i < at else g.arena.stand[0]
+    return g, red, green, spot
+
+
+@pytest.mark.parametrize("arena,tile", [("Orbital Yards", (25, 15)), ("Relay Station", (24, 11))])
+def test_the_gather_spots_are_on_our_side_in_two_mirrored_lanes(arena, tile):
+    g = game(arena=arena)
+    while g.gather_spot(0, 1) is None or g.gather_spot(1, 0) is None:
+        g.arena.pump(10 ** 6)
+    ar = g.arena
+    for team in (0, 1):
+        lanes = g._gather_spots[(arena, team, 1 - team)]
+        tiles = [ar.tile(*q) for q in lanes]
+        x = tile[0] if team == 0 else ar.cols - 1 - tile[0]
+        assert {q[0] for q in tiles} == {x} and sorted(q[1] for q in tiles) == sorted((tile[1], ar.rows - 1 - tile[1]))
+        for q in lanes:
+            assert sk.dist(*q, *ar.stand[team]) > sk.GATHER_R * TILE and sk.dist(*q, *ar.stand[1 - team]) > 20 * TILE
+
+
+def test_attackers_wait_for_each_other_and_cross_as_a_wave():
+    g, red, _, spot = gathered(at=3)
+    flag = (g.flags[1]["x"], g.flags[1]["y"])
+    assert all(g._wave_goal(s, 1, []) == spot for s in red[:4])  # 3 of 4: not yet
+    g.t += 5 + sk.GATHER_MORE - 0.1 - 5  # respawn_wait is 0 in this room
+    assert g._wave_goal(red[0], 1, []) == spot
+    g.t += 0.2  # waited long enough: 3 beat 2 guards... of a full team; here the other team has one ship and no guard
+    assert g._wave_goal(red[0], 1, []) == flag and len(g._pack(0)["wave"]) == 3
+    assert g._wave_goal(red[3], 1, []) == spot and not g._in_wave(red[3])  # too late: it gathers for the next one
+    g, red, _, spot = gathered(at=4)
+    assert g._wave_goal(red[0], 1, []) == flag and len(g._pack(0)["wave"]) == 4  # a full wave goes at once
+
+
+def test_a_small_group_waits_twice_as_long_against_a_full_team():
+    g, red, _, spot = gathered(at=2, foes=6)  # 2 guards expected there: 2 attackers are not enough
+    assert g._wave_goal(red[0], 1, []) == spot
+    g.t += sk.GATHER_MORE + 0.1
+    assert g._wave_goal(red[0], 1, []) == spot
+    g.t += sk.GATHER_MORE
+    assert g._wave_goal(red[0], 1, []) != spot and len(g._pack(0)["wave"]) == 2
+
+
+def test_a_wave_is_not_called_off_and_its_last_ship_turns_back():
+    g, red, (e, *_r), spot = gathered(at=4)
+    g._wave_goal(red[0], 1, [])
+    s = red[0]
+    e.x, e.y = s.x + 3 * TILE, s.y
+    assert {k for k, _ in g._jobs(s, [e])} <= {"grab", "take"}
+    for o in red[1:4]:
+        o.alive = False
+        g._bot(o)
+    assert g._pack(0)["wave"] == (s.pid,)
+    assert g._wave_goal(s, 1, []) in g._gather_spots[("Orbital Yards", 0, 1)] and not g._pack(0)["go"]
+    g, red, _, spot = gathered(at=4)  # the same, but already close: it presses on
+    g._wave_goal(red[0], 1, [])
+    g._pack(0)["wave"] = (red[0].pid,)
+    red[0].x, red[0].y = g.arena.stand[1][0] - 12 * TILE, g.arena.stand[1][1]
+    assert g._wave_goal(red[0], 1, []) == (g.flags[1]["x"], g.flags[1]["y"])
+
+
+def test_a_wave_ends_when_its_flag_is_home_again_or_its_bots_are_gone():
+    g, red, _, _ = gathered(at=4)
+    g._wave_goal(red[0], 1, [])
+    g.flags[1].update(state="carried", pid=red[0].pid)
+    assert not g._in_wave(red[1])
+    g.flags[1].update(state="dropped", pid=None)
+    assert g._in_wave(red[1])  # the carrier fell: the others go for the flag
+    g._home(g.flags[1])
+    assert not g._in_wave(red[1]) and not g._pack(0)["go"]
+    g, red, _, _ = gathered(n=6, at=4)
+    g._wave_goal(red[0], 1, [])
+    for s in red[:4]:
+        del g.skiffs[s.pid]
+    assert not g._in_wave(red[4]) and not g._pack(0)["go"]
+
+
+def test_on_arrival_one_grabs_and_the_others_fight():
+    g, red, (e, *_r), _ = gathered(at=4)
+    g._wave_goal(red[0], 1, [])
+    fx, fy = g.arena.stand[1]
+    for i, s in enumerate(red[:4]):
+        s.x, s.y, s.hp = fx - (6 + i) * TILE, fy, 60
+    red[2].hp = 90
+    e.x, e.y = fx + TILE, fy + TILE
+    goals = [g._wave_goal(s, 1, [e]) for s in red[:4]]
+    assert goals[2] == (g.flags[1]["x"], g.flags[1]["y"]) and all(q == (e.x, e.y) for i, q in enumerate(goals) if i != 2)
+
+
+def test_escorts_take_places_round_the_carrier():
+    g, red, (e, *_r), _ = gathered(skill="hard")
+    c = red[0]
+    c.x, c.y, c.carry = g.arena.w / 2 - 6 * TILE, 14.5 * TILE, 1
+    c.x = 30.5 * TILE
+    e.x, e.y = c.x + 5 * TILE, c.y
+    for s in red[1:4]:
+        s.ai["job"] = ("escort", c.pid)
+    a, b, d = (g._escort_goal(s, c, [e]) for s in red[1:4])
+    assert a == pytest.approx((c.x + 2 * TILE, c.y)) and b == pytest.approx((e.x, e.y))
+    assert d[0] < c.x and sk.dist(*d, c.x, c.y) <= 3 * TILE + 1
+
+
+def test_with_both_flags_out_everyone_else_chases():
+    g, red, (e, *_r), _ = gathered(n=6, skill="hard")
+    c = red[0]
+    c.carry, e.carry = 1, 0
+    c.x, c.y = g.arena.stand[0]
+    e.x, e.y = c.x + 20 * TILE, c.y
+    g.flags[1].update(state="carried", pid=c.pid, by=0, x=c.x, y=c.y)
+    g.flags[0].update(state="carried", pid=e.pid, by=1, x=e.x, y=e.y)
+    for s in red:
+        s.ai["job"] = None
+    for _ in range(3):
+        for s in red[1:]:
+            choose(g, s)
+    kinds = [s.ai["job"][0] for s in red[1:]]
+    assert kinds.count("chase") == 4 and kinds.count("escort") == 1
+
+
+def test_a_chaser_knows_the_stolen_flag_only_inside_its_minimap_box():
+    """Fair: a player sees a flag's place only inside the minimap box, and a chaser did wherever it was."""
+    g, red, (e, *_r), _ = gathered()
+    s, f = red[0], g.flags[0]
+    s.x, s.y = g.arena.stand[0]
+    s.ai["job"] = ("chase", 0)
+    cx, cy, _w, _h, iw, ih = g.view_boxes(s)
+    f.update(state="carried", pid=e.pid, by=1)
+    goals = set()
+    for x, y in ((cx + iw + 5, cy), (cx + iw + 200, cy + 100)):
+        f["x"], f["y"] = x, y
+        goals.add((g._job_spot(s, []), g._seek_flag(s, f)))
+    assert goals == {(tuple(g.arena.stand[1]),) * 2}
+    f["x"], f["y"] = cx + iw - 5, cy
+    assert g._job_spot(s, []) == g._seek_flag(s, f) == (f["x"], f["y"])
+
+
+def test_easy_bots_come_in_smaller_waves_by_one_lane():
+    for skill, size, lanes in (("easy", 3, {0}), ("normal", 4, {0, 1}), ("hard", 4, {0, 1})):
+        g, red, _, _ = gathered(skill=skill)
+        assert g._shape(0)[0] == size
+        seen = set()
+        for _ in range(30):
+            g._wave_over(g._pack(0))
+            g.gather_spot(0, 1)
+            seen.add(g._pack(0)["lane"])
+        assert seen == lanes
+    for _ in range(10):  # hard: never the lane its last wave fell in
+        g._wave_over(g._pack(0), avoid=1)
+        g.gather_spot(0, 1)
+        assert g._pack(0)["lane"] == 0
+
+
+@pytest.mark.parametrize("arena", MAPS.ARENA_NAMES)
+def test_bots_take_and_capture_flags_in_whole_matches(arena):
+    """Three whole 10-minute matches of 6 v 6 Normal bots: both teams take a flag in each, and some are brought home, but
+    no more than the designer's ceiling (6 a match). Until 2027-01-02: 0-3 grabs a match and never a capture."""
+    caps = []
+    for seed in (1, 2, 3):
+        g = six_a_side({"arena": arena}, seed)
+        took, last = [0, 0], g.ev_id
+        while g.time_left > DT:
+            g.step(DT)
+            for eid, _t, e, _to in g.events:
+                if eid > last and e.get("k") == "flag" and e.get("e") == "taken":
+                    took[e["by"]] += 1
+            last = g.ev_id
+        caps.append(sum(g.score))
+        print(f"\n{arena} seed {seed}: taken {took}, captures {g.score}")
+        assert min(took) >= 1, (seed, took)
+    assert 1 <= sum(caps) <= 6 * len(caps), caps
 
 
 def test_better_bots_judge_faster_and_better_and_nobody_dithers():
