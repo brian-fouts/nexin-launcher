@@ -141,6 +141,14 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
 - 2027-01-02, two kinds of grenades (their blast hurts your own side and yourself):
   > "there are 2 types of grenades: frag grenades (as described) and smoke grenades that do damage over time and limit
   > visibility. grenades will damage yourself and your allies if in range of the blast"
+- 2027-01-02, the larger map (after seeing the first plan):
+  > "the map should not be symmetrical. each corner should offer something unique"
+  > "i said corners but it was just a callout about symetry. there shouldn't be any symetry in the map design. perhaps a
+  > balance so that all of something isn't just on 1 side of the map and not the other, but certainly not mirror images"
+- 2027-01-02, the repelling pulse:
+  > "each player is able to hold 1 or 2 charges of a repelling pulse. heavies get 2, everyone else gets 1. this will fling
+  > any enemy projectile away that is within its area of effect. when used effectively, this can basically kill an enemy
+  > with their own grenade that they threw at you"
 - 2027-01-02, last questions 1/3, holding a flag:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
 - 2027-01-02, last questions 2/3, catching an infiltrator:
@@ -213,6 +221,62 @@ Also seen:
 - A carried weight ("kg") next to energy and health: now a rule, see Rules: carried weight.
 - Shots 1 and 2 show two named teams. The owner's answer stands: no fixed sides, teams of 1 to about 10.
 
+## Rules: grenades and the pulse (step 6c)
+
+Owner's words: [Owner answers](#owner-answers), 2027-01-02. Numbers and sums: balance doc, "Grenades and the pulse". **Keys: G frag, H smoke, F medkit, Space pulse.**
+
+**Frag grenade** (owner: extremely important; the way to attack round corners, off a wall, and to damage most of what engineers build)
+- It flies to where you point, **10 m** at most, in 1 s, and goes off 1.5 s after the throw: 60 in the middle to 20 at 3 m.
+- **A wall is a mirror:** it loses no speed. So you point at where your target would stand if the wall were a mirror, and it lands on him. Same throw, same result: no chance, and your own walking adds nothing.
+  There is no aiming line (the owner hasn't asked for one).
+- **Against what engineers build:** bullets and the plasma sniper do a quarter (until now all), plasma rifle and carbine three quarters (until now 1.5 times), frags double, rockets 2.5 times, the blade as it was.
+- Not the way to break a car: 10 frags.
+
+**Smoke grenade** (owner: damage over time, limits sight)
+- Thrown the same way. The cloud grows to **3.5 m** in 1 s, hurts for **10 s** in all at **8 health a second**, then is gone. Armour doesn't help, a second cloud on top doesn't add. It follows the floor and stops at walls.
+- **Nobody sees through more than 2 m of smoke:** not into it, not out, not across, not in it. The same for turrets, sensors, the sniper's scope, bots and creatures. What it hides the server doesn't send; you keep what you saw last.
+- Shots fly through it and are seen; muzzle flashes inside aren't. The flag stays on everyone's small map.
+- It hurts nothing that is built. Creatures take half. An invisible infiltrator is shown while it hurts him, as by any hit: to those within 2 m.
+
+**Both hurt everybody in reach, yourself and your team included, in full** (owner)
+- Only grenades; rockets stay as they are (*default*). Your own team's turrets and barricades take nothing (*default*).
+- Killing your own side pays nothing and costs nobody money; the log says it. Enough while a team is a lobby squad. From step 8, when strangers share teams: who killed three of his own can be put out of the team by the others (*default*).
+
+**The repelling pulse** (owner: flings every enemy projectile within its area away; a heavy holds 2 charges, everyone else 1)
+- **Space:** everything within **3 m of your edge**, all round, for **0.2 s**. Not through walls. That is exactly as far as a frag's blast would reach you.
+- **Flung:** bullets, plasma, rockets, frags and smoke grenades in the air or on the floor, shots of turrets and cars, the Slinger's lumps. Not a cloud that stands, not a blade, not people, not your own side's grenades.
+- **Straight away from you.** Shots keep their speed and start their reach anew. A grenade flies 6 m in 0.5 s, off walls too, and **its fuse runs on**.
+- **It is yours from then on:** it hurts the one who shot it and his team, passes through yours (a grenade hurts both, as always), and the kill and its pay are yours. An enemy can fling it once more.
+- **Charges** are full with each new life. They don't come back by themselves and aren't sold: from step 6d you find more in buildings (owner). They weigh nothing.
+- It works while running, carrying a flag, building or healing. Not in a car, not while looking through the scope. It shows an infiltrator for 2 s, as an attack does.
+
+**Who has what** (*default*): frag 20 money (until now 30), smoke 30; 1 kg each; 6 of each at most.
+
+| | Free in each life | | |
+|---|---|---|---|
+| Rifleman | 3 frags | Engineer | 2 frags |
+| Heavy | 2 frags | Infiltrator | 2 frags |
+| Medic | 1 frag, 1 smoke | | |
+
+**HUD:** the grenade tile is split into frag and smoke, the medkit tile into medkit and pulse, by the art guide. Nothing grows.
+
+**Bots**
+- **Round a corner:** at somebody they saw go there less than 3 s ago, at the place where he would be by then, never knowing. They try a few angles off the walls they see; easy bots don't, normal ones at one chance in four, hard ones at half. They miss by their usual error.
+- **At built things in their way:** grenades before bullets; one frag is kept for people. Smoke on a turret they have to pass, on a doorway two or more enemies hold, and behind them when they flee.
+- Never with a team-mate or themselves within 3.5 m of where it lands, as far as they see. Out of smoke by the shortest way.
+- **Pulse:** only at a projectile they see that would hit them for 40 or more (a grenade, rocket, bolt, or shotgun blast), after their reaction time, at 25, 50 or 75% of the chances by skill.
+
+**Done means (6c)**
+1. The same throw lands within 1 cm, always. The three worked examples in the balance doc land as written; of 50 hidden places behind doorways at least 25% can be hit off a wall with 8 degrees to spare (6% before).
+2. Times and numbers to break each built thing come from the data and match the table; no rifle with bullets breaks a turret in under 20 s, a machine gun not in under 10; every class has a way with its free grenades to finish off a sensor, harvester or anything unfinished.
+3. Nothing behind more than 2 m of smoke is in any message: people, turrets' aims, bots' knowledge, the scope.
+4. Nobody at full health dies of one cloud. Two clouds hurt as one.
+5. A flung grenade hurts its thrower for 39 or more if pulsed 1.0 s after a throw from 5, 6.5 or 8 m and he stands still; pulsed at 1.4 s it still hurts who pulsed. At 180 ms delay a bullet seen 2 to 5 m away is caught.
+6. In 24 bot matches: grenades 20 to 30% of the kills, smoke at most 5% of that; 40 to 60% of the damage to built things by frags; own-side kills under 5%; every turret still makes its engineer's side win a fight more often than without.
+
+**Who makes what:** game-dev all numbers, sight through smoke, the pulse, bots, texts. Artist: as the art guide says, its bench values hold (3.5 m, 10 s, 1 s, 2 m; 3 m all round). cto: cost of sight through clouds; 24 clouds at most, the oldest goes first.
+If the art takes longer, the frag's numbers and the damage to built things can go live first.
+
 ## Rules: the dropship (steps 7b and 7c)
 
 Owner's words: [Owner answers](#owner-answers), 2027-01-02. Only the lines marked (owner) are his. Numbers and sums: balance doc, "Dropship and minerals".
@@ -241,29 +305,45 @@ Until 7b is live, the four safe areas below stay as they are.
   meet. Today's map is too small for it: see [the larger map](#the-larger-map-step-7c).
 
 **The first 20 seconds:** 0 s aboard, everybody around the pit; the status box says "B: shop. Then walk into the light". 3 to 6 s: one click buys the first set.
-6 to 8 s: into the pit, your squad beside you. 8 s: outside, nobody near; the small map shows the flag and the mineral places. By 15 to 20 s you stand at minerals or are on the way to the centre.
+6 to 8 s: into the pit, your squad beside you. 8 s: outside, nobody near; the small map shows the flag and the mineral places. By 15 to 20 s an engineer stands at minerals (from 7c), the others with him or on the way to the centre.
 
 ## Rules: minerals (step 7c)
 
-- **Engineers need minerals for everything they build** (owner). Turrets, barricades and sensors are no longer sold for money, a car no longer costs money, and the
-  free gun turret goes (*default*).
-- **Scarce, in a handful of places, highly sought** (owner): **five places** on the map (*default*). Everybody sees on the small map where they are, never how much is there: that you see by looking.
-- **Anybody can harvest** (*default*): stand still within 1.5 m, not shooting, and you get one mineral a second. No key. So every class has something to do, and a team can
-  send guards. You carry 12 at most, 1 kg each, and never over your weight limit that way. Each one harvested from a place pays 4 money, so a loner who isn't an engineer gains too.
-- **You are exposed:** a place lies in the open, with low rocks on two of its sides. Six seconds for a turret's worth, standing still: a rifle kills in 2.2.
-- **No building within 12 m of a place** (*default*), so that no turret holds it; only people can.
-- **When you die, what you harvested falls there** and lies for 30 s. Whoever stands beside it takes it at once.
-- **An engineer brings 6 on his first drop of the match and 3 each later time** (*default*): one turret at once. They don't drop, and go when he changes class.
-- **Building** uses his own, then those of team-mates within 3 m. They are paid when the thing is put down and are gone if it breaks.
+- **Engineers need minerals for everything they build** (owner). Turrets, barricades and sensors are no longer sold for money, a car no longer costs money, and the free gun turret goes (*default*).
+- **Scarce, in a handful of places, highly sought** (owner): **five places** (*default*). Everybody sees on the small map where they are, never how much is there.
 
-| | Minerals | | Minerals |
+**The harvester** (owner: a device the engineer places on them; it harvests over time; the player comes by to pick up)
+- Every engineer has one, for nothing, 1 kg (*default*). T puts it on a place, E builds it in 3 s. One on a place, one standing for each engineer, two for a team.
+- It makes one mineral every `180 / soldiers` s, between 6 and 15: 4 a minute with 12 soldiers, 8 with 24. It holds 12 and then stops. Without a harvester there is nothing to take.
+- **Anybody can empty it, enemies too** (*default*), so it wants a guard; a turret may stand beside it. Each mineral taken out of a harvester pays 4 money, whoever takes it.
+- **An enemy's harvester** keeps you off that place. Steal from it or break it: 80 health, one frag. What it held falls down beside it.
+- Its engineer dies: it goes on. He can take it up again himself (E, 2 s) to use it elsewhere. Broken: he brings a new one on his next drop. He changes class or leaves: it stands 60 s, as everything he built.
+
+**Carrying** (owner: they weigh something; for something big you are slower; you can drop some)
+- One mineral weighs 1 kg. Anybody can carry, 16 at most (*default*). Over your limit you slow down as with everything else; no extra rule. Enemies see that somebody carries a bag, never how much.
+- **Z, held,** takes them, four a second, from a harvester or the ground. Never by itself, so nobody is slowed by surprise. **N** drops four; they lie there 2 minutes for anyone.
+- **When you die, all you picked up falls there.** What an engineer brought himself doesn't, and can't be dropped.
+- So minerals can be passed on, and a big load can be moved in piles: for a car, put them down at the workshop and take all 16 up there.
+
+**Building** (owner: hold the full cost; fast, but not at once; you can walk away; unfinished is easy to destroy and loses no progress)
+- **The engineer himself must hold the full cost.** It is taken when he puts the thing down, all at once (*default*). Team-mates help by dropping theirs for him.
+- **An engineer brings 4 on his first drop of the match and 2 each later time** (*default*): a gun turret at once, later two barricades or a sensor.
+- **Unfinished** it keeps its progress for good and has **40 health** whatever the progress (a car 150). Bullets do full damage to it: a rifle needs 0.6 s, for a car 3 s; one frag, for a car two. Finished, it gets its full health at once.
+- Any engineer of the team goes on with it; a second one makes it 1.6 times as fast. A car's frame may be finished by whoever holds the workshop, enemies included, as until now.
+- Nothing comes back: you can't tear things down, and what breaks is gone, finished or not (*default*).
+
+| | Minerals = kg | Seconds to build (today) | His speed with that load: first set / with a shotgun too |
 |---|---|---|---|
-| Barricade | 2 | Gun turret | 6 |
-| Ammo pack | 4 | Rocket turret | 8 |
-| Sensor | 4 | Armoured car | 30, brought to the workshop by the whole team, in as many trips as it takes |
+| Harvester | 0 (1 kg) | 3 | full |
+| Barricade | 1 | 3 (3) | full |
+| Sensor | 2 | 5 (5) | full |
+| Ammo pack | 3 | 5 | full |
+| Gun turret | 4 | 8 (8) | full |
+| Rocket turret | 5 | 12 (12) | full |
+| **Armoured car** | **16** | **60** (45), two engineers 37 (28) | **36% / 20%** |
 
-- **Ammo pack** (owner): an engineer builds it, 4 s with E. It holds **6 magazines**; a belt or a rocket counts as two. His team stands within 2 m, not shooting, and gets one magazine a
-  second up to the standard. Enemies can't use it, but can break it (80 health). Two for each engineer, four for a team; empty ones vanish. The engineer gets 5 money for each magazine a team-mate takes.
+- **Ammo pack** (owner): it holds **6 magazines**; a belt, a rocket or a grenade counts as two. His team stands within 2 m, not shooting, and gets one magazine a second up to what it starts a life with. Enemies can't use
+  it, but can break it (80 health). Two for each engineer, four for a team; empty ones vanish. The engineer gets 5 money for each magazine a team-mate takes.
 - **Ammo is limited** (owner): you carry what you brought, 6 spare magazines at most (4 belts, 6 rockets). After that: a pack, the pistol, or the next life.
 
 ## Rules: vehicles and turrets
@@ -273,7 +353,8 @@ our *proposal*:
 
 1. **Workshop:** some bases have one. Any engineer who gets there can use it, so a team has to hold
    the base to keep it.
-2. **Start:** an engineer picks a vehicle at the workshop and pays for it with match money. Teammates can chip in.
+2. **Start:** an engineer picks a vehicle at the workshop and pays for it with match money. Teammates can chip in. **From step 7c** he must hold its 16 minerals himself and it costs no
+   money; building takes 60 s. See Rules: minerals.
 3. **Build:** a frame appears in the bay and the vehicle takes shape in visible stages, about 45 seconds of work for
    one engineer. It only moves forward while an engineer is working on it; a second engineer makes it faster.
 4. **Risk:** everyone nearby can see and hear it. Enemies can shoot the unfinished vehicle to pieces, or take the base
@@ -461,6 +542,7 @@ even if nobody looks for a fight. At 200 m it is about 67 and 30 s. A full minut
 | Landing points | about 150, 30 to 75 m from the centre, at least 20 m from a mineral place, 4 m from roads; cover within 6 m of each |
 | Never empty | from any landing point a mineral place or a base within 40 m; cover at most 6 m away everywhere; landmarks, so that each side is known without text |
 | Safe areas | none. Their yards go |
+| **No symmetry** (owner) | no mirrored or turned copies. Balanced all the same: no side has all of one thing |
 | Nothing else | no loot lying around: the owner asked for minerals. Minerals, the way to the flag and building fill the first minute |
 
 ## House rules that already apply
@@ -519,14 +601,19 @@ None of these holds up the first steps.
 | 32 | **Does a team land together?** | yes, if they walk into the pit within 10 s of each other. Landing alone would also cut the calm time to a third: 24 s instead of 67 for 12 soldiers |
 | 33 | **Back up alive?** | no; only in Bug Hunt between attacks |
 | 34 | **What can be sold** | what you paid for, at half, in whole pieces; nothing that came free |
-| 35 | **Who can harvest** | everybody; only engineers build with it |
-| 36 | **What an engineer brings** | 6 minerals the first time, 3 each later time, instead of a free turret in each life |
+| 35 | **The harvester** | one free for each engineer, two a team, back with the next drop if it breaks. Anybody can empty it, enemies too; 4 money for each mineral |
+| 36 | **What an engineer brings** | 4 minerals the first time, 2 each later time, instead of a free turret in each life |
 | 37 | **Money for building** | none any more, minerals only |
-| 38 | **Dying with minerals** | they fall, anybody can take them for 30 s |
+| 38 | **Minerals on the ground** | after dropping or dying, anybody can take them for 2 minutes. Keys: Z takes, N drops (V is the car's) |
 | 39 | **Who may use an ammo pack** | the team of who built it |
 | 40 | **Holding the flag longer** | `50 + 3 x members` s and the flag opens at 1:00, from 7c |
 | 41 | **The pistol** | never runs out, as now |
 | 42 | **Bug Hunt** | same dropship; you land at its camp. Its ammo crates stay |
+| 43 | **Tearing down** | not possible, and nothing comes back for what breaks |
+| 44 | **Whose blast hurts your own side** | only grenades; rockets don't. Your own turrets and barricades take nothing from your side's grenades |
+| 45 | **How the pulse comes back** | full with each life; after that only found in buildings (6d). No timer, no price, no weight |
+| 46 | **Bullets against what engineers build** | a quarter of their damage, so that grenades and rockets are the way |
+| 47 | **Somebody who keeps killing his own team** | no pay and a line in the log; from step 8 the team can put him out after three |
 
 ## Plan v1
 
@@ -557,7 +644,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6 | **Infiltrator** | Invisibility, shimmer, the engineer's sensor, the blade from behind, the plasma sniper and its scope | game-dev, artist | same |
 | 6b | **Ballistic and energy weapons** | Buy ammo; energy core; plasma sniper without ammo; then the plasma rifle and carbine, once their models and sounds are made | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
-| 6c | **Grenades** | Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
+| 6c | **Grenades and the pulse** | A repelling pulse (heavies hold 2 charges, everyone else 1) that flings enemy projectiles away, grenades too. Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
 | 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; the white pit puts you at a random quiet point of today's map; the four safe areas go | game-dev, artist | same |
 | 7c | **Larger map, minerals and ammo packs** | Cinder Basin at 200 x 200 m; scarce minerals in five places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs | level-designer first (can start now), game-dev, artist, cto | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
@@ -575,10 +662,13 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 
 | | 7b, today's map | 7c |
 |---|---|---|
-| **game-dev** | the ship as a room of its own that nothing crosses; the pit; the landing rule; shop and class only aboard; selling; safe areas and their rules out (shots, healing, keys 1 to 4, building distances, flag); bots aboard; texts of the status box and log | minerals: places, harvesting, carrying, falling; mineral prices; bringing minerals to a car; ammo packs; carry limits; hold time and flag lock; bots |
-| **artist** | the ship, 36 x 18 m: a worn troop hold, the white pit 6 m across in the middle, hull and open sky outside; arriving and leaving (light, one low recorded sound) | mineral rock in four fill states, harvesting (pose, recorded sound), carried minerals on the back, ammo pack with three fill states |
+| **game-dev** | the ship as a room of its own that nothing crosses; the pit; the landing rule; shop and class only aboard; selling; safe areas and their rules out (shots, healing, keys 1 to 4, building distances, flag); bots aboard; texts of the status box and log | minerals: places, harvester, taking and dropping (Z, N), piles, falling on death; building from what the engineer holds, unfinished health, build times; the car (below); ammo packs; carry limits; hold time and flag lock; bots |
+| **artist** | the ship, 36 x 18 m: a worn troop hold, the white pit 6 m across in the middle, hull and open sky outside; arriving and leaving (light, one low recorded sound) | mineral rock; the harvester, packed, being built, working, full, broken, with a low recorded working sound; a pile on the ground; a bag on a soldier's back; ammo pack with three fill states |
 | **level-designer** | landing points for today's map, 20 to 48 m from the centre; the four yards stay as open yards with their crates. **Starts on the larger map at once** | Cinder Basin at 200 x 200 m, by the table under First map |
 | **cto** | the page's messages say nothing about why a point was chosen; 48 soldiers aboard at the start | memory and search time of ways on four times the cells; load with 32 people and 16 bots |
+
+**What changes on the car of step 7:** its price of 800, paying in parts and the list of who paid go. The start asks for an engineer holding 16 minerals at the workshop. 60 s of work instead of 45, 37 instead of 28 for two.
+The frame has 150 health until it is finished (today it grows to 600 with the work) and takes full damage from bullets. Pay for finishing it (150, by work done) and for destroying it (200) stays. Step 7 can go live as it is; this comes with 7c.
 
 **Bug Hunt** (default 42): death and start as here, but the pit always puts you in the camp, 10 m or more from a creature, since the camp is what you defend. In Ready and in each Quiet a lit ring in the camp takes
 you up alive, so that the pauses can be used for the shop. The camp, generator and workshop stay; the safe pad becomes ordinary ground. The ammo crates stay, since a squad without an engineer
@@ -594,9 +684,10 @@ must be able to go on. With 7c it gets five mineral places: one at each nest, on
 
 **Done means (7c)**
 1. By formula, first meeting for 12 soldiers in teams of three: 60 s or more; the map table above holds, checked by the map test.
-2. Every number in Rules: minerals comes from one table; nothing built costs money, and no money or mineral loop exists (same random test, with piles and packs).
-3. Alone, an engineer has a turret or a pack standing within 30 s of landing, without visiting a place.
-4. In bot matches with 12 and 24: every team harvests in the first 5 minutes; no team gets more than twice its share of minerals over a match; a loner's engineer builds at least 3 things in 10 minutes.
+2. Every number in Rules: minerals comes from one table; nothing built costs money, and no money or mineral loop exists (same random test, with harvesters, piles and packs).
+   Nobody with the first set or a shotgun besides stands still under a car's cost; every other cost leaves him at full speed.
+3. Alone, an engineer can have a turret standing 10 s after landing, and a harvester with a turret beside it 40 s after.
+4. In bot matches with 12 and 24: every team with an engineer has a harvester up within 2 minutes, and a car is built in most matches within 8; no team gets more than twice its share of minerals over a match; a lone engineer builds at least 3 things in 10 minutes.
 5. Median match with one flag 5 to 12 min; the flag holder's gun runs out at times, and packs give 10 to 40% of the ammo used.
 6. Bots harvest and build from what a person in their place could see.
 
