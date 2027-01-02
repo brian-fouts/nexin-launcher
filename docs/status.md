@@ -596,6 +596,10 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   shotgun's share of bot kills went from over 50% to 19%. First build failed on a test that read a page file the server image doesn't have; for 25 min the new
   page ran with the old server (matches worked, the shop sold nothing). Crash counters and their
   Grafana panels came with the deploy. Next: step 5 (engineer), then 6 (infiltrator, art done), 7 (car). Bug Hunt: map and art brief approved on `work/siege-bughunt-map`.
+- 2027-01-02: **Nexin Siege step 6b, ballistic and energy weapons, live** (5cc5074a; owner: "there are 2 basic types of weapons: ballistic and energy"). Ballistic guns use bullets
+  you buy (bought on return by default); plasma rifle, carbine and sniper need no ammo but an energy core that weighs 5 kg. Live pass: engineer and infiltrator, 60 FPS, about 190 ms,
+  no page errors. Not seen live: a finished turret (refused: "Too close to a safe area"), firing a plasma gun, the scope, the sensor. Three small faults are fixed on work/siege-step7:
+  an old ammo bill shown after a reload, a set forgetting the magazines left behind, one fill not being enough near the weight limit.
 - 2027-01-02: **Nexin Siege step 6, the infiltrator, live** (d7719a78, 12:00): invisibility, blade from behind, plasma sniper with a scope, the engineer's
   sensor; your own soldier shows his sprint; the shimmer was too weak to see on dark earth and is stronger. Reviews: game-designer, cto (one fault: who
   was built over could land in a wall or off the map, fixed), art-director, tester PASS. Live: infiltrator class, set, invisible, walking and back, 60 FPS,
