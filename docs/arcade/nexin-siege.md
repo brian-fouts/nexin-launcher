@@ -147,6 +147,10 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   >
   > "this means that engineers can theoretically have 100 different things they can build but we don't need a specific
   > inventory slot or distinct hotkey for everything"
+- 2027-01-02, two types of turrets:
+  > "there are 2 types of turrets: automatic and player controlled. automatic turrets will fight enemies within range and
+  > line of sight. player controlled are basically vehicles that cannot move. they only control the direction and when to
+  > shoot. automatic turrets have unlimited ammo. player controlled have limited ammo"
 - 2027-01-02, bounties:
   > "kill streaks lead to bounties that increase exponentially. scoring the killing blow on an enemy with a high bounty
   > should result in a huge payout"
@@ -501,7 +505,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6d | **Supplies in buildings** | Ammo, grenades and pulse charges appear at random inside buildings nobody is in: seldom, but regularly | game-designer, game-dev, artist | same |
 | 6e | **Bounties** | A kill streak puts a price on your head that grows exponentially; the killing blow takes all of it | game-designer, game-dev | same |
 | 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; you can teleport back up alive, 15 s after the last damage taken or shot fired; replaces the four safe areas | game-designer, game-dev, artist | same |
-| 7c | **Minerals and ammo packs** | Scarce minerals in a handful of places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs. Plans bought at the dropship decide what an engineer can build; one build key opens the list | game-designer, game-dev, artist | same |
+| 7c | **Minerals and ammo packs** | Scarce minerals in a handful of places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs. Plans bought at the dropship decide what an engineer can build; one build key opens the list. Besides the automatic turrets (unlimited ammo) come turrets a player mans (limited ammo) | game-designer, game-dev, artist | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
 | 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |
 | 10 | **Version 1** | Tuned from real matches, speed and download limits met, listing picture and how-to done | all | all touched |
