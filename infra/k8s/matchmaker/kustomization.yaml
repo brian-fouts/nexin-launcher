@@ -25,4 +25,4 @@ images:
     newTag: "0bd8764d5f3a"
   - name: matchmaker-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/matchmaker-frontend
-    newTag: "183366f1a008"
+    newTag: "76438c9a659e"
