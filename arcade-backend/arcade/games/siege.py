@@ -41,7 +41,7 @@ class Game(BaseGame):
     def __init__(self, settings: dict, rng: random.Random | None = None):
         super().__init__(settings, rng)
         id_ = self.settings.get("map")
-        id_ = id_.lower().replace(" ", "-") if isinstance(id_, str) else ""  # the form shows the map's name
+        id_ = id_.split(" (")[0].lower().replace(" ", "-") if isinstance(id_, str) else ""  # the form shows the map's name, and what it is
         self.map = siege_modes.ground(siege_map.load(id_ if id_ in siege_map.offered() else siege_map.DEFAULT)).match()
         self.mode = siege_modes.build(self, self.settings)
         self.field = Field(self.map, self.rng, self._tell, self.mode.friends, self.mode.keeps)

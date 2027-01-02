@@ -37,9 +37,11 @@ class GameSpec:
 
 
 # Nexin Siege's co-op map: only with SIEGE_HUNT=1 in the environment until its page is there (docs/tech/nexin-siege.md, "Bug Hunt H1 as built")
-_HUNT_MAPS = ["The Diggings"] if siege_map.HUNT else []
-_HUNT_BOTS = [{"key": "bots", "type": "choice", "label": "Bots in the co-op map", "choices": ["auto", *map(str, range(13))], "default": "auto",
-               "help": "auto: they fill your side up to 4 soldiers."}] if _HUNT_MAPS else []
+_HUNT_MAPS = ["The Diggings (co-op, 1 to 24)"] if siege_map.HUNT else []
+_MAP_HELP = {"help": "Cinder Basin: teams fight each other over flags.\nThe Diggings: everybody is on one side against creatures. Destroy their nest, then keep them off your generator."} if _HUNT_MAPS else {}
+_FLAGS_ONLY = " Not for The Diggings." if _HUNT_MAPS else ""
+_HUNT_BOTS = [{"key": "bots", "type": "choice", "label": "Bots in The Diggings", "choices": ["auto", *map(str, range(13))], "default": "auto",
+               "help": "Bots fight on your side. Auto: they fill it up to 4 soldiers."}] if _HUNT_MAPS else []
 
 
 def _bots(default: int, mx: int = 7) -> dict:
@@ -200,11 +202,11 @@ GAMES = {g.slug: g for g in [
     # 2027-01-02 (docs/arcade/nexin-siege.md, plan step 3): any number of teams fight over the flag. A squad of the lobby is a team; who
     # comes during the match plays alone; bots come by themselves, in teams of their own (games/siege.py _fill)
     GameSpec("nexin-siege", "Nexin Siege", "siege", (1, 12), [
-        {"key": "map", "type": "choice", "label": "Map", "choices": ["Cinder Basin", *_HUNT_MAPS], "default": "Cinder Basin"},
+        {"key": "map", "type": "choice", "label": "Map", "choices": ["Cinder Basin", *_HUNT_MAPS], "default": "Cinder Basin", **_MAP_HELP},
         {"key": "flags", "type": "number", "label": "Flags", "min": 1, "max": 5, "default": 1,
-         "help": "Hold every flag at once to win. More flags are harder to hold."},
+         "help": "Hold every flag at once to win. More flags are harder to hold." + _FLAGS_ONLY},
         {"key": "soldiers", "type": "number", "label": "Soldiers", "min": 0, "max": 24, "default": 12, "zero": "no bots",
-         "help": "Bots fill the match up to this many soldiers and make room when people join."},
+         "help": "Bots fill the match up to this many soldiers and make room when people join." + _FLAGS_ONLY},
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
         *_HUNT_BOTS,

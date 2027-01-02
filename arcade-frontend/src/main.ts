@@ -155,7 +155,7 @@ function playPage(gi: GameInfo) {
   let fatal = false;
   const gate = new LoadGate(); // when this page has loaded the game: tells the room `loaded` (room.py loading phase)
   let loadedSent = false;
-  let loadingCard: { note: HTMLElement; last: string } | null = null;
+  let loadingCard: { note: HTMLElement; last: string; guide: unknown } | null = null;
 
   // every notice (the game's toasts, server errors) goes to the game's HUD message line (Hud.notice), which holds
   // still while the game loads; one sent before the game is up waits (at most a few) and goes there once it is
@@ -263,18 +263,18 @@ function playPage(gi: GameInfo) {
 
   /** The game is built and drawing under this card, its clock frozen, until every player's page has loaded it. */
   function renderLoading(room: any) {
-    const text = client?.loadNote?.() || loadingNote(room, loadedSent, worded ? me.id : "");
-    if (loadingCard) {
+    const guide = client?.guide?.() ?? gi, text = client?.loadNote?.() || loadingNote(room, loadedSent, worded ? me.id : "");
+    if (loadingCard?.guide === guide) {
       if (loadingCard.last !== text) loadingCard.note.textContent = loadingCard.last = text;
       return;
     }
     const note = el("p", { style: "color:#9aa0b8" }, text);
-    loadingCard = { note, last: text };
+    loadingCard = { note, last: text, guide };
     overlay.classList.remove("hidden");
     overlay.replaceChildren(el("div", { class: "card" },
       el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, LOADING_TEXT), note,
-      el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
-      el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
+      el("h2", {}, "How to play"), el("ul", {}, ...guide.controls.map((c) => el("li", {}, c))),
+      el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, guide.fun)));
     dress?.(overlay, true);
   }
 

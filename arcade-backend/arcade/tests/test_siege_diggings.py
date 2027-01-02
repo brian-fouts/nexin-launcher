@@ -98,7 +98,7 @@ def test_the_switch_offers_it():
     """SIEGE_HUNT=1 in the environment: to build the page with."""
     code = ("from arcade import catalog\nfrom arcade.games.siege import Game\n"
             "form = {f['key']: f for f in catalog.GAMES['nexin-siege'].schema}\n"
-            "g = Game({'map': form['map']['choices'][1], 'bots': form['bots']['default']})\nprint(g.map.id, g.mode.kind)")
+            "g = Game({'map': form['map']['choices'][1], 'bots': form['bots']['default']})\nprint(g.map.id, g.mode.kind)\nassert 'co-op' in form['map']['choices'][1] and 'creatures' in form['map']['help'] and len(form['map']['choices'][1]) < 64")
     out = subprocess.run([sys.executable, "-c", code], env={**os.environ, "SIEGE_HUNT": "1"}, capture_output=True, text=True, cwd=Path(__file__).parents[2])
     assert out.stdout.split() == [dig.ID, "hunt"], out.stderr
 

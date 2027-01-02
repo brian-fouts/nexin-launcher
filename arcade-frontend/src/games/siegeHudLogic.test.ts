@@ -41,6 +41,10 @@ describe("the log, the teams and the status", () => {
     expect(r.map((q) => q.name)).toEqual(["T2", "T8", "T7", "T6", "T5", "T0"]); expect(r[5].me).toBe(true);
     expect(squad([man(1, 0, 1), man(2, 0, 4), man(3, 1, 9)], 0, 1).rows.map((q) => q.name)).toEqual(["M2", "M1"]);
   });
+  it("sends somebody without ammo to a crate in a Bug Hunt", () => {
+    const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 0, reload: 0, cls: "Rifleman", most: 100, kg: 16, limit: 35, money: 0, set: 400, heal: 0 }, h = { title: "Rifleman", text: "x" };
+    for (const q of [{ last: true }, { dry: 10 }]) { expect(statusOf({ ...s, ...q }, 33, 1, 0, h).text).toMatch(/Ammo crates sell more/); expect(statusOf({ ...s, ...q }, 33).text).toMatch(/A safe area sells more/); }
+  });
   it("says one thing at a time", () => {
     const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 30, reload: 0, cls: "Rifleman", most: 100, kg: 16, limit: 35, money: 0, set: 400, heal: 0 };
     expect(statusOf(s, 33)).toEqual({ title: "Rifleman", text: "Hold the flag for 33 s to win" });

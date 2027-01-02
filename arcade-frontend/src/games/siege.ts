@@ -17,7 +17,7 @@ import { BUILDS, BUILD_KEYS, CAR, CARS, CAR_GUN, GRENADE_N, JOBS, JOB_NAMES, TUR
 import { Cars } from "./siegeCars";
 import { SiegeHud } from "./siegeHud";
 import { plain, type Base, type Match, type Person, type Self } from "./siegeHudLogic";
-import { Beasts, Places, Purse, beastLine, crew, huntHint, huntRules, lay as stand, stageLine, stageOf, type HuntRules, type Stage } from "./siegeHunt";
+import { Beasts, Places, Purse, beastLine, crew, huntHint, GUIDE, huntRules, lay as stand, stageLine, stageOf, type HuntRules, type Stage } from "./siegeHunt";
 import { SiegeMap, mapUrl, type MapFile } from "./siegeMapLogic";
 import { BUILDING, FIRED, DT, LOW_OVER, SCOPE_STEPS, gap, THREW, VEIL_STEPS, lobHeight, sprints } from "./siegeMoveLogic";
 import { Fog } from "./siegeSight";
@@ -397,6 +397,7 @@ export default function siege(c: GameCtx): GameClient {
       if (perf.ms.length > 3600) { perf.ms.shift(); perf.gap.shift(); }
     },
     busy: () => !scene,
+    guide: () => (stat && huntRules(stat.rules) ? GUIDE : null),
     loadNote: () => (scene ? null : failed ? "The map won't load. Trying again" : "Loading the map and soldiers"),
     notice: hud.shell.notice,
     destroy() {

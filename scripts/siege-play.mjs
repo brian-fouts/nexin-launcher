@@ -40,7 +40,7 @@ const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) 
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") || has("--throw") || has("--build") || has("--hide") || has("--ammo") || has("--plasma") ? 0 : has("--full") ? 24 : 12 };
-if (has("--hunt")) Object.assign(settings, { map: "The Diggings", bots: opt("--bots", "0") });
+if (has("--hunt")) Object.assign(settings, { map: "The Diggings (co-op, 1 to 24)", bots: opt("--bots", "0") });
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 let session = "";
@@ -334,12 +334,12 @@ async function full() {
 }
 /** One thought of somebody in a Bug Hunt: shoots at the creature nearest to him, or at a mouth or the core; else goes where the stage wants him. */
 async function hunter(p) {
-  const n = await p.js(`(()=>{const q=__siege,h=q.hunt(),p=q.pos(),s=h.stage,at=(o)=>[o.x,o.y,...q.screen(o.x,o.y),Math.hypot(o.x-p.x,o.y-p.y),q.fog().sees(o.x,o.y)];return {x:p.x,y:p.y,t:q.time(),alive:q.me.alive,hp:q.me.health,spare:q.me.s.spare,kind:s?.kind,bugs:h.beasts.dots().map(at),targets:h.places.foes(s).filter(f=>{const c=[...h.places.all.values()].find(a=>a.x===f.x&&a.y===f.y);return c.open}).map(at),gen:h.places.generator.health,line:document.querySelector('.hud-msg')?.innerText}})()`);
+  const n = await p.js(`(()=>{const q=__siege,h=q.hunt(),p=q.pos(),s=h.stage,at=(o)=>[o.x,o.y,...q.screen(o.x,o.y),Math.hypot(o.x-p.x,o.y-p.y),q.fog().sees(o.x,o.y)];return {x:p.x,y:p.y,t:q.time(),alive:q.me.alive,hp:q.me.health,spare:q.me.s.spare,crate:[...h.places.all.values()].filter(a=>a.kind==='crate').map(a=>[a.x,a.y]).sort((a,b)=>Math.hypot(a[0]-p.x,a[1]-p.y)-Math.hypot(b[0]-p.x,b[1]-p.y))[0],atcrate:h.places.crate(p.x,p.y),kind:s?.kind,bugs:h.beasts.dots().map(at),targets:h.places.foes(s).filter(f=>{const c=[...h.places.all.values()].find(a=>a.x===f.x&&a.y===f.y);return c.open}).map(at),gen:h.places.generator.health,line:document.querySelector('.hud-msg')?.innerText}})()`);
   if (!n.alive || n.kind === undefined) { for (const k of ["w", "a", "d", "s", "S"]) await p.key(k, false); await p.fire(false); return n; }
   const near = (l, m) => l.filter((b) => b[4] < m && b[5]).sort((a, b) => a[4] - b[4])[0], bug = near(n.bugs, 11), foe = bug ?? (n.kind === 1 ? near(n.targets, 9) : null), flip = Math.floor(n.t * 1.2) % 2 === 0;
   if (foe && !has("--lose")) { await p.key("S", false); await p.over(foe[2], foe[3]); await p.fire(true); const back = bug && foe[4] < 4; await p.key("w", !bug && foe[4] > 6); await p.key("s", !!back); await p.key("d", !!bug && flip); await p.key("a", !!bug && !flip); return n; }
-  for (const k of ["a", "d", "s"]) await p.key(k, false); await p.fire(false);
-  const mouth = [...n.targets].sort((a, b) => a[4] - b[4])[0], to = has("--lose") ? [14, 50] : n.kind === 1 ? (n.spare === 0 ? [28.5, 46.2] : mouth) : n.kind === 0 ? [44, 76] : [46.5, 79.5], w = to && await p.js(`__way(${to[0]},${to[1]})`);
+  for (const k of ["a", "d", "s"]) await p.key(k, false); await p.fire(false); if (n.atcrate && n.spare < 60) await tap(p, "b");
+  const mouth = [...n.targets].sort((a, b) => a[4] - b[4])[0], to = has("--lose") ? [14, 50] : n.kind === 1 ? (n.spare < 15 && n.crate ? n.crate : mouth) : n.kind === 0 ? [44, 76] : [46.5, 79.5], w = to && await p.js(`__way(${to[0]},${to[1]})`);
   if (!w || w.far < 0.6) { await p.key("w", false); await p.key("S", false); return n; }
   const cx = W / 2, cy = 91 + (H - 285) / 2, d = Math.hypot(w.at[0] - cx, w.at[1] - cy) || 1; await p.over(cx + ((w.at[0] - cx) / d) * 190, cy + ((w.at[1] - cy) / d) * 190); await p.key("w", true); await p.key("S", w.far > 8); return n;
 }
@@ -349,7 +349,7 @@ async function bugHunt() {
   const pics = Object.fromEntries(Object.entries({ climb: "q.state===1", warns: "q.state===2", leaps: "q.state===3", gnaws: "q.state===5", many: "false" }).map(([k, v]) => [k, v])), took = new Set(), lines = new Set(), t0 = Date.now(), most = Number(opt("--secs", 480)) * 1000; const cuts = new Set(); let was = -1, k = 0, low = 1, deaths = 0, alive = true, end = "", swarm = 0;
   if (has("--swarm")) await ann.js("__siege.perf.ms.length=__siege.perf.gap.length=0");
   while (Date.now() - t0 < most && !end) {
-    const ns = await Promise.all(ps.map(hunter)), n = ns[0]; lines.add((n.line ?? "").replace(/\d+/g, "N")); low = Math.min(low, n.gen ?? 1); if (alive && !n.alive) { deaths++; await sleep(200); await ann.shot(`h-dead-${deaths}`); } alive = n.alive;
+    const ns = await Promise.race([Promise.all(ps.map(hunter)), sleep(25000).then(() => { throw new Error("the browser no longer answers"); })]), n = ns[0]; lines.add((n.line ?? "").replace(/\d+/g, "N")); low = Math.min(low, n.gen ?? 1); if (alive && !n.alive) { deaths++; await sleep(200); await ann.shot(`h-dead-${deaths}`); } alive = n.alive;
     if (n.kind !== was) { was = n.kind; console.log(`${n.t.toFixed(0)} s: ${n.line}`); await sleep(250); await ann.shot(`h2-stage-${was}`); }
     const seen = await ann.js(`(()=>{const c=__siege.pos(),b=[...__siege.hunt().beasts.others.men.values()].filter(m=>!m.ghost&&Math.hypot(m.x-c.x,m.y-c.y)<9);return [b.map(m=>m.n).length,...[1,2,3,5].map(s=>b.some(m=>__siege.hunt().dig.pack.state(String(m.n))===({1:'climb_out',2:'crouch',3:'hop_bite',5:'gnaw'})[s]))]})()`); swarm = Math.max(swarm, seen[0]);
     for (const [i, name] of ["climb", "warns", "leaps", "gnaws"].entries()) if (seen[i + 1] && !took.has(name)) { took.add(name); await ann.shot(`h3-${name}`); } if (seen[0] >= 4 && !took.has("many")) { took.add("many"); await ann.shot("h3-many"); }
