@@ -317,10 +317,13 @@ class Brain:
         round near by; an enemy's with no way round it shoots down (`stop`)."""
         s, m, at, table = self.s, field.m, field.works.at, self.table
         here, n = (int(s.x), int(s.y)), m.size
-        if field.steps - self.round_at < THINK_EVERY and self.round:
+        if field.steps - self.round_at < THINK_EVERY:  # it looks around as often as it decides
+            if not self.round:
+                return x, y
             while len(self.round) > 1 and here == self.round[0]:
                 self.round.pop(0)
             return self.round[0][0] + 0.5, self.round[0][1] + 0.5
+        self.round_at = field.steps
         px, py, what = x, y, None
         for _ in range(5):
             what = at.get((int(px), int(py)))
@@ -334,6 +337,8 @@ class Brain:
         left = table[here[1] * n + here[0]]
         back, steps, line, to, best = {here: None}, {here: 0}, [here], None, 1 << 30
         for c in line:
+            if to is not None and steps[c] > steps[to] + 4:
+                break  # no better one will come
             k = table[c[1] * n + c[0]]
             if 0 <= k < left and steps[c] + k < best:
                 to, best = c, steps[c] + k
@@ -348,7 +353,7 @@ class Brain:
         while to != here:
             way.append(to)
             to = back[to]
-        self.round, self.round_at = way[::-1], field.steps
+        self.round = way[::-1]
         return self.round[0][0] + 0.5, self.round[0][1] + 0.5
 
     def _pad(self, m):

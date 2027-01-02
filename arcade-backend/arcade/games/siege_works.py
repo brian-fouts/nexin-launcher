@@ -29,10 +29,20 @@ class Built:
         self.v = 0  # goes up when what is shown of it changes (tech N4)
         self.was: dict = {}  # cell -> what the floor there is without it
         self.shown = (0, 0, a)
+        self.rows = (-1, "", "")  # its text for the views, as others and as its own side get it, and the version that is from
 
     @property
     def needs(self) -> bool:
         return self.done < 1 or self.hp < self.b.health - 1e-6
+
+    def row(self, ours: bool) -> str:
+        """What a page is told of it, all but its number. An enemy only hears how damaged it looks."""
+        if self.rows[0] != self.v:
+            k = self.hp / self.b.health
+            head = f"{self.b.n},{self.x * 100:.0f},{self.y * 100:.0f},{self.a * 100:.0f}"
+            self.rows = (self.v, f"{head},0,{int(self.done * 100)},{100 if k >= 0.66 else 50 if k >= 0.33 else 20}",
+                         f"{head},1,{int(self.done * 100)},{math.ceil(k * 100)}")
+        return self.rows[2 if ours else 1]
 
     def changed(self) -> None:
         """Is there something new to show?"""

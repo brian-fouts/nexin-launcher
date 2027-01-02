@@ -27,7 +27,6 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
 A shot that ends in a body nobody on this page can see flies on there, in the fog: telling the page would give the body away. It ends (x)
 when the place it would be at by now comes into view."""
 import json
-import math
 
 from . import siege_data as D
 from .siege_sight import FH, FW, SPAN
@@ -169,9 +168,8 @@ class Views:
                 if (has is None or has[1] != t.v) and (ours or x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * SPAN + int(t.x) + base]):
                     if has is None:
                         has = things[t.id] = [v.number(), t.v, t.x, t.y, ours]
-                    has[1], part = t.v, t.hp / t.b.health
-                    part = math.ceil(part * 100) if ours else 100 if part >= 0.66 else 50 if part >= 0.33 else 20
-                    rows.append(f"[{has[0]},{t.b.n},{t.x * 100:.0f},{t.y * 100:.0f},{t.a * 100:.0f},{1 if ours else 0},{int(t.done * 100)},{part}]")
+                    has[1] = t.v
+                    rows.append(f"[{has[0]},{t.row(ours)}]")
             if rows:
                 out.append(f',"q":[{",".join(rows)}]')
             rows = []
