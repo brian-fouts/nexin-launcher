@@ -5,6 +5,8 @@
 import { KERB, LOW, OPEN, SILL, SiegeMap, WALL, type MapFile } from "../games/siegeMapLogic";
 import { COVER_H, KERB_H, PAINT, PROP_SIZE, WALL_H, boulder, box, buildBase, cross, hex, mul, newKit, quad, rnd, rock, rod, tri, unit, type Kit, type Prop, type PropKind, type RGB, type V3 } from "./siegeKitGeometry";
 import { socket } from "./siegeKitFlag";
+import { diggings, isPillar } from "./siegeDiggings";
+import { seenOnly } from "./siegeKitEarth";
 
 export interface Base { id: string; mark: number[]; doors?: number[][]; workshop?: number[] }
 /** the map file with what only the art reads */
@@ -77,6 +79,7 @@ export const ROCK_H = [COVER_H, 2.3] as const;
 function boulders(kit: Kit, f: MapPicture, m: SiegeMap, cells: Map<number, number>): void {
   const n = m.size, N = 24;
   (f.rocks ?? []).forEach(([cx, cz, r, tall], i) => {
+    if (isPillar(f, cx, cz)) return; // stands by itself (siegeNestWorks.ts)
     const way = Array.from({ length: N }, (_, k) => { const a = (k / N) * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a); let d = 0; while (d < r * 1.3) { const x = Math.floor(cx + c * (d + 0.05)), z = Math.floor(cz + s * (d + 0.05)); if (x >= 0 && z >= 0 && x < n && z < n && !cells.has(z * n + x)) break; d += 0.05; } return d; });
     // rounded, but never more than a hand's breadth outside its cells
     const soft = way.map((d, k) => Math.min(d + 0.12, (way[(k + N - 1) % N] + 2 * d + way[(k + 1) % N]) / 4 + 0.05));
@@ -101,11 +104,12 @@ function soft(x: number, z: number, c: number): number {
 }
 function terrain(kit: Kit, n: number, out: number): void {
   const st = 2.5, a0 = -Math.ceil(out / st) * st, a1 = n - a0, g = kit.ground, e = 0.3;
+  // (its picture is moved by 64 whole tiles: nothing to see, but siegeEarth.ts knows the soil from the stones by it)
   // no texture ever shows its edge: slow light and dark on three scales, dust where many feet went
   const tone = (x: number, z: number): RGB => { const k = 0.78 + 0.2 * soft(x, z, 13) + 0.16 * soft(x, z, 5) + 0.1 * soft(x, z, 31), w = 0.97 + 0.07 * soft(x + 400, z, 17); return [k * w, k, k * (1.99 - w)]; };
   for (let z = a0; z < a1; z += st) for (let x = a0; x < a1; x += st) {
     const P = (a: number, b: number): V3 => [a, land(a, b, n) - 0.03, b], N = (a: number, b: number): V3 => unit([land(a - e, b, n) - land(a + e, b, n), 2 * e, land(a, b - e, n) - land(a, b + e, n)]);
-    for (const c of [[[x, z + st], [x + st, z + st], [x + st, z]], [[x, z + st], [x + st, z], [x, z]]] as const) for (const [a, b] of c) { const p = P(a, b), q = N(a, b), t = tone(a, b); g.pos.push(p[0], p[1], p[2]); g.nor.push(q[0], q[1], q[2]); g.uv.push(a / 10, -b / 10); g.col.push(t[0], t[1], t[2]); }
+    for (const c of [[[x, z + st], [x + st, z + st], [x + st, z]], [[x, z + st], [x + st, z], [x, z]]] as const) for (const [a, b] of c) { const p = P(a, b), q = N(a, b), t = tone(a, b); g.pos.push(p[0], p[1], p[2]); g.nor.push(q[0], q[1], q[2]); g.uv.push(a / 10 + 64, -b / 10); g.col.push(t[0], t[1], t[2]); }
   }
   // the edge itself: a broken row of boulders, so you stop at stone, then loose ones up the slope
   for (let side = 0; side < 4; side++) for (let t = -1, i = 0, r = 1.4; t < n + 1; i++) {
@@ -306,7 +310,8 @@ export function buildMap(f: MapPicture, out = Math.max(f.landscape, 28) + 12): K
     if (k.kind !== "masts") for (let x = k.at[0]; x < k.at[0] + k.at[2]; x++) if (m.at(x, k.at[1] - 1) === WALL) box(kit, x + 0.5, KERB_H, k.at[1] + 0.3, 0.6, WALL_H - KERB_H, 0.62, PAINT.face, { foot: 0.7, top: PAINT.top });
   });
   for (const b of f.bases ?? []) if (b.workshop) bay(kit, b);
+  diggings(kit, f, m);
   const flags = Number((f.mode as { flags?: number }).flags ?? 0);
   for (const [x, z] of (f.places ?? []).slice(0, flags)) socket(kit, x, z);
-  return kit;
+  return f.earth ? seenOnly(kit) : kit; // a third of it is never seen
 }

@@ -4,6 +4,7 @@ import type { SoldierWeapon } from './soldierWeapon'
 import { POWER_LABELS, SKIMMER_LABELS } from './menagerieSkimmerLogic'
 import { SOLDIER_LABELS as SIEGE_LABELS } from './siegeArtScript'
 import { SCUTTLER_LABELS } from './siegeNestScript'
+import { DIG_LABELS } from './siegeDiggingsScript'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import { GAME_TILT } from './menagerieFrames'
@@ -103,7 +104,7 @@ export type Creature = {
   /** Nexin Siege's art from the game's own camera (siegeArtStage.ts): the rifleman, or the first base room. */
   siege?: 'soldier' | 'heavy' | 'medic' | 'room'
   /** a creature of Nexin Siege's second map (siegeNestStage.ts) */
-  siegeNest?: 'scuttler'
+  siegeNest?: 'scuttler' | 'diggings'
   /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, the platform, or the power-ups. */
   skimmer?: 'eye' | 'geo' | 'platform' | 'power'
   /** It carries its owner's colour in the game: the page offers the player colours. */
@@ -306,6 +307,8 @@ export const VEHICLES: Creature[] = [
   // its second map, The Diggings (docs/art/nexin-siege.md "Bug Hunt")
   { id: 'siege-scuttler', species: 'vehicle', name: 'Nexin Siege: scuttler', vehicle: 'siege', siegeNest: 'scuttler', seed: 1, labels: SCUTTLER_LABELS,
     review: ['A small stone creature: split slate shells on six quick legs', 'Walking, half speed and full speed: does it run like an animal?', 'Climbing out of its hole', 'It drops flat before it bites: is that warning clear?', 'Both deaths, and a pack of 20', 'Its sounds: they start after you press a button'] },
+  { id: 'siege-diggings', species: 'vehicle', name: 'Nexin Siege: ground and nests', vehicle: 'siege', siegeNest: 'diggings', seed: 1, labels: DIG_LABELS,
+    review: ['Soft earth is dark, firm ground pale and cracked', 'Can you tell at once where something can dig through?', 'The metal causeway lies on the earth', 'Holes: whole, cracked, half fallen in, shut', 'The core opens when its holes are shut', 'The generator: running, limping, nearly dead, burnt out', 'The ground before a new hole opens: 15 seconds of warning', 'The rock pillar sheds slabs but never breaks', 'The sounds: they start after you press a button'] },
 ]
 
 export { GEO_TEAMS } from './menagerieSkimmerLogic'
