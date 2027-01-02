@@ -3,18 +3,20 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import fixture from "./siegeMove.fixture.json";
 import { SiegeMap } from "./siegeMapLogic";
-import { FIRE, FWD, RIFLE, drive, type Driven } from "./siegeMoveLogic";
+import { WEAPONS } from "./siegeGear";
+import { FIRE, FIRED, FWD, RELOAD, SWAP, THROW, THREW, drive } from "./siegeMoveLogic";
 import { FH, FW, Fog, SPAN, look } from "./siegeSight";
 import { Flights, Hands, Me, Others, viewOf } from "./siegeWorld";
+import { man, row, told } from "./siegeStock.fixture";
 
 const M = new SiegeMap(JSON.parse(readFileSync("public/siege/cinder-basin.json", "utf8")));
 const HALL: [number, number] = [48, 56.5]; // open floor south of the flag
 /** The server's side of a soldier: takes inputs `late` steps after they were made. */
 class Server {
-  s: Driven = { x: HALL[0], y: HALL[1], vx: 0, vy: 0, energy: 100, rest: 0, tired: false, up: 0, cool: 0, reload: 0, ammo: 30, cap: 0 };
-  ack = -1; alive = 1;
+  s = man(...HALL);
+  ack = -1; alive = 1; changed = false;
   take(n: number, k: number, a: number): void { drive(M, this.s, k, a); this.ack = n; }
-  row(): number[] { const s = this.s; return [7, this.alive, s.x * 1000, s.y * 1000, s.vx * 1000, s.vy * 1000, 0, 100, s.ammo, s.reload, 0, s.energy * 100, s.rest, s.tired ? 1 : 0, Math.floor(Math.max(0, s.cool) * 1000), s.up, s.cap * 100, -1].map(Math.round); }
+  row(): number[] { return row(this.s, { alive: this.alive }); }
 }
 
 describe("your own soldier", () => {
@@ -34,6 +36,19 @@ describe("your own soldier", () => {
     expect(fired).toBeGreaterThan(5);
     expect(Math.max(...me.off)).toBeLessThan(0.01);
   });
+  it("changes guns, throws and loads at once, as the server will at 100 ms of ping", () => {
+    const me = new Me(), srv = new Server(), on: [number, number, number][] = [], did: number[] = [], hold: number[] = [];
+    srv.s.ammo = 20; me.told(M, -1, srv.row(), told(srv.s));
+    for (let i = 0; i < 400; i++) {
+      const t = i % 130, k = t === 20 ? SWAP : t === 60 ? THROW : t === 90 ? RELOAD : t > 30 && t < 50 || t > 100 ? FIRE : 0;
+      did.push(me.step(M, k, 0)); hold.push(me.s.hold); on.push([me.n, k, 0]);
+      if (on.length > 4) { const was = srv.s.hold; srv.take(...on.shift()!); if (srv.s.hold !== was) srv.changed = true; }
+      if (i % 2) { me.told(M, srv.ack, srv.row(), srv.changed ? told(srv.s) : undefined); srv.changed = false; }
+      if (i > 30) expect([me.s.hold, me.s.w.n]).toEqual([hold[i], me.s.guns[me.s.hold][0]]); // no step back when the word comes
+    }
+    expect(did.filter((d) => d === THREW).length).toBe(2); expect(did.filter((d) => d === FIRED).length).toBeGreaterThan(6); expect(new Set(hold)).toEqual(new Set([0, 1]));
+    expect(Math.max(...me.off)).toBeLessThan(0.01);
+  });
   it("glides over a small mistake and jumps over a large one", () => {
     const me = new Me(), srv = new Server(); me.told(M, -1, srv.row());
     srv.s.x += 0.6; me.told(M, -1, srv.row());
@@ -48,9 +63,22 @@ describe("your own soldier", () => {
     for (let i = 0; i < 200; i++) { me.step(M, 0, 0); if (i > 20 && i % 2) got.push(me.ahead(i - 2, i - 6 + (i % 4 === 1 ? 1 : -1))); } // the input used now and then one early or late
     const late = got.slice(40); expect(Math.max(...late) - Math.min(...late)).toBeLessThan(0.2); expect(late[0]).toBeGreaterThan(4); expect(late[0]).toBeLessThan(8);
   });
+  it("plays a match that still runs on the first release's server", () => {
+    const me = new Me(), srv = new Server(), old = () => srv.row().slice(0, 18); me.told(M, -1, old());
+    expect(me.pack.guns).toEqual([[1, srv.s.ammo, -1]]);
+    let fired = 0;
+    for (let i = 0; i < 200; i++) {
+      const k = i < 60 ? FWD : [FIRE, RELOAD, SWAP, THROW][Math.floor(i / 35) % 4];
+      const d = me.step(M, k, 1); if (d === FIRED) fired++;
+      srv.take(me.n, k & (FWD | FIRE | RELOAD), 1); if (i % 2) me.told(M, srv.ack, old());
+      const p = me.at(1); expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+      if (i === 59) expect(Math.hypot(p.x - HALL[0], p.y - HALL[1])).toBeGreaterThan(3);
+    }
+    expect(fired).toBeGreaterThan(3); expect(me.s.w.n).toBe(1);
+  });
   it("does nothing while dead", () => {
     const me = new Me(), srv = new Server(); srv.alive = 0; me.told(M, -1, srv.row());
-    for (let i = 0; i < 9; i++) expect(me.step(M, FWD | FIRE, 0)).toBe(false);
+    for (let i = 0; i < 9; i++) expect(me.step(M, FWD | FIRE, 0)).toBe(0);
     expect(me.at(1)).toEqual({ x: HALL[0], y: HALL[1] });
   });
 });
@@ -89,7 +117,7 @@ describe("shots", () => {
   it("yours flies at once, takes the server's number when it comes, and goes if it never does", () => {
     const f = new Flights(M); f.mine(10, 50, 56.5, 0);
     for (let i = 0; i < 3; i++) f.step([], null, none);
-    expect(f.list[0].q.x).toBeCloseTo(50 + 3 * RIFLE.speed / 30, 5);
+    expect(f.list[0].q.x).toBeCloseTo(50 + 3 * WEAPONS.rifle.speed / 30, 5);
     expect(f.told([[5, 5000, 5650, 1100, 0, 0, 1, 5, 30, 1, 10]], [], 10, 3)).toEqual([]); // no second one
     expect(f.list.map((q) => q.id)).toEqual([5]);
     f.told([], [], 20, 3); expect(f.list.length).toBe(1);
@@ -101,11 +129,11 @@ describe("shots", () => {
     const f = new Flights(M), fresh = f.told([[9, 4400, 5650, 1100, 0, 0, 1, 5, 30, 0]], [], 0, 4);
     expect(fresh.length).toBe(1);
     for (let i = 0; i < 6; i++) f.step([], null, none);
-    expect(f.list[0].q.x).toBeCloseTo(44 + 10 * RIFLE.speed / 30, 5); expect(f.list[0].left).toBe(20);
+    expect(f.list[0].q.x).toBeCloseTo(44 + 10 * WEAPONS.rifle.speed / 30, 5); expect(f.list[0].left).toBe(20);
   });
   it("is kept out of sight once it touches somebody, until the server says what came of it", () => {
     const f = new Flights(M); f.mine(1, 50, 56.5, 0);
-    for (let i = 0; i < 6; i++) f.step([{ x: 52, y: 56.5 }], null, none);
+    for (let i = 0; i < 6; i++) f.step([{ x: 52, y: 56.5, r: 0.4 }], null, none);
     expect(f.list[0].hidden).toBeGreaterThan(0);
   });
   it("tells of a bounce and of its end", () => {
@@ -113,6 +141,21 @@ describe("shots", () => {
     f.list[0].q.x = 45.5; for (let i = 0; i < 40; i++) f.step([], null, (m) => met.push(m.on));
     expect(met[0]).toBe(true); expect(f.list.length).toBe(0);
   });
+});
+
+describe("other guns", () => {
+  const none = () => {};
+  it("a shotgun's seven pellets each get their own number", () => {
+    const f = new Flights(M); f.mine(10, 50, 56.5, 0, WEAPONS.shotgun); expect(f.list.length).toBe(7); expect(new Set(f.list.map((q) => q.key)).size).toBe(7);
+    f.told(Array.from({ length: 7 }, (_, p) => [p + 1, 5000, 5650, 1100, 0, 6, 1, 5, 15, 1, 10, p]), [], 10, 3);
+    expect(f.list.map((q) => [q.id, q.p])).toEqual(Array.from({ length: 7 }, (_, p) => [p + 1, p]));
+  });
+  it("a grenade flies to its place and lies there until it goes off", () => {
+    const f = new Flights(M), fresh = f.told([[3, 4400, 5650, 500, 0, 9, 9, 45, 45, 1, 12, 0]], [], 12, 0); expect(fresh.length).toBe(1);
+    for (let i = 0; i < 24; i++) f.step([{ x: 46, y: 56.5, r: 0.4 }], null, none); // over their heads
+    expect(f.list[0].q.x).toBeCloseTo(48, 5); for (let i = 0; i < 19; i++) f.step([], null, none); expect(f.list[0].q.x).toBeCloseTo(48, 5); f.step([], null, none); f.step([], null, none); expect(f.list.length).toBe(0);
+  });
+  it("a short press of a key waits for busy hands, and the wheel's press too", () => { const h = new Hands(); h.press("KeyQ"); h.release("KeyQ"); let n = 0; while (h.take() & 128) n++; expect(n).toBe(10); h.press("KeyE"); expect(h.take()).toBe(512); });
 });
 
 describe("what you see", () => {

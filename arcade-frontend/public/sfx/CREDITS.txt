@@ -533,3 +533,31 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     an angle grinder slowed to 0.16 and low-passed at 900 Hz, a struck plate and a door's weight under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_work3.mp3: "Hammer, metal" by 16GPanskaToman_Kristian, https://freesound.org/s/496264/, CC0 + "S31-15 Shooting gallery; hitting metal targets.wav" by craigsmith, https://freesound.org/s/675951/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0
     two hammer blows slowed to 0.75, each with a struck plate and a door's weight; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  nb_patter1.mp3: "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0
+    stones dropped one after another, slowed to 0.85-1; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_patter2.mp3: "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0
+    stones dropped one after another, slowed to 0.85-1; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_patter3.mp3: "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0
+    stones dropped one after another, slowed to 0.85-1; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_steel1.mp3: "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0 + "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0
+    stones dropped and boots on steel, low-passed at 900 Hz; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_steel2.mp3: "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0 + "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0
+    stones dropped and boots on steel, low-passed at 900 Hz; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_steel3.mp3: "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0 + "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0
+    stones dropped and boots on steel, low-passed at 900 Hz; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_bite1.mp3: "Cracks & Crunches -of Celery.wav" by GJOS, https://freesound.org/s/382258/, CC0 + "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0
+    celery broken, slowed to 0.38-0.42, a bag of rubble under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_bite2.mp3: "Cracks & Crunches -of Celery.wav" by GJOS, https://freesound.org/s/382258/, CC0 + "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0
+    celery broken, slowed to 0.38-0.42, a bag of rubble under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_gnaw1.mp3: "Cracks & Crunches -of Celery.wav" by GJOS, https://freesound.org/s/382258/, CC0 + "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0 + "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0
+    celery broken, slowed to 0.5, stones and a steel box under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_gnaw2.mp3: "Cracks & Crunches -of Celery.wav" by GJOS, https://freesound.org/s/382258/, CC0 + "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0 + "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0
+    celery broken, slowed to 0.5, stones and a steel box under it; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_die1.mp3: "Cracks & Crunches -of Celery.wav" by GJOS, https://freesound.org/s/382258/, CC0 + "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0
+    a crack slowed to 0.5, then stones and a bag of rubble coming down; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_die2.mp3: "Cracks & Crunches -of Celery.wav" by GJOS, https://freesound.org/s/382258/, CC0 + "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Bag of rubble being tossed" by Sadiquecat, https://freesound.org/s/691986/, CC0 + "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0
+    a crack slowed to 0.5, then stones and a bag of rubble coming down; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_stones1.mp3: "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0 + "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Falling and rolling stones.wav" by Tumbleweed3288, https://freesound.org/s/381547/, CC0
+    stones dropped and rolling, slowed to 0.5-0.72; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)
+  nb_stones2.mp3: "Dropping Rocks" by iwanPlays, https://freesound.org/s/567250/, CC0 + "Stones Falling" by iwanPlays, https://freesound.org/s/567251/, CC0 + "Falling and rolling stones.wav" by Tumbleweed3288, https://freesound.org/s/381547/, CC0
+    stones dropped and rolling, slowed to 0.5-0.72; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_nest_set.py)

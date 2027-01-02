@@ -17,7 +17,7 @@ servers down.
 | Traefik metrics | HTTP request rate and latency per backend service |
 | Grafana | Dashboards, provisioned from git |
 
-| arcade-backend `/metrics` on port 9102 (arcade/metrics.py, not routed publicly) | Per game: tick time, bot thinking time, view-sending time, loop lag; live rooms, bots, humans; `arcade_dropped_messages_total`: messages lost to an error, all of them (the log has the first of each connection) |
+| arcade-backend `/metrics` on port 9102 (arcade/metrics.py, not routed publicly) | Per game: tick time, bot thinking time, view-sending time, loop lag; live rooms, bots, humans; `arcade_dropped_messages_total`: messages lost to an error, all of them (the log has the first of each connection); `arcade_crashed_rooms_total`: matches that ended on an error |
 
 Apps can add their own metrics: annotate the pod `prometheus.io/scrape: "true"` and `prometheus.io/port: "<port>"`.
 
@@ -36,6 +36,8 @@ Apps can add their own metrics: annotate the pod `prometheus.io/scrape: "true"` 
   one slow game delays all of them; > 33 ms = a tick late). *Where arcade CPU goes* splits the pods' busy time into
   bots thinking / rest of the simulation / sending views. Bot time is measured around each game's bot brain
   (`_bot`, Een `_brain`, Fang `creature_ai`).
+
+- **Crashed matches and lost messages** (same row, 2027-01-02): both should be empty. A bar names the game; the arcade pod's log has the error.
 
 - **Hitches from loading and garbage collection** (2026-12-27): the arcade loads every game at the pod's start
   (`arcade/warm.py`, one log line "loaded 12 of 12 games in ... s"; `arcade_load_seconds{game}`) and freezes what it loaded, so

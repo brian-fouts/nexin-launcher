@@ -22,7 +22,7 @@
 ## 2. A match
 | Stage | Time | What happens | New here | Load |
 |---|---|---|---|---|
-| Ready | 1:00 | shop, build; nothing attacks | the camp | - |
+| Ready | 0:25 | shop, build; nothing attacks | the camp | - |
 | Push 1, west nest | 2:15 | shut 3 mouths, then the core | **Scuttler**; **Slinger** from the second mouth on | 0.56 |
 | Surge 1 | 1:00 | creatures dig up near the camp and go for the generator | defending | 0.59 |
 | Quiet, after every surge | 0:45 | shop, build, repair | | - |
@@ -32,7 +32,7 @@
 | Surge 3 | 1:00 | from three sides, all kinds | the mix | 0.79 |
 | The Delver | 2:30 | the boss walks to the generator with a last wave | **boss** | 0.84 |
 
-- **Times are targets.** A push ends when the nest is shut; 15 s of visible digging comes before each surge. Sum: 16:15. That leaves 3:45 for slow pushes. **A surge ends** when all it sent are dead. With 12 or more people surge 1 takes about 1:30 (section 7).
+- **Times are targets.** A push ends when the nest is shut; 15 s of visible digging comes before each surge. Sum: 15:40. That leaves 4:20 for slow pushes. **A surge ends** when all it sent are dead. With 12 or more people surge 1 takes about 1:30 (section 7).
 - **Win:** the Delver dies while the generator stands. **Lose:** the generator breaks, or 20:00 passes. There are no lives to run out of: dying costs you time, as on the first map. **Losing is readable:** the HUD says where a surge comes from and what the generator has left; the result names the stage, what did most damage to the generator, and one thing to try.
 - **Nest:** 3 mouths (holes creatures climb out of) and a core that opens when all 3 are shut. Shutting a mouth removes its share of the creatures still to come, so a fast crew fights fewer.
 - **Generator:** 900 health x strength (section 3). Creature bodies and lumps hurt it, people can't. It regains 25% of full in each quiet; an engineer repairs 20/s, as anything else.
@@ -74,8 +74,8 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 **Rules for all of them**
 - **Any hit above 10 damage is announced for at least** `0.52 s delay + time to get clear` (Balance section 3). Needed for a rifleman / heavy: Moundjaw 0.80 / 0.84, Plateback 0.77 / 0.81. Lumps: safe from 7.0 m. The aim is fixed when the warning starts (the Slinger's when the lump leaves).
 - **Plate:** bullets and bolts from the front 120 degrees and blades there do 25%. Blasts and rockets ignore it, and rockets do x 2.5 to a Plateback, as to vehicles: 2 rockets. It turns at 90 degrees/s; a rifleman circling at 3 m does 115. After a charge it is stuck for 2 s. Rocket turrets aim at Platebacks and the Delver.
-- **Hidden Moundjaw = an invisible infiltrator, same rule:** shimmer within 6 m in front, sensors show it to all and let turrets fire; a hit brings it up. Only in soft earth, never under metal floor, never within 6 m of a doorway.
-- **Movement:** on the ground, round corners, never through walls or safe areas. They don't block soldiers and keep apart from each other. They climb out of a mouth in 1 s, can be hit then, and can't attack before they are out.
+- **Hidden Moundjaw = an invisible infiltrator, same rule:** shimmer within 6 m in front, sensors show it to all and let turrets fire; a hit brings it up. Only in soft earth, never under metal floor, never within 4 m of a doorway.
+- **Movement:** on the ground, round corners, never through walls or safe areas. They don't block soldiers and keep 0.9 to 1.0 m apart from each other (middle to middle, Scuttlers; bigger kinds by their size). The server stops a creature before its warning starts: the warning's time counts from the standstill. They climb out of a mouth in 1 s, can be hit then, and can't attack before they are out.
 
 **What they know (fair senses)**
 
@@ -132,7 +132,7 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 
 - **Pressure:** damage one creature does before it dies, through a vest **(assumed)**: Scuttler 5, Slinger 9, Moundjaw 15, Plateback 13. So each stage costs about one full health bar: one death or two to three medkits each, or a medic for 13 s. That is why medics matter and nobody is safe.
 - **Nest:** each mouth a fifth of the nest's health, the core two fifths. Alone in push 1: mouths of 104, core of 208.
-- **Packs:** half of the alive limit at a time, at least 5 s apart, and never from a mouth with someone within 3 m. In a push they start when somebody comes within 30 m or a shot is heard. After 2:15 the nest goes on at half rate **without pay**. Budgets count a Plateback as 480 (half the hits land on plate: `300 / 0.625`) and the Delver as 2,000 x S (30% on plate).
+- **Packs:** half of the alive limit at a time, at least 5 s apart, and never from a mouth with someone within 3 m. In a push they start when somebody comes within 30 m **on foot** (length of the way, not the straight line) or a shot is heard. After 2:15 the nest goes on at half rate **without pay**. Budgets count a Plateback as 480 (half the hits land on plate: `300 / 0.625`) and the Delver as 2,000 x S (30% on plate).
 - **Generator:** if 30% of a surge reach it and bite for 6 s each, it loses about 210 to 260 per S of 900. Three in a row are survivable without an engineer only because of the 25% it regains; a good defence lets 10% through.
 
 **Expected wins.** Chance to pass a stage `1 / (1 + (load x S / R)^8)`, `R` = the squad's real strength; all seven multiplied **(the power 8 and R are assumed)**. Target for normal: **50 to 65% at every size**. A first match with strangers will be lower. The formula is steep: 10% more strength is worth about 15 to 25 points, so correct the loads in steps of 0.05.
@@ -165,7 +165,7 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 | Mouth, core, Delver | 0.1 per damage | | | |
 
 - Creature pay is shared by damage done; a turret's share is its builder's. No pay for assists on top.
-- **Per minute:** `(1,167 deeds + 6 x 50) / 16.25 min` = 90, plus 60 steady pay = **150** (first map 151 to 177). Start 300, as always. Full kit after about 8 min, a shared car from surge 2.
+- **Per minute:** `(1,167 deeds + 6 x 50) / 15.67 min` = 94, plus 60 steady pay = **154** (first map 151 to 177). Start 300, as always. Full kit after about 8 min, a shared car from surge 2.
 - **Not farmable:** each stage has a fixed budget and creatures beyond it pay nothing; building pays less than it costs; only damage by creatures pays for healing and repairs; steady pay stops when idle.
 - **Lasting score:** deeds / 10 at **25%**, the existing rule for bots: about 37 a match. Winning adds **60 x threat** (easy 30, normal 60, hard 90) if your deeds are at least a quarter of the squad's average. About 97 for a 16-minute win, 6 a minute. The first map gives 9 a minute before its win bonus, so this is never the quickest way to a name.
 
@@ -182,6 +182,49 @@ Stone-and-metal eaters: low, many-legged, shells like split slate. They come for
 | Rock pillars | 6 or more, 2 m thick, on the Delver's way and round the yard, at least 8 m apart |
 | Landmarks | west: fallen crane. East: split ore silo. North: a drill tower, leaning. Centre: conveyor wheel. Camp: generator stack. No text needed |
 | Map test also checks | every creature reaches the generator and nests from every hole; the Delver (2.6 m wide) gets through the gate; safe pad closed to creatures |
+
+### The map: The Diggings
+Made by `arcade/tools/siege_map_diggings.py`; `python -m arcade.tools.siege_map_check the-diggings <folder>` prints its numbers and draws it.
+Every number is computed and held by `test_siege_diggings.py`; nothing was played. It waits in `siege_map.WAITING`: **not in the launcher**
+until the mode exists (H1), then it moves to `MAPS`.
+
+| Place | Plan and landmark | Ways in |
+|---|---|---|
+| **The Camp**, south | the yard, 20 x 16 m, the generator in front of its **stack**; workshop on the east; safe area for 32 behind the yard | 6 m gate north, doorway west, doorway from the workshop, whose 6 m bay opens north |
+| **Fallen Crane**, west | the **crane** lies across the yard; a long hall on the far side holds mouth 3 and the core | car gate east, doorways north and south, one into the hall from the south |
+| **Split Silo**, east | past a strip of metal at the gate the yard is bare ground between the **two halves of the silo**; the hall lies behind it, north | car gate west, doorway south, two straight into the hall |
+| **Leaning Drill**, north | a hall with the yard round three sides, mouths 1 and 2 in its wings, the **tower** in front | car gates west and south, doorway east |
+| **The Wheelhouse**, centre | one hall round the **conveyor wheel** | four doorways |
+
+| From the safe area to | Shortest | By metal only |
+|---|---|---|
+| west nest | 59 m, 8.1 s | 15 m longer |
+| east nest | 62 m, 8.6 s | only to the strip inside its gate, and from there into the hall; the rest of the yard is earth |
+| north nest, through the Wheelhouse | 86 m, 12.6 s | 18 m longer |
+
+- **First seconds:** the generator after 2.1 s, the workshop after 2.9 s, the first pack wakes after less than 3 s of walking.
+- **Surge holes** west, north, east: 33, 28 and 33 m from the generator, more than 20 m from the safe area and never seen from it.
+- **Creatures:** something 3 m wide gets from every hole and mouth to the generator, every mouth and every core, also with all of them built; the
+  Delver without entering a hall. Nobody can stand outside the safe area where creatures can't come. Closing one way into the yard makes their
+  way at most 15 m longer, so barricades steer them.
+- **Car:** 3 to 8 s from the workshop into every yard, into no hall.
+- **Rock pillars:** 10, 2 x 2 m, at least 8 m apart, two or more within 7 m of the way from each hole.
+
+### Open decisions (map)
+| # | Question | *Default* until the owner says otherwise |
+|---|---|---|
+| 1 | Where is soft earth? | All open ground is, from 4 m of any doorway on. Metal is safe. One rule, readable from the floor alone |
+| 2 | Safe area beside the yard? | Yes: back in the fight in 2 s, two doorways into the yard and two outside. It closes the yard's south side, since creatures can't cross it |
+| 3 | A metal way to the east nest too, whose approach should be soft earth? | Yes, up to a strip of metal inside the gate (6 x 8 m) that leads into the hall. Mouth 2 and the silo stand on earth |
+| 4 | Corners of the map | closed by ridges of boulders: nothing is there |
+| 5 | Camp 5 m north of the plan's (0, -36) | the generator at (0, -31), so that the safe area fits behind it; walks are measured from the safe area |
+| 6 | Names | The Diggings, The Camp, Fallen Crane, Split Silo, Leaning Drill, The Wheelhouse |
+
+**What the art set lacks.** It can be drawn today: the page's map drawing passes all its checks on it except the landmarks. Missing:
+- **Ground:** soft earth, clearly different from firm ground; an edge for metal laid over it (causeways are the kit's grey floor for now).
+- **To hit** (4 damage steps each): generator 4 x 3 m, mouth 2 x 2 m with a collapsed state, core 3 x 3 m; a surge hole with 15 s of digging.
+- **Landmarks,** plain wall blocks for now: generator stack 4 x 3, crane 6 x 2, two silo halves 4 x 4, drill tower 4 x 4, conveyor wheel 6 x 6.
+- **Rock pillar** 2 x 2 m that is unlike a boulder: now a small round one. And posts at the ends of a 6 m gate.
 
 ## 10. What the engine must offer
 No soldier rule changes. Asked of the first map's steps, so that it isn't rebuilt later: The load test (step 2) should add one run: **24 people and 40 walking creatures without guns**.
@@ -215,6 +258,11 @@ No soldier rule changes. Asked of the first map's steps, so that it isn't rebuil
 
 ## 12. Build steps
 Start after the first map's step 7 at the earliest, by default after step 10. Each ships its art, sound and tests and can be played from the selector. H1 is the fun test: is running home before the surge exciting? If not, change that before drawing the next creature. Whatever is the last stage so far ends the match with a win.
+
+**Rules for H1 and H2** (game-designer's review of the map, 2027-01-02)
+- **Surge 1 from two sides:** from S 6 up it uses the west **and** the north hole; below that only the west one.
+- **Waking a pack:** the 30 m are measured on foot, along the distance maps, never through walls.
+- **People:** at most **24** soldiers in this mode. The map has 32 starting places; that is spare room, not a higher limit.
 
 | # | Step | You can | Who |
 |---|---|---|---|

@@ -1,27 +1,39 @@
 // Nexin Siege: one step of a soldier and one of a shot, exactly as the server takes them (arcade-backend/arcade/games/siege_move.py), so your
 // own soldier answers at once and a shot is sent only once. siegeMove.fixture.json holds runs both must reproduce.
+import { WEAPONS, weaponOf, type Weapon } from "./siegeGear";
 import { KERB, LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 
-export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, SPRINT = 32, RELOAD = 64;
+export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, SPRINT = 32, RELOAD = 64, SWAP = 128, THROW = 256, HEAL = 512, KIT = 1024;
 export const DT = 1 / 30;
 const ACCEL = 6, COAST = Math.exp(-3 * DT), STOP = 0.05, BACKWARDS = 0.75, HALF = Math.sqrt(0.5), BOUNCES_A_STEP = 3;
 const SPRINT_X = 8.1 / 6, SPRINT_COST = 20 * DT, REFILL = 12.5 * DT, REST_STEPS = 30, FRESH = 20, GUN_UP_STEPS = 6;
+const SWAP_STEPS = 12, THROW_STEPS = 21, THROW_UP = 15, HEAL_COST = 8 * DT, HEAL_SLOW = 0.6;
+/** a grenade: steps it flies, until it goes off, what a wall leaves of its speed, and m it is thrown at most */
+export const LOB_FLY = 24, LOB_FUSE = 45, LOB_BOUNCE = 0.5, LOB_REACH = 8;
 export const ENERGY = 100, LOW_OVER = 1.5, REACH_UP = 8;
-/** The rifleman and the rifle (siege_data.py JOBS, WEAPONS). */
-export const RIFLEMAN = { top: 6, health: 100, r: 0.4 } as const;
-export const RIFLE = { rate: 5, speed: 11, reach: 12, bounces: 1, magazine: 30, reload: 60 } as const;
-
 export interface Body { x: number; y: number; vx: number; vy: number }
 /** over: steps it still crosses low cover. */
 export interface Shot extends Body { bounces: number; over: number }
+/** A grenade; left: steps until it goes off. */
+export interface Lob extends Shot { left: number }
 
-/** All of your own soldier that an input changes (siege_field.py Soldier). `cool` in s, `rest`, `up` and `reload` in steps, `cap` the
- *  speed it may not pass (0: none). */
-export interface Driven extends Body { energy: number; rest: number; tired: boolean; up: number; cool: number; reload: number; ammo: number; cap: number }
+/** All of your own soldier that an input changes (siege_field.py Soldier). `cool` in s; `rest`, `up`, `reload`, `thrown` and `firing` in steps; `cap` the
+ *  speed it may not pass (0: none); `top`, `r` and `load` from its class and weight. `guns`: [weapon, rounds in it, rounds kept (-1: endless)] of
+ *  each gun on it, `hold` the one in hand, whose rounds are `ammo` and `spare`. `heal`: its tool has somebody to heal (the server's word). */
+export interface Driven extends Body { energy: number; rest: number; tired: boolean; up: number; cool: number; reload: number; ammo: number; cap: number;
+  top: number; r: number; load: number; w: Weapon; spare: number; guns: number[][]; hold: number; grenades: number; thrown: number; firing: number; heal: number }
+export const FIRED = 1, THREW = 2;
+
+const heals = (s: Driven, keys: number): boolean => !!(keys & HEAL) && s.heal > 0 && !(keys & FIRE) && !s.tired;
 
 /** One step of the energy bar: what the top speed is times in it. */
 function legs(s: Driven, keys: number): number {
-  if (keys & SPRINT && (keys & (FWD | BACK | LEFT | RIGHT)) === FWD && !(keys & FIRE) && !s.tired && !s.cap) {
+  if (heals(s, keys)) {
+    s.energy -= HEAL_COST; s.rest = REST_STEPS;
+    if (s.energy <= 1e-9) { s.energy = 0; s.tired = true; }
+    return HEAL_SLOW;
+  }
+  if (keys & SPRINT && (keys & (FWD | BACK | LEFT | RIGHT)) === FWD && !(keys & FIRE) && !s.tired && s.load >= 1 && !s.cap) {
     s.energy -= SPRINT_COST;
     s.rest = REST_STEPS; s.up = GUN_UP_STEPS + 1;
     if (s.energy <= 1e-9) { s.energy = 0; s.tired = true; }
@@ -32,32 +44,72 @@ function legs(s: Driven, keys: number): number {
   return 1;
 }
 
-/** One step of the rifle. True: it fires now. */
-function hands(s: Driven, keys: number, haven: boolean): boolean {
-  if (s.cool > 0) s.cool -= DT;
-  if (s.up > 0) s.up--;
-  if (s.reload > 0) {
-    if (--s.reload <= 0) s.ammo = RIFLE.magazine;
-    return false;
+/** This gun is in hand now. */
+export function draw(s: Driven, i: number): void { const g = s.guns[i]; if (!g) return; s.hold = i; s.w = weaponOf(g[0]); s.ammo = g[1]; s.spare = g[2]; }
+/** The next gun on him in hand; `loaded`: the first one that can still shoot, the large one before the others. */
+function swap(s: Driven, loaded: boolean): boolean {
+  const n = s.guns.length;
+  for (let i = 0; i < (loaded ? n : 1); i++) {
+    const k = loaded ? i : (s.hold + 1) % n, g = s.guns[k];
+    if (k === s.hold || (loaded && !g[1] && !g[2])) continue;
+    s.guns[s.hold] = [s.guns[s.hold][0], s.ammo, s.spare]; draw(s, k);
+    s.reload = 0; s.up = SWAP_STEPS; s.cool = 0;
+    return true;
   }
-  if (keys & RELOAD && s.ammo < RIFLE.magazine) { s.reload = RIFLE.reload; return false; }
-  if (!(keys & FIRE) || s.cool > 1e-9 || s.up > 0 || haven) return false;
-  s.cool += 1 / RIFLE.rate;
-  if (--s.ammo <= 0) s.reload = RIFLE.reload;
-  return true;
+  return false;
 }
 
-/** One input of your soldier, all of it, in place. True: it fires, from where it now stands. */
-export function drive(m: SiegeMap, s: Driven, keys: number, a: number): boolean {
-  const top = RIFLEMAN.top * legs(s, keys);
-  move(m, s, keys, a, s.cap ? Math.min(top, s.cap) : top, 1, RIFLEMAN.r);
+/** One step of the hands: FIRED, THREW (a grenade), or 0. */
+function hands(s: Driven, keys: number, haven: boolean): number {
+  const w = s.w;
+  if (s.cool > 0) s.cool -= DT;
+  if (s.firing > 0) s.firing--;
+  if (s.up > 0) s.up--;
+  if (s.thrown > 0) s.thrown--;
+  if (keys & SWAP && s.up <= 0 && swap(s, false)) return 0;
+  if (keys & THROW && s.grenades > 0 && s.thrown <= 0 && s.up <= 0 && !haven) { s.grenades--; s.thrown = THROW_STEPS; s.up = THROW_UP; return THREW; }
+  const full = Math.round(w.reload * 30);
+  if (s.reload > 0) {
+    if (--s.reload <= 0) { const n = s.spare < 0 ? w.magazine - s.ammo : Math.min(w.magazine - s.ammo, s.spare); s.ammo += n; if (s.spare > 0) s.spare -= n; }
+    return 0;
+  }
+  if (((keys & RELOAD && s.ammo < w.magazine) || s.ammo <= 0) && s.spare) { s.reload = full; return 0; }
+  if (!(keys & FIRE) || s.up > 0 || haven) return 0;
+  if (s.ammo <= 0) { swap(s, true); return 0; } // nothing left for this one
+  if (s.cool > 1e-9) return 0;
+  s.cool += 1 / w.rate; s.firing = 8;
+  if (--s.ammo <= 0 && s.spare) s.reload = full;
+  return FIRED;
+}
+
+/** One input of your soldier, all of it, in place: what its hands did, from where it now stands. */
+export function drive(m: SiegeMap, s: Driven, keys: number, a: number): number {
+  const top = (s.firing > 0 ? s.top * s.w.slows : s.top) * legs(s, keys);
+  move(m, s, keys, a, s.cap ? Math.min(top, s.cap) : top, s.load, s.r);
   return hands(s, keys, m.isHaven(Math.floor(s.x), Math.floor(s.y)));
 }
 
-/** A shot as it leaves the rifle, and the steps it flies. */
-export function shot(x: number, y: number, a: number): Shot & { left: number } {
-  const c = Math.cos(a), s = Math.sin(a), reach = s ? Math.min(RIFLE.reach, REACH_UP / Math.abs(s)) : RIFLE.reach;
-  return { x, y, vx: c * RIFLE.speed, vy: s * RIFLE.speed, bounces: RIFLE.bounces, over: Math.ceil((LOW_OVER / RIFLE.speed) * 30), left: Math.floor((reach / RIFLE.speed) * 30) };
+/** The ways the shots of one pull of the trigger fly. `n`: the input it came with. */
+export function aims(w: Weapon, a: number, n: number): number[] {
+  if (w.pellets > 1) return Array.from({ length: w.pellets }, (_, i) => a + w.spread * ((2 * i) / (w.pellets - 1) - 1));
+  return [w.spread ? a + w.spread * (((n * 7919) % 1000) / 499.5 - 1) : a];
+}
+
+/** One step of a grenade, in place: it flies, off walls at half the speed, then lies there. False: it goes off. */
+export function lob(m: SiegeMap, q: Lob): boolean {
+  if (q.left > LOB_FUSE - LOB_FLY && (q.vx || q.vy)) {
+    const { vx, vy } = q;
+    if (!fly(m, q)) q.vx = q.vy = 0; else if (vx !== q.vx || vy !== q.vy) { q.vx *= LOB_BOUNCE; q.vy *= LOB_BOUNCE; }
+  } else q.vx = q.vy = 0;
+  return --q.left > 0;
+}
+/** m over the floor: from the hand in a curve to the ground. */
+export function lobHeight(left: number): number { const t = Math.min(1, (LOB_FUSE - left) / LOB_FLY); return 1.3 * (1 - t) + 7 * t * (1 - t); }
+
+/** A shot as it leaves the gun, and the steps it flies. */
+export function shot(x: number, y: number, a: number, w: Weapon = WEAPONS.rifle): Shot & { left: number } {
+  const c = Math.cos(a), s = Math.sin(a), reach = s ? Math.min(w.reach, REACH_UP / Math.abs(s)) : w.reach;
+  return { x, y, vx: c * w.speed, vy: s * w.speed, bounces: w.bounces, over: Math.ceil((LOW_OVER / w.speed) * 30), left: Math.floor((reach / w.speed) * 30) };
 }
 
 /** How much of your speed the weight you carry leaves: 1 up to the limit, half just over it, 0 from 50% over. */

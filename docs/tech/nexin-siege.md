@@ -33,6 +33,16 @@ run's, max is the worst of the three. ms; limits are T2's.
 | 75 | 2.6 / 3.0 / 5.7 | **10.6** / **12.0** / **22.5** | 1.0 | 80% | 1322 / 1871 / 4201 | 11.9 |
 | 100 | 3.5 / 3.9 / 6.7 | **14.9** / **17.7** / **30.6** | **15.0** | **100%** | 1691 / 2875 / 6305 | 16.5 |
 
+**The same with step 4** (shop, grenades, rockets, heavy, medic; 7d887c40, 2027-01-02, busier than real play: about 820 explosions a minute at 32):
+
+| People | Step | Views and sending | Core | Update, bytes |
+|---|---|---|---|---|
+| 24 | 3.2 / 4.1 / 7.2 | 2.6 / 3.2 / 8.4 | 37% | 683 / 1151 / 2462 |
+| **32** | 3.0 / 4.1 / 6.4 | 3.2 / 4.2 / **15.2** | 42% | 770 / 1331 / 3029 |
+| **50** | 3.6 / 4.6 / 8.6 | 5.9 / 7.0 / 12.5 | 60% | 1012 / 1809 / 3936 |
+
+- Step 4: one send of 15.2 ms in one run of three at 32, all else within the limits. The step costs 1.2 to 1.6 ms more, a quarter of it the
+  bots' ways (`siege_map.work`); explosions are 2%. Not in it: turrets, vehicles, real internet delay, browsers.
 - At 50 and at 55 a single send went over the 15 ms maximum in one run of the three (15.7 and 17.8 ms of 1,800 steps each); nothing else missed.
 - Up to 75 everybody got 30 steps and 15 updates a second. At 100 the core is full: 11.2-12.4 updates a second, and an answer took 0.7 s instead of 2 ms.
 - Memory: 76 MB for the empty server, and 6 MB more at 24 people, 10 at 50, 20 at 100 (T8: 40). Flat over 20 minutes isn't shown by 60 s runs.
@@ -250,6 +260,15 @@ balance doc's (at least 19.5 x 10 m), not V1's constant area. A shot that ends i
 it comes back into view. Shots in the air peaked at about 210 with 50 people, 297 with 100 (T6: 300); none was dropped.
 
 Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.
+
+## Step 4 as built (2027-01-02)
+- **Who decides:** the server, as before. `siege_gear.py` holds what somebody has, `siege_field.py` blasts and healing. The page predicts its own shots, changes of gun and throws with the same
+  step (`siege_move.py` and `siegeMoveLogic.ts`, kept alike by `siegeMove.fixture.json`); spread comes from the input's number, so both know where each pellet goes.
+- **On the wire:** `me` has ten more numbers, `w` (what you have) goes out only when it changed, `p` is money for deeds. An enemy's row tells class, gun in hand and armour, all of which you can see, and never
+  health, money, ammo or weight. Grenades are rows of `b`. The page sends buying, wearing, leaving behind and class as messages of their own.
+- **Cost,** same scripted scene on this Mac before and after step 4, median / 95%: a step with 32 people 0.22 / 0.28 ms to 0.22 / 0.30; with 16 bots besides 0.47 / 0.57 to 0.50 / 0.78. Building all
+  views once 0.67 / 0.94 to 0.68 / 0.92 (with bots 0.86 / 1.11 to 0.87 / 1.13). An update 520 / 1177 bytes to 573 / 1235 (with bots 662 / 1337 to 721 / 1400). **Not measured on a Pi:** G1 is still to be run.
+- **Errors are counted:** `arcade_crashed_rooms_total` and `arcade_dropped_messages_total` per game, both on the "Nexin load" dashboard.
 
 ## Step 3 as built: the page (2027-01-02)
 

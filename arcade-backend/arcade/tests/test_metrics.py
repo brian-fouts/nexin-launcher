@@ -9,6 +9,7 @@ from prometheus_client import REGISTRY, generate_latest
 from prometheus_client.core import CollectorRegistry
 
 from arcade import metrics, room as room_mod
+from arcade.catalog import GAMES
 
 from .conftest import BOT, Sock, lineup, make_room, seat
 
@@ -131,6 +132,10 @@ def test_metrics_are_served_only_when_metrics_port_is_set(monkeypatch):
     assert metrics.start_if_configured() is True and started == [9102]
     assert metrics.start_if_configured() is False and started == [9102]  # once per process
     assert [type(c) for c in gc.callbacks] == [metrics.GcTimes]
+    listed = generate_latest(metrics.REGISTRY).decode()
+    for slug in GAMES:  # every game is there before its first crash, or Grafana would miss that one
+        assert f'arcade_crashed_rooms_total{{game="{slug}"}}' in listed
+        assert f'arcade_dropped_messages_total{{game="{slug}"}}' in listed
 
 
 def test_garbage_collections_are_timed_by_generation(monkeypatch):

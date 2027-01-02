@@ -83,6 +83,11 @@ ts("Live bots and humans by game", "Bots and connected humans in playing rooms."
    [('sum by (game) (arcade_bots)', "{{game}} bots"), ('sum by (game) (arcade_humans_connected)', "{{game}} humans")],
    "none", 0, w=24)
 y += 8
+ts("Crashed matches by game (last 15 min)", "Matches that ended because the game raised an error. Should be empty: the pod's log has the error ('room ... crashed').",
+   [('sum by (game) (increase(arcade_crashed_rooms_total[15m])) > 0', "{{game}}")], "none", 0, threshold=1)
+ts("Lost messages by game (last 15 min)", "Players' messages that raised an error and were lost. The log has the first of each connection ('dropped a message').",
+   [('sum by (game) (increase(arcade_dropped_messages_total[15m])) > 0', "{{game}}")], "none", 12, threshold=1)
+y += 8
 row("Nodes")
 ts("Node CPU busy (%)", "All cores of the node together. Pi 5 = 4 cores.",
    [('100 * (1 - avg by (node) (rate(node_cpu_seconds_total{mode="idle"}[1m])))', "{{node}}")],

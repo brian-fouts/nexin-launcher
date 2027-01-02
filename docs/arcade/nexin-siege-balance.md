@@ -95,8 +95,8 @@ Up and down a shot comes from 8 m at most, so `8 / 0.72` = **11 m/s is the limit
 | Pistol | all, free | - | 1 | 8 | 3 | 24 | 8 | 1 | 12, 1.2 s | endless |
 | Assault rifle | rifleman, start | - | 5 | 10 | 5 | 50 | 12 | 1 | 30, 2 s | 0.5, 5 |
 | Battle rifle | rifleman | 500 | 6 | 27 | 2 | 54 | 14 | 0 | 15, 2 s | 0.5, 10 |
-| Submachine gun | all; start for medic, engineer, infiltrator | 100 | 3 | 6 | 7 | 42 | 9 | 1 | 35, 1.8 s | 0.5, 5 |
-| Shotgun | all but heavy | 300 | 4 | 8 x 7 | 1.1 | 62 | 6 | 1 | 6, 2.5 s | 0.5, 10 |
+| Submachine gun | all; start for medic, engineer, infiltrator | 100 | 3 | 6.5 | 7 | 45.5 | 9 | 1 | 35, 1.8 s | 0.5, 5 |
+| Shotgun | all but heavy | 300 | 4 | 7 x 7 | 1.1 | 54 | 6 | 1 | 6, 2.5 s | 0.5, 10 |
 | Heavy machine gun | heavy, start | - | 12 | 10 | 6 | 60 | 12 | 1 | 80, 4 s | 2, 10 |
 | Rocket launcher | heavy | 400 | 10 | 80; blast 60 to 20 within 2.5 m | 0.5 | 40 | 14 | 0 | 1, 2 s | 2 a rocket, 20 |
 | Plasma sniper | infiltrator | 500 | 8 | 85 | 0.4 | 34 | **19, up/down 9.5; scope 35** | 0 | 5, 3 s | 0.5, 15 |
@@ -150,7 +150,9 @@ Speed just over the limit 50%, at 10% over 40%, at 25% over 25%, at 40% over 10%
 | Infiltrator | 22 | submachine gun, pistol, blade, cloak (3), 4 magazines: **10** | sniper, 2 spares, blade, cloak, pistol, vest, 2 grenades: 22 | sniper, submachine gun and vest: 25, speed 36% |
 
 ## 6. Money
-Everyone starts with **300** and the class kit. The kit's own ammo comes back free at every respawn and in the safe area.
+Everyone starts with **400** (300 until step 4) and the class kit. 400 buys the shop's ready-made first set at once: rifleman combat armour, 2 grenades, 1 medkit (400); heavy the launcher (400);
+medic combat armour and a medkit (340). The ammo of every gun you carry, its first magazines, comes back free at every respawn and in the safe area: assault rifle and submachine gun 4, battle rifle, shotgun and
+machine gun 3, launcher 2.
 
 | Deed | Money | | Deed | Money |
 |---|---|---|---|---|
@@ -210,7 +212,8 @@ Typical income per minute, with one kill and one death about every 100 s **(assu
 ## 9. The flag, match length and who can win
 60 s of holding; a dropped flag can be taken at once; the count goes on for the same team and starts over for another. Changing teams drops it and has a 60 s wait.
 - **New:** the carrier can't sprint and runs at most **5.5 m/s**. He shoots normally and the flag weighs nothing.
-- **New:** the flag unlocks at **1:30**, shown on the clock from the start. Otherwise a team of 10 could win at 1:07, before others have bought anything.
+- **New:** the flag unlocks at **0:20**, shown on the clock from the start. It was 1:30, for shopping. Changed with the shop (step 4): one click buys the first set at second 0 and the walk takes 7 s (heavy 9), so 1:30
+  would be 80 s of waiting. Earliest win: alone 0:53, a team of 10 1:20, and everybody who wants to stop them has been equipped since 0:05. Look again when turrets make an early hold stronger (step 5).
 - **Changed:** at 20:00 the flag decides only for a team that has held it for at least 10 s; otherwise the longest total time wins. A grab in the last second can't undo 20 minutes, one last raid can.
 
 **Running with it.** Everyone sees him. 60 s is 330 m, over three map widths. Alive at any moment: `80 / (80 + 17)` = 82% of the others **(80 s life assumed)**.
@@ -288,7 +291,7 @@ Duel value: `(hit chance x damage per second x share let through / health)` of t
 - **Strafing when overloaded** slows more than speed does (`m²` on acceleration): with speed alone you could still dodge at 25% over.
 - **Reach up and down** ends at 8 m for every weapon but the sniper, so that whoever shoots you is on your screen.
 - **Used ammo:** the start kit's ammo comes back free at respawn, so nobody is ever unarmed or broke. Bought ammo and grenades stay used.
-- **Carrier:** top speed 5.5, no sprint. **Flag:** unlocks at 1:30. **Time limit:** holding the flag at 20:00 counts only after 10 s. Reasons in section 9.
+- **Carrier:** top speed 5.5, no sprint. **Flag:** unlocks at 0:20 (1:30 before the shop was built). **Time limit:** holding the flag at 20:00 counts only after 10 s. Reasons in section 9.
 - **Safe area:** four places instead of one, against camping and long walks. **Money:** steady pay added to the list of deeds.
 - **Vehicles** can't enter halls (sill), or a car beside the flag would decide the match. **Team-mates' shots** don't hurt (section 4).
 
@@ -313,7 +316,7 @@ and is cheap now. Both were tried on a scratch copy: no map problems, all 44 tes
 
 | # | Change | Why |
 |---|---|---|
-| 1 | `"unlock_s": 90` to `20`, in Cinder Basin's own mode settings. Back to 90 when the shop ships (step 4) | The 90 s are for shopping, and the first playable has no shop. The centre is 6.6 s away, so everyone would stand there for 83 s with nothing to win. At 20 s the earliest win is 1:20 |
+| 1 | `"unlock_s": 90` to `20`, in Cinder Basin's own mode settings. ~~Back to 90 when the shop ships (step 4)~~ it stays 20, see section 9 | The 90 s are for shopping, and the first playable has no shop. The centre is 6.6 s away, so everyone would stand there for 83 s with nothing to win. At 20 s the earliest win is 1:20 |
 | 2 | Keystone's north room: `("crates", 16, 3)` becomes `("crates", 15, 3), ("crates", 17, 3)`, so cells (48 to 51, 39) are low cover. South room: `("crates", 16, 24)` becomes `("crates", 15, 24), ("crates", 17, 24)`, cells (48 to 51, 60) | Ends the free lane below. You still see the flag's place through both doors |
 
 **The designer's doubts**
@@ -340,3 +343,15 @@ and is cheap now. Both were tried on a scratch copy: no map problems, all 44 tes
 
 **Wait for real matches:** the hold time for small teams; whether the vault's four cells are too good once turrets come (step 5); whether the south-west corner of
 the Stacks (52 cells in all there that no doorway hits) becomes a hiding place; whether anyone goes to the outer bases with one flag; cover north and south of Keystone once the sniper exists.
+
+## 2027-01-02: the shotgun (game-designer's review of step 4)
+
+With step 4's first numbers the shotgun made 52 to 56% of bot kills. Partly the gun: three shots killed through every armour. Mostly the
+bots: nearly all bought one, drew it under 5 m, and their pauses between bursts cost a slow gun nothing. Changed: shotgun 8 -> 7 a pellet
+(plate takes 4 shots now), submachine gun 6 -> 6.5; bots draw the shotgun under 3.5 m and keep it to 4.5 m, pause as much with slow guns
+as with fast ones, half of them never buy one, and a squad gets one heavy and one medic before a second rifleman. The times to kill in the
+tables above are from before this change.
+
+16 bot matches afterwards (12 soldiers, 10 with 3 flags, 6 with 1; 1712 kills): battle rifle 27%, shotgun 19%, assault rifle 15%,
+grenades 14%, submachine gun 10%, machine gun 8%, launcher 7%. After minute 4: battle rifle 40% (goal: 35% at most), shotgun 29%.
+**To watch:** the battle rifle late in a match. The 1-flag matches lasted 1 to 4 minutes, often too short for the shop to matter.

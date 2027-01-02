@@ -1,11 +1,11 @@
-"""Nexin Siege (docs/arcade/nexin-siege.md, docs/tech/nexin-siege.md). Plan step 3: the first playable, riflemen only.
+"""Nexin Siege (docs/arcade/nexin-siege.md, docs/tech/nexin-siege.md). Plan steps 3 and 4: flags, riflemen, heavies, medics and a shop.
 
 People come with their squad from the launcher's lobby or alone in the middle of a match; bots in teams of their own fill up to the number
 the host picked and make room for people. Who is gone for AWAY_S has left the match: the soldier goes, what it did is kept, and its
 place in its team is there again when it comes back.
 
 The parts: siege_map (the map file), siege_move (a step of a soldier and of a shot, the same in the page), siege_sight (who sees what, who
-is near), siege_field (everything that moves and shoots), siege_view (what a page is told), siege_bots, and siege_modes: what the match is
+is near), siege_gear (what a soldier has, and what it weighs), siege_field (everything that moves and shoots), siege_view (what a page is told), siege_bots, and siege_modes: what the match is
 about. Only this file and siege_modes.py know there is a mode."""
 import json
 import math
@@ -161,11 +161,31 @@ class Game(BaseGame):
         self._bot_seq, pid = n, f"bot-{n}"
         k = len(self.BOT_NAMES)
         names = [*(self.BOT_NAMES[(n - 1 + i) % k] for i in range(k)), *(f"Bot {i + 1}" for i in range(len(here) + 1))]
-        if not self._enter(pid, next(f"{w} (bot)" for w in names if f"{w} (bot)" not in here), team):
+        if not self._enter(pid, next(f"{w} (bot)" for w in names if f"{w} (bot)" not in here), team, self._bot_job(team)):
             return None
         self.bots.add(pid)
         self.brains[pid] = Brain(self.soldiers[pid], self.rng, self.skill)
         return pid
+
+    def _bot_job(self, team) -> str:
+        """A squad starts with a rifleman, then gets one heavy and one medic, then riflemen."""
+        have = [s.job for s in self.soldiers.values() if s.team == team]
+        lacks = [j for j in ("heavy", "medic") if j not in have]
+        return self.rng.choice(lacks) if have and lacks else "rifleman"
+
+    def _bot_shop(self, b):
+        """It buys what the shop puts together for its class, with its own money, a few seconds after it came to a safe area or died."""
+        s = b.s
+        if b.shop_at is None or not self.safe(s):
+            return
+        if not b.shop_at:
+            b.shop_at = self.t + self.rng.uniform(2, 5)
+        elif self.t >= b.shop_at:
+            b.shop_at = None
+            for _ in range(3):
+                want = s.pack.missing()
+                if not want or "shotgun" in want and not b.close or not self.shop(s, "buy", want):
+                    break
 
     def set_connected(self, pid, connected):
         super().set_connected(pid, connected)
@@ -189,6 +209,50 @@ class Game(BaseGame):
             s.keys = 0
             s.queue.clear()
 
+    def safe(self, s) -> bool:
+        """May it shop and change its class: while it is dead, and in a safe area."""
+        return not s.alive or self.map.is_haven(s.x, s.y)
+
+    def shop(self, s, act: str, what) -> bool:
+        """`buy`: each of these, one after the other, as long as the money lasts; `take` and `put`: wear or pick up something of its own, or
+        leave it behind; `job`: another class. True: something changed."""
+        if not self.safe(s):
+            return False
+        s.stow()
+        p, was = s.pack, s.pack.v
+        if act == "job":
+            if isinstance(what, str) and what in D.JOBS:
+                part = s.hp / s.j.health
+                p.set_job(what)
+                s.dress()
+                s.hp = part * s.j.health if s.alive else 0.0
+        elif act == "buy":
+            for k in (what if isinstance(what, list) else [what])[:D.STACK_MAX]:
+                p.buy(k)
+        else:
+            (p.take if act == "take" else p.put)(what)
+        if p.v == was:
+            return False
+        if s.hold != p.hold or [g.key for g in s.guns] != p.carried:
+            s.reload = s.up = 0
+            s.cool = 0.0
+        s.dress()
+        return True
+
+    def pay(self, s, kind: str, amount: int):
+        """Money for a deed. Its page tells what for."""
+        s.pack.money += amount
+        self.event_n += 1
+        s.paid.append((self.event_n, kind, amount))
+
+    def _rewards(self, s, by):
+        """Somebody died: money for who did it, and for who had a part in it."""
+        if by is not None and by is not s:
+            self.pay(by, "kill", D.KILL)
+        for o in self.soldiers.values():
+            if o is not by and o is not s and s.harm.get(o.n, 0) >= D.ASSIST_PART * s.j.health:
+                self.pay(o, "assist", D.ASSIST)
+
     def begin(self):
         for pid in [p for p in self.soldiers if p not in self.bots and not self.connected.get(p, True)]:
             self._leave(pid)  # the lobby waited for them; they come in when they come
@@ -199,7 +263,8 @@ class Game(BaseGame):
     # ---------------------------------------------------------------- input
     def command(self, pid, msg):
         """{n: number of the first step, k: [keys per step], a: [facing per step], aspect}: one message for two steps (tech N5).
-        {act: "pad", to: number}: the safe area to come back in."""
+        `d`: m to where it points.
+        {act: "pad", to: number}: the safe area to come back in. {act: "buy" | "take" | "put" | "job", what}: see `shop`."""
         s = self.soldiers.get(pid)
         if s is None:
             return
@@ -210,6 +275,12 @@ class Game(BaseGame):
             if type(msg.get("to")) is int and 0 <= msg["to"] < len(self.map.safe):
                 s.pad = msg["to"]
             return
+        if msg.get("act") in ("buy", "take", "put", "job"):
+            self.shop(s, msg["act"], msg.get("what"))
+            return
+        far = msg.get("d")
+        if type(far) in (int, float) and 0 <= far < 1000:
+            s.reach = far
         shape = msg.get("aspect")
         if type(shape) in (int, float) and 0.1 < shape < 10:
             s.half_w, s.half_h = view_half(shape)
@@ -241,10 +312,15 @@ class Game(BaseGame):
             self._bot()
             self.map.work()
         f = self.field
-        for s, by in f.step():
+        for s, by, w in f.step():
+            self._rewards(s, by)
             self.mode.death(s, by)
             self.event_n += 1
-            self.news.append((self.event_n, f'["kill",{0 if by is None else by.n},{s.n}]'))
+            self.news.append((self.event_n, f'["kill",{0 if by is None else by.n},{s.n},{w}]'))
+        if f.steps % D.TICK == 0:
+            for s in self.soldiers.values():
+                if s.idle < D.IDLE_S * D.TICK:
+                    s.pack.money += D.PAY
         for key, x, y, r in self.mode.spots():
             for s in f.grid.near(x - r, y - r, x + r, y + r):
                 if s.alive and s.n in f.soldiers and (s.x - x) ** 2 + (s.y - y) ** 2 <= r * r:
@@ -267,8 +343,14 @@ class Game(BaseGame):
         for b in self.brains.values():
             if not b.s.alive:
                 b.hides = False
+                if b.died != b.s.deaths:
+                    b.died, b.shop_at = b.s.deaths, 0.0
+                self._bot_shop(b)
                 if b.s.back < 1 and self.fill:  # it picks a safe area as a person does
                     b.s.pad = self._pad_near(self.bot_goal(b.s), b.s)
+                continue
+            if b.shop_at is not None and self.safe(b.s):  # it shops before it walks out, as at the start of a match
+                self._bot_shop(b)
                 continue
             if left and f.steps >= b.due:
                 left -= 1

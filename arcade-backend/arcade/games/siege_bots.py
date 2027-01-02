@@ -16,6 +16,8 @@ CLOSE, FAR = 3.5, 7.0  # m: it backs off from nearer and goes on from further
 THERE = 12.0  # m from where it is going: until then it shoots on the move and doesn't stay for a fight
 HURT, WELL = 35, 90  # health at which it leaves for a safe area, and comes back; but not when what it came for is near
 LAG = 0.35  # s an enemy just gone is still shot at
+NEEDS, BADLY, FETCH = 0.85, 0.5, 12.0  # a medic heals who has less health than this; also under fire; and walks so far (m) to them
+SWAP_S = 0.6  # between two of its hand's reaches for another gun
 WALK, HOLD = D.FWD | D.BACK | D.LEFT | D.RIGHT, 6  # steps it keeps walking one way at least
 
 
@@ -50,6 +52,10 @@ def off(a: float, b: float) -> float:
     return math.remainder(b - a, math.tau)
 
 
+def slow(w) -> bool:
+    return 1 < w.rate < 3
+
+
 class Brain:
     def __init__(self, s, rng, skill: dict | None = None):
         self.s, self.rng, self.skill = s, rng, skill or D.BOT_SKILL["normal"]
@@ -58,6 +64,8 @@ class Brain:
         self.goal = None
         self.side, self.turn_at = D.LEFT, 0.0
         self.burst, self.burst_until = True, 0.0
+        self.next_shot = 0.0  # with a slow gun, which it fires shot by shot instead of in bursts
+        self.close = rng.random() < 0.5  # it likes a shotgun: not every bot buys the same
         self.miss = 0.0  # radians its aim is off now
         self.look, self.look_at = s.a, 0.0  # which way it watches while it waits
         self.hides = self.runs = self.blocked = False
@@ -65,6 +73,10 @@ class Brain:
         self.walks = self.held = 0  # the direction keys it holds, and for how many steps
         self.push = (0.0, 0.0)  # away from team-mates it would stand in
         self.due = s.n % THINK_EVERY  # the step of its next decision
+        self.mends = self.throws = self.takes = False  # it means to heal, throw a grenade, use a medkit
+        self.want, self.swap_at = "", 0.0  # the gun it means to have in hand
+        self.died = 0  # how often, when it last thought of the shop
+        self.shop_at = 0.0  # when it has made up its mind what to buy; None: done for this life
 
     # ---------------------------------------------------------------- deciding, 5 times a second
     def think(self, field, t: float, goal) -> None:
@@ -79,14 +91,54 @@ class Brain:
             self.burst = not self.burst
             self.burst_until = t + rng.uniform(*k["on" if self.burst else "off"])
         self.miss += -0.35 * self.miss + 0.76 * k["aim"] * rng.gauss(0, 1)  # its spread over time: `aim`
-        if s.cap == math.inf and s.hp < HURT and not (goal is not None and goal.press and math.hypot(goal.x - s.x, goal.y - s.y) < 2 * THERE):
+        part = 100 * s.hp / s.j.health
+        empty = not any(g.ammo or g.spare > 0 for g in s.guns if g.key != "pistol") and not s.ammo
+        if s.cap == math.inf and (part < HURT or empty) and not (goal is not None and goal.press and math.hypot(goal.x - s.x, goal.y - s.y) < 2 * THERE):
             self.hides = True
-        elif s.hp >= WELL or s.cap < math.inf:
+        elif part >= WELL and not empty or s.cap < math.inf:
             self.hides = False
         if t >= self.look_at:
             self.look, self.look_at = self.look + rng.uniform(-2.0, 2.0), t + rng.uniform(0.8, 2.2)
         m = self.memory.seen.get(self.foe)
         self.blocked = m is not None and self._behind_cover(field.m, m["x"], m["y"])
+        sure = m is not None and t - m["t"] < LAG
+        d = math.hypot(m["x"] - s.x, m["y"] - s.y) if m is not None else 0.0
+        self.want = self._gun(d if sure else 0.0)
+        self.takes = part < 55 and not sure and s.pack.kits > 0 and not s.kitting
+        self.throws = m is not None and s.grenades > 0 and 3.5 < d < D.LOB_REACH and t - m["first"] >= k["react"] \
+            and t - m["t"] < 1.5 and rng.random() < k["throws"] * (4 if self.blocked or not sure else 1)
+        self.mends = False
+        if s.j.tool:
+            self._nurse(field, sure)
+
+    def _nurse(self, field, sure: bool) -> None:
+        """A medic looks after its team, whose places and health everybody in it is told. Under fire only who is badly hurt."""
+        s, best, who = self.s, FETCH * FETCH, None
+        mates = field.friends(s.team)
+        for o in field.grid.near(s.x - FETCH, s.y - FETCH, s.x + FETCH, s.y + FETCH):
+            if o is not s and o.alive and o.team in mates and o.hp < o.j.health * (BADLY if sure else NEEDS) and not field.m.is_haven(o.x, o.y):
+                d = (o.x - s.x) ** 2 + (o.y - s.y) ** 2
+                if d < best:
+                    best, who = d, o
+        near = who is not None and best < (D.HEAL_REACH - 0.3) ** 2 and field.clear(s.x, s.y, who.x, who.y)
+        if near:
+            self.mends = not s.tired
+        if who is not None and not self.hides and s.cap == math.inf:  # to him, and with him as he moves
+            self.goal = Goal(who.x, who.y, 1.8 if near else 0.9)
+        elif who is None and not sure and s.hp < s.j.health * NEEDS:
+            self.mends = not s.tired
+
+    def _gun(self, d: float) -> str:
+        """The gun for somebody `d` m away; 0: nobody is there, so the one that wants loading, else the large one."""
+        have = {g.key: g for g in self.s.guns if (self.s.ammo or self.s.spare if g is self.s.guns[self.s.hold] else g.ammo or g.spare)}
+        rounds = self.s.ammo if self.s.guns[self.s.hold].key == "launcher" else have["launcher"].ammo if "launcher" in have else 0
+        if not d:
+            return "launcher" if "launcher" in have and not rounds else next(iter(have))
+        if rounds and 4.5 < d < 13:
+            return "launcher"
+        if "shotgun" in have and d < (4.5 if self.s.w is D.WEAPONS["shotgun"] else 3.5):
+            return "shotgun"
+        return next((k for k in have if k not in ("launcher", "shotgun")), "pistol")
 
     def _see(self, field, t):
         s = self.s
@@ -123,10 +175,15 @@ class Brain:
         d = math.hypot(x - s.x, y - s.y)
         return any(m.at(int(s.x + (x - s.x) * i / d), int(s.y + (y - s.y) * i / d)) == LOW for i in range(2, int(d)))
 
+    def _ready(self, t: float) -> bool:
+        """Its finger: bursts and pauses. A slow gun would load through the pauses for nothing, so it waits that part longer after every shot."""
+        return t >= self.next_shot if slow(self.s.w) else self.burst
+
     # ---------------------------------------------------------------- hands and feet, every step
     def steer(self, field, t: float) -> None:
         s, m = self.s, self.memory.seen.get(self.foe)
-        s.dry = 0
+        s.dry = s.idle = 0
+        far_off, close = min(FAR, s.w.reach * 0.75), min(CLOSE, s.w.reach * 0.5)
         goal = self._pad(field.m) if self.hides else self.goal
         dx, dy, far = self._way(field.m, goal)
         keys, want, sure = 0, None, False
@@ -138,14 +195,17 @@ class Brain:
             d = math.hypot(x - s.x, y - s.y)
             want = lead(s.x, s.y, x, y, m["vx"], m["vy"], s.w.speed) + self.miss
             if sure:
-                going = goal is not None and far > goal.slack and (far > THERE and d > CLOSE or goal.press and self.side & D.LEFT)
+                going = goal is not None and far > goal.slack and (far > THERE and d > close or goal.press and self.side & D.LEFT)
                 if self.hides or going:
                     keys = keys_toward(dx, dy, s.a, self.walks)
                 else:
-                    keys = self.side | (D.BACK if d < CLOSE else D.FWD if d > FAR or self.blocked else 0)
-                if t - m["first"] >= self.skill["react"] and self.burst and not self.blocked and not self.hides \
+                    keys = self.side | (D.BACK if d < close else D.FWD if d > far_off or self.blocked else 0)
+                if t - m["first"] >= self.skill["react"] and self._ready(t) and not self.blocked and not self.hides \
                         and d <= D.reach(s.w, math.sin(want)) and abs(off(s.a, want)) < 0.12:
                     keys |= D.FIRE
+                    if slow(s.w) and s.ammo > 0 and s.cool <= 0 and s.up <= 0:
+                        on, pause = sum(self.skill["on"]), sum(self.skill["off"])
+                        self.next_shot = t + (on + pause) / on / s.w.rate
         elif s.hurt and field.steps - s.hurt[0] < 30 and field.steps - s.hurt[0] > self.skill["react"] * D.TICK:
             want = s.hurt[1]  # hit from somewhere: it turns to look
         if not sure:
@@ -162,6 +222,16 @@ class Brain:
                     keys = keys_toward(*self.push, s.a, self.walks)
             if s.ammo < s.w.magazine * 0.6 and m is None:
                 keys |= D.RELOAD
+            if self.takes:
+                keys |= D.KIT
+        if self.throws and want is not None and abs(off(s.a, want)) < 0.12:
+            s.reach, self.throws = math.hypot(x - s.x, y - s.y), False
+            keys |= D.THROW
+        if self.mends:
+            keys = keys & ~(D.FIRE | D.SPRINT) | D.HEAL
+        if s.guns[s.hold].key != self.want and t >= self.swap_at and len(s.guns) > 1 and s.reload <= 0:
+            self.swap_at = t + SWAP_S
+            keys |= D.SWAP
         by = self.skill["turn"] * D.DT
         go = keys & WALK
         if go != self.walks:  # fingers, not a machine: a direction is held a moment, or everybody else sees it tremble

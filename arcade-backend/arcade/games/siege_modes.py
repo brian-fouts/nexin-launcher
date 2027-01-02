@@ -5,6 +5,7 @@ against aliens (Bug Hunt) will be another class here.
 A hook may put tags on a soldier (no_ride, no_cloak) and cap its speed (M3)."""
 import math
 
+from . import siege_data as D
 from .siege_bots import Goal
 from .siege_map import OPEN, SILL
 
@@ -127,6 +128,7 @@ class Flags(Mode):
         self.count = 0.0  # s the same team has held them all
         self.holder = None
         self.held: dict = {}  # team -> s it held flags, added up
+        self.paid: dict = {}  # soldier -> when it was last paid for taking a flag from others
         self.over = None
 
     def need(self, team) -> float:
@@ -142,6 +144,9 @@ class Flags(Mode):
             return False
         if f.team != s.team:
             f.since = self.game.t
+            if f.team is not None and self.game.t - self.paid.get(s.n, -1e9) >= D.FLAG_AGAIN_S:
+                self.paid[s.n] = self.game.t
+                self.game.pay(s, "flag", D.FLAG_TAKEN)
         other = next((o for o in self.flags if o.by is s), None)
         f.by, f.team = s, s.team
         f.den = other.den if other else self.game.rng.choice(self.game.map.places)
@@ -166,7 +171,7 @@ class Flags(Mode):
         m = self.game.map
 
         def free(px, py):
-            return m.at(int(px), int(py)) in (OPEN, SILL)
+            return m.at(math.floor(px), math.floor(py)) in (OPEN, SILL)  # int() would count just outside as inside
 
         def good(px, py):
             return free(px, py) and all((px - ox) ** 2 + (py - oy) ** 2 >= APART ** 2 for ox, oy in others) and not any(
@@ -181,6 +186,8 @@ class Flags(Mode):
         return f.home
 
     def death(self, s, by):
+        if by is not None and by is not s and any(f.by is s for f in self.flags):
+            self.game.pay(by, "carrier", D.CARRIER)
         self._drop(s)
 
     def leave(self, s):
@@ -198,6 +205,7 @@ class Flags(Mode):
                     continue
                 f.x, f.y = f.by.x, f.by.y
                 self.held[f.team] = self.held.get(f.team, 0.0) + dt
+        self._pay(dt)
         team = self.flags[0].team
         if team is None or any(f.team != team for f in self.flags):
             self.count, self.holder = 0.0, None
@@ -210,6 +218,19 @@ class Flags(Mode):
                 self.over = team
         if self.over is None and self.game.t >= self.time - 1e-9:
             self._time_out()
+
+    def _pay(self, dt):
+        """Holding a flag pays who carries it, and those of his team who stay near."""
+        men = {f.by.n: f.by for f in self.flags if f.by is not None}
+        if not men:
+            return
+        for s in men.values():
+            s.pack.money += D.HOLDS * dt
+        r = D.NEAR_M
+        near = {o.n: o for s in men.values() for o in self.game.field.grid.near(s.x - r, s.y - r, s.x + r, s.y + r)
+                if o.n not in men and o.team == s.team and o.alive and (o.x - s.x) ** 2 + (o.y - s.y) ** 2 <= r * r}
+        for o in near.values():
+            o.pack.money += D.HOLDS_NEAR * dt
 
     def _time_out(self):
         have: dict = {}

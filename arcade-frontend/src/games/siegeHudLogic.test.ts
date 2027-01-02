@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, flagLine, killLine, placeName, ranking, squad, statusOf, type FlagRow, type Match, type Person } from "./siegeHudLogic";
+import { clock, flagLine, killLine, payLine, placeName, ranking, squad, statusOf, type FlagRow, type Match, type Person } from "./siegeHudLogic";
 
 const bases = [{ name: "Keystone", x: 33, y: 36, w: 34, h: 28 }, { name: "The Cistern", x: 2, y: 40, w: 24, h: 20 }];
 const teams = new Map([[0, "Ann's team"], [1, "Bo"]]);
@@ -30,6 +30,7 @@ describe("the log, the teams and the status", () => {
     const a = man(5, 0), b = man(6, 1, 0, 0, "Turbo (bot)");
     expect(killLine(a, b, 5, 0)).toEqual({ text: "You shot Turbo", kind: "good" });
     expect(killLine(b, a, 5, 0)).toEqual({ text: "Turbo shot you", kind: "warn" });
+    expect(killLine(a, b, 5, 0, true, 100)?.text).toBe("You blew up Turbo: +100"); expect(killLine(a, a, 5, 0, true)).toEqual({ text: "You blew yourself up", kind: "warn" }); expect(payLine("flag", 50)).toBe("Took their flag: +50");
     expect(killLine(undefined, b, 5, 0)?.text).toBe("Somebody shot Turbo"); expect(killLine(a, undefined, 5, 0)).toBeNull();
   });
   it("ranks by flags, then kills, and always shows yours", () => {
@@ -39,10 +40,14 @@ describe("the log, the teams and the status", () => {
     expect(squad([man(1, 0, 1), man(2, 0, 4), man(3, 1, 9)], 0, 1).rows.map((q) => q.name)).toEqual(["M2", "M1"]);
   });
   it("says one thing at a time", () => {
-    const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 30, reload: 0 };
+    const s = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 30, reload: 0, cls: "Rifleman", most: 100, kg: 16, limit: 35, money: 0, set: 400, heal: 0 };
     expect(statusOf(s, 33)).toEqual({ title: "Rifleman", text: "Hold the flag for 33 s to win" });
-    expect(statusOf({ ...s, alive: false, back: 7.2, pad: 2 }, 33)).toEqual({ title: "Back in 8 s", text: "In the south west safe area. Keys 1 to 4 pick another" });
+    expect(statusOf({ ...s, alive: false, back: 7.2, pad: 2 }, 33)).toEqual({ title: "Back in 8 s", text: "South west camp; click the map to change. B: shop, C: class" });
     expect(statusOf({ ...s, carries: 1 }, 33).title).toBe("You have the flag"); expect(statusOf({ ...s, haven: true, health: 40 }, 33).text).toMatch(/You heal here/);
+    expect(statusOf({ ...s, haven: true, money: 400 }, 33)).toEqual({ title: "Safe area: Rifleman", text: "Press B: one click buys all you need. C changes your class" }); // the first thing a new player reads
+    expect(statusOf({ ...s, kg: 40 }, 33)).toEqual({ title: "Too heavy: 36% speed", text: "40 of 35 kg, no sprint. Leave something at a shop" }); expect(statusOf({ ...s, kg: 53 }, 33).title).toBe("Too heavy to move");
+    for (const q of [{ alive: false, back: 9, pad: 2 }, { haven: true, money: 500 }, { haven: true, kg: 49.5 }, { kg: 49.5 }, { kg: 55.5 }, { haven: true, kg: 55.5 }]) expect(statusOf({ ...s, ...q }, 33).text.length).toBeLessThan(60); // it has to fit at 1280
+    expect(statusOf({ ...s, heal: 1 }, 33).title).toBe("Healing a teammate");
     expect(statusOf(s, 33, 3, 1).text).toBe("Hold all 3 flags for 33 s to win. Your team has 1");
     expect(statusOf({ ...s, carries: 2 }, 33, 3, 2)).toEqual({ title: "You carry 2 of 3 flags", text: "Your team needs all 3. You can shoot, but not sprint" });
     expect(statusOf({ ...s, carries: 3 }, 33, 3, 3)).toEqual({ title: "You carry all 3 flags", text: "Stay alive. You can shoot, but not sprint" });

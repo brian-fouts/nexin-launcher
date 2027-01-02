@@ -1,0 +1,359 @@
+{
+ "weapons": {
+  "pistol": {
+   "n": 8,
+   "damage": 8,
+   "rate": 3,
+   "speed": 11,
+   "reach": 8,
+   "bounces": 1,
+   "magazine": 12,
+   "reload": 1.2,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Pistol",
+   "who": [
+    "rifleman",
+    "heavy",
+    "medic"
+   ],
+   "price": 0,
+   "kg": 1,
+   "spare_kg": 0.0,
+   "spare_price": 0,
+   "free": 0,
+   "main": false,
+   "line": "Never runs out"
+  },
+  "rifle": {
+   "n": 1,
+   "damage": 10,
+   "rate": 5,
+   "speed": 11,
+   "reach": 12,
+   "bounces": 1,
+   "magazine": 30,
+   "reload": 2.0,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Assault rifle",
+   "who": [
+    "rifleman"
+   ],
+   "price": 0,
+   "kg": 5,
+   "spare_kg": 0.5,
+   "spare_price": 5,
+   "free": 4,
+   "main": true,
+   "line": "Good at any range"
+  },
+  "battle": {
+   "n": 4,
+   "damage": 27,
+   "rate": 2,
+   "speed": 11,
+   "reach": 14,
+   "bounces": 0,
+   "magazine": 15,
+   "reload": 2.0,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Battle rifle",
+   "who": [
+    "rifleman"
+   ],
+   "price": 500,
+   "kg": 6,
+   "spare_kg": 0.5,
+   "spare_price": 10,
+   "free": 3,
+   "main": true,
+   "line": "Hits hard, far"
+  },
+  "smg": {
+   "n": 5,
+   "damage": 6.5,
+   "rate": 7,
+   "speed": 11,
+   "reach": 9,
+   "bounces": 1,
+   "magazine": 35,
+   "reload": 1.8,
+   "spread": 0.05235987756,
+   "slows": 1.0,
+   "pellets": 1,
+   "name": "Submachine gun",
+   "who": [
+    "rifleman",
+    "heavy",
+    "medic"
+   ],
+   "price": 100,
+   "kg": 3,
+   "spare_kg": 0.5,
+   "spare_price": 5,
+   "free": 4,
+   "main": false,
+   "line": "Light and fast"
+  },
+  "shotgun": {
+   "n": 6,
+   "damage": 7,
+   "rate": 1.1,
+   "speed": 11,
+   "reach": 6,
+   "bounces": 1,
+   "magazine": 6,
+   "reload": 2.5,
+   "spread": 0.13962634016,
+   "slows": 1.0,
+   "pellets": 7,
+   "name": "Shotgun",
+   "who": [
+    "rifleman",
+    "medic"
+   ],
+   "price": 300,
+   "kg": 4,
+   "spare_kg": 0.5,
+   "spare_price": 10,
+   "free": 3,
+   "main": false,
+   "line": "Wins up close"
+  },
+  "hmg": {
+   "n": 2,
+   "damage": 10,
+   "rate": 6,
+   "speed": 11,
+   "reach": 12,
+   "bounces": 1,
+   "magazine": 80,
+   "reload": 4.0,
+   "spread": 0.05235987756,
+   "slows": 0.708333333333,
+   "pellets": 1,
+   "name": "Machine gun",
+   "who": [
+    "heavy"
+   ],
+   "price": 0,
+   "kg": 12,
+   "spare_kg": 2,
+   "spare_price": 10,
+   "free": 3,
+   "main": true,
+   "line": "80 shots, slows you"
+  },
+  "launcher": {
+   "n": 7,
+   "damage": 80,
+   "rate": 0.5,
+   "speed": 10,
+   "reach": 14,
+   "bounces": 0,
+   "magazine": 1,
+   "reload": 2.0,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "blast": [
+    2.5,
+    60,
+    20
+   ],
+   "name": "Rocket launcher",
+   "who": [
+    "heavy"
+   ],
+   "price": 400,
+   "kg": 10,
+   "spare_kg": 2,
+   "spare_price": 20,
+   "free": 2,
+   "main": false,
+   "line": "Blasts a group"
+  },
+  "grenade": {
+   "n": 9,
+   "damage": 0,
+   "rate": 1,
+   "speed": 0,
+   "reach": 8.0,
+   "bounces": 9,
+   "magazine": 1,
+   "reload": 0,
+   "spread": 0.0,
+   "slows": 1.0,
+   "pellets": 1,
+   "blast": [
+    3.0,
+    60,
+    20
+   ],
+   "price": 0,
+   "kg": 0.0,
+   "spare_kg": 0.0,
+   "spare_price": 0,
+   "free": 0,
+   "main": false
+  }
+ },
+ "armour": {
+  "vest": {
+   "n": 0,
+   "name": "Light vest",
+   "lets": 0.85,
+   "kg": 6,
+   "price": 100,
+   "line": "15% less harm"
+  },
+  "combat": {
+   "n": 1,
+   "name": "Combat armour",
+   "lets": 0.75,
+   "kg": 12,
+   "price": 300,
+   "line": "25% less harm"
+  },
+  "plate": {
+   "n": 2,
+   "name": "Plate armour",
+   "lets": 0.6,
+   "kg": 24,
+   "price": 700,
+   "line": "40% less, heavy"
+  }
+ },
+ "items": {
+  "grenade": {
+   "name": "Grenade",
+   "kg": 1,
+   "price": 30,
+   "line": "G throws it"
+  },
+  "medkit": {
+   "name": "Medkit",
+   "kg": 1,
+   "price": 40,
+   "line": "F: 40 health"
+  }
+ },
+ "jobs": {
+  "rifleman": {
+   "n": 1,
+   "name": "Rifleman",
+   "top": 6.0,
+   "health": 100,
+   "r": 0.4,
+   "limit": 35,
+   "gun": "rifle",
+   "armour": "vest",
+   "grenades": 2,
+   "kits": 0,
+   "tool": 0.0,
+   "line": "Fast and good at everything. Best alone"
+  },
+  "heavy": {
+   "n": 2,
+   "name": "Heavy",
+   "top": 4.8,
+   "health": 130,
+   "r": 0.5,
+   "limit": 50,
+   "gun": "hmg",
+   "armour": "combat",
+   "grenades": 0,
+   "kits": 0,
+   "tool": 0.0,
+   "line": "Slow and tough. Machine gun, rockets"
+  },
+  "medic": {
+   "n": 3,
+   "name": "Medic",
+   "top": 6.2,
+   "health": 100,
+   "r": 0.4,
+   "limit": 30,
+   "gun": "smg",
+   "armour": "vest",
+   "grenades": 0,
+   "kits": 2,
+   "tool": 3,
+   "line": "Hold E to heal a teammate beside you, or yourself"
+  }
+ },
+ "sets": {
+  "rifleman": [
+   [
+    "Ready to go",
+    {
+     "combat": 1,
+     "grenade": 4,
+     "medkit": 1
+    }
+   ],
+   [
+    "More punch",
+    {
+     "battle": 1
+    }
+   ],
+   [
+    "Close quarters",
+    {
+     "shotgun": 1
+    }
+   ]
+  ],
+  "heavy": [
+   [
+    "Ready to go",
+    {
+     "launcher": 1
+    }
+   ],
+   [
+    "More rockets",
+    {
+     "rocket": 4
+    }
+   ]
+  ],
+  "medic": [
+   [
+    "Ready to go",
+    {
+     "combat": 1,
+     "medkit": 3
+    }
+   ],
+   [
+    "Close quarters",
+    {
+     "shotgun": 1
+    }
+   ]
+  ]
+ },
+ "ammo": {
+  "ammo-rifle": "rifle",
+  "ammo-battle": "battle",
+  "ammo-smg": "smg",
+  "ammo-shotgun": "shotgun",
+  "ammo-hmg": "hmg",
+  "rocket": "launcher"
+ },
+ "stack": 12,
+ "pay": {
+  "start": 400,
+  "kill": 100,
+  "assist": 50,
+  "carrier": 50,
+  "flag": 50
+ }
+}

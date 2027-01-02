@@ -2,37 +2,68 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import type { Match, Person, Self } from "./siegeHudLogic";
+import { stock } from "./siegeStock.fixture";
 
 const people: Person[] = [{ n: 1, name: "Ann", team: 0, bot: false, kills: 2, deaths: 1 }, { n: 2, name: "Turbo (bot)", team: 1, bot: true, kills: 3, deaths: 0 }];
-const self: Self = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 30, reload: 0 };
+const self: Self = { player: true, alive: true, back: 0, pad: -1, haven: false, carries: 0, health: 100, ammo: 30, reload: 0, cls: "Rifleman", most: 100, kg: 16, limit: 35, money: 400, set: 400, heal: 0 };
 const match: Match = { flags: [[50, 50, 1, 2]], holder: 1, count: 3, need: 33 };
 const words = (e: MiniEl): string => [e.textContent, e.innerHTML, ...e.children.map(words)].join(" ");
 
 describe("Nexin Siege's HUD", () => {
-  let dom: MiniDom, h: any; const picked: number[] = [];
-  const show = (s: Partial<Self> = {}) => { h.view({ people, teams: new Map([[0, "Ann"], [1, "Turbo"]]), match, me: 1, mine: 0, t: 60, time: 1200, unlock: 20, self: { ...self, ...s }, energy: 40, tired: false, need: 33 }); h.shell.fit(); };
+  let dom: MiniDom, h: any; const picked: number[] = [], sent: any[] = [], keys: string[] = []; let pack = stock();
+  const show = (s: Partial<Self> = {}) => { h.view({ people, teams: new Map([[0, "Ann"], [1, "Turbo"]]), match, me: 1, mine: 0, t: 60, time: 1200, unlock: 20, self: { ...self, ...s }, energy: 40, tired: false, need: 33, pack, other: 1, thrown: 0, kitting: 0 }); h.shell.fit(); };
   beforeEach(async () => {
-    dom = miniDom(); picked.length = 0;
+    dom = miniDom(); picked.length = sent.length = keys.length = 0; pack = stock();
     (dom.document as any).querySelector = () => null; (dom.canvas as any).parentElement = dom.stage;
     vi.stubGlobal("document", dom.document); vi.stubGlobal("window", Object.assign(dom.window, { localStorage: undefined, innerWidth: 1280, setTimeout: () => 1 }));
     const { SiegeHud } = await import("./siegeHud");
-    h = new SiegeHud({ canvas: dom.canvas, g2: {}, hud: dom.hud, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any, (p) => picked.push(p), () => {});
+    h = new SiegeHud({ canvas: dom.canvas, g2: {}, hud: dom.hud, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any, (p) => picked.push(p), (k: string) => keys.push(k), (o: any) => sent.push(o));
+    h.safe = [[0, 0, 10, 10], [90, 0, 10, 10], [0, 90, 10, 10], [90, 90, 10, 10]]; h.size = 100;
     h.bases = [{ name: "Keystone", x: 33, y: 36, w: 34, h: 28 }];
   });
   afterEach(() => { h.destroy(); vi.unstubAllGlobals(); vi.resetModules(); });
 
   it("has the count-down in the top bar, kills in the log and the respawn time in the status box: nothing over the play view", () => {
     show(); h.kill(people[1], people[0], 1, 0); show({ alive: false, back: 7, health: 0 });
-    const [top, bar] = dom.hud.children; expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]);
+    const [top, bar] = dom.hud.children; expect(dom.hud.children.filter((c) => !c.hidden).map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]);
     expect(words(top)).toMatch(/Turbo wins in 30 s/); expect(words(top)).toMatch(/19:00/); expect(words(bar)).toMatch(/Turbo shot you/); expect(words(bar)).toMatch(/Back in 7 s/);
-    h.shell.notice("Connection lost"); show(); expect(dom.hud.children.length).toBe(2);
+    h.shell.notice("Connection lost"); show(); expect(dom.hud.children.filter((c) => !c.hidden).length).toBe(2);
   });
-  it("shows health, energy and ammo, and a click on a safe area picks it", () => {
+  it("shows health, energy and ammo, and a click on the map's corner picks that safe area", () => {
     show({ health: 20, ammo: 12 });
-    const [hp, en] = dom.hud.all("sg-meter"); expect([hp.children[1].textContent, en.children[1].textContent]).toEqual(["20", "40"]); expect(hp.classList.contains("low")).toBe(true);
-    expect(words(dom.hud)).toMatch(/12 \/ 30/);
-    const tiles = dom.hud.all("cmdtile"); expect(tiles.length).toBe(6); dom.dispatch(tiles[3], "click"); expect(picked).toEqual([1]);
+    const [hp, en, kg] = dom.hud.all("sg-meter"); expect([hp.children[1].textContent, en.children[1].textContent]).toEqual(["20", "40"]); expect(kg.children[1].textContent).toBe("16 / 35 kg"); expect(kg.classList.contains("low")).toBe(false); expect(hp.classList.contains("low")).toBe(true);
+    expect(words(dom.hud)).toMatch(/12 \/ 120/);
+    const tiles = dom.hud.all("cmdtile"); expect(tiles.length).toBe(6); dom.dispatch(tiles[1], "click"); expect(keys).toEqual(["KeyQ"]); h.mini.getBoundingClientRect = () => ({ left: 0, top: 0, width: 146, height: 146 }); dom.dispatch(h.mini, "click", { clientX: 130, clientY: 12 }); expect(picked).toEqual([1]);
     expect(words(dom.hud)).not.toMatch(/share|invite/i);
   });
+  it("says in the HUD that you are too heavy", () => {
+    pack = stock("rifleman", { armour: "plate", guns: ["battle", "shotgun", "pistol"] }); pack.kg = 42; show({ kg: 42 });
+    expect(dom.hud.all("kg")[0].children[1].textContent).toBe("42 / 35 kg"); expect(dom.hud.all("kg")[0].classList.contains("low")).toBe(true); expect(words(dom.hud.children[1])).toMatch(/Too heavy: 30% speed/);
+  });
+  it("tells what a deed paid in the log", () => { h.paid("assist", 50); show(); expect(words(dom.hud.children[1])).toMatch(/Helped with a kill: \+50/); });
+  it("never opens the shop or the classes by itself, only where you may shop, and closes them when you walk out", () => {
+    for (const s of [{ haven: true }, { alive: false, back: 9, health: 0 }, {}]) { show(s); expect([h.shop.isOpen, h.classes.isOpen]).toEqual([false, false]); }
+    h.toggle("shop"); expect(h.shop.isOpen).toBe(false); show(); expect(words(dom.hud.children[1])).toMatch(/No shop here/); // in the field
+    show({ haven: true }); h.toggle("shop"); expect(h.shop.isOpen).toBe(true); h.toggle("classes"); expect([h.shop.isOpen, h.classes.isOpen]).toEqual([false, true]);
+    h.toggle("shop"); show(); expect([h.shop.isOpen, h.classes.isOpen]).toEqual([false, false]);
+    show({ alive: false, back: 9, health: 0 }); h.toggle("shop"); expect(h.shop.isOpen).toBe(true); expect(h.close()).toBe(true); expect(h.close()).toBe(false);
+  });
+  it("sells the ready-made set with one click, one thing with another, and never shoots through", () => {
+    show({ haven: true }); h.toggle("shop"); const set = dom.hud.all("sg-set")[0], outside: string[] = []; (dom.window as any).addEventListener("pointerdown", () => outside.push("shot"));
+    expect(words(set)).toMatch(/Ready to go.*Combat armour, 2 grenades, medkit.*Buy for 400/); dom.dispatch(set, "pointerdown");
+    expect(sent).toEqual([{ act: "buy", what: ["combat", "grenade", "grenade", "medkit"] }]);
+    const cell = (n: RegExp) => dom.hud.all("sg-card").find((c) => n.test(words(c)))!;
+    dom.dispatch(cell(/Light gun|Submachine/), "pointerdown"); expect(sent[1]).toEqual({ act: "buy", what: ["smg"] });
+    dom.dispatch(cell(/Battle rifle/), "pointerdown"); expect(sent.length).toBe(2); // 500, and he has 400
+    dom.dispatch(cell(/Combat/), "pointerdown", { button: 2 }); expect(sent.length).toBe(2);
+    dom.dispatch(cell(/Combat/), "pointerenter"); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 \+ 6 = 22 of 35 kg. Full speed/); // the effect, before you buy
+    (dom.hud.all("sg-put")[4] as any).onpointerenter(); expect(words(dom.hud.all("sg-pop-kg")[0])).toMatch(/16 - 6 = 10 of 35 kg/); // the vest left behind
+    expect(outside).toEqual([]); pack = stock("rifleman", { money: 0, bought: ["combat"], armour: "vest" }); show({ haven: true }); dom.dispatch(cell(/Combat/), "pointerdown"); expect(sent[2]).toEqual({ act: "take", what: "combat" });
+  });
+  it("lets you choose one of three classes", () => {
+    show({ haven: true }); h.toggle("classes"); const jobs = dom.hud.all("sg-job"); expect(jobs.length).toBe(3); expect(jobs[0].classList.contains("max")).toBe(true); expect(words(jobs[1])).toMatch(/Heavy.*130 health.*50 kg/);
+    dom.dispatch(jobs[2], "pointerdown"); expect(sent).toEqual([{ act: "job", what: "medic" }]); expect(h.classes.isOpen).toBe(false);
+  });
+  it("shows the medic the key he heals with", () => { pack = stock("medic"); show(); expect(words(dom.hud.all("cmdtile")[4])).toMatch(/Heal/); });
   it("has no command on the keys you walk with", () => { expect(words(dom.hud)).not.toMatch(/class="k">[WASD]</); });
 });

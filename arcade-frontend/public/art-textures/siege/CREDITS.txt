@@ -5,6 +5,10 @@ floor, floor-n: Metal Plate 02, Rob Tuytel, Poly Haven https://polyhaven.com/a/m
   DiamondPlate008C, ambientCG https://ambientcg.com/view?id=DiamondPlate008C
 steel, steel-n: PaintedMetal006, ambientCG https://ambientcg.com/view?id=PaintedMetal006
 ground, ground-n: Rocky Trail, Amal Kumar, Poly Haven https://polyhaven.com/a/rocky_trail
+scuttler, scuttler-n: painted by our own script; the stone's grain from
+  Rock Face 03, Dario Barresi and Rico Cilliers, Poly Haven https://polyhaven.com/a/rock_face_03
+  Cliff Side, James Ray Cock, Dario Barresi and Jenelle van Heerden, Poly Haven https://polyhaven.com/a/cliff_side
 
 The walls, furniture, rocks, flag, turrets, sensor, barricade, armoured car and its workshop, every gun, tool, grenade, rocket, kit, armour and ammunition box are our own models, and the
   shop pictures (siege/items) are renders of them.
+The Scuttler (models/siege/scuttler.glb), its movements and its hole are our own, made by script.
