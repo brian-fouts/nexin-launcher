@@ -174,6 +174,10 @@ class Start(Base):
     def test_one_image_with_several_games(self):
         job = self.k.jobs[self.s.start("checkers/game-backend/chonk-sticks")]
         self.assertIn({"name": "NEXIN_GAME", "value": "chonk-sticks"}, st.server_of(job["spec"])["env"])
+        same = st.cpu(job["spec"]["template"]["spec"])
+        self.k.crons["game-backend"]["metadata"]["annotations"][st.GAMES_CPU] = '{"nexin-tanks": "200m"}'
+        tanks, other = (self.k.jobs[self.s.start(f"checkers/game-backend/{g}")] for g in ("nexin-tanks", "chonk-sticks"))
+        self.assertEqual([st.cpu(j["spec"]["template"]["spec"]) for j in (tanks, other)], [200, same])
 
     def test_an_update_leaves_running_matches_alone(self):
         job = self.s.start("checkers/game-backend")

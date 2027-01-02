@@ -596,6 +596,10 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   shotgun's share of bot kills went from over 50% to 19%. First build failed on a test that read a page file the server image doesn't have; for 25 min the new
   page ran with the old server (matches worked, the shop sold nothing). Crash counters and their
   Grafana panels came with the deploy. Next: step 5 (engineer), then 6 (infiltrator, art done), 7 (car). Bug Hunt: map and art brief approved on `work/siege-bughunt-map`.
+- 2027-01-02: **Nexin Siege step 6b, ballistic and energy weapons, live** (5cc5074a; owner: "there are 2 basic types of weapons: ballistic and energy"). Ballistic guns use bullets
+  you buy (bought on return by default); plasma rifle, carbine and sniper need no ammo but an energy core that weighs 5 kg. Live pass: engineer and infiltrator, 60 FPS, about 190 ms,
+  no page errors. Not seen live: a finished turret (refused: "Too close to a safe area"), firing a plasma gun, the scope, the sensor. Three small faults are fixed on work/siege-step7:
+  an old ammo bill shown after a reload, a set forgetting the magazines left behind, one fill not being enough near the weight limit.
 - 2027-01-02: **Nexin Siege step 6, the infiltrator, live** (d7719a78, 12:00): invisibility, blade from behind, plasma sniper with a scope, the engineer's
   sensor; your own soldier shows his sprint; the shimmer was too weak to see on dark earth and is stronger. Reviews: game-designer, cto (one fault: who
   was built over could land in a wall or off the map, fixed), art-director, tester PASS. Live: infiltrator class, set, invisible, walking and back, 60 FPS,
@@ -611,3 +615,11 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   seen on the site:** a turret built to the end (the spot was too near the camp); it worked locally. Do it with step 6's check.
   Next: step 6 (in review soon), 7 (car; art done on `work/siege-scene`), 8 (teams, 32 people). Bug Hunt art: Scuttler done, ground and
   landmarks in progress (`work/siege-bughunt-art`, `work/siege-bughunt-land`).
+- 2027-01-02: **Nexin Tanks: turrets outrange every gun, guns destroy everything** (owner). Turrets reach 14 tiles and take 1 s to aim at somebody new;
+  laser and bazooka 11 from the muzzle; backing up is faster (4.5) and brakes harder, so one shot and out works. Buildings have 600 health and burn when
+  damaged; mines, DFGs, bombs, walls, turrets and buildings of any team can be shot, by people also their own. Bots use the same attack (`_peek`).
+  Numbers and why: `docs/arcade/nexin-tanks.md` "Turret aim". Running games keep the old rules.
+- 2027-01-02: **Games run only while they are played** (`docs/game-servers.md`; owner: "the idle state shouldn't actually cost hardly
+  anything"). A game announces itself at its deploy; Start makes a server for that one match (Checkers live: 3.3 to 3.9 s), which stops
+  when the match is over. Checkers live since 12:29, then Hold'em, Tower Defense and the arcade. Gone: spare servers, the autoscaler, the
+  arcade's releases. Next: one web server and one router for all games (branch `work/on-demand-4`).

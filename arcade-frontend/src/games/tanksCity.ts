@@ -4,7 +4,7 @@ import type { Box, Ground, Site } from "./tanksDrive";
 
 export const BUILD = 6, BAY = 2;
 export type Kind = "centre" | "house" | "research" | "factory" | "hospital";
-export interface Building { id: number; kind: Kind; item: string | null; x: number; y: number; team: number; housed: boolean; done: boolean; stock: number }
+export interface Building { id: number; kind: Kind; item: string | null; x: number; y: number; team: number; housed: boolean; done: boolean; stock: number; hurt?: number }
 export interface Placed { id: number; kind: "turret" | "wall" | "mine" | "dfg" | "bomb"; x: number; y: number; team: number; type: number; works: boolean; target: number; hurt: number; w: number; h: number }
 export const hasBay = (k: Kind) => k === "centre" || k === "factory" || k === "hospital";
 /** What stops tanks and shots: all of a building, or all but its bay. */
@@ -29,7 +29,7 @@ export class Things {
     for (const id of gone ?? []) { this.buildings.delete(id); this.placed.delete(id); }
     for (const r of rows ?? []) {
       // a bomb and a building both start with "b"; a building's third field is its kind, and it has more of them
-      if (r[1] === "b" && r.length > 5) { this.buildings.set(r[0], { id: r[0], kind: stat.kinds[r[2]], item: r[3] < 0 ? null : stat.items[r[3]], x: r[4], y: r[5], team: r[6], housed: !!(r[7] & 1), done: !!(r[7] & 2), stock: r[8] }); continue; }
+      if (r[1] === "b" && r.length > 5) { this.buildings.set(r[0], { id: r[0], kind: stat.kinds[r[2]], item: r[3] < 0 ? null : stat.items[r[3]], x: r[4], y: r[5], team: r[6], housed: !!(r[7] & 1), done: !!(r[7] & 2), stock: r[8], hurt: r[7] >> 2 }); continue; }
       const p: Placed = { id: r[0], kind: r[1] === "b" ? "bomb" : LETTER[r[1] as keyof typeof LETTER], x: r[2], y: r[3], team: r[4], type: 0, works: true, target: 0, hurt: 0, w: 0, h: 0 };
       if (p.kind === "turret") { p.type = r[5]; p.works = !!r[6]; p.target = r[7]; p.hurt = r[8]; p.w = p.h = 2; }
       else if (p.kind === "wall") { p.w = r[5]; p.h = r[6]; p.hurt = r[7]; } else if (p.kind !== "bomb") p.works = !!r[5];

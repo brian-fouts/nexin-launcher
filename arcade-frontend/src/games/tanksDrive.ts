@@ -2,7 +2,7 @@
 // tanks_drive.py), so your own tank answers at once. tanksDrive.fixture.json holds drives both must reproduce.
 export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, ROCKET = 64;
 export const DT = 1 / 30;
-export const TANK_R = 0.95, SPEED = 6, REVERSE = 3, ACCEL = 12, TURN = Math.PI, WALK = 2.5, WALK_R = 0.35;
+export const TANK_R = 0.95, SPEED = 6, REVERSE = 4.5, ACCEL = 12, BRAKE = 24, TURN = Math.PI, WALK = 2.5, WALK_R = 0.35;
 export const LAVA = 1, ROCK = 2;
 /** x, y, w, h */
 export type Box = readonly [number, number, number, number];
@@ -56,7 +56,7 @@ export function drive(m: Ground, s: Body, keys: number, boxes: readonly Box[], p
   const turn = (keys & RIGHT ? 1 : 0) - (keys & LEFT ? 1 : 0), go = (keys & FWD ? 1 : 0) - (keys & BACK ? 1 : 0);
   s.a += turn * TURN * DT;
   if (s.a > Math.PI) s.a -= 2 * Math.PI; else if (s.a <= -Math.PI) s.a += 2 * Math.PI;
-  s.v = toward(s.v, go > 0 ? SPEED * pace : go < 0 ? -REVERSE * pace : 0, ACCEL * DT);
+  s.v = toward(s.v, go > 0 ? SPEED * pace : go < 0 ? -REVERSE * pace : 0, (go < 0 || (go > 0 && s.v < 0) ? BRAKE : ACCEL) * DT);
   const ux = Math.cos(s.a), uy = Math.sin(s.a), x0 = s.x, y0 = s.y;
   s.x += ux * s.v * DT; s.y += uy * s.v * DT;
   pushOut(m, s, TANK_R, boxes);

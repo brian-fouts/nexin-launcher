@@ -59,6 +59,9 @@ class TableActor:
     def saving(self) -> bool:
         return bool(self._background)
 
+    def owes_result(self) -> bool:
+        return self.game.result is not None and not self.completed
+
     async def _run(self):
         idle_since = None
         while True:

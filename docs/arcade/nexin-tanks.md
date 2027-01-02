@@ -125,7 +125,7 @@ make room. the room should emerge naturally through the progression of the game"
 - **People come before bots.** A bot is mayor only while no person on the team is in a tank, can't be named successor, and
   leaves the team's one orb on its bay for 20 s, so that a person can take it. Then a bot does (owner: "my bots arent orbing other cities").
 - **An orb run is a team's work:** whoever carries the orb takes a gun, medkits and full health, waits for its mates, and shoots the
-  turrets on the way from where they can't reach it. At the rival city the mates go in first. Alone it turns back for them.
+  turrets on the way, one shot at a time. At the rival city the mates go in first. Alone it turns back for them.
 - **A mayor stays home** (owner: "the mayor generally doesn't leave the base. there would be no one to rebuild after an attack"): bot
   mayors don't raid, carry the orb or chase anyone far.
 - **Nothing makes a bot city wait for ever:** it builds its first turrets before it can be orbed, but not once it has 1200 coins, and it
@@ -289,12 +289,21 @@ before step 2.
 |---|---|---|
 | Tank health | 100 | When it runs out you wait 15 s in the holding cell |
 | No gun | You start defenseless, and every time you leave the holding cell too | Drive away, or back to your laser factory |
-| Laser | 25 damage, one per 0.5 s, 13-tile range, carried | Kills a tank in 4 hits, 1.5 s |
-| Bazooka | 40 damage, one per 0.6 s, 14-tile range | Kills a tank in 3 hits, 1.2 s |
-| Base turret | 200 health, 10 damage per 0.5 s, fires at tanks within 10 tiles | Kills a tank that doesn't dodge in 4.5 s, and takes as long to destroy; two turrets beat one tank |
-| Plasma turret | 400 health, 20 damage per 0.5 s, fires at tanks within 10 tiles | Kills a tank that doesn't dodge in 2 s, and takes 16 lasers, 7.5 s, to destroy |
-| Sleeper turret | 100 health, 5 damage per 0.5 s, fires at tanks within 10 tiles, invisible until it fires | Kills a tank that doesn't dodge in 9.5 s, and takes 4 lasers, 1.5 s, to destroy |
+| Laser | 25 damage, one per 0.5 s, 11-tile range from its muzzle, carried | Kills a tank in 4 hits, 1.5 s |
+| Bazooka | 40 damage, one per 0.6 s, 11-tile range from its muzzle | Kills a tank in 3 hits, 1.2 s |
+| Base turret | 200 health, 10 damage per 0.5 s, fires at tanks within 14 tiles, 1 s after one comes in | Kills a tank that doesn't dodge in 4.5 s, and takes as long to destroy; two turrets beat one tank |
+| Plasma turret | 400 health, 20 damage per 0.5 s, the same 14 tiles | Kills a tank that doesn't dodge in 2 s, and takes 16 lasers, 7.5 s, to destroy |
+| Sleeper turret | 100 health, 5 damage per 0.5 s, the same 14 tiles, invisible until it fires | Kills a tank that doesn't dodge in 9.5 s, and takes 4 lasers, 1.5 s, to destroy |
 | Wall | A block of 2 x 2 tiles, 300 health | 12 lasers, 5.5 s, or one bomb |
+| Building | 600 health; a rival's first hit is enough for one without housing | 24 lasers, 12 s, or one bomb |
+| Bomb, mine, DFG on the ground | 3 hits for a bomb, 1 for a mine or DFG | Shoot it before it goes off |
+
+**Guns destroy everything that was put there** (owner: "i need to be able to destroy anything placed on the ground with bullets from my
+laser: items that anyone has dropped, bombs that have not exploded, mines, turrets, buildings, walls. the only things that don't respond
+to damage are terrain and city center"). "Anyone" includes your own team, like friendly fire on tanks: a person's shots damage their own
+city's things too, and that earns nothing. Turrets and bots never damage their own city, so nobody's town wears away by itself. What your
+own tank stands on isn't hit. A hidden mine in the line of fire goes off too. A damaged building burns: one fire, then three. Nothing
+repairs itself. Finished items on a factory's bay can't be shot one by one (only the orb, as before); they go with the factory.
 
 **No free gun** (owner: "if i haven't built a laser factory and picked up an item it produces, then i cannot shoot. eventually i can
 build a bazooka factory and get better guns. but you start off defenseless"): a tank fires only what it carries, lasers first and
@@ -322,7 +331,7 @@ city to a teammate still in a tank; see [Roles](#roles). If the whole team ends 
 - A tank moves only along the way it is facing, and its lasers and rockets fire only that way. To shoot at something you
   have to point the whole tank at it.
 - It turns half a circle per second, on the spot or while driving, reaches 6 tiles/s or stops in half a second, and
-  reverses at half speed. Turning at full speed takes a circle about 4 tiles across.
+  backs up at 4.5 tiles/s. Against the way it rolls it brakes twice as hard, so from full speed it is rolling back after a quarter of a second. Turning at full speed takes a circle about 4 tiles across.
 
 **Every projectile flies in a straight line** (owner: "there is no such thing as guided missiles or anything like that"):
 laser bolts, rockets and turret bullets. Nothing homes in, curves or changes course after it is fired, and this holds for
@@ -358,26 +367,35 @@ should be precisely 100%"):
 
 - Bullets fly at 20 tiles/s. The turret solves exactly for the point where bullet and tank meet,
   using the tank's speed and direction at the moment it fires. No random spread, no reaction delay.
-- **A turret never holds fire to protect its hit rate** (owner). While any rival tank is within 10 tiles it keeps shooting at
+- **A turret never holds fire to protect its hit rate** (owner). While any rival tank is within 14 tiles it keeps shooting at
   its best target: the nearest one with no wall or building in between. A teammate
   in the way doesn't stop it. It doesn't matter that the tank may dodge or be leaving.
-- **A tank that keeps its speed and direction is hit by every shot**, even when driving away. Bullets carry on for 15 tiles,
-  and a tank fired at within 10 tiles can't get further than 14.3 before the bullet reaches it.
+- **A tank that keeps its speed and direction is hit by every shot**, even when driving away. A bullet ends at the edge of the
+  turret's range, or where the tank would be when they meet if that is further. So driving on never saves you, and backing out does.
 - What gets in the way takes the hit: a wall, a building or any tank, the turret's own team included.
 - **Dodging is hard** (owner: "weaving is difficult because there is no strafing"). You can only turn or brake after the shot
   is fired, and a tank is 2 tiles wide. These are the closest distances at which a perfectly timed dodge works:
 
 | At full speed | Turning | Braking | Best with an orb |
 |---|---|---|---|
-| Driving past | 7.7 tiles | 8.0 (6.5 while also turning) | 7.4 |
-| Driving straight at it | 8.7 | never | 9.6 |
-| Driving away | 5.4 | never | 6.8 |
+| Driving past | 7.3 tiles | 7.7 (5.4 backing up) | 5.5 |
+| Driving straight at it | 8.0 | never (13.2 backing up) | 9.0 |
+| Driving away | 5.0 | never | 6.5 |
 
-  So a turret can only be dodged near the edge of its 10-tile range. Closer in, expect every shot to hit.
+  Without a player's reaction time. In practice only the outer part of its 14-tile range can be dodged.
 - Hits are checked along the bullet's whole path each step, so a fast bullet can't skip past a tank.
 - Nothing makes a tank unseen: there is no cloaking (owner). Only sleepers, mines and DFGs hide. A turret sees every rival tank in its range.
 
-Lasers outrange every turret on purpose: an undefended turret line can be picked apart, so defenders still matter.
+**Turrets outrange every gun** (owner: "it should not be possible to stand outside of the range and attack it. the strategy is: look
+straight at it, move forward into range, fire 1 shot, back up immediately so the return fire doesn't hit, repeat"):
+
+- A turret reaches 14 tiles. A gun reaches one from 13.9 at most (11 + 1.5 for the muzzle + the turret's own corner).
+- **It takes 1 s to aim at somebody new.** With somebody in range already it changes over at once, so a mate can draw the fire.
+- One shot and out, worked out step by step: no hit when you back up with the shot or 0.1 s after it, one hit at 0.2 s, one or two at
+  0.35 s. Eight rounds destroy a base turret, 16 a plasma. Standing there costs 20 health a second per base turret.
+- The guns got shorter for it (laser 13, bazooka 14 before): at 17 tiles of turret range you would be shot from beyond the top and
+  bottom of your screen, and couldn't look straight at it.
+- Bots do the same, with 0.05 to 0.3 s before they back out: about 14 s and 10 health for a base turret.
 
 ### Buildings
 
@@ -400,7 +418,7 @@ items lie on the factory's bay.
   stands and has housing. If that facility is destroyed, the factory stops until it is rebuilt and has researched again.
 - **Housing:** every research facility, factory and hospital needs housing to operate. Without it they stop, and **one hit
   destroys them**. So houses are the soft target worth protecting.
-- A building with housing can only be destroyed by a bomb.
+- A building with housing takes one bomb, or 12 s of laser fire.
 - **Money** (owner: "research costs money over time and factories generate money. there is a base income rate, so you can just
   destroy your research to start making money faster"): income = 10 for the command centre + 4 per working factory - 0.5 per
   research facility (it was 2; owner: "having just 2 research facilities up reduces my income to the point where i cant really build
@@ -568,7 +586,7 @@ them ... its nice to use if you are getting chased"):
 - **Can an orb be stopped?** Only before it is dropped, by killing the carrier or destroying the attackers' orb
   factory. Either way the orb is gone, so the attackers
   need at least another 60 s to make one and 45 s to bring it: 105 s of relief. From the city's edge to the centre is 60
-  tiles, 13 s at a carrier's 4.5 tiles/s. Driving straight past one turret takes 4.4 s and costs 90 of 100 health, so **two
+  tiles, 13 s at a carrier's 4.5 tiles/s. Driving straight past one turret takes 6.2 s and costs 100 health, so **two
   base turrets on the route stop a lone carrier** who has no medkit, and so does a single plasma turret. Dodging helps only at the edge of their range. Walls on the bay buy time: each takes 12 lasers or a
   bomb. Raiders are half a minute away and can't get back in time, so **someone has to stay home**.
 - **No farming a beaten team:** a new city can't be orbed until it is orb-able. That takes 11 buildings or an
@@ -795,7 +813,7 @@ way: nothing covers the play view except the city pointers, the HUD never change
 | Only the mayor builds, so others feel left out | Everyone places defences and raiding funds the city. Watch for it in step 4 |
 | Shut out: every site taken, and every mayor says no | Wait in the menu until a site opens, or create or join another game, perhaps a bigger one |
 | **A maze is too hard for one person with three bots** | Cities start open and close up over 9 minutes or more, so early raids are easier. Check in step 4 whether someone alone can still break a complete one; the plans can leave out turrets |
-| Turtling behind 30 turrets | Lasers outrange turrets, bombs clear walls, and a turtling city scores nothing |
+| Turtling behind 30 turrets | One shot and out beats a turret, bombs clear walls, and a turtling city scores nothing |
 | **A city without teammates is fragile:** one death ends it, however new it is | Bots join by default and can hold the mayor's post, so this only hits mayors who switch them off or are very quick to die. Try it as written in step 4. If it feels unfair, the smallest fix is that a city can't be wiped out before it is orb-able, or that the rule needs 2 or more players |
 | Staying small forever to avoid orbs | A small city can't make orbs, has few items, and can still be wiped out |
 | **15 s in the cell makes wipe-outs easier:** two players only have to die within 15 s of each other | Check in step 4 how often small teams lose a city this way. The wait is one number to change |

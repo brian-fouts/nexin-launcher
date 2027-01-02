@@ -17,12 +17,11 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'Game servers start only when you play',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2027-01-02', items: ['New game: Nexin Siege', 'Menagerie: Nexin Siege soldiers and base'] },
+      { date: '2027-01-02', items: ['Game servers start only when you play', 'New game: Nexin Siege', 'Menagerie: Nexin Siege soldiers and base'] },
       { date: '2026-12-29', items: ['Opera: accidental Back keeps you playing'] },
       { date: '2026-12-26', items: ['One click back into your game', 'Arcade games start with browser storage blocked', 'Review a forge, titles, anvil sound', 'Review town plan outlines and pictures'] },
       { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },
@@ -86,12 +85,12 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Nexin Siege': {
-    next: ['Cars you build yourself', 'Co-op bug hunt map'],
+    next: ['Cars, manned turrets, heavy cannons, melee', 'Frag, smoke, pulse; no eyes behind you', 'Supplies in buildings; bounties for kill streaks', 'Dropship: shop, sell, teleport back up', 'Bigger map; minerals; engineer plans; bug hunt'],
     new: [{ date: '2027-01-02', items: ['Plasma guns with an energy core', 'Ballistic guns need bullets you buy', 'Invisible infiltrators and snipers', 'Slower running; enemies move smoothly', 'Engineer builds turrets and barricades'] }],
   },
   'Nexin Tanks': {
     next: ['Engine sounds, and scores that stay'],
-    new: [{ date: '2027-01-02', items: ['Smaller, wilder map: no cities alike', 'Factories and items look clearly different', 'Bots orb rivals and keep building', 'Bazookas are upgraded lasers, four per city', 'Scout rival cities to learn about them'] },
+    new: [{ date: '2027-01-02', items: ['Smaller, wilder map: no cities alike', 'Factories and items look clearly different', 'Turrets outrange you: peek, shoot, back off', 'Lasers destroy all but terrain and centres', 'Bots orb rivals and keep building'] },
       { date: '2027-01-01', items: ['Space fires your best weapon', 'Two research lines: attack and defence', 'Cities of 11 buildings can be orbed', 'Right-click for a simple build list', 'Build nearly anywhere, even hospitals'] },
       { date: '2026-12-31', items: ['Orbs that blow up a whole city', 'Bot teammates, rivals and mayors', 'Rockets, scores, arrows to rival cities', 'Build cities; be mayor or join one', 'New game! Drive and shoot; first part'] }],
   },
