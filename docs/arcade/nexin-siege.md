@@ -1,6 +1,6 @@
 # Nexin Siege (DRAFT)
 
-Status: **being built, step 2 (load test) first.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
+Status: **step 3, the first playable, is live (2027-01-02); step 4 is being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
 *proposal* are ours and stand until the owner says otherwise. Build steps: [Plan v1](#plan-v1).
 
 | Part | Where |
