@@ -559,3 +559,30 @@ See it: Menagerie, "Nexin Siege: slinger" (`/menagerie?pick=siege-slinger`): wal
 - **For the server (rules):** start the 0.7 s at the standstill; fix the aim when the lump leaves, 0.82 s after that; 10 m/s, height from `lumpHeight()` (2 m falling to 0.2 m, so low cover stops it only near its end). Next warning no sooner than 1.1 s after the throw, and only if it stood for 0.6 s of that: send the page whether the cup is full. It turns at most 3 rad/s while it warns, and not while it throws or rakes. When someone is within 4 m it walks backwards, facing him, up to 4 m/s.
 - **Sounds:** 5 new `nb_*` (heave 2, splat 3), CC0, all inside the bar; nobody has listened to them yet.
 - **Shared files touched:** `siegeCreatureMotion.ts` (a body may turn slowly during a warning; a bone may turn round any axis), `siegeCreatureGraph.ts`, `siegeCreaturePack.ts` (wet parts shine, `rake` dust), `siegeNestStage.ts` (one page for both creatures), `siegeNestScript.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
+
+### A6 Moundjaw (2027-01-02)
+See it: Menagerie, "Nexin Siege: moundjaw" (`/menagerie?pick=siege-moundjaw`): walk, run, stop, turn, "Hunt: dig in, come near, snap, flee", climb out, snap, dig in and out, search, hit, two deaths.
+- **Model** `models/siege/moundjaw.glb`: near 1,992 triangles, far 526, shadow 272, 28 bones. Ours, made by script. Measured in the game's light at 28 px/m: steel 3.3 to 3.9, earth 2.6 to 3.2 (far 3.1 to 3.7 and 2.5 to 3.1). The wedge is clear in plain black at all 8 headings.
+- **Movement** `siegeMoundjaw.ts` + `siegeMoundjawClips.json` (13 clips, 5 gaits), on the same method. Numbers in `MOUNDJAW_KIND`, page speeds in `MOUNDJAW_SPEED` and `UNDER`; no speed is baked into a clip. 1.2 m a round at 5 m/s.
+- **Under the earth:** `set(id, { under: true })` makes it brake, dig for 1 s and vanish (`motion.below`; it is not drawn). `strike(id)` works from below only: 0.9 s of lifted earth, snap 0.14 s after that (`motion.struck`), then 4 s in the open that nothing shortens but death.
+- **My default, for the game-designer:** when it has to come up without a strike (hit while hidden, or at the edge of soft earth) it surfaces in 0.7 s, with no warning and no damage (`surface`).
+- **The earth** `SiegeMounds` (`siegeMounds.ts`), one draw call, at most 10: a dome 1 m round and 0.25 m high, pale cracks between dark plates, still for the last 0.15 s. Broken open it lies for 1.2 s and sinks in 2.2 s. Set `pack.mounds` and the pack runs it. Without it there is no warning to see.
+- **Hidden:** nothing is drawn but the bent ground of `SiegeShimmers`, strength from `shimmerAt(metres)`: nothing beyond 6 m. The game must also check that the soldier faces it.
+- **For the server (rules):** start the 0.9 s when it has stopped under its prey, and fix the aim then; only on soft earth, never within 4 m of a doorway. Count the second of digging in before it can strike.
+- **Sounds:** 6 new `nb_*` (bulge 2, breach 2, scoop 2), CC0, all inside the bar; nobody has listened to them yet. The breach was first called "thud", a name kept for a sound the owner banned; its recordings are others.
+- **Slinger, two fixes:** it picks up its lump about 0.7 m ahead of its middle, and the dry splat shrinks into the ground instead of fading in dots.
+- **Shared files touched:** `siegeCreatureGraph.ts`, `siegeCreatureMotion.ts` (size per leg, a late foot comes down without a jump), `siegeCreaturePack.ts`, `siegeLumps.ts`, `siegeNestStage.ts`, `siegeNestScript.ts`, `siegeNestSounds.ts`, `menagerieLogic.ts`, `menagerieScene.ts`, sounds and credits lists.
+
+### Creature speeds and warnings, now that soldiers run 25% slower (for the game-designer; nothing is changed)
+A warning is 0.52 s of delay plus the time to get clear, so only the part after 0.52 s grows when soldiers are slower: `0.52 + (t - 0.52) / 0.75`.
+
+| Creature | Speed now, m/s | At 75% | Warning now, s | Same room to get clear |
+|---|---|---|---|---|
+| Scuttler | 7.0 | 5.25 | 0.4 (bite) | 0.4 (shorter than the delay already) |
+| Slinger | 4.5, backing off 4, lump 10 | 3.4, 3.0, 7.5 | 0.7 | 0.76 |
+| Moundjaw | 5.0, under the earth 3.5 | 3.75, 2.6 | 0.9 | 1.03 |
+| Plateback | 3.2, charge 9 | 2.4, 6.75 | 1.0 | 1.16 |
+| Tender | 5.0 | 3.75 | none | none |
+| Delver | 3, plough 10 | 2.25, 7.5 | plough 1.2, comes up 1.5, sweep 1.2 | 1.43, 1.83, 1.43 |
+
+Every speed is a value and the steps follow it. A new warning time means baking that one clip again (Slinger `draw`, Moundjaw `bulge` and `WARN_S`), a few minutes each.

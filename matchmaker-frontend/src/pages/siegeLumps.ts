@@ -41,9 +41,9 @@ export class SiegeLumps {
       vertexShader: 'attribute vec4 at; attribute vec2 look; varying vec2 vP; varying vec3 vL; void main() { vP = position.xz; vL = vec3(look, at.w); float c = cos(at.w), s = sin(at.w); vec2 p = mat2(c, s, -s, c) * position.xz * at.z; gl_Position = projectionMatrix * viewMatrix * vec4(at.x + p.x, .03, at.y + p.y, 1.); }',
       // vL: how dry, how much is left, its turn
       fragmentShader: `varying vec2 vP; varying vec3 vL; float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); } float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1., 0.)), f.x), mix(h1(i + vec2(0., 1.)), h1(i + 1.), f.x), f.y); }
-void main() { float a = atan(vP.y, vP.x), r = length(vP), arm = .34 + .44 * n2(vec2(sin(a), cos(a)) * 2.3 + vL.z * 3.) + .24 * n2(vec2(sin(a), cos(a)) * 5. + vL.z * 7.), e = r / arm, n = n2(vP * 5. + vL.z);
- float crack = smoothstep(.06, .0, abs(n2(vP * 4. + vL.z * 2.) - .5)) * vL.x; if (e > 1. || fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(.0671, .00584)))) > vL.y) discard;
- vec3 c = mix(vec3(.19, .145, .092), vec3(.31, .255, .185), vL.x) * (.82 + .34 * n) * (1. - .55 * crack); c *= mix(.16, 1., smoothstep(1., .86, e)); gl_FragColor = vec4(c, 1.);
+void main() { float a = atan(vP.y, vP.x), r = length(vP), arm = .34 + .44 * n2(vec2(sin(a), cos(a)) * 2.3 + vL.z * 3.) + .24 * n2(vec2(sin(a), cos(a)) * 5. + vL.z * 7.), e = r / (arm * mix(.55, 1., vL.y)), n = n2(vP * 5. + vL.z);
+ float crack = smoothstep(.06, .0, abs(n2(vP * 4. + vL.z * 2.) - .5)) * vL.x; if (e > 1.) discard;
+ vec3 c = mix(vec3(.19, .145, .092), vec3(.31, .255, .185), vL.x) * (.82 + .34 * n) * (1. - .55 * crack); c *= mix(.16, 1., smoothstep(1., .86, e)); gl_FragColor = vec4(c, smoothstep(0., .8, vL.y)); // dry, it draws together and goes over into the ground's own colour
 #include <colorspace_fragment>
 }` })); this.splat.renderOrder = 1
     for (const o of [this.body, this.splat]) { o.frustumCulled = false; this.root.add(o) }

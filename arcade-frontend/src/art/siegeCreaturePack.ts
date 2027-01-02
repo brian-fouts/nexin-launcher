@@ -7,13 +7,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { TEXTURES } from './siegeKit'
 import clipData from './siegeScuttlerClips.json'
 import slingerData from './siegeSlingerClips.json'
+import moundjawData from './siegeMoundjawClips.json'
 import { SCUTTLER_KIND, ScuttlerMotion } from './siegeScuttler'
 import { SLINGER_KIND, SlingerMotion } from './siegeSlinger'
+import { DIG_AHEAD, MOUNDJAW_KIND, MoundjawMotion } from './siegeMoundjaw'
+import type { SiegeMounds } from './siegeMounds'
 import { makeRig, smooth, type CreatureClips, type CreatureKind, type CreatureMotion, type CreatureRig } from './siegeCreatureMotion'
 
 export type CreatureArt = { rig: CreatureRig; make: (rig: CreatureRig, seed: number) => CreatureMotion; near: THREE.BufferGeometry; far: THREE.BufferGeometry; shadow: THREE.BufferGeometry; map: THREE.Texture; normal: THREE.Texture }
 /** what the game knows of one this frame. `a`: where it faces; `up`: metres the ground under it is higher (a doorstep) */
-export type CreatureView = { x: number; y: number; vx: number; vy: number; a: number; look?: boolean; gnaw?: boolean; up?: number }
+export type CreatureView = { x: number; y: number; vx: number; vy: number; a: number; look?: boolean; gnaw?: boolean; /** it goes, or stays, under the earth */ under?: boolean; up?: number }
 
 /** alive and on the ground at most; the ones nearest the middle that get the full model */
 export const CREATURES = 48, CARCASSES = 10, NEAR_CREATURES = 12
@@ -28,6 +31,7 @@ const loadKind = async (url: (u: string) => string, name: string, clips: unknown
 }
 export const loadScuttler = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'scuttler', clipData, SCUTTLER_KIND, (r, s) => new ScuttlerMotion(r, s))
 export const loadSlinger = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'slinger', slingerData, SLINGER_KIND, (r, s) => new SlingerMotion(r, s))
+export const loadMoundjaw = (url: (u: string) => string = (u) => u): Promise<CreatureArt> => loadKind(url, 'moundjaw', moundjawData, MOUNDJAW_KIND, (r, s) => new MoundjawMotion(r, s))
 /** the loaded file's three shapes, their bones in the clips' order */
 export function assembleCreature(scene: THREE.Object3D, clips: CreatureClips, kind: CreatureKind, make: CreatureArt['make'], map: THREE.Texture, normal: THREE.Texture): CreatureArt {
   const shape = (n: string) => {
@@ -70,7 +74,7 @@ ${normals ? '#include <beginnormal_vertex>\n objectNormal = mat3(skinM) * object
 
 class Beast {
   on = false; id = ''; seen = false; dead = false; far = false; lying = false; age = 0; x = 0; z = 0; vx = 0; vz = 0; face = 0; up = 0; rank = 0; size = 1; light = 1; chip = 0
-  readonly o = { look: false, gnaw: false }; climbing = false
+  readonly o = { look: false, gnaw: false, under: false }; climbing = false
   constructor(readonly m: CreatureMotion, readonly slot: number) {}
 }
 type Batch = { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; at: THREE.InstancedBufferAttribute; n: number }
@@ -82,6 +86,8 @@ export class CreaturePack {
   onStep: ((x: number, y: number, speed: number, feet: number, id: string) => void) | null = null
   /** stones and dust: it shakes itself on the rim, its body hits the ground, its body is gone */
   onDust: ((what: 'shake' | 'rim' | 'drop' | 'sink' | 'brake' | 'rake', x: number, y: number, a: number) => void) | null = null
+  /** the earth that one going under or coming up moves; the scene gives it, and keeps it up to date */
+  mounds: SiegeMounds | null = null
   /** for the checks, and how many get the full model */
   posed = 0; near = 0; nearMost = NEAR_CREATURES
   private all: Beast[] = []; private byId = new Map<string, Beast>(); private ranked: Beast[] = []
@@ -115,7 +121,7 @@ export class CreaturePack {
   set(id: string, v: CreatureView): void {
     const b = this.byId.get(id) ?? this.take(id)
     if (!b) return
-    b.x = v.x; b.z = v.y; b.vx = v.vx; b.vz = v.vy; b.face = facing(v.a); b.o.look = !!v.look; b.o.gnaw = !!v.gnaw; b.up = v.up ?? 0
+    b.x = v.x; b.z = v.y; b.vx = v.vx; b.vz = v.vy; b.face = facing(v.a); b.o.look = !!v.look; b.o.gnaw = !!v.gnaw; b.o.under = !!v.under; b.up = v.up ?? 0
   }
   /** it comes up out of a hole now, and will stand at (x, y) facing `a`, `art.rig.clips.hole` metres from the hole's middle */
   climb(id: string, x: number, y: number, a: number): void { const b = this.byId.get(id) ?? this.take(id); if (!b) return; b.x = x; b.z = y; b.vx = b.vz = 0; b.face = facing(a); b.seen = true; b.climbing = true; b.m.climb(x / b.size, y / b.size, b.face) }
@@ -129,7 +135,8 @@ export class CreaturePack {
     if (!b) return
     this.byId.delete(id); b.id = ''; b.dead = true; b.age = 0
     if (!b.seen) { b.m.reset(b.x / b.size, b.z / b.size, b.face); b.seen = true }
-    b.m.die(dx, dy)
+    if (b.m.below) this.mounds?.burst(id, b.x, b.z, b.m.yaw)
+    b.m.die(dx, dy); this.mounds?.leave(id)
     let old: Beast | null = null, n = 0
     for (const q of this.all) if (q.on && q.dead) { n++; if (!old || q.age > old.age) old = q }
     if (n > CARCASSES && old) old.on = false
@@ -158,13 +165,14 @@ export class CreaturePack {
       b.far = i >= this.nearMost
       const sinking = b.dead ? smooth(b.age, LIE_S, LIE_S + SINK_S) : 0
       if (!b.lying || sinking > 0) {
-        if (!b.seen) { m.reset(b.x * k, b.z * k, b.face); b.seen = true }
+        if (!b.seen) { m.reset(b.x * k, b.z * k, b.face); b.seen = true; if (b.o.under && m instanceof MoundjawMotion) m.sunk() }
         const t = m.t, was = m.state
         if (!b.lying) m.update(Math.min(dt, 0.05), b.x * k, b.z * k, b.dead ? 0 : b.vx * k, b.dead ? 0 : b.vz * k, b.face, b.o)
         m.write(this.data, b.slot * this.wide * 4, b.size, b.up - m.kind.sink * sinking); this.posed++
         if (b.dead) { if (m.still) b.lying = true; if (t < m.kind.drop && m.t >= m.kind.drop) this.onDust?.('drop', b.x, b.z, 0); if (b.age >= LIE_S && b.age - dt < LIE_S) this.onDust?.('sink', b.x, b.z, 0) }
         else this.told(b, t, was)
       }
+      if (m.below && !b.dead) continue
       const gone = smooth(b.age, LIE_S + 0.25, LIE_S + SINK_S) * (b.dead ? 1 : 0), light = b.light * (b.dead ? 1 - 0.42 * smooth(b.age, 0.1, 0.8) : 1)
       this.put(this.batch[b.far ? 1 : 0], b, light, gone); if (sinking < 0.3) this.put(this.batch[2], b, light, gone)
     }
@@ -174,10 +182,22 @@ export class CreaturePack {
   /** what the dust and the sounds want to know */
   private told(b: Beast, t: number, was: string): void {
     const m = b.m
+    if (m.state !== was) this.earth(b, was)
+    if (m.state === 'lie_open' && t < 0.27 && m.t >= 0.27) this.onDust?.('drop', b.x, b.z, m.yaw)
+    if (m.state === 'lie_open' && t < 3.72 && m.t >= 3.72) this.onDust?.('shake', b.x, b.z, m.yaw)
     if (m.state === 'reload' && was === 'reload') for (const at of [0.17, 0.31, 0.5]) if (t < at && m.t >= at) this.onDust?.('rake', b.x, b.z, m.yaw)
     if (b.climbing) { if (t < 0.16 && m.t >= 0.16) this.onDust?.('rim', b.x, b.z, m.yaw); if (t < 0.82 && m.t >= 0.82) { this.onDust?.('shake', b.x, b.z, m.yaw); b.climbing = false } }
     if (m.state === 'brake' && was === 'run') this.onDust?.('brake', b.x, b.z, m.yaw)
     if (m.landed && m.state !== 'climb_out') { let n = 0; for (let l = m.landed; l; l &= l - 1) n++; this.onStep?.(b.x, b.z, m.speed * b.size, n, b.id) }
+  }
+  /** the ground moves with it: it digs itself in, bulges up, breaks through */
+  private earth(b: Beast, was: string): void {
+    const q = this.mounds, s = b.m.state, yaw = b.m.yaw
+    if (!q) return
+    if (s === 'dig_in') q.dig(b.id, b.x + Math.sin(yaw) * DIG_AHEAD * b.size, b.z + Math.cos(yaw) * DIG_AHEAD * b.size, yaw)
+    else if (s === 'bulge') q.bulge(b.id, b.x, b.z, yaw)
+    else if (s === 'burst_snap' || s === 'surface') q.burst(b.id, b.x, b.z, yaw)
+    else if (was === 'lie_open' || was === 'surface' || s === 'under') q.leave(b.id)
   }
   private put(q: Batch, b: Beast, light: number, gone: number): void { const a = q.at.array as Float32Array, o = q.n++ * 4; a[o] = b.slot; a[o + 1] = b.chip || -9; a[o + 2] = light; a[o + 3] = gone }
   dispose(): void { this.bones.dispose(); for (const q of this.batch) { q.geo.dispose(); (q.mesh.material as THREE.Material).dispose(); q.mesh.customDepthMaterial?.dispose() } this.root.removeFromParent() }

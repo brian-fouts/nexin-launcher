@@ -68,3 +68,33 @@ export const SLINGER_DEF: AnimGraphDef = {
 export const SLINGER: AnimGraph = compile(SLINGER_DEF)
 export const SLINGER_CLIPS = ['climb_out', 'idle', 'look', 'draw', 'throw', 'reload', 'die_front', 'die_back', 'hit_front', 'hit_back'] as const
 export const SLINGER_GAITS = ['walk', 'run', 'brake', 'back_off', 'turn_l', 'turn_r'] as const
+
+/** The Moundjaw: on top of the shared ones it goes under the earth and comes up again. `bulge` is its warning and always
+ *  runs out into the snap and its four seconds in the open; `surface` is up without a strike (hit, or no soft earth ahead). */
+export const MOUNDJAW_DEF: AnimGraphDef = {
+  name: 'siege-moundjaw', entry: 'climb_out', terminal: ['die_front', 'die_back'],
+  states: [
+    { name: 'climb_out', mode: 'once' },
+    { name: 'idle' }, { name: 'look' }, { name: 'turn_l' }, { name: 'turn_r' },
+    { name: 'walk' }, { name: 'run' }, { name: 'brake', exit: [BRAKE_S, 1e9] },
+    { name: 'dig_in', mode: 'once' }, { name: 'under' }, { name: 'bulge', mode: 'once' }, { name: 'burst_snap', mode: 'once' }, { name: 'lie_open', mode: 'once' }, { name: 'surface', mode: 'once' },
+    { name: 'die_front', mode: 'once' }, { name: 'die_back', mode: 'once' },
+  ],
+  edges: [
+    { from: 'climb_out', to: 'idle', fade: 0.1 },
+    { from: 'idle', to: 'turn_l', fade: 0.1 }, { from: 'turn_l', to: 'idle', fade: 0.15 },
+    { from: 'idle', to: 'turn_r', fade: 0.1 }, { from: 'turn_r', to: 'idle', fade: 0.15 },
+    { from: 'idle', to: 'walk', fade: 0.1 }, { from: 'turn_l', to: 'walk', fade: 0.1 }, { from: 'turn_r', to: 'walk', fade: 0.1 },
+    { from: 'walk', to: 'run', fade: 0.15 },
+    { from: 'run', to: 'brake', fade: 0.08 }, { from: 'walk', to: 'brake', fade: 0.1 },
+    { from: 'brake', to: 'walk', fade: 0.12 }, { from: 'brake', to: 'idle', fade: 0.16 },
+    { from: 'idle', to: 'look', fade: 0.2 }, { from: 'look', to: 'idle', fade: 0.2 },
+    { from: 'idle', to: 'dig_in', fade: 0.08 }, { from: 'turn_l', to: 'dig_in', fade: 0.08 }, { from: 'turn_r', to: 'dig_in', fade: 0.08 }, { from: 'brake', to: 'dig_in', fade: 0.1 }, { from: 'lie_open', to: 'dig_in', fade: 0.08 },
+    { from: 'dig_in', to: 'under', fade: 0.01 }, { from: 'under', to: 'bulge', fade: 0.01 }, { from: 'bulge', to: 'burst_snap', fade: 0.01 }, { from: 'burst_snap', to: 'lie_open', fade: 0.01 }, { from: 'lie_open', to: 'idle', fade: 0.1 },
+    { from: 'under', to: 'surface', fade: 0.01 }, { from: 'surface', to: 'idle', fade: 0.1 },
+    { from: '*', to: 'die_front', fade: 0.1 }, { from: '*', to: 'die_back', fade: 0.1 },
+  ],
+}
+export const MOUNDJAW: AnimGraph = compile(MOUNDJAW_DEF)
+export const MOUNDJAW_CLIPS = ['climb_out', 'idle', 'look', 'dig_in', 'under', 'bulge', 'burst_snap', 'lie_open', 'surface', 'die_front', 'die_back', 'hit_front', 'hit_back'] as const
+export const MOUNDJAW_GAITS = ['walk', 'run', 'brake', 'turn_l', 'turn_r'] as const

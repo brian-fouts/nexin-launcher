@@ -9,7 +9,7 @@ import { AnimFsm, type AnimGraph } from './animGraph'
 
 export type ClipData = { dur: number; loop?: boolean; ch: number[]; steps?: number[][]; tuck?: number[]; fold?: number[][]; shake?: number }
 type GaitData = { ch: number[]; n: number; on: number[]; len: number; lift: number; feet: number[][] }
-export type CreatureClips = { channels: string[]; rig: { bones: string[]; parent: number[]; rest: number[]; coxa: number; femur: number; tibia: number; legs: string[]; foot: number[][]; fold: number[][]; fallen: number[][] }; hole: number; gaits: Record<string, GaitData>; clips: Record<string, ClipData> }
+export type CreatureClips = { channels: string[]; rig: { bones: string[]; parent: number[]; rest: number[]; coxa: number; femur: number; tibia: number; /** each leg's size, where they differ */ scale?: number[]; legs: string[]; foot: number[][]; fold: number[][]; fallen: number[][] }; hole: number; gaits: Record<string, GaitData>; clips: Record<string, ClipData> }
 
 export const TAU = Math.PI * 2
 export const wrap = (a: number) => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI }
@@ -24,6 +24,8 @@ export type CreatureKind = {
   channels: number
   /** how many legs, the bone the first begins at (three bones a leg), the first leg that hangs on the rear (bone 2) */
   legs: number; leg0: number; rearLeg: number
+  /** how much higher than the others each foot swings, where they differ */
+  high?: readonly number[]
   /** the two halves of a walk: which one each foot steps with */
   group: readonly number[]
   /** per leg, which way round its hip is toward the body's middle line: 1 or -1 */
@@ -44,6 +46,8 @@ export type CreatureKind = {
   held: readonly string[]; aim?: Readonly<Record<string, number>>
   /** the clips' hit, doubled while it stands: nothing else moves then */
   hard: number
+  /** dead, its legs are drawn in to the belly (it lies on its side), not crumpled on the floor beside it */
+  curls?: boolean
   /** m a dead one goes down into the dust, and s after which it hits the ground */
   sink: number; drop: number
 }
@@ -53,6 +57,8 @@ export const STAND = 0.3
 export const TURN = 11, TURN_AT = 0.3
 /** m: a standing foot this far from its place steps back to it */
 const TIDY = 0.06
+/** m/s a foot that comes late may still go up or down */
+const RISE = 2.5
 const A_MAX = 60
 // where the shared curves are in a clip's row; a kind's own follow
 export const BX = 0, BY = 1, BZ = 2, BP = 3, BW = 4, BR = 5, RP = 6, RY = 7, HP = 8, HY = 9, HR = 10
@@ -60,12 +66,12 @@ export const BX = 0, BY = 1, BZ = 2, BP = 3, BW = 4, BR = 5, RP = 6, RY = 7, HP 
 export const ROOT = 0, BODY = 1, REAR = 2, HEAD = 3
 
 /** everything worked out once from the clip file */
-export type CreatureRig = { kind: CreatureKind; clips: CreatureClips; n: number; rest: Float64Array; legs: { out: [number, number]; frames: Float64Array }[]; reach: number }
+export type CreatureRig = { kind: CreatureKind; clips: CreatureClips; n: number; rest: Float64Array; legs: { out: [number, number]; frames: Float64Array; size: number }[]; reach: number }
 export function makeRig(clips: CreatureClips, kind: CreatureKind): CreatureRig {
   const LEGS = kind.legs, LEG0 = kind.leg0, rest = Float64Array.from(clips.rig.rest), legs = []
   for (let l = 0; l < LEGS; l++) {
     const b = (LEG0 + l * 3) * 3, f = clips.rig.foot[l], h = [rest[b], rest[b + 1], rest[b + 2]], k = Math.hypot(f[0] - h[0], f[2] - h[2])
-    legs.push({ out: [(f[0] - h[0]) / k, (f[2] - h[2]) / k] as [number, number], frames: new Float64Array(27) })
+    legs.push({ out: [(f[0] - h[0]) / k, (f[2] - h[2]) / k] as [number, number], frames: new Float64Array(27), size: clips.rig.scale?.[l] ?? 1 })
   }
   const rig = { kind, clips, n: clips.rig.bones.length, rest, legs, reach: clips.rig.femur + clips.rig.tibia }
   // the three segments' own frames in the rest pose, from the same solver that poses them
@@ -80,23 +86,23 @@ export function makeRig(clips: CreatureClips, kind: CreatureKind): CreatureRig {
 // ---- one leg: coxa end, knee and the three segments' frames (direction, side, their cross; rows)
 const SEG = new Float64Array(27), JOINT = new Float64Array(6)
 let strain = 0 // the last leg's length over its reach
-function solve(rig: CreatureRig, _l: number, hx: number, hy: number, hz: number, fx: number, fy: number, fz: number, ux: number, uy: number, uz: number, ox: number, oy: number, oz: number): void {
-  const R = rig.clips.rig
+function solve(rig: CreatureRig, leg: number, hx: number, hy: number, hz: number, fx: number, fy: number, fz: number, ux: number, uy: number, uz: number, ox: number, oy: number, oz: number): void {
+  const size = rig.legs[leg].size, coxa = rig.clips.rig.coxa * size, femur = rig.clips.rig.femur * size, tibia = rig.clips.rig.tibia * size, reach = rig.reach * size
   let dx = fx - hx, dy = fy - hy, dz = fz - hz
   // outward in the body's own floor, leaning to the rest direction so a foot right under the hip has one too
   let k = dx * ux + dy * uy + dz * uz, ax = dx - ux * k + ox * 0.03, ay = dy - uy * k + oy * 0.03, az = dz - uz * k + oz * 0.03
   let l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l
   const sx = ay * uz - az * uy, sy = az * ux - ax * uz, sz = ax * uy - ay * ux // the leg's hinge
-  const cx = hx + ax * R.coxa * 0.94 + ux * R.coxa * 0.34, cy = hy + ay * R.coxa * 0.94 + uy * R.coxa * 0.34, cz = hz + az * R.coxa * 0.94 + uz * R.coxa * 0.34
+  const cx = hx + ax * coxa * 0.94 + ux * coxa * 0.34, cy = hy + ay * coxa * 0.94 + uy * coxa * 0.34, cz = hz + az * coxa * 0.94 + uz * coxa * 0.34
   dx = fx - cx; dy = fy - cy; dz = fz - cz
   k = dx * sx + dy * sy + dz * sz; dx -= k * sx; dy -= k * sy; dz -= k * sz
-  l = Math.hypot(dx, dy, dz) || 1e-6; strain = l / rig.reach
-  const L = clamp(l, Math.abs(R.tibia - R.femur) * 1.08, rig.reach * 0.998); dx /= l; dy /= l; dz /= l
-  const ca = (R.femur * R.femur + L * L - R.tibia * R.tibia) / (2 * R.femur * L), sa = Math.sqrt(Math.max(0, 1 - ca * ca))
+  l = Math.hypot(dx, dy, dz) || 1e-6; strain = l / reach
+  const L = clamp(l, Math.abs(tibia - femur) * 1.08, reach * 0.998); dx /= l; dy /= l; dz /= l
+  const ca = (femur * femur + L * L - tibia * tibia) / (2 * femur * L), sa = Math.sqrt(Math.max(0, 1 - ca * ca))
   // up in the leg's plane, square to hip-foot: the knee's side
   let nx = sy * dz - sz * dy, ny = sz * dx - sx * dz, nz = sx * dy - sy * dx
   if (nx * (ux + ax) + ny * (uy + ay) + nz * (uz + az) < 0) { nx = -nx; ny = -ny; nz = -nz }
-  const kx = cx + (dx * ca + nx * sa) * R.femur, ky = cy + (dy * ca + ny * sa) * R.femur, kz = cz + (dz * ca + nz * sa) * R.femur
+  const kx = cx + (dx * ca + nx * sa) * femur, ky = cy + (dy * ca + ny * sa) * femur, kz = cz + (dz * ca + nz * sa) * femur
   const ex = cx + dx * L, ey = cy + dy * L, ez = cz + dz * L
   JOINT[0] = cx; JOINT[1] = cy; JOINT[2] = cz; JOINT[3] = kx; JOINT[4] = ky; JOINT[5] = kz
   seg(0, cx - hx, cy - hy, cz - hz, sx, sy, sz); seg(9, kx - cx, ky - cy, kz - cz, sx, sy, sz); seg(18, ex - kx, ey - ky, ez - kz, sx, sy, sz)
@@ -124,7 +130,7 @@ export function euler(pitch: number, yaw: number, roll: number, m: Float64Array)
 /** A part on a spring: it lags behind, and swings past once. */
 export class Spring { x = 0; v = 0; step(to: number, dt: number, w: number, z: number, push = 0): number { this.v += (w * w * (to - this.x) - 2 * z * w * this.v + push) * dt; this.x += this.v * dt; return this.x } reset(x = 0): void { this.x = x; this.v = 0 } }
 
-export type CreatureOrders = { /** it searches: it lost whom it saw */ look?: boolean; /** it eats at a building */ gnaw?: boolean }
+export type CreatureOrders = { /** it searches: it lost whom it saw */ look?: boolean; /** it eats at a building */ gnaw?: boolean; /** it goes, or stays, under the earth */ under?: boolean }
 const NONE: CreatureOrders = {}
 
 /** The moving itself. A kind adds what hangs loose on it (`loose`) and, if it must, another choice of state (`goal`). */
@@ -167,6 +173,11 @@ export abstract class CreatureMotion {
   get state(): string { return this.graph.names[this.fsm.s] }
   /** the strike's moment has come: the pincers shut, the lump leaves */
   get struck(): boolean { return this.state === this.kind.strike[1] && this.t >= this.kind.at }
+
+  /** nothing of it is above the ground now */
+  get below(): boolean { return false }
+  protected get clock(): number { return this.now }
+  protected begin(): void { this.enter() }
 
   /** Stands at a place at once (first seen). */
   reset(x: number, z: number, yaw: number): void {
@@ -253,18 +264,19 @@ export abstract class CreatureMotion {
   private feet(dt: number, gait: boolean, beat: number): void {
     const C = this.rig.clips, K = this.kind, LEGS = K.legs, s = this.state, clip = C.clips[s], W = C.gaits[s === 'run' ? 'walk' : gait ? s : 'walk'], Q = C.gaits.run, run = this.run
     const len = W.len + (Q.len - W.len) * run, lift = W.lift + (Q.lift - W.lift) * run
-    if (clip?.fold) { for (let l = 0; l < LEGS; l++) { const [a, b] = clip.fold[l]; this.tuck[l] = Math.max(this.tuck[l], smooth(this.t, a, b)); if (this.tuck[l] > 0) this.planted[l] = 0 } return }
+    if (clip?.fold && !clip.steps?.length) { for (let l = 0; l < LEGS; l++) { const [a, b] = clip.fold[l]; this.tuck[l] = Math.max(this.tuck[l], smooth(this.t, a, b)); if (this.tuck[l] > 0) this.planted[l] = 0 } return }
     if (clip?.steps) { // the clip's own steps, on the ground where it began
       const c = Math.cos(this.clipYaw), n = Math.sin(this.clipYaw)
       for (let i = 0; i < clip.steps.length; i++) {
         const q: number[] = clip.steps[i], l = q[0], t0 = q[1], t1 = q[2]
-        if (this.t < t0 || this.stepAt[l] >= i) continue
+        if (this.t < t0 || this.stepAt[l] >= i || (clip.fold && this.t >= clip.fold[l][0])) continue
         this.stepAt[l] = i
         if (this.tuck[l] > 0.01) { this.fx[l] = this.seen[l * 3]; this.fy[l] = this.seen[l * 3 + 1]; this.fz[l] = this.seen[l * 3 + 2]; this.tuck[l] = 0 } // from where it is drawn in to the rim
         this.lift(l, Math.max(0.02, t1 - this.t), q[6])
       }
       for (let l = 0; l < LEGS; l++) {
         const i = this.stepAt[l]
+        if (clip.fold && this.t >= clip.fold[l][0]) { this.tuck[l] = Math.max(this.tuck[l], smooth(this.t, ...(clip.fold[l] as [number, number]))); this.planted[l] = 0; continue } // stepped, and now drawn in
         if (i < 0 || this.planted[l]) continue
         const q: number[] = clip.steps[i]; this.swing(l, dt, this.clipX + q[3] * c + q[5] * n, q[4], this.clipZ - q[3] * n + q[5] * c, false)
       }
@@ -295,7 +307,7 @@ export abstract class CreatureMotion {
       }
     }
   }
-  private lift(l: number, dur: number, high: number): void { this.planted[l] = 0; this.u[l] = 0; this.d[l] = dur; this.lx[l] = this.fx[l]; this.ly[l] = this.fy[l]; this.lz[l] = this.fz[l]; this.up[l] = high }
+  private lift(l: number, dur: number, high: number): void { this.planted[l] = 0; this.u[l] = 0; this.d[l] = dur; this.lx[l] = this.fx[l]; this.ly[l] = this.fy[l]; this.lz[l] = this.fz[l]; this.up[l] = high * (this.kind.high?.[l] ?? 1) }
   /** where (x, z) lies for leg `l`: HIP[0] rad off its rest direction (above 0: toward the body's middle line), HIP[1] m from its hip; the answer: is it in the oval? */
   private seenFromHip(l: number, x: number, z: number): boolean {
     const K = this.kind, c = Math.cos(this.yaw), n = Math.sin(this.yaw), wx = x - this.x, wz = z - this.z, bx = wx * c - wz * n, bz = wx * n + wz * c, b = (K.leg0 + l * 3) * 3, o = this.rig.legs[l].out
@@ -310,14 +322,15 @@ export abstract class CreatureMotion {
     let x = this.lx[l] + (tx - this.lx[l]) * k, z = this.lz[l] + (tz - this.lz[l]) * k
     if (round) {
       this.seenFromHip(l, this.lx[l], this.lz[l]); const a0 = HIP[0], r0 = HIP[1]; this.seenFromHip(l, tx, tz)
-      const a1 = clamp(HIP[0], -K.legOut, K.legIn * 0.9), a = clamp(a0 + (a1 - a0) * k, -K.legOut - 0.1, K.legIn + 0.05) * K.inward[l], r = within(K, r0 + (HIP[1] - r0) * k)
+      const a1 = clamp(HIP[0], -K.legOut, K.legIn * 0.9), a = clamp(a0 + (a1 - a0) * k, -K.legOut - 0.1, K.legIn + 0.05) * K.inward[l], r = within(K, r0 + (HIP[1] - r0) * k, this.rig.legs[l].size)
       const o = this.rig.legs[l].out, b = (K.leg0 + l * 3) * 3, ca = Math.cos(a), sa = Math.sin(a), bx = this.rig.rest[b] + (o[0] * ca - o[1] * sa) * r, bz = this.rig.rest[b + 2] + (o[1] * ca + o[0] * sa) * r, c = Math.cos(this.yaw), n = Math.sin(this.yaw)
       x = this.x + bx * c + bz * n; z = this.z - bx * n + bz * c
     }
     const dx = x - this.fx[l], dz = z - this.fz[l], d = Math.hypot(dx, dz), most = K.footV(this.speed) * dt, q = d > most ? most / d : 1
     this.fx[l] += dx * q; this.fz[l] += dz * q
-    this.fy[l] = this.ly[l] + (ty - this.ly[l]) * k + (last && q === 1 ? 0 : Math.max(last ? 0.03 : 0, Math.sin(Math.PI * Math.min(1, u * 1.04)) * this.up[l]))
-    if (last && q === 1) { this.planted[l] = 1; this.fy[l] = ty; this.landed |= 1 << l }
+    const y = this.ly[l] + (ty - this.ly[l]) * k + (last && q === 1 ? 0 : Math.max(last ? 0.02 : 0, Math.sin(Math.PI * Math.min(1, u * 1.04)) * this.up[l]))
+    this.fy[l] = round ? this.fy[l] + (last ? clamp(y - this.fy[l], -RISE * dt, RISE * dt) : y - this.fy[l]) : y // a foot that comes late stays up a little longer, without a jump
+    if (last && q === 1 && (!round || this.fy[l] - ty < 0.012)) { this.planted[l] = 1; this.fy[l] = ty; this.landed |= 1 << l }
   }
 
   /** the kind's own parts: head, rear and whatever hangs on them, by `bone()`. `af`: m/s2 forward; `live`: 1, 0 once dead */
@@ -360,12 +373,12 @@ export abstract class CreatureMotion {
       const x = P[p * 3] + R[o] * hx + R[o + 1] * hy + R[o + 2] * hz, y = P[p * 3 + 1] + R[o + 3] * hx + R[o + 4] * hy + R[o + 5] * hz, z = P[p * 3 + 2] + R[o + 6] * hx + R[o + 7] * hy + R[o + 8] * hz
       let fx = this.fx[l], fy = this.fy[l], fz = this.fz[l]
       const k = this.tuck[l]
-      if (k > 1e-3 && this.dead) { // crumpled beside it, on the floor
+      if (k > 1e-3 && this.dead && !this.kind.curls) { // crumpled beside it, on the floor
         const q = rig.clips.rig.fallen[l], a = Math.atan2(R[11], R[17]), s = Math.sin(a), c = Math.cos(a), gx = P[3] + q[0] * c + q[1] * s, gz = P[5] - q[0] * s + q[1] * c
         fx += (gx - fx) * k; fy += (0.012 - fy) * k + Math.sin(Math.PI * k) * 0.07; fz += (gz - fz) * k
       } else if (k > 1e-3) { // drawn in under the body
-        const q = rig.clips.rig.fold[l], gx = P[3] + R[9] * q[0] + R[10] * q[1] + R[11] * q[2], gy = P[4] + R[12] * q[0] + R[13] * q[1] + R[14] * q[2], gz = P[5] + R[15] * q[0] + R[16] * q[1] + R[17] * q[2]
-        fx += (gx - fx) * k; fy += (gy - fy) * k + Math.sin(Math.PI * k) * 0.10; fz += (gz - fz) * k
+        const q = rig.clips.rig[this.dead ? 'fallen' : 'fold'][l], gx = P[3] + R[9] * q[0] + R[10] * q[1] + R[11] * q[2], gy = P[4] + R[12] * q[0] + R[13] * q[1] + R[14] * q[2], gz = P[5] + R[15] * q[0] + R[16] * q[1] + R[17] * q[2]
+        fx += (gx - fx) * k; fy += (Math.max(this.dead ? 0.015 : -9, gy) - fy) * k + Math.sin(Math.PI * k) * 0.10; fz += (gz - fz) * k
       }
       this.seen[l * 3] = fx; this.seen[l * 3 + 1] = fy; this.seen[l * 3 + 2] = fz
       const [qx, qz] = rig.legs[l].out
@@ -403,7 +416,7 @@ export abstract class CreatureMotion {
   }
 }
 const HIP = new Float64Array(2)
-const within = (K: CreatureKind, r: number) => r < K.near ? K.near : r > K.far ? K.far + K.soft * (1 - Math.exp((K.far - r) / K.soft)) : r
+const within = (K: CreatureKind, r: number, k: number) => { r /= k; return k * (r < K.near ? K.near : r > K.far ? K.far + K.soft * (1 - Math.exp((K.far - r) / K.soft)) : r) }
 /** R[to] = R[from] x m */
 function mul(R: Float64Array, from: number, m: Float64Array, to: number): void {
   const a = from * 9, b = to * 9

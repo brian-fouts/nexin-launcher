@@ -3,11 +3,11 @@
 // pressed. A whole pack is one patter, never one sound a leg, and small creatures share at most six voices.
 import { soundUrl } from './soundsLogic'
 
-export const NEST_CLIPS = { earth: ['nb_patter1', 'nb_patter2', 'nb_patter3'], steel: ['nb_steel1', 'nb_steel2', 'nb_steel3'], bite: ['nb_bite1', 'nb_bite2'], gnaw: ['nb_gnaw1', 'nb_gnaw2'], die: ['nb_die1', 'nb_die2'], stones: ['nb_stones1', 'nb_stones2'], heave: ['nb_heave1', 'nb_heave2'], splat: ['nb_splat1', 'nb_splat2', 'nb_splat3'] } as const
+export const NEST_CLIPS = { earth: ['nb_patter1', 'nb_patter2', 'nb_patter3'], steel: ['nb_steel1', 'nb_steel2', 'nb_steel3'], bite: ['nb_bite1', 'nb_bite2'], gnaw: ['nb_gnaw1', 'nb_gnaw2'], die: ['nb_die1', 'nb_die2'], stones: ['nb_stones1', 'nb_stones2'], heave: ['nb_heave1', 'nb_heave2'], splat: ['nb_splat1', 'nb_splat2', 'nb_splat3'], bulge: ['nb_bulge1', 'nb_bulge2'], breach: ['nb_breach1', 'nb_breach2'], scoop: ['nb_scoop1', 'nb_scoop2'] } as const
 /** each file's version, as in sounds.json (tested) */
-export const NEST_HASH: Record<string, string> = { nb_patter1: 'ebdef259', nb_patter2: '12a50402', nb_patter3: '02852bb6', nb_steel1: 'ea33f856', nb_steel2: 'fe0ad7c1', nb_steel3: '35b7a1c9', nb_bite1: '2b4645a9', nb_bite2: 'e803856e', nb_gnaw1: 'f77d6678', nb_gnaw2: '870f8109', nb_die1: '84a1b98b', nb_die2: '67a6888c', nb_stones1: '812143fb', nb_stones2: 'f62f0dba', nb_heave1: '51b52e4f', nb_heave2: 'd69e0942', nb_splat1: 'dba703de', nb_splat2: '35e451e4', nb_splat3: '485ca608' }
+export const NEST_HASH: Record<string, string> = { nb_patter1: 'ebdef259', nb_patter2: '12a50402', nb_patter3: '02852bb6', nb_steel1: 'ea33f856', nb_steel2: 'fe0ad7c1', nb_steel3: '35b7a1c9', nb_bite1: '2b4645a9', nb_bite2: 'e803856e', nb_gnaw1: 'f77d6678', nb_gnaw2: '870f8109', nb_die1: '84a1b98b', nb_die2: '67a6888c', nb_stones1: '812143fb', nb_stones2: 'f62f0dba', nb_heave1: '51b52e4f', nb_heave2: 'd69e0942', nb_splat1: 'dba703de', nb_splat2: '35e451e4', nb_splat3: '485ca608', nb_bulge1: '9489cfc0', nb_bulge2: 'c0ad019d', nb_breach1: '5208f0fe', nb_breach2: 'df872fc2', nb_scoop1: 'f28bedd3', nb_scoop2: '2974eff9' }
 export type NestSound = keyof typeof NEST_CLIPS
-export const NEST_VOL: Record<NestSound, number> = { earth: 0.34, steel: 0.30, bite: 0.55, gnaw: 0.42, die: 0.55, stones: 0.45, heave: 0.42, splat: 0.55 }
+export const NEST_VOL: Record<NestSound, number> = { earth: 0.34, steel: 0.30, bite: 0.55, gnaw: 0.42, die: 0.55, stones: 0.45, heave: 0.42, splat: 0.55, bulge: 0.62, breach: 0.7, scoop: 0.42 }
 /** voices small creatures share; s: the patter starts anew no faster than this, however many run */
 export const VOICES = 6, PATTER_S = 0.3
 
@@ -41,13 +41,15 @@ export class NestSounds {
   stones(dx: number, dz: number): void { this.play('stones', dx, dz) }
   heave(dx: number, dz: number): void { this.play('heave', dx, dz) }
   splat(dx: number, dz: number): void { this.play('splat', dx, dz) }
+  /** the earth over a Moundjaw: it lifts, breaks, is dug up (SiegeMounds.onEvent) */
+  mound(what: 'rumble' | 'burst' | 'dig', dx: number, dz: number): void { this.play(what === 'rumble' ? 'bulge' : what === 'burst' ? 'breach' : 'scoop', dx, dz) }
   update(dt: number): void { const p = this.patter.update(dt); if (p) this.play(p.kind, 0, 0, p.gain) }
   private play(k: NestSound, dx: number, dz: number, gain = 1): void {
     if (!this.on || document.hidden) return
     const names = NEST_CLIPS[k], f = this.files.get(names[this.n++ % names.length])
     this.playing = this.playing.filter((a) => !a.ended && !a.paused)
     if (!f || this.playing.length >= VOICES) return
-    const a = f.cloneNode() as HTMLAudioElement; a.volume = Math.min(1, NEST_VOL[k] * gain * Math.max(0, 1 - Math.hypot(dx, dz) / 20)); a.playbackRate = 0.94 + 0.1 * ((this.n * 0.618) % 1); a.preservesPitch = false
+    const a = f.cloneNode() as HTMLAudioElement; a.volume = Math.min(1, NEST_VOL[k] * gain * Math.max(0, 1 - Math.hypot(dx, dz) / 20)); a.playbackRate = k === 'bulge' ? 1 : 0.94 + 0.1 * ((this.n * 0.618) % 1); a.preservesPitch = false
     this.playing.push(a); void a.play()?.catch(() => undefined) // no sound server beside a local page: silent
   }
   dispose(): void { for (const a of this.playing) a.pause(); this.playing = []; this.files.clear(); this.on = false }

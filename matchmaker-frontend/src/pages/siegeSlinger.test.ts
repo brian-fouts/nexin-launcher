@@ -74,6 +74,10 @@ describe('the Slinger', () => {
     let seq = ''; play(m, 1, straight(4), () => { if (!seq.endsWith(m.state)) seq += ' ' + m.state }); expect(m.loaded, seq).toBe(false); expect(m.state).toBe('run'); m.strike()
     let drew = false; play(m, 0.6, still(), () => { drew ||= m.state === 'draw' }); expect(drew).toBe(false); play(m, 1.2, still()); expect(m.loaded).toBe(true); expect(m.held).toBeCloseTo(1); m.strike(); play(m, 0.3, still()); expect(m.state).toBe('draw')
   })
+  it('picks up its new lump well ahead of its head, not at its face', () => {
+    const m = made(); m.strike(); let low = 9, ahead = 0; play(m, 1.9, still(), () => { if (m.state === 'reload' && m.t > 0.3 && m.spot.y < low) { low = m.spot.y; ahead = m.spot.z } })
+    expect(low).toBeLessThan(0.36); expect(low).toBeGreaterThan(0.05); expect(ahead).toBeGreaterThan(0.62); expect(ahead).toBeLessThan(0.8)
+  })
   it('the lump leaves from above its back, about 2 m up at most', () => { const m = made(); m.strike(); play(m, 1.2, still(), () => { if (m.struck) { expect(m.spot.y).toBeGreaterThan(0.9); expect(m.spot.y).toBeLessThan(2.2) } }); expect(m.state).toBe('reload') })
   // the longer side of its outline as the camera sees it, lump and legs included; standing, at its longest
   const longest = (m: SlingerMotion) => {
