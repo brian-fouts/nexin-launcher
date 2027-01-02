@@ -143,6 +143,8 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > visibility. grenades will damage yourself and your allies if in range of the blast"
 - 2027-01-02, the larger map (after seeing the first plan):
   > "the map should not be symmetrical. each corner should offer something unique"
+  > "i said corners but it was just a callout about symetry. there shouldn't be any symetry in the map design. perhaps a
+  > balance so that all of something isn't just on 1 side of the map and not the other, but certainly not mirror images"
 - 2027-01-02, the repelling pulse:
   > "each player is able to hold 1 or 2 charges of a repelling pulse. heavies get 2, everyone else gets 1. this will fling
   > any enemy projectile away that is within its area of effect. when used effectively, this can basically kill an enemy
