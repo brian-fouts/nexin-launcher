@@ -316,20 +316,27 @@ class Pack:
             swaps = any(n and k in D.WEAPONS and D.WEAPONS[k].main and self.sells(k) for k, n in want.items())
             need = [a for a in ammo if not (want.get(AMMO[a]) == 0 or swaps and D.WEAPONS[AMMO[a]].main)]
             new, kg = [], self.loaded(need)
+            extra = self._rounds()  # `kg` is with the guns loaded: what goes into them isn't there to be left behind as well
             for k, n in want.items():
                 if k in D.ARMOUR and self.armour and D.ARMOUR[self.armour].n > D.ARMOUR[k].n:
                     continue  # he wears better
                 if not n and self.count(k):
-                    kg -= self.drops(k)
+                    kg -= self.drops(k) - extra.get(k, 0.0)
                     new.append(f"-{k}")
                 for _ in range(n - self.count(k) - need.count(k)):
-                    if self.sells(k) and kg + self.adds(k) <= self.j.limit:
-                        kg += self.adds(k)
+                    more = self.adds(k) + (sum(extra.values()) if k in D.WEAPONS and D.WEAPONS[k].main else 0.0)
+                    if self.sells(k) and kg + more <= self.j.limit + 1e-9:
+                        kg += more
                         new.append(k)
             if any(k[0] != "-" for k in new):
                 out.append((name, need + new))
                 of = group
         return out or ([("Ammo", ammo)] if ammo else [])
+
+    def _rounds(self) -> dict:
+        """For each large gun on him: how much of its spare ammo goes into it when it is loaded."""
+        guns = [self.guns[k] for k in self.carried]
+        return {g.key: g.w.spare_kg * min(g.w.magazine - g.ammo, g.spare) / g.w.magazine for g in guns if g.w.main and g.w.spare_kg and g.spare > 0}
 
     def missing(self) -> list:
         """The first of those."""

@@ -130,10 +130,12 @@ export class Pack {
       // no ammo for a gun that this replaces or leaves behind
       const swaps = Object.entries(want).some(([k, n]) => n > 0 && isGun(k) && WEAPONS[k].main && this.sells(k)), need = ammo.filter((a) => want[AMMO[a]] !== 0 && !(swaps && WEAPONS[AMMO[a]].main));
       const keys: string[] = []; let kg = this.auto === null ? this.kg : this.loaded(need);
+      // `kg` is with the guns loaded: what goes into them isn't there to be left behind as well
+      const extra = (k?: string): number => this.auto === null ? 0 : this.guns.reduce((s, g) => { const w = weaponOf(g[0]); return w.main && w.spare_kg && g[2] > 0 && (k === undefined || gunOf(g[0]) === k) ? s + (w.spare_kg * Math.min(w.magazine - g[1], g[2])) / w.magazine : s; }, 0);
       for (const [k, n] of Object.entries(want)) {
         if (isArmour(k) && this.armour && ARMOUR[this.armour].n > ARMOUR[k].n) continue;
-        if (!n && this.count(k)) { kg -= this.drops(k); keys.push(`-${k}`); }
-        for (let i = this.count(k) + need.filter((a) => a === k).length; i < n; i++) if (this.sells(k) && kg + this.adds(k) <= this.j.limit + 1e-9) { kg += this.adds(k); keys.push(k); }
+        if (!n && this.count(k)) { kg -= this.drops(k) - extra(k); keys.push(`-${k}`); }
+        for (let i = this.count(k) + need.filter((a) => a === k).length; i < n; i++) { const more = this.adds(k) + (isGun(k) && WEAPONS[k].main ? extra() : 0); if (this.sells(k) && kg + more <= this.j.limit + 1e-9) { kg += more; keys.push(k); } }
       }
       if (keys.some((k) => k[0] !== "-")) { out.push(offer(name, [...need, ...keys])); of = group; }
     }

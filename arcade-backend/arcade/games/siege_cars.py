@@ -35,7 +35,7 @@ class Car:
         self.hurt_by: dict = {}  # soldier -> health he took from it
         self.work: dict = {}  # soldier -> steps he worked on it, one of the two who count
         self.hands = (-1, 0)  # the last step somebody worked on it, and how many
-        self.ours = 0  # the last step one of its own team did
+        self.ours = 0  # the last step one of its own team worked on it, or an engineer of theirs was near
         self.mended = (-1, 0.0)
         self.ran: dict = {}  # number -> the step it last ran him over
         self.last = None  # who steered it last
@@ -199,7 +199,7 @@ class Cars:
             return
         if c.team in mates:
             c.ours = now
-        elif now - c.ours > D.TICK:
+        elif now - c.ours > D.CAR_LEFT_S * D.TICK:
             c.team, c.ours = s.team, now
         n = c.hands[1] if c.hands[0] == now else 0
         c.hands = now, n + 1
@@ -287,6 +287,9 @@ class Cars:
             self._carry(c)
             self._meet(c)
             c.trail.append((c.x, c.y, c.a))
+            if c.done < 1 and any(s.alive and s.j.builds and s.team in f.friends(c.team) and math.hypot(s.x - c.x, s.y - c.y) <= D.CAR_LEFT_M
+                                  for s in f.soldiers.values()):
+                c.ours = f.steps
             if not c.crew and (f.steps + c.id) % D.TICK == 0 and not any(s.team == c.team for s in f.soldiers.values()):
                 c.team = NOBODY
         self.squares = {}

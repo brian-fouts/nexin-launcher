@@ -276,6 +276,7 @@ VEHICLES = {"car": Vehicle(1, "Armoured car", 800, 45, 28, 600, 150, 2.3, 1.1, (
 RAN_OVER = 16  # the number of that weapon, for the news of a kill
 CARS_MAX, CARS_TEAM = 4, 1  # in a match, and of one team
 CAR_PAY = 200  # one press puts in so much at most
+CAR_LEFT_M, CAR_LEFT_S = 10.0, 10  # an unfinished one is anybody's once no engineer of its team was so near for so long
 CAR_REACH, CAR_DOOR, CAR_STEPS = 2.0, 1.5, 15  # m from its side: to work on it or pay for it, and to get in; steps from one seat to another, or out again
 BUMP_V, BUMP_STEPS = 4.0, 30
 ON_CAR = 0.25  # what is left of a bullet or a plasma shot; rockets and blasts do as much as to what engineers build

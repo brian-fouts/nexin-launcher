@@ -116,8 +116,13 @@ def test_others_finish_it_for_themselves_or_shoot_it_to_pieces():
     (c,) = g.field.cars.all
     hold(g, "p1", D.HEAL, 0.0, 30)
     assert c.team == s.team
+    s.x = c.x + 9  # he takes a rest, or chases somebody off: it stays theirs
+    hold(g, "p2", D.HEAL, 0.0, 15 * D.TICK)
+    assert c.team == s.team
     s.x, s.y = 20, 50
-    hold(g, "p2", D.HEAL, 0.0, 60)
+    hold(g, "p2", D.HEAL, 0.0, 9 * D.TICK)
+    assert c.team == s.team
+    hold(g, "p2", D.HEAL, 0.0, 2 * D.TICK)
     assert c.team == thief.team
     g.field.cars.harm(c, 1000, s, D.WEAPONS["rifle"], 0.0)
     g.step(D.DT)

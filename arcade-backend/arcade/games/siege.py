@@ -241,7 +241,7 @@ class Game(BaseGame):
                         p.put(k[1:])
                 else:
                     p.buy(k)
-            if len(keys) > 1:
+            if isinstance(what, list):
                 p.load()  # as it was weighed: rounds in a gun weigh nothing
         elif act == "fill":
             p.fill()

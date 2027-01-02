@@ -1,7 +1,9 @@
 """Nexin Siege, plan steps 4 and 6b: money, the shop, carried weight, classes, ammo that costs money and energy guns with their core
 (docs/arcade/nexin-siege-balance.md 4 to 6 and its last section)."""
 import asyncio
+import copy
 import json
+import random
 
 import pytest
 from prometheus_client import REGISTRY
@@ -289,6 +291,40 @@ def test_what_you_leave_behind_does_not_come_back_by_itself():
     s.spare = 30
     assert s.pack.lacks() == [] or s.pack.weight() and (s.stow() or s.pack.lacks() == ["ammo-rifle"] * 2)
     assert g.shop(s, "buy", "grenade") and s.grenades == 1
+
+
+def test_no_set_puts_him_over_his_limit():
+    """Bought as the shop does it, from every kind of pack: guns half empty, spares gone, plate on."""
+    g, tried = game(1), 0
+    s = g.soldiers["p1"]
+    for seed in range(12):
+        r = random.Random(seed)
+        for i in range(400):
+            if i % 40 == 0:
+                s.pack = Pack(r.choice(list(D.JOBS)))
+            p = s.pack
+            p.money = 5000.0
+            keys = [k for k in (*D.WEAPONS, *D.ARMOUR, *AMMO, *D.ITEMS, *D.BUILDS) if p.sells(k)]
+            r.choice((p.buy, p.buy, p.take, p.put))(r.choice([*keys, *p.carried]))
+            for q in (p.guns[k] for k in p.carried):
+                q.ammo = r.choice((q.ammo, 0, q.w.magazine))
+                q.spare = r.choice((q.spare, min(q.spare, q.w.magazine)))
+            if p.loaded() > p.j.limit:
+                continue
+            for name, keys in p.offers():
+                s.pack = copy.deepcopy(p)
+                s.dress()
+                g.shop(s, "buy", keys)
+                assert s.pack.weight() <= s.pack.j.limit + 1e-6, (p.job, name, keys, p.told())
+                tried += 1
+            s.pack = p
+    assert tried > 1000
+    s.pack = p = Pack("heavy")  # one thing in the set: it is loaded all the same
+    p.money, p.guns["hmg"].ammo, p.guns["hmg"].spare = 5000.0, 0, 80
+    s.dress()
+    before = p.loaded()
+    g.shop(s, "buy", ["medkit"])
+    assert p.weight() == pytest.approx(before + D.ITEMS["medkit"].kg) and p.guns["hmg"].ammo == 80
 
 
 def test_a_set_keeps_to_what_you_left_behind_and_only_buying_more_lifts_it():

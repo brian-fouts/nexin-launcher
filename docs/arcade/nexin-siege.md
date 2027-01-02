@@ -775,7 +775,7 @@ None of these holds up the first steps.
 | 29 | **Ammo and your weight limit** | ammo bought by itself never puts you over your limit, except one magazine when all your guns are empty | when he has played |
 | 30 | **The sniper and the submachine gun** | the ready-made set leaves the submachine gun behind, since both with the core are too heavy. It stays yours | when he has played |
 | 31 | **The key of the workshop and the car** | V starts a car, pays, gets in and gets out; Q changes the seat. One press pays 200 | when he has played |
-| 32 | **Whose car an empty one is** | anybody's. It belongs to who sits in it, an unfinished one to who builds it once its own team has left it for a second | when he has played |
+| 32 | **Whose car an empty one is** | anybody's. It belongs to who sits in it, an unfinished one to who builds it once no engineer of its own team was within 10 m of it for 10 s (*default*) | when he has played |
 | 33 | **Bots and cars** | bots never build or ride one. They walk round cars, jump out of a fast one's way and shoot at cars with people in them | when he has played |
 | 34 | **A driver's connection drops** | his seat is empty at once and he stands beside the car | when he has played |
 | 35 | **Shots of team-mates and your own car** | fly through it | when he has played |
