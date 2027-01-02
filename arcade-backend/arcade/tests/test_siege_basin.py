@@ -240,3 +240,38 @@ def test_a_match_starts_on_it():
     g.begin()
     assert all(M.is_haven(s.x, s.y) for s in g.soldiers.values())
     assert json.loads(json.dumps(g.static()))["map"] == basin.ID
+
+
+# ------------------------------------------------------------------ the tools, for other maps than this one
+def plain(n, **more):
+    """An empty map of this size with one hut, rocks, and no safe area."""
+    s = basin.Sheet(n)
+    hut = {"id": "hut", "at": (n // 2, n // 2), "plan": ["#====####", "#.......#", "#.......#", "=.......=", "=.......=", "=.......=", "=.......=", "k.......k", "#.......#", "####====#"], "props": []}
+    s.base(hut)
+    low = lambda x, y: (4.5, 3.0, [(1.1, 0), (0.75, 0)]) if x < n // 2 else (basin.COVER, basin.PASS, basin.BOULDERS)  # noqa: E731
+    s.rocks_between(basin.gaps(hut), roads=[[(0, 10), (n, 10)]], gear=[], shoulders=[], ridge=[], twin=False, style=low)
+    x, y = hut["at"]
+    starts = [[i + 0.5, j + 0.5] for j in range(n) for i in range(n) if s.c[j * n + i] == OPEN and not s.floor[j * n + i]][::7]
+    return {"id": "plain", "name": "Plain", "size": n, "landscape": 28, "safe_areas": False, "cells": siege_map.pack(WALL if c == KERB else c for c in s.c),
+            "kerbs": [[i % n, i // n] for i, c in enumerate(s.c) if c == KERB], "floors": siege_map.pack(s.floor), "props": s.props, "rocks": s.rocks,
+            "bases": [{"id": "hut", "x": x, "y": y, "w": 9, "h": 10, "middle": [x + 4, y + 4], "doors": basin.gaps(hut)}], "safe": [], "starts": starts,
+            "places": [[x + 4, y + 4]], "mode": {"kind": "flags"}, **more}
+
+
+def test_a_map_of_another_size_without_safe_areas():
+    m = SiegeMap(plain(60))
+    assert m.size == 60 and problems(m) == [] and not m.has_safe and siege_map.load(basin.ID).has_safe
+    c = Check(m)
+    assert max(c.cover[y * 60 + x] for x, y in c.free if not m.floor_at(x, y)) < 6.5
+    assert all(m.at(x, 10) == OPEN for x in range(60))  # the road stays free
+    assert not any(tall for x, _, _, tall in m.rocks if x < 30) and any(tall for x, _, _, tall in m.rocks if x > 30)  # each side its own stones
+    assert len(m.rocks) == len({(x, y) for x, y, _, _ in m.rocks})
+
+
+@pytest.mark.parametrize("more, says", [
+    ({"safe_areas": True}, "outside the safe areas"),
+    ({"safe": [[2, 2, 12, 10]]}, "says it has none"),
+    ({"starts": [[2.5, 10.5]]}, "fewer than 100 starting places"),
+])
+def test_safe_areas_are_a_setting_of_the_map(more, says):
+    assert any(says in p for p in problems(SiegeMap(plain(60, **more))))

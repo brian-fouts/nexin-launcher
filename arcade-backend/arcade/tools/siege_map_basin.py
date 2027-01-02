@@ -5,6 +5,7 @@ The bases are drawn below in the art kit's letters (siegeKitGeometry.ts): '#' wa
 ' ' open ground, and 'k' for a kerb: where a wall that runs north to south goes on past a doorway, its first cell south of the doorstep is only
 0.3 m high, or the wall would hide whoever stands in the doorway. Furniture is listed beside each. The rocks between them are placed by rule: wherever cover is too far away, and never on
 a road, in front of a doorway or so close to something that a car can't pass."""
+import heapq
 import json
 import math
 import random
@@ -186,17 +187,19 @@ def mirrored(pad, a, b, w, h) -> list:
 
 
 class Sheet:
-    def __init__(self):
-        self.c, self.floor = bytearray(N * N), bytearray(N * N)
+    """An empty map of `n` x `n` cells, to put things on."""
+    def __init__(self, n: int = N):
+        self.n = n
+        self.c, self.floor = bytearray(self.n * self.n), bytearray(self.n * self.n)
         self.props, self.rocks, self.keep = [], [], set()  # keep: nothing is put there
 
     def prop(self, kind, x, y):
         w, h = PROPS[kind]
         for j in range(y, y + h):
             for i in range(x, x + w):
-                if self.c[j * N + i] != OPEN:
+                if self.c[j * self.n + i] != OPEN:
                     raise SystemExit(f"the {kind} at {x}, {y} doesn't fit")
-                self.c[j * N + i] = LOW
+                self.c[j * self.n + i] = LOW
         self.props.append([kind, x, y])
 
     def base(self, b):
@@ -206,7 +209,7 @@ class Sheet:
             if len(row) != len(plan[0]):
                 raise SystemExit(f"{b['id']}: row {y} is {len(row)} long, not {len(plan[0])}")
             for x, ch in enumerate(row):
-                i = (oy + y) * N + ox + x
+                i = (oy + y) * self.n + ox + x
                 self.c[i] = {"#": WALL, "=": SILL, "k": KERB}.get(ch, OPEN)
                 if ch in "#=k":  # what stands on a border takes the floor beside it
                     near = [plan[y + q][x + p] for q, p in ((1, 0), (0, 1), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -220,70 +223,81 @@ class Sheet:
     def pad(self, x, y):
         for j in range(y, y + 10):
             for i in range(x, x + 12):
-                self.floor[j * N + i] = 1
+                self.floor[j * self.n + i] = 1
         for kind, a, b in EDGE:
             self.prop(kind, *mirrored((x, y), a, b, *PROPS[kind])[:2])
 
-    def rocks_between(self, doors):
-        """Fills the open ground, always where cover is furthest away; and the same in the opposite corner if it fits there."""
-        keep = {(x, y) for y in range(N) for x in range(N) if self.floor[y * N + x]
-                or any(to_line(x + 0.5, y + 0.5, a, b) < ROAD for r in ROADS for a, b in zip(r, r[1:]))}
+    def rocks_between(self, doors, roads=ROADS, gear=GEAR, shoulders=None, ridge=None, clear=(), twin=True, style=None):
+        """Fills the open ground, always where cover is furthest away; and, if `twin`, the same in the opposite corner where it fits.
+        `clear`: cells that stay open. `style(x, y)`: what the ground round there looks like, as (cover no further than, room between two
+        things, boulders from the first choice to the last)."""
+        n = self.n
+        style = style or (lambda x, y: (COVER, PASS, BOULDERS))
+        if shoulders is None:
+            shoulders = [mirrored(pad, *rock)[:2] for pad in PADS for rock in SHOULDERS]
+        if ridge is None:
+            ridge = [c for x, y in RIDGE for c in ((x, y), (n - 1 - x, y), (x, n - 1 - y), (n - 1 - x, n - 1 - y))]
+        keep = {(x, y) for y in range(n) for x in range(n) if self.floor[y * n + x]
+                or any(to_line(x + 0.5, y + 0.5, a, b) < ROAD for r in roads for a, b in zip(r, r[1:]))} | set(clear)
         for x, y, w, h in doors:
             d = 5 if max(w, h) > 4 else 3
             keep |= {(i, j) for i in range(x - (d if w == 1 else 0), x + w + (d if w == 1 else 0))
                      for j in range(y - (d if h == 1 else 0), y + h + (d if h == 1 else 0))}
-        far = [99.0] * (N * N)
+        far = [99.0] * (n * n)
 
         def solid(cells):
             for x, y in cells:
-                for j in range(max(0, y - 12), min(N, y + 13)):
-                    for i in range(max(0, x - 12), min(N, x + 13)):
-                        far[j * N + i] = min(far[j * N + i], math.hypot(i - x, j - y))
-        solid((i % N, i // N) for i, c in enumerate(self.c) if c in (WALL, LOW))
+                for j in range(max(0, y - 12), min(n, y + 13)):
+                    for i in range(max(0, x - 12), min(n, x + 13)):
+                        far[j * n + i] = min(far[j * n + i], math.hypot(i - x, j - y))
+        solid((i % n, i // n) for i, c in enumerate(self.c) if c in (WALL, LOW))
 
-        def gear(kind, x, y):
+        def lay(kind, x, y):
             self.prop(kind, x, y)
             w, h = PROPS[kind]
             solid((i, j) for i in range(x, x + w) for j in range(y, y + h))
-        for kind, x, y in GEAR:
-            gear(kind, x, y)
-            x, y = N - PROPS[kind][0] - x, N - PROPS[kind][1] - y
-            if not self.floor[y * N + x]:  # no base there
-                gear(kind, x, y)
+        for kind, x, y in gear:
+            lay(kind, x, y)
+            x, y = n - PROPS[kind][0] - x, n - PROPS[kind][1] - y
+            if twin and not self.floor[y * n + x]:  # no base there
+                lay(kind, x, y)
 
         def put(x, y, r, tall, room=PASS + 1) -> bool:
             k = 0.5 if r in (2.5, 1.5, 0.75) else 1.0  # on the middle of a cell, or where four meet
             cells = [(i, j) for j in range(y - 3, y + 5) for i in range(x - 3, x + 5) if math.hypot(i + 0.5 - x - k, j + 0.5 - y - k) <= r]
-            if any(not (0 <= i < N and 0 <= j < N) or (i, j) in keep or far[j * N + i] < room for i, j in cells):
+            if any(not (0 <= i < n and 0 <= j < n) or (i, j) in keep or far[j * n + i] < room for i, j in cells):
                 return False
             for i, j in cells:
-                self.c[j * N + i] = WALL if tall else LOW
+                self.c[j * n + i] = WALL if tall else LOW
             self.rocks.append([x + k, y + k, r, tall])
             solid(cells)
             return True
-        for pad in PADS:
-            for rock in SHOULDERS:
-                x, y, _, _ = mirrored(pad, *rock)
-                if not put(x + 2, y + 2, 2.5, 1, 1):
-                    raise SystemExit(f"no room for the boulder at {x}, {y}")
-        for x, y in RIDGE:
-            for i, j in ((x, y), (N - 1 - x, y), (x, N - 1 - y), (N - 1 - x, N - 1 - y)):
-                put(i, j, 2.5, 1, 0)
-        spots = sorted(((x, y) for y in range(N) for x in range(N) if (x, y) not in keep), key=lambda c: dice(*c))
-        done: set = set()
-        while True:
-            x, y = max((c for c in spots if c not in done), key=lambda c: min(far[c[1] * N + c[0]], 9.0))
-            d = far[y * N + x]
-            if d - 0.5 <= COVER:
+        for x, y in shoulders:
+            if not put(x + 2, y + 2, 2.5, 1, 1):
+                raise SystemExit(f"no room for the boulder at {x}, {y}")
+        for x, y in ridge:
+            put(x, y, 2.5, 1, 0)
+        spots = sorted(((x, y) for y in range(n) for x in range(n) if (x, y) not in keep), key=lambda c: dice(*c))
+        # the emptiest first; things only ever come closer, so what the heap says of a spot is out of date in one direction only
+        empty = [(style(x, y)[0] - 9.0, i) for i, (x, y) in enumerate(spots)]
+        heapq.heapify(empty)
+        while empty:
+            was, i = heapq.heappop(empty)
+            x, y = spots[i]
+            (cover, room, boulders), d = style(x, y), far[y * n + x]
+            if cover - min(d, 9.0) > was:
+                heapq.heappush(empty, (cover - min(d, 9.0), i))
+                continue
+            if d - 0.5 <= cover:
                 break
-            first = 0 if d > 7 else int(dice(x, y, 1) * 3)
-            for r, tall in BOULDERS[first:]:
-                if put(x, y, r, tall):
-                    k = 1 if r in (2.5, 1.5, 0.75) else 2
-                    put(N - k - x, N - k - y, r, tall)
+            first = 0 if d > 7 else int(dice(x, y, 1) * min(3, len(boulders)))
+            for r, tall in boulders[first:]:
+                if put(x, y, r, tall, room + 1):
+                    if twin:
+                        k = 1 if r in (2.5, 1.5, 0.75) else 2
+                        put(n - k - x, n - k - y, r, tall)
+                    heapq.heappush(empty, (cover - min(far[y * n + x], 9.0), i))
                     break
-            else:
-                done.add((x, y))
 
 
 def gaps(b) -> list:

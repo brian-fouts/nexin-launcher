@@ -26,6 +26,7 @@ FOLDER = Path(__file__).parent
 MAPS = {"cinder-basin": "siege_map_cinder_basin.json"}  # what the selector lists; each passes `problems`
 YARDS = {"twin-ridge": "siege_map_twin_ridge.json"}  # a layout the engine is tested on: never offered
 DEFAULT = "cinder-basin"
+STARTS = 100  # at least, on a map without safe areas
 WAYS_KEPT, SQUARE, FLOOD_CELLS = 160, 4, 300  # 20 KB each; m; about 0.3 ms on a Pi
 FLOORS = ("", ".", ",", ";")  # open ground, grey, olive, rust (the art kit's letters)
 # the kit's furniture, all low cover: cells from west to east and north to south (siegeKitGeometry.ts PROP_SIZE)
@@ -49,6 +50,7 @@ class SiegeMap:
     def __init__(self, d: dict, hash_: str = ""):
         self.id, self.name, self.size, self.hash = d["id"], d["name"], d["size"], hash_
         self.landscape = d["landscape"]
+        self.has_safe = d.get("safe_areas", True)  # false: nobody comes to life in a safe area; `starts` are places all over the map
         self.bases, self.safe, self.starts, self.places = d["bases"], d["safe"], [tuple(p) for p in d["starts"]], d["places"]
         self.names = {b["id"]: (int(b["middle"][0]), int(b["middle"][1])) for b in self.bases}
         self.names.update({f"{b['id']} workshop": (int(b["workshop"][0]), int(b["workshop"][1])) for b in self.bases if "workshop" in b})
@@ -302,7 +304,12 @@ def problems(m: SiegeMap) -> list:
         for x, y, w, h in b["doors"]:
             if max(w, h) < 4 or any(m.at(i, j) not in (OPEN, SILL) for i in range(x, x + w) for j in range(y, y + h)):
                 out.append(f"{b['id']}: the door at {x}, {y} is narrower than 4 m")
-    if len(m.safe) < 1 or not m.starts or any(not m.is_haven(*p) for p in m.starts):
+    if not m.has_safe:
+        if m.safe:
+            out.append("a safe area on a map that says it has none")
+        if len(set(m.starts)) < STARTS:
+            out.append(f"fewer than {STARTS} starting places")
+    elif len(m.safe) < 1 or not m.starts or any(not m.is_haven(*p) for p in m.starts):
         out.append("a starting place outside the safe areas")
     if any(m.at(int(x), int(y)) not in (OPEN, SILL) for x, y in m.starts + [tuple(p) for p in m.places]):
         out.append("a starting place or an objective inside something solid")
