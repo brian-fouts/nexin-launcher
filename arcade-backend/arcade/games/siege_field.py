@@ -18,6 +18,8 @@ NOBODY: frozenset = frozenset()
 
 class Body:
     """Something alive: it stands in the grid, is seen by the same sight and is hit by the same shots, whoever moves it."""
+    built = False
+    told = None  # a creature: its row for the pages, as it writes it itself
     veiled = False  # invisible: whoever asks who is there asks Field.hides first
     found = NOBODY  # the teams whose sensors find it all the same
 
@@ -39,6 +41,9 @@ class Body:
 
     def act(self, field) -> None:
         """One step of something no player moves."""
+
+    def hit_by(self, by, damage: float) -> None:
+        """It lost so much health to this soldier, or to nobody's (None)."""
 
 
 class Soldier(Body):
@@ -170,6 +175,7 @@ class Field:
         self.air = Grid()  # the shots
         self.bodies: dict = {}  # number -> Body, soldiers included
         self.soldiers: dict = {}  # number -> Soldier
+        self.wild = 0  # how many of the bodies are no soldiers
         self.works = Works(self, keeps)  # turrets and barricades
         self.shots: list = []
         self.lobs: list = []  # grenades
@@ -181,6 +187,8 @@ class Field:
         self.glinted: list = []  # who could notice somebody invisible in the last one
         self.ids = 0
         self.respawn_s, self.starts = D.RESPAWN_S, m.starts
+        self.noise = None  # called with (x, y, m on foot that it is heard) for each shot and blow of a hammer, if somebody listens
+        self.supplies: list = []  # (x, y): where ammo can be bought besides the safe areas
         self.dropped = 0  # shots there was no room for (tech T6: none, ever)
 
     def next_id(self) -> int:
@@ -202,6 +210,8 @@ class Field:
         self.bodies[b.n] = b
         if isinstance(b, Soldier):
             self.soldiers[b.n] = b
+        else:
+            self.wild += 1
 
     def shots_max(self) -> int:
         return max(D.SHOTS_MAX, D.peak_shots(len(self.soldiers), len(self.works.all)))
@@ -222,8 +232,8 @@ class Field:
         return [p for p in mine if not any(o.alive and not o.veiled and abs(o.x - p[0]) < 1 and abs(o.y - p[1]) < 1 for o in self.soldiers.values())] or mine
 
     def remove(self, b: Body):
-        self.bodies.pop(b.n, None)
-        self.soldiers.pop(b.n, None)
+        if self.bodies.pop(b.n, None) is not None and self.soldiers.pop(b.n, None) is None:
+            self.wild -= 1
         b.alive = False
 
     # ---------------------------------------------------------------- one step
@@ -311,6 +321,8 @@ class Field:
         s.veiled = s.veil >= D.VEIL_STEPS
         if works and s.j.builds:
             self.works.work(s, who)
+            if self.noise is not None:
+                self.noise(s.x, s.y, D.HEARD_BUILDING)
         elif works:
             self._treat(s, who)
         if (s.spare, s.grenades) != had:
@@ -347,7 +359,7 @@ class Field:
                     self.fallen.append((o, s, w.n))
                 return
         for b in self.works.all.values():
-            if b.team not in mates and math.hypot(b.x - s.x, b.y - s.y) - b.r <= w.reach and before(b.x, b.y):
+            if b.team not in mates and b.alive and math.hypot(b.x - s.x, b.y - s.y) - b.r <= w.reach and before(b.x, b.y):
                 self.tell("clang", b.x, b.y)
                 self.works.harm(b, w.damage, s)
                 return
@@ -442,6 +454,8 @@ class Field:
             self.dropped += 1
             return
         q = Shot(self.next_id(), x, y, a, w, team, by, far)
+        if self.noise is not None and not pellet:
+            self.noise(x, y, D.HEARD_SHOT)
         q.p = pellet
         if not own:
             q.n = -1
@@ -474,7 +488,7 @@ class Field:
                     self.spent.append(q)
                     if q.w.blast:
                         self._boom(q, dead, who)
-                    elif type(who) is Built:
+                    elif who.built:
                         self._clang(q, who)
                     elif self._hurt(who, q):
                         dead.append((who, q.by, q.w.n))
@@ -508,7 +522,7 @@ class Field:
         """A shot that doesn't go off hits something built. Its own side's does nothing to it."""
         self.tell("clang", q.x, q.y)
         if b.team not in self.friends(q.team):
-            self.works.harm(b, q.w.damage * (1.0 if q.fresh else 0.7) * q.w.built, q.by)
+            self.works.harm(b, q.w.damage * (1.0 if q.fresh else 0.7) * (1.0 if b.place else q.w.built), q.by)
 
     def _on(self, q) -> bool:
         q.left -= 1
@@ -522,7 +536,7 @@ class Field:
         for s in bodies:
             if s.team in mates or not s.alive:
                 continue
-            sx, sy = s.was(past) if past and type(s) is not Built else (s.x, s.y)  # where it stood when who fired saw it
+            sx, sy = s.was(past) if past and not s.built else (s.x, s.y)  # where it stood when who fired saw it
             fx, fy, r = sx - x0, sy - y0, s.r + D.SHOT_R
             t = (fx * dx + fy * dy) / ll if ll else 0.0
             t = 0.0 if t < 0 else 1.0 if t > 1 else t
@@ -554,6 +568,8 @@ class Field:
                 s.wound += damage
                 if by is not None:
                     s.harm[by.n] = s.harm.get(by.n, 0.0) + min(damage, s.hp)
+        else:
+            s.hit_by(by, min(damage, s.hp))
         s.hp -= damage
         s.hurt = (self.steps, math.remainder(way + math.pi, math.tau))
         self.tell("hit", x, y, hit=s, n=s.n, a=round(way * 100))
@@ -584,12 +600,14 @@ class Field:
         r, most, least = q.w.blast
         v = math.hypot(q.vx, q.vy)
         x, y = (q.x - q.vx / v * 0.1, q.y - q.vy / v * 0.1) if v else (q.x, q.y)  # on this side of the wall it met
+        if self.noise is not None:
+            self.noise(x, y, D.HEARD_SHOT)
         self.tell("boom", x, y, r=round(r * 100))
         mates, far = self.friends(q.team), r + D.BODY_MAX
         for b in list(self.works.all.values()) if self.works.all else ():
             near = math.hypot(b.x - x, b.y - y) - b.r
             if b.team not in mates and (b is struck or near <= r and self._open(x, y, b, near + b.r)):
-                self.works.harm(b, (q.w.damage if b is struck else most + (least - most) * max(0.0, near) / r) * q.w.built, q.by)
+                self.works.harm(b, (q.w.damage if b is struck else most + (least - most) * max(0.0, near) / r) * (1.0 if b.place else q.w.built), q.by)
         for s in self.grid.near(x - far, y - far, x + far, y + far):
             if not s.alive or s.team in mates and s is not q.by or self.m.is_haven(s.x, s.y):
                 continue

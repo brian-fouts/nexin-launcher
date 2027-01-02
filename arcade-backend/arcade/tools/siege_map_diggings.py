@@ -141,11 +141,10 @@ BASES = [
 PAD = (42, 90, 16, 10)
 EXITS = [(42, 94, 1, 4), (57, 94, 1, 4)]  # besides the two doorways into the yard
 EDGE = [(k, x, y) for x in (42, 57) for k, y in (("barricrate", 90), ("barricrate", 92), ("barricrate", 98))]
-# metal over the earth, x, y, w, h: the trunk, then to the west nest and on to the north nest, to the east nest, and into the workshop; and a
-# slab for the north nest's ammo crate
-CAUSEWAY = [(48, 27, 5, 3), (48, 62, 5, 10), (30, 62, 18, 5), (30, 16, 5, 46), (27, 47, 3, 5), (35, 16, 2, 5), (53, 62, 18, 5), (66, 52, 5, 10), (71, 52, 2, 5), (64, 67, 5, 5)]
+# metal over the earth, x, y, w, h: the trunk, then to the west nest and on to the north nest, to the east nest, and into the workshop
+CAUSEWAY = [(48, 62, 5, 10), (30, 62, 18, 5), (30, 16, 5, 46), (27, 47, 3, 5), (35, 16, 2, 5), (53, 62, 18, 5), (66, 52, 5, 10), (71, 52, 2, 5), (64, 67, 5, 5)]
 HOLES = {"west": (21, 72), "north": (63, 57), "east": (79, 71)}
-CRATES = {"west": (29, 49), "east": (70, 54), "north": (50, 28)}  # ammo, on metal just outside each nest's car gate
+CRATES = {"west": (28.5, 47.65), "east": (71.5, 52.65), "north": (45.9, 27.5)}  # ammo: the middles, as the artist set them, just outside each nest's car gate
 GENERATOR = (50, 81)  # the middle of its 4 x 3 m, in front of its stack
 PILLARS = [(44, 68), (57, 68), (60, 60), (43, 58), (34, 70), (32, 80), (25, 76), (74, 68), (77, 77), (26, 66)]
 # the corners nobody needs are closed by a ridge of boulders
@@ -201,7 +200,7 @@ def build() -> dict:
         clear += around(c, 3)
     for k, c in CRATES.items():
         names[f"{k} crate"] = c
-        clear += around(c, 2)
+        clear += around([int(v) for v in c], 2)
     s.rocks_between(doors + [list(e) for e in EXITS], roads=[], gear=GEAR, shoulders=[], ridge=RIDGE, pillars=PILLARS, clear=clear, twin=False)
     return {
         "id": ID, "name": "The Diggings", "size": N, "landscape": 28, "cells": pack(WALL if c == KERB else c for c in s.c),

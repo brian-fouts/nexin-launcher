@@ -281,6 +281,42 @@ it comes back into view. Shots in the air peaked at about 210 with 50 people, 29
 
 Every step: the other arcade games' tests stay green, no new library or AWS resource, and loads are only ever run locally, never on the live site.
 
+## Bug Hunt H1 as built: the server (2027-01-02)
+Rules and numbers: [nexin-siege-bug-hunt.md](../arcade/nexin-siege-bug-hunt.md). **Nobody can pick it yet:** the launcher's form offers "The Diggings" and its "bots" (auto, 0 to 12) only if the server has `SIEGE_HUNT=1`
+in its environment (`siege_map.HUNT`). For building the page: `SIEGE_HUNT=1` locally. Take the switch out when the page is there.
+- **Files:** `siege_hunt_data.py` numbers; `siege_hunt.py` the mode (stages, nests, packs, strength, pay); `siege_creatures.py` creatures. The engine only got hooks in `siege_modes.Mode`, which the flag mode leaves empty, and no soldier rule knows
+  what a creature is. Another stage is another line in `siege_hunt_data.MATCH`, another creature another `Kind`.
+- **Ways:** to the generator and back home creatures walk down a table made once per map. Anything else, and ways round something built, is searched for a bit at a time: 200 cells a step for all of them together (C3 allows 400). A built cell
+  counts as 15 steps, so they go round if that is no more than 15 m longer, and else bite through.
+- **What they know** (V, C2): only what they see or hear themselves, or one within 10 m calls out. They know a turret or barricade once they saw it.
+
+### What the page is told
+All of it in the same updates, `static` and events as the flag mode; `siege_view.py` has the whole list.
+| Where | What |
+|---|---|
+| `static.rules` | `{"mode":"hunt","time":1200,"stages":[[kind,name],...]}` |
+| `m` | `[stage (index into stages), kind, step it ends (-1: when it is done), nest (0 west, -1 none), what is shut, holes, what is left of the surge (%, in fives; -1 none), 10 x strength]`. Kind: 0 ready, 1 push, 2 digging, 3 surge, 4 quiet. Shut, bits: 1, 2, 4 the mouths, 8 the core can be hurt, 16 the core is broken. Holes, bits: 1 west, 2 north, 4 east |
+| `c` | creatures in view, each update: `[number, x, y (cm), facing (1/100 rad), 8 x kind + state]`. Kind 0: Scuttler. State: 0 on its feet, 1 climbing out (1 s), 2 standing still before a bite (0.4 s: the warning), 3 biting, 4 getting its feet back, 5 gnawing at something built. Numbers are 1000 to 9999 at random. Who is no longer listed is out of sight or dead; no health |
+| `q` | the match's own things, as rows like turrets: kind 20 generator, 21 mouth, 22 core, at their middles. "Built" is 0 while a core is closed, else 100. Health in % for the generator, which you are told of wherever it is; in quarters for the nest, when seen; 0: broken, and it stays there |
+| `f` | `"hit"` and `"dead"` with a creature's number as body; `["kill", 0, you, 32]`: a Scuttler killed somebody. No news when a creature dies |
+| `p` | money: `"bug"` a creature (your share), `"nest"` and `"surge"` 50 each |
+| page to server | nothing new: `{"act":"fill"}` within 2 m of an ammo crate fills up too |
+
+**What the page must do:** draw the generator, mouths, cores, holes, crates, creatures (with the 0.4 s warning), the stage with its clock, the generator's health and what is left of the surge, all in the HUD's slots; the result text comes with the end as always.
+For its own prediction the cells under the generator, mouths, cores and crates are **kerbs** (stop feet, not shots or sight): the map file's `mode.foot` gives each width and depth, `names` the place: the cells from `floor(x) - width // 2` and `floor(y) - depth // 2` on.
+Shots at creatures look back like those at bots (up to 15 steps), so creatures are drawn like bots.
+
+### Cost
+Processor time on this Mac, median / 95% / most, in the worst that H1 allows (`test_the_largest_swarm_fits_the_step_and_the_wire`): 24 people shooting and moving, 40 Scuttlers and two turrets in the yard, 24 pages:
+| | Measured | Limit T2 and N1 (a Pi) | That limit here (/ 2.5) |
+|---|---|---|---|
+| Step | 1.5 / 2.3 / 2.6 ms | 6 / 12 / 25 ms | 2.4 / 4.8 / 10 ms |
+| All views, a step | 1.4 / 1.8 / 1.9 ms | 7 / 10 / 15 ms | 2.8 / 4 / 6 ms |
+| An update | 1.8 / 2.5 / 2.7 KB | 2 / 4 / 8 KB | the same |
+
+Whole matches with 4 bots: step 0.3 / 0.8 / 4.5 ms, with 12 bots 0.7 / 1.3 / 4.3. The first match on the map works its tables out once: 0.36 s before it starts. **Not measured on a Pi.**
+The first map costs and does what it did: 80 s of a match with 16 bots give the same soldiers and the same updates, byte for byte, as before, on Cinder Basin and Twin Ridge.
+
 ## Step 6 as built (2027-01-02)
 - **Who is hidden** is asked in one place, `Field.hides(body, teams)`: rows, shimmer, turrets, bots, and what may be put down where he stands. `Field._veils` works out once a step who is found by a sensor and who could notice a
   shimmer; it does nothing in a match without infiltrators. The way a soldier looks for a shimmer turns 8 rad/s at most (V6).

@@ -1,5 +1,5 @@
 # Nexin Siege: Bug Hunt (second map)
-2027-01-02, game-designer. **Design only, nothing is built.** Soldier rules: [nexin-siege.md](nexin-siege.md); soldier numbers:
+2027-01-02, game-designer. **H1's server side is built** ([as built](../tech/nexin-siege.md#bug-hunt-h1-as-built-the-server-2027-01-02)), its page is not: players can't pick the map yet. Soldier rules: [nexin-siege.md](nexin-siege.md); soldier numbers:
 [nexin-siege-balance.md](nexin-siege-balance.md) ("Balance"); limits: [technical plan](../tech/nexin-siege.md); look: [art guide](../art/nexin-siege.md).
 
 - **Owner:** "i want the other modes available through the map selector"; "start with twin peaks, and then move onto bug hunt"; no approvals or questions while away.
@@ -233,7 +233,7 @@ until the mode exists (H1), then it moves to `MAPS`.
 **What the art set lacks.** It can be drawn today: the page's map drawing passes all its checks on it except the landmarks. Missing:
 - **Ground:** soft earth, clearly different from firm ground; an edge for metal laid over it (causeways are the kit's grey floor for now).
 - **To hit** (4 damage steps each): generator 4 x 3 m, mouth 2 x 2 m with a collapsed state, core 3 x 3 m; a surge hole with 15 s of digging.
-- **Ammo crate,** one model, told from a plain crate at a glance. The map has no places for the three yet.
+- **Ammo crate,** one model, told from a plain crate at a glance. Its places are in the map file (`names`, "west crate" and so on): (28.5, 47.65) west, (71.5, 52.65) east, (45.9, 27.5) north, as the artist set them.
 - **Landmarks,** plain wall blocks for now: generator stack 4 x 3, crane 6 x 2, two silo halves 4 x 4, drill tower 4 x 4, conveyor wheel 6 x 6.
 - **Rock pillar** 2 x 2 m that is unlike a boulder: now a small round one. And posts at the ends of a 6 m gate.
 
@@ -284,6 +284,25 @@ Start after the first map's step 7 at the earliest, by default after step 10. Ea
 | H4 | **Plateback, surge 2** | defend turrets and barricades against something that breaks them; rockets, flanks, car | artist, game-dev |
 | H5 | **North nest, Tender, surge 3** | play three full rounds | level-designer, artist, game-dev |
 | H6 | **The Delver** | finish a whole match; lasting score; loads set again from real matches | all |
+
+### Decided while building H1 (*default*, until the owner says otherwise)
+| # | Question | *Default* |
+|---|---|---|
+| 1 | Push 1 and surge 1 have two kinds, H1 has one | Scuttlers only, as many as the same damage budget pays for |
+| 2 | Camp raids and threat | come with H2. Threat is normal |
+| 3 | Guns and rockets that do more to buildings | not to mouths, core: each does its plain damage, so section 6's times hold |
+| 4 | Soldiers' own shots and the generator | pass over it and do no harm |
+| 5 | What is left at the nest when it breaks | joins the surge |
+| 6 | Somebody stands on every way out | they come out all the same; otherwise nobody climbs out within 3 m of a person |
+| 7 | How many in a pack | half of what may be alive, rounded up |
+| 8 | A bite reaches | 0.75 m to start it, 1 m when it lands, measured to your edge, 60 degrees wide |
+| 9 | Safe areas | no creature enters one or goes for somebody in one |
+| 10 | Ammo crate | fills up by itself within 2 m while you don't shoot (if you left "by itself" on), or with the key. It sells only ammo. Feet stop at it, shots and sight don't |
+| 11 | Strength when somebody leaves or touches nothing for 30 s | falls at once; who comes counts from the next stage on. Never below 0.8 |
+| 12 | Kills of creatures | count as kills and pay, shared by damage, but make no line in the kill news |
+| 13 | No way to somebody it saw | it leaves him alone for 3 s and goes on with what it was doing |
+
+**To watch:** in test matches four ordinary bots break the west nest in about 35 s of its 145 and lose nobody; all the numbers are as designed here. People or not, H1 is likely easier than planned: try it before drawing more.
 
 ## 13. Done means
 1. A test computes sections 5 and 6 from the data: no load above 0.85, each stage's load at least the one before, at most one new creature kind per stage (two in push 1, apart in time).

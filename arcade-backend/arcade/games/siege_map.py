@@ -16,6 +16,7 @@ import functools
 import hashlib
 import json
 import math
+import os
 from array import array
 from collections import deque
 from pathlib import Path
@@ -25,7 +26,10 @@ WORKS = 5  # a barricade (siege_works.py), only ever in a match's own copy: stop
 FOLDER = Path(__file__).parent
 MAPS = {"cinder-basin": "siege_map_cinder_basin.json"}  # what the selector lists; each passes `problems`
 YARDS = {"twin-ridge": "siege_map_twin_ridge.json"}  # a layout the engine is tested on: never offered
-WAITING = {"the-diggings": "siege_map_the_diggings.json"}  # finished, but its mode isn't built yet (Bug Hunt): not offered; move it to MAPS then
+# Bug Hunt's: its server side is there (siege_hunt.py), the page isn't yet. Offered and played only with SIEGE_HUNT=1 in the environment, to build and
+# test the page with; move it to MAPS when it ships
+WAITING = {"the-diggings": "siege_map_the_diggings.json"}
+HUNT = os.environ.get("SIEGE_HUNT") == "1"
 DEFAULT = "cinder-basin"
 WAYS_KEPT, SQUARE, FLOOD_CELLS = 160, 4, 300  # 20 KB each; m; about 0.3 ms on a Pi
 FLOORS = ("", ".", ",", ";")  # open ground, grey, olive, rust (the art kit's letters)
@@ -54,6 +58,7 @@ class SiegeMap:
         self.names = {b["id"]: (int(b["middle"][0]), int(b["middle"][1])) for b in self.bases}
         self.names.update({f"{b['id']} workshop": (int(b["workshop"][0]), int(b["workshop"][1])) for b in self.bases if "workshop" in b})
         self.marks = {k: (int(x), int(y)) for k, (x, y) in d.get("names", {}).items()}  # the file's own named places
+        self.middles = {k: (x, y) if isinstance(x, float) or isinstance(y, float) else (x + 0.5, y + 0.5) for k, (x, y) in d.get("names", {}).items()}
         self.names.update(self.marks)
         self.mode = d["mode"]
         n = self.size
@@ -101,6 +106,7 @@ class SiegeMap:
         m, n = copy.copy(self), self.size  # after that, so that what it worked out is shared
         m.cells, m.free_feet, m.free_shot = bytearray(self.cells), bytearray(self.free_feet), bytearray(self.free_shot)
         m._ways_far, m._asked = {}, {}
+        m.bare = self  # as it is without what a match puts on it, shared by all
         rows = ("".join("1" if d[y * n + x] >= 0 else "0" for x in range(n - 1, -1, -1)) for y in range(n - 1, -1, -1))
         m.ground = int("0".join(rows), 2)  # bit y * (n + 1) + x
         return m
@@ -341,6 +347,11 @@ def _undressed(m: SiegeMap) -> list:
     return out
 
 
+def offered() -> dict:
+    """The maps a match may be played on: id -> file."""
+    return {**MAPS, **WAITING} if HUNT else MAPS
+
+
 def load(id_: str | None = None) -> SiegeMap:
     return _load(id_ or DEFAULT)
 
@@ -349,6 +360,8 @@ def load(id_: str | None = None) -> SiegeMap:
 def _load(id_: str) -> SiegeMap:
     raw = (FOLDER / {**MAPS, **YARDS, **WAITING}[id_]).read_bytes()
     m = SiegeMap(json.loads(raw), hashlib.sha256(raw).hexdigest()[:12])
+    if "foot" in m.mode:
+        return m  # its mode puts things on it first, and works the ways out then
     for goal in {*m.names.values(), *((int(x), int(y)) for x, y in [*m.places, m.starts[0]])}:  # now, not in the middle of a match
         m.way(goal)
     return m

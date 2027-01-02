@@ -3,6 +3,9 @@ Path lengths, widths and sight lines, no matches."""
 import gzip
 import heapq
 import math
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -81,11 +84,22 @@ def test_the_file_is_what_its_script_makes_and_the_page_has_the_same():
     assert len(gzip.compress(raw.encode())) < 10_000
 
 
-def test_it_is_not_offered_until_its_mode_exists():
+def test_it_is_not_offered_until_its_page_exists():
     from arcade import catalog
-    assert dig.ID not in siege_map.MAPS and siege_map.DEFAULT != dig.ID
-    assert not any(w in Path(catalog.__file__).read_text() for w in (dig.ID, M.name))
-    assert Game({"map": dig.ID}).map.id == siege_map.DEFAULT  # asked for anyway: the first map
+    assert dig.ID not in siege_map.offered() and siege_map.DEFAULT != dig.ID and not siege_map.HUNT
+    form = {f["key"]: f for f in catalog.GAMES["nexin-siege"].schema}
+    assert form["map"]["choices"] == ["Cinder Basin"] and "bots" not in form
+    for name in (dig.ID, M.name):
+        assert Game({"map": name}).map.id == siege_map.DEFAULT  # asked for anyway: the first map
+
+
+def test_the_switch_offers_it():
+    """SIEGE_HUNT=1 in the environment: to build the page with."""
+    code = ("from arcade import catalog\nfrom arcade.games.siege import Game\n"
+            "form = {f['key']: f for f in catalog.GAMES['nexin-siege'].schema}\n"
+            "g = Game({'map': form['map']['choices'][1], 'bots': form['bots']['default']})\nprint(g.map.id, g.mode.kind)")
+    out = subprocess.run([sys.executable, "-c", code], env={**os.environ, "SIEGE_HUNT": "1"}, capture_output=True, text=True, cwd=Path(__file__).parents[2])
+    assert out.stdout.split() == [dig.ID, "hunt"], out.stderr
 
 
 def test_nothing_keeps_it_from_being_played():
@@ -241,11 +255,12 @@ def test_rock_pillars_for_the_delver():
 
 
 def test_ammo_crates():
-    """One at each nest, on free metal outside its car gate, and no further on foot from any mouth or core of its nest than 30 m."""
+    """One at each nest, on free ground outside its car gate where nothing digs (metal; the north one has a plate of its own), and no further on foot from any mouth or core of its nest than 30 m."""
     for k in NESTS:
         x, y = M.marks[f"{k} crate"]
         b = B[f"{k}-nest"]
-        assert M.at(x, y) == OPEN and M.floor_at(x, y) and not M.earth[y * N + x] and not M.haven[y * N + x]
+        assert M.middles[f"{k} crate"] == {"west": (28.5, 47.65), "east": (71.5, 52.65), "north": (45.9, 27.5)}[k]  # where the artist set it
+        assert M.at(x, y) == OPEN and (M.floor_at(x, y) or k == "north") and not M.earth[y * N + x] and not M.haven[y * N + x]
         assert not (b["x"] <= x < b["x"] + b["w"] and b["y"] <= y < b["y"] + b["h"])
         for what in (*(f"mouth {i}" for i in (1, 2, 3)), "core"):
             assert C.metres(on(f"{k} crate"), on(f"{k} {what}")) <= 30, (k, what)

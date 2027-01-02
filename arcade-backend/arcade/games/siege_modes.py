@@ -31,6 +31,25 @@ class Mode:
         """Where soldiers come to life."""
         return self.game.map.starts
 
+    def furnish(self, field):
+        """The field is there, and empty: what the match itself puts on it."""
+
+    def fill(self, soldiers: int) -> int:
+        """How many soldiers bots fill the match up to, when the host picked this many; 0: none ever come."""
+        return soldiers
+
+    def bots(self, people: int) -> int:
+        """So many bots should be here with so many people."""
+        return min(self.game.fill - people, D.BOTS_MAX)
+
+    def job(self, team) -> str | None:
+        """The class of the next bot in this team, or None: as in every squad."""
+        return None
+
+    def supplies(self) -> list:
+        """Where ammo can be bought besides the safe areas: (x, y, m from it)."""
+        return []
+
     def start(self):
         """Everybody is seated; the match begins."""
 
@@ -74,6 +93,13 @@ class Mode:
     def winner(self):
         """The team that won, or None."""
         return None
+
+    def won(self, team) -> bool:
+        return team == self.winner()
+
+    def log(self) -> dict:
+        """More for the line about this match in the log."""
+        return {}
 
     def result(self) -> str | None:
         """How it ended, once it has."""
@@ -304,6 +330,16 @@ def _clock(s: float) -> str:
 MODES = {"flags": Flags}
 
 
+def _mode(m) -> type:
+    from . import siege_hunt  # it needs what is above
+    return {**MODES, "hunt": siege_hunt.Hunt}[m.mode["kind"]]
+
+
+def ground(m):
+    """This map as its mode plays it: with what the mode puts there for good. The same one for every match."""
+    lay = getattr(_mode(m), "lay", None)
+    return lay(m) if lay else m
+
+
 def build(game, settings: dict) -> Mode:
-    cfg = game.map.mode
-    return MODES[cfg["kind"]](game, cfg, settings)
+    return _mode(game.map)(game, game.map.mode, settings)

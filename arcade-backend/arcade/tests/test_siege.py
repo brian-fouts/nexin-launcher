@@ -351,7 +351,7 @@ def test_other_bodies_live_in_the_same_grid_sight_and_view():
     b.x, b.y, b.alive = 50.0, 51.5, True
     g.field.add(b)
     g.step(D.DT)
-    assert b.x == 50.1 and [e[0] for e in told(g, "p1")["e"]] == [77] and told(g, "p1")["e"][0][4] == 9
+    assert b.x == 50.1 and [c[0] for c in told(g, "p1")["c"]] == [77] and "e" not in told(g, "p1")
     hold(g, "p1", D.FIRE, 0.0, 40)
     assert not b.alive and g.soldiers["p1"].kills == 1
 

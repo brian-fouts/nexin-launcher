@@ -17,12 +17,15 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
       64 (an enemy) only a sensor of yours finds him: as with one who turned invisible, he is gone from the page at once when he is told of no more
   e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen.
       An invisible one isn't here, nor in anything else of this (V5), unless a sensor of your side finds him: then as anybody else
+  c   creatures in view: [a number, x, y (cm), facing (1/100 rad), 8 x its kind + what it does]: 0 on its feet, 1 climbing out of a hole, 2 standing still
+      before a strike, 3 striking, 4 getting its feet back, 5 gnawing at something built. The numbers are drawn at random, so they don't tell how many there are
   h   a shimmer close before you: [a number, new each time, x, y to half a metre, how strong: 1 to 3]. Nothing tells who it is, or that it was there before
   b   shots that just came into view, once: [id, x, y, vx, vy (cm), weapon, bounces left, steps it crosses low cover, steps left, your side's];
       one of your own ends with the input it was fired on and which pellet of it it is. A grenade's steps left are those until it goes off
   x   ids of shots that ended where the page can't work it out
   q   what is built, when it came into view or changed, your side's wherever it is: [id, kind, x, y, facing, your side's, built (%), health (%)]. Of an
-      enemy's only how damaged it looks: 100, 50 or 20
+      enemy's only how damaged it looks: 100, 50 or 20. The match's own things too (siege_works.Place): built is 0 while it can't be hurt yet, 100 else; health
+      in quarters if it is an enemy's, and 0: broken, it stays there
   y   what of it is gone, as soon as you see the place: [id, 0 gone, 1 destroyed just now, 2 fell apart just now]
   p can hold ["no", why] too: what you wanted to put down wasn't (siege_works.Works.place)
   f   what happened in view: [kind, x, y, body], and news without a place: [kind, killer, killed, weapon]
@@ -87,7 +90,9 @@ class Views:
         self.at = f.steps
         self.enemy, self.own, self.sides = enemy, own, _ = {}, [], {}
         for s in f.bodies.values():
-            if s.alive:
+            if s.alive and s.told is not None:
+                enemy[s.n] = s.told()
+            elif s.alive:
                 row, doing = f"[{s.n},{s.x * 100:.0f},{s.y * 100:.0f},{s.a * 100:.0f},{s.look},", s.doing if s.firing <= 0 else s.doing | 1
                 own.append((s.team, s.n, f"{row}{doing},{s.hp:.0f}]"))
                 if s.veiled:  # only who found him gets this: he stands there like anybody
@@ -147,6 +152,12 @@ class Views:
         foes = [(o.n, enemy[o.n]) for o in f.grid.near(x0, y0, x1, y1) if o.team not in mates and x0 <= o.x <= x1
                 and y0 <= o.y <= y1 and sees[int(o.y) * span + int(o.x) + base] and o.alive
                 and (not o.veiled or o.found & mates)]
+        if foes and f.wild:
+            own = f.soldiers
+            wild, foes = [q for q in foes if q[0] not in own], [q for q in foes if q[0] in own]
+            if wild:
+                wild.sort()
+                out.append(f',"c":[{",".join([r for _, r in wild])}]')
         if foes:
             foes.sort()
             out.append(f',"e":[{",".join([r for _, r in foes])}]')

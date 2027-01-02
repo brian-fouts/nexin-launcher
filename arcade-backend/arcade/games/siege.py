@@ -42,10 +42,11 @@ class Game(BaseGame):
         super().__init__(settings, rng)
         id_ = self.settings.get("map")
         id_ = id_.lower().replace(" ", "-") if isinstance(id_, str) else ""  # the form shows the map's name
-        self.map = siege_map.load(id_ if id_ in siege_map.MAPS else siege_map.DEFAULT).match()
+        self.map = siege_modes.ground(siege_map.load(id_ if id_ in siege_map.offered() else siege_map.DEFAULT)).match()
         self.mode = siege_modes.build(self, self.settings)
         self.field = Field(self.map, self.rng, self._tell, self.mode.friends, self.mode.keeps)
         self.field.starts = self.mode.starts()
+        self.field.supplies = [(x, y) for x, y, _ in self.mode.supplies()]
         self.views = Views(self.field)
         self.events: deque = deque()  # (number, x, y, text, who it hit: (x, y, team, number, text without them) or None)
         self.news: list = []  # (number, text): what everybody hears wherever they are, kept for pages that were away
@@ -58,10 +59,12 @@ class Game(BaseGame):
         self.left: set = set()  # people who said that they go
         self.teams: dict = {}  # team -> its name
         self.pads: dict = {}  # team -> the safe area it came to life in first
-        self.fill = siege_modes.whole(self.settings.get("soldiers"), 0, 0, D.PEOPLE_MAX)  # bots fill the match up to this many
+        self.fill = siege_modes.whole(self.settings.get("soldiers"), 0, 0, D.PEOPLE_MAX)
+        self.fill = self.mode.fill(self.fill)  # bots fill the match up to this many; 0: none ever come
         self.skill = D.BOT_SKILL.get(str(self.settings.get("bot_skill")), D.BOT_SKILL["normal"])
         self.fill_at = 0.0
         self.numbers = 0
+        self.mode.furnish(self.field)
         self.match_v, self.match = 0, self._match()
         self.static_version = 0
 
@@ -77,7 +80,7 @@ class Game(BaseGame):
         people = len(self.soldiers) - len(self.bots)
         if not pid.startswith("bot-") and people >= D.PEOPLE_MAX:
             return False
-        most = self.map.mode["teams"]["max_size"]
+        most = self.map.mode.get("teams", {}).get("max_size", D.TEAM_MAX)
         if team is None or sum(s.team == team for s in self.soldiers.values()) >= most:
             team = self._free_team()
         if pid.startswith("bot-") and any(s.team == team and p not in self.bots for p, s in [*self.soldiers.items(), *self.saved.items()]):
@@ -134,7 +137,7 @@ class Game(BaseGame):
     def _fill(self):
         """Bots come and go, one at a time, so that the match has the soldiers the host asked for. They never join people's teams."""
         people = len(self.soldiers) - len(self.bots)
-        want = min(self.fill - people, D.BOTS_MAX)
+        want = self.mode.bots(people)
         if len(self.bots) < want:
             squads: dict = {}
             for pid, s in self.soldiers.items():
@@ -166,10 +169,14 @@ class Game(BaseGame):
             return None
         self.bots.add(pid)
         self.brains[pid] = Brain(self.soldiers[pid], self.rng, self.skill)
+        self.brains[pid].supplies = self.field.supplies
         return pid
 
     def _bot_job(self, team) -> str:
         """A squad starts with a rifleman, then gets one each of the others, then riflemen."""
+        job = self.mode.job(team)
+        if job is not None:
+            return job
         have = [s.job for s in self.soldiers.values() if s.team == team]
         lacks = [j for j in ("heavy", "medic", "engineer", "infiltrator") if j not in have]
         return self.rng.choice(lacks) if have and lacks else "rifleman"
@@ -217,10 +224,22 @@ class Game(BaseGame):
         """May it shop and change its class: while it is dead, and in a safe area."""
         return not s.alive or self.map.is_haven(s.x, s.y)
 
+    def _supplied(self, s) -> bool:
+        """Is somebody where ammo can be bought, and nothing else?"""
+        return s.alive and any((s.x - x) ** 2 + (s.y - y) ** 2 <= r * r for x, y, r in self.mode.supplies())
+
+    def _resupply(self):
+        """Who wants ammo bought for him gets it there by himself, while he isn't shooting: as soon as a whole magazine is missing."""
+        for s in self.soldiers.values():
+            if s.pack.auto and s.firing <= 0 and s.reload <= 0 and self._supplied(s):
+                s.stow()
+                if s.pack.lacks():
+                    self.shop(s, "fill", None)
+
     def shop(self, s, act: str, what) -> bool:
         """`buy`: each of these, one after the other, as long as the money lasts ("-smg": that stays behind); `take` and `put`: wear or pick up something of its own, or
         leave it behind; `job`: another class; `fill`: ammo up to the standard. True: something changed."""
-        if not self.safe(s):
+        if not self.safe(s) and not (act == "fill" and self._supplied(s)):
             return False
         s.stow()
         p, was = s.pack, s.pack.v
@@ -270,7 +289,7 @@ class Game(BaseGame):
     def begin(self):
         for pid in [p for p in self.soldiers if p not in self.bots and not self.connected.get(p, True)]:
             self._leave(pid)  # the lobby waited for them; they come in when they come
-        while len(self.soldiers) < self.fill and len(self.bots) < D.BOTS_MAX:
+        while len(self.bots) < min(self.mode.bots(len(self.soldiers) - len(self.bots)), D.BOTS_MAX):
             self._fill()
         self.mode.start()
 
@@ -346,6 +365,9 @@ class Game(BaseGame):
             self.map.work()
         f = self.field
         for s, by, w in f.step():
+            if s.told is not None:
+                self.mode.death(s, by)
+                continue
             self._rewards(s, by)
             self.mode.death(s, by)
             self.event_n += 1
@@ -357,6 +379,8 @@ class Game(BaseGame):
             for s in self.soldiers.values():
                 if s.idle < D.IDLE_S * D.TICK:
                     s.pack.money += D.PAY
+        if f.supplies and f.steps % 15 == 0:
+            self._resupply()
         for key, x, y, r in self.mode.spots():
             for s in f.grid.near(x - r, y - r, x + r, y + r):
                 if s.alive and s.n in f.soldiers and (s.x - x) ** 2 + (s.y - y) ** 2 <= r * r:
@@ -445,7 +469,7 @@ class Game(BaseGame):
         for t, mates in teams.items():
             mates.sort(key=lambda m: (-m[1].kills, m[1].deaths, m[1].n))
             more = extra["teams"].get(t, {})
-            rows.append({"name": self.team_name(t), "heading": f"{'Winner: ' if t == won else ''}{self.team_name(t)}", "won": t == won, "players": [
+            rows.append({"name": self.team_name(t), "heading": f"{'Winner: ' if t == won else ''}{self.team_name(t)}", "won": self.mode.won(t), "players": [
                 {"id": p, "n": s.name.removesuffix(" (bot)"), "bot": p in self.bots, "k": s.kills, "d": s.deaths, **more} for p, s in mates]})
         rows.sort(key=lambda r: (not r["won"], -sum(p["k"] for p in r["players"]), r["name"]))
         return {"cols": [["k", "Kills"], ["d", "Deaths"], *extra["cols"]], "teams": rows, "dense": 1}
@@ -455,4 +479,4 @@ class Game(BaseGame):
         return {"game": "nexin-siege", "map": self.map.id, "s": round(self.t), "flags": self.settings.get("flags"), "people": len(people),
                 "bots": len(self.bots), "won_by": "nobody" if self.mode.winner() is None else
                 "people" if any(s.team == self.mode.winner() for s in people) else "bots",
-                "kills": sum(s.kills for s in people), "deaths": sum(s.deaths for s in people)}
+                "kills": sum(s.kills for s in people), "deaths": sum(s.deaths for s in people), **self.mode.log()}

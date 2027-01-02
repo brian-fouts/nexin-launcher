@@ -92,7 +92,9 @@ class Brain:
         self.stop = None  # what is built across its way, with no way round in sight
         self.round, self.round_at = [], -99  # the cells of a way round, and the step it found it
         self.veils = False  # it means to be invisible
+        self.armed = True
         self.back = None  # the place behind whom it stalks
+        self.supplies: list = []
         self.shop_at = 0.0  # when it has made up its mind what to buy; None: done for this life
 
     # ---------------------------------------------------------------- deciding, 5 times a second
@@ -113,9 +115,10 @@ class Brain:
         empty = not any(g.ammo or g.spare for g in s.guns if g.key != "pistol" and not g.w.melee)
         # for ammo it goes to a safe area only if it can pay for some. Else the pistol, which never runs out, must do
         self.broke = empty = empty and s.pack.money >= D.RESTOCK * min((g.w.spare_price for g in s.guns if g.w.spare_kg), default=math.inf)
-        if s.cap == math.inf and (part < HURT or empty) and not (goal is not None and goal.press and math.hypot(goal.x - s.x, goal.y - s.y) < 2 * THERE):
+        near = goal is not None and goal.press and math.hypot(goal.x - s.x, goal.y - s.y) < 2 * THERE
+        if s.cap == math.inf and (part < HURT or empty) and (not near or empty and self.supplies):
             self.hides = True
-        elif part >= WELL and not empty or s.cap < math.inf:
+        elif part >= (2 * HURT if self.supplies else WELL) and not empty or s.cap < math.inf:  # with a crate near, ammo alone may have been it
             self.hides = False
         if t >= self.look_at:
             self.look, self.look_at = self.look + rng.uniform(-2.0, 2.0), t + rng.uniform(0.8, 2.2)
@@ -183,13 +186,15 @@ class Brain:
         best, job, mates = FETCH * FETCH, None, field.friends(s.team)
         for b in works.all.values():
             d = (b.x - s.x) ** 2 + (b.y - s.y) ** 2
+            if b.wide:
+                d = max(0.0, math.sqrt(d) - b.wide) ** 2
             if b.team in mates and b.needs and d < best:
                 best, job = d, b
         if job is not None:
             near = best < (D.BUILD_REACH - 0.2) ** 2 and field.clear(s.x, s.y, job.x, job.y)
             self.mends = near
             if s.cap == math.inf:
-                self.goal = Goal(job.x, job.y, 1.9 if near else 1.2)
+                self.goal = Goal(job.x, job.y, (1.9 if near else 1.2) + job.wide)
                 self.straight = best < 36 and field.clear(s.x, s.y, job.x, job.y) and not self._behind_cover(field.m, job.x, job.y)
             return
         if goal is None or t < self.build_at or self.foe is not None or math.hypot(goal.x - s.x, goal.y - s.y) > BUILDS_FROM:
@@ -246,15 +251,16 @@ class Brain:
             d = (dx * dx + dy * dy) * (0.5 if o.n == self.foe else 1.0)  # it stays on the one it fights
             if d < best and not self.memory.seen[o.n]["safe"]:
                 best, foe = d, o.n
+        self.armed = True  # whether what it fights can shoot back from afar
         for b in field.works.all.values():  # a turret it sees is an enemy like another; a barricade only when it is in the way
-            if b.team in mates or b.b.cells > 1 and b is not self.stop or abs(b.x - s.x) > D.VIEW_W or abs(b.y - s.y) > D.VIEW_H \
+            if b.team in mates or not b.open or b.b.cells > 1 and b is not self.stop and not b.place or abs(b.x - s.x) > D.VIEW_W or abs(b.y - s.y) > D.VIEW_H \
                     or not field.sight.sees(s.x, s.y, b.x, b.y):
                 continue
             was = self.memory.seen.get(b.n)
             self.memory.saw(b.n, t, b.x, b.y, 0.0, 0.0, first=was["first"] if was and t - was["t"] < 1.0 else t, safe=False)
-            d = ((b.x - s.x) ** 2 + (b.y - s.y) ** 2) * (0.5 if b.n == self.foe else 1.0) * 1.7  # people first
+            d = ((b.x - s.x) ** 2 + (b.y - s.y) ** 2) * (0.5 if b.n == self.foe else 1.0) * (6.0 if b.place else 1.7)  # people first
             if d < best:
-                best, foe = d, b.n
+                best, foe, self.armed = d, b.n, not b.place
         self.push = px, py
         self.memory.prune(t)
         if foe is None:  # nobody: the one it saw last, until it stands where he was
@@ -282,7 +288,7 @@ class Brain:
         far_off, close = min(FAR, s.w.reach * 0.75), min(CLOSE, s.w.reach * 0.5)
         if s.w.far:
             far_off, close = SNIPER_FAR, SNIPER_CLOSE
-        if self.foe is not None and self.foe < 0 and s.w.reach > TURRET_FAR + 0.5:  # a turret: from where it can't shoot back
+        if self.foe is not None and self.foe < 0 and self.armed and s.w.reach > TURRET_FAR + 0.5:  # a turret: from where it can't shoot back
             far_off, close = s.w.reach - 0.5, TURRET_FAR
         goal = self._pad(field.m) if self.hides else self.goal
         dx, dy, far = self._way(field, goal)
@@ -418,6 +424,11 @@ class Brain:
         return self.round[0][0] + 0.5, self.round[0][1] + 0.5
 
     def _pad(self, m):
-        """The nearest safe area."""
+        """The nearest safe area; for ammo alone also somewhere else that it is sold."""
+        if self.broke and self.s.hp >= self.s.j.health * HURT / 100:
+            spots = [(x + w / 2, y + h / 2) for x, y, w, h in m.safe]
+            x, y = min(spots + self.supplies, key=lambda p: (p[0] - self.s.x) ** 2 + (p[1] - self.s.y) ** 2)
+            if (x, y) in self.supplies:
+                return Goal(x, y, 1.3)
         x, y, w, h = min(m.safe, key=lambda p: (p[0] + p[2] / 2 - self.s.x) ** 2 + (p[1] + p[3] / 2 - self.s.y) ** 2)
         return Goal(x + w // 2, y + h // 2, 3.0)
