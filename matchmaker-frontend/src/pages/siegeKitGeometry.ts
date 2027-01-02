@@ -3,7 +3,9 @@
 // cells, so straight walls, corners, ends, T-pieces and doorways join by themselves and look exactly where they stop you:
 // - a wall fills its whole cell: a body 2.2 m high (0.4 m thick along its south edge where the wall runs east-west,
 //   0.6 m in the middle where it runs north-south) on a 0.3 m plinth. North of every wall that plinth is the 0.6 m kerb.
-// - a sill cell is a raised doorstep; the wall ends beside it get ochre posts. Nothing crosses overhead.
+// - a sill cell is a raised doorstep; the wall ends beside it get ochre posts. Nothing crosses overhead. Where a
+//   north-south wall goes on south of a doorway, its first metre is kerb only: a tall end there would hide whoever
+//   stands in the doorway.
 // - low cover is furniture 1.1 m high.
 // +x east, +z south (toward the camera), y up, metres. Colours are linear and multiply a texture that averages 1 (STEEL),
 // the floor's own colour (FLOOR) or the ground's (GROUND).
@@ -25,7 +27,7 @@ const S = (h: string) => hex(h, STEEL_AVG)
 export const PAINT = {
   face: S('#6f7475'), dado: S('#565b5b'), top: S('#8b8f90'), edge: S('#a9aca8'), plinth: S('#4d5253'), plinthTop: S('#5b6061'),
   trim: S('#9a7430'), dark: S('#24272a'), metal: S('#6d6f70'), crate: S('#565844'), crateLid: S('#666852'), crate2: S('#55504a'), crate2Lid: S('#655f57'),
-  desk: S('#50575a'), deskTop: S('#686f71'), engine: S('#5a5148'), tank: S('#6a6f68'), rust: S('#5d4534'),
+  desk: S('#50575a'), deskTop: S('#686f71'), engine: S('#5a5148'), tank: S('#6a6f68'), rust: S('#5d4534'), chip: S('#54504a'),
 } as const
 const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k]
 
@@ -84,15 +86,19 @@ const R = 5 // the wall grid's steps a metre: 0.2 m
 const at = (p: Plan, x: number, z: number) => p[z]?.[x] ?? ' '
 const wall = (p: Plan, x: number, z: number) => at(p, x, z) === '#'
 
+/** The first metre of a north-south wall south of a doorway: kerb only. */
+export const kerbOnly = (p: Plan, x: number, z: number): boolean => wall(p, x, z) && at(p, x, z - 1) === '=' && wall(p, x, z + 1) && !wall(p, x - 1, z) && !wall(p, x + 1, z)
+
 /** The tall part of a wall cell on a 5 x 5 grid (row by row from the north): an arm to each side it joins. */
 export function bodyOf(p: Plan, x: number, z: number): boolean[] {
   const j = (dx: number, dz: number) => wall(p, x + dx, z + dz), door = (dx: number, dz: number) => at(p, x + dx, z + dz) === '='
   const out = new Array<boolean>(R * R).fill(false)
+  if (kerbOnly(p, x, z)) return out
   for (let b = 0; b < R; b++) for (let a = 0; a < R; a++) {
     const mid = a >= 1 && a <= 3, low = b >= 3
     let on = mid && low // the post every wall cell has, along its south edge
     if (low && ((a < 1 && (j(-1, 0) || door(-1, 0))) || (a > 3 && (j(1, 0) || door(1, 0))))) on = true
-    if (mid && b < 3 && (j(0, -1) || door(0, -1))) on = true
+    if (mid && b < 3 && j(0, -1)) on = true
     if (b < 3 && ((a < 1 && j(-1, 0) && j(0, -1) && j(-1, -1)) || (a > 3 && j(1, 0) && j(0, -1) && j(1, -1)))) on = true // thick walls are solid
     out[b * R + a] = on
   }
@@ -129,7 +135,14 @@ function walls(kit: Kit, p: Plan, ox: number, oz: number): void {
     const tall = y1 > 1, mid = tall ? [y0, Math.max(y0, 0.55), y1] : [y0, y1]
     for (let k = 0; k + 1 < mid.length; k++) { if (mid[k + 1] <= mid[k]) continue; const c = tall ? (k ? PAINT.face : PAINT.dado) : PAINT.plinth, a = mul(c, mid[k] < 0.4 ? 0.6 : 0.95); quad(kit, 'steel', P(i0, mid[k]), P(i1, mid[k]), P(i1, mid[k + 1]), P(i0, mid[k + 1]), a, a, c, c) }
     const a = P(i0, y1 + Y), b = P(i1, y1 + Y), n = inside(0), e = tall ? PAINT.edge : mul(PAINT.plinthTop, 1.35)
-    quad(kit, 'steel', a, b, [b[0] + n[0] * L, b[1], b[2] + n[2] * L], [a[0] + n[0] * L, a[1], a[2] + n[2] * L], e)
+    // the paint is worn off the edge unevenly, with a small sharp chip here and there
+    const len = Math.hypot(b[0] - a[0], b[2] - a[2]), m = Math.max(1, Math.round(len / 0.3)), q = (t: number, w: number, y = 0): V3 => [a[0] + (b[0] - a[0]) * t + n[0] * w, a[1] + y, a[2] + (b[2] - a[2]) * t + n[2] * w]
+    const r = (i: number, k: number) => rnd(Math.round((a[0] + b[0]) * 10) + i * 7, Math.round((a[2] + b[2]) * 10) + i * 3, k)
+    for (let i = 0; i < m; i++) {
+      const w0 = L * (0.35 + 1.1 * r(i, 1)), w1 = L * (0.35 + 1.1 * r(i + 1, 1))
+      quad(kit, 'steel', q(i / m, 0), q((i + 1) / m, 0), q((i + 1) / m, w1), q(i / m, w0), mul(e, 0.8 + 0.3 * r(i, 2)))
+      if (r(i, 3) < 0.28) { const t = (i + r(i, 4) * 0.5) / m, s = (0.07 + 0.12 * r(i, 5)) / len, h = 0.014 + 0.02 * r(i, 7); quad(kit, 'steel', q(t, 0, Y), q(t + s, 0, Y), q(t + s * 0.8, h, Y), q(t + s * (0.15 + 0.3 * r(i, 6)), h * 0.7, Y), PAINT.chip) }
+    }
   }
   run(w, d, (i, j) => H(i, j + 1), (i, j) => H(i, j), (j, a, b, y0, y1) => face((i, y) => [ox + i * g, y, oz + (j + 1) * g], a, b, y0, y1, () => [0, 0, -1])) // south
   run(w, d, (i, j) => H(i, j - 1), (i, j) => H(i, j), (j, a, b, y0, y1) => face((i, y) => [ox + i * g, y, oz + j * g], b, a, y0, y1, () => [0, 0, 1])) // north
@@ -192,8 +205,9 @@ function doorways(kit: Kit, p: Plan, ox: number, oz: number): void {
     // posts on the wall ends
     for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
       if (!wall(p, x + dx, z + dz)) continue
-      const north = dz === -1, px = X + 0.5 + dx * 0.68, pz = dx ? Z + 0.78 : Z + 0.5 + dz * 0.68, sx = dx ? 0.36 : 0.7, sz = dx ? 0.52 : 0.36
+      const north = dz === -1, px = X + 0.5 + dx * 0.68, pz = dx ? Z + 0.78 : north ? Z - 0.18 : kerbOnly(p, x, z + 1) ? Z + 2.18 : Z + 1.8, sx = dx ? 0.36 : 0.7, sz = dx ? 0.52 : 0.36
       box(kit, px, 0, pz, sx, WALL_H + 0.14, sz, PAINT.dado, { bevel: 0.04, foot: 0.6, top: PAINT.trim, edge: PAINT.trim })
+      if (dz === 1) box(kit, X + 0.5, KERB_H, Z + 1.09, 0.8, 0.012, 0.1, mul(PAINT.trim, 0.9)) // the kerb's own worn ochre lip
       if (dx || north) { const zf = pz + sz / 2; for (let i = 0; i < 3; i++) box(kit, px, 0.5 + i * 0.55, zf + 0.012, sx - 0.1, 0.24, 0.024, i === 1 ? mul(PAINT.trim, 0.8) : PAINT.trim) }
     }
   }
@@ -208,14 +222,53 @@ function floorAt(p: Plan, x: number, z: number): string {
   for (const [dx, dz] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) { const n = at(p, x + dx, z + dz); if (n in FLOOR_TINT) return n }
   return '.'
 }
+/** The floor sheet (8 m square, 1 m steps): where each loose plate lies on it, [x, y, width, height], y from the top.
+ *  The last few are open grating. siege textures are baked to this list. */
+export const PLATES: readonly (readonly [number, number, number, number])[] = [
+  ...[0, 2].flatMap((y) => [0, 2, 4, 6].map((x) => [x, y, 2, 2] as const)),
+  ...[4, 5].flatMap((y) => [0, 2, 4, 6].map((x) => [x, y, 2, 1] as const)), [0, 6, 2, 1],
+  ...[4, 5, 6, 7].map((x) => [x, 6, 1, 1] as const), ...[0, 1, 2, 3, 4, 5].map((x) => [x, 7, 1, 1] as const),
+  [2, 6, 2, 1], [6, 7, 1, 1], [7, 7, 1, 1],
+]
+const GRATING = 27 // the first of them
+const PICK = { big: PLATES.flatMap((q, i) => (q[2] === 2 && q[3] === 2 ? [i] : [])), long: PLATES.flatMap((q, i) => (q[2] === 2 && q[3] === 1 && i < GRATING ? [i] : [])), one: PLATES.flatMap((q, i) => (q[2] === 1 && i < GRATING ? [i] : [])) }
+export type Plate = { x: number; z: number; w: number; d: number; slot: number; turn: number }
+/** Covers a plan's floor in loose plates, never crossing from one floor colour to the next. Which plate and which way
+ *  round comes from its place, so no two rooms and no two parts of a room repeat. */
+export function layPlates(p: Plan): Plate[] {
+  const W = Math.max(...p.map((r) => r.length)), on = new Int16Array(W * p.length).fill(-1), out: Plate[] = []
+  const kind = p.map((_, z) => Array.from({ length: W }, (_, x) => floorAt(p, x, z)))
+  const near = (x: number, z: number) => { const i = x < 0 || z < 0 || x >= W || z >= p.length ? -1 : on[z * W + x]; return i < 0 ? -1 : out[i].slot }
+  for (let z = 0; z < p.length; z++) for (let x = 0; x < W; x++) {
+    const k = kind[z][x]
+    if (!k || on[z * W + x] >= 0) continue
+    const fits = (w: number, d: number) => { for (let b = z; b < z + d; b++) for (let a = x; a < x + w; a++) if (kind[b]?.[a] !== k || on[b * W + a] >= 0) return false; return true }
+    const r = rnd(x, z, 11), want: [number, number][] = r < 0.72 ? [[2, 2], [2, 1], [1, 2]] : r < 0.84 ? [[2, 1], [1, 2]] : r < 0.95 ? [[1, 2], [2, 1]] : []
+    const [w, d] = want.find(([a, b]) => fits(a, b)) ?? [1, 1], open = w * d < 4 && rnd(x, z, 12) < 0.11
+    const from = open ? (w * d === 2 ? [GRATING] : [GRATING + 1, GRATING + 2]) : w * d === 4 ? PICK.big : w * d === 2 ? PICK.long : PICK.one
+    let slot = from[0]
+    for (let t = 0; t < 5; t++) { slot = from[Math.floor(rnd(x, z, 13 + t) * from.length)]; if (near(x - 1, z) !== slot && near(x, z - 1) !== slot && near(x + w, z - 1) !== slot) break }
+    const q = Math.floor(rnd(x, z, 20) * 4)
+    out.push({ x, z, w, d, slot, turn: w === d ? q : w > d ? (q & 1) * 2 : (q & 1) * 2 + 1 })
+    for (let b = z; b < z + d; b++) for (let a = x; a < x + w; a++) on[b * W + a] = out.length - 1
+  }
+  return out
+}
+/** slow light and dark over the whole base, so wear runs on from plate to plate */
+function wear(x: number, z: number): number {
+  const c = 3.5, i = Math.floor(x / c), j = Math.floor(z / c), f = (v: number) => v * v * (3 - 2 * v), u = f(x / c - i), v = f(z / c - j)
+  return (rnd(i, j, 31) * (1 - u) + rnd(i + 1, j, 31) * u) * (1 - v) + (rnd(i, j + 1, 31) * (1 - u) + rnd(i + 1, j + 1, 31) * u) * v
+}
 function floors(kit: Kit, p: Plan, ox: number, oz: number): void {
-  for (let z = 0; z < p.length; z++) for (let x = 0; x < p[z].length; x++) {
-    const k = floorAt(p, x, z)
-    if (!k) continue
-    // a little darker where it meets a wall: never enough to hide anyone
-    const sh = (cx: number, cz: number) => { let n = 0; for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const c = at(p, cx + a, cz + b); n += c === '#' ? 1 : c === 'o' ? 0.6 : 0 } return mul(FLOOR_TINT[k], 1 - Math.min(0.26, n * 0.13)) }
-    const X = ox + x, Z = oz + z
-    quad(kit, 'floor', [X, 0, Z + 1], [X + 1, 0, Z + 1], [X + 1, 0, Z], [X, 0, Z], sh(x, z + 1), sh(x + 1, z + 1), sh(x + 1, z), sh(x, z))
+  const g = kit.floor
+  for (const o of layPlates(p)) {
+    const [sx, sy] = PLATES[o.slot], tone = 0.95 + 0.1 * rnd(o.x, o.z, 40), tint = FLOOR_TINT[floorAt(p, o.x, o.z)]
+    const uv = (a: number, b: number): [number, number] => { const [s, t] = [[a, b], [b, o.w - a], [o.w - a, o.d - b], [o.d - b, a]][o.turn]; return [(sx + s) / 8, 1 - (sy + t) / 8] }
+    for (let z = o.z; z < o.z + o.d; z++) for (let x = o.x; x < o.x + o.w; x++) {
+      // a little darker where it meets a wall: never enough to hide anyone
+      const sh = (cx: number, cz: number) => { let n = 0; for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const c = at(p, cx + a, cz + b); n += c === '#' ? 1 : c === 'o' ? 0.6 : 0 } return mul(tint, tone * (0.93 + 0.14 * wear(cx + ox, cz + oz)) * (1 - Math.min(0.2, n * 0.1))) }
+      for (const [cx, cz] of [[x, z + 1], [x + 1, z + 1], [x + 1, z], [x, z + 1], [x + 1, z], [x, z]]) { g.pos.push(ox + cx, 0, oz + cz); g.nor.push(0, 1, 0); const t = uv(cx - o.x, cz - o.z); g.uv.push(t[0], t[1]); const c = sh(cx, cz); g.col.push(c[0], c[1], c[2]) }
+    }
   }
 }
 

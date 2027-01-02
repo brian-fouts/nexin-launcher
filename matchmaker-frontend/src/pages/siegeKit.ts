@@ -56,14 +56,14 @@ export class SiegeFlag {
 /** The one light set-up, the same everywhere on the map: a pale sun from the upper left (55 degrees, one 1024 shadow),
  *  a soft fill from the camera's side so the faces you see are never black, and a little sky. */
 export class SiegeLight {
-  readonly sun = new THREE.DirectionalLight('#fff0db', 2.4)
+  readonly sun = new THREE.DirectionalLight('#fff0db', 2)
   private from = new THREE.Vector3(-0.47, 0.819, -0.329)
   constructor(scene: THREE.Scene, half = 24) {
     const s = this.sun, c = s.shadow.camera
     s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03
     c.left = -half; c.right = half; c.top = half; c.bottom = -half; c.near = 1; c.far = 120
     const f = new THREE.DirectionalLight('#eef4ff', 1.95); f.position.set(-1.5, 2.6, 9.6)
-    scene.add(s, s.target, f, f.target, new THREE.HemisphereLight('#dbe6f2', '#5a5148', 0.7))
+    scene.add(s, s.target, f, f.target, new THREE.HemisphereLight('#dbe6f2', '#5a5148', 1.05))
     this.follow(0, 0)
   }
   /** the shadow box moves with the view, in whole shadow texels so edges don't crawl */
