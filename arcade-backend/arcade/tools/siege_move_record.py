@@ -56,7 +56,26 @@ def record() -> dict:
                 break
         shots.append({"start": start, "at": at})
     loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
-    return {"runs": runs, "shots": shots, "loads": loads}
+    return {"runs": runs, "kerbs": _kerbs(rng), "shots": shots, "loads": loads}
+
+
+def _kerbs(rng) -> list:
+    """On Cinder Basin: soldiers that walk at a kerb from its open side and along it. A kerb stops feet, and a shot flies over it."""
+    m, out, j = siege_map.load("cinder-basin"), [], D.JOBS["rifleman"]
+    cells = [(i % m.size, i // m.size) for i, c in enumerate(m.cells) if c == siege_map.KERB]
+    for cx, cy in cells[::max(1, len(cells) // 6)]:
+        s = SimpleNamespace(x=cx + 0.5, y=cy - 0.5, vx=0.0, vy=0.0)  # in the doorway, just north of it
+        start, keys, faces, at = [s.x, s.y], [D.FWD] * 60, [round(math.pi / 2 + rng.uniform(-0.9, 0.9), 3)] * 60, []
+        for i, k in enumerate(keys):
+            move(m, s, k, faces[i], j.top, 1.0, j.r)
+            if i % 10 == 9:
+                at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy)])
+        q = SimpleNamespace(x=cx + 0.5, y=cy - 0.5, vx=0.0, vy=11.0, bounces=0, over=0)
+        flew = 0
+        while flew < 6 and fly(m, q):
+            flew += 1
+        out.append({"start": start, "top": j.top, "load": 1.0, "r": j.r, "keys": keys, "faces": faces, "at": at, "shot": [round(q.y, 6), flew]})
+    return out
 
 
 if __name__ == "__main__":

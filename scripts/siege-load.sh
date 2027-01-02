@@ -7,7 +7,7 @@
 #   scripts/siege-load.sh run <people> <bots> <base|hall|spread|walkers> [server options]      checks first, 60 s, prints RESULT and CLIENTS
 #   scripts/siege-load.sh down                        deletes the namespace and shows that it is gone
 #
-# A run is VOID when a CI job comes to one of its nodes meanwhile. SIEGE_MATCHES: the namespaces that must have no match (default: all).
+# A run is VOID when a CI job comes to one of its nodes meanwhile. SIEGE_MAP: another map than Cinder Basin. SIEGE_MATCHES: the namespaces that must have no match (default: all).
 # The clients have the smallest CPU share, so everything else on their node goes first, and stop when it passes 75%.
 #
 # The pods run the public Python image the arcade image is built on, so they need no registry key. The packages come from the arcade's
@@ -127,13 +127,13 @@ YAML
     ip=$(k get pod -n $NS server -o jsonpath='{.status.podIP}')
     py='cd /tmp/src/arcade-backend && PYTHONPATH=/tmp/src/sdk/python:/tmp/packs:. exec python -m'
     out=$(mktemp); spoilt=$(mktemp)
-    k exec -n $NS server -- sh -c "$py loadtest.siege_server --host 0.0.0.0 --people $people --bots $bots --scene $scene $*" > "$out" 2>&1 &
+    k exec -n $NS server -- sh -c "$py loadtest.siege_server --host 0.0.0.0 --people $people --bots $bots --scene $scene ${SIEGE_MAP:+--map $SIEGE_MAP} $*" > "$out" 2>&1 &
     job=$!
     for _ in $(seq 60); do grep -q '^Listening' "$out" && break; kill -0 $job 2> /dev/null || break; sleep 1; done
     grep -q '^Listening' "$out" || { cat "$out" >&2; exit 1; }
     watch "$spoilt" "${nodes[@]}" "$clients" & eye=$!
     trap 'kill $eye 2> /dev/null; rm -f "$out" "$spoilt"' EXIT
-    k exec -n $NS "$clients" -- sh -c "$py loadtest.siege_clients --host $ip --people $people --scene $scene" | grep '^CLIENTS' || true
+    k exec -n $NS "$clients" -- sh -c "$py loadtest.siege_clients --host $ip --people $people --scene $scene ${SIEGE_MAP:+--map $SIEGE_MAP}" | grep '^CLIENTS' || true
     wait $job || true
     [[ -z "$(ci_on "${nodes[@]}")" ]] || echo "a CI job came at the end" >> "$spoilt"
     if [[ -s "$spoilt" ]]; then echo "VOID $(sort -u "$spoilt" | xargs)"; fi

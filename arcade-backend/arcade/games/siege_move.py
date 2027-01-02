@@ -4,7 +4,7 @@ made there too and the fixture is written again (python -m arcade.tools.siege_mo
 import math
 
 from .siege_data import ACCEL, BACK, BACKWARDS, BOUNCES_A_STEP, COAST, DT, FWD, LEFT, RIGHT, STOP
-from .siege_map import LOW, WALL
+from .siege_map import KERB, LOW, WALL
 
 HALF = math.sqrt(0.5)
 
@@ -54,7 +54,7 @@ def push_out(m, x: float, y: float, r: float) -> tuple:
         for cy in range(math.floor(y - r), math.floor(y + r) + 1):
             for cx in range(math.floor(x - r), math.floor(x + r) + 1):
                 c = m.at(cx, cy)
-                if c != WALL and c != LOW:
+                if c != WALL and c != LOW and c != KERB:
                     continue
                 nx, ny = min(max(x, cx), cx + 1), min(max(y, cy), cy + 1)
                 dx, dy = x - nx, y - ny
