@@ -1,7 +1,7 @@
 // Nexin Siege: one step of a soldier and one of a shot, exactly as the server takes them (arcade-backend/arcade/games/siege_move.py), so your
 // own soldier answers at once and a shot is sent only once. siegeMove.fixture.json holds runs both must reproduce.
 import { WEAPONS, weaponOf, type Weapon } from "./siegeGear";
-import { KERB, LOW, WALL, type SiegeMap } from "./siegeMapLogic";
+import { KERB, LOW, WALL, WORKS, type SiegeMap } from "./siegeMapLogic";
 
 export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16, SPRINT = 32, RELOAD = 64, SWAP = 128, THROW = 256, HEAL = 512, KIT = 1024;
 export const DT = 1 / 30;
@@ -23,17 +23,20 @@ export interface Lob extends Shot { left: number }
 export interface Driven extends Body { energy: number; rest: number; tired: boolean; up: number; cool: number; reload: number; ammo: number; cap: number;
   top: number; r: number; load: number; w: Weapon; spare: number; guns: number[][]; hold: number; grenades: number; thrown: number; firing: number; heal: number }
 export const FIRED = 1, THREW = 2;
+/** `heal`: the tool has something to build or repair, which costs no energy */
+export const BUILDING = 3;
 
-const heals = (s: Driven, keys: number): boolean => !!(keys & HEAL) && s.heal > 0 && !(keys & FIRE) && !s.tired;
+const heals = (s: Driven, keys: number): boolean => !!(keys & HEAL) && s.heal > 0 && !(keys & FIRE) && (s.heal === BUILDING || !s.tired);
 
 /** One step of the energy bar: what the top speed is times in it. */
 function legs(s: Driven, keys: number): number {
-  if (heals(s, keys)) {
+  const works = heals(s, keys);
+  if (works && s.heal !== BUILDING) {
     s.energy -= HEAL_COST; s.rest = REST_STEPS;
     if (s.energy <= 1e-9) { s.energy = 0; s.tired = true; }
     return HEAL_SLOW;
   }
-  if (keys & SPRINT && (keys & (FWD | BACK | LEFT | RIGHT)) === FWD && !(keys & FIRE) && !s.tired && s.load >= 1 && !s.cap) {
+  if (!works && keys & SPRINT && (keys & (FWD | BACK | LEFT | RIGHT)) === FWD && !(keys & FIRE) && !s.tired && s.load >= 1 && !s.cap) {
     s.energy -= SPRINT_COST;
     s.rest = REST_STEPS; s.up = GUN_UP_STEPS + 1;
     if (s.energy <= 1e-9) { s.energy = 0; s.tired = true; }
@@ -41,7 +44,7 @@ function legs(s: Driven, keys: number): number {
   }
   if (s.rest > 0) s.rest--; else s.energy = Math.min(ENERGY, s.energy + REFILL);
   if (s.energy >= FRESH) s.tired = false;
-  return 1;
+  return works ? HEAL_SLOW : 1;
 }
 
 /** This gun is in hand now. */
@@ -157,7 +160,7 @@ function pushOut(m: SiegeMap, p: { x: number; y: number }, r: number): void {
       const x0 = Math.floor(p.x - r), x1 = Math.floor(p.x + r);
       for (let cx = x0; cx <= x1; cx++) {
         const c = m.at(cx, cy);
-        if (c !== WALL && c !== LOW && c !== KERB) continue;
+        if (c !== WALL && c !== LOW && c !== KERB && c !== WORKS) continue;
         const nx = Math.min(Math.max(p.x, cx), cx + 1), ny = Math.min(Math.max(p.y, cy), cy + 1);
         const dx = p.x - nx, dy = p.y - ny, d2 = dx * dx + dy * dy;
         if (d2 >= r * r) continue;
@@ -173,10 +176,11 @@ function pushOut(m: SiegeMap, p: { x: number; y: number }, r: number): void {
   }
 }
 
-/** 0: a shot flies on here; 1: it bounces; 2: it is gone (a safe area). */
+/** 0: a shot flies on here; 1: it bounces; 2: it is gone (a safe area, a barricade). */
 function stops(m: SiegeMap, cx: number, cy: number, over: boolean): number {
   const c = m.at(cx, cy);
   if (c === WALL || (c === LOW && !over)) return 1;
+  if (c === WORKS && !over) return 2;
   return m.isHaven(cx, cy) ? 2 : 0;
 }
 

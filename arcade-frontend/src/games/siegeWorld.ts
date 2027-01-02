@@ -1,7 +1,7 @@
 // Nexin Siege: what the page knows of a match between two updates, without a picture of it (tested alone; siege.ts draws it).
 // Everything runs on the page's own clock: your soldier moves at once (Me), and since a shot you fire now meets the others where the
 // server will have them by then, they and every shot are shown that far ahead too (`lead`).
-import { GRENADE_N, JOBS, Pack, WEAPONS, weaponOf, type Weapon } from "./siegeGear";
+import { GRENADE_N, JOBS, Pack, TURRET_ROCKET, WEAPONS, weaponOf, type Weapon } from "./siegeGear";
 import { DT, LOW_OVER, aims, draw, drive, fly, loadFactor, lob, shot, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
 import { LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 
@@ -71,7 +71,7 @@ export class Me {
 /** Somebody else, as last told. */
 export interface Man {
   n: number; mate: boolean; x: number; y: number; vx: number; vy: number; a: number; firing: boolean; hp: number;
-  /** class, weapon and armour as one number (siegeGear.ts looks); 1 he heals, 2 he uses a medkit */
+  /** class, weapon and armour as one number (siegeGear.ts looks); 1 he heals, 2 he uses a medkit, 4 he builds */
   look: number; heals: number;
   /** the server's step that is from, and the page's steps since */
   s: number; age: number;
@@ -165,8 +165,8 @@ export class Flights {
   }
   private drop(out: (f: Flight) => boolean): void { for (let i = this.list.length - 1; i >= 0; i--) if (out(this.list[i])) this.list.splice(i, 1); }
 
-  /** One step of all of them. `foes`: where enemies stand and how wide they are, `me`: where you do (null: dead). */
-  step(foes: readonly { x: number; y: number; r: number }[], me: { x: number; y: number; r: number } | null, met: (m: Met) => void): void {
+  /** One step of all of them. `foes`: where enemies stand and how wide they are, and their turrets (`thing`), `me`: where you do (null: dead). */
+  step(foes: readonly { x: number; y: number; r: number; thing?: boolean }[], me: { x: number; y: number; r: number } | null, met: (m: Met) => void): void {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const f = this.list[i];
       let over = false;
@@ -188,7 +188,7 @@ export class Flights {
       if (f.behind > 0) f.behind--;
       if (over) { this.list.splice(i, 1); continue; }
       const hit = (p: { x: number; y: number; r: number }) => (p.x - f.q.x) ** 2 + (p.y - f.q.y) ** 2 < (p.r + 0.1) ** 2;
-      if (!f.hidden && (f.ours ? foes.some(hit) : !!me && hit(me))) f.hidden = 12;
+      if (!f.hidden && (f.ours ? foes.some((p) => (p.thing || f.w.n !== TURRET_ROCKET.n) && hit(p)) : !!me && f.w.n !== TURRET_ROCKET.n && hit(me))) f.hidden = 12;
     }
   }
 }

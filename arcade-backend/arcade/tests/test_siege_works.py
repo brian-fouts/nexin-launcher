@@ -440,9 +440,10 @@ def test_a_flag_never_comes_to_rest_on_or_closed_in_by_what_is_built():
     b, c = built(g, "p2", "turret-gun", 50, 56), built(g, "p2", "barricade", 52, 55)
     f = g.mode.flags[0]
     for t in (b, c):
-        for dx, dy in ((0, 0), (0.4, 0.3), (-0.45, 0)):
+        for dx, dy in ((0.95, 0.3), (-0.95, 0)):  # as near as a carrier can stand
             x, y = g.mode._rest(t.x + dx, t.y + dy, [], f)
             assert g.map.at(int(x), int(y)) in (OPEN, SILL) and math.hypot(x - t.x, y - t.y) < 3
+        assert g.mode._rest(t.x, t.y, [], f) == f.home
     s = engineer(g, barricade=3)
     for x, y in (f.home, (f.x, f.y)):  # where it starts stays free, so there is always a way back to it
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):

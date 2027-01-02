@@ -1,5 +1,7 @@
 // Nexin Siege: the map file as the page reads it (arcade-backend/arcade/games/siege_map.py). Fetched once from /siege/<id>.json.
 export const OPEN = 0, WALL = 1, LOW = 2, SILL = 3, KERB = 4;
+/** a barricade (siegeWorks.ts): stops feet, and shots as low cover does, which end there */
+export const WORKS = 5;
 
 export interface MapFile {
   id: string; name: string; size: number; landscape: number; cells: string;
@@ -32,6 +34,8 @@ export class SiegeMap {
   at(cx: number, cy: number): number {
     return cx >= 0 && cy >= 0 && cx < this.size && cy < this.size ? this.cells[cy * this.size + cx] : WALL;
   }
+  /** This cell is something else from now on, on this page. */
+  put(cx: number, cy: number, c: number): void { if (cx >= 0 && cy >= 0 && cx < this.size && cy < this.size) this.cells[cy * this.size + cx] = c; }
   isHaven(cx: number, cy: number): boolean {
     return cx >= 0 && cy >= 0 && cx < this.size && cy < this.size && this.haven[cy * this.size + cx] === 1;
   }
