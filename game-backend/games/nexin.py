@@ -41,8 +41,15 @@ def _on_create(session):
     session.data.update(new_state(session.lineup))
 
 
+def _on_idle(session, seconds):
+    """Nobody has moved for a while (or someone is back: None): the status line says when the match ends."""
+    session.data["idle"] = seconds
+    from .consumers import broadcast_sync
+    broadcast_sync(session.session_id)
+
+
 def _on_close(session, reason):
-    # The matchmaker closed it (15-min rule), or nobody of the lineup came (60 s, F3); tell anyone still watching.
+    # The matchmaker closed it (everyone gone for 5 min), nobody moved for 15 min, or nobody of the lineup came (60 s, F3); tell anyone still watching.
     from .consumers import broadcast_sync, cancel_bot_threadsafe, cancel_starting_threadsafe
     cancel_bot_threadsafe(session.session_id)
     cancel_starting_threadsafe(session.session_id)
@@ -54,7 +61,7 @@ def build(client: MatchmakerClient) -> GameServer:
     return GameServer(
         client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL, control_url=settings.CONTROL_URL,
         players=PLAYERS, watchers_max=WATCHERS_MAX, roster="locked", connect_path="/checkers",
-        on_create=_on_create, on_close=_on_close, lobby=LOBBY,
+        on_create=_on_create, on_close=_on_close, on_idle=_on_idle, lobby=LOBBY,
         **fleet_from_env(),
     )
 

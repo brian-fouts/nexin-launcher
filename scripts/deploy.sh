@@ -173,6 +173,28 @@ release_template() { echo "infra/k8s/$(namespace_for "$1")/$1.release.yaml"; }  
 release_file() { echo "infra/k8s/$(namespace_for "$1")/$1-releases.yaml"; }
 releases_enabled() { [[ -f "$(release_template "$1")" ]]; }
 
+on_demand() { [[ -f "infra/k8s/$(namespace_for "$1")/$1.title.yaml" ]]; }  # no Deployment: a server per match (docs/game-servers.md)
+
+wait_published() { # service: until new matches use the version just applied (infra/k8s/fleet/starter.py publishes it)
+  local ns want got i
+  ns=$(namespace_for "$1")
+  for (( i = 0; i < ${PUBLISH_TRIES:-100}; i++ )); do
+    # image,the image new matches use,the image whose publishing failed (the CI job's ssh takes no |)
+    got=$(ssh -n "$SERVER" "sudo k3s kubectl -n $ns get cronjob/$1 -o 'jsonpath={.spec.jobTemplate.spec.template.spec.containers[0].image},{.metadata.annotations.nexin\\.io/ready-image},{.metadata.annotations.nexin\\.io/failed-image}'") || got=
+    want=${got%%,*}; got=${got#*,}
+    if [[ -n "$want" && "${got%%,*}" == "$want" ]]; then
+      echo "$1: new matches use $want; running ones finish on the version they started with"
+      # the always-running servers this game had before it started on demand: they stop after their games
+      ssh -n "$SERVER" "sudo k3s kubectl -n $ns delete deploy/$1 svc/$1 --ignore-not-found --wait=false"
+      return
+    fi
+    if [[ -n "$want" && "${got#*,}" == "$want" ]]; then break; fi
+    sleep "${PUBLISH_POLL:-3}"
+  done
+  echo "$1: its new version was not published; new matches stay on the version before (kubectl -n $ns get jobs; kubectl -n fleet logs deploy/starter)" >&2
+  return 1
+}
+
 live_releases() { # rendered-file -> its release tags, newest first
   [[ -f "$1" ]] || return 0
   awk '$1 == "#@begin" { print $2 }' "$1"
@@ -621,6 +643,7 @@ ship() { # service...
   phase rollout
   for s in "$@"; do
     lock_check "rollout $s"
+    if on_demand "$s"; then run wait_published "$s"; continue; fi
     run ssh "$SERVER" "sudo k3s kubectl -n $(namespace_for "$s") rollout status deploy/$(deploy_name "$s") --timeout=300s"
   done
   phase finish

@@ -99,6 +99,8 @@ export class Pack {
   }
   /** Nothing is left but the pistol and the blade: what a magazine for one of the others costs. Else 0. */
   dry(): number { const g = this.guns.filter((q) => q[0] !== WEAPONS.pistol.n && !weaponOf(q[0]).melee); return g.length && g.every((q) => !q[1] && !q[2]) ? Math.min(...g.map((q) => weaponOf(q[0]).spare_price)) : 0; }
+  /** Is the magazine in your gun the last one? */
+  get last(): boolean { const g = this.guns[this.hold]; return this.auto !== null && !!g && g[1] > 0 && !g[2] && weaponOf(g[0]).spare_kg > 0; }
   /** What "Fill up ammo" would buy, as far as the money goes, and what all of it would cost. */
   refill(): { keys: string[]; price: number; all: number } {
     const all = this.lacks(), keys: string[] = []; let price = 0;
@@ -106,7 +108,7 @@ export class Pack {
     return { keys, price, all: all.reduce((s, k) => s + priceOf(k), 0) };
   }
   /** What one click buys now, or leaves behind ("-smg"): the first ready-made set that isn't complete, or those of it you choose from, each after
-   *  the ammo you lack. Nothing in it puts you over your limit. */
+   *  the ammo you lack for the guns you keep. Nothing in it puts you over your limit. */
   offers(): Offer[] {
     const ammo = this.lacks(), out: Offer[] = [], sets = SETS[this.job].filter(([, want]) => !Object.keys(want).some((k) => OFF.includes(k))), owns = (want: Record<string, number>) => Object.keys(want).some((k) => this.bought.has(k));
     const offer = (name: string, keys: string[]): Offer => ({ name, keys, price: keys.reduce((s, k) => s + (k[0] === "-" ? 0 : this.cost(k)), 0), words: inWords(keys, !this.has(CORE)) });
@@ -114,13 +116,15 @@ export class Pack {
     for (const [name, want, group] of sets) {
       if (out.length && (!group || group !== of)) break;
       if (group && !owns(want) && sets.some(([, o, g]) => g === group && owns(o))) continue; // you have chosen
-      const keys: string[] = []; let kg = this.kg + ammo.reduce((s, k) => s + this.adds(k), 0);
+      // no ammo for a gun that this replaces or leaves behind
+      const swaps = Object.entries(want).some(([k, n]) => n > 0 && isGun(k) && WEAPONS[k].main && this.sells(k)), need = ammo.filter((a) => want[AMMO[a]] !== 0 && !(swaps && WEAPONS[AMMO[a]].main));
+      const keys: string[] = []; let kg = this.kg + need.reduce((s, k) => s + this.adds(k), 0);
       for (const [k, n] of Object.entries(want)) {
         if (isArmour(k) && this.armour && ARMOUR[this.armour].n > ARMOUR[k].n) continue;
         if (!n && this.count(k)) { kg -= this.drops(k); keys.push(`-${k}`); }
-        for (let i = this.count(k) + ammo.filter((a) => a === k).length; i < n; i++) if (this.sells(k) && kg + this.adds(k) <= this.j.limit + 1e-9) { kg += this.adds(k); keys.push(k); }
+        for (let i = this.count(k) + need.filter((a) => a === k).length; i < n; i++) if (this.sells(k) && kg + this.adds(k) <= this.j.limit + 1e-9) { kg += this.adds(k); keys.push(k); }
       }
-      if (keys.some((k) => k[0] !== "-")) { out.push(offer(name, [...ammo, ...keys])); of = group; }
+      if (keys.some((k) => k[0] !== "-")) { out.push(offer(name, [...need, ...keys])); of = group; }
     }
     return out.length || !ammo.length ? out : [offer("Ammo", ammo)];
   }

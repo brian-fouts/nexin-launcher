@@ -7,6 +7,7 @@ urlpatterns = [
     # game servers (app-authenticated)
     path("auth/app-token/", app_token),
     path("server/register", views.register),
+    path("server/announce", views.announce),
     path("server/heartbeat", views.heartbeat),
     path("server/sessions/<str:session_id>/complete", views.complete),
     path("server/sessions/<str:session_id>/rematch", views.rematch),

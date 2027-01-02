@@ -27,8 +27,8 @@ describe("what you have and what the shop sells", () => {
     expect(card(p, "plasma")).toMatchObject({ tag: "500", line: "With energy core", adds: 13 }); expect(card(p, "energy-core")).toBeUndefined();
     const q = stock("infiltrator", { guns: ["plasma", "blade", "pistol"], bought: ["energy-core", "plasma"] }); expect(q.kg).toBe(18); expect(card(q, "energy-core")).toMatchObject({ name: "Energy core", tag: "On you", put: false }); expect(q.drops("plasma")).toBe(13); expect(Object.keys(AMMO)).not.toContain("ammo-plasma");
   });
-  it("keeps the guns without their pictures out of the shop, and has all they need", () => {
-    expect(OFF).toEqual(["plasma-carbine", "plasma-rifle"]); for (const k of JOB_NAMES) expect(cards(stock(k)).flat().some((c) => OFF.includes(c.key))).toBe(false);
+  it("sells each class its plasma gun, and has all they need", () => {
+    expect(OFF).toEqual([]); expect(JOB_NAMES.map((k) => cards(stock(k))[0].map((c) => c.key).filter((n) => n.startsWith("plasma-")))).toEqual([["plasma-rifle"], [], ["plasma-carbine"], ["plasma-carbine"], ["plasma-carbine"]]);
     expect(looks(1 | (13 << 3) | (1 << 7))).toEqual({ cls: "rifleman", gun: "plasma-rifle", armour: 0 }); expect(WEAPONS["plasma-carbine"]).toMatchObject({ n: 14, energy: true, magazine: 25, reload: 2.5 });
   });
   it("reads the server of the release before, where ammo is free and nobody has a core", () => {
@@ -49,7 +49,7 @@ describe("what you have and what the shop sells", () => {
     expect(inWords(stock("engineer").ready()!.keys)).toBe("Combat armour, barricade");
   });
   it("gives an infiltrator his blade, which is never for sale, and the plasma sniper within his limit", () => {
-    const p = stock("infiltrator"), [guns] = cards(p); expect(guns.map((c) => [c.key, c.state])).toEqual([["smg", "on"], ["shotgun", "buy"], ["plasma", "poor"], ["blade", "on"], ["vest", "buy"], ["combat", "buy"], ["plate", "buy"]].map(([k, s]) => [k, p.money >= priceOf(k) || s !== "buy" ? s : "poor"]));
+    const p = stock("infiltrator"), [guns] = cards(p); expect(guns.map((c) => [c.key, c.state])).toEqual([["smg", "on"], ["shotgun", "buy"], ["plasma", "poor"], ["blade", "on"], ["plasma-carbine", "buy"], ["vest", "buy"], ["combat", "buy"], ["plate", "buy"]].map(([k, s]) => [k, p.money >= priceOf(k) || s !== "buy" ? s : "poor"]));
     expect(p.ready()!.price).toBe(100); p.grenades = 2; p.kits = 1; p.kg += 3; expect(p.ready()).toMatchObject({ name: "Shoot from afar", keys: ["-smg", "plasma"], price: 500, words: "Plasma sniper with energy core. Leaves your submachine gun" });
     for (const k of ["rifleman", "heavy", "medic", "engineer"] as const) expect(cards(stock(k))[0].some((c) => c.key === "plasma" || c.key === "blade")).toBe(false);
   });

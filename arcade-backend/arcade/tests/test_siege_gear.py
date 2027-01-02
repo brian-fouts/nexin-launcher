@@ -236,8 +236,9 @@ def test_what_makes_room_stays_if_the_money_is_short():
     assert s.pack.offers() == [("Shoot from afar", ["-smg", "plasma"])]
 
 
-def test_guns_without_their_models_are_not_sold_yet_and_a_rifleman_chooses_once_they_are(monkeypatch):
-    assert D.OFF == {"plasma-rifle", "plasma-carbine"}
+def test_a_gun_can_be_kept_out_of_the_shop_and_a_rifleman_chooses_between_two(monkeypatch):
+    assert not D.OFF
+    monkeypatch.setattr(D, "OFF", frozenset({"plasma-rifle", "plasma-carbine"}))
     g, s = shopper(money=5000)
     assert not g.shop(s, "buy", "plasma-rifle") and "plasma-rifle" not in s.pack.told()[4]
     assert all("Never runs dry" != name for name, *_ in sets("rifleman"))
@@ -245,6 +246,37 @@ def test_guns_without_their_models_are_not_sold_yet_and_a_rifleman_chooses_once_
     monkeypatch.setattr(D, "OFF", frozenset())
     assert s.pack.offers() == [("More punch", ["battle"]), ("Never runs dry", ["plasma-rifle"])]
     assert g.shop(s, "buy", ["plasma-rifle"]) and [name for name, _ in s.pack.offers()] == ["Close quarters"]  # chosen
+
+
+def test_no_ammo_is_sold_for_the_gun_that_the_new_one_replaces():
+    g, s = shopper(money=5000)
+    assert g.shop(s, "buy", s.pack.missing())
+    s.ammo = s.spare = 0
+    s.stow()
+    assert s.pack.offers() == [("More punch", ["battle"]), ("Never runs dry", ["plasma-rifle"])] and s.pack.lacks() == ["ammo-rifle"] * 5
+    g, s = shopper("infiltrator", money=5000)
+    s.grenades, s.pack.kits, s.ammo, s.spare = 2, 1, 0, 0
+    s.stow()
+    assert s.pack.offers() == [("Shoot from afar", ["-smg", "plasma"])]
+
+
+def test_the_free_turret_waits_until_he_can_carry_it():
+    g, s = shopper("engineer", money=5000)
+    for what in ("combat", "sensor"):
+        assert g.shop(s, "buy", what)
+    s.pack.works["turret-gun"] = s.pack.gift = 0
+    s.pack.out = 1  # his turret stands, and he dies with the sensor
+    kg = s.pack.weight()
+    assert kg <= s.pack.j.limit < kg + 10
+    s.pack.back()
+    assert s.pack.count("turret-gun") == 0 and s.pack.weight() <= s.pack.j.limit and not s.pack.short()
+    s.pack.use("sensor")
+    assert s.pack.short()
+    s.pack.refill()
+    assert s.pack.count("turret-gun") == 1 == s.pack.gift and not s.pack.short()
+    s.pack.use("turret-gun")
+    s.pack.refill()
+    assert s.pack.count("turret-gun") == 0  # one a life
 
 
 def test_what_you_leave_behind_does_not_come_back_by_itself():

@@ -18,6 +18,8 @@
 //            enemy's page gets is kept and read
 //   --ammo   shoots, comes back and fills up for money, switches buying by itself off and on, then buys a plasma sniper with its core and
 //            recharges it
+//   --plasma a rifleman buys the plasma rifle with its core, shoots at an enemy, his gun turret and a wall, runs dry and recharges, once cut
+//            short by the pistol; then a medic shoots with the carbine
 //   --full   twelve players plus bots up to 24
 // Usage: node scripts/siege-play.mjs --look --out DIR [--python PATH] [--w 1920 --h 1080] [--ping 100] [--flags 3]
 import { spawnSync as harnessSpawn } from "node:child_process";
@@ -35,12 +37,12 @@ import { chrome, devServer } from "./skimmer-hitch.mjs";
 const argv = process.argv.slice(2), has = (k) => argv.includes(k), opt = (k, d) => (has(k) ? argv[argv.indexOf(k) + 1] : d);
 const out = path.resolve(opt("--out", ".")), W = Number(opt("--w", 1280)), H = Number(opt("--h", 720)), port = 8100 + Math.floor(Math.random() * 800), ping = Number(opt("--ping", 0));
 const root = harnessPath(new URL("..", import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") || has("--throw") || has("--build") || has("--hide") || has("--ammo") ? 0 : has("--full") ? 24 : 12 };
+const settings = { flags: Number(opt("--flags", has("--blast") ? 5 : 1)), soldiers: has("--soldiers") ? Number(opt("--soldiers")) : has("--win") || has("--limit") || has("--again") || has("--tabs") || has("--shop") || has("--throw") || has("--build") || has("--hide") || has("--ammo") || has("--plasma") ? 0 : has("--full") ? 24 : 12 };
 fs.mkdirSync(out, { recursive: true });
 process.env.ARCADE_BACKEND_URL = `http://127.0.0.1:${port}`;
 let session = "";
 const serve = () => { const b = spawn(opt("--python", "python3"), ["-W", "ignore", "-m", "arcade.tools.local_game", "nexin-siege", String(port)], { cwd: path.join(root, "arcade-backend"),
-  env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), LOCAL_SETTINGS: JSON.stringify(settings), SIEGE_TIME_S: has("--limit") ? "45" : "", LOCAL_MATES: has("--build") || has("--hide") ? "Test Bo" : "", SIEGE_MONEY: opt("--money", has("--blast") ? "3000" : has("--hide") || has("--ammo") ? "1000" : "") }, stdio: ["ignore", "pipe", "inherit"] });
+  env: { ...process.env, PYTHONPATH: path.join(root, "sdk/python"), LOCAL_SETTINGS: JSON.stringify(settings), SIEGE_TIME_S: has("--limit") ? "45" : "", LOCAL_MATES: has("--build") || has("--hide") ? "Test Bo" : "", SIEGE_MONEY: opt("--money", has("--blast") || has("--plasma") ? "3000" : has("--hide") || has("--ammo") ? "1000" : "") }, stdio: ["ignore", "pipe", "inherit"] });
   b.stdout.on("data", (d) => { process.stdout.write(d); session = /session ([0-9a-f-]{36})/.exec(String(d))?.[1] ?? session; }); return b; };
 let back = serve();
 const dev = await devServer(), c = chrome(["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost"]); // no name resolves: a way back leads to the live launcher, and nothing here may reach it
@@ -300,11 +302,32 @@ async function hide() {
   check("the plasma hits him from 27 m", await until(async () => { const n = await cy.now(); return !n.alive || n.hp < hp1 - 40; }, 4000), `${hp1} to ${(await cy.now()).hp}, ${Date.now() - m0} ms`); await right(ann); await sleep(1300); check("the right button puts it away", (await ann.js("[__siege.me.s.scope,__siege.lens.x,__siege.lens.y].join()")) === "0,0,0", await ann.js("[__siege.me.s.scope,__siege.lens.x,__siege.lens.y].join()"));
   check("no box of the HUD moved or changed size", (await box(ann)) === b0, await box(ann)); for (const p of [ann, cy]) await numbers(p); for (const p of [ann, bo, cy]) await fine(p);
 }
+async function plasma() {
+  const ann = await page("Test Ann"), cy = await page("Test Cy"); await arrive(ann, cy); await sleep(600); const b0 = await box(ann), Y = 31.5, gun = () => ann.js("JSON.stringify(__siege.me.pack.guns[__siege.me.pack.hold])"), bar = () => ann.js("document.querySelector('.sg-bar').innerText"), C = (await cy.now()).n;
+  await tap(ann, "b"); await click(ann, ".sg-set", "Ready to go"); await sleep(300); await ann.shot("p0-two-sets"); let cut = await fits(ann, ".sg-shop"); check("the shop fits with two sets", !cut, cut); const was = await have(ann); await click(ann, ".sg-set", "Never runs dry"); await sleep(300); let h = await have(ann);
+  check("one click: the plasma rifle with its core, within his limit", h.guns[0].join() === "13,18,-1" && h.bought.includes("energy-core") && h.over === 0, `${was.money} to ${Math.round(h.money)}, ${JSON.stringify(h)}`); await ann.shot("p1-bought"); await tap(ann, "b");
+  await tap(cy, "c"); await click(cy, ".sg-job", "Engineer"); await Promise.all([go(ann, 60.3, Y), go(cy, 47.5, Y)]); await face(cy, 49, Y); await tap(cy, "t"); await cy.key("e", true); const works = (p) => p.js("JSON.stringify([...__siege.works().all.values()].map(w=>[w.key,w.done,w.health,w.x,w.y]))");
+  check("the enemy has a turret", await until(async () => JSON.parse(await works(cy)).some((w) => w[1] === 1), 12000), await works(cy)); await cy.key("e", false); await sleep(300); const t = JSON.parse(await works(ann))[0];
+  await face(ann, t[3], t[4]); await ann.fire(true); await sleep(500); await ann.shot("p2-drops-in-the-air"); await cy.shot("p3-they-come"); const broke = await until(async () => !JSON.parse(await works(ann)).length, 9000); await ann.fire(false); await ann.shot("p4-turret-gone"); check("it breaks the turret", broke, await works(ann));
+  // recharge
+  await until(async () => (await ann.js("__siege.me.s.reload")) === 0, 4000); await ann.fire(true); await until(async () => JSON.parse(await gun())[1] < 16, 4000); await ann.fire(false);
+  await ann.key("r", true); await sleep(80); await ann.key("r", false); await sleep(300); check("it recharges, and the box says so", /Recharging/.test(await bar())); await tap(ann, "q"); await sleep(300); await tap(ann, "q"); await sleep(300);
+  check("another gun in hand cuts it short", (await ann.js("__siege.me.s.reload")) === 0 && JSON.parse(await gun())[1] < 18, await gun()); await tap(ann, "r"); await sleep(700); await ann.shot("p5-recharging"); check("then it fills up, for nothing", await until(async () => JSON.parse(await gun())[1] === 18, 5000), await gun());
+  // a man
+  await go(cy, 50.5, Y); await go(ann, 58.5, Y); const hp = (await cy.now()).hp, aim = async () => { const at = await ann.js(`(()=>{const m=__siege.others().men.get(${C});return m?__siege.screen(m.x,m.y):null})()`); if (at) await ann.over(...at); }; await aim(); await sleep(200); await aim(); const hurt = until(async () => { const n = await cy.now(); return !n.alive || n.hp < hp - 40; }, 6000); await ann.fire(true); await sleep(900); await ann.shot("p6-at-a-man"); await cy.shot("p7-he-is-hit"); check("it hurts a man", await hurt, `${hp} to ${(await cy.now()).hp}`);
+  // a wall: the one of Keystone, south of the field
+  await ann.fire(false); await tap(ann, "r"); await sleep(2700); const wall = await ann.js(`(()=>{const m=__siege.M(),p=__siege.pos();for(let r=3;r<11;r++)for(let a=0;a<64;a++){const x=p.x+Math.cos(a/10.2)*r,y=p.y+Math.sin(a/10.2)*r;if(m.at(Math.floor(x),Math.floor(y))===1&&y<p.y&&m.at(Math.floor(x),Math.floor(y)+1)===0)return [x,y]}return null})()`);
+  if (wall) { await face(ann, ...wall); await ann.fire(true); await sleep(1300); await ann.shot("p8-wall"); await ann.fire(false); await sleep(500); await ann.shot("p9-burns"); } else console.log("no wall near");
+  await ann.fire(true); await until(async () => JSON.parse(await gun())[1] === 0, 9000); await ann.fire(false); await sleep(150); await ann.fire(true); await sleep(100); await ann.fire(false); check("empty, it recharges by itself", await until(async () => JSON.parse(await gun())[1] === 18, 5000), await gun());
+  // the carbine
+  await tap(cy, "1"); if (await cy.js("__siege.me.alive")) { await cy.js("0"); } await go(cy, 84, 22); await tap(cy, "c"); if (await isOpen(cy, ".sg-classes")) { await click(cy, ".sg-job", "Medic"); await tap(cy, "b"); await click(cy, ".sg-card", "Plasma carbine"); h = await have(cy); check("a medic has the carbine and the core", h.guns.some((g) => g[0] === 14) && h.bought.includes("energy-core"), JSON.stringify(h)); await cy.shot("p10-medic"); await tap(cy, "b"); await go(cy, 70, 28); await face(cy, 74, 28); await tap(cy, "q"); await sleep(600); await cy.fire(true); await sleep(900); await cy.shot("p11-carbine"); await cy.fire(false); } else check("Cy reached the safe area", false);
+  check("no box of the HUD moved or changed size", (await box(ann)) === b0, await box(ann)); for (const p of [ann, cy]) { await numbers(p); await fine(p); }
+}
 async function full() {
   const ps = []; for (let i = 0; i < 12; i++) ps.push(await page(i ? `Test ${["", "Bo", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ida", "Jon", "Kim", "Lee"][i]}` : "Test Ann"));
   await arrive(...ps); const end = Date.now() + Number(opt("--secs", 60)) * 1000; let k = 0;
   while (Date.now() < end) { await Promise.all(ps.map(async (p) => { p.flag = (await act(p, ...n0(p), { sprint: true })).flag; })); if (++k % 30 === 0) await ps[0].shot(`f-${String(k / 30).padStart(2, "0")}`); await sleep(40); }
   console.log("people", await ps[0].js("[...__siege.people.values()].map(p=>p.name+':'+p.team).join(' ')")); for (const p of ps.slice(0, 3)) await numbers(p); for (const p of ps) await fine(p);
 }
-try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--throw")) await lob(); else if (has("--blast")) await blast(); else if (has("--build")) await build(); else if (has("--hide")) await hide(); else if (has("--ammo")) await ammo(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
+try { if (has("--win")) await win(); else if (has("--limit")) await limit(); else if (has("--again")) await again(); else if (has("--tabs")) await tabs(); else if (has("--full")) await full(); else if (has("--shop")) await (Number(opt("--money", 0)) > 1000 ? rich() : shop()); else if (has("--heal")) await heal(); else if (has("--throw")) await lob(); else if (has("--blast")) await blast(); else if (has("--build")) await build(); else if (has("--hide")) await hide(); else if (has("--ammo")) await ammo(); else if (has("--plasma")) await plasma(); else await look(); } catch (e) { console.error(e); bad++; } finally { await c.close(); dev.close(); back.kill(); }
 process.exit(bad ? 1 : 0);

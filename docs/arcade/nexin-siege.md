@@ -1,6 +1,6 @@
 # Nexin Siege (DRAFT)
 
-Status: **steps 1 to 5 are live (2027-01-02); step 6, the infiltrator, is being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
+Status: **steps 1 to 6 are live (2027-01-02); step 6b, ballistic and energy weapons, is in review, step 7, the car, is being built.** Started 2027-01-02. Owner quotes are fixed; lines marked *default* or
 *proposal* are ours and stand until the owner says otherwise. Build steps: [Plan v1](#plan-v1).
 
 | Part | Where |
@@ -291,7 +291,7 @@ our *proposal*:
 
 ## Rules: ballistic and energy weapons
 
-Owner 2027-01-02. Built as step 6b; the plasma rifle and carbine are ready but not sold until their models and sounds are there.
+Owner 2027-01-02. Built as step 6b, with the plasma rifle and the plasma carbine.
 
 - **Ballistic** (rifles, submachine gun, shotgun, machine gun, rockets): uses ammo that you buy. Ammo has a price and a weight.
 - **Energy** (plasma): no ammo, ever. It only works while you carry an **energy core**, which takes up weight. One core
@@ -525,8 +525,11 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
   goes. The shop has a button for it, "Fill up ammo for 40", and a switch, "Buy ammo when I come back". Ready-made sets start with the ammo you lack.
 - **Nobody is stuck:** the pistol never runs out, 1.25 money a second pays a magazine in 6 to 16 s, and the status box says what to do when the ammo is out.
 - **Energy:** the plasma sniper has a charge of 5 that comes back for nothing in 4 s. The first energy gun is sold with the energy core (5 kg, 100), which then shows in the shop and in your weight while you carry an energy gun.
-- **Plasma rifle and carbine** are in the tables, tested, and switched off: `OFF` in `siege_data.py`. Empty it, run `siege_move_record`, and they are sold, half the bot riflemen take the rifle and a third of the bot medics and engineers the
-  carbine, and the rifleman's second set is a choice of two.
+- **Plasma rifle and carbine** are sold: the rifleman's shop offers "More punch" or "Never runs dry", medics, engineers and infiltrators find the carbine among the guns. Half the bot riflemen take the rifle and a third of the bot medics and engineers the
+  carbine. `OFF` in `siege_data.py` takes a gun out of the shop again. A recharge that is cut short (another gun, death) falls silent in 0.15 s, so its closing switch always means "ready". A sprint and the scope don't
+  cut a reload short in the rules: it goes on, and so does its sound.
+- **Ammo in words:** in a safe area "Your ammo is low. Press B: fill up for 40", on the last magazine "Last magazine. A safe area sells more", and while you wait "Back in 7 s with ammo for 50". A set never buys ammo for a gun it replaces or leaves behind.
+- **The free gun turret waits** while it would put an engineer over his weight (an unplaced sensor or a second turret on him): he gets it in the next safe area where it fits.
 - **Watched** in 24 bot matches: the battle rifle makes 26% of the kills, infiltrators 1.2 to 1.4 kills a minute alive against 2.4 for riflemen. The plasma sniper is still rare with bots (0.4 to 0.7%). In 6 more, looked at every second, no bot was without ammo.
 - **Bots** pay for ammo like everybody. With only the pistol left one fights on with it, and goes to a safe area once it can pay three magazines. Before, it hid for good.
 
