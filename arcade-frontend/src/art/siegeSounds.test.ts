@@ -25,6 +25,7 @@ describe("Nexin Siege's sounds", () => {
     for (let i = 0; i < 200; i++) s.update(0.02); s.boom(52, 50); s.update(0.02); expect(names()).toEqual(["ns_boom1", "ns_dirtfall1"]);
     for (let i = 0; i < 200; i++) s.update(0.02); s.boom(50 + FAR_BOOM + 6, 50); s.update(0.02); expect(names()).toEqual(["ns_boomfar1"]);
     for (let i = 0; i < 200; i++) s.update(0.02); s.bounce(51, 50, "smoke", true); s.update(0.02); s.bounce(51, 50, "frag"); s.update(0.02); s.clank(51, 50, "rocket"); s.update(0.02); expect(names()).toEqual(["ns_cansteel1", "ns_ballearth1", "ns_flung1"]);
+    for (const k of ["ammo", "frag", "smoke", "pulse"] as const) { s.take(k, 51, 50); s.update(0.3); } expect(names()).toEqual(["ns_takeammo1", "ns_takefrag1", "ns_takesmoke1", "ns_takepulse1"]);
   });
   it("lets each man in the smoke cough once in two seconds, three at a time at most", () => {
     const { s, said } = make();

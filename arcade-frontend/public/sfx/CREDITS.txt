@@ -605,3 +605,11 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     a canvas snapped and a boot on steel; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
   ns_flung2.mp3: "Canvas Dropcloth Snap 1" by zembacraftworks, https://freesound.org/s/428337/, CC0 + "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0
     a canvas snapped and a boot on steel; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_takeammo1.mp3: "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0 + "Canvas Dropcloth Snap 2" by zembacraftworks, https://freesound.org/s/428336/, CC0
+    a steel ammo box slowed to 0.9, a door's weight and a canvas; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_takefrag1.mp3: "Steps boots on metal surface" by RFCaldas, https://freesound.org/s/749711/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0 + "Canvas Dropcloth Snap 2" by zembacraftworks, https://freesound.org/s/428336/, CC0
+    a boot on steel slowed to 0.62, a door's weight and a canvas; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_takesmoke1.mp3: "Metal Ammo Box" by wchrapcynski, https://freesound.org/s/320353/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0 + "Canvas Dropcloth Snap 2" by zembacraftworks, https://freesound.org/s/428336/, CC0
+    a steel ammo box slowed to 0.6, a door's weight and a canvas; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)
+  ns_takepulse1.mp3: "Metal Latch Sound Effect 2" by deleted_user_7146007, https://freesound.org/s/383800/, CC0 + "door metal big heavy close kinda slam thud echo offmic.wav" by kyles, https://freesound.org/s/406197/, CC0 + "Canvas Dropcloth Snap 2" by zembacraftworks, https://freesound.org/s/428336/, CC0
+    a latch slowed to 0.8, a door's weight and a canvas; filtered, levelled, mono (Nexin Siege, tools/sfx/siege_set.py)

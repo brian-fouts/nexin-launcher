@@ -11,7 +11,7 @@ export const TAKES = { shot: 3, plate: 3, hit: 2, die: 3, steel: 4, dirt: 4,
   weld: 2, lock: 3, turn: 2, turret: 2, wreck: 2, crash: 1,
   plasma: 2, burst: 2, burner: 3, torch: 3, sizzle: 3, empty: 2, blade: 2, veil: 1, unveil: 1,
   work: 3, carstart: 1, cargun: 2, skid: 1, hatch: 1, carwreck: 1,
-  pulse: 2, smoke: 2, cough: 4, fuse: 1, dirtfall: 2, metalfall: 2, boomfar: 2, ballsteel: 2, ballearth: 2, cansteel: 2, flung: 2 } as const;
+  pulse: 2, smoke: 2, cough: 4, fuse: 1, dirtfall: 2, metalfall: 2, boomfar: 2, ballsteel: 2, ballearth: 2, cansteel: 2, flung: 2, takeammo: 1, takefrag: 1, takesmoke: 1, takepulse: 1 } as const;
 export type SiegeSound = keyof typeof TAKES;
 const takes = (k: SiegeSound) => Array.from({ length: TAKES[k] }, (_, i) => `ns_${k}${i + 1}`);
 /** Never in audio.ts FILES: loaded by SiegeSounds.load. */
@@ -23,7 +23,7 @@ export const VOL: Record<SiegeSound, number> = { shot: 0.5, plate: 0.3, hit: 0.5
   weld: 0.3, lock: 0.4, turn: 0.3, turret: 0.42, wreck: 0.8, crash: 0.5,
   plasma: 0.6, burst: 0.45, burner: 0.46, torch: 0.36, sizzle: 0.3, empty: 0.4, blade: 0.45, veil: 0.35, unveil: 0.35,
   work: 0.6, carstart: 0.5, cargun: 0.6, skid: 0.4, hatch: 0.4, carwreck: 1,
-  pulse: 0.7, smoke: 0.55, cough: 0.4, fuse: 0.25, dirtfall: 0.4, metalfall: 0.4, boomfar: 0.6, ballsteel: 0.34, ballearth: 0.3, cansteel: 0.34, flung: 0.4 };
+  pulse: 0.7, smoke: 0.55, cough: 0.4, fuse: 0.25, dirtfall: 0.4, metalfall: 0.4, boomfar: 0.6, ballsteel: 0.34, ballearth: 0.3, cansteel: 0.34, flung: 0.4, takeammo: 0.35, takefrag: 0.35, takesmoke: 0.35, takepulse: 0.35 };
 /** what each gun fires with */
 export const SHOT: Record<GunName, SiegeSound> = { rifle: "shot", battle: "battle", smg: "smg", shotgun: "shotgun", hmg: "hmg", pistol: "pistol", launcher: "launch", plasma: "plasma", "plasma-rifle": "burner", "plasma-carbine": "torch" };
 /** what plasma of each gun sounds like where it lands */
@@ -126,6 +126,8 @@ export class SiegeSounds {
   private coughs: { x: number; y: number; seen: number; t: number }[] = [];
   /** a pulse threw something back at (x, y) */
   clank(x: number, y: number, _kind?: string): void { this.at("flung", x, y); }
+  /** somebody at (x, y) takes what lies in a building */
+  take(kind: "ammo" | "frag" | "smoke" | "pulse", x: number, y: number, mine = false): void { this.at(`take${kind}`, x, y, mine); }
   /** a grenade strikes a wall or the floor at (x, y): a ball or a can, on steel or on earth */
   bounce(x: number, y: number, kind: "frag" | "smoke" = "frag", steel = false): void { this.at(kind === "smoke" ? (steel ? "cansteel" : "bounce") : steel ? "ballsteel" : "ballearth", x, y); }
   /** your own reload, as long as the hands take (`s`, GUN_ART[gun].reload); say which gun, and an energy gun is heard charging */

@@ -8,6 +8,7 @@ import { THROW_OUT, type GrenadeName, type SoldierClass } from './siegeArtGuns'
 import { GRENADE, SiegeBlasts, SiegeFlyers } from './siegeArtBlasts'
 import { SiegeDebris } from './siegeArtDebris'
 import { SiegeBuilts, loadBuilt } from './siegeKitBuilt'
+import { SUPPLY_KINDS, SiegeSupplies, loadSupplies } from './siegeArtSupplies'
 import { SiegePulses } from './siegeArtPulse'
 import { SiegeSmoke } from './siegeArtSmoke'
 import { SiegeShots } from './siegeArtShots'
@@ -23,7 +24,7 @@ export class SiegeNadeStage {
   private r: THREE.WebGLRenderer; private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(); private light: SiegeLight
   private shots = new SiegeShots(); private blasts = new SiegeBlasts(); private flyers = new SiegeFlyers(this.blasts); private smoke = new SiegeSmoke(); private pulses = new SiegePulses(); private debris = new SiegeDebris()
   private art: SoldierArt | null = null; private mats: KitMaterials | null = null
-  private men: Man[] = []; private builts: SiegeBuilts | null = null; private hurt = 1; private air: Record<GrenadeName, THREE.Mesh>[] = []
+  private men: Man[] = []; private builts: SiegeBuilts | null = null; private lying: SiegeSupplies | null = null; private hurt = 1; private air: Record<GrenadeName, THREE.Mesh>[] = []
   private raf = 0; private last = 0; private owed = 0; private t = 0; private actT = 0
   private gait = 'show'; private acting: NadeAction | null = null; private done: ((r: string) => void) | null = null
   onState: () => void = () => {}
@@ -35,7 +36,7 @@ export class SiegeNadeStage {
     host.prepend(this.canvas)
   }
   async load(): Promise<void> {
-    const [art, mats, built] = await Promise.all([loadSoldier(), loadKit(), loadBuilt()]); this.builts = new SiegeBuilts(built, this.blasts); this.scene.add(this.builts.root); this.builts.onPlate = (x, y, z, dx, dz) => this.debris.drop(x, y, z, dx, dz); this.art = art; this.mats = mats; for (const k of ['ground', 'floor', 'steel'] as const) bends(mats[k])
+    const [art, mats, built, lying] = await Promise.all([loadSoldier(), loadKit(), loadBuilt(), loadSupplies()]); this.lying = new SiegeSupplies(lying); this.scene.add(this.lying.root); this.builts = new SiegeBuilts(built, this.blasts); this.scene.add(this.builts.root); this.builts.onPlate = (x, y, z, dx, dz) => this.debris.drop(x, y, z, dx, dz); this.art = art; this.mats = mats; for (const k of ['ground', 'floor', 'steel'] as const) bends(mats[k])
     const k = newKit(); ground(k, -40, -34, 40, 34); buildBase(k, Array.from({ length: 60 }, (_, i) => (i === 30 + WALL_Z - 1 ? '#'.repeat(80) : '.'.repeat(40) + ' '.repeat(40))), [], -40, -30); this.scene.add(kitMeshes(k, mats))
     for (let i = 0; i < 4; i++) { const s = new SiegeSoldier(art, i > 1); s.setKit('rifleman'); s.setFar(this.far); this.scene.add(s.root); this.men.push({ s, x: 0, z: 0, vx: 0, vz: 0 }) }
     const one = (n: GrenadeName) => { const a = art.arms[n]!.near, m = new THREE.Mesh(a.geometry, a.material); m.matrixAutoUpdate = false; m.castShadow = true; m.visible = false; this.scene.add(m); return m }
@@ -54,7 +55,8 @@ export class SiegeNadeStage {
   }
   private finish(r: string): void { const d = this.done; this.done = null; this.acting = null; d?.(r) }
   private restart(): void {
-    this.actT = 0; this.hurt = 1; this.builts?.clear(); this.shots.clear(); this.blasts.clear(); this.flyers.clear(); this.smoke.clear(); this.pulses.clear(); this.debris.clear(); this.smoke.sight(null)
+    this.actT = 0; this.hurt = 1; this.builts?.clear(); this.shots.clear(); this.blasts.clear(); this.flyers.clear(); this.smoke.clear(); this.pulses.clear(); this.debris.clear(); this.smoke.sight(null); this.lying?.clear()
+    if (!this.acting) for (const o of [-SIDE, SIDE]) SUPPLY_KINDS.forEach((kind, i) => this.lying?.set(`${o}${kind}`, { kind, x: o + 0.35 + i * 0.85, y: 1.9 })) // what lies in buildings, packed
     this.men.forEach((m, i) => {
       const p = this.acting === 'pulse', cls: SoldierClass = p && i === 0 ? 'heavy' : i === 1 && p ? 'medic' : 'rifleman', [x, z, a] = this.place(i)
       m.s.setKit(cls); m.x = x; m.z = z; m.vx = m.vz = 0; m.s.reset(x, z, a)

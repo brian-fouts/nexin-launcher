@@ -48,9 +48,9 @@ vec4 dust(float r, vec2 u, float s, float on) { float q = vH.z / ${DUST_S.toFixe
 void main() { float t = vH.z / ${BLAST_S.toFixed(2)}, r = length(vH.xy), on = floor(vH.w / 32.), s = vH.w - on * 32.;
  float grow = min(1., vH.z / ${FULL_S.toFixed(2)}); grow = 1. - (1. - grow) * (1. - grow);
  vec2 u = vH.xy / max(r, .001); vec4 du = dust(r, u, s, on); // tongues of fire: long ragged ones, no two alike, a few of them out to where it hurts
- float big = n2(u * 2.6 + s * 3.), fine = n2(u * 8.5 - s * 5.), out_ = n2(u * 5.5 + vec2(r * 2.2 - t * 1.5, s * 7.)), n = n2(vW * 3.2 + s) * .6 + n2(vW * 9. - s) * .4;
+ float big = n2(u * 1.9 + s * 3.), fine = n2(u * 5.2 - s * 5.), out_ = n2(u * 3.5 + vec2(r * 2.2 - t * 1.5, s * 7.)), n = n2(vW * 3.2 + s) * .6 + n2(vW * 9. - s) * .4;
  float long_ = 0.; for (int i = 0; i < 3; i++) { float w = s * 2.4 + float(i) * 2.0944 + sin(s * 5.1 + float(i) * 2.7) * .55, q = dot(u, vec2(cos(w), sin(w))); long_ = max(long_, smoothstep(.9 + .035 * float(i), .995, q)); } // three reach the edge, the rest fall short of it, no two alike
- float ragged = mix(.52 + .3 * smoothstep(.2, .8, big * .45 + fine * .55), .9 + .1 * fine, long_), burn = smoothstep(.16, 1., t);
+ float ragged = mix(.4 + .42 * smoothstep(.2, .8, big * .5 + fine * .5), .9 + .1 * fine, long_), burn = smoothstep(.16, 1., t);
  float edge = grow * ragged, fire = edge * (1. - .85 * burn); if (r > edge || t >= 1.) { if (du.a < .01) discard; gl_FragColor = du;
 #include <colorspace_fragment>
  return; } // the fire draws back to the middle; where it was, thin dark smoke thins out

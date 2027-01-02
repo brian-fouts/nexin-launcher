@@ -443,7 +443,7 @@ Both grenades, the smoke, the pulse, the blast's answers and the sounds.
 - **Pulse.** Out in 0.12 s, hangs until `seconds`, gone 0.2 s later. It is laid over whatever his arms do, as recoil is, so a reload goes on.
 - **Frag.** Worn ochre all over, six dark ribs, pale neck and lever, 0.42 m. From inside a cloud the same lumps go on: about a quarter of
   cover at your feet, a sheet under them without holes, thicker with every step from 1 m, full at 2.7 m. At its end it tears into soft wisps.
-- **Blast.** Same call, `blast(x, y, r)`. Three long rays; clods on earth, torn flakes and sparks on steel; dust in torn puffs, never a
+- **Blast.** Same call, `blast(x, y, r)`. Three long rays, the rest few and uneven; clods on earth, torn flakes and sparks on steel; dust in torn puffs, never a
   ring, under the men, gone at 0.9 s. What is built and the cars rock away from it unless a wall is between; plates drop where the damage
   gets a step worse; a man it kills falls away from it. Scorch with a broken edge, a minute, the newest 24.
 - **Sounds** (`siege_set.py`, all CC0 recordings, 23 files): `SiegeSounds` has `boom(x, y, steel, mine?)` (near: the blast and what comes
@@ -451,6 +451,19 @@ Both grenades, the smoke, the pulse, the blast's answers and the sounds.
   `clank(x, y)` and `cough(x, y)`, which may be called every frame: once in 2 s for each man, three at most. `steel` is `SiegeScene.steel(x, y)`.
 - **Differs from the brief.** The grenade is in his right hand until it leaves, because the throw clip throws with the right; the gun waits
   in his left. A cough jerks him 17 degrees, not 10: less can't be seen from above. A heavy pushes his gun out with both arms, since it needs both. Cuffs are drawn on the ten men nearest the middle only.
+
+## Step 6d's art as built: supplies in buildings (artist, 2027-01-02)
+
+- **Come or run.** Every supply stands in the same flat tray, 0.7 x 0.5 m, pale rim, square to the walls. Nothing that lies there packed has
+  ochre on it, so **ochre on the floor always means a live frag.** Live ones are bare, tilted and roll.
+- **Told apart in grey:** ammo is a full box with two rows of cartridges, the frag a pale ribbed ball with a dark neck, the smoke grenade a
+  long pale can with a dark band, the pulse charge the soldier's own cuff: two pale slats side by side.
+- **Coming and going.** It is simply there, since by the rules nobody sees one appear. Taken, it goes up into his hands in 0.2 s. No glow, no message.
+- **For the page** (`siegeArtSupplies.ts`, `SiegeScene`): `supply(id, { kind: "ammo" | "frag" | "smoke" | "pulse", x, y })` as often as you
+  like, `supplyTaken(id, x, y)` with the place of who takes it, `unsupply(id)` when it is gone. Sound: `SiegeSounds.take(kind, x, y, mine?)`,
+  low, a knock and a strap. `supplies.glb`, 111 KB, 184 to 242 triangles each, one draw call for all and one for their shadows.
+- **Measured** with 40 men, 4 clouds, 2 blasts, 2 pulses and these on screen, 1920 x 1080: 60 frames a second, also with 4x slowdown
+  (19 ms at the slowest twentieth), 91 draw calls.
 
 ## Hand to hand and the energy cannon (step 6f), brief for the artist
 Rules and numbers: [the designer's](../arcade/nexin-siege.md), "Rules: primary and secondary weapons". The ballistic cannon is today's launcher, unchanged. New are one blow for everybody and one gun.

@@ -296,6 +296,16 @@ CLIPS.update({
     "ns_flung2": dict(layers=[("428337", 0.1, 0.5, 1.25, (90, 1400), 0, 0), ("749711", 11.33, 11.7, 0.85, (90, 800), -6, 0.01)], eq=[(40, 80, -8), (150, 600, 6)], max=0.38, fade=0.2, lufs=-23, rate=64000),
 })
 
+# step 6d. Picking something up in a building: the thing itself knocks once against its tray, then a strap or a pouch over it.
+def take(thing, tray):
+    return dict(layers=[thing, ("406197", 0.3, 0.8, 0.85, (60, 420), tray, 0.0), ("428336", 0.15, 0.5, 0.8, (80, 900), -9, 0.16)], eq=[(150, 700, 4), (1600, None, -8)], max=0.55, fade=0.25, lufs=-24, rate=64000)
+
+
+CLIPS.update({
+    "ns_takeammo1": take(("320353", 7.23, 7.7, 0.9, (150, 1900), 0, 0), -15), "ns_takefrag1": take(("749711", 8.57, 8.95, 0.62, (80, 900), 0, 0), -12),
+    "ns_takesmoke1": take(("320353", 8.26, 8.7, 0.6, (110, 900), 0, 0), -13), "ns_takepulse1": take(("383800", 1.0, 1.35, 0.8, (150, 1700), 0, 0), -14),
+})
+
 if __name__ == "__main__":
     nebula_set.CLIPS = CLIPS
     nebula_set.main(sys.argv[sys.argv.index("--") + 1:])

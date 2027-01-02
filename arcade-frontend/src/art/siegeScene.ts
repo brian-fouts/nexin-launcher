@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { artUrl } from "../artVersion";
 import { OPEN, SILL, SiegeMap } from "../games/siegeMapLogic";
 import { GRENADE, SiegeBlasts, SiegeFlyers } from "./siegeArtBlasts";
+import { SUPPLY_KINDS, SiegeSupplies, loadSupplies, type SupplyArt, type SupplyView } from "./siegeArtSupplies";
 import { SiegeDebris } from "./siegeArtDebris";
 import { CLASSES, GUNS, GUN_ART, isEnergy } from "./siegeArtGuns";
 import { SiegePulses } from "./siegeArtPulse";
@@ -60,11 +61,11 @@ export function pieces(kit: Kit, m: KitMaterials, size = PIECE): THREE.Group {
   return out;
 }
 
-export interface SiegeArt { kit: KitMaterials; soldier: SoldierArt; built?: BuiltArt; car?: CarArt }
+export interface SiegeArt { kit: KitMaterials; soldier: SoldierArt; built?: BuiltArt; car?: CarArt; supplies?: SupplyArt }
 let art: Promise<SiegeArt> | null = null;
 /** Downloads the textures, the soldiers, their guns and what they build: call it when a Nexin Siege match opens, never before. */
 export function loadSiegeArt(): Promise<SiegeArt> {
-  return (art ??= Promise.all([loadKit(artUrl), loadSoldier(artUrl), loadBuilt(), loadCar()]).then(([kit, soldier, built, car]) => { breakUp(kit.ground); for (const k of ["steel", "floor", "ground"] as const) bends(kit[k]); return { kit, soldier, built, car }; }).catch((e) => { art = null; throw e; }));
+  return (art ??= Promise.all([loadKit(artUrl), loadSoldier(artUrl), loadBuilt(), loadCar(), loadSupplies()]).then(([kit, soldier, built, car, supplies]) => { breakUp(kit.ground); for (const k of ["steel", "floor", "ground"] as const) bends(kit[k]); return { kit, soldier, built, car, supplies }; }).catch((e) => { art = null; throw e; }));
 }
 
 /** m: a wreck's blast looks this big; it hurts nobody by itself */
@@ -97,6 +98,8 @@ export type FlagView = { state: FlagState; x: number; y: number; /** who carries
  *  another gun ends it); plasma() and burst() take the gun as their last argument. Sounds: lands(), reload(s, gun), empty().
  *  Step 6c: grenade() takes its kind; smoke() and inSmoke() each frame, pulse() once a press, flung() once for each thing
  *  a pulse throws another way; soldier() takes `choking`.
+ *  Step 6d: supply() for everything that lies in a building, as often as you like; supplyTaken() once when somebody takes
+ *  it, unsupply() when it is gone or forgotten.
  *  Step 7: car() each frame for every car the page may show, finished or not, carFired(), carHit() and carWrecked() once,
  *  uncar() when it is out of sight; soldier() takes `ride` for who sits in one (tell died() for them when it is wrecked). */
 export class SiegeScene {
@@ -114,6 +117,7 @@ export class SiegeScene {
   readonly clouds = new SiegeSmoke(artUrl);
   readonly pulses = new SiegePulses();
   readonly debris = new SiegeDebris();
+  readonly supplies: SiegeSupplies | null;
   private flyers = new SiegeFlyers(this.blasts); private weld = 0; private welds = 0; private m4 = new THREE.Matrix4();
   private flags = new Map<number, { f: SiegeFlag; v: FlagView }>();
   private t = 0; private x = 0; private y = 0; private hw = 30; private hh = 20; private spot = { x: 0, y: 0, dx: 1, dy: 0 };
@@ -125,6 +129,7 @@ export class SiegeScene {
     this.men = new SiegeCrowd(art.soldier);
     this.builts = art.built ? new SiegeBuilts(art.built, this.blasts) : null;
     if (this.builts) this.scene.add(this.builts.root);
+    this.supplies = art.supplies ? new SiegeSupplies(art.supplies) : null; if (this.supplies) this.scene.add(this.supplies.root);
     this.cars = art.car ? new SiegeCars(art.car, this.blasts) : null;
     if (this.cars) {
       const c = this.cars; this.scene.add(c.root); c.steel = (x, z) => this.steel(x, z); c.flame = (x, y, z) => this.shots.flame(x, y, z, 0.15, 1, FLAME);
@@ -146,11 +151,12 @@ export class SiegeScene {
     BUILT_KINDS.forEach((kind, i) => { this.built(`warm${i}`, { kind, x: x + i * 2, y: y + 1, a: 0, enemy: i > 0, done: 1, health: 0.2 }); this.builtFired(`warm${i}`); });
     this.wrecked("warm0", false); this.car("warm", { x, y: y + 2, a: 0, crew: "own", health: 0.1 }); this.carFired("warm");
     this.grenade("warm", x, y, 1); this.grenade("warms", x, y, 1, "smoke"); this.smoke("warm", { x, y, r: 3, age: 2, left: 5 }); this.inSmoke(2); this.pulse("warm3", x, y, 3, 0.2); this.rocket("warm", x, y, 1, 0); this.blast(x, y, 3);
+    for (const kind of SUPPLY_KINDS) this.supply(`warm${kind}`, { kind, x: x + 1, y });
     this.flag(1, { state: "planted", x, y });
     this.look(x, y, 1280, 720, 28); this.update(1 / 60);
     for (let i = 0; i < 4; i++) { this.fired("warm0"); this.struck("warm1", 1, 0); this.bounced(x, y, 0, 1); }
     this.threw("warm3"); this.stabbed("warm4"); this.plasma(x, y, 1, 0, 3); this.plasma(x, y, 1, 0, 3, "plasma-rifle"); this.burst(x, y, 1, 0); this.bullet(x, y, 1, 0, 1); this.died("warm2", 1, 0); this.update(1 / 60); r.compile?.(this.scene, this.camera); this.render(r); this.update(1 / 60); this.drawAll(r);
-    this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.shimmers.clear(); this.clouds.clear(); this.pulses.clear(); this.debris.clear(); this.inSmoke(null); this.builts?.clear(); this.cars?.clear(); this.noFlags();
+    this.men.clear(); this.shots.clear(); this.marks.clear(); this.blasts.clear(); this.flyers.clear(); this.shimmers.clear(); this.clouds.clear(); this.pulses.clear(); this.debris.clear(); this.inSmoke(null); this.supplies?.clear(); this.builts?.clear(); this.cars?.clear(); this.noFlags();
   }
 
   /** Draws every mesh there is once, the whole map and what nobody has used yet included, with its shadow. What is first drawn
@@ -245,6 +251,10 @@ export class SiegeScene {
     this.men.flyer("rocket", this.flyers.rocket(id, x, SHOT_Y, y, dx, dy, this.m4)); this.shots.flame(x - (dx / l) * 0.88, SHOT_Y, y - (dy / l) * 0.88, dx, dy);
   }
   /** a turret or a barricade: how far it is built, how whole it is, whose, and where it points */
+  supply(id: string, v: SupplyView): void { this.supplies?.set(id, v); }
+  /** somebody at (x, y) picks it up */
+  supplyTaken(id: string, x: number, y: number): void { this.supplies?.take(id, x, y); }
+  unsupply(id: string): void { this.supplies?.gone(id); }
   built(id: string, v: BuiltView): void { this.builts?.set(id, v); }
   /** out of sight, or packed up: nothing is left of it */
   unbuilt(id: string): void { this.builts?.gone(id); }
@@ -330,7 +340,7 @@ export class SiegeScene {
 
   update(dt: number): void {
     this.t += dt;
-    this.builts?.update(dt); this.cars?.update(dt);
+    this.builts?.update(dt); this.cars?.update(dt); this.supplies?.update(dt);
     const cars = this.cars?.count ?? 0; this.men.full = Math.max(cars > 3 ? 1 : cars > 2 ? 2 : cars ? 3 : 5, NEAR_MEN - Math.floor((this.builts?.count ?? 0) / 2.8 + cars * 1.3)); // one budget for all
     this.clouds.sight(this.sight === null ? null : { x: this.x, z: this.y, r: this.sight }); this.clouds.eachCan((x, z, turn) => this.men.flyer("grenade-smoke", this.m4.compose(CAN.p.set(x, 0.11, z), CAN.q.setFromEuler(CAN.e.set(Math.PI / 2, 0, turn)), CAN.s)));
     this.shimmers.update(dt); this.men.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update(dt); this.clouds.update(dt); this.pulses.update(dt); this.debris.update(dt);
@@ -357,7 +367,7 @@ export class SiegeScene {
     if (n !== 2) this.shots.spray(p.x, p.y, p.z, -d.x + (n - 1) * 0.8, -d.z, "spark");
   };
   render(r: THREE.WebGLRenderer): void { r.render(this.scene, this.camera); }
-  dispose(): void { this.noFlags(); this.shimmers.clear(); this.men.dispose(); this.builts?.dispose(); this.cars?.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); this.clouds.dispose(); this.pulses.dispose(); this.debris.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
+  dispose(): void { this.noFlags(); this.shimmers.clear(); this.men.dispose(); this.supplies?.dispose(); this.builts?.dispose(); this.cars?.dispose(); this.shots.dispose(); this.marks.dispose(); this.blasts.dispose(); this.clouds.dispose(); this.pulses.dispose(); this.debris.dispose(); for (const o of this.land.children) (o as THREE.Mesh).geometry.dispose(); this.light.sun.shadow.map?.dispose(); this.scene.clear(); }
 }
 
 /** The ground is seen at two sizes and turns at once, so nobody sees its ten-metre tile come round again. */
