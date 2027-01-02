@@ -443,8 +443,8 @@ Three examples (map metres; he can't see the target; damage without armour, in t
 | Car / its frame | 600 / 150 | 10 / 2 | 62 s / 3 s | 78 s / 3 s | 3 / 1 |
 
 - **A fair trade:** a turret is 120 money today, three frags are 60 and two seconds of throwing inside its reach. A barricade is 30, two frags 40. With minerals: 4 and 1.
-- **The engineer's work gains:** one rifle does 12.5 a second, one engineer repairs 20. So a turret with its engineer holds against any number of magazines from one rifle, and falls to three frags at once. A machine gun
-  does 37 a second and breaks a turret alone in 11 s (1.6 now): that is the heavy's job, and he stands still for it.
+- **The engineer's work gains:** one rifle does 12.5 a second, one engineer repairs 20. So a turret with its engineer holds against any number of magazines from one man (a machine gun does 15),
+  and falls to three frags at once.
 - **Nothing is required:** everybody lands with a frag, every gun still works, only slowly.
 
 **Smoke against frag**

@@ -149,6 +149,11 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > "each player is able to hold 1 or 2 charges of a repelling pulse. heavies get 2, everyone else gets 1. this will fling
   > any enemy projectile away that is within its area of effect. when used effectively, this can basically kill an enemy
   > with their own grenade that they threw at you"
+- 2027-01-02, supplies in buildings ("recoil charges" are the repelling pulse's charges):
+  > "in buildings, and only in buildings.. consumable items should spawn randomly. this should not happen when the building
+  > is occupied though. you should be able to find ammo, grenades, and recoil charges. this should happen infrequently but
+  > regularly to keep the game from being full of people with no ammo. this also makes buildings good places to find people
+  > to kill who are looking for supplies"
 - 2027-01-02, last questions 1/3, holding a flag:
   > "Carry it freely. The count runs while your team has it, even on the move; it drops on death"
 - 2027-01-02, last questions 2/3, catching an infiltrator:
@@ -268,7 +273,7 @@ Owner's words: [Owner answers](#owner-answers), 2027-01-02. Numbers and sums: ba
 
 **Done means (6c)**
 1. The same throw lands within 1 cm, always. The three worked examples in the balance doc land as written; of 50 hidden places behind doorways at least 25% can be hit off a wall with 8 degrees to spare (6% before).
-2. Times and numbers to break each built thing come from the data and match the table; no rifle with bullets breaks a turret in under 20 s, a machine gun not in under 10; every class has a way with its free grenades to finish off a sensor, harvester or anything unfinished.
+2. Times and numbers to break each built thing come from the data and match the table; no gun with bullets breaks a turret in under 20 s; every class has a way with its free grenades to finish off a sensor, harvester or anything unfinished.
 3. Nothing behind more than 2 m of smoke is in any message: people, turrets' aims, bots' knowledge, the scope.
 4. Nobody at full health dies of one cloud. Two clouds hurt as one.
 5. A flung grenade hurts its thrower for 39 or more if pulsed 1.0 s after a throw from 5, 6.5 or 8 m and he stands still; pulsed at 1.4 s it still hurts who pulsed. At 180 ms delay a bullet seen 2 to 5 m away is caught.
@@ -645,6 +650,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 6b | **Ballistic and energy weapons** | Buy ammo; energy core; plasma sniper without ammo; then the plasma rifle and carbine, once their models and sounds are made | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
 | 6c | **Grenades and the pulse** | A repelling pulse (heavies hold 2 charges, everyone else 1) that flings enemy projectiles away, grenades too. Frag grenades that reach round corners and break what engineers build; smoke grenades that do damage over time and limit sight; both hurt your own side too | game-designer, game-dev, artist | same |
+| 6d | **Supplies in buildings** | Ammo, grenades and pulse charges appear at random inside buildings nobody is in: seldom, but regularly | game-designer, game-dev, artist | same |
 | 7b | **Dropship** | One neutral place outside the play area where everybody starts and goes when they die; class, buying and selling (half the price back) only there; the white pit puts you at a random quiet point of today's map; the four safe areas go | game-dev, artist | same |
 | 7c | **Larger map, minerals and ammo packs** | Cinder Basin at 200 x 200 m; scarce minerals in five places; engineers need them for everything they build: turrets, barricades, sensors, cars and the new ammo packs | level-designer first (can start now), game-dev, artist, cto | same |
 | 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
