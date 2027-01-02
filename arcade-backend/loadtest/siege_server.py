@@ -212,6 +212,8 @@ def game_class(args):
                     c.n, c.done, c.paid, c.hp = -c.id, 1.0, c.spec.price, c.spec.health
                     f.cars.all.append(c)
                     self._use("car_new")
+                if args.sturdy:
+                    c.hp = c.spec.health
                 if None in c.seats:
                     for pid in self.crew.get(team, ()):
                         s = self.soldiers.get(pid)
@@ -337,6 +339,7 @@ def main():
     p.add_argument("--scene", choices=("base", "hall", "spread", "open", "hunt", "walkers"), default="base")
     p.add_argument("--matches", type=int, default=1, help="so many at once in this one process, each with that many people and bots")
     p.add_argument("--cars", type=int, default=0, help="finished cars with a crew of two, one for each of the first teams")
+    p.add_argument("--sturdy", action="store_true", help="the cars are whole again every step, so that they drive on")
     p.add_argument("--clouds", type=int, default=-1, help="so many smoke clouds all the time, no more and no less; -1: only what is thrown")
     p.add_argument("--team", type=int, default=6)
     p.add_argument("--seconds", type=float, default=60)
