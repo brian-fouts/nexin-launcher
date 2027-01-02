@@ -263,8 +263,9 @@ our *proposal*:
   anyone can fortify a base they have taken. There are four safe areas where nobody can be
   shot; you pick one each time you come back.
 - **Bots** (*default*): the host picks how many; they form teams of their own, and make room when people join.
-- **Version 1 promises 24 people, 40 soldiers with bots.** About 50 stays the goal: on paper 50 people in one fight fill
-  96% of a Pi core, 24 fill 37%. Step 2 measures it; 32 comes next if that goes well (technical requirements, Verdict).
+- **Version 1 promises 32 people plus 16 bots** (measured 2027-01-02 on a Pi 5, everyone in one fight: 39% of one core, all limits
+  kept in 3 runs of 3). About 50 stays the goal: 50 took 53%, but one send in one run was 0.7 ms over its limit, and turrets, cars,
+  grenades and the shop still have to fit. Measured again at step 7, then decided. Technical requirements, Verdict, has the table.
 - Changing teams has a 60 s wait and drops a carried flag (*default*). Team-mates' shots don't hurt (*default*).
 - Enemies don't block each other's way, so a bump never gives an infiltrator away (*default*).
 
@@ -403,7 +404,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 | 5 | **Engineer** | Build and repair gun turrets, rocket turrets and barricades; hold a room | game-dev, artist | same |
 | 6 | **Infiltrator** | Invisibility, shimmer, the engineer's sensor, the blade from behind, the plasma sniper and its scope | game-dev, artist | same |
 | 7 | **Workshop and armoured car** | Build a car in stages, pay together, drive, sit at the gun, steal one | game-dev, artist | same |
-| 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 24 people; a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
+| 8 | **Teams and big matches** | Start, join and leave teams of up to 10 inside the match; up to 32 people (the launcher's limit of 24 goes up); a match keeps its own server, survives updates and lets you back in | game-dev, cto | arcade, matchmaker, fleet |
 | 9 | **Score kept for good** | Your score adds up over matches and shows next to your name. Shared with Nexin Tanks: whichever gets there first builds it | game-dev | matchmaker, arcade |
 | 10 | **Version 1** | Tuned from real matches, speed and download limits met, listing picture and how-to done | all | all touched |
 
@@ -435,7 +436,7 @@ default written here, Bug Hunt's design included. Art (step 1) runs beside the l
 - Each class does its own job in that match, and each can be played alone.
 - A car is built, driven and shot from by two people.
 - An invisible infiltrator is never in what an enemy's page receives, except by shimmer or sensor.
-- 24 scripted players plus 16 bots stay within the server limits on a Pi (run at home, not on the live site).
+- 32 scripted players plus 16 bots stay within the server limits on a Pi (run at home, not on the live site).
 - An update during a match doesn't end it.
 
 ## Sources (read 2027-01-02)
