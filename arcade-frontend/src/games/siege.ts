@@ -388,7 +388,7 @@ export default function siege(c: GameCtx): GameClient {
       sounds.stop(); scene?.dispose(); renderer?.dispose(); renderer?.forceContextLoss(); scene = null; hud.destroy();
     },
   };
-  if (import.meta.env.DEV) (window as any).__siege = { perf, me, match: () => match, people, others: () => others, flights: () => flights, wishes, lens, fog: () => fog, M: () => M, works: () => works, cars: () => cars, carAt: () => carAt(1), next: () => next(), scene: () => scene, time: () => serverS * DT, hands, cam, pos: () => me.at(1), screen: (x: number, y: number) => [X(x), Y(y) - (1.25 * Math.cos(CAMERA_DOWN)) * view.px + c.canvas.getBoundingClientRect().top] };
+  if (import.meta.env.DEV) (window as any).__siege = { perf, me, match: () => match, people, others: () => others, flights: () => flights, wishes, lens, fog: () => fog, M: () => M, works: () => works, cars: () => cars, part: () => acc / DT, carAt: () => carAt(acc / DT), next: () => next(), scene: () => scene, time: () => serverS * DT, hands, cam, pos: () => me.at(1), screen: (x: number, y: number) => [X(x), Y(y) - (1.25 * Math.cos(CAMERA_DOWN)) * view.px + c.canvas.getBoundingClientRect().top] };
   return client;
 }
 

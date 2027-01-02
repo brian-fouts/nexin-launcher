@@ -116,7 +116,7 @@ export class SiegeHud {
     s.bar.update("grenade", { cost: `${p.grenades}`, disabled: !on || !p.grenades || !!self.ride, cool: v.thrown / 21 });
     s.bar.update("medkit", { cost: `${p.kits}`, disabled: !on || !!self.ride || !p.kits && !v.kitting, on: v.kitting > 0, cool: v.kitting / 120 });
     s.bar.update("legs", { disabled: !on || !!self.ride, on: (p.j.tool > 0 && self.heal > 0) || !!v.cloak, dim: (v.tired && !p.j.builds) || (p.j.builds > 0 && !self.job) || (!p.j.tool && (self.carries > 0 || over > 1e-6)), cool: v.tired ? 1 - v.energy / 20 : 0 });
-    this.sixth(p); s.bar.update("shop", { cost: this.lays ? `${p.count(this.lays)}` : "", on: this.shop.isOpen || (this.lens && !!v.scope), dim: !this.may && !this.lays && !this.lens, disabled: !on });
+    this.sixth(p); s.bar.update("shop", self.ride ? { cost: "", on: false, dim: true, disabled: true } : { cost: this.lays ? `${p.count(this.lays)}` : "", on: this.shop.isOpen || (this.lens && !!v.scope), dim: !this.may && !this.lays && !this.lens, disabled: !on });
     const wide = (s.bar.width || 1280) >= 1100;
     s.teams([ranking(v.people, m, v.teams, v.mine, 6), ...(wide && v.mine >= 0 ? [squad(v.people, v.mine, v.me)] : [])]);
   }

@@ -207,7 +207,7 @@ class Cars:
         if by <= 0:
             return
         c.done += by
-        c.hp += by * (d.health - d.start)
+        c.hp = min(d.health, c.hp + by * (d.health - d.start))
         c.work[s] = c.work.get(s, 0.0) + 1
         if c.done >= 1 - 1e-9:
             c.done = 1.0
