@@ -50,7 +50,7 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   user `nexin-ecr-ci` (CircleCI project env AWS_ACCESS_KEY_ID/SECRET).
 - **deploy** (one job, CircleCI container runner inside k3s, resource class `brian-fouts/nexin-deploy`,
   `infra/k8s/circleci`): `scripts/ci/deploy.sh <services>` runs `DEPLOY_CI=1 scripts/deploy.sh`: pin tags, commit
-  "Deploy ... [skip ci]", apply, rollout, releases/drain/gc, verify-art (against the `art.lock` of the image's own commit: `main` may already list newer art), move `stable`, push main with a GitHub deploy
+  "Deploy ... [skip ci]", apply, rollout, publishing of the games, verify-art (against the `art.lock` of the image's own commit: `main` may already list newer art), move `stable`, push main with a GitHub deploy
   key. The runner only dials out (no inbound to the home network). The runner takes 12 tasks at once
   (the build pods share it); the deploy serial group keeps deploys one at a time. The job pod's ServiceAccount (`circleci/default`) is cluster-admin: apply.sh manages
   namespaces, CRDs and cluster roles. `scripts/ci/bin/ssh` turns deploy.sh's `ssh <server> sudo k3s kubectl ...`
@@ -92,46 +92,8 @@ ran, and a verdict. Each build log also ends with a line `== build stats: <servi
 they now run on 3 (`scripts/ci/build.sh`, pytest-xdist). Tests see only the backend's folder there: one that reads another
 folder passes on the Mac and fails in CI, so run `scripts/test-backend.sh arcade-backend` before pushing backend tests.
 
-# Release-based deploys (deploys don't wait for players)
+# Deploys don't wait for players
 
-Feedback 2026-12-08 step 16, option A of the deploy plan (https://claude.ai/artifact/DJrg4XX35o4RqVoszASwME).
-Owner: "if people are playing the games forever ... that should not block deploys".
+Every match has a server of its own, which finishes on the version it started with; new matches use the new one
+(`docs/game-servers.md`). The arcade's releases (one Deployment per version, at most 3) ended on 2027-01-02.
 
-A game backend that opts in runs one Deployment + Service per **release** (release id = image tag, the git SHA).
-A deploy starts the new release beside the old ones; the old ones keep their matches and take no new ones (they
-**drain**). No deploy waits, and draining has no time limit. At most 3 releases are live per backend (newest + 2
-draining); a 4th deploy stops the oldest draining release (an empty one first) and prints the sessions that ends.
-
-## Opt-in
-
-A backend opts in by having `infra/k8s/<ns>/<service>.release.yaml` (a template; see the arcade one). The next
-`scripts/deploy.sh <service>` then swaps the old single Deployment (`#@legacy <file>`) for the rendered
-`<service>-releases.yaml` in the kustomization, and removes the old Deployment once the new release is up (that one
-deploy still ends the old pod's matches: it has no per-release route). Enabled: **arcade-backend**.
-No other backend will be moved to this: the owner chose one server per game, autoscaled and drained (2026-12-31,
-`docs/game-servers.md`). Checkers, Hold'em and Tower Defense run that way; the arcade follows, and then this section goes.
-
-Singleton games (one persistent world) can't opt in yet: the matchmaker's `Registry.register` replaces every other
-server of a singleton game, which would drop a draining release's world. The SDK raises if `release=` is set for one.
-
-## How it works
-
-| Piece | What it does |
-|---|---|
-| `scripts/deploy.sh` | Renders the new release, keeps the live ones (their blocks frozen: re-rendering would restart a draining pod), drops drained ones (no live sessions; the previous newest always drains for one deploy) and ones with no ready pod, applies the cap, waits for the new release, then switches the shared Service/ConfigMap to it (a "Switch" commit, so /api and plain /ws never point at a pod that isn't up), deletes unlisted Deployments/Services and logs their sessions (control characters stripped). A deploy also drops the old generated `<service>-config` (`#@legacy-config`) from the kustomization, and gc deletes its ConfigMaps once the old Deployment is gone. Lock, never-downgrade, check_source and tests unchanged; redeploying the newest tag changes nothing. |
-| ConfigMap `<service>-release` | `current: <newest tag>`, mounted as a volume: a release whose tag differs is draining (updates without a restart, within about a minute). |
-| SDK (`nexin_game`) | `release=` puts `?r=<tag>` in every new session's connect URL; `draining=` is reported at register and on every heartbeat; `write_status()` writes the live sessions to `/tmp/nexin-status.json`, which deploy.sh reads with `kubectl exec` (no new network endpoint). |
-| Matchmaker | New sessions and rematches go to the newest non-draining server; a draining server keeps its sessions (resume, watch). |
-| Routing | `/r/<tag>/ws` → that release's Service (Ingress `<service>-releases`); `/api` and plain `/ws` → the newest. `/internal` is never routed. Each release registers its own Service as control URL. |
-| Frontend | Reads `?r=<tag>` (hex only) and opens `/r/<tag>/ws/...`; without it, `/ws/...`. |
-
-## Resources (tech R2)
-
-3 arcade releases request 750m CPU / 384Mi. Everything on the workers then requests about 1.15 CPU / 1.1 GiB, well
-inside 2 workers (one of 3 down: 8 CPU, 15.7 GiB). `infra/k8s/tests/test_k8s.sh` checks this on every run.
-
-## Deploy order for the first enable
-
-matchmaker-backend (draining-aware placement) and arcade-frontend (`/r/<tag>/ws`) first, then arcade-backend.
-In the wrong order nothing breaks, but draining releases may still get new sessions or reconnects may land on the
-newest release, as before.

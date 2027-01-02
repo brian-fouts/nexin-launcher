@@ -28,8 +28,9 @@ export const safeColor = (c: unknown): string | null => (typeof c === "string" &
 /** What the message line shows now: a lost connection first (it stays), then a fresh toast, then the 3-2-1 countdown,
  *  then the wave banner. */
 export function messageNow(o: { toast: string | null; count: number | null; countWave: string; banner: { title: string; sub: string; boss?: boolean; good?: boolean } | null;
-  lost?: string | null }): { text: string; kind: MsgKind } {
+  lost?: string | null; idle?: string | null }): { text: string; kind: MsgKind } {
   if (o.lost) return { text: o.lost, kind: "warn" };
+  if (o.idle) return { text: o.idle, kind: "warn" };
   if (o.toast) return { text: o.toast, kind: "warn" };
   if (o.count != null) return { text: `${o.countWave} in ${o.count}…`, kind: "normal" };
   if (o.banner) return { text: o.banner.sub ? `${o.banner.title} · ${o.banner.sub}` : o.banner.title, kind: o.banner.boss ? "warn" : o.banner.good ? "good" : "normal" };

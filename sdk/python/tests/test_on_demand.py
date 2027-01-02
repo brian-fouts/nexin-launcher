@@ -97,6 +97,18 @@ def test_an_idle_match_is_warned_then_ended_and_anyone_playing_keeps_it():
     assert gs.get(sid).state == "complete" and closed == ["game abandoned"]
 
 
+def test_somebody_watching_bots_keeps_the_match_going():
+    told = []
+    _, gs, clock = on_demand(on_idle=lambda s, left: told.append(left))
+    sid = create(gs)
+    gs.sessions[sid].watchers["W"] = 1
+    gs.sessions[sid].ever_connected = True
+    clock.t += sdk.IDLE_WARN_SECONDS
+    gs.tick()
+    gs.acted(Seat(sid, "W", "W", "alias", "watcher"))
+    assert told == [300, None]
+
+
 def test_without_on_idle_nothing_is_ended():
     _, gs, clock = on_demand()
     sid = create(gs)
@@ -145,7 +157,7 @@ def test_an_always_on_server_never_stops():
     gs.tick()
     clock.t += 365 * 86400
     gs.tick()
-    assert not gs._over() and gs.load()["room"] is True
+    assert not gs._over() and gs.has_room()
 
 
 def test_announcing_waits_for_a_launcher_that_restarts_but_not_for_a_refusal():

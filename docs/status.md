@@ -619,3 +619,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   laser and bazooka 11 from the muzzle; backing up is faster (4.5) and brakes harder, so one shot and out works. Buildings have 600 health and burn when
   damaged; mines, DFGs, bombs, walls, turrets and buildings of any team can be shot, by people also their own. Bots use the same attack (`_peek`).
   Numbers and why: `docs/arcade/nexin-tanks.md` "Turret aim". Running games keep the old rules.
+- 2027-01-02: **Games run only while they are played** (`docs/game-servers.md`; owner: "the idle state shouldn't actually cost hardly
+  anything"). A game announces itself at its deploy; Start makes a server for that one match (Checkers live: 3.3 to 3.9 s), which stops
+  when the match is over. Checkers live since 12:29, then Hold'em, Tower Defense and the arcade. Gone: spare servers, the autoscaler, the
+  arcade's releases. Next: one web server and one router for all games (branch `work/on-demand-4`).

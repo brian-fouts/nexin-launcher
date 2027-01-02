@@ -1,8 +1,9 @@
 namespace: arcade
 resources:
   - namespace.yaml
-  - arcade-backend-releases.yaml
+  - arcade-backend.title.yaml
   - frontend.yaml
+  - ../game-router
   - ingress.yaml
 images:
   - name: arcade-backend

@@ -17,12 +17,11 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'Game servers start only when you play',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2027-01-02', items: ['New game: Nexin Siege', 'Menagerie: Nexin Siege soldiers and base'] },
+      { date: '2027-01-02', items: ['Game servers start only when you play', 'New game: Nexin Siege', 'Menagerie: Nexin Siege soldiers and base'] },
       { date: '2026-12-29', items: ['Opera: accidental Back keeps you playing'] },
       { date: '2026-12-26', items: ['One click back into your game', 'Arcade games start with browser storage blocked', 'Review a forge, titles, anvil sound', 'Review town plan outlines and pictures'] },
       { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },
@@ -86,7 +85,7 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Nexin Siege': {
-    next: ['Cars you build yourself', 'Start and come back in a dropship', 'Sell your items for half price', 'Engineers make ammo packs from minerals', 'Co-op bug hunt map'],
+    next: ['Cars you build yourself', 'Frag grenades round corners; smoke grenades', 'Dropship: start, return, shop and sell', 'Bigger map; scarce minerals for building', 'Co-op bug hunt map'],
     new: [{ date: '2027-01-02', items: ['Plasma guns with an energy core', 'Ballistic guns need bullets you buy', 'Invisible infiltrators and snipers', 'Slower running; enemies move smoothly', 'Engineer builds turrets and barricades'] }],
   },
   'Nexin Tanks': {
