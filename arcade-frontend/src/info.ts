@@ -26,7 +26,7 @@ const HUNT_GUIDE: Guide = {
     "The mouse aims, the left button shoots. Q or the mouse wheel changes guns, R reloads, G throws a grenade to your cursor, F uses a medkit",
     "A creature crouches before it leaps. Step aside then, and it misses",
     "An engineer's turrets guard the generator, and a medic heals with E",
-    "Kills, holes, nests and every wave you hold off pay money",
+    "Kills, every nest you break and every surge you hold off pay money",
     "B opens the shop in the camp, and C changes your class there. Next to an ammo crate, B fills up your ammo",
     "Dead? You are back in the camp in 10 seconds"],
   fun: "Stay a little longer to finish the nest, or run home now? You hear them digging under your boots, and the generator is a long way back.",

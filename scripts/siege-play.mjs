@@ -77,7 +77,7 @@ async function page(name, url) {
     point: (x, y) => { p.x = x; p.y = y; return s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); }, press: async (x, y) => { for (const type of ["mousePressed", "mouseReleased"]) { await s("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 }); await sleep(50); } },
     fire: (on) => { if (!!p.fires === on) return; p.fires = on; return s("Input.dispatchMouseEvent", { type: on ? "mousePressed" : "mouseReleased", x: p.x, y: p.y, button: "left", buttons: on ? 1 : 0, clickCount: 1 }); },
     button: (type) => s("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "right", buttons: type === "mousePressed" ? 2 : 0, clickCount: 1 }),
-    shot: async (f) => fs.writeFileSync(path.join(out, `${f}.png`), Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64")),
+    shot: async (f) => { const q = await soon(s("Page.captureScreenshot", { format: "png" }), 20000); if (!q) throw new Error(`no picture in 20 s: the browser draws nothing any more (${f})`); fs.writeFileSync(path.join(out, `${f}.png`), Buffer.from(q.data, "base64")); },
     go: (u) => leave(s("Page.navigate", { url: u })), reload: () => leave(s("Page.reload")), asked: async () => { const h = await soon(s("Page.getNavigationHistory")); return h ? h.entries[h.currentIndex].url : ""; },
     text: () => js("document.body.innerText"), ready: () => js("!!(window.__siege&&__siege.perf.ready&&__siege.me.on&&__siege.time()>0)"),
     close: () => c.send("Target.closeTarget", { targetId }),
@@ -340,7 +340,7 @@ async function hunter(p) {
   if (!n.alive || n.kind === undefined) { for (const k of ["w", "a", "d", "s", "S"]) await p.key(k, false); await p.fire(false); return n; }
   const gone = has("--lose") && n.kind > 1, near = (l, m) => l.filter((b) => b[4] < m && b[5]).sort((a, b) => a[4] - b[4])[0], bug = near(n.bugs, 11), foe = bug ?? (n.kind === 1 ? near(n.targets, 9) : null), flip = Math.floor(n.t * 1.2) % 2 === 0;
   if (n.hp < 50 && n.kits && n.t - (p.cured ?? -9) > 5) { p.cured = n.t; await tap(p, "f"); }
-  if (foe && !gone) { await p.key("S", false); await p.over(foe[2], foe[3]); await p.fire(true); const back = bug && foe[4] < 4; await p.key("w", !bug && foe[4] > 6); await p.key("s", !!back); await p.key("d", !!bug && flip); await p.key("a", !!bug && !flip); return n; }
+  if (foe && !gone && !has("--swarm")) { await p.key("S", false); await p.over(foe[2], foe[3]); await p.fire(true); const back = bug && foe[4] < 4; await p.key("w", !bug && foe[4] > 6); await p.key("s", !!back); await p.key("d", !!bug && flip); await p.key("a", !!bug && !flip); return n; }
   for (const k of ["a", "d", "s"]) await p.key(k, false); await p.fire(false); if (n.atcrate && (n.pistol || n.spare < 60)) { await tap(p, "b"); if (n.pistol) await tap(p, "q"); }
   const mouth = [...n.targets].sort((a, b) => a[4] - b[4])[0], to = gone ? [14, 50] : n.kind === 1 ? (n.spare < 15 && n.crate ? n.crate : mouth) : n.kind === 0 ? [44, 76] : [46.5, 79.5], w = to && await p.js(`(()=>{const x=${to[0]},y=${to[1]};for(const [a,b] of [[0,0],[3,0],[-3,0],[0,3],[0,-3]]){const w=__way(x+a,y+b);if(w)return w}return null})()`); // what stands there is in its own way: then beside it
   if (!w || w.far < 0.6) { await p.key("w", false); await p.key("S", false); return n; }
