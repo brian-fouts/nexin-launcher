@@ -33,6 +33,16 @@ run's, max is the worst of the three. ms; limits are T2's.
 | 75 | 2.6 / 3.0 / 5.7 | **10.6** / **12.0** / **22.5** | 1.0 | 80% | 1322 / 1871 / 4201 | 11.9 |
 | 100 | 3.5 / 3.9 / 6.7 | **14.9** / **17.7** / **30.6** | **15.0** | **100%** | 1691 / 2875 / 6305 | 16.5 |
 
+**The same with step 4** (shop, grenades, rockets, heavy, medic; 7d887c40, 2027-01-02, busier than real play: about 820 explosions a minute at 32):
+
+| People | Step | Views and sending | Core | Update, bytes |
+|---|---|---|---|---|
+| 24 | 3.2 / 4.1 / 7.2 | 2.6 / 3.2 / 8.4 | 37% | 683 / 1151 / 2462 |
+| **32** | 3.0 / 4.1 / 6.4 | 3.2 / 4.2 / **15.2** | 42% | 770 / 1331 / 3029 |
+| **50** | 3.6 / 4.6 / 8.6 | 5.9 / 7.0 / 12.5 | 60% | 1012 / 1809 / 3936 |
+
+- Step 4: one send of 15.2 ms in one run of three at 32, all else within the limits. The step costs 1.2 to 1.6 ms more, a quarter of it the
+  bots' ways (`siege_map.work`); explosions are 2%. Not in it: turrets, vehicles, real internet delay, browsers.
 - At 50 and at 55 a single send went over the 15 ms maximum in one run of the three (15.7 and 17.8 ms of 1,800 steps each); nothing else missed.
 - Up to 75 everybody got 30 steps and 15 updates a second. At 100 the core is full: 11.2-12.4 updates a second, and an answer took 0.7 s instead of 2 ms.
 - Memory: 76 MB for the empty server, and 6 MB more at 24 people, 10 at 50, 20 at 100 (T8: 40). Flat over 20 minutes isn't shown by 60 s runs.
