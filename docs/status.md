@@ -590,4 +590,9 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2027-01-02: **Nexin Siege step 3, first playable, live** (f9a3cc95, 07:34): up to 12 people and bots, Cinder Basin, 1 to 5
   flags. How it works: `docs/tech/nexin-siege.md` "Step 3 as built"; choices made: `docs/arcade/nexin-siege.md` "Open decisions" 3 to 8.
   Checked on the site: launcher, lobby, Start, walking out of the camp, shooting, 60 FPS, no page errors; Nexin Tanks still starts; Menagerie
-  pages for rifleman, heavy, medic and the base room. Two real people in one live match: not tried yet. Next: step 4 (money, shop, heavy, medic).
+  pages for rifleman, heavy, medic and the base room. Two real people in one live match: not tried yet.
+- 2027-01-02: **Nexin Siege step 4, money, shop, weight, heavy and medic, live** (03594c18, 08:50). Checked on the site: one click buys the ready-made set,
+  a class change gives its kit, no page errors. Load test again on a Pi: 32 people within the limits but for one send of 15.2 ms (42% of a core). The
+  shotgun's share of bot kills went from over 50% to 19%. First build failed on a test that read a page file the server image doesn't have; for 25 min the new
+  page ran with the old server (matches worked, the shop sold nothing). Crash counters and their
+  Grafana panels came with the deploy. Next: step 5 (engineer), then 6 (infiltrator, art done), 7 (car). Bug Hunt: map and art brief approved on `work/siege-bughunt-map`.
