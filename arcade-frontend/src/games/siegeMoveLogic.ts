@@ -101,6 +101,9 @@ function veil(s: Driven, keys: number): void {
   if (s.energy <= 1e-9) { s.energy = 0; s.tired = true; s.veil = 0; }
 }
 
+/** His last step was a sprint. (Changing guns and throwing keep the gun down too, so `up` alone doesn't tell.) */
+export const sprints = (s: Driven): boolean => s.up === GUN_UP_STEPS && s.rest === REST_STEPS;
+
 /** One input of your soldier, all of it, in place: what its hands did, from where it now stands. */
 export function drive(m: SiegeMap, s: Driven, keys: number, a: number): number {
   if (keys & SCOPE && s.w.far && !s.cap && !m.isHaven(Math.floor(s.x), Math.floor(s.y))) s.scope = Math.min(SCOPE_STEPS, s.scope + 1); else if (s.scope) s.scope--;

@@ -5,7 +5,7 @@ import fixture from "./siegeMove.fixture.json";
 import { JOBS, WEAPONS, jobOf } from "./siegeGear";
 import { man } from "./siegeStock.fixture";
 import { SiegeMap } from "./siegeMapLogic";
-import { SCOPE_STEPS, FWD, LEFT, LOB_FUSE, RIGHT, aims, drive, fly, loadFactor, lob, lobHeight, move, shot, type Body, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
+import { FIRE, SCOPE_STEPS, FWD, SPRINT, SWAP, THROW, LEFT, LOB_FUSE, RIGHT, aims, drive, fly, loadFactor, lob, lobHeight, move, shot, sprints, type Body, type Driven, type Lob, type Shot } from "./siegeMoveLogic";
 
 const map = new SiegeMap(JSON.parse(readFileSync("public/siege/twin-ridge.json", "utf8")));
 const basin = new SiegeMap(JSON.parse(readFileSync("public/siege/cinder-basin.json", "utf8")));
@@ -51,6 +51,12 @@ describe("Nexin Siege: the page moves as the server does", () => {
       if (s.bounces < bounces) bounced++;
     }
     expect(bounced).toBeGreaterThan(40);
+  });
+  it("knows that he sprints, and doesn't take a gun change or a throw for it", () => {
+    const go = (keys: (i: number) => number) => { const s = man(50, 50, "rifleman", { grenades: 2 }); return Array.from({ length: 30 }, (_, i) => { drive(basin, s, keys(i), 0); return sprints(s); }); };
+    expect(go(() => FWD | SPRINT)).toEqual(Array(30).fill(true));
+    expect(go((i) => FWD | (i < 10 ? SPRINT : 0))).toEqual(Array.from({ length: 30 }, (_, i) => i < 10));
+    for (const k of [SWAP, THROW, FIRE]) expect(go((i) => FWD | (i ? 0 : k))).toEqual(Array(30).fill(false));
   });
   it("reproduces whole inputs: energy, sprint, reload, every shot fired", () => {
     expect(fixture.drives.length).toBe(4);

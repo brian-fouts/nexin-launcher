@@ -1,5 +1,5 @@
 // Nexin Siege: what an enemy sees of an invisible infiltrator who is close (docs/art/nexin-siege.md "Infiltrator"): the
-// floor's own pattern bends by two or three pixels inside an upright, soft body shape and flows, a little lighter and
+// floor's own pattern bends by up to six pixels inside an upright, soft body shape and flows, a little lighter and
 // darker. No outline, no colour, no glow, no gun, no side. It is a part of the land's materials, so it costs no draw
 // call and no copy of the screen, and it is the same on every graphics setting. All it is told is a place and a strength.
 import * as THREE from 'three'
@@ -7,7 +7,7 @@ import * as THREE from 'three'
 /** at once at most; told of again within this many seconds, or it fades; s to come and go */
 export const SHIMMERS = 4, FORGET_S = 0.3, EASE_S = 0.25
 /** how strong each of the three steps is */
-const STEP = [0, 0.45, 0.72, 1] as const
+const STEP = [0, 0.75, 0.88, 1] as const
 
 // x, z, strength, a turn of its own. One set for the page: there is one match at a time
 const spots = Array.from({ length: SHIMMERS }, () => new THREE.Vector4()), now = { value: 0 }, many = { value: 0 }
@@ -31,7 +31,7 @@ void shimmer() {
     if (s.z < .004 || abs(u) > .5 || v < -.35 || v > 1.3 || .866 * vShimW.y + .5 * dz > 1.73 * v + .3) continue; // only what is behind him
     float w = .36 - .13 * smoothstep(.55, 1., v), k = length(vec2(u / w, (v - .46) / .74)), a = smoothstep(1., .3, k) * s.z, t = uShimT * 2.1 + s.w;
     float p = sin(v * 11. - t * 1.9 + sin(u * 9. + t) * 1.3), q = cos(u * 13. + t * 1.3 + sin(v * 7. - t * .8) * 1.6);
-    shimPx += vec2(p, q) * 4. * a; shimLight += clamp(p * .85 + q * .55, -1., 1.) * .08 * a;
+    shimPx += vec2(p, q) * 6. * a; shimLight += (.24 + clamp(p * .85 + q * .55, -1., 1.) * .7) * a;
   }
 }`)
       .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>
