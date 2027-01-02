@@ -490,6 +490,32 @@ A frag thrown to 1 m before you, flung when it has been under way for so long. D
 | Most people die with their charge unused | bots and tips first; then a second charge for everyone is the owner's call |
 | More than 5% of kills are on the own side | the log line in red first, then half damage to the team; the owner decides |
 
+## No eyes in the back (2027-01-02, for step 6c2)
+
+**What an attack from behind is worth** (both in a vest, every shot hitting). The one attacked learns of it at the first hit: 0.5 s to react, 0.15 to turn his eyes.
+
+| Attacker uses | Dead after the first hit | The other starts to answer after | Attacker's health at the end |
+|---|---|---|---|
+| Assault rifle | 2.2 s | 0.65 s | 32 |
+| Knife, then the rifle | 1.6 s | 0.65 s | 58 |
+
+Face to face both would be near death. So coming from behind wins most fights, but never before the other can act: he can step behind something, pulse, or throw. With real misses he gets more time.
+
+- **How often:** 140 of 360 degrees is 39% of all directions; people look where enemies come from, so about a quarter of the fights of somebody alone **(assumed)**. Two who look different ways see everything round them that walls don't hide.
+- **Steps:** a sprinter (6.1 m/s) is heard over 8.5 m before his knife reaches: 1.4 s. A walker over 1.5 m: 0.3 s, too late to turn. So a sneak costs time and is only broken by looking round.
+- **Ten against one:** his surprise on them is gone unless nobody looks his way: he takes those who are apart, from behind a corner, in smoke or invisible. More people already win more by guns; shared sight adds most from one to two and little after (ten look at the same things).
+  What he keeps: one man makes one set of steps, ten can be heard and seen from everywhere, and a team shares the flag's money. I give him nothing for it before bot matches by team size show that he needs it.
+- **Infiltrator:** everybody now gets to backs; he still gets there from the front, across rooms and past a team that watches together.
+- **Flag:** one man alone can't watch two doors; he needs a wall at his back or a turret, whose eyes he shares. Holds get shorter for loners. Teams get better at holding: smoke, grenades off walls and the sniper are the answers.
+
+| Watch first | If so |
+|---|---|
+| Over 30% of the kills start from behind, or people say they die out of nowhere | walking heard within 5 m, then 240 degrees |
+| Hardly anybody gets killed from behind | 200 degrees |
+| Loners win less than three quarters of what they win now | their share of eyes: only team-mates within 15 m count; ask the owner first, it narrows his rule |
+| Median hold falls by more than a quarter / grows by more than a quarter | 45 s to win instead of 60 / turrets stop being eyes |
+| Bug Hunt's squads lose the first surge more often | a tenth fewer creatures alive, not weaker ones |
+
 ## Primary and secondary (2027-01-02, for step 6f)
 
 All eleven weapons of today and the new one. Damage, reach and ammo stay as in sections 4 and "Ballistic and energy weapons".
@@ -532,10 +558,10 @@ Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and t
 | of 50 | 2 | 3 | 3 | 4 | 4 / 5 |
 
 - To see and dodge it at 180 ms delay: shown 0.09 s late, 0.25 to react, 0.09 back: 0.43 s, just over the 0.4. So standing still you take the first blow, moving you needn't.
-- **Infiltrator's bar:** 20 to turn invisible, 8 a second walking (10 until now), 25 a careful strike: 20 + 2.5 s of walking 20 + 25 + 1 s 8 + 25 = 98. Two strikes, 85 health in a vest.
-- **His fight now:** a strike from behind, then 57 health with the submachine gun in 1.4 s: the enemy is dead 1.9 s after the first blow. Turning round and shooting him (90 health, no armour) takes 0.5 + 1.6 = 2.1 s. He just wins, as until now only against somebody who doesn't look.
-- **His share:** the blade made 5 to 6% of all kills among bots, and infiltrators 1.2 to 1.5 a minute alive against 2.4 for riflemen. He loses damage at the first hit (72 -> 42) and his way to cut a turret down alone. He gets: staying hidden after a strike, a quarter more time unseen, the sniper for 400
-  with its core at once instead of 500, and 4 kg. I expect about as many kills as before **(assumed)**; count it in the bot matches.
+- **Infiltrator's bar:** 20 to turn invisible, 8 a second walking (10 until now): 10 s and 49 m of way on a full bar.
+- **His fight now:** a strike from behind (shown from then on), then 57 health with the submachine gun in 1.4 s: the enemy is dead 1.9 s after the first blow. Turning round and shooting him (90 health, no armour) takes 0.5 + 0.15 + 1.6 = 2.3 s. He wins, but only against somebody who didn't look and has nobody beside him.
+- **His share:** the blade made 5 to 6% of all kills among bots, and infiltrators 1.2 to 1.5 a minute alive against 2.4 for riflemen. He loses damage at the first hit (72 -> 42) and his way to cut a turret down alone. He gets: a quarter more time unseen, the sniper for 400 with its core at once instead of 500, 4 kg, and
+  enemies with blind backs. Shared sight hits him least: a team sees together everybody but him. I expect about as many kills as before **(assumed)**; count it in the bot matches.
 
 **Weight with the special weapon, standard ammo and the free grenades:** rifleman with vest and shotgun 22.5 of 35; heavy with combat armour and launcher 47, with the energy cannon 48 of 50; infiltrator with sniper and core 25 of 26.
 
@@ -547,8 +573,8 @@ Sidestep: it takes 0.25 s to react and 0.27 to move 0.65 m (his half-width and t
 | Medics and engineers all buy the assault rifle and heal less | 350 |
 | The energy cannon makes over 15% of the kills, or empties every room | blast 2 m; never less at a direct hit |
 | Snipers over 15% | price back to 400 |
-| Dying to someone you never saw: over 25% of deaths | a careful strike costs 35 |
-| Infiltrators under 1.2 kills a minute alive | a careful strike costs 15, then 6 energy a second; never more damage for him alone |
+| Dying to someone you never saw: over 25% of deaths | back to 10 energy a second |
+| Infiltrators under 1.2 kills a minute alive | 6 energy a second, then shown for 1.5 s instead of 2; never more damage for him alone |
 | Hand to hand over 12% of the kills | 40 damage, for everybody |
 
 ## Supplies, bounties, plans, manned turret (2027-01-02, for steps 6d, 6e, 7c)
