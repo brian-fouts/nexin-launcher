@@ -8,6 +8,7 @@ Status: **being built, step 2 (load test) first.** Started 2027-01-02. Owner quo
 | Every number (health, damage, prices, weights, times) | [nexin-siege-balance.md](nexin-siege-balance.md), which wins over numbers here |
 | Technical requirements | [docs/tech/nexin-siege.md](../tech/nexin-siege.md) |
 | Art guide | [docs/art/nexin-siege.md](../art/nexin-siege.md) |
+| Second map, co-op against creatures | [nexin-siege-bug-hunt.md](nexin-siege-bug-hunt.md) |
 
 ## Owner's brief (verbatim, 2027-01-02)
 
