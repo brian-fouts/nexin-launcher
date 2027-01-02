@@ -611,3 +611,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   seen on the site:** a turret built to the end (the spot was too near the camp); it worked locally. Do it with step 6's check.
   Next: step 6 (in review soon), 7 (car; art done on `work/siege-scene`), 8 (teams, 32 people). Bug Hunt art: Scuttler done, ground and
   landmarks in progress (`work/siege-bughunt-art`, `work/siege-bughunt-land`).
+- 2027-01-02: **Nexin Tanks: turrets outrange every gun, guns destroy everything** (owner). Turrets reach 14 tiles and take 1 s to aim at somebody new;
+  laser and bazooka 11 from the muzzle; backing up is faster (4.5) and brakes harder, so one shot and out works. Buildings have 600 health and burn when
+  damaged; mines, DFGs, bombs, walls, turrets and buildings of any team can be shot, by people also their own. Bots use the same attack (`_peek`).
+  Numbers and why: `docs/arcade/nexin-tanks.md` "Turret aim". Running games keep the old rules.

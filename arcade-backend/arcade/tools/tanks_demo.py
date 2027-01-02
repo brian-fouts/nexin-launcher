@@ -33,6 +33,8 @@ def fill(g, team):
         if kind == "factory":
             b.stock = min(D.CARRY[item], 4)
         g.field.block(b.id, b.solid)
+    for b, left in zip([b for b in c.buildings.values() if b.kind != "centre"][:2], (0.5, 0.2)):  # shot at already: they burn
+        b.hp = left * D.BUILDING_HP
     for k, b in enumerate([b for b in c.buildings.values() if b.kind in ("factory", "house")][:9]):
         item = D.TURRETS[k % 3]
         for dx, a in ((-1.5, math.pi), (7.5, 0.0)):
