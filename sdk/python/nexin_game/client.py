@@ -14,6 +14,8 @@ class MatchmakerError(Exception):
 
 
 def urllib_transport(method, url, body, headers, timeout=10):
+    if "/rematch" in url:  # a rematch waits for its new server to start
+        timeout = 40
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json", **headers})
     try:

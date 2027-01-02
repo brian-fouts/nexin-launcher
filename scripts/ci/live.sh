@@ -24,6 +24,9 @@ running() { # "<image> <1 if its rollout is done>" for every Deployment; fails w
   command -v kubectl > /dev/null || return 1
   kubectl get deploy -A --request-timeout=10s -o jsonpath='{range .items[*]}{.spec.template.spec.containers[0].image}{" "}{.metadata.generation}{" "}{.status.observedGeneration}{" "}{.spec.replicas}{" "}{.status.updatedReplicas}{" "}{.status.availableReplicas}{"\n"}{end}' 2> /dev/null |
     awk 'NF { print $1, (NF == 6 && $2 == $3 && $5 >= $4 && $6 >= $4) ? 1 : 0 }'
+  # games that start on demand (docs/game-servers.md) have no Deployment: the version new matches use
+  kubectl get cronjob -A -l nexin.io/title --request-timeout=10s -o jsonpath='{range .items[*]}{.spec.jobTemplate.spec.template.spec.containers[0].image}{" "}{.metadata.annotations.nexin\.io/ready-image}{"\n"}{end}' 2> /dev/null |
+    awk 'NF { print $1, ($1 == $2) ? 1 : 0 }'
 }
 
 look() { # prints what isn't live; 0 when everything is

@@ -8,7 +8,7 @@ the game has no lobby, no waiting room and no Invite. It shows "Starting..." unt
 (at most STARTING_SECONDS after the first one), then plays. Nobody of the lineup within 60 s: the SDK ends it
 "game abandoned" (F3).
 Client messages: {"type": "move", "from": [r, c], "to": [r, c]}, {"type": "rematch"}, {"type": "rematch_accept"},
-{"type": "ping", "t"} (answered with {"type": "pong", "t"}).
+{"type": "here"} (a click, at most one a minute: somebody is at the table), {"type": "ping", "t"} (answered with {"type": "pong", "t"}).
 Server messages: {"type": "state", …}, {"type": "error", "message"}, {"type": "redirect", "url"} (rematch).
 No identity id is ever sent: seats are named by colour (L4).
 Bot (games/bot.py, CTO B1-B6): after a ~0.7 s pause its search runs on _BOT_POOL, never on the event loop. Each
@@ -270,7 +270,7 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
         sid = self.seat.session_id
         _channels.get(sid, {}).pop(self.channel_name, None)
         await self.channel_layer.group_discard(_group(sid), self.channel_name)
-        gs.disconnect(self.seat)  # locked roster: the seat stays yours (Resume); the matchmaker's 15-min rule ends it
+        gs.disconnect(self.seat)  # locked roster: the seat stays yours (Resume); the matchmaker ends it after 5 min with nobody
         await self._broadcast()
 
     async def receive_json(self, content, **kwargs):
@@ -288,6 +288,8 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
         if self.seat.role != "player":
             return  # watchers are read-only
         kind = content.get("type")
+        if kind in ("move", "rematch", "rematch_accept", "here"):  # a person did something ("here": a click on the page)
+            await _offthread(gs.acted, self.seat)
         try:
             if kind == "move":
                 await self._move(content)
@@ -404,5 +406,6 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
                                            if session.state == "complete" else None),
             "rematch": {"from": rematch["from"], "mine": rematch["from_id"] == self.seat.identity_id,
                         "expiresAt": rematch["expires_at"]} if rematch else None,
+            "idle": st.get("idle") if session.state != "complete" else None,
             "watchers": sum(1 for s in _channels.get(session.session_id, {}).values() if s.role == "watcher"),
         }

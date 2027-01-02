@@ -1,0 +1,63 @@
+# Checkers' title (docs/game-servers.md): what one server needs. Nothing runs until a match starts: a CronJob that is
+# always suspended is Kubernetes' way to keep a Job template. The starter (infra/k8s/fleet/starter.py) makes a Job from it
+# for each match, and after a deploy one that runs the publish command: migrate, then announce the game and its modes.
+# A server holds one match in its memory and stops by itself after it. An update never touches a running one.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: game-backend
+  labels: { app: game-backend, nexin.io/title: "true" }
+  annotations:
+    nexin.io/publish: '["sh", "-c", "python manage.py migrate --noinput && python manage.py announce checkers/game-backend"]'
+spec:
+  suspend: true
+  schedule: "0 0 1 1 *"  # never: suspended
+  jobTemplate:
+    spec:
+      backoffLimit: 0  # a match that crashed can't be started again
+      podReplacementPolicy: Failed
+      ttlSecondsAfterFinished: 120
+      template:
+        metadata:
+          labels: { app: game-backend }
+        spec:
+          restartPolicy: Never
+          # How long a stopping pod (a Pi restart) may wait for its match (preStop below): a week, so until it is over.
+          terminationGracePeriodSeconds: 604800
+          nodeSelector:
+            workload-type: pi
+          imagePullSecrets:
+            - name: ecr-registry
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+          containers:
+            - name: game-backend
+              image: game-backend
+              ports:
+                - { containerPort: 8001, name: http }
+              envFrom:
+                - configMapRef: { name: game-backend-config }
+                - secretRef: { name: game-backend-secret }
+              env:
+                - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+                - { name: NEXIN_POD_IP, value: "$(POD_IP)" }
+                - { name: NEXIN_CAPACITY, value: "1" }
+                - { name: NEXIN_DRAIN_FILE, value: /tmp/nexin-drain }
+                - { name: NEXIN_STATUS_FILE, value: /tmp/nexin-status.json }
+                - { name: CONTROL_URL, value: "http://$(POD_IP):8001/internal/" }
+                - { name: ALLOWED_HOSTS, value: "checkers.loki-console.com,game.loki-console.com,localhost,$(POD_IP)" }
+              lifecycle:
+                preStop: { exec: { command: [python, -m, nexin_game.drain] } }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: ["ALL"] }
+              livenessProbe:
+                httpGet: { path: /api/v1/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+                initialDelaySeconds: 20
+                periodSeconds: 10
+                timeoutSeconds: 5
+                terminationGracePeriodSeconds: 30  # a hung server: no waiting for its match
+              resources:
+                requests: { cpu: 100m, memory: 128Mi }
+                limits: { cpu: 1000m, memory: 512Mi }  # cpu: the bot search can't starve the node (CTO R1)

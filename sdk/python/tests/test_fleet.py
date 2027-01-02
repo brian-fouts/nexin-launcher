@@ -80,17 +80,17 @@ def test_draining_refuses_new_games_and_keeps_the_running_one():
     assert ask(gs)[1]["full"] is True and gs.busy() and len(gs.live_sessions()) == 1
 
 
-def test_people_on_the_result_screen_keep_it_up_for_ten_minutes():
+def test_people_on_the_result_screen_keep_it_up_for_a_minute():
     mm, gs, clock = fleet()
     sid = create(gs)
     seat = gs.join(mm.ticket("A", sid))
     gs.complete(sid, "A won")
     assert gs.busy()
-    clock.t += 599
+    clock.t += 59
     assert gs.busy()
     clock.t += 2
     assert not gs.busy()
-    clock.t -= 300
+    clock.t -= 30
     gs.disconnect(seat)
     assert not gs.busy()
 

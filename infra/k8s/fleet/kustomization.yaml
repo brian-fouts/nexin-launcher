@@ -1,9 +1,14 @@
 # The game servers' autoscaler (docs/game-servers.md).
 resources:
   - scaler.yaml
+  - starter.yaml
 configMapGenerator:
   - name: fleet-scaler
     namespace: fleet
     files:
       - scaler.py
       - fleets.json
+  - name: starter
+    namespace: fleet
+    files:
+      - starter.py
