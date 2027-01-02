@@ -34,7 +34,7 @@ def game(n=2):
         else:
             g._join(g.players[pid], i % 4)
     for c in g.cities.values():
-        b = c.build("house", None, c.site[0] + (7 if c.site[2] > 0 else -13), c.site[1] - 3)
+        b = c.build("house", None, c.site[0] + 7, c.site[1] - 3)
         g.field.block(b.id, b.solid)
         c.coins = float(D.START_COINS)
     g.begin()
@@ -61,19 +61,27 @@ def run(g, seconds, **keys):
 
 
 # -------------------------------------------------------------------- map
-def test_every_site_has_the_same_ground_and_neighbours_are_a_minute_apart():
+def test_every_city_has_its_own_ground_and_neighbours_are_half_a_minute_apart():
     m = tanks_map.load()
-    a = m.sites[0]
-    for cx, cy, sx, sy in m.sites[1:]:
-        for dy in range(-60, 60, 3):
-            for dx in range(-60, 60, 3):
-                assert m.at(cx + sx * (dx + 0.5), cy + sy * (dy + 0.5)) == m.at(a[0] + dx + 0.5, a[1] + dy + 0.5)
-    assert (m.sites[1][0] - a[0]) / D.SPEED == 60
+    around = lambda s, sx, sy, turn: [m.at(s[0] + (sx * u if not turn else sy * v) + 0.5, s[1] + (sy * v if not turn else sx * u) + 0.5)
+                                      for v in range(-40, 40, 2) for u in range(-40, 40, 2)]
+    plain = [around(s, 1, 1, False) for s in m.sites]
+    assert all(sum(map(bool, a)) > 60 and {1, 2} <= set(a) for a in plain)  # lava and rock inside every city's town
+    for i, a in enumerate(plain):
+        for j, s in enumerate(m.sites):
+            for sx, sy, turn in ((sx, sy, t) for sx in (1, -1) for sy in (1, -1) for t in (False, True)):
+                if (i, sx, sy, turn) == (j, 1, 1, False):
+                    continue
+                b = around(s, sx, sy, turn)
+                same = sum(1 for p, q in zip(a, b) if p and p == q)
+                assert same < 0.5 * sum(map(bool, a)), (i, j, sx, sy, turn)  # however it is turned or mirrored
+    for a, b in zip(m.sites, [*m.sites[1:], m.sites[0]]):
+        assert 28 <= math.dist(a, b) / D.SPEED <= 36
 
 
 def test_rock_and_lava_fill_whole_squares_of_every_citys_building_grid():
     m = tanks_map.load()
-    for cx, cy, _, _ in m.sites:
+    for cx, cy in m.sites:
         x0, y0 = (cx - D.BUILD // 2) % D.GRID, (cy - D.BUILD // 2) % D.GRID
         for y in range(y0, m.h - 1, D.GRID):
             for x in range(x0, m.w - 1, D.GRID):
@@ -82,9 +90,9 @@ def test_rock_and_lava_fill_whole_squares_of_every_citys_building_grid():
 
 def test_nothing_stands_close_to_a_centre_and_there_is_lava_and_rock():
     m = tanks_map.load()
-    for cx, cy, _, _ in m.sites:
+    for cx, cy in m.sites:
         assert not any(m.at(cx + x + 0.5, cy + y + 0.5) for x in range(-6, 6) for y in range(-6, 6))
-        x, y, w, h = drive.cell_box((cx, cy, *next(s[2:] for s in m.sites if s[:2] == (cx, cy))))
+        x, y, w, h = drive.cell_box((cx, cy))
         assert not any(m.at(x + i, y + j) for i in range(-1, int(w) + 2) for j in range(-1, int(h) + 2))
     assert m.tiles.count(1) > 5000 and m.tiles.count(2) > 5000
 

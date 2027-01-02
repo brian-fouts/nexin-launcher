@@ -141,7 +141,7 @@ class City:
 
     def fits(self, ground, x, y, blocked=()):
         """Is there room for a building with its corner here? `blocked`: boxes (x, y, w, h) it may not touch."""
-        n, (cx, cy, _, _) = D.BUILD, self.site
+        n, (cx, cy) = D.BUILD, self.site
         if type(x) is not int or type(y) is not int or (x - cx + n // 2) % D.GRID or (y - cy + n // 2) % D.GRID:
             return False
         if x < cx - D.REACH or y < cy - D.REACH or x + n > cx + D.REACH or y + n > cy + D.REACH:

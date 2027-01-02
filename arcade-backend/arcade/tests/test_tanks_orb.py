@@ -13,8 +13,8 @@ def orb_factory(g):
     """The first city with a working orb factory that has one ready."""
     c = rich(g)
     c.known.add("orb")
-    build(g, "research", "orb", 91, 81).done = True
-    b = build(g, "factory", "orb", 91, 71)
+    build(g, "research", "orb", 95, 81).done = True
+    b = build(g, "factory", "orb", 95, 71)
     assert b.housed
     b.stock = 1
     return c, b

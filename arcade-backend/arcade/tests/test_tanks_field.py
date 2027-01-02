@@ -21,7 +21,7 @@ def field():
 
 
 def city(team=0):
-    c = City(team, (76, 76, 1, 1), itertools.count(1).__next__)
+    c = City(team, (76, 76), itertools.count(1).__next__)
     c.build("house", None, 83, 73)
     return c
 

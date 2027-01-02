@@ -48,7 +48,7 @@ def test_walls_and_turrets_have_room_and_keep_to_the_limits(style, i):
         assert not any(M_.at(q[0] + a, q[1] + b) for a in (0.5, 1.5) for b in (0.5, 1.5))
     assert len(p["walls"]) <= D.WALLS_MAX and 18 <= len(p["turrets"])
     assert all(sum(t[0] == k for t in p["turrets"]) <= D.EXIST[k] for k in D.TURRETS)
-    middles = [(b[2] + 3, b[3] + 3) for b in p["build"]] + [site[:2], (site[0] + 10 * site[2], site[1])]
+    middles = [(b[2] + 3, b[3] + 3) for b in p["build"]] + [site]
     assert all(min((x - a) ** 2 + (y - b) ** 2 for a, b in middles) <= D.TURRET_NEAR ** 2 for _, x, y in p["turrets"])
 
 

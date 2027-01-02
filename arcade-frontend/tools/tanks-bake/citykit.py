@@ -27,6 +27,17 @@ MATS.update({
     "lens": ("#d8433a", None, 0, 0.0, 0.5),
     "alarm": ("#ff5a45", None, 0, 0.0, 0.5),
     "cold": ("#d6c8ff", None, 0, 0.0, 0.5),
+    # the items' own colours, so that no two look alike from above
+    "sand": ("#c0a056", "PaintedMetal006", 0.15, 0.6, 0.9),
+    "slate": ("#353c4a", "PaintedMetal006", 0.15, 0.5, 0.85),
+    "azure": ("#6f8fc4", "PaintedMetal006", 0.12, 0.5, 0.85),
+    "forest": ("#3f6b3c", "PaintedMetal006", 0.15, 0.6, 0.85),
+    "scarlet": ("#b8362a", "PaintedMetal006", 0.10, 0.4, 0.85),
+    "orange": ("#d9762b", "PaintedMetal006", 0.10, 0.4, 0.85),
+    "soot": ("#26262a", "PaintedMetal006", 0.10, 0.6, 0.85),
+    "pale": ("#b9b5aa", "Concrete034", 0.5, 0.0, 0.95),
+    "plasma": ("#7dff5e", None, 0, 0.0, 0.5),
+    "arc": ("#63dcf0", None, 0, 0.0, 0.5),
     "earth": ("#4b463f", "Concrete034", 1.2, 0.0, 0.95),
 })
 LIT = {"pane", "lamp"}

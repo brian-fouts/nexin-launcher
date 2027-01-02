@@ -58,7 +58,7 @@ def items():
     save("items-bay", [lying(f"items-bay.{i:02d}") for i in range(11)], 11, 29, 29, quality=92, items=ITEMS)
     for n in ("mine", "dfg"): on, off = (lying(f"{n}.{i:02d}") for i in range(2)); save(n, [on, dim(off)], 2, 29, 29, quality=92)
     save("bomb", [lying(f"bomb.{i:02d}") for i in range(10)], 10, 29, 29, quality=92, at=[0, 0.8, 1.1, 1.8, 2.1, 2.65, 2.95, 3.4, 3.7, 4.15], blink="from the last frame, go between 8 and 9 every 0.1 s until 5 s")
-    save("roof-bits", [lying(f"b-bits.{i:02d}") for i in range(8)], 8, 28, 28, quality=92)
+def bits(): save("roof-bits", [lying(f"b-bits.{i:02d}") for i in range(8)], 8, 28, 28, quality=92)
 def dim(a, k=0.60, grey=0.5):
     """Switched off: 40% darker and greyer."""
     y = (a[..., :3] @ np.float32([0.30, 0.59, 0.11]))[..., None]; return np.concatenate([(a[..., :3] * (1 - grey) + y * grey) * k, a[..., 3:]], -1)
@@ -101,7 +101,7 @@ def grime():
         out.append(np.concatenate([np.broadcast_to(c, (n, n, 3)), (a * (0.42, 0.30)[i % 2])[..., None].astype(np.float32)], -1))
     save("roof-grime", out, 4, 64, 64, quality=85)
 
-ALL = {"buildings": buildings, "emblems": emblems, "items": items, "turrets": turrets, "walls": walls, "rubble": rubble, "grime": grime}
+ALL = {"buildings": buildings, "emblems": emblems, "items": items, "bits": bits, "turrets": turrets, "walls": walls, "rubble": rubble, "grime": grime}
 if __name__ == "__main__":
     pack.RAW = Path(sys.argv[1]); want = sys.argv[2:]
     for n in want or ALL:

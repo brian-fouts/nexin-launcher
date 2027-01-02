@@ -64,11 +64,11 @@ death**. That follows from the rules as given; see [Main risks](#main-risks).
 
 | City sites | Layout | Map (tiles) | Most players |
 |---|---|---|---|
-| **4 (default, smallest)** | 2 x 2 | 512 x 512 | 16 |
-| 6 | 2 x 3 | 872 x 512 | 24 |
-| 8 | 2 x 4 | 1,232 x 512 | 32 |
+| **4 (default, smallest)** | 2 x 2, off line | 352 x 352 | 16 |
+| 6 (not drawn yet) | 2 x 3, off line | about 540 x 352 | 24 |
+| 8 (not drawn yet) | 2 x 4, off line | about 730 x 352 | 32 |
 
-- Neighbouring centres are 60 s apart at every size. On 6 and 8, the middle sites have three neighbours and the corners
+- Neighbouring centres are about half a minute apart at every size (was 60 s, see [Map](#map)). On 6 and 8, the middle sites have three neighbours and the corners
   two, so sites aren't quite equal there. The size can't change once the game has started.
 - Whoever creates the game has no special powers in it. Map size is the only setting.
 - **When a game ends** (owner: "when that 1 player leaves, the server terminates the session. the game should never terminate
@@ -173,8 +173,8 @@ place for every building, turret and wall. Improvised cities tend to end up as a
   - Your own city is on your minimap, streets included. Rivals never get a map of it, and rival bots have to find their way
     and remember it like anyone else.
 - **Three plans** to start with, all mazes, that differ in what comes first: a **fortress** (defences), a **raider** (items)
-  and an **orb rush** (the orb, with the maze closed later). Each is drawn for the city site's lava and rocks (all sites are
-  the same, turned or mirrored, so three drawings do for every site). The fortress has its factories all
+  and an **orb rush** (the orb, with the maze closed later). Each is drawn for the city site's lava and rocks (every site
+  has its own ground, so each plan is drawn once per site). The fortress has its factories all
   around the command centre, the raider in rows in front of it, and the orb rush has the command centre
   at the edge, its back to the lava, after the three pictures.
 - The numbers give the order. The mayor builds the lowest number it can afford and that is allowed. Something destroyed has
@@ -249,20 +249,21 @@ before step 2.
 
 ### Map
 
-- **60 seconds between neighbouring city centres**, and a built-up city is about a **20 second** drive from edge to edge
-  (owner, 2026-12-31: "the city buildout from one edge to another is routinely about a 20 second drive, so the cities should
-  be spread further. maybe 60 seconds between city centers").
-- Tanks drive 6 tiles/s, so that is 360 tiles between centres and 120 tiles across a city: you build within **60 tiles** of
-  your command centre. Carrying an orb is 25% slower: 80 s between centres.
-- The default map is **512 x 512 tiles** with four sites towards the corners, mirrored so all are equal. Diagonal cities are
-  85 s apart. Other sizes are under [Creating a game](#creating-a-game).
-- Between two full-size cities lie 240 tiles, **40 s of open country**. Roads wind between lava fields and rock ridges, which
-  makes it a choice of routes with places to ambush, not a blank drive.
+- **Small and chaotic** (owner, 2027-01-02, after playing: "the map feels too big. also it's too symmetrical. it should be
+  chaotic. every city should have distinct geometry of lava and rocks"). This replaces the first map: 512 x 512, mirrored,
+  60 s between centres.
+- Neighbouring centres are **31 to 34 s apart** in a straight line (190 to 200 tiles at 6 tiles/s), a third longer with an orb.
+  You build within **60 tiles** of your command centre, and most cities are about 70 across, so 20 s of country lies between.
+- The default map is **352 x 352 tiles** with four sites near the corners, out of line with each other. Other sizes are under
+  [Creating a game](#creating-a-game).
+- Nothing is mirrored or repeated. Roads wind between lava fields and rock ridges, which makes it a choice of routes with
+  places to ambush, not a blank drive.
 - **The empty map has lava and rocks** (owner, 2026-12-31: "the base map design, before it has anything on it, has lava and
   rocks. you can't drive over either, but you can shoot over lava"). Both simply block tanks, bots included, and nothing can be
   built on them. Lava doesn't hurt you. Rocks also stop shots. Neither can be destroyed.
-- They lie inside the city sites too and shape the streets. Every site has the same ones, turned or mirrored, so no city has
-  better ground. On one side they come close to the command centre, but never within 6 tiles of it.
+- They lie inside the city sites too and shape the streets. **Every site has its own character**: top left a lava river to the
+  north and boulders, top right lava pools, bottom right rock ridges, bottom left a river, ridges and broken walls. They are
+  not equal, as the owner asked, but none comes within 10 tiles of the command centre or blocks the street before its bay.
 - A site nobody uses is a neutral ruin to fight around.
 - Unreachable scenery surrounds the map, so the camera keeps your tank centred at the edges.
 
@@ -566,10 +567,10 @@ them ... its nice to use if you are getting chased"):
   its turrets (20 in a bot's city, 30 at most) are spread thinner.
 - **Can an orb be stopped?** Only before it is dropped, by killing the carrier or destroying the attackers' orb
   factory. Either way the orb is gone, so the attackers
-  need at least another 60 s to make one and 80 s to bring it: 140 s of relief. From the city's edge to the centre is 60
+  need at least another 60 s to make one and 45 s to bring it: 105 s of relief. From the city's edge to the centre is 60
   tiles, 13 s at a carrier's 4.5 tiles/s. Driving straight past one turret takes 4.4 s and costs 90 of 100 health, so **two
   base turrets on the route stop a lone carrier** who has no medkit, and so does a single plasma turret. Dodging helps only at the edge of their range. Walls on the bay buy time: each takes 12 lasers or a
-  bomb. Raiders are 60 s away and can't get back, so **someone has to stay home**.
+  bomb. Raiders are half a minute away and can't get back in time, so **someone has to stay home**.
 - **No farming a beaten team:** a new city can't be orbed until it is orb-able. That takes 11 buildings or an
   orb factory, and the mayor decides when. It can still be wiped out. (This replaces a fixed 4 minutes of protection.)
 - **Old cities don't run away:** building and defence limits mean a city is complete after 9 minutes or more. A city that has

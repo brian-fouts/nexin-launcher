@@ -73,12 +73,12 @@ async function raid() {
   const n = (await ann.perf()).buildings; await ann.key("b", true); await ann.key("b", false); await sleep(200); await dropdown(ann); await ann.press(pick("Tear down")); await ann.shot("r6-raze"); await ann.at(W * 0.65, H * 0.22); await sleep(350); await ann.shot("r7-falling"); await sleep(900); await ann.shot("r8-rubble"); console.log("buildings on screen", n, (await ann.perf()).buildings);
   for (const p of [ann, bo]) check(`${p.name}: no errors on the page`, !(await p.js("window.__errors.length")), String(await p.js("window.__errors.slice(0,3)")));
 }
-/** Drives down to the rocks below the command centre and holds a house beside them and over them: pictures to look at the grid. */
+/** Drives to the rocks left of the command centre and holds a house beside them and over them: pictures to look at the grid. */
 async function grid() {
   const bo = await page("Test Bo"); await until(() => bo.js("!!(window.__tanks&&__tanks.menu&&__tanks.ready)"), 30000); await bo.press(".tk-city button", 1); check("Bo starts a city", await until(() => bo.js("!!__tanks.me"))); await sleep(500);
-  for (let n = 0; n < 25 && (await bo.me()).y < 91; n++) await bo.hold("w", 150); await sleep(1500);
+  await face(bo, Math.PI); for (let n = 0; n < 25 && (await bo.me()).x > 264; n++) await bo.hold("w", 150); await sleep(1500);
   const m = await bo.me(), ppt = (await bo.perf()).ppt, r = await bo.js("(()=>{const r=document.querySelector('canvas').getBoundingClientRect();return [r.y,r.height]})()");
-  const x = W / 2 + (424 - m.x) * ppt, y = r[0] + r[1] / 2 + (100 - m.y) * ppt;
+  const x = W / 2 + (251 - m.x) * ppt, y = r[0] + r[1] / 2 + (102 - m.y) * ppt;
   await bo.shot("g0-rocks"); await bo.key("b", true); await bo.key("b", false); await bo.press(pick("House"));
   for (const [i, dx, dy] of [[1, 0, 0], [2, 0, -4], [3, 7, 0], [4, 5, 2]]) { await bo.over(x + dx * ppt, y + dy * ppt); await sleep(250); await bo.shot(`g${i}-house`); }
   check("no errors on the page", !(await bo.js("window.__errors.length")));
@@ -109,7 +109,7 @@ try {
   await bo.key(" ", true); await sleep(500); await bo.key(" ", false); check("no gun at the start", (await bo.perf()).shots === 0 && /No gun yet/.test(await bo.text())); await bo.shot("2b-bo-starts");
   await bo.key("b", true); await bo.key("b", false); await sleep(300); await bo.shot("2c-first-menu"); { const bad = await bo.js(`[...document.querySelectorAll(".tk-bar .cmdtile")].filter((t)=>{const i=t.querySelector(".ic img"),n=t.querySelector(".nm");if(!i||!n)return false;const a=i.getBoundingClientRect(),b=n.getBoundingClientRect(),c=t.getBoundingClientRect();return a.bottom>b.top+1||b.bottom>c.bottom}).map((t)=>t.innerText.trim()).join()`); check("every item's name is clear of its picture", !bad, bad); } check("only what can be built is on offer", (await offer()) === "House, Hospital, Laser research, Turret research, Tear down", await offer());
   await bo.press(pick("Laser research")); await bo.over(W * 0.36, H * 0.3); await sleep(300); await bo.shot("2d-no-house-yet"); await bo.over(W * 0.5, H * 0.3); await sleep(300); await bo.shot("2e-refused"); await bo.key("x", true); await bo.key("x", false); await bo.key("b", true); await bo.key("b", false); await sleep(300);
-  await bo.press(pick("House")); await bo.at(W * 0.68, H * 0.5); check("Bo's house stands", await until(async () => (await bo.perf()).buildings === 2));
+  await bo.press(pick("House")); await bo.at(W * 0.36, H * 0.62); check("Bo's house stands", await until(async () => (await bo.perf()).buildings === 2));
   if (!(await offer())) { await bo.key("b", true); await bo.key("b", false); await sleep(300); } await bo.press(pick("Laser research")); await bo.at(W * 0.36, H * 0.3); check("Bo's research stands where he clicked", await until(async () => (await bo.perf()).buildings === 3)); const began = Date.now(); await sleep(400); await bo.shot("9-first-research");
   await cy.press(".tk-city button"); check("Cy waits for the mayor", await until(async () => /Waiting for the mayor/.test(await cy.text()))); await cy.shot("3-asking");
   await ann.key("t", true); await ann.key("t", false); await sleep(400); await ann.shot("4-people"); check("the bots switch", /Bots may join/.test(await ann.text())); await ann.press(".tk-person.ask .tk-btn"); check("the mayor lets Cy in", await until(() => cy.js("!!__tanks.me"))); await ann.key("x", true); await ann.key("x", false);

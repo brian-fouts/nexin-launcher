@@ -233,7 +233,7 @@ askew, one track off, no emblem or team colour, so nobody shoots at it. It block
 - Over it, large soft patches 8 to 30 tiles wide, between the light and dark hex, from the tile's place in the world.
 - Roads between cities are open ground: make them slightly lighter and smoother with faint old ruts, soft edges, no lines.
 - Dressing: flat stones in mixed clusters, cracks, ash. Nothing taller than 0.1 tile or wider than 0.8, nothing that looks solid. None within 0.5 tile of lava.
-- Bake into pieces of 8 x 8 tiles off the main thread. The map is mirrored; **the pictures never are**, because the light would flip.
+- Bake into pieces of 8 x 8 tiles off the main thread. Nothing on the map repeats, and **pictures are never mirrored**, because the light would flip.
 
 ## Lava
 
@@ -315,12 +315,17 @@ Team colour on 35% or more of the roof as large panels, plus the bay's border an
 | `turret-barrel.webp` | 80 x 24 | 3 types x 2 (cold, hot) |
 | `wall.webp` + paint | 208 x 80 and 80 x 208 | 2 directions x 3 (whole, cracked, breaking) |
 | `shot-laser`, `shot-turret`, `fx-laser-hit` | 48 x 12, 24 x 12, 96 x 96 | 1, 1, 8 |
-| `medkit.webp` | 64 x 64 | 1: the case, with a white H like the hospital |
+| `medkit.webp` | 64 x 64 | 1: the white case with a green H |
 | `sprites/nexin-tanks/shop.json` + atlas | as [arcade-shop.md](arcade-shop.md) | 25 build-menu pictures, renders of the real models |
 | tile icons | 70 px tile, drawn at 2x | 9, told apart by outline, with their name |
 
-- **Turret types by outline:** base = square foot, one barrel. Plasma = round heavy foot, thick coiled barrel, larger head. Sleeper = low flat
-  disc, short twin barrels. All on a concrete foot, so none is mistaken for a tank: no tracks, no wedge.
+- **Every item has an outline and a colour of its own** (owner, 2027-01-02: "the art isn't distinctive enough. these all look kinda the same"):
+  laser = long grey gun, red tube; bazooka = fat green tube, orange warhead, grips (a gun, never a loose rocket); medkit = white case, green H;
+  bomb = bundle of red sticks, yellow clock; DFG = three arms with cyan bulbs; mine = black disc, eight horns, red plate; orb = violet ball;
+  base turret = sand, square; plasma = white, round, green core; sleeper = blue arrowhead; wall = stack of pale blocks. On a roof each stands on a
+  pale plate. No two share both shape and colour; check new ones in greyscale at 24 px a tile next to all the others.
+- **Turret types by outline:** base = square foot, one barrel. Plasma = round heavy foot, glowing green core and coils, larger head. Sleeper = foot with
+  three corners, dark arrowhead, short twin barrels. All on a concrete foot, so none is mistaken for a tank: no tracks, no wedge.
 - **States:** normal: head follows its target. Firing: recoil, flash, 2 hot frames. **Switched off: barrel hangs to the side, head 40% darker and greyer,
   lamp out.** The foot keeps its team colour. It must be obvious to both sides and different from a building's shadow.
 - A sleeper is drawn 50% see-through for its own team, solid for rivals while it fires, then fades over the last 0.3 s of its 3 s.
@@ -346,9 +351,9 @@ and "switched off" are told apart in greyscale. 7. A turret is never taken for a
 | `orb.webp` | 96 x 96 | 12 | a heavy steel ball in a cradle, 0.9 tile, seams glowing cold white-violet `#cdbcff`. The only glowing item |
 | `orb-carried.webp` | 64 x 64 | 12 | the same on the carrier's rear deck, seen by all |
 | `blast-city.webp` | 512 x 512 | 24, drawn up to 4x | white flash at the command centre, a rolling wave of dust and fire outwards over 1.5 s; each building goes up as it passes (build 2's sheet). One blast, no drawn ring |
-| `bomb.webp` | 64 x 64 | 10 | canvas satchel charge with a lamp blinking faster over 5 s; `fx-building` when it goes off |
-| `mine.webp` | 64 x 64 | 1 + off | flat steel disc with 4 prongs, half buried. For its own team only |
-| `dfg.webp`, `fx-dfg.webp` | 64 x 64, 160 x 160 | 1 + off, 12 | a squat coil box; when triggered, blue-white arcs crawl over the frozen tank for 3 s |
+| `bomb.webp` | 64 x 64 | 10 | bundle of red sticks with a clock and a lamp blinking faster over 5 s; `fx-building` when it goes off |
+| `mine.webp` | 64 x 64 | 1 + off | black disc with 8 horns and a red plate, half buried. For its own team only |
+| `dfg.webp`, `fx-dfg.webp` | 64 x 64, 160 x 160 | 1 + off, 12 | three arms with cyan bulbs round a coil; when triggered, blue-white arcs crawl over the frozen tank for 3 s |
 | `shot-rocket.webp` | 64 x 20 | 4 | finned rocket with flame and a short grey smoke trail; its own larger hit, 128 x 128 x 10 |
 | `pointers.webp` | 48 x 48 | 8 | the shared forged-iron plaques ([arcade-hud.md](arcade-hud.md)), pointed towards the city |
 
@@ -365,7 +370,7 @@ clears in 2 s. 3. Bomb, mine and DFG are told apart by outline. 4. A frozen tank
 
 | Point | Proposed answer |
 |---|---|
-| City sites are mirrored, and city plans "turned or mirrored", but a building's bay is always at the bottom | Never turn a building. A plan is mirrored left to right only; for top and bottom sites draw it separately. Turning buildings would mean 4 renders of each |
+| City plans could be turned or mirrored, but a building's bay is always at the bottom | Never turn a building. Every city site has its own ground, so each plan is drawn once per site. Turning buildings would mean 4 renders of each |
 | "42 x 24 tiles" is 1.75 wide, but the play area above the HUD is 2.2 to 2.9 wide, and no bars are allowed at the sides | Skimmer's rule: the same **area** for everyone, 1,008 tiles. That gives 49 x 20 at 1920 x 1080 and 54 x 18.5 at 1280 x 720. The server must send that shape instead of a fixed 42 x 24 |
 | Even then a turret (10 tiles) can shoot from just off the top or bottom of a small screen (9.3 tiles) | Game-designer: 9 tiles of range, or accept it as in Skimmer |
 | The gun reaches 0.35 tile past the tank's body | It is drawn over walls and rocks. Fine: no rule change |

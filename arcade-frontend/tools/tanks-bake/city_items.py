@@ -9,6 +9,14 @@ ring8 = lambda r, n=8, a0=0.0: [(r * math.cos(a0 + 2 * math.pi * k / n), r * mat
 cut4 = lambda a, c: [(-a, -a + c), (-a + c, -a), (a - c, -a), (a, -a + c), (a, a - c), (a - c, a), (-a + c, a), (-a, a - c)]
 
 # ------------------------------------------------------------------------------------------------------------- turrets
+def three(a, b):
+    """A three-cornered plate with its corners cut: its sides lie at `a` from the middle, the cuts at `b`."""
+    out = []
+    for k in range(6):
+        t, d, e = math.pi / 6 + k * math.pi / 3, (a, b)[k % 2], (b, a)[k % 2]
+        side = (e - d * 0.5) / math.sin(math.pi / 3); out.append((d * math.cos(t) - side * math.sin(t), d * math.sin(t) + side * math.cos(t)))
+    return out
+
 def foot(m, t):
     """2 x 2 tiles of concrete with the turret's ring. The paint is on the foot, so it keeps its team when switched off."""
     if t == 0:  # square
@@ -21,8 +29,10 @@ def foot(m, t):
         for k in range(8): a = k * math.pi / 4; m.add(sector(0.60, 0.83, a + 0.05, a + math.pi / 4 - 0.05, 0.28, 0.33), "paint", 0.01); m.bolts([(0.715 * math.cos(a + d), 0.715 * math.sin(a + d)) for d in (0.16, 0.62)], 0.325, 0.022)
         for k in range(4): a = k * math.pi / 2 + 0.785; m.add(box(0.90 * math.cos(a), 0.90 * math.sin(a), 0.02, 0.16, 0.30, 0.24, rot=a), "gun", 0.015)
     if t == 2:  # low and flat
-        m.add(disc(0, 0, 0, 0.88, 0.07, 48, r2=0.80), "concrete", 0.012); m.add(disc(0, 0, 0.06, 0.74, 0.035, 48), "dark", 0.008)
-        for k in range(6): a = k * math.pi / 3; m.add(sector(0.50, 0.73, a + 0.06, a + math.pi / 3 - 0.06, 0.09, 0.12), "paint", 0.008)
+        # three corners: no other foot has them
+        m.add(prism(three(0.60, 0.92), 0, 0.07, inset=0.05), "concrete", 0.012); m.add(prism(three(0.53, 0.83), 0.06, 0.095), "dark", 0.008)
+        for k in range(3):
+            with m.at(turn=math.pi / 2 + k * 2 * math.pi / 3): m.add(prism([(0.56, -0.20), (0.79, -0.33), (0.79, 0.33), (0.56, 0.20)], 0.09, 0.125), "paint", 0.008); m.bolts([(0.73, -0.20), (0.73, 0.20)], 0.12, 0.020)
     r = (0.47, 0.54, 0.46)[t]; z = (0.23, 0.28, 0.09)[t]
     m.add(tube((0, 0, z), (0, 0, z + 0.05), r + 0.03, r - 0.07, 44), "steel", 0.006); m.add(disc(0, 0, z, r - 0.06, 0.03, 40), "grille")
 
@@ -40,16 +50,18 @@ def sentry(m, t, off=False):
     if t == 1:  # a large round head, three power cells behind, coils round the throat
         P = mirror([(0.60, 0.20), (0.46, 0.42), (0.16, 0.58), (-0.22, 0.60), (-0.50, 0.46), (-0.64, 0.24)])
         m.add(prism(P, 0.36, 0.66), "paint", 0.015); m.add(prism(offset(P, -0.015), 0.66, 0.84, top=offset(P, -0.13)), "paint", 0.015)
-        m.add(tube((-0.06, 0, 0.83), (-0.06, 0, 0.88), 0.29, 0.20, 36), "copper", 0.008); m.add(disc(-0.06, 0, 0.83, 0.19, 0.03, 28), "grille"); m.add(dome(-0.06, 0, 0.85, 0.12, 0.07, 18, 5), "steel", smooth=True)
-        for y in (-0.26, 0, 0.26): m.add(rod((-0.72, y, 0.60), (-0.44, y, 0.66), 0.105, 18), "gun", 0.01); m.add(rod((-0.60, y, 0.625), (-0.56, y, 0.635), 0.115, 18), "copper")
+        m.add(tube((-0.06, 0, 0.83), (-0.06, 0, 0.90), 0.37, 0.29, 36), "soot", 0.008); m.add(dome(-0.06, 0, 0.84, 0.29, 0.13, 28, 6), "soot" if off else "plasma", smooth=True)
+        for k in range(3): m.add(box(-0.06, 0, 0.95, 0.60, 0.035, 0.04, rot=k * math.pi / 3), "soot", 0.006)
+        for y in (-0.26, 0, 0.26): m.add(rod((-0.72, y, 0.60), (-0.44, y, 0.66), 0.105, 18), "gun", 0.01); m.add(rod((-0.62, y, 0.62), (-0.54, y, 0.64), 0.115, 18), "soot" if off else "plasma")
         for s in (1, -1): pipe(m, [(-0.46, s * 0.36, 0.74), (0.10, s * 0.42, 0.78), (0.44, s * 0.18, 0.74)], 0.035, "copper", flanges=False)
         m.add(disc(0.24, -0.20, 0.83, 0.075, 0.04, 18), "dark", 0.006); m.add(disc(0.24, -0.20, 0.867, 0.050, 0.012, 16), L); m.add(box(0.26, 0.20, 0.83, 0.15, 0.12, 0.06), "gun", 0.01); m.add(box(0.34, 0.20, 0.84, 0.012, 0.09, 0.04), "scope")
         m.add(tube((0.52, 0, 0.62), (0.68, 0, 0.62), 0.20, 0.13, 24), "steel", 0.01)
     if t == 2:  # a low lid, hardly above the ground
-        m.add(disc(0, 0, 0.13, 0.52, 0.07, 48, r2=0.50), "paint", 0.010); m.add(disc(0, 0, 0.20, 0.49, 0.07, 48, r2=0.36), "paint", 0.010)
-        m.add(rect(0.10, -0.20, 0.52, 0.20, 0.16, 0.10), "dark", 0.01); m.add(rect(0.02, -0.24, 0.16, 0.24, 0.20, 0.09), "steel", 0.012)
-        m.add(disc(-0.15, 0, 0.265, 0.15, 0.02, 28), "gun", 0.006); m.add(rod((-0.21, 0, 0.29), (-0.09, 0, 0.29), 0.014, 6), "steel"); m.add(disc(-0.02, -0.30, 0.225, 0.055, 0.03, 16), "dark"); m.add(disc(-0.02, -0.30, 0.252, 0.038, 0.012, 14), L)
-        m.bolts([(0.43 * math.cos(a), 0.43 * math.sin(a)) for a in (1.0, 1.7, 2.4, 3.14, -2.4, -1.7, -1.0)], 0.235, 0.018)
+        P = mirror([(0.60, 0.10), (-0.42, 0.56), (-0.56, 0.44), (-0.34, 0.12)])
+        m.add(prism(P, 0.13, 0.20, inset=0.01), "slate", 0.010); m.add(rect(0.10, -0.15, 0.60, 0.15, 0.16, 0.10), "dark", 0.01)
+        for s in (1, -1): m.add(prism([(0.36, s * 0.16), (-0.36, s * 0.48), (-0.47, s * 0.40), (-0.27, s * 0.16)][::s], 0.20, 0.25), "paint", 0.010)
+        m.add(prism(mirror([(0.44, 0.07), (-0.20, 0.13), (-0.30, 0.09)]), 0.20, 0.29, inset=0.02), "slate", 0.012); m.add(disc(-0.14, 0, 0.285, 0.055, 0.03, 16), "dark"); m.add(disc(-0.14, 0, 0.312, 0.038, 0.012, 14), L)
+        m.bolts([(x, s * y) for x, y in ((0.18, 0.24), (-0.30, 0.42), (-0.24, 0.21)) for s in (1, -1)], 0.245, 0.016)
 
 def gun(m, t, z=None, start=0.0):
     """The barrel from the turret's middle along +x."""
@@ -60,7 +72,7 @@ def gun(m, t, z=None, start=0.0):
         m.add(tube((0.83, 0, z), (0.99, 0, z), 0.090, 0.048, 20), "dark", 0.006)
     if t == 1:
         m.add(rod((start, 0, z), (0.90, 0, z), 0.095, 24), "gun", smooth=True)
-        for k in range(3): x = 0.635 + k * 0.070; m.add(tube((x, 0, z), (x + 0.042, 0, z), 0.165, 0.09, 24), "copper", 0.008)
+        for k in range(3): x = 0.635 + k * 0.070; m.add(tube((x, 0, z), (x + 0.042, 0, z), 0.165, 0.09, 24), "plasma", 0.008)
         m.add(tube((0.86, 0, z), (0.99, 0, z), 0.150, 0.085, 24, r2=0.172), "steel", 0.008); m.both(lambda s: rod((0.60, s * 0.135, z + 0.08), (0.90, s * 0.135, z + 0.08), 0.016, 8), "steel")
     if t == 2:
         for s in (1, -1): m.add(rod((max(start, 0.1), s * 0.095, z), (0.93, s * 0.095, z), 0.045, 16), "gun", smooth=True); m.add(tube((0.88, s * 0.095, z), (0.99, s * 0.095, z), 0.062, 0.032, 16), "dark", 0.005)
@@ -78,39 +90,38 @@ def laser(m):
     m.bolts([(x, y) for x in (-0.92, 0.10) for y in (-0.21, 0.21)], 0.44, 0.020)
 
 def medkit(m):
-    """A field case with a white H, as on the hospital."""
-    m.add(rect(-0.92, -0.66, 0.92, 0.66, 0, 0.42), "khaki", 0.07, 3); m.add(rect(-0.94, -0.68, 0.94, 0.68, 0.19, 0.035), "dark", 0.01)
-    m.add(rect(-0.72, -0.54, 0.72, 0.54, 0.415, 0.02), "strap", 0.006); H = [(-0.46, -0.46), (-0.19, -0.46), (-0.19, -0.13), (0.19, -0.13), (0.19, -0.46), (0.46, -0.46), (0.46, 0.46), (0.19, 0.46), (0.19, 0.13), (-0.19, 0.13), (-0.19, 0.46), (-0.46, 0.46)]
-    m.add(prism(H, 0.43, 0.455), "bright", 0.004)
-    for s in (-1, 1): m.add(rect(s * 0.52 - 0.08, -0.74, s * 0.52 + 0.08, -0.60, 0.12, 0.20), "steel", 0.012); m.add(rect(s * 0.83 - 0.05, -0.5, s * 0.83 + 0.05, 0.5, 0.41, 0.018), "strap")
-    for a, b in (((-0.26, 0.66), (-0.26, 0.84)), ((-0.26, 0.84), (0.26, 0.84)), ((0.26, 0.84), (0.26, 0.66))): m.add(rod((*a, 0.26), (*b, 0.26), 0.045, 12), "dark")
+    """A white field case with a large green H (the hospital's letter; never a red cross, a protected sign)."""
+    m.add(rect(-0.92, -0.66, 0.92, 0.66, 0, 0.42), "bright", 0.09, 3); m.add(rect(-0.94, -0.68, 0.94, 0.68, 0.19, 0.035), "forest", 0.01)
+    H = [(-0.50, -0.50), (-0.20, -0.50), (-0.20, -0.14), (0.20, -0.14), (0.20, -0.50), (0.50, -0.50), (0.50, 0.50), (0.20, 0.50), (0.20, 0.14), (-0.20, 0.14), (-0.20, 0.50), (-0.50, 0.50)]
+    m.add(prism(H, 0.415, 0.445), "forest", 0.004)
+    for s in (-1, 1): m.add(rect(s * 0.52 - 0.08, -0.74, s * 0.52 + 0.08, -0.60, 0.12, 0.20), "steel", 0.012)
+    for a, b in (((-0.28, 0.64), (-0.28, 0.88)), ((-0.28, 0.88), (0.28, 0.88)), ((0.28, 0.88), (0.28, 0.64))): m.add(rod((*a, 0.26), (*b, 0.26), 0.055, 12), "dark")
 
 def dfg(m, off=False):
-    """The disabling field generator: a squat box, one great copper coil, four insulators."""
-    m.add(prism(cut4(0.86, 0.22), 0, 0.26, inset=0.02), "gun", 0.025); m.add(prism(cut4(0.74, 0.18), 0.25, 0.30), "dark", 0.01)
-    for k in range(3): m.add(tube((0, 0, 0.30 + k * 0.055), (0, 0, 0.345 + k * 0.055), 0.56 - k * 0.055, 0.30, 44), "copper", 0.012)
-    for k in range(16): a = k * math.pi / 8; m.add(box(0.42 * math.cos(a), 0.42 * math.sin(a), 0.45, 0.24, 0.022, 0.014, rot=a), "strap")
-    m.add(disc(0, 0, 0.29, 0.27, 0.10, 32), "dark", 0.01); m.add(dome(0, 0, 0.38, 0.17, 0.13, 22, 6), "steel", smooth=True)
-    for x, y in ((0.63, 0.63), (-0.63, 0.63), (-0.63, -0.63), (0.63, -0.63)):
-        for q in range(3): m.add(disc(x, y, 0.26 + q * 0.07, 0.115 - q * 0.015, 0.045, 18), "bright", 0.008)
-        m.add(dome(x, y, 0.46, 0.05, 0.05, 12, 4), "steel")
-    m.add(disc(0.0, -0.78, 0.25, 0.075, 0.035, 16), "dark", 0.005); m.add(disc(0.0, -0.78, 0.28, 0.050, 0.012, 14), "paneoff" if off else "lamp")
+    """The disabling field generator: three arms with a bulb of cold blue at each end, round one copper coil."""
+    glow = "paneoff" if off else "arc"
+    for k in range(3):
+        with m.at(turn=math.pi / 2 + k * 2 * math.pi / 3):
+            m.add(rect(0.10, -0.17, 0.72, 0.17, 0, 0.16), "soot", 0.025); m.add(rod((0.30, 0, 0.20), (0.62, 0, 0.20), 0.065, 14), "copper")
+            m.add(disc(0.74, 0, 0, 0.27, 0.17, 30, r2=0.25), "soot", 0.02); m.add(tube((0.74, 0, 0.16), (0.74, 0, 0.23), 0.235, 0.18, 28), "bright", 0.008); m.add(dome(0.74, 0, 0.17, 0.185, 0.19, 22, 7), glow, smooth=True)
+    m.add(disc(0, 0, 0, 0.44, 0.22, 40, r2=0.42), "soot", 0.02)
+    for k in range(3): m.add(tube((0, 0, 0.22 + k * 0.055), (0, 0, 0.262 + k * 0.055), 0.40 - k * 0.045, 0.20, 40), "copper", 0.012)
+    m.add(disc(0, 0, 0.22, 0.20, 0.10, 28), "dark", 0.01); m.add(dome(0, 0, 0.31, 0.135, 0.13, 20, 6), glow, smooth=True)
 
 def bomb(m, on=False, left=5):
-    """A satchel charge: canvas bag, straps and buckles, three sticks under the flap, a timer with a lamp."""
-    bm = box(0, 0.02, 0, 1.36, 1.06, 0.42, inset=0.09); m.add(bm, "cloth", 0.10, 4, smooth=True)
-    for k, x in enumerate((-0.42, -0.14, 0.14, 0.42)): m.add(rod((x, 0.30, 0.30), (x, 0.74, 0.27), 0.115, 18), "warn", 0.012); m.add(rod((x, 0.74, 0.27), (x, 0.78, 0.268), 0.06, 12), "bright")
-    m.add(rect(-0.66, -0.44, 0.66, 0.42, 0.395, 0.05), "cloth", 0.03, 3)
-    for x in (-0.42, 0.42): m.add(rect(x - 0.055, -0.56, x + 0.055, 0.44, 0.44, 0.022), "strap", 0.004); m.add(rect(x - 0.10, -0.38, x + 0.10, -0.22, 0.45, 0.035), "steel", 0.01); m.add(rect(x - 0.055, -0.345, x + 0.055, -0.255, 0.465, 0.03), "dark")
-    m.add(rect(-0.25, -0.20, 0.25, 0.28, 0.44, 0.09), "gun", 0.02); m.add(disc(0, 0.12, 0.53, 0.155, 0.03, 24), "dark", 0.006); m.add(disc(0, 0.12, 0.556, 0.125, 0.02, 22), "alarm" if on else "paneoff")
-    for k in range(5): m.add(rect(-0.20 + k * 0.082, -0.12, -0.20 + k * 0.082 + 0.058, -0.03, 0.53, 0.008), "lens" if k < left else "scope")
-    for s, y in ((-1, 0.1), (1, 0.02)):
-        P = [Vector((0.24 * s, y, 0.50)), Vector((0.42 * s, y + 0.12, 0.52)), Vector((0.42 * s, y + 0.38, 0.50)), Vector((0.28 * s, 0.74, 0.40))]
-        for a, b in zip(P, P[1:]): m.add(rod(a, b, 0.018, 8), "copper")
+    """Time bomb: a bundle of red sticks under two black bands, with a clock and a lamp on top."""
+    for k in range(5): x = -0.58 + k * 0.29; m.add(rod((x, -0.80, 0.17), (x, 0.66, 0.17), 0.150, 20), "scarlet", 0.02, smooth=True); m.add(rod((x, 0.66, 0.17), (x, 0.70, 0.17), 0.10, 14), "bright")
+    for k in range(4): x = -0.435 + k * 0.29; m.add(rod((x, -0.72, 0.40), (x, 0.58, 0.40), 0.145, 20), "scarlet", 0.02, smooth=True); m.add(rod((x, 0.58, 0.40), (x, 0.62, 0.40), 0.10, 14), "bright")
+    for y in (-0.50, 0.38): m.add(rect(-0.76, y - 0.07, 0.76, y + 0.07, 0.10, 0.455), "soot", 0.03, 3)
+    m.add(rect(-0.40, -0.34, 0.40, 0.24, 0.50, 0.12), "ochre", 0.03); m.add(disc(0, 0.02, 0.62, 0.20, 0.03, 26), "soot", 0.006); m.add(disc(0, 0.02, 0.646, 0.155, 0.02, 24), "alarm" if on else "paneoff")
+    for k in range(5): m.add(rect(-0.34 + k * 0.14, -0.30, -0.34 + k * 0.14 + 0.10, -0.20, 0.62, 0.008), "lens" if k < left else "scope")
+    for s in (-1, 1):
+        P = [Vector((0.34 * s, 0.10, 0.58)), Vector((0.58 * s, 0.22, 0.56)), Vector((0.56 * s, 0.62, 0.50)), Vector((0.29 * s, 0.70, 0.30))]
+        for a, b in zip(P, P[1:]): m.add(rod(a, b, 0.024, 8), "copper")
 
 def orb(m):
     """A heavy ball of steel plates in a cradle; cold light in its seams."""
-    m.add(prism(cut4(0.84, 0.30), 0, 0.10), "dark", 0.02); m.add(tube((0, 0, 0.08), (0, 0, 0.24), 0.70, 0.50, 40), "gun", 0.02)
+    m.add(tube((0, 0, 0), (0, 0, 0.22), 0.74, 0.50, 40), "gun", 0.02)
     R, c = 0.62, Vector((0, 0, 0.60)); m.add(dome(0, 0, 0.60, R * 0.965, R * 0.965, 40, 12), "cold", smooth=True); m.add(rod((0, 0, 0.3), (0, 0, 0.60), R * 0.965, 40), "cold")
     lat = [math.radians(a) for a in (2, 34, 62, 78)]  # plates between seams
     for i, n in ((0, 8), (1, 8), (2, 4)):
@@ -125,34 +136,43 @@ def orb(m):
         with m.at(turn=k * math.pi / 2 + math.pi / 4): m.add(box(0.74, 0, 0.08, 0.26, 0.20, 0.50), "ochre", 0.02); m.add(box(0.62, 0, 0.54, 0.16, 0.13, 0.09), "gun", 0.015); m.bolts([(0.78, -0.05), (0.78, 0.05)], 0.58, 0.02)
 
 def rocket(m):
-    """A finned rocket on two wooden blocks."""
-    z = 0.30; m.both(lambda s: box(-0.14 + s * 0.42, 0, 0, 0.14, 0.56, 0.16), "wood", 0.01)
-    m.add(rod((-0.78, 0, z), (0.42, 0, z), 0.19, 32), "white", smooth=True); m.add(rod((0.42, 0, z), (0.72, 0, z), 0.19, 32, r2=0.13), "warn", smooth=True); m.add(rod((0.72, 0, z), (0.98, 0, z), 0.13, 32, r2=0.03), "warn", smooth=True); m.add(dome(0.98, 0, z, 0.032, 0.032, 12, 4), "steel")
-    for x in (0.40, -0.20, -0.66): m.add(rod((x - 0.025, 0, z), (x + 0.025, 0, z), 0.200, 32), "gun")
-    m.add(rod((-0.12, 0, z), (0.02, 0, z), 0.195, 32), "warn")
-    for a in (0, 1, 2, 3): m.add(sheet([(-0.92, 0.16, 0.012), (-0.92, 0.50, 0.012), (-0.74, 0.50, 0.012), (-0.36, 0.16, 0.012)][::-1], 0.03), "gun", 0.005, xf=Matrix.Translation((0, 0, z)) @ Matrix.Rotation(a * math.pi / 2 + 0.0, 4, "X"))
-    m.add(tube((-0.96, 0, z), (-0.78, 0, z), 0.165, 0.11, 24, r2=0.13), "burnt"); m.add(rect(-0.62, -0.03, -0.30, 0.03, z + 0.187, 0.012), "dark")
+    """The bazooka (its name in the code is "rocket"): a fat green tube to fire from, open and flared at the back, the orange
+    warhead looking out in front. It is a gun, so it has a grip, a shoulder rest and a sight, and no fins."""
+    z = 0.34
+    m.add(rod((-0.72, 0, z), (0.50, 0, z), 0.215, 32), "forest", smooth=True); m.add(tube((-1.02, 0, z), (-0.68, 0, z), 0.215, 0.15, 32, r2=0.34), "soot", 0.008)
+    m.add(tube((0.40, 0, z), (0.56, 0, z), 0.265, 0.17, 32), "soot", 0.01)
+    m.add(rod((0.50, 0, z), (0.72, 0, z), 0.165, 28, r2=0.25), "orange", smooth=True); m.add(rod((0.72, 0, z), (1.08, 0, z), 0.25, 32, r2=0.05), "orange", smooth=True); m.add(rod((0.69, 0, z), (0.75, 0, z), 0.258, 32), "bright", 0.006)
+    for x in (-0.55, -0.02): m.add(rod((x - 0.05, 0, z), (x + 0.05, 0, z), 0.235, 32), "ochre", 0.006)
+    m.add(rect(0.06, -0.50, 0.20, -0.14, 0.10, 0.22), "soot", 0.03); m.add(rect(-0.16, -0.44, -0.05, -0.14, 0.10, 0.20), "soot", 0.03)  # two grips
+    m.add(rect(-0.52, -0.46, -0.24, -0.16, 0.12, 0.16), "strap", 0.05, 3)  # the shoulder rest
+    m.add(rect(0.02, 0.16, 0.34, 0.36, 0.34, 0.18), "gun", 0.02); m.add(rect(0.34, 0.19, 0.37, 0.33, 0.38, 0.11), "arc"); m.add(rect(-0.34, -0.03, 0.02, 0.03, z + 0.20, 0.03), "soot", 0.006)
 
 def mine(m, off=False, buried=False):
-    """A flat steel disc with four prongs."""
+    """A black disc with eight horns and a red plate in the middle."""
     if buried:
         rng = random.Random(3); m.add(disc(0, 0, -0.02, 0.92, 0.10, 40, r2=0.66), "earth", 0.02)
         for k in range(46): a = rng.uniform(0, 6.3); r = rng.uniform(0.66, 0.98); m.add(dome(r * math.cos(a), r * math.sin(a), 0.0, rng.uniform(0.03, 0.10), rng.uniform(0.03, 0.08), 6, 2, stretch=(1, 0.7), rot=a * 3), "earth")
-    m.add(disc(0, 0, 0, 0.66, 0.15, 44, r2=0.62), "khaki", 0.02); m.add(disc(0, 0, 0.14, 0.50, 0.06, 40, r2=0.46), "khaki", 0.015); m.add(tube((0, 0, 0.19), (0, 0, 0.22), 0.34, 0.29, 36), "gun", 0.005)
-    for k in range(8): a = k * math.pi / 4 + 0.39; m.add(box(0.56 * math.cos(a), 0.56 * math.sin(a), 0.145, 0.14, 0.05, 0.03, rot=a), "gun", 0.008)
-    for k in range(4):
-        a = k * math.pi / 2; c, s = math.cos(a), math.sin(a); m.add(rod((0.42 * c, 0.42 * s, 0.16), (0.90 * c, 0.90 * s, 0.26), 0.055, 12, r2=0.040), "steel", smooth=True); m.add(dome(0.90 * c, 0.90 * s, 0.25, 0.085, 0.085, 14, 5), "warn" if not off else "dark", smooth=True)
-    m.add(disc(0, 0, 0.19, 0.17, 0.07, 26, r2=0.15), "dark", 0.01); m.add(disc(0, 0, 0.255, 0.085, 0.02, 18), "paneoff" if off else "lamp")
+    m.add(disc(0, 0, 0, 0.64, 0.17, 44, r2=0.58), "soot", 0.03); m.add(tube((0, 0, 0.16), (0, 0, 0.20), 0.50, 0.43, 40), "steel", 0.008)
+    for k in range(8):
+        a = k * math.pi / 4; c, s = math.cos(a), math.sin(a); m.add(rod((0.50 * c, 0.50 * s, 0.13), (0.98 * c, 0.98 * s, 0.17), 0.110, 14, r2=0.030), "soot", smooth=True); m.add(rod((0.86 * c, 0.86 * s, 0.16), (0.99 * c, 0.99 * s, 0.172), 0.060, 12, r2=0.028), "bright", smooth=True)
+    m.add(disc(0, 0, 0.17, 0.37, 0.10, 36, r2=0.33), "strap" if off else "scarlet", 0.015); m.add(disc(0, 0, 0.265, 0.13, 0.03, 24), "soot", 0.008); m.add(disc(0, 0, 0.292, 0.085, 0.015, 18), "paneoff" if off else "lamp")
 
 def turret(t):
+    """A turret as its factory shows it: in a colour of its own, its barrel longer than in the field."""
     def make(m):
-        m.swap = {"paint": "khaki"}; foot(m, t)
-        with m.at(turn=math.radians(45)): sentry(m, t); gun(m, t)
+        m.swap = {"paint": ("sand", "bright", "azure")[t]}
+        with m.at(scale=(0.86, 0.90, 0.95)[t]): foot(m, t)
+        with m.at(turn=math.radians(45), scale=1.05):
+            sentry(m, t)
+            with m.at(x=(0.26, 0.10, 0.10)[t]): gun(m, t)
         m.swap = {}
     return make
 
 def wall(m):
-    with m.at(scale=0.82): m.swap = {"paint": "khaki"}; block(m, 0); m.swap = {}
+    """Three pale concrete blocks, one on top of the other two."""
+    for x, y, z, a in ((-0.47, -0.36, 0, 0.0), (0.47, -0.36, 0, 0.0), (0.0, 0.06, 0.46, 0.0), (-0.47, 0.44, 0, 0.0), (0.47, 0.44, 0, 0.0)):
+        m.add(rect(x - 0.45, y - 0.37, x + 0.45, y + 0.37, z, 0.45), "pale", 0.035, 2)
+        for s in (-1, 1): m.add(rect(x + s * 0.20 - 0.10, y - 0.17, x + s * 0.20 + 0.10, y + 0.17, z + 0.447, 0.008), "dark", 0.002)
 
 # --------------------------------------------------------------------------------------------------------------- walls
 def shatter(bm, rng, cuts, gap):
@@ -201,9 +221,11 @@ def block(m, state):
 MAKE = {"laser": laser, "medkit": medkit, "dfg": dfg, "bomb": bomb, "orb": orb, "rocket": rocket, "turret-base": turret(0), "turret-plasma": turret(1), "turret-sleeper": turret(2), "wall": wall, "mine": mine}
 TURN = {"laser": 45, "rocket": 45, "mine": 45}  # long things lie across the frame, so they are as large as possible
 
-BIG = {"laser": 1.14, "rocket": 1.06}
+BIG = {"laser": 1.14, "rocket": 1.12, "orb": 1.12}
 def item(name, n, scale=1.0, stand=False):
-    m = City(n); k = scale * (0.96 if name.startswith("turret") else 1.0)
+    m = City(n)
+    if stand: m.add(prism(cut4(1.10, 0.22), 0, 0.06, inset=0.01), "pale", 0.02)  # a pale plate: what stands on it shows against any roof
+    k = scale * (0.96 if name.startswith("turret") else 1.0)
     k *= BIG.get(name, 1.0)
     with m.at(z=0.08 if stand else 0, turn=math.radians(TURN.get(name, 0)), scale=k): MAKE[name](m)
     return m.done()

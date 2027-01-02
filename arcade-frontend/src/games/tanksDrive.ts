@@ -8,19 +8,16 @@ export const LAVA = 1, ROCK = 2;
 export type Box = readonly [number, number, number, number];
 /** x, y, heading, speed */
 export interface Body { x: number; y: number; a: number; v: number }
-/** A city's centre and how its ground is mirrored. */
-export type Site = readonly [number, number, number, number];
+/** A city's centre. */
+export type Site = readonly [number, number];
 export interface Ground { at(x: number, y: number): number }
 
 export class TankMap implements Ground {
   readonly size: number;
   readonly tiles: Uint8Array;
-  constructor(file: { half: number; tiles: string }) {
-    const h = file.half, n = this.size = 2 * h, raw = atob(file.tiles), t = this.tiles = new Uint8Array(n * n);
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const i = (y < h ? y : n - 1 - y) * h + (x < h ? x : n - 1 - x);
-      t[y * n + x] = (raw.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3;
-    }
+  constructor(file: { size: number; tiles: string }) {
+    const n = this.size = file.size, raw = atob(file.tiles), t = this.tiles = new Uint8Array(n * n);
+    for (let i = 0; i < n * n; i++) t[i] = (raw.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3;
   }
   at(x: number, y: number) {
     return x < 0 || y < 0 || x >= this.size || y >= this.size ? ROCK : this.tiles[Math.floor(y) * this.size + Math.floor(x)];

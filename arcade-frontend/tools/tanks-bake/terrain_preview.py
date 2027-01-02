@@ -59,33 +59,20 @@ class World:
     """Tiles, the rock fill and the roads. Made once, when the map is known."""
     def __init__(self):
         d = json.loads((GAMES / "tanks_map.json").read_text()); import base64
-        half = d["half"]; raw = np.frombuffer(base64.b64decode(d["tiles"]), np.uint8)
-        q = ((raw[:, None] >> (np.arange(4) * 2)) & 3).reshape(half, half); t = np.block([[q, q[:, ::-1]], [q[::-1], q[::-1, ::-1]]])
-        self.n = 2 * half; self.half = half; self.site = d["site"]
+        n = self.n = d["size"]; raw = np.frombuffer(base64.b64decode(d["tiles"]), np.uint8)
+        t = ((raw[:, None] >> (np.arange(4) * 2)) & 3).reshape(n, n); self.sites = d["sites"]; self.roads = d["roads"]
         self.t = np.pad(t, EDGE, constant_values=ROCK)
-        self.roads = self.make_roads(); self.ruts = self.make_ruts(); self.rocks = self.fill()
+        self.ruts = self.make_ruts(); self.rocks = self.fill()
 
     def at(self, x, y): return self.t[min(max(y + EDGE, 0), self.n + 2 * EDGE - 1), min(max(x + EDGE, 0), self.n + 2 * EDGE - 1)]
 
-    def make_roads(self):
-        """The open ways between the cities: the same four curves as arcade/tools/tanks_map_make.py, for the upper left quarter."""
-        s, e = self.site[0], self.half + 1; out = []
-        for a, b, bend in (((s + 4, s), (e, 58), 14), ((s, s + 4), (58, e), 14), ((s + 4, s + 4), (e, e), 22), ((e, 150), (150, e), 10)):
-            d = math.hypot(b[0] - a[0], b[1] - a[1]); line = []
-            for i in range(0, 101, 2):
-                t = i / 100; w = math.sin(t * math.pi * 2) * bend
-                line.append((a[0] + (b[0] - a[0]) * t - (b[1] - a[1]) / d * w, a[1] + (b[1] - a[1]) * t + (b[0] - a[0]) / d * w))
-            out.append(line)
-        return out
-
     def road(self, x, y):
         """How far the nearest road's middle is, in tiles."""
-        mx, my = x > self.half, y > self.half
-        qx, qy = self.n - x if mx else x, self.n - y if my else y; best = 99.0
+        best = 99.0
         for line in self.roads:
             for (ax, ay), (bx, by) in zip(line, line[1:]):
-                dx, dy = bx - ax, by - ay; t = min(max(((qx - ax) * dx + (qy - ay) * dy) / (dx * dx + dy * dy), 0), 1)
-                d = math.hypot(ax + dx * t - qx, ay + dy * t - qy)
+                dx, dy = bx - ax, by - ay; t = min(max(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0), 1)
+                d = math.hypot(ax + dx * t - x, ay + dy * t - y)
                 if d < best: best = d
         return best
 
@@ -133,11 +120,7 @@ class World:
                 d = math.hypot(bx - ax, by - ay); at = left
                 while at < d:
                     x, y = ax + (bx - ax) * at / d, ay + (by - ay) * at / d; at += 2.2
-                    if x < self.half and y < self.half:
-                        for mx in (0, 1):
-                            for my in (0, 1):
-                                X, Y = self.n - x if mx else x, self.n - y if my else y
-                                if noise(X, Y, 12, 6) > .5: out.append((X, Y, math.atan2((ay - by) if my else (by - ay), (ax - bx) if mx else (bx - ax))))
+                    if noise(x, y, 12, 6) > .5: out.append((x, y, math.atan2(by - ay, bx - ax)))
                 left = at - d
         return out
 

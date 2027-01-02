@@ -32,7 +32,7 @@ def heard(g, k, **more):
     return [e for e in g.fx if e["k"] == k and all(e.get(a) == b for a, b in more.items())]
 
 
-def build(g, kind, item=None, x=91, y=71):
+def build(g, kind, item=None, x=95, y=71):
     act(g, "p1", "build", kind=kind, item=item, x=x, y=y)
     return city(g).find(kind, item)
 
@@ -133,15 +133,15 @@ def test_the_last_one_leaving_takes_the_city_along():
 def test_only_the_mayor_builds_and_it_costs_coins():
     g = game(5)
     c = city(g)
-    act(g, "p5", "build", kind="house", item=None, x=91, y=71)
+    act(g, "p5", "build", kind="house", item=None, x=95, y=71)
     assert c.count("house") == 1
     b = build(g, "house")
     assert b and c.count("house") == 2 and c.coins == D.START_COINS - D.COST["house"] and b.id != 0
 
 
 @pytest.mark.parametrize("bad", [{}, {"kind": 1}, {"kind": "house", "x": "1", "y": 2}, {"kind": "house", "x": 1.5, "y": 2},
-                                 {"kind": "centre", "x": 91, "y": 71}, {"kind": "factory", "item": "gun", "x": 91, "y": 71},
-                                 {"kind": "house", "x": 10 ** 12, "y": 0}, {"kind": "house", "item": [], "x": 91, "y": 71}])
+                                 {"kind": "centre", "x": 95, "y": 71}, {"kind": "factory", "item": "gun", "x": 95, "y": 71},
+                                 {"kind": "house", "x": 10 ** 12, "y": 0}, {"kind": "house", "item": [], "x": 95, "y": 71}])
 def test_nonsense_builds_nothing(bad):
     g = game(1)
     act(g, "p1", "build", **bad)
@@ -154,7 +154,7 @@ def test_nobody_builds_over_a_tank_of_their_own_or_a_rival():
     g = game(2)
     rich(g)
     for pid in ("p1", "p2"):
-        put(g, pid, 94, 74)
+        put(g, pid, 98, 74)
         assert build(g, "hospital") is None
         put(g, pid, 200, 60)
     assert build(g, "hospital") is not None
@@ -174,7 +174,7 @@ def test_a_building_stops_tanks_but_its_bay_lets_them_in():
     g = game(1)
     rich(g)
     b = build(g, "factory", "wall")
-    put(g, "p1", 94, 81, -math.pi / 2)
+    put(g, "p1", 98, 81, -math.pi / 2)
     run(g, 3, p1=D.FWD)
     x, y = g.players["p1"].tank[:2]
     assert b.on_bay(x, y) and y == pytest.approx(b.y + 4 + D.TANK_R, abs=0.1)
@@ -185,18 +185,18 @@ def test_research_then_a_factory_makes_items_and_a_tank_takes_them_from_the_bay(
     g = game(1)
     c = city(g)
     c.coins = 10 ** 5
-    build(g, "research", "laser", 91, 71)
+    build(g, "research", "laser", 95, 71)
     run(g, D.RESEARCH_SECONDS + 0.1, p1=D.FWD * 0)
     assert "laser" in c.known
-    f = build(g, "factory", "laser", 91, 81)
+    f = build(g, "factory", "laser", 95, 81)
     run(g, D.MAKE["laser"] * 6)
     assert f.stock == 4
-    put(g, "p1", 94, 86)
+    put(g, "p1", 98, 86)
     act(g, "p1", "grab")
     assert g.players["p1"].bag == {"laser": 1} and f.stock == 3
     run(g, D.MAKE["laser"] * 2)
     assert f.stock == 3  # the fourth is in their tank
-    put(g, "p1", 94, 91)
+    put(g, "p1", 98, 91)
     run(g, 0.05, p1=D.FIRE)
     assert g.players["p1"].bag["laser"] == 1 and heard(g, "shot", w=1)
     g.players["p1"].bag.clear()  # as when a tank is destroyed
@@ -216,16 +216,16 @@ def test_losing_a_factory_takes_its_items_from_every_bag_and_switches_its_turret
     g = game(5)
     rich(g)
     for i, kind in enumerate(("research", "factory")):
-        build(g, kind, "base", 91, 71 + 8 * i)
+        build(g, kind, "base", 95, 71 + 8 * i)
     give(g, "p1", "base")
     give(g, "p5", "base")
-    put(g, "p1", 91, 89)
+    put(g, "p1", 95, 89)
     act(g, "p1", "use", item="base")
     q = next(iter(g.field.things.values()))
     assert q.kind == "turret" and g._works(0, "base")
     act(g, "p1", "raze", id=city(g).find("factory", "base").id)
     assert g.players["p5"].bag == {} and not g._works(0, "base") and q.id in g.field.things
-    build(g, "factory", "base", 91, 79)
+    build(g, "factory", "base", 95, 79)
     run(g, D.REARM + 0.1)
     assert g._works(0, "base")
 
@@ -242,7 +242,7 @@ def test_a_medkit_and_the_hospital_repair():
     assert p.hp == 100 and p.bag["medkit"] == 0
     h = build(g, "hospital")
     assert h.housed
-    put(g, "p1", 94, 76)
+    put(g, "p1", 98, 76)
     p.hp = 50
     run(g, 1)
     assert p.hp == pytest.approx(70, abs=1)
@@ -260,7 +260,7 @@ def test_a_building_without_housing_falls_to_one_shot_and_a_housed_one_does_not(
     c = rich(g)
     b = build(g, "factory", "wall")
     assert b.housed
-    put(g, "p2", 94, 83, -math.pi / 2)
+    put(g, "p2", 98, 83, -math.pi / 2)
     arm(g, "p2")
     run(g, 1, p2=D.FIRE)
     assert b.id in c.buildings

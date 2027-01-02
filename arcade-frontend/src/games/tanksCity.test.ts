@@ -5,7 +5,7 @@ import type { Site } from "./tanksDrive";
 const stat: any = { kinds: ["centre", "house", "research", "factory", "hospital"], items: ["laser", "medkit", "dfg", "bomb", "orb", "rocket", "base", "plasma", "sleeper", "wall", "mine"],
   needs: { laser: null, medkit: "laser", base: "laser" }, cost: { house: 100, research: 300, factory: 300, hospital: 500 }, orbCost: { research: 1800, factory: 2700 }, limits: { house: 3 }, reach: 60, houses: 0.5, houseRange: 30 };
 const city = (extra: number[][] = [], known: number[] = []) => ownOf({ inc: 10, known, off: [], asks: [], succ: 0, b: [[1, 0, -1, 73, 73, 1, 0], [2, 1, -1, 82, 73, 1, 0], ...extra] }, stat);
-const open = { at: () => 0 }, site: Site = [76, 76, 1, 1];
+const open = { at: () => 0 }, site: Site = [76, 76];
 
 describe("Nexin Tanks: what stands", () => {
   it("tells a bomb from a building, and leaves a factory's bay open", () => {

@@ -1,6 +1,7 @@
 """Draws Nexin Tanks' map: `python -m arcade.tools.tanks_map_make` writes arcade/games/tanks_map.json and the page's copy.
-Lava and rocks of the city site are placed by hand (after the owner's overhead pictures: lava close to one side of the
-centre, short rows of rocks), the country between by smooth noise with roads kept open."""
+Nothing in it is mirrored or repeated (owner: "it should be chaotic. every city should have distinct geometry of lava and
+rocks"): each city site is strewn by its own recipe, and the country between is bent noise with winding roads kept open.
+Rock and lava fill whole squares of the buildings' grid (owner: "terrain needs to snap to the grid")."""
 import json
 import math
 import random
@@ -10,25 +11,28 @@ from pathlib import Path
 
 from arcade.games.tanks_map import GROUND, LAVA, ROCK, pack
 
-HALF = 256
-SITE = (76, 76)
+SIZE = 352
+# clockwise from the top left. Even numbers, so that every city builds on the same grid: its lines are the odd tiles, square c
+# covers tiles 2c - 1 and 2c, and its middle is at 2c
+SITES = ((76, 76), (276, 92), (260, 280), (72, 262))
 FRONT = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/tanksMap.json"
+CELLS = SIZE // 2 + 1
+TOWN = 50  # a site reaches this far from its centre; beyond is country
+KEEP = 11.0  # round a command centre, and the street in front of its bay, nothing lies
 
-# from the city's centre, in tiles. Lava: overlapping discs (x, y, r). Rocks: rows (x, y, w, h)
-SITE_LAVA = [(11, -13, 4), (15, -14, 5), (20, -12, 4), (24, -15, 3), (17, -19, 3),
-             (30, 14, 5), (35, 17, 5), (40, 14, 4), (34, 22, 4), (43, 20, 3),
-             (-34, 24, 5), (-37, 30, 5), (-33, 35, 4), (-39, 18, 3),
-             (-6, 45, 4), (0, 47, 4), (7, 46, 5), (13, 48, 3), (-44, -30, 5), (-48, -25, 4)]
-SITE_ROCK = [(-30, -14, 2, 8), (-28, -14, 6, 2), (8, 24, 8, 2), (-22, 18, 2, 8), (34, -28, 2, 10), (36, -20, 6, 2),
-             (-14, -36, 10, 2), (18, 38, 2, 8), (48, -4, 2, 10), (-54, 4, 2, 10), (-20, 52, 8, 2), (28, -50, 8, 2)]
+# what is strewn on each site: pools (chains of discs), streams (a winding band of lava), rows, hooks and heaps of rock
+RECIPES = ({"stream": 1, "pool": 1, "heap": 4, "row": 2},
+           {"pool": 6, "heap": 2, "hook": 1},
+           {"ridge": 5, "heap": 5, "pool": 1},
+           {"stream": 1, "ridge": 2, "hook": 3, "pool": 1})
 
 
 def noise(rng, step):
-    n = HALF // step + 3
+    n = SIZE // step + 4
     g = [[rng.random() for _ in range(n)] for _ in range(n)]
 
     def at(x, y):
-        fx, fy = x / step, y / step
+        fx, fy = max(0.0, min(x, SIZE)) / step, max(0.0, min(y, SIZE)) / step
         i, j = int(fx), int(fy)
         u, v = fx - i, fy - j
         u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
@@ -36,66 +40,125 @@ def noise(rng, step):
     return at
 
 
-def roads():
-    """The open ways out of the site, as points: to the right neighbour, to the lower one, and across."""
-    s = SITE[0]
-
-    def curve(a, b, bend):
-        out = []
-        for i in range(101):
-            t = i / 100
-            x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-            w = math.sin(t * math.pi * 2) * bend
-            d = math.hypot(b[0] - a[0], b[1] - a[1])
-            out.append((x - (b[1] - a[1]) / d * w, y + (b[0] - a[0]) / d * w))
-        return out
-    return [curve((s + 4, s), (HALF + 1, 58), 14), curve((s, s + 4), (58, HALF + 1), 14),
-            curve((s + 4, s + 4), (HALF + 1, HALF + 1), 22), curve((HALF + 1, 150), (150, HALF + 1), 10)]
-
-
-# Rock and lava fill whole squares of the buildings' grid (owner: "terrain needs to snap to the grid"). Its lines are the odd
-# tiles at every city, so square c covers tiles 2c - 1 and 2c, its middle is at 2c, and square 128 lies across the mirror.
-CELLS = HALF // 2 + 1
+def roads(rng):
+    """Winding open ways between the cities, as lists of points: one to each neighbour, and one across."""
+    out = []
+    for a, b in ((0, 1), (1, 2), (2, 3), (3, 0), (0, 2)):
+        (ax, ay), (bx, by) = SITES[a], SITES[b]
+        d = math.hypot(bx - ax, by - ay)
+        ux, uy = (bx - ax) / d, (by - ay) / d
+        one, two, turn = rng.uniform(-22, 22), rng.uniform(-12, 12), rng.uniform(0.6, 1.5)
+        line = []
+        for i in range(61):
+            t = i / 60
+            w = math.sin(t * math.pi) * one + math.sin(t * math.pi * 2 * turn) * math.sin(t * math.pi) * two
+            line.append((round(ax + (bx - ax) * t - uy * w, 1), round(ay + (by - ay) * t + ux * w, 1)))
+        out.append(line)
+    return out
 
 
-def make(seed=20261231) -> bytes:
+def strew(t, rng, site, recipe):
+    """One city site's own lava and rocks."""
+    cx, cy = site
+
+    def put(x, y, kind):
+        i, j = round(x / 2), round(y / 2)
+        dx, dy = 2 * i - cx, 2 * j - cy
+        if 0 <= i < CELLS and 0 <= j < CELLS and math.hypot(dx, dy) > KEEP and not (abs(dx) < 8 and 0 < dy < 18):
+            t[j * CELLS + i] = kind
+
+    def disc(x, y, r, kind):
+        for j in range(-5, 6):
+            for i in range(-5, 6):
+                if math.hypot(2 * i, 2 * j) < r + rng.uniform(-1.2, 0.8):
+                    put(x + 2 * i, y + 2 * j, kind)
+
+    spots = []
+
+    def spot(near, far, gap):
+        for _ in range(300):
+            a, d = rng.uniform(0, 2 * math.pi), rng.uniform(near, far)
+            x, y = cx + d * math.cos(a), cy + d * math.sin(a)
+            if 8 < x < SIZE - 8 and 8 < y < SIZE - 8 and all(math.hypot(x - u, y - v) > gap for u, v in spots):
+                break
+        spots.append((x, y))
+        return x, y
+
+    def walk(x, y, a, n, bend, step=2.0):
+        for _ in range(n):
+            yield x, y
+            a += rng.uniform(-bend, bend)
+            x, y = x + step * math.cos(a), y + step * math.sin(a)
+
+    for _ in range(recipe.get("stream", 0)):  # past the city on one side, with a ford
+        a, side = rng.uniform(0, 2 * math.pi), rng.uniform(27, 33)
+        x, y = cx + side * math.cos(a) - 46 * -math.sin(a), cy + side * math.sin(a) - 46 * math.cos(a)
+        heading, ford = a + math.pi / 2, rng.randint(17, 28)
+        phase = rng.uniform(0, 6)
+        for k in range(46):
+            w = 6.0 * math.sin(k / 5 + phase)
+            px, py = x + 2 * k * math.cos(heading) + w * math.cos(a), y + 2 * k * math.sin(heading) + w * math.sin(a)
+            if abs(k - ford) > 3:
+                disc(px, py, rng.uniform(2.6, 5.2), LAVA)
+        spots.append((cx + side * math.cos(a), cy + side * math.sin(a)))
+    for _ in range(recipe.get("ridge", 0)):  # broken rock that runs out of the city
+        x, y = spot(18, 40, 17)
+        for k, (u, v) in enumerate(walk(x, y, rng.uniform(0, 2 * math.pi), rng.randint(10, 17), 0.45)):
+            if k % 9 != 7:
+                disc(u, v, rng.uniform(1.4, 3.6), ROCK)
+    for _ in range(recipe.get("pool", 0)):
+        x, y = spot(18, 47, 17)
+        for u, v in walk(x, y, rng.uniform(0, 2 * math.pi), rng.randint(2, 6), 1.0, 3.5):
+            disc(u, v, rng.uniform(2.6, 6.0), LAVA)
+    for what in ("row", "hook", "heap"):
+        for _ in range(recipe.get(what, 0)):
+            x, y = spot(14, 46, 13)
+            a, n = rng.choice((0, 1)), rng.randint(3, 6)
+            if what == "heap":
+                disc(x, y, rng.uniform(2.4, 4.8), ROCK)
+                continue
+            for k in range(n):
+                put(x + 2 * k * a, y + 2 * k * (1 - a), ROCK)
+            if what == "hook":
+                s, end = rng.choice((-1, 1)), rng.choice((0, n - 1))
+                for k in range(1, rng.randint(3, 5)):
+                    put(x + 2 * end * a + 2 * k * s * (1 - a), y + 2 * end * (1 - a) + 2 * k * s * a, ROCK)
+
+
+def make(seed=31):
+    """(the tiles, the roads)"""
     rng = random.Random(seed)
-    big, mid, small = noise(rng, 26), noise(rng, 11), noise(rng, 5)
-    kind = noise(rng, 34)
-    way = roads()
+    big, mid, small = noise(rng, 30), noise(rng, 13), noise(rng, 6)
+    bx, by, kind = noise(rng, 22), noise(rng, 22), noise(rng, 26)
+    way = roads(rng)
     t = bytearray(CELLS * CELLS)
     for j in range(CELLS):
         for i in range(CELLS):
             x, y = 2 * i, 2 * j
-            dx, dy = x - SITE[0], y - SITE[1]
-            v = GROUND
-            if max(abs(dx), abs(dy)) > 58:
-                n = big(x, y) * 0.55 + mid(x, y) * 0.33 + small(x, y) * 0.12
-                road = min(math.hypot(x - a, y - b) for w in way for a, b in w[::2])
-                if n > 0.545 and road > 6 + small(x, y) * 3:
-                    v = LAVA if kind(x, y) > 0.47 else ROCK
-            else:
-                wob = (small(x, y) - 0.5) * 2.4
-                if any(math.hypot(dx - a, dy - b) < r + wob for a, b, r in SITE_LAVA):
-                    v = LAVA
-                if any(a <= dx < a + w and b <= dy < b + h for a, b, w, h in SITE_ROCK):
-                    v = ROCK
-            if i < 2 or j < 2:
-                v = ROCK  # the edge of the world
-            t[j * CELLS + i] = v
+            d = min(math.hypot(x - a, y - b) for a, b in SITES)
+            u, v = x + 26 * (bx(x, y) - 0.5), y + 26 * (by(x, y) - 0.5)  # bent, so that nothing runs straight
+            n = big(u, v) * 0.5 + mid(u, v) * 0.34 + small(x, y) * 0.16 - 0.12 * max(0.0, 1 - (d - TOWN) / 14)
+            if d > TOWN and n > 0.53 and min(math.hypot(x - a, y - b) for w in way for a, b in w) > 6 + 3 * small(x, y):
+                t[j * CELLS + i] = LAVA if kind(u, v) > 0.5 else ROCK
+    for site, recipe in zip(SITES, RECIPES):
+        strew(t, rng, site, recipe)
+    for j in range(CELLS):
+        for i in range(CELLS):
+            edge = min(i, j, CELLS - 1 - i, CELLS - 1 - j)
+            if edge < 2 + 2.6 * max(0.0, small(2 * i, 2 * j) - 0.45):
+                t[j * CELLS + i] = ROCK  # the edge of the world
     tidy(t)
-    return tiles(t)
+    return tiles(t), way
 
 
 def tiles(t) -> bytes:
-    return bytes(t[(y + 1) // 2 * CELLS + (x + 1) // 2] for y in range(HALF) for x in range(HALF))
+    return bytes(t[(y + 1) // 2 * CELLS + (x + 1) // 2] for y in range(SIZE) for x in range(SIZE))
 
 
 def tidy(t):
     """No crumbs: a square stands only beside another of its kind. No pockets a tank can't reach; no gap narrower than two squares."""
     def get(x, y):
-        x, y = min(x, 2 * CELLS - 2 - x), min(y, 2 * CELLS - 2 - y)
-        return t[y * CELLS + x] if x >= 0 and y >= 0 else ROCK
+        return t[y * CELLS + x] if 0 <= x < CELLS and 0 <= y < CELLS else ROCK
     for _ in range(3):
         keep = bytearray(len(t))
         for y in range(CELLS):
@@ -116,39 +179,42 @@ def tidy(t):
     seen = flood(tiles(t), 1)
     for y in range(CELLS):
         for x in range(CELLS):
-            if not t[y * CELLS + x] and not any(0 <= u < HALF and 0 <= v < HALF and seen[v * HALF + u] for u in range(2 * x - 2, 2 * x + 2) for v in range(2 * y - 2, 2 * y + 2)):
-                t[y * CELLS + x] = LAVA
+            if not t[y * CELLS + x] and not any(0 <= u < SIZE and 0 <= v < SIZE and seen[v * SIZE + u] for u in range(2 * x - 2, 2 * x + 2) for v in range(2 * y - 2, 2 * y + 2)):
+                near = [get(x + a, y + b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+                t[y * CELLS + x] = ROCK if near.count(ROCK) > near.count(LAVA) else LAVA
 
 
-def flood(t, room, start=SITE):
-    """Every tile a body with `room` free tiles around it reaches from the city's centre (the quarter mirrors outside)."""
+def flood(t, room, start=SITES[0]):
+    """Every tile a body with `room` free tiles around it reaches from the first city's centre."""
     def free(x, y):
-        return all(0 <= y + b and 0 <= x + a and not t[min(y + b, HALF - 1) * HALF + min(x + a, HALF - 1)]
-                   for a in range(-room, room + 1) for b in range(-room, room + 1))
+        return all(0 <= y + b < SIZE and 0 <= x + a < SIZE and not t[(y + b) * SIZE + x + a] for a in range(-room, room + 1) for b in range(-room, room + 1))
     seen = bytearray(len(t))
     q = deque([start])
-    seen[start[1] * HALF + start[0]] = 1
+    seen[start[1] * SIZE + start[0]] = 1
     while q:
         x, y = q.popleft()
         for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             u, v = x + a, y + b
-            if 0 <= u < HALF and 0 <= v < HALF and not seen[v * HALF + u] and free(u, v):
-                seen[v * HALF + u] = 1
+            if 0 <= u < SIZE and 0 <= v < SIZE and not seen[v * SIZE + u] and free(u, v):
+                seen[v * SIZE + u] = 1
                 q.append((u, v))
     return seen
 
 
 def main():
-    t = make()
-    text = json.dumps({"half": HALF, "site": list(SITE), "tiles": pack(t)}) + "\n"
+    seed = next((int(a) for a in sys.argv[1:] if a.isdigit()), None)
+    t, way = make(seed) if seed else make()
+    n = len(t)
+    print(f"lava {t.count(LAVA) / n:.0%}, rock {t.count(ROCK) / n:.0%}")
+    if "--picture" in sys.argv:  # only a quick look: a plain PPM
+        col = {GROUND: b"\x8a\x7d\x6c", LAVA: b"\xe8\x7a\x1e", ROCK: b"\x4a\x43\x30"}
+        Path(sys.argv[-1]).write_bytes(b"P6 %d %d 255\n" % (SIZE, SIZE) + b"".join(col[v] for v in t))
+        return
+    # the roads are there for the ground's picture: ruts and lighter earth
+    text = json.dumps({"size": SIZE, "sites": [list(s) for s in SITES], "roads": [[list(p) for p in w] for w in way], "tiles": pack(t)}) + "\n"
     from arcade.games import tanks_map
     tanks_map.FILE.write_text(text)
     FRONT.write_text(text)
-    n = len(t)
-    print(f"lava {t.count(LAVA) / n:.0%}, rock {t.count(ROCK) / n:.0%}, {len(text)} bytes")
-    if "--picture" in sys.argv:  # a quick look: a plain PPM
-        col = {GROUND: b"\x8a\x7d\x6c", LAVA: b"\xe8\x7a\x1e", ROCK: b"\x4a\x43\x30"}
-        Path(sys.argv[-1]).write_bytes(b"P6 %d %d 255\n" % (HALF, HALF) + b"".join(col[v] for v in t))
 
 
 if __name__ == "__main__":

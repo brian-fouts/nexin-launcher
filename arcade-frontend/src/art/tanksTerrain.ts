@@ -9,7 +9,7 @@ export interface Info {
   "ground-dressing": { rects: [number, number, number][]; stones: [number, number]; cracks: [number, number]; grit: [number, number]; ash: [number, number]; rut: number };
   rock: { ax: number; ay: number; shadowScale: number; slab: Rect; slabTiles: number; kinds: { tw: number; th: number; rect: Rect; shadow: Rect }[] };
 }
-export interface MapData { size: number; tiles: Uint8Array; site: readonly [number, number] }
+export interface MapData { size: number; tiles: Uint8Array; roads: readonly (readonly (readonly number[])[])[] }
 /** x, y (tiles), kind, drawn with x and y swapped (the light stays right), scale */
 export type Boulder = [number, number, number, 0 | 1, number];
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -33,47 +33,31 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), 
 export class Terrain {
   readonly wide: number; readonly t: Uint8Array;
   readonly rocks: Boulder[]; readonly tops: Boulder[] = []; readonly ruts: [number, number, number][];
-  private roads: [number, number][][];
   constructor(private map: MapData, private info: Info) {
     const n = map.size, w = this.wide = n + 2 * EDGE, t = this.t = new Uint8Array(w * w).fill(ROCK);
     for (let y = 0; y < n; y++) t.set(map.tiles.subarray(y * n, y * n + n), (y + EDGE) * w + EDGE);
-    this.roads = this.makeRoads(); this.ruts = this.makeRuts(); this.rocks = this.fill();
+    this.ruts = this.makeRuts(); this.rocks = this.fill();
   }
   at(x: number, y: number) { const m = this.wide - 1; return this.t[clamp(y + EDGE, 0, m) * this.wide + clamp(x + EDGE, 0, m)]; }
 
-  /** The open ways between the cities: the curves of arcade/tools/tanks_map_make.py, for the upper left quarter. */
-  private makeRoads() {
-    const s = this.map.site[0], half = this.map.size / 2, e = half + 1;
-    return ([[[s + 4, s], [e, 58], 14], [[s, s + 4], [58, e], 14], [[s + 4, s + 4], [e, e], 22], [[e, 150], [150, e], 10]] as [number[], number[], number][]).map(([a, b, bend]) => {
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1]), line: [number, number][] = [];
-      for (let i = 0; i <= 100; i += 2) {
-        const t = i / 100, w = Math.sin(t * Math.PI * 2) * bend;
-        line.push([a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / d) * w, a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / d) * w]);
-      }
-      return line;
-    });
-  }
   private road(x: number, y: number) {
-    const n = this.map.size, half = n / 2, qx = x > half ? n - x : x, qy = y > half ? n - y : y; let best = 99;
-    for (const l of this.roads) for (let i = 1; i < l.length; i++) {
-      const [ax, ay] = l[i - 1], dx = l[i][0] - ax, dy = l[i][1] - ay, t = clamp(((qx - ax) * dx + (qy - ay) * dy) / (dx * dx + dy * dy), 0, 1);
-      best = Math.min(best, Math.hypot(ax + dx * t - qx, ay + dy * t - qy));
+    let best = 99;
+    for (const l of this.map.roads) for (let i = 1; i < l.length; i++) {
+      const [ax, ay] = l[i - 1], dx = l[i][0] - ax, dy = l[i][1] - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+      best = Math.min(best, Math.hypot(ax + dx * t - x, ay + dy * t - y));
     }
     return best;
   }
   /** Old wheel lines along the roads, left out where a noise is low: x, y, direction. */
   private makeRuts() {
-    const n = this.map.size, half = n / 2, out: [number, number, number][] = [];
-    for (const l of this.roads) {
+    const out: [number, number, number][] = [];
+    for (const l of this.map.roads) {
       let left = 14;
       for (let i = 1; i < l.length; i++) {
         const [ax, ay] = l[i - 1], [bx, by] = l[i], d = Math.hypot(bx - ax, by - ay); let at = left;
         for (; at < d; at += 2.2) {
-          const x = ax + ((bx - ax) * at) / d, y = ay + ((by - ay) * at) / d; if (x >= half || y >= half) continue;
-          for (const mx of [0, 1]) for (const my of [0, 1]) {
-            const X = mx ? n - x : x, Y = my ? n - y : y;
-            if (noise(X, Y, 12, 6) > 0.5) out.push([X, Y, Math.atan2(my ? ay - by : by - ay, mx ? ax - bx : bx - ax)]);
-          }
+          const x = ax + ((bx - ax) * at) / d, y = ay + ((by - ay) * at) / d;
+          if (noise(x, y, 12, 6) > 0.5) out.push([x, y, Math.atan2(by - ay, bx - ax)]);
         }
         left = at - d;
       }

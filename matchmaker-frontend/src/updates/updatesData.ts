@@ -85,8 +85,8 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Nexin Tanks': {
-    next: ['Factories and items look clearly different', 'A smaller, wilder map', 'Engine sounds, and scores that stay'],
-    new: [{ date: '2027-01-02', items: ['Your bots orb rival cities', 'Bot cities keep growing', 'Bazookas are upgraded lasers, four per city', 'Scout rival cities to learn about them', 'Rocks and lava fit the building grid'] },
+    next: ['Engine sounds, and scores that stay'],
+    new: [{ date: '2027-01-02', items: ['Smaller, wilder map: no cities alike', 'Factories and items look clearly different', 'Bots orb rivals and keep building', 'Bazookas are upgraded lasers, four per city', 'Scout rival cities to learn about them'] },
       { date: '2027-01-01', items: ['Space fires your best weapon', 'Two research lines: attack and defence', 'Cities of 11 buildings can be orbed', 'Right-click for a simple build list', 'Build nearly anywhere, even hospitals'] },
       { date: '2026-12-31', items: ['Orbs that blow up a whole city', 'Bot teammates, rivals and mayors', 'Rockets, scores, arrows to rival cities', 'Build cities; be mayor or join one', 'New game! Drive and shoot; first part'] }],
   },

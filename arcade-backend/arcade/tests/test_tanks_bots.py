@@ -23,7 +23,7 @@ def start(seed=1, build=True):
 
 def house(g):
     cx, cy = g.map.sites[0][:2]
-    g.command("ann", {"act": "build", "kind": "house", "item": None, "x": cx + 13, "y": cy - 3})
+    g.command("ann", {"act": "build", "kind": "house", "item": None, "x": cx + 7, "y": cy - 3})
     assert g.cities[0].count("house") == 1
 
 
@@ -40,7 +40,7 @@ def run(g, seconds, each=None):
 
 @pytest.fixture(scope="module")
 def played():
-    """Seven minutes with one idle person, and what was true at every step."""
+    """Four and a half minutes with one idle person, before rivals come for the city nobody defends, and what was true at every step."""
     g = start(3)
     seen = {"teams": 0, "most": 0, "ann": set(), "bots": [], "ms": []}
 
@@ -50,7 +50,7 @@ def played():
         p = g.players["ann"]
         seen["ann"].add((p.keys, sum(p.bag.values()), p.score))
         seen["bots"].append(len(g.bots))
-    run(g, 420, each)
+    run(g, 270, each)
     return g, seen
 
 

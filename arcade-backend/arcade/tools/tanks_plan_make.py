@@ -1,5 +1,5 @@
 """Draws the cities of Nexin Tanks' bot mayors: `python -m arcade.tools.tanks_plan_make [tries]` writes tanks_plans.json (about a
-minute on 6 cores with 30). `... 200 fortress+` draws only that one again. It tries many random suburbs of streets and dead ends, measures each (tanks_plans.py)
+minute on 6 cores with 30). `... 200 fortress0` draws only that one again: a style and the number of a city site. It tries many random suburbs of streets and dead ends, measures each (tanks_plans.py)
 and keeps the best of every style. `--show` prints the kept ones. test_tanks_plans.py holds them to the design's rules."""
 import json
 import math
@@ -45,10 +45,10 @@ def gap_ok(a, b):
     return dx >= STREET or dy >= STREET or (dx == 0 and dy < 0 or dy == 0 and dx < 0) and max(dx, dy) == 0
 
 
-def draw(style, sy, seed):
-    rng = random.Random(f"{style}{sy}{seed}")
+def draw(style, n_, seed):
+    rng = random.Random(f"{style}{n_}{seed}")
     m = tanks_map.load()
-    site = next(s for s in m.sites if s[2] == 1 and s[3] == sy)
+    site = m.sites[n_]
     cx, cy = site[:2]
     sheet = P.Sheet(m, site)
     ground = bytes(sheet.at)
@@ -59,8 +59,8 @@ def draw(style, sy, seed):
         s.box(x, y, w, h, 3)
     sheet.building("centre", cx - 3, cy - 3)
     placed = [("centre", None, 0, 0)]
-    # the rush has its centre at the edge of the town, its back to the lava at the right or below
-    lean = {"fortress": (0, 0), "raider": (rng.choice((-2, 2)), 4 * rng.choice((-1, 1))), "rush": rng.choice(((-6, -3), (-6, 3), (-5, -5)))}[style]
+    # the rush has its centre at the edge of the town
+    lean = {"fortress": (0, 0), "raider": (rng.choice((-2, 2)), 4 * rng.choice((-1, 1))), "rush": rng.choice(((-6, -3), (-6, 3), (-5, -5), (6, -3), (6, 3), (5, -5)))}[style]
     where = lambda i, j: (cx - 3 + G * i, cy - 3 + G * j)
 
     for kind, item in queue(style):
@@ -251,10 +251,10 @@ def bare(q):
                for way in (lambda o: o[2], lambda o: -o[2], lambda o: o[3], lambda o: -o[3]))
 
 
-def judge(style, sy, p):
+def judge(style, n_, p):
     """How good a plan is, and what it measures."""
     m = tanks_map.load()
-    site = next(s for s in m.sites if s[2] == 1 and s[3] == sy)
+    site = m.sites[n_]
     q = place(p, site)
     full, ts = P.stand(m, site, q)
     whole, way = P.cheapest(full, ts)
@@ -286,17 +286,17 @@ def opening(q):
 
 
 def attempt(job):
-    style, sy, seed = job
-    p = draw(style, sy, seed)
+    style, n_, seed = job
+    p = draw(style, n_, seed)
     if p is None:
         return None
-    score, marks = judge(style, sy, p)
-    return score, seed, style, sy, p, marks
+    score, marks = judge(style, n_, p)
+    return score, seed, style, n_, p, marks
 
 
-def show(p, sy):
+def show(p, n_):
     m = tanks_map.load()
-    site = next(s for s in m.sites if s[2] == 1 and s[3] == sy)
+    site = m.sites[n_]
     s = P.Sheet(m, site)
     text = {k: ".~#"[v] for k, v in enumerate(s.at)}
     for k, item, i, j in [["centre", None, 0, 0], *p["build"]]:
@@ -312,12 +312,13 @@ def show(p, sy):
 
 def main():
     tries = next((int(a) for a in sys.argv[1:] if a.isdigit()), 60)
-    jobs = [(st, sy, seed) for st in P.STYLES for sy in (1, -1) for seed in range(tries) if len(sys.argv) < 3 or f"{st}{'+' if sy > 0 else '-'}" in sys.argv or sys.argv[2] == "--show"]
+    sites = tanks_map.load().sites
+    jobs = [(st, n_, seed) for st in P.STYLES for n_ in range(len(sites)) for seed in range(tries) if len(sys.argv) < 3 or f"{st}{n_}" in sys.argv or sys.argv[2] == "--show"]
     best, n = {}, {}
     with ProcessPoolExecutor(6) as pool:
         for r in pool.map(attempt, jobs, chunksize=2):
             if r:
-                k = f"{r[2]}{'+' if r[3] > 0 else '-'}"
+                k = P.key(r[2], sites[r[3]])
                 n[k] = n.get(k, 0) + 1
                 if k not in best or r[0] > best[k][0]:
                     best[k] = r
@@ -326,7 +327,7 @@ def main():
         if "--show" in sys.argv:
             print(show(r[4], r[3]))
     kept_ = json.loads(P.FILE.read_text()) if P.FILE.exists() else {}
-    P.FILE.write_text(json.dumps({**kept_, **{k: r[4] for k, r in best.items()}}, separators=(",", ":")) + "\n")
+    P.FILE.write_text(json.dumps({k: p for k, p in {**kept_, **{k: r[4] for k, r in best.items()}}.items() if k in {P.key(st, s) for st in P.STYLES for s in sites}}, separators=(",", ":")) + "\n")
 
 
 if __name__ == "__main__":

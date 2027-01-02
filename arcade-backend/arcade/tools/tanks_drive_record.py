@@ -16,8 +16,8 @@ def record() -> dict:
     m = tanks_map.load()
     rng = random.Random(7)
     drives = []
-    # past command centres, into lava and rock, over a mirrored corner, and at the edge of the world
-    for x, y in ((76, 82), (70, 80), (88, 66), (440, 80), (440, 430), (60, 430), (256, 250), (5, 200), (112, 92), (46, 66)):
+    # past command centres, into lava and rock, through the country, and at the edge of the world
+    for x, y in ((76, 82), (70, 80), (88, 66), (280, 96), (264, 284), (60, 268), (176, 170), (5, 200), (120, 90), (52, 66)):
         x, y = drive.push_out(m, float(x), float(y), D.TANK_R)
         walls = [w for s in m.sites for w in [(s[0] - 3, s[1] - 3, BUILD, BUILD - BAY)] if abs(w[0] - x) < 40 and abs(w[1] - y) < 40]
         s, keys, out, k = (x, y, rng.uniform(-3, 3), 0.0), [], [], 0
@@ -30,13 +30,13 @@ def record() -> dict:
             if i % 10 == 9:
                 out.append([round(v, 6) for v in s])
         drives.append({"start": start, "walls": walls, "keys": keys, "at": out})
-    s, keys, out = (60.0, 90.0, 0.0, 0.0), [], []  # with the orb, slower
+    s, keys, out = (76.0, 90.0, 0.0, 0.0), [], []  # with the orb, slower
     for i in range(120):
         keys.append(1 if i < 60 else 2 | 4)
         s = drive.drive(m, *s, keys[-1], (), D.ORB_SLOW)
         if i % 10 == 9:
             out.append([round(v, 6) for v in s])
-    drives.append({"start": (60.0, 90.0, 0.0, 0.0), "walls": [], "pace": D.ORB_SLOW, "keys": keys, "at": out})
+    drives.append({"start": (76.0, 90.0, 0.0, 0.0), "walls": [], "pace": D.ORB_SLOW, "keys": keys, "at": out})
     walks = []
     for site in m.sites:
         bx, by, bw, bh = drive.cell_box(site)
@@ -53,7 +53,7 @@ def record() -> dict:
     rays = []
     import math
     for _ in range(200):
-        x, y, a = rng.uniform(20, 490), rng.uniform(20, 490), rng.uniform(-math.pi, math.pi)
+        x, y, a = rng.uniform(8, m.w - 8), rng.uniform(8, m.h - 8), rng.uniform(-math.pi, math.pi)
         rays.append([x, y, a, round(drive.rock_ahead(m, x, y, math.cos(a), math.sin(a), 13.5), 6)])
     return {"drives": drives, "walks": walks, "rays": rays}
 

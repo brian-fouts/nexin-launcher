@@ -26,7 +26,7 @@ describe("Nexin Tanks: the page drives as the server does", () => {
     for (const [x, y, a, d] of fixture.rays) expect(rockAhead(map, x, y, Math.cos(a), Math.sin(a), 13.5, [])).toBeCloseTo(d, 5);
   });
   it("keeps the cell inside the command centre, the same on every site", () => {
-    for (const site of [[76, 76, 1, 1], [436, 436, -1, -1]] as Site[]) {
+    for (const site of mapFile.sites as unknown as Site[]) {
       const [x, y, w, h] = cellBox(site, CELL);
       expect(x).toBeGreaterThan(site[0] - 3); expect(x + w).toBeLessThan(site[0] + 3); expect(y).toBeGreaterThan(site[1] - 3); expect(y + h).toBeLessThan(site[1] + 1);
     }

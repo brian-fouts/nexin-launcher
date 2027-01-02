@@ -8,7 +8,7 @@ import { Baker, FILES, P, Terrain, type Info, type Pics } from "./tanksTerrain";
 
 interface Piece { image: ImageBitmap | HTMLCanvasElement; lava: boolean; size: number; used: number }
 type Done = { x: number; y: number; size: number; lava: boolean; image: ImageBitmap | HTMLCanvasElement; ms: number };
-const DIR = "/art-textures/tanks/";
+const DIR = "/art-textures/tanks/", EARTH = "#45413d";
 /** The pieces a view needs, nearest its middle first: the ones it shows, then `ring` more all round. Px, `size` px a piece. */
 export function wanted(ox: number, oy: number, W: number, H: number, size: number, ring: number): { x: number; y: number; shown: boolean }[] {
   const x0 = Math.floor(ox / size), y0 = Math.floor(oy / size), x1 = Math.floor((ox + W - 1) / size), y1 = Math.floor((oy + H - 1) / size), out: { x: number; y: number; shown: boolean; d: number }[] = [];
@@ -27,7 +27,7 @@ export class TanksGround {
 
   static async load(map: TankMap): Promise<TanksGround> {
     const [info, melt] = await Promise.all([loadJson<Info>("terrain.json"), loadImage("lava-melt.webp")]);
-    const data = { size: map.size, tiles: map.tiles, site: mapFile.site as [number, number] }, files = info as unknown as Record<string, { file: string }>;
+    const data = { size: map.size, tiles: map.tiles, roads: mapFile.roads }, files = info as unknown as Record<string, { file: string }>;
     if (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && typeof createImageBitmap !== "undefined") {
       const w = new Worker(new URL("./tanksTerrain.worker.ts", import.meta.url), { type: "module" });
       try {
@@ -69,6 +69,7 @@ export class TanksGround {
       if ((!p || p.size !== size) && this.busy.size < 2 && !this.busy.has(k)) { this.busy.add(k); this.bake(w.x, w.y, size); }
     }
     let all = true; const shown = here.filter((w) => w.shown).map((w) => { const p = this.pieces.get(`${w.x},${w.y}`); if (!p) all = false; return { p, x: w.x * size - ox, y: w.y * size - oy }; });
+    if (!all) { g.fillStyle = EARTH; for (const s of shown) if (!s.p) g.fillRect(s.x, s.y, size, size); } // else the last picture would stay there, from wherever you were
     if (shown.some((s) => s.p?.lava)) {
       this.warm(g, size);
       const layer = (i: number, vx: number, vy: number, alpha: number) => {

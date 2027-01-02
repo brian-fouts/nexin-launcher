@@ -1,6 +1,6 @@
 """Nexin Tanks: the cities bot mayors build (docs/arcade/nexin-tanks.md "How bot mayors design a city"). Each plan is drawn in
 advance by arcade/tools/tanks_plan_make.py: every building, wall and turret has its place and its turn. This file reads them,
-turns them to a city's site, and measures how hard a city is to break into, which is how a plan is chosen and tested.
+puts them on their city site, and measures how hard a city is to break into, which is how a plan is chosen and tested.
 
 Everything is counted in squares of the buildings' grid (2 x 2 tiles): square (0, 0) is the command centre's first."""
 import functools
@@ -25,20 +25,27 @@ def load() -> dict:
     return json.loads(FILE.read_text())
 
 
-def plan(style: str, site: tuple) -> dict:
-    """This style's plan on the map. "build": [kind, item, x, y] in order (corners, tiles); "walls": [x, y] and "turrets":
+def key(style: str, site: tuple) -> str:
+    """Every site has its own ground, so its own drawings."""
+    return f"{style} {site[0]},{site[1]}"
+
+
+def plan(style: str, site: tuple) -> dict | None:
+    """This style's plan for a city site, or None when none is drawn for it. "build": [kind, item, x, y] in order (corners, tiles); "walls": [x, y] and "turrets":
     [type, x, y] (middles, tiles), each in order; "traps": [x, y] for mines and DFGs; "first": how many turrets stand before the
     city may become one that can be orbed."""
-    cx, cy, sx, sy = site
-    p = load()[f"{style}{'+' if sy > 0 else '-'}"]
+    cx, cy = site[:2]
+    p = load().get(key(style, site))
+    if p is None:
+        return None
 
-    def corner(i, j, n):  # drawn for a site that isn't mirrored left to right; a plan for each way up
-        return cx - 3 + G * (i if sx > 0 else 3 - n - i), cy - 3 + G * j
+    def corner(i, j):
+        return cx - 3 + G * i, cy - 3 + G * j
 
     def middle(i, j):
-        x, y = corner(i, j, 1)
+        x, y = corner(i, j)
         return x + G / 2, y + G / 2
-    return {"build": [[k, i, *corner(x, y, 3)] for k, i, x, y in p["build"]], "walls": [middle(*q) for q in p["walls"]],
+    return {"build": [[k, i, *corner(x, y)] for k, i, x, y in p["build"]], "walls": [middle(*q) for q in p["walls"]],
             "turrets": [[t, *middle(x, y)] for t, x, y in p["turrets"]], "traps": [middle(*q) for q in p["traps"]], "first": p["first"]}
 
 
@@ -46,7 +53,7 @@ class Sheet:
     """A city site in squares, to measure. Marks: 0 open, 1 lava, 2 what stops shots too."""
 
     def __init__(self, ground, site):
-        cx, cy, self.sx, self.sy = site
+        cx, cy = site[:2]
         self.x0, self.y0 = cx - 3 - G * HALF, cy - 3 - G * HALF
         self.at = bytearray(N * N)
         for j in range(N):

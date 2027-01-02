@@ -15,7 +15,7 @@ class Open:
 
 def city(coins=1e6):
     """A city with its first house built."""
-    c = City(0, (76, 76, 1, 1), itertools.count(1).__next__)
+    c = City(0, (76, 76), itertools.count(1).__next__)
     c.coins = 1e6
     c.build("house", None, 83, 73)
     c.coins = coins
@@ -70,7 +70,7 @@ def test_the_mayor_hears_what_a_place_would_do_to_the_housing():
 
 # ------------------------------------------------------------------ building
 def test_a_city_starts_with_only_a_command_centre_and_coins_for_its_first_lasers():
-    c = City(0, (76, 76, 1, 1), itertools.count(1).__next__)
+    c = City(0, (76, 76), itertools.count(1).__next__)
     assert sorted(b.kind for b in c.buildings.values()) == ["centre"] and c.income == 10
     assert c.coins == D.COST["house"] + D.COST["research"] + D.COST["factory"]
 
@@ -136,7 +136,7 @@ def test_a_building_needs_open_ground_inside_the_city():
 
 # ------------------------------------------------------------------ time and money
 def test_the_first_lasers_are_there_soon_after_thirty_seconds_of_research():
-    c = City(0, (76, 76, 1, 1), itertools.count(1).__next__)
+    c = City(0, (76, 76), itertools.count(1).__next__)
     c.build("house", None, 83, 73)
     c.build("research", "laser", 90, 80)
     assert run(c, 29.9) == [] and run(c, 0.2) == [("research", "laser")]
