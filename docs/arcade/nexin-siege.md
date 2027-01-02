@@ -8,6 +8,7 @@ Status: **being built, step 2 (load test) first.** Started 2027-01-02. Owner quo
 | Every number (health, damage, prices, weights, times) | [nexin-siege-balance.md](nexin-siege-balance.md), which wins over numbers here |
 | Technical requirements | [docs/tech/nexin-siege.md](../tech/nexin-siege.md) |
 | Art guide | [docs/art/nexin-siege.md](../art/nexin-siege.md) |
+| Second map, co-op against creatures | [nexin-siege-bug-hunt.md](nexin-siege-bug-hunt.md) |
 
 ## Owner's brief (verbatim, 2027-01-02)
 
@@ -303,7 +304,7 @@ our *proposal*:
 - A team that holds **all of them** for a set time wins at once. With 1 flag: take it and keep it.
 - The map has 5 bases whatever the setting (*default*). With 1 flag it always starts in the most central base; more flags
   start in the other bases in a fixed order.
-- The set time is 60 s (*default*, tuned later). Dropping or losing a flag: see Rules: carrying a
+- The set time is `30 + 3 x members` s: 33 s alone, 60 s for a team of 10, counting the team's largest size in the last 5 minutes (*default*, tuned later). The flag can first be taken after 20 s; 90 s once the shop exists (*default*). Dropping or losing a flag: see Rules: carrying a
   flag.
 - The HUD shows everyone the count and which team it is for as soon as it starts (*default*).
 - After **20 minutes** the match ends. Whoever has more flags wins (with 1 flag, whoever has it), counting only flags held for
@@ -325,6 +326,29 @@ our *proposal*:
 - **Our own map names and layouts**; the Infantry zone names are only used in this doc.
 - Capture the Flag already exists here, so base building, turrets and classes have to carry this mode, not the flag alone.
 
+## First map: Cinder Basin
+
+Made by `arcade/tools/siege_map_basin.py`; `python -m arcade.tools.siege_map_check cinder-basin <folder>` prints its numbers and draws it.
+Every number below is computed and held by `test_siege_basin.py`; nothing was played. Names, layout and numbers are ours (*default*).
+
+| Flag | Base | What it is for | Plan and landmark | Floor |
+|---|---|---|---|---|
+| 1 | **Keystone**, centre, 34 x 28 m | the largest, and the flag's home. Hold its hall, or break in from five sides | a hall with four rooms round it; the flag stands between the **two slabs of the vault** | grey hall, olive rooms north and south, rust rooms at the sides |
+| 2 | **The Cistern**, west, 24 x 20 | a workshop: take it to build a car. Six ways into the hall, so it takes a team to keep | the car's bay beside one hall round the **tank block** | olive |
+| 3 | **The Dynamo**, east, 22 x 20 | the other workshop | the bay beside a horseshoe hall round the **generator wall** | rust |
+| 4 | **Signal House**, north, 26 x 20 | the open one: quick to raid, hard to close | an **H**: two long wings, the flag in the bar between two yards | olive wings, grey bar |
+| 5 | **The Stacks**, south, 24 x 20 | fighting between shelves, short sight lines | one store with **three long stacks** | grey and rust |
+
+- **Getting in:** 4 to 6 ways into every base and 5 or 6 into every flag's room, all 4 m. Wherever two turrets stand, at least one way in stays
+  open, and a start rifle can hit each turret from outside its reach.
+- **From each of the four safe areas** to Keystone's flag: 49.9 to 50.3 m, 6.6 s for a rifleman. To the nearest workshop base 3.8 to 4.4 s, to the
+  nearest other base 3.8 to 4.8 s. Each has three ways out, and one enemy with a rifle covers at most one of them.
+- **Open ground:** cover at most 6 m away, a doorway or a safe area at most 3.5 s. Roads 4 m wide for the car go round Keystone and through both workshops, and into no hall.
+- **Snipers** get lines of 35 m. Whoever they see from 20 m or more is out of sight again within 8.1 m, 1 s of sprinting; the bolt alone needs 1.5 s.
+- **Doorways in walls that run north to south:** the first wall cell south of the doorstep is only a **kerb**, 0.3 m high: it stops feet and wheels, not
+  sight or shots. A full wall there would hide whoever stands in the doorway. The map test refuses a map without it.
+- The layout the engine is tested on, Twin Ridge, stays in the code and is never offered.
+
 ## House rules that already apply
 
 - **Bots** see only what a player in that seat would see, and never take over a person's decisions.
@@ -342,14 +366,15 @@ None of these holds up the first steps.
 
 | # | Decision | What we do until then | Needed by |
 |---|---|---|---|
-| 1 | **Should small teams need less time with the flag?** With 60 s for all, someone alone wins about 1 match in 200 to 300 against teams of 10 (by formula, with assumed hold times). `30 + 3 x members` seconds makes that about 1 in 40 to 60 | 60 s for all | step 8 |
+| 1 | **Should small teams need less time with the flag?** With 60 s for all, someone alone wins about 1 match in 200 to 300 against teams of 10 (by formula, with assumed hold times). `30 + 3 x members` seconds makes that about 1 in 40 to 60 | **Taken 2027-01-02, owner away: `30 + 3 x members` s** (33 s alone, 60 s for a team of 10), by the team's largest size in the last 5 minutes. He can turn it back | step 3 |
 | 2 | **Sign-in for the lasting score.** A score needs an account; Discord sign-in is switched off and needs a Discord application that only the owner can make | the page says the score lasts one visit | step 9 |
 
 ## Plan v1
 
 **Started 2027-01-02** (owner's go). Order: **step 2 first** (the load test sets the player count), then step 1 and steps 3 to
-10 for the Twin Peaks kind, then **Bug Hunt** as the second map: co-op against aliens. Bug Hunt gets its own short list of
-questions for the owner before it is built; the engine keeps room for it (map decides the mode, technical requirements M1-M3).
+10 for the Twin Peaks kind, then **Bug Hunt** as the second map: co-op against aliens. The owner is away
+until 2027-01-03 and said "dont wait for me on anything. no approvals, no questions, no feedback": open points get a sensible
+default written here, Bug Hunt's design included. Art (step 1) runs beside the load test, since neither needs the other.
 
 ### Rules for every step
 

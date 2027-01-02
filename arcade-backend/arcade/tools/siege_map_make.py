@@ -1,10 +1,10 @@
-"""Makes Nexin Siege's first map: `python -m arcade.tools.siege_map_make`. A layout to build and measure the engine on (plan step 2);
-the level-designer makes the one people play. Five bases, four safe areas and rocks between them, the same for every quarter."""
+"""Makes the yard, the layout Nexin Siege's engine is built and tested on (plan step 2): `python -m arcade.tools.siege_map_make`. Never
+offered to players; the map they play is made by siege_map_basin.py. Five bases, four safe areas and rocks between them, the same for every quarter."""
 import json
 import random
 from pathlib import Path
 
-from arcade.games.siege_map import FOLDER, LOW, MAPS, OPEN, SILL, WALL, SiegeMap, pack, problems
+from arcade.games.siege_map import FOLDER, LOW, OPEN, SILL, WALL, YARDS, SiegeMap, pack, problems
 
 PAGE = Path(__file__).resolve().parents[3] / "arcade-frontend/public/siege"
 N = 100
@@ -104,5 +104,5 @@ def text() -> str:
 
 if __name__ == "__main__":
     PAGE.mkdir(parents=True, exist_ok=True)
-    for file in (FOLDER / MAPS["twin-ridge"], PAGE / "twin-ridge.json"):  # the page fetches its own copy (tech N2)
+    for file in (FOLDER / YARDS["twin-ridge"], PAGE / "twin-ridge.json"):  # the page fetches its own copy (tech N2)
         file.write_text(text())

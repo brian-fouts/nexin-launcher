@@ -1,11 +1,19 @@
 // Nexin Siege: the map file as the page reads it (arcade-backend/arcade/games/siege_map.py). Fetched once from /siege/<id>.json.
-export const OPEN = 0, WALL = 1, LOW = 2, SILL = 3;
+export const OPEN = 0, WALL = 1, LOW = 2, SILL = 3, KERB = 4;
 
 export interface MapFile {
   id: string; name: string; size: number; landscape: number; cells: string;
   /** x, y, width, height */
   safe: number[][];
   mode: { kind: string };
+  /** x, y: cells that are wall in `cells` but only its 0.3 m foot: they stop feet and wheels, not sight or shots */
+  kerbs?: number[][];
+  /** what to draw: the floor of each cell (0 open ground, 1 grey, 2 olive, 3 rust, packed like `cells`) */
+  floors?: string;
+  /** kind, x, y of its north-west cell: the kit piece each low cover is */
+  props?: [string, number, number][];
+  /** middle and radius in metres, 1 as tall as a wall or 0 low: what is solid under it is the rock */
+  rocks?: [number, number, number, number][];
 }
 
 export class SiegeMap {
@@ -16,6 +24,7 @@ export class SiegeMap {
     const n = this.size = file.size, raw = atob(file.cells);
     this.cells = new Uint8Array(n * n);
     for (let i = 0; i < n * n; i++) this.cells[i] = (raw.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3;
+    for (const [x, y] of file.kerbs ?? []) this.cells[y * n + x] = KERB;
     this.haven = new Uint8Array(n * n);
     for (const [x, y, w, h] of file.safe) for (let j = y; j < y + h; j++) this.haven.fill(1, j * n + x, j * n + x + w);
   }

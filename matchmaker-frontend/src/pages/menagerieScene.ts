@@ -19,6 +19,7 @@ import { MARCH_LOOKS } from '../castle/marchClips'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './menagerieLevels'
 import type { SkimmerStage } from './menagerieSkimmer'
+import type { SiegeStage } from './siegeArtStage'
 import { Beast, type BeastLook } from './fangBeasts'
 import { LIE_FADE } from './fangBeastClips'
 import { PENDING_VIA, VIA_FALLBACK_S } from './animGraph'
@@ -166,6 +167,7 @@ export class MenagerieScene {
     this.titled = !!c.titles
     if (this.orbitFrozen) this.frozen = this.orbitFrozen = false // leaving a reported frame: the next pick plays
     if (c.vehicle === 'skimmer') return this.showSkimmer(token, c.skimmer ?? 'eye')
+    if (c.vehicle === 'siege') return this.showSiege(token, c.siege ?? 'soldier', quality === 'low')
     this.closeSkimmer()
     const start = new THREE.Vector3(CIRCLE, 0, 0)
     const side = this.levels && hasLevels(c)
@@ -284,11 +286,19 @@ export class MenagerieScene {
 
   /** Skimmer Skirmish's art is 2D (the game's own canvas code, menagerieSkimmer.ts): it replaces the 3D view, so the
    *  page keeps exactly one canvas (art-motion.py films `.mng-view canvas`). */
-  private skimmer: SkimmerStage | null = null
+  private skimmer: SkimmerStage | SiegeStage | null = null
   private async showSkimmer(token: number, view: 'eye' | 'geo' | 'platform' | 'power') {
     const { SkimmerStage } = await import('./menagerieSkimmer')
     const st = new SkimmerStage(this.host, view, this.skimmerTeam, () => this.clock.ms())
-    await st.load()
+    return this.openStage(token, st, view === 'platform' ? 'idle' : 'move')
+  }
+  /** Nexin Siege's own stage: its game camera and light (siegeArtStage.ts). */
+  private async showSiege(token: number, view: 'soldier' | 'room', far: boolean) {
+    const { SiegeStage } = await import('./siegeArtStage')
+    return this.openStage(token, new SiegeStage(this.host, view, far, () => this.clock.ms()), view === 'room' ? 'tour' : 'strafe')
+  }
+  private async openStage(token: number, st: SkimmerStage | SiegeStage, gait: string) {
+    try { await st.load() } catch (e) { st.dispose(); throw e }
     if (token !== this.token) { st.dispose(); return null }
     this.closeSkimmer()
     this.dropActor(); this.animal = null
@@ -298,7 +308,7 @@ export class MenagerieScene {
     cancelAnimationFrame(this.raf)
     this.skimmer = st
     st.onState = () => this.emit()
-    st.setGait(view === 'platform' ? 'idle' : 'move')
+    st.setGait(gait)
     return st.actor()
   }
   private closeSkimmer() {

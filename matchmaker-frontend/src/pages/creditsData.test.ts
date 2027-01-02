@@ -24,6 +24,10 @@ describe('credits', () => {
     expect(een.some((c) => c.what.includes('een_call') && c.url.endsWith('File:Nl-een-tweecombinatie.ogg') && c.license.startsWith('CC0'))).toBe(true)
     expect(all.some((c) => c.what.includes('Says One'))).toBe(false) // the English "one" (owner 7a98f1dd)
   })
+  it('credits every source of Nexin Siege\'s soldier and base (docs/art/nexin-siege.md, step 1)', () => {
+    const s = all.filter((c) => c.usedIn.includes('Nexin Siege')).map((c) => c.what + ' ' + c.url).join('\n')
+    for (const n of ['metal_plate_02', 'DiamondPlate008C', 'PaintedMetal006', 'rocky_trail', 'mixamo.com']) expect(s).toContain(n)
+  })
   it('every entry says what, who, where from, license and where it is used', () => {
     for (const c of all) {
       expect(c.what && c.by && c.license && c.usedIn).toBeTruthy()

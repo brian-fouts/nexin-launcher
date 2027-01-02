@@ -24,6 +24,12 @@ GAMES = Path(siege.__file__).parent
 PAGE = Path(__file__).resolve().parents[3] / "arcade-frontend"
 
 
+@pytest.fixture(autouse=True)
+def the_yard(monkeypatch):
+    """The engine is tested on its own small layout, so that changing the map people play breaks nothing here (that one: test_siege_basin.py)."""
+    monkeypatch.setattr(siege_map, "DEFAULT", "twin-ridge")
+
+
 def game(n=2, seed=1, **settings):
     """n soldiers, each alone in a team, standing far from each other in the safe areas."""
     g = Game(settings, random.Random(seed))
@@ -51,7 +57,7 @@ def hold(g, pid, keys, a, steps=1):
 
 # ------------------------------------------------------------------ the map file (M1, M4, M5)
 def test_the_map_file_is_what_its_script_makes_and_the_page_has_the_same():
-    raw = (GAMES / siege_map.MAPS["twin-ridge"]).read_text()
+    raw = (GAMES / siege_map.YARDS["twin-ridge"]).read_text()
     assert raw == siege_map_make.text()
     if PAGE.exists():  # CI sees only this folder
         assert (PAGE / "public/siege/twin-ridge.json").read_text() == raw

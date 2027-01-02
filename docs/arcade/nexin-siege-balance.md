@@ -302,3 +302,41 @@ Duel value: `(hit chance x damage per second x share let through / health)` of t
 6. Building, repairing and healing between friends earn nothing without enemy damage, beyond the finish pay, which is less than the price.
 7. First 20 matches with people: median life 60 to 100 s; each class 10 to 35% of play time; average hold 15 to 20 s; median match 8 to 15 min; no
    class or gun makes over 35% of kills; income per class within 25% of the average.
+
+## 15. Map review: Cinder Basin (game-designer, 2027-01-02)
+Path lengths, reaches and sight lines only; nothing was played. Cells are map cells (x, y). "Ways in" are doorways a start rifle can use.
+
+**Verdict: the layout passes. The first playable fails on one setting: the flag's 90 s lock (change 1).** Change 2 is needed before the sniper (step 6)
+and is cheap now. Both were tried on a scratch copy: no map problems, all 44 tests in `test_siege_basin.py` pass.
+
+**Changes for the level-designer** (`siege_map_basin.py`, then make the map again)
+
+| # | Change | Why |
+|---|---|---|
+| 1 | `"unlock_s": 90` to `20`, in Cinder Basin's own mode settings. Back to 90 when the shop ships (step 4) | The 90 s are for shopping, and the first playable has no shop. The centre is 6.6 s away, so everyone would stand there for 83 s with nothing to win. At 20 s the earliest win is 1:20 |
+| 2 | Keystone's north room: `("crates", 16, 3)` becomes `("crates", 15, 3), ("crates", 17, 3)`, so cells (48 to 51, 39) are low cover. South room: `("crates", 16, 24)` becomes `("crates", 15, 24), ("crates", 17, 24)`, cells (48 to 51, 60) | Ends the free lane below. You still see the flag's place through both doors |
+
+**The designer's doubts**
+
+| Doubt | Verdict |
+|---|---|
+| Signal House too open? | **No, keep it.** An average spot in its hall can be hit from 1.3 ways in, against 1.8 in Keystone and 2.0 in the Cistern. It is the hardest to close: three rifles can't watch all six ways in, as they can everywhere else. In return enemies come back a second later (5.0 s from the nearest safe area, the other outer bases 4.0 to 4.2) |
+| Straight line to the flag | **A free lane, and the north is worse than the south.** Columns 48 and 51 are open all the way. From the south a shot reaches the vault from 27 m; from the north from the full 35 m, out of Signal House's own hall at (48, 13). 145 cells outside Keystone can hit the vault. With change 2: none, longest shot 17.5 m. Not a problem for the heavy or any rifle: they reach 8 m up and down, so they must be inside |
+| Only low cover between Keystone and north, south | **Fine.** The gap is 12 m, 1.5 s of sprinting; a rifle needs 2.2 s with every shot hitting. Any cover is at most 5.6 m away, something tall 6.7 m (3.3 on average) |
+| Signal House's 6 m openings have no kerb | **Nothing to do.** The cells south of them, (45, 17) and (54, 17), are wall corners, and the kit already draws the 0.6 m kerb on their north side. Making them kerb cells fails the map check (walls touching only at a corner) |
+
+**The other questions**
+- **Holding Keystone: a real advantage, beatable.** Someone in a doorway is hit 31% of the time, a defender strafing in the hall 13%. Two rifles can watch all
+  five ways in, one at most three. Enemies need 16.6 s to come back, 2 to 3 s longer than to any outer base. Against it: five ways in, and only four
+  cells in the vault, (49 to 50, 51 to 52), that no doorway can hit, open at both ends. By section 9, without turrets, 1, 2, 3 and 10 defenders hold off at best 4, 7, 11 and 37.
+- **2 to 12 people: the map works, the 60 s don't for the smallest matches.** Nobody heals in the first playable. Alone against one equal enemy who returns
+  every 17 s, you must win three duels on one health bar: under 0.1%, and 10% if you hit twice as often. So a match of two nearly always runs to 20:00 and is decided on
+  time held. `30 + 3 x members` s (33 s alone) would leave one or two duels: 50% or 2%. That open decision matters from step 3, not step 8.
+- **Something to do after spawning: yes, once change 1 is in.** 4.0 to 5.0 s to an outer base, 6.6 s to the flag, and the flag is on everyone's map.
+- **Locking others out: no spot found.** One rifle covers at most one of a safe area's three exits, two of Keystone's four outer doors (from 6 cells only)
+  and three of the hall's five ways in. There are four safe areas.
+- **The workshop bases without vehicles: hardly matter with one flag.** Carrying it there takes about 7 s and enemies arrive 2.5 s sooner than in Keystone, so staying is better.
+  They cost nothing, since no way to the centre leads through them. They matter with 2 to 5 flags, and from step 7. No change.
+
+**Wait for real matches:** the hold time for small teams; whether the vault's four cells are too good once turrets come (step 5); whether the south-west corner of
+the Stacks (52 cells in all there that no doorway hits) becomes a hiding place; whether anyone goes to the outer bases with one flag; cover north and south of Keystone once the sniper exists.

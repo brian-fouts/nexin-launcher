@@ -49,7 +49,7 @@ tube or cross-hair overlay. The scoped soldier kneels with the long gun up, plai
 Textures repeat at true size, without a visible grid. Only screens, muzzle flashes, shots and fire give off light. Small floor marks may not look like a bullet or a grenade.
 
 ## Team colours
-**Recommended: two colours, seen from your own seat.** Your team is **blue `#58b4f0`**, everyone else **orange-red `#f2643c`**. With any number of teams no palette stays readable, and the only question in a fight is "mine or not". It is always the same pair, whoever you join.
+**Recommended: two colours, seen from your own seat.** Your team is **blue `#58b4f0`**, everyone else **orange `#ff834e`**. With any number of teams no palette stays readable, and the only question in a fight is "mine or not". It is always the same pair, whoever you join.
 - **Where:** helmet top, both shoulder plates and a band across the pack: 30 to 40% of what the camera sees of a soldier, from every heading. Painted armour, never a ring, outline, disc or glow.
 - **Also on** turrets, sensors, barricades and the car (roof panel), and in names, map dots and the log's swatches.
 - **Not by colour alone:** own team paint is **solid**, enemy paint has **two dark bars** across helmet and shoulders. Own names have health behind them; enemy names have none.
@@ -60,9 +60,9 @@ Textures repeat at true size, without a visible grid. Only screens, muzzle flash
 
 | Pair | Normal | Red / green / blue-blind | Light contrast |
 |---|---|---|---|
-| Own and enemy | 51 | 48 / 52 / 63 | 1.4: **in greyscale only the bars tell them apart** |
+| Own and enemy | 49 | 46 / 51 / 60 | 1.1: **in greyscale only the bars tell them apart**, so they never get thinner or go away at distance |
 | Own on the lightest floor / ground | 47 / 48 | 44 or more | 4.5 / 3.7 |
-| Enemy on the lightest floor / ground | 43 / 35 | 33 / 23 or more | 3.3 / 2.7 |
+| Enemy on the lightest floor / ground | 50 / 41 | 32 or more | 4.2 / 3.4 |
 | Bullet on the lightest floor / ground | 61 / 51 | 49 or more | 8.2 / 6.6 |
 | Plasma and own blue | 41 | 12 / **2** / 62 | 1.2: **the bolt's shape and white core must do the work** |
 
@@ -224,3 +224,14 @@ Judged from the **game camera**, at 1280 x 720 and 1920 x 1080, soldiers at **8 
 13. Walls join without gaps; no repeating grid; each of the five bases is known from one screenshot; the map edge never shows.
 14. Nothing over the play area but names and own-side health. HUD sizes as in the table, no text cut off, weight and count-down readable in one look.
 15. No ring, arrow, glow or effect that isn't in this guide. Sounds pass the bar in [sounds-game-start.md](sounds-game-start.md#how-not-thin-is-measured-every-new-file-in-pass-a-and-b).
+
+## Step 1 as built (artist, 2027-01-02)
+- **Second round, after the first review (2027-01-02).** Measured on the real model in every script: planted feet 0 cm of slide, gun within 2.1 degrees, chest never more than 95 degrees from the hips (past that the hips jump round and the feet step after), enemy contrast 3.4 on the sunlit floor and 3.3 on sunlit olive. `siegeSoldierModel.test.ts` repeats the foot, twist and death checks on the real model; it is skipped where the private model isn't present.
+- **Enemy paint is `#ff834e`** (was `#f2643c`) with two narrow bars per part. Corpses lose almost all paint colour within 0.8 s and lie still 1 s after the hit.
+- **Light:** sun 2.0 and sky 1.05 instead of 2.4 and 0.7, so open floor and wall shade are closer together.
+- **Soldier:** the second choice. There is no Sketchfab token in the project, so the Sci-Fi Soldier, AR-H470 and NASA console could not be fetched. He is a plain Mixamo body (Swat Guy: clothes and boots only) under our own armour; rifle and console are ours. Near 2,887 + 332 triangles with the rifle, far 790 + 88, 38 bones. The model and its paint mask are private art: `art/siege/soldier.glb`, `soldier-mask.png`.
+- **Walls come from the map's 1 m cells** (`siegeKitGeometry.ts`: wall, doorstep, low cover, floor kind). The drawn footprint is the whole cell, so you stop where the wall is drawn. To keep the 0.6 m kerb inside one cell, walls running east-west are 0.4 m thick instead of 0.6; north-south ones are 0.6.
+- **South of a doorway, a north-south wall starts with one metre of kerb** (0.3 m high); the tall wall and its post start after it. The cell stays a wall cell for walking and shots. Maps follow the same rule.
+- **Floor:** 30 loose plates on one sheet, laid and turned by the map itself, so no room repeats. Sunlit floor about `#383a3b`, in wall shade about `#1e2226`.
+- **Light:** the sun is behind the south faces, so a soft fill from the camera's side carries them to about `#565b5d`.
+- **Left for step 3:** drawing many far soldiers in one batch (F2), the clips for throw, heal, build, knife, climb in and sit at a gun, and the textures and rifle in the arcade build (every public file there is preloaded for all players).

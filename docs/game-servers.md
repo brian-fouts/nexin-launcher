@@ -63,8 +63,9 @@ nothing to do that is a quick check, and when two race on a new migration the lo
    `/p/` path; its port in `game-router/router.conf`; the router's and the autoscaler's network rules; the autoscaler's Role.
 4. A line in `fleets.json`. `infra/k8s/tests/test_k8s.sh` checks every fleet listed there, and that all fit on 2 Pis.
 
-The first deploy of a moved game ends its running games once, and for about two minutes the autoscaler also starts a few
-servers on the old version (they can't answer it, so they count as possibly full). It clears up by itself.
+The first deploy of a moved game ends its running games once. Another session's deploy can apply the new manifests before
+the new image is built (2027-01-02): servers that answer 404 on `/internal/load` are the old version, and the autoscaler
+keeps such a game at one server until the new version answers.
 
 **Arcade:** one pod registers 12 games, and capacity is counted per game: it needs one count for the whole pod. Its 500m CPU
 request was set for a pod with many matches; measure one match first. Then the release files (`deploys.md`) can go.
