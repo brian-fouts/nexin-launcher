@@ -47,7 +47,7 @@ def _record() -> dict:
         if step % 2 == 0:
             u = json.loads(g.view_text(v, step == 2))
             v.confirm(u["u"])
-            out["updates"].append({k: u[k] for k in ("s", "z", "q", "f", "m", "p") if k in u})
+            out["updates"].append({k: u[k] for k in ("s", "n", "q", "f", "m", "p") if k in u})
     for b in m.mouths:
         b.hp, b.alive = 0.0, False
         b.changed()

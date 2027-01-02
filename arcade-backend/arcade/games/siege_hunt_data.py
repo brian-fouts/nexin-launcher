@@ -77,6 +77,7 @@ class Stage:
     time: float  # s it lasts, or is meant to (a push and a surge)
     fight: float = 0.0  # s of it that are fighting
     load: float = 0.0
+    load_few: float = 0.0  # the load below S 2, where somebody alone has to be at two sides; 0: the same
     g: float = 1.0  # what shopping, turrets and cars add to a soldier
     nest: str = ""
     health: float = 0.0  # of the nest, for each S; half of it counts in the budget
@@ -85,7 +86,7 @@ class Stage:
 
     def budget(self, s: float) -> float:
         """Health to shoot away in it, half of the nest's too."""
-        return self.load * E * self.fight * self.g * s
+        return (self.load_few if self.load_few and s < TWO_SIDES else self.load) * E * self.fight * self.g * s
 
     def creatures(self, s: float) -> float:
         """How many it sends."""
@@ -102,12 +103,12 @@ QUIET = Stage("quiet", "Quiet", 45)
 # So far (step H1, without push 2 before the second surge); the last stage there is ends the match with a win. Slingers are a fifth of both mixes from H2 on.
 MATCH = (
     Stage("ready", "Ready", 25),
-    Stage("push", "Push 1", 145, 135, 0.75, 1.0, "west", 1300),
+    Stage("push", "Push 1", 145, 135, 0.75, nest="west", health=1300),
     Stage("dig", "Surge 1", 15, holes=(("west", 0), ("north", TWO_SIDES))),
-    Stage("surge", "Surge 1", 60, 60, 0.59, 1.1, holes=(("west", 0), ("north", TWO_SIDES))),
+    Stage("surge", "Surge 1", 60, 60, 0.59, g=1.1, holes=(("west", 0), ("north", TWO_SIDES))),
     QUIET,
     Stage("dig", "Surge 2", 15, holes=(("west", 0), ("north", 0), ("east", TWO_SIDES))),
-    Stage("surge", "Surge 2", 60, 60, 0.68, 1.25, holes=(("west", 0), ("north", 0), ("east", TWO_SIDES))),
+    Stage("surge", "Surge 2", 60, 60, 0.68, g=1.25, load_few=0.54, holes=(("west", 0), ("north", 0), ("east", TWO_SIDES))),
 )
 
 

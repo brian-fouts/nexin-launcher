@@ -4,7 +4,7 @@
 
 - **Owner:** "i want the other modes available through the map selector"; "start with twin peaks, and then move onto bug hunt"; no approvals or questions while away.
 - **Everything below is *default*** and stands until the owner says otherwise. **(assumed)** = a guess the first playtest replaces. By formula only, nothing simulated.
-- **About the original** we know only that its Bug Hunt was co-op, people against AI aliens. Creatures, names, map and rules here are our own. "Bug Hunt" is the working name in docs; the selector shows **"The Diggings (co-op, 1 to 24)"**.
+- **About the original** we know only that its Bug Hunt was co-op, people against AI aliens. Creatures, names, map and rules here are our own. "Bug Hunt" is the working name in docs; the selector shows **"The Diggings (co-op, 1 to 12)"**.
 - **Changed 2027-01-02:** everybody runs 25% slower (owner: "move speed is too fast") and ammo is bought (owner: "ballistic has ammo that you have to purchase"). So creatures move at 75%, five warnings are longer, pushes get 10 s more for
   the walk, and every nest has an **ammo crate** (section 9). Times to get clear are worked out again with the soldiers' real top speeds.
 
@@ -363,11 +363,12 @@ Start after the first map's step 7 at the earliest, by default after step 10. Ea
 | 19 | How many creature sounds at once | four voices, nearest first, and two for what comes out of the ground |
 | 20 | How to play, on the loading card | the map has its own, and it says nothing of what comes after H1 |
 
-| 21 | How H1 ends | after surge 1 a quiet of 45 s and surge 2: load 0.68, g 1.25, Scuttlers only (31 per S), from all three holes, alone from west and north. Push 2 comes between them with H3 |
+| 21 | How H1 ends | after surge 1 a quiet of 45 s and surge 2: load 0.68 (**0.54 below S 2**: 19 Scuttlers for somebody alone, who has two sides to hold), g 1.25, Scuttlers only (31 per S), from all three holes, alone from west and north. Push 2 comes between them with H3 |
 | 22 | Large squads in a surge of one kind | no more creatures from S 12.7 on (297 in surge 1, 389 in surge 2), each pays S / 12.7 times as much. With a second kind (H2) the heavier mix of section 6 takes over |
 | 23 | The tip after losing | "Try a turret" only if somebody was within 14 m of the generator for half of the surge; else "Be at the generator when the ground shakes" |
 | 24 | The result | covers the picture 2 s after the end, so that the generator is seen breaking |
 | 25 | How many people | 1 to 12 through the launcher until H2 |
+| 26 | Ammo in the camp | stepping into the camp's safe area fills up your ammo by itself, as a crate does, unless you switched "Buy ammo when I come back" off; the flag map's safe areas don't |
 
 **Going to change:** the owner wants a dropship outside the play area for starting, coming back, class and shop, and ammo packs made by engineers from minerals (2027-01-02). The game-designer writes the brief. H1's camp and crates stay until then.
 

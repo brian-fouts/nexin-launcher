@@ -233,7 +233,7 @@ class Game(BaseGame):
     def _resupply(self):
         """Who wants ammo bought for him gets it there by himself, while he isn't shooting: as soon as a whole magazine is missing."""
         for s in self.soldiers.values():
-            if s.pack.auto and s.firing <= 0 and s.reload <= 0 and self._supplied(s):
+            if s.pack.auto and s.firing <= 0 and s.reload <= 0 and (self._supplied(s) or self.mode.CAMP_FILLS and s.alive and self.map.is_haven(s.x, s.y)):
                 s.stow()
                 if s.pack.lacks():
                     self.shop(s, "fill", None)

@@ -73,6 +73,7 @@ lair = functools.lru_cache(maxsize=4)(Lair)
 
 class Hunt(Mode):
     kind = "hunt"
+    CAMP_FILLS = True
     lay = staticmethod(laid)
     stages = H.MATCH
 

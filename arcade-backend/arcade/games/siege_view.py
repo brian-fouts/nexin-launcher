@@ -17,7 +17,7 @@ hidden things up is numbered per viewer: shots, turrets and updates, so nothing 
       64 (an enemy) only a sensor of yours finds him: as with one who turned invisible, he is gone from the page at once when he is told of no more
   e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen.
       An invisible one isn't here, nor in anything else of this (V5), unless a sensor of your side finds him: then as anybody else
-  z   creatures in view: [a number, x, y (cm), facing (1/100 rad), 8 x its kind + what it does]: 0 on its feet, 1 climbing out of a hole, 2 standing still
+  n   creatures in view: [a number, x, y (cm), facing (1/100 rad), 8 x its kind + what it does]: 0 on its feet, 1 climbing out of a hole, 2 standing still
       before a strike, 3 striking, 4 getting its feet back, 5 gnawing at something built. The numbers are drawn at random, so they don't tell how many there are
   h   a shimmer close before you: [a number, new each time, x, y to half a metre, how strong: 1 to 3]. Nothing tells who it is, or that it was there before
   b   shots that just came into view, once: [id, x, y, vx, vy (cm), weapon, bounces left, steps it crosses low cover, steps left, your side's];
@@ -180,7 +180,7 @@ class Views:
             wild, foes = [q for q in foes if q[0] not in own], [q for q in foes if q[0] in own]
             if wild:
                 wild.sort()
-                out.append(f',"z":[{",".join([r for _, r in wild])}]')
+                out.append(f',"n":[{",".join([r for _, r in wild])}]')
         if foes:
             foes.sort()
             out.append(f',"e":[{",".join([r for _, r in foes])}]')

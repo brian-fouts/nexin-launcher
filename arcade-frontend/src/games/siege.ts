@@ -101,7 +101,7 @@ export default function siege(c: GameCtx): GameClient {
     }
     if (me.alive) fog!.stand(me.s.x, me.s.y);
     const seen = (x: number, y: number): boolean => me.alive && Math.abs(x - me.s.x - lens.x) < view.half && Math.abs(y - me.s.y - lens.y) < H / 2 / view.px / SIN && fog!.sees(x, y);
-    O.told(g.s, g.t, g.e, seen); hunt?.beasts.told(g.s, g.z, seen); for (const i of cars!.look(seen)) S.uncar(`c${i}`);
+    O.told(g.s, g.t, g.e, seen); hunt?.beasts.told(g.s, g.n, seen); for (const i of cars!.look(seen)) S.uncar(`c${i}`);
     for (const [i, x, y, strength] of g.h ?? []) { S.shimmer(`h${i}`, x / 100, y / 100, strength); perf.shimmers++; } // somebody invisible, close by: no more than that
     for (const i of g.x ?? []) { const f = F.list.find((q) => q.id === i && q.w.energy); if (f) { S.burst(f.q.x, f.q.y, f.q.vx, f.q.vy, energy(f.w.n)); sounds.lands(energy(f.w.n), f.q.x, f.q.y); } }
     const shooters = new Set<string>();

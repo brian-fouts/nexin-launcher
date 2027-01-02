@@ -37,7 +37,9 @@ class GameSpec:
 
 
 # Nexin Siege's co-op map: only with SIEGE_HUNT=1 in the environment until its page is there (docs/tech/nexin-siege.md, "Bug Hunt H1 as built")
-_HUNT_MAPS = ["The Diggings (co-op, 1 to 12)"] if siege_map.HUNT else []
+SIEGE_PEOPLE = (1, 12)  # what the lobby lets in, on either map
+HUNT_MAP = f"The Diggings (co-op, {SIEGE_PEOPLE[0]} to {SIEGE_PEOPLE[1]})"
+_HUNT_MAPS = [HUNT_MAP] if siege_map.HUNT else []
 _MAP_HELP = {"help": "Cinder Basin: teams fight each other over flags.\nThe Diggings: everybody is on one side against creatures. Destroy their nest, then keep them off your generator."} if _HUNT_MAPS else {}
 _FLAGS_ONLY = " Not for The Diggings." if _HUNT_MAPS else ""
 _HUNT_BOTS = [{"key": "bots", "type": "choice", "label": "Bots in The Diggings", "choices": ["auto", *map(str, range(13))], "default": "auto",
@@ -201,7 +203,7 @@ GAMES = {g.slug: g for g in [
              lobby={"teams": ["Players"], "seats": 16, "bots": "none"}, roster_locked=False, roster="unlocked"),
     # 2027-01-02 (docs/arcade/nexin-siege.md, plan step 3): any number of teams fight over the flag. A squad of the lobby is a team; who
     # comes during the match plays alone; bots come by themselves, in teams of their own (games/siege.py _fill)
-    GameSpec("nexin-siege", "Nexin Siege", "siege", (1, 12), [
+    GameSpec("nexin-siege", "Nexin Siege", "siege", SIEGE_PEOPLE, [
         {"key": "map", "type": "choice", "label": "Map", "choices": ["Cinder Basin", *_HUNT_MAPS], "default": "Cinder Basin", **_MAP_HELP},
         {"key": "flags", "type": "number", "label": "Flags", "min": 1, "max": 5, "default": 1,
          "help": "Hold every flag at once to win. More flags are harder to hold." + _FLAGS_ONLY},

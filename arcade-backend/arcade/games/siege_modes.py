@@ -20,6 +20,7 @@ CLEAR = 2.0  # m from a safe area to the nearest flag on the ground: nobody insi
 class Mode:
     kind = ""
     bounties = False  # whether a streak of kills puts a price on a soldier's head
+    CAMP_FILLS = False  # whether who steps into a safe area gets his ammo by himself, as at a crate
 
     def __init__(self, game, cfg: dict, settings: dict):
         self.game, self.cfg = game, cfg

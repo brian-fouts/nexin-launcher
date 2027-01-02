@@ -9,7 +9,7 @@ import { KERB, SiegeMap, type MapFile } from "./siegeMapLogic";
 import { DT } from "./siegeMoveLogic";
 
 const file = JSON.parse(readFileSync(new URL("../../public/siege/the-diggings.json", import.meta.url), "utf8")) as MapFile, rules = huntRules(rec.rules)!;
-const updates = rec.updates as { s: number; z?: number[][]; q?: number[][]; f?: any[][] }[], really = rec.really as unknown as Record<string, number[][]>;
+const updates = rec.updates as { s: number; n?: number[][]; q?: number[][]; f?: any[][] }[], really = rec.really as unknown as Record<string, number[][]>;
 const st = (i: number) => stageOf(rec.stages[i], rules, file);
 
 describe("Bug Hunt, as the server tells it", () => {
@@ -28,7 +28,7 @@ describe("Bug Hunt, as the server tells it", () => {
     const say = (i: number, t: number) => stageLine(st(i), rules, file, t).text;
     expect([say(0, 20), say(1, 30), say(3, 30), say(4, 30), say(5, 12), say(6, 30)]).toEqual(["West nest in 5 s", "West nest: 0 of 3 holes shut", "West nest: 2 of 3 holes shut", "The core is open: destroy it", "Surge in 11 s: west", "Surge 1, west: 100% left"]);
     expect(stageLine(st(0), { ...rules, stages: rules.stages.map(([k, n]) => [k, n]) }, file, 20).text).toBe("Push 1 in 5 s"); // a server from before
-    const quiet = { ...st(6), at: 4, kind: QUIET, name: "Quiet", holes: [], ends: 900 }; expect(stageLine(quiet, rules, file, 10).text).toBe("Surge 2 in 20 s"); expect(huntHint(quiet, "Medic").text).toMatch(/Shop, build/);
+    const quiet = { ...st(6), at: 4, kind: QUIET, name: "Quiet", holes: [], ends: 900 }; expect(stageLine(quiet, rules, file, 10).text).toBe("Surge 2 in 20 s"); expect(huntHint(quiet, "Medic").text).toMatch(/Fill up in the camp/);
     const two = { ...st(6), holes: ["west", "north"], left: 100 }, all = { ...two, holes: ["west", "north", "east"] }; expect(stageLine(two, rules, file, 30).text).toBe("Surge 1, west and north: 100%"); expect(stageLine(all, rules, file, 30).text).toBe("Surge 1, all sides: 100%");
     for (let i = 0; i < 7; i++) { expect(say(i, 0).length).toBeLessThan(29); const h = huntHint(st(i), "Rifleman").text; expect(h.length).toBeGreaterThan(10); expect(h.length).toBeLessThan(50); expect(h).not.toMatch(/flag/i); }
   });
@@ -47,7 +47,7 @@ describe("Bug Hunt, as the server tells it", () => {
 /** Plays the recording at 60 pictures a second; updates come as they were sent. */
 const play = (each: (b: Beast[], t: number, all: Beasts) => void, seen = () => false): Beasts => {
   const m = new SiegeMap(file); lay(m, file); const b = new Beasts(m, new Places(file)); let i = 0;
-  for (let step = 2; step < 240; step++) { while (i < updates.length && updates[i].s <= step) { const u = updates[i++]; for (const f of u.f ?? []) if (f[0] === "dead") b.gone(f[3]); b.told(u.s, u.z, seen); } b.step(); for (const part of [0, 0.5]) each(b.shown(part), b.others.clock + part, b); }
+  for (let step = 2; step < 240; step++) { while (i < updates.length && updates[i].s <= step) { const u = updates[i++]; for (const f of u.f ?? []) if (f[0] === "dead") b.gone(f[3]); b.told(u.s, u.n, seen); } b.step(); for (const part of [0, 0.5]) each(b.shown(part), b.others.clock + part, b); }
   return b;
 };
 describe("the creatures, as they are shown", () => {

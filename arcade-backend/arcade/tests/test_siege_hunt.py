@@ -81,7 +81,13 @@ def calm(g, kind="push"):
 
 
 def told(g, pid, v=None):
-    return json.loads(g.view_text(v or Viewer(pid), True))
+    return json.loads(g.view_text(v or Viewer(pid), True), object_pairs_hook=once)
+
+
+def once(pairs):
+    """An update is written by hand: no key may stand in it twice, or the page loses one of the two."""
+    assert len({k for k, _ in pairs}) == len(pairs), [k for k, _ in pairs]
+    return dict(pairs)
 
 
 # ------------------------------------------------------------------ the numbers (sections 3, 5, 6, 13)
@@ -103,7 +109,7 @@ def test_how_much_comes():
         assert loads == sorted(loads) and loads[-1] <= 0.85
     assert [q.time for q in H.MATCH] == [25, 145, 15, 60, 45, 15, 60]
     second = H.MATCH[6]
-    assert second.creatures(1) == pytest.approx(30.6, abs=0.1) and (second.load, second.g) == (0.68, 1.25)
+    assert (second.load, second.load_few, second.g) == (0.68, 0.54, 1.25) and round(second.creatures(0.8)) == 19 and second.creatures(2) == pytest.approx(61.2, abs=0.1)
 
 
 def test_a_surge_of_one_kind_stops_growing_and_pays_the_same():
@@ -1032,6 +1038,18 @@ def test_an_ammo_crate_sells_ammo_and_nothing_else():
     assert s.spare == 120
 
 
+def test_the_camp_fills_up_your_ammo_by_itself():
+    g = game()
+    s, (x, y) = g.soldiers["p1"], g.map.starts[0][:2]
+    assert g.map.is_haven(x, y)
+    for auto, spare, left in ((False, 0, 400), (True, 120, 360)):
+        s.pack.auto = auto
+        put(g, "p1", x, y)
+        s.ammo, s.spare, s.pack.money = 30, 0, 400
+        run(g, 1)
+        assert (s.spare, s.pack.money) == (spare, pytest.approx(left, abs=3))
+
+
 def test_a_crate_is_no_way_to_shoot_without_reloading():
     g = game()
     s, (x, y) = g.soldiers["p1"], g.map.middles["west crate"]
@@ -1064,13 +1082,12 @@ def test_a_creature_is_told_while_it_is_seen():
     c._walk = c._think = lambda f: None
     g.step(D.DT)
     u = told(g, "p1")
-    assert u["z"] == [[c.n, 1450, 4150, 50, 8 * SCUTTLER.n]] and "e" not in u and 1000 <= c.n < 10_000
-    assert u["rows"] if "rows" in u else True
+    assert u["n"] == [[c.n, 1450, 4150, 50, 8 * SCUTTLER.n]] and "e" not in u and 1000 <= c.n < 10_000
     q = {r[1]: r for r in u["q"]}
     assert set(q) >= {20, 21} and q[20][5:] == [1, 100, 100] and q[21][5:] == [0, 100, 100]  # the generator: known wherever it is
     put(g, "p1", 50, 76)
     g.step(D.DT)
-    assert "z" not in told(g, "p1")
+    assert "n" not in told(g, "p1")
 
 
 def test_its_core_shows_as_closed_then_open_then_broken():
@@ -1240,3 +1257,10 @@ def test_no_corner_of_the_map_holds_them():
         cells = sorted((c for c in range(n * n) if G.room[c] and reached[c]), key=lambda c: math.dist((c % n, c // n), (cx, cy)))
         wild += [creature(g, c % n + 0.5, c // n + 0.5, raids=True) for c in cells[:40:20]]
     assert run(g, 45, lambda: all(math.dist((c.x, c.y), (m.generator.x, m.generator.y)) < 6 for c in wild)), [(c.x, c.y) for c in wild]
+
+
+def test_the_form_says_how_many_the_lobby_lets_in():
+    from arcade.catalog import GAMES, HUNT_MAP
+    low, high = GAMES["nexin-siege"].players
+    assert HUNT_MAP == f"The Diggings (co-op, {low} to {high})" and high == GAMES["nexin-siege"].lobby["seats"]
+    assert Game({"map": HUNT_MAP}, random.Random(1)).map.name == game(1).map.name

@@ -284,6 +284,8 @@ Every step: the other arcade games' tests stay green, no new library or AWS reso
 ## Bug Hunt H1 as built: the server (2027-01-02)
 Rules and numbers: [nexin-siege-bug-hunt.md](../arcade/nexin-siege-bug-hunt.md). **Nobody can pick it yet:** the launcher's form offers "The Diggings" and its "bots" (auto, 0 to 12) only if the server has `SIEGE_HUNT=1`
 in its environment (`siege_map.HUNT`). The page is there ("The page, as built" below); take the switch out when the reviews have passed.
+  **How it is switched on: in two deploys.** First page and server with the switch off; `SIEGE_HUNT=1` in `infra/k8s/arcade/arcade-backend.title.yaml` only in a later one, when nobody has an old page open any more: an old page can't
+  read this mode. Creatures are `n` in an update, flung shots `z` (step 6c); no key may stand in an update twice (`once` in test_siege_hunt.py).
 - **Files:** `siege_hunt_data.py` numbers; `siege_hunt.py` the mode (stages, nests, packs, strength, pay); `siege_creatures.py` creatures. The engine only got hooks in `siege_modes.Mode`, which the flag mode leaves empty, and no soldier rule knows
   what a creature is. Another stage is another line in `siege_hunt_data.MATCH`, another creature another `Kind`.
 - **Ways:** to the generator and back home creatures walk down a table made once per map. Anything else, and ways round something built, is searched for a bit at a time: 200 cells a step for all of them together (C3 allows 400). A built cell

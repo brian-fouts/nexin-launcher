@@ -176,7 +176,7 @@ export function stageLine(s: Stage, rules: HuntRules, f: MapFile, t: number): Li
 /** The status box while you have nothing else to do: what to do now. */
 export function huntHint(s: Stage | null, cls: string): { title: string; text: string } {
   const text = !s ? "" : s.kind === PUSH ? (s.open ? "Shoot the core of the nest until it breaks" : "Shoot the holes that the creatures climb out of")
-    : s.kind === DIG ? "Go back to the generator. It must not break" : s.kind === SURGE ? "Keep the creatures off the generator" : s.kind === QUIET ? "More will come. Shop, build and repair now" : "Get ready. The generator must not break";
+    : s.kind === DIG ? "Go back to the generator. It must not break" : s.kind === SURGE ? "Keep the creatures off the generator" : s.kind === QUIET ? "Fill up in the camp, then back to the generator" : "Get ready. The generator must not break";
   return { title: cls, text };
 }
 /** Somebody that a creature killed, as the log tells it. */
