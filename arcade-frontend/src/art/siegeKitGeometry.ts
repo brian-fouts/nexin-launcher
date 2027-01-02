@@ -374,8 +374,8 @@ export function boulder(kit: Kit, x: number, z: number, reach: (a: number) => nu
 }
 
 /** A cracked boulder: a ball cut flat by a few planes, sunk in the ground, lighter than the dirt. */
-export function rock(kit: Kit, x: number, z: number, r: number, seed: number): void {
-  let [v, f] = ball(2)
+export function rock(kit: Kit, x: number, z: number, r: number, seed: number, steps = 2): void {
+  let [v, f] = ball(steps)
   const cuts = Array.from({ length: 9 }, (_, i) => { const a = rnd(seed, i, 1) * 6.283, y = rnd(seed, i, 2) * 1.3 - 0.25; return { n: unit([Math.cos(a), y, Math.sin(a)]), d: 0.62 + rnd(seed, i, 3) * 0.3 } })
   const sx = 0.85 + rnd(seed, 1) * 0.5, sz = 0.8 + rnd(seed, 2) * 0.45, sy = 0.62 + rnd(seed, 3) * 0.3, yaw = rnd(seed, 4) * 6.283, c = Math.cos(yaw), s = Math.sin(yaw)
   v = v.map((p, i) => { let k = 1; for (const q of cuts) { const o = p[0] * q.n[0] + p[1] * q.n[1] + p[2] * q.n[2]; if (o * k > q.d) k = q.d / o } k *= r * (0.97 + rnd(seed, i, 7) * 0.06); const a = p[0] * k * sx, b = p[2] * k * sz; return [x + a * c + b * s, p[1] * k * sy + r * 0.12, z - a * s + b * c] })

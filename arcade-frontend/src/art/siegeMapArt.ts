@@ -73,6 +73,9 @@ export function planOf(f: MapPicture, m = new SiegeMap(f), rocks = rockCells(f, 
 
 // ---- boulders
 
+/** A map past this size holds five times the stones, and its file a budget of triangles (docs: "The larger map"): only the big
+ *  ones are cut from the fine ball there, and the ground's light and dark lies on a 5 m grid. Maps up to it are drawn as they always were. */
+export const PLAIN_STONES = 120;
 /** how high a boulder stands: a tall one is a wall, a low one is cover */
 export const ROCK_H = [COVER_H, 2.3] as const;
 function boulders(kit: Kit, f: MapPicture, m: SiegeMap, cells: Map<number, number>): void {
@@ -81,7 +84,7 @@ function boulders(kit: Kit, f: MapPicture, m: SiegeMap, cells: Map<number, numbe
     const way = Array.from({ length: N }, (_, k) => { const a = (k / N) * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a); let d = 0; while (d < r * 1.3) { const x = Math.floor(cx + c * (d + 0.05)), z = Math.floor(cz + s * (d + 0.05)); if (x >= 0 && z >= 0 && x < n && z < n && !cells.has(z * n + x)) break; d += 0.05; } return d; });
     // rounded, but never more than a hand's breadth outside its cells
     const soft = way.map((d, k) => Math.min(d + 0.12, (way[(k + N - 1) % N] + 2 * d + way[(k + 1) % N]) / 4 + 0.05));
-    boulder(kit, cx, cz, (a) => { const k = ((a / (2 * Math.PI)) * N + 2 * N) % N, j = Math.floor(k); return soft[j % N] + (soft[(j + 1) % N] - soft[j % N]) * (k - j); }, tall ? ROCK_H[1] : ROCK_H[0] * 1.8, i * 7 + 3, r > 1 || !tall ? 2 : 1, tall ? 0 : ROCK_H[0]);
+    boulder(kit, cx, cz, (a) => { const k = ((a / (2 * Math.PI)) * N + 2 * N) % N, j = Math.floor(k); return soft[j % N] + (soft[(j + 1) % N] - soft[j % N]) * (k - j); }, tall ? ROCK_H[1] : ROCK_H[0] * 1.8, i * 7 + 3, (n > PLAIN_STONES ? tall && r > 2.2 : r > 1 || !tall) ? 2 : 1, tall ? 0 : ROCK_H[0]);
   });
 }
 
@@ -103,7 +106,7 @@ function soft(x: number, z: number, c: number): number {
 /** m: how much further a scope looks past the edge (siegeArtScope.ts) */
 const FAR = SCOPE_M;
 function terrain(kit: Kit, n: number, out: number): void {
-  const st = 2.5, a0 = -Math.ceil(out / st) * st, a1 = n - a0, g = kit.ground, e = 0.3;
+  const st = n > PLAIN_STONES ? 5 : 2.5, a0 = -Math.ceil(out / st) * st, a1 = n - a0, g = kit.ground, e = 0.3;
   // no texture ever shows its edge: slow light and dark on three scales, dust where many feet went
   const tone = (x: number, z: number): RGB => { const k = 0.78 + 0.2 * soft(x, z, 13) + 0.16 * soft(x, z, 5) + 0.1 * soft(x, z, 31), w = 0.97 + 0.07 * soft(x + 400, z, 17); return [k * w, k, k * (1.99 - w)]; };
   for (let z = a0; z < a1; z += st) for (let x = a0; x < a1; x += st) {
@@ -123,7 +126,7 @@ function terrain(kit: Kit, n: number, out: number): void {
     const near = i < 330, lo = near ? b0 : a0, w = near ? b1 - b0 : a1 - a0, x = lo + rnd(i, 1, 60) * w, z = lo + rnd(i, 2, 60) * w, d = Math.hypot(Math.max(-x, 0, x - n), Math.max(-z, 0, z - n));
     if (d < 4 || (!near && x > b0 && x < b1 && z > b0 && z < b1)) continue;
     const r = 0.7 + rnd(i, 3, 60) * 2.2;
-    const k = newKit(); rock(k, 0, 0, r, 3000 + i);
+    const k = newKit(); rock(k, 0, 0, r, 3000 + i, n > PLAIN_STONES ? 1 : 2);
     const y = land(x, z, n) - 0.15, p = k.ground.pos; // the kit's boulder, lifted onto the slope
     for (let j = 0; j < p.length; j += 3) g.pos.push(p[j] + x, p[j + 1] + y, p[j + 2] + z);
     for (const q of ["nor", "uv", "col"] as const) for (const v of k.ground[q]) g[q].push(v);

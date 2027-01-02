@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { KERB, LOW, OPEN, SILL, SiegeMap, WALL } from "../games/siegeMapLogic";
 import { heights, type Kit } from "./siegeKitGeometry";
-import { buildMap, land, landmarks, mastsOf, planOf, rockCells, type MapPicture } from "./siegeMapArt";
+import { buildMap, land, landmarks, mastsOf, planOf, PLAIN_STONES, rockCells, type MapPicture } from "./siegeMapArt";
 
 const S = 5; // heights are read every 0.2 m
 let f: MapPicture, m: SiegeMap, kit: Kit, H: Float32Array, n = 0;
@@ -81,4 +81,17 @@ describe("Cinder Basin as drawn", () => {
     for (const a of [-1, 1]) { const p = kit.ground.pos; let far = 0; for (let i = 0; i < p.length; i += 3) far = Math.max(far, a * p[i]); expect(far).toBeGreaterThanOrEqual(a > 0 ? n + f.landscape : f.landscape); }
     expect(Object.values(kit).reduce((s, g) => s + g.tris, 0)).toBeLessThan(190_000);
   });
+});
+
+describe("a map past the plain-stones size", () => {
+  const field = (size: number): MapPicture => {
+    const cells = new Uint8Array(size * size), rocks: [number, number, number, number][] = [];
+    for (let z = 10; z < size - 10; z += 10) for (let x = 10; x < size - 10; x += 10) { const tall = (x / 10 + z / 10) % 2; rocks.push([x, z, tall ? 2.5 : 1.1, tall]); for (const [i, j] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) cells[(z + j) * size + x + i] = tall ? WALL : LOW; }
+    const pack = (a: Uint8Array) => { let t = ""; for (let i = 0; i < a.length; i += 4) t += String.fromCharCode(a[i] | (a[i + 1] << 2) | (a[i + 2] << 4) | (a[i + 3] << 6)); return btoa(t); };
+    return { ...f, size, cells: pack(cells), kerbs: [], floors: btoa("\0".repeat((size * size) / 4)), props: [], rocks, bases: [], safe: [], places: [] };
+  };
+  const tris = (size: number) => Object.values(buildMap(field(size))).reduce((t, g) => t + g.tris, 0);
+  it("is cut from plainer stones on a coarser ground, so five times the land costs less than twice the triangles", () => {
+    expect(tris(200)).toBeLessThan(2 * tris(PLAIN_STONES - 20));
+  }, 120_000);
 });
