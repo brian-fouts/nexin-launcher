@@ -6,6 +6,7 @@ import { SiegeMap } from "./siegeMapLogic";
 import { FWD, LEFT, RIGHT, fly, loadFactor, move, type Body, type Shot } from "./siegeMoveLogic";
 
 const map = new SiegeMap(JSON.parse(readFileSync("public/siege/twin-ridge.json", "utf8")));
+const basin = new SiegeMap(JSON.parse(readFileSync("public/siege/cinder-basin.json", "utf8")));
 const near = (got: number[], want: number[]) => got.forEach((v, i) => expect(Math.abs(v - want[i])).toBeLessThan(3e-6));
 
 describe("Nexin Siege: the page moves as the server does", () => {
@@ -16,6 +17,22 @@ describe("Nexin Siege: the page moves as the server does", () => {
         move(map, s, k, run.faces[i], run.top, run.load, run.r);
         if (i % 10 === 9) near([s.x, s.y, s.vx, s.vy], run.at[(i - 9) / 10]);
       });
+    }
+  });
+  it("stops feet at a kerb and lets a shot over it, as the server does", () => {
+    expect(fixture.kerbs.length).toBeGreaterThan(4);
+    for (const run of fixture.kerbs) {
+      const s: Body = { x: run.start[0], y: run.start[1], vx: 0, vy: 0 }, edge = Math.floor(run.start[1]) + 1;
+      run.keys.forEach((k, i) => {
+        move(basin, s, k, run.faces[i], run.top, run.load, run.r);
+        if (i % 10 === 9) near([s.x, s.y, s.vx, s.vy], run.at[(i - 9) / 10]);
+        if (Math.floor(s.x) === Math.floor(run.start[0])) expect(s.y).toBeLessThanOrEqual(edge - run.r + 1e-6);
+      });
+      const q: Shot = { x: run.start[0], y: run.start[1], vx: 0, vy: 11, bounces: 0, over: 0 };
+      let flew = 0;
+      while (flew < 6 && fly(basin, q)) flew++;
+      expect([Math.round(q.y * 1e6) / 1e6, flew]).toEqual(run.shot);
+      expect(q.y).toBeGreaterThan(edge + 0.9); // over the kerb
     }
   });
   it("reproduces every recorded shot, bounces included", () => {

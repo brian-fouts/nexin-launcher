@@ -154,7 +154,7 @@ def q(values, p):
 
 
 async def crowd(first, count, args):
-    m = siege_map.load()
+    m = siege_map.load(args.map)
     players = [Player(first + i, args, m) for i in range(count)]
 
     async def later(i, p):
@@ -173,6 +173,7 @@ def main():
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8040)
     p.add_argument("--people", type=int, default=24)
+    p.add_argument("--map", default="cinder-basin", help="twin-ridge: the layout the engine is tested on")
     p.add_argument("--scene", choices=("base", "hall", "spread", "walkers"), default="base")
     p.add_argument("--procs", type=int, default=2)
     args = p.parse_args()

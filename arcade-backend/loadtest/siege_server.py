@@ -78,7 +78,7 @@ def open_hall(m) -> None:
     for y in range(b["y"] + 1, b["y"] + b["h"] - 1):
         cells[y * m.size + b["x"] + 1:y * m.size + b["x"] + b["w"] - 1] = bytes(b["w"] - 2)
     m.cells = bytes(cells)
-    m.free_feet = m._free(lambda i: m.cells[i] in (1, 2))
+    m.free_feet = m._free(lambda i: m.cells[i] in (1, 2, 4))
     m.free_shot = m._free(lambda i: m.cells[i] in (1, 2) or m.haven[i])
 
 
@@ -161,6 +161,7 @@ def main():
     p.add_argument("--people", type=int, default=24)
     p.add_argument("--bots", type=int, default=16)
     p.add_argument("--walkers", type=int, default=40)
+    p.add_argument("--map", default="cinder-basin", help="twin-ridge: the layout the engine is tested on")
     p.add_argument("--scene", choices=("base", "hall", "spread", "walkers"), default="base")
     p.add_argument("--team", type=int, default=6)
     p.add_argument("--seconds", type=float, default=60)
@@ -203,6 +204,7 @@ def main():
                 roster_locked=False)
     catalog.GAMES[spec.slug] = spec
     from arcade.games import siege_map
+    siege_map.DEFAULT = args.map
     if args.scene == "hall":
         open_hall(siege_map.load())
     siege_map.load()
@@ -242,7 +244,7 @@ def main():
             prof.dump_stats(args.profile)
         sizes.sort()
         people = len(r.humans_connected())
-        out = {"scene": args.scene, "people": people, "bots": len(game.bots), "others": len(f.bodies) - len(f.soldiers),
+        out = {"scene": args.scene, "map": args.map, "people": people, "bots": len(game.bots), "others": len(f.bodies) - len(f.soldiers),
                "seconds": round(took, 1), "steps_per_s": round((f.steps - steps) / took, 2), **{f"{k}_ms": v.ms() for k, v in rec.items()},
                "input_ms": inputs.ms(), "input_ms_per_step": round(1000 * sum(inputs.values) / max(1, f.steps - steps), 2),
                "cpu_cores": round(cpu / took, 3), "throttled_ms": (throttled() - held) // 1000,

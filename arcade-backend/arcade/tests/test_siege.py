@@ -250,6 +250,19 @@ def test_a_shot_bounces_as_often_as_its_weapon_says_and_stops_at_a_safe_area():
     assert s.x == pytest.approx(25, abs=0.01) and s.bounces == 3
 
 
+def test_a_kerb_stops_feet_but_not_shots_or_sight():
+    m = siege_map.load("cinder-basin")
+    i = m.cells.index(siege_map.KERB)
+    x, y, r = i % m.size + 0.5, i // m.size - 0.5, D.JOBS["rifleman"].r  # in the doorway, just north of it
+    s = body(x, y)
+    for _ in range(30):
+        siege_move.move(m, s, D.FWD, math.pi / 2, 6.0, 1.0, r)
+    assert s.x == pytest.approx(x) and s.y == pytest.approx(i // m.size - r)
+    shot = SimpleNamespace(x=x, y=y, vx=0.0, vy=11.0, bounces=0, over=0)
+    assert all(siege_move.fly(m, shot) for _ in range(3)) and shot.y > i // m.size
+    assert siege_sight.Sight(m).sees(x, y, x, y + 1)
+
+
 def test_a_shot_goes_over_low_cover_only_from_close_behind_it():
     m = siege_map.load()  # crates at x 47-48, y 47
     near = SimpleNamespace(x=46.5, y=47.5, vx=11.0, vy=0.0, bounces=0, over=5)

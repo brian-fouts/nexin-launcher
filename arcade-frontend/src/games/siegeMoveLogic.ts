@@ -1,6 +1,6 @@
 // Nexin Siege: one step of a soldier and one of a shot, exactly as the server takes them (arcade-backend/arcade/games/siege_move.py), so your
 // own soldier answers at once and a shot is sent only once. siegeMove.fixture.json holds runs both must reproduce.
-import { LOW, WALL, type SiegeMap } from "./siegeMapLogic";
+import { KERB, LOW, WALL, type SiegeMap } from "./siegeMapLogic";
 
 export const FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, FIRE = 16;
 export const DT = 1 / 30;
@@ -55,7 +55,7 @@ function pushOut(m: SiegeMap, p: { x: number; y: number }, r: number): void {
       const x0 = Math.floor(p.x - r), x1 = Math.floor(p.x + r);
       for (let cx = x0; cx <= x1; cx++) {
         const c = m.at(cx, cy);
-        if (c !== WALL && c !== LOW) continue;
+        if (c !== WALL && c !== LOW && c !== KERB) continue;
         const nx = Math.min(Math.max(p.x, cx), cx + 1), ny = Math.min(Math.max(p.y, cy), cy + 1);
         const dx = p.x - nx, dy = p.y - ny, d2 = dx * dx + dy * dy;
         if (d2 >= r * r) continue;
