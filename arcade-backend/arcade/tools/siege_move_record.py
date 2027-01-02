@@ -1,0 +1,63 @@
+"""Records runs of soldiers and shots for the page: `python -m arcade.tools.siege_move_record` writes siegeMove.fixture.json. The page's own
+steps must reproduce them (siegeMoveLogic.test.ts), and test_siege.py checks that the file is up to date."""
+import json
+import math
+import random
+from pathlib import Path
+from types import SimpleNamespace
+
+from arcade.games import siege_data as D
+from arcade.games import siege_map
+from arcade.games.siege_move import fly, move
+
+FILE = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/siegeMove.fixture.json"
+
+
+def record() -> dict:
+    m, rng = siege_map.load(), random.Random(11)
+    runs = []
+    # through a hall with crates, doorways, the open with rocks, a safe area, the edge of the map; light, overloaded, stuck
+    for (x, y), job, weight in (((50, 50), "rifleman", 16), ((43, 50), "heavy", 31), ((36.5, 50), "rifleman", 30), ((63, 42), "heavy", 52),
+                                ((20, 19), "rifleman", 16), ((1, 1), "heavy", 40), ((30, 34), "rifleman", 38.5), ((50, 21), "rifleman", 60),
+                                ((7, 50), "heavy", 70), ((98.5, 60), "rifleman", 16)):
+        j = D.JOBS[job]
+        load = D.load_factor(weight, j.limit)
+        s = SimpleNamespace(x=float(x), y=float(y), vx=0.0, vy=0.0)
+        a, k, keys, faces, at = rng.uniform(-3, 3), 0, [], [], []
+        for i in range(300):
+            if i % 12 == 0:
+                k = rng.choice((0, 1, 1, 1, 2, 4, 8, 5, 9, 6, 10, 3, 12))
+            if i % 5 == 0:
+                a += rng.uniform(-0.6, 0.6)
+            keys.append(k)
+            faces.append(round(a, 3))
+            move(m, s, k, faces[-1], j.top, load, j.r)
+            if i % 10 == 9:
+                at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy)])
+        runs.append({"start": [x, y], "top": j.top, "load": load, "r": j.r, "keys": keys, "faces": faces, "at": at})
+    shots = []
+    for i in range(240):
+        if i < 200:
+            while True:
+                x, y = rng.uniform(1, 99), rng.uniform(1, 99)
+                if m.at(int(x), int(y)) in (siege_map.OPEN, siege_map.SILL) and not m.is_haven(x, y):
+                    break
+            a, n = rng.uniform(-math.pi, math.pi), rng.randrange(4)
+        else:  # exactly into corners, along walls, through doorways
+            x, y = rng.choice(((36.5, 40.5), (40.5, 47.5), (50.0, 41.0), (64.5, 50.0), (42.5, 59.5)))
+            a, n = rng.randrange(8) * math.pi / 4, rng.randrange(4)
+        s = SimpleNamespace(x=x, y=y, vx=math.cos(a) * 11, vy=math.sin(a) * 11, bounces=n, over=rng.choice((0, 5)))
+        start, at, lives = [x, y, s.vx, s.vy, n, s.over], [], True
+        for step in range(33):
+            lives = fly(m, s)
+            if step % 4 == 3 or not lives:
+                at.append([round(v, 6) for v in (s.x, s.y, s.vx, s.vy)] + [s.bounces, int(lives)])
+            if not lives:
+                break
+        shots.append({"start": start, "at": at})
+    loads = [[w, limit, D.load_factor(w, limit)] for limit in (22, 30, 35, 50) for w in (0, limit, limit + 0.5, limit * 1.1, limit * 1.49, limit * 1.5, 99)]
+    return {"runs": runs, "shots": shots, "loads": loads}
+
+
+if __name__ == "__main__":
+    FILE.write_text(json.dumps(record(), separators=(",", ":")) + "\n")

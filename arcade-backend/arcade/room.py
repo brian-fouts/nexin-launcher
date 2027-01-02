@@ -86,6 +86,8 @@ class Room:
         # consumer -> the room block it last got. While playing, an unchanged block is left out of the state message
         # (Chonk Sticks tech C3: 0.4 KB a tick at 5v5); the client keeps the last one (main.ts keptRoom).
         self.room_sent: dict = {}
+        # a game with STAGGERED (Nexin Siege): socket -> [its share of the steps, the game's record of what it has]
+        self.viewers: dict = {}
         self._task = None
         self._background: set = set()
         # the launcher lobby's lineup: [{team, seat, identity_id, name} | {team, seat, bot: true}] (SDK Session.lineup)
@@ -247,7 +249,11 @@ class Room:
         self.dirty = True
         await consumer.send_json({"type": "hello", "game": self.spec.slug, "name": self.spec.name,
                                   "you": {"id": pid, "name": seat.name, "role": role}})
-        await self._send(consumer)
+        if self.game.STAGGERED:
+            room = self.room_view()
+            await self._send_text(consumer, room, json.dumps(room, separators=(",", ":")))
+        else:
+            await self._send(consumer)
         return role
 
     async def disconnect(self, consumer):
@@ -257,6 +263,7 @@ class Room:
         self.static_has.pop(consumer, None)
         self.view_sent.pop(consumer, None)
         self.room_sent.pop(consumer, None)
+        self.viewers.pop(consumer, None)
         self.loaded.discard(consumer)
         self.dropped.discard(consumer)
         if not seat:
@@ -294,6 +301,8 @@ class Room:
                 if self.phase == "loading" and self._all_loaded():
                     self._go()
         elif kind == "input":
+            if "c" in msg and consumer in self.viewers:  # the last update this page got
+                self.viewers[consumer][1].confirm(msg["c"])
             # while loading only a game's data requests pass (LOADING_ACTS, e.g. Chonk's item catalog: verifier
             # 2026-12-20, a catalog asked for during loading was dropped and the shop stayed "Loading"); moves wait, but for
             # a game that takes held keys then (LOADING_KEYS)
@@ -429,7 +438,53 @@ class Room:
         except Exception as e:  # closed socket; its disconnect comes separately
             log.info("send failed: %s", e)
 
+    async def _send_text(self, consumer, room, room_text):
+        """As `_send`, for a STAGGERED game: it writes its part as text, which several people's updates share, and remembers
+        per page what that page has. None from the game: nothing for this page now."""
+        seat = self.sockets.get(consumer)
+        if not seat:
+            return
+        head = f'{{"type":"state","phase":"{self.phase}"'
+        if self.phase != "starting":
+            had = self.viewers.get(consumer)
+            pid = self.ords.get(seat.identity_id) if seat.role == "player" else None
+            pid = pid if pid in self.game.names else None
+            if had is None or had[1].pid != pid:
+                shares = [v[0] for v in self.viewers.values()]
+                share = had[0] if had else min(range(self.game.SEND_EVERY), key=shares.count)
+                had = self.viewers[consumer] = [share, self.game.viewer(pid)]
+            g = self.game.view_text(had[1])
+            if g is None:
+                return
+            if self.static_sent.get(consumer) != self.game.static_version:
+                self.static_sent[consumer] = self.game.static_version
+                head += ',"static":' + json.dumps(self.game.static(), separators=(",", ":"))
+            head += ',"g":' + g
+        if self.phase != "playing" or self.room_sent.get(consumer) != room:
+            self.room_sent[consumer] = room
+            head += ',"room":' + room_text
+        try:
+            await consumer.send(text_data=head + "}")
+        except Exception as e:  # closed socket; its disconnect comes separately
+            log.info("send failed: %s", e)
+
+    async def _broadcast_share(self, steps: int | None):
+        """Sends this step's share of the pages theirs (None: everybody), so that one step never carries them all."""
+        t0 = time.perf_counter()
+        room = self.room_view()
+        text = json.dumps(room, separators=(",", ":"))
+        turn = None if steps is None else steps % self.game.SEND_EVERY
+        for consumer in list(self.sockets):
+            had = self.viewers.get(consumer)
+            if turn is None or had is None or had[0] == turn:
+                await self._send_text(consumer, room, text)
+        if self.sockets:
+            metrics.SEND.labels(self.spec.slug).observe(time.perf_counter() - t0)
+        self.dirty = False
+
     async def broadcast(self):
+        if self.game.STAGGERED:
+            return await self._broadcast_share(None)
         fx, self.game.fx = self.game.fx, []
         t0 = time.perf_counter()
         for consumer in list(self.sockets):
@@ -514,7 +569,9 @@ class Room:
                 if self.phase == "playing":
                     self.tick(dt)
                     steps += 1
-                    if steps % self.game.SEND_EVERY == 0 or self.dirty:
+                    if self.game.STAGGERED and self.phase == "playing":
+                        await self._broadcast_share(steps)
+                    elif steps % self.game.SEND_EVERY == 0 or self.dirty:
                         await self.broadcast()
                 elif self.dirty:
                     await self.broadcast()

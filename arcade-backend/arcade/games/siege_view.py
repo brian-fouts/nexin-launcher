@@ -1,0 +1,155 @@
+"""Nexin Siege: what one page is told (tech N, V). Decided here, never by the page.
+
+An update is written as text by hand: a row that several people get is written once a step and shared (T4). Everything that could count
+hidden things up is numbered per viewer: shots, turrets and updates, so nothing in an update changes when something hidden does (V11).
+
+  u   this update's number; the page sends the last one it got back as `c`
+  s   the server's step;  a: the last of your inputs it used
+  me  [number, alive, x, y, vx, vy, facing (your own, in mm, mm/s, 1/1000 rad), health, ammo, reload in steps, steps until you come back]
+  t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, attacking, health]
+  e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen
+  b   shots that just came into view, once: [id, x, y, vx, vy (cm), weapon, bounces left, steps it crosses low cover, steps left, your side's]
+  x   ids of shots that ended where the page can't work it out
+  q   turrets that came into view or changed: [id, x, y, team, health, facing]
+  f   what happened in view: [kind, x, y, body], and news without a place: [kind, killer, killed]
+  m   the match, as its mode tells everybody, when it changed
+
+A shot that ends in a body nobody on this page can see flies on there until its time is up, in the fog: telling the page would give the
+body away. Step 3 has to end it if it comes back into view."""
+from . import siege_data as D
+from .siege_sight import FH, FW, SPAN
+
+UNCONFIRMED_MAX = 8  # updates on their way: 0.53 s. With more, the page gets none until it confirms (tech T9)
+PRUNE_EVERY = 16
+
+
+class Viewer:
+    """One open page. What it already has, so that it gets everything once."""
+    def __init__(self, pid):
+        self.pid = pid
+        self.seq = self.confirmed = 0
+        self.known: dict = {}  # shot -> its number for this page
+        self.things: dict = {}  # turret -> [its number for this page, the version it has]
+        self.next_id = 1
+        self.since = None  # the last event it was asked about
+        self.match = -1  # the version of `m` it has
+
+    def confirm(self, n) -> None:
+        if type(n) is int and self.confirmed < n <= self.seq:
+            self.confirmed = n
+
+    def waits(self) -> bool:
+        return self.seq - self.confirmed > UNCONFIRMED_MAX
+
+    def number(self) -> int:
+        n = self.next_id
+        self.next_id = n + 1
+        return n
+
+
+class Views:
+    """The shared texts of one step."""
+    def __init__(self, field):
+        self.field = field
+        self.at = -1
+        self.enemy: dict = {}  # number -> text
+        self.own: list = []  # (team, number, text with health) of every living soldier
+        self.sides: dict = {}  # friends -> their rows
+
+    def rows(self):
+        f = self.field
+        if self.at == f.steps:
+            return
+        self.at = f.steps
+        self.enemy, self.own, self.sides = enemy, own, _ = {}, [], {}
+        for s in f.bodies.values():
+            if s.alive:
+                row = f"[{s.n},{s.x * 100:.0f},{s.y * 100:.0f},{s.a * 100:.0f},{s.look},{1 if s.firing > 0 else 0}"
+                enemy[s.n] = row + "]"
+                own.append((s.team, s.n, f"{row},{s.hp:.0f}]"))
+
+    def text(self, v: Viewer, me, events, match_v: int, match: str):
+        """This page's next update, or None while it hasn't confirmed the last ones. `me`: its soldier, None before it has one.
+        `events`: (number, x, y, text); `match`: the mode's part and its version."""
+        if v.waits():
+            return None
+        self.rows()
+        f = self.field
+        steps = f.steps
+        v.seq += 1
+        out = [f'{{"u":{v.seq},"s":{steps}']
+        if v.match != match_v:
+            v.match = match_v
+            out.append(f',"m":{match}')
+        since, v.since = v.since, events[-1][0] if events else v.since or 0
+        if me is None:
+            return "".join(out) + "}"
+        x, y, w, h = me.x, me.y, me.half_w + D.VIEW_MARGIN, me.half_h + D.VIEW_MARGIN
+        x0, x1, y0, y1 = x - w, x + w, y - h, y + h
+        out.append(f',"a":{me.ack},"me":[{me.n},{1 if me.alive else 0},{x * 1000:.0f},{y * 1000:.0f},{me.vx * 1000:.0f},{me.vy * 1000:.0f},'
+                   f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{max(0, me.reload) * D.TICK:.0f},{max(0, me.back) * D.TICK:.0f}]')
+        mates = f.friends(me.team)
+        rows = self.sides.get(mates)
+        if rows is None:
+            rows = self.sides[mates] = [(n, r) for t, n, r in self.own if t in mates]
+        mine = [r for n, r in rows if n != me.n]
+        if mine:
+            out.append(f',"t":[{",".join(mine)}]')
+        sees = f.sight.field(int(x), int(y))
+        if sees is None:  # too many new places to look from this step: nothing new until the next
+            v.since = since
+            return "".join(out) + "}"
+        # field[(cy - y + FH) * SPAN + cx - x + FW], with what stays the same taken together
+        base, enemy = (FH - int(y)) * SPAN + FW - int(x), self.enemy
+        foes = [(o.n, enemy[o.n]) for o in f.grid.near(x0, y0, x1, y1) if o.team not in mates and x0 <= o.x <= x1
+                and y0 <= o.y <= y1 and sees[int(o.y) * SPAN + int(o.x) + base] and o.alive]
+        if foes:
+            foes.sort()
+            out.append(f',"e":[{",".join([r for _, r in foes])}]')
+        known = v.known
+        new = [q for q in f.air.near(x0, y0, x1, y1) if q.id not in known and x0 <= q.x <= x1 and y0 <= q.y <= y1
+               and sees[int(q.y) * SPAN + int(q.x) + base]]
+        if new:
+            new.sort(key=_by_id)
+            rows = []
+            for q in new:
+                known[q.id] = n = v.number()
+                at, row = q.row
+                if at != steps:
+                    row = f"{q.x * 100:.0f},{q.y * 100:.0f},{q.vx * 100:.0f},{q.vy * 100:.0f},{q.w.n},{q.bounces},{q.over},{q.left}"
+                    q.row = (steps, row)
+                rows.append(f"[{n},{row},{1 if q.team in mates else 0}]")
+            out.append(f',"b":[{",".join(rows)}]')
+        gone = [str(known.pop(i)) for _, i, ex, ey in f.ended if i in known and x0 <= ex <= x1 and y0 <= ey <= y1
+                and sees[int(ey) * SPAN + int(ex) + base]]
+        if gone:
+            out.append(f',"x":[{",".join(gone)}]')
+        if v.seq % PRUNE_EVERY == 0 and known:
+            live = {q.id for q in f.shots}
+            live.update([e[1] for e in f.ended])
+            v.known = {k: n for k, n in known.items() if k in live}
+        if f.turrets:
+            rows = []
+            for t in f.turrets.values():
+                has = v.things.get(t.id)
+                if (has is None or has[1] != t.v) and x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * SPAN + int(t.x) + base]:
+                    if has is None:
+                        has = v.things[t.id] = [v.number(), t.v]
+                    has[1] = t.v
+                    rows.append(f"[{has[0]},{t.x * 100:.0f},{t.y * 100:.0f},{t.team},{t.hp:.0f},{t.a * 100:.0f}]")
+            if rows:
+                out.append(f',"q":[{",".join(rows)}]')
+        if since is not None:
+            seen = []
+            for n, ex, ey, text in reversed(events):
+                if n <= since:
+                    break
+                if ex is None or x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * SPAN + int(ex) + base]:
+                    seen.append(text)
+            if seen:
+                out.append(f',"f":[{",".join(reversed(seen))}]')
+        return "".join(out) + "}"
+
+
+def _by_id(q):
+    return q.id

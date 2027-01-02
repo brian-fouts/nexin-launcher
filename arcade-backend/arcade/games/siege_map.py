@@ -1,0 +1,177 @@
+"""Nexin Siege: a map file (made by arcade/tools/siege_map_make.py). It carries its own mode: which one, its teams, win rule and
+settings (tech M1). Nothing here knows what a mode is; siege_modes.py reads that block.
+
+Cells of 1 m: open ground, wall (stops feet, shots and sight), low cover (stops feet, and shots fired from further off than 1.5 m),
+sill (a raised doorstep: only vehicles stop). Past the edge is landscape: as wall."""
+import base64
+import functools
+import hashlib
+import json
+import math
+from collections import deque
+from pathlib import Path
+
+OPEN, WALL, LOW, SILL = 0, 1, 2, 3
+FOLDER = Path(__file__).parent
+MAPS = {"twin-ridge": "siege_map_twin_ridge.json"}  # what the selector lists; each passes `problems`
+DEFAULT = "twin-ridge"
+
+
+def pack(cells) -> str:
+    raw = bytearray((len(cells) + 3) // 4)
+    for i, v in enumerate(cells):
+        raw[i >> 2] |= v << ((i & 3) * 2)
+    return base64.b64encode(bytes(raw)).decode()
+
+
+def unpack(text: str, n: int) -> bytes:
+    raw = base64.b64decode(text)
+    return bytes((raw[i >> 2] >> ((i & 3) * 2)) & 3 for i in range(n))
+
+
+class SiegeMap:
+    def __init__(self, d: dict, hash_: str = ""):
+        self.id, self.name, self.size, self.hash = d["id"], d["name"], d["size"], hash_
+        self.landscape = d["landscape"]
+        self.bases, self.safe, self.starts, self.places = d["bases"], d["safe"], [tuple(p) for p in d["starts"]], d["places"]
+        self.names = {b["id"]: (int(b["middle"][0]), int(b["middle"][1])) for b in self.bases}
+        self.names.update({f"{b['id']} workshop": (int(b["workshop"][0]), int(b["workshop"][1])) for b in self.bases if "workshop" in b})
+        self.names.update({k: (int(x), int(y)) for k, (x, y) in d.get("names", {}).items()})
+        self.mode = d["mode"]
+        n = self.size
+        self.cells = unpack(d["cells"], n * n)
+        self.haven = bytearray(n * n)  # 1: in a safe area
+        for x, y, w, h in self.safe:
+            for j in range(y, y + h):
+                self.haven[j * n + x:j * n + x + w] = b"\1" * w
+        # the quick answer for most steps: nothing that stops feet, or shots, in this cell or the eight around it
+        self.free_feet = self._free(lambda i: self.cells[i] in (WALL, LOW))
+        self.free_shot = self._free(lambda i: self.cells[i] in (WALL, LOW) or self.haven[i])
+        self._ways: dict = {}
+
+    def _free(self, stops) -> bytes:
+        n, out = self.size, bytearray(b"\1" * (self.size * self.size))
+        for i in range(n * n):
+            x, y = i % n, i // n
+            if x in (0, n - 1) or y in (0, n - 1):
+                out[i] = 0
+            if stops(i):
+                for j in range(max(0, y - 1), min(n, y + 2)):
+                    for k in range(max(0, x - 1), min(n, x + 2)):
+                        out[j * n + k] = 0
+        return bytes(out)
+
+    def at(self, cx: int, cy: int) -> int:
+        n = self.size
+        return self.cells[cy * n + cx] if 0 <= cx < n and 0 <= cy < n else WALL
+
+    def is_haven(self, x: float, y: float) -> bool:
+        n, cx, cy = self.size, math.floor(x), math.floor(y)
+        return 0 <= cx < n and 0 <= cy < n and bool(self.haven[cy * n + cx])
+
+    def base_at(self, x: float, y: float):
+        """The base whose ground this is, or None."""
+        return next((b for b in self.bases if b["x"] <= x < b["x"] + b["w"] and b["y"] <= y < b["y"] + b["h"]), None)
+
+    def named(self, name: str) -> tuple:
+        """The cell of a named place: a base or its workshop ("west", "west workshop"), or one of the file's own `names`."""
+        return self.names[name]
+
+    # ---------------------------------------------------------------- ways (tech C3)
+    def way(self, goal: tuple) -> list:
+        """Steps on foot from every cell to this one (-1: no way), worked out once."""
+        d = self._ways.get(goal)
+        if d is None:
+            d = self._ways[goal] = self._flood([goal], lambda c: c in (OPEN, SILL))
+        return d
+
+    def _flood(self, goals, ok, wide: int = 0) -> list:
+        """`wide`: also this many cells free to each side (a vehicle)."""
+        n = self.size
+        free = bytearray(ok(c) for c in self.cells)
+        if wide:
+            tight = bytes(free)
+            for y in range(n):
+                for x in range(n):
+                    free[y * n + x] = x >= wide and y >= wide and x < n - wide and y < n - wide and all(
+                        tight[j * n + x - wide:j * n + x + wide + 1].count(1) == 2 * wide + 1 for j in range(y - wide, y + wide + 1))
+        d = [-1] * (n * n)
+        q = deque()
+        for x, y in goals:
+            if free[y * n + x]:
+                d[y * n + x] = 0
+                q.append((x, y))
+        while q:
+            x, y = q.popleft()
+            k = d[y * n + x] + 1
+            l, r, u, o = x > 0 and free[y * n + x - 1], x < n - 1 and free[y * n + x + 1], y > 0 and free[(y - 1) * n + x], \
+                y < n - 1 and free[(y + 1) * n + x]
+            for a, b, f in ((x - 1, y, l), (x + 1, y, r), (x, y - 1, u), (x, y + 1, o), (x - 1, y - 1, l and u),
+                            (x + 1, y - 1, r and u), (x - 1, y + 1, l and o), (x + 1, y + 1, r and o)):
+                if f and free[b * n + a] and d[b * n + a] < 0:
+                    d[b * n + a] = k
+                    q.append((a, b))
+        return d
+
+    def toward(self, goal: tuple, x: float, y: float) -> tuple:
+        """The middle of the next cell on the way there; the goal itself when there, or when there is no way."""
+        n, d, cx, cy = self.size, self.way(goal), int(x), int(y)
+        best, to = d[cy * n + cx], None
+        if best < 0:
+            best = 1 << 30
+        for j in range(max(0, cy - 1), min(n, cy + 2)):
+            for i in range(max(0, cx - 1), min(n, cx + 2)):
+                k = d[j * n + i]
+                if 0 <= k < best and (i == cx or j == cy or d[cy * n + i] >= 0 and d[j * n + cx] >= 0):
+                    best, to = k, (i + 0.5, j + 0.5)
+        return to or (goal[0] + 0.5, goal[1] + 0.5)
+
+
+def problems(m: SiegeMap) -> list:
+    """What keeps this map out of the selector (tech M4); empty: it may be played."""
+    out, n = [], m.size
+    feet = m._flood([(int(x), int(y)) for x, y in m.starts], lambda c: c in (OPEN, SILL))
+    wheels = m._flood([(int(x), int(y)) for x, y in m.starts], lambda c: c == OPEN)
+    car = m._flood([(c % n, c // n) for c in range(n * n) if wheels[c] >= 0 and not m.haven[c]], lambda c: c == OPEN, 1)
+    for b in m.bases:
+        cx, cy = b["middle"]
+        if feet[int(cy) * n + int(cx)] < 0:
+            out.append(f"{b['id']}: not reachable on foot")
+        ring = [(x, y) for x in range(b["x"] - 3, b["x"] + b["w"] + 3) for y in range(b["y"] - 3, b["y"] + b["h"] + 3)]
+        if not any(0 <= x < n and 0 <= y < n and car[y * n + x] >= 0 for x, y in ring):
+            out.append(f"{b['id']}: not reachable by vehicle")
+        shop = b.get("workshop")
+        if shop and car[int(shop[1]) * n + int(shop[0])] < 0:
+            out.append(f"{b['id']}: a vehicle can't get out of the workshop")
+        if len(b["doors"]) < 3:
+            out.append(f"{b['id']}: fewer than 3 entrances")
+        for x, y, w, h in b["doors"]:
+            if max(w, h) < 4 or any(m.at(i, j) not in (OPEN, SILL) for i in range(x, x + w) for j in range(y, y + h)):
+                out.append(f"{b['id']}: the door at {x}, {y} is narrower than 4 m")
+    if len(m.safe) < 1 or not m.starts or any(not m.is_haven(*p) for p in m.starts):
+        out.append("a starting place outside the safe areas")
+    if any(m.at(int(x), int(y)) not in (OPEN, SILL) for x, y in m.starts + [tuple(p) for p in m.places]):
+        out.append("a starting place or an objective inside something solid")
+    if any(m.is_haven(*p) for p in m.places):
+        out.append("an objective in a safe area")
+    if m.landscape < 24:
+        out.append("the world's edge would show")
+    for y in range(n - 1):
+        for x in range(n - 1):
+            a, b, c, d = m.at(x, y), m.at(x + 1, y), m.at(x, y + 1), m.at(x + 1, y + 1)
+            if (a == WALL == d and b != WALL != c) or (b == WALL == c and a != WALL != d):
+                out.append(f"two walls touch only at a corner at {x}, {y}")  # sight and shots would slip through
+    return out
+
+
+def load(id_: str = DEFAULT) -> SiegeMap:
+    return _load(id_)
+
+
+@functools.lru_cache(maxsize=None)
+def _load(id_: str) -> SiegeMap:
+    raw = (FOLDER / MAPS[id_]).read_bytes()
+    m = SiegeMap(json.loads(raw), hashlib.sha256(raw).hexdigest()[:12])
+    for goal in {*m.names.values(), *((int(x), int(y)) for x, y in m.places)}:  # now, not in the middle of a match
+        m.way(goal)
+    return m
