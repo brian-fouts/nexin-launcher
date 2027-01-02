@@ -54,7 +54,7 @@ const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - 
 const CODES = { w: "KeyW", s: "KeyS", a: "KeyA", d: "KeyD", r: "KeyR", q: "KeyQ", g: "KeyG", f: "KeyF", e: "KeyE", b: "KeyB", c: "KeyC", t: "KeyT", x: "KeyX", S: "ShiftLeft", 1: "Digit1", 2: "Digit2", 3: "Digit3", 4: "Digit4" };
 // in the page: half the ping each way on its socket, its errors, and the next place on the way to (x, y)
 const INSIDE = `window.__errors=[];addEventListener('error',e=>__errors.push(String(e.message)));const ce=console.error;console.error=(...a)=>{__errors.push(a.map(String).join(' '));ce(...a)};
-{const W1=window.WebSocket;window.__said=null;window.WebSocket=class extends W1{constructor(...a){super(...a);super.addEventListener('message',e=>{if(window.__said)__said.push(typeof e.data==='string'?e.data:'?')})}}}
+{const W1=window.WebSocket;window.__said=null;window.__got=0;window.WebSocket=class extends W1{constructor(...a){super(...a);window.__ws=this;super.addEventListener('message',e=>{window.__got++;if(window.__said)__said.push(typeof e.data==='string'?e.data:'?')})}}}
 {const W0=window.WebSocket,half=${ping / 2};if(half)window.WebSocket=class extends W0{constructor(...a){super(...a);this.__in=0}
  send(d){setTimeout(()=>{if(this.readyState===1)super.send(d)},half)}
  set onmessage(f){super.onmessage=(e)=>setTimeout(()=>f(e),half)} get onmessage(){return super.onmessage}
@@ -77,7 +77,7 @@ async function page(name, url) {
     point: (x, y) => { p.x = x; p.y = y; return s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); }, press: async (x, y) => { for (const type of ["mousePressed", "mouseReleased"]) { await s("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 }); await sleep(50); } },
     fire: (on) => { if (!!p.fires === on) return; p.fires = on; return s("Input.dispatchMouseEvent", { type: on ? "mousePressed" : "mouseReleased", x: p.x, y: p.y, button: "left", buttons: on ? 1 : 0, clickCount: 1 }); },
     button: (type) => s("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "right", buttons: type === "mousePressed" ? 2 : 0, clickCount: 1 }),
-    shot: async (f) => { const q = await soon(s("Page.captureScreenshot", { format: "png" }), 20000); if (!q) throw new Error(`no picture in 20 s: the browser draws nothing any more (${f})`); fs.writeFileSync(path.join(out, `${f}.png`), Buffer.from(q.data, "base64")); },
+    shot: async (f) => { const q = await soon(s("Page.captureScreenshot", { format: "png" }), 20000); if (!q) { const at = () => soon(js("[Math.round(performance.now()),__siege.perf.ms.length,'frames',document.visibilityState,'server time '+__siege.time(),'messages '+__got,'socket '+__ws.readyState,'to send '+__ws.bufferedAmount,'errors '+__errors.length].join()"), 4000), a = await at(); await sleep(2000); throw new Error(`no picture in 20 s: the browser draws nothing any more (${f}); the page itself: ${a}, 2 s later ${await at()}`); } fs.writeFileSync(path.join(out, `${f}.png`), Buffer.from(q.data, "base64")); },
     go: (u) => leave(s("Page.navigate", { url: u })), reload: () => leave(s("Page.reload")), asked: async () => { const h = await soon(s("Page.getNavigationHistory")); return h ? h.entries[h.currentIndex].url : ""; },
     text: () => js("document.body.innerText"), ready: () => js("!!(window.__siege&&__siege.perf.ready&&__siege.me.on&&__siege.time()>0)"),
     close: () => c.send("Target.closeTarget", { targetId }),
@@ -360,7 +360,7 @@ async function bugHunt() {
     for (const t of await ann.js(`[...document.querySelectorAll('.hud-msg,.hud-msg *,.cmdbar *')].filter(x=>!x.children.length&&x.textContent.trim()&&x.scrollWidth>x.clientWidth+1&&getComputedStyle(x).textOverflow==='ellipsis').map(x=>x.textContent)`)) cuts.add(t);
     if (++k % 90 === 0) await ann.shot(`h4-play-${String(k / 90).padStart(2, "0")}`); end = (await ending(ann)).replace(/\s+/g, " ").trim(); await sleep(50);
   }
-  for (const p of ps) { for (const q of [...p.down]) await p.key(q, false); await p.fire(false); } await sleep(500); await ann.shot("h5-end");
+  for (const p of ps) { for (const q of [...p.down]) await p.key(q, false); await p.fire(false); } if (has("--swarm")) { await numbers(ann); console.log(`at most ${swarm} creatures on the screen`); } await sleep(500); await ann.shot("h5-end");
   console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s, ${deaths} deaths, generator at its lowest ${Math.round(low * 100)}%, at most ${swarm} creatures ${has("--swarm") ? "on the screen" : "near him"}, pictures of ${[...took]}; the bar said: ${[...lines].join(" / ")}`);
   check("every line fits its place", !cuts.size, [...cuts].join(" / "));
   if (!has("--swarm")) check(has("--lose") ? "the generator breaks and the match is lost" : "the match is won", has("--lose") ? /lost|lose|generator/i.test(end) && !/won/i.test(end) : /won|win|quiet/i.test(end), end.slice(0, 220));

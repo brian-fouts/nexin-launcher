@@ -65,6 +65,12 @@ def hunt_local(limit: float | None):
             self.time = limit
         while self.at < stage:
             self._next()
+        if swarm:  # they climb out all round the generator, not at the map's holes, so that the picture is full at once
+            import math
+            g, mid = self.lair.g, self.generator
+            yard = [c for c in range(g.n * g.n) if g.free[c] and 4 < math.dist((c % g.n + 0.5, c // g.n + 0.5), (mid.x, mid.y)) < 9]
+            for hole in self.lair.rims:
+                self.lair.mids[hole], self.lair.rims[hole] = (mid.x, mid.y + 6), yard[::7] + yard[3::7]
     siege_hunt.Hunt.start = start
     if swarm:
         siege_hunt.Hunt.fill = lambda self, soldiers: siege_hunt_data.CROWD
