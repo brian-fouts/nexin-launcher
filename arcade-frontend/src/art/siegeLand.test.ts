@@ -18,23 +18,28 @@ function heights(kit: Kit): Float32Array {
 }
 const at = (H: Float32Array, x: number, z: number) => H[Math.floor(z * S) * W * S + Math.floor(x * S)];
 /** the solid cells of each landmark, from the map's plan (arcade-backend/arcade/tools/siege_map_diggings.py) */
-const BLOCKS: Record<LandKind, [number, number, number, number][]> = { crane: [[14, 10, 6, 2]], silo: [[8, 15, 4, 4], [16, 15, 4, 4]] };
+const BLOCKS: Record<LandKind, [number, number, number, number][]> = { crane: [[14, 10, 6, 2]], silo: [[8, 15, 4, 4], [16, 15, 4, 4]], drill: [[17, 16, 4, 4]], wheel: [[9, 5, 4, 1], [8, 6, 6, 4], [9, 10, 4, 1]], stack: [[9, 11, 4, 3]] };
+/** what it is given to stand on: the whole mark */
+const MARK: Partial<Record<LandKind, [number, number, number, number]>> = { wheel: [8, 5, 6, 6] };
 const KINDS = Object.keys(BLOCKS) as LandKind[];
 /** the place's walls: cells no relative's height counts in */
 const PLACE: Record<LandKind, { w: number; d: number; wall: (x: number, z: number) => boolean }> = {
   crane: { w: 25, d: 24, wall: (x, z) => z === 0 || z === 23 || x === 0 || x === 24 || x === 10 || (x < 4 && (z === 12 || z === 13)) },
   silo: { w: 25, d: 24, wall: (x, z) => z === 0 || z === 23 || x === 0 || x === 24 || z === 10 },
+  drill: { w: 27, d: 24, wall: (x, z) => z === 0 || z === 12 || z === 23 || x === 0 || x === 26 || (z < 12 && (x === 7 || x === 19)) },
+  wheel: { w: 22, d: 16, wall: (x, z) => z === 0 || z === 15 || x === 0 || x === 21 },
+  stack: { w: 34, d: 18, wall: (x, z) => z === 0 || z === 17 || x === 0 || x === 21 || x === 33 || (x > 20 && z === 13) || (z > 3 && z < 6 && (x === 4 || x === 5)) || (z > 11 && z < 14 && (x === 16 || x === 17)) },
 };
 const mid = (o: (typeof STREW)[LandKind][number]): (readonly [number, number])[] => "p" in o ? [...o.p] : "b" in o ? [o.a, o.b] : [o.a];
 
 describe.each(KINDS)("the %s", (kind) => {
-  const big = newKit(); BLOCKS[kind].forEach(([x, z, w, d], i) => landmark(big, kind, [x + M, z + M, w, d], i === 0)); const H = heights(big);
+  const big = newKit(); (MARK[kind] ? [MARK[kind]!] : BLOCKS[kind]).forEach(([x, z, w, d], i) => landmark(big, kind, [x + M, z + M, w, d], i === 0)); const H = heights(big);
   it("stands tall in every cell that stops a shot, and only ankle high outside them", () => {
     for (const [x, z, w, d] of BLOCKS[kind]) for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { let t = 0; for (let b = 0.1; b < 1; b += 0.2) for (let a = 0.1; a < 1; a += 0.2) t = Math.max(t, at(H, x + M + i + a, z + M + j + b)); expect(t, `${i},${j}`).toBeGreaterThan(1.8); }
     for (let z = 0.1; z < W; z += 0.2) for (let x = 0.1; x < W; x += 0.2) if (!BLOCKS[kind].some(([a, b, w, d]) => x > a + M - 0.25 && x < a + M + w + 0.25 && z > b + M - 0.25 && z < b + M + d + 0.25)) expect(at(H, x, z), `${x - M},${z - M}`).toBeLessThan(0.22);
   });
   it("hides no one behind it above the middle of his thighs, and keeps the kerb's height along its north side", () => {
-    for (const [x, z, w, d] of BLOCKS[kind]) for (let a = 0.1; a < w; a += 0.2) for (let q = 0.1; q < d; q += 0.2) expect(at(H, x + M + a, z + M + q), `${a.toFixed(1)}, ${q.toFixed(1)}`).toBeLessThan(q < 0.4 ? KERB_H + 0.12 : 0.88 + Math.sqrt(3) * (q + 0.35));
+    for (const [x, z, w, d] of BLOCKS[kind]) for (let a = 0.1; a < w; a += 0.2) for (let j = 0.1; j < d; j += 0.2) { const q = z + j - Math.min(...BLOCKS[kind].filter((b) => x + a > b[0] && x + a < b[0] + b[2]).map((b) => b[1])); expect(at(H, x + M + a, z + M + j), `${(x + a).toFixed(1)}, ${(z + j).toFixed(1)}`).toBeLessThan(q < 0.4 ? KERB_H + 0.12 : 0.88 + Math.sqrt(3) * (q + 0.35)); }
   });
   it("has relatives that stop and hide nobody: flat where you walk, tall only on the walls or a hand's breadth off them", () => {
     const k = newKit(); relatives(k, kind, M, M); const R = heights(k), p = PLACE[kind], near = (x: number, z: number) => [-0.35, 0, 0.35].some((a) => [-0.35, 0, 0.35].some((b) => p.wall(Math.floor(x + a), Math.floor(z + b))));

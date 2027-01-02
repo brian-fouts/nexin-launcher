@@ -11,11 +11,12 @@ import { SiegeShots } from "./siegeArtShots";
 import { NEAR_MEN, SiegeCrowd, type SoldierView } from "./siegeCrowd";
 import { FLAME, HULL_TOP, OVER_HULL, SiegeCars, loadCar, type CarArt, type CarView } from "./siegeArtCar";
 import { BUILT_KINDS, SiegeBuilts, loadBuilt, type BuiltArt, type BuiltView } from "./siegeKitBuilt";
-import { CAMERA_DOWN, SUN, SiegeFlag, SiegeLight, aimCamera, loadKit, type KitMaterials } from "./siegeKit";
+import { CAMERA_DOWN, SUN, SiegeFlag, SiegeLight, aimCamera, kitMeshes, loadKit, type KitMaterials } from "./siegeKit";
 import type { FlagState } from "./siegeKitFlag";
 import { MATS, type Kit } from "./siegeKitGeometry";
 import { bends, SiegeShimmers } from "./siegeKitShimmer";
-import { buildMap, type MapPicture } from "./siegeMapArt";
+import { FAN_AT, fan } from "./siegeLandWorks";
+import { buildMap, landmarks, type MapPicture } from "./siegeMapArt";
 import { SiegeMarks } from "./siegeMarks";
 import { loadSoldier, type SoldierArt } from "./siegeSoldier";
 
@@ -98,6 +99,7 @@ export class SiegeScene {
   private flags = new Map<number, { f: SiegeFlag; v: FlagView }>();
   private t = 0; private x = 0; private y = 0; private hw = 30; private hh = 20; private spot = { x: 0, y: 0, dx: 1, dy: 0 };
   private floors: string;
+  private fans: THREE.Object3D[] = []; // on the camp's cooler: the one thing on the map that turns
   constructor(readonly map: MapPicture, readonly art: SiegeArt) {
     this.scene.background = new THREE.Color("#4a3e34");
     this.light = new SiegeLight(this.scene, 24);
@@ -113,6 +115,7 @@ export class SiegeScene {
     const m = new SiegeMap(map);
     this.men.solid = (x, y) => { const c = m.at(Math.floor(x), Math.floor(y)); return c !== OPEN && c !== SILL; };
     this.floors = map.floors ? atob(map.floors) : "";
+    for (const { kind, at } of landmarks(map, m)) if (kind === "stack") { const o = kitMeshes(fan(), art.kit); o.position.set(at[0] + FAN_AT[0], FAN_AT[1], at[1] + FAN_AT[2]); this.fans.push(o); this.scene.add(o); }
     this.scene.add(this.land, this.men.root, this.shots.root, this.marks.mesh, this.blasts.root);
   }
   /** Everything is made and compiled now, behind the loading screen, the first shot and the first fall included. */
@@ -273,7 +276,7 @@ export class SiegeScene {
   private solid(i: number): boolean { this.cells ||= atob(this.map.cells); return ((this.cells.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3) === 1; }
 
   update(dt: number): void {
-    this.t += dt;
+    this.t += dt; for (const o of this.fans) o.rotation.y = -this.t * 6;
     this.builts?.update(dt); this.cars?.update(dt);
     const cars = this.cars?.count ?? 0; this.men.full = Math.max(cars > 3 ? 1 : cars > 2 ? 2 : cars ? 3 : 5, NEAR_MEN - Math.floor((this.builts?.count ?? 0) / 2.8 + cars * 1.3)); // one budget for all
     this.shimmers.update(dt); this.men.update(dt); this.sparks(dt); this.shots.update(dt); this.marks.update(dt); this.blasts.update(dt); this.flyers.update();

@@ -3,79 +3,12 @@
 // kit of siegeKitGeometry.ts. Relatives are flat on the floor, lie on walls or lean on them: nobody is stopped by one.
 // A landmark fills its solid cells; a part `d` metres south of their north edge is at most `roof(d)` high, which hides
 // nobody behind it more than a wall does.
-import { PAINT, WALL_H, box, cross, hex, mul, quad, rnd, rod, sub, tri, unit, type Kit, type RGB, type V3 } from './siegeKitGeometry'
+import { PAINT, WALL_H, box, mul, quad, rnd, rod, tri, unit, type Kit, type RGB, type V3 } from './siegeKitGeometry'
+import { FADED, GLASS, HOOP, INNER, ORE, ORE2, RIM, ROPE, RUST, S, SHELL, SPOIL, WORN, YELLOW, coat, crushed, flat, lattice, lerp, lumps, rope, sheave, slab, stain, wreckage, type Rect, type V2 } from './siegeLandParts'
+import { CAMP, DRILL, WHEEL, drill, stack, wheel, type Own } from './siegeLandWorks'
 
-export type LandKind = 'crane' | 'silo'
-/** x, z, width, depth in cells */
-type Rect = readonly [number, number, number, number]
+export type LandKind = 'crane' | 'silo' | 'drill' | 'wheel' | 'stack'
 export const roof = (d: number): number => 1.45 + 1.7 * d
-
-const S = (h: string) => hex(h, 0.61), G = (h: string) => hex(h, hex('#4d4137')) // for the steel, for the ground's stone
-const YELLOW = S('#a07a33'), WORN = S('#bda26c'), FADED = S('#7f673e'), RUST = S('#5f4433'), ROPE = S('#686b69'), GLASS = S('#1d2629')
-const SHELL = S('#918d7c'), RIM = S('#b9b4a0'), INNER = S('#4a453c'), HOOP = S('#684633'), ORE = G('#7c5c33'), ORE2 = G('#9a7a49'), SPOIL = G('#54463a')
-const lerp = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-
-// ---- what both are made of
-
-/** paint on old steel: mostly sound, here and there faded or rusted through */
-const coat = (s: number, i: number): RGB => { const r = rnd(s, i, 71); return mul(r < 0.5 ? YELLOW : r < 0.78 ? FADED : RUST, 0.82 + 0.3 * rnd(s, i, 72)) }
-/** A lattice boom from `a` to `b`: four chords and crossed bars on its top and sides. `w` and `h` at each end, `h` is upward. */
-function lattice(kit: Kit, a: V3, b: V3, w: readonly [number, number], h: readonly [number, number], bays: number, seed: number, t = 0.07): void {
-  const d = unit(sub(b, a)), side = unit(cross(d, [0, 1, 0])), up = unit(cross(side, d))
-  const P = (q: number, s: number, u: number): V3 => { const c = lerp(a, b, q), W = (w[0] + (w[1] - w[0]) * q) / 2, H = h[0] + (h[1] - h[0]) * q; return [c[0] + side[0] * s * W + up[0] * u * H, c[1] + side[1] * s * W + up[1] * u * H, c[2] + side[2] * s * W + up[2] * u * H] }
-  for (const s of [-1, 1]) for (const u of [0, 1]) for (let i = 0; i < bays; i++) rod(kit, P(i / bays, s, u), P((i + 1) / bays, s, u), t, 5, mul(rnd(seed, i, s + u * 3 + 20) < 0.24 ? RUST : u ? YELLOW : FADED, 0.9 + 0.2 * rnd(seed, i, s + 30)), WORN)
-  let n = 0; const bar = (p: V3, q: V3, r = t * 0.62) => rod(kit, p, q, r, 4, coat(seed, n++), WORN)
-  for (let i = 0; i <= bays; i++) { bar(P(i / bays, -1, 1), P(i / bays, 1, 1)); for (const s of [-1, 1]) bar(P(i / bays, s, 0), P(i / bays, s, 1)) }
-  for (let i = 0; i < bays; i++) {
-    const p = i / bays, q = (i + 1) / bays
-    bar(P(p, -1, 1), P(q, 1, 1)); bar(P(p, 1, 1), P(q, -1, 1), t * 0.5)
-    for (const s of [-1, 1]) { const k = i % 2; bar(P(p, s, k), P(q, s, 1 - k)) }
-  }
-}
-/** A length of boom pressed flat on the floor: bent out of true, some of its bars gone. */
-function crushed(kit: Kit, a: V3, b: V3, w0: number, w1: number, bays: number, seed: number, t = 0.05): void {
-  const d = unit(sub(b, a)), side: V3 = [-d[2], 0, d[0]], bow = (rnd(seed, 1) - 0.5) * 0.5
-  const P = (i: number, s: number): V3 => { const q = i / bays, c = lerp(a, b, q), k = s * (w0 + (w1 - w0) * q) * (0.42 + 0.16 * rnd(seed, i, s + 3)) + bow * 4 * q * (1 - q), e = (rnd(seed, i, s + 8) - 0.5) * 0.16; return [c[0] + side[0] * k + d[0] * e, c[1] + 0.03 * rnd(seed, i, s + 5), c[2] + side[2] * k + d[2] * e] }
-  let n = 0; const bar = (p: V3, q: V3, r: number) => rod(kit, p, q, r, 4, coat(seed, n++), WORN)
-  for (let i = 0; i <= bays; i++) if (rnd(seed, i, 12) > 0.12) bar(P(i, -1), P(i, 1), t * 0.7)
-  for (let i = 0; i < bays; i++) { for (const s of [-1, 1]) bar(P(i, s), P(i + 1, s), t); if (rnd(seed, i, 13) > 0.15) bar(P(i, -1), P(i + 1, 1), t * 0.62); if (rnd(seed, i, 14) > 0.35) bar(P(i, 1), P(i + 1, -1), t * 0.55) }
-  for (const s of [-1, 1]) { const p = P(bays, s); rod(kit, p, [p[0] + d[0] * (0.15 + 0.3 * rnd(seed, s + 3, 15)), 0.05, p[2] + d[2] * 0.2 + s * 0.1], t * 0.8, 4, RUST, WORN) } // torn ends
-}
-/** Rust and grime eating into a level sheet, as a ragged patch just over it. */
-function stain(kit: Kit, x: number, y: number, z: number, r: number, seed: number, c: RGB = RUST): void {
-  const n = 9, P = (i: number, k: number): V3 => { const a = (i / n) * 6.283, q = r * k * (0.5 + 0.8 * rnd(seed, i % n, 41)); return [x + Math.cos(a) * q * 1.3, y, z + Math.sin(a) * q] }
-  for (let i = 0; i < n; i++) tri(kit, 'steel', P(i + 1, 1), P(i, 1), [x, y, z], mul(c, 1.15), mul(c, 1.15), mul(c, 0.7))
-}
-/** A steel rope through these places, slack between them. */
-function rope(kit: Kit, at: readonly V3[], r = 0.04): void {
-  const g = (i: number) => at[Math.max(0, Math.min(at.length - 1, i))], f = (i: number, t: number): V3 => [0, 1, 2].map((k) => { const [a, b, c, d] = [g(i - 1)[k], g(i)[k], g(i + 1)[k], g(i + 2)[k]]; return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))) }) as unknown as V3
-  for (let i = 0; i + 1 < at.length; i++) { const n = Math.max(2, Math.ceil(Math.hypot(g(i + 1)[0] - g(i)[0], g(i + 1)[2] - g(i)[2]) / 0.45)); for (let k = 0; k < n; k++) rod(kit, f(i, k / n), f(i, (k + 1) / n), r, 5, mul(ROPE, k % 2 ? 0.8 : 0.95)) }
-}
-/** A grooved pulley wheel, `n` its axis. */
-function sheave(kit: Kit, c: V3, n: V3, r: number, w: number, paint: RGB = PAINT.metal): void {
-  const q = (k: number): V3 => [c[0] + n[0] * k, c[1] + n[1] * k, c[2] + n[2] * k]
-  rod(kit, q(-w / 2), q(-w / 5), r, 16, paint, mul(paint, 1.2)); rod(kit, q(-w / 5), q(w / 5), r * 0.84, 16, PAINT.dark); rod(kit, q(w / 5), q(w / 2), r, 16, paint, mul(paint, 1.2))
-  rod(kit, q(-w / 2 - 0.015), q(w / 2 + 0.015), r * 0.66, 12, PAINT.dark, mul(PAINT.dark, 1.5)); rod(kit, q(-w / 2 - 0.05), q(w / 2 + 0.05), r * 0.26, 8, paint, WORN)
-}
-/** Floor plates torn up by what fell on them, ankle high: where a landmark begins to stop you. */
-function wreckage(kit: Kit, [x, z, w, d]: Rect, seed: number): void {
-  box(kit, x + w / 2, 0, z + d / 2, w - 0.04, 0.16, d - 0.04, PAINT.dark, { foot: 0.7 })
-  for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const k = rnd(seed, i, j); box(kit, x + i + 0.5 + (i ? (i === w - 1 ? -0.02 : 0) : 0.02), 0.1, z + j + 0.5, 0.94, 0.12 + 0.1 * k, 0.94, mul(PAINT.plinth, 0.75 + 0.4 * k), { bevel: 0.03, yaw: (rnd(seed, i, j + 9) - 0.5) * 0.1, top: mul(PAINT.plinthTop, 0.7 + 0.35 * rnd(seed, j, i + 5)) }) }
-}
-/** A block whose eight corners are given: bottom then top, each anticlockwise from the south-west. */
-function slab(kit: Kit, p: readonly V3[], c: RGB, top: RGB = c): void {
-  for (let i = 0; i < 4; i++) { const k = (i + 1) % 4; quad(kit, 'steel', p[i], p[k], p[k + 4], p[i + 4], mul(c, 0.6), mul(c, 0.6), c, c) }
-  quad(kit, 'steel', p[4], p[5], p[6], p[7], top)
-  for (let i = 0; i < 4; i++) rod(kit, p[i + 4], p[((i + 1) % 4) + 4], 0.025, 4, mul(top, 1.35)) // its worn edges
-}
-/** lumps of ore or rubble lying about, thickest in the middle */
-function lumps(kit: Kit, x: number, z: number, rx: number, rz: number, n: number, seed: number, y = 0, size = 0.09, a: RGB = ORE, b: RGB = ORE2): void {
-  for (let i = 0; i < n; i++) {
-    const q = rnd(seed, i, 61) * 6.283, d = rnd(seed, i, 62) ** 0.8, s = size * (0.5 + rnd(seed, i, 63)), px = x + Math.cos(q) * d * rx, pz = z + Math.sin(q) * d * rz, c = rnd(seed, i, 64) < 0.5 ? a : b, k = 4, t = rnd(seed, i, 65) * 3
-    const P = (j: number): V3 => { const e = t + (j / k) * 6.283, w = s * (0.75 + 0.5 * rnd(seed, i, 66 + (j % k))); return [px + Math.cos(e) * w, y - 0.01, pz + Math.sin(e) * w] }, top: V3 = [px + s * 0.2, y + s * 0.95, pz - s * 0.15]
-    for (let j = 0; j < k; j++) tri(kit, 'ground', P(j + 1), P(j), top, mul(c, 0.55), mul(c, 0.55), mul(c, 1.1))
-  }
-}
 
 // ---- the Fallen Crane
 
@@ -106,11 +39,12 @@ function crane(kit: Kit, at: Rect): void {
   box(kit, (b0 + b1) / 2 + 0.1, 0.15, m, b1 - b0 - 0.3, 1.0, s - n - 0.34, mul(PAINT.dark, 0.9), { bevel: 0.1, foot: 0.7, top: mul(PAINT.dark, 1.2) })
   lattice(kit, [b0, 0.32, m], [b1, 0.26, m + 0.04], [s - n, s - n - 0.18], [1.72, 1.66], 4, 11, 0.085)
   for (const k of [-0.22, 0.24]) rope(kit, [[x + 1.5, dy + 0.3, dz + k], [top[0], top[1] + 0.27, top[2] + k * 0.3], [b0 + 1.1, 2.2, m + k], [b1 - 0.1, 2.05, m + k * 1.4]], 0.032)
-  // torn off and pressed flat: on through the yard, to the pulleys at its tip
-  crushed(kit, [x + w + 0.1, 0.05, m + 0.05], [x + w + 2.0, 0.05, m + 0.4], 1.25, 1.05, 2, 12, 0.06)
-  crushed(kit, [x + w + 2.2, 0.05, m + 0.35], [x + w + 4.5, 0.05, m + 0.1], 1.0, 0.6, 3, 13, 0.06)
-  for (const k of [-0.24, 0.24]) sheave(kit, [x + w + 4.8, 0.07, m + 0.08 + k], [0, 1, 0], 0.26, 0.09)
-  hook(kit, x + w - 0.9, z + at[3] + 1.0, 0.9)
+  // torn off and pressed flat: on through the yard to the gate
+  flat(kit, (k) => {
+    crushed(k, [x + w + 0.1, 0.05, m + 0.05], [x + w + 2.0, 0.05, m + 0.4], 1.25, 1.05, 2, 12, 0.06)
+    crushed(k, [x + w + 2.2, 0.05, m + 0.35], [x + w + 4.5, 0.05, m + 0.1], 1.0, 0.6, 3, 13, 0.06)
+    hook(k, x + w - 0.9, z + at[3] + 1.0, 0.9)
+  })
   stain(kit, x + 0.95, 2.21, n + 0.3, 0.3, 4); stain(kit, x + 1.85, 2.13, s - 0.4, 0.3, 5); stain(kit, x + w + 2.6, 0.012, m + 1.0, 0.9, 6, PAINT.dark); stain(kit, x + 2.6, 0.012, z + at[3] + 0.7, 0.8, 7, PAINT.dark)
 }
 /** The crane's block and hook, lying flat: a yellow cheek with black bars, and the hook as long as an arm. */
@@ -206,13 +140,16 @@ function plate(kit: Kit, a: V3, b: V3, d: V3, c: V3, out: V3, seed: number, bulg
 
 // ---- where the relatives lie: metres from the place's own corner
 
-type V2 = readonly [number, number]
 type Bit =
+  | Own
   | { k: 'lattice'; a: V2; b: V2; w?: number } // flat on the floor
   | { k: 'top'; a: V2; b: V2 } // on a wall
   | { k: 'lean'; a: V2; l: number } // along a wall's south face
   | { k: 'rope'; p: readonly V2[] } | { k: 'pulley' | 'hook'; a: V2; yaw?: number } | { k: 'bogie'; a: V2; side: 1 | -1 }
   | { k: 'ore'; a: V2; r: number; yaw?: number } | { k: 'plate'; a: V2; l: number } | { k: 'sheet'; a: V2; yaw: number; l?: number } | { k: 'plateside'; a: V2; l: number; side: 1 | -1 } | { k: 'drape'; a: V2; l: number } | { k: 'chute'; a: V2; l: number }
+/** what lies flat on the floor: drawn darker */
+const LIES = new Set<Bit['k']>(['lattice', 'rope', 'pulley', 'hook', 'ore', 'sheet'])
+const WHEEL_STEEL = S('#4a4d4c')
 export const STREW: Record<LandKind, readonly Bit[]> = {
   crane: [
     { k: 'top', a: [3.6, 0.8], b: [9.4, 0.8] }, { k: 'top', a: [24.5, 15.6], b: [24.5, 21.4] }, { k: 'top', a: [8.2, 23.8], b: [14.2, 23.8] }, { k: 'top', a: [10.5, 9.3], b: [10.5, 14.6] }, { k: 'top', a: [0.5, 11.4], b: [0.5, 6.2] },
@@ -220,7 +157,7 @@ export const STREW: Record<LandKind, readonly Bit[]> = {
     { k: 'lattice', a: [11.9, 6.2], b: [15.4, 8.1] }, { k: 'lattice', a: [19.9, 15.2], b: [23.4, 14.2] }, { k: 'lattice', a: [6.0, 12.4], b: [9.3, 11.5] }, { k: 'lattice', a: [12.0, 22.1], b: [15.2, 20.9] }, { k: 'lattice', a: [1.9, 3.9], b: [1.7, 6.9], w: 0.8 },
     { k: 'rope', p: [[19.2, 12.3], [18.0, 14.8], [14.2, 14.2], [12.6, 17.0], [10.5, 17.6], [7.4, 16.6], [3.6, 17.6], [2.2, 19.6]] },
     { k: 'rope', p: [[24.6, 12.3], [26.4, 13.0], [28.6, 11.6], [31, 12.2]] }, { k: 'rope', p: [[14.4, 9.3], [13.0, 7.4], [13.8, 4.2], [17.4, 3.0], [16.7, 0.5], [16.2, -2.6]] }, { k: 'rope', p: [[9.2, 2.0], [6.9, 5.4], [8.6, 7.6], [7.4, 9.6]] }, { k: 'rope', p: [[19.6, 21.6], [17.6, 20.6], [16.8, 22.4], [17.0, 25.6]] },
-    { k: 'pulley', a: [22.3, 7.3] }, { k: 'pulley', a: [13.0, 18.9] }, { k: 'pulley', a: [2.5, 21.7] }, { k: 'pulley', a: [9.1, 3.0] }, { k: 'hook', a: [3.1, 15.9], yaw: 1.1 },
+    { k: 'pulley', a: [15.7, 8.3] }, { k: 'pulley', a: [19.9, 21.8] }, { k: 'pulley', a: [2.4, 19.9] }, { k: 'pulley', a: [9.3, 1.75] }, { k: 'hook', a: [3.1, 15.9], yaw: 1.1 },
     { k: 'bogie', a: [0.84, 17.6], side: 1 }, { k: 'bogie', a: [24.16, 4.4], side: -1 },
   ],
   silo: [
@@ -231,11 +168,13 @@ export const STREW: Record<LandKind, readonly Bit[]> = {
     { k: 'drape', a: [8.6, 10.8], l: 1.8 }, { k: 'drape', a: [4.3, 23.8], l: 2.2 }, { k: 'drape', a: [19.4, 23.8], l: 1.8 }, { k: 'drape', a: [9.0, 0.8], l: 1.6 },
     { k: 'sheet', a: [5.9, 19.2], yaw: 0.5 }, { k: 'sheet', a: [18.5, 13.2], yaw: -0.4 }, { k: 'sheet', a: [4.3, 8.3], yaw: 0.9 }, { k: 'sheet', a: [17.6, 5.3], yaw: -0.7, l: 1.5 },
   ],
+  drill: DRILL, wheel: WHEEL, stack: CAMP,
 }
 
 function bit(kit: Kit, o: Bit, X: number, Z: number, i: number): void {
   const at = (p: V2, y = 0): V3 => [X + p[0], y, Z + p[1]], seed = Math.round(X * 7 + Z * 3) + i * 13
   switch (o.k) {
+    case 'own': o.draw(kit, X, Z, seed); break
     case 'lattice': crushed(kit, at(o.a, 0.05), at(o.b, 0.05), o.w ?? 1, (o.w ?? 1) * 0.9, Math.max(2, Math.round(Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]) / 0.95)), seed); break
     case 'top': lattice(kit, at(o.a, WALL_H + 0.04), at(o.b, WALL_H + 0.04), [0.42, 0.36], [0.24, 0.22], Math.round(Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]) / 0.7), seed, 0.045); break
     case 'lean': { // a length of boom stood on its edge against the plates
@@ -246,10 +185,10 @@ function bit(kit: Kit, o: Bit, X: number, Z: number, i: number): void {
       break
     }
     case 'rope': rope(kit, o.p.map((p) => at(p, 0.045))); break
-    case 'pulley': { // a pulley wheel off the boom: rusty rim, open spokes
-      const c = at(o.a, 0.06), n = 16, P = (k: number, q: number, y = 0.1): V3 => [c[0] + Math.cos((k / n) * 6.283) * q, y, c[2] + Math.sin((k / n) * 6.283) * q]
-      for (let k = 0; k < n; k++) { const e = mul(k % 5 ? RUST : PAINT.metal, 0.9 + 0.3 * rnd(seed, k)); quad(kit, 'steel', P(k + 1, 0.5), P(k, 0.5), P(k, 0.4, 0.07), P(k + 1, 0.4, 0.07), e); quad(kit, 'steel', P(k + 1, 0.4, 0.07), P(k, 0.4, 0.07), P(k, 0.34), P(k + 1, 0.34), mul(e, 1.3)); quad(kit, 'steel', P(k + 1, 0.5, 0), P(k + 1, 0.5), P(k, 0.5), P(k, 0.5, 0), mul(e, 0.6)) }
-      for (let k = 0; k < 5; k++) rod(kit, P(k * 3.2 + 1, 0.36, 0.05), P(k * 3.2 + 1, 0.1, 0.06), 0.04, 4, RUST); rod(kit, [c[0], 0, c[2]], [c[0], 0.13, c[2]], 0.12, 9, PAINT.metal, PAINT.edge); break
+    case 'pulley': { // a pulley wheel off the boom: dark steel, its rim broken open and bent up at the break
+      const c = at(o.a, 0.05), n = 16, w0 = rnd(seed, 1) * 6.283, P = (k: number, q: number, y = 0.1): V3 => { const b = Math.max(0, k - 9) / 4, a = w0 + (k / n) * 6.283; return [c[0] + Math.cos(a) * q * (1 + 0.16 * b), y + 0.05 * b, c[2] + Math.sin(a) * q * (1 - 0.14 * b)] }
+      for (let k = 0; k < 12; k++) { const e = mul(WHEEL_STEEL, 0.9 + 0.2 * rnd(seed, k)); quad(kit, 'steel', P(k + 1, 0.5), P(k, 0.5), P(k, 0.33), P(k + 1, 0.33), mul(e, 1.1)); quad(kit, 'steel', P(k + 1, 0.5, 0), P(k + 1, 0.5), P(k, 0.5), P(k, 0.5, 0), mul(e, 0.6)) }
+      for (let k = 0; k < 4; k++) rod(kit, P(k * 3.1 + 0.8, 0.36, 0.05), P(k * 3.1 + 0.8, 0.06, 0.06), 0.045, 4, mul(WHEEL_STEEL, 0.85)); rod(kit, [c[0], 0, c[2]], [c[0], 0.13, c[2]], 0.13, 8, PAINT.dark, mul(PAINT.dark, 1.4)); break
     }
     case 'hook': hook(kit, X + o.a[0], Z + o.a[1], o.yaw ?? 0, 1.1); break
     case 'bogie': bogie(kit, X + o.a[0], Z + o.a[1], o.side); break
@@ -277,6 +216,8 @@ function bit(kit: Kit, o: Bit, X: number, Z: number, i: number): void {
 }
 
 /** A landmark on its solid cells. Two silo halves stand in one place: the western one is torn open to the east. */
-export function landmark(kit: Kit, kind: LandKind, at: Rect, first = true): void { if (kind === 'crane') crane(kit, at); else silo(kit, at, first ? 1 : -1, first ? 1 : 2) }
+export function landmark(kit: Kit, kind: LandKind, at: Rect, first = true): void {
+  if (kind === 'silo') silo(kit, at, first ? 1 : -1, first ? 1 : 2); else ({ crane, drill, wheel, stack })[kind](kit, at)
+}
 /** The small relatives of a place whose north-west corner is at (x, z). */
-export function relatives(kit: Kit, kind: LandKind, x: number, z: number): void { STREW[kind].forEach((o, i) => bit(kit, o, x, z, i)) }
+export function relatives(kit: Kit, kind: LandKind, x: number, z: number): void { STREW[kind].forEach((o, i) => { if (LIES.has(o.k)) flat(kit, (k) => bit(k, o, x, z, i)); else bit(kit, o, x, z, i) }) }

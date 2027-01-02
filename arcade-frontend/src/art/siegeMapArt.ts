@@ -6,7 +6,7 @@ import { SCOPE_M } from "./siegeArtScope";
 import { KERB, LOW, OPEN, SILL, SiegeMap, WALL, type MapFile } from "../games/siegeMapLogic";
 import { COVER_H, KERB_H, PAINT, PROP_SIZE, WALL_H, boulder, box, buildBase, cross, hex, mul, newKit, quad, rnd, rock, rod, tri, unit, type Kit, type Prop, type PropKind, type RGB, type V3 } from "./siegeKitGeometry";
 import { socket } from "./siegeKitFlag";
-import { landmark, relatives, type LandKind } from "./siegeLand";
+import { STREW, landmark, relatives, type LandKind } from "./siegeLand";
 
 export interface Base { id: string; x?: number; y?: number; mark: number[]; doors?: number[][]; workshop?: number[] }
 /** the map file with what only the art reads */
@@ -16,7 +16,7 @@ export type Rect = [number, number, number, number];
 export type Landmark = { kind: "vault" | "cistern" | "dynamo" | "stacks" | "masts" | LandKind; at: Rect };
 
 /** which landmark each base is known by; a base that isn't here keeps plain walls */
-const KNOWN: Record<string, Landmark["kind"]> = { centre: "vault", west: "cistern", east: "dynamo", south: "stacks", north: "masts", "west-nest": "crane", "east-nest": "silo" };
+const KNOWN: Record<string, Landmark["kind"]> = { centre: "vault", west: "cistern", east: "dynamo", south: "stacks", north: "masts", "west-nest": "crane", "east-nest": "silo", "north-nest": "drill", wheelhouse: "wheel", camp: "stack" };
 const inside = (x: number, z: number, [a, b, w, d]: readonly number[]) => x >= a && z >= b && x < a + w && z < b + d;
 const S = (h: string) => hex(h, 0.61);
 
@@ -56,7 +56,7 @@ export function landmarks(f: MapPicture, m = new SiegeMap(f)): Landmark[] {
   return (f.bases ?? []).flatMap((b): Landmark[] => {
     const kind = KNOWN[b.id];
     if (!kind) return [];
-    return kind === "masts" ? [{ kind, at: b.mark as Rect }] : blocks(m, b.mark).filter((r) => r[2] * r[3] >= 10).map((at) => ({ kind, at }));
+    return kind === "masts" || kind === "wheel" ? [{ kind, at: b.mark as Rect }] : blocks(m, b.mark).filter((r) => r[2] * r[3] >= 10).map((at) => ({ kind, at }));
   });
 }
 
@@ -343,7 +343,7 @@ export function buildMap(f: MapPicture, out = Math.max(f.landscape, 28) + 12 + F
     // a thin wall that runs into the block from the north closes up to it over the kerb
     if (k.kind !== "masts") for (let x = k.at[0]; x < k.at[0] + k.at[2]; x++) if (m.at(x, k.at[1] - 1) === WALL) box(kit, x + 0.5, KERB_H, k.at[1] + 0.3, 0.6, WALL_H - KERB_H, 0.62, PAINT.face, { foot: 0.7, top: PAINT.top });
   });
-  for (const b of f.bases ?? []) { if (b.workshop) bay(kit, b); const k = KNOWN[b.id]; if (k === "crane" || k === "silo") relatives(kit, k, b.x!, b.y!); }
+  for (const b of f.bases ?? []) { if (b.workshop) bay(kit, b); const k = KNOWN[b.id]; if (k in STREW) relatives(kit, k as LandKind, b.x!, b.y!); }
   const flags = Number((f.mode as { flags?: number }).flags ?? 0);
   for (const [x, z] of (f.places ?? []).slice(0, flags)) socket(kit, x, z);
   return kit;
