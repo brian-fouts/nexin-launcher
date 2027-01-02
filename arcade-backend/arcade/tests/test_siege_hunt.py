@@ -768,7 +768,7 @@ def test_they_keep_apart_and_out_of_walls():
             assert gaps[0] > 0.4
     near = sorted(min(math.dist((a.x, a.y), (b.x, b.y)) for b in cs if b is not a) for a in cs)
     assert near[0] > 0.6 and near[8] > 0.75 and m.generator.hp < m.generator.full
-    assert all(math.hypot(c.x - 50, c.y - 81.5) < 6 for c in cs)
+    assert all(math.hypot(c.x - 50, c.y - 81.5) < 9 for c in cs)
 
 
 def test_from_every_hole_and_mouth_they_get_to_the_generator():

@@ -307,14 +307,14 @@ For its own prediction the cells under the generator, mouths, cores and crates a
 Shots at creatures look back like those at bots (up to 15 steps), so creatures are drawn like bots.
 
 ### Cost
-Processor time on this Mac, median / 95% / most, in the worst that H1 allows (`test_the_largest_swarm_fits_the_step_and_the_wire`): 24 people shooting and moving, 40 Scuttlers and two turrets in the yard, 24 pages:
+Processor time on this Mac, median / 95% / most, in the worst that H1 allows (`test_the_largest_swarm_fits_the_step_and_the_wire`): 24 people shooting and moving, 40 Scuttlers leaping and biting, and two turrets in the yard, 24 pages:
 | | Measured | Limit T2 and N1 (a Pi) | That limit here (/ 2.5) |
 |---|---|---|---|
-| Step | 1.5 / 2.3 / 2.6 ms | 6 / 12 / 25 ms | 2.4 / 4.8 / 10 ms |
-| All views, a step | 1.4 / 1.8 / 1.9 ms | 7 / 10 / 15 ms | 2.8 / 4 / 6 ms |
-| An update | 1.8 / 2.5 / 2.7 KB | 2 / 4 / 8 KB | the same |
+| Step | 1.1 / 1.8 / 2.5 ms | 6 / 12 / 25 ms | 2.4 / 4.8 / 10 ms |
+| All views, a step | 1.2 / 1.6 / 1.8 ms | 7 / 10 / 15 ms | 2.8 / 4 / 6 ms |
+| An update | 1.8 / 2.5 / 2.8 KB | 2 / 4 / 8 KB | the same |
 
-Whole matches with 4 bots: step 0.3 / 0.8 / 4.5 ms, with 12 bots 0.7 / 1.3 / 4.3. The first match on the map works its tables out once: 0.36 s before it starts. **Not measured on a Pi.**
+A real surge 1 at S 23.8 (23 bots, 556 Scuttlers in 146 s, 37 alive at most, 23 pages): step 1.3 / 1.9 / 4.8 ms, views 0.6 / 0.9 / 1.8 ms, update 0.9 / 1.3 / 1.9 KB. Whole matches with 4 bots: step 0.2 / 0.5 / 3.2 ms, with 12 bots 0.6 / 1.2 / 4.0. The first match on the map works its tables out once: 0.36 s before it starts. **Not measured on a Pi.**
 The first map costs and does what it did: 80 s of a match with 16 bots give the same soldiers and the same updates, byte for byte, as before, on Cinder Basin and Twin Ridge.
 
 ## Step 6 as built (2027-01-02)
