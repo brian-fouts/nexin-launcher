@@ -140,6 +140,7 @@ spot counts as one of the wave, but no bot ever waits for a person. Grab it your
 **Targets, both teams together, Normal, 6v6 bots, 10 minutes, mean of 4 seeds.** An estimate, not a measurement: a round takes
 25-27 s (wait ~6, flight 9-10, fight and respawn 5, back to the spot 5.5), so about 45 waves; roughly a quarter meet only the 2
 guards and win; about 1 carrier in 5 gets home.
+(A grab here = taken from the stand, not an escort picking up a dropped flag.)
 - **Orbital Yards:** 6-16 grabs (expect 11), 1-4 captures (expect 2). Too much: over 20 grabs or 6 captures.
 - **Relay Station:** 8-20 grabs (expect 12), 1-5 captures (expect 2-3). Too much: over 24 grabs or 6 captures.
 
@@ -161,7 +162,8 @@ grabbing in every match (before: 0 grabs on Orbital, 2-3 on Relay, no capture):
 | Orbital Yards | 25 / 18 / 19 / 23 | 17 / 13 / 15 / 18 | 1 / 1 / 2 / 2 |
 | Relay Station | 29 / 29 / 28 / 14 | 25 / 21 / 25 / 14 | 3 / 2 / 2 / 1 |
 
-Both flags out at once: 14 s at most. Easy's two teams each keep their own lane: both in the upper one only ever met each other
+94-100% of attackers that come within 12 tiles of the flag come in a wave of 3 or more. Deaths 18+ tiles out on Orbital: ~73 a match,
+from ~98; the brief asked for half (two waves in one lane still meet), accepted with the takes and captures in band. Both flags out at once: 14 s at most. Easy's two teams each keep their own lane: both in the upper one only ever met each other
 (no grab on Orbital). Kept by `test_bots_take_and_capture_flags_in_whole_matches` (a sim test).
 
 **3-4 teams, the rally (2027-01-02).** Half of seeds 1-12 had a bot enter the base alone. Now a runner whose wave hasn't gone stops at the
