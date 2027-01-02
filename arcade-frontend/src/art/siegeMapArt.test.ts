@@ -84,6 +84,12 @@ describe("Cinder Basin as drawn", () => {
 });
 
 describe("a map past the plain-stones size", () => {
+  it("the large Cinder Basin: at most 205,000 triangles", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node)
+    const fs = await import("node:fs");
+    const big = JSON.parse(fs.readFileSync(new URL("../../public/siege/cinder-basin-200.json", import.meta.url), "utf8")) as MapPicture;
+    expect(Object.values(buildMap(big)).reduce((t, g) => t + g.tris, 0)).toBeLessThan(205_000);
+  }, 120_000);
   const field = (size: number): MapPicture => {
     const cells = new Uint8Array(size * size), rocks: [number, number, number, number][] = [];
     for (let z = 10; z < size - 10; z += 10) for (let x = 10; x < size - 10; x += 10) { const tall = (x / 10 + z / 10) % 2; rocks.push([x, z, tall ? 2.5 : 1.1, tall]); for (const [i, j] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) cells[(z + j) * size + x + i] = tall ? WALL : LOW; }

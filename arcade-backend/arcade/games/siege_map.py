@@ -9,7 +9,9 @@ South of every doorway in a wall that runs north to south the first cell is one,
 
 For the page only, and a file may leave it out: `floors` (0 open ground, 1 grey, 2 olive, 3 rust; packed like `cells`), `props` (what each
 low cover in a base is: [kind, x, y] of its north-west cell, the base kit's pieces) and `rocks` ([x, y, radius, 1 tall as a wall / 0 low],
-the middle in metres; a wall or low cell under one is the rock, not steel)."""
+the middle in metres; a wall or low cell under one is the rock, not steel).
+
+On a large map (`safe_areas` false) `starts` are its landing points, and `minerals` the cells in the middle of its mineral places."""
 import base64
 import copy
 import functools
@@ -26,6 +28,7 @@ WORKS = 5  # a barricade (siege_works.py), only ever in a match's own copy: stop
 FOLDER = Path(__file__).parent
 MAPS = {"cinder-basin": "siege_map_cinder_basin.json"}  # what the selector lists; each passes `problems`
 YARDS = {"twin-ridge": "siege_map_twin_ridge.json"}  # a layout the engine is tested on: never offered
+COMING = {"cinder-basin-200": "siege_map_cinder_basin_200.json"}  # finished, but not offered before the dropship and the minerals are there (7b, 7c)
 DEFAULT = "cinder-basin"
 STARTS = 100  # at least, on a map without safe areas
 BAND, SPREADS = 9, 40  # rows each way (1 at least) that `cuts` looks at once; how many times a step it spreads further after that
@@ -56,6 +59,8 @@ class SiegeMap:
         self.names = {b["id"]: (int(b["middle"][0]), int(b["middle"][1])) for b in self.bases}
         self.names.update({f"{b['id']} workshop": (int(b["workshop"][0]), int(b["workshop"][1])) for b in self.bases if "workshop" in b})
         self.names.update({k: (int(x), int(y)) for k, (x, y) in d.get("names", {}).items()})
+        self.minerals = [(int(x), int(y)) for x, y in d.get("minerals", ())]
+        self.names.update({f"mineral {i + 1}": p for i, p in enumerate(self.minerals)})
         self.mode = d["mode"]
         n = self.size
         self.cells = unpack(d["cells"], n * n)
@@ -309,6 +314,8 @@ def problems(m: SiegeMap) -> list:
         out.append("a starting place outside the safe areas")
     if any(m.at(int(x), int(y)) not in (OPEN, SILL) for x, y in m.starts + [tuple(p) for p in m.places]):
         out.append("a starting place or an objective inside something solid")
+    if any(feet[y * n + x] < 0 for x, y in m.minerals):
+        out.append("a mineral place nobody can walk to")
     if any(m.is_haven(*p) for p in m.places):
         out.append("an objective in a safe area")
     if m.landscape < 24:
@@ -353,7 +360,7 @@ def load(id_: str | None = None) -> SiegeMap:
 
 @functools.lru_cache(maxsize=None)
 def _load(id_: str) -> SiegeMap:
-    raw = (FOLDER / {**MAPS, **YARDS}[id_]).read_bytes()
+    raw = (FOLDER / {**MAPS, **YARDS, **COMING}[id_]).read_bytes()
     m = SiegeMap(json.loads(raw), file_hash(raw))
     m.floor  # now, not in the middle of a match
     return m

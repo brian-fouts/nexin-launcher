@@ -280,7 +280,7 @@ def test_safe_areas_are_a_setting_of_the_map(more, says):
 def grown(large, minerals, shops=()):
     """The file of a map of 200 m, as far as its plan goes, with these large places (their middles), mineral places and workshops."""
     bases = [{"id": f"b{i}", "x": x - 12, "y": y - 12, "w": 24, "h": 24, **({"workshop": [x + 5, y]} if i in shops else {})} for i, (x, y) in enumerate(large)]
-    return {"size": 200, "bases": bases, "places": [[106, 96]], "names": {f"mineral {i}": list(p) for i, p in enumerate(minerals)}}
+    return {"size": 200, "bases": bases, "places": [[106, 96]], "minerals": [list(p) for p in minerals]}
 
 
 def test_a_map_that_is_a_turned_or_mirrored_copy_of_itself_is_found():

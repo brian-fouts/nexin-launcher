@@ -39,6 +39,17 @@ def fourfold(id_: str = siege_map.DEFAULT) -> siege_map.SiegeMap:
     return siege_map.SiegeMap(out)
 
 
+def with_yards(id_: str, count: int = 6) -> siege_map.SiegeMap:
+    """A map without safe areas as today's engine can play it: until the dropship is there (7c), a few landing points as far from each other as
+    they get are small safe areas, 3 x 3 m."""
+    d = json.loads((siege_map.FOLDER / {**siege_map.MAPS, **siege_map.COMING}[id_]).read_text())
+    at = [d["starts"][0]]
+    while len(at) < count:
+        at.append(max(d["starts"], key=lambda p: min(math.dist(p, q) for q in at)))
+    safe = [[int(x) - 1, int(y) - 1, 3, 3] for x, y in at]
+    return siege_map.SiegeMap({**d, "safe_areas": True, "safe": safe, "starts": [[x + i + 0.5, y + j + 0.5] for x, y, w, h in safe for j in range(h) for i in range(w)]})
+
+
 def shortest(f: Floor, start: int) -> dict:
     """Cell -> how far it is, as short as a way from cell to cell can be."""
     d, line = {start: 0}, [(0, start)]
@@ -133,7 +144,7 @@ def spans(m, rng, count: int) -> tuple:
 
 def main() -> None:
     rng = random.Random(7)
-    for name, m in (("today's 100 x 100", siege_map.load()), ("2x2, 200 x 200", fourfold())):
+    for name, m in (("today's 100 x 100", siege_map.load()), ("2x2, 200 x 200", fourfold()), ("the large Cinder Basin", siege_map.load("cinder-basin-200"))):
         t = time.process_time()
         mb, f = size(lambda: Floor(m.size, m.feet()))
         t = time.process_time()

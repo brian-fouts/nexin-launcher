@@ -14,6 +14,7 @@ from arcade.games.siege_map import KERB, LOW, OPEN, SILL, WALL
 SPRINT, SPRINT_S = 1.35, 5.0  # balance 2: times the top speed, for as long as the energy lasts
 CAR = 11.0  # balance 7, m/s
 SCOPE = D.WEAPONS["plasma"].far
+LONG = 117.0  # m: the scope's three screens from 7c on (the owner)
 TURRET, RIFLE = (D.TURRET_GUN.reach, D.BUILDS["turret-gun"].up), (D.WEAPONS["rifle"].reach, D.WEAPONS["rifle"].up)
 WALK = (OPEN, SILL)
 
@@ -66,7 +67,7 @@ def alike(d: dict) -> list:
     centre, bases = d["places"][0], [b for b in d["bases"] if b["id"] != "centre"]
     kinds = {"large places": [(b["x"] + b["w"] / 2, b["y"] + b["h"] / 2) for b in bases if b["w"] * b["h"] >= LARGE],
              "workshops": [tuple(b["workshop"]) for b in bases if "workshop" in b],
-             "mineral places": [tuple(p) for name, p in d.get("names", {}).items() if name.startswith("mineral")]}
+             "mineral places": [tuple(p) for p in d.get("minerals", ())]}
     out = []
     for kind, places in kinds.items():
         if places:
@@ -194,6 +195,32 @@ class Check:
         for mul in ((1, 0, 0, 1), (0, 1, 1, 0), (0, -1, 1, 0), (-1, 0, 0, 1), (-1, 0, 0, -1), (0, -1, -1, 0), (0, 1, -1, 0), (1, 0, 0, -1)):
             self._cast(x0, y0, 1, 1.0, 0.0, mul, f, far * far, out, n, cells)
         return out
+
+    def exposed(self, place, beyond=60.0, far=LONG) -> list:
+        """The ground that sees this cell from further than `beyond`: where a sniper may lie, the furthest first."""
+        return sorted((p for p in self.field(*place, far) if math.dist(p, place) > beyond and self.walk[p[1] * self.n + p[0]]), key=lambda p: (-math.dist(p, place), p))
+
+    def unseen(self, sniper, place, far=LONG) -> float:
+        """From this cell until he is 10 m from a sniper who looks that way: how many metres somebody has to walk in his sight, when he goes up to 12 m
+        round for each of them."""
+        sees, n, walk = self.field(*sniper, far) | {sniper}, self.n, self.walk
+        cost, shown, q = {place: 0.0}, {place: 0.0}, [(0.0, place)]
+        while q:
+            k, (x, y) = heapq.heappop(q)
+            if k > cost[x, y]:
+                continue
+            if math.dist((x, y), sniper) < 10:
+                return shown[x, y]
+            for i in (-1, 0, 1):
+                for j in (-1, 0, 1):
+                    c = (x + i, y + j)
+                    if (i or j) and 0 <= c[0] < n and 0 <= c[1] < n and walk[c[1] * n + c[0]] and walk[y * n + c[0]] and walk[c[1] * n + x]:
+                        m, hit = math.hypot(i, j), c in sees
+                        new = k + m * (12 if hit else 1)
+                        if new < cost.get(c, math.inf) - 1e-9:
+                            cost[c], shown[c] = new, shown[x, y] + m * hit
+                            heapq.heappush(q, (new, c))
+        return math.inf
 
     def _cast(self, x0, y0, row, start, end, mul, f, far2, out, n, cells):
         xx, xy, yx, yy = mul
