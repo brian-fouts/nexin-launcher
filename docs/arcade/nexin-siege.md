@@ -163,6 +163,8 @@ The list does not grow. Follow-ups get a default written here (marked *default*)
   > "each player has the ability to do hand to hand combat. this has a very wide angle in the direction the player is
   > facing. they don't need to precisely face their enemy - just mostly facing in that direction. lets say it works within
   > a certain number of units in a 135 degree cone in front of them"
+  >
+  > "infiltrator can do hand to hand from behind and not be seen if they are careful. or they can fire their main weapon"
 - 2027-01-02, two types of turrets:
   > "there are 2 types of turrets: automatic and player controlled. automatic turrets will fight enemies within range and
   > line of sight. player controlled are basically vehicles that cannot move. they only control the direction and when to
