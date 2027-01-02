@@ -11,14 +11,14 @@ from arcade.games.siege_gear import AMMO, Pack, price, sets
 from arcade.tools import siege_move_record
 
 from .conftest import Clock, Sock, lineup, make_room, seat
-from .test_siege_play import game, hold, put, told
+from .test_siege_play import aboard, game, hold, put, told
 
-HAVEN, FIELD = (80.0, 20.5), (50.5, 56.5)
+FIELD = (50.5, 56.5)
 
 
 def shopper(job="rifleman", money=None, n=2):
     g = game(n)
-    s = put(g, "p1", *HAVEN)
+    s = aboard(g, "p1")
     assert g.safe(s)
     if job != "rifleman":
         assert g.shop(s, "job", job)
@@ -53,11 +53,12 @@ def test_over_the_limit_is_clearly_slower_and_far_over_it_nobody_moves():
     g, s = shopper(money=5000)
     ran = []
     for more in ([], ["plate", "battle", "shotgun"], ["grenade"] * 12 + ["smg"] + ["medkit"] * 6):
-        put(g, "p1", *HAVEN)
+        aboard(g, "p1")
         g.command("p1", {"act": "buy", "what": more[:12]})
         g.command("p1", {"act": "buy", "what": more[12:]})
+        put(g, "p1", 82, 20)
         x, y = s.x, s.y
-        hold(g, "p1", D.LEFT, 1.5707963, 20)  # along the camp, x up
+        hold(g, "p1", D.LEFT, 1.5707963, 20)  # x up
         ran.append(abs(s.x - x) + abs(s.y - y))
     assert ran[0] > 2.5 and 0 < ran[1] < ran[0] / 2 and ran[2] == 0
 
@@ -87,7 +88,10 @@ def test_buying_needs_money_your_class_and_a_safe_place():
     s.pack.money = 1000
     put(g, "p1", *FIELD)
     assert not g.shop(s, "buy", ["combat"]) and not g.shop(s, "job", "heavy") and s.money == 1000
-    s.alive = False  # waiting to come back
+    s.hp = 0.1
+    g.field.harm(s, 5, 0.0, None, s.x, s.y)
+    assert not g.shop(s, "buy", ["combat"])  # he lies there
+    aboard(g, "p1")
     assert g.shop(s, "buy", ["combat"]) and s.money == 700 and s.armour == 0.75
 
 
@@ -98,11 +102,8 @@ def test_a_large_gun_takes_the_others_place_and_everything_bought_stays_yours():
     assert g.shop(s, "take", "rifle") and s.pack.carried == ["rifle", "shotgun", "smg", "pistol"]
     assert g.shop(s, "put", "smg") and not g.shop(s, "put", "pistol") and not g.shop(s, "take", "plate")
     was = s.money
-    s.hp = 0.1
-    g.field.harm(s, 5, 0.0, None, s.x, s.y)  # it dies
-    for _ in range(round(10.5 * 30)):
-        g.step(D.DT)
-    assert s.alive and s.pack.carried == ["rifle", "shotgun", "pistol"] and {"battle", "smg"} <= s.pack.bought and s.money >= was
+    dies(g, s)
+    assert s.pack.carried == ["rifle", "shotgun", "pistol"] and {"battle", "smg"} <= s.pack.bought and s.money >= was
 
 
 def test_grenades_come_back_for_nothing_and_ammo_only_for_money():
@@ -114,10 +115,10 @@ def test_grenades_come_back_for_nothing_and_ammo_only_for_money():
     s.stow()
     g.step(D.DT)
     assert s.grenades == 0
-    put(g, "p1", *HAVEN)
+    aboard(g, "p1")
     for _ in range(20):
         g.step(D.DT)
-    assert (s.ammo, s.spare, s.grenades) == (3, 0, 2)  # the safe area gives no ammo
+    assert (s.ammo, s.spare, s.grenades) == (3, 0, 0)  # the dropship gives neither to who came up alive
     s.pack.money = 25
     g.command("p1", {"act": "fill"})
     assert (s.ammo, s.spare, s.money) == (30, 33, 5)  # as far as the money goes
@@ -132,13 +133,20 @@ def test_grenades_come_back_for_nothing_and_ammo_only_for_money():
     assert s.spare == 0
 
 
-def dies(g, s, steps=round(10.5 * 30)):
+def dies(g, s):
+    """He dies, and is on the map again."""
+    aboard(g, s.pid)
+    put(g, s.pid, *FIELD)
     s.hp = 0.1
     g.field.harm(s, 5, 0.0, None, s.x, s.y)
     assert not s.alive
-    for _ in range(steps):
+    for _ in range(D.GATE_STEPS + 1):
         g.step(D.DT)
-    assert s.alive
+    assert s.alive and s.aboard and g.field.steps >= s.gate
+    s.x, s.y = g.ship.map.pit[:2]
+    for _ in range(D.FALL_STEPS + 1):
+        g.step(D.DT)
+    assert s.alive and not s.aboard
 
 
 def test_who_comes_back_loads_what_he_has_and_buys_the_rest_if_he_wants_that():
@@ -264,16 +272,14 @@ def test_the_free_turret_waits_until_he_can_carry_it():
     g, s = shopper("engineer", money=5000)
     for what in ("combat", "sensor"):
         assert g.shop(s, "buy", what)
-    s.pack.works["turret-gun"] = s.pack.gift = 0
-    s.pack.out = 1  # his turret stands, and he dies with the sensor
+    s.pack.works["turret-gun"] = s.pack.gift = 0  # his turret stands, and he dies with the sensor
     kg = s.pack.weight()
     assert kg <= s.pack.j.limit < kg + 10
     s.pack.back()
-    assert s.pack.count("turret-gun") == 0 and s.pack.weight() <= s.pack.j.limit and not s.pack.short()
+    assert s.pack.count("turret-gun") == 0 and s.pack.weight() <= s.pack.j.limit and s.pack.owed
     s.pack.use("sensor")
-    assert s.pack.short()
     s.pack.refill()
-    assert s.pack.count("turret-gun") == 1 == s.pack.gift and not s.pack.short()
+    assert s.pack.count("turret-gun") == 1 == s.pack.gift and not s.pack.owed
     s.pack.use("turret-gun")
     s.pack.refill()
     assert s.pack.count("turret-gun") == 0  # one a life
@@ -303,6 +309,7 @@ def test_a_set_keeps_to_what_you_left_behind_and_only_buying_more_lifts_it():
     s.ammo = s.spare = 0
     s.stow()
     s.pack.back()
+    s.pack.down()
     assert s.pack.guns["rifle"].spare == 60, "two, as he said, in his next life too"
     s.dress()
     assert g.shop(s, "buy", ["ammo-rifle"]) and s.pack.fewer["ammo-rifle"] == 3
@@ -420,7 +427,7 @@ def test_steady_pay_stops_for_who_touches_nothing():
 
 # ------------------------------------------------------------------ bots
 def test_bots_buy_with_their_own_money_as_people_do():
-    g = game(1, soldiers=12)
+    g = game(1, stay=True, soldiers=12)
     spent = {}
     for _ in range(8 * 30):
         g.step(D.DT)
@@ -441,7 +448,7 @@ def test_only_bots_that_like_it_buy_a_shotgun():
         b.close, b.likes, b.s.pack.money = likes, 0, 5000
         for _ in range(8):  # as many visits to the shop
             b.shop_at = g.t - 1 if g.t > 1 else 0.001
-            b.s.x, b.s.y = next((x + w / 2, y + h / 2) for x, y, w, h in g.map.safe)
+            aboard(g, b.s.pid)
             g.t += 10
             g._bot_shop(b)
         assert "battle" in b.s.pack.bought and ("shotgun" in b.s.pack.bought) is likes
@@ -474,7 +481,7 @@ def test_a_bot_with_only_its_pistol_left_fights_on_and_fetches_ammo_when_it_can_
     b.s.pack.money = 200
     b.think(g.field, 52.0, None)
     assert b.hides and b.broke  # also with the pistol in its hand
-    put(g, b.s.pid, *HAVEN)
+    aboard(g, b.s.pid)
     for _ in range(6 * 30):
         g._bot()
         g.t += D.DT
@@ -488,7 +495,7 @@ def test_bots_pay_for_their_ammo_and_half_the_riflemen_take_the_plasma_rifle(mon
     for likes in (0, 1):
         g, b = drained(5000)
         b.likes, b.close, b.light = likes, False, True
-        put(g, b.s.pid, *HAVEN)
+        aboard(g, b.s.pid)
         b.shop_at = g.t = 1.0
         g._bot_shop(b)
         got.append(b.s.pack.carried[0])
@@ -496,7 +503,7 @@ def test_bots_pay_for_their_ammo_and_half_the_riflemen_take_the_plasma_rifle(mon
     assert got == ["battle", "plasma-rifle"]
     g, b = drained(5000, "medic")
     b.light, b.close = True, False
-    put(g, b.s.pid, *HAVEN)
+    aboard(g, b.s.pid)
     b.shop_at = g.t = 1.0
     g._bot_shop(b)
     assert "plasma-carbine" in b.s.pack.carried
@@ -512,12 +519,12 @@ def test_the_page_is_told_what_it_has_only_when_that_changed():
     from arcade.games.siege_view import Viewer
     g, s = shopper(money=1000)
     v = Viewer("p1")
-    assert json.loads(g.view_text(v))["w"] == [1, 0, 0, [[1, 30, 120], [8, 12, -1]], [], [0, 0, 0, 0], 1, 0, [], []]
+    assert json.loads(g.view_text(v))["w"] == [1, 0, 0, [[1, 30, 120], [8, 12, -1]], [], [0, 0, 0, 0], 1, 0, [], [], {}, 0]
     g.step(D.DT)
     assert "w" not in json.loads(g.view_text(v))
     g.command("p1", {"act": "buy", "what": ["battle"]})
     got = json.loads(g.view_text(v))
-    assert got["w"] == [1, 0, 0, [[4, 15, 45], [8, 12, -1]], ["battle"], [0, 0, 0, 0], 1, 0, [[1, 30, 120]], []] and got["me"][18] == 4 and got["me"][24] == 500
+    assert got["w"] == [1, 0, 0, [[4, 15, 45], [8, 12, -1]], ["battle"], [0, 0, 0, 0], 1, 0, [[1, 30, 120]], [], {"battle": 1}, 0] and got["me"][18] == 4 and got["me"][24] == 500
     assert "w" not in told(g, "p2").get("e", [{}])[0]
 
 

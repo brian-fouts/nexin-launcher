@@ -5,7 +5,7 @@ and exact timings instead of Prometheus' buckets. Nothing here is registered any
 
 It waits for all people, lets them fight for --warm seconds, measures --seconds, prints one line of JSON (RESULT {...}) and stops.
 Scenes: `base`, everybody and 8 turrets in the central base, back at once; `hall`, the same with the base's inner walls and crates
-taken away, so that everybody sees everybody (worse than any real map); `spread`, over the whole map with the real waits;
+taken away, so that everybody sees everybody (worse than any real map); `spread`, over the whole map with the dropship and the real waits;
 `walkers`, people on one side and --walkers chasing bodies without guns in the central base (a stand-in for Bug Hunt).
 Run it with scripts/siege-load.sh, never on a worker with a match."""
 import argparse
@@ -150,11 +150,16 @@ def game_class(args):
             f.starts = [(x + 0.5, y + 0.5) for x in range(b["x"] + 1, b["x"] + b["w"] - 1) for y in range(b["y"] + 1, b["y"] + b["h"] - 1)
                         if not m.at(x, y)]
             f._room = self._room  # every cell is one: looking for a free one among hundreds would be the test's own cost
-            f.respawn_s = 0.1  # nobody is missing from the fight for long
+            D.LIE_STEPS = 3
+            self.ship.take = lambda s, life=True, wait=0: self._again(s)  # nobody starts on the ship or goes there: nobody is missing from the fight for long
             if args.scene == "walkers":
                 f._ask = lambda team: {FOES} if team == FOES else set(range(FOES))
                 for i in range(args.walkers):
                     f.add(Walker(2000 + i))
+
+        def _again(self, s):
+            self.ship.land(s, *self.map.starts[0])
+            self.field.place(s)
 
         def _room(self, s):
             """One place, not under something built."""
@@ -225,11 +230,13 @@ def game_class(args):
         def add_bot(self, team=None):
             pid = super().add_bot(500 + len(self.bots) // 4)
             s = self.soldiers[pid]
-            super().shop(s, "buy", s.pack.missing())  # as in a safe area, where a match starts
+            for key in s.pack.missing():
+                s.pack.buy(key)  # as on the ship, where a match starts
+            s.dress()
             return pid
 
         def safe(self, s):
-            """People shop where they stand: in this scene nobody sees a safe area. What a purchase costs the server is the same."""
+            """People shop where they stand: in this scene nobody sees the ship. What a purchase costs the server is the same."""
             return s.pid not in self.bots or super().safe(s)
 
         def shop(self, s, act, what):

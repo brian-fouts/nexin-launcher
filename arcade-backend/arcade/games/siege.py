@@ -5,7 +5,8 @@ the host picked and make room for people. Who is gone for AWAY_S has left the ma
 place in its team is there again when it comes back.
 
 The parts: siege_map (the map file), siege_move (a step of a soldier and of a shot, the same in the page), siege_sight (who sees what, who
-is near), siege_gear (what a soldier has, and what it weighs), siege_field (everything that moves and shoots), siege_works (what engineers build), siege_view (what a page is told), siege_bots, and siege_modes: what the match is
+is near), siege_gear (what a soldier has, and what it weighs), siege_field (everything that moves and shoots), siege_works (what engineers build), siege_ship (the dropship, where
+everybody starts and shops) and siege_land (where its pit puts them down), siege_view (what a page is told), siege_bots, and siege_modes: what the match is
 about. Only this file and siege_modes.py know there is a mode."""
 import json
 import math
@@ -17,6 +18,7 @@ from . import siege_map, siege_modes
 from .base import BaseGame
 from .siege_bots import DECISIONS_A_STEP, THINK_EVERY, Brain
 from .siege_field import Field, Soldier
+from .siege_ship import Ship
 from .siege_view import Viewer, Views
 
 EVENTS_KEPT = 30  # steps an event is kept for who still has to get it
@@ -45,7 +47,7 @@ class Game(BaseGame):
         self.map = siege_map.load(id_ if id_ in siege_map.MAPS else siege_map.DEFAULT).match()
         self.mode = siege_modes.build(self, self.settings)
         self.field = Field(self.map, self.rng, self._tell, self.mode.friends, self.mode.keeps)
-        self.field.starts = self.mode.starts()
+        self.ship = Ship(self)
         self.views = Views(self.field)
         self.events: deque = deque()  # (number, x, y, text, who it hit: (x, y, team, number, text without them) or None)
         self.news: list = []  # (number, text): what everybody hears wherever they are, kept for pages that were away
@@ -57,7 +59,6 @@ class Game(BaseGame):
         self.away: dict = {}  # pid -> s until a person whose page is gone has left
         self.left: set = set()  # people who said that they go
         self.teams: dict = {}  # team -> its name
-        self.pads: dict = {}  # team -> the safe area it came to life in first
         self.fill = siege_modes.whole(self.settings.get("soldiers"), 0, 0, D.PEOPLE_MAX)  # bots fill the match up to this many
         self.skill = D.BOT_SKILL.get(str(self.settings.get("bot_skill")), D.BOT_SKILL["normal"])
         self.fill_at = 0.0
@@ -90,20 +91,15 @@ class Game(BaseGame):
 
     def _join(self, s):
         self.soldiers[s.pid] = s
-        self.field.add(s)
-        s.pad = self.pads.get(s.team)
-        if s.pad is None:  # a new team: the safe area with the fewest others
-            used = [self.pads.get(o.team) for o in self.soldiers.values()]
-            s.pad = self.pads[s.team] = min(range(len(self.map.safe)), key=lambda i: (used.count(i), self.rng.random()))
         s.past = D.PAST_MOST if s.pid.startswith("bot-") else D.PAST_PEOPLE
-        self.field.place(s)
+        self.ship.take(s)
         self._roster()
 
     def _leave(self, pid):
         """This soldier goes from the match."""
         s = self.soldiers.pop(pid)
         self.mode.leave(s)
-        self.field.remove(s)
+        self.ship.leave(s)
         if pid in self.bots:
             self.bots.discard(pid)
             del self.brains[pid], self.names[pid]
@@ -175,9 +171,9 @@ class Game(BaseGame):
         return self.rng.choice(lacks) if have and lacks else "rifleman"
 
     def _bot_shop(self, b):
-        """It buys what the shop puts together for its class, with its own money, a few seconds after it came to a safe area or died."""
+        """It buys what the shop puts together for its class, with its own money, a few seconds after it came aboard."""
         s = b.s
-        if b.shop_at is None or not self.safe(s):
+        if b.shop_at is None:
             return
         if not b.shop_at:
             b.shop_at = self.t + self.rng.uniform(2, 5)
@@ -216,12 +212,12 @@ class Game(BaseGame):
             s.queue.clear()
 
     def safe(self, s) -> bool:
-        """May it shop and change its class: while it is dead, and in a safe area."""
-        return not s.alive or self.map.is_haven(s.x, s.y)
+        """May it shop and change its class: aboard, until it is in the light."""
+        return s.aboard and s.alive and not s.falls
 
     def shop(self, s, act: str, what) -> bool:
         """`buy`: each of these, one after the other, as long as the money lasts ("-smg": that stays behind); `take` and `put`: wear or pick up something of its own, or
-        leave it behind; `job`: another class; `fill`: ammo up to the standard. True: something changed."""
+        leave it behind; `sell`: half of its price back for one thing it paid for; `job`: another class; `fill`: ammo up to the standard. True: something changed."""
         if not self.safe(s):
             return False
         s.stow()
@@ -246,9 +242,10 @@ class Game(BaseGame):
         elif act == "fill":
             p.fill()
         else:
-            (p.take if act == "take" else p.put)(what)
+            {"take": p.take, "sell": p.sell}.get(act, p.put)(what)
         if p.v == was:
             return False
+        p.refill()  # the free turret, if he can carry it now
         if s.hold != p.hold or [g.key for g in s.guns] != p.carried:
             s.reload = s.up = 0
             s.cool = 0.0
@@ -299,7 +296,8 @@ class Game(BaseGame):
     def command(self, pid, msg):
         """{n: number of the first step, k: [keys per step], a: [facing per step], aspect}: one message for two steps (tech N5).
         `d`: m to where it points. `o`: m its view should go out through the scope.
-        {act: "pad", to: number}: the safe area to come back in. {act: "buy" | "take" | "put" | "job" | "fill", what}: see `shop`. {act: "auto", what: true or false}.
+        `area`: where its page thinks he is: what is from before he moved counts no more (siege_ship.py). {act: "up"}: back to the dropship.
+        {act: "buy" | "sell" | "take" | "put" | "job" | "fill", what, i}: see `shop`; `i`: the order's number: only one above the last is done. {act: "auto", what: true or false}.
         {act: "car"}: in or out of a vehicle, or pays for the one being built here, or starts one; {act: "seat"}: to the other seat (siege_cars.py).
         {act: "place", what, x, y}: an engineer puts something down near there."""
         s = self.soldiers.get(pid)
@@ -308,16 +306,25 @@ class Game(BaseGame):
         if msg.get("act") == "leave":  # the page's Launcher link: nobody waits for them
             self.left.add(pid)
             return
-        if msg.get("act") == "pad":
-            if type(msg.get("to")) is int and 0 <= msg["to"] < len(self.map.safe):
-                s.pad = msg["to"]
+        if msg.get("act") == "up":
+            why = self.ship.up(s)
+            if why:
+                self.pay(s, "no", 0, why)
             return
         if msg.get("act") == "auto":  # buy ammo when he comes back?
             s.pack.auto = msg.get("what") is True
             s.pack.v += 1
             return
-        if msg.get("act") in ("buy", "take", "put", "job", "fill"):
+        if msg.get("act") in ("buy", "sell", "take", "put", "job", "fill"):
+            if "i" in msg:  # pages of before the dropship send none
+                i = msg["i"]
+                if type(i) is not int or not s.pack.order < i < 1 << 40:
+                    return
+                s.pack.order = i
+                s.pack.v += 1  # its page hears that it came
             self.shop(s, msg["act"], msg.get("what"))
+            return
+        if msg.get("act") in ("place", "car", "seat") and s.aboard:  # nothing of the map is in reach up there
             return
         if msg.get("act") == "place":
             x, y = msg.get("x"), msg.get("y")
@@ -333,6 +340,11 @@ class Game(BaseGame):
             if why:
                 self.pay(s, "no", 0, why)
             return
+        if "n" in msg:
+            area = msg.get("area")
+            s.old = type(area) is not int
+            if not s.old and area != s.area:
+                return
         far = msg.get("d")
         if type(far) in (int, float) and 0 <= far < 1000:
             s.reach = far
@@ -373,6 +385,8 @@ class Game(BaseGame):
             self._bot()
             self.map.ways.work()
         f = self.field
+        self.ship.step()
+        self.ship.field.step()
         for s, by, w in f.step():
             self._rewards(s, by)
             price, now = self._bounties(s, by) if self.mode.bounties else (0, "")
@@ -412,33 +426,23 @@ class Game(BaseGame):
         """All bots, one call a step: the room times it under this name (metrics.py)."""
         f, left = self.field, DECISIONS_A_STEP
         for b in self.brains.values():
+            if b.s.aboard:
+                self.ship.bot(b)
+                continue
             if not b.s.alive:
-                b.hides = False
-                if b.died != b.s.deaths:
-                    b.died, b.shop_at = b.s.deaths, 0.0
-                self._bot_shop(b)
-                if b.s.back < 1 and self.fill:  # it picks a safe area as a person does
-                    b.s.pad = self._pad_near(self.bot_goal(b.s), b.s)
                 continue
-            if b.hides and b.broke and b.shop_at is None and self.safe(b.s):  # it came for ammo
-                b.shop_at = 0.0
-            if b.shop_at is not None and self.safe(b.s):  # it shops before it walks out, as at the start of a match
-                self._bot_shop(b)
-                continue
+            if b.area != b.s.area:
+                b.anew()
             if left and f.steps >= b.due:
                 left -= 1
                 b.due = f.steps + THINK_EVERY
                 b.think(f, self.t, self.bot_goal(b.s))
+                if b.leaves(self.t) and not self.ship.wait(b.s):
+                    self.ship.up(b.s)
             b.steer(f, self.t)
 
     def bot_goal(self, s):
         return self.mode.goal(s)
-
-    def _pad_near(self, goal, s) -> int:
-        """The nearer of two safe areas to where it wants to go."""
-        two = self.rng.sample(range(len(self.map.safe)), min(2, len(self.map.safe)))
-        mid = [(x + w / 2, y + h / 2) for x, y, w, h in self.map.safe]
-        return min(two, key=lambda i: (mid[i][0] - goal.x) ** 2 + (mid[i][1] - goal.y) ** 2) if goal else two[0]
 
     def _tell(self, kind, x, y, hit=None, **who):
         """Something happened at a place, for who can see it. `hit`: who it happened to, unnamed (0) for those who see the place but not them."""
@@ -460,14 +464,17 @@ class Game(BaseGame):
 
     def view_text(self, v: Viewer, must: bool = False) -> str | None:
         """`must`: also for a page that hasn't confirmed the last ones."""
-        return self.views.text(v, self.soldiers.get(v.pid), self.events, self.news, self.match_v, self.match, must)
+        s = self.soldiers.get(v.pid)
+        if s is not None and s.aboard:
+            return self.ship.views.text(v, s, (), self.news, self.match_v, self.match, must, self.ship)
+        return self.views.text(v, s, self.events, self.news, self.match_v, self.match, must, self.ship)
 
     def view(self, pid):
         return json.loads(self.view_text(Viewer(pid)))
 
     def static(self) -> dict:
         """The map by name (the page fetches the file itself, tech N2), the match's rules for the page to show, and who is who."""
-        return {"map": self.map.id, "hash": self.map.hash, "rules": self.mode.rules(), "cars": len(self.field.cars.bays), "sells": [k for k in (*D.WEAPONS, *D.ARMOUR, *D.ITEMS, *D.BUILDS) if k not in D.OFF], "teams": [[t, self.team_name(t)] for t in
+        return {"map": self.map.id, "hash": self.map.hash, "ship": {"map": self.ship.map.id, "hash": self.ship.map.hash}, "rules": self.mode.rules(), "cars": len(self.field.cars.bays), "sells": [k for k in (*D.WEAPONS, *D.ARMOUR, *D.ITEMS, *D.BUILDS) if k not in D.OFF], "teams": [[t, self.team_name(t)] for t in
                                                                                              sorted({s.team for s in self.soldiers.values()})],
                 "who": [[s.n, s.name, s.team, 1 if s.pid in self.bots else 0] for s in self.soldiers.values()]}
 

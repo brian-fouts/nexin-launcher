@@ -573,7 +573,6 @@
    "team": 4,
    "pay": 30,
    "wreck": 60,
-   "camp": 12.0,
    "up": 7.0,
    "sense": 0.0,
    "line": "Hits people, 10 m"
@@ -591,7 +590,6 @@
    "team": 4,
    "pay": 30,
    "wreck": 60,
-   "camp": 12.0,
    "up": 8.0,
    "sense": 0.0,
    "line": "Breaks turrets, 13 m"
@@ -609,7 +607,6 @@
    "team": 6,
    "pay": 5,
    "wreck": 10,
-   "camp": 4.0,
    "up": 0.0,
    "sense": 0.0,
    "line": "Stops people, shots"
@@ -627,7 +624,6 @@
    "team": 2,
    "pay": 25,
    "wreck": 40,
-   "camp": 8.0,
    "up": 0.0,
    "sense": 7.5,
    "line": "Finds the invisible"

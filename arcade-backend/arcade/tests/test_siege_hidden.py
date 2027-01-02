@@ -13,8 +13,7 @@ from arcade.games.siege_view import Viewer
 
 from .test_siege import built
 from .test_siege_fight import brain
-from .test_siege_gear import HAVEN
-from .test_siege_play import game, hold, put, told
+from .test_siege_play import aboard, game, hold, put, told
 from .test_siege_works import engineer
 
 Y = 31.5  # the open ground north of the central base, clear from x 20 to 83
@@ -23,7 +22,7 @@ LINE = 1.5707963  # down the screen
 
 def spy(g, pid="p2", x=50.0, y=Y, a=0.0, gun=None, veiled=True):
     """An infiltrator, invisible already."""
-    put(g, pid, *HAVEN)
+    aboard(g, pid)
     s = g.soldiers[pid]
     assert g.shop(s, "job", "infiltrator")
     if gun == "plasma":
@@ -59,11 +58,11 @@ def test_no_message_of_whole_matches_tells_of_an_invisible_enemy():
     veiled = shimmers = found = 0
     for seed in (3, 8):
         g = game(4, seed, soldiers=16, flags=2)
-        for p in ("p1", "p2"):
-            g.shop(g.soldiers[p], "job", "infiltrator")
-        g.shop(g.soldiers["p3"], "job", "engineer")
+        for p, job, x in (("p1", "infiltrator", 29), ("p2", "infiltrator", 70), ("p3", "engineer", 31)):
+            assert g.shop(aboard(g, p), "job", job)
+            put(g, p, x, 31.5)
         pages = {p: Viewer(p) for p in g.soldiers}
-        rng = random.Random(seed)
+        rng, put_down = random.Random(seed), None
         for i in range(30 * 50):
             for p in ("p1", "p2", "p3", "p4"):
                 s = g.soldiers[p]
@@ -71,8 +70,8 @@ def test_no_message_of_whole_matches_tells_of_an_invisible_enemy():
                     s.pressing = rng.choice((1, 1, 9, 5, 0)) | rng.choice((0, 0, D.FIRE)) | (D.CLOAK if rng.random() < 0.8 else 0), rng.uniform(-3, 3)
                 # their pages say they show the others a moment late: their shots and blades look back for them
                 g.command(p, {"type": "input", "n": s.last + 1, "k": [s.pressing[0]], "a": [s.pressing[1]], "v": max(0, g.field.steps - i % 16)})
-            if i == 300:
-                built(g, "p3", "sensor", g.soldiers["p1"].x, g.soldiers["p1"].y)
+            if i >= 300 and not put_down and g.soldiers["p1"].veiled:
+                put_down = built(g, "p3", "sensor", g.soldiers["p1"].x, g.soldiers["p1"].y)
             g.step(D.DT)
             for p, v in pages.items():
                 me = g.soldiers[p]
@@ -451,7 +450,7 @@ def test_a_medic_who_heals_him_does_not_give_him_away():
     g = game(3, teams=[0, 1, 1])
     put(g, "p1", 40, Y)
     s = spy(g)
-    put(g, "p3", *HAVEN)
+    aboard(g, "p3")
     g.shop(g.soldiers["p3"], "job", "medic")
     m = put(g, "p3", 51.5, Y)
     s.hp = 40
@@ -711,7 +710,7 @@ def test_an_invisible_enemy_further_off_changes_nothing_a_bot_does():
 
 
 def test_bot_infiltrators_sneak_stab_and_bot_engineers_bring_sensors():
-    veiled, blades, sensors, whole = 0, 0, 0, 0
+    veiled, blades, whole = 0, 0, 0
     for seed in range(4):
         g = Game({"soldiers": 16}, random.Random(seed))
         g.begin()
@@ -720,6 +719,12 @@ def test_bot_infiltrators_sneak_stab_and_bot_engineers_bring_sensors():
             veiled += any(s.veiled for s in g.soldiers.values())
             whole += 1
         blades += sum(1 for n in g.news if '"kill"' in str(n)) and sum(s.kills for s in g.soldiers.values() if s.job == "infiltrator")
-        sensors += sum("sensor" in str(s.pack.bought) or any(k == "sensor" for k in s.pack.works if s.pack.works[k]) for s in g.soldiers.values() if s.job == "engineer")
-        sensors += sum(b.key == "sensor" for b in g.field.works.all.values())
-    assert veiled > whole / 10 and blades > 3 and sensors > 0
+    assert veiled > whole / 10 and blades > 3
+    b = next(b for b in g.brains.values() if b.s.job == "engineer")
+    p = b.s.pack
+    p.money, p.works = 2000, dict.fromkeys(p.works, 0)  # its free turret stands: with that on its back a sensor is too much
+    aboard(g, b.s.pid)
+    b.shop_at, b.s.gate = 0.0, 1 << 30
+    for _ in range(6 * 30):
+        g.step(D.DT)
+    assert p.works["sensor"]

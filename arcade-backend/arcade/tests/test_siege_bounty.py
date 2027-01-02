@@ -11,8 +11,8 @@ from arcade.games.siege_view import Viewer
 
 from .test_siege import built
 from .test_siege_cars import ready, sit, together
-from .test_siege_gear import HAVEN, kinds
-from .test_siege_play import game, put
+from .test_siege_gear import kinds
+from .test_siege_play import aboard, game, put
 
 
 def kill(g, who, by, w=1):
@@ -102,7 +102,7 @@ def test_his_own_grenade():
     s = put(g, "p1", 50.5, 56.5)
     streak(g, "p1", 3)
     for i in range(2, 7):
-        put(g, f"p{i}", *HAVEN)
+        aboard(g, f"p{i}")
     s.hp = 1
     q = Lob(g.field.next_id(), s, 0.0)
     q.vx = q.vy = 0.0
@@ -115,12 +115,12 @@ def test_his_own_grenade():
 def test_a_turret_kills_for_who_built_it():
     """Its kills raise his streak, and a hunted man it kills pays him."""
     g = game(7)
-    s, foe = put(g, "p1", *HAVEN), g.soldiers["p2"]
+    s, foe = aboard(g, "p1"), g.soldiers["p2"]
     streak(g, "p1", 2, 3)
     streak(g, "p2", 3, 4)
     built(g, "p1", "turret-gun", 50, 56)
     for o in ("p3", "p4", "p5", "p6", "p7"):
-        put(g, o, *HAVEN)
+        aboard(g, o)
     g.field.place(foe) if not foe.alive else None
     put(g, "p2", 54.5, 56.5)
     foe.hp, foe.streak = 5, {101, 102, 103}
@@ -137,7 +137,7 @@ def test_a_car_kills_for_who_drives_or_shoots():
     put(g, "p1", 30, 32)
     put(g, "p2", 30, 31)
     for i in range(4, 10):
-        put(g, f"p{i}", *HAVEN)
+        aboard(g, f"p{i}")
     together(g, "p1", "p2")
     c = ready(g, team=g.soldiers["p1"].team)
     sit(g, c, "p1", "p2")
@@ -152,7 +152,7 @@ def test_a_car_kills_for_who_drives_or_shoots():
     g = game(6)
     s, foe = put(g, "p1", 30, 32), g.soldiers["p2"]
     for i in range(3, 7):
-        put(g, f"p{i}", *HAVEN)
+        aboard(g, f"p{i}")
     c = ready(g, team=s.team)
     sit(g, c, "p1")
     put(g, "p2", c.x + 3, c.y)
@@ -171,7 +171,7 @@ def test_it_stays_when_he_changes_class_or_leaves_and_comes_back():
     g = game(8)
     s, foe = g.soldiers["p1"], g.soldiers["p8"]
     streak(g, "p1", 4)
-    put(g, "p1", *HAVEN)
+    aboard(g, "p1")
     assert g.shop(s, "job", "medic") and s.price == 200
     g.command("p1", {"act": "leave"})
     g.set_connected("p1", False)
@@ -198,7 +198,7 @@ def test_a_kill_after_his_death_is_no_streak():
 
 def test_everybody_is_told_the_price_and_nothing_else_of_him():
     g = game(6)
-    s = put(g, "p1", *HAVEN)
+    s = aboard(g, "p1")
     v = Viewer("p2")
     g.view_text(v)
     streak(g, "p1", 3)
@@ -250,7 +250,7 @@ def test_no_order_of_things_pays_one_twice():
             kill(g, pid, by)
             worth[pid], lives[pid] = 0, set()
         elif what < 0.85:
-            put(g, pid, *HAVEN)
+            aboard(g, pid)
             g.shop(s, "job", rng.choice(list(D.JOBS)))
         elif what < 0.93:
             g._leave(pid)

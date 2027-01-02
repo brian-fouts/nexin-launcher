@@ -15,23 +15,44 @@ from arcade.games.siege_view import Viewer
 SPEC = catalog.GAMES["nexin-siege"]
 
 
-def game(n=2, seed=1, teams=None, **settings):
+def game(n=2, seed=1, teams=None, stay=False, **settings):
     g = Game(settings, random.Random(seed))
     for i in range(n):
         assert g.seat(f"p{i + 1}", f"Ann {i + 1}", teams[i] if teams else i)
         g.set_connected(f"p{i + 1}", True)
     g.begin()
+    return g if stay else ashore(g)
+
+
+def ashore(g):
+    """Everybody off the dropship at once, one yard for each team."""
+    yards: dict = {}
+    for s in g.soldiers.values():
+        if s.aboard:
+            k = yards.setdefault(s.team, len(yards)) % len(g.map.safe)
+            free = [p for p in g.map.starts if g.map.pad_at(*p) == k and not any((o.x, o.y) == p for o in g.field.soldiers.values())]
+            g.ship.land(s, *(free or g.map.starts)[0])
     return g
+
+
+def aboard(g, pid):
+    """He is on the dropship, alive, as if he had gone up there."""
+    s = g.soldiers[pid]
+    if not s.aboard:
+        g.ship.take(s, False)
+    return s
 
 
 def put(g, pid, x, y, a=0.0):
     s = g.soldiers[pid]
+    if s.aboard:
+        g.ship.land(s, x, y)
     s.x, s.y, s.a, s.vx, s.vy = x, y, a, 0.0, 0.0
     return s
 
 
 def send(g, pid, keys, a=0.0):
-    g.command(pid, {"type": "input", "n": g.soldiers[pid].last + 1, "k": [keys], "a": [a]})
+    g.command(pid, {"type": "input", "n": g.soldiers[pid].last + 1, "k": [keys], "a": [a], "area": g.soldiers[pid].area})
 
 
 def hold(g, pid, keys, a=0.0, steps=1):
@@ -207,32 +228,21 @@ def test_reloading():
     assert s.ammo == 30
 
 
-def test_you_come_back_in_the_safe_area_you_picked_and_it_heals():
+def test_nothing_on_the_map_heals_or_sells():
+    """The four yards were safe areas before the dropship."""
     g = game(2)
-    s = g.soldiers["p1"]
-    for to, pad in ((3, 3), (9, 3), (-1, 3), ("2", 3), (True, 3), (None, 3)):
-        g.command("p1", {"act": "pad", "to": to})
-        assert s.pad == pad
-    s.alive, s.back = False, 0.05
-    assert until(g, lambda: s.alive, 1) and g.map.pad_at(s.x, s.y) == 3 and told(g, "p1")["me"][17] == 3
-    s.hp = 50
-    until(g, lambda: False, 1)
-    assert s.hp == pytest.approx(75, abs=1)
-    until(g, lambda: False, 2)
-    assert s.hp == 100
-    put(g, "p1", 29, 31.5).hp = 50
-    until(g, lambda: False, 1)
-    assert s.hp == 50
+    for x, y in ((29, 31.5), *(p for p in g.map.starts[::8])):
+        s = put(g, "p1", x, y)
+        s.hp, s.grenades = 50, 0
+        assert not until(g, lambda: False, 1) and s.hp == 50 and s.grenades == 0
+        assert not g.safe(s) and not g.map.is_haven(s.x, s.y)
 
 
-def test_teams_start_together_and_apart_from_each_other():
-    g = game(8, teams=[0, 0, 0, 1, 1, 2, 2, 3])
-    pads = {}
-    for s in g.soldiers.values():
-        pads.setdefault(s.team, set()).add(g.map.pad_at(s.x, s.y))
-    assert all(len(v) == 1 for v in pads.values()) and len(set.union(*pads.values())) == 4
+def test_everybody_starts_on_the_dropship_and_all_teams_share_it():
+    g = game(8, teams=[0, 0, 0, 1, 1, 2, 2, 3], stay=True)
     at = [(s.x, s.y) for s in g.soldiers.values()]
-    assert len(set(at)) == len(at)
+    assert len(set(at)) == len(at) == 8 and all(s.aboard and s.alive and g.ship.map.at(int(s.x), int(s.y)) == 0 for s in g.soldiers.values())
+    assert not g.field.soldiers
 
 
 # ------------------------------------------------------------------ late inputs: the soldier goes the page's own way
@@ -341,7 +351,7 @@ def test_who_is_gone_for_ten_seconds_has_left_and_comes_back_to_their_team_and_s
     g.set_connected("p2", False)
     g.step(D.DT)
     assert "p2" in g.saved
-    assert g.soldiers["p1"] is s and s.alive and s.team == 0 and s.kills == 4 and g.map.is_haven(s.x, s.y)
+    assert g.soldiers["p1"] is s and s.alive and s.team == 0 and s.kills == 4 and s.aboard
 
 
 def test_bots_fill_up_make_room_and_keep_to_teams_of_their_own():

@@ -72,7 +72,7 @@ class Works:
         return [b for b in self.all.values() if b.by is s and b.b.group == group]
 
     def place(self, s, key, x: float, y: float) -> str:
-        """He puts down something he carries, near (x, y) and within his reach. "": done, else why not: `job`, `none`, `team`, `camp`, `keep`,
+        """He puts down something he carries, near (x, y) and within his reach. "": done, else why not: `job`, `none`, `team`, `keep`,
         `way` (it would close the last way somewhere), `lane` (a vehicle couldn't get out) or `room`. `wait`: it isn't known yet whether it closes a
         way; a moment later it is there, or he is in `refused`."""
         self.waits.pop(s, None)
@@ -136,8 +136,6 @@ class Works:
                for c in cells) or not all(
                 self.f.clear(s.x, s.y, c[0] + 0.5, c[1] + 0.5) for c in cells):
             return "room"
-        if any(math.hypot(max(u - x, 0, x - u - w), max(v - y, 0, y - v - h)) < b.camp for u, v, w, h in m.safe):
-            return "camp"
         if any(_far(cells, u, v) < r for u, v, r in self.keeps()):
             return "keep"
         mates = self.f.friends(s.team)
@@ -265,7 +263,7 @@ class Works:
         if f.steps % D.TICK == 0:
             self.gone = {i: q for i, q in self.gone.items() if q[0] >= f.steps - LATELY}
             for b in [b for b in self.all.values() if b.by is not None]:
-                if f.soldiers.get(b.by.n) is b.by and b.by.j.builds:
+                if f.here(b.by) and b.by.j.builds:
                     b.left = None
                     continue
                 b.left = (D.ORPHAN_S if b.left is None else b.left) - 1

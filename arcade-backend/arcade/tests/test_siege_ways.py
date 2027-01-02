@@ -12,8 +12,7 @@ from arcade.games.siege_ways import SIDES, Floor, Walker, Ways
 from arcade.tools.siege_ways_check import fourfold, old_walk, shortest, waits, walk
 
 from .test_siege import built
-from .test_siege_gear import HAVEN
-from .test_siege_play import game, put
+from .test_siege_play import aboard, game, put
 from .test_siege_works import AT, engineer, place, run
 
 BIG = fourfold()
@@ -250,7 +249,7 @@ def test_a_bot_takes_another_way_when_its_own_team_has_closed_this_one():
     g = game(1, 5, soldiers=2)
     (p,) = g.bots
     s, base = g.soldiers[p], g.map.bases[0]
-    put(g, "p1", *HAVEN)
+    aboard(g, "p1")
     g.bot_goal = lambda _: siege_bots.Goal(50.5, 50.5, 0.0)
     x, y, w, h = max(base["doors"], key=lambda d: d[1])  # the southern one, of 4 m
     for i in range(x, x + w):
@@ -415,7 +414,7 @@ def test_no_bot_stands_where_it_wants_to_leave(monkeypatch, name, seed):
         g.step(D.DT)
         for b in g.brains.values():
             s = b.s
-            goal = b._pad(g.map) if b.hides else b.goal
+            goal = b.refuge if b.hides else b.goal
             if not s.alive or b.foe is not None or goal is None or b.shop_at is not None or b.mends or math.hypot(goal.x - s.x, goal.y - s.y) < goal.slack + 1.5:
                 since.pop(s.n, None)
                 continue
@@ -434,7 +433,8 @@ def siege_game(name, seed):
 
 def test_the_stand_in_is_a_map_bots_can_play_on(monkeypatch):
     """Sixteen of them on 200 x 200 m: they get to flags."""
-    monkeypatch.setattr(siege_map, "load", lambda *_: BIG)
+    load = siege_map.load
+    monkeypatch.setattr(siege_map, "load", lambda *a: load(*a) if siege_map.SHIP in a else BIG)
     g = siege_game("cinder-basin", 2)
     for _ in range(60 * D.TICK):
         g.step(D.DT)

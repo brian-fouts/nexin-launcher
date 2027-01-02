@@ -372,30 +372,17 @@ def test_it_runs_over_enemies_only_when_it_is_fast():
         assert foe.j.health - foe.hp == pytest.approx(hurt)
 
 
-def test_it_hurts_nobody_in_a_safe_area():
+def test_it_runs_people_down_in_the_old_yards_too():
+    """They were safe areas before the dropship."""
     g = game(2)
-    m = g.map
-    tries = 0
-    for x0, y0, w, h in m.safe:
-        for side in range(4):
-            for k in range(1, 8):
-                for deep in (0.1, 0.3):
-                    along = k / 8
-                    x, y, a, out = ((x0 + w * along, y0 + deep, 0.0, (0, -1)), (x0 + w * along, y0 + h - deep, 0.0, (0, 1)),
-                                    (x0 + deep, y0 + h * along, math.pi / 2, (-1, 0)), (x0 + w - deep, y0 + h * along, math.pi / 2, (1, 0)))[side]
-                    foe = put(g, "p2", x, y)
-                    foe.hp = foe.j.health
-                    c = Car(g.field.next_id(), "car", g.soldiers["p1"].team, 0, 0)
-                    c.done, c.a = 1.0, a
-                    c.x, c.y = x + out[0] * (c.hw + 0.35) - math.cos(a) * (c.hl + 0.1), y + out[1] * (c.hw + 0.35) - math.sin(a) * (c.hl + 0.1)
-                    c.v, c.vx, c.vy = 8.0, 8 * math.cos(a), 8 * math.sin(a)
-                    for _ in range(6):
-                        g.field.cars._meet(c)
-                        c.x, c.y = c.x + c.vx / 30, c.y + c.vy / 30
-                        foe.x, foe.y = x, y
-                    tries += 1
-                    assert foe.hp == foe.j.health, (x, y, side)
-    assert tries == 4 * 4 * 7 * 2
+    x, y = g.map.starts[0]
+    foe = put(g, "p2", x, y)
+    c = Car(g.field.next_id(), "car", g.soldiers["p1"].team, x - 2.6, y)
+    c.done, c.a, c.v, c.vx, c.vy = 1.0, 0.0, 8.0, 8.0, 0.0
+    for _ in range(6):
+        g.field.cars._meet(c)
+        c.x += c.vx / 30
+    assert foe.hp < foe.j.health
 
 
 def test_a_flag_under_a_parked_car_can_be_taken_from_beside_it():

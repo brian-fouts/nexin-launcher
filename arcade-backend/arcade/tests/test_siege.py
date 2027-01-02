@@ -19,6 +19,7 @@ from arcade.games.siege_view import UNCONFIRMED_MAX, Viewer
 from arcade.tools import siege_map_make, siege_move_record
 
 from .conftest import FakeServer, Sock, seat
+from .test_siege_play import ashore, put
 from .timing import perf_scale, tickwise_min
 
 GAMES = Path(siege.__file__).parent
@@ -32,18 +33,12 @@ def the_yard(monkeypatch):
 
 
 def game(n=2, seed=1, **settings):
-    """n soldiers, each alone in a team, standing far from each other in the safe areas."""
+    """n soldiers, each alone in a team, standing far from each other in the yards."""
     g = Game(settings, random.Random(seed))
     for i in range(n):
         assert g.seat(f"p{i + 1}", f"Ann {i + 1}", i)
     g.begin()
-    return g
-
-
-def put(g, pid, x, y, a=0.0):
-    s = g.soldiers[pid]
-    s.x, s.y, s.a, s.vx, s.vy = x, y, a, 0.0, 0.0
-    return s
+    return ashore(g)
 
 
 def told(g, pid):
@@ -293,11 +288,6 @@ def test_who_is_hit_and_who_is_not():
     c = put(g, "p3", 49, 51.5)
     hold(g, "p1", D.FIRE, 0.0, 30)
     assert b.hp < 100 and c.hp == c.j.health and a.hp == a.j.health
-    put(g, "p2", 20, 19)  # in a safe area
-    put(g, "p1", 27, 19)
-    hp = b.hp
-    hold(g, "p1", D.FIRE, math.pi, 30)
-    assert hp < b.hp <= hp + 25.1  # which heals
 
 
 # ------------------------------------------------------------------ near and in sight (T4, T5)
@@ -426,10 +416,10 @@ def hit(g):
     shoot, hit,  # a shot, a hit and its sound
     lambda g: built(g, "p2", "turret-gun", 46.5, 46.5),
     lambda g: built(g, "p2", "barricade", 47.5, 46.5),
-    lambda g: (g.shop(g.soldiers["p2"], "buy", ["barricade"]), g.pay(g.soldiers["p2"], "no", 0, "way")),  # his own news
+    lambda g: (g.soldiers["p2"].pack.buy("barricade"), g.pay(g.soldiers["p2"], "no", 0, "way")),  # his own news
     lambda g: g.command("p2", {"n": 0, "k": [D.LEFT | D.FIRE] * 2, "a": [0.0] * 2}),
     lambda g: g.command("p2", {"n": 0, "k": [D.THROW] * 2, "a": [0.0] * 2, "d": 3}),  # a grenade
-    lambda g: (setattr(g.soldiers["p2"], "alive", False), g.shop(g.soldiers["p2"], "job", "medic"), g.shop(g.soldiers["p2"], "buy", ["shotgun"])),
+    lambda g: (setattr(g.soldiers["p2"], "alive", False), g.soldiers["p2"].pack.set_job("medic"), g.soldiers["p2"].pack.buy("shotgun")),
     lambda g: g.pay(g.soldiers["p2"], "flag", 50),
 ])
 def test_what_you_cannot_see_changes_no_byte_of_what_you_get(hidden):
@@ -608,9 +598,12 @@ def crowd(people=24, bots=16, seconds=4):
     b = g.map.bases[0]
     g.field.starts = [(x + 0.5, y + 0.5) for x in range(b["x"] + 1, b["x"] + b["w"] - 1) for y in range(b["y"] + 1, b["y"] + b["h"] - 1)
                       if not g.map.at(x, y)]
-    g.field.respawn_s = 0.1
     for s in g.soldiers.values():
+        g.ship.land(s, *g.rng.choice(g.field.starts))
+
+    def risen(s, life=True, wait=0):  # nobody is missing from the fight for long
         g.field.place(s)
+    g.ship.take = risen
     for i in range(8):
         built(g, f"p{i + 1}", "turret-gun", *g.field.starts[i * 60])
     views, steps, sends, sizes = [Viewer(f"p{i + 1}") for i in range(people)], [], [], []

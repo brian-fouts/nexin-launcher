@@ -238,5 +238,5 @@ def test_a_match_starts_on_it():
     for i in range(12):
         g.seat(f"p{i}", f"Ann {i}", i)
     g.begin()
-    assert all(M.is_haven(s.x, s.y) for s in g.soldiers.values())
+    assert all(s.aboard for s in g.soldiers.values()) and not any(g.map.haven)  # the dropship took the place of the safe areas
     assert json.loads(json.dumps(g.static()))["map"] == basin.ID

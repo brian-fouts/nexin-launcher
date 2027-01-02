@@ -26,6 +26,7 @@ WORKS = 5  # a barricade (siege_works.py), only ever in a match's own copy: stop
 FOLDER = Path(__file__).parent
 MAPS = {"cinder-basin": "siege_map_cinder_basin.json"}  # what the selector lists; each passes `problems`
 YARDS = {"twin-ridge": "siege_map_twin_ridge.json"}  # a layout the engine is tested on: never offered
+SHIP, SHIPS = "dropship", {"dropship": "siege_map_ship.json"}  # where everybody starts and comes back to (siege_ship.py): no battlefield
 DEFAULT = "cinder-basin"
 BAND, SPREADS = 9, 40  # rows each way (1 at least) that `cuts` looks at once; how many times a step it spreads further after that
 FLOORS = ("", ".", ",", ";")  # open ground, grey, olive, rust (the art kit's letters)
@@ -67,7 +68,9 @@ class SiegeMap:
         self.props = [(k, x, y) for k, x, y in d.get("props", ())]
         self.rocks = [tuple(r) for r in d.get("rocks", ())]
         self.dressed = "props" in d  # whether the file says what everything solid is
-        self.haven = bytearray(n * n)  # 1: in a safe area
+        self.pit = tuple(d["pit"]) if "pit" in d else None  # the ship's way out: x, y, radius
+        self._bare = None
+        self.haven = bytearray(n * n)  # 1: in a safe area: on the ship everywhere, and nowhere on a battlefield (see `match`)
         for x, y, w, h in self.safe:
             for j in range(y, y + h):
                 self.haven[j * n + x:j * n + x + w] = b"\1" * w
@@ -79,6 +82,7 @@ class SiegeMap:
         self._floor = None
         self.ways = None  # a match's own: what its bots follow
         self._cut = None  # the question `cuts` is at work on
+        self._lands: list = []  # where the dropship puts people down: shared with every match's copy
 
     def _free(self, stops) -> bytes:
         n, out = self.size, bytearray(b"\1" * (self.size * self.size))
@@ -99,6 +103,10 @@ class SiegeMap:
         f, m = self.floor, copy.copy(self)
         m.cells, m.free_feet, m.free_shot = bytearray(self.cells), bytearray(self.free_feet), bytearray(self.free_shot)
         m.ground, m.ways, m._cut = f.ground, Ways(f), None
+        if self.pit is None:  # a battlefield: its `safe` are yards like any other ground. Maps, tools and older pages still know them
+            if self._bare is None:
+                self._bare = self._free(lambda i: self.cells[i] in (WALL, LOW, WORKS))
+            m.haven, m.free_shot = bytes(self.size * self.size), bytearray(self._bare)
         return m
 
     @property
@@ -111,6 +119,14 @@ class SiegeMap:
             f.ground = int("".join("0" + row[::-1].translate(b"01" + bytes(254)).decode() for y in range(n - 1, -1, -1) for row in (f.reached[y * n:y * n + n],)), 2)
             self._floor = self.plain, f
         return self._floor[1]
+
+    @property
+    def lands(self):
+        """Where the dropship puts people down (siege_land.py). Worked out once, for all matches."""
+        if not self._lands:
+            from .siege_land import Landings
+            self._lands.append(Landings(self))
+        return self._lands[0]
 
     def turn(self, cells: dict) -> None:
         """The ground itself is another here from now on, for everybody in this match: {(x, y): what it is}. A gate that opens, a tunnel that
@@ -346,7 +362,11 @@ def load(id_: str | None = None) -> SiegeMap:
 
 @functools.lru_cache(maxsize=None)
 def _load(id_: str) -> SiegeMap:
-    raw = (FOLDER / {**MAPS, **YARDS}[id_]).read_bytes()
+    raw = (FOLDER / {**MAPS, **YARDS, **SHIPS}[id_]).read_bytes()
     m = SiegeMap(json.loads(raw), file_hash(raw))
     m.floor  # now, not in the middle of a match
+    if m.pit is None:
+        m.lands  # noqa: B018
+    else:
+        m.way((int(m.pit[0]), int(m.pit[1])))  # what bots aboard follow
     return m

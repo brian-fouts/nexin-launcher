@@ -73,7 +73,10 @@ class Soldier(Body):
         self.got = 0.0  # health it got from medics in this step
         self.wound = 0.0  # health enemies took that nobody has healed yet: only that is paid for
         self.harm: dict = {}  # number -> health this soldier took from it since it came to life
-        self.pad = None  # the safe area it comes back in
+        # where he is, and on his way between the two (siege_ship.py): `area` goes up with every move; `gate`, `came`, `fought`: steps
+        self.area, self.aboard, self.old = 0, False, False  # `old`: its page is of before the dropship
+        self.gate = self.came = self.falls = self.rises = self.since = 0
+        self.fought, self.spot, self.left_at = -D.CALM_STEPS, None, None
         self.hurt = None  # (t in steps, the way the last shot that hit it came from)
         self.half_w, self.half_h = D.VIEW_W, D.VIEW_H
         self.tags: set = set()  # what the match forbids it: no_ride, no_cloak (tech M3)
@@ -91,11 +94,14 @@ class Soldier(Body):
     def money(self) -> int:
         return int(self.pack.money)
 
-    def fresh(self):
-        """As it comes to life: whole, rested, loaded."""
+    def fresh(self, life: bool = True):
+        """Whole, rested, loaded; with a new `life` also with all that comes free."""
         if self.guns:
             self.stow()
-        self.pack.back()
+        if life:
+            self.pack.back()
+        else:
+            self.pack.load()
         self.pack.hold = 0
         self.dress()
         self.hp, self.energy, self.rest, self.tired, self.up, self.reload, self.thrown = self.j.health, D.ENERGY, 0, False, 0, 0, 0
@@ -191,7 +197,10 @@ class Field:
         self.fallen: list = []  # who died by a blade in this step
         self.glinted: list = []  # who could notice somebody invisible in the last one
         self.ids = 0
-        self.respawn_s, self.starts = D.RESPAWN_S, m.starts
+        self.starts = m.starts
+        self.risen: list = []  # who died and has lain there long enough
+        self.aloft: dict = {}  # number -> who is on the dropship: still in the match, and what he built still his
+        self.calm = False  # the dropship itself: nobody fights here
         self.dropped = 0  # shots there was no room for (tech T6: none, ever)
 
     def next_id(self) -> int:
@@ -214,23 +223,27 @@ class Field:
         if isinstance(b, Soldier):
             self.soldiers[b.n] = b
 
+    def here(self, s) -> bool:
+        """Is this soldier still in the match, on the map or on the dropship?"""
+        return self.soldiers.get(s.n) is s or self.aloft.get(s.n) is s
+
     def shots_max(self) -> int:
         return max(D.SHOTS_MAX, D.peak_shots(len(self.soldiers), len(self.works.all)))
 
-    def place(self, s: Soldier, at=None):
-        """It comes (back) to life at a starting place."""
+    def place(self, s: Soldier, at=None, life: bool | None = True):
+        """He stands here, alive. `life`: a new one; False: the old one, but whole; None: as he was."""
         s.x, s.y = at or self.rng.choice(self._room(s))
         s.vx = s.vy = 0.0
-        s.fresh()
+        if life is not None:
+            s.fresh(life)
         s.alive, s.back, s.cool, s.firing, s.owed, s.hurt = True, 0.0, 0.0, 0, 0, None
         s.away, s.gaze = 0.0, s.a
         s.trail.clear()
         self.tell("back", s.x, s.y, n=s.n)
 
     def _room(self, s: Soldier) -> list:
-        """The starting places of its safe area, those with nobody on them if there are any."""
-        mine = [p for p in self.starts if s.pad is not None and self.m.pad_at(*p) == s.pad] or self.starts
-        return [p for p in mine if not any(o.alive and not o.veiled and abs(o.x - p[0]) < 1 and abs(o.y - p[1]) < 1 for o in self.soldiers.values())] or mine
+        """The starting places, those with nobody on them if there are any."""
+        return [p for p in self.starts if not any(o.alive and not o.veiled and abs(o.x - p[0]) < 1 and abs(o.y - p[1]) < 1 for o in self.soldiers.values())] or self.starts
 
     def remove(self, b: Body):
         if b.rides:
@@ -257,15 +270,10 @@ class Field:
                     s.kitting -= 1
                     self.mend(s, D.KIT_HEALTH / D.KIT_STEPS)
                 s.got = 0.0
-                if self.m.is_haven(s.x, s.y):
-                    if s.hp < s.j.health:
-                        self.mend(s, D.SAFE_HEAL)
-                    if (self.steps + s.n) % 15 == 0:
-                        self._supply(s)
             else:
                 s.back -= D.DT
                 if s.back <= 0:
-                    self.place(s)
+                    self.risen.append(s)
         if self.cars.all or self.cars.squares:
             self.cars.step()
         live = [s for s in self.bodies.values() if s.alive]
@@ -311,10 +319,12 @@ class Field:
     def _walk(self, s: Soldier):
         if not s.alive:
             return
+        if s.falls:  # the light has him
+            return
         if s.rides:
             self.cars.drive(s)
             return
-        keys = s.keys
+        keys = s.keys & D.ABOARD if self.calm else s.keys
         who = None if not keys & D.HEAL or not s.j.tool else self.works.job(s) if s.j.builds else self._patient(s)
         s.heal = 0 if who is None else 2 if who is s else D.BUILDING if s.j.builds else 1
         if keys & D.KIT and not s.kitting and s.pack.kits and s.hp < s.j.health:
@@ -333,6 +343,8 @@ class Field:
             self._treat(s, who)
         if (s.spare, s.grenades) != had:
             s.weigh()
+        if did:
+            s.fought = self.steps
         if did == FIRED:
             w = s.w
             if w.melee:
@@ -441,14 +453,6 @@ class Field:
         who.got += by
         s.pack.money += self.mend(who, by) * D.HEALED
 
-    def _supply(self, s: Soldier):
-        """In a safe area the start kit's things are filled up, and what needs no ammo."""
-        s.stow()
-        s.pack.out = sum(b.key == "turret-gun" for b in self.works.mine(s, "turret")) if s.j.builds else 0
-        if s.reload <= 0 and s.pack.short():
-            s.pack.refill()
-            s.dress()
-
     def clear(self, x: float, y: float, tx: float, ty: float) -> bool:
         """Is there no wall on the line between two places? Exactly, unlike sight, which goes from cell to cell."""
         dx, dy, m = tx - x, ty - y, self.m
@@ -470,6 +474,7 @@ class Field:
             q.n = -1
         else:
             q.past = self.ago(by)
+            by.fought = self.steps
         self.shots.append(q)
 
     def _fly(self) -> list:
@@ -585,6 +590,7 @@ class Field:
         damage *= s.armour
         if type(s) is Soldier:
             s.kitting = 0
+            s.fought = self.steps
             s.show(D.SHOWN_HIT)
             if by is not s:
                 s.wound += damage
@@ -595,7 +601,7 @@ class Field:
         self.tell("hit", x, y, hit=s, n=s.n, a=round(way * 100))
         if s.hp > 1e-9:
             return False
-        s.alive, s.back, s.keys, s.hp = False, self.respawn_s, 0, 0.0
+        s.alive, s.back, s.keys, s.hp = False, D.LIE_STEPS * D.DT, 0, 0.0
         if type(s) is Soldier:
             s.plain()
         s.deaths += 1

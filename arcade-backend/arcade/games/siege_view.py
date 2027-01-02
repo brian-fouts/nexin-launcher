@@ -4,16 +4,20 @@ An update is written as text by hand: a row that several people get is written o
 hidden things up is numbered per viewer: shots, turrets and updates, so nothing in an update changes when something hidden does (V11).
 
   u   this update's number; the page sends the last one it got back as `c`
+  at  where he is (siege_ship.py): [area, 1 aboard the dropship, steps until its pit takes him, steps he still falls in it, steps until he is up, steps
+      until he may go up]. A new area: nothing the page knew of the last one counts any more. Aboard an update has only who is aboard, his own
+      state and what everybody knows; g: to who is on the map, the numbers of team-mates who are aboard
+  l   somebody near goes up to the ship: [x, y, to 2 m] of each, heard, not seen
   s   the server's step;  a: the last of your inputs it used
   me  [number, alive, x, y, vx, vy, facing (your own, in mm, mm/s, 1/1000 rad), health, ammo, reload in steps, steps until you come back,
       energy (1/100), steps until it refills, run dry, ms until the gun can fire, steps until it is up again after a sprint, the speed you
-      may not pass (cm/s, 0: none), the safe area you come back in (-1: any), weapon in hand, rounds kept for it (-1: endless), grenades,
+      may not pass (cm/s, 0: none), -1, weapon in hand, rounds kept for it (-1: endless), grenades,
       medkits, steps the medkit still works, weight (10 g), money, what your tool can do (1 heal a teammate, 2 you, 3 build or repair), steps until the next
       grenade, steps the gun still counts as firing, ms the guns put away still wait, top speed (cm/s), then an infiltrator's steps: how far the
       scope is up, how far he is invisible, how long he is still shown, how long he has aimed]: all that siege_move.drive needs to go on from here
   w   what you have, when it changed: see siege_gear.Pack.told;  p: money for deeds, once: [what for, how much]
   t   your side, all of them: [number, x, y (cm), facing (1/100 rad), look, doing, health]; look: class + 8 x weapon + 128 x (armour + 1);
-      doing: 1 shooting, 2 healing, 4 a medkit, 8 building, 16 invisible or turning so, 32 looking through a scope, 128 an energy core on him,
+      doing: 1 shooting, 2 healing, 4 a medkit, 8 building, 16 invisible or turning so, 32 looking through a scope, 128 an energy core on him, 512 going up to the ship, or in the light of its pit,
       64 (an enemy) only a sensor of yours finds him: as with one who turned invisible, he is gone from the page at once when he is told of no more
   e   enemies in view, soldiers or creatures: the same without health. Who is no longer listed is shown where he was last seen.
       An invisible one isn't here, nor in anything else of this (V5), unless a sensor of your side finds him: then as anybody else
@@ -42,9 +46,11 @@ import json
 import math
 
 from . import siege_data as D
+from .siege_field import Soldier
 from .siege_sight import FH, FW, SPAN
 from .siege_works import LATELY
 
+THINGS_MAX = 100  # built things in one update, at most: who lands hears of them in a few (tech: 8 KB)
 UNCONFIRMED_MAX = 8  # updates on their way: 0.53 s. With more, the page gets none until it confirms (tech T9)
 PRUNE_EVERY = 16
 
@@ -53,7 +59,7 @@ class Viewer:
     """One open page. What it already has, so that it gets everything once."""
     def __init__(self, pid):
         self.pid = pid
-        self.seq = self.confirmed = 0
+        self.seq = self.confirmed = self.area = 0
         self.known: dict = {}  # shot -> its number for this page
         self.things: dict = {}  # what is built -> [its number for this page, the version it has, x, y, your side's]
         self.next_id = 1
@@ -101,6 +107,8 @@ class Views:
         for s in f.bodies.values():
             if s.alive:
                 row, doing = f"[{s.n},{s.x * 100:.0f},{s.y * 100:.0f},{s.a * 100:.0f},{s.look},", s.doing if s.firing <= 0 else s.doing | 1
+                if type(s) is Soldier and (s.rises or s.falls):
+                    doing |= 512
                 own.append((s.team, s.n, f"{row}{doing},{s.hp:.0f}]"))
                 if s.veiled:  # only who found him gets this: he stands there like anybody
                     doing = doing & ~16 | 64
@@ -108,7 +116,7 @@ class Views:
                     doing &= ~2
                 enemy[s.n] = f"{row}{doing}]"
 
-    def text(self, v: Viewer, me, events, news, match_v: int, match: str, must: bool = False):
+    def text(self, v: Viewer, me, events, news, match_v: int, match: str, must: bool = False, ship=None):
         """This page's next update, or None while it hasn't confirmed the last ones. `me`: its soldier, None before it has one.
         `events` at a place and `news` for all: see siege.py; `match`: the mode's part and its version; `must`: confirmed or not."""
         if v.waits() and not must:
@@ -124,12 +132,23 @@ class Views:
         since, v.since = v.since, max(events[-1][0] if events else 0, news[-1][0] if news else 0, v.since or 0)
         if me is None:
             return "".join(out) + "}"
-        x, y, w, h = me.x, me.y, me.half_w + D.VIEW_MARGIN, me.half_h + D.VIEW_MARGIN
+        if v.area != me.area:
+            v.area, v.known, v.things, v.cars, v.glints = me.area, {}, {}, {}, {}
+        late = me.old and me.aboard  # a page of before the dropship: he is dead until he lands, where he died
+        if ship is not None and not late:
+            out.append(f',"at":{ship.told(me)}')
+            away = [] if me.aboard else [str(o.n) for o in ship.field.soldiers.values() if o.team in f.friends(me.team)]
+            if away:
+                out.append(f',"g":[{",".join(away)}]')
+        x, y = me.x, me.y
+        if late:
+            x, y = me.left_at if me.left_at[0] else (ship.game.map.size / 2, ship.game.map.size / 2)
+        w, h = me.half_w + D.VIEW_MARGIN, me.half_h + D.VIEW_MARGIN
         x0, x1, y0, y1 = x - w, x + w, y - h, y + h
-        out.append(f',"a":{me.ack},"me":[{me.n},{1 if me.alive else 0},{x * 1000:.0f},{y * 1000:.0f},{me.vx * 1000:.0f},{me.vy * 1000:.0f},'
-                   f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{max(0, me.back) * D.TICK:.0f},'
+        out.append(f',"a":{me.ack},"me":[{me.n},{1 if me.alive and not late else 0},{x * 1000:.0f},{y * 1000:.0f},{me.vx * 1000:.0f},{me.vy * 1000:.0f},'
+                   f'{me.a * 1000:.0f},{me.hp:.0f},{me.ammo},{me.reload},{ship.back(me) if late else max(0, me.back) * D.TICK:.0f},'
                    f'{me.energy * 100:.0f},{me.rest},{1 if me.tired else 0},{int(max(0, me.cool) * 1000)},{me.up},'
-                   f'{0 if me.cap > 99 else me.cap * 100:.0f},{-1 if me.pad is None else me.pad},{me.w.n},{me.spare},{me.grenades},{me.pack.kits},{me.kitting},'
+                   f'{0 if me.cap > 99 else me.cap * 100:.0f},-1,{me.w.n},{me.spare},{me.grenades},{me.pack.kits},{me.kitting},'
                    f'{me.kg * 100:.0f},{int(me.pack.money)},{me.heal},{me.thrown},{max(0, me.firing)},{int(max(0, me.away) * 1000)},{me.j.top * 100:.0f},{me.scope},{me.veil},{me.shown},{me.aim}]')
         if v.pack != me.pack.v:
             v.pack = me.pack.v
@@ -143,6 +162,16 @@ class Views:
             if v.paid is not None:
                 out.append(f',"p":{json.dumps([[k, n] for i, k, n in me.paid if i > v.paid], separators=(",", ":"))}')
             v.paid = last
+        if late:
+            since, events = since or 0, ()
+            seen = [text for n, text in news if n > since]
+            if seen:
+                out.append(f',"f":[{",".join(seen)}]')
+            return "".join(out) + "}"
+        if not me.aboard and ship is not None:
+            hums = [f"[{round(o.x / 2) * 2},{round(o.y / 2) * 2}]" for o in f.soldiers.values() if o.rises and o is not me and math.hypot(o.x - x, o.y - y) <= D.HUM_M]
+            if hums:
+                out.append(f',"l":[{",".join(hums)}]')
         mates = f.friends(me.team)
         rows = self.sides.get(mates)
         if rows is None:
@@ -213,6 +242,8 @@ class Views:
         if works.all or v.things:
             rows, things, lately = [], v.things, steps - LATELY
             for t in works.all.values():
+                if len(rows) >= THINGS_MAX:
+                    break
                 has, ours = things.get(t.id), t.team in mates
                 if (has is None or has[1] != t.v) and (ours or x0 <= t.x <= x1 and y0 <= t.y <= y1 and sees[int(t.y) * span + int(t.x) + base]):
                     if has is None:
@@ -233,7 +264,7 @@ class Views:
         if since is not None:
             seen = []
             for n, ex, ey, text, hit in reversed(events):
-                if n <= since:
+                if n <= since or n <= me.since:  # not what was before he came here
                     break
                 if hit is not None and hit[3] == me.n or x0 <= ex <= x1 and y0 <= ey <= y1 and sees[int(ey) * span + int(ex) + base]:
                     if hit is not None:  # the place is in view: is the body too?

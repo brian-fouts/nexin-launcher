@@ -55,6 +55,8 @@ class Player:
         self.pack = None  # [class, armour, gun in hand, guns, bought]
         self.swap_at = self.throw_at = self.shop_at = 0.0
         self.job = None  # the class it goes back to after trying another
+        self.at = None  # where it is: [area, aboard, ...] (siege_ship.py told)
+        self.ship = siege_map.load(siege_map.SHIP)
 
     async def run(self):
         try:
@@ -103,7 +105,7 @@ class Player:
         if not g or "me" not in g:
             return
         self.u, self.me, self.foes = g["u"], g["me"], g.get("e", [])
-        self.pack = g.get("w", self.pack)
+        self.pack, self.at = g.get("w", self.pack), g.get("at", self.at)
         for q in g.get("q", ()):
             if q[1] < 3 and not q[5]:
                 self.works[q[0]] = q[2] / 100, q[3] / 100
@@ -126,6 +128,8 @@ class Player:
                 continue
             k, a = self.decide(time.monotonic())
             msg = {"type": "input", "n": self.n, "k": [k, k], "a": [a, a], "c": self.u}
+            if self.at:
+                msg["area"] = self.at[0]
             if self.n == 0:
                 msg["aspect"] = self.rng.choice((1.6, 1.78, 2.1, 2.3))
             if self.far:
@@ -194,6 +198,10 @@ class Player:
 
     def decide(self, now):
         x, y, alive = self.me[2] / 1000, self.me[3] / 1000, self.me[1]
+        if self.at and self.at[1]:  # aboard: into the pit
+            self.far, (px, py, _) = 0.0, self.ship.pit
+            tx, ty = (px, py) if math.hypot(px - x, py - y) < 6 else self.ship.toward((int(px), int(py)), x, y)
+            return D.FWD, round(math.atan2(ty - y, tx - x), 3)
         if now >= self.turn_at:
             self.side ^= D.LEFT | D.RIGHT
             self.turn_at = now + self.rng.uniform(0.25, 0.9)

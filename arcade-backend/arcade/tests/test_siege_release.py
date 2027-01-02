@@ -119,7 +119,7 @@ def test_one_soldier_can_carry_every_flag_and_win():
     assert until(g, lambda: g.result, 34) and g.result == "Ann 1 won"
 
 
-@pytest.mark.parametrize("how", ["dies", "goes", "safe"])
+@pytest.mark.parametrize("how", ["dies", "goes"])
 def test_he_loses_them_all_and_they_lie_apart(how):
     g, s = many(3)
     other = g.soldiers["p2"]
@@ -128,17 +128,14 @@ def test_he_loses_them_all_and_they_lie_apart(how):
         s.hp, x, y = 0.1, s.x, s.y
         g.field.shots.append(Shot(g.field.next_id(), s.x - 1, s.y, 0.0, D.WEAPONS["rifle"], 1, other))
         until(g, lambda: not s.alive, 1)
-    elif how == "goes":
+    else:
         x, y = s.x, s.y
         g._leave("p1")
-    else:
-        x, y = g.map.starts[0]
-        put(g, "p1", x, y)
     g.step(D.DT)
     f = g.mode.flags
     assert all(q.by is None for q in f) and s.cap == math.inf and not s.tags
     assert min(math.dist((a.x, a.y), (b.x, b.y)) for a in f for b in f if a is not b) >= siege_modes.APART - 1e-9
-    assert all(math.dist((q.x, q.y), (x, y)) < (8 if how == "safe" else 3) for q in f)
+    assert all(math.dist((q.x, q.y), (x, y)) < 3 for q in f)
 
 
 def test_no_flag_ever_lands_outside_the_map_or_out_of_reach():
@@ -159,39 +156,6 @@ def test_no_flag_ever_lands_outside_the_map_or_out_of_reach():
                 assert 0 <= f.x < m.size and 0 <= f.y < m.size, (x, y, f.x, f.y)
                 assert math.dist(push_out(m, f.x, f.y, 0.4), (f.x, f.y)) < 0.9, (x, y, f.x, f.y)  # where it can be taken from
     assert seen > 500
-
-
-def test_a_flag_rests_out_of_reach_from_any_safe_area():
-    g = game(2, flags=5)
-    m, seen = g.map, 0
-    for x, y, w, h in m.safe:
-        for i in range(x, x + w):
-            for j in range(y, y + h):
-                out = [(i + a, j + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)) if not m.is_haven(i + a, j + b) and m.at(i + a, j + b) in (0, 3)]
-                if m.at(i, j) not in (0, 3) or not out:
-                    continue  # not a cell of a doorway
-                seen += 1
-                lie = []
-                for f in g.mode.flags:
-                    lie.append(g.mode._rest(i + 0.5, j + 0.5, lie, f))
-                    a, b = lie[-1]
-                    assert lie[-1] != f.home and m.at(int(a), int(b)) in (0, 3) and not m.is_haven(a, b)
-                    assert all(not (sx - 1.9 < a < sx + sw + 1.9 and sy - 1.9 < b < sy + sh + 1.9) for sx, sy, sw, sh in m.safe)
-    assert seen >= 12 * len(m.safe) / 4
-
-
-def test_who_stands_in_a_safe_area_neither_takes_a_flag_nor_keeps_others_from_it():
-    g, s = many(0)
-    f = g.mode.flags[0]
-    x, y, w, h = g.map.safe[0]
-    door = next((i + 0.9, j + 0.5) for i in range(x, x + w) for j in range(y, y + h) if g.map.at(i, j) == 0 and not g.map.is_haven(i + 1, j) and g.map.at(i + 1, j) == 0)
-    f.x, f.y = door[0] + 0.5, door[1]
-    put(g, "p1", *door)
-    g.step(D.DT)
-    assert f.by is None
-    enemy = put(g, "p2", door[0] + 0.6, door[1])
-    g.step(D.DT)
-    assert f.by is enemy
 
 
 @pytest.mark.parametrize("flags", [3, 5])

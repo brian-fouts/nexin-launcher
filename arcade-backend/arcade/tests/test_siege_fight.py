@@ -130,17 +130,13 @@ def test_a_grenade_flies_to_where_you_point_and_goes_off_after_a_second_and_a_ha
     assert any('"boom"' in e[3] for e in g.events)
 
 
-def test_a_grenade_goes_no_further_than_a_throw_and_not_out_of_a_safe_area():
+def test_a_grenade_goes_no_further_than_a_throw():
     g = game(2)
     s = put(g, "p1", 46, 56.5)
     g.command("p1", {"n": 0, "k": [D.THROW], "a": [0.0], "d": 90})
     for _ in range(40):
         g.step(D.DT)
     assert g.field.lobs[0].x <= 46 + D.LOB_REACH + 0.01
-    put(g, "p1", 80, 20.5)
-    s.thrown = s.up = 0
-    hold(g, "p1", D.THROW)
-    assert len(g.field.lobs) == 1
 
 
 def test_a_blast_hurts_less_further_away_half_for_who_threw_it_and_no_teammate():
@@ -171,13 +167,6 @@ def test_walls_stop_a_blast():
                 assert o.hp < 65
                 behind += 1
     assert behind > 12
-
-
-def test_nobody_is_hurt_in_a_safe_area():
-    g = game(2)
-    o = put(g, "p2", 80, 20.5)
-    boom(g, g.soldiers["p1"], 80, 20.5)
-    assert o.hp == 100
 
 
 def test_a_rocket_hurts_who_it_hits_most_and_goes_off_at_a_wall():
@@ -230,7 +219,7 @@ def test_he_heals_the_living_only_and_nobody_comes_back():
     g, s = medic()
     o = put(g, "p2", 51.5, 56.5)
     g.field.harm(o, 500, 0.0, None, o.x, o.y)
-    hold(g, "p1", D.HEAL, 0.0, 60)
+    hold(g, "p1", D.HEAL, 0.0, D.LIE_STEPS - 2)
     assert not o.alive and o.hp == 0 and s.heal == 0 and s.energy == 100
 
 

@@ -10,6 +10,7 @@ SEND_EVERY = 2  # every viewer 15 times a second, half of them each step (tech T
 # what the page holds down
 FWD, BACK, LEFT, RIGHT, FIRE, SPRINT, RELOAD, SWAP, THROW, HEAL, KIT, CLOAK, SCOPE = 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096
 KEYS = 8191
+ABOARD = FWD | BACK | LEFT | RIGHT | SPRINT | RELOAD | SWAP  # what hands and feet can do on the dropship
 QUEUE_MAX = 6  # inputs waiting; older ones are dropped
 HOLD_STEPS = 15  # no input came: the last keys count on for this long (tech P1), then the soldier stands still
 WAIT_STEPS = 6  # ... but for the first of them it waits, and walks the late inputs two a step when they are here
@@ -32,7 +33,6 @@ FRESH = 20.0  # run dry, you sprint again from here
 BUILDING = 3  # Soldier.heal: the tool has something to build or repair
 GUN_UP_STEPS = 6  # from the end of a sprint until you can shoot
 
-SAFE_HEAL = 25 * DT  # a step, in a safe area
 
 # hands (balance 4)
 SWAP_STEPS = 12  # from one gun to the next
@@ -147,7 +147,6 @@ class Build:
     team: int
     pay: int  # for finishing it, and for destroying it
     wreck: int
-    camp: float  # m it stays away from a safe area
     gun: Weapon | None = None
     up: float = 0.0  # m its gun looks up and down the screen
     things: bool = False  # it aims at what is built (and at vehicles, step 7), never at people
@@ -254,10 +253,10 @@ FASTEST_SHOT = max(w.speed for w in (*WEAPONS.values(), TURRET_GUN, TURRET_ROCKE
 TURRET_LOCK, TURRET_LOOK = 0.5, 6  # s to lock on, steps between looks
 POST_R = 0.45  # m: a turret, for who shoots at it
 BUILDS = {
-    "turret-gun": Build(1, "Gun turret", "turret", 120, 10, 8, 250, 1, 2, 4, 30, 60, 12.0, TURRET_GUN, 7.0, line="Hits people, 10 m"),
-    "turret-rocket": Build(2, "Rocket turret", "turret", 200, 14, 12, 250, 1, 2, 4, 30, 60, 12.0, TURRET_ROCKET, 8.0, True, line="Breaks turrets, 13 m"),
-    "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 250, 2, 3, 6, 5, 10, 4.0, line="Stops people, shots"),
-    "sensor": Build(4, "Sensor", "sensor", 100, 6, 5, 80, 1, 1, 2, 25, 40, 8.0, sense=7.5, line="Finds the invisible"),
+    "turret-gun": Build(1, "Gun turret", "turret", 120, 10, 8, 250, 1, 2, 4, 30, 60, TURRET_GUN, 7.0, line="Hits people, 10 m"),
+    "turret-rocket": Build(2, "Rocket turret", "turret", 200, 14, 12, 250, 1, 2, 4, 30, 60, TURRET_ROCKET, 8.0, True, line="Breaks turrets, 13 m"),
+    "barricade": Build(3, "Barricade", "barricade", 30, 4, 3, 250, 2, 3, 6, 5, 10, line="Stops people, shots"),
+    "sensor": Build(4, "Sensor", "sensor", 100, 6, 5, 80, 1, 1, 2, 25, 40, sense=7.5, line="Finds the invisible"),
 }
 CAR_GUN = Weapon(15, 12, 6, 11, 12, 1, 1 << 30, 0.0, name="Car gun")
 VEHICLES = {"car": Vehicle(1, "Armoured car", 800, 45, 28, 600, 150, 2.3, 1.1, (1.2, 0.0, -1.2), 8.25, 3.0, 5.5, 11.0, 2.5, 1.6, 4.0, 50, CAR_GUN, -0.25, 150, 200)}
@@ -274,6 +273,14 @@ SEARCHES = 2  # ways round something built that bots look for in one step, all o
 PLACE_STEPS = 8  # from one try to put something down to the next
 TEAM_MAX = 10
 RESPAWN_S = 10.0
+# the dropship (siege_ship.py), in steps: dead on the ground before he is aboard; until the pit takes him, from his death or from coming up; in the
+# light, and the last of them in which the place is chosen, so many a step; team-mates who go in within so many come down together
+LIE_STEPS, GATE_STEPS, FALL_STEPS, CHOOSE_STEPS, CHOICES, TOGETHER_STEPS = 45, round(RESPAWN_S * TICK), 30, 12, 4, 10 * TICK
+RISE_STEPS, CALM_STEPS, HUM_M = 5 * TICK, 15 * TICK, 12.0  # he stands still to go up; since he was harmed or fired; m it is heard
+BOT_WAITS, BOT_UP_S = 3 * TICK, 120  # a bot at the pit waits so long for its team; s between two of its trips up to buy something
+# where it puts them down (siege_land.py), in m: from the middle of the map; from enemies, less if fewer than LAND_FEW places are left; from an enemy's turret and a flag; near his team, which he likes
+LANDS, LAND_M, LAND_FOES, LAND_FEW, LAND_TURRET, LAND_FLAG, LAND_TEAM, LAND_BESIDE = 150, (30, 75), (50, 45, 40, 35, 30, 25), 6, 20, 30, 60, 6.0
+SELLS = 0.5  # the part of its price you get back
 AWAY_S = 10.0  # a person who is gone this long has left the match
 PEOPLE_MAX, BOTS_MAX, BOT_TEAM = 24, 16, 3
 RESTOCK = 3  # a bot without ammo goes to a safe area for it when it can pay so many magazines; else it fights on with its pistol

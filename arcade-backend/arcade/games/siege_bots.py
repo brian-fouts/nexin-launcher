@@ -17,7 +17,8 @@ FORGET_S = 4.0  # an enemy out of sight is no longer looked for
 CLOSE, FAR = 3.5, 7.0  # m: it backs off from nearer and goes on from further
 SNIPER_CLOSE, SNIPER_FAR = 10.0, 16.0  # with a gun that has a scope
 THERE = 12.0  # m from where it is going: until then it shoots on the move and doesn't stay for a fight
-HURT, WELL = 35, 90  # health at which it leaves for a safe area, and comes back; but not when what it came for is near
+HURT, WELL = 35, 90  # health at which it leaves for its medic or for cover, and comes back; but not when what it came for is near
+HIDES, AGAIN, MEDIC = 10.0, 25.0, 30.0  # s it stays away at most, and until it does so again; m it walks to a medic
 LAG = 0.35  # s an enemy just gone is still shot at
 NEEDS, BADLY, FETCH = 0.85, 0.5, 12.0  # a medic heals who has less health than this; also under fire; and walks so far (m) to them
 TURRET_FAR = 10.4  # m: a gun turret can't reach it from here, a rifle can
@@ -88,7 +89,9 @@ class Brain:
         self.due = s.n % THINK_EVERY  # the step of its next decision
         self.mends = self.throws = self.takes = False  # it means to heal, throw a grenade, use a medkit
         self.want, self.swap_at = "", 0.0  # the gun it means to have in hand
-        self.died = 0  # how often, when it last thought of the shop
+        self.area = 0  # where it was when it last looked round (Soldier.area)
+        self.refuge, self.until, self.again = None, 0.0, 0.0  # where it hides, until when, and when it may do so again
+        self.ready, self.up_at = None, 0.0  # the step it stood at the ship's pit; when it thinks of going up to buy something again
         self.build_at = 0.0  # when it next thinks of putting something down
         self.straight = False  # nothing between it and what it works on: it walks there without asking for a way
         self.stop = None  # what is built across its way, with no way round in sight
@@ -97,6 +100,28 @@ class Brain:
         self.veils = False  # it means to be invisible
         self.back = None  # the place behind whom it stalks
         self.shop_at = 0.0  # when it has made up its mind what to buy; None: done for this life
+
+    def anew(self) -> None:
+        """It is somewhere else altogether: what it saw and the ways it followed are of no use here."""
+        self.area = self.s.area
+        self.memory, self.foe, self.goal, self.back, self.refuge = Sightings(FORGET_S), None, None, None, None
+        self.walker, self.round, self.round_at, self.plug, self.stop = Walker(), [], -99, None, None
+        self.hides = self.runs = self.blocked = self.veils = self.mends = self.throws = self.takes = self.straight = False
+        self.walks = self.held = 0
+        self.push, self.look, self.again = (0.0, 0.0), self.s.a, 0.0
+
+    def leaves(self, t: float) -> bool:
+        """Does it want to go up to the ship now? Out of ammo and with money for it, or when it can pay the next thing on its list, and nobody is about."""
+        s, goal = self.s, self.goal
+        if self.foe is not None or s.cap < math.inf or s.rides or s.rises:
+            return False
+        if self.broke:
+            return True
+        if t < self.up_at or goal is not None and math.hypot(goal.x - s.x, goal.y - s.y) < 2 * THERE:
+            return False
+        self.up_at = t + D.BOT_UP_S
+        p = s.pack
+        return any(name != "Ammo" and sum(p.cost(k) for k in keys if k[0] != "-") <= p.money for name, keys in p.offers())
 
     # ---------------------------------------------------------------- deciding, 5 times a second
     def think(self, field, t: float, goal) -> None:
@@ -114,15 +139,18 @@ class Brain:
         part = 100 * s.hp / s.j.health
         s.stow()
         empty = not any(g.ammo or g.spare for g in s.guns if g.key != "pistol" and not g.w.melee)
-        # for ammo it goes to a safe area only if it can pay for some. Else the pistol, which never runs out, must do
+        # for ammo it goes up to the ship only if it can pay for some. Else the pistol, which never runs out, must do
         self.broke = empty = empty and s.pack.money >= D.RESTOCK * min((g.w.spare_price for g in s.guns if g.w.spare_kg), default=math.inf)
-        if s.cap == math.inf and (part < HURT or empty) and not (goal is not None and goal.press and math.hypot(goal.x - s.x, goal.y - s.y) < 2 * THERE):
-            self.hides = True
-        elif part >= WELL and not empty or s.cap < math.inf:
-            self.hides = False
+        if self.hides and (part >= WELL and not empty or s.cap < math.inf or t >= self.until):
+            self.hides, self.again = False, t + AGAIN
+        elif not self.hides and t >= self.again and s.cap == math.inf and (part < HURT or empty) \
+                and not (goal is not None and goal.press and math.hypot(goal.x - s.x, goal.y - s.y) < 2 * THERE):
+            self.hides, self.refuge, self.until = True, None, t + HIDES * (2 if empty else 1)
         if t >= self.look_at:
             self.look, self.look_at = self.look + rng.uniform(-2.0, 2.0), t + rng.uniform(0.8, 2.2)
         m = self.memory.seen.get(self.foe)
+        if self.hides:
+            self._refuge(field, m, part)
         self.blocked = m is not None and self._behind_cover(field.m, m["x"], m["y"])
         sure = m is not None and t - m["t"] < LAG
         d = math.hypot(m["x"] - s.x, m["y"] - s.y) if m is not None else 0.0
@@ -138,12 +166,33 @@ class Brain:
         elif s.j.tool:
             self._nurse(field, sure)
 
+    def _refuge(self, field, m, part: float) -> None:
+        """Where it goes hurt or empty: to its medic, whose place its team is told, else out of sight of who it last saw. Nowhere: it fights on."""
+        s, mates = self.s, field.friends(self.s.team)
+        if part < WELL:
+            d, who = min(((math.hypot(o.x - s.x, o.y - s.y), o) for o in field.soldiers.values()
+                          if o is not s and o.alive and o.team in mates and o.j.tool and not o.j.builds), key=lambda q: q[0], default=(MEDIC, None))
+            if d < MEDIC:
+                self.refuge = Goal(who.x, who.y, 1.5)
+                return
+        if self.refuge is None and m is not None:
+            n, ground, best = field.m.size, field.m.floor.reached, math.inf
+            for i in range(24):
+                a, r = i * math.tau / 12, 7.0 if i < 12 else 12.0
+                x, y = s.x + r * math.cos(a), s.y + r * math.sin(a)
+                if 0 < x < n and 0 < y < n and ground[int(y) * n + int(x)] and not field.clear(m["x"], m["y"], x, y):
+                    d = r - 0.3 * math.hypot(x - m["x"], y - m["y"])  # near, and away from him
+                    if d < best:
+                        best, self.refuge = d, Goal(x, y, 0.8)
+        if self.refuge is None and m is not None:
+            self.hides, self.again = False, self.until + AGAIN
+
     def _nurse(self, field, sure: bool) -> None:
         """A medic looks after its team, whose places and health everybody in it is told. Under fire only who is badly hurt."""
         s, best, who = self.s, FETCH * FETCH, None
         mates = field.friends(s.team)
         for o in field.grid.near(s.x - FETCH, s.y - FETCH, s.x + FETCH, s.y + FETCH):
-            if o is not s and o.alive and o.team in mates and o.hp < o.j.health * (BADLY if sure else NEEDS) and not field.m.is_haven(o.x, o.y):
+            if o is not s and o.alive and o.team in mates and o.hp < o.j.health * (BADLY if sure else NEEDS):
                 d = (o.x - s.x) ** 2 + (o.y - s.y) ** 2
                 if d < best:
                     best, who = d, o
@@ -290,7 +339,10 @@ class Brain:
             far_off, close = SNIPER_FAR, SNIPER_CLOSE
         if self.foe is not None and self.foe < 0 and s.w.reach > TURRET_FAR + 0.5:  # a turret: from where it can't shoot back
             far_off, close = s.w.reach - 0.5, TURRET_FAR
-        goal = self._pad(field.m) if self.hides else self.goal
+        goal = self.refuge if self.hides else self.goal
+        if s.rises and m is None:  # it stands still until it is up
+            s.keys = 0
+            return
         dx, dy, far = self._way(field, goal)
         keys, want, sure = 0, None, False
         if m is not None:
@@ -307,7 +359,7 @@ class Brain:
                     keys = keys_toward(self.back[0] - s.x, self.back[1] - s.y, s.a, self.walks) if far > 0.25 else 0
                     if keys == D.FWD and d > 2.2 and s.energy > 25 and (x - s.x) * m["vx"] + (y - s.y) * m["vy"] > 0.5 * d:
                         keys |= D.SPRINT  # he walks away from it
-                elif self.hides or going:
+                elif self.hides and goal is not None and far > goal.slack or going:
                     keys = keys_toward(dx, dy, s.a, self.walks)
                 else:
                     still = self.foe < 0 and d > close - 1.5 and field.clear(s.x, s.y, x, y)  # out of a turret's reach, or nearly: no need to dodge
@@ -475,8 +527,3 @@ class Brain:
             to = back[to]
         self.round = way[::-1]
         return self.round[0][0] + 0.5, self.round[0][1] + 0.5
-
-    def _pad(self, m):
-        """The nearest safe area."""
-        x, y, w, h = min(m.safe, key=lambda p: (p[0] + p[2] / 2 - self.s.x) ** 2 + (p[1] + p[3] / 2 - self.s.y) ** 2)
-        return Goal(x + w // 2, y + h // 2, 3.0)

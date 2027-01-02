@@ -10,14 +10,13 @@ from arcade.games.siege_map import KERB, OPEN, SILL, WORKS
 from arcade.games.siege_view import Viewer
 
 from .test_siege import built
-from .test_siege_gear import HAVEN
-from .test_siege_play import game, hold, put, told
+from .test_siege_play import aboard, game, hold, put, told
 
 AT = (50.5, 56.5)
 
 
 def engineer(g, pid="p1", x=AT[0], y=AT[1], a=0.0, **have):
-    put(g, pid, *HAVEN)
+    aboard(g, pid)
     assert g.shop(g.soldiers[pid], "job", "engineer")
     s = put(g, pid, x, y, a)
     for k, n in have.items():
@@ -117,18 +116,14 @@ def test_the_page_asks_for_it_and_hears_why_not():
 
 
 # ------------------------------------------------------------------ where
-def test_nothing_is_built_at_a_camp_on_a_flag_or_on_somebody():
+def test_nothing_is_built_on_a_flag_or_on_somebody():
     g = game(2)
-    u, v, w, h = g.map.safe[0]
     s = engineer(g, barricade=3)
     put(g, "p2", 20, 50)
     f = g.mode.flags[0]
     put(g, "p1", f.x - 1.6, f.y)
     assert place(g, s, "turret-gun", 1.6) == "" and math.hypot(only(g).x - f.x, only(g).y - f.y) >= 1.2
     g.field.works.raze(only(g), 2)
-    for x, y in g.map.starts:
-        put(g, "p1", x, y)
-        assert place(g, s, "barricade") == "camp"
     p = put(g, "p2", AT[0] + 1.5, AT[1])
     put(g, "p1", *AT)
     s.pack.works["turret-gun"] = 1
@@ -139,7 +134,7 @@ def test_nothing_is_built_at_a_camp_on_a_flag_or_on_somebody():
 
 def _whole(m):
     """All floor that isn't taken can be walked to from a start."""
-    n, seen, line = m.size, set(), [tuple(int(v) for v in m.starts[0])]
+    n, seen, line = m.size, set(), [next(c for c in ((int(x), int(y)) for x, y in m.starts) if m.at(*c) == OPEN)]
     seen.add(line[0])
     for x, y in line:
         for c in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
@@ -179,7 +174,7 @@ def test_no_floor_is_ever_cut_off_however_much_is_built(seed, monkeypatch):
     assert _whole(m) == floor - taken
     for b in list(g.field.works.all.values()):
         g.field.works.raze(b, 1)
-    base = siege_map.load()
+    base = game(2, seed).map
     assert (bytes(m.cells), bytes(m.free_feet), bytes(m.free_shot)) == (bytes(base.cells), bytes(base.free_feet), bytes(base.free_shot))
     assert _whole(m) == floor
 
@@ -286,7 +281,7 @@ def test_a_turret_leaves_everybody_else_alone():
         assert o.hp == o.j.health and b.target is None and not g.field.shots, (x, y, of)
 
 
-def test_a_turret_sees_what_a_soldier_there_would_see_and_nothing_in_a_safe_area():
+def test_a_turret_sees_what_a_soldier_there_would_see():
     g = game(2)
     b, o = built(g, "p1", "turret-gun", 50, 56), g.soldiers["p2"]
     f, m = g.field, g.map
@@ -301,14 +296,6 @@ def test_a_turret_sees_what_a_soldier_there_would_see_and_nothing_in_a_safe_area
             assert f.works._sees(b, o) == can
             seen, hidden = seen + can, hidden + (not can)
     assert seen and hidden
-    u, v, w, h = m.safe[0]
-    for y in range(v, v + h):
-        for x in range(u, u + w):
-            if m.at(x, y) != OPEN:
-                continue
-            put(g, "p2", x + 0.5, y + 0.5)
-            b.x, b.y = x + 2.5, y + 0.5
-            assert not m.is_haven(o.x, o.y) or not f.works._sees(b, o)
 
 
 def test_a_turrets_kill_is_its_engineers():
@@ -334,7 +321,7 @@ def test_it_falls_apart_a_minute_after_its_engineer_is_one_no_more():
     put(g, "p2", 20, 50)
     s = engineer(g)
     assert place(g, s) == ""
-    put(g, "p1", *HAVEN)
+    aboard(g, "p1")
     assert g.shop(s, "job", "rifleman")
     run(g, D.ORPHAN_S - 3)
     assert only(g)
@@ -391,7 +378,7 @@ def test_bots_build_turrets_to_the_end():
     done = set()
     for seed in range(6):
         g = game(1, seed, soldiers=12)
-        put(g, "p1", *HAVEN)
+        aboard(g, "p1")
         for _ in range(120 * D.TICK):
             g.step(D.DT)
             done |= {b.key for b in g.field.works.all.values() if b.done >= 1}
@@ -407,7 +394,7 @@ def test_a_bot_engineer_alone_finishes_what_it_puts_down(seed):
     """It used to run on along its old way while the one to the new turret was worked out."""
     g = game(1, seed, soldiers=2)
     (p,) = g.bots
-    put(g, "p1", *HAVEN)
+    aboard(g, "p1")
     s = put(g, p, 50, 56.5)
     s.pack.set_job("engineer")
     s.dress()
@@ -438,7 +425,7 @@ def test_however_many_repair_it_one_thing_gets_30_health_a_second_at_most():
 def test_a_bot_repairs_what_an_enemy_damaged():
     g = game(1, soldiers=2)
     (p,) = g.bots
-    put(g, "p1", *HAVEN)
+    aboard(g, "p1")
     s, b = engineer(g, p), built(g, p, "turret-gun", 54, 56)
     g.brains[p].shop_at = None
     g.field.works.harm(b, 150, None)
@@ -452,7 +439,7 @@ def test_a_bot_repairs_what_an_enemy_damaged():
 def test_a_bot_shoots_a_turret_down_from_where_it_cannot_shoot_back():
     g = game(1, soldiers=2, bot_skill="hard")
     (p,) = g.bots
-    put(g, "p1", *HAVEN)
+    aboard(g, "p1")
     s, b = put(g, p, 42.5, 46.6), built(g, "p1", "turret-gun", 55, 46)
     g.brains[p].shop_at, g.bot_goal = None, lambda s: None  # nowhere else to be
     for _ in range(25 * D.TICK):
@@ -469,7 +456,7 @@ def test_a_bot_gets_past_a_closed_door(theirs):
     g = game(1, 5, soldiers=2, bot_skill="hard")
     (p,) = g.bots
     s = g.soldiers[p]
-    put(g, "p1", *HAVEN)
+    aboard(g, "p1")
     f = g.mode.flags[0]
     put(g, p, f.x, f.y + 14) if g.map.at(int(f.x), int(f.y + 14)) == OPEN else put(g, p, *AT)
     cells = [(x, y) for y in range(40, 60) for x in range(38, 62) if g.map.at(x, y) == SILL]

@@ -36,10 +36,13 @@ class Pack:
         self.left: dict = {}  # class -> the guns he carried as one
         self.grenades = self.kits = 0
         self.auto = True  # he wants ammo bought for him when he comes back
+        self.order = 0  # the number of the last order in the shop that was done
         self.spent = 0  # what that cost the last time
         self.works: dict = dict.fromkeys(D.BUILDS, 0)  # turrets and barricades he carries; only an engineer has them with him
-        self.gift = self.out = 0  # gun turrets on him that cost nothing; his that stand
-        self.owed = False  # the turret of this life waits until he can carry it
+        self.gift = 0  # gun turrets on him that cost nothing
+        self.owed = True  # the free turret of this life is still to be had: it waits until he can carry it, or is an engineer
+        self.paid: dict = {}  # how many of these on him he paid for: what is free is used up first, and only what he paid for can be sold
+        self.kept: dict = {}  # once he came up alive: so many free grenades and medkits he still had. No class gives him more until he dies
         self.armour = ""
         self.job, self.carried, self.hold, self.v = "", [], 0, 0
         self.set_job(job)
@@ -69,16 +72,16 @@ class Pack:
         """Another class: what he bought stays his, and he carries what he carried as one before."""
         if job == self.job:
             return
+        self.clip()
         if self.job:
             self.left[self.job] = self.carried
-            self.grenades = max(0, self.grenades - self.j.grenades)  # the start kit goes back, or changing to and fro would fill his bag
-            self.kits = max(0, self.kits - self.j.kits)
             self.works["turret-gun"] -= self.gift
-            self.gift = 0
+            self.owed, self.gift = self.owed or self.gift > 0, 0
         self.job, j = job, D.JOBS[job]
-        self.grenades += self.free("grenade")
-        self.kits += self.free("medkit")
-        self.carried = self.left.get(job) or [j.gun, *j.extra, "pistol"]
+        self.grenades, self.kits = self.paid.get("grenade", 0), self.paid.get("medkit", 0)  # the start kit goes back, or changing to and fro would fill his bag
+        self.grenades += min(self.free("grenade"), self.kept.get("grenade", D.STACK_MAX))
+        self.kits += min(self.free("medkit"), self.kept.get("medkit", D.STACK_MAX))
+        self.carried = [k for k in self.left.get(job, ()) if self.has(k)] or [j.gun, *j.extra, "pistol"]
         for k in (j.gun, *j.extra):
             self.guns.setdefault(k, Gun(k))
         if self.armour not in self.bought:
@@ -86,12 +89,12 @@ class Pack:
         self.hold = 0
         self.refill()
 
-    def _turrets(self, life: bool) -> int:
-        """So many gun turrets he still gets for nothing: one in each life, and in a safe area when he has none left, on him or standing."""
-        return max(0, self.j.builds - self.works["turret-gun"]) if self.j.builds and (life or self.owed or not self.out) and "turret-gun" not in self.fewer else 0
+    def _turrets(self) -> int:
+        """So many gun turrets he still gets for nothing: one in each life."""
+        return max(0, self.j.builds - self.works["turret-gun"]) if self.j.builds and self.owed and "turret-gun" not in self.fewer else 0
 
     def _fits(self, n: int) -> int:
-        """So many of those that don't put him over his limit: the rest waits for the next safe area where they fit."""
+        """So many of those that don't put him over his limit: the rest waits until they fit."""
         return max(0, min(n, int((self.j.limit + 1e-6 - self.weight()) / D.BUILDS["turret-gun"].kg))) if n else 0
 
     def use(self, key: str) -> bool:
@@ -108,23 +111,22 @@ class Pack:
         return min(n, self.fewer.get(key, n))
 
     def refill(self, life: bool = False) -> None:
-        """The start kit's grenades and medkits, and every gun that never runs out: free, and never fewer than he has. Ammo isn't."""
+        """Every gun that never runs out, and the free turret if he can carry it now; with a new `life` the start kit's grenades and medkits too, never fewer
+        than he has. Ammo isn't free."""
+        self.clip()
         for k in self.carried:
             g = self.guns[k]
             if g.spare < 0:
                 g.ammo = g.w.magazine
-        self.grenades, self.kits = max(self.grenades, self.free("grenade")), max(self.kits, self.free("medkit"))
-        due = self._turrets(life)
-        n = self._fits(due)
-        self.owed = n < due
+        if life:
+            self.kept, self.owed = {}, True
+            self.grenades, self.kits = max(self.grenades, self.free("grenade")), max(self.kits, self.free("medkit"))
+        n = self._fits(self._turrets())
+        if n or self.works["turret-gun"] >= self.j.builds > 0:
+            self.owed = False
         self.works["turret-gun"] += n
         self.gift += n
         self.v += 1
-
-    def short(self) -> bool:
-        """Is anything of that missing?"""
-        return self.grenades < self.free("grenade") or self.kits < self.free("medkit") or self._fits(self._turrets(False)) > 0 or any(
-            g.spare < 0 and g.ammo < g.w.magazine for g in (self.guns[k] for k in self.carried))
 
     # ---------------------------------------------------------------- ammo
     def load(self) -> None:
@@ -169,10 +171,60 @@ class Pack:
         return round(was - self.money)
 
     def back(self) -> None:
-        """He comes back to life: the free things, his own ammo into the guns, and more of it if he wants that."""
+        """He comes back to life: the free things, and his own ammo into the guns."""
         self.refill(True)
         self.load()
+
+    def down(self) -> None:
+        """He goes into the pit: ammo up to the standard, if he wants it bought for him."""
         self.spent = self.fill() if self.auto else 0
+        self.owed = self.owed and self.j.builds > 0  # who isn't an engineer on the map has no turret to come
+
+    def up(self) -> None:
+        """He comes up alive: what he used of the free things stays used until he dies."""
+        self.clip()
+        self.kept = {k: self.count(k) - self.paid.get(k, 0) for k in D.ITEMS}
+
+    # ---------------------------------------------------------------- what he paid for
+    def whole(self, key: str) -> int:
+        """How many whole ones he has on him, or of a magazine with the gun it is for."""
+        if key in AMMO:
+            g = self.guns.get(AMMO[key])
+            return max(0, g.spare) // g.w.magazine if g is not None else 0
+        return self.works[key] if key in D.BUILDS else {"grenade": self.grenades, "medkit": self.kits}.get(key, 0)
+
+    def clip(self) -> None:
+        """He never has more that he paid for than he has."""
+        self.paid = {k: n for k, n in ((k, min(n, self.whole(k))) for k, n in self.paid.items()) if n > 0}
+
+    def sold(self) -> dict:
+        """What he can sell now -> how many of it."""
+        self.clip()
+        out = {k: n for k, n in self.paid.items() if k not in AMMO or AMMO[k] in self.carried}
+        if not self.j.builds:
+            out = {k: n for k, n in out.items() if k not in D.BUILDS}
+        out.update({k: 1 for k in self.bought if k != D.CORE or not any(D.WEAPONS[g].energy for g in self.bought if g in D.WEAPONS)})
+        return out
+
+    def sell(self, key) -> bool:
+        """Half of its price back for one thing that he paid for. The piece goes and the money comes in this one call."""
+        if not isinstance(key, str) or key not in self.sold():
+            return False
+        if key in self.bought:
+            self.bought.discard(key)
+            if key in self.carried and not self.has(key):
+                self.carried = [k for k in self.carried if k != key]
+                self.hold = 0
+                if D.WEAPONS[key].main and self.j.gun not in self.carried:
+                    self.take(self.j.gun)
+            if key == self.armour and not self.has(key):
+                self.armour = self.j.armour
+        else:
+            self.paid[key] -= 1
+            self.put(key)
+        self.money += int(price(key) * D.SELLS)
+        self.v += 1
+        return True
 
     @property
     def cored(self) -> bool:
@@ -217,15 +269,18 @@ class Pack:
         if key in D.WEAPONS or key in D.ARMOUR:
             self.bought.add(key)
             self.take(key)
-        elif key in AMMO:
-            g = self.guns[AMMO[key]]
-            g.spare += g.w.magazine
-        elif key in D.BUILDS:
-            self.works[key] += 1
-        elif key == "grenade":
-            self.grenades += 1
         else:
-            self.kits += 1
+            self.clip()
+            if key in AMMO:
+                g = self.guns[AMMO[key]]
+                g.spare += g.w.magazine
+            elif key in D.BUILDS:
+                self.works[key] += 1
+            elif key == "grenade":
+                self.grenades += 1
+            else:
+                self.kits += 1
+            self.paid[key] = self.paid.get(key, 0) + 1
         if key in self.fewer:  # he wants no more of it than he left himself, unless he now buys more
             g = self.guns.get(AMMO.get(key, ""))
             has = self.count(key) if g is None else -(-max(0, g.ammo + g.spare - g.w.magazine) // g.w.magazine)
@@ -337,9 +392,10 @@ class Pack:
     def told(self) -> list:
         """For the page: class, armour (-1: none), which gun is in hand, the guns on him with their rounds (-1: endless), what he bought, what he could build
         on him; and since ammo costs money: is it bought when he comes back, what that cost the last time, the guns he had and hasn't on him, and of
-        which ones he wants fewer magazines than the standard."""
+        which ones he wants fewer magazines than the standard; and since there is a dropship: what he can sell, and how many of it, and the number of the
+        last order that was done."""
         return [self.j.n, D.ARMOUR[self.armour].n if self.armour else -1, self.hold,
                 [[g.w.n, g.ammo, g.spare] for g in (self.guns[k] for k in self.carried)], sorted(self.bought),
                 [self.count(k) for k in D.BUILDS], int(self.auto), self.spent,
-                [[g.w.n, g.ammo, g.spare] for k, g in self.guns.items() if k not in self.carried],
-                [[D.WEAPONS[AMMO[a]].n, n] for a, n in self.fewer.items() if a in AMMO]]
+                [[g.w.n, g.ammo, g.spare] for k, g in self.guns.items() if k not in self.carried and self.has(k)],
+                [[D.WEAPONS[AMMO[a]].n, n] for a, n in self.fewer.items() if a in AMMO], self.sold(), self.order]

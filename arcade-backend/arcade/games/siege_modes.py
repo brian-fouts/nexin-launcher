@@ -14,7 +14,6 @@ PUBLIC_EVERY = 15  # steps between two looks at what everybody is told: twice a 
 HOLD_S, HOLD_MEMBER_S, SIZE_S = 30, 3, 300  # s to hold the flags: 30 and 3 for each member, by the team's largest size in the last 5 minutes
 
 APART = 1.1  # m between two flags on the ground
-CLEAR = 2.0  # m from a safe area to the nearest flag on the ground: nobody inside can touch it or stand in its way
 
 
 class Mode:
@@ -29,9 +28,9 @@ class Mode:
         """The teams this one can't hurt, its own included. Everything else is an enemy, creatures too (Bug Hunt E1)."""
         return {team}
 
-    def starts(self) -> list:
-        """Where soldiers come to life."""
-        return self.game.map.starts
+    def flags_at(self) -> list:
+        """Where the fight is: nobody is put down near these."""
+        return []
 
     def start(self):
         """Everybody is seated; the match begins."""
@@ -152,9 +151,12 @@ class Flags(Mode):
     def keeps(self):
         return [(*f.home, 1.0) for f in self.flags] + [(f.x, f.y, 1.0) for f in self.flags if f.by is None]
 
+    def flags_at(self):
+        return [(f.x, f.y) for f in self.flags]
+
     def touch(self, s, key):
         f = self.flags[key]
-        if f.by is not None or self.game.map.is_haven(s.x, s.y):
+        if f.by is not None:
             return False
         if f.team != s.team:
             f.since = self.game.t
@@ -180,8 +182,7 @@ class Flags(Mode):
                 s.cap = math.inf
 
     def _rest(self, x, y, others, f) -> tuple:
-        """The nearest place to (x, y) for a flag: in the open, a step away from the other flags, and too far from a safe area to be reached
-        or guarded from inside. Nothing solid lies between, nor two corners that touch, so it never ends up behind a wall or in a cell that only
+        """The nearest place to (x, y) for a flag: in the open, and a step away from the other flags. Nothing solid lies between, nor two corners that touch, so it never ends up behind a wall or in a cell that only
         has corners in common with where anybody can walk (a turret stood in a nook behind a barricade, say)."""
         m = self.game.map
 
@@ -189,8 +190,8 @@ class Flags(Mode):
             return m.at(math.floor(px), math.floor(py)) in (OPEN, SILL)  # int() would count just outside as inside
 
         def good(px, py):
-            return free(px, py) and all((px - ox) ** 2 + (py - oy) ** 2 >= APART ** 2 for ox, oy in others) and not any(
-                a - CLEAR < px < a + w + CLEAR and b - CLEAR < py < b + h + CLEAR for a, b, w, h in m.safe)
+            return free(px, py) and all((px - ox) ** 2 + (py - oy) ** 2 >= APART ** 2 for ox, oy in others)
+
         def walks(px, py, steps):
             cx, cy = math.floor(x), math.floor(y)
             for k in range(1, steps + 1):
@@ -217,15 +218,11 @@ class Flags(Mode):
         self._drop(s)
 
     def step(self, dt):
-        m = self.game.map
         if self.game.t >= self.sized + 1:
             self.sized = self.game.t
             self.sizes.note(self.game.t, self.game.team_sizes())
         for f in self.flags:
             if f.by is not None:
-                if m.is_haven(f.by.x, f.by.y):  # they can't be taken into a safe area: they stay outside
-                    self._drop(f.by)
-                    continue
                 f.x, f.y = f.by.x, f.by.y
                 self.held[f.team] = self.held.get(f.team, 0.0) + dt
         self._pay(dt)

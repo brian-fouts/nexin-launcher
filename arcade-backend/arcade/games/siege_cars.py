@@ -287,7 +287,7 @@ class Cars:
             self._carry(c)
             self._meet(c)
             c.trail.append((c.x, c.y, c.a))
-            if not c.crew and (f.steps + c.id) % D.TICK == 0 and not any(s.team == c.team for s in f.soldiers.values()):
+            if not c.crew and (f.steps + c.id) % D.TICK == 0 and not any(s.team == c.team for s in (*f.soldiers.values(), *f.aloft.values())):
                 c.team = NOBODY
         self.squares = {}
         pad = D.SHOT_R + (D.FASTEST_SHOT + D.PAST_MOST * D.VEHICLES["car"].top) * D.DT + 0.01
