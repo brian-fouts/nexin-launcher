@@ -147,7 +147,8 @@ Seen but not decided:
 **Vehicles are built on the map by players; they never just appear** (owner). Which vehicles and how they are built is
 our *proposal*:
 
-1. **Workshop:** some bases have one. Whoever holds that base's flag can use it.
+1. **Workshop:** some bases have one. Whoever holds that base's flag can use it; in a base without a flag,
+   any engineer who gets there can.
 2. **Start:** an engineer picks a vehicle at the workshop and pays for it with match money. Teammates can chip in.
 3. **Build:** a frame appears in the bay and the vehicle takes shape in visible stages, about 45 seconds of work for
    one engineer. It only moves forward while an engineer is working on it; a second engineer makes it faster.
@@ -218,19 +219,25 @@ our *proposal*:
 - **Teams are made inside the match** (*default*): start one, ask to join one, or leave one. Friends who come from the
   launcher together start on the same team.
 - **People join and leave at any time** during the match (*default*).
-- **Bases belong to the map, not to a team** (*default*, follows from having no sides): they stand around the flags, and
-  whoever holds one fortifies it. Everyone starts from a safe area where nobody can be shot.
+- **Bases belong to the map, not to a team** (*default*, follows from having no sides): some have a flag in them, and
+  anyone can fortify a base they have taken. Everyone starts from a safe area where nobody can be shot.
 - **Bots** (*default*): the host picks how many; they form teams of their own, and make room when people join.
 - **To check in the technical plan:** 50 is about double our largest game today (Skimmer Skirmish, 24 seats). Server
   load, network traffic and the launcher lobby must be measured before the number is promised.
+- 2027-01-02, number of flags (after the screenshots):
+  > "the number of flags should be configurable when you start the match. i think 1 is fine for now"
 
 ## Rules: winning (first map)
 
-- There are **5 flags** on the map (*default*, from the owner's screenshot 5: "Flags 0/5"). A team that holds **all of them** for a set time wins at once.
+- **The number of flags is a setting** when the match is created, **1 by default** (owner). It goes up to 5 (*default*,
+  the number in the owner's screenshot 5).
+- A team that holds **all of them** for a set time wins at once. With 1 flag: take it and keep it.
+- The map has 5 bases whatever the setting (*default*). With 1 flag it is always in the most central base; more flags
+  fill the other bases in a fixed order.
 - The set time is 60 s (*default*, tuned later). Losing any one flag stops the count and it starts again from the
   full time (*default*).
 - The HUD shows everyone the count and which team it is for as soon as it starts (*default*).
-- After **20 minutes** the match ends. Whoever holds more flags wins; if equal, whoever held flags longest in total;
+- After **20 minutes** the match ends. Whoever holds more flags wins (with 1 flag, whoever holds it); if equal, whoever held flags longest in total;
   if still equal, a draw (*default*).
 - Other maps can have their own way to win.
 
